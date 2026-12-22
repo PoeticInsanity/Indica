@@ -332,7 +332,7 @@ internal static class PcReadiness {
             int at = upper.IndexOf("RX ",StringComparison.Ordinal);
             if (at < 0) return upper.Contains("VEGA") || upper.Contains("R9 ") || upper.Contains("R7 ") ? Possible.No : Possible.Unknown;
             string digits = new string(upper.Substring(at + 3).TakeWhile(Char.IsDigit).ToArray());
-            if (digits.Length == 4) return "679".IndexOf(digits[0]) >= 0 ? Possible.Yes : Possible.No;
+            if (digits.Length == 4) return "5679".IndexOf(digits[0]) >= 0 ? Possible.Yes : Possible.No;
             if (digits.Length == 3) return Possible.No;
             return upper.Substring(at).StartsWith("RX VEGA",StringComparison.Ordinal) ? Possible.No : Possible.Unknown;
         }

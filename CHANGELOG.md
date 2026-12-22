@@ -89,6 +89,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   nothing changes in play; the row in F10 still says "off" while that queue is not in use.
 - **Engine and performance:** With the game's own five recording threads (`COROQ_SUBRENDER_WORKERS=5`), Asynchronous
   compute set to "off" now turns that queue off, from the next start. It changed a value the game never reads.
+- **Launcher:** For a Radeon RX 5000 without Resizable BAR, Settings › This PC said that the card does not support it. AMD's
+  driver has supported it since version 21.9.1, of 2021. The page now says how to turn it on.
 
 ## [1.3.1] - 2026-12-22
 

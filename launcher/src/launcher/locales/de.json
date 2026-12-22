@@ -1622,7 +1622,7 @@
   "frameWarpNoDlss": "DLSS lief im letzten Spiel nicht.",
   "frameWarpRefused": "Im letzten Spiel vom NVIDIA-Treiber abgelehnt.",
   "rebarOffWhy": "Ohne es kopiert die Engine den Spielspeicher über einen Zwischenbereich; der Launcher senkt daher das Streaming-Budget und die Texturdetails um eine Stufe.",
-  "rebarGpuOld": "Diese Grafikkarte unterstützt es nicht (nötig ist eine GeForce RTX 30 oder neuer, eine Radeon RX 6000 oder neuer oder eine Intel Arc).",
+  "rebarGpuOld": "Diese Grafikkarte unterstützt es nicht (nötig ist eine GeForce RTX 30 oder neuer, eine Radeon RX 5000 oder neuer oder eine Intel Arc).",
   "rebarCpuOld": "Dieser Prozessor unterstützt es nicht (nötig ist ein Intel Core ab der 10. Generation oder ein AMD Ryzen ab 3000).",
   "rebarCpuBoard": "Bei einem Ryzen 3000 oder 4000 hängt es vom Mainboard und seinem BIOS ab.",
   "rebarLegacy": "Windows startet im Legacy-Modus (CSM); Resizable BAR braucht UEFI mit ausgeschaltetem CSM.",

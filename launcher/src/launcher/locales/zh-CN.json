@@ -1622,7 +1622,7 @@
   "frameWarpNoDlss": "上次游戏时 DLSS 未运行。",
   "frameWarpRefused": "上次游戏时被 NVIDIA 驱动拒绝。",
   "rebarOffWhy": "关闭时，引擎需经中转区复制游戏内存，因此启动器将流式加载预算和纹理细节各调低一档。",
-  "rebarGpuOld": "此显卡不支持该功能（需要 GeForce RTX 30 或更新、Radeon RX 6000 或更新，或 Intel Arc）。",
+  "rebarGpuOld": "此显卡不支持该功能（需要 GeForce RTX 30 或更新、Radeon RX 5000 或更新，或 Intel Arc）。",
   "rebarCpuOld": "此处理器不支持该功能（需要第 10 代或更新的 Intel Core，或 AMD Ryzen 3000 或更新）。",
   "rebarCpuBoard": "若使用 Ryzen 3000 或 4000，则取决于主板及其 BIOS。",
   "rebarLegacy": "Windows 以传统模式（CSM）启动；Resizable BAR 需要关闭 CSM 的 UEFI 模式。",

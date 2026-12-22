@@ -29,7 +29,8 @@ internal static class PcReadinessChecks {
             && PcReadiness.GpuSupport(gpu("NVIDIA GeForce RTX 2070 SUPER",0x10de)) == PcReadiness.Possible.No
             && PcReadiness.GpuSupport(gpu("NVIDIA GeForce GTX 1080 Ti",0x10de)) == PcReadiness.Possible.No
             && PcReadiness.GpuSupport(gpu("AMD Radeon RX 7900 XTX",0x1002)) == PcReadiness.Possible.Yes
-            && PcReadiness.GpuSupport(gpu("AMD Radeon RX 5700 XT",0x1002)) == PcReadiness.Possible.No
+            && PcReadiness.GpuSupport(gpu("AMD Radeon RX 5700 XT",0x1002)) == PcReadiness.Possible.Yes
+            && PcReadiness.GpuSupport(gpu("Radeon RX 580 Series",0x1002)) == PcReadiness.Possible.No
             && PcReadiness.GpuSupport(gpu("Intel(R) Arc(TM) B580 Graphics",0x8086)) == PcReadiness.Possible.Yes,"the graphics card table");
         need(PcReadiness.CpuSupport("AMD Ryzen 9 7950X 16-Core Processor") == PcReadiness.Possible.Yes
             && PcReadiness.CpuSupport("AMD Ryzen 5 3600 6-Core Processor") == PcReadiness.Possible.Likely
