@@ -8,7 +8,7 @@ use super::{ALLOCATOR, Allocator, BLOCKS, coroq_d3d12ma_room};
 pub(crate) const SIZES: usize = 4;
 const SIZE_MOST: [u64; SIZES - 1] = [256 << 10, 1 << 20, 4 << 20];
 const SMALL_MOST_ON_4K: u64 = 128 << 10;
-const SIZE_POOL: [usize; SIZES] = [2, 3, 4, 0];
+pub(crate) const SIZE_POOL: [usize; SIZES] = [2, 3, 4, 0];
 
 static TIGHT: AtomicBool = AtomicBool::new(true);
 

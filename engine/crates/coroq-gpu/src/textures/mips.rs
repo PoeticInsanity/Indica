@@ -2510,6 +2510,9 @@ pub(crate) fn kept_most(target: u64) -> u64 {
     kept_limit::allowance(Some(target), None, false).0
 }
 
+#[cfg(test)]
+pub(crate) use live_first::Room as ReadyRoom;
+
 pub(crate) fn drop_kept_all() -> u64 {
     with_mips(|m| {
         let frame = crate::submission::frame::current();
