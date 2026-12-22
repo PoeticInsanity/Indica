@@ -18,7 +18,16 @@ internal static class LauncherBatchChecks {
         need(!url.Contains("someone") && !url.Contains("secret") && !url.Contains("abc") && url.Contains("example.org"),"the user part of an address (" + url + ")");
         string forward = privacy.Line("C://Users//OtherAccount//x.txt");
         need(!forward.Contains("OtherAccount"),"a doubled forward-slash path (" + forward + ")");
-        Console.WriteLine("privacyMore: escaped paths, other profiles and the user part of addresses are masked");
+        foreach (string address in new[]{ "2001:db8::42", "::1", "fe80::1%12", "FE80::ABCD:1%eth0.2", "2001:db8:0:0:0:0:0:42", "2001:0db8:85a3:0000:0000:8a2e:0370:7334",
+            "::ffff:192.0.2.20", "64:ff9b::192.0.2.33", "2001:db8::", "fe80::aa:bb:cc:dd:ee:ff", "12:34:56:78:90:ab:cd:ef" }) {
+            Func<string,string> around = a => "from " + a + ", then [" + a + "]:443 and " + a + "/64: closed " + a + ".";
+            string masked = privacy.Line(around(address));
+            need(masked == around("[ip]"),"an IPv6 address, whole and nothing around it (" + address + ": " + masked + ")");
+        }
+        foreach (string kept in new[]{ "10:00:07", "10:00:07.123", "1:2:3", "12:34:56:78", "coroq_gpu::host: 36.7 fps", "std::fs::File::open", "Vec::<u8>", "a :: b", "12345::1", "1:2:3:4:5:6:7:8:9", "::g" })
+            need(privacy.Line(kept) == kept,"not an address (" + kept + ": " + privacy.Line(kept) + ")");
+        need(privacy.Line("card aa:bb:cc:dd:ee:ff at 192.0.2.20") == "card [mac] at [ip]","a network card's address and an IPv4 address");
+        Console.WriteLine("privacyMore: escaped paths, other profiles, the user part of addresses and IPv6 addresses in every form are masked, times and module paths kept");
     }
     internal static void Faults() {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("crashRules: " + what); };

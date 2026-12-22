@@ -46,6 +46,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   queue, an unknown port and a null result, as the console does.
 - **Diagnostics:** With Reflex on Auto, the log said that the graphics card was 0% busy when the driver had given no
   reading. It now says that the load is unavailable.
+- **Launcher:** Reports kept a part of IPv6 addresses written in short, or all of them (`2001:db8::42`, `::1`,
+  `fe80::1%12`). Every form is now masked, and times and names of modules stay readable.
 
 ## [1.3.0] - 2026-12-22
 
