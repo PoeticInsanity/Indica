@@ -113,6 +113,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher:** On a very small window, such as on a 1280x800 screen at 150%, the name of a setting could be cut in the
   middle of a word, the line under the title of a game ended with dots, and the search of the library went past the edge.
   The choice now goes below the name, that line takes a second one, and the search field a row of its own.
+- **Languages:** In Russian, F10 cut the name of the setting that unlocks multiple frame generation.
 - **Launcher:** A language chosen in F10, or a new Windows theme, while the game runs: the window is drawn again once
   nothing is open in it.
 - **Launcher:** A slider of a game's settings, moved less than half a second before another game was opened, was written
