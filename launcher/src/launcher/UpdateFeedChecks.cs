@@ -178,7 +178,10 @@ internal static class UpdateFeedChecks {
             {"coroq-desktop.exe",Encoding.UTF8.GetBytes("desktop " + version + new string('d',70000))},
             {"same.dll",Encoding.UTF8.GetBytes("unchanged library")} };
         if (newer) files["native/new.dll"] = Encoding.UTF8.GetBytes("added in " + version);
-        else files["old-only.txt"] = Encoding.UTF8.GetBytes("left by " + version);
+        else {
+            files["old-only.txt"] = Encoding.UTF8.GetBytes("left by " + version);
+            files[ProductNames.Setup] = Encoding.UTF8.GetBytes("setup " + version);
+        }
         return Listed(files,newer);
     }
     internal static Dictionary<string,byte[]> Listed(Dictionary<string,byte[]> files,bool hashes) {
@@ -387,8 +390,8 @@ internal static class UpdateFeedChecks {
                 string staged = record.staged;
                 Need(File.ReadAllBytes(Path.Combine(staged,"Coroq.exe")).SequenceEqual(good.Files["Coroq.exe"]) &&
                     File.ReadAllBytes(Path.Combine(staged,"native","new.dll")).SequenceEqual(good.Files["native/new.dll"]) &&
-                    !File.Exists(Path.Combine(staged,"same.dll")) && record.removed.Contains("old-only.txt"),
-                    "staged: the changed and added files, not the unchanged one; the file the release drops listed for removal");
+                    !File.Exists(Path.Combine(staged,"same.dll")) && record.removed.SequenceEqual(new[]{ "old-only.txt" }),
+                    "staged: the changed and added files, not the unchanged one; the file the release drops listed for removal, Coroq Setup never");
                 string list = Path.Combine(f.Store.Folder(good.Tag),KeptVersion.StagedName);
                 var made = KeptVersion.Channel(list,newer) == null ? null : UpdateManifest.Open(File.ReadAllText(list),newer);
                 Need(made != null && made.channel == "stable" && made.files.Count == good.Files.Count &&
@@ -403,7 +406,7 @@ internal static class UpdateFeedChecks {
                 string outcome = Updater.Run(f.Store,good.Tag,0,folder => { Updater.Confirm(f.Store,newer); return Wait(); },TimeSpan.FromSeconds(30));
                 Need(outcome == "confirmed","the staged update applied by the existing path and confirmed: " + outcome);
                 Need(File.ReadAllBytes(Path.Combine(f.Install,"Coroq.exe")).SequenceEqual(good.Files["Coroq.exe"]) && File.Exists(Path.Combine(f.Install,"native","new.dll")) &&
-                    !File.Exists(Path.Combine(f.Install,"old-only.txt")) && File.ReadAllBytes(Path.Combine(f.Install,"same.dll")).SequenceEqual(good.Files["same.dll"]),
+                    !File.Exists(Path.Combine(f.Install,"old-only.txt")) && File.Exists(Path.Combine(f.Install,ProductNames.Setup)) && File.ReadAllBytes(Path.Combine(f.Install,"same.dll")).SequenceEqual(good.Files["same.dll"]),
                     "the installation holds the new release's files after the restart");
                 Need(Encoding.UTF8.GetString(good.Files[UpdateManifest.FileList]).Contains("\"sha256\"") && Updater.Shipped(f.Install).Count == good.Files.Count - 1,
                     "a list that gives the SHA-256 of its files: every name read, by the launcher that installs it and by the one it installs");

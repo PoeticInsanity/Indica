@@ -589,7 +589,7 @@ internal static class UpdateFeed {
         var fresh = manifest.files.Select(f => UpdateManifest.Local(f.path)).Where(f => File.Exists(Path.Combine(staged,f))).ToList();
         var record = new UpdateRecord { tag = tag, from = current, install = install, staged = staged, backup = Path.Combine(install,".coroq-backup-" + current), state = "staged",
             replaced = fresh.Where(f => File.Exists(Path.Combine(install,f))).ToList(), added = fresh.Where(f => !File.Exists(Path.Combine(install,f))).ToList(),
-            removed = Updater.Shipped(install).Where(x => !names.Contains(x) && File.Exists(Path.Combine(install,x))).ToList() };
+            removed = Updater.Shipped(install).Where(x => !names.Contains(x) && !Files.Names.Equals(x,ProductNames.Setup) && File.Exists(Path.Combine(install,x))).ToList() };
         store.Publish(record);
         return record;
     }
