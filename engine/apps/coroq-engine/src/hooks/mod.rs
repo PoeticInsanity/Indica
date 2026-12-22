@@ -1344,7 +1344,7 @@ pub fn upscaler_mode(base: usize, mode: &coroq_game::hooks::UpscalerChoice) -> b
                 f.rva
             );
             renderer_reset(base, mode, true);
-            upscaler_masks::install(base, &mode.mask_tests);
+            upscaler_masks::install(base, &mode.masks);
             true
         }
         Err(e) => {

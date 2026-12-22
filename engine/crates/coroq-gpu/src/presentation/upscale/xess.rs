@@ -479,7 +479,7 @@ impl Context {
         self.responsive.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    fn takes_mask(&self) -> bool {
+    pub(super) fn takes_mask(&self) -> bool {
         mask_on() && *self.responsive() != Responsive::Lost
     }
 

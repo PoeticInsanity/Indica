@@ -2273,6 +2273,7 @@ pub extern "system" fn create_context(context: *mut *mut c_void, desc: *const u8
     );
     RENDER_WIDTHS[0].store(u32::MAX, Relaxed);
     RENDER_WIDTHS[1].store(0, Relaxed);
+    MASKS_READ.store(true, Relaxed);
     if !ctx.spatial {
         CONTEXT_RENDER.store((u64::from(ctx.max_render[0]) << 32) | u64::from(ctx.max_render[1]), Relaxed);
     }
@@ -2733,6 +2734,22 @@ fn take_feature(
 
 static SWAPPED: AtomicU64 = AtomicU64::new(0);
 
+static MASKS_READ: AtomicBool = AtomicBool::new(true);
+
+pub fn masks_read() -> bool {
+    MASKS_READ.load(Relaxed)
+}
+
+fn read_masks(ctx: &Context, read: bool) {
+    if MASKS_READ.swap(read, Relaxed) != read {
+        tracing::info!(
+            upscaler = ctx.answered_by(),
+            read,
+            "upscaler: whether it reads the title's reactive and transparency masks; the title makes them only if so"
+        );
+    }
+}
+
 fn masks_line(given: This, mapped: bool, transparency: bool, flags: u32) {
     static DISPATCHES: AtomicU64 = AtomicU64::new(0);
     static WITH_REACTIVE: AtomicU64 = AtomicU64::new(0);
@@ -2915,12 +2932,15 @@ fn dispatch_upscale(ctx: &Context, desc: *const u8, restart: bool) -> u32 {
         frame_ms,
     );
     if ctx.spatial {
+        read_masks(ctx, false);
         return spatial_dispatch(ctx, title_list, color, out, render, upscale);
     }
     if let Some(fsr) = &ctx.fsr {
+        read_masks(ctx, true);
         return crate::presentation::upscale::fsr::dispatch(fsr, ctx.flags, desc, title_list);
     }
     if let Some(xess) = &ctx.xess {
+        read_masks(ctx, xess.takes_mask());
         return crate::presentation::upscale::xess::dispatch(xess, ctx.flags, desc);
     }
     use road_moire::Outcome;
@@ -3014,6 +3034,8 @@ fn dispatch_upscale(ctx: &Context, desc: *const u8, restart: bool) -> u32 {
             made
         });
         let wanted_render = [ctx.max_render[0].max(render[0]), ctx.max_render[1].max(render[1])];
+        let bias = mask::super_mask().binds(|| chosen().0 == PRESET_F);
+        read_masks(ctx, mask::reads_the_title_s(bias, crate::presentation::upscale::rr::asked()));
         let mask = mask::prepare(
             list,
             state,
@@ -3023,7 +3045,7 @@ fn dispatch_upscale(ctx: &Context, desc: *const u8, restart: bool) -> u32 {
                 color: textures[0],
                 render,
                 alloc: wanted_render,
-                sr: mask::super_mask().binds(|| chosen().0 == PRESET_F),
+                sr: bias,
                 rr: guides.is_ok(),
             },
         );

@@ -213,6 +213,14 @@ pub(crate) fn lend<'a>(list: &'a HostList, resource: This, render: [u32; 2]) -> 
     Lent { texture, _back: back }
 }
 
+pub(super) fn reads_the_title_s(sr: bool, rr: bool) -> bool {
+    needs(sr, rr.then(rr_mask))
+}
+
+fn needs(sr: bool, rr: Option<RrMask>) -> bool {
+    sr || rr.is_some_and(RrMask::reads_the_title_s)
+}
+
 pub(super) struct Asked<'a> {
     pub(super) reactive: This,
     pub(super) transparency: This,
@@ -384,6 +392,8 @@ mod mode_tests {
         assert_eq!(rr_mask_by(Some("reactive"), false), RrMask::Reactive);
         assert!(!RrMask::Fireflies.reads_the_title_s() && !RrMask::Off.reads_the_title_s());
         assert!([RrMask::Bias, RrMask::Responsivity, RrMask::Reactive].into_iter().all(RrMask::reads_the_title_s));
+        assert!(needs(true, None) && needs(true, Some(RrMask::Off)) && needs(false, Some(RrMask::Bias)));
+        assert!(!needs(false, None) && !needs(false, Some(RrMask::Fireflies)));
         assert!(on_unless_off(None) && on_unless_off(Some("1")) && !on_unless_off(Some(" OFF ")));
     }
 }

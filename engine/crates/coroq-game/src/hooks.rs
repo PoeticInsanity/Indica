@@ -212,7 +212,14 @@ pub struct UpscalerChoice {
     pub own_render_size: GuestFunction,
     pub own_resolve_size: GuestFunction,
     pub reset_request: usize,
-    pub mask_tests: [PatchedLoad; 3],
+    pub masks: UpscalerMasks,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct UpscalerMasks {
+    pub textures: PatchedLoad,
+    pub upscale: GuestFunction,
+    pub asked: usize,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -1192,23 +1199,19 @@ const BUILD_HOOKS: &[BuildHooks] = &[BuildHooks {
         own_render_size: GuestFunction { rva: 0x7E_9440, entry: &[0xC5, 0xFA, 0x10, 0x81, 0x90, 0x00, 0x00, 0x00], rip_relative: &[] },
         own_resolve_size: GuestFunction { rva: 0x7E_9380, entry: &[0xC5, 0xFA, 0x10, 0x89, 0x94, 0x00, 0x00, 0x00], rip_relative: &[] },
         reset_request: 0x75D_E420,
-        mask_tests: [
-            PatchedLoad {
-                rva: 0x28F_094E,
-                old: &[0x80, 0xBE, 0x98, 0x00, 0x00, 0x00, 0x01],
-                new: &[0x80, 0xBE, 0x98, 0x00, 0x00, 0x00, 0x00],
+        masks: UpscalerMasks {
+            textures: PatchedLoad {
+                rva: 0x28F_0955,
+                old: &[0x0F, 0x85, 0x5A, 0x01, 0x00, 0x00],
+                new: &[0x66, 0x0F, 0x1F, 0x44, 0x00, 0x00],
             },
-            PatchedLoad {
-                rva: 0x28E_F77F,
-                old: &[0x80, 0xBF, 0x98, 0x00, 0x00, 0x00, 0x01],
-                new: &[0x80, 0xBF, 0x98, 0x00, 0x00, 0x00, 0x00],
+            upscale: GuestFunction {
+                rva: 0x28E_F700,
+                entry: &[0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54],
+                rip_relative: &[],
             },
-            PatchedLoad {
-                rva: 0x28F_003C,
-                old: &[0x80, 0xBF, 0x98, 0x00, 0x00, 0x00, 0x01],
-                new: &[0x80, 0xBF, 0x98, 0x00, 0x00, 0x00, 0x00],
-            },
-        ],
+            asked: 0x98,
+        },
     }),
     bvh_alloc: Some(GuestFunction { rva: 0x56A_BF90, entry: &[0x48, 0x83, 0xEC, 0x28, 0xB2, 0x01], rip_relative: &[] }),
     bvh_free: Some(GuestFunction { rva: 0xBF_AFB0, entry: &[0x56, 0x48, 0x83, 0xEC, 0x20], rip_relative: &[] }),
