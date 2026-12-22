@@ -600,7 +600,7 @@ internal static class GlassDialog {
         var pressed = new Trigger { Property = System.Windows.Controls.Primitives.ButtonBase.IsPressedProperty, Value = true };
         pressed.EnterActions.Add(scale(Tokens.Number("motion.pressScale"),(int)Tokens.Number("motion.press")));
         pressed.ExitActions.Add(scale(1,(int)Tokens.Number("motion.release")));
-        var focus = new Trigger { Property = UIElement.IsKeyboardFocusedProperty, Value = true };
+        var focus = new Trigger { Property = Kit.KeyedProperty, Value = true };
         focus.Setters.Add(new Setter(Plate.StrokeProperty,pal.Brush("Focus"),"Ring"));
         var off = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
         off.Setters.Add(new Setter(UIElement.OpacityProperty,0.42,"Root"));

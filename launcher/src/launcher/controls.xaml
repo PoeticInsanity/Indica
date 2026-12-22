@@ -242,7 +242,7 @@
           </Grid>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Wash" Property="Visibility" Value="Visible"/></Trigger>
-            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Wash" Property="Visibility" Value="Visible"/></Trigger>
+            <Trigger Property="k:Kit.Keyed" Value="True"><Setter TargetName="Wash" Property="Visibility" Value="Visible"/></Trigger>
             <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Words" Property="Opacity" Value="{DynamicResource Dim}"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -334,7 +334,7 @@
           </Grid>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Wash" Property="Visibility" Value="Visible"/></Trigger>
-            <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="Wash" Property="Visibility" Value="Visible"/></Trigger>
+            <Trigger Property="k:Kit.Keyed" Value="True"><Setter TargetName="Wash" Property="Visibility" Value="Visible"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
@@ -396,7 +396,7 @@
               <k:Plate.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="0" Opacity="{DynamicResource GlowOpacity}" Color="{DynamicResource AccentGlow}"/></k:Plate.Effect>
             </k:Plate>
             <ContentPresenter Margin="12,0,12,0" VerticalAlignment="Center" HorizontalAlignment="Stretch"/>
-            <k:Plate x:Name="Ring" Margin="-{{shape.focusRing.offset}}" Stroke="{DynamicResource Focus}" StrokeThickness="{{shape.focusRing.width}}" Role="nav" Spread="{{shape.focusRing.offset}}" IsHitTestVisible="False" Visibility="Collapsed"/>
+            <k:Plate x:Name="Ring" Stroke="{DynamicResource Focus}" StrokeThickness="{{shape.focusRing.width}}" Role="nav" IsHitTestVisible="False" Visibility="Collapsed"/>
           </Grid>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
@@ -416,7 +416,7 @@
               <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
               <Setter Property="k:Kit.IconBrush" Value="{DynamicResource Ink}"/>
             </Trigger>
-            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Ring" Property="Visibility" Value="Visible"/></Trigger>
+            <Trigger Property="k:Kit.Keyed" Value="True"><Setter TargetName="Ring" Property="Visibility" Value="Visible"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
@@ -446,7 +446,7 @@
               <Setter TargetName="Mark" Property="Visibility" Value="Visible"/>
               <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
             </Trigger>
-            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Ring" Property="Visibility" Value="Visible"/></Trigger>
+            <Trigger Property="k:Kit.Keyed" Value="True"><Setter TargetName="Ring" Property="Visibility" Value="Visible"/></Trigger>
             <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="{DynamicResource Dim}"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -486,7 +486,7 @@
               <Setter TargetName="Top" Property="BorderBrush" Value="{DynamicResource ThumbTop}"/>
               <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
             </Trigger>
-            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Ring" Property="Visibility" Value="Visible"/></Trigger>
+            <Trigger Property="k:Kit.Keyed" Value="True"><Setter TargetName="Ring" Property="Visibility" Value="Visible"/></Trigger>
             <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="{DynamicResource Dim}"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -836,7 +836,7 @@
               <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource NavEdge}"/>
               <Setter TargetName="Mark" Property="Visibility" Value="Visible"/>
             </Trigger>
-            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource Focus}"/></Trigger>
+            <Trigger Property="k:Kit.Keyed" Value="True"><Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource Focus}"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
@@ -883,7 +883,7 @@
             </Popup>
           </Grid>
           <ControlTemplate.Triggers>
-            <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="Focus" Property="Visibility" Value="Visible"/></Trigger>
+            <Trigger Property="k:Kit.Keyed" Value="True"><Setter TargetName="Focus" Property="Visibility" Value="Visible"/></Trigger>
             <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="{DynamicResource Dim}"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>

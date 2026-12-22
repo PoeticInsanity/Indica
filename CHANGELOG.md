@@ -81,6 +81,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   and help fade at their ends instead of cutting a line, and the words of keys and choices are whole.
 - **Launcher:** A language chosen in F10, or a new Windows theme, while the game runs: the window is drawn again once
   nothing is open in it.
+- **Launcher:** An outline appeared around the entry, the tab or the choice that had been clicked. It is there for the
+  keyboard and the controller only, as in Windows. In the side bar, the list also cut its top: it is now drawn inside the
+  entry.
 - **Launcher:** The log's window names the game in full: its buttons go below when they do not fit beside the name.
 - **Launcher and in-game menu:** The search finds the VRAM limit, the draw distance, the crowd and traffic densities and
   the sharpness by the words meant for them, such as "video memory" or "pedestrians".

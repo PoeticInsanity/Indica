@@ -37,7 +37,7 @@ internal sealed partial class Shell {
             "<k:Plate x:Name='Knob' Role='knob' Fill='{DynamicResource Accent}' Stroke='{DynamicResource Surface}' StrokeThickness='2'/>" +
             "</ControlTemplate></Thumb.Template></Thumb></Track.Thumb></Track></Grid>" +
             "<ControlTemplate.Triggers><Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='0.45'/></Trigger>" +
-            "<Trigger Property='IsKeyboardFocused' Value='True'><Setter Property='Effect'><Setter.Value><DropShadowEffect Color='{{color.dark.focus}}' BlurRadius='8' ShadowDepth='0' Opacity='0.6'/></Setter.Value></Setter></Trigger>" +
+            "<Trigger Property='k:Kit.Keyed' Value='True'><Setter Property='Effect'><Setter.Value><DropShadowEffect Color='{{color.dark.focus}}' BlurRadius='8' ShadowDepth='0' Opacity='0.6'/></Setter.Value></Setter></Trigger>" +
             "</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>",
             System.Reflection.Assembly.GetExecutingAssembly().GetName().Name)));
     }
@@ -227,6 +227,7 @@ internal sealed partial class Shell {
         else if ((pressed & 0x000F) != 0) padRepeat = DateTime.UtcNow.AddMilliseconds(400);
         padHeld = buttons;
         if (pressed == 0) return;
+        Kit.PadAsKeys();
         var focused = Keyboard.FocusedElement as UIElement;
         bool free = pageHeld == 0;
         if (!free && !TopLayer.Face.IsKeyboardFocusWithin && !DropdownOpen(focused)) { FocusIn(TopLayer); focused = Keyboard.FocusedElement as UIElement; }

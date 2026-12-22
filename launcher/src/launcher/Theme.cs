@@ -9,6 +9,7 @@ using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
@@ -323,6 +324,21 @@ public static class Kit {
     public static readonly DependencyProperty KeysProperty = DependencyProperty.RegisterAttached("Keys",typeof(string),typeof(Kit),new FrameworkPropertyMetadata(""));
     public static string GetKeys(DependencyObject o) { return (string)o.GetValue(KeysProperty); }
     public static void SetKeys(DependencyObject o,string v) { o.SetValue(KeysProperty,v); }
+    public static readonly DependencyProperty KeyedProperty = DependencyProperty.RegisterAttached("Keyed",typeof(bool),typeof(Kit),new FrameworkPropertyMetadata(false));
+    public static bool GetKeyed(DependencyObject o) { return (bool)o.GetValue(KeyedProperty); }
+    public static void SetKeyed(DependencyObject o,bool v) { o.SetValue(KeyedProperty,v); }
+    internal static Func<bool> ByKeys = () => InputManager.Current.MostRecentInputDevice is KeyboardDevice;
+    static Kit() {
+        Action<DependencyObject,bool> say = (o,on) => { if (GetKeyed(o) != on) SetKeyed(o,on); };
+        EventManager.RegisterClassHandler(typeof(Control),Keyboard.GotKeyboardFocusEvent,new KeyboardFocusChangedEventHandler((s,e) => say((DependencyObject)s,ByKeys())),true);
+        EventManager.RegisterClassHandler(typeof(Control),Keyboard.LostKeyboardFocusEvent,new KeyboardFocusChangedEventHandler((s,e) => { if (!((UIElement)s).IsKeyboardFocusWithin) say((DependencyObject)s,false); }),true);
+        EventManager.RegisterClassHandler(typeof(Control),Mouse.PreviewMouseDownEvent,new MouseButtonEventHandler((s,e) => say((DependencyObject)s,false)),true);
+    }
+    internal static void PadAsKeys() {
+        var recent = typeof(InputManager).GetProperty("MostRecentInputDevice");
+        var set = recent == null ? null : recent.GetSetMethod(true);
+        if (set != null) set.Invoke(InputManager.Current,new object[]{ Keyboard.PrimaryDevice });
+    }
     public static readonly DependencyProperty CenterTextProperty = DependencyProperty.RegisterAttached("CenterText",typeof(bool),typeof(Kit),
         new FrameworkPropertyMetadata(false,(d,e) => {
             var fe = d as FrameworkElement;
