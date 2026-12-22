@@ -130,7 +130,7 @@ internal sealed partial class Shell {
     FrameworkElement ModLine(GameEntry g,ModEntry mod,Dictionary<string,LoadNote> loads,bool grips) {
         var info = DllInfo(mod.Path,mod.File);
         bool edit = !playing, moves = edit && mod.On && mod.Of > 1;
-        var row = new DockPanel { MinHeight = 38 };
+        var row = new DockPanel { MinHeight = 37 };
         if (grips) {
             var grip = new Border { Width = 26, Background = Brushes.Transparent, Margin = new Thickness(-6,0,2,0) };
             if (moves) { grip.Child = Icons.Draw("grip-vertical",16,P("Faint")); grip.Cursor = Cursors.SizeNS; grip.ToolTip = T("modsDrag"); }
@@ -145,18 +145,18 @@ internal sealed partial class Shell {
         if (!edit) { toggle.ToolTip = T("whilePlaying"); ToolTipService.SetShowOnDisabled(toggle,true); }
         DockPanel.SetDock(toggle,Dock.Right); row.Children.Add(toggle);
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        words.Children.Add(Words(info.Title,14.5,20,P(mod.On ? "Ink" : "Muted"),600));
+        words.Children.Add(Words(info.Title,14.5,20,P(mod.On ? "Ink" : "Muted"),500));
         var parts = new List<string>();
         if (mod.Hook) parts.Add(T("modsHook"));
         if (info.Title != mod.File) parts.Add(mod.File);
         if (info.Version != null) parts.Add(info.Version);
         if (info.Size != null) parts.Add(info.Size);
-        if (parts.Count > 0) { var line = Words(locale.Listed(parts.ToArray()),13,18,P("Faint")); line.ToolTip = demo ? mod.Path : Product.Shown(mod.Path ?? mod.Name); words.Children.Add(line); }
+        if (parts.Count > 0) { var line = Words(locale.Listed(parts.ToArray()),12.5,17,P("Faint")); line.ToolTip = demo ? mod.Path : Product.Shown(mod.Path ?? mod.Name); words.Children.Add(line); }
         var trouble = ModTrouble(mod,loads);
-        if (trouble != null) { var said = Words(trouble.Text,13,18,P(trouble.Tone),400,true); said.ToolTip = trouble.Raw; words.Children.Add(said); }
+        if (trouble != null) { var said = Words(trouble.Text,12.5,17,P(trouble.Tone),400,true); said.ToolTip = trouble.Raw; words.Children.Add(said); }
         row.Children.Add(words);
 
-        var face = new Border { CornerRadius = Theme.Round("row"), Padding = new Thickness(13,7,9,7), Background = Brushes.Transparent, Child = row };
+        var face = new Border { CornerRadius = Theme.Round("row"), Padding = new Thickness(13,6,9,6), Background = Brushes.Transparent, Child = row };
         face.MouseEnter += delegate { face.Background = P("RowHover"); };
         face.MouseLeave += delegate { face.Background = Brushes.Transparent; };
         face.MouseRightButtonUp += (s,e) => { e.Handled = true; Guard(delegate { OpenMenu(face,true,ModMenu(g,mod)); }); };

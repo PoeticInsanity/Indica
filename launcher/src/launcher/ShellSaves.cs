@@ -100,7 +100,7 @@ internal sealed partial class Shell {
     TextBlock Quiet(string text) { return Words(text,14,20,P("Muted"),400,true); }
     ActItem SaveRow(string name,string detail,string figure,object tag,Func<MenuEntry[]> menu = null,string doing = null,Action act = null,string mark = null,string tone = "Faint",bool wrap = false) {
         var item = new ActItem { Style = (Style)Resources[typeof(ListBoxItem)], Tag = tag, Menu = menu, Act = act };
-        var line = new DockPanel { MinHeight = 38 };
+        var line = new DockPanel { MinHeight = 37 };
         Button more = null, go = null;
         if (menu != null) {
             more = MoreButton(28); more.Focusable = false; more.VerticalAlignment = VerticalAlignment.Center; more.Margin = new Thickness(8,0,-8,0);
@@ -117,10 +117,10 @@ internal sealed partial class Shell {
             WhilePlaying(go);
         }
         var words = new DockPanel { VerticalAlignment = VerticalAlignment.Center };
-        var head = Words(name,14.5,20,P("Ink"),600); DockPanel.SetDock(head,Dock.Top); words.Children.Add(head);
+        var head = Words(name,14.5,20,P("Ink"),500); DockPanel.SetDock(head,Dock.Top); words.Children.Add(head);
         if (!String.IsNullOrEmpty(detail)) {
-            var under = Words(detail,13,18,P(tone),400,wrap); under.TextTrimming = TextTrimming.CharacterEllipsis;
-            if (wrap) under.MaxHeight = 36;
+            var under = Words(detail,12.5,17,P(tone),400,wrap); under.TextTrimming = TextTrimming.CharacterEllipsis;
+            if (wrap) under.MaxHeight = 34;
             words.Children.Add(under);
         }
         var body = new ActLine(words,still,go);

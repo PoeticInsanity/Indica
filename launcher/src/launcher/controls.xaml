@@ -820,12 +820,11 @@
   <Style TargetType="{x:Type ListBoxItem}">
     <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
     <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
-    <Setter Property="Margin" Value="0,0,0,2"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="{x:Type ListBoxItem}">
           <Grid>
-            <Border x:Name="Row" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" Padding="12,8" CornerRadius="{{r:row}}">
+            <Border x:Name="Row" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" Padding="12,5" CornerRadius="{{r:row}}">
               <ContentPresenter/>
             </Border>
             <k:Plate x:Name="Mark" Width="3" Height="18" Fill="{DynamicResource Accent}" HorizontalAlignment="Left" Margin="-1,0,0,0" Role="bar" Visibility="Hidden"/>
