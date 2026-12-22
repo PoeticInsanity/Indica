@@ -39,6 +39,7 @@ pub(super) struct Switches {
     pub(super) sync: Wait,
     a2_first: bool,
     c_after_a1: bool,
+    a1_after_writes: bool,
     part_constants: bool,
     fallback: bool,
     pub(super) profile: bool,
@@ -68,6 +69,7 @@ pub(super) fn switches() -> &'static Switches {
             sync,
             a2_first: kept_on(var("COROQ_SUBRENDER_A2_FIRST").as_deref()),
             c_after_a1: kept_on(var("COROQ_LIGHTING_4WAY_C_AFTER_A1").as_deref()),
+            a1_after_writes: kept_on(var("COROQ_LIGHTING_A1_AFTER_WRITES").as_deref()),
             part_constants: kept_on(var("COROQ_LIGHTING_PART_CONSTANTS").as_deref()),
             fallback: kept_on(var("COROQ_SPLIT_FALLBACK").as_deref()),
             profile: opted_in(var("COROQ_LIGHTING_PROF").as_deref()),
@@ -362,6 +364,7 @@ pub(super) fn begin(phase: usize) -> Option<Running> {
             if part == Part::LightA && tier == 4 {
                 sync::a1_started();
             }
+            order::began(part.light_role());
         }
     }
     sync::BLOCKED_US.with(|b| b.set(0));
@@ -371,10 +374,7 @@ pub(super) fn begin(phase: usize) -> Option<Running> {
 
 pub(super) fn end(running: Running) -> u64 {
     let Running { part, tier, started } = running;
-    let blocked = match part {
-        Part::LightB | Part::LightC | Part::P11B => sync::BLOCKED_US.with(Cell::get),
-        _ => 0,
-    };
+    let blocked = sync::BLOCKED_US.with(Cell::get);
     match part {
         Part::P11A | Part::P11B => {
             if part == Part::P11A {
@@ -392,6 +392,7 @@ pub(super) fn end(running: Running) -> u64 {
             } else if part == Part::LightB {
                 sync::b_done();
             }
+            order::left(part.light_role(), tier);
             LIGHT_ROLE.with(|r| r.set(0));
             LIGHT_PART_TIER.with(|t| t.set(0));
             let bit = match part {
@@ -426,10 +427,12 @@ fn profile(part: Part, took: u64) {
     total.fetch_add(took, Ordering::Relaxed);
     if part == Part::LightA && (sync::PROFILE_FRAMES.fetch_add(1, Ordering::Relaxed) + 1) % 120 == 0 {
         tracing::info!(
-            "lighting split over 120 frames (COROQ_LIGHTING_PROF): A {:.2} ms, A2 {:.2} ms, B {:.2} ms \
-             (waited {:.2} ms), C {:.2} ms (waited {:.2} ms)",
+            "lighting split over 120 frames (COROQ_LIGHTING_PROF): A {:.2} ms (waited {:.2} ms), A2 {:.2} ms \
+             (waited {:.2} ms), B {:.2} ms (waited {:.2} ms), C {:.2} ms (waited {:.2} ms)",
             ms(&sync::PROFILE_A_US),
+            ms(&sync::PROFILE_A_WAIT_US),
             ms(&sync::PROFILE_A2_US),
+            ms(&sync::PROFILE_A2_WAIT_US),
             ms(&sync::PROFILE_B_US),
             ms(&sync::PROFILE_B_WAIT_US),
             ms(&sync::PROFILE_C_US),
@@ -558,7 +561,7 @@ fn inject_lighting(list: usize, base: usize) -> u8 {
         let source = ring.at(k);
         let (_, _, this, argument, _) = phase_fields(source);
         LIGHT_TIER.store(if four { 4 } else if three { 3 } else { 2 }, Ordering::Relaxed);
-        sync::light_reset(four && s.c_after_a1);
+        order::start(sync::light_reset(four && s.c_after_a1));
         LIGHT_SOURCE.store(source, Ordering::Release);
         if let Some(flag) = a2_flag {
             parts::A2_FLAG.store(flag, Ordering::Release);

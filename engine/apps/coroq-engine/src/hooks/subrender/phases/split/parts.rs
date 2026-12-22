@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
 use super::{
     LIGHT_PART_TIER, LIGHT_ROLE, P11_B, P11_LIST, P11_ROLE, PART_A2, PART_B, PART_C, ROLE_A, ROLE_A2, ROLE_B,
-    ROLE_C, base, sites, switches, sync, thread_block,
+    ROLE_C, base, order, sites, switches, sync, thread_block,
 };
 
 const THREAD_CONTEXT: usize = 0x12A8;
@@ -232,6 +232,7 @@ extern "C" fn on_light_at_3f(this: usize, rdi: *mut usize) -> usize {
 
 extern "C" fn on_light_at_5120() -> usize {
     if LIGHT_PART_TIER.with(Cell::get) == 4 && light_role() == ROLE_A {
+        order::a1_leaves();
         base() + sites::LIGHTING_EPILOG
     } else {
         0
@@ -460,6 +461,7 @@ fn marker(context: usize, id: u32) -> u64 {
 pub(super) extern "system" fn light_at_47(context: usize, id: u32) -> u64 {
     if matches!(light_role(), ROLE_A | ROLE_A2) {
         sync::past_46();
+        order::written();
     }
     marker(context, id)
 }

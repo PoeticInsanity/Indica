@@ -59,6 +59,8 @@ static P11_EARLIER_TIMEOUTS: AtomicU64 = AtomicU64::new(0);
 pub(super) static PROFILE_FRAMES: AtomicU64 = AtomicU64::new(0);
 pub(super) static PROFILE_A_US: AtomicU64 = AtomicU64::new(0);
 pub(super) static PROFILE_A2_US: AtomicU64 = AtomicU64::new(0);
+pub(super) static PROFILE_A_WAIT_US: AtomicU64 = AtomicU64::new(0);
+pub(super) static PROFILE_A2_WAIT_US: AtomicU64 = AtomicU64::new(0);
 pub(super) static PROFILE_B_US: AtomicU64 = AtomicU64::new(0);
 pub(super) static PROFILE_C_US: AtomicU64 = AtomicU64::new(0);
 pub(super) static PROFILE_B_WAIT_US: AtomicU64 = AtomicU64::new(0);
@@ -183,7 +185,7 @@ fn wait_light(ready: impl Fn(&Light) -> bool, profile: &AtomicU64) {
     blocked(start, profile);
 }
 
-fn blocked(start: u64, profile: &AtomicU64) {
+pub(super) fn blocked(start: u64, profile: &AtomicU64) {
     let waited = now_us().saturating_sub(start);
     BLOCKED_US.with(|b| b.set(b.get().saturating_add(waited)));
     if switches().profile {
