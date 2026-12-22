@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering, fence};
 use std::sync::{Condvar, Mutex, OnceLock, PoisonError};
 
 use coroq_game::hooks::{FrameHeapLayout, GuestFunction, HeapWriteEvents};
-use coroq_hle::memory::fed_heap::{self, Event};
+use coroq_hle::memory::fed_heap::{self, Event, JobStage, LateJob};
 
 static BUILD_TABLE: OnceLock<(HeapWriteEvents, usize)> = OnceLock::new();
 
@@ -148,7 +148,15 @@ extern "system" fn seal_write_back(address: usize, len: usize) -> u64 {
     let Some((t, image)) = BUILD_TABLE.get() else {
         return original(address, len);
     };
-    unsafe { write_back(&t.frame_heaps, *image, &PAGE_MARKS, (address, len), fed_heap_written_back) };
+    let f = &t.frame_heaps;
+    let of_job = unsafe { heap_of_job(f, *image, address) };
+    if of_job {
+        JOB_HEAPS.begun.fetch_add(1, Ordering::Relaxed);
+    }
+    unsafe { write_back(f, *image, &PAGE_MARKS, (address, len), fed_heap_written_back) };
+    if of_job {
+        JOB_HEAPS.done.fetch_add(1, Ordering::Relaxed);
+    }
     if skips_line_write_back() && fed_heap::on() {
         return write_back_answer(address, len);
     }
@@ -182,6 +190,40 @@ unsafe fn write_back(
     }
 }
 
+struct JobHeaps {
+    begun: AtomicU64,
+    done: AtomicU64,
+    before_flip: [AtomicU64; 2],
+}
+
+static JOB_HEAPS: JobHeaps = JobHeaps::new();
+
+impl JobHeaps {
+    const fn new() -> JobHeaps {
+        JobHeaps { begun: AtomicU64::new(0), done: AtomicU64::new(0), before_flip: [const { AtomicU64::new(0) }; 2] }
+    }
+
+    fn flipped(&self) {
+        for (now, before) in [&self.begun, &self.done].into_iter().zip(&self.before_flip) {
+            before.store(now.swap(0, Ordering::Relaxed), Ordering::Relaxed);
+        }
+    }
+
+    fn stage(&self, next_frame_open: bool, heaps: u64) -> JobStage {
+        let [begun, done] = if next_frame_open { self.before_flip.each_ref() } else { [&self.begun, &self.done] };
+        match (begun.load(Ordering::Relaxed), done.load(Ordering::Relaxed)) {
+            (0, _) => JobStage::NotBegun,
+            (_, done) if done >= heaps => JobStage::HeapsDone,
+            _ => JobStage::Midway,
+        }
+    }
+}
+
+unsafe fn heap_of_job(f: &FrameHeapLayout, image: usize, address: usize) -> bool {
+    let base = |heap: usize| unsafe { read_guest_global::<usize>(image + f.base + size_of::<u64>() * heap) };
+    address != 0 && unsafe { heaps_closed(f, image) } && f.written_back.iter().any(|&heap| base(heap) == address)
+}
+
 unsafe fn heaps_closed(f: &FrameHeapLayout, image: usize) -> bool {
     unsafe { read_guest_global::<u8>(image + f.open) == 0 }
 }
@@ -196,13 +238,17 @@ unsafe fn job_ranges(f: &FrameHeapLayout, image: usize) -> [(usize, usize); 4] {
     }
 }
 
-fn seal_for_late_job() {
-    let Some((t, image)) = BUILD_TABLE.get() else { return };
-    for (address, len) in unsafe { job_ranges(&t.frame_heaps, *image) } {
+fn seal_for_late_job() -> Option<LateJob> {
+    let (t, image) = BUILD_TABLE.get()?;
+    let f = &t.frame_heaps;
+    let next_frame_open = !unsafe { heaps_closed(f, *image) };
+    let stage = JOB_HEAPS.stage(next_frame_open, f.written_back.len() as u64);
+    for (address, len) in unsafe { job_ranges(f, *image) } {
         if address != 0 {
             fed_heap::written(address, len, Event::WriteBack);
         }
     }
+    Some(LateJob { stage, next_frame_open })
 }
 
 extern "system" fn seal_on_flip() -> u64 {
@@ -213,6 +259,7 @@ extern "system" fn seal_on_flip() -> u64 {
     }
     if let Some((t, image)) = BUILD_TABLE.get() {
         unsafe { seal_flip_gaps(t, *image) };
+        JOB_HEAPS.flipped();
         let flips = FLIP_COUNT.fetch_add(1, Ordering::Relaxed) + 1;
         if flips % FLIPS_BETWEEN_REPORTS == 0 {
             log_anomalies();
@@ -1086,6 +1133,36 @@ mod tests {
         (image[12], image[13]) = (0x900_0000, 0x40_0000);
         let ranges = unsafe { job_ranges(&LAYOUT, image.as_ptr() as usize) };
         assert_eq!(ranges, [(0x20_0000, 0x100), (0x30_0000, 0x200), (0x40_0000, 0x300), (0x900_0000, 0x40_0000)]);
+    }
+
+    #[test]
+    fn a_heap_of_the_job_is_known_by_its_first_byte_while_the_heaps_are_closed() {
+        let mut image = [0u64; 15];
+        (image[1], image[2], image[3]) = (0x20_0000, 0x30_0000, 0);
+        let of_job = |image: &[u64; 15], address| unsafe { heap_of_job(&LAYOUT, image.as_ptr() as usize, address) };
+        assert!(of_job(&image, 0x20_0000));
+        assert!(of_job(&image, 0x30_0000));
+        assert!(!of_job(&image, 0x30_0040));
+        assert!(!of_job(&image, 0));
+        image[14] = 1 << 16;
+        assert!(!of_job(&image, 0x20_0000));
+    }
+
+    #[test]
+    fn a_late_jobs_stage_is_the_present_one_or_that_of_the_last_flip() {
+        let job = JobHeaps::new();
+        let at = |begun, done| {
+            job.begun.store(begun, Ordering::Relaxed);
+            job.done.store(done, Ordering::Relaxed);
+            job.stage(false, 3)
+        };
+        assert_eq!(at(0, 0), JobStage::NotBegun);
+        assert_eq!(at(1, 0), JobStage::Midway);
+        assert_eq!(at(3, 2), JobStage::Midway);
+        assert_eq!(at(3, 3), JobStage::HeapsDone);
+        job.flipped();
+        assert_eq!(job.stage(false, 3), JobStage::NotBegun);
+        assert_eq!(job.stage(true, 3), JobStage::HeapsDone);
     }
 
     #[test]

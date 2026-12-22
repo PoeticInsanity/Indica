@@ -89,9 +89,22 @@ pub fn hooked() {
     HOOKED.store(true, Ordering::Relaxed);
 }
 
-static LATE_SEAL: OnceLock<fn()> = OnceLock::new();
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum JobStage {
+    NotBegun,
+    Midway,
+    HeapsDone,
+}
 
-pub fn set_late_seal(seal: fn()) {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LateJob {
+    pub stage: JobStage,
+    pub next_frame_open: bool,
+}
+
+static LATE_SEAL: OnceLock<fn() -> Option<LateJob>> = OnceLock::new();
+
+pub fn set_late_seal(seal: fn() -> Option<LateJob>) {
     let _ = LATE_SEAL.set(seal);
 }
 
@@ -109,14 +122,9 @@ fn late_seal_on() -> bool {
     })
 }
 
-pub(crate) fn seal_late() -> bool {
-    match LATE_SEAL.get() {
-        Some(seal) if on() && late_seal_on() => {
-            seal();
-            true
-        }
-        _ => false,
-    }
+pub(crate) fn seal_late() -> Option<LateJob> {
+    let seal = LATE_SEAL.get()?;
+    if on() && late_seal_on() { seal() } else { None }
 }
 
 pub fn on() -> bool {
