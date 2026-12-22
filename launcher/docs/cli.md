@@ -71,7 +71,7 @@ For the tools available to AI agents through the local MCP server (`coroq-cli mc
 | `coroq-cli results csv <id> [--offset N] [--limit M] [--json]` | A page of the run's `frames.csv` (1000 lines at most), and where the next starts. |
 | `coroq-cli live [--watch [--count N] [--interval S]] [--json]` | While a game runs: displayed and rendered fps, frame time, 1% low, what limits it, VRAM used and budget, shader compilation, upscaler (see [While a game runs](#while-a-game-runs)). |
 | `coroq-cli stop-game [--json]` | Stops the game under way, as Esc then Quit does. The player allows it first. |
-| `coroq-cli recommend <game> [--apply] [--json]` | The settings advised for this PC ("Optimize for this PC"), each change with its reason; `--apply` writes them after a backup, the player allowing it first. |
+| `coroq-cli recommend <game> [--apply] [--json]` | The settings advised for this PC, each change with its reason; `--apply` writes them after a backup, the player allowing it first. |
 | `coroq-cli settings set <game> key=value... [--json]` | Changes some of the game's settings by the catalogue's keys, after a backup in `agent\backups\`. The player allows it first. |
 | `coroq-cli settings reset <game> [--json]` | Puts the game's settings back to the advice for this PC (every other setting at its default), after a backup. The player allows it first. |
 | `coroq-cli vram <game> [--set k=v]... [--json]` | The video memory the game's settings ask for on this card (Coroq's fit model), with `--set` values tried on a copy. |
@@ -176,7 +176,7 @@ any question. The question goes to the standard error: the output holds only wha
 | `stop-game` | no game runs (`game_not_running`); for an agent, a program in full screen (`player_busy_fullscreen`: the player is playing) | — | `game`, `status` (`stopped`, or `asked` if it has not ended within 40 s) |
 
 `recommend` without `--apply` gives one `change` line a change: `key` (the catalogue's name), `from`, `to`, `reason`
-(`vram`, `ram`, `rebar`, `nvidia`, `family`, `laptop`, `goal`, `measured`, `estimated`, `unmeasured`, `display`),
+(`vram`, `ram`, `rebar`, `nvidia`, `family`, `laptop`, `measured`, `estimated`, `unmeasured`, `display`),
 `why` (the reason in words), `proposal` (a lighter choice offered on small cards, never applied by `--apply`),
 `launcher` (a choice of the launcher's, not of `graphics.json`). `vram` gives `estimate_mb`, `budget_mb` (88 % of the
 card), `card_mb`, `fits`, `verdict` (`fits`, `tight`, `over`), `headroom_mb`, `parts` (what weighs: the console, the

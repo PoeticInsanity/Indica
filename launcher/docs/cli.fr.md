@@ -75,7 +75,7 @@ Pour les outils offerts aux agents IA par le serveur MCP local (`coroq-cli mcp`)
 | `coroq-cli results csv <id> [--offset N] [--limit M] [--json]` | Une page du `frames.csv` du passage (1000 lignes au plus), et l’endroit où la suivante commence. |
 | `coroq-cli live [--watch [--count N] [--interval S]] [--json]` | Pendant qu’un jeu tourne : images par seconde affichées et rendues, temps d’image, 1 % bas, ce qui limite, VRAM utilisée et budget, compilation des shaders, upscaler (voir [Pendant qu’un jeu tourne](#pendant-quun-jeu-tourne)). |
 | `coroq-cli stop-game [--json]` | Arrête le jeu en cours, comme Échap puis Quitter. Le joueur l’autorise d’abord. |
-| `coroq-cli recommend <game> [--apply] [--json]` | Les réglages conseillés pour ce PC (« Optimiser pour ce PC »), chaque changement avec sa raison ; `--apply` les écrit après une sauvegarde, le joueur l’autorisant d’abord. |
+| `coroq-cli recommend <game> [--apply] [--json]` | Les réglages conseillés pour ce PC, chaque changement avec sa raison ; `--apply` les écrit après une sauvegarde, le joueur l’autorisant d’abord. |
 | `coroq-cli settings set <game> key=value... [--json]` | Change quelques réglages du jeu par les clés du catalogue, après une sauvegarde dans `agent\backups\`. Le joueur l’autorise d’abord. |
 | `coroq-cli settings reset <game> [--json]` | Remet les réglages du jeu au conseil pour ce PC (tous les autres réglages à leur défaut), après une sauvegarde. Le joueur l’autorise d’abord. |
 | `coroq-cli vram <game> [--set k=v]... [--json]` | La mémoire vidéo que demandent les réglages du jeu sur cette carte (le modèle d’ajustement de Coroq), avec les valeurs `--set` essayées sur une copie. |
@@ -181,7 +181,7 @@ contient que ce que la commande écrit, en lignes JSON avec `--json`.
 | `stop-game` | aucun jeu ne tourne (`game_not_running`) ; pour un agent, un programme en plein écran (`player_busy_fullscreen` : le joueur est en train de jouer) | — | `game`, `status` (`stopped`, ou `asked` s’il ne s’est pas terminé en 40 s) |
 
 `recommend` sans `--apply` donne une ligne `change` par changement : `key` (le nom du catalogue), `from`, `to`, `reason`
-(`vram`, `ram`, `rebar`, `nvidia`, `family`, `laptop`, `goal`, `measured`, `estimated`, `unmeasured`, `display`),
+(`vram`, `ram`, `rebar`, `nvidia`, `family`, `laptop`, `measured`, `estimated`, `unmeasured`, `display`),
 `why` (la raison en mots), `proposal` (un choix plus léger proposé sur les petites cartes, jamais appliqué par `--apply`),
 `launcher` (un choix du lanceur, pas de `graphics.json`). `vram` donne `estimate_mb`, `budget_mb` (88 % de la
 carte), `card_mb`, `fits`, `verdict` (`fits`, `tight`, `over`), `headroom_mb`, `parts` (ce qui pèse : la console, la
