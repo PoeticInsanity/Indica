@@ -4,7 +4,7 @@
 
 Installer Coroq, préparer un jeu, le régler pour votre PC, et trouver de l'aide quand quelque chose ne va pas.
 
-**Sur cette page :** [Le lanceur](#le-lanceur) · [En jeu](#en-jeu) · [Mods, benchmark et agents IA](#mods-benchmark-et-agents-ia) · [Aide](#aide) · [Avant de commencer](#avant-de-commencer) · [Demander de l'aide](#demander-de-laide)
+**Sur cette page :** [Le lanceur](#le-lanceur) · [Mises à jour et confidentialité](#mises-à-jour-et-confidentialité) · [En jeu](#en-jeu) · [Mods, benchmark et agents IA](#mods-benchmark-et-agents-ia) · [Aide](#aide) · [Avant de commencer](#avant-de-commencer) · [Demander de l'aide](#demander-de-laide)
 
 > [!NOTE]
 > Coroq ne contient aucun jeu. Il lance seulement un jeu que vous possédez, installé depuis votre propre copie légale. Coroq ne fournit, ne télécharge ni ne modifie aucun fichier de jeu.
@@ -15,6 +15,13 @@ Installer Coroq, préparer un jeu, le régler pour votre PC, et trouver de l'aid
 - [Profil NVIDIA et Réparer](nvidia-profile.fr.md) : Savoir ce que le profil du pilote NVIDIA règle pour le moteur, comment il reste en place, et ce que fait Réparer.
 
 Pour lancer le lanceur avec Windows, ajoutez `--minimized` (la fenêtre démarre réduite) ou `--tray` (il attend dans la zone de notification) après `Coroq.exe` dans le raccourci. Rouvrir Coroq ramène la fenêtre.
+
+## Mises à jour et confidentialité
+
+- **Mises à jour.** Paramètres › **Mises à jour** dit où en est votre version, avec un seul bouton pour l'étape suivante. Une nouvelle version se télécharge seule et s'installe quand vous redémarrez le lanceur ; **Nouvelles versions** peut aussi être sur **Seulement prévenir** ou **Ne pas chercher**. Chaque fichier est d'abord comparé à son SHA-256 publié.
+- **Canal.** **Stable** n'a que les versions terminées, **Bêta** vient plus tôt, avec des changements encore à l'essai, **Versions d'essai** a tout en premier, y compris ce qui casse.
+- **Revenir en arrière.** La version d'avant une mise à jour reste sur ce PC : **Revenir à la …** la reprend, sans rien télécharger. Vos sauvegardes, vos réglages et vos shaders préparés restent.
+- **Ce qui est envoyé.** Rien, sauf votre activité Discord tant qu'elle est activée dans Paramètres › **Confidentialité**. Le lanceur ne va en ligne que pour ses mises à jour et pour réparer ses propres fichiers.
 
 ## En jeu
 

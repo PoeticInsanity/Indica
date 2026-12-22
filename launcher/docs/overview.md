@@ -4,7 +4,7 @@
 
 Install Coroq, prepare a game, set it up for your PC, and find help when something goes wrong.
 
-**On this page:** [The launcher](#the-launcher) · [In the game](#in-the-game) · [Mods, benchmark and AI agents](#mods-benchmark-and-ai-agents) · [Help](#help) · [Before you start](#before-you-start) · [Ask for help](#ask-for-help)
+**On this page:** [The launcher](#the-launcher) · [Updates and privacy](#updates-and-privacy) · [In the game](#in-the-game) · [Mods, benchmark and AI agents](#mods-benchmark-and-ai-agents) · [Help](#help) · [Before you start](#before-you-start) · [Ask for help](#ask-for-help)
 
 > [!NOTE]
 > Coroq contains no game. It runs only a game you own, installed from your own lawful copy. Coroq never supplies, downloads or changes game files.
@@ -15,6 +15,13 @@ Install Coroq, prepare a game, set it up for your PC, and find help when somethi
 - [NVIDIA profile and Repair](nvidia-profile.md): Know what the NVIDIA driver profile sets for the engine, how it is kept in place, and what Repair fixes.
 
 To start the launcher with Windows, add `--minimized` (the window starts minimized) or `--tray` (it waits in the notification area) after `Coroq.exe` in the shortcut. Opening Coroq again brings the window back.
+
+## Updates and privacy
+
+- **Updates.** Settings › **Updates** says where your version stands, with one button for the next step. A new version is downloaded by itself and installed when you restart the launcher; **New versions** can also be set to **Only tell me** or **Do not check**. Each file is first checked against its published SHA-256.
+- **Channel.** **Stable** has finished versions only, **Beta** comes earlier, with changes still being tried, **Test builds** has everything first, including what breaks.
+- **Go back.** The version before an update stays on this PC: **Go back to …** takes it back, with nothing to download. Your saves, settings and prepared shaders stay.
+- **What is sent.** Nothing, except your activity on Discord while its switch in Settings › **Privacy** is on. The launcher goes online only for its updates and to repair its own files.
 
 ## In the game
 
