@@ -481,6 +481,7 @@
   "setupPcMany": "Il tuo PC va bene, con {0} osservazioni",
   "setupPcFix": "Da sistemare prima di giocare",
   "setupSeriesS": "Per questo PC è scelta la versione Series S, più leggera",
+  "setupSixGb": "Con {0} di memoria video, i giochi partono con il preset {1}",
   "setupLookTitle": "Che immagine vuoi?",
   "setupLookText": "Puoi cambiarla quando vuoi nella pagina del gioco, o nel gioco con F10",
   "setupLookPlayed": "Per i giochi che non hai ancora avviato. Gli altri mantengono le loro impostazioni.",

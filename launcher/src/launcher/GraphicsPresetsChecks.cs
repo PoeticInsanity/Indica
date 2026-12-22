@@ -53,9 +53,11 @@ internal static class GraphicsPresetsChecks {
         TopCard(dir);
         CardMemory();
         Integrated();
+        SixGigabytes();
         Console.WriteLine("graphicsPresets: the shared table's " + Ids.Length + " presets, every value one the settings take, texts in " + Locale.Codes.Length + " languages, no frame rate but Console's and PS5 Pro's;"
-            + " on four PCs each preset in use once picked, saved and read back; Custom counted by row, Revert, what a preset leaves alone; a finer value kept by Quality;"
-            + " a preset left takes back what it had set; the memory limit never written; the player's own presets; the two of an RTX 5090; the lines for 8 GB; an integrated chip read as a small card");
+            + " on five PCs each preset in use once picked, saved and read back; Custom counted by row, Revert, what a preset leaves alone; a finer value kept by Quality;"
+            + " a preset left takes back what it had set; the memory limit never written; the player's own presets; the two of an RTX 5090; the lines for 8 GB; an integrated chip read as a small card;"
+            + " Performance where a game starts on a card of 6 GB, Balanced on the others");
     }
 
     static Dictionary<string,object> Alone(string key,object value) {
@@ -69,7 +71,7 @@ internal static class GraphicsPresetsChecks {
         Need(Everything.Select(p => p.Id).SequenceEqual(Ids),"the presets in order (" + String.Join(",",Everything.Select(p => p.Id)) + ")");
         Need(GraphicsPresets.First.SequenceEqual(Ids.Take(4)),"the four of a first start");
         foreach (var p in Everything) {
-            foreach (string code in Locale.Codes) foreach (string key in new[]{p.Label,p.Line,p.Plain,p.Note,p.Help}.Where(k => k != null))
+            foreach (string code in Locale.Codes) foreach (string key in new[]{p.Label,p.Line,p.Plain,p.Help}.Where(k => k != null))
                 Need(!String.IsNullOrWhiteSpace(GameMenu.Text(code,key)),code + ": " + p.Id + ", " + key);
             foreach (var block in new[]{p.Settings}.Concat(p.Cases.Select(c => c.Value))) {
                 var plain = block.Where(x => x.Value != null && !Equals(x.Value,GraphicsPresets.Card)).ToDictionary(x => x.Key,x => x.Value);
@@ -94,6 +96,7 @@ internal static class GraphicsPresetsChecks {
         Tuple.Create("RTX 5080 16 GB, 4K",Pc("NVIDIA GeForce RTX 5080",0x10de,16,32),3840,2160,"dlss","2x"),
         Tuple.Create("RTX 4060 8 GB, 1080p",Pc("NVIDIA GeForce RTX 4060",0x10de,8,16,6),1920,1080,"dlss","off"),
         Tuple.Create("RX 6600 8 GB, 1440p",Pc("AMD Radeon RX 6600",0x1002,8,16),2560,1440,"fsr","off"),
+        Tuple.Create("RTX 2060 6 GB, 1080p",Pc("NVIDIA GeForce RTX 2060",0x10de,6,16,6),1920,1080,"dlss","off"),
         Tuple.Create("Arc A770 16 GB, 1440p",Pc("Intel Arc A770",0x8086,16,32),2560,1440,"xess",(string)null) };
 
     static void OnEachPc(string dir) {
@@ -276,6 +279,36 @@ internal static class GraphicsPresetsChecks {
         rtx.cpu_visible = 256L << 20;
         Need(!Shell.NvRebarFor(rtx,null,null),"not where the card's window is small");
         Need(!Shell.NvRebarFor(Pc("AMD Radeon RX 9070 XT",0x1002,16,64).Preferred,null,null) && !Shell.NvRebarFor(null,null,null),"NVIDIA only");
+    }
+
+    static void SixGigabytes() {
+        Func<string,int,long,PresetPc> pc = (name,vendor,gib) => At(Pc(name,vendor,gib,16),1920,1080);
+        var six = new[]{ pc("NVIDIA GeForce RTX 2060",0x10de,6), pc("NVIDIA GeForce GTX 1660",0x10de,6), pc("AMD Radeon RX 5600 XT",0x1002,6), pc("Intel(R) Arc(TM) A380 Graphics",0x8086,6) };
+        var larger = new[]{ pc("NVIDIA GeForce RTX 3050",0x10de,8), pc("AMD Radeon RX 6600",0x1002,8), pc("NVIDIA GeForce RTX 3060",0x10de,12), new PresetPc { Lines = 1080 } };
+        string was = Environment.GetEnvironmentVariable(Tuning.SixGbSwitch);
+        try {
+            Environment.SetEnvironmentVariable(Tuning.SixGbSwitch,null);
+            foreach (var at in six) {
+                string name = at.Card.name;
+                Need(GraphicsPresets.StartsWith(at) == "performance" && Everything.Where(p => GraphicsPresets.NoteOf(p,at) != null).Select(p => p.Id).SequenceEqual(new[]{"performance"}),name + ": starts with Performance, marked as this PC's");
+                Need(at.Tuned.SixGb && at.Tuned.DlssMode == "performance" && at.Tuned.TextureDetail == 2 && at.Tuned.Console == "series-s",name + ": Series S, Performance, textures two levels down (" + at.Tuned.DlssMode + ")");
+                var plain = With("performance",at); plain.SetField(GraphicsPresets.Record,null); plain.CrowdDensity = 100;
+                var counted = State(plain,at);
+                Need(counted.Custom && counted.Preset.Id == "performance" && counted.Rows.Count == 1,name + ": Custom counts from Performance (" + Rows(counted) + ")");
+                GraphicsPresets.Revert(plain,Everything,at);
+                Need(Is(plain,at,"performance"),name + ": and goes back to it");
+            }
+            foreach (var at in larger)
+                Need(GraphicsPresets.StartsWith(at) == "balanced" && (at.Tuned == null || !at.Tuned.SixGb) && Everything.Where(p => GraphicsPresets.NoteOf(p,at) != null).Select(p => p.Id).SequenceEqual(new[]{"balanced"}),
+                    (at.Card == null ? "no card known" : at.Card.name) + ": Balanced");
+            foreach (string code in Locale.Codes)
+                Need(!String.IsNullOrWhiteSpace(GameMenu.Text(code,GraphicsPresets.NoteOf(Of("balanced"),larger[0]))) && new Locale(code,code).T("setupSixGb","6 GB","x").Contains("6 GB"),code + ": the words of it");
+            Environment.SetEnvironmentVariable(Tuning.SixGbSwitch,"0");
+            foreach (var at in six) {
+                var old = pc(at.Card.name,at.Card.vendor,6);
+                Need(GraphicsPresets.StartsWith(old) == "balanced" && !old.Tuned.SixGb && old.Tuned.DlssMode == "quality",at.Card.name + ", " + Tuning.SixGbSwitch + "=0: Balanced, in Quality at 1080p");
+            }
+        } finally { Environment.SetEnvironmentVariable(Tuning.SixGbSwitch,was); }
     }
 
     static void Integrated() {

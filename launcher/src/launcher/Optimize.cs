@@ -44,7 +44,7 @@ internal static class Optimizer {
         if (mode != null && g.DlssMode != mode)
             list.Add(new TuneChange { Key = "upscalerMode", Now = g.DlssMode, Picked = mode, Proposal = true, Reason = measured != null ? "measured" : "estimated",
                 BaseFps = bases[mode], Target = t.Target });
-        if (t.FrameGenerationOffered && t.TwoX && (g.FrameGeneration ?? "off") != "2x")
+        if (t.FrameGenerationOffered && t.TwoX && !t.SixGb && (g.FrameGeneration ?? "off") != "2x")
             list.Add(new TuneChange { Key = "frameGeneration", Now = g.FrameGeneration, Picked = "2x", Proposal = true, Reason = "display", BaseFps = now,
                 Target = t.Target, Bases = bases });
         return list;

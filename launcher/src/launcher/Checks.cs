@@ -3355,9 +3355,12 @@ internal static class Checks {
 
         need(ScalingAdvice.ModesAt(1920,1080).SequenceEqual(new[]{"dlaa","quality"}) && ScalingAdvice.ModesAt(2560,1440).SequenceEqual(ScalingAdvice.Order)
             && ScalingAdvice.ModesAt(3840,2160).SequenceEqual(ScalingAdvice.Order) && ScalingAdvice.ModesAt(1280,720).SequenceEqual(new[]{"dlaa"}),"720 lines at least");
+        need(ScalingAdvice.ModesAt(1920,1080,ScalingAdvice.LeastLinesSixGb).SequenceEqual(ScalingAdvice.Order),"540 lines at least on a card of 6 GB");
         Func<string,string> family = name => ScalingAdvice.FamilyOf(new Gpu { name = name },"high").Name;
         need(family("NVIDIA GeForce RTX 4060 Ti") == "RTX 4060 Ti" && family("NVIDIA GeForce RTX 4060") == "RTX 4060" && family("NVIDIA GeForce RTX 5070 Ti") == "RTX 5070 Ti"
             && family("AMD Radeon RX 7800 XT") == "RX 7800" && family("Intel(R) Arc(TM) A770 Graphics") == "Arc A770" && family("NVIDIA RTX PRO 6000 Blackwell") == "unknown","families by name");
+        need(family("NVIDIA GeForce GTX 1660 SUPER") == "GTX 1660" && family("NVIDIA GeForce GTX 1060 6GB") == "GTX 1060" && family("AMD Radeon RX 5600 XT") == "RX 5600"
+            && family("Intel(R) Arc(TM) A380 Graphics") == "Arc A380" && family("AMD Radeon RX 560 Series") == "unknown","the families of the 6 GB cards");
         need(ScalingAdvice.FamilyOf(new Gpu { name = "NVIDIA GeForce RTX 4070 Laptop GPU" },"medium").Base < ScalingAdvice.FamilyOf(new Gpu { name = "NVIDIA GeForce RTX 4070" },"medium").Base,
             "a laptop's card under its desktop family");
 

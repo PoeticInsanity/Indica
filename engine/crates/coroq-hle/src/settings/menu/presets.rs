@@ -132,6 +132,17 @@ impl Machine {
     }
 }
 
+fn first_of(pc: &Machine, cases: bool) -> &'static str {
+    let first = &rules()["first"];
+    let case = first["cases"].as_array().into_iter().flatten().find(|case| cases && pc.meets(&case["when"]));
+    case.unwrap_or(first)["preset"].as_str().unwrap_or("balanced")
+}
+
+fn first(pc: &Machine) -> &'static str {
+    let switch = rules()["first"]["switch"].as_str().unwrap_or_default();
+    first_of(pc, std::env::var(switch).as_deref().map(str::trim) != Ok("0"))
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct Built(&'static Value);
 
@@ -404,8 +415,9 @@ fn in_use_of(now: &Fields, pc: &Machine) -> InUse {
     };
     let all: Vec<Built> = Built::all().filter(|built| built.offered(pc)).collect();
     let exact = all.iter().find(|&&built| changed(built) == 0);
-    let from = exact.or_else(|| all.iter().find(|built| built.id() == "balanced")).copied();
-    from.map_or(InUse { from: Name::Built("balanced"), changed: 0 }, |built| InUse {
+    let first = first(pc);
+    let from = exact.or_else(|| all.iter().find(|built| built.id() == first)).copied();
+    from.map_or(InUse { from: Name::Built(first), changed: 0 }, |built| InUse {
         from: Name::Built(built.id()),
         changed: if exact.is_some() { 0 } else { changed(built) },
     })
@@ -527,11 +539,12 @@ pub(super) fn picker(s: &State) -> Picker {
     let in_use = in_use_of(&now, &pc);
     let built: Vec<Built> = Built::all().filter(|built| built.offered(&pc)).collect();
     let steps = built.len();
+    let first = first(&pc);
     let mut list: Vec<Shown> = built
         .iter()
         .map(|&one| Shown {
             name: one.text("label").map(tr).unwrap_or_default(),
-            note: one.text("note").map(tr).unwrap_or_default(),
+            note: rules()["first"]["note"].as_str().filter(|_| one.id() == first).map(tr).unwrap_or_default(),
             line: line(one, &now, &pc),
             short: None,
             help: one.text("help").map(tr).unwrap_or_default(),
@@ -863,6 +876,24 @@ mod tests {
         let textures = |id: &str, mib: u64| picked(id, &Fields::new(), &pc(Tier::Amd, whole_gib(mib), 1440)).get("texture_detail").cloned();
         assert_eq!([6052, 8151, 12118].map(|mib| textures("balanced", mib)), [2, 1, 0].map(|detail| Some(json!(detail))));
         assert_eq!([8151, 10077].map(|mib| textures("quality", mib)), [1, 0].map(|detail| Some(json!(detail))));
+    }
+
+    #[test]
+    fn a_card_under_seven_gigabytes_starts_with_performance_and_the_others_with_balanced() {
+        let start = |mib: u64, cases: bool| first_of(&pc(Tier::Rtx20, whole_gib(mib), 1080), cases);
+        for mib in [4042, 5955, 6052] {
+            assert_eq!((start(mib, true), start(mib, false)), ("performance", "balanced"), "{mib} MB");
+        }
+        for mib in [7168, 7957, 8151, 12118, 16303] {
+            assert_eq!(start(mib, true), "balanced", "{mib} MB");
+        }
+        let small = pc(Tier::Rtx20, 6., 1080);
+        let mut now = picked("performance", &Fields::new(), &small);
+        now.remove(RECORD);
+        assert_eq!(in_use_of(&now, &small), InUse { from: Name::Built("performance"), changed: 0 });
+        assert_eq!((now.get("dlss_mode"), now.get("texture_detail")), (Some(&json!("performance")), Some(&json!(2))));
+        now.insert("title_settings.reflection_quality".into(), json!("ultra"));
+        assert_eq!(in_use_of(&now, &small), InUse { from: Name::Built("performance"), changed: 1 });
     }
 
     #[test]

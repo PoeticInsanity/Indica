@@ -205,6 +205,8 @@ fn check_block(contract: &Value, preset: &str, block: &Value) {
     }
 }
 
+const CONDITIONS: [&str; 4] = ["output_lines_up_to", "card_gib_under", "card_gib_over", "generates"];
+
 #[test]
 fn presets_write_values_the_settings_take() {
     let contract = contract();
@@ -221,10 +223,7 @@ fn presets_write_values_the_settings_take() {
         for case in preset["cases"].as_array().into_iter().flatten() {
             check_block(&contract, id, &case["settings"]);
             for condition in object(&case["when"]).keys() {
-                assert!(
-                    ["output_lines_up_to", "card_gib_under", "card_gib_over", "generates"].contains(&condition.as_str()),
-                    "{id}: {condition} is no condition"
-                );
+                assert!(CONDITIONS.contains(&condition.as_str()), "{id}: {condition} is no condition");
             }
         }
         for key in words(&preset["raises"]) {
@@ -268,10 +267,26 @@ fn presets_hold_rows_of_the_table() {
 }
 
 #[test]
+fn the_preset_a_game_starts_with_is_one_of_the_list() {
+    let contract = contract();
+    let first = &contract["presets"]["first"];
+    let list = contract["presets"]["list"].as_array().unwrap();
+    let listed = |one: &Value| list.iter().any(|preset| preset["preset"] == one["preset"]);
+    assert!(listed(first), "no preset is called {}", first["preset"]);
+    for case in first["cases"].as_array().unwrap() {
+        assert!(listed(case), "no preset is called {}", case["preset"]);
+        for condition in object(&case["when"]).keys() {
+            assert!(CONDITIONS.contains(&condition.as_str()), "{condition} is no condition");
+        }
+    }
+    labelled(first["note"].as_str().unwrap());
+}
+
+#[test]
 fn every_text_of_a_preset_is_written_in_every_language() {
     let contract = contract();
     for preset in contract["presets"]["list"].as_array().unwrap() {
-        for part in ["label", "note", "line", "plain", "help"] {
+        for part in ["label", "line", "plain", "help"] {
             if let Some(key) = preset[part].as_str() {
                 labelled(key);
                 for hole in ["{0}", "{1}"] {

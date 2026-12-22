@@ -273,6 +273,8 @@ internal sealed partial class Shell {
             list.Children.Add(fact);
         }
         if (prefs.console == "series-s" && !prefs.onboarded) list.Children.Add(Words(T("setupSeriesS"),13.5,19,P("Muted"),400,true));
+        var small = prefs.onboarded || prefs.firstPreset != null ? null : Tuned;
+        if (small != null && small.SixGb) list.Children.Add(Words(T("setupSixGb",small.VideoGiB + " " + T("gib"),M("choice.performance")),13.5,19,P("Muted"),400,true));
         SetupFoot(foot,true,SetupNext());
     }
     string SetupFact(HardwareCheck row) {
@@ -290,6 +292,7 @@ internal sealed partial class Shell {
         setupTuned = true;
         if (Tuned != null) ApplyTuning(Tuned,false);
         if (prefs.firstPreset != null) ChooseFirstPreset(prefs.firstPreset);
+        else if (FirstPreset != GraphicsPresets.Balanced) WriteFirstPreset(FirstPreset);
         string console = AdvisedConsole();
         if (prefs.console == console) return;
         prefs.console = console;

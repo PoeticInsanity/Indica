@@ -19,7 +19,7 @@ internal sealed class PresetPc {
 }
 
 internal sealed class GraphicsPreset {
-    internal string Id, Label, Line, Plain, Note, Help, Console;
+    internal string Id, Label, Line, Plain, Help, Console;
     internal string Switch;
     internal bool Rest;
     internal Presets.Preset File;
@@ -52,7 +52,7 @@ internal static class GraphicsPresets {
     static List<GraphicsPreset> Read() {
         var list = new List<GraphicsPreset>();
         foreach (Dictionary<string,object> d in (ArrayList)said["list"]) {
-            var p = new GraphicsPreset { Id = (string)d["preset"], Label = (string)d["label"], Line = (string)d["line"], Plain = d.Get("plain") as string, Note = d.Get("note") as string,
+            var p = new GraphicsPreset { Id = (string)d["preset"], Label = (string)d["label"], Line = (string)d["line"], Plain = d.Get("plain") as string,
                 Help = (string)d["help"], Console = d.Get("console") as string, Switch = d.Get("switch") as string, Needs = d.Get("needs") as Dictionary<string,object>,
                 Rest = d.Get("rest") as string == "default", Raises = MenuMap.List(d.Get("raises")) };
             string from = d.Get("from") as string;
@@ -108,6 +108,13 @@ internal static class GraphicsPresets {
         }
         return true;
     }
+    static readonly Dictionary<string,object> start = (Dictionary<string,object>)said["first"];
+    internal static string StartsWith(PresetPc pc) {
+        if (Product.Enabled((string)start["switch"]))
+            foreach (Dictionary<string,object> c in (ArrayList)start["cases"]) if (When((Dictionary<string,object>)c["when"],pc)) return (string)c["preset"];
+        return (string)start["preset"];
+    }
+    internal static string NoteOf(GraphicsPreset p,PresetPc pc) { return !p.Own && p.Id == StartsWith(pc) ? (string)start["note"] : null; }
     static object Recommended(GraphicsSettings g,PresetPc pc,string key) {
         if (pc.Tuned != null) return GraphicsSettings.RecommendedBlock(pc.Tuned).Get(key);
         return (g.Field("recommended") as Dictionary<string,object>).Get(key);
@@ -218,13 +225,13 @@ internal static class GraphicsPresets {
         var recorded = Recorded(g,list,out settings);
         if (recorded != null) return new PresetState { Preset = recorded, Recorded = true, Rows = Differing(recorded,GraphicsSettings.Flat(settings),g) };
         foreach (var p in list) if (Differing(Block(p,g,pc),g).Count == 0) return new PresetState { Preset = p };
-        var balanced = Find(Balanced);
-        return new PresetState { Preset = balanced, Rows = Differing(Block(balanced,g,pc),g) };
+        var first = Find(StartsWith(pc));
+        return new PresetState { Preset = first, Rows = Differing(Block(first,g,pc),g) };
     }
     internal static void Revert(GraphicsSettings g,List<GraphicsPreset> list,PresetPc pc) {
         Dictionary<string,object> settings;
         var recorded = Recorded(g,list,out settings);
-        if (recorded == null) { Write(Find(Balanced),g,pc); return; }
+        if (recorded == null) { Write(Find(StartsWith(pc)),g,pc); return; }
         var then = GraphicsSettings.Flat(settings);
         foreach (string key in Held(recorded,g).Keys) if (!then.ContainsKey(key)) g.Put(key,null);
         foreach (var pair in then) g.Put(pair.Key,pair.Value);

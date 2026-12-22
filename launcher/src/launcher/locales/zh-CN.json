@@ -481,6 +481,7 @@
   "setupPcMany": "你的电脑可以运行，有 {0} 条提示",
   "setupPcFix": "请在游戏前解决以下问题",
   "setupSeriesS": "已为此电脑选择较轻量的 Series S 版本",
+  "setupSixGb": "显存为 {0}，游戏将以“{1}”预设启动",
   "setupLookTitle": "想要怎样的画面？",
   "setupLookText": "可随时在游戏页面更改，或在游戏中按 F10 更改",
   "setupLookPlayed": "用于尚未玩过的游戏。其他游戏的设置保持不变。",

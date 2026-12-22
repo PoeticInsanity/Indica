@@ -51,8 +51,14 @@ internal static class PcDefaultsChecks {
         rule("R2",laptop4060.Console == "series-s" && laptop4060.Resolution == "1920x1080" && laptop4060.ResolutionBy == null && laptop4060.DlssMode == "quality",
             "RTX 4060 laptop on its 1080p screen (the screen held it): " + Said(laptop4060));
         var six = At(Pc("NVIDIA GeForce RTX 2060",0x10de,6,16),2560,1440);
-        rule("R2",six.Console == "series-s" && (byCard ? six.Resolution == "1920x1080" && six.ResolutionBy == "vram" : six.Resolution == "2560x1440" && six.ResolutionBy == null),
+        rule("R2",six.Console == "series-s" && six.Resolution == "1920x1080" && six.ResolutionBy == "vram" && six.Upscaler == "dlss" && six.DlssMode == "performance",
             "6 GB on 1440p: " + Said(six));
+        foreach (var card in new[]{ Pc("NVIDIA GeForce GTX 1660 SUPER",0x10de,6,16), Pc("AMD Radeon RX 5600 XT",0x1002,6,16) }) {
+            card.Preferred.dxr = 0;
+            var small = At(card,3840,2160);
+            rule("R2",small.Console == "series-s" && small.Resolution == "1920x1080" && small.Upscaler == "fsr" && small.DlssMode == "performance" && !small.RayTracing,
+                card.Preferred.name + " 6 GB on 4K: " + Said(small));
+        }
         rule("R2",rtx3060x12.Resolution == "2560x1440" && rtx3060x12.ResolutionBy == null,"12 GB keeps its 1440p screen: " + Said(rtx3060x12));
 
         rule("R3",rtx3060x8.TextureDetail == 1 && rx6600.TextureDetail == 1 && laptop4060.TextureDetail == 1,"8 GB: one level down: " + Said(rtx3060x8));
@@ -123,7 +129,7 @@ internal static class PcDefaultsChecks {
 
         if (failed.Count > 0) throw new InvalidOperationException("pcDefaults: " + failed.Count + " failed: " + String.Join(" | ",failed));
         Console.WriteLine("pcDefaults: Series S with 16 GB of memory and on RTX 20, laptops, Arc and RX 9000; "
-            + (byCard ? "1080p and Quality on 8 GB" : "the screen's lines on 8 GB (video memory lowers textures only)") + "; textures -1 on 8 GB, -2 on 6 GB;"
+            + (byCard ? "1080p and Quality on 8 GB" : "the screen's lines on 8 GB (video memory lowers textures only)") + "; 1080p and Performance on 6 GB; textures -1 on 8 GB, -2 on 6 GB;"
             + " no frame generation nor DLAA before a measure; RX 6000/7000 on Series X from 16 GB; Optimize applies the output; a stored Series X keeps its budget");
     }
 }

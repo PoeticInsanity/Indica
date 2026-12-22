@@ -54,7 +54,10 @@ internal sealed partial class Shell {
     }
 
     string PresetTitle(GraphicsPreset p) { return p.Own ? p.Name : M(p.Label); }
-    string PresetNote(GraphicsPreset p) { return p.Note == null ? null : M(p.Note); }
+    string PresetNote(GraphicsPreset p,PresetPc pc) {
+        string note = GraphicsPresets.NoteOf(p,pc);
+        return note == null ? null : M(note);
+    }
     string PresetLineOf(GraphicsPreset p,GraphicsSettings g,PresetPc pc) {
         var then = GraphicsSettings.Of(g.Written());
         foreach (var pair in GraphicsPresets.Block(p,then,pc)) then.Put(pair.Key,pair.Value);
@@ -261,15 +264,22 @@ internal sealed partial class Shell {
     }
 
     string PlayerNow { get { return PlayerProfiles.IdOf(PlayerProfiles.InUse(prefs)); } }
-    string FirstPreset { get { return GraphicsPresets.First.Contains(prefs.firstPreset) ? prefs.firstPreset : GraphicsPresets.Balanced; } }
+    string FirstPreset {
+        get { return GraphicsPresets.First.Contains(prefs.firstPreset) ? prefs.firstPreset : GraphicsPresets.StartsWith(new PresetPc { Tuned = Tuned, Hardware = hardware }); }
+    }
     List<PresetChoice> FirstPresets() {
         var g = demo ? demoGraphics ?? GraphicsSettings.Defaults() : GraphicsSettings.Load(home);
         var pc = PcFor(g);
-        return GraphicsPresets.First.Select(GraphicsPresets.Find).Select(p => new PresetChoice { Id = p.Id, Name = PresetTitle(p), Line = PresetLineOf(p,g,pc), Note = PresetNote(p) }).ToList();
+        return GraphicsPresets.First.Select(GraphicsPresets.Find).Select(p => new PresetChoice { Id = p.Id, Name = PresetTitle(p), Line = PresetLineOf(p,g,pc), Note = PresetNote(p,pc) }).ToList();
     }
     void ChooseFirstPreset(string id) {
         if (!GraphicsPresets.First.Contains(id)) throw new ArgumentException("preset " + id);
         prefs.firstPreset = id;
+        WriteFirstPreset(id);
+        Persist();
+        if (!demo) PresetSaid("\"" + id + "\" picked for new games");
+    }
+    void WriteFirstPreset(string id) {
         var p = GraphicsPresets.Find(id);
         if (demo) GraphicsPresets.Write(p,demoGraphics ?? (demoGraphics = GraphicsSettings.Defaults()),PcFor(demoGraphics));
         else foreach (string where in AllSettingsHomes().ToList()) {
@@ -280,8 +290,6 @@ internal sealed partial class Shell {
             GraphicsPresets.Write(p,g,PcFor(g));
             try { g.Save(where,"launcher"); } finally { SharedWritten(); }
         }
-        Persist();
-        if (!demo) PresetSaid("\"" + id + "\" picked for new games");
     }
     GameEntry GameOfHome(string dir) {
         if (dir == null || Files.Names.Equals(dir,home)) return null;

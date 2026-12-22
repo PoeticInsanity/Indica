@@ -31,7 +31,7 @@ internal sealed partial class Shell {
         var game = pane.Game;
         var g = pane.Now.G;
         var state = PresetStateOf(g);
-        string note = state.Custom ? null : PresetNote(state.Preset);
+        string note = state.Custom ? null : PresetNote(state.Preset,PcFor(g));
         Button open = null;
         open = Picker(now.Other,state.Custom ? ChangedWords(state) : PresetLineOf(state.Preset,g,PcFor(g)),delegate { OpenPresets(open,game); },PresetPickerHeight);
         open.IsEnabled = now.Free;
@@ -96,7 +96,7 @@ internal sealed partial class Shell {
         return link;
     }
     FrameworkElement PresetItem(GraphicsPreset p,GraphicsSettings g,PresetPc pc,bool on,GameEntry game,Action<Action> after) {
-        string name = PresetTitle(p), note = PresetNote(p), line = PresetLineOf(p,g,pc);
+        string name = PresetTitle(p), note = PresetNote(p,pc), line = PresetLineOf(p,g,pc);
         var row = new DockPanel();
         if (p.Own) {
             var tools = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4,0,2,0) };

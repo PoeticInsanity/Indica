@@ -63,7 +63,7 @@ internal static class ScalingAdvice {
     internal const double SeriesXTarget = 45, ConsoleTarget = 30;
     internal const double FgLeast = 40;
     internal const double Step = 1.10, StepFloor = 30;
-    internal const int LeastLines = 720;
+    internal const int LeastLines = 720, LeastLinesSixGb = 540;
     internal static readonly string[] Order = {"dlaa","quality","balanced","performance"};
     internal const double ReferencePixels = 1706.0 * 960;
     internal const double Fast = 0.05, Middle = 0.15, Other = 0.30;
@@ -83,6 +83,7 @@ internal static class ScalingAdvice {
         F(@"RTX\s*4060","RTX 4060",20,Other), F(@"RTX\s*3070","RTX 3070",29,Other), F(@"RTX\s*3060\s*Ti","RTX 3060 Ti",24,Other),
         F(@"RTX\s*3060","RTX 3060",17,Other), F(@"RTX\s*3050","RTX 3050",13,Other), F(@"RTX\s*2080\s*Ti","RTX 2080 Ti",28,Other),
         F(@"RTX\s*20[78]0","RTX 2070",23,Other), F(@"RTX\s*2060","RTX 2060",20,Other),
+        F(@"GTX\s*1660","GTX 1660",15,Other), F(@"GTX\s*1060","GTX 1060",13,Other), F(@"RX\s*5[67]00","RX 5600",19,Other), F(@"Arc.*A380","Arc A380",8,Other),
         F(@"RX\s*7700","RX 7700",22,Other), F(@"RX\s*7600","RX 7600",25,Other), F(@"RX\s*6[89][05]0","RX 6800",22,Other),
         F(@"RX\s*67[05]0","RX 6700",17,Other), F(@"RX\s*66[05]0","RX 6600",16,Other),
         F(@"Arc.*A770","Arc A770",17,Other), F(@"Arc.*A750","Arc A750",16,Other), F(@"Arc.*B580","Arc B580",19,Other), F(@"Arc.*B570","Arc B570",17,Other),
@@ -112,17 +113,17 @@ internal static class ScalingAdvice {
         internal bool Measured;
         internal Dictionary<string,double> Bases;
     }
-    internal static string[] ModesAt(int width,int height) {
-        var modes = Order.Where(m => GraphicsSettings.RenderSizeAt(width,height,OutputShapes.ModePart(m,null))[1] >= LeastLines).ToArray();
+    internal static string[] ModesAt(int width,int height,int least = LeastLines) {
+        var modes = Order.Where(m => GraphicsSettings.RenderSizeAt(width,height,OutputShapes.ModePart(m,null))[1] >= least).ToArray();
         return modes.Length > 0 ? modes : new[]{"dlaa"};
     }
     static double Pixels(int width,int height,string mode) {
         var r = GraphicsSettings.RenderSizeAt(width,height,OutputShapes.ModePart(mode,null));
         return (double)r[0] * r[1];
     }
-    internal static Dictionary<string,double> Bases(Family family,MeasuredBase measured,int width,int height,double cap) {
+    internal static Dictionary<string,double> Bases(Family family,MeasuredBase measured,int width,int height,double cap,int least = LeastLines) {
         var bases = new Dictionary<string,double>();
-        foreach (string m in ModesAt(width,height)) bases[m] = BaseAt(family,measured,width,height,cap,m);
+        foreach (string m in ModesAt(width,height,least)) bases[m] = BaseAt(family,measured,width,height,cap,m);
         return bases;
     }
     internal static double BaseAt(Family family,MeasuredBase measured,int width,int height,double cap,string mode) {
@@ -132,10 +133,10 @@ internal static class ScalingAdvice {
         return Math.Min(cap,b);
     }
     internal static double Held(double target,double cap) { return cap <= target ? target - 1.5 : target; }
-    internal static Advice Choose(Family family,MeasuredBase measured,int width,int height,double target,double cap,bool twoX,bool dlaa = true) {
+    internal static Advice Choose(Family family,MeasuredBase measured,int width,int height,double target,double cap,bool twoX,bool dlaa = true,int least = LeastLines) {
         var a = new Advice { Measured = measured != null && measured.RenderPixels > 0 };
-        a.Bases = Bases(family,measured,width,height,cap);
-        var modes = ModesAt(width,height);
+        a.Bases = Bases(family,measured,width,height,cap,least);
+        var modes = ModesAt(width,height,least);
         if (!dlaa && modes.Length > 1) modes = modes.Where(m => m != "dlaa").ToArray();
         double held = Held(target,cap), floor = Math.Min(StepFloor,held);
         double lightest = a.Bases[modes[modes.Length - 1]];

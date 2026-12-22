@@ -70,6 +70,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   out the copies no longer used first, then the streamed textures, then the geometry and the copies, and only last the
   render targets and the ray tracing structures. These last two were not above the rest there
   (`COROQ_SIX_GB_CARD=0`: the rules of an 8 GB card).
+- **Launcher and in-game menu:** On a card with 6 GB, a new game starts with the Performance preset, an output of 1080
+  lines at most and textures two levels down, and frame generation is not proposed: such a card has no memory left for
+  it. The launcher says so at the first start, and F10 marks the same preset for this PC. A game already set up keeps its
+  settings, and all of them can be changed (`COROQ_SIX_GB_CARD=0`: the settings of an 8 GB card).
+- **Launcher:** The GTX 1060, GTX 1660, RX 5600 XT and Arc A380 have a speed estimate of their own for the recommended
+  settings, worked out from public rankings against the RTX 2060. They were counted as unknown cards.
 - **Engine and performance:** With the lighting phase or phase 11 split over several threads (off by default), a part
   waits up to 2 seconds, not 100 ms, for a part no thread has started. When a wait still meets that limit, the phase
   stays whole for the next 600 frames, twice as long each time, then for the session (`COROQ_SPLIT_FALLBACK=0`: the old

@@ -13,7 +13,7 @@ Un préréglage pour toute l'image, puis les lignes que les joueurs changent le 
 | Préréglage | Ce que vous obtenez |
 | --- | --- |
 | **Console** | L'image telle que la console la dessine : ni mise à l'échelle, ni images générées, textures complètes et la cadence du jeu. Lourd pour la plupart des PC. |
-| **Équilibré**, pour ce PC | Une image nette qui reste fluide sur cette carte graphique : la meilleure mise à l'échelle qu'elle accepte, le lancer de rayons si elle en est capable, des textures à la mesure de sa mémoire. Il suit les [paramètres conseillés](recommendations.fr.md) du lanceur. |
+| **Équilibré**, pour ce PC | Une image nette qui reste fluide sur cette carte graphique : la meilleure mise à l'échelle qu'elle accepte, le lancer de rayons si elle en est capable, des textures à la mesure de sa mémoire. Il suit les [paramètres conseillés](recommendations.fr.md) du lanceur. Sur une carte de 6 Go, c'est **Performance** qui est marqué pour ce PC. |
 | **Qualité** | Pour une carte qui a de la réserve : mise à l'échelle en Qualité, ou taille native jusqu'en 1080p, ombres et lancer de rayons en Élevée, pas d'images générées, textures complètes à partir de 10 Go de mémoire vidéo. Ce que vous aviez réglé plus haut ne bouge pas. |
 | **Performance** | Plus d'images par seconde : mise à l'échelle en Performance, ombres et lancer de rayons allégés, distance d'affichage à 80 %, foule et trafic à 70 %. Une carte qui génère des images et a plus de 8 Go reçoit aussi la génération d'images ×2, avec **Génération automatique**. |
 | **PS5 Pro** | Proche de l'image d'une PS5 Pro : 2560 × 1440 en taille native, avec le lancer de rayons. Le jeu dessine 30 images par seconde et la génération d'images les double. Proposé quand la console est la Series X. |
