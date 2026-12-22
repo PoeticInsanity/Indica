@@ -432,6 +432,10 @@ pub(super) fn deferred() -> bool {
     DEFERRED.get()
 }
 
+pub(super) fn put_off(e: &windows::core::Error) -> bool {
+    deferred() && e.code() == windows::Win32::Foundation::E_ABORT
+}
+
 pub(super) fn take_deferred() -> bool {
     DEFERRED.replace(false)
 }

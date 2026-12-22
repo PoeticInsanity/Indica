@@ -1001,6 +1001,7 @@ impl HostPipeline {
             };
             let pso = match made {
                 Ok(pso) => pso,
+                Err(e) if super::pressure::put_off(&e) => return None,
                 Err(e) if again_lean("compute", &e) => return Self::build(shaders, g, quad, LeanStages::All),
                 Err(e) => {
                     tracing::warn!(error = %e, ?shaders, "host pipeline: refused");
@@ -1069,7 +1070,7 @@ impl HostPipeline {
             tracing::trace!(?shaders, "host pipeline: creating");
             let pso = match mesh_pipeline(&host.device, &root, code(0), pixel, g, sample_mask, depth_bounds, &name) {
                 Ok(pso) => pso,
-                Err(_) if super::blobs::passed_over() => return None,
+                Err(e) if super::blobs::passed_over() || super::pressure::put_off(&e) => return None,
                 Err(e) if again_lean("mesh", &e) => return Self::build(shaders, Some(g), quad, LeanStages::All),
                 Err(e) => {
                     tracing::warn!(error = %e, ?shaders, "host mesh pipeline: refused");
@@ -1177,6 +1178,7 @@ impl HostPipeline {
         }
         let pso = match made {
             Ok(pso) => pso,
+            Err(e) if super::pressure::put_off(&e) => return None,
             Err(e) if again_lean("graphics", &e) => return Self::build(shaders, Some(g), quad, LeanStages::All),
             Err(e) => {
                 tracing::warn!(error = %e, ?shaders, "host pipeline: refused");
