@@ -287,8 +287,13 @@ internal static class LauncherBatchChecks {
         using (File.Open(pinned,FileMode.Open,FileAccess.ReadWrite,FileShare.None)) untouched("held by another program");
         need(Archives.Pinned(history).Contains(Path.GetFileName(first)),"still pinned");
         Archives.Pin(history,first,false);
+        string held = Archives.History(history)[0].Path;
+        Archives.Write(data,history,"build","afterExit",null);
+        using (new FileStream(held,FileMode.Open,FileAccess.Read,FileShare.Read)) Archives.Prune(history,prefs);
+        left = Archives.History(history);
+        need(left.Count == 2 && left.Any(s => s.Path == held) && left.All(s => s.Path != first),"an old copy held by another program waits, the others go");
         Archives.Prune(history,prefs);
-        need(Archives.History(history).Count == 1,"unpinned, it goes");
+        need(Archives.History(history).Count == 1,"free again, it goes");
         string asked = Archives.Write(data,history,"build","manual",null), named = Archives.Write(data,history,"build","afterExit",null);
         Archives.Relabel(named,"Before the bridge");
         Archives.Prune(history,new Preferences { recent = 0, days = 0 });

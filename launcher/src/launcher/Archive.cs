@@ -216,7 +216,9 @@ internal static class Archives {
     internal static void Prune(string history, Preferences prefs) {
         var pins = ReadPins(history);
         if (pins == null) return;
-        foreach (var item in Expired(History(history).Where(s => !s.Damaged && !Chosen(s) && !pins.Contains(Path.GetFileName(s.Path))),DateTime.UtcNow,prefs.recent,prefs.days)) File.Delete(item.Path);
+        foreach (var item in Expired(History(history).Where(s => !s.Damaged && !Chosen(s) && !pins.Contains(Path.GetFileName(s.Path))),DateTime.UtcNow,prefs.recent,prefs.days)) {
+            try { File.Delete(item.Path); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
+        }
     }
     internal sealed class Replacement {
         public string destination { get; set; }
