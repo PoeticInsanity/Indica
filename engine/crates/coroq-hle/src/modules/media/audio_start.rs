@@ -4,7 +4,7 @@
 use std::cmp::Reverse;
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 use super::audio_endpoint::{self as endpoint, Host, STEREO};
@@ -27,6 +27,22 @@ const HEADSET: u32 = 5;
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn all_speakers() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = all_speakers_by(std::env::var("COROQ_AUDIO_ALL_SPEAKERS").ok().as_deref());
+        tracing::info!(
+            "audio output: an output with more than two channels {} (COROQ_AUDIO_ALL_SPEAKERS=0: the title's own choice)",
+            if on { "plays on all of them, headphones plugged in elsewhere or not" } else { "is what the title makes of it" }
+        );
+        on
+    })
+}
+
+fn all_speakers_by(value: Option<&str>) -> bool {
+    !value.is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no"))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -68,6 +84,15 @@ impl Output {
             Some(HEADPHONES | HEADSET) => 1,
             Some(1 | 2 | 7..=9) => 0,
             _ => title,
+        }
+    }
+
+    fn told(&self, headphones: u32, all_speakers: bool) -> u32 {
+        match self.channels {
+            _ if !all_speakers => headphones,
+            _ if self.pad() => 1,
+            Some(channels) if channels > 2 => 0,
+            _ => headphones,
         }
     }
 }
@@ -170,10 +195,12 @@ pub extern "system" fn start(
     }
     let began = Instant::now();
     let chosen = Output::read(device.cast());
-    let answer = call.open(device, headphones);
+    let told = chosen.told(headphones, all_speakers());
+    say_told(&chosen, headphones, told);
+    let answer = call.open(device, told);
     if answer & 0xFF != 0 {
         lock(&PASSES).failed = None;
-        started(&chosen, headphones, began);
+        started(&chosen, told, began);
         return answer;
     }
     let Ok(mut passes) = PASSES.try_lock() else { return answer };
@@ -183,6 +210,22 @@ pub extern "system" fn start(
     let recovered = recover(&call, device.cast(), chosen, headphones, began);
     passes.failed = recovered.is_none().then(Instant::now);
     recovered.unwrap_or(answer)
+}
+
+fn say_told(chosen: &Output, headphones: u32, told: u32) {
+    if (headphones & 0xFF != 0) == (told & 0xFF != 0) || !(3..=6).contains(&chosen.channels.unwrap_or(0)) {
+        return;
+    }
+    tracing::info!(
+        output = %chosen.name,
+        channels = chosen.channels,
+        "audio output: {}",
+        if told == 0 {
+            "the title takes this output for headphones: it is told otherwise, so that all its speakers play"
+        } else {
+            "a pad's output, two of whose channels shake it: the title is told that it is headphones, which get two"
+        }
+    );
 }
 
 fn started(chosen: &Output, headphones: u32, began: Instant) {
@@ -235,7 +278,7 @@ fn recover(call: &Call, device: *mut Host, mut chosen: Output, headphones: u32, 
             Plays::Chosen => call.again(&endpoint::device(host, speakers), 0),
             Plays::Other(at) => {
                 let other = &others[at];
-                let told = if stereo { 0 } else { other.worn(headphones) };
+                let told = if stereo { 0 } else { other.told(other.worn(headphones), all_speakers()) };
                 call.again(&endpoint::device(devices[at].pointer(), speakers), told)
             }
             Plays::Nothing => call.again(&endpoint::silent_output(), 0),
@@ -345,6 +388,22 @@ mod tests {
 
     fn pad(id: u16) -> Output {
         Output { name: "Speakers (DualSense Wireless Controller)".into(), ..output(id, HEADSET, 4, 1) }
+    }
+
+    #[test]
+    fn an_output_with_more_than_two_channels_is_not_told_as_headphones() {
+        for channels in [4, 6, 8] {
+            assert_eq!(output(1, SPEAKERS, channels, 1).told(1, true), 0);
+            assert_eq!(output(1, SPEAKERS, channels, 1).told(1, false), 1);
+        }
+        assert_eq!(output(1, SPEAKERS, 2, 1).told(1, true), 1);
+        assert_eq!(output(1, SPEAKERS, 2, 1).told(0, true), 0);
+        assert_eq!(Output { channels: None, ..output(1, SPEAKERS, 2, 1) }.told(1, true), 1);
+        assert_eq!(pad(1).told(1, true), 1);
+        assert_eq!(pad(1).told(0, true), 1);
+        assert_eq!(pad(1).told(0, false), 0);
+        assert!(all_speakers_by(None) && all_speakers_by(Some("1")));
+        assert!(!all_speakers_by(Some("0")) && !all_speakers_by(Some(" Off ")));
     }
 
     #[test]
