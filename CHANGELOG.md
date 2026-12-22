@@ -18,6 +18,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Game (audio):** An output that refuses the game's sound is asked again by itself after 5, 15 and 60 seconds, then
   every minute, and as soon as Windows tells of a change. The game goes back to it once it accepts, and the sound that
   plays is not cut before (`COROQ_AUDIO_RETURN=0`: only when a device changes).
+- **Launcher:** An update downloads only the files that changed. Beside its whole archive, a release may offer a small one
+  for each of the last versions; from 1.2.9 to 1.3.0, it would have been 26 MB instead of 445. The launcher takes it when
+  `SHA256SUMS.txt` names it for the installed version and every file it leaves out is intact on this PC, and the whole
+  archive in any other case (`COROQ_SMALL_UPDATES=0`). Launchers up to 1.3.0 always take the whole archive, so the first
+  update to gain from it is the one that follows this version.
 
 ### Fixed
 

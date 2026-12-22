@@ -226,15 +226,21 @@ releases without a suffix go to the stable channel.
    of each but the list itself. **Repair** compares an installed copy with it.
 6. **Update files.** Build them with `make-update.sh` (in the maintainers' release tools) from the release tree Coroq
    Setup was built from, the one that holds `CoroqSetup.exe`: an update from a tree without it removes the uninstaller
-   of an installed Coroq. It writes `Coroq-X.Y.Z-update.zip`, which holds every file of the tree at its path and nothing
-   else (exactly the list of its `coroq-files.json`), the same file again as `Coroq-X.Y.Z-windows-x64.zip` and
-   `Coroq-windows-x64.zip`, and `SHA256SUMS.txt`, one `<sha256>  <file>` line each for these and, when given,
-   `CoroqSetup-X.Y.Z.exe`. `--dry-run` shows what it would write.
+   of an installed Coroq. It writes `Coroq-X.Y.Z-update.zip`, which holds every file of the tree at its path and
+   nothing else (exactly the list of its `coroq-files.json`), the same file again as `Coroq-X.Y.Z-windows-x64.zip` and
+   `Coroq-windows-x64.zip`, and `SHA256SUMS.txt`, one `<sha256>  <file>` line for each of the others, among them
+   `CoroqSetup-X.Y.Z.exe` when given. `--dry-run` shows what it would write.
+
+   `--from <tree or zip of A.B.C>`, given once for each of the last versions players come from, adds a small zip,
+   `Coroq-X.Y.Z-from-A.B.C.zip`: the files of the tree that A.B.C does not have, or has otherwise, and always
+   `coroq-files.json`, which is then written beside the zips as well. The script puts each small zip back over A.B.C
+   and stops unless the result is exactly the tree. One that saves less than a tenth of the download is left out.
 7. **Tag and publish.** Tag the release commit on `main` as `vX.Y.Z` (annotated), then publish the forge release with
    the release notes. Only the owner's account can create `v*` tags.
-8. **Downloads.** `attach-update.sh vX.Y.Z <dir>` pushes the files of step 6 to the `downloads` branch under
-   `vX.Y.Z/`, as one commit on top of the branch so that earlier versions stay, then adds them to the forge release
-   as external assets pointing at `https://github.com/EternalEXE/coroq/raw/branch/downloads/vX.Y.Z/<file>`.
+8. **Downloads.** `attach-update.sh vX.Y.Z <dir>` pushes the files of step 6 to the `downloads` branch under `vX.Y.Z/`,
+   as one commit on top of the branch so that earlier versions stay, then adds them to the forge release as external
+   assets pointing at `https://github.com/EternalEXE/coroq/raw/branch/downloads/vX.Y.Z/<file>`. The small zips and
+   `coroq-files.json` stay on the branch alone: on the release's page, a player could take a small zip for a build.
    `--dry-run` prints every command without running any. Until the files are there, launchers that find the release
    wait quietly and take it at a later check.
 
@@ -248,11 +254,13 @@ downloads branch
     CoroqSetup-X.Y.Z.exe
     Coroq-X.Y.Z-windows-x64.zip
     Coroq-windows-x64.zip
+    Coroq-X.Y.Z-from-A.B.C.zip    one for each of the last versions
+    coroq-files.json              with at least one of those
 ```
 
-The three zips are one file under three names, so git keeps a single copy of it: the update that the launcher reads, the
-portable build of the release, and the portable build under a name that never changes. Every release must have the
-last one: the download button of the site and the link in the README ask for
+The three whole zips are one file under three names, so git keeps a single copy of it: the update that the launcher
+reads, the portable build of the release, and the portable build under a name that never changes. Every release must
+have the last one: the download button of the site and the link in the README ask for
 `https://github.com/EternalEXE/coroq/releases/latest/download/Coroq-windows-x64.zip`.
 
 Updates are trusted through the forge's own permissions: only the owner's account can push the `downloads` branch and
@@ -279,10 +287,26 @@ installed programs keep their Authenticode publisher. Anything else is refused a
 keeps the file list it built from the zip beside the staged files; the version kept for **Go back** is checked against
 it.
 
-The second address lets the zip be an attachment of the release instead of a file in git. `SHA256SUMS.txt` and
-`changelog.json` stay on the branch. Launchers up to 1.2.9 read the branch only.
+The second address lets the zip be an attachment of the release instead of a file in git. `SHA256SUMS.txt`,
+`coroq-files.json` and `changelog.json` stay on the branch. Launchers up to 1.2.9 read the branch only.
 
-**Repair** reads the same addresses, for the version that runs. It compares the installed files with the SHA-256 in their
-`coroq-files.json`, or with those the last update recorded, and downloads nothing when they all match. Otherwise it
-takes the update zip under the checks above and replaces only the files that differ, among those the installed list
-names. A list without SHA-256 shows only missing and empty files, so the zip is then downloaded to compare the rest.
+Most files of a release are already installed, and the small zip spares their download. The launcher looks for one when
+`SHA256SUMS.txt` names both `Coroq-X.Y.Z-from-A.B.C.zip`, A.B.C being the version that runs, and `coroq-files.json`:
+
+1. It reads `coroq-files.json` from the branch, checks it against `SHA256SUMS.txt`, and has from it the SHA-256 of
+   every file of X.Y.Z.
+2. Before it downloads anything else, it reads each installed file that has the same SHA-256 in the installed list and
+   in the new one. One that is missing or changed ends the matter: the small zip would not bring it.
+3. It takes the small zip from the same two addresses and under the same limits. Each entry must be a file of the list
+   and have its SHA-256, and each file of the list that the zip leaves out must be installed with that SHA-256.
+
+What is staged, the file list and the journal are then the same as from the update zip, and the rest of the update does
+not know which one was used. In every other case the launcher takes the update zip, in the same check and without a
+word to the player; its log says why. A small zip that was refused is not downloaded again, and one that was cut goes
+on where it stopped. `COROQ_SMALL_UPDATES=0` always takes the update zip, as launchers up to 1.3.0 do.
+
+**Repair** reads the same addresses, for the version that runs. It compares the installed files with the SHA-256 in
+their `coroq-files.json`, or with those the last update recorded, and downloads nothing when they all match. Otherwise
+it takes the update zip, never a small one, under the checks above and replaces only the files that differ, among those
+the installed list names. A list without SHA-256 shows only missing and empty files, so the zip is then downloaded to
+compare the rest.
