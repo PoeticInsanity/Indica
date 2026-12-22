@@ -11,6 +11,7 @@ mod heap_report;
 mod journal;
 mod last_words;
 pub(crate) mod pool_wait;
+pub(crate) mod registry_release;
 mod title_faults;
 mod unwind;
 

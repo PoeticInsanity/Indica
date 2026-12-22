@@ -49,7 +49,9 @@ pub(super) unsafe extern "system" fn first_pass(info: *mut EXCEPTION_POINTERS) -
     {
         return EXCEPTION_CONTINUE_EXECUTION;
     }
-    if code == EXCEPTION_BREAKPOINT && super::batch_take::resume(record, context) {
+    if code == EXCEPTION_BREAKPOINT
+        && (super::batch_take::resume(record, context) || super::registry_release::resume(record, context))
+    {
         return EXCEPTION_CONTINUE_EXECUTION;
     }
     if code == EXCEPTION_ILLEGAL_INSTRUCTION

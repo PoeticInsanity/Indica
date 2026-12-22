@@ -926,6 +926,7 @@ fn detail(request: &Request, b: &mut Buffers, file: &mut File) {
     foreign_line(&b.foreign, &mut b.text);
     mods_line(&b.mods, &mut b.text);
     exec_line(regions(), EXEC_BLOCK_MOST, &mut b.text);
+    crate::crash::registry_release::report_line(&mut b.text);
     flush(file, b);
     b.frames.clear();
     let mut first_is_return = true;
