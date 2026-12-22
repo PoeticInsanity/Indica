@@ -1376,7 +1376,7 @@ internal sealed partial class Shell : Window {
         bool undone = r.state == "rolledback";
         if (!undone && (r.state != "staged" || r.reason == null)) return;
         if (!undone || r.reason == "damaged") Toast(T("updateNotInstalledTitle"),T("updateNotInstalled",r.tag.Substring(1),UpdateReason(r.reason),Product.Version) + UpdateNext(r.reason),"error",null,true);
-        else Toast(T("updateRolledBackTitle"),T("updateRolledBack",r.tag,UpdateReason(r.reason),Product.Version),"error",null,true);
+        else Toast(T("updateRolledBackTitle"),T("updateRolledBack",r.tag.Substring(1),UpdateReason(r.reason),Product.Version),"error",null,true);
         if (undone) r.state = "reported"; else r.reason = null;
         try { UpdateStore.Current.Save(r); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
     }

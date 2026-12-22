@@ -788,6 +788,11 @@ internal sealed partial class Shell {
                     shell.UpdateOnStart();
                     need(LogicalTexts(shell.toastHost).Any(t => t.EndsWith(" " + pair.Value,StringComparison.Ordinal)) && UpdateStore.Current.Load().reason == null,"an update that was not installed says what to do: " + String.Join(" | ",LogicalTexts(shell.toastHost)));
                 }
+                var undone = UpdateStore.Current.Load(); undone.state = "rolledback"; undone.reason = "timeout"; UpdateStore.Current.Save(undone);
+                shell.toastHost.Children.Clear();
+                shell.UpdateOnStart();
+                need(LogicalTexts(shell.toastHost).Any(t => t.StartsWith("Coroq " + newer + " ",StringComparison.Ordinal)) && UpdateStore.Current.Load().state == "reported","a version that was undone is named once: " + String.Join(" | ",LogicalTexts(shell.toastHost)));
+                undone.state = "staged"; undone.reason = null; UpdateStore.Current.Save(undone);
                 FeedStates(shell,newer,need);
                 shell.Close();
             }
