@@ -791,7 +791,6 @@ struct Textures {
 struct Made {
     size: [u32; 2],
     work: [u32; 2],
-    picture: Picture,
     scale: f32,
     preset: u32,
     structure: f32,
@@ -819,10 +818,6 @@ impl Ask {
 impl Made {
     fn wanted(&self, passes: u32) -> room::Wanted {
         room::Wanted { work: self.work, model: [self.preset, self.structure.to_bits()], passes }
-    }
-
-    fn same_picture(&self, other: &Made) -> bool {
-        self.size == other.size && self.picture == other.picture
     }
 
     fn tuning(&self, chosen: &Tuning) -> Tuning {
@@ -1122,6 +1117,7 @@ struct State {
     sent: u64,
     lists: Vec<OwnList>,
     pass: Option<Pass>,
+    picture: Option<Picture>,
     resolved: Option<Resolved>,
     live: Option<Set>,
     next: Option<Set>,
@@ -1200,6 +1196,7 @@ impl State {
             sent: 0,
             lists: Vec::new(),
             pass: None,
+            picture: None,
             resolved: None,
             live: None,
             next: None,
@@ -1231,6 +1228,24 @@ impl State {
             timer.reap(finished);
         }
         finished
+    }
+
+    fn read(&mut self, host: &Host, shown: &HostTexture, size: [u32; 2], format: DXGI_FORMAT) -> Option<Picture> {
+        let desc = unsafe { shown.texture.GetDesc() };
+        let (space, _) = crate::presentation::hdr::frame();
+        let kind = scene_hdr10(space)
+            .and_then(|hdr| picture(desc.Format, hdr))
+            .filter(|p| valid_surface(&desc, size, format, *p))
+            .filter(|p| {
+                self.picture == Some(*p)
+                    || (usable(&host.device, p.view, false, false)
+                        && usable(&host.device, p.store, true, false)
+                        && usable(&host.device, PROXY_FORMAT, true, true))
+            })?;
+        if self.picture.replace(kind) != Some(kind) {
+            self.gap = true;
+        }
+        Some(kind)
     }
 
     fn retire(&mut self, thing: Box<dyn Any + Send>) {
@@ -1393,7 +1408,7 @@ impl State {
     }
 
     fn make(&mut self, made: Made, passes: u32, asked: u32, tuning: &Tuning) {
-        if self.live.as_ref().is_some_and(|live| !live.made.same_picture(&made)) {
+        if self.live.as_ref().is_some_and(|live| live.made.size != made.size) {
             self.retire_all();
         }
         if self.automatic.is_none() || self.spare.as_ref().is_some_and(|spare| !spare.made.differs_in_size_only(&made)) {
@@ -1594,14 +1609,14 @@ impl State {
         for feature in &mut set.features {
             feature.fresh = true;
         }
-        let made = set.made;
+        let (made, kind) = (set.made, self.picture);
         tracing::info!(
-            picture = format_args!("{}x{} format {}", made.size[0], made.size[1], made.picture.store.0),
+            picture = format_args!("{}x{} format {}", made.size[0], made.size[1], kind.map_or(0, |kind| kind.store.0)),
             model = format_args!("{}x{}", made.work[0], made.work[1]),
             passes = set.passes(),
             preset = made.preset,
             local_structure = made.structure,
-            hdr10 = made.picture.hdr,
+            hdr10 = kind.is_some_and(|kind| kind.hdr),
             "DLSS 5 neural rendering: feature in use (experimental; evaluated on every new picture with its depth and \
              motion vectors)"
         );
@@ -1955,22 +1970,13 @@ fn evaluate(
         return aside(s, &NO_INPUTS);
     };
     s.last_serial = inputs.serial;
-    let desc = unsafe { shown.texture.GetDesc() };
-    let (space, _) = crate::presentation::hdr::frame();
-    let kind = scene_hdr10(space)
-        .and_then(|hdr| picture(desc.Format, hdr))
-        .filter(|p| valid_surface(&desc, size, format, *p));
-    let Some(kind) = kind.filter(|p| {
-        s.live.as_ref().is_some_and(|live| live.made.picture == *p)
-            || (usable(&host.device, p.view, false, false)
-                && usable(&host.device, p.store, true, false)
-                && usable(&host.device, PROXY_FORMAT, true, true))
-    }) else {
+    let Some(kind) = s.read(host, shown, size, format) else {
         static SAID: AtomicBool = AtomicBool::new(false);
         if !SAID.swap(true, Relaxed) {
+            let desc = unsafe { shown.texture.GetDesc() };
             tracing::info!(
                 format = desc.Format.0,
-                space,
+                space = crate::presentation::hdr::frame().0,
                 mips = desc.MipLevels,
                 samples = desc.SampleDesc.Count,
                 "DLSS 5 neural rendering: not applied to a picture of this kind (not one plain 8- or 10-bit \
@@ -1985,7 +1991,6 @@ fn evaluate(
     let made = Made {
         size,
         work: work_size(size, scale),
-        picture: kind,
         scale,
         preset: ask.preset,
         structure: ask.structure,
@@ -2464,8 +2469,7 @@ mod tests {
 
     fn made(scale: f32) -> Made {
         let size = [2560, 1440];
-        let picture = picture(PROXY_FORMAT, false).unwrap();
-        Made { size, work: work_size(size, scale), picture, scale, preset: 0, structure: 1.0 }
+        Made { size, work: work_size(size, scale), scale, preset: 0, structure: 1.0 }
     }
 
     #[test]
@@ -2694,7 +2698,7 @@ mod tests {
     #[test]
     fn only_a_size_of_the_same_model_and_picture_is_kept_for_later() {
         let full = made(1.0);
-        assert!(full.differs_in_size_only(&made(0.5)) && full.same_picture(&made(0.5)));
+        assert!(full.differs_in_size_only(&made(0.5)));
         for other in [
             Made { preset: 2, ..made(0.5) },
             Made { structure: 0.5, ..made(0.5) },
@@ -2702,7 +2706,6 @@ mod tests {
         ] {
             assert!(!full.differs_in_size_only(&other), "{other:?}");
         }
-        assert!(!full.same_picture(&Made { size: [1920, 1080], ..full }));
     }
 
     #[test]
