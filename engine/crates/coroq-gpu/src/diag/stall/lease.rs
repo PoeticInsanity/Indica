@@ -7,6 +7,7 @@ use super::{Doing, read_clock_ms};
 
 const FEED_AFTER_MS: u64 = 2_000;
 const TRIM_AFTER_MS: u64 = 5_000;
+const STANDS_AFTER_MS: u64 = 20_000;
 const FEED_CAP_MS: u64 = 120_000;
 const FEED_LEASE_MS: u64 = 1_000;
 const SAMPLE_EVERY_MS: u64 = 500;
@@ -21,8 +22,9 @@ pub(super) fn on() -> bool {
             "stall watch: {} (COROQ_STALL_LEASE{})",
             if on {
                 "the title's watchdog is fed while the submitting thread has been held 2 s or more by the card's \
-                 memory or driver, for at most 120 s without a frame; a submission prepared for 5 s past the card's \
-                 target trims our spare card memory on a thread of its own"
+                 memory or driver, or while no frame has begun for 2 s once the first one has, for at most 120 s \
+                 without a frame; a submission prepared for 5 s past the card's target trims our spare card memory \
+                 on a thread of its own"
             } else {
                 "a stalled submission neither feeds the title's watchdog nor asks for a trim"
             },
@@ -134,6 +136,7 @@ fn sample_card() {
 struct Seen {
     now_ms: u64,
     frame_moved: bool,
+    past_first_frame: bool,
     frameless_ms: u64,
     phase: u64,
     phase_ms: u64,
@@ -146,13 +149,14 @@ struct Steps {
     feed_until: u64,
     trim: bool,
     began: bool,
+    stands: bool,
     capped: bool,
     ended: bool,
 }
 
 #[derive(Default)]
 struct SubmissionStall {
-    fed: bool,
+    told: bool,
     trimmed: bool,
     capped: bool,
 }
@@ -161,25 +165,34 @@ impl SubmissionStall {
     fn see(&mut self, seen: Seen) -> Steps {
         let mut steps = Steps::default();
         if seen.frame_moved {
-            steps.ended = self.fed;
+            steps.ended = self.told;
             *self = Self::default();
             return steps;
         }
-        if !matches!(seen.phase, 1 | 2) || seen.phase_ms < FEED_AFTER_MS {
+        let submitting = matches!(seen.phase, 1 | 2) && seen.phase_ms >= FEED_AFTER_MS;
+        let stands = seen.past_first_frame && seen.frameless_ms >= FEED_AFTER_MS;
+        if !submitting && !stands {
             return steps;
         }
-        if seen.phase == 1 && seen.phase_ms >= TRIM_AFTER_MS && seen.pressure == Pressure::PastTarget && !self.trimmed {
+        if submitting
+            && seen.phase == 1
+            && seen.phase_ms >= TRIM_AFTER_MS
+            && seen.pressure == Pressure::PastTarget
+            && !self.trimmed
+        {
             self.trimmed = true;
             steps.trim = true;
         }
         if seen.frameless_ms >= FEED_CAP_MS {
-            steps.capped = self.fed && !self.capped;
+            steps.capped = self.told && !self.capped;
             self.capped = true;
             return steps;
         }
-        if seen.pressure != Pressure::None || seen.card_ms >= FEED_AFTER_MS {
-            steps.began = !self.fed;
-            self.fed = true;
+        let held_by_card = submitting && (seen.pressure != Pressure::None || seen.card_ms >= FEED_AFTER_MS);
+        if held_by_card || stands {
+            steps.began = held_by_card && !self.told;
+            steps.stands = !held_by_card && !self.told && seen.frameless_ms >= STANDS_AFTER_MS;
+            self.told |= steps.began || steps.stands;
             steps.feed_until = seen.now_ms + FEED_LEASE_MS.min(FEED_CAP_MS - seen.frameless_ms);
         }
         steps
@@ -202,6 +215,7 @@ const BEGAN: u64 = 1;
 const TRIM: u64 = 2;
 const CAPPED: u64 = 4;
 const ENDED: u64 = 8;
+const STANDS: u64 = 16;
 
 struct Told {
     events: AtomicU64,
@@ -214,7 +228,13 @@ impl Told {
     }
 
     fn publish(&self, seen: Seen, steps: Steps) {
-        let events = [(steps.began, BEGAN), (steps.trim, TRIM), (steps.capped, CAPPED), (steps.ended, ENDED)]
+        let events = [
+            (steps.began, BEGAN),
+            (steps.trim, TRIM),
+            (steps.capped, CAPPED),
+            (steps.ended, ENDED),
+            (steps.stands, STANDS),
+        ]
             .iter()
             .filter(|&&(on, _)| on)
             .fold(0, |all, &(_, bit)| all | bit);
@@ -237,6 +257,7 @@ impl Told {
         let seen = Seen { phase, phase_ms, frameless_ms, card_ms, pressure: Pressure::from_word(pressure), ..Seen::default() };
         let steps = Steps {
             began: events & BEGAN != 0,
+            stands: events & STANDS != 0,
             trim: events & TRIM != 0,
             capped: events & CAPPED != 0,
             ended: events & ENDED != 0,
@@ -250,6 +271,7 @@ static TOLD: Told = Told::new();
 
 struct Lease<'a> {
     stall: SubmissionStall,
+    past_first_frame: bool,
     frame: u64,
     since: u64,
     until: &'a AtomicU64,
@@ -258,13 +280,23 @@ struct Lease<'a> {
 
 impl<'a> Lease<'a> {
     fn new(frame: u64, now: u64, until: &'a AtomicU64, told: &'a Told) -> Lease<'a> {
-        Lease { stall: SubmissionStall::default(), frame, since: now, until, told }
+        Lease { stall: SubmissionStall::default(), past_first_frame: false, frame, since: now, until, told }
     }
 
     fn tick(&mut self, now: u64, frame: u64, submitting: (u64, u64), pressure: Pressure, card_ms: u64) -> Steps {
         let frame_moved = frame != self.frame;
+        self.past_first_frame |= frame_moved;
         let (phase, phase_ms) = submitting;
-        let seen = Seen { now_ms: now, frame_moved, frameless_ms: now.saturating_sub(self.since), phase, phase_ms, pressure, card_ms };
+        let seen = Seen {
+            now_ms: now,
+            frame_moved,
+            past_first_frame: self.past_first_frame,
+            frameless_ms: now.saturating_sub(self.since),
+            phase,
+            phase_ms,
+            pressure,
+            card_ms,
+        };
         if frame_moved {
             (self.frame, self.since) = (frame, now);
         }
@@ -307,6 +339,14 @@ fn tell(seen: Seen, steps: Steps) {
             FEED_CAP_MS / 1000
         );
     }
+    if steps.stands && fed {
+        tracing::warn!(
+            "stall: no frame has begun for {} s and the card is not what holds it; feeding the title's watchdog, which \
+             would end the run at 30 s, for up to {} s without a frame",
+            seen.frameless_ms / 1000,
+            FEED_CAP_MS / 1000
+        );
+    }
     if steps.trim {
         use crate::memory::card_budget::trim::SpillTrim;
         let what = match crate::memory::card_budget::trim::spill_trim_now() {
@@ -342,7 +382,11 @@ mod tests {
 
     fn stalled(now_ms: u64, frameless_ms: u64, phase: u64, phase_ms: u64, pressure: bool, card_ms: u64) -> Seen {
         let pressure = if pressure { Pressure::PastTarget } else { Pressure::None };
-        Seen { now_ms, frame_moved: false, frameless_ms, phase, phase_ms, pressure, card_ms }
+        Seen { now_ms, frame_moved: false, past_first_frame: false, frameless_ms, phase, phase_ms, pressure, card_ms }
+    }
+
+    fn standing(now_ms: u64, frameless_ms: u64) -> Seen {
+        Seen { now_ms, past_first_frame: true, frameless_ms, ..Seen::default() }
     }
 
     #[test]
@@ -361,7 +405,53 @@ mod tests {
         assert_eq!(stall.see(stalled(10_000, 10_000, 3, 10_000, true, 10_000)), Steps::default());
         assert_eq!(stall.see(stalled(10_000, 10_000, 1, 1_999, true, 10_000)), Steps::default());
         assert_eq!(stall.see(stalled(10_000, 10_000, 1, 4_000, false, 1_999)), Steps::default());
-        assert!(!stall.fed);
+        assert!(!stall.told);
+    }
+
+    #[test]
+    fn a_run_past_its_first_frame_is_fed_from_two_seconds_without_a_new_one_and_told_at_twenty() {
+        let mut stall = SubmissionStall::default();
+        assert_eq!(stall.see(standing(10_000, 1_999)), Steps::default());
+        assert_eq!(stall.see(standing(10_001, 2_000)), Steps { feed_until: 11_001, ..Steps::default() });
+        assert_eq!(stall.see(standing(28_000, 19_999)), Steps { feed_until: 29_000, ..Steps::default() });
+        assert_eq!(stall.see(standing(28_001, 20_000)), Steps { feed_until: 29_001, stands: true, ..Steps::default() });
+        assert_eq!(stall.see(standing(50_000, 41_999)), Steps { feed_until: 51_000, ..Steps::default() });
+        let back = stall.see(Seen { now_ms: 60_000, frame_moved: true, past_first_frame: true, ..Seen::default() });
+        assert_eq!(back, Steps { ended: true, ..Steps::default() });
+    }
+
+    #[test]
+    fn a_short_stall_is_fed_without_a_word() {
+        let mut stall = SubmissionStall::default();
+        assert_ne!(stall.see(standing(10_000, 9_000)).feed_until, 0);
+        let back = stall.see(Seen { now_ms: 11_000, frame_moved: true, past_first_frame: true, ..Seen::default() });
+        assert_eq!(back, Steps::default());
+    }
+
+    #[test]
+    fn nothing_is_fed_before_the_first_frame() {
+        let mut stall = SubmissionStall::default();
+        for frameless_ms in [2_000, 20_000, 60_000, 119_000] {
+            let waiting = Seen { past_first_frame: false, ..standing(200_000, frameless_ms) };
+            assert_eq!(stall.see(waiting), Steps::default());
+        }
+    }
+
+    #[test]
+    fn a_real_hang_is_fed_no_longer_than_the_card_s_stalls() {
+        let mut stall = SubmissionStall::default();
+        assert!(stall.see(standing(100_000, 60_000)).stands);
+        assert_eq!(stall.see(standing(159_900, 119_900)).feed_until, 160_000);
+        assert_eq!(stall.see(standing(160_000, 120_000)), Steps { capped: true, ..Steps::default() });
+        assert_eq!(stall.see(standing(300_000, 260_000)), Steps::default());
+    }
+
+    #[test]
+    fn a_stall_the_card_ends_up_holding_is_told_once() {
+        let mut stall = SubmissionStall::default();
+        assert!(stall.see(standing(50_000, 21_000)).stands);
+        let held = Seen { phase: 2, phase_ms: 3_000, card_ms: 3_000, ..standing(60_000, 31_000) };
+        assert_eq!(stall.see(held), Steps { feed_until: 61_000, ..Steps::default() });
     }
 
     #[test]
@@ -526,6 +616,25 @@ mod tests {
         lease.tick(6_400, 8, (1, 2_100), Pressure::QueryStuck, 0);
         assert_eq!(lease_word.load(Relaxed), 7_400);
         assert_eq!(told.take().expect("began").0.frameless_ms, 2_100);
+        lease.tick(6_500, 9, (0, 0), Pressure::None, 0);
+        assert!(told.take().expect("ended").1.ended);
+        lease.tick(8_500, 9, (0, 0), Pressure::None, 0);
+        assert_eq!(lease_word.load(Relaxed), 9_500);
+        assert_eq!(told.take(), None);
+        lease.tick(26_500, 9, (0, 0), Pressure::None, 0);
+        assert!(told.take().expect("stands").1.stands);
+    }
+
+    #[test]
+    fn a_lease_that_has_seen_no_frame_move_leaves_a_slow_start_alone() {
+        let (lease_word, told) = (AtomicU64::new(0), Told::new());
+        let mut lease = Lease::new(0, 1_000, &lease_word, &told);
+        lease.tick(40_000, 0, (0, 0), Pressure::None, 0);
+        assert_eq!(lease_word.load(Relaxed), 0);
+        lease.tick(41_000, 1, (0, 0), Pressure::None, 0);
+        assert_eq!(lease_word.load(Relaxed), 0);
+        lease.tick(43_000, 1, (0, 0), Pressure::None, 0);
+        assert_eq!(lease_word.load(Relaxed), 44_000);
     }
 
     #[test]
