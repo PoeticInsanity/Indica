@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 #[path = "build_branding.rs"]
 mod branding;
 use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::time::SystemTime;
 
 fn main() {
@@ -224,15 +226,12 @@ fn intel_forms(
     base: &[&str],
     include: Option<SystemTime>,
     switched: bool,
-    compiler: &mut Option<PathBuf>,
+    programs: &mut Vec<Program>,
 ) -> Vec<String> {
     let into = out.join(INTEL_FOLDER);
     if let Err(e) = std::fs::create_dir_all(&into) {
         return vec![format!("{}: {e}", into.display())];
     }
-    let wave = format!("{HOST_WAVE_MACRO}={INTEL_LANES}");
-    let defines: Vec<&str> = base.iter().copied().chain([wave.as_str()]).collect();
-    let mut failed = Vec::new();
     let mut made: Vec<PathBuf> = Vec::new();
     for path in files.iter().filter(|p| p.extension().is_some_and(|e| e == "hlsl")) {
         let Some((name, profile)) =
@@ -251,16 +250,14 @@ fn intel_forms(
         if !other_build && mtime_of(&to).is_some_and(|t| Some(t) >= from && Some(t) >= include) {
             continue;
         }
-        if let Err(e) = compile_to_dxil(compiler.get_or_insert_with(dxc), path, &to, profile, &defines) {
-            failed.push(e);
-        }
+        programs.push(Program::new(path, to, profile, base, Some(format!("{HOST_WAVE_MACRO}={INTEL_LANES}"))));
     }
     for stale in std::fs::read_dir(&into).into_iter().flatten().flatten().map(|e| e.path()) {
         if stale.extension().is_some_and(|e| e == "dxil") && !made.contains(&stale) {
             let _ = std::fs::remove_file(&stale);
         }
     }
-    failed
+    Vec::new()
 }
 
 fn ieee_strict(from: &Path) -> bool {
@@ -273,12 +270,51 @@ fn ieee_strict(from: &Path) -> bool {
     !std::iter::once(text.clone()).chain(included).any(|t| t.contains("min16"))
 }
 
-fn compile_to_dxil(dxc: &Path, from: &Path, to: &Path, profile: &str, defines: &[&str]) -> Result<(), String> {
+struct Program {
+    from: PathBuf,
+    to: PathBuf,
+    profile: &'static str,
+    defines: Vec<String>,
+}
+
+impl Program {
+    fn new(from: &Path, to: PathBuf, profile: &'static str, base: &[&str], more: Option<String>) -> Program {
+        let defines = base.iter().map(|d| (*d).to_owned()).chain(more).collect();
+        Program { from: from.to_owned(), to, profile, defines }
+    }
+}
+
+fn compile_all(programs: &[Program]) -> Vec<String> {
+    if programs.is_empty() {
+        return Vec::new();
+    }
+    let dxc = dxc();
+    let jobs = std::env::var("NUM_JOBS").ok().and_then(|n| n.parse::<usize>().ok()).unwrap_or(1);
+    let next = AtomicUsize::new(0);
+    let failed = Mutex::new(Vec::new());
+    std::thread::scope(|scope| {
+        for _ in 0..jobs.div_ceil(2).clamp(1, programs.len()) {
+            scope.spawn(|| {
+                while let Some(program) = programs.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    if let Err(e) = compile_to_dxil(&dxc, program) {
+                        failed.lock().unwrap_or_else(PoisonError::into_inner).push(e);
+                    }
+                }
+            });
+        }
+    });
+    let mut failed = failed.into_inner().unwrap_or_else(PoisonError::into_inner);
+    failed.sort();
+    failed
+}
+
+fn compile_to_dxil(dxc: &Path, program: &Program) -> Result<(), String> {
+    let Program { from, to, profile, defines } = program;
     let part = to.with_extension("dxil.part");
     let run = Command::new(dxc)
         .args(["-nologo", "-T", profile, "-E", "main", "-HV", "2021", "-O3", "-Qstrip_reflect"])
         .args(ieee_strict(from).then_some("-Gis"))
-        .args(defines.iter().flat_map(|d| ["-D", *d]))
+        .args(defines.iter().flat_map(|d| ["-D", d.as_str()]))
         .arg(from)
         .arg("-Fo")
         .arg(&part)
@@ -335,7 +371,7 @@ fn cut_forms(
     base: &[&str],
     include: Option<SystemTime>,
     switched: bool,
-    compiler: &mut Option<PathBuf>,
+    programs: &mut Vec<Program>,
 ) -> Vec<String> {
     let mut failed = Vec::new();
     let mut made: Vec<PathBuf> = Vec::new();
@@ -370,11 +406,7 @@ fn cut_forms(
             if !other_build && mtime_of(&to).is_some_and(|t| Some(t) >= from && Some(t) >= include) {
                 continue;
             }
-            let define = format!("{CUT_PREFIX}{cut}");
-            let defines: Vec<&str> = base.iter().copied().chain([define.as_str()]).collect();
-            if let Err(e) = compile_to_dxil(compiler.get_or_insert_with(dxc), path, &to, profile, &defines) {
-                failed.push(e);
-            }
+            programs.push(Program::new(path, to, profile, base, Some(format!("{CUT_PREFIX}{cut}"))));
         }
     }
     let folders = std::fs::read_dir(out.join(CUT_FOLDER)).into_iter().flatten().flatten().map(|e| e.path());
@@ -409,10 +441,10 @@ fn folder_forms(
     into: &Path,
     base: &[&str],
     include: Option<SystemTime>,
-    compiler: &mut Option<PathBuf>,
+    programs: &mut Vec<Program>,
 ) -> Vec<String> {
-    let programs: Vec<&PathBuf> = sources.iter().filter(|p| p.extension().is_some_and(|e| e == "hlsl")).collect();
-    if programs.is_empty() {
+    let sources: Vec<&PathBuf> = sources.iter().filter(|p| p.extension().is_some_and(|e| e == "hlsl")).collect();
+    if sources.is_empty() {
         let _ = std::fs::remove_dir_all(into);
         return Vec::new();
     }
@@ -421,7 +453,7 @@ fn folder_forms(
     }
     let mut failed = Vec::new();
     let mut made: Vec<PathBuf> = Vec::new();
-    for path in programs {
+    for path in sources {
         let Some(name) = path.file_stem().and_then(|s| s.to_str()) else {
             continue;
         };
@@ -435,9 +467,7 @@ fn folder_forms(
         if mtime_of(&to).is_some_and(|t| Some(t) >= from && Some(t) >= include) {
             continue;
         }
-        if let Err(e) = compile_to_dxil(compiler.get_or_insert_with(dxc), path, &to, "cs_6_6", base) {
-            failed.push(e);
-        }
+        programs.push(Program::new(path, to, "cs_6_6", base, None));
     }
     for stale in std::fs::read_dir(into).into_iter().flatten().flatten().map(|e| e.path()) {
         if stale.extension().is_some_and(|e| e == "dxil") && !made.contains(&stale) {
@@ -518,13 +548,13 @@ fn replacements() {
     let switched = !std::fs::read_to_string(&stamp).is_ok_and(|was| was.trim() == made_for);
     let mut include = None;
     latest_include_time(&shaders, &mut include);
-    let mut compiler: Option<PathBuf> = None;
+    let mut programs: Vec<Program> = Vec::new();
     let mut failed: Vec<String> = Vec::new();
     let base: &[&str] = if diagnostics { &[DIAGNOSTICS_DEFINE] } else { &[] };
-    failed.extend(cut_forms(&files, &out, base, include, switched, &mut compiler));
-    failed.extend(intel_forms(&files, &out, base, include, switched, &mut compiler));
-    failed.extend(folder_forms(&raw, &out.join(RAW_FOLDER), base, include, &mut compiler));
-    failed.extend(folder_forms(&fast, &out.join(FAST_FOLDER), base, include, &mut compiler));
+    failed.extend(cut_forms(&files, &out, base, include, switched, &mut programs));
+    failed.extend(intel_forms(&files, &out, base, include, switched, &mut programs));
+    failed.extend(folder_forms(&raw, &out.join(RAW_FOLDER), base, include, &mut programs));
+    failed.extend(folder_forms(&fast, &out.join(FAST_FOLDER), base, include, &mut programs));
     for path in &files {
         let (Some(name), Some(kind)) =
             (path.file_stem().and_then(|s| s.to_str()), path.extension().and_then(|e| e.to_str()))
@@ -553,10 +583,9 @@ fn replacements() {
         if !other_build && mtime_of(&to).is_some_and(|made| Some(made) >= from && Some(made) >= include) {
             continue;
         }
-        if let Err(e) = compile_to_dxil(compiler.get_or_insert_with(dxc), path, &to, profile, base) {
-            failed.push(e);
-        }
+        programs.push(Program::new(path, to, profile, base, None));
     }
+    failed.extend(compile_all(&programs));
     if failed.is_empty() {
         failed.extend(wave_lane_problems(&files, &out));
     }
