@@ -2,9 +2,9 @@
 
 `Docs / Benchmark et résultats`
 
-Tout ce que le lanceur mesure est dans l'onglet **Performances** de la page d'un jeu : les chiffres du jeu en cours, le benchmark et ses mesures, deux mesures côte à côte, et les sessions passées.
+Tout ce que le lanceur mesure est dans l'onglet **Performances** de la page d'un jeu : les chiffres du jeu en cours, le benchmark et ses mesures, deux mesures côte à côte, et les parties passées.
 
-**Sur cette page :** [En direct](#en-direct) · [Le benchmark](#le-benchmark) · [Lancer une mesure](#lancer-une-mesure) · [Pendant la mesure](#pendant-la-mesure) · [Mesures](#mesures) · [Une mesure](#une-mesure) · [Régularité des images](#régularité-des-images) · [Comparer deux mesures](#comparer-deux-mesures) · [Comparer des réglages](#comparer-des-réglages) · [Captures](#captures) · [Sessions](#sessions) · [Vos résultats restent sur ce PC](#vos-résultats-restent-sur-ce-pc) · [Quand une mesure s'arrête](#quand-une-mesure-sarrête)
+**Sur cette page :** [En direct](#en-direct) · [Le benchmark](#le-benchmark) · [Lancer une mesure](#lancer-une-mesure) · [Pendant la mesure](#pendant-la-mesure) · [Mesures](#mesures) · [Une mesure](#une-mesure) · [Régularité des images](#régularité-des-images) · [Comparer deux mesures](#comparer-deux-mesures) · [Comparer des paramètres](#comparer-des-paramètres) · [Captures](#captures) · [Parties](#parties) · [Vos résultats restent sur ce PC](#vos-résultats-restent-sur-ce-pc) · [Quand une mesure s'arrête](#quand-une-mesure-sarrête)
 
 ## En direct
 
@@ -22,9 +22,9 @@ Préparez d'abord les shaders du jeu. Une mesure lancée avant qu'ils soient pr�
 
 **Lancer le benchmark**, dans l'onglet **Performances**, ouvre les choix.
 
-| Réglage | Choix | Effet |
+| Paramètre | Choix | Effet |
 | --- | --- | --- |
-| **Réglages** | **Les vôtres**, **Carte à fond**, **Processeur à fond** | les réglages du jeu pendant la mesure, plus bas |
+| **Paramètres** | **Les vôtres**, **Carte à fond**, **Processeur à fond** | les paramètres du jeu pendant la mesure, plus bas |
 | **Mesures** | 1, 2, 3, 4, 5, 10 | le parcours refait autant de fois dans la même partie ; la série donne la moyenne et l'écart |
 | **Tour d'essai** | désactivé par défaut | un tour sans mesure d'abord : des résultats plus stables. Sans lui, deux mesures peuvent s'écarter de 3 % |
 | **Sans panneau** | activé ou non | rien n'est dessiné sur les images mesurées ; la progression reste dans le lanceur |
@@ -32,13 +32,13 @@ Préparez d'abord les shaders du jeu. Une mesure lancée avant qu'ils soient pr�
 
 La durée vient des mesures précédentes de ce PC dès qu'il en a. Une ligne avertit quand d'autres programmes occupent plus de 15 % du processeur : fermez-les d'abord.
 
-| Réglages | Ce que la mesure utilise |
+| Paramètres | Ce que la mesure utilise |
 | --- | --- |
-| **Les vôtres** | les réglages du jeu tels que vous les avez faits |
+| **Les vôtres** | les paramètres du jeu tels que vous les avez faits |
 | **Carte à fond** | les mêmes sur chaque PC : 4K native, lancer de rayons là où la carte le permet, ni mise à l'échelle ni limite d'images |
 | **Processeur à fond** | les mêmes sur chaque PC : 1280 × 720, mise à l'échelle en Performance (DLSS sur une carte RTX, FSR sinon), lancer de rayons coupé, sans limite d'images |
 
-**Carte à fond** et **Processeur à fond** tournent en Series X, sans génération d'images, Reflex coupé, sur une copie de vos réglages : les vôtres reviennent à la partie suivante.
+**Carte à fond** et **Processeur à fond** tournent en Series X, sans génération d'images, Reflex coupé, sur une copie de vos paramètres : les vôtres reviennent à la partie suivante.
 
 ## Pendant la mesure
 
@@ -52,10 +52,10 @@ La durée vient des mesures précédentes de ce PC dès qu'il en a. Une ligne av
 
 ## Mesures
 
-**Mesures** liste celles de ce PC, la plus récente en premier, avec le graphique de celles qui ont les réglages de la dernière.
+**Mesures** liste celles de ce PC, la plus récente en premier, avec le graphique de celles qui ont les paramètres de la dernière.
 
-- Les mesures d'un même jour, aux mêmes réglages, avec la même carte et le même pilote, sont groupées, avec leur moyenne et leur écart. Un signe ambre marque un groupe dont les mesures sont trop différentes pour que la moyenne dise quelque chose.
-- Une série, une comparaison de réglages et les balayages de la [ligne de commande](cli.fr.md) et des agents IA sont aussi des groupes. Cliquez sur le titre d'un groupe pour l'ouvrir.
+- Les mesures d'un même jour, aux mêmes paramètres, avec la même carte et le même pilote, sont groupées, avec leur moyenne et leur écart. Un signe ambre marque un groupe dont les mesures sont trop différentes pour que la moyenne dise quelque chose.
+- Une série, une comparaison de paramètres et les balayages de la [ligne de commande](cli.fr.md) et des agents IA sont aussi des groupes. Cliquez sur le titre d'un groupe pour l'ouvrir.
 - Cochez deux mesures, puis **Comparer les deux**.
 - Les mesures interrompues restent cachées jusqu'à **Afficher les interrompues**.
 - Le menu à côté de **Lancer le benchmark** exporte toutes les mesures (CSV) et ouvre leur dossier.
@@ -70,9 +70,9 @@ La durée vient des mesures précédentes de ce PC dès qu'il en a. Une ligne av
 | **1 % bas**, **0,1 % bas** | la fréquence des images les plus lentes |
 | **Images de plus de 100 ms** | les à-coups que l'on voit, avec le plus long |
 
-Sous **Images rendues**, l'écart avec la mesure précédente aux mêmes réglages, avec la même carte et le même pilote, ou « comme la précédente » quand il est plus petit que l'écart entre deux mesures identiques (1 % après un tour d'essai, 3 % sans lui).
+Sous **Images rendues**, l'écart avec la mesure précédente aux mêmes paramètres, avec la même carte et le même pilote, ou « comme la précédente » quand il est plus petit que l'écart entre deux mesures identiques (1 % après un tour d'essai, 3 % sans lui).
 
-**Temps d'image** dessine chaque zone, avec sa fréquence d'images et ce qui la retenait : la carte graphique, le processeur, une mémoire ou la limite d'images. Pointez la courbe pour la lire. **Réglages** et **Conditions** disent avec quoi la mesure a été faite : parcours, version, pilote, fréquence de la carte, pic de mémoire vidéo, autres programmes, mode d'alimentation. La fréquence de la carte ne se lit que sur les cartes NVIDIA ; ce qui ne se lit pas est laissé de côté.
+**Temps d'image** dessine chaque zone, avec sa fréquence d'images et ce qui la retenait : la carte graphique, le processeur, une mémoire ou la limite d'images. Pointez la courbe pour la lire. **Paramètres** et **Conditions** disent avec quoi la mesure a été faite : parcours, version, pilote, fréquence de la carte, pic de mémoire vidéo, autres programmes, mode d'alimentation. La fréquence de la carte ne se lit que sur les cartes NVIDIA ; ce qui ne se lit pas est laissé de côté.
 
 Une ligne avertit quand les shaders n'étaient pas prêts, quand certains ont été préparés pendant la mesure, ou quand le pilote ou d'autres programmes étaient occupés : refaites-la.
 
@@ -96,18 +96,18 @@ Le plus petit et le plus grand de ces intervalles sont sous le chiffre.
 
 ## Comparer deux mesures
 
-**Comparer** met deux mesures complètes côte à côte, A et B, avec l'écart de chaque chiffre, en points pour la régularité : en vert ou en rouge quand il est réel, en gris quand il est plus petit que l'écart entre deux mesures identiques. Dessous, ce qui change (réglages, pilote, version, note), puis chaque zone.
+**Comparer** met deux mesures complètes côte à côte, A et B, avec l'écart de chaque chiffre, en points pour la régularité : en vert ou en rouge quand il est réel, en gris quand il est plus petit que l'écart entre deux mesures identiques. Dessous, ce qui change (paramètres, pilote, version, note), puis chaque zone.
 
-Quand les deux mesures ont des captures des mêmes endroits, elles suivent par paires. **Comparer à l'aveugle** en montre deux, à gauche et à droite dans un ordre tiré au sort, et demande laquelle vous préférez ; les réglages s'affichent après la réponse. Les votes sont gardés avec les deux mesures, et Comparer les compte.
+Quand les deux mesures ont des captures des mêmes endroits, elles suivent par paires. **Comparer à l'aveugle** en montre deux, à gauche et à droite dans un ordre tiré au sort, et demande laquelle vous préférez ; les paramètres s'affichent après la réponse. Les votes sont gardés avec les deux mesures, et Comparer les compte.
 
-## Comparer des réglages
+## Comparer des paramètres
 
-1. **Comparer des réglages…**, dans **Comparer**, prend 2 à 4 configurations. La première est la vôtre.
+1. **Comparer des paramètres…**, dans **Comparer**, prend 2 à 4 configurations. La première est la vôtre.
 2. Pour chacune, choisissez la mise à l'échelle, la génération d'images, le lancer de rayons et la résolution de sortie.
-3. **Zones** : **2 zones**, assez pour départager des réglages, ou toutes.
+3. **Zones** : **2 zones**, assez pour départager des paramètres, ou toutes.
 4. **Lancer la comparaison**. Le lanceur relance le jeu pour chaque configuration.
 5. Le résultat les classe sur les images rendues par le jeu ; les images affichées avec la génération sont à côté.
-6. **Appliquer** écrit une configuration dans les réglages du jeu. D'ici là, les vôtres ne changent pas.
+6. **Appliquer** écrit une configuration dans les paramètres du jeu. D'ici là, les vôtres ne changent pas.
 
 ## Captures
 
@@ -115,9 +115,9 @@ Au premier passage mesuré de chaque zone, le moteur prend une capture au quart 
 
 Elles restent dans le dossier de la mesure (`shots\`), ne partent jamais dans un rapport, et le lanceur ne les efface jamais.
 
-## Sessions
+## Parties
 
-**Sessions** liste les dernières parties : leur début, leurs réglages, leur fin et leur durée. **Journal** ouvre le journal du jeu en cours, ou de la dernière partie.
+**Parties** liste les dernières : leur début, leurs paramètres, leur fin et leur durée. **Journal** ouvre le journal du jeu en cours, ou de la dernière partie.
 
 ## Vos résultats restent sur ce PC
 
@@ -129,10 +129,10 @@ La mesure dit ce qui s'est passé, où (avant le monde ouvert, pendant le tour d
 
 | Message | Que faire |
 | --- | --- |
-| Le jeu s'est figé … s : le benchmark a perdu sa route et arrêté la mesure | relancez : ce qui a été préparé est gardé, la mesure suivante passe en général. Si elle s'arrête encore dans la même zone, ce PC y est trop lent : baissez les réglages graphiques |
+| Le jeu s'est figé … s : le benchmark a perdu sa route et arrêté la mesure | relancez : ce qui a été préparé est gardé, la mesure suivante passe en général. Si elle s'arrête encore dans la même zone, ce PC y est trop lent : baissez les paramètres graphiques |
 | Le jeu s'est figé à un point de mesure : le benchmark refuse la mesure | relancez |
 | Le benchmark a arrêté la mesure | suivez la ligne en dessous : libérez de la place sur le disque, ou relancez ; si cela revient au même endroit, enregistrez un rapport |
-| Le moteur n'a pas chargé le monde assez vite : le benchmark a arrêté la mesure | une limite du moteur à cette vitesse, le plus souvent sur le trajet rapide, pas un plantage : relancez, ou baissez les réglages graphiques |
+| Le moteur n'a pas chargé le monde assez vite : le benchmark a arrêté la mesure | une limite du moteur à cette vitesse, le plus souvent sur le trajet rapide, pas un plantage : relancez, ou baissez les paramètres graphiques |
 | Le module du benchmark n'a pas pu se préparer | réinstallez Coroq ; si cela revient, enregistrez un rapport |
 | Jeu figé : aucune image pendant 12 s / Vol bloqué / Parcours bloqué | le jeu a été arrêté : relancez ; si cela revient au même endroit, enregistrez un rapport |
 | Le jeu n'a pas atteint le monde ouvert en 5 minutes | de même |

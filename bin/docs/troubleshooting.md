@@ -4,7 +4,7 @@
 
 The game stops, freezes, shows orange dots or runs short of memory: what it means and what to do.
 
-**On this page:** [The game stops with code 4](#the-game-stops-with-code-4) · ["The game froze, then stopped by itself"](#the-game-froze-then-stopped-by-itself) · [Orange dots at night](#orange-dots-at-night) · [The graphics card fills up](#the-graphics-card-fills-up) · [PCs with 16 GB of memory](#pcs-with-16-gb-of-memory) · [Graphics driver](#graphics-driver) · ["This PC cannot run the game"](#this-pc-cannot-run-the-game) · [Preparing the shaders stops](#preparing-the-shaders-stops) · [A file of Coroq is missing or damaged](#a-file-of-coroq-is-missing-or-damaged) · [The launcher window turns black or grey](#the-launcher-window-turns-black-or-grey) · [Variables for the in-game menu](#variables-for-the-in-game-menu)
+**On this page:** [The game stops with code 4](#the-game-stops-with-code-4) · [The game stops in the NVIDIA driver](#the-game-stops-in-the-nvidia-driver) · ["The game froze, then stopped by itself"](#the-game-froze-then-stopped-by-itself) · [Orange dots at night](#orange-dots-at-night) · [The graphics card fills up](#the-graphics-card-fills-up) · [PCs with 16 GB of memory](#pcs-with-16-gb-of-memory) · [Graphics driver](#graphics-driver) · ["This PC cannot run the game"](#this-pc-cannot-run-the-game) · [Preparing the shaders stops](#preparing-the-shaders-stops) · [A file of Coroq is missing or damaged](#a-file-of-coroq-is-missing-or-damaged) · [The launcher window turns black or grey](#the-launcher-window-turns-black-or-grey) · [Variables for the in-game menu](#variables-for-the-in-game-menu)
 
 Each section starts from what you see. To save what happened in a report you can share: [Logs and crash reports](crash-reports.md).
 
@@ -19,6 +19,19 @@ In `engine.log`, this stop reads `gpu.device-lost`; `coroq-cli explain gpu.devic
 
 > [!NOTE]
 > **Detailed graphics card diagnostics** (Settings › Privacy, off by default) records them at the next start, once. It is slower: turn it on only when asked to.
+
+## The game stops in the NVIDIA driver
+
+The window says **The crash happened in the NVIDIA driver.**, and the crash report names `nvwgf2umx.dll` with frame generation off. It can happen while the driver recompiles shaders in the background, during play. With frame generation on, the window first advises a session without it.
+
+1. Update the driver: see [Graphics driver](#graphics-driver).
+2. If it happens again, turn on **Developer Mode** in Windows. **Open Windows settings**, in the same window, opens the right page; by hand, search for "developer" in Windows' Settings.
+3. Start the game again.
+
+It helps because the engine asks Windows to hold that work back while the game's world is drawn, and Windows only agrees in Developer Mode. Without it, `engine.log` says "the device refuses its hold (0x887a002d …)".
+
+> [!NOTE]
+> Coroq never turns this mode on: the choice is yours. It can cost a few frames per second, because the driver no longer improves its shaders during play. Windows also warns that the mode lets apps be installed from anywhere: if it changes nothing for you, turn it off again on the same page.
 
 ## "The game froze, then stopped by itself"
 
@@ -60,16 +73,16 @@ The values the launcher picks for each card: [Recommended settings](recommendati
 The checks of this PC (Settings › This PC, and Help) have two rows for them.
 
 - **System memory**: under 16 GB, "Low memory. 16 GB of RAM is recommended."
-- **Memory for the game**: "34 GB needed, managed by Windows", or how much is free when the page file has a fixed size. The figure counts RAM and page file together. It comes from the largest sessions measured with a 16 GB card.
+- **Memory for the game**: "34 GB needed, managed by Windows", or how much is free when the paging file has a fixed size. The figure counts RAM and paging file together. It comes from the largest sessions measured with a 16 GB card.
 
-When Windows has no more memory to give, the game stops, often while loading (exit code 6). Close the apps you do not use, and let Windows manage the page file: the row has a button for it when the size is fixed. By hand: Start › type "View advanced system settings" › Performance: Settings › Advanced › Virtual memory: Change › "Automatically manage paging file size for all drives", then restart the PC.
+When Windows has no more memory to give, the game stops, often while loading (exit code 6). Close the apps you do not use, and let Windows manage the paging file: the row has a button for it when the size is fixed. By hand: Start › type "View advanced system settings" › Performance: Settings › Advanced › Virtual memory: Change › "Automatically manage paging file size for all drives", then restart the PC.
 
 Before **Play**, the same check says "Not enough memory for this start", with what is needed and what is free, **Play anyway** and **Let Windows manage it**. It does not ask again while the launcher stays open.
 
 ## Graphics driver
 
 - **Graphics driver**, in the PC check, gives the version and its date. An NVIDIA driver shows as NVIDIA publishes it (621.14, not Windows' 32.0.16.2114). A driver more than a year old gets "This driver dates from …": install the latest one from the card's maker.
-- After a driver update, the launcher says **Graphics driver updated**: "Shaders prepared for the previous driver no longer apply." Prepare them again from the game's page.
+- After a driver update, the launcher says **Graphics driver updated**: the shaders prepared for the previous driver no longer apply. It prepares them again in the background, or says how many games are to be prepared, with **Prepare**.
 - On an NVIDIA card, Coroq's profile is checked before each game and applied again if it is missing or changed. If the engine sits in another NVIDIA profile, the launcher asks **Put the engine back in Coroq's profile?**
 - **Repair** (Settings › This PC › **Repair the NVIDIA settings**) applies the profile again, sets aside driver caches that are too large or outdated, and offers to remove what old installations left behind. Saves are never touched.
 - **NVIDIA driver cache** › **Clear…** (Settings › Shaders and storage, NVIDIA cards) deletes the driver's cache of the engine; the driver makes a new one at the next start of the game, which takes longer.
@@ -83,7 +96,7 @@ The engine checked the PC before starting the game and stopped (exit code 2). Th
 | Cause | What to do |
 | --- | --- |
 | Windows older than build 19044 | the engine does not start, to play or to prepare shaders: "Windows 10 21H2 (build 19044) or later required". Install the latest feature update with Windows Update: Windows 10 21H2/22H2, LTSC 2021, or Windows 11 |
-| "Unsupported GPU. Missing …" | the card lacks Direct3D 12 with Shader Model 6.6, mesh shaders or Resource Binding Tier 3: an NVIDIA RTX 20, AMD Radeon RX 6000, Intel Arc or newer is needed. Update the graphics driver, then look at Settings › This PC again |
+| A graphics card that is too old: "Missing …" | the card lacks Direct3D 12 with Shader Model 6.6, mesh shaders or Resource Binding Tier 3: an NVIDIA RTX 20, AMD Radeon RX 6000, Intel Arc or newer is needed. Update the graphics driver, then look at Settings › This PC again |
 
 ## Preparing the shaders stops
 

@@ -8,7 +8,7 @@ Ce qui arrive à votre écran : la fenêtre, la résolution, la luminosité et l
 
 ## Écran
 
-| Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
+| Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Mode d'affichage** | Alt+Entrée et F11 le basculent aussi. | Fenêtré, Plein écran | Plein écran | tout de suite |
 | **Résolution** | La taille de l'image envoyée à l'écran. Une taille avec laquelle le jeu ne démarrerait pas sur cette console est grisée. | 3840 × 2160, 2560 × 1440, 1920 × 1080, 1664 × 936, 1280 × 720 | la taille de l'écran ; 1920 × 1080 en Series S | prochain lancement |
@@ -21,26 +21,26 @@ Pour dessiner moins de pixels sans changer ce que reçoit l'écran, passez par *
 
 ## Luminosité et couleurs
 
-| Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
+| Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Luminosité (SDR)** | Le gamma du jeu : 15 est celui de la console (2,4). | 0 à 30 | 15 | tout de suite |
-| **HDR** | Auto suit le HDR de Windows sur l'écran du jeu. Le jeu montre alors ses propres réglages HDR. | Désactivé, Activé, Auto | Désactivé | prochain lancement |
+| **HDR** | Auto suit le HDR de Windows sur l'écran du jeu. Le jeu montre alors ses propres paramètres HDR. | Désactivé, Activé, Auto | Désactivé | prochain lancement |
 
 Les lignes suivantes apparaissent quand **HDR** n'est pas désactivé :
 
-| Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
+| Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Pic de luminosité** | Le pic annoncé au jeu, qui règle ensuite sa luminosité dans son propre menu HDR. Écran : le pic que donne Windows. | Écran, 400, 600, 800, 1000, 1500, 2000, 4000 nits | Écran | prochain lancement |
 | **Blanc de l'interface** | La luminosité du HUD et des menus. | 80 à 500 nits | 200 nits, comme sur la console | tout de suite |
 | **Niveau de noir** | Le noir annoncé au jeu. Écran : celui que donne Windows. | Écran, 0,0001 à 0,1 nit | Écran | prochain lancement |
 | **Dolby Vision** | Demande l'option « Utiliser le mode Dolby Vision » de Windows. Auto retire les métadonnées HDR10 du jeu tant que Windows envoie du Dolby Vision. | Désactivé, Activé, Auto | Auto | prochain lancement |
-| **Maintien Dolby Vision** | Expérimental. Garde Windows aux commandes de l'affichage pendant une session Dolby Vision, grâce à une fenêtre d'un pixel. Peut ajouter un peu de latence. | Désactivé, Activé | Désactivé | prochain lancement |
+| **Maintien Dolby Vision** | Expérimental. Garde Windows aux commandes de l'affichage pendant une partie en Dolby Vision, grâce à une fenêtre d'un pixel. Peut ajouter un peu de latence. | Désactivé, Activé | Désactivé | prochain lancement |
 
 ## Rendu HDR du jeu
 
-Un volet avec les réglages HDR du jeu lui-même, affiché quand **HDR** n'est pas désactivé.
+Un volet avec les paramètres HDR du jeu lui-même, affiché quand **HDR** n'est pas désactivé.
 
-| Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
+| Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Hautes lumières** | Les lumières les plus vives. Réglez-les sur le pic de votre écran. | 400 à 4000 nits | 1000 nits | tout de suite |
 | **Profondeur des noirs** | Plus bas : des noirs plus profonds. À monter si les ombres perdent du détail. | 0 à 100 | 50 | tout de suite |
@@ -48,7 +48,7 @@ Un volet avec les réglages HDR du jeu lui-même, affiché quand **HDR** n'est p
 
 ## Caméra
 
-| Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
+| Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Vue à la première personne** | Par les yeux du personnage, à pied et en conduisant. Une touche peut la basculer : voir [Touches du clavier](f10-controls.fr.md#touches-du-clavier). | Désactivé, Activé | Désactivé | tout de suite |
 | **Champ de vision à la première personne** | Affiché à la première personne. Le zoom fonctionne toujours. | Par défaut, 70° à 120° | Par défaut | tout de suite |
@@ -59,7 +59,7 @@ Les angles sont horizontaux, en 16:9. Par défaut garde celui du jeu.
 
 ## Effets d'écran
 
-| Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
+| Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Flou de mouvement** | Floute l'image dans les mouvements rapides. | Désactivé, Activé | celui du jeu | courte pause |
 | **Longueur du flou** | La plus longue traînée. Affichée quand **Flou de mouvement** est activé. | 4, 8, 12, 16, 24, 32 | 16, comme sur console | tout de suite |

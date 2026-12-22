@@ -10,7 +10,7 @@ Change the game's settings while you play: open the menu, find a row, and know w
 
 | Page | What is there |
 | --- | --- |
-| [Quick settings](f10-quick.md) | A preset for the whole picture, and the nine rows players change most |
+| [Quick settings](f10-quick.md) | A preset for the whole picture, and the rows players change most |
 | [Graphics](f10-graphics.md) | Upscaling, frame rate, frame generation, ray tracing, textures, shadows, distances, memory |
 | [Display](f10-display.md) | The window, the resolution, brightness and HDR, the camera, the screen effects |
 | [Controls](f10-controls.md) | The keyboard, the mouse, the controller, steering |
@@ -31,7 +31,7 @@ Change the game's settings while you play: open the menu, find a row, and know w
 | Controller | hold the PS or Home button 0.5 s, or View + Menu together 1 s |
 
 - The list of pages is at the left. The menu reopens on the page you left.
-- **Open this menu with a controller**, on [Controls](f10-controls.md), picks the gesture.
+- **Open F10 with a controller**, on [Controls](f10-controls.md), picks the gesture.
 - While the menu is open, the game receives no keys and no buttons. The controller's gesture never reaches the game: View or Menu pressed alone reaches it 80 ms later.
 - **F9** shows the performance panel. F11 and Alt+Enter switch the window.
 
