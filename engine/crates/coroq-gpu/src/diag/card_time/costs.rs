@@ -459,13 +459,19 @@ impl Bench {
         }
     }
 
-    fn chain(&self, l: &ID3D12GraphicsCommandList7, second: bool) {
-        let wait = waits(SYNC_COMPUTE_SHADING, SYNC_COMPUTE_SHADING, ACCESS_UNORDERED_ACCESS, ACCESS_UNORDERED_ACCESS);
+    fn ready(&self, l: &ID3D12GraphicsCommandList7, second: bool) {
         unsafe {
             l.SetComputeRootSignature(&self.root);
             l.SetComputeRoot32BitConstants(0, WORDS, [0u32; WORDS as usize].as_ptr().cast(), 0);
             l.SetComputeRootUnorderedAccessView(4, self.written.GetGPUVirtualAddress() + if second { 32 << 10 } else { 0 });
             l.SetPipelineState(&self.groups);
+        }
+    }
+
+    fn chain(&self, l: &ID3D12GraphicsCommandList7, second: bool) {
+        let wait = waits(SYNC_COMPUTE_SHADING, SYNC_COMPUTE_SHADING, ACCESS_UNORDERED_ACCESS, ACCESS_UNORDERED_ACCESS);
+        self.ready(l, second);
+        unsafe {
             for _ in 0..self.size.items {
                 l.Dispatch(1, 1, 1);
                 record_global(l, wait);
@@ -501,6 +507,46 @@ impl Bench {
         }) / f64::from(self.size.items)
     }
 
+    fn handed(&self, second: Option<D3D12_COMMAND_LIST_TYPE>) -> f64 {
+        let graphics = D3D12_COMMAND_LIST_TYPE_DIRECT;
+        let hops = self.size.lists.min(32);
+        let other = second.map(|kind| self.side(kind, &|_| ()).queue);
+        let queues = [&self.queue, other.as_ref().unwrap_or(&self.queue)];
+        let kinds = [graphics, second.unwrap_or(graphics)];
+        let turn: ID3D12Fence = unsafe { self.device.CreateFence(0, D3D12_FENCE_FLAG_NONE) }.expect("a fence");
+        let made: Vec<(ID3D12CommandAllocator, ID3D12GraphicsCommandList7)> = (0..=hops)
+            .map(|i| unsafe {
+                let kind = kinds[i as usize % 2];
+                let allocator: ID3D12CommandAllocator = self.device.CreateCommandAllocator(kind).expect("an allocator");
+                let l: ID3D12GraphicsCommandList7 = self.device.CreateCommandList(0, kind, &allocator, None).expect("a list");
+                self.ready(&l, false);
+                if i == 0 {
+                    self.mark(&l, 0);
+                }
+                l.Dispatch(1, 1, 1);
+                if i == hops {
+                    self.mark(&l, 1);
+                }
+                l.Close().expect("closed");
+                (allocator, l)
+            })
+            .collect();
+        self.median(|| unsafe {
+            let start = turn.GetCompletedValue() + 1;
+            for (i, (_, l)) in made.iter().enumerate() {
+                let (queue, value) = (queues[i % 2], start + i as u64);
+                queue.Wait(&turn, value).expect("held");
+                queue.ExecuteCommandLists(&[Some(l.cast().expect("a list"))]);
+                queue.Signal(&turn, value + 1).expect("signalled");
+            }
+            std::thread::sleep(self.size.warm / 50);
+            turn.Signal(start).expect("let go");
+            turn.SetEventOnCompletion(start + u64::from(hops) + 1, HANDLE::default()).expect("landed");
+            self.device.GetDeviceRemovedReason().expect("the device is there");
+            self.ns()
+        }) / f64::from(hops)
+    }
+
     fn queues(&self) -> Vec<(&'static str, f64)> {
         let (graphics, compute) = (D3D12_COMMAND_LIST_TYPE_DIRECT, D3D12_COMMAND_LIST_TYPE_COMPUTE);
         let chain = self.side(graphics, &|l| self.chain(l, false));
@@ -521,6 +567,17 @@ impl Bench {
             self.warm();
             (name, self.at_once(&sides))
         })
+        .chain(
+            [
+                ("queues: a list behind a signal and a wait, all on one graphics queue", None),
+                ("queues: the same, every other list on a second graphics queue", Some(graphics)),
+                ("queues: the same, every other list on a compute queue", Some(compute)),
+            ]
+            .map(|(name, second)| {
+                self.warm();
+                (name, self.handed(second))
+            }),
+        )
         .collect()
     }
 
@@ -757,7 +814,7 @@ fn every_case_draws_what_it_says() {
     let _alone = crate::host::software_device_alone();
     let bench = Bench::new(device(false), Size { items: 16, lists: 4, runs: 1, warm: Duration::ZERO });
     let table = table(&bench);
-    assert_eq!(table.lines().count(), 40, "{table}");
+    assert_eq!(table.lines().count(), 43, "{table}");
 }
 
 #[test]
