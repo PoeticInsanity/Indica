@@ -195,7 +195,7 @@ internal sealed partial class SetupWindow : GlassWindow {
             case "choose": CopyChoices(content,buttons); break;
             case "welcome": Welcome(content,buttons); break;
             case "progress": Progress(content,buttons); break;
-            case "done": Done(content,buttons); break;
+            case "done": KeepLanguage(); Done(content,buttons); break;
             case "failed": Failed(content,buttons); break;
             case "cancelled": Cancelled(content,buttons); break;
             case "uninstall": UninstallConfirm(content,buttons); break;
@@ -572,6 +572,7 @@ internal sealed partial class SetupWindow : GlassWindow {
             stepsPanel.Children.Add(row);
         }
     }
+    void KeepLanguage() { if (!Capturing) InterfaceLanguages.KeepPicked(Installed.ProfileHome,text.Code,SetupText.FromSystem()); }
     void Done(StackPanel content,StackPanel buttons) {
         var head = new StackPanel { Orientation = Orientation.Horizontal };
         var mark = new SetupMark(56,false,0.22,P("Copper"));

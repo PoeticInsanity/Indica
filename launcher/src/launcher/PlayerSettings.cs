@@ -149,7 +149,7 @@ internal static class PlayerSettings {
         groups.Add(Group("game",game,gameDefaults,root));
         groups.Add(SettingsChanged.Group(i.GraphicsFile != null ? GraphicsSettings.LoadFile(i.GraphicsFile) : null));
         groups.Add(Group("overlay",Toml(ReadText(i.OverlayFile)),null,root));
-        var fresh = new Preferences();
+        var fresh = new Preferences { language = "system" };
         Func<Preferences,Dictionary<string,object>> launcher = x => new Dictionary<string,object> {
             {"preparation_mode",x.warmMode}, {"preload",x.preload}, {"console_default",x.console}, {"stream_budget_mb",x.streamBudget},
             {"stream_budget_from",x.streamPicked ? "player" : x.streamTuned.HasValue ? "table" : "unknown"},

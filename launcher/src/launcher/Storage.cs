@@ -423,9 +423,10 @@ internal sealed class Preferences {
         }
         return effective;
     }
+    static Preferences First(string home) { return new Preferences { language = InterfaceLanguages.Picked(home) ?? "system" }; }
     internal static Preferences Load(string home) {
         string file = Path.Combine(home,"settings");
-        if (!File.Exists(file)) { var fresh = new Preferences(); fresh.Validate(home); return fresh; }
+        if (!File.Exists(file)) { var fresh = First(home); fresh.Validate(home); return fresh; }
         var raw = File.ReadAllText(file);
         var props = Files.Json.Deserialize<Dictionary<string,object>>(raw);
         if (props == null || !props.ContainsKey("schema_version")) throw new Problem("badSettings");
@@ -453,7 +454,7 @@ internal sealed class Preferences {
         catch (Exception ex) {
             if (!Unreadable(ex)) throw;
             string file = Path.Combine(home,"settings");
-            var fresh = new Preferences();
+            var fresh = First(home);
             try { fresh.Validate(home); } catch (Problem) { throw ex; }
             if (!File.Exists(file)) throw;
             string stamp = Path.Combine(home,"settings.unreadable-" + DateTime.Now.ToString("yyyyMMdd-HHmmss",System.Globalization.CultureInfo.InvariantCulture));
@@ -466,7 +467,7 @@ internal sealed class Preferences {
     }
     internal static Preferences LoadForReport(string home) {
         try { return Load(home); }
-        catch (Exception ex) { if (!Unreadable(ex)) throw; return new Preferences(); }
+        catch (Exception ex) { if (!Unreadable(ex)) throw; return First(home); }
     }
     internal void Write(string home) {
         Validate(home); Directory.CreateDirectory(home);

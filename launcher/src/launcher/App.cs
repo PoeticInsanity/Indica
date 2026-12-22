@@ -17,6 +17,7 @@ internal sealed class Locale {
     internal string Code;
     internal Dictionary<string,string> Strings;
     internal CultureInfo Culture;
+    internal static Locale At(string home) { return new Locale(GraphicsSettings.LanguageIn(home) ?? InterfaceLanguages.Picked(home)); }
     internal Locale(string preference) : this(preference,CultureInfo.CurrentUICulture.Name) {}
     internal Locale(string preference,string system) {
         if (!Product.Enabled("COROQ_LAUNCHER_I18N")) preference = "fr";
@@ -414,7 +415,7 @@ internal static class App {
             if (args.Length != 4 || !Int32.TryParse(args[2],out launcher)) return 2;
             try { return Updater.Helper(args[1],launcher,args[3]); }
             catch (Exception ex) {
-                try { locale = new Locale(GraphicsSettings.LanguageIn(Path.Combine(Product.Roaming,"Coroq")) ?? "en"); } catch (Exception) {}
+                try { locale = Locale.At(Path.Combine(Product.Roaming,"Coroq")); } catch (Exception) {}
                 GlassDialog.Show(null,Shell.SystemDark(),GlassDialog.Tone.Error,GlassDialog.Words.Of(locale.T("updateHelperFailed") + "\n" + ex.Message,locale.T("ok")));
                 return 1;
             }
@@ -423,7 +424,7 @@ internal static class App {
             if (args.Length != 4 || !Int32.TryParse(args[2],out launcher)) return 2;
             try { return VersionSwitch.Helper(args[1],launcher,args[3]); }
             catch (Exception ex) {
-                try { locale = new Locale(GraphicsSettings.LanguageIn(Path.Combine(Product.Roaming,"Coroq")) ?? "en"); } catch (Exception) {}
+                try { locale = Locale.At(Path.Combine(Product.Roaming,"Coroq")); } catch (Exception) {}
                 GlassDialog.Show(null,Shell.SystemDark(),GlassDialog.Tone.Error,GlassDialog.Words.Of(locale.T("rollbackHelperFailed") + "\n" + ex.Message,locale.T("ok")));
                 return 1;
             }
@@ -444,11 +445,11 @@ internal static class App {
         string home = demo || test ? Files.Unique(Path.GetTempPath()) : RoamingHome;
         string wanted = home, refused = null;
         try {
-            if (!demo && !test) try { locale = new Locale(GraphicsSettings.LanguageIn(home) ?? "en"); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
+            if (!demo && !test) try { locale = Locale.At(home); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
             if (!demo && !test && !dump && cliRun == null) {
                 Action<Action<long,long>> import = progress => KelvaroqImport.Run(Product.Roaming,Product.Local,progress,-1);
                 if (Product.TestHeadless) import(null);
-                else ImportWindow.Run(() => new Locale(GraphicsSettings.LanguageIn(RoamingHome)),Shell.SystemDark(),import,() => KelvaroqImport.Stopped = true);
+                else ImportWindow.Run(() => Locale.At(RoamingHome),Shell.SystemDark(),import,() => KelvaroqImport.Stopped = true);
                 if (KelvaroqImport.Stopped) return 0;
             }
             if (!demo && !test && !dump) home = Home(home,out refused);
@@ -605,7 +606,7 @@ internal static class App {
         return code;
     }
     static string CliLanguage() {
-        try { return GraphicsSettings.LanguageIn(Path.Combine(Product.Roaming,"Coroq")) == "fr" ? "fr" : "en"; }
+        try { return Locale.At(Path.Combine(Product.Roaming,"Coroq")).Code == "fr" ? "fr" : "en"; }
         catch (Exception e) { if (Diagnostics.Unavailable(e)) return "en"; throw; }
     }
     internal const int RenderThreadFailure = unchecked((int)0x88980406), OutOfVideoMemory = unchecked((int)0x8876017C);

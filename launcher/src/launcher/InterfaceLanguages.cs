@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
+using System.IO;
 using System.Linq;
 
 namespace Coroq {
@@ -19,5 +20,26 @@ internal static class InterfaceLanguages {
             return null;
         return Codes.FirstOrDefault(c => String.Equals(c.Split('-')[0],primary,StringComparison.OrdinalIgnoreCase));
     }
+
+    internal const string PickedFile = "setup-language";
+
+    internal static string Picked(string profile) {
+        try {
+            string file = Path.Combine(profile,PickedFile), code = File.Exists(file) ? File.ReadAllText(file) : null;
+            return Codes.FirstOrDefault(c => c == code);
+        } catch (Exception e) { if (!Unavailable(e)) throw; return null; }
+    }
+    internal static void KeepPicked(string profile,string code,string system) {
+        try {
+            var folder = new DirectoryInfo(profile);
+            if (!folder.Exists || (folder.Attributes & FileAttributes.ReparsePoint) != 0) return;
+            string file = Path.Combine(profile,PickedFile);
+            File.Delete(file);
+            if (code == system) return;
+            using (var stream = new FileStream(file,FileMode.CreateNew,FileAccess.Write,FileShare.None))
+            using (var writer = new StreamWriter(stream)) writer.Write(code);
+        } catch (Exception e) { if (!Unavailable(e)) throw; }
+    }
+    static bool Unavailable(Exception e) { return e is IOException || e is UnauthorizedAccessException || e is System.Security.SecurityException; }
 }
 }

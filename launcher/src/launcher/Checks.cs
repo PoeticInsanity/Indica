@@ -5132,6 +5132,9 @@ internal static class Checks {
             case "oldSettings":
                 OldSettingsChecks.Run(root);
                 break;
+            case "firstLanguage":
+                Shell.FirstLanguageChecks(root);
+                break;
             case "supportSummary":
                 Shell.SummaryChecks(root);
                 break;
