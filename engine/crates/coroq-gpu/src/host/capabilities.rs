@@ -72,7 +72,7 @@ fn gather(host: &Host) -> line::Caps {
             }
             let mut own = DXGI_QUERY_VIDEO_MEMORY_INFO::default();
             if adapter.QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &mut own).is_ok() {
-                c.budget_mb = Some(own.Budget >> 20);
+                c.budget_mb = (own.Budget != 0).then_some(own.Budget >> 20);
             }
         }
     }

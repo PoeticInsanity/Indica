@@ -117,7 +117,64 @@ pub(crate) fn private_resident() -> u64 {
     c.pagefile as u64
 }
 
+struct KnownBudget(std::sync::atomic::AtomicU64);
+
+static CARD_BUDGET: KnownBudget = KnownBudget(std::sync::atomic::AtomicU64::new(0));
+
+pub(crate) fn card_budget_answered() -> bool {
+    CARD_BUDGET.0.load(Ordering::Relaxed) != 0
+}
+
+impl KnownBudget {
+    fn of(&self, answered: u64, card: impl FnOnce() -> u64) -> u64 {
+        if answered != 0 {
+            self.0.store(answered, Ordering::Relaxed);
+            return answered;
+        }
+        match self.0.load(Ordering::Relaxed) {
+            0 => card(),
+            last => last,
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn a_budget_answered_as_zero_is_not_known_rather_than_a_full_card() {
+    const GIB: u64 = 1 << 30;
+    let known = KnownBudget(std::sync::atomic::AtomicU64::new(0));
+    let size = || panic!("the card's size asked for with an answer known");
+    assert_eq!(known.of(0, || 16 * GIB), 16 * GIB);
+    assert_eq!(known.of(0, || 0), 0);
+    for answer in [15 * GIB, 9 * GIB] {
+        assert_eq!(known.of(answer, size), answer);
+        assert_eq!([known.of(0, size), known.of(0, size)], [answer; 2]);
+    }
+}
+
 impl Host {
+    fn card_budget(&self, answered: u64) -> u64 {
+        let budget = CARD_BUDGET.of(answered, || self.card_size());
+        if answered == 0 {
+            static SAID: std::sync::Once = std::sync::Once::new();
+            SAID.call_once(|| {
+                tracing::warn!(
+                    target: "coroq_gpu::host",
+                    budget_mb = budget >> 20,
+                    "card memory: the system answers a budget of 0 for the card, taken for not known rather than for a \
+                     full card: its last answer, or the card's size when there was none, stands in for it (said once)"
+                );
+            });
+        }
+        budget
+    }
+
+    fn card_size(&self) -> u64 {
+        let Some(desc) = self.adapter.as_ref().and_then(|a| unsafe { a.GetDesc1() }.ok()) else { return 0 };
+        let shared = if self.uma() == Some(true) { desc.SharedSystemMemory as u64 } else { 0 };
+        desc.DedicatedVideoMemory as u64 + shared
+    }
+
     pub(crate) fn video_memory(&self) -> Option<[u64; 4]> {
         let adapter = self.adapter.as_ref()?;
         let mut own = DXGI_QUERY_VIDEO_MEMORY_INFO::default();
@@ -146,7 +203,7 @@ impl Host {
             );
             self.log_video_memory("right after that change");
         }
-        Some([own.Budget, own.CurrentUsage, shared.Budget, shared.CurrentUsage])
+        Some([self.card_budget(own.Budget), own.CurrentUsage, shared.Budget, shared.CurrentUsage])
     }
 
     pub(crate) fn budget_event(&self) -> Option<usize> {
@@ -186,6 +243,7 @@ impl Host {
                 .QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_NON_LOCAL, &mut shared)
                 .ok()?;
         }
+        own.Budget = self.card_budget(own.Budget);
         let all = |m: &DXGI_QUERY_VIDEO_MEMORY_INFO| {
             [m.Budget, m.CurrentUsage, m.AvailableForReservation, m.CurrentReservation]
         };

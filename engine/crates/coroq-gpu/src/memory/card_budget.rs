@@ -174,9 +174,13 @@ fn latched_by_budget(
     }
 }
 
+fn answered_figures() -> Option<Figures> {
+    figures().filter(|_| crate::host::card_budget_answered())
+}
+
 pub(crate) fn tight_budget() -> bool {
     static TIGHT: OnceLock<bool> = OnceLock::new();
-    latched_by_budget(&TIGHT, figures, |f| f.budget < CAP_UNDER)
+    latched_by_budget(&TIGHT, answered_figures, |f| f.budget < CAP_UNDER)
 }
 
 const HELD: Duration = Duration::from_millis(50);
@@ -507,7 +511,7 @@ pub(crate) const SIZED_SHARE_UNDER: u64 = 12 << 30;
 
 pub(crate) fn share_pool() -> bool {
     share_forced()
-        .unwrap_or_else(|| latched_by_budget(&SHARE_BY_BUDGET, figures, |f| pool_sharing::decide(f.budget)))
+        .unwrap_or_else(|| latched_by_budget(&SHARE_BY_BUDGET, answered_figures, |f| pool_sharing::decide(f.budget)))
 }
 
 pub(crate) fn pool_shared() -> Option<bool> {

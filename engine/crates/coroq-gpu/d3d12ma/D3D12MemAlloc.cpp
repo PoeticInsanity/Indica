@@ -8196,7 +8196,7 @@ void BlockVector::Free(Allocation* hAllocation)
     {
         Budget budget = {};
         m_hAllocator->GetBudgetForHeapProperties(budget, m_HeapProps);
-        budgetExceeded = budget.UsageBytes >= budget.BudgetBytes;
+        budgetExceeded = budget.BudgetBytes != 0 && budget.UsageBytes >= budget.BudgetBytes;
     }
 
     {
