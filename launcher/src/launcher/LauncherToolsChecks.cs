@@ -183,7 +183,7 @@ internal sealed partial class Shell {
             texts = Below<TextBlock>(shell.stage).Select(t => t.Text).ToList();
             need(texts.Contains(shell.T("components")) && texts.Contains("DLSS Super Resolution"),"Settings > About's components");
         } finally { shell.Close(); }
-        Console.WriteLine("launcherToolsUi: Saves tab (other emulators, screenshots), Performance tab (sessions), Overview import notice, About's components");
+        Console.WriteLine("launcherToolsUi: Saves tab (other programs, screenshots), Performance tab (sessions), Overview import notice, About's components");
     }
 }
 }

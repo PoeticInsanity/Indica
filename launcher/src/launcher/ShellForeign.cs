@@ -44,13 +44,13 @@ internal sealed partial class Shell {
             });
         } catch (Exception e) {
             if (e is OutOfMemoryException) throw;
-            if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Saves: the look for other emulators' saves stopped: " + e.GetType().Name);
+            if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Saves: the look for the saves of other programs stopped: " + e.GetType().Name);
             found = new List<ForeignSource>();
         } finally { foreignLooking = false; }
         bool changed = !SameForeign(foreign,found) || (mine == 0) != (foreignOurs == 0);
         foreign = found; foreignOurs = mine;
         if (Diagnostics.Enabled && found.Count > 0)
-            Diagnostics.LauncherLog(home,"Saves: other emulators' saves on this PC: " + String.Join("; ",found.Select(s =>
+            Diagnostics.LauncherLog(home,"Saves: saves of other programs on this PC: " + String.Join("; ",found.Select(s =>
                 Product.Shown(s.Data) + " (" + s.Slots + " saves, " + s.Fresh + " to bring)")));
         if (changed && page == "details" && (detailsTab == "saves" || detailsTab == "overview") && !working && !Locked) RenderPage(false);
     }
