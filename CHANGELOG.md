@@ -139,8 +139,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** With the game's own five recording threads (`COROQ_SUBRENDER_WORKERS=5`), Asynchronous
   compute set to "off" now turns that queue off, from the next start. It changed a value the game never reads.
 - **Picture:** With the lighting phase split over several threads (`COROQ_LIGHTING_SPLIT=1`, off by default), a part
-  could draw with the draw mode and the light constants its thread had kept from another phase, the scene of the mirrors
-  among them. Each part now starts with those of the whole phase (`COROQ_LIGHTING_PART_CONSTANTS=0`).
+  could draw with the draw mode, the light constants and the constants that follow the clock its thread had kept from
+  another phase, the scene of the mirrors among them. Each part now starts with those of the whole phase
+  (`COROQ_LIGHTING_PART_CONSTANTS=0`).
 - **Picture:** With the lighting phase split in four (`COROQ_LIGHTING_SPLIT_4WAY`, off by default), the first part could
   be handed to the graphics card before the second had written the buffers both read. It now ends after them
   (`COROQ_LIGHTING_A1_AFTER_WRITES=0`). The part times of `COROQ_LIGHTING_PROF=1` say how long each part waited.

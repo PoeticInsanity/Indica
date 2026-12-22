@@ -83,6 +83,7 @@ pub(super) const SET_SCALE_CONSTANTS: usize = 0x0533_8CA0;
 pub(super) const SET_LIGHT_CONSTANTS: usize = 0x0533_8C90;
 pub(super) const SET_SIZE_CONSTANTS: usize = 0x050D_3DA0;
 pub(super) const SET_SUN_CONSTANTS: usize = 0x050C_C340;
+pub(super) const SET_TIMED_CONSTANTS: usize = 0x0118_1300;
 pub(super) const SET_DRAW_MODE: usize = 0x04ED_7E40;
 pub(super) const SKY: usize = 0x0327_8690;
 pub(super) const SKY_VALUE: usize = 0x0049_6FC0;
@@ -184,10 +185,28 @@ pub(super) const LIGHTING_SCALE_SET: ByteCheck = ByteCheck {
     expected: &[0xB1, 0x01, 0xE8, 0xEA, 0xC6, 0x65, 0x04],
 };
 
-pub(super) const LIGHT_STATE_CHECKS: [ByteCheck; 7] = [
+pub(super) const LIGHTING_FIRST_PASS: ByteCheck = ByteCheck {
+    name: "the lighting pass that sets the timed constants",
+    rva: 0x015B_4C21,
+    expected: &[0xE8, 0xCA, 0xDA, 0x06, 0x01],
+};
+pub(super) const TIMED_CONSTANTS_SET: ByteCheck = ByteCheck {
+    name: "the timed constants the lighting sets",
+    rva: 0x0262_2917,
+    expected: &[0xE8, 0xE4, 0xE9, 0xB5, 0xFE],
+};
+
+pub(super) const LIGHT_STATE_CHECKS: [ByteCheck; 10] = [
     LIGHTING_DRAW_MODE_SET,
     LIGHTING_CONSTANTS_SET,
     LIGHTING_SCALE_SET,
+    LIGHTING_FIRST_PASS,
+    TIMED_CONSTANTS_SET,
+    ByteCheck {
+        name: "the timed constants' setter",
+        rva: SET_TIMED_CONSTANTS,
+        expected: &[0x56, 0x48, 0x81, 0xEC, 0x90, 0x00, 0x00, 0x00],
+    },
     ByteCheck {
         name: "the sun constants' setter",
         rva: SET_SUN_CONSTANTS,

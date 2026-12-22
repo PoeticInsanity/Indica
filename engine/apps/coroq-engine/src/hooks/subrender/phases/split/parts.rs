@@ -164,8 +164,10 @@ unsafe fn set_lighting_state(base: usize, role: u8) {
             let set: extern "system" fn(u32) = std::mem::transmute(base + sites::SET_SCALE_CONSTANTS);
             set(scale);
         }
-        let light: extern "system" fn() = std::mem::transmute(base + sites::SET_LIGHT_CONSTANTS);
-        light();
+        for at in [sites::SET_LIGHT_CONSTANTS, sites::SET_TIMED_CONSTANTS] {
+            let set: extern "system" fn() = std::mem::transmute(base + at);
+            set();
+        }
     }
 }
 
@@ -892,6 +894,11 @@ mod tests {
         assert_eq!(aims(scale, 3), sites::SET_SCALE_CONSTANTS);
         assert_eq!(scale_at_start(ROLE_B), Some(u32::from(scale.expected[1])));
         assert_eq!([0, ROLE_A, ROLE_A2, ROLE_C].map(scale_at_start), [None; 4]);
+
+        let (pass, timed) = (&sites::LIGHTING_FIRST_PASS, &sites::TIMED_CONSTANTS_SET);
+        assert!((sites::LIGHT_3F.rva..sites::LIGHTING_A2_START).contains(&pass.rva));
+        assert!((aims(pass, 1)..aims(pass, 1) + 0x300).contains(&timed.rva), "part A1 sets them, and no other part does");
+        assert_eq!(aims(timed, 1), sites::SET_TIMED_CONSTANTS);
         assert_eq!(title_image::BUILD, sites::RETAIL);
     }
 
