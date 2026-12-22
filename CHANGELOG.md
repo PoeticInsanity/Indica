@@ -50,6 +50,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   `fe80::1%12`). Every form is now masked, and times and names of modules stay readable.
 - **Game (saves):** A save that the game sent while it was closing, or that an antivirus held for more than 5 s, could
   be left unfinished; the save before it stayed whole. The exit now waits for it a second time, just before the end.
+- **Picture:** On screens wider than 16:9, the choices that open beside an object (coffee machine, fridge, shop counter,
+  petrol pump, car boot) were moved and cut when the game's safe zone was under 100%. They now have the whole screen,
+  and the prompts stay where they were (`COROQ_UI_FIT=0` turns this off).
 
 ## [1.3.0] - 2026-12-22
 

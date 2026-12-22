@@ -17,7 +17,7 @@ pub use pad_feel::{FieldRead, PadFeel, PadMix};
 pub use pools::{CallSite, JobPool, ModelInfo, PoolFull, RecordFull, RecordPools, WorkerPool, WorkerPools};
 pub use reflections::ReflectionSites;
 pub use spin_fixes::{JobWaits, SpinFixes};
-pub use wide_ui::{DESIGN, NO_BORDER, SHOW_ALL, STRETCH, USE_SCISSOR, WideUiSites};
+pub use wide_ui::{DESIGN, NO_BORDER, SHOW_ALL, STRETCH, USE_SCISSOR, WideUiSites, WorldHints, widget_name};
 
 #[derive(Debug, Clone, Copy)]
 pub struct GuestFunction {
@@ -1764,6 +1764,21 @@ const BUILD_HOOKS: &[BuildHooks] = &[BuildHooks {
         fit_mode_at: 0x1C,
         design_at: 0x98,
         own_design_at: 0x155,
+        hints: WorldHints {
+            lay_out: GuestFunction { rva: 0x5C_61A0, entry: &[0x41, 0x57, 0x41, 0x56, 0x41, 0x55], rip_relative: &[] },
+            measure_sites: [0x2A2_D734, 0x2A2_D7E4],
+            measure: 0x7B_D2F0,
+            arrange_child: GuestFunction {
+                rva: 0x2A2_E4D0,
+                entry: &[0x48, 0x89, 0xD0, 0x48, 0x8B, 0x11, 0x48, 0x89, 0xC1],
+                rip_relative: &[],
+            },
+            name_at: 0x134,
+            parent_at: 0x70,
+            zone_at: 0x1F0,
+            frame: widget_name("SFZ_InWorldInputHints"),
+            choices: 0xA504_BC2C,
+        },
     }),
     camera_center: Some(CameraCenter {
         call_site: 0x7C_5EE1,

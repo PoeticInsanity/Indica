@@ -19,6 +19,35 @@ pub struct WideUiSites {
     pub fit_mode_at: usize,
     pub design_at: usize,
     pub own_design_at: usize,
+    pub hints: WorldHints,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct WorldHints {
+    pub lay_out: GuestFunction,
+    pub measure_sites: [usize; 2],
+    pub measure: usize,
+    pub arrange_child: GuestFunction,
+    pub name_at: usize,
+    pub parent_at: usize,
+    pub zone_at: usize,
+    pub frame: u32,
+    pub choices: u32,
+}
+
+pub const fn widget_name(name: &str) -> u32 {
+    let name = name.as_bytes();
+    let mut hash = 0u32;
+    let mut at = 0;
+    while at < name.len() {
+        hash = hash.wrapping_add(name[at] as u32);
+        hash = hash.wrapping_add(hash << 10);
+        hash ^= hash >> 6;
+        at += 1;
+    }
+    hash = hash.wrapping_add(hash << 3);
+    hash ^= hash >> 11;
+    hash.wrapping_add(hash << 15)
 }
 
 pub const NO_BORDER: u32 = 3;
