@@ -728,24 +728,23 @@ fn usable(device: &ID3D12Device, format: DXGI_FORMAT, store: bool, sample: bool)
                 && support.Support2.0 & D3D12_FORMAT_SUPPORT2_UAV_TYPED_STORE.0 != 0))
 }
 
-const COMMIT_FLOOR_MB: u64 = 4096;
-
-fn commit_allows(margin_mb: u64) -> bool {
-    margin_mb >= COMMIT_FLOOR_MB
-}
-
-fn commit_refusal(margin_mb: u64, limit_mb: u64) -> String {
+fn commit_refusal(margin_mb: u64, limit_mb: u64, floor_mb: u64) -> String {
     format!(
         "the PC can commit only {margin_mb} MB more of its limit of {limit_mb} MB, and the model is not loaded \
-         under {COMMIT_FLOOR_MB} MB (a system-managed page file raises the limit); the frames are shown as \
+         under {floor_mb} MB (a system-managed page file raises the limit); the frames are shown as \
          they are until it can"
     )
 }
 
-fn room_to_make() -> Result<u64, (u64, u64)> {
+fn room_to_make(floor_mb: u64, just_freed: bool) -> Result<u64, (u64, u64)> {
     let room = crate::memory::commit::room();
-    let room = if commit_allows(room.margin_mb) { crate::memory::commit::room_now() } else { room };
-    if commit_allows(room.margin_mb) { Ok(room.margin_mb) } else { Err((room.margin_mb, room.limit_mb)) }
+    let room = if just_freed || room.margin_mb >= floor_mb { crate::memory::commit::room_now() } else { room };
+    if room.margin_mb >= floor_mb { Ok(room.margin_mb) } else { Err((room.margin_mb, room.limit_mb)) }
+}
+
+fn room_for_both(work: [u32; 2], passes: u32) -> bool {
+    room_to_make(passes::COMMIT_FLOOR_MB, false).is_ok()
+        && passes::fits_beside(crate::memory::card_budget::figures_now(), work, passes)
 }
 
 fn fresh_dispatch(serial: u64, last: u64) -> bool {
@@ -1106,6 +1105,7 @@ struct State {
     next: Option<Set>,
     spare: Option<Set>,
     refused: Option<Made>,
+    gone: Option<u64>,
     budget: passes::Budget,
     automatic: Option<auto::Automatic>,
     retiring: Vec<(u64, Box<dyn Any + Send>)>,
@@ -1182,6 +1182,7 @@ impl State {
             next: None,
             spare: None,
             refused: None,
+            gone: None,
             budget: passes::Budget::default(),
             automatic: None,
             retiring: Vec::new(),
@@ -1224,7 +1225,7 @@ impl State {
         if let Some(resolved) = self.resolved.take() {
             self.retire(Box::new(resolved));
         }
-        self.refused = None;
+        (self.refused, self.gone) = (None, None);
         self.gap = true;
         disarm_session();
     }
@@ -1243,9 +1244,9 @@ impl State {
         let kept = self.spare.as_ref().map(|spare| spare.made.scale);
         let mut crowded = false;
         automatic.presented(evaluated, running, |scale| {
-            let memory = crate::memory::card_budget::figures_now;
-            crowded = kept != Some(scale) && !passes::fits_beside(memory(), work_size(size, scale), passes);
-            !crowded
+            let way = auto::way(scale, running, kept, || room_for_both(work_size(size, scale), passes));
+            crowded = way == auto::Way::KeptSizeFirst;
+            way == auto::Way::Open
         });
         if crowded {
             let spare = self.spare.take();
@@ -1264,7 +1265,7 @@ impl State {
             self.let_go(spare);
         }
         let level = if self.budget.settling(frame, finished) { card::CALM } else { level };
-        let running = self.live.is_some() || self.next.is_some();
+        let running = self.live.is_some() || self.next.is_some() || self.gone.is_some();
         let rules = pressure::rules();
         let mut watch = held(&pressure::PRESSURE);
         if !watch.blocked(rules, running, frame, level, memory, sizes) {
@@ -1357,7 +1358,28 @@ impl State {
     }
 
     fn begin(&mut self, host: &Host, made: Made, passes: u32) -> Option<Set> {
-        match room_to_make() {
+        if self.gone.is_some() && !self.retiring.is_empty() {
+            return None;
+        }
+        let takes = passes::set_bytes(made.work, passes);
+        let floor_mb = passes::commit_floor_mb(takes, self.gone);
+        let room = room_to_make(floor_mb, self.gone.is_some());
+        let running = self.live.as_ref().map(|live| passes::set_bytes(live.made.work, live.passes()));
+        let fits_beside = || passes::fits_beside(crate::memory::card_budget::figures_now(), made.work, passes);
+        if running.is_some_and(|running| passes::running_goes_first(takes, running, room.is_ok(), fits_beside)) {
+            tracing::info!(
+                model = format_args!("{}x{}", made.work[0], made.work[1]),
+                may_commit = room.is_ok(),
+                "DLSS 5 neural rendering: no room for this size beside the running one, which goes first: the frames \
+                 are shown as they are until the other is made"
+            );
+            let (live, spare) = (self.live.take(), self.spare.take());
+            self.let_go(live);
+            self.let_go(spare);
+            (self.gone, self.gap) = (running, true);
+            return None;
+        }
+        match room {
             Ok(margin_mb) => {
                 if ROOM_SAID.swap(false, Relaxed) {
                     tracing::info!("DLSS 5 neural rendering: the PC can commit {margin_mb} MB more: the model is loaded");
@@ -1366,17 +1388,10 @@ impl State {
             Err((margin_mb, limit_mb)) => {
                 NO_ROOM.store(true, Relaxed);
                 if !ROOM_SAID.swap(true, Relaxed) {
-                    tracing::warn!("DLSS 5 neural rendering: waits: {}", commit_refusal(margin_mb, limit_mb));
+                    tracing::warn!("DLSS 5 neural rendering: waits: {}", commit_refusal(margin_mb, limit_mb, floor_mb));
                 }
                 return None;
             }
-        }
-        if self.live.is_some() && !passes::fits_beside(crate::memory::card_budget::figures_now(), made.work, passes) {
-            let (live, spare) = (self.live.take(), self.spare.take());
-            self.let_go(live);
-            self.let_go(spare);
-            self.gap = true;
-            return None;
         }
         match Set::new(host, made) {
             Ok(set) => Some(set),
@@ -1487,13 +1502,17 @@ impl State {
     fn refuse(&mut self, made: Made, why: String) {
         let next = self.next.take();
         self.let_go(next);
-        if self.live.is_none() || why == runtime::UPDATE {
+        if why == runtime::UPDATE || self.live.is_none() && self.gone.take().is_none() {
             return give_up(why);
         }
         tracing::warn!(
             model = format_args!("{}x{}", made.work[0], made.work[1]),
-            "DLSS 5 neural rendering: the feature was not made beside the running one: {why}"
+            "DLSS 5 neural rendering: the feature was not made {}: {why}",
+            if self.live.is_some() { "beside the running one" } else { "after the one that ran; it is tried once more" }
         );
+        if self.live.is_none() {
+            return;
+        }
         if self.automatic.is_some() {
             self.refused = Some(made);
         } else {
@@ -1518,6 +1537,7 @@ impl State {
             "DLSS 5 neural rendering: feature in use (experimental; evaluated on every new picture with its depth and \
              motion vectors)"
         );
+        self.gone = None;
         let before = self.live.replace(set);
         let kept = self.automatic.is_some() && before.as_ref().is_some_and(|set| set.made.differs_in_size_only(&made));
         let gone = if kept { std::mem::replace(&mut self.spare, before) } else { before };
@@ -2217,15 +2237,14 @@ mod tests {
 
     #[test]
     fn the_model_is_not_loaded_on_a_pc_that_can_commit_no_more() {
-        for margin in [0, 8, 66, 207, COMMIT_FLOOR_MB - 1] {
-            assert!(!commit_allows(margin), "{margin} MB");
+        for just_freed in [false, true] {
+            assert!(room_to_make(u64::MAX, just_freed).is_err());
+            assert!(room_to_make(0, just_freed).is_ok());
         }
-        for margin in [COMMIT_FLOOR_MB, 10_000, u64::MAX >> 20] {
-            assert!(commit_allows(margin), "{margin} MB");
-        }
-        assert!(commit_allows(crate::memory::commit::Room::UNKNOWN.margin_mb));
-        let why = commit_refusal(8, 48_818);
+        assert!(crate::memory::commit::Room::UNKNOWN.margin_mb >= passes::COMMIT_FLOOR_MB);
+        let why = commit_refusal(8, 48_818, passes::COMMIT_FLOOR_MB);
         assert!(why.contains("8 MB more") && why.contains("48818 MB") && why.contains("page file"), "{why}");
+        assert!(why.contains("under 4096 MB"), "{why}");
         let waiting = Now {
             asked: true,
             given_up: None,

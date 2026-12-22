@@ -132,6 +132,25 @@ impl Machine {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Way {
+    Open,
+    KeptSizeFirst,
+    Shut,
+}
+
+pub(super) fn way(to: f32, running: Option<f32>, kept: Option<f32>, room_for_both: impl FnOnce() -> bool) -> Way {
+    if kept == Some(to) || room_for_both() {
+        Way::Open
+    } else if kept.is_some() {
+        Way::KeptSizeFirst
+    } else if running.is_some_and(|running| to < running) {
+        Way::Open
+    } else {
+        Way::Shut
+    }
+}
+
 pub(super) struct Automatic {
     machine: Machine,
     round: u64,
@@ -317,6 +336,35 @@ mod tests {
             assert_eq!(m.round(HALF, Some(1.0), heavy(), |_| false), None);
         }
         assert_eq!(m.round(HALF, Some(1.0), heavy(), |_| true), Some(0.75), "as soon as there is room beside it");
+    }
+
+    #[test]
+    fn a_full_card_never_keeps_it_from_going_down_and_never_lets_it_go_up() {
+        fn run_full(m: &mut Machine, seconds: f32, figures: Option<Figures>, mut kept: Option<f32>) -> Vec<(f32, f32)> {
+            let mut steps = Vec::new();
+            for round in 1..=(seconds / HALF) as u32 {
+                let running = Some(m.at);
+                let mut crowded = false;
+                let step = m.round(HALF, running, figures, |to| {
+                    let way = way(to, running, kept, || false);
+                    crowded = way == Way::KeptSizeFirst;
+                    way == Way::Open
+                });
+                if crowded {
+                    kept = None;
+                }
+                steps.extend(step.map(|to| (round as f32 * HALF, to)));
+            }
+            steps
+        }
+        let mut m = Machine::new(1.0);
+        assert_eq!(run_full(&mut m, 60.0, heavy(), None), [(4.0, 0.75), (8.0, 0.5)]);
+        assert_eq!(run_full(&mut m, 60.0, light(), None), []);
+
+        let mut m = Machine::new(1.0);
+        run(&mut m, 4.0, heavy());
+        assert_eq!(run_full(&mut m, 60.0, heavy(), Some(1.0)), [(4.5, 0.5)], "the size kept for later goes first");
+        assert_eq!(run_full(&mut m, 60.0, light(), Some(0.75)), [(8.0, 0.75)], "a size still there needs no room");
     }
 
     #[test]

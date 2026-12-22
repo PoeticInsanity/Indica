@@ -7,6 +7,7 @@ use crate::memory::card_budget::{Figures, vram_model};
 const MARGIN: u64 = 256 << 20;
 const ONE_PASS_UP_TO: u64 = 8 << 30;
 const SETTLES_FOR: u64 = 300;
+pub(super) const COMMIT_FLOOR_MB: u64 = 4096;
 
 fn pixels([w, h]: [u32; 2]) -> u64 {
     u64::from(w) * u64::from(h)
@@ -20,13 +21,24 @@ fn feature_bytes(work: [u32; 2]) -> u64 {
     (vram_model::model().neural_pass_mib(pixels(work) as f64) as u64) << 20
 }
 
-fn set_bytes(work: [u32; 2], passes: u32) -> u64 {
+pub(super) fn set_bytes(work: [u32; 2], passes: u32) -> u64 {
     let surfaces = if passes > 1 { 3 } else { 2 };
     feature_bytes(work) * u64::from(passes) + surface_bytes(work) * surfaces
 }
 
 pub(super) fn fits_beside(memory: Option<Figures>, work: [u32; 2], passes: u32) -> bool {
     memory.is_some_and(|f| f.budget.saturating_sub(f.used) >= set_bytes(work, passes) + MARGIN)
+}
+
+pub(super) fn commit_floor_mb(takes: u64, gone: Option<u64>) -> u64 {
+    match gone {
+        Some(gone) if takes <= gone => COMMIT_FLOOR_MB.min((takes + MARGIN) >> 20),
+        _ => COMMIT_FLOOR_MB,
+    }
+}
+
+pub(super) fn running_goes_first(takes: u64, running: u64, may_commit: bool, fits_beside: impl FnOnce() -> bool) -> bool {
+    if may_commit { !fits_beside() } else { takes < running }
 }
 
 pub(super) fn most_on_card(dedicated: u64, asked: u32) -> u32 {
@@ -124,6 +136,29 @@ mod tests {
         assert!(!fits_beside(figures(need, 0), WORK, 2));
         assert!(fits_beside(figures(need, feature_bytes(WORK) - feature_bytes([1280, 720])), [1280, 720], 1));
         assert!(!fits_beside(None, WORK, 1));
+    }
+
+    #[test]
+    fn a_lighter_set_is_made_in_the_place_of_the_running_one_where_both_do_not_fit() {
+        let (full, lighter) = (set_bytes(WORK, 1), set_bytes([1920, 1080], 1));
+        assert!(lighter < full && full < set_bytes(WORK, 2));
+        for (takes, running) in [(lighter, full), (full, lighter), (full, full)] {
+            assert!(!running_goes_first(takes, running, true, || true), "room for both");
+            assert!(running_goes_first(takes, running, true, || false), "the card is full");
+            assert_eq!(running_goes_first(takes, running, false, || true), takes < running, "the PC can commit little");
+        }
+    }
+
+    #[test]
+    fn what_a_larger_set_gave_back_is_enough_for_a_lighter_one() {
+        let (full, lighter) = (set_bytes(WORK, 1), set_bytes([1920, 1080], 1));
+        assert_eq!(commit_floor_mb(lighter, None), COMMIT_FLOOR_MB);
+        assert_eq!(commit_floor_mb(full, Some(lighter)), COMMIT_FLOOR_MB);
+        assert_eq!(commit_floor_mb(lighter, Some(full)), (lighter + MARGIN) >> 20);
+        assert_eq!(commit_floor_mb(full, Some(full)), (full + MARGIN) >> 20);
+        assert!(commit_floor_mb(lighter, Some(full)) << 20 < full + MARGIN);
+        let largest = set_bytes([7680, 4320], PASSES_MOST);
+        assert_eq!(commit_floor_mb(largest, Some(largest)), COMMIT_FLOOR_MB, "never more than for the first one");
     }
 
     #[test]
