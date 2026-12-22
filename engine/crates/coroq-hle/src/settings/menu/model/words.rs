@@ -203,30 +203,10 @@ fn name(s: &State, item: Item) -> String {
     tr(key)
 }
 
-const INSIDE: usize = 12;
-
-fn inside(s: &State, fold: usize) -> String {
-    let all = placement::inside(s, fold);
-    let mut names: Vec<String> = Vec::new();
-    for &item in &all {
-        let name = label(s, item);
-        if !names.contains(&name) {
-            names.push(name);
-        }
-    }
-    let more = names.len() > INSIDE;
-    names.truncate(INSIDE);
-    let mut said = names.join(", ");
-    if more {
-        said.push('\u{2026}');
-    }
-    said
-}
-
 pub(in crate::settings::menu) fn help(s: &State, item: Item) -> String {
     let key = match item {
         Item::Title(_) => return String::new(),
-        Item::Fold(at) => return inside(s, usize::from(at)),
+        Item::Fold(at) => return tr(&format!("{}.help", placement::table().groups[usize::from(at)].label.unwrap_or_default())),
         Item::Picker => return super::super::presets::help(s),
         Item::Setting(i) => return own_words(&s.opts[i], true),
         Item::Together(at) => return tr(&format!("menu.row.{}.help", placement::table().together[usize::from(at)].name)),
@@ -354,6 +334,18 @@ pub(super) fn members(s: &State, at: u8) -> Vec<(String, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::settings::lang::Lang;
+
+    #[test]
+    fn every_fold_says_what_it_holds_in_one_sentence() {
+        for group in placement::table().groups.iter().filter(|group| group.fold && !group.rows.is_empty()) {
+            let label = group.label.unwrap();
+            for lang in Lang::ALL {
+                let said = locale::get(lang, &format!("{label}.help")).unwrap_or_default();
+                assert!(said.ends_with(['.', '\u{3002}']) && Some(said) != locale::get(lang, label), "{label} {lang:?}");
+            }
+        }
+    }
 
     #[test]
     fn a_tag_takes_the_place_of_the_words_in_brackets() {
