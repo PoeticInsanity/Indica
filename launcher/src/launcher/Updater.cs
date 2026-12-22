@@ -208,6 +208,10 @@ internal static class Updater {
         if (r != null && (r.state == "staged" || r.state == "applying" || (r.state == "applied" && r.tag != "v" + opening)) && Alive(r.helper)) return true;
         return VersionSwitch.AtWork(store,opening);
     }
+    internal static bool Awaited(UpdateStore store,string opening) {
+        var r = store.Pending();
+        return (r != null && r.state == "applied" && r.tag == "v" + opening && Alive(r.helper)) || VersionSwitch.Awaited(store,opening);
+    }
 
     internal static bool PutBack(UpdateStore store,string opening) {
         var r = store.Load();

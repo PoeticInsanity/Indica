@@ -399,6 +399,10 @@ internal static class VersionSwitch {
         var r = Load(store);
         return r != null && (r.state == "switching" || (r.state == "switched" && r.target != opening)) && Updater.Alive(r.helper);
     }
+    internal static bool Awaited(UpdateStore store,string opening) {
+        var r = Load(store);
+        return r != null && r.state == "switched" && r.target == opening && Updater.Alive(r.helper);
+    }
     internal static SwitchRecord Notice(UpdateStore store,string current) {
         var r = Load(store);
         if (r == null || r.said) return null;

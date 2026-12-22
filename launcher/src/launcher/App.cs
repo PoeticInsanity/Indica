@@ -456,7 +456,7 @@ internal static class App {
         string wanted = home, refused = null;
         try {
             if (!demo && !test) try { locale = Locale.At(home); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
-            if (!demo && !test && !dump && cliRun == null) {
+            if (!demo && !test && !dump && cliRun == null && !Updater.Awaited(UpdateStore.Current,Product.Version)) {
                 Action<Action<long,long>> import = progress => KelvaroqImport.Run(Product.Roaming,Product.Local,progress,-1);
                 if (Product.TestHeadless) import(null);
                 else ImportWindow.Run(() => Locale.At(RoamingHome),Shell.SystemDark(),import,() => KelvaroqImport.Stopped = true);

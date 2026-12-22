@@ -322,12 +322,17 @@ internal static class UpdateResumeChecks {
                 Need(Updater.AtWork(f.Store,f.Current) && !Updater.RecoverIfInterrupted(f.Store,f.Current),"an update under way undone under its helper");
                 r.state = "applied"; f.Store.Save(r);
                 Need(!Updater.AtWork(f.Store,Newer) && Updater.AtWork(f.Store,f.Current),"the launcher its helper starts held back, or the old one let in");
+                Need(Updater.Awaited(f.Store,Newer) && !Updater.Awaited(f.Store,f.Current),"the start its helper waits for not known");
                 Updater.Confirm(f.Store,Newer);
-                Need(f.Store.Load().state == "confirmed","an update finished under its helper");
+                Need(f.Store.Load().state == "confirmed" && !Updater.Awaited(f.Store,Newer),"an update finished under its helper, or its start still awaited");
+                File.WriteAllText(Path.Combine(f.Store.Root,VersionSwitch.JournalName),Files.Json.Serialize(new SwitchRecord { format = 1, install = f.Install, target = f.Current, from = Newer,
+                    state = "switched", helper = alive.Id, incoming = new List<string>(), outgoing = new List<string>() }));
+                Need(Updater.Awaited(f.Store,f.Current) && !Updater.Awaited(f.Store,Newer),"the start a version change waits for not known");
+                File.Delete(Path.Combine(f.Store.Root,VersionSwitch.JournalName));
                 alive.WaitForExit(20000);
                 Need(!Updater.AtWork(f.Store,f.Current),"a helper gone still seen");
             }
-            Console.WriteLine(Suite + ": a launcher started while the helper works leaves it alone; a number taken by another program is not the helper");
+            Console.WriteLine(Suite + ": a launcher started while the helper works leaves it alone; the start it waits for known; a number taken by another program is not the helper");
         } finally { f.Restore(); }
     }
 }
