@@ -177,12 +177,9 @@ internal sealed partial class Shell {
         else if (why == "vram") held = T("perfHeld","VRAM");
         else if (why == "ram") held = T("perfHeld","RAM");
         else if (why == "frame_cap") held = T("perfHeldLimit");
-        var times = new List<string>();
-        if (o.GpuBusy != null) times.Add("GPU " + Ms(o.GpuBusy.P50));
-        if (o.CpuBusy != null) times.Add("CPU " + Ms(o.CpuBusy.P50));
-        if (times.Count == 0) return held;
-        string busy = T("perfTimes",String.Join(", ",times));
-        return held == null ? busy : held + ". " + busy;
+        if (o.GpuBusy == null) return held;
+        string card = T("perfTimes","GPU " + Ms(o.GpuBusy.P50));
+        return held == null ? card : held + ". " + card;
     }
 
     void RunSettings(Panel panes,BenchRecord r) {
