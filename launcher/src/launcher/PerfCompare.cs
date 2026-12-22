@@ -60,7 +60,7 @@ internal sealed partial class Shell {
             string one = x.HasValue ? words(x.Value) : "", two = y.HasValue ? words(y.Value) : "";
             double? change = x > 0 && y.HasValue && one != two ? (double?)BenchHistory.Change(x.Value,y.Value) : null;
             if (change.HasValue && Math.Abs(change.Value) < noise) near = true;
-            still(new object[]{ name, one, two, ChangeCell(change,noise,less) },String.Join(", ",new[]{ name, "A " + one, "B " + two, change.HasValue ? Signed(change.Value) : "" }.Where(s => s.Length > 2)));
+            still(new object[]{ name, one, two, ChangeCell(change,noise,less) },String.Join(Comma,new[]{ name, "A " + one, "B " + two, change.HasValue ? Signed(change.Value) : "" }.Where(s => s.Length > 2)));
         };
         Func<double,string> rate = v => Rate(v);
         figure(T("perfRendered"),a.Fps,b.Fps,rate,false);
@@ -70,7 +70,7 @@ internal sealed partial class Shell {
             double? points = pace.Any(p => p == null) || pace[0].Percent == pace[1].Percent ? null : (double?)(pace[1].Percent - pace[0].Percent);
             string by = points.HasValue ? T("perfPoints",points.Value.ToString("+0;-0",locale.Culture)) : null;
             still(new object[]{ T("perfPacing"), cell(pace[0]), cell(pace[1]), ChangeCell(points,PaceNoise,false,by) },
-                String.Join(", ",new[]{ T("perfPacing") }.Concat(pace.Select((p,i) => p == null ? null : (i == 0 ? "A " : "B ") + T("percent",p.Percent))).Concat(new[]{ by }).Where(s => s != null)));
+                String.Join(Comma,new[]{ T("perfPacing") }.Concat(pace.Select((p,i) => p == null ? null : (i == 0 ? "A " : "B ") + T("percent",p.Percent))).Concat(new[]{ by }).Where(s => s != null)));
         }
         figure(T("benchLow1"),a.Low1,b.Low1,rate,false);
         figure(T("perfLow01Name"),a.Low01,b.Low01,rate,false);
@@ -96,7 +96,7 @@ internal sealed partial class Shell {
         var stack = new StackPanel();
         stack.Children.Add(table.View);
         if (near || apart.Count == 0) {
-            var foot = Words((apart.Count == 0 ? T("perfNothingDiffers") + (near ? ". " : "") : "") + (near ? NoiseWords(noise) : ""),13,20,P("Faint"),400,true); foot.Margin = new Thickness(12,10,0,0);
+            var foot = Words((apart.Count == 0 ? T("perfNothingDiffers") + (near ? Period : "") : "") + (near ? NoiseWords(noise) : ""),13,20,P("Faint"),400,true); foot.Margin = new Thickness(12,10,0,0);
             stack.Children.Add(foot);
         }
         return stack;

@@ -52,7 +52,7 @@ internal sealed partial class Shell {
         if (where && (p.Now == BenchProgress.Stage.Approach || p.Now == BenchProgress.Stage.Flight) && p.Step < p.Zones.Count) parts.Add(ZoneName(run.Route,p.Zones[p.Step]));
         var left = WholeLeft(run);
         if (left >= 1) parts.Add(LeftWords(left.Value));
-        return Cap(String.Join(", ",parts));
+        return Cap(String.Join(Comma,parts));
     }
 
     void RunningCard(Panel body) {

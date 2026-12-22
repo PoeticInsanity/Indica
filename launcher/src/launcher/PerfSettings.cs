@@ -42,7 +42,7 @@ internal sealed partial class Shell {
         if (mine == null) return parts[0];
         if ((c.RayTracing == "off") != (mine.RayTracing == "off")) parts.Add(c.RayTracing == "off" ? T("summaryRtOff") : UncapNoun(T("benchSet_ray_tracing")));
         if (c.Resolution != mine.Resolution) parts.Add(SizeWords(c.Resolution,null));
-        return String.Join(", ",parts);
+        return String.Join(Comma,parts);
     }
     void AskSettings(GameEntry g) {
         if (!demo && (working || !Benchmark.Available || !Benchmark.Supports(g))) return;
@@ -104,7 +104,7 @@ internal sealed partial class Shell {
                         var words = Words(said,14,20,P("Ink")); words.Margin = new Thickness(0,2,0,4); words.ToolTip = said; cell.Children.Add(words);
                     } else {
                         var options = lists[of];
-                        var pick = Dropdown(names[of] + ", " + which,options.Select(o => o.Label).ToArray(),options.FindIndex(o => o.Is(c)),n => { options[n].Set(c); check(); },wide[line == 4 ? of : of % 2],true,options.Select(o => o.Lock).ToArray());
+                        var pick = Dropdown(names[of] + Comma + which,options.Select(o => o.Label).ToArray(),options.FindIndex(o => o.Is(c)),n => { options[n].Set(c); check(); },wide[line == 4 ? of : of % 2],true,options.Select(o => o.Lock).ToArray());
                         pick.HorizontalAlignment = HorizontalAlignment.Stretch; cell.Children.Add(pick);
                     }
                     Grid.SetColumn(cell,i % line + 1);
@@ -113,7 +113,7 @@ internal sealed partial class Shell {
                 }
                 if (k > 0 && configsDraft.Count > BenchConfigs.Least) {
                     var remove = Btn("",delegate { configsDraft.RemoveAt(at); draw(); check(); },"IconStyle",Icons.Of("x"));
-                    remove.ToolTip = T("benchCfgRemove"); AutomationProperties.SetName(remove,T("benchCfgRemove") + ", " + which);
+                    remove.ToolTip = T("benchCfgRemove"); AutomationProperties.SetName(remove,T("benchCfgRemove") + Comma + which);
                     remove.HorizontalAlignment = HorizontalAlignment.Left; remove.VerticalAlignment = VerticalAlignment.Bottom; Grid.SetColumn(remove,line + 1); row.Children.Add(remove);
                 }
                 table.Children.Add(row);
@@ -141,7 +141,7 @@ internal sealed partial class Shell {
             var s = d.Session;
             if (s == null) { rest.Children.Add(Warning(T("benchNoResults"),null,null,null,"Danger")); return; }
             var rows = BenchConfigs.Table(s,d.Results);
-            var lead = Words(Cap(Moment(s.Started,true)) + ", " + T("perfZones",s.Zones.Length),14,20,P("Muted")); lead.Margin = new Thickness(0,-8,0,18); rest.Children.Add(lead);
+            var lead = Words(Cap(Moment(s.Started,true)) + Comma + T("perfZones",s.Zones.Length),14,20,P("Muted")); lead.Margin = new Thickness(0,-8,0,18); rest.Children.Add(lead);
             if (s.Ended != null) rest.Children.Add(Warning(T("benchCfgEnded_" + s.Ended)));
             bool made = rows.Any(r => r.Complete && r.Settings.FrameGeneration != "off" && r.Result.Overall.Displayed.HasValue);
             var columns = new List<KitColumn> { new KitColumn(T("benchHistorySettings")), FigureColumn(T("perfRendered"),perfWide ? 96 : 72) };
@@ -165,11 +165,11 @@ internal sealed partial class Shell {
                 if (r.Config > 1 && r.Complete) {
                     Button apply = null;
                     apply = TextLink(T("benchCfgApply"),delegate { ApplyConfig(g,r.Settings,apply,said); }); apply.Margin = new Thickness(0,-5,-8,-5);
-                    AutomationProperties.SetName(apply,T("benchCfgApply") + ", " + said);
+                    AutomationProperties.SetName(apply,T("benchCfgApply") + Comma + said);
                     cells.Add(new Border { Child = apply });
                 }
                 var row = table.Add(cells.ToArray());
-                AutomationProperties.SetName(row.Host,said + (o != null ? ", " + T("perfFps",Rate(o.Fps)) : ", " + trouble) + (r.Change.HasValue ? ", " + Signed(r.Change.Value) : ""));
+                AutomationProperties.SetName(row.Host,said + (o != null ? Comma + T("perfFps",Rate(o.Fps)) : Comma + trouble) + (r.Change.HasValue ? Comma + Signed(r.Change.Value) : ""));
                 if (r.Result != null) row.Act = delegate { PerfGo("run",BenchConfigs.ConfigFolder(folder,r.Config)); };
             }
             rest.Children.Add(table.View);

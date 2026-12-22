@@ -141,7 +141,7 @@ internal sealed partial class Shell {
         if (tally.Text.Length > 0) words.Children.Add(tally);
         words.Children.Add(still);
         stack.Children.Add(new SideRow(words,t.Another) { Margin = new Thickness(2,14,0,0) });
-        AutomationProperties.SetName(t.Title,String.Join(". ",new[]{ t.Title.Text, AutomationProperties.GetName(t.Pictures[0]), AutomationProperties.GetName(t.Pictures[1]), still.Text }));
+        AutomationProperties.SetName(t.Title,String.Join(Period,new[]{ t.Title.Text, AutomationProperties.GetName(t.Pictures[0]), AutomationProperties.GetName(t.Pictures[1]), still.Text }));
         AutomationProperties.SetLiveSetting(t.Title,AutomationLiveSetting.Assertive);
         return stack;
     }
@@ -154,7 +154,7 @@ internal sealed partial class Shell {
     }
     string BlindName(BlindTry t,BenchRecord run) {
         string words = SetupWords(run,Varied(new[]{ t.A, t.B }));
-        if (words == SetupWords(run == t.A ? t.B : t.A,Varied(new[]{ t.A, t.B }))) words += (words.Length > 0 ? ", " : "") + (t.A.Version != t.B.Version ? run.Version : When(run.At));
+        if (words == SetupWords(run == t.A ? t.B : t.A,Varied(new[]{ t.A, t.B }))) words += (words.Length > 0 ? Comma : "") + (t.A.Version != t.B.Version ? run.Version : When(run.At));
         return words;
     }
     string BlindFigures(BenchRecord run) { return T("blindFigures",Rate(run.Fps),Rate(run.Low1)); }

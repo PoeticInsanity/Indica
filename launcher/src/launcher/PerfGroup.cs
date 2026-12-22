@@ -42,7 +42,7 @@ internal sealed partial class Shell {
             new MenuEntry("copy",T("benchCopy"),delegate { CopyGroup(group); }) { Off = done.Count > 0 ? null : T("perfStoppedNoFigures") },
             new MenuEntry("folder-open",T("benchOpenFolder"),delegate { if (!demo) Reveal(place); }) })));
         string setup = SetupWords(first,Varied(perfRuns)), when = Cap(Moment(group.At,true));
-        var lead = Words(swept ? when : setup.Length > 0 ? when + ", " + setup : when,14,20,P("Muted")); lead.Margin = new Thickness(0,-8,0,18); body.Children.Add(lead);
+        var lead = Words(swept ? when : setup.Length > 0 ? when + Comma + setup : when,14,20,P("Muted")); lead.Margin = new Thickness(0,-8,0,18); body.Children.Add(lead);
         if (Averaged(group) && done.Count > 0) {
             var facts = FactRow(MeanFact(T("perfRendered"),group,r => r.Fps,true), MeanFact(T("perfDisplayed"),group,r => r.Generating ? r.Displayed : null,false),
                 MeanFact(T("benchLow1"),group,r => r.Low1,false), MeanFact(T("perfLow01Name"),group,r => r.Low01,false));
@@ -54,7 +54,7 @@ internal sealed partial class Shell {
         var stopped = group.Runs.LastOrDefault(r => !r.Complete);
         if (stopped != null && !same) {
             string tone; string trouble = Trouble(stopped,out tone);
-            body.Children.Add(Warning(T("perfSomeStopped",done.Count,Math.Max(first.Rounds,group.Runs.Count)) + (trouble == null ? "" : ". " + trouble),T("perfShowRun"),delegate { PerfGo("run",stopped.Folder); },null,tone));
+            body.Children.Add(Warning(T("perfSomeStopped",done.Count,Math.Max(first.Rounds,group.Runs.Count)) + (trouble == null ? "" : Period + trouble),T("perfShowRun"),delegate { PerfGo("run",stopped.Folder); },null,tone));
         }
         bool made = group.Runs.Any(r => r.Complete && r.Generating);
         double? mean = Averaged(group) ? group.Mean(r => r.Fps) : done.Count > 0 ? done[0].Fps : null;
@@ -74,7 +74,7 @@ internal sealed partial class Shell {
             row.Act = delegate { PerfGo("run",one.Folder); };
             row.Menu = () => new[]{ new MenuEntry("git-compare-arrows",T("perfCompareWith"),delegate { CompareWith(one); }) { Off = one.Complete ? null : T("benchCompareOnlyComplete") },
                 new MenuEntry("folder-open",T("benchOpenFolder"),delegate { if (!demo) Reveal(one.Folder); }) };
-            AutomationProperties.SetName(row.Host,name + ", " + SaidOf(r));
+            AutomationProperties.SetName(row.Host,name + Comma + SaidOf(r));
         }
         body.Children.Add(table.View);
         if (!same) RunNoteBox(body,demo ? null : RunNote.Home(first.Folder),24);
@@ -83,7 +83,7 @@ internal sealed partial class Shell {
         var first = group.First;
         Func<Func<BenchRecord,double?>,string> mean = of => { double? m = group.Mean(of), s = group.Spread(of); return Rate(m) + (s.HasValue ? " ± " + Rate(s) : ""); };
         var lines = new List<string> { SummaryHead(first) };
-        if (Averaged(group)) lines.Add(String.Join(", ",T("perfRendered") + " " + T("perfFps",mean(r => r.Fps)),T("benchLow1") + " " + T("perfFps",mean(r => r.Low1)),T("perfOutOf",group.Done.Count,group.Runs.Count)));
+        if (Averaged(group)) lines.Add(String.Join(Comma,T("perfRendered") + " " + T("perfFps",mean(r => r.Fps)),T("benchLow1") + " " + T("perfFps",mean(r => r.Low1)),T("perfOutOf",group.Done.Count,group.Runs.Count)));
         lines.AddRange(group.Runs.Select(r => (group.Kind == BenchGroup.Sort.Same ? When(r.At) : group.Kind == BenchGroup.Sort.Series ? T("benchRunName",r.Round) : r.Sweep != null && r.Sweep.Length > 0 ? SweptValue(r) : SetupWords(r))
             + ": " + (r.Complete ? T("perfFps",Rate(r.Fps)) : T("benchOutcome_" + r.Outcome))));
         CopyText(String.Join(Environment.NewLine,lines));

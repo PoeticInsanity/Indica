@@ -100,7 +100,7 @@ internal sealed partial class Shell {
         return least == most ? null : T("perfGaps",least,most);
     }
     string PaceTip(BenchPacing pace) {
-        string said = String.Join(", ",new[]{ PaceGaps(pace), pace.Stuck >= 1 ? T("perfStuck",T("percent",pace.Stuck.ToString("0",locale.Culture))) : null }.Where(s => s != null));
+        string said = String.Join(Comma,new[]{ PaceGaps(pace), pace.Stuck >= 1 ? T("perfStuck",T("percent",pace.Stuck.ToString("0",locale.Culture))) : null }.Where(s => s != null));
         return said.Length == 0 ? null : said;
     }
     string SinceLast(BenchRecord r,BenchRecord last) {
@@ -123,7 +123,7 @@ internal sealed partial class Shell {
         var facts = new List<string>();
         if (words.Code != null) facts.Add(T("benchStopCode",words.Code));
         if (r.Duration.HasValue) facts.Add(T("perfAfter",Length(r.Duration.Value)));
-        if (facts.Count > 0) more.Children.Add(Words(Cap(String.Join(", ",facts)),13,20,P("Faint"),400,true));
+        if (facts.Count > 0) more.Children.Add(Words(Cap(String.Join(Comma,facts)),13,20,P("Faint"),400,true));
         if (more.Children.Count > 0) body.Children.Add(more);
     }
 
@@ -161,7 +161,7 @@ internal sealed partial class Shell {
             if (z != null) rate.FontFamily = Mono;
             cell.Children.Add(rate);
             if (z != null && z.HasLow1) cell.Children.Add(Words(T("perfLow1Of",Rate(z.Low1)),12.5,17,P("Faint")));
-            AutomationProperties.SetName(cell,ZoneName(d.Route,i + 1) + ", " + (z == null ? T("perfNotMeasured") : T("perfFps",Rate(z.Fps))));
+            AutomationProperties.SetName(cell,ZoneName(d.Route,i + 1) + Comma + (z == null ? T("perfNotMeasured") : T("perfFps",Rate(z.Fps))));
             names.Children.Add(cell);
         }
         pane.Children.Add(names);
@@ -178,7 +178,7 @@ internal sealed partial class Shell {
         else if (why == "frame_cap") held = T("perfHeldLimit");
         if (o.GpuBusy == null) return held;
         string card = T("perfTimes","GPU " + Ms(o.GpuBusy.P50));
-        return held == null ? card : held + ". " + card;
+        return held == null ? card : held + Period + card;
     }
 
     void RunSettings(Panel panes,BenchRecord r) {
@@ -204,8 +204,8 @@ internal sealed partial class Shell {
         if (r.Setting("pure") == "True" || r.Setting("pure") == "true") pair(T("benchPure"),T("benchYes"));
         if (r.Setting("save") != null && r.Setting("save") != "bundled") pair(T("benchSet_save"),SettingWords(r,"save"));
         if (r.Duration.HasValue && r.Complete) pair(T("benchDurationHead"),Length(r.Duration.Value));
-        pair(T("benchVersion"),r.Version == null ? null : r.Version + (r.Setting("engine") == null ? "" : ", " + SettingWords(r,"engine")));
-        pair(T("benchSet_gpu"),r.Setting("gpu") == null ? null : CardName(r.Setting("gpu")) + (r.Setting("gpu_driver") == null ? "" : ", " + r.Setting("gpu_driver")));
+        pair(T("benchVersion"),r.Version == null ? null : r.Version + (r.Setting("engine") == null ? "" : Comma + SettingWords(r,"engine")));
+        pair(T("benchSet_gpu"),r.Setting("gpu") == null ? null : CardName(r.Setting("gpu")) + (r.Setting("gpu_driver") == null ? "" : Comma + r.Setting("gpu_driver")));
         var e = result != null && result.Environment != null ? result.Environment : r.Environment;
         if (e != null && e.CoreMedian.HasValue) pair(T("perfClock"),(e.CoreMedian.Value / 1000.0).ToString("0.00",locale.Culture) + " GHz");
         var m = result == null ? null : result.Metrics;
@@ -220,12 +220,12 @@ internal sealed partial class Shell {
         if (zone > 0) return ZoneName(route,zone);
         var offered = OfferedRoutes();
         int at = offered.FindIndex(x => x.Name == route.Name);
-        return RouteLabel(route,Math.Max(0,at)) + (route.Builtin ? "" : ", " + T("perfZones",route.Zones.Length));
+        return RouteLabel(route,Math.Max(0,at)) + (route.Builtin ? "" : Comma + T("perfZones",route.Zones.Length));
     }
     string SummaryHead(BenchRecord r) {
         string setup = SetupWords(r,SetupVaries), engine = r.Setting("engine"), driver = r.Setting("gpu_driver");
-        return "Coroq" + (r.Version == null ? "" : " " + r.Version) + (engine == null || engine == r.Version ? "" : " (" + SettingWords(r,"engine") + ")") + (setup.Length > 0 ? ", " + setup : "")
-            + (driver == null ? "" : ", " + T("benchSet_gpu_driver") + " " + driver) + (r.Warm ? ", " + T("benchWarm") : "");
+        return "Coroq" + (r.Version == null ? "" : " " + r.Version) + (engine == null || engine == r.Version ? "" : " (" + SettingWords(r,"engine") + ")") + (setup.Length > 0 ? Comma + setup : "")
+            + (driver == null ? "" : Comma + T("benchSet_gpu_driver") + " " + driver) + (r.Warm ? Comma + T("benchWarm") : "");
     }
     string BenchSummary(RunDetail d,BenchRecord r) {
         var o = d.Result.Overall;
@@ -235,7 +235,7 @@ internal sealed partial class Shell {
         if (o.Low01.HasValue) figures.Add(T("perfLow01Name") + " " + T("perfFps",Rate(o.Low01)));
         figures.Add("p95 " + Ms(o.P95)); figures.Add("p99 " + Ms(o.P99)); figures.Add(T("perfSlow") + " " + Whole(o.Over100)); figures.Add(T("perfLongestName") + " " + Ms(o.Worst));
         var zones = d.Result.Zones.Select((z,i) => ZoneName(d.Route,i + 1) + " " + (z == null ? T("perfNotMeasured") : Rate(z.Fps)));
-        var lines = new[]{ SummaryHead(r), String.Join(", ",figures), String.Join(", ",zones), HeldWords(d.Result), d.Pacing == null ? null : T("perfPacing") + " " + T("percent",d.Pacing.Percent) };
+        var lines = new[]{ SummaryHead(r), String.Join(Comma,figures), String.Join(Comma,zones), HeldWords(d.Result), d.Pacing == null ? null : T("perfPacing") + " " + T("percent",d.Pacing.Percent) };
         return String.Join(Environment.NewLine,lines.Where(l => l != null));
     }
     void CopyRun(BenchRecord r) {

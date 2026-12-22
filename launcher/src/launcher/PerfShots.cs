@@ -60,7 +60,7 @@ internal sealed partial class Shell {
     bool perfShotsAll;
 
     string ShotHour(int hour) { return Locale.Clock(new DateTime(2000,1,1,hour,0,0)); }
-    string ShotPlace(BenchRoute route,int zone,int point) { return ZoneName(route,zone) + ", " + Uncap(T("benchShotAt_" + point.ToString(CultureInfo.InvariantCulture))); }
+    string ShotPlace(BenchRoute route,int zone,int point) { return ZoneName(route,zone) + Comma + Uncap(T("benchShotAt_" + point.ToString(CultureInfo.InvariantCulture))); }
 
     void ShowPicture(Image image,Func<BitmapSource> decode) {
         if (demo) { image.Source = decode(); return; }
@@ -108,8 +108,8 @@ internal sealed partial class Shell {
         var tiles = new Tiles { Margin = new Thickness(0,4,0,24) };
         foreach (var shot in shots) {
             var one = shot;
-            string name = ShotPlace(route,shot.Zone,shot.Point) + ", " + ShotHour(shot.Hour);
-            tiles.Children.Add(ShotTile(shot,name,null,ZoneName(route,shot.Zone) + ", " + ShotHour(shot.Hour),delegate { OpenShots(name,new[]{ one },null); }));
+            string name = ShotPlace(route,shot.Zone,shot.Point) + Comma + ShotHour(shot.Hour);
+            tiles.Children.Add(ShotTile(shot,name,null,ZoneName(route,shot.Zone) + Comma + ShotHour(shot.Hour),delegate { OpenShots(name,new[]{ one },null); }));
         }
         body.Children.Add(tiles);
     }
@@ -128,7 +128,7 @@ internal sealed partial class Shell {
                 if (shot != null) {
                     string path = shot.FilePath;
                     var open = TextLink(T("benchShotOpen"),delegate { Open(path); }); open.VerticalAlignment = VerticalAlignment.Center; open.Margin = new Thickness(12,0,-8,0);
-                    AutomationProperties.SetName(open,T("benchShotOpen") + ", " + names[i]);
+                    AutomationProperties.SetName(open,T("benchShotOpen") + Comma + names[i]);
                     DockPanel.SetDock(open,Dock.Right); foot.Children.Add(open);
                 }
                 var said = Words(names[i],13.5,18,P("Muted")); said.TextTrimming = TextTrimming.CharacterEllipsis; said.ToolTip = names[i]; said.VerticalAlignment = VerticalAlignment.Center; foot.Children.Add(said);
@@ -151,7 +151,7 @@ internal sealed partial class Shell {
             var said = Words(TallyWords(a,b) ?? T("perfBlindWhat"),13.5,20,P("Muted"),400,true); said.VerticalAlignment = VerticalAlignment.Center;
             body.Children.Add(new SideRow(said,ask) { Margin = new Thickness(0,0,0,14) });
         }
-        string[] names = { "A, " + When(a.At) + ", " + SetupWords(a), "B, " + When(b.At) + ", " + SetupWords(b) };
+        string[] names = { "A" + Comma + When(a.At) + Comma + SetupWords(a), "B" + Comma + When(b.At) + Comma + SetupWords(b) };
         var tiles = new Tiles { Least = 460, Gap = 20 };
         foreach (var pair in perfShotsAll ? pairs : pairs.Take(ShotsAtFirst)) {
             var p = pair;
@@ -159,10 +159,10 @@ internal sealed partial class Shell {
             var block = new StackPanel();
             var two = new PaneRow { Gap = 8, Least = 100 };
             foreach (var side in new[]{ new { Shot = p.A, Letter = "A" }, new { Shot = p.B, Letter = "B" } })
-                two.Children.Add(ShotTile(side.Shot,side.Letter + ", " + place,side.Letter,null,delegate { OpenShots(place,new[]{ p.A, p.B },names); }));
+                two.Children.Add(ShotTile(side.Shot,side.Letter + Comma + place,side.Letter,null,delegate { OpenShots(place,new[]{ p.A, p.B },names); }));
             block.Children.Add(two);
             int hour = (p.A ?? p.B).Hour;
-            var under = Words(place + ", " + ShotHour(hour),13,18,P("Muted")); under.Margin = new Thickness(2,6,0,0); block.Children.Add(under);
+            var under = Words(place + Comma + ShotHour(hour),13,18,P("Muted")); under.Margin = new Thickness(2,6,0,0); block.Children.Add(under);
             tiles.Children.Add(block);
         }
         body.Children.Add(tiles);

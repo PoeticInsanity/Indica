@@ -72,7 +72,7 @@ internal sealed partial class Shell {
             if (i < 0) { bubble.Visibility = Visibility.Collapsed; return; }
             var r = done[i];
             var lines = new StackPanel();
-            lines.Children.Add(Words(When(r.At) + (r.Version == null ? "" : ", " + r.Version),13,18,P("Ink"),600));
+            lines.Children.Add(Words(When(r.At) + (r.Version == null ? "" : Comma + r.Version),13,18,P("Ink"),600));
             var setup = Words(SetupWords(r,varied),12.5,18,P("Muted")); setup.Margin = new Thickness(0,0,0,4); lines.Children.Add(setup);
             lines.Children.Add(BubbleLine(Rate(r.Fps),T("benchRendered"),P(dots[i].Joined ? "AccentLine" : "Faint")));
             if (r.Low1.HasValue) lines.Children.Add(BubbleLine(Rate(r.Low1),T("benchLow1"),P("Muted")));
@@ -131,7 +131,7 @@ internal sealed partial class Shell {
             new MenuEntry("folder-open",T("benchOpenFolder"),delegate { if (!demo) Reveal(r.Folder); }) };
         AutomationProperties.SetName(row.Host,said);
         if (row.Box != null) {
-            AutomationProperties.SetName(row.Box,T("benchCompareTick") + ", " + said);
+            AutomationProperties.SetName(row.Box,T("benchCompareTick") + Comma + said);
             row.Box.IsEnabled = r.Complete; row.Ticked = perfTicked.Contains(r.Folder);
             row.Box.ToolTip = r.Complete ? null : T("benchCompareOnlyComplete"); ToolTipService.SetShowOnDisabled(row.Box,true);
         }

@@ -20,6 +20,8 @@ internal sealed partial class Shell {
     string Ms(double ms) { return ms.ToString(ms >= 100 ? "0" : "0.0",locale.Culture) + " ms"; }
     string Whole(double n) { return n.ToString("N0",locale.Culture); }
     string Signed(double percent) { return T("percent",percent.ToString("+0.0;-0.0;0.0",locale.Culture)); }
+    string Comma { get { return locale.Code == "zh-CN" ? "\uFF0C" : ", "; } }
+    string Period { get { return locale.Code == "zh-CN" ? "\u3002" : ". "; } }
     static string Ended(string said) { return said.TrimEnd(' ','\u00A0',',','\uFF0C'); }
     string Uncap(string s) { return s.Length == 0 ? s : Char.ToLower(s[0],locale.Culture) + s.Substring(1); }
     string UncapNoun(string s) { return locale.Code == "de" ? s : Uncap(s); }
@@ -74,7 +76,7 @@ internal sealed partial class Shell {
             else if (key != "frame_rate_cap") parts.Add(key == "gpu" ? CardName(r.Setting(key)) : SettingWords(r,key));
             else if (r.Setting(key) != "0") parts.Add(T("perfCapped",r.Setting(key)));
         }
-        return String.Join(", ",parts);
+        return String.Join(Comma,parts);
     }
     static HashSet<string> Varied(IEnumerable<BenchRecord> runs) {
         var list = runs.ToList();
@@ -122,7 +124,7 @@ internal sealed partial class Shell {
         var parts = new List<string> { When(r.At), SetupWords(r) };
         if (r.Complete) parts.Add(T("perfFps",Rate(r.Fps)));
         if (trouble != null) parts.Add(trouble);
-        return String.Join(", ",parts.Where(p => !String.IsNullOrEmpty(p)));
+        return String.Join(Comma,parts.Where(p => !String.IsNullOrEmpty(p)));
     }
     double NoiseOf(params BenchRecord[] runs) { return runs.All(r => r.Warm) ? BenchHistory.WarmNoise : BenchHistory.ColdNoise; }
 

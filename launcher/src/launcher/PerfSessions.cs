@@ -26,7 +26,7 @@ internal sealed partial class Shell {
             if (parts.Count > 0 && s.upscaler != "off") parts[0] += " " + made; else parts.Add(made);
         }
         if (console && s.console != null) parts.Add(ConsoleName(s.console));
-        return String.Join(", ",parts);
+        return String.Join(Comma,parts);
     }
     string PastEnd(PastSession s) {
         if (!s.Crashed) return T(s.world ? "pastEnded" : "pastEndedEarly");
@@ -48,7 +48,7 @@ internal sealed partial class Shell {
             var ended = Words(end,13.5,18,P(s.Crashed ? "Danger" : plain ? "Faint" : "Muted"),400,true);
             var row = table.Add(when,settings,ended,length);
             row.Host.Style = S("Plain");
-            AutomationProperties.SetName(row.Host,String.Join(", ",new[]{ when, settings, end, length }.Where(w => w.Length > 0)));
+            AutomationProperties.SetName(row.Host,String.Join(Comma,new[]{ when, settings, end, length }.Where(w => w.Length > 0)));
         }
         body.Children.Add(table.View);
     }
