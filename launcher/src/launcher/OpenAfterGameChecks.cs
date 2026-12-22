@@ -68,6 +68,12 @@ internal sealed partial class Shell {
                 overlay = shell.overlay;
                 shell.DrawSoon();
                 need(shell.overlay != overlay && !shell.drawOwed,"no job: drawn at once");
+                overlay = shell.overlay;
+                shell.working = true; shell.SetBusy(true,shell.T("busy")); shell.DrawSoon();
+                need(shell.overlay == overlay && shell.drawOwed,"a job that draws nothing at its end: the window waits");
+                shell.working = false; shell.SetBusy(false,null);
+                PumpUntil(() => !shell.drawOwed,5000,"the window drawn again after a job that draws nothing at its end");
+                need(shell.overlay != overlay,"the window drawn again after a job that draws nothing at its end");
             }
         } finally { Motion.Still = still; }
         Console.WriteLine("openAfterGame: an open sheet, what is typed in it and the warnings stay when a game or a job ends; a new language or theme is drawn once the job is over, the sheet closed and the window back, with the notices kept");

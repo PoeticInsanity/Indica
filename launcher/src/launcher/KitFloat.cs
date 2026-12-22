@@ -348,7 +348,12 @@ internal sealed partial class Shell {
     Border busySlip; TextBlock busyText; ScaleTransform busyFill;
     void SetBusy(bool on,string message) {
         layout.IsEnabled = !on;
-        if (!on) { if (busySlip != null) toastHost.Children.Remove(busySlip); busySlip = null; return; }
+        if (!on) {
+            if (busySlip != null) toastHost.Children.Remove(busySlip);
+            busySlip = null;
+            if (drawOwed) Dispatcher.BeginInvoke(new Action(DrawOwed),DispatcherPriority.Background);
+            return;
+        }
         if (message == null) return;
         Tell("info",message,null);
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0,5,0,5), MinWidth = 280 };
