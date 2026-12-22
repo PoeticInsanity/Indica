@@ -57,6 +57,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   value, which the game only takes at exactly 100%. The end of the travel now gives 100%, and the rest of it stays even.
 - **Engine and performance:** The engine looked for controllers other than Xbox's and PlayStation's every millisecond,
   even when there was none. It now looks 62 times a second until one is there, and reads it every millisecond then.
+- **Launcher:** With a Windows taskbar that hides itself, a maximized launcher covered the whole screen and Windows took
+  it for a full-screen program, so the taskbar no longer came up at the edge. The launcher's windows now tell Windows
+  that they are never full screen.
 
 ## [1.3.0] - 2026-12-22
 

@@ -12,6 +12,8 @@ namespace Coroq {
 internal sealed partial class Shell {
     [DllImport("user32.dll",EntryPoint = "SendMessageW")] static extern IntPtr SendFrameMessage(IntPtr hwnd,int msg,IntPtr wParam,IntPtr lParam);
     [DllImport("user32.dll",EntryPoint = "GetWindowLongPtrW")] static extern IntPtr FrameStyle(IntPtr hwnd,int index);
+    [DllImport("user32.dll",EntryPoint = "GetPropW",CharSet = CharSet.Unicode)] static extern IntPtr FrameProperty(IntPtr hwnd,string name);
+    [DllImport("user32.dll",EntryPoint = "IsWindowVisible")] [return: MarshalAs(UnmanagedType.Bool)] static extern bool FrameShown(IntPtr hwnd);
     const int StyleSysMenu = 0x00080000, StyleMaximizeBox = 0x00010000, StyleSizing = 0x00040000, HitCaption = 2, HitClient = 1;
 
     internal static void SnapLayoutsChecks(string home) {
@@ -23,8 +25,10 @@ internal sealed partial class Shell {
         try {
             var shell = new Shell(home,new Preferences { onboarded = true, language = "en" },true) {
                 ShowActivated = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = 40, Top = 40, Width = 1280, Height = 800 };
+            var toldInTime = LeavesTheTaskbar(shell);
             shell.Show();
             try {
+                need(toldInTime(),"main window: Windows told before it shows that it is never a full-screen program");
                 PumpUntil(() => shell.maximizeButton != null && shell.maximizeButton.IsVisible && shell.maximizeButton.ActualWidth > 0,10000,"the main window's caption buttons");
                 Func<string,Color> tone = key => ((SolidColorBrush)shell.Resources[key]).Color;
                 cases += SnapCase(shell,shell.FrameSnap,shell.closeButton,tone("CaptionWash"),tone("CaptionPress"),
@@ -35,8 +39,10 @@ internal sealed partial class Shell {
                 var glass = new GlassWindow(dark,"Coroq: snap",ResizeMode.CanResize) {
                     ShowActivated = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = 60, Top = 60, Width = 820, Height = 520,
                     Content = new Border() };
+                toldInTime = LeavesTheTaskbar(glass);
                 glass.Show();
                 try {
+                    need(toldInTime(),"glass window: Windows told before it shows that it is never a full-screen program");
                     PumpUntil(() => glass.Snap.Button != null && glass.Snap.Button.IsVisible && glass.Snap.Button.ActualWidth > 0,10000,"the glass window's caption buttons");
                     var frame = (GlassFrame)VisualTreeHelper.GetChild(glass,0);
                     var close = Logical(frame).OfType<Button>().Last();
@@ -57,7 +63,18 @@ internal sealed partial class Shell {
             } finally { fixedSize.Close(); }
         } finally { Motion.Still = still; }
         Console.WriteLine("snapLayouts: " + cases + " windows answer HTMAXBUTTON over their own maximize button, with and without the system menu style (Mica), restored and maximized;"
-            + " hover and press painted from the non-client messages, a click on release toggles; the caption around it stays HTCAPTION, the close button HTCLIENT");
+            + " hover and press painted from the non-client messages, a click on release toggles; the caption around it stays HTCAPTION, the close button HTCLIENT;"
+            + " Windows is told before each shows, and while maximized, to keep the taskbar above it");
+    }
+
+    static bool LeftToTheTaskbar(IntPtr hwnd) { return FrameProperty(hwnd,WindowFrame.NeverFullScreen) == new IntPtr(1); }
+    static Func<bool> LeavesTheTaskbar(Window window) {
+        bool told = false;
+        window.SourceInitialized += delegate {
+            var hwnd = new WindowInteropHelper(window).Handle;
+            told = !FrameShown(hwnd) && LeftToTheTaskbar(hwnd);
+        };
+        return () => told;
     }
 
     static string AutomationName(Button b) { return b == null ? null : System.Windows.Automation.AutomationProperties.GetName(b); }
@@ -105,6 +122,7 @@ internal sealed partial class Shell {
             PumpUntil(() => window.WindowState == WindowState.Maximized,5000,how + ": maximized on release");
             PumpUntil(() => maximize() != null && maximize().IsVisible && maximize().ActualWidth > 0,5000,how + ": the button after maximizing");
             need(name() == restoreName,how + ": the button says " + restoreName + " (" + name() + ")");
+            need(LeftToTheTaskbar(hwnd),how + ": maximized, still not a full-screen program for Windows");
 
             button = maximize();
             var top = button.PointToScreen(new Point(button.ActualWidth / 2,1));

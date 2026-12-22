@@ -25,11 +25,14 @@ internal static class WindowFrame {
     const int StyleIndex = -16, SysMenu = 0x00080000, StyleChanging = 0x007C, SysCommand = 0x0112, KeyMenu = 0xF100;
     const uint NoMove = 0x2, NoSize = 0x1, NoZOrder = 0x4, NoActivate = 0x10, FrameChanged = 0x20;
     const int DefaultColor = unchecked((int)0xFFFFFFFF);
+    internal const string NeverFullScreen = "NonRudeHWND";
     [StructLayout(LayoutKind.Sequential)] struct StyleChange { public int Old, New; }
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd,int attr,ref int value,int size);
     [DllImport("user32.dll",EntryPoint = "GetWindowLongPtrW")] static extern IntPtr GetWindowLongPtr(IntPtr hwnd,int index);
     [DllImport("user32.dll",EntryPoint = "SetWindowLongPtrW")] static extern IntPtr SetWindowLongPtr(IntPtr hwnd,int index,IntPtr value);
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] static extern bool SetWindowPos(IntPtr hwnd,IntPtr after,int x,int y,int cx,int cy,uint flags);
+    [DllImport("user32.dll",EntryPoint = "SetPropW",CharSet = CharSet.Unicode)] [return: MarshalAs(UnmanagedType.Bool)] static extern bool SetProp(IntPtr hwnd,string name,IntPtr value);
+    [DllImport("user32.dll",EntryPoint = "RemovePropW",CharSet = CharSet.Unicode)] static extern IntPtr RemoveProp(IntPtr hwnd,string name);
 
     static readonly HashSet<IntPtr> glazed = new HashSet<IntPtr>();
     internal static bool Reduced;
@@ -62,8 +65,10 @@ internal static class WindowFrame {
     }
 
     internal static void Hook(Window window) {
-        var source = HwndSource.FromHwnd(new WindowInteropHelper(window).Handle);
+        var own = new WindowInteropHelper(window).Handle;
+        var source = HwndSource.FromHwnd(own);
         if (source == null) return;
+        SetProp(own,NeverFullScreen,new IntPtr(1));
         source.AddHook((IntPtr hwnd,int msg,IntPtr wParam,IntPtr lParam,ref bool handled) => {
             if (msg == StyleChanging && wParam.ToInt64() == StyleIndex && Glazed(hwnd)) {
                 var change = (StyleChange)Marshal.PtrToStructure(lParam,typeof(StyleChange));
@@ -74,7 +79,10 @@ internal static class WindowFrame {
             }
             return IntPtr.Zero;
         });
-        window.Closed += delegate { lock (glazed) glazed.Remove(source.Handle); };
+        window.Closed += delegate {
+            RemoveProp(own,NeverFullScreen);
+            lock (glazed) glazed.Remove(own);
+        };
     }
     static void Menu(Window window) {
         try {
