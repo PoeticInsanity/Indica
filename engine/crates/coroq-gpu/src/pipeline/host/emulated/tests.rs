@@ -12,7 +12,27 @@ use crate::pipeline::make::Pending;
 use crate::pipeline::{FUNCTIONS, Pipeline, Slot, Translated};
 
 mod drawn;
+mod driver;
 mod title;
+
+const CARD: &str = "COROQ_PREFERRED_PCI";
+
+pub(crate) fn on_warp() -> bool {
+    std::env::var_os(CARD).is_none()
+}
+
+pub(crate) fn install_the_card() {
+    if on_warp() {
+        return crate::host::install_warp();
+    }
+    crate::host::host().expect("a device");
+    if crate::host::card_as::sheet().is_some() {
+        return;
+    }
+    let asked = std::env::var(CARD).expect("a card");
+    let vendor = asked.split(':').next().and_then(|vendor| u32::from_str_radix(vendor, 16).ok());
+    assert_eq!(Some(crate::host::vendor()), vendor, "another card than the one asked for");
+}
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Geometry {

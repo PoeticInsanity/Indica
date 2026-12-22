@@ -12,7 +12,7 @@ use super::indirect::{Execution, find_signature};
 use super::title_for_test::{CHILD, in_a_process_with};
 use crate::device::object::This;
 use crate::host::HostList;
-use crate::pipeline::host::emulated::tests::{Asked, Geometry, Programs, this_cards_lines};
+use crate::pipeline::host::emulated::tests::{Asked, Geometry, Programs, on_warp, this_cards_lines};
 
 pub(super) const SIDE: u32 = 256;
 const PIXEL: u32 = 16;
@@ -211,6 +211,10 @@ pub(super) fn says_its_card() -> bool {
     for line in this_cards_lines() {
         println!("{line}");
     }
+    if !on_warp() {
+        let adapter = unsafe { device().GetAdapterLuid() };
+        println!("{TOLD}drawn by the adapter {:x}-{:x}", adapter.HighPart, adapter.LowPart);
+    }
     crate::host::card_as::sheet().is_some()
 }
 
@@ -221,7 +225,7 @@ pub(super) fn both_ways_in_a_process(module: &str, name: &str) {
     if std::env::var_os(SIMULATED).is_some() {
         return println!("{SIMULATED} is set, both ways are drawn on the whole card only");
     }
-    in_a_process_with(module, name, true, &[EVEN_SHORT_OF_MEMORY]);
+    in_a_process_with(module, name, on_warp(), &[EVEN_SHORT_OF_MEMORY]);
 }
 
 pub(super) fn the_same_pictures_on(cards: &[&str], module: &str, name: &str) {
@@ -229,7 +233,9 @@ pub(super) fn the_same_pictures_on(cards: &[&str], module: &str, name: &str) {
         let mut test = std::process::Command::new(std::env::current_exe().expect("test executable"));
         test.args(["--exact", &format!("{}::{name}", module.split_once("::").expect("a module").1)])
             .args(["--nocapture", "--test-threads=1", "--include-ignored"])
-            .envs([(CHILD, "1"), ("COROQ_D3D12_WARP", "1"), EVEN_SHORT_OF_MEMORY])
+            .env(CHILD, "1")
+            .envs(on_warp().then_some(("COROQ_D3D12_WARP", "1")))
+            .envs([EVEN_SHORT_OF_MEMORY])
             .env_remove(SIMULATED)
             .envs(card.map(|card| (SIMULATED, card)));
         let output = test.output().expect("run the test in a process of its own");

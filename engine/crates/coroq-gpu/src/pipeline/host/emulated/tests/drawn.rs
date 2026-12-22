@@ -153,7 +153,7 @@ impl<'a> Board<'a> {
     fn pipeline(&self, ahead: &Ahead, pixel: &Drawable) -> Result<ID3D12PipelineState, String> {
         let mut desc = D3D12_GRAPHICS_PIPELINE_STATE_DESC {
             pRootSignature: unsafe { std::mem::transmute_copy(&self.root) },
-            VS: code(&ahead.vertex),
+            VS: code(&ahead.vertex.dxil),
             GS: ahead.geometry.as_deref().map_or_else(Default::default, code),
             PS: code(&pixel.dxil),
             SampleMask: u32::MAX,

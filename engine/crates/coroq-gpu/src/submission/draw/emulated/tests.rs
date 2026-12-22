@@ -10,16 +10,16 @@ use super::super::title_for_test::{in_a_process_of_its_own, is_the_child};
 use super::*;
 use crate::device::object::This;
 use crate::memory::host_pools::Pool;
-use crate::pipeline::host::emulated::tests::{Programs, this_cards_lines};
+use crate::pipeline::host::emulated::tests::{Programs, install_the_card, on_warp, this_cards_lines};
 
 const FEW: Meshes = Meshes { threads: 4, vertices: 4, primitives: 2, ..PLAIN };
 
 #[test]
 fn a_group_drawn_as_vertices_is_the_group_the_card_draws() {
     if !is_the_child() {
-        return in_a_process_of_its_own(module_path!(), "a_group_drawn_as_vertices_is_the_group_the_card_draws", true);
+        return in_a_process_of_its_own(module_path!(), "a_group_drawn_as_vertices_is_the_group_the_card_draws", on_warp());
     }
-    crate::host::install_warp();
+    install_the_card();
     for pixel in [Pixels::Bits, Pixels::Blended] {
         let mut canvas = Canvas::of(pixel);
         for (what, mesh, columns) in SHAPES {
@@ -43,9 +43,9 @@ fn a_group_drawn_as_vertices_is_the_group_the_card_draws() {
 #[test]
 fn as_many_groups_as_a_draw_can_have_are_the_groups_the_card_draws() {
     if !is_the_child() {
-        return in_a_process_of_its_own(module_path!(), "as_many_groups_as_a_draw_can_have_are_the_groups_the_card_draws", true);
+        return in_a_process_of_its_own(module_path!(), "as_many_groups_as_a_draw_can_have_are_the_groups_the_card_draws", on_warp());
     }
-    crate::host::install_warp();
+    install_the_card();
     let mut canvas = Canvas::of(Pixels::Bits);
     let programs = programs(FEW, Pixels::Bits);
     let (native, emulated) = (programs.native(), programs.emulated());
@@ -60,9 +60,9 @@ fn as_many_groups_as_a_draw_can_have_are_the_groups_the_card_draws() {
 #[test]
 fn the_titles_draws_keep_their_topology_between_groups() {
     if !is_the_child() {
-        return in_a_process_of_its_own(module_path!(), "the_titles_draws_keep_their_topology_between_groups", true);
+        return in_a_process_of_its_own(module_path!(), "the_titles_draws_keep_their_topology_between_groups", on_warp());
     }
-    crate::host::install_warp();
+    install_the_card();
     for pixel in [Pixels::Bits, Pixels::Blended] {
         let mut canvas = Canvas::of(pixel);
         let strip = strip(pixel).native();
@@ -141,9 +141,9 @@ impl Listed {
 #[test]
 fn indirect_records_draw_the_groups_of_their_first_word() {
     if !is_the_child() {
-        return in_a_process_of_its_own(module_path!(), "indirect_records_draw_the_groups_of_their_first_word", true);
+        return in_a_process_of_its_own(module_path!(), "indirect_records_draw_the_groups_of_their_first_word", on_warp());
     }
-    crate::host::install_warp();
+    install_the_card();
     for pixel in [Pixels::Bits, Pixels::Blended] {
         let mut canvas = Canvas::of(pixel);
         let programs = programs(Meshes { counted: true, ..PLAIN }, pixel);
@@ -176,10 +176,10 @@ fn indirect_records_draw_the_groups_of_their_first_word() {
 #[test]
 fn a_card_without_mesh_shaders_draws_the_same_pictures() {
     if !is_the_child() {
-        let cards = ["gtx1060", "gtx1080ti", "rx5700xt"];
-        return the_same_pictures_on(&cards, module_path!(), "a_card_without_mesh_shaders_draws_the_same_pictures");
+        let cards = if on_warp() { &["gtx1060", "gtx1080ti", "rx5700xt"][..] } else { &["rx5700xt"] };
+        return the_same_pictures_on(cards, module_path!(), "a_card_without_mesh_shaders_draws_the_same_pictures");
     }
-    crate::host::install_warp();
+    install_the_card();
     let simulated = says_its_card();
     let made = |programs: &Programs, pixel| match (simulated, pixel) {
         (true, _) => programs.chosen(),

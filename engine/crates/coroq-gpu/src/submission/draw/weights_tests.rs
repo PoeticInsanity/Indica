@@ -7,7 +7,7 @@ use coroq_shader::emit::emulated::samples::Pixels;
 
 use super::canvas_for_test::*;
 use super::title_for_test::is_the_child;
-use crate::pipeline::host::emulated::tests::Programs;
+use crate::pipeline::host::emulated::tests::{Programs, install_the_card};
 
 const WEIGHTS_SLACK: f32 = 1.0 / 1024.0;
 const CARD_SLACK: f32 = 1.0 / 128.0;
@@ -19,7 +19,7 @@ fn a_fallback_gives_what_the_cards_weights_give() {
     if !is_the_child() {
         return both_ways_in_a_process(module_path!(), "a_fallback_gives_what_the_cards_weights_give");
     }
-    crate::host::install_warp();
+    install_the_card();
     let mut canvas = Canvas::of(Pixels::Weights);
     let mut like = |what: &str, drawn: [&[Draw]; 4], shades: &[(usize, usize)]| {
         let [plain, summed, card, ours] = drawn.map(|draws| canvas.drawn(draws));
@@ -69,7 +69,7 @@ fn a_pixel_program_that_needs_no_weight_keeps_its_pixels() {
     if !is_the_child() {
         return both_ways_in_a_process(module_path!(), "a_pixel_program_that_needs_no_weight_keeps_its_pixels");
     }
-    crate::host::install_warp();
+    install_the_card();
     for pixel in [Pixels::Unread, Pixels::Thrown] {
         let mut canvas = Canvas::of(pixel);
         let own = strip(pixel);
@@ -92,7 +92,7 @@ fn a_card_without_weights_draws_the_same_pictures() {
     if !is_the_child() {
         return the_same_pictures_on(&["a380", "a750"], module_path!(), "a_card_without_weights_draws_the_same_pictures");
     }
-    crate::host::install_warp();
+    install_the_card();
     let simulated = says_its_card();
     let made = |programs: &Programs, pixel| match (simulated, pixel) {
         (true, _) => programs.chosen(),

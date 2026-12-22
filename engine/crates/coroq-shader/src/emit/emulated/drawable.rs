@@ -4,7 +4,7 @@
 use std::cell::{Cell, RefCell};
 
 use super::super::shader::{Shader, flags};
-use super::super::translate as native;
+use super::super::{HostShader, translate as native};
 use super::{Form, corners_gs, elements, samples, translate, wants_corners};
 use crate::dxbc::FourCC;
 
@@ -89,13 +89,13 @@ pub fn pixel(container: &[u8], without_weights: bool) -> Result<Drawable, String
 }
 
 pub struct Ahead {
-    pub vertex: Vec<u8>,
+    pub vertex: HostShader,
     pub geometry: Option<Vec<u8>>,
 }
 
 pub fn ahead_of(native: &Drawable, drawn: &Drawable, seed: u32, sloped: bool) -> Result<Ahead, String> {
     let inputs = elements(&native.dxil, FourCC::ISG1).map_err(|e| e.to_string())?;
-    let vertex = samples::ahead_of(&inputs, seed, sloped).dxil;
-    let geometry = wants_corners(&drawn.dxil).then(|| corners_gs(&vertex, &drawn.dxil)).transpose();
+    let vertex = samples::ahead_of(&inputs, seed, sloped);
+    let geometry = wants_corners(&drawn.dxil).then(|| corners_gs(&vertex.dxil, &drawn.dxil)).transpose();
     Ok(Ahead { geometry: geometry.map_err(|e| e.to_string())?, vertex })
 }
