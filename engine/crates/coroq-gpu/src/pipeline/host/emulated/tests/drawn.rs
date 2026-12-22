@@ -8,7 +8,9 @@ use std::sync::Mutex;
 
 use coroq_shader::emit::emulated as forms;
 use coroq_shader::emit::emulated::drawable::{self, Ahead, Drawable, Written};
-use coroq_shader::emit::emulated::samples::TRIANGLES;
+use coroq_shader::emit::emulated::samples::{Meshes, Pixels, TRIANGLES};
+use coroq_shader::emit::key;
+use coroq_shader::HwStage;
 use windows::Win32::Foundation::{HANDLE, RECT};
 use windows::Win32::Graphics::Direct3D::*;
 use windows::Win32::Graphics::Direct3D12::*;
@@ -16,7 +18,9 @@ use windows::Win32::Graphics::Dxgi::Common::*;
 use windows::Win32::Graphics::Dxgi::*;
 use windows::core::Interface;
 
+use super::super::{Form, HostPipeline, Lacks, MADE, NUMBERS_BYTES, NUMBERS_SLOT, lock, pipeline_without};
 use super::title::{PROGRAMS, Programs, as_the_card_asked_for, seeds_asked_for, slice_asked_for};
+use super::{Asked, Geometry, derived, install_the_card, reason, shader};
 
 const ADAPTER: &str = "COROQ_TEST_ADAPTER";
 const SIDE: u32 = 128;
@@ -24,6 +28,7 @@ const PIXEL: u32 = 16;
 const PLANE: u64 = (SIDE * SIDE * PIXEL) as u64;
 const TARGETS: usize = 8;
 const APART: f32 = 1.0 / 256.0;
+const GROUPS: u32 = 8;
 
 fn adapter() -> (IDXGIAdapter1, ID3D12Device, String) {
     let asked = std::env::var(ADAPTER).unwrap_or_else(|_| "warp".to_owned());
@@ -60,6 +65,11 @@ struct Board<'a> {
     views: [ID3D12DescriptorHeap; 2],
     step: usize,
     read: ID3D12Resource,
+}
+
+enum Drawn<'a> {
+    Triangles(&'a ID3D12PipelineState),
+    Groups(&'a HostPipeline),
 }
 
 struct Picture {
@@ -184,7 +194,11 @@ impl<'a> Board<'a> {
         unsafe { self.device.CreateGraphicsPipelineState(&desc) }.map_err(|e| format!("{:#010x}", e.code().0))
     }
 
-    fn drawn(&mut self, pipeline: &ID3D12PipelineState, pixel: &Drawable) -> Result<Picture, String> {
+    fn drawn(&mut self, drawn: Drawn, pixel: &Drawable) -> Result<Picture, String> {
+        let (pipeline, root) = match &drawn {
+            Drawn::Triangles(pipeline) => (*pipeline, &self.root),
+            Drawn::Groups(p) => (&p.pso, &p.root),
+        };
         let views = unsafe { self.views.each_ref().map(|heap| heap.GetCPUDescriptorHandleForHeapStart()) };
         let view = |row: u32| D3D12_CPU_DESCRIPTOR_HANDLE { ptr: views[0].ptr + row as usize * self.step };
         let many = pixel.targets.iter().map(|t| t.0 + 1).max().unwrap_or(0);
@@ -207,9 +221,18 @@ impl<'a> Board<'a> {
             list.OMSetRenderTargets(many, (many > 0).then_some(&raw const views[0]), true, Some(&views[1]));
             list.RSSetViewports(&[D3D12_VIEWPORT { Width: SIDE as f32, Height: SIDE as f32, MaxDepth: 1.0, ..Default::default() }]);
             list.RSSetScissorRects(&[RECT { left: 0, top: 0, right: SIDE as i32, bottom: SIDE as i32 }]);
-            list.SetGraphicsRootSignature(&self.root);
+            list.SetGraphicsRootSignature(root);
             list.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-            list.DrawInstanced(3 * TRIANGLES, 1, 0, 0);
+            match drawn {
+                Drawn::Triangles(_) => list.DrawInstanced(3 * TRIANGLES, 1, 0, 0),
+                Drawn::Groups(HostPipeline { emulated: Some(draws), .. }) => {
+                    let numbers =
+                        D3D12_VERTEX_BUFFER_VIEW { BufferLocation: draws.numbers, SizeInBytes: NUMBERS_BYTES, StrideInBytes: 4 };
+                    list.IASetVertexBuffers(NUMBERS_SLOT, Some(&[numbers]));
+                    list.DrawInstanced(draws.corners, GROUPS, 0, 0);
+                }
+                Drawn::Groups(_) => list.cast::<ID3D12GraphicsCommandList6>().expect("mesh shaders").DispatchMesh(GROUPS, 1, 1),
+            }
             let swaps = |back: bool| -> Vec<D3D12_RESOURCE_BARRIER> {
                 let of = |used: &ID3D12Resource, state| {
                     let (from, to) = if back { (D3D12_RESOURCE_STATE_COPY_SOURCE, state) } else { (state, D3D12_RESOURCE_STATE_COPY_SOURCE) };
@@ -390,7 +413,7 @@ fn compared(board: &mut Board, container: &[u8], seeds: u32) -> Result<Option<(b
             for pixel in [&native, &without] {
                 let ahead = drawable::ahead_of(&native, pixel, seed, sloped == 1)?;
                 let pipeline = board.pipeline(&ahead, pixel).map_err(|e| format!("no pipeline: {e}"))?;
-                drawn.push(board.drawn(&pipeline, pixel)?);
+                drawn.push(board.drawn(Drawn::Triangles(&pipeline), pixel)?);
             }
             let u = unlike(&drawn[0], &drawn[1], if sloped == 1 { APART } else { 0.0 });
             sum.kept += u.kept;
@@ -400,4 +423,87 @@ fn compared(board: &mut Board, container: &[u8], seeds: u32) -> Result<Option<(b
         }
     }
     Ok(Some((forms::wants_corners(&without.dxil), both)))
+}
+
+const FULL: Meshes = Meshes {
+    threads: 128,
+    vertices: 128,
+    primitives: 128,
+    counted: false,
+    clipped: false,
+    of_primitives: false,
+    first_lane: false,
+    quads: false,
+    shared: false,
+    voted: false,
+};
+
+fn drawn_as_vertices(board: &mut Board, container: &[u8]) -> Result<Unlike, String> {
+    let own = drawable::mesh(container, false)?;
+    let vertices = drawable::mesh(container, true)?;
+    let after = drawable::after(&own)?;
+    let primitives = forms::groups(container).map_err(|e| e.to_string())?.primitives;
+    let ms = shader("mesh", blake3::hash(container).to_hex().to_string(), own);
+    let shaders = [ms.clone(), shader("pixel", "after".to_owned(), after)];
+    derived(&ms, Form::Corner, primitives, || vertices);
+    let g = Asked { geometry: Geometry::Groups(FULL), pixel: Pixels::Bits }.state();
+    let made = [
+        HostPipeline::of_stages(&shaders, Some(&g), false),
+        pipeline_without(Lacks { meshes: true, weights: false }, &shaders, &g, false).expect("a form of its own"),
+    ];
+    if let Some(made) = lock(&MADE).as_mut() {
+        made.remove(&(ms.hash.clone(), None, Form::Corner));
+    }
+    let [own, vertices] = made.map(|made| made.map_err(reason));
+    let words = Drawable { dxil: Vec::new(), targets: vec![(0, Written::Words)], depth: false };
+    let own = board.drawn(Drawn::Groups(&own?), &words)?;
+    let vertices = board.drawn(Drawn::Groups(&vertices?), &words)?;
+    Ok(unlike(&own, &vertices, 0.0))
+}
+
+#[test]
+#[ignore = "draws the mesh programs of the file named by COROQ_TEST_PROGRAMS, as they are and as vertices"]
+fn every_mesh_program_of_a_file_draws_alike_as_vertices() {
+    let file = File::open(std::env::var_os(PROGRAMS).expect(PROGRAMS)).expect("the programs");
+    install_the_card();
+    println!("drawn by {}", crate::host::adapter_name().expect("a card"));
+    let device = &crate::host::host().expect("a device").device;
+    let programs = Mutex::new(Programs { file: BufReader::new(file), next: 0, slice: slice_asked_for() });
+    let sums = Mutex::new(([0usize; 4], [0usize; 2]));
+    let one = || {
+        let mut board = Board::new(device);
+        loop {
+            let Some(container) = programs.lock().expect("the programs").next() else { return };
+            if key::translation_stage(&container) != Some(HwStage::Ms) {
+                continue;
+            }
+            let name = crate::pipeline::containers::short_hash(blake3::hash(&container));
+            let said = drawn_as_vertices(&mut board, &container);
+            let (programs, pixels) = &mut *sums.lock().expect("sums");
+            match said {
+                Ok(u) => {
+                    let apart = u.thrown + u.values;
+                    let kind = if apart > 0 { 1 } else if u.kept == 0 { 2 } else { 0 };
+                    programs[kind] += 1;
+                    pixels[0] += u.kept;
+                    pixels[1] += apart;
+                    let first = u.first.map_or(String::new(), |(pixel, target)| format!("\tfirst at {pixel}, target {target}"));
+                    println!("{name}\t{}\t{} pixels, {apart} unlike{first}", ["same", "UNLIKE", "blank"][kind], u.kept);
+                }
+                Err(why) => {
+                    programs[3] += 1;
+                    println!("{name}\tNOT DRAWN\t{}", why.replace('\n', " | "));
+                }
+            }
+        }
+    };
+    let threads = std::env::var("COROQ_TEST_THREADS").map_or(4, |n| n.parse().expect("a number of threads"));
+    std::thread::scope(|scope| (0..threads).for_each(|_| drop(scope.spawn(one))));
+    let ([same, apart, blank, not_drawn], [kept, unlike]) = sums.into_inner().expect("sums");
+    println!(
+        "mesh programs drawn both ways: {same} alike, {apart} unlike, {blank} without a pixel, {not_drawn} not drawn; \
+         {kept} pixels, {unlike} unlike"
+    );
+    assert_ne!(same, 0);
+    assert_eq!(apart, 0);
 }

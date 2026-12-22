@@ -264,6 +264,8 @@ impl Layout {
 }
 
 pub(super) fn rewrite(s: &mut Shader) {
+    #[cfg(feature = "test-kernels")]
+    drawable::settle_ahead(s);
     as_asked(s);
     #[cfg(feature = "test-kernels")]
     drawable::settle(s);

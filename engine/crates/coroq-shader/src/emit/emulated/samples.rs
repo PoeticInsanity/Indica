@@ -344,33 +344,37 @@ impl Make {
 
     fn done(mut self, stage: HwStage, constants: u32) -> HostShader {
         self.s.m.terminate(self.at, Term::Ret);
-        HostShader {
-            stage,
-            dxil: self.s.finish(),
-            user_data: (0..constants)
-                .map(|index| UserData { index, slot: 0, root: RootType::Constants, dword: index })
-                .collect(),
-            samplers: Vec::new(),
-            static_samplers: Vec::new(),
-            root_cbvs: Vec::new(),
-            root_srvs: Vec::new(),
-            root_uavs: Vec::new(),
-            root_indexed_views: Vec::new(),
-            half_views: Vec::new(),
-            half_accesses: 0,
-            lds_meetings: [0; 2],
-            constant_reads: Vec::new(),
-            slot_views: Vec::new(),
-            direct_cbvs: Vec::new(),
-            promoted_cbvs: Vec::new(),
-            promoted_srvs: Vec::new(),
-            promoted_table_srvs: Vec::new(),
-            promoted_bundle: 0,
-            promoted_samplers: Vec::new(),
-            promoted_table_uavs: Vec::new(),
-            raw_uav_shift_base: 0,
-            packed_shifts: false,
-        }
+        let dxil = self.s.finish();
+        let user_data = (0..constants).map(|index| UserData { index, slot: 0, root: RootType::Constants, dword: index });
+        HostShader { user_data: user_data.collect(), ..by_itself(stage, dxil) }
+    }
+}
+
+pub(super) fn by_itself(stage: HwStage, dxil: Vec<u8>) -> HostShader {
+    HostShader {
+        stage,
+        dxil,
+        user_data: Vec::new(),
+        samplers: Vec::new(),
+        static_samplers: Vec::new(),
+        root_cbvs: Vec::new(),
+        root_srvs: Vec::new(),
+        root_uavs: Vec::new(),
+        root_indexed_views: Vec::new(),
+        half_views: Vec::new(),
+        half_accesses: 0,
+        lds_meetings: [0; 2],
+        constant_reads: Vec::new(),
+        slot_views: Vec::new(),
+        direct_cbvs: Vec::new(),
+        promoted_cbvs: Vec::new(),
+        promoted_srvs: Vec::new(),
+        promoted_table_srvs: Vec::new(),
+        promoted_bundle: 0,
+        promoted_samplers: Vec::new(),
+        promoted_table_uavs: Vec::new(),
+        raw_uav_shift_base: 0,
+        packed_shifts: false,
     }
 }
 
@@ -671,6 +675,34 @@ pub fn strip() -> HostShader {
     k.own_output(FLAT, 0, noise);
     k.own_output(FLAT, 1, of_draw);
     k.done(HwStage::Vs, CONSTANTS)
+}
+
+const NO_NUMBER: u32 = 0x7fc0_0000;
+
+pub(super) fn after(outputs: &[SigElement]) -> HostShader {
+    let mut k = Make::new(true);
+    let read = outputs.iter().filter(|e| e.kind == 0 && e.row.is_some());
+    k.s.inputs = read.map(|e| SigElement { usage: 0, interp: 1, ..e.clone() }).collect();
+    k.s.outputs = vec![element("SV_Target", 16, 5, 0, Some(0), 4)];
+    let mut target = [k.int(1); 4];
+    let all = k.s.inputs.len();
+    for id in 0..all {
+        let (cols, float) = (k.s.inputs[id].cols, k.s.inputs[id].comp == 9);
+        for col in 0..cols {
+            let mut v = k.input(id, col);
+            if float {
+                let (is_none, bits, none) = (k.cmp(pred::UNO, v, v), k.bits(v), k.int(NO_NUMBER));
+                v = k.select(is_none, none, bits);
+            }
+            let met = &mut target[4 * id / all];
+            let sum = k.bin(Bin::Xor, *met, v);
+            *met = k.mix(sum);
+        }
+    }
+    for (col, v) in target.into_iter().enumerate() {
+        k.own_output(0, col as u8, v);
+    }
+    k.done(HwStage::Ps, 0)
 }
 
 const CELLS: u32 = 8;

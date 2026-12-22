@@ -6,13 +6,17 @@ use std::f32::consts::TAU;
 use std::ops::RangeInclusive;
 
 use super::super::{Attr, Bin, Cast, Const, Module, Op, Term, V, pred, successors};
-use super::Graph;
 use super::weights::MEET_THE_QUAD;
+use super::{Graph, WAVE, code};
 
 const TURNS: u32 = 24;
 const LARGEST: u32 = 7;
+const LARGEST_OF_A_MESH: u32 = u32::MAX;
 const STEPS: u32 = 1023;
 const OF_THE_PROGRAM: [RangeInclusive<i64>; 5] = [4..=56, 82..=92, 110..=138, 162..=167, 219..=222];
+const OF_A_MESH: [RangeInclusive<i64>; 3] =
+    [code::BARRIER..=code::BARRIER, code::THREAD_ID..=code::FLAT_THREAD, code::MESH_COUNTS..=code::MESH_PRIMITIVE];
+const COUNTED_LANES: RangeInclusive<i64> = 135..=136;
 const SINE: u32 = 13;
 const ACROSS: u32 = 83;
 const DOWN: u32 = 84;
@@ -30,7 +34,7 @@ struct Asked {
 }
 
 impl Module {
-    fn mix(&mut self, b: usize, x: V) -> V {
+    pub(crate) fn mix(&mut self, b: usize, x: V) -> V {
         let mut x = x;
         for (by, shift) in [(0x9e37_79b1, 15), (0x85eb_ca77, 13)] {
             let (by, shift) = (self.i32(by), self.i32(shift));
@@ -100,7 +104,7 @@ impl Module {
         Ok(Asked { number, place })
     }
 
-    fn answer(&mut self, b: usize, asked: Asked, part: u32, (i, as_float): (u32, bool)) -> Result<V, String> {
+    fn answer(&mut self, b: usize, asked: Asked, part: u32, (i, as_float, largest): (u32, bool, u32)) -> Result<V, String> {
         let ty = self.insts[i as usize].ty;
         let (word, bit, float) = (self.int(32), self.int(1), self.float());
         let own = self.i32(part.wrapping_mul(7919).wrapping_add(1));
@@ -115,7 +119,7 @@ impl Module {
             return Err("an answer that is neither a word nor a float".to_owned());
         }
         if ty == word && !as_float {
-            let most = self.i32(LARGEST);
+            let most = self.i32(largest);
             return Ok(self.bin(b, Bin::And, own, most));
         }
         let most = self.i32(STEPS);
@@ -133,8 +137,9 @@ impl Module {
         Ok(if ty == word { self.cast(b, Cast::Bitcast, value, word) } else { value })
     }
 
-    pub(crate) fn answer_by_itself(&mut self) -> Result<(), String> {
+    pub(crate) fn answer_by_itself(&mut self, of_a_mesh: bool) -> Result<(), String> {
         self.end_every_loop()?;
+        let largest = if of_a_mesh { LARGEST_OF_A_MESH } else { LARGEST };
         let g = self.graph();
         let mut parts: HashMap<u32, Vec<(u32, u32)>> = HashMap::new();
         let mut floats: HashMap<u32, bool> = HashMap::new();
@@ -157,7 +162,18 @@ impl Module {
                 if matches!(self.insts[i as usize].op, Op::Extract(V::Inst(of), _) if known.contains_key(&of)) {
                     continue;
                 }
-                let own = |code| OF_THE_PROGRAM.iter().any(|own| own.contains(&code));
+                let of_lanes = |code| of_a_mesh && (WAVE.contains(&code) || COUNTED_LANES.contains(&code));
+                let own = |code| {
+                    let one_of = |all: &[RangeInclusive<i64>]| all.iter().any(|own| own.contains(&code));
+                    one_of(&OF_THE_PROGRAM) || of_a_mesh && one_of(&OF_A_MESH)
+                };
+                if self.op_code(i).is_some_and(of_lanes) {
+                    if self.op_code(i) != Some(code::READ_LANE_FIRST) {
+                        return Err("a program that asks the other lanes".to_owned());
+                    }
+                    with.insert(i, self.op_args(i)[1]);
+                    continue;
+                }
                 if self.op_code(i).is_none_or(own) {
                     self.put_back(b, i);
                     continue;
@@ -169,11 +185,11 @@ impl Module {
                 known.insert(i, asked);
                 if let Some(parts) = parts.get(&i) {
                     for &(place, part) in parts {
-                        let value = self.answer(b, asked, part, (place, floats.contains_key(&place)))?;
+                        let value = self.answer(b, asked, part, (place, floats.contains_key(&place), largest))?;
                         with.insert(place, value);
                     }
                 } else if self.is_a_number(i) {
-                    let value = self.answer(b, asked, 0, (i, floats.contains_key(&i)))?;
+                    let value = self.answer(b, asked, 0, (i, floats.contains_key(&i), largest))?;
                     with.insert(i, value);
                 }
             }

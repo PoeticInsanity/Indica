@@ -111,13 +111,19 @@ fn derived(s: &Arc<Shader>, form: Form, primitives: u32, make: impl FnOnce() -> 
     lock(&MADE).get_or_insert_with(HashMap::new).insert((s.hash.clone(), None, form), made);
 }
 
+fn reason(why: Option<Refusal>) -> String {
+    match why {
+        Some(Refusal::Host { what, error, debug }) => format!("{what}: {error}, {}", debug.unwrap_or_default()),
+        Some(Refusal::Unsupported(why)) => why.to_owned(),
+        Some(Refusal::Translation { stage, hash, form, error }) => {
+            format!("{stage} {hash}: no {form}, {}", error.unwrap_or_default())
+        }
+        Some(Refusal::NoDevice) | None => "no device".to_owned(),
+    }
+}
+
 fn told(made: Created) -> HostPipeline {
-    made.unwrap_or_else(|why| match why {
-        Some(Refusal::Host { what, error, debug }) => panic!("{what}: {error}, {}", debug.unwrap_or_default()),
-        Some(Refusal::Unsupported(why)) => panic!("{why}"),
-        Some(Refusal::Translation { stage, hash, .. }) => panic!("{stage} {hash}: no translation"),
-        _ => panic!("no pipeline"),
-    })
+    made.unwrap_or_else(|why| panic!("{}", reason(why)))
 }
 
 fn titles(host: HostPipeline) -> This {

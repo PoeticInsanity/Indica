@@ -79,17 +79,10 @@ fn tried(container: &[u8]) -> Result<Option<Tried>, String> {
 
 fn timed(make: impl FnOnce() -> Created) -> Result<Duration, String> {
     let started = Instant::now();
-    match make() {
-        Ok(made) => {
-            let took = started.elapsed();
-            drop(made);
-            Ok(took)
-        }
-        Err(Some(Refusal::Host { what, error, debug })) => Err(format!("{what}: {error}, {}", debug.unwrap_or_default())),
-        Err(Some(Refusal::Unsupported(why))) => Err(why.to_owned()),
-        Err(Some(Refusal::Translation { form, error, .. })) => Err(format!("no {form}: {}", error.unwrap_or_default())),
-        Err(_) => Err("no device".to_owned()),
-    }
+    let made = make().map_err(reason)?;
+    let took = started.elapsed();
+    drop(made);
+    Ok(took)
 }
 
 impl Tried {

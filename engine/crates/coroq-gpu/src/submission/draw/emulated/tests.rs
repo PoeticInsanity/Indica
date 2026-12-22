@@ -251,9 +251,9 @@ fn middle(mut times: Vec<f64>) -> f64 {
 #[ignore = "a measure, on the card's own driver"]
 fn what_a_group_costs_each_way() {
     if !is_the_child() {
-        return in_a_process_of_its_own(module_path!(), "what_a_group_costs_each_way", false);
+        return in_a_process_of_its_own(module_path!(), "what_a_group_costs_each_way", on_warp());
     }
-    crate::host::host().expect("a device");
+    install_the_card();
     for line in this_cards_lines() {
         println!("{line}");
     }
