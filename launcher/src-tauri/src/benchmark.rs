@@ -29,13 +29,15 @@ const PACKAGE: &str = "virage-v0.7.3.post1-win-x64";
 // Built from audited VIrage v0.7.3 source (commit 051e97ea + shutdown/warmup fixes)
 // and hosted directly on VODKA's own GitHub / git.gtahub.st releases.
 const SHA256: &str = "6cf62eefc08fa4f4b754e2d645f490c2cffeb32c93f35244c0749e9d197d1423";
+/// VODKA release that hosts the pinned VIrage package. This is deliberately
+/// independent of Indica's own (stable or experimental) package version.
+const VODKA_SOURCE_TAG: &str = "v0.9.0-rc.4";
 
-fn download_urls(version: &str) -> [String; 3] {
+fn download_urls() -> [String; 2] {
     let asset = format!("{PACKAGE}.zip");
     [
-        format!("https://github.com/skuza-oss/vodka/releases/download/v{version}/{asset}"),
-        format!("https://git.gtahub.st/skuza/vodka/releases/download/v{version}/{asset}"),
-        format!("https://github.com/skuza-oss/vodka/releases/latest/download/{asset}"),
+        format!("https://github.com/skuza-oss/vodka/releases/download/{VODKA_SOURCE_TAG}/{asset}"),
+        format!("https://git.gtahub.st/skuza/vodka/releases/download/{VODKA_SOURCE_TAG}/{asset}"),
     ]
 }
 const DISTURBED: &str = "Benchmark was disturbed by background load or window focus loss.";
@@ -350,7 +352,7 @@ fn install(base: &Path, cancel: &CancellationToken) -> Result<Option<PathBuf>> {
         .build()?;
     let mut last_error = None;
     let mut archive = None;
-    for url in download_urls(crate::updater::CURRENT_VERSION) {
+    for url in download_urls() {
         if cancel.is_cancelled() {
             return Ok(None);
         }
@@ -831,6 +833,31 @@ fn clear_leftover_mod(mods: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn virage_download_urls_are_pinned_for_stable_and_experimental_indica_versions() {
+        let asset = format!("{PACKAGE}.zip");
+        let expected = [
+            format!("https://github.com/skuza-oss/vodka/releases/download/v0.9.0-rc.4/{asset}"),
+            format!("https://git.gtahub.st/skuza/vodka/releases/download/v0.9.0-rc.4/{asset}"),
+        ];
+        // Both a stable and an experimental Indica version must use the same
+        // pinned VODKA rc.4 source, never their own package version as a tag.
+        for indica in ["0.1.2", "0.2.0-exp.4", crate::updater::CURRENT_VERSION] {
+            let urls = download_urls();
+            assert_eq!(urls, expected, "Indica {indica}");
+            for url in &urls {
+                assert!(url.starts_with("https://"), "{url}");
+                assert!(url.contains("/download/v0.9.0-rc.4/"), "{url}");
+                if indica != VODKA_SOURCE_TAG {
+                    assert!(!url.contains(&format!("/download/v{indica}/")), "{url}");
+                }
+            }
+        }
+        assert_eq!(VODKA_SOURCE_TAG, "v0.9.0-rc.4");
+        assert_eq!(VERSION, "0.7.3.post1");
+        assert_eq!(SHA256, "6cf62eefc08fa4f4b754e2d645f490c2cffeb32c93f35244c0749e9d197d1423");
+    }
 
     #[test]
     fn runner_loads_only_the_benchmark_mods() {
