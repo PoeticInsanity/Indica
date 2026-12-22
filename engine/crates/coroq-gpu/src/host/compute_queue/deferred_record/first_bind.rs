@@ -104,6 +104,9 @@ mod tests {
         let most = AtomicUsize::new(0);
         let key = 0x7ff0_1234_5670;
         let bind = || {
+            if BOUND[slot(mixed(key))].load(SeqCst) == key {
+                return;
+            }
             let now = inside.fetch_add(1, SeqCst) + 1;
             most.fetch_max(now, SeqCst);
             std::thread::sleep(std::time::Duration::from_millis(2));
