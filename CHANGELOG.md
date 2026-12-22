@@ -63,6 +63,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   in case they come back go first, and the game's share of the video memory is lowered only if that was not enough
   after 3 seconds, or at once under 512 MB. Both were done together, which paused DLSS 5 (`COROQ_MARGIN_KEPT_FIRST=0`).
 
+- **Engine and performance:** The pass that makes the buffers of the title's heap ready, once a frame, no longer looks each
+  of its 6,000 copies up in a table of those already asked for, which never held one.
+
 ### Removed
 
 - **Picture:** The row Texture level bias, which changed nothing in the game. A settings file or a preset that still holds
@@ -105,6 +108,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Picture:** With DLSS Ray Reconstruction, some frames went without the distance of what the reflections show: the
   title records its lists in parallel, and the upscaler's is sometimes recorded before the one of the reflections. The
   distance is written by the card before it is read, so it is now given in those frames too (`COROQ_RR_HIT_AHEAD=0`).
+- **Picture:** With DLSS Ray Reconstruction and reflections traced at the full render size, as with global illumination on
+  Ultra, no frame had that distance: the title resolves them in other programs then, which are now read as well.
 - **Memory and streaming:** A texture refused for want of memory was never asked for again: it stayed black, or at its
   coarser levels, until the game loaded it anew. It is asked for again by itself once there is room, one at a time and
   at least half a second after a refusal, and ends as sharp as it would have been (`COROQ_TEXTURE_ASK_AGAIN=0`).
@@ -125,6 +130,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   queue, an unknown port and a null result, as the console does.
 - **Diagnostics:** With Reflex on Auto, the log said that the graphics card was 0% busy when the driver had given no
   reading. It now says that the load is unavailable.
+- **Diagnostics:** `COROQ_PASS_WATCH` counted only the dispatches whose size the title gives directly, and said that most
+  of the reflections' programs never ran. It now counts those whose size the card writes too.
 - **Launcher:** An update whose archive another program held or took away, as an antivirus can, was said to be damaged.
   The launcher now says that Windows did not let it read or write a file, and no longer downloads by itself an archive
   that was taken away twice; the button still does.
@@ -132,6 +139,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   `fe80::1%12`). Every form is now masked, and times and names of modules stay readable.
 - **Game (saves):** A save that the game sent while it was closing, or that an antivirus held for more than 5 s, could
   be left unfinished; the save before it stayed whole. The exit now waits for it a second time, just before the end.
+- **Game (saves):** A save folder of the first layout, put back by hand where the game already had a save of that name, was
+  deleted at the next start without a look at its content. Unless it holds the same files, it is now kept aside, whole, as
+  `<folder>~old`, and the game goes on with the save it was using.
 - **Picture:** On screens wider than 16:9, the choices that open beside an object (coffee machine, fridge, shop counter,
   petrol pump, car boot) were moved and cut when the game's safe zone was under 100%. They now have the whole screen,
   and the prompts stay where they were (`COROQ_UI_FIT=0` turns this off).
