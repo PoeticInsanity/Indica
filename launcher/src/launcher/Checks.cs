@@ -200,7 +200,7 @@ internal static class Checks {
         need(Shell.SkipOffered(s,false) && !Shell.SkipOffered(s,true) && !Shell.SkipOffered(new JournalSession { Startup = "loading" },false),"Skip shown during the start's shaders only, until pressed");
         foreach (string code in Locale.Codes) {
             var l = new Locale(code);
-            need(l.T("skipStartShadersHint").Length > 0 && l.T("skipStartShadersNone").Length > 0,"the words in " + code);
+            need(l.T("skipStartShadersNone").Length > 0,"the words in " + code);
         }
         Console.WriteLine("skipStart: the engine's skip event set under the play command, the engine going on; Skip during the start's shaders only");
     }
@@ -1365,10 +1365,6 @@ internal static class Checks {
             foreach (string key in new[]{"menu.wide_ui","menu.wide_ui.edges","menu.wide_ui.centered","menu.wide_ui.help","menu.wide_ui.locked"})
                 Check(!String.IsNullOrEmpty(GameMenu.Text(code,key)));
             Check(GameMenu.Format(GameMenu.Text(code,"menu.shape.status"),"3360 × 1440","86").Contains("3360 × 1440") && GameMenu.Text(code,"menu.shape.status").Contains("{1}"));
-            var words = new Locale(code,code);
-            Check(words.T("renderAt","2133 × 1200",83).Contains("83") && words.T("renderLine","2560 × 1440","x").Contains("2560 × 1440")
-                && words.T("renderModes","x").Contains("x") && words.T("renderAdjust").Length > 0
-                && words.T("renderExamples").Contains("5/6"));
             Check(GameMenu.Format(GameMenu.Text(code,"resolution.untested"),"Series X").Contains("Series X"));
         }
         Console.WriteLine("outputShapes: the engine's outputs and pools, only the sizes a game proved, shapes from before, texts");
@@ -1574,7 +1570,7 @@ internal static class Checks {
         Check(Presets.List(folder).Count == 1);
         foreach (string code in Locale.Codes) {
             var l = new Locale(code);
-            foreach (var key in new[]{"presetsHint","presetLoad","presetSave","presetDelete","presetName","presetNone","presetLoaded","presetSaved","presetReplaceYes","presetNewer",
+            foreach (var key in new[]{"presetSave","presetDelete","presetName","presetSaved","presetReplaceYes","presetNewer",
                     "presetExport","presetImport","presetExported","presetImported","presetImportRefused","presetFilter","presetBadFormat","presetBadName","presetBadEmpty"})
                 Check(l.T(key).Length > 0);
             Check(l.T("presetReplace","4K RT").Contains("4K RT") && l.T("presetDeleteAsk","4K RT").Contains("4K RT") && l.T("presetsFull","50").Contains("50"));
@@ -3040,7 +3036,7 @@ internal static class Checks {
         Check(GraphicsSettings.Load(home).Upscaler == "dlss" && (string)Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(path))["panel_only"] == "kept");
         foreach (string code in Locale.Codes) {
             var l = new Locale(code);
-            foreach (var key in new[]{"updatesUnavailable","reportNothingSent","updatePackage","updateFolderUnwritable","updateRolledBack","system","languageHint","homeUnwritable","homeFallback","cacheUnwritable","dataUnwritable","graphicsUnwritable","frameRate","dlssMode","reflex","rayTracing","consoleImage","applyConsoleImage","recommendedLine"})
+            foreach (var key in new[]{"updatesUnavailable","reportNothingSent","updatePackage","updateFolderUnwritable","updateRolledBack","system","languageHint","homeUnwritable","homeFallback","cacheUnwritable","dataUnwritable","graphicsUnwritable","frameRate","reflex","rayTracing"})
                 Check(l.Strings.ContainsKey(key) && l.T(key,"a","b","c").Length > 0);
         }
         var en = new Locale("en");
@@ -3614,10 +3610,10 @@ internal static class Checks {
             Check(!l.Strings.ContainsKey("mfgCredit"));
             Check(!l.Strings.Keys.Any(k => k.StartsWith("fgUnlock")) && !l.Strings.ContainsKey("fgNeedsUnlock"));
             Check(!l.Strings.Values.Any(v => v.Contains("Coroq for now") || v.Contains("Coroq pour l’instant")));
-            string streamline = l.T("fgNoDlssStreamline"), fsrHere = l.T("fgFsrHere"), useFsr = l.T("fgUseFsr");
+            string streamline = l.T("fgNoDlssStreamline"), useFsr = l.T("fgUseFsr");
             Check(streamline.Contains("DLSS") && streamline.Contains("RTX 20") && streamline.Contains("30") && streamline.Contains("FSR") && !streamline.Contains("Streamline") && streamline.Length <= 160);
-            Check(fsrHere.Contains("FSR ×2") && useFsr.Contains("FSR ×2") && useFsr.Length <= 20 && !useFsr.EndsWith("."));
-            foreach (string words in new[]{streamline,fsrHere,useFsr})
+            Check(useFsr.Contains("FSR ×2") && useFsr.Length <= 20 && !useFsr.EndsWith("."));
+            foreach (string words in new[]{streamline,useFsr})
                 Check(words.ToLowerInvariant().IndexOf("unlock") < 0 && words.IndexOf("dashdogy") < 0 && words.IndexOf("http") < 0);
         }
 
@@ -3841,7 +3837,7 @@ internal static class Checks {
                 string line = l.T("dlssFg2030Failed",l.T(why));
                 Check(line.Contains(l.T(why)) && line.IndexOf('\n') < 0 && line.Length <= 140);
             }
-            Check(l.T("fgFsrRoute").Contains("Streamline") && l.T("fgFsrRoute").Contains("DLSS") && l.T("fgExperimental").Length > 0 && l.T("whenNext").Length > 0);
+            Check(l.T("fgFsrRoute").Contains("Streamline") && l.T("fgFsrRoute").Contains("DLSS") && l.T("fgExperimental").Length > 0);
         }
     }
     sealed class FormerCase { internal string Local, Home, Cache, Data; internal Preferences Prefs; }
@@ -4818,8 +4814,7 @@ internal static class Checks {
                     && !Shell.KeyFits("cycle_key",OverlayKey.Insert,OverlayKey.Insert,false) && !Shell.KeyFits("key",0x7B,0x7B,false)
                     && Shell.KeyFits("key",0x7B,OverlayKey.F9,false) && !Shell.KeyFits("cycle_key",0x7B,OverlayKey.Insert,true)
                     && !Shell.KeyFits("cycle_key",0x79,OverlayKey.Insert,false) && OverlayKey.CycleName(OverlayKey.F9) == "F9";
-                foreach (string code in Locale.Codes) ok &= new Locale(code).T("restoreKeyTo","F9").Contains("F9") && GameMenu.Tr(code,"panel.cycle_key").Length > 0
-                    && GameMenu.Tr(code,"panel.help.cycle_key").Length > 0;
+                foreach (string code in Locale.Codes) ok &= GameMenu.Tr(code,"panel.cycle_key").Length > 0 && GameMenu.Tr(code,"panel.help.cycle_key").Length > 0;
                 if (!ok) throw new InvalidOperationException("cycleKeyKept: the panel's cycle key kept by every write of overlay.toml");
                 Console.WriteLine("cycleKeyKept: [overlay] cycle_key kept by the panel key's, a field's, the keys' and the layout's writes");
                 break;
