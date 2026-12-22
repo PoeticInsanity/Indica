@@ -222,7 +222,7 @@ internal sealed partial class Shell {
     string RateText(string rate) { return GameMenu.Format(M("menu.background_cap.fps"),rate); }
     SettingRow CapFramesLine(RowsNow n) {
         var g = n.G;
-        if (!CapFrames.Offered() || !(n.Generates || CapFrames.Limited(g.MenuFrameRate))) return null;
+        if (!CapFrames.Offered() || !(Generators(n) || CapFrames.Limited(g.MenuFrameRate))) return null;
         return Line(n,"frame_rate_cap_frames",M(CapFrames.MenuKey),M(CapFrames.MenuKey + ".help"),EffectOf(CapFrames.Field))
             .Locked(CapFrames.Lock(Environment.GetEnvironmentVariable(CapFrames.Env),M("menu.status.forced")))
             .Segments(new[]{M(CapFrames.ChoiceKeys[0]),M(CapFrames.ChoiceKeys[1])},CapFrames.Effective(g) ? 0 : 1,i => {

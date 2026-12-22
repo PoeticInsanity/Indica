@@ -14,7 +14,7 @@ use coroq_gpu::{
     },
 };
 
-#[cfg(feature = "overlay-shot")]
+#[cfg(any(test, feature = "overlay-shot"))]
 thread_local! {
     static SIMULATED: std::cell::Cell<Option<Tier>> = const { std::cell::Cell::new(None) };
 }
@@ -23,7 +23,7 @@ pub(in crate::settings::menu) fn tier() -> Option<Tier> {
     if !*adapter::ENABLED {
         return None;
     }
-    #[cfg(feature = "overlay-shot")]
+    #[cfg(any(test, feature = "overlay-shot"))]
     if let Some(card) = SIMULATED.get() {
         return Some(card);
     }
@@ -127,14 +127,14 @@ pub(super) fn frame_warp_visible() -> bool {
 }
 
 pub(super) fn preview() -> bool {
-    #[cfg(feature = "overlay-shot")]
+    #[cfg(any(test, feature = "overlay-shot"))]
     if SIMULATED.get().is_some() {
         return true;
     }
     false
 }
 
-#[cfg(feature = "overlay-shot")]
+#[cfg(any(test, feature = "overlay-shot"))]
 pub(in crate::settings) fn shown_as(card: Option<Tier>) {
     SIMULATED.set(card);
 }

@@ -4,9 +4,10 @@
 use coroq_game::hooks::{GuestFunction, GuestSettingsManager};
 use coroq_game::settings::PLAYER_OPTIONS;
 use coroq_gpu::overlay::menu::{Kind, Passage, Timing};
+use coroq_gpu::presentation::framegen::offer::Tier;
 
-use super::super::{Opt, switches::SWITCHES};
-use super::model::{Look, choices::stored};
+use super::super::{Opt, editor, switches::SWITCHES};
+use super::model::{Look, card, choices::stored};
 use super::placement::{items_of, table};
 use super::*;
 
@@ -471,4 +472,106 @@ fn what_the_limit_counts_is_chosen_right_under_it_on_both_pages() {
     }
     s.opts[limit].env = Some(("60".to_owned(), 60.));
     assert!(placement::page(&s, pages[0]).position(Item::CapFrames).is_none());
+}
+
+struct Shown;
+
+impl Shown {
+    fn on(card: Tier) -> Shown {
+        card::shown_as(Some(card));
+        Shown
+    }
+}
+
+impl Drop for Shown {
+    fn drop(&mut self) {
+        card::shown_as(None);
+    }
+}
+
+fn put(s: &mut State, key: &str, word: Option<&str>) {
+    let i = model::option(s, key).expect("a setting of that name");
+    s.opts[i].wanted = word.map(|word| s.opts[i].def.choices.iter().position(|c| c.text == word).expect("a choice of that name"));
+}
+
+fn trace_rays(s: &mut State, on: bool) {
+    s.menu.launch = Some(editor::Launch { rt_off: !on, ..model::launch(s) });
+}
+
+fn setting(s: &State, key: &str) -> Item {
+    Item::Setting(model::option(s, key).expect("a setting of that name"))
+}
+
+#[test]
+fn what_the_limit_counts_keeps_its_place_where_frames_can_be_generated() {
+    for card in [Tier::Rtx50, Tier::Rtx40, Tier::Rtx30, Tier::Amd, Tier::Intel] {
+        let _card = Shown::on(card);
+        let mut s = menu();
+        let limit = setting(&s, "frame_rate");
+        for (rate, generation) in [(None, "off"), (Some("unlocked"), "off"), (Some("60"), "off"), (None, "2x"), (Some("60"), "2x")] {
+            put(&mut s, "frame_rate", rate);
+            put(&mut s, "frame_generation", Some(generation));
+            for page in [placement::QUICK, placement::GRAPHICS] {
+                let laid = placement::page(&s, page);
+                let at = laid.position(limit).unwrap();
+                assert_eq!(laid.slots[at + 1].item, Item::CapFrames, "{card:?}, page {page}, {rate:?}, {generation}");
+            }
+        }
+    }
+}
+
+#[test]
+fn no_choice_moves_the_rows_above_the_one_it_is_made_on() {
+    let above = |s: &State, page: usize, item: Item| {
+        let mut slots = placement::page(s, page).slots;
+        slots.truncate(slots.iter().position(|slot| slot.item == item)?);
+        Some(slots)
+    };
+    for card in [Tier::Rtx40, Tier::Amd] {
+        let _card = Shown::on(card);
+        for (upscaler, generation, rays) in [("off", "off", false), ("dlss", "2x", true), ("fsr", "off", true)] {
+            let mut s = menu();
+            nav::expand_all(&mut s);
+            put(&mut s, "upscaler", Some(upscaler));
+            put(&mut s, "frame_generation", Some(generation));
+            trace_rays(&mut s, rays);
+            for page in [placement::QUICK, placement::GRAPHICS, placement::DISPLAY] {
+                for item in rows_on(&s, page) {
+                    let before = above(&s, page, item);
+                    let label = model::label(&s, item);
+                    match item {
+                        Item::Setting(i) => {
+                            let was = s.opts[i].wanted;
+                            for k in (0..s.opts[i].def.choices.len()).map(Some).chain([None]) {
+                                s.opts[i].wanted = k;
+                                let now = above(&s, page, item);
+                                assert!(now.is_none() || now == before, "{card:?}, page {page}, {label}, choice {k:?}");
+                            }
+                            s.opts[i].wanted = was;
+                        }
+                        Item::RayTracing => {
+                            trace_rays(&mut s, !rays);
+                            assert_eq!(above(&s, page, item), before, "{card:?}, page {page}, {label}");
+                            trace_rays(&mut s, rays);
+                        }
+                        Item::Switch(at) => {
+                            let was = model::launch(&s);
+                            for k in 0..2 {
+                                let mut launch = was;
+                                launch.switches[usize::from(at)] = k;
+                                s.menu.launch = Some(launch);
+                                assert_eq!(above(&s, page, item), before, "{card:?}, page {page}, {label}, choice {k}");
+                            }
+                            s.menu.launch = Some(was);
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn rows_on(s: &State, page: usize) -> Vec<Item> {
+    placement::page(s, page).slots.iter().filter(|slot| slot.takes_focus()).map(|slot| slot.item).collect()
 }

@@ -40,7 +40,7 @@ Ce sont des lignes des autres pages, montrées une deuxième fois : un changemen
 | **Mode d'affichage** | Une fenêtre ou tout l'écran | [Affichage](f10-display.fr.md) |
 | **Résolution** | La taille de l'image envoyée à l'écran | [Affichage](f10-display.fr.md) |
 | **Limite d'images par seconde** | Le nombre d'images affichées à ne pas dépasser | [Graphismes](f10-graphics.fr.md#images-par-seconde-et-latence) |
-| **La limite porte sur** | Les images affichées ou les images rendues. Montrée dès qu'une limite est choisie, ou pendant la génération | [Graphismes](f10-graphics.fr.md#images-par-seconde-et-latence) |
+| **La limite porte sur** | Les images affichées ou les images rendues | [Graphismes](f10-graphics.fr.md#images-par-seconde-et-latence) |
 | **Mise à l'échelle** | Moins de pixels à dessiner, puis une image reconstruite : le plus gros gain d'images par seconde | [Graphismes](f10-graphics.fr.md#mise-à-léchelle) |
 | **Mode de mise à l'échelle** | Plus bas : plus rapide, image plus douce | [Graphismes](f10-graphics.fr.md#mise-à-léchelle) |
 | **Génération d'images** | Ajoute des images entre celles que dessine le jeu | [Graphismes](f10-graphics.fr.md#images-par-seconde-et-latence) |

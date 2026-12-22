@@ -42,7 +42,7 @@ pub(in crate::settings::menu) fn visible(s: &State, item: Item) -> bool {
             rt_off_light_visible(launch(s).rt_off, coroq_gpu::raytracing::structures::device_tier())
         }
         Item::FgAuto => generates(s),
-        Item::CapFrames => (limited(s) || generates(s)) && coroq_gpu::submission::frame::cap_frames_offered(),
+        Item::CapFrames => (frame_generation_offered() || limited(s)) && coroq_gpu::submission::frame::cap_frames_offered(),
         Item::DlssRr => reconstruction(s),
         Item::AntiLag => {
             !low_latency::one_row()

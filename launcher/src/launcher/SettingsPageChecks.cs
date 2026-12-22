@@ -268,28 +268,54 @@ internal sealed partial class Shell {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("settingsPage, limit: " + what); };
         const string limit = "frame_rate", counts = CapFrames.Field;
         var rates = GraphicsSettings.MenuFrameRates;
+        var shell = SettingsWindow(home,"en");
+        Func<string,string> under = page => shell.RowsShown(page).SkipWhile(id => id != limit).Skip(1).First();
         foreach (string page in new[]{MenuMap.Quick,"graphics"}) {
-            var shell = SettingsWindow(home,"en");
-            shell.demoGraphics.FrameGeneration = "off";
-            shell.RowsShown(page);
-            Func<string> under = () => shell.pane.Parts.SelectMany(p => p.Models).SkipWhile(m => m.Id != limit).Skip(1).First().Id;
-            for (int i = 0; i < rates.Length; i++) {
+            foreach (string generation in new[]{"off","2x"}) for (int i = 0; i < rates.Length; i++) {
+                shell.demoGraphics.FrameGeneration = generation;
                 shell.RowChoose(limit,i);
-                need(shell.demoGraphics.MenuFrameRate == rates[i] && (under() == counts) == CapFrames.Limited(rates[i]) && shell.pane.Rows.ContainsKey(counts) == CapFrames.Limited(rates[i]),
-                    page + ": the limit " + (rates[i] ?? "of the game") + ", then " + under());
+                need(shell.demoGraphics.MenuFrameRate == rates[i] && under(page) == counts,page + ", generation " + generation + ": the limit " + (rates[i] ?? "of the game") + ", then " + under(page));
             }
             shell.RowChoose(limit,Array.IndexOf(rates,"60"));
             shell.RowChoose(counts,1);
             need(shell.demoGraphics.CapFramesCounted == GraphicsSettings.CapFramesWords[1] && shell.demoGraphics.MenuFrameRate == "60",page + ": the rendered frames counted, at 60");
             shell.RowChoose(counts,0);
             need(CapFrames.Displayed(shell.demoGraphics),page + ": the displayed frames again");
-            shell.RowChoose(limit,Array.IndexOf(rates,"0"));
-            need(!shell.pane.Rows.ContainsKey(counts),page + ": no limit and no generated frames, nothing to count");
-            shell.demoGraphics.FrameGeneration = "2x";
-            shell.RowsShown(page);
-            need(under() == counts,page + ": with generated frames it stays, whatever the limit");
         }
-        Console.WriteLine("settingsPage: limit: what it counts is chosen right under it, in the quick settings and in the graphics, as soon as there is a limit or generated frames");
+        Console.WriteLine("settingsPage: limit: what it counts is chosen right under it, in the quick settings and in the graphics, whatever the limit and with frame generation off or on");
+    }
+
+    internal static void SettingsStillChecks(string home) {
+        UiContext();
+        bool still = Motion.Still;
+        Motion.Still = true;
+        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("settingsPage, still rows: " + what); };
+        var shell = KitWindow(home,"en");
+        int clicks = 0;
+        try {
+            foreach (string card in new[]{"RTX 4070","RX 9070 XT"}) foreach (string page in new[]{MenuMap.Quick,"graphics"}) {
+                shell.hardware = MappedCards.First(c => c.Key == card).Value; shell.demoCapabilities = card == "RX 9070 XT" ? RegenerationCapabilities() : null;
+                var start = GraphicsSettings.Defaults(); start.Upscaler = "off"; start.FrameGeneration = "off"; start.RayTracingMode = "off";
+                shell.demoGraphics = start;
+                shell.current = shell.prefs.library[0]; shell.detailsTab = "settings"; shell.settingPage = page; shell.settingFolds.Clear();
+                shell.page = "details"; shell.RenderPage(false); Settle();
+                Func<string,double> top = id => shell.pane.Rows[id].View.Host.TranslatePoint(new Point(),shell.pane.List).Y;
+                foreach (string id in shell.pane.Rows.Keys.ToList()) {
+                    ShownRow row;
+                    if (!shell.pane.Rows.TryGetValue(id,out row) || !row.Now.Free || row.Now.Pick == null) continue;
+                    for (int i = row.Now.Labels.Length - 1; i >= 0; i--) {
+                        if (row.Now.At == i || WhyNot(row.Now.Off,i) != null) continue;
+                        double before = top(id);
+                        shell.ChooseDrawn(row,i); Settle();
+                        clicks++;
+                        need(shell.pane.Rows.ContainsKey(id) && Math.Abs(top(id) - before) < 0.5,card + ", " + page + ": " + id + " set to " + row.Now.Labels[i] + " leaves the row where it was");
+                        row = shell.pane.Rows[id];
+                        if (row.Now.Labels.Length > 12) i = Math.Min(i,row.Now.Labels.Length / 2);
+                    }
+                }
+            }
+        } finally { shell.Close(); Motion.Still = still; }
+        Console.WriteLine("settingsPage: still rows: " + clicks + " choices in the quick settings and in the graphics, none moves the row it is made on");
     }
 
     internal static void SettingsKeyChecks(string home) {

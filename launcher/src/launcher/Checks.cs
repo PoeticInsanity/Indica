@@ -4868,6 +4868,7 @@ internal static class Checks {
                 Shell.SettingsHeldChecks(root);
                 Shell.SettingsDevicesChecks(root);
                 Shell.SettingsLimitChecks(home);
+                Shell.SettingsStillChecks(home);
                 Shell.SettingsKeyChecks(home);
                 break;
             case "presetProfiles":
