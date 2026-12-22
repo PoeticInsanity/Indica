@@ -798,7 +798,6 @@
   "primaryMonitor": "Hauptbildschirm",
   "displayTearing": "Tearing zulassen",
   "displayTearingHint": "Aus: synchronisiert auch generierte Bilder mit dem Bildschirm. Ein: ermöglicht eine variable Bildwiederholrate (VRR).",
-  "nativeSize": "Nativ ({0})",
   "displayDetails": "{0} Hz, Skalierung {1} %, {2}",
   "aliasShareWarn": "Ab 16 GB kann „{0}“ nachts orangefarbene Punkte hinterlassen: {1} genügt.",
   "journalShort": "Protokoll",

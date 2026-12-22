@@ -7,7 +7,7 @@ use crate::framewarp;
 use crate::modules::input::gameinput::{Charge, Link, PadStatus, pad_status};
 use crate::modules::media::audio_start;
 use crate::settings::switches::SWITCHES;
-use crate::settings::{Opt, State, retail_caps};
+use crate::settings::{Opt, State, output_unchosen, retail_caps};
 use coroq_game::settings::Target;
 use coroq_gpu::device::console::{self, Console};
 use coroq_gpu::memory::card_budget::{self, small_profile};
@@ -413,7 +413,7 @@ fn pad_words(status: PadStatus) -> String {
 
 fn shape(s: &State, shape: Shape) -> String {
     let series_s = console::current() == Console::SeriesS;
-    let (size, pool) = match display::output_for(shape) {
+    let (size, pool) = match display::output_of(&display::next(), shape) {
         Output::Wide { stage, scene } => {
             let layout = match display::next_wide_ui() {
                 WideUi::Centred => coroq_game::output::plan_centred_pool(stage, scene),
@@ -426,7 +426,7 @@ fn shape(s: &State, shape: Shape) -> String {
             (size, coroq_game::output::size_pool(coroq_game::output::legacy_ui(series_s, size), size))
         }
         Output::Default => {
-            let size = chosen_output(s).unwrap_or_else(|| coroq_game::output::console_output(series_s));
+            let size = chosen_output(s).unwrap_or_else(|| output_unchosen(series_s, display::next_monitor()));
             let stock = || coroq_game::output::stock(series_s).pool;
             (size, coroq_game::output::plan_ui_pool(series_s, size).map_or_else(stock, |l| l.pool))
         }

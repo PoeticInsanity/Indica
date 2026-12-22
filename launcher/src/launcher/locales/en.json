@@ -798,7 +798,6 @@
   "primaryMonitor": "primary",
   "displayTearing": "Allow tearing",
   "displayTearingHint": "Turn off to sync frames to the display, including generated frames. Turn on to allow variable refresh rate (VRR).",
-  "nativeSize": "Native ({0})",
   "displayDetails": "{0} Hz, scale {1}%, {2}",
   "aliasShareWarn": "With 16 GB or more, “{0}” can leave orange dots at night: {1} is enough.",
   "journalShort": "Log",

@@ -6,11 +6,13 @@ use std::time::{Duration, Instant};
 
 use coroq_game::settings::PLAYER_OPTIONS;
 use coroq_gpu::overlay::adapter;
+use coroq_gpu::presentation::display;
 use coroq_gpu::presentation::framegen::offer::Tier;
 use coroq_gpu::presentation::upscale::dlss;
 use serde_json::{Map, Value, json};
 
 use super::super::{Pick, State, editor, graphics, graphics_live};
+use super::model::sizes::output_of;
 use super::model::{self, Item, card, choices, tell, tr};
 use super::pick::{self, put_field};
 use super::placement::{self, contract, words};
@@ -59,19 +61,19 @@ pub(super) struct Machine {
 }
 
 fn machine(s: &State, now: &Fields) -> Machine {
-    use coroq_gpu::device::console::{self, Console};
     use coroq_gpu::raytracing::structures::{Standing, standing};
     let (name, mib) = adapter::card().unwrap_or_default();
     let latency = model::option(s, "reflex").map(|i| Item::Setting(i)).filter(|&item| model::visible(s, item));
+    let series_s = model::sizes::series_s(s);
     Machine {
         card: card::tier(),
         name,
         gib: whole_gib(mib),
-        lines: dlss::output_size()[1],
+        lines: output_of(now, display::next_monitor(), series_s).pixels[1],
         generates: model::option(s, "frame_generation").is_some_and(|i| model::reason(s, Item::Setting(i)).is_none()),
         traces: !matches!(standing(), Standing::BelowTier11(_)),
         xess: dlss::not_offered(3).is_none(),
-        console: if console::current() == Console::SeriesS { "series-s" } else { "series-x" },
+        console: if series_s { "series-s" } else { "series-x" },
         latency: latency.map(|item| model::label(s, item)),
         recommended: now.get("recommended").and_then(Value::as_object).cloned().unwrap_or_default(),
     }

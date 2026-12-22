@@ -1020,6 +1020,7 @@
   "menu.shape.32_9": "32:9",
   "menu.shape.help": "Più largo mostra di più ai lati. Schermo segue il monitor.",
   "menu.shape.status": "Render a {0}, interfaccia {1} MB",
+  "menu.size.native": "Nativa ({0})",
   "menu.taa.required": "Richiesto da DLSS o FSR.",
   "menu.wide_ui": "Interfaccia ultrawide",
   "menu.wide_ui.edges": "Bordi dello schermo",

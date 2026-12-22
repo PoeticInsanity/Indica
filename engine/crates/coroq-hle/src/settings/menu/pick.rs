@@ -5,6 +5,7 @@ use std::io;
 use std::path::Path;
 use std::time::Instant;
 
+use coroq_game::settings::Target;
 use serde_json::{Map, Value, json};
 
 use super::super::bindings::{Bindings, Context};
@@ -14,6 +15,7 @@ use super::super::{Opt, Pick, State, editor, graphics, graphics_live, lang, prof
 use super::model::choices::{self, CHANNELS, Entry, LATENCIES, PANEL_SCALES, ULTRA_QUALITY, VOLUME_STEP};
 use super::model::input_rows::{self, InputRow};
 use super::model::sharpening::{self, Filter};
+use super::model::sizes::{Size, Way};
 use super::model::{self, Item, card, tell, timing};
 use super::placement::{self, DISPLAY, GRAPHICS};
 use super::refused;
@@ -84,11 +86,36 @@ fn one(s: &State, i: usize, to: Pick) -> Change {
 fn of_setting(s: &State, i: usize, entry: Entry) -> Change {
     match entry {
         Entry::Choice(k) => one(s, i, Some(k)),
+        Entry::Size(size) => of_size(i, size),
         Entry::UltraQuality => {
             let picks = [place(s, "render_scale", ULTRA_QUALITY), place(s, "upscaler_mode", "custom")];
             Change { picks: picks.into_iter().flatten().collect(), fields: Vec::new() }
         }
     }
+}
+
+fn output(size: Option<[u32; 2]>, lines: Option<u32>) -> [(String, Option<Value>); 3] {
+    let field = |key: &str, value: Option<u32>| (format!("display.{key}"), value.map(|v| json!(v)));
+    [field("width", size.map(|[w, _]| w)), field("height", size.map(|[_, h]| h)), field("lines", lines)]
+}
+
+pub(super) fn of_size(i: usize, size: Size) -> Change {
+    let chosen = display::size_chosen().then_some(size.pixels);
+    let (picks, lines) = match size.way {
+        Way::Listed(k) => (vec![(i, Some(k))], None),
+        Way::Lines(lines) => (Vec::new(), Some(lines)),
+        Way::Screen => (Vec::new(), None),
+        Way::Kept => return Change::default(),
+    };
+    let mut fields = output(chosen, lines).to_vec();
+    if chosen.is_none() {
+        fields.retain(|(_, value)| value.is_some());
+    }
+    Change { picks, fields }
+}
+
+pub(super) fn size_put_back(i: usize, to: Pick, size: Option<[u32; 2]>, lines: Option<u32>) -> Change {
+    Change { picks: vec![(i, to)], fields: output(size, lines).to_vec() }
 }
 
 fn of_sharpening(s: &State, k: usize) -> Option<Change> {
@@ -506,6 +533,7 @@ fn default_pick(s: &State, i: usize) -> Pick {
 
 fn default_of(s: &State, item: Item) -> Option<Change> {
     match item {
+        Item::Setting(i) if matches!(s.opts[i].def.target, Target::OutputSize { .. }) => Some(size_put_back(i, None, None, None)),
         Item::Setting(i) => Some(one(s, i, default_pick(s, i))),
         Item::Language => Some(Change::field("language", json!(lang::Choice::System.name()))),
         Item::Console => Some(Change::field("console_request", Value::Null)),

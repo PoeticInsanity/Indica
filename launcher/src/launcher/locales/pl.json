@@ -798,7 +798,6 @@
   "primaryMonitor": "główny",
   "displayTearing": "Zezwól na rozrywanie obrazu",
   "displayTearingHint": "Wyłącz, aby zsynchronizować z ekranem także generowane klatki. Włącz, aby użyć zmiennej częstotliwości odświeżania (VRR).",
-  "nativeSize": "Natywna ({0})",
   "displayDetails": "{0} Hz, skala {1}%, {2}",
   "aliasShareWarn": "Przy 16 GB lub więcej „{0}” może powodować pomarańczowe kropki nocą. Wystarczy {1}.",
   "journalShort": "Dziennik",

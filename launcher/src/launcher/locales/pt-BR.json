@@ -798,7 +798,6 @@
   "primaryMonitor": "principal",
   "displayTearing": "Permitir tearing",
   "displayTearingHint": "Desative para sincronizar os quadros com a tela, inclusive os gerados. Ative para permitir a taxa de atualização variável (VRR).",
-  "nativeSize": "Nativa ({0})",
   "displayDetails": "{0} Hz, escala {1}%, {2}",
   "aliasShareWarn": "Com 16 GB ou mais, “{0}” pode deixar pontos laranja à noite: {1} é suficiente.",
   "journalShort": "Registro",

@@ -798,7 +798,6 @@
   "primaryMonitor": "主屏",
   "displayTearing": "允许画面撕裂",
   "displayTearingHint": "关闭后，所有帧（包括生成帧）都与显示器同步。开启后允许可变刷新率 (VRR)。",
-  "nativeSize": "原生（{0}）",
   "displayDetails": "{0} Hz，缩放 {1}%，{2}",
   "aliasShareWarn": "显存达到 16 GB 时，“{0}”可能导致夜间出现橙色亮点，用 {1} 即可。",
   "journalShort": "日志",

@@ -68,10 +68,10 @@ internal sealed partial class Shell {
         int[] now = plan.Selected || shaped && !wideLines ? plan.Size : wideLines ? OutputShapes.WideAt(stage,OutputShapes.LinesOf(g) ?? OutputShapes.UnchosenLines(mh) ?? stage[1]) : OutputShapes.Parse(g.Resolution) ?? own;
         if (!sizes.Any(z => z.SequenceEqual(now))) add(now,SizeText(now),null,null);
         var order = Enumerable.Range(0,sizes.Count).OrderBy(i => (long)sizes[i][0] * sizes[i][1]).ToArray();
-        row.Drops(order.Select(i => sizes[i][0] == mw && sizes[i][1] == mh ? T("nativeSize",names[i]) : names[i]).ToArray(),
+        row.Drops(order.Select(i => sizes[i][0] == mw && sizes[i][1] == mh ? GameMenu.Format(M("menu.size.native"),names[i]) : names[i]).ToArray(),
             Array.FindIndex(order,i => sizes[i].SequenceEqual(now)),i => { var pick = picks[order[i]]; if (pick == null) return; pick(); SaveGraphics(g); }).Without(order.Select(i => off[i]).ToArray());
-        row.Set = plan.Selected || g.Resolution != null || wideLines && OutputShapes.LinesOf(g).HasValue;
-        row.Clear = delegate { OutputShapes.ChooseResolution(g,null,stage,null); SaveGraphics(g); };
+        row.Set = OutputShapes.Chosen(g);
+        row.Clear = delegate { OutputShapes.ChooseNone(g); SaveGraphics(g); };
         row.Fact(M("panel.large_figure.rendered"),SizeText(OutputShapes.RenderOf(plan.Scene,g,console)),true).Fact(M("panel.large_figure.displayed"),SizeText(now));
         if (n.Screen != null) row.Note(T("displayDetails",n.Screen.Refresh,n.Screen.Dpi * 100 / 96,n.Screen.Aspect));
         if (OutputShapes.ScreenHelp(console,n.Shape,mw,mh,plan)) row.Note(T("screenShapeHelp",mw + " × " + mh));
