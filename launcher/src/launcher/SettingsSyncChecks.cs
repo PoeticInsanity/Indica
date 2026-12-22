@@ -269,6 +269,7 @@ internal sealed partial class Shell {
         SyncHeldFileChecks(root);
         SyncCutFileChecks(home);
         SyncApartChecks(root);
+        SettingsReplayChecks(home);
         Console.WriteLine(SyncSuite + ": each writer of overlay.toml waits for the game's; graphics.json held, refused or damaged loses nothing");
     }
 }

@@ -139,7 +139,8 @@ internal sealed partial class GraphicsSettings {
 }
 
 internal sealed partial class Shell {
-    bool SwitchShown(SwitchKey s) { return demo || CardHas(s); }
+    bool cardOnly;
+    bool SwitchShown(SwitchKey s) { return demo && !cardOnly || CardHas(s); }
     bool CardHas(SwitchKey s) {
         var gpu = hardware == null ? null : hardware.Preferred;
         switch (s.Card) {

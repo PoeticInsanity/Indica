@@ -144,10 +144,10 @@ internal static partial class GameMenu {
     static readonly int[] Classic = {0x0D,0x08,0x12D,0x115,0x110,0x112,0x12C,0x12E,0x121,0x123,0x09,0x1B,0x26,0x28,0x25,0x27,
         0x111,0x11F,0x11E,0x120,0x117,0x125,0x124,0x126};
     static int DefaultKey(int i,int slot) { return Place(Defaults[i][slot]); }
+    internal static Func<int,int> KeyOnThisKeyboard = scan => (int)(MapVirtualKeyW((uint)scan,1) & 0xFF);
     static int Place(int d) {
         if (d < 0x100) return d;
-        int scan = d - 0x100;
-        int vk = (int)(MapVirtualKeyW((uint)scan,1) & 0xFF);
+        int scan = d - 0x100, vk = KeyOnThisKeyboard(scan);
         if (vk != 0 && KeyName(vk) != null) return vk;
         char c; return Qwerty.TryGetValue(scan,out c) ? c : 0;
     }
