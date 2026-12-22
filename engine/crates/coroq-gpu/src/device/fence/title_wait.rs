@@ -221,5 +221,8 @@ unsafe fn serve_with(
     let Some(access) = &fence.address_wait else {
         return Ended::Refused;
     };
-    SLEEPERS.wait(&fence.value, access, target, limits, boundary)
+    let chained = crate::diag::frame_chain::mark();
+    let ended = SLEEPERS.wait(&fence.value, access, target, limits, boundary);
+    crate::diag::frame_chain::waited(chained, fence as *const _ as u64);
+    ended
 }

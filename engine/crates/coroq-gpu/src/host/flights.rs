@@ -313,6 +313,7 @@ pub(crate) fn late_signal(fence: crate::device::object::This, value: u64) -> boo
     LATE_STATS[14].fetch_add(1, Ordering::Relaxed);
     drop(line);
     LINE_MOVED.notify_one();
+    crate::diag::frame_chain::wakes(crate::diag::frame_chain::key::RELAYED);
     RELAY_MOVED.notify_one();
     true
 }
@@ -441,6 +442,7 @@ pub(super) fn relay_wait(why: usize, done: impl Fn(&Line) -> bool) {
     let was_working = working(false);
     let zone = crate::diag::submit_zones::enter_inner_zone(crate::diag::submit_zones::Kind::Landings);
     let waiting = std::time::Instant::now();
+    let chained = crate::diag::frame_chain::mark();
     let noted = crate::diag::stall::doing(crate::diag::stall::Doing::LineWait, why as u64);
     while !done(&line) {
         if super::fence_state::lost() {
@@ -451,6 +453,7 @@ pub(super) fn relay_wait(why: usize, done: impl Fn(&Line) -> bool) {
     }
     drop(noted);
     drop(line);
+    crate::diag::frame_chain::waited(chained, crate::diag::frame_chain::key::LANDED);
     drop(zone);
     stood(waiting);
     working(was_working);

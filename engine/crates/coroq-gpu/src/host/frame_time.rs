@@ -101,8 +101,22 @@ impl Split {
         let at = (first / 2) as usize;
         sends.truncate(at);
         sends.resize(at, Sent::default());
-        sends.push(Sent { counter: counter(), origin });
+        let now = counter();
+        sends.push(Sent { counter: now, origin });
+        crate::diag::frame_chain::sent(now);
         crate::host::create_times::submitting_thread();
+    }
+
+    fn tell_chain(&self, queue: usize, place: usize, ticks: &[u64]) {
+        let Some(calibration) = self.calibration else {
+            return;
+        };
+        for (sent, call) in self.sends[queue][place].iter().zip(ticks.chunks_exact(2)) {
+            if sent.counter != 0 {
+                let [from, to] = [call[0], call[1]].map(|t| calibration.counter_at(t));
+                crate::diag::frame_chain::card(queue, sent.origin, sent.counter, from, to);
+            }
+        }
     }
 
     fn converted(&mut self, queue: usize, place: usize) -> &[(Option<u64>, Origin)] {
@@ -467,6 +481,12 @@ impl Host {
                 stamped.read(place, sent.count, read);
                 if let Some(meter) = overlap {
                     meter.read(sent.frame, queue, read);
+                }
+                if sent.whole
+                    && crate::diag::frame_chain::on()
+                    && let Some(split) = split.as_ref()
+                {
+                    split.tell_chain(queue, place, read);
                 }
                 let sends = split.as_mut().map_or(&[][..], |split| split.converted(queue, place));
                 frames.read(queue, sent.frame, sent.whole, read.as_slice(), longest, sends);

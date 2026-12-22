@@ -605,6 +605,7 @@ extern "system" fn phase_invoke(phase: usize) -> u64 {
     let id = unsafe { ((phase + PHASE_ID.load(Ordering::Relaxed)) as *const u32).read_unaligned() };
     let names = PHASE_NAMES.get().and_then(|names| names.get(id as usize)).copied();
     let _zone = coroq_telemetry::Zone::named(names.map_or("title records a phase", |n| n.1));
+    let _chained = coroq_hle::diag::frame_chain::phase(id, 0);
     let before = coroq_hle::diag::card_time::name_guest_phase(names.map(|n| n.0));
     let around = coroq_hle::dispatch_overlap::in_skinning(id == SKINNING_PHASE.load(Ordering::Relaxed));
     let result = original(phase);
@@ -615,7 +616,7 @@ extern "system" fn phase_invoke(phase: usize) -> u64 {
 
 pub fn render_phases(blake3_hex: &str, base: usize) {
     let named = coroq_telemetry::ON || coroq_hle::diag::card_time::profile_on() || coroq_hle::diag::gpu_markers::on();
-    if !coroq_hle::dispatch_overlap::follows_skinning() && !named {
+    if !coroq_hle::dispatch_overlap::follows_skinning() && !named && !coroq_hle::diag::frame_chain::on() {
         return;
     }
     const WITHOUT: &str = "the zones of the card's time are not grouped by the title's phases, and an Intel card runs \
@@ -626,6 +627,7 @@ pub fn render_phases(blake3_hex: &str, base: usize) {
     };
     PHASE_ID.store(phases.id, Ordering::Relaxed);
     SKINNING_PHASE.store(phases.skinning, Ordering::Relaxed);
+    coroq_hle::diag::frame_chain::phase_names(phases.names);
     let _ = PHASE_NAMES.set(
         (0..256u32)
             .map(|id| -> (&'static str, &'static str) {
@@ -672,13 +674,19 @@ pub fn render_phases_create(blake3_hex: &str, base: usize) {
 static INGAME_TICK: AtomicUsize = AtomicUsize::new(0);
 
 extern "system" fn ingame_ticking(state: usize) -> usize {
+    use coroq_hle::diag::frame_chain::{self, Kind};
     let original: extern "system" fn(usize) -> usize = unsafe { std::mem::transmute(INGAME_TICK.load(Ordering::Acquire)) };
+    let held = frame_chain::span(Kind::Held);
     coroq_hle::frame_lead::at_tick();
     coroq_hle::antilag::before_input();
     coroq_hle::reflex::tick_begin();
     coroq_hle::modules::input::gameinput::fresh::before_tick();
     coroq_hle::modules::input::gameinput::native::at_tick();
+    drop(held);
+    let update = frame_chain::span(Kind::Update);
     let result = original(state);
+    drop(update);
+    frame_chain::updated();
     coroq_hle::reflex::tick_end();
     coroq_hle::modules::storage::dstorage::simulation_ended();
     result

@@ -1,0 +1,430 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use super::solve::Piece;
+use super::*;
+
+const HZ: i64 = 1_000_000;
+
+#[derive(Default)]
+struct Film {
+    threads: Vec<(Role, Vec<Event>)>,
+}
+
+impl Film {
+    fn thread(&mut self, role: Role) -> usize {
+        self.threads.push((role, Vec::new()));
+        self.threads.len() - 1
+    }
+
+    fn put(&mut self, n: usize, what: What, name: Name, [from, to]: [i64; 2], key: u64) {
+        self.threads[n].1.push(Event { what, name, from, to, key });
+    }
+
+    fn ran(&mut self, n: usize, name: Name, at: [i64; 2]) {
+        self.put(n, What::Ran, name, at, 0);
+    }
+
+    fn waited(&mut self, n: usize, at: [i64; 2], key: u64) {
+        self.put(n, What::Waited, Name::default(), at, key);
+    }
+
+    fn woke(&mut self, n: usize, at: i64, key: u64) {
+        self.put(n, What::Woke, Name::default(), [at, at], key);
+    }
+
+    fn sent(&mut self, n: usize, sent: i64, at: [i64; 2]) {
+        self.put(n, What::Sent, Name::default(), [sent, sent], 0);
+        self.put(n, What::Card, Name::card(Origin::Title, 0), at, sent as u64);
+    }
+
+    fn record(&self) -> Record {
+        Record::of(Reach::of(HZ), self.threads.iter().map(|(role, events)| (*role, events.as_slice())))
+    }
+
+    fn chain(&self, thread: usize, from: i64, to: i64) -> Vec<Piece> {
+        let pieces = self.record().chain(thread, from, to);
+        let mut at = to;
+        for piece in &pieces {
+            assert_eq!(piece.to, at);
+            assert!(piece.from < piece.to);
+            at = piece.from;
+        }
+        assert_eq!(at, from);
+        pieces
+    }
+}
+
+fn told(pieces: &[Piece]) -> Vec<(Name, i64)> {
+    pieces.iter().map(|p| (p.name, p.to - p.from)).collect()
+}
+
+fn of(kind: Kind) -> Name {
+    Name::of(kind)
+}
+
+fn by(kind: Kind, role: Role) -> Name {
+    Name::by(kind, role)
+}
+
+const WAKE: u64 = 0x40;
+const DONE: u64 = 0x80;
+const LISTS: u64 = 0xC0;
+
+fn wave(film: &mut Film, at: i64, phases: [i64; 3]) -> i64 {
+    let [render, first] = [0, 1];
+    film.ran(render, of(Kind::BeforeWave), [at, at + 1000]);
+    let mut ends = at + 1000;
+    for (k, took) in phases.into_iter().enumerate() {
+        let (n, key) = (first + k, 4 * k as u64);
+        film.woke(render, at + 1000, WAKE + key);
+        film.waited(n, [at - 200, at + 1020], WAKE + key);
+        film.ran(n, Name::phase(10 + k as u32, 0), [at + 1020, at + 1020 + took]);
+        film.woke(n, at + 1020 + took, DONE + key);
+        ends = ends.max(at + 1020 + took);
+    }
+    let mut from = at + 1000;
+    for (k, took) in phases.into_iter().enumerate() {
+        let ended = at + 1020 + took + 30;
+        if ended > from {
+            film.waited(render, [from, ended], DONE + 4 * k as u64);
+            from = ended;
+        }
+    }
+    film.ran(render, of(Kind::Wave), [at + 1000, ends + 30]);
+    film.ran(render, of(Kind::AfterWave), [ends + 30, ends + 530]);
+    ends + 530
+}
+
+fn film_of_a_wave(phases: [i64; 3]) -> Film {
+    let mut film = Film::default();
+    film.thread(Role::Render);
+    (0..3).for_each(|_| {
+        film.thread(Role::Recording);
+    });
+    film.thread(Role::Submitting);
+    let over = wave(&mut film, 0, phases);
+    film.woke(0, over, LISTS);
+    film.waited(4, [-5000, over + 15], LISTS);
+    film.ran(4, of(Kind::Present), [over + 15, over + 315]);
+    film
+}
+
+#[test]
+fn one_thread_alone_is_told_by_its_innermost_spans() {
+    let mut film = Film::default();
+    let n = film.thread(Role::Update);
+    film.ran(n, of(Kind::Join), [300, 400]);
+    film.ran(n, of(Kind::Update), [100, 700]);
+    film.ran(n, of(Kind::Present), [800, 1000]);
+    assert_eq!(
+        told(&film.chain(n, 0, 1000)),
+        [
+            (of(Kind::Present), 200),
+            (by(Kind::Rest, Role::Update), 100),
+            (of(Kind::Update), 300),
+            (of(Kind::Join), 100),
+            (of(Kind::Update), 200),
+            (by(Kind::Rest, Role::Update), 100),
+        ]
+    );
+}
+
+#[test]
+fn the_longest_phase_of_a_wave_is_on_the_chain_and_the_others_are_not() {
+    let film = film_of_a_wave([4000, 9000, 2000]);
+    let over = 1020 + 9000 + 530;
+    assert_eq!(
+        told(&film.chain(4, 0, over + 315)),
+        [
+            (of(Kind::Present), 300),
+            (by(Kind::WakeUp, Role::Submitting), 15),
+            (of(Kind::AfterWave), 500),
+            (by(Kind::WakeUp, Role::Render), 30),
+            (Name::phase(11, 0), 9000),
+            (by(Kind::WakeUp, Role::Recording), 20),
+            (of(Kind::BeforeWave), 1000),
+        ]
+    );
+}
+
+#[test]
+fn a_part_that_waited_for_another_gives_the_chain_to_it() {
+    let mut film = Film::default();
+    let (a, b) = (film.thread(Role::Recording), film.thread(Role::Recording));
+    film.ran(a, Name::phase(1, 1), [0, 5000]);
+    film.woke(a, 3000, key::LIGHTING);
+    film.woke(a, 5000, key::LIGHTING);
+    film.waited(b, [1000, 3010], key::LIGHTING);
+    film.ran(b, Name::phase(1, 3), [500, 9000]);
+    assert_eq!(
+        told(&film.chain(b, 0, 9000)),
+        [(Name::phase(1, 3), 5990), (by(Kind::WakeUp, Role::Recording), 10), (Name::phase(1, 1), 3000)]
+    );
+}
+
+#[test]
+fn a_wait_whose_cause_was_not_seen_is_told_and_the_thread_followed_on() {
+    let mut film = Film::default();
+    let n = film.thread(Role::Render);
+    film.ran(n, of(Kind::BeforeWave), [0, 1000]);
+    film.waited(n, [200, 700], WAKE);
+    assert_eq!(
+        told(&film.chain(n, 0, 1000)),
+        [(of(Kind::BeforeWave), 300), (by(Kind::NoCause, Role::Render), 500), (of(Kind::BeforeWave), 200)]
+    );
+}
+
+#[test]
+fn a_wake_given_before_the_wait_is_not_what_ended_it() {
+    let mut film = Film::default();
+    let (n, m) = (film.thread(Role::Render), film.thread(Role::Job));
+    film.woke(m, 100, WAKE);
+    film.ran(n, of(Kind::BeforeWave), [0, 1000]);
+    film.waited(n, [500, 540], WAKE);
+    assert_eq!(told(&film.chain(n, 0, 1000)), [(of(Kind::BeforeWave), 1000)]);
+    film.waited(n, [600, 900], WAKE);
+    assert_eq!(
+        told(&film.chain(n, 0, 1000)),
+        [(of(Kind::BeforeWave), 100), (by(Kind::NoCause, Role::Render), 300), (of(Kind::BeforeWave), 600)]
+    );
+}
+
+#[test]
+fn a_wait_for_the_clock_stays_on_its_thread() {
+    let mut film = Film::default();
+    let n = film.thread(Role::Submitting);
+    film.put(n, What::Waited, of(Kind::Pace), [100, 900], key::CLOCK);
+    film.ran(n, of(Kind::Present), [950, 1000]);
+    let paced = Name { id: Role::Submitting as u16, ..of(Kind::Pace) };
+    assert_eq!(
+        told(&film.chain(n, 0, 1000)),
+        [(of(Kind::Present), 50), (by(Kind::Rest, Role::Submitting), 50), (paced, 800), (by(Kind::Rest, Role::Submitting), 100)]
+    );
+}
+
+#[test]
+fn a_card_behind_its_sends_is_followed_from_batch_to_batch() {
+    let mut film = Film::default();
+    let n = film.thread(Role::Submitting);
+    film.sent(n, 100, [150, 4000]);
+    film.sent(n, 2000, [4005, 9000]);
+    film.waited(n, [2500, 9050], key::CARD);
+    film.ran(n, of(Kind::Present), [9050, 9100]);
+    film.ran(n, of(Kind::Submission), [0, 2400]);
+    let title = Name::card(Origin::Title, 0);
+    assert_eq!(
+        told(&film.chain(n, 0, 9100)),
+        [
+            (of(Kind::Present), 50),
+            (by(Kind::WakeUp, Role::Submitting), 50),
+            (title, 4995),
+            (of(Kind::CardGap), 5),
+            (title, 3850),
+            (of(Kind::ToCard), 50),
+            (of(Kind::Submission), 100),
+        ]
+    );
+}
+
+#[test]
+fn a_card_out_of_work_gives_the_chain_to_the_thread_that_sent_late() {
+    let mut film = Film::default();
+    let (n, m) = (film.thread(Role::Submitting), film.thread(Role::CardCalls));
+    film.sent(n, 100, [150, 1000]);
+    film.sent(m, 3000, [3100, 5000]);
+    film.ran(m, of(Kind::CardCalls), [500, 3000]);
+    film.waited(n, [200, 5010], key::CARD);
+    assert_eq!(
+        told(&film.chain(n, 0, 5010)),
+        [
+            (by(Kind::WakeUp, Role::Submitting), 10),
+            (Name::card(Origin::Title, 0), 1900),
+            (of(Kind::ToCard), 100),
+            (of(Kind::CardCalls), 2500),
+            (by(Kind::Rest, Role::CardCalls), 500),
+        ]
+    );
+}
+
+fn overlapping(update: i64, phase: i64, images: i64) -> Film {
+    const TICK: u64 = 0x100;
+    const READY: u64 = 0x140;
+    let mut film = Film::default();
+    let (main, render) = (film.thread(Role::Update), film.thread(Role::Render));
+    let (mut main_at, mut render_at) = (0, 0);
+    for _ in 0..images {
+        let built = main_at + update;
+        film.ran(main, of(Kind::Update), [main_at, built]);
+        film.woke(main, built, READY);
+        let begins = built.max(render_at) + 10;
+        film.waited(render, [render_at, begins], READY);
+        film.ran(render, of(Kind::BeforeWave), [begins, begins + 500]);
+        film.ran(render, Name::phase(1, 0), [begins + 500, begins + 500 + phase]);
+        film.ran(render, of(Kind::Present), [begins + 500 + phase, begins + 600 + phase]);
+        film.woke(render, begins, TICK);
+        film.waited(main, [built, built.max(begins) + 10], TICK);
+        render_at = begins + 600 + phase;
+        main_at = built.max(begins) + 10;
+    }
+    film
+}
+
+fn shares(film: &Film, thread: usize) -> Vec<(Name, i64, usize, usize)> {
+    let record = film.record();
+    let (n, edges) = window(&record, None, i64::MAX, HZ).unwrap();
+    assert_eq!(n, thread);
+    let images = edges.len() - 1;
+    let links = solve::links(&record.chain(n, edges[0], edges[images]), &edges);
+    assert_eq!(links.iter().map(|l| l.ticks).sum::<i64>(), edges[images] - edges[0]);
+    links.iter().map(|l| (l.name, l.ticks / images as i64, l.images, images)).collect()
+}
+
+#[test]
+fn of_two_images_at_once_the_thread_that_holds_the_rate_is_followed() {
+    let slow_render = shares(&overlapping(4000, 15_000, 20), 1);
+    assert_eq!(slow_render[0], (Name::phase(1, 0), 15_000, 19, 19));
+    assert!(slow_render.iter().all(|l| l.0 != of(Kind::Update)));
+    let slow_update = shares(&overlapping(20_000, 9000, 20), 1);
+    assert_eq!(slow_update[0].0, of(Kind::Update));
+    assert_eq!(slow_update[0].2, 19);
+    assert!(slow_update[0].1 > 19_000);
+    let phase = slow_update.iter().find(|l| l.0 == Name::phase(1, 0)).unwrap();
+    assert_eq!((phase.1, phase.2), (9000 / 19, 1));
+}
+
+#[test]
+fn a_link_counts_once_in_each_image_it_touches() {
+    let name = of(Kind::Update);
+    let other = of(Kind::Present);
+    let pieces = [
+        Piece { from: 250, to: 300, name },
+        Piece { from: 230, to: 250, name: other },
+        Piece { from: 90, to: 230, name },
+        Piece { from: 60, to: 90, name: other },
+        Piece { from: 0, to: 60, name },
+    ];
+    let links = solve::links(&pieces, &[0, 100, 200, 300]);
+    assert_eq!(links.iter().map(|l| (l.name, l.ticks, l.images)).collect::<Vec<_>>(), [(name, 250, 3), (other, 50, 2)]);
+}
+
+#[test]
+fn windows_follow_one_another_without_a_hole_and_start_anew_after_a_pause() {
+    let film = overlapping(4000, 15_000, 20);
+    let record = film.record();
+    let all = record.presents(None, i64::MAX);
+    let (_, first) = window(&record, None, all[9].0, HZ).unwrap();
+    let (_, second) = window(&record, first.last().copied(), i64::MAX, HZ).unwrap();
+    assert_eq!((first.len(), second.len()), (10, 11));
+    assert_eq!(first.last(), second.first());
+    let (_, after) = window(&record, Some(all[0].0 - 2 * HZ), i64::MAX, HZ).unwrap();
+    assert_eq!(after[0], all[0].0);
+    assert!(window(&record, Some(all[19].0), i64::MAX, HZ).is_none());
+}
+
+#[test]
+fn a_mean_image_is_told_from_the_start_of_its_update() {
+    let mut film = Film::default();
+    let (main, render, submits) = (film.thread(Role::Update), film.thread(Role::Render), film.thread(Role::Submitting));
+    for k in 0..4 {
+        let t = k * 20_000;
+        film.ran(main, of(Kind::Update), [t, t + 5000]);
+        film.ran(render, of(Kind::BeforeWave), [t + 6000, t + 7000]);
+        film.ran(render, of(Kind::Wave), [t + 7000, t + 22_000]);
+        film.ran(render, of(Kind::AfterWave), [t + 22_000, t + 22_500]);
+        film.ran(submits, of(Kind::Submission), [t + 9000, t + 9500]);
+        film.ran(submits, of(Kind::Submission), [t + 22_600, t + 23_000]);
+        film.sent(submits, t + 9400, [t + 9600, t + 15_000]);
+        film.sent(submits, t + 22_900, [t + 23_100, t + 28_000]);
+        film.ran(submits, of(Kind::Present), [t + 23_100, t + 23_500]);
+    }
+    let record = film.record();
+    let (_, edges) = window(&record, None, i64::MAX, HZ).unwrap();
+    let shape = record.shape(edges[0], edges[3]);
+    assert_eq!(shape.images, 3);
+    assert_eq!(shape.sums.map(|s| s / 3), [5000, 6000, 7000, 22_000, 22_500, 9000, 23_000, 9600, 28_000, 23_100, 23_500]);
+    let line = shape_line(&shape, &edges, HZ).unwrap();
+    assert!(line.contains("one every 20.00, 1.40 at once"), "{line}");
+    assert!(shape_line(&Shape::default(), &edges, HZ).is_none());
+}
+
+#[test]
+fn the_line_tells_each_link_its_time_and_its_share() {
+    let links = [
+        Link { name: Name::phase(1, 0), ticks: 36_000, images: 2 },
+        Link { name: Name::phase(11, 6), ticks: 3000, images: 1 },
+        Link { name: by(Kind::WakeUp, Role::Render), ticks: 1000, images: 2 },
+    ];
+    let line = chain_line(&links, &[0, 20_000, 40_000], HZ, 0, &[(1, "lighting")]);
+    assert!(
+        line.ends_with("phase 1 lighting 18.00 (100 %), phase 11 part 6 1.50 (50 %), waking the render thread 0.50 (100 %)"),
+        "{line}"
+    );
+    assert!(line.starts_with("frame chain: 20.00 ms an image over 2 images"));
+    let many: Vec<Link> = (0..SAID as u16 + 2).map(|id| Link { name: Name { id, ..Name::phase(0, 0) }, ticks: 2000, images: 1 }).collect();
+    assert!(chain_line(&many, &[0, 20_000], HZ, 3, &[]).ends_with(", 2 others 4.00; 3 events lost"));
+}
+
+#[test]
+fn the_switch_is_off_unless_it_is_asked_for() {
+    for off in [None, Some(""), Some("0"), Some("off"), Some(" no ")] {
+        assert!(asked(off.map(OsStr::new)).is_none(), "{off:?}");
+    }
+    for on in ["1", "on", "D:/chain.csv"] {
+        assert_eq!(asked(Some(OsStr::new(on))).unwrap(), on);
+    }
+}
+
+#[test]
+fn nothing_is_recorded_while_the_switch_is_off() {
+    if on() {
+        return;
+    }
+    assert_eq!(mark(), 0);
+    waited(mark(), WAKE);
+    wakes(WAKE);
+    phases_begin();
+    wave_opens([(1, 0)]);
+    wave_waited();
+    phases_end();
+    updated();
+    built();
+    drop(span(Kind::Update));
+    drop(phase(1, 0));
+    assert!(TRACK.get().is_none());
+}
+
+#[test]
+fn what_a_thread_does_is_recorded_as_it_happened() {
+    let track: &'static Track = Box::leak(Box::new(Track::new()));
+    std::thread::spawn(move || {
+        TRACK.set(Some(track));
+        WAVE.set(Wave { from: counter(), opened: 0, waited: 0 });
+        wave_opens([(1, 0), (11, 5)]);
+        wave_waited();
+        phases_end();
+        let from = counter();
+        std::thread::sleep(Duration::from_millis(1));
+        waited(from, WAKE);
+        waited(counter() + frequency(), WAKE);
+    })
+    .join()
+    .unwrap();
+    let mut seen = Vec::new();
+    track.take(|e| seen.push(e));
+    let kinds: Vec<(What, Name)> = seen.iter().map(|e| (e.what, e.name)).collect();
+    assert_eq!(
+        kinds,
+        [
+            (What::Ran, of(Kind::BeforeWave)),
+            (What::Queued, Name::phase(1, 0)),
+            (What::Queued, Name::phase(11, 5)),
+            (What::Ran, of(Kind::Wave)),
+            (What::Ran, of(Kind::AfterWave)),
+            (What::Waited, Name::default()),
+        ]
+    );
+    assert_eq!((seen[0].to, seen[3].to), (seen[3].from, seen[4].from));
+    assert!(seen[5].to - seen[5].from >= frequency() / 1000);
+    assert_eq!(track.role(), Role::Render);
+}

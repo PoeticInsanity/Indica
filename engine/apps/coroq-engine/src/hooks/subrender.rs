@@ -336,11 +336,13 @@ extern "system" fn ready_extra_threads(list: usize, b: usize, c: usize, d: usize
         coroq_loader::replay_for(live.added);
     });
     let original: extern "system" fn(usize, usize, usize, usize) -> u64 = unsafe { std::mem::transmute(RENDER_PHASES_ENTRY.load(Ordering::Acquire)) };
+    coroq_hle::diag::frame_chain::phases_begin();
     phases::before_phases(list);
     coroq_hle::platform::thread_policy::phase::run_phases_enter();
     let result = original(list, b, c, d);
     coroq_hle::platform::thread_policy::phase::run_phases_exit();
     phases::after_phases();
+    coroq_hle::diag::frame_chain::phases_end();
     result
 }
 

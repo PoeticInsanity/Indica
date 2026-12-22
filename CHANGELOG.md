@@ -53,6 +53,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   rendered picture, reduced eight times, is compared with the one before and the one after. The log says how much of a
   picture changes for that picture alone, `shots/flicker.csv` says it for each picture, and `shots/flicker` holds the
   worst ones beside their neighbours. Off by default.
+- **Engine and performance:** `COROQ_FRAME_CHAIN=1`, off by default, writes in the log every 5 seconds what the pictures
+  waited for: the game's update, each phase of the rendering, the submissions, the card or the pace, with its time and
+  the share of the pictures it held. With a path instead of 1, every event goes to that file too.
 
 ### Changed
 

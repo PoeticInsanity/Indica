@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 
 use coroq_game::mips::GuestCall;
 use coroq_game::subrender::PhaseQueue;
+use coroq_hle::diag::frame_chain;
 use schedule::{
     Ahead, CallSite, DURATION_SLOTS, HEAVY_US, Layout, MOST_SLOTS, Order, Phase, Queued,
     RAISE_FROM, Raise, Ring, Take, ThreadPriority, WRITE_DONE,
@@ -160,6 +161,8 @@ extern "system" fn run_task(task: usize, context: usize, async_context: usize) -
     {
         seat_thread(seat);
     }
+    let of = phase.filter(|_| frame_chain::on()).map(|p| (p.id, split::part_of(p.at)));
+    let chained = of.map(|(id, part)| frame_chain::phase(id, part.map_or(0, split::Part::number)));
     let running = phase.and_then(|p| split::begin(p.at));
     let part = running.as_ref().map(split::Running::part);
     let critical = match running.as_ref() {
@@ -180,6 +183,7 @@ extern "system" fn run_task(task: usize, context: usize, async_context: usize) -
     let result = (b.run_task)(task, context, async_context);
     let took = started.elapsed();
     let blocked = running.map_or(0, split::end);
+    drop(chained);
     if let Raise::From(_) = raised {
         put_back(raised);
     }
@@ -318,10 +322,24 @@ extern "system" fn wave_unlocked(mutex: usize) -> usize {
 extern "system" fn wave_waited(event: usize) -> usize {
     set_deferred_wakes();
     let wait = WAVE_WAIT.get().expect("the wave's wait is kept before its call is redirected");
-    wait(event)
+    let result = wait(event);
+    frame_chain::wave_waited();
+    result
+}
+
+unsafe fn tell_wave(b: &Bound) {
+    let ring = unsafe { b.ring() };
+    let tasks = (0..ring.count).map(|k| ring.task(k)).filter(|&task| task != 0);
+    frame_chain::wave_opens(tasks.filter_map(|task| {
+        let phase = unsafe { schedule::phase_of(task, &b.layout) }?;
+        Some((phase.id, split::part_of(phase.at).map_or(0, split::Part::number)))
+    }));
 }
 
 unsafe fn hand_out(b: &Bound, woken: usize) {
+    if frame_chain::on() {
+        unsafe { tell_wave(b) };
+    }
     WAVES.fetch_add(1, Ordering::Relaxed);
     let (ahead, pinned) = AHEAD.hand_out(woken, b.threads);
     if FAST_PICK.load(Ordering::Relaxed) {

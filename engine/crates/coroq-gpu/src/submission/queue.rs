@@ -717,6 +717,7 @@ extern "system" fn execute(this: This, count: u32, lists: *const This) {
         return;
     }
     let _timed = crate::diag::frame_waits::time_guest_call(crate::diag::frame_waits::GuestCall::Execute);
+    let _chained = crate::diag::frame_chain::span(crate::diag::frame_chain::Kind::Submission);
     let _spent = crate::host::execute_timed();
     crate::memory::census_paths::execute();
     let _ahead = crate::host::ahead::title_call();
@@ -1021,6 +1022,7 @@ extern "system" fn present(
     _parameters: *const u8,
 ) -> HRESULT {
     coroq_telemetry::title_thread_name("title: presents");
+    let _chained = crate::diag::frame_chain::span(crate::diag::frame_chain::Kind::Present);
     crate::host::ahead::observe(crate::host::ahead::Observe::Present);
     if crate::host::compute_queue::asynchronous() && !present_wait::ready(this) {
         tracing::error!("queues: present timed out behind a guest wait");

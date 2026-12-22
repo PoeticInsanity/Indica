@@ -6,6 +6,8 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering}
 use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
+use coroq_hle::diag::frame_chain::{self, key};
+
 use super::{Wait, switches};
 
 struct Light {
@@ -114,7 +116,7 @@ pub(super) fn past_46() {
         return;
     }
     locked(&LIGHT.0).past_46 = true;
-    LIGHT.1.notify_all();
+    lighting_moved();
 }
 
 pub(super) fn past_47() {
@@ -128,7 +130,7 @@ pub(super) fn past_47() {
     g.past_47 = true;
     drop(g);
     if missed_46 || switches().sync == Wait::Past47 {
-        LIGHT.1.notify_all();
+        lighting_moved();
     }
 }
 
@@ -143,7 +145,7 @@ pub(super) fn a_done() {
     g.past_47 = true;
     g.a_done = true;
     drop(g);
-    LIGHT.1.notify_all();
+    lighting_moved();
 }
 
 pub(super) fn a1_started() {
@@ -158,7 +160,7 @@ pub(super) fn a1_done() {
         return;
     }
     locked(&LIGHT.0).a1_done = true;
-    LIGHT.1.notify_all();
+    lighting_moved();
 }
 
 pub(super) fn b_done() {
@@ -170,18 +172,25 @@ pub(super) fn b_done() {
     let both = g.a_done;
     drop(g);
     if both && switches().sync == Wait::Full {
-        LIGHT.1.notify_all();
+        lighting_moved();
     }
+}
+
+fn lighting_moved() {
+    frame_chain::wakes(key::LIGHTING);
+    LIGHT.1.notify_all();
 }
 
 fn wait_light(ready: impl Fn(&Light) -> bool, profile: &AtomicU64) {
     let start = now_us();
+    let chained = frame_chain::mark();
     let mine = MY_EPOCH.with(Cell::get);
     let mut g = locked(&LIGHT.0);
     while g.epoch == mine && !ready(&g) {
         g = LIGHT.1.wait(g).unwrap_or_else(|e| e.into_inner());
     }
     drop(g);
+    frame_chain::waited(chained, key::LIGHTING);
     blocked(start, profile);
 }
 
@@ -217,6 +226,7 @@ fn wait_for_c_within(mode: Wait, unstarted: Duration) -> bool {
         return true;
     }
     let start = now_us();
+    let chained = frame_chain::mark();
     let mine = MY_EPOCH.with(Cell::get);
     let mut deadline = None;
     let mut timed_out = false;
@@ -245,6 +255,7 @@ fn wait_for_c_within(mode: Wait, unstarted: Duration) -> bool {
             unstarted,
         );
     }
+    frame_chain::waited(chained, key::LIGHTING);
     blocked(start, &PROFILE_C_WAIT_US);
     !timed_out
 }
@@ -290,6 +301,7 @@ pub(super) fn p11_signal() {
         return;
     }
     locked(&P11.0).1 = true;
+    frame_chain::wakes(key::PHASE_11);
     P11.1.notify_all();
 }
 
@@ -298,10 +310,13 @@ pub(super) fn p11_wait() {
         return;
     }
     let mine = P11_EPOCH.load(Ordering::Acquire);
+    let chained = frame_chain::mark();
     let mut g = locked(&P11.0);
     while g.0 == mine && !g.1 {
         g = P11.1.wait(g).unwrap_or_else(|e| e.into_inner());
     }
+    drop(g);
+    frame_chain::waited(chained, key::PHASE_11);
 }
 
 pub(super) struct Earlier {
@@ -358,6 +373,7 @@ impl Earlier {
     pub(super) fn ended(&self, phase: usize) {
         if self.take(&self.running, phase) {
             drop(locked(&self.lock));
+            frame_chain::wakes(key::PHASE_11);
             self.ended.notify_all();
         }
     }
@@ -367,11 +383,13 @@ impl Earlier {
             return true;
         }
         let start = now_us();
+        let chained = frame_chain::mark();
         let limit = self
             .ended
             .wait_timeout_while(locked(&self.lock), most, |()| self.running.load(Ordering::Acquire) != 0)
             .unwrap_or_else(|e| e.into_inner())
             .1;
+        frame_chain::waited(chained, key::PHASE_11);
         blocked(start, &PROFILE_P11_B_WAIT_US);
         !limit.timed_out()
     }

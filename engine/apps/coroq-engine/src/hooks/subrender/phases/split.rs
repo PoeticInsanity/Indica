@@ -124,6 +124,10 @@ impl Part {
             }
     }
 
+    pub(super) fn number(self) -> u8 {
+        self as u8 + 1
+    }
+
     pub(super) fn ready(self) -> bool {
         self != Self::P11B || (sync::p11_ready() && sync::P11_EARLIER.all_began())
     }

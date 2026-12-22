@@ -416,6 +416,7 @@ impl Host {
             *flying >= LATE_MOST
         };
         LATE_STATS[0].fetch_add(1, Ordering::Relaxed);
+        crate::diag::frame_chain::wakes(crate::diag::frame_chain::key::RELAYED);
         RELAY_MOVED.notify_one();
         crate::diag::submit_zones::to(crate::diag::submit_zones::SubmitZone::Most);
         if most {
@@ -682,6 +683,7 @@ impl Host {
         }
         LATE_STATS[0].fetch_add(1, Ordering::Relaxed);
         LINE_MOVED.notify_one();
+        crate::diag::frame_chain::wakes(crate::diag::frame_chain::key::RELAYED);
         RELAY_MOVED.notify_one();
         drop(submitted);
         (number, behind)
@@ -1312,6 +1314,7 @@ impl Host {
                 working(false);
                 #[cfg(feature = "diagnostics")]
                 let _waiting = crate::diag::submit_zones::enter_inner_zone(crate::diag::submit_zones::Kind::Landings);
+                let chained = crate::diag::frame_chain::mark();
                 let soon = card_set_soon(self.event);
                 #[cfg(feature = "diagnostics")]
                 if !soon && WaitForSingleObject(self.event, 5000) == windows::Win32::Foundation::WAIT_TIMEOUT {
@@ -1336,6 +1339,7 @@ impl Host {
                     let _waiting = crate::diag::submit_zones::enter_inner_zone(crate::diag::submit_zones::Kind::Landings);
                     WaitForSingleObject(self.event, INFINITE);
                 }
+                crate::diag::frame_chain::waited(chained, crate::diag::frame_chain::key::CARD);
                 stood(started);
                 working(true);
             }
@@ -1467,7 +1471,9 @@ fn finish_slow_wait(event: HANDLE, what: &str) {
 
 pub(super) fn wait_card(event: HANDLE, what: &'static str) {
     let started = std::time::Instant::now();
+    let chained = crate::diag::frame_chain::mark();
     wait_card_for(event, what);
+    crate::diag::frame_chain::waited(chained, crate::diag::frame_chain::key::CARD);
     crate::presentation::framegen::dlssfg::card_waited(started.elapsed());
 }
 

@@ -231,7 +231,9 @@ unsafe extern "system" fn finish(graph: usize, caller: usize) -> usize {
     );
     let watched = unfinished() && watch::begin(graph);
     unsafe { SetLastError(saved) };
+    let joining = coroq_hle::diag::frame_chain::span(coroq_hle::diag::frame_chain::Kind::Join);
     let result = run();
+    drop(joining);
     if watched {
         watch::end();
     }

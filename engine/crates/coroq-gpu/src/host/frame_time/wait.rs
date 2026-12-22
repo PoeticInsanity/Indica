@@ -71,6 +71,11 @@ impl Calibration {
         let moved = (i128::from(counter) - i128::from(self.counter)) * i128::from(self.card_hz) / i128::from(self.counter_hz);
         (i128::from(self.card) + moved).clamp(0, i128::from(u64::MAX)) as u64
     }
+
+    pub(crate) fn counter_at(&self, card: u64) -> i64 {
+        let moved = (i128::from(card) - i128::from(self.card)) * i128::from(self.counter_hz) / i128::from(self.card_hz);
+        (i128::from(self.counter) + moved).clamp(0, i128::from(i64::MAX)) as i64
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -228,6 +233,16 @@ mod tests {
         for (at, origin) in Origin::ALL.into_iter().enumerate() {
             assert_eq!(origin as usize, at, "{}", origin.name());
         }
+    }
+
+    #[test]
+    fn a_time_of_the_card_goes_to_the_counter_and_back() {
+        let clock = Calibration::new(5_000_000, 90_000_000, 25_000_000, 10_000_000).unwrap();
+        for (card, counter) in [(5_000_000, 90_000_000), (5_025_000, 90_010_000), (4_975_000, 89_990_000)] {
+            assert_eq!(clock.counter_at(card), counter);
+            assert_eq!(clock.card_ticks(counter), card);
+        }
+        assert_eq!(Calibration::new(100, 10, 1, 1).unwrap().counter_at(0), 0);
     }
 
     #[test]

@@ -1,0 +1,414 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+mod names;
+mod rows;
+mod solve;
+mod track;
+
+use std::cell::Cell;
+use std::ffi::OsStr;
+use std::sync::{LazyLock, Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
+use windows_sys::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
+
+use crate::host::frame_time::Origin;
+pub use names::{Kind, Name, Role};
+use rows::Rows;
+use solve::{Link, Reach, Record, Shape};
+use track::{Event, Track, What};
+
+pub mod key {
+    pub const CARD: u64 = 1;
+    pub const CLOCK: u64 = 3;
+    pub const LINED: u64 = 5;
+    pub const RAN: u64 = 7;
+    pub const LANDED: u64 = 9;
+    pub const RELAYED: u64 = 11;
+    pub const LIGHTING: u64 = 13;
+    pub const PHASE_11: u64 = 15;
+}
+
+const READ_EVERY: Duration = Duration::from_millis(50);
+const LINE: Duration = Duration::from_secs(5);
+const SETTLED_MS: i64 = 400;
+const KEPT_MS: i64 = 200;
+const UNUSED_MS: i64 = 6_000;
+const PAUSE_MS: i64 = 1_000;
+const MOST_THREADS: usize = 512;
+const SAID: usize = 14;
+
+static ASKED: LazyLock<Option<std::ffi::OsString>> = LazyLock::new(|| asked(std::env::var_os("COROQ_FRAME_CHAIN").as_deref()));
+static ON: LazyLock<bool> = LazyLock::new(|| ASKED.is_some());
+static TRACKS: Mutex<Vec<&'static Track>> = Mutex::new(Vec::new());
+static PHASES: OnceLock<&'static [(u32, &'static str)]> = OnceLock::new();
+
+thread_local! {
+    static TRACK: Cell<Option<&'static Track>> = const { Cell::new(None) };
+    static IN_PHASE: Cell<bool> = const { Cell::new(false) };
+    static WAVE: Cell<Wave> = const { Cell::new(Wave { from: 0, opened: 0, waited: 0 }) };
+    static UPDATED: Cell<i64> = const { Cell::new(0) };
+}
+
+#[derive(Clone, Copy)]
+struct Wave {
+    from: i64,
+    opened: i64,
+    waited: i64,
+}
+
+fn asked(value: Option<&OsStr>) -> Option<std::ffi::OsString> {
+    let value = value?;
+    let text = value.to_string_lossy();
+    let off = ["", "0", "off", "false", "no"].iter().any(|s| text.trim().eq_ignore_ascii_case(s));
+    (!off).then(|| value.to_owned())
+}
+
+#[inline]
+pub fn on() -> bool {
+    *ON
+}
+
+fn counter() -> i64 {
+    let mut ticks = 0i64;
+    unsafe { QueryPerformanceCounter(&mut ticks) };
+    ticks
+}
+
+fn frequency() -> i64 {
+    static HZ: LazyLock<i64> = LazyLock::new(|| {
+        let mut hz = 0i64;
+        unsafe { QueryPerformanceFrequency(&mut hz) };
+        hz.max(1)
+    });
+    *HZ
+}
+
+fn cycles() -> u64 {
+    use windows_sys::Win32::Foundation::HANDLE;
+    use windows_sys::Win32::System::Threading::GetCurrentThread;
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn QueryThreadCycleTime(thread: HANDLE, cycles: *mut u64) -> i32;
+    }
+    let mut cycles = 0u64;
+    if unsafe { QueryThreadCycleTime(GetCurrentThread(), &mut cycles) } == 0 { 0 } else { cycles }
+}
+
+#[cold]
+fn new_track() -> Option<&'static Track> {
+    started();
+    let mut tracks = TRACKS.lock().unwrap_or_else(|e| e.into_inner());
+    if tracks.len() >= MOST_THREADS {
+        return None;
+    }
+    let track: &'static Track = Box::leak(Box::new(Track::new()));
+    tracks.push(track);
+    drop(tracks);
+    TRACK.set(Some(track));
+    Some(track)
+}
+
+fn put(role: Role, event: Event) {
+    if let Some(track) = TRACK.get().or_else(new_track) {
+        track.plays(role);
+        track.put(event);
+    }
+}
+
+#[inline]
+pub fn mark() -> i64 {
+    if on() { counter() } else { 0 }
+}
+
+fn wait_over(role: Role, from: i64, key: u64, name: Name) {
+    let to = counter();
+    if to - from > frequency() / 500_000 {
+        put(role, Event { what: What::Waited, name, from, to, key });
+    }
+}
+
+#[inline]
+pub fn waited(from: i64, key: u64) {
+    if from != 0 {
+        wait_over(Role::Other, from, key, Name::default());
+    }
+}
+
+#[inline]
+pub fn parked(from: i64, key: u64) {
+    if from != 0 {
+        wait_over(Role::Job, from, key, Name::default());
+    }
+}
+
+#[inline]
+pub fn passed(from: i64, kind: Kind) {
+    if from != 0 {
+        wait_over(kind.role(), from, key::CLOCK, Name::of(kind));
+    }
+}
+
+#[inline]
+pub fn wakes(key: u64) {
+    if on() {
+        let at = counter();
+        put(Role::Other, Event { what: What::Woke, from: at, to: at, key, ..Event::default() });
+    }
+}
+
+#[inline]
+pub fn ran(from: i64, name: Name) {
+    if from != 0 {
+        put(name.kind.role(), Event { what: What::Ran, name, from, to: counter(), key: 0 });
+    }
+}
+
+pub struct Span {
+    from: i64,
+    name: Name,
+}
+
+impl Drop for Span {
+    #[inline]
+    fn drop(&mut self) {
+        ran(self.from, self.name);
+    }
+}
+
+#[inline]
+pub fn span(kind: Kind) -> Span {
+    Span { from: mark(), name: Name::of(kind) }
+}
+
+pub struct Phase {
+    from: i64,
+    cycles: u64,
+    name: Name,
+}
+
+#[inline]
+pub fn phase(id: u32, part: u8) -> Phase {
+    let name = Name::phase(id, part);
+    if !on() || IN_PHASE.replace(true) {
+        return Phase { from: 0, cycles: 0, name };
+    }
+    Phase { from: counter(), cycles: cycles(), name }
+}
+
+impl Drop for Phase {
+    #[inline]
+    fn drop(&mut self) {
+        if self.from != 0 {
+            IN_PHASE.set(false);
+            let key = cycles().saturating_sub(self.cycles);
+            put(self.name.kind.role(), Event { what: What::Ran, name: self.name, from: self.from, to: counter(), key });
+        }
+    }
+}
+
+pub fn phase_names(names: &'static [(u32, &'static str)]) {
+    let _ = PHASES.set(names);
+}
+
+#[inline]
+pub fn updated() {
+    UPDATED.set(mark());
+}
+
+#[inline]
+pub fn built() {
+    ran(UPDATED.replace(0), Name::of(Kind::Built));
+}
+
+#[inline]
+pub fn phases_begin() {
+    let from = mark();
+    if from != 0 {
+        WAVE.set(Wave { from, opened: 0, waited: 0 });
+    }
+}
+
+pub fn wave_opens(tasks: impl IntoIterator<Item = (u32, u8)>) {
+    let mut wave = WAVE.get();
+    if wave.from == 0 {
+        return;
+    }
+    let at = counter();
+    wave_over(&mut wave, at);
+    put(Role::Render, Event { what: What::Ran, name: Name::of(Kind::BeforeWave), from: wave.from, to: at, key: 0 });
+    WAVE.set(Wave { from: at, opened: at, waited: at });
+    for (place, (id, part)) in tasks.into_iter().enumerate() {
+        put(Role::Render, Event { what: What::Queued, name: Name::phase(id, part), from: at, to: at, key: place as u64 });
+    }
+}
+
+fn wave_over(wave: &mut Wave, at: i64) {
+    if wave.opened != 0 {
+        let to = wave.waited.min(at);
+        put(Role::Render, Event { what: What::Ran, name: Name::of(Kind::Wave), from: wave.opened, to, key: 0 });
+        *wave = Wave { from: to, opened: 0, waited: 0 };
+    }
+}
+
+#[inline]
+pub fn wave_waited() {
+    let wave = WAVE.get();
+    if wave.opened != 0 {
+        WAVE.set(Wave { waited: counter(), ..wave });
+    }
+}
+
+pub fn phases_end() {
+    let mut wave = WAVE.replace(Wave { from: 0, opened: 0, waited: 0 });
+    if wave.from == 0 {
+        return;
+    }
+    let to = counter();
+    let kind = if wave.opened != 0 { Kind::AfterWave } else { Kind::BeforeWave };
+    wave_over(&mut wave, to);
+    put(Role::Render, Event { what: What::Ran, name: Name::of(kind), from: wave.from, to, key: 0 });
+}
+
+#[inline]
+pub(crate) fn sent(at: i64) {
+    if on() {
+        put(Role::Other, Event { what: What::Sent, from: at, to: at, ..Event::default() });
+    }
+}
+
+pub(crate) fn card(queue: usize, origin: Origin, sent: i64, from: i64, to: i64) {
+    put(Role::Other, Event { what: What::Card, name: Name::card(origin, queue), from, to: to.max(from), key: sent as u64 });
+}
+
+fn started() {
+    static STARTED: std::sync::Once = std::sync::Once::new();
+    STARTED.call_once(|| {
+        let file = ASKED.as_deref().filter(|v| v.to_string_lossy().trim() != "1").and_then(|path| Rows::create(path.as_ref()));
+        if let Err(e) = std::thread::Builder::new().name("coroq-frame-chain".into()).spawn(move || follow(file)) {
+            tracing::warn!(error = %e, "frame chain: no thread (COROQ_FRAME_CHAIN)");
+            return;
+        }
+        tracing::info!(
+            "frame chain: what each image waited for, followed back from its present: two lines every 5 s \
+             (COROQ_FRAME_CHAIN=1; a path instead of 1 writes every event there too)"
+        );
+    });
+}
+
+struct Read {
+    track: &'static Track,
+    events: Vec<Event>,
+}
+
+fn read_tracks(threads: &mut Vec<Read>, rows: &mut Option<Rows>) {
+    {
+        let tracks = TRACKS.lock().unwrap_or_else(|e| e.into_inner());
+        let known = threads.len();
+        threads.extend(tracks[known..].iter().map(|&track| Read { track, events: Vec::new() }));
+    }
+    for (n, thread) in threads.iter_mut().enumerate() {
+        let events = &mut thread.events;
+        thread.track.take(|event| {
+            if let Some(rows) = rows {
+                rows.event(n, &event);
+            }
+            events.push(event);
+        });
+    }
+}
+
+fn follow(mut rows: Option<Rows>) {
+    use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL};
+    unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) };
+    let hz = frequency();
+    let mut threads: Vec<Read> = Vec::new();
+    let mut since = None;
+    let mut due = Instant::now() + LINE;
+    loop {
+        std::thread::sleep(READ_EVERY);
+        read_tracks(&mut threads, &mut rows);
+        if Instant::now() < due {
+            continue;
+        }
+        due = Instant::now() + LINE;
+        if let Some(rows) = &mut rows {
+            rows.threads(threads.iter().map(|t| t.track.role()));
+        }
+        let now = counter();
+        let record = Record::of(Reach::of(hz), threads.iter().map(|t| (t.track.role(), t.events.as_slice())));
+        let seen = window(&record, since, now - hz * SETTLED_MS / 1000, hz);
+        if let Some((thread, edges)) = &seen {
+            let (from, to) = (edges[0], edges[edges.len() - 1]);
+            let links = solve::links(&record.chain(*thread, from, to), edges);
+            let lost: u64 = threads.iter().map(|t| t.track.lost()).sum();
+            say(&links, &record.shape(from, to), edges, hz, lost);
+            since = Some(to);
+        }
+        let kept = match since {
+            Some(at) if now - at < hz * UNUSED_MS / 1000 => at - hz * KEPT_MS / 1000,
+            _ => now - hz * UNUSED_MS / 1000,
+        };
+        threads.iter_mut().for_each(|t| t.events.retain(|e| e.to >= kept));
+    }
+}
+
+fn window(record: &Record, since: Option<i64>, until: i64, hz: i64) -> Option<(usize, Vec<i64>)> {
+    let presents = record.presents(since, until);
+    let &(first, _) = presents.first()?;
+    let &(_, thread) = presents.last()?;
+    let before = since.filter(|&at| first - at < hz * PAUSE_MS / 1000);
+    let edges: Vec<i64> = before.into_iter().chain(presents.iter().map(|&(at, _)| at)).collect();
+    (edges.len() > 1).then_some((thread, edges))
+}
+
+fn chain_line(links: &[Link], edges: &[i64], hz: i64, lost: u64, phases: &[(u32, &str)]) -> String {
+    let images = edges.len() - 1;
+    let ms = |ticks: i64| ticks as f64 * 1e3 / hz as f64 / images as f64;
+    let share = |n: usize| (n * 100 + images / 2) / images;
+    let mut said: Vec<String> = links
+        .iter()
+        .take(SAID)
+        .map(|l| format!("{} {:.2} ({} %)", l.name.said(phases), ms(l.ticks), share(l.images)))
+        .collect();
+    if links.len() > SAID {
+        let rest: i64 = links[SAID..].iter().map(|l| l.ticks).sum();
+        said.push(format!("{} others {:.2}", links.len() - SAID, ms(rest)));
+    }
+    let lost = if lost == 0 { String::new() } else { format!("; {lost} events lost") };
+    format!(
+        "frame chain: {:.2} ms an image over {images} images, link by link back from the present, ms an image (share of \
+         the images): {}{lost}",
+        ms(edges[images] - edges[0]),
+        said.join(", ")
+    )
+}
+
+fn shape_line(shape: &Shape, edges: &[i64], hz: i64) -> Option<String> {
+    if shape.images == 0 {
+        return None;
+    }
+    let ms = |ticks: i64| ticks as f64 * 1e3 / hz as f64;
+    let at = shape.sums.map(|sum| ms(sum) / shape.images as f64);
+    let every = ms(edges[edges.len() - 1] - edges[0]) / (edges.len() - 1) as f64;
+    let [updated, begins, opens, closes, ends, sends, sent, lit, done, presents, shown] = at;
+    Some(format!(
+        "frame chain: a mean image in ms from the start of its update, over {}: update to {updated:.2}, phases {begins:.2} \
+         to {ends:.2} with their wave {opens:.2} to {closes:.2}, submissions {sends:.2} to {sent:.2}, the title's lists on \
+         the card {lit:.2} to {done:.2}, present {presents:.2} to {shown:.2}; one every {every:.2}, {:.2} at once",
+        shape.images,
+        done.max(shown) / every
+    ))
+}
+
+fn say(links: &[Link], shape: &Shape, edges: &[i64], hz: i64, lost: u64) {
+    let phases = PHASES.get().copied().unwrap_or_default();
+    tracing::info!("{}", chain_line(links, edges, hz, lost, phases));
+    if let Some(line) = shape_line(shape, edges, hz) {
+        tracing::info!("{line}");
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -10,6 +10,7 @@ pub mod card_time;
 pub(crate) mod copy_counts;
 pub mod exit_origin;
 pub(crate) mod dark_entry;
+pub mod frame_chain;
 pub mod frame_file;
 pub mod gpu_markers;
 pub mod guest_waits;

@@ -8,6 +8,7 @@ use std::cell::Cell;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::*;
+use crate::diag::frame_chain;
 
 const MOST: usize = 4096;
 
@@ -141,7 +142,9 @@ pub(super) fn drain(why: Why) {
     if RUNNER.get() {
         return;
     }
+    let chained = frame_chain::mark();
     if let Some(waited) = LINE.drain() {
+        frame_chain::waited(chained, frame_chain::key::RAN);
         let slot = &DRAINS[why as usize];
         slot[0].fetch_add(1, Ordering::Relaxed);
         slot[1].fetch_add(waited.as_micros() as u64, Ordering::Relaxed);
@@ -302,6 +305,7 @@ pub(super) fn wait(host: &Host, on: &ID3D12CommandQueue, fence: &ID3D12Fence, va
 
 fn line_up(call: Call) {
     started();
+    frame_chain::wakes(frame_chain::key::LINED);
     let waited = LINE.put(call);
     LINED.fetch_add(1, Ordering::Relaxed);
     if !waited.is_zero() {
@@ -332,10 +336,13 @@ fn run_line() {
     let mut batch: Vec<(Call, std::time::Instant)> = Vec::with_capacity(64);
     let mut idle = fifo::Idle::new();
     loop {
+        let chained = frame_chain::mark();
         LINE.take(&mut batch, spin(), &mut idle);
+        frame_chain::waited(chained, frame_chain::key::LINED);
         let Some(host) = host() else {
             fail(format_args!("the submissions' calls to the card's queues have no device"));
         };
+        let calls = frame_chain::span(frame_chain::Kind::CardCalls);
         let began = std::time::Instant::now();
         let n = batch.len();
         let (mut lag, mut longest) = (0u64, 0u64);
@@ -362,6 +369,8 @@ fn run_line() {
         RUNS[1].fetch_add(began.elapsed().as_micros() as u64, Ordering::Relaxed);
         RUNS[2].fetch_add(lag, Ordering::Relaxed);
         RUNS[3].fetch_max(longest, Ordering::Relaxed);
+        drop(calls);
+        frame_chain::wakes(frame_chain::key::RAN);
         LINE.ran(n);
     }
 }
