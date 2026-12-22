@@ -2312,6 +2312,7 @@ fn emit_program_as(
         mesh_stride,
         cb_shader_mask,
     };
+    emulated::of_waves(native.wave64);
     let lowering = || lower::with_idle_lds_reads(by_hash::idle_lds_reads(c), || lower::lower(&parts));
     let (l, forced) = lower::noting_first_forced(lowering);
     let mut l = l?;

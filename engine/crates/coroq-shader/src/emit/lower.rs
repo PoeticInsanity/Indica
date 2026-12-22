@@ -17762,6 +17762,7 @@ impl<'a> Lower<'a> {
         let cap = self.loop_cap(to);
         let limit = self.s.m.i32(cap);
         let over = self.s.m.cmp(c, p, next, limit);
+        self.s.m.mark_round_limit(over);
         if super::loop_report() {
             let stop = self.s.m.cmp(c, pred::EQ, next, limit);
             let stop = match going {

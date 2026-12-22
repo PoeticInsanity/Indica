@@ -829,7 +829,7 @@ pub fn rules_for(container: &[u8]) -> [u8; 32] {
     let h = hash(&c);
     let mut f = Feed(blake3::Hasher::new());
     let mut any = false;
-    any |= super::emulated::feed(&mut f);
+    any |= super::emulated::feed(&mut f, &c);
     let decoded = super::translated(&c).ok();
     let program = decoded.as_ref().map(|d| &d.program);
     for rule in program.iter().flat_map(|p| code_rules(&p.code)) {

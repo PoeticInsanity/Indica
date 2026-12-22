@@ -150,14 +150,24 @@ pub(super) mod intel;",
 
 const EMULATION_HOOKS: &[(&str, &str)] = &[
     ("emit/mod.rs", "pub mod emulated;"),
+    ("emit/mod.rs", "emulated::of_waves(native.wave64);"),
     ("emit/bitcode.rs", "pub(super) mod emulated;"),
+    ("emit/bitcode.rs", "round_limits: Vec<u32>,"),
+    ("emit/lower.rs", "self.s.m.mark_round_limit(over);"),
     ("emit/shader.rs", "super::emulated::rewrite(&mut self);"),
     ("emit/key.rs", "|| super::emulated::scoped()"),
-    ("emit/by_hash.rs", "any |= super::emulated::feed(&mut f);"),
+    ("emit/by_hash.rs", "any |= super::emulated::feed(&mut f, &c);"),
 ];
 
-const EMULATION: &[&str] = &["emit/emulated.rs", "emit/bitcode/emulated.rs"];
-const EMULATION_PROBE: &str = "emit/emulated/probe.rs";
+const EMULATION: &[&str] = &[
+    "emit/emulated.rs",
+    "emit/bitcode/emulated.rs",
+    "emit/bitcode/emulated/exchanges.rs",
+    "emit/bitcode/emulated/lanes.rs",
+    "emit/bitcode/emulated/votes.rs",
+];
+const EMULATION_TESTS: [&str; 3] =
+    ["emit/emulated/probe.rs", "emit/emulated/samples.rs", "emit/bitcode/emulated/alone.rs"];
 
 fn strip(files: &mut BTreeMap<String, String>, hooks: &[(&str, &str)], modules: &[&str]) -> bool {
     for &(path, hook) in hooks {
@@ -183,7 +193,7 @@ pub fn without_intel(files: &mut BTreeMap<String, String>) -> bool {
 }
 
 pub fn without_emulation(files: &mut BTreeMap<String, String>) -> bool {
-    files.remove(EMULATION_PROBE);
+    files.retain(|rel, _| !EMULATION_TESTS.contains(&rel.as_str()));
     strip(files, EMULATION_HOOKS, EMULATION)
 }
 

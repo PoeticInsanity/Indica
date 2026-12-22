@@ -4,50 +4,43 @@
 use std::collections::HashMap;
 
 use super::opt::{Effect, effect};
-use super::{Module, Op, Term, V, for_each_operand, map_operands, pred, successors};
+use super::{Module, Op, Term, V, for_each_operand, map_operands, successors};
+
+#[cfg(feature = "test-kernels")]
+mod alone;
+mod exchanges;
+mod lanes;
+mod votes;
+
+pub(crate) use exchanges::{Exchanges, Rule};
+pub(crate) use lanes::{LaneRead, Lanes, Who};
 
 pub(crate) mod code {
     pub const LOAD_INPUT: i64 = 4;
+    pub const COUNT_BITS: i64 = 31;
     pub const THREAD_ID: i64 = 93;
     pub const GROUP_ID: i64 = 94;
     pub const THREAD_IN_GROUP: i64 = 95;
     pub const FLAT_THREAD: i64 = 96;
     pub const BARRIER: i64 = 80;
     pub const LANE_COUNT: i64 = 112;
+    pub const BALLOT: i64 = 116;
     pub const READ_LANE_AT: i64 = 117;
     pub const READ_LANE_FIRST: i64 = 118;
+    pub const READ_QUAD_AT: i64 = 122;
     pub const VERTEX_VALUE: i64 = 137;
     pub const MESH_COUNTS: i64 = 168;
     pub const MESH_INDICES: i64 = 169;
     pub const MESH_VERTEX: i64 = 171;
     pub const MESH_PRIMITIVE: i64 = 172;
+    pub const HANDLE_FROM_BINDING: i64 = 217;
+    pub const HANDLE_FROM_HEAP: i64 = 218;
 }
 
 const WAVE: std::ops::RangeInclusive<i64> = 110..=123;
 const GROUP_MEMORY: u32 = 3;
 
-struct Loop {
-    body: Vec<bool>,
-    apart: bool,
-}
-
-pub(crate) struct Varying {
-    insts: Vec<bool>,
-    home: Vec<usize>,
-    loops: Vec<Loop>,
-    inside: Vec<Vec<usize>>,
-}
-
-impl Varying {
-    pub(crate) fn at(&self, v: V, user: usize) -> bool {
-        let V::Inst(i) = v else { return false };
-        let home = self.home[i as usize];
-        self.insts[i as usize]
-            || (home != usize::MAX && self.inside[home].iter().any(|&l| self.loops[l].apart && !self.loops[l].body[user]))
-    }
-}
-
-struct Graph {
+pub(crate) struct Graph {
     rpo: Vec<usize>,
     order: Vec<usize>,
     preds: Vec<Vec<usize>>,
@@ -151,34 +144,125 @@ impl Module {
         }
     }
 
-    pub(crate) fn drop_unneeded(&mut self) {
-        let mut needed = vec![false; self.insts.len()];
-        let mut work: Vec<u32> = Vec::new();
-        for b in self.analyze().0 {
-            let blk = &self.blocks[b];
-            for &i in &blk.body {
-                let root = match &self.insts[i as usize].op {
-                    Op::Store(..) | Op::AtomicRmw(..) | Op::CmpXchg(..) => true,
-                    Op::Call(f, _) => effect(&self.funcs[*f as usize]) == Effect::Writes,
-                    _ => false,
-                };
-                if root {
-                    work.push(i);
-                }
-            }
-            if let Some(Term::CondBr(V::Inst(c), ..)) = blk.term {
-                work.push(c);
+    pub(crate) fn keep_all_exact(&mut self) {
+        self.exact_fp = (0..self.insts.len() as u32).collect();
+    }
+
+    pub(crate) fn copied(&mut self, body: &[usize]) -> Vec<(usize, usize)> {
+        let blocks: Vec<(usize, usize)> = body.iter().map(|&b| (b, self.new_block())).collect();
+        let block: HashMap<usize, usize> = blocks.iter().copied().collect();
+        let mut again: HashMap<u32, u32> = HashMap::new();
+        for &(b, _) in &blocks {
+            for i in self.blocks[b].phis.iter().chain(&self.blocks[b].body).copied().collect::<Vec<_>>() {
+                again.insert(i, self.insts.len() as u32);
+                self.insts.push(self.insts[i as usize].clone());
             }
         }
-        while let Some(i) = work.pop() {
-            if std::mem::replace(&mut needed[i as usize], true) {
-                continue;
+        let value = |v: V| match v {
+            V::Inst(i) => V::Inst(again.get(&i).copied().unwrap_or(i)),
+            v => v,
+        };
+        for &n in again.values() {
+            let op = &mut self.insts[n as usize].op;
+            map_operands(op, |v| *v = value(*v));
+            if let Op::Phi(incoming) = op {
+                incoming.iter_mut().for_each(|x| x.1 = block[&x.1]);
             }
-            for_each_operand(&self.insts[i as usize].op, |v| {
-                if let V::Inst(o) = v {
-                    work.push(o);
-                }
+        }
+        for &(from, to) in &blocks {
+            let mut copy = self.blocks[from].clone();
+            copy.phis.iter_mut().chain(&mut copy.body).for_each(|i| *i = again[i]);
+            copy.term = copy.term.map(|t| match t {
+                Term::Br(b) => Term::Br(block[&b]),
+                Term::CondBr(c, t, f) => Term::CondBr(value(c), block[&t], block[&f]),
+                Term::Ret => Term::Ret,
             });
+            self.blocks[to] = copy;
+        }
+        for kept in [&mut self.exact_fp, &mut self.loop_guards, &mut self.round_limits] {
+            let more: Vec<u32> = kept.iter().filter_map(|i| again.get(i).copied()).collect();
+            kept.extend(more);
+        }
+        blocks
+    }
+
+    pub(crate) fn twin(&self, copies: &[(usize, usize)], block: usize, i: u32) -> Option<u32> {
+        let &(_, again) = copies.iter().find(|c| c.0 == block)?;
+        let of = |b: usize| self.blocks[b].phis.iter().chain(&self.blocks[b].body).copied();
+        of(block).zip(of(again)).find(|x| x.0 == i).map(|x| x.1)
+    }
+
+    pub(crate) fn twins(&self, copies: &[(usize, usize)], block: usize) -> Vec<(u32, u32)> {
+        let phis = |b: usize| self.blocks[b].phis.iter().copied();
+        copies.iter().find(|c| c.0 == block).map(|&(_, again)| phis(block).zip(phis(again)).collect()).unwrap_or_default()
+    }
+
+    pub(crate) fn drop_unneeded(&mut self) {
+        let g = self.graph();
+        let end = self.blocks.len();
+        let mut home = vec![end; self.insts.len()];
+        let mut deciders: Vec<Vec<usize>> = vec![Vec::new(); end];
+        let mut work: Vec<u32> = Vec::new();
+        for &b in &g.rpo {
+            let blk = &self.blocks[b];
+            blk.phis.iter().chain(&blk.body).for_each(|&i| home[i as usize] = b);
+            work.extend(blk.body.iter().filter(|&&i| self.leaves_a_trace(i)));
+            match blk.term {
+                Some(Term::CondBr(V::Inst(c), t, f)) if t == f => work.push(c),
+                Some(Term::CondBr(_, t, f)) => {
+                    for mut x in [t, f] {
+                        while x != g.ipdom[b] && x != end {
+                            deciders[x].push(b);
+                            x = g.ipdom[x];
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut needed = vec![false; self.insts.len()];
+        let (mut reached, mut decided) = (vec![false; end], vec![false; end]);
+        let mut places: Vec<usize> = Vec::new();
+        loop {
+            let deciding = |b: usize| matches!(self.blocks[b].term, Some(Term::CondBr(_, t, f)) if t != f);
+            let mut decide = |b: usize, work: &mut Vec<u32>, places: &mut Vec<usize>| {
+                if deciding(b) && !std::mem::replace(&mut decided[b], true) {
+                    if let Some(Term::CondBr(V::Inst(c), ..)) = self.blocks[b].term {
+                        work.push(c);
+                    }
+                    places.push(b);
+                }
+            };
+            if let Some(i) = work.pop() {
+                if std::mem::replace(&mut needed[i as usize], true) {
+                    continue;
+                }
+                places.push(home[i as usize]);
+                if let Op::Phi(incoming) = &self.insts[i as usize].op {
+                    for &(_, from) in incoming {
+                        places.push(from);
+                        decide(from, &mut work, &mut places);
+                    }
+                }
+                for_each_operand(&self.insts[i as usize].op, |v| {
+                    if let V::Inst(o) = v {
+                        work.push(o);
+                    }
+                });
+            } else if let Some(b) = places.pop() {
+                if b != end && !std::mem::replace(&mut reached[b], true) {
+                    for &h in &deciders[b] {
+                        decide(h, &mut work, &mut places);
+                    }
+                }
+            } else {
+                break;
+            }
+        }
+        for &b in &g.rpo {
+            if matches!(self.blocks[b].term, Some(Term::CondBr(_, t, f)) if t != f) && !decided[b] {
+                self.blocks[b].term = Some(if g.ipdom[b] == end { Term::Ret } else { Term::Br(g.ipdom[b]) });
+            }
         }
         for blk in &mut self.blocks {
             blk.phis.retain(|&i| needed[i as usize]);
@@ -215,87 +299,20 @@ impl Module {
         }
     }
 
-    pub(crate) fn settle_lane_reads(&mut self) -> Result<(), &'static str> {
-        loop {
-            let (with, left) = self.lane_reads();
-            if with.is_empty() {
-                return if left == 0 { Ok(()) } else { Err("a lane reads another lane's own value") };
-            }
-            self.replace_values(&with);
-            self.fold_same_selects();
-        }
-    }
-
-    fn lane_reads(&self) -> (HashMap<u32, V>, usize) {
-        let g = self.graph();
-        let varying = self.varying_in(&g);
-        let (mut with, mut left) = (HashMap::new(), 0);
-        for &b in &g.rpo {
-            for &i in &self.blocks[b].body {
-                let Some(code::READ_LANE_FIRST | code::READ_LANE_AT) = self.op_code(i) else { continue };
-                let x = self.op_args(i)[1];
-                if varying.at(x, b) && !self.read_where_equal(&g, i, x) {
-                    left += 1;
-                } else {
-                    with.insert(i, x);
-                }
-            }
-        }
-        (with, left)
-    }
-
-    fn read_where_equal(&self, g: &Graph, read: u32, x: V) -> bool {
-        let r = V::Inst(read);
-        let mut proven: Vec<usize> = Vec::new();
+    fn conditions(&self, g: &Graph, block: usize) -> Vec<(V, bool)> {
+        let mut out = Vec::new();
         for &b in &g.rpo {
             let Some(Term::CondBr(c, t, f)) = self.blocks[b].term else { continue };
-            for (to, taken) in [(t, true), (f, false)] {
-                if g.preds[to].len() == 1 && self.implies_equal(c, taken, r, x, 0) {
-                    proven.push(to);
+            for (to, side) in [(t, true), (f, false)] {
+                if t != f && g.preds[to].len() == 1 && g.dominates(to, block) {
+                    out.push((c, side));
                 }
             }
         }
-        g.rpo.iter().all(|&b| {
-            let blk = &self.blocks[b];
-            let covered = |b: usize| proven.iter().any(|&p| g.dominates(p, b));
-            let body = blk.body.iter().all(|&i| {
-                let mut uses = false;
-                for_each_operand(&self.insts[i as usize].op, |v| uses |= v == r);
-                !uses || covered(b) || self.compares(i, r, x)
-            });
-            let joins = blk.phis.iter().all(|&i| match &self.insts[i as usize].op {
-                Op::Phi(incoming) => incoming.iter().all(|&(v, from)| v != r || covered(from)),
-                _ => true,
-            });
-            body && joins
-        })
+        out
     }
 
-    fn compares(&self, i: u32, r: V, x: V) -> bool {
-        matches!(self.insts[i as usize].op, Op::Cmp(pred::EQ | pred::NE, a, b) if (a, b) == (r, x) || (a, b) == (x, r))
-    }
-
-    fn implies_equal(&self, c: V, taken: bool, r: V, x: V, depth: u32) -> bool {
-        let V::Inst(i) = c else { return false };
-        if depth > 32 {
-            return false;
-        }
-        match self.insts[i as usize].op {
-            Op::Cmp(p, ..) if self.compares(i, r, x) => (p == pred::EQ) == taken,
-            Op::Bin(super::Bin::And, a, b) if taken => {
-                self.implies_equal(a, true, r, x, depth + 1) || self.implies_equal(b, true, r, x, depth + 1)
-            }
-            Op::Bin(super::Bin::Or, a, b) if !taken => {
-                self.implies_equal(a, false, r, x, depth + 1) || self.implies_equal(b, false, r, x, depth + 1)
-            }
-            Op::Bin(super::Bin::Xor, a, b) if self.int_value(b).is_some_and(|k| k & 1 != 0) => {
-                self.implies_equal(a, !taken, r, x, depth + 1)
-            }
-            _ => false,
-        }
-    }
-
-    fn graph(&self) -> Graph {
+    pub(super) fn graph(&self) -> Graph {
         let (rpo, preds, idom) = self.analyze();
         let n = self.blocks.len();
         let mut order = vec![usize::MAX; n];
@@ -373,132 +390,6 @@ impl Module {
             }
         }
         Graph { rpo, order, preds, idom, ipdom }
-    }
-
-    fn loops(&self, g: &Graph) -> Vec<Loop> {
-        let mut out: Vec<Loop> = Vec::new();
-        for &h in &g.rpo {
-            let mut work: Vec<usize> = g.preds[h].iter().copied().filter(|&p| g.dominates(h, p)).collect();
-            if work.is_empty() {
-                continue;
-            }
-            let mut body = vec![false; self.blocks.len()];
-            body[h] = true;
-            while let Some(b) = work.pop() {
-                if !std::mem::replace(&mut body[b], true) {
-                    work.extend(g.preds[b].iter().copied());
-                }
-            }
-            out.push(Loop { body, apart: false });
-        }
-        out
-    }
-
-    fn joins_of(&self, g: &Graph, b: usize) -> Vec<usize> {
-        let end = g.ipdom[b];
-        let mut label: HashMap<usize, usize> = HashMap::new();
-        let mut round: HashMap<usize, usize> = HashMap::new();
-        let mut joins = Vec::new();
-        let reach = |label: &mut HashMap<usize, usize>, round: &mut HashMap<usize, usize>, joins: &mut Vec<usize>, from: usize, to: usize, with: usize| {
-            let back = g.order[to] <= g.order[from];
-            let seen = if back { round } else { label };
-            match seen.get(&to) {
-                None => {
-                    seen.insert(to, with);
-                }
-                Some(&other) if other != with => {
-                    seen.insert(to, to);
-                    if !joins.contains(&to) {
-                        joins.push(to);
-                    }
-                }
-                Some(_) => {}
-            }
-        };
-        for &s in successors(self.blocks[b].term).iter() {
-            reach(&mut label, &mut round, &mut joins, b, s, s);
-        }
-        for &x in g.rpo.iter().skip(g.order[b] + 1) {
-            if x == end {
-                break;
-            }
-            let Some(&with) = label.get(&x) else { continue };
-            for &s in successors(self.blocks[x].term).iter() {
-                reach(&mut label, &mut round, &mut joins, x, s, with);
-            }
-        }
-        joins
-    }
-
-    fn varying_in(&self, g: &Graph) -> Varying {
-        let n = self.blocks.len();
-        let mut home = vec![usize::MAX; self.insts.len()];
-        for &b in &g.rpo {
-            for &i in self.blocks[b].phis.iter().chain(&self.blocks[b].body) {
-                home[i as usize] = b;
-            }
-        }
-        let loops = self.loops(g);
-        let inside = (0..n).map(|b| (0..loops.len()).filter(|&l| loops[l].body[b]).collect()).collect();
-        let mut v = Varying { insts: vec![false; self.insts.len()], home, loops, inside };
-        let mut joined = vec![false; n];
-        let mut split = vec![false; n];
-        loop {
-            let mut changed = false;
-            for &b in &g.rpo {
-                let blk = &self.blocks[b];
-                for &i in blk.phis.iter().chain(&blk.body) {
-                    if v.insts[i as usize] {
-                        continue;
-                    }
-                    let op = &self.insts[i as usize].op;
-                    let mut on = match op {
-                        Op::Phi(_) => joined[b],
-                        _ => self.own_to_a_lane(i),
-                    };
-                    match self.op_code(i) {
-                        Some(code::READ_LANE_AT) => on |= v.at(self.op_args(i)[1], b),
-                        _ => for_each_operand(op, |x| on |= v.at(x, b)),
-                    }
-                    if on {
-                        v.insts[i as usize] = true;
-                        changed = true;
-                    }
-                }
-                let Some(Term::CondBr(c, t, f)) = blk.term else { continue };
-                if split[b] || t == f || !v.at(c, b) {
-                    continue;
-                }
-                split[b] = true;
-                changed = true;
-                for j in self.joins_of(g, b) {
-                    joined[j] = true;
-                }
-                let end = g.ipdom[b];
-                for l in v.inside[b].clone() {
-                    if end == n || !v.loops[l].body[end] {
-                        v.loops[l].apart = true;
-                    }
-                }
-            }
-            if !changed {
-                return v;
-            }
-        }
-    }
-
-    fn own_to_a_lane(&self, i: u32) -> bool {
-        match &self.insts[i as usize].op {
-            Op::AtomicRmw(..) | Op::CmpXchg(..) => true,
-            Op::Load(p) => self.in_group_memory(*p),
-            Op::Call(f, _) => match self.op_code(i) {
-                Some(code::THREAD_ID | code::THREAD_IN_GROUP | code::FLAT_THREAD) => true,
-                Some(code::LANE_COUNT | code::READ_LANE_FIRST | code::READ_LANE_AT) => false,
-                Some(c) if WAVE.contains(&c) => true,
-                _ => effect(&self.funcs[*f as usize]) == Effect::Writes,
-            },
-            _ => false,
-        }
     }
 
     fn in_group_memory(&self, p: V) -> bool {
@@ -602,42 +493,5 @@ impl Module {
             self.set_phi(phi, incoming);
         }
         ends
-    }
-
-    #[cfg(feature = "test-kernels")]
-    pub(crate) fn read_own_values_and_note(&mut self) {
-        let mut with = HashMap::new();
-        let mut kept = Vec::new();
-        for b in self.analyze().0 {
-            for at in 0..self.blocks[b].body.len() {
-                let i = self.blocks[b].body[at];
-                let Some(code::READ_LANE_FIRST) = self.op_code(i) else { continue };
-                let x = self.op_args(i)[1];
-                let Op::Call(f, _) = self.insts[i as usize].op else { continue };
-                let (ty, attr) = (self.funcs[f as usize].ty, self.funcs[f as usize].attr);
-                let V::Func(own) = self.function(&format!("dx.op.waveRead.{}", with.len()), ty, attr, false) else { continue };
-                if let Op::Call(f, _) = &mut self.insts[i as usize].op {
-                    *f = own;
-                }
-                with.insert(i, x);
-                kept.push((b, at, i));
-            }
-        }
-        self.replace_values(&with);
-        for (b, at, i) in kept {
-            let at = at.min(self.blocks[b].body.len());
-            self.blocks[b].body.insert(at, i);
-        }
-    }
-
-    #[cfg(feature = "test-kernels")]
-    pub(crate) fn call_named(&self, wanted: i64) -> Vec<(u32, Vec<V>)> {
-        self.analyze()
-            .0
-            .into_iter()
-            .flat_map(|b| self.blocks[b].body.iter())
-            .filter(|&&i| self.op_code(i) == Some(wanted))
-            .map(|&i| (i, self.op_args(i)))
-            .collect()
     }
 }

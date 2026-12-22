@@ -220,6 +220,7 @@ pub(crate) struct Module {
     native_low_precision: bool,
     group: opt::Group,
     fast_fp: bool,
+    round_limits: Vec<u32>,
     strict_outputs: Vec<u32>,
     exact_fp: Vec<u32>,
     loop_guards: Vec<u32>,

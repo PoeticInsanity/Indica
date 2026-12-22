@@ -5,7 +5,7 @@ use std::cell::Cell;
 use std::collections::HashMap;
 
 use super::HostShader;
-use super::bitcode::emulated::code;
+use super::bitcode::emulated::{Exchanges, LaneRead, Lanes, Rule, Who, code};
 use super::bitcode::{Attr, Bin, Cast, Term, V, pred};
 use super::by_hash::Feed;
 use super::container::SigElement;
@@ -16,10 +16,13 @@ use crate::{HwStage, ShaderError};
 
 #[cfg(feature = "test-kernels")]
 pub mod probe;
+#[cfg(feature = "test-kernels")]
+pub mod samples;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Form {
     Weights,
+    Corner,
     Vertex,
     Indices,
     Fill,
@@ -30,6 +33,7 @@ impl Form {
     pub fn name(self) -> &'static str {
         match self {
             Form::Weights => "weights",
+            Form::Corner => "corner",
             Form::Vertex => "vertex",
             Form::Indices => "indices",
             Form::Fill => "fill",
@@ -40,7 +44,7 @@ impl Form {
     pub fn stage(self) -> HwStage {
         match self {
             Form::Weights => HwStage::Ps,
-            Form::Vertex | Form::Pull => HwStage::Vs,
+            Form::Corner | Form::Vertex | Form::Pull => HwStage::Vs,
             Form::Indices | Form::Fill => HwStage::Cs,
         }
     }
@@ -48,7 +52,7 @@ impl Form {
     fn program_kind(self) -> u32 {
         match self {
             Form::Weights => 0,
-            Form::Vertex | Form::Pull => 1,
+            Form::Corner | Form::Vertex | Form::Pull => 1,
             Form::Indices | Form::Fill => 5,
         }
     }
@@ -60,6 +64,7 @@ pub const INDEX_BYTES: u32 = 4;
 pub const VERTEX_SHIFT: u32 = 8;
 const PRIMITIVE_SHIFT: u32 = 10;
 const LAST_ROW: u32 = 31;
+pub const GROUP_NUMBER: &str = "MESH_GROUP";
 const WEIGHTS: &str = "CORNER_WEIGHTS";
 const CORNERS: [&str; 2] = ["CORNER_B_", "CORNER_C_"];
 const TAG: u64 = 0x454d_554c_4154_4544;
@@ -67,30 +72,69 @@ const VERSION: u64 = 1;
 
 type Why = &'static str;
 
-thread_local! {
-    static FORM: Cell<Option<Form>> = const { Cell::new(None) };
-    static REFUSED: Cell<Option<Why>> = const { Cell::new(None) };
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Forms {
+    pub mesh: Option<Form>,
+    pub weights: bool,
 }
 
-struct Restore(Option<Form>);
+impl Forms {
+    pub const NONE: Forms = Forms { mesh: None, weights: false };
 
-impl Drop for Restore {
-    fn drop(&mut self) {
-        FORM.set(self.0);
+    fn of(self, stage: HwStage) -> Option<Form> {
+        match stage {
+            HwStage::Ms => self.mesh,
+            HwStage::Ps => self.weights.then_some(Form::Weights),
+            _ => None,
+        }
     }
 }
 
-pub fn with_form<R>(form: Form, f: impl FnOnce() -> R) -> R {
-    let _restore = Restore(FORM.replace(Some(form)));
+impl From<Form> for Forms {
+    fn from(form: Form) -> Self {
+        match form {
+            Form::Weights => Forms { mesh: None, weights: true },
+            form => Forms { mesh: Some(form), weights: false },
+        }
+    }
+}
+
+thread_local! {
+    static FORMS: Cell<Forms> = const { Cell::new(Forms::NONE) };
+    static REFUSED: Cell<Option<Why>> = const { Cell::new(None) };
+    static WAVE: Cell<u32> = const { Cell::new(64) };
+}
+
+struct Restore(Forms);
+
+impl Drop for Restore {
+    fn drop(&mut self) {
+        FORMS.set(self.0);
+    }
+}
+
+pub fn with_forms<R>(forms: impl Into<Forms>, f: impl FnOnce() -> R) -> R {
+    let _restore = Restore(FORMS.replace(forms.into()));
     f()
 }
 
-pub(super) fn scoped() -> bool {
-    FORM.get().is_some()
+pub fn asked() -> Forms {
+    FORMS.get()
 }
 
-pub(super) fn feed(f: &mut Feed) -> bool {
-    let Some(form) = FORM.get() else { return false };
+pub(super) fn scoped() -> bool {
+    asked() != Forms::NONE
+}
+
+pub(super) fn of_waves(wide: bool) {
+    WAVE.set(if wide { 64 } else { 32 });
+}
+
+pub(super) fn feed(f: &mut Feed, c: &Container) -> bool {
+    if !scoped() {
+        return false;
+    }
+    let Some(form) = super::translated_program(c).ok().and_then(|p| asked().of(p.stage)) else { return false };
     f.u64(TAG);
     f.u64(VERSION);
     f.u64(form as u64);
@@ -106,15 +150,19 @@ pub fn sources() -> &'static [u8; 32] {
 pub fn translate(container: &[u8], form: Form) -> Result<HostShader, ShaderError> {
     let refused = |what| ShaderError::Unsupported { offset: 0, what };
     REFUSED.set(None);
-    let mut shader = with_form(form, || super::translate(container))?;
+    let mut shader = with_forms(form, || super::translate(container))?;
     if let Some(why) = REFUSED.take() {
         return Err(refused(why));
     }
-    if program_kind(&shader.dxil) != Some(form.program_kind()) || (form == Form::Weights && reads_barycentrics(&shader.dxil)) {
+    if !takes(&shader.dxil, form) {
         return Err(refused("a program without the form asked for"));
     }
     shader.stage = form.stage();
     Ok(shader)
+}
+
+pub fn takes(dxil: &[u8], form: Form) -> bool {
+    program_kind(dxil) == Some(form.program_kind()) && !(form == Form::Weights && reads_barycentrics(dxil))
 }
 
 fn program_kind(dxil: &[u8]) -> Option<u32> {
@@ -132,6 +180,7 @@ pub fn reads_barycentrics(dxil: &[u8]) -> bool {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Groups {
+    pub threads: u32,
     pub primitives: u32,
     pub vertex_bytes: u32,
 }
@@ -160,7 +209,7 @@ pub fn groups(container: &[u8]) -> Result<Groups, ShaderError> {
     let (outputs, prims) = (kept(part(FourCC::OSG1)?), kept(part(FourCC::PSG1)?));
     let mesh = Mesh { max_vertices: ms.max_vertices, max_primitives: ms.max_primitives, topology: 2 };
     let layout = Layout::of(&outputs, &prims, mesh, ms.threads);
-    Ok(Groups { primitives: layout.primitives, vertex_bytes: layout.bytes() })
+    Ok(Groups { threads: ms.threads, primitives: layout.primitives, vertex_bytes: layout.bytes() })
 }
 
 struct Layout {
@@ -211,17 +260,27 @@ impl Layout {
 }
 
 pub(super) fn rewrite(s: &mut Shader) {
-    let Some(form) = FORM.get() else { return };
+    let stage = match (s.pixel, s.mesh) {
+        (true, _) => HwStage::Ps,
+        (_, Some(_)) => HwStage::Ms,
+        _ => return,
+    };
+    let Some(form) = asked().of(stage) else { return };
     let done = match form {
-        Form::Weights if s.pixel => weights(s),
-        Form::Weights => return,
-        _ if s.mesh.is_none() => return,
+        Form::Weights if s.flags & flags::BARYCENTRICS == 0 => return,
+        Form::Weights => weights(s),
+        Form::Corner => corner(s),
         Form::Vertex => vertex(s),
         Form::Indices => indices(s),
         Form::Fill => fill(s),
         Form::Pull => pull(s),
     };
     REFUSED.set(done.err());
+    if done.is_err() {
+        *s = Shader::new(form != Form::Weights);
+        let entry = s.entry;
+        s.m.terminate(entry, Term::Ret);
+    }
 }
 
 fn free_rows(taken: &[SigElement]) -> impl Iterator<Item = u32> + use<> {
@@ -354,21 +413,170 @@ fn group_of(s: &Shader) -> Result<Group, Why> {
     Ok(Group { mesh, threads })
 }
 
-fn one_lane(s: &mut Shader) -> Result<(), Why> {
-    if s.m.has_group_memory() {
-        return Err("group memory");
-    }
+struct Ahead {
+    join: usize,
+    entry: usize,
+}
+
+const QUADS_DEEPEST: u32 = 3;
+const MOST_RUNS: usize = 5;
+
+fn one_lane(s: &mut Shader, threads: u32) -> Result<Option<Ahead>, Why> {
+    let lanes = Lanes { threads, wave: WAVE.get() };
     if s.m.writes_memory() {
         return Err("a mesh program that writes memory");
     }
-    s.m.settle_lane_reads()?;
+    if s.m.has_group_memory() {
+        let Exchanges { cases, writers, reads } = s.m.exchanges(threads)?;
+        if !reads.is_empty() {
+            ask(s, &reads, lanes, (&cases, &writers))?;
+            s.m.drop_unneeded();
+        }
+        if s.m.strip_write_only_lds(1) != 0 {
+            return Err("group memory still read");
+        }
+        s.lds_dwords = 0;
+    }
+    let left = s.m.settle_lane_reads(lanes)?;
+    let mut ahead = None;
+    if !left.is_empty() {
+        ahead = Some(ask(s, &left, lanes, (&[], &[]))?).filter(|_| lanes.threads <= lanes.wave);
+    }
     s.m.drop_unneeded();
+    for _ in 0..QUADS_DEEPEST {
+        let left = s.m.settle_quad_reads()?;
+        if left.is_empty() {
+            break;
+        }
+        ask(s, &left, lanes, (&[], &[]))?;
+        ahead = None;
+        s.m.drop_unneeded();
+    }
     if s.m.first_wave_op().is_some() {
         return Err("a wave operation");
     }
     s.flags &= !flags::WAVE_OPS;
     s.wave_size = None;
-    Ok(())
+    Ok(ahead)
+}
+
+fn writer(s: &mut Shader, at: usize, rules: &[Rule], cases: &[u32], (own, case): (V, Option<V>), threads: u32) -> V {
+    let mut thread = own;
+    for (n, rule) in rules.iter().enumerate() {
+        let [keep, times, more] = [rule.keep, rule.times, rule.more].map(|n| s.m.i32(n));
+        let kept = s.m.bin(at, Bin::And, own, keep);
+        let far = s.m.bin(at, Bin::Mul, kept, times);
+        let this = s.m.bin(at, Bin::Add, far, more);
+        thread = match case.filter(|_| n > 0) {
+            Some(case) => {
+                let wanted = s.m.i32(cases[n]);
+                let on = s.m.cmp(at, pred::EQ, case, wanted);
+                s.m.select(at, on, this, thread)
+            }
+            None => this,
+        };
+    }
+    let (threads, zero) = (s.m.i32(threads), s.m.i32(0));
+    let within = s.m.cmp(at, pred::IULT, thread, threads);
+    s.m.select(at, within, thread, zero)
+}
+
+fn thread_of(s: &mut Shader, at: usize, who: Who, own: V, Lanes { threads, wave }: Lanes) -> V {
+    match who {
+        Who::First if threads <= wave => s.m.i32(0),
+        Who::First => {
+            let mask = s.m.i32(!(wave - 1));
+            s.m.bin(at, Bin::And, own, mask)
+        }
+        Who::OfQuad(k) => {
+            let (mask, k) = (s.m.i32(!3), s.m.i32(k));
+            let quad = s.m.bin(at, Bin::And, own, mask);
+            s.m.bin(at, Bin::Or, quad, k)
+        }
+        Who::Itself | Who::Writer(_) => own,
+    }
+}
+
+type Told = Vec<(V, Vec<(usize, V)>)>;
+
+fn ask(s: &mut Shader, reads: &[LaneRead], lanes: Lanes, (cases, writers): (&[u32], &[Vec<Rule>])) -> Result<Ahead, Why> {
+    let mut asked: Vec<Who> = reads.iter().map(|r| r.who).collect();
+    asked.sort_unstable();
+    asked.dedup();
+    if asked.len() > MOST_RUNS {
+        return Err("too many other lanes to run for one");
+    }
+    let body = s.m.blocks_in_order();
+    let mut runs: Vec<Vec<(usize, usize)>> = vec![body.iter().map(|&b| (b, b)).collect()];
+    runs.extend(asked.iter().map(|_| s.m.copied(&body)));
+    let main = runs.pop().ok_or("no copy of the program")?;
+    let joins: Vec<usize> = asked.iter().map(|_| s.m.new_block()).collect();
+    let mut with: HashMap<u32, V> = HashMap::new();
+    let mut told: Vec<Told> = Vec::new();
+    let twin = |s: &Shader, run: &[(usize, usize)], block: usize, i: u32| {
+        let again = s.m.twin(run, block, i).ok_or("a read of a lane without its copy")?;
+        let place = run.iter().find(|c| c.0 == block).ok_or("a block without its copy")?.1;
+        Ok::<_, Why>((place, again))
+    };
+    for (n, &who) in asked.iter().enumerate() {
+        let mut values = Told::new();
+        for r in reads.iter().filter(|r| r.who == who) {
+            let ty = s.m.type_of(V::Inst(r.read));
+            let met = s.m.phi(joins[n], ty);
+            with.insert(twin(s, &main, r.block, r.read)?.1, met);
+            let mut from = Vec::new();
+            for &(block, i) in &r.from {
+                let (block, i) = twin(s, &runs[n], block, i)?;
+                from.push((block, s.m.given(i)));
+            }
+            match who {
+                Who::First => {
+                    let read = twin(s, &runs[n], r.block, r.read)?.1;
+                    with.insert(read, s.m.given(read));
+                }
+                Who::Itself => {
+                    for run in &runs[n + 1..] {
+                        with.insert(twin(s, run, r.block, r.read)?.1, met);
+                    }
+                }
+                _ => {}
+            }
+            values.push((met, from));
+        }
+        told.push(values);
+    }
+    let all: Vec<Bodies> = runs.iter().map(|run| bodies(s, run.iter().map(|c| c.1))).collect();
+    let (own, group) = (flat_thread(s), group_number(s));
+    let case = told[0].first().map(|x| x.0).filter(|_| asked[0] == Who::Itself);
+    for (n, bodies) in all.into_iter().enumerate() {
+        let at = if n == 0 { s.entry } else { joins[n - 1] };
+        let thread = match asked[n] {
+            Who::Writer(k) => writer(s, at, &writers[k], cases, (own, case), lanes.threads),
+            who => thread_of(s, at, who, own, lanes),
+        };
+        run_as(s, bodies, &Lane { thread, group, threads: lanes.threads }, &mut with, |_, _, _, _| Ok(()))?;
+        let mut unset = Vec::new();
+        let mut sets = Vec::new();
+        for (k, (met, from)) in told[n].iter().enumerate() {
+            unset.push(match s.m.type_of(*met) {
+                ty if ty == s.t.i32 => s.m.i32(0),
+                ty if ty == s.t.f32 => s.m.f32(0),
+                _ => return Err("a lane's value that is not of 32 bits"),
+            });
+            sets.extend(from.iter().map(|&(block, v)| (block, k, v)));
+        }
+        let ends = s.m.settled_at_the_ends(&unset, &sets);
+        for (k, (met, _)) in told[n].iter().enumerate() {
+            s.m.set_phi(*met, ends.iter().map(|(b, v)| (v[k], *b)).collect());
+        }
+        for (b, _) in &ends {
+            s.m.terminate(*b, Term::Br(joins[n]));
+        }
+        let next = runs.get(n + 1).unwrap_or(&main)[0].1;
+        s.m.terminate(joins[n], Term::Br(next));
+    }
+    s.m.replace_values(&with);
+    Ok(Ahead { join: joins[0], entry: main[0].1 })
 }
 
 fn own_index(s: &Shader, v: V) -> bool {
@@ -376,26 +584,101 @@ fn own_index(s: &Shader, v: V) -> bool {
 }
 
 fn leave_mesh(s: &mut Shader) {
-    s.mesh = None;
-    s.inputs.clear();
+    leave_mesh_inputs(s);
     s.prims.clear();
 }
 
-fn vertex_number(s: &mut Shader) -> V {
-    s.inputs = vec![SigElement {
-        name: "SV_VertexID".into(),
+fn leave_mesh_inputs(s: &mut Shader) {
+    s.mesh = None;
+    s.inputs.clear();
+}
+
+fn number(s: &mut Shader, name: &str, kind: u8) -> V {
+    let id = s.inputs.len();
+    s.inputs.push(SigElement {
+        name: name.into(),
         index: 0,
-        kind: 1,
+        kind,
         comp: 5,
         interp: 0,
-        row: Some(0),
+        row: Some(id as u32),
         col: 0,
         cols: 1,
         usage: 1,
         half: false,
-    }];
+    });
     let entry = s.entry;
-    load(s, entry, 0, 0, true, None)
+    load(s, entry, id, 0, true, None)
+}
+
+fn vertex_number(s: &mut Shader) -> V {
+    number(s, "SV_VertexID", 1)
+}
+
+type Bodies = Vec<(usize, Vec<u32>)>;
+
+fn bodies(s: &mut Shader, blocks: impl IntoIterator<Item = usize>) -> Bodies {
+    blocks.into_iter().map(|b| (b, s.m.take_body(b))).collect()
+}
+
+struct Lane {
+    thread: V,
+    group: V,
+    threads: u32,
+}
+
+fn run_as(
+    s: &mut Shader,
+    bodies: Bodies,
+    lane: &Lane,
+    with: &mut HashMap<u32, V>,
+    mut output: impl FnMut(&mut Shader, usize, i64, &[V]) -> Result<(), Why>,
+) -> Result<(), Why> {
+    let zero = s.m.i32(0);
+    for (b, body) in bodies {
+        for i in body {
+            let args = s.m.op_args(i);
+            let first = args.get(1).and_then(|&a| s.m.int_value(a)) == Some(0);
+            let v = match s.m.op_code(i) {
+                Some(code::FLAT_THREAD) => lane.thread,
+                Some(code::THREAD_IN_GROUP) if first => lane.thread,
+                Some(code::GROUP_ID) if first => lane.group,
+                Some(code::THREAD_ID) if first => {
+                    let n = s.m.i32(lane.threads);
+                    let base = s.m.bin(b, Bin::Mul, lane.group, n);
+                    s.m.bin(b, Bin::Add, base, lane.thread)
+                }
+                Some(code::THREAD_IN_GROUP | code::GROUP_ID | code::THREAD_ID) => zero,
+                Some(code::BARRIER) => continue,
+                Some(c @ (code::MESH_COUNTS | code::MESH_INDICES | code::MESH_VERTEX | code::MESH_PRIMITIVE)) => {
+                    output(s, b, c, &args)?;
+                    continue;
+                }
+                _ => {
+                    s.m.put_back(b, i);
+                    continue;
+                }
+            };
+            with.insert(i, v);
+        }
+    }
+    Ok(())
+}
+
+fn vertex_out(s: &mut Shader, b: usize, first: usize, args: &[V]) -> Result<(), Why> {
+    let id = s.m.int_value(args[1]).ok_or("an output without its number")? as usize;
+    let name = if s.m.type_of(args[4]) == s.t.i32 { "storeOutput.i32" } else { "storeOutput.f32" };
+    let (id, void) = (s.m.i32((first + id) as u32), s.t.void);
+    s.op(b, name, Attr::NoUnwind, void, 5, &[id, args[2], args[3], args[4]]);
+    Ok(())
+}
+
+fn own_vertex(s: &mut Shader, b: usize, c: i64, args: &[V]) -> Result<(), Why> {
+    match c {
+        code::MESH_VERTEX if own_index(s, args[5]) => vertex_out(s, b, 0, args),
+        code::MESH_VERTEX => Err("a vertex written by another thread"),
+        _ => Ok(()),
+    }
 }
 
 fn vertex(s: &mut Shader) -> Result<(), Why> {
@@ -403,55 +686,101 @@ fn vertex(s: &mut Shader) -> Result<(), Why> {
     if !s.prims.is_empty() {
         return Err("attributes of primitives");
     }
-    one_lane(s)?;
+    one_lane(s, threads)?;
     let blocks = s.m.blocks_in_order();
     let entry = s.entry;
-    let bodies: Vec<(usize, Vec<u32>)> = blocks.iter().map(|&b| (b, s.m.take_body(b))).collect();
+    let bodies = bodies(s, blocks);
     leave_mesh(s);
     let number = vertex_number(s);
-    let (shift, mask, zero) = (s.m.i32(VERTEX_SHIFT), s.m.i32((1 << VERTEX_SHIFT) - 1), s.m.i32(0));
+    let (shift, mask) = (s.m.i32(VERTEX_SHIFT), s.m.i32((1 << VERTEX_SHIFT) - 1));
     let group = s.m.bin(entry, Bin::LShr, number, shift);
     let thread = s.m.bin(entry, Bin::And, number, mask);
     let mut with: HashMap<u32, V> = HashMap::new();
-    for (b, body) in bodies {
-        for i in body {
-            let args = s.m.op_args(i);
-            let first = || args.get(1).and_then(|&a| s.m.int_value(a)) == Some(0);
-            match s.m.op_code(i) {
-                Some(code::FLAT_THREAD) => {
-                    with.insert(i, thread);
-                }
-                Some(code::THREAD_IN_GROUP) => {
-                    let v = if first() { thread } else { zero };
-                    with.insert(i, v);
-                }
-                Some(code::GROUP_ID) => {
-                    let v = if first() { group } else { zero };
-                    with.insert(i, v);
-                }
-                Some(code::THREAD_ID) => {
-                    let v = if first() {
-                        let n = s.m.i32(threads);
-                        let base = s.m.bin(b, Bin::Mul, group, n);
-                        s.m.bin(b, Bin::Add, base, thread)
-                    } else {
-                        zero
-                    };
-                    with.insert(i, v);
-                }
-                Some(code::MESH_COUNTS | code::MESH_INDICES | code::MESH_PRIMITIVE | code::BARRIER) => {}
-                Some(code::MESH_VERTEX) => {
-                    if !own_index(s, args[5]) {
-                        return Err("a vertex written by another thread");
-                    }
-                    let name = if s.m.type_of(args[4]) == s.t.i32 { "storeOutput.i32" } else { "storeOutput.f32" };
-                    let void = s.t.void;
-                    s.op(b, name, Attr::NoUnwind, void, 5, &args[1..5]);
-                }
-                _ => s.m.put_back(b, i),
-            }
+    run_as(s, bodies, &Lane { thread, group, threads }, &mut with, own_vertex)?;
+    s.threads = None;
+    settle(s, &with);
+    Ok(())
+}
+
+fn flat_primitives(s: &mut Shader) -> Result<usize, Why> {
+    let own = s.outputs.len();
+    let mask = |e: &SigElement| ((1u32 << e.cols) - 1) << e.col;
+    for e in std::mem::take(&mut s.prims) {
+        if e.row.is_none() {
+            return Err("an attribute of primitives without a register");
         }
+        if s.outputs[..own].iter().any(|o| o.row == e.row && mask(o) & mask(&e) != 0) {
+            return Err("attributes of primitives over those of vertices");
+        }
+        s.outputs.push(SigElement { interp: 1, ..e });
     }
+    Ok(own)
+}
+
+fn corner(s: &mut Shader) -> Result<(), Why> {
+    let Group { threads, .. } = group_of(s)?;
+    let ahead = one_lane(s, threads)?;
+    let body = s.m.blocks_in_order();
+    let copies = s.m.copied(&body);
+    let lists = bodies(s, copies.iter().map(|c| c.0));
+    let draws = bodies(s, copies.iter().map(|c| c.1));
+    let entry = s.entry;
+    let position = s.outputs.iter().position(|e| e.kind == 3).ok_or("a mesh program without a position")?;
+    leave_mesh_inputs(s);
+    let first = flat_primitives(s)?;
+    let (vertex, group) = (number(s, "SV_VertexID", 1), number(s, GROUP_NUMBER, 0));
+    let three = s.m.i32(3);
+    let primitive = s.m.bin(entry, Bin::UDiv, vertex, three);
+    let corner = s.m.bin(entry, Bin::URem, vertex, three);
+    let mut with: HashMap<u32, V> = HashMap::new();
+    let start = match ahead {
+        Some(Ahead { join, entry }) => {
+            with.extend(s.m.twins(&copies, join).into_iter().map(|(first, again)| (again, V::Inst(first))));
+            copies.iter().find(|c| c.0 == entry).ok_or("a program without its start")?.1
+        }
+        None => copies[0].1,
+    };
+    let mut primitives = Primitives { sets: Vec::new() };
+    run_as(s, lists, &Lane { thread: primitive, group, threads }, &mut with, |s, b, c, args| match c {
+        code::MESH_PRIMITIVE if own_index(s, args[5]) => vertex_out(s, b, first, args),
+        code::MESH_PRIMITIVE => Err("an attribute of another thread's primitive"),
+        code::MESH_VERTEX => Ok(()),
+        _ => primitives.note(s, b, c, args),
+    })?;
+    let zero = s.m.i32(0);
+    let ends = s.m.settled_at_the_ends(&[zero; 4], &primitives.sets);
+    let (join, left) = (s.m.new_block(), s.m.new_block());
+    let i32t = s.t.i32;
+    let list: Vec<V> = (0..4)
+        .map(|k| match &ends[..] {
+            [(_, v)] => v[k],
+            ends => {
+                let met = s.m.phi(join, i32t);
+                s.m.set_phi(met, ends.iter().map(|(b, v)| (v[k], *b)).collect());
+                met
+            }
+        })
+        .collect();
+    for (b, _) in &ends {
+        s.m.terminate(*b, Term::Br(join));
+    }
+    let mut on = s.m.cmp(join, pred::IULT, primitive, list[LIMIT]);
+    for (a, b) in [(0, 1), (1, 2), (0, 2)] {
+        let apart = s.m.cmp(join, pred::NE, list[a], list[b]);
+        on = s.m.bin(join, Bin::And, on, apart);
+    }
+    let (second, third) = (s.m.i32(1), s.m.i32(2));
+    let is_second = s.m.cmp(join, pred::EQ, corner, second);
+    let is_third = s.m.cmp(join, pred::EQ, corner, third);
+    let thread = s.m.select(join, is_second, list[1], list[0]);
+    let thread = s.m.select(join, is_third, list[2], thread);
+    s.m.terminate(join, Term::CondBr(on, start, left));
+    for (col, v) in [0.0f32, 0.0, 0.0, -1.0].into_iter().enumerate() {
+        let v = s.m.f32(v.to_bits());
+        store_output(s, left, position, col as u8, v);
+    }
+    s.m.terminate(left, Term::Ret);
+    run_as(s, draws, &Lane { thread, group, threads }, &mut with, own_vertex)?;
     s.threads = None;
     settle(s, &with);
     Ok(())
@@ -460,6 +789,7 @@ fn vertex(s: &mut Shader) -> Result<(), Why> {
 fn settle(s: &mut Shader, with: &HashMap<u32, V>) {
     s.m.replace_values(with);
     s.m.drop_unneeded();
+    s.m.mark_unlike_indices();
 }
 
 struct Primitives {
@@ -586,37 +916,15 @@ fn indices(s: &mut Shader) -> Result<(), Why> {
     if !s.prims.is_empty() {
         return Err("attributes of primitives");
     }
-    one_lane(s)?;
+    one_lane(s, threads)?;
     let layout = Layout::of(&s.outputs, &s.prims, mesh, threads);
     let blocks = s.m.blocks_in_order();
-    let bodies: Vec<(usize, Vec<u32>)> = blocks.iter().map(|&b| (b, s.m.take_body(b))).collect();
+    let bodies = bodies(s, blocks);
     let handle = s.root_uav_handle(SLOT_INDICES);
     let (thread, group) = (flat_thread(s), group_number(s));
     let mut primitives = Primitives { sets: Vec::new() };
     let mut with: HashMap<u32, V> = HashMap::new();
-    for (b, body) in bodies {
-        for i in body {
-            match s.m.op_code(i) {
-                Some(code::FLAT_THREAD) => {
-                    with.insert(i, thread);
-                }
-                Some(code::THREAD_ID) => {
-                    let args = s.m.op_args(i);
-                    let n = s.m.i32(threads);
-                    let base = s.m.bin(b, Bin::Mul, group, n);
-                    let own = s.m.bin(b, Bin::Add, base, thread);
-                    let v = if s.m.int_value(args[1]) == Some(0) { own } else { s.m.i32(0) };
-                    with.insert(i, v);
-                }
-                Some(c @ (code::MESH_COUNTS | code::MESH_INDICES)) => {
-                    let args = s.m.op_args(i);
-                    primitives.note(s, b, c, &args)?;
-                }
-                Some(code::MESH_VERTEX | code::MESH_PRIMITIVE | code::BARRIER) => {}
-                _ => s.m.put_back(b, i),
-            }
-        }
-    }
+    run_as(s, bodies, &Lane { thread, group, threads }, &mut with, |s, b, c, args| primitives.note(s, b, c, args))?;
     end_with_indices(s, &primitives, &layout, (group, thread, handle), None, false);
     leave_mesh(s);
     s.outputs.clear();
@@ -632,7 +940,7 @@ fn fill(s: &mut Shader) -> Result<(), Why> {
     }
     let layout = Layout::of(&s.outputs, &s.prims, mesh, threads);
     let blocks = s.m.blocks_in_order();
-    let bodies: Vec<(usize, Vec<u32>)> = blocks.iter().map(|&b| (b, s.m.take_body(b))).collect();
+    let bodies = bodies(s, blocks);
     let entry = s.entry;
     let (indices, vertices) = (s.root_uav_handle(SLOT_INDICES), s.root_uav_handle(SLOT_VERTICES));
     let (thread, group) = (flat_thread(s), group_number(s));
@@ -681,6 +989,7 @@ fn fill(s: &mut Shader) -> Result<(), Why> {
     leave_mesh(s);
     s.outputs.clear();
     s.m.replace_values(&with);
+    s.m.keep_all_exact();
     Ok(())
 }
 
@@ -689,17 +998,8 @@ fn pull(s: &mut Shader) -> Result<(), Why> {
     let layout = Layout::of(&s.outputs, &s.prims, mesh, threads);
     let mut made = Shader::new(false);
     made.outputs = std::mem::take(&mut s.outputs);
-    let own = made.outputs.len();
-    let taken: Vec<(u32, u8)> =
-        made.outputs.iter().filter_map(|e| e.row.map(|r| (r, ((1 << e.cols) - 1) << e.col))).collect();
-    for e in std::mem::take(&mut s.prims) {
-        let row = e.row.ok_or("an attribute of primitives without a register")?;
-        let mask = ((1 << e.cols) - 1) << e.col;
-        if taken.iter().any(|&(r, m)| r == row && m & mask != 0) {
-            return Err("attributes of primitives over those of vertices");
-        }
-        made.outputs.push(SigElement { interp: 1, ..e });
-    }
+    made.prims = std::mem::take(&mut s.prims);
+    let own = flat_primitives(&mut made)?;
     let entry = made.entry;
     let number = vertex_number(&mut made);
     let data = made.root_srv_handle(SLOT_VERTICES);
@@ -753,21 +1053,21 @@ fn copy_out(s: &mut Shader, first: usize, places: &[u32], base: V, data: V) {
     }
     for (n, &place) in places.iter().enumerate() {
         for col in 0..s.outputs[first + n].cols {
-            store_output(s, first + n, col, words[(place + u32::from(col)) as usize]);
+            store_output(s, entry, first + n, col, words[(place + u32::from(col)) as usize]);
         }
     }
 }
 
-fn store_output(s: &mut Shader, id: usize, col: u8, v: V) {
-    let (entry, void) = (s.entry, s.t.void);
+fn store_output(s: &mut Shader, block: usize, id: usize, col: u8, v: V) {
+    let void = s.t.void;
     s.outputs[id].usage |= 1 << col;
     let (name, v) = match (s.outputs[id].comp, s.m.type_of(v) == s.t.i32) {
-        (9, true) => ("storeOutput.f32", s.m.cast(entry, Cast::Bitcast, v, s.t.f32)),
+        (9, true) => ("storeOutput.f32", s.m.cast(block, Cast::Bitcast, v, s.t.f32)),
         (9, false) => ("storeOutput.f32", v),
         _ => ("storeOutput.i32", v),
     };
     let args = [s.m.i32(id as u32), s.m.i32(0), s.m.i8(col), v];
-    s.op(entry, name, Attr::NoUnwind, void, 5, &args);
+    s.op(block, name, Attr::NoUnwind, void, 5, &args);
 }
 
 fn elements(dxil: &[u8], fourcc: FourCC) -> Result<Vec<SigElement>, ShaderError> {
@@ -791,7 +1091,7 @@ pub fn wants_corners(ps: &[u8]) -> bool {
         .is_ok_and(|l| l.iter().any(|e| e.kind == 0 && (e.name == WEIGHTS || CORNERS.iter().any(|c| e.name.starts_with(c)))))
 }
 
-enum From {
+enum Source {
     Own(usize),
     Corner(usize, usize),
     Weights,
@@ -808,11 +1108,11 @@ pub fn corners_gs(first: &[u8], ps: &[u8]) -> Result<Vec<u8>, ShaderError> {
     let named = |name: &str, index: u32| {
         inputs.iter().position(|e| e.kind == 0 && e.index == index && e.name.eq_ignore_ascii_case(name))
     };
-    let mut outputs: Vec<(SigElement, From)> = Vec::new();
+    let mut outputs: Vec<(SigElement, Source)> = Vec::new();
     for (id, e) in inputs.iter().enumerate() {
         let read = |w: &SigElement| w.kind == 0 && w.index == e.index && w.name.eq_ignore_ascii_case(&e.name);
         if e.kind != 0 || wanted.iter().any(read) {
-            outputs.push((e.clone(), From::Own(id)));
+            outputs.push((e.clone(), Source::Own(id)));
         }
     }
     for w in &wanted {
@@ -820,10 +1120,10 @@ pub fn corners_gs(first: &[u8], ps: &[u8]) -> Result<Vec<u8>, ShaderError> {
         let from = match (w.kind, corner) {
             (0, Some(k)) => {
                 let id = named(&w.name[CORNERS[k].len()..], w.index).ok_or(refused("a corner of an output the first stage lacks"))?;
-                From::Corner(id, k + 1)
+                Source::Corner(id, k + 1)
             }
-            (0, None) if w.name == WEIGHTS => From::Weights,
-            (10, _) if w.row.is_some() && !inputs.iter().any(|e| e.kind == 10) => From::Primitive,
+            (0, None) if w.name == WEIGHTS => Source::Weights,
+            (10, _) if w.row.is_some() && !inputs.iter().any(|e| e.kind == 10) => Source::Primitive,
             _ => continue,
         };
         outputs.push((w.clone(), from));
@@ -851,7 +1151,7 @@ pub fn corners_gs(first: &[u8], ps: &[u8]) -> Result<Vec<u8>, ShaderError> {
     let i32t = s.t.i32;
     let primitive = outputs
         .iter()
-        .any(|(_, from)| matches!(from, From::Primitive))
+        .any(|(_, from)| matches!(from, Source::Primitive))
         .then(|| s.op(entry, "primitiveID.i32", Attr::ReadNone, i32t, 108, &[]));
     let stream = s.m.i8(0);
     let void = s.t.void;
@@ -859,12 +1159,12 @@ pub fn corners_gs(first: &[u8], ps: &[u8]) -> Result<Vec<u8>, ShaderError> {
         for (id, (e, from)) in outputs.iter().enumerate() {
             for col in 0..e.cols {
                 let v = match *from {
-                    From::Own(input) => read[input][usize::from(col)][vertex],
-                    From::Corner(input, k) => read[input][usize::from(col)][k],
-                    From::Weights => s.m.f32(f32::from(u8::from(usize::from(col) + 1 == vertex)).to_bits()),
-                    From::Primitive => primitive.expect("made above"),
+                    Source::Own(input) => read[input][usize::from(col)][vertex],
+                    Source::Corner(input, k) => read[input][usize::from(col)][k],
+                    Source::Weights => s.m.f32(f32::from(u8::from(usize::from(col) + 1 == vertex)).to_bits()),
+                    Source::Primitive => primitive.expect("made above"),
                 };
-                store_output(&mut s, id, col, v);
+                store_output(&mut s, entry, id, col, v);
             }
         }
         s.op(entry, "emitStream", Attr::NoUnwind, void, 97, &[stream]);
