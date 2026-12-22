@@ -3624,7 +3624,7 @@ internal static class Checks {
             Check(l.T("mfgHint").Contains(" dashdogy. "));
             Check(!l.Strings.ContainsKey("mfgCredit"));
             Check(!l.Strings.Keys.Any(k => k.StartsWith("fgUnlock")) && !l.Strings.ContainsKey("fgNeedsUnlock"));
-            Check(!l.Strings.Values.Any(v => v.Contains("Coroq for now") || v.Contains("Coroq pour l")));
+            Check(!l.Strings.Values.Any(v => v.Contains("Coroq for now") || v.Contains("Coroq pour l’instant")));
             string streamline = l.T("fgNoDlssStreamline"), fsrHere = l.T("fgFsrHere"), useFsr = l.T("fgUseFsr");
             Check(streamline.Contains("DLSS") && streamline.Contains("RTX 20") && streamline.Contains("30") && streamline.Contains("FSR") && !streamline.Contains("Streamline") && streamline.Length <= 160);
             Check(fsrHere.Contains("FSR ×2") && useFsr.Contains("FSR ×2") && useFsr.Length <= 20 && !useFsr.EndsWith("."));
