@@ -31,7 +31,7 @@ internal static class PcGameChecks {
             + String.Join(",",well.Where(c => c.Group == CheckGroup.Game).Select(c => c.Key)));
         Need(new[]{ "gpu","driver","vram","rebar","dxr","windows","ram","cpu","disk","antivirus" }.All(k => One(well,k).Group == CheckGroup.Pc),"the rows of the PC");
         Need(well.Select(c => c.Key).Distinct().Count() == well.Count,"a row twice");
-        Need(ReadyChecks.Shortlist(well).Select(c => c.Key).SequenceEqual(new[]{ "commit","engineFiles","vram" }),"three rows when all is well: " + String.Join(",",ReadyChecks.Shortlist(well).Select(c => c.Key)));
+        Need(ReadyChecks.Shortlist(well).Select(c => c.Key).SequenceEqual(new[]{ "commit","engineFiles","vram","gameFiles" }),"four rows when all is well: " + String.Join(",",ReadyChecks.Shortlist(well).Select(c => c.Key)));
 
         Action<string,string,CheckState,CheckFix,Action<ReadyFacts>> row = (what,key,state,fix,change) => {
             var c = One(With(l,change),key);

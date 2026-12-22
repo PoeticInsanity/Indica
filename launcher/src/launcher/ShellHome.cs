@@ -34,7 +34,8 @@ internal sealed class ShotStrip : Panel {
 }
 
 internal sealed partial class Shell {
-    static readonly TimeSpan HomeFresh = TimeSpan.FromSeconds(30);
+    static readonly TimeSpan HomeFresh = TimeSpan.FromSeconds(30), ChecksFresh = TimeSpan.FromSeconds(5);
+    DateTime checksRead;
     sealed class HomeFacts {
         internal string Save;
         internal DateTime? SaveAt;
@@ -164,12 +165,17 @@ internal sealed partial class Shell {
     }
     static void LastLine(Panel rows) { if (rows.Children.Count > 0) ((FrameworkElement)rows.Children[rows.Children.Count - 1]).Margin = new Thickness(); }
     void PcPane(Panel panes,GameEntry g) {
-        var body = Pane(panes,T("pcTitle"),PaneLink(T("pcChecked"),delegate { section = Sections().Contains("pc") ? "pc" : "hardware"; Go("settings"); },null));
+        var door = PaneLink("",delegate { section = Sections().Contains("pc") ? "pc" : "hardware"; Go("settings"); });
+        door.ToolTip = T("pcTitle"); AutomationProperties.SetName(door,T("pcTitle"));
+        var body = Pane(panes,T("pcTitle"),door);
         var list = new StackPanel();
         Grid.SetIsSharedSizeScope(list,true);
         body.Children.Add(list);
         string shown = null;
+        checksRead = DateTime.MinValue;
         Action say = delegate {
+            if (DateTime.UtcNow - checksRead < ChecksFresh) return;
+            checksRead = DateTime.UtcNow;
             var rows = MainChecks(g);
             var s = ShadersOf(g);
             if (s.Phase == ShaderPhase.Ready) rows.Add(ChecksOf(g).FirstOrDefault(c => c.Key == "shaders"));

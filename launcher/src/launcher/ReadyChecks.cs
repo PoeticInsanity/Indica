@@ -70,7 +70,9 @@ internal static class ReadyChecks {
         foreach (var row in rows) row.Fix = FixOf(row,f);
         return rows;
     }
+    internal static Func<string> EngineProbe;
     internal static string EngineProblem(Locale l) {
+        if (EngineProbe != null) return EngineProbe();
         try {
             if (!File.Exists(Product.EngineIn(Coroq.Engine.Folder))) return l.T("engineMissing");
             Coroq.Engine.Check(Coroq.Engine.Folder);
@@ -145,8 +147,8 @@ internal static class ReadyChecks {
         var l = f.Words;
         var rows = GameFolder.Rows(f.Files,l);
         if (f.Files != null && f.Files.Missing.Count == 0) rows.Insert(0,Row("gameFiles","\uE8B7",l.T("checkGameFiles"),l.T("filesComplete"),CheckState.Ok));
-        rows.Add(Row("engineFiles","\uE90F",l.T("checkEngineFiles"),f.RepairWord ?? f.EngineProblem ?? l.T("filesComplete"),
-            f.Repairing ? CheckState.Unknown : f.EngineProblem != null ? CheckState.Fail : f.RepairWord != null ? CheckState.Warn : CheckState.Ok,f.RepairWhy));
+        rows.Add(Row("engineFiles","\uE90F",l.T("checkEngineFiles"),f.RepairWord ?? l.T(f.EngineProblem != null ? "engineFilesMissing" : "filesComplete"),
+            f.Repairing ? CheckState.Unknown : f.EngineProblem != null ? CheckState.Fail : f.RepairWord != null ? CheckState.Warn : CheckState.Ok,f.RepairWhy ?? f.EngineProblem));
         if (f.Shaders != null) rows.Add(Row("shaders","\uE945",l.T("warmup"),f.ShaderWord,Shaders(f.Shaders)));
         if (f.Commit != null) rows.Add(f.Commit);
         else if (f.Unmeasured) rows.Add(Row("commit","\uE964",l.T("checkCommit"),l.T("unknown"),CheckState.Unknown));
@@ -171,7 +173,7 @@ internal static class ReadyChecks {
         }
     }
 
-    internal const int MostMain = 5, LeastMain = 3;
+    internal const int MostMain = 5, LeastMain = 4;
     static readonly string[] Optional = { "shaders", "antivirus" };
     static readonly string[] Always = { "commit", "engineFiles", "vram", "gameFiles", "driver", "disk" };
     internal static List<HardwareCheck> Shortlist(List<HardwareCheck> rows) {
@@ -204,11 +206,11 @@ internal sealed partial class Shell {
         f.DriverCache = Requirements.DriverShaderCacheCheck(NvidiaPc,demo ? NvGlobalCache.Text(NvGlobalCache.Wanted) : nvGlobal,prefs.nvGlobalCache,locale,Size,NvGlobalSwitchPath,NvRepairPath);
         f.Antivirus = DefenderNow();
         f.Excluded = DefenderExcluded && (demo || Files.Names.Equals(prefs.defenderRoot,prefs.ActiveCache));
-        f.EngineProblem = demo ? null : EngineProblem();
+        f.EngineProblem = EngineProblemNow();
         f.Repairing = repairs.Busy;
         f.RepairWord = repairs.Busy || repairs.Broken ? RepairWord(repairs) : null;
         f.RepairWhy = !repairs.Busy && repairs.Broken ? repairs.Why : null;
-        if (g != null) { f.Shaders = ShadersOf(g); f.ShaderWord = ShaderWord(f.Shaders); }
+        if (g != null) { f.Shaders = ShadersOf(g); f.ShaderWord = f.Shaders.Phase == ShaderPhase.Ready ? T("shadersFit") : ShaderWord(f.Shaders); }
         return f;
     }
 

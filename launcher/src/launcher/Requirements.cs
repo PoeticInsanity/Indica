@@ -156,7 +156,7 @@ internal static class Requirements {
             string version = DriverVersion(g);
             DateTime date;
             bool dated = DateTime.TryParseExact(g.driver_date ?? "","yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out date);
-            string shown = version == null ? unknown : dated ? l.T("driverValue",version,date.ToString("d",l.Culture)) : version;
+            string shown = version == null ? unknown : dated ? l.T("driverValue",version,date.ToString(l.T("momentDayYear"),l.Culture)) : version;
             if (version == null) Row(list,"driver","\uE7FC",l.T("checkDriver"),unverifiable,CheckState.Unknown,l.T("adviceDriverUnknown"));
             else if (NeedsMfgDriver(g,version))
                 Row(list,"driver","\uE7FC",l.T("checkDriver"),shown,CheckState.Warn,l.T("adviceMfgDriver",MfgMinimum));

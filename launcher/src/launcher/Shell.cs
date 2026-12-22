@@ -155,6 +155,8 @@ internal sealed partial class Shell : Window {
             }
         };
         ShadersChanged += delegate { SayPlay(); };
+        RepairChanged += delegate { SayPlay(); };
+        ChecksChanged += delegate { checksRead = DateTime.MinValue; SayPlay(); };
         UseOwnFrame();
         SourceInitialized += delegate { Chrome(); HookFrame(); FitFrame(); };
         Loaded += delegate { FitToWorkArea(); };
