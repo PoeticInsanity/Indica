@@ -306,6 +306,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   they do. It said "at the next start".
 - **Upscaling and frame generation:** DLSS, FSR and XeSS render at Quality when no mode was picked, or after Default
   in F10, as both menus show. They rendered at Performance (`COROQ_UPSCALER_DEFAULT=0`).
+- **In-game menu:** A settings file where the display or the sound is written `null` takes the choices of these pages
+  again.
 
 ## [1.3.1] - 2026-12-22
 

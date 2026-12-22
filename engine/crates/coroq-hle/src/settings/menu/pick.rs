@@ -49,14 +49,7 @@ impl Change {
 
 pub(super) fn put_field(fields: &mut Map<String, Value>, path: &str, value: Option<Value>) -> io::Result<()> {
     let (block, key) = match path.split_once('.') {
-        Some((name, key)) => {
-            let block = fields.entry(name).or_insert_with(|| json!({}));
-            if block.is_null() {
-                *block = json!({});
-            }
-            let block = block.as_object_mut().ok_or_else(|| io::Error::other(format!("Invalid {name} object")))?;
-            (block, key)
-        }
+        Some((name, key)) => (editor::block(fields, name)?, key),
         None => (fields, path),
     };
     match value {
@@ -562,6 +555,28 @@ mod tests {
         assert_eq!(kept, Some(("display.shape".to_owned(), Some(json!("screen")))));
         assert_eq!(shape_kept(true, Shape::Screen), None);
         assert_eq!(shape_kept(false, Shape::Own), None);
+    }
+
+    #[test]
+    fn an_object_left_null_takes_a_choice() {
+        let empty = |name: &str| serde_json::Map::from_iter([(name.to_owned(), Value::Null)]);
+        for (name, key) in [("display", "hdr"), ("audio", "volume"), ("title_settings", "gamma")] {
+            let mut fields = empty(name);
+            put_field(&mut fields, &format!("{name}.{key}"), Some(json!(7))).unwrap();
+            assert_eq!(fields[name][key], json!(7), "{name}");
+        }
+        let mut fields = empty("display");
+        editor::put_display(&mut fields, "mode", json!("windowed")).unwrap();
+        assert_eq!(fields["display"], json!({ "mode": "windowed" }));
+        for (option, word) in [("gamma", "15"), ("frame_rate", "40")] {
+            let def = coroq_game::settings::PLAYER_OPTIONS.iter().find(|def| def.key == option).unwrap();
+            let mut fields = empty("title_settings");
+            editor::put(&mut fields, def, def.choices.iter().position(|choice| choice.text == word)).unwrap();
+            assert_eq!(fields["title_settings"][option], json!(word), "{option}");
+        }
+        let mut fields = serde_json::Map::from_iter([("display".to_owned(), json!("a word"))]);
+        assert!(editor::put_display(&mut fields, "mode", json!("windowed")).is_err());
+        assert_eq!(fields["display"], json!("a word"));
     }
 
     #[test]
