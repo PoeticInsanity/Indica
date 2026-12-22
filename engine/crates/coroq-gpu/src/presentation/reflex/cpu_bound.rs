@@ -365,6 +365,25 @@ pub(super) struct Stamp {
     pub(super) presented: u64,
 }
 
+const IN_FLIGHT: u64 = 4;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Course {
+    images: u64,
+    us: u64,
+}
+
+impl Course {
+    const NONE: Self = Self { images: 0, us: 0 };
+
+    pub(super) fn said(self) -> String {
+        match self.images {
+            0 => "none".to_owned(),
+            n => format!("{:.1} ms ({n} images)", self.us as f64 / 1e3 / n as f64),
+        }
+    }
+}
+
 pub(super) struct Watch {
     pub(super) generation: u64,
     pub(super) bound: CpuBound,
@@ -377,6 +396,8 @@ pub(super) struct Watch {
     pub(super) busy_sum: u64,
     pub(super) read_us: u64,
     pub(super) read_longest_us: u64,
+    changed: u64,
+    pub(super) courses: [Course; 2],
     results: LatencyResult,
 }
 
@@ -394,6 +415,8 @@ impl Watch {
             busy_sum: 0,
             read_us: 0,
             read_longest_us: 0,
+            changed: 0,
+            courses: [Course::NONE; 2],
             results: LatencyResult::ZERO,
         }
     }
@@ -405,6 +428,7 @@ impl Watch {
         self.seen = 0;
         self.next = 0;
         self.since = self.since.max(since);
+        self.changed = self.since;
     }
 
     pub(super) fn frame(&mut self, api: &Api, load: Load, held: bool, stamp: impl Fn() -> Stamp) -> Option<Change> {
@@ -421,7 +445,27 @@ impl Watch {
             }
         }
         self.reading = self.reading.and_then(|r| r.at(now.presented));
-        self.bound.frame(load, self.reading.ok().map(|r| r.busy), held)
+        let change = self.bound.frame(load, self.reading.ok().map(|r| r.busy), held);
+        if change.is_some() {
+            self.changed = now.presented;
+        }
+        change
+    }
+
+    fn follow(&mut self, after: u64) {
+        let without = usize::from(self.bound.without.is_some());
+        for r in &self.results.frames {
+            if r.frame <= after || r.frame > self.seen || r.simulation_start == 0 || r.gpu_end <= r.simulation_start {
+                continue;
+            }
+            let way = match r.frame {
+                n if n > self.changed + IN_FLIGHT => without,
+                n if n <= self.changed => 1 - without,
+                _ => continue,
+            };
+            self.courses[way].images += 1;
+            self.courses[way].us += r.gpu_end - r.simulation_start;
+        }
     }
 
     fn due(&mut self) -> bool {
@@ -453,7 +497,9 @@ impl Watch {
             self.reading = Err(Unread::Frozen(reading.newest));
             return;
         }
+        let after = self.seen.max(self.since);
         self.seen = self.seen.max(reading.newest);
+        self.follow(after);
         self.usable += 1;
         self.busy_sum += reading.busy;
     }
@@ -912,7 +958,7 @@ mod tests {
         w.reading = Ok(Reading { busy: 10, newest: 70, behind: 1 });
         w.reset(3, 77);
         assert!(w.due());
-        assert_eq!((w.generation, w.reading, w.since), (3, Err(Unread::Not), 77));
+        assert_eq!((w.generation, w.reading, w.since, w.changed), (3, Err(Unread::Not), 77, 77));
     }
 
     struct Route {
@@ -971,6 +1017,26 @@ mod tests {
             (_, 0) => (22_000, 18_000),
             _ => (28_000, 22_000),
         }
+    }
+
+    #[test]
+    fn each_image_counts_on_the_side_it_was_made_on() {
+        let mut watch = Watch::new();
+        let report = |frame: u64, us: u64| FrameReport { frame, simulation_start: 1_000, gpu_end: 1_000 + us, ..FrameReport::ZERO };
+        let mut told = |changed: u64, without: Option<u32>, reports: &[FrameReport]| {
+            (watch.changed, watch.bound.without) = (changed, without);
+            watch.results.frames.fill(FrameReport::ZERO);
+            watch.results.frames[..reports.len()].copy_from_slice(reports);
+            let after = std::mem::replace(&mut watch.seen, reports.iter().map(|r| r.frame).filter(|&n| n < 1_000).max().unwrap());
+            watch.follow(after);
+            watch.courses.map(|c| (c.images, c.us))
+        };
+        assert_eq!(told(0, None, &[report(10, 20_000), report(11, 22_000), report(5_000, 90_000)]), [(2, 42_000), (0, 0)]);
+        let across = [report(11, 22_000), report(12, 24_000), report(13, 50_000), report(16, 50_000), report(17, 30_000)];
+        assert_eq!(told(12, Some(5), &across), [(3, 66_000), (1, 30_000)]);
+        assert_eq!(told(12, Some(9), &[report(18, 32_000), FrameReport { simulation_start: 0, ..report(19, 1) }]), [(3, 66_000), (2, 62_000)]);
+        assert_eq!(watch.courses.map(Course::said), ["22.0 ms (3 images)", "31.0 ms (2 images)"]);
+        assert_eq!(Course::NONE.said(), "none");
     }
 
     #[test]

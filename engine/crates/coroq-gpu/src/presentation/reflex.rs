@@ -21,7 +21,7 @@ mod sleep_cost;
 mod sleep_guard;
 
 use choice::{Paths, Plan, Role, driving, intel};
-use cpu_bound::{Change, CpuSleep, Load, Watch, cpu_sleep_policy, follows_cpu_bound};
+use cpu_bound::{Change, Course, CpuSleep, Load, Watch, cpu_sleep_policy, follows_cpu_bound};
 use frames::frames;
 use refusals::{Call, Refusals};
 
@@ -585,13 +585,15 @@ fn auto_line(unslept: u64) {
     let read_us = std::mem::take(&mut watch.read_us) / readings.max(1);
     let longest_us = std::mem::take(&mut watch.read_longest_us);
     let rests = std::mem::take(&mut watch.bound.cost.rests);
+    let [with, without] = std::mem::take(&mut watch.courses).map(Course::said);
     tracing::info!(
         last = ?watch.reading,
         next = watch.bound.need,
         "Reflex auto since the last line: the GPU {load} by the driver's reports ({usable} of {readings} readings \
          usable, {read_us} us each, the longest {longest_us} us); ticks without a sleep {unslept}; frames that kept the \
          sleep: frame generation or a limit {pacing}, no reading {unread}, a busy GPU {busy}, waits for the GPU {wait}, \
-         a blocked present {present}, the frame cap {cap}; pauses for what the sleep cost {rests}"
+         a blocked present {present}, the frame cap {cap}; pauses for what the sleep cost {rests}; from an update's start to \
+         the end of its image on the card, with the sleep {with}, without it {without}"
     );
 }
 
