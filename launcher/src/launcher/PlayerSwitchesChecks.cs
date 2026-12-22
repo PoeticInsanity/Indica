@@ -97,18 +97,18 @@ internal sealed partial class Shell {
                     shell.demoGraphics.ConsoleRequest = console; shell.demoGraphics.RayTracingMode = mode;
                     build(geforce,0x10de,"dlss"); shell.RowsShown("graphics");
                 };
-                traced("series-x","dxr");
-                var reflections = shell.RowNow("full_reflections");
-                need(reflections != null && reflections.Labels.SequenceEqual(new[]{shell.M("off"),shell.M("on")}) && reflections.At == 0 && reflections.When == SettingRow.Next
-                    && MenuMap.HomeOf("full_reflections").Id == "advanced_ray_tracing" && shell.RowSaid("full_reflections").Contains(shell.M("menu.sw.full_reflections.help")),
-                    code + " Series X: the full-resolution reflections, off, at the next start, with their cost");
-                shell.RowPick("full_reflections",shell.M("on"));
-                need(shell.demoGraphics.SwitchWord("full_reflections") == "on",code + " Series X: turned on");
-                shell.RowPick("full_reflections",shell.M("off"));
-                traced("series-x","off");
-                need(hidden("full_reflections"),code + " without ray tracing: no full-resolution reflections");
-                traced("series-s","dxr");
-                need(hidden("full_reflections") && shell.RowNow("gi_ultra") != null,code + " Series S: no full-resolution reflections");
+                foreach (string console in new[]{"series-x","series-s"}) {
+                    traced(console,"dxr");
+                    var reflections = shell.RowNow("full_reflections");
+                    need(reflections != null && reflections.Labels.SequenceEqual(new[]{shell.M("off"),shell.M("on")}) && reflections.At == 0 && reflections.When == SettingRow.Next
+                        && MenuMap.HomeOf("full_reflections").Id == "advanced_ray_tracing" && shell.RowSaid("full_reflections").Contains(shell.M("menu.sw.full_reflections.help")),
+                        code + " " + console + ": the full-resolution reflections, off, at the next start, with their cost");
+                    shell.RowPick("full_reflections",shell.M("on"));
+                    need(shell.demoGraphics.SwitchWord("full_reflections") == "on",code + " " + console + ": turned on");
+                    shell.RowPick("full_reflections",shell.M("off"));
+                    traced(console,"off");
+                    need(hidden("full_reflections"),code + " " + console + " without ray tracing: no full-resolution reflections");
+                }
                 shell.demoGraphics.ConsoleRequest = null;
                 build(geforce,0x10de,"auto");
                 need(hidden("fsr_version"),code + " the default on a GeForce: DLSS, no FSR version");
@@ -124,7 +124,7 @@ internal sealed partial class Shell {
                     code + " controls: the PS5 haptics, Off, Auto or On, Off by default (" + labels("ps5_feel") + ")");
             }
         } finally { Environment.SetEnvironmentVariable("COROQ_FSR_VERSION",forcedBefore); }
-        Console.WriteLine("playerSwitches: FSR version (Auto, FSR 4, FSR 3.1) with FSR alone, its sharpener with its strength, Ray Reconstruction shadows with DLSS, full-resolution reflections on Series X, the controller lights,"
+        Console.WriteLine("playerSwitches: FSR version (Auto, FSR 4, FSR 3.1) with FSR alone, its sharpener with its strength, Ray Reconstruction shadows with DLSS, full-resolution reflections with ray tracing on both consoles, the controller lights,"
             + " written to graphics.json and set aside by COROQ_FSR_VERSION, the RTX 40 started at x2, in " + Locale.Codes.Length + " languages");
     }
 }

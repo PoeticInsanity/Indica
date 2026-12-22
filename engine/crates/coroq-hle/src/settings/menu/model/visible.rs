@@ -6,7 +6,6 @@ use crate::framewarp;
 use crate::settings::bindings::{self, Context};
 use crate::settings::switches::{self, Card, SWITCHES};
 use crate::settings::{State, profile, profile_text};
-use coroq_gpu::device::console;
 use coroq_gpu::overlay::adapter;
 use coroq_gpu::presentation::{
     antilag,
@@ -22,7 +21,6 @@ use coroq_gpu::presentation::{
         rr::{self, Reason as RrReason},
     },
 };
-use coroq_gpu::raytracing::reflections;
 
 const HDR_TONE: [&str; 3] = ["hdr_peak_brightness", "hdr_black_level", "hdr_brightness"];
 
@@ -151,7 +149,6 @@ fn switch(s: &State, at: usize) -> bool {
         "fsr_version" => upscaler(s) == Some("fsr"),
         "rr_raw_shadows" => !launch(s).rt_off && reconstruction(s) && regeneration::provider().is_none(),
         "dolby_vision" | "dolby_vision_hold" => hdr_shown() != hdr::Mode::Off,
-        "full_reflections" => reflections::known_on(console::current()),
         key if key.starts_with("dlss_nr_") => switches::of("dlss_nr").is_some_and(|main| launch(s).switches[main] != 0),
         _ => true,
     };

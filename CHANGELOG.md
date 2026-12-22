@@ -150,6 +150,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   console draws at, or from the game's render scale when one is chosen; DLSS or XeSS does it if FSR's files are missing.
   When the chosen upscaler is not there for the card, FSR takes its place in the chosen mode. F10 and the launcher say so.
   Series X does not change (`COROQ_S_FALLBACK=nis`: the stretched picture, as before).
+- **Picture (Series S):** Full-resolution reflections can be chosen on Series S too, in F10 and in the launcher, with ray
+  tracing on. Only Series X had them, though the game traces its reflections the same way on both, at half the render
+  size. They stay off by default (`COROQ_RT_SPECULAR_FULL=1`: on).
 - **Picture:** With ray tracing off, the light the game measures at a few places is no longer close to zero indoors. The
   brightness of the phone's screen is one of the things it sets. That light is now at least three times the even light
   that stands in for the rays, which follows the hour (`COROQ_RT_ABSENT_LIGHT_RECORDS=0`: as before).
