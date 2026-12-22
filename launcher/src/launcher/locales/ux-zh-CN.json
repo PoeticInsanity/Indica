@@ -140,6 +140,8 @@
   "gameFilesWrong": "游戏文件不完整",
   "crashSee": "查看原因",
   "playGameMissing": "请检查磁盘，或重新添加游戏",
+  "playPick": "选择文件夹",
+  "playPickNote": "此文件夹中的游戏不完整",
   "playBusy": "Coroq 正在完成任务",
   "modsOwnList": "此游戏的独立列表",
   "modsFollowsCommon": "关闭时与其他游戏共用列表",

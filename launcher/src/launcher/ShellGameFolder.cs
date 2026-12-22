@@ -15,7 +15,8 @@ internal sealed partial class Shell {
 
     internal Exception CopyIssue(GameEntry g) {
         Exception issue;
-        return GameFolder.Enabled && !demo && g != null && !String.IsNullOrEmpty(g.path) && copyIssues.TryGetValue(g.path,out issue) ? issue : null;
+        if (demo) return demoCopy && g == current ? new Problem("exeAlone") : null;
+        return GameFolder.Enabled && g != null && !String.IsNullOrEmpty(g.path) && copyIssues.TryGetValue(g.path,out issue) ? issue : null;
     }
     internal Exception CheckCopy(GameEntry g) {
         if (!GameFolder.Enabled || demo || g == null || String.IsNullOrEmpty(g.path)) return null;

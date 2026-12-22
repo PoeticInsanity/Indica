@@ -208,7 +208,7 @@ internal sealed partial class Shell {
     ReadyFacts ReadyNow(GameEntry g,bool unmeasured) { return ReadyWith(ReadyReader(g)(),g,unmeasured); }
     ReadyFacts ReadyWith(ReadyFacts f,GameEntry g,bool unmeasured) {
         f.Today = Now; f.Unmeasured = unmeasured;
-        if (demo) f.AslrOff = demoAslrOff;
+        if (demo) { f.AslrOff = demoAslrOff; if (demoMissing || demoCopy) f.Files = null; }
         f.Commit = CommitRow();
         f.PageFileFixed = ReadPageFileNotice() == PageFileNotice.Fixed;
         f.DriverCache = Requirements.DriverShaderCacheCheck(NvidiaPc,demo ? NvGlobalCache.Text(NvGlobalCache.Wanted) : nvGlobal,prefs.nvGlobalCache,locale,Size,NvGlobalSwitchPath,NvRepairPath);

@@ -141,9 +141,18 @@ internal sealed partial class Shell {
                 need(shell.CheckCopy(g) == null && shell.CheckCopy(moved) is Problem && ((Problem)shell.CheckCopy(moved)).Message == "copyMoved",code + ": the copies looked at");
                 need(shell.ShaderLabel(moved) == shell.T("copyUnrecognized") && shell.ShaderLabel(g) == shell.T("neverWarmed"),code + ": the states' words");
                 shell.current = moved; shell.page = "details"; shell.detailsTab = "overview"; shell.RenderPage(false);
+                Pump(() => !shell.GameThere(moved),8000);
+                string tone;
                 var face = shell.FaceOf(moved);
-                need(face.Look == PlayLook.Off && face.Status.Length > 0 && !LogicalTexts(shell.stage).Contains(shell.T("shaderPane")),
-                    code + ": the moved copy's Play is closed and says why, nothing to prepare: " + face.Sub + " | " + face.Status);
+                need(face.Look == PlayLook.Off && face.Status.Length > 0 && !LogicalTexts(shell.stage).Contains(shell.T("shaderPane")) && shell.GameNote(moved,out tone) == face.Sub,
+                    code + ": the moved copy's Play is closed and says why, as the rail does, nothing to prepare: " + face.Sub + " | " + face.Status);
+                var half = new GameEntry { path = looseExe, title = "Partial Stand-in" };
+                p.library.Add(half); Pump(() => shell.GameThere(half) && false,400);
+                need(shell.CheckCopy(half) != null,code + ": a copy without its files");
+                face = shell.FaceOf(half);
+                need(face.Look == PlayLook.Repair && face.Label == shell.T("playPick") && face.Sub == shell.T("copyUnrecognized") && face.Act != null && shell.GameNote(half,out tone) == face.Sub
+                    && shell.PlayMenu(half,false).All(m => m == MenuEntry.Rule || m.Off != null),code + ": a copy that is not whole asks for its folder, under one name: " + face.Label + " | " + face.Sub);
+                p.library.Remove(half);
                 need(shell.ShadersOf(moved).Phase == ShaderPhase.Unavailable && !shell.ShadersOf(moved).Offers(ShaderAct.Prepare),code + ": no preparation of a moved copy");
                 shell.StartWarmup(moved);
                 var said = LogicalTexts(shell.toastHost).Where(t => t != null).ToList();

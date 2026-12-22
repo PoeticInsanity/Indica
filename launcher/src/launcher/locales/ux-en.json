@@ -140,6 +140,8 @@
   "gameFilesWrong": "The game files are not complete",
   "crashSee": "See why",
   "playGameMissing": "Check the drive, or add the game again",
+  "playPick": "Choose folder",
+  "playPickNote": "This folder does not hold the whole game",
   "playBusy": "Coroq is finishing a task",
   "modsOwnList": "This game’s own list",
   "modsFollowsCommon": "Off, the list is shared with your other games",

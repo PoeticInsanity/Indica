@@ -27,7 +27,7 @@ internal sealed partial class Shell {
     DispatcherTimer placeTimer;
     DateTime engineChecked, keptRead;
     string engineProblem, demoProblem, benchSaid;
-    bool demoMissing;
+    bool demoMissing, demoCopy;
 
     string EngineProblemNow() {
         if (demo) return demoProblem;
@@ -47,7 +47,10 @@ internal sealed partial class Shell {
             bool changed = place.There != t.Result;
             place.There = t.Result; place.Looking = false; place.Looked = DateTime.UtcNow;
             if (!place.There) LookAgain();
-            if (changed) SayPlay();
+            if (!changed) return;
+            if (place.There) { art.Remove(path); copyIssues.Remove(path); }
+            if (place.There && !working && stage != null && (page == "library" || page == "details")) RenderPage(false);
+            SayPlay();
         })));
     }
     void LookAgain() {
@@ -87,11 +90,12 @@ internal sealed partial class Shell {
         string more, shut = Shut(g,out more);
         if (shut != null) return new PlayFace { Look = PlayLook.Off, Label = T("play"), Sub = shut, Status = more, Tone = "Amber" };
         if (UpdateFirst) return new PlayFace { Icon = "download", Label = T("playUpdate"), Sub = UpdateShaderLine(g) ?? "Coroq " + feedReady, Why = "Coroq " + feedReady, Act = delegate { UpdateThenPlay(g); } };
+        if (CopyIssue(g) != null) return new PlayFace { Look = PlayLook.Repair, Icon = "folder-open", Tone = "Amber", Label = T("playPick"), Sub = T("copyUnrecognized"), Status = T("playPickNote"), Why = locale.Error(CopyIssue(g)), Act = AddGamesDialog };
         var face = new PlayFace { Label = T("play"), Sub = ShaderSub(s), Status = PaneShows(s) ? null : T("readyToPlay"), Act = delegate { Launch(g); } };
         if (s.Main == ShaderAct.Resume) {
             face.Label = T("resume"); face.Act = delegate { DoShaders(g,ShaderAct.Resume); }; face.Now = PlayNow(g,s);
             face.Look = PlayLook.Held; face.Fill = s.Percent ?? 0;
-        } else if (CopyIssue(g) != null) { face.Status = ShaderLabel(g); face.Tone = "Amber"; }
+        }
         if (face.Sub.Length == 0) face.Sub = ConsoleSub(g);
         return face;
     }
@@ -184,7 +188,7 @@ internal sealed partial class Shell {
         foreach (var act in new[]{ ShaderAct.PrepareThenPlay, ShaderAct.PlayNow, ShaderAct.PrepareRest, ShaderAct.Pause })
             if (act != s.Main && s.Offers(act) && !(beside && act == ShaderAct.PlayNow)) list.Add(ActEntry(g,act));
         if (s.Running && s.Offers(ShaderAct.Cancel)) list.Add(new MenuEntry("shrink",T("warmToTray"),ToTray) { Line = T("playTrayNote") });
-        string unused, shut = EngineProblemNow() != null ? T("playRepair") : Shut(g,out unused);
+        string unused, shut = EngineProblemNow() != null ? T("playRepair") : Shut(g,out unused) ?? (CopyIssue(g) != null ? T("copyUnrecognized") : null);
         int mods = ActiveMods(g), before = list.Count;
         if (mods > 0) list.Add(new MenuEntry("puzzle",T("playWithoutMods"),delegate { PlayWithoutMods(g); }) { Line = mods == 1 ? T("playModOff") : T("playModsOff",mods), Off = shut });
         if (Benchmark.Available && Benchmark.Supports(g)) list.Add(new MenuEntry("gauge",T("playBenchAsk"),delegate { StartBenchmark(g); }) { Line = T("playBenchNote"), Off = shut });

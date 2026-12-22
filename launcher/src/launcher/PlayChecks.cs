@@ -43,13 +43,14 @@ internal sealed partial class Shell {
         new FaceCase("game-benchmark",PlayLook.Live,"playBench","playBenchStatus","Teal"),
         new FaceCase("game-other",PlayLook.Off,"play","playOneGame","Amber") { Bare = true },
         new FaceCase("game-missing",PlayLook.Off,"play","playGameMissing","Amber") { Bare = true },
+        new FaceCase("game-copy",PlayLook.Repair,"playPick","playPickNote","Amber") { Bare = true },
     };
     static IEnumerable<string> Untrue(Shell shell,GameEntry g,PlayFace face) {
         var rows = shell.ChecksOf(g);
         Func<string,bool> well = key => rows.Any(r => r.Key == key && r.State == CheckState.Ok);
-        if (face.Look == PlayLook.Repair && well("engineFiles")) yield return "Repair, and a tick on the engine files";
+        if (face.Look == PlayLook.Repair && shell.CopyIssue(g) == null && well("engineFiles")) yield return "Repair, and a tick on the engine files";
         if (!shell.ShadersOf(g).EssentialReady && well("shaders")) yield return "shaders to prepare, and a tick on them";
-        if (shell.CopyIssue(g) != null && well("gameFiles")) yield return "a copy not recognized, and a tick on its files";
+        if ((shell.CopyIssue(g) != null || !shell.GameThere(g)) && well("gameFiles")) yield return "a copy not recognized or not there, and a tick on its files";
         if (face.Status == shell.T("readyToPlay") && rows.Any(r => r.State == CheckState.Fail)) yield return "ready to play, and a check that fails: " + rows.First(r => r.State == CheckState.Fail).Key;
     }
     void Restate(string shot) {
@@ -194,6 +195,7 @@ internal sealed partial class Shell {
         Motion.Still = true;
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("playFolder: " + what); };
         string title = Directory.CreateDirectory(Path.Combine(root,"title")).FullName, away = title + "-away";
+        File.WriteAllText(Path.Combine(title,"MicrosoftGame.config"),"<Game><ExecutableList><Executable Name='title.exe' TargetDeviceFamily='Scarlett'/></ExecutableList></Game>");
         File.WriteAllText(Path.Combine(title,"title.exe"),"stand-in");
         bool quiet = NoWindowsNotice;
         var passes = new List<string>();

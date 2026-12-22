@@ -140,6 +140,8 @@
   "gameFilesWrong": "Les fichiers du jeu sont incomplets",
   "crashSee": "Voir pourquoi",
   "playGameMissing": "Vérifiez le disque, ou ajoutez le jeu à nouveau",
+  "playPick": "Choisir le dossier",
+  "playPickNote": "Ce dossier ne contient pas le jeu entier",
   "playBusy": "Coroq termine une opération",
   "modsOwnList": "Liste propre à ce jeu",
   "modsFollowsCommon": "Désactivé, la liste est commune à vos autres jeux",

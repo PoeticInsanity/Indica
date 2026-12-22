@@ -796,7 +796,9 @@ internal sealed partial class Shell : Window {
         if (launchAfterWarm == g) return T("phaseStarting");
         var s = ShadersOf(g);
         tone = "Amber";
-        if (CopyIssue(g) != null || !under && !s.Running && EngineProblemNow() != null) return T("railRepair");
+        if (!GameThere(g)) return T("playNoFolder");
+        if (CopyIssue(g) != null) return T("copyUnrecognized");
+        if (!under && !s.Running && EngineProblemNow() != null) return T("railRepair");
         switch (s.Phase) {
             case ShaderPhase.Ready: case ShaderPhase.World: case ShaderPhase.Rest: case ShaderPhase.Unavailable: return null;
             case ShaderPhase.Preparing: tone = "Accent"; break;
