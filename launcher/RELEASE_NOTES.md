@@ -109,6 +109,7 @@ Stable channel · 22 December 2026
 - The button that prepares the shaders of every game only opened a page.
 - The launcher could close when the engine gave no count of the shaders to prepare.
 - Reset to defaults left many settings unchanged. It now resets them all; language, console, keys, buttons, saves and mods stay as they are.
+- Coroq took a folder made by hand among the saves, such as Backup, for a save of an old version, and deleted it with all it held the next time the game read its saves. Such folders are now left alone.
 - When old copies of saves were cleared away, those you had made or named went too. They now stay until you delete them.
 - When the automatic copy of your saves failed, the game did not start. It now does, and the launcher says that the saves were not copied.
 - While a game ran, exporting saves or photos and naming a copy did nothing. They now work; only a new copy has to wait for the end of the game.

@@ -339,6 +339,10 @@ settings that apply while playing, and several causes of crashes and freezes cor
 - **Game (controls):** At pool, a push straight along one axis, as the keyboard gives, did not move the cue ball.
 - **Game (controls):** Keys and colors of the settings file are read as hexadecimal digits only, in the engine as in the
   launcher.
+- **Game (saves):** A folder made by hand among the saves of a player, such as `Backup`, was taken for a save in the
+  layout of old versions and moved to the present one: its files with no dot in their names went into a save named after
+  the folder, and the folder was deleted with everything else in it, subfolders included. It happened whenever the game
+  opened or listed its saves. Such folders are left alone.
 - **In-game menu:** The performance panel could name the wrong limit: the card from 80 % of the frame's time, when more
   work for it lengthens the frame only from about 93 %; the PC's memory while RAM was still free; the processor while it
   waited as long as the card, under V-Sync for instance, or while the card worked on another of its queues; the card or
