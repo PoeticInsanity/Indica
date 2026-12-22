@@ -35,6 +35,7 @@ Stable channel · 22 December 2026
 ## Fixed
 
 ### Crashes and content
+- The game could fail to start when shaders were left to prepare, with Load the shaders at game start on: the preparation window stopped the launch.
 - The game could close when it looked for the ground under a character, for example during a teleport.
 - The game could close when it changed content while part of its navigation data was still in use.
 - After a change of game mode, content loaded again could lack some of its files.

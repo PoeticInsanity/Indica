@@ -14,7 +14,7 @@ Tout est dans `%APPDATA%\Coroq` : **Aide**, puis **Ouvrir** sous **Journaux**.
 | --- | --- |
 | `session.log` | la sortie du moteur pendant la dernière partie |
 | `session-previous.log` | la même, pour la partie d'avant |
-| `engine.log`, `engine.*.log` | le journal propre du moteur, et ses quatre sessions précédentes |
+| `engine.log`, `engine.*.log` | le journal propre du moteur, et ceux des quatre parties précédentes |
 | `launcher.log` | le lanceur : ses démarrages, les jeux lancés, ce qu'il a changé |
 | `precompile.log`, `precompile-engine.log` | les shaders : ce qui a été préparé, et les messages du moteur |
 | `crash-<date>.txt` | le rapport de plantage du moteur, un par arrêt anormal |
@@ -31,7 +31,7 @@ Sauvegardes, caches et mods sont dans `%LOCALAPPDATA%\Coroq`.
 
 Paramètres › **Confidentialité** décide de ce qui est écrit :
 
-| Réglage | Effet |
+| Paramètre | Effet |
 | --- | --- |
 | **Journal de la partie** | garde les journaux des deux dernières parties, pour les rapports de plantage. Activé par défaut |
 | **Fenêtre du journal** | s'ouvre à chaque partie. Désactivé par défaut ; **Ouvrir** l'affiche tout de suite |
@@ -46,7 +46,7 @@ Paramètres › **Confidentialité** décide de ce qui est écrit :
 | **Résumé de ce PC** | **Copier** prend la version, la carte, son pilote, les vérifications et la dernière partie, à coller dans un message : ni chemin, ni nom |
 | **Diagnostic** | **Exporter…** enregistre tous les éléments ci-dessous dans un ZIP qui reste sur ce PC |
 
-**Supprimer les journaux…** est dans Paramètres › **Shaders et stockage**, dans le menu de la ligne des journaux : les journaux et les rapports de plantage partent ; réglages, sauvegardes et shaders restent.
+**Supprimer les journaux…** est dans Paramètres › **Shaders et stockage**, dans le menu de la ligne des journaux : les journaux et les rapports de plantage partent ; paramètres, sauvegardes et shaders restent.
 
 Dans une invite de commandes, `Coroq.exe --dump-logs [dossier]` enregistre le diagnostic sans ouvrir la fenêtre.
 
@@ -55,7 +55,7 @@ Dans une invite de commandes, `Coroq.exe --dump-logs [dossier]` enregistre le di
 Les lignes du moteur, en direct pendant une partie, dans le thème et la langue du lanceur.
 
 - Chaque ligne : son heure locale, son niveau en couleur (Infos, Avertissements, Erreurs), sa source abrégée et son texte.
-- Par défaut, l'essentiel : préparation des shaders, mods et script hooks chargés, réglages appliqués, fenêtre et écran du jeu, avertissements et erreurs. **Détails techniques** ajoute les chiffres d'image de chaque seconde, chaque shader remplacé et le tableau de démarrage du moteur.
+- Par défaut, l'essentiel : préparation des shaders, mods et script hooks chargés, paramètres appliqués, fenêtre et écran du jeu, avertissements et erreurs. **Détails techniques** ajoute les chiffres d'image de chaque seconde, chaque shader remplacé et le tableau de démarrage du moteur.
 - Les filtres par niveau, la recherche (Ctrl+F), **Copier** (la sélection, sinon les lignes affichées), **Enregistrer…** (toutes les lignes, en texte), le dossier des journaux et **Suspendre le défilement**. Remonter dans la liste le suspend aussi.
 - Son en-tête dit où en est la partie : **Préparation des shaders** N / M, **Démarrage…**, **En jeu**, **Arrêté (code N)** avec la raison.
 - Hors partie, **Ouvrir** montre la dernière partie (`session.log`). **En jeu**, sur le bouton Jouer, l'ouvre en un clic.
@@ -79,7 +79,7 @@ Quand une partie se termine avec un code autre que 0, le lanceur ouvre une fenê
 | 1 | le moteur n'a pas pu démarrer : un fichier ou un dossier manque ou est refusé. |
 | 2 | ce PC ou cette version de Windows ne convient pas au moteur. |
 | 3 | le moteur a planté sur une erreur inattendue. |
-| 4 | la carte graphique a été retirée par le pilote. |
+| 4 | le pilote a déconnecté la carte graphique. |
 | 5 | le jeu ne répondait plus et a été fermé. |
 | 6 | la mémoire du PC a manqué (mémoire système ou mémoire vidéo). |
 
@@ -112,7 +112,7 @@ summary: <une phrase>
 ```
 
 - `summary` est la phrase du moteur, en anglais. Quand un mod a agi sur le jeu, elle ajoute « A game mod was active: … ». Quand des DLL d'autres programmes étaient dans le jeu (un trainer, un overlay, un mod ou un script hook choisi par vous), elle ajoute « Third-party modules in the game: … » : l'arrêt peut venir d'eux.
-- Après une ligne vide, le détail : la carte graphique et son pilote, le fil qui s'est arrêté, chaque module tiers et mod du jeu, l'exception, une courte pile d'appels et les 200 dernières lignes du journal.
+- Après une ligne vide, le détail : la carte graphique et son pilote, le fil qui s'est arrêté, chaque module tiers et mod du jeu, l'exception, une courte pile d'appels, l'état de la génération d'images et du travail de fond du pilote, et les 200 dernières lignes du journal.
 - À côté, `crash-<date>.dmp`, un instantané mémoire de 24 Mo au plus. Il n'y en a pas pour une erreur de démarrage ni pour un PC refusé.
 
 Les mods qui provoquent des arrêts : [Mods](mods.fr.md).
@@ -126,13 +126,13 @@ Les mods qui provoquent des arrêts : [Mods](mods.fr.md).
 
 | Élément | Contenu |
 | --- | --- |
-| **Journal du moteur** | les journaux de la dernière session et de la précédente |
+| **Journal du moteur** | les journaux de la dernière partie et de la précédente |
 | **Dernière mesure du benchmark** | les journaux du benchmark et les résultats |
 | **Journaux de plantage** | les rapports de plantage trouvés |
 | **Journaux des shaders** | ce qui a été préparé, et les messages du moteur |
-| **Journal du lanceur** | démarrages du lanceur, sessions et profil moteur utilisé |
+| **Journal du lanceur** | démarrages du lanceur, parties et profil moteur utilisé |
 | **Export du moniteur de performances** | le dernier CSV enregistré depuis le moniteur |
-| **Résumé du système** | GPU, pilote, Windows, mémoire, vérification du PC, réglages de Coroq et du jeu |
+| **Résumé du système** | carte graphique, pilote, Windows, mémoire, vérification du PC, paramètres de Coroq et du jeu |
 
 Depuis Aide, le journal du moteur, les journaux des shaders, le journal du lanceur et le résumé du système sont activés. Après un arrêt, et avec **Exporter…**, tout élément trouvé est activé.
 

@@ -8,7 +8,7 @@ Ce qui s'affiche par-dessus le jeu pendant que vous jouez : le panneau de perfor
 
 ## Le panneau et ses touches
 
-| Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
+| Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Panneau de performances** | L'affiche sur le jeu. | Désactivé, Activé | Désactivé | tout de suite |
 | **Vue à l'ouverture** | La vue montrée en premier. | Simple, Avancée | Simple | tout de suite |
@@ -46,7 +46,7 @@ Un chiffre que Coroq ne connaît pas n'est pas affiché.
 
 ## Apparence
 
-| Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
+| Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Opacité du fond** | À 0 %, la vue simple n'a plus de fond. La vue avancée garde au moins 40 %. | 0 % à 100 %, par 5 | 88 % | tout de suite |
 | **Taille des panneaux** | Celle de ce panneau et de celui du benchmark. Réduite d'elle-même si l'écran est trop petit. | 0,5× à 2× | 1× | tout de suite |
@@ -61,9 +61,9 @@ Un interrupteur pour chaque partie de la vue avancée, toutes activées par déf
 
 ## Benchmark et mesures
 
-| Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
+| Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Taille du panneau de benchmark** | Pendant un benchmark, son panneau remplace celui-ci. Compact ne laisse à l'écran que le temps restant pendant la mesure ; Complet montre la vue avancée. La touche du panneau passe de l'un à l'autre, puis masque le panneau. | Compact, Complet | Compact | tout de suite |
 | **Position du panneau de benchmark** | Où il s'affiche. | les quatre coins, Haut centre, Bas centre | Haut gauche | tout de suite |
 | **Mesurer cette partie** | Écrit les temps d'image, les shaders compilés et la mémoire, minute par minute, dans `%APPDATA%\Coroq\sessions`. Rien ne quitte votre PC. Affiché dans une partie lancée par le lanceur. | Désactivé, Activé | Désactivé | tout de suite |
-| **Limité par** | Une mesure, pas un réglage : ce qui a freiné les images sur les 2 dernières secondes (carte graphique, processeur, mémoire vidéo, mémoire vive, limite d'images ou préparation des shaders). | | | |
+| **Limité par** | Une mesure, pas un paramètre : ce qui a freiné les images sur les 2 dernières secondes (carte graphique, processeur, mémoire vidéo, mémoire vive, limite d'images ou préparation des shaders). | | | |

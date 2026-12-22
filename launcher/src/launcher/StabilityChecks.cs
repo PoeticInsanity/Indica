@@ -28,7 +28,16 @@ internal static class StabilityChecks {
         Console.WriteLine("stability: report bytes=" + new FileInfo(file).Length.ToString(CultureInfo.InvariantCulture));
     }
 
+    static void StoppedPrograms() {
+        Check(EngineErrors.Shown(@"thread 'main' (4242) panicked at src\launcher\visual.rs:160:5:") == "thread 'main' (4242) panicked at visual.rs:160:5:","the line of an error of ours");
+        Check(EngineErrors.Shown("thread '<unnamed>' panicked at /home/someone/coroq/engine/crates/coroq-hle/src/lib.rs:7:1:") == "thread '<unnamed>' panicked at lib.rs:7:1:","no folder in it");
+        foreach (string hidden in new[]{ @"thread 'main' panicked at C:\Users\someone\secret.txt:1:1:", @"C:\Users\someone\save.bin", "token abc", "thread 'a/b' panicked at x.rs:1:1:", new string('y',513) })
+            Check(EngineErrors.Shown(hidden) == "[private]","a private line shown: " + hidden.Substring(0,Math.Min(40,hidden.Length)));
+        Check(EngineErrors.Shown("no entry found for key") == "no entry found for key","the reason itself");
+    }
+
     internal static void Run(string home) {
+        StoppedPrograms();
         string[] names = { "COROQ_STABILITY_REPORT","COROQ_LAUNCHER_DIAGNOSTICS" };
         var before = names.Select(k => Environment.GetEnvironmentVariable(k)).ToArray();
         try {

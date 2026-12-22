@@ -1,6 +1,6 @@
-# Réglages conseillés
+# Paramètres conseillés
 
-`Docs / Lanceur / Réglages conseillés`
+`Docs / Lanceur / Paramètres conseillés`
 
 Ce que le lanceur choisit pour votre PC, comment il le choisit, et comment y revenir.
 
@@ -10,28 +10,28 @@ Ce que le lanceur choisit pour votre PC, comment il le choisit, et comment y rev
 
 D'après la carte graphique, sa mémoire vidéo et la mémoire du PC, le lanceur détermine trois choses pour ce PC : la console, la mémoire de streaming et ce que règle le préréglage **Équilibré**. Rien n'est choisi tant que la carte ou la mémoire est inconnue.
 
-- **Premier démarrage.** À l'étape **Ce PC**, le lanceur règle la console des nouveaux jeux et la mémoire de streaming. L'étape suivante, **Image**, demande de quel préréglage partent les nouveaux jeux : **Console**, **Équilibré**, **Qualité** ou **Performance**, et **Équilibré** si vous la passez. Un jeu déjà lancé garde ses réglages.
+- **Premier démarrage.** À l'étape **Ce PC**, le lanceur règle la console des nouveaux jeux et la mémoire de streaming. L'étape suivante, **Image**, demande de quel préréglage partent les nouveaux jeux : **Console**, **Équilibré**, **Qualité** ou **Performance**, et **Équilibré** si vous la passez. Un jeu déjà lancé garde ses paramètres.
 - **Un jeu ajouté plus tard** part de ce même préréglage, fait pour ce PC.
-- **En jeu**, le menu (F10) a les mêmes préréglages, avec les mêmes valeurs. Voir [Réglages rapides](f10-quick.fr.md).
+- **En jeu**, le menu (F10) a les mêmes préréglages, avec les mêmes valeurs. Voir [Paramètres rapides](f10-quick.fr.md).
 
 ## Sur la page d'un jeu
 
-**Paramètres du jeu** s'ouvre sur **Réglages rapides**, avec en haut un préréglage pour toute l'image.
+**Paramètres du jeu** s'ouvre sur **Paramètres rapides**, avec en haut un préréglage pour toute l'image.
 
 - Choisissez **Équilibré**, marqué **pour ce PC**, pour prendre ce que le lanceur conseille. **Annuler** remet ce que vous aviez, jusqu'au changement suivant.
-- Changez un réglage que le préréglage tient et son nom devient **Personnalisé**, avec son point de départ : **Depuis Équilibré, 2 réglages modifiés**. **Rétablir** revient au préréglage ; **Enregistrer** garde votre mélange comme un préréglage à vous.
+- Changez un paramètre que le préréglage tient et son nom devient **Personnalisé**, avec son point de départ : **Depuis Équilibré, 2 paramètres modifiés**. **Rétablir** revient au préréglage ; **Enregistrer** garde votre mélange comme un préréglage à vous.
 - Votre limite d'images et votre résolution restent les vôtres.
 
-L'**Aperçu** prévient quand les réglages sont trop lourds pour cette carte :
+L'**Aperçu** prévient quand les paramètres sont trop lourds pour cette carte :
 
-- le jeu tourne sans mise à l'échelle à 1440 lignes ou plus, sur une carte qui en a besoin (**Aucune mise à l'échelle en 3840 × 2160.**), sauf si votre dernière partie tenait déjà la cible ci-dessous ;
-- ou votre dernière partie a tourné sous 30 images par seconde avec un réglage plus lourd que le conseillé.
+- le jeu tourne sans mise à l'échelle à 1440 lignes ou plus, sur une carte qui en a besoin (**Aucune mise à l'échelle en 3840 × 2160**), sauf si votre dernière partie tenait déjà la cible ci-dessous ;
+- ou votre dernière partie a tourné sous 30 images par seconde avec un paramètre plus lourd que le conseillé.
 
 **Paramètres du jeu**, à côté de l'avertissement, ouvre la page où les changer. La croix le ferme jusqu'au prochain démarrage du lanceur.
 
 ## Ce que règle Équilibré
 
-| Réglage | Sur ce PC |
+| Paramètre | Sur ce PC |
 | --- | --- |
 | **Mise à l'échelle** | DLSS sur une carte NVIDIA RTX, XeSS sur une carte Intel qui l'accepte, FSR sur les autres |
 | **Mode de mise à l'échelle** | D'après la cadence de base, [plus bas](#mode-de-mise-à-léchelle-et-génération-dimages) |
