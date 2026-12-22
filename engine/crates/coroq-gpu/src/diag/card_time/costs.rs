@@ -44,6 +44,8 @@ float4 vs(uint id : SV_VertexID) : SV_Position {
 float4 ps() : SV_Target { return 1.0f; }
 [numthreads(64, 1, 1)]
 void cs(uint id : SV_DispatchThreadID) { written.Store((id & 1023u) * 4u, id + words[0].x); }
+[numthreads(64, 1, 1)]
+void other(uint id : SV_DispatchThreadID) { written.Store((id & 1023u) * 4u, id ^ words[1].y); }
 ";
 
 struct Size {
@@ -62,6 +64,7 @@ struct Bench {
     root: ID3D12RootSignature,
     draws: ID3D12PipelineState,
     groups: ID3D12PipelineState,
+    others: ID3D12PipelineState,
     targets: ID3D12DescriptorHeap,
     _target: ID3D12Resource,
     depth: ID3D12Resource,
@@ -217,13 +220,15 @@ impl Bench {
             let (vs, ps, cs) = (code(s!("vs"), s!("vs_5_1")), code(s!("ps"), s!("ps_5_1")), code(s!("cs"), s!("cs_5_1")));
             let format = DXGI_FORMAT_R8G8B8A8_UNORM;
             let draws = crate::presentation::planes::make_pipeline(&device, &root, format, false, &vs, &ps).expect("a pipeline");
-            let groups = device
-                .CreateComputePipelineState(&D3D12_COMPUTE_PIPELINE_STATE_DESC {
-                    pRootSignature: std::mem::transmute_copy(&root),
-                    CS: D3D12_SHADER_BYTECODE { pShaderBytecode: cs.as_ptr().cast(), BytecodeLength: cs.len() },
-                    ..Default::default()
-                })
-                .expect("a pipeline");
+            let [groups, others] = [cs, code(s!("other"), s!("cs_5_1"))].map(|cs| {
+                device
+                    .CreateComputePipelineState::<ID3D12PipelineState>(&D3D12_COMPUTE_PIPELINE_STATE_DESC {
+                        pRootSignature: std::mem::transmute_copy(&root),
+                        CS: D3D12_SHADER_BYTECODE { pShaderBytecode: cs.as_ptr().cast(), BytecodeLength: cs.len() },
+                        ..Default::default()
+                    })
+                    .expect("a pipeline")
+            });
             let targets: ID3D12DescriptorHeap = device
                 .CreateDescriptorHeap(&D3D12_DESCRIPTOR_HEAP_DESC {
                     Type: D3D12_DESCRIPTOR_HEAP_TYPE_RTV,
@@ -270,6 +275,7 @@ impl Bench {
                 root,
                 draws,
                 groups,
+                others,
                 targets,
                 _target: target,
                 size,
@@ -580,6 +586,13 @@ impl Bench {
         }
     }
 
+    fn another(&self, l: &ID3D12GraphicsCommandList7, i: u32) {
+        unsafe {
+            l.SetPipelineState(if i.is_multiple_of(2) { &self.others } else { &self.groups });
+            l.SetComputeRoot32BitConstants(0, WORDS, [i; WORDS as usize].as_ptr().cast(), 0);
+        }
+    }
+
     fn warm(&self) {
         let start = Instant::now();
         while start.elapsed() < self.size.warm {
@@ -626,8 +639,14 @@ fn costs(bench: &Bench) -> Vec<(&'static str, f64)> {
     let into = waits(SYNC_ALL, SYNC_COPY, ACCESS_COMMON, ACCESS_COMMON);
     let out = waits(SYNC_COPY, SYNC_ALL, ACCESS_COPY_SOURCE | ACCESS_COPY_DEST, ACCESS_COMMON);
     let through = move |l: &ID3D12GraphicsCommandList7| unsafe { l.ExecuteIndirect(&b.dispatch, 1, given, GROUPS, None, 0) };
+    let empty = move |l: &ID3D12GraphicsCommandList7| unsafe { l.ExecuteIndirect(&b.dispatch, 1, given, EMPTY, None, 0) };
     let groups: Vec<(&'static str, Each<'_>)> = vec![
         ("a dispatch of one group", Box::new(move |l, _| group(l))),
+        ("a dispatch, another program and constants each time", Box::new(move |l, i| { b.another(l, i); group(l); })),
+        ("an indirect dispatch of one group", Box::new(move |l, _| through(l))),
+        ("an indirect dispatch, another program and constants each time", Box::new(move |l, i| { b.another(l, i); through(l); })),
+        ("an empty indirect dispatch", Box::new(move |l, _| empty(l))),
+        ("an empty indirect dispatch, another program and constants each time", Box::new(move |l, i| { b.another(l, i); empty(l); })),
         ("a dispatch, a wait of the compute stage", Box::new(move |l, _| { group(l); record_global(l, compute); })),
         ("a dispatch, a wait of every shading stage", Box::new(move |l, _| { group(l); record_global(l, shading); })),
         ("an indirect dispatch, a wait", Box::new(move |l, _| { through(l); record_global(l, compute); })),
@@ -738,7 +757,7 @@ fn every_case_draws_what_it_says() {
     let _alone = crate::host::software_device_alone();
     let bench = Bench::new(device(false), Size { items: 16, lists: 4, runs: 1, warm: Duration::ZERO });
     let table = table(&bench);
-    assert_eq!(table.lines().count(), 35, "{table}");
+    assert_eq!(table.lines().count(), 40, "{table}");
 }
 
 #[test]
