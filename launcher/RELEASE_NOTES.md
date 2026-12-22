@@ -154,7 +154,6 @@ Stable channel · 22 December 2026
 
 ### Picture
 - Clothes, signs, tires and roads were blurrier than the game intends, above all with DLSS, FSR or XeSS. They are sharp again.
-- Shadows of headlights and lamps: the offset that keeps them from rippling over surfaces was far too small.
 - A frame could be drawn from data two or three frames old, shadows included.
 - Windows of buildings, even near ones, and distant lamps could all light up in the same white at dusk and at night. Each window now has its own color, and some stay dark.
 - A calculation error could make bright and dark specks flash on roads under headlights and street lamps.
