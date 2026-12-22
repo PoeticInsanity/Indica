@@ -143,7 +143,8 @@ every `--interval` seconds (1 by default) until the game ends or `--count` lines
   Shader Model 6.6, mesh shaders, DXR, video memory), Resizable BAR (with the firmware's steps for this board), the
   driver and its age, the memory and whether it runs below its rated speed (XMP/EXPO), the paging file, the disks of the
   games and the cache (a hard disk is said), the free space, the graphics driver's timeout (TDR), hardware-accelerated
-  GPU scheduling, Windows Game Mode, memory integrity (core isolation), the power plan, Windows' power mode and the battery, the screens' refresh rate, programs known to
+  GPU scheduling, Windows Game Mode, memory integrity (core isolation), the power plan, Windows' power mode and the battery, the main screen's refresh rate and,
+  with two graphics cards, the one it is plugged into, programs known to
   conflict (key remappers, overlays), the Visual C++ runtime, the processor's instructions, the game's GDK files and version, Common Controls 6. The
   result counts them (`ok`, `warn`, `fail`, `unknown`, `verdict`).
 - `crash list` gives one `crash` line a report, newest first (20 by default): `id`, `at`, `game` (when a session of the

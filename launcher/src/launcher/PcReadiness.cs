@@ -25,6 +25,8 @@ internal sealed class PcFacts {
     internal int? PowerMode;
     internal List<DisplayColor.Link> Links = new List<DisplayColor.Link>();
     internal string PrimaryDevice;
+    internal string GameCard, ScreenCard;
+    internal bool ScreenApart;
     internal int Hags;
     internal string[] RuntimeMissing;
     internal readonly Dictionary<string,bool?> Seek = new Dictionary<string,bool?>(StringComparer.OrdinalIgnoreCase);
@@ -67,7 +69,10 @@ internal static class PcReadiness {
             var primary = Displays.Read().FirstOrDefault(d => d.Primary);
             f.PrimaryDevice = primary == null ? null : primary.Device;
         });
-        Try(delegate { f.Hags = LiveHags(hardware); });
+        var luids = new Dictionary<long,long>();
+        Try(delegate { luids = HardwareProbe.Luids(); });
+        Try(delegate { ScreenCard(f,hardware,luids); });
+        Try(delegate { f.Hags = LiveHags(hardware,luids); });
         Try(delegate { f.RuntimeMissing = MissingRuntimes(Environment.GetFolderPath(Environment.SpecialFolder.System),Engine.Folder); });
         foreach (string folder in (folders ?? new string[0]).Where(s => !String.IsNullOrEmpty(s))) {
             string root = DriveOf(folder);
@@ -244,12 +249,26 @@ internal static class PcReadiness {
     [DllImport("gdi32.dll")] static extern int D3DKMTQueryAdapterInfo(ref QueryInfo query);
     [DllImport("gdi32.dll")] static extern int D3DKMTCloseAdapter(ref CloseInfo close);
     const int Wddm27Caps = 70;
-    static int LiveHags(Hardware hardware) {
-        var gpu = hardware == null ? null : hardware.Preferred;
-        if (gpu == null || !gpu.device.HasValue) return PcFacts.HagsUnknown;
+    static long? LuidOf(Gpu gpu,Dictionary<long,long> luids) {
         long luid;
-        if (!HardwareProbe.Luids().TryGetValue(((long)(uint)gpu.vendor << 32) | (uint)gpu.device.Value,out luid)) return PcFacts.HagsUnknown;
-        var open = new OpenFromLuid { LuidLow = (uint)(luid & 0xFFFFFFFF), LuidHigh = (int)(luid >> 32) };
+        return gpu != null && gpu.device.HasValue && luids.TryGetValue(((long)(uint)gpu.vendor << 32) | (uint)gpu.device.Value,out luid) ? (long?)luid : null;
+    }
+    static DisplayColor.Link MainLink(PcFacts f) {
+        return f.Links.FirstOrDefault(k => f.PrimaryDevice != null && String.Equals(k.Device,f.PrimaryDevice,StringComparison.OrdinalIgnoreCase))
+            ?? (f.Links.Count == 1 ? f.Links[0] : null);
+    }
+    internal static void ScreenCard(PcFacts f,Hardware hardware,Dictionary<long,long> luids) {
+        var link = MainLink(f);
+        var game = hardware == null ? null : hardware.Preferred;
+        if (link == null || game == null) return;
+        var screen = hardware.gpus.Where(g => LuidOf(g,luids) == link.Adapter).ToList();
+        if (screen.Count != 1) return;
+        f.GameCard = game.name; f.ScreenCard = screen[0].name; f.ScreenApart = screen[0] != game;
+    }
+    static int LiveHags(Hardware hardware,Dictionary<long,long> luids) {
+        long? luid = LuidOf(hardware == null ? null : hardware.Preferred,luids);
+        if (!luid.HasValue) return PcFacts.HagsUnknown;
+        var open = new OpenFromLuid { LuidLow = (uint)(luid.Value & 0xFFFFFFFF), LuidHigh = (int)(luid.Value >> 32) };
         if (D3DKMTOpenAdapterFromLuid(ref open) != 0) return PcFacts.HagsUnknown;
         IntPtr caps = Marshal.AllocHGlobal(16);
         try {
@@ -464,8 +483,10 @@ internal static class PcReadiness {
         if (f.OnBattery) rows.Add(Warn("power","\uE83F",l.T("checkPower"),l.T("powerBattery"),l.T("advicePowerBattery")));
         else if (SaverPlan(f)) rows.Add(Warn("power","\uE83F",l.T("checkPower"),l.T("powerSaver"),l.T("advicePowerSaver")));
         else if (PowerMode.HoldsBack(f.PowerMode)) rows.Add(Warn("power","\uE83F",l.T("checkPower"),l.T("powerMode"),l.T("advicePowerMode")));
-        var link = f.Links.FirstOrDefault(k => f.PrimaryDevice != null && String.Equals(k.Device,f.PrimaryDevice,StringComparison.OrdinalIgnoreCase))
-            ?? (f.Links.Count == 1 ? f.Links[0] : null);
+        var link = MainLink(f);
+        if (link != null && f.ScreenApart)
+            rows.Add(Warn("screenCard","\uE7F4",l.T("checkScreenCard"),f.ScreenCard,l.T(link.BuiltIn ? "adviceScreenBuiltIn" : "adviceScreenCard",f.GameCard),
+                link.BuiltIn ? CheckState.Ok : CheckState.Warn));
         if (link != null && link.Hz > 0) {
             int hz = (int)Math.Round(link.Hz), preferred = (int)Math.Round(link.PreferredHz);
             string tech = Technology(link.Technology);
@@ -500,8 +521,10 @@ internal static class PcReadiness {
             : f.Hvci == false || f.Vbs == false ? "off" : "unknown").Append('\n');
         text.Append("power          ").Append(f.OnBattery ? "on battery" : SaverPlan(f) ? "power saver" : PowerMode.HoldsBack(f.PowerMode) ? "held back" : "ok")
             .Append(", Windows' power mode ").Append((PowerMode.Word(f.PowerMode) ?? "unknown").Replace('_',' ')).Append('\n');
+        if (f.ScreenCard != null)
+            text.Append("screen on      ").Append(f.ScreenCard).Append(f.ScreenApart ? ", the game on " + f.GameCard : ", as the game").Append('\n');
         foreach (var k in f.Links)
-            text.Append("display        ").Append(Technology(k.Technology) ?? "other").Append(", ").Append(k.Hz.ToString("0.##",CultureInfo.InvariantCulture))
+            text.Append("display        ").Append(k.BuiltIn ? "built in" : Technology(k.Technology) ?? "other").Append(", ").Append(k.Hz.ToString("0.##",CultureInfo.InvariantCulture))
                 .Append(" Hz (preferred ").Append(k.PreferredHz.ToString("0.##",CultureInfo.InvariantCulture)).Append(" Hz)").Append('\n');
         foreach (var where in new[]{ new KeyValuePair<string,string>("game",gameFolder), new KeyValuePair<string,string>("cache",cacheFolder) }) {
             string drive = where.Value == null ? null : DriveOf(where.Value);

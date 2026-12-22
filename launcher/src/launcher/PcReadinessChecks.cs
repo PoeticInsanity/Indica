@@ -14,6 +14,51 @@ internal static class PcReadinessChecks {
         t[0x20] = (byte)configured; t[0x21] = (byte)(configured >> 8);
         return t;
     }
+    static Gpu Chip(int vendor,int device,string name,bool shared) {
+        return new Gpu { vendor = vendor, device = device, name = name, uma = shared, vram = (shared ? 512L << 20 : 8L << 30), fl12 = true, sm66 = true, mesh = true, bindless = true,
+            root11 = true, barriers = true };
+    }
+    static void TwoCards(Action<bool,string> need) {
+        const long gameLuid = 0x10000A1B2L, otherLuid = 0x30000C3D4L, noCard = 0x70000E5F6L;
+        Func<Gpu,long> key = g => ((long)g.vendor << 32) | (uint)g.device.Value;
+        Func<uint,long,DisplayColor.Link> screen = (technology,luid) => new DisplayColor.Link { Device = @"\\.\DISPLAY1", Technology = technology, Hz = 144, PreferredHz = 144, Adapter = luid };
+        const uint hdmi = 5, displayPort = 10, embedded = 11, inside = 0x80000000;
+        var laptops = new[]{
+            new[]{ Chip(0x10de,0x25a2,"NVIDIA GeForce RTX 3050 Laptop GPU",false), Chip(0x1002,0x1638,"AMD Radeon(TM) Graphics",true) },
+            new[]{ Chip(0x10de,0x2520,"NVIDIA GeForce RTX 3060 Laptop GPU",false), Chip(0x8086,0x9a60,"Intel(R) UHD Graphics",true) },
+            new[]{ Chip(0x10de,0x28a1,"NVIDIA GeForce RTX 4050 Laptop GPU",false), Chip(0x8086,0xa7a0,"Intel(R) Iris(R) Xe Graphics",true) },
+            new[]{ Chip(0x10de,0x28e0,"NVIDIA GeForce RTX 4060 Laptop GPU",false), Chip(0x1002,0x15bf,"AMD Radeon 780M Graphics",true) },
+            new[]{ Chip(0x10de,0x28e0,"NVIDIA GeForce RTX 4060 Laptop GPU",false), Chip(0x8086,0x7d55,"Intel(R) Arc(TM) Graphics",true) } };
+        foreach (var pair in laptops) {
+            var game = pair[0]; var other = pair[1];
+            var luids = new Dictionary<long,long> { {key(game),gameLuid}, {key(other),otherLuid} };
+            foreach (var order in new[]{ pair, new[]{ other, game } }) {
+                var pc = new Hardware { gpus = order };
+                Func<DisplayColor.Link,PcFacts> plugged = link => { var f = new PcFacts { PrimaryDevice = link.Device }; f.Links.Add(link); PcReadiness.ScreenCard(f,pc,luids); return f; };
+                Func<PcFacts,Locale,HardwareCheck> row = (f,l) => PcReadiness.Rows(f,l,null,null,new string[0]).SingleOrDefault(c => c.Key == "screenCard");
+                need(pc.Preferred == game && GpuPreference.Dedicated(pc) == String.Format("10de:{0:x4}",game.device.Value),"the game goes to " + game.name + " beside " + other.name);
+                foreach (string code in Locale.Codes) {
+                    var l = new Locale(code,code);
+                    var panel = row(plugged(screen(inside,otherLuid)),l); var cable = row(plugged(screen(hdmi,otherLuid)),l);
+                    need(panel != null && panel.State == CheckState.Ok && panel.Value == other.name && panel.Advice == l.T("adviceScreenBuiltIn",game.name) && panel.Advice.Contains(game.name),
+                        "a laptop's own screen on " + other.name + ": said, no warning, in " + code);
+                    need(cable != null && cable.State == CheckState.Warn && cable.Value == other.name && cable.Advice == l.T("adviceScreenCard",game.name) && cable.Advice.Contains(game.name),
+                        "a cable in " + other.name + ": a warning in " + code);
+                }
+                var english = new Locale("en","en");
+                need(row(plugged(screen(embedded,otherLuid)),english).State == CheckState.Ok,"an embedded DisplayPort is a laptop's own screen");
+                need(row(plugged(screen(hdmi,gameLuid)),english) == null && row(plugged(screen(inside,gameLuid)),english) == null,"a screen on the game's card: no row");
+                need(row(plugged(screen(displayPort,noCard)),english) == null,"a screen of no graphics card, as a virtual one: no row");
+                need(PcReadiness.Report(plugged(screen(hdmi,otherLuid)),null,null).Contains("screen on      " + other.name + ", the game on " + game.name + "\n")
+                    && PcReadiness.Report(plugged(screen(inside,gameLuid)),null,null).Contains("screen on      " + game.name + ", as the game\ndisplay        built in, 144 Hz")
+                    && !PcReadiness.Report(plugged(screen(hdmi,noCard)),null,null).Contains("screen on"),"the report says the card of the screen");
+            }
+        }
+        var twin = Chip(0x10de,0x2684,"NVIDIA GeForce RTX 4090",false); var same = Chip(0x10de,0x2684,"NVIDIA GeForce RTX 4090",false);
+        var twins = new PcFacts(); twins.Links.Add(screen(hdmi,gameLuid));
+        PcReadiness.ScreenCard(twins,new Hardware { gpus = new[]{ twin, same } },new Dictionary<long,long> { {key(twin),gameLuid} });
+        need(twins.ScreenCard == null && !twins.ScreenApart,"two cards of one model: not told apart, nothing said");
+    }
     internal static void Run() {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("pcReadiness: " + what); };
         int configured, rated;
@@ -117,6 +162,7 @@ internal static class PcReadinessChecks {
             && powerLine(new PcFacts { PowerMode = PowerMode.EnergySaver, OnBattery = true }) == "on battery, Windows' power mode energy saver","the report says the power mode");
         need(PowerMode.Probe == null && (PowerMode.Now() == null || PowerMode.Word(PowerMode.Now()) != null) && PowerMode.Word(null) == null && PowerMode.Word(9) == null,
             "Windows' own power mode is read, or not known");
+        TwoCards(need);
         var screens = DisplayColor.Links().Where(k => PcReadiness.Technology(k.Technology) != null).ToList();
         need(screens.Count == 0 || screens.Any(k => k.PreferredHz > 0),"a screen on a cable tells the refresh rate it prefers");
         Console.WriteLine("pcReadiness: memory speed, TDR, drives, remappers, overlays, instructions, runtime, Game Mode, core isolation, power, power mode, display and live scheduling rows; BIOS steps by board maker");

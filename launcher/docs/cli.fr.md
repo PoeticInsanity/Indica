@@ -148,7 +148,8 @@ affiche une ligne toutes les `--interval` secondes (1 par défaut) jusqu’à la
   Shader Model 6.6, mesh shaders, DXR, mémoire vidéo), Resizable BAR (avec les étapes du firmware pour cette carte mère), le
   pilote et son âge, la mémoire et si elle tourne sous sa vitesse nominale (XMP/EXPO), le fichier d’échange, les disques des
   jeux et du cache (un disque dur est signalé), l’espace libre, le délai du pilote graphique (TDR), la planification GPU
-  accélérée par le matériel, le mode Jeu de Windows, le mode de gestion de l’alimentation, le mode d’alimentation de Windows et la batterie, la fréquence de rafraîchissement des écrans, les programmes connus
+  accélérée par le matériel, le mode Jeu de Windows, le mode de gestion de l’alimentation, le mode d’alimentation de Windows et la batterie, la fréquence de rafraîchissement de
+  l’écran principal et, avec deux cartes graphiques, celle où il est branché, les programmes connus
   pour entrer en conflit (outils de remappage des touches, overlays), le runtime Visual C++, les instructions du processeur, Common Controls 6. Le
   résultat les compte (`ok`, `warn`, `fail`, `unknown`, `verdict`).
 - `crash list` donne une ligne `crash` par rapport, du plus récent au plus ancien (20 par défaut) : `id`, `at`, `game` (quand une partie de la

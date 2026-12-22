@@ -22,6 +22,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   Energy saver slow a laptop down even when it is plugged in, and nothing said so. A button opens Windows' page; Coroq
   never changes the mode. `coroq-cli doctor` and the checks given to an AI agent have the same line, and
   `coroq-cli config` gives the mode. Before Windows 10 1809, which cannot tell it, nothing shows.
+- **Launcher:** With two graphics cards, the checks of this PC say when the main screen is plugged into the one that does
+  not run the game. Windows then copies every picture from one card to the other. For a screen on a cable it is a
+  warning, which says where to plug it; for a laptop's own screen, usual there, a plain line. `coroq-cli doctor` and the
+  copied report say it too.
 - **Diagnostics:** The log gives the real size of the small copies of the game's memory (1 MB or less) next to the memory
   they take on the card, where each one starts on a page of 64 KB.
 - **Engine and performance:** `COROQ_SPLIT_PROOF=1`, off by default, checks during play that the lighting phase and
