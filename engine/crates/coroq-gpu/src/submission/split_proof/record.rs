@@ -381,14 +381,13 @@ impl Recorder {
     }
 
     pub(crate) fn entry(&mut self, names: &[(u32, u32)], slot: u8, table: u64, entry: u32, end: u32) {
-        let name = names
-            .iter()
-            .find(|n| n.0 == entry)
-            .map_or(name::ENTRY | u32::from(slot) << 16 | entry & 0xFFFF, |n| n.1);
-        if table == 0 {
+        let named = names.iter().find(|n| n.0 == entry);
+        let name = named.map_or(name::ENTRY | u32::from(slot) << 16 | entry & 0xFFFF, |n| n.1);
+        let at = table.wrapping_add(u64::from(entry) * 32);
+        if table == 0 || named.is_none() && !crate::host::read_title(at as *const u8, &mut [0; 32]) {
             return self.missing(name);
         }
-        let record = read_record::<8>(table + u64::from(entry) * 32);
+        let record = read_record::<8>(at);
         let found = *self.views.entry([record[0], record[1], record[2]]).or_insert_with(|| Found::of(recorded_view(&record)));
         match found {
             Found::Nothing => self.missing(name),
@@ -510,6 +509,22 @@ mod tests {
         assert_eq!(made.reads[1], made.reads[0]);
         assert_eq!(made.reads[2], Read::plain(name::ROOT_VIEW | 3, 0), "a view of nothing is missing");
         assert_eq!(made.late, [Late::Words([1 << 3].into())]);
+    }
+
+    #[test]
+    fn an_entry_outside_the_memory_of_the_title_is_missing_and_never_read() {
+        let mut r = Recorder::default();
+        let mut has = |names: &[(u32, u32)], table: u64, entry: u32| {
+            r.entry(names, 3, table, entry, 0);
+            *r.made.reads.last().unwrap()
+        };
+        let unnamed = |entry: u32| Read::plain(name::ENTRY | 3 << 16 | entry & 0xFFFF, 0);
+        assert_eq!(has(&[], 0x40, 5), unnamed(5));
+        assert_eq!(has(&[(4, name::VIEW | 9)], 0x40, 5), unnamed(5));
+        assert_eq!(has(&[], u64::MAX - 32, 7), unnamed(7));
+        assert_eq!(has(&[(5, name::VIEW | 9)], 0, 5), Read::plain(name::VIEW | 9, 0), "no table is set");
+        let records = [[0u32; 8]; 2];
+        assert_eq!(has(&[], records.as_ptr() as u64, 1), unnamed(1), "a place that holds no view");
     }
 
     #[test]

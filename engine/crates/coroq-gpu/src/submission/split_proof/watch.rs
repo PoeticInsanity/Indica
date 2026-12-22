@@ -28,7 +28,7 @@ impl Watched {
     }
 
     fn kept<'w>(&self, words: &'w mut [u32]) -> Option<&'w mut [u32]> {
-        self.copy.map(|c| &mut words[c.at as usize..(c.at + c.len) as usize])
+        self.copy.and_then(|c| words.get_mut(c.at as usize..(c.at + c.len) as usize))
     }
 
     fn read(&mut self, words: &mut [u32], scratch: &mut Vec<u32>) {
@@ -169,5 +169,32 @@ mod tests {
         assert_eq!((made.words.len(), &made.words[156..], made.late.len()), (188, &memory[..], 0));
         watch.handed(Vec::new());
         assert_eq!(watch.handed_within(Duration::ZERO), None);
+    }
+
+    #[test]
+    fn no_order_of_its_calls_stops_it() {
+        let memory = [7u32; 64];
+        let address = memory.as_ptr() as u64;
+        let ranges = || vec![Watched::new(address, 128, Some(Span { at: 0, len: 32 })), Watched::new(address + 128, 128, None)];
+        let mut seed = 1u32;
+        let (mut judged, mut late) = (0, 0);
+        for _ in 0..2000 {
+            let watch = Watch::default();
+            for _ in 0..8 {
+                seed = seed.wrapping_mul(0x343FD).wrapping_add(0x26_9EC3);
+                match seed >> 16 & 3 {
+                    0 => watch.fill(ranges(), vec![0; 32]),
+                    1 | 2 => watch.handed(Vec::new()),
+                    _ => {
+                        let mut made = Recorded::default();
+                        watch.settle(&mut made);
+                        judged += usize::from(!made.late.is_empty());
+                        late += made.late.iter().filter(|&l| *l != Late::No).count();
+                    }
+                }
+            }
+        }
+        assert!(judged > 500);
+        assert_eq!(late, 0, "nothing wrote to the memory");
     }
 }

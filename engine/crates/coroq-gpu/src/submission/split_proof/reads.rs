@@ -74,9 +74,8 @@ pub(super) struct Reads {
 impl Reads {
     pub(super) fn of(container: &[u8]) -> Reads {
         let mut out = Reads::default();
-        if out.read(container).is_none() {
-            out.unknown = true;
-        }
+        let read = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| out.read(container)));
+        out.unknown = !matches!(read, Ok(Some(())));
         out
     }
 

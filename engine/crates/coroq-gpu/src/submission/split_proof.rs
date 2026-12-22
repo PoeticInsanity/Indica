@@ -30,6 +30,7 @@ const SETTLES: Duration = Duration::from_millis(20);
 const HANDED_WITHIN: Duration = Duration::from_millis(250);
 const REPORT_EVERY: Duration = Duration::from_secs(20);
 const SETS_WAITING_MOST: usize = 16;
+const THREAD: &str = "coroq-split-proof";
 const TOLD_MOST: usize = 64;
 
 pub(crate) const DRAW: u8 = 0;
@@ -126,12 +127,19 @@ pub fn start(times_only: bool, cuts: [Cuts; PHASES]) -> bool {
     }
     let (tell, told) = std::sync::mpsc::sync_channel(TOLD_MOST);
     let _ = TELL.set(tell);
-    let run = std::thread::Builder::new().name("split proof".into()).spawn(move || Judge::new(cuts, times_only).run(&told));
+    let run = std::thread::Builder::new().name(THREAD.into()).spawn(move || caught(|| Judge::new(cuts, times_only).run(&told)));
     if run.is_err() {
         return false;
     }
     MODE.store(if times_only { TIMES } else { RECORDS }, Ordering::Release);
     true
+}
+
+fn caught(judge: impl FnOnce()) {
+    if std::panic::catch_unwind(std::panic::AssertUnwindSafe(judge)).is_err() {
+        MODE.store(0, Ordering::Release);
+        tracing::error!("split proof: stopped on an error of its own, told above; the game goes on, nothing more is compared");
+    }
 }
 
 pub fn on() -> bool {
@@ -657,6 +665,12 @@ mod tests {
         assert_eq!(last[0], (9, 2));
         assert_eq!(out_of_order(&of([0, 2, 1]), &mut [(0, 0); PHASES]), Some((0, 2, 1)));
         assert_eq!(out_of_order(&[(0, 9, 0)], &mut [(8, 3); PHASES]), None, "another frame starts again");
+    }
+
+    #[test]
+    fn an_error_of_the_proof_ends_the_proof_and_nothing_else() {
+        caught(|| panic!("inside the proof"));
+        assert!(!on());
     }
 
     #[test]

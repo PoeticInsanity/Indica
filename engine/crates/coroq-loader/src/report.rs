@@ -145,7 +145,7 @@ const TITLE_FILTER_MS: u32 = 5_000;
 const STOP_WATCH_MS: u32 = 40_000;
 const TITLE_FILTER_WATCH_MS: u32 = 8_000;
 pub const WATCHER_EXE: &str = "coroq-watch.exe";
-const CATCHING_THREADS: [&str; 1] = ["coroq-splash"];
+const CATCHING_THREADS: [&str; 2] = ["coroq-splash", "coroq-split-proof"];
 
 static OWNER: AtomicU32 = AtomicU32::new(0);
 static STOP_EXIT_CODE: AtomicU32 = AtomicU32::new(0);
