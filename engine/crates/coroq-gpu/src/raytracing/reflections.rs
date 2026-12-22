@@ -55,6 +55,10 @@ const FULL_RESOLUTION_TIER: i32 = 3;
 static TIER: AtomicUsize = AtomicUsize::new(0);
 static EVERY_TIER: AtomicBool = AtomicBool::new(false);
 
+pub fn traced() -> bool {
+    super::structures::requested()
+}
+
 pub unsafe fn follow_tier(tier: usize) {
     TIER.store(tier, Ordering::Relaxed);
 }

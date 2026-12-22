@@ -162,10 +162,12 @@ pub(crate) fn install(blake3_hex: &str, base: usize) {
         unsafe { coroq_hle::reflections::follow_tier(base + sites.gi_tier) };
         hair_tile_shadows(sites, base);
     }
-    let full = std::env::var("COROQ_RT_SPECULAR_FULL").ok();
+    let traced = coroq_hle::reflections::traced();
+    let asked = std::env::var("COROQ_RT_SPECULAR_FULL").ok();
+    let full = asked.as_deref().filter(|_| traced);
     let fix = std::env::var("COROQ_SPEC_LATTICE_FIX").ok();
     let mode = Direct::for_start(
-        full.as_deref(),
+        full,
         fix.as_deref(),
         coroq_hle::settings::fixed_ultra_gi(),
     );
@@ -198,6 +200,8 @@ pub(crate) fn install(blake3_hex: &str, base: usize) {
     }
     let state = if active == Some(Direct::AllLevels) {
         "on, direct resolve at render size"
+    } else if asked.is_some() && !traced {
+        "left out, ray tracing is off"
     } else {
         "off"
     };

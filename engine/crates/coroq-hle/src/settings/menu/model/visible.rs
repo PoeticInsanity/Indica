@@ -127,7 +127,25 @@ pub(super) fn hdr_shown() -> hdr::Mode {
 }
 
 fn rt_off_light_visible(rt_off: bool, tier: Option<i32>) -> bool {
-    rt_off || tier.is_some_and(|tier| tier < 11)
+    !traced(rt_off, tier)
+}
+
+fn traced(rt_off: bool, tier: Option<i32>) -> bool {
+    !rt_off && tier.is_none_or(|tier| tier >= 11)
+}
+
+fn shapes_the_rays(key: &str) -> bool {
+    const KEYS: [&str; 8] = [
+        "rt_hold_frames",
+        "rt_tuning",
+        "gi_ultra",
+        "rt_compact_prebuilt",
+        "rt_experimental",
+        "rt_probes",
+        "hair_shadows",
+        "full_reflections",
+    ];
+    KEYS.contains(&key)
 }
 
 fn switch(s: &State, at: usize) -> bool {
@@ -140,7 +158,8 @@ fn switch(s: &State, at: usize) -> bool {
         key if key.starts_with("dlss_nr_") => switches::of("dlss_nr").is_some_and(|main| launch(s).switches[main] != 0),
         _ => true,
     };
-    applies && offered(sw.card)
+    let rays = !shapes_the_rays(sw.key) || traced(launch(s).rt_off, coroq_gpu::raytracing::structures::device_tier());
+    applies && rays && offered(sw.card)
 }
 
 fn offered(card: Card) -> bool {
@@ -193,6 +212,13 @@ mod tests {
         assert!(rt_off_light_visible(false, Some(10)));
         assert!(!rt_off_light_visible(false, Some(11)));
         assert!(!rt_off_light_visible(false, None));
+        assert!(!traced(true, Some(11)) && !traced(false, Some(10)) && traced(false, Some(11)) && traced(false, None));
+    }
+
+    #[test]
+    fn the_rows_of_the_rays_are_switches_of_the_file() {
+        let keys: Vec<&str> = SWITCHES.iter().map(|sw| sw.key).filter(|key| shapes_the_rays(key)).collect();
+        assert_eq!(keys.len(), 8, "{keys:?}");
     }
 
     #[test]
