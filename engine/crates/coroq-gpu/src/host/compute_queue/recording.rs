@@ -867,6 +867,12 @@ impl Recording<ID3D12GraphicsCommandList> {
         (cmd.dispatched && cmd.phase == Phase::Closed)
             .then(|| cmd.list.cast().expect("compute command list"))
     }
+
+    #[cfg(test)]
+    pub(crate) fn lists_for_test(&self) -> [Option<usize>; 2] {
+        let list = |list: ID3D12CommandList| list.cast::<ID3D12GraphicsCommandList7>().expect("a command list").as_raw() as usize;
+        [Some(list(self.direct_list())), self.compute_list().map(list)]
+    }
 }
 
 impl Candidate {

@@ -1,5 +1,6 @@
 use super::folded::{FoldLog, Folded};
 use super::recording::Recording;
+use super::root_arguments::{self, RootArguments};
 use super::*;
 use crate::host::lists::{KeptByList, Lent};
 use crate::host::vendor_profile::{self, Lever};
@@ -49,6 +50,7 @@ pub(super) enum Command {
     OwnPipeline(ID3D12PipelineState),
     View(Pipe, Arg, u32, u64),
     Constants(Pipe, u32, Span, u32),
+    Arguments(Pipe, Span),
     Word(Pipe, u32, u32, u32),
     Dispatch(u32, u32, u32),
     Draw(u32, u32, u32, u32),
@@ -94,6 +96,7 @@ impl Command {
             | Command::OwnPipeline(_)
             | Command::View(..)
             | Command::Constants(..)
+            | Command::Arguments(..)
             | Command::Word(..)
             | Command::Topology(_)
             | Command::VertexBuffers(..)
@@ -116,17 +119,27 @@ impl Command {
 pub(super) struct Chunk {
     commands: Vec<Command>,
     data: Vec<u64>,
+    together: usize,
 }
 
 impl Chunk {
     fn fresh(lean: bool) -> Self {
         spares::take().unwrap_or_else(|| {
             if lean {
-                Chunk { commands: Vec::with_capacity(record_workers::chunk()), data: Vec::new() }
+                Chunk { commands: Vec::with_capacity(record_workers::chunk()), ..Chunk::default() }
             } else {
                 Chunk::default()
             }
         })
+    }
+
+    fn calls(&self) -> usize {
+        self.commands.len() + self.together
+    }
+
+    fn arguments(&mut self, pipe: Pipe, arguments: &RootArguments) -> Command {
+        self.together += arguments.count() - 1;
+        Command::Arguments(pipe, self.stash(arguments.words()))
     }
 
     pub(super) fn stash<T: Copy>(&mut self, items: &[T]) -> Span {
@@ -184,6 +197,7 @@ impl Chunk {
                         Pipe::Graphics => l.SetGraphicsRoot32BitConstants(*p, words.len() as u32, words.as_ptr().cast(), *at),
                     }
                 }
+                Arguments(pipe, span) => root_arguments::issue(self.items(*span), *pipe, l),
                 Word(Pipe::Compute, p, v, at) => l.SetComputeRoot32BitConstant(*p, *v, *at),
                 Word(Pipe::Graphics, p, v, at) => l.SetGraphicsRoot32BitConstant(*p, *v, *at),
                 Dispatch(x, y, z) => l.Dispatch(*x, *y, *z),
@@ -220,6 +234,7 @@ impl Chunk {
     fn clear(&mut self) {
         self.commands.clear();
         self.data.clear();
+        self.together = 0;
     }
 
     fn merge_barriers(&mut self, globals: &[GlobalBarrier], textures: &[TextureBarrier]) -> bool {
@@ -512,7 +527,7 @@ impl Stream {
     pub(super) fn waiting_commands(&self) -> usize {
         let back = self.back();
         if back.owner.busy && !back.owner.draining {
-            back.queued.iter().map(|c| c.commands.len()).sum::<usize>().max(1)
+            back.queued.iter().map(Chunk::calls).sum::<usize>().max(1)
         } else {
             0
         }
@@ -582,7 +597,7 @@ impl Stream {
         note_fold(&mut front.fold, &command);
         front.open.commands.push(command);
         front.captured += 1;
-        if front.open.commands.len() >= record_workers::chunk() {
+        if front.open.calls() >= record_workers::chunk() {
             self.hand(front, false);
         }
     }
@@ -626,9 +641,9 @@ impl Stream {
                 let started = std::time::Instant::now();
                 chunk.issue(&self.list);
                 if on_worker {
-                    record_workers::issued(chunk.commands.len(), started);
+                    record_workers::issued(chunk.calls(), started);
                 } else {
-                    record_workers::inline(chunk.commands.len());
+                    record_workers::inline(chunk.calls());
                 }
                 back = self.back();
                 Self::keep(&mut back, chunk);
@@ -677,7 +692,7 @@ impl Stream {
         let chunk = std::mem::replace(&mut front.open, next);
         if !chunk.commands.is_empty() {
             chunk.issue(&self.list);
-            record_workers::inline(chunk.commands.len());
+            record_workers::inline(chunk.calls());
         }
         Self::keep(&mut self.back(), chunk);
         record_workers::synced(started);
@@ -901,6 +916,24 @@ impl Recording<ID3D12GraphicsCommandList> {
         self.mirror(false, |_| Command::Word(Pipe::Compute, p, value, at), |l| unsafe {
             l.SetComputeRoot32BitConstant(p, value, at)
         });
+    }
+
+    #[track_caller]
+    pub(crate) fn root_arguments(&self, compute: bool, arguments: &RootArguments) {
+        let pipe = if compute { Pipe::Compute } else { Pipe::Graphics };
+        let hold = |chunk: &mut Chunk| chunk.arguments(pipe, arguments);
+        let issue = |l: &ID3D12GraphicsCommandList| root_arguments::issue(arguments.words(), pipe, l);
+        if !compute {
+            if !self.capture_wide(hold) {
+                issue(self.raw_kept(Location::caller()));
+            }
+        } else if arguments.tables() {
+            if !self.capture(hold) {
+                issue(self.here());
+            }
+        } else {
+            self.mirror(false, hold, issue);
+        }
     }
 
     #[track_caller]

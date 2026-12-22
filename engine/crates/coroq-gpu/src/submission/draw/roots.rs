@@ -11,13 +11,16 @@ use windows::Win32::Graphics::Direct3D12::{
 use crate::device::object::This;
 use crate::diag::refresh_asks::{Ask, Who};
 use crate::host::HostList;
-use crate::host::compute_queue::RootView as View;
+use crate::host::compute_queue::{RootArguments, RootView as View};
 use crate::submission::descriptor::DynamicRun;
 
 #[cfg(feature = "diagnostics")]
 use super::UPLOAD_VIEWS;
 use super::memo::{Asker, Memo};
 use super::{Root, State, UploadBlock};
+
+#[cfg(test)]
+mod tests;
 
 pub(super) fn srv_key(heap: usize, address: u64, biased: bool) -> (usize, u64, u64) {
     (heap, address, 1 + u64::from(biased))
@@ -397,17 +400,33 @@ pub(super) struct Sent {
     slots: [[SentSlot; SENT_PARAMS]; 2],
     valid: [u64; 2],
     words: [Vec<Vec<u32>>; 2],
+    held: RootArguments,
+    together: bool,
 }
 
 impl Default for Sent {
     fn default() -> Self {
-        Self { slots: [[SentSlot::default(); SENT_PARAMS]; 2], valid: [0; 2], words: Default::default() }
+        Self {
+            slots: [[SentSlot::default(); SENT_PARAMS]; 2],
+            valid: [0; 2],
+            words: Default::default(),
+            held: RootArguments::default(),
+            together: together(),
+        }
     }
 }
 
 impl Sent {
     pub(super) fn begin(&mut self, compute: bool) {
+        debug_assert!(self.held.is_empty(), "the arguments of the root signature before were not recorded");
         self.valid[usize::from(compute)] = 0;
+    }
+
+    pub(super) fn record_held(&mut self, list: &HostList, compute: bool) {
+        if !self.held.is_empty() {
+            list.list.root_arguments(compute, &self.held);
+            self.held.clear();
+        }
     }
 
     pub(super) fn forget(&mut self, compute: bool, param: u32) {
@@ -449,6 +468,17 @@ impl Sent {
         }
         self.note(compute, param, kind, value);
         add(if table { N::RootTables } else { N::RootViews }, 1);
+        if self.together {
+            let kind = match kind {
+                Arg::Srv => View::Srv,
+                Arg::Cbv => View::Cbv,
+                Arg::Uav => View::Uav,
+                Arg::Table => View::Table,
+                Arg::Constants => unreachable!("constants are set whole (Sent::constants)"),
+            };
+            self.held.view(kind, param, value);
+            return;
+        }
         let l = &list.list;
         match (kind, compute) {
             (Arg::Srv, false) => l.set_graphics_view(View::Srv, param, value),
@@ -464,6 +494,12 @@ impl Sent {
     }
 
     pub(super) unsafe fn constants(&mut self, list: &HostList, compute: bool, param: u32, values: &[u32]) {
+        if self.together {
+            let mut held = std::mem::take(&mut self.held);
+            self.constants_into(compute, param, values, constants_span(), |words, at| held.constants(param, words, at));
+            self.held = held;
+            return;
+        }
         let l = &list.list;
         self.constants_into(compute, param, values, constants_span(), |words, at| {
             if compute {
@@ -496,6 +532,21 @@ fn changed_span(before: &[u32], now: &[u32]) -> (usize, usize) {
     let first = before.iter().zip(now).position(|(b, n)| b != n).unwrap_or(0);
     let end = before.iter().zip(now).rposition(|(b, n)| b != n).map_or(now.len(), |last| last + 1);
     (first, end)
+}
+
+fn together() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var_os("COROQ_ROOT_ARGUMENTS_TOGETHER").is_none_or(|v| v != "0");
+        tracing::info!(
+            target: "coroq_gpu::submission",
+            on,
+            "draws: the root arguments of a bind are recorded {} (COROQ_ROOT_ARGUMENTS_TOGETHER{})",
+            if on { "in one go, at its end" } else { "one by one" },
+            if on { "=0: one by one, as before" } else { "=0" }
+        );
+        on
+    })
 }
 
 fn constants_span() -> bool {

@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 use windows::core::Interface;
 
-use super::{Arg, Chunk, Command, Pipe};
+use super::{Arg, Chunk, Command, Pipe, root_arguments};
 use crate::submission::draw::{Execution, draw_stride};
 
 const VIEWS: u8 = 1;
@@ -127,6 +127,7 @@ impl Look {
         match command {
             Command::View(Pipe::Compute, ..)
             | Command::Constants(Pipe::Compute, ..)
+            | Command::Arguments(Pipe::Compute, _)
             | Command::Word(Pipe::Compute, ..)
             | Command::Root(Pipe::Compute, _) => {}
             Command::View(Pipe::Graphics, Arg::Table, ..) => self.set(TABLES),
@@ -137,6 +138,17 @@ impl Look {
             Command::Constants(Pipe::Graphics, _, span, _) => {
                 self.words += u64::from(span.count);
                 self.set(VIEWS);
+            }
+            Command::Arguments(Pipe::Graphics, span) => {
+                let told = root_arguments::told(chunk.items(*span));
+                self.views += told.views;
+                self.words += told.constants;
+                if told.tables > 0 {
+                    self.set(TABLES);
+                }
+                if told.views + told.constants > 0 {
+                    self.set(VIEWS);
+                }
             }
             Command::Word(Pipe::Graphics, ..) => {
                 self.words += 1;
@@ -287,7 +299,7 @@ mod tests {
     use super::*;
 
     fn chunk(commands: Vec<Command>) -> Chunk {
-        Chunk { commands, data: Vec::new() }
+        Chunk { commands, ..Chunk::default() }
     }
 
     fn counted(commands: Vec<Command>) -> Counts {
@@ -337,6 +349,44 @@ mod tests {
         assert_eq!((counts.views, counts.words, counts.indirect), (2, 1, 0));
         assert_eq!(counts.runs, [3, 0, 1, 0, 0]);
         assert_eq!(counts.drawn, [3, 0, 4, 0, 0]);
+    }
+
+    #[test]
+    fn arguments_recorded_together_count_as_they_did_alone() {
+        use crate::host::compute_queue::RootArguments;
+        let alone = counted(vec![
+            draw(),
+            view(Arg::Cbv),
+            view(Arg::Srv),
+            Command::Constants(Pipe::Graphics, 3, super::super::Span { from: 0, count: 5 }, 0),
+            draw(),
+            view(Arg::Uav),
+            draw(),
+            view(Arg::Table),
+            view(Arg::Cbv),
+            draw(),
+        ]);
+        let mut chunk = Chunk::default();
+        let mut together = |set: &dyn Fn(&mut RootArguments)| {
+            let mut arguments = RootArguments::default();
+            set(&mut arguments);
+            let command = chunk.arguments(Pipe::Graphics, &arguments);
+            chunk.commands.extend([draw(), command]);
+        };
+        together(&|a| {
+            a.view(Arg::Cbv, 1, 2);
+            a.view(Arg::Srv, 2, 3);
+            a.constants(3, &[1, 2, 3, 4, 5], 0);
+        });
+        together(&|a| a.view(Arg::Uav, 4, 5));
+        together(&|a| {
+            a.view(Arg::Table, 5, 6);
+            a.view(Arg::Cbv, 1, 9);
+        });
+        chunk.commands.push(draw());
+        let counts = look(&chunk, |_| None);
+        assert_eq!(counts, alone);
+        assert_eq!((counts.views, counts.words, counts.steps[LISTS]), (3, 5, 1));
     }
 
     #[test]

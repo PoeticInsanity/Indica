@@ -6,11 +6,13 @@ pub(crate) mod folded;
 pub(crate) mod notes;
 mod rate;
 mod recording;
+mod root_arguments;
 pub(crate) mod tally;
 pub(crate) use deferred_record::draw_runs::report as report_draw_runs;
 pub(crate) use deferred_record::{Arg as RootView, TargetSet, helps, work_first};
 pub(crate) use folded::Folded;
 pub(crate) use recording::{Recording, work};
+pub(crate) use root_arguments::RootArguments;
 
 static REFUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
