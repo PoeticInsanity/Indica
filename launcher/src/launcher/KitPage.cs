@@ -308,15 +308,18 @@ internal sealed partial class Shell {
         }
         return row;
     }
+    FrameworkElement ValueLine(string name,string value) { return CheckLine(null,name,value); }
     FrameworkElement CheckLine(string tone,string name,string value,string fixLabel = null,Action fix = null) {
         var row = new Grid { Margin = new Thickness(0,0,0,9) };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(tone == null ? 0 : 28) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, SharedSizeGroup = "checkName" });
         row.ColumnDefinitions.Add(new ColumnDefinition());
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        string icon = tone == "Ok" ? "check" : tone == "Amber" ? "triangle-exclamation-point" : tone == "Danger" ? "circle-x" : "info";
-        var mark = Icons.Draw(icon,16,P(tone)); mark.HorizontalAlignment = HorizontalAlignment.Left; mark.VerticalAlignment = VerticalAlignment.Top; mark.Margin = new Thickness(0,1,0,0);
-        row.Children.Add(mark);
+        if (tone != null) {
+            string icon = tone == "Ok" ? "check" : tone == "Amber" ? "triangle-exclamation-point" : tone == "Danger" ? "circle-x" : "info";
+            var mark = Icons.Draw(icon,16,P(tone)); mark.HorizontalAlignment = HorizontalAlignment.Left; mark.VerticalAlignment = VerticalAlignment.Top; mark.Margin = new Thickness(0,1,0,0);
+            row.Children.Add(mark);
+        }
         var label = Words(name,13.5,18,P("Ink"),500); label.MinWidth = 90; label.MaxWidth = 200; label.Margin = new Thickness(0,0,16,0); label.VerticalAlignment = VerticalAlignment.Top;
         Grid.SetColumn(label,1); row.Children.Add(label);
         var said = Words(value ?? "",13.5,18,P("Muted"),400,true); said.VerticalAlignment = VerticalAlignment.Top;

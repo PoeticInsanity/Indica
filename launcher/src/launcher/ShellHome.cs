@@ -149,18 +149,20 @@ internal sealed partial class Shell {
         var settings = GraphicsFor(g);
         var output = OutputNow(settings);
         var drawn = output == null ? null : OutputShapes.RenderOf(output,settings,NextConsole(settings));
-        if (drawn == null) return;
-        var line = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0,12,0,0) };
-        Action<int[]> size = s => { var t = Words(s[0] + " × " + s[1],13,18,P("Muted"),500); t.FontFamily = Mono; line.Children.Add(t); };
-        size(drawn);
-        if (drawn[0] != output[0] || drawn[1] != output[1]) {
-            var arrow = Icons.Draw("arrow-right",14,P("Faint")); arrow.Margin = new Thickness(8,0,8,0); arrow.VerticalAlignment = VerticalAlignment.Center;
-            line.Children.Add(arrow); size(output);
+        var rows = new StackPanel { Margin = new Thickness(0,14,0,0) };
+        body.Children.Add(rows);
+        if (drawn != null) {
+            bool whole = drawn[0] == output[0] && drawn[1] == output[1];
+            var size = ValueLine(T("benchSet_resolution"),whole ? SizeText(output) : SizeText(drawn) + " → " + SizeText(output));
+            if (!whole) { size.ToolTip = T("pictureSizes",SizeText(drawn),SizeText(output)); AutomationProperties.SetName(size,(string)size.ToolTip); }
+            rows.Children.Add(size);
         }
-        line.ToolTip = T("pictureSizes",drawn[0] + " × " + drawn[1],output[0] + " × " + output[1]);
-        AutomationProperties.SetName(line,(string)line.ToolTip);
-        body.Children.Add(line);
+        string made = settings.FrameGeneration;
+        rows.Children.Add(ValueLine(T("frameGen"),made == null || made == "off" ? T("off") : made == "dynamic" ? T("fgDynamic") : "×" + FrameGen.Multiplier(made)));
+        rows.Children.Add(ValueLine(T("rayTracing"),T(GraphicsSettings.RayTracingInEffect(settings.RayTracingMode) == "off" ? "off" : "on")));
+        LastLine(rows);
     }
+    static void LastLine(Panel rows) { if (rows.Children.Count > 0) ((FrameworkElement)rows.Children[rows.Children.Count - 1]).Margin = new Thickness(); }
     void PcPane(Panel panes,GameEntry g) {
         var body = Pane(panes,T("pcTitle"),PaneLink(T("pcChecked"),delegate { section = Sections().Contains("pc") ? "pc" : "hardware"; Go("settings"); },null));
         var list = new StackPanel();
@@ -183,7 +185,7 @@ internal sealed partial class Shell {
                 if (c.State != CheckState.Ok && !String.IsNullOrEmpty(c.Advice)) line.ToolTip = c.Advice;
                 list.Children.Add(line);
             }
-            if (list.Children.Count > 0) ((FrameworkElement)list.Children[list.Children.Count - 1]).Margin = new Thickness();
+            LastLine(list);
         };
         say(); pageSays.Add(say);
     }
