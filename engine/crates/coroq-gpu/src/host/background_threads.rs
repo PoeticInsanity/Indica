@@ -7,6 +7,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::time::Duration;
 use windows_sys::Win32::System::SystemInformation::SYSTEM_CPU_SET_INFORMATION_0_0 as CpuSet;
 
+use crate::platform::processors::speed::Speed;
+
 mod load;
 
 pub(super) const PREFIX: &str = "D3D Background Thread";
@@ -171,9 +173,15 @@ pub(super) fn start() {
         };
         let made = std::thread::Builder::new()
             .name("coroq-driver-threads".to_owned())
-            .spawn(move || loop {
-                watch.pass(placement() == Mode::Low, &our_threads(), load::read);
-                std::thread::sleep(PERIOD);
+            .spawn(move || {
+                let mut speed = if PREPARATION.load(Relaxed) { None } else { Speed::watch() };
+                loop {
+                    watch.pass(placement() == Mode::Low, &our_threads(), load::read);
+                    if let Some(speed) = &mut speed {
+                        speed.pass();
+                    }
+                    std::thread::sleep(PERIOD);
+                }
             });
         if let Err(e) = made {
             tracing::warn!(

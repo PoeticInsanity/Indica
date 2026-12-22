@@ -36,6 +36,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   copied report say it too.
 - **Engine and performance:** The log says which power mode Windows is in and whether the PC is plugged in, at the start
   and each time the mode changes, so that a laptop held back by Windows no longer looks like a slow engine.
+- **Engine and performance:** Once a minute, the log says how fast the processor ran against its rated speed, how busy it
+  was, and whether the PC held it back. A laptop often slows its processor down once the graphics card works too
+  (`COROQ_PROCESSOR_SPEED_LOG=0`: no line).
 - **Diagnostics:** The log gives the real size of the small copies of the game's memory (1 MB or less) next to the memory
   they take on the card, where each one starts on a page of 64 KB.
 - **Engine and performance:** `COROQ_SPLIT_PROOF=1`, off by default, checks during play that the lighting phase and

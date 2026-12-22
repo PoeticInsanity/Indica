@@ -6,6 +6,7 @@ use std::sync::OnceLock;
 pub mod cpu_as;
 pub mod power;
 mod diagnostic;
+pub(crate) mod speed;
 pub use diagnostic::report_cpu_sets;
 
 pub fn on_this_pc() -> Option<usize> {
