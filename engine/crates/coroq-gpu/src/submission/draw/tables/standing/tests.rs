@@ -26,6 +26,10 @@ struct Layout {
 impl Layout {
     fn of(title: &Title, dice: &mut Dice, first: u32) -> Self {
         let count = 16 + dice.below(40);
+        Self::of_some(title, dice, first, count)
+    }
+
+    fn of_some(title: &Title, dice: &mut Dice, first: u32, count: u32) -> Self {
         Self::with(title, first, count, (0..count).filter(|_| !dice.one_in(8)))
     }
 
@@ -199,6 +203,10 @@ impl Side {
 
     fn opened_again(&mut self, title: &Title) {
         self.end();
+        self.again(title);
+    }
+
+    fn again(&mut self, title: &Title) {
         self.list = crate::host::made().expect("a device").new_list().expect("a list");
         self.state.set_heaps(&[title.heap as This]);
     }

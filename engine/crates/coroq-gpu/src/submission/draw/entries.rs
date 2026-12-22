@@ -17,6 +17,7 @@ use super::readable::{Readiness, readable};
 use super::tables::{Entry, Lasts, Own};
 use super::State;
 
+pub(super) mod at_once;
 pub(super) mod by_record;
 pub(super) mod raw_constants;
 pub(super) mod staged_memo;
@@ -37,6 +38,7 @@ pub(super) struct Seen {
     owned_read: SlotBits,
     owned_write: SlotBits,
     object_read: SlotBits,
+    always: SlotBits,
     pub(super) buffers_emptied: u64,
     pub(super) textures_emptied: u64,
     pub(super) objects_emptied: u64,
@@ -56,6 +58,7 @@ impl Seen {
         self.owned_read.clear();
         self.owned_write.clear();
         self.object_read.clear();
+        self.always.clear();
         self.buffers_emptied += 1;
         self.textures_emptied += 1;
         self.objects_emptied += 1;
@@ -83,7 +86,9 @@ impl Seen {
 
     #[inline]
     fn ready_with(&mut self, n: usize, kind: ResourceType, texture: bool, sync: impl FnOnce(&mut Self)) -> Option<Lasts> {
-        if texture {
+        if self.always.test(n) {
+            Some(Lasts::List)
+        } else if texture {
             (kind == ResourceType::Srv && {
                 sync(self);
                 self.texture.test(n)
@@ -252,6 +257,7 @@ impl State {
         }
         let record = crate::submission::descriptor::staged_record(handle);
         if let Some(r) = &record
+            && !at_once::on()
             && let Some(region) = self.staged_memo.region()
             && let Some((texture, lasts)) = self.staged_memo.read_again(
                 StagedMemo::key(r),
@@ -369,7 +375,10 @@ impl State {
             count(null_kind);
             return Some(Entry::lasting(host.title_null(), Own::None));
         }
-        let memo_region = self.staged_memo.region().filter(|_| staged_here && self.staged_memo.scope.heap_key == heap_key);
+        let memo_region = self
+            .staged_memo
+            .region()
+            .filter(|_| staged_here && self.staged_memo.scope.heap_key == heap_key && !at_once::on());
         if let Some(region) = memo_region
             && let Some(r) = &record
             && let Some((e, ready)) = self.staged_memo.repeat(

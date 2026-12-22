@@ -255,6 +255,10 @@ pub(crate) enum N {
     CarryDifferent,
     #[cfg(feature = "diagnostics")]
     CarrySetEnded,
+    #[cfg(feature = "diagnostics")]
+    OnceCompared,
+    #[cfg(feature = "diagnostics")]
+    OnceDifferent,
     RootTables,
     RootTablesSame,
     RootViews,
@@ -282,9 +286,13 @@ pub(crate) enum N {
     RoomAsked,
     LeftEntries,
     LeftUnread,
+    OnceConstants,
+    OncePlaces,
+    OnceNamed,
+    OnceFirst,
 }
 
-const COUNTER_COUNT: usize = N::LeftUnread as usize + 1;
+const COUNTER_COUNT: usize = N::OnceFirst as usize + 1;
 
 static GLOBAL_COUNTS: [AtomicU64; COUNTER_COUNT] = [const { AtomicU64::new(0) }; COUNTER_COUNT];
 
@@ -362,7 +370,9 @@ fn format_counts(v: &[f64; COUNTER_COUNT]) -> String {
          the quick path (COROQ_TABLES_FAST_PATH); {:.1} standing lists built again, their \
          filled constants written since; {:.0} lists written with a shifted raw view among theirs, {:.0} copied at a \
          bind for it (COROQ_TABLE_SHIFTS_KEPT); scratch memory asked of the host list {:.0} times for them \
-         (COROQ_TABLE_LISTS_ROOM); {:.0} entries of lists given up for another, {:.0} of them read by no stage{}{}",
+         (COROQ_TABLE_LISTS_ROOM); {:.0} entries of lists given up for another, {:.0} of them read by no stage; \
+         entries named from their record alone: {:.0} constants and {:.0} raw views in the fed heap, {:.0} shared views \
+         the list had named, {:.0} it had not (COROQ_ENTRIES_AT_ONCE){}{}",
         at(N::Fills),
         at(N::BuiltTransient),
         at(N::BuiltPersistent),
@@ -397,6 +407,10 @@ fn format_counts(v: &[f64; COUNTER_COUNT]) -> String {
         at(N::RoomAsked),
         at(N::LeftEntries),
         at(N::LeftUnread),
+        at(N::OnceConstants),
+        at(N::OncePlaces),
+        at(N::OnceNamed),
+        at(N::OnceFirst),
         format_promoted(v),
         format_carry_check(v),
     )
@@ -429,10 +443,13 @@ fn format_carry_check(_v: &[f64; COUNTER_COUNT]) -> String {
     #[cfg(feature = "diagnostics")]
     return format!(
         "; check: {:.0} carried words compared with the word a build finds, {:.3} different, {:.3} more a slot of \
-         an ended set of views of per-frame memory",
+         an ended set of views of per-frame memory; {:.0} entries named from their record alone compared with what \
+         their steps find, {:.3} different",
         _v[N::CarryCompared as usize],
         _v[N::CarryDifferent as usize],
         _v[N::CarrySetEnded as usize],
+        _v[N::OnceCompared as usize],
+        _v[N::OnceDifferent as usize],
     );
     #[cfg(not(feature = "diagnostics"))]
     String::new()

@@ -342,7 +342,8 @@ impl Pair {
                     let once = ready_b == Some(tables::Lasts::Counts as u32) || counted_at_each_bind;
                     assert!(ready_a.is_none() && once, "{said}");
                 } else {
-                    assert!(ready_a == ready_b || !read && ready_a.is_none(), "{said}");
+                    let left_for_a_stage = !read && (ready_a.is_none() || ready_b.is_none());
+                    assert!(ready_a == ready_b || left_for_a_stage, "{said}");
                 }
             }
             (a, b) => assert!(a.is_none() && b.is_none(), "{said}"),

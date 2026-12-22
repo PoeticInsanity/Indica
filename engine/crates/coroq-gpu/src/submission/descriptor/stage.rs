@@ -934,6 +934,32 @@ fn answers(key: u64, generation: u32) -> bool {
     key != 0 && (key >> 32) as u32 & !TEXTURE == generation
 }
 
+const NAMES_SHIFT: u32 = 30;
+const SLOT: u32 = (1 << 28) - 1;
+
+fn key_of(kept: &Kept, generation: u32) -> u64 {
+    let index = kept.staged.index;
+    debug_assert!(index & !SLOT == 0, "a staged slot past what a list's words can name");
+    let flags = if kept.look.texture { TEXTURE } else { 0 };
+    u64::from(generation | flags) << 32 | u64::from(index | (kept.look.names as u32) << NAMES_SHIFT)
+}
+
+fn slot_of(key: u64) -> u32 {
+    key as u32 & SLOT
+}
+
+fn texture_of(key: u64) -> bool {
+    (key >> 32) as u32 & TEXTURE != 0
+}
+
+fn names_of(key: u64) -> Names {
+    match key as u32 >> NAMES_SHIFT {
+        1 => Names::Nothing,
+        2 => Names::Streamed,
+        _ => Names::Memory,
+    }
+}
+
 struct Ranged<K, T> {
     by_id: HashMap<K, (T, u64, u64), BuildHasherDefault<KeyHasher>>,
     by_start: Vec<BTreeSet<(u64, K)>>,
@@ -1136,10 +1162,9 @@ pub(crate) fn quick(r: &Record) -> Option<Quick> {
     match r.generation >> KIND_SHIFT {
         0 => {
             let key = entry_made(r.i)?.key.load(Acquire);
-            let flags = (key >> 32) as u32;
             answers(key, r.generation).then_some(Quick {
-                index: key as u32,
-                texture: flags & TEXTURE != 0,
+                index: slot_of(key),
+                texture: texture_of(key),
                 carried: false,
             })
         }
@@ -1151,15 +1176,56 @@ pub(crate) fn quick(r: &Record) -> Option<Quick> {
             }
             let (i, generation) = carried_entry(r)?;
             let key = PLACED_TABLE.made(i)?.key.load(Acquire);
-            let flags = (key >> 32) as u32;
             answers(key, generation).then_some(Quick {
-                index: key as u32,
-                texture: flags & TEXTURE != 0,
+                index: slot_of(key),
+                texture: texture_of(key),
                 carried: false,
             })
         }
         _ => None,
     }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Sight {
+    entry: &'static Entry,
+    key: u64,
+}
+
+impl Sight {
+    #[inline]
+    pub(crate) fn index(self) -> u32 {
+        slot_of(self.key)
+    }
+
+    #[inline]
+    pub(crate) fn texture(self) -> bool {
+        texture_of(self.key)
+    }
+
+    #[inline]
+    pub(crate) fn names(self) -> Names {
+        names_of(self.key)
+    }
+
+    #[inline]
+    pub(crate) fn note_used(self) {
+        touch(&self.entry.used, now());
+    }
+}
+
+#[inline]
+pub(crate) fn sight(r: &Record) -> Option<Sight> {
+    let (entry, generation) = match r.generation >> KIND_SHIFT {
+        0 => (entry_made(r.i)?, r.generation),
+        PLACED | MIP => {
+            let (i, generation) = carried_entry(r)?;
+            (PLACED_TABLE.made(i)?, generation)
+        }
+        _ => return None,
+    };
+    let key = entry.key.load(Acquire);
+    answers(key, generation).then_some(Sight { entry, key })
 }
 
 struct Carried {
@@ -1408,7 +1474,7 @@ fn stamp(looked: u64) -> u64 {
 
 fn kept_answers(k: &Kept, key: u64, generation: u32, words: Option<u64>) -> bool {
     answers(key, generation)
-        && k.staged.index == key as u32
+        && k.staged.index == slot_of(key)
         && match words {
             Some(words) => k.key == words,
             None => (k.key >> 32) as u32 == generation,
@@ -1541,8 +1607,7 @@ fn take_kept(i: u32, generation: u32) -> Got {
         Ok(kept) => kept,
         Err(got) => return got,
     };
-    let flags = if kept.look.texture { TEXTURE } else { 0 };
-    let new = u64::from(generation | flags) << 32 | u64::from(kept.staged.index);
+    let new = key_of(&kept, generation);
     let old = {
         let mut ranged = RANGED.lock().unwrap_or_else(|e| e.into_inner());
         let ranged = ranged.get_or_insert_with(Ranged::default);
@@ -1607,8 +1672,7 @@ fn take_entry(r: &Record, make: bool) -> Got {
         Ok(kept) => kept,
         Err(got) => return got,
     };
-    let flags = if kept.look.texture { TEXTURE } else { 0 };
-    let new = u64::from(generation | flags) << 32 | u64::from(kept.staged.index);
+    let new = key_of(&kept, generation);
     let old = {
         let mut ranged = RANGED_ENTRIES.lock().unwrap_or_else(|e| e.into_inner());
         let ranged = ranged.get_or_insert_with(Ranged::default);

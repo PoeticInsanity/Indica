@@ -13,6 +13,7 @@ use crate::device::object::This;
 use crate::host::HostList;
 use crate::pipeline::host::TablePlan;
 use crate::submission::descriptor::View;
+use crate::submission::descriptor::words_of;
 use crate::submission::tablefill::Described;
 
 use super::census::{self, C};
@@ -841,6 +842,7 @@ impl State {
                     });
                     records
                 };
+                let mut once = if by_record && immutable { self.at_once(host) } else { None };
                 for i in 0..built.entries.len() {
                     let e = built.entries[i];
                     let k = e & tablefill::INDEX;
@@ -885,9 +887,18 @@ impl State {
                         built.found[k as usize / 64] |= 1 << (k % 64);
                     }
                     counted.not_carried(list.id(), record, e);
-                    let (kind, read) = (entry_kind(e), reads.has(k));
-                    let (entry, named_bytes) = if by_record && kept.is_none() {
-                        let snapshot = record.filter(|_| immutable);
+                    let kind = entry_kind(e);
+                    let words = record.map(words_of);
+                    let at_once = once.as_mut().filter(|_| kept.is_none()).zip(words.as_ref()).and_then(|(once, words)| {
+                        self.entry_at_once(list, once, words, kind, || reads.has(k))
+                    });
+                    let read = at_once.is_none() && reads.has(k);
+                    let (entry, named_bytes) = if let Some(found) = at_once {
+                        #[cfg(feature = "diagnostics")]
+                        self.check_at_once(list, (title(k), handle(k)), host, heap_key, kind, reads.has(k), words.as_ref(), &found);
+                        found
+                    } else if by_record && kept.is_none() {
+                        let snapshot = words.as_ref().filter(|_| immutable);
                         self.entry_by_record(list, title(k), host, heap_key, handle(k), kind, read, snapshot)?
                     } else {
                         match title(k).and_then(|_| bytes_word(list, host, handle(k))) {
@@ -924,6 +935,9 @@ impl State {
                     self.kept_lists.give_back(records);
                 } else {
                     self.scratch.records = records;
+                }
+                if let Some(once) = once {
+                    once.settle(list);
                 }
                 counted.built(list.id(), described, from_before, carried);
                 built.owed = pending.finish(&built.entries);

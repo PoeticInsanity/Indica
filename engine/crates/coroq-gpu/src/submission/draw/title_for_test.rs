@@ -271,6 +271,39 @@ pub(super) fn placed_buffer(dice: &mut Dice, from: u64, bytes: u64, at: u64) {
     }
 }
 
+fn fed_buffer(dice: &mut Dice, memory: u64, at: u64) {
+    const MOST: u32 = 32;
+    let bytes = 256 * u64::from(1 + dice.below(MOST));
+    let from = memory + 256 * u64::from(dice.below(GRAPHICS_BYTES as u32 / 256 - MOST));
+    let stride = dice.of(&[0, 12, 16]);
+    let (format, flags) = match stride {
+        0 => (DXGI_FORMAT_R32_TYPELESS, D3D12_BUFFER_SRV_FLAG_RAW),
+        _ => (DXGI_FORMAT_UNKNOWN, D3D12_BUFFER_SRV_FLAG_NONE),
+    };
+    let view = D3D12_SHADER_RESOURCE_VIEW_DESC {
+        Format: format,
+        ViewDimension: D3D12_SRV_DIMENSION_BUFFER,
+        Shader4ComponentMapping: D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING,
+        Anonymous: D3D12_SHADER_RESOURCE_VIEW_DESC_0 {
+            Buffer: D3D12_BUFFER_SRV {
+                FirstElement: 0,
+                NumElements: bytes as u32 / stride.max(4),
+                StructureByteStride: stride,
+                Flags: flags,
+            },
+        },
+    };
+    let mut desc = [0; 16];
+    desc[..10].copy_from_slice(&words::<_, 10>(&view));
+    (desc[10], desc[11]) = (from as u32, (from >> 32) as u32);
+    title::create_placed_srv(NOTHING, &words(&buffer(bytes)), &desc, at);
+}
+
+fn constants(dice: &mut Dice, memory: u64, bytes: usize, at: u64) {
+    let from = memory + 256 * u64::from(dice.below(bytes as u32 / 256 - 4));
+    title::create_cbv(NOTHING, &[from as u32, (from >> 32) as u32, 256 * (1 + dice.below(4)), 0], at);
+}
+
 pub(super) type Streamed = (u64, D3D12_RESOURCE_DESC);
 
 pub(super) fn stream(dice: &mut Dice, memory: u64) -> Streamed {
@@ -411,6 +444,31 @@ impl Title {
                     }
                     (false, false) => title::create_srv(NOTHING, object, &words(&texture_srv(dice, &desc)), at),
                 }
+            }
+        }
+    }
+
+    pub(super) fn describe_as_a_town(&self, objects: &mut Objects, lists: u32, textures: u32) {
+        assert!(lists * textures <= self.slots);
+        let shown = |k: u32| self.spare + u64::from(k) * 32;
+        for k in 0..lists * textures {
+            loop {
+                self.describe(objects, shown(k));
+                match title::view(shown(k)) {
+                    None | Some(View::Constant(..)) => {}
+                    Some(View::Placed(_, resource, _)) if resource[0] == D3D12_RESOURCE_DIMENSION_BUFFER.0 as u32 => {}
+                    Some(_) => break,
+                }
+            }
+        }
+        for slot in 0..self.slots {
+            let (dice, at) = (&mut objects.dice, self.at(slot));
+            let list = (slot / (self.slots / lists)).min(lists - 1);
+            match dice.below(100) {
+                0..=39 => fed_buffer(dice, self.memory, at),
+                40..=57 => constants(dice, self.memory, GRAPHICS_BYTES, at),
+                58..=60 => constants(dice, self.memory + GRAPHICS_BYTES as u64, GRAPHICS_BYTES, at),
+                _ => title::copy_simple(NOTHING, 1, at, shown(list * textures + dice.below(textures)), 0),
             }
         }
     }

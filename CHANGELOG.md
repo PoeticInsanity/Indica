@@ -160,6 +160,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   views, where every draw that read the list went through all of it to look for it (`COROQ_TABLE_SHIFTS_KEPT=0`).
 - **Engine and performance:** The lists of the tables' views take their upload memory 4 KB at a time, where each of about
   8,500 a frame asked for its own (`COROQ_TABLE_LISTS_ROOM=0`).
+- **Engine and performance:** An entry of a table's list is named from the 32 bytes the game wrote for it, when they say
+  enough, as they nearly always do. It went through two memos, then opened the view. It is the most repeated step of a
+  draw, about 84,000 times a frame in a dense street (`COROQ_ENTRIES_AT_ONCE=0`).
 - **Memory and streaming:** On cards under 7 GB, the pictures the game draws in turn in the same memory share the card's
   memory page by page (64 KB), as on the console, instead of block by block. The game fills under 500 MB of pages with
   them, where blocks took 1.4 GB on a simulated 8 GB card. Blocks stay wherever pages would not take less, and on AMD

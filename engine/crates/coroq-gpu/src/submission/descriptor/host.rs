@@ -780,6 +780,13 @@ impl HostHeap {
         within(from, from + len)
     }
 
+    pub(crate) fn heap_view_range(&self) -> Option<(u64, u64)> {
+        use std::sync::atomic::Ordering::Acquire;
+        let (range, _) = &self.heap_view;
+        let end = range[1].load(Acquire);
+        (end != 0).then(|| (range[0].load(Acquire), end))
+    }
+
     pub(crate) fn heap_view_place(&self, units: u32) -> Option<(u64, u64, u64)> {
         use std::sync::atomic::Ordering::Acquire;
         let (range, _) = &self.heap_view;

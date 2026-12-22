@@ -9,6 +9,7 @@ use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_R16G16B16A16_FLOAT;
 use windows::core::Interface;
 
+use super::super::super::super::entries::at_once::{ASKED_APART, ONE_AFTER_THE_OTHER};
 use super::super::super::packed_shifts::READ_AT_A_BIND;
 use super::super::super::room::ONE_BY_ONE;
 use super::*;
@@ -17,9 +18,12 @@ use super::*;
 struct Way {
     read_at_a_bind: bool,
     one_by_one: bool,
+    one_after_the_other: bool,
+    asked_apart: bool,
 }
 
-const NOW: Way = Way { read_at_a_bind: false, one_by_one: false };
+const NOW: Way = Way { read_at_a_bind: false, one_by_one: false, one_after_the_other: false, asked_apart: false };
+const BEFORE: Way = Way { read_at_a_bind: true, one_by_one: true, one_after_the_other: true, asked_apart: true };
 
 struct Stage {
     host: HostShader,
@@ -137,6 +141,8 @@ impl Side {
         STREAMED_ASKED_AGAIN.set(false);
         READ_AT_A_BIND.set(way.read_at_a_bind);
         ONE_BY_ONE.set(way.one_by_one);
+        ONE_AFTER_THE_OTHER.set(way.one_after_the_other);
+        ASKED_APART.set(way.asked_apart);
         let program = Program {
             host: &stage.host,
             tables: &stage.tables,
@@ -226,6 +232,25 @@ fn lists_put_in_a_room_of_the_draws_read_as_those_put_one_by_one() {
     }
     let [_, asked] = programs_read_the_same([Way { one_by_one: true, ..NOW }, NOW]);
     assert!(asked[1] * 4 < asked[0]);
+}
+
+#[test]
+fn lists_whose_entries_are_named_at_once_read_as_those_named_one_after_the_other() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(
+            module_path!(),
+            "lists_whose_entries_are_named_at_once_read_as_those_named_one_after_the_other",
+            true,
+        );
+    }
+    programs_read_the_same([Way { one_after_the_other: true, ..NOW }, NOW]);
+    let [constants, places, named, first] =
+        [N::OnceConstants, N::OncePlaces, N::OnceNamed, N::OnceFirst].map(counted_for_test);
+    println!(
+        "named at once: {constants} constants and {places} raw views in the fed heap, {named} shared views the list \
+         had named, {first} it had not"
+    );
+    assert!([constants, places, named, first].iter().all(|&n| n > 2_000));
 }
 
 #[test]
@@ -466,4 +491,96 @@ fn what_a_bind_of_a_programs_lists_costs_each_way() {
          bound again in {again:.0?} ns; as before, with the shifts written once, with a room of the draws besides",
         STAGES * TABLES_EACH,
     );
+}
+
+#[test]
+#[ignore = "a measure, on the card's own driver"]
+fn what_the_lists_of_a_town_cost_each_way() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), "what_the_lists_of_a_town_cost_each_way", false);
+    }
+    const WAYS: [(&str, Way, usize); 9] = [
+        ("before", BEFORE, 0),
+        ("all", NOW, 0),
+        ("all but asked at once", Way { asked_apart: true, ..NOW }, 1),
+        ("shifts written once", Way { read_at_a_bind: false, ..BEFORE }, 0),
+        ("a room", Way { one_by_one: false, ..BEFORE }, 0),
+        ("named at once", Way { one_after_the_other: false, ..BEFORE }, 0),
+        ("all but shifts written once", Way { read_at_a_bind: true, ..NOW }, 1),
+        ("all but a room", Way { one_by_one: true, ..NOW }, 1),
+        ("all but named at once", Way { one_after_the_other: true, ..NOW }, 1),
+    ];
+    const LISTS: usize = 24;
+    const STAGES: usize = 48;
+    const TABLES_EACH: usize = 2;
+    const TABLES_OF_A_LIST: usize = 72;
+    let (title, mut objects) = Title::fed(0x243F_6A88_85A3_08D3, 16_384, 2_400);
+    title.describe_as_a_town(&mut objects, LISTS as u32, 216);
+    let mut dice = Dice(0x1319_8A2E_0370_7344);
+    let layouts: Vec<(u32, Layout, Named)> = (0..LISTS * TABLES_OF_A_LIST)
+        .map(|n| {
+            let each = title.slots / LISTS as u32;
+            let first = (n / TABLES_OF_A_LIST) as u32 * each + dice.below(each - 32);
+            let count = 6 + dice.below(12);
+            let layout = Layout::of_some(&title, &mut dice, first, count);
+            let named = Named::some(&mut dice, &layout.entries);
+            (first, layout, named)
+        })
+        .collect();
+    let stage = |dice: &mut Dice, list: usize, last: &mut Vec<usize>| {
+        let picked: Vec<usize> = (0..TABLES_EACH)
+            .map(|_| match last.len() {
+                n if n > 8 && dice.one_in(3) => last[n - 1 - dice.below(8) as usize],
+                _ => list * TABLES_OF_A_LIST + dice.below(TABLES_OF_A_LIST as u32) as usize,
+            })
+            .collect();
+        last.extend(&picked);
+        let tables = picked.iter().enumerate().map(|(k, &at)| {
+            let Named { named, bits, picks } = &layouts[at].2;
+            read_table(k as u8, Named { named: named.clone(), bits: bits.clone(), picks: picks.clone() })
+        });
+        (Stage { host: shader(true), tables: tables.collect() }, picked)
+    };
+    let lists: Vec<Vec<(Stage, Vec<usize>)>> = (0..LISTS)
+        .map(|list| {
+            let mut last = Vec::new();
+            (0..STAGES).map(|_| stage(&mut dice, list, &mut last)).collect()
+        })
+        .collect();
+    let mut sides = WAYS.map(|_| (0..LISTS).map(|_| Side::new(&title, false)).collect::<Vec<Side>>());
+    let mut times = [const { Vec::new() }; WAYS.len()];
+    for round in 0..320 {
+        for k in (0..WAYS.len()).map(|k| (k + round) % WAYS.len()) {
+            let way = WAYS[k].1;
+            let mut spent = 0;
+            for (side, stages) in sides[k].iter_mut().zip(&lists) {
+                side.again(&title);
+                for (stage, picked) in stages {
+                    for (root, &at) in (0..).zip(picked) {
+                        side.set_table(&title, root, title.at(layouts[at].0), Some(layouts[at].1.at));
+                    }
+                    let started = Instant::now();
+                    std::hint::black_box(side.lists(stage, way));
+                    std::hint::black_box(side.lists(stage, way));
+                    spent += started.elapsed().as_nanos() as u64;
+                }
+                side.end();
+            }
+            times[k].push(spent as f64 / (LISTS * STAGES) as f64);
+        }
+        crate::submission::frame::begun_for_test(1);
+    }
+    println!("two binds of a stage that reads {TABLES_EACH} tables, among {LISTS} lists of {STAGES} stages:");
+    let against = [times[0].clone(), times[1].clone()];
+    for ((name, _, other), mut times) in WAYS.iter().zip(times) {
+        let mut gained: Vec<f64> = against[*other].iter().zip(&times).map(|(other, now)| other - now).collect();
+        [&mut gained, &mut times].into_iter().for_each(|of| of.sort_unstable_by(f64::total_cmp));
+        let [low, half, high] = [1, 2, 3].map(|k| gained[gained.len() * k / 4]);
+        println!(
+            "  {name}: {:.0} ns, the quickest {:.0}; against {} in the same round: {half:.0} ns less ({low:.0} to {high:.0})",
+            times[times.len() / 2],
+            times[0],
+            WAYS[*other].0
+        );
+    }
 }

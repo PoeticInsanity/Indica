@@ -675,6 +675,14 @@ pub(crate) fn copy_holding(at: u64, len: u64) -> Option<&'static Arc<Shadow>> {
     FED.get()
 }
 
+pub(crate) fn copy_and_range() -> Option<(&'static Arc<Shadow>, (u64, u64))> {
+    let (start, end) = published();
+    if end == 0 {
+        return None;
+    }
+    Some((FED.get()?, (start as u64, end as u64)))
+}
+
 pub(crate) fn card_buffer() -> Option<(ID3D12Resource, u64, u64)> {
     let feed = feed();
     let heap = feed.heap.as_ref()?;
