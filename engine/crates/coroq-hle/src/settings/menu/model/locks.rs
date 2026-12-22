@@ -52,7 +52,7 @@ pub(in crate::settings::menu) fn reason(s: &State, item: Item) -> Option<String>
         Item::Sharpening => option(s, "upscaler_sharpening").and_then(|i| setting(s, i)),
         Item::Tearing => tearing::forced().map(|_| set_by("COROQ_PRESENT_TEARING")),
         Item::Shape if console::current() == Console::SeriesS => Some(tr("menu.shape.locked_s")),
-        Item::Shape | Item::WideUi if !pool_can_be_sized() => Some(not_available()),
+        Item::Shape | Item::WideUi if !pool_can_be_sized() && !card::preview() => Some(not_available()),
         Item::WideUi => {
             let forced = std::env::var("COROQ_WIDE_UI").is_ok_and(|v| WideUi::of_word(&v).is_some());
             forced.then(|| set_by("COROQ_WIDE_UI"))
@@ -146,7 +146,7 @@ fn reconstruction() -> Option<String> {
         }
         return (!matches!(structures::standing(), Standing::On)).then(|| tr("menu.dlss_rr.why.rt_off"));
     }
-    reconstruction_lock(rr::forced(), rr::locked())
+    reconstruction_lock(rr::forced(), rr::locked().filter(|_| !card::preview()))
 }
 
 fn reconstruction_lock(forced: Option<bool>, locked: Option<RrReason>) -> Option<String> {

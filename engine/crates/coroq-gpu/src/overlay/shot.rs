@@ -18,6 +18,7 @@ use windows::core::{Interface, PCWSTR};
 use super::panel::{given, system};
 use crate::diag::snaps;
 use crate::host::{Host, transition};
+use crate::presentation::upscale::dlss;
 
 pub use super::bench::given::Stage;
 pub use super::panel::given::State;
@@ -121,6 +122,8 @@ pub fn hide_menu() {
 
 pub fn set_output(size: [u32; 2]) {
     crate::presentation::display::set_title_output(size);
+    let [_, quality, ..] = dlss::render_by_mode();
+    dlss::own_rendered(quality.map(|side| side as i32), size.map(|side| side as i32));
 }
 
 pub fn use_warp() {
