@@ -193,6 +193,10 @@ pub(crate) fn interval_us() -> u32 {
     INTERVAL_US.load(Ordering::Relaxed)
 }
 
+pub(crate) fn limit_us() -> u32 {
+    flip_pace::limit_us(Duration::from_micros(u64::from(interval_us())))
+}
+
 fn test_interval() -> Option<Duration> {
     static TEST: LazyLock<Option<Duration>> = LazyLock::new(|| {
         let hz = std::env::var("COROQ_FRAME_HZ").ok()?.trim().parse::<u32>().ok().filter(|hz| (5..=120).contains(hz))?;

@@ -296,7 +296,7 @@ impl Meter {
             let us = (now - before).as_micros().min(u128::from(u32::MAX)) as u32;
             self.intervals.push(us);
             crate::presentation::framegen::segment::frame(us);
-            crate::presentation::reflex::frame_presented();
+            crate::presentation::reflex::frame_presented(us);
             self.long_gap(now - before, now);
             us
         });

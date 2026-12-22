@@ -8,6 +8,7 @@ use std::time::Instant;
 
 use smallvec::SmallVec;
 
+use super::sleep_cost::SleepCost;
 use super::{Api, Calls, FRAME_COUNTER, FrameReport, LatencyResult, make_version};
 
 pub(super) const REPORTS: usize = 64;
@@ -65,6 +66,8 @@ pub(crate) struct Load {
     pub(crate) gpu_wait_us: u64,
     pub(crate) present_us: u64,
     pub(crate) paced_us: u64,
+    pub(crate) frame_us: u64,
+    pub(crate) limit_us: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -224,6 +227,7 @@ impl Keeps {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Change {
     Begins,
+    Rests(u64),
     Ends(Keeps),
 }
 
@@ -236,6 +240,7 @@ pub(super) struct CpuBound {
     eased: u32,
     pub(super) without: Option<u32>,
     pub(super) kept: [u32; 6],
+    pub(super) cost: SleepCost,
 }
 
 pub(super) const CALM_FRAMES: u32 = 32;
@@ -250,7 +255,17 @@ const PRESENT_US: [u64; 2] = [2_000, 5_000];
 
 impl CpuBound {
     pub(super) const fn new() -> Self {
-        Self { presents: [0; WINDOW], at: 0, calm: 0, need: CALM_FRAMES, busy: 0, eased: 0, without: None, kept: [0; 6] }
+        Self {
+            presents: [0; WINDOW],
+            at: 0,
+            calm: 0,
+            need: CALM_FRAMES,
+            busy: 0,
+            eased: 0,
+            without: None,
+            kept: [0; 6],
+            cost: SleepCost::new(),
+        }
     }
 
     pub(super) fn present_us(&self) -> u64 {
@@ -293,19 +308,37 @@ impl CpuBound {
         self.at = (self.at + 1) % WINDOW;
         let full = busy.is_some_and(|busy| busy >= BUSY_PERCENT[1]);
         self.busy = if full { self.busy.saturating_add(1) } else { 0 };
+        let read = busy.filter(|_| !held);
+        if let Some(frames) = self.without
+            && read.is_some()
+            && self.cost.rests(load)
+        {
+            self.without = Some(frames.saturating_add(1));
+            return None;
+        }
         let keeps = self.keeps(load, busy, held);
         if let Some(why) = keeps {
             self.kept[why as usize] += 1;
         }
         let Some(frames) = self.without else {
+            let cost = match read {
+                Some(busy) => self.cost.asleep(load, busy),
+                None => {
+                    self.cost.restart();
+                    None
+                }
+            };
             self.calm = if keeps.is_none() { self.calm + 1 } else { 0 };
             self.ease(keeps);
-            if self.calm < self.need {
+            if cost.is_none() && self.calm < self.need {
                 return None;
             }
             self.calm = 0;
             self.without = Some(0);
-            return Some(Change::Begins);
+            self.cost.restart();
+            let Some(cost_us) = cost else { return Some(Change::Begins) };
+            self.cost.rest();
+            return Some(Change::Rests(cost_us));
         };
         let Some(why) = keeps else {
             let frames = frames.saturating_add(1);
@@ -320,6 +353,7 @@ impl CpuBound {
         }
         self.eased = 0;
         self.without = None;
+        self.cost.restart();
         Some(Change::Ends(why))
     }
 }
@@ -431,7 +465,7 @@ mod tests {
     use super::*;
     use std::collections::VecDeque;
 
-    const FREE: Load = Load { gpu_wait_us: 0, present_us: 400, paced_us: 0 };
+    const FREE: Load = Load { gpu_wait_us: 0, present_us: 400, paced_us: 0, frame_us: 0, limit_us: 0 };
 
     fn until(state: &mut CpuBound, load: Load, busy: u64, most: u32) -> Option<(u32, Change)> {
         (1..=most).find_map(|n| state.frame(load, Some(busy), false).map(|to| (n, to)))
@@ -807,6 +841,67 @@ mod tests {
         }
         assert_eq!(changes, [Change::Begins, Change::Ends(Keeps::GpuBusy)]);
         assert_eq!(s.need, 2 * CALM_FRAMES);
+    }
+
+    fn played(images: u32, of: impl Fn(u32, bool) -> (Load, u64)) -> (CpuBound, Vec<(u32, Change)>, u32) {
+        let mut s = CpuBound::new();
+        let (mut changes, mut asleep) = (Vec::new(), 0);
+        for n in 0..images {
+            let sleeps = s.without.is_none();
+            asleep += u32::from(sleeps);
+            let (load, busy) = of(n, sleeps);
+            changes.extend(s.frame(load, Some(busy), false).map(|change| (n, change)));
+        }
+        (s, changes, asleep)
+    }
+
+    const TIMED: Load = Load { frame_us: 16_800, ..FREE };
+
+    #[test]
+    fn a_card_the_sleep_leaves_idle_goes_without_it_most_of_the_time() {
+        let awake = (Load { frame_us: 14_700, ..FREE }, 98);
+        let (s, changes, asleep) = played(20_000, |_, sleeps| if sleeps { (TIMED, 89) } else { awake });
+        assert!(asleep < 800, "{asleep}");
+        assert_eq!(s.cost.rests, 7);
+        assert_eq!(changes.len(), 13, "{changes:?}");
+        for pair in changes.chunks(2) {
+            assert_eq!(pair[0].1, Change::Rests(1_848), "{pair:?}");
+            assert!(pair.get(1).is_none_or(|end| end.1 == Change::Ends(Keeps::GpuBusy)), "{pair:?}");
+        }
+        let uneven = |n: u32, sleeps| if sleeps { (TIMED, if n % 100 < 40 { 85 } else { 92 }) } else { awake };
+        let (s, _, asleep) = played(20_000, uneven);
+        assert!(asleep < 1_000 && s.cost.rests == 7, "{asleep} {}", s.cost.rests);
+    }
+
+    #[test]
+    fn a_card_the_sleep_keeps_busy_or_a_limit_that_is_held_keeps_the_sleep() {
+        assert_eq!(played(20_000, |_, _| (TIMED, 95)).1, []);
+        let (_, changes, _) = played(5_000, |n, sleeps| {
+            let paced_us = if n % 3 == 0 { 2_000 } else { 0 };
+            (Load { frame_us: 16_667, limit_us: 16_667, paced_us, ..FREE }, if sleeps { 70 } else { 72 })
+        });
+        assert_eq!(changes, []);
+    }
+
+    #[test]
+    fn a_rest_ends_at_once_for_generation_or_an_unknown_card() {
+        for (busy, held, why) in [(Some(98), true, Keeps::Pacing), (None, false, Keeps::Unread)] {
+            let mut s = CpuBound::new();
+            assert!(matches!(until(&mut s, TIMED, 89, 200), Some((96, Change::Rests(1_848)))));
+            assert_eq!(until(&mut s, TIMED, 99, 300), None);
+            assert_eq!(s.cost.left(), 300);
+            assert_eq!(s.frame(TIMED, busy, held), Some(Change::Ends(why)));
+            assert_eq!(s.cost.left(), 0);
+        }
+    }
+
+    #[test]
+    fn a_screen_the_sleep_was_waiting_for_gets_it_back_and_is_seldom_asked_again() {
+        let (s, _, asleep) = played(30_000, |_, sleeps| {
+            (Load { frame_us: 16_667, present_us: if sleeps { 400 } else { 9_000 }, ..FREE }, 89)
+        });
+        assert!(s.cost.rests <= 9, "{}", s.cost.rests);
+        assert!(asleep > 29_000, "{asleep}");
     }
 
     #[test]

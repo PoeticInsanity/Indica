@@ -17,6 +17,7 @@ mod nvapi;
 pub(crate) use nvapi::load_nvapi;
 mod refusals;
 mod sl_policy;
+mod sleep_cost;
 mod sleep_guard;
 
 use choice::{Paths, Plan, Role, driving, intel};
@@ -508,11 +509,13 @@ pub(crate) fn note_paced(us: u64) {
     }
 }
 
-pub(crate) fn frame_presented() {
+pub(crate) fn frame_presented(frame_us: u32) {
     frame_load(Load {
         gpu_wait_us: GPU_WAIT_US.swap(0, Relaxed),
         present_us: PRESENT_US.swap(0, Relaxed),
         paced_us: PACED_US.swap(0, Relaxed),
+        frame_us: u64::from(frame_us),
+        limit_us: u64::from(crate::submission::frame::limit_us()),
     });
 }
 
@@ -527,12 +530,14 @@ fn frame_load(load: Load) {
         watch.reset(0, FRAME_COUNTER.load(Relaxed));
         return;
     };
+    let load = if sleep_cost::on() { load } else { Load { frame_us: 0, ..load } };
     let Some(change) = watch.frame(api, load, sleep_held(), || frames().stamp) else { return };
-    CPU_BOUND.store(if change == Change::Begins { watch.generation } else { 0 }, Relaxed);
+    CPU_BOUND.store(if matches!(change, Change::Ends(_)) { 0 } else { watch.generation }, Relaxed);
     let (_, sleeps) = pace_now(api, SwapChain::measuring_latency());
     let reading = watch.reading;
     let present_us = watch.bound.present_us();
     let need = watch.bound.need;
+    let images = watch.bound.cost.left();
     drop(watch);
     match (change, sleeps) {
         (Change::Begins, false) => tracing::info!(
@@ -540,6 +545,14 @@ fn frame_load(load: Load) {
             present_us,
             "Reflex: the processor limits the frame rate; low latency mode paused, game ticks go without the driver's \
              sleep (COROQ_REFLEX_CPU_SLEEP=always keeps it)"
+        ),
+        (Change::Rests(cost_us), false) => tracing::info!(
+            ?reading,
+            present_us,
+            cost_us,
+            images,
+            "Reflex: the driver's sleep leaves the card without work for a tenth of the time; low latency mode paused \
+             for a while (COROQ_REFLEX_SLEEP_COST=0 keeps it)"
         ),
         (Change::Ends(why), true) => tracing::info!(
             ?why,
@@ -571,13 +584,14 @@ fn auto_line(unslept: u64) {
     let load = load_words(std::mem::take(&mut watch.busy_sum), usable);
     let read_us = std::mem::take(&mut watch.read_us) / readings.max(1);
     let longest_us = std::mem::take(&mut watch.read_longest_us);
+    let rests = std::mem::take(&mut watch.bound.cost.rests);
     tracing::info!(
         last = ?watch.reading,
         next = watch.bound.need,
         "Reflex auto since the last line: the GPU {load} by the driver's reports ({usable} of {readings} readings \
          usable, {read_us} us each, the longest {longest_us} us); ticks without a sleep {unslept}; frames that kept the \
          sleep: frame generation or a limit {pacing}, no reading {unread}, a busy GPU {busy}, waits for the GPU {wait}, \
-         a blocked present {present}, the frame cap {cap}"
+         a blocked present {present}, the frame cap {cap}; pauses for what the sleep cost {rests}"
     );
 }
 

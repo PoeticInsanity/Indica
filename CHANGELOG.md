@@ -88,6 +88,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** `COROQ_QUEUE_WAIT_GPU=1`, off by default: a wait of one of the game's queues for another is
   given to the graphics card even behind the small marks of progress the game writes all along a frame, about fifty of
   them. Before, a single one was enough to keep the wait on the processor.
+- **Upscaling and frame generation:** With Reflex, the low latency mode pauses for a while where the driver's sleep
+  leaves the graphics card without work for a tenth of the time or more. The driver starts each update so that the first
+  work of a picture reaches the card just in time; in the city, the rest comes later and the card ran dry in every
+  picture. The frame rate goes up, and the picture can reach the screen a little later. The mode stays while frames are
+  generated, under a frame rate limit that holds, and where its sleep costs nothing (`COROQ_REFLEX_SLEEP_COST=0`: the
+  pauses of 1.3.0 only).
 
 ### Fixed
 
