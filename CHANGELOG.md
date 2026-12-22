@@ -26,6 +26,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   caches, the power limit and the number of the driver's own threads stay those of the real one.
 - **Launcher:** Settings › This PC says when wire fences, foliage and some surfaces are still missing on the card, as on
   an Intel Arc A380 or A750, which cannot run the programs that draw them. The diagnostic report says it too.
+- **In-game menu:** On an AMD card, the low latency row says when the driver holds the game for 8 ms or more at nearly
+  every picture, as its own Anti-Lag does, and that Anti-Lag 2 takes its place. The log says it too
+  (`COROQ_ANTILAG2_STATUS=0`: nothing in the menu).
 - **Engine and performance:** When the game uses its asynchronous compute queue, the log says how many lists it sends
   there per frame, how long they run on the card and how much of that time the graphics queue works too
   (`COROQ_GPU_TIMING=0`: no line).

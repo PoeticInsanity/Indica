@@ -944,16 +944,17 @@ impl Host {
                 }
                 crate::presentation::framegen::fsrswap::submitted();
                 note_vsync(&p.swap_chain);
+                let vsync = p.swap_chain.vsync();
+                let generating = streamline && crate::presentation::framegen::streamline::on()
+                    || xefg && crate::presentation::framegen::xefg::on()
+                    || crate::presentation::framegen::fsrswap::taken()
+                    || generator_effective();
                 let held = vblanks::present_vblanks(
                     shown_window(),
                     vblanks::Presenting {
-                        vsync: p.swap_chain.vsync(),
+                        vsync,
                         tearing: p.swap_chain.tearing(),
-                        generating: streamline
-                            && crate::presentation::framegen::streamline::on()
-                            || xefg && crate::presentation::framegen::xefg::on()
-                            || crate::presentation::framegen::fsrswap::taken()
-                            || generator_effective(),
+                        generating,
                         warping: warped.is_some() || crate::presentation::framewarp::input::wanted(),
                         cap_pacing: !crate::submission::frame::adaptive_holding(),
                     },
@@ -965,7 +966,9 @@ impl Host {
                 crate::presentation::reflex::present_call_begin(reflex_frame);
                 let result = super::queue_lock::graphics::call(|| p.swap_chain.present_held(held));
                 crate::presentation::reflex::present_call_end(reflex_frame);
-                crate::presentation::reflex::note_present(present_t0.elapsed().as_micros() as u64);
+                let present_us = present_t0.elapsed().as_micros() as u64;
+                crate::presentation::reflex::note_present(present_us);
+                crate::presentation::antilag::presented(present_us, !vsync && !generating && held == 0);
                 let shown = presented(result);
                 crate::diag::load_stall::presented(present_start, false);
                 crate::diag::present_times::presented(

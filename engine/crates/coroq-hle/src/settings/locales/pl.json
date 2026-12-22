@@ -1079,6 +1079,7 @@
   "menu.antilag.paused": "Wstrzymano (XeLL)",
   "menu.antilag.failed": "Błąd SDK",
   "menu.antilag.help": "Zmniejsza opóźnienie sterowania na kartach AMD. Można wyłączyć także przy generowaniu klatek.",
+  "menu.antilag.driver_holds": "Sterownik AMD wstrzymuje każdy obraz o około {0} ms: jego własny Anti-Lag może być włączony. Anti-Lag 2 go zastępuje.",
   "menu.xell": "Intel XeLL",
   "menu.xell.help": "Zmniejsza opóźnienie sterowania na kartach Intel.",
   "menu.xell.with_xess": "Intel XeLL, gdy XeSS generuje klatki",

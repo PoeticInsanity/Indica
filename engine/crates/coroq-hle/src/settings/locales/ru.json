@@ -1079,6 +1079,7 @@
   "menu.antilag.paused": "Пауза (XeLL)",
   "menu.antilag.failed": "Ошибка SDK",
   "menu.antilag.help": "Снижает задержку между вводом и изображением на картах AMD. Можно отключить, в том числе с генерацией кадров.",
+  "menu.antilag.driver_holds": "Драйвер AMD задерживает каждый кадр примерно на {0} мс: возможно, включён его собственный Anti-Lag. Anti-Lag 2 его заменяет.",
   "menu.xell": "Intel XeLL",
   "menu.xell.help": "Снижает задержку между вводом и изображением на картах Intel.",
   "menu.xell.with_xess": "Intel XeLL, пока XeSS генерирует кадры",

@@ -1079,6 +1079,7 @@
   "menu.antilag.paused": "En pausa (XeLL)",
   "menu.antilag.failed": "Error del SDK",
   "menu.antilag.help": "Reduce el retraso entre la acción y la imagen en las tarjetas AMD. Se puede desactivar, también con la generación de fotogramas.",
+  "menu.antilag.driver_holds": "El controlador de AMD retiene cada imagen unos {0} ms: puede que su propio Anti-Lag esté activado. Anti-Lag 2 lo sustituye.",
   "menu.xell": "Intel XeLL",
   "menu.xell.help": "Reduce el retraso entre la acción y la imagen en las tarjetas Intel.",
   "menu.xell.with_xess": "Intel XeLL mientras XeSS genera fotogramas",

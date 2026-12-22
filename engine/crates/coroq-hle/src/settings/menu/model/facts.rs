@@ -200,11 +200,13 @@ fn small_card(levels: u8) -> Option<String> {
     (levels != 0).then(|| tell("texture.status.small_profile", &[&step, &tr("choice.full")]))
 }
 
-fn anti_lag() -> Option<String> {
+fn anti_lag() -> Vec<String> {
     if card::preview() || !antilag::reporting() {
-        return None;
+        return Vec::new();
     }
-    antilag::state().filter(|state| !state.locked()).map(|now| tr(now.label()))
+    let now = antilag::state().filter(|state| !state.locked()).map(|now| tr(now.label()));
+    let driver = antilag::driver_hold_ms().map(|ms| tell("menu.antilag.driver_holds", &[&ms.to_string()]));
+    now.into_iter().chain(driver).collect()
 }
 
 fn neural_key(now: nr::Standing) -> Option<String> {

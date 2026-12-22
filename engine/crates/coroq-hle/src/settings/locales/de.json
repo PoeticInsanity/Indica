@@ -1079,6 +1079,7 @@
   "menu.antilag.paused": "Pausiert (XeLL)",
   "menu.antilag.failed": "SDK-Fehler",
   "menu.antilag.help": "Verringert die Verzögerung zwischen Eingabe und Bild auf AMD-Karten. Lässt sich abschalten, auch mit Bildgenerierung.",
+  "menu.antilag.driver_holds": "Der AMD-Treiber hält jedes Bild etwa {0} ms zurück: Sein eigenes Anti-Lag ist vielleicht an. Anti-Lag 2 ersetzt es.",
   "menu.xell": "Intel XeLL",
   "menu.xell.help": "Verringert die Verzögerung zwischen Eingabe und Bild auf Intel-Karten.",
   "menu.xell.with_xess": "Intel XeLL, solange XeSS Bilder generiert",

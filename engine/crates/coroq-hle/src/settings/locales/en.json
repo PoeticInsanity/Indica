@@ -1079,6 +1079,7 @@
   "menu.antilag.paused": "Paused (XeLL)",
   "menu.antilag.failed": "SDK error",
   "menu.antilag.help": "Lowers the delay between input and picture on AMD cards. Can be turned off, frame generation included.",
+  "menu.antilag.driver_holds": "The AMD driver holds each picture about {0} ms: its own Anti-Lag may be on. Anti-Lag 2 takes its place.",
   "menu.xell": "Intel XeLL",
   "menu.xell.help": "Lowers the delay between input and picture on Intel cards.",
   "menu.xell.with_xess": "Intel XeLL while XeSS generates frames",
