@@ -56,9 +56,23 @@ internal static class CardMatrixChecks {
         return cards;
     }
 
+    static void WithoutTheFallback(List<Card> cards) {
+        string before = Environment.GetEnvironmentVariable(Gpu.BarycentricsFallback);
+        Environment.SetEnvironmentVariable(Gpu.BarycentricsFallback,"0");
+        try {
+            foreach (var card in cards) {
+                Offers(card);
+                foreach (string code in Locale.Codes) Words(card,new Locale(code,code));
+            }
+            Same(String.Join(" ",cards.Where(c => c.Gpu.SurfacesMissing).Select(c => c.Word)),"a380 a750","surfaces missing with the engine's fallback off");
+        } finally { Environment.SetEnvironmentVariable(Gpu.BarycentricsFallback,before); }
+        Same(cards.Count(c => c.Gpu.SurfacesMissing),before == "0" ? 2 : 0,"cards with surfaces missing");
+    }
+
     internal static void Run() {
         var cards = Read();
         Need(cards.Count >= 24 && cards.Select(c => c.Word).Distinct().Count() == cards.Count,"the engine's table: " + cards.Count + " cards");
+        WithoutTheFallback(cards);
         foreach (var card in cards) {
             Offers(card);
             Scheduler(card);

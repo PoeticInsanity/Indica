@@ -26,12 +26,17 @@ internal static class DiagnosticChecks {
         p.data = Path.Combine(profile,"data"); p.cache = Path.Combine(profile,"cache");
         var empty = new Hardware();
         string system = DiagnosticSystem.Describe(p,empty,new Product.Receipt(),new Locale("en"),false,privacy);
-        foreach (var reads in new bool?[]{ null, false, true }) {
-            var card = new Gpu { name = "Intel(R) Arc(TM) A750 Graphics", vendor = 0x8086, fl12 = true, mesh = true, barycentrics = reads };
-            string said = DiagnosticSystem.Describe(p,new Hardware { gpus = new[]{ card } },new Product.Receipt(),new Locale("en"),false,privacy);
-            Require(said.Contains("| barycentrics: " + (reads.HasValue ? reads.Value.ToString() : "unknown") + " |"),"what the card says of barycentrics");
-            Require(said.Contains("Known on this card: wire fences, foliage and some surfaces are missing") == card.SurfacesMissing,"the surfaces a card misses");
-        }
+        string fallback = Environment.GetEnvironmentVariable(Gpu.BarycentricsFallback);
+        try {
+            foreach (string value in new[]{ null, "0" })
+            foreach (var reads in new bool?[]{ null, false, true }) {
+                Environment.SetEnvironmentVariable(Gpu.BarycentricsFallback,value);
+                var card = new Gpu { name = "Intel(R) Arc(TM) A750 Graphics", vendor = 0x8086, fl12 = true, mesh = true, barycentrics = reads };
+                string said = DiagnosticSystem.Describe(p,new Hardware { gpus = new[]{ card } },new Product.Receipt(),new Locale("en"),false,privacy);
+                Require(said.Contains("| barycentrics: " + (reads.HasValue ? reads.Value.ToString() : "unknown") + " |"),"what the card says of barycentrics");
+                Require(said.Contains("Known on this card: wire fences, foliage and some surfaces are missing") == (reads == false && value == "0"),"the surfaces a card misses");
+            }
+        } finally { Environment.SetEnvironmentVariable(Gpu.BarycentricsFallback,fallback); }
         var first = Diagnostics.Write(home,p,dest,system,privacy,4096);
         var missing = Read(first);
         Require(missing.Count == 3 && missing["system.txt"].Contains("GPU: unknown") && missing["README.txt"].Contains("defaults"),"missing hardware or folders");

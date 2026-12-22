@@ -51,7 +51,8 @@ internal sealed class Gpu {
         get { return !BeforeBarriers && (probed == false || (fl12 && sm66 != false && barriers != false && mesh == true && bindless == true && root11 == true)); }
     }
     internal bool BeforeBarriers { get { return GpuFamily.BeforeBarriers(vendor,device,name); } }
-    internal static bool BarycentricsEmulated { get { return false; } }
+    internal const string BarycentricsFallback = "COROQ_BARYCENTRICS_FALLBACK";
+    internal static bool BarycentricsEmulated { get { return Product.Enabled(BarycentricsFallback); } }
     internal bool SurfacesMissing { get { return fl12 && mesh == true && barycentrics == false && !BarycentricsEmulated; } }
     internal long VideoGiB { get { return vram <= 0 ? 0 : Math.Max(1,Hardware.GiB(vram)); } }
     internal bool Nvidia { get { return vendor == 0x10de; } }
