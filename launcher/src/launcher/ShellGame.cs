@@ -71,7 +71,7 @@ internal sealed partial class Shell {
         "vehicle_lod_bias","manual_mip_bias","hdr_peak_brightness","hdr_black_level","hdr_brightness"};
     internal static readonly string[] HdrTitleKeys = {"hdr_peak_brightness","hdr_black_level","hdr_brightness"};
     internal static string SliderDefault(string key) { return WorldKeys.Contains(key) ? "100%" : key == "render_scale" ? "75%" : key == "upscaler_sharpening" ? "off" : null; }
-    internal const long AliasShareEnoughGiB = 10;
+    internal const long AliasShareEnoughGiB = 16;
     internal static bool AliasShareWarned(Gpu gpu,string chosen) {
         return gpu != null && gpu.vram > 0 && Hardware.GiB(gpu.vram) >= AliasShareEnoughGiB && chosen == "on";
     }

@@ -966,7 +966,7 @@
   "renderLine": "Ausgabe {0} → Rendering {1}",
   "renderAt": "{0} ({1} %)",
   "renderAdjust": "Internes Rendering anpassen",
-  "aliasShareWarn": "Ab 10 GB kann „{0}“ nachts orangefarbene Punkte hinterlassen: {1} genügt.",
+  "aliasShareWarn": "Ab 16 GB kann „{0}“ nachts orangefarbene Punkte hinterlassen: {1} genügt.",
   "renderModes": "Rendering je Modus: {0}",
   "renderExamples": "1440p nativ: Ausgabe 1440p, Skalierung des Spiels 1/1 (oder DLAA). 1200p auf 1440p: Ausgabe 1440p, Skalierung des Spiels 5/6.",
   "displayNone": "Kein Bildschirm gefunden.",

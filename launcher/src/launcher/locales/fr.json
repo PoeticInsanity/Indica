@@ -966,7 +966,7 @@
   "renderLine": "Sortie {0} → rendu {1}",
   "renderAt": "{0} ({1} %)",
   "renderAdjust": "Régler le rendu interne",
-  "aliasShareWarn": "Avec 10 Go ou plus, « {0} » peut laisser des points orange la nuit : {1} suffit.",
+  "aliasShareWarn": "Avec 16 Go ou plus, « {0} » peut laisser des points orange la nuit : {1} suffit.",
   "renderModes": "Rendu selon le mode : {0}",
   "renderExamples": "1440p natif : sortie 1440p, échelle du jeu 1/1 (ou DLAA). 1200p vers 1440p : sortie 1440p, échelle du jeu 5/6.",
   "displayNone": "Aucun écran trouvé.",

@@ -1016,19 +1016,19 @@ internal sealed partial class Shell {
         Motion.Still = true;
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("aliasShareWarn: " + what); };
         Func<long,Gpu> card = bytes => new Gpu { name = "NVIDIA GeForce RTX 5080", vendor = 0x10de, vram = bytes };
-        need(AliasShareWarned(card(16L << 30),"on") && AliasShareWarned(card(15995L << 20),"on") && AliasShareWarned(card(10L << 30),"on"),"on, 10 GB or more: the line");
+        need(AliasShareWarned(card(16L << 30),"on") && AliasShareWarned(card(15995L << 20),"on") && AliasShareWarned(card(24L << 30),"on"),"on, 16 GB or more: the line");
         need(!AliasShareWarned(card(16L << 30),"auto") && !AliasShareWarned(card(16L << 30),"off") && !AliasShareWarned(card(16L << 30),null),"Auto or off on 16 GB: no line");
-        need(!AliasShareWarned(card(8L << 30),"on") && !AliasShareWarned(card(6L << 30),"on") && !AliasShareWarned(card(0),"on") && !AliasShareWarned(null,"on"),
-            "on under 10 GB or on a card unknown: no line");
+        need(!AliasShareWarned(card(12L << 30),"on") && !AliasShareWarned(card(8L << 30),"on") && !AliasShareWarned(card(0),"on") && !AliasShareWarned(null,"on"),
+            "on under 16 GB or on a card unknown: no line");
         foreach (string code in Locale.Codes) {
             var menu = GameMenu.Texts(code);
             string help;
-            need(menu.TryGetValue("panel.help.alias_share",out help) && help.Contains("10") && (code == "en" || help != GameMenu.Texts("en")["panel.help.alias_share"]),
-                code + ": the row's help, with 10");
+            need(menu.TryGetValue("panel.help.alias_share",out help) && help.Contains("16") && (code == "en" || help != GameMenu.Texts("en")["panel.help.alias_share"]),
+                code + ": the row's help, with 16");
             need(code != "fr" || help.Contains(" ;") && help.Contains(" :") && !help.Contains(" ;") && !help.Contains(" :"),code + ": the help's spaces before ; and :");
             var l = new Locale(code,code);
             string warn;
-            need(l.Strings.TryGetValue("aliasShareWarn",out warn) && warn.Contains("10") && warn.Contains("{0}") && warn.Contains("{1}")
+            need(l.Strings.TryGetValue("aliasShareWarn",out warn) && warn.Contains("16") && warn.Contains("{0}") && warn.Contains("{1}")
                 && (code == "en" || warn != new Locale("en","en").Strings["aliasShareWarn"]),code + ": the line's text");
         }
         int pages = 0;
@@ -1072,11 +1072,11 @@ internal sealed partial class Shell {
             lineSaid("8 GB on",false);
             pick(0); pick(1);
             lineSaid("8 GB, On taken again",false);
-            build(10L << 30,"on");
-            lineSaid("10 GB on",true);
+            build(12L << 30,"on");
+            lineSaid("12 GB on",false);
         }
-        Console.WriteLine("aliasShareWarn: the line under \"Shared surface memory\" for On on a card of 10 GB or more only, gone with Auto or Off taken on the row and back with On;"
-            + " none on 8 GB; the help (with 10) and the line in " + Locale.Codes.Length + " languages, each page in its own; " + pages + " pages drawn");
+        Console.WriteLine("aliasShareWarn: the line under \"Shared surface memory\" for On on a card of 16 GB or more only, gone with Auto or Off taken on the row and back with On;"
+            + " none on 8 and 12 GB; the help (with 16) and the line in " + Locale.Codes.Length + " languages, each page in its own; " + pages + " pages drawn");
     }
     internal static void UpscalerPageChecks(string root,string home) {
         UiContext();

@@ -33,13 +33,13 @@ Des points orange vifs apparaissent autour des lumières la nuit. Une cause conn
 
 | Carte | **Auto** | Que faire |
 | --- | --- | --- |
-| 8 à 10 Go | partage : le budget de la carte est sous 10 Go | si des points apparaissent : F10 › Graphismes › Mémoire › Mémoire partagée des surfaces › **Désactivée** |
-| 12 Go ou plus | ne partage pas | laissez **Auto** |
+| 8 à 12 Go | partage : le budget de la carte est sous 12 Go (sous 10 Go avec FSR Ray Regeneration) | si des points apparaissent : F10 › Graphismes › Mémoire › Mémoire partagée des surfaces › **Désactivée** |
+| 16 Go ou plus | ne partage pas | laissez **Auto** |
 
 - Le réglage s'applique au prochain démarrage du jeu.
 - **Désactivée** prend plus de mémoire vidéo : surveillez la ligne VRAM du panneau de performances (F9).
 - Le lanceur a la même ligne : page du jeu › **Paramètres du jeu** › **Graphismes** › **Mémoire**.
-- Forcée sur **Activée** avec une carte de 10 Go ou plus, le lanceur avertit en ambre : « Avec 10 Go ou plus, “Activée” peut laisser des points orange la nuit : Auto suffit. »
+- Forcée sur **Activée** avec une carte de 16 Go ou plus, le lanceur avertit en ambre : « Avec 16 Go ou plus, “Activée” peut laisser des points orange la nuit : Auto suffit. »
 - Si des points restent avec **Désactivée**, signalez-le avec le lieu et l'heure du jeu.
 
 ## La carte graphique se remplit

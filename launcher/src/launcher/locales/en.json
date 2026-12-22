@@ -966,7 +966,7 @@
   "renderLine": "Output {0} → render {1}",
   "renderAt": "{0} ({1}%)",
   "renderAdjust": "Adjust the internal render",
-  "aliasShareWarn": "With 10 GB or more, “{0}” can leave orange dots at night: {1} is enough.",
+  "aliasShareWarn": "With 16 GB or more, “{0}” can leave orange dots at night: {1} is enough.",
   "renderModes": "Render by mode: {0}",
   "renderExamples": "1440p native: output 1440p, the game's scale at 1/1 (or DLAA). 1200p to 1440p: output 1440p, the game's scale at 5/6.",
   "displayNone": "No monitor was found.",

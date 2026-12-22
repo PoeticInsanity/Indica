@@ -33,13 +33,13 @@ Bright orange dots appear around lights at night. One known cause is **Shared su
 
 | Card | **Auto** | What to do |
 | --- | --- | --- |
-| 8 to 10 GB | shares: the card's budget is under 10 GB | if dots appear: F10 › Graphics › Memory › Shared surface memory › **Off** |
-| 12 GB or more | does not share | leave **Auto** |
+| 8 to 12 GB | shares: the card's budget is under 12 GB (under 10 GB with FSR Ray Regeneration on) | if dots appear: F10 › Graphics › Memory › Shared surface memory › **Off** |
+| 16 GB or more | does not share | leave **Auto** |
 
 - The setting applies at the next start of the game.
 - **Off** uses more video memory: watch the VRAM row of the performance panel (F9).
 - The launcher has the same row: game page › **Game settings** › **Graphics** › **Memory**.
-- Forced to **On** with a card of 10 GB or more, the launcher warns in amber: "With 10 GB or more, “On” can leave orange dots at night: Auto is enough."
+- Forced to **On** with a card of 16 GB or more, the launcher warns in amber: "With 16 GB or more, “On” can leave orange dots at night: Auto is enough."
 - If dots remain with **Off**, report it with the place and the time of day.
 
 ## The graphics card fills up

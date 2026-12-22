@@ -966,7 +966,7 @@
   "renderLine": "输出 {0} → 渲染 {1}",
   "renderAt": "{0}（{1}%）",
   "renderAdjust": "调整内部渲染",
-  "aliasShareWarn": "显存达到 10 GB 时，“{0}”可能导致夜间出现橙色亮点，用 {1} 即可。",
+  "aliasShareWarn": "显存达到 16 GB 时，“{0}”可能导致夜间出现橙色亮点，用 {1} 即可。",
   "renderModes": "模式对应的渲染尺寸：{0}",
   "renderExamples": "原生 1440p：输出 1440p，游戏比例 1/1（或 DLAA）。1200p 放大至 1440p：输出 1440p，游戏比例 5/6。",
   "displayNone": "未找到显示器。",

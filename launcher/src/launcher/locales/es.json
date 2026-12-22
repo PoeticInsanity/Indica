@@ -966,7 +966,7 @@
   "renderLine": "Salida {0} → render {1}",
   "renderAt": "{0} ({1} %)",
   "renderAdjust": "Ajustar el render interno",
-  "aliasShareWarn": "Con 10 GB o más, «{0}» puede dejar puntos naranjas de noche: basta con {1}.",
+  "aliasShareWarn": "Con 16 GB o más, «{0}» puede dejar puntos naranjas de noche: basta con {1}.",
   "renderModes": "Render por modo: {0}",
   "renderExamples": "1440p nativo: salida 1440p, escala del juego 1/1 (o DLAA). 1200p a 1440p: salida 1440p, escala del juego 5/6.",
   "displayNone": "No se encontró ningún monitor.",

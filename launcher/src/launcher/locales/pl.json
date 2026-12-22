@@ -966,7 +966,7 @@
   "renderLine": "Wyjście {0} → renderowanie {1}",
   "renderAt": "{0} ({1}%)",
   "renderAdjust": "Dostosuj renderowanie wewnętrzne",
-  "aliasShareWarn": "Przy 10 GB lub więcej „{0}” może powodować pomarańczowe kropki nocą. Wystarczy {1}.",
+  "aliasShareWarn": "Przy 16 GB lub więcej „{0}” może powodować pomarańczowe kropki nocą. Wystarczy {1}.",
   "renderModes": "Rozdzielczość wg trybu: {0}",
   "renderExamples": "Natywne 1440p: wyjście 1440p i skala 1/1 (lub DLAA). Z 1200p do 1440p: wyjście 1440p i skala 5/6.",
   "displayNone": "Nie wykryto monitora.",

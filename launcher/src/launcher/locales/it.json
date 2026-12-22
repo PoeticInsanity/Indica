@@ -966,7 +966,7 @@
   "renderLine": "Uscita {0} → render {1}",
   "renderAt": "{0} ({1}%)",
   "renderAdjust": "Regola il render interno",
-  "aliasShareWarn": "Con 10 GB o più, «{0}» può lasciare punti arancioni di notte: basta {1}.",
+  "aliasShareWarn": "Con 16 GB o più, «{0}» può lasciare punti arancioni di notte: basta {1}.",
   "renderModes": "Render per modalità: {0}",
   "renderExamples": "1440p nativo: uscita 1440p, scala del gioco 1/1 (o DLAA). Da 1200p a 1440p: uscita 1440p, scala del gioco 5/6.",
   "displayNone": "Nessun monitor trovato.",
