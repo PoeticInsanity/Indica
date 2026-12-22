@@ -1063,6 +1063,7 @@
   "search.menu.hdr_black": "noir, noirs, minimum, luminance, contraste, nits, hdr",
   "upscaler.status.answers": "{0} actif",
   "upscaler.status.for_fg": "{0} à la taille de rendu du jeu, pour la génération d’images",
+  "upscaler.status.for_console": "{0} fait la mise à l’échelle de la Series S, à sa taille de rendu",
   "upscaler.status.waits": "En attente de la réinitialisation du rendu",
   "upscaler.status.held": "Rendu tenu à {0} ({1} % de la sortie)",
   "upscaler.status.title_aa": "{0} utilise l’anticrénelage de la console : plus propre et plus rapide",

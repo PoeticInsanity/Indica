@@ -54,6 +54,8 @@ internal sealed partial class Shell {
             if (!String.IsNullOrWhiteSpace(version)) row.Fact(T("loadedLastSession"),GameMenu.Choice(running,locale.Code) + " " + version.Trim());
             if (running == "fsr" && ConfigReasons.FsrNoteShown(SettingsGpu,version)) row.Note(T("fsr4Rule"));
         }
+        string standIn = running == "off" && !n.Generates && OutputShapes.StandsIn(n.Console) ? OutputShapes.StandIns.FirstOrDefault(u => why[u] == null) : null;
+        if (standIn != null) row.Note(GameMenu.Format(M("upscaler.status.for_console"),GameMenu.Choice(standIn,locale.Code)));
         foreach (string u in why.Keys.Where(u => u != running && (u != "dlss" || !plain))) row.Note(why[u]);
         return row;
     }

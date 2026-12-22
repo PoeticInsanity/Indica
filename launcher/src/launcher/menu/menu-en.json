@@ -666,6 +666,7 @@
   "ui.render_scale": "Internal resolution",
   "ui.help.render_scale": "Share of the output resolution.",
   "upscaler.dlaa_held": "Unavailable at this resolution: above {0} the image breaks up.",
+  "upscaler.status.for_console": "{0} does Series S’s own upscaling, at its render size",
   "upscaler.status.title_aa": "{0} uses the console’s anti-aliasing: cleaner and faster",
   "upscaler.status.title_aa_native": "Native AA uses the console’s anti-aliasing: cleaner and faster",
   "upscaler.scale_held": "Unavailable above {0} at this resolution: the image breaks up.",

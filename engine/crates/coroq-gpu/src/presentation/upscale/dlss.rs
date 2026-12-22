@@ -34,14 +34,16 @@ pub fn wanted() -> bool {
             LAUNCHER_PRESET.get().is_some(),
             ASKED_UPSCALER.load(Relaxed),
             crate::presentation::framegen::dlssfg::requested(),
+            series_s::stands_in(),
         );
         NATIVE_AT_START.store(native, Relaxed);
-        !native && std::env::var("COROQ_UPSCALER").map_or(true, |v| !v.trim().eq_ignore_ascii_case("off"))
+        let off = std::env::var("COROQ_UPSCALER").is_ok_and(|v| v.trim().eq_ignore_ascii_case("off"));
+        !native && (!off || series_s::stands_in())
     })
 }
 
-fn unhooked_native(launcher: bool, asked: u32, frame_generation: bool) -> bool {
-    launcher && asked == OWN && !frame_generation
+fn unhooked_native(launcher: bool, asked: u32, frame_generation: bool, stands_in: bool) -> bool {
+    launcher && asked == OWN && !frame_generation && !stands_in
 }
 
 static NATIVE_AT_START: AtomicBool = AtomicBool::new(false);
@@ -59,6 +61,7 @@ const NIS: u32 = 4;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum SeriesSFallback {
+    Temporal,
     Spatial,
     Taau,
     Console,
@@ -66,17 +69,15 @@ pub enum SeriesSFallback {
 
 pub fn series_s_fallback() -> SeriesSFallback {
     static FALLBACK: OnceLock<SeriesSFallback> = OnceLock::new();
-    *FALLBACK.get_or_init(|| match std::env::var("COROQ_S_FALLBACK") {
-        Ok(v) => match v.trim().to_ascii_lowercase().as_str() {
-            "" | "nis" => SeriesSFallback::Spatial,
-            "taau" => SeriesSFallback::Taau,
-            "console" => SeriesSFallback::Console,
-            other => {
-                tracing::warn!("upscaler: COROQ_S_FALLBACK={other} is none of nis, taau, console: nis is taken");
-                SeriesSFallback::Spatial
-            }
-        },
-        Err(_) => SeriesSFallback::Spatial,
+    *FALLBACK.get_or_init(|| {
+        let asked = std::env::var("COROQ_S_FALLBACK").ok();
+        series_s::fallback_named(asked.as_deref()).unwrap_or_else(|| {
+            tracing::warn!(
+                "upscaler: COROQ_S_FALLBACK={} is none of fsr, nis, taau, console: fsr is taken",
+                asked.as_deref().unwrap_or_default()
+            );
+            SeriesSFallback::Temporal
+        })
     })
 }
 
@@ -196,30 +197,47 @@ fn chain(arc: bool) -> &'static [u32] {
     if arc { &[DLSS, XESS, FSR] } else { &[DLSS, FSR] }
 }
 
-fn answer(asked: u32, dlss: bool, fsr: bool, xess: bool, generating: bool, arc: bool) -> (u32, bool) {
-    let ready = |u: u32| match u {
-        DLSS => dlss,
-        FSR => fsr,
-        XESS => xess,
-        _ => true,
-    };
-    let first = chain(arc).iter().copied().find(|&u| ready(u));
-    match asked {
-        DEFAULT => (first.unwrap_or(OWN), false),
-        OWN if generating => first.map_or((OWN, false), |u| (u, true)),
-        u if ready(u) => (u, false),
-        _ => (OWN, false),
+#[derive(Clone, Copy)]
+struct Ready {
+    dlss: bool,
+    fsr: bool,
+    xess: bool,
+}
+
+impl Ready {
+    fn now() -> Ready {
+        Ready { dlss: ready(DLSS), fsr: ready(FSR), xess: ready(XESS) }
+    }
+
+    fn has(self, upscaler: u32) -> bool {
+        match upscaler {
+            DLSS => self.dlss,
+            FSR => self.fsr,
+            XESS => self.xess,
+            _ => true,
+        }
+    }
+}
+
+fn answer(asked: u32, ready: Ready, generating: bool, arc: bool, stands_in: bool) -> (u32, bool) {
+    let first = chain(arc).iter().copied().find(|&u| ready.has(u));
+    let stand_in = if stands_in { series_s::stand_in(|u| ready.has(u)) } else { None };
+    match (asked, first) {
+        (DEFAULT, _) => (first.or(stand_in).unwrap_or(OWN), false),
+        (OWN, Some(u)) if generating => (u, true),
+        (OWN, _) => stand_in.map_or((OWN, false), |u| (u, true)),
+        (u, _) if ready.has(u) => (u, false),
+        _ => (stand_in.unwrap_or(OWN), false),
     }
 }
 
 fn answered() -> (u32, bool) {
     let (upscaler, in_place) = answer(
         ASKED_UPSCALER.load(Relaxed),
-        ready(DLSS),
-        ready(FSR),
-        ready(XESS),
+        Ready::now(),
         crate::presentation::framegen::dlssfg::will_generate(),
         xess_first(),
+        series_s::stands_in(),
     );
     if title_aa_keeps(upscaler) {
         return (title_sizes::choice(), false);
@@ -351,11 +369,10 @@ fn title_aa_asked_in_place_of() -> Option<u32> {
     let asked = ASKED_UPSCALER.load(Relaxed);
     let (upscaler, _) = answer(
         asked,
-        ready(DLSS),
-        ready(FSR),
-        ready(XESS),
+        Ready::now(),
         crate::presentation::framegen::dlssfg::will_generate(),
         xess_first(),
+        series_s::stands_in(),
     );
     title_aa_keeps(upscaler).then_some(upscaler)
 }
@@ -624,7 +641,14 @@ fn asked_for() -> u64 {
 }
 
 pub fn for_frame_generation() -> bool {
-    ASKED_UPSCALER.load(Relaxed) == OWN && upscaler() != OWN
+    ASKED_UPSCALER.load(Relaxed) == OWN && upscaler() != OWN && !in_the_consoles_place()
+}
+
+pub fn in_the_consoles_place() -> bool {
+    series_s::stands_in()
+        && ASKED_UPSCALER.load(Relaxed) == OWN
+        && upscaler() != OWN
+        && !crate::presentation::framegen::dlssfg::will_generate()
 }
 
 pub fn asks_for_frame_generation() -> bool {
@@ -713,6 +737,7 @@ pub fn live() -> bool {
 pub struct Standing {
     pub answers: Option<(u32, Option<String>)>,
     pub for_frame_generation: bool,
+    pub for_console: bool,
     pub waits: Option<bool>,
     pub held: Option<([i32; 2], f32)>,
 }
@@ -725,6 +750,7 @@ impl Standing {
         }
         if let Some((upscaler, version)) = &self.answers {
             said.push(match (*upscaler, self.for_frame_generation) {
+                (u, _) if self.for_console => for_console_words(name(u), version.as_deref()),
                 (DLSS, true) => FOR_FRAME_GENERATION_DLSS.to_owned(),
                 (_, true) => FOR_FRAME_GENERATION_FSR.to_owned(),
                 (DLSS, false) => "DLSS answers.".to_owned(),
@@ -764,13 +790,13 @@ pub fn standing() -> Option<Standing> {
         return None;
     }
     let asked = ASKED_UPSCALER.load(Relaxed);
-    if matches!(asked, DLSS | FSR | XESS) && !ready(asked) {
+    if matches!(asked, DLSS | FSR | XESS) && !ready(asked) && !on() {
         return None;
     }
     if title_aa_in_force() {
         return None;
     }
-    let mut st = Standing { answers: None, for_frame_generation: false, waits: None, held: None };
+    let mut st = Standing { answers: None, for_frame_generation: false, for_console: false, waits: None, held: None };
     match TAKEN.load(Relaxed) {
         taken if taken != NOT_TAKEN && taken != asked_for() => st.waits = Some(live()),
         taken => {
@@ -778,7 +804,8 @@ pub fn standing() -> Option<Standing> {
             if matches!(upscaler, DLSS | FSR | XESS) {
                 let version = version_of(upscaler);
                 st.answers = Some((upscaler, version));
-                st.for_frame_generation = asked == OWN;
+                st.for_console = in_the_consoles_place();
+                st.for_frame_generation = asked == OWN && !st.for_console;
             }
         }
     }
@@ -831,6 +858,7 @@ pub fn status() -> String {
             said.push(if live() { "Waits for the title's frame reset." } else { "Taken at the next start." }.to_owned());
         }
         taken => match upscaler_of(if taken == NOT_TAKEN { asked_for() } else { taken }) {
+            u @ (DLSS | FSR | XESS) if in_the_consoles_place() => said.push(for_console_words(name(u), version_of(u).as_deref())),
             DLSS if asked == OWN => said.push(FOR_FRAME_GENERATION_DLSS.to_owned()),
             FSR if asked == OWN => said.push(FOR_FRAME_GENERATION_FSR.to_owned()),
             DLSS => said.push("DLSS answers.".to_owned()),
@@ -855,6 +883,11 @@ fn version_of(upscaler: u32) -> Option<String> {
 
 fn answers_words(name: &str, version: Option<&str>) -> String {
     version.map_or(format!("{name} answers."), |v| format!("{name} {v} answers."))
+}
+
+fn for_console_words(name: &str, version: Option<&str>) -> String {
+    let named = version.map_or_else(|| name.to_owned(), |v| format!("{name} {v}"));
+    format!("Upscaler off on Series S: {named} answers in the console's FidelityFX upscaler's place, at the title's own render size.")
 }
 
 fn held_words() -> String {
@@ -1188,8 +1221,24 @@ pub fn report_start() {
         u8::from(series_s::enabled())
     );
     let active = NOT_USED.get().is_none() && on();
+    let asked = ASKED_UPSCALER.load(Relaxed);
+    if active && matches!(asked, DLSS | FSR | XESS) && !ready(asked) {
+        tracing::warn!(
+            "graphics: upscaler={} not applied: {}; {} answers in its place, as Series S has no other",
+            name(asked),
+            unavailable(asked).unwrap_or("not readied"),
+            name(upscaler())
+        );
+    }
     if !active {
         report_off(status);
+    } else if in_the_consoles_place() {
+        let by = name(upscaler());
+        println!(
+            "dlss           upscaler off on Series S: {by} answers in the console's FidelityFX upscaler's place, at the \
+             title's own render scale (COROQ_S_FALLBACK=nis: NVIDIA Image Scaling, without anti-aliasing)"
+        );
+        tracing::info!("graphics: upscaler=off on Series S: {by} answers in the console's FidelityFX upscaler's place");
     } else if for_frame_generation() {
         let by = if upscaler() == FSR {
             "FSR at the title's own render scale"
@@ -3372,19 +3421,20 @@ mod exact_dlaa_tests {
 
 #[cfg(test)]
 mod arc_chain_tests {
-    use super::{DEFAULT, DLSS, FSR, OWN, XESS, answer, arc_of};
+    use super::{DEFAULT, DLSS, FSR, OWN, Ready, XESS, answer, arc_of};
 
     #[test]
     fn arc_takes_xess_before_fsr_in_auto() {
         assert!(arc_of(0x8086, "Intel(R) Arc(TM) B580 Graphics"));
         assert!(!arc_of(0x8086, "Intel(R) UHD Graphics 770"));
         assert!(!arc_of(0x1002, "AMD Radeon RX 7800 XT"));
-        assert_eq!(answer(DEFAULT, false, true, true, false, true), (XESS, false));
-        assert_eq!(answer(DEFAULT, false, true, true, false, false), (FSR, false));
-        assert_eq!(answer(DEFAULT, false, true, false, false, true), (FSR, false));
-        assert_eq!(answer(DEFAULT, true, true, true, false, true), (DLSS, false));
-        assert_eq!(answer(OWN, false, true, true, true, true), (XESS, true));
-        assert_eq!(answer(OWN, false, true, true, true, false), (FSR, true));
-        assert_eq!(answer(FSR, false, true, true, false, true), (FSR, false));
+        let both = Ready { dlss: false, fsr: true, xess: true };
+        assert_eq!(answer(DEFAULT, both, false, true, false), (XESS, false));
+        assert_eq!(answer(DEFAULT, both, false, false, false), (FSR, false));
+        assert_eq!(answer(DEFAULT, Ready { xess: false, ..both }, false, true, false), (FSR, false));
+        assert_eq!(answer(DEFAULT, Ready { dlss: true, ..both }, false, true, false), (DLSS, false));
+        assert_eq!(answer(OWN, both, true, true, false), (XESS, true));
+        assert_eq!(answer(OWN, both, true, false, false), (FSR, true));
+        assert_eq!(answer(FSR, both, false, true, false), (FSR, false));
     }
 }

@@ -1271,7 +1271,15 @@ internal static class Checks {
             r.Upscaler = "off"; r.DlssMode = "quality"; r.FrameGeneration = "2x";
             Check(eq(OutputShapes.RenderOf(new[]{3440,1440},r,"series-x"),2288,960));
             r.FrameGeneration = "off";
-            Check(eq(OutputShapes.RenderOf(new[]{3440,1440},r,"series-x"),2293,960));
+            Check(eq(OutputShapes.RenderOf(new[]{3440,1440},r,"series-x"),2293,960) && eq(OutputShapes.RenderOf(new[]{3440,1440},r,"series-s"),2288,960));
+            Check(eq(OutputShapes.RenderOf(new[]{2560,1440},r,"series-s"),1712,960) && eq(OutputShapes.RenderOf(new[]{1920,1080},r,"series-s"),1280,720));
+            string fallback = Environment.GetEnvironmentVariable(OutputShapes.SeriesSFallbackVariable);
+            try {
+                Environment.SetEnvironmentVariable(OutputShapes.SeriesSFallbackVariable,"nis");
+                Check(!OutputShapes.StandsIn("series-s") && eq(OutputShapes.RenderOf(new[]{3440,1440},r,"series-s"),2293,960));
+                Environment.SetEnvironmentVariable(OutputShapes.SeriesSFallbackVariable,"FSR");
+                Check(OutputShapes.StandsIn("series-s") && !OutputShapes.StandsIn("series-x") && !OutputShapes.StandsIn(null));
+            } finally { Environment.SetEnvironmentVariable(OutputShapes.SeriesSFallbackVariable,fallback); }
             string precedence = Environment.GetEnvironmentVariable(OutputShapes.PrecedenceVariable);
             try {
                 Environment.SetEnvironmentVariable(OutputShapes.PrecedenceVariable,"0");

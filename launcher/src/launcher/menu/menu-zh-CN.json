@@ -666,6 +666,7 @@
   "ui.render_scale": "内部分辨率",
   "ui.help.render_scale": "相对于输出分辨率的百分比。",
   "upscaler.dlaa_held": "此分辨率不可用。超过 {0} 时画面会破碎。",
+  "upscaler.status.for_console": "{0} 负责 Series S 的超分辨率，使用其渲染分辨率",
   "upscaler.status.title_aa": "{0} 使用主机抗锯齿，画面更干净，速度更快",
   "upscaler.status.title_aa_native": "原生抗锯齿沿用主机方案，画面更干净，速度更快",
   "upscaler.scale_held": "此分辨率下不能超过 {0}，否则画面会破碎。",

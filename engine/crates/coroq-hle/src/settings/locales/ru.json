@@ -1063,6 +1063,7 @@
   "search.menu.hdr_black": "чёрный, чёрного, минимум, люминанс, контраст, нит, nits, hdr",
   "upscaler.status.answers": "{0} активен",
   "upscaler.status.for_fg": "{0} в разрешении рендера игры, для генерации кадров",
+  "upscaler.status.for_console": "{0} выполняет масштабирование Series S, в её разрешении рендера",
   "upscaler.status.waits": "Ожидание сброса рендерера",
   "upscaler.status.held": "Рендер ограничен {0} ({1} % вывода)",
   "upscaler.status.title_aa": "{0} использует сглаживание консоли: чище и быстрее",

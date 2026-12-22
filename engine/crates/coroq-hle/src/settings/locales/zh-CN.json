@@ -1063,6 +1063,7 @@
   "search.menu.hdr_black": "黑色, 黑位, 最低, 亮度, 对比度, 尼特, hdr",
   "upscaler.status.answers": "{0} 已启用",
   "upscaler.status.for_fg": "{0} 按游戏渲染分辨率生成帧",
+  "upscaler.status.for_console": "{0} 负责 Series S 的超分辨率，使用其渲染分辨率",
   "upscaler.status.waits": "等待渲染器重置",
   "upscaler.status.held": "渲染固定为 {0}（输出的 {1}%）",
   "upscaler.status.title_aa": "{0} 使用主机抗锯齿，画面更干净，速度更快",

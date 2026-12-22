@@ -666,6 +666,7 @@
   "ui.render_scale": "Resolução interna",
   "ui.help.render_scale": "Parte da resolução de saída.",
   "upscaler.dlaa_held": "Indisponível nesta resolução: acima de {0} a imagem se quebra.",
+  "upscaler.status.for_console": "{0} faz o upscaling do Series S, no tamanho de renderização dele",
   "upscaler.status.title_aa": "{0} usa o antisserrilhamento do console: mais limpo e mais rápido",
   "upscaler.status.title_aa_native": "O AA nativo usa o antisserrilhamento do console: mais limpo e mais rápido",
   "upscaler.scale_held": "Indisponível acima de {0} nesta resolução: a imagem se quebra.",

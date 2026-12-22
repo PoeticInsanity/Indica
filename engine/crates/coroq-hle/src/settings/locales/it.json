@@ -1063,6 +1063,7 @@
   "search.menu.hdr_black": "nero, neri, minimo, luminanza, contrasto, nit, nits, hdr",
   "upscaler.status.answers": "{0} attivo",
   "upscaler.status.for_fg": "{0} alla risoluzione di rendering del gioco, per la generazione di fotogrammi",
+  "upscaler.status.for_console": "{0} fa l’upscaling della Series S, alla sua risoluzione di rendering",
   "upscaler.status.waits": "In attesa del ripristino del renderer",
   "upscaler.status.held": "Rendering limitato a {0} ({1}% dell’uscita)",
   "upscaler.status.title_aa": "{0} usa l’anti-aliasing della console: più pulito e più veloce",

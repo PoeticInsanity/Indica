@@ -666,6 +666,7 @@
   "ui.render_scale": "Rozdzielczość wewnętrzna",
   "ui.help.render_scale": "Procent rozdzielczości wyjściowej.",
   "upscaler.dlaa_held": "Niedostępne w tej rozdzielczości. Powyżej {0} obraz się rozpada.",
+  "upscaler.status.for_console": "{0} skaluje obraz Series S w jej rozdzielczości renderowania",
   "upscaler.status.title_aa": "{0} wygładza jak konsola. Czystszy obraz i więcej FPS",
   "upscaler.status.title_aa_native": "Natywne AA wygładza jak konsola. Czystszy obraz i więcej FPS",
   "upscaler.scale_held": "W tej rozdzielczości wartości powyżej {0} powodują rozpad obrazu.",

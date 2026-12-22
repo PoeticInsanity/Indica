@@ -127,7 +127,7 @@ internal static partial class OutputShapes {
     internal static int[] RenderOf(int[] output,GraphicsSettings g,string console = null) {
         if (g.Upscaler == null || g.Upscaler == "off") {
             string scale = g.TitleChoice("scaling_mode",TitleScales) ?? TitleScaleFor(console);
-            if (!Precedence() || !InPlaceForFrameGeneration(g)) return Scaled(output,scale);
+            if (!Precedence() || !(InPlaceForFrameGeneration(g) || StandsIn(console))) return Scaled(output,scale);
             return GraphicsSettings.RenderSizeShown(output[0],output[1],Part(scale),GraphicsSettings.GridOf(g));
         }
         if (!Precedence()) return GraphicsSettings.RenderSizeAt(output[0],output[1],ModePart(g.DlssMode,g.RenderScale));
@@ -147,6 +147,12 @@ internal static partial class OutputShapes {
         if (!Precedence()) return GraphicsSettings.RenderSize(output[0],output[1],percent);
         return GraphicsSettings.RenderSizeShown(output[0],output[1],percent,g);
     }
+    internal const string SeriesSFallbackVariable = "COROQ_S_FALLBACK";
+    internal static bool StandsIn(string console) {
+        string v = (Environment.GetEnvironmentVariable(SeriesSFallbackVariable) ?? "").Trim();
+        return console == "series-s" && (v.Length == 0 || !new[]{"nis","taau","console"}.Contains(v.ToLowerInvariant()));
+    }
+    internal static readonly string[] StandIns = {"fsr","dlss","xess"};
     static bool InPlaceForFrameGeneration(GraphicsSettings g) {
         return g.FrameGeneration != null && g.FrameGeneration != "off" && g.FrameGenerator != "xess";
     }

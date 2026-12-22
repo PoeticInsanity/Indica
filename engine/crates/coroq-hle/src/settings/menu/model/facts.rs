@@ -140,7 +140,14 @@ fn upscaler(said: &mut Vec<String>) {
         let from = tr(if served.from_driver { "upscaler.status.driver" } else { "upscaler.status.package" });
         name = format!("{name} ({from})");
     }
-    said.push(tell(if now.for_frame_generation { "upscaler.status.for_fg" } else { "upscaler.status.answers" }, &[&name]));
+    let key = if now.for_console {
+        "upscaler.status.for_console"
+    } else if now.for_frame_generation {
+        "upscaler.status.for_fg"
+    } else {
+        "upscaler.status.answers"
+    };
+    said.push(tell(key, &[&name]));
     if *upscaler == dlss::FSR {
         said.extend(fsr4(&fsr::fsr4(), offer::tier() == Tier::Amd));
     }

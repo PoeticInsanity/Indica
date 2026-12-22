@@ -1063,6 +1063,7 @@
   "search.menu.hdr_black": "black, blacks, minimum, luminance, contrast, nits, hdr",
   "upscaler.status.answers": "{0} active",
   "upscaler.status.for_fg": "{0} at the game’s render size, for frame generation",
+  "upscaler.status.for_console": "{0} does Series S’s own upscaling, at its render size",
   "upscaler.status.waits": "Waiting for the renderer reset",
   "upscaler.status.held": "Render held at {0} ({1}% of the output)",
   "upscaler.status.title_aa": "{0} uses the console’s anti-aliasing: cleaner and faster",

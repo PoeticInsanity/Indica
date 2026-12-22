@@ -666,6 +666,7 @@
   "ui.render_scale": "Interne Auflösung",
   "ui.help.render_scale": "Anteil der Ausgabeauflösung.",
   "upscaler.dlaa_held": "Bei dieser Auflösung nicht verfügbar: Über {0} zerfällt das Bild.",
+  "upscaler.status.for_console": "{0} übernimmt die Hochskalierung der Series S, in ihrer Renderauflösung",
   "upscaler.status.title_aa": "{0} nutzt die Kantenglättung der Konsole: sauberer und schneller",
   "upscaler.status.title_aa_native": "Natives AA nutzt die Kantenglättung der Konsole: sauberer und schneller",
   "upscaler.scale_held": "Über {0} bei dieser Auflösung nicht verfügbar: Das Bild zerfällt.",

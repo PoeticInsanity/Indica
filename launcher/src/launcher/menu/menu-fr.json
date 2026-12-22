@@ -666,6 +666,7 @@
   "ui.render_scale": "Résolution interne",
   "ui.help.render_scale": "Part de la résolution de sortie.",
   "upscaler.dlaa_held": "Indisponible à cette résolution : au-delà de {0}, l’image se dégrade.",
+  "upscaler.status.for_console": "{0} fait la mise à l’échelle de la Series S, à sa taille de rendu",
   "upscaler.status.title_aa": "{0} utilise l’anticrénelage de la console : plus propre et plus rapide",
   "upscaler.status.title_aa_native": "L’AA natif utilise l’anticrénelage de la console : plus propre et plus rapide",
   "upscaler.scale_held": "Indisponible au-delà de {0} à cette résolution : l’image se dégrade.",

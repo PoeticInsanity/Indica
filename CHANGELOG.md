@@ -60,6 +60,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   and an update starts only from a structure of its own command list or of one already sent to the card; otherwise the
   shape is built again. An Arc B580 has hung in such an update (`COROQ_ARC_RT_UPDATES=0`: as before; `fast` or `sent`:
   one of the two rules).
+- **Picture (Series S):** With upscaling off, as in the Console preset, the edges are smooth again. A real Series S
+  rebuilds its picture with AMD's FidelityFX upscaler. On a PC, nothing did that work with upscaling off: the picture was
+  only stretched from two thirds of its size, with stair-stepped edges. FSR now does it on every card, from the size the
+  console draws at, or from the game's render scale when one is chosen; DLSS or XeSS does it if FSR's files are missing.
+  When the chosen upscaler is not there for the card, FSR takes its place in the chosen mode. F10 and the launcher say so.
+  Series X does not change (`COROQ_S_FALLBACK=nis`: the stretched picture, as before).
 
 ## [1.3.1] - 2026-12-22
 

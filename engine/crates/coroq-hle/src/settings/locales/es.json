@@ -1063,6 +1063,7 @@
   "search.menu.hdr_black": "negro, negros, mínimo, luminancia, contraste, nits, hdr",
   "upscaler.status.answers": "{0} activo",
   "upscaler.status.for_fg": "{0} al tamaño de renderizado del juego, para la generación de fotogramas",
+  "upscaler.status.for_console": "{0} hace el escalado de la Series S, a su tamaño de renderizado",
   "upscaler.status.waits": "En espera del reinicio del renderizado",
   "upscaler.status.held": "Renderizado limitado a {0} ({1} % de la salida)",
   "upscaler.status.title_aa": "{0} usa el antialiasing de la consola: más limpio y más rápido",

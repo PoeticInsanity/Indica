@@ -1063,6 +1063,7 @@
   "search.menu.hdr_black": "czerń, czarny, minimum, luminancja, kontrast, nity, hdr",
   "upscaler.status.answers": "Aktywne: {0}",
   "upscaler.status.for_fg": "{0} w rozdzielczości gry do generowania klatek",
+  "upscaler.status.for_console": "{0} skaluje obraz Series S w jej rozdzielczości renderowania",
   "upscaler.status.waits": "Oczekiwanie na reset renderera",
   "upscaler.status.held": "Stałe renderowanie {0} ({1}% wyjścia)",
   "upscaler.status.title_aa": "{0} wygładza jak konsola. Czystszy obraz i więcej FPS",

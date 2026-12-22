@@ -10,6 +10,7 @@ use super::{CUSTOM, DLSS, FSR, OWN, SPATIAL, XESS};
 pub enum By {
     Upscaler { upscaler: u32, mode: &'static str, custom: Option<u32>, held: Option<u32> },
     ForFrameGeneration { upscaler: u32 },
+    ForConsole { upscaler: u32 },
     TitleAa { replaced: u32 },
     Player,
     Title,
@@ -117,11 +118,12 @@ pub fn now() -> Chain {
         };
         let dispatched = sizes.filter(|(s, _)| [s[2], s[3]] == output).map(|(s, _)| [s[0], s[1]]);
         let render = if moving { computed } else { dispatched.unwrap_or(computed) };
-        if super::for_frame_generation() {
+        let for_console = super::in_the_consoles_place();
+        if for_console || super::for_frame_generation() {
             return Chain {
                 output,
                 render,
-                by: By::ForFrameGeneration { upscaler },
+                by: if for_console { By::ForConsole { upscaler } } else { By::ForFrameGeneration { upscaler } },
                 spatial: false,
                 title: title_scale(true),
                 governors: governors(true, moving),
@@ -166,6 +168,9 @@ impl Chain {
             By::ForFrameGeneration { upscaler } => {
                 format!("{} at the title's scale (for frame generation)", upscaler_name(upscaler))
             }
+            By::ForConsole { upscaler } => {
+                format!("{} at the title's scale (in the console's upscaler's place)", upscaler_name(upscaler))
+            }
             By::TitleAa { replaced } => format!("the title's anti-aliasing in place of {}", replaced_words(replaced)),
             By::Player => "the player's render scale".to_owned(),
             By::Title => "the title's own scale".to_owned(),
@@ -178,6 +183,7 @@ impl Chain {
             By::ForFrameGeneration { upscaler } => {
                 format!("off ({} answers for frame generation)", upscaler_name(upscaler))
             }
+            By::ForConsole { upscaler } => format!("off ({} answers on Series S)", upscaler_name(upscaler)),
             _ if self.spatial => "nis (Series S fallback)".to_owned(),
             _ => "off".to_owned(),
         }
@@ -219,6 +225,7 @@ impl Chain {
                 None => format!("{} \u{b7} {title} {scale}", upscaler_name(upscaler)),
             },
             By::ForFrameGeneration { upscaler } => format!("{} FG \u{b7} {title} {scale}", upscaler_name(upscaler)),
+            By::ForConsole { upscaler } => format!("{} \u{b7} {title} {scale}", upscaler_name(upscaler)),
             By::TitleAa { .. } => format!("{title_aa} \u{b7} {title} {scale}"),
             By::Player => format!("{player} {scale}"),
             By::Title => format!("{title} {scale}"),
@@ -289,5 +296,16 @@ mod tests {
              title scale 3/4 (the player's), governors fg-auto"
         ));
         assert_eq!(c.panel("title", "player", "TAA"), "DLSS FG \u{b7} title 3/4 \u{b7} fg-auto");
+    }
+
+    #[test]
+    fn the_stand_in_of_series_s_is_said() {
+        let mut c = chain(By::ForConsole { upscaler: FSR }, TitleScale::Own);
+        c.render = [2288, 960];
+        assert!(c.line().ends_with(
+            "by FSR at the title's scale (in the console's upscaler's place), upscaler off (FSR answers on Series S), \
+             title scale 2/3 (the title's own), governors none"
+        ));
+        assert_eq!(c.panel("title", "player", "TAA"), "FSR \u{b7} title 2/3");
     }
 }

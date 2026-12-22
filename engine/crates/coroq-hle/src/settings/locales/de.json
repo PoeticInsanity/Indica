@@ -1063,6 +1063,7 @@
   "search.menu.hdr_black": "schwarz, schwarzwert, minimum, leuchtdichte, kontrast, nits, hdr",
   "upscaler.status.answers": "{0} aktiv",
   "upscaler.status.for_fg": "{0} in der Renderauflösung des Spiels, für die Bildgenerierung",
+  "upscaler.status.for_console": "{0} übernimmt die Hochskalierung der Series S, in ihrer Renderauflösung",
   "upscaler.status.waits": "Wartet auf das Zurücksetzen des Renderers",
   "upscaler.status.held": "Rendering auf {0} begrenzt ({1} % der Ausgabe)",
   "upscaler.status.title_aa": "{0} nutzt die Kantenglättung der Konsole: sauberer und schneller",

@@ -666,6 +666,7 @@
   "ui.render_scale": "Resolución interna",
   "ui.help.render_scale": "Parte de la resolución de salida.",
   "upscaler.dlaa_held": "No disponible a esta resolución: por encima de {0} la imagen se rompe.",
+  "upscaler.status.for_console": "{0} hace el escalado de la Series S, a su tamaño de renderizado",
   "upscaler.status.title_aa": "{0} usa el antialiasing de la consola: más limpio y más rápido",
   "upscaler.status.title_aa_native": "El AA nativo usa el antialiasing de la consola: más limpio y más rápido",
   "upscaler.scale_held": "No disponible por encima de {0} a esta resolución: la imagen se rompe.",
