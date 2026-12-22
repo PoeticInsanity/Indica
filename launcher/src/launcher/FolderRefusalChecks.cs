@@ -127,7 +127,9 @@ internal sealed partial class Shell {
             foreach (string code in Locale.Codes) {
                 var words = new Locale(code);
                 var panel = RefusalPanel(issue,words,true,delegate {});
-                FolderCheck(LogicalTexts(panel).Contains(issue.Text(words)) && LogicalTexts(panel).Contains(words.T("folderConfirm")) &&
+                var said = LogicalTexts(panel).ToList();
+                FolderCheck(new[]{words.T("folderUnusableShaders"),Product.Shown(issue.PathName),issue.Why(words),words.T("folderSuggested"),Product.Shown(suggestion),words.T("folderConfirm")}.All(said.Contains) &&
+                    words.T("folderLink").StartsWith(issue.Why(words),StringComparison.Ordinal) && issue.Why(words).Length < words.T("folderLink").Length &&
                     LogicalAll<Button>(panel).Any(b => (string)b.Content == words.T("folderApply")),code + " dialog");
             }
             return false;

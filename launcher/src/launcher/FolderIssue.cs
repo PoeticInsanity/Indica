@@ -9,11 +9,17 @@ internal sealed class FolderIssue {
         Role = role; PathName = path; Reason = reason; Suggestion = suggestion;
     }
     internal string Text(Locale words) {
-        string shown = Product.Shown(PathName);
-        if (String.IsNullOrEmpty(shown)) shown = words.T("folderMissing");
-        shown = new string(shown.Select(c => Char.IsControl(c) ? '?' : c).ToArray());
-        return words.T(Role) + " — " + shown + "\n" + words.T(Reason) +
+        return words.T("folderAt",words.T(Role),Place(words)) + "\n" + words.T(Reason) +
             (Suggestion == null ? "" : "\n" + words.T("folderSuggest",Product.Shown(Suggestion)));
+    }
+    internal string Place(Locale words) {
+        string shown = Product.Shown(PathName);
+        return String.IsNullOrEmpty(shown) ? words.T("folderMissing") : new string(shown.Select(c => Char.IsControl(c) ? '?' : c).ToArray());
+    }
+    internal string Why(Locale words) {
+        string text = words.T(Reason);
+        int end = text.IndexOfAny(new[]{'.','。'});
+        return end < 0 ? text : text.Substring(0,end);
     }
     internal static Problem Describe(Exception error,string role,string path,Preferences prefs = null,string home = null) {
         var problem = error as Problem ?? new Problem("unsafePath");

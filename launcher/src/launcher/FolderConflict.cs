@@ -15,6 +15,7 @@ internal sealed class FolderConflict {
     }
 
     internal readonly string First, Second, Advice, Options, Language;
+    internal string FirstPath, SecondPath;
     internal bool CanChoose { get { return Advice == "folderConflictChoose"; } }
     readonly string original;
     FolderConflict(string first,string second,string advice,string raw,string options,string language) {
@@ -111,7 +112,9 @@ internal sealed class FolderConflict {
             p.schema_version == 2 && raw != null && p.library != null && !p.library.Contains(null) && Shell.CacheChoiceOffered(p) &&
             !FormerFolders.Candidate(p.data,Product.Local,"data") && CanEdit(raw,p))
             advice = "folderConflictChoose";
-        return new FolderConflict(first,second,advice,raw,String.Join(", ",options),raw == null ? null : p.language);
+        return new FolderConflict(first,second,advice,raw,String.Join(", ",options),raw == null ? null : p.language) {
+            FirstPath = first == "data" ? p.data : p.cache,
+            SecondPath = second == "data" ? p.data : second == "folderConflictProfile" ? home : Product.Base };
     }
 
     static bool CanEdit(string raw,Preferences p) {

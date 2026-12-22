@@ -58,7 +58,7 @@ internal static class FolderConflictChecks {
             if (suite == "folderConflictShowsNestedCache") { Nested(root,home,p); return; }
             var english = new Locale("en");
             var keysToShow = english.Strings.Keys.Where(k => k.StartsWith("folderConflict",StringComparison.Ordinal)).ToArray();
-            Need(keysToShow.Length == 11,"missing text");
+            Need(keysToShow.Length == 12,"missing text");
             foreach (string code in Locale.Codes) {
                 var words = new Locale(code);
                 foreach (string key in keysToShow)
