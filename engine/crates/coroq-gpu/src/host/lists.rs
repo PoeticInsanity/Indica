@@ -108,12 +108,25 @@ pub(super) struct ListTexture {
     seen: u32,
     pub(super) write: bool,
     writes: u64,
+    written_as: usize,
     copied_from: (usize, u64),
 }
 
 impl ListTexture {
     pub(super) fn of(copy: &std::sync::Arc<crate::textures::resource::HostTexture>) -> ListTexture {
-        ListTexture { copy: copy.clone(), last: 0, seen: 0, write: false, writes: 0, copied_from: (0, 0) }
+        ListTexture {
+            copy: copy.clone(),
+            last: 0,
+            seen: 0,
+            write: false,
+            writes: 0,
+            written_as: 0,
+            copied_from: (0, 0),
+        }
+    }
+
+    fn written_as_another(&mut self, resource: usize) -> bool {
+        std::mem::replace(&mut self.written_as, resource) != resource
     }
 
     fn still_reads(&self, wanted: u32) -> bool {
@@ -748,16 +761,16 @@ impl HostList {
     pub(crate) fn uses(&self, resource: crate::device::object::This, copy: &std::sync::Arc<crate::textures::resource::HostTexture>, wanted: u32) -> bool {
         let legal = legal_for(copy.flags(), wanted);
         let address = std::sync::Arc::as_ptr(copy) as usize;
-        let cacheable = copy.rest().is_none() && !crate::memory::copy_back::writes(legal);
+        let kept_back = crate::memory::copy_back::writes(legal);
+        let cacheable = copy.rest().is_none() && !kept_back;
         if cacheable && self.used_lately.holds(address, wanted) {
             return false;
         }
         if copy.rest().is_some() {
             self.own_use(copy, wanted);
         }
-        if crate::memory::copy_back::writes(legal) {
-            self.deferred().wrote.entry(resource as usize).or_insert_with(|| copy.clone());
-            #[cfg(feature = "diagnostics")]
+        #[cfg(feature = "diagnostics")]
+        if kept_back {
             copy.note_list_write();
         }
         let write = wanted & TEXTURE_WRITE_MASK != 0;
@@ -765,7 +778,7 @@ impl HostList {
             trace.write_use(self.id());
         }
         let class = use_class(wanted);
-        let (before, _new) = {
+        let ((before, _new), first_write) = {
             self.touch(touched::NAMED);
             let mut named = self.named.lock().unwrap_or_else(|e| e.into_inner());
             let n = named.entry(address).or_insert_with(|| ListTexture::of(copy));
@@ -774,8 +787,11 @@ impl HostList {
             }
             let noted = used_lately::note_use(&mut n.last, &mut n.seen, &mut n.write, wanted, write, class);
             self.used_lately.note(address, wanted, cacheable);
-            noted
+            (noted, kept_back && n.written_as_another(resource as usize))
         };
+        if first_write {
+            self.deferred().wrote.entry(resource as usize).or_insert_with(|| copy.clone());
+        }
         #[cfg(feature = "diagnostics")]
         if _new && copy.rest().is_none() {
             const UNORDERED_ACCESS: u32 = 0x8;
