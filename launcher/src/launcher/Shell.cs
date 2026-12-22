@@ -302,8 +302,11 @@ internal sealed partial class Shell : Window {
     void PaintRail() {
         if (pal == null) return;
         Background = windowGlass ? Brushes.Transparent : P("Window");
-        if (root != null) root.Background = RailFill;
+        if (root == null) return;
+        root.Background = RailFill;
+        railGlow.Visibility = windowGlass ? Visibility.Collapsed : Visibility.Visible;
     }
+    FrameworkElement railGlow;
     void FitToWorkArea() {
         if (WindowState != WindowState.Normal || demo || Product.TestHeadless || keepOffScreen) return;
         var hwnd = new WindowInteropHelper(this).Handle;
@@ -718,12 +721,14 @@ internal sealed partial class Shell : Window {
         layout.ColumnDefinitions.Add(new ColumnDefinition());
         layout.Children.Add(Rail());
         var surface = new Grid { Background = P("Page"), ClipToBounds = true }; Grid.SetColumn(surface,1);
-        surface.Children.Add(Ambient());
+        surface.Children.Add(Glows(dark ? "gradient.sky" : "gradient.skyLight"));
         surface.Children.Add(new Border { Width = 1, HorizontalAlignment = HorizontalAlignment.Left, Background = P("PaneEdge"), IsHitTestVisible = false });
         search = SearchField();
         stage = new Grid(); surface.Children.Add(stage);
         layout.Children.Add(surface);
-        root.Children.Add(layout);
+        railGlow = Glows(dark ? "gradient.rail" : "gradient.railLight"); railGlow.Width = RailWidth; railGlow.HorizontalAlignment = HorizontalAlignment.Left;
+        railGlow.Visibility = windowGlass ? Visibility.Collapsed : Visibility.Visible;
+        root.Children.Add(railGlow); root.Children.Add(layout);
         overlay = new Layers { Raised = LayerUp, Dropped = LayerDown }; root.Children.Add(overlay);
         toastHost = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(RailWidth + 16,TopBarHeight + 18,16,0) };
         root.Children.Add(toastHost);
@@ -731,7 +736,7 @@ internal sealed partial class Shell : Window {
         RenderPage(false);
         UpdateStatus();
     }
-    UIElement Ambient() {
+    static FrameworkElement Glows(string name) {
         var host = new Grid { IsHitTestVisible = false, ClipToBounds = true };
         if (Materials.Contrast) return host;
         Func<object,double> number = o => Convert.ToDouble(o,CultureInfo.InvariantCulture);
@@ -908,7 +913,7 @@ internal sealed partial class Shell : Window {
         return at >= 0 && at < version.Length - 1 ? version.Substring(at + 1) : version;
     }
     TextBox SearchField() {
-        var box = new TextBox { Style = S("Search"), Tag = T("searchHint"), Text = query, Width = 280 };
+        var box = new TextBox { Style = S("Search"), Tag = T("searchShort"), Text = query, Width = 280 };
         AutomationProperties.SetName(box,T("searchHint"));
         box.TextChanged += delegate {
             if (box.Text == query) return;

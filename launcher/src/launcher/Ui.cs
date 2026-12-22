@@ -197,11 +197,12 @@ internal sealed class Aspect : Decorator {
 
 internal sealed class TileGrid : Panel {
     internal double MinTile = 220, Gap = 20;
-    int columns = 1; double tile, row;
+    int columns = 1; double tile, row, spare;
     protected override Size MeasureOverride(Size available) {
         double width = Double.IsInfinity(available.Width) ? 960 : available.Width;
         columns = Math.Max(1,(int)((width + Gap) / (MinTile + Gap)));
         tile = Math.Floor((width - Gap * (columns - 1)) / columns);
+        spare = columns == 1 ? 0 : (width - Gap * (columns - 1) - tile * columns) / (columns - 1);
         row = 0;
         foreach (UIElement child in InternalChildren) {
             child.Measure(new Size(tile,Double.PositiveInfinity));
@@ -213,7 +214,7 @@ internal sealed class TileGrid : Panel {
     protected override Size ArrangeOverride(Size final) {
         for (int i = 0; i < InternalChildren.Count; i++) {
             int c = i % columns, r = i / columns;
-            InternalChildren[i].Arrange(new Rect(c * (tile + Gap),r * (row + Gap),tile,row));
+            InternalChildren[i].Arrange(new Rect(c * (tile + Gap) + Math.Round(c * spare),r * (row + Gap),tile,row));
         }
         return final;
     }

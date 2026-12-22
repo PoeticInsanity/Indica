@@ -172,10 +172,7 @@ internal sealed partial class Shell {
     FrameworkElement PageView(string key,string title,Panel body,UIElement end = null) {
         var column = new StackPanel();
         if (title != null) {
-            var head = new DockPanel { Margin = new Thickness(0,0,0,22), MinHeight = 34 };
-            if (end != null) { DockPanel.SetDock(end,Dock.Right); head.Children.Add(end); }
-            head.Children.Add(Headline(title,PageTitleSize,32,P("Ink")));
-            column.Children.Add(head);
+            column.Children.Add(new SideRow(Headline(title,PageTitleSize,32,P("Ink")),end) { Below = 14, Margin = new Thickness(0,0,0,22), MinHeight = 34 });
         }
         column.Children.Add(body);
         return PageScroll(key,column,PageTop,0);
@@ -376,7 +373,7 @@ internal sealed partial class Shell {
         if (Materials.Contrast) return scene;
         if (g == null) { scene.Children.Add(FaintMark(height)); return scene; }
         captionArt = true;
-        scene.Children.Add(CoverHost(g,"banner"));
+        scene.Children.Add(CoverHost(g,"hero"));
         var c = pal["Page"]; var s = pal["Scrim"];
         Func<double,Color,Color> at = (alpha,tone) => Color.FromArgb((byte)Math.Round(255 * alpha),tone.R,tone.G,tone.B);
         double band = Math.Min(0.5,72 / Math.Max(72,height));

@@ -13,6 +13,17 @@ using System.Windows.Media.Effects;
 using System.Windows.Shapes;
 
 namespace Coroq {
+internal sealed class Scene : FrameworkElement {
+    const double Down = 0.58;
+    internal ImageSource Source;
+    internal Scene() { RenderOptions.SetBitmapScalingMode(this,BitmapScalingMode.HighQuality); }
+    protected override void OnRender(DrawingContext to) {
+        if (Source.Width <= 0 || Source.Height <= 0) return;
+        double scale = Math.Max(ActualWidth / Source.Width,ActualHeight / Source.Height), wide = Source.Width * scale, tall = Source.Height * scale;
+        to.DrawImage(Source,new Rect((ActualWidth - wide) / 2,(ActualHeight - tall) * Down,wide,tall));
+    }
+}
+
 internal sealed partial class Shell {
     internal string forceHover;
 
@@ -30,7 +41,7 @@ internal sealed partial class Shell {
         if (foreign != null) { foreign.Margin = new Thickness(0,0,0,16); body.Children.Add(foreign); }
         libraryFeature = Feature(Featured,alone);
         body.Children.Add(libraryFeature);
-        libraryGrid = new Border { Margin = new Thickness(0,alone ? 16 : 22,0,0) };
+        libraryGrid = new Border();
         body.Children.Add(libraryGrid);
         RefillLibrary(true);
         return PageView("library",T("library"),body,alone ? null : LibraryTools());
@@ -56,6 +67,7 @@ internal sealed partial class Shell {
         if (libraryGrid == null || libraryFeature == null) { RenderPage(false); return; }
         bool searching = query.Trim().Length > 0;
         libraryFeature.Visibility = searching ? Visibility.Collapsed : Visibility.Visible;
+        libraryGrid.Margin = new Thickness(0,searching ? 0 : prefs.library.Count == 1 ? 16 : 22,0,0);
         if (prefs.library.Count == 1 && !searching) { libraryGrid.Child = AddRow(); return; }
         var featured = searching ? null : Featured;
         var games = Library.View(prefs.library,prefs.sort,query,locale.Culture).Where(g => g != featured).ToList();
@@ -70,8 +82,7 @@ internal sealed partial class Shell {
     }
 
     double FeatureHeight(bool alone) {
-        double wide = Math.Min(ContentColumn.Widest,Math.Max(0,view.Width - RailWidth - 2 * ContentColumn.Side));
-        return Math.Round(Math.Max(236,Math.Min(wide * (alone ? 0.414 : 0.338),view.Height * (alone ? 0.56 : 0.46))));
+        return Math.Round(Math.Max(236,Math.Min(ColumnWidth * (alone ? 0.414 : 0.338),view.Height * (alone ? 0.56 : 0.46))));
     }
     FrameworkElement Feature(GameEntry g,bool alone) {
         var host = new Grid { Height = FeatureHeight(alone) };
@@ -157,16 +168,13 @@ internal sealed partial class Shell {
         var plus = Icons.Draw("plus",28,P("AccentLine")); plus.HorizontalAlignment = HorizontalAlignment.Center; plus.VerticalAlignment = VerticalAlignment.Center;
         face.Children.Add(plus);
         Border edge;
-        var button = TileButton(T("addGames"),face,T("addGames"),Words(T("addGamesHint"),12.5,16,P("Faint")),AddGamesDialog,out edge);
+        var button = TileButton(T("addGames"),face,T("addGames"),Words(T("addTileHint"),12.5,16,P("Faint"),400,true),AddGamesDialog,out edge);
         tourTargets["add"] = button;
         return button;
     }
 
     FrameworkElement NoMatches() {
-        var clear = Btn(T("clearSearch"),delegate { search.Text = ""; },"Button","\uE711");
-        var add = Btn(T("addGames"),AddGamesDialog,"Ghost","\uE710");
-        var find = Btn(T("findGames"),FindGames,"Ghost","\uE721");
-        return EmptyState("\uE721",T("noMatches"),T("noMatchesHint"),clear,add,find);
+        return Nothing(T("noMatches"),T("noMatchesHint"),Btn(T("clearSearch"),delegate { search.Text = ""; }));
     }
     FrameworkElement EmptyLibrary() {
         var body = Page();
@@ -266,7 +274,8 @@ internal sealed partial class Shell {
     FrameworkElement CoverContent(GameEntry g,string kind,Art a) {
         var grid = new Grid();
         if (a.Wide != null) {
-            grid.Children.Add(new Image { Source = a.Wide, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+            if (kind == "hero") grid.Children.Add(new Scene { Source = a.Wide });
+            else grid.Children.Add(new Image { Source = a.Wide, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
         } else if (a.Logo != null) {
             var back = a.Backdrop ?? Tokens.Color(Tokens.Text("gradient.affiche.base"));
             var fill = new LinearGradientBrush { StartPoint = new Point(0,0), EndPoint = new Point(1,1) };
