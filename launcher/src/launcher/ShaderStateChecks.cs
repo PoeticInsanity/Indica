@@ -243,6 +243,7 @@ internal sealed partial class Shell {
         Action<GameEntry> during = null;
         var runs = new List<string>();
         bool stuck = false, mute = false;
+        string refusal = null;
         var ended = new System.Threading.ManualResetEvent(false);
         Precompile.AbortProbe = () => ended.Set();
         Precompile.ReadProbe = (console,progress) => 0;
@@ -258,6 +259,7 @@ internal sealed partial class Shell {
                 if (during != null) { var act = during; during = null; act(shell.warmGame); }
                 stopped = shell.warmSkip;
             }));
+            if (refusal != null) throw new Problem("warmupUnsupported",refusal);
             if (stuck) {
                 stuck = false;
                 bool killed = ended.WaitOne(20000); ended.Reset();
@@ -407,6 +409,13 @@ internal sealed partial class Shell {
             shell.DoShaders(b,ShaderAct.Resume);
             settle("after it");
             need(b.shaders == "ready" && shell.ShadersOf(b).Failure == null,"after an engine that gave no count: " + b.shaders);
+            foreach (string reason in new[]{ EngineStops[0][1],"another reason" }) {
+                b.shaders = "needed"; b.prepared = 0; made[b.path] = 0; refusal = reason;
+                shell.DoShaders(b,shell.ShadersOf(b).Offers(ShaderAct.Prepare) ? ShaderAct.Prepare : ShaderAct.Resume);
+                settle("an engine that refuses this PC");
+                need(shell.ShadersOf(b).Failure == (StopWords.Why(shell.locale,reason) ?? shell.T("warmupUnsupported",reason)),"an engine that refuses this PC: " + shell.ShadersOf(b).Failure);
+            }
+            refusal = null;
 
             File.WriteAllText(Path.Combine(home,"precompile.log"),"precompile done=72 total=72 failed=0");
             shell.Preloaded(a,DateTime.UtcNow.AddMinutes(-1));

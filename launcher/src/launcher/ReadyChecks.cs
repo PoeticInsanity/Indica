@@ -107,7 +107,7 @@ internal static class ReadyChecks {
             : l.T("missingImports",String.Join(", ",os.MissingImports.Take(ShownImports)) + (os.MissingImports.Count > ShownImports ? ", …" : ""));
         if (os.Supported == false || os.Unsupported)
             rows.Add(Row("preflight",Shell.GlyphOf(0xE7BA),l.T("checkPreflight"),l.T("preflightRefused"),CheckState.Fail,
-                (os.UnsupportedReason ?? l.T("adviceWindowsOld")) + (imports == null ? "" : "\n" + imports)));
+                (StopWords.Why(l,os.UnsupportedReason) ?? os.UnsupportedReason ?? l.T("adviceWindowsOld")) + (imports == null ? "" : "\n" + imports)));
         else if (imports != null)
             rows.Add(Row("preflight",Shell.GlyphOf(0xE7BA),l.T("checkPreflight"),l.T("importsMissing",os.MissingImports.Count),CheckState.Warn,imports));
         if (os.Hags == false && os.HagsSupported != false) rows.Add(Row("hags",Shell.GlyphOf(0xE7F4),l.T("checkHags"),l.T("hagsOff"),CheckState.Warn,l.T("adviceHags")));

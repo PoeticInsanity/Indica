@@ -73,6 +73,9 @@ internal static class PcGameChecks {
             var managed = CommitAdvice.Check(16 * G,20 * G,12 * G,new[]{@"?:\pagefile.sys"},other);
             Need(fixedFile.Value.Contains(figure) && managed.Value.Contains(figure) && other.T("commitGateBody",CommitAdvice.SessionGiB).Contains(figure),code + ": one figure for the memory");
             foreach (var c in ReadyChecks.Rows(Well(other))) Need(c.Label.Length > 0 && !c.Label.Contains("{") && !c.Value.Contains("{"),code + ": " + c.Key);
+            const string refused = "Windows 10 build 18363.1556 is below 19041, the first build the engine runs on: install the latest Windows updates.";
+            Func<string,string> advice = reason => One(With(other,f => f.Os = new EngineOs { Supported = false, UnsupportedReason = reason }),"preflight").Advice;
+            Need(advice(refused) == StopWords.Why(other,refused) && advice("a new reason") == "a new reason" && advice(null) == other.T("adviceWindowsOld"),code + ": the engine's refusal: " + advice(refused));
         }
         Console.WriteLine("readyChecks: one builder for this PC and the game, a fix only where one exists, the failing ones first, one figure for the memory");
     }

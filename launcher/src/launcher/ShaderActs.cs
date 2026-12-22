@@ -104,6 +104,13 @@ internal sealed partial class Shell {
         ShadersLog("Preparation of " + g.Title + ": nothing for " + StillNow() + " s, started again by the player");
         RefreshWarm(); UpdateWarm();
     }
+    string RunFailure(Exception e) {
+        var refused = e as Problem;
+        if (refused == null || refused.Message != "warmupUnsupported") return locale.Error(e);
+        string reason = (string)refused.Args[0];
+        ShadersLog("The engine cannot prepare shaders on this PC: " + reason);
+        return StopWords.Why(locale,reason) ?? locale.Error(e);
+    }
     void EndStuck() {
         if (warmGame == null || !warmSkip || warmAborted) return;
         if (!warmStopAt.HasValue) { warmStopAt = DateTime.UtcNow; return; }

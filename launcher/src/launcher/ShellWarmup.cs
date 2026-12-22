@@ -458,7 +458,7 @@ internal sealed partial class Shell {
                 WarmRetry.Finish(g,full);
                 Persist();
             }
-        } catch (Exception ex) { failure = locale.Error(ex); }
+        } catch (Exception ex) { failure = RunFailure(ex); }
         bool again = warmAgain == g;
         if (failure != null && (again || warmAborted)) {
             failure = null;
