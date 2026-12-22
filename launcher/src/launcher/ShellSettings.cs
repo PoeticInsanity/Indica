@@ -30,16 +30,16 @@ internal sealed partial class Shell {
         var list = (Panel)SideList(T("settings"),sections.Select(s => SectionIcons[s]).ToArray(),sections.Select(s => T("section_" + s)).ToArray(),
             settingsQuery.Length > 0 ? -1 : sections.IndexOf(section),i => {
                 bool asked = settingsQuery.Length > 0;
-                if (!asked && sections[i] == section) return;
+                int before = sections.IndexOf(section);
+                if (!asked && i == before) return;
                 if (!asked) scrollKept[place(section)] = scroll.VerticalOffset;
                 section = sections[i];
-                if (asked) settingsSearch.Text = ""; else sectionHost.Child = Section();
-                Motion.Come((FrameworkElement)sectionHost.Child,6,240);
+                if (asked) settingsSearch.Text = ""; else sectionHost.Turn(Section(),Rise(i - before),scroll);
                 BackTo(scroll,place(section));
             });
         settingsTabs = list;
         side.Children.Add(list);
-        sectionHost = new Border { Child = Section() };
+        sectionHost = new Swap { Child = Section() };
         var page = SideView(side,sectionHost,out scroll);
         scroll.ScrollChanged += delegate { if (scroll.IsLoaded && scroll.IsVisible && settingsQuery.Length == 0 && this.page == "settings") scrollKept[place(section)] = scroll.VerticalOffset; };
         if (settingsQuery.Length == 0) scroll.Loaded += delegate { BackTo(scroll,place(section)); };
@@ -49,7 +49,8 @@ internal sealed partial class Shell {
         };
         return page;
     }
-    Border sectionHost;
+    Swap sectionHost;
+    static Vector Rise(int way) { return new Vector(0,Math.Sign(way) * Tokens.Number("motion.rise")); }
     FrameworkElement Section() {
         if (settingsQuery.Length > 0 && page == "settings") return SearchView();
         var panel = new StackPanel();

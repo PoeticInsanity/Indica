@@ -15,14 +15,17 @@ using Forms = System.Windows.Forms;
 namespace Coroq {
 internal sealed partial class Shell {
     internal static readonly string[] GameTabs = {"overview","settings","performance","saves","mods"};
-    FrameworkElement detailsSwitch, tabBody;
+    sealed class GameTop { internal FrameworkElement Whole, Picture, Cover, Title, Play, Status; }
+    GameTop detailsHead;
+    FrameworkElement detailsSwitch, detailsAside, tabBody;
     FrameworkElement DetailsPage(GameEntry g) {
         if (Array.IndexOf(GameTabs,detailsTab) < 0) detailsTab = "overview";
         var page = new DockPanel { LastChildFill = true };
-        var head = GameHead(g,detailsTab != "overview");
-        DockPanel.SetDock(head,Dock.Top); page.Children.Add(head);
+        detailsHead = GameHead(g,detailsTab != "overview");
+        DockPanel.SetDock(detailsHead.Whole,Dock.Top); page.Children.Add(detailsHead.Whole);
+        detailsAside = detailsTab == "settings" ? SameInGame() : null;
         detailsSwitch = Tabs(T("gameView"),new[]{T("gameOverview"),T("gameSettings"),T("gameTabPerformance"),T("gameTabSaves"),T("gameTabMods")},
-            Array.IndexOf(GameTabs,detailsTab),i => OpenTab(g,GameTabs[i]),detailsTab == "settings" ? SameInGame() : null,GameMenuButton(g));
+            Array.IndexOf(GameTabs,detailsTab),i => OpenTab(g,GameTabs[i]),detailsAside,GameMenuButton(g));
         DockPanel.SetDock(detailsSwitch,Dock.Top); page.Children.Add(detailsSwitch);
         switch (detailsTab) {
             case "settings": tabBody = SettingsTab(g); break;
@@ -33,6 +36,44 @@ internal sealed partial class Shell {
         }
         page.Children.Add(tabBody);
         return page;
+    }
+    static List<RadioButton> Options(FrameworkElement strip) { return Below<RadioButton>(strip).OrderBy(r => ((Panel)VisualTreeHelper.GetParent(r)).Children.IndexOf(r)).ToList(); }
+    void TurnTab(FrameworkElement next,GameTop head,FrameworkElement strip,FrameworkElement body,int from,int to) {
+        bool held = from != to && stage.IsKeyboardFocusWithin;
+        var old = stage.Over(next);
+        bool built = head != null && detailsHead != head && next.IsAncestorOf(detailsSwitch);
+        var tabs = built ? Options(detailsSwitch) : null;
+        if (old != null && built) {
+            stage.UpdateLayout();
+            double turn = Math.Sign(to - from) * Tokens.Number("motion.turn"), drop = strip.TranslatePoint(new Point(),stage).Y - detailsSwitch.TranslatePoint(new Point(),stage).Y;
+            head.Whole.Opacity = strip.Opacity = 0;
+            if (Math.Abs(drop) < 1) drop = 0;
+            else {
+                Resize(head,detailsHead);
+                Motion.Settle(detailsSwitch,new Vector(0,drop));
+                stage.UpdateLayout();
+            }
+            var were = Options(strip);
+            if (from >= 0 && from < were.Count && to < tabs.Count) Marks.Carry(were[from],tabs[to],"Mark");
+            if (from == to) { Motion.Settle(tabBody,new Vector(0,drop)); stage.Rid(old); }
+            else {
+                Motion.Fade(detailsAside);
+                Motion.Arrive(tabBody,new Vector(turn,drop));
+                Motion.Leave(body,new Vector(-turn / 2,-drop));
+                Motion.After(Motion.Gone,delegate { stage.Rid(old); });
+            }
+            if (drop < 0) { var now = tabBody; Motion.Soon(delegate { Spring.Reach(now,-drop); }); }
+        } else if (old != null) stage.Rid(old);
+        if (held && built) FocusLater(tabs.Count > to ? tabs[to] : detailsSwitch);
+    }
+    static void Resize(GameTop from,GameTop to) {
+        double was = from.Picture.ActualHeight, now = to.Picture.ActualHeight;
+        to.Picture.Height = was;
+        Motion.Soon(delegate { Spring.Move(to.Picture,HeightProperty,was,now); });
+        Motion.After(Spring.Length("soft") + 60,delegate { to.Picture.BeginAnimation(HeightProperty,null); to.Picture.Height = to.Whole.Height; });
+        if (!Marks.Hand(from.Cover,to.Cover)) Motion.Fade(to.Cover);
+        Marks.Hand(from.Title,to.Title); Marks.Hand(from.Play,to.Play);
+        Motion.Fade(to.Status);
     }
     string TabKey(GameEntry g,string tab) { return "details|" + TitleKey(g) + "|" + tab; }
     FrameworkElement SameInGame() {
@@ -57,11 +98,11 @@ internal sealed partial class Shell {
         box.Children.Add(new Border { CornerRadius = Theme.Round(role), BorderBrush = P("GlassEdge"), BorderThickness = new Thickness(1), IsHitTestVisible = false });
         return box;
     }
-    FrameworkElement GameHead(GameEntry g,bool compact) {
+    GameTop GameHead(GameEntry g,bool compact) {
         double height = compact ? 108 : HeroHeight;
         var host = new Grid { Height = height };
         var picture = PagePicture(g,height);
-        host.Children.Add(picture);
+        host.Children.Add(new Loose { Child = picture });
         var row = new DockPanel { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0,0,0,compact ? 12 : 22) };
         bool small = !compact && view.Height < LowWindow;
         var cover = CoverBox(g,compact ? 45 : small ? 90 : 120,compact ? 60 : small ? 120 : 160,compact ? "thumb" : "control",!compact);
@@ -73,11 +114,12 @@ internal sealed partial class Shell {
         }
         var title = Headline(g.Title,compact ? 22 : small ? 34 : 42,compact ? 26 : small ? 38 : 46,P("Ink"));
         title.ToolTip = demo ? Demo.Folder(g.Title) : Path.GetDirectoryName(g.path);
-        var head = PlayHead(g,title,compact ? null : GameStatus(g),!compact);
+        var status = compact ? null : GameStatus(g);
+        var head = PlayHead(g,title,status,!compact);
         head.VerticalAlignment = compact ? VerticalAlignment.Center : VerticalAlignment.Bottom;
         row.Children.Add(head);
         host.Children.Add(new ContentColumn { Child = row });
-        return host;
+        return new GameTop { Whole = host, Picture = picture, Cover = cover, Title = title, Play = tourTargets["play"], Status = status };
     }
     Button GameMenuButton(GameEntry g) {
         var b = MoreButton(Tokens.Number("control.small"));

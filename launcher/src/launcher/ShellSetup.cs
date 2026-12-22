@@ -38,7 +38,6 @@ internal sealed partial class Shell {
     int setupStep, setupReached;
     string setupError, setupPicked;
     GameEntry setupGame;
-    FrameworkElement setupColumn;
     Button setupMain;
     bool setupTuned, setupFolders;
 
@@ -55,11 +54,11 @@ internal sealed partial class Shell {
         Go("setup");
     }
     void Step(int next) {
+        int before = setupStep;
         setupStep = Math.Max(0,Math.Min(SetupOrder.Length - 1,next)); setupReached = Math.Max(setupReached,setupStep);
         if (setupStep != SetupIndex("game")) setupError = null;
         if (setupStep >= SetupIndex("pc")) Guard(AdviseConsole);
-        RenderPage(false); RefreshRail();
-        Motion.Come(setupColumn,8,280);
+        RenderPage(true,content => stage.Turn(content,Rise(setupStep - before))); RefreshRail();
         if (setupMain != null) FocusLater(setupMain);
     }
     partial void SetupRail(Panel steps,Panel foot) {
@@ -114,7 +113,6 @@ internal sealed partial class Shell {
         ScrollFade.SetSoft(scroll,true);
         column.Children.Add(scroll);
         Grid.SetRow(foot,1); column.Children.Add(foot);
-        setupColumn = column;
         return new SetupFrame(SetupPicture(),column);
     }
     FrameworkElement SetupPicture() {

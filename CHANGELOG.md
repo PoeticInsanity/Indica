@@ -48,6 +48,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher:** Units, percentages, dates and keys are written in each language's own way (мс and ГГц in Russian, Strg
   in German), and a line no longer ends between a figure and its unit.
 - **Launcher:** Shorter pages: a state, a size or a name is said once in each place.
+- **Launcher:** Pages, the tabs of a game, the views of Performance, the pages of the settings and the steps of Setup pass
+  into one another in about a quarter of a second: the one that leaves fades, the next comes from the side where it
+  stands in the list, and the mark of the entry, the tab or the choice slides to its new place. On a game's page, the
+  picture, the cover, the title and the Play button take their new size with the header. Nothing moves when Windows'
+  animation effects are off.
 - **Upscaling and frame generation:** DLSS 5 loads its model on a thread of its own: the pictures go on meanwhile, and
   it takes over once it is whole (`COROQ_DLSS_NR_THREAD=0`). Where memory is calm, that is done in the loading or the
   menu before the world (`COROQ_DLSS_NR_AHEAD=0`). Before, the picture stood still for 0.1 to 0.3 s each time. With

@@ -211,7 +211,7 @@ internal sealed partial class Shell {
         scroll.ScrollChanged += delegate {
             double at = scroll.VerticalOffset;
             band.Opacity = Math.Max(0,Math.Min(1,(at - from) / 16));
-            if (onArt && page.IsLoaded) CaptionTone(at < from);
+            if (onArt && page.IsLoaded && page.IsHitTestVisible) CaptionTone(at < from);
         };
         return page;
     }
@@ -227,6 +227,7 @@ internal sealed partial class Shell {
             row.Children.Add(tab);
         }
         KeyboardNavigation.SetDirectionalNavigation(row,KeyboardNavigationMode.Cycle);
+        Marks.Follow(row,"Mark");
         var strip = new Border { BorderBrush = P("PaneEdge"), BorderThickness = new Thickness(0,0,0,1), Child = new ContentColumn { Child = new EndRow(row,end,keep) } };
         AutomationProperties.SetName(strip,name);
         return strip;
@@ -384,14 +385,14 @@ internal sealed partial class Shell {
         scene.Children.Add(CoverHost(g,"hero"));
         var c = pal["Page"]; var s = pal["Scrim"];
         Func<double,Color,Color> at = (alpha,tone) => Color.FromArgb((byte)Math.Round(255 * alpha),tone.R,tone.G,tone.B);
-        double band = Math.Min(0.5,72 / Math.Max(72,height));
         var top = new LinearGradientBrush { StartPoint = new Point(0.5,0), EndPoint = new Point(0.5,1) };
-        top.GradientStops.Add(new GradientStop(at(0.42,s),0)); top.GradientStops.Add(new GradientStop(at(0,s),band)); top.Freeze();
+        top.GradientStops.Add(new GradientStop(at(0.42,s),0)); top.GradientStops.Add(new GradientStop(at(0,s),1)); top.Freeze();
         var floor = new LinearGradientBrush { StartPoint = new Point(0.5,0), EndPoint = new Point(0.5,1) };
         floor.GradientStops.Add(new GradientStop(at(0,c),0.38)); floor.GradientStops.Add(new GradientStop(at(0.62,c),0.72)); floor.GradientStops.Add(new GradientStop(at(1,c),1)); floor.Freeze();
         var side = new LinearGradientBrush { StartPoint = new Point(0,0.5), EndPoint = new Point(1,0.5) };
         side.GradientStops.Add(new GradientStop(at(0.62,c),0)); side.GradientStops.Add(new GradientStop(at(0,c),0.58)); side.Freeze();
-        foreach (var shade in new Brush[]{ side, floor, top }) scene.Children.Add(new Border { Background = shade, IsHitTestVisible = false });
+        foreach (var shade in new Brush[]{ side, floor }) scene.Children.Add(new Border { Background = shade, IsHitTestVisible = false });
+        scene.Children.Add(new Border { Background = top, Height = Math.Min(height / 2,72), VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false });
         return scene;
     }
     FrameworkElement FaintMark(double height) {

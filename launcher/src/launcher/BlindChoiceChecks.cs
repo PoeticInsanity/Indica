@@ -70,7 +70,7 @@ internal sealed partial class Shell {
         var shell = ShellIn(home,new Preferences { onboarded = true, language = code });
         shell.page = "details"; shell.detailsTab = "performance";
         shell.perfGame = new GameEntry { title = "Stand-in" }; shell.perfRuns = runs.OrderByDescending(r => r.At).ToList();
-        shell.perfHost = new Decorator(); shell.perfBar = new Grid(); shell.perfWide = true;
+        shell.perfHost = new Swap(); shell.perfBar = new Grid(); shell.perfWide = true;
         shell.perfAt = new PerfPlace("runs");
         return shell;
     }

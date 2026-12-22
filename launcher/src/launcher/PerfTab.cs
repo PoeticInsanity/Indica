@@ -26,8 +26,10 @@ internal sealed partial class Shell {
     readonly Stack<PerfPlace> perfTrail = new Stack<PerfPlace>();
     PerfPlace perfAt;
     GameEntry perfGame;
-    Decorator perfHost;
+    Swap perfHost;
     Grid perfBar;
+    FrameworkElement perfPick;
+    StackPanel perfBody;
     List<BenchRecord> perfRuns;
     bool perfWide, perfLive;
 
@@ -46,7 +48,7 @@ internal sealed partial class Shell {
         bool live = views[0] == "live", home = perfAt == null || perfGame != g || perfTrail.Count == 0 && (live && !perfLive || Array.IndexOf(views,perfAt.View) < 0);
         perfGame = g; perfLive = live;
         if (home) { perfTrail.Clear(); perfAt = new PerfPlace(views[0]); }
-        var host = new Decorator();
+        var host = new Swap();
         perfHost = host;
         perfBar = new Grid { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0,0,0,20) };
         host.SizeChanged += delegate { if (perfHost == host && (host.ActualWidth >= PerfWideFrom) != perfWide) PerfDraw(); };
@@ -59,17 +61,19 @@ internal sealed partial class Shell {
         tab.PreviewMouseDown += (s,e) => { if (e.ChangedButton == MouseButton.XButton1 && perfTrail.Count > 0) { e.Handled = true; Guard(PerfBack); } };
         return tab;
     }
-    void PerfDraw() {
+    void PerfDraw(int way = 0) {
         var g = perfGame;
         if (perfHost == null || g == null) return;
         if (perfHost.ActualWidth > 0) perfWide = perfHost.ActualWidth >= PerfWideFrom;
         LeaveLive();
         perfCard = null;
         perfBar.Children.Clear();
-        if (perfAt.View == "blind") { perfHost.Child = BlindPage(perfAt.Folder,perfAt.Other); return; }
+        var pick = perfPick; var were = perfBody;
+        perfPick = null; perfBody = null;
+        if (perfAt.View == "blind") { PerfShow(BlindPage(perfAt.Folder,perfAt.Other),way,null,null); return; }
         blindTry = null;
-        var body = new StackPanel();
-        if (perfTrail.Count == 0) body.Children.Add(PerfSwitcher(g));
+        var body = perfBody = new StackPanel();
+        if (perfTrail.Count == 0) body.Children.Add(perfPick = PerfSwitcher(g));
         switch (perfAt.View) {
             case "live": LiveView(body); break;
             case "runs": RunsView(body,g); break;
@@ -79,7 +83,24 @@ internal sealed partial class Shell {
             case "settings": SettingsRunView(body,g,perfAt.Folder); break;
             default: SessionsView(body,g); break;
         }
-        perfHost.Child = TabView(TabKey(g,"performance") + "|" + perfAt.Key,body);
+        PerfShow(TabView(TabKey(g,"performance") + "|" + perfAt.Key,body),way,pick,were);
+    }
+    void PerfShow(FrameworkElement next,int way,FrameworkElement pick,Panel were) {
+        bool held = way != 0 && perfHost.IsKeyboardFocusWithin;
+        var side = new Vector(way * Tokens.Number("motion.turn"),0);
+        if (way == 0 || tour != null) perfHost.Child = next;
+        else if (pick == null || perfPick == null) perfHost.Turn(next,side);
+        else {
+            var old = perfHost.Over(next);
+            if (old != null) {
+                pick.Opacity = 0;
+                foreach (var part in were.Children.OfType<FrameworkElement>().Where(e => e != pick)) Motion.Leave(part,-side / 2);
+                foreach (var part in perfBody.Children.OfType<FrameworkElement>().Where(e => e != perfPick)) Motion.Arrive(part,side);
+                foreach (var end in ((Panel)perfPick).Children.OfType<FrameworkElement>().Skip(1)) Motion.Fade(end);
+                Motion.After(Motion.Gone,delegate { perfHost.Rid(old); });
+            }
+        }
+        if (held && perfPick != null) { var view = perfPick; Motion.Soon(delegate { var option = Below<RadioButton>(view).FirstOrDefault(r => r.IsChecked == true); if (option != null) option.Focus(); }); }
     }
     FrameworkElement PerfSwitcher(GameEntry g) {
         var views = PerfViews(g);
@@ -108,25 +129,26 @@ internal sealed partial class Shell {
     }
 
     void PerfSwitch(string view) {
+        var views = PerfViews(perfGame);
+        int way = Array.IndexOf(views,view) < Array.IndexOf(views,perfAt.View) ? -1 : 1;
         perfTrail.Clear(); perfAt = new PerfPlace(view);
-        PerfDraw(); PerfCame();
+        PerfDraw(way);
     }
     void PerfGo(string view,string folder = null,string other = null) {
         perfTrail.Push(perfAt); perfAt = new PerfPlace(view,folder,other);
-        PerfDraw(); PerfCame();
+        PerfDraw(1);
     }
     void PerfStay(string folder,string other) { perfAt = new PerfPlace(perfAt.View,folder,other); PerfDraw(); }
     void PerfBack() {
         if (perfTrail.Count == 0) return;
         perfAt = perfTrail.Pop();
-        PerfDraw(); PerfCame();
+        PerfDraw(-1);
     }
     bool PerfEscape() {
         if (page != "details" || detailsTab != "performance" || perfTrail.Count == 0) return false;
         PerfBack();
         return true;
     }
-    void PerfCame() { if (tour == null && perfHost.Child != null) Motion.Come((FrameworkElement)perfHost.Child,6,240); }
 
     void ShowRunning(GameEntry g) { perfTrail.Clear(); perfGame = g; perfAt = new PerfPlace("runs"); }
     void ShowRun(GameEntry g,string view,string folder) { perfRuns = null; OpenPerformance(g,view,folder); }

@@ -38,6 +38,7 @@ internal sealed partial class Shell {
         internal RowsNow Now;
         internal StackPanel List;
         internal ScrollViewer Scroll;
+        internal Swap Turned;
         internal ScrollViewer Help;
         internal Border Bar, Notice, Beside;
         internal Panel Pages;
@@ -69,8 +70,9 @@ internal sealed partial class Shell {
         if (narrow) Grid.SetRowSpan(side,2);
         root.Children.Add(side);
 
-        pane.List = new StackPanel { Margin = new Thickness(18,TabTop - 4,18,28) };
-        pane.Scroll = PageScroller(new ScrollViewer { Style = S("PageScroll"), Content = pane.List, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        pane.List = SettingsList();
+        pane.Turned = new Swap { Child = pane.List };
+        pane.Scroll = PageScroller(new ScrollViewer { Style = S("PageScroll"), Content = pane.Turned, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false, PanningMode = PanningMode.VerticalOnly });
         pane.Scroll.ScrollChanged += delegate { if (pane == mine && mine.Scroll.IsLoaded && mine.Scroll.IsVisible && settingsQuery.Length == 0) scrollKept[SettingsPlace(g)] = mine.Scroll.VerticalOffset; };
         pane.Bar = new Border { Visibility = Visibility.Collapsed };
@@ -141,12 +143,15 @@ internal sealed partial class Shell {
     void OpenSettingPage(string id) {
         bool asked = settingsQuery.Length > 0;
         if (!asked && id == settingPage) return;
+        int way = MenuMap.Pages.FindIndex(p => p.Id == id) - MenuMap.Pages.FindIndex(p => p.Id == settingPage);
         settingPage = id; settingPicked = null; LetKeyGo();
         if (asked) { settingsSearch.Text = ""; return; }
+        pane.List = SettingsList();
         ShowSettings();
+        pane.Turned.Turn(pane.List,Rise(way),pane.Scroll);
         BackTo(pane.Scroll,SettingsPlace(pane.Game));
-        Motion.Come(pane.List,6,240);
     }
+    static StackPanel SettingsList() { return new StackPanel { Margin = new Thickness(18,TabTop - 4,18,28) }; }
     string PageGuide { get { return GuidePath(Guides.MenuPages[MenuMap.Pages.FindIndex(p => p.Id == settingPage)]); } }
     void MarkPages() {
         string guide = PageGuide;

@@ -43,7 +43,8 @@ internal sealed partial class Shell : Window {
     }
     string page = "library", section = "general", query = "";
     GameEntry current;
-    Grid root, layout, stage, overlay;
+    Grid root, layout, overlay;
+    Swap stage;
     StackPanel toastHost;
     TextBox search;
     Size view = new Size(1280,800);
@@ -453,16 +454,31 @@ internal sealed partial class Shell : Window {
     UIElement Segmented(string name,string[] labels,int selected,Action<int> changed,bool enabled = true,string[] notes = null,bool wrap = true,string[] off = null) {
         var row = new SegmentRow { Wraps = wrap };
         string group = "seg" + Guid.NewGuid().ToString("N");
+        var left = Rect.Empty;
         for (int i = 0; i < labels.Length; i++) {
             int index = i;
             string note = notes != null && i < notes.Length ? notes[i] : null;
             var option = new RadioButton { Style = S("Segment"), Content = note != null ? (object)Noted(labels[i],note) : labels[i], GroupName = group, IsChecked = i == selected };
             if (note != null) AutomationProperties.SetName(option,labels[i] + ", " + note);
             if (i != selected) Unavailable(option,off,i);
-            option.Checked += delegate { Guard(delegate { changed(index); }); };
+            option.Unchecked += delegate { left = Marks.Place(option,"Face",root); };
+            option.Checked += delegate {
+                var was = left; left = Rect.Empty;
+                Guard(delegate { changed(index); });
+                Regrouped(name,row,index,was);
+            };
             row.Children.Add(option);
         }
+        Marks.Follow(row,"Face","Top");
         return SegmentFrame(name,row,enabled);
+    }
+    void Regrouped(string name,Panel old,int index,Rect was) {
+        if (was.IsEmpty || Motion.Calm || old.IsDescendantOf(root) && old.IsHitTestVisible) return;
+        root.UpdateLayout();
+        var again = Below<SegmentRow>(root).FirstOrDefault(r => r != old && r.IsHitTestVisible && r.Children.Count > index && NameOf((UIElement)r.Parent) == name);
+        if (again == null) return;
+        var now = (RadioButton)again.Children[index];
+        if (Math.Abs(Marks.Place(now,"Face",root).Top - was.Top) < 2) foreach (string part in new[]{"Face","Top"}) Marks.Slide(Marks.Part(now,part),e => root.TransformToVisual(e).TransformBounds(was));
     }
     UIElement Noted(string label,string note) {
         var row = new StackPanel { Orientation = Orientation.Horizontal };
@@ -666,7 +682,7 @@ internal sealed partial class Shell : Window {
         surface.Children.Add(Glows(dark ? "gradient.sky" : "gradient.skyLight"));
         surface.Children.Add(new Border { Width = 1, HorizontalAlignment = HorizontalAlignment.Left, Background = P("PaneEdge"), IsHitTestVisible = false });
         search = SearchField();
-        stage = new Grid(); surface.Children.Add(stage);
+        stage = new Swap(); surface.Children.Add(stage);
         layout.Children.Add(surface);
         railGlow = Glows(dark ? "gradient.rail" : "gradient.railLight"); railGlow.Width = RailWidth; railGlow.HorizontalAlignment = HorizontalAlignment.Left;
         railGlow.Visibility = windowGlass ? Visibility.Collapsed : Visibility.Visible;
@@ -738,6 +754,7 @@ internal sealed partial class Shell : Window {
         }
         var version = Words(T("railVersion",Product.Version),12.5,16,P("Faint")); version.Margin = new Thickness(12,12,12,0); foot.Children.Add(version);
         DockPanel.SetDock(foot,Dock.Bottom); rail.Children.Add(foot);
+        Marks.Follow(rail,"Face","Mark");
         if (railSetup) { rail.Children.Add(steps); return rail; }
         var head = new StackPanel { Margin = new Thickness(12,0,12,0) };
         NavItem(head,"library",Icons.Of("library-big"),T("library"),null);
@@ -834,9 +851,10 @@ internal sealed partial class Shell : Window {
         if (next != page) { settingsQuery = ""; searchGroups = null; }
         if (game != null) current = game;
         if (next == page && game == null) return;
+        double? before = RailAt(RailHere);
         page = next;
         if (layout != null && (railSetup || page == "details" && current != null && !navigation.ContainsKey(GameKey(current)))) RefreshRail();
-        string key = page == "details" && current != null && navigation.ContainsKey(GameKey(current)) ? GameKey(current) : page == "details" ? "library" : page;
+        string key = RailHere;
         navSetting = true;
         try {
             foreach (var pair in navigation) {
@@ -844,9 +862,16 @@ internal sealed partial class Shell : Window {
                 if (pair.Value.IsChecked != on) pair.Value.IsChecked = on;
             }
         } finally { navSetting = false; }
-        RenderPage(tour == null);
+        double rise = Tokens.Number("motion.rise");
+        double? here = RailAt(key);
+        RenderPage(tour == null,content => stage.Turn(content,new Vector(0,here < before ? -rise : rise)));
         UpdateStatus();
         if (page == "details") GameTourWhenReady();
+    }
+    string RailHere { get { return page != "details" ? page : current != null && navigation.ContainsKey(GameKey(current)) ? GameKey(current) : "library"; } }
+    double? RailAt(string key) {
+        RadioButton item;
+        return navigation.TryGetValue(key,out item) && layout != null && item.ActualHeight > 0 && item.IsDescendantOf(layout) ? item.TranslatePoint(new Point(),layout).Y : (double?)null;
     }
     TextBox SearchField() {
         var box = new TextBox { Style = S("Search"), Tag = T("searchShort"), Text = query, Width = 280 };
@@ -861,13 +886,21 @@ internal sealed partial class Shell : Window {
     readonly List<Tuple<string,Border,string>> coverHosts = new List<Tuple<string,Border,string>>();
     void OpenTab(GameEntry g,string tab) {
         bool same = page == "details" && current == g;
+        int from = Array.IndexOf(GameTabs,detailsTab), to = Array.IndexOf(GameTabs,tab);
         detailsTab = tab;
         if (!same) { Go("details",g); return; }
-        RenderPage(false);
-        if (tour == null) Motion.Come(tabBody,6,240);
+        var head = detailsHead; var strip = detailsSwitch; var body = tabBody;
+        RenderPage(tour == null,content => TurnTab(content,head,strip,body,from,to));
+    }
+    Action<FrameworkElement> Resumed() {
+        var head = detailsHead; var strip = detailsSwitch;
+        int at = Array.IndexOf(GameTabs,detailsTab);
+        if (page != "details" || head == null || stage.Child == null || !head.Whole.IsDescendantOf(stage.Child) || head.Picture.ActualHeight == head.Whole.ActualHeight) return null;
+        return content => TurnTab(content,head,strip,null,at,at);
     }
     Action pageFit;
-    void RenderPage(bool animate) {
+    void RenderPage(bool animate,Action<FrameworkElement> show = null) {
+        if (!animate) show = tour == null ? Resumed() : null;
         pageBleeds = captionArt = false; pageFit = null; pageSays.Clear(); tileSays.Clear(); kept.Clear();
         coverHosts.Clear(); tintSlots.Clear();
         pageScroll = null; LeaveSettings();
@@ -884,11 +917,11 @@ internal sealed partial class Shell : Window {
             }
             if (FailProbe != null && FailProbe("page:" + page)) throw new InvalidOperationException("self-test: the page " + page + " fails");
         } catch (Exception ex) { content = PageFailed("page " + page,ex); }
-        stage.Children.Clear(); stage.Children.Add(content);
-        stage.Margin = new Thickness(0,pageBleeds ? 0 : TopBarHeight,0,0);
+        double under = pageBleeds ? 0 : TopBarHeight;
+        if (show != null && stage.Margin.Top == under) show(content); else stage.Child = content;
+        stage.Margin = new Thickness(0,under,0,0);
         CaptionTone(captionArt);
         if (railSetup != (page == "setup")) RefreshRail();
-        if (animate) Motion.Come(content,6,280);
     }
     void Keys(object sender,KeyEventArgs e) {
         if (escaping) return;

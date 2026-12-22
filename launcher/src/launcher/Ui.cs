@@ -8,6 +8,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
+using System.Windows.Threading;
 
 namespace Coroq {
 internal sealed class Palette {
@@ -113,6 +114,52 @@ internal static class Motion {
         }
     }
     static IEasingFunction Ease { get { return new CubicEase { EasingMode = EasingMode.EaseOut }; } }
+    [ThreadStatic] static List<Action> soon;
+    internal static void Soon(Action act) {
+        if (soon != null) { soon.Add(act); return; }
+        soon = new List<Action>{ act };
+        Dispatcher.CurrentDispatcher.BeginInvoke(new Action(delegate { var all = soon; soon = null; foreach (var one in all) one(); }),DispatcherPriority.Loaded);
+    }
+    internal static void After(double ms,Action act) {
+        var wait = new DispatcherTimer(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(ms) };
+        wait.Tick += delegate { wait.Stop(); act(); };
+        wait.Start();
+    }
+    internal static void Fade(FrameworkElement e,bool now = false) {
+        if (Calm || e == null) return;
+        double full = (double)e.GetAnimationBaseValue(UIElement.OpacityProperty);
+        e.BeginAnimation(UIElement.OpacityProperty,new DoubleAnimation(0,TimeSpan.Zero));
+        double wait = now ? 0 : Tokens.Number("motion.wait");
+        var show = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
+        show.KeyFrames.Add(new DiscreteDoubleKeyFrame(0,KeyTime.FromTimeSpan(TimeSpan.Zero)));
+        show.KeyFrames.Add(new DiscreteDoubleKeyFrame(0,KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(wait))));
+        show.KeyFrames.Add(new EasingDoubleKeyFrame(full,KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(wait + Tokens.Number("motion.arrive"))),Ease));
+        Soon(delegate { e.BeginAnimation(UIElement.OpacityProperty,show); });
+    }
+    internal static void Arrive(FrameworkElement e,Vector from) {
+        if (Calm) return;
+        Fade(e);
+        Settle(e,from);
+    }
+    internal static void Settle(FrameworkElement e,Vector from) {
+        if (Calm) return;
+        var shift = new TranslateTransform(from.X,from.Y);
+        e.RenderTransform = shift;
+        Soon(delegate { Spring.Move(shift,TranslateTransform.XProperty,from.X,0); Spring.Move(shift,TranslateTransform.YProperty,from.Y,0); });
+        After(Spring.Length("soft") + 60,delegate { if (e.RenderTransform == shift) e.ClearValue(UIElement.RenderTransformProperty); });
+    }
+    internal static double Gone { get { return Tokens.Number("motion.leave") + 30; } }
+    internal static void Leave(FrameworkElement e,Vector to) {
+        var drift = new TranslateTransform();
+        var all = new TransformGroup();
+        if (e.RenderTransform != null) all.Children.Add(e.RenderTransform);
+        all.Children.Add(drift);
+        e.RenderTransform = all;
+        Soon(delegate {
+            e.BeginAnimation(UIElement.OpacityProperty,new DoubleAnimation(0,TimeSpan.FromMilliseconds(Tokens.Number("motion.leave"))));
+            Spring.Move(drift,TranslateTransform.XProperty,0,to.X); Spring.Move(drift,TranslateTransform.YProperty,0,to.Y);
+        });
+    }
     internal static void To(IAnimatable target,DependencyProperty property,double to,int ms,int delay = 0) {
         if (Calm) { target.BeginAnimation(property,null); ((DependencyObject)target).SetValue(property,to); return; }
         var a = new DoubleAnimation(to,TimeSpan.FromMilliseconds(ms)) { EasingFunction = Ease, BeginTime = TimeSpan.FromMilliseconds(delay) };

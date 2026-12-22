@@ -52,6 +52,7 @@ internal sealed partial class Shell {
         }
         KeyboardNavigation.SetDirectionalNavigation(list,KeyboardNavigationMode.Contained);
         KeyboardNavigation.SetTabNavigation(list,KeyboardNavigationMode.Once);
+        Marks.Follow(list,"Face","Mark");
         AutomationProperties.SetName(list,name);
         return list;
     }

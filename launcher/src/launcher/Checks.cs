@@ -5386,6 +5386,9 @@ internal static class Checks {
             case "playGate":
                 Shell.PlayGateChecks(home);
                 break;
+            case "kitPassing":
+                Shell.KitPassingChecks(home);
+                break;
             case "kitLayers":
                 Shell.KitLayerChecks(home);
                 break;
