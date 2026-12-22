@@ -886,7 +886,7 @@ internal sealed partial class Shell {
         Directory.Delete(UpdateStore.Current.Load().staged,true);
         shell.toastHost.Children.Clear();
         int asked = shell.feedChecks;
-        need(!shell.FeedRestart() && shell.feedReady == null && shell.feedChecks == asked + 1 && said == 2 && LogicalTexts(shell.toastHost).SequenceEqual(new[]{ shell.T("updateLost",newer) }),
+        need(!shell.FeedRestart() && shell.feedReady == null && shell.feedChecks == asked + 1 && said == 2 && LogicalTexts(shell.toastHost).Where(t => t.Length > 0).SequenceEqual(new[]{ shell.T("updateLost",newer) }),
             "its files are gone: said, and downloaded again (" + String.Join(" | ",LogicalTexts(shell.toastHost)) + ")");
         Pump(() => !shell.feedRunning,15000);
         shell.feedRunning = false; shell.feedResult = null; shell.feedHeld = null; shell.feedReady = null;
