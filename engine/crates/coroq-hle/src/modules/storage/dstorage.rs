@@ -3119,7 +3119,7 @@ mod scheduling_tests {
         for _ in 0..6 {
             push(&mut lanes, 1, 1024);
         }
-        let mut start = |lanes: &mut Lanes, frame| lanes.start_at(false, frame, || 0);
+        let start = |lanes: &mut Lanes, frame| lanes.start_at(false, frame, || 0);
         let first = start(&mut lanes, Some(7)).unwrap();
         let _second = start(&mut lanes, Some(7)).unwrap();
         assert!(start(&mut lanes, Some(7)).is_none(), "two compressed reads while the frame simulates");
@@ -3186,7 +3186,7 @@ mod scheduling_tests {
         for _ in 0..4 {
             push(&mut lanes, 1, 32);
         }
-        let mut start = |lanes: &mut Lanes| lanes.start_at(false, Some(1), || 0).map(|job| job.lane);
+        let start = |lanes: &mut Lanes| lanes.start_at(false, Some(1), || 0).map(|job| job.lane);
         assert!(start(&mut lanes).is_some() && start(&mut lanes).is_some());
         assert_eq!(start(&mut lanes), None);
         assert_eq!(status.state().result(0, || 5), E_PENDING);

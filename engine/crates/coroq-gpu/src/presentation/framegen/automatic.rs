@@ -346,14 +346,3 @@ pub fn report_of(on: bool, asked: bool, m: &Machine) -> Report {
 pub fn report() -> Report {
     report_of(on(), dlssfg::requested(), &machine())
 }
-
-#[cfg(test)]
-pub(super) fn kept<T>(f: impl FnOnce() -> T) -> T {
-    let setting = SETTING.load(Relaxed);
-    let was = std::mem::replace(&mut *machine(), Machine::new());
-    let out = f();
-    SETTING.store(setting, Relaxed);
-    *machine() = was;
-    HOLDING.store(machine().suspended(), Relaxed);
-    out
-}

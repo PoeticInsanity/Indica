@@ -30,7 +30,7 @@ impl<const N: usize> Spread<N> {
         self.shards.iter().map(|s| s.0[k].load(Relaxed)).sum()
     }
 
-    #[cfg_attr(not(any(test, feature = "diagnostics")), allow(dead_code))]
+    #[cfg(feature = "diagnostics")]
     pub(crate) fn take(&self, k: usize) -> u64 {
         self.shards.iter().map(|s| s.0[k].swap(0, Relaxed)).sum()
     }

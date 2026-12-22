@@ -124,24 +124,3 @@ pub(in crate::submission) fn boundary(frame: u64) {
         }
     }
 }
-
-#[cfg(test)]
-pub(super) fn check_stream(draws: u64, stand: bool) {
-    let rows = drain(&mut ROWS.lock().unwrap_or_else(|e| e.into_inner()));
-    let calls = |cause: Cause| rows[cause as usize].calls;
-    assert_eq!(calls(Cause::Stage), draws);
-    assert_eq!(calls(Cause::Standing) + calls(Cause::Build), draws);
-    assert!(calls(Cause::Standing) > 0 && calls(Cause::Build) > 0);
-    assert!(calls(Cause::Translate) > 0);
-    assert_eq!(calls(Cause::Reused) != 0, stand);
-    assert!(rows[bucket(false, false, false)].calls > 0);
-    assert!(rows[bucket(false, false, true)].calls > 0);
-    assert_eq!(
-        rows[Cause::Reused as usize..]
-            .iter()
-            .map(|s| s.calls)
-            .sum::<u64>(),
-        draws
-    );
-    println!("record census (calls/ms/mean ns){}", summary(rows));
-}

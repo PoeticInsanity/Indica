@@ -73,11 +73,6 @@ impl BlockBits {
         }
     }
 
-    #[cfg(test)]
-    pub(crate) fn len(&self) -> usize {
-        self.count
-    }
-
     fn leaf(&self, block: usize) -> Option<&Leaf> {
         if block >= LIMIT {
             return None;
@@ -188,16 +183,6 @@ impl BlockBits {
         });
     }
 
-    #[cfg(test)]
-    pub(crate) fn first_in(&self, first: usize, last: usize) -> Option<usize> {
-        let mut found = None;
-        self.visit(first, last, |base, bits| {
-            found = Some(base + bits.trailing_zeros() as usize);
-            true
-        });
-        found
-    }
-
     pub(crate) fn take_span(
         &mut self,
         first: usize,
@@ -233,16 +218,6 @@ impl BlockBits {
         }
         self.count -= taken;
         taken
-    }
-
-    #[cfg(test)]
-    pub(crate) fn nodes(&self) -> (usize, usize) {
-        let mut nodes = (0, 0);
-        for directory in self.root.iter().flat_map(|root| root.iter().flatten()) {
-            nodes.0 += 1;
-            nodes.1 += directory.iter().flatten().count();
-        }
-        nodes
     }
 }
 
@@ -335,22 +310,6 @@ impl BlockSet {
 
     pub(crate) fn clear_span(&mut self, first: usize, last: usize) -> usize {
         self.take_span(first, last, |_| {})
-    }
-
-    #[cfg(test)]
-    pub(crate) fn len(&self) -> usize {
-        match self {
-            Self::Tree(set) => set.len(),
-            Self::Bits(bits) => bits.len(),
-        }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn first_in(&self, first: usize, last: usize) -> Option<usize> {
-        match self {
-            Self::Tree(set) => set.range(first..last).next().copied(),
-            Self::Bits(bits) => bits.first_in(first, last),
-        }
     }
 }
 

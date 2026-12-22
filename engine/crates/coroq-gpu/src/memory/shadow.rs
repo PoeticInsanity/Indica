@@ -4308,15 +4308,6 @@ fn mirrored(start: u64, len: u64) -> Option<Shadow> {
     Some(shadow)
 }
 
-#[cfg(test)]
-pub(super) fn test_copy(start: u64, len: u64, shared: bool) -> Shadow {
-    if shared {
-        mirrored(start, len).unwrap()
-    } else {
-        Shadow::owned_copy(start, len, true).unwrap()
-    }
-}
-
 #[track_caller]
 fn missed<M: std::ops::Deref<Target = BufferTable>>(
     table: M,

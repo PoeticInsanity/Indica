@@ -146,18 +146,6 @@ pub(crate) fn dedicated_back(bytes: u64) {
     TOTAL.remove(bytes);
 }
 
-#[cfg(test)]
-pub(super) fn account() -> [u64; 6] {
-    [
-        FALLBACKS.load(Relaxed),
-        FALLBACK_BYTES.load(Relaxed),
-        DEDICATED.live.load(Relaxed),
-        DEDICATED.peak.load(Relaxed),
-        TOTAL.live.load(Relaxed),
-        TOTAL.peak.load(Relaxed),
-    ]
-}
-
 pub(super) fn sample() {
     if !crate::memory::census::on() {
         return;

@@ -215,11 +215,6 @@ impl Detached {
     pub(crate) fn host(&self) -> &crate::host::HostList {
         &self.host
     }
-
-    #[cfg(test)]
-    pub(crate) fn for_test(host: crate::host::HostList) -> Detached {
-        Detached { host: Box::new(host), _uploads: Vec::new(), _state: None }
-    }
 }
 
 struct Idle(Box<crate::host::HostList>, u64, u64);
@@ -366,11 +361,6 @@ fn idle_list() -> Option<Box<crate::host::HostList>> {
         IDLE_INDIRECT_BYTES.store(idle.indirect, std::sync::atomic::Ordering::Relaxed);
     }
     Some(list)
-}
-
-#[cfg(test)]
-pub(crate) fn fresh_for_test() -> crate::host::HostList {
-    *fresh_list().expect("open graphics list")
 }
 
 fn fresh_list() -> Option<Box<crate::host::HostList>> {

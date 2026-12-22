@@ -19,6 +19,7 @@ impl Stage {
     pub const ALL: [Stage; 7] =
         [Stage::Loading, Stage::WarmUp, Stage::Asked, Stage::Measure, Stage::Ended, Stage::Generated, Stage::Incomplete];
 
+    #[cfg(feature = "overlay-shot")]
     pub const fn word(self) -> &'static str {
         match self {
             Stage::Loading => "loading",
@@ -31,6 +32,7 @@ impl Stage {
         }
     }
 
+    #[cfg(feature = "overlay-shot")]
     pub fn of_word(word: &str) -> Option<Stage> {
         Stage::ALL.into_iter().find(|stage| stage.word() == word)
     }

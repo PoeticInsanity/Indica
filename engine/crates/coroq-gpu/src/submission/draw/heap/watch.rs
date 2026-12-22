@@ -82,14 +82,6 @@ impl Index {
         }
     }
 
-    #[cfg(test)]
-    pub(super) fn with_limit(limit: usize) -> Self {
-        Self {
-            limit,
-            ..Self::new()
-        }
-    }
-
     fn capacity_bytes(&self) -> usize {
         self.by_page.capacity() * size_of::<(u64, FastSet<Watch>)>()
             + (self.capacity + self.scratch.capacity()) * size_of::<Watch>()

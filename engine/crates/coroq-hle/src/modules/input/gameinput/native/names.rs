@@ -175,13 +175,3 @@ pub(crate) const PRESSURE: &[&str] = &[
     "VEH_CAR_ACCELERATE",
     "VEH_BOAT_ACCELERATE",
 ];
-
-#[cfg(test)]
-pub(crate) fn all() -> impl Iterator<Item = &'static str> {
-    ANCHORS
-        .iter()
-        .map(|(_, n)| *n)
-        .chain(LEFT_STICK.iter().map(|(n, _, _)| *n))
-        .chain(RIGHT_STICK.iter().map(|(n, _, _)| *n))
-        .chain(PRESSURE.iter().copied())
-}

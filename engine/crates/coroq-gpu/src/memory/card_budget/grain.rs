@@ -40,11 +40,6 @@ pub(crate) fn small_grain() -> bool {
     })
 }
 
-#[cfg(test)]
-pub(crate) fn grain_unset_on_budget(budget: u64) -> bool {
-    rules::cap_on(rules::GRAIN_DEFAULT, budget)
-}
-
 pub(crate) extern "C" fn waste_bound(held: u64, live: u64, block: u64) -> i32 {
     let ok = rules::waste_ok(held, live, block);
     if !ok {

@@ -1300,21 +1300,6 @@ impl Built {
         self.fills.let_room_go();
     }
 
-    #[cfg(test)]
-    fn owe(&mut self) {
-        self.shaped = self.shaped.wrapping_add(1);
-        self.owing.clear();
-        self.owing.resize(self.words.len().div_ceil(64), 0);
-        self.owed = 0;
-        for &e in &self.entries {
-            if e & OWED != 0 {
-                let k = (e & crate::submission::tablefill::INDEX) as usize;
-                self.owing[k / 64] |= 1 << (k % 64);
-                self.owed += 1;
-            }
-        }
-    }
-
     fn owes(&self, k: u32) -> bool {
         self.owing.get(k as usize / 64).is_some_and(|w| w & 1 << (k % 64) != 0)
     }

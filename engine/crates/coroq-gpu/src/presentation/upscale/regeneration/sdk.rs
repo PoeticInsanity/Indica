@@ -214,28 +214,3 @@ pub(super) fn evaluate(
     };
     dispatch(&d.header)
 }
-
-#[cfg(test)]
-pub(super) fn simulated(header: &Header, reset: bool) -> u32 {
-    unsafe {
-        let d = &*std::ptr::from_ref(header).cast::<Dispatch>();
-        assert_eq!(d.header.kind, 0x50041);
-        assert_eq!(d.flags, 2 | u32::from(reset));
-        assert_eq!(d.scale, [1.0; 3]);
-        assert!(!d.list.is_null());
-        assert_eq!(d.depth.description.format, 28);
-        assert_eq!(d.motion.description.format, 4);
-        let mut link = d.header.next;
-        for kind in [0x50044, 0x50045] {
-            assert!(!link.is_null());
-            let s = &*link.cast::<Signal>();
-            assert_eq!(s.header.kind, kind);
-            assert_eq!(s.input.state, ffx::STATE_COMPUTE_READ);
-            assert_eq!(s.output.state, ffx::STATE_UNORDERED_ACCESS);
-            assert_ne!(s.input.resource, s.output.resource);
-            link = s.header.next;
-        }
-        assert!(link.is_null());
-    }
-    ffx::OK
-}

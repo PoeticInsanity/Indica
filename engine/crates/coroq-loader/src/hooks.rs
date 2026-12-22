@@ -39,8 +39,3 @@ fn kill_instruction(code: &[u8]) -> bool {
     code.strip_prefix(&STORE[..])
         .is_some_and(|rest| rest.starts_with(&[0xCC]) || rest.starts_with(&[0x31, 0xC0, 0xCC]))
 }
-
-#[cfg(test)]
-pub(crate) fn note_kills_at(base: usize) {
-    KILLS_IN.store(base, Ordering::Release);
-}

@@ -9,8 +9,6 @@ use windows::Win32::Graphics::Direct3D12::ID3D12Device;
 use super::{Kernel, KernelLayout, compile_kernel};
 
 pub(super) const LIMIT_BITS: u32 = 0x5015_02F9;
-#[cfg(test)]
-pub(super) const NAN32: u32 = 0x7FC0_0000;
 
 fn requested() -> bool {
     requested_by(std::env::var("COROQ_RT_SAFE_INPUTS").ok().as_deref())

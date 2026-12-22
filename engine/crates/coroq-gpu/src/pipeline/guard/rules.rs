@@ -9,7 +9,8 @@ pub(crate) const AMD: u32 = 0x1002;
 
 pub(crate) const AMD_WORKERS: usize = 8;
 
-pub(crate) const STALL_MS: u64 = 120_000;
+#[cfg(not(test))]
+const STALL_MS: u64 = 120_000;
 
 pub(crate) const COMPILER_MODULE: &str = "amdxc64.dll";
 
@@ -138,11 +139,6 @@ impl List {
     }
 }
 
-#[cfg(test)]
-pub(crate) fn workers(wanted: usize, vendor: u32, capped: bool) -> usize {
-    if capped && vendor == AMD { wanted.min(AMD_WORKERS) } else { wanted }
-}
-
 pub(crate) fn capped(wanted: usize, cap: Option<usize>) -> usize {
     cap.map_or(wanted, |cap| wanted.min(cap))
 }
@@ -186,11 +182,6 @@ pub(crate) fn amd_arch(device: u32) -> AmdArch {
 pub(crate) struct DriverVersion(pub(crate) u64);
 
 impl DriverVersion {
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub(crate) const fn of(a: u16, b: u16, c: u16, d: u16) -> DriverVersion {
-        DriverVersion(((a as u64) << 48) | ((b as u64) << 32) | ((c as u64) << 16) | d as u64)
-    }
-
     pub(crate) fn dotted(self) -> String {
         let v = self.0;
         format!("{}.{}.{}.{}", v >> 48, (v >> 32) & 0xFFFF, (v >> 16) & 0xFFFF, v & 0xFFFF)
@@ -261,11 +252,12 @@ pub(crate) fn card_cap(vendor: u32, device: u32, driver: Option<DriverVersion>, 
     }
 }
 
-#[cfg_attr(not(any(test, feature = "diagnostics")), allow(dead_code))]
+#[cfg(feature = "diagnostics")]
 pub(crate) fn fault_at(value: Option<&str>) -> Option<u64> {
     value?.trim().parse().ok().filter(|&n| n >= 1)
 }
 
+#[cfg(not(test))]
 pub(crate) fn stuck(ms: u64) -> bool {
     ms >= STALL_MS
 }

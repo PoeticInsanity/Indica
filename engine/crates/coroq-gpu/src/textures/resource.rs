@@ -2275,14 +2275,6 @@ impl HostTexture {
         HostTexture::of_bytes(texture, desc, layout, bytes)
     }
 
-    #[cfg(test)]
-    pub(crate) fn for_test(
-        texture: windows::Win32::Graphics::Direct3D12::ID3D12Resource,
-    ) -> HostTexture {
-        let desc = unsafe { texture.GetDesc() };
-        HostTexture::of_bytes(texture, desc, crate::submission::barriers::LAYOUT_COMMON, 0)
-    }
-
     fn of_bytes(
         texture: windows::Win32::Graphics::Direct3D12::ID3D12Resource,
         desc: windows::Win32::Graphics::Direct3D12::D3D12_RESOURCE_DESC,
@@ -4111,21 +4103,6 @@ static RESOURCE_FUNCTIONS: Table<32> = {
     f[14] = heap_properties as *const ();
     Table(f)
 };
-
-#[cfg(test)]
-impl Twin {
-    pub(crate) fn for_test(colour: std::sync::Arc<HostTexture>) -> Twin {
-        let twin = Twin {
-            plane: std::sync::OnceLock::new(),
-            plane_desc: None,
-            through: None,
-            colour,
-            views: TwinViews::default(),
-        };
-        TWINS[0].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        twin
-    }
-}
 
 #[cfg(test)]
 mod anchor_tests {

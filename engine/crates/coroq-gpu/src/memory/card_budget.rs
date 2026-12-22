@@ -42,8 +42,6 @@ pub(crate) use gate::{
 };
 use grain::GRAIN_ON;
 pub(crate) use grain::{GRAIN_BLOCKS, small_grain, waste_bound};
-#[cfg(test)]
-pub(crate) use grain::grain_unset_on_budget;
 use levels::{LEVELS_ON, TIERS_ON};
 pub(crate) use levels::{Kind, Level, level_of, levels_on, tiers_on};
 pub(crate) use rules::{

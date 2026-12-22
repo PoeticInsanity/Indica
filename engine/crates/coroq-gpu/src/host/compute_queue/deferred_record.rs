@@ -545,11 +545,6 @@ impl Stream {
         }
     }
 
-    #[cfg(test)]
-    pub(super) fn sensitive(&self) -> bool {
-        self.sensitive.load(std::sync::atomic::Ordering::Relaxed)
-    }
-
     pub(super) fn capture(self: &Arc<Self>, make: impl FnOnce(&mut Chunk) -> Command) -> bool {
         let mut front = self.front();
         if front.mode != Mode::Capturing || front.native > 0 {
@@ -766,11 +761,6 @@ impl Stream {
             }
             _ => false,
         }
-    }
-
-    #[cfg(test)]
-    pub(super) fn fail_next_close(&self) {
-        self.fail_next.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 
     pub(super) fn failed(&self) -> bool {

@@ -9,8 +9,6 @@ unsafe extern "C" {
     fn mi_is_in_heap_region(p: *const c_void) -> bool;
     fn mi_collect(force: bool);
     fn mi_option_set_default(option: i32, value: c_long);
-    #[cfg(test)]
-    fn mi_option_get(option: i32) -> c_long;
     fn mi_process_info(
         elapsed_msecs: *mut usize,
         user_msecs: *mut usize,

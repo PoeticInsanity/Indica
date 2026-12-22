@@ -414,7 +414,7 @@ fn with_keys(pad: PadState, keys: &PadState) -> PadState {
     }
 }
 
-#[cfg(any(test, feature = "diagnostics"))]
+#[cfg(feature = "diagnostics")]
 const RECORD_KEYS: [u8; 2] = [0x76, 0x77];
 
 #[cfg(feature = "diagnostics")]

@@ -64,11 +64,6 @@ pub(crate) fn daylight(sin_height: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
-#[cfg(test)]
-pub(crate) fn share_at(t: TitleTime) -> f32 {
-    daylight(sun_height(t))
-}
-
 pub(crate) fn smoothed(previous: Option<(f32, f64)>, target: f32, now: f64) -> f32 {
     if !target.is_finite() {
         return previous.map_or(1.0, |(value, _)| value);

@@ -282,19 +282,6 @@ fn lower(a: u64, b: u64) -> u64 {
     }
 }
 
-#[cfg(test)]
-fn limits(
-    mode: Option<Mode>,
-    automatic: bool,
-    third: bool,
-    dedicated: u64,
-    process: u64,
-    asked: u64,
-) -> (Mode, u64, u64) {
-    let p = parts(mode, automatic, third, dedicated, process, asked);
-    (p.mode, lower(p.launch, p.rule), p.cap)
-}
-
 fn effective(target: u64, pool: u64) -> u64 {
     if target > 0 && target < pool {
         target

@@ -151,11 +151,6 @@ impl Pending {
         &self.key
     }
 
-    #[cfg(test)]
-    pub(crate) fn is_live(&self) -> bool {
-        self.live
-    }
-
     pub(super) fn available(&self) -> bool {
         matches!(self.made.get(), Some(Some(_))) || self.retried.get().is_some() || self.resident()
     }
@@ -1249,17 +1244,6 @@ fn share_pending(p: Pending) -> (Arc<Pending>, bool) {
         ahead::note(&new);
     }
     (p, inserted)
-}
-
-#[cfg(test)]
-pub(super) fn shared_where(key: &str) -> (bool, bool) {
-    let has = |map: &Mutex<Option<HashMap<String, Arc<Pending>>>>| {
-        map.lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .as_ref()
-            .is_some_and(|m| m.contains_key(key))
-    };
-    (has(&SHARED), has(&LIVE))
 }
 
 pub(super) fn live_form(base: &Pending, shaders: Vec<Arc<Shader>>, out: u8) -> Arc<Pending> {

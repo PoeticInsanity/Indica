@@ -32,27 +32,10 @@ unsafe extern "C" {
         strict: i32,
         compiler: *const c_void,
     ) -> HRESULT;
-    #[cfg(test)]
-    fn coroq_amd_compiler_read(
-        code: u32,
-        count: u32,
-        access: usize,
-        address: usize,
-        at: *const c_void,
-        compiler: *const c_void,
-    ) -> i32;
 }
 
 unsafe extern "system" {
     fn coroq_guard_fault_for_test(
-        this: *mut c_void,
-        desc: *const c_void,
-        riid: *const GUID,
-        out: *mut *mut c_void,
-    ) -> HRESULT;
-
-    #[cfg(test)]
-    fn coroq_guard_execute_fault_for_test(
         this: *mut c_void,
         desc: *const c_void,
         riid: *const GUID,
@@ -257,6 +240,7 @@ fn compiler_worker(name: Option<&str>) -> bool {
     })
 }
 
+#[cfg(not(test))]
 fn compiler_identity(driver: String, strict: bool, translator: &[u8; 32]) -> String {
     if strict {
         format!("{driver}-{}", blake3::Hash::from_bytes(*translator).to_hex())
@@ -773,9 +757,6 @@ pub(crate) fn is_rdna3(vendor: u32, device: u32) -> bool {
 pub(crate) fn is_rdna4(vendor: u32, device: u32) -> bool {
     vendor == rules::AMD && rules::amd_arch(device) == rules::AmdArch::Rdna4
 }
-
-#[cfg(test)]
-pub(crate) use rules::{AMD, AMD_WORKERS};
 
 #[cfg(test)]
 thread_local! {

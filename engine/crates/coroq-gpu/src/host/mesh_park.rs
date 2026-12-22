@@ -71,14 +71,6 @@ pub(super) fn bound_again() {
     COUNTS[1].fetch_add(1, Ordering::Relaxed);
 }
 
-#[cfg(test)]
-pub(crate) fn counts() -> [u64; 2] {
-    [
-        COUNTS[0].load(Ordering::Relaxed),
-        COUNTS[1].load(Ordering::Relaxed),
-    ]
-}
-
 struct Made {
     device: ID3D12Device,
     park: Option<(ID3D12RootSignature, ID3D12PipelineState)>,

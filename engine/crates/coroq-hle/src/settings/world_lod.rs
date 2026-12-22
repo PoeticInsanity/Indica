@@ -84,12 +84,6 @@ fn yielded_bits(full: u32) -> u32 {
     (if marked_writes() { mark(v) } else { v }).to_bits()
 }
 
-#[cfg(test)]
-pub(super) fn held() -> Option<f32> {
-    let bits = HELD.load(Ordering::Relaxed);
-    (bits != 0).then(|| f32::from_bits(bits))
-}
-
 pub(super) fn keep() {
     let full = HELD.load(Ordering::Relaxed);
     if full == 0 {

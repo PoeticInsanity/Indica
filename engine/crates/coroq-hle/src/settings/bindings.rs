@@ -597,11 +597,6 @@ impl Bindings {
     }
 
     #[cfg(test)]
-    pub(crate) fn action_with(at: impl Fn(u16) -> u8) -> Self {
-        Bindings::of_layout(&ACTION, at)
-    }
-
-    #[cfg(test)]
     pub(crate) fn of_context_with(context: Context, at: impl Fn(u16) -> u8) -> Self {
         Bindings::of_context_given(context, true, at)
     }

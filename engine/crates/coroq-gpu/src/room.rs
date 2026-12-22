@@ -63,9 +63,4 @@ impl<T> Room<T> {
             kept.push(v);
         }
     }
-
-    #[cfg(test)]
-    fn kept(&self) -> usize {
-        self.kept.lock().unwrap_or_else(|e| e.into_inner()).len()
-    }
 }

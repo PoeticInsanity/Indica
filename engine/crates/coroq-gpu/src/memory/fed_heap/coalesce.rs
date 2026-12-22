@@ -335,59 +335,6 @@ pub(super) unsafe fn send_ahead(
     credit.submit(move |_| upload.fill(replay, len));
 }
 
-#[cfg(test)]
-pub(crate) fn queue_picture(
-    upload: &windows::Win32::Graphics::Direct3D12::ID3D12Resource,
-    pixels: &[u8],
-) {
-    use crate::host::ahead;
-    let mut kept = Kept::new();
-    for (row, bytes) in pixels.chunks(256).enumerate() {
-        kept.keep((row * 256) as u64, bytes.len()).copy_from_slice(bytes);
-    }
-    let len = kept.plan_packed(None);
-    assert_eq!(len as usize, pixels.len());
-    let mut ptr = std::ptr::null_mut();
-    unsafe { upload.Map(0, None, Some(&mut ptr)) }.unwrap();
-    let piece = Piece { buffer: upload.clone(), data: ptr.cast(), offset: 0, arena: None };
-    let mut queued = Vec::new();
-    let credit = ahead::try_reserve().expect("a credit");
-    unsafe { send_ahead(credit, &mut kept, 0, piece, len, &mut queued) };
-    ahead::observe(ahead::Observe::Read);
-    unsafe { upload.Unmap(0, None) };
-    assert_eq!(queued.len(), 1);
-    assert_eq!(queued[0].len, len);
-}
-
-#[cfg(test)]
-pub(crate) fn check_queued_upload() {
-    use crate::host::ahead;
-    use crate::memory::host_pools::Pool;
-    let mut guest = vec![0x51u8; 8192];
-    let start = guest.as_ptr() as usize;
-    let mut kept = Kept::new();
-    kept.keep(0, 4096).fill(0xa6);
-    kept.keep(4112, 4080).fill(0x35);
-    let len = kept.plan_packed(Some(Holes { start, most: HOLE_MOST, cards_own: &[] }));
-    assert_eq!(len, guest.len() as u64);
-    let (buffer, data) = crate::host::host().unwrap().upload_buffer(Pool::Diagnostics, len).unwrap();
-    let piece = Piece { buffer, offset: 0, data, arena: None };
-    let (release, wait) = std::sync::mpsc::channel();
-    ahead::try_reserve().expect("a credit").submit(move |_| wait.recv().unwrap());
-    let mut queued = Vec::new();
-    let credit = ahead::try_reserve().expect("a credit");
-    unsafe { send_ahead(credit, &mut kept, start, piece, len, &mut queued) };
-    guest.fill(0xee);
-    release.send(()).unwrap();
-    ahead::observe(ahead::Observe::Read);
-    assert_eq!(queued.len(), 1);
-    assert_eq!(queued[0].len, len);
-    let sent = unsafe { std::slice::from_raw_parts(data, len as usize) };
-    assert_eq!(&sent[..4096], &[0xa6; 4096]);
-    assert_eq!(&sent[4096..4112], &[0x51; 16]);
-    assert_eq!(&sent[4112..], &[0x35; 4080]);
-}
-
 struct Upload(Piece);
 
 unsafe impl Send for Upload {}

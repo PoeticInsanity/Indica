@@ -135,11 +135,6 @@ impl FrameGate {
             s = self.moved.wait_timeout(s, left).unwrap_or_else(|e| e.into_inner()).0;
         }
     }
-
-    #[cfg(test)]
-    fn passed(&self, frame: u64) -> bool {
-        self.lock().passed >= frame.saturating_add(1)
-    }
 }
 
 impl Turn<'_> {

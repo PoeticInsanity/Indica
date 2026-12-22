@@ -153,9 +153,6 @@ pub(crate) fn counts() -> Counts {
     }
 }
 
-#[cfg(test)]
-pub(crate) static COUNTING: Mutex<()> = Mutex::new(());
-
 pub(crate) struct Since(Mutex<Counts>);
 
 impl Since {

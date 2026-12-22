@@ -129,8 +129,3 @@ pub(crate) fn release_hashes<'a, T>(hashes: impl IntoIterator<Item = &'a str>, v
     let _held = if on() { lock(&stripes(hashes)) } else { None };
     crate::host::release_warm_pipeline(value);
 }
-
-#[cfg(test)]
-pub(crate) fn counts() -> (u64, u64) {
-    (HELD.load(Relaxed), WAITED.load(Relaxed))
-}

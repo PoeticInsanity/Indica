@@ -96,8 +96,3 @@ pub(crate) fn reset_due() {
         retire::left();
     }
 }
-
-#[cfg(test)]
-pub(super) fn waiting(kind: usize) -> usize {
-    due()[kind].len()
-}

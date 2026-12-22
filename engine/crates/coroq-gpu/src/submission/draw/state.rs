@@ -45,11 +45,6 @@ impl State {
         self.effects = crate::pipeline::screen_effects::in_force();
     }
 
-    #[cfg(test)]
-    pub(crate) fn bound_for_test(&self) -> This {
-        self.pipeline as This
-    }
-
     fn form_of(&self, pipeline: This) -> usize {
         if self.effects == 0 {
             pipeline as usize

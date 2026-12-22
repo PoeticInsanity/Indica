@@ -790,15 +790,6 @@ impl HostHeap {
         (end != 0 && gpu != 0 && start + at < end).then(|| (gpu + at, start + at, end - start - at))
     }
 
-    #[cfg(test)]
-    pub(crate) fn show_heap_view_for_test(&self, gpu: u64, start: u64, len: u64) {
-        use std::sync::atomic::Ordering::Release;
-        let (range, _) = &self.heap_view;
-        self.heap_view_gpu.store(gpu, Release);
-        range[0].store(start, Release);
-        range[1].store(start + len, Release);
-    }
-
     pub(crate) fn note_constants(&self, index: u32, gpu: u64, address: u64, size: u32) {
         use std::sync::atomic::Ordering::Relaxed;
         if let Some(place) = index.checked_sub(self.dynamic_base).and_then(|k| self.constant_places.get(k as usize)) {

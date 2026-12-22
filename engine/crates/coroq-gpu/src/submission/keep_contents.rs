@@ -219,11 +219,6 @@ pub(crate) fn hold(barrier: &mut TextureBarrier) {
     barrier.flags &= !FLAG_DISCARD;
 }
 
-#[cfg(test)]
-fn keeps(barrier: &TextureBarrier) -> bool {
-    barrier.layout[0] != LAYOUT_UNDEFINED && barrier.layout[1] != LAYOUT_UNDEFINED && barrier.flags & FLAG_DISCARD == 0
-}
-
 pub(crate) fn entries(
     list: &crate::host::HostList,
     textures: &mut [TextureBarrier],

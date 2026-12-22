@@ -125,11 +125,6 @@ impl<J> Jobs<J> {
         more
     }
 
-    #[cfg(test)]
-    pub fn in_flight(&self) -> usize {
-        lock(&self.state).in_flight
-    }
-
     pub fn idle(&self) -> bool {
         lock(&self.state).in_flight == 0
     }
@@ -257,10 +252,5 @@ impl Pool {
                 self.wake.notify_one();
             }
         }
-    }
-
-    #[cfg(test)]
-    pub fn threads(&self) -> usize {
-        self.started.get().copied().unwrap_or(0)
     }
 }

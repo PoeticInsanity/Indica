@@ -470,11 +470,6 @@ impl<T> Recording<T> {
         }
     }
 
-    #[cfg(test)]
-    pub(crate) fn touched_sensitive(&self) -> bool {
-        self.stream.as_ref().is_some_and(|s| s.sensitive())
-    }
-
     pub(super) fn capture(&self, make: impl FnOnce(&mut Chunk) -> Command) -> bool {
         self.pending_into_stream();
         let (work, unchanged) = (&self.work, &self.unchanged);
@@ -671,13 +666,6 @@ impl Recording<ID3D12GraphicsCommandList> {
         }
     }
 
-    #[cfg(test)]
-    pub(in crate::host) fn fail_next_close(&self) {
-        if let Some(stream) = &self.stream {
-            stream.fail_next_close();
-        }
-    }
-
     pub(in crate::host) fn deferred_close_failed(&self) -> bool {
         self.stream.as_ref().is_some_and(|s| s.failed())
     }
@@ -708,18 +696,6 @@ impl Recording<ID3D12GraphicsCommandList> {
                 }
             }
         }
-    }
-
-    #[cfg(test)]
-    #[track_caller]
-    pub(crate) fn compute(&self, issue: impl Fn(&ID3D12GraphicsCommandList)) {
-        self.record(false, issue);
-    }
-
-    #[cfg(test)]
-    #[track_caller]
-    pub(crate) fn dispatch(&self, issue: impl Fn(&ID3D12GraphicsCommandList)) {
-        self.record(true, issue);
     }
 
     #[track_caller]

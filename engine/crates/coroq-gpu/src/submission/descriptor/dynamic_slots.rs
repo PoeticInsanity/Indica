@@ -20,7 +20,7 @@ impl<R> Parked<R> for Mutex<Option<R>> {
 static PEAK: AtomicU32 = AtomicU32::new(0);
 static PEAK_EIGHTH: AtomicU32 = AtomicU32::new(0);
 
-#[cfg(any(test, feature = "diagnostics"))]
+#[cfg(feature = "diagnostics")]
 pub(crate) fn peak() -> u32 {
     PEAK.load(Relaxed)
 }

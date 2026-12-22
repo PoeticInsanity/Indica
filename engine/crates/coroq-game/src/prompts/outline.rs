@@ -265,14 +265,6 @@ impl Bounds {
     pub(crate) fn larger_side(self) -> f64 {
         self.width().max(self.height())
     }
-
-    #[cfg(test)]
-    pub(crate) fn holds(self, other: Self, slack: f64) -> bool {
-        other.left >= self.left - slack
-            && other.top >= self.top - slack
-            && other.right <= self.right + slack
-            && other.bottom <= self.bottom + slack
-    }
 }
 
 pub(crate) fn inside(points: &[Pt], p: Pt) -> bool {

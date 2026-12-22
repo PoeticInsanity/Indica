@@ -1523,7 +1523,7 @@ pub(crate) fn probe_dark(level: u8) -> bool {
     level < 8
 }
 
-#[cfg(any(feature = "diagnostics", test))]
+#[cfg(feature = "diagnostics")]
 pub(super) fn probe_peak(bytes: &[u8], stride: usize) -> Option<u8> {
     bytes
         .chunks_exact(stride)

@@ -162,22 +162,6 @@ thread_local! {
     static TEST_PROGRAMS_LIVE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
-#[cfg(test)]
-pub(super) fn with_live_rows<R>(rows: [bool; 2], f: impl FnOnce() -> R) -> R {
-    let was = TEST_LIVE.replace(Some(rows));
-    let out = f();
-    TEST_LIVE.set(was);
-    out
-}
-
-#[cfg(test)]
-pub(super) fn with_live_programs<R>(on: bool, f: impl FnOnce() -> R) -> R {
-    let was = TEST_PROGRAMS_LIVE.replace(Some(on));
-    let out = f();
-    TEST_PROGRAMS_LIVE.set(was);
-    out
-}
-
 pub(super) fn live_row(at: usize) -> bool {
     match SCREEN_EFFECTS.get(at) {
         Some((_, Effect::Camera(state))) => {

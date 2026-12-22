@@ -125,13 +125,6 @@ pub(crate) struct Table {
 }
 
 impl Table {
-    #[cfg(test)]
-    pub(crate) fn of(&self, button: Action) -> &[u16] {
-        self.buttons
-            .iter()
-            .find(|(b, _)| *b == button)
-            .map_or(&[], |(_, v)| v.as_slice())
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

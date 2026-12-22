@@ -101,11 +101,6 @@ const SUBMISSIONS: usize = CLASSES + 4;
 
 static LEFT_OUT_EVER: AtomicU64 = AtomicU64::new(0);
 
-#[cfg(test)]
-pub(crate) fn left_out_ever() -> u64 {
-    LEFT_OUT_EVER.load(Relaxed)
-}
-
 pub(crate) fn record(census: Census, left_out: u64) {
     if !census_on() {
         return;

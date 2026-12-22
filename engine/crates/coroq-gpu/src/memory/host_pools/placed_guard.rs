@@ -12,8 +12,6 @@ static REMOVED: AtomicU64 = AtomicU64::new(0);
 
 pub(crate) struct Outcome {
     pub kept: usize,
-    #[cfg(test)]
-    pub removed: usize,
     pub result: Option<windows::core::Result<()>>,
 }
 
@@ -90,8 +88,6 @@ fn set_with(
     });
     Outcome {
         kept: objects.len(),
-        #[cfg(test)]
-        removed,
         result,
     }
 }

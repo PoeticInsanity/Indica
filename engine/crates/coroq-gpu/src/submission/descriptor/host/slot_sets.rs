@@ -83,7 +83,7 @@ impl SlotBits {
         out
     }
 
-    #[cfg(any(feature = "diagnostics", test))]
+    #[cfg(feature = "diagnostics")]
     pub(super) fn count(&self) -> usize {
         self.words
             .iter()
@@ -118,7 +118,7 @@ impl ChangeBits {
         }
     }
 
-    #[cfg(any(feature = "diagnostics", test))]
+    #[cfg(feature = "diagnostics")]
     pub(super) fn contains(&self, index: u32) -> bool {
         self.slots.contains(index)
     }
@@ -233,7 +233,7 @@ impl BufferSets {
         }
     }
 
-    #[cfg(any(feature = "diagnostics", test))]
+    #[cfg(feature = "diagnostics")]
     pub(super) fn count(&self) -> usize {
         match self {
             BufferSets::Bits { buffers, .. } => buffers.count(),
@@ -250,7 +250,7 @@ impl BufferSets {
         }
     }
 
-    #[cfg(any(feature = "diagnostics", test))]
+    #[cfg(feature = "diagnostics")]
     pub(super) fn is_written(&self, index: u32) -> bool {
         match self {
             BufferSets::Bits { changed, .. } => changed.contains(index),

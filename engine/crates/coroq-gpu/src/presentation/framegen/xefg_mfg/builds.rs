@@ -19,11 +19,6 @@ impl Site {
             .map_or(first, |i| i + 1);
         first..last
     }
-
-    #[cfg(test)]
-    pub(super) fn end(&self) -> u32 {
-        self.rva + self.original.len() as u32
-    }
 }
 
 #[derive(Debug)]

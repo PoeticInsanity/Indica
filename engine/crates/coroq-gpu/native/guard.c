@@ -13,8 +13,8 @@ typedef struct coroq_fault {
 
 typedef HRESULT(STDMETHODCALLTYPE *coroq_create)(void *self, const void *desc, const GUID *riid, void **out);
 
-int coroq_amd_compiler_read(DWORD code, DWORD count, ULONG_PTR access, ULONG_PTR address, const void *at,
-                               const void *compiler) {
+static int coroq_amd_compiler_read(DWORD code, DWORD count, ULONG_PTR access, ULONG_PTR address, const void *at,
+                                   const void *compiler) {
     MEMORY_BASIC_INFORMATION memory;
     int near_null = (access == 0 || access == 1) && address < 0x10000;
     int indexed_null_write = access == 1 && address == 0x2000000c;
@@ -127,10 +127,4 @@ HRESULT STDMETHODCALLTYPE coroq_guard_fault_for_test(void *self, const void *des
     (void)riid;
     (void)out;
     return (HRESULT)(*(volatile LONG *)(ULONG_PTR)0x10);
-}
-
-HRESULT STDMETHODCALLTYPE coroq_guard_execute_fault_for_test(void *self, const void *desc, const GUID *riid,
-                                                                void **out) {
-    coroq_create jump = (coroq_create)(ULONG_PTR)0x22;
-    return jump(self, desc, riid, out);
 }

@@ -325,16 +325,6 @@ impl Timeline {
     }
 }
 
-#[cfg(test)]
-pub(super) fn replay(text: &str) -> impl FnMut(u64) -> Option<PadState> {
-    let start = Instant::now();
-    let mut timeline = Timeline::new(start, settle(parse(text).unwrap(), Duration::ZERO));
-    move |us| {
-        timeline.advance(start + Duration::from_micros(us), || 0);
-        (!timeline.unplugged).then(|| timeline.over(PadState::default()))
-    }
-}
-
 impl Source for ScriptedPad {
     fn pad(&mut self, slot: usize) -> Option<PadState> {
         let host = self.host.pad(slot);

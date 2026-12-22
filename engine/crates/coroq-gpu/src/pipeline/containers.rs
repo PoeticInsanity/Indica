@@ -236,11 +236,6 @@ pub(super) struct Resolution {
 }
 
 impl Resolution {
-    #[cfg(test)]
-    pub(super) fn work(&self) -> (u64, u64, u64) {
-        (self.interns, self.hashes, self.created)
-    }
-
     pub(super) fn merge(&mut self, other: Self) {
         self.descriptions += other.descriptions;
         self.references += other.references;

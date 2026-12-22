@@ -373,13 +373,6 @@ fn drops_go_apart_unless_zero() {
     assert!(!apart_asked(Some("0")));
 }
 
-#[cfg(test)]
-pub(crate) fn test_submissions(started: u64, finished: u64) {
-    STARTED.store(started, Ordering::Release);
-    FINISHED.store(finished, Ordering::Release);
-    bury(finished);
-}
-
 pub(super) static DROP_COUNTS: [std::sync::atomic::AtomicU64; 3] = [const { std::sync::atomic::AtomicU64::new(0) }; 3];
 
 #[cfg(feature = "diagnostics")]

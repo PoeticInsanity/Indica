@@ -413,14 +413,3 @@ pub(crate) fn second(fps: f64, draws_per_frame: f64, seconds: f64) {
         );
     }
 }
-
-#[cfg(test)]
-pub(super) fn seconds_kept<T>(f: impl FnOnce() -> T) -> T {
-    super::segment::kept(|| {
-        let none = Rate { minute: VecDeque::new(), frames: 0.0, seconds: 0.0, counted: 0, stable: None, presents: 0 };
-        let was = std::mem::replace(&mut *rate(), none);
-        let out = f();
-        *rate() = was;
-        out
-    })
-}

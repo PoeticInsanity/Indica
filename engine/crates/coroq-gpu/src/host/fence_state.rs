@@ -72,11 +72,6 @@ pub(super) fn lost() -> bool {
     LOST.load(Ordering::Acquire)
 }
 
-#[cfg(test)]
-pub(super) fn reach(device: &ID3D12Device, fence: &ID3D12Fence, value: u64) -> Reach {
-    standing(completed(device, fence), value)
-}
-
 fn standing(done: Option<u64>, value: u64) -> Reach {
     match done {
         None => Reach::Lost,

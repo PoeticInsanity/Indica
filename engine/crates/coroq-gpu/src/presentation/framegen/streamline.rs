@@ -1964,12 +1964,6 @@ fn latency_line() {
 }
 
 #[cfg(test)]
-pub(super) fn test_motion(f: &dlssfg::Handed) -> ([[f32; 4]; 4], [[f32; 4]; 4], bool) {
-    let c = constants(f);
-    (c.clip_to_earlier_clip, c.earlier_clip_to_clip, c.reset == abi::TRUE)
-}
-
-#[cfg(test)]
 mod ngx_cache_tests {
     use super::{check_ngx_path, support_remedy};
     use std::io::ErrorKind::{Interrupted, NotFound, PermissionDenied};

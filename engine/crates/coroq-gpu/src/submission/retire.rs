@@ -330,28 +330,3 @@ fn wait_while_held() {
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
 }
-
-#[cfg(test)]
-pub(crate) fn hold(held: bool) {
-    HELD.store(held, std::sync::atomic::Ordering::Release);
-    if !held {
-        wake();
-    }
-}
-
-#[cfg(test)]
-pub(crate) fn settle() {
-    let began = Instant::now();
-    while PENDING.load(SeqCst) != 0 {
-        assert!(
-            began.elapsed() < std::time::Duration::from_secs(20),
-            "the retire thread did not finish its work"
-        );
-        std::thread::sleep(std::time::Duration::from_millis(1));
-    }
-}
-
-#[cfg(test)]
-pub(crate) fn fell_back_count() -> u64 {
-    FELL_BACK.load(Relaxed)
-}

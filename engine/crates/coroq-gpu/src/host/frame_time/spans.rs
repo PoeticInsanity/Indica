@@ -181,11 +181,6 @@ impl FrameLedger {
             false
         });
     }
-
-    #[cfg(test)]
-    fn len(&self) -> usize {
-        self.waiting.len()
-    }
 }
 
 pub(crate) const HALF: Duration = Duration::from_millis(500);

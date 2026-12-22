@@ -166,9 +166,3 @@ pub(in crate::modules) fn apply(thread: HANDLE, given: i32, set: impl FnOnce() -
     DEFERRED.fetch_add(1, Relaxed);
     1
 }
-
-#[cfg(test)]
-pub(super) fn test_session() -> std::sync::MutexGuard<'static, ()> {
-    static SESSION: Mutex<()> = Mutex::new(());
-    SESSION.lock().unwrap_or_else(|e| e.into_inner())
-}

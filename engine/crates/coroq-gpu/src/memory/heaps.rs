@@ -591,19 +591,6 @@ use fresh::fresh_back;
 pub(crate) use fresh::{committed_small, copy_slab_kept, copy_slab_reserved, fresh_buffer, fresh_line, slab_sweep};
 pub(crate) use slabs::Producer as CopyProducer;
 
-#[cfg(test)]
-pub(crate) fn live_piece_bytes_for_test(fresh: bool) -> u64 {
-    if fresh {
-        return fresh::live_card_bytes_for_test();
-    }
-    pools()[Kind::Card as usize]
-        .heaps
-        .iter()
-        .flatten()
-        .map(|h| h.size - h.free_bytes)
-        .sum()
-}
-
 #[repr(C)]
 struct Piece {
     methods: &'static Methods,
@@ -637,12 +624,6 @@ pub(crate) fn is_piece(object: &ID3D12Object) -> bool {
     let mut size = 0u32;
     let result = unsafe { object.GetPrivateData(&KEY, &mut size, None) };
     size != 0 && (result.is_ok() || result.is_err_and(|e| e.code() == windows::Win32::Graphics::Dxgi::DXGI_ERROR_MORE_DATA))
-}
-
-#[cfg(test)]
-pub(crate) fn mark_piece_for_test(buffer: &ID3D12Resource) {
-    let byte = 1u8;
-    unsafe { buffer.SetPrivateData(&KEY, 1, Some((&raw const byte).cast())) }.expect("private data");
 }
 
 #[cfg(test)]

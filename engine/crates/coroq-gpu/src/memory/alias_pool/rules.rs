@@ -87,11 +87,6 @@ pub(crate) fn may_share(a: &Member, b: Option<&Member>) -> Result<(), Refusal> {
     judge_by(keepers(), read_rule(), a, b)
 }
 
-#[cfg(test)]
-fn judge(keepers: Keepers, a: &Member, b: Option<&Member>) -> Result<(), Refusal> {
-    judge_by(keepers, false, a, b)
-}
-
 fn judge_by(keepers: Keepers, read: bool, a: &Member, b: Option<&Member>) -> Result<(), Refusal> {
     judge_with(keepers, read, copy_other_layout(), a, b)
 }

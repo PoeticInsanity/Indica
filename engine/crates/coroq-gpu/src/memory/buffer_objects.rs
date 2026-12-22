@@ -445,11 +445,6 @@ pub(crate) fn sent_pieces(object: &Object, bytes: u64) {
     check::now(object);
 }
 
-#[cfg(test)]
-pub(crate) fn closes_told() -> u64 {
-    EVER[CLOSES].load(Relaxed)
-}
-
 pub(crate) fn directory_declared() {
     add(DIRECTORY, 1);
 }

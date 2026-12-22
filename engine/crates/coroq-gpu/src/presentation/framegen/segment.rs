@@ -137,13 +137,3 @@ fn stats_of(s: &Segment) -> Option<Stats> {
         average: s.frames / s.seconds.max(1e-3),
     })
 }
-
-#[cfg(test)]
-pub(super) fn kept<T>(f: impl FnOnce() -> T) -> T {
-    static ONE: Mutex<()> = Mutex::new(());
-    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
-    let was = SEGMENT.lock().unwrap_or_else(|e| e.into_inner()).take();
-    let out = f();
-    *SEGMENT.lock().unwrap_or_else(|e| e.into_inner()) = was;
-    out
-}

@@ -200,11 +200,6 @@ fn fresh_bound(held: u64, live: u64, size: u64) -> bool {
     held + size <= live + live / 4 + (64 << 20)
 }
 
-#[cfg(test)]
-pub(super) fn live_card_bytes_for_test() -> u64 {
-    FRESH_BYTES[fresh_slot(Kind::Card).unwrap()][1].load(Ordering::Relaxed)
-}
-
 fn fresh_fits(cut: Option<u64>, len: u64, size: u64) -> Option<u64> {
     cut.filter(|&cut| cut + len <= size)
 }

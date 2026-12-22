@@ -41,7 +41,7 @@ impl Selection {
         }
     }
 
-    #[cfg(any(feature = "diagnostics", test))]
+    #[cfg(feature = "diagnostics")]
     pub(super) fn sweep(&mut self, swept: Vec<u32>) {
         let named = self.slots.len();
         for slot in swept {
@@ -93,17 +93,6 @@ impl<T> Picks<T> {
             }
         }
         Some(candidates.len())
-    }
-
-    #[cfg(test)]
-    pub(super) fn select(
-        &mut self,
-        written: &[u32],
-        changes: Option<Vec<Watch>>,
-        entries: Option<Vec<u32>>,
-        heap_slots: impl FnOnce() -> Vec<u32>,
-    ) -> Selection {
-        self.select_pass(written, changes, entries, heap_slots, true)
     }
 
     pub(super) fn select_pass(

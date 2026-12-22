@@ -132,11 +132,6 @@ fn tsc() -> u64 {
     }
 }
 
-#[cfg(test)]
-pub(crate) fn thread_cycles() -> u64 {
-    thread_reading().expect("thread cycle count").cycles
-}
-
 fn thread_reading() -> Option<busy::ThreadReading> {
     use windows_sys::Win32::System::Threading::{GetCurrentThread, GetCurrentThreadId};
     #[link(name = "kernel32")]
@@ -150,15 +145,6 @@ fn thread_reading() -> Option<busy::ThreadReading> {
     let tsc = tsc();
     let thread = unsafe { GetCurrentThreadId() };
     Some(busy::ThreadReading { thread, cycles, tsc, at: std::time::Instant::now(), spun: SPUN.with(Cell::get) })
-}
-
-#[cfg(test)]
-pub(crate) fn cpu_timer() -> impl FnOnce() -> u32 {
-    let start = thread_reading().expect("thread cycles");
-    move || {
-        let end = thread_reading().expect("thread cycles");
-        busy::cpu_us(&start, &end).expect("consistent clocks on the same thread")
-    }
 }
 
 #[cfg(test)]

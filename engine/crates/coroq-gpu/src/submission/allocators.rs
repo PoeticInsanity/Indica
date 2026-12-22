@@ -73,13 +73,6 @@ impl Lease {
         let (pooled, id) = (Arc::clone(&self.pooled), self.id);
         move || end_recording(&mut lock_state(&pooled), id)
     }
-
-    #[cfg(test)]
-    pub(crate) fn recording_probe(&self) -> Arc<dyn Fn() -> bool + Send + Sync> {
-        let pooled = Arc::downgrade(&self.pooled);
-        let id = self.id;
-        Arc::new(move || pooled.upgrade().is_some_and(|p| lock_state(&p).recording == Some(id)))
-    }
 }
 
 impl Drop for Lease {

@@ -171,8 +171,3 @@ pub(super) fn at_removal() {
         ),
     }
 }
-
-#[cfg(test)]
-pub(super) fn sample_for_test() -> String {
-    sample()
-}

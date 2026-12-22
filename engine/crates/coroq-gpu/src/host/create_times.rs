@@ -75,11 +75,6 @@ const FIELDS: usize = 6;
 
 static COUNTS: [[[AtomicU64; FIELDS]; THREADS]; KINDS] = [const { [const { [const { AtomicU64::new(0) }; FIELDS] }; THREADS] }; KINDS];
 
-#[cfg(test)]
-pub(crate) fn calls(kind: Kind, thread: Thread) -> u64 {
-    COUNTS[kind as usize][thread as usize][0].load(Relaxed)
-}
-
 pub(crate) fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| super::frame_time::split_enabled(std::env::var_os("COROQ_CARD_WAIT_SPLIT").as_deref()))

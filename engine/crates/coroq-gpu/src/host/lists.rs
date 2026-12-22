@@ -656,16 +656,6 @@ impl HostList {
         touched::mark(&self.touched, bits);
     }
 
-    #[cfg(test)]
-    pub(in crate::host) fn touch_lock<'a, T>(
-        &'a self,
-        bits: u16,
-        field: &'a Mutex<T>,
-    ) -> std::sync::MutexGuard<'a, T> {
-        self.touch(bits);
-        touched::lock(field)
-    }
-
     pub(in crate::host) fn may_hold(&self, bit: u16) -> bool {
         !touched::lean().mask || self.touched.load(Ordering::Relaxed) & bit != 0
     }

@@ -452,23 +452,6 @@ pub(crate) fn synced(started: Instant) {
     SYNC_NS.fetch_add(started.elapsed().as_nanos() as u64, Relaxed);
 }
 
-#[cfg(test)]
-pub(crate) fn counts() -> [u64; 10] {
-    [
-        &BEGUN,
-        &CLOSED,
-        &MIXED,
-        &DIRECT_FIRST,
-        &SECTIONS,
-        &WORKER_COMMANDS,
-        &INLINE_COMMANDS,
-        &CANDIDATES_DIRECT,
-        &CANDIDATES_COMPUTE,
-        &KEPT_ON_TITLE,
-    ]
-    .map(|n| n.load(Relaxed))
-}
-
 pub(crate) fn log(frames: f64) {
     if enabled() {
         let per = |n: &AtomicU64| n.swap(0, Relaxed) as f64 / frames;

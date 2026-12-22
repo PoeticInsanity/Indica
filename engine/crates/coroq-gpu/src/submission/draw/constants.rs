@@ -164,11 +164,6 @@ impl RegionNames {
         seen.slot(region).set(region);
         first
     }
-
-    #[cfg(test)]
-    fn first(&self, region: u64, seen: &SeenRegions) -> bool {
-        !self.known_no(region, seen) && self.first_noting(region, seen)
-    }
 }
 
 fn name_copied_region(
