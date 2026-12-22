@@ -124,7 +124,7 @@ mod tests {
             ("draws 1712x960, depth only", TARGETS, Kind::Draws),
             ("layer: texture uploads", None, Kind::Layer),
             (crate::diag::card_time::TITLE_TEXTURE_COPIES, None, Kind::Copies),
-            (crate::diag::card_time::TITLE_BARRIERS, None, Kind::Barriers),
+            (crate::diag::card_time::TITLE_BEHIND_WRITES, None, Kind::Barriers),
             (crate::diag::card_time::GUEST_LIST_OPENING, None, Kind::Other),
         ] {
             assert_eq!(kind(name, pass), expected, "{name}");

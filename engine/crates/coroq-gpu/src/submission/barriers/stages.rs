@@ -86,6 +86,33 @@ const STAGES_OF_ACCESS: [(u32, u32); 16] = [
 
 const LEAVES: usize = 32;
 
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub(super) enum Behind {
+    Nothing,
+    Reads,
+    Writes,
+}
+
+pub(super) fn behind(globals: &[GlobalBarrier], textures: &[TextureBarrier]) -> Behind {
+    let entries = globals.iter().map(|g| (g.sync, g.access)).chain(textures.iter().map(|t| (t.sync, t.access)));
+    entries
+        .map(|(sync, access)| {
+            if sync.contains(&SYNC_NONE) {
+                Behind::Nothing
+            } else if access[0] == ACCESS_COMMON || access[0] & WRITES != 0 {
+                Behind::Writes
+            } else {
+                Behind::Reads
+            }
+        })
+        .max()
+        .unwrap_or(Behind::Nothing)
+}
+
+pub(super) fn only_lets_go(globals: &[GlobalBarrier], textures: &[TextureBarrier]) -> bool {
+    globals.is_empty() && !textures.is_empty() && textures.iter().all(|t| t.sync[1] == SYNC_NONE)
+}
+
 pub(crate) fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
@@ -320,6 +347,23 @@ mod tests {
         let tracker = Tracker::default();
         tracker.drained(barriers);
         tracker
+    }
+
+    #[test]
+    fn a_call_is_told_by_the_most_it_waits_for() {
+        let reads = global([SYNC_ALL_SHADING; 2], [SRV, UAV]);
+        let writes = global([SYNC_ALL_SHADING; 2], [UAV | SRV, SRV]);
+        let any = global([SYNC_ALL, SYNC_COPY], [ACCESS_COMMON; 2]);
+        let opened = texture([SYNC_NONE, SYNC_ALL_SHADING], [ACCESS_NO_ACCESS, UAV], [0, 3]);
+        let ended = texture([SYNC_ALL_SHADING, SYNC_NONE], [UAV, ACCESS_NO_ACCESS], [3, 0]);
+        assert_eq!(behind(&[], &[]), Behind::Nothing);
+        assert_eq!(behind(&[], &[opened, ended]), Behind::Nothing);
+        assert!(only_lets_go(&[], &[ended, ended]));
+        assert!(!only_lets_go(&[], &[opened, ended]) && !only_lets_go(&[reads], &[ended]) && !only_lets_go(&[], &[]));
+        assert_eq!(behind(&[reads], &[opened]), Behind::Reads);
+        assert_eq!(behind(&[reads, writes], &[]), Behind::Writes);
+        assert_eq!(behind(&[any], &[]), Behind::Writes);
+        assert_eq!(behind(&[], &[texture([SYNC_COPY, SYNC_ALL_SHADING], [COPY_DEST, SRV], [1, 1])]), Behind::Writes);
     }
 
     #[test]

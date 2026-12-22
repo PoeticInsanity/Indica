@@ -1068,13 +1068,7 @@ pub(crate) fn title_groups(list: &HostList, count: u32, groups: *const u8) -> bo
             }
             #[cfg(feature = "diagnostics")]
             crate::passes::by(stats::SITE_TITLE);
-            crate::diag::card_time::barriers(list, || {
-                if read.textures.iter().any(|t| t.layout[0] != t.layout[1]) {
-                    crate::diag::card_time::TITLE_TRANSITIONS
-                } else {
-                    crate::diag::card_time::TITLE_BARRIERS
-                }
-            });
+            crate::diag::card_time::barriers(list, || measured_as(&read.kept, &read.textures));
             discard::record(list, read);
             #[cfg(feature = "diagnostics")]
             count_call_at(list, stats::SITE_TITLE);
@@ -1093,6 +1087,22 @@ pub(crate) fn title_groups(list: &HostList, count: u32, groups: *const u8) -> bo
         read.twins.clear();
         read.orders_indirect
     })
+}
+
+fn measured_as(globals: &[GlobalBarrier], textures: &[TextureBarrier]) -> &'static str {
+    use crate::diag::card_time::{
+        TITLE_BEHIND_READS, TITLE_BEHIND_WRITES, TITLE_LAYOUTS, TITLE_LET_GO, TITLE_NO_WAIT, TITLE_TRANSITIONS,
+    };
+    if stages::only_lets_go(globals, textures) {
+        return TITLE_LET_GO;
+    }
+    match (textures.iter().any(|t| t.layout[0] != t.layout[1]), stages::behind(globals, textures)) {
+        (true, stages::Behind::Nothing) => TITLE_LAYOUTS,
+        (true, _) => TITLE_TRANSITIONS,
+        (false, stages::Behind::Writes) => TITLE_BEHIND_WRITES,
+        (false, stages::Behind::Reads) => TITLE_BEHIND_READS,
+        (false, stages::Behind::Nothing) => TITLE_NO_WAIT,
+    }
 }
 
 pub(crate) fn title_transition(list: &HostList, resource: usize, subresource: u32, before: u32, after: u32) {
