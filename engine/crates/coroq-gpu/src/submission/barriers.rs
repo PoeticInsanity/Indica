@@ -370,11 +370,15 @@ pub(crate) fn read_first(texture: &ID3D12Resource, last: u32, depth: bool) -> Op
 }
 
 pub(crate) fn record_textures(list: &ID3D12GraphicsCommandList, barriers: &[TextureBarrier]) {
-    if barriers.is_empty() {
+    record_on(list, &[], barriers);
+}
+
+pub(crate) fn record_on(list: &ID3D12GraphicsCommandList, globals: &[GlobalBarrier], textures: &[TextureBarrier]) {
+    if globals.is_empty() && textures.is_empty() {
         return;
     }
     match list.cast::<ID3D12GraphicsCommandList7>() {
-        Ok(list7) => issue_barriers(&list7, &[], barriers),
+        Ok(list7) => issue_barriers(&list7, globals, textures),
         Err(e) => crate::host::fail_hr(e.code(), format_args!("a host list is no ID3D12GraphicsCommandList7 ({e})")),
     }
 }
@@ -1031,9 +1035,12 @@ pub(crate) fn title_groups(list: &HostList, count: u32, groups: *const u8) -> bo
         read.extend_for_clamp();
         read.relax_access();
         coalesce::dedup_globals(&mut read.kept);
+        let asked = stages::waits(&read.kept, &read.textures);
         if crate::submission::keep_contents::on() {
             crate::submission::keep_contents::entries(list, &mut read.textures, &read.says, &read.copies, &read.candidates);
         }
+        let ours = !asked && stages::waits(&read.kept, &read.textures);
+        coalesce::tally::add(coalesce::tally::KEPT_WAITS, u64::from(ours));
         #[cfg(feature = "diagnostics")]
         list.note_op(|| {
             let recorded = if read.kept.is_empty() && read.textures.is_empty() {
@@ -1053,6 +1060,9 @@ pub(crate) fn title_groups(list: &HostList, count: u32, groups: *const u8) -> bo
         #[cfg(feature = "diagnostics")]
         note_declared(list, read);
         publish_layouts(read, |at, sub, layout, written| list.stated(&read.copies[at], sub, layout, written));
+        if read.zeros.is_empty() && crate::submission::keep_contents::title_scope() {
+            crate::submission::keep_contents::drop_idle(&mut read.textures);
+        }
         let forget = read.discards && twin_scope::on();
         if forget {
             list.list.contents_may_change();
@@ -1068,7 +1078,9 @@ pub(crate) fn title_groups(list: &HostList, count: u32, groups: *const u8) -> bo
             }
             #[cfg(feature = "diagnostics")]
             crate::passes::by(stats::SITE_TITLE);
-            crate::diag::card_time::barriers(list, || measured_as(&read.kept, &read.textures));
+            crate::diag::card_time::barriers(list, || {
+                if ours { crate::diag::card_time::TITLE_KEPT } else { measured_as(&read.kept, &read.textures) }
+            });
             discard::record(list, read);
             #[cfg(feature = "diagnostics")]
             count_call_at(list, stats::SITE_TITLE);

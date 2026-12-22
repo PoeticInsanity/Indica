@@ -604,7 +604,8 @@ pub(crate) mod tally {
     pub(crate) const STAGES_NARROWED: usize = 8;
     pub(crate) const CLAMP_PRELUDES: usize = 9;
     pub(crate) const CLAMP_WAITS_SAVED: usize = 10;
-    const LEN: usize = 11;
+    pub(crate) const KEPT_WAITS: usize = 11;
+    const LEN: usize = 12;
     const LINE_EVERY: u64 = 5;
 
     static TOTALS: [AtomicU64; LEN] = [const { AtomicU64::new(0) }; LEN];
@@ -633,7 +634,8 @@ pub(crate) mod tally {
             "barriers a frame: {:.1} title barrier calls, {:.1} barrier calls handed to the host lists, {:.1} host Barrier \
              calls recorded; {:.1} calls merged into the call before them, {:.1} global entries folded, {:.1} read-to-read \
              texture entries left out, {:.1} texture entries joined into runs, {:.1} repeats of a pending batch left out, \
-             {:.1} title entries given a narrower SyncBefore, {:.1} clamp waits saved in {:.1} clamp preludes \
+             {:.1} title entries given a narrower SyncBefore, {:.1} clamp waits saved in {:.1} clamp preludes, {:.1} \
+             title calls that wait for the contents kept alone \
              (merging {}, layer waits {}, mixed groups {}, merge of globals {}, reads left out {}, runs {}, repeats {}, \
              stage prune {}, clamp groups {})",
             t[TITLE_CALLS],
@@ -647,6 +649,7 @@ pub(crate) mod tally {
             t[STAGES_NARROWED],
             t[CLAMP_WAITS_SAVED],
             t[CLAMP_PRELUDES],
+            t[KEPT_WAITS],
             u8::from(super::list_on()),
             u8::from(super::layer_on()),
             u8::from(super::mixed_on()),

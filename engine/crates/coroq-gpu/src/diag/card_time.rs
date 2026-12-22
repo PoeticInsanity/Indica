@@ -38,6 +38,7 @@ pub(crate) const TITLE_RESOLVES: &str = "title: resolves";
 pub(crate) const TITLE_TRANSITIONS: &str = "barriers: the title's, a texture's layout changed behind earlier work";
 pub(crate) const TITLE_LAYOUTS: &str = "barriers: the title's, a texture's layout changed, no work on one side";
 pub(crate) const TITLE_LET_GO: &str = "barriers: the title's, textures let go of alone";
+pub(crate) const TITLE_KEPT: &str = "barriers: the title's, waiting for the contents we keep alone";
 pub(crate) const TITLE_BEHIND_WRITES: &str = "barriers: the title's, behind writes";
 pub(crate) const TITLE_BEHIND_READS: &str = "barriers: the title's, behind reads alone";
 pub(crate) const TITLE_NO_WAIT: &str = "barriers: the title's, no work on one side";

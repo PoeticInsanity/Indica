@@ -1250,6 +1250,7 @@ pub(crate) struct HostTexture {
     lowered: std::sync::atomic::AtomicBool,
     shown: std::sync::atomic::AtomicU64,
     reads_through: std::sync::atomic::AtomicBool,
+    named_in: std::sync::atomic::AtomicU64,
 }
 
 struct Layouts {
@@ -2335,6 +2336,7 @@ impl HostTexture {
             lowered: std::sync::atomic::AtomicBool::new(false),
             shown: std::sync::atomic::AtomicU64::new(0),
             reads_through: std::sync::atomic::AtomicBool::new(false),
+            named_in: std::sync::atomic::AtomicU64::new(0),
         }
     }
 
@@ -2388,6 +2390,14 @@ impl HostTexture {
     pub(crate) fn stated(&self, sub: [u32; 6], layout: u32) {
         let mut layouts = self.layouts.lock().unwrap_or_else(|e| e.into_inner());
         layouts.state(self.shape, sub, layout);
+    }
+
+    pub(crate) fn named_in(&self) -> u64 {
+        self.named_in.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    pub(crate) fn note_named(&self, submission: u64) {
+        self.named_in.store(submission, std::sync::atomic::Ordering::Relaxed);
     }
 
     pub(crate) fn shape(&self) -> [u32; 3] {

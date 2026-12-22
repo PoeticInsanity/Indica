@@ -405,15 +405,15 @@ impl Host {
         if starts.is_empty() {
             return None;
         }
-        let barriers = crate::submission::keep_contents::ahead(&starts);
-        if barriers.is_empty() {
+        let (wait, barriers) = crate::submission::keep_contents::ahead(&starts, number);
+        if wait.is_none() && barriers.is_empty() {
             return None;
         }
         let Some((lease, small)) = self.open_prologue_list() else {
             fail(format_args!("no host list to take kept ranges to their layouts ahead of a title list"));
         };
         crate::diag::card_time::open_engine_list_timing(&small, false, "layer: kept ranges to their layouts ahead of a title list");
-        crate::submission::barriers::record_textures(&small, &barriers);
+        crate::submission::barriers::record_on(&small, wait.as_slice(), &barriers);
         crate::diag::card_time::close_engine_list_timing(&small);
         let closed = unsafe { small.Close() };
         let out = closed.ok().and_then(|()| small.cast::<ID3D12CommandList>().ok());

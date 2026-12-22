@@ -1012,7 +1012,7 @@ impl Host {
                 if let Some(ahead) = ahead {
                     lists.push(Some(ahead));
                 }
-                list.layouts_submitted();
+                list.layouts_submitted(this_submission);
                 crate::diag::gpu_markers::submitted(list.markers.list.load(Ordering::Relaxed), queue, this_submission);
                 if let Some(items) = items {
                     list.join_recording();

@@ -109,6 +109,10 @@ pub(super) fn behind(globals: &[GlobalBarrier], textures: &[TextureBarrier]) -> 
         .unwrap_or(Behind::Nothing)
 }
 
+pub(super) fn waits(globals: &[GlobalBarrier], textures: &[TextureBarrier]) -> bool {
+    globals.iter().map(|g| g.sync).chain(textures.iter().map(|t| t.sync)).any(|sync| !sync.contains(&SYNC_NONE))
+}
+
 pub(super) fn only_lets_go(globals: &[GlobalBarrier], textures: &[TextureBarrier]) -> bool {
     globals.is_empty() && !textures.is_empty() && textures.iter().all(|t| t.sync[1] == SYNC_NONE)
 }
@@ -360,6 +364,8 @@ mod tests {
         assert_eq!(behind(&[], &[opened, ended]), Behind::Nothing);
         assert!(only_lets_go(&[], &[ended, ended]));
         assert!(!only_lets_go(&[], &[opened, ended]) && !only_lets_go(&[reads], &[ended]) && !only_lets_go(&[], &[]));
+        assert!(!waits(&[], &[]) && !waits(&[], &[opened, ended]) && waits(&[reads], &[opened]));
+        assert!(waits(&[], &[ended, TextureBarrier { sync: [SYNC_ALL, SYNC_ALL_SHADING], ..opened }]));
         assert_eq!(behind(&[reads], &[opened]), Behind::Reads);
         assert_eq!(behind(&[reads, writes], &[]), Behind::Writes);
         assert_eq!(behind(&[any], &[]), Behind::Writes);

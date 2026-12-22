@@ -905,12 +905,13 @@ impl HostList {
         self.starts.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
-    pub(super) fn layouts_submitted(&self) {
+    pub(super) fn layouts_submitted(&self, submission: u64) {
         if !self.may_hold(touched::ENTRIES) {
             return;
         }
         for (copy, sub, layout) in self.entries.lock().unwrap_or_else(|e| e.into_inner()).iter() {
             copy.stated(*sub, *layout);
+            copy.note_named(submission);
         }
     }
 

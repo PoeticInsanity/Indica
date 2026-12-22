@@ -19,6 +19,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** With one of these measures, or with `COROQ_DRAW_RUNS=1`, the log counts the draws by what is
   set between one and the next: nothing, views, tables, states or another pipeline. It tells how many could go to the card
   together (`COROQ_DRAW_RUNS=0`: not counted).
+- **Engine and performance:** `COROQ_KEEP_TITLE_SCOPE=1`, off by default, for cards of 12 GB or more: a texture the game
+  takes into use waits only for the work the game names, as on the console and as on smaller cards. The layer made it wait
+  for everything before it, since its own copy keeps its contents. The log now counts the barriers that wait for that
+  reason alone.
 - **Engine and performance:** The measure of the card's work (`COROQ_GPU_PROFILE`) also gives it by the title's phase and
   by family of passes, with the draws and dispatches of each, the title's copies, clears and resolves apart, and the time
   between two lists. A third way, `COROQ_GPU_PROFILE=barriers`, marks only the barriers: how long the card stands between
