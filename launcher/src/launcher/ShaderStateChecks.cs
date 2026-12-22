@@ -62,6 +62,10 @@ internal static class ShaderStateChecks {
         row("Complete at work",working,ShaderPhase.Preparing,ready | stop,ShaderAct.Play,0.5);
         rest.prepPaused = true;
         row("Complete paused",Of(rest),ShaderPhase.Paused,ready | ShaderAct.Resume,ShaderAct.Play,10000 / 104000.0);
+        var early = Game("ready",10000); early.fullWanted = true;
+        row("Complete stopped before its count",Of(early,f => f.Failure = "stopped"),ShaderPhase.Stopped,ready | ShaderAct.Resume,ShaderAct.Play,null);
+        early.prepPaused = true;
+        row("Complete paused before its count",Of(early),ShaderPhase.Paused,ready | ShaderAct.Resume,ShaderAct.Play,null);
         rest.prepPaused = false; rest.fullWanted = false;
         row("Essential chosen",Of(rest,f => f.CompleteChosen = false),ShaderPhase.Ready,ShaderAct.Play | ShaderAct.Prepare | ShaderAct.PrepareRest,ShaderAct.Play,1);
         rest.fullWanted = true; rest.fullLeft = 0;

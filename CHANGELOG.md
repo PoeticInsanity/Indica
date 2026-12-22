@@ -102,6 +102,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   keyboard and the controller only, as in Windows. In the side bar, the list also cut its top: it is now drawn inside the
   entry.
 - **Launcher:** The log's window names the game in full: its buttons go below when they do not fit beside the name.
+- **Launcher:** A preparation of the Complete level that stopped, or was paused, before its shaders were counted read
+  "Stopped at 100%" or "Paused at 100%": the figure was that of the Essential level, already made. No figure is given
+  until there is one.
 - **Launcher:** A tooltip repeated the name of a game, a run or a shot that could be read whole under it. It is given
   only where the name is cut.
 - **In-game menu:** With DLSS chosen in a run that had started without an upscaler, the row DLSS model was closed as if

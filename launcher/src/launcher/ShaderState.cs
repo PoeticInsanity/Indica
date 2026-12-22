@@ -123,8 +123,9 @@ internal sealed class ShaderState {
         s.Complete = s.EssentialReady && wants && g.fullChecked && CompleteTotal(g) > 0 && s.Phase != ShaderPhase.World && s.Phase != ShaderPhase.Partial;
         s.Total = s.Complete ? Math.Max(CompleteTotal(g),g.fullLeft) : EssentialTotal(g);
         s.Done = s.Complete ? s.Total - Math.Max(0,g.fullLeft) : EssentialDone(g);
+        bool uncounted = s.EssentialReady && !s.Complete && (s.Phase == ShaderPhase.Paused || s.Phase == ShaderPhase.Stopped);
         if (s.Phase == ShaderPhase.Ready) s.Percent = 1;
-        else if (s.Total > 0) s.Percent = (double)s.Done / s.Total;
+        else if (s.Total > 0 && !uncounted) s.Percent = (double)s.Done / s.Total;
     }
 
     static ShaderAct Offer(ShaderFacts f,ShaderState s) {
