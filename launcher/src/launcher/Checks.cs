@@ -5568,6 +5568,7 @@ internal static class Checks {
             case "blindChoiceInside":
                 Shell.BlindChoiceWindowChecks(root,home);
                 break;
+            case "benchPacing": BenchPacingChecks.Run(root); break;
             default: throw new ArgumentException(suite);
         }
     }
