@@ -96,7 +96,11 @@ internal sealed partial class Shell {
         var enabled = row();
         need(enabled != null && enabled.Label == shell.M("menu.fsr_rr") && enabled.Kind == RowKind.Switch && enabled.At == 1 && enabled.Free && enabled.Warn == null,"supported");
         shell.demoGraphics.RayTracingMode = "off";
-        need(row() == null,"hidden without ray tracing, as in the game");
+        string rays = shell.M("menu.dlss_rr.why.rt_off");
+        need(row().Free && row().At == 1 && row().Warn == rays,"on without ray tracing, still to turn off and warned of");
+        shell.demoGraphics.RayRegeneration = false;
+        need(!row().Free && row().Lock == rays,"without ray tracing, held with its reason");
+        shell.demoGraphics.RayRegeneration = true;
         shell.demoGraphics.RayTracingMode = "dxr"; shell.demoGraphics.Upscaler = "xess";
         need(row() == null,"another upscaler");
         gpu.device = 0x7590;

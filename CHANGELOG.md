@@ -117,6 +117,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   not be made ready. With frame generation off, the generator shown is the one that would run on this PC.
 - **In-game menu:** Where nothing can generate frames, the row of frame generation is there again, locked, and says why.
   1.3.0 took it away.
+- **Launcher and in-game menu:** DLSS Ray Reconstruction and AMD FSR Ray Regeneration are there again with ray tracing
+  off, locked, and say that they need it. 1.3.0 hid them. One that was left on can still be turned off.
 - **Launcher:** In high contrast, the notices, the button of the compare bar and the lines of the trend stand out from
   what is around them.
 - **Engine and performance:** The game ended when it looked for the ground under a character in a list of contacts that

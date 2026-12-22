@@ -43,9 +43,15 @@ internal sealed partial class Shell {
         };
         var available = row("dlss","dxr");
         need(available != null && available.Label == shell.M("menu.dlss_rr") && available.Free && available.Kind == RowKind.Switch && available.At == 0,"DLSS");
-        need(row("dlss","off") == null,"no row without ray tracing");
+        string rays = shell.M("menu.dlss_rr.why.rt_off");
+        var held = row("dlss","off");
+        need(held != null && !held.Free && held.Lock == rays && held.Labels.Length == 2 && shell.RowSaid("dlss_rr").Contains(rays),"without ray tracing, held with its reason");
+        g.RayReconstruction = true;
+        var asked = row("dlss","off");
+        need(asked.Free && asked.At == 1 && asked.Warn == rays,"on without ray tracing, still to turn off and warned of");
+        g.RayReconstruction = false;
         need(row("fsr","dxr") == null,"FSR");
-        Console.WriteLine("rayReconstruction: shared choice, reasons and cost in " + Locale.Codes.Length + " languages, the row with DLSS and ray tracing alone");
+        Console.WriteLine("rayReconstruction: shared choice, reasons and cost in " + Locale.Codes.Length + " languages, the row with DLSS alone, held without ray tracing");
     }
 }
 }

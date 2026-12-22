@@ -148,12 +148,12 @@ internal sealed partial class Shell {
         return row;
     }
     SettingRow ReconstructionLine(RowsNow n) {
-        if (!n.DlssPicked || !n.Traced || Environment.GetEnvironmentVariable("COROQ_DLSS_RR_UI") == "0") return null;
+        if (!n.DlssPicked || Environment.GetEnvironmentVariable("COROQ_DLSS_RR_UI") == "0") return null;
         var g = n.G;
         var report = n.Caps == null || CapabilitiesStale() ? null : n.Caps.Get("ray_reconstruction") as Dictionary<string,object>;
         bool model = NvidiaFiles.Enabled ? NvidiaState(NvidiaFiles.RayReconstruction) != NvidiaFiles.State.Missing
             : demo || File.Exists(Path.Combine(Engine.Folder,"streamline","nvngx_dlssd.dll"));
-        string reason = ReconstructionBlock(model,TitleAaWords(g) != null,g.RayTracingMode,report == null ? null : report.Get("locked_id") as string);
+        string reason = ReconstructionBlock(model,TitleAaWords(g) != null,n.Traced ? g.RayTracingMode : "off",report == null ? null : report.Get("locked_id") as string);
         string unverified = reason == null ? NvidiaFileWhyNot(NvidiaFiles.RayReconstruction) : null, note = reason == null ? unverified : M("menu.dlss_rr.why." + reason);
         bool? forced = ForcedReconstruction(Environment.GetEnvironmentVariable(RrVariable));
         var row = KeyedLine(n,"dlss_rr","menu.dlss_rr").Locked(forced.HasValue ? ForcedBy(RrVariable) : null);
@@ -164,10 +164,10 @@ internal sealed partial class Shell {
     }
     SettingRow RegenerationLine(RowsNow n) {
         var g = n.G; var gpu = SettingsGpu;
-        if (!n.Traced || g.Upscaler != "fsr" && g.Upscaler != GraphicsSettings.Auto || gpu == null || !gpu.Amd) return null;
+        if (g.Upscaler != "fsr" && g.Upscaler != GraphicsSettings.Auto || gpu == null || !gpu.Amd) return null;
         if (!RegenerationOffered(gpu,n.Caps,CapabilitiesStale(),demo || File.Exists(Path.Combine(Engine.Folder,"fsr",DenoiserFile)))) return null;
         bool? forced = ForcedRegeneration(Environment.GetEnvironmentVariable(RegenerationVariable));
-        string note = TitleAaWords(g);
+        string note = n.Traced ? TitleAaWords(g) : M("menu.dlss_rr.why.rt_off");
         var row = KeyedLine(n,"fsr_rr","menu.fsr_rr").Locked(forced.HasValue ? ForcedBy(RegenerationVariable) : null);
         if (forced == null) { if (g.RayRegeneration) row.Warns(note); else row.Locked(note); }
         return row.Turn(M("off"),M("on"),forced ?? g.RayRegeneration,on => { g.RayRegeneration = on; SaveGraphics(g); },false);

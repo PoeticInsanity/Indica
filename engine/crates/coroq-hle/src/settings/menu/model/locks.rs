@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use super::choices::{self, Entry};
-use super::{Item, card, facts, fg_reason, input_rows, option, placement, size_words, tell, tr, visible};
+use super::{Item, card, facts, fg_reason, input_rows, launch, option, placement, size_words, tell, tr, visible};
 use crate::modules::input::gameinput::{haptics_switched_off, kbm_ignore, mouse, pad_effects};
 use crate::modules::media::{audio, audio_endpoint};
 use crate::modules::online::xstore;
@@ -84,7 +84,7 @@ pub(in crate::settings::menu) fn reason(s: &State, item: Item) -> Option<String>
         Item::ScreenEffect(at) => screen_effect(at),
         Item::FgAuto => automatic::forced().map(|_| set_by("COROQ_FG_AUTO")),
         Item::CapFrames => frame::cap_frames_forced().map(|_| set_by("COROQ_FPS_CAP_DISPLAYED")),
-        Item::DlssRr => reconstruction(),
+        Item::DlssRr => reconstruction(s),
         Item::AntiLag => antilag::state().filter(|state| state.locked()).map(|state| match state {
             antilag::State::Bypassed => set_by("COROQ_ANTILAG2=0"),
             state => tr(state.label()),
@@ -143,7 +143,8 @@ fn given_as(value: Option<&str>) -> bool {
     value.is_some_and(|v| matches!(v.trim(), "0" | "1"))
 }
 
-fn reconstruction() -> Option<String> {
+fn reconstruction(s: &State) -> Option<String> {
+    let next_without_rays = launch(s).rt_off;
     if regeneration::provider().is_some() {
         if regeneration::forced().is_some() {
             return Some(set_by("COROQ_FSR_RR"));
@@ -154,9 +155,11 @@ fn reconstruction() -> Option<String> {
         if regeneration::failed() || dlss::applied().0 != "fsr" {
             return Some(tr("menu.fsr_rr.inactive"));
         }
-        return (!matches!(structures::standing(), Standing::On)).then(|| tr("menu.dlss_rr.why.rt_off"));
+        let without_rays = next_without_rays || !matches!(structures::standing(), Standing::On);
+        return without_rays.then(|| tr("menu.dlss_rr.why.rt_off"));
     }
-    reconstruction_lock(rr::forced(), rr::locked().filter(|_| !card::preview()))
+    let running = rr::locked().filter(|_| !card::preview());
+    reconstruction_lock(rr::forced(), running.or(next_without_rays.then_some(RrReason::RtOff)))
 }
 
 fn reconstruction_lock(forced: Option<bool>, locked: Option<RrReason>) -> Option<String> {

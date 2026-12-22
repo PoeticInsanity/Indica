@@ -337,6 +337,7 @@ pub(super) fn reconstruction_key(reason: RrReason) -> Option<&'static str> {
 fn reconstruction(s: &State) -> Option<String> {
     if regeneration::provider().is_some() {
         let key = match regeneration::kept_out() {
+            _ if super::launch(s).rt_off => "menu.dlss_rr.why.rt_off",
             Some(KeptOut::UntilNextStart) => "menu.fsr_rr.next_start",
             Some(KeptOut::SharedMemory) => "menu.fsr_rr.shared",
             None if regeneration::running() => "menu.fsr_rr.running",
@@ -344,7 +345,7 @@ fn reconstruction(s: &State) -> Option<String> {
         };
         return regeneration::asked().then(|| tr(key));
     }
-    if !visible(s, Item::DlssRr) {
+    if !visible(s, Item::DlssRr) || super::launch(s).rt_off {
         return None;
     }
     let now = rr::report();

@@ -117,9 +117,6 @@ pub(in crate::settings::menu) fn dlss_chosen(s: &State) -> bool {
 }
 
 fn reconstruction(s: &State) -> bool {
-    if launch(s).rt_off {
-        return false;
-    }
     if regeneration::provider().is_some() {
         return dlss::applied().0 == "fsr";
     }
@@ -156,7 +153,7 @@ fn switch(s: &State, at: usize) -> bool {
     let sw = &SWITCHES[at];
     let applies = match sw.key {
         "fsr_version" => upscaler(s) == Some("fsr"),
-        "rr_raw_shadows" => reconstruction(s) && regeneration::provider().is_none(),
+        "rr_raw_shadows" => !launch(s).rt_off && reconstruction(s) && regeneration::provider().is_none(),
         "dolby_vision" | "dolby_vision_hold" => hdr_shown() != hdr::Mode::Off,
         "full_reflections" => reflections::known_on(console::current()),
         key if key.starts_with("dlss_nr_") => switches::of("dlss_nr").is_some_and(|main| launch(s).switches[main] != 0),

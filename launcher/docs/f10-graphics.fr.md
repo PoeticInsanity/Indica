@@ -50,8 +50,8 @@ Ce que chaque carte peut ajouter (les deux lignes nommées ici sont dans [Géné
 | --- | --- | --- | --- | --- |
 | **Lancer de rayons** | Désactivé, la carte est moins chargée : les ombres du soleil viennent alors des cartes d'ombres du jeu, et les intérieurs perdent leur lumière indirecte. Verrouillé sur une carte sans DXR 1.1. | Désactivé, Activé | Activé | prochain lancement |
 | **Qualité du lancer de rayons** | Règle ensemble les six premières lignes de [Lancer de rayons avancé](#lancer-de-rayons-avancé). Mixte quand elles diffèrent. | Faible, Moyenne, Élevée, Ultra | celle du jeu | prochain lancement |
-| **DLSS Ray Reconstruction** | Moins de grain dans les ombres et l'éclairage par rayons, au prix d'images par seconde. NVIDIA RTX, avec DLSS. | Désactivé, Activé | Désactivé | tout de suite |
-| **AMD FSR Ray Regeneration** | Prend la place de la ligne précédente sur Radeon RX 9000, avec FSR. Expérimental : surveillez le flou et les traînées dans les ombres et les reflets. | Désactivé, Activé | Désactivé | tout de suite |
+| **DLSS Ray Reconstruction** | Moins de grain dans les ombres et l'éclairage par rayons, au prix d'images par seconde. NVIDIA RTX, avec DLSS. Verrouillé sans lancer de rayons. | Désactivé, Activé | Désactivé | tout de suite |
+| **AMD FSR Ray Regeneration** | Prend la place de la ligne précédente sur Radeon RX 9000, avec FSR. Expérimental : surveillez le flou et les traînées dans les ombres et les reflets. Verrouillé sans lancer de rayons. | Désactivé, Activé | Désactivé | tout de suite |
 | **Éclairage de repli sans RT** | Une lumière ambiante uniforme à la place de la lumière indirecte. Désactivé garde celle du jeu. Affiché sans lancer de rayons. | Désactivé, Activé | Activé | prochain lancement |
 
 ## Détails

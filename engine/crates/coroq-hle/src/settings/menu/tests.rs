@@ -536,6 +536,22 @@ fn without_a_generator_the_row_of_frame_generation_says_why() {
 }
 
 #[test]
+fn ray_reconstruction_stays_in_sight_without_ray_tracing_and_says_what_it_needs() {
+    let _card = Shown::on(Tier::Rtx40);
+    let mut s = menu();
+    put(&mut s, "upscaler", Some("dlss"));
+    let shadows = Item::Switch(SWITCHES.iter().position(|switch| switch.key == "rr_raw_shadows").unwrap() as u8);
+    for on in [true, false, true] {
+        trace_rays(&mut s, on);
+        assert!(model::visible(&s, Item::DlssRr), "{on}");
+        assert_eq!(model::reason(&s, Item::DlssRr), (!on).then(|| model::tr("menu.dlss_rr.why.rt_off")), "{on}");
+        assert_eq!(model::visible(&s, shadows), on);
+    }
+    put(&mut s, "upscaler", Some("fsr"));
+    assert!(!model::visible(&s, Item::DlssRr));
+}
+
+#[test]
 fn what_the_limit_counts_keeps_its_place_where_frames_can_be_generated() {
     for card in [Tier::Rtx50, Tier::Rtx40, Tier::Rtx30, Tier::Amd, Tier::Intel] {
         let _card = Shown::on(card);
