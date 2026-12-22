@@ -14,4 +14,5 @@ pub mod window;
 pub mod framegen;
 pub mod framewarp;
 pub(crate) mod keep_alive;
+pub(crate) mod library;
 pub mod upscale;

@@ -2,13 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 mod builds;
-mod image;
 
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
 
-use builds::{Build, Site};
-use image::Module;
+use crate::presentation::library::{Loaded, Module, Site, check_file, check_image, check_sites, version_text, write_all};
 
 pub const MOST_GENERATED: u32 = 3;
 
@@ -149,7 +147,7 @@ pub(crate) fn prepare(module: usize) -> Result<(), String> {
         offered: offered_to_players(),
     };
     let family = super::offer::tier().word();
-    let mut loaded = image::Loaded::new(module);
+    let mut loaded = Loaded::new(module);
     let decided = decide(asked, family, &mut loaded, ring_asked);
     let o = &decided.outcome;
     let runtime = o.runtime.as_deref().unwrap_or("?");
@@ -228,22 +226,22 @@ fn decide(
             &runtime,
         );
     };
-    runtime = Some(builds::version_text(version));
+    runtime = Some(version_text(version));
     let Some(build) = builds::known(version) else {
         return refuse(
             "runtime_version",
             format!(
                 "runtime {} is not a build the unlock knows ({})",
-                builds::version_text(version),
+                version_text(version),
                 builds::listed()
             ),
             &runtime,
         );
     };
-    if let Err(why) = check_file(&*module, build) {
+    if let Err(why) = check_file(&*module, &build.identity) {
         return refuse("runtime_digest", why, &runtime);
     }
-    if let Err(why) = check_image(&*module, build) {
+    if let Err(why) = check_image(&*module, &build.identity) {
         return refuse("runtime_image", why, &runtime);
     }
     let mut sites: Vec<&'static Site> = build.sites.iter().collect();
@@ -262,7 +260,7 @@ fn decide(
                 reason: format!(
                     "{} sites of runtime {} rewritten in memory; the file is unchanged",
                     sites.len(),
-                    builds::version_text(build.version)
+                    version_text(build.identity.version)
                 ),
                 family,
                 runtime,
@@ -282,118 +280,6 @@ fn decide(
             }
         }
     }
-}
-
-fn check_file(module: &impl Module, build: &Build) -> Result<(), String> {
-    let (size, digest) = module.file()?;
-    if size != build.file_size || digest != build.sha256 {
-        return Err(format!(
-            "the runtime's file ({size} bytes, sha256 {}...) is not the pinned build's ({} bytes, \
-             sha256 {}...)",
-            digest.get(..12).unwrap_or(&digest),
-            build.file_size,
-            &build.sha256[..12]
-        ));
-    }
-    Ok(())
-}
-
-fn check_image(module: &impl Module, build: &Build) -> Result<(), String> {
-    let header = module
-        .read(0, image::HEADER_BYTES)
-        .as_deref()
-        .and_then(image::header)
-        .ok_or("the mapped image has no readable x64 PE header")?;
-    if header.timestamp != build.timestamp || header.size_of_image != build.size_of_image {
-        return Err(format!(
-            "the mapped image (timestamp {:#x}, size {:#x}) is not the pinned build's ({:#x}, {:#x})",
-            header.timestamp, header.size_of_image, build.timestamp, build.size_of_image
-        ));
-    }
-    if header.text != Some(build.text) {
-        return Err(format!(
-            "the mapped image's .text ({:x?}) is not the pinned build's ({:x?})",
-            header.text, build.text
-        ));
-    }
-    Ok(())
-}
-
-fn check_sites(module: &impl Module, sites: &[&Site]) -> Result<(), (&'static str, String)> {
-    for site in sites {
-        let len = site.original.len();
-        let Some(now) = module.read(site.rva, len) else {
-            return Err((
-                "page_refused",
-                format!("the {} site is not readable", site.role),
-            ));
-        };
-        if now != site.original {
-            return Err((
-                "site_changed",
-                format!(
-                    "the {} site at {:#x} does not hold the shipped bytes (another tool may have \
-                     changed the runtime)",
-                    site.role, site.rva
-                ),
-            ));
-        }
-        match module.page(site.rva, len) {
-            Some(page) if page.as_shipped() => {}
-            page => {
-                return Err((
-                    "page_refused",
-                    format!("the {} site's page is not as shipped ({page:?})", site.role),
-                ));
-            }
-        }
-    }
-    Ok(())
-}
-
-fn write_all(module: &mut impl Module, sites: &[&Site]) -> Result<(), (String, bool)> {
-    for (done, site) in sites.iter().enumerate() {
-        let span = site.span();
-        let at = site.rva + span.start as u32;
-        let failed = match module.write(at, &site.patched[span.clone()]) {
-            Err(why) => Some(format!("the {} site was not written: {why}", site.role)),
-            Ok(())
-                if module.read(at, span.len()).as_deref() != Some(&site.patched[span.clone()]) =>
-            {
-                Some(format!(
-                    "the {} site did not read back as written",
-                    site.role
-                ))
-            }
-            Ok(()) => match module.page(site.rva, site.original.len()) {
-                Some(page) if page.as_shipped() => None,
-                page => Some(format!(
-                    "the {} site's page did not get its protection back ({page:?})",
-                    site.role
-                )),
-            },
-        };
-        if let Some(why) = failed {
-            return Err((why, put_back(module, &sites[..=done])));
-        }
-    }
-    Ok(())
-}
-
-fn put_back(module: &mut impl Module, sites: &[&Site]) -> bool {
-    let mut whole = true;
-    for site in sites.iter().rev() {
-        let span = site.span();
-        let at = site.rva + span.start as u32;
-        let original = &site.original[span.clone()];
-        if module.read(at, span.len()).as_deref() == Some(original) {
-            continue;
-        }
-        let back = module.write(at, original).is_ok()
-            && module.read(at, span.len()).as_deref() == Some(original);
-        whole &= back;
-    }
-    whole
 }
 
 pub fn report_line() -> String {
