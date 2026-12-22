@@ -2544,6 +2544,28 @@ internal static class Checks {
         }
         Console.WriteLine("recorded: a created-pipelines.bin with records only; any file keeps the shared store; low disk under 10 GiB, texts");
     }
+    [System.Runtime.InteropServices.DllImport("kernel32.dll",CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern int SetThreadDescription(IntPtr thread,string text);
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern IntPtr GetCurrentThread();
+    static void DriverThreadChecks() {
+        using (var go = new System.Threading.AutoResetEvent(false)) using (var done = new System.Threading.AutoResetEvent(false)) {
+            var last = new Dictionary<int,long>();
+            Func<long> look = () => { using (var me = System.Diagnostics.Process.GetCurrentProcess()) return BenchProbe.DriverTicks(new[]{ me },last); };
+            var thread = new System.Threading.Thread(() => {
+                SetThreadDescription(GetCurrentThread(),"another thread"); done.Set(); go.WaitOne();
+                SetThreadDescription(GetCurrentThread(),BenchProbe.DriverThreads + " 0"); done.Set(); go.WaitOne();
+                var busy = System.Diagnostics.Stopwatch.StartNew(); while (busy.ElapsedMilliseconds < 300) { }
+                done.Set(); go.WaitOne();
+            }) { IsBackground = true };
+            thread.Start(); done.WaitOne();
+            Check(look() == 0 && last.Count == 0);
+            go.Set(); done.WaitOne();
+            Check(look() == 0 && last.Count == 1);
+            go.Set(); done.WaitOne();
+            Check(look() > 0);
+            go.Set(); thread.Join();
+            Check(look() == 0 && last.Count == 0);
+        }
+    }
     static void BenchVersionChecks(string root) {
         string sessionLog = Path.Combine(root,"virage-session.log");
         File.WriteAllText(sessionLog,"2026-12-08T21:00:00Z  INFO coroq: applied: output=3840x2160 render=1920x1080\n" +
@@ -4534,7 +4556,8 @@ internal static class Checks {
                 if (second < 0 || primed.Count == 0) throw new InvalidOperationException("benchOthers: the sum over this PC's processes");
                 double? busy = BenchProbe.BusyNow(300);
                 if (busy.HasValue && (busy.Value < 0 || busy.Value > 100)) throw new InvalidOperationException("benchOthers: a share in 0 to 100");
-                Console.WriteLine("benchOthers: Coroq's processes, Windows' own and the graphics drivers' never counted as other programs");
+                DriverThreadChecks();
+                Console.WriteLine("benchOthers: Coroq's processes, Windows' own and the graphics drivers' never counted as other programs; the driver's threads counted whatever their number was called before");
                 break;
             }
             case "completeRuns":

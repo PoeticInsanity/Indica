@@ -13,13 +13,11 @@ namespace Coroq {
 internal sealed class BenchProbe : IDisposable {
     readonly string engineName, file, log, clocksFile;
     readonly GpuClocks clocks;
-    readonly Dictionary<int,string> names = new Dictionary<int,string>();
     readonly Dictionary<int,long> driverLast = new Dictionary<int,long>();
     readonly ManualResetEvent stop = new ManualResetEvent(false);
     Thread thread;
-    long lastWall, lastIdle, lastKernel, lastUser, lastEngine, lastSelf, logOffset = -1;
+    long lastWall, lastKernel, lastUser, logOffset = -1;
     readonly Dictionary<int,long> othersLast = new Dictionary<int,long>();
-    int lastPid;
     internal volatile string SaveFailed;
     internal const int Seconds = 5;
 
@@ -50,42 +48,36 @@ internal sealed class BenchProbe : IDisposable {
     }
 
     internal void Sample() {
-        Process engine = null;
-        var found = Process.GetProcessesByName(engineName);
-        foreach (var p in found) { if (engine == null) engine = p; else p.Dispose(); }
-        if (engine == null) { lastPid = 0; return; }
-        using (engine) {
-            if (engine.Id != lastPid) { names.Clear(); driverLast.Clear(); lastWall = 0; lastPid = engine.Id; }
-            long now = Stopwatch.GetTimestamp();
-            long driver = 0;
-            var seen = new HashSet<int>();
-            foreach (ProcessThread t in engine.Threads) {
-                int id = t.Id; seen.Add(id);
-                string name;
-                if (!names.TryGetValue(id,out name) || name.Length == 0) names[id] = name = Describe(id);
-                if (!name.StartsWith("D3D Background Thread",StringComparison.Ordinal)) continue;
-                long cpu;
-                try { cpu = t.TotalProcessorTime.Ticks; } catch (InvalidOperationException) { continue; } catch (System.ComponentModel.Win32Exception) { continue; }
-                long prev;
-                if (driverLast.TryGetValue(id,out prev)) driver += Math.Max(0,cpu - prev);
-                driverLast[id] = cpu;
-            }
-            foreach (var gone in new List<int>(driverLast.Keys)) if (!seen.Contains(gone)) driverLast.Remove(gone);
-            long idle, kernel, user;
+        var engines = Process.GetProcessesByName(engineName);
+        try {
+            if (engines.Length == 0) { driverLast.Clear(); lastWall = 0; return; }
+            long now = Stopwatch.GetTimestamp(), driver = DriverTicks(engines,driverLast), idle, kernel, user;
             if (!GetSystemTimes(out idle,out kernel,out user)) return;
-            long mine = engine.TotalProcessorTime.Ticks, self;
-            using (var me = Process.GetCurrentProcess()) self = me.TotalProcessorTime.Ticks;
-            long othersNow = OthersTicks(othersLast,Ours());
+            long others = OthersTicks(othersLast,Ours());
             if (lastWall != 0) {
-                double wall = (now - lastWall) / (double)Stopwatch.Frequency;
-                double total = (kernel - lastKernel) + (user - lastUser);
-                double others = othersNow;
+                double wall = (now - lastWall) / (double)Stopwatch.Frequency, total = (kernel - lastKernel) + (user - lastUser);
                 double cores = wall > 0 ? driver / 1e7 / wall : 0, background = total > 0 ? Math.Max(0,Math.Min(100,100.0 * others / total)) : 0;
                 File.AppendAllText(file,Benchmark.NowNs().ToString(CultureInfo.InvariantCulture) + "," + cores.ToString("0.000",CultureInfo.InvariantCulture) + "," +
                     background.ToString("0.0",CultureInfo.InvariantCulture) + "\n");
             }
-            lastWall = now; lastIdle = idle; lastKernel = kernel; lastUser = user; lastEngine = mine; lastSelf = self;
-        }
+            lastWall = now; lastKernel = kernel; lastUser = user;
+        } finally { foreach (var p in engines) p.Dispose(); }
+    }
+    internal const string DriverThreads = "D3D Background Thread";
+    internal static long DriverTicks(IEnumerable<Process> engines,Dictionary<int,long> last) {
+        long sum = 0;
+        var seen = new HashSet<int>();
+        foreach (var engine in engines)
+            foreach (ProcessThread t in engine.Threads) {
+                if (!Describe(t.Id).StartsWith(DriverThreads,StringComparison.Ordinal)) continue;
+                long cpu, before;
+                try { cpu = t.TotalProcessorTime.Ticks; } catch (InvalidOperationException) { continue; } catch (System.ComponentModel.Win32Exception) { continue; }
+                seen.Add(t.Id);
+                if (last.TryGetValue(t.Id,out before)) sum += Math.Max(0,cpu - before);
+                last[t.Id] = cpu;
+            }
+        foreach (int gone in new List<int>(last.Keys)) if (!seen.Contains(gone)) last.Remove(gone);
+        return sum;
     }
     void Watch() {
         if (log == null || SaveFailed != null) return;
