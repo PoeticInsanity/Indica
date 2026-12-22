@@ -23,6 +23,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **In-game menu and launcher:** A GeForce GTX 16 was taken for an RTX 20, whose generation of chip it shares. F10's
   presets chose DLSS, which it cannot run, and F10 and the launcher offered it the unofficial route to DLSS frame
   generation. It is now treated as the cards without RTX: FSR first, and DLSS locked with the reason.
+- **Launcher:** A Radeon older than the RX 5000 (RX 400, RX 500, Vega) and Intel graphics older than Arc lack the enhanced
+  barriers of Direct3D 12, which the engine needs, and no driver adds them. The engine told their owners to update the
+  driver. It and the launcher now give the real reason, without advice that cannot help. The launcher checks this
+  function before the first start too, and after a refused start it no longer lists as missing what the card has.
 
 ## [1.3.1] - 2026-12-22
 

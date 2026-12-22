@@ -1,6 +1,8 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace Coroq {
 internal static class GpuFamilyChecks {
@@ -44,6 +46,33 @@ internal static class GpuFamilyChecks {
         Is(GpuFamily.OfTier("rtx20"),20,"rtx20"); Is(GpuFamily.OfTier("rtx50"),50,"rtx50");
         foreach (string other in new[] { "nvidia", "amd", "intel", "unknown", "rtx", "rtxa", null }) Is(GpuFamily.OfTier(other),0,"tier " + (other ?? "null"));
         Architectures();
+        Barriers();
+    }
+    static void Barriers() {
+        const long G = 1L << 30;
+        Func<string,int,int?,bool?,bool,Gpu> card = (name,vendor,device,barriers,mesh) => new Gpu { name = name, vendor = vendor, device = device, vram = 8 * G, fl12 = true,
+            uma = false, sm66 = true, mesh = mesh, bindless = true, root11 = true, barriers = barriers, upload_heap = false, dxr = 0, probed = true };
+        var older = new[] { card("Radeon RX 580 Series",0x1002,0x67DF,false,false), card("AMD Radeon RX 580 2048SP",0x1002,0x6FDF,null,false), card("Radeon RX 560 Series",0x1002,null,null,false),
+            card("Radeon RX Vega",0x1002,0x687F,null,false), card("AMD Radeon(TM) Graphics",0x1002,0x1638,null,false), card("Intel(R) UHD Graphics 770",0x8086,0xA780,null,false),
+            card("Intel(R) Iris(R) Xe Graphics",0x8086,0x46A6,false,false) };
+        var others = new[] { card("AMD Radeon RX 5700 XT",0x1002,0x731F,true,false), card("AMD Radeon RX 6600",0x1002,0x73FF,true,true), card("AMD Radeon(TM) Graphics",0x1002,0x164E,null,true),
+            card("Intel(R) Arc(TM) A380 Graphics",0x8086,0x56A5,true,true), card("Intel(R) Graphics",0x8086,0x7D45,null,true), card("NVIDIA GeForce GTX 1060 6GB",0x10de,0x1C03,true,false) };
+        var stopped = new Dictionary<string,bool> { {"d3d12_device",false}, {"enhanced_barriers",false}, {"shader_model_6_6",false}, {"mesh_shaders",false}, {"resource_binding_tier_3",false} };
+        foreach (string code in Locale.Codes) {
+            var l = new Locale(code,code);
+            string named = l.T("os_enhanced_barriers"), noDriver = l.T("adviceNoDriver");
+            Func<Gpu,IDictionary<string,bool>,HardwareCheck> row = (g,engine) => Requirements.Checks(new Hardware { gpus = new[]{ g }, physical = 8, logical = 16, ram = 16 * G, Build = "26100" },
+                l,new DateTime(2026,12,22),100 * G,@"D:\cache",n => n.ToString(),"coroq-engine.exe",engine).First(c => c.Key == "gpu");
+            foreach (var g in older) {
+                var said = row(g,null);
+                Need(g.BeforeBarriers && !g.Compatible && !g.PreferredCandidate && said.State == CheckState.Fail,code + ": " + g.name + " has no enhanced barriers");
+                Need(said.Advice == l.T("missingHardware",named + ", " + l.T("meshShaders")) + " " + noDriver + " " + l.T("adviceGpu"),code + ": " + g.name + ": " + said.Advice);
+                Need(row(g,stopped).Advice == said.Advice,code + ": " + g.name + ", refused by the engine: the same words");
+            }
+            foreach (var g in others) Need(!g.BeforeBarriers && !(row(g,null).Advice ?? "").Contains(noDriver),code + ": " + g.name + " has them");
+            var late = card("NVIDIA GeForce RTX 2060",0x10de,0x1F08,false,true);
+            Need(!late.Compatible && row(late,null).State == CheckState.Fail && row(late,null).Advice == l.T("stopDriverLacks",named),code + ": an old driver is to be updated");
+        }
     }
     internal static void Architectures() {
         var names = new[] {

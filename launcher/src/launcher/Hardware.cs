@@ -44,9 +44,12 @@ internal sealed class Gpu {
         }
     }
     internal bool PreferredCandidate {
-        get { return fl12 && sm66 != false && bindless != false && barriers != false && mesh != false && root11 != false; }
+        get { return fl12 && sm66 != false && bindless != false && barriers != false && mesh != false && root11 != false && !BeforeBarriers; }
     }
-    internal bool Compatible { get { return probed == false || (fl12 && sm66 != false && mesh == true && bindless == true && root11 == true); } }
+    internal bool Compatible {
+        get { return !BeforeBarriers && (probed == false || (fl12 && sm66 != false && barriers != false && mesh == true && bindless == true && root11 == true)); }
+    }
+    internal bool BeforeBarriers { get { return GpuFamily.BeforeBarriers(vendor,device,name); } }
     internal bool Nvidia { get { return vendor == 0x10de; } }
     internal bool Rtx { get { return Nvidia && (name ?? "").IndexOf("RTX",StringComparison.OrdinalIgnoreCase) >= 0; } }
     internal bool Amd { get { return vendor == 0x1002; } }

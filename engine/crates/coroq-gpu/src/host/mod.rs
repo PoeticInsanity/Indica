@@ -644,12 +644,8 @@ fn create(choose: impl FnOnce() -> Option<IDXGIAdapter1>) -> windows::core::Resu
         let mut device: Option<ID3D12Device> = None;
         let chosen = choose();
         card_as::adapter(chosen.as_ref())?;
-        vendor_profile::settle(
-            chosen
-                .as_ref()
-                .and_then(|a| a.GetDesc1().ok())
-                .map_or_else(adapter::device_card, |d| (d.VendorId, d.DeviceId)),
-        );
+        let card = chosen.as_ref().and_then(|a| a.GetDesc1().ok()).or_else(adapter::device_description);
+        vendor_profile::settle(card.map_or((0, 0), |d| (d.VendorId, d.DeviceId)));
         igdext::before_host_device(chosen.as_ref());
         if dred_on() || page_faults_on() {
             dred::enable(dred_on(), page_faults_on());
@@ -671,7 +667,7 @@ fn create(choose: impl FnOnce() -> Option<IDXGIAdapter1>) -> windows::core::Resu
         let static_samplers = crate::pipeline::sampler_order::make_first(&device);
         #[cfg(feature = "aftermath")]
         crate::diag::aftermath::enable_device_features(&device);
-        enhanced_barriers(&device)?;
+        enhanced_barriers(&device).map_err(|error| adapter::without_barriers(error, card.as_ref()))?;
         let mut o1 = D3D12_FEATURE_DATA_D3D12_OPTIONS1::default();
         if device
             .CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS1, (&raw mut o1).cast(), size_of_val(&o1) as u32)

@@ -172,13 +172,53 @@ pub(crate) fn device_vendor() -> u32 {
 }
 
 pub(crate) fn device_card() -> (u32, u32) {
-    let Some(luid) = device_luid() else { return (0, 0) };
+    device_description().map_or((0, 0), |d| (d.VendorId, d.DeviceId))
+}
+
+pub(super) fn device_description() -> Option<DXGI_ADAPTER_DESC1> {
+    let luid = device_luid()?;
     unsafe {
         CreateDXGIFactory2::<IDXGIFactory4>(DXGI_CREATE_FACTORY_FLAGS(0))
             .and_then(|f| f.EnumAdapterByLuid::<IDXGIAdapter1>(luid))
             .and_then(|a| a.GetDesc1())
-            .map_or((0, 0), |d| (d.VendorId, d.DeviceId))
+            .ok()
     }
+}
+
+pub(crate) const NO_DRIVER_ADDS: &str = "no driver adds them to this card";
+
+pub(crate) fn without_barriers(error: windows::core::Error, card: Option<&DXGI_ADAPTER_DESC1>) -> windows::core::Error {
+    let Some(card) = card else { return error };
+    let never = if older_than_barriers(card) { format!(", and {NO_DRIVER_ADDS}") } else { String::new() };
+    windows::core::Error::new(error.code(), format!("{}{never}: {}", error.message(), describe(card)))
+}
+
+fn older_than_barriers(card: &DXGI_ADAPTER_DESC1) -> bool {
+    match card.VendorId {
+        super::vendor_profile::AMD => before_rdna(card.DeviceId),
+        super::vendor_profile::INTEL => {
+            let name = String::from_utf16_lossy(&card.Description);
+            name.contains("HD Graphics") || name.contains("Iris")
+        }
+        _ => false,
+    }
+}
+
+fn before_rdna(device: u32) -> bool {
+    matches!(
+        device,
+        0x1304..=0x131D
+            | 0x15D8
+            | 0x15DD
+            | 0x15E7
+            | 0x15FF
+            | 0x1636
+            | 0x1638
+            | 0x164C
+            | 0x6600..=0x6FFF
+            | 0x7300..=0x730F
+            | 0x9830..=0x98FF
+    )
 }
 
 fn pick() -> Option<LUID> {

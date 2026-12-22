@@ -30,6 +30,18 @@ internal static class GpuFamily {
         var m = Regex.Match(n,@"\bRTX\s*([2-9])0\d{2}\b",i);
         return m.Success ? (m.Groups[1].Value[0] - '0') * 10 : 0;
     }
+    internal static bool BeforeBarriers(int vendor,int? device,string name) {
+        string n = (name ?? "").Replace("(R)","").Replace("(TM)","");
+        const RegexOptions i = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+        if (vendor == 0x8086) return Regex.IsMatch(n,@"\bU?HD\s+Graphics\b|\bIris\b",i);
+        if (vendor != 0x1002) return false;
+        return device.HasValue ? BeforeRdna(device.Value) : Regex.IsMatch(n,@"\bRX\s*[45]\d{2}\b|\bVega\b",i);
+    }
+    static readonly int[] OlderRadeonChips = {0x15D8,0x15DD,0x15E7,0x15FF,0x1636,0x1638,0x164C};
+    static bool BeforeRdna(int device) {
+        return device >= 0x1304 && device <= 0x131D || device >= 0x6600 && device <= 0x6FFF || device >= 0x7300 && device <= 0x730F
+            || device >= 0x9830 && device <= 0x98FF || Array.IndexOf(OlderRadeonChips,device) >= 0;
+    }
     internal static int OfTier(string tier) {
         int s;
         return tier != null && tier.StartsWith("rtx",StringComparison.Ordinal) && Int32.TryParse(tier.Substring(3),out s) && s >= 20 ? s : 0;
