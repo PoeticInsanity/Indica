@@ -1,0 +1,12 @@
+{
+  "build_id": "510ac3ec8e78-20261222004359",
+  "channel": "experimental",
+  "notes": "# Indica 0.2.0-exp.4\n\nExperimental 0.2.0 build.\n\n- Ultra preset and signed All releases chooser (stable, RC, experimental).\n- Lightweight packaging with SHA-256-verified on-demand runtime downloads.\n- Steam grid artwork downloaded on demand from the immutable v0.2.0-exp.4 tag, cached locally, bounded to 20 seconds and reported as installed/kept/skipped; existing custom artwork is never overwritten.\n- Localized benchmark errors, clean report-export errors and Steam shortcut busy/status feedback.\n- VIrage benchmark downloads pinned to the VODKA v0.9.0-rc.4 asset.\n- Raw Reflections, Light, Raw Sun and unverified scheduling overrides remain inactive in this build (effective Stock/Off/Auto); saved preferences are preserved.\n- Saves, settings, mods and caches are kept.\n",
+  "payload_sha256": "b4a0f5967c2eae4b45b1a1c2938c80b064f3b2a105a4e00e1be9444c5c189ada",
+  "payload_size": 25601333,
+  "payload_url": "https://github.com/PoeticInsanity/Indica/releases/download/v0.2.0-exp.4/indica-payload.zip",
+  "published": "2026-12-22T06:54:14Z",
+  "schema": 1,
+  "signature": "a8de1d88ab36f4f3f46c13e44aa061b5ff6561ac69ceab817e6cbec95e15c8376f97a14bac4477ead6cf5a2050ec32fdeb37ba37cab244def82e7b90a06c970e",
+  "version": "0.2.0-exp.4"
+}
