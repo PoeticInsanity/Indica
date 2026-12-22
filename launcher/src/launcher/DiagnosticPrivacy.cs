@@ -63,7 +63,7 @@ internal sealed class DiagnosticPrivacy {
     static readonly Regex Guid = new Regex(@"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b",Ignore | RegexOptions.Compiled);
     static readonly Regex Mac = new Regex(@"\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b",Ignore | RegexOptions.Compiled);
     static readonly Regex Ipv4 = new Regex(@"\b(?:\d{1,3}\.){3}\d{1,3}\b",RegexOptions.Compiled);
-    static readonly Regex Ipv6 = new Regex(@"(?<![\w:.])(?=:*[0-9a-f])(?=[0-9a-f:]*::|(?:[0-9a-f]{1,4}:){6})" +
+    static readonly Regex Ipv6 = new Regex(@"(?<![\w.])(?<!(?:^|\W)[0-9a-f]{0,4}:)(?=:*[0-9a-f])(?=[0-9a-f:]*::|(?:[0-9a-f]{1,4}:){6})" +
         @"(?<address>[0-9a-f:]*(?::\d{1,3}(?:\.\d{1,3}){3}|[0-9a-f]|::))(?:%[\w~-]+(?:\.[\w~-]+)*|(?!\w|:[0-9a-f:]|\.\d))",Ignore | RegexOptions.Compiled);
     internal const int LongestLine = 16384;
     internal const string Truncated = " [truncated]";

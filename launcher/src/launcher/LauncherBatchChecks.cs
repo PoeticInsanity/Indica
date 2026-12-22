@@ -23,6 +23,9 @@ internal static class LauncherBatchChecks {
             Func<string,string> around = a => "from " + a + ", then [" + a + "]:443 and " + a + "/64: closed " + a + ".";
             string masked = privacy.Line(around(address));
             need(masked == around("[ip]"),"an IPv6 address, whole and nothing around it (" + address + ": " + masked + ")");
+            if (address.StartsWith(":",StringComparison.Ordinal)) continue;
+            string glued = privacy.Line("peer:" + address + " ip:" + address);
+            need(glued == "peer:[ip] ip:[ip]","an IPv6 address right after a word and its colon (" + address + ": " + glued + ")");
         }
         foreach (string kept in new[]{ "10:00:07", "10:00:07.123", "1:2:3", "12:34:56:78", "coroq_gpu::host: 36.7 fps", "std::fs::File::open", "Vec::<u8>", "a :: b", "12345::1", "1:2:3:4:5:6:7:8:9", "::g" })
             need(privacy.Line(kept) == kept,"not an address (" + kept + ": " + privacy.Line(kept) + ")");
