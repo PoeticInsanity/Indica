@@ -159,7 +159,10 @@ pub(super) fn of(s: &State, item: Item, k: usize) -> Option<Change> {
         Item::DlssModel => file("dlss_preset", json!(editor::PRESETS.get(k)?)),
         Item::Vram => file("vram_limit_mb", json!(choices::vram_limits(model::launch(s).limit).get(k)?)),
         Item::AliasShare => file("alias_share", json!(editor::ALIAS_SHARES.get(k)?)),
-        Item::TextureBudget => file("texture_budget", json!(WORDS.get(k)?)),
+        Item::TextureBudget => {
+            let word = WORDS.get(k)?;
+            Some(Change { picks: Vec::new(), fields: vec![("texture_budget".to_owned(), (k != 0).then(|| json!(word)))] })
+        }
         Item::Anisotropy => file(editor::ANISOTROPY, json!(Level::ALL.get(k)?.word())),
         Item::RayTracing => file("ray_tracing_mode", json!(if on { "dxr" } else { "off" })),
         Item::RtOffLight => file("rt_off_light", json!(editor::RT_OFF_LIGHTS[usize::from(!on)])),

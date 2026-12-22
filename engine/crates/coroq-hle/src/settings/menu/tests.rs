@@ -391,3 +391,12 @@ fn a_gauge_lights_nothing_at_the_first_value_that_means_none() {
         }
     }
 }
+
+#[test]
+fn the_texture_budget_of_a_first_start_leaves_no_key() {
+    let s = menu();
+    let written = |k| pick::of(&s, Item::TextureBudget, k).map(|change| change.fields);
+    assert_eq!(written(0), Some(vec![("texture_budget".to_owned(), None)]));
+    assert_eq!(written(1), Some(vec![("texture_budget".to_owned(), Some("reduced".into()))]));
+    assert_eq!(written(3), None);
+}
