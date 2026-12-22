@@ -860,7 +860,7 @@
   "bench.pass": "Passe {0}/{1}",
   "bench.config": "Config {0}/{1}",
   "bench.phase.loading": "Chargement de la sauvegarde",
-  "bench.phase.warmup": "Chauffe",
+  "bench.phase.warmup": "Mise en route",
   "bench.warmup_pass": "Passe de chauffe",
   "bench.wait_camera": "En attente du départ. Bougez la caméra (souris ou stick droit).",
   "bench.wait_first_screens": "En attente : passez les premiers écrans du jeu.",
