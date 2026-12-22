@@ -536,16 +536,6 @@ fn main() -> ExitCode {
     }
 }
 
-const BUILT_FOR: &str = if cfg!(all(target_feature = "avx512f", target_feature = "avx512vp2intersect")) {
-    "znver5 (AMD Zen 5)"
-} else if cfg!(all(target_feature = "avx512f", target_feature = "avx512bf16", target_feature = "sse4a")) {
-    "znver4 (AMD Zen 4)"
-} else if cfg!(target_feature = "avx2") {
-    "x86-64-v3"
-} else {
-    "x86-64"
-};
-
 fn start_session(prepare: bool) {
     let log = if prepare { coroq_base::logging::init_prepare(false) } else { coroq_base::logging::init_session() };
     coroq_hle::modules::system::xmem::hold_low_memory_before_device();
@@ -561,7 +551,6 @@ fn start_session(prepare: bool) {
         Ok(path) => tracing::info!("session: {engine}, log {}", path.display()),
         Err(e) => tracing::warn!("session: {engine}; no session log ({e}): the run logs to stderr alone and writes no crash report"),
     }
-    tracing::info!("session: built for {BUILT_FOR}");
     coroq_loader::report::set_engine(engine);
     coroq_loader::report::install();
 }
