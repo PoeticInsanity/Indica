@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -106,6 +107,12 @@ internal sealed partial class Shell {
         return page;
     }
 
+    static readonly Regex ModelNumber = new Regex(@"(?<=\b\p{Lu}[\p{L}\p{Nd}]*) (?=\p{Nd})|(?<=\bSeries) (?=[XS]\b)"),
+        NumberUnit = new Regex(@"(?<=\p{Nd}) (?=(?:[KMGT][Bo]|[\u041A\u041C\u0413\u0422]\u0411|Hz|\u0413\u0446|fps|FPS|ips|ms|\u043C\u0441|s|\u0441|min|h|%)(?![\p{L}\p{Nd}]))");
+    internal static string Tied(string text) { return String.IsNullOrEmpty(text) ? text : NumberUnit.Replace(ModelNumber.Replace(text,"\u00A0"),"\u00A0"); }
+    internal static string Unbroken(string path) { return path.Replace(":\\",":\u2060\\").Replace(' ','\u00A0'); }
+    string Listed(IEnumerable<string> parts) { return String.Join(locale.Code == "zh-CN" ? "\u3001" : ", ",parts); }
+
     StackPanel RowGroup(Panel panel,string title = null) {
         var list = new StackPanel { Margin = new Thickness(0,panel.Children.Count == 0 ? 0 : 28,0,0) };
         if (title != null) GroupTitle(list,title).Margin = new Thickness(16,0,10,6);
@@ -113,7 +120,7 @@ internal sealed partial class Shell {
         return list;
     }
     RowView SettingLine(Panel list,string label,UIElement control = null,string note = null,UIElement mark = null) {
-        var row = Entry(list,label,control,note,mark);
+        var row = Entry(list,label,control,Tied(note),mark);
         RegisterSearchRow(list,row.Host,label,note,row.Label);
         return row;
     }
@@ -151,11 +158,11 @@ internal sealed partial class Shell {
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var name = Words(label,14,20,P("Muted"),400,true); name.MaxWidth = 210; name.MinWidth = 120; name.Margin = new Thickness(0,7,24,7); name.VerticalAlignment = VerticalAlignment.Top;
         row.Children.Add(name);
-        var said = Words(String.IsNullOrEmpty(value) ? "\u2014" : value,14,20,P("Ink"),400,true);
+        var said = Words(String.IsNullOrEmpty(value) ? "\u2014" : Tied(value),14,20,P("Ink"),400,true);
         var shown = brand != null ? (FrameworkElement)Branded(said,brand) : said;
         if (note != null) {
             var both = new StackPanel(); both.Children.Add(shown);
-            var more = Words(note,13,18,P("Muted"),400,true); more.Margin = new Thickness(0,2,0,0); both.Children.Add(more);
+            var more = Words(Tied(note),13,18,P("Muted"),400,true); more.Margin = new Thickness(0,2,0,0); both.Children.Add(more);
             shown = both; value += ", " + note;
         }
         shown.Margin = new Thickness(0,7,0,7); shown.VerticalAlignment = VerticalAlignment.Top;
@@ -168,7 +175,7 @@ internal sealed partial class Shell {
         return row;
     }
     void PlainLine(Panel list,string text) {
-        var line = Words(text,13.5,20,P("Muted"),400,true);
+        var line = Words(Tied(text),13.5,20,P("Muted"),400,true);
         line.Margin = new Thickness(16,3,10,5); line.MaxWidth = 720; line.HorizontalAlignment = HorizontalAlignment.Left;
         list.Children.Add(line);
     }
