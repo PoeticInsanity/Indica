@@ -52,6 +52,16 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   writes itself, go to the card in the same call as the lists that follow them, as long as the card still works on
   earlier ones. They took a call and a signal of their own, 4 to 6 per frame. The order of the lists does not change.
   The log says how many joined. Off for everyone.
+- **Engine and performance:** The measure of the card's work (`COROQ_GPU_PROFILE`) also gives it by the title's phase
+  and by family of passes, with the draws, dispatches and waiting barriers of each, the title's copies, clears and
+  resolves and the layer's clamps of indirect records apart, and the time between two lists. A third way,
+  `COROQ_GPU_PROFILE=barriers`, marks only the barriers: how long the card stands between two passes, by what the
+  barrier there waits for, and how long the work between two barriers is. With it, or with `COROQ_CARD_TIMES=1`, the
+  log says how long the graphics and the compute queues ran at once, and gives the card's frequencies, power and
+  temperature, which `COROQ_CARD_MHZ=1` gives alone. The programs the game makes for each material of what its rays hit
+  count as one family. The ray tracing structures are told apart by level, with how many the card builds and updates per
+  frame, their triangles and instances, and how often programs read each top level. Nothing of it runs without these
+  switches.
 
 ## [1.4.0] - 2026-12-23
 

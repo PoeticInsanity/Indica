@@ -19,6 +19,7 @@ use windows::core::{IUnknown, Interface};
 mod costs;
 mod families;
 mod frequencies;
+mod pixels;
 mod spans;
 mod stretches;
 pub(crate) mod unread;
@@ -58,6 +59,7 @@ pub(crate) fn times() -> bool {
 pub(crate) enum Profile {
     Passes,
     Pipelines,
+    Pixels,
     Barriers,
 }
 
@@ -70,23 +72,25 @@ pub(crate) fn read_profile_mode() -> Option<Profile> {
             "" | "0" => return None,
             "pass" | "passes" => Profile::Passes,
             "barrier" | "barriers" => Profile::Barriers,
+            "pixel" | "pixels" => Profile::Pixels,
             _ => Profile::Pipelines,
         };
         tracing::info!(
             "the card's time by pass and pipeline (COROQ_GPU_PROFILE={}): on; {}; a few lines every five seconds",
             value.trim(),
             match mode {
-                Profile::Passes => {
+                Profile::Passes => Cow::Borrowed(
                     "draws marked where their targets or the title's phase change, dispatches where their program changes"
-                }
-                Profile::Pipelines => {
+                ),
+                Profile::Pipelines => Cow::Borrowed(
                     "draws marked where their pipeline, their targets or the title's phase change, dispatches where their \
                      program changes"
-                }
-                Profile::Barriers => {
+                ),
+                Profile::Pixels => Cow::Owned(pixels::rule()),
+                Profile::Barriers => Cow::Borrowed(
                     "marks only before the barriers and behind them, the work between two of them named by its first pass, so \
                      that passes with none between them still run together"
-                }
+                ),
             }
         );
         Some(mode)
@@ -199,6 +203,8 @@ impl TimingRecord {
 #[derive(Default)]
 pub(crate) struct ListTiming {
     key: AtomicU64,
+    run: AtomicU64,
+    open: AtomicU64,
     calls: AtomicU32,
     within: AtomicBool,
     marks: Mutex<TimingRecord>,
@@ -214,11 +220,17 @@ impl ListTiming {
             return;
         }
         self.key.store(0, Ordering::Relaxed);
+        self.end_run();
         self.calls.store(0, Ordering::Relaxed);
         self.within.store(false, Ordering::Relaxed);
         let mut m = self.marks();
         m.marks.clear();
         (m.on, m.closed, m.probed) = (false, 0, false);
+    }
+
+    fn end_run(&self) {
+        self.run.store(0, Ordering::Relaxed);
+        self.open.store(0, Ordering::Relaxed);
     }
 
     fn joins_the_work_before(&self) -> bool {
@@ -367,6 +379,10 @@ fn open_pass(
     if list.zones.joins_the_work_before() {
         return;
     }
+    if !compute && read_profile_mode() == Some(Profile::Pixels) {
+        open_run(list, pipeline, targets, name, targets_name);
+        return;
+    }
     let by_pipeline = compute || times() || read_profile_mode() == Some(Profile::Pipelines);
     let what = match (compute, by_pipeline) {
         (true, _) => pipeline,
@@ -380,6 +396,34 @@ fn open_pass(
     let pass = if compute { DISPATCH_PASS } else { pass_name(targets, targets_name) };
     let name = if by_pipeline { name() } else { Cow::Borrowed(pass) };
     record_mark(&list.list, &list.zones, key, GUEST_PHASE.get(), name, Some(pass));
+}
+
+fn open_run(
+    list: &HostList,
+    pipeline: u64,
+    targets: u64,
+    name: impl FnOnce() -> Cow<'static, str>,
+    targets_name: impl FnOnce() -> Cow<'static, str>,
+) {
+    let zones = &list.zones;
+    let key = scoped(pipeline ^ targets.rotate_left(29));
+    if zones.key.swap(key, Ordering::Relaxed) == key {
+        return;
+    }
+    let of = |name: &'static str| scoped(targets ^ (name.as_ptr() as u64).rotate_left(29));
+    let program = pixels::program(pipeline, name);
+    let run = of(program);
+    if zones.run.swap(run, Ordering::Relaxed) == run {
+        return;
+    }
+    let pass = pass_name(targets, targets_name);
+    let name = if pixels::timed(pass, program) { program } else { pixels::SHORT };
+    if zones.open.load(Ordering::Relaxed) == of(name) {
+        return;
+    }
+    record_mark(&list.list, zones, key, GUEST_PHASE.get(), Cow::Borrowed(name), Some(pass));
+    zones.run.store(run, Ordering::Relaxed);
+    zones.open.store(of(name), Ordering::Relaxed);
 }
 
 fn pass_name(targets: u64, make: impl FnOnce() -> Cow<'static, str>) -> &'static str {
@@ -414,6 +458,7 @@ fn record_mark(
     pass: Option<&'static str>,
 ) {
     zones.key.store(key, Ordering::Relaxed);
+    zones.end_run();
     let mut m = zones.marks();
     if m.marks.is_empty() {
         m.on = sums() || coroq_telemetry::connected();
@@ -779,6 +824,16 @@ fn profiled(queue: usize, marks: &[TimingMark], t: &[u64]) {
         let stretches = marks.iter().enumerate().map(|(k, mark)| (mark.barriers(), t[k + 1].saturating_sub(t[k])));
         WORK[queue].lock().unwrap_or_else(|e| e.into_inner()).list(stretches, hz);
     }
+    if read_profile_mode() == Some(Profile::Pixels)
+        && let Some(hz) = frequency(queue)
+    {
+        let runs = marks.iter().enumerate().filter_map(|(k, mark)| {
+            let (Some(pass), &Cow::Borrowed(program)) = (mark.pass, &mark.name) else { return None };
+            let timed = pass != DISPATCH_PASS && program != pixels::SHORT;
+            timed.then(|| (pass, program, mark.calls, t[k + 1].saturating_sub(t[k])))
+        });
+        pixels::read(runs, hz);
+    }
     let mut sums = PROFILED[queue].lock().unwrap_or_else(|e| e.into_inner());
     let sums = sums.get_or_insert_with(Default::default);
     for (k, mark) in marks.iter().enumerate() {
@@ -881,9 +936,11 @@ pub(crate) fn profile_report() {
         all.truncate(n);
         (all, count)
     };
+    let by_pixels = mode == Profile::Pixels;
     let mode = match mode {
         Profile::Passes => "pass: draws not split by pipeline",
         Profile::Pipelines => "pipeline",
+        Profile::Pixels => "pixel program, short runs of draws together",
         Profile::Barriers => "stretch between barriers, each named by its first pass",
     };
     let (top, count) = heaviest(passes, PROFILE_PASSES);
@@ -925,6 +982,13 @@ pub(crate) fn profile_report() {
         entries.len(),
         entries.join(" | ")
     );
+    if by_pixels && let Some(hz) = frequency(crate::submission::queue::host_queues::GRAPHICS) {
+        tracing::info!(
+            "the card's time by pixel program (COROQ_GPU_PROFILE), per frame over {frames:.0} frames to qpc {qpc}, the time of \
+             the runs left out taken from the timed ones: {}",
+            pixels::line(hz, frames)
+        );
+    }
     tracing::info!(
         "the card's time by the title's phase (COROQ_GPU_PROFILE, by {mode}), per frame over {frames:.0} frames to qpc {qpc}: \
          {}; each phase in ms a frame (stretches a frame, draws, dispatches, copies and clears in them, barriers that wait in \
