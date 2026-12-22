@@ -65,16 +65,15 @@ Le journal brut reste dans `session.log`.
 
 ## « Le jeu s'est arrêté »
 
-Quand une partie se termine avec un code autre que 0, le lanceur ouvre un panneau.
+Quand une partie se termine avec un code autre que 0, le lanceur ouvre une fenêtre.
 
-- Le jeu, sa durée, et le code de sortie.
-- La cause en clair, puis la phrase du moteur (« Rapport : … ») et le chemin du rapport de plantage.
-- **Relancer**, **Ouvrir le rapport**, **Copier un résumé** (versions, cause, code et durée : ni chemin, ni nom), **Dossier des journaux**.
-- « Vos sauvegardes d'avant cette session sont conservées dans l'historique des sauvegardes. »
-- **Fin du journal du moteur** : les dernières lignes de `session.log`.
-- Les éléments d'un rapport à enregistrer : voir [Signaler un problème](#signaler-un-problème).
+- Le jeu, et sa durée.
+- Ce qui s'est passé, en mots simples, puis ce qu'il faut faire. Un lancement qui échoue sur ce PC dit ce qui l'empêche ; le bouton principal ouvre alors l'endroit où le régler, et **Signaler un problème** passe dans **Détails**.
+- **Rejouer**, ou **Jouer une fois sans mods** quand des mods étaient chargés, et **Signaler un problème** : voir [Signaler un problème](#signaler-un-problème).
+- Les sauvegardes d'avant la partie sont dans l'onglet **Sauvegardes** du jeu, sous **Copies**.
+- **Détails** : le code de sortie, le module en cause quand il est connu, la phrase du moteur, le chemin du rapport de plantage et les dernières lignes de `session.log` ; **Ouvrir le rapport**, **Copier un résumé** (versions, cause, code et durée : ni chemin, ni nom), **Dossier des journaux**, **Vérifier ce PC**.
 
-| Code de sortie | La cause, telle que le panneau la dit |
+| Code de sortie | La cause |
 | --- | --- |
 | 0 | le jeu s'est fermé normalement. |
 | 1 | le moteur n'a pas pu démarrer : un fichier ou un dossier manque ou est refusé. |
@@ -94,8 +93,8 @@ Les codes qui viennent de Windows plutôt que du moteur :
 | `0x887A0005`, `0x887A0006`, `0x887A0007`, `0x887A0020` | la carte graphique a cessé de répondre (pilote réinitialisé ou carte perdue). |
 
 - Après un gel que le chien de garde du jeu a arrêté, la cause indique « le jeu s'est figé, puis s'est arrêté au bout de 30 s. », quel que soit le code.
-- Sur le code 2, le titre devient **Ce PC ne peut pas lancer le jeu**, avec la phrase du moteur et sans **Relancer** : relancer ne change rien tant que la cause reste.
-- Quand le déblocage de la génération multiple a été coupé après l'arrêt, le panneau le dit, avec **Réactiver**.
+- Sur le code 2, le titre devient **Ce PC ne peut pas lancer le jeu**, avec ce qui manque et sans **Rejouer** : cela ne change rien tant que la cause reste.
+- Quand le déblocage de la génération multiple a été coupé après l'arrêt, la fenêtre le dit, avec **Réactiver**.
 
 Que faire selon la cause : [Dépannage](troubleshooting.fr.md).
 

@@ -1152,13 +1152,6 @@ internal sealed partial class Shell : Window {
             current = entry; page = "details"; Draw(); Launch(entry);
         });
     }
-    void Remove(GameEntry g) {
-        if (demo || working || g == warmGame) return;
-        Ask(T("removeGame"),T("confirmRemove",g.Title),T("removeGame"),delegate {
-            prefs.library.Remove(g); warmQueue.Remove(g);
-            Persist(); page = "library"; Draw();
-        },true);
-    }
     void Reveal(string folder) {
         if (demo) return;
         if (!Directory.Exists(folder)) throw new Problem("folderMissing");

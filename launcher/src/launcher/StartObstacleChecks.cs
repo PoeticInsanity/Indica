@@ -120,10 +120,11 @@ internal sealed partial class Shell {
                 StartChecksProbe = () => rows;
                 var crash = new Crash { Code = 1, EngineCode = 1, Duration = TimeSpan.FromSeconds(4), Detail = "" };
                 var strip = shell.CrashStrip(crash);
-                var check = Logical(strip).OfType<Button>().FirstOrDefault(b => NameOf(b) == shell.T("diagCheck"));
-                need(check != null,code + ": the strip's Check this PC");
+                need(Logical(strip).OfType<Button>().Any(b => NameOf(b) == shell.T("crashSee")),code + ": the strip opens what happened");
+                var place = new StackPanel();
+                var check = shell.DiagnoseButton(place,delegate {});
                 press(check);
-                Func<Border> box = () => Logical(strip).OfType<Border>().FirstOrDefault(b => b.Tag is StartObstacle.Finding);
+                Func<Border> box = () => place.Children.OfType<Border>().FirstOrDefault(b => b.Tag is StartObstacle.Finding);
                 var shown = box();
                 need(shown != null && shown.Focusable,code + ": the finding shown, able to take the focus");
                 var found = (StartObstacle.Finding)shown.Tag;
@@ -142,7 +143,7 @@ internal sealed partial class Shell {
                     Advice = "This graphics card lacks mesh shaders." });
                 press(check);
                 shown = box();
-                need(Logical(strip).OfType<Border>().Count(b => b.Tag is StartObstacle.Finding) == 1 && ((StartObstacle.Finding)shown.Tag).Check.Key == "preflight",code + ": the refusal in its place");
+                need(place.Children.OfType<Border>().Count(b => b.Tag is StartObstacle.Finding) == 1 && ((StartObstacle.Finding)shown.Tag).Check.Key == "preflight",code + ": the refusal in its place");
                 texts = words(shown);
                 need(texts[0] == shell.T("diagEngineRefused") && texts.Contains("This graphics card lacks mesh shaders.") && !texts.Contains(shell.T("preflightRefused"))
                     && !Logical(shown).OfType<Button>().Any(),code + ": the refusal and the engine's sentence, said once (" + String.Join(" | ",texts) + ")");
@@ -190,9 +191,9 @@ internal sealed partial class Shell {
                 captures.ShowReport(crash);
                 need(!words(captures.overlay).Contains(CommitAdvice.Hint(captures.locale)),code + ": managed page file after a stop");
                 CommitRowProbe = previousCommit;
+                need(words(captures.overlay).Contains(captures.T("diagCacheFull")) && Logical(captures.overlay).OfType<Button>().Any(b => NameOf(b) == captures.T("diagOpenLocation") + ", D:"),
+                    code + ": a start that fails says the full cache drive and opens it");
                 need(captures.reportDiagnose != null && NameOf(captures.reportDiagnose) == captures.T("diagCheck"),code + ": the report's Check this PC");
-                var quick = captures.reportDiagnose.Parent as WrapPanel;
-                need(quick != null && quick.Children.IndexOf(captures.reportDiagnose) == 1,code + ": beside the report's main action");
                 press(captures.reportDiagnose);
                 var inReport = Logical(captures.overlay).OfType<Border>().FirstOrDefault(b => b.Tag is StartObstacle.Finding);
                 need(inReport != null && ((StartObstacle.Finding)inReport.Tag).Drive == "D:" && words(inReport).FirstOrDefault() == captures.T("diagCacheFull"),

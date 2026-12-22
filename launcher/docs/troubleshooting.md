@@ -10,11 +10,11 @@ Each section starts from what you see. To save what happened in a report you can
 
 ## The game stops with code 4
 
-**The graphics card was removed by the driver.** The driver took the card away from the game, after a reset or a fault of the card; the game cannot go on. With one of Windows' own codes instead of code 4, the panel says **the graphics card stopped answering (driver reset or card lost).**
+**The graphics card was removed by the driver.** The driver took the card away from the game, after a reset or a fault of the card; the game cannot go on. With one of Windows' own codes instead of code 4, the window says **the graphics card stopped answering (driver reset or card lost).**
 In `engine.log`, this stop reads `gpu.device-lost`; `coroq-cli explain gpu.device-lost` says the same.
 
-1. Relaunch. The session after a lost card records detailed graphics card diagnostics by itself, once; its report then says what the card was doing.
-2. If it stops again, save the report from the panel: see [Report a problem](crash-reports.md#report-a-problem). Its system summary carries the Windows events around the loss.
+1. Play again. The session after a lost card records detailed graphics card diagnostics by itself, once; its report then says what the card was doing.
+2. If it stops again, save the report from that window: see [Report a problem](crash-reports.md#report-a-problem). Its system summary carries the Windows events around the loss.
 3. If the PC check says the driver is old, update it. On an NVIDIA card, **Repair** also helps: see [Graphics driver](#graphics-driver).
 
 > [!NOTE]
@@ -24,7 +24,7 @@ In `engine.log`, this stop reads `gpu.device-lost`; `coroq-cli explain gpu.devic
 
 The picture froze, and the game's own watchdog ended it 30 seconds later. The crash report names an access violation at that moment: that is how the watchdog stops the game, not what froze it.
 
-- During a benchmark, the panel adds **The freeze happened while the benchmark moved between two zones.** Run the benchmark again: what was prepared is kept, and the next run usually goes through.
+- During a benchmark, the window adds **The freeze happened while the benchmark moved between two zones.** Run the benchmark again: what was prepared is kept, and the next run usually goes through.
 - In a game, relaunch, then save the report with what you were doing.
 
 ## Orange dots at night
@@ -64,7 +64,7 @@ The checks of this PC (Settings › This PC, and Help) have two rows for them.
 
 When Windows has no more memory to give, the game stops, often while loading (exit code 6). Close the apps you do not use, and let Windows manage the page file: the row has a button for it when the size is fixed. By hand: Start › type "View advanced system settings" › Performance: Settings › Advanced › Virtual memory: Change › "Automatically manage paging file size for all drives", then restart the PC.
 
-Before **Play**, the same check says "Windows may run out of memory" and offers **Continue anyway**. It does not ask again while the launcher stays open.
+Before **Play**, the same check says "Not enough memory for this start", with what is needed and what is free, **Play anyway** and **Let Windows manage it**. It does not ask again while the launcher stays open.
 
 ## Graphics driver
 
@@ -78,7 +78,7 @@ More on the profile: [NVIDIA profile](nvidia-profile.md).
 
 ## "This PC cannot run the game"
 
-The engine checked the PC before starting the game and stopped (exit code 2). The panel gives its sentence, and no **Relaunch**: relaunching changes nothing while the cause remains. In `engine.log` the stop reads `host.windows-too-old` or `host.gpu-unsupported`.
+The engine checked the PC before starting the game and stopped (exit code 2). The window says what is missing, and has no **Play again**: it changes nothing while the cause remains. In `engine.log` the stop reads `host.windows-too-old` or `host.gpu-unsupported`.
 
 | Cause | What to do |
 | --- | --- |

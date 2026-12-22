@@ -56,7 +56,7 @@ internal sealed partial class Shell {
         if (act != null) { act.Margin = new Thickness(0,10,0,0); act.MinHeight = 34; act.HorizontalAlignment = HorizontalAlignment.Left; words.Children.Add(act); }
         var notes = new List<string> { said.Engine };
         if (said.Unmeasured != null) notes.Add(said.Unmeasured);
-        var foot = Text(String.Join("  ·  ",notes),12,P("Muted")); foot.Margin = new Thickness(0,10,0,0); words.Children.Add(foot);
+        var foot = Text(String.Join("\n",notes),12,P("Muted")); foot.Margin = new Thickness(0,10,0,0); words.Children.Add(foot);
         dock.Children.Add(words);
         box.Child = dock;
         AutomationProperties.SetName(box,StartObstacle.Spoken(said));
@@ -66,15 +66,15 @@ internal sealed partial class Shell {
         if (label == null) return null;
         switch (found.Action) {
             case StartObstacle.Act.Reveal:
-                var open = Btn(label,delegate { Reveal(Directory.Exists(found.Target) || found.Drive == null ? found.Target : found.Drive + "\\"); },"Button",GlyphOf(0xE838));
+                var open = Btn(label,delegate { Reveal(Directory.Exists(found.Target) || found.Drive == null ? found.Target : found.Drive + "\\"); },"Button");
                 if (found.Drive != null) AutomationProperties.SetName(open,label + ", " + found.Drive);
                 return open;
             case StartObstacle.Act.WindowsUpdate:
-                return Btn(label,delegate { Open("ms-settings:windowsupdate"); },"Button",GlyphOf(0xE8A7));
+                return Btn(label,delegate { Open("ms-settings:windowsupdate"); },"Button");
             case StartObstacle.Act.PerformanceOptions:
-                return Btn(label,delegate { Open(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),"SystemPropertiesPerformance.exe")); },"Button",GlyphOf(0xE8A7));
+                return Btn(label,delegate { Open(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),"SystemPropertiesPerformance.exe")); },"Button");
             case StartObstacle.Act.Report:
-                return Btn(label,report,"Button",GlyphOf(0xE9D9));
+                return Btn(label,report,"Button");
             default:
                 return null;
         }

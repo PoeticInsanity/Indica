@@ -10,11 +10,11 @@ Chaque section part de ce que vous voyez. Pour enregistrer ce qui s'est passé d
 
 ## Le jeu s'arrête avec le code 4
 
-**La carte graphique a été retirée par le pilote.** Le pilote a retiré la carte au jeu, après une réinitialisation ou une faute de la carte ; le jeu ne peut pas continuer. Avec un code propre à Windows au lieu du code 4, le panneau dit **la carte graphique a cessé de répondre (pilote réinitialisé ou carte perdue).**
+**La carte graphique a été retirée par le pilote.** Le pilote a retiré la carte au jeu, après une réinitialisation ou une faute de la carte ; le jeu ne peut pas continuer. Avec un code propre à Windows au lieu du code 4, la fenêtre dit **la carte graphique a cessé de répondre (pilote réinitialisé ou carte perdue).**
 Dans `engine.log`, cet arrêt s'écrit `gpu.device-lost` ; `coroq-cli explain gpu.device-lost` dit la même chose.
 
-1. Relancez. La session qui suit une carte perdue enregistre d'elle-même, une fois, le diagnostic détaillé de la carte ; son rapport dit alors ce que faisait la carte.
-2. Si le jeu s'arrête encore, enregistrez le rapport depuis le panneau : voir [Signaler un problème](crash-reports.fr.md#signaler-un-problème). Son résumé du système contient les événements de Windows autour de la perte.
+1. Rejouez. La session qui suit une carte perdue enregistre d'elle-même, une fois, le diagnostic détaillé de la carte ; son rapport dit alors ce que faisait la carte.
+2. Si le jeu s'arrête encore, enregistrez le rapport depuis cette fenêtre : voir [Signaler un problème](crash-reports.fr.md#signaler-un-problème). Son résumé du système contient les événements de Windows autour de la perte.
 3. Si la vérification du PC dit que le pilote est ancien, mettez-le à jour. Sur une carte NVIDIA, **Réparer** aide aussi : voir [Pilote graphique](#pilote-graphique).
 
 > [!NOTE]
@@ -24,7 +24,7 @@ Dans `engine.log`, cet arrêt s'écrit `gpu.device-lost` ; `coroq-cli explain gp
 
 L'image s'est figée, et le chien de garde du jeu lui-même l'a arrêté 30 secondes plus tard. Le rapport de plantage nomme une violation d'accès à ce moment : c'est ainsi que le chien de garde arrête le jeu, pas ce qui l'a figé.
 
-- Pendant un benchmark, le panneau ajoute **Le gel est arrivé pendant un déplacement du benchmark entre deux zones.** Relancez le benchmark : ce qui a été préparé est gardé, la mesure suivante passe en général.
+- Pendant un benchmark, la fenêtre ajoute **Le gel est arrivé pendant un déplacement du benchmark entre deux zones.** Relancez le benchmark : ce qui a été préparé est gardé, la mesure suivante passe en général.
 - En partie, relancez, puis enregistrez le rapport avec ce que vous faisiez.
 
 ## Des points orange la nuit
@@ -64,7 +64,7 @@ Les vérifications de ce PC (Paramètres › Ce PC, et Aide) ont deux lignes pou
 
 Quand Windows n'a plus de mémoire à donner, le jeu s'arrête, souvent pendant un chargement (code de sortie 6). Fermez les applications inutilisées et laissez Windows gérer le fichier d'échange : la ligne a un bouton pour cela quand la taille est fixe. À la main : Démarrer › tapez « Afficher les paramètres avancés du système » › Performances : Paramètres › Avancé › Mémoire virtuelle : Modifier › « Gestion automatique du fichier d'échange pour les lecteurs », puis redémarrez le PC.
 
-Avant **Jouer**, la même vérification affiche « Windows risque de manquer de mémoire » et propose **Continuer quand même**. Elle ne redemande plus tant que le lanceur reste ouvert.
+Avant **Jouer**, la même vérification affiche « Pas assez de mémoire pour ce lancement », avec ce qu'il faut et ce qui est libre, **Jouer quand même** et **Laisser Windows le gérer**. Elle ne redemande plus tant que le lanceur reste ouvert.
 
 ## Pilote graphique
 
@@ -78,7 +78,7 @@ Le profil en détail : [Profil NVIDIA](nvidia-profile.fr.md).
 
 ## « Ce PC ne peut pas lancer le jeu »
 
-Le moteur a vérifié le PC avant de démarrer le jeu et s'est arrêté (code de sortie 2). Le panneau donne sa phrase, sans **Relancer** : relancer ne change rien tant que la cause reste. Dans `engine.log`, l'arrêt s'écrit `host.windows-too-old` ou `host.gpu-unsupported`.
+Le moteur a vérifié le PC avant de démarrer le jeu et s'est arrêté (code de sortie 2). La fenêtre dit ce qui manque, sans **Rejouer** : cela ne change rien tant que la cause reste. Dans `engine.log`, l'arrêt s'écrit `host.windows-too-old` ou `host.gpu-unsupported`.
 
 | Cause | Que faire |
 | --- | --- |

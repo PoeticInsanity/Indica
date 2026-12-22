@@ -1819,7 +1819,7 @@ internal static class Checks {
             Check(plain.Length > 0 && (chinese ? Char.IsLetter(plain[0]) : Char.IsLower(plain[0])) && plain.EndsWith(stop)
                 && fours(plain) == 0 && !plain.Contains(chinese ? "（" : "(") && plain != l.T("reasonGpu"));
             Check(coded.EndsWith(stop) && fours(coded) == 1 && coded.StartsWith(plain.TrimEnd('.','。') + open,StringComparison.Ordinal));
-            Check(fours(said) == 0 && fours(l.T("crashSummary","Game","12 min",code.Status)) == 1);
+            Check(fours(said) == 0);
             Check(fours(l.T("crashCopyLine","12 min",said)) == 0 && fours(l.T("crashCopyCode",code.Status)) == 1);
             Check(fours(l.T("journalStopped",code.Status) + "  ·  " + l.T(Journal.ReasonFor(code.EngineCode,code.Code),code.Status)) == 1);
             Check(fours(l.T("lastCrashStrip",l.T(code.AloneKey,code.Status).TrimEnd('.'))) == 1);

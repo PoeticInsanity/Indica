@@ -65,16 +65,15 @@ The raw log stays in `session.log`.
 
 ## "The game stopped"
 
-When a game ends with a code other than 0, the launcher opens a panel.
+When a game ends with a code other than 0, the launcher opens a window.
 
-- The game, how long it ran, and the exit code.
-- The cause in plain words, then the engine's own sentence ("Report: …") and the crash report's path.
-- **Relaunch**, **Open the report**, **Copy a summary** (versions, cause, code and duration: no path, no name), **Logs folder**.
-- "Your saves from before this session are kept in Save history."
-- **End of the engine log**: the last lines of `session.log`.
-- The parts of a report to save: see [Report a problem](#report-a-problem).
+- The game, and how long it ran.
+- What happened, in plain words, then what to do. A start that fails on this PC says what stands in the way; the main button then opens the place to fix it, and **Report a problem** moves to **Details**.
+- **Play again**, or **Play once without mods** when mods were loaded, and **Report a problem**: see [Report a problem](#report-a-problem).
+- The saves from before the session are in the game's **Saves** tab, under **Copies**.
+- **Details**: the exit code, the module at fault when it is known, the engine's own sentence, the crash report's path and the last lines of `session.log`; **Open the report**, **Copy a summary** (versions, cause, code and duration: no path, no name), **Logs folder**, **Check this PC**.
 
-| Exit code | The cause, as the panel says it |
+| Exit code | The cause |
 | --- | --- |
 | 0 | the game closed normally. |
 | 1 | the engine could not start: a file or folder is missing or refused. |
@@ -94,8 +93,8 @@ Codes that come from Windows rather than the engine:
 | `0x887A0005`, `0x887A0006`, `0x887A0007`, `0x887A0020` | the graphics card stopped answering (driver reset or card lost). |
 
 - After a freeze that the game's watchdog ended, the cause reads "the game froze, then stopped after 30 s.", whatever the code.
-- On code 2 the title becomes **This PC cannot run the game**, with the engine's sentence and no **Relaunch**: relaunching changes nothing while the cause remains.
-- When the unlock of multiple frame generation was turned off after the stop, the panel says so, with **Turn back on**.
+- On code 2 the title becomes **This PC cannot run the game**, with what is missing and no **Play again**: it changes nothing while the cause remains.
+- When the unlock of multiple frame generation was turned off after the stop, the window says so, with **Turn back on**.
 
 What to do for each cause: [Troubleshooting](troubleshooting.md).
 

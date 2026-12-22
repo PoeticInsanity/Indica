@@ -22,8 +22,7 @@ internal sealed partial class Shell {
         need(!plain.ModsLoaded && plain.Hints.Count == 0,"no mods: no hint");
         foreach (string code in Locale.Codes) {
             var l = new Locale(code);
-            need(!String.IsNullOrWhiteSpace(l.T("relaunchWithoutMods")) && l.T("relaunchWithoutMods") != l.T("relaunch") && !String.IsNullOrWhiteSpace(l.T("crashHint_mods")),
-                code + ": the button and the hint");
+            need(l.T("playWithoutMods") != l.T("relaunch") && !String.IsNullOrWhiteSpace(l.T("crashHint_mods")),code + ": the button and the hint");
         }
         foreach (string code in new[]{ "en", "fr" }) {
             var p = new Preferences { onboarded = true, language = code };
@@ -45,15 +44,12 @@ internal sealed partial class Shell {
                 return buttons;
             };
             var with = shown(true);
-            var first = with.FirstOrDefault(b => NameOf(b) == shell.T("relaunchWithoutMods"));
-            var again = with.FirstOrDefault(b => NameOf(b) == shell.T("relaunch"));
-            need(first != null && again != null && with.IndexOf(first) < with.IndexOf(again),code + ": with mods, Relaunch without mods before Relaunch");
-            need(first.Style == shell.S("Primary") && again.Style == shell.S("Button"),code + ": with mods, Relaunch without mods the main action");
+            Func<List<Button>,string> main = buttons => String.Join(",",buttons.Where(b => b.Style == shell.S("Primary")).Select(NameOf));
+            need(main(with) == shell.T("playWithoutMods") && !with.Any(b => NameOf(b) == shell.T("relaunch")),code + ": with mods, Play once without mods the main action (" + main(with) + ")");
             var without = shown(false);
-            again = without.FirstOrDefault(b => NameOf(b) == shell.T("relaunch"));
-            need(!without.Any(b => NameOf(b) == shell.T("relaunchWithoutMods")) && again != null && again.Style == shell.S("Primary"),code + ": without mods, Relaunch alone and the main action");
+            need(main(without) == shell.T("relaunch") && !without.Any(b => NameOf(b) == shell.T("playWithoutMods")),code + ": without mods, Play again the main action (" + main(without) + ")");
         }
-        Console.WriteLine("crashWithoutMods: after a crash with mods, Relaunch without mods first and the main action with its hint; without mods, Relaunch as before; nine languages");
+        Console.WriteLine("crashWithoutMods: after a stop with mods, Play once without mods is the main action, with its hint; without mods, Play again; nine languages");
     }
 }
 }

@@ -55,10 +55,8 @@ internal sealed partial class Shell {
         return true;
     }
     void AskCommit(HardwareCheck row,Action proceed) {
-        bool large = row.Key == CommitAdvice.LargeFile;
-        string message = row.Value + "\n\n" + row.Advice;
-        if (!large) message += "\n\n" + T("commitGateBody",CommitAdvice.SessionGiB);
-        Ask(T(large ? "checkCommit" : "commitGateTitle"),message,T("commitContinue"),proceed);
+        if (row.Key == CommitAdvice.LargeFile) Ask(T("checkCommit"),row.Value + "\n\n" + row.Advice,T("commitContinue"),proceed);
+        else AskMemory(row,proceed);
     }
     Brush StateBrush(CheckState s) {
         return P(s == CheckState.Ok ? "Ok" : s == CheckState.Warn ? "Amber" : s == CheckState.Fail ? "Danger" : "Never");
