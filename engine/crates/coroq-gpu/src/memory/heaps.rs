@@ -231,7 +231,7 @@ const RELEASE_WAITING_MOST: u64 = 256 << 20;
 
 static RELEASE_WAITING: AtomicU64 = AtomicU64::new(0);
 
-const RELEASE_QUEUE: usize = 8;
+const RELEASE_QUEUE: usize = 32;
 
 fn release_thread() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
