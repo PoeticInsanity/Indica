@@ -71,10 +71,19 @@ fn pci_id(value: &str) -> Option<Pci> {
 }
 
 fn preferred() -> Option<Pci> {
-    if windows_default() || std::env::var("COROQ_DEDICATED_GPU").is_ok_and(|v| v.trim() == "0") {
+    preferred_of(|name| std::env::var(name).ok())
+}
+
+fn preferred_of(value: impl Fn(&str) -> Option<String>) -> Option<Pci> {
+    let asked = value("COROQ_ADAPTER");
+    if let Some(card) = asked.as_deref().and_then(|card| pci_id(card.trim())) {
+        return Some(card);
+    }
+    let windows_choice = asked.is_some_and(|v| v.eq_ignore_ascii_case("default"));
+    if windows_choice || value("COROQ_DEDICATED_GPU").is_some_and(|v| v.trim() == "0") {
         return None;
     }
-    pci_id(&std::env::var("COROQ_PREFERRED_PCI").ok()?)
+    pci_id(&value("COROQ_PREFERRED_PCI")?)
 }
 
 fn probe_features(wanted: Option<Pci>, automatic: bool) -> bool {
@@ -137,7 +146,7 @@ pub(super) fn confirm(actual: Option<&DXGI_ADAPTER_DESC1>) {
     {
         tracing::warn!(
             ?wanted,
-            "host adapter: the dedicated GPU could not be selected"
+            "host adapter: the card asked for could not be selected"
         );
         crate::presentation::splash::launcher_state("adapter", "fallback");
     }
@@ -298,7 +307,8 @@ fn pick() -> Option<LUID> {
             ranked,
             probes,
             features = probe_all,
-            "host adapter: {} (high-performance order, index {at}{}; COROQ_ADAPTER=default takes Windows' default)",
+            "host adapter: {} (high-performance order, index {at}{}; COROQ_ADAPTER: default for Windows' own, or a card by its \
+             number, as 1002:73ff)",
             describe(desc),
             if is_default { ", Windows' default too" } else { ", NOT Windows' default: its primary display or this program's graphics preference names another" }
         );
@@ -327,5 +337,26 @@ mod software_tests {
         assert!(!software_of(0, (0x1002, 0x73DF), &named("AMD Radeon RX 6700 XT")));
         assert!(!software_of(0, (0x8086, 0x008C), &named("Integrated graphics")));
         assert!(!software_of(0, (0x1414, 0x1234), &named("Other adapter")));
+    }
+}
+
+#[cfg(test)]
+mod preferred_tests {
+    use super::*;
+
+    fn of(set: &[(&str, &str)]) -> Option<Pci> {
+        preferred_of(|name| set.iter().find(|(of, _)| *of == name).map(|(_, value)| (*value).to_owned()))
+    }
+
+    #[test]
+    fn a_card_named_by_the_player_goes_before_the_one_the_launcher_prefers() {
+        let launcher = ("COROQ_PREFERRED_PCI", "10de:2c02");
+        assert_eq!(of(&[]), None);
+        assert_eq!(of(&[launcher]), Some((0x10DE, 0x2C02)));
+        assert_eq!(of(&[launcher, ("COROQ_ADAPTER", "1002:13c0")]), Some((0x1002, 0x13C0)));
+        assert_eq!(of(&[launcher, ("COROQ_ADAPTER", " 1002:13C0 "), ("COROQ_DEDICATED_GPU", "0")]), Some((0x1002, 0x13C0)));
+        assert_eq!(of(&[launcher, ("COROQ_ADAPTER", "Default")]), None);
+        assert_eq!(of(&[launcher, ("COROQ_DEDICATED_GPU", "0")]), None);
+        assert_eq!(of(&[launcher, ("COROQ_ADAPTER", "a card")]), Some((0x10DE, 0x2C02)), "no card's number");
     }
 }
