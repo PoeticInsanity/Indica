@@ -96,13 +96,28 @@ impl Plots {
     }
 }
 
+const LINES_EVERY: std::time::Duration = std::time::Duration::from_secs(5);
+
+struct Lines {
+    at: std::time::Instant,
+    frames: u32,
+}
+
+impl Lines {
+    fn due(&mut self, now: std::time::Instant) -> Option<f64> {
+        if now.duration_since(self.at) < LINES_EVERY {
+            return None;
+        }
+        self.at = now;
+        Some(f64::from(std::mem::take(&mut self.frames)))
+    }
+}
+
 pub(super) struct Meter {
     since: std::time::Instant,
     frames: u32,
-    #[cfg(feature = "diagnostics")]
-    copy_stats_frames: u64,
     drawn: u64,
-    logged: std::time::Instant,
+    lines: Lines,
     presented: Option<std::time::Instant>,
     intervals: Vec<u32>,
     plots: Plots,
@@ -206,10 +221,8 @@ impl Meter {
         Meter {
             since: now,
             frames: 0,
-            #[cfg(feature = "diagnostics")]
-            copy_stats_frames: 0,
             drawn: crate::submission::draw::drawn(),
-            logged: now,
+            lines: Lines { at: now, frames: 0 },
             presented: None,
             intervals: Vec::new(),
             plots: Plots::new(),
@@ -296,11 +309,8 @@ impl Meter {
         #[cfg(feature = "diagnostics")]
         crate::diag::copy_counts::count_presented_frame();
         self.frames += 1;
+        self.lines.frames += 1;
         crate::memory::census_paths::frame(now);
-        #[cfg(feature = "diagnostics")]
-        {
-            self.copy_stats_frames += 1;
-        }
         self.plots.frame();
         crate::overlay::perf::frame(timed);
         crate::diag::card_time::count_timed_frame();
@@ -469,15 +479,15 @@ impl Meter {
         let slow = crate::memory::watch::slow_asks();
         #[cfg(feature = "diagnostics")]
         let drops = crate::pipeline::take_drops();
-        if self.logged.elapsed() < std::time::Duration::from_secs(5) {
+        let lines = self.lines.due(std::time::Instant::now());
+        if lines.is_none() {
             tracing::info!(
                 target: "coroq_gpu::host",
                 "{fps:.1} fps, {ms:.1} ms/frame ({cpu:.1} ms preparing: copies {copy_ms:.1} ms {copy_mb:.1} MB; {gpu:.1} \
                  on the GPU; {back_ms:.1} copying back {back_mb:.1} MB), {draws:.0} draws/frame"
             );
         }
-        if self.logged.elapsed() >= std::time::Duration::from_secs(5) {
-            self.logged = std::time::Instant::now();
+        if let Some(over) = lines {
             harness_memory_line();
             crate::pipeline::first_draw_line();
             self.intervals_line();
@@ -504,9 +514,9 @@ impl Meter {
             );
             {
                 use crate::memory::shadow::SMALL;
-                let taken: [f64; 2] = std::array::from_fn(|i| SMALL[1 + i].swap(0, Ordering::Relaxed) as f64 / frames);
+                let taken: [f64; 2] = std::array::from_fn(|i| SMALL[1 + i].swap(0, Ordering::Relaxed) as f64 / over);
                 let merge: [f64; 4] =
-                    std::array::from_fn(|i| crate::memory::shadow::MERGE_SETTLES[i].swap(0, Ordering::Relaxed) as f64 / frames);
+                    std::array::from_fn(|i| crate::memory::shadow::MERGE_SETTLES[i].swap(0, Ordering::Relaxed) as f64 / over);
                 tracing::debug!(
                     target: "coroq_gpu::host",
                     "small title buffers' copies (under the least size of a copy in the card's memory) alive: {} in the \
@@ -542,11 +552,11 @@ impl Meter {
                     per_frame(6) / 1e3
                 );
             }
-            crate::diag::objects_made::log(frames);
-            crate::submission::allocators::log(frames);
+            crate::diag::objects_made::log(over);
+            crate::submission::allocators::log(over);
             {
-                let why = [0, 1, 2, 3, 4].map(|i| crate::submission::draw::HEAP_PASS_WHY[i].swap(0, Ordering::Relaxed) as f64 / frames);
-                let freed = [0, 1].map(|i| crate::submission::descriptor::host::FREED_SLOTS[i].swap(0, Ordering::Relaxed) as f64 / frames);
+                let why = [0, 1, 2, 3, 4].map(|i| crate::submission::draw::HEAP_PASS_WHY[i].swap(0, Ordering::Relaxed) as f64 / over);
+                let freed = [0, 1].map(|i| crate::submission::descriptor::host::FREED_SLOTS[i].swap(0, Ordering::Relaxed) as f64 / over);
                 #[cfg(feature = "diagnostics")]
                 let sweep = {
                     let found = [0, 1, 2, 3, 4].map(|i| crate::submission::draw::HEAP_SWEEP_FOUND[i].load(Ordering::Relaxed));
@@ -619,7 +629,7 @@ impl Meter {
             }
             #[cfg(feature = "diagnostics")]
             {
-                crate::diag::copy_counts::log(std::mem::take(&mut self.copy_stats_frames) as f64);
+                crate::diag::copy_counts::log(over);
                 let reports = ON_REPORT.lock().unwrap_or_else(|e| e.into_inner()).clone();
                 for report in reports {
                     report();
@@ -663,5 +673,26 @@ fn second_work_line() {
             "the presenting thread's once-a-second work (the layer's lines and its looks at memory) over {seconds} \
              seconds: {mean:.2} ms on average, the longest {longest:.2} ms"
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_lines_count_every_frame_since_the_last_ones() {
+        let start = std::time::Instant::now();
+        let at = |ms: u64| start + std::time::Duration::from_millis(ms);
+        let mut lines = Lines { at: start, frames: 0 };
+        for second in 1..=4 {
+            lines.frames += 60;
+            assert_eq!(lines.due(at(second * 1_000)), None);
+        }
+        lines.frames += 60;
+        assert_eq!(lines.due(at(5_000)), Some(300.0));
+        lines.frames += 1;
+        assert_eq!(lines.due(at(9_999)), None);
+        assert_eq!(lines.due(at(10_000)), Some(1.0));
     }
 }
