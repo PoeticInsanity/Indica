@@ -152,11 +152,11 @@ internal sealed partial class Shell {
         };
         var both = new Grid(); both.Children.Add(chart); both.Children.Add(layer);
         pane.Children.Add(both);
-        var names = new ZoneCells(); names.Margin = new Thickness(0,10,0,0);
+        var names = new ZoneCells { Rows = 2 }; names.Margin = new Thickness(0,10,0,0);
         for (int i = 0; i < count; i++) {
             var z = result.Zones[i];
             var cell = new StackPanel();
-            cell.Children.Add(Words(ZoneName(d.Route,i + 1),13,17,P("Muted"),400,true));
+            names.Children.Add(Words(ZoneName(d.Route,i + 1),13,17,P("Muted"),400,true));
             var rate = Words(z == null ? T("perfNotMeasured") : Rate(z.Fps),z == null ? 12.5 : 14,20,P(z == null ? "Faint" : "Ink"),400,z == null);
             if (z != null) rate.FontFamily = Mono;
             cell.Children.Add(rate);
@@ -249,14 +249,22 @@ internal sealed partial class Shell {
 
 internal sealed class ZoneCells : Panel {
     internal double Axis = ZoneChart.Axis;
+    internal int Rows = 1;
+    double[] heights;
+    int Zones { get { return Math.Max(1,InternalChildren.Count / Rows); } }
     protected override Size MeasureOverride(Size available) {
-        double width = Double.IsInfinity(available.Width) ? 120 : ZoneChart.Slice(available.Width,Math.Max(1,InternalChildren.Count),Axis), high = 0;
-        foreach (UIElement child in InternalChildren) { child.Measure(new Size(width,Double.PositiveInfinity)); high = Math.Max(high,child.DesiredSize.Height); }
-        return new Size(Double.IsInfinity(available.Width) ? width * InternalChildren.Count : available.Width,high);
+        double width = Double.IsInfinity(available.Width) ? 120 : ZoneChart.Slice(available.Width,Zones,Axis);
+        heights = new double[Rows];
+        for (int i = 0; i < InternalChildren.Count; i++) {
+            InternalChildren[i].Measure(new Size(width,Double.PositiveInfinity));
+            heights[i % Rows] = Math.Max(heights[i % Rows],InternalChildren[i].DesiredSize.Height);
+        }
+        return new Size(Double.IsInfinity(available.Width) ? width * Zones : available.Width,heights.Sum());
     }
     protected override Size ArrangeOverride(Size final) {
-        double width = ZoneChart.Slice(final.Width,Math.Max(1,InternalChildren.Count),Axis);
-        for (int i = 0; i < InternalChildren.Count; i++) InternalChildren[i].Arrange(new Rect(i * (width + ZoneChart.Between),0,width,final.Height));
+        double width = ZoneChart.Slice(final.Width,Zones,Axis);
+        for (int i = 0; i < InternalChildren.Count; i++)
+            InternalChildren[i].Arrange(new Rect(i / Rows * (width + ZoneChart.Between),heights.Take(i % Rows).Sum(),width,heights[i % Rows]));
         return final;
     }
 }
