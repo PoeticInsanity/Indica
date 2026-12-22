@@ -52,9 +52,10 @@ internal static class GraphicsPresetsChecks {
         Mine(dir);
         TopCard(dir);
         CardMemory();
+        Integrated();
         Console.WriteLine("graphicsPresets: the shared table's " + Ids.Length + " presets, every value one the settings take, texts in " + Locale.Codes.Length + " languages, no frame rate but Console's and PS5 Pro's;"
             + " on four PCs each preset in use once picked, saved and read back; Custom counted by row, Revert, what a preset leaves alone; a finer value kept by Quality;"
-            + " a preset left takes back what it had set; the memory limit never written; the player's own presets; the two of an RTX 5090; the lines for 8 GB");
+            + " a preset left takes back what it had set; the memory limit never written; the player's own presets; the two of an RTX 5090; the lines for 8 GB; an integrated chip read as a small card");
     }
 
     static Dictionary<string,object> Alone(string key,object value) {
@@ -275,6 +276,22 @@ internal static class GraphicsPresetsChecks {
         rtx.cpu_visible = 256L << 20;
         Need(!Shell.NvRebarFor(rtx,null,null),"not where the card's window is small");
         Need(!Shell.NvRebarFor(Pc("AMD Radeon RX 9070 XT",0x1002,16,64).Preferred,null,null) && !Shell.NvRebarFor(null,null,null),"NVIDIA only");
+    }
+
+    static void Integrated() {
+        foreach (var chip in new[]{Tuple.Create("AMD Radeon 780M Graphics",0x1002,421L),Tuple.Create("Intel(R) Arc(TM) 140V GPU (16GB)",0x8086,128L)}) {
+            var h = Pc(chip.Item1,chip.Item2,0,32);
+            h.Preferred.vram = chip.Item3 << 20; h.Preferred.cpu_visible = h.Preferred.vram; h.Preferred.uma = true;
+            var at = At(h,2560,1440);
+            string said = chip.Item1 + ": " + at.CardGiB + " GB, " + at.Tuned.Tier + ", textures " + at.Tuned.TextureDetail;
+            Need(at.CardGiB == 1 && at.Tuned.Tier == "below" && at.Tuned.Console == "series-s" && at.Tuned.TextureDetail == 2,said);
+            Need(With("quality",at).TextureDetail == 2 && With("balanced",at).TextureDetail == 2,said + ": Quality keeps the textures it holds");
+            Need(With("balanced",new PresetPc { Hardware = h, Lines = 1440 }).TextureDetail == 2,said + ": without the recommended block too");
+            Need(FrameGen.For(h.Preferred,true,"below").Warnings("2x",null).Any(w => w[0] == "fgWarnVram8"),said + ": frame generation takes memory");
+        }
+        var caps = FrameGen.From(Files.Json.Deserialize<Dictionary<string,object>>("{\"format\":\"coroq-capabilities\",\"card\":{\"tier\":\"amd\",\"video_memory_mb\":421}}"));
+        Need(caps.VideoMemoryGiB == 1 && FrameGen.From(Files.Json.Deserialize<Dictionary<string,object>>("{\"card\":{\"video_memory_mb\":15977}}")).VideoMemoryGiB == 16,
+            "a chip's 421 MB, as the engine gives them: " + caps.VideoMemoryGiB + " GB");
     }
 
     static void CardMemory() {

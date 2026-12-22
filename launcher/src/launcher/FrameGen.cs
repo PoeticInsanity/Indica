@@ -55,7 +55,7 @@ internal sealed class FrameGen {
         var f = new FrameGen();
         if (fsrPackaged) { f.Available["fsr"] = true; f.Accepts["fsr"].Add("2x"); }
         if (g == null) return f;
-        f.RtxSeries = g.RtxSeries; f.VideoMemoryGiB = Hardware.GiB(g.vram); f.Intel = g.vendor == 0x8086;
+        f.RtxSeries = g.RtxSeries; f.VideoMemoryGiB = g.VideoGiB; f.Intel = g.vendor == 0x8086;
         if (g.Rtx && g.RtxSeries >= 50) {
             f.Available["dlss"] = true;
             foreach (var c in new[]{"2x","3x","4x"}) f.Accepts["dlss"].Add(c);
@@ -76,7 +76,7 @@ internal sealed class FrameGen {
             string tier = card == null ? null : card.Get("tier") as string;
             f.Tier = tier;
             f.RtxSeries = GpuFamily.OfTier(tier);
-            if (card != null && card.Get("video_memory_mb") != null) f.VideoMemoryGiB = (long)(Convert.ToDouble(card.Get("video_memory_mb")) / 1024 + 0.5);
+            if (card != null && card.Get("video_memory_mb") != null) f.VideoMemoryGiB = new Gpu { vram = Convert.ToInt64(card.Get("video_memory_mb")) << 20 }.VideoGiB;
             var fps = root.Get("base_fps") as Dictionary<string,object>;
             if (fps != null) {
                 object v = fps.Get("stable_minute") ?? fps.Get("judged");

@@ -13,7 +13,7 @@ internal sealed class PresetPc {
     internal Hardware Hardware;
     internal int Lines;
     internal bool Dxr = true;
-    internal long CardGiB { get { return Tuned != null ? Tuned.VideoGiB : Card == null ? 0 : Coroq.Hardware.GiB(Card.vram); } }
+    internal long CardGiB { get { return Tuned != null ? Tuned.VideoGiB : Card == null ? 0 : Card.VideoGiB; } }
     internal bool Generates { get { return Tuned != null && Tuned.FrameGenerationOffered && Tuned.TwoX; } }
     internal Gpu Card { get { return Hardware == null ? null : Hardware.Preferred; } }
 }

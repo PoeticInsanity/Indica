@@ -31,6 +31,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   although it also uses the PC's memory. Once its memory stayed over Windows' budget, the game's textures were cut to
   210 MB on a Radeon 780M and to 64 MB on an Arc 140V. The engine now counts what the chip shares with the PC, as Windows
   does (`COROQ_CARD_SHARED_MEMORY=0`: the chip's own part alone).
+- **Launcher:** An integrated chip with less than 512 MB of its own was taken for a card whose memory is not known. The
+  Quality preset asked for full textures, and the notes for small cards did not show. It now counts as a small card, as
+  in F10.
 
 ## [1.3.1] - 2026-12-22
 

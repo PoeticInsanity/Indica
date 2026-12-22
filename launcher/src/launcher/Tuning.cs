@@ -53,7 +53,7 @@ internal sealed class Tuning {
     internal static Tuning For(Hardware h,bool fsr,bool xess = false) {
         var g = h == null ? null : h.Preferred;
         if (g == null || g.vram <= 0) return null;
-        long vram = Hardware.GiB(g.vram), ram = h.ram.HasValue ? Hardware.GiB(h.ram.Value) : 0;
+        long vram = g.VideoGiB, ram = h.ram.HasValue ? Hardware.GiB(h.ram.Value) : 0;
         if (ram == 0) return null;
         var t = new Tuning();
         t.VideoGiB = vram; t.RamGiB = ram;
