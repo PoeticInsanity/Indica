@@ -217,7 +217,7 @@ mod tests {
 
     #[test]
     fn subjects_and_codes() {
-        assert_eq!(subject("prepare: chauffe 1 of 2 started"), Some(7));
+        assert_eq!(subject("prepare: pass 1 of 2 started"), Some(7));
         assert_eq!(subject("frame interval: asked by the title"), Some(14));
         assert_eq!(subject("61.2 fps, 16.3 ms/frame"), None);
         assert_eq!(subject("Error: something"), None);

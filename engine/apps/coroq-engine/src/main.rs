@@ -400,10 +400,10 @@ impl Command {
                 "start.failed",
                 "Read engine.log for the cause, then start the game again from the launcher.",
             ),
-            Command::Prepare { .. } => ("prepare.failed", "Run Shader Preparation again from the launcher."),
+            Command::Prepare { .. } => ("prepare.failed", "Prepare the shaders again from the launcher."),
             Command::Precompile { .. } | Command::PipelinesManifest { .. } | Command::PipelinesDelta { .. } => (
                 "prepare.pipeline-failed",
-                "Run Shader Preparation again; engine-precompile.log lists the pipelines that failed.",
+                "Prepare the shaders again; engine-precompile.log lists the pipelines that failed.",
             ),
             _ => ("failed.command", "Check the command and its options with coroq-engine --help."),
         }

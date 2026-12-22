@@ -53,8 +53,8 @@
       "fix": "Close other programs and keep Windows' page file system managed, then start again."
     },
     "prepare": {
-      "about": "Shader Preparation did not finish.",
-      "fix": "Run Shader Preparation again from the launcher."
+      "about": "The shaders were not all prepared.",
+      "fix": "Prepare the shaders again from the launcher. Finished work is kept."
     },
     "update": {
       "about": "The launcher refused an update.",
@@ -189,37 +189,37 @@
       "exit": {
         "coroq-engine": 7
       },
-      "about": "The preparation pass reached its time limit before the game's world.",
-      "fix": "Run Shader Preparation again. The next pass goes on from what is saved."
+      "about": "The hidden pass that reads the shaders reached its time limit before the game's world.",
+      "fix": "Prepare the shaders again. The next pass goes on from what is saved."
     },
     "prepare.not-saved": {
       "exit": {
         "coroq-engine": 8
       },
-      "about": "The preparation pass could not save what it recorded.",
-      "fix": "Free some disk space where Coroq keeps its cache, then run Shader Preparation again."
+      "about": "The hidden pass that reads the shaders could not save what it recorded.",
+      "fix": "Free some disk space where Coroq keeps its cache, then prepare the shaders again."
     },
     "prepare.cancelled": {
       "exit": {
         "coroq-engine": 9
       },
-      "about": "The launcher cancelled the preparation pass.",
-      "fix": "Run Shader Preparation again when you want it."
+      "about": "The launcher cancelled the hidden pass that reads the shaders.",
+      "fix": "Prepare the shaders again when you want to."
     },
     "prepare.failed": {
       "exit": {
         "coroq-engine": 1,
         "coroq-cli": 1
       },
-      "about": "The preparation pass stopped on an error.",
-      "fix": "Run Shader Preparation again from the launcher."
+      "about": "The hidden pass that reads the shaders stopped on an error.",
+      "fix": "Prepare the shaders again from the launcher."
     },
     "prepare.pipeline-failed": {
       "exit": {
         "coroq-engine": 1
       },
       "about": "Some pipelines could not be built and kept in the cache.",
-      "fix": "Run Shader Preparation again. engine-precompile.log lists the pipelines that failed."
+      "fix": "Prepare the shaders again. engine-precompile.log lists the pipelines that failed."
     },
     "failed.command": {
       "exit": {
@@ -373,8 +373,8 @@
       "exit": {
         "coroq-cli": 4
       },
-      "about": "An engine runs: a game, a preparation, a benchmark or another tool. Two never share the graphics card.",
-      "fix": "Close the game or wait for the preparation or benchmark to end, then try again."
+      "about": "An engine runs: a game, its shaders, a benchmark or another tool. Two never share the graphics card.",
+      "fix": "Close the game or wait for the shaders or the benchmark to end, then try again."
     },
     "busy.window": {
       "exit": {
@@ -387,7 +387,7 @@
       "exit": {
         "coroq-cli": 4
       },
-      "about": "Shader Preparation runs for this game.",
+      "about": "The shaders of this game are being prepared.",
       "fix": "Wait for it to end: coroq-cli status <game> --wait-prep."
     },
     "busy.pc": {
@@ -520,7 +520,7 @@
       "exit": {
         "coroq-cli": 6
       },
-      "about": "Shader Preparation is not complete for this game, so a measure would include compiling.",
+      "about": "The shaders of this game are not all prepared, so a measure would include compiling.",
       "fix": "Run coroq-cli warmup <game>, or pass --prep-essential."
     },
     "refused.bad-id": {
