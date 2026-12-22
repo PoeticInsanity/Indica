@@ -230,6 +230,13 @@ internal static class LauncherBatchChecks {
         refused = false;
         try { PhonePhotos.ExportPng(full,png); } catch (IOException) { refused = true; }
         need(refused,"an existing file is never overwritten");
+        File.WriteAllText(png,"former");
+        refused = false;
+        using (File.Open(png,FileMode.Open,FileAccess.ReadWrite,FileShare.None))
+            try { PhonePhotos.Export(full,png); } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException)) throw; refused = true; }
+        need(refused && File.ReadAllText(png) == "former" && Directory.GetFiles(root,".coroq-*").Length == 0,"an export that fails leaves the file it would replace");
+        PhonePhotos.Export(full,png);
+        need(File.ReadAllBytes(png)[1] == (byte)'P' && Directory.GetFiles(root,".coroq-*").Length == 0,"an export takes the place of the file chosen");
         Console.WriteLine("photos: the phone's slots read behind their header, as thumbnails and PNG exports");
     }
     internal static void Saves(string root) {

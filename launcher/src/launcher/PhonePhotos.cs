@@ -128,6 +128,12 @@ internal static class PhonePhotos {
         }
     }
 
+    internal static void Export(BitmapSource picture,string destination) {
+        string made = Files.Unique(Path.GetDirectoryName(destination)) + ".png";
+        try { ExportPng(picture,made); Files.Publish(made,destination); }
+        finally { File.Delete(made); }
+    }
+
     internal static string ExportName(Photo photo,int index) {
         return "photo-" + photo.Time.ToLocalTime().ToString("yyyyMMdd-HHmmss",System.Globalization.CultureInfo.InvariantCulture)
             + (index > 0 ? "-" + index.ToString(System.Globalization.CultureInfo.InvariantCulture) : "") + ".png";
