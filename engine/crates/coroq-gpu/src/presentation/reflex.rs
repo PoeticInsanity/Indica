@@ -175,7 +175,7 @@ pub fn fg_latency() -> bool {
     *ON.get_or_init(|| {
         let on = fg_latency_by(std::env::var("COROQ_FG_LATENCY").ok().as_deref());
         if !on {
-            tracing::info!("latency: frame generation's low latency rules of test.37 (COROQ_FG_LATENCY=0)");
+            tracing::info!("latency: frame generation's former low latency rules (COROQ_FG_LATENCY=0)");
         }
         on
     })

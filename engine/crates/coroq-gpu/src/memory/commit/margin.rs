@@ -128,7 +128,7 @@ fn card_cap_on() -> Option<CardCap> {
             on,
             "commit margin: the card's cap {} (COROQ_MARGIN_CARD_CAP: unset or auto, on any PC, the card asked to \
              give back what the margin lacks but no more than its kept mip textures and the free space of its heaps, \
-             none under {} MB to give, lifted {} s where its use does not follow; ram, test.37's, the use less what the \
+             none under {} MB to give, lifted {} s where its use does not follow; ram, the use less what the \
              margin lacks on a PC of {} MB of memory or less, {} MB here; 1 that on any PC; 0 never)",
             if on { "holds under the threshold" } else { "off, the card's budget its own" },
             room::CARD_GIVE_LEAST_MB,

@@ -12,7 +12,7 @@ pub(crate) fn on() -> bool {
         let on = switch_on(std::env::var("COROQ_KBM_LEAN").ok().as_deref());
         tracing::info!(
             on,
-            "mouse: captured, the cursor held on one pixel and raw input read in batches (COROQ_KBM_LEAN=0: as in test.46)"
+            "mouse: captured, the cursor held on one pixel and raw input read in batches (COROQ_KBM_LEAN=0 turns this off)"
         );
         on
     });

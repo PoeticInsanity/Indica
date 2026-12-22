@@ -211,7 +211,7 @@ fn decide_route() -> unlocker::Route {
                 }
                 return off(
                     "off_by_player",
-                    "turned off by the player (graphics.json dlss_fg_rtx2030 false; on by default since test.42)".into(),
+                    "turned off by the player (graphics.json dlss_fg_rtx2030 false; on by default)".into(),
                     "not_checked",
                 );
             }

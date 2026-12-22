@@ -53,7 +53,7 @@ pub(crate) fn tiers_on() -> bool {
         let on = asked && levels;
         tracing::info!(
             on,
-            "card memory: the residency tiers {} (COROQ_RESIDENCY_TIERS: =0 as test.37, unset or =1 on with the \
+            "card memory: the residency tiers {} (COROQ_RESIDENCY_TIERS: =0 off, unset or =1 on with the \
              residency levels{}): a streamed heap whose pieces are all kept mip textures goes low, under the heaps of \
              the textures a frame samples, and back to normal at its first live piece",
             if on { "on" } else { "off" },
