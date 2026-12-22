@@ -568,17 +568,24 @@ fn auto_line(unslept: u64) {
     let [pacing, unread, busy, wait, present, cap] = std::mem::take(&mut watch.bound.kept);
     let readings = std::mem::take(&mut watch.readings);
     let usable = std::mem::take(&mut watch.usable);
-    let gpu_busy = std::mem::take(&mut watch.busy_sum) / usable.max(1);
+    let load = load_words(std::mem::take(&mut watch.busy_sum), usable);
     let read_us = std::mem::take(&mut watch.read_us) / readings.max(1);
     let longest_us = std::mem::take(&mut watch.read_longest_us);
     tracing::info!(
         last = ?watch.reading,
         next = watch.bound.need,
-        "Reflex auto since the last line: the GPU {gpu_busy}% busy by the driver's reports ({usable} of {readings} readings \
+        "Reflex auto since the last line: the GPU {load} by the driver's reports ({usable} of {readings} readings \
          usable, {read_us} us each, the longest {longest_us} us); ticks without a sleep {unslept}; frames that kept the \
          sleep: frame generation or a limit {pacing}, no reading {unread}, a busy GPU {busy}, waits for the GPU {wait}, \
          a blocked present {present}, the frame cap {cap}"
     );
+}
+
+fn load_words(busy_sum: u64, usable: u64) -> String {
+    match usable {
+        0 => "load unavailable".to_owned(),
+        n => format!("{}% busy", busy_sum / n),
+    }
 }
 
 static SIMULATING: AtomicU64 = AtomicU64::new(u64::MAX);
@@ -1012,6 +1019,18 @@ pub(crate) fn line() {
         },
     );
     auto_line(unslept);
+}
+
+#[cfg(test)]
+mod auto_line_tests {
+    use super::load_words;
+
+    #[test]
+    fn a_load_nobody_read_is_unavailable_and_not_zero() {
+        assert_eq!(load_words(0, 0), "load unavailable");
+        assert_eq!(load_words(0, 3), "0% busy");
+        assert_eq!(load_words(180, 2), "90% busy");
+    }
 }
 
 #[cfg(test)]
