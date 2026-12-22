@@ -187,7 +187,7 @@ fn grow(
     size = demand::copies(kind, size);
     if kind == Kind::PcTiles {
         let [wanted, least] = demand::tiles(len);
-        match crate::memory::commit::room().pc_block(wanted, least) {
+        match crate::memory::commit::room().pc_block(wanted, least, demand::instead(wanted)) {
             Some(block) => size = block,
             None => {
                 pc_tiles_refused(len);

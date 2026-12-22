@@ -4,6 +4,7 @@
 use std::sync::OnceLock;
 
 use super::{HEAP, Kind, MOST};
+use crate::memory::commit::Instead;
 use crate::memory::streamed::card_pieces::chunk_size;
 
 const TILE_CHUNKS: u64 = 4;
@@ -39,6 +40,39 @@ fn tiles_for(on: bool, chunk: u64, len: u64) -> [u64; 2] {
 
 pub(super) fn tiles(len: u64) -> [u64; 2] {
     tiles_for(on(), chunk_size(), len)
+}
+
+fn short_margin() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = switch_on(std::env::var("COROQ_PC_TILES_SHORT_MARGIN").ok().as_deref());
+        tracing::info!(
+            on,
+            "PC heaps: on a PC short of memory, geometry's tiles refused by the card's growth gate go {} \
+             (COROQ_PC_TILES_SHORT_MARGIN=0: on the card, past its target)",
+            if on {
+                "to the PC's memory all the same: a heap of the card takes as much of Windows' commit margin, and past \
+                 the card's ceiling only the last of the RAM is kept"
+            } else {
+                "on the card, past its target"
+            }
+        );
+        on
+    })
+}
+
+fn instead_for(on: bool, room_on_card: impl FnOnce() -> bool) -> Instead {
+    if !on {
+        Instead::Nothing
+    } else if room_on_card() {
+        Instead::CardWithRoom
+    } else {
+        Instead::FullCard
+    }
+}
+
+pub(super) fn instead(len: u64) -> Instead {
+    instead_for(short_margin(), || crate::memory::card_budget::ceiling_room(len))
 }
 
 fn copies_for(on: bool, in_pc: bool, pressed: bool, size: u64) -> u64 {
@@ -96,7 +130,7 @@ mod tests {
         };
         let block = |on, margin| {
             let [wanted, least] = tiles_for(on, CHUNK_TIGHT, CHUNK_TIGHT);
-            room(margin).pc_block(wanted, least)
+            room(margin).pc_block(wanted, least, Instead::Nothing)
         };
         assert_eq!(block(false, floor + 128), Some(128 * MB));
         assert_eq!(block(false, floor + 32), Some(32 * MB));
@@ -104,7 +138,57 @@ mod tests {
         assert_eq!(block(true, floor + 128), Some(8 * MB));
         assert_eq!(block(true, floor + 8), Some(8 * MB));
         assert_eq!(block(true, floor + 7), None);
-        assert_eq!(Room { available_mb: 2_048 + 7, ..room(floor + 4_096) }.pc_block(8 * MB, 8 * MB), None);
+        let short_of_ram = Room { available_mb: 2_048 + 7, ..room(floor + 4_096) };
+        assert_eq!(short_of_ram.pc_block(8 * MB, 8 * MB, Instead::Nothing), None);
+    }
+
+    #[test]
+    fn a_tile_heap_takes_the_place_of_one_on_the_card_under_the_margin() {
+        let limit = 90_532;
+        let floor = margin_threshold_mb(limit);
+        let room = |margin| Room {
+            margin_mb: margin,
+            available_mb: 15_546,
+            total_mb: 62_874,
+            committed_mb: limit - margin,
+            limit_mb: limit,
+            job_limit_mb: 0,
+        };
+        let block = |margin, instead| room(margin).pc_block(8 * MB, 8 * MB, instead);
+        assert_eq!(block(3_550, Instead::Nothing), None);
+        for instead in [Instead::CardWithRoom, Instead::FullCard] {
+            assert_eq!(block(3_550, instead), Some(8 * MB));
+            assert_eq!([block(8, instead), block(7, instead)], [Some(8 * MB), None], "the heap itself must fit");
+            assert_eq!(room(floor + 128).pc_block(128 * MB, 32 * MB, instead), Some(128 * MB));
+            assert_eq!(room(3_550).pc_block(128 * MB, 32 * MB, instead), Some(32 * MB), "no larger than it must be");
+            assert_eq!(Room::UNKNOWN.pc_block(8 * MB, 8 * MB, instead), Some(8 * MB));
+        }
+    }
+
+    #[test]
+    fn past_the_ceiling_of_the_card_only_the_last_of_the_ram_is_kept() {
+        let healthy = |available| Room {
+            margin_mb: 16_571,
+            available_mb: available,
+            total_mb: 16_068,
+            committed_mb: 35_500 - 16_571,
+            limit_mb: 35_500,
+            job_limit_mb: 0,
+        };
+        let block = |available, instead| healthy(available).pc_block(8 * MB, 8 * MB, instead);
+        assert_eq!([block(2_056, Instead::CardWithRoom), block(2_055, Instead::CardWithRoom)], [Some(8 * MB), None]);
+        assert_eq!([block(984, Instead::Nothing), block(984, Instead::CardWithRoom)], [None; 2]);
+        assert_eq!([block(984, Instead::FullCard), block(520, Instead::FullCard)], [Some(8 * MB); 2]);
+        assert_eq!(block(519, Instead::FullCard), None);
+    }
+
+    #[test]
+    fn the_card_is_looked_at_only_when_the_switch_asks_for_it() {
+        assert_eq!(instead_for(false, || unreachable!()), Instead::Nothing);
+        assert_eq!(
+            [instead_for(true, || true), instead_for(true, || false)],
+            [Instead::CardWithRoom, Instead::FullCard]
+        );
     }
 
     #[test]

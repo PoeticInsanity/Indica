@@ -65,6 +65,13 @@ pub(crate) fn judge() -> Judge {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Instead {
+    Nothing,
+    CardWithRoom,
+    FullCard,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Room {
     pub(crate) margin_mb: u64,
     pub(crate) available_mb: u64,
@@ -124,20 +131,26 @@ impl Room {
         ((self.available_mb.min(self.margin_mb) << 20) / 8).clamp(least, most)
     }
 
-    pub(crate) fn pc_block(&self, wanted: u64, least: u64) -> Option<u64> {
-        let margin_floor = threshold_mb(self.limit_mb).max(THRESHOLD_LEAST_MB);
-        let fits = |bytes: u64| {
+    pub(crate) fn pc_block(&self, wanted: u64, least: u64, instead: Instead) -> Option<u64> {
+        let fits = |bytes: u64, margin_left_mb: u64, ram_left_mb: u64| {
             let mb = bytes.div_ceil(1 << 20);
-            self.available_mb >= mb + PRESSED_AVAILABLE_MB && self.margin_mb >= mb + margin_floor
+            self.available_mb >= mb + ram_left_mb && self.margin_mb >= mb + margin_left_mb
         };
+        let least = least.max(1);
+        let margin_floor = threshold_mb(self.limit_mb).max(THRESHOLD_LEAST_MB);
         let mut block = wanted;
-        while block >= least.max(1) {
-            if fits(block) {
+        while block >= least {
+            if fits(block, margin_floor, PRESSED_AVAILABLE_MB) {
                 return Some(block);
             }
             block /= 2;
         }
-        None
+        let ram_left_mb = match instead {
+            Instead::Nothing => return None,
+            Instead::CardWithRoom => PRESSED_AVAILABLE_MB,
+            Instead::FullCard => PRESSED_FLOOR_MB,
+        };
+        fits(least, 0, ram_left_mb).then_some(least)
     }
 }
 

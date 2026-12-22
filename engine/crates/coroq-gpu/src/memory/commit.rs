@@ -117,7 +117,7 @@ pub(crate) use room::{Caps, Judge, MB_PER_WORKER, SMALL_PC_MB, judge, threshold_
 pub(crate) use room::{arena_emergency, margin_pressed};
 
 pub(crate) use caps::physical_budgets_on;
-pub(crate) use room::Room;
+pub(crate) use room::{Instead, Room};
 pub(crate) use driver_work::state as driver_background_state;
 pub use driver_work::report_line as driver_background_report;
 

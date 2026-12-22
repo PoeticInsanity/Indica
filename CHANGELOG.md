@@ -169,6 +169,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   distance is written by the card before it is read, so it is now given in those frames too (`COROQ_RR_HIT_AHEAD=0`).
 - **Picture:** With DLSS Ray Reconstruction and reflections traced at the full render size, as with global illumination on
   Ultra, no frame had that distance: the title resolves them in other programs then, which are now read as well.
+- **Memory and streaming:** Cards of 10 GB or less: once Windows was close to its memory limit, or with under 2 GB of
+  RAM free, the geometry that found no room on the card was put there all the same, past its budget, and the city could
+  fall to 1 or 2 FPS on a simulated card of 8 GB. It goes to the PC's memory: a block on the card takes as much of that
+  limit, and once the card is full only the last 512 MB of RAM are kept (`COROQ_PC_TILES_SHORT_MARGIN=0`).
 - **Memory and streaming:** Emptying a sparse texture heap now only uses room other heaps already have. Without any, the
   texture was made in the PC's memory and thrown away at once, or a new heap was made to empty the old one.
 - **Memory and streaming:** A texture refused for want of memory was never asked for again: it stayed black, or at its
