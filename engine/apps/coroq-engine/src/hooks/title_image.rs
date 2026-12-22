@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::path::PathBuf;
-use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Mutex, MutexGuard, Once, OnceLock, PoisonError};
 
 pub(super) const BUILD: &str = "b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504239e93";
 
@@ -13,8 +13,19 @@ fn path(blake3_hex: &str) -> Option<PathBuf> {
     coroq_base::names::cached_image(std::path::Path::new(&local), "series-x", &blake3_hex[..16])
 }
 
+fn or_said<T>(found: Option<T>) -> Option<T> {
+    static SAID: Once = Once::new();
+    if found.is_none() {
+        SAID.call_once(|| {
+            use std::io::Write;
+            let _ = writeln!(std::io::stderr(), "SKIPPED: the title's image is not on this machine, the tests that read it check nothing");
+        });
+    }
+    found
+}
+
 pub(super) fn record(blake3_hex: &str) -> Option<Record> {
-    std::fs::read(path(blake3_hex)?).ok().map(Record)
+    or_said(path(blake3_hex).and_then(|at| std::fs::read(at).ok()).map(Record))
 }
 
 impl Record {
@@ -52,7 +63,8 @@ pub(super) fn mapped_without_running() -> Option<(usize, MutexGuard<'static, ()>
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::System::LibraryLoader::{DONT_RESOLVE_DLL_REFERENCES, LoadLibraryExW};
     static ONE_TEST_AT_A_TIME: Mutex<()> = Mutex::new(());
-    let wide: Vec<u16> = path(BUILD)?.as_os_str().encode_wide().chain([0]).collect();
+    let at = or_said(path(BUILD).filter(|at| at.is_file()))?;
+    let wide: Vec<u16> = at.as_os_str().encode_wide().chain([0]).collect();
     let module = unsafe { LoadLibraryExW(wide.as_ptr(), std::ptr::null_mut(), DONT_RESOLVE_DLL_REFERENCES) };
     let turn = ONE_TEST_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
     (!module.is_null()).then_some((module as usize, turn))
