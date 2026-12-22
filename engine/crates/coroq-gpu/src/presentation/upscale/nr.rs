@@ -1609,7 +1609,7 @@ impl State {
     }
 
     fn begin(&mut self, made: Made, passes: u32, tuning: &Tuning) {
-        if self.gone.is_some() && !self.retiring.is_empty() {
+        if self.live.is_none() && !self.retiring.is_empty() {
             return;
         }
         let wanted = made.wanted(passes);
@@ -2807,6 +2807,31 @@ mod tests {
         assert_eq!(released(), [], "the card may still run a list that names it");
         rig.card_reaches(7);
         assert_eq!(released(), [1]);
+    }
+
+    #[test]
+    fn a_model_that_replaces_another_is_made_once_the_card_has_given_that_one_back() {
+        use runtime::stand_in::released;
+        let other_picture = Made { size: [1920, 1080], work: [1920, 1080], ..made(1.0) };
+        for (asked, no_room_for_both) in [(other_picture, false), (made(0.5), true)] {
+            let mut rig = Rig::new();
+            rig.runs(made(1.0), 1);
+            rig.state().sent = 7;
+            if no_room_for_both {
+                let live = rig.state().live.take();
+                rig.state().let_go(live);
+                rig.state().gone = Some(Gone { scale: 1.0, bytes: 0 });
+            }
+            for finished in [5, 6] {
+                rig.card_reaches(finished);
+                rig.ask(asked, 1);
+                assert_eq!((rig.running(), released()), (None, vec![]));
+                assert!(rig.state().making.is_none(), "two models at once on a card with room for one");
+            }
+            rig.card_reaches(7);
+            assert_eq!(released(), [1]);
+            assert!(rig.state().retiring.is_empty());
+        }
     }
 
     #[test]

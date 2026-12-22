@@ -251,6 +251,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   nothing changes in play; the row in F10 still says "off" while that queue is not in use.
 - **Engine and performance:** With the game's own five recording threads (`COROQ_SUBRENDER_WORKERS=5`), Asynchronous
   compute set to "off" now turns that queue off, from the next start. It changed a value the game never reads.
+- **Upscaling and frame generation:** When the size of the picture changed with DLSS 5 on, its model for the new size
+  was loaded while the card could still hold the one before: the memory of both for up to half a second, where a card
+  of 8 GB has room for one at best. The one before is now given back first.
 - **Engine and performance:** On a laptop with two graphics chips, the engine could take the screen for one of the card
   that runs the game: Direct3D lists the screens on the card Windows picked for the program, not on the one they are
   wired to. The pictures then came from a queue of the engine's own, which such laptops can refuse at the first one, and
