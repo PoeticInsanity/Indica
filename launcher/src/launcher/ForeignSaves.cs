@@ -141,7 +141,7 @@ internal static class ForeignSaves {
         SaveImport plan = null;
         try {
             plan = SaveFiles.Plan(new[]{data},true,active);
-            var all = SaveFiles.List(data).Where(s => !s.Damaged).ToList();
+            var all = SaveFiles.List(data,true).Where(s => !s.Damaged).ToList();
             var source = new ForeignSource { Data = data, Install = Path.GetDirectoryName(data), Slots = all.Count };
             source.Name = NameOf(source.Install);
             var newest = all.OrderByDescending(s => s.Saved ?? s.Time).FirstOrDefault();

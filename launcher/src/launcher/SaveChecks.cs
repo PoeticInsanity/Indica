@@ -46,6 +46,29 @@ internal static class SaveChecks {
         File.WriteAllText(Path.Combine(dir,".display"),name);
         return dir;
     }
+    static string Contents(string folder) {
+        return String.Join("\n",Directory.GetFiles(folder,"*",SearchOption.AllDirectories).OrderBy(f => f,StringComparer.Ordinal)
+            .Select(f => f.Substring(folder.Length) + " " + Convert.ToBase64String(File.ReadAllBytes(f))));
+    }
+    static Dictionary<string,string> HandMade(string provider,string name) {
+        string container = Path.Combine(provider,SaveFiles.Folder(name)), folder = Path.GetFileName(container), version = Directory.GetDirectories(container,"v*").Single();
+        var made = new List<string>();
+        Action<string,string> copy = (from,to) => {
+            foreach (string file in Directory.GetFiles(from,"*",SearchOption.AllDirectories)) {
+                string target = to + file.Substring(from.Length);
+                Directory.CreateDirectory(Path.GetDirectoryName(target)); File.Copy(file,target);
+            }
+            made.Add(to);
+        };
+        copy(provider,provider + " - Copie");
+        copy(container,container + " - Copie"); copy(container,Path.Combine(provider,"Copie de " + folder));
+        copy(container,Path.Combine(provider,"Backup",folder)); copy(version,Path.Combine(provider,"Old","v91"));
+        copy(version,Path.Combine(provider,"v90")); copy(version,Path.Combine(provider,"v90 - Copie"));
+        string renamed = Older(provider,name,"By hand",1200,8); File.Delete(Path.Combine(renamed,".display")); made.Add(renamed);
+        string broken = Path.Combine(provider,"Copie de " + SaveFiles.Folder("SARC0008"));
+        Directory.CreateDirectory(Path.Combine(broken,"v1")); File.WriteAllBytes(Path.Combine(broken,"v1","manifest"),new byte[]{1,2}); made.Add(broken);
+        return made.ToDictionary(f => f,Contents);
+    }
     static string Provider(string data) { return Path.Combine(data,TitleId,"saves",SaveFiles.User,Config); }
     static byte[] Blob(string container,int index) {
         var version = Directory.GetDirectories(container,"v*").Single();
@@ -206,11 +229,13 @@ internal static class SaveChecks {
     }
     static void ImportFolder(string root,Preferences p,string history,string active) {
         Save(active,"SARC0000","Mine",4,4096,1);
+        var byHand = HandMade(active,"SARC0000");
+        Need(SaveFiles.Providers(p.ActiveData).SequenceEqual(new[]{active}),"an import goes where the game reads its saves");
         string mine = Path.Combine(p.ActiveData,TitleId,"storage","settings","settings.xml");
         Directory.CreateDirectory(Path.GetDirectoryName(mine)); File.WriteAllText(mine,"<mine/>");
         string other = Path.Combine(root,"other","data"), title = Path.Combine(other,TitleId), provider = Provider(other);
         Save(provider,"SARC0000","Theirs",7,6000,4);
-        Older(provider,"SARC0005","Old ferry",1500,5);
+        Older(provider,"SARC0005","Old ferry",1500,5); HandMade(provider,"SARC0000");
         Save(Path.Combine(title,"saves.backup-20261206",SaveFiles.User,Config),"SARC0009","Backup",1,1000,6);
         Directory.CreateDirectory(Path.Combine(title,"storage","settings"));
         File.WriteAllText(Path.Combine(title,"storage","settings","settings.xml"),"<theirs/>");
@@ -221,6 +246,9 @@ internal static class SaveChecks {
             Need(look.Slots.Count == 2 && look.Slots.All(s => s.Key.Title == TitleId && s.Key.Config == Config),"found from " + pick);
             look.Discard();
         }
+        string fresh = Path.Combine(root,"fresh-data");
+        var offered = ForeignSaves.Read(other,fresh);
+        Need(offered != null && offered.Slots == 2 && offered.Fresh == 2,"offered where no save is yet, whatever folders are beside the saves");
         var plan = SaveFiles.Plan(new[]{other},true,p.ActiveData);
         Need(plan.Storage.Count == 1 && plan.Replaced.Count == 2 && plan.Replaced.Contains("Theirs") && plan.Replaced.Contains("settings.xml"),"what it replaces said");
         Need(plan.Stage == null,"a folder read where it is");
@@ -229,6 +257,7 @@ internal static class SaveChecks {
         var list = SaveFiles.List(p.ActiveData);
         Need(list.Count == 2 && list.Single(s => s.Name == "SARC0000").Caption == "Theirs" && list.Single(s => s.Name == "SARC0005").Caption == "Old ferry","the saves imported");
         Need(list.All(s => s.Version != null && Path.GetFileName(s.Folder) == SaveFiles.Folder(s.Name)),"the older save in the engine's layout");
+        Need(byHand.All(f => Contents(f.Key) == f.Value),"folders made by hand beside the saves left whole by an import");
         Need(File.ReadAllText(mine) == "<theirs/>" && !File.Exists(Path.Combine(p.ActiveData,TitleId,"settings.ini")) &&
             !Directory.Exists(Path.Combine(p.ActiveData,TitleId,"temp")) && !list.Any(s => s.Name == "SARC0009"),"storage taken; settings, temporary files, copies left");
         var snap = Archives.History(history).First();
@@ -236,7 +265,7 @@ internal static class SaveChecks {
         Need(!Directory.GetDirectories(Path.GetDirectoryName(Files.Full(p.ActiveData))).Any(d => d.EndsWith(".import")),"no stage left");
         Need(Refused(() => SaveFiles.Plan(new[]{p.ActiveData},true,p.ActiveData)) == "saveSameFolder" &&
             Refused(() => SaveFiles.Plan(new[]{Path.Combine(p.ActiveData,TitleId)},true,p.ActiveData)) == "saveSameFolder","the active folder refused");
-        Console.WriteLine("saveImportFolder: a data folder (versioned and older saves, storage; no settings, copies or temporary files) from 4 levels, what it replaces said, held refused, snapshot first, the active folder refused");
+        Console.WriteLine("saveImportFolder: a data folder (versioned and older saves, storage; no settings, copies or temporary files) from 4 levels, what it replaces said, held refused, snapshot first, the active folder refused; folders made by hand beside the saves neither imported nor touched");
     }
     static void Delete(string root,Preferences p,string history,string active) {
         Save(active,"SARC0000","Harbor",2,4096,1);
@@ -260,7 +289,16 @@ internal static class SaveChecks {
         Need(damaged.Name == "SARC0007","a damaged save listed by its name");
         SaveFiles.Delete(new[]{damaged},p.ActiveData,history,"abc",p,Free);
         Need(!SaveFiles.List(p.ActiveData).Any(s => s.Damaged),"and deleted");
-        Console.WriteLine("saveDelete: held and outside refused, a snapshot first holding the deleted save, restored from it; a damaged save listed and deleted");
+        var byHand = HandMade(active,"SARC0000");
+        var saves = SaveFiles.List(p.ActiveData);
+        Need(saves.Select(s => s.Name).OrderBy(n => n,StringComparer.Ordinal).SequenceEqual(new[]{"SARC0000","SARC0001"}),"folders made by hand beside the saves are not listed: " + String.Join(", ",saves.Select(s => s.Folder)));
+        foreach (string folder in byHand.Keys.Concat(new[]{active,Path.GetDirectoryName(active),Path.Combine(p.ActiveData,TitleId,"saves"),p.ActiveData}))
+            Need(Refused(() => SaveFiles.Delete(new[]{new SaveSlot { Folder = folder, Name = "SARC0000" }},p.ActiveData,history,"abc",p,Free)) == "unsafePath",Path.GetFileName(folder) + ": deleted as a save");
+        SaveFiles.Delete(saves,p.ActiveData,history,"abc",p,Free);
+        Need(SaveFiles.List(p.ActiveData).Count == 0 && byHand.All(f => Contents(f.Key) == f.Value),"every save deleted, the folders made by hand left whole");
+        Archives.Restore(Archives.History(history).First().Path,p,history,"abc");
+        Need(SaveFiles.List(p.ActiveData).Count == 2 && byHand.All(f => Contents(f.Key) == f.Value),"both back from the snapshot, those folders too");
+        Console.WriteLine("saveDelete: held and outside refused, a snapshot first holding the deleted save, restored from it; a damaged save listed and deleted; folders made by hand beside the saves never listed nor deleted");
     }
     static void Refuse(string root,Preferences p,string history,string active) {
         Save(active,"SARC0000","Harbor",2,4096,1);

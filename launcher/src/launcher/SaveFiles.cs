@@ -43,7 +43,7 @@ internal static class SaveFiles {
     internal const string DataBlob = "Save Game Data", HeaderBlob = "Save Game Header";
     const string ManifestFile = "manifest", DisplayFile = ".display";
     static readonly byte[] Signature = { (byte)'A', (byte)'S', (byte)'A', (byte)'V' };
-    const int NameAt = 0x128, NameRoom = 0x30, CaptionAt = 0x24, HeaderRead = 4096;
+    const int NameAt = 0x128, NameRoom = 0x30, CaptionAt = 0x24, HeaderRead = 4096, FolderRoom = 100;
     internal const int SavedAt = 16, ProgressAt = 24;
     internal const long BlobLimit = 16L << 20, SlotLimit = 256L << 20, ImportLimit = 1L << 30;
     const int EntryLimit = 20000, DepthLimit = 12, BlobCount = 64;
@@ -72,9 +72,18 @@ internal static class SaveFiles {
         ulong hash = 0xcbf29ce484222325UL;
         foreach (byte b in Encoding.UTF8.GetBytes(name)) { hash ^= b; hash = unchecked(hash * 0x100000001b3UL); }
         string readable = FileName(name);
-        if (readable.Length > 100) readable = readable.Substring(0,100);
+        if (readable.Length > FolderRoom) readable = readable.Substring(0,FolderRoom);
         return readable + "~" + hash.ToString("x16",CultureInfo.InvariantCulture);
     }
+    static bool Encoded(string file) { string name = Decode(file); return name != null && FileName(name) == file; }
+    static bool NamesSave(string folder) {
+        int cut = folder.LastIndexOf('~');
+        if (cut < 0) return false;
+        if (cut == FolderRoom) return folder.Length == cut + 17 && folder.Skip(cut + 1).All(c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'));
+        string name = Decode(folder.Substring(0,cut));
+        return name != null && Folder(name) == folder;
+    }
+    static bool IsOlder(string folder) { return File.Exists(Path.Combine(folder,DisplayFile)); }
     internal static bool ValidName(string name) {
         if (String.IsNullOrEmpty(name) || Encoding.UTF8.GetByteCount(name) > 256) return false;
         int cut = name.LastIndexOf('/');
@@ -249,7 +258,14 @@ internal static class SaveFiles {
         } catch (Exception e) { if (!(e is ArgumentException || e is PathTooLongException || e is System.Security.SecurityException)) throw; }
     }
 
-    internal static List<SaveSlot> Scan(string root,bool strict,bool loose) {
+    static bool OfGame(string folder) {
+        var slot = new SaveSlot { Folder = folder }; Place(slot);
+        if (slot.Config == null || !Encoded(slot.Config)) return false;
+        string name = Path.GetFileName(folder);
+        return name.IndexOf('~') < 0 ? IsOlder(folder) : NamesSave(name);
+    }
+
+    internal static List<SaveSlot> Scan(string root,bool strict,bool loose,bool own = false) {
         var versions = new Dictionary<string,KeyValuePair<long,string>>(Files.Names);
         var bare = new List<string>(); var older = new List<string>(); var pairs = new List<KeyValuePair<string,string>>();
         var pending = new Stack<KeyValuePair<string,int>>();
@@ -295,10 +311,16 @@ internal static class SaveFiles {
                 pending.Push(new KeyValuePair<string,int>(sub,top.Value + 1));
             }
         }
+        var game = new HashSet<string>(loose ? new string[0] : versions.Keys.Concat(older).Where(OfGame),Files.Names);
+        if (own || game.Count > 0) {
+            foreach (string other in versions.Keys.Where(f => !game.Contains(f)).ToList()) versions.Remove(other);
+            older.RemoveAll(f => !game.Contains(f)); bare.Clear();
+        }
         var slots = new List<SaveSlot>();
         Action<Func<SaveSlot>,string,bool> take = (read,folder,place) => {
             try {
                 var slot = read();
+                if (slot.Version != null && game.Contains(folder) && Folder(slot.Name) != Path.GetFileName(folder)) return;
                 if (place) Place(slot);
                 Check(slot);
                 slots.Add(slot);
@@ -317,14 +339,14 @@ internal static class SaveFiles {
         foreach (var pair in pairs) { var p = pair; take(() => ReadPair(p.Key,p.Value),Path.GetDirectoryName(p.Key),false); }
         return slots;
     }
-    internal static List<SaveSlot> List(string data) {
+    internal static List<SaveSlot> List(string data,bool foreign = false) {
         var list = new List<SaveSlot>();
         if (!Directory.Exists(data)) return list;
         foreach (var title in Directory.GetDirectories(data)) {
             string saves = Path.Combine(title,"saves");
             if (!Hex(Path.GetFileName(title),8) || !Directory.Exists(saves) || Superseded(title)) continue;
             if ((File.GetAttributes(saves) & FileAttributes.ReparsePoint) != 0) continue;
-            list.AddRange(Scan(saves,false,false));
+            list.AddRange(Scan(saves,false,false,!foreign));
         }
         return list.OrderByDescending(s => s.Time).ThenBy(s => s.Name,StringComparer.Ordinal).ToList();
     }
@@ -473,7 +495,7 @@ internal static class SaveFiles {
         foreach (var title in Directory.GetDirectories(data).Where(t => Hex(Path.GetFileName(t),8) && !Superseded(t))) {
             string user = Path.Combine(title,"saves",User);
             if (!Directory.Exists(user)) continue;
-            foreach (var config in Directory.GetDirectories(user).Where(c => Decode(Path.GetFileName(c)) != null)) {
+            foreach (var config in Directory.GetDirectories(user).Where(c => Encoded(Path.GetFileName(c)))) {
                 var newest = Directory.GetDirectories(config).Select(Directory.GetLastWriteTimeUtc).DefaultIfEmpty(DateTime.MinValue).Max();
                 found.Add(new KeyValuePair<DateTime,string>(newest,config));
             }
@@ -495,8 +517,8 @@ internal static class SaveFiles {
             if (targets.ContainsKey(target)) continue;
             targets[target] = slot;
             string older = Path.Combine(root,FileName(slot.Name));
-            if (Directory.Exists(target) && SameSlot(slot,target) && !Directory.Exists(older)) { plan.Same++; continue; }
-            if (Directory.Exists(target) || Directory.Exists(older)) plan.Replaced.Add(slot.Label);
+            if (Directory.Exists(target) && SameSlot(slot,target) && !IsOlder(older)) { plan.Same++; continue; }
+            if (Directory.Exists(target) || IsOlder(older)) plan.Replaced.Add(slot.Label);
             plan.Slots.Add(new KeyValuePair<SaveSlot,string>(slot,target));
         }
         long total = 0;
@@ -545,7 +567,7 @@ internal static class SaveFiles {
                     if (FolderPath.Enabled) Files.NoLinks(root,true);
                     Directory.CreateDirectory(root); Files.NoLinks(root,true);
                     foreach (var old in new[]{target,Path.Combine(root,FileName(slot.Name))}) {
-                        if (!Directory.Exists(old)) continue;
+                        if (!Directory.Exists(old) || old != target && !IsOlder(old)) continue;
                         string away = Path.Combine(aside,moves.Count.ToString(CultureInfo.InvariantCulture));
                         Directory.Move(old,away); moves.Add(new KeyValuePair<string,string>(old,away));
                     }
@@ -603,7 +625,7 @@ internal static class SaveFiles {
         string active = Files.Full(data);
         foreach (var slot in slots) {
             string folder = Files.Full(slot.Folder);
-            if (!Files.Within(folder,active) || Files.Names.Equals(folder,active) || Files.Names.Equals(Path.GetFileName(folder),"saves")) throw new Problem("unsafePath");
+            if (!Files.Within(folder,active) || !OfGame(folder)) throw new Problem("unsafePath");
             Files.NoLinks(folder,true);
         }
         Archives.Write(data,history,build,"beforeDelete",null);
