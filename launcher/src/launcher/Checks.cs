@@ -5562,6 +5562,9 @@ internal static class Checks {
             case "languageGames":
                 Shell.LanguageGamesChecks(root);
                 break;
+            case "escapeBack":
+                Shell.EscapeBackChecks(home);
+                break;
             case "storeClean":
                 StoreCleanChecks.Run(root);
                 break;

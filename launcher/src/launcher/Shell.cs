@@ -907,7 +907,7 @@ internal sealed partial class Shell : Window {
         else if (e.Key == Key.Escape) {
             if (search.IsKeyboardFocused && search.Text.Length > 0) { search.Text = ""; e.Handled = true; }
             else if (search.IsKeyboardFocused) { LeaveSearch(); e.Handled = true; }
-            else if (page == "details") { Go("library"); e.Handled = true; }
+            else if (page != "library") { Go("library"); e.Handled = true; }
         } else if (e.Key == Key.Down && search.IsKeyboardFocused && page == "library") {
             var first = FindTile(stage); if (first != null) { first.Focus(); e.Handled = true; }
         }
