@@ -16,20 +16,27 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** When the game uses its asynchronous compute queue, the log says how many lists it sends
   there per frame, how long they run on the card and how much of that time the graphics queue works too
   (`COROQ_GPU_TIMING=0`: no line).
-- **Engine and performance:** With one of these measures, or with `COROQ_DRAW_RUNS=1`, the log counts the draws by what is
-  set between one and the next: nothing, views, tables, states or another pipeline. It tells how many could go to the card
-  together (`COROQ_DRAW_RUNS=0`: not counted).
-- **Engine and performance:** `COROQ_KEEP_TITLE_SCOPE=1`, off by default, for cards of 12 GB or more: a texture the game
-  takes into use waits only for the work the game names, as on the console and as on smaller cards. The layer made it wait
-  for everything before it, since its own copy keeps its contents. The log now counts the barriers that wait for that
-  reason alone.
 - **Engine and performance:** The measure of the card's work (`COROQ_GPU_PROFILE`) also gives it by the title's phase
   and by family of passes, with the draws, dispatches and waiting barriers of each, the title's copies, clears and
   resolves and the layer's clamps of indirect records apart, and the time between two lists. A third way,
   `COROQ_GPU_PROFILE=barriers`, marks only the barriers: how long the card stands between two passes, by what the
   barrier there waits for, and how long the work between two barriers is. With it, or with `COROQ_CARD_TIMES=1`, the
   log says how long the graphics and the compute queues ran at once, and gives the card's frequencies, power and
-  temperature, which `COROQ_CARD_MHZ=1` gives alone. Nothing of it runs without these switches.
+  temperature, which `COROQ_CARD_MHZ=1` gives alone. The programs the game makes for each material of what its rays hit
+  count as one family. Nothing of it runs without these switches.
+- **Engine and performance:** With one of these measures, or with `COROQ_DRAW_RUNS=1`, the log counts the draws by what is
+  set between one and the next: nothing, views, tables, states or another pipeline. It tells how many could go to the card
+  together (`COROQ_DRAW_RUNS=0`: not counted).
+- **Engine and performance:** The log tells every five seconds, in every run, how many times per frame the engine hands
+  lists to the graphics card, on which of its queues, how often one queue waits for the other, and why.
+- **Engine and performance:** `COROQ_KEEP_TITLE_SCOPE=1`, off by default, for cards of 12 GB or more: a texture the game
+  takes into use waits only for the work the game names, as on the console and as on smaller cards. The layer made it wait
+  for everything before it, since its own copy keeps its contents. The log now counts the barriers that wait for that
+  reason alone.
+- **Engine and performance:** `COROQ_ASYNC_COMPUTE=1`, off by default and still being measured: the compute lists the game
+  sends to its asynchronous queue run on the card's own compute queue, beside the graphics queue. Before, nearly all of
+  them went back to a graphics queue, one at a time. A step that needs the graphics queue goes there and comes back, in
+  the game's order, and the log counts those steps. A card without such a queue keeps the graphics one.
 
 ### Changed
 
@@ -41,6 +48,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   the last step, instead of once for each step. On a card with little memory, two in a row held the old, the middle and
   the new one together. A first change still applies at once when the card has room for both
   (`COROQ_UPSCALER_SETTLE_MS`: another wait, 0 for none).
+- **Engine and performance:** `COROQ_QUEUE_WAIT_GPU=1`, off by default: a wait of one of the game's queues for another is
+  given to the graphics card even behind the small marks of progress the game writes all along a frame, about fifty of
+  them. Before, a single one was enough to keep the wait on the processor.
 
 ### Fixed
 
