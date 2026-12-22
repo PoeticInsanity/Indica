@@ -467,7 +467,7 @@ fn asked_each_of(asked: u32) -> u32 {
     }
 }
 
-pub(super) fn request() -> (&'static str, u32) {
+pub fn request() -> (&'static str, u32) {
     let provider = if super::xefg::asked() {
         "xess"
     } else {

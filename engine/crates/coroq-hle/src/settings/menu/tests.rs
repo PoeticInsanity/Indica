@@ -28,7 +28,7 @@ pub(super) static MANAGER: GuestSettingsManager = GuestSettingsManager {
     hdr_peak_chosen_at: 0x480,
 };
 
-fn menu() -> State {
+pub(super) fn menu() -> State {
     let opt = |def| Opt { def, wanted: None, running: None, queued: None, title: Some(1.), env: None };
     let mut s = State {
         opts: PLAYER_OPTIONS.iter().map(opt).collect(),

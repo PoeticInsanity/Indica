@@ -20,7 +20,11 @@ mod sizes_tests;
 #[cfg(test)]
 mod start_tests;
 #[cfg(test)]
+mod sync_tests;
+#[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod values_tests;
 mod view;
 
 use super::{

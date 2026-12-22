@@ -27,7 +27,7 @@ fn game(key: &str) -> Option<&'static PlayerOption> {
     PLAYER_OPTIONS.iter().find(|option| option.key == key)
 }
 
-fn offers(key: &str, word: &str) -> bool {
+pub(super) fn offers(key: &str, word: &str) -> bool {
     game(key).is_some_and(|option| option.choices.iter().any(|choice| choice.text == word))
 }
 
@@ -185,7 +185,7 @@ fn every_name_of_the_table_is_written_in_every_language() {
     labelled("menu.mixed");
 }
 
-fn accepts(contract: &Value, key: &str, value: &Value) -> bool {
+pub(super) fn accepts(contract: &Value, key: &str, value: &Value) -> bool {
     if value.is_null() || value == "card" && contract["presets"]["card"].get(key).is_some() {
         return true;
     }
@@ -193,6 +193,7 @@ fn accepts(contract: &Value, key: &str, value: &Value) -> bool {
     match rule["type"].as_str() {
         Some("word") => words(&rule["values"]).contains(&value.as_str().unwrap_or_default()),
         Some("bool") => value.is_boolean(),
+        Some("text") => value.is_string(),
         Some("integer" | "number") => {
             let Some(number) = value.as_f64() else { return false };
             match rule["values"].as_array() {
@@ -382,4 +383,33 @@ fn every_setting_acts_when_the_contract_says() {
 fn an_upscaling_mode_left_alone_renders_at_quality() {
     let quality = game("upscaler_mode").unwrap().choices.iter().find(|choice| choice.text == "quality").unwrap();
     assert!((super::unchosen_scale() - quality.value).abs() < 1e-3, "{} and {}", super::unchosen_scale(), quality.value);
+}
+
+macro_rules! texts {
+    ($($lang:literal),*) => {
+        [$((
+            $lang,
+            include_str!(concat!("locales/", $lang, ".json")),
+            include_str!(concat!("../../../../../launcher/src/launcher/menu/menu-", $lang, ".json")),
+        )),*]
+    };
+}
+
+#[test]
+fn a_text_both_programs_have_is_the_same_in_both() {
+    let of = |text: &str| serde_json::from_str::<Map<String, Value>>(text).unwrap();
+    let mut wrong = Vec::new();
+    let mut shared = 0;
+    for (lang, ours, launcher) in texts!["en", "fr", "es", "de", "it", "pt-BR", "ru", "pl", "zh-CN"] {
+        let (ours, launcher) = (of(ours), of(launcher));
+        for (key, text) in &ours {
+            let Some(other) = launcher.get(key) else { continue };
+            shared += 1;
+            if other != text {
+                wrong.push(format!("{lang} {key}: {text} in the game, {other} in the launcher"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(shared > 9 * 1000, "only {shared} texts compared");
 }

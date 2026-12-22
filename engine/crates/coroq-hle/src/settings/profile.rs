@@ -120,6 +120,13 @@ fn stamp() -> Option<SystemTime> {
     std::fs::metadata(path()).and_then(|m| m.modified()).ok()
 }
 
+#[cfg(test)]
+pub(super) fn look_at_once() {
+    LazyLock::force(&PROFILE);
+    SEEN.lock().unwrap_or_else(|e| e.into_inner()).due();
+    refresh();
+}
+
 fn refresh() {
     let now = Instant::now();
     let Some(before) = SEEN.lock().unwrap_or_else(|e| e.into_inner()).look(now, stamp) else {

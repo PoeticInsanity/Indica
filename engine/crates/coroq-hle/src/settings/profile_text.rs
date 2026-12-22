@@ -1471,6 +1471,13 @@ impl Watch {
             self.seen = Some((at, before));
         }
     }
+
+    #[cfg(test)]
+    pub(super) fn due(&mut self) {
+        if let Some((at, _)) = &mut self.seen {
+            *at = at.checked_sub(Self::EVERY).unwrap_or(*at);
+        }
+    }
 }
 
 #[cfg(test)]

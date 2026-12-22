@@ -800,6 +800,9 @@ pub(super) fn help(s: &State) -> String {
 }
 
 #[cfg(test)]
+mod sync_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
