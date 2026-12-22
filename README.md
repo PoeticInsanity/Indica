@@ -91,7 +91,7 @@ hardware they come from. The [changelog](CHANGELOG.md) adds the technical detail
 | **Windows** | Windows 10 21H2 (build 19044) or later, 64-bit. Windows 11 is recommended. |
 | **Processor** | x86-64 with AVX2 (x86-64-v3). 6 cores or more are recommended. |
 | **Memory** | 16 GB of RAM is recommended. A game asks for about 34 GB, RAM and paging file together: leave the paging file managed by Windows. |
-| **Graphics card** | Direct3D 12 with Shader Model 6.6 and mesh shaders: NVIDIA GeForce RTX 20 series, AMD Radeon RX 6000 series, Intel Arc, or newer. 8 GB of VRAM or more is recommended. |
+| **Graphics card** | Direct3D 12 with Shader Model 6.6 and enhanced barriers: NVIDIA GeForce GTX 10 series, AMD Radeon RX 5000 series, Intel Arc, or newer. The mesh shaders of the GTX 10 and RX 5000 are emulated, and ray tracing stays off on them. 8 GB of VRAM or more is recommended. |
 
 The launcher checks all of this on its first start, then in **Settings › This PC**, and says what is missing.
 
@@ -103,7 +103,9 @@ you have one, [tell us how it runs](#help-and-community).
 1. Download [**`CoroqSetup.exe`**](https://github.com/EternalEXE/coroq/releases/latest/download/CoroqSetup.exe),
    the installer of the [latest version](https://github.com/EternalEXE/coroq/releases/latest).
 2. Run it. Coroq's programs are not code-signed, so Windows SmartScreen may ask for confirmation: **More info › Run
-   anyway**.
+   anyway**. Some Windows 11 PCs also have **Smart App Control** on, which blocks them and allows no exception: Coroq
+   only runs there with this protection turned off (**Windows Security › App & browser control › Smart App Control
+   settings**).
 3. In the launcher, add the folder of your game, apply the recommended settings and press **Play**.
 
 **Slow download?** The same files are on [GTAHub](https://git.gtahub.st/InternalEXE/coroq/releases/latest).

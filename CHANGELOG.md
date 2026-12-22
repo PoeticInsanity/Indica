@@ -250,6 +250,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   in a maximum and a minimum. When it does as the console, the shaders leave these operations alone; each carried three
   to six more to put the zeros in order. The picture is the same. A card that answers otherwise, or not at all, keeps
   them (`COROQ_NATIVE_ZERO_ORDER=0`: kept on every card; `1`: any card is asked).
+- **Launcher:** A graphics card without mesh shaders, such as a GeForce GTX 10 or a Radeon RX 5000, is accepted: Coroq
+  emulates them. Settings › This PC says so, that detailed scenes ask more of the card, and that ray tracing stays off
+  (`COROQ_MESH_EMULATION=0`: refused, as before).
+- **Launcher:** On a PC with such a card and an integrated chip that has mesh shaders, the launcher judged the chip while the
+  engine took the card. Both now take the card.
 
 ### Fixed
 

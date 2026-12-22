@@ -18,6 +18,7 @@ internal sealed class HardwareCheck {
     internal string Brand, Shown;
     internal CheckGroup Group;
     internal CheckFix Fix;
+    internal bool ByWindows;
 }
 
 internal static class Requirements {
@@ -40,6 +41,13 @@ internal static class Requirements {
         return checks != null && checks.TryGetValue(id,out v) ? (bool?)v : null;
     }
     internal const int RecommendedVramGiB = 8, RecommendedRamGiB = 16, RecommendedCores = 6;
+    internal const long MendedMicrocode = 0x12B;
+    static readonly Regex NeedsMicrocode = new Regex(@"\bi(?:9-1[34]900(?:KS|KF|K|F)?|7-1[34]7(?:00(?:KF|K|F)?|90F)|5-1[34]600KF?)(?![A-Za-z0-9])",
+        RegexOptions.CultureInvariant);
+    internal static bool OldMicrocode(Hardware h) {
+        return h != null && h.Microcode > 0 && h.Microcode < MendedMicrocode && NeedsMicrocode.IsMatch(h.Cpu ?? "") && Product.Enabled("COROQ_MICROCODE_ADVICE");
+    }
+    internal static string MicrocodeName(Hardware h) { return "0x" + h.Microcode.ToString("X",CultureInfo.InvariantCulture); }
     internal const int FreeWarnGiB = 10, FreeFailGiB = 2;
     internal static int WindowsBuildNow() {
         int build; return Int32.TryParse(Hardware.ReadName(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion","CurrentBuildNumber"),out build) ? build : 0;
@@ -96,7 +104,7 @@ internal static class Requirements {
     }
 
     internal static long? FreeBytes(string folder) {
-        try { return new DriveInfo(Path.GetPathRoot(Path.GetFullPath(folder))).AvailableFreeSpace; }
+        try { long free = FormerFolders.Free(folder); return free < 0 ? (long?)null : free; }
         catch (Exception e) { if (e is OutOfMemoryException) throw; return null; }
     }
 
@@ -124,10 +132,12 @@ internal static class Requirements {
         else {
             var missing = new List<string>(); var unverified = new List<string>();
             bool never = g.BeforeBarriers, barriers = !never && (Engine(engineChecks,"enhanced_barriers") ?? g.barriers) != false;
+            bool? mesh = Engine(engineChecks,"mesh_shaders") ?? g.mesh;
+            bool emulated = mesh == false && Product.Enabled(Gpu.MeshEmulation);
             if (!barriers) missing.Add(l.T("os_enhanced_barriers"));
             if (!g.fl12) missing.Add("Direct3D 12 FL 12.0");
             else foreach (var item in new Dictionary<string,bool?> {
-                {"Shader Model 6.6",Engine(engineChecks,"shader_model_6_6") ?? g.sm66}, {l.T("meshShaders"),Engine(engineChecks,"mesh_shaders") ?? g.mesh},
+                {"Shader Model 6.6",Engine(engineChecks,"shader_model_6_6") ?? g.sm66}, {l.T("meshShaders"),emulated ? true : mesh},
                 {"Resource Binding Tier 3",Engine(engineChecks,"resource_binding_tier_3") ?? g.bindless}, {"Root Signature 1.1",g.root11} }) {
                 if (item.Value == false) missing.Add(item.Key);
                 if (!item.Value.HasValue) unverified.Add(item.Key);
@@ -142,10 +152,11 @@ internal static class Requirements {
             else if (h.Multiple && h.OneDiscrete) card = Row(list,"gpu","\uE7F4",l.T("checkGpu"),value,CheckState.Ok,l.T("gpuEngineUses",value));
             else if (h.Multiple) { card = Row(list,"gpu","\uE7F4",l.T("checkGpu"),value,CheckState.Ok,l.T("gpuEnginePicks",value)); card.Copy = engine; }
             else card = Row(list,"gpu","\uE7F4",l.T("checkGpu"),l.T("gpuFeatures"),CheckState.Ok);
-            if (g.SurfacesMissing && card.State == CheckState.Ok) {
+            if ((emulated || g.SurfacesMissing) && card.State == CheckState.Ok) {
                 card.State = CheckState.Warn;
                 card.Value = value;
-                card.Advice = l.Follow(card.Advice,l.T("adviceSurfacesMissing"));
+                card.Advice = l.Follow(card.Advice,l.T(g.SurfacesMissing ? "adviceSurfacesMissing" : "adviceMeshEmulated"));
+                if (!g.SurfacesMissing && !g.Dxr11) card.Advice = l.Follow(card.Advice,l.T("adviceMeshNoRays"));
             }
             if (h.Multiple && Product.Enabled("COROQ_DEDICATED_GPU")
                 && (g.uma != false || !g.fl12 || (h.OneDiscrete && GpuPreference.Dedicated(h) == null))) {
@@ -215,8 +226,11 @@ internal static class Requirements {
         string cpu = String.IsNullOrWhiteSpace(h.Cpu) ? unknown : h.Cpu.Trim();
         string cpuMaker = String.IsNullOrWhiteSpace(h.Cpu) ? null : BrandMarks.HardwareBrand(cpu), cpuShown = BrandMarks.Shown(cpu,cpuMaker);
         if (h.physical <= 0) Mark(Row(list,"cpu","\uE9F5",l.T("checkCpu"),cpu,CheckState.Unknown),cpuMaker,cpuShown);
-        else Mark(Row(list,"cpu","\uE9F5",l.T("checkCpu"),l.T("cpuValue",cpu,h.physical,h.logical),h.physical < RecommendedCores ? CheckState.Warn : CheckState.Ok,
-            h.physical < RecommendedCores ? l.T("adviceCpu") : null),cpuMaker,l.T("cpuValue",cpuShown,h.physical,h.logical));
+        else {
+            string advice = OldMicrocode(h) ? l.T("adviceMicrocode",MicrocodeName(h)) : h.physical < RecommendedCores ? l.T("adviceCpu") : null;
+            Mark(Row(list,"cpu","\uE9F5",l.T("checkCpu"),l.T("cpuValue",cpu,h.physical,h.logical),advice != null ? CheckState.Warn : CheckState.Ok,advice),
+                cpuMaker,l.T("cpuValue",cpuShown,h.physical,h.logical));
+        }
 
         string drive = String.IsNullOrEmpty(cacheFolder) ? "" : (Path.GetPathRoot(cacheFolder) ?? "").TrimEnd('\\');
         if (!freeBytes.HasValue) Row(list,"disk","\uEDA2",l.T("checkDisk"),unknown,CheckState.Unknown);

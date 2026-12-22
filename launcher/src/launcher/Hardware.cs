@@ -44,11 +44,13 @@ internal sealed class Gpu {
             }
         }
     }
+    internal const string MeshEmulation = "COROQ_MESH_EMULATION";
+    internal bool MeshEmulated { get { return mesh == false && Product.Enabled(MeshEmulation); } }
     internal bool PreferredCandidate {
-        get { return fl12 && sm66 != false && bindless != false && barriers != false && mesh != false && root11 != false && !BeforeBarriers; }
+        get { return fl12 && sm66 != false && bindless != false && barriers != false && (mesh != false || MeshEmulated) && root11 != false && !BeforeBarriers; }
     }
     internal bool Compatible {
-        get { return !BeforeBarriers && (probed == false || (fl12 && sm66 != false && barriers != false && mesh == true && bindless == true && root11 == true)); }
+        get { return !BeforeBarriers && (probed == false || (fl12 && sm66 != false && barriers != false && (mesh == true || MeshEmulated) && bindless == true && root11 == true)); }
     }
     internal bool BeforeBarriers { get { return GpuFamily.BeforeBarriers(vendor,device,name); } }
     internal const string BarycentricsFallback = "COROQ_BARYCENTRICS_FALLBACK";
@@ -115,7 +117,7 @@ internal sealed class Hardware {
     internal Gpu Preferred {
         get { return gpus == null ? null : gpus.OrderByDescending(g => Product.Enabled("COROQ_DEDICATED_GPU") && g.PreferredCandidate)
             .ThenByDescending(g => g.fl12)
-            .ThenByDescending(g => g.uma == false).FirstOrDefault(); }
+            .ThenByDescending(g => g.uma == false).ThenByDescending(g => g.mesh != false).FirstOrDefault(); }
     }
     internal bool OneDiscrete { get { return gpus != null && gpus.Count(g => g.fl12 && g.uma == false) == 1; } }
     internal bool Multiple { get { return gpus != null && gpus.Length > 1; } }

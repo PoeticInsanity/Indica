@@ -66,7 +66,7 @@ internal static class GpuFamilyChecks {
             foreach (var g in older) {
                 var said = row(g,null);
                 Need(g.BeforeBarriers && !g.Compatible && !g.PreferredCandidate && said.State == CheckState.Fail,code + ": " + g.name + " has no enhanced barriers");
-                Need(said.Advice == l.Sentences(new[]{ l.T("missingHardware",l.Series(new[]{ named, l.T("meshShaders") })), noDriver, l.T("adviceGpu") }),code + ": " + g.name + ": " + said.Advice);
+                Need(said.Advice == l.Sentences(new[]{ l.T("missingHardware",named), noDriver, l.T("adviceGpu") }),code + ": " + g.name + ": " + said.Advice);
                 Need(row(g,stopped).Advice == said.Advice,code + ": " + g.name + ", refused by the engine: the same words");
             }
             foreach (var g in others) Need(!g.BeforeBarriers && !(row(g,null).Advice ?? "").Contains(noDriver),code + ": " + g.name + " has them");
@@ -90,6 +90,12 @@ internal static class GpuFamilyChecks {
         for (int i = 0; i < names.Length; i += 2)
             Need(GpuFamily.Architecture(names[i]) == names[i + 1],"the architecture of " + names[i].TrimEnd('\0') + ": " + GpuFamily.Architecture(names[i]) + ", not " + names[i + 1]);
         Need(GpuFamily.Architecture(null) == "unknown" && GpuFamily.Architecture("") == "unknown","no name: unknown");
+        foreach (string name in new[]{ "Microsoft Basic Display Adapter", "Carte vid\u00E9o de base Microsoft", "\u57FA\u672C\u30C7\u30A3\u30B9\u30D7\u30EC\u30A4 \u30A2\u30C0\u30D7\u30BF\u30FC", "" })
+            Need(HardwareProbe.WithoutDriver(name,"MSBDA"),"a card without its driver, named by Windows in its own language: " + name);
+        Need(HardwareProbe.WithoutDriver("Microsoft Basic Display Adapter",null) && !HardwareProbe.WithoutDriver("NVIDIA GeForce RTX 4070","Section034") && !HardwareProbe.WithoutDriver("AMD Radeon RX 7800 XT",null),
+            "the name alone, and cards with their driver");
+        var here = HardwareProbe.Wmi();
+        Need(here == null || here.All(g => !String.IsNullOrEmpty(g.name)),"the cards Windows names on this PC");
     }
 }
 }

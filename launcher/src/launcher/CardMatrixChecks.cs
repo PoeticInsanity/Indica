@@ -79,6 +79,7 @@ internal static class CardMatrixChecks {
             foreach (string code in Locale.Codes) Words(card,new Locale(code,code));
         }
         int ranked = Ranks();
+        Pairs(cards);
         Console.WriteLine("cardMatrix: " + cards.Count + " cards, " + cards.Count(c => c.Gpu.Compatible) + " accepted; the engine's table and the launcher agree on the start, ray tracing, the upscaler, "
             + "frame generation, latency and memory, in " + Locale.Codes.Length + " languages; before a benchmark, none of " + ranked + " cards is said faster than a stronger one");
     }
@@ -111,11 +112,23 @@ internal static class CardMatrixChecks {
         off("on after a restart",f => { f.Facts.Hags = PcFacts.HagsOff; f.SchedulingMode = 2; });
     }
 
+    static void Pairs(List<Card> cards) {
+        Func<string,Gpu> gpu = word => cards.First(c => c.Word == word).Gpu;
+        Action<string,string,string> picked = (one,two,want) => {
+            foreach (var pair in new[]{ new[]{ gpu(one),gpu(two) }, new[]{ gpu(two),gpu(one) } })
+                Same(new Hardware { gpus = pair }.Preferred.name,gpu(want).name,one + " beside " + two);
+        };
+        picked("gtx1080ti","780m","gtx1080ti");
+        picked("rx5700xt","140v","rx5700xt");
+        picked("gtx1060","rtx2060","rtx2060");
+        picked("rx580","780m","780m");
+    }
+
     static void Offers(Card card) {
         var g = card.Gpu;
-        bool runs = card.Starts && card.Is("mesh");
-        Same(g.Compatible,runs,card.Word + ": accepted");
-        Same(g.PreferredCandidate,runs,card.Word + ": a card to choose");
+        Same(g.Compatible,card.Starts,card.Word + ": accepted");
+        Same(g.PreferredCandidate,card.Starts,card.Word + ": a card to choose");
+        Same(g.MeshEmulated,g.mesh == false,card.Word + ": its mesh shaders emulated");
         Same(g.SurfacesMissing,!Gpu.BarycentricsEmulated && (card.Word == "a380" || card.Word == "a750"),card.Word + ": surfaces missing");
         Same(g.Rebar,null,card.Word + ": the memory the processor reaches is not in the table");
         if (g.uma != true) Same(PcReadiness.GpuSupport(g),g.upload_heap == true ? PcReadiness.Possible.Yes : PcReadiness.Possible.No,card.Word + ": Resizable BAR on this card");
@@ -173,13 +186,12 @@ internal static class CardMatrixChecks {
                 Need(said.Contains("8") && said.Contains(OrLess[l.Code]),at + ", " + g.VideoGiB + " GB: the line speaks of a card of 8 GB: " + said);
         var rows = Requirements.Checks(card.Pc(32),l,new DateTime(2026,12,22),100 * G,@"D:\cache",n => n.ToString(),"coroq-engine.exe").ToDictionary(r => r.Key);
 
-        var lacks = new List<string>();
-        if (g.barriers == false) lacks.Add(l.T("os_enhanced_barriers"));
-        if (g.mesh == false) lacks.Add(l.T("meshShaders"));
         var gpu = rows["gpu"];
-        Same(gpu.State,!g.Compatible ? CheckState.Fail : g.SurfacesMissing ? CheckState.Warn : CheckState.Ok,at + ": the card's row");
-        Same(gpu.Value,g.Compatible && !g.SurfacesMissing ? l.T("gpuFeatures") : g.name,at + ": the card's name");
-        Same(gpu.Advice,g.SurfacesMissing ? l.T("adviceSurfacesMissing") : g.Compatible ? null : l.Follow(l.T("missingHardware",l.Series(lacks)),card.Starts ? l.T("adviceGpu") : l.Follow(l.T("adviceNoDriver"),l.T("adviceGpu"))),at + ": the card's advice");
+        bool emulated = card.Starts && g.mesh == false;
+        Same(gpu.State,!card.Starts ? CheckState.Fail : emulated || g.SurfacesMissing ? CheckState.Warn : CheckState.Ok,at + ": the card's row");
+        Same(gpu.Value,card.Starts && !emulated && !g.SurfacesMissing ? l.T("gpuFeatures") : g.name,at + ": the card's name");
+        Same(gpu.Advice,!card.Starts ? l.Sentences(new[]{ l.T("missingHardware",l.T("os_enhanced_barriers")), l.T("adviceNoDriver"), l.T("adviceGpu") })
+            : emulated ? l.Follow(l.T("adviceMeshEmulated"),l.T("adviceMeshNoRays")) : g.SurfacesMissing ? l.T("adviceSurfacesMissing") : null,at + ": the card's advice");
         if (!card.Starts) Same(StopWords.Why(l,card.Refusal),l.T("stopCardLacks","D3D12 enhanced barriers"),at + ": the engine's refusal in the launcher's words");
 
         bool small = Hardware.GiB(g.vram) < Requirements.RecommendedVramGiB, shares = g.uma == true;
