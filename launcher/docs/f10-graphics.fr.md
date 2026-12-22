@@ -25,7 +25,7 @@ La mise à l'échelle, les images par seconde, la lumière et les détails sont 
 
 | Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
-| **Limite d'images par seconde** | Le nombre d'images affichées à ne pas dépasser, images générées comprises. | Comme le jeu, 30, 40, 60, 120 FPS, Illimité | Comme le jeu : 30 FPS, comme sur console | tout de suite |
+| **Limite d'images par seconde** | Le nombre d'images affichées à ne pas dépasser, images générées comprises. Le jeu fixe 30 FPS, comme sur console. | Comme le jeu, 30, 40, 60, 120 FPS, Illimité | Illimité | tout de suite |
 | **La limite porte sur** | Ce que compte la limite pendant la génération. Affichées : les images générées restent sous la limite. Rendues : la limite compte les images rendues, la génération s'y ajoute. | Affichées, Rendues | Affichées | tout de suite |
 | **Génération d'images** | Ajoute des images entre celles que dessine le jeu, et active Reflex. Dynamique suit la fréquence de l'écran. | Désactivé, ×2, ×3, ×4, ×5, ×6, ×8, Dynamique | Désactivé | courte pause |
 | **Générateur d'images** | Ce qui fabrique ces images. Affiché quand la carte laisse le choix. | DLSS, FSR, XeSS | DLSS si la carte le fait, sinon FSR | courte pause ; vers XeSS ou depuis XeSS, prochain lancement |

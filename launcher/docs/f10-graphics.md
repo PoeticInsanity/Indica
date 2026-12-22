@@ -25,7 +25,7 @@ Upscaling, frame rate, light and detail stand on the page. Everything after them
 
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
-| **Frame rate limit** | The most frames shown per second, generated ones included. | As the game sets it, 30, 40, 60, 120 FPS, Unlocked | As the game sets it: 30 FPS, as on the console | at once |
+| **Frame rate limit** | The most frames shown per second, generated ones included. The game sets 30 FPS, as on the console. | As the game sets it, 30, 40, 60, 120 FPS, Unlocked | Unlocked | at once |
 | **Limit counts** | What the limit counts while frames are generated. Displayed: generated frames stay under it. Rendered: it sets the base rate and generation adds frames on top. | Displayed, Rendered | Displayed | at once |
 | **Frame generation** | Adds frames between those the game draws, and turns Reflex on. Dynamic follows the screen's refresh rate. | Off, ×2, ×3, ×4, ×5, ×6, ×8, Dynamic | Off | short pause |
 | **Frame generator** | What makes those frames. Shown when this card has the choice. | DLSS, FSR, XeSS | DLSS where the card makes it, else FSR | short pause; to or from XeSS, next launch |

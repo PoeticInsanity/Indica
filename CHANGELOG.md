@@ -122,6 +122,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **In-game menu:** On an RTX card, the help of the upscaler, of frame generation and of its generator says why DLSS is
   not offered, such as an old driver or Windows' GPU scheduling turned off. 1.3.0 took DLSS out of the choices without a
   word.
+- **In-game menu:** The guides gave the game's own 30 FPS as the default of the frame rate limit. It is Unlocked, which
+  is also what Delete or Y puts back.
 - **Launcher:** In high contrast, the notices, the button of the compare bar and the lines of the trend stand out from
   what is around them.
 - **Engine and performance:** The game ended when it looked for the ground under a character in a list of contacts that
