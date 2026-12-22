@@ -126,6 +126,12 @@ of crashes corrected.
 
 ### Fixed
 
+- **Launcher:** The game could fail to start, a few seconds after Play, when shaders were left to prepare and
+  Load the shaders at game start was on: the small window shown meanwhile asked for a text that 1.3.0 had dropped,
+  and the launch stopped there. The text is back, a missing one leaves a blank, and a failure in that window no
+  longer stops the game (`warmHint`).
+- **Launcher:** The log hid the line that names the source file when a program of Coroq stops on an error of its
+  own. It now keeps the file's name and the line, without the folders.
 - **In-game menu:** In Chinese, the name of an output could show a “?” for a letter, as in the word for a headset
   (头戴式耳机): the menu only held the letters of its own texts. It holds those of the usual names of outputs too.
 - **Launcher:** In a small window or at a large display scale, the list of the game's settings keeps more room, lists

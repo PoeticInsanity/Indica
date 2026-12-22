@@ -18,7 +18,7 @@
       "When memory runs short, the city no longer drops to 1 or 2 frames per second on a card with 10 GB or less, and refused textures come back by themselves.",
       "Sound goes back by itself to the output you chose, once that output accepts it.",
       "Two new choices for the picture: texture sharpness, which you can change while you play, and full-resolution reflections.",
-      "Several causes of crashes are corrected, mostly when the game changes content.",
+      "Several causes of crashes are corrected, mostly when the game changes content, and the game starts again when shaders are left to prepare.",
       "From the next version on, an update usually downloads only the files that changed."
      ]
     },
@@ -30,7 +30,7 @@
       "Quand la mémoire manque, la ville ne tombe plus à 1 ou 2 images par seconde sur une carte de 10 Go ou moins, et les textures refusées reviennent d’elles-mêmes.",
       "Le son revient de lui-même à la sortie choisie, une fois qu’elle l’accepte.",
       "Deux nouveaux choix pour l’image : la netteté des textures, modifiable en jeu, et les reflets en pleine résolution.",
-      "Plusieurs causes de plantage sont corrigées, surtout quand le jeu change de contenu.",
+      "Plusieurs causes de plantage sont corrigées, surtout quand le jeu change de contenu, et le jeu démarre de nouveau quand il reste des shaders à préparer.",
       "À partir de la prochaine version, une mise à jour ne télécharge en général que les fichiers qui changent."
      ]
     },
@@ -42,7 +42,7 @@
       "Cuando falta memoria, la ciudad ya no cae a 1 o 2 fotogramas por segundo en una tarjeta de 10 GB o menos, y las texturas rechazadas vuelven solas.",
       "El sonido vuelve solo a la salida elegida cuando esta lo acepta.",
       "Dos opciones nuevas para la imagen: la nitidez de las texturas, que se cambia mientras juegas, y los reflejos a resolución completa.",
-      "Se corrigen varias causas de cierres, sobre todo cuando el juego cambia de contenido.",
+      "Se corrigen varias causas de cierres, sobre todo cuando el juego cambia de contenido, y el juego vuelve a iniciarse cuando quedan shaders por preparar.",
       "A partir de la próxima versión, una actualización suele descargar solo los archivos que cambian."
      ]
     },
@@ -54,7 +54,7 @@
       "Wenn der Speicher knapp wird, bricht die Stadt auf einer Karte mit 10 GB oder weniger nicht mehr auf 1 oder 2 Bilder pro Sekunde ein, und abgelehnte Texturen kommen von selbst zurück.",
       "Der Ton kehrt von selbst zur gewählten Ausgabe zurück, wenn sie ihn annimmt.",
       "Zwei neue Bildoptionen: die Texturschärfe, im laufenden Spiel änderbar, und Spiegelungen in voller Auflösung.",
-      "Mehrere Absturzursachen sind behoben, vor allem beim Wechsel von Spielinhalten.",
+      "Mehrere Absturzursachen sind behoben, vor allem beim Wechsel von Spielinhalten, und das Spiel startet wieder, wenn noch Shader vorzubereiten sind.",
       "Ab der nächsten Version lädt ein Update in der Regel nur noch die geänderten Dateien herunter."
      ]
     },
@@ -66,7 +66,7 @@
       "Quando la memoria manca, in città non si scende più a 1 o 2 fotogrammi al secondo su una scheda con 10 GB o meno, e le texture rifiutate tornano da sole.",
       "L’audio torna da solo all’uscita scelta, quando questa lo accetta.",
       "Due nuove scelte per l’immagine: la nitidezza delle texture, che si cambia mentre giochi, e i riflessi a piena risoluzione.",
-      "Corrette varie cause di chiusura, soprattutto quando il gioco cambia contenuti.",
+      "Corrette varie cause di chiusura, soprattutto quando il gioco cambia contenuti, e il gioco si avvia di nuovo quando restano shader da preparare.",
       "Dalla prossima versione, un aggiornamento scarica di solito solo i file che cambiano."
      ]
     },
@@ -78,7 +78,7 @@
       "Quando falta memória, a cidade não cai mais para 1 ou 2 quadros por segundo em uma placa com 10 GB ou menos, e as texturas recusadas voltam sozinhas.",
       "O som volta sozinho para a saída escolhida quando ela o aceita.",
       "Duas novas opções de imagem: a nitidez das texturas, ajustável durante o jogo, e os reflexos em resolução total.",
-      "Várias causas de fechamento foram corrigidas, principalmente quando o jogo troca de conteúdo.",
+      "Várias causas de fechamento foram corrigidas, principalmente quando o jogo troca de conteúdo, e o jogo volta a iniciar quando ainda há shaders a preparar.",
       "A partir da próxima versão, uma atualização geralmente baixa apenas os arquivos que mudam."
      ]
     },
@@ -90,7 +90,7 @@
       "Когда памяти не хватает, частота кадров в городе больше не падает до 1 или 2 кадров в секунду на видеокарте с 10 ГБ памяти или меньше, а текстуры, которым её не хватило, возвращаются сами.",
       "Звук сам возвращается на выбранное устройство вывода, когда оно его принимает.",
       "Две новые настройки изображения: чёткость текстур, которую можно менять прямо во время игры, и отражения в полном разрешении.",
-      "Исправлено несколько причин вылетов, в основном при смене содержимого игры.",
+      "Исправлено несколько причин вылетов, в основном при смене содержимого игры, и игра снова запускается, когда остались неподготовленные шейдеры.",
       "Начиная со следующей версии обновление обычно скачивает только изменившиеся файлы."
      ]
     },
@@ -102,7 +102,7 @@
       "Gdy brakuje pamięci, gra w mieście nie spada już do 1 lub 2 klatek na sekundę na karcie z 10 GB pamięci lub mniej, a odrzucone tekstury wracają same.",
       "Dźwięk sam wraca na wybrane wyjście, gdy ono go przyjmie.",
       "Dwie nowe opcje obrazu: ostrość tekstur, zmieniana w trakcie gry, i odbicia w pełnej rozdzielczości.",
-      "Usunięto kilka przyczyn awarii, głównie przy zmianie zawartości gry.",
+      "Usunięto kilka przyczyn awarii, głównie przy zmianie zawartości gry, a gra znów się uruchamia, gdy zostały shadery do przygotowania.",
       "Od następnej wersji aktualizacja zwykle pobiera tylko zmienione pliki."
      ]
     },
@@ -114,7 +114,7 @@
       "内存不足时，在显存为 10 GB 或更少的显卡上，城市中的帧率不再降到每秒 1 到 2 帧，未能加载的纹理也会自动恢复。",
       "所选的输出设备重新接受声音后，声音会自动回到该设备。",
       "两项新的画面选项：可在游戏中调整的纹理清晰度，以及全分辨率反射。",
-      "修复了多种导致游戏崩溃的问题，主要出现在游戏切换内容时。",
+      "修复了多种导致游戏崩溃的问题，主要出现在游戏切换内容时；仍有着色器待准备时，游戏也能正常启动了。",
       "从下一个版本起，更新通常只下载发生变化的文件。"
      ]
     }
@@ -145,6 +145,7 @@
       "Key files accept MB4, MB5 and Bksp for Mouse4, Mouse5 and Backspace."
      ],
      "fixed": [
+      "The game could fail to start when shaders were left to prepare, with Load the shaders at game start on: the preparation window stopped the launch.",
       "A texture refused when memory ran short stayed black or blurry until the game loaded it again. The engine now asks for it again once there is room.",
       "The game could close when it looked for the ground under a character, for example during a teleport.",
       "The game could close when it changed content while part of its navigation data was still in use.",
@@ -200,6 +201,7 @@
       "Les fichiers de touches acceptent MB4, MB5 et Bksp pour Mouse4, Mouse5 et Backspace."
      ],
      "fixed": [
+      "Le jeu pouvait ne pas démarrer quand il restait des shaders à préparer, avec « Charger les shaders au lancement du jeu » activé : la fenêtre de préparation arrêtait le lancement.",
       "Une texture refusée faute de mémoire restait noire ou floue jusqu’à ce que le jeu la recharge. Le moteur la redemande maintenant quand il y a de la place.",
       "Le jeu pouvait se fermer quand il cherchait le sol sous un personnage, par exemple pendant une téléportation.",
       "Le jeu pouvait se fermer quand il changeait de contenu alors qu’une partie de ses données de navigation servait encore.",
@@ -255,6 +257,7 @@
       "Los archivos de teclas aceptan MB4, MB5 y Bksp por Mouse4, Mouse5 y Backspace."
      ],
      "fixed": [
+      "El juego podía no iniciarse cuando quedaban shaders por preparar, con «Cargar los shaders al iniciar el juego» activado: la ventana de preparación detenía el inicio.",
       "Una textura rechazada por falta de memoria se quedaba negra o borrosa hasta que el juego volvía a cargarla. Ahora el motor la pide de nuevo cuando hay sitio.",
       "El juego podía cerrarse al buscar el suelo bajo un personaje, por ejemplo durante un teletransporte.",
       "El juego podía cerrarse al cambiar de contenido mientras una parte de sus datos de navegación seguía en uso.",
@@ -310,6 +313,7 @@
       "Tastendateien akzeptieren MB4, MB5 und Bksp für Mouse4, Mouse5 und Backspace."
      ],
      "fixed": [
+      "Das Spiel konnte beim Start abbrechen, wenn noch Shader vorzubereiten waren und „Shader beim Spielstart laden“ an war: Das Vorbereitungsfenster beendete den Start.",
       "Eine Textur, für die der Speicher nicht reichte, blieb schwarz oder unscharf, bis das Spiel sie neu lud. Die Engine fordert sie jetzt wieder an, wenn Platz ist.",
       "Das Spiel konnte sich schließen, wenn es den Boden unter einer Figur suchte, etwa während einer Teleportation.",
       "Das Spiel konnte sich beim Wechsel von Inhalten schließen, während ein Teil seiner Navigationsdaten noch benutzt wurde.",
@@ -365,6 +369,7 @@
       "I file dei tasti accettano MB4, MB5 e Bksp per Mouse4, Mouse5 e Backspace."
      ],
      "fixed": [
+      "Il gioco poteva non avviarsi quando restavano shader da preparare, con «Carica gli shader all’avvio del gioco» attivo: la finestra di preparazione fermava l’avvio.",
       "Una texture rifiutata per mancanza di memoria restava nera o sfocata finché il gioco non la ricaricava. Ora il motore la richiede quando c’è spazio.",
       "Il gioco poteva chiudersi mentre cercava il terreno sotto un personaggio, per esempio durante un teletrasporto.",
       "Il gioco poteva chiudersi quando cambiava contenuti mentre una parte dei suoi dati di navigazione era ancora in uso.",
@@ -420,6 +425,7 @@
       "Os arquivos de teclas aceitam MB4, MB5 e Bksp para Mouse4, Mouse5 e Backspace."
      ],
      "fixed": [
+      "O jogo podia não iniciar quando ainda havia shaders a preparar, com “Carregar os shaders ao iniciar o jogo” ativado: a janela de preparação interrompia o início.",
       "Uma textura recusada por falta de memória ficava preta ou borrada até o jogo carregá-la de novo. Agora o motor a pede outra vez quando há espaço.",
       "O jogo podia fechar ao procurar o chão sob um personagem, por exemplo durante um teletransporte.",
       "O jogo podia fechar ao trocar de conteúdo enquanto parte dos seus dados de navegação ainda estava em uso.",
@@ -475,6 +481,7 @@
       "Файлы клавиш принимают MB4, MB5 и Bksp вместо Mouse4, Mouse5 и Backspace."
      ],
      "fixed": [
+      "Игра могла не запуститься, если оставались неподготовленные шейдеры и был включён параметр «Загружать шейдеры при запуске игры»: окно подготовки прерывало запуск.",
       "Текстура, которой не хватило памяти, оставалась чёрной или размытой, пока игра не загружала её снова. Теперь движок запрашивает её опять, когда появляется место.",
       "Игра могла закрыться, когда искала землю под персонажем, например во время телепортации.",
       "Игра могла закрыться при смене содержимого, пока часть её навигационных данных ещё использовалась.",
@@ -530,6 +537,7 @@
       "Pliki klawiszy przyjmują MB4, MB5 i Bksp zamiast Mouse4, Mouse5 i Backspace."
      ],
      "fixed": [
+      "Gra mogła się nie uruchomić, gdy zostały shadery do przygotowania, a opcja „Wczytuj shadery przy starcie gry” była włączona: okno przygotowania przerywało uruchamianie.",
       "Tekstura odrzucona z braku pamięci pozostawała czarna lub rozmyta, dopóki gra nie wczytała jej ponownie. Teraz silnik prosi o nią znowu, gdy jest miejsce.",
       "Gra mogła się zamknąć, gdy szukała podłoża pod postacią, na przykład podczas teleportacji.",
       "Gra mogła się zamknąć przy zmianie zawartości, gdy część jej danych nawigacji była jeszcze w użyciu.",
@@ -585,6 +593,7 @@
       "按键文件可以用 MB4、MB5 和 Bksp 代替 Mouse4、Mouse5 和 Backspace。"
      ],
      "fixed": [
+      "开启“启动游戏时加载着色器”且仍有着色器待准备时，游戏可能无法启动：准备窗口会中断启动。",
       "因内存不足而未能加载的纹理会一直保持黑色或模糊，直到游戏重新加载它。现在只要有空间，引擎就会再次请求。",
       "游戏在查找角色脚下的地面时可能会关闭，例如角色被传送时。",
       "游戏切换内容时，如果部分导航数据仍在使用，游戏可能会关闭。",
