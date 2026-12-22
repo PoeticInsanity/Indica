@@ -191,16 +191,9 @@ pub(crate) fn frame(timed: Option<u64>) {
     super::presents::title_frame();
     super::limiter::tick();
     super::advisor::frame();
-    let live = super::live::enabled();
-    if !shows(toggles()) && !live {
-        return;
-    }
     let mut held = lock();
     let t = TOGGLES.load(Ordering::Acquire);
     let shown = shows(t);
-    if !shown && !live {
-        return;
-    }
     let now = Instant::now();
     let f = held.get_or_insert_with(|| Frames {
         toggles: t,
