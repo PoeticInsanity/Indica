@@ -55,25 +55,20 @@ pub use quality_change::quality_reset;
 pub use switches::{export as export_switches, report as report_switches};
 
 fn alert_texts() {
-    use coroq_gpu::overlay::advisor::{self, Alert};
-    use coroq_gpu::overlay::limiter::{KINDS, Limit};
-    for (alert, key) in [(Alert::Vram, "perf.alert.vram"), (Alert::Memory, "perf.alert.memory"), (Alert::Shaders, "perf.alert.shaders")] {
-        let texts = lang::Lang::ALL.iter().map(|&l| (l.code().to_owned(), locale::text(l, key).to_owned())).collect();
-        advisor::set_texts(alert, texts);
+    use coroq_gpu::overlay::advisor::{self, Advice};
+    use coroq_gpu::overlay::limiter::Limit;
+    let texts = |text: &dyn Fn(lang::Lang) -> String| lang::Lang::ALL.iter().map(|&l| (l.code().to_owned(), text(l))).collect();
+    for advice in Advice::ALL {
+        advisor::set_texts(advice, texts(&|l| advice_text(l, advice.key())));
     }
-    advisor::set_page_file_texts(
-        lang::Lang::ALL.iter().map(|&l| (l.code().to_owned(), locale::text(l, "perf.alert.page_file").to_owned())).collect(),
-    );
-    let limits = [Limit::Unknown, Limit::FrameCap, Limit::Gpu, Limit::Vram, Limit::Ram, Limit::Cpu, Limit::Shaders];
-    const { assert!(KINDS == 7) };
-    for limit in limits {
-        let key = format!("panel.limit.{}", limit.index());
-        let texts = lang::Lang::ALL
-            .iter()
-            .map(|&l| (l.code().to_owned(), format!("{} \u{b7} {}", locale::text(l, "panel.limiter"), locale::text(l, &key))))
-            .collect();
-        advisor::set_limit_texts(limit, texts);
+    for limit in Limit::ALL {
+        advisor::set_limit_texts(limit, texts(&|l| locale::text(l, &format!("sign.limit.{}", limit.index())).to_owned()));
     }
+}
+
+fn advice_text(lang: lang::Lang, key: &str) -> String {
+    let action = locale::format(locale::text(lang, &format!("{key}.do")), &[locale::text(lang, "ui.texture")]);
+    format!("{}\n{action}", locale::text(lang, key))
 }
 
 pub fn graphics_folder() -> PathBuf {
@@ -1522,4 +1517,38 @@ fn the_upscaler_scale_is_a_mode_or_a_part_of_the_output() {
     for text in ["", "0", "0.32", "1.01", "-0.5", "50%", "NaN", "inf", "default", "off", "ultra", "ultra-quality"] {
         assert_eq!(upscaler_scale(def, text), None, "{text:?}");
     }
+}
+
+#[test]
+fn a_notice_says_what_happens_and_what_to_do_in_two_short_lines() {
+    use coroq_gpu::overlay::advisor::Advice;
+    for lang in lang::Lang::ALL {
+        for advice in Advice::ALL {
+            let text = advice_text(lang, advice.key());
+            let lines: Vec<&str> = text.split('\n').collect();
+            assert_eq!(lines.len(), 2, "{}: {text}", lang.code());
+            for line in lines {
+                plain(lang, line);
+            }
+        }
+    }
+}
+
+#[test]
+fn every_sign_has_its_words_in_every_language() {
+    use coroq_gpu::overlay::limiter::Limit;
+    let limits = Limit::ALL.into_iter().filter(|&limit| limit != Limit::Unknown).map(|limit| format!("sign.limit.{}", limit.index()));
+    let keys: Vec<String> = ["sign.shaders", "sign.shaders_ready", "sign.world", "sign.loading"].into_iter().map(str::to_owned).chain(limits).collect();
+    for lang in lang::Lang::ALL {
+        for key in &keys {
+            plain(lang, locale::get(lang, key).unwrap_or_else(|| panic!("{} has no {key}", lang.code())));
+        }
+    }
+}
+
+#[cfg(test)]
+fn plain(lang: lang::Lang, line: &str) {
+    let length = line.chars().count();
+    assert!((1..=46).contains(&length), "{}: {length} characters: {line}", lang.code());
+    assert!(!line.contains(['{', '\u{b7}', '/']) && !line.ends_with(['.', '。', '…', '!']), "{}: {line}", lang.code());
 }

@@ -24,6 +24,9 @@ pub enum Limit {
 pub const KINDS: usize = 7;
 
 impl Limit {
+    pub const ALL: [Limit; KINDS] =
+        [Limit::Unknown, Limit::FrameCap, Limit::Gpu, Limit::Vram, Limit::Ram, Limit::Cpu, Limit::Shaders];
+
     pub const fn index(self) -> usize {
         self as usize
     }

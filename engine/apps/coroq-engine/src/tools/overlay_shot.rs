@@ -4,15 +4,17 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use coroq_hle::overlay_shot::{self, Output, Panel, Shot, Stage, State, View};
+use coroq_hle::overlay_shot::{self, Output, Panel, Shot, Sign, Stage, State, View};
 use coroq_hle::settings;
 
 const USAGE: &str = "coroq-engine overlay-shot --background <picture> --out <png> [--size 1920x1080] [--theme dark|light] \
 [--reduce-transparency] [--menu <page>] [--keys down,right,...] [--panel simple|band|advanced] \
 [--state generation|limit|processor|shaders|suspended|full|unknown|wide] [--corner 0-3] [--opened] [--dpi <n>] \
-[--bench loading|warm-up|asked|measure|ended|generated|incomplete] [--notice <text>] \
+[--bench loading|warm-up|asked|measure|ended|generated|incomplete] [--notice <text>] [--sign <name>[,<name>...]] [--at <seconds>] \
 [--overlay <line;line>] [--output sdr|scrgb|hdr10] [--repeat <n>] [--language <code>] [--warp]
        coroq-engine overlay-shot --splash --out <png> [--theme dark|light] [--language <code>] [--scale <factor>] [--at <seconds>] [--background <picture>]";
+
+const SPLASH_AT: f32 = 1.6;
 
 struct Asked {
     background: PathBuf,
@@ -29,6 +31,7 @@ struct Asked {
     dpi: u32,
     bench: Option<Stage>,
     notice: Option<String>,
+    signs: Vec<Sign>,
     overlay: String,
     output: Output,
     repeat: u32,
@@ -36,7 +39,7 @@ struct Asked {
     warp: bool,
     splash: bool,
     scale: f32,
-    at: f32,
+    at: Option<f32>,
 }
 
 fn key(name: &str) -> Result<u32, String> {
@@ -70,6 +73,7 @@ fn parse() -> Result<Asked, String> {
         dpi: 96,
         bench: None,
         notice: None,
+        signs: Vec::new(),
         overlay: String::new(),
         output: Output::Sdr,
         repeat: 60,
@@ -77,7 +81,7 @@ fn parse() -> Result<Asked, String> {
         warp: false,
         splash: false,
         scale: 1.0,
-        at: 1.6,
+        at: None,
     };
     while let Some(arg) = args.next() {
         let mut value = || args.next().ok_or_else(|| format!("{arg} needs a value"));
@@ -118,7 +122,11 @@ fn parse() -> Result<Asked, String> {
                 let word = value()?;
                 asked.bench = Some(Stage::of_word(&word).ok_or_else(|| format!("unknown stage `{word}`"))?);
             }
-            "--notice" => asked.notice = Some(value()?),
+            "--notice" => asked.notice = Some(value()?.replace("\\n", "\n")),
+            "--sign" => {
+                let sign = |word: &str| Sign::of_word(word).ok_or_else(|| format!("unknown sign `{word}`; the signs are {}", Sign::words()));
+                asked.signs = value()?.split(',').map(sign).collect::<Result<_, _>>()?;
+            }
             "--overlay" => asked.overlay = value()?.replace(';', "\n"),
             "--output" => {
                 asked.output = match value()?.as_str() {
@@ -133,7 +141,10 @@ fn parse() -> Result<Asked, String> {
             "--warp" => asked.warp = true,
             "--splash" => asked.splash = true,
             "--scale" => asked.scale = value()?.parse().ok().filter(|s: &f32| (0.5..=4.0).contains(s)).ok_or("--scale takes 0.5 to 4")?,
-            "--at" => asked.at = value()?.parse().ok().filter(|s: &f32| (0.0..=60.0).contains(s)).ok_or("--at takes 0 to 60 seconds")?,
+            "--at" => {
+                let at = value()?.parse().ok().filter(|s: &f32| (0.0..=60.0).contains(s));
+                asked.at = Some(at.ok_or("--at takes 0 to 60 seconds")?);
+            }
             _ => return Err(format!("unknown argument `{arg}`")),
         }
     }
@@ -149,7 +160,7 @@ fn parse() -> Result<Asked, String> {
 
 fn splash(asked: &Asked) -> ExitCode {
     let background = (!asked.background.as_os_str().is_empty()).then_some(asked.background.as_path());
-    match overlay_shot::splash(asked.light, &asked.language, asked.scale, asked.at, background) {
+    match overlay_shot::splash(asked.light, &asked.language, asked.scale, asked.at.unwrap_or(SPLASH_AT), background) {
         Ok(taken) => {
             if let Err(e) = std::fs::write(&asked.out, &taken.png) {
                 eprintln!("Error: {}: {e}", asked.out.display());
@@ -233,9 +244,12 @@ pub(crate) fn main() -> ExitCode {
         output: asked.output,
         light: asked.light,
         reduced: asked.reduced,
-        panel: asked.panel.map(|view| Panel { view, state: asked.state, corner: asked.corner, opened: asked.opened, dpi: asked.dpi }),
+        panel: asked.panel.map(|view| Panel { view, state: asked.state, corner: asked.corner, opened: asked.opened }),
         bench: asked.bench,
+        signs: asked.signs.clone(),
         notice: asked.notice.clone(),
+        at: asked.at,
+        dpi: asked.dpi,
         repeat: asked.repeat,
     };
     let taken = overlay_shot::take(&shot, &asked.background);

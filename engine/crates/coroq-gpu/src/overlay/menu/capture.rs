@@ -1,12 +1,11 @@
 use crate::diag::snaps;
-use crate::overlay::{bench::jpeg, curtain, panel, perf};
+use crate::overlay::{bench::jpeg, panel, perf};
 use std::time::{Duration, Instant};
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
 use windows::core::Interface;
 
 pub struct Capture {
-    prep: Option<String>,
     queue: ID3D12CommandQueue,
     target: ID3D12Resource,
     buffer: ID3D12Resource,
@@ -25,7 +24,6 @@ pub fn start() -> Capture {
     let (buffer, footprint) = snaps::read_back_buffer(device, &desc).expect("readback");
     let queue = unsafe { device.CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC::default()) }.unwrap();
     Capture {
-        prep: None,
         queue,
         target,
         buffer,
@@ -77,45 +75,6 @@ impl Capture {
                 .chunks_exact(3)
                 .any(|p| p.iter().all(|&v| v > 170))
         );
-        jpeg::encode(&image, 94)
-    }
-
-    pub fn preparation(&mut self, caption: &str, full: bool, lower: bool) -> Vec<u8> {
-        use crate::overlay;
-        if lower {
-            overlay::set_corner(1);
-            overlay::show_corner();
-        }
-        self.prep = Some(caption.to_owned());
-        let image = self.render(true);
-        self.prep = None;
-        if lower {
-            overlay::hide_corner();
-            overlay::set_corner(0);
-        }
-        let mut ink = 0;
-        for (i, pixel) in image.data.chunks_exact(3).enumerate() {
-            if pixel == [255; 3] {
-                continue;
-            }
-            ink += 1;
-            if !full {
-                let x = i as u32 % WIDTH;
-                let y = i as u32 / WIDTH;
-                assert!(
-                    x > WIDTH - 420 && if lower { y >= HEIGHT - 80 } else { y < 80 },
-                    "unexpected preparation pixel at {x},{y}"
-                );
-            }
-        }
-        if full {
-            assert!(ink > 1_500_000, "missing curtain");
-        } else {
-            assert!(
-                (2500..25_000).contains(&ink),
-                "unexpected badge coverage {ink}"
-            );
-        }
         jpeg::encode(&image, 94)
     }
 
@@ -186,19 +145,7 @@ impl Capture {
             } else {
                 let record = if simple { panel::record } else { super::record };
                 loop {
-                    let data = match self.prep.as_deref() {
-                        Some(caption) => curtain::drawing::record_view(
-                            host,
-                            &list,
-                            &self.target,
-                            FORMAT,
-                            size,
-                            curtain::preparation::capture_view(),
-                            Some(caption),
-                        ),
-                        None => record(host, &list, &self.target, FORMAT, size),
-                    };
-                    if let Some(data) = data {
+                    if let Some(data) = record(host, &list, &self.target, FORMAT, size) {
                         break data;
                     }
                     assert!(Instant::now() < until, "menu painter timed out");

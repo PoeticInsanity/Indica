@@ -71,6 +71,7 @@ pub(crate) fn takes_motion(_dx: i32, dy: i32) -> bool {
     let taken = g.motion(dy);
     if taken {
         show(&g);
+        coroq_gpu::overlay::gauge::moved();
     }
     taken
 }

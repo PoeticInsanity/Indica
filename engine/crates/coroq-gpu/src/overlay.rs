@@ -11,7 +11,6 @@ pub(crate) mod design;
 mod figures;
 pub mod gauge;
 pub(crate) mod glass;
-pub(crate) mod keep_sign;
 mod kit;
 pub mod limiter;
 pub(crate) mod live;
@@ -22,6 +21,7 @@ pub mod perf;
 pub(crate) mod presents;
 #[cfg(feature = "overlay-shot")]
 pub mod shot;
+pub(crate) mod signs;
 pub(crate) mod upscaling;
 pub use crate::presentation::display::{fullscreen, toggle_fullscreen};
 pub use crate::host::menu_pointer;
@@ -122,13 +122,13 @@ enum Place {
     Middle = 0,
     Corner = 1,
     Curtain = 2,
-    Toast = 3,
-    Badge = 4,
-    Bench = 5,
-    Gauge = 6,
+    Sign = 3,
+    Bench = 4,
 }
 
-static SHOWN: [AtomicBool; 7] = [const { AtomicBool::new(false) }; 7];
+const PLACES: [&str; 5] = ["menu", "panel", "curtain", "sign", "bench"];
+
+static SHOWN: [AtomicBool; PLACES.len()] = [const { AtomicBool::new(false) }; PLACES.len()];
 static ANY: AtomicBool = AtomicBool::new(false);
 static CHANGING: Mutex<()> = Mutex::new(());
 
@@ -195,8 +195,7 @@ fn cost(ns: u64, places: u8) {
     c.most_ns = c.most_ns.max(ns);
     c.places |= places;
     if now.duration_since(since) >= COST_EVERY {
-        let names = ["menu", "panel", "curtain", "toast", "badge", "bench"];
-        let shown: Vec<&str> = names.iter().enumerate().filter(|(i, _)| c.places & (1 << i) != 0).map(|(_, n)| *n).collect();
+        let shown: Vec<&str> = PLACES.iter().enumerate().filter(|(i, _)| c.places & (1 << i) != 0).map(|(_, n)| *n).collect();
         tracing::info!(
             presents = c.presents,
             shown = %shown.join("+"),
@@ -237,20 +236,14 @@ fn drawn(
     if curtain::drawn() {
         kept.extend(curtain::record_curtain(host, list, back, format, [width, height]).unwrap_or_default());
     }
-    if SHOWN[Place::Toast as usize].load(Ordering::Acquire) {
-        kept.extend(notice::record(host, list, back, format, [width, height]).unwrap_or_default());
-    }
-    if SHOWN[Place::Badge as usize].load(Ordering::Acquire) {
-        kept.extend(badge::record(host, list, back, format, [width, height]).unwrap_or_default());
-    }
-    if SHOWN[Place::Gauge as usize].load(Ordering::Acquire) {
-        kept.extend(gauge::record(host, list, back, format, [width, height]).unwrap_or_default());
-    }
     if corner_shown() {
         kept.extend(panel::record(host, list, back, format, [width, height]).unwrap_or_default());
     }
     if SHOWN[Place::Bench as usize].load(Ordering::Acquire) {
         kept.extend(bench::record(host, list, back, format, [width, height]).unwrap_or_default());
+    }
+    if SHOWN[Place::Sign as usize].load(Ordering::Acquire) {
+        kept.extend(signs::record(host, list, back, format, [width, height]).unwrap_or_default());
     }
     if menu_visible() {
         kept.extend(menu::record(host, list, back, format, [width, height]).unwrap_or_default());

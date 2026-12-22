@@ -61,6 +61,23 @@ pub(crate) fn launcher_state(topic: &str, words: &str) {
 }
 pub(crate) fn showing() -> bool { WINDOW_UP.load(Ordering::Acquire) }
 
+#[cfg(feature = "overlay-shot")]
+static CLOCK: std::sync::Mutex<Option<f32>> = std::sync::Mutex::new(None);
+
+#[cfg(feature = "overlay-shot")]
+pub(crate) fn set_clock(at: Option<f32>) {
+    *CLOCK.lock().unwrap_or_else(|e| e.into_inner()) = at;
+}
+
+pub(crate) fn clock() -> f32 {
+    #[cfg(feature = "overlay-shot")]
+    if let Some(at) = *CLOCK.lock().unwrap_or_else(|e| e.into_inner()) {
+        return at;
+    }
+    static BEGAN: OnceLock<Instant> = OnceLock::new();
+    BEGAN.get_or_init(Instant::now).elapsed().as_secs_f32()
+}
+
 const FADE_IN: f32 = 0.25;
 const FADE_OUT: f32 = 0.3;
 const LOADING_GRACE: Duration = Duration::from_secs(25);
@@ -236,7 +253,7 @@ fn smooth(x: f32) -> f32 {
     x * x * (3.0 - 2.0 * x)
 }
 
-fn still() -> bool {
+pub(crate) fn still() -> bool {
     let mut animate = windows::core::BOOL(1);
     let read = unsafe {
         SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some((&raw mut animate).cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0))

@@ -1,31 +1,22 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
-use windows::Win32::Graphics::Direct3D12::{ID3D12GraphicsCommandList, ID3D12Resource};
-use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT;
-
-use super::design::pal;
-use super::kit::{self, Surface};
-use super::menu::font::{Font, Mark, Style};
-use super::panel::draw::{DrawList, Rect};
-use super::panel::gpu::Buffer;
-use super::panel::{Fonts, PAINTER, painter};
+use super::signs::ms;
 
 const SHOWN_FOR: Duration = Duration::from_secs(8);
 const AGAIN: Duration = Duration::from_secs(3);
-const FADE_IN: Duration = Duration::from_millis(250);
-const FADE_OUT: Duration = Duration::from_millis(600);
 const SETTLE: Duration = Duration::from_secs(6);
+const AFTER_GAUGE: Duration = Duration::from_secs(2);
+const ON_SCREEN: Duration = Duration::from_millis(250);
+const LONGEST_STEP: Duration = Duration::from_millis(100);
+const MOST_WAITING: usize = 4;
 const WORLD_DRAWS: u64 = super::curtain::WORLD_DRAWS;
 const BREAK_FRAMES: u32 = 10;
-const WIDEST: f32 = 520.0;
-const LINES: usize = 2;
-const TOP: f32 = 26.0;
-const OPACITY: f32 = 0.92;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Notice {
@@ -59,425 +50,314 @@ pub(crate) fn pick<'a>(texts: &'a [(String, String)], code: &str) -> Option<&'a 
 
 static WORLD_SINCE: AtomicU64 = AtomicU64::new(0);
 static UNDER: AtomicU32 = AtomicU32::new(0);
-static EPOCH: OnceLock<Instant> = OnceLock::new();
 
-fn ms(at: Instant) -> u64 {
-    at.saturating_duration_since(*EPOCH.get_or_init(Instant::now)).as_millis() as u64 + 1
-}
-
-static PENDING: AtomicBool = AtomicBool::new(false);
-static DREW: AtomicBool = AtomicBool::new(false);
-
-pub(crate) fn frame(draws: u64) {
-    if !enabled() {
-        return;
-    }
+fn follow_world(draws: u64) {
     if draws >= WORLD_DRAWS {
         UNDER.store(0, Ordering::Relaxed);
         if WORLD_SINCE.load(Ordering::Relaxed) == 0 {
             WORLD_SINCE.store(ms(Instant::now()), Ordering::Relaxed);
         }
-    } else {
-        let under = UNDER.load(Ordering::Relaxed);
-        if under < BREAK_FRAMES {
-            UNDER.store(under + 1, Ordering::Relaxed);
-            if under + 1 == BREAK_FRAMES {
-                WORLD_SINCE.store(0, Ordering::Relaxed);
-            }
+        return;
+    }
+    let under = UNDER.load(Ordering::Relaxed);
+    if under < BREAK_FRAMES {
+        UNDER.store(under + 1, Ordering::Relaxed);
+        if under + 1 == BREAK_FRAMES {
+            WORLD_SINCE.store(0, Ordering::Relaxed);
         }
     }
-    if PENDING.load(Ordering::Acquire) {
-        step(Instant::now());
-    }
-    pin_place();
+}
+
+fn world_for(now: Instant) -> Option<Duration> {
+    let since = WORLD_SINCE.load(Ordering::Relaxed);
+    (since != 0).then(|| Duration::from_millis(ms(now).saturating_sub(since)))
+}
+
+pub(super) fn in_world() -> bool {
+    WORLD_SINCE.load(Ordering::Relaxed) != 0
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Phase {
-    Waiting,
-    Showing,
-    Leaving,
-    Ending,
+struct Hold {
+    why: &'static str,
+    rest: Duration,
 }
 
-struct Toast {
-    notice: Notice,
-    phase: Phase,
-    text: String,
-    language: String,
-    alpha: f32,
-    shown_for: Duration,
-    said: Option<&'static str>,
-    seen: bool,
-    held_at: Option<Instant>,
-    last: Instant,
-}
-
-impl Toast {
-    fn new(notice: Notice) -> Toast {
-        Toast {
-            notice,
-            phase: Phase::Waiting,
-            text: String::new(),
-            language: String::new(),
-            alpha: 0.0,
-            shown_for: Duration::ZERO,
-            said: None,
-            seen: false,
-            held_at: None,
-            last: Instant::now(),
-        }
-    }
-}
-
-struct State {
-    toast: Option<Toast>,
-    next: Option<Notice>,
-    done: Vec<String>,
-}
-
-static STATE: Mutex<State> = Mutex::new(State { toast: None, next: None, done: Vec::new() });
-
-fn lock() -> MutexGuard<'static, State> {
-    STATE.lock().unwrap_or_else(|e| e.into_inner())
-}
-
-pub fn offer(notice: Notice) {
-    if !enabled() {
-        return;
-    }
-    let mut st = lock();
-    let State { toast, next, done } = &mut *st;
-    if done.contains(&notice.id)
-        || toast.as_ref().is_some_and(|t| t.notice.id == notice.id)
-        || next.as_ref().is_some_and(|n| n.id == notice.id)
-    {
-        return;
-    }
-    match toast {
-        Some(t) if t.phase != Phase::Waiting => *next = Some(notice),
-        _ => *toast = Some(Toast::new(notice)),
-    }
-    PENDING.store(true, Ordering::Release);
-}
-
-pub fn offer_aside(notice: Notice) -> bool {
-    if !enabled() {
-        return false;
-    }
-    let mut st = lock();
-    let State { toast, next, done } = &mut *st;
-    if done.contains(&notice.id) || toast.is_some() || next.is_some() {
-        return false;
-    }
-    *toast = Some(Toast::new(notice));
-    PENDING.store(true, Ordering::Release);
-    true
-}
-
-pub fn withdraw(id: &str) {
-    let mut st = lock();
-    let State { toast, next, .. } = &mut *st;
-    if next.as_ref().is_some_and(|n| n.id == id) {
-        *next = None;
-    }
-    if toast.as_ref().is_some_and(|t| t.notice.id == id && t.phase == Phase::Waiting) {
-        *toast = next.take().map(Toast::new);
-        PENDING.store(toast.is_some(), Ordering::Release);
-    }
-}
-
-pub(crate) fn dismiss(prefix: &str) -> bool {
-    let mut st = lock();
-    let Some(t) = st.toast.as_mut() else { return false };
-    if !t.notice.id.starts_with(prefix) || t.phase != Phase::Showing {
-        return false;
-    }
-    t.phase = Phase::Ending;
-    tracing::info!("notice: dismissed id={}", t.notice.id);
-    PENDING.store(true, Ordering::Release);
-    true
-}
-
-static TOAST_ON: AtomicBool = AtomicBool::new(false);
-static PIN_ON: AtomicBool = AtomicBool::new(false);
-static PIN_SET: AtomicBool = AtomicBool::new(false);
-static PIN: Mutex<Option<String>> = Mutex::new(None);
-
-fn toast_place(on: bool) {
-    TOAST_ON.store(on, Ordering::Release);
-    super::set_shown(super::Place::Toast, on || PIN_ON.load(Ordering::Acquire));
-}
-
-pub(crate) fn pin(text: Option<String>) {
-    let text = text.filter(|t| !t.trim().is_empty());
-    let mut pinned = PIN.lock().unwrap_or_else(|e| e.into_inner());
-    PIN_SET.store(text.is_some(), Ordering::Release);
-    if *pinned != text {
-        *pinned = text;
-    }
-    drop(pinned);
-    pin_place();
-}
-
-fn pin_place() {
-    let set = PIN_SET.load(Ordering::Acquire);
-    if !set && !PIN_ON.load(Ordering::Acquire) {
-        return;
-    }
-    let wanted = set && enabled() && WORLD_SINCE.load(Ordering::Relaxed) != 0 && held().is_none();
-    PIN_ON.store(wanted, Ordering::Release);
-    let place = wanted || TOAST_ON.load(Ordering::Acquire);
-    if super::SHOWN[super::Place::Toast as usize].load(Ordering::Acquire) != place {
-        super::set_shown(super::Place::Toast, place);
-    }
-}
-
-#[cfg(feature = "overlay-shot")]
-pub(crate) fn shot(text: Option<String>) {
-    let on = text.is_some();
-    *PIN.lock().unwrap_or_else(|e| e.into_inner()) = text;
-    PIN_SET.store(on, Ordering::Release);
-    PIN_ON.store(on, Ordering::Release);
-    super::set_shown(super::Place::Toast, on);
-}
-
-fn pinned() -> Option<String> {
-    if !PIN_ON.load(Ordering::Acquire) {
-        return None;
-    }
-    PIN.lock().unwrap_or_else(|e| e.into_inner()).clone()
-}
-
-fn held() -> Option<&'static str> {
-    if super::curtain::holds() {
-        Some("curtain")
+fn hold() -> Option<Hold> {
+    if super::signs::in_benchmark() {
+        Some(Hold { why: "benchmark", rest: SETTLE })
+    } else if super::curtain::holds() {
+        Some(Hold { why: "curtain", rest: SETTLE })
     } else if super::menu_visible() {
-        Some("menu")
+        Some(Hold { why: "menu", rest: SETTLE })
+    } else if super::gauge::level().is_some() {
+        Some(Hold { why: "gauge", rest: AFTER_GAUGE })
     } else {
         None
     }
 }
 
-fn settled(now: Instant, held_at: Option<Instant>) -> bool {
-    let since = WORLD_SINCE.load(Ordering::Relaxed);
-    since != 0
-        && ms(now).saturating_sub(since) >= SETTLE.as_millis() as u64
-        && held_at.is_none_or(|at| now.saturating_duration_since(at) >= SETTLE)
+struct Entry {
+    notice: Notice,
+    text: String,
+    shown_for: Duration,
+    seen: bool,
 }
 
-fn step(now: Instant) {
-    let mut seen_now = None;
-    {
-        let mut st = lock();
-        let State { toast, next, done } = &mut *st;
-        let Some(t) = toast.as_mut() else {
-            PENDING.store(false, Ordering::Release);
-            return;
-        };
-        let dt = now.saturating_duration_since(t.last).min(Duration::from_millis(100));
-        t.last = now;
-        let hold = held();
-        if hold.is_some() {
-            t.held_at = Some(now);
-        }
-        let why = hold.or_else(|| (!settled(now, t.held_at)).then_some("world"));
-        match t.phase {
-            Phase::Waiting => match why {
-                Some(why) => {
-                    if t.said != Some(why) {
-                        t.said = Some(why);
-                        tracing::info!("notice: waiting ({why}) id={}", t.notice.id);
-                    }
-                }
-                None => {
-                    let language = crate::presentation::window::language().unwrap_or_else(|| "en".to_owned());
-                    t.text = pick(&t.notice.texts, &language).unwrap_or_default().to_owned();
-                    t.language = language;
-                    t.phase = Phase::Showing;
-                    t.said = None;
-                    DREW.store(false, Ordering::Release);
-                    toast_place(true);
-                }
-            },
-            Phase::Showing => {
-                if let Some(why) = why {
-                    t.phase = Phase::Leaving;
-                    tracing::info!("notice: held back ({why}) id={} after {:.1} s shown", t.notice.id, t.shown_for.as_secs_f32());
-                } else if DREW.load(Ordering::Acquire) {
-                    if !t.seen {
-                        t.seen = true;
-                        tracing::info!(
-                            "notice: shown id={} version={} language={}",
-                            t.notice.id,
-                            t.notice.version,
-                            t.language
-                        );
-                        seen_now = Some(t.notice.id.clone());
-                    }
-                    t.alpha = (t.alpha + dt.as_secs_f32() / FADE_IN.as_secs_f32()).min(1.0);
-                    t.shown_for += dt;
-                    if t.shown_for >= SHOWN_FOR {
-                        t.phase = Phase::Ending;
-                    }
-                }
-            }
-            Phase::Leaving | Phase::Ending => {
-                t.alpha = (t.alpha - dt.as_secs_f32() / FADE_OUT.as_secs_f32()).max(0.0);
-                if t.alpha <= 0.0 {
-                    toast_place(false);
-                    if t.phase == Phase::Ending {
-                        tracing::info!("notice: done id={} after {:.1} s shown", t.notice.id, t.shown_for.as_secs_f32());
-                        done.push(t.notice.id.clone());
-                        *toast = next.take().map(|n| Toast { held_at: Some(now), ..Toast::new(n) });
-                        PENDING.store(toast.is_some(), Ordering::Release);
-                    } else {
-                        t.phase = Phase::Waiting;
-                        t.said = None;
-                        t.shown_for = t.shown_for.min(SHOWN_FOR.saturating_sub(AGAIN));
-                    }
-                }
-            }
+struct Queue {
+    entries: VecDeque<Entry>,
+    showing: bool,
+    rests_until: Option<Instant>,
+    last: Option<Instant>,
+    said: Option<&'static str>,
+    done: Vec<String>,
+}
+
+impl Queue {
+    const fn new() -> Queue {
+        Queue { entries: VecDeque::new(), showing: false, rests_until: None, last: None, said: None, done: Vec::new() }
+    }
+
+    fn offer(&mut self, notice: Notice) {
+        let known = self.done.contains(&notice.id) || self.entries.iter().any(|e| e.notice.id == notice.id);
+        if !known && self.entries.len() < MOST_WAITING {
+            self.entries.push_back(Entry { notice, text: String::new(), shown_for: Duration::ZERO, seen: false });
         }
     }
-    if let (Some(id), Some(f)) = (seen_now.filter(|id| !id.starts_with(super::advisor::PREFIX)), ON_SHOWN.get()) {
+
+    fn withdraw(&mut self, id: &str) {
+        let shown = usize::from(self.showing);
+        if let Some(at) = self.entries.iter().skip(shown).position(|e| e.notice.id == id) {
+            self.entries.remove(at + shown);
+        }
+    }
+
+    fn dismiss(&mut self, prefix: &str, now: Instant) -> bool {
+        let ours = self.showing && self.entries.front().is_some_and(|e| e.notice.id.starts_with(prefix));
+        if ours {
+            self.finish(now, "dismissed");
+        }
+        ours
+    }
+
+    fn finish(&mut self, now: Instant, how: &str) {
+        self.showing = false;
+        self.rests_until = Some(now + SETTLE);
+        if let Some(entry) = self.entries.pop_front() {
+            tracing::info!("notice: {how} id={} after {:.1} s shown", entry.notice.id, entry.shown_for.as_secs_f32());
+            self.done.push(entry.notice.id);
+        }
+    }
+
+    fn step(&mut self, now: Instant, world: Option<Duration>, hold: Option<Hold>, on_screen: bool) -> Option<String> {
+        let passed = self.last.replace(now).map_or(Duration::ZERO, |last| now.saturating_duration_since(last)).min(LONGEST_STEP);
+        if let Some(hold) = hold {
+            self.rests_until = self.rests_until.max(Some(now + hold.rest));
+        }
+        let rests = self.rests_until.is_some_and(|until| now < until);
+        let why = match hold {
+            Some(hold) => Some(hold.why),
+            None if world.is_none_or(|since| since < SETTLE) => Some("world"),
+            None if rests && !self.showing => Some("rest"),
+            None => None,
+        };
+        let Some(entry) = self.entries.front_mut() else {
+            self.showing = false;
+            return None;
+        };
+        match (self.showing, why) {
+            (false, Some(why)) => {
+                if self.said.replace(why) != Some(why) {
+                    tracing::info!("notice: waiting ({why}) id={}", entry.notice.id);
+                }
+                None
+            }
+            (false, None) => {
+                let language = crate::presentation::window::language().unwrap_or_else(|| "en".to_owned());
+                pick(&entry.notice.texts, &language).unwrap_or_default().clone_into(&mut entry.text);
+                self.said = None;
+                self.showing = true;
+                None
+            }
+            (true, Some(why)) => {
+                tracing::info!("notice: held back ({why}) id={} after {:.1} s shown", entry.notice.id, entry.shown_for.as_secs_f32());
+                entry.shown_for = entry.shown_for.min(SHOWN_FOR - AGAIN);
+                self.showing = false;
+                None
+            }
+            (true, None) if on_screen => {
+                entry.shown_for += passed;
+                let first = !std::mem::replace(&mut entry.seen, true);
+                let id = first.then(|| entry.notice.id.clone());
+                if first {
+                    tracing::info!("notice: shown id={} version={}", entry.notice.id, entry.notice.version);
+                }
+                if entry.shown_for >= SHOWN_FOR {
+                    self.finish(now, "done");
+                }
+                id
+            }
+            (true, None) => None,
+        }
+    }
+}
+
+static QUEUE: Mutex<Queue> = Mutex::new(Queue::new());
+static PENDING: AtomicBool = AtomicBool::new(false);
+static SHOWING: AtomicBool = AtomicBool::new(false);
+static DRAWN_AT: AtomicU64 = AtomicU64::new(0);
+
+fn with<T>(f: impl FnOnce(&mut Queue) -> T) -> T {
+    let mut queue: MutexGuard<'_, Queue> = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
+    let out = f(&mut queue);
+    PENDING.store(!queue.entries.is_empty(), Ordering::Release);
+    SHOWING.store(queue.showing, Ordering::Release);
+    out
+}
+
+pub fn offer(notice: Notice) {
+    if enabled() {
+        with(|queue| queue.offer(notice));
+    }
+}
+
+pub fn withdraw(id: &str) {
+    with(|queue| queue.withdraw(id));
+}
+
+pub(crate) fn dismiss(prefix: &str) -> bool {
+    with(|queue| queue.dismiss(prefix, Instant::now()))
+}
+
+pub(crate) fn frame(draws: u64) {
+    if !enabled() {
+        return;
+    }
+    follow_world(draws);
+    if !PENDING.load(Ordering::Acquire) {
+        return;
+    }
+    let (now, hold) = (Instant::now(), hold());
+    let drawn_at = DRAWN_AT.load(Ordering::Acquire);
+    let on_screen = drawn_at != 0 && ms(now).saturating_sub(drawn_at) < ON_SCREEN.as_millis() as u64;
+    let seen = with(|queue| queue.step(now, world_for(now), hold, on_screen));
+    if let (Some(id), Some(f)) = (seen.filter(|id| !id.starts_with(super::advisor::PREFIX)), ON_SHOWN.get()) {
         f(&id);
     }
 }
 
-#[derive(Clone, PartialEq)]
-struct Key {
-    size: [u32; 2],
-    scale: u32,
-    text: String,
-    alpha: u8,
-    theme: u8,
-}
-
-struct Laid {
-    key: Key,
-    font: Arc<Font>,
-    buffer: Arc<Buffer>,
-    quads: usize,
-}
-
-struct Drawing {
-    fonts: Fonts,
-    laid: Option<Laid>,
-    out: DrawList,
-}
-
-static DRAWING: Mutex<Option<Drawing>> = Mutex::new(None);
-
-fn scale_for(height: u32) -> f32 {
-    ((height as f32 / 1080.0 * 1.25 * 4.0).round() / 4.0).clamp(0.5, 4.0)
-}
-
-pub(super) fn record(
-    host: &crate::host::Host,
-    list: &ID3D12GraphicsCommandList,
-    back: &ID3D12Resource,
-    format: DXGI_FORMAT,
-    size: [u32; 2],
-) -> Option<Vec<Arc<Buffer>>> {
-    if size[0] == 0 || size[1] == 0 {
+pub(super) fn current() -> Option<(String, String)> {
+    if !SHOWING.load(Ordering::Acquire) {
         return None;
     }
-    let (text, alpha) = {
-        let st = lock();
-        match st.toast.as_ref().filter(|t| t.phase != Phase::Waiting) {
-            Some(t) => (t.text.clone(), t.alpha),
-            None => (pinned()?, 1.0),
+    with(|queue| queue.entries.front().filter(|_| queue.showing).map(|e| (e.notice.id.clone(), e.text.clone())))
+        .filter(|(_, text)| !text.is_empty())
+}
+
+pub(super) fn drawn() {
+    DRAWN_AT.store(ms(Instant::now()), Ordering::Release);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn notice(id: &str) -> Notice {
+        Notice { id: id.to_owned(), version: String::new(), texts: vec![("en".to_owned(), "Text".to_owned())] }
+    }
+
+    struct Play {
+        queue: Queue,
+        now: Instant,
+        hold: Option<Hold>,
+        world: Option<Duration>,
+    }
+
+    impl Play {
+        fn new(ids: &[&str]) -> Play {
+            let mut queue = Queue::new();
+            for id in ids {
+                queue.offer(notice(id));
+            }
+            Play { queue, now: Instant::now(), hold: None, world: Some(SETTLE) }
         }
-    };
-    let mut drawing = DRAWING.lock().unwrap_or_else(|e| e.into_inner());
-    let d = drawing.get_or_insert_with(|| Drawing { fonts: Fonts::default(), laid: None, out: DrawList::new() });
-    let mut making = PAINTER.lock().unwrap_or_else(|e| e.into_inner());
-    let painter = painter(&mut making, format)?;
-    let pipeline = painter.pipeline(host, format)?;
-    let (font, atlas) = d.fonts.at(scale_for(size[1]))?;
-    DREW.store(true, Ordering::Release);
-    if alpha <= 0.0 || text.is_empty() {
-        return None;
-    }
-    let ease = 1.0 - (1.0 - alpha).powi(3);
-    let key = Key { size, scale: font.scale.to_bits(), text, alpha: (ease * 255.0).round() as u8, theme: super::design::theme_key() };
-    let fresh = d.laid.as_ref().is_some_and(|l| l.key == key && Arc::ptr_eq(&l.font, &font));
-    if !fresh {
-        let out = &mut d.out;
-        out.clear();
-        lay_out(out, &font, &key.text, size, f32::from(key.alpha) / 255.0);
-        d.laid = painter.upload(host, &out.verts).map(|buffer| Laid { key, font: font.clone(), buffer, quads: out.quads() });
-    }
-    let laid = d.laid.as_ref()?;
-    let behind = super::glass::prepare(host, list, back, format, size, &d.out.panes);
-    painter.draw(host, list, back, format, size, &pipeline, &atlas, &font, &[(&*laid.buffer, laid.quads)], behind.as_ref());
-    let mut kept = vec![atlas, laid.buffer.clone()];
-    kept.extend(behind.iter().flat_map(super::glass::Backdrop::kept));
-    Some(kept)
-}
 
-fn lay_out(out: &mut DrawList, font: &Font, text: &str, size: [u32; 2], fade: f32) {
-    let s = font.scale;
-    let face = font.face(Style::Strong);
-    let mark = *font.mark(Mark::Small);
-    let (pad_y, gap) = (12.0 * s, 12.0 * s);
-    let leading = (face.ascent + face.descent + 4.0 * s).ceil();
-    let lines_room = |pad_x: f32| (size[0] as f32 - 2.0 * pad_x - mark.advance - gap - 48.0 * s).max(80.0 * s);
-    let lines = wrap(font, Style::Strong, text, (WIDEST * s).min(lines_room(22.0 * s)));
-    let one = lines.len() < 2;
-    let pad_x = if one { 22.0 * s } else { 20.0 * s };
-    let text_w = lines.iter().map(|l| font.measure(Style::Strong, l, 0.0)).fold(0.0f32, f32::max);
-    let text_h = leading * lines.len() as f32 - 4.0 * s;
-    let w = (pad_x + mark.advance + gap + text_w + pad_x).ceil();
-    let h = (2.0 * pad_y + text_h.max(mark.height as f32)).ceil();
-    let slide = (1.0 - fade) * -8.0 * s;
-    let (x, y) = (((size[0] as f32 - w) / 2.0).round(), (TOP * s + slide).round());
-    let start = out.verts.len();
-    out.fade = fade;
-    out.mark(font, Mark::Small, x + pad_x, y + (h - mark.height as f32) / 2.0, kit::ink(pal().copper, 1.0));
-    let tx = x + pad_x + mark.advance + gap;
-    let mut baseline = y + (h - text_h) / 2.0 + face.ascent;
-    for line in &lines {
-        out.text(font, Style::Strong, tx, baseline, line, kit::ink(pal().ink, 1.0), 0.0);
-        baseline += leading;
-    }
-    kit::body(out, start, Rect::new(x, y, w, h), s, OPACITY, fade, &Surface::NOTICE);
-    out.fade = 1.0;
-}
-
-pub(super) fn wrap(font: &Font, style: Style, text: &str, widest: f32) -> Vec<String> {
-    let mut lines: Vec<String> = Vec::new();
-    let mut line = String::new();
-    for word in text.split(' ').filter(|w| !w.is_empty()) {
-        let longer = if line.is_empty() { word.to_owned() } else { format!("{line} {word}") };
-        if line.is_empty() || font.measure(style, &longer, 0.0) <= widest || lines.len() + 1 == LINES {
-            line = longer;
-        } else {
-            lines.push(std::mem::replace(&mut line, word.to_owned()));
+        fn run(&mut self, seconds: f32) -> Vec<Option<String>> {
+            (0..(seconds * 20.0) as u32)
+                .map(|_| {
+                    self.now += Duration::from_millis(50);
+                    self.queue.step(self.now, self.world, self.hold, self.queue.showing);
+                    self.queue.entries.front().filter(|_| self.queue.showing).map(|e| e.notice.id.clone())
+                })
+                .collect()
         }
     }
-    if !line.is_empty() {
-        lines.push(line);
-    }
-    lines.into_iter().map(|l| fit(font, style, l, widest)).collect()
-}
 
-fn fit(font: &Font, style: Style, line: String, widest: f32) -> String {
-    if font.measure(style, &line, 0.0) <= widest {
-        return line;
+    #[test]
+    fn a_notice_stays_eight_seconds_and_does_not_come_back() {
+        let mut play = Play::new(&["a"]);
+        let shown = play.run(20.0).iter().filter(|s| s.is_some()).count();
+        assert!((159..=161).contains(&shown), "{shown}");
+        play.queue.offer(notice("a"));
+        assert!(play.run(20.0).iter().all(Option::is_none));
     }
-    let mut chars: Vec<char> = line.chars().collect();
-    while chars.pop().is_some() {
-        let cut: String = chars.iter().collect::<String>().trim_end().to_owned() + "\u{2026}";
-        if font.measure(style, &cut, 0.0) <= widest {
-            return cut;
+
+    #[test]
+    fn the_newer_notice_waits_for_the_older_one() {
+        let mut play = Play::new(&["a", "b", "a"]);
+        let seen = play.run(40.0);
+        let first_b = seen.iter().position(|s| s.as_deref() == Some("b")).unwrap();
+        let last_a = seen.iter().rposition(|s| s.as_deref() == Some("a")).unwrap();
+        assert!(first_b > last_a);
+        let gap = first_b - last_a;
+        assert!((119..=123).contains(&gap), "{gap}");
+        assert_eq!(play.queue.done, ["a", "b"]);
+    }
+
+    #[test]
+    fn a_notice_waits_under_the_menu_and_comes_back_for_three_seconds() {
+        let mut play = Play::new(&["a"]);
+        play.run(7.0);
+        play.hold = Some(Hold { why: "menu", rest: SETTLE });
+        assert!(play.run(2.0).iter().all(Option::is_none));
+        play.hold = None;
+        let after = play.run(20.0);
+        let (first, shown) = (after.iter().position(Option::is_some).unwrap(), after.iter().filter(|s| s.is_some()).count());
+        assert!((118..=122).contains(&first), "{first}");
+        assert!((59..=62).contains(&shown), "{shown}");
+    }
+
+    #[test]
+    fn the_clock_runs_only_while_the_notice_is_drawn() {
+        let mut play = Play::new(&["a"]);
+        for _ in 0..400 {
+            play.now += Duration::from_millis(50);
+            play.queue.step(play.now, play.world, None, false);
         }
+        assert!(play.queue.showing && play.queue.done.is_empty());
+        assert!(!play.queue.entries[0].seen);
     }
-    "\u{2026}".to_owned()
-}
 
-#[cfg(feature = "overlay-shot")]
-pub(super) fn drawn_once() -> bool {
-    DRAWING.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|d| d.laid.is_some() && d.fonts.idle())
+    #[test]
+    fn a_waiting_notice_can_be_taken_back_and_a_shown_one_dismissed() {
+        let mut play = Play::new(&["a", "b"]);
+        play.queue.withdraw("b");
+        play.run(1.0);
+        play.queue.withdraw("a");
+        assert_eq!(play.queue.entries.len(), 1);
+        assert!(!play.queue.dismiss("b", play.now));
+        assert!(play.queue.dismiss("a", play.now));
+        assert!(play.run(10.0).iter().all(Option::is_none));
+    }
+
+    #[test]
+    fn nothing_is_shown_before_the_world_is_there() {
+        let mut play = Play::new(&["a"]);
+        play.world = None;
+        assert!(play.run(10.0).iter().all(Option::is_none));
+        play.world = Some(Duration::from_secs(5));
+        assert!(play.run(10.0).iter().all(Option::is_none));
+        play.world = Some(SETTLE);
+        assert!(play.run(1.0).iter().any(Option::is_some));
+    }
 }

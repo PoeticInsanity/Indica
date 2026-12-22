@@ -1,9 +1,13 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 use super::{
-    CLEAN_IN_A_ROW, FADE_IN, FADE_OUT, LEAST, PIPELINES_LEFT, Phase, QUIET_SECONDS, State,
+    CLEAN_IN_A_ROW, FADE_IN, FADE_OUT, LEAST, PIPELINES_LEFT, PIPELINES_UP, Phase, QUIET_SECONDS, State,
     WORLD_DRAWS, settled,
 };
+use crate::overlay::signs;
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 static FULLSCREEN: AtomicBool = AtomicBool::new(false);
@@ -38,6 +42,29 @@ pub(super) fn fullscreen() -> bool {
 pub(super) struct Progress {
     peak: u64,
     percent: Option<u8>,
+    world_at: Option<Instant>,
+    making: Option<Making>,
+}
+
+#[derive(Clone, Copy)]
+struct Making {
+    most: u64,
+    done: u8,
+}
+
+impl Progress {
+    fn follow_shaders(&mut self, waits: bool, pending: u64) {
+        let left = pending.saturating_sub(PIPELINES_LEFT);
+        self.making = match self.making {
+            _ if !waits || left == 0 => None,
+            None if pending > PIPELINES_UP => Some(Making { most: left, done: 0 }),
+            None => None,
+            Some(Making { most, done }) => {
+                let most = most.max(left);
+                Some(Making { most, done: done.max((100 - left * 100 / most) as u8) })
+            }
+        };
+    }
 }
 
 impl State {
@@ -51,8 +78,10 @@ impl State {
     pub(super) fn update_progress(&mut self, now: Instant, draws: u64, pending: u64) {
         let left = pending.saturating_sub(PIPELINES_LEFT);
         self.progress.peak = self.progress.peak.max(left);
+        self.progress.follow_shaders(self.early && self.game_at.is_none(), pending);
         if draws >= WORLD_DRAWS && self.progress.percent.is_none() {
             self.progress.percent = Some(0);
+            self.progress.world_at = Some(now);
         }
         let (Some(percent), Some(start)) = (self.progress.percent, self.game_at) else {
             return;
@@ -76,50 +105,60 @@ impl State {
     }
 
     pub(super) fn view(&self, now: Instant, fullscreen: bool) -> View {
-        let alpha = match self.phase {
-            Phase::Up => self.up_at.map_or(1.0, |at| {
-                now.duration_since(at).as_secs_f32() / FADE_IN.as_secs_f32()
-            }),
-            Phase::Down => {
-                1.0 - self.down_at.map_or(1.0, |at| {
-                    now.duration_since(at).as_secs_f32() / FADE_OUT.as_secs_f32()
-                })
-            }
-            _ => 0.0,
+        let share = |since: Option<Instant>, until: Instant, over: Duration| {
+            since.map_or(1.0, |at| (until.saturating_duration_since(at).as_secs_f32() / over.as_secs_f32()).min(1.0))
         };
-        let badge = !fullscreen && matches!(self.phase, Phase::Up | Phase::Down);
+        let up = matches!(self.phase, Phase::Up | Phase::Down);
+        let leaves_at = [(!fullscreen).then_some(self.progress.world_at).flatten(), self.down_at].into_iter().flatten().min();
+        let out = if self.phase == Phase::Down && leaves_at == self.down_at { FADE_OUT } else { signs::motion::OUT };
+        let cover = match leaves_at {
+            _ if !up => 0.0,
+            Some(at) => share(self.up_at, at, FADE_IN) * (1.0 - share(Some(at), now, out)),
+            None => share(self.up_at, now, FADE_IN),
+        };
+        let percent = self.progress.percent;
         View {
-            opacity: (alpha.clamp(0.0, 1.0) * 255.0).round() as u8,
-            percent: if badge { self.progress.percent } else { None },
+            cover: (cover * 255.0).round() as u8,
+            percent: percent.filter(|_| !fullscreen && self.phase == Phase::Up),
+            bar: self.progress.making.map(|making| making.done).or(percent),
+            shaders: self.progress.making.is_some(),
         }
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::overlay) struct View {
-    pub(super) opacity: u8,
+    pub(super) cover: u8,
     pub(super) percent: Option<u8>,
+    pub(super) bar: Option<u8>,
+    pub(super) shaders: bool,
 }
 
 impl View {
+    const NOTHING: View = View { cover: 0, percent: None, bar: None, shaders: false };
+
     pub(super) fn opaque(self) -> bool {
-        self.opacity == 255 && self.percent.is_none()
+        self.cover == u8::MAX
     }
 
-    fn pack(self) -> u16 {
-        u16::from_le_bytes([self.opacity, self.percent.unwrap_or(u8::MAX)])
-    }
-
-    fn unpack(bits: u16) -> Self {
-        let [opacity, value] = bits.to_le_bytes();
-        Self {
-            opacity,
-            percent: (value != u8::MAX).then_some(value),
+    const fn pack(self) -> u32 {
+        const fn or_none(value: Option<u8>) -> u8 {
+            match value {
+                Some(value) => value,
+                None => u8::MAX,
+            }
         }
+        u32::from_le_bytes([self.cover, or_none(self.percent), or_none(self.bar), self.shaders as u8])
+    }
+
+    fn unpack(bits: u32) -> Self {
+        let [cover, percent, bar, shaders] = bits.to_le_bytes();
+        let some = |value: u8| (value != u8::MAX).then_some(value);
+        Self { cover, percent: some(percent), bar: some(bar), shaders: shaders != 0 }
     }
 }
 
-static VIEW: AtomicU16 = AtomicU16::new(u16::from_le_bytes([0, u8::MAX]));
+static VIEW: AtomicU32 = AtomicU32::new(View::NOTHING.pack());
 
 pub(super) fn publish(view: View) {
     VIEW.store(view.pack(), Ordering::Release);
@@ -127,21 +166,4 @@ pub(super) fn publish(view: View) {
 
 pub(super) fn current() -> View {
     View::unpack(VIEW.load(Ordering::Acquire))
-}
-
-#[cfg(feature = "menu-captures")]
-pub(in crate::overlay) fn capture_view() -> View {
-    use super::{DARK_FRAMES, advance, initial};
-    let start = Instant::now();
-    let mut state = initial(start, 0);
-    advance(&mut state, start, WORLD_DRAWS, 0, 0, false);
-    for _ in 0..DARK_FRAMES {
-        advance(&mut state, start, 0, 0, 0, false);
-    }
-    let entry = start + FADE_IN;
-    advance(&mut state, entry, WORLD_DRAWS, 112, 0, false);
-    let at = entry + Duration::from_secs(1);
-    state.clean = CLEAN_IN_A_ROW;
-    advance(&mut state, at, WORLD_DRAWS, 40, 0, false);
-    state.view(at, fullscreen())
 }

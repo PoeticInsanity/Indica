@@ -3,116 +3,119 @@
 
 use std::time::{Duration, Instant};
 
-pub const APPEAR: Duration = Duration::from_millis(500);
-pub const DIP: Duration = Duration::from_millis(150);
-pub const LINGER: Duration = Duration::from_millis(1500);
-pub const FADE_IN: Duration = Duration::from_millis(250);
-pub const FADE_OUT: Duration = Duration::from_millis(400);
-pub const REFRESH: Duration = Duration::from_millis(200);
-pub const LONGEST_STEP: Duration = Duration::from_millis(100);
+const APPEAR: Duration = Duration::from_millis(500);
+const DIP: Duration = Duration::from_millis(150);
+const STAYS: Duration = Duration::from_secs(1);
+const REFRESH: Duration = Duration::from_millis(200);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Phase {
+#[derive(Clone, Copy, Debug)]
+enum State {
     Hidden,
-    Shown,
-    Leaving,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Look {
-    pub alpha: f32,
-    pub count: u64,
+    Left { count: u64, at: Instant },
+    Ready { until: Instant },
 }
 
 #[derive(Debug)]
 pub struct Timing {
-    phase: Phase,
+    state: State,
     busy_since: Option<Instant>,
     busy_last: Option<Instant>,
-    alpha: f32,
-    count: u64,
-    count_at: Option<Instant>,
-    last: Option<Instant>,
-}
-
-impl Default for Timing {
-    fn default() -> Self {
-        Self::new()
-    }
 }
 
 impl Timing {
     pub const fn new() -> Timing {
-        Timing { phase: Phase::Hidden, busy_since: None, busy_last: None, alpha: 0.0, count: 0, count_at: None, last: None }
-    }
-
-    #[cfg(test)]
-    pub fn phase(&self) -> Phase {
-        self.phase
+        Timing { state: State::Hidden, busy_since: None, busy_last: None }
     }
 
     pub fn idle(&self) -> bool {
-        self.phase == Phase::Hidden && self.busy_since.is_none()
+        matches!(self.state, State::Hidden) && self.busy_since.is_none()
     }
 
-    pub fn reset(&mut self) {
-        *self = Timing::new();
-    }
-
-    pub fn step(&mut self, now: Instant, pending: u64, allowed: bool) -> Option<Look> {
-        let dt = self.last.map_or(Duration::ZERO, |at| now.saturating_duration_since(at)).min(LONGEST_STEP);
-        self.last = Some(now);
+    pub fn step(&mut self, now: Instant, pending: u64) -> Option<u64> {
         if pending > 0 {
             self.busy_last = Some(now);
-            if self.busy_since.is_none() {
-                self.busy_since = Some(now);
-            }
+            self.busy_since.get_or_insert(now);
         } else if self.busy_last.is_none_or(|at| now.saturating_duration_since(at) >= DIP) {
             self.busy_since = None;
         }
-        if !allowed {
-            self.phase = Phase::Hidden;
-            self.alpha = 0.0;
-            return None;
+        let waits = pending > 0 && self.busy_since.is_some_and(|at| now.saturating_duration_since(at) >= APPEAR);
+        self.state = match self.state {
+            State::Left { at, .. } if pending > 0 && now.saturating_duration_since(at) >= REFRESH => State::Left { count: pending, at: now },
+            State::Left { .. } if self.busy_since.is_none() => State::Ready { until: now + (STAYS - DIP) },
+            State::Hidden | State::Ready { .. } if waits => State::Left { count: pending, at: now },
+            State::Ready { until } if now >= until => State::Hidden,
+            state => state,
+        };
+        match self.state {
+            State::Hidden => None,
+            State::Left { count, .. } => Some(count),
+            State::Ready { .. } => Some(0),
         }
-        let idle_for = self.busy_last.map_or(Duration::MAX, |at| now.saturating_duration_since(at));
-        match self.phase {
-            Phase::Hidden => {
-                if pending > 0 && self.busy_since.is_some_and(|at| now.saturating_duration_since(at) >= APPEAR) {
-                    self.phase = Phase::Shown;
-                    self.count_at = None;
-                }
-            }
-            Phase::Shown => {
-                if pending == 0 && idle_for >= LINGER {
-                    self.phase = Phase::Leaving;
-                }
-            }
-            Phase::Leaving => {
-                if pending > 0 {
-                    self.phase = Phase::Shown;
-                }
-            }
-        }
-        match self.phase {
-            Phase::Hidden => {
-                self.alpha = 0.0;
-                return None;
-            }
-            Phase::Shown => self.alpha = (self.alpha + dt.as_secs_f32() / FADE_IN.as_secs_f32()).min(1.0),
-            Phase::Leaving => {
-                self.alpha = (self.alpha - dt.as_secs_f32() / FADE_OUT.as_secs_f32()).max(0.0);
-                if self.alpha <= 0.0 {
-                    self.phase = Phase::Hidden;
-                    return None;
-                }
-            }
-        }
-        let crossed = (self.count == 0) != (pending == 0);
-        if crossed || self.count_at.is_none_or(|at| now.saturating_duration_since(at) >= REFRESH) {
-            self.count = pending;
-            self.count_at = Some(now);
-        }
-        Some(Look { alpha: self.alpha, count: self.count })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn play(timing: &mut Timing, from: Instant, millis: std::ops::Range<u64>, pending: u64) -> Vec<Option<u64>> {
+        millis.step_by(10).map(|n| timing.step(from + Duration::from_millis(n), pending)).collect()
+    }
+
+    fn trickle(timing: &mut Timing, from: Instant, millis: std::ops::Range<u64>, busy: u64, every: u64) -> Vec<Option<u64>> {
+        millis.step_by(10).map(|n| timing.step(from + Duration::from_millis(n), u64::from(n % every < busy))).collect()
+    }
+
+    #[test]
+    fn a_short_burst_shows_nothing() {
+        let start = Instant::now();
+        let mut timing = Timing::new();
+        assert!(play(&mut timing, start, 0..490, 3).iter().all(Option::is_none));
+        assert!(play(&mut timing, start, 490..3000, 0).iter().all(Option::is_none));
+        assert!(timing.idle());
+    }
+
+    #[test]
+    fn it_says_ready_and_goes_one_second_after_the_last_shader() {
+        let start = Instant::now();
+        let mut timing = Timing::new();
+        assert_eq!(play(&mut timing, start, 0..510, 12).last(), Some(&Some(12)));
+        let after = play(&mut timing, start, 510..3000, 0);
+        let ready = after.iter().position(|count| *count == Some(0)).unwrap();
+        let gone = after.iter().position(Option::is_none).unwrap();
+        assert!((13..=15).contains(&ready) && (98..=100).contains(&gone), "{ready} {gone}");
+        assert!(after[..ready].iter().all(|count| *count == Some(12)));
+        assert!(after[ready..gone].iter().all(|count| *count == Some(0)));
+        assert!(timing.idle());
+    }
+
+    #[test]
+    fn a_short_pause_between_two_shaders_changes_nothing() {
+        let start = Instant::now();
+        let mut timing = Timing::new();
+        play(&mut timing, start, 0..600, 1);
+        assert!(trickle(&mut timing, start, 600..6000, 60, 180).iter().all(|count| *count == Some(1)));
+    }
+
+    #[test]
+    fn once_ready_a_short_burst_does_not_bring_the_figure_back() {
+        let start = Instant::now();
+        let mut timing = Timing::new();
+        play(&mut timing, start, 0..600, 4);
+        let after = trickle(&mut timing, start, 600..6000, 100, 600);
+        let ready = after.iter().position(|count| *count == Some(0)).unwrap();
+        assert!(after[ready..].iter().all(|count| count.is_none_or(|count| count == 0)));
+        assert_eq!(after.last(), Some(&None));
+        assert_eq!(play(&mut timing, start, 6000..6600, 7).last(), Some(&Some(7)));
+    }
+
+    #[test]
+    fn the_figure_changes_five_times_a_second_at_most() {
+        let start = Instant::now();
+        let mut timing = Timing::new();
+        play(&mut timing, start, 0..510, 900);
+        let seen: Vec<u64> = (51..151).filter_map(|n| timing.step(start + Duration::from_millis(10 * n), 900 - n)).collect();
+        let changes = seen.windows(2).filter(|w| w[0] != w[1]).count();
+        assert!((4..=5).contains(&changes), "{changes}");
     }
 }

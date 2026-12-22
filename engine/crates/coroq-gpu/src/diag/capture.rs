@@ -206,7 +206,7 @@ pub(crate) fn track_present_draws(frame: u64, drawn: u64) {
     crate::presentation::keep_alive::frame(draws);
     crate::overlay::notice::frame(draws);
     WORLD_RUN.presented(scene_frame(draws));
-    crate::overlay::badge::frame();
+    crate::overlay::signs::frame();
     crate::overlay::bench::frame();
     crate::memory::card_budget::config_fit::frame();
     timed_choose(frame);

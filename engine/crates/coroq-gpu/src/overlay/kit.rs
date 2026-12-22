@@ -38,7 +38,6 @@ pub(super) struct Surface {
 impl Surface {
     pub const CARD: Surface = Surface { radius: radius::INNER, dim: 0.0, small: false };
     pub const DIALOG: Surface = Surface { radius: radius::FRAME, dim: 0.0, small: false };
-    pub const NOTICE: Surface = Surface { radius: radius::ROW, dim: 0.0, small: true };
 }
 
 pub(super) fn veil(opacity: f32) -> f32 {

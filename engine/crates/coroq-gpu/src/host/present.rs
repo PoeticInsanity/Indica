@@ -1004,7 +1004,7 @@ impl Host {
         }
     }
 
-    pub(crate) fn show_kept(&self, sign: f32, clock: f32) -> crate::presentation::keep_alive::Showing {
+    pub(crate) fn show_kept(&self) -> crate::presentation::keep_alive::Showing {
         use crate::presentation::keep_alive::Showing;
         super::issue::drain(super::issue::Why::Present);
         let mut presenter = match self.presenter.try_lock() {
@@ -1089,12 +1089,6 @@ impl Host {
                 }
                 if crate::overlay::shown()
                     && let Some(kept) = crate::overlay::record(self, list, &back, format, width, height)
-                {
-                    panels.push(kept);
-                }
-                if sign > 0.0
-                    && !curtain
-                    && let Some(kept) = crate::overlay::keep_sign::record(self, list, &back, format, size, sign, clock)
                 {
                     panels.push(kept);
                 }

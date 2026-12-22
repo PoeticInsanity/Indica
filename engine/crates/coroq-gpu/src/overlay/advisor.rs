@@ -7,15 +7,15 @@ use std::time::{Duration, Instant};
 
 use super::limiter::{KINDS, Limit};
 use super::notice::{self, Notice};
-use crate::memory::card_budget::pressure;
+use super::signs;
+use crate::memory::card_budget::{self, Source, pressure};
 
 const SAMPLE: Duration = Duration::from_millis(500);
 const GAP: Duration = Duration::from_secs(2);
 const SUSTAIN: Duration = Duration::from_secs(5);
-const SHADERS_SUSTAIN: Duration = Duration::from_secs(3);
 const RECOVER: Duration = Duration::from_secs(3);
-const COOLDOWN: Duration = Duration::from_secs(180);
-const SHADERS_QUEUED: u64 = 20;
+const AGAIN: Duration = Duration::from_secs(600);
+const SHARED_AWAY: u64 = 80;
 
 pub const PREFIX: &str = "advisor.";
 
@@ -64,25 +64,74 @@ impl Mode {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Alert {
-    Vram,
-    Memory,
-    Shaders,
+pub enum Advice {
+    LowerTextures,
+    ClosePrograms,
+    RaiseLimit,
+    FreeMemory,
+    PageFile,
 }
 
-impl Alert {
-    pub const ALL: [Alert; 3] = [Alert::Vram, Alert::Memory, Alert::Shaders];
+impl Advice {
+    pub const ALL: [Advice; 5] =
+        [Advice::LowerTextures, Advice::ClosePrograms, Advice::RaiseLimit, Advice::FreeMemory, Advice::PageFile];
 
-    pub const fn word(self) -> &'static str {
+    pub const fn key(self) -> &'static str {
         match self {
-            Alert::Vram => "vram",
-            Alert::Memory => "memory",
-            Alert::Shaders => "shaders",
+            Advice::LowerTextures => "perf.alert.vram",
+            Advice::ClosePrograms => "perf.alert.vram_shared",
+            Advice::RaiseLimit => "perf.alert.vram_limit",
+            Advice::FreeMemory => "perf.alert.memory",
+            Advice::PageFile => "perf.alert.page_file",
         }
     }
 
-    fn sustain(self) -> Duration {
-        if self == Alert::Shaders { SHADERS_SUSTAIN } else { SUSTAIN }
+    fn for_video_memory(source: Option<Source>, budget: u64, capacity: u64) -> Advice {
+        match source {
+            Some(Source::Launcher) => Advice::RaiseLimit,
+            Some(Source::Margin) => Advice::FreeMemory,
+            Some(Source::Dxgi | Source::Physical) | None if budget > 0 && budget * 100 < capacity * SHARED_AWAY => {
+                Advice::ClosePrograms
+            }
+            Some(Source::Dxgi | Source::Physical) | None => Advice::LowerTextures,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Problem {
+    VideoMemory,
+    Memory,
+}
+
+impl Problem {
+    const ALL: [Problem; 2] = [Problem::VideoMemory, Problem::Memory];
+
+    const fn word(self) -> &'static str {
+        match self {
+            Problem::VideoMemory => "vram",
+            Problem::Memory => "memory",
+        }
+    }
+
+    fn seen(self) -> bool {
+        match self {
+            Problem::VideoMemory => pressure::vram_short(),
+            Problem::Memory => {
+                pressure::warning() == Some(pressure::Warning::CommitFull) || crate::memory::commit::room().pressed()
+            }
+        }
+    }
+
+    fn advice(self) -> Advice {
+        match self {
+            Problem::VideoMemory => {
+                let (budget, source) = card_budget::panel_figures()
+                    .map_or((0, None), |(figures, source)| (figures.shown().1, Some(source)));
+                Advice::for_video_memory(source, budget, crate::host::dedicated_memory())
+            }
+            Problem::Memory => Advice::FreeMemory,
+        }
     }
 }
 
@@ -93,7 +142,7 @@ pub fn set_mode(mode: Mode) {
         tracing::info!(mode = mode.word(), "performance alerts");
     }
     if mode != Mode::Always {
-        notice::pin(None);
+        signs::limit(None);
     }
 }
 
@@ -105,83 +154,105 @@ pub fn enabled() -> bool {
     mode() != Mode::Off
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Turn {
+    Same,
+    Starts,
+    Ends,
+}
+
 #[derive(Clone, Copy, Debug)]
 struct Track {
     on_since: Option<Instant>,
     off_since: Option<Instant>,
-    cooled_until: Option<Instant>,
+    said_at: Option<Instant>,
     active: bool,
 }
 
 impl Track {
-    const NEW: Track = Track { on_since: None, off_since: None, cooled_until: None, active: false };
+    const NEW: Track = Track { on_since: None, off_since: None, said_at: None, active: false };
 
-    fn step(&mut self, now: Instant, seen: bool, sustain: Duration) -> bool {
-        if self.cooled_until.is_some_and(|until| now < until) {
-            return false;
-        }
-        self.cooled_until = None;
+    fn step(&mut self, now: Instant, seen: bool) -> Turn {
         if seen {
             self.off_since = None;
             let since = *self.on_since.get_or_insert(now);
-            if !self.active && now.duration_since(since) >= sustain {
-                self.active = true;
-                return true;
+            let rested = self.said_at.is_none_or(|at| now.duration_since(at) >= AGAIN);
+            if self.active || !rested || now.duration_since(since) < SUSTAIN {
+                return Turn::Same;
             }
-        } else {
-            self.on_since = None;
-            if self.active {
-                let since = *self.off_since.get_or_insert(now);
-                if now.duration_since(since) >= RECOVER {
-                    self.active = false;
-                    self.off_since = None;
-                    self.cooled_until = Some(now + COOLDOWN);
-                }
-            }
+            self.active = true;
+            self.said_at = Some(now);
+            return Turn::Starts;
         }
-        false
+        self.on_since = None;
+        if !self.active || now.duration_since(*self.off_since.get_or_insert(now)) < RECOVER {
+            return Turn::Same;
+        }
+        self.active = false;
+        self.off_since = None;
+        Turn::Ends
+    }
+
+    fn skip_gap(&mut self) {
+        self.on_since = None;
+        self.off_since = None;
     }
 }
 
+type Texts = Vec<(String, String)>;
+
 struct State {
     last: Option<Instant>,
-    tracks: [Track; 3],
-    texts: [Vec<(String, String)>; 3],
-    limits: [Vec<(String, String)>; KINDS],
-    page_file: Vec<(String, String)>,
+    tracks: [Track; Problem::ALL.len()],
+    offered: [Option<String>; Problem::ALL.len()],
+    texts: [Texts; Advice::ALL.len()],
+    limits: [Texts; KINDS],
     page_file_said: bool,
     shown: u32,
     dismissed: bool,
     bar_hidden: bool,
 }
 
-const NO_TEXTS: Vec<(String, String)> = Vec::new();
-
 static STATE: Mutex<State> = Mutex::new(State {
     last: None,
-    tracks: [Track::NEW; 3],
-    texts: [NO_TEXTS; 3],
-    limits: [NO_TEXTS; KINDS],
-    page_file: NO_TEXTS,
+    tracks: [Track::NEW; Problem::ALL.len()],
+    offered: [const { None }; Problem::ALL.len()],
+    texts: [const { Vec::new() }; Advice::ALL.len()],
+    limits: [const { Vec::new() }; KINDS],
     page_file_said: false,
     shown: 0,
     dismissed: false,
     bar_hidden: false,
 });
 
-pub fn set_texts(alert: Alert, texts: Vec<(String, String)>) {
+pub fn set_texts(advice: Advice, texts: Vec<(String, String)>) {
     let mut st = STATE.lock().unwrap_or_else(|e| e.into_inner());
-    st.texts[alert as usize] = texts;
-}
-
-pub fn set_page_file_texts(texts: Vec<(String, String)>) {
-    let mut st = STATE.lock().unwrap_or_else(|e| e.into_inner());
-    st.page_file = texts;
+    st.texts[advice as usize] = texts;
 }
 
 pub fn set_limit_texts(limit: Limit, texts: Vec<(String, String)>) {
     let mut st = STATE.lock().unwrap_or_else(|e| e.into_inner());
     st.limits[limit.index()] = texts;
+}
+
+fn in_language(texts: &Texts) -> Option<&str> {
+    notice::pick(texts, &crate::presentation::window::language().unwrap_or_else(|| "en".to_owned()))
+}
+
+#[cfg(feature = "overlay-shot")]
+pub(super) fn text(advice: Advice) -> String {
+    let st = STATE.lock().unwrap_or_else(|e| e.into_inner());
+    in_language(&st.texts[advice as usize]).unwrap_or_default().to_owned()
+}
+
+#[cfg(feature = "overlay-shot")]
+pub(super) fn limit_text(limit: Limit) -> String {
+    let st = STATE.lock().unwrap_or_else(|e| e.into_inner());
+    in_language(&st.limits[limit.index()]).unwrap_or_default().to_owned()
+}
+
+pub(super) fn warns(id: &str) -> bool {
+    id.starts_with(PREFIX) || id == PAGE_FILE_NOTICE
 }
 
 pub fn hotkey() -> bool {
@@ -191,7 +262,7 @@ pub fn hotkey() -> bool {
         Mode::Always => {
             st.bar_hidden = !st.bar_hidden;
             if st.bar_hidden {
-                notice::pin(None);
+                signs::limit(None);
                 notice::dismiss(PREFIX);
             }
             tracing::info!(hidden = st.bar_hidden, "performance alerts: {DISMISS_KEY} hides or shows the limiter line");
@@ -222,74 +293,66 @@ pub(crate) fn frame() {
     if st.last.is_some_and(|last| now.duration_since(last) < SAMPLE) {
         return;
     }
+    let gap = st.last.replace(now).is_some_and(|last| now.duration_since(last) > GAP);
     if mode == Mode::Off || !notice::enabled() {
-        st.last = Some(now);
         return;
     }
-    match st.last {
-        Some(last) if now.duration_since(last) > GAP => {
-            for t in &mut st.tracks {
-                t.on_since = None;
-                t.off_since = None;
-            }
-        }
-        _ => {}
+    if gap {
+        st.tracks.iter_mut().for_each(Track::skip_gap);
     }
-    st.last = Some(now);
     let world = crate::diag::capture::world_shown();
-    let seen = [
-        world && pressure::vram_short(),
-        world && (pressure::warning() == Some(pressure::Warning::CommitFull) || crate::memory::commit::room().pressed()),
-        world && crate::pipeline::waited_for() >= SHADERS_QUEUED,
-    ];
     let quiet = match mode {
         Mode::Auto => st.dismissed,
         Mode::Always => st.bar_hidden,
         Mode::Off => true,
     };
-    if world
-        && !quiet
-        && !st.page_file_said
-        && !st.page_file.is_empty()
-        && crate::memory::commit::page_file_short()
-        && crate::memory::commit::page_file_notice_on()
-        && notice::offer_aside(Notice {
-            id: PAGE_FILE_NOTICE.to_owned(),
-            version: String::new(),
-            texts: st.page_file.clone(),
-        })
-    {
-        st.page_file_said = true;
-        tracing::info!("performance alert shown: Windows' page file is off or very small (COROQ_PAGEFILE_NOTICE=0: not shown)");
+    if world && !quiet {
+        advise_page_file(&mut st);
     }
-    for alert in Alert::ALL {
-        let at = alert as usize;
-        if st.tracks[at].step(now, seen[at], alert.sustain()) && !quiet && !st.texts[at].is_empty() {
-            st.shown += 1;
-            let id = format!("{PREFIX}{}.{}", alert.word(), st.shown);
-            if alert == Alert::Vram {
-                let (config_fit, observed_fit) = crate::memory::card_budget::config_fit::alert_fit();
-                tracing::info!(alert = alert.word(), config_fit, observed_fit, "performance alert shown");
-            } else {
-                tracing::info!(alert = alert.word(), "performance alert shown");
-            }
-            notice::offer(Notice { id, version: String::new(), texts: st.texts[at].clone() });
+    let on_panel = super::corner_shown() && pressure::warning().is_some();
+    if on_panel {
+        notice::dismiss(PREFIX);
+    }
+    for (at, problem) in Problem::ALL.into_iter().enumerate() {
+        let turn = st.tracks[at].step(now, world && problem.seen());
+        if turn == Turn::Starts && !quiet && !on_panel {
+            advise(&mut st, at, problem);
+        } else if (turn == Turn::Ends || on_panel)
+            && let Some(id) = st.offered[at].take()
+        {
+            notice::withdraw(&id);
         }
     }
-    if mode != Mode::Always {
+    let line = (mode == Mode::Always && !st.bar_hidden).then(super::limiter::current).flatten();
+    signs::limit(line.and_then(|limit| in_language(&st.limits[limit.index()])));
+}
+
+fn advise(st: &mut State, at: usize, problem: Problem) {
+    let advice = problem.advice();
+    st.shown += 1;
+    let id = format!("{PREFIX}{}.{}", problem.word(), st.shown);
+    if problem == Problem::VideoMemory {
+        let (config_fit, observed_fit) = card_budget::config_fit::alert_fit();
+        tracing::info!(alert = problem.word(), ?advice, config_fit, observed_fit, "performance alert shown");
+    } else {
+        tracing::info!(alert = problem.word(), ?advice, "performance alert shown");
+    }
+    notice::offer(Notice { id: id.clone(), version: String::new(), texts: st.texts[advice as usize].clone() });
+    st.offered[at] = Some(id);
+}
+
+fn advise_page_file(st: &mut State) {
+    let texts = &st.texts[Advice::PageFile as usize];
+    if st.page_file_said
+        || texts.is_empty()
+        || !crate::memory::commit::page_file_short()
+        || !crate::memory::commit::page_file_notice_on()
+    {
         return;
     }
-    {
-        let line = (!st.bar_hidden)
-            .then(super::limiter::current)
-            .flatten()
-            .and_then(|limit| {
-                let language = crate::presentation::window::language().unwrap_or_else(|| "en".to_owned());
-                notice::pick(&st.limits[limit.index()], &language).map(str::to_owned)
-            });
-        drop(st);
-        notice::pin(line);
-    }
+    notice::offer(Notice { id: PAGE_FILE_NOTICE.to_owned(), version: String::new(), texts: texts.clone() });
+    st.page_file_said = true;
+    tracing::info!("performance alert shown: Windows' page file is off or very small (COROQ_PAGEFILE_NOTICE=0: not shown)");
 }
 
 #[cfg(test)]
@@ -297,22 +360,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_alert_starts_after_its_problem_lasted_and_rests_after_it_cleared() {
+    fn an_alert_starts_after_its_problem_lasted_and_rests_ten_minutes() {
         let start = Instant::now();
-        let at = |s: u64| start + Duration::from_millis(s * 500);
+        let at = |half_seconds: u64| start + Duration::from_millis(half_seconds * 500);
         let mut t = Track::NEW;
-        assert!(!t.step(at(0), true, SUSTAIN));
-        assert!(!t.step(at(9), true, SUSTAIN));
-        assert!(t.step(at(10), true, SUSTAIN));
-        assert!(!t.step(at(11), true, SUSTAIN), "once");
-        assert!(!t.step(at(12), false, SUSTAIN));
-        assert!(!t.step(at(18), false, SUSTAIN));
-        assert!(!t.active);
-        assert!(!t.step(at(20), true, SUSTAIN));
-        assert!(!t.step(at(40), true, SUSTAIN), "resting");
-        let after = at(18) + COOLDOWN;
-        assert!(!t.step(after, true, SUSTAIN));
-        assert!(t.step(after + SUSTAIN, true, SUSTAIN));
+        assert_eq!(t.step(at(0), true), Turn::Same);
+        assert_eq!(t.step(at(9), true), Turn::Same);
+        assert_eq!(t.step(at(10), true), Turn::Starts);
+        assert_eq!(t.step(at(11), true), Turn::Same, "once");
+        assert_eq!(t.step(at(12), false), Turn::Same);
+        assert_eq!(t.step(at(17), false), Turn::Same);
+        assert_eq!(t.step(at(18), false), Turn::Ends);
+        assert_eq!(t.step(at(20), true), Turn::Same);
+        assert_eq!(t.step(at(40), true), Turn::Same, "resting");
+        assert_eq!(t.step(at(10) + AGAIN - Duration::from_millis(500), true), Turn::Same);
+        assert_eq!(t.step(at(10) + AGAIN, true), Turn::Starts);
     }
 
     #[test]
@@ -331,9 +393,20 @@ mod tests {
     fn a_short_problem_raises_nothing() {
         let start = Instant::now();
         let mut t = Track::NEW;
-        assert!(!t.step(start, true, SHADERS_SUSTAIN));
-        assert!(!t.step(start + Duration::from_secs(2), false, SHADERS_SUSTAIN));
-        assert!(!t.step(start + Duration::from_secs(4), true, SHADERS_SUSTAIN));
+        assert_eq!(t.step(start, true), Turn::Same);
+        assert_eq!(t.step(start + Duration::from_secs(4), false), Turn::Same);
+        assert_eq!(t.step(start + Duration::from_secs(6), true), Turn::Same);
         assert!(!t.active);
+    }
+
+    #[test]
+    fn the_advice_on_video_memory_follows_its_cause() {
+        let gib = |n: u64| n << 30;
+        let advice = Advice::for_video_memory;
+        assert_eq!(advice(Some(Source::Launcher), gib(4), gib(8)), Advice::RaiseLimit);
+        assert_eq!(advice(Some(Source::Margin), gib(7), gib(8)), Advice::FreeMemory);
+        assert_eq!(advice(Some(Source::Dxgi), gib(5), gib(8)), Advice::ClosePrograms);
+        assert_eq!(advice(Some(Source::Dxgi), gib(7), gib(8)), Advice::LowerTextures);
+        assert_eq!(advice(None, 0, 0), Advice::LowerTextures);
     }
 }

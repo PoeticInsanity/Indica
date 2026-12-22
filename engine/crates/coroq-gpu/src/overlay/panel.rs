@@ -310,6 +310,7 @@ pub(super) fn record(
                 },
             )
         });
+        super::signs::places::panel_stands(rect);
         st.units[view as usize] = [rect.w / font.scale, rect.h / font.scale];
         let quads = out.quads();
         st.laid = painter.upload(host, &out.verts).map(|buffer| Laid {

@@ -7,8 +7,6 @@ use std::time::{Duration, Instant};
 
 pub(crate) const AFTER: Duration = Duration::from_millis(70);
 const EVERY: Duration = Duration::from_micros(16_667);
-const SIGN_AFTER: Duration = Duration::from_millis(400);
-const SIGN_FADE: Duration = Duration::from_millis(250);
 const MOST: Duration = Duration::from_secs(15);
 const LIGHT_DRAWS: u64 = 500;
 pub(crate) const LET_GO: Duration = Duration::from_secs(10);
@@ -60,8 +58,12 @@ pub(crate) fn frame(draws: u64) {
     LIGHT.store(draws < LIGHT_DRAWS, Relaxed);
 }
 
+pub(crate) fn light() -> bool {
+    LIGHT.load(Relaxed)
+}
+
 pub(crate) fn wanted() -> bool {
-    if !LIGHT.load(Relaxed) || crate::presentation::splash::showing() {
+    if !light() || crate::presentation::splash::showing() {
         return false;
     }
     static STARTED: AtomicBool = AtomicBool::new(false);
@@ -147,10 +149,6 @@ pub(crate) fn line() {
     (s.pictures, s.kept, s.longest) = (0, 0, None);
 }
 
-fn sign(silent: Duration) -> f32 {
-    (silent.saturating_sub(SIGN_AFTER).as_secs_f32() / SIGN_FADE.as_secs_f32()).clamp(0.0, 1.0)
-}
-
 fn run() {
     crate::host::frame_thread();
     {
@@ -191,7 +189,8 @@ fn run() {
             std::thread::sleep(at - now);
             continue;
         }
-        match host.show_kept(sign(silent), silent.as_secs_f32()) {
+        crate::overlay::signs::silent(silent);
+        match host.show_kept() {
             Showing::Shown => {
                 STRETCH.fetch_add(1, Relaxed);
                 shown(By::KeepAlive);

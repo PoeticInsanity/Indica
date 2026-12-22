@@ -1,8 +1,8 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-pub(super) mod drawing;
-pub(super) mod preparation;
+mod drawing;
+mod preparation;
 pub(super) use drawing::record_curtain;
 pub use preparation::{prep_override, set_prep_fullscreen};
 use preparation::Progress;
@@ -32,7 +32,7 @@ const AFTER_MADE: Duration = Duration::from_secs(60);
 const MOST_EARLY: Duration = Duration::from_secs(15 * 60);
 const MOST: Duration = Duration::from_secs(25);
 const MOST_UP: Duration = Duration::from_secs(120);
-const FADE_IN: Duration = Duration::from_millis(150);
+const FADE_IN: Duration = Duration::from_millis(160);
 const FADE_OUT: Duration = Duration::from_millis(500);
 const EVERY: u64 = 8;
 const ROWS: u32 = 48;
@@ -76,7 +76,6 @@ struct State {
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
 static DRAWN: AtomicBool = AtomicBool::new(false);
-static PENDING: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 pub(crate) fn frame(draws: u64) {
     if !enabled() {
@@ -90,7 +89,6 @@ pub(crate) fn frame(draws: u64) {
         return;
     }
     let pending = crate::pipeline::waited_for();
-    PENDING.store(pending, Ordering::Relaxed);
     let previous = s.phase;
     advance(
         s,
@@ -291,6 +289,14 @@ pub(crate) fn drawn() -> bool {
 
 pub(crate) fn opaque() -> bool {
     drawn() && preparation::current().opaque()
+}
+
+pub(super) fn covers() -> bool {
+    drawn() && preparation::current().cover > 0
+}
+
+pub(super) fn percent() -> Option<u8> {
+    if drawn() { preparation::current().percent } else { None }
 }
 
 pub(crate) fn holds() -> bool {

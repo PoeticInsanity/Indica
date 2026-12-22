@@ -22,6 +22,7 @@ use crate::host::{Host, transition};
 pub use super::bench::given::Stage;
 pub use super::panel::given::State;
 pub use super::panel::ui::View;
+pub use super::signs::capture::Sign;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Output {
@@ -49,7 +50,6 @@ pub struct Panel {
     pub state: State,
     pub corner: Option<usize>,
     pub opened: bool,
-    pub dpi: u32,
 }
 
 pub struct Shot {
@@ -59,7 +59,10 @@ pub struct Shot {
     pub reduced: bool,
     pub panel: Option<Panel>,
     pub bench: Option<Stage>,
+    pub signs: Vec<Sign>,
     pub notice: Option<String>,
+    pub at: Option<f32>,
+    pub dpi: u32,
     pub repeat: u32,
 }
 
@@ -347,10 +350,8 @@ impl Runner<'_> {
             self.run(false, None)?;
             let menu = !super::menu_visible() || super::menu::settled();
             let panel = !super::corner_shown() || super::panel::settled();
-            let shown = |place: super::Place| super::SHOWN[place as usize].load(std::sync::atomic::Ordering::Acquire);
-            let toast = !shown(super::Place::Toast) || super::notice::drawn_once();
-            let bench = !shown(super::Place::Bench) || super::bench::settled();
-            steady = if menu && panel && toast && bench { steady + 1 } else { 0 };
+            let bench = !super::SHOWN[super::Place::Bench as usize].load(std::sync::atomic::Ordering::Acquire) || super::bench::settled();
+            steady = if menu && panel && bench && super::signs::settled() { steady + 1 } else { 0 };
             if steady >= 6 {
                 return Ok(());
             }
@@ -370,10 +371,10 @@ impl Runner<'_> {
     }
 }
 
-fn show(panel: &Panel, height: u32) {
+fn show(panel: &Panel, dpi: (u32, u32)) {
     let sample = given::sample(panel.state, super::panel::words::Words::load());
     super::perf::capture_frames(given::frames(panel.state, panel.view), sample.timing);
-    system::capture_sample(system::Sample { dpi: Some((panel.dpi, height)), ..sample }, given::info(panel.state));
+    system::capture_sample(system::Sample { dpi: Some(dpi), ..sample }, given::info(panel.state));
     super::perf::configure(panel.view == View::Advanced, super::perf::hidden());
     if let Some(corner) = panel.corner {
         super::set_corner(corner);
@@ -387,15 +388,17 @@ pub fn take(shot: &Shot, background: &Path) -> Result<Taken, String> {
     let device = &host.device;
     super::design::set_theme(shot.light);
     crate::presentation::hdr::shot_output_pq(shot.output == Output::Hdr10);
+    let dpi = (shot.dpi, shot.size[1]);
     if let Some(panel) = &shot.panel {
-        show(panel, shot.size[1]);
+        show(panel, dpi);
     } else {
         super::hide_corner();
     }
     if let Some(stage) = shot.bench {
         super::bench::capture(stage);
     }
-    super::notice::shot(shot.notice.clone());
+    crate::presentation::splash::set_clock(shot.at);
+    super::signs::capture::show(&shot.signs, shot.notice.clone(), dpi);
     let size = shot.size;
     let output = shot.output;
     let rgba = picture(background, size)?;
