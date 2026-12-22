@@ -5572,6 +5572,7 @@ internal static class Checks {
             case "benchPacing": BenchPacingChecks.Run(root); break;
             case "benchGroups": BenchGroupsChecks.Groups(root); break;
             case "benchProgress": BenchProgressChecks.Run(root); break;
+            case "liveFeed": LiveFeedChecks.Run(root); break;
             default: throw new ArgumentException(suite);
         }
     }
