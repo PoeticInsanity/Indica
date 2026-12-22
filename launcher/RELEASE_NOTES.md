@@ -17,6 +17,7 @@ Stable channel · 22 December 2026
 - DLSS 5 on Auto keeps its other sizes ready when there is room, so going from one to another is immediate.
 - Nearly full graphics card: an emptied block of textures is reused, and objects that go to the PC's memory take small blocks. Making a large block held the game for 20 to 110 ms each time.
 - PCs with more than 24 GB of memory: when Windows runs short of it, the textures kept in reserve go first, so DLSS 5 pauses less often.
+- In dense streets, the processor has less to do for each picture: about 9% more frames per second downtown where it sets the pace.
 - While no controller other than Xbox's or PlayStation's is connected, the engine looks for one 62 times a second instead of 1,000.
 
 ### Sound
@@ -25,6 +26,7 @@ Stable channel · 22 December 2026
 ### Launcher, F10 and controls
 - When DLSS, FSR, XeSS or frame generation is not available, F10 and the launcher say why in your language.
 - What the frame rate limit counts, displayed or rendered frames, is chosen right under the limit again, in the quick settings too. It only showed in Graphics, with frame generation on.
+- The frame generator and automatic generation can be chosen again before generation is turned on. With ray tracing off, Ray Reconstruction stays in the list, locked, with the reason.
 - In French, one word for one thing in the launcher, F10 and the guides. In every language, units, dates and keys are written the usual way.
 - In a small window or at a large display scale, the launcher shows whole words, and the list of settings has more room.
 - In the launcher, pages, tabs and settings glide into one another. On a game's page, its picture, its cover and the Play button follow.
@@ -46,6 +48,7 @@ Stable channel · 22 December 2026
 - With DLSS Ray Reconstruction, many pictures went without the distance of what the reflections show. They now have it too.
 - With DLSS 5 on, Restart the game in F10 brought it back without DLSS 5.
 - On a card without enough memory for it, DLSS 5 was loaded and removed again and again, with a hitch each time. It now comes back only once there is room for it to stay.
+- On a card with 10 GB or less, the city could drop to 1 or 2 frames per second when Windows was almost out of memory. What does not fit on the card now still goes to the PC's memory.
 - Windows can report a video memory budget of zero for a moment. The game then took the card for full.
 - Screens wider than 16:9: the choices that open beside an object, such as a fridge or a shop counter, could be out of place or cut off.
 - The Texture level bias setting is gone: it changed nothing in the game.
@@ -58,6 +61,7 @@ Stable channel · 22 December 2026
 - The camera could stop following the mouse, until the game was restarted, after an overlay opened and closed in less than a second.
 - The mouse movement made during a short hitch was lost, and the view did not turn. For hitches of up to a quarter of a second, it now turns as soon as the picture resumes.
 - Held all the way down, L2 and R2 of a DualSense or a DualShock 4 could stop just short of the full value.
+- With the arrows, the internal resolution got stuck at 77%: at that value, its row went away from under the cursor.
 
 ### Launcher, reports and F9
 - The simple view of F9 went on showing a memory alert closed with F11.

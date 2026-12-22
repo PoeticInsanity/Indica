@@ -8,6 +8,14 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [1.3.1] - 2026-12-22
+
+DLSS 5 ready before play, and only where it fits; less work for the processor in dense streets; textures and sound that
+come back by themselves; a city that no longer stalls on a card with little memory; smaller updates; and several causes
+of crashes corrected.
+
 ### Added
 
 - **In-game menu:** A line under Sound › Output device says which output plays when it is not the chosen one, or that
