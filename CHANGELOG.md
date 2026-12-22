@@ -68,6 +68,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   Series X does not change (`COROQ_S_FALLBACK=nis`: the stretched picture, as before).
 - **F10 menu (Series S):** The aspect ratio can be changed in the game, as in the launcher: Screen, 21:9 and 32:9 were
   grayed out there, though Series S draws them like Series X.
+- **Launcher:** Each console keeps its own prepared shaders. Going back to a console already prepared finds it ready;
+  before, the launcher asked to prepare it again. The other way round, it could say that everything was ready on the
+  console just chosen when only the first one was, and the rest was never prepared: the game then stuttered. A
+  preparation under way when the console changes stops, keeps what it made, and goes on for the console chosen. The two
+  standard benchmarks run in Series X: when the game is set to Series S and its Series X shaders are not ready, the
+  launcher says so before the run (`COROQ_PREP_PER_CONSOLE=0`: one state for both consoles, as before).
 - **Launcher:** With upscaling off, the size the game draws at is the real one: 1712 × 960 for a 2560 × 1440 picture, and
   2304 × 960 on Series X for 3440 × 1440, no longer 1706 × 960 and 2293 × 960.
 

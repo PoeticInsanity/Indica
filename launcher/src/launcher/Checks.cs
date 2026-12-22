@@ -2575,7 +2575,7 @@ internal static class Checks {
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             File.WriteAllText(path,"a stand-in, never started");
         }
-        if (inside == "playPreloadInside" || inside == "completeWaitInside" || inside == "shaderActsInside" || inside == "playUpdateInside") {
+        if (inside == "playPreloadInside" || inside == "completeWaitInside" || inside == "shaderActsInside" || inside == "playUpdateInside" || inside == "consolePrepInside") {
             Directory.CreateDirectory(Path.Combine(package,"native","manifest"));
             File.WriteAllText(Path.Combine(package,"native","manifest","pipelines-series-s.cqm"),"stand-in");
             File.WriteAllText(Path.Combine(package,"native","build.json"),"{\"patched_tree\":\"" + Updater.HashFile(Path.Combine(package,"native","coroq-engine.exe")) + "\",\"cache_digest\":\"cache-b\"}");
@@ -5414,6 +5414,10 @@ internal static class Checks {
                 break;
             case "consoleMoments":
                 OutdatedNotice(root,"consoleMomentsInside");
+                PlayPackage(Path.Combine(root,"prep"),"consolePrepInside");
+                break;
+            case "consolePrepInside":
+                Shell.ConsolePrepChecks(root,home);
                 break;
             case "consoleMomentsInside":
                 Shell.ConsoleMomentsChecks(root,home);

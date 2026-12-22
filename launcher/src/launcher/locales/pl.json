@@ -1060,6 +1060,7 @@
   "benchPrepIncomplete": "Shadery jeszcze niegotowe",
   "benchPrepFinish": "Najpierw przygotuj, potem uruchom",
   "benchPrepAnyway": "Mimo to rozpocznij",
+  "benchPrepOther": "Ta próba działa na {0}, a jej shadery nie są gotowe. Aby je przygotować, najpierw przełącz grę na {0}.",
   "benchFailedTitle": "Nie można rozpocząć testu",
   "benchLoading": "wczytywanie gry",
   "benchNoResults": "Brak wyników: próba zatrzymała się przed zmierzeniem strefy",

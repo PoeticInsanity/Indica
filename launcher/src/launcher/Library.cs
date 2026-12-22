@@ -63,6 +63,7 @@ internal sealed class GameEntry {
     } }
     public MfgFallback mfgFallback { get; set; }
     public MfgFallback routeFallback { get; set; }
+    public Dictionary<string,ShaderPrep> preps { get; set; }
     public GameEntry() {
         shaders = "never"; console = "series-x"; preload = true;
     }
@@ -81,6 +82,54 @@ internal sealed class GameEntry {
         if (staleBy != "engine" && staleBy != "driver") staleBy = null;
         if (mfgFallback != null && !mfgFallback.Valid) mfgFallback = null;
         if (routeFallback != null && !routeFallback.Valid) routeFallback = null;
+        if (preps == null) return;
+        foreach (string name in preps.Where(k => k.Key == console || !Consoles.Contains(k.Key) || k.Value == null || !k.Value.Valid).Select(k => k.Key).ToList()) preps.Remove(name);
+        if (preps.Count == 0) preps = null;
+    }
+    internal void TakeConsole(string name) {
+        if (name == null || console == name) return;
+        if (!ShaderPrep.PerConsole) { shaders = "never"; prepared = 0; console = name; return; }
+        if (preps == null) preps = new Dictionary<string,ShaderPrep>();
+        ShaderPrep kept, left = ShaderPrep.Of(this);
+        preps.TryGetValue(name,out kept);
+        preps.Remove(name);
+        if (!left.Blank) preps[console] = left;
+        if (preps.Count == 0) preps = null;
+        console = name;
+        (kept ?? new ShaderPrep()).Give(this);
+    }
+    internal void BackTo(string name,string state,int made) {
+        if (ShaderPrep.PerConsole) { TakeConsole(name); return; }
+        console = name; shaders = state; prepared = made;
+    }
+    internal void On(string name,Action act) {
+        if (name == null || name == console || !ShaderPrep.PerConsole) { act(); return; }
+        string chosen = console;
+        TakeConsole(name);
+        try { act(); } finally { TakeConsole(chosen); }
+    }
+    internal bool Is(string name,Func<GameEntry,bool> asked) {
+        bool said = false;
+        On(name,delegate { said = asked(this); });
+        return said;
+    }
+    internal bool ReadyOn(string name) { return (name == console || ShaderPrep.PerConsole) && Is(name,g => g.shaders == "ready"); }
+    internal void Forget(string name) {
+        if (name != console) { if (preps != null) preps.Remove(name); }
+        else if (ShaderPrep.PerConsole) new ShaderPrep().Give(this);
+        else { shaders = "never"; pipelines = 0; prepared = 0; }
+    }
+    internal GameEntry For(string name) {
+        if (name == null || name == console || !ShaderPrep.PerConsole) return this;
+        var other = (GameEntry)MemberwiseClone();
+        other.preps = preps == null ? null : new Dictionary<string,ShaderPrep>(preps);
+        other.TakeConsole(name);
+        return other;
+    }
+    internal void Keep(GameEntry other) {
+        if (other == this) return;
+        On(other.console,delegate { ShaderPrep.Of(other).Give(this); });
+        fullWanted |= other.fullWanted; prepLast = other.prepLast;
     }
 }
 

@@ -1060,6 +1060,7 @@
   "benchPrepIncomplete": "Shaders not ready",
   "benchPrepFinish": "Prepare first, then run",
   "benchPrepAnyway": "Start anyway",
+  "benchPrepOther": "This benchmark plays in {0}, whose shaders are not ready. To prepare them, set the game to {0} first.",
   "benchFailedTitle": "The benchmark cannot start",
   "benchLoading": "loading the game",
   "benchNoResults": "No results: the run stopped before a zone was measured",

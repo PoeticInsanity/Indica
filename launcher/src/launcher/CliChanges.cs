@@ -440,7 +440,7 @@ internal static class CliChanges {
         try { Files.ClearConsoleCache(fresh.ActiveCache,console); }
         catch (Problem e) { return Cli.Fail(Cli.Refused,null,CliExtras.English.Error(e)); }
         catch (IOException e) { return Cli.Fail(Cli.Failed,null,"the shader cache could not be cleared: " + e.Message); }
-        foreach (var x in fresh.library.Where(x => x != null && (x.console ?? fresh.console ?? "series-x") == console)) { x.shaders = "never"; x.pipelines = 0; x.prepared = 0; }
+        foreach (var x in fresh.library.Where(x => x != null)) x.Forget(console);
         try { fresh.Write(home); } catch (IOException e) { return Cli.Fail(Cli.Failed,null,"the launcher's settings could not be written: " + e.Message); }
         Cli.Say("result",new Dictionary<string,object> { {"schema",Cli.Schema}, {"command","shaders"}, {"mode","clear"}, {"game",plan.Game}, {"console",console}, {"cleared_mb",bytes >> 20} },
             "Cleared the " + console + " shader cache (" + CliExtras.Gb(bytes) + "); the next start prepares the shaders again.");

@@ -38,7 +38,7 @@ The duration comes from this PC's earlier runs once there are some. A line warns
 | **Card at its limit** | the same on every PC: native 4K, ray tracing where the card has it, no upscaler, no frame rate limit |
 | **Processor at its limit** | the same on every PC: 1280 × 720, the upscaler in Performance (DLSS on an RTX card, FSR otherwise), ray tracing off, no frame rate limit |
 
-**Card at its limit** and **Processor at its limit** run in Series X, without frame generation, with Reflex off, from a copy of your settings: yours are back for the next game.
+**Card at its limit** and **Processor at its limit** run in Series X, without frame generation, with Reflex off, from a copy of your settings: yours are back for the next game. When the game is set to Series S, its Series X shaders have to be ready too: the launcher says so before the run.
 
 ## During the run
 

@@ -1060,6 +1060,7 @@
   "benchPrepIncomplete": "着色器尚未就绪",
   "benchPrepFinish": "先准备，再测试",
   "benchPrepAnyway": "仍然开始",
+  "benchPrepOther": "此测试以 {0} 运行，其着色器尚未就绪。如需准备，请先将游戏切换到 {0}。",
   "benchFailedTitle": "无法启动基准测试",
   "benchLoading": "正在加载游戏",
   "benchNoResults": "没有结果：尚未测完一个区域测试就已停止",

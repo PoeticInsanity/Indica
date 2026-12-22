@@ -1060,6 +1060,7 @@
   "benchPrepIncomplete": "Shader non ancora pronti",
   "benchPrepFinish": "Prepara prima, poi misura",
   "benchPrepAnyway": "Avvia comunque",
+  "benchPrepOther": "Questa misura si gioca su {0}, i cui shader non sono pronti. Per prepararli, passa prima il gioco a {0}.",
   "benchFailedTitle": "Il benchmark non può partire",
   "benchLoading": "caricamento del gioco",
   "benchNoResults": "Nessun risultato: la misura si è fermata prima di completare una zona",

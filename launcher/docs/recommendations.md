@@ -57,7 +57,7 @@ From the graphics card, its video memory and the PC's memory, the launcher works
 - A streaming memory you choose stays yours. The one the launcher sets follows its choice at each start. Both are in **Game settings** › **Graphics** › **Memory**, for all your games.
 
 > [!NOTE]
-> A new console means that game's shaders are prepared again: each console has its own cache.
+> Each console has its own shaders. They are prepared the first time the game is set to it; going back to the other console finds its shaders ready.
 
 ## Upscaling mode and frame generation
 

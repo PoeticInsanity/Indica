@@ -592,8 +592,7 @@ internal sealed partial class Shell : Window {
         prefs.console = t.Console; prefs.TakeStream(t.StreamBudget); prefs.cardBudget = t.CardBudget;
         foreach (var game in prefs.library) {
             if (!allGames && game.lastPlayed != 0) continue;
-            if (game.console != t.Console) { game.shaders = "never"; game.prepared = 0; }
-            game.console = t.Console;
+            MoveTo(game,t.Console);
         }
         Persist(); UpdateStatus();
         var primary = Monitors().FirstOrDefault(m => m.Primary);
@@ -1095,6 +1094,7 @@ internal sealed partial class Shell : Window {
         }
         bench = null; benchSaid = null;
         launchBegan = false;
+        if (run == null) TakeAskedConsole(g);
         if (launchAfterWarmRun != null && launchAfterWarmRun != run) { StaleBench("a run waiting for the preparation to give way",run); launchAfterWarmRun = null; launchAfterWarm = null; }
         if (warmGame != null) {
             if (playNow || run != null || !PlayGate(g)) GiveWay(g,playNow,run);
@@ -1116,11 +1116,12 @@ internal sealed partial class Shell : Window {
         try { graphics = GraphicsSettings.ForLaunch(titleHome,prefs.language); }
         catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; graphicsProblem = locale.Error(e); graphics = GraphicsSettings.Load(titleHome); }
         string preparedConsole = g.shaders == "ready" && g.essentialTotal > 0 ? g.console : null;
-        try { if (graphics.TakeConsoleRequest(g,titleHome)) Persist(); }
+        try { if (graphics.TakeConsoleRequest(g,titleHome)) { ConsoleMoved(g); Persist(); } }
         catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; if (graphicsProblem == null) graphicsProblem = locale.Error(e); }
         SharedWritten();
         var effective = prefs.For(g);
         string launchConsole = run != null && run.Console != null ? run.Console : cliConsole ?? g.console;
+        if (ShaderPrep.PerConsole) g.On(launchConsole,delegate { preparedConsole = g.shaders == "ready" && g.essentialTotal > 0 ? launchConsole : null; });
         var command = Product.Command(game,effective,locale,dark,CurrentHardware(),launchConsole);
         bool noMods = run == null && WithoutModsNow(g);
         if (noMods) {
@@ -1240,14 +1241,14 @@ internal sealed partial class Shell : Window {
             if (!again) PresenceIdle();
             if (playTimer != null) playTimer.Stop();
             g.playSeconds += played.Take();
-            if (effective.preload && Product.PreloadAllowed) Preloaded(g,started);
+            if (effective.preload && Product.PreloadAllowed) g.On(launchConsole,delegate { Preloaded(g,started); });
             if (nvResult != null) { prefs.nvProfileApplied = nvResult; nvStatus = null; }
             Persist();
         },delegate {
             SayMissedCopies(missed);
             var outdated = Outdated(hardware);
             if (outdated.Count > 0) { Persist(); RenderPage(false); RefreshRail(); Guard(delegate { PrepareOutdated(outdated,true); }); }
-            if (journal != null && journal.WorldAt > 0) { g.worldAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); Guard(Persist); }
+            if (journal != null && journal.WorldAt > 0) { g.On(launchConsole,delegate { g.worldAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); }); Guard(Persist); }
             JournalStopped(journal,ExitStatus,sessionError,end == SessionEnd.Kind.Restart ? "journalEnd_restart" : SessionEndedBy());
             sessionChild = null;
             if (end == SessionEnd.Kind.Restart) {
@@ -1276,7 +1277,7 @@ internal sealed partial class Shell : Window {
             }
             if (run == null) Guard(delegate { RecordSession(g,shown,crash != null,ExitStatus,journal != null && journal.WorldAt > 0,launchConsole,graphics); });
             ReadFactsAgain(g);
-            Guard(delegate { CountGame(g); });
+            Guard(delegate { CountGame(g,launchConsole); });
             if (CliSessionEnded != null) { var ended = CliSessionEnded; CliSessionEnded = null; ended(g,crash,started); }
             LogFiles.Prune(home);
         },null,true);

@@ -293,7 +293,7 @@ internal sealed partial class Shell {
         string console = AdvisedConsole();
         if (prefs.console == console) return;
         prefs.console = console;
-        foreach (var g in prefs.library.Where(g => g.lastPlayed == 0)) g.console = console;
+        foreach (var g in prefs.library.Where(g => g.lastPlayed == 0)) if (ShaderPrep.PerConsole) MoveTo(g,console); else g.console = console;
         Persist();
     }
 

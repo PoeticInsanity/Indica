@@ -109,7 +109,7 @@ internal static class Optimizer {
         foreach (var c in chosen.OrderBy(x => x.Proposal ? 1 : 0)) {
             switch (c.Key) {
                 case "console":
-                    if (game != null && game.console != t.Console) { game.shaders = "never"; game.prepared = 0; game.console = t.Console; }
+                    if (game != null) game.TakeConsole(t.Console);
                     break;
                 case "upscaler": g.Upscaler = t.Upscaler; break;
                 case "upscalerMode": g.DlssMode = c.Proposal ? (string)c.Picked : t.DlssMode; break;
@@ -156,7 +156,7 @@ internal static class Optimizer {
         g.Upscaler = b.Upscaler; g.DlssMode = b.DlssMode; g.FrameGeneration = b.FrameGeneration; g.TitleFrameRate = b.FrameRate;
         g.RayTracingMode = b.RayTracingMode; g.Reflex = b.Reflex; g.TextureDetail = b.TextureDetail; g.Resolution = b.Resolution;
         foreach (var pair in b.Display) g.SetDisplay(pair.Key,pair.Value);
-        if (game != null) { game.console = b.Console; game.shaders = b.Shaders; game.prepared = b.Prepared; }
+        if (game != null) game.BackTo(b.Console,b.Shaders,b.Prepared);
     }
 }
 }

@@ -629,7 +629,7 @@ internal sealed partial class GraphicsSettings {
     internal bool TakeConsoleRequest(GameEntry g,string home) {
         if (ConsoleRequest == null) return false;
         bool changed = g.console != ConsoleRequest;
-        g.console = ConsoleRequest;
+        if (ShaderPrep.PerConsole) g.TakeConsole(ConsoleRequest); else g.console = ConsoleRequest;
         ConsoleRequest = null;
         if (!ReadOnly) Save(home,"launcher");
         return changed;

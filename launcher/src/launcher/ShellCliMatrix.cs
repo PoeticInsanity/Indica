@@ -67,7 +67,7 @@ internal sealed partial class Shell {
                 var reference = CliPlanner.Values(GraphicsSettings.LoadFile(planned));
                 var full = GraphicsSettings.LoadFile(planned);
                 Func<string,string,string> lockOf = (key,value) => { var s = CliMatrix.Setting(key); var l = s != null ? CliSweepLock(s,full,console) : null; return l != null ? l(value) : null; };
-                bool throwaway = agent || r.Throwaway == "on" || (r.Throwaway == "auto" && FirstAfterPrep(g));
+                bool throwaway = agent || r.Throwaway == "on" || (r.Throwaway == "auto" && g.Is(r.Console,FirstAfterPrep));
                 int code; string reason;
                 plan = CliPlanner.Plan(r,spec,reference,lockOf,throwaway,new AgentPolicy.Settings { Games = maxGames, Minutes = bounds.Minutes },out code,out reason,out error);
                 if (code != Cli.Ok) return Cli.Fail(code,reason,error);
@@ -79,7 +79,7 @@ internal sealed partial class Shell {
                 } catch (IOException e) { return Cli.Fail(Cli.Refused,"outside_root","benchmarks is not a plain folder of the Coroq folder: " + e.Message); }
             }
             string id = AgentStore.IdOf(home,session);
-            bool firstAfterPrep = !plan.Throwaway && FirstAfterPrep(g);
+            bool firstAfterPrep = !plan.Throwaway && g.Is(r.Console,FirstAfterPrep);
             var head = CliBench.Head("bench","matrix",g.Title,console,preset != null ? preset.Name : null);
             head["origin"] = r.Origin;
             var start = CliMatrix.PlanJson(head,plan,new AgentPolicy.Settings { Games = maxGames, Minutes = bounds.Minutes },false);
@@ -173,7 +173,7 @@ internal sealed partial class Shell {
             string graphics = BenchConfigs.WriteGraphics(baseFile,step.Path,changes.Count == 0 ? (Action<GraphicsSettings>)null : x => { foreach (var c in changes) GameMenu.Choose(x,CliMatrix.Setting(c.Key),c.Value); });
             string stepId = AgentStore.IdOf(home,folder);
             CliResults.WriteMarks(home,folder,new Dictionary<string,object> { {"origin",r.Origin}, {"automated",true}, {"sweep",AgentStore.IdOf(home,session)}, {"step",game.Index},
-                {"job_id",AgentGate.Job}, {"throwaway",game.Role == "throwaway"}, {"first_after_prep",firstAfterPrep}, {"prep_incomplete",PrepIncomplete(g,warmGame)},
+                {"job_id",AgentGate.Job}, {"throwaway",game.Role == "throwaway"}, {"first_after_prep",firstAfterPrep}, {"prep_incomplete",PrepIncompleteOn(g,cliConsole)},
                 {"env_overrides",!r.Agent && Environment.GetEnvironmentVariables().Keys.Cast<string>().Any(AgentPolicy.Cleaned)}, {"sendable",false} });
             var end = await CliRunBench(new CliJob { Game = g, Plan = zones, Graphics = graphics, Folder = folder, Step = game.Index, Steps = plan.Games.Count,
                 SweepStep = new CliBench.Step { Number = game.Index, Reference = game.Role == "reference", Value = String.Join(",",changes.Select(c => c.Key + "=" + c.Value)) } });

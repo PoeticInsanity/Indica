@@ -97,7 +97,8 @@ internal sealed partial class Shell {
         try {
             string run = folder ?? Path.Combine(Benchmark.Runs(home),MeasuredSession.FolderName());
             Directory.CreateDirectory(run);
-            KeepPrepMark(g,run);
+            string on = standard != null ? BenchStandard.Console : cliConsole;
+            g.On(on,delegate { KeepPrepMark(g,run); });
             PrepareHook(run);
             var route = selectedRoute ?? Benchmark.Current;
             string asked = (Environment.GetEnvironmentVariable(Benchmark.RouteVariable) ?? "").Trim();
@@ -108,7 +109,7 @@ internal sealed partial class Shell {
                 Diagnostics.LauncherLog(home,"Benchmark run: route " + route.Name + " (" + route.Zones.Length + " zones" + (route.Camera ? ", flown by the camera" : "") +
                     (route.Commit != null ? ", bench " + route.Commit.Substring(0,7) : "") + ", " + paths + " camera path(s))" +
                     (asked.Length > 0 && asked != route.Name ? "; " + Benchmark.RouteVariable + "=" + asked + " is not offered here" : ""));
-            WriteBenchSettings(g,run,pure,plan.Any(p => p.Warmup),graphics,plan,standard,route,zone);
+            g.On(on,delegate { WriteBenchSettings(g,run,pure,plan.Any(p => p.Warmup),graphics,plan,standard,route,zone); });
             return new BenchRun { Folder = run, Game = g.path, Pure = pure, Warm = plan.Any(p => p.Warmup), Plan = plan, Route = route, Rounds = Benchmark.Rounds(plan), Graphics = graphics,
                 Overlay = graphics != null ? Path.Combine(TitleHome(g),OverlayKey.FileName) : null };
         } catch (Exception e) {

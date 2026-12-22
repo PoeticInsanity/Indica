@@ -120,6 +120,7 @@ internal sealed partial class Shell {
         presetBack = back.Before == null || back.Before == back.After ? null : back;
         if (!demo) Persist();
         LogImage(said,demo ? now : GraphicsFor(game));
+        if (game.console != back.Console) AfterConsole();
         UpdateStatus(); RenderPage(false);
     }
     bool PresetUndoOffered(GameEntry game) {
@@ -134,22 +135,24 @@ internal sealed partial class Shell {
             try { using (SettingsWriteLock.Hold(GraphicsSettings.FileName)) Files.WriteAtomic(GraphicsSettings.PathIn(TitleHome(game)),back.Before); }
             finally { SharedWritten(); }
         }
-        game.console = back.Console; game.shaders = back.Shaders; game.prepared = back.Prepared;
+        bool moved = game.console != back.Console;
+        game.BackTo(back.Console,back.Shaders,back.Prepared);
+        if (moved) ConsoleMoved(game);
         var now = GraphicsFor(game);
         MfgConfigWrittenIn(TitleHome(game),now);
         if (!demo) Persist();
         LogImage("preset undone",now);
+        if (moved) AfterConsole();
         UpdateStatus(); RenderPage(false);
     }
     void PickPreset(GameEntry game,GraphicsPreset p) {
         Action write = delegate {
             ChangePreset(game,"preset \"" + (p.Own ? p.Name : p.Id) + "\" picked",g => {
                 GraphicsPresets.Write(p,g,PcFor(g));
-                if (p.Console == null || game.console == p.Console) return;
-                game.console = p.Console; game.shaders = "never"; game.prepared = 0;
+                if (p.Console != null) MoveTo(game,p.Console);
             });
         };
-        if (p.Console != null && game.console != p.Console && game.shaders != "never" && !demo)
+        if (p.Console != null && game.console != p.Console && game.shaders != "never" && !game.ReadyOn(p.Console) && !demo)
             Ask(T("goalConsoleAsk",PresetTitle(p)),T("goalConsoleBody",ConsoleName(p.Console)),T("goalApply"),write);
         else write();
     }

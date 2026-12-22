@@ -57,7 +57,7 @@ L'**Aperçu** prévient quand les paramètres sont trop lourds pour cette carte 
 - Une mémoire de streaming que vous choisissez reste la vôtre. Celle que pose le lanceur suit son choix à chaque démarrage. Les deux se trouvent dans **Paramètres du jeu** › **Graphismes** › **Mémoire**, pour tous vos jeux.
 
 > [!NOTE]
-> Une autre console remet les shaders de ce jeu à préparer : chaque console a son propre cache.
+> Chaque console a ses propres shaders. Ils se préparent la première fois que le jeu passe sur elle ; revenir à l'autre console retrouve les siens prêts.
 
 ## Mode de mise à l'échelle et génération d'images
 

@@ -15,7 +15,7 @@ internal sealed partial class Shell {
     const double StartWidth = 600, NextGraceSeconds = 10;
     static readonly string[] BenchModes = { null, "gpu", "cpu" };
 
-    sealed class NextRun { internal GameEntry Game; internal Action Run; internal DateTime? Idle; internal DispatcherTimer Watch; }
+    sealed class NextRun { internal GameEntry Game; internal string Console; internal Action Run; internal DateTime? Idle; internal DispatcherTimer Watch; }
     NextRun nextRun;
 
     void StartBenchmark(GameEntry g) {
@@ -76,7 +76,7 @@ internal sealed partial class Shell {
         var credit = Words(T("benchCredit"),12,17,P("Faint"),400,true); credit.VerticalAlignment = VerticalAlignment.Center;
         sheet.Body.Children.Add(new SideRow(credit,DocsButton("benchmark")) { Margin = new Thickness(0,8,0,-6) });
         sheet.Foot(Btn(T("cancel"),delegate { sheet.Close(); },"Ghost"),
-            Btn(T("benchStart"),delegate { sheet.Close(); WhenPrepared(g,delegate { RunBenchmark(g,zone,zone > 0 || picked ? route : null); }); },"Primary"));
+            Btn(T("benchStart"),delegate { sheet.Close(); WhenPrepared(g,delegate { RunBenchmark(g,zone,zone > 0 || picked ? route : null); },BenchConsole(g)); },"Primary"));
         FootLength(sheet,length);
     }
     void FootLength(Sheet sheet,TextBlock length) {
@@ -125,9 +125,15 @@ internal sealed partial class Shell {
         }
     }
 
-    void WhenPrepared(GameEntry g,Action run) {
+    void WhenPrepared(GameEntry g,Action run,string console = null) {
         DropNextRun();
-        if (PrepIncomplete(g,warmGame,AllowEssential)) AskPrepared(g,run); else run();
+        if (!PrepIncompleteOn(g,console,AllowEssential)) run();
+        else if (console == null || console == g.console || !ShaderPrep.PerConsole) AskPrepared(g,run);
+        else AskOtherConsole(console,run);
+    }
+    void AskOtherConsole(string console,Action run) {
+        var sheet = OpenSheet(T("benchPrepIncomplete"),Follow(T("benchPrepOther",ConsoleName(console)),T("perfGate")),Math.Max(500,FootWidth(T("cancel"),T("benchPrepAnyway"))));
+        sheet.Foot(Btn(T("cancel"),delegate { sheet.Close(); },"Ghost"),Btn(T("benchPrepAnyway"),delegate { sheet.Close(); run(); },"Button"));
     }
     Sheet AskPrepared(GameEntry g,Action run) {
         string time = PrepLeftTime(g);
@@ -137,7 +143,7 @@ internal sealed partial class Shell {
         return sheet;
     }
     void RunAfterPreparation(GameEntry g,Action run) {
-        nextRun = new NextRun { Game = g, Run = run, Watch = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) } };
+        nextRun = new NextRun { Game = g, Console = g.console, Run = run, Watch = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) } };
         nextRun.Watch.Tick += delegate { Guard(NextRunTick); };
         if (!demo) nextRun.Watch.Start();
         FinishPrepFirst(g);
@@ -152,7 +158,7 @@ internal sealed partial class Shell {
         var g = next.Game;
         if (playing || !prefs.library.Contains(g)) { DropNextRun(); PerfDraw(); return; }
         if (warmGame == g || warmQueue.Contains(g) || working) { next.Idle = null; return; }
-        if (!PrepIncomplete(g,warmGame,AllowEssential)) { DropNextRun(); next.Run(); return; }
+        if (!PrepIncompleteOn(g,next.Console,AllowEssential)) { DropNextRun(); next.Run(); return; }
         if (!next.Idle.HasValue) next.Idle = DateTime.UtcNow;
         if ((DateTime.UtcNow - next.Idle.Value).TotalSeconds < NextGraceSeconds) return;
         if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Benchmark: the preparation of " + g.Title + " stopped before its end, the run that waited for it is not started");
