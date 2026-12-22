@@ -111,42 +111,45 @@ impl Touch {
 
 #[derive(Default)]
 struct Conflict {
-    order: bool,
     textures: bool,
+    moved: bool,
     ranges: bool,
+    copies: bool,
+    checked: bool,
     held: bool,
     structures: bool,
 }
 
-fn meet(a: &Touch, b: &Touch) -> Conflict {
+impl Conflict {
+    fn why(&self) -> Option<usize> {
+        use crate::submission::queue::host_queues::{WHY_CHECKED, WHY_COPIES, WHY_SHARED, WHY_STRUCTURES};
+        [
+            (self.textures || self.moved, WHY_SHARED),
+            (self.ranges || self.copies, WHY_COPIES),
+            (self.checked, WHY_CHECKED),
+            (self.structures, WHY_STRUCTURES),
+        ]
+        .into_iter()
+        .find_map(|(met, why)| met.then_some(why))
+    }
+}
+
+fn meet(a: &Touch, b: &Touch, asynchronous: bool) -> Conflict {
     let mut s = Conflict::default();
     for (k, u) in &a.textures {
         let Some(v) = b.textures.get(k) else { continue };
-        if u.write || v.write {
-            s.order = true;
-            s.textures = true;
-        } else if u.bracket || v.bracket {
-            s.order = true;
-        }
+        s.textures |= u.write || v.write;
+        s.moved |= u.bracket || v.bracket;
     }
     for (x, y) in [(a, b), (b, a)] {
         for (k, w) in &x.writes {
-            if y.reads.get(k).is_some_and(|r| overlaps_mirror_ranges(r, w)) || y.writes.get(k).is_some_and(|r| overlaps_mirror_ranges(r, w)) {
-                s.order = true;
-                s.ranges = true;
-            }
-            if y.steps.get(k).is_some_and(|r| overlaps_mirror_ranges(r, w)) || y.card.contains(k) {
-                s.order = true;
-            }
+            s.ranges |= y.reads.get(k).is_some_and(|r| overlaps_mirror_ranges(r, w)) || y.writes.get(k).is_some_and(|r| overlaps_mirror_ranges(r, w));
+            s.copies |= y.steps.get(k).is_some_and(|r| overlaps_mirror_ranges(r, w)) || y.card.contains(k);
         }
     }
-    if !a.card.is_empty() && !b.card.is_empty() {
-        s.order = true;
-    }
+    s.checked = !a.card.is_empty() && !b.card.is_empty();
     s.held = a.held.iter().any(|k| b.names(*k)) || b.held.iter().any(|k| a.names(*k));
-    if super::compute_queue::asynchronous() {
-        s.order |= s.held || buffer_conflict(a, b);
-    }
+    s.copies |= asynchronous && buffer_conflict(a, b);
     s.structures = a.structures.meet(&b.structures);
     s
 }
@@ -173,21 +176,19 @@ fn across(
     waited: u64,
     floor: u64,
 ) -> Across {
-    let mut shared = 0;
-    let mut structures = 0;
+    use crate::submission::queue::host_queues::{WHY_SHARED, WHY_SHORT};
+    let mut conflict = (0, WHY_SHARED);
     let mut pairs = [0u64; 3];
     let (mut latest, mut found) = (0, [0u32; 2]);
+    let asynchronous = super::compute_queue::asynchronous();
     for &(fence, other) in flights {
         let Some(other) = other.filter(|o| t.whole && o.whole) else {
-            shared = fence;
+            conflict = (fence, WHY_SHORT);
             continue;
         };
-        let s = meet(t, other);
-        if s.order {
-            shared = fence;
-        }
-        if s.structures {
-            structures = fence;
+        let s = meet(t, other, asynchronous);
+        if let Some(why) = s.why() {
+            conflict = (fence, why);
         }
         for (n, on) in pairs.iter_mut().zip([s.textures, s.ranges, s.held]) {
             *n += u64::from(on);
@@ -210,28 +211,12 @@ fn across(
             found[0] = n;
         }
     }
-    Across {
-        shared,
-        structures,
-        untold: (latest > 0).then_some((latest, found)),
-    }
+    Across { conflict, untold: (latest > 0).then_some((latest, found)) }
 }
 
 struct Across {
-    shared: u64,
-    structures: u64,
+    conflict: (u64, usize),
     untold: Option<(u64, [u32; 2])>,
-}
-
-impl Across {
-    fn conflict(&self) -> (u64, usize) {
-        use crate::submission::queue::host_queues::{WHY_SHARED, WHY_STRUCTURES};
-        if self.structures > self.shared {
-            (self.structures, WHY_STRUCTURES)
-        } else {
-            (self.shared, WHY_SHARED)
-        }
-    }
 }
 
 fn overlaps_mirror_ranges(ranges: &[(usize, usize)], other: &[(usize, usize)]) -> bool {
@@ -341,7 +326,7 @@ impl Host {
         }) else {
             return;
         };
-        let (value, why) = seen.conflict();
+        let (value, why) = seen.conflict;
         self.order(GRAPHICS, value, why);
         if let Some((latest, found)) = seen.untold {
             let waited = self.order(GRAPHICS, latest, crate::submission::queue::host_queues::WHY_UNTOLD);
@@ -350,9 +335,7 @@ impl Host {
     }
 
     pub(super) fn order_compute_submission(&self, c: &Touch, title: u64, floor: u64, setup: bool) {
-        use crate::submission::queue::host_queues::{
-            COMPUTE, GRAPHICS, WHY_SHARED, WHY_STRUCTURES,
-        };
+        use crate::submission::queue::host_queues::{COMPUTE, GRAPHICS};
         let mut need = (title, crate::submission::queue::host_queues::WHY_TITLE);
         let mut raise = |value: u64, why: usize| {
             if value > need.0 {
@@ -367,8 +350,8 @@ impl Host {
         if let Some(seen) = self.flights(GRAPHICS, floor, |flights, waited| {
             across(COMPUTE, c, flights, waited, floor)
         }) {
-            raise(seen.shared, WHY_SHARED);
-            raise(seen.structures, WHY_STRUCTURES);
+            let (value, why) = seen.conflict;
+            raise(value, why);
             if let Some((latest, textures)) = seen.untold {
                 raise(latest, crate::submission::queue::host_queues::WHY_UNTOLD);
                 found = textures;
@@ -413,7 +396,7 @@ impl Host {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::submission::queue::host_queues::{COMPUTE, GRAPHICS, WHY_SHARED};
+    use crate::submission::queue::host_queues::{COMPUTE, GRAPHICS, WHY_CHECKED, WHY_COPIES, WHY_SHARED, WHY_SHORT};
 
     fn naming(texture: usize, write: bool) -> Touch {
         let mut t = Touch { whole: true, ..Touch::default() };
@@ -425,17 +408,35 @@ mod tests {
     fn a_submission_waits_for_the_flights_that_touch_what_it_does() {
         let (compute, reader, apart) = (naming(0x10, true), naming(0x10, false), naming(0x20, false));
         let seen = across(COMPUTE, &compute, &[(3, Some(&reader)), (4, Some(&apart))], 0, 0);
-        assert_eq!(seen.conflict(), (3, WHY_SHARED));
-        assert_eq!(across(COMPUTE, &compute, &[(3, Some(&apart))], 0, 0).conflict().0, 0);
+        assert_eq!(seen.conflict, (3, WHY_SHARED));
+        assert_eq!(across(COMPUTE, &compute, &[(3, Some(&apart))], 0, 0).conflict.0, 0);
     }
 
     #[test]
     fn a_submission_waits_for_every_flight_when_one_of_them_did_not_note_what_it_touches() {
         let (compute, apart, short) = (naming(0x10, true), naming(0x20, false), Touch::default());
         let seen = across(COMPUTE, &compute, &[(3, Some(&apart)), (4, Some(&short)), (5, Some(&apart))], 0, 0);
-        assert_eq!(seen.conflict(), (4, WHY_SHARED));
-        assert_eq!(across(COMPUTE, &compute, &[(3, None)], 0, 0).conflict(), (3, WHY_SHARED));
+        assert_eq!(seen.conflict, (4, WHY_SHORT));
+        assert_eq!(across(COMPUTE, &compute, &[(3, None)], 0, 0).conflict, (3, WHY_SHORT));
         let seen = across(GRAPHICS, &short, &[(3, Some(&apart)), (5, Some(&compute))], 0, 0);
-        assert_eq!(seen.conflict(), (5, WHY_SHARED));
+        assert_eq!(seen.conflict, (5, WHY_SHORT));
+    }
+
+    #[test]
+    fn a_wait_is_told_by_what_the_two_submissions_share() {
+        let empty = || Touch { whole: true, ..Touch::default() };
+        let ranges = |shadow: usize| FastMap::from_iter([(shadow, vec![(0x1000, 0x2000)])]);
+        let (writer, reader) = (Touch { writes: ranges(1), ..empty() }, Touch { reads: ranges(1), ..empty() });
+        assert_eq!(across(COMPUTE, &writer, &[(3, Some(&reader))], 0, 0).conflict, (3, WHY_COPIES));
+        assert_eq!(across(COMPUTE, &reader, &[(3, Some(&reader))], 0, 0).conflict.0, 0);
+        let checked = |shadow: usize| Touch { card: FastSet::from_iter([shadow]), ..empty() };
+        assert_eq!(across(COMPUTE, &checked(1), &[(3, Some(&checked(2)))], 0, 0).conflict, (3, WHY_CHECKED));
+        let holding = || Touch { held: FastSet::from_iter([1]), ..empty() };
+        assert!(meet(&writer, &holding(), true).copies && meet(&holding(), &writer, true).copies);
+        let both = meet(&holding(), &holding(), true);
+        assert!(both.held && both.why().is_none(), "a copy both only name is left to the title's fences");
+        let mut moved = naming(0x10, false);
+        moved.textures.insert(0x10, TextureAccess { write: false, bracket: true });
+        assert_eq!(across(COMPUTE, &moved, &[(3, Some(&naming(0x10, false)))], 0, 0).conflict, (3, WHY_SHARED));
     }
 }

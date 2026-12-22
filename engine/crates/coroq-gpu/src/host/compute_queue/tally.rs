@@ -5,13 +5,17 @@ use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 use crate::submission::list::Direct;
 use crate::submission::queue::host_queues::{
-    COMPUTE, GRAPHICS, WAIT_REASONS, WHY_FETCH, WHY_SEND, WHY_SETUP, WHY_SHARED, WHY_STRUCTURES, WHY_TITLE, WHY_UNTOLD,
+    COMPUTE, GRAPHICS, WAIT_REASONS, WHY_CHECKED, WHY_COPIES, WHY_FETCH, WHY_SEND, WHY_SETUP, WHY_SHARED, WHY_SHORT,
+    WHY_STRUCTURES, WHY_TITLE, WHY_UNTOLD,
 };
 
 const WAITS: [(usize, &str); WAIT_REASONS] = [
     (WHY_TITLE, "the title's fences"),
-    (WHY_SHARED, "a texture, range or copy both name"),
+    (WHY_SHARED, "a texture both name"),
+    (WHY_COPIES, "a copy of memory both name"),
     (WHY_STRUCTURES, "ray-tracing structures"),
+    (WHY_CHECKED, "written copies to check on both sides"),
+    (WHY_SHORT, "a submission that did not note what it names"),
     (WHY_SEND, "the layer's sends"),
     (WHY_UNTOLD, "could not tell"),
     (WHY_SETUP, "a list's wait for earlier work"),

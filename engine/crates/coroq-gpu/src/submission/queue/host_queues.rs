@@ -27,7 +27,10 @@ pub(crate) const WHY_UNTOLD: usize = 3;
 pub(crate) const WHY_SETUP: usize = 4;
 pub(crate) const WHY_FETCH: usize = 5;
 pub(crate) const WHY_STRUCTURES: usize = 6;
-pub(crate) const WAIT_REASONS: usize = 7;
+pub(crate) const WHY_CHECKED: usize = 7;
+pub(crate) const WHY_COPIES: usize = 8;
+pub(crate) const WHY_SHORT: usize = 9;
+pub(crate) const WAIT_REASONS: usize = 10;
 
 #[cfg(feature = "diagnostics")]
 static QUEUE_COUNTS: [[std::sync::atomic::AtomicU64; 3 + WAIT_REASONS]; 2] =
@@ -193,6 +196,7 @@ pub(crate) fn line(frames: f64) {
     let r = RESUBMITS.each_ref().map(|q| q.each_ref().map(|c| c.swap(0, Relaxed) as f64 / frames));
     let (g, k) = (&c[GRAPHICS], &c[COMPUTE]);
     let why = |q: &[f64; 3 + WAIT_REASONS], why: usize| q[3 + why];
+    let both = |q: &[f64; 3 + WAIT_REASONS]| [WHY_SHARED, WHY_CHECKED, WHY_COPIES, WHY_SHORT].map(|at| why(q, at)).iter().sum::<f64>();
     let t = UNDECLARED_TEXTURES.each_ref().map(|q| q.each_ref().map(|c| c.swap(0, Relaxed) as f64 / frames));
     let sends = UNDECLARED_SEND_WAITS.each_ref().map(|c| c.swap(0, Relaxed) as f64 / frames);
     let untold = |q: usize| {
@@ -207,7 +211,7 @@ pub(crate) fn line(frames: f64) {
     tracing::debug!(
         "  host queues per frame: graphics {:.1} submissions prepared, {:.1} sent with their lists, {:.1} of them \
          with compute work on the card they were not told to wait for; {:.1} waits for compute flights (the title's \
-         value waits {:.1}, a texture or range both touch {:.1}, ray-tracing structure bytes one writes and the \
+         value waits {:.1}, a texture, range or copy both touch {:.1}, ray-tracing structure bytes one writes and the \
          other touches {:.1}, a send touching what a flight names {:.1}, could not tell {:.1} ({untold_g}; of the \
          waits, asked by the layer's sends: {:.1} readback objects' bytes, {:.1} the texture events' uploads, \
          {:.1} the mip handles' copies, {:.1} uploads into texture objects, {:.1} sends to copies in the card's \
@@ -215,8 +219,8 @@ pub(crate) fn line(frames: f64) {
          picture), a title list's wait for earlier work {:.1}); \
          {settled:.1} settles with compute flights in the air; compute {:.1} prepared, {:.1} sent, {:.1} of them \
          with graphics work on the card they were not told to wait for; {:.1} waits for the graphics queue, each by \
-         what asked the furthest (the title's value waits {:.1}, the sends ahead of them {:.1}, a texture or range \
-         both touch {:.1}, ray-tracing structure bytes one writes and the other touches \
+         what asked the furthest (the title's value waits {:.1}, the sends ahead of them {:.1}, a texture, range or \
+         copy both touch {:.1}, ray-tracing structure bytes one writes and the other touches \
          {:.1}, could not tell {:.1} ({untold_k}), a title list's wait for earlier work {:.1}, the relay's fetch of \
          card copies' pieces {:.1}); title lists submitted again with no reset since: graphics {:.1} ({:.1} with \
          a wait for earlier work, {:.1} whose first submission did other work, not run again), compute {:.1} ({:.1}, \
@@ -231,7 +235,7 @@ pub(crate) fn line(frames: f64) {
         g[2],
         g[3..].iter().sum::<f64>(),
         why(g, WHY_TITLE),
-        why(g, WHY_SHARED),
+        both(g),
         why(g, WHY_STRUCTURES),
         why(g, WHY_SEND),
         why(g, WHY_UNTOLD),
@@ -249,7 +253,7 @@ pub(crate) fn line(frames: f64) {
         k[3..].iter().sum::<f64>(),
         why(k, WHY_TITLE),
         why(k, WHY_SEND),
-        why(k, WHY_SHARED),
+        both(k),
         why(k, WHY_STRUCTURES),
         why(k, WHY_UNTOLD),
         why(k, WHY_SETUP),
