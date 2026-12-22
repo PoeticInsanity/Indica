@@ -9,6 +9,7 @@ use super::limiter::{KINDS, Limit};
 use super::notice::{self, Notice};
 use super::signs;
 use crate::memory::card_budget::{self, Source, pressure};
+use pressure::Warning;
 
 const SAMPLE: Duration = Duration::from_millis(500);
 const GAP: Duration = Duration::from_secs(2);
@@ -114,6 +115,22 @@ impl Problem {
         }
     }
 
+    fn of_id(id: &str) -> Option<Problem> {
+        let word = id.strip_prefix(PREFIX)?.split('.').next()?;
+        Problem::ALL.into_iter().find(|problem| problem.word() == word)
+    }
+
+    const fn of_warning(warning: Warning) -> Problem {
+        match warning {
+            Warning::OverBudget | Warning::CardFull => Problem::VideoMemory,
+            Warning::CommitFull => Problem::Memory,
+        }
+    }
+
+    fn id(self, shown: u32) -> String {
+        format!("{PREFIX}{}.{shown}", self.word())
+    }
+
     fn seen(self) -> bool {
         match self {
             Problem::VideoMemory => pressure::vram_short(),
@@ -207,7 +224,7 @@ struct State {
     limits: [Texts; KINDS],
     page_file_said: bool,
     shown: u32,
-    dismissed: bool,
+    dismissed: Option<Problem>,
     bar_hidden: bool,
 }
 
@@ -219,7 +236,7 @@ static STATE: Mutex<State> = Mutex::new(State {
     limits: [const { Vec::new() }; KINDS],
     page_file_said: false,
     shown: 0,
-    dismissed: false,
+    dismissed: None,
     bar_hidden: false,
 });
 
@@ -266,19 +283,25 @@ pub fn hotkey() -> bool {
             tracing::info!(hidden = st.bar_hidden, "performance alerts: {DISMISS_KEY} hides or shows the limiter line");
             true
         }
-        Mode::Auto if notice::dismiss(PREFIX) => {
-            st.dismissed = true;
-            tracing::info!("performance alerts: dismissed with {DISMISS_KEY} for this session");
+        Mode::Auto => {
+            let Some(problem) = notice::dismiss(PREFIX).as_deref().and_then(Problem::of_id) else { return false };
+            st.dismissed = Some(problem);
+            tracing::info!(alert = problem.word(), "performance alerts: dismissed with {DISMISS_KEY} for this session");
             true
         }
-        Mode::Auto | Mode::Off => false,
+        Mode::Off => false,
     }
+}
+
+pub(super) fn dismissed(warning: Warning) -> bool {
+    let st = STATE.lock().unwrap_or_else(|e| e.into_inner());
+    mode() == Mode::Auto && st.dismissed == Some(Problem::of_warning(warning))
 }
 
 pub fn status() -> Option<&'static str> {
     let st = STATE.lock().unwrap_or_else(|e| e.into_inner());
     match mode() {
-        Mode::Auto if st.dismissed => Some("panel.alerts.dismissed"),
+        Mode::Auto if st.dismissed.is_some() => Some("panel.alerts.dismissed"),
         Mode::Always if st.bar_hidden => Some("panel.alerts.hidden"),
         _ => None,
     }
@@ -300,7 +323,7 @@ pub(crate) fn frame() {
     }
     let world = crate::diag::capture::world_shown();
     let quiet = match mode {
-        Mode::Auto => st.dismissed,
+        Mode::Auto => st.dismissed.is_some(),
         Mode::Always => st.bar_hidden,
         Mode::Off => true,
     };
@@ -328,7 +351,7 @@ pub(crate) fn frame() {
 fn advise(st: &mut State, at: usize, problem: Problem) {
     let advice = problem.advice();
     st.shown += 1;
-    let id = format!("{PREFIX}{}.{}", problem.word(), st.shown);
+    let id = problem.id(st.shown);
     if problem == Problem::VideoMemory {
         let (config_fit, observed_fit) = card_budget::config_fit::alert_fit();
         tracing::info!(alert = problem.word(), ?advice, config_fit, observed_fit, "performance alert shown");
@@ -373,6 +396,17 @@ mod tests {
         assert_eq!(t.step(at(40), true), Turn::Same, "resting");
         assert_eq!(t.step(at(10) + AGAIN - Duration::from_millis(500), true), Turn::Same);
         assert_eq!(t.step(at(10) + AGAIN, true), Turn::Starts);
+    }
+
+    #[test]
+    fn a_dismissed_alert_is_known_by_its_problem() {
+        for problem in Problem::ALL {
+            assert_eq!(Problem::of_id(&problem.id(12)), Some(problem));
+        }
+        assert_eq!(Problem::of_id(PAGE_FILE_NOTICE), None);
+        assert_eq!(Problem::of_warning(Warning::CardFull), Problem::VideoMemory);
+        assert_eq!(Problem::of_warning(Warning::OverBudget), Problem::VideoMemory);
+        assert_eq!(Problem::of_warning(Warning::CommitFull), Problem::Memory);
     }
 
     #[test]

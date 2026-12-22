@@ -132,12 +132,11 @@ impl Queue {
         }
     }
 
-    fn dismiss(&mut self, prefix: &str, now: Instant) -> bool {
-        let ours = self.showing && self.entries.front().is_some_and(|e| e.notice.id.starts_with(prefix));
-        if ours {
-            self.finish(now, "dismissed");
-        }
-        ours
+    fn dismiss(&mut self, prefix: &str, now: Instant) -> Option<String> {
+        let shown = self.entries.front().filter(|_| self.showing).map(|e| e.notice.id.clone());
+        let ours = shown.filter(|id| id.starts_with(prefix))?;
+        self.finish(now, "dismissed");
+        Some(ours)
     }
 
     fn finish(&mut self, now: Instant, how: &str) {
@@ -225,7 +224,7 @@ pub fn withdraw(id: &str) {
     with(|queue| queue.withdraw(id));
 }
 
-pub(crate) fn dismiss(prefix: &str) -> bool {
+pub(crate) fn dismiss(prefix: &str) -> Option<String> {
     with(|queue| queue.dismiss(prefix, Instant::now()))
 }
 
@@ -345,8 +344,8 @@ mod tests {
         play.run(1.0);
         play.queue.withdraw("a");
         assert_eq!(play.queue.entries.len(), 1);
-        assert!(!play.queue.dismiss("b", play.now));
-        assert!(play.queue.dismiss("a", play.now));
+        assert_eq!(play.queue.dismiss("b", play.now), None);
+        assert_eq!(play.queue.dismiss("a", play.now).as_deref(), Some("a"));
         assert!(play.run(10.0).iter().all(Option::is_none));
     }
 

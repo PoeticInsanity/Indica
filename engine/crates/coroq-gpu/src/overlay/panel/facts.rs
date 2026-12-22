@@ -203,8 +203,16 @@ fn memory_warning(s: &Sample) -> Option<String> {
 }
 
 pub(crate) fn note(s: &Sample) -> Option<Note> {
+    note_after(s, memory_warning(s))
+}
+
+pub(crate) fn note_left(s: &Sample) -> Option<Note> {
+    note_after(s, memory_warning(s).filter(|_| !s.warning_dismissed))
+}
+
+fn note_after(s: &Sample, memory: Option<String>) -> Option<Note> {
     let notes = &s.words.notes;
-    if let Some(text) = memory_warning(s).or_else(|| s.rt_unavailable.then(|| notes.rays.clone())) {
+    if let Some(text) = memory.or_else(|| s.rt_unavailable.then(|| notes.rays.clone())) {
         return Some(Note { warning: true, text });
     }
     let making = s.making.map(|n| if n == 1 { notes.making_one.clone() } else { notes.making.replace("{0}", &n.to_string()) });
@@ -477,6 +485,17 @@ mod tests {
         assert_eq!(note(&s).unwrap().text, s.words.notes.vram_shared);
         s.vram_source = Some(Source::Launcher);
         assert_eq!(note(&s).unwrap().text, s.words.notes.vram_limit);
+    }
+
+    #[test]
+    fn a_memory_alert_the_player_closed_stays_out_of_the_small_panels() {
+        let mut s = sample(State::Full);
+        let full = note(&s);
+        assert!(full.as_ref().is_some_and(|n| n.warning) && note_left(&s) == full);
+        s.warning_dismissed = true;
+        assert_eq!((note(&s), note_left(&s)), (full, None));
+        s.rt_unavailable = true;
+        assert_eq!(note_left(&s), Some(Note { warning: true, text: s.words.notes.rays.clone() }));
     }
 
     #[test]

@@ -109,7 +109,8 @@ impl Inputs<'_> {
     }
 
     fn note(&self) -> Option<Note> {
-        self.run.as_ref().and_then(benchmark::Run::asked).or_else(|| facts::note(self.sample))
+        let note = if self.view == View::Advanced { facts::note } else { facts::note_left };
+        self.run.as_ref().and_then(benchmark::Run::asked).or_else(|| note(self.sample))
     }
 }
 

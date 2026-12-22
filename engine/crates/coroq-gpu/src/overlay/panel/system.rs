@@ -70,6 +70,7 @@ pub(crate) struct Sample {
     pub ray_tracing: bool,
     pub rt_unavailable: bool,
     pub warning: Option<card_budget::pressure::Warning>,
+    pub warning_dismissed: bool,
     pub arc_limited: bool,
     pub making: Option<u64>,
     pub scene: bool,
@@ -285,6 +286,7 @@ impl Sampler {
         let generated = dlssfg::generated_each();
         let end = perf::window(&mut self.window);
         let captured = advanced.then(|| self.hitches.capture(&self.window, end)).flatten();
+        let warning = super::warning::current();
         let mut s = Sample {
             words: self.words.clone(),
             timing: perf::timing(),
@@ -301,7 +303,8 @@ impl Sampler {
             generating: dlssfg::running().filter(|_| generated > 0).map(|g| (g, generated)),
             fg_suspended: automatic::suspension(),
             rt_unavailable: structures::requested_but_off(),
-            warning: super::warning::current(),
+            warning,
+            warning_dismissed: warning.is_some_and(super::super::advisor::dismissed),
             arc_limited: crate::host::arc::load::visible(),
             making: self.making.next(crate::pipeline::waited_for()),
             scene: crate::diag::capture::scene_shown(),
