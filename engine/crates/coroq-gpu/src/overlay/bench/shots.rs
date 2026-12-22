@@ -582,7 +582,7 @@ fn rgb(layout: jpeg::Layout, pq_white: Option<f32>, width: u32, height: u32, pit
     }
 }
 
-fn put(folder: &Path, name: &str, bytes: &[u8]) -> std::io::Result<()> {
+pub(super) fn put(folder: &Path, name: &str, bytes: &[u8]) -> std::io::Result<()> {
     std::fs::create_dir_all(folder)?;
     let part = folder.join(format!("{name}.part"));
     std::fs::write(&part, bytes)?;

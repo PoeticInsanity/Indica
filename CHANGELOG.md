@@ -42,6 +42,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Diagnostics:** `COROQ_BENCH_SHOTS_BURST=16` keeps the sixteen rendered pictures that follow each picture taken by the
   benchmark, full size and without loss, in `shots/burst` of the run's folder, to look for what flickers in them. They
   are written once the flight is over. Off by default.
+- **Diagnostics:** `COROQ_BENCH_FLICKER=1` looks for flicker during the whole of each flight of the benchmark. Every
+  rendered picture, reduced eight times, is compared with the one before and the one after. The log says how much of a
+  picture changes for that picture alone, `shots/flicker.csv` says it for each picture, and `shots/flicker` holds the
+  worst ones beside their neighbours. Off by default.
 
 ### Changed
 

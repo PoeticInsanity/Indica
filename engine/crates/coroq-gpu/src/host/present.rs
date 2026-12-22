@@ -744,6 +744,18 @@ impl Host {
                     },
                 );
             }
+            let small = crate::overlay::bench::flicker::due()
+                .then(|| {
+                    use crate::submission::barriers::{ACCESS_SHADER_RESOURCE, bracket, record_textures};
+                    record_textures(list, &unread);
+                    let (there, from) = bracket(shown, ACCESS_SHADER_RESOURCE);
+                    record_textures(list, &there);
+                    let small = crate::overlay::bench::flicker::record(self, list, texture, scene_format, [own.0, own.1], frame);
+                    record_textures(list, &from);
+                    record_textures(list, &read);
+                    small
+                })
+                .flatten();
             let capture = crate::diag::capture::wanted(frame)
                 .then(|| {
                     if drawn {
@@ -895,6 +907,9 @@ impl Host {
             }
             if let Some(shot) = shot {
                 crate::overlay::bench::shots::sent(self, shot);
+            }
+            if let Some(small) = small {
+                crate::overlay::bench::flicker::sent(small);
             }
             if let Some(screenshot) = screenshot {
                 crate::presentation::screenshot::sent(self, screenshot);
