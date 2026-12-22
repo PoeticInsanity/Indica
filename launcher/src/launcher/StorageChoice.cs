@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 
 namespace Coroq {
 internal static class StorageChoice {
@@ -15,6 +17,18 @@ internal static class StorageChoice {
         } catch (Exception e) {
             if (!FolderPath.Expected(e)) throw;
             throw FolderIssue.Describe(e,cache ? "cache" : "data",dest,original,home);
+        }
+    }
+    internal static IEnumerable<string> GameFolders(Preferences prefs) {
+        foreach (var game in prefs.library.Where(g => g != null)) {
+            string root;
+            try { root = Installation.Select(game.path).Root; }
+            catch (Exception e) {
+                if (!FolderPath.Expected(e)) throw;
+                root = Path.GetDirectoryName(game.path);
+                if (!Directory.Exists(root)) continue;
+            }
+            yield return root;
         }
     }
     static Preferences Choose(Preferences original,string home,string parent,bool cache) {
@@ -34,8 +48,7 @@ internal static class StorageChoice {
         var next = Files.Json.Deserialize<Preferences>(original.Snapshot());
         if (cache) next.cache = dest; else next.data = dest;
         next.Validate(home);
-        foreach (var game in original.library) {
-            string root = Installation.Select(game.path).Root;
+        foreach (string root in GameFolders(original)) {
             if (explain && Files.Within(Files.Full(dest),Files.Full(root))) throw new Problem("storageGame");
             if (FolderPath.Enabled) FolderPath.Separate(dest,root);
             else Files.Separate(dest,root);

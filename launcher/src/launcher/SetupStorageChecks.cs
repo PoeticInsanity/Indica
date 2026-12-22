@@ -41,6 +41,17 @@ internal sealed partial class Shell {
             File.WriteAllText(Path.Combine(game,"MicrosoftGame.Config"),"<Game><ExecutableList><Executable Name='sample.exe'/></ExecutableList></Game>");
             initial.library.Add(new GameEntry { path = image });
             need(refused(() => StorageChoice.Select(initial,home,game,true)) == "storageGame","installation");
+            var away = new GameEntry { path = Path.Combine(root,"unplugged","gone.exe") };
+            initial.library.Insert(0,away);
+            need(refused(() => StorageChoice.Select(initial,home,game,true)) == "storageGame","installation, with another game that is not there");
+            need(refused(() => StorageChoice.Select(initial,home,Directory.CreateDirectory(parent).FullName,true)) == null,"a game that is not there refuses every folder");
+            File.WriteAllText(Path.Combine(game,"MicrosoftGame.Config"),"unreadable");
+            need(refused(() => StorageChoice.Select(initial,home,game,true)) == "storageGame","the folder of a game that cannot be read");
+            initial.library.Clear();
+            Func<string> free = () => FolderIssue.Describe(new Problem("overlap"),"cache",home,initial,home).Folder.Suggestion;
+            string offered = free();
+            initial.library.Add(away);
+            need(free() == offered,"a game that is not there takes the suggested folder away");
             initial.library.Clear();
 
             Directory.CreateDirectory(initial.data);

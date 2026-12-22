@@ -48,8 +48,7 @@ internal sealed class FolderIssue {
                 Files.Separate(folder,FolderPath.Root(role == "data" ? p.cache : p.data));
                 if (p.profiles != null) foreach (var x in p.profiles)
                     if (x != null) Files.Separate(folder,FolderPath.Root(x.folder));
-                if (p.library != null) foreach (var g in p.library)
-                    if (g != null) FolderPath.Separate(folder,Installation.Select(g.path).Root);
+                if (p.library != null) foreach (string root in StorageChoice.GameFolders(p)) FolderPath.Separate(folder,root);
                 return folder;
             } catch (Exception e) { if (!FolderPath.Expected(e)) throw; }
         }
