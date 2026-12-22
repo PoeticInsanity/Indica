@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 
@@ -213,10 +212,11 @@ internal sealed partial class Shell {
     SettingRow RateLine(RowsNow n) {
         var g = n.G; var s = Setting("frame_rate");
         bool displayed = CapFrames.Effective(g);
-        var rates = GraphicsSettings.MenuFrameRates.Where(r => r != null).OrderBy(r => r == "0" ? Int32.MaxValue : Int32.Parse(r,CultureInfo.InvariantCulture)).ToArray();
+        var rates = GraphicsSettings.MenuFrameRates;
         var row = Line(n,"frame_rate",GameMenu.RateLabel(locale.Code,false,displayed),GameMenu.RateLabel(locale.Code,true,displayed),EffectOf("frame_rate_cap")).Locked(MenuLock(s))
-            .Steps(rates.Select(r => r == "0" ? GameMenu.Choice("unlocked",locale.Code) : RateText(r)).ToArray(),Array.IndexOf(rates,g.MenuFrameRate),
-                i => { g.MenuFrameRate = rates[i]; SaveGraphics(g); },rates.Length - 1).Else(M("menu.rate.own"));
+            .Steps(rates.Select(r => r == null ? M("menu.rate.own") : r == "0" ? GameMenu.Choice("unlocked",locale.Code) : RateText(r)).ToArray(),Array.IndexOf(rates,g.MenuFrameRate),
+                i => { g.MenuFrameRate = rates[i]; SaveGraphics(g); },rates.Length - 1);
+        row.Lit = Enumerable.Range(0,rates.Length).ToArray();
         return row.Note(CapFrames.Series(locale.Code,M("menu.cap_frames.series"),g.MenuFrameRate,g.FrameGeneration,displayed));
     }
     string RateText(string rate) { return GameMenu.Format(M("menu.background_cap.fps"),rate); }

@@ -74,6 +74,12 @@ internal sealed partial class Shell {
 
         shell.SharedRegenerationChecks(path,need);
 
+        string ownRate = shell.M("menu.rate.own");
+        shell.RowPick("frame_rate","60 FPS");
+        shell.RowPick("frame_rate",ownRate);
+        saved = GraphicsSettings.LoadFile(path);
+        need(saved.MenuFrameRate == null && saved.Cap == 30 && saved.TitleFrameRate == null && shows(shell,"frame_rate",ownRate),"the game's own frame rate can be picked again");
+
         var view = SettingsWindow(home,"en");
         view.demoGraphics.FrameGeneration = "2x";
         view.playing = true; view.playGame = view.current; view.launchedNext = NextLaunch.Of(view.CurrentGraphics(),view.OverlayText());
