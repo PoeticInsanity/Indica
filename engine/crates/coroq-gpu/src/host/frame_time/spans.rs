@@ -4,7 +4,7 @@
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
-use super::wait::{Call, Measure, Origin, measure};
+use super::wait::{Call, Measure, Origin, Pace, measure, pace};
 
 pub(crate) const SLOTS: usize = 4;
 
@@ -103,14 +103,21 @@ struct PendingFrame {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum FrameResult {
-    Measured { frame: u64, measure: Measure, joined: bool },
+    Measured { frame: u64, measure: Measure, joined: bool, pace: Option<Pace> },
     Missed { frame: u64 },
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Last {
+    frame: u64,
+    end: u64,
+    free: u64,
 }
 
 #[derive(Debug, Default)]
 pub(crate) struct FrameLedger {
     waiting: VecDeque<PendingFrame>,
-    last_end: Option<(u64, u64)>,
+    last: Option<Last>,
 }
 
 impl FrameLedger {
@@ -162,19 +169,24 @@ impl FrameLedger {
     }
 
     pub(crate) fn done(&mut self, ended: u64, mut out: impl FnMut(FrameResult)) {
-        let last_end = &mut self.last_end;
+        let last = &mut self.last;
         self.waiting.retain_mut(|w| {
             let stale = w.frame.saturating_add(GIVE_UP_FRAMES) < ended;
             if w.read != w.expect && !stale {
                 return true;
             }
-            let idle_since = last_end.filter(|&(frame, _)| frame.checked_add(1) == Some(w.frame)).map(|(_, end)| end);
-            let measured = if w.whole && w.read == w.expect { measure(&mut w.spans, idle_since) } else { None };
+            let before = last.filter(|l| l.frame.checked_add(1) == Some(w.frame));
+            let idle_since = before.map(|l| l.end);
+            let whole = w.whole && w.read == w.expect;
+            w.spans.sort_unstable_by_key(|c| (c.start, c.end));
+            let free = w.spans.iter().map(|c| c.end).max();
+            let pace = before.filter(|_| whole).and_then(|l| pace(&w.spans, l.free));
+            let measured = if whole { measure(&mut w.spans, idle_since) } else { None };
             out(match measured {
                 Some(m) => {
-                    *last_end = Some((w.frame, m.end));
+                    *last = Some(Last { frame: w.frame, end: m.end, free: free.unwrap_or(m.end) });
                     let joined = idle_since.is_some_and(|end| end <= m.end - m.span);
-                    FrameResult::Measured { frame: w.frame, measure: m, joined }
+                    FrameResult::Measured { frame: w.frame, measure: m, joined, pace }
                 }
                 None => FrameResult::Missed { frame: w.frame },
             });

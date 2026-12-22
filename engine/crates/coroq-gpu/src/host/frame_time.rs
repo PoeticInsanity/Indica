@@ -10,7 +10,7 @@ use super::*;
 use crate::diag::load_stall;
 use spans::{Closed, FrameLedger, FrameResult, SLOT_TIMESTAMPS, SLOTS, TimestampRing, Window};
 pub(crate) use spans::{Mean, Times};
-pub(crate) use wait::Origin;
+pub(crate) use wait::{Origin, Pace};
 use wait::{Calibration, Sent, Totals};
 
 fn on() -> bool {
@@ -496,10 +496,13 @@ impl Host {
         let (window, second, split, overlap) =
             (&mut state.window, &mut state.second, &mut state.split, &mut state.overlap);
         state.frames.done(ended, |outcome| match outcome {
-            FrameResult::Measured { frame, measure, joined } => {
+            FrameResult::Measured { frame, measure, joined, pace } => {
                 let load = measure.load();
                 let wait::Measure { busy, span, wait, neural, generation, .. } = measure;
                 let known = joined && split.as_ref().is_some_and(|s| s.calibration.is_some());
+                if let Some(pace) = pace.filter(|_| known) {
+                    recent::paced(pace.map(|ticks| (ticks as f64 * ms * 1e3) as i64));
+                }
                 load_stall::card(frame, ended, || load_sample(busy, span, &wait, frequency, known));
                 if let Some(meter) = overlap {
                     meter.finish(frame, true);

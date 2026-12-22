@@ -29,6 +29,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **In-game menu:** On an AMD card, the low latency row says when the driver holds the game for 8 ms or more at nearly
   every picture, as its own Anti-Lag does, and that Anti-Lag 2 takes its place. The log says it too
   (`COROQ_ANTILAG2_STATUS=0`: nothing in the menu).
+- **Engine and performance:** `COROQ_TICK_PACE=1`, for trials: the engine's own low latency wait, the same on every card.
+  Reflex waits for the start of an image's first list, and the card then runs out of work before the long ones come. This
+  one counts all the lists of an image, holds the game's next update back by what was waiting for nothing, and gives time
+  back as soon as the card has none. The log says how long it waited. Off for everyone.
 - **Engine and performance:** When the game uses its asynchronous compute queue, the log says how many lists it sends
   there per frame, how long they run on the card and how much of that time the graphics queue works too
   (`COROQ_GPU_TIMING=0`: no line).

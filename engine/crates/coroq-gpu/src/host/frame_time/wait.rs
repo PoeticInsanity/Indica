@@ -121,6 +121,32 @@ impl Measure {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Pace {
+    pub work: i64,
+    pub idle: i64,
+    pub spare: i64,
+}
+
+impl Pace {
+    pub(crate) fn map(self, of: impl Fn(i64) -> i64) -> Pace {
+        Pace { work: of(self.work), idle: of(self.idle), spare: of(self.spare) }
+    }
+}
+
+pub(crate) fn pace(calls: &[Call], free_since: u64) -> Option<Pace> {
+    let mut free = free_since;
+    let mut pace = Pace { work: 0, idle: 0, spare: i64::MAX };
+    for call in calls {
+        let sent = call.sent?;
+        pace.spare = pace.spare.min(free.wrapping_sub(sent).cast_signed());
+        pace.idle += sent.min(call.start).saturating_sub(free).cast_signed();
+        free = free.max(call.end);
+    }
+    pace.work = (free - free_since).cast_signed() - pace.idle;
+    (!calls.is_empty()).then_some(pace)
+}
+
 pub(crate) fn measure(calls: &mut Vec<Call>, idle_since: Option<u64>) -> Option<Measure> {
     let time_of = |calls: &[Call], origin| calls.iter().filter(|c| c.origin == origin).map(|c| c.end - c.start).sum();
     let (neural, generation) = (time_of(calls, Origin::Neural), time_of(calls, Origin::Generation));
@@ -263,6 +289,23 @@ mod tests {
         let later = measure(&mut vec![call(400, 450, 390, Origin::Title)], Some(first.end)).unwrap();
         assert_eq!((later.wait.unsent, later.wait.sent, later.load()), (160, 10, 60));
         assert_eq!(measure(&mut vec![call(0, 9, 0, Origin::Generation)], None), None);
+    }
+
+    #[test]
+    fn the_list_that_came_last_before_the_card_was_free_tells_what_is_spare() {
+        let mut calls = vec![
+            call(100, 200, 40, Origin::Title),
+            call(200, 230, 150, Origin::Small),
+            call(230, 260, 160, Origin::Title),
+        ];
+        assert_eq!(pace(&calls, 100), Some(Pace { work: 160, idle: 0, spare: 50 }));
+        assert_eq!(pace(&calls, 70), Some(Pace { work: 190, idle: 0, spare: 30 }), "sent in time: the card took it late by itself");
+        calls.push(call(300, 320, 290, Origin::Generation));
+        assert_eq!(pace(&calls, 100), Some(Pace { work: 190, idle: 30, spare: -30 }), "ten of the forty after it was sent");
+        calls[1].sent = None;
+        assert_eq!(pace(&calls, 100), None);
+        assert_eq!(pace(&[], 100), None);
+        assert_eq!(Pace { work: 3, idle: 0, spare: -2 }.map(|t| t * 10), Pace { work: 30, idle: 0, spare: -20 });
     }
 
     #[test]
