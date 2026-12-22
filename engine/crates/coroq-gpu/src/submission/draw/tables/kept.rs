@@ -97,8 +97,12 @@ impl KeptLists {
         key.end()
     }
 
-    pub(super) fn current_record(&self, index: usize) -> [u64; 4] {
-        self.looked[index]
+    pub(super) fn lend_records(&mut self) -> Vec<[u64; 4]> {
+        std::mem::take(&mut self.looked)
+    }
+
+    pub(super) fn give_back(&mut self, room: Vec<[u64; 4]>) {
+        self.looked = room;
     }
 
     fn find(&self, key: u64, layout: u64, count: u32, entries: &[u32]) -> Option<u32> {
@@ -124,7 +128,7 @@ impl KeptLists {
     fn keep(&mut self, key: u64, built: &Built, null: u32) -> bool {
         let n = built.entries.len();
         let carries = |&e: &u32| carried(e, built.words[(e & tablefill::INDEX) as usize], null);
-        if self.looked.len() != n
+        if built.records.len() != n
             || self.lists.len() >= LISTS_MOST
             || self.entries.len() + n > ENTRIES_MOST
             || self.words.len() + built.words.len() > WORDS_MOST
@@ -150,7 +154,7 @@ impl KeptLists {
         self.words.extend_from_slice(&built.words);
         self.at.extend_from_slice(&built.at);
         self.entries.extend_from_slice(&built.entries);
-        self.records.extend_from_slice(&self.looked);
+        self.records.extend_from_slice(&built.records);
         self.bytes.extend_from_slice(&built.bytes);
         true
     }
@@ -169,9 +173,7 @@ impl KeptLists {
             .entries
             .extend_from_slice(&self.entries[entries.clone()]);
         built.records.clear();
-        built
-            .records
-            .extend(self.records[entries].iter().copied().map(Some));
+        built.records.extend_from_slice(&self.records[entries]);
         built.bytes.clear();
         built.bytes.extend_from_slice(&self.bytes[bytes]);
         (built.chunk, built.offset, built.shifts) = (kept.chunk, kept.offset, kept.shifts);
@@ -279,7 +281,7 @@ impl State {
         (built.heap, built.writes, built.counts, built.made) = (heap_key, 0, now, true);
         let mut counted = census::Build::start(layout, count);
         for (e, record) in built.entries.iter().zip(&built.records) {
-            counted.entry(e & SHAPE, record.as_ref());
+            counted.entry(e & SHAPE, Some(record));
         }
         counted.taken(list.id());
         #[cfg(feature = "diagnostics")]
@@ -309,3 +311,6 @@ impl State {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

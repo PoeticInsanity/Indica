@@ -10,6 +10,7 @@ use crate::diag::refresh_asks::{Ask, Who};
 use crate::host::HostList;
 use crate::submission::descriptor::View;
 use crate::submission::descriptor::host::{TextureSide, TextureUse};
+use crate::submission::descriptor::stage::Names;
 
 #[cfg(feature = "diagnostics")]
 use super::memo::{Asker, resolved_check};
@@ -39,11 +40,8 @@ impl Readiness {
             Lasts::List => Readiness::Held { writes: false },
             Lasts::Opening => Readiness::Object,
             Lasts::Counts if !taken.look().texture => Readiness::Read,
-            Lasts::Counts if asks_nothing(taken.view()) => Readiness::Any,
-            Lasts::Counts => {
-                let copy = taken.texture()?.side.copy.as_ref()?;
-                Readiness::Texture(std::sync::Arc::as_ptr(copy) as usize)
-            }
+            Lasts::Counts if naming_asks_nothing(taken.look().names) => Readiness::Any,
+            Lasts::Counts => Readiness::Texture(taken.copy()?),
         })
     }
 }
@@ -89,9 +87,12 @@ fn streamed_stay_ready() -> bool {
     })
 }
 
-fn asks_nothing(view: &View) -> bool {
-    crate::submission::descriptor::stage::of_nothing(view)
-        || crate::textures::events::shows_handle(view) && streamed_stay_ready()
+pub(super) fn naming_asks_nothing(names: Names) -> bool {
+    match names {
+        Names::Nothing => true,
+        Names::Streamed => streamed_stay_ready(),
+        Names::Memory => false,
+    }
 }
 
 pub(super) fn answer_validity(steady: Option<Readiness>) -> Lasts {
@@ -198,7 +199,8 @@ fn readable_as(
     #[cfg(feature = "diagnostics")]
     let mut found = drawstat::OTHER;
     const UNORDERED_ACCESS: u32 = 0x8;
-    if asks_nothing(view) {
+    let look = staged.map(crate::submission::descriptor::stage::Taken::look);
+    if naming_asks_nothing(look.map_or_else(|| Names::of(view), |look| look.names)) {
         #[cfg(feature = "diagnostics")]
         drawstat::add(found, 1);
         return Some(Readiness::Any);
@@ -303,8 +305,9 @@ fn readable_as(
         found = drawstat::BUFFER_NONE;
     }
     let mut asked = None;
+    let shows_buffer = look.is_some_and(|look| !look.texture);
     match (view, kind) {
-        (View::Shader(resource, _), ResourceType::Srv) => {
+        (View::Shader(resource, _), ResourceType::Srv) if !shows_buffer => {
             #[cfg(feature = "diagnostics")]
             if found == drawstat::OTHER {
                 found = drawstat::TEXTURE;

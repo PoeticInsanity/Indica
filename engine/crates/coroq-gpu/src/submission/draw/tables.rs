@@ -61,7 +61,7 @@ pub(super) struct Built {
     offset: u64,
     pub(super) prior: bool,
     layout: u64,
-    records: Vec<Option<[u64; 4]>>,
+    records: Vec<[u64; 4]>,
     before: Vec<u32>,
     before_bytes: Vec<u32>,
     found: Vec<u64>,
@@ -812,8 +812,6 @@ impl State {
                     built.words.resize(count.max(1) as usize, host.title_null());
                     built.at.clear();
                     built.at.resize(built.words.len(), 0);
-                    built.records.clear();
-                    built.records.resize(built.entries.len(), None);
                 }
                 let emptied =
                     (built.counts.buffers, built.counts.textures) != (now.buffers, now.textures);
@@ -831,25 +829,24 @@ impl State {
                 }
                 let mut pending =
                     Pending::<DIRECT>::begin(&mut built.owing, &mut built.shaped, built.words.len());
-                let mut snapshot = std::mem::take(&mut self.scratch.records);
-                snapshot.clear();
-                if !captured {
-                    snapshot.resize(built.entries.len(), [0; 4]);
-                    crate::submission::descriptor::read_records_batch(&built.entries, &mut snapshot, |&e| {
+                let mut records = if captured {
+                    self.kept_lists.lend_records()
+                } else {
+                    let mut records = std::mem::take(&mut self.scratch.records);
+                    records.clear();
+                    records.resize(built.entries.len(), [0; 4]);
+                    crate::submission::descriptor::read_records_batch(&built.entries, &mut records, |&e| {
                         let k = e & tablefill::INDEX;
                         title(k).map_or(0, |_| handle(k))
                     });
-                }
+                    records
+                };
                 for i in 0..built.entries.len() {
                     let e = built.entries[i];
                     let k = e & tablefill::INDEX;
-                    let record = if captured {
-                        Some(self.kept_lists.current_record(i))
-                    } else {
-                        title(k).map(|_| snapshot[i])
-                    };
-                    counted.entry(e & SHAPE, record.as_ref());
-                    let before = (from_before && record.is_some() && built.records[i] == record)
+                    let record = (captured || k < in_heap).then(|| &records[i]);
+                    counted.entry(e & SHAPE, record);
+                    let before = (from_before && record.is_some_and(|record| built.records[i] == *record))
                         .then(|| built.before[i]);
                     let was_bytes = from_before && built.before_bytes.get(next_bytes) == Some(&k);
                     next_bytes += usize::from(was_bytes);
@@ -887,10 +884,10 @@ impl State {
                     if from_before {
                         built.found[k as usize / 64] |= 1 << (k % 64);
                     }
-                    counted.not_carried(list.id(), record.as_ref(), e);
+                    counted.not_carried(list.id(), record, e);
                     let (kind, read) = (entry_kind(e), reads.has(k));
                     let (entry, named_bytes) = if by_record && kept.is_none() {
-                        let snapshot = if immutable { record.as_ref() } else { None };
+                        let snapshot = record.filter(|_| immutable);
                         self.entry_by_record(list, title(k), host, heap_key, handle(k), kind, read, snapshot)?
                     } else {
                         match title(k).and_then(|_| bytes_word(list, host, handle(k))) {
@@ -919,11 +916,15 @@ impl State {
                     changed |= entry.word != built.words[k as usize];
                     built.words[k as usize] = entry.word;
                     built.at[k as usize] = i as u16 + 1;
-                    built.records[i] = record;
                     built.entries[i] = walked(e, &entry);
                     pending.entry(built.entries[i]);
                 }
-                self.scratch.records = snapshot;
+                std::mem::swap(&mut built.records, &mut records);
+                if captured {
+                    self.kept_lists.give_back(records);
+                } else {
+                    self.scratch.records = records;
+                }
                 counted.built(list.id(), described, from_before, carried);
                 built.owed = pending.finish(&built.entries);
                 if changed {

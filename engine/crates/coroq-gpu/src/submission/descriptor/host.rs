@@ -3243,9 +3243,10 @@ fn resolve_placed(view: &View, making: bool) -> Option<View> {
     Some(View::Shader(texture as usize, words))
 }
 
+#[repr(C)]
 pub(crate) struct TextureUse {
-    pub(crate) placed: Option<View>,
     pub(crate) side: TextureSide,
+    pub(crate) placed: Option<View>,
 }
 
 #[derive(Default)]

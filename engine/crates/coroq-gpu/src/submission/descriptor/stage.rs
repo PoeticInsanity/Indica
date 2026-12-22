@@ -849,20 +849,25 @@ fn null_retired_staged() -> bool {
     *ON.get_or_init(|| std::env::var("COROQ_NULL_RETIRED_STAGED").ok().is_none_or(|v| v.trim() != "0"))
 }
 
+#[repr(C, align(64))]
 pub(crate) struct Kept {
-    staged: Staged,
-    view: View,
     key: u64,
+    staged: Staged,
+    look: Look,
+    copy: usize,
+    used: AtomicU64,
+    met: AtomicBool,
+    resolved: Option<Resolved>,
     range: Option<(u64, u64)>,
     stamp: u64,
     mip_stamp: u64,
-    met: AtomicBool,
-    resolved: Option<Resolved>,
-    _direct_lease: Option<Arc<crate::memory::direct_slab::DirectLease>>,
+    view: View,
     texture: Option<super::host::TextureUse>,
-    look: Look,
-    used: AtomicU64,
+    _direct_lease: Option<Arc<crate::memory::direct_slab::DirectLease>>,
 }
+
+#[cfg(not(feature = "diagnostics"))]
+const _: () = assert!(std::mem::offset_of!(Kept, resolved) == LINE && std::mem::offset_of!(Kept, view) == 2 * LINE);
 
 impl Drop for Kept {
     fn drop(&mut self) {
@@ -878,6 +883,7 @@ impl Drop for Kept {
 }
 
 #[derive(Default)]
+#[repr(align(64))]
 struct Entry {
     key: AtomicU64,
     used: AtomicU64,
@@ -885,6 +891,8 @@ struct Entry {
     view: AtomicPtr<Kept>,
     generation: AtomicU32,
 }
+const _: () = assert!(size_of::<Entry>() == LINE);
+const LINE: usize = 64;
 const PAGE: usize = 1 << 12;
 const PAGES: usize = 1 << 10;
 
@@ -896,7 +904,7 @@ pub(crate) use maintenance::{sweep, sweep_line};
 mod released;
 pub(crate) use released::retire_released;
 mod twin;
-pub(crate) use twin::{has_entry, null_source, shown};
+pub(crate) use twin::{Names, has_entry, null_source, shown};
 #[cfg(test)]
 pub(crate) use twin::TEST_OFF as TWIN_TEST_OFF;
 use twin::{Look, Twin};
@@ -1290,6 +1298,13 @@ impl Taken {
     pub(crate) fn texture(&self) -> Option<&super::host::TextureUse> {
         match &self.shows {
             Shows::Kept(k) => live_ref(*k).texture.as_ref(),
+            Shows::Framed(_) => None,
+        }
+    }
+
+    pub(crate) fn copy(&self) -> Option<usize> {
+        match &self.shows {
+            Shows::Kept(k) => Some(live_ref(*k).copy).filter(|&copy| copy != 0),
             Shows::Framed(_) => None,
         }
     }
@@ -1785,6 +1800,7 @@ fn make_kept(view: View, key: u64) -> Result<Arc<Kept>, Got> {
             && t.side.copy.as_ref().is_none_or(|c| Some(windows::core::Interface::as_raw(&c.texture)) == shows)
     });
     let look = Look::of(&view, texture.as_ref(), shift);
+    let copy = texture.as_ref().and_then(|t| t.side.copy.as_ref()).map_or(0, |copy| Arc::as_ptr(copy) as usize);
     heap.write_look(slot, look);
     let staged = Staged {
         slot,
@@ -1794,18 +1810,19 @@ fn make_kept(view: View, key: u64) -> Result<Arc<Kept>, Got> {
         why: crate::diag::null_views::last_null_reason(),
     };
     Ok(Arc::new(Kept {
-        staged,
-        view,
         key,
+        staged,
+        look,
+        copy,
+        used: AtomicU64::new(0),
+        met: AtomicBool::new(false),
+        resolved,
         range,
         stamp,
         mip_stamp,
-        met: AtomicBool::new(false),
-        resolved,
-        _direct_lease: direct_lease,
+        view,
         texture,
-        look,
-        used: AtomicU64::new(0),
+        _direct_lease: direct_lease,
     }))
 }
 
