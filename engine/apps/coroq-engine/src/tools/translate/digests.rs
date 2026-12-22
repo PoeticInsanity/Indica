@@ -31,12 +31,44 @@ pub(crate) fn publish(profile: &str) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn forms_for(stage: Option<HwStage>) -> &'static [Form] {
-    match stage {
-        Some(HwStage::Ps) => &[Form::Base, Form::Quad, Form::BaseLean, Form::QuadLean],
-        Some(_) => &[Form::Base, Form::BaseLean],
-        None => &[Form::Base],
+pub(crate) fn forms_for(stage: Option<HwStage>, covered: bool) -> &'static [Form] {
+    match (stage, covered) {
+        (Some(HwStage::Ps), false) => &[Form::Base, Form::Quad, Form::BaseLean, Form::QuadLean],
+        (Some(HwStage::Ps), true) => &[Form::Base, Form::Quad],
+        (Some(_), false) => &[Form::Base, Form::BaseLean],
+        _ => &[Form::Base],
     }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Plan {
+    pub validate: bool,
+    pub covered: bool,
+    pub reversed: bool,
+    pub jobs: usize,
+}
+
+pub(crate) fn title_files(paths: &[PathBuf]) -> Result<Vec<PathBuf>> {
+    let mut files = Vec::new();
+    for path in paths {
+        let archive = path.join("shaders.rpf");
+        if !archive.is_file() {
+            files.push(path.clone());
+            continue;
+        }
+        let mut programs = Vec::new();
+        for entry in std::fs::read_dir(path).with_context(|| format!("reading {}", path.display()))? {
+            let file = entry?.path();
+            if file.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe")) {
+                programs.push(file);
+            }
+        }
+        ensure!(!programs.is_empty(), "no executable beside {}", archive.display());
+        programs.sort();
+        files.append(&mut programs);
+        files.push(archive);
+    }
+    Ok(files)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -148,11 +180,12 @@ fn validate_copy(dxil: &[u8], validate: impl FnOnce(&mut [u8]) -> Result<(), Str
 fn observe(
     c: &[u8],
     full: [u8; 32],
+    covered: bool,
     validator: &mut Option<Validator>,
     details: &mut BTreeMap<String, String>,
 ) -> Vec<Observation> {
     let stage = key::translation_stage(c);
-    forms_for(stage)
+    forms_for(stage, covered)
         .iter()
         .map(|&form| {
             let _ = shader_cache::live_quads_fell_back();
@@ -219,7 +252,12 @@ fn pool(threads: usize, work: impl Fn() -> Result<()> + Sync) -> Result<()> {
     })
 }
 
-pub(crate) fn collect(paths: &[PathBuf], validate: bool, jobs: usize) -> Result<Inventory> {
+fn nth<T>(list: &[T], n: usize, reversed: bool) -> Option<&T> {
+    if reversed { list.iter().rev().nth(n) } else { list.get(n) }
+}
+
+pub(crate) fn collect(paths: &[PathBuf], plan: Plan) -> Result<Inventory> {
+    let Plan { validate, covered, reversed, jobs } = plan;
     ensure!(jobs > 0, "jobs must be positive");
     let (profile, vendor, device) = FIXTURE.get().context("missing profile")?;
     let dll = validate
@@ -257,7 +295,7 @@ pub(crate) fn collect(paths: &[PathBuf], validate: bool, jobs: usize) -> Result<
                 let mut validator = validate.then(|| Validator::load(dll.as_deref())).transpose().map_err(anyhow::Error::msg)?;
                 let mut batch = Vec::new();
                 let mut details = BTreeMap::new();
-                while let Some(input) = inputs.get(next.fetch_add(1, Ordering::Relaxed)) {
+                while let Some(input) = nth(&inputs, next.fetch_add(1, Ordering::Relaxed), reversed) {
                     let c = input
                         .bytes()
                         .with_context(|| format!("corrupt record {}{}", path.display(), input.label()))?;
@@ -271,7 +309,7 @@ pub(crate) fn collect(paths: &[PathBuf], validate: bool, jobs: usize) -> Result<
                         }
                     }
                     let observed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        observe(&c, full, &mut validator, &mut details)
+                        observe(&c, full, covered, &mut validator, &mut details)
                     }))
                     .map_err(|_| anyhow::anyhow!("translator panic for {}", hex(full)))?;
                     batch.extend(observed);
@@ -340,12 +378,11 @@ pub(crate) fn collect(paths: &[PathBuf], validate: bool, jobs: usize) -> Result<
     Ok(Inventory { rows, meta })
 }
 
-pub(crate) fn run(paths: Vec<PathBuf>, out: &Path, profile: &str, validate: bool, jobs: Option<usize>) -> Result<()> {
-    let jobs = jobs.unwrap_or_else(|| std::thread::available_parallelism().map_or(4, usize::from));
-    ensure!(jobs > 0, "jobs must be positive");
-    let paths = crate::default_paths(paths)?;
+pub(crate) fn run(paths: Vec<PathBuf>, out: &Path, profile: &str, plan: Plan) -> Result<()> {
+    ensure!(plan.jobs > 0, "jobs must be positive");
+    let paths = title_files(&crate::default_paths(paths)?)?;
     publish(profile)?;
-    let inventory = collect(&paths, validate, jobs)?;
+    let inventory = collect(&paths, plan)?;
     inventory.write(out)?;
     ensure!(!inventory.rows.iter().any(|r| r.validation == Validation::Fail), "DXIL validation failed");
     Ok(())
@@ -355,17 +392,46 @@ pub(crate) fn run(paths: Vec<PathBuf>, out: &Path, profile: &str, validate: bool
 mod tests {
     use super::*;
 
+    const PLAN: Plan = Plan { validate: false, covered: true, reversed: false, jobs: 0 };
+
     #[test]
-    fn pixel_programs_have_four_forms() {
-        assert_eq!(forms_for(Some(HwStage::Ps)), [Form::Base, Form::Quad, Form::BaseLean, Form::QuadLean]);
+    fn pixel_programs_have_four_forms_of_which_the_tables_hold_two() {
+        assert_eq!(forms_for(Some(HwStage::Ps), false), [Form::Base, Form::Quad, Form::BaseLean, Form::QuadLean]);
+        assert_eq!(forms_for(Some(HwStage::Ps), true), [Form::Base, Form::Quad]);
     }
 
     #[test]
-    fn other_programs_have_two_forms() {
+    fn other_programs_have_two_forms_of_which_the_tables_hold_one() {
         for stage in [HwStage::Vs, HwStage::Cs, HwStage::Ms] {
-            assert_eq!(forms_for(Some(stage)), [Form::Base, Form::BaseLean]);
+            assert_eq!(forms_for(Some(stage), false), [Form::Base, Form::BaseLean]);
+            assert_eq!(forms_for(Some(stage), true), [Form::Base]);
         }
-        assert_eq!(forms_for(None), [Form::Base]);
+        assert_eq!(forms_for(None, false), [Form::Base]);
+        assert_eq!(forms_for(None, true), [Form::Base]);
+    }
+
+    #[test]
+    fn a_game_folder_stands_for_its_executables_and_its_shader_archive() {
+        let dir = std::env::temp_dir().join(format!("coroq-title-files-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("data")).unwrap();
+        for name in ["levels.rpf", "title.exe", "appxmanifest.xml", "data/other.exe"] {
+            std::fs::write(dir.join(name), b"x").unwrap();
+        }
+        assert_eq!(title_files(&[dir.clone()]).unwrap(), [dir.clone()]);
+        std::fs::write(dir.join("shaders.rpf"), b"x").unwrap();
+        assert_eq!(title_files(&[dir.clone()]).unwrap(), [dir.join("title.exe"), dir.join("shaders.rpf")]);
+        std::fs::remove_file(dir.join("title.exe")).unwrap();
+        assert!(title_files(&[dir.clone()]).is_err());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn the_second_measurement_takes_every_program_from_the_end() {
+        let list = [1, 2, 3];
+        let order = |reversed| (0..5).map_while(|n| nth(&list, n, reversed).copied()).collect::<Vec<_>>();
+        assert_eq!(order(false), [1, 2, 3]);
+        assert_eq!(order(true), [3, 2, 1]);
     }
 
     #[test]
@@ -381,7 +447,7 @@ mod tests {
 
     #[test]
     fn bad_arguments_come_before_the_stand_in() {
-        assert!(run(vec![PathBuf::from("unused")], Path::new("unused"), "amd", false, Some(0)).is_err());
+        assert!(run(vec![PathBuf::from("unused")], Path::new("unused"), "amd", PLAN).is_err());
         assert!(publish("unknown").is_err());
         assert!(FIXTURE.get().is_none());
     }

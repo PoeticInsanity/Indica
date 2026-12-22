@@ -106,6 +106,10 @@ impl Tally {
     }
 }
 
+pub(crate) fn every_core() -> usize {
+    std::thread::available_parallelism().map_or(FALLBACK_THREADS, usize::from)
+}
+
 pub fn run(
     paths: Vec<PathBuf>,
     validate: bool,
@@ -122,9 +126,7 @@ pub fn run(
         Host::new().map_err(anyhow::Error::msg)?;
     }
     let seeds = exact.then(exact_seeds);
-    let threads = jobs.unwrap_or_else(|| {
-        std::thread::available_parallelism().map_or(FALLBACK_THREADS, usize::from)
-    });
+    let threads = jobs.unwrap_or_else(every_core);
     let workers = Workers {
         list,
         seeds,

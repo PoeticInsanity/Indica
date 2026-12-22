@@ -112,6 +112,12 @@ enum Command {
         #[arg(help = "The release profile `--digests` measures: nvidia, amd-rdna2, amd-rdna3, amd-rdna4 or intel")]
         #[arg(long, requires = "digests", conflicts_with_all = ["pipelines", "list", "exact"])]
         profile: Option<String>,
+        #[arg(help = "Measure only what the release tables hold: each program's plain and quad-masked translation")]
+        #[arg(long, requires = "digests")]
+        covered: bool,
+        #[arg(help = "Measure the programs from the last to the first (the second measurement of `shader-manifest`)")]
+        #[arg(long, requires = "digests", hide = true)]
+        reversed: bool,
         #[arg(help = "Run dxil.dll's validator over each module made (the DLL that `COROQ_DXIL` names, or \
             else the latest Windows SDK's)")]
         #[arg(long)]
@@ -136,16 +142,20 @@ enum Command {
         jobs: Option<usize>,
     },
     #[command(about = "Make the release tables of translation digests: every release profile measured and \
-        checked in a process of its own, then the tables written together into `--out` \
-        (`crates/coroq-shader/translation`). A release tool: it translates every program of the title's files \
-        on the CPU, without a device. Without paths: the game folder")]
+        checked in a process of its own, one after the other, then the tables written together into `--out` \
+        (`crates/coroq-shader/translation`). A release tool: it translates every program of the title's \
+        executable and shader archive on the CPU, without a device. Without paths: the game folder")]
     ShaderManifest {
         paths: Vec<PathBuf>,
         #[arg(help = "The folder the tables are written to")]
         #[arg(long)]
         out: PathBuf,
-        #[arg(help = "Required: every profile is measured twice in its worker and once more by a separate \
-            `translate --digests` process, and the three must agree")]
+        #[arg(help = "The folder of the checked measurements (by default, a new one among the temporary files): \
+            a run that was cut short goes on from the profiles already there")]
+        #[arg(long)]
+        scratch: Option<PathBuf>,
+        #[arg(help = "Required: every profile is measured with the DXIL validator, then once more by a separate \
+            `translate --digests` process, on one thread less and in the reverse order, and the two must agree")]
         #[arg(long)]
         check: bool,
         #[arg(help = "How many threads work in all (by default, one per logical core)")]
@@ -573,6 +583,8 @@ fn command(command: Command) -> Result<()> {
             paths,
             digests,
             profile,
+            covered,
+            reversed,
             validate,
             pipelines,
             list,
@@ -580,19 +592,21 @@ fn command(command: Command) -> Result<()> {
             jobs,
         } => {
             if let (Some(out), Some(profile)) = (digests, profile) {
-                return tools::translate::digests::run(paths, &out, &profile, validate, jobs);
+                let jobs = jobs.unwrap_or_else(tools::translate::every_core);
+                let plan = tools::translate::digests::Plan { validate, covered, reversed, jobs };
+                return tools::translate::digests::run(paths, &out, &profile, plan);
             }
             if let Some(n) = std::env::var("COROQ_VIEW_LIMIT").ok().and_then(|v| v.parse().ok()) {
                 coroq_hle::translate_as_host(n);
             }
             tools::translate::run(paths, validate, pipelines, list, exact, jobs)
         }
-        Command::ShaderManifest { paths, out, check, jobs, worker } => {
+        Command::ShaderManifest { paths, out, scratch, check, jobs, worker } => {
             if let Some(profile) = worker {
                 anyhow::ensure!(check, "a worker requires --check");
-                return tools::shader_manifest::check_profile(&paths, &profile, jobs.unwrap_or(2), &out).map(|_| ());
+                return tools::shader_manifest::check_profile(&paths, &profile, jobs.unwrap_or(2), &out);
             }
-            tools::shader_manifest::run(paths, out, check, jobs)
+            tools::shader_manifest::run(paths, &out, scratch, check, jobs)
         }
         Command::ShaderKey { diff, require_equal } => tools::shader_manifest::key(diff, require_equal),
         Command::Run { launch, execute, title_args } => launch.start(execute, &title_args),
