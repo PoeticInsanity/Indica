@@ -39,6 +39,7 @@ pub(crate) mod trees;
 mod upscaler_masks;
 pub(crate) mod view_entry;
 mod view_probe;
+pub(crate) mod water_glass;
 pub(crate) mod water_order;
 pub(crate) mod weather;
 pub(crate) mod wide_ui;
