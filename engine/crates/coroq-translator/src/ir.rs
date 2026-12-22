@@ -166,8 +166,8 @@ pub fn build(code: &[u8], wave64: bool, vgprs: u16) -> Result<Program, ShaderErr
                 Flow::Next => Exit::Jump(block_at(fall()?)?),
                 Flow::Jump(to) => Exit::Jump(block_at(to)?),
                 Flow::Branch(to) => {
-                    let taken = block_at(to)?;
-                    Exit::Branch { taken, not_taken: block_at(fall()?)? }
+                    let (taken, not_taken) = (block_at(to)?, block_at(fall()?)?);
+                    if taken == not_taken { Exit::Jump(taken) } else { Exit::Branch { taken, not_taken } }
                 }
                 Flow::Stop if name == "s_setpc_b64" => Exit::Indirect,
                 Flow::Stop => Exit::End,
@@ -1394,3 +1394,20 @@ pub(crate) const NONE: Value = Value(u32::MAX);
 
 #[cfg(test)]
 mod contract_tests;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_branch_to_the_next_instruction_is_a_jump() {
+        let code: Vec<u8> = [0x7C2E_028Du32, 0xBF89_0000, 0x7C2E_028D, 0xBF89_FFFE, 0xBF81_0000]
+            .iter()
+            .flat_map(|word| word.to_le_bytes())
+            .collect();
+        let p = build(&code, false, 256).unwrap();
+        assert_eq!(p.blocks[0].exit, Exit::Jump(1));
+        assert_eq!(p.blocks[1].exit, Exit::Branch { taken: 1, not_taken: 2 });
+        assert_eq!(p.blocks[1].preds.iter().filter(|&&b| b == 0).count(), 1);
+    }
+}

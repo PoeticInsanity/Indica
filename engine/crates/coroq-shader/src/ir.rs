@@ -150,10 +150,10 @@ pub fn build(code: &[u8], wave64: bool, vgprs: u16) -> Result<Program, ShaderErr
             blocks[b].exit = match flow {
                 Flow::Next => Exit::Jump(fallthrough()?),
                 Flow::Jump(t) => Exit::Jump(block_at(t)?),
-                Flow::Branch(t) => Exit::Branch {
-                    taken: block_at(t)?,
-                    not_taken: fallthrough()?,
-                },
+                Flow::Branch(t) => {
+                    let (taken, not_taken) = (block_at(t)?, fallthrough()?);
+                    if taken == not_taken { Exit::Jump(taken) } else { Exit::Branch { taken, not_taken } }
+                }
                 Flow::Stop if name == "s_setpc_b64" => Exit::Indirect,
                 Flow::Stop => Exit::End,
             };
@@ -2249,6 +2249,14 @@ mod tests {
 
     fn input(p: &Program, reg: Reg) -> Value {
         p.inputs.iter().find(|i| i.0 == reg).expect("input").1
+    }
+
+    #[test]
+    fn a_branch_to_the_next_instruction_is_a_jump() {
+        let p = build_words(&[0x7C2E_028D, 0xBF89_0000, 0x7C2E_028D, 0xBF89_FFFE, S_ENDPGM], false);
+        assert_eq!(p.blocks[0].exit, Exit::Jump(1));
+        assert_eq!(p.blocks[1].exit, Exit::Branch { taken: 1, not_taken: 2 });
+        assert_eq!(p.blocks[1].preds.iter().filter(|&&b| b == 0).count(), 1);
     }
 
     #[test]
