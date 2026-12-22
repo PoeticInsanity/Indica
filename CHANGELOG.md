@@ -20,6 +20,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   little less. On a card of 10 GB, the Quality preset was not the launcher's, so one of the two said that a setting had
   been changed; without the launcher's own choices, the textures were those of the size below. F10 now rounds as the
   launcher does.
+- **In-game menu and launcher:** A GeForce GTX 16 was taken for an RTX 20, whose generation of chip it shares. F10's
+  presets chose DLSS, which it cannot run, and F10 and the launcher offered it the unofficial route to DLSS frame
+  generation. It is now treated as the cards without RTX: FSR first, and DLSS locked with the reason.
 
 ## [1.3.1] - 2026-12-22
 

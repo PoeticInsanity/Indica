@@ -127,22 +127,41 @@ impl Tier {
     }
 }
 
-fn adapter() -> Option<(u32, u64)> {
-    static FOUND: OnceLock<Option<(u32, u64)>> = OnceLock::new();
-    *FOUND.get_or_init(|| {
+struct Adapter {
+    vendor: u32,
+    name: String,
+    memory_mb: u64,
+}
+
+impl Adapter {
+    fn at(luid: windows::Win32::Foundation::LUID) -> Option<Adapter> {
         use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory2, DXGI_CREATE_FACTORY_FLAGS, IDXGIAdapter1, IDXGIFactory4};
-        let host = crate::host::host()?;
         let desc = unsafe {
             let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).ok()?;
-            let adapter: IDXGIAdapter1 = factory.EnumAdapterByLuid(host.device.GetAdapterLuid()).ok()?;
+            let adapter: IDXGIAdapter1 = factory.EnumAdapterByLuid(luid).ok()?;
             adapter.GetDesc1().ok()?
         };
-        Some((desc.VendorId, desc.DedicatedVideoMemory as u64 >> 20))
-    })
+        let length = desc.Description.iter().position(|&c| c == 0).unwrap_or(desc.Description.len());
+        Some(Adapter {
+            vendor: desc.VendorId,
+            name: String::from_utf16_lossy(&desc.Description[..length]),
+            memory_mb: desc.DedicatedVideoMemory as u64 >> 20,
+        })
+    }
+}
+
+fn adapter() -> Option<&'static Adapter> {
+    static FOUND: OnceLock<Option<Adapter>> = OnceLock::new();
+    FOUND
+        .get_or_init(|| {
+            let host = crate::host::host()?;
+            Adapter::at(unsafe { host.device.GetAdapterLuid() })
+        })
+        .as_ref()
 }
 
 pub fn video_memory_mb() -> Option<u64> {
-    adapter().map(|(_, mb)| mb)
+    adapter().map(|adapter| adapter.memory_mb)
 }
 
 pub fn tier() -> Tier {
@@ -151,8 +170,8 @@ pub fn tier() -> Tier {
         let luid = crate::host::host().map(|host| {
             unsafe { host.device.GetAdapterLuid() }
         });
-        let tier = family_of(adapter().map(|(vendor, _)| vendor), luid);
-        if matches!(adapter(), Some((0x10DE, _))) {
+        let tier = family_of(adapter(), luid);
+        if adapter().is_some_and(|adapter| adapter.vendor == 0x10DE) {
             tracing::info!(tier = tier.word(), "frame generation: the card's family");
         }
         tier
@@ -160,40 +179,37 @@ pub fn tier() -> Tier {
 }
 
 pub fn tier_before_device() -> Tier {
-    use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory2, DXGI_CREATE_FACTORY_FLAGS, IDXGIAdapter1, IDXGIFactory4};
     let Some(luid) = crate::host::adapter::device_luid() else { return Tier::Unknown };
-    let vendor = unsafe {
-        CreateDXGIFactory2::<IDXGIFactory4>(DXGI_CREATE_FACTORY_FLAGS(0))
-            .and_then(|factory| factory.EnumAdapterByLuid::<IDXGIAdapter1>(luid))
-            .and_then(|adapter| adapter.GetDesc1())
-            .ok()
-            .map(|desc| desc.VendorId)
-    };
-    family_of(vendor, Some(luid))
+    family_of(Adapter::at(luid).as_ref(), Some(luid))
 }
 
-fn family_of(vendor: Option<u32>, luid: Option<windows::Win32::Foundation::LUID>) -> Tier {
-    match vendor {
-        Some(0x10DE) => match crate::host::card_as::architecture()
+fn family_of(adapter: Option<&Adapter>, luid: Option<windows::Win32::Foundation::LUID>) -> Tier {
+    let Some(adapter) = adapter else { return Tier::Unknown };
+    match adapter.vendor {
+        0x10DE => match crate::host::card_as::architecture()
             .map_or_else(|| luid.ok_or_else(|| "no adapter".to_owned()).and_then(nvidia_architecture), Ok)
         {
-            Ok(a) => tier_of_architecture(a),
+            Ok(chip) => tier_of_chip(chip, &adapter.name),
             Err(why) => {
                 tracing::warn!("frame generation: the card's architecture is not known ({why})");
                 Tier::OtherNvidia
             }
         },
-        Some(0x1002) => Tier::Amd,
-        Some(0x8086) => Tier::Intel,
+        0x1002 => Tier::Amd,
+        0x8086 => Tier::Intel,
         _ => Tier::Unknown,
     }
 }
 
-fn tier_of_architecture(architecture: u32) -> Tier {
+const TU117: u32 = 7;
+const TU116: u32 = 8;
+
+fn tier_of_chip([architecture, implementation]: [u32; 2], name: &str) -> Tier {
     match architecture {
         a if a >= 0x1A0 => Tier::Rtx50,
         0x190 => Tier::Rtx40,
         0x170 => Tier::Rtx30,
+        0x160 if matches!(implementation, TU117 | TU116) || name.contains("GTX") => Tier::OtherNvidia,
         0x160 => Tier::Rtx20,
         _ => Tier::OtherNvidia,
     }
@@ -224,7 +240,7 @@ struct LogicalGpu {
 
 const _: () = assert!(size_of::<ArchInfo>() == 16 && size_of::<LogicalGpu>() == 568);
 
-fn nvidia_architecture(luid: windows::Win32::Foundation::LUID) -> Result<u32, String> {
+fn nvidia_architecture(luid: windows::Win32::Foundation::LUID) -> Result<[u32; 2], String> {
     use std::ffi::c_void;
     use windows_sys::Win32::System::LibraryLoader::GetProcAddress;
     let module = crate::presentation::reflex::load_nvapi();
@@ -291,7 +307,7 @@ fn nvidia_architecture(luid: windows::Win32::Foundation::LUID) -> Result<u32, St
     if status != 0 {
         return Err(format!("NvAPI_GPU_GetArchInfo: status {status}"));
     }
-    Ok(info.architecture)
+    Ok([info.architecture, info.implementation])
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -413,5 +429,29 @@ pub(crate) fn second(fps: f64, draws_per_frame: f64, seconds: f64) {
             each + 1,
             if dlssfg::dynamic() { " (dynamic)" } else { "" }
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Tier, tier_of_chip};
+
+    #[test]
+    fn a_geforce_gtx_16_is_no_rtx_20() {
+        for (chip, name, tier) in [
+            ([0x130, 6], "NVIDIA GeForce GTX 1060 6GB", Tier::OtherNvidia),
+            ([0x160, 7], "NVIDIA GeForce GTX 1650", Tier::OtherNvidia),
+            ([0x160, 7], "NVIDIA T1000", Tier::OtherNvidia),
+            ([0x160, 8], "NVIDIA GeForce GTX 1660 Ti", Tier::OtherNvidia),
+            ([0x160, 6], "NVIDIA GeForce GTX 1650", Tier::OtherNvidia),
+            ([0x160, 6], "NVIDIA GeForce RTX 2060", Tier::Rtx20),
+            ([0x160, 4], "Tesla T4", Tier::Rtx20),
+            ([0x160, 2], "NVIDIA TITAN RTX", Tier::Rtx20),
+            ([0x170, 7], "NVIDIA GeForce RTX 2050", Tier::Rtx30),
+            ([0x190, 7], "NVIDIA GeForce RTX 4060", Tier::Rtx40),
+            ([0x1B0, 3], "NVIDIA GeForce RTX 5080", Tier::Rtx50),
+        ] {
+            assert_eq!(tier_of_chip(chip, name), tier, "{name}");
+        }
     }
 }

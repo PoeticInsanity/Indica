@@ -271,16 +271,16 @@ pub fn engine_choice() -> Option<Generator> {
 
 fn chosen() -> Generator {
     let asked = ASKED_GENERATOR.load(Relaxed);
-    let rtx2030 = asked == 1
+    let without = asked == 1
         && crate::host::host().is_some()
-        && matches!(super::offer::tier().word(), "rtx20" | "rtx30");
-    let chosen = chosen_of(asked, can(Generator::Dlss), can(Generator::Fsr), rtx2030 && fsr_in_place());
+        && matches!(super::offer::tier().word(), "rtx20" | "rtx30" | "nvidia");
+    let chosen = chosen_of(asked, can(Generator::Dlss), can(Generator::Fsr), without && fsr_in_place());
     if asked == 1 && chosen == Generator::Fsr {
         static SAID: std::sync::Once = std::sync::Once::new();
         SAID.call_once(|| {
             tracing::info!(
-                "frame generation: DLSS asked, which NVIDIA offers on no RTX 20 or 30 and the unofficial route does \
-                 not give in this run: FSR generates in its place (COROQ_FG_RTX2030_FSR=0 keeps DLSS's choice)"
+                "frame generation: DLSS asked, which NVIDIA offers on RTX 40 and 50 only and the unofficial route \
+                 does not give in this run: FSR generates in its place (COROQ_FG_RTX2030_FSR=0 keeps DLSS's choice)"
             )
         });
     }

@@ -58,8 +58,8 @@ pub(crate) fn device(device: &ID3D12Device) -> windows::core::Result<()> {
     Ok(())
 }
 
-pub(crate) fn architecture() -> Option<u32> {
-    sheet().map(|sheet| sheet.architecture[0]).filter(|&architecture| architecture != 0)
+pub(crate) fn architecture() -> Option<[u32; 2]> {
+    sheet().map(|sheet| sheet.architecture).filter(|&[architecture, _]| architecture != 0)
 }
 
 pub(crate) fn nvidia_tools() -> bool {
