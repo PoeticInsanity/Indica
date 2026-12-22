@@ -79,6 +79,7 @@ internal sealed partial class Shell {
     }
     void RefillLibrary(bool animate = false) {
         if (libraryGrid == null || libraryFeature == null) { RenderPage(false); return; }
+        tileSays.Clear();
         bool searching = query.Trim().Length > 0;
         libraryFeature.Visibility = searching ? Visibility.Collapsed : Visibility.Visible;
         libraryGrid.Margin = new Thickness(0,searching ? 0 : prefs.library.Count == 1 ? 16 : 22,0,0);
@@ -138,8 +139,8 @@ internal sealed partial class Shell {
         var text = new StackPanel(); words.Children.Add(text);
         text.Children.Add(Words(T("addGames"),14.5,20,P("Ink"),500));
         text.Children.Add(Words(T("addGamesHint"),13,18,P("Faint"),400,true));
-        var pick = Btn(T("chooseFolder"),AddGamesDialog,"Button"); pick.VerticalAlignment = VerticalAlignment.Center;
-        row.Children.Add(new SideRow(words,Small(pick)) { Margin = new Thickness(20,14,20,14), VerticalAlignment = VerticalAlignment.Center });
+        var ways = new Flow(new UIElement[] { Small(Btn(T("findGames"),FindGames,"Ghost")), Small(Btn(T("chooseFolder"),PickGameFolder,"Button")) }) { Right = true };
+        row.Children.Add(new SideRow(words,ways) { Margin = new Thickness(20,14,20,14), VerticalAlignment = VerticalAlignment.Center });
         tourTargets["add"] = row;
         WhilePlaying(row);
         return row;
@@ -173,7 +174,7 @@ internal sealed partial class Shell {
             line.Text = note ?? (g.playSeconds > 0 ? Played(g.playSeconds) : T("notPlayed"));
             AutomationProperties.SetName(button,g.Title + ", " + line.Text);
         };
-        say(); pageSays.Add(say);
+        say(); tileSays.Add(say);
         button.KeyDown += (s,e) => { if (ShortcutOf(e.Key,Keyboard.Modifiers,false) == "play") { Guard(delegate { PlayPressed(g); }); e.Handled = true; } };
         button.ContextMenuOpening += (s,e) => { e.Handled = true; Guard(delegate { OpenGameMenu(g,button); }); };
         return button;
