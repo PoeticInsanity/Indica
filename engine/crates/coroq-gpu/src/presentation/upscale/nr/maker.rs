@@ -10,7 +10,7 @@ use windows::Win32::Graphics::Direct3D12::*;
 use super::choices::Tuning;
 use super::pressure::on_unless_off;
 use super::{CardFeature, Feature, Made, OUTPUT_REST, PROXY_FORMAT, Pass, STATE, Set};
-use super::{arm_session, configure_creation, feature_creation_error, held, passes, room, runtime, texture};
+use super::{arm_session, configure_creation, feature_creation_error, held, passes, room, runtime, texture, unlock};
 use crate::diag::hitch;
 use crate::host::Host;
 use crate::memory::card_budget::features;
@@ -178,7 +178,7 @@ impl Order {
             return Err(runtime::UPDATE.into());
         }
         if !succeeded(result) || !inner.created() {
-            return Err(feature_creation_error(result));
+            return Err(unlock::not_taken().map_or_else(|| feature_creation_error(result), str::to_owned));
         }
         let memory = features::Held::new(CardFeature::Neural, model.saturating_add(surface));
         let feature = Feature { inner: Arc::new(inner), fresh: true, memory };

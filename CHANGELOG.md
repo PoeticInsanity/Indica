@@ -29,6 +29,13 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** When the game uses its asynchronous compute queue, the log says how many lists it sends
   there per frame, how long they run on the card and how much of that time the graphics queue works too
   (`COROQ_GPU_TIMING=0`: no line).
+- **Upscaling and frame generation:** DLSS 5 on RTX 40 cards, experimental, off by default and unofficial: NVIDIA only
+  offers it on RTX 50 so far. NVIDIA's signed file and the driver are not changed. Once the file is checked by size,
+  SHA-256 and signature, the engine opens it to the card in its own memory, and the driver's own compiler makes the
+  model's kernels for the card at each start, on a few threads beside the loading. A file that is not the one Coroq
+  ships is left alone, and where NVIDIA's own copy accepts the card, that one runs and nothing is unlocked. Turned on
+  while playing, it starts at the next launch. F10 says why when it cannot run. RTX 20 and 30 stay without it: they do
+  not compute in FP8, the format of the model (`COROQ_DLSS_NR_RTX40=0`: RTX 50 only).
 - **Engine and performance:** The measure of the card's work (`COROQ_GPU_PROFILE`) also gives it by the title's phase
   and by family of passes, with the draws, dispatches and waiting barriers of each, the title's copies, clears and
   resolves and the layer's clamps of indirect records apart, and the time between two lists. A third way,

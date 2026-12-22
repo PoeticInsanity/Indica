@@ -12,6 +12,7 @@ mod quiet;
 mod room;
 mod runtime;
 mod timing;
+mod unlock;
 
 pub use choices::{Choices, Mode, Tuning};
 
@@ -34,12 +35,12 @@ use windows::core::Interface;
 use crate::host::{Host, transition};
 use crate::memory::card_budget::features::{self, Feature as CardFeature};
 use crate::presentation::framegen::dlssfg::NrInputs;
-use crate::presentation::framegen::offer::{self, Tier};
 use crate::presentation::upscale::dlss::{self, Map, succeeded};
 use crate::presentation::upscale::ngx_lock;
 use crate::textures::resource::HostTexture;
 use maker::{Order, Part, Piece};
 use room::{Lack, Short};
+use unlock::Way;
 
 const NGX_FEATURE_NEURAL_RENDERING: i32 = 18;
 const DLL_NAME: &str = "nvngx_dlssnr.dll";
@@ -146,8 +147,8 @@ fn start() {
             strength = choices.strength,
             tuning = ?choices.tuning,
             feature = feature_id(),
-            "DLSS 5 neural rendering (experimental): asked (COROQ_DLSS_NR); NVIDIA's signed model on an RTX 50 only, \
-             run on the finished picture before frame generation, with the upscaler's depth and motion vectors"
+            "DLSS 5 neural rendering (experimental): asked (COROQ_DLSS_NR); NVIDIA's signed model on an RTX 50, unlocked in \
+             memory on an RTX 40, run on the finished picture before frame generation, with the upscaler's depth and motion vectors"
         );
     });
 }
@@ -225,10 +226,6 @@ pub(crate) fn on() -> bool {
     wanted() && GIVEN_UP.get().is_none()
 }
 
-fn rtx50() -> bool {
-    offer::tier() == Tier::Rtx50
-}
-
 fn find_dll_dir(
     explicit: Option<&Path>,
     dlss_path: Option<&Path>,
@@ -269,11 +266,20 @@ pub(crate) fn ngx_dir(model: Option<&str>) -> Option<&'static PathBuf> {
     static DIR: OnceLock<Option<PathBuf>> = OnceLock::new();
     DIR.get_or_init(|| {
         let asked = wanted();
-        if !rtx50() {
-            if asked {
-                give_up("Requires a GeForce RTX 50 series card".to_owned());
+        let way = unlock::way();
+        match way {
+            Way::Native => {}
+            Way::Closed => {
+                if asked {
+                    give_up(unlock::closed_reason().to_owned());
+                }
+                return None;
             }
-            return None;
+            _ if on() => {}
+            _ => {
+                unlock::left_for_the_next_start();
+                return None;
+            }
         }
         let explicit = explicit_dir(std::env::var_os("COROQ_DLSS_NR_PATH"), std::env::var_os("COROQ_DLSS_NR_DIR"));
         let dlss_path = std::env::var("COROQ_DLSS_PATH").ok().map(PathBuf::from);
@@ -283,8 +289,11 @@ pub(crate) fn ngx_dir(model: Option<&str>) -> Option<&'static PathBuf> {
             return None;
         }
         match runtime::verify_copy(&found) {
-            Ok(Some(_)) => {
+            Ok(Some(_unchanged)) => {
                 tracing::info!(dir = %found.display(), "DLSS 5 neural rendering: model folder (signed by NVIDIA Corporation)");
+                if way != Way::Native {
+                    unlock::prepare(&found.join(DLL_NAME));
+                }
                 Some(found)
             }
             Ok(None) => None,
@@ -554,6 +563,11 @@ pub enum Standing {
     NoRoom,
     NotRead,
     NoGuides,
+    Preparing,
+    NextStart,
+    OtherFile,
+    OldDriver,
+    NotForDriver,
 }
 
 impl Standing {
@@ -567,6 +581,11 @@ impl Standing {
             Standing::NoRoom => "no_room",
             Standing::NotRead => "not_read",
             Standing::NoGuides => "no_guides",
+            Standing::Preparing => "preparing",
+            Standing::NextStart => "next_start",
+            Standing::OtherFile => "other_file",
+            Standing::OldDriver => "old_driver",
+            Standing::NotForDriver => "not_for_driver",
         }
     }
 }
@@ -592,7 +611,23 @@ fn standing_of(now: &Now) -> Standing {
 }
 
 pub fn standing() -> Standing {
-    latest(standing_of)
+    unlock::standing(latest(standing_of), GIVEN_UP.get().map(String::as_str))
+}
+
+pub fn unofficial() -> Option<bool> {
+    unlock::unofficial()
+}
+
+pub fn at_the_next_start() -> bool {
+    unlock::at_the_next_start()
+}
+
+pub fn open_to_rtx40() -> bool {
+    unlock::open_to_rtx40()
+}
+
+pub fn unlock_report() -> String {
+    unlock::report_line()
 }
 
 fn scale_name(scale: f32) -> String {

@@ -1405,6 +1405,7 @@ pub(crate) struct Layout {
     set_f32: usize,
     set_d3d12: usize,
     set_pointer: usize,
+    get_pointer: usize,
     get_u32: usize,
     get_i32: usize,
     get_f32: usize,
@@ -1418,6 +1419,7 @@ pub(crate) const LAYOUTS: [Layout; 2] = [
         set_f32: 6,
         set_d3d12: 1,
         set_pointer: 0,
+        get_pointer: 8,
         get_u32: 12,
         get_i32: 11,
         get_f32: 14,
@@ -1429,6 +1431,7 @@ pub(crate) const LAYOUTS: [Layout; 2] = [
         set_f32: 1,
         set_d3d12: 6,
         set_pointer: 7,
+        get_pointer: 15,
         get_u32: 11,
         get_i32: 12,
         get_f32: 9,
@@ -1492,6 +1495,10 @@ impl Map {
     pub(crate) fn get_u32(&self, name: &std::ffi::CStr) -> Option<u32> {
         self.get(self.layout.get_u32, name).map(|v| v as u32)
     }
+
+    pub(crate) fn get_pointer(&self, name: &std::ffi::CStr) -> Option<usize> {
+        self.get(self.layout.get_pointer, name).map(|v| v as usize).filter(|&v| v != 0)
+    }
 }
 
 pub(crate) struct Ngx {
@@ -1522,7 +1529,7 @@ fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(Some(0)).collect()
 }
 
-fn core_folders() -> Vec<String> {
+pub(crate) fn core_folders() -> Vec<String> {
     [
         (r"SYSTEM\CurrentControlSet\Services\nvlddmkm\Parameters\NGXCore", "NGXPath"),
         (r"SYSTEM\CurrentControlSet\Services\nvlddmkm\NGXCore", "NGXPath"),

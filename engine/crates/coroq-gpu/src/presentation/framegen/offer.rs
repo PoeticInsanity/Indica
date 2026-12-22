@@ -170,7 +170,7 @@ pub fn tier() -> Tier {
         let luid = crate::host::host().map(|host| {
             unsafe { host.device.GetAdapterLuid() }
         });
-        let tier = family_of(adapter(), luid);
+        let tier = family_of(adapter(), luid, crate::host::card_as::architecture());
         if adapter().is_some_and(|adapter| adapter.vendor == 0x10DE) {
             tracing::info!(tier = tier.word(), "frame generation: the card's family");
         }
@@ -180,13 +180,25 @@ pub fn tier() -> Tier {
 
 pub fn tier_before_device() -> Tier {
     let Some(luid) = crate::host::adapter::device_luid() else { return Tier::Unknown };
-    family_of(Adapter::at(luid).as_ref(), Some(luid))
+    family_of(Adapter::at(luid).as_ref(), Some(luid), crate::host::card_as::architecture())
 }
 
-fn family_of(adapter: Option<&Adapter>, luid: Option<windows::Win32::Foundation::LUID>) -> Tier {
+pub(crate) fn real_tier() -> Tier {
+    if crate::host::card_as::architecture().is_none() {
+        return tier();
+    }
+    let luid = crate::host::host().map(|host| unsafe { host.device.GetAdapterLuid() });
+    family_of(adapter(), luid, None)
+}
+
+fn family_of(
+    adapter: Option<&Adapter>,
+    luid: Option<windows::Win32::Foundation::LUID>,
+    simulated: Option<[u32; 2]>,
+) -> Tier {
     let Some(adapter) = adapter else { return Tier::Unknown };
     match adapter.vendor {
-        0x10DE => match crate::host::card_as::architecture()
+        0x10DE => match simulated
             .map_or_else(|| luid.ok_or_else(|| "no adapter".to_owned()).and_then(nvidia_architecture), Ok)
         {
             Ok(chip) => tier_of_chip(chip, &adapter.name),

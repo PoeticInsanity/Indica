@@ -27,6 +27,7 @@ pub fn report_failures() {
     report::add_section("stall watch", coroq_gpu::last_stall_report);
     report::add_section("xefg mfg", coroq_gpu::presentation::framegen::xefg_mfg::report_line);
     report::add_section("frame generation", coroq_gpu::presentation::framegen::report_line);
+    report::add_section("dlss 5 rtx 40", coroq_gpu::presentation::upscale::nr::unlock_report);
     report::add_section("driver background work", coroq_gpu::memory::commit::driver_background_report);
 }
 

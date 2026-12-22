@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use super::unlock::{self, Way};
 use super::{Duration, Host, Instant, Map, Once, OnceLock, succeeded};
 use crate::presentation::upscale::dlss::{CreateFeature, DestroyParams, EvaluateFeature, Ngx, ReleaseFeature, lock, ngx};
 use crate::presentation::upscale::ngx_lock::lock_to_make;
@@ -17,14 +18,13 @@ use windows::core::Interface;
 const RUNTIME: &str = "nvngx_dlssnr.dll";
 const SIGNER: &str = "NVIDIA Corporation";
 const INVALID: &str = "Invalid NVIDIA signature on nvngx_dlssnr.dll";
-const MISSING: &str = "NVIDIA's signed nvngx_dlssnr.dll was not found";
+pub(super) const MISSING: &str = "NVIDIA's signed nvngx_dlssnr.dll was not found";
 const NO_NGX: &str = "NVIDIA NGX is not ready: DLSS itself is not available";
 const NOT_LOCAL: &str = "Use absolute local NGX model folders without redirects";
 const UNVERIFIED: &str = "Cannot verify all local copies of nvngx_dlssnr.dll";
 const NOT_OFFERED: &str = "NGX did not offer DLSS 5. Check driver and runtime";
 const NOT_STARTED: &str = "NGX could not start DLSS 5. See the local log";
-const NOT_ON_CARD: &str = "NGX does not offer DLSS 5 on this card";
-const NOT_RTX50: &str = "Requires a GeForce RTX 50 series card";
+pub(super) const NOT_ON_CARD: &str = "NGX does not offer DLSS 5 on this card";
 
 pub(super) const UPDATE: &str = "Update the NVIDIA driver to 610.88 or newer";
 pub(super) const OUT_OF_DATE: u32 = 0xBAD0_000C;
@@ -342,6 +342,7 @@ struct Capabilities {
     available: Option<i32>,
     needs_driver: Option<i32>,
     init_result: Option<u32>,
+    callback: Option<usize>,
 }
 
 impl Capabilities {
@@ -413,6 +414,7 @@ impl Parameters {
                 .map
                 .get_i32(c"DLSSNR.FeatureInitResult")
                 .map(|v| v as u32),
+            callback: self.map.get_pointer(c"DLSSNRGetStatsCallback"),
         }
     }
 }
@@ -455,15 +457,21 @@ fn signed_copies<T>(
 }
 
 fn discover(adapter: &DXGI_ADAPTER_DESC1) -> Result<Selection, &'static str> {
+    look(adapter).inspect_err(|why| unlock::leave(why))
+}
+
+fn look(adapter: &DXGI_ADAPTER_DESC1) -> Result<Selection, &'static str> {
     let card = card(
         adapter.VendorId,
         on_wine(),
         &String::from_utf16_lossy(&adapter.Description),
     )
     .ok_or("Requires an eligible NVIDIA RTX GPU on native Windows")?;
-    if !super::rtx50() {
-        return Err(NOT_RTX50);
+    let way = unlock::way();
+    if way == Way::Closed {
+        return Err(unlock::closed_reason());
     }
+    let card = if way == Way::Native { card } else { Card::Legacy };
     let ngx = ngx().ok_or(NO_NGX)?;
     let exe = std::env::current_exe().map_err(|_| "Cannot locate the program folder")?;
     let program = exe.parent().ok_or("Cannot locate the program folder")?;
@@ -482,7 +490,7 @@ fn discover(adapter: &DXGI_ADAPTER_DESC1) -> Result<Selection, &'static str> {
         init_result = ?caps.init_result.map(|said| format!("{said:#x}")),
         "DLSS 5 neural rendering: signed copies of NVIDIA's model found and what NGX says of the feature"
     );
-    select(card, !copies.is_empty(), driver, caps)?;
+    unlock::settle(select(card, !copies.is_empty(), driver, caps), caps.callback)?;
     Ok(Selection {
         _signed: copies,
         ngx,
@@ -559,7 +567,9 @@ impl Feature {
             )
         };
         self.handle = handle as usize;
-        (result, began.elapsed())
+        let took = began.elapsed();
+        unlock::created();
+        (result, took)
     }
 
     pub(super) fn created(&self) -> bool {
@@ -949,13 +959,15 @@ mod tests {
             NOT_OFFERED,
             NOT_STARTED,
             NOT_ON_CARD,
-            NOT_RTX50,
             UPDATE,
             "Cannot identify the selected GPU",
             "Requires an eligible NVIDIA RTX GPU on native Windows",
             "Cannot locate the program folder",
             "NGX capability query failed",
-        ] {
+        ]
+        .into_iter()
+        .chain(unlock::REASONS)
+        {
             let status = super::super::failure_status(why);
             assert!(status.starts_with(why) && status.chars().count() <= 74, "{status}");
         }

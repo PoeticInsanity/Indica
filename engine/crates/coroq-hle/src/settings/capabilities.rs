@@ -330,6 +330,7 @@ fn neural_rendering() -> Value {
         "setting": r.asked,
         "mode": chosen.mode.word(),
         "running": r.active,
+        "unofficial": nr::unofficial(),
         "state": nr::standing().word(),
         "runtime": r.runtime,
         "scale": (r.scale * 100.0).round() as u32,
