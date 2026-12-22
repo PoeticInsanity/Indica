@@ -233,7 +233,12 @@ impl Pressure {
         (self.recovery, self.card, self.level) = (None, Strain::NEW, Strain::NEW);
     }
 
-    pub(super) fn afresh(&mut self, r: &Rules) {
+    pub(super) fn turned_off(&mut self, r: &Rules) {
+        self.afresh(r);
+        (self.pace, self.away) = (Pace::NEW, false);
+    }
+
+    fn afresh(&mut self, r: &Rules) {
         self.brief = 0;
         if let Some(slow) = self.recovery.as_mut().and_then(|recovery| recovery.slow.as_mut()) {
             *slow = (*slow).min(r.slow);
@@ -617,6 +622,8 @@ mod tests {
                 frame += 1;
             }
         }
+        p.turned_off(r);
+        assert_eq!(play(r, &mut p, &mut frame, 80.0, 100), None, "off and on again, it has no usual time yet");
         let (mut p, mut frame) = (Pressure::NEW, 0);
         assert_eq!(play(&AT_ONCE, &mut p, &mut frame, 4.1, 100), None);
         assert_eq!(play(&AT_ONCE, &mut p, &mut frame, 80.0, 100), None, "COROQ_DLSS_NR_RIDE_OUT=0: as before");
@@ -639,7 +646,7 @@ mod tests {
         assert_eq!(back(waiting(), large), u64::from(r.slow << MOST_DOUBLINGS));
         assert_eq!(back(waiting(), small), u64::from(r.slow), "a smaller size is chosen");
         let mut p = waiting();
-        p.afresh(r);
+        p.turned_off(r);
         assert_eq!(back(p, large), u64::from(r.slow), "it is turned off and on again");
         let mut quick = Pressure::NEW;
         quick.recovery = Some(Recovery::default());

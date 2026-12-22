@@ -1997,7 +1997,7 @@ fn release(state: &mut Option<State>) {
     s.collect();
     if s.reap() >= s.sent && s.making.is_none() {
         *state = None;
-        held(&pressure::PRESSURE).afresh(pressure::rules());
+        held(&pressure::PRESSURE).turned_off(pressure::rules());
         tracing::info!("DLSS 5 neural rendering: off; its feature and textures are released");
     }
 }
