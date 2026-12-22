@@ -95,9 +95,9 @@
   "agentsClientPrint": "需手动添加：复制其配置",
   "agentsClientsLoading": "正在查找 AI 工具…",
   "agentsInstallAsk": "将 {0} 连接到 Coroq？",
-  "agentsInstallAskBody": "Coroq 会把它的条目加入 {0}，并在旁边保留该文件的备份。",
+  "agentsInstallAskBody": "Coroq 会把它的条目加入 {0}，并在旁边保留该文件的备份",
   "agentsRemoveAsk": "断开 {0} 与 Coroq 的连接？",
-  "agentsRemoveAskBody": "Coroq 会从 {0} 中移除它的条目，并在旁边保留该文件的备份。",
+  "agentsRemoveAskBody": "Coroq 会从 {0} 中移除它的条目，并在旁边保留该文件的备份",
   "agentsInstalledToast": "{0} 已连接：重启它即可看到 Coroq",
   "agentsRemovedToast": "{0} 已断开",
   "agentsClientFailed": "{0}：未更改。{1}"

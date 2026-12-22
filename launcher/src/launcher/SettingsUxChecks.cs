@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -30,6 +31,16 @@ internal sealed partial class Shell {
     static void NeedFit(FrameworkElement part,string where,Action<bool,string> need) {
         var bad = Overflows(part).Concat(BrokenWords(part)).Distinct().ToList();
         need(bad.Count == 0,where + ": " + String.Join(" | ",bad.Take(5)));
+    }
+
+    static readonly Regex FullStop = new Regex(@"[.?!\u2026:\u3002\uFF1F\uFF01\uFF1A][\u00BB\u201D"")\uFF09]?$"), Shortened = new Regex(@"^\p{L}+\.$|\p{Nd}[\s\u00A0]\p{L}{1,4}\.$");
+    static bool WellStopped(string text) {
+        return text.Split('\n').Select(line => line.Trim()).Where(line => line.Length > 0).All(line => Several.IsMatch(line) ? FullStop.IsMatch(line)
+            : !line.EndsWith(".",StringComparison.Ordinal) && !line.EndsWith("\u3002",StringComparison.Ordinal) || Shortened.IsMatch(line));
+    }
+    static void NeedStops(FrameworkElement part,string where,Action<bool,string> need) {
+        var bad = LogicalTexts(part).Where(t => !WellStopped(t)).Distinct().ToList();
+        need(bad.Count == 0,where + ": one sentence has no period, several have one each: " + String.Join(" | ",bad.Take(5)));
     }
 
     internal static void SettingsUxChecks(string home) {
@@ -85,8 +96,19 @@ internal sealed partial class Shell {
                     need(shell.lastPageFailure == null,code + ": " + name + " laid out");
                     NeedFit(shell.sectionHost,code + ": " + name + " at 960 x 620",need);
                     NeedFit(shell.settingsTabs,code + ": the list of pages at 960 x 620",need);
+                    NeedStops(shell.sectionHost,code + ": " + name,need);
                     pages++;
                 }
+                shell.section = "updates";
+                foreach (string state in new[]{ "waiting","downloading","login","closed" }) {
+                    shell.demoFeed = shell.DemoFeedOf(state); shell.LayPage(new Size(960,620));
+                    NeedFit(shell.sectionHost,code + ": updates, " + state + ", at 960 x 620",need);
+                    NeedStops(shell.sectionHost,code + ": updates, " + state,need);
+                }
+                shell.demoFeed = null;
+                foreach (string key in new[]{ "updateBusy","updateAnnouncedHint","rollbackAskBody","rollbackBusy","rollbackVerified","rollbackDoneBody","storageBusy","chooseDestination","confirmData","confirmDriverCache",
+                    "nvApplied","nvRemoved","nvKept","nvUnavailable","nvElsewhere","defenderRefused","defenderFailed","pathNotCopied","agentsInstallAskBody","agentsRemoveAskBody","agentsInstalledToast" })
+                    need(WellStopped(shell.locale.Strings[key]),code + ": one sentence has no period, several have one each: " + shell.locale.Strings[key]);
                 shell.section = "general"; shell.LayPage(new Size(1280,800));
                 foreach (string key in new[]{ "reduceMotion","nvHeap","saveCopy","updateChannel","mipTiming","agentsShots","aboutEngine" }) {
                     if (key == "agentsShots" && !shell.AgentsOffered) continue;

@@ -91,6 +91,7 @@ internal sealed partial class Shell {
                 need(LogicalAll<TextBox>(shell.overlay).Count() == (problem ? 1 : 0),where + ": a field for the player's words");
                 need(LogicalAll<Button>(shell.overlay).Count(b => b.Style == shell.S("Primary")) == 1,where + ": one main button");
                 NeedFit(shell.overlay,where,need);
+                NeedStops(shell.overlay,where,need);
                 var fold = LogicalAll<ToggleButton>(shell.overlay).Single(b => NameOf(b) == shell.T("reportPreview"));
                 fold.IsChecked = true; Push(fold);
                 var shown = LogicalAll<TextBox>(shell.overlay).Single(b => NameOf(b) == shell.T("reportPreview"));
@@ -124,6 +125,7 @@ internal sealed partial class Shell {
                         shell.LayPage(size);
                         need(shell.lastPageFailure == null,code + ": " + name + " drawn");
                         NeedFit(shell.stage,code + ": " + name + " at " + size.Width + " x " + size.Height,need);
+                        if (name == "help") NeedStops(shell.stage,code + ": " + name,need);
                     }
                 }
                 shell.page = "help"; shell.RenderPage(false);

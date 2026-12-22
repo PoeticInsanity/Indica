@@ -37,7 +37,7 @@ internal sealed partial class Shell {
         return checks.Where(c => c.State == CheckState.Fail).Concat(checks.Where(c => c.State == CheckState.Warn)).ToList();
     }
     RowView CheckEntry(Panel list,HardwareCheck c,GameEntry g) {
-        string word = FixWord(c), said = c.Value + (String.IsNullOrEmpty(c.Advice) ? "" : "\n" + c.Advice);
+        string word = FixWord(c), said = c.Value + (String.IsNullOrEmpty(c.Advice) ? "" : "\n" + Phrase(c.Advice));
         Button fix = null;
         if (word != null) {
             fix = RowButton(word,delegate { FixCheck(c,g); });

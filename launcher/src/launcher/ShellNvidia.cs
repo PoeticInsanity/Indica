@@ -221,7 +221,7 @@ internal sealed partial class Shell {
             NvGlobalNoted(run);
             Persist();
             done = run.Code == 0 && NvReport.LineOf(run.Output,NvReport.GlobalActionWord) != "failed";
-            nvGlobalStatus = done ? T("nvGlobalNow",NvGlobalShown(nvGlobal)) : run.Code == 3 ? T("nvGlobalDeclined") : run.Code == 2 ? T("nvUnavailable")
+            nvGlobalStatus = done ? T("nvGlobalNow",NvGlobalShown(nvGlobal)) : run.Code == 3 ? Phrase(T("nvGlobalDeclined")) : run.Code == 2 ? T("nvUnavailable")
                 : T("nvGlobalFailed",run.Output);
         },delegate {
             if (run != null) Toast(T("nvGlobalCache"),nvGlobalStatus,done ? "success" : "error");

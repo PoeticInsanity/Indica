@@ -110,6 +110,9 @@ internal sealed partial class Shell {
     static readonly Regex ModelNumber = new Regex(@"(?<=\b\p{Lu}[\p{L}\p{Nd}]*) (?=\p{Nd})|(?<=\bSeries) (?=[XS]\b)"),
         NumberUnit = new Regex(@"(?<=\p{Nd}) (?=(?:[KMGT][Bo]|[\u041A\u041C\u0413\u0422]\u0411|Hz|\u0413\u0446|fps|FPS|ips|ms|\u043C\u0441|s|\u0441|min|h|%)(?![\p{L}\p{Nd}]))");
     internal static string Tied(string text) { return String.IsNullOrEmpty(text) ? text : NumberUnit.Replace(ModelNumber.Replace(text,"\u00A0"),"\u00A0"); }
+    static readonly Regex Several = new Regex(@"(?<!^\p{Nd}{1,2})[.?!\u2026][\u00BB\u201D"")]?\s+(?!(?:Jan|Feb|M\u00E4rz|Apr|Mai|Jun|Jul|Aug|Sept?|Okt|Nov|Dez)\b|\p{Nd}{4}\b)(?=[\p{Lu}\p{Nd}\u00BF\u00A1\u00AB\u201E\u201C])"
+        + @"|[\u3002\uFF1F\uFF01](?=.)|\n",RegexOptions.Multiline);
+    internal static string Phrase(string text) { return String.IsNullOrEmpty(text) || Several.IsMatch(text) ? text : text.TrimEnd('.','\u3002'); }
     internal static string Unbroken(string path) { return path.Replace(":\\",":\u2060\\").Replace(' ','\u00A0'); }
     string Listed(IEnumerable<string> parts) { return String.Join(locale.Code == "zh-CN" ? "\u3001" : ", ",parts); }
 

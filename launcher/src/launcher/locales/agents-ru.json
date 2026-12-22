@@ -98,7 +98,7 @@
   "agentsInstallAskBody": "Coroq добавит свою запись в {0}. Рядом сохранится копия файла.",
   "agentsRemoveAsk": "Отключить {0} от Coroq?",
   "agentsRemoveAskBody": "Coroq уберёт свою запись из {0}. Рядом сохранится копия файла.",
-  "agentsInstalledToast": "{0}: подключено. Перезапустите, чтобы увидеть Coroq",
+  "agentsInstalledToast": "{0}: подключено. Перезапустите, чтобы увидеть Coroq.",
   "agentsRemovedToast": "{0}: отключено",
   "agentsClientFailed": "{0}: без изменений. {1}"
 }
