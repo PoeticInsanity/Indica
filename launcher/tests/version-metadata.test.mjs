@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 const repo = fileURLToPath(new URL('../../', import.meta.url))
 const read = path => readFileSync(new URL(path, `file:///${repo.replace(/\\/g, '/')}/`), 'utf8')
 
-const version = '0.2.0-exp.3'
+const version = '0.2.0-exp.4'
 
 test('experimental candidate version metadata agrees across frontend, Tauri, Rust and runtime', () => {
   assert.equal(JSON.parse(read('launcher/package.json')).version, version)

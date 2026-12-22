@@ -254,28 +254,30 @@ test('a new over-budget edit offers a second trim and Undo restores only that tr
   assert.deepEqual(app.values, before)
 })
 
-test('changing console after a Pro trim discards all Pro detail Undo fields', async () => {
+test('changing console or profile after a trimmed Ultra candidate drops the trim Undo', async () => {
   for (const recommended of [true, false]) {
     const app = fixture()
     app.values = {}
     app.config = config({ resolution: '2560x1440' })
     app.applyConsoleProfile('ps5-pro')
     app.applyGraphicsPreset('quality')
-    app.handleFitAction('trim-fit')
     assert.equal(app.activeConsoleProfile(), 'series-x')
+    app.handleFitAction('trim-fit')
     assert.match(app.renderFitHint(), /undo-fit/)
+    assert.notEqual(app.currentFit().verdict, 'over')
     if (recommended) {
       app.tab = 'System'
       app.setupResults = {}
       app.renderPane = () => {}
       assert.equal(await app.applySetupFix('preset'), true)
-    } else app.config.launch.console = 'series-s'
-    assert.equal(app.activeConsoleProfile(), 'series-s')
+    } else {
+      app.applyConsoleProfile(app.config.launch.console === 'series-s' ? 'series-x' : 'series-s')
+    }
     assert.doesNotMatch(app.renderFitHint(), /undo-fit/)
     const writes = app.writes.length
     app.handleFitAction('undo-fit')
     assert.equal(app.writes.length, writes)
-    assert.equal(app.settingValue('bvh_quality'), 'default')
+    assert.equal(app.activeConsoleProfile(), app.config.launch.console === 'series-x' ? 'series-x' : 'series-s')
   }
 })
 
@@ -572,7 +574,7 @@ test('tier Undo skips manual draw, LOD, crowd and traffic edits, including pendi
   app.pendingSettingWrites.draw_scale = '80%'
   assert.match(app.renderFitHint(), /undo-fit/)
   app.handleFitAction('undo-fit')
-  assert.equal(app.activeConsoleProfile(), 'ps5-pro')
+  assert.equal(app.activeConsoleProfile(), 'series-x')
   assert.equal(app.values.texture_detail, 'full')
   assert.equal(app.values.upscaler_mode, 'quality')
   assert.equal(app.writes.at(-1).draw_scale, '80%')
@@ -590,39 +592,39 @@ test('Undo disappears after all actual trim changes are replaced, even if the ti
   const original = { ...app.values }
   app.handleFitAction('trim-fit')
   assert.match(app.renderFitHint(), /undo-fit/)
+  const trimmedConsole = app.config.launch.console
   app.values = original
+  app.config.launch.console = trimmedConsole === 'series-x' ? 'series-s' : 'series-x'
   assert.doesNotMatch(app.renderFitHint(), /undo-fit/)
+  const writes = app.writes.length
   app.handleFitAction('undo-fit')
-  assert.equal(app.writes.length, 2)
+  assert.equal(app.writes.length, writes)
 })
 
-test('Trim simulates whole profile and tier steps and restores both with one Undo', () => {
-  for (const [gb, resolution, profile, tier] of [
-    [9, 'default', 'series-x', 'quality'],
-    [8, 'default', 'series-s', 'quality'],
-    [8, '3840x2160', 'series-s', 'max-fps'],
-  ]) {
+test('Trim reduces an Ultra recipe to Custom or a lower preset and restores Ultra with one Undo', () => {
+  for (const [gb, resolution] of [[9, 'default'], [8, 'default'], [8, '3840x2160']]) {
     const app = fixture()
     app.values = {}
     app.config = config({ resolution, useMfgUnlocker: false })
     app.hardware = { ...ampere, vramBytes: 12 * 2 ** 30 }
     app.applyConsoleProfile('ps5-pro')
     app.applyGraphicsPreset('quality')
+    const beforeValues = structuredClone(app.values)
+    const beforeConsole = app.config.launch.console
     app.hardware = { ...ampere, vramBytes: gb * 2 ** 30 }
     assert.equal(app.currentFit().verdict, 'over')
     app.handleFitAction('trim-fit')
-    assert.equal(app.activeConsoleProfile(), profile)
-    assert.equal(app.graphicsPresets().find(app.matchesPreset).id, tier)
-    assert.equal(app.writes.length, 3)
     assert.notEqual(app.currentFit().verdict, 'over')
-    assert.equal(app.config.launch.resolution, resolution)
-    assert.equal(app.values.frame_generation, '2x')
-    assert.equal(app.presetHistory()?.undo, undefined)
+    assert.notEqual(app.graphicsPresets().find(app.matchesPreset)?.id, 'quality', 'the changed recipe must not still present as Ultra')
     assert.match(app.renderFitHint(), /Graphics settings trimmed\..*undo-fit/s)
+    assert.equal(app.config.launch.resolution, resolution)
+    assert.equal(app.graphicsPresets().find(app.matchesPreset)?.id === 'quality', false)
     app.handleFitAction('undo-fit')
     assert.doesNotMatch(app.renderFitHint(), /undo-fit/)
-    assert.equal(app.activeConsoleProfile(), 'ps5-pro')
-    assert.equal(app.graphicsPresets().find(app.matchesPreset).id, 'quality')
-    assert.equal(app.values.tree_tessellation_enabled, 'off')
+    assert.equal(app.activeConsoleProfile(), 'series-x')
+    assert.equal(app.config.launch.console, beforeConsole)
+    assert.equal(app.graphicsPresets().find(app.matchesPreset)?.id, 'quality')
+    assert.deepEqual(app.values, beforeValues)
+    assert.equal(app.settingValue('tree_tessellation_enabled'), 'off')
   }
 })

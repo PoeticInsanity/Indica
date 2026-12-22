@@ -160,6 +160,24 @@ export interface RuntimeStatus {
   mismatch: CoreMismatch | null
 }
 
+export interface FeaturePolicyInfo {
+  id: string
+  version: number
+  buildVersion: string
+  rawReflections: boolean
+  lightDenoiser: boolean
+  rawSun: boolean
+  cpuPlacementOverrides: boolean
+  titlePriorityOverrides: boolean
+  translatorThreadOverrides: boolean
+  rawReflectionsReason: string
+  lightDenoiserReason: string
+  rawSunReason: string
+  cpuPlacementReason: string
+  titlePriorityReason: string
+  translatorThreadsReason: string
+}
+
 export interface Bootstrap {
   platform: PlatformFacts
   startupStatus: import('./api/diagnostics').DiagnosticStatus | null
@@ -172,6 +190,7 @@ export interface Bootstrap {
   singleKeyActions: string[]
   definitions: Definition[]
   notice: string | null
+  featurePolicy?: FeaturePolicyInfo
 }
 
 export interface UpdateInfo {

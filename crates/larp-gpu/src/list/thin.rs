@@ -3098,13 +3098,32 @@ thread_local! {
     static SUBMIT_SPIN: std::cell::RefCell<Option<Spin>> = const { std::cell::RefCell::new(None) };
 }
 
+fn fast_cores_from(asked: Option<&str>, available: bool) -> bool {
+    available
+        && matches!(
+            asked.map(str::trim),
+            Some("1" | "fast" | "pcores" | "FAST" | "PCORES")
+        )
+}
+
+fn threads_override_from(asked: Option<&str>, available: bool) -> Option<usize> {
+    available.then(|| asked.and_then(|s| s.trim().parse().ok())).flatten()
+}
+
 fn fast_cores_enabled() -> bool {
     static ENABLED: OnceLock<bool> = OnceLock::new();
     *ENABLED.get_or_init(|| {
-        matches!(
-            std::env::var("LARP_THIN_CORES").ok().as_deref().map(str::trim),
-            Some("1" | "fast" | "pcores" | "FAST" | "PCORES")
-        )
+        let asked = std::env::var("LARP_THIN_CORES").ok();
+        if !crate::feature_policy::CPU_PLACEMENT_OVERRIDES_AVAILABLE
+            && asked.as_deref().is_some_and(|v| !v.trim().is_empty())
+        {
+            tracing::warn!(
+                policy = crate::feature_policy::POLICY_ID,
+                "LARP_THIN_CORES ignored; {}",
+                crate::feature_policy::CPU_PLACEMENT_REASON
+            );
+        }
+        fast_cores_from(asked.as_deref(), crate::feature_policy::CPU_PLACEMENT_OVERRIDES_AVAILABLE)
     })
 }
 
@@ -3138,7 +3157,16 @@ fn threads_for(logical: usize, physical: usize, explicit: Option<usize>, cap_16t
 fn threads() -> usize {
     static COUNT: OnceLock<usize> = OnceLock::new();
     *COUNT.get_or_init(|| {
-        let explicit = std::env::var("LARP_THIN_THREADS").ok().and_then(|s| s.trim().parse().ok());
+        let asked = std::env::var("LARP_THIN_THREADS").ok();
+        let available = crate::feature_policy::TRANSLATOR_THREAD_OVERRIDES_AVAILABLE;
+        if !available && asked.as_deref().is_some_and(|s| !s.trim().is_empty()) {
+            tracing::warn!(
+                policy = crate::feature_policy::POLICY_ID,
+                "LARP_THIN_THREADS ignored; {}",
+                crate::feature_policy::TRANSLATOR_THREADS_REASON
+            );
+        }
+        let explicit = threads_override_from(asked.as_deref(), available);
         threads_for(translator_logical(), STREAM_TOPOLOGY.get().map_or(0, |t| t.0), explicit, cap_16t())
     })
 }
@@ -5451,6 +5479,22 @@ const MINE: [(usize, *const ()); 56] = [
 #[cfg(test)]
 mod scheduler_tests {
     use super::*;
+
+    #[test]
+    fn exp4_policy_ignores_scheduling_override_helpers() {
+        if !crate::feature_policy::CPU_PLACEMENT_OVERRIDES_AVAILABLE {
+            for asked in [Some("fast"), Some("1"), Some("pcores"), None] {
+                assert!(!fast_cores_from(asked, false), "{asked:?}");
+            }
+        }
+        if !crate::feature_policy::TRANSLATOR_THREAD_OVERRIDES_AVAILABLE {
+            for asked in [Some("4"), Some("6"), Some("8"), None] {
+                assert_eq!(threads_override_from(asked, false), None, "{asked:?}");
+            }
+        }
+        assert!(fast_cores_from(Some("fast"), true));
+        assert_eq!(threads_override_from(Some("6"), true), Some(6));
+    }
 
     #[test]
     fn normal_unthrottled_changes_only_priority() {

@@ -148,16 +148,23 @@ const RAW: Tune = Tune {
 
 const NAMES: [&str; 5] = ["off", "crisp", "max", "raw", "auto"];
 
-/// Parses `LARP_RT_ULTRA`: 0 off (default when unset), 1 crisp, 2 max, 3 raw/rr, 4 auto (Crisp).
+/// Parses `LARP_RT_ULTRA`: 0 off (default when unset), 1 crisp, 2 max, 4 auto (Crisp).
+/// The raw/rr tuning is unavailable in 0.2.0-exp.4 and resolves to off (Stock).
 pub(crate) fn parse_mode(value: Option<&str>) -> u32 {
     match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
         None | Some("") | Some("off" | "0" | "false" | "stock" | "keep") => 0,
         Some("auto") => 4,
         Some("crisp") => 1,
         Some("max") => 2,
-        Some("raw" | "rr") => 3,
+        Some("raw" | "rr") => {
+            tracing::warn!(
+                policy = larp_core::feature_policy::POLICY_ID,
+                "LARP_RT_ULTRA raw/rr tuning is unavailable in this build; using Stock"
+            );
+            0
+        }
         Some(other) => {
-            tracing::warn!("LARP_RT_ULTRA={other}: expected auto, crisp, max, raw, rr, stock, keep, or off; leaving off");
+            tracing::warn!("LARP_RT_ULTRA={other}: expected auto, crisp, max, stock, keep, or off; leaving off");
             0
         }
     }
@@ -186,16 +193,23 @@ enum RrDenoiser {
 }
 
 fn parse_rr_denoiser(value: Option<&str>) -> RrDenoiser {
-    match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
-        // Light stays reserved/inactive in this integration; only Raw is active.
-        Some("raw") => RrDenoiser::Raw,
-        _ => RrDenoiser::Stock,
-    }
+    let _ = value;
+    // Raw and Light are unavailable in 0.2.0-exp.4; every request resolves to Stock.
+    RrDenoiser::Stock
 }
 
 fn rr_denoiser() -> RrDenoiser {
     static ASKED: OnceLock<RrDenoiser> = OnceLock::new();
-    *ASKED.get_or_init(|| parse_rr_denoiser(std::env::var("LARP_RR_DENOISER").ok().as_deref()))
+    *ASKED.get_or_init(|| {
+        let raw = std::env::var("LARP_RR_DENOISER").ok();
+        if raw.as_deref().is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "raw" | "light")) {
+            tracing::warn!(
+                policy = larp_core::feature_policy::POLICY_ID,
+                "LARP_RR_DENOISER request ignored; using Stock"
+            );
+        }
+        parse_rr_denoiser(raw.as_deref())
+    })
 }
 
 /// Resolves the per-frame native denoiser tuning:
@@ -216,7 +230,8 @@ fn effective_tune(
     }
     match rr {
         RrDenoiser::Stock => None,
-        RrDenoiser::Raw => Some((3, RAW)),
+        RrDenoiser::Raw if larp_core::feature_policy::RAW_REFLECTIONS_AVAILABLE => Some((3, RAW)),
+        RrDenoiser::Raw => None,
     }
 }
 
@@ -826,8 +841,8 @@ mod tests {
         assert_eq!(parse_mode(Some("crisp")), 1);
         assert_eq!(parse_mode(Some("max")), 2);
         assert_eq!(tune_for_mode(2), (2, MAX));
-        assert_eq!(parse_mode(Some("raw")), 3);
-        assert_eq!(parse_mode(Some("rr")), 3);
+        assert_eq!(parse_mode(Some("raw")), 0);
+        assert_eq!(parse_mode(Some("rr")), 0);
         assert_eq!(tune_for_mode(3), (3, RAW));
     }
 
@@ -856,14 +871,14 @@ mod tests {
         assert_eq!(parse_rr_denoiser(None), RrDenoiser::Stock);
         assert_eq!(parse_rr_denoiser(Some("")), RrDenoiser::Stock);
         assert_eq!(parse_rr_denoiser(Some(" Light ")), RrDenoiser::Stock);
-        assert_eq!(parse_rr_denoiser(Some("RAW")), RrDenoiser::Raw);
+        assert_eq!(parse_rr_denoiser(Some("RAW")), RrDenoiser::Stock);
         assert_eq!(parse_rr_denoiser(Some("other")), RrDenoiser::Stock);
     }
 
     #[test]
     fn rr_denoiser_tuning_requires_rr_and_restores_stock() {
         assert!(effective_tune(0, false, RrDenoiser::Stock, true).is_none());
-        assert_eq!(effective_tune(0, false, RrDenoiser::Raw, true), Some((3, RAW)));
+        assert_eq!(effective_tune(0, false, RrDenoiser::Raw, true), None);
         // An explicit LARP_RT_ULTRA value always wins, even with RR out of the picture.
         assert_eq!(effective_tune(2, true, RrDenoiser::Stock, false), Some((2, MAX)));
         assert!(effective_tune(0, true, RrDenoiser::Raw, true).is_none());

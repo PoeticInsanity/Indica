@@ -80,13 +80,23 @@ pub(crate) fn parse_probe_mode(value: Option<&str>) -> ProbeMode {
 /// The reflection probe asked for at boot by `LARP_RR_RAW_PROBE`.
 pub fn probe_mode() -> ProbeMode {
     static MODE: OnceLock<ProbeMode> = OnceLock::new();
-    *MODE.get_or_init(|| parse_probe_mode(std::env::var("LARP_RR_RAW_PROBE").ok().as_deref()))
+    *MODE.get_or_init(|| {
+        if !larp_core::feature_policy::RAW_REFLECTIONS_AVAILABLE {
+            return ProbeMode::Off;
+        }
+        parse_probe_mode(std::env::var("LARP_RR_RAW_PROBE").ok().as_deref())
+    })
 }
 
 /// The raw reflection title mode asked for at boot by `LARP_RR_RAW_TITLE`.
 pub fn title_mode() -> TitleMode {
     static MODE: OnceLock<TitleMode> = OnceLock::new();
-    *MODE.get_or_init(|| parse_title_mode(std::env::var("LARP_RR_RAW_TITLE").ok().as_deref()))
+    *MODE.get_or_init(|| {
+        if !larp_core::feature_policy::RAW_REFLECTIONS_AVAILABLE {
+            return TitleMode::Off;
+        }
+        parse_title_mode(std::env::var("LARP_RR_RAW_TITLE").ok().as_deref())
+    })
 }
 
 pub(crate) fn boot_mode(
@@ -856,6 +866,9 @@ pub fn arm_at_boot(base: usize, reset_hooked: bool) -> Result<(), String> {
 /// explicit `LARP_RR_RAW_TITLE` defaults to Hooks on Indica, so a refused raw
 /// frame returns to Stock without losing the title's session state.
 pub(crate) fn boot_title(requested: bool, env: Option<&str>) -> TitleMode {
+    if !larp_core::feature_policy::RAW_REFLECTIONS_AVAILABLE {
+        return TitleMode::Off;
+    }
     match env.map(str::trim) {
         None | Some("") if requested => TitleMode::Hooks,
         _ => parse_title_mode(env),
@@ -863,6 +876,19 @@ pub(crate) fn boot_title(requested: bool, env: Option<&str>) -> TitleMode {
 }
 
 fn asked_at_boot() -> Asked {
+    if !larp_core::feature_policy::RAW_REFLECTIONS_AVAILABLE {
+        static NOTED: OnceLock<()> = OnceLock::new();
+        let requested = larp_gpu::rrraw::requested();
+        let env = std::env::var("LARP_RR_RAW_TITLE").ok();
+        if (requested || env.as_deref().is_some_and(|v| !v.trim().is_empty())) && NOTED.set(()).is_ok() {
+            tracing::warn!(
+                policy = larp_core::feature_policy::POLICY_ID,
+                "{}",
+                larp_core::feature_policy::RAW_REFLECTIONS_REASON
+            );
+        }
+        return Asked { title: TitleMode::Off, requested: false, probe: ProbeMode::Off };
+    }
     let requested = larp_gpu::rrraw::requested();
     let env = std::env::var("LARP_RR_RAW_TITLE").ok();
     Asked { title: boot_title(requested, env.as_deref()), requested, probe: probe_mode() }
@@ -1113,6 +1139,17 @@ mod tests {
     }
 
     #[test]
+    fn exp4_policy_blocks_raw_title_modes() {
+        if !larp_core::feature_policy::RAW_REFLECTIONS_AVAILABLE {
+            assert_eq!(boot_title(true, None), TitleMode::Off);
+            assert_eq!(boot_title(true, Some("hooks")), TitleMode::Off);
+            assert_eq!(boot_title(false, Some("hooks")), TitleMode::Off);
+            assert_eq!(title_mode(), TitleMode::Off);
+            assert_eq!(probe_mode(), ProbeMode::Off);
+        }
+    }
+
+    #[test]
     fn indica_hooks_default_when_raw_title_mode_is_unset() {
         // The parser itself keeps the stock default off; asked_at_boot turns
         // a requested raw boot without an explicit title mode into Hooks.
@@ -1249,6 +1286,15 @@ mod tests {
 
     #[test]
     fn requested_raw_boot_defaults_to_hooks_only_when_title_env_is_unset() {
+        if !larp_core::feature_policy::RAW_REFLECTIONS_AVAILABLE {
+            // 0.2.0-exp.4 blocks Raw before boot title selection.
+            for requested in [false, true] {
+                for env in [None, Some(""), Some("  "), Some("off"), Some("0"), Some("beer"), Some("hooks"), Some("invalid")] {
+                    assert_eq!(boot_title(requested, env), TitleMode::Off, "{requested} {env:?}");
+                }
+            }
+            return;
+        }
         assert_eq!(boot_title(false, None), TitleMode::Off);
         assert_eq!(boot_title(true, None), TitleMode::Hooks);
         assert_eq!(boot_title(true, Some("")), TitleMode::Hooks);

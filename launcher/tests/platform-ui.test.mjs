@@ -7,7 +7,7 @@ import { t } from '../src/i18n.ts'
 import { runtimePlan } from '../src/runtimePlan.ts'
 
 const names = [
-  'tx', 'esc', 'larpRootDir', 'openRuntimeFolder', 'updateMenu', 'checkForUpdates', 'showPreviousVersions',
+  'tx', 'esc', 'larpRootDir', 'openRuntimeFolder', 'updateMenu', 'checkForUpdates', 'showReleases',
   'installUpdate', 'runRunnerAction', 'runnerBlocked', 'editRunner', 'commitRunner', 'restoreRunnerField',
   'requiredSetupFailure', 'syncRunnerControls', 'firstRunReady', 'launchProcess', 'changedSettings', 'resetOverrides',
   'resetSetting', 'resetActiveSettingsTab', 'refreshPcChecks', 'saveConfig', 'settingValue', 'reviewLauncherImport',
@@ -67,10 +67,11 @@ test('Indica About menu keeps custom credits and offers only signed update check
   assert.match(manualMenu, /Poetic Insanity's launcher/)
   assert.match(manualMenu, /Built on patched VODKA v0\.9\.0-rc\.4/)
   assert.match(manualMenu, /Indica updates are signed and verified/)
-  assert.doesNotMatch(manualMenu, /check-update|previous-versions|install-update|Open releases/)
+  assert.doesNotMatch(manualMenu, /check-update|show-releases|install-update|Open releases|All releases/)
   s.boot.platform.updateMode = 'automatic'
   const menu = s.updateMenu()
   assert.match(menu, /data-action="check-update"/)
+  assert.match(menu, /data-action="show-releases"[^>]*>.*All releases/s)
   assert.match(menu, /id="menu-update"/)
   assert.doesNotMatch(menu, /previous-versions|install-update|Open releases|0\.8\.1 engine/)
   const catalog = [{ id: 'agility' }, { id: 'sdl' }]

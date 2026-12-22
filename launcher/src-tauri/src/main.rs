@@ -1,5 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[path = "../../../crates/larp-core/src/feature_policy.rs"]
+mod feature_policy;
+
 mod benchmark;
 mod bindings;
 mod budget;
@@ -123,6 +126,47 @@ fn reply<T>(result: Result<T>) -> Reply<T> {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+struct FeaturePolicyInfo {
+    id: &'static str,
+    version: u32,
+    build_version: &'static str,
+    raw_reflections: bool,
+    light_denoiser: bool,
+    raw_sun: bool,
+    cpu_placement_overrides: bool,
+    title_priority_overrides: bool,
+    translator_thread_overrides: bool,
+    raw_reflections_reason: &'static str,
+    light_denoiser_reason: &'static str,
+    raw_sun_reason: &'static str,
+    cpu_placement_reason: &'static str,
+    title_priority_reason: &'static str,
+    translator_threads_reason: &'static str,
+}
+
+fn feature_policy_info() -> FeaturePolicyInfo {
+    use feature_policy as p;
+    FeaturePolicyInfo {
+        id: p::POLICY_ID,
+        version: p::POLICY_VERSION,
+        build_version: p::BUILD_VERSION,
+        raw_reflections: p::RAW_REFLECTIONS_AVAILABLE,
+        light_denoiser: p::LIGHT_DENOISER_AVAILABLE,
+        raw_sun: p::RAW_SUN_AVAILABLE,
+        cpu_placement_overrides: p::CPU_PLACEMENT_OVERRIDES_AVAILABLE,
+        title_priority_overrides: p::TITLE_PRIORITY_OVERRIDES_AVAILABLE,
+        translator_thread_overrides: p::TRANSLATOR_THREAD_OVERRIDES_AVAILABLE,
+        raw_reflections_reason: p::RAW_REFLECTIONS_REASON,
+        light_denoiser_reason: p::LIGHT_DENOISER_REASON,
+        raw_sun_reason: p::RAW_SUN_REASON,
+        cpu_placement_reason: p::CPU_PLACEMENT_REASON,
+        title_priority_reason: p::TITLE_PRIORITY_REASON,
+        translator_threads_reason: p::TRANSLATOR_THREADS_REASON,
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct Bootstrap {
     platform: platform::Capabilities,
     first_run: bool,
@@ -135,6 +179,7 @@ struct Bootstrap {
     definitions: Vec<settings::Definition>,
     notice: Option<String>,
     startup_status: Option<serde_json::Value>,
+    feature_policy: FeaturePolicyInfo,
 }
 
 #[tauri::command]
@@ -178,6 +223,7 @@ fn load_when_available(state: &Launcher, waiting: impl FnOnce()) -> Reply<Bootst
         definitions: settings::definitions(),
         notice,
         startup_status: state.session.lock().unwrap().take_status(),
+        feature_policy: feature_policy_info(),
     })
 }
 
@@ -703,6 +749,30 @@ async fn check_update() -> Reply<updater::UpdateInfo> {
 }
 
 #[tauri::command]
+async fn release_catalog() -> Reply<indica_update::ReleaseCatalogView> {
+    async_runtime::spawn_blocking(|| reply(indica_update::release_catalog()))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn install_release(
+    app: AppHandle,
+    state: State<'_, Launcher>,
+    larp_exe: PathBuf,
+    version: String,
+) -> Reply<updater::UpdateInfo> {
+    let state = state.inner().clone();
+    async_runtime::spawn_blocking(move || {
+        reply(freeze_for_update(&state, || {
+            indica_update::install_catalog_release(&app, &state.base, &larp_exe, &version)
+        }))
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 async fn previous_releases() -> Reply<Vec<updater::UpdateInfo>> {
     Err("Previous versions are not published on the Indica update feed. Keep a backup of the previous install to roll back.".into())
 }
@@ -1042,6 +1112,8 @@ fn main() {
             import_runtime,
             check_update,
             previous_releases,
+            release_catalog,
+            install_release,
             install_update,
             open_logs,
             open_cache,

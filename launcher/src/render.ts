@@ -291,6 +291,23 @@ function runtimeNote(id: 'dlss' | 'xess'): string {
 
 /** Contextual dimming rules inspired by Downhill Revived (`when` + `offHint`). */
 function getFieldDimState(key: string): { disabled: boolean; offHint?: string } {
+  // Versioned build policy wins over saved preferences, pins and UI state.
+  // Unavailable features show why they are ignored and keep their saved value.
+  const policy = state.boot?.featurePolicy
+  const unavailable = (available?: boolean, reason?: string) => !available
+    ? { disabled: true, offHint: t('Unavailable in this build') + (reason ? ': ' + t(reason) : '') }
+    : undefined
+  if (key === 'rrDenoiser') {
+    const saved = String(state.config?.launch?.rrDenoiser ?? 'stock').trim().toLowerCase()
+    const blocked = (saved === 'light' && !policy?.lightDenoiser) || (saved === 'raw' && !policy?.rawReflections) ||
+      (!policy?.rawReflections && !policy?.lightDenoiser)
+    if (blocked) return unavailable(false, saved === 'light' ? policy?.lightDenoiserReason : policy?.rawReflectionsReason)!
+    return { disabled: false }
+  }
+  if (key === 'sunRr') return unavailable(policy?.rawSun, policy?.rawSunReason) ?? { disabled: false }
+  if (key === 'cpuPlacement') return unavailable(policy?.cpuPlacementOverrides, policy?.cpuPlacementReason) ?? { disabled: false }
+  if (key === 'listPriority') return unavailable(policy?.titlePriorityOverrides, policy?.titlePriorityReason) ?? { disabled: false }
+  if (key === 'translatorThreads') return unavailable(policy?.translatorThreadOverrides, policy?.translatorThreadsReason) ?? { disabled: false }
   if (state.config?.linux?.pins && Object.hasOwn(state.config.linux.pins, key)) {
     return { disabled: true, offHint: t('Pinned in Settings → Launcher') }
   }
@@ -656,7 +673,19 @@ function launchChoiceLabel(label: string): string {
 
 function renderLaunchFieldRow(field: LaunchFieldMeta, customControl?: string): string {
   const id = field.control === 'dll' ? 'path-mfgUnlocker' : 'option-' + field.key
-  const val = state.config.launch[field.key]
+  const saved = state.config.launch[field.key]
+  const policy = state.boot?.featurePolicy
+  // Display the effective state, never the raw saved request when policy blocks it.
+  let val = saved
+  if (field.key === 'rrDenoiser') {
+    val = String(saved ?? 'stock').trim().toLowerCase() === 'raw' && policy?.rawReflections ? 'raw' : 'stock'
+  } else if (field.key === 'cpuPlacement' || field.key === 'listPriority' || field.key === 'translatorThreads') {
+    const available = field.key === 'cpuPlacement' ? policy?.cpuPlacementOverrides
+      : field.key === 'listPriority' ? policy?.titlePriorityOverrides : policy?.translatorThreadOverrides
+    val = available ? saved : 'auto'
+  } else if (field.key === 'sunRr') {
+    val = policy?.rawSun ? saved : false
+  }
   const modified = isLaunchModified(field.key)
   const dim = getFieldDimState(field.key)
 

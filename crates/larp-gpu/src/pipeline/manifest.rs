@@ -1037,6 +1037,11 @@ fn module_bytes(path: &Path) -> std::io::Result<[u8; 32]> {
 /// Whether the variable `key` may change what a pipeline is described as.
 fn affects_blobs(key: &OsStr) -> bool {
     let key = key.to_string_lossy().to_ascii_uppercase();
+    if !crate::feature_policy::RAW_REFLECTIONS_AVAILABLE
+        && matches!(key.as_str(), "LARP_RR_RAW" | "LARP_RR_RAW_TITLE")
+    {
+        return false;
+    }
     (key.starts_with("LARP_") || key.starts_with("VKD3D_"))
         // Shared translation settings include the override and the selected mask.
         && key != "LARP_AMD_FAST_FP"
@@ -1301,6 +1306,17 @@ mod tests {
 
     #[test]
     fn active_raw_rr_switches_key_shader_and_pipeline_settings() {
+        if !crate::feature_policy::RAW_REFLECTIONS_AVAILABLE {
+            for name in ["LARP_RR_RAW", "LARP_RR_RAW_TITLE"] {
+                for value in ["0", "1", "hooks", "arm"] {
+                    assert!(
+                        blob_env([(OsString::from(name), OsString::from(value))].into_iter()).is_empty(),
+                        "unavailable Raw {name}={value} must stay runtime-only"
+                    );
+                }
+            }
+            return;
+        }
         for name in ["LARP_RR_RAW", "LARP_RR_RAW_TITLE"] {
             let off = blob_env([(OsString::from(name), OsString::from("0"))].into_iter());
             let on = blob_env([(OsString::from(name), OsString::from("1"))].into_iter());

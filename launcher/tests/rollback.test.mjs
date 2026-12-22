@@ -7,12 +7,11 @@ import { launcherScript, statements } from './launcher-source.mjs'
 
 // Run the actual event handlers without booting Tauri, making network calls,
 // opening native dialogs, or starting a process. Replace only their host APIs.
-const names = ['drawUpdateUi', 'showCheckResult', 'releaseSummary', 'showUpdate', 'dismissUpdate', 'guardRepeat', 'updateBusy', 'showPreviousVersions', 'installUpdate', 'isBusyProcess', 'checkForUpdates', 'updateLocksClose',
+const names = ['drawUpdateUi', 'showCheckResult', 'releaseSummary', 'showUpdate', 'dismissUpdate', 'guardRepeat', 'updateBusy', 'installUpdate', 'isBusyProcess', 'checkForUpdates', 'updateLocksClose',
   'setUpdateEditingLocked', 'pickPath', 'changePath', 'savePath', 'flushPendingWrites', 'saveConfig', 'reportSaveFailure']
 const handlers = statements.filter(node => ts.isFunctionDeclaration(node) && names.includes(node.name?.text))
 assert.equal(handlers.length, names.length)
 const script = new Script(launcherScript("const laterKey = 'vodka.updateLater'\n" + handlers.map(node => node.getText()).join('\n')), { filename: 'launcher:updater' })
-const releases = [{ latestVersion: '0.6.2', assetSize: 123 }, { latestVersion: '0.5.5' }]
 const core = 'F:\\fixture\\vodka.exe'
 
 function fixture(renderMenu = false) {
@@ -69,117 +68,6 @@ function fixture(renderMenu = false) {
   if (!renderMenu) state.drawUpdateUi = () => {}
   return state
 }
-
-async function open(state, list = releases) {
-  const ready = state.showPreviousVersions()
-  const request = state.requests.at(-1)
-  assert.equal(request.command, 'previous_releases')
-  request.resolve(list)
-  await ready
-  return state.dialog
-}
-
-test('closing before a deferred reply leaves a fresh picker untouched', async () => {
-  const s = fixture()
-  const late = s.showPreviousVersions()
-  const old = s.dialog
-  await s.showPreviousVersions()
-  assert.equal(s.requests.length, 1)
-  old.cancel.click()
-  const fresh = await open(s)
-  s.requests[0].resolve([{ latestVersion: '0.4.15' }])
-  await late
-  assert.equal(old.picker.options.length, 0)
-  assert.equal(s.dialog, fresh)
-  assert.deepEqual(fresh.picker.options.map(o => o.value), ['', '0.6.2', '0.5.5'])
-  assert.equal(fresh.next.disabled, true)
-  fresh.picker.choose('0.5.5')
-  fresh.next.click()
-  fresh.cancel.click()
-  fresh.next.click()
-  await tick()
-  assert.equal(s.requests.length, 2)
-  const again = await open(s)
-  assert.equal(again.picker.value, '')
-  assert.equal(again.next.disabled, true)
-})
-
-test('approval pins the selected tag across a concurrent latest check and waits for save completion', async () => {
-  const s = fixture(), save = Promise.withResolvers()
-  s.flushPendingWrites = () => save.promise
-  const latest = s.checkForUpdates(false)
-  const dialog = await open(s)
-  dialog.picker.choose('0.4.0')
-  dialog.next.click()
-  assert.equal(dialog.picker.parentElement.hidden, false)
-  dialog.picker.choose('0.5.5')
-  dialog.next.click()
-  assert.match(dialog.title.textContent, /v0\.5\.5/)
-  assert.equal(s.focus, dialog.cancel)
-  dialog.next.click(2) // second half of double click is not confirmation
-  assert.equal(dialog.open, true)
-  s.requests[0].resolve({ updateAvailable: true, latestVersion: '0.7.0' })
-  await latest
-  dialog.picker.value = '0.6.2'
-  for (const [key, repeat, suppressed] of [['Enter', true, true], [' ', true, true], ['Enter', false, false], ['Escape', true, false]]) {
-    let prevented = false
-    dialog.onkeydown({ key, repeat, preventDefault() { prevented = true } })
-    assert.equal(prevented, suppressed)
-  }
-  dialog.next.click(0) // keyboard approval
-  assert.equal(s.updateInstalling, true)
-  await s.installUpdate()
-  await s.showPreviousVersions()
-  assert.equal(s.requests.length, 2)
-  save.resolve()
-  await tick()
-  assert.equal(s.requests.length, 3)
-  const request = s.requests[2]
-  assert.equal(request.command, 'install_update')
-  assert.equal(request.args.version, 'v0.5.5')
-  assert.equal(request.args.larpExe, core)
-  assert.equal(s.updateInfo.latestVersion, '0.7.0')
-  request.reject('fixture install failed')
-  await tick()
-  assert.equal(s.updateInstalling, false)
-  assert.equal(s.updateProgress, undefined)
-  assert.deepEqual(s.notices, ['fixture install failed'])
-  const forward = s.installUpdate()
-  await tick()
-  assert.equal(s.requests[3].args.version, null)
-  s.requests[3].resolve({})
-  await forward
-})
-
-test('busy or unsaved state stops a previously opened rollback', async () => {
-  for (const block of [{ starting: true }, { process: { active: true } }, { runtimeBusy: true },
-    { async flushPendingWrites() { throw new Error('fixture save failure') } }]) {
-    const s = fixture(), dialog = await open(s)
-    dialog.picker.choose('0.6.2')
-    dialog.next.click()
-    Object.assign(s, block)
-    dialog.next.click()
-    await tick()
-    assert.equal(s.requests.length, 1)
-    assert.equal(s.notices.length, 1)
-    assert.equal(s.updateInstalling, false)
-  }
-})
-
-test('failed and empty histories never expose an install action and can be retried', async () => {
-  const s = fixture()
-  const failed = s.showPreviousVersions()
-  s.requests[0].reject('offline')
-  await failed
-  assert.match(s.dialog.status.textContent, /Could not load/)
-  assert.equal(s.dialog.next.hidden, true)
-  s.dialog.cancel.click()
-  const empty = await open(s, [])
-  assert.match(empty.status.textContent, /No older versions/)
-  assert.equal(empty.next.hidden, true)
-  empty.cancel.click()
-  assert.equal((await open(s)).next.hidden, false)
-})
 
 test('user close stays available until files are being installed and returns on failure', () => {
   const s = fixture()

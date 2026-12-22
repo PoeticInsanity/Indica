@@ -1,5 +1,5 @@
 param(
-    [string]$Version = '0.2.0-exp.3',
+    [string]$Version = '0.2.0-exp.4',
     [Parameter(Mandatory = $true)][string]$Payload,
     [Parameter(Mandatory = $true)][string]$Icon,
     [Parameter(Mandatory = $true)][string]$OutFile,

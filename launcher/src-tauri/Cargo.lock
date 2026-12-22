@@ -2082,7 +2082,7 @@ dependencies = [
 
 [[package]]
 name = "larp-launcher"
-version = "0.2.0-exp.3"
+version = "0.2.0-exp.4"
 dependencies = [
  "anyhow",
  "ed25519-dalek",

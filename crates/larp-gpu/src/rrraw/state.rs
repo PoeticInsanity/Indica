@@ -224,7 +224,33 @@ pub fn parse_mode(value: Option<&str>) -> Mode {
 
 fn mode() -> Mode {
     static MODE: std::sync::OnceLock<Mode> = std::sync::OnceLock::new();
-    *MODE.get_or_init(|| parse_mode(std::env::var("LARP_RR_RAW").ok().as_deref()))
+    *MODE.get_or_init(|| {
+        let requested = parse_mode(std::env::var("LARP_RR_RAW").ok().as_deref());
+        if requested != Mode::Off && !crate::feature_policy::RAW_REFLECTIONS_AVAILABLE {
+            static NOTED: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+            if NOTED.set(()).is_ok() {
+                tracing::warn!(
+                    policy = crate::feature_policy::POLICY_ID,
+                    requested = ?requested,
+                    effective = ?Mode::Off,
+                    "{}",
+                    crate::feature_policy::RAW_REFLECTIONS_REASON
+                );
+            }
+            return Mode::Off;
+        }
+        requested
+    })
+}
+
+/// Build-policy effective mode: unavailable features resolve before arming.
+#[cfg(test)]
+fn effective_mode(requested_env: Option<&str>) -> Mode {
+    if !crate::feature_policy::RAW_REFLECTIONS_AVAILABLE {
+        Mode::Off
+    } else {
+        parse_mode(requested_env)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1613,6 +1639,14 @@ mod tests {
         assert_eq!(parse_mode(Some("1")), Mode::Wanted);
         assert_eq!(parse_mode(Some(" ARM ")), Mode::Arm);
         assert_eq!(parse_mode(Some("on")), Mode::Off);
+    }
+
+    #[test]
+    fn feature_policy_blocks_unavailable_raw_requests() {
+        if !crate::feature_policy::RAW_REFLECTIONS_AVAILABLE {
+            assert_eq!(effective_mode(Some("1")), Mode::Off);
+            assert_eq!(effective_mode(Some("arm")), Mode::Off);
+        }
     }
 
     #[test]

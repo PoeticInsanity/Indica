@@ -100,7 +100,14 @@ try {
         }
 
         Set-Location -LiteralPath (Join-Path $repo 'launcher\src-tauri')
-        Invoke-Check $cargo @('test', '--locked')
+        # 0.2.0-exp.4 prerelease gate: launcher build.rs requires this channel.
+        $previousChannel = $env:INDICA_UPDATE_CHANNEL
+        try {
+            $env:INDICA_UPDATE_CHANNEL = 'experimental'
+            Invoke-Check $cargo @('test', '--locked')
+        } finally {
+            $env:INDICA_UPDATE_CHANNEL = $previousChannel
+        }
     }
 } finally {
     Pop-Location

@@ -1,7 +1,7 @@
 import type { ConfigFit } from '../../budget'
-import { graphicsPresets, matchesPreset, presetHistory } from '../../graphics-presets'
+import { graphicsPresets, matchesPreset, presetHistory, type GraphicsPreset } from '../../graphics-presets'
 import { t } from '../../i18n'
-import { compactGpuName, displayChoice, el, formatChoiceLabel, formatSliderReadout, replaceContent, settingValue, tx } from '../../render'
+import { compactGpuName, displayChoice, el, formatChoiceLabel, formatSliderReadout, isNvidiaGpu, replaceContent, settingValue, tx } from '../../render'
 import { state } from '../../state'
 import { esc } from '../../ui'
 import { renderFitHint } from '../../vram-fit'
@@ -29,7 +29,7 @@ export function renderGraphicsTop(fit: ConfigFit): string {
   const entry = current ?? presets.find(item => item.id === history?.id) ?? presets.find(item => item.id === 'balanced')!
   const pending = state.hardwarePending || !state.settingsLoaded
   const art = (id: string) => `<canvas width="264" height="264" data-art="${id}" aria-hidden="true"></canvas>`
-  const hint = renderFitHint(fit) + (history?.undo && !history.undo.launch.console
+  const hint = renderFitHint(fit) + (history?.undo && (history.kind === 'preset' || !history.undo.launch.console)
     ? `<button type="button" class="link-btn" id="undo-preset" data-action="undo-preset">${tx('Undo')}</button>` : '')
   return `<div class="verdict"><h1>${esc(verdict(fit, current && t(current.label)))}</h1>${hint}</div>
     <div class="looks" role="radiogroup" aria-label="${tx('Quality preset')}">
@@ -41,6 +41,34 @@ export function renderGraphicsTop(fit: ConfigFit): string {
     </div>`
 }
 
+const sliderFacts = new Set(['draw_scale', 'crowd_density', 'traffic_density'])
+
+/** Facts shown beside the preset picker; Ultra lists the actual recipe, not only its top-level scales. */
+export function previewFacts(preset?: GraphicsPreset): { label: string; text: string }[] {
+  const ultra = preset?.id === 'quality'
+  const keys = ultra
+    ? ['upscaler_mode', 'texture_detail', 'ray_reconstruction', 'global_illumination_quality', 'reflection_quality',
+        'frame_generation', 'draw_scale', 'crowd_density', 'traffic_density']
+    : ['upscaler_mode', 'texture_detail', 'draw_scale', 'crowd_density', 'traffic_density']
+  const value = (key: string) => key === 'frame_generation'
+    ? settingValue(key)
+    : preset?.settings[key] ?? (key === 'upscaler_mode' && !preset ? displayChoice(key) : settingValue(key))
+  const facts = keys.map(key => {
+    const current = value(key)
+    const text = sliderFacts.has(key)
+      ? formatSliderReadout(key, current).text
+      : formatChoiceLabel(key === 'texture_detail' && current === 'default' ? 'full' : current)
+    return { label: tx(settingCopy[key].label), text }
+  })
+  if (ultra) {
+    facts.push({
+      label: tx('16× anisotropic filtering (experimental)'),
+      text: (preset?.launch.aniso16 ?? state.config.launch.aniso16) ? t('On') : t('Off'),
+    })
+  }
+  return facts
+}
+
 /** Describe a preset, or the player's own mix, in the side panel. */
 export function showPreset(id?: string): void {
   const info = el('row-info')
@@ -48,16 +76,10 @@ export function showPreset(id?: string): void {
   const presets = graphicsPresets()
   const preset = id === 'custom' ? undefined : presets.find(item => item.id === id) ?? presets.find(matchesPreset)
   document.querySelector('.setting-row.focused')?.classList.remove('focused')
-  const value = (key: string) => preset?.settings[key] ?? settingValue(key)
-  const textures = value('texture_detail')
-  const facts: [string, string][] = [
-    ['upscaler_mode', formatChoiceLabel(preset ? value('upscaler_mode') : displayChoice('upscaler_mode'))],
-    ['texture_detail', formatChoiceLabel(textures === 'default' ? 'full' : textures)],
-    ...['draw_scale', 'crowd_density', 'traffic_density'].map(key => [key, formatSliderReadout(key, value(key)).text] as [string, string]),
-  ]
   info.dataset.preset = preset?.id ?? 'custom'
   info.innerHTML = `<h2>${tx(preset?.label ?? 'Custom')}</h2><p>${tx(preset?.hint ?? customHint)}</p>
-    <dl class="costs">${facts.map(([key, text]) => `<div><dt>${tx(settingCopy[key].label)}</dt><dd>${esc(text)}</dd></div>`).join('')}</dl>`
+    ${preset?.id === 'quality' && !isNvidiaGpu() ? `<p class="quick-hint">${tx('Exact Ultra needs an NVIDIA RTX GPU with DLSS Ray Reconstruction. This system gets the supported FSR fallback.')}</p>` : ''}
+    <dl class="costs">${previewFacts(preset).map(({ label, text }) => `<div><dt>${esc(label)}</dt><dd>${esc(text)}</dd></div>`).join('')}</dl>`
 }
 
 // The Indica leaf, coarser or finer like the picture each preset gives.

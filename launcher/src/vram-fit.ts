@@ -2,7 +2,7 @@ import { evaluateConfigFit, fitHardware, fitSignature, trimEdits, type ConfigFit
 import { icons } from './controls'
 import {
   activeConsoleProfile, applyPreset, clearPresetHistory, consoleProfileEdit,
-  graphicsPresets, matchesPreset, presetUndo, type GraphicsPreset,
+  graphicsPresets, matchesPreset, presetSwitchEdit, presetUndo, type GraphicsPreset,
 } from './graphics-presets'
 import { getLanguage } from './i18n'
 import { tx } from './render'
@@ -116,10 +116,11 @@ function lowerTier(fit: ConfigFit) {
   const profile = activeConsoleProfile()
   if (active < 0 && profile !== 'ps5-pro') return undefined // Custom: use granular trims.
 
+  const previous = active >= 0 ? presets[active] : undefined
   const edit: GraphicsPreset = { launch: {}, settings: {} }
-  const measure = () => evaluateConfigFit(state.hardware,
-    { ...state.config, launch: { ...state.config.launch, ...edit.launch } },
-    { ...fitValues(), ...edit.settings }, state.vramObserved)
+  const measure = (candidate: GraphicsPreset = edit) => evaluateConfigFit(state.hardware,
+    { ...state.config, launch: { ...state.config.launch, ...candidate.launch } },
+    { ...fitValues(), ...candidate.settings }, state.vramObserved)
   let result = fit
   for (const action of fit.trim_actions) {
     if (action.key !== 'texture_detail') continue
@@ -135,11 +136,13 @@ function lowerTier(fit: ConfigFit) {
     if (result.verdict !== 'over') return edit
   }
   for (let i = active - 1; i >= 0; i--) {
-    for (const [key, value] of Object.entries(presets[i].settings)) {
-      if (key !== 'frame_generator' && key !== 'frame_generation') edit.settings[key] = value
+    const tier = presetSwitchEdit(presets[i], previous, false)
+    const candidate: GraphicsPreset = {
+      launch: { ...tier.launch, ...edit.launch },
+      settings: { ...edit.settings, ...tier.settings },
     }
-    result = measure()
-    if (result.verdict !== 'over') return edit
+    result = measure(candidate)
+    if (result.verdict !== 'over') return candidate
   }
   return result.estimated_gb < fit.estimated_gb ? edit : undefined
 }

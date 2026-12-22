@@ -314,11 +314,11 @@ fn build_for_adapter(
     } else {
         child.env_remove("LARP_ANISO_16");
     }
-    // Raw Reflections is active (experimental). Light and Raw Sun remain
-    // reserved and inactive in this build; the manifest keeps those switches
-    // runtime-only so changing them stays pipeline-cache neutral. Hooks title
-    // mode lets Indica stand back down to Stock per frame.
-    match launch.rr_denoiser.as_str() {
+    // Feature policy (0.2.0-exp.4): Light and Raw Sun stay reserved/inactive,
+    // and Raw Reflections remains unavailable until gameplay acceptance passes.
+    // Unavailable requests fall back to Stock/Off without touching the saved
+    // preference. Never forward stale user overrides for inactive features.
+    match crate::feature_policy::effective_rr_denoiser(&launch.rr_denoiser) {
         "light" => {
             child
                 .env("LARP_RR_DENOISER", "light")
@@ -338,7 +338,10 @@ fn build_for_adapter(
                 .env_remove("LARP_RR_RAW_TITLE");
         }
     }
-    child.env("LARP_SUN_RR", if launch.sun_rr { "1" } else { "0" });
+    child.env(
+        "LARP_SUN_RR",
+        if crate::feature_policy::effective_sun_rr(launch.sun_rr) { "1" } else { "0" },
+    );
     if kind == Kind::Shaders {
         // Match the screen effects selected during play without requiring a writable profile.
         if paths.data_dir.is_absolute() {
@@ -607,7 +610,9 @@ fn build_for_adapter(
     } else {
         child.env_remove("LARP_SLOW_SUBMIT_MS");
     }
-    match launch.cpu_placement.as_str() {
+    // Unverified scheduling overrides are unavailable in 0.2.0-exp.4 and must
+    // stay Auto even when old profiles or inherited launch variables ask.
+    match crate::feature_policy::effective_cpu_placement(&launch.cpu_placement) {
         "x3d" => {
             child.env("LARP_THIN_CORES", "fast");
         }
@@ -615,7 +620,7 @@ fn build_for_adapter(
             child.env_remove("LARP_THIN_CORES");
         }
     }
-    match launch.list_priority.as_str() {
+    match crate::feature_policy::effective_list_priority(&launch.list_priority) {
         "on" => {
             child.env("LARP_TITLE_PRIORITY_MAX", "1");
         }
@@ -626,7 +631,7 @@ fn build_for_adapter(
             child.env_remove("LARP_TITLE_PRIORITY_MAX");
         }
     }
-    match launch.translator_threads.as_str() {
+    match crate::feature_policy::effective_translator_threads(&launch.translator_threads) {
         value @ ("4" | "6" | "8") => {
             child.env("LARP_THIN_THREADS", value);
         }

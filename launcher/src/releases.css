@@ -1,0 +1,145 @@
+.version-picker.release-chooser {
+  width: min(560px, 94vw);
+  max-height: min(86vh, 760px);
+  overflow-y: auto;
+}
+
+.release-chooser .release-summary {
+  margin: 8px 0 12px;
+  color: var(--fg-muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.release-content {
+  margin-top: 8px;
+}
+
+.release-chooser .release-hint,
+.release-chooser .release-empty {
+  color: var(--fg-muted);
+  font-size: 13px;
+  line-height: 1.45;
+  margin: 8px 0;
+}
+
+.release-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.release-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-in);
+  background: var(--raise);
+  color: var(--fg);
+  cursor: pointer;
+  font: inherit;
+  text-align: start;
+}
+
+.release-row:hover:enabled,
+.release-row:focus-visible {
+  border-color: var(--accent);
+  background: var(--raise-hi);
+}
+
+.release-row:disabled {
+  cursor: default;
+  opacity: 0.62;
+}
+
+.release-main,
+.release-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.release-version {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.release-installed {
+  padding: 2px 7px;
+  border: 1px solid color-mix(in srgb, var(--ok) 45%, transparent);
+  border-radius: 999px;
+  color: var(--ok);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.release-meta {
+  color: var(--fg-muted);
+  font-size: 12px;
+}
+
+.release-badge {
+  display: inline-flex;
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.release-badge.release-stable {
+  border-color: color-mix(in srgb, var(--ok) 45%, transparent);
+  color: var(--ok);
+}
+
+.release-badge.release-rc {
+  border-color: color-mix(in srgb, var(--warn) 45%, transparent);
+  color: var(--warn);
+}
+
+.release-badge.release-experimental {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--accent);
+}
+
+.release-warnings {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
+  border-radius: var(--r-in);
+  background: color-mix(in srgb, var(--warn) 10%, transparent);
+}
+
+.release-chooser .release-warnings p {
+  margin: 4px 0;
+  color: var(--fg);
+  line-height: 1.45;
+}
+
+.release-chooser .release-content h3 {
+  font-size: 16px;
+  margin: 8px 0;
+}
+
+.release-chooser .release-error,
+.release-chooser .release-status {
+  color: var(--danger);
+  line-height: 1.45;
+  margin: 8px 0;
+}
+
+.release-status[hidden] {
+  display: none;
+}
+
+.release-chooser .version-actions {
+  justify-content: flex-end;
+}

@@ -39,14 +39,15 @@ pub(super) fn warn_foreign_shaders(config: &Config, root: &Path, output: &mut Ou
 }
 
 /// One-line Indica session record written to launcher.log after Play starts.
-/// Lets A/B logs show which optional toggles and data folder were active.
+/// Lets A/B logs show the effective feature-policy state and data folder.
 fn indica_play_header(config: &Config) -> String {
     let launch = &config.launch;
     let on_off = |value: bool| if value { "on" } else { "off" };
     format!(
-        "Indica session: launcher={} channel={} profile=\"{}\" data=\"{}\" resolution={} rt={} dlssPreset={} secondaryMipBias=on diag={} slowSubmit={} aniso16={} rrDenoiser={} sunRr={} cpuPlacement={} listPriority={} translatorThreads={} spotifyMod={}",
+        "Indica session: launcher={} channel={} policy={} profile=\"{}\" data=\"{}\" resolution={} rt={} dlssPreset={} secondaryMipBias=on diag={} slowSubmit={} aniso16={} rrDenoiser={} sunRr={} cpuPlacement={} listPriority={} translatorThreads={} spotifyMod={}",
         env!("CARGO_PKG_VERSION"),
         crate::indica_update::channel(),
+        crate::feature_policy::POLICY_ID,
         config.active_profile,
         config.paths.data_dir.display(),
         launch.resolution,
@@ -55,13 +56,66 @@ fn indica_play_header(config: &Config) -> String {
         on_off(launch.diag_enabled),
         on_off(launch.slow_submit),
         on_off(launch.aniso16),
-        launch.rr_denoiser,
-        on_off(launch.sun_rr),
-        launch.cpu_placement,
-        launch.list_priority,
-        launch.translator_threads,
+        crate::feature_policy::effective_rr_denoiser(&launch.rr_denoiser),
+        on_off(crate::feature_policy::effective_sun_rr(launch.sun_rr)),
+        crate::feature_policy::effective_cpu_placement(&launch.cpu_placement),
+        crate::feature_policy::effective_list_priority(&launch.list_priority),
+        crate::feature_policy::effective_translator_threads(&launch.translator_threads),
         on_off(launch.spotify_mod),
     )
+}
+
+/// Explains every saved launch preference ignored by this build's feature
+/// policy. User preferences stay in launcher-config.json, while the actual
+/// effective state is Stock/Off/Auto.
+fn feature_policy_notes(config: &Config) -> Vec<String> {
+    let launch = &config.launch;
+    let mut notes = Vec::new();
+    if crate::feature_policy::rr_denoiser_ignored(&launch.rr_denoiser) {
+        notes.push(format!(
+            "Feature policy {}: saved rrDenoiser={} ignored -> {} ({})",
+            crate::feature_policy::POLICY_ID,
+            launch.rr_denoiser,
+            crate::feature_policy::effective_rr_denoiser(&launch.rr_denoiser),
+            crate::feature_policy::RAW_REFLECTIONS_REASON,
+        ));
+    }
+    if crate::feature_policy::sun_rr_ignored(launch.sun_rr) {
+        notes.push(format!(
+            "Feature policy {}: saved sunRr={} ignored -> off ({})",
+            crate::feature_policy::POLICY_ID,
+            if launch.sun_rr { "on" } else { "off" },
+            crate::feature_policy::RAW_SUN_REASON,
+        ));
+    }
+    if crate::feature_policy::cpu_placement_ignored(&launch.cpu_placement) {
+        notes.push(format!(
+            "Feature policy {}: saved cpuPlacement={} ignored -> {} ({})",
+            crate::feature_policy::POLICY_ID,
+            launch.cpu_placement,
+            crate::feature_policy::effective_cpu_placement(&launch.cpu_placement),
+            crate::feature_policy::CPU_PLACEMENT_REASON,
+        ));
+    }
+    if crate::feature_policy::list_priority_ignored(&launch.list_priority) {
+        notes.push(format!(
+            "Feature policy {}: saved listPriority={} ignored -> {} ({})",
+            crate::feature_policy::POLICY_ID,
+            launch.list_priority,
+            crate::feature_policy::effective_list_priority(&launch.list_priority),
+            crate::feature_policy::TITLE_PRIORITY_REASON,
+        ));
+    }
+    if crate::feature_policy::translator_threads_ignored(&launch.translator_threads) {
+        notes.push(format!(
+            "Feature policy {}: saved translatorThreads={} ignored -> {} ({})",
+            crate::feature_policy::POLICY_ID,
+            launch.translator_threads,
+            crate::feature_policy::effective_translator_threads(&launch.translator_threads),
+            crate::feature_policy::TRANSLATOR_THREADS_REASON,
+        ));
+    }
+    notes
 }
 
 fn warn_shader_pack_mismatch(config: &Config, root: &Path, output: &mut Output) {
@@ -270,6 +324,9 @@ impl Runner {
             ));
             if kind == Kind::Play {
                 output.note(indica_play_header(&config));
+            }
+            for line in feature_policy_notes(&config) {
+                output.note(line);
             }
             if quick_play
                 && let Some(warning) = crate::quick_play::pairing_warning(&config.paths.larp_exe)
@@ -700,18 +757,25 @@ fn indica_play_header_records_toggles() {
     config.launch.translator_threads = "6".into();
     config.launch.spotify_mod = true;
     let header = indica_play_header(&config);
-    assert!(header.starts_with("Indica session: launcher=0.2.0-exp.3 "));
+    assert!(header.starts_with(&format!("Indica session: launcher={} ", env!("CARGO_PKG_VERSION"))));
+    assert!(header.contains(&format!("policy={}", crate::feature_policy::POLICY_ID)));
     assert!(header.contains("secondaryMipBias=on"));
     assert!(header.contains("diag=on"));
     assert!(header.contains("slowSubmit=on"));
     assert!(header.contains("aniso16=off"));
-    assert!(header.contains("rrDenoiser=raw"));
-    assert!(header.contains("sunRr=on"));
-    assert!(header.contains("cpuPlacement=x3d"));
-    assert!(header.contains("listPriority=on"));
-    assert!(header.contains("translatorThreads=6"));
+    assert!(header.contains("rrDenoiser=stock"));
+    assert!(header.contains("sunRr=off"));
+    assert!(header.contains("cpuPlacement=auto"));
+    assert!(header.contains("listPriority=auto"));
+    assert!(header.contains("translatorThreads=auto"));
     assert!(header.contains("spotifyMod=on"));
     assert!(header.contains("rt=hardware"));
+    let notes = feature_policy_notes(&config);
+    assert!(notes.iter().any(|line| line.contains("rrDenoiser=raw ignored -> stock")));
+    assert!(notes.iter().any(|line| line.contains("sunRr=on ignored -> off")));
+    assert!(notes.iter().any(|line| line.contains("cpuPlacement=x3d ignored -> auto")));
+    assert!(notes.iter().any(|line| line.contains("listPriority=on ignored -> auto")));
+    assert!(notes.iter().any(|line| line.contains("translatorThreads=6 ignored -> auto")));
 }
 
 #[test]

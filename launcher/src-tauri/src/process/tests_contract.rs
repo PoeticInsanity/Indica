@@ -515,15 +515,24 @@ fn rr_denoiser_and_sun_rr_are_forwarded_consistently_to_play_and_shaders() {
                     .filter(|(key, _)| {
                         matches!(
                             key.as_str(),
-                            "LARP_RR_DENOISER" | "LARP_RR_RAW" | "LARP_RR_RAW_TITLE" | "LARP_SUN_RR"
+                            "LARP_RR_DENOISER"
+                                | "LARP_RR_RAW"
+                                | "LARP_RR_RAW_TITLE"
+                                | "LARP_SUN_RR"
+                                | "LARP_THIN_CORES"
+                                | "LARP_TITLE_PRIORITY_MAX"
+                                | "LARP_THIN_THREADS"
                         )
                     })
                     .collect()
             };
+            config.launch.cpu_placement = "x3d".into();
+            config.launch.list_priority = "on".into();
+            config.launch.translator_threads = "6".into();
             for (mode, denoiser, raw, title, sun) in [
                 ("stock", None, None, None, "0"),
-                ("light", Some("light"), None, None, "0"),
-                ("raw", None, Some("1"), Some("hooks"), "0"),
+                ("light", None, None, None, "0"),
+                ("raw", None, None, None, "0"),
             ] {
                 config.launch.rr_denoiser = mode.into();
                 config.launch.sun_rr = false;
@@ -533,12 +542,19 @@ fn rr_denoiser_and_sun_rr_are_forwarded_consistently_to_play_and_shaders() {
                     assert_eq!(env.get("LARP_RR_RAW").and_then(|v| v.as_deref()), raw, "{mode} {kind:?}");
                     assert_eq!(env.get("LARP_RR_RAW_TITLE").and_then(|v| v.as_deref()), title, "{mode} {kind:?}");
                     assert_eq!(env.get("LARP_SUN_RR").and_then(|v| v.as_deref()), Some(sun), "{mode} {kind:?}");
+                    for key in ["LARP_THIN_CORES", "LARP_TITLE_PRIORITY_MAX", "LARP_THIN_THREADS"] {
+                        assert_eq!(env.get(key).and_then(|v| v.as_deref()), None, "{key} must stay Auto in {mode} {kind:?}");
+                    }
                 }
             }
             config.launch.rr_denoiser = "stock".into();
             config.launch.sun_rr = true;
             for kind in [Kind::Play, Kind::Shaders] {
-                assert_eq!(env_of(&config, kind).get("LARP_SUN_RR").and_then(|v| v.as_deref()), Some("1"), "{kind:?}");
+                assert_eq!(
+                    env_of(&config, kind).get("LARP_SUN_RR").and_then(|v| v.as_deref()),
+                    Some("0"),
+                    "policy must ignore saved Raw Sun in {kind:?}"
+                );
             }
         },
     );

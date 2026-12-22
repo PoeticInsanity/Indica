@@ -92,12 +92,48 @@ fn limit_imports_to_system32() {
     }
 }
 
+/// The only Indica version this source line may produce.
+const EXPECTED_INDICA_VERSION: &str = "0.2.0-exp.4";
+
+/// Build-time gate for 0.2.0-exp.4. A prerelease candidate must be named
+/// `0.2.0-exp.4` and built with `INDICA_UPDATE_CHANNEL=experimental`; an
+/// omitted or wrong channel fails instead of silently compiling the stable
+/// `feed-stable` default. Release builds also require a paired build ID.
+fn build_gate() {
+    let version = env!("CARGO_PKG_VERSION");
+    if version != EXPECTED_INDICA_VERSION {
+        panic!(
+            "Indica launcher version {version} must be {EXPECTED_INDICA_VERSION} for this release line"
+        );
+    }
+    let channel = env::var("INDICA_UPDATE_CHANNEL").unwrap_or_default();
+    if channel != "experimental" {
+        panic!(
+            "INDICA_UPDATE_CHANNEL must be set to `experimental` when building Indica {EXPECTED_INDICA_VERSION} (got {channel:?})"
+        );
+    }
+    if env::var("PROFILE").as_deref() == Ok("release") {
+        let id = env::var("VODKA_BUILD_ID").unwrap_or_default();
+        let valid = id.len() == 27
+            && id.as_bytes()[12] == b'-'
+            && id.as_bytes()[..12].iter().all(u8::is_ascii_hexdigit)
+            && id.as_bytes()[13..].iter().all(u8::is_ascii_digit);
+        if !valid {
+            panic!(
+                "VODKA_BUILD_ID must be set to the shared <commit12>-<yyyyMMddHHmmss> ID for a release build (got {id:?})"
+            );
+        }
+    }
+}
+
 fn main() {
     println!("cargo:rerun-if-changed=icons/icon.ico");
     println!("cargo:rerun-if-changed=icons/icon.png");
     // Release identity checked by scripts/build-release.ps1 (see apps/larp/build.rs).
     println!("cargo:rerun-if-env-changed=VODKA_BUILD_ID");
     println!("cargo:rerun-if-env-changed=INDICA_UPDATE_CHANNEL");
+    println!("cargo:rerun-if-env-changed=PROFILE");
+    build_gate();
     let id = env::var("VODKA_BUILD_ID").ok().filter(|v| !v.is_empty());
     println!("cargo:rustc-env=VODKA_BUILD_ID={}", id.as_deref().unwrap_or("dev"));
     println!("cargo:rerun-if-env-changed=VODKA_SOURCE_COMMIT");

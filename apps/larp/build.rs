@@ -37,8 +37,45 @@ fn main() {
         println!("cargo:rustc-link-arg-bins=/EXPORT:D3D12SDKVersion,DATA");
         println!("cargo:rustc-link-arg-bins=/EXPORT:D3D12SDKPath,DATA");
     }
+    build_gate();
     replacements();
     build_id();
+}
+
+/// 0.2.0-exp.4 build gate. Source metadata must name this version, and an
+/// optimized release build must declare the experimental channel and a shared
+/// `<commit12>-<yyyyMMddHHmmss>` build ID so runtime and launcher pair.
+fn build_gate() {
+    const EXPECTED: &str = "0.2.0-exp.4";
+    println!("cargo:rerun-if-changed=src/main.rs");
+    println!("cargo:rerun-if-env-changed=INDICA_UPDATE_CHANNEL");
+    println!("cargo:rerun-if-env-changed=PROFILE");
+    let main = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("src/main.rs"),
+    )
+    .expect("read apps/larp/src/main.rs");
+    let marker = format!("const INDICA_VERSION: &str = \"{EXPECTED}\";");
+    if !main.contains(&marker) {
+        panic!("apps/larp/src/main.rs must declare {marker}");
+    }
+    if std::env::var("PROFILE").as_deref() == Ok("release") {
+        let channel = std::env::var("INDICA_UPDATE_CHANNEL").unwrap_or_default();
+        if channel != "experimental" {
+            panic!(
+                "INDICA_UPDATE_CHANNEL must be set to `experimental` when building Indica {EXPECTED} (got {channel:?})"
+            );
+        }
+        let id = std::env::var("VODKA_BUILD_ID").unwrap_or_default();
+        let valid = id.len() == 27
+            && id.as_bytes()[12] == b'-'
+            && id.as_bytes()[..12].iter().all(u8::is_ascii_hexdigit)
+            && id.as_bytes()[13..].iter().all(u8::is_ascii_digit);
+        if !valid {
+            panic!(
+                "VODKA_BUILD_ID must be set to the shared <commit12>-<yyyyMMddHHmmss> ID for a release build (got {id:?})"
+            );
+        }
+    }
 }
 
 /// Embeds `VODKA_BUILD_ID` (set by `scripts/build-release.ps1` to the commit

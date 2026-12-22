@@ -17,6 +17,8 @@
 
 mod submitzones;
 mod submitahead;
+#[path = "../../larp-core/src/feature_policy.rs"]
+pub mod feature_policy;
 pub mod framewaits;
 #[cfg(feature = "aftermath")]
 mod aftermath;

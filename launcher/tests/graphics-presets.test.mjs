@@ -7,6 +7,7 @@ import { launcherScript, modules, statements } from './launcher-source.mjs'
 import { defaultUpscalerMode, launchFields, outputSize, segmentedTitleControls } from '../src/controls.ts'
 
 const source = modules.find(m => m.fileName === 'graphics-presets.ts')
+const ultraFixture = JSON.parse(readFileSync(new URL('./fixtures/ultra-recipe.json', import.meta.url), 'utf8'))
 const names = ['runtimeInstallStatus', 'runtimePercent', 'drawRuntimeProgress', 'frameGenProvider', 'warnNeuralRendering', 'launchHook', 'selectedLaunchHook', 'unlockerRelevant', 'selectedFrameGenProvider', 'neuralRenderingWarning', 'settingValue', 'dlssFgStackState', 'renderPresetRow', 'graphicsSummary',
   'applySetupFix', 'recommendedPreset', 'frameGenerationOptions', 'frameGeneratorNotes', 'selectedRuntimes', 'runtimePlan', 'vendor', 'isTitleModified',
   'renderConsoleProfileControl', 'renderChoices', 'renderSegmentedHtml', 'renderLaunchFieldRow', 'fields',
@@ -29,6 +30,7 @@ function fixture(arch = 'ampere') {
     definitions: new Map(advanced.map(([, key]) => [key, { key, advanced: true }])),
     values: { frame_rate: '40', motion_blur: 'on', depth_of_field: 'off', hdr: 'on', gamma: '10', panel_scale: '75%' },
     hdrSliderFields: [], writes: [], pendingSettingWrites: {}, packages: [], runtimesChecked: true,
+    boot: { defaultLaunch: { console: 'series-s', resolution: 'default', dlssPreset: 'default', dlssInt8: 'off', rt: 'hardware', aniso16: false, asyncCompute: true, useMfgUnlocker: true, sunRr: false, rrDenoiser: 'stock' } },
     t, tx: t, listSeparator: () => ', ', esc: String, icons: {}, launchFields, consoleField: launchFields.find(f => f.key === 'console'),
     isLaunchModified: () => false, defaultUpscalerMode, outputSize, segmentedTitleControls,
     isNvidiaGpu: () => arch !== 'rdna3', isBusyProcess: () => false, getFieldDimState: () => ({ disabled: false }),
@@ -42,7 +44,7 @@ function fixture(arch = 'ampere') {
   return app
 }
 
-test('all four graphics tiers preserve the console profile and personal choices on both vendors', () => {
+test('the three generic tiers preserve the console profile and personal choices on both vendors', () => {
   for (const arch of ['blackwell', 'rdna3']) {
     const app = fixture(arch)
     app.packages = [{ id: 'streamline', status: 'Verified' }]
@@ -72,10 +74,9 @@ test('all four graphics tiers preserve the console profile and personal choices 
     for (const key of ['desired_fps', 'graphics_quality_preset', 'first_person', 'resolution', ...Object.keys(personal)]) {
       assert.ok(!(key in pro), key)
     }
-    assert.equal(app.graphicsPresets().length, 4)
+    assert.deepEqual([...app.graphicsPresets().map(preset => preset.id)], ['max-fps', 'performance', 'balanced', 'quality'])
     for (const [id, mode, draw, density] of [
-      ['max-fps', 'performance', '50%', '40%'], ['performance', 'balanced', '70%', '50%'],
-      ['balanced', 'quality', '80%', '75%'], ['quality', 'quality', '100%', '100%'],
+      ['max-fps', 'performance', '50%', '40%'], ['performance', 'balanced', '70%', '50%'], ['balanced', 'quality', '80%', '75%'],
     ]) {
       app.values.lod_scale = '0.25'
       app.applyGraphicsPreset(id)
@@ -99,7 +100,7 @@ test('all four graphics tiers preserve the console profile and personal choices 
       for (const [key, value] of Object.entries(personal)) assert.equal(app.values[key], value)
       assert.equal(app.graphicsPresets().find(app.matchesPreset).id, id)
     }
-    assert.equal(app.writes.length, 5)
+    const writes = app.writes.length
     for (const id of ['series-x', 'series-s']) {
       assert.equal(app.activeConsoleProfile(), 'ps5-pro')
       app.applyConsoleProfile(id)
@@ -109,11 +110,216 @@ test('all four graphics tiers preserve the console profile and personal choices 
         assert.equal(value, key === 'reflex' && nvidia ? 'on' : 'default', key)
       }
       assert.equal(app.activeConsoleProfile(), id)
-      assert.equal(app.graphicsPresets().find(app.matchesPreset).id, 'quality')
+      assert.equal(app.graphicsPresets().find(app.matchesPreset)?.id, 'balanced')
       app.undoGraphicsPreset()
       assert.equal(app.activeConsoleProfile(), 'ps5-pro')
     }
+    assert.equal(app.writes.length, writes + 4)
   }
+})
+
+test('Ultra replaces the Quality slot with the frozen 85-value owner recipe and preserves unrelated preferences', () => {
+  assert.equal(Object.keys(ultraFixture.settings).length, 85)
+  for (const arch of ['blackwell', 'rdna3']) {
+    const app = fixture(arch)
+    const nvidia = arch === 'blackwell'
+    const unrelated = { hdr: 'on', gamma: '10', panel_scale: '75%', first_person: 'off', color_filter: '0%' }
+    Object.assign(app.values, unrelated)
+    app.config.launch.resolution = '1280x720'
+    app.config.launch.rrDenoiser = 'raw'
+    app.config.launch.sunRr = true
+    assert.equal(Object.keys(app.ultraSettings()).length, 85)
+    if (nvidia) assert.deepEqual({ ...app.ultraSettings() }, ultraFixture.settings)
+    else {
+      assert.equal(app.ultraSettings().upscaler, 'fsr')
+      assert.equal(app.ultraSettings().ray_reconstruction, 'default')
+      assert.equal(app.ultraSettings().reflex, 'default')
+      assert.equal(app.ultraSettings().frame_generator, 'default')
+      assert.equal(app.ultraSettings().reflection_quality, 'ultra')
+    }
+    assert.deepEqual({ ...app.ultraLaunch() }, {
+      ...ultraFixture.launch,
+      ...(nvidia ? {} : { dlssPreset: 'default' }),
+    })
+    app.applyGraphicsPreset('quality')
+    const batch = app.writes.at(-1)
+    for (const [key, value] of Object.entries(ultraFixture.settings)) {
+      const expected = !nvidia && ['upscaler', 'ray_reconstruction', 'reflex', 'frame_generator'].includes(key)
+        ? (key === 'upscaler' ? 'fsr' : 'default') : value
+      assert.equal(app.settingValue(key), expected, `${arch} ${key}`)
+      assert.equal(batch[key], expected, `${arch} write ${key}`)
+    }
+    assert.equal(Object.keys(batch).length, 85)
+    assert.ok(!('rrDenoiser' in batch))
+    assert.ok(!('sunRr' in batch))
+    assert.equal(app.config.launch.rrDenoiser, 'raw', 'explicit Stock/Raw choice is independent')
+    assert.equal(app.config.launch.console, 'series-x')
+    assert.equal(app.config.launch.dlssPreset, nvidia ? 'K' : 'default')
+    assert.equal(app.config.launch.dlssInt8, 'off')
+    assert.equal(app.config.launch.rt, 'hardware')
+    assert.equal(app.config.launch.aniso16, true)
+    assert.equal(app.config.launch.asyncCompute, true)
+    assert.equal(app.config.launch.useMfgUnlocker, false)
+    assert.equal(app.config.launch.sunRr, false)
+    assert.equal(app.values.async_compute_enabled, 'off', 'title async compute stays distinct from launcher async queue')
+    assert.equal(app.config.launch.resolution, '1280x720')
+    for (const [key, value] of Object.entries(unrelated)) assert.equal(app.values[key], value, key)
+    assert.equal(app.graphicsPresets().map(preset => preset.label).join('|'), 'Max FPS|Performance|Balanced|Ultra')
+    assert.equal(app.graphicsPresets().find(app.matchesPreset)?.id, 'quality')
+    const row = app.renderPresetRow()
+    assert.match(row, /data-profile="quality"[^>]*>Ultra</)
+    assert.match(row, /undo-preset/)
+    assert.equal(app.activeConsoleProfile(), 'series-x', 'Ultra must not present as PS5 Pro')
+    app.values.frame_generation = '2x'
+    app.values.frame_generator = 'fsr'
+    assert.equal(app.graphicsPresets().find(app.matchesPreset)?.id, 'quality', 'Frame Generation stays adjustable')
+  }
+  assert.equal(fixture().values.frame_rate, '40', 'fixture sanity')
+})
+
+test('PS5 Pro -> Ultra does not let proDetail overwrite the recipe, and switching back restores it', () => {
+  const app = fixture('blackwell')
+  app.tab = 'Settings'
+  app.applyConsoleProfile('ps5-pro')
+  app.applyGraphicsPreset('quality')
+  assert.equal(app.activeConsoleProfile(), 'series-x')
+  assert.equal(app.settingValue('global_illumination_quality'), 'ultra')
+  assert.equal(app.settingValue('reflection_quality'), 'ultra')
+  assert.equal(app.settingValue('texture_streaming_quality'), 'ultra')
+  assert.equal(app.settingValue('local_shadow_quality'), 'ultra')
+  app.applyGraphicsPreset('balanced')
+  assert.equal(app.activeConsoleProfile(), 'ps5-pro')
+  assert.equal(app.settingValue('draw_scale'), '80%')
+  assert.equal(app.settingValue('global_illumination_quality'), 'high')
+  assert.equal(app.settingValue('reflection_quality'), 'high')
+  assert.equal(app.graphicsPresets().find(app.matchesPreset)?.id, 'balanced')
+  app.applyGraphicsPreset('quality')
+  assert.equal(app.activeConsoleProfile(), 'series-x')
+  assert.equal(app.settingValue('global_illumination_quality'), 'ultra')
+  app.applyConsoleProfile('ps5-pro')
+  assert.equal(app.activeConsoleProfile(), 'ps5-pro')
+  app.applyConsoleProfile('series-x')
+  assert.equal(app.activeConsoleProfile(), 'series-x')
+})
+
+test('switching away from Ultra removes untouched advanced overrides and preserves manual edits across restart', () => {
+  for (const restart of [false, true]) {
+    const app = fixture('blackwell')
+    app.values.first_person = 'off'
+    app.applyGraphicsPreset('quality')
+    let next = app
+    if (restart) {
+      next = fixture('blackwell')
+      next.config = structuredClone(app.config)
+      next.values = structuredClone(app.values)
+      next.pendingSettingWrites = {}
+      next.writes = []
+    } else {
+      assert.match(next.renderPresetRow(), /undo-preset/)
+    }
+    next.values.texture_quality = 'high' // manual edit at a non-Ultra value
+    next.values.global_illumination_quality = 'high' // manual edit at a non-Ultra value
+    next.applyGraphicsPreset('balanced')
+    assert.equal(next.graphicsPresets().find(next.matchesPreset)?.id, 'balanced')
+    assert.equal(next.settingValue('texture_quality'), 'high')
+    assert.equal(next.settingValue('global_illumination_quality'), 'high')
+    assert.equal(next.settingValue('draw_scale'), '80%')
+    assert.equal(next.settingValue('reflection_quality'), 'default')
+    assert.equal(next.settingValue('tex_lod_scale_slod4'), 'default')
+    assert.equal(next.settingValue('async_compute_enabled'), 'default')
+    assert.equal(next.values.first_person, 'off')
+    if (restart) {
+      // Undo after cleanup brings the Ultra overrides back.
+      next.undoGraphicsPreset()
+      assert.equal(next.settingValue('draw_scale'), '150%')
+      assert.equal(next.settingValue('reflection_quality'), 'ultra')
+    }
+  }
+})
+
+test('re-clicking active Ultra keeps its Undo, and a Frame Generation reset still cleans up when leaving Ultra', () => {
+  const app = fixture('blackwell')
+  app.config.launch.rrDenoiser = 'raw'
+  app.applyGraphicsPreset('quality')
+  const writes = app.writes.length
+  app.applyGraphicsPreset('quality')
+  assert.equal(app.writes.length, writes, 'an identical recipe is not written twice')
+  assert.match(app.renderPresetRow(), /undo-preset/)
+  app.applyGraphicsPreset('balanced')
+  assert.equal(app.settingValue('reflection_quality'), 'default')
+  assert.equal(app.settingValue('tex_lod_scale_slod4'), 'default')
+  assert.equal(app.config.launch.console, 'series-s')
+  assert.equal(app.config.launch.aniso16, false)
+  assert.equal(app.config.launch.dlssPreset, 'default')
+  assert.equal(app.config.launch.rrDenoiser, 'raw', 'Stock/Raw choice is not part of the preset')
+  assert.equal(app.graphicsPresets().find(app.matchesPreset)?.id, 'balanced')
+
+  const changed = fixture('blackwell')
+  changed.applyGraphicsPreset('quality')
+  changed.values.frame_generation = '2x'
+  changed.values.frame_generator = 'fsr'
+  changed.applyGraphicsPreset('quality')
+  assert.equal(changed.settingValue('frame_generation'), 'off', 're-applying Ultra restores its Frame Generation value')
+  assert.equal(changed.settingValue('frame_generator'), 'dlss')
+  assert.match(changed.renderPresetRow(), /undo-preset/)
+  changed.undoGraphicsPreset()
+  assert.equal(changed.settingValue('frame_generation'), '2x')
+  assert.equal(changed.settingValue('frame_generator'), 'fsr')
+  changed.applyGraphicsPreset('quality')
+  changed.applyGraphicsPreset('balanced')
+  assert.equal(changed.settingValue('reflection_quality'), 'default')
+  assert.equal(changed.settingValue('tex_lod_scale_slod4'), 'default')
+  assert.equal(changed.graphicsPresets().find(changed.matchesPreset)?.id, 'balanced')
+})
+
+test('leaving Ultra after a console change still clears Ultra overrides and keeps a curated PS5 Pro profile', () => {
+  // Ultra -> console Series S -> Balanced: the manual console change stays, Ultra-only overrides go.
+  const changedConsole = fixture('blackwell')
+  changedConsole.applyGraphicsPreset('quality')
+  changedConsole.applyConsoleProfile('series-s')
+  assert.equal(changedConsole.config.launch.console, 'series-s')
+  assert.equal(changedConsole.graphicsPresets().find(changedConsole.matchesPreset), undefined)
+  changedConsole.applyGraphicsPreset('balanced')
+  assert.equal(changedConsole.graphicsPresets().find(changedConsole.matchesPreset)?.id, 'balanced')
+  assert.equal(changedConsole.config.launch.console, 'series-s')
+  assert.equal(changedConsole.settingValue('reflection_quality'), 'default')
+  assert.equal(changedConsole.settingValue('tex_lod_scale_slod4'), 'default')
+  assert.equal(changedConsole.config.launch.aniso16, false)
+  changedConsole.undoGraphicsPreset()
+  assert.equal(changedConsole.settingValue('reflection_quality'), 'ultra')
+  assert.equal(changedConsole.config.launch.console, 'series-s', 'Undo restores the pre-Balanced state only')
+
+  // Pro -> Ultra -> Pro -> Balanced keeps curated Pro detail and strips only Ultra-only extras.
+  const pro = fixture('blackwell')
+  pro.applyConsoleProfile('ps5-pro')
+  pro.applyGraphicsPreset('quality')
+  assert.equal(pro.activeConsoleProfile(), 'series-x')
+  pro.applyConsoleProfile('ps5-pro')
+  assert.equal(pro.activeConsoleProfile(), 'ps5-pro')
+  pro.applyGraphicsPreset('balanced')
+  assert.equal(pro.activeConsoleProfile(), 'ps5-pro')
+  assert.equal(pro.config.launch.console, 'series-x')
+  assert.equal(pro.settingValue('global_illumination_quality'), 'high')
+  assert.equal(pro.settingValue('reflection_quality'), 'high')
+  assert.equal(pro.settingValue('shadow_grass_shadows'), 'high')
+  assert.equal(pro.settingValue('tex_lod_scale_slod4'), 'default')
+  assert.equal(pro.settingValue('max_tex_upgrades_per_frame'), 'default')
+  assert.equal(pro.graphicsPresets().find(pro.matchesPreset)?.id, 'balanced')
+})
+
+test('a legacy 100% Quality profile is Custom, never relabeled Ultra, and nothing applies on startup', () => {
+  const app = fixture('blackwell')
+  app.config.launch.console = 'series-x'
+  Object.assign(app.values, {
+    upscaler: 'dlss', upscaler_mode: 'quality', texture_detail: 'full', draw_scale: '100%', lod_scale: 'default',
+    crowd_density: '100%', traffic_density: '100%', frame_generator: 'dlss', frame_generation: '2x',
+    ray_reconstruction: 'on', reflex: 'boost', motion_blur: 'on', depth_of_field: 'off',
+  })
+  const before = structuredClone(app.values)
+  assert.equal(app.graphicsPresets().find(app.matchesPreset), undefined)
+  assert.equal(app.renderPresetRow().includes('aria-checked="true"'), false)
+  assert.deepEqual(app.values, before)
+  assert.equal(app.activeConsoleProfile(), 'series-x')
 })
 
 test('Series S and X switches and Undo only change the console, preserving custom detail, RR and Reflex', () => {
@@ -345,22 +551,23 @@ test('Graphics shows the active preset, gated Pro and a profile-scoped one-step 
   assert.doesNotMatch(app.renderPresetRow(), /undo-preset/)
 })
 
-test('console switch and Undo leave Quality, independent frame generation, and the 8 GB default intact', () => {
-  const app = fixture()
+test('Ultra keeps independent frame generation, honors Undo across console changes and preserves the 8 GB choice', () => {
+  const app = fixture('blackwell')
   app.hardware.vramBytes = 8 * 2 ** 30
   app.applyGraphicsPreset('quality')
-  assert.equal(app.activeConsoleProfile(), 'series-s')
-  assert.equal(app.config.launch.console, 'series-s')
+  assert.equal(app.activeConsoleProfile(), 'series-x')
+  assert.equal(app.config.launch.console, 'series-x', 'explicit Ultra applies Series X even on 8 GB')
   app.hardware.vramBytes = 12 * 2 ** 30
   app.tab = 'Settings'
   app.applyConsoleProfile('ps5-pro')
   assert.match(app.fields(['console']), /data-seg-value="ps5-pro"\s+aria-checked="true".*undo-preset/s)
   app.values.frame_generation = 'off'
   app.undoGraphicsPreset()
-  assert.equal(app.activeConsoleProfile(), 'series-s')
-  assert.equal(app.settingValue('tree_tessellation_enabled'), 'default')
+  assert.equal(app.activeConsoleProfile(), 'series-x')
+  assert.equal(app.settingValue('tree_tessellation_enabled'), 'off')
+  assert.equal(app.settingValue('reflection_quality'), 'ultra')
   assert.equal(app.values.frame_generation, 'off')
-  assert.equal(app.graphicsPresets().find(app.matchesPreset).id, 'quality')
+  assert.equal(app.graphicsPresets().find(app.matchesPreset)?.id, 'quality')
   app.applyConsoleProfile('ps5-pro')
   app.values.ray_reconstruction = 'off'
   assert.equal(app.activeConsoleProfile(), 'ps5-pro')
@@ -370,11 +577,11 @@ test('console switch and Undo leave Quality, independent frame generation, and t
   app.applyConsoleProfile('series-s')
   assert.equal(app.settingValue('tree_tessellation_enabled'), 'on')
   assert.equal(app.settingValue('ray_reconstruction'), 'off')
-  assert.equal(app.settingValue('reflex'), 'default')
+  assert.equal(app.settingValue('reflex'), 'boost', 'unchanged Pro fields restore the prior Ultra value')
   app.applyConsoleProfile('ps5-pro')
   assert.match(app.fields(['console']), /undo-preset/)
   app.applyConsoleProfile('series-s')
-  assert.equal(app.settingValue('reflex'), 'default')
+  assert.equal(app.settingValue('reflex'), 'boost')
   assert.doesNotMatch(app.fields(['console']), /undo-preset/)
   app.applyConsoleProfile('series-x')
   assert.doesNotMatch(app.fields(['console']), /undo-preset/)
@@ -425,6 +632,103 @@ test('experimental reset keeps curated Pro controls and targeted runtime install
     for (const pkg of app.packages) pkg.status = 'Verified'
     assert.equal(app.renderDlssRuntimeCallouts(), '')
   }
+})
+
+test('Ultra preview lists the actual recipe values, including independent Frame Generation and anisotropy', () => {
+  const file = modules.find(m => m.fileName === 'pages/settings/graphics-top.ts')
+  const nodes = file.statements.filter(node =>
+    (ts.isVariableStatement(node) && node.declarationList.declarations.some(decl => decl.name.getText() === 'sliderFacts')) ||
+    (ts.isFunctionDeclaration(node) && node.name?.text === 'previewFacts'))
+  const labels = {
+    upscaler_mode: 'Upscaling mode', texture_detail: 'Texture quality', ray_reconstruction: 'Ray Reconstruction',
+    global_illumination_quality: 'Global illumination', reflection_quality: 'Reflections', frame_generation: 'Frame generation',
+    draw_scale: 'Draw distance', crowd_density: 'Pedestrian density', traffic_density: 'Traffic density',
+  }
+  const display = {
+    quality: 'Quality', on: 'On', off: 'Off', ultra: 'Ultra', full: 'Full', default: 'Auto',
+    '1 level down': 'Half', '2 levels down': 'Quarter', '2x': '2×',
+  }
+  const values = { frame_generation: '2x' }
+  const context = {
+    config: { launch: { aniso16: true } },
+    settingCopy: Object.fromEntries(Object.entries(labels).map(([key, label]) => [key, { label }])),
+    settingValue: key => values[key] ?? 'default',
+    displayChoice: key => values[key] ?? 'default',
+    formatChoiceLabel: value => display[value] ?? value,
+    formatSliderReadout: (_key, value) => ({ text: value }),
+    t: text => text, tx: text => text, esc: String,
+  }
+  runInNewContext(launcherScript(nodes.map(node => node.getText().replace(/^export /, '')).join('\n')), context)
+  const preset = { id: 'quality', launch: { ...ultraFixture.launch }, settings: { ...ultraFixture.settings } }
+  const facts = Object.fromEntries(context.previewFacts(preset).map(({ label, text }) => [label, text]))
+  assert.deepEqual(facts, {
+    'Upscaling mode': 'Quality',
+    'Texture quality': 'Full',
+    'Ray Reconstruction': 'On',
+    'Global illumination': 'Ultra',
+    'Reflections': 'Ultra',
+    'Frame generation': '2×',
+    'Draw distance': '150%',
+    'Pedestrian density': '150%',
+    'Traffic density': '150%',
+    '16× anisotropic filtering (experimental)': 'On',
+  })
+  const balanced = context.previewFacts({ id: 'balanced', launch: {}, settings: { upscaler_mode: 'quality', texture_detail: 'full', draw_scale: '80%', crowd_density: '75%', traffic_density: '75%' } })
+  assert.deepEqual([...balanced.map(item => item.label)], ['Upscaling mode', 'Texture quality', 'Draw distance', 'Pedestrian density', 'Traffic density'])
+})
+
+test('Ultra preview renders the recipe facts and the translated FSR fallback notice', () => {
+  const file = modules.find(m => m.fileName === 'pages/settings/graphics-top.ts')
+  const nodes = file.statements.filter(node =>
+    (ts.isVariableStatement(node) && node.declarationList.declarations.some(decl => decl.name.getText() === 'sliderFacts')) ||
+    (ts.isFunctionDeclaration(node) && ['previewFacts', 'showPreset'].includes(node.name?.text)))
+  const labels = {
+    upscaler_mode: 'Upscaling mode', texture_detail: 'Texture quality', ray_reconstruction: 'Ray Reconstruction',
+    global_illumination_quality: 'Global illumination', reflection_quality: 'Reflections', frame_generation: 'Frame generation',
+    draw_scale: 'Draw distance', crowd_density: 'Pedestrian density', traffic_density: 'Traffic density',
+  }
+  const display = {
+    quality: 'Quality', on: 'On', off: 'Off', ultra: 'Ultra', full: 'Full', default: 'Auto', dlss: 'DLSS', fsr: 'FSR', '2x': '2×',
+  }
+  const values = { frame_generation: '2x' }
+  const info = { dataset: {}, innerHTML: '' }
+  const context = {
+    config: { launch: { aniso16: true } },
+    state: { config: { launch: { aniso16: true } } },
+    info,
+    document: { querySelector: () => null },
+    el: id => id === 'row-info' ? info : null,
+    customHint: 'Custom mix.',
+    settingCopy: Object.fromEntries(Object.entries(labels).map(([key, label]) => [key, { label }])),
+    settingValue: key => values[key] ?? 'default',
+    displayChoice: key => values[key] ?? 'default',
+    formatChoiceLabel: value => display[value] ?? value,
+    formatSliderReadout: (_key, value) => ({ text: value }),
+    isNvidiaGpu: () => true,
+    graphicsPresets: () => [preset, balanced],
+    matchesPreset: () => false,
+    presetHistory: () => undefined,
+    scheduleDrawArt() {},
+    t: text => text, tx: text => text, esc: String,
+  }
+  const preset = { id: 'quality', label: 'Ultra', hint: 'High-end graphics with 150% draw distance, crowds and traffic. Uses more GPU memory.', launch: { ...ultraFixture.launch }, settings: { ...ultraFixture.settings } }
+  const balanced = { id: 'balanced', label: 'Balanced', hint: 'Balanced hint.', launch: {}, settings: { upscaler_mode: 'quality', texture_detail: 'full', draw_scale: '80%', crowd_density: '75%', traffic_density: '75%' } }
+  runInNewContext(launcherScript(nodes.map(node => node.getText().replace(/^export /, '')).join('\n')), context)
+  context.showPreset('quality')
+  assert.match(info.innerHTML, /<h2>Ultra<\/h2>/)
+  assert.match(info.innerHTML, /<dt>Reflections<\/dt><dd>Ultra<\/dd>/)
+  assert.match(info.innerHTML, /<dt>Frame generation<\/dt><dd>2×<\/dd>/)
+  assert.match(info.innerHTML, /<dt>16× anisotropic filtering \(experimental\)<\/dt><dd>On<\/dd>/)
+  assert.doesNotMatch(info.innerHTML, /Exact Ultra needs/)
+  context.isNvidiaGpu = () => false
+  context.showPreset('quality')
+  assert.match(info.innerHTML, /Exact Ultra needs an NVIDIA RTX GPU with DLSS Ray Reconstruction\. This system gets the supported FSR fallback\./)
+  assert.equal(info.dataset.preset, 'quality')
+  context.showPreset('balanced')
+  assert.match(info.innerHTML, /<h2>Balanced<\/h2>/)
+  assert.doesNotMatch(info.innerHTML, /Exact Ultra needs/)
+  context.showPreset('custom')
+  assert.match(info.innerHTML, /<h2>Custom<\/h2><p>Custom mix\./)
 })
 
 test('Graphics distinguishes queued, installing and manual DLSS and updates only the progress text', () => {

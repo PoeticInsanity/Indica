@@ -1,15 +1,20 @@
 import { backendText } from './backend-text'
 import { icons } from './controls'
-import { closeDropdown, dropdownTarget, syncDropdowns } from './dropdown'
+import { closeDropdown } from './dropdown'
 import { setNotice } from './feedback'
-import { t } from './i18n'
+import { getLanguage, t } from './i18n'
 import { flushPendingWrites } from './pages/settings'
+import {
+  confirmationFor, formatReleaseDate, isInstalledRelease, normalizeCatalog, normalizeReleaseChannel, normalizeVersion,
+  releaseChannelKey, shortBuildId, type ReleaseCatalog, type ReleaseEntry,
+} from './releases'
 import { el, formatBytes, isBusyProcess, tx } from './render'
 import { state } from './state'
 import { type UpdateInfo } from './types'
 import { esc } from './ui'
 import { views } from './views'
 import { invoke } from '@tauri-apps/api/core'
+import './releases.css'
 
 const laterKey = 'vodka.updateLater'
 
@@ -44,6 +49,7 @@ function updateMenu(): string {
       ${state.boot.platform?.updateMode === 'manual' ? '' : `
       <button type="button" data-action="review-update" id="menu-update" hidden></button>
       <button type="button" data-action="check-update" id="menu-check">${icons.refresh}${tx('Check for updates')}</button>
+      <button type="button" data-action="show-releases" id="menu-versions">${icons.clock}${tx('All releases')}</button>
       <p role="status" id="update-result" hidden></p>`}
     </div>`
 }
@@ -229,78 +235,195 @@ function updateLocksClose(): boolean {
   return state.updateInstalling && (state.updateProgress?.stage === 'installing' || state.updateProgress?.stage === 'restarting')
 }
 
-// Fetch only on request. Keep the selected tag local to this dialog, separate
-// from the latest-version banner and any in-flight startup update check.
-async function showPreviousVersions(): Promise<void> {
+function channelText(channel: 'stable' | 'rc' | 'experimental'): string {
+  return tx(releaseChannelKey(channel))
+}
+
+function releaseRowHtml(release: ReleaseEntry, installed: boolean): string {
+  const date = formatReleaseDate(release.published, getLanguage())
+  return `<li><button type="button" class="release-row" data-release-action="select" data-release-version="${esc(release.version)}"${installed ? ' disabled aria-current="true"' : ''}>
+    <span class="release-main"><bdi dir="ltr" class="release-version">v${esc(release.version)}</bdi>${installed ? `<span class="release-installed">${tx('Installed')}</span>` : ''}</span>
+    <span class="release-meta"><span class="release-badge release-${esc(release.channel)}">${channelText(release.channel)}</span><span dir="ltr">${tx('Build {0}', shortBuildId(release.buildId))}</span><span>${esc(date)}</span><bdi dir="ltr">${esc(formatBytes(release.size))}</bdi></span>
+  </button></li>`
+}
+
+// Fetch the signed catalog only on request. Keep the selected version local
+// to this dialog, separate from the default-channel Notify banner. Opening
+// this chooser never downloads or installs anything.
+async function showReleases(): Promise<void> {
   if (state.boot?.platform?.updateMode === 'manual') return
   if (updateBusy() || document.querySelector('dialog.version-picker')) return
   const dialog = document.createElement('dialog')
-  dialog.className = 'version-picker'
-  dialog.setAttribute('aria-labelledby', 'version-title')
+  dialog.className = 'version-picker release-chooser'
+  dialog.setAttribute('aria-labelledby', 'release-title')
   dialog.innerHTML = `
-    <h2 id="version-title">${tx('Previous versions')}</h2>
-    <p role="status">${tx('Loading versions…')}</p>
-    <div class="select-wrap" hidden>
-      <select class="select-native" aria-label="${tx('Choose a version')}"></select>
-      <span class="select-chevron">${icons.chevron}</span>
-    </div>
-    <div class="version-actions">
-      <button class="btn" type="button" autofocus>${tx('Cancel')}</button>
-      <button class="btn primary" type="button" hidden disabled>${tx('Roll back')}</button>
+    <h2 id="release-title">${tx('All releases')}</h2>
+    <p class="release-summary" id="release-summary" role="status">${tx('Loading versions…')}</p>
+    <div class="release-content" id="release-content"></div>
+    <p class="release-status" id="release-status" role="status" hidden></p>
+    <div class="version-actions release-dialog-actions">
+      <button class="btn" type="button" data-release-action="cancel" autofocus>${tx('Cancel')}</button>
     </div>`
-  const title = dialog.querySelector('h2')!
-  const status = dialog.querySelector('p')!
-  const picker = dialog.querySelector('select')!
-  const [cancel, next] = dialog.querySelectorAll('button')
-  dialog.onkeydown = guardRepeat
-  cancel.onclick = () => dialog.close()
+  const summary = dialog.querySelector<HTMLElement>('#release-summary')!
+  const content = dialog.querySelector<HTMLElement>('#release-content')!
+  const status = dialog.querySelector<HTMLElement>('#release-status')!
+  let catalog: ReleaseCatalog | undefined
+  let selectedVersion: string | undefined
+  let loadToken = 0
+  let loading = false
+  const installed = () => normalizeVersion(catalog?.currentVersion || state.boot.appVersion)
+  const setStatus = (text: string, error = false): void => {
+    status.hidden = !text
+    status.textContent = text
+    status.classList.toggle('error', error)
+  }
+  const updateSummary = (): void => {
+    const current = installed()
+    if (!current) {
+      summary.textContent = ''
+      return
+    }
+    const defaultChannel = catalog?.defaultChannel ||
+      normalizeReleaseChannel((state.boot.platform as { updateChannel?: string } | undefined)?.updateChannel)
+    summary.textContent = tx('Installed v{0}', current) +
+      (defaultChannel ? ' · ' + tx('Default channel: {0}', channelText(defaultChannel)) : '')
+  }
+  const renderError = (): void => {
+    dialog.removeAttribute('aria-describedby')
+    updateSummary()
+    content.innerHTML = `<p class="release-error" role="alert">${tx('Could not load releases. Check your connection and try again.')}</p>
+      <div class="version-actions"><button class="btn" type="button" data-release-action="retry">${tx('Retry')}</button></div>`
+  }
+  const renderList = (): void => {
+    if (!catalog) return
+    dialog.removeAttribute('aria-describedby')
+    updateSummary()
+    const current = installed()
+    content.innerHTML = catalog.releases.length
+      ? `<p class="release-hint">${tx('Choose a version')}</p>
+        <ul class="release-list" role="list">${catalog.releases.map(release => releaseRowHtml(release, isInstalledRelease(release, current))).join('')}</ul>`
+      : `<p class="release-empty" role="status">${tx('No releases available.')}</p>`
+    const first = content.querySelector<HTMLButtonElement>('button.release-row:not(:disabled)')
+    if (first && dialog.open) first.focus()
+  }
+  const renderConfirm = (release: ReleaseEntry): void => {
+    if (!catalog) return
+    dialog.setAttribute('aria-describedby', 'release-confirm-title')
+    const confirmation = confirmationFor(release, catalog, installed())
+    const warnings: string[] = []
+    if (confirmation.crossChannel) {
+      warnings.push(tx('This changes your update channel from {0} to {1}.',
+        channelText(confirmation.currentChannel), channelText(confirmation.targetChannel)))
+    }
+    if (confirmation.prerelease) warnings.push(tx('This is a prerelease. It may be less stable than a stable release.'))
+    if (confirmation.downgrade) {
+      warnings.push(tx('This is a downgrade from v{0} to v{1}. Your settings may not be compatible.',
+        confirmation.fromVersion, confirmation.toVersion))
+    }
+    if (confirmation.pickerLoss) {
+      warnings.push(tx("v0.1.2's launcher has no release chooser. To return to a newer release, install it manually or wait for a later stable build."))
+    }
+    content.innerHTML = `<h3 id="release-confirm-title" tabindex="-1">${tx('Switch from v{0} to v{1}?',
+        confirmation.fromVersion, confirmation.toVersion)}</h3>
+      <p>${tx('Channel: {0}', channelText(confirmation.targetChannel))}</p>
+      ${warnings.length ? `<div class="release-warnings" role="note">${warnings.map(warning => `<p>${warning}</p>`).join('')}</div>` : ''}
+      <p>${tx('This replaces Indica and its launcher. Your game and saves stay in place. Older versions may ignore newer settings.')}</p>
+      <div class="version-actions">
+        <button class="btn" type="button" data-release-action="back">${tx('Back')}</button>
+        <button class="btn primary" type="button" data-release-action="install"${updateBusy() ? ' disabled' : ''}>${tx('Install and restart')}</button>
+      </div>`
+    content.querySelector<HTMLButtonElement>('[data-release-action="back"]')?.focus()
+  }
+  const loadCatalog = async (): Promise<void> => {
+    const token = ++loadToken
+    loading = true
+    selectedVersion = undefined
+    dialog.removeAttribute('aria-describedby')
+    setStatus('')
+    content.innerHTML = `<p role="status">${tx('Loading versions…')}</p>`
+    updateSummary()
+    try {
+      const raw = await invoke<unknown>('release_catalog')
+      if (!dialog.open || token !== loadToken) return
+      catalog = normalizeCatalog(raw)
+      loading = false
+      renderList()
+    } catch {
+      if (!dialog.open || token !== loadToken) return
+      loading = false
+      catalog = undefined
+      renderError()
+    }
+  }
+  dialog.onclick = event => {
+    const target = (event.target as Element | null)?.closest<HTMLElement>('[data-release-action]')
+    if (!target || !dialog.open) return
+    const action = target.dataset.releaseAction
+    if (action === 'cancel') {
+      dialog.close()
+    } else if (action === 'retry') {
+      void loadCatalog()
+    } else if (action === 'back') {
+      selectedVersion = undefined
+      setStatus('')
+      renderList()
+    } else if (action === 'select') {
+      if (!catalog || loading) return
+      if (updateBusy()) {
+        setStatus(t('Wait for the current task to finish before updating.'), true)
+        return
+      }
+      const version = target.dataset.releaseVersion
+      const release = catalog.releases.find(item => item.version === version)
+      if (!release || isInstalledRelease(release, installed())) return
+      selectedVersion = release.version
+      setStatus('')
+      renderConfirm(release)
+    } else if (action === 'install') {
+      if (!catalog || loading || !dialog.open) return
+      if (event.detail > 1) return // A double-click on Install must not approve twice.
+      if (updateBusy() || state.updateInstalling) {
+        setStatus(t('Wait for the current task to finish before updating.'), true)
+        return
+      }
+      // Resolve the exact verified entry again; never accept an arbitrary version string.
+      const release = catalog.releases.find(item => item.version === selectedVersion)
+      if (!release || isInstalledRelease(release, installed())) return
+      selectedVersion = undefined
+      dialog.close()
+      void installUpdate(release.version, true)
+    }
+  }
+  dialog.onkeydown = event => {
+    guardRepeat(event)
+    if (event.key === 'Escape' && !event.repeat) {
+      event.preventDefault()
+      dialog.close()
+      return
+    }
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+    const buttons = [...dialog.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
+    if (!buttons.length) return
+    event.preventDefault()
+    const current = buttons.indexOf(document.activeElement as HTMLButtonElement)
+    let next: number
+    if (event.key === 'Home') next = 0
+    else if (event.key === 'End') next = buttons.length - 1
+    else if (current < 0) next = event.key === 'ArrowUp' ? buttons.length - 1 : 0
+    else next = (current + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length
+    buttons[next].focus()
+  }
   dialog.onclose = () => {
+    loadToken++
     closeDropdown(dialog)
     dialog.remove()
   }
   document.querySelector('#app')!.append(dialog)
   dialog.showModal()
-  try {
-    const versions = await invoke<UpdateInfo[]>('previous_releases')
-    if (!dialog.open) return
-    if (!versions.length) {
-      status.textContent = t('No older versions available.')
-      return
-    }
-    status.textContent = t('Choose a version')
-    picker.add(new Option(t('Choose a version'), '', true, true))
-    for (const { latestVersion, assetSize } of versions) {
-      const size = assetSize ? ' · ' + formatBytes(assetSize) : ''
-      const option = new Option('v' + latestVersion + size, latestVersion)
-      option.dir = 'ltr'
-      picker.add(option)
-    }
-    picker.parentElement!.hidden = next.hidden = false
-    picker.onchange = () => { next.disabled = !picker.value }
-    syncDropdowns(picker)
-    dropdownTarget(picker)?.focus()
-    next.onclick = () => {
-      const version = picker.value
-      if (!versions.some(v => v.latestVersion === version)) return
-      title.textContent = t('Install Indica v{0}?', version)
-      status.textContent = t('This replaces Indica and its launcher. Your game and saves stay in place. Older versions may ignore newer settings.')
-      closeDropdown(dialog)
-      picker.parentElement!.hidden = true
-      next.textContent = t('Install and restart')
-      cancel.focus()
-      next.onclick = event => {
-        // A double-click on Roll back must not approve the replacement.
-        if (!dialog.open || event.detail > 1) return
-        dialog.close()
-        void installUpdate('v' + version)
-      }
-    }
-  } catch {
-    status.textContent = t('Could not load previous versions. Check your connection and try again.')
-  }
+  await loadCatalog()
 }
 
-async function installUpdate(version?: string): Promise<void> {
+async function installUpdate(version?: string, catalogRelease = false): Promise<void> {
   if (state.boot?.platform?.updateMode === 'manual') return
   if (state.updateInstalling) return
   if (state.editingProfile || state.modsBusy || state.setupBusy) {
@@ -315,13 +438,19 @@ async function installUpdate(version?: string): Promise<void> {
     setNotice(t('Wait for runtime installation to finish before updating.'), true)
     return
   }
+  if (catalogRelease && !version) return
   setUpdateEditingLocked(true)
   state.updateProgress = { stage: 'checking', message: 'Starting update…', bytes: 0, total: null }
   views.updateChrome()
   try {
     if (state.runtimeAuto?.active) await state.runtimeAuto.stop()
     await flushPendingWrites()
-    await invoke<UpdateInfo>('install_update', { larpExe: state.config.paths.larpExe, version: version ?? null })
+    if (catalogRelease) {
+      // The backend re-verifies the signed catalog and resolves this exact entry itself.
+      await invoke<UpdateInfo>('install_release', { larpExe: state.config.paths.larpExe, version })
+    } else {
+      await invoke<UpdateInfo>('install_update', { larpExe: state.config.paths.larpExe, version: version ?? null })
+    }
   } catch (error) {
     setUpdateEditingLocked(false)
     state.updateProgress = undefined
@@ -331,4 +460,4 @@ async function installUpdate(version?: string): Promise<void> {
   }
 }
 
-export { checkForUpdates, dismissUpdate, drawUpdateUi, guardRepeat, showPreviousVersions, showUpdate, updateLocksClose, updateMenu }
+export { checkForUpdates, dismissUpdate, drawUpdateUi, guardRepeat, showReleases, showUpdate, updateLocksClose, updateMenu }

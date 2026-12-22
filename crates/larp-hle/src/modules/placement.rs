@@ -920,15 +920,24 @@ pub fn effective_frame_threads() -> usize {
 fn title_priority_max() -> Option<i32> {
     static MAX: OnceLock<Option<i32>> = OnceLock::new();
     *MAX.get_or_init(|| {
-        if let Ok(raw) = std::env::var("LARP_TITLE_PRIORITY_MAX") {
-            let s = raw.trim();
-            if s.eq_ignore_ascii_case("off") || s.eq_ignore_ascii_case("none") {
-                return None;
+        let asked = std::env::var("LARP_TITLE_PRIORITY_MAX").ok();
+        if larp_core::feature_policy::TITLE_PRIORITY_OVERRIDES_AVAILABLE {
+            if let Some(raw) = asked.as_deref() {
+                let s = raw.trim();
+                if s.eq_ignore_ascii_case("off") || s.eq_ignore_ascii_case("none") {
+                    return None;
+                }
+                if let Ok(v) = s.parse::<i32>() {
+                    tracing::info!(max_priority = v, "title thread priority cap set via LARP_TITLE_PRIORITY_MAX");
+                    return Some(v.clamp(-2, 15));
+                }
             }
-            if let Ok(v) = s.parse::<i32>() {
-                tracing::info!(max_priority = v, "title thread priority cap set via LARP_TITLE_PRIORITY_MAX");
-                return Some(v.clamp(-2, 15));
-            }
+        } else if asked.as_deref().is_some_and(|s| !s.trim().is_empty()) {
+            tracing::warn!(
+                policy = larp_core::feature_policy::POLICY_ID,
+                "LARP_TITLE_PRIORITY_MAX ignored; {}",
+                larp_core::feature_policy::TITLE_PRIORITY_REASON
+            );
         }
         let logical = effective_frame_threads();
         if logical <= 12 {

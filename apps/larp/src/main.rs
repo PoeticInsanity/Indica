@@ -289,7 +289,7 @@ enum Console {
 }
 
 /// Indica private build version shown in the in-game overlays and F10 menu.
-const INDICA_VERSION: &str = "0.2.0-exp.3";
+const INDICA_VERSION: &str = "0.2.0-exp.4";
 
 fn main() -> Result<()> {
     #[cfg(windows)]
@@ -325,6 +325,18 @@ fn main() -> Result<()> {
         indica = INDICA_VERSION,
         build = std::hint::black_box(BUILD_ID),
         "vodka build"
+    );
+    tracing::info!(
+        policy = larp_core::feature_policy::POLICY_ID,
+        policy_version = larp_core::feature_policy::POLICY_VERSION,
+        build = larp_core::feature_policy::BUILD_VERSION,
+        raw_reflections = larp_core::feature_policy::RAW_REFLECTIONS_AVAILABLE,
+        light_denoiser = larp_core::feature_policy::LIGHT_DENOISER_AVAILABLE,
+        raw_sun = larp_core::feature_policy::RAW_SUN_AVAILABLE,
+        cpu_placement_overrides = larp_core::feature_policy::CPU_PLACEMENT_OVERRIDES_AVAILABLE,
+        title_priority_overrides = larp_core::feature_policy::TITLE_PRIORITY_OVERRIDES_AVAILABLE,
+        translator_thread_overrides = larp_core::feature_policy::TRANSLATOR_THREAD_OVERRIDES_AVAILABLE,
+        "feature policy"
     );
     larp_tracy::thread_name("larp-main");
     larp_tracy::wait_for_profiler();

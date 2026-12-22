@@ -6,6 +6,7 @@ param(
 )
 # Indica private update helper. Runs after the launcher exits, backs up every
 # replaced file, applies only managed payload files (never user data/config),
+# retires previously managed files omitted by the selected target payload,
 # rolls back on failure and optionally relaunches the launcher.
 $ErrorActionPreference = 'Stop'
 $StageDir = [IO.Path]::GetFullPath($StageDir)
@@ -18,6 +19,22 @@ function Start-Relaunch {
     if ($Relaunch -and (Test-Path -LiteralPath $Relaunch -PathType Leaf)) {
         try { Start-Process -FilePath $Relaunch -WorkingDirectory $InstallDir | Out-Null } catch { Log "relaunch failed: $($_.Exception.Message)" }
     }
+}
+function Is-ManagedPath([string]$rel) {
+    $lower = $rel.ToLowerInvariant()
+    if ($lower -in @('indica.exe', 'indica launcher.exe', 'indica-version.txt')) { return $true }
+    if ($lower.StartsWith('shader-replace/')) {
+        $leaf = $lower.Substring('shader-replace/'.Length)
+        return [bool]($leaf -match '^(nvidia-od/)?[0-9a-f]{16}\.(compute|pixel|vertex|mesh)\.(dxil|views|interface|cbvs|srvs|tsrvs|tuavs)$')
+    }
+    return $false
+}
+function Backup-File([string]$source, [string]$backupRoot, [string]$rel) {
+    $bak = Join-Path $backupRoot ($rel.Replace('/', '\'))
+    $bakParent = Split-Path -Parent $bak
+    if (-not (Test-Path -LiteralPath $bakParent)) { New-Item -ItemType Directory -Path $bakParent -Force | Out-Null }
+    Copy-Item -LiteralPath $source -Destination $bak -Force
+    return $bak
 }
 try {
     Log "helper start stage=$StageDir install=$InstallDir parent=$ParentPid"
@@ -47,6 +64,7 @@ try {
     $deny = @(
         'data/', 'cache/', 'logs/', 'backups/', '.indica-updates/',
         'launcher-config.json', 'indica-portable.txt', '.indica-install.lock',
+        '.indica-managed-files.json',
         'mods/vicehook.ini', 'mods/kerosene/settings.ini', 'mods/kerosene/state.ini',
         'mods/kerosene/restore_point.ini', 'mods/kerosene/themes/indica.ini',
         'mods/kerosene/themes/indica-logo.png', 'mods/vi_radio.toml', 'vi_radio.toml'
@@ -63,24 +81,65 @@ try {
             if ($d.EndsWith('/')) { if ($lower.StartsWith($d)) { throw "payload tries to replace protected folder: $rel" } }
             elseif ($lower -eq $d) { throw "payload tries to replace protected file: $rel" }
         }
+        if (-not (Is-ManagedPath $rel)) { throw "payload contains non-managed file: $rel" }
         $entries += [pscustomobject]@{ Rel = $rel; Source = $file.FullName; Dest = (Join-Path $InstallDir ($rel.Replace('/', '\'))) }
     }
     if ($entries.Count -eq 0) { throw 'payload contains no files' }
+    foreach ($required in @('indica.exe', 'Indica Launcher.exe', 'indica-version.txt')) {
+        if (-not (Test-Path -LiteralPath (Join-Path $extract $required) -PathType Leaf)) { throw "payload is missing $required" }
+    }
+    $payloadVersion = (Get-Content -LiteralPath (Join-Path $extract 'indica-version.txt') -Raw).Trim()
+    if ($payloadVersion -cne $version) { throw "payload version '$payloadVersion' does not match feed version '$version'" }
+    $inventoryPath = Join-Path $InstallDir '.indica-managed-files.json'
+    $newManaged = @($entries | ForEach-Object { $_.Rel } | Sort-Object { $_.ToLowerInvariant() })
+    $newLower = @{}
+    foreach ($r in $newManaged) { $newLower[$r.ToLowerInvariant()] = $true }
+    $oldManaged = @()
+    if (Test-Path -LiteralPath $inventoryPath -PathType Leaf) {
+        try {
+            $parsed = Get-Content -LiteralPath $inventoryPath -Raw | ConvertFrom-Json
+            if ($null -ne $parsed) { $oldManaged = @($parsed | ForEach-Object { [string]$_ }) }
+        } catch { Log "old managed inventory unreadable: $($_.Exception.Message)" }
+    } else {
+        # Older releases did not write the inventory. Only the three fixed
+        # root files are retired from that era; shader-replace files are never
+        # guessed from a folder scan (a custom replacement could share the
+        # pattern). v0.1.2 and exp.4 ship the same 211-file shader set, and
+        # every release written by this helper records its inventory.
+        $legacy = @()
+        foreach ($rootFile in @('indica.exe', 'Indica Launcher.exe', 'indica-version.txt')) {
+            if (Test-Path -LiteralPath (Join-Path $InstallDir $rootFile) -PathType Leaf) { $legacy += $rootFile }
+        }
+        $oldManaged = $legacy
+    }
+    $stale = @()
+    foreach ($old in $oldManaged) {
+        if (-not $old) { continue }
+        if ($newLower.ContainsKey($old.ToLowerInvariant())) { continue }
+        if (-not (Is-ManagedPath $old)) { Log "ignoring non-managed stale inventory entry: $old"; continue }
+        $stale += $old
+    }
     $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
     $backupRoot = Join-Path $InstallDir ("backups\updates\$stamp-$version")
     $backupFiles = Join-Path $backupRoot 'files'
     New-Item -ItemType Directory -Path $backupFiles -Force | Out-Null
     $replaced = @()
     $added = @()
+    $removed = @()
     try {
+        foreach ($rel in $stale) {
+            $dest = Join-Path $InstallDir ($rel.Replace('/', '\'))
+            if (Test-Path -LiteralPath $dest -PathType Leaf) {
+                $bak = Backup-File $dest $backupFiles $rel
+                $removed += [pscustomobject]@{ Dest = $dest; Backup = $bak }
+                Remove-Item -LiteralPath $dest -Force
+            }
+        }
         foreach ($e in $entries) {
             $parent = Split-Path -Parent $e.Dest
             if (-not (Test-Path -LiteralPath $parent)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
             if (Test-Path -LiteralPath $e.Dest -PathType Leaf) {
-                $bak = Join-Path $backupFiles ($e.Rel.Replace('/', '\'))
-                $bakParent = Split-Path -Parent $bak
-                if (-not (Test-Path -LiteralPath $bakParent)) { New-Item -ItemType Directory -Path $bakParent -Force | Out-Null }
-                Copy-Item -LiteralPath $e.Dest -Destination $bak -Force
+                $bak = Backup-File $e.Dest $backupFiles $e.Rel
                 $replaced += [pscustomobject]@{ Dest = $e.Dest; Backup = $bak }
             } else {
                 $added += $e.Dest
@@ -91,7 +150,11 @@ try {
                 catch { if ($try -eq 5) { throw }; Start-Sleep -Milliseconds 350 }
             }
         }
-        Log "applied $($entries.Count) files; replaced=$($replaced.Count) added=$($added.Count); backup=$backupRoot"
+        $inventoryTmp = Join-Path $StageDir 'managed-files.tmp'
+        $inventoryJson = ConvertTo-Json -InputObject @($newManaged) -Depth 3
+        Set-Content -LiteralPath $inventoryTmp -Value $inventoryJson -Encoding ascii
+        Move-Item -LiteralPath $inventoryTmp -Destination $inventoryPath -Force
+        Log "applied $($entries.Count) files; replaced=$($replaced.Count) added=$($added.Count) retired=$($removed.Count); backup=$backupRoot"
         Set-Content -LiteralPath (Join-Path $StageDir 'update-result.txt') -Value "ok version=$version" -Encoding ascii
         Start-Relaunch
         exit 0
@@ -100,6 +163,9 @@ try {
         Log "apply failed: $why; rolling back"
         foreach ($r in $replaced) {
             try { Copy-Item -LiteralPath $r.Backup -Destination $r.Dest -Force } catch { Log "restore failed: $($r.Dest): $($_.Exception.Message)" }
+        }
+        foreach ($r in $removed) {
+            try { Copy-Item -LiteralPath $r.Backup -Destination $r.Dest -Force } catch { Log "retired-file restore failed: $($r.Dest): $($_.Exception.Message)" }
         }
         foreach ($a in $added) { try { if (Test-Path -LiteralPath $a) { Remove-Item -LiteralPath $a -Force } } catch {} }
         Set-Content -LiteralPath (Join-Path $StageDir 'update-error.txt') -Value $why -Encoding utf8

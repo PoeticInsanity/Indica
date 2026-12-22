@@ -80,7 +80,7 @@ export function renderPresetRow(): string {
   return `<div class="setting-row" data-row-key="preset">
     <div class="setting-info"><span class="setting-label">${tx('Quality preset')}</span></div>
     <div class="setting-control-cell">
-      ${history?.undo && !history.undo.launch.console ? `<button type="button" class="link-btn" data-action="undo-preset">${tx('Undo')}</button>` : ''}
+      ${history?.undo && (history.kind === 'preset' || !history.undo.launch.console) ? `<button type="button" class="link-btn" data-action="undo-preset">${tx('Undo')}</button>` : ''}
       <button class="revert-btn" data-action="graphics-preset" data-profile="balanced"${pending ? ' disabled' : ''}>${tx('Default')}</button>
       <div class="segmented" role="radiogroup" aria-label="${tx('Quality preset')}">${buttons}</div>
     </div></div>`
