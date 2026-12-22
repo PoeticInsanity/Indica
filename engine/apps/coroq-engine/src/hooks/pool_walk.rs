@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 mod lock;
+mod renewal;
 
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -249,6 +250,7 @@ pub fn install(blake3_hex: &str, base: usize) {
             ),
         }
     }
+    renewal::install(blake3_hex, base, lock, guard);
     tracing::info!(
         "pool walk: walks bounded {guard}, allocs and frees one at a time {lock} (COROQ_VEH_LOCK), an alloc for a \
          still-linked owner node frees it first {realloc_free} (COROQ_VEH_REALLOC_FREE)"

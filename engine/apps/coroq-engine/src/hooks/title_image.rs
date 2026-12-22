@@ -43,6 +43,11 @@ pub(super) fn assert_holds(rva: usize, bytes: &[u8]) {
     }
 }
 
+pub(super) fn aims_at(rva: usize, bytes: &[u8], field: usize, after: usize) -> usize {
+    let distance = i32::from_le_bytes(bytes[field..field + 4].try_into().expect("four bytes"));
+    (rva + field + 4 + after).wrapping_add_signed(distance as isize)
+}
+
 pub(super) fn mapped_without_running() -> Option<(usize, MutexGuard<'static, ()>)> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::System::LibraryLoader::{DONT_RESOLVE_DLL_REFERENCES, LoadLibraryExW};

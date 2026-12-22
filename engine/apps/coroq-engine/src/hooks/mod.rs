@@ -55,6 +55,14 @@ pub(crate) mod worker_pools;
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
+pub(crate) unsafe fn title_has(base: usize, known: &[(usize, &[u8])]) -> Result<(), String> {
+    let same = |rva: usize, bytes: &[u8]| unsafe { std::slice::from_raw_parts((base + rva) as *const u8, bytes.len()) == bytes };
+    match known.iter().find(|&&(rva, bytes)| !same(rva, bytes)) {
+        Some((rva, _)) => Err(format!("other code at title+{rva:#x}")),
+        None => Ok(()),
+    }
+}
+
 pub fn constant_uploads(blake3_hex: &str, base: usize) {
     let Some(hooks) = coroq_game::hooks::find_build_hooks(blake3_hex).filter(|h| !h.constant_alignments.is_empty()) else {
         tracing::warn!("hook: none for this build (constant buffer uploads): tables' constant views are copied");
