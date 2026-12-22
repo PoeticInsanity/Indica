@@ -188,8 +188,10 @@ fn lay_out(
     let origin = [((w - W * s) / 2.).round(), ((h - H * s) / 2.).round()];
     let card = Rect::new(origin[0], origin[1], (W * s).round(), (H * s).round());
     touch.card = card;
-    let [shown] = motion.glide_from(Part::Sheet, [0.], [1.], motion::OPEN);
+    let [open] = motion.glide_from(Part::Sheet, [0.], [1.], motion::OPEN);
+    let [see] = motion.glide(Part::See, [f32::from(m.see_game)], motion::SEE);
     let [live] = motion.glide(Part::Rate, [f32::from(!m.foot.rate.is_empty())], motion::VIEW);
+    let shown = open * (1. - see);
     if shown > 0.004 {
         out.rect(Rect::new(0., 0., w, h), c(pal().scrim, SCRIM * shown));
         let start = out.verts.len();
@@ -198,7 +200,7 @@ fn lay_out(
         let mut p = Paint { out, font, s, origin, motion, zones: &mut touch.zones, clip: None };
         sides::rail(&mut p, m);
         sides::search(&mut p, m);
-        if fresh && shown >= 1. {
+        if fresh && open >= 1. {
             p.motion.jump(Part::View, [0.]);
         }
         let [view] = p.motion.glide(Part::View, [1.], motion::VIEW);
@@ -217,6 +219,10 @@ fn lay_out(
             sides::popover(&mut p, m, list, top);
         }
         out.fade = 1.;
+    }
+    if see > 0.004 {
+        let mut p = Paint { out, font, s, origin, motion, zones: &mut touch.zones, clip: None };
+        sides::strip(&mut p, m, size, see);
     }
     let share = shown * live;
     (share > 0.004).then(|| rate::Place { origin, scale: s, share, up: sides::above_quit(m), word: m.foot.rate.clone() })

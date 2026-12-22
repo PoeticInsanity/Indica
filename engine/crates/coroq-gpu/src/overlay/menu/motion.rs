@@ -10,6 +10,7 @@ pub(super) const VIEW: f32 = 0.16;
 pub(super) const OPEN: f32 = 0.16;
 pub(super) const RISE: f32 = 0.20;
 pub(super) const LIST: f32 = 0.12;
+pub(super) const SEE: f32 = 0.14;
 
 #[derive(Clone, Copy, Debug)]
 struct Ease<const N: usize> {
@@ -51,6 +52,7 @@ pub(super) enum Part {
     Bar,
     List,
     Behind,
+    See,
     Rate,
     Knob(u64),
     Well(u64),

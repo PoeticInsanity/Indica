@@ -461,6 +461,7 @@ const MENU_KEYS: &[(u8, u32)] = &[
     (0x08, crate::settings::BACK),
     (b'Q', crate::settings::PREV_PAGE),
     (b'E', crate::settings::NEXT_PAGE),
+    (b'C', crate::settings::SEE),
 ];
 const MENU_BUTTONS: &[(u32, u32)] = &[
     (UP, crate::settings::UP),
@@ -486,7 +487,7 @@ fn menu_actions(
     use crate::settings as menu;
     let mut held = MENU_KEYS
         .iter()
-        .filter(|(vk, _)| !(typing && matches!(vk, b'Q' | b'E' | 0x20 | 0x08)))
+        .filter(|(vk, _)| !(typing && matches!(vk, b'Q' | b'E' | b'C' | 0x20 | 0x08)))
         .filter(|(vk, _)| virtual_keys.contains(vk))
         .fold(0, |all, (_, action)| all | action);
     if menu::profile_text::panel_key_held(virtual_keys, profile.cycle_key) {
@@ -550,7 +551,7 @@ fn menu_input(
             .iter()
             .filter(|(bit, _)| buttons & bit != 0)
             .fold(0, |all, (_, action)| all | action);
-        for (on, action) in [(pad.left_y > 0.5, menu::UP), (pad.left_y < -0.5, menu::DOWN), (pad.left_x < -0.5, menu::LEFT), (pad.left_x > 0.5, menu::RIGHT)] {
+        for (on, action) in [(pad.left_y > 0.5, menu::UP), (pad.left_y < -0.5, menu::DOWN), (pad.left_x < -0.5, menu::LEFT), (pad.left_x > 0.5, menu::RIGHT), (pad.left_trigger > 0.5, menu::SEE)] {
             if on {
                 held |= action;
             }
@@ -2380,7 +2381,7 @@ mod menu_keys {
 
     #[test]
     fn letters_go_to_the_search_while_it_is_typed_in() {
-        for (key, action) in [(b'Q', menu::PREV_PAGE), (b'E', menu::NEXT_PAGE)] {
+        for (key, action) in [(b'Q', menu::PREV_PAGE), (b'E', menu::NEXT_PAGE), (b'C', menu::SEE)] {
             assert_eq!((held(&[key], false), held(&[key], true)), (action, 0));
         }
         assert_eq!(held(&[0x1B], true), menu::BACK);

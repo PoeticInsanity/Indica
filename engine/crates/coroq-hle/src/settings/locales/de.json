@@ -240,6 +240,7 @@
   "menu.hint.move": "Bewegen",
   "menu.hint.type": "Eingeben",
   "menu.hint.erase": "Löschen",
+  "menu.hint.see": "Spiel ansehen",
   "menu.rate.own": "Wie im Spiel",
   "menu.action.reset": "Zurücksetzen",
   "menu.about.credits": "Coroq — © die Coroq-Mitwirkenden, GPL-3.0-or-later. Teile sind von anderen Open-Source-Projekten abgeleitet (siehe NOTICE). Die Verwendung des Namens, des Logos oder der visuellen Identität von Coroq ist nicht gestattet (GPL-3.0, Abschnitt 7(e)). Lizenzen der Drittanbieterkomponenten: Ordner licenses.",

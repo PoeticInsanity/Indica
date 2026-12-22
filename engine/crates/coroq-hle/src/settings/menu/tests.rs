@@ -298,6 +298,20 @@ fn the_mouse_points_opens_and_picks() {
 }
 
 #[test]
+fn while_the_menu_steps_aside_only_the_value_moves() {
+    let mut s = menu();
+    let item = that_waits(&s);
+    nav::go_to(&mut s, item);
+    s.menu.see = true;
+    press(&mut s, DOWN);
+    press(&mut s, BACK);
+    assert_eq!((focused(&s), s.menu.open), (item, true));
+    press(&mut s, RIGHT);
+    assert!(s.menu.staged.waiting());
+    pick::discard(&mut s);
+}
+
+#[test]
 fn off_comes_first_wherever_it_is_a_choice() {
     let s = menu();
     for item in all_items(&s) {

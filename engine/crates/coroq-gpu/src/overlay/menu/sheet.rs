@@ -201,6 +201,7 @@ pub struct Sheet {
     pub bar: Option<Bar>,
     pub hints: Vec<Hint>,
     pub list: Option<List>,
+    pub see_game: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

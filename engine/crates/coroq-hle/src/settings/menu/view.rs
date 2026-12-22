@@ -23,12 +23,13 @@ struct Names {
     pages: Vec<String>,
     find: String,
     changes: String,
+    see: String,
 }
 
 fn names(pad: bool) -> Names {
-    let own = |keys: [&str; 8]| {
-        let [confirm, back, x, y, left, right, find, changes] = keys.map(str::to_owned);
-        Names { confirm, back, x, y, pages: vec![left, right], find, changes }
+    let own = |keys: [&str; 9]| {
+        let [confirm, back, x, y, left, right, find, changes, see] = keys.map(str::to_owned);
+        Names { confirm, back, x, y, pages: vec![left, right], find, changes, see }
     };
     if !pad {
         return Names {
@@ -39,12 +40,13 @@ fn names(pad: bool) -> Names {
             pages: vec![tr("key.tab")],
             find: "Ctrl+F".into(),
             changes: format!("Ctrl+{}", tr("key.enter")),
+            see: "C".into(),
         };
     }
     match last_family() {
-        Family::PlayStation => own(["\u{d7}", "\u{25cb}", "\u{25a1}", "\u{25b3}", "L1", "R1", "Create", "R3"]),
-        Family::Nintendo => own(["B", "A", "Y", "X", "L", "R", "\u{2212}", "R"]),
-        Family::Xbox => own(["A", "B", "X", "Y", "LB", "RB", "View", "RS"]),
+        Family::PlayStation => own(["\u{d7}", "\u{25cb}", "\u{25a1}", "\u{25b3}", "L1", "R1", "Create", "R3", "L2"]),
+        Family::Nintendo => own(["B", "A", "Y", "X", "L", "R", "\u{2212}", "R", "ZL"]),
+        Family::Xbox => own(["A", "B", "X", "Y", "LB", "RB", "View", "RS", "LT"]),
     }
 }
 
@@ -344,6 +346,9 @@ fn hints(s: &State, slot: Option<&Slot>, names: &Names) -> Vec<Hint> {
                     said.push(hint(&[&names.x], "menu.hint.clear"));
                 }
             }
+            if see_offered(s) {
+                said.push(hint(&[&names.see], "menu.hint.see"));
+            }
         }
     }
     if m.zone != Zone::Rail || m.rail != Spot::Tab {
@@ -353,6 +358,14 @@ fn hints(s: &State, slot: Option<&Slot>, names: &Names) -> Vec<Hint> {
         said.push(hint(&[&names.find], "search.title"));
     }
     said
+}
+
+pub(super) fn see_offered(s: &State) -> bool {
+    s.menu.zone == Zone::Page
+        && s.menu.search.is_none()
+        && s.menu.list.is_none()
+        && matches!(placement::table().pages.get(s.menu.page), Some(&("menu.tab.graphics" | "menu.tab.display")))
+        && s.menu.focus.is_some_and(|item| !matches!(item, Item::Fold(_) | Item::Picker) && model::choices(s, item).is_some())
 }
 
 fn readout() -> String {
@@ -430,6 +443,7 @@ pub(super) fn sheet(s: &State) -> Sheet {
         hints: hints(s, slot, &names),
         bar,
         list: list(s, &laid),
+        see_game: m.see && focus.is_some(),
     }
 }
 

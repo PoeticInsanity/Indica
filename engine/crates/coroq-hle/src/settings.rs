@@ -53,7 +53,7 @@ pub use graphics::{
 };
 pub(crate) use menu::{CYCLE, PANEL, poll, search_typing};
 pub use menu::{
-    BACK, CHANGES, CLEAR, CLOSE, CONFIRM, DEFAULT, DOWN, FIND, FIRST, LAST, LEFT, NEXT_PAGE, PREV_PAGE, RIGHT, TOGGLE, UP, input,
+    BACK, CHANGES, CLEAR, CLOSE, CONFIRM, DEFAULT, DOWN, FIND, FIRST, LAST, LEFT, NEXT_PAGE, PREV_PAGE, RIGHT, SEE, TOGGLE, UP, input,
 };
 #[cfg(feature = "overlay-shot")]
 pub use coroq_gpu::overlay::menu::cut_texts as cut_now;

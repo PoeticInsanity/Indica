@@ -48,6 +48,7 @@ pub(crate) const CYCLE: u32 = 16384;
 pub const FIND: u32 = 32768;
 pub(crate) const PANEL: u32 = 65536;
 pub const CHANGES: u32 = 262144;
+pub const SEE: u32 = 524288;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PanelKey {
@@ -151,6 +152,7 @@ pub(super) struct Menu {
     mouse: Option<(f32, f32)>,
     drag: Option<Hit>,
     last: Option<Sheet>,
+    see: bool,
     pub(super) explicit: bool,
     by_quit: bool,
     search: Option<search::Search>,
@@ -213,6 +215,7 @@ impl Menu {
             mouse: None,
             drag: None,
             last: None,
+            see: false,
             explicit: true,
             by_quit: false,
             search: None,
@@ -254,6 +257,7 @@ fn close(s: &mut State) {
     m.last = None;
     m.drag = None;
     m.list = None;
+    m.see = false;
     m.undo = None;
     m.since.forget();
     m.question = None;
@@ -633,12 +637,16 @@ pub(crate) fn poll(held: u32, anything: bool, keys: &[u8], pointer: Option<(f32,
     if new_key == Some(2) {
         act |= BACK;
     }
-    dirty |= pointed(s, new_key, keys, pointer);
-    if act & !(TOGGLE | PANEL | CYCLE) != 0 && s.menu.open {
+    let see = held & SEE != 0 && view::see_offered(s);
+    dirty |= std::mem::replace(&mut s.menu.see, see) != see;
+    if !see {
+        dirty |= pointed(s, new_key, keys, pointer);
+    }
+    if act & !(SEE | TOGGLE | PANEL | CYCLE) != 0 && s.menu.open {
         nav::act(s, act);
         dirty = true;
     }
-    if wheel != 0 && s.menu.open {
+    if wheel != 0 && s.menu.open && !see {
         nav::wheel(s, wheel);
         dirty = true;
     }

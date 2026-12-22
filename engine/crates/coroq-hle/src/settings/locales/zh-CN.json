@@ -240,6 +240,7 @@
   "menu.hint.move": "移动",
   "menu.hint.type": "输入",
   "menu.hint.erase": "删除",
+  "menu.hint.see": "查看游戏",
   "menu.rate.own": "跟随游戏",
   "menu.action.reset": "重置",
   "menu.about.credits": "Coroq — © Coroq 贡献者，GPL-3.0-or-later。部分内容源自其他开源项目（见 NOTICE）。不得使用 Coroq 的名称、标志或视觉识别（GPL-3.0 第 7(e) 节）。第三方组件许可文本见 licenses 文件夹。",

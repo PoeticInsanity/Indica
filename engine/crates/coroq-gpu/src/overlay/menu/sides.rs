@@ -10,7 +10,7 @@ use super::sheet::{
     Bar, Button, ENTRIES, GAP, Hit, KEY_COLUMNS, KEY_DONE, KEY_ERASE, KEY_SPACE, Kind, LIST_END, List, Passage, Sheet, Spot, Weight,
 };
 use crate::overlay::design::{pal, tokens};
-use crate::overlay::kit;
+use crate::overlay::kit::{self, Surface};
 use crate::overlay::panel::draw::Rect;
 
 const HEAD: f32 = 44.;
@@ -332,5 +332,22 @@ pub(super) fn popover(p: &mut Paint, m: &Sheet, list: &List, top: f32) {
         let at = r.y + 8. + (room - tall) * (list.first as f32 / most).min(1.);
         p.round(Rect::new(r.right() - 5., at, 3., tall), RADIUS_TINY / 4., c(pal.ink, 0.25));
     }
+    p.out.fade = fade;
+}
+
+pub(super) fn strip(p: &mut Paint, m: &Sheet, size: [u32; 2], share: f32) {
+    let Some(row) = m.rows.iter().find(|r| r.focused) else { return };
+    let pal = pal();
+    let (wide, tall) = ((RIGHT - LEFT) * p.s, 64. * p.s);
+    let left = ((size[0] as f32 - wide) / 2.).round();
+    let top = (size[1] as f32 - tall - 56. * p.s + 12. * p.s * (1. - share)).round();
+    let start = p.out.verts.len();
+    kit::body(p.out, start, Rect::new(left, top, wide.round(), tall.round()), p.s, 0.88, share, &Surface::CARD);
+    let (origin, fade) = (p.origin, p.out.fade);
+    p.origin = [left - LEFT * p.s, top];
+    p.out.fade = share;
+    p.text(Style::Nav, &row.label, TEXT, 32., CONTROL - TEXT - 16., c(pal.ink, 1.));
+    rows::control(p, row, 32., if row.enabled { 1. } else { super::paint::DIM }, false);
+    p.origin = origin;
     p.out.fade = fade;
 }

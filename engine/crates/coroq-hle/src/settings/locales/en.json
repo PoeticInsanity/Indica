@@ -240,6 +240,7 @@
   "menu.hint.move": "Move",
   "menu.hint.type": "Type",
   "menu.hint.erase": "Erase",
+  "menu.hint.see": "See the game",
   "menu.rate.own": "As the game sets it",
   "menu.action.reset": "Reset",
   "menu.about.credits": "Coroq — © the Coroq contributors, GPL-3.0-or-later. Portions are derived from other open-source projects (see NOTICE). Use of the Coroq name, logo or visual identity is not permitted (GPL-3.0 section 7(e)). Third-party licenses: licenses folder.",

@@ -94,7 +94,14 @@ pub(super) fn turn_to(s: &mut State, page: usize) {
 
 pub(super) fn act(s: &mut State, act: u32) {
     s.menu.note = None;
-    if let Some(question) = s.menu.question {
+    if s.menu.see {
+        let laid = laid(s);
+        if act & (LEFT | RIGHT) != 0
+            && let Some(at) = position(s, &laid)
+        {
+            change(s, laid.slots[at].item, if act & RIGHT != 0 { 1 } else { -1 });
+        }
+    } else if let Some(question) = s.menu.question {
         answer(s, question, act);
     } else if s.menu.list.is_some() {
         in_list(s, act);
