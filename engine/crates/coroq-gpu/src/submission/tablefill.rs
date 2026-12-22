@@ -427,6 +427,12 @@ pub(crate) fn line(frames: f64) {
     tracing::debug!("  descriptor tables from the title's fills per frame: {}", format_counts(&per_frame_counts(&SEEN, frames)));
 }
 
+#[cfg(test)]
+pub(crate) fn text_for_test(frames: f64) -> String {
+    static SEEN: Mutex<[u64; COUNTER_COUNT]> = Mutex::new([0; COUNTER_COUNT]);
+    format_counts(&per_frame_counts(&SEEN, frames))
+}
+
 pub(crate) fn report(frames: f64) {
     static SEEN: Mutex<[u64; COUNTER_COUNT]> = Mutex::new([0; COUNTER_COUNT]);
     tracing::info!(

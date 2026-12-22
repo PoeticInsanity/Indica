@@ -39,6 +39,9 @@ mod listed_ahead;
 
 mod world_load;
 
+#[cfg(test)]
+mod for_test;
+
 pub(super) mod quad_prewarm;
 
 #[cfg(test)]

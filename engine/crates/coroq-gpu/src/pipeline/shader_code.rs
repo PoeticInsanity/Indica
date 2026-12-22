@@ -10,6 +10,9 @@ use coroq_shader::emit::HostShader;
 use super::content_cache::retained;
 use super::{KEPT, Shader, Translated, guard, host, shader_cache, translator};
 
+#[cfg(test)]
+mod for_test;
+
 const SWITCH: &str = "COROQ_SHADER_CODE_RELEASE";
 const MOST_RAM_MB: u64 = 24 * 1024 + 512;
 const IDLE_MS: u64 = 30_000;

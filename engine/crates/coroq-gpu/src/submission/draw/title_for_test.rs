@@ -270,9 +270,9 @@ pub(super) fn placed_buffer(dice: &mut Dice, from: u64, bytes: u64, at: u64) {
     }
 }
 
-type Streamed = (u64, D3D12_RESOURCE_DESC);
+pub(super) type Streamed = (u64, D3D12_RESOURCE_DESC);
 
-fn stream(dice: &mut Dice, memory: u64) -> Streamed {
+pub(super) fn stream(dice: &mut Dice, memory: u64) -> Streamed {
     let desc = texture(PLANE, 64, 1, 1 + dice.below(4) as u16);
     let handle = mips::hand_out_loaded(&mips::Loaded {
         texture: memory as usize,
