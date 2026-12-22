@@ -146,6 +146,10 @@ pub(crate) fn held_at_gate() {
     add(PAST_CAP, 1);
 }
 
+pub(crate) fn holds_at_gate() -> u64 {
+    super::TOTAL[PAST_CAP].load(Relaxed)
+}
+
 pub(crate) fn past_target(bytes: u64) {
     add(CAP_CARD_HEAPS, 1);
     grown(bytes);

@@ -5,7 +5,7 @@
 
 #include "D3D12MemAlloc.h"
 
-extern "C" void coroq_d3d12ma_keep_empty(int on);
+extern "C" void coroq_d3d12ma_free_whole(D3D12MA::Allocation* piece, int stays);
 
 static const GUID PIECE = { 0x5c2e8e1b, 0x93f4, 0x4b0c, { 0xa6, 0xd1, 0x3e, 0x7f, 0x0b, 0x2a, 0x9c, 0x44 } };
 
@@ -133,9 +133,7 @@ static bool may_make(Heaps* heaps, int at) {
 static bool take_ahead(Heaps* heaps, int at) {
     D3D12MA::Allocation* ahead = heaps->ahead[at].exchange(nullptr);
     if (!ahead) return false;
-    coroq_d3d12ma_keep_empty(1);
-    ahead->Release();
-    coroq_d3d12ma_keep_empty(0);
+    coroq_d3d12ma_free_whole(ahead, 1);
     return true;
 }
 
@@ -254,6 +252,16 @@ extern "C" void coroq_d3d12ma_pool(Heaps* heaps, int at, UINT64* block, UINT64* 
     *ahead = mine != 0;
 }
 
+static HRESULT whole_block(Heaps* heaps, int at, D3D12MA::ALLOCATION_FLAGS flags, D3D12MA::Allocation** piece) {
+    D3D12MA::ALLOCATION_DESC in = {};
+    in.CustomPool = heaps->pools[at];
+    in.Flags = flags;
+    D3D12_RESOURCE_ALLOCATION_INFO whole = {};
+    whole.SizeInBytes = heaps->blocks[at];
+    whole.Alignment = D3D12_DEFAULT_RESOURCE_PLACEMENT_ALIGNMENT;
+    return heaps->allocator->AllocateMemory(&in, &whole, piece);
+}
+
 extern "C" HRESULT coroq_d3d12ma_make_ahead(Heaps* heaps, int at, int* made) {
     *made = 0;
     if (at < 0 || at >= 5 || !heaps->pools[at]) return E_INVALIDARG;
@@ -261,13 +269,8 @@ extern "C" HRESULT coroq_d3d12ma_make_ahead(Heaps* heaps, int at, int* made) {
     if (!may_make(heaps, at)) return E_OUTOFMEMORY;
     D3D12MA::Statistics before = {};
     heaps->pools[at]->GetStatistics(&before);
-    D3D12MA::ALLOCATION_DESC in = {};
-    in.CustomPool = heaps->pools[at];
-    D3D12_RESOURCE_ALLOCATION_INFO whole = {};
-    whole.SizeInBytes = heaps->blocks[at];
-    whole.Alignment = D3D12_DEFAULT_RESOURCE_PLACEMENT_ALIGNMENT;
     D3D12MA::Allocation* piece = nullptr;
-    const HRESULT hr = heaps->allocator->AllocateMemory(&in, &whole, &piece);
+    const HRESULT hr = whole_block(heaps, at, D3D12MA::ALLOCATION_FLAG_NONE, &piece);
     if (FAILED(hr)) return hr;
     D3D12MA::Statistics after = {};
     heaps->pools[at]->GetStatistics(&after);
@@ -280,11 +283,32 @@ extern "C" HRESULT coroq_d3d12ma_make_ahead(Heaps* heaps, int at, int* made) {
     return S_OK;
 }
 
+extern "C" void coroq_d3d12ma_empty_wait(Heaps* heaps, int at, int wait) {
+    if (at >= 0 && at < 5 && heaps->pools[at]) heaps->pools[at]->SetCoroqEmptyBlocksWait(wait != 0);
+}
+
+extern "C" UINT32 coroq_d3d12ma_settle_empty(Heaps* heaps, int at, int keep, UINT32 most, int* kept) {
+    *kept = 0;
+    if (at < 0 || at >= 5 || !heaps->pools[at]) return 0;
+    UINT32 gone = 0;
+    D3D12MA::Allocation* piece = nullptr;
+    while (gone < most && SUCCEEDED(whole_block(heaps, at, D3D12MA::ALLOCATION_FLAG_NEVER_ALLOCATE, &piece))) {
+        D3D12MA::Allocation* none = nullptr;
+        if (keep && !*kept && heaps->ahead[at].compare_exchange_strong(none, piece)) {
+            *kept = 1;
+            continue;
+        }
+        coroq_d3d12ma_free_whole(piece, 0);
+        ++gone;
+    }
+    return gone;
+}
+
 extern "C" int coroq_d3d12ma_drop_ahead(Heaps* heaps, int at) {
     if (at < 0 || at >= 5) return 0;
     D3D12MA::Allocation* ahead = heaps->ahead[at].exchange(nullptr);
     if (!ahead) return 0;
-    ahead->Release();
+    coroq_d3d12ma_free_whole(ahead, 0);
     return 1;
 }
 

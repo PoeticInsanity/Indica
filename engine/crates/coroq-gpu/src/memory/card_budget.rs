@@ -37,7 +37,7 @@ use drain::whole_heaps_on;
 pub(crate) use drain::{drain, draining};
 use gate::cap_rule;
 pub(crate) use gate::{
-    Hold, cap_may_hold, ceiling_hold, ceiling_room, gate_hold, gate_on, gate_route, gate_take, held_at_gate, past_cap,
+    Hold, cap_may_hold, ceiling_hold, ceiling_room, gate_hold, gate_on, gate_route, gate_take, held_at_gate, holds_at_gate, past_cap,
     past_cap_bytes, past_target, real_size_on, required_heap, say_report, ungrow, whole_heaps,
 };
 use grain::GRAIN_ON;

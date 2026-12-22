@@ -447,6 +447,8 @@ class D3D12MA_API Pool : public IUnknownImpl
 public:
     POOL_DESC GetDesc() const;
 
+    void SetCoroqEmptyBlocksWait(bool wait);
+
     void GetStatistics(Statistics* pStats);
 
     void CalculateStatistics(DetailedStatistics* pStats);

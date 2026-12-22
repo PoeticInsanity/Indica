@@ -101,6 +101,7 @@ mod tests {
                     grew: 0,
                     placed: false,
                     pressed: goes_back(Some(f), emergency(0)),
+                    unused: false,
                 };
                 let fits = |bytes: u64| {
                     !emergency(bytes + ABOVE_EMERGENCY) && rules::may_grow(f.used, 0, bytes, admitted.target())

@@ -39,6 +39,8 @@ unsafe extern "C" {
     fn coroq_d3d12ma_pool(heaps: *mut c_void, at: i32, block: *mut u64, held: *mut u64, taken: *mut u64, ahead: *mut i32);
     fn coroq_d3d12ma_make_ahead(heaps: *mut c_void, at: i32, made: *mut i32) -> HRESULT;
     fn coroq_d3d12ma_drop_ahead(heaps: *mut c_void, at: i32) -> i32;
+    fn coroq_d3d12ma_empty_wait(heaps: *mut c_void, at: i32, wait: i32);
+    fn coroq_d3d12ma_settle_empty(heaps: *mut c_void, at: i32, keep: i32, most: u32, kept: *mut i32) -> u32;
     fn coroq_d3d12ma_set_narrow_search(on: i32);
     fn coroq_d3d12ma_set_tight(on: i32);
 }

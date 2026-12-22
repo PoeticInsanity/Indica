@@ -5439,6 +5439,8 @@ public:
 
     void WriteBlockInfoToJson(JsonWriter& json);
 
+    std::atomic<bool> m_CoroqEmptyBlocksWait{false};
+
 private:
     AllocatorPimpl* const m_hAllocator;
     const D3D12_HEAP_PROPERTIES m_HeapProps;
@@ -8174,7 +8176,8 @@ HRESULT BlockVector::Allocate(
 static std::atomic<ID3D12Heap*> g_CoroqDrain[4];
 static std::atomic<UINT> g_CoroqDrainCount{0};
 
-static thread_local bool g_CoroqKeepEmpty = false;
+enum class CoroqEmptyBlock { AsThePool, Stays, Goes };
+static thread_local CoroqEmptyBlock g_CoroqEmptyBlock = CoroqEmptyBlock::AsThePool;
 
 static bool CoroqDraining(ID3D12Heap* heap)
 {
@@ -8202,6 +8205,9 @@ void BlockVector::Free(Allocation* hAllocation)
     {
         MutexLockWrite lock(m_Mutex, m_hAllocator->UseMutex());
 
+        const bool coroqWait = m_CoroqEmptyBlocksWait.load(std::memory_order_relaxed);
+        const bool coroqGoes = g_CoroqEmptyBlock == CoroqEmptyBlock::Goes;
+        const bool coroqStays = g_CoroqEmptyBlock == CoroqEmptyBlock::Stays || (coroqWait && !coroqGoes);
         NormalBlock* pBlock = hAllocation->m_Placed.block;
 
         pBlock->m_pMetadata->Free(hAllocation->GetAllocHandle());
@@ -8210,8 +8216,9 @@ void BlockVector::Free(Allocation* hAllocation)
         const size_t blockCount = m_Blocks.size();
         if (pBlock->m_pMetadata->IsEmpty())
         {
-            if ((m_HasEmptyBlock || budgetExceeded || g_CoroqDrainCount.load(std::memory_order_relaxed) != 0) &&
-                blockCount > m_MinBlockCount && !g_CoroqKeepEmpty)
+            if ((m_HasEmptyBlock || budgetExceeded || coroqGoes ||
+                 g_CoroqDrainCount.load(std::memory_order_relaxed) != 0) &&
+                blockCount > m_MinBlockCount && !coroqStays)
             {
                 pBlockToDelete = pBlock;
                 Remove(pBlock);
@@ -8221,7 +8228,7 @@ void BlockVector::Free(Allocation* hAllocation)
                 m_HasEmptyBlock = true;
             }
         }
-        else if (m_HasEmptyBlock && blockCount > m_MinBlockCount)
+        else if (m_HasEmptyBlock && blockCount > m_MinBlockCount && !coroqWait)
         {
             NormalBlock* pLastBlock = m_Blocks.back();
             if (pLastBlock->m_pMetadata->IsEmpty())
@@ -9602,6 +9609,11 @@ POOL_DESC Pool::GetDesc() const
     return m_Pimpl->GetDesc();
 }
 
+void Pool::SetCoroqEmptyBlocksWait(bool wait)
+{
+    m_Pimpl->GetBlockVector()->m_CoroqEmptyBlocksWait.store(wait, std::memory_order_relaxed);
+}
+
 void Pool::GetStatistics(Statistics* pStats)
 {
     D3D12MA_ASSERT(pStats);
@@ -10154,9 +10166,11 @@ extern "C" void coroq_d3d12ma_drain(ID3D12Heap* const* heaps, unsigned n)
     D3D12MA::g_CoroqDrainCount.store(count, std::memory_order_release);
 }
 
-extern "C" void coroq_d3d12ma_keep_empty(int on)
+extern "C" void coroq_d3d12ma_free_whole(D3D12MA::Allocation* piece, int stays)
 {
-    D3D12MA::g_CoroqKeepEmpty = on != 0;
+    D3D12MA::g_CoroqEmptyBlock = stays ? D3D12MA::CoroqEmptyBlock::Stays : D3D12MA::CoroqEmptyBlock::Goes;
+    piece->Release();
+    D3D12MA::g_CoroqEmptyBlock = D3D12MA::CoroqEmptyBlock::AsThePool;
 }
 
 extern "C" void coroq_d3d12ma_set_narrow_search(int on)
