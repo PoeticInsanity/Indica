@@ -52,3 +52,10 @@ fn category_budgets_stay_within_the_lowered_pool() {
     assert!(sum(tiny) <= 100 * MB);
     assert_eq!(tiny[5], ((u128::from(64 * MB) * 100 / 3977) as u64) & !0xFFFF);
 }
+
+#[test]
+fn an_integrated_chips_target_follows_the_memory_it_shares() {
+    let target = |card: u64, budget: u64| Mode::Auto.target(card * MB, budget * MB, true, true) / MB;
+    assert_eq!([target(421, 7582), target(128, 17581)], [210, 64]);
+    assert_eq!([target(421 + 7829, 7582), target(128 + 18349, 17581)], [3600, 0]);
+}

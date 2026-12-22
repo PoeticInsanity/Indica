@@ -23,11 +23,21 @@ pub(crate) fn is_the_child() -> bool {
 }
 
 pub(crate) fn of_each_card(module: &str, name: &str) -> Vec<(&'static Sheet, String)> {
+    of_cards(&SHEETS.each_ref(), module, name, &[])
+}
+
+pub(crate) fn of_cards(
+    cards: &[&'static Sheet],
+    module: &str,
+    name: &str,
+    set: &[(&str, &str)],
+) -> Vec<(&'static Sheet, String)> {
     let filter = format!("{}::{name}", module.split_once("::").expect("a module").1);
     let one = |sheet: &'static Sheet| {
         let output = Command::new(std::env::current_exe().expect("test executable"))
             .args(["--exact", &filter, "--nocapture", "--test-threads=1", "--include-ignored"])
             .envs([(CHILD, "1"), ("COROQ_D3D12_WARP", "1"), (SWITCH, sheet.word)])
+            .envs(set.iter().copied())
             .output()
             .expect("a card's test in a process of its own");
         let said = String::from_utf8_lossy(&output.stdout).into_owned();
@@ -40,11 +50,11 @@ pub(crate) fn of_each_card(module: &str, name: &str) -> Vec<(&'static Sheet, Str
         );
         (sheet, said)
     };
-    SHEETS
+    cards
         .chunks(AT_ONCE)
         .flat_map(|cards| {
             std::thread::scope(|scope| {
-                let running: Vec<_> = cards.iter().map(|sheet| scope.spawn(move || one(sheet))).collect();
+                let running: Vec<_> = cards.iter().map(|&sheet| scope.spawn(move || one(sheet))).collect();
                 running.into_iter().map(|run| run.join().unwrap_or_else(|e| std::panic::resume_unwind(e))).collect::<Vec<_>>()
             })
         })
@@ -220,6 +230,24 @@ fn a_simulated_card_keeps_nothing_the_real_one_has_not() {
     assert_eq!(met, Offer { waves: polaris.waves, ..rtx.met_by(&polaris) });
     assert!(!met.features.has(Feature::Barriers) && !met.features.has(Feature::StencilRef));
     assert_eq!((met.shader_model, met.ray_tracing, met.tiled), (0x67, 0, 2));
+}
+
+#[test]
+fn the_memory_a_chip_shares_with_the_pc_is_memory_it_holds() {
+    const OFF: &str = "COROQ_CARD_SHARED_MEMORY";
+    if !is_the_child() {
+        let cards: Vec<_> = SHEETS.iter().filter(|s| s.offer.shared_memory || s.word == "rtx2060").collect();
+        assert_eq!(cards.len(), 3);
+        for set in [&[][..], &[(OFF, "0")]] {
+            of_cards(&cards, module_path!(), "the_memory_a_chip_shares_with_the_pc_is_memory_it_holds", set);
+        }
+        return;
+    }
+    let sheet = sheet().expect("the card asked for");
+    crate::host::install_warp_or_say_why();
+    let shared = if sheet.offer.shared_memory && std::env::var_os(OFF).is_none() { sheet.shared_mb } else { 0 };
+    let sizes = [crate::memory::ballast::own_size(), crate::memory::ballast::effective_size()];
+    assert_eq!(sizes.map(|bytes| bytes >> 20), [sheet.own_mb, sheet.own_mb + shared], "{}", sheet.word);
 }
 
 #[test]

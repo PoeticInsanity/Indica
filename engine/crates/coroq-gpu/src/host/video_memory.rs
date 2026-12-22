@@ -152,6 +152,26 @@ fn a_budget_answered_as_zero_is_not_known_rather_than_a_full_card() {
     }
 }
 
+fn shared_counts(own: u64, shared: u64) -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_CARD_SHARED_MEMORY").ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            on,
+            own_mb = own >> 20,
+            shared_mb = shared >> 20,
+            "card memory: an integrated chip's size {} (COROQ_CARD_SHARED_MEMORY)",
+            if on { "counts the PC's memory it shares" } else { "is its own part alone" }
+        );
+        on
+    })
+}
+
+pub(crate) fn whole_memory() -> u64 {
+    let Some([own, shared]) = made().map(Host::own_and_shared) else { return 0 };
+    if shared == 0 || !shared_counts(own, shared) { own } else { own + shared }
+}
+
 impl Host {
     fn card_budget(&self, answered: u64) -> u64 {
         let budget = CARD_BUDGET.of(answered, || self.card_size());
@@ -169,10 +189,14 @@ impl Host {
         budget
     }
 
-    fn card_size(&self) -> u64 {
-        let Some(desc) = self.adapter.as_ref().and_then(|a| unsafe { a.GetDesc1() }.ok()) else { return 0 };
+    fn own_and_shared(&self) -> [u64; 2] {
+        let Some(desc) = self.adapter.as_ref().and_then(|a| unsafe { a.GetDesc1() }.ok()) else { return [0; 2] };
         let shared = if self.uma() == Some(true) { desc.SharedSystemMemory as u64 } else { 0 };
-        desc.DedicatedVideoMemory as u64 + shared
+        [desc.DedicatedVideoMemory as u64, shared]
+    }
+
+    fn card_size(&self) -> u64 {
+        self.own_and_shared().iter().sum()
     }
 
     pub(crate) fn video_memory(&self) -> Option<[u64; 4]> {

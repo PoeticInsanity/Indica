@@ -27,6 +27,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   barriers of Direct3D 12, which the engine needs, and no driver adds them. The engine told their owners to update the
   driver. It and the launcher now give the real reason, without advice that cannot help. The launcher checks this
   function before the first start too, and after a refused start it no longer lists as missing what the card has.
+- **Memory and streaming:** An integrated graphics chip was read as a card of the few hundred megabytes set aside for it,
+  although it also uses the PC's memory. Once its memory stayed over Windows' budget, the game's textures were cut to
+  210 MB on a Radeon 780M and to 64 MB on an Arc 140V. The engine now counts what the chip shares with the PC, as Windows
+  does (`COROQ_CARD_SHARED_MEMORY=0`: the chip's own part alone).
 
 ## [1.3.1] - 2026-12-22
 

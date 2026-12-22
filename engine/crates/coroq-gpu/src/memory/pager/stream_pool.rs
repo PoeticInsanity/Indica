@@ -120,7 +120,7 @@ pub(super) fn unlock(t: &Title, asked: u64, lowered: bool, reserved: usize) -> b
         tracing::info!("streamed memory: the streaming pool stays the title's on the Series S profile (COROQ_STREAM_POOL_12G)");
         return false;
     }
-    let physical = crate::memory::ballast::effective_size();
+    let physical = crate::memory::ballast::own_size();
     if physical < STREAM_POOL_MIN_VRAM {
         return false;
     }

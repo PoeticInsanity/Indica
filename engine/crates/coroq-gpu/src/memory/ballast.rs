@@ -40,6 +40,10 @@ pub(crate) fn capped(physical: u64) -> u64 {
 }
 
 pub(crate) fn effective_size() -> u64 {
+    capped(crate::host::whole_memory())
+}
+
+pub(crate) fn own_size() -> u64 {
     capped(crate::host::dedicated_memory())
 }
 

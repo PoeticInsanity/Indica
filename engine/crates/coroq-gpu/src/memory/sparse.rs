@@ -266,7 +266,7 @@ impl Sparse {
     pub(crate) fn new(size: u64, chunk: u64, state: D3D12_RESOURCE_STATES, class: Class) -> Option<Arc<Sparse>> {
         let host = crate::host::host()?;
         let (vram, ram) = if class == Class::Geometry && geometry_whole_on() {
-            (crate::memory::ballast::effective_size(), crate::memory::commit::room().total_mb << 20)
+            (crate::memory::ballast::own_size(), crate::memory::commit::room().total_mb << 20)
         } else {
             (0, 0)
         };
