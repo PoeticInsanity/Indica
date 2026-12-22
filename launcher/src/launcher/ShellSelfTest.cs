@@ -243,7 +243,7 @@ internal sealed partial class Shell {
         var rects = items.Select(x => x.TransformToAncestor(line).TransformBounds(new Rect(x.RenderSize))).ToList();
         for (int i = 0; i < items.Count; i++) {
             var at = rects[i];
-            for (var up = VisualTreeHelper.GetParent(items[i]) as FrameworkElement; up != null; up = VisualTreeHelper.GetParent(up) as FrameworkElement) {
+            for (var up = items[i] == line ? null : VisualTreeHelper.GetParent(items[i]) as FrameworkElement; up != null; up = VisualTreeHelper.GetParent(up) as FrameworkElement) {
                 var box = up.TransformToAncestor(line).TransformBounds(new Rect(up.RenderSize));
                 if (at.Left < box.Left - 0.5 || at.Right > box.Right + 0.5) {
                     said.Add(Named(items[i]) + " past its " + up.GetType().Name + " by " + Math.Round(Math.Max(box.Left - at.Left,at.Right - box.Right)) + " px");
@@ -523,18 +523,20 @@ internal sealed partial class Shell {
         var p = new Preferences { onboarded = true, language = "en" };
         var shell = new Shell(home,p,false);
         var g = shell.AddGame(Path.Combine(title,"title.exe"));
-        g.shaders = "ready"; g.pipelines = 1000; g.prepared = 1000;
-        string console = shell.ConsoleName(g.console ?? p.console);
+        g.pipelines = 1000; g.fullChecked = true;
+        string console = shell.ConsoleName(g.console ?? p.console), manifests = Directory.CreateDirectory(Path.Combine(Engine.Folder,"manifest")).FullName;
+        foreach (string made in new[]{ "series-x", "series-s" }) File.WriteAllText(Path.Combine(manifests,"pipelines-" + made + ".cqm"),"a stand-in manifest");
         Action<string,int,string> state = (shaders,prepared,words) => {
             g.shaders = shaders; g.prepared = prepared;
-            var texts = LogicalTexts(shell.OverviewTab(g)).Where(t => t != null).ToList();
+            var tab = shell.OverviewTab(g);
+            var texts = LogicalTexts(tab).Where(t => t != null).ToList();
             var face = shell.FaceOf(g);
-            need(texts.Contains(shell.T("shaderPane")) == (shaders != "ready"),(shaders ?? "never") + ": the shaders' pane only while something is left to do");
+            need(Logical(tab).OfType<Plate>().Any(e => NameOf(e) == shell.T("shaderPane")) == (shaders != "ready"),(shaders ?? "never") + ": the shaders' pane only while something is left to do");
             need(face.Sub.Contains(words) && texts.Count(t => t == face.Sub) == 0,(shaders ?? "never") + ": Play says «" + face.Sub + "», not «" + words + "», or the page says it twice");
         };
         state("ready",1000,console);
-        state("needed",0,shell.T("warmupNeeded"));
-        state(null,0,shell.T("neverWarmed"));
+        state("needed",0,shell.T("shadersFirst"));
+        state(null,0,shell.T("shadersFirst"));
         Console.WriteLine("readyOnce: the shaders' state said on Play, their pane only when something is left to do, Play's line says the console once they are ready");
     }
     internal static void NewsChannelChecks(string home) {

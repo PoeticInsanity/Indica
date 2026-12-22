@@ -79,7 +79,7 @@ internal sealed partial class Shell {
                     need(c.Label == null || face.Label == shell.T(c.Label),"says " + face.Label);
                     need(c.Pane || c.Status == "" ? face.Status == null : c.Status == null || face.Status == shell.T(c.Status),"under the title: " + face.Status);
                     need(c.Pane || face.Tone == c.Tone,"tone " + face.Tone);
-                    var now = Below<Button>(shell.stage).FirstOrDefault(b => NameOf(b).StartsWith(shell.T("playNow"),StringComparison.Ordinal) && b.ActualHeight > 0);
+                    var now = Below<Button>(shell.stage).FirstOrDefault(b => NameOf(b).StartsWith(shell.T("playNow"),StringComparison.Ordinal) && b.Visibility == Visibility.Visible);
                     need((now != null) == c.Now && (face.Now != null) == c.Now,"Play now beside it: " + !c.Now);
                     need(face.Menu != c.Bare && splits[0].More.Visibility == (face.Menu ? Visibility.Visible : Visibility.Collapsed),"its chevron: " + face.Menu);
                     var title = Below<HeadRow>(shell.stage).Single().Children.OfType<TextBlock>().First();
