@@ -98,7 +98,7 @@ fn large_card(words: Words) -> Sample {
             (Some(Pool::AliasPool), gib(0.8)),
             (None, gib(0.6)),
         ],
-        ram: Some((gib(21.6), gib(61.0))),
+        ram: Some((gib(21.6), gib(31.0))),
         private: Some(gib(11.8)),
         cpu_total: Some(38.0),
         cpu_busiest: Some(71.0),
@@ -240,7 +240,7 @@ pub(crate) fn info(state: State) -> Info {
     } else if state == State::Wide {
         ["Core Ultra 9 285K", "GeForce RTX 5070 Ti Laptop", "621.14", "Windows 11 26300"]
     } else {
-        ["Ryzen 9 9950X3D", "GeForce RTX 5080", "621.14", ""]
+        ["Ryzen 7 7800X3D", "GeForce RTX 5070 Ti", "621.14", ""]
     }
     .map(str::to_owned);
     Info { cpu, gpu, driver, os }

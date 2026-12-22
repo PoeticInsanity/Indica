@@ -155,14 +155,14 @@ mod tests {
                 "\"gpu\":{\"ms\":21.8,\"load_percent\":97,\"temp_c\":64,\"clock_mhz\":2760,\"power_w\":288},",
                 "\"vram\":{\"used_mb\":9625,\"total_mb\":16384,\"level\":null,\"uses\":[{\"name\":\"textures\",\"mb\":5222},",
                 "{\"name\":\"ray tracing\",\"mb\":1228},{\"name\":\"kept\",\"mb\":1024}]},",
-                "\"ram\":{\"used_mb\":22118,\"total_mb\":62464,\"own_mb\":12083},\"note\":null,",
+                "\"ram\":{\"used_mb\":22118,\"total_mb\":31744,\"own_mb\":12083},\"note\":null,",
                 "\"path\":[{\"value\":\"1280 \u{d7} 720\",\"name\":\"game render\",\"cost\":null},",
                 "{\"value\":\"DLSS Performance\",\"name\":\"upscaling\",\"cost\":null},{\"value\":\"75%\",\"name\":\"DLSS 5\",\"cost\":\"3.4 ms\"},",
                 "{\"value\":\"2560 \u{d7} 1440\",\"name\":\"output\",\"cost\":null},{\"value\":\"DLSS \u{d7}3\",\"name\":\"generation\",\"cost\":\"2.6 ms\"},",
                 "{\"value\":\"144 Hz\",\"name\":\"screen\",\"cost\":null}],",
                 "\"foot\":[\"Coroq ",
                 env!("CARGO_PKG_VERSION"),
-                "\",\"Series X\",\"Ryzen 9 9950X3D\",\"GeForce RTX 5080\",\"driver 621.14\"],",
+                "\",\"Series X\",\"Ryzen 7 7800X3D\",\"GeForce RTX 5070 Ti\",\"driver 621.14\"],",
                 "\"frames_end\":5120,\"frames_ms\":[23.1,22.95,31.4]}"
             )
         );

@@ -531,7 +531,7 @@ mod tests {
     fn the_foot_drops_what_it_does_not_know() {
         let mut s = sample(State::Generation);
         let full = foot(&s, Some(&given::info(State::Generation)), "1.3.0");
-        assert_eq!(full, ["Coroq 1.3.0", "Series X", "Ryzen 9 9950X3D", "GeForce RTX 5080", "driver 621.14"]);
+        assert_eq!(full, ["Coroq 1.3.0", "Series X", "Ryzen 7 7800X3D", "GeForce RTX 5070 Ti", "driver 621.14"]);
         s.ray_tracing = false;
         s.low_latency = Some("Reflex");
         assert_eq!(foot(&s, None, "1.3.0"), ["Coroq 1.3.0", "Series X", "Reflex", "ray tracing off"]);
