@@ -2263,4 +2263,6 @@ export default {
   "This restores the Classic keyboard layout and default mouse, camera and controller binding preferences. Other launcher settings are kept.": "클래식 키보드 배치와 마우스, 카메라, 컨트롤러의 기본 설정을 복원합니다. 다른 런처 설정은 유지됩니다.",
   "Keyboard scheme applied": "키보드 구성이 적용되었습니다",
   "Classic matches GTA V on PC. Modern keeps the original VODKA layout.": "클래식은 PC용 GTA V와 일치합니다. 모던은 원래 VODKA 배치를 유지합니다.",
+  "{0} is used by the performance overlay.": "{0} 키는 성능 오버레이에서 사용 중입니다.",
+  "{0} is reserved for a built-in shortcut.": "{0} 키는 기본 제공 단축키용으로 예약되어 있습니다.",
 } satisfies Record<string, string>

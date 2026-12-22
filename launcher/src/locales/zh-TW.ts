@@ -2287,4 +2287,6 @@ export default {
   "This restores the Classic keyboard layout and default mouse, camera and controller binding preferences. Other launcher settings are kept.": "這會還原經典鍵盤配置以及預設的滑鼠、鏡頭與控制器綁定偏好。其他啟動器設定會保留。",
   "Keyboard scheme applied": "已套用鍵盤配置",
   "Classic matches GTA V on PC. Modern keeps the original VODKA layout.": "經典與 PC 版 GTA V 一致。現代保留 VODKA 原始配置。",
+  "{0} is used by the performance overlay.": "{0} 已被效能覆蓋層使用。",
+  "{0} is reserved for a built-in shortcut.": "{0} 已保留給內建快速鍵。",
 } satisfies Record<string, string>

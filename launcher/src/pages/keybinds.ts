@@ -615,7 +615,10 @@ function renderKeybindsTab(bindingsOnly = true): string {
   const aimSliderPct = Math.max(0, Math.min(100, ((b.aimSensitivity - 0.0001) / (0.01 - 0.0001)) * 100))
   const stickSliderPct = Math.max(0, Math.min(100, ((b.sensitivity - 0.01) / (0.5 - 0.01)) * 100))
 
-  const conflicts = bindingConflicts(b.keys, state.boot.singleKeyActions)
+  // Effective overlay key from the launcher's settings state (pending edit wins);
+  // an absent or default panel_key falls back to F9 inside bindingConflicts.
+  const panelKey = state.pendingSettingWrites?.panel_key ?? state.values?.panel_key ?? 'default'
+  const conflicts = bindingConflicts(b.keys, state.boot.singleKeyActions, panelKey)
   const labels = new Map(keybindGroups.flatMap(g => g.actions.map(a => [a.key, t(a.label)] as const)))
   const groupsHtml = keybindGroups
     .map(group => {
@@ -624,11 +627,21 @@ function renderKeybindsTab(bindingsOnly = true): string {
           const bound = b.keys[action.key] ?? []
           const single = state.boot.singleKeyActions.includes(action.key)
           const isCapturingHere = state.capturingBind?.action === action.key
-          const warnings = (conflicts.get(action.key) ?? []).map(({ index, others }) => {
-            const names = others.map(key => labels.get(key) ?? key).join(', ')
+          const warnings = (conflicts.get(action.key) ?? []).map(({ index, others, reserved }) => {
             const token = bound[index]
             const clear = tx('Clear {0}', t(action.label))
             const keyLabel = bound.length > 1 ? esc(formatKeyLabel(token)) : ''
+            if (reserved) {
+              const reason = reserved === 'overlay'
+                ? tx('{0} is used by the performance overlay.', formatKeyLabel(token))
+                : tx('{0} is reserved for a built-in shortcut.', formatKeyLabel(token))
+              return `<div class="kb-conflict">
+                ${reason} ·
+                <button type="button" class="link-btn" data-kb-remove="${esc(action.key)}" data-kb-index="${index}"
+                  ${keyLabel ? `aria-label="${clear} · ${keyLabel}"` : ''}>${clear}</button>
+              </div>`
+            }
+            const names = others.map(key => labels.get(key) ?? key).join(', ')
             return `<div class="kb-conflict">
               ${keyLabel ? `<bdi>${keyLabel}</bdi> · ` : ''}${tx('Also bound to {0}', names)} ·
               <button type="button" class="link-btn" data-kb-remove="${esc(action.key)}" data-kb-index="${index}"

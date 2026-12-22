@@ -2059,4 +2059,6 @@ export default {
   "This restores the Classic keyboard layout and default mouse, camera and controller binding preferences. Other launcher settings are kept.": "Questo ripristina la disposizione della tastiera Classico e le preferenze predefinite di mouse, telecamera e controller. Le altre impostazioni del launcher vengono mantenute.",
   "Keyboard scheme applied": "Schema tastiera applicato",
   "Classic matches GTA V on PC. Modern keeps the original VODKA layout.": "Classico corrisponde a GTA V su PC. Moderno mantiene la disposizione originale di VODKA.",
+  "{0} is used by the performance overlay.": "{0} è usato dall’overlay prestazioni.",
+  "{0} is reserved for a built-in shortcut.": "{0} è riservato a una scorciatoia integrata.",
 } satisfies Record<string, string>

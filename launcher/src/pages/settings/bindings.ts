@@ -190,15 +190,58 @@ function slotsOverlap(a: string[], b: string[]): boolean {
   return a.some(left => codes(left).some(code => b.some(right => codes(right).includes(code))))
 }
 
+// Runtime panel_key choices and virtual keys (crates/larp-game/src/settings.rs
+// PANEL_KEYS). F10 is never a valid overlay key. A missing or default panel_key
+// falls back to F9, which keeps the pre-panel_key rc.2 behaviour.
+const panelKeyCodes: Record<string, number> = {
+  f1: 0x70, f2: 0x71, f3: 0x72, f4: 0x73, f5: 0x74, f6: 0x75, f7: 0x76, f8: 0x77,
+  f9: 0x78, f11: 0x7a, f12: 0x7b, insert: 0x2d, home: 0x24, end: 0x23, pageup: 0x21,
+  pagedown: 0x22, pause: 0x13, scrolllock: 0x91, printscreen: 0x2c, off: 0,
+}
+const defaultOverlayKey = 0x78
+
+/** Virtual key reserved by the active performance-overlay key; 0 when Off. */
+export function panelKeyCode(value: string | undefined): number {
+  const key = value?.trim().toLowerCase()
+  if (!key || key === 'default') return defaultOverlayKey
+  return Object.hasOwn(panelKeyCodes, key) ? panelKeyCodes[key] : defaultOverlayKey
+}
+
 const padButtonActions = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LS', 'RS', 'Menu', 'View', 'DpadUp', 'DpadDown', 'DpadLeft', 'DpadRight']
 const list = (keys: Bindings['keys'], action: string): string[] => keys[action] ?? []
 const flightKey = (keys: Bindings['keys'], action: string): string[] => list(keys, action).slice(0, 1)
-const rejectedFlightKey = (token: string): boolean => codes(token).some(code => typeof code === 'number'
-  && ((code >= 0x74 && code <= 0x79) || code === 0xdb || code === 0xdd))
+const tokenCodes = (token: string): number[] => codes(token).filter((code): code is number => typeof code === 'number')
+const isFixedFlightShortcut = (code: number): boolean =>
+  (code >= 0x74 && code <= 0x77) || code === 0x79 || code === 0xdb || code === 0xdd
+
+// Mirrors FlightControls::resolve in gameinput/mnk.rs: F5–F8, F10, [ and ] and
+// the active overlay key cannot supply a reliable flight control. F9 is
+// reserved only while it is the active overlay key; panel_key=off reserves no
+// overlay key.
+const rejectedFlightKey = (token: string, panelKey?: string): boolean => {
+  const overlay = panelKeyCode(panelKey)
+  return tokenCodes(token).some(code => isFixedFlightShortcut(code) || (overlay !== 0 && code === overlay))
+}
+
+export type ReservedShortcut = 'overlay' | 'shortcut'
+
+// Why a flight slot's key is refused by the runtime hotkey reservation, if it is.
+const reservedFlightReason = (token: string, panelKey: string): ReservedShortcut | null => {
+  const overlay = panelKeyCode(panelKey)
+  const codes = tokenCodes(token)
+  if (overlay !== 0 && codes.includes(overlay)) return 'overlay'
+  return codes.some(isFixedFlightShortcut) ? 'shortcut' : null
+}
+
+// Aircraft actions FlightControls::resolve filters through its hotkey check
+// (pitch, roll, fire override and landing gear; yaw keeps the remaining-keys path).
+const flightReservedActions = new Set([
+  'AircraftPitchForward', 'AircraftPitchBack', 'AircraftRollLeft', 'AircraftRollRight', 'AircraftFire', 'AircraftGear',
+])
 
 // Mirrors FlightControls::resolve in gameinput/mnk.rs: the separate keyboard
 // roll pair is active only when both directions have a usable key.
-export function aircraftRollActive(keys: Bindings['keys']): boolean {
+export function aircraftRollActive(keys: Bindings['keys'], panelKey?: string): boolean {
   const yaw = [...flightKey(keys, 'AircraftYawLeft'), ...flightKey(keys, 'AircraftYawRight')]
   const occupied = [...yaw, ...flightKey(keys, 'RightStickMouse'), ...list(keys, 'LT'), ...list(keys, 'RT'),
     ...list(keys, 'MoveLeft'), ...list(keys, 'MoveRight'), ...list(keys, 'MoveDown'), ...list(keys, 'MoveUp'),
@@ -209,7 +252,7 @@ export function aircraftRollActive(keys: Bindings['keys']): boolean {
   const pitch = [...list(keys, 'AircraftPitchForward'), ...list(keys, 'AircraftPitchBack')]
   const buttons = padButtonActions.flatMap(action => list(keys, action))
   const usable = (token: string, otherDirection: string[]): boolean => {
-    if (rejectedFlightKey(token)) return false
+    if (rejectedFlightKey(token, panelKey)) return false
     if (slotsOverlap([token], occupied) || slotsOverlap([token], gear) || slotsOverlap([token], fire)) return false
     if (slotsOverlap([token], pitch) || slotsOverlap([token], otherDirection) || slotsOverlap([token], buttons)) return false
     return true
@@ -223,14 +266,14 @@ export function aircraftRollActive(keys: Bindings['keys']): boolean {
 
 // Mirrors the fire override validation in FlightControls::resolve: the fire key
 // may share a trigger (Mouse1 = RT) or the X/RB buttons; those yield in flight.
-export function aircraftFireActive(keys: Bindings['keys']): boolean {
+export function aircraftFireActive(keys: Bindings['keys'], panelKey?: string): boolean {
   const fire = flightKey(keys, 'AircraftFire')
   if (!fire.length) return false
   const yaw = [...flightKey(keys, 'AircraftYawLeft'), ...flightKey(keys, 'AircraftYawRight')]
   const reserved = [...yaw, ...flightKey(keys, 'RightStickMouse'), ...list(keys, 'MoveLeft'), ...list(keys, 'MoveRight'),
     ...list(keys, 'MoveDown'), ...list(keys, 'MoveUp'), ...list(keys, 'LookLeft'), ...list(keys, 'LookRight'),
     ...list(keys, 'LookDown'), ...list(keys, 'LookUp'), ...list(keys, 'Focus')]
-  if (rejectedFlightKey(fire[0]) || slotsOverlap(fire, reserved)) return false
+  if (rejectedFlightKey(fire[0], panelKey) || slotsOverlap(fire, reserved)) return false
   if (slotsOverlap(fire, flightKey(keys, 'AircraftGear'))) return false
   const pitchOrRoll = ['AircraftPitchForward', 'AircraftPitchBack', 'AircraftRollLeft', 'AircraftRollRight'].flatMap(action => list(keys, action))
   if (slotsOverlap(fire, pitchOrRoll)) return false
@@ -238,12 +281,14 @@ export function aircraftFireActive(keys: Bindings['keys']): boolean {
   return !slotsOverlap(fire, buttons)
 }
 
-export type BindingConflict = { index: number; others: string[] }
+export type BindingConflict = { index: number; others: string[]; reserved?: ReservedShortcut }
 
-export function bindingConflicts(keys: Bindings['keys'], single: string[]): Map<string, BindingConflict[]> {
+// Pass the active panel_key to include reserved flight-key conflicts as well as
+// the action-vs-action conflicts. Calling without it keeps the previous output.
+export function bindingConflicts(keys: Bindings['keys'], single: string[], panelKey?: string): Map<string, BindingConflict[]> {
   const result = new Map<string, BindingConflict[]>()
-  const rollActive = aircraftRollActive(keys)
-  const fireActive = aircraftFireActive(keys)
+  const rollActive = aircraftRollActive(keys, panelKey)
+  const fireActive = aircraftFireActive(keys, panelKey)
   const intentional = (a: string, b: string): boolean => {
     const pair = new Set([a, b])
     if (rollActive && pair.size === 2) {
@@ -258,7 +303,7 @@ export function bindingConflicts(keys: Bindings['keys'], single: string[]): Map<
   }
   const slots = Object.entries(keys).flatMap(([action, list]) =>
     (single.includes(action) ? list.slice(0, 1) : list).map((token, index) => ({
-      action, index, keys: codes(token), contexts: actionContexts[action] ?? [],
+      action, index, token, keys: codes(token), contexts: actionContexts[action] ?? [],
     })))
   for (const slot of slots) {
     const others = slots.filter(other => other.action !== slot.action &&
@@ -269,6 +314,16 @@ export function bindingConflicts(keys: Bindings['keys'], single: string[]): Map<
     const conflicts = result.get(slot.action) ?? []
     conflicts.push({ index: slot.index, others: [...new Set(others.map(o => o.action))] })
     result.set(slot.action, conflicts)
+  }
+  if (panelKey !== undefined) {
+    for (const slot of slots) {
+      if (!flightReservedActions.has(slot.action)) continue
+      const reserved = reservedFlightReason(slot.token, panelKey)
+      if (!reserved) continue
+      const conflicts = result.get(slot.action) ?? []
+      conflicts.push({ index: slot.index, others: [], reserved })
+      result.set(slot.action, conflicts)
+    }
   }
   return result
 }
