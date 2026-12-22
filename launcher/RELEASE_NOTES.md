@@ -125,11 +125,5 @@ First release of Coroq, a fork of Kelvaroq. Changes are listed against Kelvaroq 
 - AMD: hangs when entering the world on RX 7000 cards, and with seven older shaders on RX 7000 and RX 9000 cards. RDNA 4 effects are back.
 - Intel Arc: glass and hair are drawn again.
 
-## Measured
-- The benchmark of a build on named hardware: no figures are published for 1.2.7.
-
-## Removed
-- Têtes, what only the test builds used: none in this release.
-
 ## Known issues
 - The first start copies the data left by Kelvaroq. With many benchmark results, it takes a moment.
