@@ -14,7 +14,7 @@ Made by enzo_frnt and its team (GPL-3.0 license), adapted for Coroq. A scripted 
 
 Before a first run:
 
-- Prepare the game's shaders on the **Warm-up** page. A run measures the game, not the shader preparation; a partial preparation is enough.
+- Prepare the game's shaders first, from the game's page: a run measures the game, not its shaders. **Essential** is enough.
 
 ## Start a run
 

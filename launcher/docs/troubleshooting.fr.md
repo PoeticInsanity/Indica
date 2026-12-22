@@ -4,7 +4,7 @@
 
 Le jeu s'arrête, se fige, montre des points orange ou manque de mémoire : ce que cela veut dire et quoi faire.
 
-**Sur cette page :** [Le jeu s'arrête avec le code 4](#le-jeu-sarrête-avec-le-code-4) · [« Le jeu s'est figé, puis s'est arrêté au bout de 30 s »](#-le-jeu-sest-figé-puis-sest-arrêté-au-bout-de-30-s-) · [Des points orange la nuit](#des-points-orange-la-nuit) · [La carte graphique se remplit](#la-carte-graphique-se-remplit) · [Les PC de 16 Go de mémoire](#les-pc-de-16-go-de-mémoire) · [Pilote graphique](#pilote-graphique) · [« Ce PC ne peut pas lancer le jeu »](#-ce-pc-ne-peut-pas-lancer-le-jeu-) · [La Préparation s'arrête](#la-préparation-sarrête) · [La fenêtre du lanceur devient noire ou grise](#la-fenêtre-du-lanceur-devient-noire-ou-grise)
+**Sur cette page :** [Le jeu s'arrête avec le code 4](#le-jeu-sarrête-avec-le-code-4) · [« Le jeu s'est figé, puis s'est arrêté au bout de 30 s »](#-le-jeu-sest-figé-puis-sest-arrêté-au-bout-de-30-s-) · [Des points orange la nuit](#des-points-orange-la-nuit) · [La carte graphique se remplit](#la-carte-graphique-se-remplit) · [Les PC de 16 Go de mémoire](#les-pc-de-16-go-de-mémoire) · [Pilote graphique](#pilote-graphique) · [« Ce PC ne peut pas lancer le jeu »](#-ce-pc-ne-peut-pas-lancer-le-jeu-) · [La préparation des shaders s'arrête](#la-préparation-des-shaders-sarrête) · [Un fichier de Coroq est absent ou abîmé](#un-fichier-de-coroq-est-absent-ou-abîmé) · [La fenêtre du lanceur devient noire ou grise](#la-fenêtre-du-lanceur-devient-noire-ou-grise)
 
 Chaque section part de ce que vous voyez. Pour enregistrer ce qui s'est passé dans un rapport à partager : [Journaux et rapports de plantage](crash-reports.fr.md).
 
@@ -69,7 +69,7 @@ Avant **Jouer**, la même vérification affiche « Windows risque de manquer de 
 ## Pilote graphique
 
 - **Pilote graphique**, dans la vérification du PC, donne la version et sa date. Un pilote NVIDIA s'affiche comme NVIDIA le publie (621.14, pas le 32.0.16.2114 de Windows). Un pilote de plus d'un an reçoit « Ce pilote date de … » : installez le dernier pilote du fabricant de la carte.
-- Après une mise à jour du pilote, le lanceur affiche **Pilote graphique mis à jour** : « Les shaders préparés pour le pilote précédent ne servent plus. » Relancez la Préparation.
+- Après une mise à jour du pilote, le lanceur affiche **Pilote graphique mis à jour** : « Les shaders préparés pour le pilote précédent ne servent plus. » Préparez-les de nouveau depuis la page du jeu.
 - Sur une carte NVIDIA, le profil de Coroq est vérifié avant chaque partie et réappliqué s'il manque ou a changé. Si le moteur est rangé dans un autre profil NVIDIA, le lanceur demande **Reprendre le moteur ?**
 - **Réparer** (Paramètres › Matériel › Profil NVIDIA recommandé) réapplique le profil, met de côté les caches du pilote trop gros ou périmés, et propose de retirer les restes d'anciennes installations. Les sauvegardes ne sont jamais touchées.
 - **Cache du pilote du jeu** › **Vider…** (Paramètres › Stockage › Shaders et cache, cartes NVIDIA) met de côté le cache du pilote du jeu ; le pilote en refait un au prochain lancement, et l'ancien fichier est gardé (`.old`).
@@ -82,21 +82,28 @@ Le moteur a vérifié le PC avant de démarrer le jeu et s'est arrêté (code de
 
 | Cause | Que faire |
 | --- | --- |
-| Windows antérieur à la build 19044 | **Jouer** et la Préparation ne lancent pas le moteur : « Windows 10 21H2 (build 19044) ou plus récent requis ». Installez la dernière mise à jour de fonctionnalités avec Windows Update : Windows 10 21H2/22H2, LTSC 2021, ou Windows 11 |
+| Windows antérieur à la build 19044 | le moteur ne démarre pas, ni pour jouer ni pour préparer les shaders : « Windows 10 21H2 (build 19044) ou plus récent requis ». Installez la dernière mise à jour de fonctionnalités avec Windows Update : Windows 10 21H2/22H2, LTSC 2021, ou Windows 11 |
 | « GPU incompatible. Fonctionnalités manquantes : … » | la carte n'a pas Direct3D 12 avec Shader Model 6.6, les mesh shaders ou Resource Binding Tier 3 : il faut une NVIDIA RTX série 20, une AMD Radeon RX série 6000, une Intel Arc ou plus récente. Mettez à jour le pilote graphique, puis regardez de nouveau Paramètres › Matériel |
 
-## La Préparation s'arrête
+## La préparation des shaders s'arrête
 
 - « La lecture des shaders du jeu s'est arrêtée (code …). »
 - « Le moteur s'est arrêté deux fois pendant la préparation (… sur … faits). »
 
-Relancez la Préparation : le travail fini est conservé. Si cela recommence, vérifiez que votre antivirus n'a pas bloqué `coroq-engine.exe` (Sécurité Windows › Historique de protection). Autorisez-le, restaurez-le s'il a été mis en quarantaine, puis relancez.
+Préparez-les de nouveau : le travail fini est conservé. Si cela recommence, vérifiez que votre antivirus n'a pas bloqué `coroq-engine.exe` (Sécurité Windows › Historique de protection). Autorisez-le, restaurez-le s'il a été mis en quarantaine, puis relancez.
 
-Un antivirus peut aussi retirer un fichier du moteur. Le lanceur nomme alors ce qui manque avant le lancement (« Le moteur est introuvable. Extrayez tout le paquet dans un même dossier. », ou les shaders de remplacement, ou le runtime DirectX 12) : autorisez Coroq dans l'antivirus, puis réinstallez-le.
+## Un fichier de Coroq est absent ou abîmé
+
+Un antivirus, un disque plein ou une copie interrompue peuvent laisser Coroq sans l'un de ses fichiers. Le lanceur le dit à son ouverture et sur la page du jeu, et propose **Réparer**.
+
+- **Réparer** télécharge de nouveau la même version, la compare à son SHA-256 publié, puis ne remplace que les fichiers absents ou modifiés. Jeux, sauvegardes et réglages restent. Rien n'est remplacé pendant une partie.
+- Quand l'un des fichiers du lanceur lui-même a été remplacé, il propose de redémarrer.
+- Si le serveur ne répond pas, ou ne propose plus cette version, téléchargez Coroq Setup sur le site de Coroq et relancez l'installation. Pour une copie portable, extrayez de nouveau le paquet dans son dossier.
+- Si le même fichier disparaît encore, votre antivirus le retire : restaurez-le et autorisez-y Coroq (Sécurité Windows › Historique de protection).
 
 ## La fenêtre du lanceur devient noire ou grise
 
-Après une partie dont la mémoire vidéo a débordé, ou une réinitialisation du pilote, la fenêtre du lanceur peut cesser de s'afficher. Elle se rouvre d'elle-même sur la même page : tout de suite si rien ne tourne, sinon à la fin du jeu, du benchmark, de la Préparation ou du travail en cours.
+Après une partie dont la mémoire vidéo a débordé, ou une réinitialisation du pilote, la fenêtre du lanceur peut cesser de s'afficher. Elle se rouvre d'elle-même sur la même page : tout de suite si rien ne tourne, sinon à la fin du jeu, du benchmark, des shaders ou du travail en cours.
 
 - Pendant l'attente : « La fenêtre ne peut plus s'afficher : le pilote graphique a été réinitialisé. Elle se rouvrira d'elle-même à la fin du travail en cours. »
 - Ensuite : « La fenêtre a été rouverte : le pilote graphique avait été réinitialisé. »

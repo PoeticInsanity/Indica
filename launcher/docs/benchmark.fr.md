@@ -14,7 +14,7 @@ Créé par enzo_frnt et son équipe (licence GPL-3.0), adapté pour Coroq. Une c
 
 Avant une première mesure :
 
-- Préparez les shaders du jeu sur la page **Préparation**. Une mesure porte sur le jeu, pas sur la préparation des shaders ; une préparation partielle suffit.
+- Préparez d'abord les shaders du jeu, depuis sa page : une mesure porte sur le jeu, pas sur ses shaders. **Essentiel** suffit.
 
 ## Lancer une mesure
 

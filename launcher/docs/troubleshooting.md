@@ -4,7 +4,7 @@
 
 The game stops, freezes, shows orange dots or runs short of memory: what it means and what to do.
 
-**On this page:** [The game stops with code 4](#the-game-stops-with-code-4) · ["The game froze, then stopped after 30 s"](#the-game-froze-then-stopped-after-30-s) · [Orange dots at night](#orange-dots-at-night) · [The graphics card fills up](#the-graphics-card-fills-up) · [PCs with 16 GB of memory](#pcs-with-16-gb-of-memory) · [Graphics driver](#graphics-driver) · ["This PC cannot run the game"](#this-pc-cannot-run-the-game) · [The Warm-up stops](#the-warm-up-stops) · [The launcher window turns black or grey](#the-launcher-window-turns-black-or-grey)
+**On this page:** [The game stops with code 4](#the-game-stops-with-code-4) · ["The game froze, then stopped after 30 s"](#the-game-froze-then-stopped-after-30-s) · [Orange dots at night](#orange-dots-at-night) · [The graphics card fills up](#the-graphics-card-fills-up) · [PCs with 16 GB of memory](#pcs-with-16-gb-of-memory) · [Graphics driver](#graphics-driver) · ["This PC cannot run the game"](#this-pc-cannot-run-the-game) · [Preparing the shaders stops](#preparing-the-shaders-stops) · [A file of Coroq is missing or damaged](#a-file-of-coroq-is-missing-or-damaged) · [The launcher window turns black or grey](#the-launcher-window-turns-black-or-grey)
 
 Each section starts from what you see. To save what happened in a report you can share: [Logs and crash reports](crash-reports.md).
 
@@ -69,7 +69,7 @@ Before **Play**, the same check says "Windows may run out of memory" and offers 
 ## Graphics driver
 
 - **Graphics driver**, in the PC check, gives the version and its date. An NVIDIA driver shows as NVIDIA publishes it (621.14, not Windows' 32.0.16.2114). A driver more than a year old gets "This driver dates from …": install the latest one from the card's maker.
-- After a driver update, the launcher says **Graphics driver updated**: "Shaders prepared for the previous driver no longer apply." Run the Warm-up again.
+- After a driver update, the launcher says **Graphics driver updated**: "Shaders prepared for the previous driver no longer apply." Prepare them again from the game's page.
 - On an NVIDIA card, Coroq's profile is checked before each game and applied again if it is missing or changed. If the engine sits in another NVIDIA profile, the launcher asks **Take the engine back?**
 - **Repair** (Settings › Hardware › Recommended NVIDIA profile) applies the profile again, sets aside driver caches that are too large or outdated, and offers to remove what old installations left behind. Saves are never touched.
 - **Game's driver cache** › **Clear…** (Settings › Storage › Shaders and cache, NVIDIA cards) sets aside the game's driver cache; the driver makes a new one at the next start, and the old file is kept (`.old`).
@@ -82,21 +82,28 @@ The engine checked the PC before starting the game and stopped (exit code 2). Th
 
 | Cause | What to do |
 | --- | --- |
-| Windows older than build 19044 | **Play** and the Warm-up do not start the engine: "Windows 10 21H2 (build 19044) or later required". Install the latest feature update with Windows Update: Windows 10 21H2/22H2, LTSC 2021, or Windows 11 |
+| Windows older than build 19044 | the engine does not start, to play or to prepare shaders: "Windows 10 21H2 (build 19044) or later required". Install the latest feature update with Windows Update: Windows 10 21H2/22H2, LTSC 2021, or Windows 11 |
 | "Unsupported GPU. Missing …" | the card lacks Direct3D 12 with Shader Model 6.6, mesh shaders or Resource Binding Tier 3: an NVIDIA RTX 20, AMD Radeon RX 6000, Intel Arc or newer is needed. Update the graphics driver, then look at Settings › Hardware again |
 
-## The Warm-up stops
+## Preparing the shaders stops
 
 - "Reading the game's shaders stopped (code …)."
 - "The engine stopped twice while preparing (… of … made)."
 
-Start the Warm-up again: finished work is kept. If it happens again, check that your antivirus did not block `coroq-engine.exe` (Windows Security › Protection history). Allow it, restore it if it was quarantined, then start again.
+Prepare them again: finished work is kept. If it happens again, check that your antivirus did not block `coroq-engine.exe` (Windows Security › Protection history). Allow it, restore it if it was quarantined, then start again.
 
-An antivirus can also remove a file of the engine. The launcher then names what is missing before the game starts ("The engine is missing. Extract the complete package into one folder.", or the replacement shaders, or the DirectX 12 runtime): allow Coroq in the antivirus, then reinstall it.
+## A file of Coroq is missing or damaged
+
+An antivirus, a full drive or a copy cut short can leave Coroq without one of its files. The launcher says so when it opens and on the game's page, and offers **Repair**.
+
+- **Repair** downloads the same version again, checks it against its published SHA-256, then replaces only the files that are missing or changed. Games, saves and settings stay. Nothing is replaced while a game runs.
+- When one of the launcher's own files was replaced, it offers to restart.
+- If the server does not answer, or no longer offers this version, download Coroq Setup from Coroq's site and run it again. A portable copy: extract the package again over its folder.
+- If the same file goes missing again, your antivirus removes it: restore it and allow Coroq there (Windows Security › Protection history).
 
 ## The launcher window turns black or grey
 
-After a game whose video memory overflowed, or a driver reset, the launcher's window can stop drawing. It reopens by itself on the same page: at once if nothing runs, otherwise when the game, the benchmark, the Warm-up or the task in progress ends.
+After a game whose video memory overflowed, or a driver reset, the launcher's window can stop drawing. It reopens by itself on the same page: at once if nothing runs, otherwise when the game, the benchmark, the shaders or the task in progress is over.
 
 - While it waits: "The window can no longer draw: the graphics driver was reset. It reopens by itself once the work in progress ends."
 - Then: "The window was reopened: the graphics driver had been reset."

@@ -16,7 +16,7 @@ Tout est dans `%APPDATA%\Coroq` : Paramètres › Diagnostic › **Dossier des j
 | `session-previous.log` | la même, pour la partie d'avant |
 | `engine.log`, `engine.*.log` | le journal propre du moteur, et ses quatre sessions précédentes |
 | `launcher.log` | le lanceur : ses démarrages, les jeux lancés, ce qu'il a changé |
-| `precompile.log`, `precompile-engine.log` | la Préparation : ses résultats et les messages du moteur |
+| `precompile.log`, `precompile-engine.log` | les shaders : ce qui a été préparé, et les messages du moteur |
 | `crash-<date>.txt` | le rapport de plantage du moteur, un par arrêt anormal |
 | `crash-<date>.dmp` | l'instantané mémoire de cet arrêt |
 | `launcher-crash-<date>.txt` | le rapport de plantage du lanceur lui-même |

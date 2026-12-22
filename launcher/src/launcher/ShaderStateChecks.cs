@@ -168,7 +168,14 @@ internal sealed partial class Shell {
             }
             foreach (ShaderAct act in Enum.GetValues(typeof(ShaderAct))) need(act == ShaderAct.None || (other.ShaderActWord(act).Length > 0 && !other.ShaderActNote(act).Contains("{")),code + ": the words of " + act);
         }
-        Console.WriteLine("shaderWords: every phase and action in " + Locale.Codes.Length + " languages, times as a range before a measure");
+        var old = new[]{"the Warm-up","Warm-up page","Shader Preparation","la Préparation","La Préparation","Chauffe"};
+        Action<string,string> current = (what,text) => {
+            foreach (string name in old) need(text.IndexOf(name,StringComparison.Ordinal) < 0,what + " says " + name);
+        };
+        current("the help in English",Cli.Help("en")); current("the help in French",Cli.Help("fr")); current("the error codes",ErrorCodes.Resource());
+        var guides = Directory.GetFiles(GuideFolder(),"*.md");
+        foreach (string guide in guides) current(Path.GetFileName(guide),File.ReadAllText(guide));
+        Console.WriteLine("shaderWords: every phase and action in " + Locale.Codes.Length + " languages, times as a range before a measure, one name in the command line and " + guides.Length + " guides");
     }
 
     internal static void ShaderActsChecks(string root,string home) {

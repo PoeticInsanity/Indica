@@ -61,10 +61,10 @@ Settings › Hardware, in the NVIDIA profile card. **Repair** runs these steps, 
 
 1. **The profile** is applied again, while **Keep the profile up to date** is on. Off, it is left as it is.
 2. **The driver's caches** of the engine that are too large for this PC, or outdated (made for an earlier engine), are set aside: renamed `.old`, not deleted. The driver makes new ones.
-3. **Old installations**: the launcher looks in `%LOCALAPPDATA%`, `%APPDATA%` and `%LOCALAPPDATA%\Programs` for what earlier installations left: an engine's folder, its cache, its data folder. They are recognized by what they hold, never by a name. When it finds some, it asks **Remove old installations?**: *Folders: 2 (3.1 GiB). Saves stay where they are.* **Remove** or **Keep**.
+3. **Old installations**: the launcher looks in `%LOCALAPPDATA%`, `%APPDATA%` and `%LOCALAPPDATA%\Programs` for what earlier installations left: an engine's folder, its cache, its data folder. They are recognized by what they hold, never by a name. When it finds some, it asks **Remove old installations?**: *Folders: 2 (3.1 GB). Saves stay where they are.* **Remove** or **Keep**.
 4. **The engine in another profile**: **Take the engine back?**, as above.
 
-The summary is one notice: **NVIDIA profile applied again.** or **NVIDIA profile already in place.**, then **Driver caches set aside: 1.**, **Old installations removed: 2 (3.1 GiB).**, **Saves left in place.**, or **Nothing to repair.**
+The summary is one notice: **NVIDIA profile applied again.** or **NVIDIA profile already in place.**, then **Driver caches set aside: 1.**, **Old installations removed: 2 (3.1 GB).**, **Saves left in place.**, or **Nothing to repair.**
 
 > [!IMPORTANT]
 > Repair never touches a save. Every `saves` and `storage` folder, and every copy of the saves made before a folder move, stays where it is, with the folders that hold it.
@@ -73,7 +73,7 @@ Never taken for an old installation: Coroq's current folders, the Kelvaroq folde
 
 ## The driver's shader cache file
 
-The NVIDIA driver keeps the engine's compiled shaders in one file of `%LOCALAPPDATA%\NVIDIA\DXCache` and maps it whole at every start. The profile's 10 GB size does not shrink a file already there. After each game or shader preparation, while no engine runs, the launcher sets the engine's file aside when it is over this PC's threshold, or when the engine's shader cache changed with a new version.
+The NVIDIA driver keeps the engine's compiled shaders in one file of `%LOCALAPPDATA%\NVIDIA\DXCache` and maps it whole at every start. The profile's 10 GB size does not shrink a file already there. After each game, or once shaders are prepared, while no engine runs, the launcher sets the engine's file aside when it is over this PC's threshold, or when the engine's shader cache changed with a new version.
 
 | PC memory | Threshold |
 | --- | --- |

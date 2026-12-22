@@ -147,8 +147,8 @@ Les garde-fous sont dans le lanceur, pas dans le client d’IA. La confirmation 
   refusée avant toute question (`permission_off`, code 6) : le dire au joueur et s’arrêter.
 - **Autoriser les lectures sans demander** (activé par défaut). Coupé, chaque lecture interroge aussi le joueur.
 - **Temps pour répondre** : 60, 120 (le défaut), 180 ou 300 s.
-- Avant chaque tâche et chaque changement, Coroq demande au joueur dans son propre dialogue : un banc, une
-  préparation, le lancement du jeu, son arrêt, un changement ou une remise à zéro des réglages, le conseil appliqué, une
+- Avant chaque tâche et chaque changement, Coroq demande au joueur dans son propre dialogue : un banc, des
+  shaders à préparer, le lancement du jeu, son arrêt, un changement ou une remise à zéro des réglages, le conseil appliqué, une
   restauration des réglages, un profil enregistré, remplacé ou supprimé, un instantané des sauvegardes ou une
   restauration, un mod activé ou désactivé, le cache de shaders vidé, les touches importées. Le dialogue montre le jeu,
   les réglages changés, le profil avec ses réglages, l’instantané, le mod, les parties et les minutes, et que le jeu

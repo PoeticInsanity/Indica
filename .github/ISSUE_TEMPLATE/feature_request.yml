@@ -20,7 +20,7 @@ body:
         - Engine (in game)
         - In-game menu (F10) or performance panel (F9)
         - Launcher
-        - Shader Preparation
+        - Shaders
         - Benchmark
         - Command line (coroq-cli) or MCP server
         - Mods or script hooks

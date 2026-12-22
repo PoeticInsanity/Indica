@@ -61,10 +61,10 @@ Paramètres › Matériel, dans la carte du profil NVIDIA. **Réparer** suit ces
 
 1. **Le profil** est réappliqué, tant que **Tenir le profil à jour** est activé. Désactivé, il est laissé tel quel.
 2. **Les caches du pilote** du moteur trop gros pour ce PC, ou périmés (faits pour un moteur précédent), sont mis de côté : renommés `.old`, pas supprimés. Le pilote en refait de nouveaux.
-3. **Les anciennes installations** : le lanceur cherche dans `%LOCALAPPDATA%`, `%APPDATA%` et `%LOCALAPPDATA%\Programs` ce qu'ont laissé des installations précédentes : le dossier d'un moteur, son cache, son dossier de données. Elles sont reconnues à leur contenu, jamais à un nom. S'il en trouve, il demande **Retirer les anciennes installations ?** : *Dossiers : 2 (3,1 Gio). Les sauvegardes restent en place.* **Retirer** ou **Garder**.
+3. **Les anciennes installations** : le lanceur cherche dans `%LOCALAPPDATA%`, `%APPDATA%` et `%LOCALAPPDATA%\Programs` ce qu'ont laissé des installations précédentes : le dossier d'un moteur, son cache, son dossier de données. Elles sont reconnues à leur contenu, jamais à un nom. S'il en trouve, il demande **Retirer les anciennes installations ?** : *Dossiers : 2 (3,1 Go). Les sauvegardes restent en place.* **Retirer** ou **Garder**.
 4. **Le moteur dans un autre profil** : **Reprendre le moteur ?**, comme plus haut.
 
-Le résumé tient en une notification : **Profil NVIDIA réappliqué.** ou **Profil NVIDIA déjà en place.**, puis **Caches du pilote mis de côté : 1.**, **Anciennes installations retirées : 2 (3,1 Gio).**, **Sauvegardes laissées en place.**, ou **Rien à réparer.**
+Le résumé tient en une notification : **Profil NVIDIA réappliqué.** ou **Profil NVIDIA déjà en place.**, puis **Caches du pilote mis de côté : 1.**, **Anciennes installations retirées : 2 (3,1 Go).**, **Sauvegardes laissées en place.**, ou **Rien à réparer.**
 
 > [!IMPORTANT]
 > Réparer ne touche jamais une sauvegarde. Chaque dossier `saves` et `storage`, et chaque copie des sauvegardes faite avant un déplacement de dossier, reste en place, avec les dossiers qui le contiennent.

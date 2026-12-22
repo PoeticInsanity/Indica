@@ -16,7 +16,7 @@ Everything is in `%APPDATA%\Coroq`: Settings › Diagnostics › **Logs folder**
 | `session-previous.log` | the same, for the game before |
 | `engine.log`, `engine.*.log` | the engine's own log, and its four earlier sessions |
 | `launcher.log` | the launcher: its starts, the games it launched, what it changed |
-| `precompile.log`, `precompile-engine.log` | the Warm-up: its results and the engine's messages |
+| `precompile.log`, `precompile-engine.log` | the shaders: what was prepared, and the engine's messages |
 | `crash-<date>.txt` | the engine's crash report, one per abnormal stop |
 | `crash-<date>.dmp` | the memory snapshot of that stop |
 | `launcher-crash-<date>.txt` | the launcher's own crash report |

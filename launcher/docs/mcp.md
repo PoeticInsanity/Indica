@@ -141,12 +141,12 @@ The guards are in the launcher, not in the AI client. The client's own confirmat
 - On by default, off with the switch. Without Allow AI agents, every job and every read is refused (`agent_disabled`);
   only the schema and the version answer.
 - **What agents may do**, family by family (Settings › AI agents): reads; settings changes (the keys included);
-  shader preparation (and clearing the cache); benchmarks; starting and stopping the game; saves; mods; captures shown
+  preparing shaders (and clearing the cache); benchmarks; starting and stopping the game; saves; mods; captures shown
   to the agent. All are on by default but the captures. A family turned off is refused before any question
   (`permission_off`, code 6): say so to the player and stop.
 - **Allow reads without asking** (on by default). Off, every read asks the player too.
 - **Time to answer**: 60, 120 (the default), 180 or 300 s.
-- Before every job and every change, Coroq asks the player in its own dialog: a benchmark, a preparation, starting
+- Before every job and every change, Coroq asks the player in its own dialog: a benchmark, shaders to prepare, starting
   the game, stopping it, a settings change or reset, the advice applied, a restore of the settings, a profile saved,
   replaced or deleted, a snapshot of the saves or a restore, a mod turned on or off, the shader cache cleared, the keys
   imported. The dialog shows the game, the settings changed, the profile with its settings, the snapshot, the mod, the
