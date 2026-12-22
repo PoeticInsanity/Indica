@@ -23,6 +23,8 @@ pub(super) static MANAGER: GuestSettingsManager = GuestSettingsManager {
     restart_flag_at: 0,
     set_slot: 0,
     world_lod_scale: 0,
+    open_page: 0,
+    saved_in: "",
 };
 
 fn menu() -> State {

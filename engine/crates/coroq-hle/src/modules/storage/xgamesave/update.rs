@@ -37,6 +37,17 @@ pub fn saves() -> u64 {
     COUNTED_SAVES.load(Ordering::Acquire)
 }
 
+static SETTINGS: OnceLock<&'static str> = OnceLock::new();
+static SETTINGS_SAVES: AtomicU64 = AtomicU64::new(0);
+
+pub fn count_settings_saves(container: &'static str) {
+    let _ = SETTINGS.set(container);
+}
+
+pub fn settings_saves() -> u64 {
+    SETTINGS_SAVES.load(Ordering::Acquire)
+}
+
 static OPEN: AtomicU64 = AtomicU64::new(0);
 static OPENED_AT: AtomicU64 = AtomicU64::new(0);
 static SAVED_AT: AtomicU64 = AtomicU64::new(0);
@@ -67,6 +78,9 @@ fn saved(container: &str, attempt: &mut Attempt) {
         .is_some_and(|prefix| container.starts_with(prefix))
     {
         COUNTED_SAVES.fetch_add(1, Ordering::AcqRel);
+    }
+    if SETTINGS.get().is_some_and(|name| container == *name) {
+        SETTINGS_SAVES.fetch_add(1, Ordering::AcqRel);
     }
 }
 

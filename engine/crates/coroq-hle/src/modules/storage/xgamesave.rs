@@ -14,7 +14,7 @@ use update::{
     Source, close_update, commit, create_update, submit_blob_delete, submit_blob_write,
     submit_update_async, submit_update_result,
 };
-pub use update::{count_saves, saves, saving, since_last_save};
+pub use update::{count_saves, count_settings_saves, saves, saving, settings_saves, since_last_save};
 
 use std::collections::BTreeSet;
 use std::ffi::{CString, c_char, c_void};

@@ -313,6 +313,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **In-game menu:** The frame rate at the bottom left of F10 stays there while the F9 panel is on the screen.
 - **In-game menu:** An option of the F9 panel, of the keys or of the controller changed in F10 no longer sends the panel
   from its advanced view back to the simple one.
+- **Game (saves):** Closing the game with its own Settings page still open keeps what was changed on it, the brightness
+  included. The game writes these choices only once the page is left, so Alt+F4, the window's cross, Quit in F10 or a
+  stop from the launcher lost them. The page is now left first, as you would with B, and the exit waits for the save:
+  a quarter of a second as a rule, under a second at most. With that page closed, nothing waits
+  (`COROQ_EXIT_LEAVES_MENU=0`).
 
 ## [1.3.2] - 2026-12-23
 
