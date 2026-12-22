@@ -71,7 +71,7 @@ internal sealed partial class GraphicsSettings {
         if (fields == null || !fields.TryGetValue(key,out v)) return Absent(name);
         object taken = Value(name,v);
         if (taken != Bad) return taken;
-        if (refused != null && !refused.Contains(name)) refused.Add(name);
+        if (v != null && refused != null && !refused.Contains(name)) refused.Add(name);
         return Absent(name);
     }
     static void ReadObject(Dictionary<string,object> fields,string name,string[] keys,List<string> refused) {
@@ -91,7 +91,7 @@ internal sealed partial class GraphicsSettings {
             if (!fields.TryGetValue("frame_generation_multiplier",out m)) return "2x";
             long? n = Whole(m);
             if (n.HasValue && Multipliers.Any(x => x == n.Value)) return n.Value.ToString(CultureInfo.InvariantCulture) + "x";
-            if (refused != null) refused.Add("frame_generation_multiplier");
+            if (m != null && refused != null) refused.Add("frame_generation_multiplier");
             return "2x";
         }
         object taken = WordOf(v,FrameGenerations);

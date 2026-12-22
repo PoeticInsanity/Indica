@@ -714,8 +714,12 @@ fn audio_choices(mut a: Map<String, Value>) -> Audio {
         }),
     };
     let device_name = match a.remove("device_name") {
+        None | Some(Value::Null) => None,
         Some(Value::String(s)) => Some(s),
-        _ => None,
+        Some(v) => {
+            skipped("audio.device_name", &v);
+            None
+        }
     };
     let volume = match a.remove("volume") {
         None | Some(Value::Null) => None,
@@ -757,7 +761,7 @@ fn said(key: &str) -> bool {
 }
 
 fn skipped(key: &str, value: &Value) {
-    if said(key) {
+    if !value.is_null() && said(key) {
         tracing::warn!("graphics: {key}={value} not applied");
     }
 }
@@ -1326,7 +1330,17 @@ fn apply(opts: &mut [Opt], mut fields: Map<String, Value>, launch: bool) {
     super::switches::take(&mut fields, skipped);
     for (key, v) in fields {
         match (key.as_str(), v) {
-            ("format" | "version" | "updated_at" | "updated_by" | "language" | "console_request" | "recommended" | "preset", _) => {}
+            ("format" | "version" | "updated_at" | "updated_by" | "recommended" | "preset", _) => {}
+            ("language", v) => {
+                if !v.is_null() && lang::Choice::of_file(v.as_str()).is_none() {
+                    skipped("language", &v);
+                }
+            }
+            ("console_request", v) => {
+                if !v.is_null() && v.as_str().is_none_or(|word| !editor::CONSOLES.contains(&Some(word))) {
+                    skipped("console_request", &v);
+                }
+            }
             ("display", _) => {}
             ("audio", Value::Object(a)) => {
                 if launch {
