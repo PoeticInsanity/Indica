@@ -14,6 +14,18 @@ internal sealed partial class Shell {
     static readonly Size[] PageSizes = { new Size(1280,800), new Size(960,620), new Size(960,520), new Size(1920,1080), new Size(3440,1440) };
     static readonly string[] HomeStates = { "game","game-running","game-prepare","game-counting","game-preparing","game-preparing-then-play","game-paused","game-stalled","game-shaders-partial","game-repair" };
 
+    static IEnumerable<TextBlock> ShownTexts(Shell shell) {
+        foreach (var text in Below<TextBlock>(shell.root)) {
+            if (text.ActualWidth <= 0 || String.IsNullOrWhiteSpace(text.Text)) continue;
+            bool shown = true;
+            for (DependencyObject up = text; up != null && up != shell.root; up = VisualTreeHelper.GetParent(up)) { var e = up as UIElement; if (e != null && (e.Visibility != Visibility.Visible || e.Opacity == 0)) { shown = false; break; } }
+            if (shown) yield return text;
+        }
+    }
+    static IEnumerable<string> PageWords(Shell shell) {
+        return ShownTexts(shell).Select(t => Tuple.Create(t,t.TransformToAncestor(shell.root).TransformBounds(new Rect(t.RenderSize)))).OrderBy(t => Math.Round(t.Item2.Y / 6)).ThenBy(t => t.Item2.X)
+            .Select(t => Math.Round(t.Item2.X) + "\t" + Math.Round(t.Item2.Y) + "\t" + Math.Round(t.Item2.Width) + "\t" + t.Item1.FontSize.ToString("0.#",CultureInfo.InvariantCulture) + "\t" + t.Item1.Text.Replace("\n"," / "));
+    }
     static List<string> PageFaults(Shell shell,string at) {
         var said = new List<string>();
         foreach (var head in Below<HeadRow>(shell.root)) {
@@ -25,11 +37,7 @@ internal sealed partial class Shell {
                 boxes.Add(box);
             }
         }
-        foreach (var text in Below<TextBlock>(shell.root)) {
-            if (text.ActualWidth <= 0 || String.IsNullOrWhiteSpace(text.Text) || shell.prefs.library.Any(g => g.Title == text.Text)) continue;
-            bool shown = true;
-            for (DependencyObject up = text; up != null && up != shell.root; up = VisualTreeHelper.GetParent(up)) { var e = up as UIElement; if (e != null && (e.Visibility != Visibility.Visible || e.Opacity == 0)) { shown = false; break; } }
-            if (!shown) continue;
+        foreach (var text in ShownTexts(shell).Where(t => shell.prefs.library.All(g => g.Title != t.Text))) {
             var box = text.TransformToAncestor(shell.root).TransformBounds(new Rect(text.RenderSize));
             if (box.Left < -0.5 || box.Right > shell.root.ActualWidth + 0.5) said.Add(at + ": " + Named(text) + " leaves the window");
             var face = new Typeface(text.FontFamily,text.FontStyle,text.FontWeight,text.FontStretch);

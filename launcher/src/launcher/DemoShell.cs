@@ -29,7 +29,9 @@ internal sealed partial class Shell {
     const int DemoEssential = 6977, DemoEverything = 104329;
 
     void NoteFaults(string shot,string folder) {
-        if (Environment.GetEnvironmentVariable("COROQ_CAPTURE_FAULTS") != "1") return;
+        string asked = Environment.GetEnvironmentVariable("COROQ_CAPTURE_FAULTS");
+        if (asked == "2") File.WriteAllLines(Path.Combine(folder,shot + ".words"),PageWords(this));
+        else if (asked != "1") return;
         var found = PageFaults(this,shot);
         if (lastPageFailure != null) found.Insert(0,shot + ": " + lastPageFailure);
         lastPageFailure = null;
