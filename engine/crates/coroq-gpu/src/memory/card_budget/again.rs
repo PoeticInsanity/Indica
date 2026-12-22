@@ -38,10 +38,10 @@ enum Second {
     Calm,
 }
 
-fn second_of(used: u64, budget: u64, level: u8, over: bool, commit_near: bool) -> Second {
+fn second_of(used: u64, budget: u64, level: u8, over: bool) -> Second {
     if over || level >= pressure::GIVE || used > budget {
         Second::Full
-    } else if level == pressure::CALM && !commit_near && used.saturating_add(ROOM) <= budget {
+    } else if level == pressure::CALM && used.saturating_add(ROOM) <= budget {
         Second::Calm
     } else {
         Second::Near
@@ -89,7 +89,7 @@ pub(crate) fn second() {
         return;
     }
     let Some(Figures { used, budget, .. }) = super::figures() else { return };
-    let second = second_of(used, budget, pressure::level(), pressure::over(), pressure::commit_near());
+    let second = second_of(used, budget, pressure::level(), pressure::over());
     if !WATCH.lock().unwrap_or_else(PoisonError::into_inner).due(crate::host::now_ms(), second) {
         return;
     }
@@ -152,14 +152,46 @@ mod tests {
 
     #[test]
     fn a_card_is_full_past_its_budget_and_calm_with_room_only() {
-        let calm = |used, budget| second_of(used, budget, pressure::CALM, false, false);
+        let calm = |used, budget| second_of(used, budget, pressure::CALM, false);
         assert_eq!(calm(13 * GB, 12 * GB), Second::Full);
         assert_eq!(calm(12 * GB, 12 * GB), Second::Near);
         assert_eq!(calm(12 * GB - ROOM + 1, 12 * GB), Second::Near);
         assert_eq!(calm(12 * GB - ROOM, 12 * GB), Second::Calm);
-        assert_eq!(second_of(6 * GB, 12 * GB, pressure::GIVE, false, false), Second::Full);
-        assert_eq!(second_of(6 * GB, 12 * GB, pressure::LOWER, false, false), Second::Near);
-        assert_eq!(second_of(6 * GB, 12 * GB, pressure::CALM, true, false), Second::Full);
-        assert_eq!(second_of(6 * GB, 12 * GB, pressure::CALM, false, true), Second::Near);
+        assert_eq!(second_of(6 * GB, 12 * GB, pressure::GIVE, false), Second::Full);
+        assert_eq!(second_of(6 * GB, 12 * GB, pressure::LOWER, false), Second::Near);
+        assert_eq!(second_of(6 * GB, 12 * GB, pressure::CALM, true), Second::Full);
+    }
+
+    #[test]
+    fn ten_minutes_on_a_16_gb_card_in_a_pc_short_of_commit_are_told_at_each_return_of_room() {
+        const STEPS: [(usize, u8, bool, u64, u64); 22] = [
+            (0, 0, false, 9_853, 15_209),
+            (105, 1, false, 10_860, 11_102),
+            (110, 2, false, 10_871, 11_166),
+            (115, 0, false, 11_071, 13_631),
+            (143, 1, false, 10_907, 11_020),
+            (148, 2, false, 10_841, 10_935),
+            (152, 2, true, 10_488, 10_322),
+            (162, 0, false, 10_731, 13_552),
+            (307, 1, false, 12_227, 13_873),
+            (322, 0, false, 12_236, 13_130),
+            (323, 1, false, 12_237, 13_130),
+            (328, 2, false, 12_246, 13_081),
+            (334, 2, true, 12_124, 11_500),
+            (345, 2, false, 11_984, 12_952),
+            (360, 0, false, 11_972, 12_960),
+            (414, 2, true, 12_238, 11_291),
+            (429, 2, false, 11_902, 12_877),
+            (434, 0, false, 11_912, 12_883),
+            (518, 2, true, 13_102, 12_084),
+            (529, 2, false, 12_877, 13_660),
+            (539, 0, false, 12_859, 13_639),
+            (555, 1, false, 12_968, 13_894),
+        ];
+        let seconds = (0..570).map(|n| {
+            let &(_, level, over, used, budget) = STEPS.iter().rev().find(|step| step.0 <= n).unwrap_or(&STEPS[0]);
+            second_of(used << 20, budget << 20, level, over)
+        });
+        assert_eq!(times(seconds), [118, 165, 363, 437, 542]);
     }
 }
