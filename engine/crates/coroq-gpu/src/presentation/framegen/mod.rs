@@ -13,6 +13,7 @@ pub(crate) mod hudless;
 pub mod offer;
 pub mod segment;
 pub(crate) mod streamline;
+pub mod swap_maker;
 pub(crate) mod trace;
 pub mod unlocker;
 pub mod xefg;

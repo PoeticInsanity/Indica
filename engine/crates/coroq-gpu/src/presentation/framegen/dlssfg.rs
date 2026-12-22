@@ -350,6 +350,15 @@ pub fn ngx_most() -> u32 {
     NGX_MOST.load(Relaxed)
 }
 
+pub(super) fn picked() -> super::swap_maker::Picked {
+    use super::swap_maker::Picked;
+    match ASKED_GENERATOR.load(Relaxed) {
+        1 => Picked::Dlss,
+        2 => Picked::Fsr,
+        _ => Picked::Auto,
+    }
+}
+
 pub fn ask_generator(which: Option<u32>) {
     ASKED_GENERATOR.store(
         match which {

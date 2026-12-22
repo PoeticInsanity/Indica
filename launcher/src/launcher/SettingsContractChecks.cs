@@ -422,6 +422,17 @@ internal static class SettingsContractChecks {
         }
         Need(Shell.WaitsForStart("frame_generator",null,"xess") && Shell.WaitsForStart("frame_generator","xess","dlss") && !Shell.WaitsForStart("frame_generator","dlss","fsr")
             && !Shell.WaitsForStart("frame_generator","xess","xess") && !Shell.WaitsForStart("upscaler","off","xess"),S,"XeSS frame generation chosen or left at the next start");
+        Func<string,string,Dictionary<string,string>> next = (generator,generation) => {
+            var g = GraphicsSettings.Defaults(); g.FrameGenerator = generator; g.FrameGeneration = generation;
+            return NextLaunch.Of(g,null);
+        };
+        foreach (var move in new[]{
+            Tuple.Create("xess","off","xess","off",false), Tuple.Create("xess","off","xess","2x",true), Tuple.Create("xess","off","dlss","2x",false),
+            Tuple.Create("xess","2x","xess","off",false), Tuple.Create("xess","2x","xess","4x",false), Tuple.Create("xess","2x","dlss","2x",true),
+            Tuple.Create("dlss","off","xess","off",true), Tuple.Create("dlss","2x","xess","2x",true), Tuple.Create("dlss","off","fsr","2x",false),
+            Tuple.Create((string)null,"off",(string)null,"2x",false), Tuple.Create((string)null,"2x","xess","2x",true) })
+            Need(NextLaunch.Changed(next(move.Item1,move.Item2),next(move.Item3,move.Item4)).SequenceEqual(move.Item5 ? new[]{"frame_generator"} : new string[0]),S,
+                "started with " + (move.Item1 ?? "auto") + " " + move.Item2 + ", now " + (move.Item3 ?? "auto") + " " + move.Item4 + ": " + (move.Item5 ? "Next launch" : "no mark"));
         Need(GameMenu.Imposed(GameMenu.Find("upscaler"),"xess") == "xess" && GameMenu.Imposed(GameMenu.Find("frame_generator")," XeSS ") == "xess"
             && GameMenu.Imposed(GameMenu.Find("upscaler"),"ultra") == null && GameMenu.Choice("xess","fr") == "XeSS",S,"a variable's XeSS named on the lock");
         File.Delete(path);

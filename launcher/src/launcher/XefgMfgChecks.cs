@@ -163,6 +163,10 @@ internal static class XefgMfgChecks {
                 Need(fa.Intel == true && fa.Xefg == null && fa.Accepts["xess"].SetEquals(four) && XefgMfg.Status(fa.XefgReport) == null,"Intel's own (family " + (family ?? "none") + ")");
             }
         }
+        File.WriteAllText(caps,Capabilities("intel",null,"not_loaded","not_asked",null,null));
+        Need(!after(null).XessOffer.Known && after(null).Accepts["xess"].SetEquals(two),"Intel, XeSS not asked at the last start: x2 alone");
+        File.WriteAllText(caps,Capabilities("intel",null,"not_loaded","not_asked",null,null).Replace("\"version\":null,\"most\":null}","\"version\":null,\"most\":\"4x\"}"));
+        Need(!after(null).XessOffer.Known && after(null).Accepts["xess"].SetEquals(four),"Intel, XeSS not asked at the last start: what it offered before, x2 to x4");
         Need(XefgMfg.IntelSaid("amd","intel") == false && XefgMfg.IntelSaid(null,"intel") == true && XefgMfg.IntelSaid("unknown","rtx40") == false
             && XefgMfg.IntelSaid(null,"not_checked") == null && XefgMfg.IntelSaid(null,null) == null,"the engine's word on the card");
         File.WriteAllText(caps,Capabilities("rtx40","2x",null,null,null,null));

@@ -186,7 +186,7 @@ internal sealed class FrameGen {
         Available["xess"] = packaged && XessOffer.Available != false;
         if (packaged && XessOffer.Available == false && XessOffer.Reason != null) EngineReason["xess"] = XessOffer.Reason;
         if (!Available["xess"]) return;
-        int most = XessOffer.Available == true && Choices.Contains(XessOffer.Most) ? Math.Max(2,Multiplier(XessOffer.Most)) : 2;
+        int most = Choices.Contains(XessOffer.Most) ? Math.Max(2,Multiplier(XessOffer.Most)) : 2;
         foreach (var c in Choices) { int m = Multiplier(c); if (m >= 2 && m <= most) Accepts["xess"].Add(c); }
     }
     internal void XefgNext(string variable) {

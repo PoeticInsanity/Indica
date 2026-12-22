@@ -11,11 +11,12 @@ internal sealed class EngineOffer {
     internal static EngineOffer Of(object block) {
         var d = block as Dictionary<string,object>;
         var o = new EngineOffer();
-        if (d == null || d.Get("reason_id") as string == "not_asked") return o;
+        if (d == null) return o;
+        o.Most = d.Get("most") as string;
+        if (d.Get("reason_id") as string == "not_asked") return o;
         if (d.Get("available") is bool) o.Available = (bool)d.Get("available");
         o.Reason = d.Get("reason") as string;
         o.Version = d.Get("version") as string;
-        o.Most = d.Get("most") as string;
         return o;
     }
     internal static EngineOffer Upscaler(Dictionary<string,object> caps,string name) { return Of((caps.Get("upscalers") as Dictionary<string,object>).Get(name)); }

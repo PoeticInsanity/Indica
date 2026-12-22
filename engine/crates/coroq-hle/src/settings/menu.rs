@@ -1028,9 +1028,8 @@ pub(super) fn apply(s: &mut State, i: usize, to: Pick) {
     }
     let opt = &mut s.opts[i];
     let def = opt.def;
-    let when = opt.when(s.live);
     opt.wanted = to;
-    match when {
+    match opt.when(s.live) {
         TakesEffect::Start(_) => quality_change::choice(opt, to, Stage::NextStart),
         _ if def.target.writes_guest_block() => {
             opt.queued = Some(to);

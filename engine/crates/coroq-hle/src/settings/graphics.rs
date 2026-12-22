@@ -168,6 +168,7 @@ fn display_switched(mode: coroq_gpu::presentation::display::Mode) {
 }
 
 static FRAME_WARP_AT_START: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static XESS_AT_START: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DlssFgAtStart {
@@ -253,17 +254,15 @@ pub fn read_route_setting() {
         .and_then(|fields| fields.get("frame_generator"))
         .and_then(Value::as_str)
         .is_some_and(|word| word.trim().eq_ignore_ascii_case("xess"));
-    if xess && warp {
-        tracing::info!(
-            "frame generation: XeSS's own swap chain is not started while Frame Warp is on; frame generation stays on the \
-             engine's presenter, which warps every picture it shows"
-        );
-    }
-    coroq_gpu::presentation::framegen::xefg::choose_at_start(xess && !warp);
+    use coroq_gpu::presentation::framegen::{swap_maker, xefg};
+    xefg::choose(xess);
+    let generating = matches!(dlss, Some(DlssFgAtStart::Asked | DlssFgAtStart::OtherGenerator));
+    let takes = xefg::chosen() && swap_maker::Start::of(swap_maker::Picked::Xess, generating, warp).maker() == swap_maker::Maker::Xess;
+    XESS_AT_START.store(takes, Ordering::Relaxed);
 }
 
 pub fn xess_at_start() -> bool {
-    coroq_gpu::presentation::framegen::xefg::asked()
+    XESS_AT_START.load(Ordering::Relaxed)
 }
 
 pub fn frame_warp_at_start() -> bool {

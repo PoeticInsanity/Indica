@@ -112,7 +112,7 @@ fn armed_now(row: Row, vendor: u32) -> Result<(), Unarmed> {
     armed_by(
         row,
         own.as_deref(),
-        REQUESTED.load(Relaxed),
+        REQUESTED.load(Relaxed) || (row == Row::Xell && super::framegen::xefg::chosen()),
         profile.as_deref(),
         vendor,
     )

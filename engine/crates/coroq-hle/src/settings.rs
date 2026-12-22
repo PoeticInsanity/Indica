@@ -171,6 +171,19 @@ impl Opt {
         }
     }
 
+    fn waits_for_launch(&self, live: bool) -> bool {
+        use coroq_gpu::presentation::framegen::{dlssfg, swap_maker, unlocker};
+        waits_for_launch_of(self.when(live), self.wanted != self.running, || {
+            self.def.target == Target::FrameGenerator
+                && dlssfg::requested()
+                && match self.wanted.map(|k| self.def.choices[k].text) {
+                    Some("xess") => swap_maker::waits_for_xess(),
+                    Some("dlss") => unlocker::route_on_demand(),
+                    _ => false,
+                }
+        })
+    }
+
     fn text(&self, pick: Pick) -> String {
         match pick {
             Some(i) => self.def.choices[i].text.to_owned(),
@@ -185,6 +198,10 @@ impl Opt {
     fn number(&self, v: f64) -> String {
         choice_text(self.def, v)
     }
+}
+
+fn waits_for_launch_of(when: TakesEffect, changed: bool, generator_waits: impl FnOnce() -> bool) -> bool {
+    matches!(when, TakesEffect::Start(_)) && (changed || generator_waits())
 }
 
 fn choice_text(def: &PlayerOption, v: f64) -> String {
@@ -342,9 +359,9 @@ fn ours(target: Target, value: Option<f64>) {
         Target::UpscalerScale => coroq_gpu::presentation::upscale::dlss::ask_scale(value.unwrap_or(0.5)),
         Target::RenderScale => coroq_gpu::presentation::upscale::dlss::ask_custom(value.unwrap_or(0.75)),
         Target::Sharpening => coroq_gpu::presentation::upscale::sharpen::ask(value.unwrap_or(0.0)),
-        Target::FrameGenerator if value == Some(3.0) => coroq_gpu::presentation::framegen::xefg::choose_at_start(true),
+        Target::FrameGenerator if value == Some(3.0) => coroq_gpu::presentation::framegen::xefg::choose(true),
         Target::FrameGenerator => {
-            coroq_gpu::presentation::framegen::xefg::choose_at_start(false);
+            coroq_gpu::presentation::framegen::xefg::choose(false);
             coroq_gpu::presentation::framegen::dlssfg::ask_generator(value.map(|v| v as u32));
         }
         Target::TextureDetail => coroq_gpu::memory::card_budget::ask_texture_detail(value.map(|v| v as u32)),
@@ -479,6 +496,7 @@ pub fn load(path: PathBuf) {
         o.apply_clock_cap();
         ours(o.def.target, o.written());
     }
+    coroq_gpu::presentation::framegen::swap_maker::decide();
     let set: Vec<String> = opts
         .iter()
         .filter(|o| o.wanted.is_some())
@@ -1456,6 +1474,31 @@ unsafe fn give(manager: usize, m: &GuestSettingsManager, block: *mut u8) -> bool
 fn thread() -> String {
     let id = unsafe { windows_sys::Win32::System::Threading::GetCurrentThreadId() };
     format!("thread {id}")
+}
+
+#[test]
+fn xess_picked_in_play_waits_for_the_next_launch() {
+    let def = PLAYER_OPTIONS.iter().find(|o| o.target == Target::FrameGenerator).unwrap();
+    let xess = def.choices.iter().position(|c| c.text == "xess");
+    let mut opt = Opt { def, wanted: xess, running: None, queued: None, title: None, env: None };
+    assert!(matches!(opt.when(true), TakesEffect::Start(_)));
+    assert!(opt.waits_for_launch(true));
+    opt.running = xess;
+    assert!(!opt.waits_for_launch(true));
+}
+
+#[test]
+fn a_generator_this_start_did_not_load_waits_once_generation_is_on() {
+    let start = || TakesEffect::Start("");
+    for (when, changed, generator, waits) in [
+        (start(), true, false, true),
+        (start(), false, true, true),
+        (start(), false, false, false),
+        (TakesEffect::Now, true, true, false),
+        (TakesEffect::Reset, true, true, false),
+    ] {
+        assert_eq!(waits_for_launch_of(when, changed, || generator), waits, "{changed} {generator}");
+    }
 }
 
 #[test]

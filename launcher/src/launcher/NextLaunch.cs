@@ -9,6 +9,7 @@ using System.Linq;
 namespace Coroq {
 internal static class NextLaunch {
     internal const string Title = "title_settings.", Dlc = "dlc.";
+    const string Generator = "frame_generator", Generates = "frame_generation";
 
     internal static Dictionary<string,string> Of(GraphicsSettings g,string overlay) {
         var said = new Dictionary<string,string>();
@@ -18,6 +19,7 @@ internal static class NextLaunch {
             string now = Word(g.InForce(pair.Key));
             said[pair.Key] = pair.Value.Contains(now) ? now : "";
         }
+        said[Generates] = g.FrameGeneration == "off" ? "" : "on";
         foreach (var s in GameMenu.Settings) {
             if (SettingsChanged.EngineKeys.Contains(s.Key) || Shell.WhenOf(s) != "next") continue;
             object v;
@@ -39,10 +41,17 @@ internal static class NextLaunch {
         if (started == null || now == null) return changed;
         foreach (var pair in started) {
             string was;
+            if (pair.Key == Generates || pair.Key == Generator) continue;
             if (!now.TryGetValue(pair.Key,out was) || was != pair.Value) changed.Add(pair.Key);
         }
+        if (GeneratorWaits(started,now)) changed.Add(Generator);
         return changed;
     }
+    static bool GeneratorWaits(Dictionary<string,string> started,Dictionary<string,string> now) {
+        bool was = Said(started,Generator), loaded = was && Said(started,Generates);
+        return Said(now,Generator) ? !loaded && (!was || Said(now,Generates)) : loaded;
+    }
+    static bool Said(Dictionary<string,string> said,string key) { string v; return said.TryGetValue(key,out v) && v != ""; }
     static string Word(object v) {
         if (v == null) return "";
         if (v is bool) return (bool)v ? "true" : "false";

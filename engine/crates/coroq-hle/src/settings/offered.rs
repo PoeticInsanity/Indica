@@ -107,8 +107,36 @@ pub(super) fn xess_generation() -> Value {
         o.insert(
             "most".into(),
             most.filter(|_| why.is_none())
-                .map_or(Value::Null, |n| json!(format!("{}x", n + 1))),
+                .map(|n| format!("{}x", n + 1))
+                .or_else(|| last_xess_most().filter(|_| why.is_none()).map(str::to_owned))
+                .map_or(Value::Null, Value::String),
         );
     }
     e
+}
+
+fn last_xess_most() -> Option<&'static str> {
+    static LAST: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    LAST.get_or_init(|| {
+        let bytes = std::fs::read(super::capabilities::path()).ok()?;
+        xess_most_of(&serde_json::from_slice(&bytes).ok()?).map(str::to_owned)
+    })
+    .as_deref()
+}
+
+fn xess_most_of(capabilities: &Value) -> Option<&str> {
+    capabilities.pointer("/frame_generation/xess/most")?.as_str()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_xess_offered_at_its_last_start_is_read_back() {
+        let said = |most: Value| json!({ "frame_generation": { "xess": { "available": null, "most": most } } });
+        assert_eq!(xess_most_of(&said(json!("4x"))), Some("4x"));
+        assert_eq!(xess_most_of(&said(Value::Null)), None);
+        assert_eq!(xess_most_of(&json!({ "frame_generation": {} })), None);
+    }
 }

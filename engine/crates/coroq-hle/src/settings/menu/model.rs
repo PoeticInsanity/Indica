@@ -1882,7 +1882,7 @@ fn detail_in_force(s: &State, item: Item) -> Detail {
             match o.when(s.live) {
                 TakesEffect::Start(_) => {
                     later = true;
-                    pending = o.wanted != o.running;
+                    pending = o.waits_for_launch(s.live);
                     status = tr(if pending {
                         "menu.status.pending"
                     } else {
@@ -3195,8 +3195,7 @@ pub(super) fn waits_for_launch(s: &State, item: Item) -> bool {
     let start = editor::startup();
     match item {
         Item::Setting(i) => {
-            let o = &s.opts[i];
-            matches!(o.when(s.live), TakesEffect::Start(_)) && o.wanted != o.running
+            s.opts[i].waits_for_launch(s.live)
         }
         Item::Preset => l.preset != start.preset,
         Item::Vram => l.limit != start.limit,

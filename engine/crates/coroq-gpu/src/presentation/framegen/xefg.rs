@@ -182,16 +182,19 @@ fn held<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 static CHOSEN: AtomicBool = AtomicBool::new(false);
 
-pub fn choose_at_start(xess: bool) {
+pub fn choose(xess: bool) {
     CHOSEN.store(xess, Relaxed);
 }
 
-pub fn asked() -> bool {
-    static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| asked_by(std::env::var("COROQ_FRAME_GENERATOR").ok().as_deref(), CHOSEN.load(Relaxed)))
+pub fn chosen() -> bool {
+    chosen_by(std::env::var("COROQ_FRAME_GENERATOR").ok().as_deref(), CHOSEN.load(Relaxed))
 }
 
-fn asked_by(value: Option<&str>, chosen: bool) -> bool {
+pub fn asked() -> bool {
+    super::swap_maker::asked() == super::swap_maker::Maker::Xess
+}
+
+fn chosen_by(value: Option<&str>, chosen: bool) -> bool {
     match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
         Some("3" | "xess") => true,
         Some("1" | "2" | "dlss" | "fsr") => false,
@@ -1001,7 +1004,7 @@ mod tests {
             (Some("intel"), true, true),
             (Some(""), false, false),
         ] {
-            assert_eq!(asked_by(value, chosen), asked, "{value:?} {chosen}");
+            assert_eq!(chosen_by(value, chosen), asked, "{value:?} {chosen}");
         }
     }
 

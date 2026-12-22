@@ -1190,6 +1190,12 @@ impl Host {
                 })
                 .map(|made| (made, buffers))
             };
+            use crate::presentation::framegen::swap_maker::{self, Maker};
+            let maker_of_chain = match (&xefg, &proxied) {
+                (Some(_), _) => Maker::Xess,
+                (None, Some((_, Ok(_)))) => Maker::Streamline,
+                _ => Maker::Engine,
+            };
             let proxy = |raw| (SwapChain { raw, timing }, latency::Binding::Disabled);
             let mut plain_made = || {
                 plain().map(|(made, buffers)| {
@@ -1219,6 +1225,7 @@ impl Host {
                 }
                 (None, None) => plain_made()?,
             };
+            swap_maker::made_by(maker_of_chain);
             follow_buffers(made_with);
             let swap_chain = crate::presentation::framegen::fsrswap::wrap(swap_chain, &self.queues[crate::submission::queue::host_queues::GRAPHICS]);
             exclusive::keep_alt_enter_off(hwnd, &maker, &factory, &swap_chain);
