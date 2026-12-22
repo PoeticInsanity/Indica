@@ -4,7 +4,7 @@
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 
 use windows_sys::Win32::Foundation::{EXCEPTION_ACCESS_VIOLATION, HMODULE};
-use windows_sys::Win32::System::Diagnostics::Debug::EXCEPTION_POINTERS;
+use windows_sys::Win32::System::Diagnostics::Debug::{CONTEXT, EXCEPTION_POINTERS};
 use windows_sys::Win32::System::LibraryLoader::{
     GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, GetModuleFileNameW,
     GetModuleHandleExW,
@@ -65,31 +65,91 @@ const SCRIPT_VM: ScriptVm = ScriptVm {
     ],
 };
 
-pub(super) struct ModelLookup {
-    pub(super) at: usize,
-    pub(super) field: usize,
-    pub(super) no_match: usize,
-    pub(super) code: &'static [(usize, &'static [u8])],
+#[derive(Clone, Copy)]
+pub(super) enum Holder {
+    R14,
+    Rax,
 }
 
-const MODEL_LOOKUP: ModelLookup = ModelLookup {
-    at: 0x4aad563,
-    field: 0x8,
-    no_match: 0x4aad5e9,
-    code: &[
-        (0x4aad3a0, &[0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xec, 0x78]),
-        (0x4aad519, &[0xe8, 0x62, 0x62, 0x40, 0x00, 0x49, 0x89, 0xc7, 0x49, 0x89, 0xc6]),
-        (0x4aad563, &[0x49, 0x8b, 0x4e, 0x08]),
-        (
-            0x4aad5e9,
-            &[
-                0x31, 0xed, 0x89, 0xe8, 0x48, 0x83, 0xc4, 0x78, 0x5b, 0x5d, 0x5f, 0x5e, 0x41, 0x5c, 0x41, 0x5d, 0x41,
-                0x5e, 0x41, 0x5f, 0xc3,
-            ],
-        ),
-        (0x4ab3863, &[0xe8, 0x38, 0x9b, 0xff, 0xff, 0x84, 0xc0, 0x74, 0x15]),
-    ],
-};
+pub(super) struct NullRead {
+    pub(super) at: usize,
+    pub(super) holder: Holder,
+    pub(super) field: usize,
+    pub(super) resume: usize,
+    pub(super) answer: Option<u8>,
+    pub(super) code: &'static [(usize, &'static [u8])],
+    what: &'static str,
+    then: &'static str,
+    times: AtomicU64,
+}
+
+static NULL_READS: [NullRead; 3] = [
+    NullRead {
+        at: 0x4aad563,
+        holder: Holder::R14,
+        field: 0x8,
+        resume: 0x4aad5e9,
+        answer: None,
+        code: &[
+            (0x4aad3a0, &[0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xec, 0x78]),
+            (0x4aad519, &[0xe8, 0x62, 0x62, 0x40, 0x00, 0x49, 0x89, 0xc7, 0x49, 0x89, 0xc6]),
+            (0x4aad563, &[0x49, 0x8b, 0x4e, 0x08]),
+            (
+                0x4aad5e9,
+                &[
+                    0x31, 0xed, 0x89, 0xe8, 0x48, 0x83, 0xc4, 0x78, 0x5b, 0x5d, 0x5f, 0x5e, 0x41, 0x5c, 0x41, 0x5d, 0x41,
+                    0x5e, 0x41, 0x5f, 0xc3,
+                ],
+            ),
+            (0x4ab3863, &[0xe8, 0x38, 0x9b, 0xff, 0xff, 0x84, 0xc0, 0x74, 0x15]),
+        ],
+        what: "entity test read the model of an entity whose model it does not know",
+        then: "that entity counts as no match",
+        times: AtomicU64::new(0),
+    },
+    NullRead {
+        at: 0x56edab,
+        holder: Holder::Rax,
+        field: 0xe,
+        resume: 0x56edae,
+        answer: Some(0xff),
+        code: &[
+            (
+                0x56eda1,
+                &[
+                    0x48, 0x89, 0xf9, 0x89, 0xf2, 0xe8, 0x75, 0xe4, 0x35, 0x02, 0x8a, 0x40, 0x0e, 0x0f, 0xb6, 0xc0, 0x48,
+                    0x83, 0xc4, 0x28, 0x5f, 0x5e, 0xc3,
+                ],
+            ),
+            (0x55aec90, &[0x81, 0xf9, 0xff, 0x00, 0x00, 0x00, 0x74, 0x0f]),
+            (0x55aeca7, &[0x31, 0xc0, 0xc3]),
+        ],
+        what: "search for the type of an entry read the last of its three tables, where that entry is not either",
+        then: "it answers no type, as the title does elsewhere,",
+        times: AtomicU64::new(0),
+    },
+    NullRead {
+        at: 0x4bebb60,
+        holder: Holder::Rax,
+        field: 0x650,
+        resume: 0x4bebbb1,
+        answer: None,
+        code: &[
+            (0x4beba70, &[0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xec, 0x28, 0x48, 0x85, 0xc9]),
+            (
+                0x4bebb55,
+                &[
+                    0x8b, 0x8e, 0x9c, 0x00, 0x00, 0x00, 0xe8, 0x90, 0x55, 0x1b, 0x00, 0x48, 0x8b, 0x80, 0x50, 0x06, 0x00,
+                    0x00,
+                ],
+            ),
+            (0x4bebbb1, &[0x31, 0xff, 0x89, 0xf8, 0x48, 0x83, 0xc4, 0x28, 0x5b, 0x5d, 0x5f, 0x5e, 0xc3]),
+        ],
+        what: "search for a free character read the tasks of one that has none yet",
+        then: "that character counts as not free",
+        times: AtomicU64::new(0),
+    },
+];
 
 fn ends(value: Option<&str>) -> bool {
     value.is_some_and(|v| v.trim() == "1")
@@ -175,22 +235,31 @@ pub(super) fn script_call_end(
     Some(ScriptCallEnd { thread, resume: base.checked_add(vm.exit)? })
 }
 
-pub(super) fn model_lookup_no_match(
-    lookup: &ModelLookup,
-    base: usize,
-    rip: usize,
-    r14: usize,
-    kind: usize,
-    address: usize,
-    read: impl Fn(usize, &mut [u8]) -> bool,
-) -> Option<usize> {
-    if kind != 0 || r14 != 0 || address != lookup.field || rip != base.checked_add(lookup.at)? {
-        return None;
+impl NullRead {
+    fn held(&self, context: &CONTEXT) -> u64 {
+        match self.holder {
+            Holder::R14 => context.R14,
+            Holder::Rax => context.Rax,
+        }
     }
-    if !code_holds(base, lookup.code, &read) {
-        return None;
+
+    pub(super) fn resumes_at(
+        &self,
+        base: usize,
+        rip: usize,
+        held: u64,
+        kind: usize,
+        address: usize,
+        read: impl Fn(usize, &mut [u8]) -> bool,
+    ) -> Option<usize> {
+        if kind != 0 || held != 0 || address != self.field || rip != base.checked_add(self.at)? {
+            return None;
+        }
+        if !code_holds(base, self.code, &read) {
+            return None;
+        }
+        base.checked_add(self.resume)
     }
-    base.checked_add(lookup.no_match)
 }
 
 fn said(count: &AtomicU64) -> Option<u64> {
@@ -230,28 +299,31 @@ unsafe fn past_script_null_pointer(info: *mut EXCEPTION_POINTERS) -> bool {
     true
 }
 
-unsafe fn past_entity_without_model(info: *mut EXCEPTION_POINTERS) -> bool {
-    static PASSED: AtomicU64 = AtomicU64::new(0);
+unsafe fn past_null_read(info: *mut EXCEPTION_POINTERS) -> bool {
     let (record, context) = unsafe { (&*(*info).ExceptionRecord, &mut *(*info).ContextRecord) };
     let (kind, address) = (record.ExceptionInformation[0], record.ExceptionInformation[1]);
-    if kind != 0 || address >= NULL_PAGE_END || context.R14 != 0 || ENTITY_FAULT_ENDS.load(Relaxed) {
+    let known = |case: &&NullRead| kind == 0 && address == case.field && case.held(context) == 0;
+    if ENTITY_FAULT_ENDS.load(Relaxed) || !NULL_READS.iter().any(|case| known(&case)) {
         return false;
     }
     let rip = context.Rip as usize;
     let Some(base) = known_image_at(rip) else { return false };
-    let Some(no_match) =
-        model_lookup_no_match(&MODEL_LOOKUP, base, rip, context.R14 as usize, kind, address, diagnostic_read)
-    else {
-        return false;
-    };
-    context.Rip = no_match as u64;
-    if let Some(n) = said(&PASSED) {
+    let found = NULL_READS.iter().filter(known).find_map(|case| {
+        case.resumes_at(base, rip, case.held(context), kind, address, diagnostic_read).map(|resume| (case, resume))
+    });
+    let Some((case, resume)) = found else { return false };
+    if let Some(answer) = case.answer {
+        context.Rax = u64::from(answer);
+    }
+    context.Rip = resume as u64;
+    if let Some(n) = said(&case.times) {
         tracing::warn!(
             count = n,
-            "title fault: the title's entity test read the model of an entity whose model it does not know (address \
-             {address:#x}) at title+{:#x}: that entity counts as no match and the game goes on (COROQ_ENTITY_FAULT=1 ends \
-             the run there instead)",
-            rip - base
+            "title fault: the title's {} (address {address:#x}) at title+{:#x}: {} and the game goes on \
+             (COROQ_ENTITY_FAULT=1 ends the run there instead)",
+            case.what,
+            rip - base,
+            case.then
         );
     }
     true
@@ -262,7 +334,7 @@ pub(super) unsafe fn recover(info: *mut EXCEPTION_POINTERS) -> bool {
     if record.ExceptionCode != EXCEPTION_ACCESS_VIOLATION || record.ExceptionFlags != 0 || record.NumberParameters < 2 {
         return false;
     }
-    unsafe { past_script_null_pointer(info) || past_entity_without_model(info) }
+    unsafe { past_script_null_pointer(info) || past_null_read(info) }
 }
 
 #[cfg(test)]
@@ -345,12 +417,20 @@ mod tests {
         assert!(end_of(&m, base, 0x3de5030, rsp, 0, 0x2c).is_none());
     }
 
-    fn code_at(base: usize) -> Vec<(usize, Vec<u8>)> {
-        MODEL_LOOKUP.code.iter().map(|&(rva, bytes)| (base + rva, bytes.to_vec())).collect()
+    fn code_at(case: &NullRead, base: usize) -> Vec<(usize, Vec<u8>)> {
+        case.code.iter().map(|&(rva, bytes)| (base + rva, bytes.to_vec())).collect()
     }
 
-    fn no_match(regions: &[(usize, Vec<u8>)], base: usize, rva: usize, r14: usize, kind: usize, address: usize) -> Option<usize> {
-        model_lookup_no_match(&MODEL_LOOKUP, base, base + rva, r14, kind, address, |at, buf| {
+    fn resumes(
+        case: &NullRead,
+        regions: &[(usize, Vec<u8>)],
+        base: usize,
+        rva: usize,
+        held: u64,
+        kind: usize,
+        address: usize,
+    ) -> Option<usize> {
+        case.resumes_at(base, base + rva, held, kind, address, |at, buf| {
             let Some((start, bytes)) =
                 regions.iter().find(|(start, b)| at >= *start && at + buf.len() <= start + b.len())
             else {
@@ -362,27 +442,46 @@ mod tests {
     }
 
     #[test]
-    fn an_entity_whose_model_is_not_known_is_no_match() {
+    fn a_null_the_title_does_not_check_gets_the_answer_the_title_has_for_nothing_found() {
         for base in [0x7ffb61c20000, 0x7ffb6ff10000] {
-            let code = code_at(base);
-            assert_eq!(no_match(&code, base, 0x4aad563, 0, 0, 0x8), Some(base + 0x4aad5e9));
+            for (case, (at, field, resume, answer)) in NULL_READS.iter().zip([
+                (0x4aad563, 0x8, 0x4aad5e9, None),
+                (0x56edab, 0xe, 0x56edae, Some(0xff)),
+                (0x4bebb60, 0x650, 0x4bebbb1, None),
+            ]) {
+                assert_eq!(resumes(case, &code_at(case, base), base, at, 0, 0, field), Some(base + resume), "{at:#x}");
+                assert_eq!(case.answer, answer, "{at:#x}");
+            }
         }
     }
 
     #[test]
-    fn any_other_entity_fault_or_code_is_left_to_end_the_run() {
+    fn any_other_null_read_or_code_is_left_to_end_the_run() {
         let base = 0x7ffb61c20000;
-        let code = code_at(base);
-        assert_eq!(no_match(&code, base, 0x4aad563, 0, 1, 0x8), None);
-        assert_eq!(no_match(&code, base, 0x4aad563, 0, 0, 0x10), None);
-        assert_eq!(no_match(&code, base, 0x4aad563, 0x1_0000_0000, 0, 0x8), None);
-        assert_eq!(no_match(&code, base, 0x4aad567, 0, 0, 0x8), None);
-        for (i, &(rva, bytes)) in MODEL_LOOKUP.code.iter().enumerate() {
-            let mut other = code.clone();
-            other[i].1[bytes.len() - 1] ^= 0xff;
-            assert_eq!(no_match(&other, base, 0x4aad563, 0, 0, 0x8), None, "{rva:#x}");
+        for case in &NULL_READS {
+            let code = code_at(case, base);
+            let (at, field) = (case.at, case.field);
+            assert_eq!(resumes(case, &code, base, at, 0, 1, field), None);
+            assert_eq!(resumes(case, &code, base, at, 0, 0, field + 8), None);
+            assert_eq!(resumes(case, &code, base, at, 0x1_0000_0000, 0, field), None);
+            assert_eq!(resumes(case, &code, base, at + 4, 0, 0, field), None);
+            for (i, &(rva, bytes)) in case.code.iter().enumerate() {
+                let mut other = code.clone();
+                other[i].1[bytes.len() - 1] ^= 0xff;
+                assert_eq!(resumes(case, &other, base, at, 0, 0, field), None, "{rva:#x}");
+            }
+            assert_eq!(resumes(case, &code[1..], base, at, 0, 0, field), None);
         }
-        assert_eq!(no_match(&code[1..], base, 0x4aad563, 0, 0, 0x8), None);
+    }
+
+    #[test]
+    fn a_null_read_is_told_from_the_register_that_held_the_pointer() {
+        let mut context: CONTEXT = unsafe { std::mem::zeroed() };
+        context.R14 = 1;
+        assert_eq!(NULL_READS.each_ref().map(|case| case.held(&context)), [1, 0, 0]);
+        context.Rax = 2;
+        context.R14 = 0;
+        assert_eq!(NULL_READS.each_ref().map(|case| case.held(&context)), [0, 2, 2]);
     }
 
     #[test]
@@ -392,7 +491,8 @@ mod tests {
         assert!(same_name(&wide("COROQ-IMAGE-B99F876B74D4A77F.DLL"), KNOWN_IMAGE));
         assert!(!same_name(&wide("coroq-image-0000000000000000.dll"), KNOWN_IMAGE));
         assert!(!same_name(&wide("coroq-image-b99f876b74d4a77f.dll.bak"), KNOWN_IMAGE));
-        assert!(SCRIPT_VM.code.iter().chain(MODEL_LOOKUP.code).all(|(_, bytes)| !bytes.is_empty() && bytes.len() <= 32));
+        let code = NULL_READS.iter().flat_map(|case| case.code).chain(SCRIPT_VM.code);
+        assert!(code.into_iter().all(|(_, bytes)| !bytes.is_empty() && bytes.len() <= 32));
         for rva in [0x3de5030, 0x3de5cea, 0x3de5f4f] {
             assert!(SCRIPT_VM.body.contains(&rva));
         }
