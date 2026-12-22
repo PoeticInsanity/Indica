@@ -118,6 +118,9 @@ pub(super) fn resource_bytes(desc: &D3D12_RESOURCE_DESC, reserved: bool) -> u64 
 }
 
 fn one_resource(resource: &ID3D12Resource) -> u64 {
+    if crate::host::references(resource) > 1 {
+        return 0;
+    }
     let (desc, reserved) = unsafe {
         let mut heap = D3D12_HEAP_PROPERTIES::default();
         (resource.GetDesc(), resource.GetHeapProperties(Some(&mut heap), None).is_err())
@@ -133,7 +136,7 @@ pub(super) fn held_bytes(object: &dyn std::any::Any) -> u64 {
         return resources.iter().map(one_resource).fold(0u64, u64::saturating_add);
     }
     if let Some(heap) = object.downcast_ref::<ID3D12Heap>() {
-        return unsafe { heap.GetDesc() }.SizeInBytes;
+        return if crate::host::references(heap) > 1 { 0 } else { unsafe { heap.GetDesc() }.SizeInBytes };
     }
     crate::memory::heaps::released_heap_bytes(object).unwrap_or(0)
 }
@@ -189,6 +192,54 @@ mod tests {
         let full = tex(256, 256, 1, 0, DXGI_FORMAT_R8G8B8A8_UNORM);
         assert_eq!(texture_bytes(&full), texture_bytes(&tex(256, 256, 1, 20, DXGI_FORMAT_R8G8B8A8_UNORM)));
         assert_eq!(texture_bytes(&full), (87381u64 * 4).next_multiple_of(64 << 10));
+    }
+
+    #[test]
+    fn should_count_an_object_only_for_its_last_holder() {
+        use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_11_0;
+        use windows::Win32::Graphics::Direct3D12::*;
+        use windows::Win32::Graphics::Dxgi::*;
+
+        let device = unsafe {
+            let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("factory");
+            let adapter: IDXGIAdapter = factory.EnumWarpAdapter().expect("WARP");
+            let mut device: Option<ID3D12Device> = None;
+            D3D12CreateDevice(&adapter, D3D_FEATURE_LEVEL_11_0, &mut device).expect("WARP device");
+            device.expect("WARP device")
+        };
+        let desc = D3D12_HEAP_DESC {
+            SizeInBytes: 4 << 20,
+            Properties: D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() },
+            Flags: D3D12_HEAP_FLAG_ALLOW_ONLY_BUFFERS,
+            ..Default::default()
+        };
+        let mut heap: Option<ID3D12Heap> = None;
+        unsafe { device.CreateHeap(&desc, &mut heap) }.expect("a heap");
+        let heap = heap.expect("a heap");
+        let buffer = D3D12_RESOURCE_DESC {
+            Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
+            Width: 1 << 20,
+            Height: 1,
+            DepthOrArraySize: 1,
+            MipLevels: 1,
+            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+            Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
+            ..Default::default()
+        };
+        let mut resource: Option<ID3D12Resource> = None;
+        unsafe { device.CreatePlacedResource(&heap, 0, &buffer, D3D12_RESOURCE_STATE_COMMON, None, &mut resource) }
+            .expect("a buffer");
+        let resource = resource.expect("a buffer");
+        let other = resource.clone();
+        assert_eq!(held_bytes(&resource), 0, "another holder keeps it");
+        assert_eq!(held_bytes(&vec![resource.clone()]), 0);
+        drop(other);
+        assert_eq!(held_bytes(&resource), 1 << 20);
+        drop(resource);
+        let other = heap.clone();
+        assert_eq!(held_bytes(&heap), 0, "another holder keeps it");
+        drop(other);
+        assert_eq!(held_bytes(&heap), 4 << 20);
     }
 
     #[test]
