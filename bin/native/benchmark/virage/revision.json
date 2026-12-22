@@ -10,9 +10,10 @@
   "source": "virage-v0.7.2-source.zip",
   "source_sha256": "67f17748148120a719d37034bd9696fdb2744d637b0b7fa1f363b860802921c5"
  },
+ "patch": "launcher/scripts/virage-0.7.2.patch",
  "licence": "GPL-3.0-or-later",
  "files": {
-  "virage.dll": "d056ef20bbcfb06b089aa4f17c70968a00d643c44bde067cbc28a6250576cca5",
+  "virage.dll": "bb0ab2c3d277c1543b362a6d57ce0cbbd8489797a372d2715d7aa40c997c3ec7",
   "tracks.json": "03793a9baf391e09c90510bd7d0eaa04deddf09a1e38cce13acb5c5b4ebc2a74"
  },
  "tracks": {

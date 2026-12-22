@@ -1,0 +1,41 @@
+--- a/crates/virage/src/script.rs
++++ b/crates/virage/src/script.rs
+@@ -11,7 +11,6 @@
+ //! for one, and the next outermost call where the game's owner check (RVA 0x4F61E80)
+ //! answers yes ticks too.
+ 
+-use std::cell::Cell;
+ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
+ use std::time::{Duration, Instant};
+ 
+@@ -38,11 +37,7 @@
+ static PINNED: AtomicU32 = AtomicU32::new(0);
+ static STORY_STREAK: AtomicU32 = AtomicU32::new(0);
+ static LAST_US: AtomicU64 = AtomicU64::new(0);
+-
+-thread_local! {
+-    /// The fiber the tick runs on, to switch back to from `wait`.
+-    static RETURN_TO: Cell<usize> = const { Cell::new(0) };
+-}
++static RETURN_TO: AtomicUsize = AtomicUsize::new(0);
+ 
+ /// When the current wait ends.
+ static RESUME_AT_US: AtomicU64 = AtomicU64::new(0);
+@@ -114,7 +109,7 @@
+ }
+ 
+ fn switch_back() {
+-    let to = RETURN_TO.with(Cell::get);
++    let to = RETURN_TO.load(Ordering::Relaxed);
+     // SAFETY: the tick's fiber on this thread, set before switching here.
+     unsafe { SwitchToFiber(to as *mut _) };
+ }
+@@ -168,7 +163,7 @@
+         if current.is_null() {
+             return;
+         }
+-        RETURN_TO.with(|r| r.set(current as usize));
++        RETURN_TO.store(current as usize, Ordering::Relaxed);
+         let mut script = SCRIPT.load(Ordering::Acquire);
+         if script == 0 {
+             script = CreateFiber(1 << 20, Some(fiber_main), core::ptr::null()) as usize;

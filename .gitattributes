@@ -16,6 +16,7 @@
 *.h diff=cpp
 *.cpp diff=cpp
 
+*.patch -text
 bin/** -text
 engine/third-party/** -text
 engine/licenses/** -text

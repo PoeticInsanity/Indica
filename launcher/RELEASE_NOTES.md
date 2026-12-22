@@ -105,7 +105,7 @@ Stable channel · 22 December 2026
 
 ### Performance panel and benchmark
 - F9 could name the wrong limit, for example the graphics card while it was waiting for the processor.
-- With some frame generators, F9 and the benchmark did not count the generated frames as displayed.
+- With some frame generators, F9 and the benchmark did not count the generated frames as displayed. A long hitch during a benchmark could also crash the game.
 
 ### Launcher and shaders
 - A notice of possible stutter came at every start, even with all the shaders ready.

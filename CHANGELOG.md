@@ -424,6 +424,9 @@ settings that apply while playing, and several causes of crashes and freezes cor
   one. F9 did the same with FSR on RX 9000 cards.
 - **Benchmark:** On a busy start, the driver's own compiles could count as zero for a whole run, so a run they had
   disturbed was neither refused nor marked.
+- **Benchmark:** A hitch of more than a quarter of a second during the flight could crash the game: the benchmark's script
+  carried on from another thread of the game, then went back to the fiber of the first one. `virage.dll` is now built
+  from its source with that correction, kept in `launcher/scripts/virage-0.7.2.patch`.
 - **Diagnostics:** The refused calls of Reflex are named, and the messages of Intel's runtimes are no longer cut after
   the first 50.
 

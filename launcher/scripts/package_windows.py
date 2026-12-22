@@ -146,12 +146,8 @@ def xess_files(folder):
 
 VIRAGE_VERSION = "0.7.2"
 VIRAGE_COMMIT = "18d6a998f0f63286424ff59c19e451301256f6d9"
-VIRAGE = {
-    "tools/virage.dll": "d056ef20bbcfb06b089aa4f17c70968a00d643c44bde067cbc28a6250576cca5",
-}
-VIRAGE_TARGETS = {
-    "tools/virage.dll": "virage.dll",
-}
+VIRAGE_PATCH = "launcher/scripts/virage-0.7.2.patch"
+VIRAGE_DLL = "bb0ab2c3d277c1543b362a6d57ce0cbbd8489797a372d2715d7aa40c997c3ec7"
 VIRAGE_NOTICES = {
     "licenses/VIrage.txt": "230184f60bae2feaf244f10a8bac053c8ff33a183bcc365b4d8b876d2b7f4809",
     "licenses/windows-sys.txt": "9906940f61b1f0b533fa7d99baf55178b2808fbe113ea51dfbfad8572ccd5f2b",
@@ -161,7 +157,7 @@ VIRAGE_LICENCES = {
     "licenses/windows-sys.txt": "VIrage-windows-sys-MIT.txt",
 }
 VIRAGE_NATIVES = ("ScriptHookVI-Natives-CC-BY-4.0.txt", "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411")
-VIRAGE_REVISION = ROOT.parent / "bin/native/benchmark/virage/revision.json"
+VIRAGE_BUNDLE = ROOT.parent / "bin/native/benchmark/virage"
 
 THIRD_PARTY_HEAD = ("Coroq — © the Coroq contributors. Portions are derived from other open-source projects: "
                     "see NOTICE.")
@@ -229,20 +225,23 @@ def virage_files(folder):
     if manifest.get("version") != VIRAGE_VERSION or manifest.get("commit") != VIRAGE_COMMIT:
         raise ValueError(f"the VIrage release is not {VIRAGE_VERSION} ({VIRAGE_COMMIT[:7]}): update VIRAGE_VERSION and VIRAGE_COMMIT")
     files = {}
-    for name, expected in {**VIRAGE, **VIRAGE_NOTICES}.items():
+    for name, expected in VIRAGE_NOTICES.items():
         data = (folder / name).read_bytes()
         if hashlib.sha256(data).hexdigest() != expected or manifest.get("files", {}).get(name) != expected:
             raise ValueError(f"SHA-256 mismatch for the VIrage release's {name}")
         files[name] = data
+    files["virage.dll"] = (VIRAGE_BUNDLE / "virage.dll").read_bytes()
+    if hashlib.sha256(files["virage.dll"]).hexdigest() != VIRAGE_DLL:
+        raise ValueError(f"SHA-256 mismatch for virage.dll, built from VIrage's source with {VIRAGE_PATCH}")
     natives = (ROOT.parent / "bin/licenses" / VIRAGE_NATIVES[0]).read_bytes()
     if hashlib.sha256(natives).hexdigest() != VIRAGE_NATIVES[1]:
         raise ValueError(f"SHA-256 mismatch for licenses/{VIRAGE_NATIVES[0]}")
     files["natives"] = natives
-    revision = VIRAGE_REVISION.read_bytes()
+    revision = (VIRAGE_BUNDLE / "revision.json").read_bytes()
     said = json.loads(revision)
     if said.get("virage") != VIRAGE_VERSION or said.get("commit") != VIRAGE_COMMIT \
-            or said.get("files", {}).get("virage.dll") != VIRAGE["tools/virage.dll"]:
-        raise ValueError(f"{VIRAGE_REVISION.name} does not describe VIrage {VIRAGE_VERSION}")
+            or said.get("patch") != VIRAGE_PATCH or said.get("files", {}).get("virage.dll") != VIRAGE_DLL:
+        raise ValueError(f"revision.json does not describe VIrage {VIRAGE_VERSION} with {VIRAGE_PATCH}")
     files["revision"] = revision
     return files
 
@@ -690,8 +689,7 @@ def package(archive, release, cache, metadata, native, streamline, engine=None, 
         put(archive, "licenses/" + name, data)
 
     if virage:
-        for name, target in VIRAGE_TARGETS.items():
-            put(archive, "native/benchmark/virage/" + target, virage[name])
+        put(archive, "native/benchmark/virage/virage.dll", virage["virage.dll"])
         for name, target in VIRAGE_LICENCES.items():
             licence(target, virage[name])
         licence(VIRAGE_NATIVES[0], virage["natives"])
