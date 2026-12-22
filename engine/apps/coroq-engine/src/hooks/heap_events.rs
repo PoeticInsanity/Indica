@@ -148,22 +148,38 @@ extern "system" fn seal_write_back(address: usize, len: usize) -> u64 {
     let Some((t, image)) = BUILD_TABLE.get() else {
         return original(address, len);
     };
-    if len > 0 {
-        fed_heap::written(address, len, Event::WriteBack);
-    }
-    let f = &t.frame_heaps;
-    if unsafe { heaps_closed(f, *image) } {
-        for (i, &heap) in f.written_back.iter().enumerate() {
-            let base: usize = unsafe { read_guest_global(image + f.base + size_of::<u64>() * heap) };
-            if base != 0 && base == address {
-                PAGE_MARKS.note_job_flush(i, base, address + len);
-            }
-        }
-    }
+    unsafe { write_back(&t.frame_heaps, *image, &PAGE_MARKS, (address, len), fed_heap_written_back) };
     if skips_line_write_back() && fed_heap::on() {
         return write_back_answer(address, len);
     }
     original(address, len)
+}
+
+fn fed_heap_written_back(address: usize, len: usize) {
+    fed_heap::written(address, len, Event::WriteBack);
+}
+
+unsafe fn write_back(
+    f: &FrameHeapLayout,
+    image: usize,
+    marks: &PageMarks,
+    (address, len): (usize, usize),
+    send: impl FnOnce(usize, usize),
+) {
+    let closed = unsafe { heaps_closed(f, image) };
+    fence(Ordering::Acquire);
+    if len > 0 {
+        send(address, len);
+    }
+    if !closed {
+        return;
+    }
+    for (i, &heap) in f.written_back.iter().enumerate() {
+        let base: usize = unsafe { read_guest_global(image + f.base + size_of::<u64>() * heap) };
+        if base != 0 && base == address {
+            marks.note_job_flush(i, base, address + len);
+        }
+    }
 }
 
 unsafe fn heaps_closed(f: &FrameHeapLayout, image: usize) -> bool {
@@ -1079,6 +1095,34 @@ mod tests {
         assert!(unsafe { heaps_closed(&LAYOUT, image.as_ptr() as usize) });
         image[14] = 1 << 16;
         assert!(!unsafe { heaps_closed(&LAYOUT, image.as_ptr() as usize) });
+    }
+
+    #[test]
+    fn a_heap_is_written_back_only_when_it_was_closed_before_its_bytes_were_taken() {
+        let image = [const { AtomicU64::new(0) }; 15];
+        let at = image.as_ptr() as usize;
+        image[2].store(0x30_0000, Ordering::Relaxed);
+        let open = |open: bool| image[14].store(u64::from(open) << 16, Ordering::Relaxed);
+        let marks = PageMarks { heaps: Mutex::new([(0, 0); 3]), pool: OnceLock::new() };
+        let sent = Cell::new(0);
+        let job = |closes: bool| unsafe {
+            write_back(&LAYOUT, at, &marks, (0x30_0000, 0x200), |address, len| {
+                sent.set(sent.get() + 1);
+                assert_eq!((address, len), (0x30_0000, 0x200));
+                if closes {
+                    open(false);
+                }
+            });
+        };
+        open(false);
+        job(false);
+        assert_eq!(marks.take_job_end(1, 0x30_0000), Some(0x30_0200));
+        open(true);
+        job(false);
+        assert_eq!(marks.take_job_end(1, 0x30_0000), None);
+        job(true);
+        assert_eq!(marks.take_job_end(1, 0x30_0000), None, "closed while its bytes were being taken");
+        assert_eq!(sent.get(), 3);
     }
 
     #[test]
