@@ -174,7 +174,7 @@ it with `--help` for its options.
 | Topic | Page |
 | --- | --- |
 | Getting started | [Overview](launcher/docs/overview.md) · [Recommended settings](launcher/docs/recommendations.md) · [Settings files](launcher/docs/settings.md) · [NVIDIA profile and Repair](launcher/docs/nvidia-profile.md) |
-| In game | [In-game menu (F10)](launcher/docs/f10-menu.md) · [Picture](launcher/docs/f10-picture.md) · [Upscaling and frame generation](launcher/docs/f10-upscaling.md) · [Game quality](launcher/docs/f10-quality.md) · [Ray tracing](launcher/docs/f10-raytracing.md) · [Sound](launcher/docs/f10-sound.md) · [Controls and keys](launcher/docs/f10-controls.md) · [Performance panel](launcher/docs/f10-panel.md) |
+| In game | [In-game menu (F10)](launcher/docs/f10-menu.md) · [Quick settings](launcher/docs/f10-quick.md) · [Graphics](launcher/docs/f10-graphics.md) · [Display](launcher/docs/f10-display.md) · [Controls](launcher/docs/f10-controls.md) · [Sound](launcher/docs/f10-sound.md) · [Overlay](launcher/docs/f10-overlay.md) · [System](launcher/docs/f10-system.md) |
 | Mods | [Mods guide](launcher/docs/mods.md) · [Writing a script hook](launcher/docs/script-hooks.md) |
 | Measure | [Benchmark and results](launcher/docs/benchmark.md) |
 | Automation | [coroq-cli](launcher/docs/cli.md) · [MCP server](launcher/docs/mcp.md) |

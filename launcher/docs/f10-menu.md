@@ -2,82 +2,88 @@
 
 `Docs / In-game menu (F10)`
 
-Open the in-game menu from the keyboard or a controller, move through it, and find every setting of each page.
+Change the game's settings while you play: open the menu, find a row, and know when your change applies.
 
-**On this page:** [The menu’s pages](#the-menus-pages) · [Open and close the menu](#open-and-close-the-menu) · [Move in the menu](#move-in-the-menu) · [When a change applies](#when-a-change-applies) · [Quit the game](#quit-the-game) · [Language](#language) · [About](#about)
+**On this page:** [The pages](#the-pages) · [Open and close the menu](#open-and-close-the-menu) · [Move and change](#move-and-change) · [Find a setting](#find-a-setting) · [When a change applies](#when-a-change-applies) · [See the game](#see-the-game) · [Restart or quit](#restart-or-quit) · [Language](#language)
 
-## The menu’s pages
+## The pages
 
-- [Picture](f10-picture.md): The display, the output, the console, the resolution, the frame rate, the textures and the video memory.
-- [Upscaling & frame generation](f10-upscaling.md): The upscaler and its mode, sharpening, frame generation, Reflex and the DLSS model.
-- [Ray tracing](f10-raytracing.md): Ray tracing's settings: reflections, structures, shadows and lights.
-- [Game quality](f10-quality.md): The game's own picture settings, those whose effect on PC is not verified, and the add-ons.
-- [Performance panel](f10-panel.md): What the performance panel shows over the game, and its keys.
-- [Controls & keys](f10-controls.md): The keyboard, the mouse and the controller: keys, camera, vibrations and the menu's buttons.
-- [Sound](f10-sound.md): The output device, the volume, the speakers and the latency.
-- [Language](#language): The language of the game and of the launcher.
-- [About](#about): The credits, and where the license texts are.
+| Page | What is there |
+| --- | --- |
+| [Quick settings](f10-quick.md) | A preset for the whole picture, and the nine rows players change most |
+| [Graphics](f10-graphics.md) | Upscaling, frame rate, frame generation, ray tracing, textures, shadows, distances, memory |
+| [Display](f10-display.md) | The window, the resolution, brightness and HDR, the camera, the screen effects |
+| [Controls](f10-controls.md) | The keyboard, the mouse, the controller, steering |
+| [Sound](f10-sound.md) | The output, the volume, the speakers, the latency |
+| [Overlay](f10-overlay.md) | The performance panel (F9), its keys, the alerts |
+| [System](f10-system.md) | The language, the console, the add-ons, the processor, restarting the game |
+
+- To set the whole picture in one choice, pick a **Preset** on Quick settings.
+- The rows players change most stand on each page. The others are in folds: select one to open it. Leave a fold tagged **For support** alone unless support asks.
+- A row that means nothing on this PC is not shown. A row fixed for this session stays and says by what: "Set by … for this session; your choice is kept."
+- The launcher's **Game settings** writes the same files: a change made on one side shows on the other. At the first launch, the launcher writes the [recommended settings](recommendations.md) for this PC.
 
 ## Open and close the menu
 
 | From | Opens and closes the menu |
 | --- | --- |
 | Keyboard | **F10** |
-| Controller | hold the PS button 0.5 s, or View + Menu together 1 s (set by **Open this menu with a controller**, on **Controls & keys**) |
+| Controller | hold the PS or Home button 0.5 s, or View + Menu together 1 s |
 
-- While the menu is open, the game receives no keys and no buttons.
-- The controller's gesture never reaches the game: View or Menu pressed alone reaches it 80 ms later.
+- The list of pages is at the left. The menu reopens on the page you left.
+- **Open this menu with a controller**, on [Controls](f10-controls.md), picks the gesture.
+- While the menu is open, the game receives no keys and no buttons. The controller's gesture never reaches the game: View or Menu pressed alone reaches it 80 ms later.
 - **F9** shows the performance panel. F11 and Alt+Enter switch the window.
-- The game's page in the launcher, **Game settings**, has the same pages and writes the same files: a change made on one side shows on the other.
 
-## Move in the menu
-
-The menu opens on the list of pages, at the left.
+## Move and change
 
 | Action | Keyboard | Controller |
 | --- | --- | --- |
-| Move | arrows | d-pad or left stick |
-| Open a page, select | Enter or Space | A (Cross) |
+| Move | ↑ ↓ | D-pad or left stick |
 | Change a value | ← → | ← → |
-| Back to the list of pages | Esc or Backspace | B (Circle) |
-| Previous or next page | Page Up, Page Down, Tab, Shift+Tab, Q, E | LB, RB (L1, R1) |
+| Select | Enter | A (Cross) |
+| Go back | Esc | B (Circle) |
+| Previous or next page | Page Up, Page Down, Tab | LB, RB (L1, R1) |
 | First or last row | Home, End | |
-| Back to **Default** | Delete | Y |
-| Search every page | Ctrl+F or / | View (Create) |
-| Close | F10, or Esc on the list of pages | Menu (Options) |
+| Back to the default | Delete | Y (Triangle) |
+| Search | Ctrl+F | View (Create) |
+| Go to the changes that wait | Ctrl+Enter | press the right stick (R3) |
+| See the game | hold C | hold LT (L2) |
+| Close the menu | F10 | Menu (Options) |
 
-The mouse works too: click a row or a value, scroll with the wheel.
+- Select flips a switch, goes to the next of a few choices, opens a long list or a fold, and makes a key row wait for the new key.
+- Go back leaves a list, a search or a fold. At the first level, it closes the menu.
+- The default of a game setting is the game's own value, as on the console. For the others, it is in the Default column of these guides. On a fold, Delete or Y puts back every row inside.
+- The mouse works everywhere: click a row or a value, scroll with the wheel, right-click to go back. A click outside the menu closes it.
+
+## Find a setting
+
+Ctrl+F, or View on the controller, searches every page at once, folds included. Type the start of a word, in your language or in English, then select a result to go to its row. With a controller, a keyboard opens on the screen.
 
 ## When a change applies
 
-Each row says when it applies:
+| In the guides | What happens |
+| --- | --- |
+| at once | You see it while the menu is open. |
+| short pause | The picture stops for a moment to be rebuilt. The change waits in the bar at the bottom of the menu until you choose **Apply** or close the menu. |
+| next launch | It is saved at once and used the next time the game starts. The bar says so and offers **Restart now**. |
 
-- **Live**: at once.
-- **Live, at the next renderer reset**: after a short pause, while the picture is rebuilt. These rows, and frame generation, wait until you stop changing them: they apply 1.5 s after the last change, or at once with **Apply**.
-- **Next launch**: at the next start of the game. A row changed during the game shows **NEXT LAUNCH**.
+A dot marks the pages, the folds and the rows where a change waits. **Discard**, in the bar, drops everything that waits.
+
+## See the game
+
+On [Graphics](f10-graphics.md) and [Display](f10-display.md), hold C, or LT on the controller: the menu fades, the game shows, and the selected row stays at the bottom with its value. ← → still change it. Let go to bring the menu back.
+
+## Restart or quit
+
+- **Restart now**, in the bar, and **Restart the game**, on [System](f10-system.md), start the game again with every change that waits.
+- **Quit game**, at the foot of the list of pages, closes the game as the window's close button does. With the keys or a controller, it is one step below the last row, or one above the first.
+
+Both ask first and say when the last save was. The answer that keeps you in the game is the one selected.
 
 > [!WARNING]
-> **Restart the game** (on **Game quality**, and on any page with a change waiting), pressed twice within 5 s, restarts the game now; unsaved progress is lost.
-
-A locked row says why, for example “Set by … for this session; your choice is kept.” when the launcher's command or a variable fixes it. Rows not available in this version are folded at the bottom of their page, under **Not available in this version**.
-
-Most rows offer **Default** first. For the game's own settings, it is the game's value, as on the console; for Coroq's settings, it is the value in the Default column below. At the first launch, the launcher writes the [recommended settings](recommendations.md) for this PC.
-
-## Quit the game
-
-**Quit game** sits on the list of pages, after the last page and before the first.
-
-1. Open the menu: it starts on the list of pages.
-2. Go to **Quit game**: B on the controller, or ↑ from the first page (↓ from the last) on the keyboard.
-3. Confirm with A or Enter: the menu asks **Quit?**, with **No** selected.
-4. Choose **Yes** with →, then confirm. The game closes as with the window's close button.
-
-On a controller: B, A, →, A.
+> Either way, progress since the last save is lost.
 
 ## Language
 
-**Windows language**, English, Français, Español, Deutsch, Italiano, Português (Brasil), Русский. The choice applies at once and also changes the launcher's language.
-
-## About
-
-The credits, and where the license texts of third-party components are: the `licenses` folder of the installation.
+**Language** is the first row of [System](f10-system.md), the last page. It changes the menu and the launcher at once.

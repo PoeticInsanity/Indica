@@ -4,7 +4,7 @@
 
 The game stops, freezes, shows orange dots or runs short of memory: what it means and what to do.
 
-**On this page:** [The game stops with code 4](#the-game-stops-with-code-4) · ["The game froze, then stopped after 30 s"](#the-game-froze-then-stopped-after-30-s) · [Orange dots at night](#orange-dots-at-night) · [The graphics card fills up](#the-graphics-card-fills-up) · [PCs with 16 GB of memory](#pcs-with-16-gb-of-memory) · [Graphics driver](#graphics-driver) · ["This PC cannot run the game"](#this-pc-cannot-run-the-game) · [Preparing the shaders stops](#preparing-the-shaders-stops) · [A file of Coroq is missing or damaged](#a-file-of-coroq-is-missing-or-damaged) · [The launcher window turns black or grey](#the-launcher-window-turns-black-or-grey)
+**On this page:** [The game stops with code 4](#the-game-stops-with-code-4) · ["The game froze, then stopped after 30 s"](#the-game-froze-then-stopped-after-30-s) · [Orange dots at night](#orange-dots-at-night) · [The graphics card fills up](#the-graphics-card-fills-up) · [PCs with 16 GB of memory](#pcs-with-16-gb-of-memory) · [Graphics driver](#graphics-driver) · ["This PC cannot run the game"](#this-pc-cannot-run-the-game) · [Preparing the shaders stops](#preparing-the-shaders-stops) · [A file of Coroq is missing or damaged](#a-file-of-coroq-is-missing-or-damaged) · [The launcher window turns black or grey](#the-launcher-window-turns-black-or-grey) · [Variables for the in-game menu](#variables-for-the-in-game-menu)
 
 Each section starts from what you see. To save what happened in a report you can share: [Logs and crash reports](crash-reports.md).
 
@@ -29,16 +29,16 @@ The picture froze, and the game's own watchdog ended it 30 seconds later. The cr
 
 ## Orange dots at night
 
-Bright orange dots appear around lights at night. One known cause is **Shared surface memory** (F10 › Picture), which saves video memory by letting render surfaces share it.
+Bright orange dots appear around lights at night. One known cause is **Shared surface memory** (F10 › Graphics › Memory), which saves video memory by letting render surfaces share it.
 
 | Card | **Auto** | What to do |
 | --- | --- | --- |
-| 8 to 10 GB | shares: the card's budget is under 10 GB | if dots appear: F10 › Picture › Shared surface memory › **Off** |
+| 8 to 10 GB | shares: the card's budget is under 10 GB | if dots appear: F10 › Graphics › Memory › Shared surface memory › **Off** |
 | 12 GB or more | does not share | leave **Auto** |
 
 - The setting applies at the next start of the game.
 - **Off** uses more video memory: watch the VRAM row of the performance panel (F9).
-- The launcher has the same row: game page › **Game settings** › **Picture** › **Advanced**, under Memory.
+- The launcher has the same row: game page › **Game settings** › **Graphics** › **Memory**.
 - Forced to **On** with a card of 10 GB or more, the launcher warns in amber: "With 10 GB or more, “On” can leave orange dots at night: Auto is enough."
 - If dots remain with **Off**, report it with the place and the time of day.
 
@@ -47,7 +47,7 @@ Bright orange dots appear around lights at night. One known cause is **Shared su
 Late textures, stutter and frames over 100 ms, with the VRAM row of F9 close to the card's size. Most often on 8 GB cards.
 
 - Under 12 GB of video memory, the launcher recommends the Series S profile. On an 8 GB card it holds full texture detail: 5.6 to 6.2 GB measured, 6.5 GB at its peak. See Series X and S.
-- **Texture detail** (F10 › Picture): one or two levels down free video memory at once.
+- **Texture detail** (F10 › Quick settings, or Graphics): one or two levels down free video memory at once.
 - **Streaming budget** (Settings › General › Console and memory): lower it if the card fills up; it applies at the next launch. In Series S it never goes under 3,500 MB.
 - **Graphics card budget**, in the same card: lower it for a card shared with other programs.
 - Without Resizable BAR, the launcher's recommendation sets the streaming budget and texture detail one notch lower: turn it on in the BIOS (the PC check says how).
@@ -110,3 +110,11 @@ After a game whose video memory overflowed, or a driver reset, the launcher's wi
 - After a second loss in a row, the window draws with the processor.
 
 If the game itself also stopped, see [The graphics card fills up](#the-graphics-card-fills-up).
+
+## Variables for the in-game menu
+
+Set one only when support asks. They are Windows environment variables: start the launcher again after setting one.
+
+- `COROQ_F10_EXPAND=1` opens every fold.
+- `COROQ_F10_APPLY=0` applies the changes that need a short pause by themselves, 1.5 s after the last one.
+- `COROQ_RESTART_BY_QUIT=1` also puts a restart button above **Quit game**.

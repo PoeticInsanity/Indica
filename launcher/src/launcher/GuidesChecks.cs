@@ -12,8 +12,8 @@ using System.Windows.Controls;
 namespace Coroq {
 internal static class GuidesChecks {
     static void Need(bool ok,string what) { if (!ok) throw new InvalidOperationException("guides: " + what); }
-    static readonly string[] Expected = {"overview","script-hooks","benchmark","troubleshooting","crash-reports","f10-menu","f10-picture","f10-upscaling",
-        "f10-raytracing","f10-quality","f10-panel","f10-controls","f10-sound","recommendations","nvidia-profile"};
+    static readonly string[] Expected = {"overview","script-hooks","benchmark","troubleshooting","crash-reports","f10-menu","f10-quick","f10-graphics",
+        "f10-display","f10-controls","f10-sound","f10-overlay","f10-system","recommendations","nvidia-profile"};
     internal static bool LocalFile(string target) {
         return !String.IsNullOrEmpty(target) && target.IndexOf("://",StringComparison.Ordinal) < 0 && target.IndexOf("coroq.app",StringComparison.OrdinalIgnoreCase) < 0
             && target.EndsWith(".md",StringComparison.Ordinal);
@@ -33,8 +33,7 @@ internal static class GuidesChecks {
             Need(refused,"a topic not in the table refused: " + topic);
         }
         Need(Guides.MenuPages.Length == GameMenu.Tabs.Length && Guides.MenuPages.All(topics.Contains),"a guide for each of the in-game menu's categories");
-        Need(Guides.MenuPages[6] == "f10-menu" && Guides.MenuPages[8] == "f10-menu" && Guides.MenuPages.Take(6).Concat(new[]{ Guides.MenuPages[7] }).Distinct().Count() == 7,
-            "Language and About on the menu's guide, the others their own");
+        Need(Guides.MenuPages.Distinct().Count() == Guides.MenuPages.Length && !Guides.MenuPages.Contains("f10-menu"),"each category on its own guide, none on the menu's");
 
         string docs = Shell.GuideFolder();
         Need(docs != null,"the docs folder beside the program or in the tree");

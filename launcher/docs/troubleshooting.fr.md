@@ -4,7 +4,7 @@
 
 Le jeu s'arrête, se fige, montre des points orange ou manque de mémoire : ce que cela veut dire et quoi faire.
 
-**Sur cette page :** [Le jeu s'arrête avec le code 4](#le-jeu-sarrête-avec-le-code-4) · [« Le jeu s'est figé, puis s'est arrêté au bout de 30 s »](#-le-jeu-sest-figé-puis-sest-arrêté-au-bout-de-30-s-) · [Des points orange la nuit](#des-points-orange-la-nuit) · [La carte graphique se remplit](#la-carte-graphique-se-remplit) · [Les PC de 16 Go de mémoire](#les-pc-de-16-go-de-mémoire) · [Pilote graphique](#pilote-graphique) · [« Ce PC ne peut pas lancer le jeu »](#-ce-pc-ne-peut-pas-lancer-le-jeu-) · [La préparation des shaders s'arrête](#la-préparation-des-shaders-sarrête) · [Un fichier de Coroq est absent ou abîmé](#un-fichier-de-coroq-est-absent-ou-abîmé) · [La fenêtre du lanceur devient noire ou grise](#la-fenêtre-du-lanceur-devient-noire-ou-grise)
+**Sur cette page :** [Le jeu s'arrête avec le code 4](#le-jeu-sarrête-avec-le-code-4) · [« Le jeu s'est figé, puis s'est arrêté au bout de 30 s »](#-le-jeu-sest-figé-puis-sest-arrêté-au-bout-de-30-s-) · [Des points orange la nuit](#des-points-orange-la-nuit) · [La carte graphique se remplit](#la-carte-graphique-se-remplit) · [Les PC de 16 Go de mémoire](#les-pc-de-16-go-de-mémoire) · [Pilote graphique](#pilote-graphique) · [« Ce PC ne peut pas lancer le jeu »](#-ce-pc-ne-peut-pas-lancer-le-jeu-) · [La préparation des shaders s'arrête](#la-préparation-des-shaders-sarrête) · [Un fichier de Coroq est absent ou abîmé](#un-fichier-de-coroq-est-absent-ou-abîmé) · [La fenêtre du lanceur devient noire ou grise](#la-fenêtre-du-lanceur-devient-noire-ou-grise) · [Variables du menu en jeu](#variables-du-menu-en-jeu)
 
 Chaque section part de ce que vous voyez. Pour enregistrer ce qui s'est passé dans un rapport à partager : [Journaux et rapports de plantage](crash-reports.fr.md).
 
@@ -29,16 +29,16 @@ L'image s'est figée, et le chien de garde du jeu lui-même l'a arrêté 30 seco
 
 ## Des points orange la nuit
 
-Des points orange vifs apparaissent autour des lumières la nuit. Une cause connue est **Mémoire partagée des surfaces** (F10 › Image), qui économise de la mémoire vidéo en la faisant partager entre surfaces de rendu.
+Des points orange vifs apparaissent autour des lumières la nuit. Une cause connue est **Mémoire partagée des surfaces** (F10 › Graphismes › Mémoire), qui économise de la mémoire vidéo en la faisant partager entre surfaces de rendu.
 
 | Carte | **Auto** | Que faire |
 | --- | --- | --- |
-| 8 à 10 Go | partage : le budget de la carte est sous 10 Go | si des points apparaissent : F10 › Image › Mémoire partagée des surfaces › **Désactivée** |
+| 8 à 10 Go | partage : le budget de la carte est sous 10 Go | si des points apparaissent : F10 › Graphismes › Mémoire › Mémoire partagée des surfaces › **Désactivée** |
 | 12 Go ou plus | ne partage pas | laissez **Auto** |
 
 - Le réglage s'applique au prochain démarrage du jeu.
 - **Désactivée** prend plus de mémoire vidéo : surveillez la ligne VRAM du panneau de performances (F9).
-- Le lanceur a la même ligne : page du jeu › **Paramètres du jeu** › **Image** › **Avancé**, sous Mémoire.
+- Le lanceur a la même ligne : page du jeu › **Paramètres du jeu** › **Graphismes** › **Mémoire**.
 - Forcée sur **Activée** avec une carte de 10 Go ou plus, le lanceur avertit en ambre : « Avec 10 Go ou plus, “Activée” peut laisser des points orange la nuit : Auto suffit. »
 - Si des points restent avec **Désactivée**, signalez-le avec le lieu et l'heure du jeu.
 
@@ -47,7 +47,7 @@ Des points orange vifs apparaissent autour des lumières la nuit. Une cause conn
 Textures en retard, saccades et images de plus de 100 ms, avec la ligne VRAM de F9 proche de la taille de la carte. Le plus souvent sur les cartes de 8 Go.
 
 - Sous 12 Go de mémoire vidéo, le lanceur conseille le profil Series S. Sur une carte de 8 Go, il tient le détail des textures entier : 5,6 à 6,2 Go mesurés, 6,5 Go au pic. Voir Series X et S.
-- **Détail des textures** (F10 › Image) : un ou deux niveaux en dessous libèrent de la mémoire vidéo tout de suite.
+- **Détail des textures** (F10 › Réglages rapides, ou Graphismes) : un ou deux niveaux en moins libèrent de la mémoire vidéo tout de suite.
 - **Budget de streaming** (Paramètres › Général › Console et mémoire) : à baisser si la carte se remplit ; il s'applique au prochain lancement. En Series S, il ne descend jamais sous 3 500 Mo.
 - **Budget de la carte graphique**, dans la même carte : à baisser pour une carte partagée avec d'autres programmes.
 - Sans Resizable BAR, la recommandation du lanceur baisse d'un cran le budget de streaming et le détail des textures : activez-le dans le BIOS (la vérification du PC dit comment).
@@ -110,3 +110,11 @@ Après une partie dont la mémoire vidéo a débordé, ou une réinitialisation 
 - Après une deuxième perte de suite, la fenêtre s'affiche par le processeur.
 
 Si le jeu s'est aussi arrêté, voir [La carte graphique se remplit](#la-carte-graphique-se-remplit).
+
+## Variables du menu en jeu
+
+N'en définissez une que si l'assistance vous le demande. Ce sont des variables d'environnement de Windows : relancez le lanceur après en avoir défini une.
+
+- `COROQ_F10_EXPAND=1` ouvre tous les volets.
+- `COROQ_F10_APPLY=0` applique d'eux-mêmes les changements qui demandent une courte pause, 1,5 s après le dernier.
+- `COROQ_RESTART_BY_QUIT=1` ajoute un bouton pour relancer au-dessus de **Quitter le jeu**.

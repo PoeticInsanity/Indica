@@ -12,7 +12,7 @@ D'après la carte graphique, sa mémoire vidéo et la mémoire du PC, le lanceur
 
 - **Premier démarrage.** À la deuxième étape, une fois le matériel connu, le lanceur les applique : la console des nouveaux jeux, les deux budgets de mémoire et l'image. Une console choisie à cette étape reste la vôtre.
 - **Un jeu ajouté plus tard** part de l'image conseillée pour ce PC.
-- **En jeu**, **Réglages conseillés** dans le menu en jeu (F10) applique la même image. Voir [Menu en jeu](f10-menu.fr.md).
+- **En jeu**, le préréglage **Équilibré**, marqué **pour ce PC**, applique le même conseil depuis le menu en jeu (F10). Il ne touche ni à votre limite d'images, ni à votre résolution. Voir [Réglages rapides](f10-quick.fr.md).
 - **Sur la page d'un jeu**, **Paramètres du jeu** montre ce qui s'en écarte, réglage par réglage.
 
 ## Sur la page d'un jeu
@@ -61,7 +61,7 @@ Son bouton **Optimiser…** ouvre le même aperçu. La croix ferme le bandeau ju
 | **Budget de la carte graphique** | **Toute la carte** |
 | **Affichage** | **Plein écran fenêtré** sur l'écran principal à sa taille native, avec la vue élargie sur un écran plus large que 16:9 |
 
-L'image conseillée a aussi une résolution de sortie : la plus grande taille testée sur cette console qui tient dans l'écran principal, 2560 × 1440 au plus en Series S. Le premier démarrage, **Préréglages** › **Réglages conseillés** et F10 l'appliquent ; **Optimiser pour ce PC** ne la liste pas.
+L'image conseillée a aussi une résolution de sortie : la plus grande taille testée sur cette console qui tient dans l'écran principal, 2560 × 1440 au plus en Series S. Le premier démarrage et **Préréglages** › **Réglages conseillés** l'appliquent ; **Optimiser pour ce PC** ne la liste pas.
 
 ## Gammes
 

@@ -1,0 +1,246 @@
+# Graphismes
+
+`Docs / Menu en jeu (F10) / Graphismes`
+
+La façon dont le jeu est dessiné : quoi changer pour plus de fluidité, pour une image plus fine, ou quand la mémoire vidéo manque.
+
+**Sur cette page :** [Mise à l'échelle](#mise-à-léchelle) · [Images par seconde et latence](#images-par-seconde-et-latence) · [Lumière](#lumière) · [Détails](#détails) · [Mise à l'échelle avancée](#mise-à-léchelle-avancée) · [Génération d'images avancée](#génération-dimages-avancée) · [Lancer de rayons avancé](#lancer-de-rayons-avancé) · [Les réglages du jeu lui-même](#les-réglages-du-jeu-lui-même) · [Cadence des images](#cadence-des-images) · [Mémoire](#mémoire) · [Autres réglages du jeu](#autres-réglages-du-jeu)
+
+À droite du titre, deux tailles : ce que le jeu dessine, puis ce qui arrive à l'écran, par exemple 1707 × 960 → 2560 × 1440.
+
+La mise à l'échelle, les images par seconde, la lumière et les détails sont sur la page. Tout ce qui suit est dans des volets.
+
+## Mise à l'échelle
+
+| Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
+| --- | --- | --- | --- | --- |
+| **Mise à l'échelle** | Dessine une image plus petite et reconstruit l'image complète. Désactivé : le jeu fait sa propre mise à l'échelle, à partir de son échelle de rendu. Seul ce que cette carte accepte est proposé. | Désactivé, DLSS, FSR, XeSS | DLSS si la carte l'a, sinon FSR | courte pause |
+| **Mode de mise à l'échelle** | De combien elle est plus petite. Plus bas : plus rapide, image plus douce. Sans DLSS, DLAA s'appelle AA natif. Une taille qui casse l'image à cette résolution est grisée. | Ultra performance, Performance, Équilibré, Qualité, Ultra qualité, DLAA (natif), Personnalisé | Qualité | courte pause |
+| **Résolution interne** | La part de la résolution de sortie, sur chaque côté. Affichée avec **Personnalisé**. | 33 % à 100 % | 75 % | courte pause |
+| **Netteté** | Affine l'image mise à l'échelle. Avec DLSS : NIS ou CAS, plus doux sur les contours marqués, avec moins de halos. Avec FSR : RCAS ou NIS ; passer de l'un à l'autre attend le prochain lancement. | Désactivé, puis 1 à 10 pour chaque filtre | Désactivé | tout de suite |
+| **Échelle de rendu** | Celle du jeu lui-même. Affichée quand **Mise à l'échelle** est désactivée. | 1/2 à 1/1 | celle du jeu | courte pause |
+| **Anticrénelage temporel** | Le lissage du jeu lui-même. Affiché quand **Mise à l'échelle** est désactivée : DLSS, FSR et XeSS apportent le leur. | 0, 1, 2 | 1, comme sur console | courte pause |
+
+## Images par seconde et latence
+
+| Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
+| --- | --- | --- | --- | --- |
+| **Limite d'images par seconde** | Le nombre d'images affichées à ne pas dépasser, images générées comprises. | Comme le jeu, 30, 40, 60, 120 FPS, Illimité | Comme le jeu : 30 FPS, comme sur console | tout de suite |
+| **Génération d'images** | Ajoute des images entre celles que dessine le jeu, et active Reflex. Dynamique suit la fréquence de l'écran. | Désactivé, ×2, ×3, ×4, ×5, ×6, ×8, Dynamique | Désactivé | courte pause |
+| **Générateur d'images** | Ce qui fabrique ces images. Affiché quand la carte laisse le choix. | DLSS, FSR, XeSS | DLSS si la carte le fait, sinon FSR | courte pause ; vers XeSS ou depuis XeSS, prochain lancement |
+| **Génération automatique** | Suspend la génération quand le jeu tombe sous 30 FPS et la reprend à 40, si la mémoire vidéo le permet. Affichée pendant la génération. | Désactivé, Activé | Désactivé | tout de suite |
+| **La limite porte sur** | Ce que compte la limite pendant la génération. Affichées : les images générées restent sous la limite. Rendues : la limite fixe la base et la génération s'y ajoute. | Images affichées, Images rendues | Images affichées | tout de suite |
+| **NVIDIA Reflex**, **AMD Anti-Lag 2** ou **Intel XeLL** | Raccourcit le délai entre vos commandes et l'image. La ligne est celle de votre carte ; tant que XeSS génère des images, Intel XeLL s'en charge sur toutes les cartes. Boost, avec Reflex, garde la carte à haute fréquence. | Désactivé, Activé, Boost | Activé avec Reflex, Désactivé avec les deux autres | tout de suite ; la première activation d'Anti-Lag 2 ou de XeLL attend le prochain lancement |
+
+Ce que chaque carte peut ajouter (les deux lignes nommées ici sont dans [Génération d'images avancée](#génération-dimages-avancée)) :
+
+| Carte | Génération d'images |
+| --- | --- |
+| RTX 50 | DLSS de ×2 au maximum que permet son pilote, et Dynamique |
+| RTX 40 | DLSS ×2, puis ×3 et ×4 avec **Débloquer la génération multiple** |
+| RTX 20 et 30 | DLSS jusqu'à ×4 avec **Génération d'images DLSS** |
+| Toutes les cartes | FSR ×2, et XeSS ×2 ou plus quand sa version le propose |
+
+- Attendez-vous à plus de latence et de défauts d'image quand le jeu dessine de lui-même moins de 40 FPS, à ×6 ou plus sur une RTX 20, 30 ou 40, et sur une carte de 8 Go. Le menu prévient quand c'est le cas.
+- Quand **Mise à l'échelle** est désactivée, la génération d'images DLSS fait dessiner le jeu à la taille de DLSS Qualité.
+
+## Lumière
+
+| Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
+| --- | --- | --- | --- | --- |
+| **Lancer de rayons** | Désactivé, la carte est moins chargée : les ombres du soleil viennent alors des cartes d'ombres du jeu, et les intérieurs perdent leur lumière indirecte. Verrouillé sur une carte sans DXR 1.1. | Désactivé, Activé | Activé | prochain lancement |
+| **Qualité du lancer de rayons** | Règle ensemble les six premières lignes de [Lancer de rayons avancé](#lancer-de-rayons-avancé). Mixte quand elles diffèrent. | Faible, Moyenne, Élevée, Ultra | celle du jeu | prochain lancement |
+| **DLSS Ray Reconstruction** | Moins de grain dans les ombres et l'éclairage par rayons, au prix d'images par seconde. NVIDIA RTX, avec DLSS. | Désactivé, Activé | Désactivé | tout de suite |
+| **AMD FSR Ray Regeneration** | Prend la place de la ligne précédente sur Radeon RX 9000, avec FSR. Expérimental : surveillez le flou et les traînées dans les ombres et les reflets. | Désactivé, Activé | Désactivé | tout de suite |
+| **Éclairage de repli sans RT** | Une lumière ambiante uniforme à la place de la lumière indirecte. Désactivé garde celle du jeu. Affiché sans lancer de rayons. | Désactivé, Activé | Activé | prochain lancement |
+
+## Détails
+
+| Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
+| --- | --- | --- | --- | --- |
+| **Détail des textures** | Chaque niveau en moins libère de la mémoire vidéo tout de suite. | Complet, 1 niveau en moins, 2 niveaux en moins | Complet | tout de suite |
+| **Filtrage anisotrope** | Des surfaces plus nettes de biais, pour un peu plus de travail. | Auto, 2×, 4×, 8×, 16× | Auto | tout de suite |
+| **Qualité des ombres** | Règle ensemble **Qualité des ombres du soleil** et **Qualité des ombres locales**. Mixte quand elles diffèrent. | Faible, Moyenne, Élevée, Ultra | celle du jeu | courte pause |
+| **Distance d'affichage** | Plus bas : moins de détails au loin, moins de charge processeur. Au-delà de 100 % : plus des deux. | 50 % à 200 % | 100 % | tout de suite |
+| **Densité de la foule** | Les piétons. Plus bas : moins de charge processeur en ville. | 20 % à 100 % | 100 % | tout de suite |
+| **Densité du trafic** | Les véhicules qui roulent et ceux qui sont garés. Plus bas : moins de charge processeur en ville. | 20 % à 100 % | 100 % | tout de suite |
+| **Pluie hors mission** | La pluie tombe de nouveau hors mission quand le temps est humide. Les missions et les cinématiques gardent la leur. | Désactivé, Activé | Activé | tout de suite |
+
+## Mise à l'échelle avancée
+
+Ce volet porte la mention **Pour l'assistance** : ne touchez à ses trois premières lignes que si l'assistance vous le demande. DLSS 5, lui, est à essayer librement.
+
+| Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
+| --- | --- | --- | --- | --- |
+| **Modèle DLSS** | Affiché avec DLSS. Par défaut : K sur RTX 20 et 30 ; sur RTX 40 et 50, K en DLAA, Qualité et Équilibré, M en Performance, L en Ultra performance. Recommandé : cette table sur toutes les cartes. | Par défaut, Recommandé, J, K, L, M | Par défaut | prochain lancement |
+| **Version de FSR** | Affichée avec FSR. Auto : FSR 4 sur les Radeon RX 9000, FSR 3.1 sur les autres cartes. | Auto, FSR 4, FSR 3.1 | Auto | prochain lancement |
+| **Taille de rendu sur une grille de 16 pixels** | Arrondit la taille dessinée à des blocs entiers de 16 pixels. Désactivé garde la taille exacte. | Désactivé, Activé | Activé | prochain lancement |
+| **DLSS 5** | Expérimental, RTX 50. Rendu neuronal sur l'image finale, avant la génération d'images. Auto réduit sa taille de travail quand la carte ne suit plus, jamais sous 50 %. Demande le fichier DLSS 5 signé par NVIDIA. | Désactivé, Activé, Auto | Désactivé | tout de suite |
+
+Tant que **DLSS 5** est sur Auto ou Activé, ses propres lignes suivent :
+
+| Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
+| --- | --- | --- | --- | --- |
+| **Taille de travail de DLSS 5** | La part de chaque côté à laquelle le modèle travaille, et l'essentiel du coût : 50 % fait un quart des pixels. En Auto, la plus grande taille utilisée. | 100, 75, 50, 25 % | 100 % | tout de suite |
+| **Passes de DLSS 5** | Nombre de fois où le modèle travaille chaque image. Chaque passe coûte à peu près autant que la première. Une carte de 8 Go n'en fait qu'une. | 1, 2, 3 | 1 | tout de suite |
+| **Force de DLSS 5** | La part de l'image neuronale dans le mélange. Plus bas garde davantage la lumière d'origine, au même coût. | 100, 80, 60, 40, 20 % | 100 % | tout de suite |
+| **Style de DLSS 5** | Naturel reste le plus proche de la lumière et des ombres du jeu. | Naturel, Standard, Cinématique | Naturel | tout de suite |
+| **Détail local de DLSS 5** | Sa force sur les structures fines. | Par défaut, 0 à 200 % | Par défaut | tout de suite |
+| **Tonalité locale de DLSS 5** | Sa force sur la luminosité et le contraste locaux. | Par défaut, 0 à 200 % | Par défaut | tout de suite |
+| **Visages avec DLSS 5** | Sa force sur la peau des personnages, avec le masque automatique. | Par défaut, 0 à 200 % | Par défaut | tout de suite |
+| **Intensité du modèle DLSS 5** | À quel point le modèle lui-même retravaille l'image, avant le mélange. | Par défaut, 0 à 200 % | Par défaut, celle du modèle | tout de suite |
+| **Préréglage du modèle DLSS 5** | Auto laisse le choix au modèle. B devrait être le plus léger : comparez le temps de carte. | Auto, A, B | Auto | tout de suite |
+| **Masque automatique de DLSS 5** | Laisse le modèle trouver lui-même les visages et la peau. | Désactivé, Activé | Activé | tout de suite |
+
+## Génération d'images avancée
+
+| Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
+| --- | --- | --- | --- | --- |
+| **Pause dans les menus du jeu** | Arrête la génération d'images DLSS tant qu'un menu du jeu est ouvert. | Désactivé, Activé | Activé | prochain lancement |
+| **Frame Warp** | Expérimental, NVIDIA RTX, sans génération d'images. Tourne l'image selon le dernier mouvement de caméra, juste avant l'affichage. | Désactivé, Activé | Désactivé | tout de suite |
+| **Rotation maximale** | Affichée avec **Frame Warp**. Plus haut suit plus loin les rotations rapides ; les bords se voient davantage. | 1°, 1,5°, 1,9°, 2,5°, 3°, 4° | 1,9° | tout de suite |
+| **Bords** | Affichés avec **Frame Warp**. Ce qui remplit la bande que la rotation découvre sur les côtés de l'écran. | Miroir, Étirés | Miroir | tout de suite |
+| **Débloquer la génération multiple** | Non officiel, RTX 40. DLSS en ×3 et ×4, sans Dynamique. | Désactivé, Activé | Activé | prochain lancement |
+| **Génération d'images DLSS** | Non officiel, RTX 20 et 30. DLSS jusqu'à ×4 ; les fichiers viennent avec Coroq. Tant qu'elle est activée, FSR ne génère pas d'images. Se coupe d'elle-même si une partie ne démarre pas avec elle. | Désactivé, Activé | Activé | prochain lancement |
+| **XeSS FG ×3 et ×4** | Non officiel, cartes NVIDIA et AMD avec XeSS comme générateur. Reste à ×2 si la version de XeSS n'est pas reconnue. | Désactivé, Activé | Activé | prochain lancement |
+
+> [!NOTE]
+> Une ligne non officielle peut cesser de fonctionner après une mise à jour du pilote graphique.
+
+## Lancer de rayons avancé
+
+Les six lignes que **Qualité du lancer de rayons** règle ensemble, chacune à la valeur du jeu par défaut :
+
+| Réglage | Choix | S'applique |
+| --- | --- | --- |
+| **Qualité des réflexions**, **Qualité des structures de rayons**, **Ombres du soleil par rayons**, **Ombres locales par rayons** | Faible, Moyenne, Élevée, Ultra | prochain lancement |
+| **Lumières lointaines par rayons**, **Ombres mobiles par rayons** | Désactivé, Activé | prochain lancement |
+
+Deux d'entre elles ont un plafond, quel que soit votre choix : Coroq garde **Ombres du soleil par rayons** sur Faible, et **Ombres locales par rayons** au plus à la valeur du jeu.
+
+Puis :
+
+| Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
+| --- | --- | --- | --- | --- |
+| **Ombres sous Ray Reconstruction** | Affichée avec DLSS Ray Reconstruction. Lui laisse nettoyer les ombres du soleil, ou du soleil et des lampes, à la place du filtre du jeu. | Du jeu, Soleil, Soleil et lampes | Du jeu | prochain lancement |
+| **Attente après un chargement** | Auto : sur les cartes AMD, le lancer de rayons attend environ une seconde après un écran de chargement. | Désactivé, Auto | Auto | prochain lancement |
+| **Réglage du débruitage RT** | Comment le bruit des reflets et de l'éclairage par rayons est nettoyé. Désactivé garde la façon du jeu. | Désactivé, Auto, Net, Max, Brut | Désactivé | prochain lancement |
+| **Illumination globale Ultra** | Laisse l'illumination globale monter en Ultra. Désactivé la limite à Élevée. | Désactivé, Activé | Désactivé | prochain lancement |
+
+## Les réglages du jeu lui-même
+
+Les volets qui suivent contiennent les réglages du jeu lui-même. Ce que chacun change sur PC n'est pas vérifié. La valeur par défaut est toujours celle du jeu, comme sur la console ; Suppr, ou Y à la manette, y revient.
+
+Quand une ligne va de Faible à Ultra, ses choix sont Faible, Moyenne, Élevée et Ultra.
+
+### Ombres
+
+| Réglage | Choix | S'applique |
+| --- | --- | --- |
+| **Qualité des ombres du soleil**, **Qualité des ombres locales** | Faible à Ultra | courte pause |
+| **Ombres d'écran du soleil** | 0 à 3 | tout de suite |
+| **Qualité des ombres translucides** | Faible à Ultra | tout de suite |
+| **Ombres translucides teintées** | Désactivé, Activé | tout de suite |
+| **Ombres de l'herbe** | Faible à Ultra | tout de suite |
+| **Ombres longues**, **Ombres des particules** | Désactivé, Activé | tout de suite |
+| **Ombres douces** | Faible à Ultra | courte pause |
+| **Ombres du relief** | 0 à 3 | tout de suite |
+
+### Éclairage et atmosphère
+
+| Réglage | Choix | S'applique |
+| --- | --- | --- |
+| **Qualité de l'éclairage**, **Qualité de l'éclairage global**, **Qualité volumétrique**, **Éclairage volumétrique** | Faible à Ultra | prochain lancement |
+| **Volumétrie en pleine résolution** | Désactivé, Activé | courte pause |
+| **Qualité du cycle jour-nuit** | Faible à Ultra | tout de suite |
+| **Diffusion sous la surface** | Faible à Ultra | prochain lancement |
+| **Lumière à travers les surfaces fines** | Faible à Ultra | tout de suite |
+| **Échantillons en espace écran** | 1, 2, 4, 8 | tout de suite |
+| **Résolution des reflets d'objectif** | 0 à 4 ; chaque cran la divise par deux | tout de suite |
+
+### Textures et chargement
+
+| Réglage | Choix | S'applique |
+| --- | --- | --- |
+| **Qualité du chargement des textures** | Faible à Ultra | tout de suite |
+| **Améliorations de textures par image** | 1, 2, 5, 10, 20, 40 | tout de suite |
+| **Résolution des textures de décor** | 0 à 3. À 0, tatouages et décalcomanies restent en pleine résolution ; chaque cran la divise par deux, jusqu'à 1/8 | courte pause |
+| **Limite des textures des personnes**, **Limite des textures des accessoires**, **Limite des textures des véhicules**, **Limite des textures des armes** | Faible à Ultra | tout de suite |
+| **Distance des textures, toutes** | 0,25 à 4 | tout de suite |
+
+Dans ce volet, **Distance des textures par catégorie** règle la même distance pour une seule sorte d'éléments à la fois, tout de suite :
+
+| Réglage | Choix |
+| --- | --- |
+| **Distance des textures, mat. élevés** | 0,0625 à 1 |
+| **Distance des textures, mat. moyens** | 0,125 à 2 |
+| **Distance des textures, mat. bas**, **Distance des textures, bâtiments**, **Distance des textures, objets**, **Distance des textures, modèles HD**, **Distance des textures, HD isolés** | 0,25 à 4 |
+| **Distance des textures, lointains** | 0,5 à 8 |
+| **Distance des textures, très loin 1** | 1 à 16 |
+| **Distance des textures, très loin 2** | 2 à 32 |
+| **Distance des textures, très loin 3** | 4 à 64 |
+| **Distance des textures, très loin 4** | 8 à 128 |
+
+### Détails et distances
+
+| Réglage | Choix | S'applique |
+| --- | --- | --- |
+| **Distance de détail des objets**, **Distance de détail de l'herbe** | 0,25 à 4 | tout de suite |
+| **Taille des petits objets cachés** | 0 à 4 ; plus haut, plus de petits objets sont omis | tout de suite |
+| **Tessellation** | Faible à Ultra | prochain lancement |
+| **Qualité de l'occlusion par parallaxe**, **Qualité des imposteurs**, **Qualité des décalcomanies** | Faible à Ultra | tout de suite |
+| **Qualité des surfaces profondes** | Faible à Ultra | courte pause |
+| **Biais de détail des véhicules** | -1 à 1 | tout de suite |
+| **Véhicules très détaillés** | 0 à 8 | tout de suite |
+| **Modèles de dégâts** | Désactivé, Activé | tout de suite |
+| **Qualité des particules** | Faible à Ultra | prochain lancement |
+
+### Eau et reflets
+
+| Réglage | Choix | S'applique |
+| --- | --- | --- |
+| **Qualité de l'eau**, **Éclairage de l'eau**, **Simulation de l'eau**, **Simulation des vagues**, **Tessellation de l'eau** | Faible à Ultra | prochain lancement |
+| **Largeur du reflet de l'eau** | 256 à 2048 | tout de suite |
+| **Hauteur du reflet de l'eau** | 128 à 1024 | tout de suite |
+| **Reflets d'écran sur l'eau** | Désactivé, Activé | tout de suite |
+| **Qualité des miroirs** | Faible à Ultra | prochain lancement |
+
+### Végétation et cheveux
+
+| Réglage | Choix | S'applique |
+| --- | --- | --- |
+| **Qualité des arbres** | Faible à Ultra | tout de suite |
+| **Distance des arbres** | 100, 150, 200, 300, 400 %. Propre à Coroq et expérimental : jusqu'où arbres et buissons gardent tout leur détail. 100 % est la distance prévue par le jeu ; plus haut coûte plus | prochain lancement |
+| **Tessellation des arbres** | Désactivé, Activé | tout de suite |
+| **Qualité de la fourrure**, **Budget mémoire des cheveux**, **Qualité de simulation des cheveux** | Faible à Ultra | tout de suite |
+
+### Fonctions du moteur
+
+| Réglage | Choix | S'applique |
+| --- | --- | --- |
+| **Calcul asynchrone**, **Files de transfert**, **Ombrage à taux variable**, **Multiéchantillonnage de la carte** | Désactivé, Activé | tout de suite |
+
+## Cadence des images
+
+| Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
+| --- | --- | --- | --- | --- |
+| **Intervalle de synchro** | Utilisé seulement si la cadence du jeu est à 0. | 1, 2, 3, 4 | celui du jeu | courte pause |
+| **Limite d'images en arrière-plan** | Tant que la fenêtre du jeu n'est pas au premier plan. | Désactivé, 30 FPS, 60 FPS | Désactivé | tout de suite |
+| **Limite pour le rafraîchissement variable** | Garde les images affichées juste sous la fréquence de l'écran, comme G-SYNC et FreeSync le demandent : 138 FPS à 144 Hz. Remplace **Limite d'images par seconde**. | Désactivé, Activé | Désactivé | tout de suite |
+
+## Mémoire
+
+Ce volet porte aussi la mention **Pour l'assistance**.
+
+| Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
+| --- | --- | --- | --- | --- |
+| **Plafond VRAM** | Le jeu voit une carte de cette taille. Son budget peut être encore plus bas. | Auto, ou de 4 Gio à la taille de votre carte | Auto | prochain lancement |
+| **Mémoire partagée des surfaces** | Économise de la mémoire vidéo en la faisant partager entre surfaces de rendu ; peut laisser des [points orange la nuit](troubleshooting.fr.md#des-points-orange-la-nuit). Inutile avec 10 Go ou plus. | Désactivé, Activé, Auto | Auto | prochain lancement |
+| **Budget de textures** | Réduit : un tiers de la mémoire vidéo pour les textures, qui perdent en détail. | Jeu, Réduit, Auto | Jeu | prochain lancement |
+| **Biais de niveau des textures** | Sous 0 : plus net. Essayez -0,5 ou -1 avec la mise à l'échelle ; plus bas, les textures peuvent scintiller. Au-dessus de 0 : plus flou. | -2 ; -1 ; -0,5 ; 0 ; 0,5 ; 1 | celui du jeu | tout de suite |
+
+Si la carte se remplit, commencez par **Détail des textures** : voir [La carte graphique se remplit](troubleshooting.fr.md#la-carte-graphique-se-remplit).
+
+## Autres réglages du jeu
+
+Un réglage du jeu qu'aucune autre ligne ne nomme arrive dans ce dernier volet. Il n'apparaît que s'il y en a un.

@@ -2,82 +2,88 @@
 
 `Docs / Menu en jeu (F10)`
 
-Ouvrir le menu en jeu au clavier ou à la manette, s'y déplacer, et trouver chaque réglage de chaque page.
+Changer les réglages du jeu sans en sortir : ouvrir le menu, trouver une ligne, et savoir quand un changement s'applique.
 
-**Sur cette page :** [Les pages du menu](#les-pages-du-menu) · [Ouvrir et fermer le menu](#ouvrir-et-fermer-le-menu) · [Se déplacer dans le menu](#se-déplacer-dans-le-menu) · [Quand un changement s'applique](#quand-un-changement-sapplique) · [Quitter le jeu](#quitter-le-jeu) · [Langue](#langue) · [À propos](#à-propos)
+**Sur cette page :** [Les pages](#les-pages) · [Ouvrir et fermer le menu](#ouvrir-et-fermer-le-menu) · [Se déplacer et changer](#se-déplacer-et-changer) · [Trouver un réglage](#trouver-un-réglage) · [Quand un changement s'applique](#quand-un-changement-sapplique) · [Voir le jeu](#voir-le-jeu) · [Relancer ou quitter](#relancer-ou-quitter) · [Langue](#langue)
 
-## Les pages du menu
+## Les pages
 
-- [Image](f10-picture.fr.md) : L'affichage, la sortie, la console, la résolution, la cadence, les textures et la mémoire vidéo.
-- [Mise à l'échelle et génération d'images](f10-upscaling.fr.md) : La mise à l'échelle et son mode, la netteté, la génération d'images, Reflex et le modèle DLSS.
-- [Lancer de rayons](f10-raytracing.fr.md) : Les réglages du lancer de rayons : reflets, structures, ombres et lumières.
-- [Qualité du jeu](f10-quality.fr.md) : Les réglages d'image du jeu lui-même, ceux dont l'effet sur PC n'est pas vérifié, et les extensions.
-- [Panneau de performances](f10-panel.fr.md) : Ce que le panneau de performances montre par-dessus le jeu, et ses touches.
-- [Commandes et touches](f10-controls.fr.md) : Le clavier, la souris et la manette : touches, caméra, vibrations et boutons du menu.
-- [Son](f10-sound.fr.md) : La sortie, le volume, les haut-parleurs et la latence.
-- [Langue](#langue) : La langue du jeu et du lanceur.
-- [À propos](#à-propos) : Les crédits, et où sont les textes des licences.
+| Page | Ce qu'on y trouve |
+| --- | --- |
+| [Réglages rapides](f10-quick.fr.md) | Un préréglage pour toute l'image, et les neuf lignes que les joueurs changent le plus |
+| [Graphismes](f10-graphics.fr.md) | Mise à l'échelle, images par seconde, génération d'images, lancer de rayons, textures, ombres, distances, mémoire |
+| [Affichage](f10-display.fr.md) | La fenêtre, la résolution, la luminosité et le HDR, la caméra, les effets d'écran |
+| [Commandes](f10-controls.fr.md) | Le clavier, la souris, la manette, la direction |
+| [Son](f10-sound.fr.md) | La sortie, le volume, les haut-parleurs, la latence |
+| [Overlay](f10-overlay.fr.md) | Le panneau de performances (F9), ses touches, les alertes |
+| [Système](f10-system.fr.md) | La langue, la console, les contenus additionnels, le processeur, relancer le jeu |
+
+- Pour régler toute l'image en un choix, prenez un **Préréglage** dans Réglages rapides.
+- Les lignes que les joueurs changent le plus sont directement sur chaque page. Les autres sont dans des volets : validez sur un volet pour l'ouvrir. Laissez ceux qui portent la mention **Pour l'assistance**, sauf si l'assistance vous le demande.
+- Une ligne qui n'a pas de sens sur ce PC n'apparaît pas. Une ligne fixée pour cette partie reste, et dit par quoi : « Imposé par … pour cette session ; votre choix est gardé. »
+- **Paramètres du jeu**, dans le lanceur, écrit les mêmes fichiers : un changement fait d'un côté apparaît de l'autre. Au premier lancement, le lanceur écrit les [réglages conseillés](recommendations.fr.md) pour ce PC.
 
 ## Ouvrir et fermer le menu
 
 | Depuis | Ouvre et ferme le menu |
 | --- | --- |
 | Clavier | **F10** |
-| Manette | tenir la touche PS 0,5 s, ou View + Menu ensemble 1 s (réglé par **Ouvrir ce menu à la manette**, page **Commandes et touches**) |
+| Manette | tenir la touche PS ou Home 0,5 s, ou View + Menu ensemble 1 s |
 
-- Tant que le menu est ouvert, le jeu ne reçoit ni touche ni bouton.
-- Le geste de la manette n'arrive jamais au jeu : View ou Menu pressé seul lui arrive 80 ms plus tard.
+- La liste des pages est à gauche. Le menu se rouvre sur la dernière page affichée.
+- **Ouvrir ce menu à la manette**, dans [Commandes](f10-controls.fr.md), choisit le geste.
+- Tant que le menu est ouvert, le jeu ne reçoit ni touche ni bouton. Le geste de la manette n'arrive jamais au jeu : View ou Menu pressé seul lui arrive 80 ms plus tard.
 - **F9** affiche le panneau de performances. F11 et Alt+Entrée basculent la fenêtre.
-- La page du jeu dans le lanceur, **Paramètres du jeu**, a les mêmes pages et écrit les mêmes fichiers : un changement fait d'un côté apparaît de l'autre.
 
-## Se déplacer dans le menu
-
-Le menu s'ouvre sur la liste des pages, à gauche.
+## Se déplacer et changer
 
 | Action | Clavier | Manette |
 | --- | --- | --- |
-| Se déplacer | flèches | croix directionnelle ou stick gauche |
-| Ouvrir une page, choisir | Entrée ou Espace | A (croix) |
-| Modifier une valeur | ← → | ← → |
-| Revenir à la liste des pages | Échap ou Retour arrière | B (rond) |
-| Page précédente ou suivante | Page préc., Page suiv., Tab, Maj+Tab, Q, E | LB, RB (L1, R1) |
-| Première ou dernière rangée | Début, Fin | |
-| Revenir à **Par défaut** | Suppr | Y (triangle) |
-| Chercher dans toutes les pages | Ctrl+F ou / | View (Create) |
-| Fermer | F10, ou Échap sur la liste des pages | Menu (Options) |
+| Se déplacer | ↑ ↓ | croix directionnelle ou stick gauche |
+| Changer une valeur | ← → | ← → |
+| Valider | Entrée | A (croix) |
+| Revenir | Échap | B (rond) |
+| Page précédente ou suivante | Page préc., Page suiv., Tab | LB, RB (L1, R1) |
+| Première ou dernière ligne | Début, Fin | |
+| Valeur par défaut | Suppr | Y (triangle) |
+| Chercher | Ctrl+F | View (Create) |
+| Aller aux changements en attente | Ctrl+Entrée | clic du stick droit (R3) |
+| Voir le jeu | tenir C | tenir LT (L2) |
+| Fermer le menu | F10 | Menu (Options) |
 
-La souris marche aussi : cliquez sur une rangée ou une valeur, faites défiler avec la molette.
+- Valider bascule un interrupteur, passe au choix suivant quand il y en a peu, ouvre une longue liste ou un volet, et met une ligne de touche en attente de la nouvelle touche.
+- Revenir quitte une liste, une recherche ou un volet. Au premier niveau, il ferme le menu.
+- Pour un réglage du jeu, la valeur par défaut est celle du jeu, comme sur la console. Pour les autres, c'est celle de la colonne Par défaut de ces guides. Sur un volet, Suppr ou Y remet toutes les lignes qu'il contient.
+- La souris marche partout : cliquez sur une ligne ou une valeur, faites défiler avec la molette, revenez d'un clic droit. Un clic en dehors du menu le ferme.
+
+## Trouver un réglage
+
+Ctrl+F, ou View à la manette, cherche dans toutes les pages à la fois, volets compris. Tapez le début d'un mot, en français ou en anglais, puis validez un résultat pour aller à sa ligne. À la manette, un clavier s'ouvre à l'écran.
 
 ## Quand un changement s'applique
 
-Chaque rangée dit quand elle s'applique :
+| Dans les guides | Ce qui se passe |
+| --- | --- |
+| tout de suite | Vous le voyez sans fermer le menu. |
+| courte pause | L'image s'arrête un instant, le temps d'être refaite. Le changement attend dans la barre en bas du menu, jusqu'à ce que vous choisissiez **Appliquer** ou fermiez le menu. |
+| prochain lancement | Il est enregistré aussitôt et sert au prochain démarrage du jeu. La barre le dit et propose **Relancer maintenant**. |
 
-- **En direct** : tout de suite.
-- **En direct, à la prochaine réinitialisation du rendu** : après une courte pause, le temps de refaire l'image. Ces rangées, et la génération d'images, attendent que vous ayez fini de changer : elles s'appliquent 1,5 s après le dernier changement, ou tout de suite avec **Appliquer**.
-- **Prochain lancement** : au prochain démarrage du jeu. Une rangée changée pendant la partie porte **PROCHAIN LANCEMENT**.
+Un point marque les pages, les volets et les lignes où un changement attend. **Abandonner**, dans la barre, annule tout ce qui attend.
+
+## Voir le jeu
+
+Dans [Graphismes](f10-graphics.fr.md) et [Affichage](f10-display.fr.md), tenez C, ou LT à la manette : le menu s'efface, le jeu se voit, et la ligne choisie reste en bas avec sa valeur. ← → la changent toujours. Relâchez pour retrouver le menu.
+
+## Relancer ou quitter
+
+- **Relancer maintenant**, dans la barre, et **Relancer le jeu**, dans [Système](f10-system.fr.md), redémarrent le jeu avec tous les changements en attente.
+- **Quitter le jeu**, en bas de la liste des pages, ferme le jeu comme le bouton de fermeture de la fenêtre. Au clavier ou à la manette, il est un cran sous la dernière ligne, ou un cran au-dessus de la première.
+
+Le menu demande d'abord, et dit de quand date la dernière sauvegarde. La réponse qui vous laisse en jeu est déjà choisie.
 
 > [!WARNING]
-> **Relancer le jeu** (page **Qualité du jeu**, et toute page où un changement attend), pressé deux fois en 5 s, relance le jeu tout de suite ; la progression non sauvegardée est perdue.
-
-Une rangée verrouillée dit pourquoi, par exemple « Imposé par … pour cette session ; votre choix est gardé. » quand la commande du lanceur ou une variable la fixe. Les rangées non disponibles dans cette version sont repliées en bas de leur page, sous **Non disponible dans cette version**.
-
-La plupart des rangées proposent d'abord **Par défaut**. Pour les réglages du jeu lui-même, c'est la valeur du jeu, comme sur la console ; pour ceux de Coroq, c'est la valeur de la colonne Par défaut ci-dessous. Au premier lancement, le lanceur écrit les [réglages conseillés](recommendations.fr.md) pour ce PC.
-
-## Quitter le jeu
-
-**Quitter le jeu** se trouve sur la liste des pages, après la dernière page et avant la première.
-
-1. Ouvrez le menu : il commence sur la liste des pages.
-2. Allez sur **Quitter le jeu** : B à la manette, ou ↑ depuis la première page (↓ depuis la dernière) au clavier.
-3. Validez avec A ou Entrée : le menu demande **Quitter ?**, avec **Non** choisi.
-4. Choisissez **Oui** avec →, puis validez. Le jeu se ferme comme avec le bouton de fermeture de la fenêtre.
-
-À la manette : B, A, →, A.
+> Dans les deux cas, la progression depuis la dernière sauvegarde est perdue.
 
 ## Langue
 
-**Langue de Windows**, English, Français, Español, Deutsch, Italiano, Português (Brasil), Русский. Le choix s'applique tout de suite et change aussi la langue du lanceur.
-
-## À propos
-
-Les crédits, et où sont les textes des licences des composants tiers : le dossier `licenses` de l'installation.
+**Langue** est la première ligne de [Système](f10-system.fr.md), la dernière page. Elle change tout de suite le menu et le lanceur.

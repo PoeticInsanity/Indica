@@ -12,7 +12,7 @@ From the graphics card, its video memory and the PC's memory, the launcher picks
 
 - **First start.** At the second step, once the hardware is known, the launcher applies them: the console of new games, the two memory budgets and the image. A console you pick on that step stays yours.
 - **A game added later** starts with this PC's recommended image.
-- **In the game**, **Recommended settings** in the in-game menu (F10) applies the same image. See [In-game menu](f10-menu.md).
+- **In the game**, the preset **Balanced**, marked **for this PC**, applies the same recommendation from the in-game menu (F10). It leaves your frame rate limit and your resolution alone. See [Quick settings](f10-quick.md).
 - **On a game's page**, **Game settings** shows what differs from it, setting by setting.
 
 ## On a game's page
@@ -61,7 +61,7 @@ Its **Optimize…** opens the same preview. The cross closes the strip until the
 | **Graphics card budget** | **Whole card** |
 | **Display** | **Borderless fullscreen** on the main monitor at its native size, with the wider view on a monitor wider than 16:9 |
 
-The recommended image also has an output resolution: the largest size tested on that console that fits the main monitor, 2560 × 1440 at most on Series S. The first start, **Presets** › **Recommended settings** and F10 apply it; **Optimize for this PC** does not list it.
+The recommended image also has an output resolution: the largest size tested on that console that fits the main monitor, 2560 × 1440 at most on Series S. The first start and **Presets** › **Recommended settings** apply it; **Optimize for this PC** does not list it.
 
 ## Tiers
 

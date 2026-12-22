@@ -1,0 +1,75 @@
+# Display
+
+`Docs / In-game menu (F10) / Display`
+
+What reaches your screen: the window, the resolution, brightness and HDR, the camera and the screen effects.
+
+**On this page:** [Screen](#screen) · [Brightness and color](#brightness-and-color) · [Game's HDR tone](#games-hdr-tone) · [Camera](#camera) · [Screen effects](#screen-effects)
+
+## Screen
+
+| Setting | What it does | Choices | Default | Applies |
+| --- | --- | --- | --- | --- |
+| **Display mode** | Alt+Enter and F11 switch it too. | Windowed, Fullscreen | Fullscreen | at once |
+| **Resolution** | The size of the picture sent to the screen. A size the game cannot start with on this console is grayed. | 3840 × 2160, 2560 × 1440, 1920 × 1080, 1664 × 936, 1280 × 720 | the screen's size; 1920 × 1080 on Series S | next launch |
+| **Aspect ratio** | The shape of the game's picture. Wider shows more at the sides, Screen takes your monitor's shape. Series S keeps 16:9. | 16:9, Screen (auto), 21:9, 32:9 | Screen (auto); 16:9 in a window | next launch |
+| **Picture fit** | When the screen and the picture have different shapes. Stretched distorts the picture. | Black bars, Stretched | Black bars | at once |
+| **Wide interface** | Where the HUD and the menus sit. Shown with an aspect ratio other than 16:9. | Screen edges, Centered 16:9 | Screen edges | next launch |
+| **Allow tearing** | On: variable refresh rate (VRR) can work. Off: frames wait for the screen, generated ones included. | Off, On | On | next launch |
+
+To draw fewer pixels without changing what the screen receives, use **Upscaling**, on [Graphics](f10-graphics.md#upscaling).
+
+## Brightness and color
+
+| Setting | What it does | Choices | Default | Applies |
+| --- | --- | --- | --- | --- |
+| **Brightness (SDR)** | The game's gamma: 15 is the console's (2.4). | 0 to 30 | 15 | at once |
+| **HDR** | Auto follows Windows HDR on the game's screen. The game then shows its own HDR settings. | Off, On, Auto | Off | next launch |
+
+The next rows are shown once **HDR** is not off:
+
+| Setting | What it does | Choices | Default | Applies |
+| --- | --- | --- | --- | --- |
+| **Peak brightness** | The peak the game is told; it then sets its brightness in its own HDR menu. Screen: the peak Windows reports. | Screen, 400, 600, 800, 1000, 1500, 2000, 4000 nits | Screen | next launch |
+| **Interface white** | How bright the HUD and the menus are. | 80 to 500 nits | 200 nits, as on the console | at once |
+| **Black level** | The black the game is told. Screen: the one Windows reports. | Screen, 0.0001 to 0.1 nits | Screen | next launch |
+| **Dolby Vision** | Needs Windows' "Use Dolby Vision mode". Auto leaves out the game's HDR10 metadata while Windows sends Dolby Vision. | Off, On, Auto | Auto | next launch |
+| **Dolby Vision hold** | Experimental. Keeps Windows composing the screen during a Dolby Vision session, with a one-pixel window. May add a little latency. | Off, On | Off | next launch |
+
+## Game's HDR tone
+
+A fold of the game's own HDR controls, shown once **HDR** is not off.
+
+| Setting | What it does | Choices | Default | Applies |
+| --- | --- | --- | --- | --- |
+| **Highlights** | The brightest highlights. Set them to your screen's peak. | 400 to 4000 nits | 1000 nits | at once |
+| **Shadow depth** | Lower: deeper blacks. Raise it if shadows lose detail. | 0 to 100 | 50 | at once |
+| **Brightness** | Overall brightness; highlights stay under the peak. | 0 to 100 | 50 | at once |
+
+## Camera
+
+| Setting | What it does | Choices | Default | Applies |
+| --- | --- | --- | --- | --- |
+| **First-person view** | Through the character's eyes, on foot and while driving. A key can switch it: see [Keyboard keys](f10-controls.md#keyboard-keys). | Off, On | Off | at once |
+| **First-person field of view** | Shown in first person. Zoom still works. | Default, 70° to 120° | Default | at once |
+| **Field of view on foot** | Third person. Aiming keeps its zoom. | Default, 85° to 120° | Default | at once |
+| **Field of view in vehicles** | Third person. | Default, 85° to 120° | Default | at once |
+
+Angles are horizontal, at 16:9. Default keeps the game's.
+
+## Screen effects
+
+| Setting | What it does | Choices | Default | Applies |
+| --- | --- | --- | --- | --- |
+| **Motion blur** | Blurs the picture in fast movements. | Off, On | the game's | short pause |
+| **Motion blur limit** | The longest trail. Shown with **Motion blur** on. | 4, 8, 12, 16, 24, 32 | 16, as on the console | at once |
+| **Motion blur scale** | Its strength. Shown with **Motion blur** on. | 0.25, 0.5, 0.75, 1, 1.5, 2 | 1, as on the console | at once |
+| **Vignette** | Off: the game's radial filter no longer darkens the corners. | Off, On | On | at once |
+| **Depth of field** | Off: everything stays sharp, cutscenes included. | Off, On | On | at once |
+| **Heat haze** | Off: the air no longer shimmers above hot surfaces. | Off, On | On | at once |
+| **Dark screen edges** | Off: no horizontal or vertical gradients at the edges. | Off, On | On | at once |
+| **Aiming vignette** | Off: the exposure metering point stays in place when you aim. | Off, On | On | at once |
+| **Speed vignette** | Off: the exposure metering point stays in place at high speed. | Off, On | On | at once |
+| **Film grain** | Off: no grain over the picture. | Off, On | On | at once |
+| **Lens flares** | Off: the sun and bright lights leave no flares on the lens. | Off, On | On | at once |
+| **Black bars in cutscenes** | Off: no bars at the top and bottom of cutscenes and of the idle camera. | Off, On | On | next launch |
