@@ -36,21 +36,21 @@ The line under the switch gives the state:
 - **Missing or changed in the driver**
 - **Windows did not give administrator rights: the profile is not applied. Apply it from here when you want.**
 - **Off: the driver's own settings are used**
-- **The engine is in the NVIDIA profile "…": Coroq's settings do not apply to it.**
+- **The engine is in the NVIDIA profile "…": Coroq's settings do not apply to it**
 
 ## Before each game
 
 The driver can lose the profile without the launcher seeing it: a clean driver install, NVIDIA's settings reset or imported. So, while **Keep the NVIDIA profile up to date** is on, the launcher reads the driver before each game (read only) and checks three things: the profile is there, the engine is in it, each setting has its value.
 
 - Something missing or changed, or the library's games changed since the last time: the profile is applied again before the game.
-- Administrator rights refused before: the launcher does not ask again, and says it in one line: **Coroq's NVIDIA profile is missing or changed: Settings › This PC › Repair the NVIDIA settings.**
+- Administrator rights refused before: the launcher does not ask again, and says it in one line: **Coroq's NVIDIA profile is missing or changed: Settings › This PC › Repair the NVIDIA settings**
 - No NVIDIA driver answers: nothing is checked.
 
 The game starts in every case. What the check found goes to `launcher.log`, and crash reports carry the profile's state.
 
 ## The engine in another profile
 
-Another tool can put `coroq-engine.exe` in a profile of its own. Coroq's settings then do not reach the engine. Before a game, once per launcher start, the launcher asks **Put the engine back in Coroq's profile?**: *It is in the NVIDIA profile "…", where Coroq's settings do not apply.*
+Another tool can put `coroq-engine.exe` in a profile of its own. Coroq's settings then do not reach the engine. Before a game, once per launcher start, the launcher asks **Put the engine back in Coroq's profile?**: *It is in the NVIDIA profile "…", where Coroq's settings do not apply*.
 
 - **Put it back** moves the engine into the Coroq profile, then the game starts.
 - **Leave it** changes nothing, and the game starts.

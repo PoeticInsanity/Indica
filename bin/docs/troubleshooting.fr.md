@@ -4,21 +4,34 @@
 
 Le jeu s'arrête, se fige, montre des points orange ou manque de mémoire : ce que cela veut dire et quoi faire.
 
-**Sur cette page :** [Le jeu s'arrête avec le code 4](#le-jeu-sarrête-avec-le-code-4) · [« Le jeu s'est figé, puis s'est arrêté de lui-même »](#-le-jeu-sest-figé-puis-sest-arrêté-de-lui-même-) · [Des points orange la nuit](#des-points-orange-la-nuit) · [La carte graphique se remplit](#la-carte-graphique-se-remplit) · [Les PC de 16 Go de mémoire](#les-pc-de-16-go-de-mémoire) · [Pilote graphique](#pilote-graphique) · [« Ce PC ne peut pas lancer le jeu »](#-ce-pc-ne-peut-pas-lancer-le-jeu-) · [La préparation des shaders s'arrête](#la-préparation-des-shaders-sarrête) · [Un fichier de Coroq est absent ou abîmé](#un-fichier-de-coroq-est-absent-ou-abîmé) · [La fenêtre du lanceur devient noire ou grise](#la-fenêtre-du-lanceur-devient-noire-ou-grise) · [Variables du menu en jeu](#variables-du-menu-en-jeu)
+**Sur cette page :** [Le jeu s'arrête avec le code 4](#le-jeu-sarrête-avec-le-code-4) · [Le jeu s'arrête dans le pilote NVIDIA](#le-jeu-sarrête-dans-le-pilote-nvidia) · [« Le jeu s'est figé, puis s'est arrêté de lui-même »](#-le-jeu-sest-figé-puis-sest-arrêté-de-lui-même-) · [Des points orange la nuit](#des-points-orange-la-nuit) · [La carte graphique se remplit](#la-carte-graphique-se-remplit) · [Les PC de 16 Go de mémoire](#les-pc-de-16-go-de-mémoire) · [Pilote graphique](#pilote-graphique) · [« Ce PC ne peut pas lancer le jeu »](#-ce-pc-ne-peut-pas-lancer-le-jeu-) · [La préparation des shaders s'arrête](#la-préparation-des-shaders-sarrête) · [Un fichier de Coroq est absent ou abîmé](#un-fichier-de-coroq-est-absent-ou-abîmé) · [La fenêtre du lanceur devient noire ou grise](#la-fenêtre-du-lanceur-devient-noire-ou-grise) · [Variables du menu en jeu](#variables-du-menu-en-jeu)
 
 Chaque section part de ce que vous voyez. Pour enregistrer ce qui s'est passé dans un rapport à partager : [Journaux et rapports de plantage](crash-reports.fr.md).
 
 ## Le jeu s'arrête avec le code 4
 
-**La carte graphique a été retirée par le pilote.** Le pilote a retiré la carte au jeu, après une réinitialisation ou une faute de la carte ; le jeu ne peut pas continuer. Avec un code propre à Windows au lieu du code 4, la fenêtre dit **la carte graphique a cessé de répondre (pilote réinitialisé ou carte perdue).**
+**Le pilote a déconnecté la carte graphique.** Il l'a retirée au jeu, après une réinitialisation ou une faute de la carte ; le jeu ne peut pas continuer. Avec un code propre à Windows au lieu du code 4, la fenêtre dit **la carte graphique a cessé de répondre (pilote réinitialisé ou carte perdue).**
 Dans `engine.log`, cet arrêt s'écrit `gpu.device-lost` ; `coroq-cli explain gpu.device-lost` dit la même chose.
 
-1. Rejouez. La session qui suit une carte perdue enregistre d'elle-même, une fois, le diagnostic détaillé de la carte ; son rapport dit alors ce que faisait la carte.
+1. Rejouez. La partie qui suit une carte perdue enregistre d'elle-même, une fois, le diagnostic détaillé de la carte ; son rapport dit alors ce que faisait la carte.
 2. Si le jeu s'arrête encore, enregistrez le rapport depuis cette fenêtre : voir [Signaler un problème](crash-reports.fr.md#signaler-un-problème). Son résumé du système contient les événements de Windows autour de la perte.
 3. Si la vérification du PC dit que le pilote est ancien, mettez-le à jour. Sur une carte NVIDIA, **Réparer** aide aussi : voir [Pilote graphique](#pilote-graphique).
 
 > [!NOTE]
 > **Diagnostic détaillé de la carte** (Paramètres › Confidentialité, désactivé par défaut) l'enregistre à la prochaine partie, une fois. C'est plus lent : ne l'activez que si on vous le demande.
+
+## Le jeu s'arrête dans le pilote NVIDIA
+
+La fenêtre dit **Le plantage s'est produit dans le pilote NVIDIA.**, et le rapport de plantage nomme `nvwgf2umx.dll` alors que la génération d'images est désactivée. Cela peut arriver pendant que le pilote recompile des shaders en arrière-plan, en pleine partie. Avec la génération d'images activée, la fenêtre conseille d'abord une partie sans elle.
+
+1. Mettez le pilote à jour : voir [Pilote graphique](#pilote-graphique).
+2. Si cela se reproduit, activez le **Mode développeur** dans Windows. **Ouvrir les paramètres de Windows**, dans la même fenêtre, ouvre la bonne page ; à la main, cherchez « développeur » dans les Paramètres de Windows.
+3. Relancez le jeu.
+
+Cela aide parce que le moteur demande à Windows de suspendre ce travail tant que le monde du jeu est à l'écran, et que Windows ne l'accorde qu'en Mode développeur. Sans lui, `engine.log` dit « the device refuses its hold (0x887a002d …) ».
+
+> [!NOTE]
+> Coroq n'active jamais ce mode : c'est vous qui choisissez. Il peut coûter quelques images par seconde, car le pilote n'améliore plus ses shaders pendant le jeu. Windows prévient aussi que ce mode permet d'installer des applications de toute provenance : s'il ne change rien chez vous, désactivez-le sur la même page.
 
 ## « Le jeu s'est figé, puis s'est arrêté de lui-même »
 
@@ -36,7 +49,7 @@ Des points orange vifs apparaissent autour des lumières la nuit. Une cause conn
 | 8 à 12 Go | partage : le budget de la carte est sous 12 Go (sous 10 Go avec FSR Ray Regeneration) | si des points apparaissent : F10 › Graphismes › Mémoire › Mémoire partagée des surfaces › **Désactivée** |
 | 16 Go ou plus | ne partage pas | laissez **Auto** |
 
-- Le réglage s'applique au prochain démarrage du jeu.
+- Le paramètre s'applique au prochain démarrage du jeu.
 - **Désactivée** prend plus de mémoire vidéo : surveillez la ligne VRAM du panneau de performances (F9).
 - Le lanceur a la même ligne : page du jeu › **Paramètres du jeu** › **Graphismes** › **Mémoire**.
 - Forcée sur **Activée** avec une carte de 16 Go ou plus, le lanceur avertit en ambre : « Avec 16 Go ou plus, “Activée” peut laisser des points orange la nuit : Auto suffit. »
@@ -47,13 +60,13 @@ Des points orange vifs apparaissent autour des lumières la nuit. Une cause conn
 Textures en retard, saccades et images de plus de 100 ms, avec la ligne VRAM de F9 proche de la taille de la carte. Le plus souvent sur les cartes de 8 Go.
 
 - Sous 12 Go de mémoire vidéo, le lanceur conseille le profil Series S. Sur une carte de 8 Go, il tient le détail des textures entier : 5,6 à 6,2 Go mesurés, 6,5 Go au pic. Voir [Console et mémoire de streaming](recommendations.fr.md#console-et-mémoire-de-streaming).
-- **Détail des textures** (F10 › Réglages rapides, ou Graphismes) : un ou deux niveaux en moins libèrent de la mémoire vidéo tout de suite.
+- **Détail des textures** (F10 › Paramètres rapides, ou Graphismes) : un ou deux niveaux en moins libèrent de la mémoire vidéo tout de suite.
 - **Mémoire de streaming** (Paramètres du jeu › Graphismes › Mémoire) : à baisser si la carte se remplit ; elle s'applique au prochain lancement. En Series S, elle ne descend jamais sous 3 500 Mo.
 - **Mémoire de la carte**, à côté : à baisser pour une carte partagée avec d'autres programmes.
 - Sans Resizable BAR, la recommandation du lanceur baisse d'un cran le budget de streaming et le détail des textures : activez-le dans le BIOS (la vérification du PC dit comment).
 - Laissez **Mémoire partagée des surfaces** sur **Auto**, sauf si des points orange apparaissent.
 
-Les valeurs que le lanceur choisit pour chaque carte : [Réglages conseillés](recommendations.fr.md).
+Les valeurs que le lanceur choisit pour chaque carte : [Paramètres conseillés](recommendations.fr.md).
 
 ## Les PC de 16 Go de mémoire
 
@@ -69,9 +82,9 @@ Avant **Jouer**, la même vérification affiche « Pas assez de mémoire pour ce
 ## Pilote graphique
 
 - **Pilote graphique**, dans la vérification du PC, donne la version et sa date. Un pilote NVIDIA s'affiche comme NVIDIA le publie (621.14, pas le 32.0.16.2114 de Windows). Un pilote de plus d'un an reçoit « Ce pilote date de … » : installez le dernier pilote du fabricant de la carte.
-- Après une mise à jour du pilote, le lanceur affiche **Pilote graphique mis à jour** : « Les shaders préparés pour le pilote précédent ne servent plus. » Préparez-les de nouveau depuis la page du jeu.
+- Après une mise à jour du pilote, le lanceur affiche **Pilote graphique mis à jour** : les shaders préparés pour le pilote précédent ne servent plus. Il les prépare de nouveau en arrière-plan, ou dit combien de jeux sont à préparer, avec **Préparer**.
 - Sur une carte NVIDIA, le profil de Coroq est vérifié avant chaque partie et réappliqué s'il manque ou a changé. Si le moteur est rangé dans un autre profil NVIDIA, le lanceur demande **Remettre le moteur dans le profil de Coroq ?**
-- **Réparer** (Paramètres › Ce PC › **Réparer les réglages NVIDIA**) réapplique le profil, met de côté les caches du pilote trop gros ou périmés, et propose de retirer les restes d'anciennes installations. Les sauvegardes ne sont jamais touchées.
+- **Réparer** (Paramètres › Ce PC › **Réparer les paramètres NVIDIA**) réapplique le profil, met de côté les caches du pilote trop gros ou périmés, et propose de retirer les restes d'anciennes installations. Les sauvegardes ne sont jamais touchées.
 - **Cache du pilote NVIDIA** › **Vider…** (Paramètres › Shaders et stockage, cartes NVIDIA) supprime le cache du pilote pour le moteur ; le pilote en refait un au prochain lancement du jeu, qui prend plus longtemps.
 
 Le profil en détail : [Profil NVIDIA](nvidia-profile.fr.md).
@@ -83,7 +96,7 @@ Le moteur a vérifié le PC avant de démarrer le jeu et s'est arrêté (code de
 | Cause | Que faire |
 | --- | --- |
 | Windows antérieur à la build 19044 | le moteur ne démarre pas, ni pour jouer ni pour préparer les shaders : « Windows 10 21H2 (build 19044) ou plus récent requis ». Installez la dernière mise à jour de fonctionnalités avec Windows Update : Windows 10 21H2/22H2, LTSC 2021, ou Windows 11 |
-| « GPU incompatible. Fonctionnalités manquantes : … » | la carte n'a pas Direct3D 12 avec Shader Model 6.6, les barrières avancées, les mesh shaders ou Resource Binding Tier 3 : il faut une NVIDIA RTX série 20, une AMD Radeon RX série 6000, une Intel Arc ou plus récente. Mettez à jour le pilote graphique, puis regardez de nouveau Paramètres › Ce PC. Aucune mise à jour n'aide quand le launcher dit qu'aucun pilote n'ajoute ces fonctions : une AMD Radeon d'avant les RX 5000 (RX 400, RX 500, Vega) ou une puce graphique Intel d'avant Arc |
+| Carte graphique trop ancienne : « Fonctionnalités manquantes : … » | la carte n'a pas Direct3D 12 avec Shader Model 6.6, les mesh shaders ou Resource Binding Tier 3 : il faut une NVIDIA RTX série 20, une AMD Radeon RX série 6000, une Intel Arc ou plus récente. Mettez à jour le pilote graphique, puis regardez de nouveau Paramètres › Ce PC |
 
 ## La préparation des shaders s'arrête
 
@@ -96,7 +109,7 @@ Préparez-les de nouveau : le travail fini est conservé. Si cela recommence, v�
 
 Un antivirus, un disque plein ou une copie interrompue peuvent laisser Coroq sans l'un de ses fichiers. Le lanceur le dit à son ouverture et sur la page du jeu, et propose **Réparer**.
 
-- **Réparer** télécharge de nouveau la même version, la compare à son SHA-256 publié, puis ne remplace que les fichiers absents ou modifiés. Jeux, sauvegardes et réglages restent. Rien n'est remplacé pendant une partie.
+- **Réparer** télécharge de nouveau la même version, la compare à son SHA-256 publié, puis ne remplace que les fichiers absents ou modifiés. Jeux, sauvegardes et paramètres restent. Rien n'est remplacé pendant une partie.
 - Quand l'un des fichiers du lanceur lui-même a été remplacé, il propose de redémarrer.
 - Si le serveur ne répond pas, ou ne propose plus cette version, téléchargez Coroq Setup sur le site de Coroq et relancez l'installation. Pour une copie portable, extrayez de nouveau le paquet dans son dossier.
 - Si le même fichier disparaît encore, votre antivirus le retire : restaurez-le et autorisez-y Coroq (Sécurité Windows › Historique de protection).

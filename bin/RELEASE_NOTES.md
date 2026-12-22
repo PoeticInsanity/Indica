@@ -1,3 +1,79 @@
+# Coroq 1.3.1
+
+Stable channel · 22 December 2026
+
+## New
+
+- Texture sharpness, a new setting in F10 and in the launcher, applies while you play: Sharp, Soft for less shimmering on fine patterns, or Off.
+- Full-resolution reflections, with ray tracing and Series X as the console: sharper, at a lower frame rate. They are off by default, and apply the next time the game starts.
+- From the next version on, an update usually downloads only the files that changed. From 1.2.9 to 1.3.0, that would have been 26 MB instead of 445.
+- F10 says which sound output plays when it is not the one you chose, and why.
+- After a crash in the NVIDIA driver with frame generation off, the launcher says what helps: updating the driver and, if it happens again, turning on Developer Mode in Windows. A button opens the right page.
+
+## Changed
+
+### Performance and memory
+- DLSS 5 (experimental, RTX 50 cards) loads in the background, during the loading screen when there is room for it. Before, the picture stopped for 0.1 to 0.3 seconds each time. With DLSS upscaling or DLSS frame generation, that still happens when you change the DLSS 5 working size while playing.
+- DLSS 5 on Auto keeps its other sizes ready when there is room, so going from one to another is immediate.
+- Nearly full graphics card: an emptied block of textures is reused, and objects that go to the PC's memory take small blocks. Making a large block held the game for 20 to 110 ms each time.
+- PCs with more than 24 GB of memory: when Windows runs short of it, the textures kept in reserve go first, so DLSS 5 pauses less often.
+- In dense streets, the processor has less to do for each picture: about 9% more frames per second downtown where it sets the pace.
+- While no controller other than Xbox's or PlayStation's is connected, the engine looks for one 62 times a second instead of 1,000.
+
+### Sound
+- When the output you chose refuses the game's sound, the game asks again by itself and goes back to it once it accepts.
+
+### Launcher, F10 and controls
+- When DLSS, FSR, XeSS or frame generation is not available, F10 and the launcher say why in your language.
+- What the frame rate limit counts, displayed or rendered frames, is chosen right under the limit again, in the quick settings too. It only showed in Graphics, with frame generation on.
+- The frame generator and automatic generation can be chosen again before generation is turned on. With ray tracing off, Ray Reconstruction stays in the list, locked, with the reason.
+- In French, one word for one thing in the launcher, F10 and the guides. In every language, units, dates and keys are written the usual way.
+- In a small window or at a large display scale, the launcher shows whole words, and the list of settings has more room.
+- In the launcher, pages, tabs and settings glide into one another. On a game's page, its picture, its cover and the Play button follow.
+- Key files accept MB4, MB5 and Bksp for Mouse4, Mouse5 and Backspace.
+
+## Fixed
+
+### Crashes and content
+- The game could fail to start when shaders were left to prepare, with Load the shaders at game start on: the preparation window stopped the launch.
+- The game could close when it looked for the ground under a character, for example during a teleport.
+- The game could close when it changed content while part of its navigation data was still in use.
+- After a change of game mode, content loaded again could lack some of its files.
+- Some crashes left a report of a few lines only, which said little about their cause. They now leave a full one.
+- A save made while the game was closing, or held for long by an antivirus, could be left unfinished. The game now waits for it longer before it ends.
+- An old save folder put back beside the save in use was deleted at the next start. It is now kept aside, whole.
+
+### Picture and video memory
+- A texture refused when memory ran short stayed black or blurry until the game loaded it again. The engine now asks for it again once there is room.
+- With DLSS Ray Reconstruction, reflections on water could shimmer at night.
+- With DLSS Ray Reconstruction, many pictures went without the distance of what the reflections show. They now have it too.
+- With DLSS 5 on, Restart the game in F10 brought it back without DLSS 5.
+- On a card without enough memory for it, DLSS 5 was loaded and removed again and again, with a hitch each time. It now comes back only once there is room for it to stay.
+- On a card with 10 GB or less, the city could drop to 1 or 2 frames per second when Windows was almost out of memory. What does not fit on the card now still goes to the PC's memory.
+- Windows can report a video memory budget of zero for a moment. The game then took the card for full.
+- Screens wider than 16:9: the choices that open beside an object, such as a fridge or a shop counter, could be out of place or cut off.
+- The Texture level bias setting is gone: it changed nothing in the game.
+
+### Sound
+- Going through the sound outputs in F10 with the arrows left the sound on the first of them.
+- In Chinese, the name of a sound output could show a question mark in place of a character.
+
+### Controls
+- The camera could stop following the mouse, until the game was restarted, after an overlay opened and closed in less than a second.
+- The mouse movement made during a short hitch was lost, and the view did not turn. For hitches of up to a quarter of a second, it now turns as soon as the picture resumes.
+- Held all the way down, L2 and R2 of a DualSense or a DualShock 4 could stop just short of the full value.
+- With the arrows, the internal resolution got stuck at 77%: at that value, its row went away from under the cursor.
+
+### Launcher, reports and F9
+- The simple view of F9 went on showing a memory alert closed with F11.
+- When an antivirus held or removed an update, the launcher said that it was not a Coroq package. It now says what happened.
+- The launcher could say that Coroq's NVIDIA profile was missing or changed, and ask for administrator rights, when nothing was wrong with it.
+- Reports could keep an IPv6 address, in whole or in part. Every form of these addresses is now masked.
+- Behind a maximized launcher, a Windows taskbar that hides itself no longer came up.
+- In the launcher, an outline appeared around whatever you clicked, and was cut at the top in the side bar. It now shows only with the keyboard or a controller, and in full.
+
+---
+
 # Coroq 1.3.0
 
 Stable channel · 22 December 2026
@@ -84,7 +160,6 @@ Stable channel · 22 December 2026
 
 ### Picture
 - Clothes, signs, tires and roads were blurrier than the game intends, above all with DLSS, FSR or XeSS. They are sharp again.
-- Shadows of headlights and lamps: the offset that keeps them from rippling over surfaces was far too small.
 - A frame could be drawn from data two or three frames old, shadows included.
 - Windows of buildings, even near ones, and distant lamps could all light up in the same white at dusk and at night. Each window now has its own color, and some stay dark.
 - A calculation error could make bright and dark specks flash on roads under headlights and street lamps.

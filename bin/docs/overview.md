@@ -18,7 +18,7 @@ To start the launcher with Windows, add `--minimized` (the window starts minimiz
 
 ## Updates and privacy
 
-- **Updates.** Settings › **Updates** says where your version stands, with one button for the next step. A new version is downloaded by itself and installed when you restart the launcher; **New versions** can also be set to **Only tell me** or **Do not check**. Each file is first checked against its published SHA-256.
+- **Updates.** Settings › **Updates** says where your version stands, with one button for the next step. A new version is downloaded by itself and installed when you restart the launcher; **New versions** can also be set to **Only tell me** or **Do not check**. Usually only the files that changed are downloaded, and each one is first checked against its published SHA-256.
 - **Channel.** **Stable** has finished versions only, **Beta** comes earlier, with changes still being tried, **Test builds** has everything first, including what breaks.
 - **Go back.** The version before an update stays on this PC: **Go back to …** takes it back, with nothing to download. Your saves, settings and prepared shaders stay.
 - **What is sent.** Nothing, except your activity on Discord while its switch in Settings › **Privacy** is on. The launcher goes online only for its updates and to repair its own files.
@@ -44,7 +44,7 @@ To start the launcher with Windows, add `--minimized` (the window starts minimiz
 - **Your own game.** The Xbox Series version of a game you own, in a folder of this PC.
 - **Windows.** Windows 10 21H2 (build 19044) or later; Windows 11 is recommended.
 - **Graphics card.** Direct3D 12 with Shader Model 6.6 and mesh shaders: NVIDIA GeForce RTX 20 series, AMD Radeon RX 6000 series, Intel Arc, or newer. 8 GB of video memory or more is recommended.
-- **Memory and processor.** 16 GB of RAM and 6 cores or more are recommended. A game asks for about 34 GB, RAM and page file together: leave the page file managed by Windows.
+- **Memory and processor.** 16 GB of RAM and 6 cores or more are recommended. A game asks for about 34 GB, RAM and paging file together: leave the paging file managed by Windows.
 
 The launcher checks all of this on its first start, then in Settings › This PC, and says what is missing.
 

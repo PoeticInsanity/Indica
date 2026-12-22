@@ -76,6 +76,7 @@ Keys written `group.name` are inside the object `group` (`display`, `audio`). A 
 | `rt_off_light` | Fallback lighting without RT | `uniform`, `off` | `uniform` | Next launch |
 | `texture_detail` | Texture detail | `0`, `1`, `2` | `0` | Live |
 | `anisotropic_filtering` | Anisotropic filtering | `auto`, `2`, `4`, `8`, `16` | `auto` | Live |
+| `texture_sharpness` | Texture sharpness | `off`, `soft`, `sharp` | `sharp` | Live |
 | `draw_distance` | Draw distance | `50`, `60`, `70`, `80`, `90`, `100`, `125`, `150`, `175`, `200` or `null` | `100` | Live |
 | `crowd_density` | Crowd density | `20`, `30`, `40`, `50`, `60`, `70`, `80`, `90`, `100` or `null` | `100` | Live |
 | `traffic_density` | Traffic density | `20`, `30`, `40`, `50`, `60`, `70`, `80`, `90`, `100` or `null` | `100` | Live |
@@ -106,6 +107,7 @@ Keys written `group.name` are inside the object `group` (`display`, `audio`). A 
 | `rt_hold_frames` | Hold after loading | `auto`, `off` | `auto` | Next launch |
 | `rt_tuning` | RT denoiser tuning | `off`, `auto`, `crisp`, `max`, `raw` | `off` | Next launch |
 | `gi_ultra` | Ultra global illumination | `off`, `on` | `off` | Next launch |
+| `full_reflections` | Full-resolution reflections | `off`, `on` | `off` | Next launch |
 | `rr_reflections` | RR reflection denoisers | `title`, `strip`, `raw` | `title` | Next launch |
 | `rr_model` | Ray Reconstruction model | `auto`, `d`, `e`, `f`, `default` | `auto` | Next launch |
 | `rt_compact_prebuilt` | Compact prebuilt structures | `auto`, `on`, `off` | `auto` | Next launch |
@@ -117,7 +119,7 @@ Keys written `group.name` are inside the object `group` (`display`, `audio`). A 
 | `background_frame_cap` | Frame limit in the background | `0`, `30`, `60` | `0` | Live |
 | `frame_rate_vrr` | Limit for variable refresh | `true`, `false` | `false` | Live |
 | `frame_latency` | Frame queue limit | `off`, `1`, `2` | `off` | Next launch |
-| `vram_limit_mb` | Video memory limit (GB) | 2048 – 2147483647 | `0` | Next launch |
+| `vram_limit_mb` | VRAM limit | 2048 – 2147483647 | `0` | Next launch |
 | `alias_share` | Shared surface memory | `auto`, `on`, `off` | `auto` | Next launch |
 | `texture_budget` | Texture budget | `game`, `reduced`, `auto` | `game` | Next launch |
 | `zlib_cache_mb` | Decoded data cache | `auto`, `off`, `256`, `512`, `1024` | `auto` | Next launch |
