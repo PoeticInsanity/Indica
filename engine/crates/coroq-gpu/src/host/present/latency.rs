@@ -200,6 +200,7 @@ impl SwapChain {
         let start = Instant::now();
         let outcome = waiter.wait();
         let us = start.elapsed().as_micros() as u64;
+        crate::overlay::perf::tick_held(us);
         let mut ahead = super::presents_ahead();
         let stats = &mut ahead.get_or_insert_with(Default::default).latency;
         stats.record_wait(us, outcome);

@@ -628,6 +628,7 @@ pub(crate) extern "system" fn wait(
     }
     let wait_us = blocked.as_micros() as u64;
     crate::diag::frame_waits::slept(wait_us);
+    crate::overlay::perf::held(wait_us);
     crate::presentation::reflex::note_paced(plan.cap_wait_us(blocked, late));
     #[cfg(feature = "diagnostics")]
     {

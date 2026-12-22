@@ -489,12 +489,14 @@ static PRESENT_US: AtomicU64 = AtomicU64::new(0);
 static PACED_US: AtomicU64 = AtomicU64::new(0);
 
 pub(crate) fn note_gpu_wait(us: u64) {
+    crate::overlay::perf::held(us);
     if us > 0 {
         GPU_WAIT_US.fetch_add(us, Relaxed);
     }
 }
 
 pub(crate) fn note_present(us: u64) {
+    crate::overlay::perf::held(us);
     if us > 0 {
         PRESENT_US.fetch_add(us, Relaxed);
     }
@@ -612,6 +614,7 @@ fn begin_tick() {
     if let Some(api) = paths.driver {
         if sleeps {
             let slept = sleep_before_tick(api, frame);
+            crate::overlay::perf::tick_held(slept);
             SLEEP_COUNT.fetch_add(1, Relaxed);
             SLEEP_TOTAL_US.fetch_add(slept, Relaxed);
             SLEEP_MAX_US.fetch_max(slept, Relaxed);

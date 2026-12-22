@@ -232,6 +232,7 @@ pub fn before_input() {
         let start = Instant::now();
         let code = unsafe { cq_antilag_input(enabled) };
         let us = start.elapsed().as_micros() as u64;
+        crate::overlay::perf::tick_held(us);
         if enabled && code == 0 {
             UPDATES.fetch_add(1, Relaxed);
             DELAY_US.fetch_add(us, Relaxed);

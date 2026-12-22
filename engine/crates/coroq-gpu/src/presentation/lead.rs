@@ -82,8 +82,10 @@ pub fn at_tick() {
     while crate::host::finished() < target && began.elapsed() < MOST_WAIT {
         std::thread::sleep(Duration::from_micros(200));
     }
+    let us = began.elapsed().as_micros() as u64;
+    crate::overlay::perf::tick_held(us);
     WAITED.fetch_add(1, Relaxed);
-    WAITED_US.fetch_add(began.elapsed().as_micros() as u64, Relaxed);
+    WAITED_US.fetch_add(us, Relaxed);
 }
 
 pub(crate) fn line() {

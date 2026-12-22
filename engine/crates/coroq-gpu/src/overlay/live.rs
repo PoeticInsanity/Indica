@@ -32,11 +32,6 @@ fn file() -> Option<&'static PathBuf> {
     .as_ref()
 }
 
-#[inline]
-pub(crate) fn enabled() -> bool {
-    file().is_some()
-}
-
 pub(crate) fn second() {
     let Some(path) = file() else { return };
     if let Some(wake) = WAKE.get_or_init(|| start(path)) {

@@ -1,12 +1,13 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::cell::Cell;
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use crate::host::frame_time::Mean;
+use crate::host::frame_time::{Mean, Times, recent};
 
 use super::panel::pacing::HISTORY;
 
@@ -111,16 +112,132 @@ pub(crate) fn card_time() -> [Option<f32>; 2] {
     CARD.each_ref().map(|v| Some(f32::from_bits(v.load(Ordering::Relaxed))).filter(|v| v.is_finite()))
 }
 
+thread_local! {
+    static HELD_US: Cell<u64> = const { Cell::new(0) };
+}
+
+static TICK_HELD_US: AtomicU64 = AtomicU64::new(0);
+
+pub(crate) fn held(us: u64) {
+    HELD_US.with(|held| held.set(held.get().saturating_add(us)));
+}
+
+pub(crate) fn tick_held(us: u64) {
+    TICK_HELD_US.fetch_add(us, Ordering::Relaxed);
+}
+
+fn processor_ms(elapsed_ms: f32, frames: u32, held_us: [u64; 2]) -> f32 {
+    let held_ms = held_us[0].max(held_us[1]) as f32 / 1000.0;
+    ((elapsed_ms - held_ms) / frames.max(1) as f32).max(0.0)
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Timing {
+    pub fps: f32,
+    pub displayed: f32,
+    pub frame_ms: f32,
+    pub cpu_ms: Option<f32>,
+    pub gpu_ms: Option<f32>,
+    pub neural_ms: Option<f32>,
+    pub generation_ms: Option<f32>,
+}
+
+pub(crate) fn timing() -> Timing {
+    let card = recent::mean();
+    let part = |ms: fn(&Times<f32>) -> f32| card.as_ref().map(ms).filter(|&ms| ms > 0.0);
+    with_frames(|f| Timing {
+        fps: f.fps,
+        displayed: f.displayed,
+        frame_ms: f.frame_ms,
+        cpu_ms: f.cpu_ms,
+        gpu_ms: part(|card| card.load),
+        neural_ms: part(|card| card.neural),
+        generation_ms: part(|card| card.generation),
+    })
+    .unwrap_or_default()
+}
+
+const FIGURES: Duration = Duration::from_millis(500);
+const BREAK: Duration = Duration::from_secs(5);
+
+#[derive(Clone, Copy)]
+struct Count {
+    since: Instant,
+    frames: u32,
+    shown: u64,
+    held_us: [u64; 2],
+}
+
+impl Count {
+    fn from(now: Instant) -> Count {
+        Count {
+            since: now,
+            frames: 0,
+            shown: super::presents::shown(),
+            held_us: [TICK_HELD_US.load(Ordering::Relaxed), HELD_US.with(Cell::get)],
+        }
+    }
+}
+
 pub(crate) struct Frames {
-    toggles: u32,
     pub times: VecDeque<f32>,
     last: Option<Instant>,
     timed: Option<u64>,
-    window: (Instant, u32, u64),
+    count: Count,
     pub fps: f32,
     pub frame_ms: f32,
     pub displayed: f32,
+    cpu_ms: Option<f32>,
     pub revision: u64,
+}
+
+impl Frames {
+    fn new(now: Instant) -> Frames {
+        Frames {
+            times: VecDeque::with_capacity(HISTORY),
+            last: None,
+            timed: None,
+            count: Count::from(now),
+            fps: 0.0,
+            frame_ms: 0.0,
+            displayed: 0.0,
+            cpu_ms: None,
+            revision: 0,
+        }
+    }
+
+    fn step(&mut self, now: Instant) -> bool {
+        let Some(last) = self.last.replace(now) else { return false };
+        let elapsed = now.duration_since(last);
+        if elapsed >= BREAK {
+            self.times.clear();
+            self.count = Count::from(now);
+            return false;
+        }
+        if self.times.len() == HISTORY {
+            self.times.pop_front();
+        }
+        self.times.push_back(elapsed.as_secs_f32() * 1000.0);
+        self.count.frames += 1;
+        self.counted(now)
+    }
+
+    fn counted(&mut self, now: Instant) -> bool {
+        let (was, elapsed) = (self.count, now.duration_since(self.count.since));
+        if elapsed < FIGURES {
+            return false;
+        }
+        let next = Count::from(now);
+        let (seconds, ms) = (elapsed.as_secs_f32(), elapsed.as_secs_f32() * 1000.0);
+        let held_us = [0, 1].map(|k| next.held_us[k].saturating_sub(was.held_us[k]));
+        self.fps = was.frames as f32 / seconds;
+        self.frame_ms = ms / was.frames as f32;
+        self.displayed = next.shown.saturating_sub(was.shown) as f32 / seconds;
+        self.cpu_ms = Some(processor_ms(ms, was.frames, held_us));
+        self.count = next;
+        self.revision += 1;
+        true
+    }
 }
 
 static FRAMES: Mutex<Option<Frames>> = Mutex::new(None);
@@ -131,36 +248,22 @@ fn lock() -> MutexGuard<'static, Option<Frames>> {
 
 #[cfg(any(feature = "menu-captures", feature = "overlay-shot"))]
 pub(in crate::overlay) fn capture_frames() {
-    *lock() = Some(Frames {
-        toggles: 0,
-        times: (0..160).map(|i| 16.0 + (i % 5) as f32 * 0.3).collect(),
-        last: None,
-        timed: None,
-        window: (Instant::now(), 0, 0),
-        fps: 60.0,
-        frame_ms: 16.67,
-        displayed: 60.0,
-        revision: 1,
-    });
+    let mut frames = Frames::new(Instant::now());
+    frames.times = (0..160).map(|i| 16.0 + (i % 5) as f32 * 0.3).collect();
+    (frames.fps, frames.frame_ms, frames.displayed, frames.revision) = (60.0, 16.67, 60.0, 1);
+    *lock() = Some(frames);
     second(5.2, 0.0, 70.0);
-    let times = crate::host::frame_time::Times { busy: 10.4, span: 12.0, ..Default::default() };
+    let times = Times { busy: 10.4, span: 12.0, ..Times::default() };
     card(Some(Mean { times, unsent: None }));
 }
 
 #[cfg(test)]
 pub(crate) fn frames_for_tests(times: &[f32]) {
     let now = Instant::now();
-    *lock() = Some(Frames {
-        toggles: 1,
-        times: times.iter().copied().collect(),
-        last: Some(now),
-        timed: None,
-        window: (now, 0, 0),
-        fps: 0.0,
-        frame_ms: 0.0,
-        displayed: 0.0,
-        revision: 1,
-    });
+    let mut frames = Frames::new(now);
+    frames.times = times.iter().copied().collect();
+    frames.last = Some(now);
+    *lock() = Some(frames);
 }
 
 pub(crate) fn with_frames<R>(f: impl FnOnce(&Frames) -> R) -> Option<R> {
@@ -180,64 +283,16 @@ pub(crate) fn window(out: &mut Vec<f32>) -> Option<(Instant, Option<u64>)> {
     }
 }
 
-fn interval_count(previous: Option<Instant>, unified: bool) -> u32 {
-    u32::from(previous.is_some() || !unified)
-}
-
-#[test]
-fn overlay_metrics_count_complete_intervals_after_opening() {
-    assert_eq!(interval_count(None, true), 0);
-    assert_eq!(interval_count(Some(Instant::now()), true), 1);
-    assert_eq!(interval_count(None, false), 1);
-}
-
 pub(crate) fn frame(timed: Option<u64>) {
     super::presents::title_frame();
     super::limiter::tick();
     super::advisor::frame();
-    let mut held = lock();
-    let t = TOGGLES.load(Ordering::Acquire);
-    let shown = shows(t);
     let now = Instant::now();
-    let f = held.get_or_insert_with(|| Frames {
-        toggles: t,
-        times: VecDeque::with_capacity(HISTORY),
-        last: None,
-        timed: None,
-        window: (now, 0, super::presents::shown()),
-        fps: 0.0,
-        frame_ms: 0.0,
-        displayed: 0.0,
-        revision: 0,
-    });
-    if f.toggles != t {
-        f.toggles = t;
-        f.times.clear();
-        f.last = None;
-        f.window = (now, 0, super::presents::shown());
-        (f.fps, f.frame_ms, f.displayed) = (0.0, 0.0, 0.0);
-        f.revision += 1;
-    }
+    let mut held = lock();
+    let f = held.get_or_insert_with(|| Frames::new(now));
     f.timed = timed;
-    let previous = f.last.replace(now);
-    if let Some(last) = previous {
-        if f.times.len() == HISTORY {
-            f.times.pop_front();
-        }
-        f.times.push_back(now.duration_since(last).as_secs_f32() * 1000.0);
-    }
-    let (since, frames, presents_then) = &mut f.window;
-    *frames += interval_count(previous, unified_metrics());
-    let elapsed = now.duration_since(*since);
-    if elapsed >= Duration::from_millis(500) {
-        let presents_now = super::presents::shown();
-        f.fps = *frames as f32 / elapsed.as_secs_f32();
-        f.frame_ms = elapsed.as_secs_f32() * 1000.0 / *frames as f32;
-        f.displayed = presents_now.saturating_sub(*presents_then) as f32 / elapsed.as_secs_f32();
-        (*since, *frames, *presents_then) = (now, 0, presents_now);
-        f.revision += 1;
-    }
-    if !shown {
+    f.step(now);
+    if !visible() {
         return;
     }
     if !super::corner_shown() {
@@ -255,4 +310,48 @@ pub fn set_translator(f: fn(&str) -> String) {
 
 pub(crate) fn translated(key: &str) -> String {
     TRANSLATE.get().map_or_else(|| key.to_owned(), |f| f(key))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_processor_time_is_the_frame_without_the_longest_wait() {
+        assert_eq!(processor_ms(500.0, 20, [0, 0]), 25.0);
+        assert_eq!(processor_ms(500.0, 20, [300_000, 100_000]), 10.0);
+        assert_eq!(processor_ms(500.0, 20, [0, 200_000]), 15.0);
+        assert_eq!(processor_ms(500.0, 20, [900_000, 0]), 0.0);
+    }
+
+    #[test]
+    fn figures_count_whole_intervals_every_half_second() {
+        let start = Instant::now();
+        let at = |ms: u64| start + Duration::from_millis(ms);
+        let mut f = Frames::new(start);
+        assert!((0..20).all(|k| !f.step(at(k * 25))));
+        assert!(f.step(at(500)));
+        assert!((f.fps - 40.0).abs() < 0.01 && (f.frame_ms - 25.0).abs() < 0.01);
+        assert!((f.cpu_ms.unwrap() - 25.0).abs() < 0.01);
+        assert!(!f.step(at(900)));
+        assert!(f.step(at(1000)));
+        assert!((f.fps - 4.0).abs() < 0.01);
+        assert_eq!(f.times.len(), 22);
+    }
+
+    #[test]
+    fn a_game_left_aside_does_not_leave_a_frame_of_a_minute() {
+        let start = Instant::now();
+        let at = |ms: u64| start + Duration::from_millis(ms);
+        let mut f = Frames::new(start);
+        for k in 0..=20 {
+            f.step(at(k * 25));
+        }
+        assert!(!f.step(at(60_500)));
+        assert!(f.times.is_empty() && f.fps > 0.0);
+        assert!(!f.step(at(60_525)));
+        assert_eq!(f.times.len(), 1);
+        f.step(at(63_525));
+        assert_eq!(f.times.back().copied(), Some(3000.0));
+    }
 }
