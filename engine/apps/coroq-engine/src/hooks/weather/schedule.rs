@@ -1,12 +1,5 @@
-// Copyright (C) 2026 the Coroq contributors.
+// Copyright (C) 2026 the Coroq contributors and the authors listed for this file in NOTICE.
 // SPDX-License-Identifier: GPL-3.0-or-later
-
-//! Ported from the community fix by sov87
-//! (<https://github.com/sov87/larp-weather-fix>, commit 4a675df,
-//! GPL-3.0-or-later), whose own patch targets `larp-dilih` `rel/1.2.2`, with
-//! the scripted-weather, mission/preset and weather-mutex follow-ups of
-//! larp-more-better v0.7.0 (GPL-3.0-or-later); the
-//! hooks here are rebased onto this tree's build table.
 
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};

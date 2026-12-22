@@ -1,6 +1,5 @@
-// Copyright (C) 2026 the Coroq contributors.
+// Copyright (C) 2026 the Coroq contributors and the authors listed for this file in NOTICE.
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Adapted from NEAT v0.2.0 (clemthohere/NEAT-Xbox-compatibility-layer), GPL-3.0-or-later.
 
 use std::sync::atomic::{
     AtomicBool, AtomicU8, AtomicU32, AtomicU64,

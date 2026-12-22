@@ -1,6 +1,5 @@
-//! Adapted from @kGierek's rebase (#2326, originally #1652) of Enlil's
-//! rain fix (GPL-3.0-or-later), based on KetcappDev's Larp Universal Rain Fix
-//! (MIT, <https://github.com/KetcappDev/Larp-Universal-Rain-Fix>).
+// Copyright (C) 2026 the Coroq contributors and the authors listed for this file in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};

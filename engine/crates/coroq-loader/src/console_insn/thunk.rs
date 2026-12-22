@@ -1,4 +1,5 @@
-// Adapted from VODKA v0.8.0 / larp-more-better v0.7.0, GPL-3.0-or-later
+// Copyright (C) 2026 the Coroq contributors and the authors listed for this file in NOTICE.
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::sync::atomic::{
     AtomicBool, AtomicU64,

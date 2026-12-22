@@ -1,4 +1,4 @@
-// Copyright (C) 2026 the OceanBay contributors.
+// Copyright (C) 2026 the Coroq contributors and the authors listed for this file in NOTICE.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use super::*;

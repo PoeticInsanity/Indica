@@ -1,6 +1,5 @@
-// Copyright (C) 2026 the OceanBay contributors.
+// Copyright (C) 2026 the Coroq contributors and the authors listed for this file in NOTICE.
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Audio-thread priority retention adapted from Mandy 2.1.0 (GPL-3.0-or-later).
 
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::sync::{Mutex, OnceLock};

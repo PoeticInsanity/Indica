@@ -290,6 +290,31 @@ distributed under GPL-3.0, and so is any build that holds them.
                                   MIT; Copyright (c) 2026 DriveLab contributors (through VODKA)
   larpers                         https://github.com/LaVolpeDiPippo/larpers
                                   GPL-3.0-or-later; LaVolpeDiPippo and contributors
+  larp-weather-fix                https://github.com/sov87/larp-weather-fix
+                                  GPL-3.0-or-later; sov87 and contributors
+
+
+Files adapted from these projects
+=================================
+
+The files below hold code adapted from one project in particular; their own
+header points here.
+
+  engine/apps/coroq-engine/src/hooks/rain.rs
+      the rain fix of Enlil as rebased by kGierek (GPL-3.0-or-later), based on
+      Larp-Universal-Rain-Fix by KetcappDev (MIT, see licenses/)
+  engine/apps/coroq-engine/src/hooks/weather/schedule.rs
+      larp-weather-fix by sov87, commit 4a675df (GPL-3.0-or-later), with the later
+      changes of larp-more-better v0.7.0 (GPL-3.0-or-later)
+  engine/crates/coroq-gpu/src/presentation/upscale/raw_shadows.rs
+      NEAT-Xbox-compatibility-layer v0.2.0 by clemthohere (GPL-3.0-or-later)
+  engine/crates/coroq-hle/src/modules/media/title_priority.rs
+  engine/crates/coroq-hle/src/modules/media/title_priority_tests.rs
+      Copyright (C) 2026 the OceanBay contributors (GPL-3.0-or-later); the way the
+      priority of the audio threads is kept comes from Mandy 2.1.0 (GPL-3.0-or-later)
+  engine/crates/coroq-loader/src/console_insn/thunk.rs
+      VODKA v0.8.0 and larp-more-better v0.7.0 (GPL-3.0-or-later)
+
 
 Inspired by
 ===========
@@ -306,7 +331,6 @@ code from them remains in Coroq.
   xemu                            https://github.com/xemu-project/xemu
   Xenia Canary                    https://github.com/xenia-canary/xenia-canary
   AnyXboxX                        https://github.com/LooperSalty/AnyXboxX
-  larp-weather-fix                https://github.com/sov87/larp-weather-fix
   rrdna3                          https://github.com/realdody/rrdna3
   vodka-reflex2-framewarp         https://github.com/tomk134/vodka-reflex2-framewarp-public
   Emberoq                         private fork, no public address
