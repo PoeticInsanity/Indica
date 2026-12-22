@@ -5,7 +5,7 @@ use coroq_game::hooks::{GuestFunction, GuestSettingsManager};
 use coroq_game::settings::PLAYER_OPTIONS;
 use coroq_gpu::overlay::menu::Kind;
 
-use super::super::Opt;
+use super::super::{Opt, switches::SWITCHES};
 use super::model::{Look, choices::stored};
 use super::placement::{items_of, table};
 use super::*;
@@ -322,6 +322,14 @@ fn off_comes_first_wherever_it_is_a_choice() {
         places.sort_unstable();
         assert!(places.iter().copied().eq(0..choices.names.len()), "{}", model::label(&s, item));
     }
+}
+
+#[test]
+fn a_row_stored_with_off_first_keeps_the_order_of_the_contract() {
+    let order = |item| [0, 1, 2].map(|k| stored(item, k));
+    let haptics = SWITCHES.iter().position(|switch| switch.key == "ps5_feel").unwrap();
+    assert_eq!(order(Item::Switch(haptics as u8)), [0, 1, 2]);
+    assert_eq!(order(Item::Hdr), [2, 1, 0]);
 }
 
 #[test]

@@ -424,8 +424,11 @@ fn words_of(item: Item) -> Vec<&'static str> {
 }
 
 fn off_first(words: &[&str]) -> Vec<usize> {
-    let plain = words.len() == 3 && ["off", "on", "auto"].iter().all(|word| words.contains(word));
     let mut order: Vec<usize> = (0..words.len()).collect();
+    if words.first() == Some(&"off") {
+        return order;
+    }
+    let plain = words.len() == 3 && ["off", "on", "auto"].iter().all(|word| words.contains(word));
     order.sort_by_key(|&k| match words[k] {
         "off" => 0,
         "auto" if plain => 2,

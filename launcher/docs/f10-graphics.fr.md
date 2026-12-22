@@ -75,7 +75,7 @@ Ce volet porte la mention **Pour l'assistance** : ne touchez à ses trois premi�
 | **Modèle DLSS** | Affiché avec DLSS. Par défaut : K sur RTX 20 et 30 ; sur RTX 40 et 50, K en DLAA, Qualité et Équilibré, M en Performance, L en Ultra performance. Recommandé : cette table sur toutes les cartes. | Par défaut, Recommandé, J, K, L, M | Par défaut | prochain lancement |
 | **Version de FSR** | Affichée avec FSR. Auto : FSR 4 sur les Radeon RX 9000, FSR 3.1 sur les autres cartes. | Auto, FSR 4, FSR 3.1 | Auto | prochain lancement |
 | **Taille de rendu sur une grille de 16 pixels** | Arrondit la taille dessinée à des blocs entiers de 16 pixels. Désactivé garde la taille exacte. | Désactivé, Activé | Activé | prochain lancement |
-| **DLSS 5** | Expérimental, RTX 50. Rendu neuronal sur l'image finale, avant la génération d'images. Auto réduit sa taille de travail quand la carte ne suit plus, jamais sous 50 %. Demande le fichier DLSS 5 signé par NVIDIA. | Désactivé, Activé, Auto | Désactivé | tout de suite |
+| **DLSS 5** | Expérimental, RTX 50. Rendu neuronal sur l'image finale, avant la génération d'images. Auto réduit sa taille de travail quand la carte ne suit plus, jamais sous 50 %. Demande le fichier DLSS 5 signé par NVIDIA. | Désactivé, Auto, Activé | Désactivé | tout de suite |
 
 Tant que **DLSS 5** est sur Auto ou Activé, ses propres lignes suivent :
 
