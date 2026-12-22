@@ -178,7 +178,7 @@ internal sealed partial class Shell {
                 need(SearchMatches("lb rb",shell.SearchTexts(label,null,null)),code + ": found by its keywords");
                 if (code != "fr") continue;
                 need(SearchMatches("helicoptere lacet",shell.SearchTexts(label,null,null)),"fr: found by its French keywords");
-                option().IsChecked = true;
+                var bumpers = option(); bumpers.IsChecked = true; bumpers.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 need(GameMenu.ReadBumperYaw(shell.demoMouse),"fr: the bumpers' yaw asked");
                 build();
                 need(option().IsChecked == true,"fr: its choice shown");
