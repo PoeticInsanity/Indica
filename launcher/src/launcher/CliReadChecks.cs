@@ -128,11 +128,32 @@ internal sealed partial class Shell {
             g.shaders = "ready";
             code = command();
             need(taken().Count == 0 && code == Cli.Ok,"a game ready on a cache already read: nothing to do (" + code + "): " + said);
+
+            string key = shell.CacheKey, build = shell.BuildId;
+            need(key == "cache-key-2" && build == "engine-b","the package's key: " + key + ", " + build);
+            Func<string,string,GameEntry> start = (cacheThen,buildThen) => {
+                g.shaders = "ready"; g.staleBy = null; g.shaderCache = cacheThen; g.shaderBuild = buildThen;
+                shell = new Shell(home,p,false);
+                return g;
+            };
+            foreach (string made in new[]{ build, "engine-a" }) {
+                need(start(key,made).shaders == "ready","the same key, made by " + made + ": still ready at the start");
+                code = command();
+                result = saidOf("result");
+                need(taken().Count == 0 && code == Cli.Ok && (result["status"] as string) == "done" && (result["shaders"] as string) == "ready" && saidOf("progress") == null && saidOf("reading") == null,
+                    "the same key, made by " + made + ": prepare does nothing (" + code + "): " + said);
+            }
+            foreach (string then in new[]{ "cache-key-1", null }) {
+                need(start(then,"engine-a").shaders == "needed" && g.staleBy == "engine","made under " + (then ?? "no key") + ": outdated at the start: " + g.shaders);
+                command();
+                seen = taken();
+                need(seen.SequenceEqual(compiled),"made under " + (then ?? "no key") + ": prepare works again: " + String.Join(", ",seen));
+            }
         } finally {
             Precompile.ReadProbe = null; Precompile.CheckProbe = null; Precompile.RunProbe = null; EnginePidsProbe = null;
             Console.SetOut(stdout); Cli.AsJson = json; Motion.Still = still;
         }
-        Console.WriteLine("cliPrepareReads: one condition for the window and the command; on a blank cache the shaders read before the precompile (said with its time and result), a game said ready read again; a failed reading code 1, a paused one code 5, nothing compiled; a cache already read, no reading");
+        Console.WriteLine("cliPrepareReads: one condition for the window and the command; on a blank cache the shaders read before the precompile (said with its time and result), a game said ready read again; a failed reading code 1, a paused one code 5, nothing compiled; a cache already read, no reading; under the package's same key nothing to do, under another one the work again");
     }
 }
 }
