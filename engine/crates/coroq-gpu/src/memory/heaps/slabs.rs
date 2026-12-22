@@ -275,15 +275,23 @@ impl<H: Clone> Slabs<H> {
                 .filter(|h| h.free_bytes >= bytes)
                 .filter_map(|h| h.candidate(bytes).map(|at| (h, at)))
                 .min_by_key(|(h, _)| h.free_bytes)?;
-            if h.take(offset, bytes) {
+            let reused = h.take(offset, bytes);
+            if reused {
                 counts.reused.fetch_add(1, Relaxed);
             }
             counts.live.fetch_add(bytes, Relaxed);
-            Some(Slot { slabs: self, producer, heap: h.heap.clone(), heap_id: h.id, offset, bytes })
+            Some((Slot { slabs: self, producer, heap: h.heap.clone(), heap_id: h.id, offset, bytes }, reused))
+        };
+        let zeroed = |(slot, reused): (Slot<H>, bool)| {
+            if !reused && let Some(zero) = self.zero {
+                zero(&slot.heap, slot.offset, slot.bytes);
+            }
+            slot
         };
         let mut pools = self.pools();
         if let Some(hit) = place(&mut pools.0[producer as usize]) {
-            return Some(hit);
+            drop(pools);
+            return Some(zeroed(hit));
         }
         if !may_grow(counts.live.load(Relaxed), counts.reserved.load(Relaxed), bytes, capacity) || !allow(capacity) {
             return None;
@@ -307,7 +315,7 @@ impl<H: Clone> Slabs<H> {
         if let Some(hit) = place(heaps) {
             drop(pools);
             drop(heap);
-            return Some(hit);
+            return Some(zeroed(hit));
         }
         counts.kept.fetch_add(made, Relaxed);
         book.published = true;
@@ -322,7 +330,9 @@ impl<H: Clone> Slabs<H> {
             empty_since: None,
             _book: book,
         });
-        place(heaps)
+        let hit = place(heaps);
+        drop(pools);
+        hit.map(zeroed)
     }
 
     fn retired(&self, slot: &Slot<H>) {
@@ -668,8 +678,12 @@ mod tests {
         heap.lock().unwrap().push((offset, bytes));
     }
 
+    fn noted(heap: &Zeroed) -> Vec<(u64, u64)> {
+        std::mem::take(&mut *heap.lock().unwrap())
+    }
+
     #[test]
-    fn a_range_zeroed_where_it_goes_back_is_placed_again_at_once() {
+    fn a_range_is_zeroed_once_when_first_placed_and_once_where_it_goes_back() {
         let slabs: &'static Slabs<Zeroed> = Box::leak(Box::new(Slabs::new(never, Some(note_zeroed))));
         let mut slots: Vec<_> = (0..4)
             .map(|i| {
@@ -679,14 +693,54 @@ mod tests {
             })
             .collect();
         let heap = slots[0].heap.clone();
+        assert_eq!(noted(&heap), [0, 1, 2, 3].map(|n| (n << 20, 1 << 20)), "a new heap may hold anything");
         drop(slots.remove(2));
-        assert_eq!(*heap.lock().unwrap(), [(2 << 20, 1 << 20)]);
+        assert_eq!(noted(&heap), [(2 << 20, 1 << 20)]);
         assert!(slabs.take_dirty(usize::MAX).is_empty(), "nothing waits for the card");
         let again = slabs.allocate(Producer::Uploaded, 64 << 10, PC_CAPACITY, |_| false, |_| None).unwrap();
         assert_eq!((again.offset, again.bytes), (2 << 20, 64 << 10));
+        assert!(noted(&heap).is_empty(), "it was zeroed as it went back");
         assert_eq!(slabs.line_counts(), [1, 0, 1, 1 << 20]);
         drop((slots, again));
         assert_eq!(slabs.stats(), [0, PC_CAPACITY, PC_CAPACITY], "one empty heap is kept for the next copies");
+    }
+
+    type Memory = Arc<Vec<AtomicU64>>;
+
+    fn words_of(memory: &Memory, offset: u64, bytes: u64) -> &[AtomicU64] {
+        &memory[offset as usize / 8..][..bytes as usize / 8]
+    }
+
+    fn wipe(memory: &Memory, offset: u64, bytes: u64) {
+        words_of(memory, offset, bytes).iter().for_each(|w| w.store(0, Relaxed));
+    }
+
+    #[test]
+    fn a_copy_starts_on_zeros_whatever_its_heap_or_the_copy_before_it_held() {
+        let slabs: &'static Slabs<Memory> = Box::leak(Box::new(Slabs::new(never, Some(wipe))));
+        let turns = |thread: u64| {
+            let mut held = std::collections::VecDeque::new();
+            for turn in 1..=600u64 {
+                let slot = slabs
+                    .allocate(Producer::Uploaded, 64 << 10, 512 << 10, |_| true, |cap| {
+                        let left = (0..cap / 8).map(|_| AtomicU64::new(u64::MAX)).collect();
+                        Some((Arc::new(left), cap))
+                    })
+                    .expect("a place");
+                let words = words_of(&slot.heap, slot.offset, slot.bytes);
+                assert!(words.iter().all(|w| w.load(Relaxed) == 0), "turn {turn} starts on what another left");
+                let mark = thread << 32 | turn;
+                words.iter().for_each(|w| w.store(mark, Relaxed));
+                held.push_back((slot, mark));
+                if held.len() > 12 {
+                    let (gone, mark) = held.pop_front().unwrap();
+                    let words = words_of(&gone.heap, gone.offset, gone.bytes);
+                    assert!(words.iter().all(|w| w.load(Relaxed) == mark), "written over while in use");
+                }
+            }
+        };
+        std::thread::scope(|s| (0..8).for_each(|thread| drop(s.spawn(move || turns(thread)))));
+        assert!(slabs.line_counts()[2] > 4_000, "the places of those gone are taken again");
     }
 
     #[test]

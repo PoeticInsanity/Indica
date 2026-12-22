@@ -280,6 +280,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   place twice. Once full, it held 112 to 128 MB for 8 to 18 MB in use, and Windows made 30 to 100 buffers a second in its
   stead, on the game's own threads. A place is now used again as soon as the card is done with it, and the pool holds
   little more than what is in use (`COROQ_PC_COPY_REUSE=0`).
+- **Engine and performance:** A small copy kept in the PC's memory starts on zeros even in memory used for the first
+  time. Direct3D gives clean memory almost always, not always.
 
 ## [1.3.1] - 2026-12-22
 
