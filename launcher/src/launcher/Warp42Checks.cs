@@ -75,8 +75,8 @@ internal sealed partial class Shell {
                 var g = fileWith(new Dictionary<string,object> { {bad.Key,v} });
                 object read = bad.Key == "frame_warp" ? (object)g.FrameWarp : bad.Key == "frame_warp_reach" ? (object)g.FrameWarpReach : g.FrameWarpEdges;
                 object kept = bad.Key == "frame_warp" ? (object)false : bad.Key == "frame_warp_reach" ? (object)19 : "mirror";
-                need(g.Refused.SequenceEqual(new[]{bad.Key}) && Equals(read,kept),
-                    bad.Key + " = " + (v == null ? "null" : Files.Json.Serialize(v)) + ": refused, read at the default (" + String.Join(",",g.Refused) + ")");
+                need(g.Refused.SequenceEqual(v == null ? new string[0] : new[]{bad.Key}) && Equals(read,kept),
+                    bad.Key + " = " + (v == null ? "null" : Files.Json.Serialize(v)) + ": read at the default, refused unless null (" + String.Join(",",g.Refused) + ")");
             }
 
         fileWith(new Dictionary<string,object> { {"future_key",7}, {"upscaler","fsr"} });

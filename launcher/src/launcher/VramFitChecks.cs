@@ -22,6 +22,7 @@ internal sealed partial class Shell {
                 var g = GraphicsSettings.Defaults();
                 g.Upscaler = "dlss"; g.DlssMode = "quality"; g.FrameGeneration = "4x"; g.FrameWarp = true; g.Resolution = "3840x2160"; g.ConsoleRequest = "series-x";
                 g.DlssPreset = "m"; g.RayReconstruction = true;
+                OutputShapes.SetShape(g,"16:9");
                 shell.demoGraphics = g;
                 var fit = shell.FitOf(g);
                 string over = shell.T("vramFit_over"), memory = shell.M("menu.part.memory");
