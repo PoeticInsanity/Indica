@@ -98,6 +98,12 @@ internal sealed partial class Installed {
         } finally { CloseHandle(handle); }
     }
     static partial void CloseUnlistedWindow(Process process);
+    static bool IsCommand(Process process) { return String.Equals(process.ProcessName,"coroq-cli",StringComparison.OrdinalIgnoreCase); }
+    static bool End(Process process) {
+        try { if (!process.HasExited) process.Kill(); }
+        catch (InvalidOperationException) {} catch (System.ComponentModel.Win32Exception) {}
+        return process.WaitForExit(5000);
+    }
 
     internal static bool Close(List<Process> running) {
         try {
@@ -108,9 +114,9 @@ internal sealed partial class Installed {
                     if (!p.CloseMainWindow()) CloseUnlistedWindow(p);
                 }
             var until = DateTime.UtcNow.AddSeconds(20);
-            foreach (var p in running)
+            foreach (var p in running.Where(p => !IsCommand(p)))
                 if (!p.WaitForExit((int)Math.Max(0,(until - DateTime.UtcNow).TotalMilliseconds))) return false;
-            return true;
+            return running.Where(IsCommand).ToList().All(End);
         } catch (Exception e) {
             if (!(e is InvalidOperationException || e is System.ComponentModel.Win32Exception)) throw;
             return false;
