@@ -1615,7 +1615,7 @@ impl Shadow {
             let gpu = unsafe { buffer.GetGPUVirtualAddress() };
             let mut shadow = Shadow::new(buffer, std::ptr::null_mut(), gpu, start, len);
             if dedicated {
-                shadow._life = Life::begin(Source::Owned, size);
+                shadow._life = Life::of_copy(Source::Owned, len, size);
             }
             shadow
         };
@@ -1759,7 +1759,7 @@ impl Shadow {
             crate::host::name(&buffer, || format!("buffer object {start:#x}+{len:#x}, uploaded"));
             let gpu = unsafe { buffer.GetGPUVirtualAddress() };
             let mut shadow = Shadow::new(buffer, std::ptr::null_mut(), gpu, start, len);
-            shadow._life = Life::begin(Source::Uploaded, size);
+            shadow._life = Life::of_copy(Source::Uploaded, len, size);
             shadow.object_direct = object_direct;
             shadow
         };
@@ -4303,7 +4303,7 @@ fn mirrored(start: u64, len: u64) -> Option<Shadow> {
             crate::host::name(&on_card, || format!("title buffer {start:#x}+{len:#x} on the card"));
             tracing::debug!(start = format_args!("{start:#x}"), len, "host copy: a buffer's is in the card's memory");
             let card = Card {
-                _life: Life::begin(Source::Card, size),
+                _life: Life::of_copy(Source::Card, len, size),
                 hash_life: std::sync::OnceLock::new(),
                 staging: buffer,
                 before: Mutex::default(),

@@ -18,6 +18,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** When the game uses its asynchronous compute queue, the log says how many lists it sends
   there per frame, how long they run on the card and how much of that time the graphics queue works too
   (`COROQ_GPU_TIMING=0`: no line).
+- **Diagnostics:** The log gives the real size of the small copies of the game's memory (1 MB or less) next to the memory
+  they take on the card, where each one starts on a page of 64 KB.
 - **Engine and performance:** `COROQ_SPLIT_PROOF=1`, off by default, checks during play that the lighting phase and
   phase 11 draw the same in parts as whole. Whole phases and parts take turns, a few frames each; what every draw and
   every computation reads is compared between the two, in the game's own order. Every 20 seconds, the log says that no
