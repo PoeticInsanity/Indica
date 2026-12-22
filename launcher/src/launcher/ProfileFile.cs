@@ -31,6 +31,17 @@ internal static class ProfileFile {
         return count > 0 && count < name.Capacity && String.Equals(actual,expected,StringComparison.OrdinalIgnoreCase);
     }
 
+    internal static FileStream Reserve(string folder,out bool held) {
+        held = false;
+        try {
+            Directory.CreateDirectory(folder);
+            return new FileStream(Path.Combine(folder,"session.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
+        } catch (Exception e) {
+            if (!(e is IOException || e is UnauthorizedAccessException || e is System.Security.SecurityException)) throw;
+            held = Held(folder);
+            return null;
+        }
+    }
     internal static bool Held(string folder) {
         if (!Path.IsPathRooted(folder)) return false;
         try { using (new FileStream(Path.Combine(folder,"session.lock"),FileMode.Open,FileAccess.Read,FileShare.ReadWrite | FileShare.Delete)) return false; }

@@ -154,7 +154,7 @@ internal static class CliPromiseChecks {
     [DllImport("kernel32.dll",CharSet = CharSet.Unicode,SetLastError = true)]
     [return: MarshalAs(UnmanagedType.I1)]
     static extern bool CreateSymbolicLinkW(string link,string target,uint flags);
-    static bool Junction(string link,string target) { return Mklink("/J",link,target) && Directory.Exists(link) && (File.GetAttributes(link) & FileAttributes.ReparsePoint) != 0; }
+    internal static bool Junction(string link,string target) { return Mklink("/J",link,target) && Directory.Exists(link) && (File.GetAttributes(link) & FileAttributes.ReparsePoint) != 0; }
     internal static bool HardLink(string link,string target) { return Mklink("/H",link,target) && File.Exists(link); }
     static bool Mklink(string kind,string link,string target) {
         try {

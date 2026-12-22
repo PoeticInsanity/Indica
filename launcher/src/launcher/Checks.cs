@@ -3868,6 +3868,23 @@ internal static class Checks {
     static List<FormerFolders.Outcome> FormerRun(FormerCase c,bool busy,bool sameDisk,long free) {
         return FormerFolders.Run(c.Prefs,c.Home,c.Local,() => busy,(a,b) => sameDisk,p => free,new DateTime(2026,12,9,18,30,0));
     }
+    static void ProfileLock(string root) {
+        bool held;
+        string real = Path.Combine(root,"lock-real"), moved = Path.Combine(root,"lock-moved"), file = Path.Combine(root,"lock-file");
+        Directory.CreateDirectory(real);
+        Check(CliPromiseChecks.Junction(moved,real));
+        using (var taken = ProfileFile.Reserve(moved,out held)) {
+            Check(taken != null && !held && ProfileFile.Held(real) && ProfileFile.Held(moved));
+            Check(ProfileFile.Reserve(real,out held) == null && held);
+        }
+        Check(!ProfileFile.Held(real));
+        File.WriteAllText(file,"");
+        Check(ProfileFile.Reserve(file,out held) == null && !held);
+        var kept = new FileInfo(Path.Combine(real,"session.lock")) { IsReadOnly = true };
+        Check(ProfileFile.Reserve(real,out held) == null && !held);
+        kept.IsReadOnly = false;
+        Directory.Delete(moved);
+    }
     static void FormerPut(string path,string text) { Directory.CreateDirectory(Path.GetDirectoryName(path)); File.WriteAllText(path,text); }
     static void FormerSignCache(string cache) { FormerPut(Path.Combine(cache,"series-x","pipelines","created-pipelines.bin"),"VICPSOS1rec"); }
     static void FormerSignData(string data) {
@@ -4314,6 +4331,7 @@ internal static class Checks {
                 Check(Archives.History(history).Count == 3);
                 Session.Run(p,history,"abc",false,delegate { return 0; });
                 Check(Archives.History(history).Count == 3);
+                ProfileLock(root);
                 break;
             case "recovery":
                 Directory.CreateDirectory(history);

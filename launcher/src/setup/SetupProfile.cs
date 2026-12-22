@@ -31,16 +31,10 @@ internal sealed class SetupProfile : IDisposable {
 
     void Reserve(string folder) {
         if (!Path.IsPathRooted(folder)) throw new SetupProblem("failOtherCopy");
-        try {
-            Directory.CreateDirectory(folder);
-            string path = Path.Combine(folder,"session.lock");
-            var file = new FileStream(path,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
-            locks.Add(file);
-            if (!ProfileFile.SingleFile(file.SafeFileHandle,path)) throw new SetupProblem("failOtherCopy");
-        } catch (Exception e) {
-            if (!(e is IOException || e is UnauthorizedAccessException || e is System.Security.SecurityException)) throw;
-            throw new SetupProblem("failOtherCopy");
-        }
+        bool held;
+        var file = ProfileFile.Reserve(folder,out held);
+        if (held) throw new SetupProblem("failOtherCopy");
+        if (file != null) locks.Add(file);
     }
 
     void CheckReserved() {
