@@ -16,8 +16,9 @@ use crate::presentation::upscale::dlss::{
 };
 use runtime::{
     Api, ENABLE_AUTOEXPOSURE, EXPOSURE_SCALE_TEXTURE, ExecuteParams, HIGH_RES_MV, Handle,
-    INVERTED_DEPTH, InitParams, JITTERED_MV, LDR_INPUT_COLOR, LIBRARY, LOG_WARNING, PRESETS, Size,
-    Version, WIDEST, library_path, load, result_words, succeeded, version_text,
+    INVERTED_DEPTH, InitParams, JITTERED_MV, LDR_INPUT_COLOR, LIBRARY, LOG_WARNING, PRESETS,
+    RESPONSIVE_PIXEL_MASK, Size, Version, WIDEST, library_path, load, result_words, succeeded,
+    version_text,
 };
 
 static API: OnceLock<Api> = OnceLock::new();
@@ -122,6 +123,7 @@ pub(crate) struct Inputs {
     pub depth: This,
     pub vectors: This,
     pub exposure: This,
+    pub reactive: This,
     pub output: This,
     pub jitter: [f32; 2],
     pub vectors_scale: [f32; 2],
@@ -145,6 +147,7 @@ impl Inputs {
             depth: resource(0x48),
             vectors: resource(0x78),
             exposure: resource(0xA8),
+            reactive: resource(0xD8),
             output: resource(0x138),
             jitter: [at(desc, 0x168), at(desc, 0x16C)],
             vectors_scale: [at(desc, 0x170), at(desc, 0x174)],
@@ -158,12 +161,15 @@ impl Inputs {
     }
 }
 
-fn init_flags(ffx: u32, auto_exposure: bool) -> u32 {
+fn init_flags(ffx: u32, auto_exposure: bool, mask: bool) -> u32 {
     let mut flags = if auto_exposure {
         ENABLE_AUTOEXPOSURE
     } else {
         EXPOSURE_SCALE_TEXTURE
     };
+    if mask {
+        flags |= RESPONSIVE_PIXEL_MASK;
+    }
     for (from, to) in [
         (FFX_DISPLAY_RESOLUTION_MV, HIGH_RES_MV),
         (FFX_DEPTH_INVERTED, INVERTED_DEPTH),
@@ -177,6 +183,42 @@ fn init_flags(ffx: u32, auto_exposure: bool) -> u32 {
         flags |= LDR_INPUT_COLOR;
     }
     flags
+}
+
+fn mask_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = mask_by(std::env::var("COROQ_XESS_MASK").ok().as_deref());
+        tracing::info!(on, "XeSS: the title's reactive mask as its responsive pixel mask (COROQ_XESS_MASK: on unless 0)");
+        on
+    })
+}
+
+fn mask_by(value: Option<&str>) -> bool {
+    !value.is_some_and(|v| {
+        matches!(
+            v.trim().to_ascii_lowercase().as_str(),
+            "0" | "off" | "false" | "no"
+        )
+    })
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Responsive {
+    #[default]
+    Never,
+    Given,
+    Lost,
+}
+
+impl Responsive {
+    fn next(self, given: bool) -> Self {
+        match (self, given) {
+            (Self::Lost, _) | (Self::Given, false) => Self::Lost,
+            (_, true) => Self::Given,
+            (Self::Never, false) => Self::Never,
+        }
+    }
 }
 
 fn velocity_scale(scale: [f32; 2]) -> [f32; 2] {
@@ -219,14 +261,21 @@ fn preset_from(render: [u32; 2], output: [u32; 2]) -> usize {
         .unwrap_or(WIDEST)
 }
 
-fn execute_params(inputs: &Inputs, resources: [*mut c_void; 5]) -> ExecuteParams {
-    let [color, velocity, depth, exposure_scale_texture, output] = resources;
+fn execute_params(inputs: &Inputs, resources: [*mut c_void; 6]) -> ExecuteParams {
+    let [
+        color,
+        velocity,
+        depth,
+        exposure_scale_texture,
+        responsive_mask,
+        output,
+    ] = resources;
     ExecuteParams {
         color,
         velocity,
         depth,
         exposure_scale_texture,
-        responsive_mask: std::ptr::null_mut(),
+        responsive_mask,
         output,
         jitter: inputs.jitter,
         exposure_scale: 1.0,
@@ -414,6 +463,7 @@ fn make(api: &Api, request: &mut Refusal, render: [u32; 2], first: usize) -> Res
 pub(crate) struct Context {
     made: Mutex<Option<Arc<Made>>>,
     refused: Mutex<Option<Refusal>>,
+    responsive: Mutex<Responsive>,
 }
 
 impl Context {
@@ -421,7 +471,40 @@ impl Context {
         Context {
             made: Mutex::new(None),
             refused: Mutex::new(None),
+            responsive: Mutex::new(Responsive::default()),
         }
+    }
+
+    fn responsive(&self) -> std::sync::MutexGuard<'_, Responsive> {
+        self.responsive.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn takes_mask(&self) -> bool {
+        mask_on() && *self.responsive() != Responsive::Lost
+    }
+
+    fn mask_given(&self, given: bool) -> bool {
+        let mut held = self.responsive();
+        let next = held.next(given);
+        if next != *held {
+            tracing::info!(
+                "XeSS: {}",
+                if next == Responsive::Given {
+                    "the title's reactive mask is given as the responsive pixel mask"
+                } else {
+                    "the title's reactive mask is no longer there or not one XeSS reads; its context goes on without it"
+                }
+            );
+        }
+        *held = next;
+        next == Responsive::Given
+    }
+
+    fn leave_mask(&self, why: &str) {
+        *self.responsive() = Responsive::Lost;
+        tracing::warn!(
+            "XeSS: {why} with the title's reactive mask; its context goes on without it"
+        );
     }
 
     fn for_dispatch(
@@ -542,8 +625,27 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8) -> u32 {
         };
         let exposure = raw(input_resource(list, inputs.exposure));
         let auto_exposure = ctx_flags & FFX_AUTO_EXPOSURE != 0 || exposure.is_none();
-        let flags = init_flags(ctx_flags, auto_exposure);
-        let Some(made) = ctx.for_dispatch(api, inputs.upscale, flags, inputs.render) else {
+        let lent = ctx
+            .takes_mask()
+            .then(|| super::dlss::mask::lend(list, inputs.reactive, inputs.render));
+        let mut mask = raw(lent.as_ref().and_then(|l| l.texture));
+        if lent.is_some() && !ctx.mask_given(mask.is_some()) {
+            mask = None;
+        }
+        let made_for = |mask: bool| {
+            ctx.for_dispatch(
+                api,
+                inputs.upscale,
+                init_flags(ctx_flags, auto_exposure, mask),
+                inputs.render,
+            )
+        };
+        let mut made = made_for(mask.is_some());
+        if made.is_none() && mask.take().is_some() {
+            ctx.leave_mask("no context could be made");
+            made = made_for(false);
+        }
+        let Some(made) = made else {
             EMPTY.fetch_add(1, Relaxed);
             return;
         };
@@ -562,7 +664,14 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8) -> u32 {
         let vectors = cleaned.1.as_ref().unwrap_or(vectors);
         let mut params = execute_params(
             &inputs,
-            [color.as_raw(), vectors.as_raw(), depth, texture, out.as_raw()],
+            [
+                color.as_raw(),
+                vectors.as_raw(),
+                depth,
+                texture,
+                mask.unwrap_or(std::ptr::null_mut()),
+                out.as_raw(),
+            ],
         );
         params.reset_history = u32::from(history_reset(
             inputs.reset,
@@ -584,8 +693,11 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8) -> u32 {
                 )
             }
         };
+        drop(lent);
         if result.is_ok() {
             made.fresh.store(false, Relaxed);
+        } else if mask.is_some() {
+            ctx.leave_mask("a dispatch failed");
         }
         state.after_foreign(list);
         crate::diag::gpu_markers::exit_in(list, marker);
@@ -663,4 +775,99 @@ pub(crate) fn report(frames: f64) -> String {
         DROPPED.load(Relaxed),
         REFUSED.load(Relaxed),
     )
+}
+
+#[cfg(test)]
+mod mask_tests {
+    use super::*;
+
+    #[test]
+    fn the_mask_is_given_unless_told_otherwise() {
+        for on in [None, Some(""), Some("1"), Some("on")] {
+            assert!(mask_by(on), "{on:?}");
+        }
+        for off in ["0", " Off ", "false", "no"] {
+            assert!(!mask_by(Some(off)), "{off}");
+        }
+    }
+
+    #[test]
+    fn a_context_takes_the_mask_up_once_and_never_again_after_losing_it() {
+        use Responsive::{Given, Lost, Never};
+        let after = |given: &[bool]| {
+            given
+                .iter()
+                .fold(Responsive::default(), |state, &g| state.next(g))
+        };
+        assert_eq!(after(&[]), Never);
+        assert_eq!(after(&[false, false]), Never);
+        assert_eq!(after(&[false, true]), Given);
+        assert_eq!(after(&[true, true, true]), Given);
+        assert_eq!(after(&[true, false]), Lost);
+        assert_eq!(after(&[true, false, true, true]), Lost);
+    }
+
+    #[test]
+    fn the_mask_goes_with_its_flag_and_only_with_it() {
+        const EACH: u32 =
+            FFX_HDR | FFX_DEPTH_INVERTED | FFX_MV_JITTERED | FFX_DISPLAY_RESOLUTION_MV;
+        for ffx in [0, FFX_HDR, EACH] {
+            for auto_exposure in [false, true] {
+                let without = init_flags(ffx, auto_exposure, false);
+                assert_eq!(without & RESPONSIVE_PIXEL_MASK, 0);
+                assert_eq!(
+                    init_flags(ffx, auto_exposure, true),
+                    without | RESPONSIVE_PIXEL_MASK
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_context_made_with_the_mask_never_serves_a_dispatch_without_it() {
+        let range = [Size { x: 960, y: 540 }, Size { x: 1920, y: 1080 }];
+        let (output, render) = ([1920, 1080], [1280, 720]);
+        let made = |mask| Made {
+            handle: 0,
+            output,
+            flags: init_flags(FFX_HDR, true, mask),
+            range,
+            fresh: AtomicBool::new(true),
+        };
+        for (has, asks) in [(true, true), (false, false), (true, false), (false, true)] {
+            assert_eq!(
+                made(has).serves(output, init_flags(FFX_HDR, true, asks), render),
+                has == asks
+            );
+        }
+    }
+
+    #[test]
+    fn the_mask_is_read_from_its_own_field_and_handed_to_the_runtime() {
+        let mut desc = [0u8; 0x1B0];
+        for (offset, value) in [
+            (0x10, 1usize),
+            (0x18, 2),
+            (0x48, 3),
+            (0x78, 4),
+            (0xA8, 5),
+            (0xD8, 6),
+            (0x108, 7),
+            (0x138, 8),
+        ] {
+            desc[offset..offset + 8].copy_from_slice(&value.to_le_bytes());
+        }
+        let inputs = Inputs::read(desc.as_ptr());
+        assert_eq!(
+            [inputs.exposure, inputs.reactive, inputs.output].map(|r| r as usize),
+            [5, 6, 8]
+        );
+        let params = execute_params(&inputs, [2, 4, 3, 5, 6, 8].map(|r: usize| r as *mut c_void));
+        assert_eq!(params.responsive_mask as usize, 6);
+        assert_eq!(
+            [params.exposure_scale_texture, params.output].map(|r| r as usize),
+            [5, 8]
+        );
+        assert_eq!(params.responsive_mask_base, Size::default());
+    }
 }

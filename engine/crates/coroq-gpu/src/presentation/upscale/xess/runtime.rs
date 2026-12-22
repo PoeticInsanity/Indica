@@ -74,6 +74,7 @@ const _: () = {
 pub(super) const HIGH_RES_MV: u32 = 1 << 0;
 pub(super) const INVERTED_DEPTH: u32 = 1 << 1;
 pub(super) const EXPOSURE_SCALE_TEXTURE: u32 = 1 << 2;
+pub(super) const RESPONSIVE_PIXEL_MASK: u32 = 1 << 3;
 pub(super) const LDR_INPUT_COLOR: u32 = 1 << 6;
 pub(super) const JITTERED_MV: u32 = 1 << 7;
 pub(super) const ENABLE_AUTOEXPOSURE: u32 = 1 << 8;

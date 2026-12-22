@@ -14,6 +14,9 @@ use windows::Win32::Graphics::Direct3D12::{
     D3D12_RESOURCE_DESC, D3D12_RESOURCE_DIMENSION_TEXTURE2D,
     D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE, ID3D12Resource,
 };
+use windows::Win32::Graphics::Dxgi::Common::{
+    DXGI_FORMAT, DXGI_FORMAT_R8_UNORM, DXGI_FORMAT_R16_FLOAT, DXGI_FORMAT_R16_UNORM, DXGI_FORMAT_R32_FLOAT,
+};
 use windows::core::Interface;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -145,6 +148,10 @@ fn take<'a>(list: &HostList, resource: This, render: [u32; 2], back: &mut Vec<Te
     if !*ON {
         return super::input_resource(list, resource);
     }
+    take_checked(list, resource, render, back)
+}
+
+fn take_checked<'a>(list: &HostList, resource: This, render: [u32; 2], back: &mut Vec<TextureBarrier>) -> Option<&'a ID3D12Resource> {
     let (texture, alias) = super::resolved_input(list, resource)?;
     let copy = crate::textures::resource::host_copy_made(resource)?;
     if copy.texture.as_raw() != texture.as_raw() {
@@ -164,6 +171,40 @@ fn take<'a>(list: &HostList, resource: This, render: [u32; 2], back: &mut Vec<Te
     Some(texture)
 }
 
+struct Back<'a> {
+    list: &'a HostList,
+    barriers: Vec<TextureBarrier>,
+}
+
+impl<'a> Back<'a> {
+    fn new(list: &'a HostList) -> Self {
+        Self { list, barriers: Vec::new() }
+    }
+}
+
+impl Drop for Back<'_> {
+    fn drop(&mut self) {
+        barriers::record_textures(&self.list.list, &self.barriers);
+    }
+}
+
+fn one_typed_channel(format: DXGI_FORMAT) -> bool {
+    matches!(format, DXGI_FORMAT_R8_UNORM | DXGI_FORMAT_R16_UNORM | DXGI_FORMAT_R16_FLOAT | DXGI_FORMAT_R32_FLOAT)
+}
+
+pub(crate) struct Lent<'a> {
+    pub(crate) texture: Option<&'a ID3D12Resource>,
+    _back: Back<'a>,
+}
+
+pub(crate) fn lend<'a>(list: &'a HostList, resource: This, render: [u32; 2]) -> Lent<'a> {
+    let mut back = Back::new(list);
+    let texture = crate::textures::resource::host_resource(resource)
+        .filter(|t| one_typed_channel(unsafe { t.GetDesc() }.Format))
+        .and_then(|_| take_checked(list, resource, render, &mut back.barriers));
+    Lent { texture, _back: back }
+}
+
 pub(super) struct Asked<'a> {
     pub(super) reactive: This,
     pub(super) transparency: This,
@@ -175,20 +216,11 @@ pub(super) struct Asked<'a> {
 }
 
 pub(super) struct Masks<'a> {
-    list: &'a HostList,
-    back: Vec<TextureBarrier>,
+    back: Back<'a>,
     sr: Option<*mut c_void>,
     rr: Option<*mut c_void>,
     rr_mode: RrMask,
     pub(super) rr_color: Option<ID3D12Resource>,
-}
-
-impl Drop for Masks<'_> {
-    fn drop(&mut self) {
-        if !self.back.is_empty() {
-            barriers::record_textures(&self.list.list, &self.back);
-        }
-    }
 }
 
 impl Masks<'_> {
@@ -213,13 +245,13 @@ impl Masks<'_> {
 pub(super) fn prepare<'a>(list: &'a HostList, state: &mut crate::submission::draw::State, asked: &Asked<'_>) -> Masks<'a> {
     let rr_mode = if asked.rr { rr_mask() } else { RrMask::Off };
     let clamp = asked.rr && rr_clamp_color();
-    let mut masks = Masks { list, back: Vec::new(), sr: None, rr: None, rr_mode, rr_color: None };
+    let mut masks = Masks { back: Back::new(list), sr: None, rr: None, rr_mode, rr_color: None };
     let combined = asked.sr || matches!(rr_mode, RrMask::Bias | RrMask::Responsivity);
     let reactive = (asked.sr || rr_mode != RrMask::Off)
-        .then(|| take(list, asked.reactive, asked.render, &mut masks.back))
+        .then(|| take(list, asked.reactive, asked.render, &mut masks.back.barriers))
         .flatten();
     let transparency = (combined && asked.transparency != asked.reactive)
-        .then(|| take(list, asked.transparency, asked.render, &mut masks.back))
+        .then(|| take(list, asked.transparency, asked.render, &mut masks.back.barriers))
         .flatten();
     if asked.sr && (reactive.is_some() || transparency.is_some()) {
         masks.sr = combine::record(list, state, reactive, transparency, asked.render, asked.alloc)
@@ -268,6 +300,28 @@ fn said(masks: &Masks<'_>, reactive: bool, transparency: bool, asked: &Asked<'_>
 #[cfg(test)]
 mod mode_tests {
     use super::*;
+    use windows::Win32::Graphics::Dxgi::Common::*;
+
+    #[test]
+    fn a_mask_is_lent_only_in_a_typed_format_of_one_channel() {
+        for format in [DXGI_FORMAT_R8_UNORM, DXGI_FORMAT_R16_UNORM, DXGI_FORMAT_R16_FLOAT, DXGI_FORMAT_R32_FLOAT] {
+            assert!(one_typed_channel(format), "{format:?}");
+        }
+        for format in [
+            DXGI_FORMAT_UNKNOWN,
+            DXGI_FORMAT_R8_TYPELESS,
+            DXGI_FORMAT_R8_UINT,
+            DXGI_FORMAT_R8_SNORM,
+            DXGI_FORMAT_R16_TYPELESS,
+            DXGI_FORMAT_R32_TYPELESS,
+            DXGI_FORMAT_R32_UINT,
+            DXGI_FORMAT_R8G8_UNORM,
+            DXGI_FORMAT_R8G8B8A8_UNORM,
+            DXGI_FORMAT_D32_FLOAT,
+        ] {
+            assert!(!one_typed_channel(format), "{format:?}");
+        }
+    }
 
     #[test]
     fn super_resolution_takes_the_mask_with_preset_f_or_when_forced() {

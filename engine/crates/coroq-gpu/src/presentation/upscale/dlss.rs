@@ -4,7 +4,7 @@
 mod history;
 mod spare;
 pub(super) mod lighting;
-mod mask;
+pub(super) mod mask;
 mod road_moire;
 mod sanitize;
 pub(super) use sanitize::{fsr_enabled as fsr_sanitize, record_inputs as sanitize_inputs, xess_enabled as xess_sanitize};
