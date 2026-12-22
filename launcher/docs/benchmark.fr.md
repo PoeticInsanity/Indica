@@ -121,7 +121,7 @@ Elles restent dans le dossier de la mesure (`shots\`), ne partent jamais dans un
 
 ## Vos résultats restent sur ce PC
 
-Rien n'est envoyé, pas même automatiquement. Chaque mesure garde ses fichiers dans `%APPDATA%\Coroq\benchmarks\<date>`. Pour partager un résultat, utilisez **Copier le résumé**, **Exporter (CSV)**, ou **Signaler un problème**, dont l'élément **Dernière mesure du benchmark** contient les journaux et les résultats de la mesure, et joignez vous-même le fichier à votre message.
+Rien n'est envoyé, pas même automatiquement. Chaque mesure garde ses fichiers dans `%APPDATA%\Coroq\benchmarks\<date>`. Pour partager un résultat, utilisez **Copier le résumé**, **Exporter (CSV)**, ou **Signaler un problème** dans Aide, dont l'élément **Dernière mesure du benchmark** contient les journaux et les résultats de la mesure, et joignez vous-même le fichier à votre message.
 
 ## Quand une mesure s'arrête
 

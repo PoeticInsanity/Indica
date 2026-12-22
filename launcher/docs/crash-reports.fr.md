@@ -4,11 +4,11 @@
 
 Trouver les journaux, lire ce que dit le lanceur après un arrêt, et enregistrer un rapport à partager si vous le souhaitez.
 
-**Sur cette page :** [Où sont les journaux](#où-sont-les-journaux) · [Les réglages du diagnostic](#les-réglages-du-diagnostic) · [Fenêtre du journal](#fenêtre-du-journal) · [« Le jeu s'est arrêté »](#-le-jeu-sest-arrêté-) · [Le rapport de plantage](#le-rapport-de-plantage) · [Signaler un problème](#signaler-un-problème)
+**Sur cette page :** [Où sont les journaux](#où-sont-les-journaux) · [Ce que garde le lanceur](#ce-que-garde-le-lanceur) · [Fenêtre du journal](#fenêtre-du-journal) · [« Le jeu s'est arrêté »](#-le-jeu-sest-arrêté-) · [Le rapport de plantage](#le-rapport-de-plantage) · [Signaler un problème](#signaler-un-problème)
 
 ## Où sont les journaux
 
-Tout est dans `%APPDATA%\Coroq` : Paramètres › Diagnostic › **Dossier des journaux** › **Ouvrir**.
+Tout est dans `%APPDATA%\Coroq` : **Aide**, puis **Ouvrir** sous **Journaux**.
 
 | Fichier | Contenu |
 | --- | --- |
@@ -27,18 +27,26 @@ Sauvegardes, caches et mods sont dans `%LOCALAPPDATA%\Coroq`.
 > [!NOTE]
 > Les 20 rapports de plantage les plus récents sont gardés, chacun avec son instantané ; les plus anciens sont effacés.
 
-## Les réglages du diagnostic
+## Ce que garde le lanceur
 
-Paramètres › **Diagnostic** :
+Paramètres › **Confidentialité** décide de ce qui est écrit :
 
 | Réglage | Effet |
 | --- | --- |
-| **Exporter les diagnostics** | ouvre **Créer un rapport de diagnostic** : les mêmes éléments que plus bas, enregistrés dans un ZIP qui reste sur ce PC |
-| **Journal de session** | garde les journaux des deux dernières parties, pour les rapports de plantage. Activé par défaut |
-| **Fenêtre du journal** | ouvre le Journal à chaque partie. Désactivé par défaut ; **Ouvrir** l'affiche tout de suite |
-| **Diagnostic détaillé de la carte** | en cas de pertes de la carte graphique : le rapport dit alors ce qu'elle faisait. Plus lent ; désactivé par défaut |
-| **Dossier des journaux** | **Ouvrir** montre `%APPDATA%\Coroq` |
-| **Vider les journaux** | efface les journaux et les rapports de plantage ; réglages, sauvegardes et caches restent |
+| **Journal de la partie** | garde les journaux des deux dernières parties, pour les rapports de plantage. Activé par défaut |
+| **Fenêtre du journal** | s'ouvre à chaque partie. Désactivé par défaut ; **Ouvrir** l'affiche tout de suite |
+| **Diagnostic détaillé de la carte** | en cas de pertes de la carte graphique, pour la prochaine partie seulement : le rapport dit alors ce qu'elle faisait. Plus lent ; désactivé par défaut |
+| **Chronométrage du flux de textures** | note chaque niveau de mip, de la demande au premier affichage. Désactivé par défaut |
+
+**Journaux**, dans **Aide**, les rend :
+
+| Ligne | Effet |
+| --- | --- |
+| **Dossier** | **Ouvrir** montre `%APPDATA%\Coroq` |
+| **Résumé de ce PC** | **Copier** prend la version, la carte, son pilote, les vérifications et la dernière partie, à coller dans un message : ni chemin, ni nom |
+| **Diagnostic** | **Exporter…** enregistre tous les éléments ci-dessous dans un ZIP qui reste sur ce PC |
+
+**Supprimer les journaux…** est dans Paramètres › **Shaders et stockage**, dans le menu de la ligne des journaux : les journaux et les rapports de plantage partent ; réglages, sauvegardes et shaders restent.
 
 Dans une invite de commandes, `Coroq.exe --dump-logs [dossier]` enregistre le diagnostic sans ouvrir la fenêtre.
 
@@ -112,7 +120,7 @@ Les mods qui provoquent des arrêts : [Mods](mods.fr.md).
 
 ## Signaler un problème
 
-**Signaler un problème** est le drapeau en haut du lanceur. Il est aussi sur la page d'un jeu, et **Exporter les diagnostics**, dans Paramètres › Diagnostic, ouvre la même fenêtre. Après un arrêt, le panneau « Le jeu s'est arrêté » a les mêmes éléments.
+**Signaler un problème** est le bouton en haut d'**Aide**. La fenêtre « Le jeu s'est arrêté » l'a aussi, comme chaque arrêt sous **Derniers problèmes**, dans Aide. **Exporter…**, sous **Journaux**, ouvre la même fenêtre avec tous les éléments et rien à décrire.
 
 > [!NOTE]
 > Rien n'est envoyé : le rapport est un ZIP qui reste sur ce PC jusqu'à ce que vous le partagiez vous-même.
@@ -122,22 +130,20 @@ Les mods qui provoquent des arrêts : [Mods](mods.fr.md).
 | **Journal du moteur** | les journaux de la dernière session et de la précédente |
 | **Dernière mesure du benchmark** | les journaux du benchmark et les résultats |
 | **Journaux de plantage** | les rapports de plantage trouvés |
-| **Journaux de préparation des shaders** | résultats de la préparation et messages du moteur |
+| **Journaux des shaders** | ce qui a été préparé, et les messages du moteur |
 | **Journal du lanceur** | démarrages du lanceur, sessions et profil moteur utilisé |
 | **Export du moniteur de performances** | le dernier CSV enregistré depuis le moniteur |
 | **Résumé du système** | GPU, pilote, Windows, mémoire, vérification du PC, réglages de Coroq et du jeu |
 
-Depuis le drapeau ou la page d'un jeu, le journal du moteur, les journaux de préparation des shaders, le journal du lanceur et le résumé du système sont cochés. Après un arrêt, et dans **Créer un rapport de diagnostic** (Paramètres › Diagnostic), tout élément trouvé est coché.
+Depuis Aide, le journal du moteur, les journaux des shaders, le journal du lanceur et le résumé du système sont activés. Après un arrêt, et avec **Exporter…**, tout élément trouvé est activé.
 
-1. Cochez ce que vous avez vu (Zones noires, Saccades, Scintillement, Son, Plantage) et décrivez-le sous **Décrivez le problème (facultatif)**, ou **Que faisiez-vous ? (facultatif)** après un arrêt. N'indiquez rien de personnel.
-2. Choisissez les éléments.
-3. **Enregistrer le rapport…** écrit un seul ZIP dans le dossier choisi ; son `README.txt` liste ce qui a été laissé de côté. **Afficher dans le dossier** le montre ensuite, et **Dossier des journaux** ouvre `%APPDATA%\Coroq`.
-4. Pour demander de l'aide, joignez vous-même le ZIP à votre message sur le serveur Fluxer de Coroq (lien dans Réglages › À propos). Le partager, c'est votre choix : c'est un simple ZIP, que vous pouvez relire avant.
+1. Dites **ce qui s'est passé, et quand**. Le texte entre dans le ZIP sous le nom `problem.txt`, masqué comme le reste. N'indiquez rien de personnel.
+2. Choisissez les éléments. **Aperçu en texte** montre un résumé avec la fin du journal du moteur, masqué, que vous pouvez modifier et copier à la place.
+3. **Enregistrer le rapport…** écrit un seul ZIP dans le dossier choisi ; son `README.txt` liste ce qui a été laissé de côté. **Afficher dans le dossier** le montre ensuite.
+4. Pour demander de l'aide, joignez vous-même le ZIP à votre message sur le serveur Fluxer de Coroq (lien dans Paramètres › À propos). Le partager, c'est votre choix : c'est un simple ZIP, que vous pouvez relire avant.
 
 Les rapports qu'une version antérieure gardait pour les envoyer restent sur ce PC et ne partent jamais.
 
 ### Ce qui est masqué
 
-Les chemins privés, les noms d'utilisateur et d'ordinateur et les jetons sont masqués ; d'un long journal, seule la fin est gardée. Les adresses e-mail deviennent `[e-mail]` ; un lien ne garde que son site ; les adresses IP et les identifiants sont masqués. Les fichiers de jeu et les sauvegardes ne sont jamais inclus.
-
-Ce qui quitte encore le PC, et ce que deviennent les envois des versions antérieures : Vos données.
+Les chemins privés, les noms d'utilisateur et d'ordinateur et les jetons sont masqués, dans votre texte aussi ; d'un long journal, seule la fin est gardée. Les adresses e-mail deviennent `[e-mail]` ; un lien ne garde que son site ; les adresses IP et les identifiants sont masqués. Les fichiers de jeu et les sauvegardes ne sont jamais inclus.

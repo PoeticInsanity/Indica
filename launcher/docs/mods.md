@@ -144,8 +144,8 @@ For scripts and agents that start `native\coroq-engine.exe` themselves, the laun
 
 | What | Where |
 | --- | --- |
-| The last game's engine log | `%APPDATA%\Coroq\session.log` (the game before: `session-previous.log`). Kept while Settings › Diagnostics › **Session log** is on (the default). |
-| Live, during a game | Settings › Diagnostics › **Journal window**: mods and script hooks are among the lines it shows by default. |
+| The last game's engine log | `%APPDATA%\Coroq\session.log` (the game before: `session-previous.log`). Kept while Settings › Privacy › **Session log** is on (the default). |
+| Live, during a game | Settings › Privacy › **Log window**: mods and script hooks are among the lines it shows by default. |
 | Crash reports | `%APPDATA%\Coroq\crash-<date>-<time>.txt`, with a `.dmp` beside it (the 20 latest are kept). |
 | A ScriptHook's own log | `shvi.log`, beside its `.dll` |
 | The launcher's log | `%APPDATA%\Coroq\launcher.log` |
@@ -191,7 +191,7 @@ host dll       "D:\\Tools\\trainer.dll" refused: missing mapped-title callback
    The detail lists `third-party modules (<n>, a fault may be theirs): …`: every module that is not Windows', the graphics driver's, Coroq's or the game's own. Your mods, script hooks and their `.asi` are there, and so are injectors and overlays started on their own (marked `(overlay)`). `(mapped as the title's, not in the game's package)` marks a DLL added to the game's folder, or one of the game's replaced. A frame of your DLL in the backtrace is a strong sign.
 3. **Narrow it down.** Turn off every mod and script hook (or give the game its own empty list), play the same place again, then turn them back on half at a time.
 4. **ScriptHook-type hooks**: read their `shvi.log`. `required signatures missing for title build …; staying inert`: built for another version of the game. `tick hook failed; staying inert`: another hook took hold of the game first.
-5. **Report it.** The flag at the top of the launcher (**Report an issue**) saves a ZIP of the logs and crash reports on this PC. Say which mods and versions were on. If it only happens with one mod, tell its author first.
+5. **Report it.** **Help** › **Report a problem** saves a ZIP of the logs and crash reports on this PC. Say which mods and versions were on. If it only happens with one mod, tell its author first.
 
 Engine exit codes: 0 normal, 1 start-up error, 2 this PC or Windows refused, 3 crash, 4 graphics card lost, 5 hang, 6 out of memory.
 

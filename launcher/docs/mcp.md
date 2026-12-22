@@ -53,9 +53,9 @@ The command line behind each tool is documented in [cli.md](cli.md).
 1. AI agents are on by default: Settings › AI agents › Allow AI agents. A player who turned them off stays off; the
    variable `COROQ_MCP=0` closes the page, the server and every agent command (`agent_unavailable`), a choice already
    saved included.
-2. In Settings › AI agents › Connect an AI, each client has its row: **Install** writes Coroq into the client's own
+2. In Settings › AI agents, under **AI tools**, each client has its row: **Connect** writes Coroq into the client's own
    configuration file once you confirm (a backup of the file is kept beside it, `<file>.coroq-<date>.bak`, the three
-   newest), **Remove** takes it out again, **Copy** copies the entry of a client Coroq does not write. Restart the
+   newest), **Disconnect** takes it out again, **Copy** copies the entry of a client Coroq does not write. Restart the
    client afterwards. The same from a terminal:
 
    ```powershell
@@ -144,17 +144,17 @@ The guards are in the launcher, not in the AI client. The client's own confirmat
   preparing shaders (and clearing the cache); benchmarks; starting and stopping the game; saves; mods; captures shown
   to the agent. All are on by default but the captures. A family turned off is refused before any question
   (`permission_off`, code 6): say so to the player and stop.
-- **Allow reads without asking** (on by default). Off, every read asks the player too.
+- **Read without asking each time** (on by default). Off, every read asks the player too.
 - **Time to answer**: 60, 120 (the default), 180 or 300 s.
 - Before every job and every change, Coroq asks the player in its own dialog: a benchmark, shaders to prepare, starting
   the game, stopping it, a settings change or reset, the advice applied, a restore of the settings, a profile saved,
-  replaced or deleted, a snapshot of the saves or a restore, a mod turned on or off, the shader cache cleared, the keys
-  imported. The dialog shows the game, the settings changed, the profile with its settings, the snapshot, the mod, the
+  replaced or deleted, a copy of the saves or a restore, a mod turned on or off, the shader cache cleared, the keys
+  imported. The dialog shows the game, the settings changed, the profile with its settings, the copy, the mod, the
   games and minutes, and that the game takes the screen. Refuse is the default. No answer in the time the player chose
   is a refusal (`consent_timeout`, code 7). What happens is what the dialog showed: what changed (or appeared) after the
   question is left as it is (`consent_refused`).
 - A backup comes first: the game's settings in `agent\backups\`, the keys in `agent\backups\controls\`, the saves as a
-  snapshot `beforeRestore`.
+  copy `beforeRestore`.
 - Each operation is classed once, in the launcher: a read changes none of the player's data (it writes only in `agent\`:
   its audit line, a capture's copy), and a change never runs as a read.
 - Refused without a question: for a job, the PC runs on its battery, a program is in full screen, the Windows session is
@@ -168,14 +168,14 @@ The guards are in the launcher, not in the AI client. The client's own confirmat
 - During the job, a banner shows the step and the minutes left, and offers Stop. Opening Coroq asks whether to stop
   the job (Stop and open, Let it finish). A game started from Steam stops the job (`player_wants_to_play`).
 - Every agent command is written in `agent\audit.jsonl`: the command, its arguments in short (option names, ids,
-  numbers, setting keys and offered values; any other word as `<text>`), the consent's answer, the exit code, the time it took. The page shows it as the Journal.
+  numbers, setting keys and offered values; any other word as `<text>`), the consent's answer, the exit code, the time it took. The page shows the last ones under **What they did**.
 
 > [!WARNING]
 > Two risks remain.
 >
 > - An agent that controls the desktop (a computer-use agent, for example) can click the consent dialog itself. The
 >   dialog protects against an agent that only talks to the MCP server, not against one that also drives the screen.
-> - With Show the captures to the agent on, the captures the AI looks at go to the AI's provider.
+> - With **See the screenshots** on, the captures the AI looks at go to the AI's provider.
 
 ## Tools
 
@@ -284,7 +284,7 @@ If the launcher refuses at the start, the error result carries `job_id`, `code`,
 `pair` is the index of the first pair to show (default 0); call again with a higher index for the next ones. Each
 image is labelled with its run, name, zone, hour and point.
 
-Both tools work only when the player turned on Show the captures to the agent. Otherwise the result is code 7,
+Both tools work only when the player turned on **See the screenshots**. Otherwise the result is code 7,
 `consent_refused`. The same applies to the capture resource.
 
 ## Resources and prompts

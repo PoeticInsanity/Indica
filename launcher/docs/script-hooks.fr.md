@@ -59,7 +59,7 @@ __declspec(dllexport) int32_t coroq_on_title_mapped(const CoroqTitleInfo *info);
 
 1. Gardez le hook et ses fichiers dans un dossier à eux.
 2. Dans l'onglet **Mods** du jeu, activez **Liste propre à ce jeu**, puis **Ajouter un script hook…** : le hook ne se charge qu'avec ce jeu.
-3. Ouvrez la Fenêtre du journal (Paramètres › Diagnostic) et lancez le jeu. Le moteur écrit une ligne par hook :
+3. Ouvrez la Fenêtre du journal (Paramètres › Confidentialité) et lancez le jeu. Le moteur écrit une ligne par hook :
 
    ```
    host dll       "D:\\Mods\\mon-hook\\mon-hook.dll" loaded

@@ -39,8 +39,8 @@ To start the launcher with Windows, add `--minimized` (the window starts minimiz
 - **Graphics card.** Direct3D 12 with Shader Model 6.6 and mesh shaders: NVIDIA GeForce RTX 20 series, AMD Radeon RX 6000 series, Intel Arc, or newer. 8 GB of video memory or more is recommended.
 - **Memory and processor.** 16 GB of RAM and 6 cores or more are recommended. A game asks for about 34 GB, RAM and page file together: leave the page file managed by Windows.
 
-The launcher checks all of this on its first start (Settings › Hardware) and says what is missing.
+The launcher checks all of this on its first start, then in Settings › This PC, and says what is missing.
 
 ## Ask for help
 
-Search with Ctrl K, or ask on the Coroq Fluxer server (link in Settings › About). To report a problem, use Report an issue at the bottom of the side bar: it builds a report of your logs, saved as a ZIP on this PC, that you can share if you wish.
+Search with Ctrl K, or ask on the Coroq Fluxer server (link in Settings › About). **Help**, at the foot of the side bar, has the checks of this PC, the last problems, these guides and the logs. **Report a problem**, at its top, makes a report of your logs, saved as a ZIP on this PC, that you can share if you wish.

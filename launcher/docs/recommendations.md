@@ -24,7 +24,7 @@ Under **Game settings**:
 - A setting that differs has an amber dot and, under it, **Recommended:** with the value and **Apply**, for that setting alone. The reason, when it helps, shows under the pointer. The notice that follows can undo it.
 - **Presets** › **Recommended settings** applies the recommended image at once, without a preview. It is ticked while the game uses it.
 
-The two memory budgets are the launcher's, for every game: they are counted at the top, and set in Settings › General › **Console and memory**.
+The two memory budgets are the launcher's, for every game: they are counted at the top, and set in the **Game settings** of any game.
 
 ## Optimize for this PC
 
@@ -65,7 +65,7 @@ The recommended image also has an output resolution: the largest size tested on 
 
 ## Tiers
 
-Settings › Hardware shows the tier as **Performance tier**; a PC below the entry tier shows there as entry.
+The first start shows the tier as **Performance tier**; a PC below the entry tier shows there as entry.
 
 | Tier | Video memory and memory | Console | Frame rate | Streaming budget |
 | --- | --- | --- | --- | --- |
@@ -76,7 +76,7 @@ Settings › Hardware shows the tier as **Performance tier**; a PC below the ent
 
 Without Resizable BAR, the streaming budget and the texture detail go by the next lower band of video memory: 16 GB counts as 12, 12 as 10, 10 as 8, 8 as less than 8. A 12 GB card without it gets 4,000 MB on Series X.
 
-A streaming budget you pick in Settings › General stays yours. One set by the recommendation follows it at each start.
+A streaming budget you pick stays yours. One set by the recommendation follows it at each start.
 
 ## Upscaler mode and frame generation
 

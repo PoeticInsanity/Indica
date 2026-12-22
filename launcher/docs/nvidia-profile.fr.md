@@ -8,68 +8,70 @@ Savoir ce que le profil du pilote NVIDIA règle pour le moteur, comment il reste
 
 ## Le profil
 
-Avec une carte NVIDIA, le lanceur donne au moteur son propre profil dans les réglages du pilote NVIDIA, nommé **Coroq**. C'est la carte **Profil NVIDIA recommandé** de Paramètres › Matériel. L'outil qui l'écrit, `coroq-nvprofile.exe`, est à côté du lanceur.
+Avec une carte NVIDIA, le lanceur donne au moteur son propre profil dans les réglages du pilote NVIDIA, nommé **Coroq**. Paramètres › Ce PC le montre sous **Pilote NVIDIA**. L'outil qui l'écrit, `coroq-nvprofile.exe`, est à côté du lanceur.
 
 Le profil contient `coroq-engine.exe` et les exécutables des jeux de votre bibliothèque, et seulement les réglages mesurés pour le moteur :
 
 | Réglage | Valeur | Pourquoi |
 | --- | --- | --- |
-| Espace d'adresses du tas de shaders | 2 Gio (Automatique, 1 Gio si la mémoire de la carte n'est pas connue ; 1 ou 2 Gio au choix), au lieu des 512 Mio par défaut du pilote en DirectX 12 | plus de place pour les shaders, ceux du lancer de rayons compris |
+| Espace d'adresses du tas de shaders | 2 Go (Automatique, 1 Go si la mémoire de la carte n'est pas connue ; 1 ou 2 Go au choix), au lieu des 512 Mo par défaut du pilote en DirectX 12 | plus de place pour les shaders, ceux du lancer de rayons compris |
 | Taille du cache de shaders du pilote | 10 Go | le pilote ouvre tout son cache de shaders à chaque démarrage ; un cache plus petit garde cette mémoire basse, et les pipelines du moteur lui laissent peu à compiler |
+| Resizable BAR | activé, jusqu'à 1 Go, si le PC l'a activé et si le réglage **Resizable BAR** n'est pas coupé | le moteur écrit directement dans la mémoire de la carte |
 
 > [!NOTE]
 > Changer les réglages du pilote demande les droits d'administrateur : Windows peut les demander une fois. Les profils propres à NVIDIA ne sont jamais modifiés.
 
 | Commande | Ce qu'elle fait | Par défaut |
 | --- | --- | --- |
-| **Tenir le profil à jour** | Activé : le profil est appliqué, et vérifié avant chaque partie. Désactivé : il est retiré du pilote, dont les propres réglages s'appliquent. | Activé |
-| **Appliquer maintenant** | Applique le profil tout de suite. | — |
-| **Retirer le profil** | Supprime le profil Coroq du pilote, et rien d'autre. | — |
-| **Réparer** | Voir [Réparer](#réparer) plus bas. Grisé pendant une partie. | — |
+| **Tenir le profil NVIDIA à jour** | Activé : le profil est appliqué, et vérifié avant chaque partie. Désactivé : il est retiré du pilote, dont les propres réglages s'appliquent. | Activé |
+| **Appliquer maintenant** | Applique le profil tout de suite. Affiché tant qu'il n'est pas en place. | — |
+| **Espace d'adresses des shaders** | Automatique, 1 Go ou 2 Go : le premier réglage ci-dessus. | Automatique |
+| **Cache des shaders du pilote : 10 Go** | Porte à 10 Go la taille du cache propre au pilote, commune à tous les programmes, quand elle est plus petite ; ne la baisse jamais. Désactivé : la taille d'avant revient. | Activé |
+| **Réparer les réglages NVIDIA** | Voir [Réparer](#réparer) plus bas. Grisé pendant une partie. | — |
 
 La ligne sous l'interrupteur donne l'état :
 
-- **Appliqué : le moteur et vos jeux l'utilisent dès leur prochain lancement.**
-- **Appliqué avant le lancement du prochain jeu.**
-- **Absent ou modifié dans le pilote.**
+- **Seulement les réglages mesurés pour le moteur**, puis leur liste : le profil est en place.
+- **Appliqué avant le lancement du prochain jeu**
+- **Absent ou modifié dans le pilote**
 - **Windows n'a pas donné les droits administrateur : le profil n'est pas appliqué. Appliquez-le d'ici quand vous voulez.**
-- **Désactivé : les réglages du pilote lui-même s'appliquent.**
+- **Désactivé : les réglages du pilote s'appliquent**
 - **Le moteur est dans le profil NVIDIA « … » : les réglages de Coroq ne s'y appliquent pas.**
 
 ## Avant chaque partie
 
-Le pilote peut perdre le profil sans que le lanceur le voie : une installation propre du pilote, des réglages NVIDIA remis à zéro ou importés. Tant que **Tenir le profil à jour** est activé, le lanceur relit donc le pilote avant chaque partie (en lecture seule) et vérifie trois choses : le profil est là, le moteur y est, chaque réglage a sa valeur.
+Le pilote peut perdre le profil sans que le lanceur le voie : une installation propre du pilote, des réglages NVIDIA remis à zéro ou importés. Tant que **Tenir le profil NVIDIA à jour** est activé, le lanceur relit donc le pilote avant chaque partie (en lecture seule) et vérifie trois choses : le profil est là, le moteur y est, chaque réglage a sa valeur.
 
 - Quelque chose d'absent ou de modifié, ou les jeux de la bibliothèque changés depuis la dernière fois : le profil est réappliqué avant la partie.
-- Droits d'administrateur refusés auparavant : le lanceur ne redemande pas, et le dit en une ligne : **Profil NVIDIA de Coroq absent ou modifié : Paramètres › Matériel › Réparer.**
+- Droits d'administrateur refusés auparavant : le lanceur ne redemande pas, et le dit en une ligne : **Profil NVIDIA de Coroq absent ou modifié : Paramètres › Ce PC › Réparer les réglages NVIDIA.**
 - Aucun pilote NVIDIA ne répond : rien n'est vérifié.
 
 La partie démarre dans tous les cas. Ce que la vérification a trouvé va dans `launcher.log`, et les rapports de plantage portent l'état du profil.
 
 ## Le moteur dans un autre profil
 
-Un autre outil peut ranger `coroq-engine.exe` dans un profil à lui. Les réglages de Coroq n'atteignent alors plus le moteur. Avant une partie, une fois par démarrage du lanceur, celui-ci demande **Reprendre le moteur ?** : *Il est rangé dans le profil NVIDIA « … », où les réglages de Coroq ne s'appliquent pas.*
+Un autre outil peut ranger `coroq-engine.exe` dans un profil à lui. Les réglages de Coroq n'atteignent alors plus le moteur. Avant une partie, une fois par démarrage du lanceur, celui-ci demande **Remettre le moteur dans le profil de Coroq ?** : *Il est rangé dans le profil NVIDIA « … », où les réglages de Coroq ne s'appliquent pas.*
 
-- **Reprendre** range le moteur dans le profil Coroq, puis la partie démarre.
+- **Remettre** range le moteur dans le profil Coroq, puis la partie démarre.
 - **Laisser** ne change rien, et la partie démarre.
 
 Le moteur n'est jamais déplacé sans votre accord. Les rapports de plantage ne portent jamais le nom de l'autre profil.
 
 ## Réparer
 
-Paramètres › Matériel, dans la carte du profil NVIDIA. **Réparer** suit ces étapes, puis résume ce qu'il a fait :
+Paramètres › Ce PC › **Réparer les réglages NVIDIA**. **Réparer** suit ces étapes, puis résume ce qu'il a fait :
 
-1. **Le profil** est réappliqué, tant que **Tenir le profil à jour** est activé. Désactivé, il est laissé tel quel.
+1. **Le profil** est réappliqué, tant que **Tenir le profil NVIDIA à jour** est activé. Désactivé, il est laissé tel quel.
 2. **Les caches du pilote** du moteur trop gros pour ce PC, ou périmés (faits pour un moteur précédent), sont mis de côté : renommés `.old`, pas supprimés. Le pilote en refait de nouveaux.
 3. **Les anciennes installations** : le lanceur cherche dans `%LOCALAPPDATA%`, `%APPDATA%` et `%LOCALAPPDATA%\Programs` ce qu'ont laissé des installations précédentes : le dossier d'un moteur, son cache, son dossier de données. Elles sont reconnues à leur contenu, jamais à un nom. S'il en trouve, il demande **Retirer les anciennes installations ?** : *Dossiers : 2 (3,1 Go). Les sauvegardes restent en place.* **Retirer** ou **Garder**.
-4. **Le moteur dans un autre profil** : **Reprendre le moteur ?**, comme plus haut.
+4. **Le moteur dans un autre profil** : **Remettre le moteur dans le profil de Coroq ?**, comme plus haut.
 
-Le résumé tient en une notification : **Profil NVIDIA réappliqué.** ou **Profil NVIDIA déjà en place.**, puis **Caches du pilote mis de côté : 1.**, **Anciennes installations retirées : 2 (3,1 Go).**, **Sauvegardes laissées en place.**, ou **Rien à réparer.**
+Le résumé tient en une notification : **Profil NVIDIA réappliqué.** ou **Profil NVIDIA déjà en place.**, puis **Caches du pilote vidés : 1.**, **Anciennes installations retirées : 2 (3,1 Go).**, **Sauvegardes laissées en place.**, ou **Rien à réparer.**
 
 > [!IMPORTANT]
 > Réparer ne touche jamais une sauvegarde. Chaque dossier `saves` et `storage`, et chaque copie des sauvegardes faite avant un déplacement de dossier, reste en place, avec les dossiers qui le contiennent.
 
-Jamais pris pour une ancienne installation : les dossiers actuels de Coroq, les dossiers de Kelvaroq dont Coroq importe les données, les dossiers choisis dans Paramètres › Stockage, le dossier du lanceur, ceux des jeux et le dossier temporaire de Windows. Rien n'est retiré pendant qu'un moteur tourne (**Anciennes installations non retirées : un moteur tourne.**). Chaque dossier est revérifié juste avant son retrait, et un fichier occupé reste (**Retrait incomplet, fichiers occupés : 1.**).
+Jamais pris pour une ancienne installation : les dossiers actuels de Coroq, les dossiers de Kelvaroq dont Coroq importe les données, les dossiers choisis dans Paramètres › Shaders et stockage, le dossier du lanceur, ceux des jeux et le dossier temporaire de Windows. Rien n'est retiré pendant qu'un moteur tourne (**Anciennes installations non retirées : un moteur tourne.**). Chaque dossier est revérifié juste avant son retrait, et un fichier occupé reste (**Retrait incomplet, fichiers occupés : 1.**).
 
 ## Le fichier du cache de shaders du pilote
 
@@ -83,8 +85,8 @@ Le pilote NVIDIA garde les shaders compilés du moteur dans un fichier de `%LOCA
 
 Un fichier mis de côté est supprimé 7 jours plus tard, à un démarrage du lanceur. Seuls les fichiers du moteur sont touchés, à leur nom exact.
 
-Paramètres › Stockage › Shaders et cache › **Cache du pilote du jeu** › **Vider…** le met de côté tout de suite : *Le pilote graphique en refait un au prochain lancement. L'ancien fichier est gardé (.old).*
+Paramètres › Shaders et stockage › **Cache du pilote pour ce jeu** › **Vider…** le met de côté tout de suite : le pilote le refait au prochain lancement, et l'ancien fichier est gardé (`.old`).
 
 ## Sans carte NVIDIA
 
-Avec une carte AMD ou Intel, il n'y a ni profil, ni carte **Profil NVIDIA recommandé**, ni bouton **Réparer**, ni ligne **Cache du pilote du jeu**. Les propres réglages du pilote s'appliquent.
+Avec une carte AMD ou Intel, il n'y a pas de profil : ni les lignes **Pilote NVIDIA**, ni **Cache du pilote pour ce jeu** ne s'affichent. Les propres réglages du pilote s'appliquent.

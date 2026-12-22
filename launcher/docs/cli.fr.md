@@ -143,7 +143,7 @@ Ligne `live` : `running`, `game`, `fps`, `displayed_fps` (images affichées, gé
 ## Ce PC, plantages et journaux
 
 - `doctor` donne une ligne `check` par vérification : `id`, `label`, `status` (`ok`, `warn`, `fail`, `unknown`), `value`, `fix`
-  (que faire, quand il y a quelque chose à faire). Les vérifications sont celles de Paramètres › Matériel : la carte (Direct3D 12,
+  (que faire, quand il y a quelque chose à faire). Les vérifications sont celles de Paramètres › Ce PC : la carte (Direct3D 12,
   Shader Model 6.6, mesh shaders, DXR, mémoire vidéo), Resizable BAR (avec les étapes du firmware pour cette carte mère), le
   pilote et son âge, la mémoire et si elle tourne sous sa vitesse nominale (XMP/EXPO), le fichier d’échange, les disques des
   jeux et du cache (un disque dur est signalé), l’espace libre, le délai du pilote graphique (TDR), la planification GPU
@@ -231,7 +231,7 @@ codes d’erreur qui s’y terminent.
 | 4 | `busy` | occupé : un moteur tourne, la fenêtre du lanceur est occupée, le joueur est en plein écran, ou le PC est occupé ailleurs |
 | 5 | `stopped` | interrompu (shaders en pause, un passage ou un balayage arrêté, `stop`, un lancement depuis Steam, les bornes de la tâche) |
 | 6 | `refused` | refusé (le banc ne peut pas tourner ici, un profil refusé, un balayage qui ne peut rien dire, agents coupés) |
-| 7 | `consent` | consentement absent ou refusé (le dialogue du joueur, ou « Montrer les captures à l’agent » coupé) |
+| 7 | `consent` | consentement absent ou refusé (le dialogue du joueur, ou « Voir les captures » coupé) |
 | 8 | `quota` | quota atteint (aucune commande ne le donne depuis le retrait de l’envoi en test.46) |
 
 Le moteur, `native\coroq-engine.exe`, garde ses propres numéros : 1 `start`, 2 `host`, 3 `crash`, 4 `gpu`, 5 `hang`,
@@ -424,13 +424,13 @@ et un dossier par partie, `step-<n>\`.
 
 ## Captures
 
-- `shots list <id>` liste les captures du passage (`shots\shots.json`) : `name` (`zone<Z>-<HH>h-q<K>`), `zone`, `pass`,
+- `shots list <id>` liste les captures du passage (`shots\shots.json`) : `name` (`zone<Z>-<hh>h-q<K>`), `zone`, `pass`,
   `checkpoint`, `hour`, taille.
 - `shots get <id> <name> [--max-width 1280] [--crop x,y,w,h] [--inline]` écrit une copie dans `agent\view\` (1568 pixels
   de large au plus ; le recadrage est en pixels de l’original, large de 1920) et donne son nom de fichier ; avec `--inline`, la copie arrive
   dans la réponse (`data`, base64) et rien n’est écrit.
 - `shots pair <a> <b>` apparie les captures de deux passages par zone, heure et point.
-- `shots get` et `shots pair` ne marchent que si le joueur a activé « Montrer les captures à l’agent », quelle que soit la commande qui
+- `shots get` et `shots pair` ne marchent que si le joueur a activé « Voir les captures », quelle que soit la commande qui
   s’exécute (code 7 sinon).
 
 Chaque fichier que la ligne de commande lit ou écrit reste dans le dossier du lanceur (`benchmarks`, `sessions`, `games`,

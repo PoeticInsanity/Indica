@@ -137,7 +137,7 @@ that game runs: otherwise code 3, `game_not_running`.
 ## This PC, crashes and logs
 
 - `doctor` gives one `check` line a check: `id`, `label`, `status` (`ok`, `warn`, `fail`, `unknown`), `value`, `fix`
-  (what to do, when there is something to do). The checks are those of Settings › Hardware: the card (Direct3D 12,
+  (what to do, when there is something to do). The checks are those of Settings › This PC: the card (Direct3D 12,
   Shader Model 6.6, mesh shaders, DXR, video memory), Resizable BAR (with the firmware's steps for this board), the
   driver and its age, the memory and whether it runs below its rated speed (XMP/EXPO), the page file, the disks of the
   games and the cache (a hard disk is said), the free space, the graphics driver's timeout (TDR), hardware-accelerated
@@ -416,13 +416,13 @@ and a folder a game, `step-<n>\`.
 
 ## Captures
 
-- `shots list <id>` lists the run's captures (`shots\shots.json`): `name` (`zone<Z>-<HH>h-q<K>`), `zone`, `pass`,
+- `shots list <id>` lists the run's captures (`shots\shots.json`): `name` (`zone<Z>-<hh>h-q<K>`), `zone`, `pass`,
   `checkpoint`, `hour`, size.
 - `shots get <id> <name> [--max-width 1280] [--crop x,y,w,h] [--inline]` writes a copy into `agent\view\` (1568 pixels
   wide at most; the crop is in the original's pixels, 1920 wide) and says its file name; with `--inline`, the copy comes
   in the answer (`data`, base64) and nothing is written.
 - `shots pair <a> <b>` matches two runs' captures by zone, hour and point.
-- `shots get` and `shots pair` work only when the player turned on "Show the captures to the agent", whatever runs the
+- `shots get` and `shots pair` work only when the player turned on "See the screenshots", whatever runs the
   command (code 7 otherwise).
 
 Every file the command line reads or writes stays in the launcher's folder (`benchmarks`, `sessions`, `games`,

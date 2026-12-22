@@ -18,7 +18,7 @@ Dans `engine.log`, cet arrêt s'écrit `gpu.device-lost` ; `coroq-cli explain gp
 3. Si la vérification du PC dit que le pilote est ancien, mettez-le à jour. Sur une carte NVIDIA, **Réparer** aide aussi : voir [Pilote graphique](#pilote-graphique).
 
 > [!NOTE]
-> **Diagnostic détaillé de la carte** (Paramètres › Diagnostic, désactivé par défaut) l'enregistre à chaque session. C'est plus lent : ne l'activez que si on vous le demande.
+> **Diagnostic détaillé de la carte** (Paramètres › Confidentialité, désactivé par défaut) l'enregistre à la prochaine partie, une fois. C'est plus lent : ne l'activez que si on vous le demande.
 
 ## « Le jeu s'est figé, puis s'est arrêté au bout de 30 s »
 
@@ -48,8 +48,8 @@ Textures en retard, saccades et images de plus de 100 ms, avec la ligne VRAM de 
 
 - Sous 12 Go de mémoire vidéo, le lanceur conseille le profil Series S. Sur une carte de 8 Go, il tient le détail des textures entier : 5,6 à 6,2 Go mesurés, 6,5 Go au pic. Voir Series X et S.
 - **Détail des textures** (F10 › Réglages rapides, ou Graphismes) : un ou deux niveaux en moins libèrent de la mémoire vidéo tout de suite.
-- **Budget de streaming** (Paramètres › Général › Console et mémoire) : à baisser si la carte se remplit ; il s'applique au prochain lancement. En Series S, il ne descend jamais sous 3 500 Mo.
-- **Budget de la carte graphique**, dans la même carte : à baisser pour une carte partagée avec d'autres programmes.
+- **Mémoire de streaming** (Paramètres du jeu › Graphismes › Mémoire) : à baisser si la carte se remplit ; elle s'applique au prochain lancement. En Series S, elle ne descend jamais sous 3 500 Mo.
+- **Mémoire de la carte**, à côté : à baisser pour une carte partagée avec d'autres programmes.
 - Sans Resizable BAR, la recommandation du lanceur baisse d'un cran le budget de streaming et le détail des textures : activez-le dans le BIOS (la vérification du PC dit comment).
 - Laissez **Mémoire partagée des surfaces** sur **Auto**, sauf si des points orange apparaissent.
 
@@ -57,7 +57,7 @@ Les valeurs que le lanceur choisit pour chaque carte : [Réglages conseillés](r
 
 ## Les PC de 16 Go de mémoire
 
-La vérification de ce PC (dans les Paramètres) a deux lignes pour eux.
+Les vérifications de ce PC (Paramètres › Ce PC, et Aide) ont deux lignes pour eux.
 
 - **Mémoire système** : sous 16 Go, « Peu de mémoire. 16 Go de RAM sont recommandés. »
 - **Mémoire pour le jeu** : « 34 Go nécessaires, gérés par Windows », ou ce qui est libre quand le fichier d'échange a une taille fixe. Le chiffre compte la RAM et le fichier d'échange ensemble. Il vient des plus grosses parties mesurées avec une carte de 16 Go.
@@ -70,9 +70,9 @@ Avant **Jouer**, la même vérification affiche « Windows risque de manquer de 
 
 - **Pilote graphique**, dans la vérification du PC, donne la version et sa date. Un pilote NVIDIA s'affiche comme NVIDIA le publie (621.14, pas le 32.0.16.2114 de Windows). Un pilote de plus d'un an reçoit « Ce pilote date de … » : installez le dernier pilote du fabricant de la carte.
 - Après une mise à jour du pilote, le lanceur affiche **Pilote graphique mis à jour** : « Les shaders préparés pour le pilote précédent ne servent plus. » Préparez-les de nouveau depuis la page du jeu.
-- Sur une carte NVIDIA, le profil de Coroq est vérifié avant chaque partie et réappliqué s'il manque ou a changé. Si le moteur est rangé dans un autre profil NVIDIA, le lanceur demande **Reprendre le moteur ?**
-- **Réparer** (Paramètres › Matériel › Profil NVIDIA recommandé) réapplique le profil, met de côté les caches du pilote trop gros ou périmés, et propose de retirer les restes d'anciennes installations. Les sauvegardes ne sont jamais touchées.
-- **Cache du pilote du jeu** › **Vider…** (Paramètres › Stockage › Shaders et cache, cartes NVIDIA) met de côté le cache du pilote du jeu ; le pilote en refait un au prochain lancement, et l'ancien fichier est gardé (`.old`).
+- Sur une carte NVIDIA, le profil de Coroq est vérifié avant chaque partie et réappliqué s'il manque ou a changé. Si le moteur est rangé dans un autre profil NVIDIA, le lanceur demande **Remettre le moteur dans le profil de Coroq ?**
+- **Réparer** (Paramètres › Ce PC › **Réparer les réglages NVIDIA**) réapplique le profil, met de côté les caches du pilote trop gros ou périmés, et propose de retirer les restes d'anciennes installations. Les sauvegardes ne sont jamais touchées.
+- **Cache du pilote pour ce jeu** › **Vider…** (Paramètres › Shaders et stockage, cartes NVIDIA) met de côté le cache du pilote du jeu ; le pilote en refait un au prochain lancement, et l'ancien fichier est gardé (`.old`).
 
 Le profil en détail : [Profil NVIDIA](nvidia-profile.fr.md).
 
@@ -83,7 +83,7 @@ Le moteur a vérifié le PC avant de démarrer le jeu et s'est arrêté (code de
 | Cause | Que faire |
 | --- | --- |
 | Windows antérieur à la build 19044 | le moteur ne démarre pas, ni pour jouer ni pour préparer les shaders : « Windows 10 21H2 (build 19044) ou plus récent requis ». Installez la dernière mise à jour de fonctionnalités avec Windows Update : Windows 10 21H2/22H2, LTSC 2021, ou Windows 11 |
-| « GPU incompatible. Fonctionnalités manquantes : … » | la carte n'a pas Direct3D 12 avec Shader Model 6.6, les mesh shaders ou Resource Binding Tier 3 : il faut une NVIDIA RTX série 20, une AMD Radeon RX série 6000, une Intel Arc ou plus récente. Mettez à jour le pilote graphique, puis regardez de nouveau Paramètres › Matériel |
+| « GPU incompatible. Fonctionnalités manquantes : … » | la carte n'a pas Direct3D 12 avec Shader Model 6.6, les mesh shaders ou Resource Binding Tier 3 : il faut une NVIDIA RTX série 20, une AMD Radeon RX série 6000, une Intel Arc ou plus récente. Mettez à jour le pilote graphique, puis regardez de nouveau Paramètres › Ce PC |
 
 ## La préparation des shaders s'arrête
 

@@ -46,16 +46,16 @@ code de sortie du lanceur (voir [Erreurs](#erreurs)).
   les liens sont refusés, et les dossiers du joueur sont masqués dans ce que reçoit l’IA (`%COROQ%`,
   `%LOCALAPPDATA%`, `%APPDATA%`, `%USERPROFILE%`).
 
-La ligne de commande derrière chaque outil est décrite dans [cli.md](cli.md).
+La ligne de commande derrière chaque outil est décrite dans [cli.fr.md](cli.fr.md).
 
 ## Installer
 
 1. Les agents IA sont activés par défaut : Paramètres › Agents IA › Autoriser les agents IA. Un joueur qui les a coupés
    les garde coupés ; la variable `COROQ_MCP=0` ferme la page, le serveur et toute commande d’agent
    (`agent_unavailable`), même avec un choix déjà enregistré.
-2. Dans Paramètres › Agents IA › Connecter une IA, chaque client a sa ligne : **Installer** écrit Coroq dans le
+2. Dans Paramètres › Agents IA, sous **Outils IA**, chaque client a sa ligne : **Connecter** écrit Coroq dans le
    fichier de configuration propre au client une fois que vous confirmez (une sauvegarde du fichier reste à côté de lui,
-   `<fichier>.coroq-<date>.bak`, les trois plus récentes), **Retirer** l’en enlève, **Copier** copie l’entrée d’un client
+   `<fichier>.coroq-<date>.bak`, les trois plus récentes), **Déconnecter** l’en enlève, **Copier** copie l’entrée d’un client
    que Coroq n’écrit pas. Redémarrez ensuite le client. La même chose depuis un terminal :
 
    ```powershell
@@ -145,18 +145,18 @@ Les garde-fous sont dans le lanceur, pas dans le client d’IA. La confirmation 
   (les touches comprises) ; préparation des shaders (et vidage du cache) ; bancs ; lancement et arrêt du jeu ;
   sauvegardes ; mods ; captures montrées à l’agent. Tout est activé par défaut sauf les captures. Une famille coupée est
   refusée avant toute question (`permission_off`, code 6) : le dire au joueur et s’arrêter.
-- **Autoriser les lectures sans demander** (activé par défaut). Coupé, chaque lecture interroge aussi le joueur.
+- **Lire sans demander à chaque fois** (activé par défaut). Coupé, chaque lecture interroge aussi le joueur.
 - **Temps pour répondre** : 60, 120 (le défaut), 180 ou 300 s.
 - Avant chaque tâche et chaque changement, Coroq demande au joueur dans son propre dialogue : un banc, des
   shaders à préparer, le lancement du jeu, son arrêt, un changement ou une remise à zéro des réglages, le conseil appliqué, une
-  restauration des réglages, un profil enregistré, remplacé ou supprimé, un instantané des sauvegardes ou une
+  restauration des réglages, un profil enregistré, remplacé ou supprimé, une copie des sauvegardes ou une
   restauration, un mod activé ou désactivé, le cache de shaders vidé, les touches importées. Le dialogue montre le jeu,
-  les réglages changés, le profil avec ses réglages, l’instantané, le mod, les parties et les minutes, et que le jeu
+  les réglages changés, le profil avec ses réglages, la copie, le mod, les parties et les minutes, et que le jeu
   prend l’écran. Refuser est le choix par défaut. Sans réponse dans le temps choisi par le joueur, c’est un refus
   (`consent_timeout`, code 7). Ce qui se fait est ce que le dialogue a montré : ce qui a changé (ou est apparu) après la
   question est laissé tel quel (`consent_refused`).
 - Une sauvegarde passe d’abord : les réglages du jeu dans `agent\backups\`, les touches dans
-  `agent\backups\controls\`, les sauvegardes de jeu sous forme d’instantané `beforeRestore`.
+  `agent\backups\controls\`, les sauvegardes de jeu sous forme de copie `beforeRestore`.
 - Chaque opération est classée une seule fois, dans le lanceur : une lecture ne change aucune donnée du joueur (elle
   n’écrit que dans `agent\` : sa ligne de journal, la copie d’une capture), et un changement ne passe jamais par le
   chemin des lectures.
@@ -173,7 +173,7 @@ Les garde-fous sont dans le lanceur, pas dans le client d’IA. La confirmation 
   (`player_wants_to_play`).
 - Chaque commande d’agent est écrite dans `agent\audit.jsonl` : la commande, ses arguments en bref (noms d’options,
   identifiants, nombres, clés de réglages et valeurs proposées ; tout autre mot devient `<text>`), la réponse au consentement, le
-  code de sortie, la durée. La page l’affiche sous Journal.
+  code de sortie, la durée. La page montre les dernières sous **Ce qu’ils ont fait**.
 
 > [!WARNING]
 > Deux risques restent.
@@ -181,7 +181,7 @@ Les garde-fous sont dans le lanceur, pas dans le client d’IA. La confirmation 
 > - Un agent qui contrôle le bureau (un agent d’usage de l’ordinateur, par exemple) peut cliquer lui-même le dialogue de
 >   consentement. Le dialogue protège contre un agent qui ne parle qu’au serveur MCP, pas contre celui qui pilote aussi
 >   l’écran.
-> - Avec Montrer les captures à l’agent activé, les captures que l’IA regarde partent chez son fournisseur.
+> - Avec **Voir les captures** activé, les captures que l’IA regarde partent chez son fournisseur.
 
 ## Outils
 
@@ -293,7 +293,7 @@ Si le lanceur refuse au départ, le résultat d’erreur porte `job_id`, `code`,
 images au plus. `pair` est l’indice de la première paire à montrer (0 par défaut) ; rappelez avec un indice plus grand
 pour les suivantes. Chaque image porte son passage, son nom, sa zone, son heure et son point.
 
-Les deux outils ne marchent que si le joueur a activé Montrer les captures à l’agent. Sinon le résultat est le code 7,
+Les deux outils ne marchent que si le joueur a activé **Voir les captures**. Sinon le résultat est le code 7,
 `consent_refused`. Il en va de même pour la ressource des captures.
 
 ## Ressources et prompts
@@ -376,7 +376,7 @@ Un agent lit `reason_id` ou `error_code`, pas le message. Les vérifications pro
 | 7 | `consent` | consentement absent ou refusé : le dialogue du joueur, ou captures non autorisées |
 | 8 | `quota` | quota atteint |
 
-La liste des valeurs de `reason_id` est dans [cli.md](cli.md), section « Errors and reasons ». Les erreurs de protocole
+La liste des valeurs de `reason_id` est dans [cli.fr.md](cli.fr.md), section « Erreurs et raisons ». Les erreurs de protocole
 utilisent les codes JSON-RPC : -32700 (erreur d’analyse), -32600 (requête invalide, lots), -32601 (méthode inconnue),
 -32602 (outil inconnu ou paramètres invalides), -32603 (le lanceur n’a pas pu être exécuté), -32002 (ressource
 introuvable), -32003 (capture refusée).

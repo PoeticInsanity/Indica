@@ -39,8 +39,8 @@ Pour lancer le lanceur avec Windows, ajoutez `--minimized` (la fenêtre démarre
 - **Carte graphique.** Direct3D 12 avec le Shader Model 6.6 et les mesh shaders : NVIDIA GeForce RTX série 20, AMD Radeon RX série 6000, Intel Arc, ou plus récente. 8 Go de mémoire vidéo ou plus sont conseillés.
 - **Mémoire et processeur.** 16 Go de mémoire vive et 6 cœurs ou plus sont conseillés. Un jeu demande environ 34 Go, RAM et fichier d'échange compris : laissez Windows gérer le fichier d'échange.
 
-Le lanceur vérifie tout cela à son premier démarrage (Paramètres › Matériel) et dit ce qui manque.
+Le lanceur vérifie tout cela à son premier démarrage, puis dans Paramètres › Ce PC, et dit ce qui manque.
 
 ## Demander de l'aide
 
-Cherchez avec Ctrl K, ou demandez sur le serveur Fluxer de Coroq (lien dans Réglages › À propos). Pour signaler un problème, utilisez Signaler un problème en bas de la barre latérale : il prépare un rapport de vos journaux, enregistré en ZIP sur ce PC, que vous pouvez partager si vous le souhaitez.
+Cherchez avec Ctrl K, ou demandez sur le serveur Fluxer de Coroq (lien dans Paramètres › À propos). **Aide**, en bas de la barre latérale, réunit les vérifications de ce PC, les derniers problèmes, ces guides et les journaux. **Signaler un problème**, en haut, prépare un rapport de vos journaux, enregistré en ZIP sur ce PC, que vous pouvez partager si vous le souhaitez.

@@ -4,11 +4,11 @@
 
 Find the logs, read what the launcher says after a stop, and save a report you can share if you wish.
 
-**On this page:** [Where the logs are](#where-the-logs-are) · [Diagnostics settings](#diagnostics-settings) · [Journal window](#journal-window) · ["The game stopped"](#the-game-stopped) · [The crash report](#the-crash-report) · [Report an issue](#report-an-issue)
+**On this page:** [Where the logs are](#where-the-logs-are) · [What the launcher keeps](#what-the-launcher-keeps) · [Log window](#log-window) · ["The game stopped"](#the-game-stopped) · [The crash report](#the-crash-report) · [Report a problem](#report-a-problem)
 
 ## Where the logs are
 
-Everything is in `%APPDATA%\Coroq`: Settings › Diagnostics › **Logs folder** › **Open**.
+Everything is in `%APPDATA%\Coroq`: **Help**, then **Open** under **Logs**.
 
 | File | Content |
 | --- | --- |
@@ -27,22 +27,30 @@ Saves, caches and mods live in `%LOCALAPPDATA%\Coroq`.
 > [!NOTE]
 > The 20 most recent crash reports are kept, each with its snapshot; older ones are deleted.
 
-## Diagnostics settings
+## What the launcher keeps
 
-Settings › **Diagnostics**:
+Settings › **Privacy** decides what is written:
 
 | Setting | What it does |
 | --- | --- |
-| **Export diagnostics** | opens **Create a diagnostics report**: the same parts as below, saved as a ZIP that stays on this PC |
 | **Session log** | keeps the last two games' logs, for crash reports. On by default |
-| **Journal window** | opens the Journal with each game. Off by default; **Open** shows it now |
-| **Detailed graphics card diagnostics** | for lost graphics cards: the report then says what the card was doing. Slower; off by default |
-| **Logs folder** | **Open** shows `%APPDATA%\Coroq` |
-| **Clear the logs** | deletes the logs and crash reports; settings, saves and caches stay |
+| **Log window** | opens with each game. Off by default; **Open** shows it now |
+| **Detailed graphics card diagnostics** | for lost graphics cards, at the next start only: the report then says what the card was doing. Slower; off by default |
+| **Texture streaming timing** | logs each mip level, from its request to its first display. Off by default |
+
+**Logs**, in **Help**, gives them back:
+
+| Row | What it does |
+| --- | --- |
+| **Folder** | **Open** shows `%APPDATA%\Coroq` |
+| **Summary of this PC** | **Copy** takes the version, the card, its driver, the checks and the last session, to paste in a message: no path, no name |
+| **Diagnostics** | **Export…** saves every part below as a ZIP that stays on this PC |
+
+**Delete the logs…** is in Settings › **Shaders and storage**, in the menu of the logs' row: the logs and crash reports go; settings, saves and shaders stay.
 
 From a command prompt, `Coroq.exe --dump-logs [folder]` saves the diagnostics without opening the window.
 
-## Journal window
+## Log window
 
 The engine's lines, live during a game, in the launcher's theme and language.
 
@@ -64,7 +72,7 @@ When a game ends with a code other than 0, the launcher opens a panel.
 - **Relaunch**, **Open the report**, **Copy a summary** (versions, cause, code and duration: no path, no name), **Logs folder**.
 - "Your saves from before this session are kept in Save history."
 - **End of the engine log**: the last lines of `session.log`.
-- The parts of a report to save: see [Report an issue](#report-an-issue).
+- The parts of a report to save: see [Report a problem](#report-a-problem).
 
 | Exit code | The cause, as the panel says it |
 | --- | --- |
@@ -110,9 +118,9 @@ summary: <one sentence>
 
 Mods that cause stops: [Mods](mods.md).
 
-## Report an issue
+## Report a problem
 
-**Report an issue** is the flag at the top of the launcher. It is also on a game's page, and **Export diagnostics** in Settings › Diagnostics opens the same window. After a stop, the "The game stopped" panel has the same parts.
+**Report a problem** is the button at the top of **Help**. The "The game stopped" window has it too, and so does each stop under **Last problems**, in Help. **Export…**, under **Logs**, opens the same window with every part and nothing to describe.
 
 > [!NOTE]
 > Nothing is sent: the report is a ZIP that stays on this PC until you share it yourself.
@@ -122,22 +130,20 @@ Mods that cause stops: [Mods](mods.md).
 | **Engine log** | the current and previous session logs |
 | **Last benchmark run** | the benchmark's logs and the results |
 | **Crash logs** | the crash reports found |
-| **Shader preparation logs** | preparation results and the engine's messages |
+| **Shader logs** | what was prepared, and the engine's messages |
 | **Launcher log** | launcher starts, sessions and the engine profile used |
 | **Performance monitor export** | the latest CSV saved from the monitor |
 | **System summary** | GPU, driver, Windows, memory, the PC check, Coroq's and the game's settings |
 
-From the flag or a game's page, the engine log, the shader preparation logs, the launcher log and the system summary are ticked. After a stop, and in **Create a diagnostics report** (Settings › Diagnostics), every part found is ticked.
+From Help, the engine log, the shader logs, the launcher log and the system summary are on. After a stop, and with **Export…**, every part found is on.
 
-1. Tick what you saw (Black areas, Stutter, Flicker, Sound, Crash) and describe it under **Describe the problem (optional)**, or **What were you doing? (optional)** after a stop. Leave out anything personal.
-2. Choose the parts.
-3. **Save report…** writes one ZIP in a folder you choose; its `README.txt` lists what was left out. **Show in folder** then shows it, and **Logs folder** opens `%APPDATA%\Coroq`.
+1. Say **what happened, and when**. It goes into the ZIP as `problem.txt`, masked like the rest. Leave out anything personal.
+2. Choose the parts. **Preview as text** shows a summary with the end of the engine log, masked, that you can edit and copy instead.
+3. **Save report…** writes one ZIP in a folder you choose; its `README.txt` lists what was left out. **Show in folder** then shows it.
 4. To ask for help, attach the ZIP yourself to your message on the Coroq Fluxer server (link in Settings › About). Sharing it is your choice: it is a plain ZIP you can read first.
 
 Reports that an earlier version kept for sending stay on this PC and are never sent.
 
 ### What is masked
 
-Private paths, user and computer names and tokens are masked; of a long log, only its end is kept. E-mail addresses become `[e-mail]`; a link keeps only its site; IP addresses and identifiers are masked. Game files and saves are never included.
-
-What still leaves the PC, and what happens to what earlier versions sent: Your data.
+Private paths, user and computer names and tokens are masked, in your own words too; of a long log, only its end is kept. E-mail addresses become `[e-mail]`; a link keeps only its site; IP addresses and identifiers are masked. Game files and saves are never included.

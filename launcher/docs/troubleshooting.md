@@ -14,11 +14,11 @@ Each section starts from what you see. To save what happened in a report you can
 In `engine.log`, this stop reads `gpu.device-lost`; `coroq-cli explain gpu.device-lost` says the same.
 
 1. Relaunch. The session after a lost card records detailed graphics card diagnostics by itself, once; its report then says what the card was doing.
-2. If it stops again, save the report from the panel: see [Report an issue](crash-reports.md#report-an-issue). Its system summary carries the Windows events around the loss.
+2. If it stops again, save the report from the panel: see [Report a problem](crash-reports.md#report-a-problem). Its system summary carries the Windows events around the loss.
 3. If the PC check says the driver is old, update it. On an NVIDIA card, **Repair** also helps: see [Graphics driver](#graphics-driver).
 
 > [!NOTE]
-> **Detailed graphics card diagnostics** (Settings › Diagnostics, off by default) records them in every session. It is slower: turn it on only when asked to.
+> **Detailed graphics card diagnostics** (Settings › Privacy, off by default) records them at the next start, once. It is slower: turn it on only when asked to.
 
 ## "The game froze, then stopped after 30 s"
 
@@ -48,8 +48,8 @@ Late textures, stutter and frames over 100 ms, with the VRAM row of F9 close to 
 
 - Under 12 GB of video memory, the launcher recommends the Series S profile. On an 8 GB card it holds full texture detail: 5.6 to 6.2 GB measured, 6.5 GB at its peak. See Series X and S.
 - **Texture detail** (F10 › Quick settings, or Graphics): one or two levels down free video memory at once.
-- **Streaming budget** (Settings › General › Console and memory): lower it if the card fills up; it applies at the next launch. In Series S it never goes under 3,500 MB.
-- **Graphics card budget**, in the same card: lower it for a card shared with other programs.
+- **Streaming memory** (Game settings › Graphics › Memory): lower it if the card fills up; it applies at the next launch. In Series S it never goes under 3,500 MB.
+- **Card memory**, beside it: lower it for a card shared with other programs.
 - Without Resizable BAR, the launcher's recommendation sets the streaming budget and texture detail one notch lower: turn it on in the BIOS (the PC check says how).
 - Leave **Shared surface memory** on **Auto** unless orange dots appear.
 
@@ -57,7 +57,7 @@ The values the launcher picks for each card: [Recommended settings](recommendati
 
 ## PCs with 16 GB of memory
 
-The check of this PC (in Settings) has two rows for them.
+The checks of this PC (Settings › This PC, and Help) have two rows for them.
 
 - **System memory**: under 16 GB, "Low memory. 16 GB of RAM is recommended."
 - **Memory for the game**: "34 GB needed, managed by Windows", or how much is free when the page file has a fixed size. The figure counts RAM and page file together. It comes from the largest sessions measured with a 16 GB card.
@@ -70,9 +70,9 @@ Before **Play**, the same check says "Windows may run out of memory" and offers 
 
 - **Graphics driver**, in the PC check, gives the version and its date. An NVIDIA driver shows as NVIDIA publishes it (621.14, not Windows' 32.0.16.2114). A driver more than a year old gets "This driver dates from …": install the latest one from the card's maker.
 - After a driver update, the launcher says **Graphics driver updated**: "Shaders prepared for the previous driver no longer apply." Prepare them again from the game's page.
-- On an NVIDIA card, Coroq's profile is checked before each game and applied again if it is missing or changed. If the engine sits in another NVIDIA profile, the launcher asks **Take the engine back?**
-- **Repair** (Settings › Hardware › Recommended NVIDIA profile) applies the profile again, sets aside driver caches that are too large or outdated, and offers to remove what old installations left behind. Saves are never touched.
-- **Game's driver cache** › **Clear…** (Settings › Storage › Shaders and cache, NVIDIA cards) sets aside the game's driver cache; the driver makes a new one at the next start, and the old file is kept (`.old`).
+- On an NVIDIA card, Coroq's profile is checked before each game and applied again if it is missing or changed. If the engine sits in another NVIDIA profile, the launcher asks **Put the engine back in Coroq's profile?**
+- **Repair** (Settings › This PC › **Repair the NVIDIA settings**) applies the profile again, sets aside driver caches that are too large or outdated, and offers to remove what old installations left behind. Saves are never touched.
+- **Driver cache for this game** › **Clear…** (Settings › Shaders and storage, NVIDIA cards) sets aside the game's driver cache; the driver makes a new one at the next start, and the old file is kept (`.old`).
 
 More on the profile: [NVIDIA profile](nvidia-profile.md).
 
@@ -83,7 +83,7 @@ The engine checked the PC before starting the game and stopped (exit code 2). Th
 | Cause | What to do |
 | --- | --- |
 | Windows older than build 19044 | the engine does not start, to play or to prepare shaders: "Windows 10 21H2 (build 19044) or later required". Install the latest feature update with Windows Update: Windows 10 21H2/22H2, LTSC 2021, or Windows 11 |
-| "Unsupported GPU. Missing …" | the card lacks Direct3D 12 with Shader Model 6.6, mesh shaders or Resource Binding Tier 3: an NVIDIA RTX 20, AMD Radeon RX 6000, Intel Arc or newer is needed. Update the graphics driver, then look at Settings › Hardware again |
+| "Unsupported GPU. Missing …" | the card lacks Direct3D 12 with Shader Model 6.6, mesh shaders or Resource Binding Tier 3: an NVIDIA RTX 20, AMD Radeon RX 6000, Intel Arc or newer is needed. Update the graphics driver, then look at Settings › This PC again |
 
 ## Preparing the shaders stops
 

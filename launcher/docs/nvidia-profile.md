@@ -8,68 +8,70 @@ Know what the NVIDIA driver profile sets for the engine, how it is kept in place
 
 ## The profile
 
-On an NVIDIA card, the launcher gives the engine a profile of its own in the NVIDIA driver settings, named **Coroq**. It is the card **Recommended NVIDIA profile** in Settings › Hardware. The tool that writes it, `coroq-nvprofile.exe`, is next to the launcher.
+On an NVIDIA card, the launcher gives the engine a profile of its own in the NVIDIA driver settings, named **Coroq**. Settings › This PC has it under **NVIDIA driver**. The tool that writes it, `coroq-nvprofile.exe`, is next to the launcher.
 
 The profile holds `coroq-engine.exe` and the executables of the games in your library, and only the settings measured for the engine:
 
 | Setting | Value | Why |
 | --- | --- | --- |
-| Shader heap address space | 2 GiB (Automatic, 1 GiB when the card's memory is not known; 1 or 2 GiB can be chosen), instead of the driver's DirectX 12 default of 512 MiB | more room for the shaders, ray tracing ones included |
+| Shader heap address space | 2 GB (Automatic, 1 GB when the card's memory is not known; 1 or 2 GB can be chosen), instead of the driver's DirectX 12 default of 512 MB | more room for the shaders, ray tracing ones included |
 | Driver shader cache size | 10 GB | the driver opens its whole shader cache at every start; a smaller cache keeps that memory low, and the engine's own pipelines leave the driver little to compile |
+| Resizable BAR | on, up to 1 GB, where the PC has it on and the setting **Resizable BAR** is not off | the engine writes straight into the card's memory |
 
 > [!NOTE]
 > Changing driver settings needs administrator rights: Windows may ask once. NVIDIA's own profiles are never changed.
 
 | Control | What it does | Default |
 | --- | --- | --- |
-| **Keep the profile up to date** | On: the profile is applied, and checked before each game. Off: it is removed from the driver, whose own settings apply. | On |
-| **Apply now** | Applies the profile at once. | — |
-| **Remove the profile** | Deletes the Coroq profile from the driver, and nothing else. | — |
-| **Repair** | See [Repair](#repair) below. Greyed during a game. | — |
+| **Keep the NVIDIA profile up to date** | On: the profile is applied, and checked before each game. Off: it is removed from the driver, whose own settings apply. | On |
+| **Apply now** | Applies the profile at once. Shown while it is not in place. | — |
+| **Address space for shaders** | Automatic, 1 GB or 2 GB: the first setting above. | Automatic |
+| **Driver shader cache: 10 GB** | Raises the driver's own cache size, the same for every program, to 10 GB when it is smaller; never lowers it. Off: the size before comes back. | On |
+| **Repair the NVIDIA settings** | See [Repair](#repair) below. Greyed during a game. | — |
 
 The line under the switch gives the state:
 
-- **Applied: the engine and your games use it from their next launch.**
-- **Applied before the next game starts.**
-- **Missing or changed in the driver.**
+- **Only the settings measured for the engine**, then the list: the profile is in place.
+- **Applied before the next game starts**
+- **Missing or changed in the driver**
 - **Windows did not give administrator rights: the profile is not applied. Apply it from here when you want.**
-- **Off: the driver's own settings are used.**
+- **Off: the driver's own settings are used**
 - **The engine is in the NVIDIA profile "…": Coroq's settings do not apply to it.**
 
 ## Before each game
 
-The driver can lose the profile without the launcher seeing it: a clean driver install, NVIDIA's settings reset or imported. So, while **Keep the profile up to date** is on, the launcher reads the driver before each game (read only) and checks three things: the profile is there, the engine is in it, each setting has its value.
+The driver can lose the profile without the launcher seeing it: a clean driver install, NVIDIA's settings reset or imported. So, while **Keep the NVIDIA profile up to date** is on, the launcher reads the driver before each game (read only) and checks three things: the profile is there, the engine is in it, each setting has its value.
 
 - Something missing or changed, or the library's games changed since the last time: the profile is applied again before the game.
-- Administrator rights refused before: the launcher does not ask again, and says it in one line: **Coroq's NVIDIA profile is missing or changed: Settings › Hardware › Repair.**
+- Administrator rights refused before: the launcher does not ask again, and says it in one line: **Coroq's NVIDIA profile is missing or changed: Settings › This PC › Repair the NVIDIA settings.**
 - No NVIDIA driver answers: nothing is checked.
 
 The game starts in every case. What the check found goes to `launcher.log`, and crash reports carry the profile's state.
 
 ## The engine in another profile
 
-Another tool can put `coroq-engine.exe` in a profile of its own. Coroq's settings then do not reach the engine. Before a game, once per launcher start, the launcher asks **Take the engine back?**: *It is in the NVIDIA profile "…", where Coroq's settings do not apply.*
+Another tool can put `coroq-engine.exe` in a profile of its own. Coroq's settings then do not reach the engine. Before a game, once per launcher start, the launcher asks **Put the engine back in Coroq's profile?**: *It is in the NVIDIA profile "…", where Coroq's settings do not apply.*
 
-- **Take back** moves the engine into the Coroq profile, then the game starts.
+- **Put it back** moves the engine into the Coroq profile, then the game starts.
 - **Leave it** changes nothing, and the game starts.
 
 The engine is never moved without your yes. Crash reports never carry the other profile's name.
 
 ## Repair
 
-Settings › Hardware, in the NVIDIA profile card. **Repair** runs these steps, then sums up what it did:
+Settings › This PC › **Repair the NVIDIA settings**. **Repair** runs these steps, then sums up what it did:
 
-1. **The profile** is applied again, while **Keep the profile up to date** is on. Off, it is left as it is.
+1. **The profile** is applied again, while **Keep the NVIDIA profile up to date** is on. Off, it is left as it is.
 2. **The driver's caches** of the engine that are too large for this PC, or outdated (made for an earlier engine), are set aside: renamed `.old`, not deleted. The driver makes new ones.
 3. **Old installations**: the launcher looks in `%LOCALAPPDATA%`, `%APPDATA%` and `%LOCALAPPDATA%\Programs` for what earlier installations left: an engine's folder, its cache, its data folder. They are recognized by what they hold, never by a name. When it finds some, it asks **Remove old installations?**: *Folders: 2 (3.1 GB). Saves stay where they are.* **Remove** or **Keep**.
-4. **The engine in another profile**: **Take the engine back?**, as above.
+4. **The engine in another profile**: **Put the engine back in Coroq's profile?**, as above.
 
-The summary is one notice: **NVIDIA profile applied again.** or **NVIDIA profile already in place.**, then **Driver caches set aside: 1.**, **Old installations removed: 2 (3.1 GB).**, **Saves left in place.**, or **Nothing to repair.**
+The summary is one notice: **NVIDIA profile applied again.** or **NVIDIA profile already in place.**, then **Driver caches cleared: 1.**, **Old installations removed: 2 (3.1 GB).**, **Saves left in place.**, or **Nothing to repair.**
 
 > [!IMPORTANT]
 > Repair never touches a save. Every `saves` and `storage` folder, and every copy of the saves made before a folder move, stays where it is, with the folders that hold it.
 
-Never taken for an old installation: Coroq's current folders, the Kelvaroq folders it imports from, the folders set in Settings › Storage, the launcher's folder, the games' folders and Windows' temporary folder. Nothing is removed while an engine runs (**Old installations not removed: an engine is running.**). Each folder is checked again just before its removal, and a file in use stays (**Partly removed, files in use: 1.**).
+Never taken for an old installation: Coroq's current folders, the Kelvaroq folders it imports from, the folders set in Settings › Shaders and storage, the launcher's folder, the games' folders and Windows' temporary folder. Nothing is removed while an engine runs (**Old installations not removed: an engine is running.**). Each folder is checked again just before its removal, and a file in use stays (**Partly removed, files in use: 1.**).
 
 ## The driver's shader cache file
 
@@ -83,8 +85,8 @@ The NVIDIA driver keeps the engine's compiled shaders in one file of `%LOCALAPPD
 
 A file set aside is deleted 7 days later, at a start of the launcher. Only the engine's own files are touched, by their exact names.
 
-Settings › Storage › Shaders and cache › **Game's driver cache** › **Clear…** sets it aside at once: *The graphics driver makes a new one at the next start. The old file is kept (.old).*
+Settings › Shaders and storage › **Driver cache for this game** › **Clear…** sets it aside at once: the driver makes it again at the next start, and the old file is kept (`.old`).
 
 ## Without an NVIDIA card
 
-On an AMD or Intel card there is no profile, no **Recommended NVIDIA profile** card, no **Repair** button and no **Game's driver cache** row. The driver's own settings apply.
+On an AMD or Intel card there is no profile: neither the **NVIDIA driver** rows nor **Driver cache for this game** are shown. The driver's own settings apply.

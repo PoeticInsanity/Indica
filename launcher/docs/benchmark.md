@@ -121,7 +121,7 @@ They stay in the run's folder (`shots\`), never go into a report, and are never 
 
 ## Your results stay on this PC
 
-Nothing is sent, not even automatically. Each run keeps its files in `%APPDATA%\Coroq\benchmarks\<date>`. To share a result, use **Copy the summary**, **Export (CSV)**, or **Report an issue**, whose **Last benchmark run** part holds the run's logs and results, and attach the file yourself to your message.
+Nothing is sent, not even automatically. Each run keeps its files in `%APPDATA%\Coroq\benchmarks\<date>`. To share a result, use **Copy the summary**, **Export (CSV)**, or **Report a problem** in Help, whose **Last benchmark run** part holds the run's logs and results, and attach the file yourself to your message.
 
 ## When a run stops
 

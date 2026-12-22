@@ -144,8 +144,8 @@ Pour les scripts et les agents qui lancent eux-mêmes `native\coroq-engine.exe`,
 
 | Quoi | Où |
 | --- | --- |
-| Le journal du moteur de la dernière partie | `%APPDATA%\Coroq\session.log` (la partie d'avant : `session-previous.log`). Gardé tant que Paramètres › Diagnostic › **Journal de session** est activé (par défaut). |
-| En direct, pendant une partie | Paramètres › Diagnostic › **Fenêtre du journal** : les mods et script hooks font partie des lignes affichées par défaut. |
+| Le journal du moteur de la dernière partie | `%APPDATA%\Coroq\session.log` (la partie d'avant : `session-previous.log`). Gardé tant que Paramètres › Confidentialité › **Journal de la partie** est activé (par défaut). |
+| En direct, pendant une partie | Paramètres › Confidentialité › **Fenêtre du journal** : les mods et script hooks font partie des lignes affichées par défaut. |
 | Rapports de plantage | `%APPDATA%\Coroq\crash-<date>-<heure>.txt`, avec un `.dmp` à côté (les 20 plus récents sont gardés). |
 | Le journal propre d'un ScriptHook | `shvi.log`, à côté de sa `.dll` |
 | Le journal du lanceur | `%APPDATA%\Coroq\launcher.log` |
@@ -191,7 +191,7 @@ host dll       "D:\\Outils\\trainer.dll" refused: missing mapped-title callback
    Le détail liste `third-party modules (<n>, a fault may be theirs): …` : chaque module qui n'est ni de Windows, ni du pilote graphique, ni de Coroq, ni du jeu. Vos mods, vos script hooks et leurs `.asi` y figurent, comme les injecteurs et les overlays lancés à part (marqués `(overlay)`). `(mapped as the title's, not in the game's package)` désigne une DLL ajoutée au dossier du jeu, ou une DLL du jeu remplacée. Un cadre de votre DLL dans la trace d'appels est un signe fort.
 3. **Isolez.** Désactivez tous les mods et script hooks (ou donnez au jeu une liste propre vide), rejouez au même endroit, puis réactivez-les par moitié.
 4. **Hooks de type ScriptHook** : lisez leur `shvi.log`. `required signatures missing for title build …; staying inert` : fait pour une autre version du jeu. `tick hook failed; staying inert` : un autre hook a pris la main sur le jeu avant lui.
-5. **Signalez-le.** Le drapeau en haut du lanceur (**Signaler un problème**) enregistre sur ce PC un ZIP des journaux et des rapports de plantage. Dites quels mods étaient activés, et leurs versions. Si cela n'arrive qu'avec un mod, prévenez d'abord son auteur.
+5. **Signalez-le.** **Aide** › **Signaler un problème** enregistre sur ce PC un ZIP des journaux et des rapports de plantage. Dites quels mods étaient activés, et leurs versions. Si cela n'arrive qu'avec un mod, prévenez d'abord son auteur.
 
 Codes de sortie du moteur : 0 normal, 1 erreur de démarrage, 2 PC ou Windows refusé, 3 plantage, 4 carte graphique perdue, 5 blocage, 6 mémoire épuisée.
 

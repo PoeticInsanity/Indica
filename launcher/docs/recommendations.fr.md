@@ -24,7 +24,7 @@ Sous **Paramètres du jeu** :
 - Un réglage qui s'écarte porte un point ambre et, en dessous, **Recommandé :** avec la valeur et **Appliquer**, pour ce réglage seul. La raison, quand elle aide, s'affiche sous le pointeur. La notification qui suit peut l'annuler.
 - **Préréglages** › **Réglages conseillés** applique l'image conseillée d'un coup, sans aperçu. Il est coché tant que le jeu l'utilise.
 
-Les deux budgets de mémoire sont ceux du lanceur, pour tous les jeux : ils comptent dans le nombre d'écarts en haut, et se règlent dans Paramètres › Général › **Console et mémoire**.
+Les deux budgets de mémoire sont ceux du lanceur, pour tous les jeux : ils comptent dans le nombre d'écarts en haut, et se règlent dans les **Paramètres du jeu** de n'importe quel jeu.
 
 ## Optimiser pour ce PC
 
@@ -65,7 +65,7 @@ L'image conseillée a aussi une résolution de sortie : la plus grande taille te
 
 ## Gammes
 
-Paramètres › Matériel affiche la gamme sous **Gamme de performances** ; un PC sous la gamme d'entrée y figure comme d'entrée.
+Le premier démarrage affiche la gamme sous **Gamme de performances** ; un PC sous la gamme d'entrée y figure comme d'entrée.
 
 | Gamme | Mémoire vidéo et mémoire | Console | Images par seconde | Budget de streaming |
 | --- | --- | --- | --- | --- |
@@ -76,7 +76,7 @@ Paramètres › Matériel affiche la gamme sous **Gamme de performances** ; un P
 
 Sans Resizable BAR, le budget de streaming et le détail des textures suivent la tranche de mémoire vidéo du dessous : 16 Go comptent comme 12, 12 comme 10, 10 comme 8, 8 comme moins de 8. Une carte de 12 Go sans Resizable BAR reçoit 4 000 Mo en Series X.
 
-Un budget de streaming choisi dans Paramètres › Général reste le vôtre. Celui que pose la recommandation la suit à chaque démarrage.
+Un budget de streaming que vous choisissez reste le vôtre. Celui que pose la recommandation la suit à chaque démarrage.
 
 ## Mode de mise à l'échelle et génération d'images
 
