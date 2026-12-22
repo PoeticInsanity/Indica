@@ -21,7 +21,7 @@ pub(super) struct Owned(*mut Host);
 
 impl Owned {
     pub(super) fn of(object: *mut c_void) -> Option<Owned> {
-        (!object.is_null()).then_some(Owned(object.cast()))
+        (!object.is_null()).then(|| Owned(object.cast()))
     }
 
     pub(super) fn pointer(&self) -> *mut Host {
@@ -258,6 +258,11 @@ mod tests {
 
     fn silent_output() -> Owned {
         Owned::of(silent::device(6)).unwrap()
+    }
+
+    #[test]
+    fn what_windows_does_not_give_is_not_given_back() {
+        assert!(Owned::of(std::ptr::null_mut()).is_none());
     }
 
     #[test]
