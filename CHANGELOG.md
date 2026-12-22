@@ -104,6 +104,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   given at once, and the card waits until it is ready in the thread's stead (`COROQ_HEAPS_READY_LATER=1`).
 - **Engine and performance:** The log counts the texture data sent to the card and says how much of it was for a detail
   that was never shown, one line every 30 seconds at most.
+- **Engine and performance:** The log says once a minute which depth textures the game's compute programs write, and
+  how often each is copied to and from the colour texture that stands in for it.
 
 ### Changed
 

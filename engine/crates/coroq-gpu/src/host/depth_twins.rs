@@ -504,6 +504,7 @@ impl HostList {
         record_twin_sync(&self.list, depth, twin, range, colour);
         self.own_use(&twin.colour, UNORDERED_ACCESS);
         twin_scope::seen(Seen::Copy);
+        crate::submission::barriers::twin_kinds::copied(&depth.texture, !colour);
         if scoped {
             let mut proofs = self.twin_proofs.lock().unwrap_or_else(|e| e.into_inner());
             proofs.forget(if colour { colour_raw } else { depth_raw });

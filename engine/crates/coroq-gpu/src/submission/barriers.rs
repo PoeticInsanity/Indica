@@ -16,6 +16,7 @@ pub(crate) mod compute_side;
 pub(crate) mod discard;
 pub(crate) mod stages;
 pub(crate) mod structure_chain;
+pub(crate) mod twin_kinds;
 pub(crate) mod twin_scope;
 
 pub(crate) const SYNC_NONE: u32 = 0;

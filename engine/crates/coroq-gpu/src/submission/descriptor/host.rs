@@ -2902,6 +2902,7 @@ fn make_twin_uav(
     desc: Option<&D3D12_UNORDERED_ACCESS_VIEW_DESC>,
 ) -> Option<D3D12_UNORDERED_ACCESS_VIEW_DESC> {
     let d = unsafe { twin.GetDesc() };
+    crate::submission::barriers::twin_kinds::viewed(d.Format.0, desc.map_or(0, |v| v.Format.0));
     let mut desc = desc.cloned().unwrap_or_else(|| {
         let mut all = D3D12_UNORDERED_ACCESS_VIEW_DESC {
             ViewDimension: D3D12_UAV_DIMENSION_TEXTURE2D,

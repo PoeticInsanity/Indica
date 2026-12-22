@@ -340,6 +340,7 @@ pub(crate) fn second() {
         c[Seen::LeftUnviewed as usize],
         unviewed_bytes >> 20,
     );
+    super::twin_kinds::line();
 }
 
 #[cfg(test)]
