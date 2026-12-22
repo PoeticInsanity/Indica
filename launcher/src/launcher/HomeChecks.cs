@@ -152,7 +152,10 @@ internal sealed partial class Shell {
                     need((shell.search != null && Below<TextBox>(shell.stage).Any()) == count >= SearchFrom,"the search from " + SearchFrom + " games");
                     need(Below<ComboBox>(shell.stage).Any() == count > 1,"the sorting from two games");
                     need(shell.tourTargets["add"].ActualHeight > 0,"a way to add a game");
-                    need(count == 1 ? Below<Button>(shell.stage).Any(b => NameOf(b) == shell.T("findGames")) : shell.AddMenu().Any(m => m.Label == shell.T("findGames")),"a way to look for the other games");
+                    if (count > 1) { shell.tourTargets["add"].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); shell.Lay(); }
+                    var ways = Below<Button>(count == 1 ? (DependencyObject)shell.stage : shell.overlay).Select(NameOf).ToList();
+                    need(ways.Contains(shell.T("findGames")) && ways.Contains(shell.T("chooseFolder")),"a way to look for the other games and one to point at a folder");
+                    if (count > 1) { shell.addSheet.Close(); shell.Lay(); }
                     problems.AddRange(PageFaults(shell,at));
                     if (count < SearchFrom) {
                         shell.OpenSearch(); shell.Lay();

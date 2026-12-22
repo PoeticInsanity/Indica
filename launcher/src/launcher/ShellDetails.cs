@@ -115,7 +115,7 @@ internal sealed partial class Shell {
         if (issue == null && rows.Count == 0) Toast(T("gameFilesUnread"),null,"info");
         else if (issue == null && wrong.Count == 0) Say(T("gameFilesSound"));
         else Toast(issue != null || wrong.Any(c => c.Key == "gameFiles") ? T("gameFilesWrong") : wrong[0].Label,
-            issue != null ? locale.Error(issue) : String.Join("\n",wrong.Select(c => (c.Value + "\n" + c.Advice).Trim())),"error",Btn(T("chooseFolder"),AddGamesDialog,"Button"));
+            issue != null ? locale.Error(issue) : String.Join("\n",wrong.Select(c => (c.Value + "\n" + c.Advice).Trim())),"error",Btn(T("chooseFolder"),PickGameFolder,"Button"));
         SayPlay(); RefreshRail();
     }
     FrameworkElement OverviewTab(GameEntry g) {

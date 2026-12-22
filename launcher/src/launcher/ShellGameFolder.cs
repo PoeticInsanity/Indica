@@ -3,9 +3,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Windows;
-using System.Windows.Automation;
-using System.Windows.Controls;
 
 namespace Coroq {
 internal sealed partial class Shell {
@@ -36,16 +33,9 @@ internal sealed partial class Shell {
         var issue = CheckCopy(g);
         if (issue == null) return false;
         warmQueue.Remove(g);
-        Toast(T("copyUnrecognized"),g.Title + "\n" + locale.Error(issue),"error",Btn(T("chooseFolder"),AddGamesDialog,"Button",""));
+        Toast(T("copyUnrecognized"),g.Title + "\n" + locale.Error(issue),"error",Btn(T("chooseFolder"),PickGameFolder,"Button"));
         if (stage != null && (page == "library" || page == "details")) RenderPage(false);
         return true;
-    }
-    Button CopyChoice(GameEntry g) {
-        var choose = Btn(T("chooseFolder"),AddGamesDialog,"Button","");
-        choose.Padding = new Thickness(16,0,16,0);
-        choose.IsEnabled = !working;
-        AutomationProperties.SetName(choose,T("chooseFolder") + " " + g.Title);
-        return choose;
     }
     GameEntry TakeStale(Installation game,GameEntry existing) {
         var stale = GameFolder.Stale(prefs,game.Image,existing);

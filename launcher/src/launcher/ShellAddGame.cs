@@ -74,8 +74,9 @@ internal sealed partial class Shell {
         addSaid = new StackPanel(); addSheet.Body.Children.Add(addSaid);
         var exe = PaneLink(T("chooseExe"),delegate { AddGames(AskExe(null)); },null);
         exe.HorizontalAlignment = HorizontalAlignment.Left; exe.Margin = new Thickness(-8,10,0,0); addSheet.Body.Children.Add(exe);
-        addSheet.Foot(Btn(T("cancel"),addSheet.Close,"Ghost"),Btn(T("findGames"),FindGames,"Button"),Btn(T("chooseFolder"),delegate { AddGames(AskFolder()); },"Primary"));
+        addSheet.Foot(Btn(T("cancel"),addSheet.Close,"Ghost"),Btn(T("findGames"),FindGames,"Button"),Btn(T("chooseFolder"),PickGameFolder,"Primary"));
     }
+    void PickGameFolder() { if (!working) AddGames(AskFolder()); }
     string[] AskFolder() {
         if (demo) return null;
         string folder = FolderPicker.Show(this,T("chooseFolder"),PickerStart());
