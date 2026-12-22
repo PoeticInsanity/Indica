@@ -15,19 +15,6 @@ internal sealed partial class Shell {
         if (!demo && t != null && !s.ReadOnly && !s.HasRecommended(t)) s.SetRecommended(t);
         return s;
     }
-    void ChangedRow(Panel card,GameEntry g) {
-        var s = ChangesOf(g);
-        int n = SettingsChanged.Count(s,SettingsChanged.HeldFor(g,s));
-        StackPanel below = null;
-        foreach (string warning in SettingsWarnings(s)) {
-            if (below == null) below = new StackPanel();
-            var line = Text(warning,13,P("Amber")); line.Margin = new Thickness(0,6,0,0);
-            below.Children.Add(line);
-        }
-        var button = Btn(T("settingsDefaults"),delegate { AskDefaults(g); },"Button",Icons.Of("rotate-ccw"));
-        button.IsEnabled = DefaultsOffered(g,s,n);
-        Row(card,T("settingsChanged",n.ToString(locale.Culture)),null,button,below);
-    }
     bool DefaultsOffered(GameEntry g,GraphicsSettings s,int n) { return n > 0 && !s.ReadOnly && !working && !(playing && playGame == g); }
     readonly HashSet<string> warningsClosed = new HashSet<string>();
     FrameworkElement SettingsWarningStrip(GameEntry g) {

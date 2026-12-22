@@ -10,8 +10,6 @@
   "agentsConnect": "AI tools",
   "agentsServer": "How they connect",
   "agentsConnectHint": "On this PC only, over the standard input: nothing listens on the network",
-  "agentsCopyDesktop": "Claude Desktop",
-  "agentsCopyCode": "Claude Code",
   "agentsCopyGeneric": "Other client",
   "agentsCopied": "Configuration copied",
   "agentsDocs": "Guide",

@@ -13,8 +13,4 @@ internal static class ScreenEffects {
     internal static bool Kept(GraphicsSettings g,string field) { object v = g.Field(field); return !(v is bool) || (bool)v; }
     internal static void Set(GraphicsSettings g,string field,bool kept) { g.SetField(field,kept ? null : (object)false); }
 }
-
-internal sealed partial class Shell {
-    const string ScreenEffectsShot = "details-settings-effects";
-}
 }

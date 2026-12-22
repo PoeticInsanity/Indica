@@ -10,8 +10,6 @@
   "agentsConnect": "AI 工具",
   "agentsServer": "连接方式",
   "agentsConnectHint": "仅限此电脑，通过标准输入通信，不监听网络",
-  "agentsCopyDesktop": "桌面客户端",
-  "agentsCopyCode": "编程客户端",
   "agentsCopyGeneric": "其他客户端",
   "agentsCopied": "配置已复制",
   "agentsDocs": "指南",

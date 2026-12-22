@@ -10,8 +10,6 @@
   "agentsConnect": "ИИ-программы",
   "agentsServer": "Как они подключаются",
   "agentsConnectHint": "Только на этом ПК, через стандартный ввод: сетевые порты не открываются",
-  "agentsCopyDesktop": "Claude Desktop",
-  "agentsCopyCode": "Claude Code",
   "agentsCopyGeneric": "Другой клиент",
   "agentsCopied": "Конфигурация скопирована",
   "agentsDocs": "Руководство",

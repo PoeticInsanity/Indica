@@ -1132,8 +1132,6 @@ internal sealed partial class Shell {
             "a preset at 40 % with the kept strengths, shared and read back");
 
         need(GraphicsSettings.Sharpens.Length == 11 && GraphicsSettings.Sharpens[0] == 0 && GraphicsSettings.Sharpens[10] == 1,"eleven steps, 0 to 1 in the file");
-        for (int i = 0; i < GraphicsSettings.Sharpens.Length; i++)
-            need(GraphicsSettings.SharpenWords(GraphicsSettings.Sharpens[i]) == i.ToString(CultureInfo.InvariantCulture),"the step of " + GraphicsSettings.Sharpens[i] + " read " + i);
         need(!GraphicsSettings.SharpenShown("off") && GraphicsSettings.SharpenShown("dlss") && GraphicsSettings.SharpenShown("fsr") && GraphicsSettings.SharpenShown("auto"),
             "the sharpening hidden with the title's own upscaler only");
         File.Delete(path);
@@ -1166,7 +1164,6 @@ internal sealed partial class Shell {
         json = read();
         need(g.Sharpen == 0 && json["sharpen"] == null && json["sharpen_fsr"] == null,"a strength kept off F10's steps: the default, as F10 gives it");
 
-        need(GraphicsSettings.PartWords(75,new[]{1920,1080},new[]{2560,1440}) == "75% · 1920×1080 → 2560×1440","the custom part's words, F10's");
         var at75 = GraphicsSettings.RenderSize(2560,1440,75);
         need(at75[0] == 1920 && at75[1] == 1080,"75 % of 2560 x 1440: 1920 x 1080");
         need(GraphicsSettings.FullSizeKey("dlss") == "choice.dlaa" && GraphicsSettings.FullSizeKey("auto") == "choice.dlaa" && GraphicsSettings.FullSizeKey("fsr") == "choice.native_aa"

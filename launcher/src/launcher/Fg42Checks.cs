@@ -236,9 +236,6 @@ internal sealed partial class Shell {
         try { shell.RowsShown("graphics"); }
         catch (InvalidOperationException e) { throw new InvalidOperationException(suite + ": " + gpu + ": " + e.Message,e); }
     }
-    static RadioButton FgChoice(Shell shell,string label) {
-        return Logical(shell.stage).OfType<RadioButton>().FirstOrDefault(r => (r.Content as string ?? "").StartsWith(label + " ",StringComparison.Ordinal));
-    }
     static IEnumerable<string> PageTexts(Shell shell) {
         return shell.pane.Parts.SelectMany(p => p.Models).SelectMany(r => new[]{r.Label,r.Help,r.Lock,r.Warn,r.Other,r.FixLabel}.Concat(r.Notes).Concat(r.Labels)
             .Concat(r.Off ?? new string[0]).Concat(r.Facts.SelectMany(f => f))).Where(t => t != null);

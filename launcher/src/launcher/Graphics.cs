@@ -31,19 +31,12 @@ internal sealed partial class GraphicsSettings {
     internal static readonly string[] Upscalers = {"off","dlss","fsr","xess"};
     internal static readonly string[] DlssModes = {"dlaa","quality","balanced","performance","ultra_performance","custom"};
     internal const int RenderScaleLeast = 33, RenderScaleDefault = 75;
-    internal static string PartWords(int percent,int[] render,int[] output) {
-        Func<int,string> n = v => v.ToString(CultureInfo.InvariantCulture);
-        return n(percent) + "% · " + n(render[0]) + "×" + n(render[1]) + " → " + n(output[0]) + "×" + n(output[1]);
-    }
     internal static readonly string[] SharpenUpscalers = {"dlss","fsr","xess"};
     internal static string SharpenKey(string upscaler) { return SharpenUpscalers.Contains(upscaler) ? "sharpen_" + upscaler : null; }
     internal static bool SharpenShown(string upscaler) { return upscaler != "off"; }
     internal static bool Upscales(string upscaler) { return upscaler != null && upscaler != "off"; }
     internal static bool DlssChosen(string upscaler) { return upscaler == "dlss" || upscaler == "auto"; }
     internal static string FullSizeKey(string upscaler) { return DlssChosen(upscaler) ? "choice.dlaa" : "choice.native_aa"; }
-    internal static string SharpenWords(double strength) {
-        return ((int)Math.Round(Math.Max(0,Math.Min(1,strength)) * 10)).ToString(CultureInfo.InvariantCulture);
-    }
     internal static long MostTiles { get { return TilesIn(PartsFor(SwitchValue(Split8Switch),SwitchValue(PartsSwitch))[1]); } }
     internal const long MostTilesWide = 8L * 65535 / 8, MostTilesFour = 4L * 65535 / 8;
     internal const string Split8Switch = "COROQ_SPLIT8", PartsSwitch = "COROQ_INDIRECT_PARTS";

@@ -15,9 +15,5 @@ internal sealed partial class Shell {
         var monitors = Monitors(); string device = g.DisplayValue("monitor") as string;
         return monitors.FirstOrDefault(m => m.Device == device) ?? monitors.FirstOrDefault();
     }
-
-    static bool ShapeOnMain(Display screen,string shape) {
-        return Product.Enabled("COROQ_SHAPE_ROW_MAIN") && ((screen != null && screen.Wide) || shape != "16:9");
-    }
 }
 }

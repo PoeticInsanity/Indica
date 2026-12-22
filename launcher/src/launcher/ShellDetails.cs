@@ -141,20 +141,6 @@ internal sealed partial class Shell {
             scroll.Loaded += delegate { Dispatcher.BeginInvoke(new Action(delegate { scroll.ScrollToVerticalOffset(at); }),System.Windows.Threading.DispatcherPriority.Loaded); };
         scroll.ScrollChanged += delegate { if (scroll.IsLoaded && scroll.IsVisible) scrollKept[key] = scroll.VerticalOffset; };
     }
-    void GameOptions(Panel column,GameEntry g) {
-        var card = Card(column,T("launchOptions"),null);
-        string session = SessionConsoleOf(g), next = NextConsoleOf(g);
-        Row(card,T("consoleProfile"),ConsolesDiffer(session,next) ? T("consoleThisSession",ConsoleName(session)) : null,Segmented(T("consoleProfile"),
-            new[]{T("seriesX"),T("seriesS")},next == "series-s" ? 1 : 0,i => { ChooseConsole(g,GameEntry.Consoles[i]); RenderPage(false); }));
-        Row(card,T("preload"),T("preloadHint"),Switch(T("preload"),g.preload && Product.PreloadAllowed,Product.PreloadAllowed,
-            on => { g.preload = on; Persist(); }));
-        if (demo || HasMods(g)) {
-            var once = Btn(T("playWithoutMods"),delegate { PlayWithoutMods(g); },"Button",Icons.Of("puzzle"));
-            WhilePlaying(once);
-            Row(card,T("modsOnce"),T("modsOnceHint"),once);
-        }
-        ChangedRow(card,g);
-    }
     Crash lastCrash;
     FrameworkElement CrashStrip(Crash crash) {
         return Warning(T("lastCrashStrip",Lowered(T(crash.AloneKey,crash.Status))),T("crashSee"),delegate { ShowReport(crash); },delegate { lastCrash = null; RenderPage(false); },"Danger");

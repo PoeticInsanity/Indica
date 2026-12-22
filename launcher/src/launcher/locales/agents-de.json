@@ -10,8 +10,6 @@
   "agentsConnect": "KI-Programme",
   "agentsServer": "So verbinden sie sich",
   "agentsConnectHint": "Nur auf diesem PC, über die Standardeingabe: Nichts lauscht im Netzwerk",
-  "agentsCopyDesktop": "Claude Desktop",
-  "agentsCopyCode": "Claude Code",
   "agentsCopyGeneric": "Anderer Client",
   "agentsCopied": "Konfiguration kopiert",
   "agentsDocs": "Anleitung",

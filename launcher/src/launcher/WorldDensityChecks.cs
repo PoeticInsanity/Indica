@@ -105,7 +105,6 @@ internal static class WorldDensityChecks {
         foreach (string code in Locale.Codes) {
             var menu = GameMenu.Texts(code);
             string text;
-            Need(menu.TryGetValue("menu.world_kicker",out text) && !String.IsNullOrWhiteSpace(text),code + ": menu.world_kicker");
             foreach (string key in Keys) {
                 foreach (string suffix in new[]{".label",".about"})
                     Need(menu.TryGetValue("title." + key + suffix,out text) && !String.IsNullOrWhiteSpace(text),code + ": title." + key + suffix);

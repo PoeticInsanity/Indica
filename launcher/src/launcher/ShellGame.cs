@@ -57,11 +57,6 @@ internal sealed partial class Shell {
         string choice = GameMenu.Imposed(s,value);
         return GameMenu.Format(M("menu.status.forced"),s.Env + (choice != null ? " = " + GameMenu.Choice(choice,locale.Code) : ""));
     }
-    TextBlock LockNote(string reason) {
-        if (String.IsNullOrWhiteSpace(reason)) return null;
-        var note = Text(reason,13,P("Amber")); note.Margin = new Thickness(0,6,0,0);
-        return note;
-    }
 
     internal static readonly string[] WorldKeys = {"draw_distance","crowd_density","traffic_density"};
     internal static readonly string[] SliderKeys = {"render_scale","upscaler_sharpening","draw_distance","crowd_density","traffic_density","gamma",
@@ -307,14 +302,5 @@ internal sealed partial class Shell {
         PadKeyPressed(vk);
     }
 
-    string EngineBuild() {
-        if (demo) return "66735484";
-        try {
-            string file = Path.Combine(Engine.Folder,"COMMIT.txt");
-            if (!File.Exists(file)) return null;
-            string first = File.ReadAllText(file).Trim().Split(' ',(char)9)[0];
-            return first.Length == 0 ? null : first;
-        } catch (Exception e) { if (e is IOException || e is UnauthorizedAccessException) return null; throw; }
-    }
 }
 }

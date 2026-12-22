@@ -10,8 +10,6 @@
   "agentsConnect": "Narzędzia AI",
   "agentsServer": "Jak się łączą",
   "agentsConnectHint": "Tylko na tym komputerze, przez standardowe wejście: nic nie nasłuchuje w sieci",
-  "agentsCopyDesktop": "Klient komputerowy",
-  "agentsCopyCode": "Klient programistyczny",
   "agentsCopyGeneric": "Inny klient",
   "agentsCopied": "Skopiowano konfigurację",
   "agentsDocs": "Poradnik",

@@ -55,7 +55,6 @@ internal static class Set42Checks {
             var menu = GameMenu.Texts(code);
             var lacks = menuKeys.Where(k => !menu.ContainsKey(k) || String.IsNullOrWhiteSpace(menu[k])).ToList();
             Need(lacks.Count == 0,S,code + ": F10's texts (" + String.Join(",",lacks) + ")");
-            Need(new Locale(code).T("performanceGroup").Length > 0,S,code + ": the group's intertitle");
         }
 
         var none = FileWith(path,new Dictionary<string,object>());
