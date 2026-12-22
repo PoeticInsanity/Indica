@@ -113,7 +113,8 @@ enum Command {
             cache body (`shader-manifest` runs it as its independent measurement)")]
         #[arg(long, requires = "profile", conflicts_with_all = ["pipelines", "list", "exact"])]
         digests: Option<PathBuf>,
-        #[arg(help = "The release profile `--digests` measures: nvidia, amd-rdna2, amd-rdna3, amd-rdna4 or intel")]
+        #[arg(help = "The release profile `--digests` measures: nvidia, amd-rdna2, amd-rdna3, amd-rdna4, \
+            intel or intel-xe2")]
         #[arg(long, requires = "digests", conflicts_with_all = ["pipelines", "list", "exact"])]
         profile: Option<String>,
         #[arg(help = "Measure only what the release tables hold: each program's plain and quad-masked translation")]

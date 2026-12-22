@@ -63,6 +63,11 @@ fn generation(vendor: u32, device: u32, integrated: Option<&str>) -> Option<Gene
     }
 }
 
+#[cfg(test)]
+pub(super) fn default_profile(vendor: u32, device: u32) -> AmdProfile {
+    select(vendor, device, |_| None).0
+}
+
 fn select(
     vendor: u32,
     device: u32,

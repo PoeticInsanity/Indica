@@ -43,6 +43,11 @@ pub(crate) fn configure(vendor: u32, typed_atomics64: bool) {
     );
 }
 
+#[cfg(test)]
+pub(super) fn default_profile(vendor: u32, amd: bool, typed_atomics64: bool) -> IntelProfile {
+    select(vendor, amd, typed_atomics64, |_| None)
+}
+
 fn select(vendor: u32, amd: bool, typed_atomics64: bool, value: impl Fn(&str) -> Option<String>) -> IntelProfile {
     let state = |lever: Lever| vendor_profile::state(lever, value(lever.switch()).as_deref(), vendor);
     IntelProfile::of(&[

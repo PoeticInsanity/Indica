@@ -2,7 +2,7 @@ use std::{fs, path::Path};
 
 pub const MANIFEST_FORMAT: u32 = 1;
 pub const BODY_FORMAT: u32 = 4;
-pub const PROFILES: [&str; 5] = ["nvidia", "amd-rdna2", "amd-rdna3", "amd-rdna4", "intel"];
+pub const PROFILES: [&str; 6] = ["nvidia", "amd-rdna2", "amd-rdna3", "amd-rdna4", "intel", "intel-xe2"];
 pub const INPUTS: [&str; 6] = [
     "Cargo.toml",
     "build.rs",

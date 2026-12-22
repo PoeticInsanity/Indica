@@ -468,6 +468,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   AMD's driver, like the Radeon cards of their generation. They ran without them, and prepared their shaders again at
   each version where a card keeps them. The breakable glass is drawn before the rest on those of the RX 7000 generation
   too (`COROQ_AMD_INTEGRATED=0`: as before).
+- **Intel and NVIDIA:** An Arc B card, the graphics of a Core Ultra 200V and a GeForce GTX no longer translate every shader
+  again after an update: the engine knows which translations an update leaves as they were on these cards too, as it did
+  on the others (`COROQ_TRANSLATION_TABLES=0`: every shader again, on any card).
 
 ## [1.4.2] - 2026-12-23
 

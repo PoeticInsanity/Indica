@@ -21,6 +21,8 @@ pub(crate) mod tests;
 
 pub(crate) use device::parts;
 use sheet::{Offer, Sheet};
+#[cfg(test)]
+pub(crate) use sheet::{Feature, SHEETS};
 
 const SWITCH: &str = "COROQ_CARD_AS";
 
