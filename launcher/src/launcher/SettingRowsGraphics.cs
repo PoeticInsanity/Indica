@@ -465,10 +465,10 @@ internal sealed partial class Shell {
         };
         all["vram_limit_mb"] = LimitLine;
         all["prefs.streamBudget"] = n => {
-            int[] steps = Tuning.StreamBudgetsFor(prefs.console).OrderBy(v => v).ToArray();
+            int[] steps = Tuning.StreamBudgetsFor(n.Console).OrderBy(v => v).ToArray();
             var row = Line(n,"prefs.streamBudget",T("streamBudget"),T("streamBudgetHint"),SettingRow.Next);
             row.Held = false;
-            row.Turns(steps.Select(v => v == 0 ? T("budgetGame") : BudgetText(v)).ToArray(),Array.IndexOf(steps,prefs.streamBudget),i => { prefs.PickStream(steps[i]); Persist(); RefreshSection(); },Array.IndexOf(steps,0));
+            row.Turns(steps.Select(v => v == 0 ? T("budgetGame") : BudgetText(v)).ToArray(),Array.IndexOf(steps,Tuning.Floored(prefs.streamBudget,n.Console)),i => { prefs.PickStream(steps[i]); Persist(); RefreshSection(); },Array.IndexOf(steps,0));
             var rebar = ConfigReasons.Rebar(hardware,"streamBudget");
             return rebar == null ? row : row.Note(rebar.Text(locale));
         };

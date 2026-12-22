@@ -77,6 +77,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   preparation under way when the console changes stops, keeps what it made, and goes on for the console chosen. The two
   standard benchmarks run in Series X: when the game is set to Series S and its Series X shaders are not ready, the
   launcher says so before the run (`COROQ_PREP_PER_CONSOLE=0`: one state for both consoles, as before).
+- **Launcher:** When a game is set to one console and new games to the other, the streaming memory in the game's settings
+  and the default resolution in the comparison of two settings are those of the game's console.
 - **Launcher:** With upscaling off, the size the game draws at is the real one: 1712 × 960 for a 2560 × 1440 picture, and
   2304 × 960 on Series X for 3440 × 1440, no longer 1706 × 960 and 2293 × 960.
 

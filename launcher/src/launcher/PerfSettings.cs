@@ -44,14 +44,17 @@ internal sealed partial class Shell {
         if (c.Resolution != mine.Resolution) parts.Add(SizeWords(c.Resolution,null));
         return String.Join(Comma,parts);
     }
+    int[] UnchosenSize(GraphicsSettings mine,string console) {
+        var monitor = GameMonitor(mine);
+        return OutputShapes.ScreenFit(console,monitor != null ? monitor.Width : 0,monitor != null ? monitor.Height : 0);
+    }
     void AskSettings(GameEntry g) {
         if (!demo && (working || !Benchmark.Available || !Benchmark.Supports(g))) return;
         var mine = demo ? (demoGraphics ?? GraphicsSettings.Defaults()) : GraphicsSettings.LoadFile(GraphicsSettings.PathIn(TitleHome(g)));
         var reference = BenchConfig.Of(mine,true);
         bool dlss = NvidiaCard() && (demo || Engine.HasDlss(Engine.Folder)), fsr = demo || Engine.HasFsr(Engine.Folder);
-        string screen = BenchConfigs.ScreenSize(demo ? Displays.Sample() : Displays.Read()), console = mine.ConsoleRequest ?? prefs.console;
-        var monitor = GameMonitor(mine);
-        int[] unchosen = OutputShapes.ScreenFit(console,monitor != null ? monitor.Width : 0,monitor != null ? monitor.Height : 0);
+        string screen = BenchConfigs.ScreenSize(demo ? Displays.Sample() : Displays.Read()), console = NextConsoleOf(mine.ConsoleRequest,g.console,prefs.console);
+        int[] unchosen = UnchosenSize(mine,console);
         if (configsDraft == null || configsDraft.Count < BenchConfigs.Least || configsDraft[0].Key != reference.Key) {
             var second = reference.Copy();
             second.Upscaler = dlss || !fsr ? "dlss" : "fsr";
