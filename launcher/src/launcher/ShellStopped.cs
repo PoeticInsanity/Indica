@@ -13,11 +13,12 @@ internal sealed partial class Shell {
     void BuildStopped(Crash crash) {
         if (!demo) crash.LookForFault();
         bool fallback = crash.MfgFallback != null || crash.RouteFallback != null;
-        var found = crash.Duration < EarlyStop && !fallback && crash.Rule == null ? StartObstacle.Find(StartChecks(),CheckedCache,SystemDrive,EngineCheckedAt()) : null;
+        var found = crash.Duration < EarlyStop && !fallback && crash.Rule == null ?
+            StartObstacle.Behind(StopWords.Cause(crash.Summary),crash.Unsupported,StartChecks(),CheckedCache,SystemDrive,EngineCheckedAt()) : null;
         var said = StopWords.Of(crash,found,locale);
         Sheet sheet = null;
         Action report = delegate { sheet.Close(); ReportStop(crash); };
-        var fix = found == null || found.Check == null ? null : DiagnosisAction(found,StartObstacle.Words(found,locale,at => "").Action,report);
+        var fix = found == null || found.Action == StartObstacle.Act.Report ? null : DiagnosisAction(found,StartObstacle.Words(found,locale,at => "").Action,report);
         bool never = crash.Unsupported && fix == null;
         sheet = OpenSheet(T(never ? "unsupportedTitle" : "crashTitle"),
             never || crash.Game == null ? null : T("crashSummary",crash.Game.Title,Duration(crash.Duration.TotalSeconds)),560);
@@ -41,7 +42,7 @@ internal sealed partial class Shell {
         if (CrashRules.WithoutModsFirst(crash.ModsLoaded,crash.Unsupported,crash.Game != null)) play = Btn(T("playWithoutMods"),delegate { sheet.Close(); PlayWithoutMods(crash.Game); },"Primary");
         else if (!crash.Unsupported && crash.Game != null) play = Btn(T("relaunch"),delegate { sheet.Close(); if (!demo) Launch(crash.Game); },"Primary");
         if (fix != null) { fix.Style = S("Primary"); if (play != null) play.Style = S("Button"); }
-        var tell = fix != null && found.Action == StartObstacle.Act.Report ? null : Btn(T("reportIssue"),report,fix == null && play == null ? "Primary" : "Button");
+        var tell = Btn(T("reportIssue"),report,fix == null && play == null ? "Primary" : "Button");
         bool full = fix != null && play != null;
         StopDetails(sheet.Body,crash,report,full ? tell : null);
         sheet.Foot(Btn(T("close"),sheet.Close,"Ghost"),full ? play : tell,fix ?? play);

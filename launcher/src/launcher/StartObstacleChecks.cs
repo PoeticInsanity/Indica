@@ -84,6 +84,23 @@ internal sealed partial class Shell {
         string spoken = StartObstacle.Spoken(fullSaid);
         need(spoken.StartsWith(fullSaid.Title + ". " + fullSaid.Measure + ". ",StringComparison.Ordinal) && spoken.Contains(fullSaid.Action) && spoken.Contains(fullSaid.Engine)
             && !spoken.Contains(".."),"spoken whole (" + spoken + ")");
+        Action<string,bool,string,HardwareCheck[]> behind = (cause,refusal,expected,list) => {
+            var f = StartObstacle.Behind(cause,refusal,list,cache,"C:",at);
+            string got = (f.Check == null ? "nothing" : f.Check.Key) + ", " + f.Action;
+            need(got == expected,"behind a stop, " + (cause ?? "no cause named") + (refusal ? ", refused" : "") + ", " + String.Join("+",list.Select(c => c.Key + " " + c.State)) + ": " + got);
+        };
+        var low = row("disk",CheckState.Warn); var fullDisk = row("disk",CheckState.Fail); var systemLow = row("systemDisk",CheckState.Warn); var commit = row("commit",CheckState.Warn);
+        behind(null,false,"nothing, Report",new[]{ low, systemLow });
+        behind(null,false,"disk, Reveal",new[]{ systemLow, fullDisk });
+        behind(null,false,"commit, PerformanceOptions",new[]{ low, commit });
+        behind("stopCardHung",false,"nothing, Report",new[]{ fullDisk, commit });
+        behind("stopDiskFull",false,"disk, Reveal",new[]{ commit, low });
+        behind("stopDiskFull",false,"systemDisk, Reveal",new[]{ commit, systemLow });
+        behind("stopMemory",false,"commit, PerformanceOptions",new[]{ fullDisk, commit });
+        behind("stopWindowsOld",true,"nothing, WindowsUpdate",new[]{ fullDisk });
+        behind("stopWindowsOld",true,"preflight, WindowsUpdate",new[]{ fullDisk, refused });
+        behind("stopDriverLacks",true,"nothing, Report",new[]{ fullDisk, refused });
+        behind(null,true,"gpu, None",new[]{ fullDisk, commit, row("gpu",CheckState.Fail) });
         string[] keys = { "diagCheck", "diagEngineRefused", "diagWindowsOld", "diagGpuMissing", "diagCacheFull", "diagCacheLow", "diagSystemLow", "diagCommitShort",
             "diagNone", "diagOpenLocation", "diagWindowsUpdate", "diagPerformanceOptions", "diagReport", "diagEngineAt", "diagEngineNever", "diagUnmeasured" };
         foreach (string code in Locale.Codes) {
@@ -198,6 +215,12 @@ internal sealed partial class Shell {
                 var inReport = Logical(captures.overlay).OfType<Border>().FirstOrDefault(b => b.Tag is StartObstacle.Finding);
                 need(inReport != null && ((StartObstacle.Finding)inReport.Tag).Drive == "D:" && words(inReport).FirstOrDefault() == captures.T("diagCacheFull"),
                     code + ": in the report, the cache's volume D:");
+                captures.overlay.Children.Clear();
+                captures.ShowReport(new Crash { Game = p.library[0], Code = 1, EngineCode = 2, Cause = "unsupported", Duration = TimeSpan.FromSeconds(2), Detail = "",
+                    Summary = "Windows 10 build 19042.746 is below 19042.789, the first update the engine runs on: install the latest Windows updates." });
+                texts = words(captures.overlay);
+                need(texts.Any(t => t.Contains("19042.789")) && !texts.Contains(captures.T("diagCacheFull"))
+                    && Logical(captures.overlay).OfType<Button>().Any(b => NameOf(b) == captures.T("diagWindowsUpdate")),code + ": the reason the engine gave, not the full drive (" + String.Join(" | ",texts) + ")");
                 captures.overlay.Children.Clear();
             }
         } finally {

@@ -46,6 +46,10 @@ internal static class StopWords {
     };
     internal static IEnumerable<string> Keys { get { return List.Select(k => k.Key).Distinct(); } }
 
+    internal static string Cause(string raw) {
+        string line = (raw ?? "").Trim();
+        return List.Where(k => k.Read(line) != null).Select(k => k.Key).FirstOrDefault();
+    }
     internal static string Why(Locale l,string raw) {
         if (String.IsNullOrWhiteSpace(raw)) return null;
         string line = raw.Trim();

@@ -44,7 +44,7 @@ internal sealed partial class Shell {
                 string why = StopWords.Why(l,stop[1]);
                 need(why == l.T(stop[0],stop[0] == "stopWindowsOld" ? new object[] { "Windows 10", stop[2], stop[3] } : stop.Skip(2).Cast<object>().ToArray()),
                     code + ": " + stop[0] + " read from \u201c" + stop[1] + "\u201d: " + (why ?? "nothing"));
-                need(stop.Skip(2).All(part => why.Contains(part)),code + ": " + stop[0] + " keeps its figures");
+                need(StopWords.Cause(stop[1]) == stop[0] && stop.Skip(2).All(part => why.Contains(part)),code + ": " + stop[0] + " named, its figures kept");
                 var alone = StopWords.Of(new Crash { Summary = stop[1], Cause = stop[0] == "stopWindowsOld" ? "unsupported" : null, EngineCode = 1 },null,l);
                 need(alone.Title.Length > 0 && !alone.Title.EndsWith(".") && (alone.Why == null || why.EndsWith(alone.Why)),code + ": " + stop[0] + " in a title and what to do: " + alone.Title);
             }
@@ -56,7 +56,7 @@ internal sealed partial class Shell {
             var unknown = StopWords.Of(start,StartObstacle.Find(new List<HardwareCheck>(),@"D:\Coroq\cache","C:",null),l);
             need(unknown.Why == null && String.Equals(unknown.Title,l.T("reasonStart").TrimEnd('.','\u3002'),StringComparison.CurrentCultureIgnoreCase),code + ": nothing known, the plain reason: " + unknown.Title);
         }
-        need(StopWords.Why(english,null) == null && StopWords.Why(english," ") == null && StopWords.Why(english,"The engine stopped on an internal error: index out of bounds") == null
+        need(StopWords.Cause(null) == null && StopWords.Cause("failed (os error 50)") == null && StopWords.Why(english,null) == null && StopWords.Why(english," ") == null && StopWords.Why(english,"The engine stopped on an internal error: index out of bounds") == null
             && StopWords.Why(english,"failed (os error 50)") == null,"a line that says nothing known: nothing");
         Console.WriteLine("stopWords: " + EngineStops.Length + " sentences of the engine in " + Locale.Codes.Length + " languages, their figures kept, the cause a check found first, nothing invented for the others");
     }

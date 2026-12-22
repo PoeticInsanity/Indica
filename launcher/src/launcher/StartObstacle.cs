@@ -66,6 +66,17 @@ internal static class StartObstacle {
         }
         return found;
     }
+    static readonly Dictionary<string,string[]> Subjects = new Dictionary<string,string[]> {
+        {"stopWindowsOld",new[]{"preflight"}}, {"stopDiskFull",new[]{"disk","systemDisk"}}, {"stopMemory",new[]{"commit"}}
+    };
+    internal static Finding Behind(string cause,bool refused,IEnumerable<HardwareCheck> checks,string cacheFolder,string systemDrive,DateTime? engineAt) {
+        string[] subject = refused ? new[]{ "preflight", "windows", "gpu" } : null;
+        if (cause != null && !Subjects.TryGetValue(cause,out subject)) subject = new string[0];
+        var found = Find(checks.Where(c => c != null && (subject != null ? subject.Contains(c.Key) : c.State == CheckState.Fail || c.Key == "preflight" || c.Key == "commit")),
+            cacheFolder,systemDrive,engineAt);
+        if (cause == "stopWindowsOld") found.Action = Act.WindowsUpdate;
+        return found;
+    }
     static int Rank(HardwareCheck c) {
         if (c.State == CheckState.Fail) {
             int at = Array.IndexOf(Refusals,c.Key);
