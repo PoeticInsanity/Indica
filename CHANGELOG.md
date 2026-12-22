@@ -15,6 +15,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Picture:** Texture sharpness, under the anisotropic filtering in F10 and in the launcher. Sharp, the default, gives
   the detail the game asks for; Soft gives one level less, which shimmers less on fine patterns; Off drops it. It applies
   while playing, and `COROQ_SECOND_LOD_BIAS` still has the last word.
+- **Picture:** Full-resolution reflections, off by default, under Advanced ray tracing in F10 and in the launcher.
+  The game traces reflections at half the render size; this traces them at the full size. They are sharper, for four times
+  the work, so the frame rate drops. It applies at the next start, on Series X only (`COROQ_RT_SPECULAR_FULL=1`).
 - **Launcher:** After a stop in the NVIDIA driver with frame generation off, the window says what helps: update the
   driver, then, if it happens again, Developer Mode in Windows, which lets the engine hold back the driver's background
   compilation during play. A button opens Windows' page; Coroq never turns the mode on. The crash report now gives the

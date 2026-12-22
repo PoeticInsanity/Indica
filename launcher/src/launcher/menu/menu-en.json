@@ -1233,6 +1233,8 @@
   "menu.sw.rt_tuning.raw": "Raw",
   "menu.sw.gi_ultra": "Ultra global illumination",
   "menu.sw.gi_ultra.help": "Lets global illumination run at Ultra. Off holds it at High.",
+  "menu.sw.full_reflections": "Full-resolution reflections",
+  "menu.sw.full_reflections.help": "Traces reflections at the full render size instead of half. Sharper, for four times the work: fewer FPS.",
   "menu.sw.rt_experimental": "Experimental RT upgrades",
   "menu.sw.rt_experimental.help": "Brings the Ultra tier’s cleaner ray tracing into High.",
   "menu.sw.rt_probes": "Ultra GI probe spacing",

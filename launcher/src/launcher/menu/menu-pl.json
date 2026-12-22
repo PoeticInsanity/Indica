@@ -1233,6 +1233,8 @@
   "menu.sw.rt_tuning.raw": "Surowy",
   "menu.sw.gi_ultra": "Oświetlenie globalne Ultra",
   "menu.sw.gi_ultra.help": "Pozwala na oświetlenie globalne Ultra. Wyłączone trzyma je na Wysokim.",
+  "menu.sw.full_reflections": "Odbicia w pełnej rozdzielczości",
+  "menu.sw.full_reflections.help": "Liczy odbicia w pełnym rozmiarze renderowania zamiast w połowie. Ostrzejsze, ale cztery razy więcej pracy: mniej FPS.",
   "menu.sw.rt_experimental": "Eksperymentalne ulepszenia RT",
   "menu.sw.rt_experimental.help": "Przenosi czystszy ray tracing z poziomu Ultra do Wysokiego.",
   "menu.sw.rt_probes": "Rozstaw sond GI Ultra",

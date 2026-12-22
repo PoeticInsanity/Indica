@@ -1233,6 +1233,8 @@
   "menu.sw.rt_tuning.raw": "Brut",
   "menu.sw.gi_ultra": "Illumination globale Ultra",
   "menu.sw.gi_ultra.help": "Laisse l’illumination globale en Ultra. Désactivé : Élevé au plus.",
+  "menu.sw.full_reflections": "Reflets en pleine résolution",
+  "menu.sw.full_reflections.help": "Calcule les reflets à la taille de rendu entière au lieu de la moitié. Plus nets, pour quatre fois plus de travail : moins d’images par seconde.",
   "menu.sw.rt_experimental": "Améliorations RT expérimentales",
   "menu.sw.rt_experimental.help": "Apporte le ray tracing plus propre du niveau Ultra dans Élevé.",
   "menu.sw.rt_probes": "Espacement des sondes GI Ultra",

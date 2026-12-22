@@ -38,7 +38,7 @@ const fn kept_on(key: &'static str, env: &'static str, card: Card) -> Switch {
     Switch { key, env, words: &KEPT_ON, values: &[None, Some("0")], card }
 }
 
-pub(super) const SWITCHES: [Switch; 74] = [
+pub(super) const SWITCHES: [Switch; 75] = [
     Switch {
         key: "dlss_nr",
         env: "COROQ_DLSS_NR",
@@ -158,6 +158,7 @@ pub(super) const SWITCHES: [Switch; 74] = [
         card: Card::Any,
     },
     opt_in("gi_ultra", "COROQ_RT_GI_ULTRA", Card::Any),
+    opt_in("full_reflections", "COROQ_RT_SPECULAR_FULL", Card::Any),
     opt_in("rt_experimental", "COROQ_RT_EXPERIMENTAL", Card::Any),
     Switch {
         key: "rt_probes",

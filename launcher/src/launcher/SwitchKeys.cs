@@ -65,6 +65,7 @@ internal static class SwitchKeys {
         Make("fg_motion_repair","COROQ_FG_MOTION_REPAIR",OnOff,null,1,true,Upscaling),
         Make("rt_tuning","COROQ_RT_ULTRA",new[]{"off","auto","crisp","max","raw"},null,2,true,null),
         Make("gi_ultra","COROQ_RT_GI_ULTRA",OffOn,null,2,true,null),
+        Make("full_reflections","COROQ_RT_SPECULAR_FULL",OffOn,null,2,true,null),
         Make("rt_experimental","COROQ_RT_EXPERIMENTAL",OffOn,null,2,true,null),
         Make("rt_probes","COROQ_RT_Q3_PROBES",new[]{"32","16","8"},null,2,true,null),
         Make("hair_shadows","COROQ_HAIR_TILE_SHADOWS",OnOff,null,2,true,null),

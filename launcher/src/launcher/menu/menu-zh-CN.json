@@ -1233,6 +1233,8 @@
   "menu.sw.rt_tuning.raw": "原始",
   "menu.sw.gi_ultra": "极致全局光照",
   "menu.sw.gi_ultra.help": "允许全局光照使用极致。关闭则保持在高。",
+  "menu.sw.full_reflections": "全分辨率反射",
+  "menu.sw.full_reflections.help": "以完整渲染尺寸而非一半计算反射。更清晰，但工作量是四倍，帧率更低。",
   "menu.sw.rt_experimental": "实验性光追增强",
   "menu.sw.rt_experimental.help": "将极致档更干净的光线追踪带到高档。",
   "menu.sw.rt_probes": "极致 GI 探针间距",

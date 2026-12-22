@@ -127,6 +127,7 @@ Then:
 | **Hold after loading** | Auto: on AMD cards, ray tracing waits about a second after a loading screen. | Off, Auto | Auto | next launch |
 | **RT denoiser tuning** | How ray-traced reflections and lighting are cleaned of noise. Off keeps the game's. | Off, Auto, Crisp, Max, Raw | Off | next launch |
 | **Ultra global illumination** | Lets global illumination run at Ultra. Off holds it at High. | Off, On | Off | next launch |
+| **Full-resolution reflections** | Traces reflections at the full render size; the game traces them at half. Sharper, for four times the work: fewer frames per second. Not on Series S. | Off, On | Off | next launch |
 
 ## The game's own settings
 

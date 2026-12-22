@@ -107,6 +107,7 @@ Keys written `group.name` are inside the object `group` (`display`, `audio`). A 
 | `rt_hold_frames` | Hold after loading | `auto`, `off` | `auto` | Next launch |
 | `rt_tuning` | RT denoiser tuning | `off`, `auto`, `crisp`, `max`, `raw` | `off` | Next launch |
 | `gi_ultra` | Ultra global illumination | `off`, `on` | `off` | Next launch |
+| `full_reflections` | Full-resolution reflections | `off`, `on` | `off` | Next launch |
 | `rr_reflections` | RR reflection denoisers | `title`, `strip`, `raw` | `title` | Next launch |
 | `rr_model` | Ray Reconstruction model | `auto`, `d`, `e`, `f`, `default` | `auto` | Next launch |
 | `rt_compact_prebuilt` | Compact prebuilt structures | `auto`, `on`, `off` | `auto` | Next launch |

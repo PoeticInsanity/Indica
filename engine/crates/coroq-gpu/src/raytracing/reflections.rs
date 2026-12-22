@@ -30,9 +30,13 @@ pub struct Grid {
     pub upscale: u8,
 }
 
+pub fn known_on(console: Console) -> bool {
+    console == Console::SeriesX
+}
+
 impl Grid {
     pub fn direct(self, console: Console, mode: Direct) -> Option<Self> {
-        if console != Console::SeriesX
+        if !known_on(console)
             || self.upscale != 1
             || self.shifts != [[1; 3], [1; 3], [1; 3], [0; 3]]
         {
@@ -190,6 +194,23 @@ mod tests {
         }
         assert!(!degenerate([0.5, 0.75, 1.0, 1.0]));
         assert!(finite_on(None) && !finite_on(Some("0")));
+    }
+
+    #[test]
+    fn every_level_is_traced_in_full_when_asked_and_on_the_console_it_is_known_on() {
+        let title = Grid { shifts: [[1; 3], [1; 3], [1; 3], [0; 3]], upscale: 1 };
+        for fixed_ultra in [false, true] {
+            assert_eq!(Direct::for_start(Some(" 1 "), None, fixed_ultra), Some(Direct::AllLevels));
+            assert_ne!(Direct::for_start(Some("0"), None, fixed_ultra), Some(Direct::AllLevels));
+            assert_ne!(Direct::for_start(None, None, fixed_ultra), Some(Direct::AllLevels));
+        }
+        for console in [Console::SeriesX, Console::SeriesS] {
+            let full = title.direct(console, Direct::AllLevels);
+            assert_eq!(full.is_some(), known_on(console));
+            assert!(full.is_none_or(|grid| grid == Grid { shifts: [[0; 3]; 4], upscale: 0 }));
+        }
+        let other = Grid { shifts: [[1; 3], [0; 3], [1; 3], [0; 3]], upscale: 1 };
+        assert_eq!(other.direct(Console::SeriesX, Direct::AllLevels), None);
     }
 
     #[test]

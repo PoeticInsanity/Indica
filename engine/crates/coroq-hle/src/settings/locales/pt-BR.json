@@ -1404,6 +1404,8 @@
   "menu.sw.rt_tuning.raw": "Bruto",
   "menu.sw.gi_ultra": "Iluminação global Ultra",
   "menu.sw.gi_ultra.help": "Deixa a iluminação global em Ultra. Desativado a mantém em Alto.",
+  "menu.sw.full_reflections": "Reflexos em resolução total",
+  "menu.sw.full_reflections.help": "Calcula os reflexos no tamanho de renderização inteiro em vez da metade. Mais nítidos, com quatro vezes o trabalho: menos FPS.",
   "menu.sw.rt_experimental": "Melhorias RT experimentais",
   "menu.sw.rt_experimental.help": "Traz o ray tracing mais limpo do nível Ultra para o Alto.",
   "menu.sw.rt_probes": "Espaçamento das sondas de GI Ultra",

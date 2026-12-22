@@ -1233,6 +1233,8 @@
   "menu.sw.rt_tuning.raw": "Roh",
   "menu.sw.gi_ultra": "Globale Beleuchtung Ultra",
   "menu.sw.gi_ultra.help": "Lässt die globale Beleuchtung auf Ultra laufen. Aus: höchstens Hoch.",
+  "menu.sw.full_reflections": "Spiegelungen in voller Auflösung",
+  "menu.sw.full_reflections.help": "Berechnet Spiegelungen in voller statt halber Rendergröße. Schärfer, bei vierfacher Arbeit: weniger FPS.",
   "menu.sw.rt_experimental": "Experimentelle RT-Verbesserungen",
   "menu.sw.rt_experimental.help": "Bringt das sauberere Raytracing der Ultra-Stufe in die Stufe Hoch.",
   "menu.sw.rt_probes": "Sondenabstand der GI Ultra",
