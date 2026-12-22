@@ -346,17 +346,21 @@ fn beside(old: &Path) -> PathBuf {
 }
 
 fn migrate(root: &Path, name: &str, old: &Path) -> Option<PathBuf> {
+    static UNLISTED: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
+    let unlisted = || UNLISTED.lock().unwrap_or_else(|e| e.into_inner());
+    let late = unlisted().contains(old);
+    let moved = convert(root, name, old, late);
+    if moved.is_none() {
+        unlisted().insert(old.to_owned());
+    } else if !old.exists() {
+        unlisted().remove(old);
+    }
+    moved
+}
+
+fn convert(root: &Path, name: &str, old: &Path, late: bool) -> Option<PathBuf> {
     let started = failure::start();
     let dir = locate_container(root, name);
-    let held = match current(&dir) {
-        Ok(held) => held,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-        Err(_) => return None,
-    };
-    if let Some(other) = held.as_ref().filter(|version| version.name != name) {
-        say_another_save(&dir, &other.name);
-        return None;
-    }
     let not_yet = |file: &Path, e: std::io::Error| -> Option<PathBuf> {
         if started.is_some() {
             Failure::io(Phase::Migration, &e).report(started);
@@ -369,7 +373,31 @@ fn migrate(root: &Path, name: &str, old: &Path) -> Option<PathBuf> {
         }
         None
     };
-    let display = match std::fs::read_to_string(old.join(OLD_DISPLAY)) {
+    let held = match current(&dir) {
+        Ok(held) => held,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return not_yet(&dir, e),
+    };
+    if let Some(other) = held.as_ref().filter(|version| version.name != name) {
+        say_another_save(&dir, &other.name);
+        return None;
+    }
+    let stays = |e: std::io::Error| {
+        if started.is_some() {
+            Failure::io(Phase::Migration, &e).report(started);
+        } else if first_look(old) {
+            tracing::warn!(
+                container = name,
+                "game save: moved to the versioned layout; its old folder cannot be moved away yet, it is tried again each \
+                 time the game lists its saves: {e}"
+            );
+        }
+    };
+    let read = |file: &Path| {
+        if late { std::fs::read(file) } else { held::retry("read_old_save", || std::fs::read(file)) }
+    };
+    let text = |bytes| String::from_utf8(bytes).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e));
+    let display = match read(&old.join(OLD_DISPLAY)).and_then(text) {
         Ok(display) => display,
         Err(e) => return not_yet(&old.join(OLD_DISPLAY), e),
     };
@@ -388,7 +416,7 @@ fn migrate(root: &Path, name: &str, old: &Path) -> Option<PathBuf> {
             foreign = true;
             continue;
         };
-        match std::fs::read(entry.path()) {
+        match read(&entry.path()) {
             Ok(data) => blobs.push((blob, data)),
             Err(e) => return not_yet(&entry.path(), e),
         }
@@ -417,20 +445,26 @@ fn migrate(root: &Path, name: &str, old: &Path) -> Option<PathBuf> {
             commit(&dir, 1, name, &display, &sources).ok()?;
         }
     }
-    if foreign {
+    if foreign || late {
         let aside = beside(old);
         if let Err(e) = std::fs::rename(old, &aside) {
-            return not_yet(old, e);
+            stays(e);
+            return Some(dir);
         }
         tracing::info!(
             container = name,
             kept_as = %aside.display(),
-            "game save: moved to the versioned layout; its old folder also held files that are not the game's, and is \
-             kept aside"
+            foreign,
+            late,
+            "game save: moved to the versioned layout; its old folder also held files that are not the game's, or the game \
+             had already listed its saves without it, and is kept aside"
         );
         return Some(dir);
     }
-    std::fs::remove_dir_all(old).ok()?;
+    if let Err(e) = std::fs::remove_dir_all(old) {
+        stays(e);
+        return Some(dir);
+    }
     if started.is_none() {
         tracing::debug!(container = name, "game save: moved to the versioned layout");
     }
@@ -1224,6 +1258,50 @@ mod container_tests {
         drop(other_program);
         assert_eq!(names(&root), ["SARC 0001"]);
         assert!(!root.join("SARC%200001").exists());
+        let dir = locate_container(&root, "SARC 0001");
+        commit(&dir, 2, "SARC 0001", "Chapter 1", &[("slot 1", Source::Data(b"new game"))]).unwrap();
+        for _ in 0..2 {
+            assert_eq!(names(&root), ["SARC 0001"]);
+        }
+        let aside = root.join("SARC%200001~old");
+        assert_eq!(fs::read(aside.join("slot%201")).unwrap(), b"old save");
+        assert_eq!(fs::read(aside.join(".display")).unwrap(), b"Chapter 2");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn an_old_container_converted_is_listed_though_its_folder_cannot_go_yet() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let root = fresh_root("old-stays");
+        put_files(&root, &[("SARC%200001/.display", "Chapter 2"), ("SARC%200001/slot%201", "old save")]);
+        let slot = root.join("SARC%200001").join("slot%201");
+        let reader = fs::OpenOptions::new().read(true).share_mode(1).open(&slot).unwrap();
+        for _ in 0..2 {
+            assert_eq!(names(&root), ["SARC 0001"]);
+            assert!(slot.is_file());
+        }
+        drop(reader);
+        assert_eq!(names(&root), ["SARC 0001"]);
+        let version = current(&locate_container(&root, "SARC 0001")).unwrap().unwrap();
+        assert_eq!((version.number, fs::read(version.blob(0)).unwrap()), (1, b"old save".to_vec()));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn an_old_container_held_for_a_moment_at_the_first_look_is_waited_for() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let root = fresh_root("old-held-shortly");
+        put_files(&root, &[("SARC%200001/.display", "Chapter 2"), ("SARC%200001/slot%201", "old save")]);
+        for file in [".display", "slot%201"] {
+            let held = root.join("SARC%200001").join(file);
+            let other_program = fs::OpenOptions::new().read(true).share_mode(0).open(&held).unwrap();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(200));
+                drop(other_program);
+            });
+        }
+        assert_eq!(names(&root), ["SARC 0001"]);
+        assert!(!root.join("SARC%200001").exists() && !root.join("SARC%200001~old").exists());
         fs::remove_dir_all(root).unwrap();
     }
 
