@@ -922,6 +922,8 @@
   "fgNativeDlss": "Mise à l’échelle coupée : la génération d’images passe par DLSS Qualité, à la taille de rendu du jeu.",
   "fgNativeFsr": "Mise à l’échelle coupée : la génération d’images passe par FSR Qualité, à la taille de rendu du jeu.",
   "fgNotOffered": "Pas proposé par cette carte.",
+  "engineNotStarted": "Indisponible à la dernière partie : voir le journal.",
+  "engineOtherBuild": "Indisponible avec cette version du jeu.",
   "fgRouteBound": "La génération DLSS non officielle s’arrête à ×4.",
   "fgRouteNoDynamic": "Pas de mode dynamique avec la génération DLSS non officielle.",
   "fgRouteOff": "Activez « Génération d’images DLSS (non officielle) » pour DLSS de ×2 à ×4.",

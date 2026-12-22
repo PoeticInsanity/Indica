@@ -922,6 +922,8 @@
   "fgNativeDlss": "Escalado desactivado: la generación de fotogramas usa DLSS Calidad, a la resolución de renderizado del juego.",
   "fgNativeFsr": "Escalado desactivado: la generación de fotogramas usa FSR Calidad, a la resolución de renderizado del juego.",
   "fgNotOffered": "No disponible en esta tarjeta.",
+  "engineNotStarted": "No disponible en la última partida: consulta el registro.",
+  "engineOtherBuild": "No disponible con esta versión del juego.",
   "fgRouteBound": "La generación DLSS no oficial llega hasta ×4.",
   "fgRouteNoDynamic": "Sin modo dinámico con la generación DLSS no oficial.",
   "fgRouteOff": "Activa «Generación de fotogramas DLSS (no oficial)» para DLSS de ×2 a ×4.",

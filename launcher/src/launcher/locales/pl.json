@@ -922,6 +922,8 @@
   "fgNativeDlss": "Bez skalowania generator używa DLSS Jakość w rozdzielczości renderowania gry.",
   "fgNativeFsr": "Bez skalowania generator używa FSR Jakość w rozdzielczości renderowania gry.",
   "fgNotOffered": "Karta nie obsługuje tej funkcji.",
+  "engineNotStarted": "Niedostępne w ostatniej sesji: zobacz dziennik.",
+  "engineOtherBuild": "Niedostępne w tej wersji gry.",
   "fgRouteBound": "Nieoficjalne generowanie klatek DLSS sięga do ×4.",
   "fgRouteNoDynamic": "Brak trybu dynamicznego przy nieoficjalnym generowaniu klatek DLSS.",
   "fgRouteOff": "Włącz „Generowanie klatek DLSS (nieoficjalne)”, aby mieć DLSS od ×2 do ×4.",

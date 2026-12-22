@@ -61,13 +61,13 @@ internal static class LowLatency {
         return new Unarmed { Assignment = SwitchOf(maker) + "=1", OnRequest = true };
     }
 
-    internal static string Lock(string maker,Dictionary<string,object> caps,bool samples,Func<string,string> env,Func<string,string> m) {
+    internal static string Lock(string maker,Dictionary<string,object> caps,bool samples,Func<string,string> env,Func<string,string> m,Func<string,string> t) {
         if (maker != AntiLag && maker != Xell) return null;
         if (Asked(env(SwitchOf(maker))) == false) return GameMenu.Format(m("menu.status.forced"),SwitchOf(maker) + "=0");
         if (maker == Xell) {
             var block = Block(caps);
             string reason = block.Get("row") as string == Xell ? block.Get("reason") as string : null;
-            return String.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+            return String.IsNullOrWhiteSpace(reason) ? null : EngineOffer.Why(block.Get("reason_id") as string,reason,t);
         }
         string state = samples ? EngineOffer.AntiLagState(caps,false) : null;
         return state == "unavailable" || state == "failed" ? Sample(maker,caps,samples,m) : null;

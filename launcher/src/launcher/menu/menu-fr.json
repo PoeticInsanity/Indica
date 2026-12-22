@@ -656,7 +656,6 @@
   "menu.group.sections": "Sections du panneau avancé",
   "menu.group.sections.help": "Ce que montre le panneau avancé.",
   "panel.not_nvidia": "carte non NVIDIA",
-  "panel.nvidia_refused": "refusé par la carte",
   "ui.no_reader": "Le jeu ne lit pas ce paramètre.",
   "ui.reset_frame": "En direct, à la prochaine réinitialisation du rendu",
   "ui.scale": "Mode de mise à l’échelle",

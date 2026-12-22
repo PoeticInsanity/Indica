@@ -656,7 +656,6 @@
   "menu.group.sections": "高级面板栏目",
   "menu.group.sections.help": "高级面板显示的内容。",
   "panel.not_nvidia": "非 NVIDIA 显卡",
-  "panel.nvidia_refused": "显卡拒绝了设置",
   "ui.no_reader": "游戏不读取此设置。",
   "ui.reset_frame": "下次重置渲染器时生效",
   "ui.scale": "超分辨率模式",

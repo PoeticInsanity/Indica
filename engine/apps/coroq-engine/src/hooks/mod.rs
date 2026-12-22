@@ -1348,7 +1348,7 @@ pub fn upscaler_mode(base: usize, mode: &coroq_game::hooks::UpscalerChoice) -> b
         ),
         Err(e) => {
             println!("dlss           not used: frame_upscaler_fsr_render_size at title+{:#x} not placed: {e}", f.rva);
-            coroq_hle::dlss::not_used("a hook of the title's upscaler was not placed");
+            coroq_hle::dlss::not_used(coroq_hle::refusal::NOT_HOOKED);
             return false;
         }
     }
@@ -1366,7 +1366,7 @@ pub fn upscaler_mode(base: usize, mode: &coroq_game::hooks::UpscalerChoice) -> b
         }
         Err(e) => {
             println!("dlss           not used: frame_upscaler_pick_mode at title+{:#x} not placed: {e}", f.rva);
-            coroq_hle::dlss::not_used("a hook of the title's upscaler was not placed");
+            coroq_hle::dlss::not_used(coroq_hle::refusal::NOT_HOOKED);
             false
         }
     }

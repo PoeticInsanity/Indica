@@ -922,6 +922,8 @@
   "fgNativeDlss": "Hochskalierung aus: Die Bildgenerierung nutzt DLSS Qualität in der Renderauflösung des Spiels.",
   "fgNativeFsr": "Hochskalierung aus: Die Bildgenerierung nutzt FSR Qualität in der Renderauflösung des Spiels.",
   "fgNotOffered": "Von dieser Karte nicht angeboten.",
+  "engineNotStarted": "In der letzten Sitzung nicht verfügbar: siehe Protokoll.",
+  "engineOtherBuild": "Mit dieser Spielversion nicht verfügbar.",
   "fgRouteBound": "Die inoffizielle DLSS-Bildgenerierung reicht bis ×4.",
   "fgRouteNoDynamic": "Kein dynamischer Modus mit der inoffiziellen DLSS-Bildgenerierung.",
   "fgRouteOff": "Schalten Sie „DLSS-Bildgenerierung (inoffiziell)“ ein für DLSS ×2 bis ×4.",

@@ -922,6 +922,8 @@
   "fgNativeDlss": "关闭超分辨率后，帧生成按游戏渲染尺寸使用 DLSS 质量模式。",
   "fgNativeFsr": "关闭超分辨率后，帧生成按游戏渲染尺寸使用 FSR 质量模式。",
   "fgNotOffered": "此显卡不支持。",
+  "engineNotStarted": "上次运行不可用：请查看日志。",
+  "engineOtherBuild": "此游戏版本不支持。",
   "fgRouteBound": "非官方 DLSS 帧生成最高 ×4。",
   "fgRouteNoDynamic": "非官方 DLSS 帧生成不支持动态模式。",
   "fgRouteOff": "开启“DLSS 帧生成 (非官方)”即可使用 DLSS ×2 至 ×4。",

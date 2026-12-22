@@ -676,7 +676,6 @@
   "menu.group.sections": "Sekcje pełnego panelu",
   "menu.group.sections.help": "Co pokazuje pełny panel.",
   "panel.not_nvidia": "karta inna niż NVIDIA",
-  "panel.nvidia_refused": "karta odrzuciła ustawienie",
   "ui.scale": "Tryb skalowania",
   "ui.generator": "Generator klatek",
   "ui.texture": "Szczegóły tekstur",

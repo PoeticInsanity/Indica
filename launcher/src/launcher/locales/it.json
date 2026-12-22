@@ -922,6 +922,8 @@
   "fgNativeDlss": "Upscaling disattivato: la generazione di fotogrammi usa DLSS Qualità, alla risoluzione di rendering del gioco.",
   "fgNativeFsr": "Upscaling disattivato: la generazione di fotogrammi usa FSR Qualità, alla risoluzione di rendering del gioco.",
   "fgNotOffered": "Non offerto da questa scheda.",
+  "engineNotStarted": "Non disponibile nell’ultima sessione: vedi il registro.",
+  "engineOtherBuild": "Non disponibile con questa versione del gioco.",
   "fgRouteBound": "La generazione DLSS non ufficiale arriva fino a ×4.",
   "fgRouteNoDynamic": "Nessuna modalità dinamica con la generazione DLSS non ufficiale.",
   "fgRouteOff": "Attiva «Generazione di fotogrammi DLSS (non ufficiale)» per DLSS da ×2 a ×4.",

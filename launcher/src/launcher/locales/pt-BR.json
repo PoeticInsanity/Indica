@@ -922,6 +922,8 @@
   "fgNativeDlss": "Upscaler desligado: a geração de quadros usa DLSS Qualidade, na resolução de renderização do jogo.",
   "fgNativeFsr": "Upscaler desligado: a geração de quadros usa FSR Qualidade, na resolução de renderização do jogo.",
   "fgNotOffered": "Não oferecido por esta placa.",
+  "engineNotStarted": "Indisponível na última sessão: veja o registro.",
+  "engineOtherBuild": "Indisponível com esta versão do jogo.",
   "fgRouteBound": "A geração DLSS não oficial vai até ×4.",
   "fgRouteNoDynamic": "Sem modo dinâmico com a geração DLSS não oficial.",
   "fgRouteOff": "Ative “Geração de quadros DLSS (não oficial)” para DLSS de ×2 a ×4.",

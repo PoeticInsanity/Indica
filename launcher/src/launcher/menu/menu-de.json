@@ -656,7 +656,6 @@
   "menu.group.sections": "Abschnitte des erweiterten Overlays",
   "menu.group.sections.help": "Was das erweiterte Overlay zeigt.",
   "panel.not_nvidia": "keine NVIDIA-Karte",
-  "panel.nvidia_refused": "von der Karte abgelehnt",
   "ui.no_reader": "Das Spiel liest diese Einstellung nicht.",
   "ui.reset_frame": "Sofort, beim nächsten Zurücksetzen des Renderers",
   "ui.scale": "Hochskalierungsmodus",

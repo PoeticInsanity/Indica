@@ -656,7 +656,6 @@
   "menu.group.sections": "Sekcje pełnego panelu",
   "menu.group.sections.help": "Co pokazuje pełny panel.",
   "panel.not_nvidia": "karta inna niż NVIDIA",
-  "panel.nvidia_refused": "karta odrzuciła ustawienie",
   "ui.no_reader": "Gra nie odczytuje tej opcji.",
   "ui.reset_frame": "Przy następnym resecie renderera",
   "ui.scale": "Tryb skalowania",

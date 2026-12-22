@@ -676,7 +676,6 @@
   "menu.group.sections": "Seções do painel avançado",
   "menu.group.sections.help": "O que o painel avançado mostra.",
   "panel.not_nvidia": "placa que não é NVIDIA",
-  "panel.nvidia_refused": "recusado pela placa",
   "ui.scale": "Modo de upscaling",
   "ui.generator": "Gerador de quadros",
   "ui.texture": "Detalhe das texturas",

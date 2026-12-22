@@ -16,7 +16,7 @@ internal sealed partial class Shell {
         string home = Path.Combine(root,"launch38"); Directory.CreateDirectory(home);
 
         part("locales",() => {
-            foreach (string key in new[]{"gpuEnginePicks","fsr4Rule","benchCfgFgLowered","benchCfgFgLoweredOne","screenShapeHelp","benchCapTitle"}) {
+            foreach (string key in new[]{"engineNotStarted","engineOtherBuild","gpuEnginePicks","fsr4Rule","benchCfgFgLowered","benchCfgFgLoweredOne","screenShapeHelp","benchCapTitle"}) {
                 string english = new Locale("en").T(key,"AAA","BBB","CCC");
                 need(english != key && english.Length > 0,"en: " + key);
                 foreach (string code in Locale.Codes) {
@@ -29,13 +29,19 @@ internal sealed partial class Shell {
         });
 
         part("B37",() => {
-            var refused = EngineOffer.Of(new Dictionary<string,object> { {"available",false}, {"reason","FSR 3.1 not offered on this card"} });
-            need(EngineOffer.Refusal(refused,false) == "FSR 3.1 not offered on this card","a fresh refusal greys the upscaler");
-            need(EngineOffer.Refusal(refused,true) == null,"a refusal older than the last launch no longer greys it");
-            need(EngineOffer.Refusal(EngineOffer.Of(new Dictionary<string,object> { {"available",false} }),false) == "","a refusal without words still greys");
-            need(EngineOffer.Refusal(EngineOffer.Of(new Dictionary<string,object> { {"available",true} }),false) == null,"an offer greys nothing");
-            need(EngineOffer.Refusal(EngineOffer.Of(new Dictionary<string,object> { {"available",false}, {"reason_id","not_asked"} }),false) == null,"not asked: no word");
-            need(EngineOffer.Refusal(EngineOffer.Of(null),false) == null,"no block: no word");
+            var words = new Locale("en"); Func<string,string> t = k => words.T(k);
+            Func<string,string,EngineOffer> no = (id,own) => EngineOffer.Of(new Dictionary<string,object> { {"available",false}, {"reason",own}, {"reason_id",id} });
+            var refused = no("driver_too_old","DLSS needs a newer driver");
+            need(EngineOffer.Refusal(refused,false,t) == "Graphics driver too old.","a fresh refusal greys the upscaler, in the player's language");
+            need(EngineOffer.Refusal(refused,true,t) == null,"a refusal older than the last launch no longer greys it");
+            need(EngineOffer.Refusal(no("not_on_this_card","the card does not run XeSS"),false,t) == "Not offered by this card.","a card that cannot run it");
+            need(EngineOffer.Refusal(no("game_build","no import ffxQuery"),false,t) == "Not available with this version of the game.","another version of the game");
+            need(EngineOffer.Refusal(no("failed","NGX init refused (0xbad00001; core 1)"),false,t) == "Unavailable in the last session: see the log.","a start that failed: no code on the page");
+            need(EngineOffer.Refusal(no(null," an older engine's words "),false,t) == "Not offered by this card. (an older engine's words)","a file without the reason's name: the words it has");
+            need(EngineOffer.Refusal(no(null,null),false,t) == "Not offered by this card.","a refusal without words still greys");
+            need(EngineOffer.Refusal(EngineOffer.Of(new Dictionary<string,object> { {"available",true} }),false,t) == null,"an offer greys nothing");
+            need(EngineOffer.Refusal(no("not_asked",null),false,t) == null,"not asked: no word");
+            need(EngineOffer.Refusal(EngineOffer.Of(null),false,t) == null,"no block: no word");
             var written = new DateTime(2026,12,10,10,0,0,DateTimeKind.Utc);
             need(EngineOffer.Stale(written,written.AddMinutes(5)) && !EngineOffer.Stale(written,written) && !EngineOffer.Stale(written,written.AddMinutes(-5)) && !EngineOffer.Stale(written,null),
                 "the file is stale only when written before the last launch");

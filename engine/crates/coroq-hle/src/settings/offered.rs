@@ -1,7 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use coroq_gpu::presentation::{antilag, framegen::xefg, upscale, upscale::ffx::Fsr4};
+use coroq_gpu::presentation::{antilag, framegen::xefg, upscale, upscale::ffx::Fsr4, upscale::refusal};
 use serde_json::{Value, json};
 
 fn entry(asked: bool, reason: Option<&str>, version: Option<String>) -> Value {
@@ -11,7 +11,7 @@ fn entry(asked: bool, reason: Option<&str>, version: Option<String>) -> Value {
     json!({
         "available": reason.is_none(),
         "reason": reason,
-        "reason_id": null,
+        "reason_id": reason.map(refusal::id_of),
         "version": if reason.is_none() { version } else { None },
     })
 }
@@ -96,6 +96,7 @@ fn low_latency_value(
         "unarmed": unarmed.map(assignment),
         "on_request": unarmed.map(|u| matches!(u, Unarmed::OnRequest(_))),
         "reason": reason,
+        "reason_id": reason.map(refusal::id_of),
     })
 }
 

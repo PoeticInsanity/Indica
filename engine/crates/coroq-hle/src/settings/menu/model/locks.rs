@@ -21,7 +21,7 @@ use coroq_gpu::presentation::{
     framegen::{automatic, dlssfg, xefg},
     hdr, reflex,
     upscale::{
-        dlss, regeneration,
+        dlss, refusal, regeneration,
         rr::{self, Reason as RrReason},
     },
 };
@@ -31,6 +31,15 @@ use coroq_gpu::textures::{anisotropy, sharpness};
 
 fn set_by(what: &str) -> String {
     tell("menu.status.forced", &[what])
+}
+
+pub(super) fn refused(why: &str) -> String {
+    tr(match refusal::id_of(why) {
+        refusal::DRIVER => "fg.why.driver_too_old",
+        refusal::CARD => "menu.dlss_rr.why.not_available",
+        refusal::BUILD => "menu.world.unavailable",
+        _ => "menu.sw.dlss_nr.state.ended",
+    })
 }
 
 fn given(var: &str) -> bool {
@@ -65,7 +74,7 @@ pub(in crate::settings::menu) fn reason(s: &State, item: Item) -> Option<String>
         }
         Item::DlssModel if given("COROQ_DLSS_PRESET") => Some(set_by("COROQ_DLSS_PRESET")),
         Item::DlssModel if card::preview() => None,
-        Item::DlssModel => dlss::unavailable(1).map(str::to_owned),
+        Item::DlssModel => dlss::unavailable(1).map(refused),
         Item::Vram => card_budget::budget_fixed().then(card::forced_budget),
         Item::AliasShare => given("COROQ_ALIAS_SHARE").then(|| set_by("COROQ_ALIAS_SHARE")),
         Item::TextureBudget => texture_budget::forced().map(|_| set_by(texture_budget::ENV)),
@@ -154,7 +163,7 @@ fn reconstruction_lock(forced: Option<bool>, locked: Option<RrReason>) -> Option
     if forced.is_some() {
         return Some(set_by("COROQ_DLSS_RR"));
     }
-    locked.map(|reason| facts::reconstruction_key(reason).map_or_else(|| reason.english().to_owned(), tr))
+    locked.map(|reason| facts::reconstruction_key(reason).map_or_else(|| refused(reason.english()), tr))
 }
 
 fn setting(s: &State, i: usize) -> Option<String> {
@@ -177,7 +186,7 @@ fn setting(s: &State, i: usize) -> Option<String> {
     let world = |there: bool| (!there && !card::preview()).then(|| tr("menu.world.unavailable"));
     match o.def.target {
         Target::FrameGeneration | Target::FrameGenerator if !visible::frame_generation_offered() => {
-            fg_reason::none_offered().or_else(|| dlssfg::offered().err())
+            fg_reason::none_offered().or_else(|| dlssfg::offered().err().map(|own| refused(&own)))
         }
         Target::Upscaler | Target::UpscalerScale | Target::RenderScale | Target::Sharpening
             if !card::preview()
@@ -185,9 +194,9 @@ fn setting(s: &State, i: usize) -> Option<String> {
                 && dlss::not_offered(2).is_some()
                 && (!*adapter::ENABLED || dlss::not_offered(3).is_some()) =>
         {
-            dlss::not_offered(1).map(str::to_owned)
+            dlss::not_offered(1).map(refused)
         }
-        Target::Reflex if maker.is_none() && !card::preview() => reflex::unavailable().map(str::to_owned),
+        Target::Reflex if maker.is_none() && !card::preview() => reflex::unavailable().map(refused),
         Target::CrowdDensity => world(population::available(population::Group::Crowd)),
         Target::TrafficDensity => world(population::available(population::Group::Traffic)),
         Target::DrawDistance => world(draw_distance_live(s)),
@@ -239,8 +248,8 @@ pub(in crate::settings::menu) fn setting_choice(s: &State, i: usize, index: usiz
             (!coroq_game::output::verified(console::current() == Console::SeriesS, [w, h])).then(untested)
         }
         Target::Upscaler if card::preview() => (v == 1).then(card::dlss_lock).flatten(),
-        Target::Upscaler if v == 1 => card::dlss_lock().or_else(|| dlss::not_offered(v).map(str::to_owned)),
-        Target::Upscaler if v != 0 => dlss::not_offered(v).map(str::to_owned),
+        Target::Upscaler if v == 1 => card::dlss_lock().or_else(|| dlss::not_offered(v).map(refused)),
+        Target::Upscaler if v != 0 => dlss::not_offered(v).map(refused),
         Target::UpscalerScale if value > f64::from(dlss::most_scale()) + 1e-6 => {
             Some(tell("upscaler.dlaa_held", &[&size_words(super::render_size(1.0))]))
         }
@@ -254,10 +263,10 @@ pub(in crate::settings::menu) fn setting_choice(s: &State, i: usize, index: usiz
         Target::FrameGeneration if card::preview() || dlss::native_at_start() => card::unprobed_multiplier(s, v),
         Target::FrameGenerator if dlss::native_at_start() => None,
         Target::FrameGenerator if v == 1 => fg_reason::dlss_locked(),
-        Target::FrameGenerator if v == 3 => xefg::unavailable().map(str::to_owned),
+        Target::FrameGenerator if v == 3 => xefg::unavailable().map(refused),
         Target::FrameGenerator => dlssfg::offered_by(dlssfg::Generator::Fsr)
             .err()
-            .map(|own| fg_reason::generator_reason(dlssfg::Generator::Fsr).unwrap_or(own)),
+            .map(|own| fg_reason::generator_reason(dlssfg::Generator::Fsr).unwrap_or_else(|| refused(&own))),
         Target::FrameGeneration if v > 0 => fg_reason::multiplier_reason(v),
         _ => None,
     }
@@ -266,6 +275,15 @@ pub(in crate::settings::menu) fn setting_choice(s: &State, i: usize, index: usiz
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_upscaler_that_is_not_there_says_why_in_the_players_language() {
+        let said = ["DLSS needs a newer driver", "the card does not run XeSS (it needs Shader Model 6.4)", "no import ffxQuery", "0xbad00001"].map(refused);
+        for (at, one) in said.iter().enumerate() {
+            assert!(!one.is_empty() && !one.contains("0x") && !one.contains("import"), "{one}");
+            assert!(said[..at].iter().all(|other| other != one), "{one}");
+        }
+    }
 
     #[test]
     fn only_a_plain_switch_locks_an_effect() {

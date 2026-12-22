@@ -676,7 +676,6 @@
   "menu.group.sections": "Sections du panneau avancé",
   "menu.group.sections.help": "Ce que montre le panneau avancé.",
   "panel.not_nvidia": "carte non NVIDIA",
-  "panel.nvidia_refused": "refusé par la carte",
   "ui.scale": "Mode de mise à l’échelle",
   "ui.generator": "Générateur d’images",
   "ui.texture": "Détail des textures",

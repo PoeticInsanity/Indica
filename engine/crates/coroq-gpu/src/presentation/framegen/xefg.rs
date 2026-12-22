@@ -992,6 +992,12 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_driver_too_old_is_told_from_a_card_that_cannot() {
+        use crate::presentation::upscale::refusal::{CARD, DRIVER, FAILED, id_of};
+        assert_eq!([-1, -2, 2, -11, -999].map(|result| id_of(abi::fg_words(result))), [CARD, DRIVER, DRIVER, FAILED, FAILED]);
+    }
+
+    #[test]
     fn the_generator_switch_takes_xess_by_name_and_number() {
         for (value, chosen, asked) in [
             (None, false, false),

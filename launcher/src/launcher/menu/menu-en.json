@@ -656,7 +656,6 @@
   "menu.group.sections": "Advanced panel sections",
   "menu.group.sections.help": "What the advanced panel shows.",
   "panel.not_nvidia": "not an NVIDIA card",
-  "panel.nvidia_refused": "refused by the card",
   "ui.no_reader": "The game doesn’t read this setting.",
   "ui.reset_frame": "Live, at the next renderer reset",
   "ui.scale": "Upscaling mode",

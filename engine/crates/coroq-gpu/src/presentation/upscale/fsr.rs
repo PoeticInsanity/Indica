@@ -79,7 +79,7 @@ pub fn prepare() -> Result<String, String> {
         .get_or_init(|| {
             let line = ffx::prepare()?;
             if ffx::versions(ffx::CREATE_UPSCALE).is_empty() {
-                return Err(format!("the FidelityFX runtime offers no upscaler on this device ({line})"));
+                return Err(format!("{} ({line})", super::refusal::FSR_NOT_HERE));
             }
             super::regeneration::prepare();
             Ok(line)

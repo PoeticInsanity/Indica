@@ -58,6 +58,8 @@ internal static class LowLatency44Checks {
     }
 
     static void Body(string root) {
+        var english = new Locale("en");
+        Func<string,string> en = k => GameMenu.Tr("en",k), page = k => english.T(k);
         Need(LowLatency.OneRowBy(null) && LowLatency.OneRowBy("") && LowLatency.OneRowBy("1") && LowLatency.OneRowBy("off") && !LowLatency.OneRowBy("0")
             && !LowLatency.OneRowBy(" 0 "),LowLatency.OneRowSwitch + ": on unless 0");
         Need(LowLatency.Asked("1") == true && LowLatency.Asked(" ON ") == true && LowLatency.Asked("on") == true && LowLatency.Asked("0") == false
@@ -87,8 +89,8 @@ internal static class LowLatency44Checks {
             foreach (string maker in new[]{AntiLag,Xell}) {
                 string name = tr(LowLatency.NameKey(maker)), help = tr(LowLatency.HelpKey(maker));
                 Need(help != name && !help.Contains(name),code + ": " + maker + "'s help without its name");
-                Need(LowLatency.Lock(maker,null,true,Env(),tr) == null,code + ": " + maker + " free before any game");
-                string forced = LowLatency.Lock(maker,null,true,Env(maker == AntiLag ? LowLatency.AntiLagSwitch : LowLatency.XellSwitch,"0"),tr);
+                Need(LowLatency.Lock(maker,null,true,Env(),tr,page) == null,code + ": " + maker + " free before any game");
+                string forced = LowLatency.Lock(maker,null,true,Env(maker == AntiLag ? LowLatency.AntiLagSwitch : LowLatency.XellSwitch,"0"),tr,page);
                 Need(forced != null && forced.Contains((maker == AntiLag ? LowLatency.AntiLagSwitch : LowLatency.XellSwitch) + "=0") && forced.IndexOf('{') < 0 && !forced.Contains(name),
                     code + ": " + maker + " with its switch at 0: the switch, not the row's name (" + forced + ")");
                 string waits = LowLatency.WaitNote(maker,NotAsked(maker),false,tr), changed = LowLatency.WaitNote(maker,NotAsked(maker),true,tr);
@@ -97,7 +99,6 @@ internal static class LowLatency44Checks {
             Need(tr("menu.status.forced").Contains("{0}") && !tr("menu.latency.no_boost").Contains("{") && !tr("menu.latency.no_boost").Contains(tr("menu.antilag")),
                 code + ": the notes' forms");
         }
-        Func<string,string> en = k => GameMenu.Tr("en",k);
         Need(en("menu.xell.help") == "Lowers the delay between input and picture on Intel cards."
             && en("menu.latency.no_boost") == "No Boost on this card." && en("menu.status.next") == "Next launch" && en("menu.status.pending") == "Changed, next launch",
             "the English texts, the engine's");
@@ -116,24 +117,27 @@ internal static class LowLatency44Checks {
 
         Func<string,string> forcedBy = assignment => "Set by " + assignment + " for this session; your choice is kept.";
         foreach (string maker in new[]{AntiLag,Xell}) {
-            Need(LowLatency.Lock(maker,null,true,Env(),en) == null && LowLatency.Lock(maker,NotAsked(maker),true,Env(),en) == null
-                && LowLatency.Lock(maker,null,true,Env(LowLatency.ProfileSwitch,"0"),en) == null,maker + ": free before and after a game that did not ask for it, the lever at 0 too");
-            Need(LowLatency.Lock(maker,Caps(maker,false,(maker == AntiLag ? LowLatency.AntiLagSwitch : LowLatency.XellSwitch) + "=0",false,null,null),true,Env(),en) == null,
+            Need(LowLatency.Lock(maker,null,true,Env(),en,page) == null && LowLatency.Lock(maker,NotAsked(maker),true,Env(),en,page) == null
+                && LowLatency.Lock(maker,null,true,Env(LowLatency.ProfileSwitch,"0"),en,page) == null,maker + ": free before and after a game that did not ask for it, the lever at 0 too");
+            Need(LowLatency.Lock(maker,Caps(maker,false,(maker == AntiLag ? LowLatency.AntiLagSwitch : LowLatency.XellSwitch) + "=0",false,null,null),true,Env(),en,page) == null,
                 maker + ": a switch at 0 at the last game only: free, the next start follows the launcher's");
         }
-        Need(LowLatency.Lock(AntiLag,null,true,Env(LowLatency.AntiLagSwitch,"0"),en) == forcedBy("COROQ_ANTILAG2=0")
-            && LowLatency.Lock(Xell,null,true,Env(LowLatency.XellSwitch," OFF "),en) == forcedBy("COROQ_XELL=0"),"its own switch at 0: locked, the switch named");
-        Need(LowLatency.Lock(AntiLag,null,true,Env(LowLatency.AntiLagSwitch,"1"),en) == null && LowLatency.Lock(Xell,null,true,Env(LowLatency.XellSwitch,"1"),en) == null,"its switch at 1: free");
+        Need(LowLatency.Lock(AntiLag,null,true,Env(LowLatency.AntiLagSwitch,"0"),en,page) == forcedBy("COROQ_ANTILAG2=0")
+            && LowLatency.Lock(Xell,null,true,Env(LowLatency.XellSwitch," OFF "),en,page) == forcedBy("COROQ_XELL=0"),"its own switch at 0: locked, the switch named");
+        Need(LowLatency.Lock(AntiLag,null,true,Env(LowLatency.AntiLagSwitch,"1"),en,page) == null && LowLatency.Lock(Xell,null,true,Env(LowLatency.XellSwitch,"1"),en,page) == null,"its switch at 1: free");
         var amdOn = Caps(AntiLag,true,null,null,null,"on");
-        Need(LowLatency.Lock(AntiLag,amdOn,true,Env(),en) == null && LowLatency.Sample(AntiLag,amdOn,true,en) == "On",
+        Need(LowLatency.Lock(AntiLag,amdOn,true,Env(),en,page) == null && LowLatency.Sample(AntiLag,amdOn,true,en) == "On",
             "AMD after a game that set it up: free, the SDK's sample under it");
-        Need(LowLatency.Lock(AntiLag,Caps(AntiLag,true,null,null,null,"failed"),true,Env(),en) == "SDK error"
-            && LowLatency.Lock(AntiLag,Caps(AntiLag,true,null,null,null,"unavailable"),true,Env(),en) == "Unavailable","AMD: the SDK failed or unavailable");
-        Need(LowLatency.Lock(AntiLag,Caps(AntiLag,true,null,null,null,"failed"),false,Env(),en) == null
+        Need(LowLatency.Lock(AntiLag,Caps(AntiLag,true,null,null,null,"failed"),true,Env(),en,page) == "SDK error"
+            && LowLatency.Lock(AntiLag,Caps(AntiLag,true,null,null,null,"unavailable"),true,Env(),en,page) == "Unavailable","AMD: the SDK failed or unavailable");
+        Need(LowLatency.Lock(AntiLag,Caps(AntiLag,true,null,null,null,"failed"),false,Env(),en,page) == null
             && LowLatency.Sample(AntiLag,amdOn,false,en) == null,"COROQ_ANTILAG2_STATUS=0: no sample");
-        Need(LowLatency.Lock(Xell,Caps(Xell,true,null,null," no runtime ",null),true,Env(),en) == "no runtime"
-            && LowLatency.Lock(Xell,Caps(AntiLag,true,null,null,"no runtime",null),true,Env(),en) == null,"Intel after a game that refused XeLL: the engine's reason, its own row's only");
-        Need(LowLatency.Lock(Reflex,NotAsked(AntiLag),true,Env(LowLatency.AntiLagSwitch,"0"),en) == null && LowLatency.Sample(Xell,amdOn,true,en) == null,"no maker's lock on Reflex's row");
+        var noXell = Caps(Xell,true,null,null," no runtime ",null);
+        Need(LowLatency.Lock(Xell,noXell,true,Env(),en,page) == "Not offered by this card. (no runtime)"
+            && LowLatency.Lock(Xell,Caps(AntiLag,true,null,null,"no runtime",null),true,Env(),en,page) == null,"Intel after a game that refused XeLL: the engine's reason, its own row's only");
+        ((Dictionary<string,object>)noXell["low_latency"])["reason_id"] = "failed";
+        Need(LowLatency.Lock(Xell,noXell,true,Env(),en,page) == "Unavailable in the last session: see the log.","Intel, the reason named by the engine: the page's words, not the log's");
+        Need(LowLatency.Lock(Reflex,NotAsked(AntiLag),true,Env(LowLatency.AntiLagSwitch,"0"),en,page) == null && LowLatency.Sample(Xell,amdOn,true,en) == null,"no maker's lock on Reflex's row");
         Need(LowLatency.WaitNote(AntiLag,NotAsked(AntiLag),false,en) == "Next launch" && LowLatency.WaitNote(Xell,NotAsked(Xell),true,en) == "Changed, next launch",
             "a game without the mode: the next launch, changed once the file asks for it");
         Need(LowLatency.WaitNote(AntiLag,amdOn,true,en) == null && LowLatency.WaitNote(AntiLag,null,true,en) == null && LowLatency.WaitNote(Xell,NotAsked(AntiLag),true,en) == null
@@ -318,7 +322,8 @@ internal sealed partial class Shell {
                 intel(null,xess);
                 need(row().Label == intelName && !says(xellNote),code + ": Intel while XeSS generates: its own row, no note");
                 intel(LowLatency44Checks.Caps(LowLatency.Xell,true,null,null,"no runtime",null),settings("on",true));
-                need(!row().Free && row().Lock == "no runtime" && says("no runtime"),code + ": Intel after a game that refused XeLL: locked with the engine's reason");
+                string noRuntime = shell.T("fgNotOffered") + " (no runtime)";
+                need(!row().Free && row().Lock == noRuntime && says(noRuntime),code + ": Intel after a game that refused XeLL: locked with the engine's reason");
                 Environment.SetEnvironmentVariable(LowLatency.XellSwitch,"0");
                 intel(null,settings("on",true));
                 forced = GameMenu.Format(shell.M("menu.status.forced"),"COROQ_XELL=0");

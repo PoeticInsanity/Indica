@@ -30,9 +30,7 @@ internal sealed partial class Shell {
     }
 
     string UpscalerLock(Dictionary<string,object> caps,string upscaler,bool here,string missing) {
-        string refusal = EngineOffer.Refusal(EngineOffer.Upscaler(caps,upscaler),CapabilitiesStale());
-        if (refusal != null) return T("fgNotOffered") + (refusal.Length == 0 ? "" : " (" + refusal + ")");
-        return here ? null : missing;
+        return EngineOffer.Refusal(EngineOffer.Upscaler(caps,upscaler),CapabilitiesStale(),k => T(k)) ?? (here ? null : missing);
     }
     bool CapabilitiesStale() {
         if (demo) return false;

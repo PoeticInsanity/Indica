@@ -40,7 +40,7 @@ pub use host::HostPolicy;
 pub use registry::{HleExport, HleModule, registry};
 pub use coroq_gpu::raytracing::{absent, bvh, reflections};
 pub use coroq_gpu::{device, diag, memory, platform, textures};
-pub use coroq_gpu::presentation::upscale::{dlss, nr};
+pub use coroq_gpu::presentation::upscale::{dlss, nr, refusal};
 pub use coroq_gpu::presentation::framegen::dlssfg;
 pub use coroq_gpu::presentation::framewarp;
 pub use coroq_gpu::pipeline::skip as skip_shaders;

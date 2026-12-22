@@ -285,7 +285,7 @@ internal sealed partial class Shell {
         else if (AdapterSettings.Enabled && f.RouteOff) dlssWhy = T("fgRouteOff");
         else if (AdapterSettings.Enabled && f.RtxSeries < 40 && !f.RouteOn && !f.Dlss) dlssWhy = M("panel.fg_native");
         var why = new Dictionary<string,string> { {"dlss",dlssWhy}, {"fsr",f.Fsr ? null : T(f.MissingKey("fsr"))},
-            {"xess",f.Available["xess"] ? null : T(f.NoXessKey) + (f.EngineReason.ContainsKey("xess") ? " (" + f.EngineReason["xess"] + ")" : "")} };
+            {"xess",f.Available["xess"] ? null : f.EngineReason.ContainsKey("xess") ? EngineOffer.Why(f.XessOffer.ReasonId,f.EngineReason["xess"],k => T(k)) : T(f.NoXessKey)} };
         string running = asked ?? f.Generator(chosen,null);
         var words = FrameGen.Asked.Where(w => why[w] == null || w == running).ToArray();
         if (words.Length < 2 && asked == null) return null;

@@ -1,7 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use super::{mfg_driver, tell, tr};
+use super::{locks::refused, mfg_driver, tell, tr};
 use crate::settings::locale;
 use coroq_gpu::presentation::framegen::{
     dlssfg,
@@ -16,10 +16,11 @@ fn no_streamline() -> bool {
 
 pub(super) fn dlss_missing(own: String) -> String {
     match unlocker::route_state() {
-        RouteState::Failed => route_text(no_streamline()).unwrap_or(own),
-        RouteState::Off if no_streamline() => route_text(true).unwrap_or(own),
-        _ => generator_reason(dlssfg::Generator::Dlss).unwrap_or(own),
+        RouteState::Failed => route_text(no_streamline()),
+        RouteState::Off if no_streamline() => route_text(true),
+        _ => generator_reason(dlssfg::Generator::Dlss),
     }
+    .unwrap_or_else(|| refused(&own))
 }
 
 pub(super) fn dlss_locked() -> Option<String> {
@@ -28,7 +29,7 @@ pub(super) fn dlss_locked() -> Option<String> {
         return Some(dlss_missing(own));
     }
     let why = dlssfg::why_not(dlssfg::Generator::Dlss);
-    (!why.is_some_and(|w| streamline_answers(w.id))).then(|| generator_reason(dlssfg::Generator::Dlss).unwrap_or(own))
+    (!why.is_some_and(|w| streamline_answers(w.id))).then(|| generator_reason(dlssfg::Generator::Dlss).unwrap_or_else(|| refused(&own)))
 }
 
 fn streamline_answers(id: &str) -> bool {
@@ -48,7 +49,7 @@ pub(super) fn none_offered() -> Option<String> {
         .into_iter()
         .filter_map(|g| {
             let own = dlssfg::offered_by(g).err()?;
-            let why = generator_reason(g).unwrap_or(own);
+            let why = generator_reason(g).unwrap_or_else(|| refused(&own));
             Some(locale::format(&tr("fg.why.generator"), &[g.name(), &why]))
         })
         .collect();
@@ -174,13 +175,13 @@ pub(super) fn multiplier_reason(v: u32) -> Option<String> {
         Err(_) if unlocker::route_state() == RouteState::Failed && dlssfg::offered_by(dlssfg::Generator::Fsr).is_ok() => {
             return Some(tr("fg.route.failed"));
         }
-        Err(reason) => return Some(none_offered().unwrap_or(reason)),
+        Err(reason) => return Some(none_offered().unwrap_or_else(|| refused(&reason))),
     };
     let m = Multiplier::of_generated(v)?;
     match offer::accepts(generator, m) {
         Ok(()) => None,
         Err(offer::Refusal::Missing(reason)) if generator == dlssfg::Generator::Dlss => Some(dlss_missing(reason)),
-        Err(offer::Refusal::Missing(reason)) => Some(reason),
+        Err(offer::Refusal::Missing(reason)) => Some(generator_reason(generator).unwrap_or_else(|| refused(&reason))),
         Err(offer::Refusal::Beyond { most }) => {
             if generator == dlssfg::Generator::Dlss
                 && let Some(hint) = mfg_driver::Limit::current().reason(v, most)

@@ -922,6 +922,8 @@
   "fgNativeDlss": "Upscaling off: frame generation uses DLSS Quality, at the game’s own render size.",
   "fgNativeFsr": "Upscaling off: frame generation uses FSR Quality, at the game’s own render size.",
   "fgNotOffered": "Not offered by this card.",
+  "engineNotStarted": "Unavailable in the last session: see the log.",
+  "engineOtherBuild": "Not available with this version of the game.",
   "fgRouteBound": "The unofficial DLSS frame generation stops at ×4.",
   "fgRouteNoDynamic": "No dynamic mode with the unofficial DLSS frame generation.",
   "fgRouteOff": "Turn on “DLSS frame generation (unofficial)” for DLSS ×2 to ×4.",

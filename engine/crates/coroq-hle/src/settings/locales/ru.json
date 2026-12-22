@@ -676,7 +676,6 @@
   "menu.group.sections": "Разделы расширенной панели",
   "menu.group.sections.help": "Что показывает расширенная панель.",
   "panel.not_nvidia": "видеокарта не NVIDIA",
-  "panel.nvidia_refused": "отклонено видеокартой",
   "ui.scale": "Режим масштабирования",
   "ui.generator": "Генератор кадров",
   "ui.texture": "Детализация текстур",

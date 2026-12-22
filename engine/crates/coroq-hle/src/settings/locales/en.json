@@ -676,7 +676,6 @@
   "menu.group.sections": "Advanced panel sections",
   "menu.group.sections.help": "What the advanced panel shows.",
   "panel.not_nvidia": "not an NVIDIA card",
-  "panel.nvidia_refused": "refused by the card",
   "ui.scale": "Upscaling mode",
   "ui.generator": "Frame generator",
   "ui.texture": "Texture detail",

@@ -1,4 +1,5 @@
 use super::fg_reason::fg_route_shown;
+use super::locks::refused;
 use super::{number, tr};
 use coroq_game::settings::Target;
 use coroq_gpu::{
@@ -75,7 +76,7 @@ pub(super) fn latency_lock(row: Row) -> Option<String> {
         Row::Xell => match low_latency::xell_armed() {
             Err(why @ Unarmed::Switched(_)) => Some(switched_note(why)),
             Err(Unarmed::OnRequest(_)) => None,
-            Ok(()) => low_latency::xell_unavailable().map(str::to_owned),
+            Ok(()) => low_latency::xell_unavailable().map(refused),
         },
     }
 }
@@ -154,8 +155,8 @@ pub(super) fn dlss_lock() -> Option<String> {
     match tier()? {
         Tier::Amd | Tier::Intel | Tier::Unknown => Some(tr("panel.nvidia_only")),
         Tier::OtherNvidia => Some(tr("panel.rtx_only")),
-        _ if !preview() && dlss::not_offered(1).is_some() => Some(tr("panel.nvidia_refused")),
-        _ => None,
+        _ if preview() => None,
+        _ => dlss::not_offered(1).map(refused),
     }
 }
 

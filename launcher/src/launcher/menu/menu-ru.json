@@ -656,7 +656,6 @@
   "menu.group.sections": "Разделы расширенной панели",
   "menu.group.sections.help": "Что показывает расширенная панель.",
   "panel.not_nvidia": "видеокарта не NVIDIA",
-  "panel.nvidia_refused": "отклонено видеокартой",
   "ui.no_reader": "Игра не читает эту настройку.",
   "ui.reset_frame": "Сразу, при следующем сбросе рендерера",
   "ui.scale": "Режим масштабирования",

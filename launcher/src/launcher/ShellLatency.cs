@@ -14,7 +14,7 @@ internal sealed partial class Shell {
         return CapabilitiesStale() ? null : EngineCapabilities();
     }
     string LatencyLock(string maker) {
-        return LowLatency.Lock(maker,LatencyCapabilities(),AntiLagReporting,Environment.GetEnvironmentVariable,M);
+        return LowLatency.Lock(maker,LatencyCapabilities(),AntiLagReporting,Environment.GetEnvironmentVariable,M,k => T(k));
     }
 }
 }

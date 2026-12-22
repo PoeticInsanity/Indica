@@ -782,6 +782,12 @@ mod mask_tests {
     use super::*;
 
     #[test]
+    fn a_driver_too_old_is_told_from_a_card_that_cannot() {
+        use crate::presentation::upscale::refusal::{CARD, DRIVER, FAILED, id_of};
+        assert_eq!([-1, -2, 2, -11, -999].map(|result| id_of(result_words(result))), [CARD, DRIVER, DRIVER, FAILED, FAILED]);
+    }
+
+    #[test]
     fn the_mask_is_given_unless_told_otherwise() {
         for on in [None, Some(""), Some("1"), Some("on")] {
             assert!(mask_by(on), "{on:?}");

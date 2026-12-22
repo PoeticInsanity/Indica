@@ -676,7 +676,6 @@
   "menu.group.sections": "Abschnitte des erweiterten Overlays",
   "menu.group.sections.help": "Was das erweiterte Overlay zeigt.",
   "panel.not_nvidia": "keine NVIDIA-Karte",
-  "panel.nvidia_refused": "von der Karte abgelehnt",
   "ui.scale": "Hochskalierungsmodus",
   "ui.generator": "Bildgenerator",
   "ui.texture": "Texturdetails",

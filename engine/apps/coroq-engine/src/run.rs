@@ -405,11 +405,11 @@ fn dlss(hash: &str, image: &coroq_loader::LoadedImage) -> Result<()> {
         dlss::not_used(why);
     };
     let Some(mode) = mode else {
-        not_used("no hooks for this build (the upscaler's pick)");
+        not_used(&format!("{} (the upscaler's pick)", coroq_hle::refusal::NO_HOOKS));
         return Ok(());
     };
     if let Some((missing, _)) = imports.iter().find(|(symbol, _)| image.bound_import(FFX_DLL, symbol).is_none()) {
-        not_used(&format!("no import {missing}"));
+        not_used(&format!("{} {missing}", coroq_hle::refusal::NO_IMPORT));
         return Ok(());
     }
     crate::mfg_unlocker::load();

@@ -20,6 +20,7 @@ use windows::core::Interface;
 use crate::device::console::Console;
 use crate::device::object::This;
 use crate::presentation::framegen::offer::{self, Tier};
+use crate::presentation::upscale::refusal;
 
 pub mod title_sizes;
 pub mod chain;
@@ -1770,12 +1771,12 @@ pub fn prepare() -> Result<String, String> {
     };
     unsafe { destroy(caps) };
     if old_driver.is_some_and(|v| v != 0) {
-        return Err("DLSS needs a newer driver".to_owned());
+        return Err(refusal::DLSS_OLD_DRIVER.to_owned());
     }
     if available != Some(1) {
         return Err(format!(
-            "DLSS is not available (SuperSampling.Available {available:?}, FeatureInitResult {init_result:?}; \
-             model folder {})",
+            "{} (SuperSampling.Available {available:?}, FeatureInitResult {init_result:?}; model folder {})",
+            refusal::DLSS_NOT_HERE,
             model.as_deref().unwrap_or("none: COROQ_DLSS_PATH unset")
         ));
     }

@@ -11,6 +11,7 @@ pub(crate) mod ngx_memory;
 pub mod nr;
 pub(crate) mod raw_shadows;
 pub(crate) mod recovery;
+pub mod refusal;
 pub mod regeneration;
 pub mod reset;
 pub mod rr;
