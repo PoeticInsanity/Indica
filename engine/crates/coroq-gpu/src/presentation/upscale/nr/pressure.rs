@@ -33,6 +33,8 @@ const RIDE_OUT: Rules = Rules {
     thrash: 1800,
 };
 
+const MOST_DOUBLINGS: u16 = 4;
+
 const AT_ONCE: Rules = Rules {
     over_slack: 0,
     severe_over: 0,
@@ -62,9 +64,10 @@ pub(super) fn rules() -> &'static Rules {
             quick = rules.quick,
             resume = rules.resume,
             slow = rules.slow,
+            longest = rules.slow << MOST_DOUBLINGS,
             "DLSS 5 neural rendering: a running feature rides out short memory pressure (the in-game phone, a menu) and \
-             resumes after fewer frames once the card is calm (COROQ_DLSS_NR_RIDE_OUT=0 pauses at the first pressured \
-             frame and waits 300)"
+             resumes after fewer frames once the card is calm; each return that does not last doubles the wait before \
+             the next one (COROQ_DLSS_NR_RIDE_OUT=0 pauses at the first pressured frame and waits 300)"
         );
         rules
     })
@@ -101,12 +104,12 @@ struct Recovery {
     good: u16,
     clean: u16,
     last: Option<u64>,
-    slow: bool,
+    slow: Option<u16>,
 }
 
 impl Recovery {
     fn waits_for(&self, r: &Rules) -> u16 {
-        if self.slow { r.slow } else { r.quick }
+        self.slow.unwrap_or(r.quick)
     }
 
     fn observe(&mut self, r: &Rules, frame: u64, good: bool, clean: bool) -> bool {
@@ -118,10 +121,9 @@ impl Recovery {
             self.clean = if clean { self.clean.saturating_add(1) } else { 0 };
         }
         self.last = Some(frame);
-        if self.slow {
-            self.good >= r.slow
-        } else {
-            self.clean >= r.quick || self.good >= r.resume
+        match self.slow {
+            Some(frames) => self.good >= frames,
+            None => self.clean >= r.quick || self.good >= r.resume,
         }
     }
 }
@@ -149,6 +151,8 @@ impl Strain {
 pub(super) struct Pressure {
     recovery: Option<Recovery>,
     resumed: Option<u64>,
+    brief: u16,
+    sizes: [[u32; 2]; 2],
     card: Strain,
     level: Strain,
     models: Vec<([u32; 2], u64)>,
@@ -157,8 +161,15 @@ pub(super) struct Pressure {
 pub(super) static PRESSURE: Mutex<Pressure> = Mutex::new(Pressure::NEW);
 
 impl Pressure {
-    const NEW: Self =
-        Self { recovery: None, resumed: None, card: Strain::NEW, level: Strain::NEW, models: Vec::new() };
+    const NEW: Self = Self {
+        recovery: None,
+        resumed: None,
+        brief: 0,
+        sizes: [[0; 2]; 2],
+        card: Strain::NEW,
+        level: Strain::NEW,
+        models: Vec::new(),
+    };
 
     pub(super) fn blocked(
         &mut self,
@@ -172,6 +183,9 @@ impl Pressure {
         let card = self.card.observe(frame, over_by(memory, r.over_slack));
         let level_frames = self.level.observe(frame, streaming_tight(r, level, memory));
         let bad = pressured(r, level, memory);
+        if std::mem::replace(&mut self.sizes, sizes) != sizes {
+            self.afresh(r);
+        }
         if self.recovery.is_none() {
             let pause = if running {
                 over_by(memory, r.severe_over) || card >= r.card_frames || level_frames >= r.level_frames
@@ -205,9 +219,21 @@ impl Pressure {
         (self.recovery, self.card, self.level) = (None, Strain::NEW, Strain::NEW);
     }
 
+    pub(super) fn afresh(&mut self, r: &Rules) {
+        self.brief = 0;
+        if let Some(slow) = self.recovery.as_mut().and_then(|recovery| recovery.slow.as_mut()) {
+            *slow = (*slow).min(r.slow);
+        }
+    }
+
     fn recovery(&mut self, r: &Rules, frame: u64, severe: bool) -> &mut Recovery {
-        let repeat = self.resumed.is_some_and(|at| frame.saturating_sub(at) <= r.thrash);
-        self.recovery.get_or_insert_with(|| Recovery { slow: severe || repeat, ..Recovery::default() })
+        let (resumed, brief) = (self.resumed, &mut self.brief);
+        self.recovery.get_or_insert_with(|| {
+            let repeat = resumed.is_some_and(|at| frame.saturating_sub(at) <= r.thrash);
+            *brief = if repeat { brief.saturating_add(1) } else { 0 };
+            let slow = (severe || repeat).then(|| r.slow << brief.saturating_sub(1).min(MOST_DOUBLINGS));
+            Recovery { slow, ..Recovery::default() }
+        })
     }
 
     pub(super) fn waits_for(&self, r: &Rules) -> Option<u16> {
@@ -438,7 +464,7 @@ mod tests {
         }
         let mut p = Pressure::NEW;
         assert!(p.blocked(r, true, 0, CALM, figures(budget, budget + r.severe_over + 1), sizes));
-        assert!(p.recovery.as_ref().unwrap().slow);
+        assert_eq!(p.recovery.as_ref().unwrap().slow, Some(r.slow));
         let mut p = Pressure::NEW;
         assert!(p.blocked(r, false, 0, CALM, figures(budget, budget + 1), sizes));
     }
@@ -472,17 +498,16 @@ mod tests {
         };
         pause(&mut p, &mut frame, over);
         assert_eq!(p.waits_for(r), Some(r.quick));
-        assert!(!p.recovery.as_ref().unwrap().slow);
+        assert!(p.recovery.as_ref().unwrap().slow.is_none());
         assert_eq!(resume(&mut p, &mut frame, calm), u64::from(r.quick));
         assert_eq!(p.resumed, Some(frame - 1));
         assert_eq!(p.waits_for(r), None);
         pause(&mut p, &mut frame, over);
-        assert!(p.recovery.as_ref().unwrap().slow);
         assert_eq!(p.waits_for(r), Some(r.slow));
         assert_eq!(resume(&mut p, &mut frame, calm), u64::from(r.slow));
         frame += r.thrash + 1;
         pause(&mut p, &mut frame, over);
-        assert!(!p.recovery.as_ref().unwrap().slow);
+        assert!(p.recovery.as_ref().unwrap().slow.is_none());
         for _ in 0..r.quick - 1 {
             assert!(p.blocked(r, false, frame, CALM, calm, sizes));
             frame += 1;
@@ -502,5 +527,62 @@ mod tests {
         assert_eq!((recovery.good, recovery.clean), (0, 0));
         frame += 1;
         assert_eq!(resume(&mut p, &mut frame, calm), u64::from(r.quick));
+    }
+
+    #[test]
+    fn a_model_that_never_stays_is_loaded_less_and_less_often() {
+        let sizes = [[2560, 1440], [2560, 1440]];
+        let budget = 8_192 << 20;
+        let calm = figures(budget, budget / 2);
+        let over = figures(budget, budget + RIDE_OUT.over_slack + 1);
+        let play = |p: &mut Pressure, r: &Rules, frame: &mut u64, lasts: u64, sizes| {
+            *frame += lasts;
+            while !p.blocked(r, true, *frame, CALM, over, sizes) {
+                *frame += 1;
+            }
+            let asked = p.waits_for(r).unwrap();
+            while p.blocked(r, false, *frame, CALM, calm, sizes) {
+                *frame += 1;
+            }
+            asked
+        };
+        let (mut p, mut frame) = (Pressure::NEW, 0);
+        let r = &RIDE_OUT;
+        let waits: Vec<u16> = (0..8).map(|_| play(&mut p, r, &mut frame, 30, sizes)).collect();
+        assert_eq!(waits, [75, 300, 600, 1200, 2400, 4800, 4800, 4800]);
+        assert_eq!(play(&mut p, r, &mut frame, r.thrash, sizes), 75, "it stayed: the next pause is a first one");
+        let waits: Vec<u16> = (0..3).map(|_| play(&mut p, r, &mut frame, 30, sizes)).collect();
+        assert_eq!(waits, [300, 600, 1200]);
+        assert_eq!(play(&mut p, r, &mut frame, 30, [sizes[0], [1280, 720]]), 300, "another size is another matter");
+
+        let (mut p, mut frame) = (Pressure::NEW, 0);
+        for _ in 0..8 {
+            assert_eq!(play(&mut p, &AT_ONCE, &mut frame, 30, sizes), 300);
+        }
+    }
+
+    #[test]
+    fn a_choice_of_the_player_ends_a_long_wait() {
+        let r = &RIDE_OUT;
+        let (large, small) = ([[2560, 1440], [2560, 1440]], [[2560, 1440], [1280, 720]]);
+        let budget = 8_192 << 20;
+        let calm = figures(budget, budget / 2);
+        let severe = figures(budget, budget + r.severe_over + 1);
+        let waiting = || {
+            let mut p = Pressure { resumed: Some(0), brief: 7, sizes: large, ..Pressure::NEW };
+            assert!(p.blocked(r, true, 1, CALM, severe, large));
+            assert_eq!(p.waits_for(r), Some(r.slow << MOST_DOUBLINGS));
+            p
+        };
+        let back = |mut p: Pressure, sizes| (2..).find(|&frame| !p.blocked(r, false, frame, CALM, calm, sizes)).unwrap() - 1;
+        assert_eq!(back(waiting(), large), u64::from(r.slow << MOST_DOUBLINGS));
+        assert_eq!(back(waiting(), small), u64::from(r.slow), "a smaller size is chosen");
+        let mut p = waiting();
+        p.afresh(r);
+        assert_eq!(back(p, large), u64::from(r.slow), "it is turned off and on again");
+        let mut quick = Pressure::NEW;
+        quick.recovery = Some(Recovery::default());
+        quick.afresh(r);
+        assert_eq!(quick.waits_for(r), Some(r.quick));
     }
 }
