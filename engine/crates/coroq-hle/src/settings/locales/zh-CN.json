@@ -398,7 +398,7 @@
   "search.panel.prep_overlay": "准备世界, 着色器, 进度, 加载, preparing, shaders, loading",
   "panel.shader_badge": "着色器准备提示",
   "panel.key_refused": "保留按键",
-  "panel.help.console": "使用 Series S 设置，分辨率为 1080p。",
+  "panel.help.console": "使用 Series S 设置，未选择分辨率时为 1080p。",
   "panel.help.reflex": "Boost 让显卡保持高频运行。",
   "panel.help.display": "也可按 Alt+Enter 或 F11 切换。",
   "panel.help.aspect": "屏幕与画面的比例不同时如何显示。“拉伸”会使画面变形。",

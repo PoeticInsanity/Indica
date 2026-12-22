@@ -398,7 +398,7 @@
   "search.panel.prep_overlay": "préparation, monde, shaders, progression, chargement",
   "panel.shader_badge": "Témoin de préparation des shaders",
   "panel.key_refused": "Touche réservée",
-  "panel.help.console": "Series S : ses paramètres, en 1080p.",
+  "panel.help.console": "Series S : ses paramètres, en 1080p sauf si une résolution est choisie.",
   "panel.help.reflex": "Boost garde la carte à fréquence maximale.",
   "panel.help.display": "Alt+Entrée ou F11 basculent aussi.",
   "panel.help.aspect": "Quand l’écran et l’image n’ont pas le même format. Étiré déforme l’image.",

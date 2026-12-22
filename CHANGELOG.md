@@ -70,6 +70,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   grayed out there, though Series S draws them like Series X.
 - **F10 menu (Series S):** With no resolution chosen, the sizes and the upscaling mode suggested before the world is
   drawn start from the console's own 1080p, no longer from 4K.
+- **F10 menu and launcher:** The help of Console says that Series S runs at 1080p only while no resolution is chosen.
 - **Launcher:** Each console keeps its own prepared shaders. Going back to a console already prepared finds it ready;
   before, the launcher asked to prepare it again. The other way round, it could say that everything was ready on the
   console just chosen when only the first one was, and the rest was never prepared: the game then stuttered. A

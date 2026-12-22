@@ -345,7 +345,7 @@
   "search.panel.prep_overlay": "preparação, mundo, shaders, progresso, carregamento",
   "panel.shader_badge": "Aviso de preparação de shaders",
   "panel.key_refused": "Tecla reservada",
-  "panel.help.console": "Series S: as configurações dele, em 1080p.",
+  "panel.help.console": "Series S: as configurações dele, em 1080p se nenhuma resolução for escolhida.",
   "panel.help.reflex": "Boost mantém o clock da placa alto.",
   "panel.help.display": "Alt+Enter ou F11 também alternam.",
   "panel.help.aspect": "Quando a tela e a imagem têm formatos diferentes. Esticado distorce a imagem.",

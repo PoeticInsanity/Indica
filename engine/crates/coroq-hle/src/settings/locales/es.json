@@ -398,7 +398,7 @@
   "search.panel.prep_overlay": "preparación, mundo, sombreadores, progreso, carga",
   "panel.shader_badge": "Aviso de preparación de shaders",
   "panel.key_refused": "Tecla reservada",
-  "panel.help.console": "Series S: sus ajustes, a 1080p.",
+  "panel.help.console": "Series S: sus ajustes, a 1080p salvo que se elija una resolución.",
   "panel.help.reflex": "Boost mantiene alta la frecuencia de la tarjeta.",
   "panel.help.display": "Alt+Intro o F11 también lo cambian.",
   "panel.help.aspect": "Cuando la pantalla y la imagen no tienen la misma forma. Estirado deforma la imagen.",
