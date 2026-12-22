@@ -91,6 +91,7 @@ mod tests {
 
     #[test]
     fn a_coarse_rate_lasts_until_something_else_than_the_title_records() {
+        let _alone = crate::host::software_device_alone();
         let device = device();
         for deferred in [false, true] {
             ISSUED.take();
@@ -145,6 +146,7 @@ mod tests {
 
     #[test]
     fn a_draw_runs_its_shader_once_for_the_pixels_of_its_rate() {
+        let _alone = crate::host::software_device_alone();
         let device = device();
         let mut options = D3D12_FEATURE_DATA_D3D12_OPTIONS6::default();
         unsafe {

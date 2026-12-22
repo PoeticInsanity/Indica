@@ -436,6 +436,12 @@ fn finish_with(
 
 static HOST: OnceLock<Option<Host>> = OnceLock::new();
 
+#[cfg(test)]
+pub(crate) fn software_device_alone() -> std::sync::MutexGuard<'static, ()> {
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    ONE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 #[cfg(any(feature = "menu-captures", feature = "overlay-shot"))]
 pub(crate) fn install_menu_warp() {
     assert_eq!(std::env::var("COROQ_D3D12_WARP").as_deref(), Ok("1"));

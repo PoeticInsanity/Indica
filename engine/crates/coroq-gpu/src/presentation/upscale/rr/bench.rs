@@ -14,10 +14,12 @@ pub(super) struct Bench {
     pub(super) list: ID3D12GraphicsCommandList,
     _allocator: ID3D12CommandAllocator,
     held: Vec<ID3D12Resource>,
+    _alone: std::sync::MutexGuard<'static, ()>,
 }
 
 impl Bench {
     pub(super) fn new() -> Bench {
+        let alone = crate::host::software_device_alone();
         unsafe {
             let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("factory");
             let adapter: IDXGIAdapter = factory.EnumWarpAdapter().expect("WARP");
@@ -26,7 +28,7 @@ impl Bench {
             let device = device.expect("WARP device");
             let allocator: ID3D12CommandAllocator = device.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT).expect("allocator");
             let list = device.CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, &allocator, None).expect("list");
-            Bench { device, list, _allocator: allocator, held: Vec::new() }
+            Bench { device, list, _allocator: allocator, held: Vec::new(), _alone: alone }
         }
     }
 
