@@ -10,7 +10,7 @@ pub(super) mod replay;
 
 pub(crate) const KEPT_MOST: usize = 4096;
 pub(crate) const KEPT_CAP: usize = 4 << 20;
-pub(crate) const HOLE_MOST: u64 = 512;
+pub(crate) const HOLE_MOST: u64 = 1024;
 const SEND_MOST: u64 = 4 << 20;
 const PAGES: u64 = 1 << 16;
 const PAGE_SHIFT: u32 = 12;
@@ -58,6 +58,7 @@ pub(crate) struct Span {
 #[derive(Clone, Copy)]
 pub(crate) struct Holes<'a> {
     pub(crate) start: usize,
+    pub(crate) most: u64,
     pub(crate) cards_own: &'a [(usize, usize)],
 }
 
@@ -364,7 +365,7 @@ fn bridge(ranges: &mut Vec<Range>, holes: Holes<'_>) {
     let mut room = SEND_MOST.saturating_sub(sent);
     ranges.dedup_by(|r, last| {
         let gap = r.start - last.end;
-        let join = gap <= HOLE_MOST && gap <= room && !holes.meets_own(last.end, r.start);
+        let join = gap <= holes.most && gap <= room && !holes.meets_own(last.end, r.start);
         if join {
             room -= gap;
             last.end = r.end;
@@ -476,4 +477,70 @@ fn write_from(
         }
         read
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const RECORD: usize = 92;
+    const APART: usize = 768;
+
+    fn title(len: usize) -> Vec<u8> {
+        (0..len).map(|i| (i * 31 + i / 251) as u8).collect()
+    }
+
+    fn records(title: &[u8], count: usize, len: usize, apart: usize) -> Kept {
+        let mut kept = Kept::new();
+        for at in (0..count).rev().map(|i| i * apart) {
+            kept.keep(at as u64, len).copy_from_slice(&title[at..at + len]);
+        }
+        kept
+    }
+
+    fn send(kept: &mut Kept, title: &[u8], most: u64, cards_own: &[(usize, usize)]) -> (Vec<Span>, u64) {
+        let len = kept.plan_packed(Some(Holes { start: title.as_ptr() as usize, most, cards_own }));
+        let (mut upload, mut spans) = (vec![0; len as usize], Vec::new());
+        let read = kept.write(
+            &mut upload,
+            |at, into| into.copy_from_slice(&title[at as usize..at as usize + into.len()]),
+            |span| spans.push(span),
+        );
+        for span in &spans {
+            let (at, offset, len) = (span.at as usize, span.offset as usize, span.len as usize);
+            assert_eq!(upload[offset..offset + len], title[at..at + len]);
+        }
+        (spans, read)
+    }
+
+    #[test]
+    fn draw_records_in_slots_of_768_bytes_go_up_as_one_copy() {
+        let title = title(750 * APART);
+        let (spans, read) = send(&mut records(&title, 750, RECORD, APART), &title, HOLE_MOST, &[]);
+        assert_eq!(spans, [Span { at: 0, offset: 0, len: (749 * APART + RECORD) as u64 }]);
+        assert_eq!(read, 749 * (APART - RECORD) as u64);
+        let (spans, read) = send(&mut records(&title, 750, RECORD, APART), &title, 512, &[]);
+        assert_eq!((spans.len(), read), (750, 0));
+    }
+
+    #[test]
+    fn what_the_card_wrote_between_two_records_never_goes_up() {
+        let title = title(8 * APART);
+        let own = title.as_ptr() as usize + 3 * APART + RECORD + 100;
+        let (spans, read) = send(&mut records(&title, 8, RECORD, APART), &title, HOLE_MOST, &[(own, own + 1)]);
+        let ends: Vec<_> = spans.iter().map(|s| (s.at as usize, (s.at + s.len) as usize)).collect();
+        assert_eq!(ends, [(0, 3 * APART + RECORD), (4 * APART, 7 * APART + RECORD)]);
+        assert_eq!(read, 6 * (APART - RECORD) as u64);
+    }
+
+    #[test]
+    fn holes_never_take_a_send_past_its_most() {
+        let (count, len, apart) = (8192, 64, 64 + HOLE_MOST as usize);
+        let title = title(count * apart);
+        let (spans, read) = send(&mut records(&title, count, len, apart), &title, HOLE_MOST, &[]);
+        let sent: u64 = spans.iter().map(|s| s.len).sum();
+        assert_eq!(sent, (count * len) as u64 + read);
+        assert!(sent <= SEND_MOST && sent + HOLE_MOST > SEND_MOST);
+        assert!(spans.len() > 1);
+    }
 }

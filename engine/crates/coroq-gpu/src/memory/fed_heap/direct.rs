@@ -10,6 +10,7 @@ const SPAN: usize = 64 << 10;
 
 const COPY_SPAN: usize = 4 << 10;
 const _: () = assert!(COPY_SPAN <= SPAN && SPAN.is_multiple_of(COPY_SPAN));
+const _: () = assert!(super::kept::HOLE_MOST < COPY_SPAN as u64);
 
 fn copy_span() -> usize {
     static SIZE: OnceLock<usize> = OnceLock::new();

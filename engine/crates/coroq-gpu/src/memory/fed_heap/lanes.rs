@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use windows::Win32::Graphics::Direct3D12::ID3D12Resource;
 
-use super::kept::{HOLE_MOST, KEPT_MOST, Kept};
+use super::kept::{KEPT_MOST, Kept};
 use super::owed::Owed;
 use super::{EVENTS, Event, Feed, Outside, QUEUED, Queued, SLEEP_MS, SPINS, YIELDS};
 use crate::diag::lock_waits::Lock as LockKind;
@@ -824,11 +824,7 @@ pub(super) fn gather(number: u64) -> Option<(Vec<Queued>, ID3D12Resource)> {
         &s.taken,
         s.queue.iter().map(|q| q.as_ref().map_or(0, |q| q.order)),
     );
-    let pad = if super::coalesce::gaps() {
-        HOLE_MOST
-    } else {
-        0
-    };
+    let pad = super::coalesce::gaps();
     let (mut out, mut next, mut done) = (super::room::gathered(), 0, Replayed::default());
     out.reserve(s.steps.len());
     loop {
@@ -941,11 +937,7 @@ fn gather_unlocked(
         &s.taken,
         s.queue.iter().map(|q| q.as_ref().map_or(0, |q| q.order)),
     );
-    let pad = if super::coalesce::gaps() {
-        HOLE_MOST
-    } else {
-        0
-    };
+    let pad = super::coalesce::gaps();
     let borrow = borrowed_replay();
     let replaying = Instant::now();
     let mut made: Option<Made> = None;

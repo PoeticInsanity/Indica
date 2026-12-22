@@ -21,23 +21,28 @@ pub(super) fn on() -> bool {
     })
 }
 
-pub(super) fn gaps() -> bool {
-    static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| {
-        let coalescing = on();
-        let on = coalescing && gaps_wanted(std::env::var_os("COROQ_FEED_COALESCE_GAPS").as_deref());
-        if coalescing {
-            tracing::info!(
-                on,
-                "the fed graphics heap: holes between kept ranges read at the send"
-            );
+pub(super) fn gaps() -> u64 {
+    static MOST: OnceLock<u64> = OnceLock::new();
+    *MOST.get_or_init(|| {
+        if !on() {
+            return 0;
         }
-        on
+        let most = gap_most(std::env::var("COROQ_FEED_COALESCE_GAPS").ok().as_deref());
+        tracing::info!(
+            most,
+            "the fed graphics heap: holes of up to this many bytes between kept ranges are read at the send and go up \
+             with them as one copy (COROQ_FEED_COALESCE_GAPS: 0 none, else 2 to 1024 bytes)"
+        );
+        most
     })
 }
 
-fn gaps_wanted(value: Option<&std::ffi::OsStr>) -> bool {
-    value.is_none_or(|v| v != "0")
+fn gap_most(value: Option<&str>) -> u64 {
+    match value.and_then(|v| v.trim().parse().ok()) {
+        Some(0) => 0,
+        Some(most) if (2..HOLE_MOST).contains(&most) => most,
+        _ => HOLE_MOST,
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -229,8 +234,7 @@ impl Feed {
             return Ok(());
         }
         let (at, end) = ((from - start) as u64, (to - start) as u64);
-        let pad = if gaps() { HOLE_MOST } else { 0 };
-        if self.kept.meets(at, end, pad) {
+        if self.kept.meets(at, end, gaps()) {
             self.send_kept(made, own)?;
             count(LARGER, 1);
         }
@@ -290,8 +294,10 @@ impl Feed {
 }
 
 pub(super) fn holes(start: usize, own: &[(usize, usize)]) -> Option<Holes<'_>> {
-    (gaps() && !own.is_empty()).then_some(Holes {
+    let most = gaps();
+    (most > 0 && !own.is_empty()).then_some(Holes {
         start,
+        most,
         cards_own: own,
     })
 }
@@ -362,7 +368,7 @@ pub(crate) fn check_queued_upload() {
     let mut kept = Kept::new();
     kept.keep(0, 4096).fill(0xa6);
     kept.keep(4112, 4080).fill(0x35);
-    let len = kept.plan_packed(Some(Holes { start, cards_own: &[] }));
+    let len = kept.plan_packed(Some(Holes { start, most: HOLE_MOST, cards_own: &[] }));
     assert_eq!(len, guest.len() as u64);
     let (buffer, data) = crate::host::host().unwrap().upload_buffer(Pool::Diagnostics, len).unwrap();
     let piece = Piece { buffer, offset: 0, data, arena: None };
@@ -450,4 +456,25 @@ pub(super) fn send_kept_as<P, W>(
     count(SPANS, spans);
     count(HOLES, filled);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_widest_hole_is_1024_bytes_unless_asked_otherwise() {
+        assert_eq!(HOLE_MOST, 1024);
+        for (value, most) in [
+            (None, 1024),
+            (Some("0"), 0),
+            (Some("1"), 1024),
+            (Some(" 512 "), 512),
+            (Some("1024"), 1024),
+            (Some("4096"), 1024),
+            (Some("on"), 1024),
+        ] {
+            assert_eq!(gap_most(value), most, "{value:?}");
+        }
+    }
 }
