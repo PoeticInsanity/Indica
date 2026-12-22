@@ -9,10 +9,11 @@ pub(crate) mod left;
 mod packing;
 pub(crate) mod readback;
 pub(crate) mod rules;
+pub(crate) mod tiles;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::sync::{Arc, Mutex};
 
 use windows::Win32::Graphics::Direct3D12::{
     D3D12_FEATURE_D3D12_OPTIONS, D3D12_FEATURE_DATA_D3D12_OPTIONS, D3D12_HEAP_DESC, D3D12_HEAP_FLAG_ALLOW_ONLY_BUFFERS,
@@ -26,18 +27,37 @@ use blocks::{Block, Shape, Span};
 
 const PAGE: usize = 64 << 10;
 
-struct Member {
-    object: usize,
-    end: usize,
-    desc: D3D12_RESOURCE_DESC,
-    casts: Box<[u32]>,
+pub(crate) struct Member {
+    pub(crate) object: usize,
+    pub(crate) end: usize,
+    pub(crate) desc: D3D12_RESOURCE_DESC,
+    pub(crate) casts: Box<[u32]>,
+    pub(crate) title: Option<Arc<coroq_formats::texture::Texture>>,
+}
+
+enum Spot {
+    At { heap: usize, offset: u64 },
+    Tiles(tiles::Runs),
 }
 
 struct Place {
-    heap: usize,
-    offset: u64,
+    spot: Spot,
     desc: D3D12_RESOURCE_DESC,
     facts: Facts,
+}
+
+pub(crate) enum Where {
+    Placed(ID3D12Heap, u64),
+    Mapped(tiles::Map),
+}
+
+impl Where {
+    pub(crate) fn hold(&self, resource: &ID3D12Resource) -> bool {
+        match self {
+            Where::Placed(heap, _) => hold(resource, heap),
+            Where::Mapped(map) => map.take(resource),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -51,6 +71,16 @@ pub(crate) struct Facts {
 }
 
 fn facts_of(all: &[Vec<[usize; 2]>], any: &[Vec<bool>], spans: &[(usize, u64, u64)]) -> Vec<Facts> {
+    let over = |i: usize, j: usize| spans[i].0 == spans[j].0 && spans[i].1 < spans[j].2 && spans[j].1 < spans[i].2;
+    facts_with(all, any, |i| spans[i].2 - spans[i].1, over)
+}
+
+fn facts_with(
+    all: &[Vec<[usize; 2]>],
+    any: &[Vec<bool>],
+    bytes: impl Fn(usize) -> u64,
+    over: impl Fn(usize, usize) -> bool,
+) -> Vec<Facts> {
     let mut holders: HashMap<[usize; 2], u32> = HashMap::new();
     for pages in all {
         for &page in pages {
@@ -58,7 +88,6 @@ fn facts_of(all: &[Vec<[usize; 2]>], any: &[Vec<bool>], spans: &[(usize, u64, u6
         }
     }
     let within = |a: &[[usize; 2]], b: &[[usize; 2]]| a.iter().all(|p| b.binary_search(p).is_ok());
-    let over = |i: usize, j: usize| spans[i].0 == spans[j].0 && spans[i].1 < spans[j].2 && spans[j].1 < spans[i].2;
     (0..all.len())
         .map(|i| {
             let partial: Vec<usize> = (0..all.len())
@@ -68,7 +97,7 @@ fn facts_of(all: &[Vec<[usize; 2]>], any: &[Vec<bool>], spans: &[(usize, u64, u6
                 alone: all[i].iter().filter(|p| holders.get(*p).is_some_and(|&h| h == 1)).count() as u32,
                 partial: partial.len() as u32,
                 laid: partial.iter().filter(|&&j| over(i, j)).count() as u32,
-                bytes: spans[i].2 - spans[i].1,
+                bytes: bytes(i),
                 partners: (0..all.len()).filter(|&j| j != i && any[i][j]).count() as u32,
                 inside: (0..all.len())
                     .filter(|&j| {
@@ -170,11 +199,11 @@ fn reuse_on() -> bool {
     *ON.get_or_init(|| std::env::var("COROQ_ALIAS_REUSE").map_or(true, |v| v.trim() != "0"))
 }
 
-pub(crate) fn member(object: usize, address: usize, end: usize, desc: D3D12_RESOURCE_DESC, casts: Box<[u32]>) {
+pub(crate) fn member(address: usize, member: Member) {
     if crate::memory::regions::pool_range_of(address).is_none() {
         return;
     }
-    state().get_or_insert_with(State::default).place(object, address, Member { object, end, desc, casts });
+    state().get_or_insert_with(State::default).place(member.object, address, member);
 }
 
 pub(crate) fn gone(object: usize, address: usize) -> Option<left::Place> {
@@ -205,7 +234,7 @@ mod member_tests {
     use super::*;
 
     fn member(object: usize) -> Member {
-        Member { object, end: 0x2_0000, desc: buffer_desc(PAGE as u64), casts: Box::default() }
+        Member { object, end: 0x2_0000, desc: buffer_desc(PAGE as u64), casts: Box::default(), title: None }
     }
 
     #[test]
@@ -221,7 +250,7 @@ mod member_tests {
     }
 }
 
-pub(crate) fn texture(address: usize, desc: &D3D12_RESOURCE_DESC) -> Option<(ID3D12Heap, u64)> {
+pub(crate) fn texture(address: usize, desc: &D3D12_RESOURCE_DESC) -> Option<Where> {
     let found = place(address, desc);
     if found.is_some() {
         COUNT[PLACED_TEXTURES].fetch_add(1, Relaxed);
@@ -230,11 +259,9 @@ pub(crate) fn texture(address: usize, desc: &D3D12_RESOURCE_DESC) -> Option<(ID3
 }
 
 pub(crate) fn buffer(address: usize, size: u64) -> Option<(ID3D12Heap, u64)> {
-    let found = place(address, &buffer_desc(size));
-    if found.is_some() {
-        COUNT[PLACED_BUFFERS].fetch_add(1, Relaxed);
-    }
-    found
+    let Where::Placed(heap, offset) = place(address, &buffer_desc(size))? else { return None };
+    COUNT[PLACED_BUFFERS].fetch_add(1, Relaxed);
+    Some((heap, offset))
 }
 
 pub(crate) fn refused() {
@@ -242,8 +269,13 @@ pub(crate) fn refused() {
 }
 
 pub(crate) fn hold(resource: &ID3D12Resource, heap: &ID3D12Heap) -> bool {
-    const KEY: windows::core::GUID = windows::core::GUID::from_u128(0x8e0b2f64_6c1d_4e57_9a33_51d0c7a4e2b9);
-    match unsafe { resource.SetPrivateDataInterface(&KEY, heap) } {
+    hold_nth(resource, heap, 0)
+}
+
+fn hold_nth(resource: &ID3D12Resource, heap: &ID3D12Heap, n: u32) -> bool {
+    const KEY: u128 = 0x8e0b2f64_6c1d_4e57_9a33_51d0c7a4e2b9;
+    let key = windows::core::GUID::from_u128(KEY + (u128::from(n) << 96));
+    match unsafe { resource.SetPrivateDataInterface(&key, heap) } {
         Ok(()) => true,
         Err(e) => {
             static SAID: std::sync::Once = std::sync::Once::new();
@@ -310,7 +342,7 @@ pub(crate) fn written_through(object: usize, address: usize) -> Option<usize> {
     alive(from).map(|m| m.object)
 }
 
-fn place(address: usize, desc: &D3D12_RESOURCE_DESC) -> Option<(ID3D12Heap, u64)> {
+fn place(address: usize, desc: &D3D12_RESOURCE_DESC) -> Option<Where> {
     let range = crate::memory::regions::pool_range_of(address)?;
     if !crate::memory::card_budget::share_pool() {
         return None;
@@ -328,7 +360,10 @@ fn place(address: usize, desc: &D3D12_RESOURCE_DESC) -> Option<(ID3D12Heap, u64)
         COUNT[UNLIKE].fetch_add(1, Relaxed);
         return None;
     }
-    Some((layout.heaps[place.heap].clone(), place.offset))
+    Some(match &place.spot {
+        Spot::At { heap, offset } => Where::Placed(layout.heaps[*heap].clone(), *offset),
+        Spot::Tiles(runs) => Where::Mapped(tiles::Map::new(&layout.heaps, runs)),
+    })
 }
 
 fn layout_of<'s>(
@@ -429,7 +464,13 @@ fn lay_out(
     released: &mut Released,
 ) -> Result<Layout, Why> {
     let policy = formats::Policy::current();
-    let mut laid = try_layout(members, range, placement, aside, released, policy);
+    let there = gather(members, range)?;
+    if tiles::on()
+        && let Some(layout) = tiles::lay_out(&there, range, placement, aside, released, policy)
+    {
+        return Ok(layout);
+    }
+    let mut laid = try_layout(&there, range, placement, aside, released, policy);
     if !policy.automatic || !members.range(range.0..range.1).any(|(_, m)| policy.isolates(m.desc.Format.0)) {
         return laid;
     }
@@ -442,19 +483,22 @@ fn lay_out(
             range.0,
             range.1 - range.0
         );
-        laid = try_layout(members, range, placement, aside, released, &next);
+        laid = try_layout(&there, range, placement, aside, released, &next);
     }
     laid
 }
 
-fn try_layout(
-    members: &BTreeMap<usize, Member>,
-    range: (usize, usize),
-    placement: u64,
-    aside: &mut Vec<ID3D12Heap>,
-    released: &mut Released,
-    policy: &formats::Policy,
-) -> Result<Layout, Why> {
+struct Gathered {
+    ones: Vec<One>,
+    all: Vec<Vec<[usize; 2]>>,
+    console: Vec<Console>,
+    under: Vec<tiles::Under>,
+    table: RuleTable,
+    members: usize,
+    one_heap: bool,
+}
+
+fn gather(members: &BTreeMap<usize, Member>, range: (usize, usize)) -> Result<Gathered, Why> {
     let host = crate::host::host().ok_or(Why::NoHeap)?;
     let pages = crate::memory::regions::pool_pages(range.0, range.1).ok_or(Why::Busy)?;
     let under_at = |from: usize, to: usize| {
@@ -481,9 +525,10 @@ fn try_layout(
     let mut all_pages: Vec<Vec<[usize; 2]>> = Vec::new();
     let mut whole_pages: Vec<Vec<[usize; 2]>> = Vec::new();
     let mut console: Vec<Console> = Vec::new();
+    let mut under: Vec<tiles::Under> = Vec::new();
     for (&address, m) in members.range(range.0..range.1) {
         let (mut all, mut alone) = (Vec::new(), Vec::new());
-        let mut on_pages = Vec::new();
+        let (mut on_pages, mut blocks) = (Vec::new(), Vec::new());
         let start = under_at(address, m.end).next().filter(|p| p.0 == address & !(PAGE - 1)).map(|p| (p.1, address % PAGE));
         for &(page_at, page) in under_at(address, m.end) {
             all.push(page);
@@ -491,6 +536,7 @@ fn try_layout(
                 alone.push(page);
             }
             on_pages.push((page, address.max(page_at) - page_at, m.end.min(page_at + PAGE) - page_at));
+            blocks.push(((page_at - (address & !(PAGE - 1))) / PAGE) as u32);
         }
         if all.is_empty() {
             continue;
@@ -515,115 +561,29 @@ fn try_layout(
         all_pages.push(all);
         whole_pages.push(alone);
         console.push(Console { on_pages, bytes: (m.end - address) as u64 });
+        under.push(tiles::Under { blocks, title: m.title.clone(), casts: m.casts.clone() });
         ones.push(One { address, desc: m.desc, size, alignment, heap: if one_heap { 0 } else { kind(&m.desc) }, start });
     }
-    let mut table = rule_table(&ones, &all_pages, &whole_pages);
-    let formats: Vec<i32> = ones.iter().map(|o| o.desc.Format.0).collect();
-    let kept_apart = policy.restrict(&formats, &all_pages, &mut table.shares);
-    let bound = rules::common_bytes_bound();
-    let shore = rules::isolate_shore();
-    let room = (bound || shore).then(|| overlap_rooms(&ones, &console, bound, shore));
-    let most = blocks::most();
-    let (offsets, placed) = pack_within(&ones, &table.shares, room.as_deref(), most);
-    let bytes_of = |placed: &[Block]| placed.iter().map(|b| heap_bytes(&ones, &b.there).0).sum::<u64>();
-    let cut = bytes_of(&placed);
-    let uncut = if most == u64::MAX { cut } else { bytes_of(&pack_within(&ones, &table.shares, room.as_deref(), u64::MAX).1) };
-    let packed: Vec<packing::Packed> = ones
-        .iter()
-        .map(|o| packing::Packed { size: o.size, alignment: o.alignment, heap: o.heap, address: o.address })
-        .collect();
-    let (offsets, placed) = match (room.as_deref(), packing::wanted(ones.len())) {
-        (Some(room), Some(large)) => {
-            let mut order: Vec<usize> = (0..ones.len()).collect();
-            order.sort_by_key(|&i| (std::cmp::Reverse(ones[i].size), ones[i].address));
-            let mut unique: Vec<[usize; 2]> = all_pages.iter().flatten().copied().collect();
-            unique.sort_unstable();
-            unique.dedup();
-            let page_off: HashMap<[usize; 2], u64> =
-                unique.iter().enumerate().map(|(k, &page)| (page, k as u64 * PAGE as u64)).collect();
-            let phys_hint: Vec<u64> = console
-                .iter()
-                .map(|c| {
-                    c.on_pages
-                        .iter()
-                        .filter_map(|&(page, lo, _)| page_off.get(&page).map(|&base| base + lo as u64))
-                        .min()
-                        .unwrap_or(0)
-                })
-                .collect();
-            let expanded: Vec<bool> = ones.iter().zip(&console).map(|(o, c)| o.size > c.bytes).collect();
-            packing::multi_order_pack(
-                &packed,
-                most,
-                &order,
-                &phys_hint,
-                &expanded,
-                &table.shares,
-                |i, j| room[i][j],
-                large,
-                (offsets, placed),
-            )
-        }
-        _ => (offsets, placed),
-    };
-    let (mut offsets, mut placed) = buffer_pages::guard(
-        buffer_pages::enabled(),
-        &ones,
-        &console,
-        &table.shares,
-        room.as_deref(),
-        most,
-        offsets,
-        placed,
-    );
-    if half_targets::enabled() {
-        half_targets::keep_apart(&ones, most, &mut offsets, &mut placed);
-    }
-    let allowed = |i: usize, j: usize| room.as_deref().map_or(u64::MAX, |room| room[i][j]);
-    if !packing::layout_respects(&packed, &offsets, &placed, &table.shares, allowed, most) {
-        tracing::error!(
-            members = ones.len(),
-            blocks = placed.len(),
-            "alias pool: the layout of {:#x}+{:#x} breaks its own rules and is not used: each host copy gets memory of its own",
-            range.0,
-            range.1 - range.0
-        );
-        return Err(Why::NoHeap);
-    }
-    let every = bytes_of(&pack(&ones, &table.any).1);
-    let (unbounded, held_pairs) = match &room {
-        Some(room) => (bytes_of(&pack(&ones, &table.shares).1), bounded_pairs(&ones, &table.shares, room)),
-        None => (0, 0),
-    };
-    RULES_LAST[0].store(table.refused.iter().sum(), Relaxed);
-    RULES_LAST[1].store(every, Relaxed);
-    for (why, &n) in rules::PAIR_RULES.iter().zip(&table.refused) {
-        rules::pairs_refused(*why, n);
-    }
-    let protected_bytes = policy.protected_bytes(ones.iter().map(|o| (o.desc.Format.0, o.size)));
-    if protected_bytes != 0 && policy.automatic {
-        let memory = crate::memory::card_budget::figures();
-        if !policy.fits(memory, protected_bytes) {
-            tracing::info!(
-                protected_bytes,
-                ?memory,
-                "alias pool: the card has no room confirmed for the members of its own formats kept apart"
-            );
-            return Err(Why::NoHeap);
-        }
-    }
-    let flags: [D3D12_HEAP_FLAGS; 3] = if one_heap {
+    let table = rule_table(&ones, &all_pages, &whole_pages);
+    let members = members.range(range.0..range.1).count();
+    Ok(Gathered { ones, all: all_pages, console, under, table, members, one_heap })
+}
+
+fn heap_flags(one_heap: bool) -> [D3D12_HEAP_FLAGS; 3] {
+    if one_heap {
         [D3D12_HEAP_FLAG_NONE; 3]
     } else {
         [D3D12_HEAP_FLAG_ALLOW_ONLY_RT_DS_TEXTURES, D3D12_HEAP_FLAG_ALLOW_ONLY_NON_RT_DS_TEXTURES, D3D12_HEAP_FLAG_ALLOW_ONLY_BUFFERS]
-    };
-    let wanted: Vec<Shape> = placed
-        .iter()
-        .map(|b| {
-            let (bytes, alignment) = heap_bytes(&ones, &b.there);
-            Shape { bytes, alignment, flags: flags[b.class].0 }
-        })
-        .collect();
+    }
+}
+
+fn heaps_for(
+    host: &crate::host::Host,
+    range: (usize, usize),
+    wanted: &[Shape],
+    aside: &mut Vec<ID3D12Heap>,
+    released: &mut Released,
+) -> Result<(Vec<ID3D12Heap>, u64), Why> {
     let again: Vec<Option<ID3D12Heap>> = wanted.iter().map(|&w| blocks::take_again(aside, w, heap_shape)).collect();
     released.extend(aside.drain(..));
     let mut heaps: Vec<ID3D12Heap> = Vec::new();
@@ -671,6 +631,123 @@ fn try_layout(
         held += desc.SizeInBytes;
         heaps.push(heap);
     }
+    Ok((heaps, held))
+}
+
+fn try_layout(
+    there: &Gathered,
+    range: (usize, usize),
+    placement: u64,
+    aside: &mut Vec<ID3D12Heap>,
+    released: &mut Released,
+    policy: &formats::Policy,
+) -> Result<Layout, Why> {
+    let host = crate::host::host().ok_or(Why::NoHeap)?;
+    let Gathered { ones, all: all_pages, console, table, .. } = there;
+    let mut shares = table.shares.clone();
+    let formats: Vec<i32> = ones.iter().map(|o| o.desc.Format.0).collect();
+    let kept_apart = policy.restrict(&formats, all_pages, &mut shares);
+    let bound = rules::common_bytes_bound();
+    let shore = rules::isolate_shore();
+    let room = (bound || shore).then(|| overlap_rooms(ones, console, bound, shore));
+    let most = blocks::most();
+    let (offsets, placed) = pack_within(ones, &shares, room.as_deref(), most);
+    let bytes_of = |placed: &[Block]| placed.iter().map(|b| heap_bytes(ones, &b.there).0).sum::<u64>();
+    let cut = bytes_of(&placed);
+    let uncut = if most == u64::MAX { cut } else { bytes_of(&pack_within(ones, &shares, room.as_deref(), u64::MAX).1) };
+    let packed: Vec<packing::Packed> = ones
+        .iter()
+        .map(|o| packing::Packed { size: o.size, alignment: o.alignment, heap: o.heap, address: o.address })
+        .collect();
+    let (offsets, placed) = match (room.as_deref(), packing::wanted(ones.len())) {
+        (Some(room), Some(large)) => {
+            let mut order: Vec<usize> = (0..ones.len()).collect();
+            order.sort_by_key(|&i| (std::cmp::Reverse(ones[i].size), ones[i].address));
+            let mut unique: Vec<[usize; 2]> = all_pages.iter().flatten().copied().collect();
+            unique.sort_unstable();
+            unique.dedup();
+            let page_off: HashMap<[usize; 2], u64> =
+                unique.iter().enumerate().map(|(k, &page)| (page, k as u64 * PAGE as u64)).collect();
+            let phys_hint: Vec<u64> = console
+                .iter()
+                .map(|c| {
+                    c.on_pages
+                        .iter()
+                        .filter_map(|&(page, lo, _)| page_off.get(&page).map(|&base| base + lo as u64))
+                        .min()
+                        .unwrap_or(0)
+                })
+                .collect();
+            let expanded: Vec<bool> = ones.iter().zip(console).map(|(o, c)| o.size > c.bytes).collect();
+            packing::multi_order_pack(
+                &packed,
+                most,
+                &order,
+                &phys_hint,
+                &expanded,
+                &shares,
+                |i, j| room[i][j],
+                large,
+                (offsets, placed),
+            )
+        }
+        _ => (offsets, placed),
+    };
+    let (mut offsets, mut placed) = buffer_pages::guard(
+        buffer_pages::enabled(),
+        ones,
+        console,
+        &shares,
+        room.as_deref(),
+        most,
+        offsets,
+        placed,
+    );
+    if half_targets::enabled() {
+        half_targets::keep_apart(ones, most, &mut offsets, &mut placed);
+    }
+    let allowed = |i: usize, j: usize| room.as_deref().map_or(u64::MAX, |room| room[i][j]);
+    if !packing::layout_respects(&packed, &offsets, &placed, &shares, allowed, most) {
+        tracing::error!(
+            members = ones.len(),
+            blocks = placed.len(),
+            "alias pool: the layout of {:#x}+{:#x} breaks its own rules and is not used: each host copy gets memory of its own",
+            range.0,
+            range.1 - range.0
+        );
+        return Err(Why::NoHeap);
+    }
+    let every = bytes_of(&pack(ones, &table.any).1);
+    let (unbounded, held_pairs) = match &room {
+        Some(room) => (bytes_of(&pack(ones, &shares).1), bounded_pairs(ones, &shares, room)),
+        None => (0, 0),
+    };
+    RULES_LAST[0].store(table.refused.iter().sum(), Relaxed);
+    RULES_LAST[1].store(every, Relaxed);
+    for (why, &n) in rules::PAIR_RULES.iter().zip(&table.refused) {
+        rules::pairs_refused(*why, n);
+    }
+    let protected_bytes = policy.protected_bytes(ones.iter().map(|o| (o.desc.Format.0, o.size)));
+    if protected_bytes != 0 && policy.automatic {
+        let memory = crate::memory::card_budget::figures();
+        if !policy.fits(memory, protected_bytes) {
+            tracing::info!(
+                protected_bytes,
+                ?memory,
+                "alias pool: the card has no room confirmed for the members of its own formats kept apart"
+            );
+            return Err(Why::NoHeap);
+        }
+    }
+    let flags = heap_flags(there.one_heap);
+    let wanted: Vec<Shape> = placed
+        .iter()
+        .map(|b| {
+            let (bytes, alignment) = heap_bytes(ones, &b.there);
+            Shape { bytes, alignment, flags: flags[b.class].0 }
+        })
+        .collect();
+    let (heaps, held) = heaps_for(host, range, &wanted, aside, released)?;
     let own: u64 = ones.iter().map(|o| o.size).sum();
     COUNT[LAID_OUT].fetch_add(1, Relaxed);
     LAST[0].store(ones.len() as u64, Relaxed);
@@ -685,7 +762,7 @@ fn try_layout(
         range.0,
         range.1 - range.0,
         ones.len(),
-        members.range(range.0..range.1).count(),
+        there.members,
         own >> 20,
         held >> 20,
         heaps.len(),
@@ -704,7 +781,7 @@ fn try_layout(
     let block_of = blocks::block_of(&placed, ones.len());
     let spans: Vec<(usize, u64, u64)> =
         ones.iter().enumerate().map(|(i, o)| (block_of[i], offsets[i], offsets[i] + o.size)).collect();
-    let facts = facts_of(&all_pages, &table.any, &spans);
+    let facts = facts_of(all_pages, &table.any, &spans);
     let with_partial = facts.iter().filter(|f| f.partial > 0).count();
     let (laid, laid_bytes) =
         facts.iter().filter(|f| f.laid > 0).fold((0usize, 0u64), |(n, bytes), f| (n + 1, bytes + f.bytes));
@@ -751,9 +828,12 @@ fn try_layout(
     let places = ones
         .iter()
         .enumerate()
-        .map(|(i, o)| (o.address, Place { heap: block_of[i], offset: offsets[i], desc: o.desc, facts: facts[i] }))
+        .map(|(i, o)| {
+            let spot = Spot::At { heap: block_of[i], offset: offsets[i] };
+            (o.address, Place { spot, desc: o.desc, facts: facts[i] })
+        })
         .collect();
-    let reads = read_sources(&ones, &table.reads);
+    let reads = read_sources(ones, &table.reads);
     Ok(Layout { range, placement, heaps, places, reads })
 }
 
@@ -999,13 +1079,15 @@ fn castable_info(host: &crate::host::Host, desc: &D3D12_RESOURCE_DESC, casts: &[
 #[cfg(feature = "diagnostics")]
 pub(crate) fn report() {
     let c: [u64; COUNTS] = std::array::from_fn(|i| COUNT[i].load(Relaxed));
+    let [mapped, tiles] = tiles::mapped();
     let members = state().as_ref().map_or(0, |s| s.members.len());
     tracing::debug!(
         "memory of the alias pool, shared on the host (on: {}): {members} title objects in it now; layouts made {}, the last \
          of {} members, {} MB with memory of its own each, {} MB in its heaps; host copies placed in a heap since the start: \
          {} textures, {} buffers; made with memory of their own: {} not in the layout (made after it), {} of another \
          description than laid out, {} whose placement the host refused (each expected 0); layouts put off because the \
-         pages' table was busy {}, heaps refused {}; heaps taken again {} ({} MB)",
+         pages' table was busy {}, heaps refused {}; heaps taken again {} ({} MB); textures mapped tile by tile \
+         {mapped} ({} MB)",
         u8::from(crate::memory::card_budget::share_pool()),
         c[LAID_OUT],
         LAST[0].load(Relaxed),
@@ -1020,5 +1102,6 @@ pub(crate) fn report() {
         c[NO_HEAP],
         c[REUSED],
         c[REUSED_BYTES] >> 20,
+        (tiles * PAGE as u64) >> 20,
     );
 }

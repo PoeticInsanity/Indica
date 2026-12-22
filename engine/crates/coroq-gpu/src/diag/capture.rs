@@ -452,8 +452,8 @@ fn record_subresource_readback(
 ) -> Option<(ID3D12Resource, D3D12_PLACED_SUBRESOURCE_FOOTPRINT)> {
     let mut footprint = D3D12_PLACED_SUBRESOURCE_FOOTPRINT::default();
     let mut total = 0;
+    let desc = crate::host::desc_of(texture);
     unsafe {
-        let desc = texture.GetDesc();
         device.GetCopyableFootprints(
             &desc,
             sub,

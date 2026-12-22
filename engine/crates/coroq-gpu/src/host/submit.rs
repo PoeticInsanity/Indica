@@ -586,6 +586,7 @@ impl Host {
         value: u64,
     ) -> windows::core::Result<super::queue_lock::graphics::Turn> {
         use super::queue_lock::graphics;
+        crate::memory::alias_pool::tiles::ahead_of(self, false);
         super::issue::drain(super::issue::Why::Own);
         super::fence_state::send_gate("a list of the layer's own");
         let at = crate::submission::queue::host_queues::GRAPHICS;

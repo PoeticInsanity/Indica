@@ -62,6 +62,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   the last step, instead of once for each step. On a card with little memory, two in a row held the old, the middle and
   the new one together. A first change still applies at once when the card has room for both
   (`COROQ_UPSCALER_SETTLE_MS`: another wait, 0 for none).
+- **Memory and streaming:** On cards under 7 GB, the pictures the game draws in turn in the same memory share the card's
+  memory page by page (64 KB), as on the console, instead of block by block. The game fills under 500 MB of pages with
+  them, where blocks took 1.4 GB on a simulated 8 GB card. Blocks stay wherever pages would not take less, and on AMD
+  cards until it has been tried there (`COROQ_ALIAS_TILES`: 1 on every card that shares this memory, 0 on none).
 - **Engine and performance:** With the lighting phase or phase 11 split over several threads (off by default), a part
   waits up to 2 seconds, not 100 ms, for a part no thread has started. When a wait still meets that limit, the phase
   stays whole for the next 600 frames, twice as long each time, then for the session (`COROQ_SPLIT_FALLBACK=0`: the old

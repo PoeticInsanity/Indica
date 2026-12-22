@@ -2308,7 +2308,7 @@ fn host_bytes(desc: windows::Win32::Graphics::Direct3D12::D3D12_RESOURCE_DESC) -
 
 impl HostTexture {
     fn new(texture: windows::Win32::Graphics::Direct3D12::ID3D12Resource, layout: u32) -> HostTexture {
-        let desc = unsafe { texture.GetDesc() };
+        let desc = crate::host::desc_of(&texture);
         let bytes = host_bytes(desc);
         HostTexture::of_bytes(texture, desc, layout, bytes)
     }
@@ -2705,21 +2705,34 @@ fn host_texture(
         let formats: Vec<windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT> =
             casts.iter().map(|&f| windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT(f as i32)).collect();
         let mut texture: Option<ID3D12Resource> = None;
-        if let Some((pool_heap, offset)) = &in_pool {
-            let _zone = coroq_telemetry::zone!("host texture: CreatePlacedResource2");
-            let made = unsafe {
-                device.CreatePlacedResource2(
-                    pool_heap,
-                    *offset,
-                    &pool_desc1,
-                    D3D12_BARRIER_LAYOUT(state as i32),
-                    pool_clear.as_ref().map(|v| std::ptr::from_ref(v).cast()),
-                    (!formats.is_empty()).then_some(formats.as_slice()),
-                    &mut texture,
-                )
+        if let Some(place) = &in_pool {
+            let layout = D3D12_BARRIER_LAYOUT(state as i32);
+            let clear = pool_clear.as_ref().map(|v| std::ptr::from_ref(v).cast());
+            let castable = (!formats.is_empty()).then_some(formats.as_slice());
+            let made = match place {
+                crate::memory::alias_pool::Where::Placed(pool_heap, offset) => {
+                    let _zone = coroq_telemetry::zone!("host texture: CreatePlacedResource2");
+                    unsafe {
+                        device.CreatePlacedResource2(pool_heap, *offset, &pool_desc1, layout, clear, castable, &mut texture)
+                    }
+                }
+                crate::memory::alias_pool::Where::Mapped(_) => {
+                    let _zone = coroq_telemetry::zone!("host texture: CreateReservedResource2");
+                    let desc = crate::memory::alias_pool::tiles::reserved(&pool_plain);
+                    unsafe {
+                        device.CreateReservedResource2(
+                            &desc,
+                            layout,
+                            clear,
+                            None::<&ID3D12ProtectedResourceSession>,
+                            castable,
+                            &mut texture,
+                        )
+                    }
+                }
             };
             match (made, texture.take()) {
-                (Ok(()), Some(t)) if crate::memory::alias_pool::hold(&t, pool_heap) => {
+                (Ok(()), Some(t)) if place.hold(&t) => {
                     pooled.set(true);
                     return Ok(Some(t));
                 }
@@ -2730,7 +2743,7 @@ fn host_texture(
                         tracing::warn!(
                             error = ?made.err(),
                             desc = ?d,
-                            offset,
+                            in_tiles = matches!(place, crate::memory::alias_pool::Where::Mapped(_)),
                             "a texture of the alias pool could not be placed in the pool's heap: committed instead (said \
                              once; counted)"
                         );
@@ -3195,13 +3208,14 @@ pub(crate) extern "system" fn create_at_address(
         let object = unsafe { out.read() } as usize;
         if desc.dimension == BUFFER {
             let size = desc.width.next_multiple_of(1 << 16);
-            crate::memory::alias_pool::member(
+            let member = crate::memory::alias_pool::Member {
                 object,
-                address as usize,
-                (address + desc.width) as usize,
-                crate::memory::alias_pool::buffer_desc(size),
-                Box::default(),
-            );
+                end: (address + desc.width) as usize,
+                desc: crate::memory::alias_pool::buffer_desc(size),
+                casts: Box::default(),
+                title: None,
+            };
+            crate::memory::alias_pool::member(address as usize, member);
         } else if let Some(title) = footprint(&desc) {
             let d = clearable_desc(host_desc(&desc));
             let plain = unsafe { std::ptr::from_ref(&d).cast::<windows::Win32::Graphics::Direct3D12::D3D12_RESOURCE_DESC>().read() };
@@ -3210,7 +3224,14 @@ pub(crate) extern "system" fn create_at_address(
             } else {
                 Vec::new()
             };
-            crate::memory::alias_pool::member(object, address as usize, (address + title.size) as usize, plain, casts.into_boxed_slice());
+            let member = crate::memory::alias_pool::Member {
+                object,
+                end: (address + title.size) as usize,
+                desc: plain,
+                casts: casts.into_boxed_slice(),
+                title: shared_texture_layout(&desc),
+            };
+            crate::memory::alias_pool::member(address as usize, member);
         }
     }
     if made == S_OK && !this.is_null() && desc.dimension != BUFFER {

@@ -82,7 +82,7 @@ pub(crate) fn footprints(
 
 fn through_for(key: usize, from: &ID3D12Resource, to: &ID3D12Resource) -> Option<Arc<Through>> {
     let host = host()?;
-    let (of_from, of_to) = unsafe { (from.GetDesc(), to.GetDesc()) };
+    let (of_from, of_to) = (crate::host::desc_of(from), crate::host::desc_of(to));
     let mut map = THROUGH.lock().unwrap_or_else(|e| e.into_inner());
     let map = map.get_or_insert_with(HashMap::new);
     match map.get(&key) {

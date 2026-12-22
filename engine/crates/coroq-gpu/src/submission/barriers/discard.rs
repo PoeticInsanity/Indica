@@ -222,7 +222,7 @@ pub(super) fn pick(
     if layout[0] != LAYOUT_UNDEFINED || layout[1] == LAYOUT_UNDEFINED || !copy.shared() || !enabled() {
         return None;
     }
-    let desc = unsafe { copy.texture.GetDesc() };
+    let desc = crate::host::desc_of(&copy.texture);
     let textured = matches!(
         desc.Dimension,
         D3D12_RESOURCE_DIMENSION_TEXTURE1D | D3D12_RESOURCE_DIMENSION_TEXTURE2D | D3D12_RESOURCE_DIMENSION_TEXTURE3D

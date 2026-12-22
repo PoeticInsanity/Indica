@@ -1636,7 +1636,7 @@ fn read_back(
         let mut layout = D3D12_PLACED_SUBRESOURCE_FOOTPRINT::default();
         unsafe {
             host.device.GetCopyableFootprints(
-                &texture.GetDesc(),
+                &crate::host::desc_of(texture),
                 src.footprint.offset as u32,
                 1,
                 0,

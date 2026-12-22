@@ -933,6 +933,25 @@ impl Host {
         super::issue::put(self, super::issue::Call::Tiles(send));
     }
 
+    pub(crate) fn pool_tiles_send(&self, fence: &ID3D12Fence, value: u64, send: impl FnOnce(&ID3D12CommandQueue)) {
+        let graphics = &self.queues[crate::submission::queue::host_queues::GRAPHICS];
+        crate::diag::submit_zones::time_engine_call(|| send(graphics));
+        if let Err(e) = unsafe { graphics.Signal(fence, value) } {
+            fail_hr(e.code(), format_args!("the alias pool's tile mappings could not be followed by a signal ({e})"));
+        }
+    }
+
+    pub(crate) fn compute_behind_pool_tiles(&self, fence: &ID3D12Fence, value: u64) {
+        match self.reach(fence, value) {
+            super::fence_state::Reach::Reached => return,
+            super::fence_state::Reach::Running => {}
+            super::fence_state::Reach::Lost => super::fence_state::stop("the compute queue's order after the alias pool's tile mappings"),
+        }
+        let compute = &self.queues[crate::submission::queue::host_queues::COMPUTE];
+        let failed = "the compute queue could not be told to wait for the alias pool's tile mappings";
+        super::issue::wait(self, compute, fence, value, failed);
+    }
+
     pub(crate) fn geometry_tiles_sent(&self) {
         let value = self.tiles_sent.load(Ordering::Relaxed) + 1;
         let graphics = &self.queues[crate::submission::queue::host_queues::GRAPHICS];

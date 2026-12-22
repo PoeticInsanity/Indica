@@ -3240,7 +3240,7 @@ fn fill_mirrors_with_copies(
             })
         };
         let footprints = cached.or_else(|| {
-            let f = Arc::new(footprints(&unsafe { host.texture.GetDesc() }, first, 0)?);
+            let f = Arc::new(footprints(&crate::host::desc_of(&host.texture), first, 0)?);
             with_objects(|o| {
                 if let Some(fed) = o.fed.get_mut(&key).filter(|f| Arc::ptr_eq(&f.layout, &layout)) {
                     fed.footprints.push((first, f.clone()));

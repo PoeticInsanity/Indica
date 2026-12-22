@@ -173,6 +173,10 @@ pub(crate) fn configure_compat(device: &ID3D12Device, vendor: u32) {
     );
 }
 
+pub(crate) fn host_tier() -> i32 {
+    crate::host::host().map_or(0, |host| tier(&host.device))
+}
+
 fn tier(device: &ID3D12Device) -> i32 {
     let known = TIER.load(Ordering::Relaxed);
     if known >= 0 {

@@ -330,6 +330,7 @@ impl Host {
     }
 
     pub(super) unsafe fn execute_lists_from(&self, origin: Origin, queue: usize, lists: &[Option<ID3D12CommandList>]) {
+        crate::memory::alias_pool::tiles::ahead_of(self, queue == crate::submission::queue::host_queues::COMPUTE);
         let held = if queue == crate::submission::queue::host_queues::GRAPHICS {
             super::sends::take_held()
         } else {

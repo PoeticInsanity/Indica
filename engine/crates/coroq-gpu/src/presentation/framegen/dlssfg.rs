@@ -1082,7 +1082,7 @@ static FEATURES: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
 static COPIES_MADE: AtomicU64 = AtomicU64::new(0);
 
 fn describe(texture: &ID3D12Resource) -> (D3D12_RESOURCE_DESC, (u64, u32, i32)) {
-    let desc = unsafe { texture.GetDesc() };
+    let desc = crate::host::desc_of(texture);
     (desc, (desc.Width, desc.Height, desc.Format.0))
 }
 

@@ -36,15 +36,22 @@ pub(crate) fn note_buffer(what: &'static str, buffer: &ID3D12Resource, size: u64
     Gone::attach(buffer, what, format!("size={size} at={at:#x}"));
 }
 
+pub(crate) fn desc_of(resource: &ID3D12Resource) -> D3D12_RESOURCE_DESC {
+    let desc = unsafe { resource.GetDesc() };
+    if desc.Layout == D3D12_TEXTURE_LAYOUT_64KB_UNDEFINED_SWIZZLE {
+        D3D12_RESOURCE_DESC { Alignment: 0, Layout: D3D12_TEXTURE_LAYOUT_UNKNOWN, ..desc }
+    } else {
+        desc
+    }
+}
+
 pub(crate) fn note_texture(what: &'static str, texture: &ID3D12Resource) {
     if !is_noting_on() {
         return;
     }
     let Some(host) = host() else { return };
-    let (desc, size) = unsafe {
-        let desc = texture.GetDesc();
-        (desc, host.device.GetResourceAllocationInfo(0, &[desc]).SizeInBytes)
-    };
+    let desc = desc_of(texture);
+    let size = unsafe { host.device.GetResourceAllocationInfo(0, &[desc]).SizeInBytes };
     if size < (1 << 20) {
         return;
     }
