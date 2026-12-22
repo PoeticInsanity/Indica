@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
 use super::{
     LIGHT_PART_TIER, LIGHT_ROLE, P11_B, P11_LIST, P11_ROLE, PART_A2, PART_B, PART_C, ROLE_A, ROLE_A2, ROLE_B,
-    ROLE_C, base, order, sites, switches, sync, thread_block,
+    ROLE_C, base, order, proof, sites, switches, sync, thread_block,
 };
 
 const THREAD_CONTEXT: usize = 0x12A8;
@@ -196,8 +196,9 @@ pub(super) unsafe fn a2_flag(cell: *const usize) -> Option<bool> {
     }
 }
 
-extern "C" fn on_light_at_3f(this: usize, rdi: *mut usize) -> usize {
+extern "C" fn on_light_at_3f(this: usize, rdi: *mut usize, body: usize) -> usize {
     let role = light_role();
+    proof::body(body);
     if role != ROLE_B && role != ROLE_C && role != ROLE_A2 {
         return 0;
     }
@@ -343,7 +344,8 @@ extern "C" fn on_p11_list_clear() {
     }
 }
 
-extern "C" fn on_p11_at_58(this: usize) -> usize {
+extern "C" fn on_p11_at_58(this: usize, body: usize) -> usize {
+    proof::body(body);
     if P11_ROLE.with(Cell::get) != 2 {
         return 0;
     }
@@ -601,6 +603,7 @@ coroq_light_at_3f:
     mov rcx, rbx
     mov [rsp + 0x60], rdi
     lea rdx, [rsp + 0x60]
+    lea r8, [rsp + 0x90]
     call {on_3f}
     movups xmm0, [rsp + 0x20]
     movups xmm1, [rsp + 0x30]
@@ -716,6 +719,7 @@ coroq_p11_at_58:
     movups [rsp + 0x40], xmm2
     movups [rsp + 0x50], xmm3
     mov rcx, rdi
+    lea rdx, [rsp + 0x80]
     call {on_p11_58}
     movups xmm0, [rsp + 0x20]
     movups xmm1, [rsp + 0x30]

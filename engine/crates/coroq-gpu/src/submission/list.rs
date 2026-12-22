@@ -9,6 +9,7 @@ use crate::device::object::{
     self, ALLOCATOR, E_INVALIDARG, HRESULT, Iid, LIST, Object, S_OK, Table, This, guid,
 };
 use crate::submission::queue::Written;
+use crate::submission::split_proof;
 use crate::textures::resource::PAGEABLE_IIDS;
 
 #[cfg(test)]
@@ -126,6 +127,13 @@ pub(crate) fn with_state(this: This, f: impl FnOnce(&crate::host::HostList, &mut
     f(list, &mut state.lock().unwrap_or_else(|e| e.into_inner()));
     #[cfg(feature = "diagnostics")]
     crate::diag::copy_counts::record_list_call(started);
+}
+
+pub(crate) fn read_state(this: This, f: impl FnOnce(&crate::submission::draw::State)) {
+    if host_list(this).is_some() {
+        let state = unsafe { &(*this.cast::<List>()).state };
+        f(&state.lock().unwrap_or_else(|e| e.into_inner()));
+    }
 }
 
 pub(crate) fn tables_done(lists: &[This]) {
@@ -1107,6 +1115,17 @@ fn host_barrier(list: &crate::host::HostList, b: &Barrier) -> Option<Barrier> {
     }
 }
 
+impl Barrier {
+    fn moves(&self) -> Option<(usize, u32, [u32; 2])> {
+        const BEGIN_ONLY: u32 = 1;
+        match self.kind {
+            0 if self.flags & BEGIN_ONLY != 0 => None,
+            0 => Some((self.first as usize, self.second as u32, [(self.second >> 32) as u32, self.last as u32])),
+            kind => Some((0, u32::MAX, [kind, 2])),
+        }
+    }
+}
+
 const UAV_BARRIER: Barrier = Barrier {
     kind: 2,
     flags: 0,
@@ -1132,6 +1151,7 @@ extern "system" fn barrier(this: This, count: u32, barriers: *const Barrier) -> 
         && !barriers.is_null()
     {
         let barriers = unsafe { std::slice::from_raw_parts(barriers, count as usize) };
+        split_proof::transitions(this, || barriers.iter().filter_map(Barrier::moves));
         let mut host: Vec<Barrier> = barriers
             .iter()
             .filter_map(|b| host_barrier(list, b))
@@ -1257,6 +1277,7 @@ extern "system" fn copy_buffer_region(
     len: u64,
 ) {
     let _zone = coroq_telemetry::zone_fine!("list: copy buffer region");
+    split_proof::plain(this, split_proof::COPY, || [(0, dst as u64), (0, src as u64), (0, len + 1)]);
     if let Some(list) = host_list(this)
         && let Some(to) = buffer_range(dst, dst_offset, len)
         && let Some(from) = buffer_range(src, src_offset, len)
@@ -1291,6 +1312,7 @@ fn direct_for_textures(this: This, resources: [This; 2]) {
 }
 
 extern "system" fn copy_resource(this: This, dst: This, src: This) {
+    split_proof::plain(this, split_proof::COPY, || [(dst as usize, dst as u64), (src as usize, src as u64), (0, 1)]);
     let _zone = coroq_telemetry::zone_fine!("list: copy resource");
     direct_for_textures(this, [dst, src]);
     let Some(list) = host_list(this) else {
@@ -1374,6 +1396,10 @@ extern "system" fn copy_texture_region(
     src: *const CopyLocation,
     source_box: *const [u32; 6],
 ) {
+    split_proof::plain(this, split_proof::COPY, || {
+        let of = |l: *const CopyLocation| unsafe { l.as_ref() }.map_or(std::ptr::null(), |l| l.resource) as usize;
+        [(of(dst), of(dst) as u64), (of(src), of(src) as u64), (0, 1)]
+    });
     let _zone = coroq_telemetry::zone_fine!("list: copy texture region");
     use windows::Win32::Graphics::Direct3D12::{D3D12_BOX, D3D12_TEXTURE_COPY_LOCATION};
     use windows::core::Interface;
@@ -1951,6 +1977,9 @@ extern "system" fn resolve(
     src_sub: u32,
     format: u32,
 ) {
+    split_proof::plain(this, split_proof::RESOLVE, || {
+        [(dst as usize, dst as u64), (src as usize, src as u64), (0, u64::from(format) << 32 | u64::from(dst_sub ^ src_sub) | 1 << 63)]
+    });
     let _zone = coroq_telemetry::zone_fine!("list: resolve");
     if !direct_part(this, Direct::Resolve) {
         return;
@@ -2029,6 +2058,11 @@ extern "system" fn clear_rtv(
     count: u32,
     rects: *const Rect,
 ) {
+    split_proof::plain(this, split_proof::CLEAR, || {
+        let target = crate::submission::descriptor::rtv_record(handle).map_or(0, |r| r.resource as usize);
+        let value = unsafe { color.as_ref() }.map_or(0, |c| c.iter().fold(1, |h, v| split_proof::mix(h, u64::from(v.to_bits()))));
+        [(target, target as u64), (0, value), (0, u64::from(count) + 1)]
+    });
     let _zone = coroq_telemetry::zone_fine!("list: clear");
     if !direct_part(this, Direct::Clear) {
         return;
@@ -2083,6 +2117,10 @@ extern "system" fn clear_dsv(
 ) {
     let _zone = coroq_telemetry::zone_fine!("list: clear");
     use windows::Win32::Graphics::Direct3D12::D3D12_CLEAR_FLAGS;
+    split_proof::plain(this, split_proof::CLEAR, || {
+        let value = u64::from(depth.to_bits()) << 32 | u64::from(stencil) << 8 | u64::from(flags & 3) | 1 << 16;
+        [(0, 1), (0, value), (0, u64::from(count) + 1)]
+    });
     let clear_flags = (flags & 3) as i32;
     if clear_flags == 0 || !direct_part(this, Direct::Clear) {
         return;
@@ -2199,6 +2237,7 @@ extern "system" fn begin_query(this: This, heap: This, kind: u32, index: u32) {
     {
         crate::submission::query::begin(host, heap, kind, index);
     }
+    split_proof::plain(this, split_proof::QUERY, || [(0, heap as u64), (0, u64::from(kind) + 1), (0, 1)]);
 }
 
 extern "system" fn end_query(this: This, heap: This, kind: u32, index: u32) {
@@ -2207,6 +2246,7 @@ extern "system" fn end_query(this: This, heap: This, kind: u32, index: u32) {
     {
         crate::submission::query::end(host, heap, kind, index);
     }
+    split_proof::plain(this, split_proof::QUERY, || [(0, heap as u64), (0, u64::from(kind) + 1), (0, 2)]);
 }
 
 fn resolve_range_fits(offset: u64, count: u64, elem_bytes: u64, size: u64) -> bool {
@@ -2325,6 +2365,7 @@ extern "system" fn ignored_state(_: This) {}
 mod state {
     use super::{This, with_state};
     use crate::submission::draw::{IndexView, VertexView};
+    use crate::submission::split_proof;
     use windows::Win32::Foundation::RECT;
     use windows::Win32::Graphics::Direct3D12::D3D12_VIEWPORT;
 
@@ -2519,6 +2560,7 @@ mod state {
         first: u32,
         first_instance: u32,
     ) {
+        split_proof::command(this, split_proof::DRAW, [vertices, instances, first, first_instance]);
         let _zone = coroq_telemetry::zone_fine!("list: draw");
         super::count_draw();
         if !super::direct_part(this, super::Direct::Draw) {
@@ -2533,15 +2575,18 @@ mod state {
     pub(super) extern "system" fn dispatch(this: This, x: u32, y: u32, z: u32) {
         let _zone = coroq_telemetry::zone_fine!("list: dispatch");
         super::count_dispatch();
+        split_proof::command(this, split_proof::DISPATCH, [x, y, z, 0]);
         super::cut_when_long(this, crate::host::arc::commands::WORK);
         with_state(this, |list, s| s.dispatch(list, x, y, z, false));
     }
     pub(super) fn dispatch_x(this: This, x: u32, y: u32, z: u32, threads: bool) {
         super::count_dispatch();
+        split_proof::command(this, split_proof::DISPATCH, [x, y, z, u32::from(threads)]);
         super::cut_when_long(this, crate::host::arc::commands::WORK);
         with_state(this, |list, s| s.dispatch(list, x, y, z, threads));
     }
     pub(super) extern "system" fn dispatch_mesh(this: This, x: u32, y: u32, z: u32) {
+        split_proof::command(this, split_proof::DRAW_MESH, [x, y, z, 0]);
         let _zone = coroq_telemetry::zone_fine!("list: mesh dispatch");
         super::count_draw();
         if y * z != 1 {
@@ -2561,6 +2606,7 @@ mod state {
         indirect: u64,
         _payload: u64,
     ) {
+        split_proof::command(this, split_proof::DRAW_MESH, [x, 1, 1, 0]);
         let _zone = coroq_telemetry::zone_fine!("list: mesh dispatch");
         super::count_draw();
         if indirect != 0 {
@@ -2582,6 +2628,7 @@ mod state {
         base: i32,
         first_instance: u32,
     ) {
+        split_proof::command(this, split_proof::DRAW_INDEXED, [indices, instances, first, first_instance]);
         let _zone = coroq_telemetry::zone_fine!("list: draw");
         super::count_draw();
         if !super::direct_part(this, super::Direct::Draw) {
@@ -2652,6 +2699,7 @@ extern "system" fn execute_indirect(
         const DISPATCH: u32 = 2;
         const DISPATCH_SINGLE: u32 = 105;
         let kind = if *kind == DISPATCH_SINGLE { DISPATCH } else { *kind };
+        split_proof::command(this, split_proof::INDIRECT, [kind, max, stride, u32::from(kind == DISPATCH)]);
         const MESH: u32 = 10;
         if kind != DISPATCH && !direct_part(this, Direct::Draw) {
             return;
@@ -2802,6 +2850,7 @@ impl ValueWait {
 
 fn wait_for(this: This, address: u64, comparison: u32, reference: u64, mask: Option<u32>) {
     let _zone = coroq_telemetry::zone_fine!("list: wait for a memory value");
+    split_proof::plain(this, split_proof::VALUE, || [(0, address), (0, u64::from(comparison) + 1), (0, 1)]);
     let wait = ValueWait {
         address,
         comparison,
@@ -2839,6 +2888,7 @@ extern "system" fn wait_value64(this: This, address: u64, comparison: u32, refer
 
 extern "system" fn barrier_groups(this: This, count: u32, groups: *const u8) {
     let _zone = coroq_telemetry::zone_fine!("list: barrier groups");
+    split_proof::groups(this, count, groups);
     #[cfg(feature = "diagnostics")]
     if count > 0 {
         crate::diag::copy_counts::add(crate::diag::copy_counts::C::WaitsForGroups, 1);
@@ -2865,6 +2915,7 @@ extern "system" fn barrier_groups(this: This, count: u32, groups: *const u8) {
 }
 
 extern "system" fn write32(this: This, address: u64, value: u32, _flush: u32, _flags: u32) {
+    split_proof::plain(this, split_proof::VALUE, || [(0, address), (0, 32), (0, 1)]);
     crate::submission::queue::host_queues::write(crate::submission::queue::host_queues::WRITE_VALUE32);
     value_written(this, address, u64::from(value));
     write_value(this, address, Written::Value(u64::from(value)), 4);
@@ -2872,6 +2923,7 @@ extern "system" fn write32(this: This, address: u64, value: u32, _flush: u32, _f
 extern "system" fn write64(this: This, address: u64, value: u64, _flush: u32, flags: u32) {
     const GPU_TIMESTAMP: u32 = 1;
     const SYSTEM_TIMESTAMP: u32 = 2;
+    split_proof::plain(this, split_proof::VALUE, || [(0, address), (0, 64 + u64::from(flags)), (0, 1)]);
     let what = match flags {
         GPU_TIMESTAMP => Written::GpuTimestamp,
         SYSTEM_TIMESTAMP => Written::SystemTimestamp,

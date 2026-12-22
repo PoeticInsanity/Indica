@@ -62,6 +62,7 @@ pub use coroq_gpu::title_wc_heap;
 pub use coroq_gpu::submission::descriptor::view_slot_freed;
 pub use coroq_gpu::submission::descriptor::view_slot_freeing;
 pub use coroq_gpu::submission::slotfree;
+pub use coroq_gpu::submission::split_proof;
 pub use coroq_gpu::submission::table_binds;
 pub use coroq_gpu::submission::tablefill;
 

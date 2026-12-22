@@ -174,6 +174,10 @@ impl Translated {
 }
 
 impl Shader {
+    pub(crate) fn title_container(&self) -> &[u8] {
+        &self.container
+    }
+
     fn translated_again(&self, recipe: Recipe) -> Result<HostShader, String> {
         let edited = if recipe.edited { Some(self.edited_copy().ok_or("its edited copy is gone")?) } else { None };
         let source = edited.as_deref().unwrap_or(&self.container);

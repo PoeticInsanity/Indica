@@ -37,12 +37,14 @@ pub(super) const THREAD_PHASE_SLOT: usize = 0x10E8;
 
 pub(super) const LIGHTING_BODY: usize = 0x015B_4AB0;
 pub(super) const LIGHTING_EPILOG: usize = 0x015B_6D84;
+pub(super) const LIGHTING_BODY_END: usize = 0x015B_6E83;
 pub(super) const LIGHTING_PHASE: usize = 0x015B_4AA0;
 pub(super) const LIGHTING_A2_START: usize = 0x015B_5120;
 pub(super) const LIGHTING_B_START: usize = 0x015B_5C3C;
 pub(super) const LIGHTING_C_START: usize = 0x015B_63AB;
 pub(super) const LIGHTING_FLAG_CELL: usize = 0x08FD_C570;
 pub(super) const P11_BODY: usize = 0x0125_8AE0;
+pub(super) const P11_BODY_END: usize = 0x0125_93CB;
 pub(super) const P11_PHASE: usize = 0x0125_8AD0;
 pub(super) const P11_B_START: usize = 0x0125_90B2;
 pub(super) const P11_CLEANUP: usize = 0x0125_9370;

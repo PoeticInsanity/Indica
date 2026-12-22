@@ -111,6 +111,7 @@ pub(super) static P11_WHOLE: Whole = Whole::new();
 
 pub(super) fn went_on(whole: &Whole, late: &AtomicU64, what: &str, most: Duration) {
     let n = late.fetch_add(1, Ordering::Relaxed) + 1;
+    coroq_hle::split_proof::fact(|| what.trim_end_matches(',').to_owned());
     let frames = if switches().fallback { whole.ask() } else { 0 };
     if n == 1 || n.is_power_of_two() {
         let next = match frames {
@@ -211,6 +212,7 @@ fn before_first_bind(role: u8, block: usize) {
 }
 
 pub(in crate::hooks) fn first_bind<R>(block: usize, bind: impl FnOnce() -> R) -> R {
+    coroq_hle::split_proof::filling(block);
     let role = LIGHT_ROLE.with(Cell::get);
     if role == 0 {
         return bind();

@@ -31,6 +31,7 @@ mod mesh_inputs;
 #[cfg(feature = "diagnostics")]
 mod probes;
 mod promoted;
+mod proved;
 mod quad;
 mod rayless_light;
 mod readable;

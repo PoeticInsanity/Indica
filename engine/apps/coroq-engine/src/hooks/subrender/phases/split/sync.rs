@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering}
 use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use super::{Wait, order, switches};
+use super::{Wait, switches};
 
 struct Light {
     epoch: u64,
@@ -200,7 +200,7 @@ pub(super) fn wait_past_46() {
 }
 
 fn unstarted_most() -> Duration {
-    if switches().fallback { order::UNSTARTED_MOST } else { UNSTARTED_MOST }
+    if switches().fallback { super::order::UNSTARTED_MOST } else { UNSTARTED_MOST }
 }
 
 pub(super) fn wait_for_c() {
@@ -238,8 +238,8 @@ fn wait_for_c_within(mode: Wait, unstarted: Duration) -> bool {
     }
     drop(g);
     if timed_out {
-        order::went_on(
-            &order::LIGHTING_WHOLE,
+        super::order::went_on(
+            &super::order::LIGHTING_WHOLE,
             &A1_UNSTARTED_TIMEOUTS,
             "lighting part C went on, no recording thread had started part A1,",
             unstarted,
@@ -380,8 +380,8 @@ impl Earlier {
 pub(super) fn wait_for_earlier() {
     let most = unstarted_most();
     if !P11_EARLIER.wait_within(most) {
-        order::went_on(
-            &order::P11_WHOLE,
+        super::order::went_on(
+            &super::order::P11_WHOLE,
             &P11_EARLIER_TIMEOUTS,
             "phase 11 part B went on, a phase queued before it had not ended,",
             most,

@@ -1253,17 +1253,25 @@ pub(crate) struct HostTexture {
     named_in: std::sync::atomic::AtomicU64,
 }
 
-struct Layouts {
+pub(crate) struct Layouts {
     all: u32,
     each: Vec<u32>,
 }
 
 impl Layouts {
-    fn one(&self) -> Option<u32> {
+    pub(crate) fn all_in(layout: u32) -> Layouts {
+        Layouts { all: layout, each: Vec::new() }
+    }
+
+    pub(crate) fn one(&self) -> Option<u32> {
         self.each.is_empty().then_some(self.all)
     }
 
-    fn state(&mut self, shape: [u32; 3], sub: [u32; 6], layout: u32) {
+    pub(crate) fn at(&self, index: u32) -> Option<u32> {
+        self.one().or_else(|| self.each.get(index as usize).copied())
+    }
+
+    pub(crate) fn state(&mut self, shape: [u32; 3], sub: [u32; 6], layout: u32) {
         let [mips, slices, planes] = shape;
         if sub[1] == 0 && sub[0] == u32::MAX {
             self.all = layout;

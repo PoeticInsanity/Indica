@@ -104,6 +104,31 @@ pub(super) fn entries_with(described: Described, out: &mut Vec<u32>, planned: bo
     Some(count)
 }
 
+pub(crate) fn names(described: Described, mut each: impl FnMut(u32, u32, u32)) {
+    const NAME: u32 = 0x7FF;
+    let (layout, first_runs) = match described {
+        Described::None => return,
+        Described::Transient(layout) => (layout, false),
+        Described::Persistent(i) => match load_persistent().and_then(|p| p.layouts.get(i as usize)) {
+            Some(&layout) => (layout, true),
+            None => return,
+        },
+    };
+    if layout == 0 {
+        return;
+    }
+    let byte = |at: u64| -> u32 { u32::from(unsafe { ((layout + at) as *const u8).read() }) };
+    let first = |at: u64| if first_runs { byte(at) } else { 0 };
+    let mut at = layout + 24;
+    for (class, n) in [(SRV, first(10) + byte(11)), (UAV, first(12) + byte(13)), (CBV, byte(15))] {
+        for _ in 0..n {
+            let word = unsafe { (at as *const u32).read_unaligned() };
+            at += 4;
+            each(word >> 16 & 0x3FF, class, word & NAME);
+        }
+    }
+}
+
 static OBJECT_LOCATION: [AtomicUsize; 5] = [const { AtomicUsize::new(0) }; 5];
 
 pub fn persistent_tables(array: usize, count: usize, made: usize, layout_at: usize, table_at: usize) {

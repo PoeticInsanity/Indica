@@ -18,6 +18,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** When the game uses its asynchronous compute queue, the log says how many lists it sends
   there per frame, how long they run on the card and how much of that time the graphics queue works too
   (`COROQ_GPU_TIMING=0`: no line).
+- **Engine and performance:** `COROQ_SPLIT_PROOF=1`, off by default, checks during play that the lighting phase and
+  phase 11 draw the same in parts as whole. Whole phases and parts take turns, a few frames each; what every draw and
+  every computation reads is compared between the two, in the game's own order. Every 20 seconds, the log says that no
+  order changed, or names the part, the place and what was read out of turn. The game runs slower meanwhile.
+  `COROQ_SPLIT_PROOF=times` only gives the time each step of the two phases takes.
 - **Engine and performance:** The measure of the card's work (`COROQ_GPU_PROFILE`) also gives it by the title's phase
   and by family of passes, with the draws, dispatches and waiting barriers of each, the title's copies, clears and
   resolves and the layer's clamps of indirect records apart, and the time between two lists. A third way,

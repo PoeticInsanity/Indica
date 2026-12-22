@@ -562,6 +562,38 @@ pub(crate) struct DecodedCall {
     ranged_named: Vec<usize>,
 }
 
+pub(crate) fn title_barriers(count: u32, groups: *const u8, mut each: impl FnMut(usize, [u32; 6], [u32; 2])) {
+    if groups.is_null() || count > GROUP_LIMIT {
+        return;
+    }
+    let groups = unsafe { std::slice::from_raw_parts(groups.cast::<GuestGroup>(), count as usize) };
+    let waits = |sync: [u32; 2], access: [u32; 2]| {
+        [sync[0], sync[1], access[0], access[1]].iter().fold(0x811C_9DC5, |h: u32, &w| (h ^ w).wrapping_mul(0x0100_0193).rotate_left(7))
+    };
+    for group in groups.iter().filter(|g| !g.records.is_null() && g.count <= ENTRY_LIMIT) {
+        let count = group.count as usize;
+        match group.kind {
+            KIND_TEXTURE => {
+                for r in unsafe { std::slice::from_raw_parts(group.records.cast::<GuestTextureBarrier>(), count) } {
+                    if r.resource != 0 {
+                        each(r.resource, r.sub, r.layout);
+                    }
+                }
+            }
+            KIND_BUFFER => {
+                for r in unsafe { std::slice::from_raw_parts(group.records.cast::<GuestBufferBarrier>(), count) } {
+                    each(0, WHOLE, [waits(r.sync, r.access), 0]);
+                }
+            }
+            _ => {
+                for r in unsafe { std::slice::from_raw_parts(group.records.cast::<GlobalBarrier>(), count) } {
+                    each(0, WHOLE, [waits(r.sync, r.access), 1]);
+                }
+            }
+        }
+    }
+}
+
 pub(crate) fn undefined_entries(count: u32, groups: *const u8, out: &mut Vec<usize>) {
     if groups.is_null() || count > GROUP_LIMIT {
         return;

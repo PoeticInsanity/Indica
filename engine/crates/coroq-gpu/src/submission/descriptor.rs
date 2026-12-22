@@ -540,6 +540,10 @@ const RTV_TAG: u32 = u32::from_le_bytes(*b"vRTV");
 const _: () = assert!(size_of::<RtvRecord>() <= 112);
 
 impl RtvRecord {
+    pub(crate) fn word(&self) -> u64 {
+        self.desc.iter().fold(u64::from(self.described), |h, &w| crate::submission::split_proof::mix(h, u64::from(w)))
+    }
+
     pub(crate) fn desc(
         &self,
     ) -> Option<windows::Win32::Graphics::Direct3D12::D3D12_RENDER_TARGET_VIEW_DESC> {

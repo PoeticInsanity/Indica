@@ -3,6 +3,7 @@
 
 pub(super) mod order;
 mod parts;
+mod proof;
 mod sites;
 mod sync;
 
@@ -43,6 +44,7 @@ pub(super) struct Switches {
     blocks_in_order: bool,
     part_constants: bool,
     fallback: bool,
+    proof: proof::Proof,
     pub(super) profile: bool,
 }
 
@@ -58,7 +60,9 @@ pub(super) fn switches() -> &'static Switches {
     static SWITCHES: OnceLock<Switches> = OnceLock::new();
     SWITCHES.get_or_init(|| {
         let var = |name: &str| std::env::var(name).ok();
-        let lighting = opted_in(var("COROQ_LIGHTING_SPLIT").as_deref());
+        let proof = proof::asked(var("COROQ_SPLIT_PROOF").as_deref());
+        let asked = |name: &str| var(name).map_or(proof != proof::Proof::Off, |v| opted_in(Some(&v)));
+        let lighting = asked("COROQ_LIGHTING_SPLIT");
         let sync = Wait::read(var("COROQ_LIGHTING_3WAY_SYNC").as_deref());
         let three_way = lighting && sync != Wait::None && kept_on(var("COROQ_LIGHTING_SPLIT_3WAY").as_deref());
         let four_way = three_way && kept_on(var("COROQ_LIGHTING_SPLIT_4WAY").as_deref());
@@ -66,7 +70,7 @@ pub(super) fn switches() -> &'static Switches {
             lighting,
             three_way,
             four_way,
-            p11: opted_in(var("COROQ_P11_SPLIT").as_deref()),
+            p11: asked("COROQ_P11_SPLIT"),
             sync,
             a2_first: kept_on(var("COROQ_SUBRENDER_A2_FIRST").as_deref()),
             c_after_a1: kept_on(var("COROQ_LIGHTING_4WAY_C_AFTER_A1").as_deref()),
@@ -74,6 +78,7 @@ pub(super) fn switches() -> &'static Switches {
             blocks_in_order: kept_on(var("COROQ_LIGHTING_BLOCKS_IN_ORDER").as_deref()),
             part_constants: kept_on(var("COROQ_LIGHTING_PART_CONSTANTS").as_deref()),
             fallback: kept_on(var("COROQ_SPLIT_FALLBACK").as_deref()),
+            proof,
             profile: opted_in(var("COROQ_LIGHTING_PROF").as_deref()),
         }
     })
@@ -347,7 +352,10 @@ impl Running {
 
 pub(super) fn begin(phase: usize) -> Option<Running> {
     sync::P11_EARLIER.began(phase);
-    let part = claim_part(phase)?;
+    let Some(part) = claim_part(phase) else {
+        proof::phase_begins(phase);
+        return None;
+    };
     let mut tier = 0;
     match part {
         Part::P11A => {
@@ -369,12 +377,14 @@ pub(super) fn begin(phase: usize) -> Option<Running> {
             order::began(part.light_role());
         }
     }
+    proof::part_begins(part, tier);
     sync::BLOCKED_US.with(|b| b.set(0));
     let started = if switches().profile { sync::now_us() } else { 0 };
     Some(Running { part, tier, started })
 }
 
 pub(super) fn end(running: Running) -> u64 {
+    proof::leave();
     let Running { part, tier, started } = running;
     let blocked = sync::BLOCKED_US.with(Cell::get);
     match part {
@@ -630,12 +640,13 @@ pub(super) fn before_phases(list: usize) {
         return;
     }
     let mut frame = 0;
-    if LIGHT_PLACED.load(Ordering::Acquire) && !order::LIGHTING_WHOLE.holds() {
+    let parts = proof::frame();
+    if LIGHT_PLACED.load(Ordering::Acquire) && !order::LIGHTING_WHOLE.holds() && parts {
         frame |= inject_lighting(list, base);
     }
     if P11_PLACED.load(Ordering::Acquire) {
         parts::release_sky_value();
-        if !order::P11_WHOLE.holds() {
+        if !order::P11_WHOLE.holds() && parts {
             frame |= inject_p11(list, base);
         }
     }
@@ -647,6 +658,7 @@ pub(super) fn after_phases() {
 }
 
 pub(super) fn phase_ended(phase: usize) {
+    proof::leave();
     sync::P11_EARLIER.ended(phase);
 }
 
@@ -882,6 +894,7 @@ pub(super) fn install(base: usize, build: &str, run_phases: usize, run_task_plac
             Err(why) => tracing::warn!("render phases: phase 11 left whole: {why}"),
         }
     }
+    proof::start(s.proof, LIGHT_PLACED.load(Ordering::Acquire) || P11_PLACED.load(Ordering::Acquire));
 }
 
 fn install_lighting(base: usize, s: &Switches) {

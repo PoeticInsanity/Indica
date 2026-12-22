@@ -18,6 +18,7 @@ pub(crate) mod retire;
 pub(crate) mod recycling;
 pub(crate) mod sensitive;
 pub mod slotfree;
+pub mod split_proof;
 pub(crate) mod spread_counts;
 pub mod table_binds;
 pub mod tablefill;
