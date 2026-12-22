@@ -46,9 +46,9 @@ L'**Aperçu** prévient quand les réglages sont trop lourds pour cette carte :
 
 | Mémoire vidéo et mémoire | Console | Mémoire de streaming |
 | --- | --- | --- |
-| 16 Go et 32 Go ou plus | Series X | **Celui du jeu** |
+| 16 Go et 32 Go ou plus | Series X | **Celle du jeu** |
 | 12 Go et 32 Go ou plus | Series X | 5 000 Mo |
-| 8 Go et 16 Go ou plus | Series S | **Celui du jeu** |
+| 8 Go et 16 Go ou plus | Series S | **Celle du jeu** |
 | Moins | Series S | 3 500 Mo |
 
 - Une Radeon RX 6000 ou 7000 demande 16 Go de mémoire vidéo pour la Series X.
