@@ -234,6 +234,17 @@ fn ids_in_path(path: &str) -> Option<(u16, u16)> {
     Some((vendor, product))
 }
 
+fn pad_in_path(path: &str) -> Option<Sony> {
+    let (vendor, product) = ids_in_path(&path.to_ascii_lowercase())?;
+    Sony::of(vendor, product)
+}
+
+pub(in super::super) fn dualsense_there() -> bool {
+    hid_paths()
+        .iter()
+        .any(|path| pad_in_path(&String::from_utf16_lossy(path)) == Some(Sony::DualSense))
+}
+
 impl Sony {
     fn full_reports_feature(self) -> u8 {
         match self {

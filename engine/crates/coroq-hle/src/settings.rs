@@ -1095,6 +1095,7 @@ unsafe fn legacy_ui(block: *mut u8, first: bool) {
 }
 
 pub unsafe fn applying(block: *mut u8) {
+    unsafe { crate::modules::input::gameinput::pad_feel::applying(block) };
     let mut guard = state();
     let Some(s) = guard.as_mut() else { return };
     let first = !s.applied;

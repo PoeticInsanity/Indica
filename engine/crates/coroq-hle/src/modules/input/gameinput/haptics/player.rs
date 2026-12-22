@@ -10,7 +10,9 @@ use std::time::{Duration, Instant};
 use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 
 use super::super::{pad_effects, playstation};
-use super::wave::{CHANNELS, RATE, Wave};
+use super::ring::TITLE;
+use super::voice::{CHANNELS, Voice};
+use super::wave::RATE;
 use super::{Why, endpoint};
 
 const SDL_INIT_AUDIO: u32 = 0x10;
@@ -121,7 +123,7 @@ unsafe fn text(s: *const c_char) -> String {
 
 struct Feeder {
     put: Put,
-    wave: Mutex<Wave>,
+    voice: Mutex<Voice<'static>>,
 }
 
 unsafe extern "C" fn feed(user: *mut c_void, stream: Stream, wanted: c_int, _queued: c_int) {
@@ -130,16 +132,16 @@ unsafe extern "C" fn feed(user: *mut c_void, stream: Stream, wanted: c_int, _que
         super::fed();
         let frame = CHANNELS * size_of::<f32>();
         let mut frames = (wanted.max(0) as usize).div_ceil(frame);
-        let levels = super::levels();
-        let mut wave = feeder
-            .wave
+        let mut voice = feeder
+            .voice
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        voice.begin(super::levels(), frames);
         let mut chunk = [0.0f32; CHUNK * CHANNELS];
         while frames > 0 {
             let now = frames.min(CHUNK);
             let samples = &mut chunk[..now * CHANNELS];
-            wave.fill(levels, samples);
+            voice.fill(samples);
             if !unsafe {
                 (feeder.put)(
                     stream,
@@ -270,7 +272,7 @@ impl Player {
         }
         let feeder = Box::new(Feeder {
             put: api.put,
-            wave: Mutex::new(Wave::at(RATE)),
+            voice: Mutex::new(Voice::at(RATE, &TITLE)),
         });
         let spec = Spec {
             format: F32,

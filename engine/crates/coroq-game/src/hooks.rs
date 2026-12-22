@@ -4,6 +4,7 @@
 mod camera;
 mod map_stage;
 mod native_actions;
+mod pad_feel;
 mod pools;
 mod reflections;
 mod spin_fixes;
@@ -12,6 +13,7 @@ mod wide_ui;
 pub use camera::{CameraGuard, CameraVignette};
 pub use map_stage::MapCursorStage;
 pub use native_actions::NativeActions;
+pub use pad_feel::{FieldRead, PadFeel, PadMix};
 pub use pools::{CallSite, JobPool, ModelInfo, PoolFull, RecordFull, RecordPools, WorkerPool, WorkerPools};
 pub use reflections::ReflectionSites;
 pub use spin_fixes::{JobWaits, SpinFixes};
@@ -829,6 +831,7 @@ pub struct BuildHooks {
     pub camera_guards: &'static [CameraGuard],
     pub wide_ui: Option<WideUiSites>,
     pub pad_effects: Option<PadEffects>,
+    pub pad_feel: Option<PadFeel>,
     pub prompts: Option<PromptHooks>,
     pub seat: Option<SeatLayout>,
     pub camera_center: Option<CameraCenter>,
@@ -1773,6 +1776,7 @@ const BUILD_HOOKS: &[BuildHooks] = &[BuildHooks {
         blend_at: 0x178,
     }),
     native_actions: Some(native_actions::SITES),
+    pad_feel: Some(pad_feel::SITES),
     record_pools: Some(pools::RECORD_POOLS),
     record_full: Some(pools::RECORD_FULL),
     pool_full: Some(pools::POOL_FULL),

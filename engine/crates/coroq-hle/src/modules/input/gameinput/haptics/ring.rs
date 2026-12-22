@@ -1,0 +1,237 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+
+pub const BLOCK: usize = 256;
+
+const FRAMES: usize = 16 * BLOCK;
+const BACKLOG: usize = 8 * BLOCK;
+const MARGIN: usize = 2 * BLOCK;
+
+pub const FLOOR: f32 = 1.0 / 1024.0;
+
+pub static TITLE: Ring = Ring::new();
+
+pub struct Ring {
+    frames: [AtomicU64; FRAMES],
+    written: AtomicU64,
+    loud: AtomicU64,
+    peak: AtomicU32,
+    played: AtomicU64,
+    listeners: AtomicU32,
+    placed: AtomicBool,
+}
+
+impl Ring {
+    pub const fn new() -> Ring {
+        Ring {
+            frames: [const { AtomicU64::new(0) }; FRAMES],
+            written: AtomicU64::new(0),
+            loud: AtomicU64::new(0),
+            peak: AtomicU32::new(0),
+            played: AtomicU64::new(0),
+            listeners: AtomicU32::new(0),
+            placed: AtomicBool::new(false),
+        }
+    }
+
+    pub fn place(&self) {
+        self.placed.store(true, Ordering::Release);
+    }
+
+    pub fn placed(&self) -> bool {
+        self.placed.load(Ordering::Acquire)
+    }
+
+    pub fn heard(&self) -> bool {
+        self.listeners.load(Ordering::Relaxed) != 0
+    }
+
+    pub fn push(&self, left: &[f32; BLOCK], right: &[f32; BLOCK]) {
+        let at = self.written.load(Ordering::Relaxed);
+        let mut peak = 0.0f32;
+        for (i, (left, right)) in left.iter().zip(right).enumerate() {
+            peak = peak.max(left.abs()).max(right.abs());
+            let both = u64::from(left.to_bits()) << 32 | u64::from(right.to_bits());
+            self.frames[(at as usize + i) % FRAMES].store(both, Ordering::Relaxed);
+        }
+        let written = at + BLOCK as u64;
+        if peak >= FLOOR {
+            self.peak.fetch_max(peak.to_bits(), Ordering::Relaxed);
+            self.loud.store(written, Ordering::Relaxed);
+        }
+        self.written.store(written, Ordering::Release);
+    }
+
+    pub fn since_last(&self) -> (f32, u64) {
+        (
+            f32::from_bits(self.peak.swap(0, Ordering::Relaxed)),
+            self.played.swap(0, Ordering::Relaxed),
+        )
+    }
+}
+
+pub struct Listener<'a> {
+    ring: &'a Ring,
+    read: u64,
+    handed: u64,
+    flowing: bool,
+}
+
+impl<'a> Listener<'a> {
+    pub fn new(ring: &'a Ring) -> Listener<'a> {
+        ring.listeners.fetch_add(1, Ordering::Relaxed);
+        Listener {
+            ring,
+            read: ring.written.load(Ordering::Acquire),
+            handed: 0,
+            flowing: false,
+        }
+    }
+
+    pub fn sounds(&self) -> bool {
+        self.ring.loud.load(Ordering::Relaxed) > self.read
+    }
+
+    pub fn skip(&mut self) {
+        self.read = self.ring.written.load(Ordering::Acquire);
+        self.flowing = false;
+    }
+
+    pub fn take(&mut self, wanted: usize) -> usize {
+        self.ring
+            .played
+            .fetch_add(std::mem::take(&mut self.handed), Ordering::Relaxed);
+        if !self.flowing && !self.sounds() {
+            self.skip();
+            return 0;
+        }
+        let written = self.ring.written.load(Ordering::Acquire);
+        self.read = self.read.max(written.saturating_sub(BACKLOG as u64));
+        let waiting = (written - self.read) as usize;
+        let enough = if self.flowing {
+            wanted
+        } else {
+            (wanted + MARGIN).min(BACKLOG)
+        };
+        let flowed = std::mem::replace(&mut self.flowing, waiting >= enough);
+        if flowed || self.flowing {
+            waiting.min(wanted)
+        } else {
+            0
+        }
+    }
+
+    pub fn next(&mut self) -> [f32; 2] {
+        let both = self.ring.frames[self.read as usize % FRAMES].load(Ordering::Relaxed);
+        self.read += 1;
+        self.handed += 1;
+        [
+            f32::from_bits((both >> 32) as u32),
+            f32::from_bits(both as u32),
+        ]
+    }
+}
+
+impl Drop for Listener<'_> {
+    fn drop(&mut self) {
+        self.ring.listeners.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PULL: usize = 480;
+
+    fn push(ring: &Ring, blocks: usize) {
+        for _ in 0..blocks {
+            let at = ring.written.load(Ordering::Relaxed);
+            let left = std::array::from_fn(|i| (at + i as u64 + 1) as f32);
+            ring.push(&left, &left.map(|side: f32| -side));
+        }
+    }
+
+    fn pull(listener: &mut Listener) -> Vec<f32> {
+        (0..listener.take(PULL))
+            .map(|_| {
+                let [left, right] = listener.next();
+                assert_eq!(left, -right);
+                left
+            })
+            .collect()
+    }
+
+    fn frames(from: usize, count: usize) -> Vec<f32> {
+        (from..from + count).map(|at| (at + 1) as f32).collect()
+    }
+
+    #[test]
+    fn a_listener_waits_for_a_margin_and_then_misses_nothing() {
+        let ring = Ring::new();
+        push(&ring, 2);
+        let mut listener = Listener::new(&ring);
+        for _ in 0..3 {
+            push(&ring, 1);
+            assert!(pull(&mut listener).is_empty());
+        }
+        push(&ring, 1);
+        assert_eq!(pull(&mut listener), frames(512, PULL));
+        for turn in 1..60 {
+            push(&ring, if turn % 8 == 7 { 1 } else { 2 });
+            assert_eq!(pull(&mut listener), frames(512 + turn * PULL, PULL));
+        }
+        let last = ring.written.load(Ordering::Relaxed) as f32;
+        listener.take(0);
+        assert_eq!(ring.since_last(), (last, 60 * PULL as u64));
+        assert_eq!(ring.since_last(), (0.0, 0));
+    }
+
+    #[test]
+    fn a_late_listener_loses_the_oldest_and_a_dry_one_waits_again() {
+        let ring = Ring::new();
+        let mut listener = Listener::new(&ring);
+        push(&ring, 40);
+        for turn in 0..4 {
+            let start = 40 * BLOCK - BACKLOG + turn * PULL;
+            assert_eq!(pull(&mut listener), frames(start, PULL));
+        }
+        assert_eq!(pull(&mut listener), frames(40 * BLOCK - 128, 128));
+        push(&ring, 3);
+        assert!(pull(&mut listener).is_empty());
+        push(&ring, 1);
+        assert_eq!(pull(&mut listener), frames(40 * BLOCK, PULL));
+        assert_eq!(listener.take(10 * BACKLOG), 4 * BLOCK - PULL);
+    }
+
+    #[test]
+    fn silence_is_not_waited_for() {
+        let ring = Ring::new();
+        let mut listener = Listener::new(&ring);
+        let quiet = [FLOOR * 0.99; BLOCK];
+        for _ in 0..20 {
+            ring.push(&quiet, &quiet);
+            assert_eq!((listener.sounds(), listener.take(PULL)), (false, 0));
+        }
+        ring.push(&[0.0; BLOCK], &[-FLOOR; BLOCK]);
+        assert!(listener.sounds());
+        assert_eq!(ring.since_last(), (FLOOR, 0));
+        listener.skip();
+        assert!(!listener.sounds());
+    }
+
+    #[test]
+    fn the_mixer_copies_only_for_a_listener() {
+        let ring = Ring::new();
+        assert!(!ring.heard());
+        let listeners = [Listener::new(&ring), Listener::new(&ring)];
+        assert!(ring.heard());
+        let [first, second] = listeners;
+        drop(first);
+        assert!(ring.heard());
+        drop(second);
+        assert!(!ring.heard());
+    }
+}

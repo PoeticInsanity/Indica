@@ -3,8 +3,12 @@
 
 #![cfg_attr(not(windows), allow(dead_code))]
 
+pub mod in_use;
+mod low_pass;
 pub mod radio;
-pub mod wave;
+pub mod ring;
+mod voice;
+mod wave;
 
 #[cfg(windows)]
 mod endpoint;
@@ -15,7 +19,7 @@ mod player;
 pub(super) use player::Player;
 
 use std::sync::LazyLock;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use super::dualsense::{Haptics, Sony};
@@ -69,7 +73,7 @@ pub fn feel() -> Feel {
         let feel = Feel::of(std::env::var("COROQ_DS_PS5_FEEL").ok().as_deref());
         tracing::info!(
             ?feel,
-            "DualSense vibration over Bluetooth on the pad's actuators (COROQ_DS_PS5_FEEL)"
+            "PS5 haptics on a DualSense, and its vibration on the actuators over Bluetooth (COROQ_DS_PS5_FEEL)"
         );
         feel
     });
@@ -78,8 +82,33 @@ pub fn feel() -> Feel {
 
 pub const STALL: Duration = Duration::from_millis(250);
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Levels {
+    pub heavy: u16,
+    pub light: u16,
+    pub title: u8,
+}
+
+impl Levels {
+    fn packed(self) -> u64 {
+        u64::from(self.title) << 32 | u64::from(self.heavy) << 16 | u64::from(self.light)
+    }
+
+    fn of(packed: u64) -> Levels {
+        Levels {
+            heavy: (packed >> 16) as u16,
+            light: packed as u16,
+            title: (packed >> 32) as u8,
+        }
+    }
+
+    pub fn motors(self) -> [f32; 2] {
+        [self.heavy, self.light].map(|level| f32::from(level) / 65535.0)
+    }
+}
+
 static TARGET: AtomicU64 = AtomicU64::new(0);
-static LEVELS: AtomicU32 = AtomicU32::new(0);
+static LEVELS: AtomicU64 = AtomicU64::new(0);
 static FED_AT: AtomicU64 = AtomicU64::new(0);
 static SILENT: AtomicBool = AtomicBool::new(false);
 
@@ -100,18 +129,11 @@ pub fn audio_for(id: u64) -> bool {
     TARGET.load(Ordering::Acquire) == id + 1 && live(FED_AT.load(Ordering::Acquire), now_ms())
 }
 
-pub fn levels() -> [f32; 2] {
+pub fn levels() -> Levels {
     if SILENT.load(Ordering::Acquire) || TARGET.load(Ordering::Acquire) == 0 {
-        return [0.0; 2];
+        return Levels::default();
     }
-    shares(LEVELS.load(Ordering::Acquire))
-}
-
-fn shares(both: u32) -> [f32; 2] {
-    [
-        (both >> 16) as f32 / 65535.0,
-        (both & 0xFFFF) as f32 / 65535.0,
-    ]
+    Levels::of(LEVELS.load(Ordering::Acquire))
 }
 
 fn fed() {
@@ -153,6 +175,7 @@ pub struct Asked {
     pub kind: Sony,
     pub emulation: Haptics,
     pub motors: (u16, u16),
+    pub title: bool,
     pub releasing: bool,
 }
 
@@ -166,7 +189,7 @@ pub struct Audio {
 pub struct Plan {
     pub haptics: Haptics,
     pub motors: (u8, u8),
-    pub audio: Option<(u16, u16)>,
+    pub audio: Option<Levels>,
 }
 
 pub fn plan(asked: Asked, switch: Switch, choice: Choice, audio: Audio) -> Plan {
@@ -192,14 +215,22 @@ pub fn plan(asked: Asked, switch: Switch, choice: Choice, audio: Audio) -> Plan 
         return Plan {
             haptics: fallback,
             motors: (0, 0),
-            audio: audio.aimed.then_some((0, 0)),
+            audio: audio.aimed.then(Levels::default),
         };
     }
     let shared = (
         share(asked.motors.0, choice.percent),
         share(asked.motors.1, choice.percent),
     );
-    let levels = (audio.aimed && choice.on && switch == Switch::Audio).then_some(shared);
+    let levels = (audio.aimed && choice.on && switch == Switch::Audio).then_some(Levels {
+        heavy: shared.0,
+        light: shared.1,
+        title: if asked.title {
+            choice.percent.min(100)
+        } else {
+            0
+        },
+    });
     if levels.is_some() && audio.playing {
         return Plan {
             haptics: Haptics::Audio,
@@ -237,10 +268,9 @@ impl Carrier<'_> {
         }
     }
 
-    fn play(self, (heavy, light): (u16, u16)) {
-        let levels = u32::from(heavy) << 16 | u32::from(light);
+    fn play(self, levels: Levels) {
         match self {
-            Carrier::Endpoint { .. } => LEVELS.store(levels, Ordering::Release),
+            Carrier::Endpoint { .. } => LEVELS.store(levels.packed(), Ordering::Release),
             Carrier::Radio { radio, .. } => radio.play(levels),
         }
     }
@@ -324,12 +354,18 @@ mod tests {
         on: true,
         percent: 50,
     };
+    const HALF: Levels = Levels {
+        heavy: 0x7FFF,
+        light: 0x4000,
+        title: 50,
+    };
 
     fn asked(kind: Sony, emulation: Haptics) -> Asked {
         Asked {
             kind,
             emulation,
             motors: (0xFFFF, 0x8000),
+            title: true,
             releasing: false,
         }
     }
@@ -383,7 +419,7 @@ mod tests {
             Plan {
                 haptics: Haptics::Audio,
                 motors: (0, 0),
-                audio: Some((0x7FFF, 0x4000)),
+                audio: Some(HALF),
             }
         );
         assert_eq!(by_radio(&radio, false, pad, Switch::Audio, ON), emulated);
@@ -403,7 +439,7 @@ mod tests {
             Plan {
                 haptics: Haptics::Improved,
                 motors: (0, 0),
-                audio: Some((0, 0)),
+                audio: Some(Levels::default()),
             }
         );
         radio.close();
@@ -446,10 +482,40 @@ mod tests {
             ON,
             wired,
         );
-        assert_eq!(
-            (usb.haptics, usb.audio),
-            (Haptics::Audio, Some((0x7FFF, 0x4000)))
-        );
+        assert_eq!((usb.haptics, usb.audio), (Haptics::Audio, Some(HALF)));
+    }
+
+    #[test]
+    fn a_pad_that_does_not_play_the_titles_mix_keeps_its_motors() {
+        let playing = Audio {
+            aimed: true,
+            playing: true,
+        };
+        for title in [false, true] {
+            let pad = Asked {
+                title,
+                ..asked(Sony::DualSense, Haptics::Improved)
+            };
+            let audio = plan(pad, Switch::Audio, ON, playing).audio;
+            let title = if title { 50 } else { 0 };
+            assert_eq!(audio, Some(Levels { title, ..HALF }));
+        }
+    }
+
+    #[test]
+    fn levels_travel_in_one_word() {
+        for levels in [
+            Levels::default(),
+            HALF,
+            Levels {
+                heavy: 1,
+                light: 0xFFFF,
+                title: 100,
+            },
+        ] {
+            assert_eq!(Levels::of(levels.packed()), levels);
+        }
+        assert_eq!(HALF.motors(), [32767.0 / 65535.0, 16384.0 / 65535.0]);
     }
 
     #[test]
@@ -460,8 +526,8 @@ mod tests {
             radio: &radio,
             seated: true,
         }
-        .play((0xFFFF, 0x8000));
-        assert_eq!(radio.levels(), [1.0, 32768.0 / 65535.0]);
+        .play(HALF);
+        assert_eq!(radio.levels(), HALF);
         assert_eq!(LEVELS.load(Ordering::Acquire), before);
     }
 }

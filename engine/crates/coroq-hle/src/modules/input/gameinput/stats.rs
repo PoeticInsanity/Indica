@@ -312,6 +312,7 @@ pub(super) fn presented() {
 
 pub(super) fn report() {
     super::pad_effects::report();
+    super::pad_feel::report();
     super::fresh::line();
     let packets: Vec<u64> =
         super::HOST_PACKETS.iter().map(|n| n.swap(0, std::sync::atomic::Ordering::Relaxed)).collect();

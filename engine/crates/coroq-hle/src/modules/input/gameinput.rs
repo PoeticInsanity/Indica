@@ -29,6 +29,7 @@ mod hook_stop;
 mod hotplug;
 pub(crate) mod kbm_ignore;
 pub mod pad_effects;
+pub mod pad_feel;
 mod script;
 
 pub use harness::{is_key_line, keys_file_followed};
@@ -1373,7 +1374,7 @@ impl HostPads {
                         _ => seen(slot).map_or(Family::Xbox, |pad| pad.family),
                     };
                     if self.families[slot] == Family::PlayStation && !HOST_PAD_USED.load(Ordering::Relaxed) {
-                        used_last(Family::PlayStation);
+                        used_last(Family::PlayStation, Some(now));
                         tracing::info!(slot, "host pads: a PlayStation pad came before any press: its symbols for the prompts in \"auto\"");
                     }
                     self.sdl_packets.gone(slot);
@@ -1452,7 +1453,7 @@ impl Source for HostPads {
             return None;
         };
         if self.presses.read(slot, Some(&pad)) {
-            used_last(self.families[slot]);
+            used_last(self.families[slot], self.seats.owners()[slot]);
         }
         if pad.pressed() {
             HOST_PAD_USED.store(true, Ordering::Relaxed);
@@ -1484,8 +1485,12 @@ impl Source for HostPads {
 
 static LAST_FAMILY: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(Family::Xbox as u8);
 
-fn used_last(family: Family) {
+fn used_last(family: Family, owner: Option<Owner>) {
     LAST_FAMILY.store(family.byte(), Ordering::Relaxed);
+    haptics::in_use::PAD_IN_USE.used(match owner {
+        Some(Owner::Hid(id)) => Some(id),
+        _ => None,
+    });
     prompts::pad_pressed();
     mouse::pad_played();
 }

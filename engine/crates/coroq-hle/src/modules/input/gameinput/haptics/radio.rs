@@ -1,7 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock, PoisonError, TryLockError};
 use std::thread::Thread;
 use std::time::{Duration, Instant};
@@ -9,8 +9,9 @@ use std::time::{Duration, Instant};
 use super::super::dualsense::{
     Haptics, SAMPLE_BLOCKS, SAMPLE_FRAMES, SAMPLES_REPORT, Sony, samples as samples_report,
 };
-use super::wave::Wave;
-use super::{Feel, Switch, live, now_ms, shares};
+use super::ring::{Ring, TITLE};
+use super::voice::{Sound, Voice};
+use super::{Feel, Levels, Switch, live, now_ms};
 
 const RATE: u32 = 3_000;
 
@@ -19,6 +20,10 @@ const PERIOD: Duration = Duration::from_nanos(SAMPLE_FRAMES as u64 * 1_000_000_0
 const SILENT_REPORTS: u8 = 4;
 
 const REFUSALS: u8 = 3;
+
+const LISTEN: Duration = Duration::from_millis(10);
+
+const COMING: Duration = Duration::from_millis(4);
 
 pub const LINK_LEAST: u32 = 100;
 
@@ -73,7 +78,7 @@ impl Line {
 #[derive(Debug, Default)]
 pub struct Radio {
     line: Mutex<Line>,
-    levels: AtomicU32,
+    levels: AtomicU64,
     ready: AtomicBool,
     closed: AtomicBool,
     sent_at: AtomicU64,
@@ -108,11 +113,12 @@ impl Radio {
         self.open() && live(self.sent_at.load(Ordering::Acquire), now_ms())
     }
 
-    pub fn levels(&self) -> [f32; 2] {
-        shares(self.levels.load(Ordering::Acquire))
+    pub fn levels(&self) -> Levels {
+        Levels::of(self.levels.load(Ordering::Acquire))
     }
 
-    pub fn play(&self, levels: u32) {
+    pub fn play(&self, levels: Levels) {
+        let levels = levels.packed();
         if self.levels.swap(levels, Ordering::AcqRel) != levels {
             self.wake();
         }
@@ -135,12 +141,13 @@ impl Radio {
     }
 
     pub fn run(&self, length: usize, mut send: impl FnMut(&[u8]) -> bool) {
-        let mut writer = Writer::new(length);
+        let mut writer = Writer::new(length, &TITLE);
         while !self.closed.load(Ordering::Acquire) {
             match writer.step(self, &mut send) {
                 Some(due) => {
                     std::thread::sleep(due.saturating_duration_since(Instant::now()));
                 }
+                None if TITLE.placed() => std::thread::park_timeout(LISTEN),
                 None => std::thread::park(),
             }
         }
@@ -159,9 +166,9 @@ fn following(due: Instant, sent: Instant) -> Instant {
     (due + PERIOD).max(sent + PERIOD / 2)
 }
 
-struct Writer {
+struct Writer<'a> {
     length: usize,
-    wave: Wave,
+    voice: Voice<'a>,
     block: u8,
     due: Option<Instant>,
     silent: u8,
@@ -171,11 +178,11 @@ struct Writer {
     slowest: Duration,
 }
 
-impl Writer {
-    fn new(length: usize) -> Writer {
+impl<'a> Writer<'a> {
+    fn new(length: usize, title: &'a Ring) -> Writer<'a> {
         Writer {
             length,
-            wave: Wave::at(RATE),
+            voice: Voice::at(RATE, title),
             block: 0,
             due: None,
             silent: 0,
@@ -187,20 +194,21 @@ impl Writer {
     }
 
     fn rest(&mut self) -> Option<Instant> {
-        self.wave = Wave::at(RATE);
+        self.voice.rest();
         self.silent = 0;
         self.due = None;
         None
     }
 
     fn step(&mut self, radio: &Radio, send: &mut impl FnMut(&[u8]) -> bool) -> Option<Instant> {
-        let levels = radio.levels();
-        if levels != [0.0; 2] || self.wave.sounds() {
-            self.silent = SILENT_REPORTS;
-        } else if self.silent == 0 {
-            return self.rest();
-        } else {
-            self.silent -= 1;
+        match self.voice.begin(radio.levels(), SAMPLE_FRAMES) {
+            Sound::Playing => self.silent = SILENT_REPORTS,
+            _ if self.silent > 0 => self.silent -= 1,
+            Sound::Coming => {
+                self.due = None;
+                return Some(Instant::now() + COMING);
+            }
+            Sound::Nothing => return self.rest(),
         }
         let mut line = radio.line.lock().unwrap_or_else(PoisonError::into_inner);
         if !line.samples || !radio.open() {
@@ -208,7 +216,7 @@ impl Writer {
         }
         let started = Instant::now();
         let mut frames = [[0i8; 2]; SAMPLE_FRAMES];
-        self.wave.samples(levels, &mut frames);
+        self.voice.samples(&mut frames);
         let report = samples_report(line.number(), self.block, self.length, &frames);
         self.block = self.block.wrapping_add(SAMPLE_BLOCKS as u8);
         let went = send(&report);
@@ -246,10 +254,21 @@ mod tests {
     use std::sync::mpsc;
 
     use super::super::super::dualsense::crc32;
+    use super::super::ring::BLOCK;
     use super::*;
 
     const LONGEST: usize = 547;
-    const FULL: u32 = 0xFFFF_FFFF;
+    static SILENCE: Ring = Ring::new();
+    const FULL: Levels = Levels {
+        heavy: 0xFFFF,
+        light: 0xFFFF,
+        title: 0,
+    };
+    const MIX: Levels = Levels {
+        heavy: 0,
+        light: 0,
+        title: 100,
+    };
 
     fn open() -> Radio {
         let radio = Radio::default();
@@ -335,7 +354,7 @@ mod tests {
     fn state_and_samples_share_one_sequence() {
         let radio = open();
         radio.play(FULL);
-        let mut writer = Writer::new(LONGEST);
+        let mut writer = Writer::new(LONGEST, &SILENCE);
         let mut numbers = Vec::new();
         let mut blocks = Vec::new();
         for turn in 0..40 {
@@ -368,7 +387,7 @@ mod tests {
     #[test]
     fn samples_wait_until_the_pad_was_told_and_stop_before_it_is_told_otherwise() {
         let radio = Radio::default();
-        let mut writer = Writer::new(LONGEST);
+        let mut writer = Writer::new(LONGEST, &SILENCE);
         radio.play(FULL);
         assert!(
             steps(&mut writer, &radio, 1).is_empty(),
@@ -403,13 +422,13 @@ mod tests {
     #[test]
     fn the_pad_gets_a_little_silence_and_then_nothing() {
         let radio = open();
-        let mut writer = Writer::new(0);
+        let mut writer = Writer::new(0, &SILENCE);
         assert!(steps(&mut writer, &radio, 9).is_empty(), "nothing to play");
         for _ in 0..2 {
             radio.play(FULL);
             let playing = steps(&mut writer, &radio, 5);
             assert!(playing.len() == 5 && playing.iter().all(|report| !silent(report)));
-            radio.play(0);
+            radio.play(Levels::default());
             let ending = steps(&mut writer, &radio, 50);
             assert_eq!(ending.len(), 1 + usize::from(SILENT_REPORTS));
             assert!(!silent(&ending[0]) && ending[1..].iter().all(|report| silent(report)));
@@ -421,10 +440,38 @@ mod tests {
     }
 
     #[test]
+    fn the_titles_mix_plays_once_enough_of_it_came_and_the_pad_rests_after_it() {
+        let title = Ring::new();
+        let radio = open();
+        radio.play(MIX);
+        let mut writer = Writer::new(0, &title);
+        assert!(steps(&mut writer, &radio, 3).is_empty(), "nothing to play");
+        let push = |blocks| (0..blocks).for_each(|_| title.push(&[0.2; BLOCK], &[-0.2; BLOCK]));
+        for _ in 0..2 {
+            for _ in 0..5 {
+                push(1);
+                let due = writer.step(&radio, &mut |_| unreachable!()).unwrap();
+                assert!(due <= Instant::now() + COMING, "looks again soon");
+            }
+            let mut sent = Vec::new();
+            for blocks in [1, 4, 4] {
+                push(blocks);
+                sent.extend(steps(&mut writer, &radio, 1));
+            }
+            sent.extend(steps(&mut writer, &radio, 50));
+            let loud = sent.iter().take_while(|report| !silent(report)).count();
+            assert_eq!((loud, sent.len()), (4, 4 + usize::from(SILENT_REPORTS)));
+            for report in &sent[1..3] {
+                assert!(report[10..138].chunks(2).all(|frame| frame == [64, 0xC0]));
+            }
+        }
+    }
+
+    #[test]
     fn three_refusals_in_a_row_give_the_motors_back() {
         let radio = open();
         radio.play(FULL);
-        let mut writer = Writer::new(LONGEST);
+        let mut writer = Writer::new(LONGEST, &SILENCE);
         for went in [false, false, true, false, false] {
             assert!(writer.step(&radio, &mut |_| went).is_some());
             assert!(radio.open());
@@ -442,7 +489,7 @@ mod tests {
         let radio = open();
         assert!(!radio.streaming(), "none went out yet");
         radio.play(FULL);
-        let mut writer = Writer::new(LONGEST);
+        let mut writer = Writer::new(LONGEST, &SILENCE);
         assert!((0..50).any(|_| {
             writer.step(&radio, &mut |_| true);
             radio.streaming()
@@ -456,7 +503,7 @@ mod tests {
         let radio = open();
         radio.play(FULL);
         let mut asked = None;
-        Writer::new(LONGEST).step(&radio, &mut |_| {
+        Writer::new(LONGEST, &SILENCE).step(&radio, &mut |_| {
             asked = Some(radio.state(Haptics::Audio, |_| unreachable!()));
             true
         });

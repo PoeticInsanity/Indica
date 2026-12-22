@@ -283,6 +283,7 @@ pub fn run(
         wide && !coroq_hle::display::interface_centred(),
     );
     coroq_hle::modules::input::gameinput::pad_effects::install(&hash, image.base());
+    coroq_hle::modules::input::gameinput::pad_feel::install(&hash, image.base());
     {
         use coroq_hle::modules::input::gameinput::prompts;
         crate::hooks::prompts::install(&hash, image.base(), prompts::pictures, prompts::keycaps, prompts::glyphs);

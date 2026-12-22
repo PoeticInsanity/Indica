@@ -226,7 +226,12 @@ pub(super) fn mode() -> Mode {
 mod discovery;
 
 #[cfg(windows)]
-pub(super) use discovery::hid_paths;
+pub(super) use discovery::{dualsense_there, hid_paths};
+
+#[cfg(not(windows))]
+pub(super) fn dualsense_there() -> bool {
+    false
+}
 
 #[cfg(windows)]
 pub(super) use host::{info, pads, release_all, rumble, seat, status, usb_dualsenses};
@@ -248,6 +253,7 @@ mod host {
     use windows_sys::Win32::System::Threading::CreateEventW;
 
     use super::super::dualsense::{FREE, Haptics, Hold, Out, Sent, report as out_report};
+    use super::super::haptics::in_use::PAD_IN_USE;
     use super::super::haptics::{self, Carrier};
     use super::super::pad_effects;
     use super::discovery::Reports;
@@ -439,6 +445,7 @@ mod host {
                 kind,
                 emulation,
                 motors: wanted,
+                title: PAD_IN_USE.plays_title(id, super::super::prompts::hands()),
                 releasing,
             };
             let carrier = match &stream {

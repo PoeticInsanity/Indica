@@ -119,11 +119,11 @@ internal sealed partial class Shell {
                 var lights = new[]{"menu.sw.xbox_light","menu.sw.rumble_glow","menu.sw.player_light"}.Select(shell.M).ToList();
                 need(lights.All(n => row(n) != null),code + " controls: the three light rows in Advanced");
                 need(Logical(shell.stage).OfType<TextBlock>().Any(t => t.Text == shell.M("menu.pad.lights").ToUpper(shell.locale.Culture)),code + " controls: their kicker");
-                string wireless = shell.M("menu.sw.ps5_feel");
-                need(row(wireless) != null && Logical(row(wireless)).OfType<RadioButton>().Select(c => c.Content as string).SequenceEqual(new[]{shell.M("menu.sw.auto"),shell.M("on"),shell.M("off")}),
-                    code + " controls: the haptics over Bluetooth, Auto, On or Off, in Advanced");
+                string feel = shell.M("menu.sw.ps5_feel");
+                need(row(feel) != null && Logical(row(feel)).OfType<RadioButton>().Select(c => c.Content as string).SequenceEqual(new[]{shell.M("menu.sw.auto"),shell.M("on"),shell.M("off")}),
+                    code + " controls: the PS5 haptics, Auto, On or Off, in Advanced");
                 build(geforce,0x10de,"dlss",false,5);
-                need(lights.All(n => row(n) == null) && row(wireless) == null,code + " controls: the light and haptics rows closed with Advanced");
+                need(lights.All(n => row(n) == null) && row(feel) == null,code + " controls: the light and haptics rows closed with Advanced");
             }
         } finally { Environment.SetEnvironmentVariable("COROQ_FSR_VERSION",forcedBefore); }
         Console.WriteLine("playerSwitches: FSR version (Auto, FSR 4, FSR 3.1) on the FSR card, sharpening with FSR and Ray Reconstruction shadows in Advanced, the controller lights,"
