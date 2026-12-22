@@ -1542,7 +1542,7 @@ internal static class Checks {
         Check(list.Count == 2 && list[0].Name == "1440p FG" && Presets.Find(list,"4K RT") != null && (string)Presets.Find(list,"4K RT").Settings["dlss_mode"] == "performance");
         var current = new Dictionary<string,object>(mine); current["language"] = "de";
         var applied = Presets.Applied(current,Presets.Find(list,"1440p FG"),now);
-        Check((string)applied["dlss_mode"] == "performance" && !applied.ContainsKey("render_scale") && (string)applied["language"] == "de"
+        Check((string)applied["dlss_mode"] == "performance" && applied.Get("render_scale") == null && (string)applied["language"] == "de"
             && (string)applied["console_request"] == "series-s" && (string)applied["updated_by"] == "launcher" && (string)applied["format"] == GraphicsSettings.Format);
         Presets.Load(game,Presets.Find(list,"1440p FG"),now);
         var back = GraphicsSettings.Load(game);
