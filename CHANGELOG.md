@@ -321,6 +321,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   were replaced by the defaults at the next change. The page says what is wrong and waits; a damaged file is kept
   beside the new one.
 - **Launcher:** `coroq-cli` takes the quality mode and the sharpening while XeSS upscales, as with DLSS and FSR.
+- **Launcher:** A shared preset that sets Ray Reconstruction opens again.
 
 ## [1.3.1] - 2026-12-22
 

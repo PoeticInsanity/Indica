@@ -53,7 +53,7 @@ internal static class Presets {
         {"texture_budget",Word(GraphicsSettings.TextureBudgets)}, {"rt_off_light",Word(GraphicsSettings.RtOffLights)},
         {"anisotropic_filtering",Word(GraphicsSettings.Anisotropies)}, {"texture_sharpness",Word(GraphicsSettings.TextureSharpnesses)},
         {"alias_share",Word(GraphicsSettings.AliasShares)}, {"vram_limit_mb",IntIn(Longs(GameMenu.Limits))}, {"mfg_unlocker",BoolOrNull},
-        {"dlss_fg_rtx2030",BoolOrNull}, {"xefg_mfg",BoolOrNull}, {"frame_generation_auto",BoolOrNull},
+        {"dlss_fg_rtx2030",BoolOrNull}, {"xefg_mfg",BoolOrNull}, {"frame_generation_auto",BoolOrNull}, {"dlss_rr",BoolOrNull}, {"fsr_rr",BoolOrNull},
         {"frame_rate_cap_frames",WordOrNull(GraphicsSettings.CapFramesWords)},
         {"frame_rate_vrr",BoolOrNull}, {"background_frame_cap",IntInOrNull(GraphicsSettings.BackgroundCaps)},
         {"first_person",BoolOrNull}, {"first_person_fov",IntInOrNull(GraphicsSettings.FirstPersonFovs)}, {"rain_fix",BoolOrNull},

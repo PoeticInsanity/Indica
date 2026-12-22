@@ -78,8 +78,7 @@ internal static class GraphicsPresetsChecks {
                 foreach (var pair in plain) {
                     string row = MenuMap.RowOf(pair.Key);
                     var s = pair.Key.StartsWith(MenuMap.TitlePrefix,StringComparison.Ordinal) ? GameMenu.Find(row) : null;
-                    bool ok = s != null ? s.Choices.Contains(pair.Value as string) : MenuMap.Keys.Contains(pair.Key)
-                        && (Presets.Refused(Alone(pair.Key,pair.Value)) == null || pair.Key == "dlss_rr" && pair.Value is bool);
+                    bool ok = s != null ? s.Choices.Contains(pair.Value as string) : MenuMap.Keys.Contains(pair.Key) && Presets.Refused(Alone(pair.Key,pair.Value)) == null;
                     Need(ok,p.Id + ": " + pair.Key + " = " + Files.Json.Serialize(pair.Value) + " is a value of the settings");
                 }
                 Need(!block.ContainsKey(Presets.OfThisPc),p.Id + ": no memory limit");
