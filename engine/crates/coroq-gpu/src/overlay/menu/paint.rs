@@ -265,7 +265,7 @@ impl Paint<'_> {
             self.ring(r, RADIUS_CONTROL);
         }
         let mid = r.y + r.h / 2.;
-        let mut x = r.x + 14.;
+        let mut x = r.x + 14. + ((r.w - self.button_width(b)) / 2.).max(0.);
         if !b.key.is_empty() {
             let line = if b.weight == Weight::Main { c(p.accent_ink, 0.45) } else { c(p.edge_strong, 1.) };
             x = self.cap(Style::Detail, &b.key, x, mid, 20., ink, line) + 8.;
