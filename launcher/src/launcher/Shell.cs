@@ -636,7 +636,7 @@ internal sealed partial class Shell : Window {
         if (days == 0) return T("hoursAgo",(int)span.TotalHours);
         if (days == 1) return T("yesterday");
         if (days < 7) return T("daysAgo",days);
-        return utc.Value.ToLocalTime().ToString("d MMM yyyy",locale.Culture);
+        return locale.Day(utc.Value.ToLocalTime(),Now.ToLocalTime());
     }
     string Grouped(int n) { return n.ToString("N0",locale.Culture); }
     string ShaderLabel(GameEntry g) { return CopyIssue(g) != null ? T("copyUnrecognized") : g.PartlyPrepared ? T("shadersPartial") : ShaderLabel(g.shaders); }

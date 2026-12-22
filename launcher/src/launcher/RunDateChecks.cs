@@ -15,9 +15,9 @@ internal static class RunDateChecks {
             foreach (string windows in new[]{ "fr-FR", "en-US" }) {
                 Thread.CurrentThread.CurrentCulture = new CultureInfo(windows,false);
                 string late = windows == "en-US" ? "8:08 PM" : "20:08", four = windows == "en-US" ? "4:03 PM" : "16:03";
-                need(said("en",evening) == "Today, " + late,"today: " + said("en",evening));
-                need(said("en",earlier) == "Dec 11, " + four,"this year: " + said("en",earlier));
-                need(said("en",past) == "Dec 11, 2025, " + four,"another year: " + said("en",past));
+                need(said("en",evening) == "Today,\u00A0" + late,"today: " + said("en",evening));
+                need(said("en",earlier) == "Dec\u00A011,\u00A0" + four,"this year: " + said("en",earlier));
+                need(said("en",past) == "Dec\u00A011, 2025,\u00A0" + four,"another year: " + said("en",past));
                 foreach (string code in Locale.Codes) {
                     string today = said(code,evening), day = said(code,earlier), year = said(code,past);
                     need(today.EndsWith(late,StringComparison.Ordinal) && day.Contains("11") && day.EndsWith(four,StringComparison.Ordinal) && year.Contains("2025") && !day.Contains("2026") && today != day,

@@ -844,7 +844,7 @@ internal sealed partial class Shell {
                 var undone = UpdateStore.Current.Load(); undone.state = "rolledback"; undone.reason = "timeout"; UpdateStore.Current.Save(undone);
                 shell.toastHost.Children.Clear();
                 shell.UpdateOnStart();
-                need(LogicalTexts(shell.toastHost).Any(t => t.StartsWith("Coroq " + newer + " ",StringComparison.Ordinal)) && UpdateStore.Current.Load().state == "reported","a version that was undone is named once: " + String.Join(" | ",LogicalTexts(shell.toastHost)));
+                need(LogicalTexts(shell.toastHost).Any(t => t.StartsWith("Coroq\u00a0" + newer + " ",StringComparison.Ordinal)) && UpdateStore.Current.Load().state == "reported","a version that was undone is named once: " + String.Join(" | ",LogicalTexts(shell.toastHost)));
                 undone.state = "rolledback"; undone.reason = "apply: Access is denied"; UpdateStore.Current.Save(undone);
                 shell.toastHost.Children.Clear();
                 shell.UpdateOnStart();

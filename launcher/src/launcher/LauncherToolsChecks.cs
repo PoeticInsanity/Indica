@@ -164,7 +164,7 @@ internal sealed partial class Shell {
             shell.current = shell.prefs.library[0]; shell.page = "details"; shell.detailsTab = "saves"; shell.Draw();
             shell.root.Measure(shell.view); shell.root.Arrange(new Rect(shell.view)); shell.root.UpdateLayout();
             var texts = Below<TextBlock>(shell.stage).Select(t => t.Text).ToList();
-            Func<List<string>,bool> offered = said => said.Any(t => t != null && t.StartsWith(shell.T("foreignFound","Portable 0.6.2",""),StringComparison.Ordinal));
+            Func<List<string>,bool> offered = said => said.Any(t => t != null && t.StartsWith(Tied(shell.T("foreignFound","Portable 0.6.2","")),StringComparison.Ordinal));
             need(offered(texts) && texts.Contains(shell.T("screenshots")),"the Saves tab offers the import and holds the screenshots");
             shell.OpenPerformance(shell.current,"sessions"); shell.root.Measure(shell.view); shell.root.Arrange(new Rect(shell.view)); shell.root.UpdateLayout();
             texts = Below<TextBlock>(shell.stage).Select(t => t.Text).ToList();
@@ -175,7 +175,7 @@ internal sealed partial class Shell {
             Below<Button>(shell.stage).First(b => NameOf(b) == shell.T("close")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); shell.root.UpdateLayout();
             need(shell.ForeignStrip() == null && Files.Json.Deserialize<Preferences>(shell.prefs.Snapshot()).foreignClosed.Count == 1,"closed, the offer stays away, at the next start too");
             shell.prefs.foreignClosed = null;
-            need(shell.Within("Nov 23, 19:00") == "Nov 23, 19:00" && shell.Within(shell.T("dateToday","19:00")) == "today, 19:00","inside a sentence, a month keeps its capital");
+            need(shell.Within("Nov 23, 19:00") == "Nov 23, 19:00" && shell.Within(shell.T("dateToday","19:00")) == "today,\u00A019:00","inside a sentence, a month keeps its capital");
             shell.demoForeign = false; shell.RenderPage(false); shell.root.UpdateLayout();
             texts = Below<TextBlock>(shell.stage).Select(t => t.Text).ToList();
             need(!offered(texts) && shell.ForeignStrip() == null,"nothing to offer: no notice");

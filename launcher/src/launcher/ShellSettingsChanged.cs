@@ -112,8 +112,8 @@ internal sealed partial class Shell {
                 g.Language = code; g.ConsoleRequest = "series-s";
                 return g;
             };
-            string vramWarn = shell.T("vramLimitOver",shell.Size(11293L << 20),shell.M("menu.hint.default"));
-            string aliasWarn = shell.T("aliasOffWarn",shell.M("menu.sw.auto"),Requirements.CommitNowRamGiB);
+            string vramWarn = Tied(shell.T("vramLimitOver",shell.Size(11293L << 20),shell.M("menu.hint.default")));
+            string aliasWarn = Tied(shell.T("aliasOffWarn",shell.M("menu.sw.auto"),Requirements.CommitNowRamGiB));
             Func<bool> vramSaid = () => LogicalTexts(shell.stage).Any(t => t != null && t.Contains(vramWarn)), aliasSaid = () => LogicalTexts(shell.stage).Any(t => t != null && t.Contains(aliasWarn));
             Func<Button> button = () => Logical(shell.stage).OfType<Button>().FirstOrDefault(b => NameOf(b) == shell.T("settingsDefaults"));
             Func<string,Button> inAsk = name => {

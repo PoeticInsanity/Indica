@@ -47,8 +47,9 @@ internal sealed class Locale {
         DateTime local = utc.ToLocalTime();
         string time = Clock(local);
         if (local.Date == now.Date) return T("dateToday",time);
-        return T("dateDay",local.ToString(Strings[local.Year == now.Year ? "dateDayMonth" : "dateDayMonthYear"],Culture),time);
+        return T("dateDay",Day(local,now),time);
     }
+    internal string Day(DateTime local,DateTime now) { return local.ToString(Strings[local.Year == now.Year ? "dateDayMonth" : "dateDayMonthYear"],Culture); }
     internal string Listed(params string[] parts) { return String.Join(T("listComma"),parts.Where(p => !String.IsNullOrEmpty(p))); }
     internal string Error(Exception ex) {
         var problem = ex as Problem;

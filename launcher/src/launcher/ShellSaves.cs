@@ -156,7 +156,7 @@ internal sealed partial class Shell {
     }
     string BusyNow { get { return playing ? T("whilePlaying") : null; } }
     string Dated(DateTime utc) { return locale.RunDate(utc,Now.ToLocalTime()); }
-    string Within(string text) { return text.StartsWith(T("dateToday","").TrimEnd(' ',','),StringComparison.Ordinal) ? Char.ToLower(text[0],locale.Culture) + text.Substring(1) : text; }
+    string Within(string text) { return text.StartsWith(T("dateToday","").TrimEnd('\u00A0',','),StringComparison.Ordinal) ? Char.ToLower(text[0],locale.Culture) + text.Substring(1) : text; }
 
     void SaveFilesPane(Panel parent) {
         Button import = null;

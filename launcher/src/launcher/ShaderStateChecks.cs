@@ -135,8 +135,8 @@ internal sealed partial class Shell {
         var p = new Preferences { onboarded = true, language = "en" };
         var shell = new Shell(home,p,true);
         Func<double,double,bool,string> time = (low,high,measured) => shell.ShaderTimeText(ShaderTime.Of(low,high,measured));
-        need(time(0,0,true) == "" && time(20,50,true) == "less than a minute" && time(240,240,true) == "about 4 min","times: " + time(20,50,true) + ", " + time(240,240,true));
-        need(time(240,360,false) == "4 to 6 min" && time(235,245,false) == "about 4 min","a range: " + time(240,360,false));
+        need(time(0,0,true) == "" && time(20,50,true) == "less than a minute" && time(240,240,true) == "about 4\u00A0min","times: " + time(20,50,true) + ", " + time(240,240,true));
+        need(time(240,360,false) == "4 to 6\u00A0min" && time(235,245,false) == "about 4\u00A0min","a range: " + time(240,360,false));
         need(time(3600,5400,false) == shell.T("timeRange",shell.Played(3600),shell.Played(5400)),"a range past an hour: " + time(3600,5400,false));
         var g = new GameEntry { title = "Stand-in", shaders = "needed", prepared = 4200, pipelines = 10000 };
         Func<ShaderPhase,Action<ShaderState>,ShaderState> state = (phase,set) => {
@@ -149,13 +149,13 @@ internal sealed partial class Shell {
         said("nothing counted",shell.ShaderWord(state(ShaderPhase.Preparing,s => s.Percent = null)),"Preparing");
         said("paused",shell.ShaderWord(state(ShaderPhase.Paused,null)),"Paused at 42%");
         said("stopped",shell.ShaderWord(state(ShaderPhase.Stopped,s => s.Percent = 0.59)),"Stopped at 59%");
-        said("stalled",shell.ShaderWord(state(ShaderPhase.Stalled,s => s.Still = 90)),"No change for 1 min 30 s");
+        said("stalled",shell.ShaderWord(state(ShaderPhase.Stalled,s => s.Still = 90)),"No change for 1\u00A0min 30 s");
         said("finishing",shell.ShaderWord(state(ShaderPhase.Preparing,s => { s.Percent = null; s.Step = ShaderStep.Finishing; })),"Finishing");
         said("never 100% before the end",shell.ShaderPercent(state(ShaderPhase.Paused,s => s.Percent = 0.9999)),"99%");
-        said("to prepare",shell.ShaderSub(state(ShaderPhase.ToPrepare,s => s.UntilPlay = ShaderTime.Of(240,360,false))),"Shaders first, 4 to 6 min");
-        said("two passes",shell.ShaderSub(state(ShaderPhase.Preparing,s => { s.Step = ShaderStep.Compiling; s.Pass = s.Passes = 2; s.Left = ShaderTime.Of(120,120,true); })),"About 2 min left");
+        said("to prepare",shell.ShaderSub(state(ShaderPhase.ToPrepare,s => s.UntilPlay = ShaderTime.Of(240,360,false))),"Shaders first, 4 to 6\u00A0min");
+        said("two passes",shell.ShaderSub(state(ShaderPhase.Preparing,s => { s.Step = ShaderStep.Compiling; s.Pass = s.Passes = 2; s.Left = ShaderTime.Of(120,120,true); })),"About 2\u00A0min left");
         said("reading",shell.ShaderSub(state(ShaderPhase.Preparing,s => { s.Step = ShaderStep.Reading; s.Pass = 1; s.Passes = 2; })),"Reading");
-        said("then play",shell.ShaderSub(state(ShaderPhase.Preparing,s => { s.Step = ShaderStep.Compiling; s.ThenPlay = true; s.UntilPlay = ShaderTime.Of(240,240,true); })),"Starts in about 4 min");
+        said("then play",shell.ShaderSub(state(ShaderPhase.Preparing,s => { s.Step = ShaderStep.Compiling; s.ThenPlay = true; s.UntilPlay = ShaderTime.Of(240,240,true); })),"Starts in about 4\u00A0min");
         said("Complete at work",shell.ShaderSub(state(ShaderPhase.Preparing,s => { s.Step = ShaderStep.Compiling; s.EssentialReady = true; s.Left = ShaderTime.Of(360,360,true); })),"");
         foreach (string code in Locale.Codes) {
             var other = new Shell(home,new Preferences { onboarded = true, language = code },true);

@@ -347,7 +347,7 @@ internal sealed partial class Shell {
         }
         var go = label == null ? null : Small(Btn(label,act,"Button"));
         if (go != null) go.VerticalAlignment = VerticalAlignment.Center;
-        var said = Words(text,14,20,P("Ink"),500,true);
+        var said = Words(Tied(text),14,20,P("Ink"),500,true);
         row.Children.Add(go == null ? (UIElement)said : new SideRow(said,go));
         string soft = tone == "Ok" ? "OkSoft" : tone == "Teal" ? "TealSoft" : tone == "Info" ? "InfoSoft" : tone == "Danger" ? "DangerSoft" : "AmberSoft";
         var strip = new Border { CornerRadius = Theme.Round("notice"), Background = P(soft), Padding = new Thickness(16,5,close != null ? 7 : 16,5), Margin = new Thickness(0,0,0,16), Child = row };
@@ -360,7 +360,7 @@ internal sealed partial class Shell {
         var head = Headline(title,SectionTitleSize,24,P("Ink"),true); head.HorizontalAlignment = HorizontalAlignment.Center; head.TextAlignment = TextAlignment.Center;
         box.Children.Add(head);
         if (!String.IsNullOrEmpty(line)) {
-            var more = Words(line,14,22,P("Muted"),400,true); more.TextAlignment = TextAlignment.Center; more.HorizontalAlignment = HorizontalAlignment.Center; more.Margin = new Thickness(0,8,0,0);
+            var more = Words(Phrase(line),14,22,P("Muted"),400,true); more.TextAlignment = TextAlignment.Center; more.HorizontalAlignment = HorizontalAlignment.Center; more.Margin = new Thickness(0,8,0,0);
             box.Children.Add(more);
         }
         if (actions.Length > 0) box.Children.Add(new Flow(actions) { Middle = true, Margin = new Thickness(0,20,0,0) });

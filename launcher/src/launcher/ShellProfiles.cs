@@ -40,7 +40,7 @@ internal sealed partial class Shell {
         var lines = new List<ProfileLine> { new ProfileLine { Id = PlayerProfiles.DefaultId, Name = T("profileMain"), InUse = inUse == PlayerProfiles.DefaultId } };
         foreach (var x in ProfilesShown) {
             var born = DateTimeOffset.FromUnixTimeSeconds(x.created).ToLocalTime();
-            string created = born.ToString(locale.Strings[born.Year == Now.ToLocalTime().Year ? "dateDayMonth" : "dateDayMonthYear"],locale.Culture);
+            string created = locale.Day(born.DateTime,Now.ToLocalTime());
             lines.Add(new ProfileLine { Id = x.id, Name = x.name, Profile = x, InUse = x.id == inUse, Detail = x.kind == PlayerProfiles.Start ? T("profileStartKind") : T("profileMadeOn",created) });
         }
         profilesList.Items.Clear();
