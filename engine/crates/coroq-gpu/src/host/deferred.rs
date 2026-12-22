@@ -521,10 +521,7 @@ impl HostList {
             } else {
                 coroq_telemetry::Zone::off()
             };
-            let started = matches!(step, Step::Copy(..) | Step::Fill(..) | Step::Run(_) | Step::Host(_) | Step::HostRead(..))
-                .then(std::time::Instant::now);
-            let since = || started.map_or(0, |s| s.elapsed().as_micros() as u64);
-            let copied = match step {
+            let (copied, started) = match step {
                 &Step::Copy(dst, src, len, made) => {
                     #[cfg(feature = "diagnostics")]
                     {
@@ -548,6 +545,7 @@ impl HostList {
                         crate::memory::safe_copy::count_step(made, crate::memory::safe_copy::how::CARD, len);
                         continue;
                     }
+                    let started = std::time::Instant::now();
                     batch.flush_before_guest_write();
                     let _phase = crate::diag::vm_calls::enter_phase(crate::diag::vm_calls::SubmissionPhase::Steps);
                     let read = crate::memory::safe_copy::step();
@@ -556,7 +554,7 @@ impl HostList {
                     crate::memory::safe_copy::count_step(made, read.how(), len);
                     drop(read);
                     crate::memory::watch::wrote(dst, len);
-                    len
+                    (len, started)
                 }
                 &Step::Fill(dst, src, len, made) => {
                     #[cfg(feature = "diagnostics")]
@@ -566,6 +564,7 @@ impl HostList {
                     }
                     #[cfg(not(feature = "diagnostics"))]
                     let _ = made;
+                    let started = std::time::Instant::now();
                     let _phase = crate::diag::vm_calls::enter_phase(crate::diag::vm_calls::SubmissionPhase::Steps);
                     let read = crate::memory::safe_copy::step();
                     copy_mapped(dst as *mut u8, src as *const u8, len, false);
@@ -573,7 +572,7 @@ impl HostList {
                     #[cfg(feature = "diagnostics")]
                     crate::memory::safe_copy::count_step(made, read.how(), len);
                     drop(read);
-                    len
+                    (len, started)
                 }
                 Step::Refresh(shadow, address, len, ask) => {
                     #[cfg(feature = "diagnostics")]
@@ -626,6 +625,8 @@ impl HostList {
                     continue;
                 }
                 Step::Run(work) | Step::Host(work) | Step::HostRead(_, _, work) => {
+                    #[cfg(feature = "diagnostics")]
+                    let started = std::time::Instant::now();
                     if matches!(step, Step::Run(_)) {
                         batch.flush_before_guest_write();
                     }
@@ -638,7 +639,7 @@ impl HostList {
                     #[cfg(feature = "diagnostics")]
                     {
                         add(C::Runs, 1);
-                        add(C::RunUs, since());
+                        add(C::RunUs, started.elapsed().as_micros() as u64);
                     }
                     continue;
                 }
@@ -659,7 +660,7 @@ impl HostList {
                     continue;
                 }
             };
-            PREPARING[0].fetch_add(since(), Ordering::Relaxed);
+            PREPARING[0].fetch_add(started.elapsed().as_micros() as u64, Ordering::Relaxed);
             PREPARING[1].fetch_add(copied as u64, Ordering::Relaxed);
         }
     }
