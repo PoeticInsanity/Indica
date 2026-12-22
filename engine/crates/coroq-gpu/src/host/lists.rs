@@ -136,6 +136,16 @@ impl ListTexture {
     }
 }
 
+#[cfg(test)]
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct AskedOfList {
+    pub(crate) textures: std::collections::BTreeMap<usize, (u32, u32, bool)>,
+    pub(crate) refreshed: std::collections::BTreeSet<(usize, usize, usize)>,
+    pub(crate) held: std::collections::BTreeSet<usize>,
+    pub(crate) open: std::collections::BTreeSet<usize>,
+    pub(crate) written: std::collections::BTreeSet<(usize, usize)>,
+}
+
 struct LiveListGuard {
     fresh: std::sync::atomic::AtomicBool,
 }
@@ -741,6 +751,19 @@ impl HostList {
             self.texture_writes.fetch_add(1, Ordering::Relaxed);
         }
         true
+    }
+
+    #[cfg(test)]
+    pub(crate) fn asked_for_test(&self) -> AskedOfList {
+        let named = self.named.lock().unwrap_or_else(|e| e.into_inner());
+        let deferred = self.deferred();
+        AskedOfList {
+            textures: named.iter().map(|(&at, n)| (at, (n.last, n.seen, n.write))).collect(),
+            refreshed: deferred.refreshed.iter().copied().collect(),
+            held: deferred.copies_held.keys().copied().collect(),
+            open: deferred.open_uses.iter().map(|object| std::sync::Arc::as_ptr(object) as usize).collect(),
+            written: deferred.gpu_written.iter().copied().collect(),
+        }
     }
 
     pub(crate) fn texture_writes(&self) -> u64 {

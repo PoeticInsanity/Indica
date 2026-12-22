@@ -33,6 +33,19 @@ impl Readiness {
             Readiness::Object => Lasts::Opening,
         }
     }
+
+    pub(super) fn again(lasts: Lasts, taken: &crate::submission::descriptor::stage::Taken) -> Option<Readiness> {
+        Some(match lasts {
+            Lasts::List => Readiness::Held { writes: false },
+            Lasts::Opening => Readiness::Object,
+            Lasts::Counts if !taken.look().texture => Readiness::Read,
+            Lasts::Counts if crate::submission::descriptor::stage::of_nothing(taken.view()) => Readiness::Any,
+            Lasts::Counts => {
+                let copy = taken.texture()?.side.copy.as_ref()?;
+                Readiness::Texture(std::sync::Arc::as_ptr(copy) as usize)
+            }
+        })
+    }
 }
 
 pub(super) fn still_ready(list: &HostList, texture: usize) -> bool {

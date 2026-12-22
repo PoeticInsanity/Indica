@@ -805,7 +805,7 @@ pub(crate) fn with_flags(flags: u64) -> Vec<(usize, usize)> {
     regions.iter().filter(|r| r.flags == flags).map(|r| (r.base, r.len)).collect()
 }
 
-const GRAPHICS_HEAP: u64 = 0x27;
+pub(crate) const GRAPHICS_HEAP: u64 = 0x27;
 
 pub(crate) fn in_graphics_heap(at: usize, end: usize) -> bool {
     let mut regions = with_flags(GRAPHICS_HEAP);

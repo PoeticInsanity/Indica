@@ -12,7 +12,96 @@ pub(crate) const RAW_BUFFER: u8 = 11;
 
 const BUFFER_RESOURCE: u32 = 1;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Place {
+    from: usize,
+    shift: u32,
+    address: u64,
+}
+
+impl Place {
+    const WRITTEN: Place = Place { from: 0, shift: 0, address: 0 };
+
+    #[inline]
+    pub(crate) fn copy(from: D3D12_CPU_DESCRIPTOR_HANDLE, shift: u32, address: u64) -> Self {
+        Place { from: from.ptr, shift, address }
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Run {
+    places: Vec<Place>,
+    from: Vec<D3D12_CPU_DESCRIPTOR_HANDLE>,
+    to: Vec<D3D12_CPU_DESCRIPTOR_HANDLE>,
+    sizes: Vec<u32>,
+}
+
+impl Run {
+    pub(crate) fn begin(&mut self, count: usize, rest: Place) {
+        self.places.clear();
+        self.places.resize(count, rest);
+    }
+
+    #[inline]
+    pub(crate) fn set(&mut self, at: usize, place: Option<Place>) {
+        self.places[at] = place.unwrap_or(Place::WRITTEN);
+    }
+
+    fn join(&mut self, cpu: impl Fn(u32) -> D3D12_CPU_DESCRIPTOR_HANDLE) {
+        self.from.clear();
+        self.to.clear();
+        self.sizes.clear();
+        let mut joined = false;
+        for (at, place) in self.places.iter().enumerate() {
+            if place.from == 0 {
+                joined = false;
+                continue;
+            }
+            self.from.push(D3D12_CPU_DESCRIPTOR_HANDLE { ptr: place.from });
+            match self.sizes.last_mut() {
+                Some(size) if joined => *size += 1,
+                _ => {
+                    self.to.push(cpu(at as u32));
+                    self.sizes.push(1);
+                }
+            }
+            joined = true;
+        }
+    }
+}
+
 impl HostHeap {
+    pub(crate) fn copy_run(&self, first: u32, run: &mut Run) {
+        let Some(host) = host() else { return };
+        run.join(|at| self.cpu(first + at));
+        if run.from.is_empty() {
+            return;
+        }
+        unsafe {
+            host.device.CopyDescriptors(
+                run.to.len() as u32,
+                run.to.as_ptr(),
+                Some(run.sizes.as_ptr()),
+                run.from.len() as u32,
+                run.from.as_ptr(),
+                None,
+                D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,
+            )
+        };
+        for (index, place) in (first..).zip(&run.places).filter(|(_, place)| place.from != 0) {
+            self.set_shift(index, place.shift);
+            self.set_address(index, place.address);
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn slot_for_test(&self, index: u32) -> (usize, u32, u64) {
+        let at = index as usize;
+        let shift = self.shifts.as_deref().map_or(0, |s| unsafe { s.table().card.add(at).read_volatile() });
+        let address = self.addresses.as_deref().map_or(0, |a| unsafe { a.table().card.add(at).read_volatile() });
+        (self.cpu(index).ptr, shift, address)
+    }
+
     pub(crate) fn slot_shift(&self, index: u32) -> u8 {
         let held = self
             .shifts
@@ -23,106 +112,112 @@ impl HostHeap {
     }
 
     pub(crate) fn null_srv_of_shape(&self, index: u32, encoded_shape: u8) {
-        let shape = encoded_shape & 0x7F;
-        if shape == RAW_BUFFER {
+        if encoded_shape & 0x7F == RAW_BUFFER {
             self.null_raw_at(index);
             return;
         }
-        let Some(host) = host() else { return };
-        let uint = encoded_shape & 0x80 != 0;
-        let format = match (shape == TYPED_BUFFER, uint) {
-            (true, true) => DXGI_FORMAT_R32G32B32A32_UINT,
-            (true, false) => DXGI_FORMAT_R32G32B32A32_FLOAT,
-            (false, true) => DXGI_FORMAT_R8G8B8A8_UINT,
-            (false, false) => DXGI_FORMAT_R8G8B8A8_UNORM,
-        };
-        let (dimension, anonymous) = match shape {
-            1 => (
-                D3D12_SRV_DIMENSION_TEXTURE1D,
-                D3D12_SHADER_RESOURCE_VIEW_DESC_0 { Texture1D: D3D12_TEX1D_SRV { MipLevels: 1, ..Default::default() } },
-            ),
-            4 => (
-                D3D12_SRV_DIMENSION_TEXTURE3D,
-                D3D12_SHADER_RESOURCE_VIEW_DESC_0 { Texture3D: D3D12_TEX3D_SRV { MipLevels: 1, ..Default::default() } },
-            ),
-            5 => (
-                D3D12_SRV_DIMENSION_TEXTURECUBE,
-                D3D12_SHADER_RESOURCE_VIEW_DESC_0 {
-                    TextureCube: D3D12_TEXCUBE_SRV { MipLevels: 1, ..Default::default() },
-                },
-            ),
-            6 => (
-                D3D12_SRV_DIMENSION_TEXTURE1DARRAY,
-                D3D12_SHADER_RESOURCE_VIEW_DESC_0 {
-                    Texture1DArray: D3D12_TEX1D_ARRAY_SRV { MipLevels: 1, ArraySize: 1, ..Default::default() },
-                },
-            ),
-            7 => (
-                D3D12_SRV_DIMENSION_TEXTURE2DARRAY,
-                D3D12_SHADER_RESOURCE_VIEW_DESC_0 {
-                    Texture2DArray: D3D12_TEX2D_ARRAY_SRV { MipLevels: 1, ArraySize: 1, ..Default::default() },
-                },
-            ),
-            CUBE_ARRAY => (
-                D3D12_SRV_DIMENSION_TEXTURECUBEARRAY,
-                D3D12_SHADER_RESOURCE_VIEW_DESC_0 {
-                    TextureCubeArray: D3D12_TEXCUBE_ARRAY_SRV { MipLevels: 1, NumCubes: 1, ..Default::default() },
-                },
-            ),
-            TYPED_BUFFER => (
-                D3D12_SRV_DIMENSION_BUFFER,
-                D3D12_SHADER_RESOURCE_VIEW_DESC_0 { Buffer: D3D12_BUFFER_SRV { NumElements: 1, ..Default::default() } },
-            ),
-            _ => (
-                D3D12_SRV_DIMENSION_TEXTURE2D,
-                D3D12_SHADER_RESOURCE_VIEW_DESC_0 { Texture2D: D3D12_TEX2D_SRV { MipLevels: 1, ..Default::default() } },
-            ),
-        };
-        let desc = D3D12_SHADER_RESOURCE_VIEW_DESC {
-            Format: format,
-            ViewDimension: dimension,
-            Shader4ComponentMapping: D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING,
-            Anonymous: anonymous,
-        };
-        let at = self.cpu(index);
-        unsafe { host.device.CreateShaderResourceView(None::<&ID3D12Resource>, Some(&desc), at) };
-        crate::diag::view_targets::record_descriptor_write(at, None, "null");
+        null_srv(encoded_shape, self.cpu(index));
         self.set_shift(index, 0);
         self.set_address(index, 0);
         self.keep(index, None);
     }
 
     pub(crate) fn null_uav_of_shape(&self, index: u32, encoded_shape: u8) {
-        let base = encoded_shape & 0x3F;
-        if base == RAW_BUFFER {
+        if encoded_shape & 0x3F == RAW_BUFFER {
             self.null_raw_uav_at(index);
             return;
         }
-        let Some(host) = host() else { return };
-        let desc = if base == TYPED_BUFFER {
-            D3D12_UNORDERED_ACCESS_VIEW_DESC {
-                Format: if encoded_shape & 0x80 != 0 {
-                    DXGI_FORMAT_R32G32B32A32_UINT
-                } else {
-                    DXGI_FORMAT_R32G32B32A32_FLOAT
-                },
-                ViewDimension: D3D12_UAV_DIMENSION_BUFFER,
-                Anonymous: D3D12_UNORDERED_ACCESS_VIEW_DESC_0 {
-                    Buffer: D3D12_BUFFER_UAV { NumElements: 1, ..Default::default() },
-                },
-            }
-        } else {
-            empty_uav_desc(Some(shape_uav_dimension(base).0 as u32), None)
-        };
-        let at = self.cpu(index);
-        unsafe {
-            host.device.CreateUnorderedAccessView(None::<&ID3D12Resource>, None::<&ID3D12Resource>, Some(&desc), at)
-        };
-        crate::diag::view_targets::record_descriptor_write(at, None, "null");
+        null_uav(encoded_shape, self.cpu(index));
         self.set_shift(index, 0);
         self.set_address(index, 0);
         self.keep(index, None);
     }
+}
+
+pub(crate) fn null_srv(encoded_shape: u8, at: D3D12_CPU_DESCRIPTOR_HANDLE) {
+    let shape = encoded_shape & 0x7F;
+    let Some(host) = host() else { return };
+    let uint = encoded_shape & 0x80 != 0;
+    let format = match (shape == TYPED_BUFFER, uint) {
+        (true, true) => DXGI_FORMAT_R32G32B32A32_UINT,
+        (true, false) => DXGI_FORMAT_R32G32B32A32_FLOAT,
+        (false, true) => DXGI_FORMAT_R8G8B8A8_UINT,
+        (false, false) => DXGI_FORMAT_R8G8B8A8_UNORM,
+    };
+    let (dimension, anonymous) = match shape {
+        1 => (
+            D3D12_SRV_DIMENSION_TEXTURE1D,
+            D3D12_SHADER_RESOURCE_VIEW_DESC_0 { Texture1D: D3D12_TEX1D_SRV { MipLevels: 1, ..Default::default() } },
+        ),
+        4 => (
+            D3D12_SRV_DIMENSION_TEXTURE3D,
+            D3D12_SHADER_RESOURCE_VIEW_DESC_0 { Texture3D: D3D12_TEX3D_SRV { MipLevels: 1, ..Default::default() } },
+        ),
+        5 => (
+            D3D12_SRV_DIMENSION_TEXTURECUBE,
+            D3D12_SHADER_RESOURCE_VIEW_DESC_0 {
+                TextureCube: D3D12_TEXCUBE_SRV { MipLevels: 1, ..Default::default() },
+            },
+        ),
+        6 => (
+            D3D12_SRV_DIMENSION_TEXTURE1DARRAY,
+            D3D12_SHADER_RESOURCE_VIEW_DESC_0 {
+                Texture1DArray: D3D12_TEX1D_ARRAY_SRV { MipLevels: 1, ArraySize: 1, ..Default::default() },
+            },
+        ),
+        7 => (
+            D3D12_SRV_DIMENSION_TEXTURE2DARRAY,
+            D3D12_SHADER_RESOURCE_VIEW_DESC_0 {
+                Texture2DArray: D3D12_TEX2D_ARRAY_SRV { MipLevels: 1, ArraySize: 1, ..Default::default() },
+            },
+        ),
+        CUBE_ARRAY => (
+            D3D12_SRV_DIMENSION_TEXTURECUBEARRAY,
+            D3D12_SHADER_RESOURCE_VIEW_DESC_0 {
+                TextureCubeArray: D3D12_TEXCUBE_ARRAY_SRV { MipLevels: 1, NumCubes: 1, ..Default::default() },
+            },
+        ),
+        TYPED_BUFFER => (
+            D3D12_SRV_DIMENSION_BUFFER,
+            D3D12_SHADER_RESOURCE_VIEW_DESC_0 { Buffer: D3D12_BUFFER_SRV { NumElements: 1, ..Default::default() } },
+        ),
+        _ => (
+            D3D12_SRV_DIMENSION_TEXTURE2D,
+            D3D12_SHADER_RESOURCE_VIEW_DESC_0 { Texture2D: D3D12_TEX2D_SRV { MipLevels: 1, ..Default::default() } },
+        ),
+    };
+    let desc = D3D12_SHADER_RESOURCE_VIEW_DESC {
+        Format: format,
+        ViewDimension: dimension,
+        Shader4ComponentMapping: D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING,
+        Anonymous: anonymous,
+    };
+    unsafe { host.device.CreateShaderResourceView(None::<&ID3D12Resource>, Some(&desc), at) };
+    crate::diag::view_targets::record_descriptor_write(at, None, "null");
+}
+
+pub(crate) fn null_uav(encoded_shape: u8, at: D3D12_CPU_DESCRIPTOR_HANDLE) {
+    let base = encoded_shape & 0x3F;
+    let Some(host) = host() else { return };
+    let desc = if base == TYPED_BUFFER {
+        D3D12_UNORDERED_ACCESS_VIEW_DESC {
+            Format: if encoded_shape & 0x80 != 0 {
+                DXGI_FORMAT_R32G32B32A32_UINT
+            } else {
+                DXGI_FORMAT_R32G32B32A32_FLOAT
+            },
+            ViewDimension: D3D12_UAV_DIMENSION_BUFFER,
+            Anonymous: D3D12_UNORDERED_ACCESS_VIEW_DESC_0 {
+                Buffer: D3D12_BUFFER_UAV { NumElements: 1, ..Default::default() },
+            },
+        }
+    } else {
+        empty_uav_desc(Some(shape_uav_dimension(base).0 as u32), None)
+    };
+    unsafe {
+        host.device.CreateUnorderedAccessView(None::<&ID3D12Resource>, None::<&ID3D12Resource>, Some(&desc), at)
+    };
+    crate::diag::view_targets::record_descriptor_write(at, None, "null");
 }
 
 fn shape_uav_dimension(shape: u8) -> D3D12_UAV_DIMENSION {
@@ -245,6 +340,30 @@ mod tests {
             (D3D12_SRV_DIMENSION_TEXTURECUBEARRAY, CUBE_ARRAY),
         ] {
             assert_eq!(srv_dimension_shape(dimension), shape);
+        }
+    }
+
+    #[test]
+    fn a_run_leaves_the_slots_its_list_wrote_and_joins_the_others() {
+        let at = |ptr| D3D12_CPU_DESCRIPTOR_HANDLE { ptr };
+        let mut run = Run::default();
+        for (written, to, sizes) in [
+            (&[][..], &[1000][..], &[6u32][..]),
+            (&[0, 3], &[1032, 1128], &[2, 2]),
+            (&[2, 4, 5], &[1000, 1096], &[2, 1]),
+            (&[0, 1, 2, 3, 4, 5], &[], &[]),
+        ] {
+            run.begin(6, Place::copy(at(7), 0, 0));
+            run.set(1, Some(Place::copy(at(11), 3, 5)));
+            for &slot in written {
+                run.set(slot, None);
+            }
+            run.join(|slot| at(1000 + 32 * slot as usize));
+            let from: Vec<usize> =
+                (0..6).filter(|slot| !written.contains(slot)).map(|slot| if slot == 1 { 11 } else { 7 }).collect();
+            assert_eq!(run.from.iter().map(|h| h.ptr).collect::<Vec<_>>(), from);
+            assert_eq!(run.to.iter().map(|h| h.ptr).collect::<Vec<_>>(), to);
+            assert_eq!(run.sizes, sizes);
         }
     }
 }

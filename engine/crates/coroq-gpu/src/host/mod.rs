@@ -442,8 +442,8 @@ pub(crate) fn software_device_alone() -> std::sync::MutexGuard<'static, ()> {
     ONE.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-#[cfg(any(feature = "menu-captures", feature = "overlay-shot"))]
-pub(crate) fn install_menu_warp() {
+#[cfg(any(test, feature = "menu-captures", feature = "overlay-shot"))]
+pub(crate) fn install_warp() {
     assert_eq!(std::env::var("COROQ_D3D12_WARP").as_deref(), Ok("1"));
     assert!(HOST.get().is_none());
     let adapter = unsafe {

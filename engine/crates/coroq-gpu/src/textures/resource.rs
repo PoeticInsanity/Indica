@@ -2040,15 +2040,25 @@ fn hosted(this: This, make: bool) -> Option<Made> {
         *made = Some((host, twin));
         crate::submission::descriptor::texture_made(this as usize);
     }
-    if make
-        && let Some((host, _)) = made.as_ref()
-        && host.lowered.load(Relaxed)
+    if make && let Some((host, _)) = made.as_ref() {
+        raise_again(host);
+    }
+    made.clone()
+}
+
+fn raise_again(host: &HostTexture) {
+    use std::sync::atomic::Ordering::Relaxed;
+    if host.lowered.load(Relaxed)
         && host.lowered.swap(false, Relaxed)
         && crate::memory::host_pools::cold_priority(&host.texture, true)
     {
         COLD_LOWERED[2].fetch_add(1, Relaxed);
     }
-    made.clone()
+}
+
+pub(crate) fn shown_again(this: This, host: &HostTexture) {
+    crate::host::note_used(&resource(this).host.used);
+    raise_again(host);
 }
 
 pub(crate) fn host_asked_again(resource: This) -> bool {

@@ -17,7 +17,7 @@ const HEIGHT: u32 = 1000;
 const FORMAT: DXGI_FORMAT = DXGI_FORMAT_R8G8B8A8_UNORM;
 
 pub fn start() -> Capture {
-    crate::host::install_menu_warp();
+    crate::host::install_warp();
     let device = &crate::host::made().expect("installed WARP").device;
     let target = render_target(device);
     let desc = unsafe { target.GetDesc() };

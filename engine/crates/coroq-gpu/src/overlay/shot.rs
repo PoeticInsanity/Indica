@@ -127,7 +127,7 @@ pub fn set_output(size: [u32; 2]) {
 }
 
 pub fn use_warp() {
-    crate::host::install_menu_warp();
+    crate::host::install_warp();
 }
 
 pub fn messages() -> Vec<String> {

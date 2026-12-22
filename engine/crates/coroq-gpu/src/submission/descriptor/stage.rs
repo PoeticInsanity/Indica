@@ -100,6 +100,7 @@ struct Heap {
     free: Apart<Mutex<Vec<u32>>>,
     owner: Box<[AtomicU64]>,
     framed: Box<[AtomicPtr<Framed>]>,
+    twin: Option<Twin>,
 }
 unsafe impl Send for Heap {}
 unsafe impl Sync for Heap {}
@@ -137,6 +138,7 @@ pub(crate) fn use_region(
         slots,
         owner: (0..slots).map(|_| AtomicU64::new(0)).collect(),
         framed: (0..slots).map(|_| AtomicPtr::new(std::ptr::null_mut())).collect(),
+        twin: Twin::new(slots, step),
     });
     if made.is_err() {
         tracing::warn!("staged views: a second shader-visible view heap, the lists of its tables name single slots, not staged views");
@@ -303,6 +305,7 @@ pub(crate) struct Framed {
     range: (u64, u64),
     stamp: u64,
     resolved: Option<Resolved>,
+    look: Look,
     _direct_lease: Option<Arc<crate::memory::direct_slab::DirectLease>>,
     #[cfg(feature = "diagnostics")]
     why: u8,
@@ -857,6 +860,7 @@ pub(crate) struct Kept {
     resolved: Option<Resolved>,
     _direct_lease: Option<Arc<crate::memory::direct_slab::DirectLease>>,
     texture: Option<super::host::TextureUse>,
+    look: Look,
     used: AtomicU64,
 }
 
@@ -891,6 +895,11 @@ pub(crate) use published::{note_published, published};
 pub(crate) use maintenance::{sweep, sweep_line};
 mod released;
 pub(crate) use released::retire_released;
+mod twin;
+pub(crate) use twin::{has_entry, null_source, shown};
+#[cfg(test)]
+pub(crate) use twin::TEST_OFF as TWIN_TEST_OFF;
+use twin::{Look, Twin};
 
 static TABLE: Table = Table::new();
 static PLACED_TABLE: Table = Table::new();
@@ -1517,10 +1526,7 @@ fn take_kept(i: u32, generation: u32) -> Got {
         Ok(kept) => kept,
         Err(got) => return got,
     };
-    let mut flags = 0;
-    if super::host::is_texture_view(&kept.view) {
-        flags |= TEXTURE;
-    }
+    let flags = if kept.look.texture { TEXTURE } else { 0 };
     let new = u64::from(generation | flags) << 32 | u64::from(kept.staged.index);
     let old = {
         let mut ranged = RANGED.lock().unwrap_or_else(|e| e.into_inner());
@@ -1586,10 +1592,7 @@ fn take_entry(r: &Record, make: bool) -> Got {
         Ok(kept) => kept,
         Err(got) => return got,
     };
-    let mut flags = 0;
-    if super::host::is_texture_view(&kept.view) {
-        flags |= TEXTURE;
-    }
+    let flags = if kept.look.texture { TEXTURE } else { 0 };
     let new = u64::from(generation | flags) << 32 | u64::from(kept.staged.index);
     let old = {
         let mut ranged = RANGED_ENTRIES.lock().unwrap_or_else(|e| e.into_inner());
@@ -1714,7 +1717,7 @@ fn make_kept(view: View, key: u64) -> Result<Arc<Kept>, Got> {
         count(N::Direct);
         return Err(Got::Direct(view));
     };
-    let at = cpu(heap, slot);
+    let at = heap.making(slot);
     let stamp = SEQ.load(SeqCst);
     let range = range(&view);
     let mip_stamp = match range {
@@ -1729,29 +1732,17 @@ fn make_kept(view: View, key: u64) -> Result<Arc<Kept>, Got> {
     }
     let (made, direct_lease) = crate::memory::direct_slab::capture_view_lease(|| super::host::make(&view, at));
     let direct_lease = direct_lease.filter(|_| matches!(made, Some((Some(_), _))));
-    let resource = match made {
+    let (resource, shift) = match made {
         Some((resource, shift)) => {
-            super::host::write_shift(heap.shifts(), heap.base + slot, shift);
-            super::host::write_address(
-                heap.addresses(),
-                heap.base + slot,
-                super::host::view_address(&view),
-            );
             #[cfg(feature = "diagnostics")]
             if let Some(resource) = &resource {
                 crate::host::shown_after_let_go(resource, heap.base + slot, "a staged view");
             }
-            resource
+            (resource, shift)
         }
         None if null => {
             super::host::null_for(&view, at);
-            super::host::write_shift(heap.shifts(), heap.base + slot, 0);
-            super::host::write_address(
-                heap.addresses(),
-                heap.base + slot,
-                super::host::view_address(&view),
-            );
-            None
+            (None, 0)
         }
         None => {
             with_mine(|m| m.slots.push(slot));
@@ -1759,6 +1750,7 @@ fn make_kept(view: View, key: u64) -> Result<Arc<Kept>, Got> {
             return Err(Got::Refused(view));
         }
     };
+    heap.show(slot, resource.as_ref());
     let placed = matches!(view, View::Placed(..));
     let buffer = range.is_some() && !matches!(&view, View::Placed(false, resource, _) if resource[0] != BUFFER);
     if null {
@@ -1792,6 +1784,8 @@ fn make_kept(view: View, key: u64) -> Result<Arc<Kept>, Got> {
         t.side.twin.is_none()
             && t.side.copy.as_ref().is_none_or(|c| Some(windows::core::Interface::as_raw(&c.texture)) == shows)
     });
+    let look = Look::of(&view, texture.as_ref(), shift);
+    heap.write_look(slot, look);
     let staged = Staged {
         slot,
         index: heap.base + slot,
@@ -1810,6 +1804,7 @@ fn make_kept(view: View, key: u64) -> Result<Arc<Kept>, Got> {
         resolved,
         _direct_lease: direct_lease,
         texture,
+        look,
         used: AtomicU64::new(0),
     }))
 }
@@ -1948,19 +1943,16 @@ impl Mine {
             crate::diag::null_views::clear();
             crate::diag::null_views::path(crate::diag::null_views::BUILT_FOR_LIST);
         }
-        let (made, direct_lease) = crate::memory::direct_slab::capture_view_lease(|| super::host::make(&view, cpu(heap, slot)));
+        let (made, direct_lease) = crate::memory::direct_slab::capture_view_lease(|| super::host::make(&view, heap.making(slot)));
         let Some((resource, shift)) = made else {
             self.slots.push(slot);
             count(N::Refused + refused_kind(&view));
             return Err(Got::Refused(view));
         };
         let direct_lease = direct_lease.filter(|_| resource.is_some());
-        super::host::write_shift(heap.shifts(), heap.base + slot, shift);
-        super::host::write_address(
-            heap.addresses(),
-            heap.base + slot,
-            super::host::view_address(&view),
-        );
+        heap.show(slot, resource.as_ref());
+        let look = Look::of(&view, None, shift);
+        heap.write_look(slot, look);
         #[cfg(feature = "diagnostics")]
         if let Some(resource) = &resource {
             crate::host::shown_after_let_go(resource, heap.base + slot, "a staged view");
@@ -1980,6 +1972,7 @@ impl Mine {
             range,
             stamp,
             resolved,
+            look,
             _direct_lease: direct_lease,
             #[cfg(feature = "diagnostics")]
             why: crate::diag::null_views::last_null_reason(),

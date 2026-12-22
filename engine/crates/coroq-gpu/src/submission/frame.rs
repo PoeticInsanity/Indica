@@ -234,6 +234,11 @@ fn stale_hold_ignored() -> bool {
 }
 
 #[cfg(test)]
+pub(crate) fn begun_for_test(frames: u64) {
+    FRAMES_BEGUN.fetch_add(frames, Ordering::Relaxed);
+}
+
+#[cfg(test)]
 fn held_to_vblanks(interval: Duration) -> Duration {
     held_by(interval, VBLANK_HOLD_NS.load(Ordering::Acquire))
 }

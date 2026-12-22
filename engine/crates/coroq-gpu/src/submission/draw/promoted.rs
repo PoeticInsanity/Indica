@@ -12,6 +12,7 @@ use crate::pipeline::host::Stage;
 use super::State;
 use super::roots::Arg;
 
+mod from_staged;
 mod roots;
 mod sources;
 mod stage_cache;
@@ -97,6 +98,7 @@ pub(super) struct Promoted {
     bundle_reads: BundleReads,
     bundle_views: BundleViews,
     bundle_slots: (usize, std::ops::Range<u32>),
+    run: crate::submission::descriptor::host::promoted::Run,
     written: super::readable::WrittenViews,
     static_epoch: StaticEpoch,
     static_set: [Vec<StaticEpoch>; 2],

@@ -10,8 +10,12 @@ use crate::diag::refresh_asks::{Ask, Who};
 use crate::host::HostList;
 use crate::pipeline::host::BundlePlan;
 use crate::submission::descriptor::View;
-use crate::submission::descriptor::host::promoted::{RAW_BUFFER, TYPED_BUFFER, UAV_SHAPE, view_shape};
+use crate::submission::descriptor::host::promoted::{Place, RAW_BUFFER, TYPED_BUFFER, UAV_SHAPE, view_shape};
+use crate::submission::descriptor::stage::{self, Taken};
+use crate::submission::tablefill::{self, N};
 
+#[cfg(feature = "diagnostics")]
+use super::super::memo::{Asker, resolved_check};
 use super::super::readable::{Readiness, readable, readable_again, still_ready};
 use super::super::{Root, State};
 use super::roots::ConstantSource;
@@ -611,15 +615,15 @@ struct Made {
     snapshot: bool,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Fit {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Fit {
     As,
     Array,
     RawOver,
     Other(u8),
 }
 
-fn fit(base_shape: u8, actual: u8, uav: bool, raw: bool) -> Fit {
+pub(super) fn fit(base_shape: u8, actual: u8, uav: bool, raw: bool) -> Fit {
     if actual == base_shape || actual == 0 {
         return Fit::As;
     }
@@ -630,6 +634,26 @@ fn fit(base_shape: u8, actual: u8, uav: bool, raw: bool) -> Fit {
         return Fit::RawOver;
     }
     Fit::Other(actual)
+}
+
+fn kept_copy(taken: &Taken) -> Option<(&std::sync::Arc<crate::memory::shadow::Shadow>, u64, u64)> {
+    let (kept, _stamp, _range) = taken.answer()?;
+    #[cfg(feature = "diagnostics")]
+    {
+        let now = crate::submission::descriptor::host::buffer_copy(taken.view());
+        resolved_check::compare(
+            Asker::TableView.words(),
+            "the staged view a bundle's raw view is made over",
+            kept.1,
+            kept.2,
+            _stamp,
+            Some(_range),
+            Some(kept),
+            now.as_ref().map(|(s, a, l)| (&**s, *a, *l)),
+        );
+    }
+    kept.0.used_again();
+    Some(kept)
 }
 
 impl State {
@@ -678,7 +702,7 @@ impl State {
         }
     }
 
-    fn record_shape(&mut self, r: &crate::submission::descriptor::Record, view: &View) -> u8 {
+    pub(super) fn record_shape(&mut self, r: &crate::submission::descriptor::Record, view: &View) -> u8 {
         if let Some(&shape) = self.promoted.shapes.get(&(r.i, r.generation)) {
             return shape;
         }
@@ -698,6 +722,7 @@ impl State {
         kind: ResourceType,
         steady_out: &mut bool,
     ) -> Option<(u32, u32)> {
+        tablefill::add(N::Singles, 1);
         self.table_view(list, ctx, compute, spec, kind, Target::Single, steady_out, &mut Made::default())
     }
 
@@ -766,6 +791,15 @@ impl State {
             }
             return self.promoted_null(ctx, into, encoded_shape, kind, PromotedNull::Missed, steady_out, made);
         }
+        if into == Target::Single
+            && ctx.staged_here
+            && stage::null_source(uav).is_some()
+            && self.promoted.placeholder_slots.is_empty()
+            && let Some(answer) = self.single_from_staged(list, ctx, &r, (encoded_shape, kind), steady_out)
+        {
+            tablefill::add(N::SingleStaged, 1);
+            return Some(answer);
+        }
         if crate::submission::descriptor::table_view_again()
             && let Some(answer) = self.table_view_seen(list, ctx, &r, encoded_shape, kind, into, raw)
         {
@@ -826,7 +860,7 @@ impl State {
             Target::Slot(slot) => slot,
             Target::Single => self.single_slot(ctx)?,
         };
-        let over = if fit == Fit::RawOver || raw_srv { self.raw_view_over(list, ctx, slot, &view, kind) } else { None };
+        let over = if fit == Fit::RawOver || raw_srv { self.raw_view_over(list, ctx, slot, &view, kind, None) } else { None };
         if over.is_some() && into == Target::Single {
             *steady_out = false;
         }
@@ -993,16 +1027,18 @@ impl State {
         (steady, missed)
     }
 
-    fn raw_view_over(
+    pub(super) fn raw_view_over(
         &mut self,
         list: &HostList,
         ctx: ViewCtx,
         slot: u32,
         view: &View,
         kind: ResourceType,
+        staged: Option<&Taken>,
     ) -> Option<(u32, Option<Readiness>)> {
         let uav = kind == ResourceType::Uav;
         if !uav
+            && !self.upload_blocks.is_empty()
             && let Some((address, len)) = crate::submission::descriptor::host::buffer_range(view)
             && len >= 4
             && address.is_multiple_of(4)
@@ -1016,7 +1052,14 @@ impl State {
                 return Some((bias as u32, Some(Readiness::Read)));
             }
         }
-        let (shadow, address, len) = crate::submission::descriptor::host::buffer_copy(view)?;
+        let found;
+        let (shadow, address, len) = match staged.and_then(kept_copy) {
+            Some(kept) => kept,
+            None => {
+                found = crate::submission::descriptor::host::buffer_copy(view)?;
+                (&*found.0, found.1, found.2)
+            }
+        };
         if len < 4 || !address.is_multiple_of(4) || crate::memory::shadow::in_null_page(address) {
             return None;
         }
@@ -1028,7 +1071,7 @@ impl State {
         let bias = offset & 15;
         let steady = if uav {
             self.raw_uav_at_list(ctx.host, slot, &shadow.buffer, shadow.direct_lease(), offset - bias, refresh_len + bias);
-            readable(list, kind, view, None)
+            readable(list, kind, view, staged)
         } else {
             if shadow.only_held() {
                 shadow.owned_use(list, address, refresh_len, Ask::sized(Who::TableSrv, refresh_len));
@@ -1233,26 +1276,55 @@ impl State {
         self.promoted.bundle_reads.clear();
         let count = u32::from(bundle.count);
         let first = self.bundle_run(ctx, count)?;
+        let staged = records.zip(stage::null_source(uav).filter(|_| ctx.staged_here));
+        if let Some((_, null)) = staged {
+            self.promoted.run.begin(count as usize, Place::copy(null, 0, 0));
+        }
         let mut filled = [0u64; 4];
         let mut shifts = 0;
         let mut made = Made::default();
         let mut steady = true;
-        for &(at, shift_idx, table_slot, entry, shape) in &bundle.entries {
+        let mut counts = [0u64; 3];
+        for (k, &(at, shift_idx, table_slot, entry, shape)) in bundle.entries.iter().enumerate() {
             if u32::from(at) >= count {
                 return None;
             }
-            let into = Target::Slot(first + u32::from(at));
-            let (_, bias) =
-                self.table_view(list, ctx, compute, (table_slot, entry, shape), kind, into, &mut steady, &mut made)?;
+            let slot = first + u32::from(at);
+            let shown = staged.and_then(|(records, _)| self.bundle_entry(list, ctx, &records[k], (shape, kind), slot));
+            let bias = match shown {
+                Some(entry) => {
+                    counts[usize::from(entry.place.is_none())] += 1;
+                    self.promoted.run.set(usize::from(at), entry.place);
+                    steady &= entry.steady.is_some() && !uav;
+                    self.promoted.bundle_reads.note(entry.steady);
+                    entry.bias
+                }
+                None => {
+                    counts[2] += 1;
+                    if staged.is_some() {
+                        self.promoted.run.set(usize::from(at), None);
+                    }
+                    let into = Target::Slot(slot);
+                    self.table_view(list, ctx, compute, (table_slot, entry, shape), kind, into, &mut steady, &mut made)?.1
+                }
+            };
             filled[usize::from(at) / 64] |= 1 << (at % 64);
             shifts |= shift_bits(shift_idx, bias);
         }
-        for k in 0..count {
-            if filled[k as usize / 64] & 1 << (k % 64) == 0 {
-                if uav {
-                    ctx.host.null_uav_of_shape(first + k, 2);
-                } else {
-                    ctx.host.null_srv_of_shape(first + k, 2);
+        tablefill::add(N::Bundles, 1);
+        for (n, by) in [N::BundleStaged, N::BundleRaw, N::BundleMade].into_iter().zip(counts) {
+            tablefill::add(n, by);
+        }
+        if staged.is_some() {
+            ctx.host.copy_run(first, &mut self.promoted.run);
+        } else {
+            for k in 0..count {
+                if filled[k as usize / 64] & 1 << (k % 64) == 0 {
+                    if uav {
+                        ctx.host.null_uav_of_shape(first + k, 2);
+                    } else {
+                        ctx.host.null_srv_of_shape(first + k, 2);
+                    }
                 }
             }
         }

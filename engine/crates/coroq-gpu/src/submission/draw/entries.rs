@@ -449,7 +449,7 @@ impl State {
                             }
                         }
                     }
-                    let texture = crate::submission::descriptor::host::is_texture_view(taken.view());
+                    let texture = taken.look().texture;
                     if memo_region.is_some() && self.staged_memo.enabled && n.is_some() && why == 0 {
                         self.staged_memo.insert(StagedMemo::key(&r), index, texture, 0, 0);
                     }
@@ -591,6 +591,42 @@ impl State {
                 Some(Entry::lasting(host.title_null(), Own::None))
             }
         }
+    }
+
+    pub(super) fn staged_readable(
+        &mut self,
+        list: &HostList,
+        kind: ResourceType,
+        #[cfg_attr(not(feature = "diagnostics"), allow(unused_variables))] record: &Record,
+        taken: &crate::submission::descriptor::stage::Taken,
+    ) -> Option<Readiness> {
+        let texture = taken.look().texture;
+        let n = crate::submission::descriptor::stage::numbered(taken.index()).filter(|_| kind == ResourceType::Srv);
+        if let Some(n) = n
+            && self.seen.named.test(n)
+            && let Some(lasts) = self.seen.ready(list, n, kind, texture)
+            && let Some(steady) = Readiness::again(lasts, taken)
+        {
+            #[cfg(feature = "diagnostics")]
+            self.verify_repeat(list, record, !texture);
+            return Some(steady);
+        }
+        if let (View::Shader(resource, _) | View::Unordered(resource, ..), Some(copy)) =
+            (taken.view(), taken.texture().and_then(|t| t.side.copy.as_ref()))
+        {
+            crate::textures::resource::shown_again(*resource as crate::device::object::This, copy);
+        }
+        crate::submission::tablefill::add(crate::submission::tablefill::N::StagedAsked, 1);
+        let steady = readable(list, kind, taken.view(), Some(taken));
+        if let Some(n) = n {
+            self.seen.named.set(n);
+            #[cfg(feature = "diagnostics")]
+            let steady = steady.filter(|_| taken.why() == 0);
+            if let Some(steady) = steady {
+                self.seen.record_readiness(list, n, steady);
+            }
+        }
+        steady
     }
 
     pub(super) fn named_ready(

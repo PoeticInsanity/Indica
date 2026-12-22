@@ -241,9 +241,16 @@ pub(crate) enum N {
     Reshaped,
     Quick,
     Touched,
+    Bundles,
+    BundleStaged,
+    BundleRaw,
+    BundleMade,
+    Singles,
+    SingleStaged,
+    StagedAsked,
 }
 
-const COUNTER_COUNT: usize = N::Touched as usize + 1;
+const COUNTER_COUNT: usize = N::StagedAsked as usize + 1;
 
 static GLOBAL_COUNTS: [AtomicU64; COUNTER_COUNT] = [const { AtomicU64::new(0) }; COUNTER_COUNT];
 
@@ -284,6 +291,11 @@ pub(crate) fn add(n: N, by: u64) {
     });
 }
 
+#[cfg(test)]
+pub(crate) fn counted_for_test(n: N) -> u64 {
+    GLOBAL_COUNTS[n as usize].load(Relaxed) + THREAD_COUNTS.with(|l| l.counts[n as usize].get())
+}
+
 fn per_frame_counts(seen: &Mutex<[u64; COUNTER_COUNT]>, frames: f64) -> [f64; COUNTER_COUNT] {
     let mut seen = seen.lock().unwrap_or_else(|e| e.into_inner());
     std::array::from_fn(|i| {
@@ -309,7 +321,7 @@ fn format_counts(v: &[f64; COUNTER_COUNT]) -> String {
          the host list had them: tables {:.0} and {:.0}, views {:.0} and {:.0}, blocks of constants {:.0} and {:.0}; \
          {:.1} lists built afresh for kept vectors of another length; {:.0} binds of a standing list read in place by \
          the quick path (COROQ_TABLES_FAST_PATH); {:.1} standing lists built again, their \
-         filled constants written since{}",
+         filled constants written since{}{}",
         at(N::Fills),
         at(N::BuiltTransient),
         at(N::BuiltPersistent),
@@ -339,7 +351,25 @@ fn format_counts(v: &[f64; COUNTER_COUNT]) -> String {
         at(N::Reshaped),
         at(N::Quick),
         at(N::Touched),
+        format_promoted(v),
         format_carry_check(v),
+    )
+}
+
+fn format_promoted(v: &[f64; COUNTER_COUNT]) -> String {
+    let at = |n: N| v[n as usize];
+    format!(
+        "; {:.0} bundles of promoted views made, {:.0} of their entries copied from the staged view every list shares, \
+         {:.0} raw over such a view's copy, {:.0} made by the list; {:.0} promoted views alone, {:.0} of them at their \
+         staged slot without the list's maps; {:.0} of these staged views asked to be readable, the others still were \
+         (COROQ_BUNDLE_FROM_STAGED)",
+        at(N::Bundles),
+        at(N::BundleStaged),
+        at(N::BundleRaw),
+        at(N::BundleMade),
+        at(N::Singles),
+        at(N::SingleStaged),
+        at(N::StagedAsked),
     )
 }
 

@@ -44,6 +44,8 @@ pub(crate) mod shading_rate;
 mod stale_slots;
 mod state;
 mod tables;
+#[cfg(test)]
+mod title_for_test;
 #[cfg(feature = "diagnostics")]
 mod unordered;
 mod water;
