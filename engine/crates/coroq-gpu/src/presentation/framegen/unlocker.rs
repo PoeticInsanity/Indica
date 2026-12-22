@@ -240,6 +240,15 @@ pub fn drives_no_display(adapters: &[([u8; 8], u32)], device: [u8; 8]) -> bool {
     own == Some(0) && adapters.iter().any(|&(luid, outputs)| luid != device && outputs > 0)
 }
 
+pub(crate) fn count_wired(adapters: &mut [([u8; 8], u32)], wired: &[[u8; 8]]) {
+    if !adapters.iter().any(|(luid, _)| wired.contains(luid)) {
+        return;
+    }
+    for (luid, outputs) in adapters {
+        *outputs = wired.iter().filter(|card| *card == luid).count() as u32;
+    }
+}
+
 static DISPLAY_ELSEWHERE: AtomicU8 = AtomicU8::new(0);
 
 pub(crate) fn set_display_elsewhere(elsewhere: bool) {
@@ -397,7 +406,26 @@ pub fn family_before_device() -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use super::{Route, RouteState};
+    use super::{Route, RouteState, count_wired, drives_no_display};
+
+    #[test]
+    fn a_hybrid_pcs_display_counts_on_the_card_it_is_wired_to() {
+        const FAST: [u8; 8] = [1, 0, 0, 0, 0, 0, 0, 0];
+        const SMALL: [u8; 8] = [2, 0, 0, 0, 0, 0, 0, 0];
+        const VIRTUAL: [u8; 8] = [3, 0, 0, 0, 0, 0, 0, 0];
+        let elsewhere = |outputs: [u32; 2], wired: &[[u8; 8]]| {
+            let mut adapters = [(FAST, outputs[0]), (SMALL, outputs[1])];
+            count_wired(&mut adapters, wired);
+            drives_no_display(&adapters, FAST)
+        };
+        assert!(elsewhere([1, 0], &[SMALL]));
+        assert!(elsewhere([0, 1], &[SMALL]));
+        assert!(!elsewhere([0, 2], &[SMALL, FAST]));
+        assert!(!elsewhere([1, 0], &[FAST]));
+        assert!(!elsewhere([1, 0], &[]));
+        assert!(!elsewhere([1, 0], &[VIRTUAL]));
+        assert!(elsewhere([0, 1], &[]));
+    }
 
     fn route(state: RouteState, reason_id: &'static str) -> Route {
         Route { state, reason_id, reason: String::new(), tier: "rtx30", sl_result: None, step: None }

@@ -1,12 +1,15 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use windows::Win32::Foundation::{HWND, LUID};
+use windows::Win32::Foundation::LUID;
 use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_12_0;
 use windows::Win32::Graphics::Direct3D12::{D3D12CreateDevice, ID3D12Device};
 use windows::Win32::Graphics::Dxgi::*;
-use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromWindow};
 use windows::core::Interface;
+
+pub(crate) mod screen;
+
+pub(crate) use screen::{display_elsewhere, display_line};
 
 fn describe(desc: &DXGI_ADAPTER_DESC1) -> String {
     let len = desc
@@ -300,61 +303,6 @@ fn pick() -> Option<LUID> {
             if is_default { ", Windows' default too" } else { ", NOT Windows' default: its primary display or this program's graphics preference names another" }
         );
         Some(desc.AdapterLuid)
-    }
-}
-
-pub(crate) fn display_elsewhere(hwnd: HWND, device: LUID) -> Option<bool> {
-    unsafe {
-        let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
-        let factory = CreateDXGIFactory2::<IDXGIFactory1>(DXGI_CREATE_FACTORY_FLAGS(0)).ok()?;
-        for i in 0.. {
-            let Ok(a) = factory.EnumAdapters1(i) else {
-                break;
-            };
-            for j in 0.. {
-                let Ok(o) = a.EnumOutputs(j) else { break };
-                let Ok(od) = o.GetDesc() else { continue };
-                if od.Monitor != monitor {
-                    continue;
-                }
-                return a.GetDesc1().ok().map(|d| !same(d.AdapterLuid, device));
-            }
-        }
-        None
-    }
-}
-
-pub(crate) fn display_line(hwnd: HWND, device: LUID) -> String {
-    unsafe {
-        let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
-        let Ok(factory) = CreateDXGIFactory2::<IDXGIFactory1>(DXGI_CREATE_FACTORY_FLAGS(0)) else {
-            return "the display's card not known (no DXGI factory)".to_owned();
-        };
-        for i in 0.. {
-            let Ok(a) = factory.EnumAdapters1(i) else {
-                break;
-            };
-            for j in 0.. {
-                let Ok(o) = a.EnumOutputs(j) else { break };
-                let Ok(od) = o.GetDesc() else { continue };
-                if od.Monitor != monitor {
-                    continue;
-                }
-                let Ok(d) = a.GetDesc1() else { break };
-                return if same(d.AdapterLuid, device) {
-                    format!(
-                        "the window's display is on the device's card ({})",
-                        describe(&d)
-                    )
-                } else {
-                    format!(
-                        "the window's display is on ANOTHER card, {}: Windows copies every picture there from the device's card (a display plugged into the processor's graphics, or a hybrid PC)",
-                        describe(&d)
-                    )
-                };
-            }
-        }
-        "the window's display found on no adapter's outputs".to_owned()
     }
 }
 

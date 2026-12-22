@@ -488,11 +488,15 @@ fn adapter(luid: Option<LUID>) -> Option<(String, [u8; 8])> {
         };
         let desc = adapter.GetDesc1().ok()?;
         let length = desc.Description.iter().position(|&c| c == 0).unwrap_or(desc.Description.len());
-        let mut luid = [0u8; 8];
-        luid[..4].copy_from_slice(&desc.AdapterLuid.LowPart.to_le_bytes());
-        luid[4..].copy_from_slice(&desc.AdapterLuid.HighPart.to_le_bytes());
-        Some((String::from_utf16_lossy(&desc.Description[..length]), luid))
+        Some((String::from_utf16_lossy(&desc.Description[..length]), luid_bytes(desc.AdapterLuid)))
     }
+}
+
+fn luid_bytes(luid: LUID) -> [u8; 8] {
+    let mut bytes = [0u8; 8];
+    bytes[..4].copy_from_slice(&luid.LowPart.to_le_bytes());
+    bytes[4..].copy_from_slice(&luid.HighPart.to_le_bytes());
+    bytes
 }
 
 fn outputs_by_adapter() -> Vec<([u8; 8], u32)> {
@@ -502,13 +506,12 @@ fn outputs_by_adapter() -> Vec<([u8; 8], u32)> {
         for i in 0.. {
             let Ok(adapter) = factory.EnumAdapters1(i) else { break };
             let Ok(desc) = adapter.GetDesc1() else { continue };
-            let mut luid = [0u8; 8];
-            luid[..4].copy_from_slice(&desc.AdapterLuid.LowPart.to_le_bytes());
-            luid[4..].copy_from_slice(&desc.AdapterLuid.HighPart.to_le_bytes());
             let outputs = (0..).take_while(|&j| adapter.EnumOutputs(j).is_ok()).count() as u32;
-            found.push((luid, outputs));
+            found.push((luid_bytes(desc.AdapterLuid), outputs));
         }
     }
+    let wired: Vec<[u8; 8]> = crate::host::adapter::screen::wired_cards().into_iter().map(luid_bytes).collect();
+    super::unlocker::count_wired(&mut found, &wired);
     found
 }
 

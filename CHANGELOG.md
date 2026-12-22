@@ -227,6 +227,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   nothing changes in play; the row in F10 still says "off" while that queue is not in use.
 - **Engine and performance:** With the game's own five recording threads (`COROQ_SUBRENDER_WORKERS=5`), Asynchronous
   compute set to "off" now turns that queue off, from the next start. It changed a value the game never reads.
+- **Engine and performance:** On a laptop with two graphics chips, the engine could take the screen for one of the card
+  that runs the game: Direct3D lists the screens on the card Windows picked for the program, not on the one they are
+  wired to. The pictures then came from a queue of the engine's own, which such laptops can refuse at the first one, and
+  DLSS frame generation could be restarted on a count that only holds when that card drives the screen. The engine now
+  asks Windows how the screens are wired, and the log says when the two answers differ (`COROQ_DISPLAY_PATHS=0`:
+  Direct3D's list alone, as before).
 - **Launcher:** A screen set below the refresh rate it prefers, such as a laptop's 144 Hz panel left at 60 Hz, is now said
   in the checks of this PC. The check was there, but it asked Windows for something else than that rate, so it never
   showed. The offer to fit a picture larger than the screen now goes by the screen's own size, even when Windows' desktop
