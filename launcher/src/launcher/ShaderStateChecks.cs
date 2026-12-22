@@ -153,10 +153,10 @@ internal sealed partial class Shell {
         said("finishing",shell.ShaderWord(state(ShaderPhase.Preparing,s => { s.Percent = null; s.Step = ShaderStep.Finishing; })),"Finishing");
         said("never 100% before the end",shell.ShaderPercent(state(ShaderPhase.Paused,s => s.Percent = 0.9999)),"99%");
         said("to prepare",shell.ShaderSub(state(ShaderPhase.ToPrepare,s => s.UntilPlay = ShaderTime.Of(240,360,false))),"Shaders first, 4 to 6 min");
-        said("two passes",shell.ShaderSub(state(ShaderPhase.Preparing,s => { s.Step = ShaderStep.Compiling; s.Pass = s.Passes = 2; s.Left = ShaderTime.Of(120,120,true); })),"Step 2 of 2, about 2 min left");
-        said("reading",shell.ShaderSub(state(ShaderPhase.Preparing,s => { s.Step = ShaderStep.Reading; s.Pass = 1; s.Passes = 2; })),"Step 1 of 2, reading");
-        said("then play",shell.ShaderSub(state(ShaderPhase.Preparing,s => { s.Step = ShaderStep.Compiling; s.ThenPlay = true; s.UntilPlay = ShaderTime.Of(240,240,true); })),"The game starts in about 4 min");
-        said("Complete at work",shell.ShaderSub(state(ShaderPhase.Preparing,s => { s.Step = ShaderStep.Compiling; s.EssentialReady = true; s.Left = ShaderTime.Of(360,360,true); })),"Complete in 6 min");
+        said("two passes",shell.ShaderSub(state(ShaderPhase.Preparing,s => { s.Step = ShaderStep.Compiling; s.Pass = s.Passes = 2; s.Left = ShaderTime.Of(120,120,true); })),"About 2 min left");
+        said("reading",shell.ShaderSub(state(ShaderPhase.Preparing,s => { s.Step = ShaderStep.Reading; s.Pass = 1; s.Passes = 2; })),"Reading");
+        said("then play",shell.ShaderSub(state(ShaderPhase.Preparing,s => { s.Step = ShaderStep.Compiling; s.ThenPlay = true; s.UntilPlay = ShaderTime.Of(240,240,true); })),"Starts in about 4 min");
+        said("Complete at work",shell.ShaderSub(state(ShaderPhase.Preparing,s => { s.Step = ShaderStep.Compiling; s.EssentialReady = true; s.Left = ShaderTime.Of(360,360,true); })),"");
         foreach (string code in Locale.Codes) {
             var other = new Shell(home,new Preferences { onboarded = true, language = code },true);
             foreach (ShaderPhase phase in Enum.GetValues(typeof(ShaderPhase)))
