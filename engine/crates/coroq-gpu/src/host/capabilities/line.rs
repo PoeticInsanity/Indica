@@ -15,6 +15,7 @@ pub(crate) struct Caps {
     pub(crate) share_under_mb: u64,
     pub(crate) share_asked: Option<bool>,
     pub(crate) share_setting: Option<bool>,
+    pub(crate) traces: bool,
     pub(crate) shader_model: u32,
     pub(crate) wave: Option<(u32, u32)>,
     pub(crate) native_16: bool,
@@ -46,7 +47,7 @@ fn dotted(n: u32, base: u32) -> String {
 }
 
 pub(crate) fn shares(c: &Caps, budget_mb: u64) -> bool {
-    c.share_asked.or(c.share_setting).unwrap_or(budget_mb < c.share_under_mb)
+    c.share_asked.or(c.share_setting).unwrap_or(c.traces && budget_mb < c.share_under_mb)
 }
 
 fn on_off(b: bool) -> &'static str {
@@ -68,6 +69,7 @@ pub(crate) fn line(c: &Caps) -> String {
                 (Some(_), None) => "COROQ_ALIAS_SHARE".to_owned(),
                 (Some(_), Some(set)) => format!("COROQ_ALIAS_SHARE, over the setting alias_share {}", on_off(set)),
                 (None, Some(set)) => format!("the setting alias_share {}", on_off(set)),
+                (None, None) if !c.traces => "alias_share auto: not shared without ray tracing".to_owned(),
                 (None, None) => format!("alias_share auto by budget: shared under {} MB", c.share_under_mb),
             };
             let _ = write!(
@@ -182,4 +184,25 @@ pub(crate) fn line(c: &Caps) -> String {
         yn(c.unaligned_block)
     );
     s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_card_that_traces_nothing_is_not_said_to_share_the_pool() {
+        let said = |traces, share_setting| {
+            line(&Caps { budget_mb: Some(5187), share_under_mb: 12288, traces, share_setting, ..Caps::default() })
+        };
+        for (traces, setting, pool) in [
+            (true, None, "SHARED (alias_share auto by budget: shared under 12288 MB)"),
+            (false, None, "one each (alias_share auto: not shared without ray tracing)"),
+            (false, Some(true), "SHARED (the setting alias_share on)"),
+            (true, Some(false), "one each (the setting alias_share off)"),
+        ] {
+            let said = said(traces, setting);
+            assert!(said.contains(&format!("alias pool host copies {pool}")), "{said}");
+        }
+    }
 }

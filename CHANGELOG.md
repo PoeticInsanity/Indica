@@ -91,6 +91,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   compute set to "off" now turns that queue off, from the next start. It changed a value the game never reads.
 - **Launcher:** For a Radeon RX 5000 without Resizable BAR, Settings › This PC said that the card does not support it. AMD's
   driver has supported it since version 21.9.1, of 2021. The page now says how to turn it on.
+- **Diagnostics:** The line on the graphics card, at the start of the log, said that the alias pool shares its memory on any
+  card under 12 GB. Without ray tracing it never does, as on a GeForce GTX or a Radeon RX 5700 XT: the line now says so.
 
 ## [1.3.1] - 2026-12-22
 
