@@ -22,7 +22,7 @@ internal sealed class Palette {
         if (Materials.Contrast) Contrast(Materials.Scheme);
         colors["Shade"] = colors["Veil"];
     }
-    static readonly string[] Grounds = {"Base","Rail","Surface","Glass","Raised","Panel","Deep","Field","Window","Page","Sheet","Pane","Work","Hollow","Thumb","ThumbTop","Scrim","GlassButton",
+    static readonly string[] Grounds = {"Base","Rail","Surface","Glass","Raised","Panel","Deep","Field","Window","Page","Sheet","Pane","Work","Hollow","Thumb","Scrim","GlassButton",
         "AccentSoft","TealSoft","AmberSoft","DangerSoft","OkSoft","InfoSoft","Shadow"};
     static readonly string[] Lit = {"Hover","NavOn","RowOn","RowHover","Selection","Track"};
     void Contrast(Color[] scheme) {
