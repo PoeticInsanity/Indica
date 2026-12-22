@@ -27,6 +27,19 @@ internal sealed partial class Shell {
         "game-handover","game-shaders-rest","game-shaders-partial","game-shaders-world","game-queued","game-repair","game-update","game-update-shaders","game-benchmark","game-stop","game-other","game-missing","game-copy","toast" };
     static readonly string[] LibraryStates = { "library","library-one","library-play-menu","library-queue","library-preparing","library-search" };
     const int DemoEssential = 6977, DemoEverything = 104329;
+    static readonly Dictionary<string,string> DesignNames = new Dictionary<string,string> {
+        { "setup-game-found","setup-game-added" }, { "setup-goal","setup-look" }, { "setup-shaders-discreet","setup-shaders" }, { "setup-shaders-running","setup-running" },
+        { "library-empty","empty-library" }, { "library-drop","drop" }, { "game-crash","crash-report" }, { "game-memory","ask-commit" }, { "game-remove","ask-remove" },
+        { "game-settings","game-settings-quick" }, { "game-settings-fold","game-settings-shadows" }, { "game-settings-row","game-settings-help" }, { "game-settings-changes","game-settings-changed" },
+        { "game-settings-running","game-settings-waiting" }, { "game-settings-search-empty","game-settings-search-none" }, { "game-settings-setups","game-settings-presets" },
+        { "game-settings-goal","game-settings-undo" }, { "game-settings-save-as","game-settings-save" },
+        { "game-performance","perf-runs" }, { "game-performance-all","perf-runs-end" }, { "game-performance-ticked","perf-runs-ticked" }, { "game-performance-empty","perf-empty" },
+        { "game-bench-run","perf-run" }, { "game-bench-run-more","perf-run-end" }, { "game-bench-run-failed","perf-crashed" }, { "game-bench-shot","perf-shot" }, { "game-bench-series","perf-series" },
+        { "game-bench-start","perf-start" }, { "game-bench-prep-gate","perf-gate" }, { "game-bench-live","perf-running" }, { "game-bench-waiting","perf-waiting" },
+        { "game-compare","perf-compare" }, { "game-compare-settings","perf-ask" }, { "game-compare-settings-results","perf-settings" }, { "game-compare-blind","perf-blind" }, { "game-compare-blind-reveal","perf-blind-chosen" },
+        { "game-sessions","perf-sessions" }, { "game-saves","details-saves" }, { "game-saves-restore","details-saves-restore" }, { "game-mods","mods-empty" }, { "game-mods-list","mods" },
+        { "settings","settings-general" }, { "updates","news" }, { "updates-available","news-waiting" }, { "updates-downloading","settings-updates-downloading" }, { "help-report","report-problem" } };
+    static string ShotNamed(string asked) { string own; return DesignNames.TryGetValue(asked,out own) ? own : asked; }
 
     void NoteFaults(string shot,string folder) {
         string asked = Environment.GetEnvironmentVariable("COROQ_CAPTURE_FAULTS");
@@ -89,7 +102,7 @@ internal sealed partial class Shell {
             case "game-shaders-world": g.prepared = 3734; g.prepMissing = 3243; g.prepAt = 1765224000; g.worldAt = 1765227600; break;
             case "game-queued": DemoOthers(1); DemoRun(prefs.library[1],true,41861,DemoEverything,266,262); warmQueue.Add(g); break;
             case "game-repair": demoProblem = T("engineAgilityMissing","D3D12Core.dll"); break;
-            case "game-update": case "game-update-shaders": feedReady = "1.3.1"; updateRebuilds = shot == "game-update-shaders"; break;
+            case "game-update": case "game-update-shaders": feedReady = DemoNext(); updateRebuilds = shot == "game-update-shaders"; break;
             case "game-benchmark": playing = true; playGame = g; playStarted = Demo.Clock.AddMinutes(-2); bench = new BenchRun(); benchSaid = T("benchRunOf","2","6"); break;
             case "game-other": DemoOthers(1); playing = true; playGame = prefs.library[1]; playStarted = Demo.Clock.AddMinutes(-12); break;
         }

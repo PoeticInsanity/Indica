@@ -56,17 +56,17 @@ internal static partial class Demo {
         return s;
     }
     internal static readonly string[] LogTail = {
-        "INFO  gpu · host: 60.8 fps, 16.4 ms/frame (2.0 ms preparing), 18377 draws/frame",
-        "INFO  gpu · host: 60.1 fps, 16.6 ms/frame (2.2 ms preparing), 18120 draws/frame",
-        "WARN  gpu · host: host view heap: 91% of the title's slots in use",
-        "ERROR gpu · device: device removed: the graphics card stopped answering (DXGI_ERROR_DEVICE_HUNG, 0x887A0006)",
-        "ERROR engine · run: the engine stops: the graphics device is lost",
-        "INFO  engine · run: crash report: %APPDATA%\\Coroq\\crash-20261128-101500.txt"
+        "2026-11-28T09:14:58.204Z  info   60.8 fps, 16.4 ms/frame (2.0 ms preparing), 18377 draws/frame",
+        "2026-11-28T09:14:59.207Z  info   60.1 fps, 16.6 ms/frame (2.2 ms preparing), 18120 draws/frame",
+        "2026-11-28T09:14:59.310Z  warn   host view heap: 91% of the title's slots in use",
+        "2026-11-28T09:15:00.006Z  error  device removed: the graphics card stopped answering (DXGI_ERROR_DEVICE_HUNG, 0x887A0006)",
+        "2026-11-28T09:15:00.011Z  error  the engine stops: the graphics device is lost",
+        "2026-11-28T09:15:00.064Z  info   crash report: %APPDATA%\\Coroq\\crash-20261128-101500.txt"
     };
     internal static readonly string[] UnsupportedTail = {
-        "INFO  engine · start-up: Windows 10 build 19042.746, NVIDIA GeForce RTX 3070 (8 GB), Agility SDK 620 requested",
-        "ERROR engine · start-up: unsupported: Windows 10 build 19042.746 is below 19042.789, the first update the engine runs on",
-        "INFO  engine · run: crash report: %APPDATA%\\Coroq\\crash-20261206-160500.txt"
+        "2026-12-06T15:04:59.880Z  info   Windows 10 build 19042.746, NVIDIA GeForce RTX 3070 (8 GB), Agility SDK 620 requested",
+        "2026-12-06T15:04:59.902Z  error  unsupported: Windows 10 build 19042.746 is below 19042.789, the first update the engine runs on",
+        "2026-12-06T15:05:00.015Z  info   crash report: %APPDATA%\\Coroq\\crash-20261206-160500.txt"
     };
     static GameEntry Game(string title,double hoursAgo,long minutes,string shaders,int pipelines,string console) {
         return new GameEntry { title = title, path = Folder(title) + @"\" + title.Replace(" ","") + ".exe",
@@ -403,7 +403,7 @@ internal sealed partial class Shell {
             "library-pagefile-room","details-pagefile-room"}).ToArray();
         var pageShots = PageShots();
         shots = shots.Concat(pageShots.Keys).Distinct().ToArray();
-        var only = (Environment.GetEnvironmentVariable("COROQ_CAPTURE_SHOTS") ?? "").Split(new[]{','},StringSplitOptions.RemoveEmptyEntries);
+        var only = (Environment.GetEnvironmentVariable("COROQ_CAPTURE_SHOTS") ?? "").Split(new[]{','},StringSplitOptions.RemoveEmptyEntries).Select(ShotNamed).ToArray();
         if (FolderPath.Enabled && only.Contains("folder-refusal")) shots = shots.Concat(new[]{"folder-refusal"}).ToArray();
         if (FolderConflict.Enabled && only.Contains("folder-conflict")) shots = shots.Concat(new[]{"folder-conflict"}).ToArray();
         shots = shots.Concat(WindowShots.Where(name => only.Contains(name))).ToArray();

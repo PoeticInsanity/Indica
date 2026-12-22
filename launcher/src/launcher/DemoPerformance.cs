@@ -196,10 +196,16 @@ internal sealed partial class Shell {
         return new List<PastSession> { one(2,74,false,"dlss","quality","2x"), one(27,12,true,"dlss","quality","2x"), one(28,2,false,"dlss","quality","2x"), one(50,131,false,"dlss","balanced","off"), one(98,45,false,"fsr","quality","off") };
     }
 
+    static readonly Dictionary<string,string[]> LiveWords = new Dictionary<string,string[]> {
+        { "en", new[]{ "textures", "ray tracing", "generation", "game render", "upscaling", "output", "screen", "driver {0}", "Video memory is almost full. Lower {0}." } },
+        { "fr", new[]{ "textures", "rayons", "génération", "rendu du jeu", "mise à l’échelle", "sortie", "écran", "pilote {0}", "La mémoire vidéo est presque pleine. Baissez {0}." } },
+        { "de", new[]{ "Texturen", "Raytracing", "Generierung", "Rendering", "Hochskalierung", "Ausgabe", "Bildschirm", "Treiber {0}", "Der Videospeicher ist fast voll. {0} senken." } },
+        { "ru", new[]{ "текстуры", "лучи", "генерация", "рендер игры", "масштабирование", "вывод", "экран", "драйвер {0}", "Видеопамять почти заполнена. Понизьте «{0}»." } } };
     LiveFeed DemoLive(bool warns,bool limited) {
         var feed = new LiveFeed();
         var random = new Random(5);
-        Func<string,string,string> say = (en,fr) => locale.Code == "fr" ? fr : en;
+        string[] said;
+        if (!LiveWords.TryGetValue(locale.Code,out said)) said = LiveWords["en"];
         long at = (long)(Demo.Clock.AddMinutes(-10) - new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc)).TotalMilliseconds, count = 0;
         double level = limited ? 16.6 : 23.2;
         for (int second = 0; second < 600; second++) {
@@ -211,14 +217,14 @@ internal sealed partial class Shell {
                 Limit = limited ? (double?)60 : null, Low1 = limited ? 58.8 : 32.3, Low01 = limited ? 57.1 : 23.9, Longest = limited ? 17.4 : 48.3, Hitches = limited ? 0 : 2, TargetMs = limited ? 1000 / 60.0 : 3000 / 144.0, FullMs = limited ? 1000 / 60.0 : 23.2,
                 CpuMs = limited ? 7.1 : 6.4, CpuLoad = 38, CpuBusiest = 71, GpuMs = limited ? 11.8 : 21.8, GpuLoad = limited ? 71 : 98, GpuTemp = 64, GpuClock = 2760, GpuPower = limited ? 214 : 288, VramUsed = warns ? 15360 : 11469, VramTotal = 16384,
                 VramLevel = warns ? "high" : null, RamUsed = 24678, RamTotal = 32768, RamOwn = 12083 };
-            if (warns) { f.Note = say("Video memory is almost full. Lower Texture detail.","La mémoire vidéo est presque pleine. Baissez Détail des textures."); f.NoteWarns = true; }
-            f.Uses.Add(new LiveFigures.Use { Name = say("textures","textures"), Mb = 4710 }); f.Uses.Add(new LiveFigures.Use { Name = say("ray tracing","rayons"), Mb = 1843 }); f.Uses.Add(new LiveFigures.Use { Name = say("generation","génération"), Mb = 921 });
+            if (warns) { f.Note = String.Format(said[8],M("ui.texture")); f.NoteWarns = true; }
+            f.Uses.Add(new LiveFigures.Use { Name = said[0], Mb = 4710 }); f.Uses.Add(new LiveFigures.Use { Name = said[1], Mb = 1843 }); f.Uses.Add(new LiveFigures.Use { Name = said[2], Mb = 921 });
             Action<string,string,string> step = (value,name,cost) => f.Path.Add(new LiveFigures.Step { Value = value, Name = name, Cost = cost });
-            step("1280 × 720",say("game render","rendu du jeu"),null); step("DLSS Performance",say("upscaling","mise à l’échelle"),null);
-            step(T("percent",75),"DLSS 5",say("3.4 ms","3,4 ms")); step("2560 × 1440",say("output","sortie"),null);
-            if (!limited) step("DLSS ×3",say("generation","génération"),say("2.6 ms","2,6 ms"));
-            step("144 Hz HDR10",say("screen","écran"),null);
-            f.Foot = new[]{ "Coroq " + Product.Version, "Series X", "Ryzen 7 9800X3D", "GeForce RTX 5080", say("driver 621.14","pilote 621.14"), "Windows 11 26300", "Reflex" };
+            step("1280 × 720",said[3],null); step("DLSS Performance",said[4],null);
+            step(T("percent",75),"DLSS 5",Tenth(3.4) + " ms"); step("2560 × 1440",said[5],null);
+            if (!limited) step("DLSS ×3",said[2],Tenth(2.6) + " ms");
+            step("144 Hz HDR10",said[6],null);
+            f.Foot = new[]{ "Coroq " + Product.Version, "Series X", "Ryzen 7 9800X3D", "GeForce RTX 5080", String.Format(said[7],"621.14"), "Windows 11 26300", "Reflex" };
             feed.Take(f);
         }
         return feed;

@@ -31,7 +31,7 @@ internal sealed partial class Shell {
         string which = shot.Substring(SettingShotPrefix.Length);
         if (drawn) { SettingDrawn(which); return; }
         current = prefs.library[0]; page = "details"; detailsTab = "settings";
-        settingFolds.Clear(); settingPicked = null; barGame = null; barBefore = null; bindAction = -1; bindNote = null; demoMouse = null; prefs.streamBudget = prefs.cardBudget = 0;
+        journalSession = null; settingFolds.Clear(); settingPicked = null; barGame = null; barBefore = null; bindAction = -1; bindNote = null; demoMouse = null; prefs.streamBudget = prefs.cardBudget = 0;
         settingPage = MenuMap.Pages.Any(p => p.Id == which) ? which : MenuMap.Quick;
         if (which == "amd") DemoCard("AMD Radeon RX 9070 XT",0x1002,16);
         if (which == "intel") DemoCard("Intel Arc B580",0x8086,12);
@@ -43,6 +43,7 @@ internal sealed partial class Shell {
         if (which == "custom") { demoGraphics.CrowdDensity = 60; demoGraphics.Sharpen = GraphicsSettings.Sharpens[4]; }
         if (which == "newer") demoGraphics = GraphicsSettings.FromText("{\"format\":\"coroq-graphics\",\"version\":99}");
         if (which == "warned") { hardware.gpus[0].budget = 11293L << 20; demoGraphics.VramLimit = 14336; }
+        if (which == "waiting") { GameState("game-running",current); launchedNext = NextLaunch.Of(CurrentGraphics(),OverlayText()); }
         var open = which == "open" ? "advanced_upscaling" : which == "shadows" ? "shadows" : which == "memory" ? "memory" : which == "keys" || which == "binding" ? "keys" : which == "steering" ? "steering" : null;
         if (open != null) OpenDemoFold(open);
     }
@@ -60,7 +61,6 @@ internal sealed partial class Shell {
             case "undo": PickPreset(current,PresetsFor(PcFor(CurrentGraphics())).First(p => p.Id == GraphicsPresets.Quality)); break;
             case "changed": ChangeShown("texture_detail",0); ChangeShown("ray_tracing_mode",0); OpenSettingPage("graphics"); break;
             case "waiting":
-                playing = true; playGame = current; launchedNext = NextLaunch.Of(CurrentGraphics(),OverlayText());
                 ChangeShown("ray_tracing_mode",0); ChangeShown("texture_detail",1); OpenSettingPage("graphics");
                 break;
             case "search": settingsSearch.Text = "sha"; break;
