@@ -65,6 +65,14 @@ pub(crate) fn missing(sheet: &Sheet, code: &[u8]) -> Option<String> {
     program::missing(&sheet.offer, code)
 }
 
+pub(crate) fn has_doubles(sheet: &Sheet) -> bool {
+    sheet.offer.features.has(Feature::Doubles)
+}
+
+pub(crate) fn that_are(like: impl Fn(&Sheet) -> bool) -> Vec<&'static Sheet> {
+    SHEETS.iter().filter(|sheet| like(sheet)).collect()
+}
+
 fn warp() -> (IDXGIAdapter1, ID3D12Device) {
     unsafe {
         let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("DXGI");

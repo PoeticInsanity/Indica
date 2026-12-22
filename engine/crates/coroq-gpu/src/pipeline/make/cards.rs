@@ -6,7 +6,7 @@ use std::io::{BufReader, Read};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use coroq_shader::HwStage;
-use coroq_shader::emit::{HostShader, key};
+use coroq_shader::emit::{HostShader, Vendor, key};
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_R8G8B8A8_UNORM;
 
@@ -14,9 +14,11 @@ use super::super::container_bytes::ContainerBytes;
 use super::super::containers::short_hash;
 use super::super::host::{GraphicsState, HostPipeline, Refusal, take_refusal};
 use super::super::shader_code::Slot;
-use super::super::{Shader, Translated, amd, shader_replace, translator, untranslated_error};
-use crate::host::card_as::tests::{is_the_child, missing, of_each_card};
+use super::super::{Shader, Translated, amd, amd_arch, intel, shader_replace, translator, untranslated_error};
+use crate::host::card_as::sheet;
+use crate::host::card_as::tests::{has_doubles, is_the_child, missing, of_each_card, that_are};
 use crate::host::vendor_profile;
+use crate::submission::descriptor::host::{title_end, view_heap_size};
 
 const PROGRAMS: &str = "COROQ_TEST_PROGRAMS";
 
@@ -155,19 +157,35 @@ fn a_card_refuses_the_pipelines_that_ask_for_what_it_lacks_and_makes_the_others(
 
 #[test]
 #[ignore = "translates the console programs of the file named by COROQ_TEST_PROGRAMS, one container after the other"]
-fn every_program_of_a_file_runs_on_the_card_asked_for_or_is_named() {
-    let sheet = crate::host::card_as::sheet().expect("COROQ_CARD_AS");
+fn every_program_of_a_file_runs_on_the_card_asked_for_and_its_like_or_is_named() {
+    let asked = sheet().expect("COROQ_CARD_AS");
     let file = File::open(std::env::var_os(PROGRAMS).expect("COROQ_TEST_PROGRAMS")).expect("the programs");
-    let [least, most] = sheet.offer.waves;
-    amd::set_wave_lanes(least, most);
-    crate::host::install_warp_or_say_why();
-    crate::host::made().expect("a card that starts");
-    shader_replace::open().expect("the replacements");
+    assert!(crate::host::without_device());
+    let traces = |rays: i32| rays >= D3D12_RAYTRACING_TIER_1_1.0;
+    let arch = |device| (asked.vendor == vendor_profile::AMD).then(|| amd_arch(device));
+    let cards = that_are(|card| {
+        (card.vendor, card.offer.waves, has_doubles(card)) == (asked.vendor, asked.offer.waves, has_doubles(asked))
+            && arch(card.device) == arch(asked.device)
+            && traces(card.offer.ray_tracing) == traces(asked.offer.ray_tracing)
+    });
+    let [least, most] = asked.offer.waves;
+    vendor_profile::settle((asked.vendor, asked.device));
     crate::raytracing::structures::queries();
     translator::set_host_max_wave(most);
-    translator::set_host_native_half(sheet.vendor == vendor_profile::AMD);
+    amd::set_wave_lanes(least, most);
+    translator::set_host_doubles(has_doubles(asked));
+    translator::set_host_vendor(Vendor::from_pci(asked.vendor));
+    amd::configure(asked.vendor, asked.device);
+    intel::configure(asked.vendor);
+    translator::set_host_native_half(asked.vendor == vendor_profile::AMD);
+    translator::set_host_queries(traces(asked.offer.ray_tracing));
+    let views = view_heap_size();
+    translator::set_view_heap_limit(views - 1);
+    translator::set_view_title_limit(title_end(views));
+    shader_replace::open().expect("the replacements");
     let file = Mutex::new(BufReader::new(file));
-    let counts = Mutex::new([0u64; 4]);
+    let counts = Mutex::new(vec![[0u64; 3]; cards.len()]);
+    let others = Mutex::new(0u64);
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get().div_ceil(2));
     let one = || loop {
         let Some(container) = next_container(&mut *file.lock().expect("the programs")) else { return };
@@ -177,28 +195,33 @@ fn every_program_of_a_file_runs_on_the_card_asked_for_or_is_named() {
             Some(HwStage::Ps) => "pixel",
             Some(HwStage::Cs) => "compute",
             _ => {
-                counts.lock().expect("counts")[3] += 1;
+                *others.lock().expect("the others") += 1;
                 continue;
             }
         };
         let shader = program(short_hash(blake3::hash(&container)), stage, &container, OnceLock::new());
-        let (count, why) = match shader.code(false, false) {
-            None => (2, untranslated_error(&shader.hash, "translation").unwrap_or_default()),
-            Some(code) => match missing(sheet, &code) {
-                Some(why) => (1, why),
-                None => (0, String::new()),
-            },
-        };
-        counts.lock().expect("counts")[count] += 1;
-        if count > 0 {
-            println!("{}\t{}\t{stage}\t{}\t{why}", sheet.word, shader.hash, ["", "refused", "untranslated"][count]);
+        let code = shader.code(false, false);
+        for (at, &card) in cards.iter().enumerate() {
+            let (count, why) = match &code {
+                None => (2, untranslated_error(&shader.hash, "translation").unwrap_or_default()),
+                Some(code) => match missing(card, code) {
+                    Some(why) => (1, why),
+                    None => (0, String::new()),
+                },
+            };
+            counts.lock().expect("counts")[at][count] += 1;
+            if count > 0 {
+                println!("{}\t{}\t{stage}\t{}\t{why}", card.word, shader.hash, ["", "refused", "untranslated"][count]);
+            }
         }
     };
     std::thread::scope(|scope| (0..threads).for_each(|_| drop(scope.spawn(one))));
-    let [run, refused, untranslated, others] = counts.into_inner().expect("counts");
-    println!(
-        "{}\ttotal\t{run} run, {refused} refused, {untranslated} do not translate, {others} of stages the layer has not",
-        sheet.word
-    );
-    assert_ne!(run, 0);
+    let others = others.into_inner().expect("the others");
+    for (card, [run, refused, untranslated]) in cards.iter().zip(counts.into_inner().expect("counts")) {
+        println!(
+            "{}\ttotal\t{run} run, {refused} refused, {untranslated} do not translate, {others} of stages the layer has not",
+            card.word
+        );
+        assert_ne!(run, 0);
+    }
 }
