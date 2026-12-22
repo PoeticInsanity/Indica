@@ -152,6 +152,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** What a draw binds to its root signature is recorded in one go, at the end of its binding,
   where each argument was recorded alone. The 17 arguments of a draw in a dense street take 0.29 µs of the processor
   instead of 0.73 (`COROQ_ROOT_ARGUMENTS_TOGETHER=0`).
+- **Engine and performance:** Where a raw view starts within its 16 bytes is written once, with the list of a table's
+  views, where every draw that read the list went through all of it to look for it (`COROQ_TABLE_SHIFTS_KEPT=0`).
 - **Memory and streaming:** On cards under 7 GB, the pictures the game draws in turn in the same memory share the card's
   memory page by page (64 KB), as on the console, instead of block by block. The game fills under 500 MB of pages with
   them, where blocks took 1.4 GB on a simulated 8 GB card. Blocks stay wherever pages would not take less, and on AMD

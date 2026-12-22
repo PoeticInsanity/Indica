@@ -13,6 +13,8 @@ use super::*;
 use crate::submission::descriptor::{self as title, stage};
 use crate::submission::tablefill::{CBV, SRV, UAV, counted_for_test, filled, persistent_tables};
 
+mod shifted;
+
 const ROOTS: u8 = 6;
 const KEPT: u32 = 3;
 
@@ -157,7 +159,7 @@ impl Side {
             let mut built = std::mem::replace(state.built_mut(false, at), lent);
             let source = (table, heap.index(table).expect("a table of the heap"), described);
             state.scratch.starved = false;
-            let stood = state.stand::<true>(list, host, heap, heap_key, true, source, now, reads, &mut built);
+            let stood = state.stand::<true>(list, host, heap, heap_key, true, source, now, reads, Some(true), &mut built);
             if std::mem::take(&mut state.scratch.starved) {
                 built.ask_again();
             }

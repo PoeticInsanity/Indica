@@ -328,6 +328,14 @@ pub(super) fn is_streamed(view: Option<&View>) -> bool {
 
 impl Title {
     pub(super) fn new(seed: u64, slots: u32, objects: usize) -> (Self, Objects) {
+        Self::with(seed, slots, objects, false)
+    }
+
+    pub(super) fn fed(seed: u64, slots: u32, objects: usize) -> (Self, Objects) {
+        Self::with(seed, slots, objects, true)
+    }
+
+    fn with(seed: u64, slots: u32, objects: usize, fed: bool) -> (Self, Objects) {
         let mut dice = Dice(seed | 1);
         let (heap, spare) = (view_heap(slots, true), view_heap(slots, false));
         let start = |heap: This| title::heap(heap).end() - u64::from(slots) * 32;
@@ -336,6 +344,13 @@ impl Title {
         assert_ne!(memory, 0);
         let heap_of_graphics = crate::memory::regions::GRAPHICS_HEAP;
         crate::memory::regions::reserved(memory as usize, GRAPHICS_BYTES, MEM_RESERVE, heap_of_graphics, PAGE_READWRITE, false);
+        if fed {
+            use crate::memory::shadow;
+            crate::memory::fed_heap::hooked();
+            crate::textures::views::title_pages::title_memory_view(memory as usize, MEMORY as usize, 1, 0);
+            shadow::register(memory as usize, memory, GRAPHICS_BYTES as u64);
+            assert!(shadow::find(memory, GRAPHICS_BYTES as u64).is_some_and(|copy| copy.fed()));
+        }
         let all = (0..objects)
             .map(|_| {
                 let desc = some_object(&mut dice);

@@ -4,12 +4,14 @@
 #[cfg(feature = "diagnostics")]
 use std::sync::atomic::Ordering;
 
+use coroq_shader::emit::HostShader;
 use coroq_shader::{ResourceType, RootType, UsedResource};
 use windows::Win32::Graphics::Direct3D12::D3D12_GPU_DESCRIPTOR_HANDLE;
 use windows::core::Interface;
 
 use crate::device::object::This;
 use crate::host::HostList;
+use crate::pipeline::host::TablePlan;
 use crate::submission::descriptor::View;
 use crate::submission::tablefill::Described;
 
@@ -30,6 +32,7 @@ mod pending;
 mod stage_words;
 mod standing;
 
+use packed_shifts::Shifts;
 use pending::Pending;
 pub(super) use stage_words::StageWords;
 use standing::Ground;
@@ -44,6 +47,7 @@ pub(super) struct Built {
     writes: u64,
     counts: Counts,
     count: u32,
+    shifts: Shifts,
     entries: Vec<u32>,
     owed: u32,
     owing: Vec<u64>,
@@ -205,6 +209,15 @@ impl Entry {
 }
 
 #[derive(Clone, Copy)]
+struct Program<'a> {
+    host: &'a HostShader,
+    tables: &'a [TablePlan],
+    direct_rows: bool,
+    #[cfg(feature = "diagnostics")]
+    translated: Option<&'a crate::pipeline::Translated>,
+}
+
+#[derive(Clone, Copy)]
 enum At {
     Slot(u8),
     Persistent(u32),
@@ -297,6 +310,23 @@ impl State {
         compute: bool,
         made: &mut Vec<(u8, u32)>,
     ) -> Option<D3D12_GPU_DESCRIPTOR_HANDLE> {
+        let program = Program {
+            host: &t.host,
+            tables: &plan.tables,
+            direct_rows: plan.direct_rows,
+            #[cfg(feature = "diagnostics")]
+            translated: Some(t),
+        };
+        self.program_lists(list, program, compute, made)
+    }
+
+    fn program_lists(
+        &mut self,
+        list: &HostList,
+        program: Program<'_>,
+        compute: bool,
+        made: &mut Vec<(u8, u32)>,
+    ) -> Option<D3D12_GPU_DESCRIPTOR_HANDLE> {
         #[cfg(feature = "diagnostics")]
         use crate::submission::descriptor::host::drawstat;
         #[cfg(feature = "diagnostics")]
@@ -307,12 +337,12 @@ impl State {
         let mut starts = std::mem::take(&mut self.scratch.starts);
         let mut selected = std::mem::take(&mut self.scratch.selected);
         self.scratch.direct.clear();
-        self.scratch.direct.resize(t.host.direct_cbvs.len(), 0);
+        self.scratch.direct.resize(program.host.direct_cbvs.len(), 0);
         self.scratch.direct_rows = 0;
         words.begin();
         starts.clear();
         let lists = (&mut words, &mut starts, &mut selected);
-        let handle = self.stage_lists(list, t, plan, compute, made, lists);
+        let handle = self.stage_lists(list, program, compute, made, lists);
         self.scratch.words = words;
         self.scratch.starts = starts;
         self.scratch.selected = selected;
@@ -327,8 +357,7 @@ impl State {
     fn stage_lists(
         &mut self,
         list: &HostList,
-        t: &crate::pipeline::Translated,
-        plan: &crate::pipeline::host::Plan,
+        program: Program<'_>,
         compute: bool,
         made: &mut Vec<(u8, u32)>,
         (private, starts, selected): (&mut StageWords, &mut Vec<Placed>, &mut Vec<u32>),
@@ -363,12 +392,14 @@ impl State {
         let scope = super::entries::staged_memo::StagedScope::now(heap_key, list.id(), self.live.serial());
         self.staged_memo.sync_in(scope, region);
         self.staged_memo.observe_move(now.moved);
-        if !t.host.half_views.is_empty() {
+        if !program.host.half_views.is_empty() {
             crate::textures::views::halves::add(crate::textures::views::halves::N::Binds, 1);
         }
         let quick = standing::quick_path();
         let retain = super::stand_enabled();
-        for table_plan in &plan.tables {
+        let packed = program.host.packed_shifts;
+        let packs = packed_shifts::kept().then_some(packed);
+        for table_plan in program.tables {
             let slot = table_plan.slot;
             let Some(&Root::Table(table)) = self.roots_ref(compute).get(usize::from(slot)) else {
                 continue;
@@ -437,11 +468,11 @@ impl State {
                 self.scratch.starved = false;
                 let stood = if pending::direct() {
                     self.stand::<true>(
-                        list, host, heap, heap_key, staged_here, source, now, reads, &mut built,
+                        list, host, heap, heap_key, staged_here, source, now, reads, packs, &mut built,
                     )
                 } else {
                     self.stand::<false>(
-                        list, host, heap, heap_key, staged_here, source, now, reads, &mut built,
+                        list, host, heap, heap_key, staged_here, source, now, reads, packs, &mut built,
                     )
                 };
                 if std::mem::take(&mut self.scratch.starved) {
@@ -461,21 +492,30 @@ impl State {
                     host,
                     (compute, at),
                     &table_plan.direct,
-                    plan.direct_rows,
+                    program.direct_rows,
                 );
             }
             let built = self.built_ref(compute, at);
-            let pack = t.host.packed_shifts && packed_shifts::any(host, &built.words);
+            #[cfg(feature = "diagnostics")]
+            if packs.is_some() && (built.shifts != Shifts::None) != packed_shifts::any(host, &built.words) {
+                once!(slot, shifts = ?built.shifts, "table lists: a list's slots are shifted other than when it was written");
+            }
+            let shifts = match packs {
+                Some(_) => built.shifts,
+                None if packed && packed_shifts::any(host, &built.words) => Shifts::Apart,
+                None => Shifts::None,
+            };
+            let apart = !shifts.suit(packed);
             #[cfg(feature = "diagnostics")]
             let checked = !table_plan.constant_reads.is_empty() || crate::diag::view_targets::any_stale_descriptor();
             #[cfg(not(feature = "diagnostics"))]
             let checked = false;
-            if retain && !checked && !pack && stage_words::plain(
+            if retain && !checked && !apart && stage_words::plain(
                 built, reach as usize, &table_plan.half_dwords,
                 table_plan.every_slot, &table_plan.slot_bits, reads,
             ) {
                 replacement_time.replacements(false, false, false);
-                if plan.tables.len() == 1
+                if program.tables.len() == 1
                     && let Some(&view) = self.list_views.get(&(heap_key, built.chunk))
                 {
                     made.push((slot, (built.offset * 8) as u32));
@@ -496,7 +536,7 @@ impl State {
             let viewed = slot_viewed(built, table_plan.every_slot, &table_plan.slot_bits, reads, !bytes_slots_skipped());
             let has_bytes = !viewed.is_empty();
             let mut reused = false;
-            if twins.is_empty() && viewed.is_empty() && reach as usize <= len && !pack {
+            if twins.is_empty() && viewed.is_empty() && reach as usize <= len && !apart {
                 starts.push(Placed { slot, source: Source::Table(at), len, chunk: built.chunk, offset: built.offset });
             } else {
                 if reach > built.count {
@@ -509,9 +549,15 @@ impl State {
                     );
                 }
                 let (start, hit) = private.append(
-                    built, reach as usize, host.title_null(), retain && twins.is_empty() && !has_bytes && !pack,
+                    built,
+                    reach as usize,
+                    host.title_null(),
+                    retain && twins.is_empty() && !has_bytes && shifts == Shifts::None,
                 );
                 reused = hit;
+                crate::submission::tablefill::add(crate::submission::tablefill::N::ShiftedApart, u64::from(apart));
+                let whole = packed && (packs.is_none() || shifts != Shifts::None);
+                let word_of = |word: u32| if packed && !whole { word | packed_shifts::packed(host, word) } else { word };
                 let words = &mut private.words;
                 let kinds: Vec<Option<ResourceType>> = twins
                     .iter()
@@ -526,7 +572,7 @@ impl State {
                     };
                     let word = self.twin_entry(list, host, heap_key, view, twin, kind)?;
                     if let Some(w) = words.get_mut(start + *k as usize) {
-                        *w = word;
+                        *w = word_of(word);
                     }
                 }
                 if table_plan.every_slot {
@@ -535,10 +581,10 @@ impl State {
                 for (k, kind) in viewed {
                     let word = self.view_entry(list, host, heap_key, table + u64::from(k) * 32, kind)?;
                     if let Some(w) = words.get_mut(start + k as usize) {
-                        *w = word;
+                        *w = word_of(word);
                     }
                 }
-                if t.host.packed_shifts {
+                if whole {
                     packed_shifts::pack(host, &mut words[start..]);
                 }
                 starts.push(Placed { slot, source: Source::Own(start), len: words.len() - start, chunk: 0, offset: 0 });
@@ -559,8 +605,10 @@ impl State {
                     if word.is_some_and(|w| w & coroq_shader::emit::CONSTANTS_IN_HEAP != 0)
                         && let Some(View::Constant(address, size)) = crate::submission::descriptor::view(table + k as u64 * 32)
                     {
-                        let place = (std::ptr::from_ref(t) as usize, slot, dword);
-                        crate::diag::heap_constants::record_constant_reads(place, address, size, end, computed, || program_of(self.pipeline, t));
+                        let place = (std::ptr::from_ref(program.host) as usize, slot, dword);
+                        crate::diag::heap_constants::record_constant_reads(place, address, size, end, computed, || {
+                            program.translated.map_or_else(String::new, |t| program_of(self.pipeline, t))
+                        });
                     }
                 }
             }
@@ -600,11 +648,14 @@ impl State {
             let mut at = 0;
             for p in starts.iter_mut().filter(|p| p.chunk != target) {
                 {
-                    let from: &[u32] = match p.source {
-                        Source::Table(table) => &self.built_ref(compute, table).words,
-                        Source::Own(start) => &words[start..start + p.len],
+                    let (from, shifts): (&[u32], Shifts) = match p.source {
+                        Source::Table(table) => {
+                            let built = self.built_ref(compute, table);
+                            (&built.words, built.shifts)
+                        }
+                        Source::Own(start) => (&words[start..start + p.len], Shifts::None),
                     };
-                    unsafe { std::ptr::copy_nonoverlapping(from.as_ptr(), to.add(at), p.len) };
+                    unsafe { packed_shifts::write(host, from, to.add(at), shifts) };
                 }
                 (p.chunk, p.offset) = (chunk, offset + at as u64 * 4);
                 if let Source::Table(table) = p.source {
@@ -623,7 +674,9 @@ impl State {
                     Source::Table(table) => &self.built_ref(compute, table).words,
                     Source::Own(start) => &words[start..start + p.len],
                 };
-                crate::diag::view_targets::check_slot_list(list_words, |slot| host.cpu(slot).ptr, || program_of(self.pipeline, t));
+                crate::diag::view_targets::check_slot_list(list_words, |slot| host.cpu(slot).ptr, || {
+                    program.translated.map_or_else(String::new, |t| program_of(self.pipeline, t))
+                });
             }
         }
         let view = match self.list_views.get(&(heap_key, target)) {
@@ -665,6 +718,7 @@ impl State {
         (table, first, described): (u64, u32, Described),
         now: Counts,
         reads: Reads<'_>,
+        packs: Option<bool>,
         built: &mut Built,
     ) -> Option<bool> {
         use crate::submission::tablefill::{self, N};
@@ -863,7 +917,7 @@ impl State {
                 counted.built(list.id(), described, from_before, carried);
                 built.owed = pending.finish(&built.entries);
                 if changed {
-                    (built.chunk, built.offset) = self.put(list, heap_key, host, &built.words)?;
+                    self.put_built(list, heap_key, host, packs, built)?;
                 }
                 (built.part, built.list, built.live, built.heap, built.writes) =
                     (self.part, list.id(), self.live.serial(), heap_key, writes);
@@ -922,12 +976,9 @@ impl State {
             }
             built.owed = pending.finish(&built.entries);
             built.fills.added(list, &self.scratch.fills);
-            if changed {
-                let Some(place) = self.put(list, heap_key, host, &built.words) else {
-                    built.made = false;
-                    return None;
-                };
-                (built.chunk, built.offset) = place;
+            if changed && self.put_built(list, heap_key, host, packs, built).is_none() {
+                built.made = false;
+                return None;
             }
             built.counts = now;
             return Some(false);
@@ -1054,6 +1105,21 @@ impl State {
         let (chunk, offset, to) = self.place(list, heap_key, host, words.len())?;
         unsafe { std::ptr::copy_nonoverlapping(words.as_ptr(), to, words.len()) };
         Some((chunk, offset))
+    }
+
+    fn put_built(
+        &mut self,
+        list: &HostList,
+        heap_key: usize,
+        host: &crate::submission::descriptor::host::HostHeap,
+        packs: Option<bool>,
+        built: &mut Built,
+    ) -> Option<()> {
+        let (chunk, offset, to) = self.place(list, heap_key, host, built.words.len())?;
+        built.shifts = packed_shifts::of(host, &built.entries, &built.words, packs);
+        unsafe { packed_shifts::write(host, &built.words, to, built.shifts) };
+        (built.chunk, built.offset) = (chunk, offset);
+        Some(())
     }
 }
 

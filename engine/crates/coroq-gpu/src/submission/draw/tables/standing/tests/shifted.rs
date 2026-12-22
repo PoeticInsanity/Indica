@@ -1,0 +1,368 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use std::collections::BTreeMap;
+
+use coroq_shader::emit::{BYTES_IN_HEAP, HostShader, SHIFT_PACK_SHIFT, TABLE_SLOT_MASK};
+use coroq_shader::resource::RootIndexedView;
+use windows::Win32::Graphics::Direct3D12::*;
+use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_R16G16B16A16_FLOAT;
+use windows::core::Interface;
+
+use super::super::super::packed_shifts::READ_AT_A_BIND;
+use super::*;
+
+#[derive(Clone, Copy, Debug)]
+struct Way {
+    read_at_a_bind: bool,
+}
+
+const NOW: Way = Way { read_at_a_bind: false };
+
+struct Stage {
+    host: HostShader,
+    tables: Vec<TablePlan>,
+}
+
+fn shader(packed_shifts: bool) -> HostShader {
+    HostShader {
+        stage: coroq_shader::HwStage::Ps,
+        dxil: Vec::new(),
+        user_data: Vec::new(),
+        samplers: Vec::new(),
+        static_samplers: Vec::new(),
+        root_cbvs: Vec::new(),
+        root_srvs: Vec::new(),
+        root_uavs: Vec::new(),
+        root_indexed_views: Vec::new(),
+        half_views: Vec::new(),
+        half_accesses: 0,
+        lds_meetings: [0; 2],
+        constant_reads: Vec::new(),
+        slot_views: Vec::new(),
+        direct_cbvs: Vec::new(),
+        promoted_cbvs: Vec::new(),
+        promoted_srvs: Vec::new(),
+        promoted_table_srvs: Vec::new(),
+        promoted_bundle: 0,
+        promoted_samplers: Vec::new(),
+        promoted_table_uavs: Vec::new(),
+        raw_uav_shift_base: 0,
+        packed_shifts,
+    }
+}
+
+fn read_table(slot: u8, named: Named) -> TablePlan {
+    TablePlan {
+        slot,
+        used: Vec::new(),
+        named: named.named,
+        named_bits: named.bits,
+        indexed: Vec::new(),
+        halves: named.picks,
+        half_dwords: Vec::new(),
+        slot_bits: Vec::new(),
+        every_slot: false,
+        #[cfg(feature = "diagnostics")]
+        constant_reads: Vec::new(),
+        direct: Vec::new(),
+    }
+}
+
+impl Stage {
+    fn some(dice: &mut Dice, tables: &Tables, bound: &[Bound]) -> Self {
+        let mut roots: Vec<u8> = (0..ROOTS).filter(|_| dice.one_in(3)).collect();
+        if roots.is_empty() {
+            roots.push(dice.below(ROOTS.into()) as u8);
+        }
+        let read = |root: u8, dice: &mut Dice| {
+            let mut named = Named::some(dice, tables.entries(bound[usize::from(root)]));
+            if dice.one_in(8) {
+                let past = named.named.len() + dice.below(30) as usize;
+                named.named.resize(past + 1, None);
+                named.named[past] = Some(ResourceType::Srv);
+                named.bits.resize((past + 1).div_ceil(64), 0);
+                named.bits[past / 64] |= 1 << (past % 64);
+            }
+            let mut plan = read_table(root, named);
+            if dice.one_in(3) {
+                let picks = std::mem::take(&mut plan.halves);
+                plan.indexed = picks.iter().map(|&k| picked(root, k)).collect();
+            } else if dice.one_in(2) {
+                plan.half_dwords = plan.halves.iter().map(|k| k * 8).collect();
+            }
+            if dice.one_in(4) {
+                plan.slot_bits = plan.named_bits.iter().map(|bits| bits & dice.roll()).collect();
+            }
+            plan.every_slot = dice.one_in(16);
+            plan
+        };
+        let tables = roots.into_iter().map(|root| read(root, dice)).collect();
+        Stage { host: shader(!dice.one_in(5)), tables }
+    }
+}
+
+fn picked(root: u8, entry: u32) -> RootIndexedView {
+    RootIndexedView { table_slot: root, constant_slot: ROOTS + 1, constant_dword: 0, byte_offset: entry * 32, shift: 0 }
+}
+
+type Seen = BTreeMap<(u8, u32), (Shown, u32)>;
+
+struct Read {
+    chunk: ID3D12Resource,
+    dword: u32,
+    words: Vec<u32>,
+}
+
+impl Read {
+    fn now(chunk: &ID3D12Resource, dword: u32, count: usize) -> Vec<u32> {
+        let mut memory = std::ptr::null_mut();
+        unsafe {
+            chunk.Map(0, None, Some(&mut memory)).expect("a chunk in reach");
+            let words = std::slice::from_raw_parts(memory.cast::<u32>().add(dword as usize), count).to_vec();
+            chunk.Unmap(0, None);
+            words
+        }
+    }
+
+    fn stands(&self) -> bool {
+        Self::now(&self.chunk, self.dword, self.words.len()) == self.words
+    }
+}
+
+impl Side {
+    fn lists(&mut self, stage: &Stage, way: Way) -> (u64, Vec<(u8, u32)>) {
+        STREAMED_ASKED_AGAIN.set(false);
+        READ_AT_A_BIND.set(way.read_at_a_bind);
+        let program = Program {
+            host: &stage.host,
+            tables: &stage.tables,
+            direct_rows: false,
+            #[cfg(feature = "diagnostics")]
+            translated: None,
+        };
+        let mut made = Vec::new();
+        let handle = self.state.program_lists(&self.list, program, false, &mut made).expect("the lists of a program");
+        (handle.ptr, made)
+    }
+
+    fn seen(&mut self, tables: &Tables, bound: &[Bound], stage: &Stage, lists: (u64, Vec<(u8, u32)>), given: &mut Vec<Read>) -> Seen {
+        let (title, (handle, made)) = (&tables.title, lists);
+        let host = title::heap(title.heap as This).host().expect("a view heap");
+        let mut views = self.state.list_views.iter();
+        let chunk = views.find(|&(_, &view)| host.gpu_handle(view).ptr == handle).expect("the view of a chunk").0.1;
+        let chunk = chunk as *mut std::ffi::c_void;
+        let chunk = unsafe { ID3D12Resource::from_raw_borrowed(&chunk) }.expect("a chunk").clone();
+        let mut seen = Seen::new();
+        for (slot, bit) in made {
+            let dword = bit / 32;
+            let plan = stage.tables.iter().find(|plan| plan.slot == slot).expect("a table of the program");
+            let described = self.state.table_slots[0][usize::from(slot)].described;
+            let at = if let Described::Persistent(i) = described { At::Persistent(i) } else { At::Slot(slot) };
+            let picked = plan.halves.iter().copied().chain(plan.indexed.iter().map(|index| index.byte_offset / 32));
+            let reach = picked.map(|k| k + 1).fold(plan.named.len() as u32, u32::max).max(self.state.built_ref(false, at).count);
+            let words = Read::now(&chunk, dword, reach as usize);
+            let first = bound[usize::from(slot)].first;
+            for (k, &word) in (0..).zip(&words) {
+                let (slot_word, packed) = match word & BYTES_IN_HEAP {
+                    0 => (word & TABLE_SLOT_MASK, word >> SHIFT_PACK_SHIFT),
+                    _ => (word, 0),
+                };
+                let copied = first + k < title.slots
+                    && word & BYTES_IN_HEAP == 0
+                    && matches!(title.view(first + k), Some(View::Constant(..)));
+                let shown = if copied { (None, 0) } else { self.shown(title, slot_word) };
+                seen.insert((slot, k), (shown, packed));
+            }
+            given.push(Read { chunk: chunk.clone(), dword, words });
+        }
+        seen
+    }
+}
+
+fn pair(tables: &Tables, dice: &mut Dice) -> Pair {
+    let mut pair = tables.pair(dice);
+    pair.sides.iter_mut().for_each(|side| side.asks_again = false);
+    pair
+}
+
+fn half_floats(title: &Title, objects: &mut Objects) {
+    let dice = &mut objects.dice;
+    for slot in (0..title.slots).filter(|_| dice.one_in(12)).collect::<Vec<_>>() {
+        let (object, desc) = dice.of(&objects.all);
+        if desc.Dimension == D3D12_RESOURCE_DIMENSION_BUFFER {
+            let mut view = buffer_srv(dice, BUFFER_BYTES);
+            view.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+            view.Anonymous.Buffer = D3D12_BUFFER_SRV { FirstElement: dice.below(64).into(), NumElements: 64, ..Default::default() };
+            title::create_srv(NOTHING, object as This, &words(&view), title.at(slot));
+        }
+    }
+}
+
+#[test]
+fn a_list_written_with_its_shifts_reads_as_one_whose_shifts_are_read_at_every_bind() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(
+            module_path!(),
+            "a_list_written_with_its_shifts_reads_as_one_whose_shifts_are_read_at_every_bind",
+            true,
+        );
+    }
+    let copied = programs_read_the_same([Way { read_at_a_bind: true }, NOW]);
+    assert!(copied[1] < copied[0]);
+}
+
+fn programs_read_the_same(ways: [Way; 2]) -> [u64; 2] {
+    on_warp();
+    let (title, mut objects) = Title::fed(0x9B05_688C_2B3E_6C1F, 96, 24);
+    half_floats(&title, &mut objects);
+    let mut dice = Dice(0x1F83_D9AB_FB41_BD6B);
+    let kept = keep_some_tables(&title, &mut dice);
+    let layouts = (0..8).map(|k| Layout::of(&title, &mut dice, 2 * (k % 4))).collect();
+    let tables = Tables { title, layouts, kept };
+    tables.settle();
+    let mut pairs = [0; 3].map(|_| pair(&tables, &mut dice));
+    let mut given = [const { [const { Vec::new() }; 2] }; 3];
+    let (mut binds, mut entries, mut shifted, mut written) = (0, 0, 0, 0);
+    let mut copied = [0; 2];
+    for step in 0..30_000 {
+        let what = format!("step {step}");
+        let k = dice.below(3) as usize;
+        match dice.below(100) {
+            0..=69 => {
+                let stage = Stage::some(&mut dice, &tables, &pairs[k].bound);
+                let first = dice.below(2) as usize;
+                let mut seen = [const { Seen::new() }; 2];
+                for way in [first, 1 - first] {
+                    let side = &mut pairs[k].sides[way];
+                    let before = [N::ShiftedApart, N::Shifted].map(counted_for_test);
+                    let lists = side.lists(&stage, ways[way]);
+                    copied[way] += counted_for_test(N::ShiftedApart) - before[0];
+                    written += counted_for_test(N::Shifted) - before[1];
+                    seen[way] = side.seen(&tables, &pairs[k].bound, &stage, lists, &mut given[k][way]);
+                }
+                let [before, now] = &seen;
+                assert_eq!(before.len(), now.len(), "{what}: the program is given other tables");
+                for (at, (shown, packed)) in before {
+                    assert_eq!((shown, packed), (&now[at].0, &now[at].1), "{what}: entry {} of table {} differs", at.1, at.0);
+                    let shift = shown.0.map_or(0, |(_, shift, _)| shift);
+                    let wanted = if stage.host.packed_shifts && shift < 16 { shift >> 2 } else { 0 };
+                    assert_eq!(*packed, wanted, "{what}: entry {} of table {} is given another shift", at.1, at.0);
+                    shifted += u64::from(*packed != 0);
+                }
+                binds += 1;
+                entries += before.len();
+            }
+            70..=74 => {
+                let root = dice.below(ROOTS.into()) as usize;
+                let same = pairs[k].bound[root].layout.is_some() && dice.one_in(2);
+                if !same {
+                    pairs[k].bound[root] = tables.table_for(&mut dice);
+                }
+                tables.fill(&mut pairs[k], true);
+            }
+            75..=80 => title.stream_some(&mut objects),
+            81..=83 => {
+                title.describe_some(&mut objects);
+                half_floats(&title, &mut objects);
+                tables.settle();
+                title.describe_placed_again();
+                pairs.iter_mut().for_each(|pair| tables.fill(pair, false));
+            }
+            84..=88 => pairs[k].sides.iter().for_each(|side| side.list.defer(|| {})),
+            89..=92 => {
+                let (object, desc) = dice.of(&objects.all);
+                if desc.Dimension != D3D12_RESOURCE_DIMENSION_BUFFER {
+                    let state = dice.of(&[0x4, 0x400, 0x800]);
+                    pairs[k].sides.iter().for_each(|side| crate::submission::list::uses(&side.list, object as This, state));
+                }
+            }
+            93..=95 => {
+                crate::submission::frame::begun_for_test(if dice.one_in(6) { 40 } else { 1 });
+                stage::sweep();
+            }
+            96 | 97 => title.tell_a_change(&mut objects),
+            _ => {
+                Tables::compare(&pairs[k], &what);
+                assert!(given[k].iter().flatten().all(Read::stands), "{what}: the words of a list changed after its bind");
+                given[k].iter_mut().for_each(Vec::clear);
+                pairs[k].sides.iter_mut().for_each(Side::end);
+                pairs[k] = pair(&tables, &mut dice);
+            }
+        }
+    }
+    pairs.iter().for_each(|pair| Tables::compare(pair, "the end"));
+    assert!(given.iter().flatten().flatten().all(Read::stands), "the words of a list changed after its bind");
+    println!(
+        "{binds} binds of a program's lists, {entries} entries compared as the program reads them, {shifted} of them shifted; \
+         {written} lists written with their shifts; {ways:?}: lists copied at a bind for a shift {copied:?}; {} host \
+         objects ended",
+        ledger::ended()
+    );
+    assert!(shifted > 1_000 && written > 100 && ledger::ended() > 0);
+    pairs.iter_mut().for_each(|pair| pair.sides.iter_mut().for_each(Side::end));
+    copied
+}
+
+#[test]
+#[ignore = "a measure, on the card's own driver"]
+fn what_a_bind_of_a_programs_lists_costs_each_way() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), "what_a_bind_of_a_programs_lists_costs_each_way", false);
+    }
+    const WAYS: [Way; 2] = [Way { read_at_a_bind: true }, NOW];
+    const STAGES: usize = 128;
+    const TABLES_EACH: usize = 3;
+    let (title, _objects) = Title::new(0x510E_527F_ADE6_82D1, 1024, 200);
+    let mut dice = Dice(0x5BE0_CD19_137E_2179);
+    let firsts: Vec<u32> = (0..STAGES as u32 * TABLES_EACH as u32).map(|_| dice.below(900)).collect();
+    let layouts: Vec<Layout> = firsts.iter().map(|&first| Layout::of(&title, &mut dice, first)).collect();
+    let stages: Vec<Stage> = (0..STAGES)
+        .map(|n| {
+            let tables = (0..TABLES_EACH).map(|k| read_table(k as u8, Named::some(&mut dice, &layouts[n * TABLES_EACH + k].entries)));
+            Stage { host: shader(true), tables: tables.collect() }
+        })
+        .collect();
+    let shifted = |n: usize, side: &mut Side| {
+        (0..TABLES_EACH as u8).filter(|&k| side.state.built_ref(false, At::Slot(k)).shifts != Shifts::None).count() * usize::from(n < STAGES)
+    };
+    let mut times = [const { [const { Vec::new() }; WAYS.len()] }; 2];
+    let mut with_shifts = 0;
+    for round in 0..600 {
+        for way in (0..WAYS.len()).map(|k| (k + round) % WAYS.len()) {
+            let mut side = Side::new(&title, false);
+            let (mut build, mut again) = (0, 0);
+            for (n, stage) in stages.iter().enumerate() {
+                for k in 0..TABLES_EACH {
+                    let at = n * TABLES_EACH + k;
+                    side.set_table(&title, k as u8, title.at(firsts[at]), Some(layouts[at].at));
+                }
+                let started = Instant::now();
+                std::hint::black_box(side.lists(stage, WAYS[way]));
+                let built = Instant::now();
+                std::hint::black_box(side.lists(stage, WAYS[way]));
+                std::hint::black_box(side.lists(stage, WAYS[way]));
+                again += built.elapsed().as_nanos() as u64 / 2;
+                build += (built - started).as_nanos() as u64;
+                if round == 0 && way == 1 {
+                    with_shifts += shifted(n, &mut side);
+                }
+            }
+            times[0][way].push(build as f64 / STAGES as f64);
+            times[1][way].push(again as f64 / STAGES as f64);
+            side.end();
+        }
+        crate::submission::frame::begun_for_test(1);
+    }
+    let [build, again] = times.map(|ways| {
+        ways.map(|mut times| {
+            times.sort_unstable_by(f64::total_cmp);
+            times[times.len() / 2]
+        })
+    });
+    println!(
+        "a stage that reads {TABLES_EACH} tables, {with_shifts} of {} with a shifted view: built and bound in {build:.0?} ns, \
+         bound again in {again:.0?} ns; as before, with the shifts written once",
+        STAGES * TABLES_EACH,
+    );
+}

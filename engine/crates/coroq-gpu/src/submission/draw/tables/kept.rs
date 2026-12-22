@@ -8,7 +8,7 @@ use crate::submission::tablefill;
 
 use super::super::State;
 use super::super::census::{self, C};
-use super::{Built, Counts, LASTS_SHIFT, Lasts, OWED, Own, Pending, TEXTURE, entry_kind};
+use super::{Built, Counts, LASTS_SHIFT, Lasts, OWED, Own, Pending, Shifts, TEXTURE, entry_kind};
 
 const LISTS_MOST: usize = 1 << 11;
 const ENTRIES_MOST: usize = 1 << 13;
@@ -51,6 +51,7 @@ struct Kept {
     n_bytes: u32,
     chunk: usize,
     offset: u64,
+    shifts: Shifts,
 }
 
 const NONE: u32 = u32::MAX;
@@ -144,6 +145,7 @@ impl KeptLists {
             n_bytes: built.bytes.len() as u32,
             chunk: built.chunk,
             offset: built.offset,
+            shifts: built.shifts,
         });
         self.words.extend_from_slice(&built.words);
         self.at.extend_from_slice(&built.at);
@@ -172,7 +174,7 @@ impl KeptLists {
             .extend(self.records[entries].iter().copied().map(Some));
         built.bytes.clear();
         built.bytes.extend_from_slice(&self.bytes[bytes]);
-        (built.chunk, built.offset) = (kept.chunk, kept.offset);
+        (built.chunk, built.offset, built.shifts) = (kept.chunk, kept.offset, kept.shifts);
         (built.layout, built.count) = (kept.layout, kept.count);
     }
 }
