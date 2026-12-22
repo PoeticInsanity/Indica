@@ -183,7 +183,8 @@ pub(crate) fn fresh_on() -> bool {
             if on {
                 "in heaps (the card: reusable heaps per producer, 4 MiB on every card, or fresh \
                  pieces of 16 MiB heaps with COROQ_COPY_SLAB_REUSE=0; COROQ_COPY_HEAP_MIB 4, 8 or 16 sizes the \
-                 card's heaps; the PC: fresh pieces of 16 MiB heaps; =0 commits each)"
+                 card's heaps; the PC: reusable heaps of 4 MiB, or fresh pieces of 16 MiB heaps with \
+                 COROQ_PC_COPY_REUSE=0; =0 commits each)"
             } else {
                 "each one committed (=0)"
             }
@@ -236,8 +237,9 @@ pub(crate) fn fresh_buffer(
     if !fresh_on() || len > FRESH_MOST {
         return None;
     }
-    if kind == Kind::Card && super::slabs::reuse_on() {
-        return slab_buffer(device, producer, pool, size, state, flags);
+    let reused = if kind == Kind::Card { super::slabs::reuse_on() } else { super::slabs::pc_reuse_on() };
+    if reused {
+        return slab_buffer(device, kind, producer, pool, size, state, flags);
     }
     let lock = || FRESH.lock().unwrap_or_else(|e| e.into_inner());
     let mut taken = fresh_cut(&mut lock()[slot], len);
@@ -434,33 +436,63 @@ fn slab_capacity() -> u64 {
     super::slabs::capacity(requested_heap_mib())
 }
 
+fn slab_heap(
+    device: &ID3D12Device,
+    kind: Kind,
+    slot: usize,
+    size: u64,
+    made_as: Make,
+) -> Option<std::sync::Arc<super::slabs::SlabHeap>> {
+    use super::slabs::SlabHeap;
+    if kind == Kind::Card {
+        let heap = heap_make(device, kind, slot, size, made_as, "a reusable heap of small card copies")?;
+        return Some(SlabHeap::new(heap, size));
+    }
+    let heap = heap_make(device, kind, slot, size, made_as, "a reusable heap of small copies in the PC's memory")?;
+    let mapped = SlabHeap::mapped(device, heap, size);
+    if mapped.is_none() {
+        crate::memory::host_pools::heap_of_pieces_gone(kind.place(), size);
+        static SAID: std::sync::Once = std::sync::Once::new();
+        SAID.call_once(|| {
+            tracing::warn!(size, "a reusable heap in the PC's memory could not be mapped: committed instead (said once)");
+        });
+    }
+    mapped
+}
+
 fn slab_buffer(
     device: &ID3D12Device,
+    kind: Kind,
     producer: super::slabs::Producer,
     pool: crate::memory::host_pools::Pool,
     size: u64,
     state: D3D12_RESOURCE_STATES,
     flags: D3D12_RESOURCE_FLAGS,
 ) -> Option<ID3D12Resource> {
-    use super::slabs::{SLABS, SlabHeap};
-    let slot = fresh_slot(Kind::Card)?;
-    if !super::slabs::owned_by(device) {
+    use super::slabs::{PC_CAPACITY, PC_SLABS, SLABS};
+    let slot = fresh_slot(kind)?;
+    let card = kind == Kind::Card;
+    let (slabs, capacity, ours) = if card {
+        (&SLABS, slab_capacity(), super::slabs::owned_by(device))
+    } else {
+        (&PC_SLABS, PC_CAPACITY, super::slabs::pc_owned_by(device))
+    };
+    if !ours {
         return None;
     }
     let len = size.max(1).next_multiple_of(STEP);
-    let taken = SLABS.allocate(
+    let taken = slabs.allocate(
         producer,
         len,
-        slab_capacity(),
-        |cap| !super::slabs::budget_gate_on() || crate::memory::card_budget::may_grow_optional(cap),
+        capacity,
+        |cap| !card || !super::slabs::budget_gate_on() || crate::memory::card_budget::may_grow_optional(cap),
         |cap| {
             if lock_fresh()[slot].creation.refused(std::time::Instant::now) {
                 return None;
             }
-            let [live, kept, _] = SLABS.stats();
-            let (size, made_as) = heap_plan(Kind::Card, slot, len, cap, [true, true], [kept, live])?;
-            let heap = heap_make(device, Kind::Card, slot, size, made_as, "a reusable heap of small card copies")?;
-            Some((SlabHeap::new(heap, size), size))
+            let [live, kept, _] = slabs.stats();
+            let (size, made_as) = heap_plan(kind, slot, len, cap, [true, true], [kept, live])?;
+            Some((slab_heap(device, kind, slot, size, made_as)?, size))
         },
     );
     let taken = taken?;
@@ -490,7 +522,7 @@ fn slab_buffer(
         methods: &METHODS,
         refs: AtomicU32::new(1),
         pool,
-        kind: Kind::Card,
+        kind,
         heap: 0,
         at,
         len: bytes,
@@ -598,7 +630,8 @@ pub(crate) fn fresh_line() {
         "small copies (COROQ_SMALL_COPY_HEAPS {}; the card full, whole heaps within {} MB {} \
          (COROQ_SMALL_COPY_HEAPS_FULL); under pressure, small heaps {}) since the last line: the card {}; the PC {}; {}{}{}",
         if fresh_on() {
-            "on (unset or =1): fresh pieces, device heaps sized by COROQ_COPY_HEAP_MIB, system heaps 16 MiB"
+            "on (unset or =1): fresh pieces, device heaps sized by COROQ_COPY_HEAP_MIB, system heaps 16 MiB, or the \
+             reusable heaps below"
         } else {
             "off (=0): each one committed"
         },
@@ -622,19 +655,26 @@ pub(crate) fn fresh_line() {
 }
 
 fn slab_line() -> String {
-    if !super::slabs::reuse_on() {
-        return String::new();
+    use super::slabs::{PC_SLABS, SLABS, pc_reuse_on, released_since, reuse_on};
+    let mut line = String::new();
+    for (on, name, slabs, kind) in
+        [(reuse_on(), "", &SLABS, Kind::Card), (pc_reuse_on(), "in the PC's memory, ", &PC_SLABS, Kind::Shared)]
+    {
+        if !on {
+            continue;
+        }
+        let [live, kept, reserved] = slabs.stats();
+        let [heaps, dirty, reused, cleared] = slabs.line_counts();
+        line += &format!(
+            "; {name}reusable heaps={heaps} live_mb={} kept_mb={} reserved_mb={} waiting_clear_kb={} reused={reused} \
+             cleared_kb={} released={}",
+            live >> 20,
+            kept >> 20,
+            reserved >> 20,
+            dirty >> 10,
+            cleared >> 10,
+            released_since(kind),
+        );
     }
-    let [live, kept, reserved] = super::slabs::SLABS.stats();
-    let [heaps, dirty, reused, cleared] = super::slabs::SLABS.line_counts();
-    format!(
-        "; reusable heaps={heaps} live_mb={} kept_mb={} reserved_mb={} waiting_clear_kb={} reused={reused} cleared_kb={} \
-         released={}",
-        live >> 20,
-        kept >> 20,
-        reserved >> 20,
-        dirty >> 10,
-        cleared >> 10,
-        super::slabs::released_since(),
-    )
+    line
 }

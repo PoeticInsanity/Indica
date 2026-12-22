@@ -25,7 +25,7 @@ fn buffer(bytes: u64) -> D3D12_RESOURCE_DESC {
     }
 }
 
-fn place(device: &ID3D12Device, heap: &ID3D12Heap, at: u64, width: u64) -> Option<ID3D12Resource> {
+pub(super) fn place(device: &ID3D12Device, heap: &ID3D12Heap, at: u64, width: u64) -> Option<ID3D12Resource> {
     let mut desc = buffer(width);
     desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
     let mut made = None;

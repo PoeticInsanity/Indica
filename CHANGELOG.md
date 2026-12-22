@@ -132,6 +132,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **AMD:** The engine picks its precautions with AMD's driver by the generation of the chip, which it knows by its number.
   The Radeon 840M and 860M, the chip of the second Steam Deck and those of the Ryzen 9000 were missing from the list, and
   ran without them. They now take those of their generation; each keeps its own switch.
+- **Engine and performance:** With ray tracing off, the pool of the small copies kept in the PC's memory never used a
+  place twice. Once full, it held 112 to 128 MB for 8 to 18 MB in use, and Windows made 30 to 100 buffers a second in its
+  stead, on the game's own threads. A place is now used again as soon as the card is done with it, and the pool holds
+  little more than what is in use (`COROQ_PC_COPY_REUSE=0`).
 
 ## [1.3.1] - 2026-12-22
 
