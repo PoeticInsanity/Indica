@@ -7,8 +7,9 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use windows::Win32::Graphics::Direct3D12::*;
 
+use crate::memory::ask_again::{self, Of, Refusal};
 use crate::submission::descriptor::View;
-use crate::textures::events::{Hosted, Shape};
+use crate::textures::events::{Hosted, Maker, Shape};
 use crate::textures::volume;
 
 mod kept_limit;
@@ -18,6 +19,9 @@ pub use late::{init_stream_diagnostics, stream_diagnostics_enabled};
 #[path = "mips/timing.rs"]
 pub(crate) mod timing;
 
+mod again;
+pub use again::ReadAgain;
+use again::{Parked, Want};
 mod apart;
 pub(in crate::textures) mod evacuation;
 pub(crate) mod grace;
@@ -98,10 +102,23 @@ struct Change {
     shape: Option<Arc<Shape>>,
     hosted: Option<Arc<Hosted>>,
     open: u32,
+    parked: u32,
+    given_up: bool,
     issued: bool,
     done: PieceMasks,
     name: Option<Name>,
     found: bool,
+}
+
+impl Change {
+    fn waited_for(&self) -> bool {
+        self.open > self.parked
+    }
+
+    fn give_up(&mut self) {
+        self.given_up = true;
+        self.open -= std::mem::take(&mut self.parked);
+    }
 }
 
 type PieceMasks = smallvec::SmallVec<[u16; 4]>;
@@ -144,13 +161,55 @@ struct Buffer {
     memory: Arc<Memory>,
     landed: BTreeMap<usize, usize>,
     covered: usize,
-    failed: bool,
+    worst: Outcome,
+    again: Option<Vec<(usize, ReadAgain)>>,
+    parked: Option<Refusal>,
+}
+
+impl Buffer {
+    fn new(handle: u64, change: Option<u64>, offset: u64, memory: Arc<Memory>, parked: Option<Refusal>) -> Self {
+        Self {
+            handle,
+            change,
+            offset,
+            memory,
+            landed: BTreeMap::new(),
+            covered: 0,
+            worst: Outcome::Read,
+            again: ask_again::on().then(Vec::new),
+            parked,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Outcome {
+    Read,
+    Short,
+    Lost,
+}
+
+impl Outcome {
+    fn of(read: Result<(), i32>) -> Self {
+        match read {
+            Ok(()) => Self::Read,
+            Err(code) if ask_again::short_code(windows::core::HRESULT(code)) => Self::Short,
+            Err(_) => Self::Lost,
+        }
+    }
 }
 
 struct Memory {
     at: *mut u8,
     len: usize,
-    cap: usize,
+    of: Block,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Block {
+    Boxed,
+    Spare(usize),
+    Reserved,
 }
 
 unsafe impl Send for Memory {}
@@ -167,6 +226,9 @@ impl Memory {
     }
 
     fn asked(len: usize) -> Option<Arc<Memory>> {
+        if ask_again::on() {
+            return Memory::tried(len).or_else(|| Memory::reserved(len));
+        }
         if spare::on() {
             return Memory::spare(len, Some(READ_MOST));
         }
@@ -178,13 +240,27 @@ impl Memory {
             return None;
         }
         let at = spare::take(len, READ_BUFFER, most)?;
-        Some(Arc::new(Memory { at, len, cap: spare::capacity(len) }))
+        Some(Arc::new(Memory { at, len, of: Block::Spare(spare::capacity(len)) }))
+    }
+
+    fn tried(len: usize) -> Option<Arc<Memory>> {
+        if !spare::on() {
+            return crate::memory::commit::zeroed_within(len, READ_BUFFER, std::time::Duration::ZERO).map(Memory::of);
+        }
+        let at = spare::take_once(len)?;
+        Some(Arc::new(Memory { at, len, of: Block::Spare(spare::capacity(len)) }))
+    }
+
+    fn reserved(len: usize) -> Option<Arc<Memory>> {
+        use windows_sys::Win32::System::Memory::{MEM_RESERVE, PAGE_NOACCESS, VirtualAlloc};
+        let at = unsafe { VirtualAlloc(std::ptr::null(), len, MEM_RESERVE, PAGE_NOACCESS) }.cast::<u8>();
+        (!at.is_null()).then(|| Arc::new(Memory { at, len, of: Block::Reserved }))
     }
 
     fn of(bytes: Vec<u8>) -> Arc<Memory> {
         let len = bytes.len();
         let at = Box::into_raw(bytes.into_boxed_slice()).cast::<u8>();
-        Arc::new(Memory { at, len, cap: 0 })
+        Arc::new(Memory { at, len, of: Block::Boxed })
     }
 
     unsafe fn bytes(&self) -> &[u8] {
@@ -194,11 +270,14 @@ impl Memory {
 
 impl Drop for Memory {
     fn drop(&mut self) {
-        if self.cap != 0 {
-            spare::give(self.at, self.cap);
-            return;
+        use windows_sys::Win32::System::Memory::{MEM_RELEASE, VirtualFree};
+        match self.of {
+            Block::Boxed => drop(unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(self.at, self.len)) }),
+            Block::Spare(cap) => spare::give(self.at, cap),
+            Block::Reserved => {
+                unsafe { VirtualFree(self.at.cast(), 0, MEM_RELEASE) };
+            }
         }
-        drop(unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(self.at, self.len)) });
     }
 }
 
@@ -207,6 +286,12 @@ pub struct Hold {
     from: usize,
     len: usize,
     read: late::Read,
+}
+
+impl Hold {
+    pub fn has_no_memory(&self) -> bool {
+        self.memory.of == Block::Reserved
+    }
 }
 
 struct Slot {
@@ -221,6 +306,13 @@ struct Mips {
     free: VecDeque<u32>,
     buffers: BTreeMap<usize, Buffer>,
     store: Store,
+}
+
+impl Mips {
+    fn expect(&mut self, buffer: Buffer) {
+        self.buffers.insert(buffer.memory.at as usize, buffer);
+        BUFFERS.fetch_add(1, Relaxed);
+    }
 }
 
 static MIPS: RwLock<Option<Mips>> = RwLock::new(None);
@@ -526,6 +618,8 @@ fn open_change(store: &mut Store, r: &mut Record, first: u32, new: (u32, u32)) {
         shape,
         hosted,
         open: 0,
+        parked: 0,
+        given_up: false,
         issued: false,
         done: PieceMasks::new(),
         name,
@@ -625,6 +719,9 @@ pub fn set_levels(handle: u64, first: u32) {
         let texinfo = r.range.texinfo;
         let content = r.range.content.map(|c| (c.path, c.index));
         add(if first < before { GROWN } else { SHRUNK }, 1);
+        if r.shown.as_ref().is_some_and(|shown| first >= shown.0) {
+            r.changes.iter_mut().for_each(Change::give_up);
+        }
         open_change(&mut m.store, r, first, (first, before.max(first)));
         timing::requested(handle, change, texinfo, content, first);
         late::requested(handle, r);
@@ -712,11 +809,7 @@ pub fn read_into(handle: u64, offset: u64, len: u64) -> Option<*mut u8> {
         };
         let memory = asked.unwrap_or_else(|| Memory::made(len as usize));
         let at = memory.at;
-        m.buffers.insert(
-            at as usize,
-            Buffer { handle, change, offset, memory, landed: BTreeMap::new(), covered: 0, failed: false },
-        );
-        BUFFERS.fetch_add(1, Relaxed);
+        m.expect(Buffer::new(handle, change, offset, memory, None));
         at
     }))
 }
@@ -742,7 +835,7 @@ pub fn issued(handle: u64) {
 
 pub fn reads_pending(handle: u64) -> bool {
     with_mips_read(|m| match mip_record_ref(m, handle) {
-        Ok(r) => r.changes.iter().any(|c| c.open > 0),
+        Ok(r) => r.changes.iter().any(Change::waited_for),
         Err(kind) => {
             premise(kind, || format!("reads_pending({handle:#x})"));
             false
@@ -753,7 +846,7 @@ pub fn reads_pending(handle: u64) -> bool {
 pub fn release(handle: u64) {
     with_mips(|m| {
         let pending = match mip_record(m, handle) {
-            Ok(r) => r.changes.iter().any(|c| c.open > 0),
+            Ok(r) => r.changes.iter().any(Change::waited_for),
             Err(kind) => return premise(kind, || format!("release({handle:#x})")),
         };
         if pending {
@@ -889,81 +982,124 @@ fn cover(landed: &mut BTreeMap<usize, usize>, from: usize, to: usize) -> (usize,
     (end - start - before, twice)
 }
 
-pub fn landed(into: Destination, ok: bool) {
-    let Destination::Buffer(hold) = into else { return };
+pub fn landed(into: Destination, read: Result<(), i32>, again: Option<ReadAgain>) -> bool {
+    let Destination::Buffer(hold) = into else { return false };
     if hold.len == 0 {
-        return;
+        return false;
     }
-    struct Work {
-        id: u64,
-        shape: Arc<Shape>,
-        hosted: Arc<Hosted>,
-        new: (u32, u32),
-        cpu: bool,
-        image: Image,
+    let outcome = Outcome::of(read);
+    let later = outcome == Outcome::Short && again.is_some() && ask_again::on();
+    let whole = with_mips(|m| land(m, &hold, outcome, again));
+    drop(hold);
+    match whole {
+        Some(Whole::Levels(b, levels)) => fill(b, levels),
+        Some(Whole::Short(b, change)) => park(b, change, true),
+        None => {}
     }
-    type Image = Option<(Option<coroq_formats::texture::Layout>, u32)>;
-    let complete = with_mips(|m| {
-        let start = hold.memory.at as usize;
-        let (from, len) = (hold.from, hold.len);
-        let Some(b) = m.buffers.get_mut(&start) else {
-            premise(OUTSIDE, || {
-                format!("a request of {len:#x} bytes at {from:#x} of a buffer at {start:#x} landed after all its bytes had")
-            });
-            return None;
-        };
-        let size = b.memory.len;
-        if from + len > size {
-            let handle = b.handle;
-            premise(OUTSIDE, || {
-                format!("a request of {len:#x} bytes at {from:#x} of handle {handle:#x}'s buffer of {size:#x} runs past it")
-            });
-            return None;
-        }
-        let (added, twice) = cover_read(&mut b.landed, b.covered, size, from, from + len);
-        b.covered += added;
-        b.failed |= !ok;
-        if twice {
-            let handle = b.handle;
-            premise(OUTSIDE, || {
-                format!(
-                    "a request of {len:#x} bytes at {from:#x} of handle {handle:#x}'s buffer of {size:#x} brings bytes \
-                     that had landed (requests that overlap): counted once"
-                )
-            });
-        }
-        if b.covered < size {
-            return None;
-        }
-        let b = m.buffers.remove(&start)?;
-        BUFFERS.fetch_sub(1, Relaxed);
+    later
+}
+
+enum Whole {
+    Levels(Buffer, Levels),
+    Short(Buffer, u64),
+}
+
+struct Levels {
+    change: u64,
+    shape: Arc<Shape>,
+    hosted: Arc<Hosted>,
+    new: (u32, u32),
+    cpu: bool,
+    image: Option<(Option<coroq_formats::texture::Layout>, u32)>,
+}
+
+fn land(m: &mut Mips, hold: &Hold, outcome: Outcome, again: Option<ReadAgain>) -> Option<Whole> {
+    let start = hold.memory.at as usize;
+    let (from, len) = (hold.from, hold.len);
+    let Some(b) = m.buffers.get_mut(&start) else {
+        premise(OUTSIDE, || {
+            format!("a request of {len:#x} bytes at {from:#x} of a buffer at {start:#x} landed after all its bytes had")
+        });
+        return None;
+    };
+    let size = b.memory.len;
+    if from + len > size {
         let handle = b.handle;
-        if b.failed {
-            premise(UNLANDED, || format!("a read into handle {handle:#x}'s buffer failed: its levels are not uploaded"));
-        }
-        let Ok(r) = record_in(&mut m.slots, handle) else { return None };
-        let id = b.change?;
-        if b.failed {
-            late::failed(handle, id);
-        }
-        let cpu = r.range.cpu_read;
-        let pos = r.changes.iter().position(|c| c.id == id)?;
-        let c = &r.changes[pos];
-        if let (Some(shape), Some(hosted), false) = (c.shape.clone(), c.hosted.clone(), b.failed) {
-            let image = (r.range.shifted && c.first > 0).then(|| (shifted_layout(&r.key, c.first), c.first));
-            let new = read_levels(r, c, &shape, b.offset, b.memory.len);
-            return Some((b, Work { id, shape, hosted, new, cpu, image }));
-        }
-        let c = &mut r.changes[pos];
-        c.open -= 1;
-        if c.open == 0 {
-            timing::read_end(handle, id);
-        }
-        advance(&mut m.store, handle, r);
-        None
-    });
-    let Some((b, Work { id, shape, hosted, new, cpu, image })) = complete else { return };
+        premise(OUTSIDE, || {
+            format!("a request of {len:#x} bytes at {from:#x} of handle {handle:#x}'s buffer of {size:#x} runs past it")
+        });
+        return None;
+    }
+    let (added, twice) = cover_read(&mut b.landed, b.covered, size, from, from + len);
+    b.covered += added;
+    b.worst = b.worst.max(outcome);
+    match (&mut b.again, again) {
+        (Some(reads), Some(read)) => reads.push((from, read)),
+        _ => b.again = None,
+    }
+    if twice {
+        let handle = b.handle;
+        premise(OUTSIDE, || {
+            format!(
+                "a request of {len:#x} bytes at {from:#x} of handle {handle:#x}'s buffer of {size:#x} brings bytes \
+                 that had landed (requests that overlap): counted once"
+            )
+        });
+    }
+    if b.covered < size {
+        return None;
+    }
+    let b = m.buffers.remove(&start)?;
+    BUFFERS.fetch_sub(1, Relaxed);
+    let (handle, parked) = (b.handle, b.parked.is_some());
+    let short = b.worst == Outcome::Short && b.again.is_some();
+    let lost = b.worst != Outcome::Read && !short;
+    if lost {
+        premise(UNLANDED, || format!("a read into handle {handle:#x}'s buffer failed: its levels are not uploaded"));
+    }
+    let Ok(r) = record_in(&mut m.slots, handle) else { return None };
+    let id = b.change?;
+    if lost {
+        late::failed(handle, id);
+    }
+    let cpu = r.range.cpu_read;
+    let pos = r.changes.iter().position(|c| c.id == id)?;
+    let c = &r.changes[pos];
+    if c.given_up && parked {
+        return None;
+    }
+    if short && !c.given_up {
+        return Some(Whole::Short(b, id));
+    }
+    if let (Some(shape), Some(hosted), Outcome::Read) = (c.shape.clone(), c.hosted.clone(), b.worst) {
+        let image = (r.range.shifted && c.first > 0).then(|| (shifted_layout(&r.key, c.first), c.first));
+        let new = read_levels(r, c, &shape, b.offset, b.memory.len);
+        return Some(Whole::Levels(b, Levels { change: id, shape, hosted, new, cpu, image }));
+    }
+    read_over(&mut m.store, handle, r, pos, parked);
+    None
+}
+
+fn read_over(store: &mut Store, handle: u64, r: &mut Record, pos: usize, parked: bool) {
+    let c = &mut r.changes[pos];
+    c.open -= 1;
+    c.parked -= u32::from(parked);
+    if c.open == 0 {
+        timing::read_end(handle, c.id);
+    }
+    advance(store, handle, r);
+}
+
+fn lacks_memory(hosted: &Hosted) -> bool {
+    if textures_ahead() { hosted.waits(Maker::Thread) } else { hosted.lacking() && !hosted.unmade() }
+}
+
+fn fill(b: Buffer, levels: Levels) {
+    let Levels { change: id, shape, hosted, new, cpu, image } = levels;
     let handle = b.handle;
+    if b.again.is_some() && lacks_memory(&hosted) {
+        return park(b, id, false);
+    }
     let image = match image {
         Some((Some(layout), first)) => Some((layout, first)),
         Some((None, first)) => {
@@ -979,6 +1115,10 @@ pub fn landed(into: Destination, ok: bool) {
     };
     let bytes = unsafe { b.memory.bytes() };
     let d = detile(&shape, &hosted, new, b.offset, bytes, Source::Read { cpu }, image.as_ref());
+    if d.short && b.again.is_some() {
+        drop(d);
+        return park(b, id, true);
+    }
     if d.misplaced {
         let (offset, size) = (b.offset, b.memory.len);
         premise(PLACE, || {
@@ -997,12 +1137,19 @@ pub fn landed(into: Destination, ok: bool) {
             )
         });
     }
-    drop(b);
+    let Buffer { memory, parked, .. } = b;
+    drop(memory);
     if (d.upload.is_some() || !d.gpu.is_empty()) && textures_ahead() {
         hosted.make_ahead();
     }
+    if let Some(refusal) = &parked {
+        refusal.met();
+    }
     with_mips(|m| {
         let Ok(r) = record_in(&mut m.slots, handle) else { return };
+        if parked.is_some() && !r.changes.iter().any(|c| c.id == id && !c.given_up) {
+            return;
+        }
         if let Some(upload) = d.upload {
             queue([upload]);
         }
@@ -1013,13 +1160,58 @@ pub fn landed(into: Destination, ok: bool) {
         if r.range.cpu_read && r.cpu_image.is_none() {
             r.cpu_image = cpu_image_of(r, &shape);
         }
-        let Some(c) = r.changes.iter_mut().find(|c| c.id == id) else { return };
-        record_pieces(c, new, volume::groups(shape.layout(), 0), d.done);
-        c.open -= 1;
-        if c.open == 0 {
-            timing::read_end(handle, id);
+        let Some(pos) = r.changes.iter().position(|c| c.id == id) else { return };
+        record_pieces(&mut r.changes[pos], new, volume::groups(shape.layout(), 0), d.done);
+        read_over(&mut m.store, handle, r, pos, parked.is_some());
+    });
+}
+
+fn park(b: Buffer, change: u64, refused: bool) {
+    let Buffer { handle, offset, memory, again, parked, .. } = b;
+    let Some(reads) = again else { return };
+    let len = memory.len;
+    drop(memory);
+    let held = parked.is_some();
+    let refusal = parked.unwrap_or(Refusal::none(Of::Contents));
+    if refused {
+        refusal.refused(true);
+    }
+    if held || with_mips(|m| set_apart(m, handle, change)) {
+        again::park(Parked { handle, want: Want::Levels { change, offset, len, reads }, refusal });
+    }
+}
+
+fn set_apart(m: &mut Mips, handle: u64, change: u64) -> bool {
+    let Mips { slots, store, .. } = m;
+    let Ok(r) = record_in(slots, handle) else { return false };
+    let Some(pos) = r.changes.iter().position(|c| c.id == change) else { return false };
+    if r.changes[pos].given_up {
+        read_over(store, handle, r, pos, false);
+        return false;
+    }
+    r.changes[pos].parked += 1;
+    stand_in(store, handle, r);
+    true
+}
+
+fn stand_in(store: &mut Store, handle: u64, r: &mut Record) {
+    let (None, Some(content), false) = (&r.shown, r.range.content, r.range.cpu_read) else { return };
+    let Some(name) = store.other_levels(content, &r.key) else { return };
+    let Some(shape) = crate::textures::events::handle_shape(&r.key, name.first) else { return };
+    let Some(hosted) = store.find(name, &r.key, r.range.texinfo) else { return };
+    exchange(handle, r, name.first, shape.clone(), hosted.clone(), Vec::new(), None);
+    r.shown = Some((name.first, shape, hosted));
+    (r.shown_name, r.shown_whole) = (Some(name), true);
+}
+
+fn never_read(p: &Parked) {
+    let Want::Levels { change, .. } = p.want else { return };
+    with_mips(|m| {
+        let Mips { slots, store, .. } = m;
+        let Ok(r) = record_in(slots, p.handle) else { return };
+        if let Some(pos) = r.changes.iter().position(|c| c.id == change && !c.given_up) {
+            read_over(store, p.handle, r, pos, true);
         }
-        advance(&mut m.store, handle, r);
     });
 }
 
@@ -1031,6 +1223,7 @@ struct Detiled {
     base: *const u8,
     done: Vec<(u32, u32)>,
     misplaced: bool,
+    short: bool,
     cpu: Vec<(u32, Vec<u8>)>,
 }
 
@@ -1234,6 +1427,7 @@ fn detile(
         base: std::ptr::null(),
         done: Vec::new(),
         misplaced: false,
+        short: false,
         cpu: Vec::new(),
     };
     let (layout, shift) = match image {
@@ -1345,6 +1539,7 @@ fn detile(
     let parts = cpu_parts;
     let Some((buffer, at, data)) = crate::textures::events::upload_memory(total) else {
         add(NO_UPLOAD, 1);
+        d.short = true;
         return d;
     };
     let mut copies = Vec::with_capacity(parts.len());
@@ -1519,7 +1714,7 @@ fn complete(store: &mut Store, handle: u64, r: &mut Record, c: Change) {
             )
         });
     }
-    if publication::keep(r.shown_whole, missing) {
+    if publication::keep(r.shown_whole, missing) || c.given_up && missing > 0 {
         return;
     }
     if c.new.0 == c.new.1 && r.shown.as_ref().is_some_and(|(first, ..)| *first == c.first) {
@@ -1683,6 +1878,12 @@ impl Store {
         let [seen, sample] = self.seen();
         STORE_SAMPLE.store(sample, Release);
         STORE_SEEN.store(seen, Release);
+    }
+
+    fn other_levels(&self, Content { path, index }: Content, key: &[u32; 14]) -> Option<Name> {
+        (0..16)
+            .map(|first| Name { path, index, first })
+            .find(|name| self.by_name.get(name).is_some_and(|s| s.key == *key && s.hosted.made().is_some()))
     }
 
     fn find(&mut self, name: Name, key: &[u32; 14], texinfo: usize) -> Option<Arc<Hosted>> {
@@ -2571,7 +2772,7 @@ pub fn hand_out_loaded(l: &Loaded) -> u64 {
         cpu_image: None,
         loaded: Some(Box::new(Loading { field: false, told: false, objects: 0, row_prefix, unsent: None, sent: false })),
     };
-    let mut ops = Vec::new();
+    let mut detiled = None;
     match (&shape, &hosted) {
         (Some(shape), Some(hosted)) if !bytes.is_empty() => {
             let mips = shape.layout().desc.mips;
@@ -2579,7 +2780,7 @@ pub fn hand_out_loaded(l: &Loaded) -> u64 {
             let layout = shape.layout();
             let expected: u32 = (0..mips).map(|level| volume::groups(layout, level)).sum();
             let missing = (expected as usize).saturating_sub(d.done.len());
-            if d.misplaced || missing > 0 {
+            if d.misplaced || missing > 0 && !(d.short && ask_again::on()) {
                 premise(PLACE, || {
                     format!(
                         "loaded texture {texture:#x}: {missing} of its (level, slice) pieces are not in its {:#x} bytes \
@@ -2588,14 +2789,8 @@ pub fn hand_out_loaded(l: &Loaded) -> u64 {
                     )
                 });
             }
-            if let Some(Op::Upload { buffer, copies, .. }) = &d.upload
-                && let Some(loading) = record.loaded.as_mut()
-            {
-                loading.unsent = Some(Unsent { _buffer: buffer.clone(), base: d.base, copies: copies.clone() });
-            }
-            ops.extend(d.upload);
-            ops.push(Op::Shows { handle: 0, change: None, hosted: hosted.clone() });
             record.shown = Some((0, shape.clone(), hosted.clone()));
+            detiled = Some(d);
         }
         _ => premise(PLACE, || {
             format!(
@@ -2604,27 +2799,57 @@ pub fn hand_out_loaded(l: &Loaded) -> u64 {
             )
         }),
     }
+    let short = detiled.as_ref().is_some_and(|d| d.short) && ask_again::on();
     let handle = with_mips(|m| {
         let handle = insert(m, record);
-        if handle == HANDLE {
-            return handle;
-        }
-        if let (Some(shape), Some(hosted)) = (&shape, &hosted)
-            && let Some(Op::Shows { handle: h, .. }) = ops.last_mut()
-        {
-            *h = handle;
-            ahead(hosted);
-            let mut queued = OPS.lock().unwrap_or_else(|e| e.into_inner());
-            crate::textures::events::handle_shows(handle, key, 0, shape.clone(), hosted.clone());
-            queued.loaded(handle, hosted);
-            queued.ops.extend(ops);
+        if !short && let Some(d) = detiled {
+            show_loaded(m, handle, d);
         }
         handle
     });
-    if handle != HANDLE {
+    if handle == HANDLE {
+        return handle;
+    }
+    if short {
+        let refusal = Refusal::none(Of::Contents);
+        refusal.refused(true);
+        again::park(Parked { handle, want: Want::Loaded { at: l.memory, len: l.size as usize }, refusal });
+    } else {
         NOTES.with(|n| n.borrow_mut().push((handle, l.memory, l.size as usize)));
     }
     handle
+}
+
+fn show_loaded(m: &mut Mips, handle: u64, d: Detiled) {
+    let Ok(r) = record(m, handle) else { return };
+    let (Some((_, shape, hosted)), Some(loading)) = (r.shown.clone(), r.loaded.as_mut()) else { return };
+    if let Some(Op::Upload { buffer, copies, .. }) = &d.upload {
+        loading.unsent = Some(Unsent { _buffer: buffer.clone(), base: d.base, copies: copies.clone() });
+    }
+    ahead(&hosted);
+    let mut queued = OPS.lock().unwrap_or_else(|e| e.into_inner());
+    crate::textures::events::handle_shows(handle, r.key, 0, shape, hosted.clone());
+    queued.loaded(handle, &hosted);
+    queued.ops.extend(d.upload);
+    queued.ops.push(Op::Shows { handle, change: None, hosted });
+}
+
+fn loaded_again(handle: u64, at: usize, len: usize, hosted: &Arc<Hosted>) -> bool {
+    let Some(memory) = Memory::tried(len) else { return false };
+    let read = crate::host::read_title(at as *const u8, unsafe { std::slice::from_raw_parts_mut(memory.at, len) });
+    let shape = with_mips_read(|m| record_ref(m, handle).ok().and_then(|r| r.shown.as_ref().map(|s| s.1.clone())));
+    let Some(shape) = shape else { return true };
+    if !read {
+        premise(PLACE, || format!("loaded handle {handle:#x}: its {len:#x} bytes could not be read again: not uploaded"));
+        return true;
+    }
+    let bytes = unsafe { memory.bytes() };
+    let d = detile(&shape, hosted, (0, shape.layout().desc.mips), 0, bytes, Source::Loaded, None);
+    if d.short {
+        return false;
+    }
+    with_mips(|m| show_loaded(m, handle, d));
+    true
 }
 
 fn shape_first() -> bool {
@@ -2671,6 +2896,8 @@ pub fn field_names(handle: u64, names: bool) {
         free(m, handle);
     });
 }
+
+const OBJECT_MOST: std::time::Duration = std::time::Duration::from_secs(2);
 
 pub(crate) enum AtHandle {
     Mip,
@@ -2730,7 +2957,7 @@ pub(crate) fn object_asked(handle: u64, words: &[u32; 14], layout: u32) -> AtHan
         Ok(hosted) => hosted,
         Err(answer) => return answer,
     };
-    match hosted.texture(crate::textures::events::Maker::Slot) {
+    match hosted.texture_within(Maker::Slot, OBJECT_MOST) {
         Some(texture) => {
             add(OBJECTS_MADE, 1);
             AtHandle::Loaded(texture.clone(), hosted.rest().0 as u32)

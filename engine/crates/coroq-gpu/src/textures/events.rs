@@ -735,6 +735,14 @@ impl Hosted {
         self.texture(by).is_none() && !self.unmade()
     }
 
+    pub(crate) fn texture_within(&self, by: Maker, most: std::time::Duration) -> Option<&ID3D12Resource> {
+        let began = std::time::Instant::now();
+        while self.waits(by) && began.elapsed() < most {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        self.texture(by)
+    }
+
     pub(crate) fn left(&self) -> bool {
         self.left.load(Relaxed)
     }

@@ -20,7 +20,7 @@ pub(crate) fn on() -> bool {
             on,
             first_ms = FIRST_MS,
             most_ms = MOST_MS,
-            "textures: one refused for want of memory {} (COROQ_TEXTURE_ASK_AGAIN)",
+            "textures: one refused for want of memory, or the reading of its levels, {} (COROQ_TEXTURE_ASK_AGAIN)",
             if on {
                 "is asked for again by itself once the commit has room, one at a time, after a wait that doubles at \
                  each refusal; what was shown before stays meanwhile"
@@ -69,10 +69,11 @@ impl Turns {
 pub(crate) enum Of {
     Title,
     Streamed,
+    Contents,
 }
 
-const KINDS: usize = 2;
-const NAMES: [&str; KINDS] = ["the title's own textures", "streamed textures"];
+const KINDS: usize = 3;
+const NAMES: [&str; KINDS] = ["the title's own textures", "streamed textures", "the contents of streamed textures"];
 
 const REFUSED: usize = 0;
 const ASKED: usize = 1;

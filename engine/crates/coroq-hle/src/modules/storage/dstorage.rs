@@ -1983,7 +1983,7 @@ fn remove_lane(id: u64) {
 
 fn land_unrun(dropped: Vec<Destination>) {
     for into in dropped {
-        coroq_gpu::textures::mips::landed(into, false);
+        coroq_gpu::textures::mips::landed(into, Err(E_FAIL), None);
     }
 }
 

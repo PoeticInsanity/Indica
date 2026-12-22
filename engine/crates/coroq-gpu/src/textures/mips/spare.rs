@@ -40,7 +40,7 @@ struct Classes {
 }
 
 struct Store {
-    kept: Mutex<Classes>,
+    classes: Mutex<Classes>,
     made: AtomicU64,
     taken: AtomicU64,
     kept_n: AtomicU64,
@@ -77,6 +77,10 @@ fn layout(cap: usize) -> Layout {
 
 pub(super) fn take(len: usize, what: &'static str, most: Option<Duration>) -> Option<*mut u8> {
     STORE.take(len, what, most)
+}
+
+pub(super) fn take_once(len: usize) -> Option<*mut u8> {
+    STORE.take_once(len)
 }
 
 pub(super) fn give(at: *mut u8, cap: usize) {
@@ -116,7 +120,7 @@ pub(super) fn report() {
 impl Store {
     const fn new(limit: usize) -> Self {
         Self {
-            kept: Mutex::new(Classes { free: [const { VecDeque::new() }; CLASSES], bytes: 0 }),
+            classes: Mutex::new(Classes { free: [const { VecDeque::new() }; CLASSES], bytes: 0 }),
             made: AtomicU64::new(0),
             taken: AtomicU64::new(0),
             kept_n: AtomicU64::new(0),
@@ -126,7 +130,7 @@ impl Store {
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Classes> {
-        self.kept.lock().unwrap_or_else(|e| e.into_inner())
+        self.classes.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     fn counts(&self) -> Counts {
@@ -139,17 +143,31 @@ impl Store {
         }
     }
 
-    fn take(&self, len: usize, what: &'static str, most: Option<Duration>) -> Option<*mut u8> {
-        let cap = capacity(len);
-        let kept = class(cap).and_then(|c| {
+    fn kept(&self, cap: usize) -> Option<*mut u8> {
+        let c = class(cap)?;
+        let at = {
             let mut k = self.lock();
             let at = k.free[c].pop_front()?;
             k.bytes -= cap;
+            at
+        };
+        self.taken.fetch_add(1, Relaxed);
+        Some(at as *mut u8)
+    }
+
+    fn take_once(&self, len: usize) -> Option<*mut u8> {
+        let cap = capacity(len);
+        self.kept(cap).or_else(|| {
+            let at = crate::memory::commit::block_once(layout(cap))?.as_ptr();
+            self.made.fetch_add(1, Relaxed);
             Some(at)
-        });
-        if let Some(at) = kept {
-            self.taken.fetch_add(1, Relaxed);
-            return Some(at as *mut u8);
+        })
+    }
+
+    fn take(&self, len: usize, what: &'static str, most: Option<Duration>) -> Option<*mut u8> {
+        let cap = capacity(len);
+        if let Some(at) = self.kept(cap) {
+            return Some(at);
         }
         let at = match most {
             Some(most) => crate::memory::commit::block_within(layout(cap), what, most)?.as_ptr(),

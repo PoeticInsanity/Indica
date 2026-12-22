@@ -321,9 +321,23 @@ pub(crate) fn block_within(
     if layout.size() == 0 {
         return None;
     }
-    asked_within(layout.size(), what, most, || {
-        std::ptr::NonNull::new(crate::out_of_memory::fallible(|| unsafe { std::alloc::alloc(layout) }))
+    asked_within(layout.size(), what, most, || heap_block(layout))
+}
+
+pub(crate) fn block_once(layout: std::alloc::Layout) -> Option<std::ptr::NonNull<u8>> {
+    if layout.size() == 0 {
+        return None;
+    }
+    heap_block(layout).or_else(|| {
+        short(Asker::Heap, layout.size() as u64, HEAP_WAIT);
+        let got = heap_block(layout);
+        asked_again(Asker::Heap, got.is_some());
+        got
     })
+}
+
+fn heap_block(layout: std::alloc::Layout) -> Option<std::ptr::NonNull<u8>> {
+    std::ptr::NonNull::new(crate::out_of_memory::fallible(|| unsafe { std::alloc::alloc(layout) }))
 }
 
 fn asked_within<T>(len: usize, what: &'static str, most: Duration, mut once: impl FnMut() -> Option<T>) -> Option<T> {
