@@ -208,6 +208,12 @@ internal static class Product {
         if (File.Exists(engine)) using (var bytes = File.OpenRead(engine)) receipt.patched_tree = Files.Hash(bytes);
         return receipt;
     }
+    internal static string CacheKeyIn(string folder) {
+        string file = Path.Combine(folder,"native","build.json");
+        if (!File.Exists(file)) return null;
+        var receipt = Files.Json.Deserialize<Receipt>(File.ReadAllText(file));
+        return receipt == null || String.IsNullOrEmpty(receipt.cache_digest) ? null : receipt.cache_digest;
+    }
     internal static bool PreloadAllowed { get { return Enabled("COROQ_PIPELINE_PRECOMPILE"); } }
     internal static string Arguments(Installation game, string console) {
         return "play --console " + (console == "series-s" ? "series-s" : "series-x") + " -- \"" + game.Image + "\"";

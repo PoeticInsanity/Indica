@@ -451,6 +451,7 @@
   "shadersFirstTime": "Prima gli shader, {0}",
   "shadersAgainFirst": "Prima vanno rifatti",
   "shadersAgainFirstTime": "Prima vanno rifatti, {0}",
+  "shadersAfterUpdate": "Coroq {0}, poi gli shader, {1}",
   "shadersPass": "Passaggio {0} di {1}",
   "shadersReading": "lettura",
   "shadersCounting": "conteggio",

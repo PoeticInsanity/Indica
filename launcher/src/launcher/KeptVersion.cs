@@ -201,10 +201,8 @@ internal static class KeptVersion {
         try {
             foreach (string folder in Folders(install)) {
                 if (!File.Exists(Path.Combine(folder,RecordName))) continue;
-                string build = Path.Combine(folder,FilesFolder,"native","build.json");
-                if (!File.Exists(build)) continue;
-                var receipt = Files.Json.Deserialize<Product.Receipt>(File.ReadAllText(build,Encoding.UTF8));
-                if (receipt != null && !String.IsNullOrEmpty(receipt.cache_digest)) keys.Add(receipt.cache_digest);
+                string key = Product.CacheKeyIn(Path.Combine(folder,FilesFolder));
+                if (key != null) keys.Add(key);
             }
         } catch (Exception e) { if (!(Expected(e) || e is InvalidOperationException)) throw; }
         return keys;

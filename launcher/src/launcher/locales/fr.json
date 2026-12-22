@@ -451,6 +451,7 @@
   "shadersFirstTime": "Shaders d’abord, {0}",
   "shadersAgainFirst": "Shaders à refaire d’abord",
   "shadersAgainFirstTime": "Shaders à refaire, {0}",
+  "shadersAfterUpdate": "Coroq {0}, puis les shaders, {1}",
   "shadersPass": "Étape {0} sur {1}",
   "shadersReading": "lecture",
   "shadersCounting": "comptage",

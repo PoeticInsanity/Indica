@@ -451,6 +451,7 @@
   "shadersFirstTime": "先准备着色器，{0}",
   "shadersAgainFirst": "先重建着色器",
   "shadersAgainFirstTime": "先重建着色器，{0}",
+  "shadersAfterUpdate": "Coroq {0}，然后准备着色器，{1}",
   "shadersPass": "第 {0} 步，共 {1} 步",
   "shadersReading": "读取",
   "shadersCounting": "统计",

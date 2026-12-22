@@ -451,6 +451,7 @@
   "shadersFirstTime": "Сначала шейдеры, {0}",
   "shadersAgainFirst": "Сначала пересборка",
   "shadersAgainFirstTime": "Сначала пересборка, {0}",
+  "shadersAfterUpdate": "Coroq {0}, затем шейдеры, {1}",
   "shadersPass": "Этап {0} из {1}",
   "shadersReading": "чтение",
   "shadersCounting": "подсчёт",

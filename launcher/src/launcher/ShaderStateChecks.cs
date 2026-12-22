@@ -178,6 +178,48 @@ internal sealed partial class Shell {
         Console.WriteLine("shaderWords: every phase and action in " + Locale.Codes.Length + " languages, times as a range before a measure, one name in the command line and " + guides.Length + " guides");
     }
 
+    internal static void UpdateShadersChecks(string root,string home) {
+        UiContext();
+        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("updateShaders: " + what); };
+        string cache = Path.Combine(root,"cache"), newer = UpdateFeedChecks.Newer(Product.Version), tag = "v" + newer;
+        using (new UpdateFeedChecks.Saved()) {
+            Environment.SetEnvironmentVariable("COROQ_UPDATE_ISOLATION",null);
+            Updater.RootForTests = Path.Combine(root,"updates");
+            var store = UpdateStore.Current;
+            Func<string,bool> rebuilds = now => UpdateShaders.Rebuild(newer,now,cache);
+            need(!rebuilds("now"),"nothing downloaded");
+            store.Begin(tag);
+            string staged = Directory.CreateDirectory(Path.Combine(store.Folder(tag),"staged")).FullName, receipt = Path.Combine(staged,"native","build.json");
+            store.Publish(new UpdateRecord { tag = tag, from = Product.Version, install = store.Install, staged = staged, backup = Path.Combine(store.Install,".coroq-backup-" + Product.Version), state = "staged" });
+            need(store.Ready(tag) != null && !rebuilds("now"),"an update that leaves the engine alone");
+            Directory.CreateDirectory(Path.GetDirectoryName(receipt));
+            File.WriteAllText(receipt,"{\"cache_digest\":\"now\"}"); need(!rebuilds("now"),"the same key");
+            File.WriteAllText(receipt,"{\"cache_digest\":\"next\"}"); need(rebuilds("now"),"another key");
+            need(!rebuilds(null),"no key to compare with");
+            string kept = Directory.CreateDirectory(Path.Combine(cache,CacheKeeper.OldFolder,"20261220-101010")).FullName;
+            File.WriteAllText(Path.Combine(kept,CacheKeeper.KeyFile),"next\n"); need(!rebuilds("now"),"its shaders are still on this PC");
+            File.WriteAllText(Path.Combine(kept,CacheKeeper.KeyFile),"other\n"); need(rebuilds("now"),"those of another version do not count");
+            File.WriteAllText(receipt,"{"); need(!rebuilds("now"),"an unreadable receipt");
+        }
+        Func<GameEntry> game = () => new GameEntry { title = "Stand-in", path = @"D:\Games\Stand-in\title.exe", preload = true, shaders = "ready", prepared = 6000, pipelines = 6000, essentialTotal = 6000 };
+        foreach (string code in Locale.Codes) {
+            var shell = new Shell(home,new Preferences { onboarded = true, language = code },true);
+            var g = game();
+            need(shell.UpdateShaderLine(g) == null,code + ": no update waits");
+            shell.feedReady = newer; need(shell.UpdateShaderLine(g) == null,code + ": the shaders stay");
+            shell.updateRebuilds = true;
+            string line = shell.UpdateShaderLine(g);
+            var after = game(); Outdate(after,"engine");
+            string time = shell.ShaderTimeText(shell.ShadersOf(after).UntilPlay);
+            need(time.Length > 0 && line != null && line.Contains(newer) && line.EndsWith(time) && !line.Contains("{") && !line.Contains("!"),code + ": " + line);
+            need(shell.ShaderSub(shell.ShadersOf(after)).EndsWith(time),code + ": Play gives another time once it is updated: " + shell.ShaderSub(shell.ShadersOf(after)));
+            need(code != "en" || line == "Coroq " + newer + ", then shaders, " + time,line);
+            need(g.shaders == "ready" && g.prepared == 6000 && g.staleBy == null,"the game itself is changed");
+            g.preload = false; need(shell.UpdateShaderLine(g) == null,code + ": a game whose shaders are not prepared ahead");
+        }
+        Console.WriteLine("updateShaders: an update that changes the shaders' key says so before it is installed, with the time Play gives after it, in " + Locale.Codes.Length + " languages");
+    }
+
     internal static void ShaderActsChecks(string root,string home) {
         System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
         UiContext();

@@ -5150,6 +5150,9 @@ internal static class Checks {
             case "shaderWords":
                 Shell.ShaderWordsChecks(home);
                 break;
+            case "updateShaders":
+                Shell.UpdateShadersChecks(root,home);
+                break;
             case "shaderActs":
                 PlayPackage(root,suite + "Inside");
                 break;
