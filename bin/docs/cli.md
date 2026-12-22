@@ -36,6 +36,8 @@ For the tools available to AI agents through the local MCP server (`coroq-cli mc
   `mods disable`, `shaders clear`, `controls import` and `stop-game` show Coroq's consent dialog before they change
   anything, whoever runs them (a script as well as an AI agent), and keep a backup first.
 - Nothing else starts: no update, notice, tour, upload or background preparation.
+- **A console or a pipe.** The text and the JSON go to the console `coroq-cli` runs in, or to the file or pipe it writes
+  to; Ctrl+C in the console ends the command.
 - `coroq-cli help <command>` (or `coroq-cli <command> --help`) prints that command's help; `coroq-cli help` the whole of it;
   `--lang en|fr` its language.
 
@@ -59,7 +61,7 @@ For the tools available to AI agents through the local MCP server (`coroq-cli mc
 | `coroq-cli status [<game>] [--wait-prep [--timeout S]] [--json]` | What runs (an engine, the window and its state, an agent's job), each game's shaders (`ready`, `partial`, `building`, `needed`), `complete_left`, `prep_incomplete`, the welcome screens passed. `--wait-prep` waits for the game's preparation to end. |
 | `coroq-cli schema [--json]` | The keys of every JSON line, the exit codes and their families, the error codes, the `reason_id` values, the settings and their constraints. |
 | `coroq-cli explain [<code>] [--json]` | What an error code means and how to repair it; without a code, every code with its exit number (see [Errors and reasons](#errors-and-reasons)). |
-| `coroq-cli changelog [version] [--lang CODE] [--json]` | Read one release's verified notes from the current channel's cache. |
+| `coroq-cli changelog [version] [--lang CODE] [--json]` | Read one release's notes, shipped with the launcher or kept from an update check. |
 | `coroq-cli profile list \| show <name> \| save <name> (--from - \| --set k=v...) \| delete <name>` | The agents' profiles, in `agent\profiles\`, apart from the player's presets. Saving and deleting ask the player first. |
 | `coroq-cli results list [--limit N] \| show <id> [--detail full] \| compare <a> <b> \| frames <id> [--zone Z] [--step-ms 100] [--offset N --limit N]` | The benchmarks' results (see [Results](#results)). |
 | `coroq-cli sessions list [--limit N] \| show <id>` | The measured sessions ("Measure this game"). |
@@ -185,9 +187,10 @@ coroq-cli changelog 1.2.7 --lang fr --json
 coroq-cli changelog --help --lang en
 ```
 
-`changelog` looks for the exact installed version. If that version is absent, it returns the first release in the cache
-(newest first). An explicit version must match exactly. Use `X.Y.Z` or `X.Y.Z-test.N` without a leading `v`.
-The command checks the format and channel again on each read. It never downloads notes or writes the cache.
+`changelog` reads the notes shipped beside `Coroq.exe` (`changelog.json`), or the copy in the data folder when it holds a
+newer release. It looks for the exact installed version. If that version is absent, it returns the first release in the
+notes (newest first). An explicit version must match exactly. Use `X.Y.Z` or `X.Y.Z-test.N` without a leading `v`.
+The command checks the format and channel again on each read. It never downloads notes or writes the copy.
 An agent-origin request passes the usual read checks, including the session requirement. The command is available
 only on the CLI. The [MCP guide](mcp.md) lists the tools and resources available to agents.
 
@@ -200,10 +203,10 @@ version, date and actual language, followed by nonempty sections. The help is av
 40 entries of at most 400 characters each. Links are masked and lines containing path separators are omitted.
 The final `result` event repeats the returned version. No highlights or images are included.
 
-Profile access failures return 1. Invalid arguments return 2. A missing cache, an absent release or no usable notes
+Profile access failures return 1. Invalid arguments return 2. No notes at all, an absent release or no usable notes
 returns 3 (`not_found`).
-A malformed cache or wrong channel returns 6 without notes. The same code covers an
-oversized cache (`too_large`), a link (`outside_root`) or an invalid cached version (`bad_id`).
+A copy that is malformed, of another channel, oversized or a link is set aside for the shipped notes. Without shipped
+notes, it returns 6 without notes (`too_large`, `outside_root`), and so does an invalid version (`bad_id`).
 Set `COROQ_CLI_CHANGELOG=0` to remove the command from the list, help and schema and reject it as unknown.
 It is enabled by default.
 

@@ -1,0 +1,1215 @@
+{
+ "format": "coroq-changelog",
+ "version": 1,
+ "product": "coroq",
+ "channel": "stable",
+ "generated": "2026-12-21T18:00:00Z",
+ "releases": [
+  {
+   "version": "1.2.9",
+   "date": "2026-12-22",
+   "channel": "stable",
+   "highlights": {
+    "en": {
+     "title": "Smooth frame generation and fewer lost graphics devices",
+     "items": [
+      "Frame generation stays smooth when the graphics card is at its limit, for example with DLSS 5.",
+      "Lighting, cars and textures no longer flicker with frame generation or when video memory is full.",
+      "Fewer graphics device losses on RX 6000 and RX 7000 cards.",
+      "What's new shows the release notes again, offline too."
+     ]
+    },
+    "fr": {
+     "title": "Génération d’images fluide et moins de pertes de la carte graphique",
+     "items": [
+      "La génération d’images reste fluide quand la carte graphique est à sa limite, par exemple avec DLSS 5.",
+      "L’éclairage, les voitures et les textures ne scintillent plus avec la génération d’images ou quand la mémoire vidéo est pleine.",
+      "Moins de plantages de la carte graphique sur RX 6000 et RX 7000.",
+      "Les notes de version sont de retour dans Nouveautés, même hors ligne."
+     ]
+    },
+    "es": {
+     "title": "Generación de fotogramas fluida y menos pérdidas de la tarjeta gráfica",
+     "items": [
+      "La generación de fotogramas sigue fluida con la tarjeta gráfica al límite, por ejemplo con DLSS 5.",
+      "La iluminación, los coches y las texturas ya no parpadean con la generación de fotogramas o con la memoria de vídeo llena.",
+      "Menos fallos de la tarjeta gráfica en las RX 6000 y RX 7000.",
+      "Las notas de la versión vuelven a Novedades, también sin conexión."
+     ]
+    },
+    "de": {
+     "title": "Gleichmäßige Frame Generation und weniger Ausfälle der Grafikkarte",
+     "items": [
+      "Frame Generation bleibt flüssig, auch wenn die Grafikkarte am Limit ist, zum Beispiel mit DLSS 5.",
+      "Beleuchtung, Autos und Texturen flackern nicht mehr mit Frame Generation oder bei vollem Videospeicher.",
+      "Weniger Ausfälle der Grafikkarte auf RX 6000 und RX 7000.",
+      "Die Versionshinweise stehen wieder unter Neuigkeiten, auch offline."
+     ]
+    },
+    "it": {
+     "title": "Generazione di fotogrammi fluida e meno perdite della scheda grafica",
+     "items": [
+      "La generazione di fotogrammi resta fluida anche con la scheda grafica al limite, per esempio con DLSS 5.",
+      "Illuminazione, auto e texture non sfarfallano più con la generazione di fotogrammi o con la memoria video piena.",
+      "Meno arresti della scheda grafica sulle RX 6000 e RX 7000.",
+      "Le note di versione tornano in Novità, anche offline."
+     ]
+    },
+    "pt-BR": {
+     "title": "Geração de quadros fluida e menos perdas da placa de vídeo",
+     "items": [
+      "A geração de quadros continua fluida com a placa de vídeo no limite, por exemplo com DLSS 5.",
+      "A iluminação, os carros e as texturas não cintilam mais com a geração de quadros ou com a memória de vídeo cheia.",
+      "Menos falhas da placa de vídeo nas RX 6000 e RX 7000.",
+      "As notas da versão voltaram para Novidades, também offline."
+     ]
+    },
+    "ru": {
+     "title": "Плавная генерация кадров и меньше сбоев видеокарты",
+     "items": [
+      "Генерация кадров остаётся плавной, когда видеокарта загружена до предела, например с DLSS 5.",
+      "Освещение, машины и текстуры больше не мерцают при генерации кадров или заполненной видеопамяти.",
+      "Меньше сбоев видеокарты на RX 6000 и RX 7000.",
+      "Описание версий снова есть в разделе «Что нового», в том числе без сети."
+     ]
+    },
+    "pl": {
+     "title": "Płynne generowanie klatek i mniej awarii karty graficznej",
+     "items": [
+      "Generowanie klatek pozostaje płynne, gdy karta graficzna pracuje na granicy możliwości, na przykład z DLSS 5.",
+      "Oświetlenie, samochody i tekstury nie migoczą już przy generowaniu klatek lub pełnej pamięci wideo.",
+      "Mniej awarii karty graficznej na RX 6000 i RX 7000.",
+      "Informacje o wersjach wróciły do Nowości, także offline."
+     ]
+    },
+    "zh-CN": {
+     "title": "帧生成更流畅，显卡设备丢失更少",
+     "items": [
+      "显卡满负荷时（例如开启 DLSS 5），帧生成依然流畅。",
+      "开启帧生成或显存占满时，光照、车辆和纹理不再闪烁。",
+      "RX 6000 和 RX 7000 显卡的设备丢失更少。",
+      "“更新内容”重新显示版本说明，离线时也可查看。"
+     ]
+    }
+   },
+   "notes": {
+    "en": {
+     "new": [],
+     "improved": [
+      "Shader Preparation runs once more after the update."
+     ],
+     "fixed": [
+      "Judder with frame generation when the graphics card is at its limit, for example with DLSS 5.",
+      "Reflex could stop reading latency after a loading screen, until the game was closed.",
+      "Flicker of lighting, cars and textures with frame generation or when video memory is full.",
+      "Objects that could be missing for a moment while the world loads.",
+      "Lost graphics devices with ray tracing on RX 6000 cards, and in the world on RX 7000 cards.",
+      "An update interrupted by a shutdown is finished or undone at the next start.",
+      "The version before an update is kept from the first online update on, so you can go back to it.",
+      "Import from Kelvaroq: a save you already play in Coroq is left alone, and an interrupted import starts again.",
+      "Discord shows Coroq's name and logo.",
+      "coroq-cli commands print in a terminal again.",
+      "What's new shows the release notes, offline too."
+     ],
+     "known": []
+    },
+    "fr": {
+     "new": [],
+     "improved": [
+      "La préparation des shaders se relance une fois après la mise à jour."
+     ],
+     "fixed": [
+      "Saccades avec la génération d’images quand la carte graphique est à sa limite, par exemple avec DLSS 5.",
+      "Reflex pouvait ne plus mesurer la latence après un écran de chargement, jusqu’à la fermeture du jeu.",
+      "Scintillement de l’éclairage, des voitures et des textures avec la génération d’images ou quand la mémoire vidéo est pleine.",
+      "Objets qui pouvaient manquer un instant pendant le chargement du monde.",
+      "Plantages de la carte graphique avec le ray tracing sur RX 6000, et dans le monde sur RX 7000.",
+      "Une mise à jour interrompue par un arrêt du PC est terminée ou annulée au démarrage suivant.",
+      "La version précédente est gardée dès la première mise à jour en ligne : vous pouvez y revenir.",
+      "Import depuis Kelvaroq : une sauvegarde déjà jouée dans Coroq n’est pas touchée, et un import interrompu reprend.",
+      "Discord affiche le nom et le logo de Coroq.",
+      "Les commandes coroq-cli s’affichent de nouveau dans un terminal.",
+      "Nouveautés affiche les notes de version, même hors ligne."
+     ],
+     "known": []
+    },
+    "es": {
+     "new": [],
+     "improved": [
+      "La preparación de shaders se ejecuta una vez más tras la actualización."
+     ],
+     "fixed": [
+      "Tirones con la generación de fotogramas cuando la tarjeta gráfica está al límite, por ejemplo con DLSS 5.",
+      "Reflex podía dejar de medir la latencia tras una pantalla de carga, hasta cerrar el juego.",
+      "Parpadeo de la iluminación, los coches y las texturas con la generación de fotogramas o con la memoria de vídeo llena.",
+      "Objetos que podían faltar un instante mientras carga el mundo.",
+      "Fallos de la tarjeta gráfica con trazado de rayos en las RX 6000, y en el mundo en las RX 7000.",
+      "Una actualización interrumpida por un apagado se completa o se deshace en el siguiente inicio.",
+      "La versión anterior se conserva desde la primera actualización en línea: puedes volver a ella.",
+      "Importar de Kelvaroq: una partida que ya juegas en Coroq no se toca, y una importación interrumpida se reanuda.",
+      "Discord muestra el nombre y el logotipo de Coroq.",
+      "Los comandos de coroq-cli vuelven a mostrarse en un terminal.",
+      "Novedades muestra las notas de la versión, también sin conexión."
+     ],
+     "known": []
+    },
+    "de": {
+     "new": [],
+     "improved": [
+      "Die Shader-Vorbereitung läuft nach dem Update noch einmal."
+     ],
+     "fixed": [
+      "Ruckeln mit Frame Generation, wenn die Grafikkarte am Limit ist, zum Beispiel mit DLSS 5.",
+      "Reflex konnte nach einem Ladebildschirm die Latenz nicht mehr messen, bis das Spiel beendet wurde.",
+      "Flackern von Beleuchtung, Autos und Texturen mit Frame Generation oder bei vollem Videospeicher.",
+      "Objekte, die beim Laden der Spielwelt kurz fehlen konnten.",
+      "Ausfälle der Grafikkarte mit Raytracing auf RX 6000 und in der Spielwelt auf RX 7000.",
+      "Ein durch Herunterfahren unterbrochenes Update wird beim nächsten Start abgeschlossen oder rückgängig gemacht.",
+      "Die vorherige Version bleibt schon ab dem ersten Online-Update erhalten: Sie können zu ihr zurückkehren.",
+      "Import aus Kelvaroq: Ein Spielstand, der in Coroq schon gespielt wird, bleibt unberührt, und ein unterbrochener Import läuft weiter.",
+      "Discord zeigt Namen und Logo von Coroq.",
+      "coroq-cli-Befehle geben im Terminal wieder Text aus.",
+      "Neuigkeiten zeigt die Versionshinweise, auch offline."
+     ],
+     "known": []
+    },
+    "it": {
+     "new": [],
+     "improved": [
+      "La preparazione degli shader viene eseguita ancora una volta dopo l’aggiornamento."
+     ],
+     "fixed": [
+      "Scatti con la generazione di fotogrammi quando la scheda grafica è al limite, per esempio con DLSS 5.",
+      "Reflex poteva smettere di misurare la latenza dopo una schermata di caricamento, fino alla chiusura del gioco.",
+      "Sfarfallio di illuminazione, auto e texture con la generazione di fotogrammi o con la memoria video piena.",
+      "Oggetti che potevano mancare per un attimo durante il caricamento del mondo di gioco.",
+      "Arresti della scheda grafica con il ray tracing sulle RX 6000 e nel mondo di gioco sulle RX 7000.",
+      "Un aggiornamento interrotto dallo spegnimento del PC viene completato o annullato all’avvio successivo.",
+      "La versione precedente viene conservata già dal primo aggiornamento online: puoi tornarci.",
+      "Importazione da Kelvaroq: un salvataggio già giocato in Coroq non viene toccato, e una importazione interrotta riprende.",
+      "Discord mostra il nome e il logo di Coroq.",
+      "I comandi di coroq-cli vengono di nuovo visualizzati nel terminale.",
+      "Novità mostra le note di versione, anche offline."
+     ],
+     "known": []
+    },
+    "pt-BR": {
+     "new": [],
+     "improved": [
+      "A Preparação de shaders roda mais uma vez depois da atualização."
+     ],
+     "fixed": [
+      "Engasgos com a geração de quadros quando a placa de vídeo está no limite, por exemplo com DLSS 5.",
+      "O Reflex podia parar de medir a latência depois de uma tela de carregamento, até o jogo ser fechado.",
+      "Cintilação da iluminação, dos carros e das texturas com a geração de quadros ou com a memória de vídeo cheia.",
+      "Objetos que podiam sumir por um instante enquanto o mundo do jogo carrega.",
+      "Falhas da placa de vídeo com ray tracing nas RX 6000 e no mundo do jogo nas RX 7000.",
+      "Uma atualização interrompida por um desligamento é concluída ou desfeita na próxima inicialização.",
+      "A versão anterior é mantida desde a primeira atualização online: você pode voltar para ela.",
+      "Importação do Kelvaroq: um save já jogado no Coroq não é alterado, e uma importação interrompida é retomada.",
+      "O Discord mostra o nome e o logotipo do Coroq.",
+      "Os comandos do coroq-cli voltaram a aparecer no terminal.",
+      "Novidades mostra as notas da versão, também offline."
+     ],
+     "known": []
+    },
+    "ru": {
+     "new": [],
+     "improved": [
+      "После обновления подготовка шейдеров выполнится ещё раз."
+     ],
+     "fixed": [
+      "Рывки при генерации кадров, когда видеокарта загружена до предела, например с DLSS 5.",
+      "После экрана загрузки Reflex мог перестать измерять задержку до выхода из игры.",
+      "Мерцание освещения, машин и текстур при генерации кадров или заполненной видеопамяти.",
+      "Объекты, которые могли ненадолго пропадать при загрузке игрового мира.",
+      "Сбои видеокарты при трассировке лучей на RX 6000 и в игровом мире на RX 7000.",
+      "Обновление, прерванное выключением компьютера, завершается или отменяется при следующем запуске.",
+      "Предыдущая версия сохраняется уже с первого онлайн-обновления: к ней можно вернуться.",
+      "Импорт из Kelvaroq: сохранение, в которое вы уже играете в Coroq, не затрагивается, а прерванный импорт продолжается.",
+      "Discord показывает название и логотип Coroq.",
+      "Команды coroq-cli снова выводят текст в терминале.",
+      "Раздел «Что нового» показывает описание версий, в том числе без сети."
+     ],
+     "known": []
+    },
+    "pl": {
+     "new": [],
+     "improved": [
+      "Po aktualizacji przygotowanie shaderów uruchomi się jeszcze raz."
+     ],
+     "fixed": [
+      "Szarpanie przy generowaniu klatek, gdy karta graficzna pracuje na granicy możliwości, na przykład z DLSS 5.",
+      "Reflex mógł przestać mierzyć opóźnienie po ekranie ładowania, aż do zamknięcia gry.",
+      "Migotanie oświetlenia, samochodów i tekstur przy generowaniu klatek lub pełnej pamięci wideo.",
+      "Obiekty, których na chwilę mogło brakować podczas ładowania świata gry.",
+      "Awarie karty graficznej przy ray tracingu na RX 6000 oraz w świecie gry na RX 7000.",
+      "Aktualizacja przerwana wyłączeniem komputera jest kończona lub cofana przy następnym uruchomieniu.",
+      "Poprzednia wersja jest zachowywana już od pierwszej aktualizacji online: możesz do niej wrócić.",
+      "Import z Kelvaroq: zapis, w który już grasz w Coroq, pozostaje nietknięty, a przerwany import jest wznawiany.",
+      "Discord pokazuje nazwę i logo Coroq.",
+      "Polecenia coroq-cli znów wyświetlają tekst w terminalu.",
+      "Nowości pokazują informacje o wersjach, także offline."
+     ],
+     "known": []
+    },
+    "zh-CN": {
+     "new": [],
+     "improved": [
+      "更新后会再运行一次着色器准备。"
+     ],
+     "fixed": [
+      "修复显卡满负荷时（例如开启 DLSS 5）帧生成出现的抖动。",
+      "修复加载画面之后 Reflex 可能不再读取延迟、直到关闭游戏才恢复的问题。",
+      "修复开启帧生成或显存占满时光照、车辆和纹理的闪烁。",
+      "修复加载游戏世界时部分物体短暂消失的问题。",
+      "修复 RX 6000 显卡开启光线追踪时，以及 RX 7000 显卡在游戏世界中的设备丢失。",
+      "因关机而中断的更新会在下次启动时完成或撤销。",
+      "从首次在线更新起就会保留上一个版本，可以回到该版本。",
+      "从 Kelvaroq 导入：已在 Coroq 中游玩的存档不会被改动，中断的导入会继续进行。",
+      "Discord 显示 Coroq 的名称和图标。",
+      "coroq-cli 命令重新在终端中显示输出。",
+      "“更新内容”显示版本说明，离线时也可查看。"
+     ],
+     "known": []
+    }
+   }
+  },
+  {
+   "version": "1.2.8",
+   "date": "2026-12-21",
+   "channel": "stable",
+   "highlights": {
+    "en": {
+     "title": "A Zen 4 engine, Frame Warp on every picture, and DLSS 5",
+     "items": [
+      "AMD Zen 4 processors get an engine built for them.",
+      "Frame Warp warps every shown picture, real or generated.",
+      "DLSS 5 now ships with Coroq (experimental, RTX 50 cards).",
+      "Import from Kelvaroq: your settings, library and saves come along at first start."
+     ]
+    },
+    "fr": {
+     "title": "Un moteur pour Zen 4, Frame Warp sur chaque image et DLSS 5",
+     "items": [
+      "Les processeurs AMD Zen 4 ont désormais un moteur conçu pour eux.",
+      "Frame Warp s’applique à chaque image affichée, réelle ou générée.",
+      "DLSS 5 est désormais fourni avec Coroq (expérimental, cartes RTX 50).",
+      "Importation depuis Kelvaroq : vos réglages, votre bibliothèque et vos sauvegardes vous suivent dès le premier démarrage."
+     ]
+    },
+    "es": {
+     "title": "Un motor para Zen 4, Frame Warp en cada imagen y DLSS 5",
+     "items": [
+      "Los procesadores AMD Zen 4 tienen un motor hecho para ellos.",
+      "Frame Warp actúa sobre cada imagen mostrada, real o generada.",
+      "DLSS 5 ahora viene con Coroq (experimental, tarjetas RTX 50).",
+      "Importación desde Kelvaroq: tus ajustes, tu biblioteca y tus partidas guardadas te acompañan desde el primer inicio."
+     ]
+    },
+    "de": {
+     "title": "Eine Engine für Zen 4, Frame Warp auf jedem Bild und DLSS 5",
+     "items": [
+      "Prozessoren mit AMD Zen 4 erhalten eine eigens für sie gebaute Engine.",
+      "Frame Warp wirkt auf jedes angezeigte Bild, ob echt oder generiert.",
+      "DLSS 5 ist jetzt in Coroq enthalten (experimentell, für RTX 50).",
+      "Import aus Kelvaroq: Beim ersten Start kommen Ihre Einstellungen, Bibliothek und Spielstände mit."
+     ]
+    },
+    "it": {
+     "title": "Un motore per Zen 4, Frame Warp su ogni immagine e DLSS 5",
+     "items": [
+      "I processori AMD Zen 4 hanno un motore fatto apposta per loro.",
+      "Frame Warp agisce su ogni immagine mostrata, reale o generata.",
+      "DLSS 5 ora è incluso in Coroq (sperimentale, schede RTX 50).",
+      "Importazione da Kelvaroq: le tue impostazioni, la libreria e i salvataggi ti seguono dal primo avvio."
+     ]
+    },
+    "pt-BR": {
+     "title": "Motor para Zen 4, Frame Warp em todas as imagens e DLSS 5",
+     "items": [
+      "Os processadores AMD Zen 4 ganham um motor feito para eles.",
+      "O Frame Warp agora é aplicado a cada imagem exibida, real ou gerada.",
+      "O DLSS 5 agora vem com o Coroq (experimental, placas RTX 50).",
+      "Importação do Kelvaroq: suas configurações, biblioteca e saves vêm junto na primeira inicialização."
+     ]
+    },
+    "ru": {
+     "title": "Движок для Zen 4, Frame Warp на каждом кадре и DLSS 5",
+     "items": [
+      "Процессоры AMD Zen 4 получили движок, собранный специально для них.",
+      "Frame Warp обрабатывает каждый выводимый кадр, настоящий или сгенерированный.",
+      "DLSS 5 теперь входит в комплект Coroq (экспериментально, карты RTX 50).",
+      "Импорт из Kelvaroq: настройки, библиотека и сохранения переносятся при первом запуске."
+     ]
+    },
+    "pl": {
+     "title": "Silnik dla Zen 4, Frame Warp na każdej klatce i DLSS 5",
+     "items": [
+      "Procesory AMD Zen 4 dostają silnik zbudowany specjalnie dla nich.",
+      "Frame Warp obejmuje każdą wyświetlaną klatkę, prawdziwą lub wygenerowaną.",
+      "DLSS 5 jest teraz dołączony do Coroq (eksperymentalnie, karty RTX 50).",
+      "Import z Kelvaroq: przy pierwszym uruchomieniu przenosi ustawienia, bibliotekę i zapisy."
+     ]
+    },
+    "zh-CN": {
+     "title": "Zen 4 专属引擎、Frame Warp 覆盖每一帧，以及 DLSS 5",
+     "items": [
+      "AMD Zen 4 处理器获得专门打造的引擎。",
+      "Frame Warp 现在作用于显示的每一帧，无论是真实帧还是生成帧。",
+      "DLSS 5 现已随 Coroq 提供（实验性，RTX 50 系列显卡）。",
+      "从 Kelvaroq 导入：首次启动时，你的设置、游戏库和存档会一并迁移过来。"
+     ]
+    }
+   },
+   "notes": {
+    "en": {
+     "new": [
+      "AMD Zen 4 processors, such as Ryzen 7000 and 8000, get an engine built for them.",
+      "DLSS 5 (experimental, RTX 50 cards, off by default): NVIDIA's library now ships with Coroq.",
+      "Import from Kelvaroq: at first start, your settings, library and saves are copied to Coroq."
+     ],
+     "improved": [
+      "Frame Warp warps every shown picture, real or generated, and redraws the interface on each one.",
+      "With Frame Warp on, RTX 20 and 30 cards use FSR frame generation.",
+      "Shader Preparation runs once more after the update."
+     ],
+     "fixed": [
+      "Artifacts with DLAA, frame generation ×2, Reflex and Frame Warp, most visible in fog and haze.",
+      "Shadows that flickered or jumped in game."
+     ],
+     "known": []
+    },
+    "fr": {
+     "new": [
+      "Les processeurs AMD Zen 4, comme les Ryzen 7000 et 8000, ont désormais un moteur conçu pour eux.",
+      "DLSS 5 (expérimental, cartes RTX 50, désactivé par défaut) : la bibliothèque de NVIDIA est désormais fournie avec Coroq.",
+      "Importation depuis Kelvaroq : au premier démarrage, vos réglages, votre bibliothèque et vos sauvegardes sont copiés dans Coroq."
+     ],
+     "improved": [
+      "Frame Warp s’applique à chaque image affichée, réelle ou générée, et redessine l’interface sur chacune.",
+      "Avec Frame Warp activé, les cartes RTX 20 et 30 utilisent la génération d’images FSR.",
+      "La préparation des shaders se relance une fois après la mise à jour."
+     ],
+     "fixed": [
+      "Artefacts avec DLAA, génération d’images ×2, Reflex et Frame Warp, surtout visibles dans le brouillard et la brume.",
+      "Ombres qui scintillaient ou sautaient en jeu."
+     ],
+     "known": []
+    },
+    "es": {
+     "new": [
+      "Los procesadores AMD Zen 4, como los Ryzen 7000 y 8000, tienen un motor hecho para ellos.",
+      "DLSS 5 (experimental, tarjetas RTX 50, desactivado por defecto): la biblioteca de NVIDIA ahora viene con Coroq.",
+      "Importación desde Kelvaroq: en el primer inicio, tus ajustes, tu biblioteca y tus partidas guardadas se copian a Coroq."
+     ],
+     "improved": [
+      "Frame Warp actúa sobre cada imagen mostrada, real o generada, y vuelve a dibujar la interfaz en cada una.",
+      "Con Frame Warp activado, las tarjetas RTX 20 y 30 usan la generación de fotogramas de FSR.",
+      "La preparación de shaders se ejecuta una vez más tras la actualización."
+     ],
+     "fixed": [
+      "Artefactos con DLAA, generación de fotogramas ×2, Reflex y Frame Warp, más visibles en la niebla y la bruma.",
+      "Sombras que parpadeaban o saltaban en el juego."
+     ],
+     "known": []
+    },
+    "de": {
+     "new": [
+      "Prozessoren mit AMD Zen 4, etwa Ryzen 7000 und 8000, erhalten eine eigens für sie gebaute Engine.",
+      "DLSS 5 (experimentell, für RTX 50, standardmäßig aus): Die Bibliothek von NVIDIA ist jetzt in Coroq enthalten.",
+      "Import aus Kelvaroq: Beim ersten Start werden Ihre Einstellungen, Bibliothek und Spielstände nach Coroq kopiert."
+     ],
+     "improved": [
+      "Frame Warp wirkt auf jedes angezeigte Bild, ob echt oder generiert, und zeichnet auf jedem die Oberfläche neu.",
+      "Bei aktivem Frame Warp nutzen Karten der RTX 20 und 30 die FSR-Bildgenerierung.",
+      "Die Shader-Vorbereitung läuft nach dem Update noch einmal."
+     ],
+     "fixed": [
+      "Artefakte mit DLAA, Bildgenerierung ×2, Reflex und Frame Warp, vor allem in Nebel und Dunst sichtbar.",
+      "Flackernde oder springende Schatten im Spiel."
+     ],
+     "known": []
+    },
+    "it": {
+     "new": [
+      "I processori AMD Zen 4, come i Ryzen 7000 e 8000, hanno un motore fatto apposta per loro.",
+      "DLSS 5 (sperimentale, schede RTX 50, disattivato per impostazione predefinita): la libreria di NVIDIA ora è inclusa in Coroq.",
+      "Importazione da Kelvaroq: al primo avvio, le tue impostazioni, la libreria e i salvataggi vengono copiati in Coroq."
+     ],
+     "improved": [
+      "Frame Warp agisce su ogni immagine mostrata, reale o generata, e ridisegna l’interfaccia su ognuna.",
+      "Con Frame Warp attivo, le schede RTX 20 e 30 usano la generazione di fotogrammi FSR.",
+      "La preparazione degli shader viene eseguita ancora una volta dopo l’aggiornamento."
+     ],
+     "fixed": [
+      "Artefatti con DLAA, generazione di fotogrammi ×2, Reflex e Frame Warp, più visibili nella nebbia e nella foschia.",
+      "Ombre che sfarfallavano o saltavano in gioco."
+     ],
+     "known": []
+    },
+    "pt-BR": {
+     "new": [
+      "Os processadores AMD Zen 4, como os Ryzen 7000 e 8000, ganham um motor feito para eles.",
+      "DLSS 5 (experimental, placas RTX 50, desativado por padrão): a biblioteca da NVIDIA agora vem com o Coroq.",
+      "Importação do Kelvaroq: na primeira inicialização, suas configurações, biblioteca e saves são copiados para o Coroq."
+     ],
+     "improved": [
+      "O Frame Warp é aplicado a cada imagem exibida, real ou gerada, e redesenha a interface em cada uma delas.",
+      "Com o Frame Warp ativado, as placas RTX 20 e 30 usam a geração de quadros do FSR.",
+      "A Preparação de shaders roda mais uma vez depois da atualização."
+     ],
+     "fixed": [
+      "Artefatos com DLAA, geração de quadros ×2, Reflex e Frame Warp, mais visíveis na neblina e na névoa.",
+      "Sombras que piscavam ou pulavam no jogo."
+     ],
+     "known": []
+    },
+    "ru": {
+     "new": [
+      "Процессоры AMD Zen 4, например Ryzen 7000 и 8000, получили движок, собранный специально для них.",
+      "DLSS 5 (экспериментально, карты RTX 50, по умолчанию выключено): библиотека NVIDIA теперь входит в комплект Coroq.",
+      "Импорт из Kelvaroq: при первом запуске настройки, библиотека и сохранения копируются в Coroq."
+     ],
+     "improved": [
+      "Frame Warp обрабатывает каждый выводимый кадр, настоящий или сгенерированный, и заново отрисовывает интерфейс на каждом из них.",
+      "С включённым Frame Warp карты RTX 20 и 30 используют генерацию кадров FSR.",
+      "После обновления подготовка шейдеров выполнится ещё раз."
+     ],
+     "fixed": [
+      "Артефакты с DLAA, генерацией кадров ×2, Reflex и Frame Warp, особенно заметные в тумане и дымке.",
+      "Мерцающие и скачущие тени в игре."
+     ],
+     "known": []
+    },
+    "pl": {
+     "new": [
+      "Procesory AMD Zen 4, takie jak Ryzen 7000 i 8000, dostają silnik zbudowany specjalnie dla nich.",
+      "DLSS 5 (eksperymentalnie, karty RTX 50, domyślnie wyłączony): biblioteka NVIDIA jest teraz dołączona do Coroq.",
+      "Import z Kelvaroq: przy pierwszym uruchomieniu ustawienia, biblioteka i zapisy są kopiowane do Coroq."
+     ],
+     "improved": [
+      "Frame Warp obejmuje każdą wyświetlaną klatkę, prawdziwą lub wygenerowaną, i na każdej od nowa rysuje interfejs.",
+      "Z włączonym Frame Warp karty RTX 20 i 30 używają generowania klatek FSR.",
+      "Po aktualizacji przygotowanie shaderów uruchomi się jeszcze raz."
+     ],
+     "fixed": [
+      "Artefakty przy DLAA, generowaniu klatek ×2, Reflex i Frame Warp, najbardziej widoczne we mgle i zamgleniu.",
+      "Migoczące lub skaczące cienie w grze."
+     ],
+     "known": []
+    },
+    "zh-CN": {
+     "new": [
+      "AMD Zen 4 处理器（如 Ryzen 7000 和 8000）获得专门打造的引擎。",
+      "DLSS 5（实验性，RTX 50 系列显卡，默认关闭）：NVIDIA 的库现已随 Coroq 提供。",
+      "从 Kelvaroq 导入：首次启动时，你的设置、游戏库和存档会复制到 Coroq。"
+     ],
+     "improved": [
+      "Frame Warp 作用于显示的每一帧，无论真实帧还是生成帧，并在每一帧上重新绘制界面。",
+      "开启 Frame Warp 时，RTX 20 和 30 系列显卡使用 FSR 帧生成。",
+      "更新后会再运行一次着色器准备。"
+     ],
+     "fixed": [
+      "使用 DLAA、×2 帧生成、Reflex 和 Frame Warp 时出现的画面瑕疵，在雾和霾中最明显。",
+      "游戏中阴影闪烁或跳动。"
+     ],
+     "known": []
+    }
+   }
+  },
+  {
+   "version": "1.2.7",
+   "date": "2026-12-21",
+   "channel": "stable",
+   "highlights": {
+    "en": {
+     "title": "The first release of Coroq, a fork of Kelvaroq",
+     "items": [
+      "Fewer stutters and stops, and a cleaner picture.",
+      "New keys, mouse steering for each kind of vehicle, and DualSense touchpad support.",
+      "A new launcher layout: a games rail, tabs and a home page.",
+      "F12 screenshots, performance alerts and first-person view."
+     ]
+    },
+    "fr": {
+     "title": "La première version de Coroq, un fork de Kelvaroq",
+     "items": [
+      "Moins de saccades et d’arrêts, et une image plus propre.",
+      "Nouvelles touches, direction à la souris pour chaque type de véhicule et prise en charge du pavé tactile de la DualSense.",
+      "Une nouvelle disposition du lanceur : une barre des jeux, des onglets et une page d’accueil.",
+      "Captures d’écran avec F12, alertes de performance et vue à la première personne."
+     ]
+    },
+    "es": {
+     "title": "La primera versión de Coroq, un fork de Kelvaroq",
+     "items": [
+      "Menos tirones y paradas, y una imagen más limpia.",
+      "Nuevas teclas, dirección con el ratón para cada tipo de vehículo y compatibilidad con el panel táctil del DualSense.",
+      "Un nuevo diseño del lanzador: una barra de juegos, pestañas y una página de inicio.",
+      "Capturas con F12, alertas de rendimiento y vista en primera persona."
+     ]
+    },
+    "de": {
+     "title": "Die erste Version von Coroq, einem Fork von Kelvaroq",
+     "items": [
+      "Weniger Ruckler und Hänger sowie ein saubereres Bild.",
+      "Neue Tasten, Lenken mit der Maus für jede Fahrzeugart und Unterstützung für das DualSense-Touchpad.",
+      "Ein neues Launcher-Layout: eine Spieleleiste, Tabs und eine Startseite.",
+      "Screenshots mit F12, Leistungshinweise und Ego-Perspektive."
+     ]
+    },
+    "it": {
+     "title": "La prima versione di Coroq, un fork di Kelvaroq",
+     "items": [
+      "Meno scatti e arresti, e un’immagine più pulita.",
+      "Nuovi tasti, sterzo col mouse per ogni tipo di veicolo e supporto al touchpad del DualSense.",
+      "Un nuovo layout del launcher: una barra dei giochi, schede e una pagina iniziale.",
+      "Screenshot con F12, avvisi sulle prestazioni e visuale in prima persona."
+     ]
+    },
+    "pt-BR": {
+     "title": "A primeira versão do Coroq, um fork do Kelvaroq",
+     "items": [
+      "Menos travadas e paradas, e uma imagem mais limpa.",
+      "Novas teclas, direção com o mouse para cada tipo de veículo e suporte ao touchpad do DualSense.",
+      "Novo layout do launcher: uma barra de jogos, abas e uma página inicial.",
+      "Capturas de tela com F12, alertas de desempenho e visão em primeira pessoa."
+     ]
+    },
+    "ru": {
+     "title": "Первый выпуск Coroq, форка Kelvaroq",
+     "items": [
+      "Меньше рывков и остановок, картинка чище.",
+      "Новые клавиши, руление мышью для каждого типа транспорта и поддержка сенсорной панели DualSense.",
+      "Новый вид лаунчера: панель игр, вкладки и главная страница.",
+      "Снимки экрана по F12, предупреждения о производительности и вид от первого лица."
+     ]
+    },
+    "pl": {
+     "title": "Pierwsze wydanie Coroq, forka Kelvaroq",
+     "items": [
+      "Mniej przycięć i zatrzymań oraz czystszy obraz.",
+      "Nowe klawisze, kierowanie myszą dla każdego rodzaju pojazdu i obsługa panelu dotykowego DualSense.",
+      "Nowy układ launchera: pasek gier, karty i strona główna.",
+      "Zrzuty ekranu klawiszem F12, alerty wydajności i widok z pierwszej osoby."
+     ]
+    },
+    "zh-CN": {
+     "title": "Coroq 首个版本：Kelvaroq 的分支",
+     "items": [
+      "卡顿和停顿更少，画面更干净。",
+      "新增按键、按载具类型分别设置的鼠标转向，以及 DualSense 触摸板支持。",
+      "全新启动器布局：游戏栏、标签页和主页。",
+      "F12 截图、性能提醒和第一人称视角。"
+     ]
+    }
+   },
+   "notes": {
+    "en": {
+     "new": [
+      "First release of Coroq, a fork of Kelvaroq: the game runs with fewer stutters and stops, and the picture is cleaner.",
+      "AMD Zen 5 processors get an engine built for them.",
+      "New keys: sprint, walk, aim (hold or toggle), free cursor and first person.",
+      "Scope sensitivity and steady aim.",
+      "Mouse steering for each kind of vehicle.",
+      "Stick curves, the DualSense touchpad and the controller battery level.",
+      "A walk speed setting.",
+      "New HDR controls: highlights, shadow depth and brightness.",
+      "F12 takes screenshots.",
+      "Performance alerts in F10, and the \"Limited by\" line shown by default.",
+      "First-person view, and field of view on foot and in vehicles.",
+      "Frame limits in the background and with variable refresh rate.",
+      "Film grain, lens flares, draw distance up to 150%, and skip intro movies.",
+      "A new launcher layout: a games rail, tabs and a home page.",
+      "PC checks: Resizable BAR, memory speed, graphics timeout, hard drive and conflicting software.",
+      "The crash card names the module at fault.",
+      "Saves show progress and play time, and saves left by other emulators can be imported.",
+      "Phone photos, screenshots, past sessions, and a Components page with Repair.",
+      "Desktop and Start menu shortcuts, and Play once without mods.",
+      "Presets show which one is in use and can be renamed.",
+      "Every error starts with a code, such as gpu.device-lost, then says how to repair it. coroq-cli explain <code> says more, and coroq-cli schema lists the codes."
+     ],
+     "improved": [
+      "The launcher is Coroq.exe and the command line tool coroq-cli.exe. Its MCP server is named coroq, and environment variables start with COROQ_.",
+      "Import from Kelvaroq: at first start, your settings, library and saves are copied to Coroq's folders.",
+      "At first start, Shader Preparation runs once on every graphics card, and the pipeline cache is built anew.",
+      "Less processor time per frame, most of all in towns and interiors.",
+      "Faster translated shaders on every graphics card.",
+      "PCs with 24 GB of memory or more: a lighter way to bind textures and buffers, and a faster memory allocator.",
+      "Fewer waits between the processor and the graphics card.",
+      "Faster loading and streaming: game files go through the Windows file cache, and decoded data stays in memory.",
+      "Texture detail is unpacked on the graphics card, and logging and audio decoding cost less.",
+      "Shaders the game needs first are compiled first, and Shader Preparation uses several processes.",
+      "Resizable BAR is used by default on PCs that have it.",
+      "DLSS defaults to Quality. With no resolution chosen, the output is 1440 lines high.",
+      "16× texture filtering by default.",
+      "Calmer, less grainy ray-traced lighting indoors.",
+      "Ray Reconstruction stays off by default. When turned on, it gets better input and keeps the game's own reflection denoising.",
+      "Frame generation: less smear on fast turns, and paused in menus.",
+      "NVIDIA: smaller ray tracing structures.",
+      "Intel Arc: lighter command lists.",
+      "8 GB cards: no longer held to 1080 lines, less memory used for copies and constants, and a video memory gauge.",
+      "Swapped mouse buttons in Windows are respected.",
+      "A clear message when the processor lacks the instructions the engine needs.",
+      "Log lines read the same everywhere: time, level, subject, then plain words."
+     ],
+     "fixed": [
+      "A stop at start that happened about once in 22 launches.",
+      "A shader that fails no longer ends the session.",
+      "The game recovers when storage or video memory refuses a request.",
+      "Damaged shader cache entries are rebuilt.",
+      "The short hitch every five seconds while driving.",
+      "Black bars in the sky at dawn and dusk, blocks in sun shadows, and squares in fog and indoors.",
+      "Blocky lamp shadows, black skin, dark interiors and flickering distant windows.",
+      "Backlit hair no longer glows, and smoke no longer blinks.",
+      "The dim picture at start with HDR.",
+      "Frame generation comes back after Alt+Tab.",
+      "AMD: hangs when entering the world on RX 7000 cards, and with seven older shaders on RX 7000 and RX 9000 cards.",
+      "AMD: RDNA 4 effects are back.",
+      "Intel Arc: glass and hair are drawn again."
+     ],
+     "known": [
+      "Import from Kelvaroq can take a moment at first start when there are many benchmark results."
+     ]
+    },
+    "fr": {
+     "new": [
+      "Première version de Coroq, un fork de Kelvaroq : le jeu tourne avec moins de saccades et d’arrêts, et l’image est plus propre.",
+      "Les processeurs AMD Zen 5 ont un moteur conçu pour eux.",
+      "Nouvelles touches : sprint, marche, visée (maintien ou bascule), curseur libre et vue à la première personne.",
+      "Sensibilité en lunette et visée stable.",
+      "Direction à la souris pour chaque type de véhicule.",
+      "Courbes des sticks, pavé tactile de la DualSense et niveau de batterie de la manette.",
+      "Un réglage de vitesse de marche.",
+      "Nouveaux réglages HDR : hautes lumières, profondeur des noirs et luminosité.",
+      "F12 prend des captures d’écran.",
+      "Alertes de performance dans F10, et la ligne « Limité par » affichée par défaut.",
+      "Vue à la première personne, et champ de vision à pied et en véhicule.",
+      "Limites d’images en arrière-plan et avec le rafraîchissement variable.",
+      "Grain de film, reflets d’objectif, distance d’affichage jusqu’à 150 % et possibilité de passer les vidéos d’intro.",
+      "Une nouvelle disposition du lanceur : une barre des jeux, des onglets et une page d’accueil.",
+      "Vérifications du PC : Resizable BAR, vitesse de la mémoire, délai GPU, disque dur et logiciels en conflit.",
+      "La fiche de plantage nomme le module en cause.",
+      "Les sauvegardes affichent la progression et le temps de jeu, et celles laissées par d’autres émulateurs peuvent être importées.",
+      "Photos du téléphone, captures d’écran, sessions passées et une page Composants avec le bouton Réparer.",
+      "Raccourcis sur le Bureau et dans le menu Démarrer, et option « Jouer une fois sans mods ».",
+      "Les préréglages indiquent lequel est utilisé et peuvent être renommés.",
+      "Chaque erreur commence par un code, comme gpu.device-lost, puis indique comment y remédier. coroq-cli explain <code> en dit plus, et coroq-cli schema liste les codes."
+     ],
+     "improved": [
+      "Le lanceur s’appelle Coroq.exe et l’outil en ligne de commande coroq-cli.exe. Son serveur MCP s’appelle coroq, et les variables d’environnement commencent par COROQ_.",
+      "Importation depuis Kelvaroq : au premier démarrage, vos réglages, votre bibliothèque et vos sauvegardes sont copiés dans les dossiers de Coroq.",
+      "Au premier démarrage, la préparation des shaders s’exécute une fois sur chaque carte graphique, et le cache des pipelines est entièrement reconstruit.",
+      "Moins de temps processeur par image, surtout en ville et en intérieur.",
+      "Shaders traduits plus rapides sur toutes les cartes graphiques.",
+      "PC avec 24 Go de mémoire ou plus : liaison plus légère des textures et des tampons, et allocateur de mémoire plus rapide.",
+      "Moins d’attente entre le processeur et la carte graphique.",
+      "Chargement et streaming plus rapides : les fichiers du jeu passent par le cache de fichiers de Windows, et les données décodées restent en mémoire.",
+      "Le détail des textures est décompressé sur la carte graphique, et la journalisation comme le décodage audio pèsent moins.",
+      "Les shaders dont le jeu a besoin en premier sont compilés en premier, et la préparation des shaders utilise plusieurs processus.",
+      "Resizable BAR est utilisé par défaut sur les PC qui le prennent en charge.",
+      "Par défaut, DLSS est réglé sur Qualité. Sans résolution choisie, l’image de sortie fait 1440 lignes de haut.",
+      "Filtrage des textures 16× par défaut.",
+      "Éclairage en lancer de rayons plus calme et moins granuleux en intérieur.",
+      "La Ray Reconstruction reste désactivée par défaut. Une fois activée, elle reçoit de meilleures données et conserve le débruitage des reflets propre au jeu.",
+      "Génération d’images : moins de traînées lors des rotations rapides, et mise en pause dans les menus.",
+      "NVIDIA : structures de lancer de rayons plus petites.",
+      "Intel Arc : listes de commandes plus légères.",
+      "Cartes de 8 Go : plus de bridage à 1080 lignes, moins de mémoire pour les copies et les constantes, et une jauge de mémoire vidéo.",
+      "Les boutons de souris inversés dans Windows sont respectés.",
+      "Un message clair quand le processeur n’a pas les instructions nécessaires au moteur.",
+      "Les lignes du journal se lisent partout de la même façon : heure, niveau, sujet, puis texte en clair."
+     ],
+     "fixed": [
+      "Un arrêt au démarrage qui survenait environ un lancement sur 22.",
+      "Un shader en échec ne met plus fin à la session.",
+      "Le jeu se rétablit lorsque le stockage ou la mémoire vidéo refuse une requête.",
+      "Les entrées endommagées du cache des shaders sont reconstruites.",
+      "La petite saccade toutes les cinq secondes en conduite.",
+      "Bandes noires dans le ciel à l’aube et au crépuscule, blocs dans les ombres du soleil, et carrés dans le brouillard et en intérieur.",
+      "Ombres de lampes pixelisées, peau noire, intérieurs sombres et fenêtres lointaines qui scintillaient.",
+      "Les cheveux à contre-jour ne brillent plus, et la fumée ne clignote plus.",
+      "L’image trop sombre au démarrage en HDR.",
+      "La génération d’images revient après Alt+Tab.",
+      "AMD : blocages à l’entrée dans le monde sur les cartes RX 7000, et avec sept anciens shaders sur les cartes RX 7000 et RX 9000.",
+      "AMD : les effets RDNA 4 sont de retour.",
+      "Intel Arc : le verre et les cheveux s’affichent de nouveau."
+     ],
+     "known": [
+      "Importation depuis Kelvaroq : au premier démarrage, l’opération peut prendre un moment s’il y a beaucoup de résultats de benchmark."
+     ]
+    },
+    "es": {
+     "new": [
+      "Primera versión de Coroq, un fork de Kelvaroq: el juego funciona con menos tirones y paradas, y la imagen es más limpia.",
+      "Los procesadores AMD Zen 5 tienen un motor hecho para ellos.",
+      "Nuevas teclas: sprint, caminar, apuntar (mantener o alternar), liberar el cursor y vista en primera persona.",
+      "Sensibilidad con mira y puntería estable.",
+      "Dirección con el ratón para cada tipo de vehículo.",
+      "Curvas de los sticks, el panel táctil del DualSense y el nivel de batería del mando.",
+      "Un ajuste de velocidad al caminar.",
+      "Nuevos controles HDR: altas luces, profundidad de negros y brillo.",
+      "F12 hace capturas de pantalla.",
+      "Alertas de rendimiento en F10, y la línea «Limitado por» visible por defecto.",
+      "Vista en primera persona, y campo de visión a pie y en vehículos.",
+      "Límites de fotogramas en segundo plano y con frecuencia de actualización variable.",
+      "Grano de película, destellos de lente, distancia de dibujado hasta el 150 % y opción para saltar los vídeos de introducción.",
+      "Un nuevo diseño del lanzador: una barra de juegos, pestañas y una página de inicio.",
+      "Comprobaciones del PC: Resizable BAR, velocidad de la memoria, tiempo de espera de la GPU, disco duro y software en conflicto.",
+      "El aviso de fallo indica el módulo responsable.",
+      "Las partidas guardadas muestran el progreso y el tiempo de juego, y se pueden importar las que dejaron otros emuladores.",
+      "Fotos del teléfono, capturas de pantalla, sesiones anteriores y una página Componentes con el botón Reparar.",
+      "Accesos directos en el escritorio y en el menú Inicio, y «Jugar una vez sin mods».",
+      "Los preajustes indican cuál está en uso y se les puede cambiar el nombre.",
+      "Cada error empieza con un código, como gpu.device-lost, y luego explica cómo solucionarlo. coroq-cli explain <code> da más detalles, y coroq-cli schema enumera los códigos."
+     ],
+     "improved": [
+      "El lanzador es Coroq.exe y la herramienta de línea de comandos, coroq-cli.exe. Su servidor MCP se llama coroq, y las variables de entorno empiezan por COROQ_.",
+      "Importación desde Kelvaroq: en el primer inicio, tus ajustes, tu biblioteca y tus partidas guardadas se copian a las carpetas de Coroq.",
+      "En el primer inicio, la preparación de shaders se ejecuta una vez en cada tarjeta gráfica y la caché de pipelines se crea de nuevo.",
+      "Menos tiempo de procesador por fotograma, sobre todo en ciudades e interiores.",
+      "Shaders traducidos más rápidos en todas las tarjetas gráficas.",
+      "PC con 24 GB de memoria o más: una forma más ligera de vincular texturas y búferes, y un asignador de memoria más rápido.",
+      "Menos esperas entre el procesador y la tarjeta gráfica.",
+      "Carga y streaming más rápidos: los archivos del juego pasan por la caché de archivos de Windows y los datos decodificados se quedan en memoria.",
+      "El detalle de las texturas se descomprime en la tarjeta gráfica, y los registros y la decodificación de audio cuestan menos.",
+      "Los shaders que el juego necesita primero se compilan primero, y la preparación de shaders usa varios procesos.",
+      "Resizable BAR se usa por defecto en los PC que lo admiten.",
+      "DLSS usa Calidad por defecto. Si no se elige ninguna resolución, la salida mide 1440 líneas de alto.",
+      "Filtrado de texturas 16× por defecto.",
+      "Iluminación con trazado de rayos más estable y con menos grano en interiores.",
+      "Ray Reconstruction sigue desactivada por defecto. Al activarla, recibe mejores datos de entrada y conserva la reducción de ruido de los reflejos propia del juego.",
+      "Generación de fotogramas: menos estelas en los giros rápidos, y se pausa en los menús.",
+      "NVIDIA: estructuras de trazado de rayos más pequeñas.",
+      "Intel Arc: listas de comandos más ligeras.",
+      "Tarjetas de 8 GB: ya no se limitan a 1080 líneas, usan menos memoria para copias y constantes, y tienen un indicador de memoria de vídeo.",
+      "Se respetan los botones del ratón intercambiados en Windows.",
+      "Un mensaje claro cuando al procesador le faltan las instrucciones que necesita el motor.",
+      "Las líneas del registro se leen igual en todas partes: hora, nivel, asunto y luego texto llano."
+     ],
+     "fixed": [
+      "Una parada al iniciar que ocurría aproximadamente una vez de cada 22 inicios.",
+      "Un shader que falla ya no termina la sesión.",
+      "El juego se recupera cuando el almacenamiento o la memoria de vídeo rechazan una solicitud.",
+      "Las entradas dañadas de la caché de shaders se reconstruyen.",
+      "El breve tirón cada cinco segundos al conducir.",
+      "Franjas negras en el cielo al amanecer y al anochecer, bloques en las sombras del sol y cuadrados en la niebla y en interiores.",
+      "Sombras de lámparas pixeladas, piel negra, interiores oscuros y ventanas lejanas que parpadeaban.",
+      "El pelo a contraluz ya no brilla y el humo ya no parpadea.",
+      "La imagen apagada al iniciar con HDR.",
+      "La generación de fotogramas vuelve tras Alt+Tab.",
+      "AMD: bloqueos al entrar en el mundo en tarjetas RX 7000, y con siete shaders antiguos en tarjetas RX 7000 y RX 9000.",
+      "AMD: vuelven los efectos en RDNA 4.",
+      "Intel Arc: el cristal y el pelo vuelven a dibujarse."
+     ],
+     "known": [
+      "Importación desde Kelvaroq: en el primer inicio puede tardar un poco si hay muchos resultados de benchmark."
+     ]
+    },
+    "de": {
+     "new": [
+      "Erste Version von Coroq, einem Fork von Kelvaroq: Das Spiel läuft mit weniger Rucklern und Hängern, und das Bild ist sauberer.",
+      "Prozessoren mit AMD Zen 5 erhalten eine eigens für sie gebaute Engine.",
+      "Neue Tasten: Sprinten, Gehen, Zielen (halten oder umschalten), Mauszeiger freigeben und Ego-Perspektive.",
+      "Empfindlichkeit im Zielfernrohr und ruhiges Zielen.",
+      "Lenken mit der Maus für jede Fahrzeugart.",
+      "Stick-Kurven, das DualSense-Touchpad und der Akkustand des Controllers.",
+      "Eine Einstellung für das Gehtempo.",
+      "Neue HDR-Regler: Spitzlichter, Schwarztiefe und Helligkeit.",
+      "F12 nimmt Screenshots auf.",
+      "Leistungshinweise in F10, dazu die standardmäßig angezeigte Zeile „Begrenzt durch“.",
+      "Ego-Perspektive sowie Sichtfeld zu Fuß und in Fahrzeugen.",
+      "Bildlimits im Hintergrund und bei variabler Bildwiederholrate.",
+      "Filmkorn, Linsenreflexe, Sichtweite bis 150 % und Intro-Videos überspringen.",
+      "Ein neues Launcher-Layout: eine Spieleleiste, Tabs und eine Startseite.",
+      "PC-Prüfungen: Resizable BAR, Speichertakt, GPU-Zeitlimit, Festplatte und störende Software.",
+      "Die Absturzmeldung nennt das verantwortliche Modul.",
+      "Spielstände zeigen Fortschritt und Spielzeit, und Spielstände anderer Emulatoren lassen sich importieren.",
+      "Handyfotos, Screenshots, vergangene Sitzungen und eine Seite „Komponenten“ mit „Reparieren“.",
+      "Verknüpfungen auf dem Desktop und im Startmenü sowie „Einmal ohne Mods spielen“.",
+      "Voreinstellungen zeigen, welche aktiv ist, und lassen sich umbenennen.",
+      "Jeder Fehler beginnt mit einem Code wie gpu.device-lost und sagt dann, wie er sich beheben lässt. coroq-cli explain <code> erklärt mehr, und coroq-cli schema listet die Codes auf."
+     ],
+     "improved": [
+      "Der Launcher heißt Coroq.exe, das Kommandozeilenwerkzeug coroq-cli.exe. Sein MCP-Server heißt coroq, und Umgebungsvariablen beginnen mit COROQ_.",
+      "Import aus Kelvaroq: Beim ersten Start werden Ihre Einstellungen, Bibliothek und Spielstände in die Ordner von Coroq kopiert.",
+      "Beim ersten Start läuft die Shader-Vorbereitung einmal auf jeder Grafikkarte, und der Pipeline-Cache wird neu aufgebaut.",
+      "Weniger Prozessorzeit pro Bild, vor allem in Städten und Innenräumen.",
+      "Schnellere übersetzte Shader auf jeder Grafikkarte.",
+      "PCs mit 24 GB Arbeitsspeicher oder mehr: schlankeres Binden von Texturen und Puffern und ein schnellerer Speicherallokator.",
+      "Weniger Wartezeiten zwischen Prozessor und Grafikkarte.",
+      "Schnelleres Laden und Streaming: Spieldateien laufen über den Dateicache von Windows, und dekodierte Daten bleiben im Speicher.",
+      "Texturdetails werden auf der Grafikkarte entpackt, und Protokollierung sowie Audiodekodierung kosten weniger.",
+      "Shader, die das Spiel zuerst braucht, werden zuerst kompiliert, und die Shader-Vorbereitung nutzt mehrere Prozesse.",
+      "Resizable BAR wird auf PCs, die es unterstützen, standardmäßig genutzt.",
+      "DLSS steht standardmäßig auf Qualität. Ohne gewählte Auflösung ist die Ausgabe 1440 Zeilen hoch.",
+      "Standardmäßig 16× Texturfilterung.",
+      "Ruhigere, weniger körnige Raytracing-Beleuchtung in Innenräumen.",
+      "Ray Reconstruction bleibt standardmäßig aus. Eingeschaltet erhält sie bessere Eingangsdaten und behält das spieleigene Entrauschen der Spiegelungen bei.",
+      "Bildgenerierung: weniger Schlieren bei schnellen Drehungen und Pause in Menüs.",
+      "NVIDIA: kleinere Raytracing-Strukturen.",
+      "Intel Arc: schlankere Befehlslisten.",
+      "Karten mit 8 GB: nicht mehr auf 1080 Zeilen begrenzt, weniger Speicher für Kopien und Konstanten und eine Anzeige des Grafikspeichers.",
+      "In Windows vertauschte Maustasten werden berücksichtigt.",
+      "Eine klare Meldung, wenn dem Prozessor Befehle fehlen, die die Engine braucht.",
+      "Protokollzeilen lesen sich überall gleich: Uhrzeit, Stufe, Thema, dann Klartext."
+     ],
+     "fixed": [
+      "Ein Hänger beim Start, der etwa bei einem von 22 Starts auftrat.",
+      "Ein fehlschlagender Shader beendet die Sitzung nicht mehr.",
+      "Das Spiel erholt sich, wenn Datenträger oder Grafikspeicher eine Anforderung ablehnen.",
+      "Beschädigte Einträge im Shader-Cache werden neu aufgebaut.",
+      "Der kurze Ruckler alle fünf Sekunden beim Fahren.",
+      "Schwarze Balken am Himmel bei Morgen- und Abenddämmerung, Blöcke in Sonnenschatten und Quadrate im Nebel und in Innenräumen.",
+      "Klotzige Lampenschatten, schwarze Haut, dunkle Innenräume und flackernde ferne Fenster.",
+      "Haare im Gegenlicht leuchten nicht mehr, und Rauch blinkt nicht mehr.",
+      "Das zu dunkle Bild beim Start mit HDR.",
+      "Die Bildgenerierung ist nach Alt+Tab wieder aktiv.",
+      "AMD: Hänger beim Betreten der Welt auf Karten der RX 7000 sowie mit sieben älteren Shadern auf RX 7000 und RX 9000.",
+      "AMD: Die Effekte auf RDNA 4 sind zurück.",
+      "Intel Arc: Glas und Haare werden wieder dargestellt."
+     ],
+     "known": [
+      "Import aus Kelvaroq: Beim ersten Start kann es einen Moment dauern, wenn viele Benchmark-Ergebnisse vorhanden sind."
+     ]
+    },
+    "it": {
+     "new": [
+      "Prima versione di Coroq, un fork di Kelvaroq: il gioco gira con meno scatti e arresti, e l’immagine è più pulita.",
+      "I processori AMD Zen 5 hanno un motore fatto apposta per loro.",
+      "Nuovi tasti: scatto, cammina, mira (tieni premuto o alterna), libera il cursore e visuale in prima persona.",
+      "Sensibilità nel mirino e mira stabile.",
+      "Sterzo col mouse per ogni tipo di veicolo.",
+      "Curve delle levette, touchpad del DualSense e livello della batteria del controller.",
+      "Un’impostazione per la velocità di camminata.",
+      "Nuovi controlli HDR: alte luci, profondità del nero e luminosità.",
+      "F12 cattura gli screenshot.",
+      "Avvisi sulle prestazioni in F10, e la riga «Limitato da» visibile per impostazione predefinita.",
+      "Visuale in prima persona, e campo visivo a piedi e sui veicoli.",
+      "Limiti di fotogrammi in background e con la frequenza di aggiornamento variabile.",
+      "Grana della pellicola, riflessi dell’obiettivo, distanza visiva fino al 150% e l’opzione per saltare i video introduttivi.",
+      "Un nuovo layout del launcher: una barra dei giochi, schede e una pagina iniziale.",
+      "Controlli del PC: Resizable BAR, velocità della memoria, timeout della GPU, disco rigido e software in conflitto.",
+      "Il riquadro dell’arresto anomalo indica il modulo responsabile.",
+      "I salvataggi mostrano progressi e tempo di gioco, e si possono importare quelli lasciati da altri emulatori.",
+      "Foto del telefono, screenshot, sessioni passate e una pagina Componenti con il pulsante Ripara.",
+      "Collegamenti sul desktop e nel menu Start, e «Gioca una volta senza mod».",
+      "I preset indicano quale è in uso e si possono rinominare.",
+      "Ogni errore inizia con un codice, come gpu.device-lost, poi spiega come risolverlo. coroq-cli explain <code> dice di più, e coroq-cli schema elenca i codici."
+     ],
+     "improved": [
+      "Il launcher è Coroq.exe e lo strumento a riga di comando coroq-cli.exe. Il suo server MCP si chiama coroq, e le variabili d’ambiente iniziano con COROQ_.",
+      "Importazione da Kelvaroq: al primo avvio, le tue impostazioni, la libreria e i salvataggi vengono copiati nelle cartelle di Coroq.",
+      "Al primo avvio, la preparazione degli shader viene eseguita una volta su ogni scheda grafica, e la cache delle pipeline viene ricostruita da zero.",
+      "Meno tempo del processore per fotogramma, soprattutto in città e negli interni.",
+      "Shader tradotti più veloci su ogni scheda grafica.",
+      "PC con 24 GB di memoria o più: un modo più leggero di associare texture e buffer, e un allocatore di memoria più veloce.",
+      "Meno attese tra il processore e la scheda grafica.",
+      "Caricamento e streaming più rapidi: i file del gioco passano dalla cache dei file di Windows, e i dati decodificati restano in memoria.",
+      "I dettagli delle texture vengono decompressi sulla scheda grafica, e log e decodifica audio costano meno.",
+      "Gli shader che servono prima al gioco vengono compilati per primi, e la preparazione degli shader usa più processi.",
+      "Resizable BAR viene usato per impostazione predefinita sui PC che lo supportano.",
+      "Il valore predefinito di DLSS è Qualità. Senza una risoluzione scelta, l’uscita è alta 1440 righe.",
+      "Filtro delle texture 16× come predefinito.",
+      "Illuminazione in ray tracing più stabile e meno granulosa negli interni.",
+      "La Ray Reconstruction resta disattivata per impostazione predefinita. Quando è attiva, riceve dati migliori e mantiene il denoise dei riflessi del gioco.",
+      "Generazione di fotogrammi: meno scie nelle rotazioni rapide, e in pausa nei menu.",
+      "NVIDIA: strutture di ray tracing più piccole.",
+      "Intel Arc: liste di comandi più leggere.",
+      "Schede da 8 GB: non più limitate a 1080 righe, meno memoria per copie e costanti, e un indicatore della memoria video.",
+      "I pulsanti del mouse invertiti in Windows vengono rispettati.",
+      "Un messaggio chiaro quando al processore mancano le istruzioni richieste dal motore.",
+      "Le righe di log si leggono ovunque allo stesso modo: ora, livello, argomento, poi testo semplice."
+     ],
+     "fixed": [
+      "Un arresto all’avvio che capitava circa una volta ogni 22 avvii.",
+      "Uno shader che fallisce non chiude più la sessione.",
+      "Il gioco si riprende quando l’archiviazione o la memoria video rifiutano una richiesta.",
+      "Le voci danneggiate della cache degli shader vengono ricostruite.",
+      "Il breve scatto ogni cinque secondi alla guida.",
+      "Bande nere nel cielo all’alba e al tramonto, blocchi nelle ombre del sole e quadrati nella nebbia e negli interni.",
+      "Ombre delle lampade a blocchi, pelle nera, interni scuri e finestre lontane che sfarfallavano.",
+      "I capelli in controluce non brillano più, e il fumo non lampeggia più.",
+      "L’immagine spenta all’avvio con HDR.",
+      "La generazione di fotogrammi torna dopo Alt+Tab.",
+      "AMD: blocchi all’ingresso nel mondo sulle schede RX 7000, e con sette shader più vecchi sulle schede RX 7000 e RX 9000.",
+      "AMD: gli effetti su RDNA 4 sono tornati.",
+      "Intel Arc: vetro e capelli vengono di nuovo disegnati."
+     ],
+     "known": [
+      "Importazione da Kelvaroq: al primo avvio può richiedere qualche istante se ci sono molti risultati di benchmark."
+     ]
+    },
+    "pt-BR": {
+     "new": [
+      "Primeira versão do Coroq, um fork do Kelvaroq: o jogo roda com menos travadas e paradas, e a imagem fica mais limpa.",
+      "Os processadores AMD Zen 5 ganham um motor feito para eles.",
+      "Novas teclas: correr, andar, mirar (segurar ou alternar), cursor livre e primeira pessoa.",
+      "Sensibilidade na mira e mira estável.",
+      "Direção com o mouse para cada tipo de veículo.",
+      "Curvas dos analógicos, touchpad do DualSense e nível de bateria do controle.",
+      "Ajuste de velocidade de caminhada.",
+      "Novos controles de HDR: realces, profundidade do preto e brilho.",
+      "O F12 tira capturas de tela.",
+      "Alertas de desempenho no F10, e a linha “Limitado por” exibida por padrão.",
+      "Visão em primeira pessoa, e campo de visão a pé e em veículos.",
+      "Limites de quadros em segundo plano e com taxa de atualização variável.",
+      "Granulação de filme, reflexos de lente, distância de renderização de até 150% e a opção “Pular vídeos de abertura”.",
+      "Novo layout do launcher: uma barra de jogos, abas e uma página inicial.",
+      "Verificações do PC: Resizable BAR, velocidade da memória, tempo limite da placa de vídeo, disco rígido e programas conflitantes.",
+      "O cartão de falha mostra o módulo responsável.",
+      "Os saves mostram o progresso e o tempo de jogo, e saves deixados por outros emuladores podem ser importados.",
+      "Fotos do celular, capturas de tela, sessões anteriores e uma página “Componentes” com “Reparar”.",
+      "Atalhos na área de trabalho e no menu Iniciar, e “Jogar uma vez sem mods”.",
+      "As predefinições mostram qual está em uso e podem ser renomeadas.",
+      "Todo erro começa com um código, como gpu.device-lost, e depois diz como corrigir. coroq-cli explain <code> dá mais detalhes, e coroq-cli schema lista os códigos."
+     ],
+     "improved": [
+      "O launcher agora é o Coroq.exe, e a ferramenta de linha de comando, o coroq-cli.exe. O servidor MCP se chama coroq, e as variáveis de ambiente começam com COROQ_.",
+      "Importação do Kelvaroq: na primeira inicialização, suas configurações, biblioteca e saves são copiados para as pastas do Coroq.",
+      "Na primeira inicialização, a Preparação de shaders roda uma vez em cada placa de vídeo, e o cache de pipelines é refeito do zero.",
+      "Menos tempo de processador por quadro, principalmente em cidades e interiores.",
+      "Shaders traduzidos mais rápidos em todas as placas de vídeo.",
+      "PCs com 24 GB de memória ou mais: um jeito mais leve de vincular texturas e buffers, e um alocador de memória mais rápido.",
+      "Menos esperas entre o processador e a placa de vídeo.",
+      "Carregamento e streaming mais rápidos: os arquivos do jogo passam pelo cache de arquivos do Windows, e os dados decodificados ficam na memória.",
+      "O detalhe das texturas é descompactado na placa de vídeo, e os registros e a decodificação de áudio pesam menos.",
+      "Os shaders de que o jogo precisa primeiro são compilados primeiro, e a Preparação de shaders usa vários processos.",
+      "O Resizable BAR é usado por padrão nos PCs que têm suporte a ele.",
+      "O DLSS passa a usar Qualidade por padrão. Sem resolução escolhida, a saída tem 1440 linhas de altura.",
+      "Filtragem de texturas 16× por padrão.",
+      "Iluminação com ray tracing mais estável e menos granulada em interiores.",
+      "O Ray Reconstruction continua desativado por padrão. Quando ativado, recebe dados de entrada melhores e mantém a redução de ruído dos reflexos do próprio jogo.",
+      "Geração de quadros: menos borrão em giros rápidos, e pausa nos menus.",
+      "NVIDIA: estruturas de ray tracing menores.",
+      "Intel Arc: listas de comandos mais leves.",
+      "Placas de 8 GB: não ficam mais presas a 1080 linhas, usam menos memória para cópias e constantes, e ganham um medidor de memória de vídeo.",
+      "Os botões do mouse invertidos no Windows são respeitados.",
+      "Uma mensagem clara quando o processador não tem as instruções de que o motor precisa.",
+      "As linhas de registro seguem o mesmo formato em todo lugar: hora, nível, assunto e depois texto simples."
+     ],
+     "fixed": [
+      "Uma parada na inicialização que acontecia cerca de uma vez a cada 22 execuções.",
+      "Um shader com falha não encerra mais a sessão.",
+      "O jogo se recupera quando o armazenamento ou a memória de vídeo recusam uma solicitação.",
+      "Entradas danificadas do cache de shaders são reconstruídas.",
+      "A pequena travada a cada cinco segundos ao dirigir.",
+      "Faixas pretas no céu ao amanhecer e ao entardecer, blocos nas sombras do sol e quadrados na neblina e em interiores.",
+      "Sombras de lâmpadas em blocos, pele preta, interiores escuros e janelas distantes piscando.",
+      "Cabelos contra a luz não brilham mais, e a fumaça não pisca mais.",
+      "A imagem escura na inicialização com HDR.",
+      "A geração de quadros volta depois do Alt+Tab.",
+      "AMD: travamentos ao entrar no mundo nas placas RX 7000, e com sete shaders mais antigos nas placas RX 7000 e RX 9000.",
+      "AMD: os efeitos em RDNA 4 voltaram.",
+      "Intel Arc: vidro e cabelo voltam a ser desenhados."
+     ],
+     "known": [
+      "A Importação do Kelvaroq pode levar um momento na primeira inicialização quando há muitos resultados de benchmark."
+     ]
+    },
+    "ru": {
+     "new": [
+      "Первый выпуск Coroq, форка Kelvaroq: в игре меньше рывков и остановок, а картинка стала чище.",
+      "Процессоры AMD Zen 5 получили движок, собранный специально для них.",
+      "Новые клавиши: бег, шаг, прицеливание (удерживать или переключать), свободный курсор и вид от первого лица.",
+      "Чувствительность в прицеле и стабильный прицел.",
+      "Руление мышью для каждого типа транспорта.",
+      "Кривые стиков, сенсорная панель DualSense и уровень заряда контроллера.",
+      "Настройка скорости шага.",
+      "Новые настройки HDR: блики, глубина чёрного и яркость.",
+      "F12 делает снимки экрана.",
+      "Предупреждения о производительности в F10, а строка «Ограничение» теперь видна по умолчанию.",
+      "Вид от первого лица и поле зрения пешком и в транспорте.",
+      "Лимиты кадров в фоне и при переменной частоте обновления.",
+      "Зернистость плёнки, блики объектива, дальность прорисовки до 150% и пропуск вступительных роликов.",
+      "Новый вид лаунчера: панель игр, вкладки и главная страница.",
+      "Проверки ПК: Resizable BAR, частота памяти, тайм-аут видеокарты, жёсткий диск и конфликтующие программы.",
+      "Карточка сбоя называет виновный модуль.",
+      "Сохранения показывают прогресс и время в игре, а сохранения других эмуляторов можно импортировать.",
+      "Фото с телефона, снимки экрана, прошлые сессии и страница «Компоненты» с кнопкой «Восстановить».",
+      "Ярлыки на рабочем столе и в меню «Пуск», а также «Сыграть один раз без модов».",
+      "Пресеты показывают, какой из них используется, и их можно переименовать.",
+      "Каждая ошибка начинается с кода, например gpu.device-lost, а затем объясняет, как её исправить. coroq-cli explain <code> расскажет подробнее, а coroq-cli schema выводит список кодов."
+     ],
+     "improved": [
+      "Лаунчер теперь называется Coroq.exe, а инструмент командной строки — coroq-cli.exe. Его MCP-сервер называется coroq, а переменные окружения начинаются с COROQ_.",
+      "Импорт из Kelvaroq: при первом запуске настройки, библиотека и сохранения копируются в папки Coroq.",
+      "При первом запуске подготовка шейдеров выполняется один раз на каждой видеокарте, а кэш конвейеров создаётся заново.",
+      "Меньше процессорного времени на кадр, особенно в городах и помещениях.",
+      "Транслированные шейдеры работают быстрее на всех видеокартах.",
+      "ПК с 24 ГБ памяти и больше: более лёгкий способ привязки текстур и буферов и более быстрый распределитель памяти.",
+      "Меньше ожиданий между процессором и видеокартой.",
+      "Быстрее загрузка и потоковая подгрузка: файлы игры идут через файловый кэш Windows, а декодированные данные остаются в памяти.",
+      "Детализация текстур распаковывается на видеокарте, а журналирование и декодирование звука обходятся дешевле.",
+      "Шейдеры, которые нужны игре в первую очередь, компилируются первыми, а подготовка шейдеров использует несколько процессов.",
+      "Resizable BAR используется по умолчанию на ПК, где он есть.",
+      "DLSS по умолчанию работает в режиме «Качество». Если разрешение не выбрано, высота вывода — 1440 строк.",
+      "Фильтрация текстур 16× по умолчанию.",
+      "Освещение с трассировкой лучей в помещениях спокойнее и с меньшим зерном.",
+      "Ray Reconstruction по-прежнему выключена по умолчанию. Если её включить, она получает более качественные входные данные и сохраняет собственное шумоподавление отражений игры.",
+      "Генерация кадров: меньше размытия при быстрых поворотах и пауза в меню.",
+      "NVIDIA: структуры трассировки лучей стали меньше.",
+      "Intel Arc: более лёгкие списки команд.",
+      "Карты на 8 ГБ: больше не ограничены 1080 строками, тратят меньше памяти на копии и константы и получили индикатор видеопамяти.",
+      "Учитывается смена кнопок мыши в Windows.",
+      "Понятное сообщение, если процессору не хватает инструкций, нужных движку.",
+      "Строки журнала везде выглядят одинаково: время, уровень, тема, затем обычный текст."
+     ],
+     "fixed": [
+      "Остановка при запуске, случавшаяся примерно раз на 22 запуска.",
+      "Сбой шейдера больше не завершает сессию.",
+      "Игра восстанавливается, когда накопитель или видеопамять отклоняют запрос.",
+      "Повреждённые записи кэша шейдеров создаются заново.",
+      "Короткая заминка каждые пять секунд во время езды.",
+      "Чёрные полосы в небе на рассвете и закате, блоки в тенях от солнца и квадраты в тумане и в помещениях.",
+      "Блочные тени от ламп, чёрная кожа, тёмные интерьеры и мерцающие дальние окна.",
+      "Волосы в контровом свете больше не светятся, а дым больше не мигает.",
+      "Тусклая картинка при запуске с HDR.",
+      "Генерация кадров возвращается после Alt+Tab.",
+      "AMD: зависания при входе в мир на картах RX 7000, а также из-за семи старых шейдеров на картах RX 7000 и RX 9000.",
+      "AMD: эффекты на RDNA 4 вернулись.",
+      "Intel Arc: стекло и волосы снова отрисовываются."
+     ],
+     "known": [
+      "Импорт из Kelvaroq может занять некоторое время при первом запуске, если результатов бенчмарка много."
+     ]
+    },
+    "pl": {
+     "new": [
+      "Pierwsze wydanie Coroq, forka Kelvaroq: gra działa z mniejszą liczbą przycięć i zatrzymań, a obraz jest czystszy.",
+      "Procesory AMD Zen 5 dostają silnik zbudowany specjalnie dla nich.",
+      "Nowe klawisze: sprint, chód, celowanie (przytrzymanie lub przełączanie), wolny kursor i pierwsza osoba.",
+      "Czułość w celowniku i stabilne celowanie.",
+      "Kierowanie myszą dla każdego rodzaju pojazdu.",
+      "Krzywe drążków, panel dotykowy DualSense i poziom baterii kontrolera.",
+      "Ustawienie prędkości chodu.",
+      "Nowe ustawienia HDR: światła, głębia czerni i jasność.",
+      "F12 robi zrzuty ekranu.",
+      "Alerty wydajności w F10 i linia „Ograniczenie” widoczna domyślnie.",
+      "Widok z pierwszej osoby oraz pole widzenia pieszo i w pojazdach.",
+      "Limity klatek w tle i przy zmiennym odświeżaniu.",
+      "Ziarno filmu, flary obiektywu, zasięg rysowania do 150% i pomijanie filmów wprowadzających.",
+      "Nowy układ launchera: pasek gier, karty i strona główna.",
+      "Sprawdzanie komputera: Resizable BAR, szybkość pamięci, limit czasu karty graficznej, dysk twardy i kolidujące programy.",
+      "Karta awarii wskazuje winny moduł.",
+      "Zapisy pokazują postęp i czas gry, a zapisy z innych emulatorów można zaimportować.",
+      "Zdjęcia z telefonu, zrzuty ekranu, poprzednie sesje i strona „Komponenty” z opcją „Napraw”.",
+      "Skróty na pulpicie i w menu Start oraz opcja „Zagraj raz bez modów”.",
+      "Profile pokazują, który jest w użyciu, i można zmieniać ich nazwy.",
+      "Każdy błąd zaczyna się od kodu, np. gpu.device-lost, a potem podaje, jak go naprawić. coroq-cli explain <code> mówi więcej, a coroq-cli schema wyświetla listę kodów."
+     ],
+     "improved": [
+      "Launcher to teraz Coroq.exe, a narzędzie wiersza poleceń to coroq-cli.exe. Jego serwer MCP nazywa się coroq, a zmienne środowiskowe zaczynają się od COROQ_.",
+      "Import z Kelvaroq: przy pierwszym uruchomieniu ustawienia, biblioteka i zapisy są kopiowane do folderów Coroq.",
+      "Przy pierwszym uruchomieniu przygotowanie shaderów odbywa się raz na każdej karcie graficznej, a pamięć podręczna potoków jest budowana od nowa.",
+      "Mniej czasu procesora na klatkę, zwłaszcza w miastach i wnętrzach.",
+      "Szybsze tłumaczone shadery na każdej karcie graficznej.",
+      "Komputery z 24 GB pamięci lub więcej: lżejszy sposób wiązania tekstur i buforów oraz szybszy alokator pamięci.",
+      "Mniej oczekiwania między procesorem a kartą graficzną.",
+      "Szybsze wczytywanie i strumieniowanie: pliki gry przechodzą przez pamięć podręczną plików Windows, a zdekodowane dane zostają w pamięci.",
+      "Szczegóły tekstur są rozpakowywane na karcie graficznej, a logowanie i dekodowanie dźwięku mniej kosztują.",
+      "Shadery, których gra potrzebuje najpierw, są kompilowane jako pierwsze, a przygotowanie shaderów korzysta z kilku procesów.",
+      "Resizable BAR jest domyślnie używany na komputerach, które go mają.",
+      "DLSS domyślnie działa w trybie Jakość. Bez wybranej rozdzielczości obraz wyjściowy ma 1440 linii wysokości.",
+      "Domyślnie filtrowanie tekstur 16×.",
+      "Spokojniejsze, mniej ziarniste oświetlenie ze śledzeniem promieni we wnętrzach.",
+      "Ray Reconstruction pozostaje domyślnie wyłączona. Po włączeniu dostaje lepsze dane wejściowe i zachowuje własne odszumianie odbić gry.",
+      "Generowanie klatek: mniej smużenia przy szybkich obrotach i pauza w menu.",
+      "NVIDIA: mniejsze struktury śledzenia promieni.",
+      "Intel Arc: lżejsze listy poleceń.",
+      "Karty 8 GB: nie są już ograniczone do 1080 linii, zużywają mniej pamięci na kopie i stałe, a do tego mają wskaźnik pamięci wideo.",
+      "Zamiana przycisków myszy w Windows jest teraz uwzględniana.",
+      "Jasny komunikat, gdy procesorowi brakuje instrukcji wymaganych przez silnik.",
+      "Wiersze dziennika wszędzie wyglądają tak samo: czas, poziom, temat, a potem zwykły tekst."
+     ],
+     "fixed": [
+      "Zatrzymanie przy starcie, które zdarzało się mniej więcej raz na 22 uruchomienia.",
+      "Błąd shadera nie kończy już sesji.",
+      "Gra wraca do działania, gdy pamięć masowa lub pamięć wideo odrzuci żądanie.",
+      "Uszkodzone wpisy pamięci podręcznej shaderów są odbudowywane.",
+      "Krótkie przycięcie co pięć sekund podczas jazdy.",
+      "Czarne pasy na niebie o świcie i zmierzchu, bloki w cieniach słońca i kwadraty we mgle oraz we wnętrzach.",
+      "Kanciaste cienie lamp, czarna skóra, ciemne wnętrza i migoczące odległe okna.",
+      "Włosy pod światło już nie świecą, a dym już nie miga.",
+      "Przyciemniony obraz na starcie z HDR.",
+      "Generowanie klatek wraca po Alt+Tab.",
+      "AMD: zawieszenia przy wchodzeniu do świata na kartach RX 7000 oraz przy siedmiu starszych shaderach na kartach RX 7000 i RX 9000.",
+      "AMD: efekty na RDNA 4 wróciły.",
+      "Intel Arc: szkło i włosy znów są rysowane."
+     ],
+     "known": [
+      "Import z Kelvaroq może chwilę potrwać przy pierwszym uruchomieniu, gdy wyników testów wydajności jest dużo."
+     ]
+    },
+    "zh-CN": {
+     "new": [
+      "Coroq 首个版本，基于 Kelvaroq 的分支：游戏卡顿和停顿更少，画面更干净。",
+      "AMD Zen 5 处理器获得专门打造的引擎。",
+      "新增按键：冲刺、慢走、瞄准（按住或切换）、自由光标和第一人称。",
+      "瞄准镜灵敏度和稳定瞄准。",
+      "按载具类型分别设置的鼠标转向。",
+      "摇杆曲线、DualSense 触摸板和手柄电量显示。",
+      "步行速度设置。",
+      "新的 HDR 控制项：高光、黑位深度和亮度。",
+      "按 F12 截图。",
+      "F10 中新增性能提醒，“限制因素”一行默认显示。",
+      "第一人称视角，以及步行和载具中的视野设置。",
+      "后台帧率限制，以及可变刷新率下的帧率限制。",
+      "胶片颗粒、镜头光晕、最高 150% 的绘制距离，以及跳过开场视频。",
+      "全新启动器布局：游戏栏、标签页和主页。",
+      "电脑检查：Resizable BAR、内存速度、显卡超时、硬盘和冲突软件。",
+      "崩溃卡片会指出出错的模块。",
+      "存档显示进度和游戏时长，并可导入其他模拟器留下的存档。",
+      "手机照片、截图、历史会话，以及带“修复”功能的“组件”页面。",
+      "桌面和开始菜单快捷方式，以及“本次不加载模组游玩”。",
+      "预设会标明正在使用的那个，并且可以重命名。",
+      "每个错误都以代码开头（如 gpu.device-lost），然后说明如何修复。coroq-cli explain <code> 可查看详情，coroq-cli schema 会列出所有代码。"
+     ],
+     "improved": [
+      "启动器为 Coroq.exe，命令行工具为 coroq-cli.exe。其 MCP 服务器名为 coroq，环境变量以 COROQ_ 开头。",
+      "从 Kelvaroq 导入：首次启动时，你的设置、游戏库和存档会复制到 Coroq 的文件夹。",
+      "首次启动时，每张显卡都会运行一次着色器准备，并重新构建管线缓存。",
+      "每帧占用的处理器时间更少，城镇和室内尤为明显。",
+      "所有显卡上的转译着色器都更快。",
+      "内存 24 GB 及以上的电脑：更轻量的纹理与缓冲区绑定方式，以及更快的内存分配器。",
+      "处理器与显卡之间的等待更少。",
+      "加载和流送更快：游戏文件经过 Windows 文件缓存，解码后的数据保留在内存中。",
+      "纹理细节改在显卡上解压，日志记录和音频解码的开销也更低。",
+      "游戏最先需要的着色器优先编译，着色器准备会使用多个进程。",
+      "支持 Resizable BAR 的电脑默认启用它。",
+      "DLSS 默认使用质量模式。未选择分辨率时，输出高度为 1440 行。",
+      "默认使用 16× 纹理过滤。",
+      "室内光线追踪光照更稳定，颗粒感更少。",
+      "光线重建仍默认关闭。开启后，它会获得更好的输入，并保留游戏自带的反射降噪。",
+      "帧生成：快速转向时拖影更少，并在菜单中暂停。",
+      "NVIDIA：光线追踪结构更小。",
+      "Intel Arc：命令列表更轻量。",
+      "8 GB 显卡：不再限制为 1080 行，复制和常量占用的内存更少，并新增显存指示条。",
+      "遵循 Windows 中的鼠标左右键互换设置。",
+      "处理器缺少引擎所需指令时，会给出清晰提示。",
+      "日志行在各处格式一致：时间、级别、主题，然后是通俗文字。"
+     ],
+     "fixed": [
+      "启动时约每 22 次出现一次的停止问题。",
+      "单个着色器失败不再导致会话结束。",
+      "存储或显存拒绝请求时，游戏能够恢复。",
+      "损坏的着色器缓存条目会被重建。",
+      "驾驶时每五秒出现一次的短暂卡顿。",
+      "黎明和黄昏时天空中的黑条、阳光阴影中的方块，以及雾中和室内的方格。",
+      "灯光阴影呈块状、皮肤发黑、室内过暗以及远处窗户闪烁。",
+      "逆光头发不再发光，烟雾不再闪烁。",
+      "开启 HDR 时启动画面偏暗。",
+      "Alt+Tab 后帧生成会恢复。",
+      "AMD：RX 7000 显卡进入游戏世界时卡死，以及 RX 7000 和 RX 9000 显卡上七个较旧着色器导致的卡死。",
+      "AMD：RDNA 4 效果已恢复。",
+      "Intel Arc：玻璃和头发重新正常绘制。"
+     ],
+     "known": [
+      "基准测试结果较多时，“从 Kelvaroq 导入”在首次启动时可能需要一点时间。"
+     ]
+    }
+   }
+  }
+ ]
+}
