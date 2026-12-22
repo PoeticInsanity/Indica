@@ -80,8 +80,7 @@ pub(super) fn runnable(code: &[u8]) -> usize {
 
 pub(super) fn with_pages(end: usize, pages: &[std::ops::Range<usize>]) -> usize {
     use windows_sys::Win32::System::Memory::{MEM_COMMIT, MEM_RESERVE, PAGE_EXECUTE_READWRITE, PAGE_NOACCESS, VirtualAlloc};
-    let base = unsafe { VirtualAlloc(std::ptr::null(), end, MEM_RESERVE, PAGE_NOACCESS) } as usize;
-    assert_ne!(base, 0);
+    let base = with_room_around(end, MEM_RESERVE, PAGE_NOACCESS) as usize;
     for page in pages {
         let got = unsafe { VirtualAlloc((base + page.start) as *const _, page.len(), MEM_COMMIT, PAGE_EXECUTE_READWRITE) };
         assert!(!got.is_null());
@@ -95,20 +94,23 @@ pub(super) struct Roomy {
 }
 
 pub(super) fn roomy(len: usize) -> Roomy {
-    use windows_sys::Win32::System::Memory::{
-        MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, PAGE_NOACCESS, PAGE_READWRITE, VirtualAlloc, VirtualFree,
-    };
+    use windows_sys::Win32::System::Memory::{MEM_COMMIT, MEM_RESERVE, PAGE_READWRITE};
+    Roomy { start: with_room_around(len, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE), len }
+}
+
+fn with_room_around(len: usize, how: u32, protection: u32) -> *mut u8 {
+    use windows_sys::Win32::System::Memory::{MEM_RELEASE, MEM_RESERVE, PAGE_NOACCESS, VirtualAlloc, VirtualFree};
     const ROOM: usize = 0x2000_0000;
     for _ in 0..64 {
         let hole = unsafe { VirtualAlloc(std::ptr::null(), len + 2 * ROOM, MEM_RESERVE, PAGE_NOACCESS) };
         assert!(!hole.is_null());
         assert_ne!(unsafe { VirtualFree(hole, 0, MEM_RELEASE) }, 0);
-        let start = unsafe { VirtualAlloc(hole.wrapping_byte_add(ROOM), len, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE) };
+        let start = unsafe { VirtualAlloc(hole.wrapping_byte_add(ROOM), len, how, protection) };
         if !start.is_null() {
-            return Roomy { start: start.cast(), len };
+            return start.cast();
         }
     }
-    panic!("no place with free room around it");
+    panic!("no hole of {len:#x} bytes with room around it");
 }
 
 impl std::ops::Deref for Roomy {
