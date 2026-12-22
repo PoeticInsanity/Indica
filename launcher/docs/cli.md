@@ -58,7 +58,7 @@ For the tools available to AI agents through the local MCP server (`coroq-cli mc
 | `coroq-cli settings validate - [--json]` | Settings on the standard input checked key by key: a preset, graphics.json's fields, or the catalogue's keys and values (and their constraints). |
 | `coroq-cli settings apply <game> --profile P [--json]` | Writes the profile into the game's own settings, after a backup in `agent\backups\`. The player allows it first in Coroq's dialog. |
 | `coroq-cli settings restore <game> [--backup ID] [--json]` | Puts a backup back (the latest by default). The player allows it first. |
-| `coroq-cli config [--json]` | This PC: cards (VRAM, budget, driver and its date, Resizable BAR, GPU upload heaps, DXR, mesh shaders, SM 6.6), processor (cores, threads, 3D V-Cache), memory and page file, Windows, displays, hardware scheduling, power plan, battery; what the engine saw of each game (`capabilities.json`, filtered). |
+| `coroq-cli config [--json]` | This PC: cards (VRAM, budget, driver and its date, Resizable BAR, GPU upload heaps, DXR, mesh shaders, SM 6.6), processor (cores, threads, 3D V-Cache), memory and paging file, Windows, displays, hardware scheduling, power plan, battery; what the engine saw of each game (`capabilities.json`, filtered). |
 | `coroq-cli status [<game>] [--wait-prep [--timeout S]] [--json]` | What runs (an engine, the window and its state, an agent's job), each game's shaders (`ready`, `partial`, `building`, `needed`), `complete_left`, `prep_incomplete`, the welcome screens passed. `--wait-prep` waits while the game's shaders are being prepared. |
 | `coroq-cli schema [--json]` | The keys of every JSON line, the exit codes and their families, the error codes, the `reason_id` values, the settings and their constraints. |
 | `coroq-cli explain [<code>] [--json]` | What an error code means and how to repair it; without a code, every code with its exit number (see [Errors and reasons](#errors-and-reasons)). |
@@ -141,7 +141,7 @@ every `--interval` seconds (1 by default) until the game ends or `--count` lines
 - `doctor` gives one `check` line a check: `id`, `label`, `status` (`ok`, `warn`, `fail`, `unknown`), `value`, `fix`
   (what to do, when there is something to do). The checks are those of Settings › This PC: the card (Direct3D 12,
   Shader Model 6.6, mesh shaders, DXR, video memory), Resizable BAR (with the firmware's steps for this board), the
-  driver and its age, the memory and whether it runs below its rated speed (XMP/EXPO), the page file, the disks of the
+  driver and its age, the memory and whether it runs below its rated speed (XMP/EXPO), the paging file, the disks of the
   games and the cache (a hard disk is said), the free space, the graphics driver's timeout (TDR), hardware-accelerated
   GPU scheduling, Windows Game Mode, memory integrity (core isolation), the power plan and the battery, the screens' refresh rate, programs known to
   conflict (key remappers, overlays), the Visual C++ runtime, the processor's instructions, the game's GDK files and version, Common Controls 6. The

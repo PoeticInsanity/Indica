@@ -1548,6 +1548,6 @@
   "perf.alert.vram_limit.do": "Raise it in the launcher",
   "perf.alert.memory": "PC memory is almost full",
   "perf.alert.memory.do": "Close other programs",
-  "perf.alert.page_file": "The page file is off or too small",
+  "perf.alert.page_file": "The paging file is off or too small",
   "perf.alert.page_file.do": "Let Windows manage its size"
 }
