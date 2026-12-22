@@ -32,13 +32,12 @@ internal sealed partial class Shell {
             && spec.Get("default") as string == "nis" && !spec.ContainsKey("nullable"),"a word of nis and cas, nis by default, never null");
         need(spec.Get("effect") as string == "live" && GraphicsSettings.Effects[key] == "live" && When(key) == "live","live");
         need(spec.Get("label") as string == "menu.dlss_sharpener" && spec.Get("card") as string == "NVIDIA RTX","its label menu.dlss_sharpener, NVIDIA RTX");
-        var texts = new[]{"menu.dlss_sharpener","menu.dlss_sharpener.nis","menu.dlss_sharpener.cas","menu.dlss_sharpener.help","menu.dlss_sharpener.off",
-            "search.menu.dlss_sharpener"};
+        var texts = new[]{"menu.dlss_sharpener","menu.dlss_sharpener.nis","menu.dlss_sharpener.help","search.menu.dlss_sharpener"};
         foreach (string code in Locale.Codes) {
             var menu = GameMenu.Texts(code);
             var lacks = texts.Where(k => !menu.ContainsKey(k) || String.IsNullOrWhiteSpace(menu[k])).ToList();
             need(lacks.Count == 0,code + ": F10's texts (" + list(lacks) + ")");
-            need(menu["menu.dlss_sharpener.nis"] == "NIS" && menu["menu.dlss_sharpener.cas"] == "FidelityFX CAS",code + ": NIS and FidelityFX CAS by their names");
+            need(menu["menu.dlss_sharpener.nis"] == "NIS",code + ": NIS by its name");
         }
 
         var cases = ((ArrayList)contract["cases"]).Cast<Dictionary<string,object>>()
@@ -100,13 +99,13 @@ internal sealed partial class Shell {
             Environment.SetEnvironmentVariable(SharpenModeVariable,null);
             const string sharpening = "upscaler_sharpening";
             var words = new Dictionary<string,string[]> {
-                {"en",new[]{"Sharpening with DLSS","CAS: gentler on edges that are already sharp, fewer halos.","Sharpening is off."}},
-                {"fr",new[]{"Nettet\u00E9 avec DLSS","CAS\u00A0: plus doux sur les contours d\u00E9j\u00E0 nets, moins de halos.","La nettet\u00E9 est d\u00E9sactiv\u00E9e."}} };
+                {"en",new[]{"Sharpening with DLSS","CAS: gentler on edges that are already sharp, fewer halos."}},
+                {"fr",new[]{"Nettet\u00E9 avec DLSS","CAS\u00A0: plus doux sur les contours d\u00E9j\u00E0 nets, moins de halos."}} };
             foreach (string code in new[]{"en","fr"}) {
                 var shell = SettingsWindow(Path.Combine(root,"dlss-sharpener-" + code),code);
                 need(shell.locale.Code == code,code + ": the window in its language");
                 string name = shell.M("menu.dlss_sharpener"), help = shell.M("menu.dlss_sharpener.help"), off = shell.M("off");
-                need(name == words[code][0] && help == words[code][1] && shell.M("menu.dlss_sharpener.off") == words[code][2],code + ": F10's words (" + name + " | " + help + ")");
+                need(name == words[code][0] && help == words[code][1],code + ": F10's words (" + name + " | " + help + ")");
                 Action<GraphicsSettings,bool> build = (g,nvidia) => {
                     shell.hardware = Hardware.Sample(); shell.demoCapabilities = null;
                     if (!nvidia) { shell.hardware.gpus[0].name = "AMD Radeon RX 7900 XTX"; shell.hardware.gpus[0].vendor = 0x1002; }

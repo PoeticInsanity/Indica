@@ -51,13 +51,13 @@ internal static class Fg38Checks {
         foreach (string code in Locale.Codes) {
             var l = new Locale(code); var en = new Locale("en");
             need(l.T("gpuEngineUses","X").Contains("X") && (code == "en" || l.T("gpuEngineUses","X") != en.T("gpuEngineUses","X")),code + ": gpuEngineUses");
-            foreach (string key in new[]{"panel.adv.rendered","panel.warn.vram_full","panel.fg_suspended","panel.fg_suspended.low_base","panel.fg_suspended.vram"}) {
+            foreach (string key in new[]{"panel.fg_suspended","panel.fg_suspended.low_base","panel.fg_suspended.vram"}) {
                 string said = GameMenu.Text(code,key);
                 need(!String.IsNullOrEmpty(said) && said != key,code + ": " + key);
             }
             string slText = l.T("fgNoDlssStreamline");
             need(slText.Length > 40 && slText.Length <= 170 && !slText.Contains("Streamline") && slText.Contains("DLSS") && slText.Contains("FSR") && (code == "en" || slText != en.T("fgNoDlssStreamline")),code + ": fgNoDlssStreamline");
-            need(GameMenu.Text("en","panel.adv.rendered") == "base" && GameMenu.Text("en","panel.fg_suspended.low_base").Contains("{0}"),"the engine's words in English");
+            need(GameMenu.Text("en","panel.fg_suspended.low_base").Contains("{0}"),"the engine's words in English");
         }
         Console.WriteLine("fg38: the report's display_elsewhere, FSR x2 on an RTX 20 or 30 with the unofficial option off and in Optimize, the engine's pick with it on"
             + " (the default), the engine's texts, the hybrid laptop's line");

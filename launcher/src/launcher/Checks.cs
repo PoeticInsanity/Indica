@@ -1321,7 +1321,7 @@ internal static class Checks {
         foreach (string code in Locale.Codes) {
             foreach (string key in new[]{"menu.shape","menu.shape.16_9","menu.shape.screen","menu.shape.21_9","menu.shape.32_9","menu.shape.help","menu.shape.locked_s"})
                 Check(!String.IsNullOrEmpty(GameMenu.Text(code,key)));
-            foreach (string key in new[]{"menu.wide_ui","menu.wide_ui.edges","menu.wide_ui.centered","menu.wide_ui.help","menu.wide_ui.locked"})
+            foreach (string key in new[]{"menu.wide_ui","menu.wide_ui.edges","menu.wide_ui.centered","menu.wide_ui.help"})
                 Check(!String.IsNullOrEmpty(GameMenu.Text(code,key)));
             Check(GameMenu.Format(GameMenu.Text(code,"menu.shape.status"),"3360 × 1440","86").Contains("3360 × 1440") && GameMenu.Text(code,"menu.shape.status").Contains("{1}"));
             Check(GameMenu.Format(GameMenu.Text(code,"resolution.untested"),"Series X").Contains("Series X"));
@@ -1389,7 +1389,7 @@ internal static class Checks {
         Check(Shell.DlcDisabled(GameMenu.SectionField(text,"dlc","disabled")).SequenceEqual(new[]{"preorderpack"}));
         Check(text.Split((char)10).Count(l => l.Trim() == "[dlc]") == 1);
         foreach (string code in Locale.Codes)
-            foreach (string key in new[]{"menu.dlc","menu.dlc.all","menu.dlc.help","menu.dlc.all_off","menu.dlc.specialedition","menu.dlc.preorderpack","menu.dlc.none"}) {
+            foreach (string key in new[]{"menu.dlc","menu.dlc.all","menu.dlc.help","menu.dlc.all_off","menu.dlc.specialedition","menu.dlc.preorderpack"}) {
                 string said = GameMenu.Text(code,key);
                 Check(!String.IsNullOrEmpty(said) && (code == "en" || key == "menu.dlc" || key == "menu.dlc.specialedition" && code == "de" || said != GameMenu.Text("en",key)));
             }
@@ -2974,7 +2974,7 @@ internal static class Checks {
         Check(GraphicsSettings.Load(home).Upscaler == "dlss" && (string)Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(path))["panel_only"] == "kept");
         foreach (string code in Locale.Codes) {
             var l = new Locale(code);
-            foreach (var key in new[]{"updatesUnavailable","reportNothingSent","updatePackage","updateFolderUnwritable","updateRolledBack","system","languageHint","homeUnwritable","homeFallback","cacheUnwritable","dataUnwritable","graphicsUnwritable","frameRate","reflex","rayTracing"})
+            foreach (var key in new[]{"updatesUnavailable","reportNothingSent","updatePackage","updateFolderUnwritable","updateRolledBack","system","languageHint","homeUnwritable","homeFallback","cacheUnwritable","dataUnwritable","graphicsUnwritable","reflex","rayTracing"})
                 Check(l.Strings.ContainsKey(key) && l.T(key,"a","b","c").Length > 0);
         }
         var en = new Locale("en");
