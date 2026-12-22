@@ -1787,8 +1787,8 @@ internal static class Checks {
             var l = new Locale(code);
             string why = l.T("reasonFrozen"), where = l.T("crashBenchTeleport");
             if (code == "zh-CN")
-                Check(why.Contains("30") && why.EndsWith("。") && where.Contains("基准测试") && where.EndsWith("。"));
-            else Check(why.Length > 0 && Char.IsLower(why[0]) && why.EndsWith(".") && why.Contains("30") && where.Length > 0 && Char.IsUpper(where[0]) && where.EndsWith("."));
+                Check(!why.Contains("30") && why.EndsWith("。") && where.Contains("基准测试") && where.EndsWith("。"));
+            else Check(why.Length > 0 && Char.IsLower(why[0]) && why.EndsWith(".") && !why.Contains("30") && where.Length > 0 && Char.IsUpper(where[0]) && where.EndsWith("."));
         }
         Console.WriteLine("crashFreeze: the title's watchdog after a freeze read from the report's body (any image hash, no stall line needed), other faults left; its cause, the benchmark's teleport sentence");
     }
