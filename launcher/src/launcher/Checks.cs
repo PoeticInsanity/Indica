@@ -5345,6 +5345,9 @@ internal static class Checks {
             case "prepFewFailed":
                 PrepFewFailed(root);
                 break;
+            case "cardMatrix":
+                CardMatrixChecks.Run();
+                break;
             case "rtxSeries":
                 RtxSeries();
                 break;
