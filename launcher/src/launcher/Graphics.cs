@@ -340,9 +340,6 @@ internal sealed partial class GraphicsSettings {
         }
         return raw.TryGetValue(key,out value);
     }
-    internal string LodBias {
-        get { object v = PanelField("lod_bias"); return v == null ? "off" : Convert.ToString(v,CultureInfo.InvariantCulture); }
-    }
     internal int FrameMultiplier {
         get { double? n = Number(PanelField("frame_generation_multiplier")); return n.HasValue && Multipliers.Contains((int)n.Value) && n.Value == Math.Floor(n.Value) ? (int)n.Value : 2; }
         set { forced["frame_generation_multiplier"] = value; }

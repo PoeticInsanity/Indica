@@ -6,6 +6,7 @@ using System.Windows.Controls;
 
 namespace Coroq {
 internal sealed partial class Shell {
+    static bool SimpleTopCenter(string home) { return GameMenu.BandEnabled && OverlayKey.Field(home,"simple_top_center",true) == "true"; }
     static void RequireBand(bool ok,string detail) {
         if (!ok) throw new InvalidOperationException("simpleBand: " + detail);
     }
@@ -55,10 +56,10 @@ internal sealed partial class Shell {
         try {
             Environment.SetEnvironmentVariable(flag,"1");
             Files.WriteAtomic(OverlayKey.PathIn(home),"[overlay]\nsimple_background = false\nsimple_close = true\nsimple_top_center = false\n");
-            RequireBand(OverlayKey.SimpleClose(home) && !GameMenu.SimpleTopCenter(home),"close without band");
+            RequireBand(SimpleClose(home) && !SimpleTopCenter(home),"close without band");
             OverlayKey.SetField(home,"simple_top_center","true");
             OverlayKey.SetField(home,"simple_close","false");
-            RequireBand(!OverlayKey.SimpleClose(home) && GameMenu.SimpleTopCenter(home),"band without close");
+            RequireBand(!SimpleClose(home) && SimpleTopCenter(home),"band without close");
             RequireBand(OverlayKey.Field(home,"simple_background") == "false","independent background");
         } finally { Environment.SetEnvironmentVariable(flag,saved); }
     }
@@ -69,27 +70,27 @@ internal sealed partial class Shell {
         const string fields = "corner = \"bottom-right\"\nbench_position = \"bottom-center\"\nbench_size = \"full\"\n"
             + "view = \"simple\"\ncycle_key = \"F2\"\nkey = \"Insert\"\nopacity = 55\nscale = 125\n"
             + "simple_close = true\nsimple_background = false\nfuture = 9\n[mouse]\nenabled = false\n[window]\nx = 42\n";
-        RequireBand(!GameMenu.SimpleTopCenter(home),"absent file");
+        RequireBand(!SimpleTopCenter(home),"absent file");
         Files.WriteAtomic(path,"[overlay]\n" + fields);
-        RequireBand(!GameMenu.SimpleTopCenter(home),"absent field");
+        RequireBand(!SimpleTopCenter(home),"absent field");
         foreach (string value in new[]{"false","invalid","1","\"true\""}) {
             OverlayKey.SetField(home,key,value);
-            RequireBand(!GameMenu.SimpleTopCenter(home),"invalid or off");
+            RequireBand(!SimpleTopCenter(home),"invalid or off");
         }
         Files.WriteAtomic(path,"[overlay]\nsimple_top_center = true\n" + fields);
-        RequireBand(GameMenu.SimpleTopCenter(home),"F10 profile");
+        RequireBand(SimpleTopCenter(home),"F10 profile");
         Console.WriteLine("F10 " + Convert.ToBase64String(File.ReadAllBytes(path)));
         OverlayKey.SetField(home,"corner","\"top-right\"");
-        RequireBand(GameMenu.SimpleTopCenter(home),"preference lost after corner write");
+        RequireBand(SimpleTopCenter(home),"preference lost after corner write");
         string moved = fields.Replace("bottom-right","top-right");
         RequireBand(File.ReadAllText(path) == "[overlay]\nsimple_top_center = true\n" + moved,"other fields after corner write");
         Environment.SetEnvironmentVariable("COROQ_F9_BAND","0");
         OverlayKey.SetField(home,"opacity","55");
-        RequireBand(!GameMenu.SimpleTopCenter(home) && OverlayKey.Field(home,key) == "true","disabled");
+        RequireBand(!SimpleTopCenter(home) && OverlayKey.Field(home,key) == "true","disabled");
         Environment.SetEnvironmentVariable("COROQ_F9_BAND","1");
-        RequireBand(GameMenu.SimpleTopCenter(home) && OverlayKey.LoadCycle(home) == 0x71 && OverlayKey.Load(home) == OverlayKey.Insert,"bindings");
+        RequireBand(SimpleTopCenter(home) && OverlayKey.LoadCycle(home) == 0x71 && OverlayKey.Load(home) == OverlayKey.Insert,"bindings");
         OverlayKey.SetField(home,key,"false");
-        RequireBand(!GameMenu.SimpleTopCenter(home) && File.ReadAllText(path) == "[overlay]\nsimple_top_center = false\n" + moved,"back to corner");
+        RequireBand(!SimpleTopCenter(home) && File.ReadAllText(path) == "[overlay]\nsimple_top_center = false\n" + moved,"back to corner");
         Console.WriteLine("LAUNCHER " + Convert.ToBase64String(File.ReadAllBytes(path)));
     }
 }

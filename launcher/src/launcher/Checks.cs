@@ -1340,7 +1340,7 @@ internal static class Checks {
             if (!hadX) OutputShapes.Verified.Remove("series-x 2560x1440");
             if (!hadS) OutputShapes.Verified.Remove("series-s 2560x1440");
         }
-        Check(OutputShapes.SizeName("2560x1440") == "1440p" && OutputShapes.SizeName("1664x936") == null && OutputShapes.Parse("3840x2160")[1] == 2160 && OutputShapes.Parse("x") == null);
+        Check(OutputShapes.Parse("3840x2160")[1] == 2160 && OutputShapes.Parse("x") == null);
         var f = GraphicsSettings.Defaults();
         Check(OutputShapes.ShapeOf(f) == "16:9");
         f.SetDisplay("aspect","screen");
@@ -1388,18 +1388,22 @@ internal static class Checks {
             }
         Console.WriteLine("dualSense: the trigger strength as the engine reads it, [dualsense] written as it writes it, the texts in every language");
     }
+    static void VibrationOf(string overlay,out bool on,out int percent) {
+        on = GameMenu.Truthy(GameMenu.SectionField(overlay,"dualsense",Shell.HapticsField),true);
+        percent = Shell.TriggerStep(GameMenu.SectionField(overlay,"dualsense",Shell.VibrationField));
+    }
     static void DualSenseHapticsChecks() {
         bool on;
         int percent;
-        Shell.VibrationOf("[mouse]" + (char)10 + "enabled = true" + (char)10,out on,out percent);
+        VibrationOf("[mouse]" + (char)10 + "enabled = true" + (char)10,out on,out percent);
         Check(on && percent == 100);
         string text = "[dualsense]" + (char)10 + "adaptive_triggers = false" + (char)10 + "haptics = off" + (char)10
             + "vibration_intensity = 30%" + (char)10;
-        Shell.VibrationOf(text,out on,out percent);
+        VibrationOf(text,out on,out percent);
         Check(!on && percent == 25);
         text = GameMenu.WithSectionField(text,"dualsense",Shell.HapticsField,"true");
         text = GameMenu.WithSectionField(text,"dualsense",Shell.VibrationField,"75");
-        Shell.VibrationOf(text,out on,out percent);
+        VibrationOf(text,out on,out percent);
         Check(on && percent == 75);
         Check(Shell.HapticsField == "haptics" && Shell.VibrationField == "vibration_intensity");
         Check(GameMenu.SectionField(text,"dualsense","adaptive_triggers") == "false");
@@ -3335,12 +3339,12 @@ internal static class Checks {
         json["lod_bias"] = "auto"; json["adapter"] = "Card A"; json["vram_limit_mb"] = 8192;
         File.WriteAllText(path,Files.Json.Serialize(json));
         var lot3 = GraphicsSettings.Load(home);
-        Check(lot3.Cap == 120 && Math.Abs(lot3.Sharpen - 0.3) < 1e-9 && lot3.LodBias == "auto");
+        Check(lot3.Cap == 120 && Math.Abs(lot3.Sharpen - 0.3) < 1e-9 && lot3.Field("lod_bias") as string == "auto");
         lot3.Reflex = "on"; lot3.Save(home,"launcher");
         json = Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(path));
         Check((int)json["frame_rate_cap"] == 120 && (string)json["dlss_preset"] == "k" && (int)json["frame_generation_multiplier"] == 3 && (string)json["lod_bias"] == "auto");
         Check((string)json["adapter"] == "Card A" && (int)json["vram_limit_mb"] == 8192 && Convert.ToDouble(json["sharpen"]) == 0.3);
-        lot3.ConsoleImage(); Check(lot3.Sharpen == 0 && lot3.LodBias == "off");
+        lot3.ConsoleImage(); Check(lot3.Sharpen == 0 && lot3.Field("lod_bias") as string == "off");
         lot3.Save(home,"launcher");
         json = Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(path));
         Check(Convert.ToDouble(json["sharpen"]) == 0 && (string)json["lod_bias"] == "off" && (int)json["frame_rate_cap"] == 30 && (string)json["dlss_preset"] == "k");

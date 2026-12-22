@@ -59,11 +59,6 @@ internal sealed partial class Shell {
     }
 
     internal static readonly string[] WorldKeys = {"draw_distance","crowd_density","traffic_density"};
-    internal static readonly string[] SliderKeys = {"render_scale","upscaler_sharpening","draw_distance","crowd_density","traffic_density","gamma",
-        "motion_blur_limit","motion_blur_scale","lod_scale","grass_lod","tex_lod_scale_global","tex_lod_scale_mat_high","tex_lod_scale_mat_med",
-        "tex_lod_scale_mat_low","tex_lod_scale_buildings","tex_lod_scale_objects","tex_lod_scale_hd","tex_lod_scale_orphan_hd","tex_lod_scale_lod",
-        "tex_lod_scale_slod1","tex_lod_scale_slod2","tex_lod_scale_slod3","tex_lod_scale_slod4","small_cull_threshold","sharpen_intensity",
-        "vehicle_lod_bias","manual_mip_bias","hdr_peak_brightness","hdr_black_level","hdr_brightness"};
     internal static readonly string[] HdrTitleKeys = {"hdr_peak_brightness","hdr_black_level","hdr_brightness"};
     internal static string SliderDefault(string key) { return WorldKeys.Contains(key) ? "100%" : key == "render_scale" ? "75%" : key == "upscaler_sharpening" ? "off" : null; }
     internal const long AliasShareEnoughGiB = 16;
@@ -241,10 +236,6 @@ internal sealed partial class Shell {
 
     internal static readonly int[] TriggerSteps = {25,50,75,100};
     internal const string HapticsField = "haptics", VibrationField = "vibration_intensity";
-    internal static void VibrationOf(string overlay,out bool on,out int percent) {
-        on = GameMenu.Truthy(GameMenu.SectionField(overlay,"dualsense",HapticsField),true);
-        percent = TriggerStep(GameMenu.SectionField(overlay,"dualsense",VibrationField));
-    }
     internal static int TriggerStep(string said) {
         double v;
         if (said == null || !Double.TryParse(said.Trim().TrimEnd('%').Trim(),NumberStyles.Float,CultureInfo.InvariantCulture,out v) || Double.IsNaN(v) || Double.IsInfinity(v))

@@ -420,8 +420,6 @@ internal static class SettingsContractChecks {
             Need(GraphicsSettings.NextStartValues.TryGetValue(pair.Key,out waits) ? new HashSet<string>(waits).SetEquals(later) && later.Count > 0 : later.Count == 0,
                 S,pair.Key + ": the values that wait for the next start");
         }
-        Need(Shell.WaitsForStart("frame_generator",null,"xess") && Shell.WaitsForStart("frame_generator","xess","dlss") && !Shell.WaitsForStart("frame_generator","dlss","fsr")
-            && !Shell.WaitsForStart("frame_generator","xess","xess") && !Shell.WaitsForStart("upscaler","off","xess"),S,"XeSS frame generation chosen or left at the next start");
         Func<string,string,Dictionary<string,string>> next = (generator,generation) => {
             var g = GraphicsSettings.Defaults(); g.FrameGenerator = generator; g.FrameGeneration = generation;
             return NextLaunch.Of(g,null);

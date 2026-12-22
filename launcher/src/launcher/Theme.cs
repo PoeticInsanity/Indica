@@ -203,12 +203,6 @@ internal static class Theme {
         System.Windows.Automation.AutomationProperties.SetName(mark,"Coroq");
         return mark;
     }
-    internal static TextBlock Eyebrow(string text,Brush ink,CultureInfo culture) {
-        var words = new TextBlock { Text = (text ?? "").ToUpper(culture), FontFamily = Mono, FontWeight = FontWeights.Medium, FontSize = Tokens.Number("type.eyebrow.size"),
-            Foreground = ink, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
-        System.Windows.Automation.AutomationProperties.SetName(words,text ?? "");
-        return words;
-    }
     internal static FrameworkElement Spinner(double size,Brush fill) { return new LoaderMark(size,fill).View; }
     internal static FrameworkElement Dots(Brush fill,double size) {
         var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Bottom };

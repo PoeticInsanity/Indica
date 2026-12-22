@@ -220,7 +220,6 @@ internal sealed class FrameGen {
         foreach (var g in AutoOrder) if (Usable(g) && Accepts[g].Contains(choice)) return g;
         return Dlss ? "dlss" : "fsr";
     }
-    internal bool EngineChoiceHolds(string choice,string said) { return !RouteOn && Asked.Contains(said) && Locked(choice,said) == null; }
     internal string Locked(string choice,string asked) {
         if (choice == "off") return null;
         if (asked != null && Asked.Contains(asked)) return Reason(asked,choice);

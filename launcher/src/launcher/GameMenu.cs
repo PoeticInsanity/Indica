@@ -25,10 +25,6 @@ internal static partial class GameMenu {
     internal const string BandSwitch = "COROQ_F9_BAND";
     internal static bool BandEnabled { get { return Product.Enabled(BandSwitch); } }
 
-    internal static bool SimpleTopCenter(string home) {
-        return BandEnabled && OverlayKey.Field(home,"simple_top_center",true) == "true";
-    }
-
     internal static readonly string[] Corners = {"top-left","top-right","bottom-left","bottom-right"};
     internal static readonly string[] BenchPositions = {"top-left","top-right","bottom-left","bottom-right","top-center","bottom-center"};
     internal static readonly string[] BenchSizes = {"compact","full"};

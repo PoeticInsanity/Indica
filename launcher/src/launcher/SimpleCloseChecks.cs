@@ -55,6 +55,7 @@ internal sealed partial class Shell {
         Console.WriteLine("simpleClose: profile round trip, binding, switch and " + Locale.Codes.Length + " languages OK");
     }
 
+    static bool SimpleClose(string home) { return OverlayKey.SimpleCloseEnabled && OverlayKey.Field(home,"simple_close",true) == "true"; }
     static void RequireSimpleClose(bool ok,string what) {
         if (!ok) throw new InvalidOperationException("simpleClose: " + what);
     }
@@ -63,31 +64,31 @@ internal sealed partial class Shell {
         string path = OverlayKey.PathIn(home);
         foreach (string value in new[]{"false","invalid","1","\"true\""}) {
             File.WriteAllText(path,"[overlay]\nsimple_close = " + value + "\n");
-            RequireSimpleClose(!OverlayKey.SimpleClose(home),"expected off for " + value);
+            RequireSimpleClose(!SimpleClose(home),"expected off for " + value);
         }
         File.WriteAllText(path,"[window]\nsimple_close = true\n");
-        RequireSimpleClose(!OverlayKey.SimpleClose(home),"missing field");
+        RequireSimpleClose(!SimpleClose(home),"missing field");
         const string f10 = "[overlay]\nsimple_close = true\nview = \"simple\"\ncycle_key = \"F2\"\nkey = \"Insert\"\n"
             + "opacity = 55\nsimple_background = false\nfuture = 9\n[mouse]\nenabled = false\n[window]\nx = 42\n";
         File.WriteAllText(path,f10);
-        RequireSimpleClose(OverlayKey.SimpleClose(home) && OverlayKey.LoadCycle(home) == 0x71
+        RequireSimpleClose(SimpleClose(home) && OverlayKey.LoadCycle(home) == 0x71
             && OverlayKey.Load(home) == OverlayKey.Insert,"read F10");
         OverlayKey.SetField(home,"view","\"advanced\"");
-        RequireSimpleClose(OverlayKey.SimpleClose(home),"preference lost after view write");
+        RequireSimpleClose(SimpleClose(home),"preference lost after view write");
         OverlayKey.SetField(home,"view","\"simple\"");
         OverlayKey.SetField(home,"simple_close","false");
         string returned = File.ReadAllText(path);
-        RequireSimpleClose(!OverlayKey.SimpleClose(home) && returned == f10.Replace("simple_close = true","simple_close = false"),
+        RequireSimpleClose(!SimpleClose(home) && returned == f10.Replace("simple_close = true","simple_close = false"),
             "launcher write changed another field");
         Console.WriteLine("F10 " + Convert.ToBase64String(Encoding.UTF8.GetBytes(f10)));
         Console.WriteLine("LAUNCHER " + Convert.ToBase64String(Encoding.UTF8.GetBytes(returned)));
         OverlayKey.SetField(home,"simple_close","true");
         Environment.SetEnvironmentVariable("COROQ_F9_SIMPLE_CLOSE","0");
-        RequireSimpleClose(!OverlayKey.SimpleClose(home),"disabled read");
+        RequireSimpleClose(!SimpleClose(home),"disabled read");
         OverlayKey.SaveCycle(home,0x72);
         RequireSimpleClose(File.ReadAllText(path) == f10.Replace("F2","F3"),"disabled write");
         Environment.SetEnvironmentVariable("COROQ_F9_SIMPLE_CLOSE","1");
-        RequireSimpleClose(OverlayKey.SimpleClose(home),"restore");
+        RequireSimpleClose(SimpleClose(home),"restore");
     }
 }
 }

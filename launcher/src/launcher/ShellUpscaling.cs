@@ -14,10 +14,6 @@ internal sealed partial class Shell {
         if (!GraphicsSettings.Effects.TryGetValue(key,out effect)) throw new ArgumentException("no effect for " + key);
         return effect == "live" ? "live" : effect == "next_start" ? "next" : null;
     }
-    internal static bool WaitsForStart(string key,string from,string to) {
-        string[] waits;
-        return from != to && GraphicsSettings.NextStartValues.TryGetValue(key,out waits) && (waits.Contains(from) || waits.Contains(to));
-    }
     Dictionary<string,object> RawCapabilities() {
         return demo ? demoCapabilities : FrameGen.Read(Path.Combine(Path.GetDirectoryName(GraphicsSettings.PathIn(SettingsHome)),"capabilities.json"));
     }

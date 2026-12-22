@@ -31,7 +31,7 @@ internal sealed partial class Shell {
             var spec = keys.Get(key) as Dictionary<string,object>;
             need(spec != null,key + " in the contract");
             need(spec.Get("effect") as string == "live" && GraphicsSettings.Effects[key] == "live" && When(key) == "live",key + ": live");
-            need(spec.Get("label") as string == FrameWarpLabels[key],key + ": its label " + FrameWarpLabels[key]);
+            need(spec.Get("label") as string == "menu." + key,key + ": its label (" + spec.Get("label") + ")");
         }
         var on = (Dictionary<string,object>)keys["frame_warp"];
         need(on.Get("type") as string == "bool" && Equals(on.Get("default"),false) && !on.ContainsKey("values") && on.Get("card") as string == "NVIDIA RTX",

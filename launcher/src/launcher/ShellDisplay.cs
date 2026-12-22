@@ -10,7 +10,6 @@ namespace Coroq {
 internal sealed partial class Shell {
     List<Display> displays;
     List<Display> Monitors() { return displays ?? (displays = demo ? Displays.Sample() : Displays.Read()); }
-    bool WideDisplay { get { var primary = Monitors().FirstOrDefault(m => m.Primary); return primary != null && primary.Wide; } }
     Display GameMonitor(GraphicsSettings g) {
         var monitors = Monitors(); string device = g.DisplayValue("monitor") as string;
         return monitors.FirstOrDefault(m => m.Device == device) ?? monitors.FirstOrDefault();

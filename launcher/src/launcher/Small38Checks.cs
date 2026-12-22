@@ -149,7 +149,7 @@ internal sealed partial class Shell {
         var g = GraphicsSettings.Defaults();
         if (t != null) {
             game.console = t.Console;
-            Optimizer.Apply(Optimizer.Diff(t,g,game,p,shell.WideDisplay),t,g,game,p,shell.WideDisplay);
+            Optimizer.Apply(Optimizer.Diff(t,g,game,p,false),t,g,game,p,false);
         }
         shell.demoGraphics = g;
         shell.current = game; shell.page = "details"; shell.detailsTab = "settings";

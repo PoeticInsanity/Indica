@@ -25,15 +25,6 @@ internal static partial class OutputShapes {
         if (console == "series-x" || console == "series-s") return console;
         return Verified.Contains("series-x " + value) ? "series-s" : "series-x";
     }
-    internal static string SizeName(string size) {
-        switch (size) {
-            case "3840x2160": return "4K";
-            case "2560x1440": return "1440p";
-            case "1920x1080": return "1080p";
-            case "1280x720": return "720p";
-            default: return null;
-        }
-    }
     internal static int[] Parse(string size) {
         if (String.IsNullOrEmpty(size)) return null;
         var p = size.Split('x');

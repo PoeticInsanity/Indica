@@ -105,9 +105,8 @@ internal static class Route43Checks {
             foreach (string m in new[]{"2x","3x","4x"})
                 need(f.Locked(m,"dlss") == null && f.Locked(m,null) == null && f.Generator(m,null) == "dlss" && f.ExperimentalOn(m,null),why + ": " + m + " by DLSS, experimental");
             need(f.Fsr && f.Locked("2x","fsr") == null && f.Locked("3x","fsr") == "fgFsrOne",why + ": FSR x2 still offered (" + f.Locked("2x","fsr") + ")");
-            need(!f.EngineChoiceHolds("2x","fsr"),why + ": Automatic names DLSS, not the last start's FSR");
             f = Next(rtx3090,LetGo(why),false,true);
-            need(!f.RouteOn && f.RouteOff && !f.Dlss && f.Locked("3x","dlss") == "fgRouteOff" && f.RunsFsr2("2x",null) && f.EngineChoiceHolds("2x","fsr"),why + ", the option off: turn it on, FSR x2");
+            need(!f.RouteOn && f.RouteOff && !f.Dlss && f.Locked("3x","dlss") == "fgRouteOff" && f.RunsFsr2("2x",null),why + ", the option off: turn it on, FSR x2");
         }
         f = Next(rtx3090,LetGo("frame_warp"),true,true);
         need(!f.RouteOn && !f.RouteOff && !f.Dlss && f.Locked("2x","dlss") == "fgNoDlssStreamline" && f.RunsFsr2("2x",null),"Frame Warp on: DLSS not taken, FSR x2");

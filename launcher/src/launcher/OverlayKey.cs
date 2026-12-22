@@ -24,9 +24,6 @@ internal static class OverlayKey {
     internal static bool SimpleCloseEnabled {
         get { return Product.Enabled(SimpleCloseSwitch); }
     }
-    internal static bool SimpleClose(string home) {
-        return SimpleCloseEnabled && Field(home,"simple_close",true) == "true";
-    }
     internal const int F9 = 0x78;
     internal static bool CycleAllowed(int vk) { return vk == F9 || Allowed(vk); }
     internal static string CycleName(int vk) { return vk == F9 ? "F9" : Name(vk); }

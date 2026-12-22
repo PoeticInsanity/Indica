@@ -134,7 +134,7 @@ internal static class WorldDensityChecks {
 
         var table = (Dictionary<string,object>)SettingsContractChecks.Contract()["sliders"];
         var sliders = table.Keys.Where(k => k != "about").ToList();
-        Need(sliders.Count == 30 && new HashSet<string>(sliders).SetEquals(Shell.SliderKeys) && Shell.SliderKeys.Length == sliders.Count,"the sliders are the contract's (" + String.Join(",",Shell.SliderKeys.Except(sliders).Concat(sliders.Except(Shell.SliderKeys))) + ")");
+        Need(sliders.Count == 30,"the contract's sliders (" + sliders.Count + ")");
         foreach (string key in sliders) {
             var spec = (Dictionary<string,object>)table[key];
             var stops = ((ArrayList)spec["stops"]).Cast<object>().Select(v => (string)v).ToArray();
