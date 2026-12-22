@@ -146,6 +146,7 @@ internal sealed partial class Shell : Window {
             else if (pageFit != null) pageFit();
         };
         Closing += (s,e) => {
+            Guard(FlushSlide);
             if (StopForClose()) { e.Cancel = true; return; }
             e.Cancel = working || beside;
             if (!e.Cancel && !SettingsSaved.IsCompleted) {
@@ -847,6 +848,7 @@ internal sealed partial class Shell : Window {
         return version != null && version.Contains("-test.") ? "testers" : version != null && version.Contains("-beta.") ? "beta" : "stable";
     }
     void Go(string next,GameEntry game = null) {
+        Guard(FlushSlide);
         if (page == "setup" && next != "setup") LeaveSetup();
         if (next != page) { settingsQuery = ""; searchGroups = null; }
         if (game != null) current = game;
@@ -885,6 +887,7 @@ internal sealed partial class Shell : Window {
     }
     readonly List<Tuple<string,Border,string>> coverHosts = new List<Tuple<string,Border,string>>();
     void OpenTab(GameEntry g,string tab) {
+        Guard(FlushSlide);
         bool same = page == "details" && current == g;
         int from = Array.IndexOf(GameTabs,detailsTab), to = Array.IndexOf(GameTabs,tab);
         detailsTab = tab;

@@ -143,6 +143,7 @@ internal sealed partial class Shell {
     void OpenSettingPage(string id) {
         bool asked = settingsQuery.Length > 0;
         if (!asked && id == settingPage) return;
+        Guard(FlushSlide);
         int way = MenuMap.Pages.FindIndex(p => p.Id == id) - MenuMap.Pages.FindIndex(p => p.Id == settingPage);
         settingPage = id; settingPicked = null; LetKeyGo();
         if (asked) { settingsSearch.Text = ""; return; }

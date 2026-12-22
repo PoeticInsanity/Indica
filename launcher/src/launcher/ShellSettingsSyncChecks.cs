@@ -80,6 +80,32 @@ internal sealed partial class Shell {
         saved = GraphicsSettings.LoadFile(path);
         need(saved.MenuFrameRate == null && saved.Cap == 30 && saved.TitleFrameRate == null && shows(shell,"frame_rate",ownRate),"the game's own frame rate can be picked again");
 
+        string beside = Path.Combine(root,"sync-title-beside"); Directory.CreateDirectory(beside);
+        File.WriteAllText(Path.Combine(beside,"MicrosoftGame.config"),
+            "<Game><ExecutableList><Executable Name='another.exe' TargetDeviceFamily='Scarlett'/></ExecutableList></Game>");
+        File.WriteAllText(Path.Combine(beside,"another.exe"),"a stand-in, not a title");
+        var other = shell.AddGame(Path.Combine(beside,"another.exe"));
+        string theirs = GraphicsSettings.PathIn(shell.TitleHome(other));
+        need(theirs != path && File.Exists(theirs),"a second game, with its own graphics.json");
+        shell.current = game;
+        Func<string,int> crowd = file => GraphicsSettings.LoadFile(file).CrowdDensity;
+        int before = crowd(theirs);
+        Motion.Still = false;
+        try {
+            foreach (string leave in new[]{"another game","another page of settings","another tab"}) {
+                var row = shell.RowDrawn("crowd_density");
+                int to = row.Now.At == 0 ? 1 : 0, was = crowd(path);
+                shell.Slid(row,to);
+                need(shell.sliding == row && crowd(path) == was,"a slider waits before it writes");
+                if (leave == "another game") shell.Go("details",other);
+                else if (leave == "another tab") shell.OpenTab(game,"saves");
+                else shell.OpenSettingPage(MenuMap.Quick == shell.settingPage ? "graphics" : MenuMap.Quick);
+                need(shell.sliding == null && crowd(path) != was,leave + ", at once after a slider: its value is not written");
+                need(crowd(theirs) == before,leave + ", at once after a slider: its value goes to the other game");
+                shell.current = game;
+            }
+        } finally { Motion.Still = true; }
+
         var view = SettingsWindow(home,"en");
         view.demoGraphics.FrameGeneration = "2x";
         view.playing = true; view.playGame = view.current; view.launchedNext = NextLaunch.Of(view.CurrentGraphics(),view.OverlayText());
