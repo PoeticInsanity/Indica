@@ -16,6 +16,7 @@ use update::{
 };
 pub use update::{count_saves, saves, saving, since_last_save};
 
+use std::collections::BTreeSet;
 use std::ffi::{CString, c_char, c_void};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -55,6 +56,7 @@ pub const E_GS_BLOB_NOT_FOUND: HRESULT = 0x8083_0008_u32 as i32;
 
 const PER_USER_LIMIT: u64 = 256 << 20;
 const MANIFEST: &str = "manifest";
+const OLD_DISPLAY: &str = ".display";
 const READABLE: usize = 100;
 
 static SAVES: Mutex<()> = Mutex::new(());
@@ -107,13 +109,27 @@ fn decode(file: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
-fn locate_container(root: &Path, name: &str) -> PathBuf {
+fn folder_name(name: &str) -> String {
     let hash = name.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
         (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3)
     });
     let mut readable = file_name(name);
     readable.truncate(READABLE);
-    root.join(format!("{readable}~{hash:016x}"))
+    format!("{readable}~{hash:016x}")
+}
+
+fn locate_container(root: &Path, name: &str) -> PathBuf {
+    root.join(folder_name(name))
+}
+
+fn names_a_container(folder: &str) -> bool {
+    folder.rsplit_once('~').is_some_and(|(readable, hash)| {
+        if readable.len() == READABLE {
+            hash.len() == 16 && hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        } else {
+            decode(readable).is_some_and(|name| folder_name(&name) == folder)
+        }
+    })
 }
 
 fn follows_name_rules(name: &str) -> bool {
@@ -258,10 +274,14 @@ fn containers(root: &Path) -> Vec<(String, PathBuf)> {
         }
         if file.ends_with(".gone") {
             let _ = std::fs::remove_dir_all(&path);
-        } else if file.contains('~') {
-            if let Ok(Some(v)) = current(&path) {
+        } else if names_a_container(&file) {
+            if let Ok(Some(v)) = current(&path)
+                && folder_name(&v.name) == file
+            {
                 out.push((v.name, path));
             }
+        } else if file.contains('~') || !path.join(OLD_DISPLAY).is_file() {
+            leave_in_place(&path);
         } else if let Some(name) = decode(&file)
             && let Some(dir) = migrate(root, &name, &path)
         {
@@ -271,6 +291,18 @@ fn containers(root: &Path) -> Vec<(String, PathBuf)> {
     out.sort();
     out.dedup();
     out
+}
+
+fn leave_in_place(folder: &Path) -> bool {
+    static SAID: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
+    let first = SAID.lock().unwrap_or_else(|e| e.into_inner()).insert(folder.to_owned());
+    if first {
+        tracing::info!(
+            folder = %folder.file_name().unwrap_or_default().display(),
+            "game save: this folder is not one of the game's saves; it is left in place"
+        );
+    }
+    first
 }
 
 fn migrate(root: &Path, name: &str, old: &Path) -> Option<PathBuf> {
@@ -286,10 +318,9 @@ fn migrate(root: &Path, name: &str, old: &Path) -> Option<PathBuf> {
             }
             None
         };
-        let display = match std::fs::read_to_string(old.join(".display")) {
+        let display = match std::fs::read_to_string(old.join(OLD_DISPLAY)) {
             Ok(display) => display,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-            Err(e) => return not_yet(&old.join(".display"), e),
+            Err(e) => return not_yet(&old.join(OLD_DISPLAY), e),
         };
         let mut blobs: Vec<(String, Vec<u8>)> = Vec::new();
         for entry in std::fs::read_dir(old).ok()? {
@@ -855,5 +886,158 @@ mod blob_tests {
         for size in [len - 1, len + 1, u64::from(u32::MAX) + 1] {
             assert_eq!(read(size), Err(NO_ACCESS));
         }
+    }
+}
+
+#[cfg(test)]
+mod container_tests {
+    use super::*;
+    use std::fs;
+
+    fn fresh_root(what: &str) -> PathBuf {
+        let unique = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let root = std::env::temp_dir().join(format!("coroq-save-{what}-{}-{unique}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        root
+    }
+
+    fn put_files(root: &Path, files: &[(&str, &str)]) {
+        for (file, data) in files {
+            let path = root.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, data).unwrap();
+        }
+    }
+
+    fn copy_folder(from: &Path, to: &Path) {
+        for (file, data) in every_file(from) {
+            let file = to.join(file.strip_prefix(from).unwrap());
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, data).unwrap();
+        }
+    }
+
+    fn every_file(folder: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+        let mut files = Vec::new();
+        for entry in fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                files.extend(every_file(&path));
+            } else {
+                let data = fs::read(&path).unwrap();
+                files.push((path, data));
+            }
+        }
+        files.sort();
+        files
+    }
+
+    fn save(root: &Path, name: &str) {
+        commit(&locate_container(root, name), 1, name, "Chapter 1", &[("slot", Source::Data(b"save"))]).unwrap();
+    }
+
+    fn names(root: &Path) -> Vec<String> {
+        containers(root).into_iter().map(|(name, _)| name).collect()
+    }
+
+    #[test]
+    fn a_players_backup_folder_stays_whole() {
+        let root = fresh_root("backup");
+        save(&root, "SARC0000");
+        put_files(
+            &root,
+            &[
+                ("Backup/SARC0000~0123456789abcdef/v12/0", "a save"),
+                ("Backup/SARC0000~0123456789abcdef/v12/manifest", "its names"),
+                ("Backup/slot", "a loose copy"),
+                ("Backup/notes.txt", "the player's"),
+                ("My old saves/21 December/slot", "another"),
+            ],
+        );
+        let before = every_file(&root);
+        for _ in 0..2 {
+            assert_eq!(names(&root), ["SARC0000"]);
+            assert_eq!(every_file(&root), before);
+        }
+
+        save(&root, "Backup");
+        let before = every_file(&root);
+        for _ in 0..2 {
+            assert_eq!(names(&root), ["Backup", "SARC0000"]);
+            assert_eq!(every_file(&root), before);
+        }
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_players_copy_of_a_version_stays_whole() {
+        let root = fresh_root("version-copy");
+        save(&root, "SARC0000");
+        put_files(&root, &[("v12/0", "first"), ("v12/1", "second"), ("v12/manifest", "their names")]);
+        let before = every_file(&root);
+        for _ in 0..2 {
+            assert_eq!(names(&root), ["SARC0000"]);
+            assert_eq!(every_file(&root), before);
+        }
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_players_copy_of_a_container_stays_whole() {
+        let root = fresh_root("copy");
+        let long = "S".repeat(READABLE + 20);
+        for name in ["SARC0000", &long] {
+            save(&root, name);
+            let folder = folder_name(name);
+            for copy in [format!("{folder} - Copie"), format!("Copie de {folder}")] {
+                let copy = root.join(copy);
+                copy_folder(&root.join(&folder), &copy);
+                put_files(&copy, &[("v0/0", "older"), ("v2/0", "without its names"), ("v3.new/0", "half")]);
+            }
+        }
+        let before = every_file(&root);
+        for _ in 0..2 {
+            assert_eq!(names(&root), ["SARC0000", &long]);
+            assert_eq!(used_bytes(&root), 2 * 4);
+            assert_eq!(every_file(&root), before);
+        }
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_container_is_found_whatever_the_length_of_its_name() {
+        let root = fresh_root("length");
+        let mut long: Vec<String> = [READABLE - 1, READABLE, READABLE + 1, 200].map(|n| "S".repeat(n)).into();
+        long.push(format!("{}.copy", "S".repeat(READABLE - 1)));
+        long.push("dir/a.b-c".to_owned());
+        long.iter().for_each(|name| save(&root, name));
+        long.sort();
+        for _ in 0..2 {
+            assert_eq!(names(&root), long);
+        }
+        assert_eq!(used_bytes(&root), 4 * long.len() as u64);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn an_old_container_with_its_display_name_is_still_converted() {
+        let root = fresh_root("old-container");
+        put_files(&root, &[("SARC%200001/.display", "Chapter 2"), ("SARC%200001/slot%201", "old save")]);
+        for _ in 0..2 {
+            assert_eq!(names(&root), ["SARC 0001"]);
+        }
+        assert!(!root.join("SARC%200001").exists());
+        let version = current(&locate_container(&root, "SARC 0001")).unwrap().unwrap();
+        assert_eq!((version.display.as_str(), &version.blobs[..]), ("Chapter 2", &["slot 1".to_owned()][..]));
+        assert_eq!(fs::read(version.blob(0)).unwrap(), b"old save");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_folder_left_in_place_is_said_once() {
+        let folder = Path::new("saves of a test").join("Backup");
+        assert!(leave_in_place(&folder));
+        assert!(!leave_in_place(&folder));
+        assert!(leave_in_place(&folder.with_file_name("v12")));
     }
 }
