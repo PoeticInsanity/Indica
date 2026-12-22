@@ -252,11 +252,33 @@ fn reusable(have: [u32; 2], source: [u32; 2]) -> bool {
     have[0] >= source[0] && have[1] >= source[1] && pixels(have) <= 2 * pixels(source)
 }
 
-fn acquire_output(device: &ID3D12Device, key: Key) -> Option<ID3D12Resource> {
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(in crate::presentation::upscale) enum Fit {
+    Source,
+    Render,
+}
+
+impl Fit {
+    fn size(self, render: [u32; 2], source: [u32; 2]) -> [u32; 2] {
+        match self {
+            Self::Source => source,
+            Self::Render => area(render, source),
+        }
+    }
+
+    fn takes(self, have: [u32; 2], wanted: [u32; 2]) -> bool {
+        match self {
+            Self::Source => reusable(have, wanted),
+            Self::Render => have == wanted,
+        }
+    }
+}
+
+fn acquire_output(device: &ID3D12Device, key: Key, fit: Fit) -> Option<ID3D12Resource> {
     let mut pool = POOL.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(slot) = pool
         .iter_mut()
-        .find(|s| s.key.kind == key.kind && s.key.format == key.format && reusable(s.key.size, key.size))
+        .find(|s| s.key.kind == key.kind && s.key.format == key.format && fit.takes(s.key.size, key.size))
     {
         let texture = slot.textures[slot.next % slot.textures.len()].clone();
         slot.next = slot.next.wrapping_add(1);
@@ -302,8 +324,7 @@ fn passed(desc: &D3D12_RESOURCE_DESC, kind: Kind) {
     }
 }
 
-fn plan<'a>(device: &ID3D12Device, source: Option<&'a ID3D12Resource>, kind: Kind, render: [u32; 2]) -> Option<Job<'a>> {
-    let source = source?;
+fn plan<'a>(device: &ID3D12Device, source: &'a ID3D12Resource, kind: Kind, render: [u32; 2], fit: Fit) -> Option<Job<'a>> {
     if render.contains(&0) {
         return None;
     }
@@ -322,9 +343,10 @@ fn plan<'a>(device: &ID3D12Device, source: Option<&'a ID3D12Resource>, kind: Kin
         passed(&desc, kind);
         return None;
     };
-    let size = [desc.Width as u32, desc.Height];
-    let out = acquire_output(device, Key { kind, format, size })?;
-    let [width, height] = area(render, size);
+    let source_size = [desc.Width as u32, desc.Height];
+    let size = fit.size(render, source_size);
+    let out = acquire_output(device, Key { kind, format, size }, fit)?;
+    let [width, height] = area(render, source_size);
     let words = [width, height, if kind == Kind::Color { NON_NEGATIVE } else { 0 }];
     Some(Job { source, out, format, words })
 }
@@ -354,7 +376,7 @@ pub(super) fn record_pair(
     if !enabled() {
         return (None, None);
     }
-    record_inputs(list, state, color, color_render, vectors, vector_render)
+    record_inputs(list, state, [(color, color_render), (vectors, vector_render)], Fit::Source)
 }
 
 pub(in crate::presentation::upscale) fn fsr_enabled() -> bool {
@@ -366,6 +388,19 @@ pub(in crate::presentation::upscale) fn fsr_enabled() -> bool {
             "FSR: colour and motion vectors cleaned of NaN and infinity before FSR reads them (COROQ_FSR_SANITIZE)"
         );
         on
+    })
+}
+
+pub(in crate::presentation::upscale) fn fsr_fit() -> Fit {
+    static FIT: OnceLock<Fit> = OnceLock::new();
+    *FIT.get_or_init(|| {
+        let exact = enabled_by(std::env::var("COROQ_FSR_EXACT_INPUTS").ok().as_deref());
+        tracing::info!(
+            exact,
+            "FSR: its colour and motion vectors are {} (COROQ_FSR_EXACT_INPUTS)",
+            if exact { "of the render size to the pixel" } else { "as large as the title's textures or a former copy" }
+        );
+        if exact { Fit::Render } else { Fit::Source }
     })
 }
 
@@ -384,17 +419,15 @@ pub(in crate::presentation::upscale) fn xess_enabled() -> bool {
 pub(in crate::presentation::upscale) fn record_inputs(
     list: &HostList,
     state: &mut crate::submission::draw::State,
-    color: &ID3D12Resource,
-    color_render: [u32; 2],
-    vectors: &ID3D12Resource,
-    vector_render: [u32; 2],
+    [(color, color_render), (vectors, vector_render)]: [(&ID3D12Resource, [u32; 2]); 2],
+    fit: Fit,
 ) -> (Option<ID3D12Resource>, Option<ID3D12Resource>) {
     let Some(host) = crate::host::host() else { return (None, None) };
     let device = &host.device;
     let Some(pass) = pass(device) else { return (None, None) };
     let jobs = [
-        plan(device, Some(color), Kind::Color, color_render),
-        plan(device, Some(vectors), Kind::Vectors, vector_render),
+        plan(device, color, Kind::Color, color_render, fit),
+        plan(device, vectors, Kind::Vectors, vector_render, fit),
     ];
     if jobs.iter().all(Option::is_none) {
         return (None, None);
@@ -502,6 +535,17 @@ mod tests {
         assert!(!reusable([2560, 1440], [3840, 2160]));
         assert!(!reusable([3840, 1440], [3440, 1600]));
         assert!(!reusable([3840, 2160], [1920, 1080]));
+    }
+
+    #[test]
+    fn fsr_never_gets_a_copy_larger_than_the_render() {
+        let source = [2560, 1440];
+        assert_eq!(Fit::Render.size([1506, 847], source), [1506, 847]);
+        assert_eq!(Fit::Source.size([1506, 847], source), source);
+        assert_eq!(Fit::Render.size([4000, 2000], source), source);
+        assert!(Fit::Render.takes([1280, 720], [1280, 720]));
+        assert!(!Fit::Render.takes([1506, 847], [1280, 720]));
+        assert!(Fit::Source.takes([1506, 847], [1280, 720]));
     }
 
     #[test]

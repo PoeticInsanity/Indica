@@ -203,6 +203,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **AMD:** On Radeon RX 7000 cards, the pieces of plants that a car throws up in the crop fields are drawn one draw after
   the other. Drawn side by side, they have hung an RX 7900 XT. They stay in the picture, and no other draw waits
   (`COROQ_MESH_ORDER=0`: side by side; `1`: one after the other on any card).
+- **Picture:** FSR gets the picture and the motion vectors in copies of exactly the size the game renders at. A copy kept
+  from a larger size could be handed over again, and FSR 4.1.2 draws a corrupted picture from an input even a few pixels
+  too large (`COROQ_FSR_EXACT_INPUTS=0`: as before).
 - **Intel:** Fewer shaders are compiled at once, in Shader Preparation and while playing: 3 on a PC with 16 GB of memory,
   4 with 24 GB, 6 above, in a single process. Intel's driver can take 2 GB for one shader, and an Arc B580 has hung with
   six at once on a PC of 16 GB. Before, that PC ran up to 8, and a large one up to 32. The preparation takes longer

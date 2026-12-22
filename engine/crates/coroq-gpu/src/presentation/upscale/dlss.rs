@@ -7,7 +7,9 @@ pub(super) mod lighting;
 pub(super) mod mask;
 mod road_moire;
 mod sanitize;
-pub(super) use sanitize::{fsr_enabled as fsr_sanitize, record_inputs as sanitize_inputs, xess_enabled as xess_sanitize};
+pub(super) use sanitize::{
+    Fit, fsr_enabled as fsr_sanitize, fsr_fit, record_inputs as sanitize_inputs, xess_enabled as xess_sanitize,
+};
 
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering::Relaxed};
