@@ -1,8 +1,18 @@
-use super::{Bin, Cast, Const, Module, Op, TypeDef, V, for_each_operand, successors};
+use super::{Bin, Cast, Const, Module, Op, Term, TypeDef, V, for_each_operand, successors};
 use std::collections::HashMap;
 
 const UAV: i64 = 1 << 12;
 const COHERENT: i64 = 1 << 14;
+
+const DISCARD: i64 = 82;
+const MEMORY_WRITES: [i64; 5] = [67, 69, 78, 79, 140];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Dropped {
+    Never,
+    Always,
+    When(V),
+}
 
 impl Module {
     fn intrinsic(&self, value: V) -> Option<(i64, &[V])> {
@@ -185,6 +195,69 @@ impl Module {
             }
         }
         true
+    }
+
+    fn after(&self, block: usize) -> Vec<bool> {
+        let mut seen = vec![false; self.blocks.len()];
+        let mut work = vec![block];
+        while let Some(b) = work.pop() {
+            for &next in successors(self.blocks[b].term).iter() {
+                if !std::mem::replace(&mut seen[next], true) {
+                    work.push(next);
+                }
+            }
+        }
+        seen
+    }
+
+    pub(crate) fn take_drops(&mut self) -> Option<Vec<(usize, Dropped)>> {
+        let reached = self.reached();
+        let mut kills: Vec<(usize, V)> = Vec::new();
+        for (b, block) in self.blocks.iter().enumerate().filter(|&(b, _)| reached[b]) {
+            for &i in &block.body {
+                match self.intrinsic(V::Inst(i)) {
+                    Some((DISCARD, &[when])) => kills.push((b, when)),
+                    Some((op, _)) if MEMORY_WRITES.contains(&op) => return None,
+                    _ => {}
+                }
+            }
+        }
+        if kills.is_empty() {
+            return None;
+        }
+        let ends: Vec<usize> =
+            (0..self.blocks.len()).filter(|&b| reached[b] && matches!(self.blocks[b].term, Some(Term::Ret))).collect();
+        let mut whens = vec![Vec::new(); ends.len()];
+        for (at, when) in kills {
+            let (after, without) = (self.after(at), self.reached_avoiding(at));
+            if after[at] {
+                return None;
+            }
+            for (&end, whens) in ends.iter().zip(&mut whens) {
+                match (at == end || after[end], !without[end]) {
+                    (true, true) if !whens.contains(&when) => whens.push(when),
+                    (true, false) => return None,
+                    _ => {}
+                }
+            }
+        }
+        for b in 0..self.blocks.len() {
+            let mut body = std::mem::take(&mut self.blocks[b].body);
+            body.retain(|&i| !matches!(self.intrinsic(V::Inst(i)), Some((DISCARD, _))));
+            self.blocks[b].body = body;
+        }
+        let dropped = ends.into_iter().zip(whens).map(|(end, whens)| {
+            let mut when = None;
+            for v in whens {
+                match self.int_value(v) {
+                    Some(0) => {}
+                    Some(_) => return (end, Dropped::Always),
+                    None => when = Some(when.map_or(v, |w| self.bin(end, Bin::Or, w, v))),
+                }
+            }
+            (end, when.map_or(Dropped::Never, Dropped::When))
+        });
+        Some(dropped.collect())
     }
 
     pub(crate) fn finite_below(&self, v: V, depth: u32) -> Option<i32> {

@@ -13,9 +13,10 @@ const AMD_HOST: [u8; 32] = include!(concat!(env!("OUT_DIR"), "/amd_host.rs"));
 
 const PACKAGE_SWITCHES: &str = "engine-switches.txt";
 
-const LEVERS: [Lever; 10] = [
+const LEVERS: [Lever; 11] = [
     Lever::AmdHeapFirst,
     Lever::AmdKillExit,
+    Lever::AmdFadeMask,
     Lever::AmdUavCoherence,
     Lever::AmdRoots,
     Lever::AmdCompilerGuard,
@@ -215,8 +216,12 @@ mod tests {
 
     #[test]
     fn the_levers_of_the_pipelines_count_with_their_default_on_each_card() {
-        let said: Vec<String> = LEVERS.iter().map(|lever| lever.defaults()).collect();
-        assert!(said[8].contains("COROQ_MESH_CONSERVATIVE") && said[8].contains("Rdna3, Off"), "{}", said[8]);
-        assert!(said[6].contains("intel: On") && said[6].contains("nvidia: Off"), "{}", said[6]);
+        for (switch, defaults) in [
+            ("COROQ_MESH_CONSERVATIVE", ["amd: On", "(Rdna3, Off)"]),
+            ("COROQ_ARC_TABLE_ATOMICS", ["intel: On", "nvidia: Off"]),
+        ] {
+            let said = LEVERS.iter().find(|lever| lever.switch() == switch).expect(switch).defaults();
+            assert!(defaults.iter().all(|d| said.contains(d)), "{said}");
+        }
     }
 }

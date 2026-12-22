@@ -1,4 +1,6 @@
-use super::bitcode::{Attr, Md, V};
+use super::bitcode::amd::Dropped;
+use super::bitcode::{Attr, Md, Term, V};
+use super::container::SigElement;
 use super::shader::{Shader, flags};
 use std::sync::atomic::{AtomicU8, Ordering};
 
@@ -13,6 +15,7 @@ impl AmdProfile {
     const RDNA2: u8 = 16;
     const RDNA: u8 = 32;
     const RDNA3: u8 = 64;
+    const FADES: u8 = 128;
 
     pub fn select(vendor: u32, device: u32, scalar: bool, leave: bool, coherent: bool) -> Self {
         let rdna2 = matches!(device, 0x73a0..=0x73ef | 0x73f1..=0x73ff | 0x7420..=0x743f);
@@ -45,6 +48,10 @@ impl AmdProfile {
         if rdna { Self(self.0 | Self::RDNA) } else { self }
     }
 
+    pub fn with_fades(self, masked: bool) -> Self {
+        if masked && self.0 != 0 { Self(self.0 | Self::FADES) } else { self }
+    }
+
     pub fn key(self) -> u8 {
         self.0
     }
@@ -75,6 +82,10 @@ impl AmdProfile {
 
     pub(super) fn rdna3(self) -> bool {
         self.0 & Self::RDNA3 != 0
+    }
+
+    fn fades(self) -> bool {
+        self.0 & Self::FADES != 0
     }
 }
 
@@ -130,6 +141,100 @@ pub(super) fn kills_stay(hash: u64) -> bool {
     let by_default = !exclusions && super::kill_exits_mode() == super::KillExits::Auto;
     let listed = hash == NATIVE_GLASS || RDNA_DISCARD_PROGRAMS.contains(&hash);
     (by_default && !amd_profile().rdna2() && listed) || (exclusions && RDNA_DISCARD_PROGRAMS.contains(&hash))
+}
+
+const FADES: [u64; 13] = [
+    0x04c0_3f1f_bca6_e95a,
+    0x1b76_a385_9a22_8436,
+    0x2631_9e68_357c_ef57,
+    0x271a_87c5_4ac6_48a5,
+    0x3562_5827_a266_650a,
+    0x6590_393e_d93f_f071,
+    0x7941_98ca_2f7c_9b67,
+    0x8906_9e13_1eab_ee03,
+    0xa565_0efa_ef27_41c6,
+    0xb564_0b10_7548_3a54,
+    0xb8df_1385_9358_8098,
+    0xd5bd_4e47_430e_3b15,
+    0xef11_1e39_488b_7561,
+];
+
+thread_local! {
+    static MASKS_EVERY_DROP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub fn with_drops_masked<R>(f: impl FnOnce() -> R) -> R {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            MASKS_EVERY_DROP.set(self.0);
+        }
+    }
+    let _restore = Restore(MASKS_EVERY_DROP.replace(true));
+    f()
+}
+
+pub(super) fn mask_drops(shader: &mut Shader) -> bool {
+    let fades = amd_profile().fades() && FADES.contains(&super::by_hash::current_hash());
+    if !shader.pixel || !(fades || MASKS_EVERY_DROP.get()) {
+        return false;
+    }
+    if shader.flags & flags::EARLY_DEPTH != 0 || shader.outputs.iter().any(|e| matches!(e.kind, 14 | 17..=19)) {
+        return false;
+    }
+    let Some(position) = shader.inputs.iter().position(|e| e.kind == 3 && e.cols > 2) else { return false };
+    let Some(ends) = shader.m.take_drops() else { return false };
+    shader.inputs[position].usage |= 0b100;
+    let element = |name: &str, kind, comp| SigElement {
+        name: name.into(),
+        index: 0,
+        kind,
+        comp,
+        interp: 0,
+        row: None,
+        col: 0,
+        cols: 1,
+        usage: 1,
+        half: false,
+    };
+    let depth = shader.outputs.len() as u32;
+    shader.outputs.extend([element("SV_Depth", 17, 9), element("SV_Coverage", 14, 5)]);
+    let (int, float, void) = (shader.t.i32, shader.t.f32, shader.t.void);
+    let (none, whole) = (shader.m.i32(0), shader.m.i32(u32::MAX));
+    let (far, first, third) = (shader.m.f32(0), shader.m.i8(0), shader.m.i8(2));
+    let mut left = Vec::with_capacity(ends.len());
+    for (end, dropped) in ends {
+        let (z, mask) = if dropped == Dropped::Always {
+            (far, none)
+        } else {
+            let args = [shader.m.i32(position as u32), none, third, shader.m.undef(int)];
+            let z = shader.op(end, "loadInput.f32", Attr::ReadNone, float, 4, &args);
+            match dropped {
+                Dropped::When(when) => (shader.m.select(end, when, far, z), shader.m.select(end, when, none, whole)),
+                _ => (z, whole),
+            }
+        };
+        left.push((end, z, mask));
+    }
+    let (last, z, mask) = if let [only] = left[..] {
+        only
+    } else {
+        let last = shader.m.new_block();
+        let (z, mask) = (shader.m.phi(last, float), shader.m.phi(last, int));
+        shader.m.set_phi(z, left.iter().map(|&(end, z, _)| (z, end)).collect());
+        shader.m.set_phi(mask, left.iter().map(|&(end, _, mask)| (mask, end)).collect());
+        for (end, ..) in left {
+            shader.m.terminate(end, Term::Br(last));
+        }
+        shader.m.terminate(last, Term::Ret);
+        (last, z, mask)
+    };
+    for (n, name, value) in [(0, "storeOutput.f32", z), (1, "storeOutput.i32", mask)] {
+        let args = [shader.m.i32(depth + n), none, first, value];
+        shader.op(last, name, Attr::NoUnwind, void, 5, &args);
+    }
+    super::fired("AMD-FADE-MASK");
+    true
 }
 
 const RDNA2_NONUNIFORM: u64 = 0x3e28_ebd6_128b_d351;

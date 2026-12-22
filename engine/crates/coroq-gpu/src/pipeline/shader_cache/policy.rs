@@ -54,8 +54,15 @@ pub fn host_switches() -> Vec<&'static str> {
         vendor_profile::TRIAL_SWITCH,
     ];
     names.extend(
-        [Lever::AmdHeapFirst, Lever::AmdKillExit, Lever::AmdUavCoherence, Lever::ArcTableAtomics, Lever::ArcPermBytes]
-            .map(Lever::switch),
+        [
+            Lever::AmdHeapFirst,
+            Lever::AmdKillExit,
+            Lever::AmdFadeMask,
+            Lever::AmdUavCoherence,
+            Lever::ArcTableAtomics,
+            Lever::ArcPermBytes,
+        ]
+        .map(Lever::switch),
     );
     names
 }

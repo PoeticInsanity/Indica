@@ -876,6 +876,9 @@ impl Shader {
         if super::rr_strip::apply(&mut self.m) > 0 {
             passes |= super::bitcode::opt::FOLD | super::bitcode::opt::DEAD;
         }
+        if super::amd::mask_drops(&mut self) {
+            passes |= super::bitcode::opt::DEAD;
+        }
         if passes != 0 {
             self.m.keep_heap_marks(super::amd::kept_heap_marks(), super::amd::kept_first_lane(self.pixel));
             self.m.set_group(self.host_threads(), self.wave_size.filter(|_| !UNPINNED.get()));

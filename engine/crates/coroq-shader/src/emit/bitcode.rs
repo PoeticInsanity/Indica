@@ -9,7 +9,7 @@ mod interp_tests;
 pub(super) mod lds_cas;
 #[cfg(test)]
 mod lds_cas_tests;
-mod amd;
+pub(super) mod amd;
 mod fastfp;
 pub mod opt;
 pub(super) mod pairs;

@@ -1,11 +1,13 @@
 use std::collections::BTreeMap;
 
 const HOOKS: &[(&str, &str)] = &[
-    ("emit/bitcode.rs", "mod amd;"),
+    ("emit/bitcode.rs", "pub(super) mod amd;"),
     ("emit/mod.rs", "mod amd;"),
     (
         "emit/mod.rs",
-        "pub use amd::{AmdProfile, amd_profile, amd_sources, lane_bits_stay, places_values, set_amd_profile};",
+        "pub use amd::{
+    AmdProfile, amd_profile, amd_sources, lane_bits_stay, places_values, set_amd_profile, with_drops_masked,
+};",
     ),
     (
         "emit/mod.rs",
@@ -21,6 +23,12 @@ const HOOKS: &[(&str, &str)] = &[
     (
         "emit/bitcode/opt.rs",
         "let key = if bits_stay && self.lane_bit(i) { Key::Within(b, Box::new(key)) } else { key };",
+    ),
+    (
+        "emit/shader.rs",
+        "if super::amd::mask_drops(&mut self) {
+            passes |= super::bitcode::opt::DEAD;
+        }",
     ),
     (
         "emit/shader.rs",

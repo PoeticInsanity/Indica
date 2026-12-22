@@ -6,6 +6,11 @@ use crate::host::vendor_profile::{self, Lever};
 use coroq_shader::emit::AmdProfile;
 use std::sync::OnceLock;
 
+#[cfg(test)]
+mod masked_drops;
+#[cfg(test)]
+pub(super) mod pictures;
+
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 struct Options {
     roots: bool,
@@ -51,13 +56,16 @@ fn select(
     let enabled = |lever: Lever| {
         vendor_profile::state(lever, value(lever.switch()).as_deref(), vendor) == Some(true)
     };
+    let fades =
+        vendor_profile::state_on(Lever::AmdFadeMask, value(Lever::AmdFadeMask.switch()).as_deref(), (vendor, device));
     let profile = AmdProfile::select(
         vendor,
         device,
         enabled(Lever::AmdHeapFirst),
         enabled(Lever::AmdKillExit) && super::amd_arch(device) == super::AmdArch::Rdna2,
         enabled(Lever::AmdUavCoherence),
-    );
+    )
+    .with_fades(fades == Some(true));
     let affected = AmdProfile::select(vendor, device, true, true, true).key() != 0;
     let options = Options {
         roots: affected && enabled(Lever::AmdRoots),
@@ -171,4 +179,20 @@ fn mobile_navi_33_uses_the_rdna3_profile() {
     for id in [0x73ef, 0x73f1] {
         assert_ne!(profile(0x73f0), profile(id));
     }
+}
+
+#[test]
+fn fading_objects_are_masked_on_rdna3_unless_a_switch_says_otherwise() {
+    const MASKED: u8 = 128;
+    let key = |vendor, id, value: Option<&str>| {
+        select(vendor, id, |name| value.filter(|_| name == Lever::AmdFadeMask.switch()).map(str::to_owned)).0.key()
+    };
+    for (id, rdna3) in [(0x73df, false), (0x744c, true), (0x7480, true), (0x73f0, true), (0x7550, false)] {
+        let without = key(vendor_profile::AMD, id, Some("0"));
+        assert_eq!(without & MASKED, 0, "{id:#06x}");
+        assert_eq!(key(vendor_profile::AMD, id, Some("1")), without | MASKED, "{id:#06x}");
+        assert_eq!(key(vendor_profile::AMD, id, None), if rdna3 { without | MASKED } else { without }, "{id:#06x}");
+    }
+    assert_eq!(key(vendor_profile::NVIDIA, 0x2684, Some("1")), 0);
+    assert_eq!(key(vendor_profile::INTEL, 0xe20b, Some("1")), 0);
 }
