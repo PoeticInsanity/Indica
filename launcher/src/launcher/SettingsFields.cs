@@ -14,11 +14,11 @@ internal sealed partial class Shell {
     const double KeySlotWidth = 112;
 
     Button KeyButton(string text,SettingRow row,string slot,bool waiting,Action act) {
-        var words = Words(waiting ? T("pressKey") : text,13,18,P(waiting ? "AccentLine" : text == GameMenu.KeyLabel(0) ? "Faint" : "Ink"),500);
+        var words = Words(waiting ? T("pressKey") : text,waiting ? 13 : 12,18,P(waiting ? "AccentLine" : text == GameMenu.KeyLabel(locale.Code,0) ? "Faint" : "Ink"),500);
         if (!waiting) words.FontFamily = Mono;
         words.HorizontalAlignment = HorizontalAlignment.Center;
-        var button = Small(new Button { Style = S("Button"), Content = words, Width = KeySlotWidth, IsEnabled = row.Free });
-        button.Padding = new Thickness(8,0,8,0);
+        var button = Small(new Button { Style = S("Button"), Content = words, MinWidth = KeySlotWidth, IsEnabled = row.Free });
+        button.Padding = new Thickness(4,0,4,0);
         if (waiting) button.BorderBrush = P("AccentLine");
         AutomationProperties.SetName(button,String.Join(", ",new[]{row.Label,slot,waiting ? T("pressKey") : text}.Where(x => !String.IsNullOrEmpty(x))));
         button.Click += delegate { Guard(act); };
@@ -28,7 +28,7 @@ internal sealed partial class Shell {
         var parts = new List<UIElement>();
         for (int i = 0; i < keys.Length; i++) {
             int slot = i;
-            parts.Add(KeyButton(GameMenu.KeyLabel(keys[i]),row,keys.Length < 2 ? null : (i + 1).ToString(locale.Culture),bindAction == bind && bindSlot == i,delegate {
+            parts.Add(KeyButton(GameMenu.KeyLabel(locale.Code,keys[i]),row,keys.Length < 2 ? null : (i + 1).ToString(locale.Culture),bindAction == bind && bindSlot == i,delegate {
                 if (GameMenu.ContextsOn) keyContext = context;
                 bindAction = bind; bindSlot = slot; bindNote = null; RefreshSection();
             }));

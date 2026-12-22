@@ -127,13 +127,13 @@ internal static class NativeKeyChecks {
         int rb = At("RB");
         var vehicle = GameMenu.ControlMap("fr",GameMenu.ReadContextKeys(file,1),GameMenu.ReadPressure(file));
         var foot = GameMenu.ControlMap("fr",GameMenu.ReadContextKeys(file,0),GameMenu.ReadPressure(file));
-        string given = GameMenu.KeyLabel(0x01) + ", " + GameMenu.KeyLabel(0x05);
+        string given = GameMenu.KeyLabel("fr",0x01) + ", " + GameMenu.KeyLabel("fr",0x05);
         Need(vehicle.Count == GameMenu.Actions.Length + 1 && Enumerable.Range(0,GameMenu.Actions.Length).All(a => vehicle[a].Key == GameMenu.Tr("fr","bind." + GameMenu.Actions[a])),
             "the 24 functions in the rows' order");
-        Need(vehicle[GameMenu.Actions.Length].Key == "Jauge de pression" && vehicle[GameMenu.Actions.Length].Value == GameMenu.KeyLabel(CapsLock),"the gauge's key last");
-        Need(vehicle[rb].Value == given && given == "Left Click, Mouse 4","the vehicle: the key given in its map");
-        Need(foot[rb].Value == GameMenu.KeysLabel(GameMenu.DefaultKeys()[rb]) && foot[rb].Value != given,"on foot: the vehicle's key not in its map");
-        Need(GameMenu.KeysLabel(new[]{0,0}) == "—" && GameMenu.KeysLabel(new[]{0,0x0D}) == "Enter" && GameMenu.KeysLabel(new[]{0x20,0x0D}) == "Space, Enter","a place's keys as the map says them");
+        Need(vehicle[GameMenu.Actions.Length].Key == "Jauge de pression" && vehicle[GameMenu.Actions.Length].Value == GameMenu.KeyLabel("fr",CapsLock),"the gauge's key last");
+        Need(vehicle[rb].Value == given && given == "Clic gauche, Souris 4","the vehicle: the key given in its map");
+        Need(foot[rb].Value == GameMenu.KeysLabel("fr",GameMenu.DefaultKeys()[rb]) && foot[rb].Value != given,"on foot: the vehicle's key not in its map");
+        Need(GameMenu.KeysLabel("en",new[]{0,0}) == "—" && GameMenu.KeysLabel("en",new[]{0,0x0D}) == "Enter" && GameMenu.KeysLabel("fr",new[]{0x20,0x0D}) == "Espace, Entrée","a place's keys as the map says them");
         Need(GameMenu.ControlMap("en",GameMenu.ContextDefaults(3),0).Last().Value == "—","no gauge key: the dash");
     }
 }
@@ -158,7 +158,7 @@ internal sealed partial class Shell {
                 need(shell.locale.Code == code,code + ": the window in its language (" + shell.locale.Code + ")");
                 shell.demoNativeEnabled = true;
                 string gauge = GameMenu.Tr(code,"menu.keys.native.pressure");
-                Func<int,string> named = vk => gauge + ", " + GameMenu.KeyLabel(vk);
+                Func<int,string> named = vk => gauge + ", " + GameMenu.KeyLabel(code,vk);
                 Func<Button> key = () => LogicalAll<Button>(shell.RowDrawn(id).Control).Single();
                 Func<List<string>> map = () => {
                     var help = shell.RowSaid(id); var facts = shell.pane.Rows[id].Now.Facts;
@@ -170,7 +170,7 @@ internal sealed partial class Shell {
                 need(at > 0 && rows[at - 1] == "keys.native.enabled" && rows.LastIndexOf(id) == at,code + ": the gauge after the switch (" + String.Join(" | ",rows.Skip(Math.Max(0,at - 1)).Take(3)) + ")");
                 need(shell.RowSaid("keys.native.enabled").Contains(GameMenu.Tr(code,"menu.keys.native.help")) && shell.RowSaid(id).Contains(GameMenu.Tr(code,"menu.keys.native.pressure.help")),code + ": the helps");
                 var shown = key();
-                need(NameOf(shown) == named(GameMenu.PressureDefault) && LogicalTexts(shown).Single() == "Left Alt" && shown.IsEnabled,code + ": Left Alt shown (" + NameOf(shown) + ")");
+                need(NameOf(shown) == named(GameMenu.PressureDefault) && LogicalTexts(shown).Single() == GameMenu.Tr(code,"key.lalt") && shown.IsEnabled,code + ": Left Alt shown (" + NameOf(shown) + ")");
                 var footDefaults = GameMenu.ControlMap(code,GameMenu.DefaultKeys(),GameMenu.PressureDefault).Select(l => l.Key + ", " + l.Value).ToList();
                 need(map().SequenceEqual(footDefaults),code + ": on foot's map (" + String.Join(" | ",map().Take(3)) + ")");
                 need(shell.SearchFor("gauge").Contains(id) && shell.SearchFor("alt").Contains(id),code + ": found by its keywords");
@@ -179,11 +179,11 @@ internal sealed partial class Shell {
                 shell.RowChoose("keys.context",1);
                 var vehicleDefaults = GameMenu.ControlMap(code,GameMenu.ContextDefaults(1),GameMenu.PressureDefault).Select(l => l.Key + ", " + l.Value).ToList();
                 need(shell.keyContext == 1 && map().SequenceEqual(vehicleDefaults),"fr: the vehicle's map");
-                var second = LogicalAll<Button>(shell.RowDrawn("keys.RB").Control).FirstOrDefault(b => NameOf(b) == GameMenu.Tr(code,"bind.RB") + ", 2, " + GameMenu.KeyLabel(0x06));
+                var second = LogicalAll<Button>(shell.RowDrawn("keys.RB").Control).FirstOrDefault(b => NameOf(b) == GameMenu.Tr(code,"bind.RB") + ", 2, " + GameMenu.KeyLabel(code,0x06));
                 need(second != null,"fr: the vehicle's RB, second place");
                 click(second);
                 shell.BindMousePressed(0x05);
-                string given = GameMenu.Tr(code,"bind.RB") + ", " + GameMenu.KeyLabel(0x01) + ", " + GameMenu.KeyLabel(0x05);
+                string given = GameMenu.Tr(code,"bind.RB") + ", " + GameMenu.KeyLabel(code,0x01) + ", " + GameMenu.KeyLabel(code,0x05);
                 need(map()[rb] == given,"fr: the key given in the vehicle's map (" + map()[rb] + ")");
                 shell.RowChoose("keys.context",0);
                 need(shell.keyContext == 0 && map()[rb] == footDefaults[rb] && !map().Contains(given),"fr: not in on foot's map (" + map()[rb] + ")");
@@ -211,7 +211,7 @@ internal sealed partial class Shell {
                 click(key());
                 shell.PressureKey(Key.Delete);
                 need(shell.bindAction == -1 && shell.demoPressure == 0,"fr: Delete, no key");
-                need(NameOf(key()) == named(0) && LogicalTexts(key()).Single() == GameMenu.KeyLabel(0) && map().Last() == named(0),"fr: no key shown (" + NameOf(key()) + ")");
+                need(NameOf(key()) == named(0) && LogicalTexts(key()).Single() == GameMenu.KeyLabel(code,0) && map().Last() == named(0),"fr: no key shown (" + NameOf(key()) + ")");
                 click(key());
                 shell.PressureKey(Key.Escape);
                 need(shell.bindAction == -1 && shell.demoPressure == 0,"fr: Escape gives up");

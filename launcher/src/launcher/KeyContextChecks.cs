@@ -184,7 +184,7 @@ internal sealed partial class Shell {
                 var shell = SettingsWindow(home,code);
                 need(shell.locale.Code == code,code + ": the window in its language (" + shell.locale.Code + ")");
                 Func<string,int,int,Button> key = (action,slot,vk) => LogicalAll<Button>(shell.RowDrawn("keys." + action).Control)
-                    .FirstOrDefault(b => NameOf(b) == GameMenu.Tr(code,"bind." + action) + ", " + (slot + 1) + ", " + GameMenu.KeyLabel(vk));
+                    .FirstOrDefault(b => NameOf(b) == GameMenu.Tr(code,"bind." + action) + ", " + (slot + 1) + ", " + GameMenu.KeyLabel(code,vk));
                 Func<int,bool> chosen = context => shell.keyContext == context && ((ComboBox)shell.RowDrawn(id).Control).SelectedIndex == context;
                 var row = shell.RowDrawn(id);
                 need(row != null && row.Now.Label == GameMenu.Tr(code,"menu.keys.context") && row.Now.Labels.SequenceEqual(GameMenu.Contexts.Select(c => GameMenu.Tr(code,"menu.keys.context." + c))),

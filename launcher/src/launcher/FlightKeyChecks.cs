@@ -107,8 +107,8 @@ internal static class FlightKeyChecks {
         var keys = GameMenu.ContextDefaults(GameMenu.Aircraft);
         var map = GameMenu.ControlMap("en",keys,0xA4,GameMenu.YawKeys(null));
         int buttons = GameMenu.Actions.Length;
-        Need(map.Count == buttons + 3 && map[buttons].Key == "Yaw left" && map[buttons].Value == GameMenu.KeyLabel(A) && map[buttons + 1].Key == "Yaw right"
-            && map[buttons + 1].Value == GameMenu.KeyLabel(D) && map.Last().Key == GameMenu.Tr("en","menu.keys.native.pressure"),"the aircraft's map: its yaw after the buttons, the gauge last");
+        Need(map.Count == buttons + 3 && map[buttons].Key == "Yaw left" && map[buttons].Value == GameMenu.KeyLabel("en",A) && map[buttons + 1].Key == "Yaw right"
+            && map[buttons + 1].Value == GameMenu.KeyLabel("en",D) && map.Last().Key == GameMenu.Tr("en","menu.keys.native.pressure"),"the aircraft's map: its yaw after the buttons, the gauge last");
         Need(!GameMenu.ReadBumperYaw(null) && !GameMenu.ReadBumperYaw("[pad]\nignore_kbm = true\n") && !GameMenu.ReadBumperYaw("[pad]\nbumper_yaw = maybe\n")
             && GameMenu.ReadBumperYaw("[pad]\nBumper_Yaw = on\n") && !GameMenu.ReadBumperYaw("[mouse]\nbumper_yaw = true\n"),"the bumpers' yaw: off unless asked");
         Need(GameMenu.ReadBumperYaw(GameMenu.WithPad("[pad]\nbumper_yaw = true\n",new[]{1,0,2,3,4,5,6,7,8,9,10,11,12,13,14,15})),"the buttons written: the bumpers' yaw kept");
@@ -160,12 +160,12 @@ internal sealed partial class Shell {
                 shell.demoNativeEnabled = true;
                 shell.keyContext = GameMenu.Aircraft;
                 Func<string,int,int,Button> key = (action,slot,vk) => LogicalAll<Button>(shell.RowDrawn("keys." + action).Control)
-                    .FirstOrDefault(b => NameOf(b) == GameMenu.Tr(code,"bind." + action) + ", " + (slot + 1) + ", " + GameMenu.KeyLabel(vk));
+                    .FirstOrDefault(b => NameOf(b) == GameMenu.Tr(code,"bind." + action) + ", " + (slot + 1) + ", " + GameMenu.KeyLabel(code,vk));
                 need(key("YawLeft",0,a) != null && key("YawRight",0,GameMenu.KeyAtPlace(0x20)) != null && key("X",0,GameMenu.KeyAtPlace(0x13)) != null && key("B",0,0x08) != null,
                     code + ": the yaw's keys and the buttons'");
                 need(new[]{"RollLeft","RollRight","AircraftFire"}.All(e => key(e,0,0) != null && key(e,1,0) != null),code + ": the roll and fire keys without a key");
                 need(new[]{"YawLeft","AircraftFire"}.All(e => shell.RowSaid("keys." + e).Contains(GameMenu.Tr(code,"bind." + e + ".help"))),code + ": their helps");
-                need(shell.RowNow("keys.native.pressure").Facts.Any(f => f[0] == GameMenu.Tr(code,"bind.YawLeft") && f[1] == GameMenu.KeyLabel(a)),code + ": the yaw in the control map");
+                need(shell.RowNow("keys.native.pressure").Facts.Any(f => f[0] == GameMenu.Tr(code,"bind.YawLeft") && f[1] == GameMenu.KeyLabel(code,a)),code + ": the yaw in the control map");
                 var row = shell.RowNow(option);
                 need(row.Label == GameMenu.Tr(code,"menu.pad.bumper_yaw") && row.At == 0 && row.Free,code + ": the bumpers' yaw off at first");
                 var rows = shell.RowsShown("controls");

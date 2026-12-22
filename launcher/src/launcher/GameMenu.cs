@@ -198,17 +198,20 @@ internal static partial class GameMenu {
         }
         return vk != 0x7A && KeyName(vk) != null ? vk : 0;
     }
-    internal static string KeyLabel(int vk) {
+    static readonly Dictionary<int,string> KeyWords = new Dictionary<int,string> {
+        {0x01,"key.mouse1"},{0x02,"key.mouse2"},{0x04,"key.mouse3"},{0x05,"key.mouse4"},{0x06,"key.mouse5"},{0x0E,"key.wheelup"},{0x0F,"key.wheeldown"},
+        {0x08,"key.backspace"},{0x09,"key.tab"},{0x0D,"key.enter"},{0x13,"key.pause"},{0x14,"key.capslock"},{0x1B,"key.esc"},{0x20,"key.space"},
+        {0x21,"key.pageup"},{0x22,"key.pagedown"},{0x23,"key.end"},{0x24,"key.home"},{0x2D,"key.insert"},{0x2E,"key.delete"},{0x90,"key.numlock"},{0x91,"key.scrolllock"},
+        {0xA0,"key.lshift"},{0xA1,"key.rshift"},{0xA2,"key.lctrl"},{0xA3,"key.rctrl"},{0xA4,"key.lalt"},{0xA5,"key.ralt"} };
+    internal static string KeyLabel(string code,int vk) {
+        string word;
+        if (KeyWords.TryGetValue(vk,out word)) return Tr(code,word);
         switch (vk) {
             case 0: return "—";
-            case 0x01: return "Left Click"; case 0x02: return "Right Click"; case 0x04: return "Middle Click"; case 0x05: return "Mouse 4"; case 0x06: return "Mouse 5";
-            case 0x0E: return "Wheel Up"; case 0x0F: return "Wheel Down";
-            case 0x14: return "Caps Lock"; case 0x21: return "Page Up"; case 0x22: return "Page Down";
-            case 0x6A: return "Num *"; case 0x6B: return "Num +"; case 0x6D: return "Num -"; case 0x6E: return "Num ."; case 0x6F: return "Num /";
-            case 0x90: return "Num Lock"; case 0x91: return "Scroll Lock";
-            case 0xA0: return "Left Shift"; case 0xA1: return "Right Shift"; case 0xA2: return "Left Ctrl"; case 0xA3: return "Right Ctrl"; case 0xA4: return "Left Alt"; case 0xA5: return "Right Alt";
+            case 0x25: return "←"; case 0x26: return "↑"; case 0x27: return "→"; case 0x28: return "↓";
+            case 0x6A: return Numpad(code,"*"); case 0x6B: return Numpad(code,"+"); case 0x6D: return Numpad(code,"-"); case 0x6E: return Numpad(code,"."); case 0x6F: return Numpad(code,"/");
         }
-        if (vk >= 0x60 && vk <= 0x69) return "Num " + (vk - 0x60);
+        if (vk >= 0x60 && vk <= 0x69) return Numpad(code,(vk - 0x60).ToString());
         if (vk >= 0x70 && vk <= 0x87) return "F" + (vk - 0x6F);
         if (vk >= 0xBA) {
             uint c = MapVirtualKeyW((uint)vk,2) & 0xFFFF;
@@ -216,6 +219,7 @@ internal static partial class GameMenu {
         }
         return KeyName(vk) ?? ("0x" + vk.ToString("X2"));
     }
+    static string Numpad(string code,string key) { return Format(Tr(code,"key.numpad"),key); }
     internal static string Reserved(int vk,int panel) {
         if ((vk == panel && vk != 0) || vk == 0x78 || vk == 0x79) return "panel";
         if (vk == 0x7A) return "window";

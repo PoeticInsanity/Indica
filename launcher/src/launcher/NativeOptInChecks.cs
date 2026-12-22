@@ -142,7 +142,7 @@ internal sealed partial class Shell {
                 }
                 shell.demoNativeEnabled = true;
                 var key = LogicalAll<Button>(shell.RowDrawn(gauge).Control).Single();
-                need(NameOf(key) == GameMenu.Tr(code,"menu.keys.native.pressure") + ", " + GameMenu.KeyLabel(GameMenu.PressureDefault),code + ": the gauge's key (" + NameOf(key) + ")");
+                need(NameOf(key) == GameMenu.Tr(code,"menu.keys.native.pressure") + ", " + GameMenu.KeyLabel(code,GameMenu.PressureDefault),code + ": the gauge's key (" + NameOf(key) + ")");
                 key.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 need(shell.bindAction == PressureBind,code + ": the gauge's key waited for");
                 shell.RowChoose(toggle,0);

@@ -72,14 +72,14 @@ internal static partial class GameMenu {
         return Enumerable.Range(0,contexts ? Contexts.Length : 1).Select(c => ReadContextKeys(text,c)).ToArray();
     }
 
-    internal static string KeysLabel(int[] pair) {
-        var shown = pair.Where(k => k != 0).Select(KeyLabel).ToList();
-        return shown.Count == 0 ? KeyLabel(0) : String.Join(", ",shown);
+    internal static string KeysLabel(string code,int[] pair) {
+        var shown = pair.Where(k => k != 0).Select(k => KeyLabel(code,k)).ToList();
+        return shown.Count == 0 ? KeyLabel(code,0) : String.Join(", ",shown);
     }
     internal static List<KeyValuePair<string,string>> ControlMap(string code,int[][] keys,int pressure,int[][] yaw = null) {
-        var lines = Enumerable.Range(0,Actions.Length).Select(a => new KeyValuePair<string,string>(Tr(code,"bind." + Actions[a]),KeysLabel(keys[a]))).ToList();
-        if (yaw != null) lines.AddRange(YawExtras.Select((name,side) => new KeyValuePair<string,string>(Tr(code,"bind." + name),KeysLabel(yaw[side]))));
-        lines.Add(new KeyValuePair<string,string>(Tr(code,"menu.keys.native.pressure"),KeyLabel(pressure)));
+        var lines = Enumerable.Range(0,Actions.Length).Select(a => new KeyValuePair<string,string>(Tr(code,"bind." + Actions[a]),KeysLabel(code,keys[a]))).ToList();
+        if (yaw != null) lines.AddRange(YawExtras.Select((name,side) => new KeyValuePair<string,string>(Tr(code,"bind." + name),KeysLabel(code,yaw[side]))));
+        lines.Add(new KeyValuePair<string,string>(Tr(code,"menu.keys.native.pressure"),KeyLabel(code,pressure)));
         return lines;
     }
 }
