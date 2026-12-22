@@ -405,6 +405,7 @@ pub struct DescriptorTableSites {
 pub struct FramePhases {
     pub invoke: GuestFunction,
     pub id: usize,
+    pub skinning: u32,
     pub names: &'static [(u32, &'static str)],
 }
 
@@ -1011,6 +1012,7 @@ const BUILD_HOOKS: &[BuildHooks] = &[BuildHooks {
     render_phases: Some(FramePhases {
         invoke: GuestFunction { rva: 0x43C_3890, entry: &[0x8B, 0x51, 0x18, 0x48, 0x8B, 0x41, 0x08], rip_relative: &[] },
         id: 0x1C,
+        skinning: 58,
         names: &[
             (1, "lighting"),
             (2, "radar"),
@@ -1045,6 +1047,7 @@ const BUILD_HOOKS: &[BuildHooks] = &[BuildHooks {
             (46, "ray-traced local shadows"),
             (47, "ray-traced directional shadows"),
             (48, "hair cascade shadows"),
+            (58, "skinning"),
             (59, "lens distortion"),
             (62, "begin of the frame's draws"),
             (64, "end of the frame's draws"),

@@ -844,6 +844,10 @@ impl Recording<ID3D12GraphicsCommandList> {
         self.native.cast().expect("direct command list")
     }
 
+    pub(in crate::host) fn has_counterpart(&self) -> bool {
+        self.shared.as_ref().is_some_and(|c| c.valid.load(Ordering::Relaxed))
+    }
+
     pub(in crate::host) fn compute_list(&self) -> Option<ID3D12CommandList> {
         let c = self.shared.as_ref()?;
         if !c.valid.load(Ordering::Relaxed) {

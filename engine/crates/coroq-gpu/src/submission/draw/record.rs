@@ -376,7 +376,7 @@ impl State {
                 self.sent.forget(true, param);
             }
             _ => {
-                list.list.dispatch_groups(x, y, z);
+                crate::host::arc::overlap::dispatch(list, [x, y, z]);
                 if let [stage] = p.stages.as_slice() {
                     self.limit_diffuse(list, stage, [x, y, z]);
                 }

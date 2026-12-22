@@ -395,6 +395,10 @@ pub(crate) struct Execution {
 }
 
 impl Execution {
+    pub(crate) fn once(at: u64) -> Self {
+        Execution { at, count_at: 0, max: 1, part_of: None }
+    }
+
     pub(crate) fn record(
         &self,
         l: &windows::Win32::Graphics::Direct3D12::ID3D12GraphicsCommandList7,
@@ -469,7 +473,7 @@ pub(super) fn split_report(frames: f64) {
     );
 }
 
-fn find_signature(kind: u32, stride: u32) -> Option<&'static ID3D12CommandSignature> {
+pub(crate) fn find_signature(kind: u32, stride: u32) -> Option<&'static ID3D12CommandSignature> {
     type SignatureList = Vec<((u32, u32), &'static ID3D12CommandSignature)>;
     thread_local! {
         static THREAD_SIGNATURES: std::cell::RefCell<SignatureList> = const { std::cell::RefCell::new(Vec::new()) };

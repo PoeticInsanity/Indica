@@ -10,6 +10,7 @@ use crate::submission::barriers::{GlobalBarrier, ORDER_ALL};
 pub(crate) mod commands;
 pub(crate) mod exposure;
 pub(crate) mod load;
+pub mod overlap;
 
 #[derive(Debug, PartialEq, Eq)]
 struct Policy {

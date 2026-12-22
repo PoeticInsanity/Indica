@@ -14,6 +14,13 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   Direct3D 12 as one of 24 others would, from `gtx1060` to `140v`, and refuses what that card would refuse. The log says
   at the start that the card is simulated. The speed, the driver and the makers' libraries stay those of the real card.
 
+### Changed
+
+- **Intel:** On Arc cards, the passes that pose the characters are sent so that the card can run them side by side. Sent
+  the usual way, Intel's driver runs them one after the other, even where nothing makes one wait for another, and a street
+  has thousands of them (`COROQ_ARC_DISPATCH_OVERLAP=0`: one after the other; `all`: every compute pass of the game, which
+  some Arc cards may not bear).
+
 ### Fixed
 
 - **In-game menu:** The presets counted a card's memory in exact gigabytes, but a card sold with 8, 10 or 12 GB reports a

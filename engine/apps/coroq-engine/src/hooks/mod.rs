@@ -56,7 +56,7 @@ pub(crate) mod weather;
 pub(crate) mod wide_ui;
 pub(crate) mod worker_pools;
 
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 
 pub(crate) unsafe fn title_has(base: usize, known: &[(usize, &[u8])]) -> Result<(), String> {
     let same = |rva: usize, bytes: &[u8]| unsafe { std::slice::from_raw_parts((base + rva) as *const u8, bytes.len()) == bytes };
@@ -597,6 +597,7 @@ pub fn stream_pager(blake3_hex: &str, base: usize, budget: Option<u64>) -> Resul
 
 static PHASE_INVOKE: AtomicUsize = AtomicUsize::new(0);
 static PHASE_ID: AtomicUsize = AtomicUsize::new(0);
+static SKINNING_PHASE: AtomicU32 = AtomicU32::new(u32::MAX);
 static PHASE_NAMES: std::sync::OnceLock<Vec<(&'static str, &'static str)>> = std::sync::OnceLock::new();
 
 extern "system" fn phase_invoke(phase: usize) -> u64 {
@@ -605,21 +606,26 @@ extern "system" fn phase_invoke(phase: usize) -> u64 {
     let names = PHASE_NAMES.get().and_then(|names| names.get(id as usize)).copied();
     let _zone = coroq_telemetry::Zone::named(names.map_or("title records a phase", |n| n.1));
     let before = coroq_hle::diag::card_time::name_guest_phase(names.map(|n| n.0));
+    let around = coroq_hle::dispatch_overlap::in_skinning(id == SKINNING_PHASE.load(Ordering::Relaxed));
     let result = original(phase);
+    coroq_hle::dispatch_overlap::in_skinning(around);
     coroq_hle::diag::card_time::name_guest_phase(before);
     result
 }
 
 pub fn render_phases(blake3_hex: &str, base: usize) {
-    if !coroq_telemetry::ON && !coroq_hle::diag::card_time::profile_on() && !coroq_hle::diag::gpu_markers::on() {
+    let named = coroq_telemetry::ON || coroq_hle::diag::card_time::profile_on() || coroq_hle::diag::gpu_markers::on();
+    if !coroq_hle::dispatch_overlap::follows_skinning() && !named {
         return;
     }
-    const WITHOUT: &str = "the zones of the card's time are not grouped by the title's phases";
+    const WITHOUT: &str = "the zones of the card's time are not grouped by the title's phases, and an Intel card runs \
+                           the skinning's dispatches one by one";
     let Some(phases) = coroq_game::hooks::find_build_hooks(blake3_hex).and_then(|h| h.render_phases) else {
         tracing::warn!("hook: none for this build (render phases): {WITHOUT}");
         return;
     };
     PHASE_ID.store(phases.id, Ordering::Relaxed);
+    SKINNING_PHASE.store(phases.skinning, Ordering::Relaxed);
     let _ = PHASE_NAMES.set(
         (0..256u32)
             .map(|id| -> (&'static str, &'static str) {
