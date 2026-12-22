@@ -200,11 +200,6 @@
     <Setter Property="k:Kit.IconBrush" Value="{DynamicResource DangerInk}"/>
     <Setter Property="k:Kit.Wash" Value="#1FFFFFFF"/>
   </Style>
-  <Style x:Key="InfoStyle" TargetType="{x:Type Button}" BasedOn="{StaticResource Button}">
-    <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
-    <Setter Property="k:Kit.IconBrush" Value="{DynamicResource Teal}"/>
-    <Setter Property="k:Kit.Wash" Value="{DynamicResource TealSoft}"/>
-  </Style>
   <Style x:Key="IconStyle" TargetType="{x:Type Button}" BasedOn="{StaticResource Ghost}">
     <Setter Property="Padding" Value="0"/>
     <Setter Property="MinWidth" Value="36"/>
@@ -363,40 +358,6 @@
     <Style.Triggers>
       <Trigger Property="IsEnabled" Value="False"><Setter Property="Cursor" Value="Arrow"/></Trigger>
     </Style.Triggers>
-  </Style>
-
-  <Style x:Key="Disc" TargetType="{x:Type Button}">
-    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-    <Setter Property="Cursor" Value="Hand"/>
-    <Setter Property="Template">
-      <Setter.Value>
-        <ControlTemplate TargetType="{x:Type Button}">
-          <Grid x:Name="Root" RenderTransformOrigin="0.5,0.5">
-            <Grid.RenderTransform><ScaleTransform ScaleX="1" ScaleY="1"/></Grid.RenderTransform>
-            <k:Plate Fill="{DynamicResource AccentFill}" Role="icon">
-              <k:Plate.Effect><DropShadowEffect BlurRadius="22" ShadowDepth="0" Opacity="0.55" Color="{DynamicResource AccentGlow}"/></k:Plate.Effect>
-            </k:Plate>
-            <k:Plate Fill="{DynamicResource Shine}" Role="icon" IsHitTestVisible="False"/>
-            <k:Plate x:Name="Wash" Fill="#33FFFFFF" Role="icon" Opacity="0"/>
-            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-          </Grid>
-          <ControlTemplate.Triggers>
-            <Trigger Property="IsMouseOver" Value="True">
-              <Setter TargetName="Wash" Property="Opacity" Value="1"/>
-              <Trigger.EnterActions><BeginStoryboard><Storyboard>
-                <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="{{motion.discScale}}" Duration="{{ms:motion.release}}"/>
-                <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="{{motion.discScale}}" Duration="{{ms:motion.release}}"/>
-              </Storyboard></BeginStoryboard></Trigger.EnterActions>
-              <Trigger.ExitActions><BeginStoryboard><Storyboard>
-                <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1" Duration="{{ms:motion.discOut}}"/>
-                <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1" Duration="{{ms:motion.discOut}}"/>
-              </Storyboard></BeginStoryboard></Trigger.ExitActions>
-            </Trigger>
-            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Root" Property="Opacity" Value="{DynamicResource Dim}"/></Trigger>
-          </ControlTemplate.Triggers>
-        </ControlTemplate>
-      </Setter.Value>
-    </Setter>
   </Style>
 
   <Style x:Key="Tile" TargetType="{x:Type Button}">

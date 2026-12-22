@@ -213,30 +213,6 @@ internal static class Theme {
         System.Windows.Automation.AutomationProperties.SetName(words,text ?? "");
         return words;
     }
-    internal static Grid ActionContent(FrameworkElement lead,string label,string sub,Brush ink,Brush subInk,bool large,bool wide,CultureInfo culture) {
-        var row = new Grid { Margin = new Thickness(large ? 18 : 14,0,large ? 26 : 22,0), VerticalAlignment = VerticalAlignment.Center };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        lead.VerticalAlignment = VerticalAlignment.Center; lead.Margin = new Thickness(0,0,12,0);
-        row.Children.Add(lead);
-        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; Grid.SetColumn(words,1);
-        var head = new TextBlock { Text = label, FontFamily = Text, FontWeight = FontWeights.SemiBold,
-            FontSize = Tokens.Number(large ? (wide ? "size.playLabelWide" : "size.playLabel") : "size.playLabel") - (large ? 0 : 1.5),
-            Foreground = ink, TextTrimming = TextTrimming.CharacterEllipsis };
-        words.Children.Add(head);
-        if (!String.IsNullOrEmpty(sub))
-            words.Children.Add(new TextBlock { Text = sub, FontFamily = Text, FontWeight = FontWeights.Medium, FontSize = Tokens.Number("size.playSub") - (large ? 0 : 0.5), Foreground = subInk,
-                Margin = new Thickness(0,3,0,0), TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = large ? 300 : 260 });
-        row.Children.Add(words);
-        var content = new Grid();
-        content.Children.Add(row);
-        return content;
-    }
-    internal static FrameworkElement ActionIcon(string icon,Brush ink,bool filled,bool large) {
-        double mark = large ? 32 : 28;
-        return new Border { Width = mark, Height = mark, CornerRadius = Round("icon"), Background = Palette.Solid(Colors.White,filled ? 0.24 : 0.16),
-            Child = Icons.Draw(icon,large ? 20 : 16,ink,filled ? ink : null) };
-    }
     internal static FrameworkElement Spinner(double size,Brush fill) { return new LoaderMark(size,fill).View; }
     internal static FrameworkElement Dots(Brush fill,double size) {
         var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Bottom };
