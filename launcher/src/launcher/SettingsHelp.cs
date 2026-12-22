@@ -28,7 +28,7 @@ internal sealed partial class Shell {
             settingPicked = row == null ? null : row.Id;
             if (row != null) row.View.Selected = true;
         }
-        var body = new StackPanel { Margin = pane.Narrow ? new Thickness(16,12,10,12) : new Thickness(22,TabTop,18,28) };
+        var body = new StackPanel { Margin = pane.Narrow ? new Thickness(16,12,24,12) : new Thickness(22,TabTop,18,28) };
         if (row != null) RowHelp(body,row);
         else if (fold != null) FoldHelp(body,fold);
         pane.Help.Content = body;
