@@ -287,6 +287,54 @@ fn cache_bytes(dir: &std::path::Path) -> Option<u64> {
     Some(bytes)
 }
 
+const LARGE_FILE: u64 = 1 << 30;
+
+fn large_files(dir: &std::path::Path) -> Vec<(String, u64)> {
+    let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
+    entries
+        .take(65_536)
+        .filter_map(|entry| {
+            let entry = entry.ok()?;
+            let metadata = entry.metadata().ok()?;
+            (metadata.is_file() && metadata.len() >= LARGE_FILE)
+                .then(|| (entry.file_name().to_string_lossy().into_owned(), metadata.len()))
+        })
+        .collect()
+}
+
+fn file_name(path: &str) -> &str {
+    path.rsplit(['\\', '/']).next().unwrap_or(path)
+}
+
+fn largest_unopened(files: &[(String, u64)], views: &[CacheView]) -> Option<u64> {
+    let extension = |name: &str| name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase());
+    let open = || views.iter().map(|view| file_name(&view.path));
+    files
+        .iter()
+        .filter(|(name, _)| !open().any(|o| o.eq_ignore_ascii_case(name)))
+        .filter(|(name, _)| open().any(|o| extension(o) == extension(name)))
+        .map(|&(_, bytes)| bytes)
+        .max()
+}
+
+fn second_file_waits(views: &[CacheView]) -> bool {
+    let files = cache_dir().map(|dir| large_files(&dir)).unwrap_or_default();
+    let Some(bytes) = largest_unopened(&files, views) else { return false };
+    let available = avail_memory_headroom().map(|(_, physical)| physical);
+    let fits = fits_in_ram(available, Some(bytes));
+    tracing::info!(
+        "driver shader cache: a file of {} MB is not open yet, RAM {} MB free: {}",
+        bytes >> 20,
+        available.map_or(0, |n| n >> 20),
+        if fits {
+            "one compile opens it now, before the game (up to a minute more)"
+        } else {
+            "too little to open it now, the first new shader may stop the game"
+        }
+    );
+    fits
+}
+
 const WARM_SWITCH: &str = "COROQ_DRIVER_CACHE_WARM";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -407,11 +455,18 @@ enum WarmAction {
 }
 
 impl TrimState {
-    fn begin_warm(&mut self, mode: WarmMode, views: &[CacheView], has_headroom: impl FnOnce() -> bool) -> WarmAction {
+    fn begin_warm(
+        &mut self,
+        mode: WarmMode,
+        views: &[CacheView],
+        has_headroom: impl FnOnce() -> bool,
+        second_file: impl FnOnce(&[CacheView]) -> bool,
+    ) -> WarmAction {
         self.allow_inline = false;
         match mode {
             WarmMode::On => WarmAction::Probe,
             WarmMode::Off if !needs_probe(views) => WarmAction::Trim,
+            WarmMode::Auto if !needs_probe(views) && second_file(views) => WarmAction::Probe,
             WarmMode::Auto if !needs_probe(views) => WarmAction::Clamp,
             WarmMode::Auto if has_headroom() => WarmAction::Probe,
             _ => WarmAction::Skip,
@@ -599,6 +654,7 @@ pub(crate) fn warm_at_startup(warm_clamp: impl FnOnce() -> bool + Send + 'static
         mode,
         find,
         startup_headroom,
+        second_file_waits,
         warm_clamp,
         |done| {
             OWED.swap(false, Ordering::Relaxed)
@@ -629,6 +685,7 @@ fn warm_views(
     mode: WarmMode,
     mut scan: impl FnMut() -> Vec<CacheView>,
     has_headroom: impl FnOnce() -> bool,
+    second_file: impl FnOnce(&[CacheView]) -> bool,
     warm_clamp: impl FnOnce() -> bool + Send + 'static,
     retrim: impl FnOnce(&[CacheView]) -> bool,
     trim: impl FnMut(&CacheView) -> u64,
@@ -639,7 +696,7 @@ fn warm_views(
     }
     let mut state = STATE.lock().unwrap_or_else(|e| e.into_inner());
     let mut views = scan();
-    let action = state.begin_warm(mode, &views, has_headroom);
+    let action = state.begin_warm(mode, &views, has_headroom, second_file);
     if action == WarmAction::Skip {
         return false;
     }
@@ -1154,6 +1211,55 @@ mod tests {
         false
     }
 
+    fn one_file(_: &[CacheView]) -> bool {
+        false
+    }
+
+    fn view_of(name: &str, len: usize) -> CacheView {
+        let path = format!("\\Device\\HarddiskVolume3\\Users\\P\\AppData\\Local\\NVIDIA\\DXCache\\{name}");
+        CacheView { base: PAGE, len, path }
+    }
+
+    #[test]
+    fn a_second_large_file_is_opened_before_the_game() {
+        let mut state = TrimState { done: Vec::new(), allow_inline: false };
+        let views = [view_of("0002a91c1760e388.nvph", 1 << 30)];
+        let no_check = || panic!("unexpected RAM check");
+        let waits = |files: &[(String, u64)]| largest_unopened(files, &views).is_some();
+        let first = ("0002A91C1760E388.nvph".to_owned(), 1 << 30);
+        let second = ("0002a91c1760e389.nvph".to_owned(), 1 << 30);
+        let one = [first.clone()];
+        let two = [first, second];
+        assert_eq!(state.begin_warm(WarmMode::Auto, &views, no_check, |_| waits(&two)), WarmAction::Probe);
+        assert_eq!(state.begin_warm(WarmMode::Auto, &views, no_check, |_| waits(&one)), WarmAction::Clamp);
+        assert_eq!(state.begin_warm(WarmMode::Off, &views, no_check, |_| panic!("asked for nothing")), WarmAction::Trim);
+        assert!(!state.allow_inline);
+    }
+
+    #[test]
+    fn only_a_file_of_the_driver_that_is_not_open_counts() {
+        let gib = 1u64 << 30;
+        let file = |name: &str, bytes: u64| (name.to_owned(), bytes);
+        let first = view_of("a.nvph", 1 << 30);
+        let second = view_of("b.nvph", 1 << 30);
+        let files = [file("a.nvph", gib), file("b.nvph", gib), file("c.nvph", 2 * gib), file("a.nvph.bak", 4 * gib)];
+        assert_eq!(largest_unopened(&files, std::slice::from_ref(&first)), Some(2 * gib));
+        assert_eq!(largest_unopened(&files[..2], std::slice::from_ref(&first)), Some(gib));
+        assert_eq!(largest_unopened(&files[..2], &[first.clone(), second]), None);
+        assert_eq!(largest_unopened(&files[..1], &[first]), None);
+        assert_eq!(largest_unopened(&files, &[]), None);
+    }
+
+    #[test]
+    fn only_files_of_one_gib_or_more_are_large() {
+        let dir = std::env::temp_dir().join(format!("coroq-cache-files-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("small.nvph"), [0; 64]).unwrap();
+        assert!(large_files(&dir).is_empty());
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(large_files(&dir).is_empty(), "no folder");
+    }
+
     #[test]
     fn startup_warm_modes_default_to_auto() {
         for value in ["0", " off ", "FALSE"] {
@@ -1185,15 +1291,15 @@ mod tests {
         let mut state = TrimState { done: Vec::new(), allow_inline: false };
         let views = [cache_view(1 << 30)];
         let no_check = || panic!("unexpected RAM check");
-        assert_eq!(state.begin_warm(WarmMode::Auto, &views, no_check), WarmAction::Clamp);
+        assert_eq!(state.begin_warm(WarmMode::Auto, &views, no_check, one_file), WarmAction::Clamp);
         assert!(!state.allow_inline);
-        assert_eq!(state.begin_warm(WarmMode::Off, &views, no_check), WarmAction::Trim);
+        assert_eq!(state.begin_warm(WarmMode::Off, &views, no_check, one_file), WarmAction::Trim);
         assert!(!state.allow_inline);
-        assert_eq!(state.begin_warm(WarmMode::Off, &[], no_check), WarmAction::Skip);
-        assert_eq!(state.begin_warm(WarmMode::On, &views, no_check), WarmAction::Probe);
-        assert_eq!(state.begin_warm(WarmMode::Auto, &[], || false), WarmAction::Skip);
+        assert_eq!(state.begin_warm(WarmMode::Off, &[], no_check, one_file), WarmAction::Skip);
+        assert_eq!(state.begin_warm(WarmMode::On, &views, no_check, one_file), WarmAction::Probe);
+        assert_eq!(state.begin_warm(WarmMode::Auto, &[], || false, one_file), WarmAction::Skip);
         assert!(!state.allow_inline);
-        assert_eq!(state.begin_warm(WarmMode::Auto, &[], || true), WarmAction::Probe);
+        assert_eq!(state.begin_warm(WarmMode::Auto, &[], || true, one_file), WarmAction::Probe);
     }
 
     #[test]
@@ -1243,9 +1349,9 @@ mod tests {
         static CALLED: AtomicBool = AtomicBool::new(false);
         let clamp = || CALLED.swap(true, Ordering::Relaxed);
         let no_trim = |_: &CacheView| -> u64 { panic!("unexpected trim") };
-        assert!(!warm_views(WarmMode::Off, Vec::new, || panic!(), clamp, no_retrim, no_trim));
-        assert!(!warm_views(WarmMode::Auto, Vec::new, || false, clamp, no_retrim, no_trim));
-        assert!(warm_views(WarmMode::Off, || vec![cache_view(1 << 30)], || panic!(), clamp, no_retrim, |_| 0));
+        assert!(!warm_views(WarmMode::Off, Vec::new, || panic!(), one_file, clamp, no_retrim, no_trim));
+        assert!(!warm_views(WarmMode::Auto, Vec::new, || false, one_file, clamp, no_retrim, no_trim));
+        assert!(warm_views(WarmMode::Off, || vec![cache_view(1 << 30)], || panic!(), one_file, clamp, no_retrim, |_| 0));
         assert!(!CALLED.load(Ordering::Relaxed));
         assert!(!warm_mapped());
         lock_for_trim().unwrap().done.clear();
@@ -1273,6 +1379,7 @@ mod tests {
                 }
             },
             || panic!("already mapped"),
+            one_file,
             move || {
                 assert_ne!(std::thread::current().id(), caller);
                 assert!(STATE.try_lock().is_ok());
@@ -1300,7 +1407,7 @@ mod tests {
     #[test]
     fn a_failed_clamp_keeps_inline_compiles_off() {
         let _serial = STARTUP_TEST.lock().unwrap_or_else(|e| e.into_inner());
-        assert!(warm_views(WarmMode::Auto, || vec![cache_view(1 << 30)], || panic!(), || false, no_retrim, |_| 0));
+        assert!(warm_views(WarmMode::Auto, || vec![cache_view(1 << 30)], || panic!(), one_file, || false, no_retrim, |_| 0));
         let mut state = lock_for_trim().unwrap();
         assert!(!state.publish_warm());
         state.done.clear();
@@ -1632,7 +1739,7 @@ mod tests {
         let view = cache_view(8 << 30);
         lock_for_trim().unwrap().done.push(view.clone());
         let warm = |retrim: bool| {
-            warm_views(WarmMode::Off, || vec![view.clone()], || panic!(), || true, move |_| retrim, |_| 0)
+            warm_views(WarmMode::Off, || vec![view.clone()], || panic!(), one_file, || true, move |_| retrim, |_| 0)
         };
         assert!(!warm(false));
         assert!(warm(true));
