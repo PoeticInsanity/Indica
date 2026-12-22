@@ -6,6 +6,7 @@ use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use super::audio_endpoint::{self as endpoint, CLSID_ENUMERATOR, CONSOLE, Guid, Host, IID_ENUMERATOR, RENDER, guid};
+use super::outputs;
 use crate::modules::system::xgameruntime::HRESULT;
 
 const IID_SESSION_MANAGER: Guid =
@@ -165,19 +166,14 @@ pub fn outputs() -> Vec<(String, String)> {
     list
 }
 
-const FRIENDLY_NAME: (Guid, u32) =
-    (guid(0xA45C_254E, 0xDF1C, 0x4EFD, [0x80, 0x20, 0x67, 0xD1, 0x46, 0xA8, 0x50, 0xE0]), 14);
-
 fn list_outputs() -> Vec<(String, String)> {
     type Init = extern "system" fn(*const c_void, u32) -> HRESULT;
     type Uninit = extern "system" fn();
     type Create = extern "system" fn(*const Guid, *mut c_void, u32, *const Guid, *mut *mut c_void) -> HRESULT;
-    type Clear = extern "system" fn(*mut u8) -> HRESULT;
-    let (Some(init), Some(uninit), Some(create), Some(clear)) = (
+    let (Some(init), Some(uninit), Some(create)) = (
         combase::<Init>("CoInitializeEx"),
         combase::<Uninit>("CoUninitialize"),
         combase::<Create>("CoCreateInstance"),
-        combase::<Clear>("PropVariantClear"),
     ) else {
         return Vec::new();
     };
@@ -203,7 +199,7 @@ fn list_outputs() -> Vec<(String, String)> {
                         continue;
                     }
                     let device: *mut Host = device.cast();
-                    if let Some(entry) = describe(device, clear) {
+                    if let Some(entry) = describe(device) {
                         out.push(entry);
                     }
                     Host::release(device);
@@ -217,46 +213,17 @@ fn list_outputs() -> Vec<(String, String)> {
     out
 }
 
-fn describe(device: *mut Host, clear: extern "system" fn(*mut u8) -> HRESULT) -> Option<(String, String)> {
-    let text = |p: *const u16| {
-        let len = (0..).take_while(|&i| unsafe { p.add(i).read() } != 0).count();
-        String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(p, len) })
-    };
+fn describe(device: *mut Host) -> Option<(String, String)> {
     let mut id: *mut u16 = std::ptr::null_mut();
     let get_id: extern "system" fn(*mut Host, *mut *mut u16) -> HRESULT = unsafe { Host::method(device, 5) };
     if get_id(device, &mut id) < 0 || id.is_null() {
         return None;
     }
-    let id_text = text(id);
+    let id_text = unsafe { outputs::wide_text(id) };
     if let Some(free) = combase::<extern "system" fn(*mut c_void)>("CoTaskMemFree") {
         free(id.cast());
     }
-    let mut store: *mut c_void = std::ptr::null_mut();
-    let open: extern "system" fn(*mut Host, u32, *mut *mut c_void) -> HRESULT = unsafe { Host::method(device, 4) };
-    let mut name = String::new();
-    if open(device, 0, &mut store) >= 0 && !store.is_null() {
-        let store: *mut Host = store.cast();
-        #[repr(C)]
-        struct Key {
-            fmtid: Guid,
-            pid: u32,
-        }
-        let key = Key { fmtid: FRIENDLY_NAME.0, pid: FRIENDLY_NAME.1 };
-        let mut value = [0u8; 24];
-        let get: extern "system" fn(*mut Host, *const Key, *mut u8) -> HRESULT = unsafe { Host::method(store, 5) };
-        if get(store, &key, value.as_mut_ptr()) >= 0 {
-            const VT_LPWSTR: u16 = 31;
-            if u16::from_le_bytes([value[0], value[1]]) == VT_LPWSTR {
-                let p = usize::from_le_bytes(value[8..16].try_into().unwrap_or_default()) as *const u16;
-                if !p.is_null() {
-                    name = text(p);
-                }
-            }
-            clear(value.as_mut_ptr());
-        }
-        Host::release(store);
-    }
-    Some((id_text, name))
+    Some((id_text, outputs::friendly_name(device).unwrap_or_default()))
 }
 
 fn session_volume(enumerator: *mut Host, id: Option<&[u16]>) -> *mut Host {

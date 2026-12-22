@@ -251,6 +251,7 @@ pub fn run(
     crate::hooks::density::install(&hash, image.base());
     crate::hooks::model_check::install(&hash, image.base());
     crate::hooks::mixer_lock::install(&hash, image.base());
+    crate::hooks::audio_start::install(&hash, image.base());
     crate::hooks::rain_height_range(&hash, image.base());
     crate::hooks::instance_list::install(&hash, image.base(), image.info().size_of_image as usize);
     crate::hooks::weather::install(&hash, image.base());

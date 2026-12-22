@@ -9,6 +9,9 @@ use std::time::{Duration, Instant, SystemTime};
 use coroq_gpu::overlay::notice::{self as toast, Notice};
 use serde_json::{Value, json};
 
+use super::lang::Lang;
+use super::locale;
+
 const EVERY: Duration = Duration::from_secs(30);
 const KEPT: usize = 64;
 const LARGEST: u64 = 64 * 1024;
@@ -68,6 +71,18 @@ pub(super) fn start() {
     if let Err(e) = spawned {
         tracing::warn!("notice: no thread to read the launcher's notices ({e})");
     }
+}
+
+pub(crate) fn offer(id: &str, key: &str, args: &[&str]) {
+    toast::offer(Notice { id: id.to_owned(), version: String::new(), texts: in_every_language(key, args) });
+}
+
+pub(crate) fn withdraw(id: &str) {
+    toast::withdraw(id);
+}
+
+pub(crate) fn in_every_language(key: &str, args: &[&str]) -> Vec<(String, String)> {
+    Lang::ALL.iter().map(|&l| (l.code().to_owned(), clean(&locale::format(locale::text(l, key), args)))).collect()
 }
 
 struct Watch {

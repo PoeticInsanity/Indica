@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::Instant;
 
+use super::outputs::{self, Out, Owned};
 use super::{output_watch, realtime, realtime_host};
 use crate::modules::system::xgameruntime::{HRESULT, S_OK};
 use crate::{HleModule, hle_export};
@@ -23,7 +24,7 @@ pub(crate) const fn guid(a: u32, b: u16, c: u16, d: [u8; 8]) -> Guid {
     ]
 }
 
-const IID_UNKNOWN: Guid = guid(0, 0, 0, [0xC0, 0, 0, 0, 0, 0, 0, 0x46]);
+pub(super) const IID_UNKNOWN: Guid = guid(0, 0, 0, [0xC0, 0, 0, 0, 0, 0, 0, 0x46]);
 pub(crate) const CLSID_ENUMERATOR: Guid =
     guid(0xBCDE_0395, 0xE52F, 0x467C, [0x8E, 0x3D, 0xC4, 0x57, 0x92, 0x91, 0x69, 0x2E]);
 pub(crate) const IID_ENUMERATOR: Guid =
@@ -32,9 +33,9 @@ const IID_DEVICE: Guid =
     guid(0xD666_063F, 0x1587, 0x4E43, [0x81, 0xF1, 0xB9, 0x48, 0xE8, 0x07, 0x36, 0x3F]);
 const IID_NOTIFICATION: Guid =
     guid(0x7991_EEC9, 0x7E89, 0x4D85, [0x83, 0x90, 0x6C, 0x70, 0x3C, 0xEC, 0x60, 0xC0]);
-const IID_AUDIO_CLIENT: Guid =
+pub(super) const IID_AUDIO_CLIENT: Guid =
     guid(0x1CB9_AD4C, 0xDBFA, 0x4C32, [0xB1, 0x78, 0xC2, 0xF5, 0x68, 0xA7, 0x03, 0xB2]);
-const IID_SPATIAL_CLIENT: Guid =
+pub(super) const IID_SPATIAL_CLIENT: Guid =
     guid(0xBBF8_E066, 0xAAAA, 0x49BE, [0x9A, 0x4D, 0xFD, 0x2A, 0x85, 0x8E, 0xA2, 0x7F]);
 const IID_RENDER_STREAM: Guid =
     guid(0xBAB5_F473, 0xB423, 0x477B, [0x85, 0xF5, 0xB5, 0xA3, 0x32, 0xA0, 0x41, 0x53]);
@@ -79,12 +80,14 @@ fn reported(device: *mut Host) -> Option<(u16, u32)> {
     active.then_some(BED)
 }
 
+pub(super) const STEREO: (u16, u32) = (2, 0x3);
+
 const E_NOINTERFACE: HRESULT = 0x8000_4002_u32 as i32;
 const E_POINTER: HRESULT = 0x8000_4003_u32 as i32;
 
 pub(super) const RENDER: u32 = 0;
 pub(super) const CONSOLE: u32 = 0;
-const ACTIVE: u32 = 1;
+pub(super) const ACTIVE: u32 = 1;
 
 pub fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -138,7 +141,7 @@ impl Channels {
     fn speakers(self) -> Option<(u16, u32)> {
         match self {
             Channels::Auto => None,
-            Channels::Stereo => Some((2, 0x3)),
+            Channels::Stereo => Some(STEREO),
             Channels::Surround51 => Some((6, 0x3F)),
             Channels::Surround71 => Some((8, 0x63F)),
         }
@@ -228,7 +231,24 @@ pub(super) fn current() -> Option<Vec<u16>> {
     lock(&WATCH).current.clone()
 }
 
-fn restart(why: &'static str) {
+pub(super) fn plays_on(id: Option<Vec<u16>>) {
+    lock(&WATCH).current = id;
+}
+
+pub(super) fn plays_nowhere() {
+    plays_on(Some(wide_lower(super::silent::ID)));
+}
+
+pub(super) fn is_silent(id: &[u16]) -> bool {
+    id == wide_lower(super::silent::ID)
+}
+
+pub(super) fn silent_output() -> Owned {
+    let channels = lock(&CHOICE).channels.speakers().map_or(STEREO.0, |(n, _)| n);
+    Owned::of(super::silent::device(channels)).expect("a new object")
+}
+
+pub(super) fn restart(why: &'static str) {
     if !on() {
         return;
     }
@@ -283,7 +303,7 @@ impl Host {
         f(this, iid, out)
     }
 
-    fn add_ref(this: *mut Host) -> u32 {
+    pub(super) fn add_ref(this: *mut Host) -> u32 {
         let f: extern "system" fn(*mut Host) -> u32 = unsafe { Host::method(this, 1) };
         f(this)
     }
@@ -294,7 +314,7 @@ impl Host {
     }
 }
 
-fn co_task_mem_free(p: *mut c_void) {
+pub(super) fn co_task_mem_free(p: *mut c_void) {
     static FREE: OnceLock<Option<usize>> = OnceLock::new();
     if let Some(free) = *FREE.get_or_init(|| crate::host::function("combase.dll", "CoTaskMemFree")) {
         let free: extern "system" fn(*mut c_void) = unsafe { std::mem::transmute(free) };
@@ -302,7 +322,7 @@ fn co_task_mem_free(p: *mut c_void) {
     }
 }
 
-fn device_id(device: *mut Host) -> Option<Vec<u16>> {
+pub(super) fn device_id(device: *mut Host) -> Option<Vec<u16>> {
     let mut id: *mut u16 = std::ptr::null_mut();
     let f: extern "system" fn(*mut Host, *mut *mut u16) -> HRESULT = unsafe { Host::method(device, 5) };
     if f(device, &mut id) < 0 || id.is_null() {
@@ -333,8 +353,6 @@ pub struct Enumerator {
     host: *mut Host,
     refs: AtomicU32,
 }
-
-type Out = *mut *mut c_void;
 
 #[repr(C)]
 struct EnumeratorMethods {
@@ -390,7 +408,15 @@ extern "system" fn enumerator_release(this: *mut Enumerator) -> u32 {
 extern "system" fn enumerator_endpoints(this: *mut Enumerator, flow: u32, mask: u32, out: Out) -> HRESULT {
     let host = enumerator_host(this);
     let f: extern "system" fn(*mut Host, u32, u32, Out) -> HRESULT = unsafe { Host::method(host, 3) };
-    f(host, flow, mask, out)
+    let hr = f(host, flow, mask, out);
+    if hr >= 0
+        && flow == RENDER
+        && let Some(list) = (!out.is_null()).then(|| Owned::of(unsafe { *out })).flatten()
+    {
+        let list = if outputs::is_empty(list.pointer()) { outputs::list_of(silent_output()) } else { list };
+        unsafe { out.write(list.into_raw()) };
+    }
+    hr
 }
 
 extern "system" fn enumerator_device(this: *mut Enumerator, id: *const u16, out: Out) -> HRESULT {
@@ -409,9 +435,8 @@ extern "system" fn enumerator_default(this: *mut Enumerator, flow: u32, role: u3
         return windows(host, flow, role, out);
     }
     if silenced() {
-        let channels = lock(&CHOICE).channels.speakers().map_or(2, |(n, _)| n);
-        lock(&WATCH).current = Some(wide_lower(super::silent::ID));
-        unsafe { out.write(super::silent::device(channels)) };
+        plays_nowhere();
+        unsafe { out.write(silent_output().into_raw()) };
         return S_OK;
     }
     let mut device: *mut c_void = std::ptr::null_mut();
@@ -436,21 +461,22 @@ extern "system" fn enumerator_default(this: *mut Enumerator, flow: u32, role: u3
     if device.is_null() {
         let hr = windows(host, flow, role, &mut device);
         if hr < 0 || device.is_null() {
-            let channels = lock(&CHOICE).channels.speakers().map_or(2, |(n, _)| n);
-            lock(&WATCH).current = Some(wide_lower(super::silent::ID));
-            unsafe { out.write(super::silent::device(channels)) };
+            static SAID: AtomicU32 = AtomicU32::new(0);
+            if SAID.fetch_add(1, Ordering::Relaxed) < 4 {
+                tracing::warn!(
+                    "audio output: Windows has no playback device: the game plays into a silent one until one is plugged in"
+                );
+            }
+            plays_nowhere();
+            unsafe { out.write(silent_output().into_raw()) };
             return S_OK;
         }
     }
-    let id = device_id(device.cast());
-    lock(&WATCH).current = id;
+    let host: *mut Host = device.cast();
+    plays_on(device_id(host));
     super::session::start();
-    let proxy = Box::new(Device {
-        vtable: &DEVICE_METHODS,
-        host: device.cast(),
-        refs: AtomicU32::new(1),
-    });
-    unsafe { out.write(Box::into_raw(proxy).cast()) };
+    unsafe { out.write(self::device(host, None).into_raw()) };
+    Host::release(host);
     S_OK
 }
 
@@ -495,6 +521,7 @@ pub struct Device {
     vtable: &'static DeviceMethods,
     host: *mut Host,
     refs: AtomicU32,
+    speakers: Option<(u16, u32)>,
 }
 
 #[repr(C)]
@@ -520,6 +547,16 @@ static DEVICE_METHODS: DeviceMethods = DeviceMethods {
 
 fn device_host(this: *mut Device) -> *mut Host {
     unsafe { (*this).host }
+}
+
+pub(super) fn device(host: *mut Host, speakers: Option<(u16, u32)>) -> Owned {
+    Host::add_ref(host);
+    let proxy = Box::new(Device { vtable: &DEVICE_METHODS, host, refs: AtomicU32::new(1), speakers });
+    Owned::of(Box::into_raw(proxy).cast()).expect("a new object")
+}
+
+pub(super) fn behind(device: *mut Host) -> *mut Host {
+    if unsafe { (*device).vtable } == std::ptr::from_ref(&DEVICE_METHODS).cast() { device_host(device.cast()) } else { device }
 }
 
 extern "system" fn device_query(this: *mut Device, iid: *const Guid, out: Out) -> HRESULT {
@@ -559,7 +596,7 @@ extern "system" fn device_activate(this: *mut Device, iid: *const Guid, context:
         return hr;
     }
     if iid == IID_AUDIO_CLIENT
-        && let Some(speakers) = reported(host)
+        && let Some(speakers) = unsafe { (*this).speakers }.or_else(|| reported(host))
     {
         let proxy = Box::new(AudioClient {
             vtable: &AUDIO_CLIENT_METHODS,
@@ -573,7 +610,7 @@ extern "system" fn device_activate(this: *mut Device, iid: *const Guid, context:
             vtable: &SPATIAL_METHODS,
             host: object.cast(),
             refs: AtomicU32::new(1),
-            back_51: remap_51_on() && endpoint_is_51_back(host, context),
+            back_51: remap_51_on() && endpoint_is_51_back(host),
         });
         unsafe { out.write(Box::into_raw(proxy).cast()) };
     }
@@ -820,28 +857,8 @@ fn is_51_back(channels: u16, tag: u16, extra: u16, mask: u32) -> bool {
     channels == 6 && tag == 0xFFFE && extra >= 22 && mask == SPEAKERS_51_BACK
 }
 
-fn endpoint_is_51_back(device: *mut Host, context: u32) -> bool {
-    let activate: extern "system" fn(*mut Host, *const Guid, u32, *mut c_void, Out) -> HRESULT =
-        unsafe { Host::method(device, 3) };
-    let mut client: *mut c_void = std::ptr::null_mut();
-    if activate(device, &IID_AUDIO_CLIENT, context, std::ptr::null_mut(), &mut client) < 0 || client.is_null() {
-        return false;
-    }
-    let client: *mut Host = client.cast();
-    let mix: extern "system" fn(*mut Host, *mut Wfx) -> HRESULT = unsafe { Host::method(client, 8) };
-    let mut format: Wfx = std::ptr::null_mut();
-    let back = mix(client, &mut format) >= 0
-        && !format.is_null()
-        && unsafe {
-            let u16_at = |at: usize| format.add(at).cast::<u16>().read_unaligned();
-            let extra = u16_at(16);
-            let mask = if extra >= 22 { format.add(20).cast::<u32>().read_unaligned() } else { 0 };
-            is_51_back(u16_at(2), u16_at(0), extra, mask)
-        };
-    if !format.is_null() {
-        co_task_mem_free(format.cast());
-    }
-    Host::release(client);
+fn endpoint_is_51_back(device: *mut Host) -> bool {
+    let back = outputs::mix(device).is_some_and(|m| is_51_back(m.channels, m.tag, m.extra, m.mask));
     if back {
         tracing::info!("audio output: a 5.1 output with back speakers (channel mask 0x3F)");
     }
@@ -1627,15 +1644,9 @@ pub extern "system" fn CoCreateInstance(
     iid: *const Guid,
     out: Out,
 ) -> HRESULT {
-    static HOST: OnceLock<Option<usize>> = OnceLock::new();
-    let Some(create) = *HOST.get_or_init(|| {
-        crate::host::function("combase.dll", "CoCreateInstance")
-            .or_else(|| crate::host::function("ole32.dll", "CoCreateInstance"))
-    }) else {
+    let Some(create) = outputs::windows_create() else {
         return 0x8004_0154_u32 as i32;
     };
-    let create: extern "system" fn(*const Guid, *mut c_void, u32, *const Guid, Out) -> HRESULT =
-        unsafe { std::mem::transmute(create) };
     let hr = create(clsid, outer, context, iid, out);
     if hr < 0 || clsid.is_null() || unsafe { *clsid } != CLSID_ENUMERATOR || out.is_null() || !outer.is_null() {
         return hr;

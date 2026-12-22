@@ -17,7 +17,7 @@ mod lang;
 mod locale;
 mod measured;
 mod menu;
-mod notice;
+pub(crate) mod notice;
 mod offered;
 pub(crate) mod padmap;
 pub(crate) mod profile;

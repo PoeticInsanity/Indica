@@ -116,12 +116,6 @@ macro_rules! table {
 }
 
 pub(super) fn device(channels: u16) -> *mut c_void {
-    static SAID: AtomicBool = AtomicBool::new(false);
-    if !SAID.swap(true, Ordering::Relaxed) {
-        tracing::warn!(
-            "audio output: Windows has no playback device: the game plays into a silent one until one is plugged in"
-        );
-    }
     new(&DEVICE, channels)
 }
 

@@ -32,6 +32,7 @@ pub mod pad_effects;
 mod script;
 
 pub use harness::{is_key_line, keys_file_followed};
+pub(crate) use haptics::named_dualsense;
 mod playstation;
 pub(crate) mod remap;
 mod route;

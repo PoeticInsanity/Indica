@@ -4,12 +4,14 @@
 pub mod apu;
 pub mod audio;
 pub mod audio_endpoint;
+pub mod audio_start;
 mod decode_lead;
 pub mod dsp;
 pub mod health;
 pub mod media_foundation;
 mod offload;
 mod output_watch;
+mod outputs;
 pub(super) mod priority;
 mod realtime;
 mod realtime_host;
