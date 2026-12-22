@@ -148,7 +148,7 @@ internal sealed class SideRow : Panel {
 }
 
 internal sealed class Fact {
-    internal string Label, Note;
+    internal string Label, Note, Tip, Tone;
     internal string[] Parts;
     internal Action Act;
 }
@@ -226,7 +226,7 @@ internal sealed partial class Shell {
         return strip;
     }
     FrameworkElement Views(string name,string[] labels,int selected,Action<int> changed,UIElement end = null) {
-        var pick = (FrameworkElement)Segmented(name,labels,selected,changed,true,null,null,false);
+        var pick = (FrameworkElement)Segmented(name,labels,selected,changed,true,null,null,false); pick.VerticalAlignment = VerticalAlignment.Center;
         return new EndRow(pick,end) { Margin = new Thickness(0,0,0,18) };
     }
     FrameworkElement ViewHead(string title,Action back,UIElement end = null) {
@@ -290,11 +290,11 @@ internal sealed partial class Shell {
                 if (!figure) value.Inlines.Add(new Run(" ") { FontSize = 12 });
                 else if (i > 0) value.Inlines.Add(new Run("  ") { FontSize = 13 });
                 value.Inlines.Add(figure
-                    ? new Run(f.Parts[i]) { FontFamily = Cyrillic ? Theme.DisplayPlain : Theme.Title, FontWeight = Theme.WeightOf("title"), FontStretch = Cyrillic ? FontStretches.Normal : Theme.StretchOf("title") }
+                    ? new Run(f.Parts[i]) { Foreground = P(f.Tone ?? "Ink"), FontFamily = Cyrillic ? Theme.DisplayPlain : Theme.Title, FontWeight = Theme.WeightOf("title"), FontStretch = Cyrillic ? FontStretches.Normal : Theme.StretchOf("title") }
                     : new Run(f.Parts[i]) { FontSize = 14, Foreground = P("Muted") });
             }
             stack.Children.Add(value);
-            if (!String.IsNullOrEmpty(f.Note)) { var note = Words(f.Note,13,18,P("Faint")); note.ToolTip = f.Note; stack.Children.Add(note); }
+            if (!String.IsNullOrEmpty(f.Note)) { var note = Words(f.Note,13,18,P("Faint")); note.ToolTip = f.Tip ?? f.Note; stack.Children.Add(note); }
             string said = f.Label + ", " + String.Join(" ",(f.Parts ?? new string[0]).Where(p => !String.IsNullOrEmpty(p))) + (String.IsNullOrEmpty(f.Note) ? "" : ", " + f.Note);
             if (f.Act == null) { AutomationProperties.SetName(stack,said); row.Children.Add(stack); continue; }
             var open = new Button { Style = S("Plain"), FocusVisualStyle = S("RingSquare"), Content = stack, HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Top };
