@@ -474,7 +474,12 @@ internal static class UpdateFeed {
             return Done(result,Refused,version,"the package of Coroq " + version + " does not match its SHA-256 in " + SumsName,new Problem("updateUntrusted"));
         }
         UpdateRecord record;
-        try { record = Stage(o.Store,best.Channel,version,zip,tag,o.Current); }
+        try { record = Stage(o.Store,best.Channel,version,zip,tag,o.Current,o.Stop); }
+        catch (UpdateHttp.Failure e) {
+            if (e.Kind != "stopped") throw;
+            result.Have = new FileInfo(zip).Length;
+            return Done(result,Stopped,version,"Coroq " + version + " is downloaded, but its files were not all prepared; the next check goes on");
+        }
         catch (Exception e) {
             if (!Diagnostics.Unavailable(e) && !(e is InvalidDataException)) throw;
             try { Files.RemoveTree(Path.Combine(folder,"staged")); } catch (Exception kept) { if (!Diagnostics.Unavailable(kept)) throw; }
@@ -527,7 +532,8 @@ internal static class UpdateFeed {
             when = DateTime.UtcNow.ToString("o",CultureInfo.InvariantCulture) }.Save(o.Store);
     }
 
-    static UpdateRecord Stage(UpdateStore store,string channel,string version,string zip,string tag,string current) {
+    static UpdateRecord Stage(UpdateStore store,string channel,string version,string zip,string tag,string current,Func<bool> stop) {
+        Action pause = () => { if (stop != null && stop()) throw new UpdateHttp.Failure("stopped",0,"stopped"); };
         string folder = store.Folder(tag), staged = Path.Combine(folder,"staged"), install = store.Install;
         Files.NoLinks(staged);
         if (Directory.Exists(staged)) Files.RemoveTree(staged);
@@ -553,6 +559,7 @@ internal static class UpdateFeed {
             foreach (var entry in entries.Values) {
                 string have = Path.Combine(install,UpdateManifest.Local(entry.FullName));
                 if (!File.Exists(have) || new FileInfo(have).Length != entry.Length) continue;
+                pause();
                 string mine = Updater.HashFile(have);
                 if (Copy(entry,null) == mine) same[entry.FullName] = mine;
             }
@@ -561,6 +568,7 @@ internal static class UpdateFeed {
             foreach (var entry in entries.Values.OrderBy(e => e.FullName,StringComparer.Ordinal)) {
                 string sha;
                 if (!same.TryGetValue(entry.FullName,out sha)) {
+                    pause();
                     string target = Path.Combine(staged,UpdateManifest.Local(entry.FullName));
                     Directory.CreateDirectory(Path.GetDirectoryName(target));
                     try { sha = Copy(entry,target); }

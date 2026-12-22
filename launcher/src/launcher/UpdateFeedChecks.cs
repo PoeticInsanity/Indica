@@ -343,6 +343,12 @@ internal static class UpdateFeedChecks {
                 var next = Make(new Published { Version = Newer(current,2), Files = Tree(Newer(current,2),true) });
                 Left(Prepare(root,"feed-left",server),server,good,() => { releases.Add(next); latest = Answer.Json(ReleaseJson(server,next)); });
                 releases.Remove(next); latest = Answer.Json(ReleaseJson(server,good));
+                var heavy = new Dictionary<string,byte[]>(good.Files,StringComparer.Ordinal) { { "native/heavy.bin",new byte[400000] } };
+                new Random(1).NextBytes(heavy["native/heavy.bin"]);
+                var large = Make(new Published { Version = newer, Files = Listed(heavy,true) });
+                releases.Clear(); releases.Add(large);
+                Held(root,server,large);
+                releases.Clear(); releases.Add(good);
                 Updater.RootForTests = f.Updates;
                 string part = Path.Combine(f.Store.Folder(good.Tag),"download",good.PackageName + ".part");
                 r = Check(f,most: good.Zip.Length - 1);
@@ -437,7 +443,8 @@ internal static class UpdateFeedChecks {
             Choices(root);
         }
         Console.WriteLine("updateFeed: a refused package downloaded again only from Check now or once the release changes, no download without room for it, a spoiled " +
-            "half-download started over in the same check, the version the player went back from left alone until Check now or a later release");
+            "half-download started over in the same check, the version the player went back from left alone until Check now or a later release, " +
+            "a check stopped by a game picked up again after it");
         Console.WriteLine("updateFeed: a 404 quiet, an older release and the installed one ignored, odd tags ignored, the ETag sent back, " + UpdateFeed.SumsName +
             " absent, without the package, malformed or redirected away refused, a SHA-256 mismatch refused, unlisted, missing and unsafe paths refused, a redirect away " +
             "refused, an oversize package (announced or chunked) and oversize answers refused, a newer release resumed from the fixed downloads paths only, checked, " +
@@ -571,6 +578,23 @@ internal static class UpdateFeedChecks {
         publish();
         r = Check(f);
         Need(r.Outcome == UpdateFeed.Staged && r.Version != release.Version,"a release after the one the player went back from: " + Said(r));
+    }
+    static void Held(string root,Server server,Published release) {
+        foreach (bool downloading in new[]{ true,false }) {
+            string at = downloading ? "the download" : "the unpacking";
+            var f = Prepare(root,"feed-held-" + (downloading ? "download" : "stage"),server);
+            string zip = Path.Combine(f.Store.Folder(release.Tag),"download",release.PackageName);
+            long got = 0;
+            var r = UpdateFeed.Check(new UpdateFeed.Options { Source = f.Source, Store = f.Store, Current = f.Current, Channel = "stable", Progress = (version,had,size) => got = had,
+                Stop = () => downloading ? got > 0 : File.Exists(zip) });
+            var half = new FileInfo(zip + ".part");
+            Need(r.Outcome == UpdateFeed.Stopped && r.Error == null && f.Store.Load() == null && (downloading ? half.Exists && half.Length > 0 && r.Have == half.Length : File.Exists(zip)) && (r.Have == release.Zip.Length) != downloading,
+                "a game started during " + at + ": " + Said(r));
+            server.Forget();
+            r = Check(f);
+            Need(r.Outcome == UpdateFeed.Staged && (downloading ? server.Seen.Any(s => s.Range == "bytes=" + half.Length.ToString(CultureInfo.InvariantCulture) + "-") : !Zips(server)),
+                "the check after the game goes on from where " + at + " stopped: " + Said(r));
+        }
     }
     static Server serverOf;
     static Process Wait() {
@@ -747,6 +771,11 @@ internal sealed partial class Shell {
                 Pump(() => false,300);
                 need(shell.feedChecks == 1,"back to the window within a minute: no second check");
                 shell.feedLast = DateTime.UtcNow.AddMinutes(-2);
+                shell.playing = true;
+                shell.OnActivated(EventArgs.Empty);
+                Pump(() => false,300);
+                need(shell.feedChecks == 1 && !shell.feedRunning,"during a game: no automatic check");
+                shell.playing = false;
                 shell.OnActivated(EventArgs.Empty);
                 Pump(() => shell.feedChecks == 2 && !shell.feedRunning,15000);
                 need(shell.feedChecks == 2 && releasesAsked() == 2 && notesAsked() == 2 && server.Seen.Count == 4,"back to the window after a minute: checked again");

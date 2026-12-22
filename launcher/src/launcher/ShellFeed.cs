@@ -37,8 +37,8 @@ internal sealed partial class Shell {
     long feedGot, feedSize, feedFrom;
     DateTime feedBegan;
     int feedTurn;
-    bool feedManual, feedAgain;
-    volatile bool feedClosed, feedStop, feedAsked;
+    bool feedAgain;
+    volatile bool feedClosed, feedStop, feedAsked, feedManual;
 
     bool FeedOn { get { return UpdateFeed.Enabled && UpdateSource.Current != null; } }
     bool FeedAlone { get { return prefs.updateChecks && prefs.updateDownload; } }
@@ -77,7 +77,7 @@ internal sealed partial class Shell {
         if (prefs.updateChecks && DateTime.UtcNow - feedLast >= UpdateFeed.Refocus) FeedCheck(false);
     }
     void FeedCheck(bool manual,bool download = false) {
-        if (demo || CliRun != null || !UpdateFeed.Enabled) return;
+        if (demo || CliRun != null || !UpdateFeed.Enabled || (!manual && !download && UpdateWork.Busy)) return;
         var source = UpdateSource.Current;
         if (source == null) return;
         UpdateStore store;
@@ -90,7 +90,7 @@ internal sealed partial class Shell {
         int turn = feedTurn, told = 0;
         feedRunning = true; feedStop = false; feedManual = manual; feedAgain = false; feedLast = DateTime.UtcNow; feedChecks++; feedVersion = null;
         var options = new UpdateFeed.Options { Source = source, Store = store, Current = Product.Version, Manual = manual || download, Home = home, Preview = Preview,
-            Channel = UpdateFeed.ChannelFor(Product.Version,prefs), Stop = () => feedClosed || feedStop,
+            Channel = UpdateFeed.ChannelFor(Product.Version,prefs), Stop = () => feedClosed || feedStop || (!feedManual && !feedAsked && UpdateWork.Busy),
             Fetch = (version,aside) => feedAsked || (FeedAlone && !aside && version != feedHeld),
             Progress = (version,got,size) => {
                 int now = Environment.TickCount;
@@ -108,7 +108,8 @@ internal sealed partial class Shell {
             Dispatcher.BeginInvoke(new Action(delegate { Guard(delegate {
                 if (turn == feedTurn) { FeedDone(r,manual); return; }
                 FeedEnded();
-                if (prefs.updateChecks) FeedCheck(false); else FeedRefresh();
+                if (prefs.updateChecks) FeedCheck(false);
+                if (!feedRunning) FeedRefresh();
             }); }));
         }) { IsBackground = true, Priority = System.Threading.ThreadPriority.BelowNormal, Name = "update check" };
         worker.Start();
@@ -145,7 +146,8 @@ internal sealed partial class Shell {
             bool closed = r.Outcome == UpdateFeed.Unwritable;
             Toast(T(closed || NoRoom(r) ? "updateNotInstalledTitle" : "updateRefused"),FeedReason(r),"error",closed ? SiteButton() : null,closed);
         }
-        if ((r.Outcome == UpdateFeed.Available || r.Outcome == UpdateFeed.Stopped) && (asked || again)) FeedCheck(manual,asked); else FeedRefresh();
+        if ((r.Outcome == UpdateFeed.Available || r.Outcome == UpdateFeed.Stopped) && (asked || again)) FeedCheck(manual,asked);
+        if (!feedRunning) FeedRefresh();
     }
     void FeedRefresh() {
         if (feedPaint != null && (FeedOnPage || (page == "settings" && settingsQuery.Length > 0))) feedPaint();
