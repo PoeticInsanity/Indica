@@ -7,6 +7,7 @@ use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory2, DXGI_CREATE_FACTORY_FLA
 
 use super::super::{LAYOUT_UNDEFINED, SYNC_DEPTH_STENCIL, SYNC_VERTEX_SHADING, WHOLE, record_groups};
 use super::*;
+use crate::submission::barriers::SYNC_NONE;
 
 const SYNC_DRAW: u32 = 0x2;
 const SYNC_PIXEL_SHADING: u32 = 0x10;
