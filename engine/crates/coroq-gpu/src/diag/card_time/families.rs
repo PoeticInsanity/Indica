@@ -32,13 +32,18 @@ pub(super) fn kind(name: &str, pass: Option<&str>) -> Kind {
     }
 }
 
+const IN_MANY_FILES: [&str; 2] = ["CS_RaytracingResolve", "CS_InterpolateStrands"];
+
 pub(super) fn family<'a>(name: &'a str, pass: Option<&'a str>) -> &'a str {
     let Some(pass) = pass else { return name };
     if pass != DISPATCH_PASS {
         return pass;
     }
     match name.split_once(" [") {
-        Some((program, _)) => program.split_once(':').map_or(program, |(file, _)| file),
+        Some((program, _)) => match program.split_once(':') {
+            Some((file, entry)) => IN_MANY_FILES.into_iter().find(|name| entry.starts_with(name)).unwrap_or(file),
+            None => program,
+        },
         None => "dispatches without a name",
     }
 }
@@ -131,6 +136,10 @@ mod tests {
     fn a_dispatch_belongs_to_the_file_of_its_program() {
         assert_eq!(family("sr_denoising:CS_TemporalResolve [cs 0011]", DISPATCH), "sr_denoising");
         assert_eq!(family("CS_Alone [cs 0011]", DISPATCH), "CS_Alone");
+        for file in ["standard_inst", "ped_standard"] {
+            let name = format!("{file}:CS_RaytracingResolve_f21e9178 [cs 0022]");
+            assert_eq!(family(&name, DISPATCH), "CS_RaytracingResolve", "{file}");
+        }
         assert_eq!(family("cs 00112233", DISPATCH), "dispatches without a name");
         assert_eq!(family("draws: PS_A [ps 0011]", TARGETS), "draws 1712x960, 5 targets and depth");
         assert_eq!(family("layer: texture uploads", None), "layer: texture uploads");

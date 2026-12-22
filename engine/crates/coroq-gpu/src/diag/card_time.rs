@@ -929,8 +929,8 @@ pub(crate) fn profile_report() {
     );
     tracing::info!(
         "the card's time by family (COROQ_GPU_PROFILE, by {mode}), per frame over {frames:.0} frames to qpc {qpc}: the file \
-         of a dispatch's program, the targets of the draws, the layer's work by name, as ms a frame (stretches a frame, draws, \
-         dispatches, copies and clears in them, barriers that wait in them) => {}",
+         of a dispatch's program (or its name, when it is made for each material), the targets of the draws, the layer's work by \
+         name, as ms a frame (stretches a frame, draws, dispatches, copies and clears in them, barriers that wait in them) => {}",
         table.families()
     );
     if by_barriers() {
