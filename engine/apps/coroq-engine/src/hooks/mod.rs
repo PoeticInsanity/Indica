@@ -18,6 +18,7 @@ pub(crate) mod job_queue;
 pub(crate) mod job_waits;
 pub(crate) mod map_stage;
 pub(crate) mod mips;
+pub(crate) mod missing_parts;
 pub(crate) mod mixer_lock;
 pub(crate) mod model_check;
 pub(crate) mod model_info;
