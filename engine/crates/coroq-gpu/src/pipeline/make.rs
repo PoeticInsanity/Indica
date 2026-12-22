@@ -41,6 +41,9 @@ mod world_load;
 
 pub(super) mod quad_prewarm;
 
+#[cfg(test)]
+mod cards;
+
 pub(crate) struct Pending {
     shaders: Vec<Arc<Shader>>,
     pub(crate) graphics: Option<Arc<GraphicsState>>,
