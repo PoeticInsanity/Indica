@@ -172,7 +172,7 @@ internal sealed partial class Shell {
     FrameworkElement PageView(string key,string title,Panel body,UIElement end = null) {
         var column = new StackPanel();
         if (title != null) {
-            column.Children.Add(new SideRow(Headline(title,PageTitleSize,32,P("Ink")),end) { Below = 14, Margin = new Thickness(0,0,0,22), MinHeight = 34 });
+            column.Children.Add(new SideRow(Headline(title,PageTitleSize,32,P("Ink")),end) { Below = 14, Margin = new Thickness(0,0,0,22), MinHeight = 40 });
         }
         column.Children.Add(body);
         return PageScroll(key,column,PageTop,0);
@@ -227,10 +227,10 @@ internal sealed partial class Shell {
     }
     FrameworkElement Views(string name,string[] labels,int selected,Action<int> changed,UIElement end = null) {
         var pick = (FrameworkElement)Segmented(name,labels,selected,changed,wrap:false); pick.VerticalAlignment = VerticalAlignment.Center;
-        return new EndRow(pick,end) { Margin = new Thickness(0,0,0,18) };
+        return new EndRow(pick,end) { Margin = new Thickness(0,0,0,18), MinHeight = 40 };
     }
     FrameworkElement ViewHead(string title,Action back,UIElement end = null) {
-        var row = new DockPanel { Margin = new Thickness(0,0,0,18), MinHeight = 34 };
+        var row = new DockPanel { Margin = new Thickness(0,0,0,18), MinHeight = 40 };
         var arrow = Btn("",back,"IconStyle",Icons.Of("arrow-left"));
         arrow.Margin = new Thickness(-10,0,6,0); arrow.ToolTip = T("back"); AutomationProperties.SetName(arrow,T("back"));
         DockPanel.SetDock(arrow,Dock.Left); row.Children.Add(arrow);
