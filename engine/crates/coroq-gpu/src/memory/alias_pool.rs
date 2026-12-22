@@ -429,19 +429,22 @@ fn lay_out(
     released: &mut Released,
 ) -> Result<Layout, Why> {
     let policy = formats::Policy::current();
-    match try_layout(members, range, placement, aside, released, policy) {
-        Err(Why::NoHeap)
-            if policy.automatic && members.range(range.0..range.1).any(|(_, m)| policy.isolates(m.desc.Format.0)) =>
-        {
-            tracing::warn!(
-                "alias pool: {:#x}+{:#x} laid out again without its own formats kept apart",
-                range.0,
-                range.1 - range.0
-            );
-            try_layout(members, range, placement, aside, released, &policy.without_own())
-        }
-        result => result,
+    let mut laid = try_layout(members, range, placement, aside, released, policy);
+    if !policy.automatic || !members.range(range.0..range.1).any(|(_, m)| policy.isolates(m.desc.Format.0)) {
+        return laid;
     }
+    for (next, sharing) in policy.short_of_room(formats::alike_when_short()) {
+        if !matches!(laid, Err(Why::NoHeap)) {
+            break;
+        }
+        tracing::warn!(
+            "alias pool: {:#x}+{:#x} laid out again, the members of its own formats {sharing}",
+            range.0,
+            range.1 - range.0
+        );
+        laid = try_layout(members, range, placement, aside, released, &next);
+    }
+    laid
 }
 
 fn try_layout(

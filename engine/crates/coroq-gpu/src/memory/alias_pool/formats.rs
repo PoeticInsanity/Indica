@@ -10,6 +10,7 @@ pub(super) struct Policy {
     pub(super) own: Vec<i32>,
     whole: Vec<i32>,
     min: f64,
+    alike: bool,
     pub(super) automatic: bool,
 }
 
@@ -29,6 +30,7 @@ impl Policy {
                 .filter(|v| v.is_finite())
                 .unwrap_or(0.0)
                 .clamp(0.0, 1.0),
+            alike: false,
             automatic: own.is_none(),
         }
     }
@@ -46,8 +48,10 @@ impl Policy {
                 whole_formats = ?policy.whole,
                 minimum = policy.min,
                 automatic = policy.automatic,
+                alike_when_short = alike_when_short(),
                 "alias pool formats: members of the own formats never share memory with another member, while the card \
-                 has room for them (COROQ_ALIAS_OWN, COROQ_ALIAS_WHOLE, COROQ_ALIAS_SHARE_MIN)"
+                 has room for them (COROQ_ALIAS_OWN, COROQ_ALIAS_WHOLE, COROQ_ALIAS_SHARE_MIN); short of room, they \
+                 share with those of the same format only (COROQ_ALIAS_OWN_ALIKE=0: with every other)"
             );
             policy
         })
@@ -59,6 +63,19 @@ impl Policy {
             automatic: false,
             ..self.clone()
         }
+    }
+
+    fn with_alike(&self) -> Self {
+        Self {
+            alike: true,
+            automatic: false,
+            ..self.clone()
+        }
+    }
+
+    pub(super) fn short_of_room(&self, alike: bool) -> Vec<(Self, &'static str)> {
+        let alike = alike.then(|| (self.with_alike(), "sharing with those of the same format only"));
+        alike.into_iter().chain([(self.without_own(), "sharing with every other")]).collect()
     }
 
     pub(super) fn isolates(&self, format: i32) -> bool {
@@ -76,8 +93,7 @@ impl Policy {
                 if !shares[i][j] {
                     continue;
                 }
-                let apart = own[i]
-                    || own[j]
+                let apart = ((own[i] || own[j]) && !(self.alike && formats[i] == formats[j]))
                     || (fractions && {
                         let smaller = if pages[i].len() <= pages[j].len() { i } else { j };
                         let fraction = common(&pages[i], &pages[j]) as f64 / pages[smaller].len().max(1) as f64;
@@ -106,6 +122,11 @@ impl Policy {
     }
 }
 
+pub(super) fn alike_when_short() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var("COROQ_ALIAS_OWN_ALIKE").as_deref().map(str::trim) != Ok("0"))
+}
+
 fn common(a: &[[usize; 2]], b: &[[usize; 2]]) -> usize {
     let (mut i, mut j, mut n) = (0, 0, 0);
     while i < a.len() && j < b.len() {
@@ -120,4 +141,40 @@ fn common(a: &[[usize; 2]], b: &[[usize; 2]]) -> usize {
         }
     }
     n
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PACKED: i32 = 26;
+    const HALF_FLOAT: i32 = 10;
+
+    fn sharing(policy: &Policy) -> Vec<(usize, usize)> {
+        let formats = [PACKED, HALF_FLOAT, PACKED, HALF_FLOAT];
+        let mut shares: Vec<Vec<bool>> = (0..4).map(|i| (0..4).map(|j| i != j).collect()).collect();
+        let kept_apart = policy.restrict(&formats, &vec![Vec::new(); 4], &mut shares);
+        let pairs: Vec<(usize, usize)> =
+            (0..4).flat_map(|i| (i + 1..4).map(move |j| (i, j))).filter(|&(i, j)| shares[i][j] && shares[j][i]).collect();
+        assert_eq!(kept_apart as usize + pairs.len(), 6);
+        pairs
+    }
+
+    #[test]
+    fn members_of_the_own_formats_share_with_none_then_with_their_like_then_with_all() {
+        let policy = Policy::new(None, None, None);
+        assert_eq!(sharing(&policy), [(1, 3)]);
+        assert_eq!(sharing(&policy.with_alike()), [(0, 2), (1, 3)]);
+        assert_eq!(sharing(&policy.without_own()).len(), 6);
+    }
+
+    #[test]
+    fn short_of_room_the_same_format_comes_before_every_other() {
+        let policy = Policy::new(None, None, None);
+        let tries = |alike| -> Vec<usize> { policy.short_of_room(alike).iter().map(|(p, _)| sharing(p).len()).collect() };
+        assert_eq!(tries(true), [2, 6]);
+        assert_eq!(tries(false), [6]);
+        assert!(!policy.fits(None, 1));
+        assert!(policy.short_of_room(true).iter().all(|(p, _)| !p.automatic && p.fits(None, u64::MAX)));
+    }
 }
