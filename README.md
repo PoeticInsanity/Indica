@@ -55,11 +55,20 @@ work, always with the player's consent.
 | Area | What it does |
 | --- | --- |
 | **Engine** | Runs the game's own x86-64 code natively and implements the console's system libraries on Windows. A Direct3D 12 graphics layer, a shader translator from the console's GFX10 code to DXIL, and crash-safe, content-addressed pipeline caches. Ray tracing, DLSS, FSR and XeSS upscaling, frame generation, NVIDIA Reflex and HDR. Series X and Series S console modes. |
-| **Launcher** | A home page, a games rail and a page per game. Shaders prepared before play, PC checks (Resizable BAR, memory speed, graphics timeout, storage, conflicting software) and recommended settings with their reasons. Saves with snapshots, mods and script hooks, presets and shortcuts. In nine languages. |
-| **In game** | **F10** opens the in-game menu: picture, upscaling, game quality, ray tracing, sound and controls, from the keyboard, the mouse or a controller. **F9** shows the performance panel: frame rate, frame time, 1% low, what limits the frame and video memory. **F12** takes screenshots. |
+| **Launcher** | A library, then a page per game: its settings, its performance, its saves and its mods. Shaders prepared before play, PC checks (Resizable BAR, memory speed, graphics timeout, storage, conflicting software) and a preset chosen for the graphics card, with its reasons. Saves copied before and after each session. In nine languages. |
+| **In game** | **F10** opens the menu: a preset for the whole picture, then graphics, display, controls, sound and the panel, from the keyboard, the mouse or a controller. **F9** shows the frame rate in large figures, the time of the last frames, what holds the frame rate back and the video memory; pressed again, it shows the details. **F12** takes screenshots. |
 | **Command line and MCP** | `coroq-cli` runs the launcher's work without its window, with text, JSON, table or CSV output and documented exit codes. `coroq-cli mcp` is a local MCP server on standard input and output: it opens no network listener, and every change asks the player first and keeps a backup. |
 | **Benchmark** | A scripted camera flies the same six zones at noon and at 22:00 on every PC. Three measures (your settings, a fixed graphics card measure, a fixed processor measure), repeated runs, comparisons and setting sweeps. Results stay on your PC. |
 | **Diagnostics** | Every error starts with a code and says how to repair it (`coroq-cli explain <code>`). The crash card names the module at fault, and a diagnostics report is a ZIP that stays on your PC until you share it. |
+
+<p align="center">
+  <img src="docs/assets/screens/f10.png" width="820" alt="The in-game menu, on its Quick settings page">
+</p>
+
+<p align="center">
+  <img src="docs/assets/screens/f9-advanced.png" width="492" alt="The performance panel, advanced view">
+  <img src="docs/assets/screens/f9.png" width="326" alt="The performance panel, simple view">
+</p>
 
 The full list of changes in this release is in the [changelog](CHANGELOG.md) and the
 [release notes](launcher/RELEASE_NOTES.md).
