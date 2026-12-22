@@ -300,7 +300,7 @@ internal sealed partial class Shell {
                     : new Run(f.Parts[i]) { FontSize = 14, Foreground = P("Muted") });
             }
             stack.Children.Add(value);
-            if (!String.IsNullOrEmpty(f.Note)) { var note = Words(f.Note,13,18,P("Faint")); note.ToolTip = f.Tip ?? f.Note; stack.Children.Add(note); }
+            if (!String.IsNullOrEmpty(f.Note)) { var note = Words(f.Note,13,18,P("Faint")); if (f.Tip != null) note.ToolTip = f.Tip; else Kit.TipWhenCut(note); stack.Children.Add(note); }
             string said = f.Label + ", " + String.Join(" ",(f.Parts ?? new string[0]).Where(p => !String.IsNullOrEmpty(p))) + (String.IsNullOrEmpty(f.Note) ? "" : ", " + f.Note);
             if (f.Act == null) { AutomationProperties.SetName(stack,said); row.Children.Add(stack); continue; }
             var open = new Button { Style = S("Plain"), FocusVisualStyle = S("RingSquare"), Content = stack, HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Top };

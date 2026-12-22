@@ -101,7 +101,7 @@ internal sealed partial class Shell {
                     if (k == 0 || line == 2) { var head = Words(names[i],12.5,17,P("Faint")); head.Margin = new Thickness(0,0,0,4); cell.Children.Add(head); }
                     if (k == 0) {
                         string said = i == 0 ? UpscalerWords(c) : i == 1 ? MadeWords(c) : i == 2 ? T(c.RayTracing == "off" ? "off" : "on") : SizeWords(c.Resolution,null,unchosen);
-                        var words = Words(said,14,20,P("Ink")); words.Margin = new Thickness(0,2,0,4); words.ToolTip = said; cell.Children.Add(words);
+                        var words = Words(said,14,20,P("Ink")); words.Margin = new Thickness(0,2,0,4); Kit.TipWhenCut(words); cell.Children.Add(words);
                     } else {
                         var options = lists[of];
                         var pick = Dropdown(names[of] + Comma + which,options.Select(o => o.Label).ToArray(),options.FindIndex(o => o.Is(c)),n => { options[n].Set(c); check(); },wide[line == 4 ? of : of % 2],true,options.Select(o => o.Lock).ToArray());
@@ -154,7 +154,7 @@ internal sealed partial class Shell {
                 var r = one;
                 var o = r.Complete ? r.Result.Overall : null;
                 string said = ConfigWords(r.Settings,s.Configs[0]);
-                var name = Words("",13.5,18,P("Ink"),r.Config == 1 ? 400 : 500); name.TextTrimming = TextTrimming.CharacterEllipsis; name.ToolTip = said;
+                var name = Words("",13.5,18,P("Ink"),r.Config == 1 ? 400 : 500); name.TextTrimming = TextTrimming.CharacterEllipsis; Kit.TipWhenCut(name);
                 name.Inlines.Add(new Run(said));
                 if (r.Config == 1) name.Inlines.Add(new Run("  " + UncapNoun(T("benchMode_player"))) { Foreground = P("Faint"), FontWeight = FontWeights.Normal });
                 string trouble = r.Complete ? null : T(r.Result == null ? "benchRunNotRun" : r.Result.Failure == "crashed" ? "benchOutcome_crash" : "benchOutcome_interrupted");

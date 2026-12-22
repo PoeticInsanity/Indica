@@ -128,7 +128,7 @@ internal sealed partial class Shell {
                 mine.Children.Add(mark); mine.Children.Add(Words(T("blindChosen"),13,20,P("Teal"),500));
                 DockPanel.SetDock(mine,Dock.Right); line.Children.Add(mine);
             }
-            var name = Words((run == t.A ? "A   " : "B   ") + BlindName(t,run),14,20,P("Ink"),600); name.ToolTip = BlindName(t,run); line.Children.Add(name);
+            var name = Words((run == t.A ? "A   " : "B   ") + BlindName(t,run),14,20,P("Ink"),600); Kit.TipWhenCut(name); line.Children.Add(name);
             side.Children.Add(line);
             side.Children.Add(Words(BlindFigures(run),13,20,P("Muted")));
             Grid.SetColumn(side,i); names.Children.Add(side);

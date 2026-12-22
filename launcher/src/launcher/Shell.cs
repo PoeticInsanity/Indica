@@ -787,14 +787,14 @@ internal sealed partial class Shell : Window {
         DockPanel.SetDock(thumb,Dock.Left); row.Children.Add(thumb);
         var line = new RailLine { Game = g, Item = item };
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        words.Children.Add(new TextBlock { Text = g.Title, TextTrimming = TextTrimming.CharacterEllipsis, LineHeight = 20, LineStackingStrategy = LineStackingStrategy.BlockLineHeight });
+        var name = new TextBlock { Text = g.Title, TextTrimming = TextTrimming.CharacterEllipsis, LineHeight = 20, LineStackingStrategy = LineStackingStrategy.BlockLineHeight };
+        words.Children.Add(name); Kit.TipWhenCut(name,item);
         var second = new DockPanel();
         line.Dot = (Border)Dot(P("Amber")); line.Dot.Margin = new Thickness(0,0,6,0); DockPanel.SetDock(line.Dot,Dock.Left); second.Children.Add(line.Dot);
         line.Words = Words("",12,16,P("Faint")); second.Children.Add(line.Words);
         line.Row = second; words.Children.Add(second);
         row.Children.Add(words);
         item.Content = row;
-        item.ToolTip = g.Title;
         item.Checked += delegate { if (item.IsLoaded && !navSetting && !(page == "details" && current == g)) Go("details",g); };
         navigation[key] = item;
         railLines.Add(line);

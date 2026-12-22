@@ -85,6 +85,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   keyboard and the controller only, as in Windows. In the side bar, the list also cut its top: it is now drawn inside the
   entry.
 - **Launcher:** The log's window names the game in full: its buttons go below when they do not fit beside the name.
+- **Launcher:** A tooltip repeated the name of a game, a run or a shot that could be read whole under it. It is given
+  only where the name is cut.
 - **Launcher and in-game menu:** The search finds the VRAM limit, the draw distance, the crowd and traffic densities and
   the sharpness by the words meant for them, such as "video memory" or "pedestrians".
 - **Launcher:** In high contrast, the notices, the button of the compare bar and the lines of the trend stand out from

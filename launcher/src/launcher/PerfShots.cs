@@ -94,7 +94,7 @@ internal sealed partial class Shell {
     Button ShotTile(BenchCaptures.Shot shot,string name,string letter,string caption,Action open) {
         var stack = new StackPanel();
         stack.Children.Add(ShotFrame(shot,name,letter,shot == null ? 0 : 640));
-        if (caption != null) { var under = Words(caption,13,18,P("Muted")); under.Margin = new Thickness(2,6,0,0); under.ToolTip = caption; stack.Children.Add(under); }
+        if (caption != null) { var under = Words(caption,13,18,P("Muted")); under.Margin = new Thickness(2,6,0,0); Kit.TipWhenCut(under); stack.Children.Add(under); }
         var tile = new Button { Style = S("Tile"), Content = stack, IsEnabled = shot != null };
         AutomationProperties.SetName(tile,name);
         tile.Click += delegate { Guard(open); };
@@ -131,7 +131,7 @@ internal sealed partial class Shell {
                     AutomationProperties.SetName(open,T("benchShotOpen") + Comma + names[i]);
                     DockPanel.SetDock(open,Dock.Right); foot.Children.Add(open);
                 }
-                var said = Words(names[i],13.5,18,P("Muted")); said.TextTrimming = TextTrimming.CharacterEllipsis; said.ToolTip = names[i]; said.VerticalAlignment = VerticalAlignment.Center; foot.Children.Add(said);
+                var said = Words(names[i],13.5,18,P("Muted")); Kit.TipWhenCut(said); said.VerticalAlignment = VerticalAlignment.Center; foot.Children.Add(said);
                 stack.Children.Add(foot);
             }
             row.Children.Add(stack);

@@ -270,12 +270,15 @@ internal sealed partial class Shell {
         var said = Words("",14,20,P(dark && !Materials.Contrast ? "OnArtSoft" : "Ink"));
         AutomationProperties.SetLiveSetting(said,AutomationLiveSetting.Polite);
         row.Children.Add(said);
+        string why = null;
+        Action tip = delegate { said.ToolTip = why ?? (Kit.Cut(said) ? said.Text : null); };
+        said.SizeChanged += delegate { tip(); };
         Action say = delegate {
             var face = FaceOf(g);
             row.Visibility = face.Status == null ? Visibility.Hidden : Visibility.Visible;
             dot.Background = P(face.Tone);
             if (said.Text == (face.Status ?? "")) return;
-            said.Text = face.Status ?? ""; said.ToolTip = face.Why == null || face.Why == face.Sub ? face.Status : face.Why; AutomationProperties.SetName(row,said.Text);
+            said.Text = face.Status ?? ""; why = face.Why == face.Sub ? null : face.Why; tip(); AutomationProperties.SetName(row,said.Text);
         };
         say(); pageSays.Add(say);
         return row;
