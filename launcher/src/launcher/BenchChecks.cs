@@ -560,8 +560,6 @@ internal static class BenchChecks {
             && Math.Abs(Convert.ToDouble(whole["fps_stdev"],CultureInfo.InvariantCulture) - sd) < 0.01,"series: the session's results.json");
         var again = Benchmark.Compute(Benchmark.RoundFolder(session,2));
         Need(again.Round == 2 && again.Series.Count == 5 && again.Series.All(c => c != null) && Math.Abs(again.Overall.Fps - s.Runs[1].Overall.Fps) < 1e-9,"series: run 2 computed again from its folder (the history's detail)");
-        var read = Benchmark.ReadSeries(session);
-        Need(read != null && read.Runs.Count == 3 && Math.Abs(read.Mean(x => x.Fps).Value - mean) < 1e-6 && Math.Abs(read.Spread(x => x.Low1).Value - s.Spread(x => x.Low1).Value) < 1e-6,"series read back");
         var past = BenchHistory.Load(history,200,true);
         Need(past.Count == 3 && past.All(r => r.Series == "20261207-190000" && r.Rounds == 3 && r.Complete && r.Settings != null) && past.Select(r => r.Round).SequenceEqual(new[]{3,2,1})
             && past[2].At == new DateTime(2026,12,7,19,0,0,DateTimeKind.Utc).AddSeconds((s.Runs[0].RoundStartNs - 1000L * 1000000000L) / 1e9) && past[0].At > past[1].At,"series in the history: " + String.Join(",",past.Select(r => r.Round)));
@@ -841,25 +839,11 @@ internal static class BenchChecks {
             + "; data\\ is empty, as every run starts a new game; label " + Benchmark.Label(route,null) + "-<scenario 8>");
     }
     internal static void PastRuns() {
-        var t0 = new DateTime(2026,12,7,10,0,0,DateTimeKind.Utc);
-        Func<int,string,double?,BenchRecord> old = (minutes,status,fps) => new BenchRecord { Folder = "r" + minutes, At = t0.AddMinutes(minutes), Launcher = "0.3.1-test.13",
-            Status = status, Fps = fps, Low1 = fps.HasValue ? (double?)(fps.Value / 4) : null, Over100 = fps.HasValue ? (int?)7 : null };
-        var runs = new List<BenchRecord> { old(0,"complete",28.8), old(10,"incomplete",null), old(20,"complete",30.1), old(30,"incomplete",null), old(40,"incomplete",null), old(50,"complete",23.5) };
-        var crash = old(60,"failed",null); crash.Failure = "crashed"; runs.Add(crash);
+        Func<int,string,BenchRecord> old = (minutes,status) => new BenchRecord { Folder = "r" + minutes, Status = status, Fps = status == "complete" ? 50 : (double?)null };
+        var runs = new List<BenchRecord> { old(0,"complete"), old(10,"incomplete"), old(20,"complete"), old(30,"incomplete"), old(40,"incomplete"), old(50,"complete") };
+        var crash = old(60,"failed"); crash.Failure = "crashed"; runs.Add(crash);
         var listed = BenchHistory.Listed(runs,true);
         Need(listed.Count == 4 && listed.All(r => r.Outcome != "interrupted") && listed.Contains(crash) && BenchHistory.Listed(runs,false).Count == 7,"interrupted runs hidden, the crash kept");
-        var columns = new[]{ "console", "settings", "card", "fps", "low1", "over", "duration" };
-        Need(columns.Where(c => BenchHistory.Shows(listed,c)).SequenceEqual(new[]{ "fps", "low1", "over" }),"empty columns left out: "
-            + String.Join(",",columns.Where(c => BenchHistory.Shows(listed,c))));
-        Need(!BenchHistory.Shows(BenchHistory.Listed(runs,false).Where(r => !r.Complete).ToList(),"fps"),"no figure column for interrupted runs only");
-        var now = old(70,"complete",31.0); now.Duration = 868;
-        now.Settings = new Dictionary<string,object> { {"console","series-x"}, {"upscaler","dlss"}, {"frame_generation","off"}, {"gpu","NVIDIA GeForce RTX 5080"} };
-        listed.Add(now);
-        Need(columns.Where(c => BenchHistory.Shows(listed,c)).SequenceEqual(new[]{ "console", "settings", "fps", "low1", "over", "duration" }),"filled columns shown, one card not");
-        var other = old(80,"complete",40.0);
-        other.Settings = new Dictionary<string,object> { {"console","series-x"}, {"gpu","NVIDIA GeForce RTX 4070"} };
-        listed.Add(other);
-        Need(BenchHistory.Shows(listed,"card"),"the card when the runs had two");
         Func<double,double,string> scale = (lo,hi) => String.Join(",",BenchHistory.Ticks(lo,hi).Select(v => v.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         Need(scale(4.6,32.3) == "0,10,20,30,40","scale 4.6 to 32.3: " + scale(4.6,32.3));
         Need(scale(24.1,41.6) == "20,25,30,35,40,45","scale 24.1 to 41.6: " + scale(24.1,41.6));
@@ -872,7 +856,7 @@ internal static class BenchChecks {
             Need(ticks.Length >= 2 && ticks.Length <= 6 && ticks[0] <= pair[0] && ticks[ticks.Length - 1] >= pair[1] && ticks.All(v => Math.Abs(v / step - Math.Round(v / step)) < 1e-6)
                 && new[]{ 1.0, 2, 5, 10, 20, 50, 100 }.Contains(step),"round scale " + pair[0] + " to " + pair[1] + ": " + scale(pair[0],pair[1]));
         }
-        Console.WriteLine("pastRuns: interrupted runs hidden, crash kept, empty columns left out, card column, round scale: PASS");
+        Console.WriteLine("pastRuns: interrupted runs hidden, crash kept, round scale: PASS");
     }
 }
 }

@@ -77,7 +77,7 @@ internal sealed partial class Shell {
         Benchmark.SavePlan(folder,plan,route:route);
         KeepPrepMark(g,folder);
         WriteBenchSettings(g,folder,false,false,plan:plan,route:route,selectedZone:1);
-        var settings = RecordedBenchSettings(folder);
+        var settings = Benchmark.ReadJson(Path.Combine(folder,Benchmark.SettingsFile));
         need((string)settings["shaders"] == "ready" && (int)settings["pipelines_total"] == 63
             && (int)settings["pipelines_prepared"] == 7 && (int)settings["pipelines_waiting"] == 56,"raw settings");
 

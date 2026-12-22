@@ -110,22 +110,6 @@ internal static class BenchHistory {
     internal static List<BenchRecord> Listed(IEnumerable<BenchRecord> runs,bool hide) {
         return runs.Where(r => !hide || r.Outcome != "interrupted").ToList();
     }
-    internal static bool Fills(BenchRecord r,string column) {
-        switch (column) {
-            case "console": return r.Setting("console") != null;
-            case "settings": return r.Setting("upscaler") != null || r.Setting("frame_generation") != null || r.Setting("ray_tracing") != null;
-            case "card": return r.Setting("gpu") != null;
-            case "fps": return r.Complete;
-            case "low1": return r.Complete && r.Low1.HasValue;
-            case "over": return r.Complete && r.Over100.HasValue;
-            case "duration": return r.Duration.HasValue;
-            default: return true;
-        }
-    }
-    internal static bool Shows(IList<BenchRecord> runs,string column) {
-        if (column == "card") return runs.Select(r => r.Setting("gpu")).Where(v => v != null).Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1;
-        return runs.Any(r => Fills(r,column));
-    }
     internal static double[] Ticks(double min,double max,int most = 4) {
         if (Double.IsNaN(min) || Double.IsInfinity(min)) min = 0;
         if (Double.IsNaN(max) || Double.IsInfinity(max)) max = min;

@@ -151,7 +151,7 @@ internal static class BrandMarks {
     }
 
     internal const double IconSize = 15;
-    internal const double Slot = 40, Gap = 8;
+    internal const double Gap = 8;
     internal const double TextSize = 10, TextSpacing = 0.06;
     internal static FrameworkElement Draw(string brand,Brush ink,Brush secondary,FontFamily mono) {
         Mark m;
@@ -212,12 +212,12 @@ internal static class BrandMarks {
 
 internal sealed partial class Shell {
     FrameworkElement BrandMark(string brand,Brush ink) { return BrandMarks.Draw(brand,ink,P("Muted"),Mono); }
-    DockPanel Branded(TextBlock name,string brand,bool column = false) {
+    DockPanel Branded(TextBlock name,string brand) {
         if (String.IsNullOrEmpty(name.Text)) name.Text = "—";
         var row = new DockPanel { VerticalAlignment = VerticalAlignment.Center };
         var mark = BrandMark(brand,name.Foreground);
-        if (column || mark != null) {
-            var slot = new Border { MinWidth = column ? BrandMarks.Slot : 0, MinHeight = BrandMarks.IconSize, Margin = new Thickness(0,0,BrandMarks.Gap,0),
+        if (mark != null) {
+            var slot = new Border { MinHeight = BrandMarks.IconSize, Margin = new Thickness(0,0,BrandMarks.Gap,0),
                 VerticalAlignment = VerticalAlignment.Center, Child = mark };
             DockPanel.SetDock(slot,Dock.Left); row.Children.Add(slot);
         }

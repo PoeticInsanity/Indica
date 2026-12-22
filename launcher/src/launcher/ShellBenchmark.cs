@@ -300,12 +300,6 @@ internal sealed partial class Shell {
         if (own != null && locale.Strings.ContainsKey(own)) return T(own);
         return route.Builtin ? T("benchByBuiltin") : T(route.Variant ? "benchByVaried" : route.Camera ? "benchByCamera" : "benchByRoute",route.Zones.Length);
     }
-    static Dictionary<string,object> RecordedBenchSettings(string folder) {
-        if (folder == null) return null;
-        int round;
-        string session = Benchmark.SessionOf(folder,out round) ?? folder;
-        return Benchmark.ReadJson(Path.Combine(session,Benchmark.SettingsFile));
-    }
     string ZoneName(BenchRoute route,int zone) {
         var zones = (route ?? Benchmark.Builtin).Zones;
         string part = zone >= 1 && zone <= zones.Length ? zones[zone - 1].Part : null;

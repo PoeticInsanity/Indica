@@ -1071,20 +1071,6 @@ internal static class Benchmark {
         Files.WriteAtomic(Path.Combine(session,"results.json"),Files.Json.Serialize(doc));
         return series;
     }
-    internal static Series ReadSeries(string session) {
-        var doc = ReadJson(Path.Combine(session,"results.json"));
-        if (doc == null || !object.Equals(doc.Get("format"),SeriesFormat)) return null;
-        var series = new Series { Folder = session, Rounds = doc.Get("rounds") is int ? (int)doc["rounds"] : 0 };
-        var timing = doc.Get("timing") as Dictionary<string,object>;
-        if (timing != null && timing.Get("duration_seconds") != null && !(timing["duration_seconds"] is string)) series.Duration = Convert.ToDouble(timing["duration_seconds"],CultureInfo.InvariantCulture);
-        for (int k = 1; k <= MostRuns; k++) {
-            var run = ReadJson(Path.Combine(RoundFolder(session,k),"results.json"));
-            if (run == null) break;
-            series.Runs.Add(ResultOf(run,k,series.Rounds));
-        }
-        if (series.Rounds < series.Runs.Count) series.Rounds = series.Runs.Count;
-        return series.Runs.Count > 0 ? series : null;
-    }
     internal static Result ResultOf(Dictionary<string,object> doc,int round,int rounds) {
         Func<object,double?> real = v => v == null || v is bool || v is string ? null : (double?)Convert.ToDouble(v,CultureInfo.InvariantCulture);
         Func<object,Stats> stats = o => {
