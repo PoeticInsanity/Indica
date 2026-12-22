@@ -258,6 +258,27 @@ fn state() -> std::sync::MutexGuard<'static, Option<State>> {
     STATE.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+pub(crate) fn keep_choices_for_next_start() {
+    use std::sync::TryLockError;
+    use std::time::{Duration, Instant};
+    const MOST: Duration = Duration::from_millis(500);
+    let until = Instant::now() + MOST;
+    let mut guard = loop {
+        match STATE.try_lock() {
+            Ok(guard) => break guard,
+            Err(TryLockError::Poisoned(e)) => break e.into_inner(),
+            Err(TryLockError::WouldBlock) if Instant::now() < until => std::thread::sleep(Duration::from_millis(5)),
+            Err(TryLockError::WouldBlock) => {
+                tracing::warn!("settings menu: busy for {} ms as the game ends: a choice held in it may be lost", MOST.as_millis());
+                return;
+            }
+        }
+    };
+    if let Some(s) = guard.as_mut() {
+        menu::keep_for_next_start(s);
+    }
+}
+
 fn parse(s: &PlayerOption, value: &str) -> Option<Pick> {
     parse_with(s, value, frame_rate_20_offered())
 }

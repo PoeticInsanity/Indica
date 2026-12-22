@@ -27,6 +27,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   why.
 - **In-game menu:** Choices that wait for Apply are judged together. With FSR in force, DLSS and ×4 chosen in one go
   gave DLSS alone, and nothing said so. A choice that cannot be taken is now named, with the reason.
+- **In-game menu:** Closing the game with F10 open keeps the choices that waited for Apply, for the next start. They were
+  lost with Alt+F4, the window's cross or a stop from the launcher (`COROQ_F10_KEEP_AT_END=0`).
 - **Engine and performance:** The log names a language, a console or a sound device it cannot read in the settings
   file, as it does for every other setting, and no longer counts a value left `null` as a mistake.
 - **Launcher and in-game menu:** Aspect ratio shows the same choice in both when none was made: Screen, or 16:9 in a

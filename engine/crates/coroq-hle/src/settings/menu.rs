@@ -273,6 +273,10 @@ fn close(s: &mut State) {
     overlay::hide();
 }
 
+pub(super) fn keep_for_next_start(s: &mut State) {
+    pick::keep_for_next_start(s);
+}
+
 fn turn(s: &mut State) {
     s.menu.view = s.menu.view.wrapping_add(1);
     s.menu.scroll = 0.;

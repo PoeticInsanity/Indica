@@ -378,10 +378,7 @@ pub(super) fn write(s: &mut State, change: Change, why: &str) -> bool {
         change.picks.iter().map(|&(i, to)| format!("{}={}", s.opts[i].def.key, s.opts[i].text(to))).collect();
     said.extend(change.fields.iter().map(|(key, value)| format!("{key}={}", value.as_ref().unwrap_or(&Value::Null))));
     let written = edit(s, |opts, fields| {
-        for &(i, to) in &change.picks {
-            editor::put(fields, opts[i].def, to)?;
-        }
-        keep_sharpness(opts, fields, &change.picks)?;
+        put_picks(opts, fields, &change.picks)?;
         change.fields.into_iter().try_for_each(|(path, value)| put_field(fields, &path, value))
     });
     if written {
@@ -389,6 +386,13 @@ pub(super) fn write(s: &mut State, change: Change, why: &str) -> bool {
         tracing::info!("settings menu: {}{why}", said.join(", "));
     }
     written
+}
+
+fn put_picks(opts: &[Opt], fields: &mut Map<String, Value>, picks: &[(usize, Pick)]) -> io::Result<()> {
+    for &(i, to) in picks {
+        editor::put(fields, opts[i].def, to)?;
+    }
+    keep_sharpness(opts, fields, picks)
 }
 
 fn keep_sharpness(opts: &[Opt], fields: &mut Map<String, Value>, picks: &[(usize, Pick)]) -> io::Result<()> {
@@ -456,6 +460,19 @@ pub(super) fn offered(s: &State) -> (Vec<(usize, Pick)>, Vec<(usize, String)>) {
         }
     }
     (picks, locked)
+}
+
+pub(super) fn keep_for_next_start(s: &mut State) {
+    let (picks, _) = offered(s);
+    if picks.is_empty() || super::switched("COROQ_F10_KEEP_AT_END") == Some(false) {
+        return;
+    }
+    s.menu.staged.take();
+    let said: Vec<String> = picks.iter().map(|&(i, to)| format!("{}={}", s.opts[i].def.key, s.opts[i].text(to))).collect();
+    match editor::edit(&s.opts, |fields| put_picks(&s.opts, fields, &picks)) {
+        Ok(()) => tracing::info!("settings menu: {} (the game ends with the menu open)", said.join(", ")),
+        Err(e) => tracing::warn!("settings menu: {} not kept: {} not written: {e}", said.join(", "), editor::path().display()),
+    }
 }
 
 pub(super) fn discard(s: &mut State) {
