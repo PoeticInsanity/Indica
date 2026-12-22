@@ -10,6 +10,7 @@ use super::{MAX_ORDER, PAGE};
 use crate::memory::commit::{Room, SMALL_PC_MB};
 
 pub(super) const CAP_NORMAL: u64 = 512 << 20;
+const CAP_SMALL_PC: u64 = 192 << 20;
 const CAP_LOW: u64 = 128 << 20;
 const CAP_TIGHT: u64 = 64 << 20;
 const CAP_CRITICAL: u64 = 0;
@@ -33,8 +34,9 @@ pub(super) fn on() -> bool {
             "streamed memory: blocks given back {} (COROQ_PAGER_WARM: unset or 1 kept warm, 0 decommitted at once); \
              decommits run outside the pager's locks, adjacent runs merged",
             if on {
-                "stay committed in a pool of up to 512 MiB (more where COROQ_STREAM_KEEP_COMMIT has memory to spare), \
-                 less as the PC's commit headroom falls (none under 1.5 GiB)"
+                "stay committed in a pool of up to 512 MiB (192 MiB on a PC of 16 GB, more where \
+                 COROQ_STREAM_KEEP_COMMIT has memory to spare), less as the PC's commit headroom falls (none under \
+                 1.5 GiB)"
             } else {
                 "are decommitted at once"
             }
@@ -64,9 +66,28 @@ pub(super) fn keeps() -> bool {
     })
 }
 
-fn cap_for(keeps: bool, room: Room) -> u64 {
+fn small_pc(room: &Room) -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    (1..=SMALL_PC_MB).contains(&room.total_mb)
+        && *ON.get_or_init(|| {
+            let on = std::env::var("COROQ_PAGER_WARM_SMALL_PC").ok().is_none_or(|v| v.trim() != "0");
+            let most = if on { CAP_SMALL_PC } else { CAP_NORMAL };
+            tracing::info!(
+                "streamed memory: on this PC of 16 GB or less the warm pool holds {} MB at the most \
+                 (COROQ_PAGER_WARM_SMALL_PC, =0: {} MB)",
+                most >> 20,
+                CAP_NORMAL >> 20
+            );
+            on
+        })
+}
+
+fn cap_for(keeps: bool, small_pc: bool, room: Room) -> u64 {
     let known = (room != Room::UNKNOWN).then(|| room.margin_mb.saturating_mul(1 << 20));
     let cap = cap_for_headroom(known);
+    if small_pc {
+        return cap.min(CAP_SMALL_PC);
+    }
     if !keeps || known.is_none() || cap < CAP_NORMAL || room.total_mb <= SMALL_PC_MB {
         return cap;
     }
@@ -75,7 +96,7 @@ fn cap_for(keeps: bool, room: Room) -> u64 {
 }
 
 pub(super) fn tails_most(cap: u64) -> u64 {
-    if cap < CAP_NORMAL { cap / TAIL_SHARE } else { u64::MAX }
+    if cap <= CAP_LOW { cap / TAIL_SHARE } else { u64::MAX }
 }
 
 fn cap_for_headroom(headroom: Option<u64>) -> u64 {
@@ -109,7 +130,8 @@ pub(super) fn cap() -> u64 {
             return c.cap;
         }
         drop(guard);
-        let cap = cap_for(keeps(), crate::memory::commit::room());
+        let room = crate::memory::commit::room();
+        let cap = cap_for(keeps(), small_pc(&room), room);
         LAST_CAP.store(cap, Relaxed);
         if let Ok(mut guard) = CAP_CACHE.try_lock() {
             *guard = Some(CapCache { checked: now, cap });
@@ -650,13 +672,17 @@ mod warm_tests {
     }
 
     #[test]
-    fn a_pc_of_16_gb_keeps_the_pool_it_had() {
-        for (margin, available) in [(40, 15), (12, 12), (8, 4), (5, 9), (2, 9), (1, 9)] {
-            let room = pc(16, margin, available);
-            assert_eq!(cap_for(true, room), cap_for_headroom(Some(margin << 30)), "{margin} {available}");
-            assert_eq!(cap_for(false, room), cap_for(true, room));
+    fn a_pc_of_16_gb_keeps_at_most_192_mb_and_less_when_its_margin_is_short() {
+        const MB: u64 = 1 << 20;
+        for (margin, pool) in [(40, 192), (12, 192), (8, 192), (5, 128), (2, 64), (1, 0)] {
+            let room = pc(16, margin, 9);
+            for keeps in [true, false] {
+                assert_eq!(cap_for(keeps, true, room), pool * MB, "{margin}");
+                assert_eq!(cap_for(keeps, false, room), cap_for_headroom(Some(margin << 30)), "{margin}, switched off");
+            }
         }
-        assert_eq!(cap_for(true, Room::UNKNOWN), CAP_NORMAL);
+        assert_eq!(cap_for(true, false, Room::UNKNOWN), CAP_NORMAL);
+        assert!(!small_pc(&Room::UNKNOWN) && !small_pc(&pc(32, 40, 9)));
     }
 
     #[test]
@@ -665,14 +691,15 @@ mod warm_tests {
         for (margin, available, pool) in
             [(40, 8, 512), (8, 40, 512), (40, 10, 1024), (10, 40, 1024), (13, 17, 1792), (60, 50, 2048), (5, 50, 128)]
         {
-            assert_eq!(cap_for(true, pc(64, margin, available)), pool * MB, "{margin} {available}");
+            assert_eq!(cap_for(true, false, pc(64, margin, available)), pool * MB, "{margin} {available}");
         }
-        assert_eq!(cap_for(false, pc(64, 60, 50)), CAP_NORMAL);
+        assert_eq!(cap_for(false, false, pc(64, 60, 50)), CAP_NORMAL);
     }
 
     #[test]
     fn kept_pages_are_bounded_only_while_the_margin_is_short() {
         assert_eq!(tails_most(CAP_NORMAL), u64::MAX);
+        assert_eq!(tails_most(CAP_SMALL_PC), u64::MAX);
         assert_eq!(tails_most(CAP_KEPT_MOST), u64::MAX);
         assert_eq!(tails_most(CAP_LOW), 32 << 20);
         assert_eq!(tails_most(CAP_CRITICAL), 0);
