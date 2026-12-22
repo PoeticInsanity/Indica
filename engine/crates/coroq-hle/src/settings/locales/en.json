@@ -218,7 +218,7 @@
   "menu.badge.next": "Next launch",
   "menu.restart": "Restart the game",
   "menu.restart.warn": "Restart now: unsaved progress is lost.",
-  "menu.restart.help": "Starts the game again now; the settings marked “Next launch” apply. Unsaved progress is lost.",
+  "menu.restart.help": "Starts the game again now, with every change that waits. Unsaved progress is lost.",
   "menu.badge.forced": "Set by {0}",
   "menu.status.forced": "Set by {0} for this session; your choice is kept.",
   "menu.world.unavailable": "Not available with this version of the game.",

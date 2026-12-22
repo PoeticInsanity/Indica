@@ -218,7 +218,7 @@
   "menu.badge.next": "Prochain lancement",
   "menu.restart": "Relancer le jeu",
   "menu.restart.warn": "Appuyer encore pour relancer : la progression non sauvegardée sera perdue.",
-  "menu.restart.help": "Relance le jeu tout de suite ; les réglages marqués « Prochain lancement » s’appliquent. La progression non sauvegardée est perdue.",
+  "menu.restart.help": "Relance le jeu tout de suite, avec tous les changements en attente. La progression non sauvegardée est perdue.",
   "menu.badge.forced": "Imposé par {0}",
   "menu.status.forced": "Imposé par {0} pour cette partie ; votre choix est gardé.",
   "menu.world.unavailable": "Indisponible avec cette version du jeu.",

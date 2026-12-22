@@ -218,7 +218,7 @@
   "menu.badge.next": "Próxima inicialização",
   "menu.restart": "Reiniciar o jogo",
   "menu.restart.warn": "Pressione de novo para reiniciar: o progresso não salvo será perdido.",
-  "menu.restart.help": "Reinicia o jogo agora; as configurações marcadas “Próxima inicialização” se aplicam. O progresso não salvo é perdido.",
+  "menu.restart.help": "Reinicia o jogo agora, com todas as alterações em espera. O progresso não salvo é perdido.",
   "menu.badge.forced": "Definido por {0}",
   "menu.status.forced": "Definido por {0} nesta sessão; sua escolha é mantida.",
   "menu.world.unavailable": "Indisponível com esta versão do jogo.",

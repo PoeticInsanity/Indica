@@ -218,7 +218,7 @@
   "menu.badge.next": "下次启动",
   "menu.restart": "重启游戏",
   "menu.restart.warn": "立即重启会丢失未保存的进度。",
-  "menu.restart.help": "立即应用标有“下次启动”的设置。未保存的进度将丢失。",
+  "menu.restart.help": "立即重启游戏，所有待应用的更改随之生效。未保存的进度将丢失。",
   "menu.badge.forced": "由 {0} 指定",
   "menu.status.forced": "本次由 {0} 指定，保留你的选择。",
   "menu.world.unavailable": "此游戏版本不支持。",

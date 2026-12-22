@@ -218,7 +218,7 @@
   "menu.badge.next": "Próximo inicio",
   "menu.restart": "Reiniciar el juego",
   "menu.restart.warn": "Pulsa otra vez para reiniciar: se perderá el progreso no guardado.",
-  "menu.restart.help": "Reinicia el juego ahora; se aplican los ajustes marcados «Próximo inicio». Se pierde el progreso no guardado.",
+  "menu.restart.help": "Reinicia el juego ahora, con todos los cambios en espera. Se pierde el progreso no guardado.",
   "menu.badge.forced": "Fijado por {0}",
   "menu.status.forced": "Fijado por {0} en esta sesión; tu elección se guarda.",
   "menu.world.unavailable": "No disponible con esta versión del juego.",

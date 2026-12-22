@@ -218,7 +218,7 @@
   "menu.badge.next": "Po ponownym uruchomieniu",
   "menu.restart": "Uruchom grę ponownie",
   "menu.restart.warn": "Utracisz niezapisane postępy.",
-  "menu.restart.help": "Gra uruchomi się ponownie z ustawieniami oznaczonymi „Po ponownym uruchomieniu”. Utracisz niezapisane postępy.",
+  "menu.restart.help": "Gra uruchomi się ponownie ze wszystkimi oczekującymi zmianami. Utracisz niezapisane postępy.",
   "menu.badge.forced": "Ustawia {0}",
   "menu.status.forced": "W tej sesji decyduje {0}. Twój wybór pozostaje zapisany.",
   "menu.world.unavailable": "Niedostępne w tej wersji gry.",

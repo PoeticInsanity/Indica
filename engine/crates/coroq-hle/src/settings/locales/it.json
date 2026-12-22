@@ -218,7 +218,7 @@
   "menu.badge.next": "Prossimo avvio",
   "menu.restart": "Riavvia il gioco",
   "menu.restart.warn": "Premi ancora per riavviare: i progressi non salvati andranno persi.",
-  "menu.restart.help": "Riavvia subito il gioco; si applicano le impostazioni segnate «Prossimo avvio». I progressi non salvati vanno persi.",
+  "menu.restart.help": "Riavvia subito il gioco, con tutte le modifiche in attesa. I progressi non salvati vanno persi.",
   "menu.badge.forced": "Imposto da {0}",
   "menu.status.forced": "Impostato da {0} in questa sessione; la tua scelta resta.",
   "menu.world.unavailable": "Non disponibile con questa versione del gioco.",

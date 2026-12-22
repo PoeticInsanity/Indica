@@ -218,7 +218,7 @@
   "menu.badge.next": "Nächster Start",
   "menu.restart": "Spiel neu starten",
   "menu.restart.warn": "Erneut drücken zum Neustart: nicht gespeicherter Fortschritt geht verloren.",
-  "menu.restart.help": "Startet das Spiel sofort neu; die mit „Nächster Start“ markierten Einstellungen gelten dann. Nicht gespeicherter Fortschritt geht verloren.",
+  "menu.restart.help": "Startet das Spiel sofort neu, mit allen wartenden Änderungen. Nicht gespeicherter Fortschritt geht verloren.",
   "menu.badge.forced": "Vorgegeben durch {0}",
   "menu.status.forced": "Für diese Sitzung durch {0} festgelegt; Ihre Wahl bleibt erhalten.",
   "menu.world.unavailable": "Mit dieser Spielversion nicht verfügbar.",
