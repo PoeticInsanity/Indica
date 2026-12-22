@@ -347,6 +347,11 @@ fn env(s: &PlayerOption) -> Option<(String, f64)> {
     }
 }
 
+fn unchosen_scale() -> f64 {
+    let older = std::env::var("COROQ_UPSCALER_DEFAULT").is_ok_and(|v| v.trim() == "0");
+    if older { 0.5 } else { coroq_gpu::presentation::upscale::dlss::DEFAULT_SCALE }
+}
+
 fn ours(target: Target, value: Option<f64>) {
     use coroq_gpu::presentation::reflex::{self, Mode};
     match target {
@@ -359,7 +364,7 @@ fn ours(target: Target, value: Option<f64>) {
             coroq_gpu::presentation::framegen::dlssfg::ask(value.unwrap_or(0.0) as u32);
         }
         Target::Upscaler => coroq_gpu::presentation::upscale::dlss::ask_upscaler(value.map(|v| v as u32)),
-        Target::UpscalerScale => coroq_gpu::presentation::upscale::dlss::ask_scale(value.unwrap_or(0.5)),
+        Target::UpscalerScale => coroq_gpu::presentation::upscale::dlss::ask_scale(value.unwrap_or_else(unchosen_scale)),
         Target::RenderScale => coroq_gpu::presentation::upscale::dlss::ask_custom(value.unwrap_or(0.75)),
         Target::Sharpening => coroq_gpu::presentation::upscale::sharpen::ask(value.unwrap_or(0.0)),
         Target::FrameGenerator if value == Some(3.0) => coroq_gpu::presentation::framegen::xefg::choose(true),
@@ -371,6 +376,25 @@ fn ours(target: Target, value: Option<f64>) {
         Target::CrowdDensity => crate::population::set(crate::population::Group::Crowd, value),
         Target::TrafficDensity => crate::population::set(crate::population::Group::Traffic, value),
         Target::DrawDistance | Target::Field { .. } | Target::OutputSize { .. } => {}
+    }
+}
+
+fn first(def: &'static PlayerOption) -> Opt {
+    Opt {
+        def,
+        wanted: if def.key == "frame_rate" { parse(def, "unlocked").flatten() } else { None },
+        running: None,
+        queued: None,
+        title: None,
+        env: env(def),
+    }
+}
+
+fn put_in_force(opts: &mut [Opt]) {
+    for o in opts {
+        o.running = o.wanted;
+        o.apply_clock_cap();
+        ours(o.def.target, o.written());
     }
 }
 
@@ -440,14 +464,7 @@ pub fn load(path: PathBuf) {
     let file = file::File::parse(&text);
     let mut opts: Vec<Opt> = PLAYER_OPTIONS
         .iter()
-        .map(|def| Opt {
-            def,
-            wanted: if def.key == "frame_rate" { parse(def, "unlocked").flatten() } else { None },
-            running: None,
-            queued: None,
-            title: None,
-            env: env(def),
-        })
+        .map(first)
         .collect();
     for line in file.strays() {
         tracing::warn!(
@@ -478,11 +495,7 @@ pub fn load(path: PathBuf) {
         }
     }
     graphics::load(&mut opts);
-    for o in &mut opts {
-        o.running = o.wanted;
-        o.apply_clock_cap();
-        ours(o.def.target, o.written());
-    }
+    put_in_force(&mut opts);
     coroq_gpu::presentation::framegen::swap_maker::decide();
     let set: Vec<String> = opts
         .iter()
