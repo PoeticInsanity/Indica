@@ -58,12 +58,8 @@ pub(crate) fn executed(number: u64) {
     direct::executed(number);
 }
 
-pub(crate) fn direct_cut() -> u64 {
-    direct::cut_now()
-}
-
-pub(crate) fn direct_post_cut() -> bool {
-    direct::post_cut()
+pub(crate) fn direct_cut_if_sent() -> Option<u64> {
+    direct::cut_if_sent()
 }
 
 pub(crate) fn direct_may_write(copy: u64, direct: u64, finished: u64, cut: u64) -> bool {

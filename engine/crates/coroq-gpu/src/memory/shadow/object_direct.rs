@@ -56,13 +56,13 @@ pub(super) fn taken(shadow: &Shadow, number: u64) {
 
 fn may_write(d: &Direct, bytes: u64) -> Option<MutexGuard<'_, ()>> {
     let sends = OWNED_SENDS.lock().unwrap_or_else(|e| e.into_inner());
-    let (finished, cut) = (crate::host::finished(), crate::memory::fed_heap::direct_cut());
-    if crate::memory::fed_heap::direct_post_cut() || !d.may(finished, cut) {
+    let finished = crate::host::finished();
+    let Some(cut) = crate::memory::fed_heap::direct_cut_if_sent().filter(|&cut| d.may(finished, cut)) else {
         drop(sends);
         COUNTS[2].fetch_add(1, Relaxed);
         COUNTS[3].fetch_add(bytes, Relaxed);
         return None;
-    }
+    };
     d.marks[1].fetch_max(cut + 1, Relaxed);
     let writing = d.lock.lock().unwrap_or_else(|e| e.into_inner());
     drop(sends);

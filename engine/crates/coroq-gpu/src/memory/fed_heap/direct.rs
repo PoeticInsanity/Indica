@@ -93,11 +93,8 @@ impl Marks {
     ) -> bool {
         let _order = self.hold(from, to);
         let _writing = lane.enter(clock.epoch);
-        let cut = clock.cut.load(Acquire);
-        if clock.executed.load(Acquire) != cut
-            || !free()
-            || self.check(from, to, finished(), cut) != Verdict::InPlace
-        {
+        let Some(cut) = sent_cut(clock.cut, clock.executed) else { return false };
+        if !free() || self.check(from, to, finished(), cut) != Verdict::InPlace {
             return false;
         }
         self.wrote(from, to, cut);
@@ -302,8 +299,17 @@ pub(super) fn start(heap_len: usize, map: usize) {
     let _ = MARKS.set(Marks::new(heap_len, map));
 }
 
+fn sent_cut(cut: &AtomicU64, executed: &AtomicU64) -> Option<u64> {
+    let cut = cut.load(Acquire);
+    (executed.load(Acquire) == cut).then_some(cut)
+}
+
+pub(super) fn cut_if_sent() -> Option<u64> {
+    sent_cut(&CUT, &EXECUTED)
+}
+
 pub(super) fn post_cut() -> bool {
-    CUT.load(Acquire) != EXECUTED.load(Acquire)
+    cut_if_sent().is_none()
 }
 
 pub(super) fn may(from: usize, to: usize) -> bool {
@@ -416,10 +422,6 @@ pub(super) fn cut_locked(number: u64) -> u64 {
     EPOCH.fetch_add(1, SeqCst)
 }
 
-pub(super) fn cut_now() -> u64 {
-    CUT.load(Relaxed)
-}
-
 pub(super) fn take_locked() -> u64 {
     EPOCH.fetch_add(1, SeqCst)
 }
@@ -507,7 +509,7 @@ pub(super) fn line(frames: f64, placed: &[u64; 2 * EVENTS]) {
 mod tests {
     use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
 
-    use super::{Clock, Lane, Marks, PENDING, SPAN, Verdict, may_write};
+    use super::{Clock, Lane, Marks, PENDING, SPAN, Verdict, may_write, sent_cut};
     use crate::host::gpu_upload::{Card, Setting, decide_fed_heap_direct};
 
     #[test]
@@ -523,6 +525,14 @@ mod tests {
         assert!(!may_write(0, 7, 6, 7));
         assert!(may_write(0, 7, 6, 6));
         assert!(may_write(0, 7, 7, 9));
+    }
+
+    #[test]
+    fn a_cut_counts_only_while_its_own_submission_is_the_last_one_sent() {
+        let sent = |cut, executed| sent_cut(&AtomicU64::new(cut), &AtomicU64::new(executed));
+        assert_eq!(sent(4, 4), Some(4));
+        assert_eq!(sent(5, 4), None, "cut and not sent yet");
+        assert_eq!(sent(4, 5), None, "another submission was cut and sent since the cut was read");
     }
 
     #[test]
