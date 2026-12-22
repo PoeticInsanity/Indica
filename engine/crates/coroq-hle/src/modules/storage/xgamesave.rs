@@ -280,10 +280,12 @@ fn containers(root: &Path) -> Vec<(String, PathBuf)> {
         if file.ends_with(".gone") {
             let _ = std::fs::remove_dir_all(&path);
         } else if names_a_container(&file) {
-            if let Ok(Some(v)) = current(&path)
-                && folder_name(&v.name) == file
-            {
-                out.push((v.name, path));
+            if let Ok(Some(v)) = current(&path) {
+                if folder_name(&v.name) == file {
+                    out.push((v.name, path));
+                } else {
+                    say_another_save(&path, &v.name);
+                }
             }
         } else if file.contains('~') || !path.join(OLD_DISPLAY).is_file() {
             leave_in_place(&path);
@@ -298,9 +300,24 @@ fn containers(root: &Path) -> Vec<(String, PathBuf)> {
     out
 }
 
-fn leave_in_place(folder: &Path) -> bool {
+fn first_look(folder: &Path) -> bool {
     static SAID: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
-    let first = SAID.lock().unwrap_or_else(|e| e.into_inner()).insert(folder.to_owned());
+    SAID.lock().unwrap_or_else(|e| e.into_inner()).insert(folder.to_owned())
+}
+
+fn say_another_save(folder: &Path, held: &str) {
+    if first_look(folder) {
+        tracing::warn!(
+            folder = %folder.file_name().unwrap_or_default().display(),
+            held,
+            "game save: the index in this folder names another save; the game is not given it, and cannot save under this \
+             folder's own name until the folder is moved away"
+        );
+    }
+}
+
+fn leave_in_place(folder: &Path) -> bool {
+    let first = first_look(folder);
     if first {
         tracing::info!(
             folder = %folder.file_name().unwrap_or_default().display(),
@@ -1006,6 +1023,24 @@ mod container_tests {
             assert_eq!(used_bytes(&root), 2 * 4);
             assert_eq!(every_file(&root), before);
         }
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_folder_that_holds_another_save_is_said_once_and_stays_whole() {
+        let root = fresh_root("another");
+        save(&root, "SARC0000");
+        let other = locate_container(&root, "SARC0001");
+        copy_folder(&locate_container(&root, "SARC0000"), &other);
+        let before = every_file(&root);
+        for _ in 0..2 {
+            assert_eq!(names(&root), ["SARC0000"]);
+            assert_eq!(used_bytes(&root), 4);
+            assert!(!first_look(&other));
+            assert!(load_named_version(&other, "SARC0001").unwrap().is_none());
+            assert_eq!(every_file(&root), before);
+        }
+        assert!(first_look(&locate_container(&root, "SARC0000")));
         fs::remove_dir_all(root).unwrap();
     }
 

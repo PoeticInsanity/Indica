@@ -229,7 +229,8 @@ impl Update {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
             Err(e) => return Err(attempt.io_error(FailurePhase::Current, &self.dir, &e)),
         };
-        if current.as_ref().is_some_and(|v| v.name != self.name) {
+        if let Some(other) = current.as_ref().filter(|v| v.name != self.name) {
+            super::say_another_save(&self.dir, &other.name);
             return Err(Failure::refusal(FailurePhase::Current, NO_ACCESS));
         }
         let mut blobs: Vec<(&str, Source<'_>)> = current
