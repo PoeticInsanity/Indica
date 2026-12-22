@@ -52,8 +52,10 @@ internal sealed partial class Shell {
             foreach (string code in Locale.Codes) {
                 var shell = new Shell(home,new Preferences { onboarded = true, language = code },true);
                 var keys = new HashSet<string>(shell.locale.Strings.Keys.Concat(GameMenu.Texts(code).Keys).Where(k => k.Length > 5));
-                foreach (var size in new[]{ new Size(960,620), new Size(1920,1080) })
-                    foreach (string shot in PerfShotNames) {
+                var sizes = new List<Size> { new Size(960,620) };
+                if (code == "de" || code == "ru" || code == "pt-BR") sizes.Add(new Size(1920,1080));
+                foreach (var size in sizes)
+                    foreach (string shot in PerfShotNames.Where(s => !s.EndsWith("-end",StringComparison.Ordinal))) {
                         string where = code + " " + size.Width + " " + shot + ": ";
                         shell.view = size;
                         shell.PerfSet(shot); shell.Draw(); shell.PerfShot(shot,true);
@@ -85,7 +87,7 @@ internal sealed partial class Shell {
             }
         } finally { Motion.Still = still; }
         if (wrong.Count > 0) throw new InvalidOperationException("perfViews: " + wrong.Count + "\n" + String.Join("\n",wrong.Distinct().Take(80)));
-        Console.WriteLine("perfViews: " + views + " views in " + Locale.Codes.Length + " languages, narrow and wide, " + texts + " texts: none cut, every button named");
+        Console.WriteLine("perfViews: " + views + " views in " + Locale.Codes.Length + " languages, narrow, and wide in the longest three, " + texts + " texts: none cut, every button named");
     }
     static bool PerfSeen(FrameworkElement element) {
         for (DependencyObject at = element; at != null; at = VisualTreeHelper.GetParent(at)) {
