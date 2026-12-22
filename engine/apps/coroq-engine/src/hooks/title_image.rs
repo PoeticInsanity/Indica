@@ -50,3 +50,11 @@ pub(super) fn mapped_without_running() -> Option<usize> {
     let module = unsafe { LoadLibraryExW(wide.as_ptr(), std::ptr::null_mut(), DONT_RESOLVE_DLL_REFERENCES) };
     (!module.is_null()).then_some(module as usize)
 }
+
+pub(super) fn runnable(code: &[u8]) -> usize {
+    use windows_sys::Win32::System::Memory::{MEM_COMMIT, MEM_RESERVE, PAGE_EXECUTE_READWRITE, VirtualAlloc};
+    let page = unsafe { VirtualAlloc(std::ptr::null(), code.len(), MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE) };
+    assert!(!page.is_null());
+    unsafe { std::ptr::copy_nonoverlapping(code.as_ptr(), page.cast::<u8>(), code.len()) };
+    page as usize
+}

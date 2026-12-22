@@ -14,6 +14,7 @@ pub(crate) mod hdr_highlights;
 pub(crate) mod heap_events;
 pub(crate) mod instance_list;
 pub(crate) mod job_pool;
+pub(crate) mod job_queue;
 pub(crate) mod job_waits;
 pub(crate) mod map_stage;
 pub(crate) mod mips;

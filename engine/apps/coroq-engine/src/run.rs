@@ -224,6 +224,7 @@ pub fn run(
     crate::hooks::job_waits::install(&hash, image.base());
     unsafe { crate::hooks::water_order::install(&hash, image.base(), image.info().size_of_image as usize) };
     crate::hooks::spin_fixes::install(&hash, image.base());
+    crate::hooks::job_queue::install(&hash, image.base());
     crate::hooks::fence_wait::install(&hash, image.base());
     crate::hooks::global_tables(&hash, image.base());
     crate::hooks::descriptor_tables(&hash, image.base());
