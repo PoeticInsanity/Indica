@@ -105,6 +105,13 @@ internal sealed partial class Shell {
                     need(menu.Select(m => m.Label).Distinct().Count() == menu.Count && menu.All(m => m.Label != face.Label && (now == null || m.Label != shell.T("playNow"))),"a menu that repeats itself: " + String.Join(" / ",menu.Select(m => m.Label)));
                 }
             }
+        foreach (string lang in Locale.Codes) {
+            var asked = new Shell(home,new Preferences { onboarded = true, language = lang },true) { view = new Size(960,520) };
+            asked.Restate("game-prepare"); asked.ShowGate(asked.current); asked.Lay();
+            var ways = Below<Button>(asked.TopLayer.Face).Where(b => b.ActualHeight > 0).ToList();
+            seen++;
+            if (ways.Count != 3 || ways.Select(b => Math.Round(b.TransformToAncestor(asked.root).Transform(new Point()).Y)).Distinct().Count() != 1) problems.Add("the shaders' question in " + lang + ": " + ways.Count + " ways out, not on one line");
+        }
         var all = new Shell(home,new Preferences { onboarded = true, language = "en" },true) { view = new Size(1280,800) };
         foreach (string shot in GameStates.Concat(LibraryStates)) {
             all.Restate(shot);
