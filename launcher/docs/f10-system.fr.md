@@ -29,9 +29,9 @@ Ce volet porte la mention **Pour l'assistance** : les valeurs par défaut convie
 | Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Priorité du jeu** | Au-dessus de la normale : le jeu passe avant les autres programmes sur le processeur. | Normale, Au-dessus de la normale | Normale | tout de suite |
-| **Cœurs du processeur** | Où tournent les fils du jeu. Les plus rapides : sur les cœurs les plus rapides. Console : répartis comme sur la console. Libre : Windows décide. Auto : selon l'agencement du processeur. Sans cœurs LP-E : loin des cœurs basse consommation. | Les plus rapides, Console, Libre, Auto, Sans cœurs LP-E | Les plus rapides | prochain lancement |
+| **Cœurs du processeur** | Où tournent les threads du jeu. Les plus rapides : sur les cœurs les plus rapides. Console : répartis comme sur la console. Libre : Windows décide. Auto : selon l'agencement du processeur. Sans cœurs LP-E : loin des cœurs basse consommation. | Les plus rapides, Console, Libre, Auto, Sans cœurs LP-E | Les plus rapides | prochain lancement |
 | **Cœurs efficaces** | Le travail de fond qu'ils prennent, sur les processeurs qui en ont. | Désactivé, Shaders, Shaders et chargement | Shaders | prochain lancement |
-| **Répartition sur les CCD** | Ryzen à deux CCD. Ensemble : le jeu sur l'un (celui à V-Cache sur X3D), le travail de fond sur l'autre. Séparés : les fils d'image de Coroq y vont aussi. | Désactivé, Ensemble, Séparés | Ensemble | prochain lancement |
+| **Répartition sur les CCD** | Ryzen à deux CCD. Ensemble : le jeu sur l'un (celui à V-Cache sur X3D), le travail de fond sur l'autre. Séparés : les threads d'image de Coroq y vont aussi. | Désactivé, Ensemble, Séparés | Ensemble | prochain lancement |
 | **Compilateurs de shaders en jeu** | Moins en laisse davantage au jeu ; les nouveaux shaders mettent plus de temps à apparaître. | Auto, 1, 2, 4 | Auto | prochain lancement |
 | **Garder l'écran allumé** | Windows n'éteint pas l'écran pendant que vous jouez à la manette. | Désactivé, Activé | Activé | prochain lancement |
 | **Garde des tracés indirects** | Vérifie les tracés indirects du jeu. Plus stable sur certaines cartes, au prix d'images par seconde. | Désactivé, Activé | Désactivé | prochain lancement |

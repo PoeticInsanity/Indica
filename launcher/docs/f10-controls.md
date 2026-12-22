@@ -64,14 +64,14 @@ These two rows count for every vehicle:
 
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
-| **Steer with the mouse** | The key held to steer or fly with the mouse. Where a row below is on Always, holding it lets the mouse look around instead. | two keys | none | at once |
+| **Mouse steering key** | Held: the mouse steers or flies. Where a row below is on Always, it looks around instead. | two keys | none | at once |
 | **Steering keys** | Gradual: the keys turn the wheel little by little, as a stick does. Instant: full lock at once. | Instant, Gradual | Gradual | at once |
 
 ### Vehicle
 
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
-| **Mouse steering** | Cars and bikes. With the key: the mouse steers while the key is held. Always: it steers all the time. | With the key, Always | With the key | at once |
+| **Mouse steering** | Cars and bikes. With the key: the mouse steers while **Mouse steering key** is held. Always: it steers all the time. | With the key, Always | With the key | at once |
 | **Steering speed** | How far a move of the mouse turns. The wheel springs back when the mouse rests. | 10% to 100% | 50% | at once |
 | **Lean bikes** | Pull the mouse back to lean back, push it to lean forward. | Off, On | On | at once |
 | **Car camera**, **Bike camera** | The choices of **Vehicle camera**, for one kind of vehicle. | Auto, Free, As on the console | that of **Vehicle camera** | at once |

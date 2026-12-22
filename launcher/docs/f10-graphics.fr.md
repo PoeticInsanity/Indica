@@ -29,7 +29,7 @@ La mise à l'échelle, les images par seconde, la lumière et les détails sont 
 | **Génération d'images** | Ajoute des images entre celles que dessine le jeu, et active Reflex. Dynamique suit la fréquence de l'écran. | Désactivé, ×2, ×3, ×4, ×5, ×6, ×8, Dynamique | Désactivé | courte pause |
 | **Générateur d'images** | Ce qui fabrique ces images. Affiché quand la carte laisse le choix. | DLSS, FSR, XeSS | DLSS si la carte le fait, sinon FSR | courte pause ; vers XeSS ou depuis XeSS, prochain lancement |
 | **Génération automatique** | Suspend la génération quand le jeu tombe sous 30 FPS et la reprend à 40, si la mémoire vidéo le permet. Affichée pendant la génération. | Désactivé, Activé | Désactivé | tout de suite |
-| **La limite porte sur** | Ce que compte la limite pendant la génération. Affichées : les images générées restent sous la limite. Rendues : la limite fixe la base et la génération s'y ajoute. | Images affichées, Images rendues | Images affichées | tout de suite |
+| **La limite porte sur** | Ce que compte la limite pendant la génération. Affichées : les images générées restent sous la limite. Rendues : la limite compte les images rendues, la génération s'y ajoute. | Images affichées, Images rendues | Images affichées | tout de suite |
 | **NVIDIA Reflex**, **AMD Anti-Lag 2** ou **Intel XeLL** | Raccourcit le délai entre vos commandes et l'image. La ligne est celle de votre carte ; tant que XeSS génère des images, Intel XeLL s'en charge sur toutes les cartes. Boost, avec Reflex, garde la carte à haute fréquence. | Désactivé, Activé, Boost | Activé avec Reflex, Désactivé avec les deux autres | tout de suite ; la première activation d'Anti-Lag 2 ou de XeLL attend le prochain lancement |
 
 Ce que chaque carte peut ajouter (les deux lignes nommées ici sont dans [Génération d'images avancée](#génération-dimages-avancée)) :
@@ -113,7 +113,7 @@ Les six lignes que **Qualité du lancer de rayons** règle ensemble, chacune à 
 
 | Réglage | Choix | S'applique |
 | --- | --- | --- |
-| **Qualité des réflexions**, **Qualité des structures de rayons**, **Ombres du soleil par rayons**, **Ombres locales par rayons** | Faible, Moyenne, Élevée, Ultra | prochain lancement |
+| **Qualité des reflets**, **Qualité des structures de rayons**, **Ombres du soleil par rayons**, **Ombres locales par rayons** | Faible, Moyenne, Élevée, Ultra | prochain lancement |
 | **Lumières lointaines par rayons**, **Ombres mobiles par rayons** | Désactivé, Activé | prochain lancement |
 
 Deux d'entre elles ont un plafond, quel que soit votre choix : Coroq garde **Ombres du soleil par rayons** sur Faible, et **Ombres locales par rayons** au plus à la valeur du jeu.

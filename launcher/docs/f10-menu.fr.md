@@ -20,7 +20,7 @@ Changer les réglages du jeu sans en sortir : ouvrir le menu, trouver une ligne,
 
 - Pour régler toute l'image en un choix, prenez un **Préréglage** dans Réglages rapides.
 - Les lignes que les joueurs changent le plus sont directement sur chaque page. Les autres sont dans des volets : validez sur un volet pour l'ouvrir. Laissez ceux qui portent la mention **Pour l'assistance**, sauf si l'assistance vous le demande.
-- Une ligne qui n'a pas de sens sur ce PC n'apparaît pas. Une ligne fixée pour cette partie reste, et dit par quoi : « Imposé par … pour cette session ; votre choix est gardé. »
+- Une ligne qui n'a pas de sens sur ce PC n'apparaît pas. Une ligne fixée pour cette partie reste, et dit par quoi : « Imposé par … pour cette partie ; votre choix est gardé. »
 - **Paramètres du jeu**, dans le lanceur, écrit les mêmes fichiers : un changement fait d'un côté apparaît de l'autre. Au premier lancement, le lanceur écrit les [réglages conseillés](recommendations.fr.md) pour ce PC.
 
 ## Ouvrir et fermer le menu
@@ -28,11 +28,11 @@ Changer les réglages du jeu sans en sortir : ouvrir le menu, trouver une ligne,
 | Depuis | Ouvre et ferme le menu |
 | --- | --- |
 | Clavier | **F10** |
-| Manette | tenir la touche PS ou Home 0,5 s, ou View + Menu ensemble 1 s |
+| Manette | maintenir la touche PS ou Home 0,5 s, ou Affichage + Menu ensemble 1 s |
 
 - La liste des pages est à gauche. Le menu se rouvre sur la dernière page affichée.
 - **Ouvrir ce menu à la manette**, dans [Commandes](f10-controls.fr.md), choisit le geste.
-- Tant que le menu est ouvert, le jeu ne reçoit ni touche ni bouton. Le geste de la manette n'arrive jamais au jeu : View ou Menu pressé seul lui arrive 80 ms plus tard.
+- Tant que le menu est ouvert, le jeu ne reçoit ni touche ni bouton. Le geste de la manette n'arrive jamais au jeu : Affichage ou Menu pressé seul lui arrive 80 ms plus tard.
 - **F9** affiche le panneau de performances. F11 et Alt+Entrée basculent la fenêtre.
 
 ## Se déplacer et changer
@@ -46,9 +46,9 @@ Changer les réglages du jeu sans en sortir : ouvrir le menu, trouver une ligne,
 | Page précédente ou suivante | Page préc., Page suiv., Tab | LB, RB (L1, R1) |
 | Première ou dernière ligne | Début, Fin | |
 | Valeur par défaut | Suppr | Y (triangle) |
-| Chercher | Ctrl+F | View (Create) |
+| Chercher | Ctrl+F | Affichage (Créer) |
 | Aller aux changements en attente | Ctrl+Entrée | clic du stick droit (R3) |
-| Voir le jeu | tenir C | tenir LT (L2) |
+| Voir le jeu | maintenir C | maintenir LT (L2) |
 | Fermer le menu | F10 | Menu (Options) |
 
 - Valider bascule un interrupteur, passe au choix suivant quand il y en a peu, ouvre une longue liste ou un volet, et met une ligne de touche en attente de la nouvelle touche.
@@ -58,7 +58,7 @@ Changer les réglages du jeu sans en sortir : ouvrir le menu, trouver une ligne,
 
 ## Trouver un réglage
 
-Ctrl+F, ou View à la manette, cherche dans toutes les pages à la fois, volets compris. Tapez le début d'un mot, en français ou en anglais, puis validez un résultat pour aller à sa ligne. À la manette, un clavier s'ouvre à l'écran.
+Ctrl+F, ou Affichage à la manette, cherche dans toutes les pages à la fois, volets compris. Tapez le début d'un mot, en français ou en anglais, puis validez un résultat pour aller à sa ligne. À la manette, un clavier s'ouvre à l'écran.
 
 ## Quand un changement s'applique
 
@@ -72,7 +72,7 @@ Un point marque les pages, les volets et les lignes où un changement attend. Qu
 
 ## Voir le jeu
 
-Dans [Graphismes](f10-graphics.fr.md) et [Affichage](f10-display.fr.md), tenez C, ou LT à la manette : le menu s'efface, le jeu se voit, et la ligne choisie reste en bas avec sa valeur. ← → la changent toujours. Relâchez pour retrouver le menu.
+Dans [Graphismes](f10-graphics.fr.md) et [Affichage](f10-display.fr.md), maintenez C, ou LT à la manette : le menu s'efface, le jeu se voit, et la ligne choisie reste en bas avec sa valeur. ← → la changent toujours. Relâchez pour retrouver le menu.
 
 ## Relancer ou quitter
 

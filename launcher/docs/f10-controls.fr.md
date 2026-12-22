@@ -14,12 +14,12 @@ Le clavier, la souris, la manette, et la conduite de chaque véhicule.
 | **Sensibilité de la souris** | De combien la caméra tourne pour un même mouvement. | 0,25× à 6× | 1× | tout de suite |
 | **Inverser l'axe vertical de la souris** | La souris vers le haut regarde vers le bas. | Désactivé, Activé | Désactivé | tout de suite |
 | **Caméra du véhicule** | Avec la souris. Auto garde votre vue tant que la souris bouge, puis la ramène derrière le véhicule après 3 s d'immobilité. Libre la garde. Comme sur console la ramène aussitôt. Une manette la ramène toujours. | Auto, Libre, Comme sur console | Auto | tout de suite |
-| **Ouvrir ce menu à la manette** | Auto : la touche PS sur DualSense et DualShock 4, View + Menu sur les autres. PS / Home sur une manette Xbox peut aussi ouvrir la Game Bar. | Désactivé, Auto, Touche PS / Home, View + Menu | Auto | tout de suite |
+| **Ouvrir ce menu à la manette** | Auto : la touche PS sur DualSense et DualShock 4, Affichage + Menu sur les autres. PS / Home sur une manette Xbox peut aussi ouvrir la Game Bar. | Désactivé, Auto, Touche PS / Home, Affichage + Menu | Auto | tout de suite |
 | **Pictogrammes des boutons** | Les boutons que dessine le jeu. Auto suit la manette ou le clavier avec lequel vous jouez. | Auto, Xbox, PlayStation, Clavier | Auto | tout de suite |
 | **Intensité des vibrations** | 100 % : la force que le jeu demande. | 25 %, 50 %, 75 %, 100 % | 100 % | tout de suite |
 
 > [!NOTE]
-> Sur une manette PlayStation, **View + Menu** s'affiche Create + Options.
+> Sur une manette PlayStation, **Affichage + Menu** s'affiche Créer + Options.
 
 ## Touches du clavier
 
@@ -29,14 +29,14 @@ Chaque ligne prend deux touches. Validez, puis appuyez sur la nouvelle touche ; 
 | --- | --- | --- | --- | --- |
 | **Touches pour** | La situation dont les touches sont listées. Chacune a les siennes, et le jeu en change tout seul. | À pied, Véhicule, Bateau, Aérien, Passager, Menus | À pied | tout de suite |
 | **Bouton A** à **Stick droit : droite** | Une ligne par bouton et par direction de la manette : les touches qui les jouent. | deux touches | selon la disposition | tout de suite |
-| **Sprint** | Tenue en se déplaçant : sprinte à la façon de **Touche de sprint**. | deux touches | aucune | tout de suite |
-| **Marcher** | Tenue : les touches de déplacement font marcher lentement. | deux touches | aucune | tout de suite |
-| **Visée stable** | Tenue en visée zoomée : la souris tourne plus lentement. | deux touches | aucune | tout de suite |
+| **Sprint** | Maintenue en se déplaçant : sprinte à la façon de **Touche de sprint**. | deux touches | aucune | tout de suite |
+| **Marcher** | Maintenue : les touches de déplacement font marcher lentement. | deux touches | aucune | tout de suite |
+| **Visée stable** | Maintenue en visée zoomée : la souris tourne plus lentement. | deux touches | aucune | tout de suite |
 | **Baisser la sensibilité**, **Augmenter la sensibilité** | Chaque appui change la sensibilité de la souris de 15 % et l'enregistre. | deux touches | aucune | tout de suite |
 | **Libérer le curseur** | Un appui laisse le pointeur sortir de la fenêtre, un autre le reprend. | deux touches | aucune | tout de suite |
 | **Vue à la première personne** | Un appui bascule entre la première et la troisième personne. | deux touches | aucune | tout de suite |
 | **Touche de sprint** | Ce que presse **Sprint** quand vous vous déplacez. | Taper A, Maintenir A, Clic du stick gauche, Maintenir le stick gauche | Taper A | tout de suite |
-| **Vitesse de marche** | La course du stick gauche tant que **Marcher** est tenue. | 20 % à 80 % | 40 % | tout de suite |
+| **Vitesse de marche** | La course du stick gauche tant que **Marcher** est maintenue. | 20 % à 80 % | 40 % | tout de suite |
 | **Visée** | Clavier et souris seulement. Basculer : un appui commence la visée, le suivant l'arrête. | Maintenir, Basculer | Maintenir | tout de suite |
 | **Lacet à gauche**, **Lacet à droite**, **Roulis à gauche**, **Roulis à droite**, **Tirer en vol** | Maintenues : tournent, inclinent et tirent en avion ou en hélicoptère, sans les boutons que le téléphone utilise aussi. | deux touches | Q et D pour le lacet, aucune pour les autres | tout de suite |
 | **Rétablir toutes les touches** | Les touches par défaut suivent les positions : ZQSD en AZERTY. | | | tout de suite |
@@ -49,7 +49,7 @@ Les lignes de **Sprint** à **Visée** sont listées pour À pied, celles de **L
 | --- | --- | --- | --- | --- |
 | **Souris** | Tourne la caméra et pointe dans les menus du jeu. Activée en cours de partie : boutons et molette tout de suite, le reste au prochain lancement. | Désactivé, Activé | Activé | tout de suite |
 | **Sensibilité en lunette** | En visée, dans une lunette ou des jumelles. La rotation suit le zoom. | Comme la souris, 0,25× à 6× | Comme la souris | tout de suite |
-| **Force de la visée stable** | La part de la sensibilité en lunette gardée tant que **Visée stable** est tenue. | 10 % à 100 % | 30 % | tout de suite |
+| **Force de la visée stable** | La part de la sensibilité en lunette gardée tant que **Visée stable** est maintenue. | 10 % à 100 % | 30 % | tout de suite |
 | **Sensibilité en véhicule** | 1× : comme à pied. | 0,25× à 3× | 1× | tout de suite |
 | **Sensibilité verticale** | 1× : de haut en bas comme de gauche à droite. | 0,25× à 3× | 1× | tout de suite |
 | **Inverser la molette** | Chaque cran dans l'autre sens : l'arme d'avant et celle d'après s'échangent. | Désactivé, Activé | Désactivé | tout de suite |
@@ -64,14 +64,14 @@ Ces deux lignes comptent pour tous les véhicules :
 
 | Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
-| **Diriger à la souris** | La touche à tenir pour conduire ou piloter à la souris. Si une ligne plus bas est sur Toujours, la tenir laisse au contraire la souris regarder autour. | deux touches | aucune | tout de suite |
+| **Touche de direction à la souris** | Maintenue : la souris dirige ou pilote. Si une ligne plus bas est sur Toujours, elle fait au contraire tourner la vue. | deux touches | aucune | tout de suite |
 | **Touches de direction** | Progressive : les touches tournent le volant peu à peu, comme un stick. Immédiate : braquage complet d'un coup. | Immédiate, Progressive | Progressive | tout de suite |
 
 ### Véhicule
 
 | Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
-| **Direction à la souris** | Voitures et motos. Avec la touche : la souris dirige tant que la touche est tenue. Toujours : elle dirige tout le temps. | Avec la touche, Toujours | Avec la touche | tout de suite |
+| **Direction à la souris** | Voitures et motos. Avec la touche : la souris dirige tant que **Touche de direction à la souris** est maintenue. Toujours : elle dirige tout le temps. | Avec la touche, Toujours | Avec la touche | tout de suite |
 | **Vitesse de direction** | Jusqu'où tourne un mouvement de souris. La direction revient quand la souris s'arrête. | 10 % à 100 % | 50 % | tout de suite |
 | **Pencher les motos** | Tirez la souris vers vous pour pencher en arrière, poussez-la pour pencher en avant. | Désactivé, Activé | Activé | tout de suite |
 | **Caméra de la voiture**, **Caméra de la moto** | Les choix de **Caméra du véhicule**, pour une seule sorte de véhicule. | Auto, Libre, Comme sur console | celui de **Caméra du véhicule** | tout de suite |
@@ -111,7 +111,7 @@ En jeu seulement : les menus et la roue des armes gardent la poussée complète.
 | **Force des gâchettes** | 100 % : la force que le jeu demande. | 25 %, 50 %, 75 %, 100 % | 100 % | tout de suite |
 | **Retour haptique** | Par câble USB, la vibration passe par les actionneurs de la manette ; sans fil, par sa vibration améliorée. Désactivé : la vibration classique. | Désactivé, Activé | Activé | tout de suite |
 | **Retour haptique PS5 (expérimental)** | Les vibrations PS5 du jeu sur les actionneurs de la DualSense, en USB ou en Bluetooth. Auto : pour une manette connectée avant le lancement. | Désactivé, Auto, Activé | Désactivé | prochain lancement |
-| **Pavé tactile** | Un balayage appuie sur la croix directionnelle. Avec le clic partagé, la moitié droite est Menu et la gauche View. | Bouton seulement, Balayages, Balayages et clic partagé | Balayages | tout de suite |
+| **Pavé tactile** | Un balayage appuie sur la croix directionnelle. Avec le clic partagé, la moitié droite est Menu et la gauche Affichage. | Bouton seulement, Balayages, Balayages et clic partagé | Balayages | tout de suite |
 | **Barre lumineuse** | Les couleurs du jeu, sur une DualSense ou une DualShock 4. Désactivé : la manette garde la sienne. | Désactivé, Activé | Activé | tout de suite |
 | **Lumière du bouton Xbox** | Suit les couleurs du jeu. Désactivé la laisse telle quelle. | Désactivé, Activé | Activé | prochain lancement |
 | **Lueur des vibrations** | La lumière de la manette s'intensifie avec les fortes vibrations. | Désactivé, Activé | Activé | prochain lancement |
