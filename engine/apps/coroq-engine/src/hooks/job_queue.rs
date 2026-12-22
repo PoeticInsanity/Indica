@@ -27,6 +27,7 @@ const OPENED: usize = 0x14;
 const SPINS: u32 = 128;
 const NAP_MS: u32 = 1;
 const TOLD_FROM: Duration = Duration::from_millis(5);
+const STUCK_FROM: Duration = Duration::from_secs(5);
 
 static ASLEEP: AtomicU32 = AtomicU32::new(0);
 static LONG_WAITS: AtomicU64 = AtomicU64::new(0);
@@ -41,7 +42,13 @@ fn sleep_while(opened: &AtomicU16, seen: u16) {
     ASLEEP.fetch_sub(1, Ordering::SeqCst);
 }
 
-fn open_in_turn(opened: &AtomicU16, place: u16, next: u16) -> Option<Duration> {
+fn open_in_turn(
+    opened: &AtomicU16,
+    place: u16,
+    next: u16,
+    mut stuck_from: Duration,
+    mut stuck: impl FnMut(Duration),
+) -> Option<Duration> {
     let mut spins = 0;
     let mut began = None;
     while let Err(seen) = opened.compare_exchange(place, next, Ordering::SeqCst, Ordering::SeqCst) {
@@ -49,7 +56,11 @@ fn open_in_turn(opened: &AtomicU16, place: u16, next: u16) -> Option<Duration> {
             spins += 1;
             std::hint::spin_loop();
         } else {
-            began.get_or_insert_with(Instant::now);
+            let waited = began.get_or_insert_with(Instant::now).elapsed();
+            if waited >= stuck_from {
+                stuck_from *= 2;
+                stuck(waited);
+            }
             sleep_while(opened, seen);
         }
     }
@@ -61,10 +72,19 @@ fn open_in_turn(opened: &AtomicU16, place: u16, next: u16) -> Option<Duration> {
 
 unsafe extern "system" fn open_place(queue: usize, next: u32, place: u32) -> u64 {
     let opened = unsafe { AtomicU16::from_ptr((queue + OPENED) as *mut u16) };
-    if let Some(waited) = open_in_turn(opened, place as u16, next as u16) {
+    if let Some(waited) = open_in_turn(opened, place as u16, next as u16, STUCK_FROM, note_stuck) {
         note(waited);
     }
     u64::from(place)
+}
+
+#[cold]
+fn note_stuck(waited: Duration) {
+    tracing::warn!(
+        "job queue: a thread of the title has waited {} s for the thread before it to open its job at title+{PUT:#x}; no job put \
+         after that one is seen until it does",
+        waited.as_secs()
+    );
 }
 
 #[cold]
@@ -162,7 +182,7 @@ mod tests {
                         let ticket = tickets.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| Some((n + 1) % PLACES));
                         let place = ticket.expect("a ticket");
                         inside.fetch_add(1, Ordering::SeqCst);
-                        open_in_turn(&opened, place, (place + 1) % PLACES);
+                        open_in_turn(&opened, place, (place + 1) % PLACES, STUCK_FROM, |_| {});
                         inside.fetch_sub(1, Ordering::SeqCst);
                     }
                 });
@@ -177,13 +197,32 @@ mod tests {
     fn a_thread_sleeps_while_the_one_before_it_is_held_and_goes_on_when_it_opens() {
         let opened = AtomicU16::new(6);
         std::thread::scope(|s| {
-            let waiter = s.spawn(|| open_in_turn(&opened, 7, 8));
+            let waiter = s.spawn(|| open_in_turn(&opened, 7, 8, STUCK_FROM, |_| {}));
             std::thread::sleep(Duration::from_millis(60));
             assert!(!waiter.is_finished());
             assert_eq!(opened.load(Ordering::SeqCst), 6);
-            assert_eq!(open_in_turn(&opened, 6, 7), None);
+            assert_eq!(open_in_turn(&opened, 6, 7, STUCK_FROM, |_| {}), None);
             let waited = waiter.join().expect("the waiter").expect("it slept");
             assert!(waited >= Duration::from_millis(20) && waited < Duration::from_secs(20), "{waited:?}");
+        });
+        assert_eq!(opened.load(Ordering::SeqCst), 8);
+    }
+
+    #[test]
+    fn a_wait_that_lasts_is_told_while_it_lasts_ever_more_rarely() {
+        let opened = AtomicU16::new(6);
+        let (tell, told) = std::sync::mpsc::channel();
+        let stuck = move |waited| tell.send(waited).expect("heard");
+        std::thread::scope(|s| {
+            let waiter = s.spawn(|| open_in_turn(&opened, 7, 8, Duration::from_millis(20), stuck));
+            let while_it_lasts: Vec<Duration> =
+                (0..3).map(|_| told.recv_timeout(Duration::from_secs(20)).expect("told")).collect();
+            assert!(!waiter.is_finished());
+            for (waited, from) in while_it_lasts.iter().zip([20, 40, 80]) {
+                assert!(*waited >= Duration::from_millis(from), "{while_it_lasts:?}");
+            }
+            opened.store(7, Ordering::SeqCst);
+            assert!(waiter.join().expect("the waiter").expect("it slept") >= while_it_lasts[2]);
         });
         assert_eq!(opened.load(Ordering::SeqCst), 8);
     }
