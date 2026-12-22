@@ -116,6 +116,9 @@ settings that apply while playing, and several causes of crashes and freezes cor
 - **Launcher:** The archive of an update or of a repair can be kept with the release of the forge instead of the
   `downloads` branch. The launcher asks the branch first, then the release of the same tag, at an address made from that
   tag alone; the SHA-256 that the archive must match comes from the branch in both cases.
+- **Launcher:** The portable archive of a release and the update are one file. The files stand at its root, and it holds
+  `CoroqSetup.exe`, which an installed copy needs to uninstall. Repair and updates tell an installed copy from a portable
+  one by the uninstaller's own files, no longer by `CoroqSetup.exe`.
 - **Launcher:** What's new reads the notes of the package, so it needs no network, and adds those of the update feed.
   After an update one notice comes: What's new, or a short message that opens it when it is turned off or has to wait
   for a game, a task or a question to end.

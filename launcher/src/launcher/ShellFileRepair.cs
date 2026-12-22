@@ -137,7 +137,7 @@ internal sealed partial class Shell {
         if (reason.Message == "repairUnwritable") return words + " " + ClosedFolderHelp();
         return words + " " + T(reason.Message == "repairUnreachable" ? BySetup ? "repairInstallerElse" : "repairPackageElse" : BySetup ? "repairInstaller" : "repairPackage");
     }
-    static bool BySetup { get { return File.Exists(Path.Combine(RepairInstall,"CoroqSetup.exe")); } }
+    static bool BySetup { get { return WindowsEntry.Installed(RepairInstall); } }
     internal string ClosedFolderHelp() { return T(BySetup ? "repairAllow" : "repairElsewhere"); }
     internal static string FileNames(IList<string> names) {
         return String.Join("\n",names.Take(NamesShown)) + (names.Count > NamesShown ? "\n+ " + (names.Count - NamesShown).ToString(CultureInfo.InvariantCulture) : "");

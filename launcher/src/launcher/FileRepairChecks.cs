@@ -413,6 +413,10 @@ internal sealed partial class Shell {
                     need(row().Value == "Files missing: 1, changed: 1" && row().Advice == portable,"what is broken and what to do, in the checks: " + row().Value + " / " + row().Advice);
                     File.WriteAllText(Path.Combine(install,"CoroqSetup.exe"),"setup");
                     shell.RepairFiles(); settle();
+                    need(shell.Repairs.Why == portable,"a portable copy that holds Coroq Setup: " + shell.Repairs.Why);
+                    WindowsEntryChecks.Uninstaller(install,"unins000",WindowsEntry.Own);
+                    shell.toastHost.Children.Clear();
+                    shell.RepairFiles(); settle();
                     need(shell.Repairs.Why == installed && toasts().Contains(broken + installed + names),"not offered, an installed copy: " + String.Join(" | ",toasts()));
                     Environment.SetEnvironmentVariable(UpdateSource.Variable,"http://127.0.0.1:9/InternalEXE/coroq");
                     shell.toastHost.Children.Clear();
@@ -449,7 +453,7 @@ internal sealed partial class Shell {
             need(said.All(w => w.Length > 0 && !w.Contains("{") && !w.EndsWith(".",StringComparison.Ordinal)) && said.Distinct().Count() == states.Length && said[1].Contains("42"),lang + ": " + String.Join(" | ",said));
             foreach (bool setup in new[]{ false,true }) {
                 RepairInstallProbe = Directory.CreateDirectory(Path.Combine(root,"words-" + (setup ? "setup" : "package"))).FullName;
-                if (setup) File.WriteAllText(Path.Combine(RepairInstallProbe,"CoroqSetup.exe"),"setup");
+                if (setup) WindowsEntryChecks.Uninstaller(RepairInstallProbe,"unins000",WindowsEntry.Own);
                 foreach (var reason in reasons) {
                     string why = shell.RepairWhy(reason);
                     need(why.Length > 0 && !why.Contains("{") && !why.Contains("repair" + reason.Message.Substring(6)) && reason.Args.All(a => why.Contains(Convert.ToString(a))),lang + ": " + why);

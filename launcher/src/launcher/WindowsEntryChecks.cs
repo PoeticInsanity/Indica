@@ -31,7 +31,7 @@ internal static class WindowsEntryChecks {
     static string Version(RegistryKey scope,string name) {
         using (var key = scope.OpenSubKey(WindowsEntry.List + "\\" + name)) return key == null ? null : key.GetValue("DisplayVersion") as string;
     }
-    static void Uninstaller(string folder,string number,string name,string program = "Coroq") {
+    internal static void Uninstaller(string folder,string number,string name,string program = "Coroq") {
         var log = new byte[1000];
         Action<int,string> put = (at,text) => Encoding.ASCII.GetBytes(text).CopyTo(log,at);
         put(0,"Inno Setup Uninstall Log (b) 64-bit"); put(64,name.Substring(0,name.Length - 4)); put(192,program);
@@ -62,6 +62,7 @@ internal static class WindowsEntryChecks {
             Uninstaller(folder,"unins000",Older);
             Need(follow(folder,"1.2.9") == "Coroq 1.2.7 is now 1.2.9" && Version(user,Older) == "1.2.9" && Holds(folder) == "unins000:older","a package put over an older installation: " + said.FirstOrDefault());
             Need(WindowsEntry.Uninstaller(folder,Older) == Path.Combine(folder,"unins000.exe"),"its uninstaller");
+            Need(WindowsEntry.Installed(folder) && !WindowsEntry.Installed(kelvaroq) && !WindowsEntry.Installed(Path.Combine(root,"nowhere")),"the folder of an installed copy");
 
             Entry(user,Older,"Coroq","1.2.7",folder);
             Entry(user,WindowsEntry.Own,"Coroq","1.2.8",folder.ToUpperInvariant());

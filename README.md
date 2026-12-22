@@ -95,8 +95,8 @@ Coroq is portable: it runs from any folder and needs no installation.
 
 1. Download [`Coroq-windows-x64.zip`](https://github.com/EternalEXE/coroq/releases/latest/download/Coroq-windows-x64.zip),
    the latest release. The **Releases** page has the installer and earlier versions.
-2. Extract the whole archive into one folder, for example `D:\Games\Coroq`. Keep the folder complete: the engine lives
-   in `native\`, next to `Coroq.exe`.
+2. Extract the whole archive into a folder of its own, for example `D:\Games\Coroq`. Keep the folder complete: the
+   engine lives in `native\`, next to `Coroq.exe`.
 3. Start `Coroq.exe`. The programs are not code-signed, so Windows SmartScreen may ask for confirmation
    (**More info › Run anyway**).
 4. Add the folder of your game, apply the recommended settings and press **Play**.

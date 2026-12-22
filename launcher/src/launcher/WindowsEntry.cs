@@ -49,6 +49,9 @@ internal sealed class WindowsEntry {
         }
         return found;
     }
+    internal static bool Installed(string folder) {
+        try { return Uninstallers(folder).Count > 0; } catch (Exception e) { if (!Expected(e)) throw; return false; }
+    }
     internal static string Uninstaller(string folder,string name) {
         string own = null;
         try { own = Uninstallers(folder).Where(u => Same(u.Value,name)).Select(u => u.Key).FirstOrDefault(); } catch (Exception e) { if (!Expected(e)) throw; }
