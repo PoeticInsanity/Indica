@@ -26,11 +26,9 @@ distributed under GPL-3.0, and so is any build that holds them.
                                   codec-d, DexNom, Belobug and the Darner contributors
   VODKA                           https://github.com/skuza-oss/vodka
                                   GPL-3.0-or-later; skuza and the VODKA contributors, among them the pull requests
-                                  of VGLALALA, HombaGay420, jocost4, hen1dev (with mirjomi), TokyoMkt, justlacia
-                                  (with lysergia25), fromthemoonx, sanleesam, yadavsachinX, Nik1313132, subbon (with
-                                  shiroaki193), rison1337, switchboy, BigBungus1234, amazedturnip, Kal0s-design,
-                                  Selene0623, notgoodatstocks, rinsrevenge, harkis123, manustik, Vados2343, iPixzl,
-                                  ZakME, MiB119 and Logan1h
+                                  of jocost4, hen1dev (with mirjomi), TokyoMkt, subbon (with shiroaki193),
+                                  rison1337, switchboy, BigBungus1234, amazedturnip, Kal0s-design, Selene0623,
+                                  rinsrevenge, harkis123, manustik, Vados2343, iPixzl, ZakME, MiB119 and Logan1h
   jaxe                            https://git.gtahub.st/MrEikka/jaxe
                                   GPL-3.0-or-later; MrEikka and the jaxe contributors
   DropItLikeItsHot (dilih-stable) https://github.com/RicerBoy/DropItLikeItsHot
@@ -185,7 +183,8 @@ distributed under GPL-3.0, and so is any build that holds them.
   Rain fix (Enlil)                no public address (through VODKA)
                                   GPL-3.0-or-later; Enlil, rebased by kGierek
   Larp-Universal-Rain-Fix         https://github.com/KetcappDev/Larp-Universal-Rain-Fix
-                                  MIT (the rain fix's base, through VODKA); KetcappDev
+                                  MIT; Copyright (c) 2026 Larp-Universal-Rain-Fix contributors; KetcappDev (the rain
+                                  fix's base, through VODKA)
   funk-larp                       https://github.com/funkyraptorzz/funk-larp
                                   GPL-3.0-or-later; funkyraptorzz, GCSC666 (through Darner) and contributors
   larp-on-arc                     https://git.gtahub.st/ArcVI/larp-on-arc
@@ -245,12 +244,12 @@ distributed under GPL-3.0, and so is any build that holds them.
                                   GPL-3.0-or-later; HombaGay420, nicecraftz, notgoodatstocks and the Eclipse team,
                                   smasimar, Dark-Matter7232, VGLALALA, Gaetarra and moscow-squirrel (kasetex),
                                   yadavsachinX, Johnnycyan, Therecalloftheonion, xicvz, fromthemoonx, LOLQQ1,
-                                  justlacia, Nik1313132, sanleesam, lixonik, andrewpozdnakov7-jpg (with Agellar),
-                                  nvdw1, Davery239, Schiffer-Ulquiorra, rdj415, ripsnortntear, tckqt (with hajrs),
-                                  dsh38, a-elkaim (with swad231 and piereacy), CUWF, Rohan03x, pedrovl97-netizen,
-                                  1tsethan, weedude12, SlyWater, jessenic, bmarcnhii1-max, fantastic-candy,
-                                  JD-Espinoza, KurepaBoss, hodenbaer, QuantumOracle, asayed18, Baboi2, fl4rion,
-                                  rodziggy, JonasGMorsch and Neutralepflaume
+                                  justlacia (with lysergia25), Nik1313132, sanleesam, lixonik, andrewpozdnakov7-jpg
+                                  (with Agellar), nvdw1, Davery239, Schiffer-Ulquiorra, rdj415, ripsnortntear, tckqt
+                                  (with hajrs), dsh38, a-elkaim (with swad231 and piereacy), CUWF, Rohan03x,
+                                  pedrovl97-netizen, 1tsethan, weedude12, SlyWater, jessenic, bmarcnhii1-max,
+                                  fantastic-candy, JD-Espinoza, KurepaBoss, hodenbaer, QuantumOracle, asayed18,
+                                  Baboi2, fl4rion, rodziggy, JonasGMorsch and Neutralepflaume
   VODKA-AMD                       https://git.gtahub.st/pidorpi/vodka-amd
                                   GPL-3.0-or-later; masyaprogg1488-oss and contributors
   larp-frontier (Ketcapp)         no public address (through VODKA-AMD)

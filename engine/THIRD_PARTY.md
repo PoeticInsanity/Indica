@@ -39,6 +39,7 @@ per component.
 | Mesa ACO opcode list (GFX10 tables, in the engine) | MIT | `licenses/GFX10-Opcode-Tables-MIT.txt` |
 | AMD machine-readable RDNA 2 ISA (GFX10 tables, in the engine) | MIT | `licenses/AMD-Machine-Readable-ISA-MIT.txt` |
 | FFmpeg WMA Pro tables (XMA2 decoder, in the engine) | LGPL-2.1-or-later, used under GPL-3.0-or-later (section 3 of the LGPL-2.1) | `licenses/FFmpeg-LGPL-2.1.txt` |
+| Larp-Universal-Rain-Fix, by KetcappDev and its contributors (base of the rain fix, in the engine) | MIT | `licenses/Universal-Rain-Fix-MIT.txt` |
 | MFG Unlocker (`mfg-unlocker\`) | MIT | `licenses/MFG-Unlocker-MIT.txt`, `licenses/MFG-Unlocker-NOTICE.md` |
 | Dear ImGui, in MFG Unlocker | MIT | `licenses/MFG-Unlocker-ImGui-MIT.txt` |
 | MinHook, in MFG Unlocker | BSD-2-Clause | `licenses/MFG-Unlocker-MinHook-BSD-2-Clause.txt` |
