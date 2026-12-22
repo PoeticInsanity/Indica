@@ -165,7 +165,7 @@
   "queueClock": "clock della coda diretta",
   "gpuIdle": "GPU inattiva durante il lavoro CPU",
   "lastMs": "ms · ultimo fotogramma",
-  "frameTimes": "Tempi per fotogramma",
+  "frameTimes": "Tempi d’immagine",
   "live": "Torna in diretta",
   "inspect": "Seleziona un fotogramma sul grafico",
   "activity": "Attività simultanea",

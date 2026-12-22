@@ -782,7 +782,7 @@
   "memoryFix": "让 Windows 管理",
   "scriptHooksFull": "最多 {0} 个脚本挂钩，请先移除一个。",
   "updateUntrusted": "更新与发布的校验和不符，未安装任何内容。请稍后再检查。当前版本仍可使用。",
-  "displayMonitor": "显示",
+  "displayMonitor": "显示器",
   "primaryMonitor": "主屏",
   "displayTearing": "允许画面撕裂",
   "displayTearingHint": "关闭后，所有帧（包括生成帧）都与显示器同步。开启后允许可变刷新率 (VRR)。",
