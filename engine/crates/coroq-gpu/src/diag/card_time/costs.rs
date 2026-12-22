@@ -29,6 +29,7 @@ const EMPTY: u64 = 128;
 const RECORDS: u64 = 4096;
 const MOST_SLICES: u32 = D3D12_REQ_TEXTURE2D_ARRAY_AXIS_DIMENSION;
 const TRIANGLES: u32 = 1000;
+const FREE_GROUPS: u32 = 64;
 const LAYOUT_READ: u32 = 1;
 
 const SOURCE: &str = "
@@ -660,6 +661,36 @@ impl Bench {
             });
         }
     }
+
+    fn behind_draws(&self, wait: bool, work: &dyn Fn(&ID3D12GraphicsCommandList7)) -> f64 {
+        self.warm();
+        self.median(|| {
+            self.run(|l| {
+                self.mark(l, 0);
+                self.triangles(l);
+                if wait {
+                    record_global(l, EVERYTHING);
+                }
+                work(l);
+                self.mark(l, 1);
+            });
+            self.ns()
+        }) / f64::from(self.size.items)
+    }
+
+    fn one_queue(&self) -> [(&'static str, f64); 4] {
+        let chain = |l: &ID3D12GraphicsCommandList7| self.chain(l, true);
+        let free = |l: &ID3D12GraphicsCommandList7| {
+            self.ready(l, true);
+            (0..self.size.items).for_each(|_| unsafe { l.Dispatch(FREE_GROUPS, 1, 1) });
+        };
+        [
+            ("one queue: the draws, then the chain, no wait between them", self.behind_draws(false, &chain)),
+            ("one queue: the draws, a wait of all, then the chain", self.behind_draws(true, &chain)),
+            ("one queue: the draws, then as many dispatches of 64 groups, no wait at all", self.behind_draws(false, &free)),
+            ("one queue: the draws, a wait of all, then those dispatches", self.behind_draws(true, &free)),
+        ]
+    }
 }
 
 type Each<'a> = Box<dyn Fn(&ID3D12GraphicsCommandList7, u32) + 'a>;
@@ -800,6 +831,7 @@ fn costs(bench: &Bench) -> Vec<(&'static str, f64)> {
         costs.push((name, bench.small_lists(a_call)));
     }
     costs.extend(bench.queues());
+    costs.extend(bench.one_queue());
     costs
 }
 
@@ -814,7 +846,7 @@ fn every_case_draws_what_it_says() {
     let _alone = crate::host::software_device_alone();
     let bench = Bench::new(device(false), Size { items: 16, lists: 4, runs: 1, warm: Duration::ZERO });
     let table = table(&bench);
-    assert_eq!(table.lines().count(), 43, "{table}");
+    assert_eq!(table.lines().count(), 47, "{table}");
 }
 
 #[test]
