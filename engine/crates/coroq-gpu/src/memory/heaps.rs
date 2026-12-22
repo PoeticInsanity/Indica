@@ -95,8 +95,11 @@ fn place_of_kind(kind: usize) -> crate::memory::host_pools::Place {
 mod activity;
 mod ahead;
 mod allocation;
+#[cfg(test)]
+mod costs;
 mod demand;
 mod growth;
+mod later;
 mod pool;
 pub(crate) use activity::{dedicated, dedicated_back, tracking};
 use allocation::{take, take_existing};

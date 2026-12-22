@@ -390,8 +390,8 @@ fn heap_make(device: &ID3D12Device, kind: Kind, slot: usize, size: u64, made_as:
         Flags: D3D12_HEAP_FLAG_ALLOW_ONLY_BUFFERS,
     };
     let started = std::time::Instant::now();
-    let mut heap: Option<ID3D12Heap> = None;
-    let made = unsafe { device.CreateHeap(&desc, &mut heap) };
+    let mut heap = if gated { super::later::heap(device, &desc) } else { None };
+    let made = if heap.is_some() { Ok(()) } else { unsafe { device.CreateHeap(&desc, &mut heap) } };
     FRESH_COUNTS[slot][2].fetch_add(started.elapsed().as_micros() as u64, Ordering::Relaxed);
     crate::host::create_times::note(crate::host::create_times::Kind::CopiesHeap, started);
     let Some(heap) = made.as_ref().ok().and(heap) else {
@@ -663,7 +663,7 @@ pub(crate) fn fresh_line() {
 
 fn slab_line() -> String {
     use super::slabs::{PC_SLABS, SLABS, pc_reuse_on, released_since, reuse_on};
-    let mut line = String::new();
+    let mut line = format!("; card heaps for buffers made ready later={}", super::later::made_since());
     for (on, name, slabs, kind) in
         [(reuse_on(), "", &SLABS, Kind::Card), (pc_reuse_on(), "in the PC's memory, ", &PC_SLABS, Kind::Shared)]
     {

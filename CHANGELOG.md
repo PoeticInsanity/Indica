@@ -94,6 +94,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   is too short to be the cause (`COROQ_REFLEX_SLEEP_COST=0`: never).
 - **Engine and performance:** `COROQ_SUBRENDER_WORKERS` also takes 9 and 10: nine or ten threads record the frame, for a
   measure on processors with many cores. Unset, nothing changes: eight at most.
+- **Engine and performance:** A test, off by default: a heap of the card's memory made on one of the game's threads is
+  given at once, and the card waits until it is ready in the thread's stead (`COROQ_HEAPS_READY_LATER=1`).
 
 ### Changed
 

@@ -282,7 +282,10 @@ pub(super) fn make_heap(
     };
     let mut heap: Option<ID3D12Heap> = None;
     let started = crate::host::create_times::start();
-    let made = activity::creation(activity, || unsafe { device.CreateHeap(&desc, &mut heap) });
+    let made = activity::creation(activity, || {
+        heap = if kind == Kind::Card { super::later::heap(device, &desc) } else { None };
+        if heap.is_some() { Ok(()) } else { unsafe { device.CreateHeap(&desc, &mut heap) } }
+    });
     crate::host::create_times::end(crate::host::create_times::Kind::CopiesHeap, started);
     let heap = match (made, heap) {
         (Ok(()), Some(heap)) => heap,

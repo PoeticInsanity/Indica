@@ -71,6 +71,10 @@ pub(super) fn scatter_progress() -> Option<(u64, u64)> {
     Some((unsafe { queue.fence.GetCompletedValue() }, sent))
 }
 
+pub(super) fn scatter_made() -> Option<&'static ID3D12CommandQueue> {
+    SCATTER.get()?.as_ref().map(|s| &s.queue)
+}
+
 pub(super) fn scatter_raw() -> Option<(usize, usize)> {
     let queue = SCATTER.get()?.as_ref()?;
     Some((queue.queue.as_raw() as usize, queue.fence.as_raw() as usize))

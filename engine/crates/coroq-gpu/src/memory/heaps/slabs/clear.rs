@@ -99,6 +99,9 @@ impl Queue {
                 targets.push(target);
             }
             self.list.Close().ok()?;
+            if !super::super::later::wait(&self.queue) {
+                return None;
+            }
             self.queue.ExecuteCommandLists(&[Some(self.list.cast().ok()?)]);
         }
         if !self.wait() {

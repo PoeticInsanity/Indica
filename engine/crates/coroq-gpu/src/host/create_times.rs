@@ -69,6 +69,10 @@ fn thread_kind() -> Thread {
     }
 }
 
+pub(crate) fn waited_for() -> bool {
+    thread_kind() != Thread::Layer
+}
+
 pub(crate) const OVER_MS: [u64; 3] = [5, 20, 100];
 
 const FIELDS: usize = 6;

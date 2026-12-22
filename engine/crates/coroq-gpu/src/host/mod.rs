@@ -877,6 +877,15 @@ fn enhanced_barriers(device: &ID3D12Device) -> windows::core::Result<()> {
 }
 
 impl Host {
+    pub(crate) fn wait_for_memory(&self, fence: &ID3D12Fence, value: u64) -> bool {
+        let queues = self.queues.iter().chain([&self.copy_queue]).chain(copy_queue::scatter_made());
+        queues.fold(true, |all, queue| {
+            let waits = unsafe { queue.Wait(fence, value) }.is_ok();
+            queue_trail::wait(self, queue, fence, value);
+            all && waits
+        })
+    }
+
     pub(crate) fn mesh_shaders(&self) -> bool {
         static MESH: OnceLock<bool> = OnceLock::new();
         *MESH.get_or_init(|| {
