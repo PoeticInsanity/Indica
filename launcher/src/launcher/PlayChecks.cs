@@ -55,7 +55,8 @@ internal sealed partial class Shell {
         FrameShot(shot,false); Draw(); Lay();
     }
     void Lay() { for (int pass = 0; pass < 2; pass++) { root.Measure(view); root.Arrange(new Rect(view)); root.UpdateLayout(); } }
-    static bool Tidy(string words) { return !String.IsNullOrWhiteSpace(words) && words.IndexOf('·') < 0 && !words.EndsWith(".",StringComparison.Ordinal) && !words.Contains("{"); }
+    static bool Tidy(string words) { return !String.IsNullOrWhiteSpace(words) && words.IndexOf('·') < 0 && (!words.EndsWith(".",StringComparison.Ordinal) || words.EndsWith(" Min.",StringComparison.Ordinal)) && !words.Contains("{"); }
+    static bool Again(Shell shell,string label,string words) { return words != null && shell.locale.Culture.CompareInfo.IndexOf(words,label,System.Globalization.CompareOptions.IgnoreCase) >= 0; }
 
     internal static void PlayFaceChecks(string home) {
         UiContext();
@@ -92,6 +93,7 @@ internal sealed partial class Shell {
                     foreach (string untrue in Untrue(shell,shell.current,face)) need(false,untrue);
                     need(Tidy(face.Label) && Tidy(face.Sub),"words " + face.Label + " / " + face.Sub);
                     need(face.Status != face.Sub && face.Status != face.Label && face.Sub != face.Label,"the same thing twice: " + face.Label + " / " + face.Sub + " / " + face.Status);
+                    need(c.Look != PlayLook.Live || (!Again(shell,face.Label,face.Sub) && !Again(shell,face.Label,face.Status)),"its label again: " + face.Label + " / " + face.Sub + " / " + face.Status);
                     need(shell.railLines.Where(l => l.Game == shell.current).All(l => l.Row.Visibility == Visibility.Collapsed),"its state once more in the rail");
                     need(Below<FrameworkElement>(shell.stage).Any(e => e.IsVisible | e.ActualHeight > 0 && NameOf(e) == shell.T("shaderPane")) == c.Pane,"the shaders on the page: " + !c.Pane);
                     int flames = splits.Count(s => s.Face.Look == PlayLook.Flame || s.Face.Look == PlayLook.Repair) + Below<Button>(shell.stage).Count(b => b.Style == shell.S("Primary") && b.ActualHeight > 0);

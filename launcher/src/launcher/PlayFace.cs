@@ -75,7 +75,7 @@ internal sealed partial class Shell {
         string runs = SessionConsoleOf(g), next = NextConsoleOf(g);
         return new PlayFace { Look = PlayLook.Live, Icon = "live", Tone = "Teal", Status = runs != null && runs != next ? T("consoleNextLaunch",ConsoleName(next)) : T("playKeys",TourPanelKey()), Act = delegate { if (!demo) ShowJournal(true); },
             Label = T(!starting ? "playLive" : s.Startup == "loading" ? "phaseLoading" : "phaseStarting"),
-            Sub = !starting ? span.TotalMinutes < 1 ? T("journalRunning") : T("playTime",MinutesText((int)span.TotalMinutes))
+            Sub = !starting ? T("playTime",MinutesText(Math.Max(1,(int)span.TotalMinutes)))
                 : s.Startup == "shaders" && s.StartTotal > 0 ? T("playStartShaders",Grouped(s.StartDone),Grouped(s.StartTotal)) : ConsoleName(runs ?? next) };
     }
     PlayFace BenchFace() {
