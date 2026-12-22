@@ -8,51 +8,64 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
-### Fixed
+Nothing yet.
 
-- **Launcher:** A key, the native keyboard or a vehicle's keys changed in the launcher at the very moment the game saves
-  one of its own settings no longer undoes the game's change. These three were the only ones not to wait their turn.
+## [1.3.2] - 2026-12-23
+
+Your settings, kept and applied: the cases found where a choice made in the launcher or in F10 was lost, ignored or
+shown differently in the other one.
+
+### Changed
+
+- **Upscaling and frame generation:** DLSS, FSR and XeSS render at Quality when no mode was picked, or after Default in
+  F10, as both menus show. They rendered at Performance: without a choice of yours, the picture is now sharper and the
+  frame rate lower than in 1.3.1, and Performance brings it back (`COROQ_UPSCALER_DEFAULT=0`).
+- **In-game menu:** With Series S as the console, the aspect ratio can be changed in the game, as in the launcher:
+  Screen, 21:9 and 32:9 were grayed out there, though Series S draws them like Series X.
+- **Launcher:** `coroq-cli` takes the quality mode and the sharpening while XeSS upscales, as with DLSS and FSR.
 - **Engine and performance:** The log says that film grain and lens flares changed in the launcher apply at once, as
   they do. It said "at the next start".
-- **Upscaling and frame generation:** DLSS, FSR and XeSS render at Quality when no mode was picked, or after Default
-  in F10, as both menus show. They rendered at Performance (`COROQ_UPSCALER_DEFAULT=0`).
-- **In-game menu:** A settings file where the display or the sound is written `null` takes the choices of these pages
-  again.
+- **Engine and performance:** The log names a language, a console or a sound device it cannot read in the settings file,
+  as it does for every other setting, and no longer counts a value left `null` as a mistake.
+
+### Fixed
+
 - **Launcher and in-game menu:** A settings file that Windows refuses to the game no longer costs all the settings. One
   refusal at the start, by an antivirus for instance, was enough for the game to play with the defaults and to put the
   choices made in F10 where no game read them again. The game now waits for a file held a moment, and reads one it may
   not write. What is chosen in F10 is kept apart, and the launcher puts it back in the file of that game after the play.
   F10 and the launcher both say which file is refused (`COROQ_SETTINGS_CARRIED=0`).
-- **In-game menu:** A restart asked from the left column that cannot happen, because the settings are not written, says
-  why.
+- **Launcher:** A settings file held by another program, or damaged, no longer passes for a new one: your settings were
+  replaced by the defaults at the next change. The page says what is wrong and waits; a damaged file is kept beside the
+  new one.
+- **In-game menu:** Closing the game with F10 open keeps the choices that waited for Apply, for the next start. They
+  were lost with Alt+F4, the window's cross or a stop from the launcher (`COROQ_F10_KEEP_AT_END=0`).
+- **Launcher and in-game menu:** Resolution offers the same sizes in both, your screen's own sizes and wide shapes
+  included. F10 no longer locks the row after a size was chosen in the launcher, and a size put back in one is put back
+  in the other.
+- **Launcher and in-game menu:** Going from the Balanced preset to Quality or Performance no longer turns NVIDIA Reflex
+  off, nor does a preset of your own that does not mention it. The reset button of Upscaling brings the automatic choice
+  back instead of turning the upscaler off.
 - **In-game menu:** Choices that wait for Apply are judged together. With FSR in force, DLSS and ×4 chosen in one go
   gave DLSS alone, and nothing said so. A choice that cannot be taken is now named, with the reason.
-- **In-game menu:** Closing the game with F10 open keeps the choices that waited for Apply, for the next start. They were
-  lost with Alt+F4, the window's cross or a stop from the launcher (`COROQ_F10_KEEP_AT_END=0`).
-- **Engine and performance:** The log names a language, a console or a sound device it cannot read in the settings
-  file, as it does for every other setting, and no longer counts a value left `null` as a mistake.
 - **Launcher and in-game menu:** Aspect ratio shows the same choice in both when none was made: Screen, or 16:9 in a
   window. The launcher said 16:9 while the game filled a wide screen, and its reset button wrote it. Picture fit is
   always shown under it, as in F10.
-- **In-game menu:** Wide interface no longer shows on a 16:9 screen, where it does nothing.
-- **Launcher and in-game menu:** Going from the Balanced preset to Quality or Performance no longer turns NVIDIA
-  Reflex off, nor does a preset of your own that does not mention it. The reset button of Upscaling brings the
-  automatic choice back instead of turning the upscaler off.
-- **Launcher:** A settings file held by another program, or damaged, no longer passes for a new one: your settings
-  were replaced by the defaults at the next change. The page says what is wrong and waits; a damaged file is kept
-  beside the new one.
-- **Launcher:** `coroq-cli` takes the quality mode and the sharpening while XeSS upscales, as with DLSS and FSR.
-- **Launcher:** A shared preset that sets Ray Reconstruction opens again.
-- **Launcher:** The shaders a game leaves to prepare are now prepared once it is closed. The launcher took them for
-  those that wait for the game's world, so the small preparation window opened at the next launch for them. Its
-  numbers no longer count twice those that wait (`COROQ_PRECOMPILE_WAITING_APART=0`: as before).
-- **Launcher and in-game menu:** Resolution offers the same sizes in both, your screen's own sizes and wide shapes
-  included. F10 no longer locks the row after a size was chosen in the launcher, and a size put back in one is put
-  back in the other.
-- **In-game menu:** The background of the F9 panel shows its default, 88%, and can be put back to it.
 - **Launcher:** A setting put back in F10 no longer counts as a change of the preset in the launcher.
-- **F10 menu (Series S):** The aspect ratio can be changed in the game, as in the launcher: Screen, 21:9 and 32:9 were
-  grayed out there, though Series S draws them like Series X.
+- **In-game menu:** The background of the F9 panel shows its default, 88%, and can be put back to it.
+- **Launcher:** The shaders a game leaves to prepare are now prepared once it is closed. The launcher took them for
+  those that wait for the game's world, so the small preparation window opened at the next launch for them. Its numbers
+  no longer count twice those that wait (`COROQ_PRECOMPILE_WAITING_APART=0`: as before).
+- **Launcher:** A shared preset that sets Ray Reconstruction opens again.
+- **In-game menu:** A settings file where the display or the sound is written `null` takes the choices of these pages
+  again.
+- **Launcher:** A key, the native keyboard or a vehicle's keys changed in the launcher at the very moment the game saves
+  one of its own settings no longer undoes the game's change. These three were the only ones not to wait their turn.
+- **In-game menu:** A restart asked from the left column that cannot happen, because the settings are not written, says
+  why.
+- **In-game menu:** Wide interface no longer shows on a 16:9 screen, where it does nothing.
+- **Engine and performance:** What a shader reads through a null address is zeros on every PC. Coroq relied on Windows
+  for it, which gives clean memory almost always, not always.
 
 ## [1.3.1] - 2026-12-22
 

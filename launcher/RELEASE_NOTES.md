@@ -1,3 +1,35 @@
+# Coroq 1.3.2
+
+Stable channel · 23 December 2026
+
+## Changed
+
+- When Windows refuses the settings file, F10 and the launcher say which one it is.
+- With Series S as the console, F10 can change the aspect ratio too, as the launcher already could.
+- On the command line, an upscaling mode and a sharpness can be set with XeSS too.
+
+## Fixed
+
+- Closing the game with F10 open lost the choices that were waiting for Apply. They are now saved for the next start.
+- The launcher took a settings file it could not read for a missing one, and your next change wrote the defaults over your settings. It now tries again, then says why it cannot read it. A damaged file is kept aside.
+- If an antivirus or another program held the settings file as the game started, the game ran with the default settings and never read your F10 choices again. It now waits for the file. If Windows still refuses it, your settings apply all the same, and the launcher adds your F10 choices to the file after the game.
+- After a resolution was chosen in the launcher, F10 locked its own Resolution row. A size chosen in F10 did not show in the launcher.
+- When no upscaling mode was chosen, the menus said Quality but the game rendered at Performance. It now renders at Quality. Choose Performance to get the previous frame rate back.
+- Changing presets could turn NVIDIA Reflex off, and sometimes upscaling too. In the launcher, resetting Upscaling also turned it off.
+- Of several choices applied together in F10, one could be left out without a word, such as ×4 frame generation chosen along with DLSS.
+- When no aspect ratio was chosen, the launcher showed 16:9 although the game takes your screen's shape, and its reset button wrote 16:9. It now shows Screen, as F10 does.
+- A setting put back to its default in F10 still counted as a change in the launcher.
+- In F10, the panel's Background opacity did not start from the value in use: one press lost its default, 88%.
+- Shaders found during a game could wait until the next launch, which then opened the preparation window. They are now prepared right after the game.
+- A preset that holds Ray Reconstruction could not be imported.
+- F10 could refuse every choice of the Display and Sound pages, when that part of the settings file was empty.
+- A key changed in the launcher at the very moment the game saved its settings could be lost.
+- When the settings could not be saved, Restart the game in F10 did nothing and did not say why. It now does.
+
+## Known issues
+
+- Choices that an earlier version has already lost do not come back. Please make them once more.
+
 # Coroq 1.3.1
 
 Stable channel · 22 December 2026
