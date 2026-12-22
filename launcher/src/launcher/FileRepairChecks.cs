@@ -303,7 +303,7 @@ internal static class FileRepairChecks {
 
 internal sealed partial class Shell {
     internal static void RepairShellChecks(string root) {
-        ReadyChecks.EngineProbe = null;
+        ReadyChecks.EngineProbe = () => "The engine's folder is not complete.";
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("repairShell: " + what); };
         UiContext();
         Motion.Still = true;
@@ -422,7 +422,7 @@ internal sealed partial class Shell {
                     shell.Close();
                 }
                 Words(root,need);
-            } finally { RepairInstallProbe = null; EnginePidsProbe = null; RestartProbe = null; OpenProbe = null; }
+            } finally { ReadyChecks.EngineProbe = null; RepairInstallProbe = null; EnginePidsProbe = null; RestartProbe = null; OpenProbe = null; }
         }
         Console.WriteLine("repairShell: the state told at each step, the row of the checks, a preparation that gives way, no other starting meanwhile, the restart offered after the launcher's own files, "
             + "the way out said to installed and portable copies, the words in nine languages");

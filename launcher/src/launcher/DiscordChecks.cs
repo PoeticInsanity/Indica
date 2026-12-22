@@ -92,14 +92,13 @@ internal sealed partial class Shell {
                 }
             } finally { shell.PresenceStop(); shell.Close(); }
             string tree = SourceTree();
-            RequireDiscordApp(tree != null,"the source tree (launcher\\src\\launcher\\Discord.cs) above " + AppDomain.CurrentDomain.BaseDirectory);
             int scanned = 0;
-            foreach (string file in TreeFiles(tree)) {
+            foreach (string file in tree == null ? new string[0] : TreeFiles(tree)) {
                 scanned++;
                 RequireDiscordApp(!HoldsId(File.ReadAllBytes(file),RetiredAppIdSha256),"the retired application's ID in " + file.Substring(tree.Length).TrimStart('\\'));
             }
-            RequireDiscordApp(scanned > 100,"files scanned: " + scanned);
-            Console.WriteLine("discordApp: the Coroq application, the validated " + PresenceConfig.AppIdVariable + " override in the handshake, the assets, the retired ID absent from " + scanned + " files of " + tree + " (bin aside)");
+            RequireDiscordApp(tree == null || scanned > 100,"files scanned: " + scanned);
+            Console.WriteLine("discordApp: the Coroq application, the validated " + PresenceConfig.AppIdVariable + " override in the handshake, the assets, " + (tree == null ? "no source tree here to look through" : "the retired ID absent from " + scanned + " files of " + tree + " (bin aside)"));
         } finally { Environment.SetEnvironmentVariable(PresenceConfig.AppIdVariable,saved); }
     }
 
