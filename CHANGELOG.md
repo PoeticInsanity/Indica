@@ -34,6 +34,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher:** An integrated chip with less than 512 MB of its own was taken for a card whose memory is not known. The
   Quality preset asked for full textures, and the notes for small cards did not show. It now counts as a small card, as
   in F10.
+- **Diagnostics:** With ray tracing off, the log gave errors in the first second of the city, about memory of the game
+  read where only the graphics card holds it. The picture never depended on it: some came from the check that a page can
+  be read, the others from the copies made for programs that read memory by address. Neither is an error any more.
 
 ## [1.3.1] - 2026-12-22
 

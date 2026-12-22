@@ -6,6 +6,14 @@ use std::sync::Mutex;
 
 #[track_caller]
 pub(crate) fn copy_mapped(dst: *mut u8, src: *const u8, len: usize, title_dst: bool) {
+    copy(dst, src, len, title_dst, Some(std::panic::Location::caller()));
+}
+
+pub(crate) fn copy_title(dst: *mut u8, src: *const u8, len: usize) {
+    copy(dst, src, len, false, None);
+}
+
+fn copy(dst: *mut u8, src: *const u8, len: usize, title_dst: bool, reader: Option<&'static std::panic::Location<'static>>) {
     let _zone = coroq_telemetry::zone_fine!("copy of title memory");
     if title_dst && (crate::memory::streamed::card_pieces::holds(dst as u64, len as u64) || crate::memory::streamed::card_pieces::holds(src as u64, len as u64)) {
         crate::memory::streamed::card_pieces::refused(crate::memory::streamed::card_pieces::Refused::TitleCopy, dst as u64, len as u64);
@@ -15,8 +23,10 @@ pub(crate) fn copy_mapped(dst: *mut u8, src: *const u8, len: usize, title_dst: b
     if title_dst {
         crate::memory::streamed::card_pieces::ours(dst as usize, len, crate::memory::streamed::card_pieces::Ours::TitleCopy);
     }
-    if crate::memory::regions::touches_taken(src as usize, len) {
-        crate::memory::regions::stale_read(src as usize, len, std::panic::Location::caller());
+    if let Some(reader) = reader
+        && crate::memory::regions::touches_taken(src as usize, len)
+    {
+        crate::memory::regions::stale_read(src as usize, len, reader);
     }
     if len == 0 {
         return;

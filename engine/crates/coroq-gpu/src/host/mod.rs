@@ -115,7 +115,7 @@ pub(crate) use shaders::{
 pub(crate) use states::{legal_for, texture_state, transition, use_class};
 pub(crate) use submit::{finished, send_early_said, started, submissions};
 pub(crate) use submit_check::early_slot;
-pub(crate) use title_memory::{copy_mapped, read_into, read_title, write_mapped};
+pub(crate) use title_memory::{copy_mapped, copy_title, read_into, read_title, write_mapped};
 pub(crate) use video_memory::{
     available_physical_ram, card_budget_answered, private_resident, ram_idle_ms, whole_memory,
 };

@@ -51,6 +51,7 @@ pub(crate) struct Shadow {
     seen: AtomicU64,
     window: bool,
     skip_taken: bool,
+    by_address: std::sync::atomic::AtomicBool,
     mapped: bool,
     owned: bool,
     taken: bool,
@@ -1543,6 +1544,7 @@ impl Shadow {
             seen: AtomicU64::new(u64::MAX),
             window: false,
             skip_taken: false,
+            by_address: std::sync::atomic::AtomicBool::new(false),
             mapped: false,
             owned: false,
             taken: false,
@@ -2440,9 +2442,17 @@ impl Shadow {
         #[cfg(feature = "diagnostics")]
         crate::memory::regions::read(from, to);
         let at = unsafe { self.data.add(from - start) };
-        crate::host::copy_mapped(at, from as *const u8, to - from, false);
+        if self.window && self.by_address.load(Ordering::Relaxed) {
+            crate::host::copy_title(at, from as *const u8, to - from);
+        } else {
+            crate::host::copy_mapped(at, from as *const u8, to - from, false);
+        }
         self.card_changed(from - start, to - start);
         to - from
+    }
+
+    pub(crate) fn shown_by_address(&self) {
+        self.by_address.store(true, Ordering::Relaxed);
     }
 
     pub(crate) fn take_exact(&self, ranges: &[(usize, usize)]) -> (usize, usize, usize) {
@@ -4521,7 +4531,7 @@ pub(crate) fn near(va: u64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::wide_threads;
+    use super::{Shadow, wide_threads};
 
     #[test]
     fn a_hybrid_processor_keeps_a_quarter_of_its_frame_processors_and_frees_the_other_threads() {
@@ -4549,5 +4559,56 @@ mod tests {
         for hybrid in [None, Some((16, 16))] {
             assert_eq!(wide_threads(Some(3), 32, hybrid), (3, 3));
         }
+    }
+
+    #[test]
+    fn a_window_shown_by_address_copies_over_a_taken_buffer_without_a_stale_read() {
+        use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_11_0;
+        use windows::Win32::Graphics::Direct3D12::*;
+        use windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC;
+        use windows::Win32::Graphics::Dxgi::*;
+
+        const LEN: usize = 64 << 10;
+        let _alone = crate::host::software_device_alone();
+        let buffer = unsafe {
+            let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("factory");
+            let adapter: IDXGIAdapter = factory.EnumWarpAdapter().expect("WARP");
+            let mut device: Option<ID3D12Device> = None;
+            D3D12CreateDevice(&adapter, D3D_FEATURE_LEVEL_11_0, &mut device).expect("WARP device");
+            let heap = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_UPLOAD, ..Default::default() };
+            let desc = D3D12_RESOURCE_DESC {
+                Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
+                Width: LEN as u64,
+                Height: 1,
+                DepthOrArraySize: 1,
+                MipLevels: 1,
+                SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
+                ..Default::default()
+            };
+            let mut buffer: Option<ID3D12Resource> = None;
+            device
+                .expect("WARP device")
+                .CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_GENERIC_READ, None, &mut buffer)
+                .expect("a buffer");
+            buffer.expect("a buffer")
+        };
+        let title: Vec<u8> = (0..LEN).map(|i| (i % 251) as u8).collect();
+        let start = title.as_ptr() as usize;
+        assert!(crate::memory::regions::take(start + 4096, 4096));
+        let said = || {
+            let readers = crate::memory::regions::stale_readers();
+            readers.iter().filter(|r| r.0.contains("shadow.rs")).map(|r| r.1).sum::<u64>()
+        };
+        let mut shown = vec![0u8; LEN];
+        let mut window = Shadow::new(buffer, shown.as_mut_ptr(), 0, start as u64, LEN as u64);
+        window.window = true;
+        assert_eq!(window.copy(start, start + LEN), LEN);
+        assert_eq!((shown == title, said()), (true, 1));
+        shown.fill(0);
+        window.shown_by_address();
+        assert_eq!(window.copy(start, start + LEN), LEN);
+        assert_eq!((shown == title, said()), (true, 1));
+        assert!(crate::memory::regions::untake(start + 4096));
     }
 }
