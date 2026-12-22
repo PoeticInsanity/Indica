@@ -19,6 +19,7 @@ struct Placed {
 }
 
 static PLACED: OnceLock<Placed> = OnceLock::new();
+static HUD: OnceLock<(usize, MouseHud)> = OnceLock::new();
 static LOOK_AFTER: AtomicUsize = AtomicUsize::new(0);
 static MAP_CAM_AFTER: AtomicUsize = AtomicUsize::new(0);
 static CAMERA_HOOKED: AtomicBool = AtomicBool::new(false);
@@ -67,6 +68,9 @@ pub fn install(blake3_hex: &str, base: usize) {
 fn install_hooks(blake3_hex: &str, base: usize) {
     let found = coroq_game::hooks::find_build_hooks(blake3_hex).and_then(|h| h.mouse);
     let enabled = super::enabled();
+    if let Some(hooks) = found {
+        let _ = HUD.set((base, hooks.hud));
+    }
     super::turn::install(base, found.and_then(|h| h.turn_limit), enabled);
     if !enabled {
         tracing::info!("mouse: off (the settings' [mouse] enabled, or COROQ_MOUSE=1): no hook in the title");
@@ -194,6 +198,23 @@ unsafe fn hud_shown(base: usize, hud: &MouseHud, entries: u64, count: usize, has
     false
 }
 
+fn hud_entries(base: usize, hud: &MouseHud) -> Option<(u64, usize)> {
+    unsafe {
+        let manager = ((base + hud.manager) as *const u64).read_unaligned();
+        if !ptr_ok(manager) {
+            return None;
+        }
+        let entries = ((manager + hud.entries_at as u64) as *const u64).read_unaligned();
+        let count = usize::from(((manager + hud.count_at as u64) as *const u16).read_unaligned());
+        ((1..=4096).contains(&count) && ptr_ok(entries)).then_some((entries, count))
+    }
+}
+
+pub fn weapon_wheel_shown() -> bool {
+    let Some((base, hud)) = HUD.get() else { return false };
+    hud_entries(*base, hud).is_some_and(|(entries, count)| unsafe { hud_shown(*base, hud, entries, count, hud.weapon_wheel) })
+}
+
 pub fn gate() -> CameraGate {
     let Some(placed) = PLACED.get() else {
         return CameraGate::Live;
@@ -207,22 +228,13 @@ pub fn gate() -> CameraGate {
     if byte(o.frontend) != 0 || byte(o.user_pause) != 0 || byte(o.menu_pause) != 0 || byte(o.system_pause) != 0 || pointer(o.local_player) == 0 {
         return CameraGate::Menu;
     }
-    let manager = pointer(hud.manager);
-    if ptr_ok(manager) {
-        let (entries, count) = unsafe {
-            (
-                ((manager + hud.entries_at as u64) as *const u64).read_unaligned(),
-                usize::from(((manager + hud.count_at as u64) as *const u16).read_unaligned()),
-            )
-        };
-        if (1..=4096).contains(&count) && ptr_ok(entries) {
-            let shown = |hash: u32| unsafe { hud_shown(base, hud, entries, count, hash) };
-            if shown(hud.pause_menu) || shown(hud.shop_menu) {
-                return CameraGate::Menu;
-            }
-            if shown(hud.weapon_wheel) {
-                return CameraGate::Wheel;
-            }
+    if let Some((entries, count)) = hud_entries(base, hud) {
+        let shown = |hash: u32| unsafe { hud_shown(base, hud, entries, count, hash) };
+        if shown(hud.pause_menu) || shown(hud.shop_menu) {
+            return CameraGate::Menu;
+        }
+        if shown(hud.weapon_wheel) {
+            return CameraGate::Wheel;
         }
     }
     if unsafe { ((base + o.other_pause) as *const u32).read_unaligned() } != 0 {

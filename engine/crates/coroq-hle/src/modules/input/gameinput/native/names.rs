@@ -155,6 +155,10 @@ pub(crate) const RIGHT_STICK: &[(&str, Way, Axis)] = &[
     ("HUD_QUICK_SELECT_RIGHT_AXIS_Y", Way::Up, Axis::Full(-1)),
 ];
 
+pub(crate) const YAW: [&[&str]; 2] =
+    [&["VEH_FLY_YAW_LEFT", "VEH_PLANE_YAW_LEFT"], &["VEH_FLY_YAW_RIGHT", "VEH_PLANE_YAW_RIGHT"]];
+pub(crate) const AIRCRAFT_FIRE: &[&str] = &["VEH_FLY_ATTACK", "VEH_PLANE_ATTACK"];
+
 pub(crate) const PRESSURE: &[&str] = &[
     "SCRIPT_LT",
     "SCRIPT_RT",

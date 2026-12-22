@@ -752,6 +752,7 @@ pub struct SeatLayout {
     pub tags_at: u64,
     pub tag_manager: usize,
     pub wheelchair_tag: u32,
+    pub drone_tag: u32,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -1716,6 +1717,7 @@ const BUILD_HOOKS: &[BuildHooks] = &[BuildHooks {
         tags_at: 0x680,
         tag_manager: 0x856_6280,
         wheelchair_tag: 0xB9C8_D333,
+        drone_tag: 0xBEE6_6AEB,
     }),
     camera_guards: &[
         CameraGuard { state: CameraVignette::Aim, branch: 0x49_6ab6, resume: 0x49_6adf },

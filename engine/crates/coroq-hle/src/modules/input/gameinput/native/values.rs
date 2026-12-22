@@ -24,6 +24,7 @@ pub(crate) struct Bank {
     unseen: [AtomicU8; MOST],
     now: [AtomicU32; MOST],
     before: [AtomicU32; MOST],
+    asked: [AtomicBool; MOST],
     reach: AtomicUsize,
     set: Mutex<Vec<u16>>,
 }
@@ -49,6 +50,7 @@ impl Bank {
             unseen: [const { AtomicU8::new(0) }; MOST],
             now: [const { AtomicU32::new(0) }; MOST],
             before: [const { AtomicU32::new(0) }; MOST],
+            asked: [const { AtomicBool::new(false) }; MOST],
             reach: AtomicUsize::new(0),
             set: Mutex::new(Vec::new()),
         }
@@ -144,6 +146,22 @@ impl Bank {
     pub(crate) fn before(&self, index: usize) -> f32 {
         self.before.get(index).map_or(0.0, get)
     }
+
+    fn ask(&self, index: usize) {
+        if let Some(asked) = self.asked.get(index).filter(|asked| !asked.load(Relaxed)) {
+            asked.store(true, Relaxed);
+        }
+    }
+
+    pub(crate) fn asked(&self, index: u16) -> bool {
+        self.asked.get(usize::from(index)).is_some_and(|asked| asked.load(Relaxed))
+    }
+
+    pub(crate) fn forget_asked(&self) {
+        for asked in &self.asked {
+            asked.store(false, Relaxed);
+        }
+    }
 }
 
 pub(crate) struct View {
@@ -194,21 +212,40 @@ pub(crate) static SERVING: AtomicBool = AtomicBool::new(false);
 pub(crate) static OPEN: AtomicBool =
     AtomicBool::new(crate::settings::profile_text::NATIVE_KBM_DEFAULT);
 
+static FLIGHT: AtomicBool = AtomicBool::new(false);
+
 pub(crate) fn active() -> bool {
     OPEN.load(Relaxed) && SERVING.load(Relaxed)
 }
+
+pub(crate) fn given() -> bool {
+    (OPEN.load(Relaxed) || FLIGHT.load(Relaxed)) && SERVING.load(Relaxed)
+}
+
+pub(crate) fn follow_flight(flies: bool) {
+    if flies {
+        BANK.forget_asked();
+    }
+    FLIGHT.store(flies, Relaxed);
+    if !given() {
+        BANK.clear();
+    }
+}
+
 pub(crate) static LAST_TICK_US: AtomicU64 = AtomicU64::new(0);
 
 pub(crate) fn ours_now(state: u64) -> Option<f32> {
-    if !active() {
+    if !given() {
         return None;
     }
-    let v = BANK.now(VIEW.index_of_state(state)?);
+    let index = VIEW.index_of_state(state)?;
+    BANK.ask(index);
+    let v = BANK.now(index);
     (v != 0.0).then_some(v)
 }
 
 pub(crate) fn ours_before(state: u64) -> Option<f32> {
-    if !active() {
+    if !given() {
         return None;
     }
     let v = BANK.before(VIEW.index_of_state(state)?);
@@ -391,6 +428,38 @@ mod tests {
         assert_eq!(shown(&bank), (0.0, -0.9));
         assert_eq!(shown(&bank), (-0.9, 0.4));
         assert_eq!(shown(&bank), (0.4, 0.4));
+    }
+
+    #[test]
+    fn an_action_is_asked_for_once_the_title_reads_it() {
+        let bank = Bank::new();
+        bank.ask(usize::from(KEY));
+        bank.ask(MOST);
+        assert!(bank.asked(KEY) && !bank.asked(KEY + 1) && !bank.asked(u16::MAX));
+        bank.forget_asked();
+        assert!(!bank.asked(KEY));
+    }
+
+    #[test]
+    fn in_flight_the_title_reads_the_yaw_with_the_native_keyboard_off() {
+        const FLAGS: usize = 0x158;
+        let mut action = vec![0u8; 0x160];
+        action[0xD0 + 0x45] = 1;
+        action[FLAGS] = 2;
+        let at = action.as_ptr();
+        let read = || unsafe { pressed_at(at, 0xD0, FLAGS) };
+        VIEW.set(at as u64 - u64::from(KEY) * 0x160, usize::from(KEY) + 1, 0x160, 0xD0);
+        SERVING.store(true, Relaxed);
+        assert!(!OPEN.load(Relaxed) && !given() && !read() && !BANK.asked(KEY));
+        follow_flight(true);
+        assert!(given() && !active() && !read() && BANK.asked(KEY));
+        press(&BANK, 1.0);
+        BANK.tick();
+        assert!(read());
+        follow_flight(false);
+        assert!(!read() && BANK.now(usize::from(KEY)) == 0.0);
+        SERVING.store(false, Relaxed);
+        VIEW.set(0, 0, 1, 0);
     }
 
     #[test]

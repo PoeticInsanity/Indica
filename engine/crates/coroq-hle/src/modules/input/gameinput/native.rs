@@ -1,13 +1,14 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+pub(crate) mod flight;
 pub(crate) mod names;
 pub(crate) mod pressure;
 pub(crate) mod table;
 pub(crate) mod translate;
 pub(crate) mod values;
 
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -194,12 +195,22 @@ fn read_tables() {
     }
 }
 
+static TICKS: AtomicU64 = AtomicU64::new(0);
+
 pub fn at_tick() {
-    if !serving() {
-        return;
+    if values::given() {
+        values::BANK.tick();
     }
-    values::BANK.tick();
     values::LAST_TICK_US.store(super::now().max(1), Relaxed);
+    TICKS.fetch_add(1, Relaxed);
+}
+
+fn stalled() -> bool {
+    super::now().saturating_sub(values::LAST_TICK_US.load(Relaxed)) > values::STALL
+}
+
+pub(super) fn tick_now() -> Option<u64> {
+    (!stalled()).then(|| TICKS.load(Relaxed))
 }
 
 static PAD_HANDS: AtomicBool = AtomicBool::new(false);
@@ -252,19 +263,23 @@ pub(super) fn take(
     full: &PadState,
     mouse: &PadState,
     keys: &[KeyState],
+    keys_press: bool,
     pad_pressed: bool,
+    flown: u32,
 ) -> Option<PadState> {
     PLACED.get()?;
     let profile = crate::settings::profile::current();
     follow(profile.native.enabled);
-    take_with(full, mouse, keys, pad_pressed, gauge_of(&profile))
+    take_with(full, mouse, keys, keys_press, pad_pressed, flown, gauge_of(&profile))
 }
 
 fn take_with(
     full: &PadState,
     mouse: &PadState,
     keys: &[KeyState],
+    keys_press: bool,
     pad_pressed: bool,
+    flown: u32,
     gauge: u8,
 ) -> Option<PadState> {
     let serves = values::active();
@@ -276,11 +291,19 @@ fn take_with(
         g.close();
         pressure::show(&g);
     }
-    if !serves {
+    if !values::given() {
         return None;
     }
     let prepared = prepared()?;
-    let keys_pressed = full.pressed() || keys.iter().any(|k| k.virtual_key == gauge);
+    let flown = flight::values_of(&prepared.named, flown);
+    if !serves {
+        values::BANK.publish(&flown);
+        if stalled() {
+            values::BANK.tick();
+        }
+        return None;
+    }
+    let keys_pressed = keys_press || keys.iter().any(|k| k.virtual_key == gauge);
     let pad_before = PAD_HANDS.load(Relaxed);
     let pad = hands(
         pad_pressed,
@@ -306,7 +329,7 @@ fn take_with(
         g.level
     };
     if pad {
-        values::BANK.publish(&[]);
+        values::BANK.publish(&flown);
     } else {
         let console = Console {
             buttons: full.buttons,
@@ -315,15 +338,11 @@ fn take_with(
             left: [full.left_x, full.left_y],
             right: [full.right_x, full.right_y],
         };
-        values::BANK.publish(&translate::values(
-            &prepared.table,
-            &prepared.named,
-            &console,
-            level,
-        ));
+        let mut given = translate::values(&prepared.table, &prepared.named, &console, level);
+        given.extend(flown);
+        values::BANK.publish(&given);
     }
-    let now = super::now();
-    if now.saturating_sub(values::LAST_TICK_US.load(Relaxed)) > values::STALL {
+    if stalled() {
         values::BANK.tick();
     }
     let lean = if context == Context::Vehicle && !pad {

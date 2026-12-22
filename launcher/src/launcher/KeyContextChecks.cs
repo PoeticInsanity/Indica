@@ -42,7 +42,7 @@ internal static class KeyContextChecks {
     }
 
     static void Tables() {
-        const int W = 0x111, S = 0x11F, A = 0x11E, D = 0x120, G = 0x122, Q = 0x110, E = 0x112;
+        const int W = 0x111, S = 0x11F, A = 0x11E, D = 0x120, G = 0x122, Q = 0x110, E = 0x112, R = 0x113;
         Need(GameMenu.Contexts.SequenceEqual(new[]{"on_foot","vehicle","boat","aircraft","passenger","menu"}),"the engine's six contexts in its order");
         var v = GameMenu.ContextTable(1);
         Need(Pair(v[At("RB")],0x01,0x06) && !v[At("RT")].Contains(0x01),"vehicle: the left button fires (RB), never accelerates (RT)");
@@ -52,7 +52,7 @@ internal static class KeyContextChecks {
         Need(Pair(v[At("MoveLeft")],A,0) && Pair(v[At("MoveRight")],D,0) && Pair(v[At("B")],0x123,0x08) && Pair(v[At("Y")],0x121,0),"vehicle: A and D steer, H the lights, F gets out");
         Need(KeyContextChecks.Same(GameMenu.ContextTable(2),v),"boat: the vehicle's keys");
         var f = GameMenu.ContextTable(3);
-        Need(Pair(f[At("X")],A,0) && Pair(f[At("B")],D,0) && Pair(f[At("RB")],0x01,0x20) && Pair(f[At("LB")],0x02,0x09),"aircraft: A and D the rudder (X, B), the left button and Space fire (RB)");
+        Need(Pair(f[At("X")],R,0) && Pair(f[At("B")],0x08,0) && Pair(f[At("RB")],0x01,0x20) && Pair(f[At("LB")],0x02,0x09),"aircraft: X on R and B on Backspace, the left button and Space fire (RB)");
         Need(Pair(f[At("RT")],W,0) && Pair(f[At("LT")],S,0) && Pair(f[At("LS")],G,0) && Pair(f[At("MoveUp")],0xA0,0x68) && Pair(f[At("MoveDown")],0xA2,0x65)
             && Pair(f[At("MoveLeft")],Q,0x64) && Pair(f[At("MoveRight")],E,0x66),"aircraft: W and S the throttle, G the gear, the nose and the roll");
         var foot = GameMenu.ContextTable(0);

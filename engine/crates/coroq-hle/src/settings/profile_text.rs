@@ -50,6 +50,7 @@ pub struct Profile {
     pub dlc: DlcSettings,
     pub menu_open: MenuOpen,
     pub ignore_kbm: bool,
+    pub bumper_yaw: bool,
     pub native: NativeKeys,
     pub sticks: StickSettings,
     pub on_foot: OnFootSettings,
@@ -944,6 +945,7 @@ impl Default for Profile {
             dlc: DlcSettings::default(),
             menu_open: MenuOpen::Auto,
             ignore_kbm: false,
+            bumper_yaw: false,
             native: NativeKeys::default(),
             sticks: StickSettings::default(),
             on_foot: OnFootSettings::default(),
@@ -1019,6 +1021,7 @@ pub(crate) fn parse_for(
 ) -> Profile {
     let mut profile = Profile::default();
     let mut section = "";
+    let mut flight = Vec::new();
     for line in text.trim_start_matches('\u{feff}').lines() {
         let line = line.split('#').next().unwrap_or("").trim();
         if let Some(name) = line.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
@@ -1035,6 +1038,9 @@ pub(crate) fn parse_for(
                 (name, action) if name.starts_with("keys.") => {
                     if let Some(context) = Context::of_section(name) {
                         profile.layout_mut(context).read_line(action, value);
+                        if context == Context::Aircraft {
+                            flight.extend(Action::of_name(action));
+                        }
                     }
                 }
                 ("mouse", key) => profile.mouse.read_line(key, value),
@@ -1055,6 +1061,9 @@ pub(crate) fn parse_for(
                 }
                 ("pad", key) if key.eq_ignore_ascii_case("ignore_kbm") => {
                     profile.ignore_kbm = switch(value).unwrap_or(false);
+                }
+                ("pad", key) if key.eq_ignore_ascii_case("bumper_yaw") => {
+                    profile.bumper_yaw = switch(value).unwrap_or(false);
                 }
                 ("pad", button) => {
                     if let Err(why) = profile.pad.read_line(button, value) {
@@ -1116,6 +1125,7 @@ pub(crate) fn parse_for(
         }
     }
     profile.keys.settle();
+    profile.layout_mut(Context::Aircraft).settle_flight(|action| flight.contains(&action));
     for context in Context::ALL.into_iter().skip(1) {
         if let Some(keys) = profile.layouts.get_mut(context) {
             keys.settle();
@@ -1184,7 +1194,18 @@ pub(crate) fn write_for(old: &str, p: &Profile, enabled: bool) -> String {
     }
     let written: [(&str, String); 9] = [
         ("keys", p.keys.text()),
-        ("pad", p.pad.text() + &p.menu_open.text() + &format!("ignore_kbm = {}\n", p.ignore_kbm)),
+        (
+            "pad",
+            p.pad.text()
+                + &p.menu_open.text()
+                + &format!(
+                    "ignore_kbm = {}\n\
+                     # bumper_yaw: in a plane or a helicopter LB and RB turn it left and right, X held opens the weapon wheel\n\
+                     # and A fires.\n\
+                     bumper_yaw = {}\n",
+                    p.ignore_kbm, p.bumper_yaw
+                ),
+        ),
         ("mouse", p.mouse.text()),
         (StickSettings::SECTION, p.sticks.text()),
         (OnFootSettings::SECTION, p.on_foot.text()),
@@ -1281,6 +1302,7 @@ fn read_by_engine(section: &str, key: &str, value: &str) -> bool {
             let button = |word: &str| super::padmap::Button::of_name(word.trim().trim_matches('"')).is_some();
             key == "menu_open"
                 || key.eq_ignore_ascii_case("ignore_kbm")
+                || key.eq_ignore_ascii_case("bumper_yaw")
                 || button(key)
                 || button(value.split('#').next().unwrap_or(""))
         }
@@ -1450,5 +1472,77 @@ impl Watch {
         if let Some((at, _)) = self.seen {
             self.seen = Some((at, before));
         }
+    }
+}
+
+#[cfg(test)]
+mod flight_text_tests {
+    use super::*;
+
+    const R: u8 = b'R';
+    const BACKSPACE: u8 = 0x08;
+
+    fn flight(text: &str) -> Bindings {
+        *parse(text).layout(Context::Aircraft)
+    }
+
+    fn yaw(keys: &Bindings) -> [[u8; 2]; 4] {
+        [Action::YawLeft, Action::YawRight, Action::X, Action::B].map(|a| keys.keys(a))
+    }
+
+    #[test]
+    fn a_file_that_does_not_move_x_or_b_in_flight_has_the_direct_yaw_on_the_same_keys() {
+        for text in ["", "[keys]\nX = \"Q\"\n", "[keys.aircraft]\nRB = \"T\"\n", "[keys.vehicle]\nX = \"Q\"\nB = \"E\"\n"] {
+            assert_eq!(yaw(&flight(text)), [[b'A', 0], [b'D', 0], [R, 0], [BACKSPACE, 0]], "{text}");
+        }
+        let shared = flight("[keys.aircraft]\nMoveLeft = \"A\"\n");
+        assert_eq!((shared.keys(Action::MoveLeft), shared.keys(Action::YawLeft)), ([b'A', 0], [b'A', 0]));
+    }
+
+    #[test]
+    fn a_file_that_moved_x_or_b_in_flight_keeps_the_yaw_on_them() {
+        let both = flight("[keys.aircraft]\nX = \"Q\"\nB = \"E\"\nMoveLeft = \"A, Numpad4\"\nMoveRight = \"D, Numpad6\"\n");
+        assert_eq!(yaw(&both), [[0, 0], [0, 0], [b'Q', 0], [b'E', 0]]);
+        assert_eq!([both.keys(Action::MoveLeft), both.keys(Action::MoveRight)], [[b'A', 0x64], [b'D', 0x66]]);
+        let one = flight("[keys.aircraft]\nX = \"T, A\"\n");
+        assert_eq!(yaw(&one), [[0, 0], [b'D', 0], [b'T', b'A'], [BACKSPACE, 0]]);
+        let none = flight("[keys.aircraft]\nB = \"\"\n");
+        assert_eq!(yaw(&none), [[b'A', 0], [0, 0], [R, 0], [0, 0]]);
+    }
+
+    #[test]
+    fn the_new_places_of_x_and_b_leave_the_keys_in_use() {
+        let keys = flight("[keys.aircraft]\nY = \"R\"\nMouseSteer = \"Backspace\"\n");
+        assert_eq!(yaw(&keys), [[b'A', 0], [b'D', 0], [0, 0], [0, 0]]);
+        assert_eq!([keys.keys(Action::Y), keys.keys(Action::MouseSteer)], [[R, 0], [BACKSPACE, 0]]);
+    }
+
+    #[test]
+    fn a_flight_layout_written_is_read_back_the_same() {
+        for text in [
+            "[keys.aircraft]\nX = \"Q\"\nMoveLeft = \"A\"\n",
+            "[keys.aircraft]\nY = \"R\"\n",
+            "[keys.aircraft]\nX = \"T\"\nYawLeft = \"A\"\n",
+            "[keys.aircraft]\nYawLeft = \"\"\nRollLeft = \"Z\"\nAircraftFire = \"T\"\n",
+        ] {
+            let before = parse(text);
+            let written = write(text, &before);
+            assert_eq!(parse(&written), before, "{written}");
+            let section = written.split("[keys.aircraft]").nth(1).and_then(|s| s.split("\n[").next()).unwrap();
+            assert!(section.contains("\nYawLeft = ") && section.contains("\nYawRight = "), "{section}");
+        }
+        assert!(!write("", &Profile::default()).contains("[keys.aircraft]"));
+    }
+
+    #[test]
+    fn the_bumpers_turn_an_aircraft_only_when_asked() {
+        for text in ["", "[pad]\nmenu_open = \"off\"\n", "[pad]\nbumper_yaw = maybe\n", "[pad]\nbumper_yaw = false\n"] {
+            assert!(!parse(text).bumper_yaw, "{text}");
+        }
+        let on = parse("[pad]\nLB = \"X\"\nBumper_Yaw = on\n");
+        assert!(on.bumper_yaw);
+        let written = write("[pad]\nbumper_yaw = on\n", &on);
+        assert_eq!(written.matches("bumper_yaw = ").count(), 1, "{written}");
+        assert_eq!(parse(&written), on);
     }
 }

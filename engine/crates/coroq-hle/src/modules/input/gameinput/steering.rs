@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use crate::settings::profile_text::{SteerSettings, SteeringSettings};
 
-use super::{B, PadState, X};
+use super::{PadState, YAW_LEFT, YAW_RIGHT, native};
 
 const REACH: f32 = 80.0;
 const REST: Duration = Duration::from_millis(250);
@@ -139,13 +139,35 @@ fn pulse(share: &mut f32, amount: f32) -> bool {
     true
 }
 
+#[derive(Debug)]
+struct Yaw {
+    share: f32,
+    tick: Option<u64>,
+    pressed: u32,
+}
+
+impl Yaw {
+    const fn new() -> Yaw {
+        Yaw { share: 0.0, tick: None, pressed: 0 }
+    }
+
+    fn step(&mut self, push: f32, tick: Option<u64>) -> u32 {
+        if tick.is_none() || tick != self.tick {
+            self.tick = tick;
+            let side = if push < 0.0 { YAW_LEFT } else { YAW_RIGHT };
+            self.pressed = if pulse(&mut self.share, push.abs()) { side } else { 0 };
+        }
+        self.pressed
+    }
+}
+
 struct Steering {
     stick: Stick,
-    share: f32,
+    yaw: Yaw,
     was: bool,
 }
 
-static STATE: Mutex<Steering> = Mutex::new(Steering { stick: Stick::new(), share: 0.0, was: false });
+static STATE: Mutex<Steering> = Mutex::new(Steering { stick: Stick::new(), yaw: Yaw::new(), was: false });
 static STEERING: AtomicBool = AtomicBool::new(false);
 
 pub(super) fn steering() -> bool {
@@ -172,20 +194,17 @@ pub(super) fn step(pad: PadState, kind: Option<Kind>, held: bool, aiming: bool, 
     }
     let Some(kind) = on else {
         st.stick.reset();
-        st.share = 0.0;
+        st.yaw = Yaw::new();
         return pad;
     };
     let s = settings_of(all, kind);
     let push = push_of(kind, st.stick.mouse(motion, Instant::now(), &tuning(kind, s)), s);
-    let yawing = pulse(&mut st.share, push.yaw.abs());
     let mut pad = pad;
     let or = |key: f32, mouse: f32| if key != 0.0 { key } else { mouse };
     if kind.flies() {
         pad.left_x = or(pad.left_x, push.roll);
         pad.left_y = or(pad.left_y, -push.pitch);
-        if yawing {
-            pad.buttons |= if push.yaw < 0.0 { X } else { B };
-        }
+        pad.buttons |= st.yaw.step(push.yaw, native::tick_now());
     } else {
         pad.left_x = or(pad.left_x, push.car);
         if push.lean != 0.0 {
@@ -280,5 +299,21 @@ mod tests {
         let pressed = (0..100).filter(|_| pulse(&mut share, 0.25)).count();
         assert_eq!(pressed, 25);
         assert!(!pulse(&mut share, 0.01));
+    }
+
+    #[test]
+    fn a_part_of_the_yaw_is_that_part_of_the_titles_updates_however_many_the_polls() {
+        let mut yaw = Yaw::new();
+        let mut turned = 0;
+        for tick in 0..100 {
+            let polls: Vec<u32> = (0..5).map(|_| yaw.step(-0.25, Some(tick))).collect();
+            assert!(polls.iter().all(|&p| p == polls[0]), "one choice per update");
+            turned += u32::from(polls[0] == YAW_LEFT);
+        }
+        assert_eq!(turned, 25);
+        assert_eq!(yaw.step(1.0, Some(100)), YAW_RIGHT);
+        assert_eq!(yaw.step(0.0, Some(100)), YAW_RIGHT);
+        assert_eq!(yaw.step(0.0, Some(101)), 0, "at rest from the next update");
+        assert_eq!((0..100).filter(|_| yaw.step(0.5, None) == YAW_RIGHT).count(), 50, "no update: every poll");
     }
 }

@@ -86,6 +86,8 @@ const RIGHT_SHOULDER: u32 = 0x800;
 const LEFT_STICK: u32 = 0x1000;
 const RIGHT_STICK: u32 = 0x2000;
 const GUIDE: u32 = 0x4000;
+const YAW_LEFT: u32 = 0x1_0000;
+const YAW_RIGHT: u32 = 0x2_0000;
 const _: () = assert!(gesture::MENU == MENU && gesture::VIEW == VIEW && gesture::GUIDE == GUIDE);
 
 static GUIDE_SURE: AtomicU32 = AtomicU32::new(0);
@@ -233,7 +235,7 @@ fn fallback(keys: &[KeyState], read_bindings: impl FnOnce() -> Bindings) -> PadS
         };
         (pad, context == Context::OnFoot)
     } else {
-        let seat = driving::seat_now();
+        let seat = driving::keyboard_seat();
         mouse::set_in_vehicle(seat != driving::Seat::OnFoot);
         let pad = fallback_with(keys, &on_foot, seat, crate::settings::bindings::at, driving::l3_keys_at_the_wheel());
         let pad = steering::ease_keys(pad, seat == driving::Seat::Driver, &crate::settings::profile::current().steering);
@@ -800,6 +802,7 @@ struct State {
     seated: Vec<usize>,
     feeds: Feeds,
     any_pad: bool,
+    flight: native::flight::Flight,
     taps: taps::Taps,
 }
 
@@ -861,6 +864,7 @@ impl Hub {
                 seated: Vec::new(),
                 feeds: Feeds::default(),
                 any_pad: false,
+                flight: native::flight::Flight::default(),
                 taps: taps::Taps::default(),
             }),
             returned: Condvar::new(),
@@ -987,7 +991,7 @@ impl State {
     fn poll(
         &mut self,
         devices: &[Device; DEVICES],
-        pads: [Option<PadState>; PADS],
+        mut pads: [Option<PadState>; PADS],
         keys: Vec<KeyState>,
         read_bindings: impl FnOnce() -> Bindings,
         read_mouse: impl FnOnce() -> PadState,
@@ -1001,13 +1005,14 @@ impl State {
             focus.mouse(&clicked, now);
         }
         prompts::typed(&typed, &clicked);
-        let typed = mouse::merge(typed, &clicked);
+        let mut typed = mouse::merge(typed, &clicked);
         let keys_press = typed.pressed();
         let pad_pressed = pads
             .iter()
             .enumerate()
             .any(|(slot, pad)| pad.as_ref().is_some_and(|pad| pad.pressed() || remap::eased(slot)));
-        let typed = native::take(&typed, &clicked, &keys, pad_pressed).unwrap_or(typed);
+        let flown = self.flight.step(&mut pads, &mut typed);
+        let typed = native::take(&typed, &clicked, &keys, keys_press, pad_pressed, flown).unwrap_or(typed);
         let typed = self.taps.poll(typed, taps_on() && !MENU_HELD.load(Ordering::Relaxed), now);
         let had_pad = std::mem::replace(&mut self.any_pad, any_pad);
         let was_there = self.slots[FALLBACK].connected;

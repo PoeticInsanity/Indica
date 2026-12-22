@@ -36,6 +36,8 @@ pub(crate) struct Named {
     pub left: Vec<(u16, Way, Axis)>,
     pub right: Vec<(u16, Way, Axis)>,
     pub pressure: Vec<u16>,
+    pub yaw: [Vec<u16>; 2],
+    pub fire: Vec<u16>,
     pub missing: Vec<&'static str>,
 }
 
@@ -65,11 +67,16 @@ impl Named {
         };
         let left = stick(names::LEFT_STICK);
         let right = stick(names::RIGHT_STICK);
-        let pressure = names::PRESSURE.iter().filter_map(|n| find(n)).collect();
+        let mut each = |list: &'static [&'static str]| list.iter().filter_map(|n| find(n)).collect::<Vec<_>>();
+        let pressure = each(names::PRESSURE);
+        let yaw = names::YAW.map(&mut each);
+        let fire = each(names::AIRCRAFT_FIRE);
         Named {
             left,
             right,
             pressure,
+            yaw,
+            fire,
             missing,
         }
     }

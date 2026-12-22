@@ -16,6 +16,8 @@ pub struct NativeActions {
     pub binding_at: usize,
     pub action_size: usize,
     pub state_at: usize,
+    pub mapping_action_at: u64,
+    pub mapping_active_at: u64,
     pub names: usize,
     pub ids: usize,
     pub no_source: u32,
@@ -49,6 +51,8 @@ pub(super) const SITES: NativeActions = NativeActions {
     binding_at: 0x2A50,
     action_size: 0x160,
     state_at: 0xD0,
+    mapping_action_at: 0x18,
+    mapping_active_at: 0x41,
     names: 0x619_1240,
     ids: 0x35A,
     no_source: 0xF000,
@@ -57,3 +61,22 @@ pub(super) const SITES: NativeActions = NativeActions {
 const _: () = assert!(SITES.binding_at > SITES.scheme_at && SITES.scheme_at > SITES.actions_at);
 const _: () = assert!(SITES.state_at + 0x48 < SITES.action_size && 0x158 < SITES.action_size);
 const _: () = assert!(SITES.ids < 1024);
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_actions_are_the_controls_the_mouse_reads() {
+        for hooks in super::super::BUILD_HOOKS {
+            let (Some(actions), Some(mouse)) = (hooks.native_actions, hooks.mouse) else {
+                continue;
+            };
+            let controls = mouse.gestures;
+            assert_eq!(actions.controls + actions.actions_at, controls.controls);
+            assert_eq!(actions.action_size as u64, controls.control_size);
+            assert_eq!(
+                (actions.mapping_action_at, actions.mapping_active_at),
+                (controls.mapping_control_at, controls.mapping_active_at)
+            );
+        }
+    }
+}

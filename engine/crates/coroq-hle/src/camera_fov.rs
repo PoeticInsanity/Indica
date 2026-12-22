@@ -17,6 +17,7 @@ const EASE_SECONDS: f32 = 0.15;
 static ON_FOOT: AtomicU32 = AtomicU32::new(0);
 static VEHICLE: AtomicU32 = AtomicU32::new(0);
 static HOOKED: AtomicBool = AtomicBool::new(false);
+static CINEMATIC: AtomicBool = AtomicBool::new(false);
 
 pub fn set_hooked() {
     HOOKED.store(true, Ordering::Release);
@@ -114,7 +115,12 @@ fn current_view(held: Option<View>, cinematic: bool) -> Option<View> {
     Some(if driving::seat_now() == driving::Seat::OnFoot { View::OnFoot } else { View::Vehicle })
 }
 
+pub(crate) fn cinematic() -> bool {
+    CINEMATIC.load(Ordering::Relaxed)
+}
+
 pub fn adjusted(fov: f32, cinematic: bool) -> f32 {
+    CINEMATIC.store(cinematic, Ordering::Relaxed);
     if on_foot_setting() == 0 && vehicle_setting() == 0 {
         return fov;
     }

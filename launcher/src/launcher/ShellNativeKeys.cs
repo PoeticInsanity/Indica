@@ -48,8 +48,9 @@ internal sealed partial class Shell {
         if (why != null) return T("bindRefused_" + why);
         var contexts = Enumerable.Range(0,GameMenu.ContextsOn ? GameMenu.Contexts.Length : 1).Select(c => KeysIn(c)).ToList();
         var holder = GameMenu.KeyHolder(contexts,vk);
-        if (holder == null) return null;
-        return T("nativeKeyHeld",M("bind." + GameMenu.Actions[holder[1]]),M("menu.keys.context." + GameMenu.Contexts[holder[0]]));
+        if (holder != null) return T("nativeKeyHeld",M("bind." + GameMenu.Actions[holder[1]]),M("menu.keys.context." + GameMenu.Contexts[holder[0]]));
+        int side = contexts.Count > GameMenu.Aircraft ? Array.FindIndex(GameMenu.YawKeys(OverlayText()),pair => pair.Contains(vk)) : -1;
+        return side < 0 ? null : T("nativeKeyHeld",M("bind." + GameMenu.YawExtras[side]),M("menu.keys.context." + GameMenu.Contexts[GameMenu.Aircraft]));
     }
     internal void PressurePressed(int vk) {
         string why = PressureRefusal(vk);
@@ -101,7 +102,7 @@ internal sealed partial class Shell {
     FrameworkElement ControlMapBlock(int context,int[][] keys,int pressure) {
         string word = M("menu.keys.context." + GameMenu.Contexts[context]);
         var cells = new WrapPanel { ItemWidth = MapCell, MaxWidth = MapCell * 4, HorizontalAlignment = HorizontalAlignment.Left };
-        foreach (var line in GameMenu.ControlMap(locale.Code,keys,pressure)) {
+        foreach (var line in GameMenu.ControlMap(locale.Code,keys,pressure,context == GameMenu.Aircraft ? GameMenu.YawKeys(OverlayText()) : null)) {
             var cell = new StackPanel { Margin = new Thickness(0,0,12,10) };
             cell.Children.Add(Line(line.Key,12,P("Muted")));
             var shown = Text(line.Value,12,P("Ink"),600); shown.FontFamily = Mono; shown.Margin = new Thickness(0,1,0,0);

@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use coroq_game::prompts::Pictures;
 use coroq_game::prompts::keys::{Cap, Contour, Control, Glyph, Glyphs, KeySymbol, Keycaps, MouseMark, Segment};
 
-use super::{Family, PADS, PadState};
+use super::{Family, PADS, PadState, YAW_LEFT, YAW_RIGHT};
 use crate::settings::bindings::{self, Action, Bindings, WHEEL_DOWN, WHEEL_UP};
 use crate::settings::profile_text::PromptStyle;
 
@@ -87,6 +87,8 @@ fn held_past(pad: &PadState, rest: f32) -> u32 {
         (pad.right_x < -rest, 23),
         (pad.right_y > rest, 24),
         (pad.right_y < -rest, 25),
+        (pad.buttons & YAW_LEFT != 0, 26),
+        (pad.buttons & YAW_RIGHT != 0, 27),
     ];
     ways.into_iter().filter(|&(on, _)| on).fold(pad.buttons & 0xFFFF, |all, (_, bit)| all | 1 << bit)
 }
@@ -286,7 +288,12 @@ fn control_of(action: Action) -> Option<Control> {
         | Action::SensitivityDown
         | Action::SensitivityUp
         | Action::FreeCursor
-        | Action::FirstPerson => return None,
+        | Action::FirstPerson
+        | Action::YawLeft
+        | Action::YawRight
+        | Action::RollLeft
+        | Action::RollRight
+        | Action::AircraftFire => return None,
     })
 }
 

@@ -1409,6 +1409,7 @@ internal sealed partial class Shell {
         bool fixedMap = Environment.GetEnvironmentVariable("COROQ_PAD_MAP") == "0";
         Kicker(adv,M("menu.pad.title"));
         StickRows(adv);
+        BumperYawRow(adv);
         var forcedNote = LockNote(fixedMap ? GameMenu.Format(M("menu.status.forced"),"COROQ_PAD_MAP") : null);
         if (forcedNote != null) adv.Children.Add(forcedNote);
         bool playstation = PadNamesPlayStation();
@@ -1433,11 +1434,7 @@ internal sealed partial class Shell {
     internal void BindMousePressed(int vk) {
         if (bindAction == PressureBind) { PressurePressed(vk); return; }
         if (ExtraBinding) { ExtraKeyPressed(vk); return; }
-        var keys = ContextKeys();
-        GameMenu.Bind(keys,bindAction,bindSlot,vk);
-        SaveContextKeys(keys);
-        bindAction = -1; bindNote = null;
-        RefreshSection();
+        PadKeyPressed(vk);
     }
     void BindKeyPressed(KeyEventArgs e) {
         e.Handled = true;
@@ -1458,10 +1455,7 @@ internal sealed partial class Shell {
         int vk = KeyInterop.VirtualKeyFromKey(key);
         string why = GameMenu.Reserved(vk,OverlayKeyNow());
         if (why != null) { bindNote = T("bindRefused_" + why); RefreshSection(); return; }
-        GameMenu.Bind(keys,bindAction,bindSlot,vk);
-        SaveContextKeys(keys);
-        bindAction = -1; bindNote = null;
-        RefreshSection();
+        PadKeyPressed(vk);
     }
 
     void MenuLanguagePage(Panel card) {

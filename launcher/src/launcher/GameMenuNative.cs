@@ -76,8 +76,9 @@ internal static partial class GameMenu {
         var shown = pair.Where(k => k != 0).Select(KeyLabel).ToList();
         return shown.Count == 0 ? KeyLabel(0) : String.Join(", ",shown);
     }
-    internal static List<KeyValuePair<string,string>> ControlMap(string code,int[][] keys,int pressure) {
+    internal static List<KeyValuePair<string,string>> ControlMap(string code,int[][] keys,int pressure,int[][] yaw = null) {
         var lines = Enumerable.Range(0,Actions.Length).Select(a => new KeyValuePair<string,string>(Tr(code,"bind." + Actions[a]),KeysLabel(keys[a]))).ToList();
+        if (yaw != null) lines.AddRange(YawExtras.Select((name,side) => new KeyValuePair<string,string>(Tr(code,"bind." + name),KeysLabel(yaw[side]))));
         lines.Add(new KeyValuePair<string,string>(Tr(code,"menu.keys.native.pressure"),KeyLabel(pressure)));
         return lines;
     }

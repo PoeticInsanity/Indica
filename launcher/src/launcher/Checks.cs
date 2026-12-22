@@ -4641,6 +4641,7 @@ internal static class Checks {
             case "keyContexts": KeyContextChecks.Run(home); break;
             case "nativeKeys": NativeKeyChecks.Run(home); break;
             case "nativeOptIn": NativeOptInChecks.Run(home); break;
+            case "flightKeys": FlightKeyChecks.Run(home); break;
             case "benchVersion":
                 BenchVersionChecks(root);
                 break;

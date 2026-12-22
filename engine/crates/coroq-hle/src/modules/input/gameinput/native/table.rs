@@ -7,6 +7,7 @@ use coroq_game::hooks::NativeActions;
 
 use super::super::driving::Memory;
 use super::names::{self, ANCHORS};
+use super::values::PRESSED_FLAGS_AT;
 use crate::settings::bindings::Action;
 
 const MAPPINGS: u32 = 16;
@@ -62,18 +63,28 @@ pub(crate) fn actions(m: &impl Memory, base: u64, l: &NativeActions) -> Option<A
     })
 }
 
+fn mappings(m: &impl Memory, action: u64) -> Vec<u64> {
+    let count = m.u32(action + 4).filter(|&c| c <= MAPPINGS).unwrap_or(0);
+    let Some(list) = m.object(action + 8) else {
+        return Vec::new();
+    };
+    (0..u64::from(count)).filter_map(|i| m.object(list + 8 * i)).collect()
+}
+
+pub(crate) fn live(m: &impl Memory, action: u64, index: u16, l: &NativeActions) -> bool {
+    let state = action + l.state_at as u64;
+    let enabled = m.u8(action + PRESSED_FLAGS_AT as u64).is_some_and(|bits| bits & 2 != 0)
+        && m.u8(state + 0x45) == Some(1)
+        && m.u8(state + 0x46).is_some_and(|bits| bits & 1 == 0);
+    enabled
+        && mappings(m, action).into_iter().any(|mapping| {
+            m.u16(mapping + l.mapping_action_at) == Some(index) && m.u8(mapping + l.mapping_active_at) == Some(1)
+        })
+}
+
 pub(crate) fn sources(m: &impl Memory, action: u64, l: &NativeActions) -> Vec<(u32, Option<u32>)> {
     let mut out = Vec::new();
-    let Some(count) = m.u32(action + 4).filter(|&c| c <= MAPPINGS) else {
-        return out;
-    };
-    let Some(list) = m.object(action + 8) else {
-        return out;
-    };
-    for i in 0..u64::from(count) {
-        let Some(mapping) = m.object(list + 8 * i) else {
-            continue;
-        };
+    for mapping in mappings(m, action) {
         let Some(set) = m.object(mapping + 0x10) else {
             continue;
         };
@@ -205,4 +216,57 @@ pub(crate) fn read(m: &impl Memory, base: u64, l: &NativeActions) -> Result<Tabl
         chords,
         sources: buttons_source,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Ram(Vec<u8>);
+
+    const AT: u64 = 0x10_0000;
+
+    impl Ram {
+        fn put(&mut self, at: u64, bytes: &[u8]) {
+            let from = (at - AT) as usize;
+            self.0[from..from + bytes.len()].copy_from_slice(bytes);
+        }
+    }
+
+    impl Memory for Ram {
+        fn bytes<const N: usize>(&self, at: u64) -> Option<[u8; N]> {
+            let from = usize::try_from(at.checked_sub(AT)?).ok()?;
+            self.0.get(from..from.checked_add(N)?)?.try_into().ok()
+        }
+    }
+
+    #[test]
+    fn an_action_is_live_while_enabled_with_an_active_mapping_of_its_own() {
+        const INDEX: u16 = 3;
+        let hash = "b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504239e93";
+        let l = coroq_game::hooks::find_build_hooks(hash).and_then(|h| h.native_actions).unwrap();
+        let (list, first, second) = (AT + 0x200, AT + 0x300, AT + 0x400);
+        let state = AT + l.state_at as u64;
+        let made = |change: &dyn Fn(&mut Ram)| {
+            let mut ram = Ram(vec![0; 0x500]);
+            ram.put(AT + 4, &2u32.to_le_bytes());
+            ram.put(AT + 8, &list.to_le_bytes());
+            ram.put(list, &first.to_le_bytes());
+            ram.put(list + 8, &second.to_le_bytes());
+            ram.put(second + l.mapping_action_at, &INDEX.to_le_bytes());
+            ram.put(second + l.mapping_active_at, &[1]);
+            ram.put(state + 0x45, &[1]);
+            ram.put(AT + PRESSED_FLAGS_AT as u64, &[2]);
+            change(&mut ram);
+            live(&ram, AT, INDEX, &l)
+        };
+        assert!(made(&|_| {}));
+        assert!(!made(&|ram| ram.put(second + l.mapping_active_at, &[0])), "no active mapping");
+        assert!(!made(&|ram| ram.put(second + l.mapping_action_at, &[4, 0])), "the mapping of another action");
+        assert!(!made(&|ram| ram.put(state + 0x45, &[0])), "disabled");
+        assert!(!made(&|ram| ram.put(state + 0x46, &[1])), "disabled for this update");
+        assert!(!made(&|ram| ram.put(AT + PRESSED_FLAGS_AT as u64, &[1])), "its bit is not enabled");
+        assert!(!made(&|ram| ram.put(AT + 4, &17u32.to_le_bytes())), "not a list of mappings");
+        assert!(!made(&|ram| ram.put(AT + 8, &1u64.to_le_bytes())), "no list");
+    }
 }

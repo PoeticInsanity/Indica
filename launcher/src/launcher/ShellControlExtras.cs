@@ -19,40 +19,28 @@ internal sealed partial class Shell {
     internal static string[] ExtrasOf(int context,bool contexts) {
         if (!contexts) return FootExtras.Concat(SteerExtras).ToArray();
         if (context == 0) return FootExtras;
-        if (context >= 1 && context <= 3) return SteerExtras;
-        return new string[0];
-    }
-    internal static int[] ReadExtraKeys(string overlay,int context,string name) {
-        var pair = new[]{0,0};
-        string said = GameMenu.SectionField(overlay,GameMenu.ContextSection(context),name);
-        if (said == null) return pair;
-        var words = said.Split(',');
-        for (int n = 0; n < Math.Min(2,words.Length); n++) {
-            int vk = GameMenu.ParseKey(words[n]);
-            if (vk != 0 && !pair.Contains(vk)) pair[n] = vk;
-        }
-        return pair;
-    }
-    internal static string ExtraKeysValue(int[] pair) {
-        return "\"" + String.Join(", ",pair.Select(k => k == 0 ? "" : GameMenu.KeyName(k) ?? ("0x" + k.ToString("X2")))) + "\"";
+        if (context == 1 || context == 2) return SteerExtras;
+        return context == GameMenu.Aircraft ? GameMenu.FlightExtras : new string[0];
     }
     internal static string WithExtraKey(string overlay,int context,string name,int slot,int vk,int[][] padKeys,out int[][] padAfter) {
         padAfter = padKeys.Select(p => p.ToArray()).ToArray();
-        var mine = ReadExtraKeys(overlay,context,name);
+        var mine = GameMenu.ReadExtraKeys(overlay,context,name);
         int old = mine[slot];
-        string text = overlay;
         for (int a = 0; a < padAfter.Length; a++)
             for (int s = 0; s < 2; s++)
                 if (padAfter[a][s] == vk) padAfter[a][s] = old;
-        foreach (string other in ExtrasOf(context,GameMenu.ContextsOn).Where(x => x != name)) {
-            var theirs = ReadExtraKeys(text,context,other);
-            bool moved = false;
-            for (int s = 0; s < 2; s++) if (theirs[s] == vk) { theirs[s] = old; moved = true; }
-            if (moved) text = GameMenu.WithSectionField(text,GameMenu.ContextSection(context),other,ExtraKeysValue(theirs));
-        }
         if (mine[1 - slot] == vk) mine[1 - slot] = 0;
         mine[slot] = vk;
-        return GameMenu.WithSectionField(text,GameMenu.ContextSection(context),name,ExtraKeysValue(mine));
+        return GameMenu.WithSectionField(WithKeySwapped(overlay,context,name,vk,old),GameMenu.ContextSection(context),name,GameMenu.ExtraKeysValue(mine));
+    }
+    internal static string WithKeySwapped(string overlay,int context,string taker,int vk,int old) {
+        string text = overlay;
+        foreach (string name in ExtrasOf(context,GameMenu.ContextsOn).Where(x => x != taker)) {
+            var theirs = GameMenu.ReadExtraKeys(text,context,name);
+            if (theirs.Contains(vk)) text = GameMenu.WithSectionField(text,GameMenu.ContextSection(context),name,
+                GameMenu.ExtraKeysValue(theirs.Select(k => k == vk ? old : k).ToArray()));
+        }
+        return text;
     }
 
     void ExtraKeyRows(Panel adv,string fixedReason) {
@@ -63,7 +51,7 @@ internal sealed partial class Shell {
         for (int e = 0; e < names.Length; e++) {
             int index = e;
             string name = names[e];
-            var keys = ReadExtraKeys(text,KeyContextNow,name);
+            var keys = GameMenu.ReadExtraKeys(text,KeyContextNow,name);
             var slots = new StackPanel { Orientation = Orientation.Horizontal };
             for (int s = 0; s < 2; s++) {
                 int slot = s;
@@ -89,9 +77,9 @@ internal sealed partial class Shell {
         if (index < 0 || index >= names.Length) { bindAction = -1; RefreshSection(); return; }
         string name = names[index];
         if (vk == 0) {
-            var cleared = ReadExtraKeys(OverlayText(),KeyContextNow,name);
+            var cleared = GameMenu.ReadExtraKeys(OverlayText(),KeyContextNow,name);
             cleared[bindSlot] = 0;
-            SetOverlayField(GameMenu.ContextSection(KeyContextNow),name,ExtraKeysValue(cleared));
+            SetOverlayField(GameMenu.ContextSection(KeyContextNow),name,GameMenu.ExtraKeysValue(cleared));
         } else {
             var pad = ContextKeys();
             int[][] padAfter;
@@ -153,6 +141,11 @@ internal sealed partial class Shell {
                 v => SetOverlayField("steering","aircraft_invert",v ? "true" : "false")));
         }
         foreach (string vehicle in CameraKinds[context - 1]) CameraRow(adv,text,vehicle);
+    }
+    void BumperYawRow(Panel adv) {
+        string label = M("menu.pad.bumper_yaw"), off = GameMenu.FlightYawOff;
+        Opt(adv,label,"live",M("menu.pad.bumper_yaw.help"),Switch(label,off == null && GameMenu.ReadBumperYaw(OverlayText()),off == null,
+            v => SetOverlayField("pad","bumper_yaw",v ? "true" : "false")),LockNote(off == null ? null : GameMenu.Format(M("menu.status.forced"),off)));
     }
     internal static readonly string[] CameraModes = {"auto","free","console"};
     internal static readonly string[][] CameraKinds = { new[]{"car","bike"}, new[]{"boat"}, new[]{"plane","helicopter"} };

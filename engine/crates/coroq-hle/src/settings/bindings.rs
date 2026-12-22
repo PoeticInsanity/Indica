@@ -37,6 +37,11 @@ pub enum Action {
     SensitivityUp,
     FreeCursor,
     FirstPerson,
+    YawLeft,
+    YawRight,
+    RollLeft,
+    RollRight,
+    AircraftFire,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,7 +57,7 @@ pub enum Group {
 
 impl Action {
     pub const PAD_COUNT: usize = 24;
-    pub const COUNT: usize = 32;
+    pub const COUNT: usize = 37;
     pub const EXTRA: [Action; Action::COUNT - Action::PAD_COUNT] = [
         Action::Sprint,
         Action::Walk,
@@ -62,6 +67,11 @@ impl Action {
         Action::SensitivityUp,
         Action::FreeCursor,
         Action::FirstPerson,
+        Action::YawLeft,
+        Action::YawRight,
+        Action::RollLeft,
+        Action::RollRight,
+        Action::AircraftFire,
     ];
     pub const ALL: [Action; Action::COUNT] = {
         let mut all = [Action::A; Action::COUNT];
@@ -141,6 +151,11 @@ impl Action {
             Action::SensitivityUp => "SensitivityUp",
             Action::FreeCursor => "FreeCursor",
             Action::FirstPerson => "FirstPerson",
+            Action::YawLeft => "YawLeft",
+            Action::YawRight => "YawRight",
+            Action::RollLeft => "RollLeft",
+            Action::RollRight => "RollRight",
+            Action::AircraftFire => "AircraftFire",
         }
     }
 
@@ -148,7 +163,21 @@ impl Action {
         self.index() < Action::PAD_COUNT
     }
 
+    fn yaws(self) -> bool {
+        matches!(self, Action::YawLeft | Action::YawRight)
+    }
+
     pub fn extras(context: Context) -> &'static [Action] {
+        const ONE_LAYOUT: [Action; 8] = [
+            Action::Sprint,
+            Action::Walk,
+            Action::SteadyAim,
+            Action::MouseSteer,
+            Action::SensitivityDown,
+            Action::SensitivityUp,
+            Action::FreeCursor,
+            Action::FirstPerson,
+        ];
         const FOOT: [Action; 7] = [
             Action::Sprint,
             Action::Walk,
@@ -159,12 +188,21 @@ impl Action {
             Action::FirstPerson,
         ];
         const STEERING: [Action; 1] = [Action::MouseSteer];
+        const FLIGHT: [Action; 6] = [
+            Action::YawLeft,
+            Action::YawRight,
+            Action::RollLeft,
+            Action::RollRight,
+            Action::AircraftFire,
+            Action::MouseSteer,
+        ];
         if !contexts_on() {
-            return &Action::EXTRA;
+            return &ONE_LAYOUT;
         }
         match context {
             Context::OnFoot => &FOOT,
-            Context::Vehicle | Context::Boat | Context::Aircraft => &STEERING,
+            Context::Vehicle | Context::Boat => &STEERING,
+            Context::Aircraft => &FLIGHT,
             Context::Passenger | Context::Menu => &[],
         }
     }
@@ -183,9 +221,8 @@ impl Action {
             DpadUp | DpadDown | DpadLeft | DpadRight => Group::Dpad,
             MoveUp | MoveDown | MoveLeft | MoveRight => Group::Move,
             LookUp | LookDown | LookLeft | LookRight => Group::Look,
-            Sprint | Walk | SteadyAim | MouseSteer | SensitivityDown | SensitivityUp | FreeCursor | FirstPerson => {
-                Group::Keyboard
-            }
+            Sprint | Walk | SteadyAim | MouseSteer | SensitivityDown | SensitivityUp | FreeCursor | FirstPerson | YawLeft
+            | YawRight | RollLeft | RollRight | AircraftFire => Group::Keyboard,
         }
     }
 }
@@ -384,8 +421,8 @@ const FLYING: [[Option<Def>; SLOTS]; Action::PAD_COUNT] = {
     }
     [
         one(Vk(0x0D)),
-        one(At(0x20)),
-        one(At(0x1E)),
+        one(Vk(0x08)),
+        one(At(0x13)),
         one(At(0x21)),
         two(Vk(0x02), Vk(0x09)),
         two(Vk(0x01), Vk(0x20)),
@@ -409,6 +446,8 @@ const FLYING: [[Option<Def>; SLOTS]; Action::PAD_COUNT] = {
         one(At(0x26)),
     ]
 };
+
+const YAW: [(Action, Action, u16); 2] = [(Action::YawLeft, Action::X, 0x1E), (Action::YawRight, Action::B, 0x20)];
 
 const MENUS: [[Option<Def>; SLOTS]; Action::PAD_COUNT] = {
     use Def::{At, Vk};
@@ -539,9 +578,14 @@ impl Bindings {
     }
 
     fn of_context_given(context: Context, right_click_free: bool, at: impl Fn(u16) -> u8) -> Self {
-        let mut bindings = Bindings::of_layout(context.table(), at);
+        let mut bindings = Bindings::of_layout(context.table(), &at);
         if !right_click_free && matches!(context, Context::Vehicle | Context::Boat) {
             bindings.keys[Action::LeftShoulder.index()] = DRIVING_RIGHT_CLICK;
+        }
+        if context == Context::Aircraft {
+            for (yaw, _, place) in YAW {
+                bindings.keys[yaw.index()] = [at(place), 0];
+            }
         }
         bindings
     }
@@ -668,11 +712,28 @@ impl Bindings {
     }
 
     pub fn settle(&mut self) {
-        for action in Action::EXTRA {
+        for action in Action::EXTRA.into_iter().filter(|a| !a.yaws()) {
             for slot in 0..SLOTS {
                 let vk = self.keys[action.index()][slot];
-                if vk != 0 && self.holder(vk, Some((action, slot))).is_some_and(|(by, _)| by.pad() || by < action) {
+                let first = |by: Action| by != action && (by.pad() || by.yaws() || by < action);
+                if vk != 0 && Action::ALL.into_iter().any(|by| first(by) && self.keys(by).contains(&vk)) {
                     self.keys[action.index()][slot] = 0;
+                }
+            }
+        }
+    }
+
+    pub(crate) fn settle_flight(&mut self, given: impl Fn(Action) -> bool) {
+        for (yaw, button, _) in YAW {
+            if given(button) {
+                if !given(yaw) {
+                    self.keys[yaw.index()] = [0; SLOTS];
+                }
+                continue;
+            }
+            for slot in 0..SLOTS {
+                if self.holder(self.keys(button)[slot], Some((button, slot))).is_some() {
+                    self.keys[button.index()][slot] = 0;
                 }
             }
         }
@@ -709,25 +770,30 @@ impl Bindings {
              # The keyboard's stand-in pad (the title sees it while no pad is connected):\n\
              # action = \"key, key\" (two keys at most). An action not listed has its default keys.\n",
         );
-        t += &self.changed_lines(&Bindings::default());
+        t += &self.changed_lines(&Bindings::default(), |_| false);
         t
     }
 
     pub fn changed_text(&self, context: Context) -> Option<String> {
-        let lines = self.changed_lines(&Bindings::of_context(context));
-        (!lines.is_empty()).then(|| {
-            format!(
-                "[{}]\n# The keys in this context. An action not listed has the context's default keys.\n{lines}",
+        let defaults = Bindings::of_context(context);
+        (*self != defaults).then(|| {
+            let mut t = format!(
+                "[{}]\n# The keys in this context. An action not listed has the context's default keys.\n",
                 context.section()
-            )
+            );
+            if context == Context::Aircraft {
+                t += "# YawLeft and YawRight turn the aircraft without pressing X or B. Where X or B is listed and its yaw\n\
+                      # is not, the aircraft turns with that button's keys.\n";
+            }
+            t + &self.changed_lines(&defaults, |a| context == Context::Aircraft && a.yaws())
         })
     }
 
-    fn changed_lines(&self, defaults: &Bindings) -> String {
+    fn changed_lines(&self, defaults: &Bindings, always: impl Fn(Action) -> bool) -> String {
         let mut t = String::new();
         for a in Action::ALL {
             let keys = self.keys(a);
-            if keys == defaults.keys(a) {
+            if keys == defaults.keys(a) && !always(a) {
                 continue;
             }
             let names: Vec<String> = keys.iter().map(|&k| if k == 0 { String::new() } else { key_name(k) }).collect();
@@ -1066,6 +1132,40 @@ mod wheel_right_click_tests {
         assert_eq!(flying.keys(Action::LeftShoulder), [0x02, 0x09]);
         let on_foot = Bindings::of_context_given(Context::OnFoot, false, qwerty);
         assert_eq!(on_foot.keys(Action::LeftShoulder), Bindings::of_layout(&ACTION, qwerty).keys(Action::LeftShoulder));
+    }
+}
+
+#[cfg(test)]
+mod flight_tests {
+    use super::*;
+
+    #[test]
+    fn only_an_aircraft_has_yaw_keys_and_its_roll_and_fire_keys_start_unassigned() {
+        let flight = [Action::YawLeft, Action::YawRight, Action::RollLeft, Action::RollRight, Action::AircraftFire];
+        for context in Context::ALL {
+            let keys = Bindings::of_context_with(context, qwerty);
+            let flies = context == Context::Aircraft;
+            let yaw = if flies { [[b'A', 0], [b'D', 0]] } else { [[0; SLOTS]; 2] };
+            assert_eq!([keys.keys(Action::YawLeft), keys.keys(Action::YawRight)], yaw, "{context:?}");
+            assert!(flight[2..].iter().all(|&a| keys.keys(a) == [0; SLOTS]), "{context:?}");
+            assert!(flight.iter().all(|a| Action::extras(context).contains(a) == flies), "{context:?}");
+        }
+        let keys = Bindings::of_context_with(Context::Aircraft, qwerty);
+        assert_eq!([keys.keys(Action::X), keys.keys(Action::B)], [[b'R', 0], [0x08, 0]]);
+    }
+
+    #[test]
+    fn a_yaw_key_can_share_a_buttons_key_and_the_other_extras_cannot() {
+        let mut keys = Bindings::of_context_with(Context::Aircraft, qwerty);
+        for (action, value) in [("YawLeft", "Q"), ("RollLeft", "Q, Z"), ("AircraftFire", "F, D"), ("MouseSteer", "Z, D")] {
+            assert!(keys.read_line(action, value));
+        }
+        keys.settle();
+        assert_eq!(keys.keys(Action::YawLeft), [b'Q', 0]);
+        assert_eq!(keys.keys(Action::MoveLeft), [b'Q', 0x64]);
+        assert_eq!(keys.keys(Action::MouseSteer), [b'Z', 0]);
+        assert_eq!(keys.keys(Action::RollLeft), [0, 0]);
+        assert_eq!(keys.keys(Action::AircraftFire), [0, 0]);
     }
 }
 

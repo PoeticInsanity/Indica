@@ -182,9 +182,7 @@ fn ped_of(m: &impl Memory, base: u64, l: &SeatLayout, reference: u32) -> Option<
     (shaped(ped) && m.u8(ped + l.entity_type_at) == Some(l.ped_type)).then_some(ped)
 }
 
-static TAG_BIT: AtomicU64 = AtomicU64::new(0);
-
-fn tag_bit(m: &impl Memory, base: u64, l: &SeatLayout, tag: u32) -> Option<u32> {
+fn tag_bit(m: &impl Memory, base: u64, l: &SeatLayout, tag: u32, known: &AtomicU64) -> Option<u32> {
     let manager = m.object(base + l.tag_manager as u64)?;
     let table = m.object(manager + 0x10)?;
     let limit = m.u32(manager + 0x3C).map(|v| v as i32)?;
@@ -197,35 +195,55 @@ fn tag_bit(m: &impl Memory, base: u64, l: &SeatLayout, tag: u32) -> Option<u32> 
         return None;
     }
     let key = (hashes ^ u64::from(count) << 48 ^ u64::from(tag)) | 1;
-    let cached = TAG_BIT.load(Ordering::Relaxed);
+    let cached = known.load(Ordering::Relaxed);
     let bit = if cached >> 13 == key >> 13 && cached & 1 == 1 {
         ((cached >> 1) & 0xFFF) as u32
     } else {
         let bit = (0..count).find(|&i| m.u32(hashes + u64::from(i) * 4) == Some(tag))?;
-        TAG_BIT.store((key >> 13 << 13) | u64::from(bit & 0xFFF) << 1 | 1, Ordering::Relaxed);
+        known.store((key >> 13 << 13) | u64::from(bit & 0xFFF) << 1 | 1, Ordering::Relaxed);
         bit
     };
     (bit < (limit as u32).min(4096)).then_some(bit)
 }
 
 fn wheelchair(m: &impl Memory, base: u64, l: &SeatLayout, vehicle: u64) -> bool {
+    static BIT: AtomicU64 = AtomicU64::new(0);
+    (|| tagged(m, l, tags_of(m, base, l, vehicle)?, tag_bit(m, base, l, l.wheelchair_tag, &BIT)?))().unwrap_or(false)
+}
+
+fn drone(m: &impl Memory, base: u64, l: &SeatLayout, vehicle: u64) -> bool {
+    static BIT: AtomicU64 = AtomicU64::new(0);
+    static NO_TAG_FOR: AtomicU64 = AtomicU64::new(0);
     (|| {
-        let vehicle = vehicle & !0x0F;
-        let handle = m.u32(vehicle + l.entity_handle_at)?;
-        if handle & l.handle_kind != l.vehicle_kind {
+        let tags = tags_of(m, base, l, vehicle)?;
+        if NO_TAG_FOR.load(Ordering::Relaxed) == vehicle {
             return None;
         }
-        let stride = m.u32(base + l.vehicle_stride as u64)?;
-        let (map, pools) = (m.u64(base + l.vehicle_map as u64)?, m.u64(base + l.vehicle_pools as u64)?);
-        let (tags, size) = sized_component(m, handle & l.handle_index, stride, map, pools, l.vehicle_tags)?;
-        let bit = tag_bit(m, base, l, l.wheelchair_tag)?;
-        let word_at = l.tags_at + u64::from(bit >> 5) * 4;
-        if word_at.checked_add(4).is_none_or(|end| end > size) {
+        let Some(bit) = tag_bit(m, base, l, l.drone_tag, &BIT) else {
+            NO_TAG_FOR.store(vehicle, Ordering::Relaxed);
             return None;
-        }
-        Some(m.u32(tags + word_at)? >> (bit & 31) & 1 != 0)
+        };
+        tagged(m, l, tags, bit)
     })()
     .unwrap_or(false)
+}
+
+fn tags_of(m: &impl Memory, base: u64, l: &SeatLayout, vehicle: u64) -> Option<(u64, u64)> {
+    let handle = m.u32((vehicle & !0x0F) + l.entity_handle_at)?;
+    if handle & l.handle_kind != l.vehicle_kind {
+        return None;
+    }
+    let stride = m.u32(base + l.vehicle_stride as u64)?;
+    let (map, pools) = (m.u64(base + l.vehicle_map as u64)?, m.u64(base + l.vehicle_pools as u64)?);
+    sized_component(m, handle & l.handle_index, stride, map, pools, l.vehicle_tags)
+}
+
+fn tagged(m: &impl Memory, l: &SeatLayout, (tags, size): (u64, u64), bit: u32) -> Option<bool> {
+    let word_at = l.tags_at + u64::from(bit >> 5) * 4;
+    if word_at.checked_add(4).is_none_or(|end| end > size) {
+        return None;
+    }
+    Some(m.u32(tags + word_at)? >> (bit & 31) & 1 != 0)
 }
 
 fn aircraft(m: &impl Memory, l: &SeatLayout, vehicle: u64) -> bool {
@@ -333,17 +351,44 @@ pub(crate) fn driven_type() -> Option<u32> {
     (v >> 32 != 0).then_some(v as u32)
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Flown {
+    Nothing = 0,
+    Aircraft = 1,
+    Drone = 2,
+}
+
+static FLOWN: AtomicU8 = AtomicU8::new(Flown::Nothing as u8);
+
+fn follow_aircraft(p: &Placed, aircraft: Option<u64>) {
+    let now = match aircraft {
+        None => Flown::Nothing,
+        Some(at) if drone(&Title, p.base, &p.seat, at) => Flown::Drone,
+        Some(_) => Flown::Aircraft,
+    };
+    if FLOWN.swap(now as u8, Ordering::Relaxed) != now as u8 && now == Flown::Drone {
+        tracing::info!("flight: a drone: its yaw stays on X and B");
+    }
+}
+
+pub(crate) fn pilots_aircraft() -> bool {
+    FLOWN.load(Ordering::Relaxed) == Flown::Aircraft as u8
+}
+
+fn menu_shown() -> bool {
+    super::mouse::title::ui_mode() != super::mouse::UiMode::World
+}
+
 pub(crate) fn context_now() -> Context {
     static LAST: AtomicU8 = AtomicU8::new(Context::OnFoot as u8);
     let Some(p) = PLACED.get() else { return Context::OnFoot };
-    let menu_shown = super::mouse::title::ui_mode() != super::mouse::UiMode::World;
-    let context = p.context(&Title, menu_shown);
-    let driven = match context {
-        Context::Vehicle | Context::Boat | Context::Aircraft => {
-            seated(&Title, p.base, &p.seat).1.and_then(|v| model_type(&Title, &p.seat, v))
-        }
+    let context = p.context(&Title, menu_shown());
+    let vehicle = match context {
+        Context::Vehicle | Context::Boat | Context::Aircraft => seated(&Title, p.base, &p.seat).1,
         _ => None,
     };
+    follow_aircraft(p, vehicle.filter(|_| context == Context::Aircraft));
+    let driven = vehicle.and_then(|v| model_type(&Title, &p.seat, v));
     DRIVEN.store(driven.map_or(0, |t| 1 << 32 | u64::from(t)), Ordering::Relaxed);
     if LAST.swap(context as u8, Ordering::Relaxed) != context as u8 {
         tracing::info!(context = context.word(), "keyboard: the layout of this context");
@@ -353,6 +398,12 @@ pub(crate) fn context_now() -> Context {
 
 pub(crate) fn seat_now() -> Seat {
     seat_and_vehicle().map_or(Seat::OnFoot, |(_, seat, _)| seat)
+}
+
+pub(crate) fn keyboard_seat() -> Seat {
+    let Some((p, seat, vehicle)) = seat_and_vehicle() else { return Seat::OnFoot };
+    follow_aircraft(p, vehicle.filter(|_| seat == Seat::Pilot && !menu_shown()));
+    seat
 }
 
 pub(crate) fn seated_now() -> (Seat, Option<u32>) {
@@ -373,4 +424,87 @@ fn seat_and_vehicle() -> Option<(&'static Placed, Seat, Option<u64>)> {
         tracing::info!(?seat, "driving keys: the player's seat");
     }
     Some((p, seat, vehicle))
+}
+
+#[cfg(test)]
+mod drone_tests {
+    use super::*;
+    use std::cell::Cell;
+    use std::collections::HashMap;
+
+    const BASE: u64 = 0x1_4000_0000;
+    const STRIDE: u32 = 16;
+
+    #[derive(Default)]
+    struct Ram {
+        bytes: HashMap<u64, u8>,
+        reads: Cell<usize>,
+    }
+
+    impl Ram {
+        fn put(&mut self, at: u64, bytes: &[u8]) {
+            self.bytes.extend((at..).zip(bytes.iter().copied()));
+        }
+    }
+
+    impl Memory for Ram {
+        fn bytes<const N: usize>(&self, at: u64) -> Option<[u8; N]> {
+            self.reads.set(self.reads.get() + 1);
+            let mut out = [0; N];
+            for (byte, at) in out.iter_mut().zip(at..) {
+                *byte = *self.bytes.get(&at)?;
+            }
+            Some(out)
+        }
+    }
+
+    fn layout() -> SeatLayout {
+        let hash = "b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504239e93";
+        coroq_game::hooks::find_build_hooks(hash).and_then(|h| h.seat).unwrap()
+    }
+
+    fn world(at: u64, l: &SeatLayout, names: &[u32], tags: u32) -> (Ram, u64) {
+        const INDEX: u32 = 3;
+        let mut ram = Ram::default();
+        let (vehicle, map, pools, elements) = (at, at + 0x1000, at + 0x2000, at + 0x4000);
+        let (manager, table, hashes) = (at + 0x3000, at + 0x3100, at + 0x3200);
+        let size = l.tags_at + 64;
+        ram.put(vehicle + l.entity_handle_at, &(l.vehicle_kind | INDEX).to_le_bytes());
+        ram.put(BASE + l.vehicle_stride as u64, &STRIDE.to_le_bytes());
+        ram.put(BASE + l.vehicle_map as u64, &map.to_le_bytes());
+        ram.put(BASE + l.vehicle_pools as u64, &pools.to_le_bytes());
+        ram.put(map + 2 * u64::from(INDEX * STRIDE + l.vehicle_tags as u32), &0u16.to_le_bytes());
+        ram.put(pools + 16 * l.vehicle_tags as u64, &elements.to_le_bytes());
+        ram.put(pools + 16 * l.vehicle_tags as u64 + 8, &size.to_le_bytes());
+        ram.put(elements + l.tags_at, &tags.to_le_bytes());
+        ram.put(BASE + l.tag_manager as u64, &manager.to_le_bytes());
+        ram.put(manager + 0x10, &table.to_le_bytes());
+        ram.put(manager + 0x3C, &64u32.to_le_bytes());
+        ram.put(table + 0x14, &(names.len() as u32).to_le_bytes());
+        ram.put(table + 0x18, &hashes.to_le_bytes());
+        for (name, at) in names.iter().zip((hashes..).step_by(4)) {
+            ram.put(at, &name.to_le_bytes());
+        }
+        (ram, vehicle)
+    }
+
+    #[test]
+    fn a_drone_is_known_by_its_tag_even_one_given_after_boarding() {
+        let l = layout();
+        let (mut ram, vehicle) = world(0x1000_0000, &l, &[1, l.wheelchair_tag, l.drone_tag], 0b010);
+        assert!(!drone(&ram, BASE, &l, vehicle) && wheelchair(&ram, BASE, &l, vehicle));
+        ram.put(vehicle + 0x4000 + l.tags_at, &0b100u32.to_le_bytes());
+        assert!(drone(&ram, BASE, &l, vehicle) && !wheelchair(&ram, BASE, &l, vehicle));
+    }
+
+    #[test]
+    fn a_title_without_the_tag_is_searched_once_an_aircraft() {
+        let l = layout();
+        let names: Vec<u32> = (1..500).collect();
+        let (ram, vehicle) = world(0x2000_0000, &l, &names, u32::MAX);
+        assert!(!drone(&ram, BASE, &l, vehicle));
+        let searched = ram.reads.replace(0);
+        assert!(!drone(&ram, BASE, &l, vehicle));
+        assert!(searched > names.len() && ram.reads.get() < 10, "{searched}, then {}", ram.reads.get());
+    }
 }
