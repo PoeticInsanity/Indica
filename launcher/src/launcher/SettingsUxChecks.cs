@@ -173,6 +173,10 @@ internal sealed partial class Shell {
             need(!LogicalTexts(shell.sectionHost).Contains(pending),"applied: nothing waits");
             Logical(shell.sectionHost).OfType<RadioButton>().Single(b => (b.Content as string) == shell.T("nvHeapGiB","2")).IsChecked = true;
             need(LogicalTexts(shell.sectionHost).Contains(pending),"another address space: the profile's row says it waits for the next game");
+            shell.playing = shell.working = true; shell.LayPage(new Size(1280,800));
+            bool said = new[]{ "nvProfileKeep","nvGlobalCache" }.All(key => !box(key).IsEnabled && (box(key).ToolTip as string) == shell.T("whilePlaying"));
+            shell.playing = shell.working = false;
+            need(said,"during a game the two switches say what they wait for");
         } finally { NvToolProbe = null; DefenderStateProbe = null; shell.Close(); }
         Console.WriteLine("nvCheck: a switch of the driver goes back when its tool is refused, fails or does not answer");
     }

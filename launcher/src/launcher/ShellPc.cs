@@ -60,7 +60,8 @@ internal sealed partial class Shell {
         var list = RowGroup(panel,T("nvGroup"));
         bool fine;
         string state = NvState(out fine);
-        UIElement control = Switch(T("nvProfileKeep"),prefs.nvProfile,!working,NvKeep);
+        var keep = Switch(T("nvProfileKeep"),prefs.nvProfile,!working,NvKeep); WhilePlaying(keep);
+        UIElement control = keep;
         if (prefs.nvProfile && !fine) {
             var now = RowButton(T("nvApplyNow"),delegate { NvChange("apply"); });
             now.IsEnabled = !working; WhilePlaying(now);
@@ -72,7 +73,8 @@ internal sealed partial class Shell {
             nvStatus = null; KeepFocus(RefreshSection);
         }),T("nvHeapHint"));
         string global = demo ? NvGlobalCache.Text(NvGlobalCache.Wanted) : nvGlobal;
-        SettingLine(list,T("nvGlobalCache"),Switch(T("nvGlobalCache"),prefs.nvGlobalCache,!working,NvGlobalSwitch),global == null ? null : T("nvGlobalNow",NvGlobalShown(global)));
+        var cache = Switch(T("nvGlobalCache"),prefs.nvGlobalCache,!working,NvGlobalSwitch); WhilePlaying(cache);
+        SettingLine(list,T("nvGlobalCache"),cache,global == null ? null : T("nvGlobalNow",NvGlobalShown(global)));
         var repair = RowButton(T("nvRepair"),Repair);
         WhilePlaying(repair);
         nvRepairButton = repair;
