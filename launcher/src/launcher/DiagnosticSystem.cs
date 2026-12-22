@@ -72,11 +72,12 @@ internal static class DiagnosticSystem {
             string release = Requirements.DriverVersion(g);
             s.AppendLine("Driver: " + Show(g.driver) + (release != null && g.vendor == 0x10de && release != g.driver ? " (NVIDIA " + release + ")" : "")
                 + " | date: " + Show(DriverDate(g)));
-            s.AppendLine("FL 12.0: " + g.fl12 + " | SM 6.6: " + Show(g.sm66) + " | mesh shaders: " + Show(g.mesh) +
+            s.AppendLine("FL 12.0: " + g.fl12 + " | SM 6.6: " + Show(g.sm66) + " | mesh shaders: " + Show(g.mesh) + " | barycentrics: " + Show(g.barycentrics) +
                 " | binding tier 3: " + Show(g.bindless) + " | root signature 1.1: " + Show(g.root11) +
                 " | enhanced barriers: " + Show(g.barriers) + " | GPU upload heap: " + Show(g.upload_heap) +
                     " | CPU-visible video memory: " + (g.cpu_visible.HasValue ? (g.cpu_visible.Value >> 20) + " MiB (Resizable BAR " + (g.Rebar == true ? "on" : "off") + ")" : "unknown") +
                 " | UMA: " + Show(g.uma) + " | wave lanes: " + g.wave_min + "-" + g.wave_max);
+            if (g.SurfacesMissing) s.AppendLine("Known on this card: wire fences, foliage and some surfaces are missing (no barycentrics)");
         }
         foreach (var monitor in Screen.AllScreens)
             s.AppendLine("Monitor: " + monitor.Bounds.Width + "x" + monitor.Bounds.Height + (monitor.Primary ? " (primary)" : ""));

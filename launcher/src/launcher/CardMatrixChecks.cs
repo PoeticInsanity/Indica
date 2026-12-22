@@ -52,6 +52,7 @@ internal static class CardMatrixChecks {
         bool runs = card.Starts && card.Is("mesh");
         Same(g.Compatible,runs,card.Word + ": accepted");
         Same(g.PreferredCandidate,runs,card.Word + ": a card to choose");
+        Same(g.SurfacesMissing,!Gpu.BarycentricsEmulated && (card.Word == "a380" || card.Word == "a750"),card.Word + ": surfaces missing");
         Same(g.Rebar,null,card.Word + ": the memory the processor reaches is not in the table");
         if (g.uma != true) Same(PcReadiness.GpuSupport(g),g.upload_heap == true ? PcReadiness.Possible.Yes : PcReadiness.Possible.No,card.Word + ": Resizable BAR on this card");
         if (!card.Starts) { Need(card.Refusal != null,card.Word + ": refused without a word"); return; }
@@ -101,9 +102,9 @@ internal static class CardMatrixChecks {
         if (g.barriers == false) lacks.Add(l.T("os_enhanced_barriers"));
         if (g.mesh == false) lacks.Add(l.T("meshShaders"));
         var gpu = rows["gpu"];
-        Same(gpu.State,g.Compatible ? CheckState.Ok : CheckState.Fail,at + ": the card's row");
+        Same(gpu.State,!g.Compatible ? CheckState.Fail : g.SurfacesMissing ? CheckState.Warn : CheckState.Ok,at + ": the card's row");
         Same(gpu.Value,g.Compatible ? l.T("gpuFeatures") : g.name,at + ": the card's name");
-        Same(gpu.Advice,g.Compatible ? null : l.T("missingHardware",String.Join(", ",lacks)) + " " + (card.Starts ? "" : l.T("adviceNoDriver") + " ") + l.T("adviceGpu"),at + ": the card's advice");
+        Same(gpu.Advice,g.SurfacesMissing ? l.T("adviceSurfacesMissing") : g.Compatible ? null : l.T("missingHardware",String.Join(", ",lacks)) + " " + (card.Starts ? "" : l.T("adviceNoDriver") + " ") + l.T("adviceGpu"),at + ": the card's advice");
         if (!card.Starts) Same(StopWords.Why(l,card.Refusal),l.T("stopCardLacks","D3D12 enhanced barriers"),at + ": the engine's refusal in the launcher's words");
 
         bool small = Hardware.GiB(g.vram) < Requirements.RecommendedVramGiB, shares = g.uma == true;

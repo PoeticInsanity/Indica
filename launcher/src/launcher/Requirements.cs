@@ -142,6 +142,10 @@ internal static class Requirements {
             else if (h.Multiple && h.OneDiscrete) card = Row(list,"gpu","\uE7F4",l.T("checkGpu"),value,CheckState.Ok,l.T("gpuEngineUses",value));
             else if (h.Multiple) { card = Row(list,"gpu","\uE7F4",l.T("checkGpu"),value,CheckState.Ok,l.T("gpuEnginePicks",value)); card.Copy = engine; }
             else card = Row(list,"gpu","\uE7F4",l.T("checkGpu"),l.T("gpuFeatures"),CheckState.Ok);
+            if (g.SurfacesMissing && card.State == CheckState.Ok) {
+                card.State = CheckState.Warn;
+                card.Advice = ((card.Advice ?? "") + " " + l.T("adviceSurfacesMissing")).Trim();
+            }
             if (h.Multiple && Product.Enabled("COROQ_DEDICATED_GPU")
                 && (g.uma != false || !g.fl12 || (h.OneDiscrete && GpuPreference.Dedicated(h) == null))) {
                 if (card.State == CheckState.Ok) {

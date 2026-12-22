@@ -1,122 +1,122 @@
 [
   {
     "card": "gtx1060",
-    "gpu": {"name": "NVIDIA GeForce GTX 1060 6GB", "vendor": 4318, "device": 7171, "vram": 6321864704, "budget": 5516558336, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": false, "bindless": true, "root11": true, "barriers": true, "upload_heap": false, "dxr": 10, "wave_min": 32, "wave_max": 32},
+    "gpu": {"name": "NVIDIA GeForce GTX 1060 6GB", "vendor": 4318, "device": 7171, "vram": 6321864704, "budget": 5516558336, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": false, "barycentrics": false, "bindless": true, "root11": true, "barriers": true, "upload_heap": false, "dxr": 10, "wave_min": 32, "wave_max": 32},
     "engine": {"starts": true, "refusal": null, "tier": "nvidia", "memory_mb": 6029, "held_mb": 6029, "dxr": "1.0", "rays": false, "mesh": false, "upscaler": "fsr", "latency": "reflex"}
   },
   {
     "card": "gtx1080ti",
-    "gpu": {"name": "NVIDIA GeForce GTX 1080 Ti", "vendor": 4318, "device": 6918, "vram": 11645485056, "budget": 10840178688, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": false, "bindless": true, "root11": true, "barriers": true, "upload_heap": false, "dxr": 10, "wave_min": 32, "wave_max": 32},
+    "gpu": {"name": "NVIDIA GeForce GTX 1080 Ti", "vendor": 4318, "device": 6918, "vram": 11645485056, "budget": 10840178688, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": false, "barycentrics": false, "bindless": true, "root11": true, "barriers": true, "upload_heap": false, "dxr": 10, "wave_min": 32, "wave_max": 32},
     "engine": {"starts": true, "refusal": null, "tier": "nvidia", "memory_mb": 11106, "held_mb": 11106, "dxr": "1.0", "rays": false, "mesh": false, "upscaler": "fsr", "latency": "reflex"}
   },
   {
     "card": "gtx1650",
-    "gpu": {"name": "NVIDIA GeForce GTX 1650", "vendor": 4318, "device": 8066, "vram": 4157603840, "budget": 3533701120, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": true, "bindless": true, "root11": true, "barriers": true, "upload_heap": false, "dxr": 0, "wave_min": 32, "wave_max": 32},
+    "gpu": {"name": "NVIDIA GeForce GTX 1650", "vendor": 4318, "device": 8066, "vram": 4157603840, "budget": 3533701120, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": true, "barycentrics": true, "bindless": true, "root11": true, "barriers": true, "upload_heap": false, "dxr": 0, "wave_min": 32, "wave_max": 32},
     "engine": {"starts": true, "refusal": null, "tier": "nvidia", "memory_mb": 3965, "held_mb": 3965, "dxr": "none", "rays": false, "mesh": true, "upscaler": "fsr", "latency": "reflex"}
   },
   {
     "card": "gtx1660",
-    "gpu": {"name": "NVIDIA GeForce GTX 1660", "vendor": 4318, "device": 8580, "vram": 6255804416, "budget": 5450498048, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": true, "bindless": true, "root11": true, "barriers": true, "upload_heap": false, "dxr": 10, "wave_min": 32, "wave_max": 32},
+    "gpu": {"name": "NVIDIA GeForce GTX 1660", "vendor": 4318, "device": 8580, "vram": 6255804416, "budget": 5450498048, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": true, "barycentrics": true, "bindless": true, "root11": true, "barriers": true, "upload_heap": false, "dxr": 10, "wave_min": 32, "wave_max": 32},
     "engine": {"starts": true, "refusal": null, "tier": "nvidia", "memory_mb": 5966, "held_mb": 5966, "dxr": "1.0", "rays": false, "mesh": true, "upscaler": "fsr", "latency": "reflex"}
   },
   {
     "card": "rtx2060",
-    "gpu": {"name": "NVIDIA GeForce RTX 2060", "vendor": 4318, "device": 7944, "vram": 6244270080, "budget": 5438963712, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": true, "bindless": true, "root11": true, "barriers": true, "upload_heap": false, "dxr": 12, "wave_min": 32, "wave_max": 32},
+    "gpu": {"name": "NVIDIA GeForce RTX 2060", "vendor": 4318, "device": 7944, "vram": 6244270080, "budget": 5438963712, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": true, "barycentrics": true, "bindless": true, "root11": true, "barriers": true, "upload_heap": false, "dxr": 12, "wave_min": 32, "wave_max": 32},
     "engine": {"starts": true, "refusal": null, "tier": "rtx20", "memory_mb": 5955, "held_mb": 5955, "dxr": "1.2", "rays": true, "mesh": true, "upscaler": "dlss", "latency": "reflex"}
   },
   {
     "card": "rtx3050",
-    "gpu": {"name": "NVIDIA GeForce RTX 3050 6GB", "vendor": 4318, "device": 9604, "vram": 6244270080, "budget": 5438963712, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": true, "bindless": true, "root11": true, "barriers": true, "upload_heap": true, "dxr": 12, "wave_min": 32, "wave_max": 32},
+    "gpu": {"name": "NVIDIA GeForce RTX 3050 6GB", "vendor": 4318, "device": 9604, "vram": 6244270080, "budget": 5438963712, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": true, "barycentrics": true, "bindless": true, "root11": true, "barriers": true, "upload_heap": true, "dxr": 12, "wave_min": 32, "wave_max": 32},
     "engine": {"starts": true, "refusal": null, "tier": "rtx30", "memory_mb": 5955, "held_mb": 5955, "dxr": "1.2", "rays": true, "mesh": true, "upscaler": "dlss", "latency": "reflex"}
   },
   {
     "card": "rtx3070",
-    "gpu": {"name": "NVIDIA GeForce RTX 3070", "vendor": 4318, "device": 9348, "vram": 8406433792, "budget": 7601127424, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": true, "bindless": true, "root11": true, "barriers": true, "upload_heap": true, "dxr": 12, "wave_min": 32, "wave_max": 32},
+    "gpu": {"name": "NVIDIA GeForce RTX 3070", "vendor": 4318, "device": 9348, "vram": 8406433792, "budget": 7601127424, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": true, "barycentrics": true, "bindless": true, "root11": true, "barriers": true, "upload_heap": true, "dxr": 12, "wave_min": 32, "wave_max": 32},
     "engine": {"starts": true, "refusal": null, "tier": "rtx30", "memory_mb": 8017, "held_mb": 8017, "dxr": "1.2", "rays": true, "mesh": true, "upscaler": "dlss", "latency": "reflex"}
   },
   {
     "card": "rtx4060",
-    "gpu": {"name": "NVIDIA GeForce RTX 4060", "vendor": 4318, "device": 10370, "vram": 8343519232, "budget": 7538212864, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": true, "bindless": true, "root11": true, "barriers": true, "upload_heap": true, "dxr": 12, "wave_min": 32, "wave_max": 32},
+    "gpu": {"name": "NVIDIA GeForce RTX 4060", "vendor": 4318, "device": 10370, "vram": 8343519232, "budget": 7538212864, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": true, "barycentrics": true, "bindless": true, "root11": true, "barriers": true, "upload_heap": true, "dxr": 12, "wave_min": 32, "wave_max": 32},
     "engine": {"starts": true, "refusal": null, "tier": "rtx40", "memory_mb": 7957, "held_mb": 7957, "dxr": "1.2", "rays": true, "mesh": true, "upscaler": "dlss", "latency": "reflex"}
   },
   {
     "card": "rtx4090",
-    "gpu": {"name": "NVIDIA GeForce RTX 4090", "vendor": 4318, "device": 9860, "vram": 25310527488, "budget": 24505221120, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": true, "bindless": true, "root11": true, "barriers": true, "upload_heap": true, "dxr": 12, "wave_min": 32, "wave_max": 32},
+    "gpu": {"name": "NVIDIA GeForce RTX 4090", "vendor": 4318, "device": 9860, "vram": 25310527488, "budget": 24505221120, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": true, "barycentrics": true, "bindless": true, "root11": true, "barriers": true, "upload_heap": true, "dxr": 12, "wave_min": 32, "wave_max": 32},
     "engine": {"starts": true, "refusal": null, "tier": "rtx40", "memory_mb": 24138, "held_mb": 24138, "dxr": "1.2", "rays": true, "mesh": true, "upscaler": "dlss", "latency": "reflex"}
   },
   {
     "card": "rtx5060",
-    "gpu": {"name": "NVIDIA GeForce RTX 5060", "vendor": 4318, "device": 11525, "vram": 8343519232, "budget": 7538212864, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": true, "bindless": true, "root11": true, "barriers": true, "upload_heap": true, "dxr": 12, "wave_min": 32, "wave_max": 32},
+    "gpu": {"name": "NVIDIA GeForce RTX 5060", "vendor": 4318, "device": 11525, "vram": 8343519232, "budget": 7538212864, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": true, "barycentrics": true, "bindless": true, "root11": true, "barriers": true, "upload_heap": true, "dxr": 12, "wave_min": 32, "wave_max": 32},
     "engine": {"starts": true, "refusal": null, "tier": "rtx50", "memory_mb": 7957, "held_mb": 7957, "dxr": "1.2", "rays": true, "mesh": true, "upscaler": "dlss", "latency": "reflex"}
   },
   {
     "card": "rtx5080",
-    "gpu": {"name": "NVIDIA GeForce RTX 5080", "vendor": 4318, "device": 11266, "vram": 16753098752, "budget": 15947792384, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": true, "bindless": true, "root11": true, "barriers": true, "upload_heap": true, "dxr": 12, "wave_min": 32, "wave_max": 32},
+    "gpu": {"name": "NVIDIA GeForce RTX 5080", "vendor": 4318, "device": 11266, "vram": 16753098752, "budget": 15947792384, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": true, "barycentrics": true, "bindless": true, "root11": true, "barriers": true, "upload_heap": true, "dxr": 12, "wave_min": 32, "wave_max": 32},
     "engine": {"starts": true, "refusal": null, "tier": "rtx50", "memory_mb": 15977, "held_mb": 15977, "dxr": "1.2", "rays": true, "mesh": true, "upscaler": "dlss", "latency": "reflex"}
   },
   {
     "card": "rx580",
-    "gpu": {"name": "Radeon RX 580 Series", "vendor": 4098, "device": 26591, "vram": 8530165760, "budget": 7724859392, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": false, "bindless": true, "root11": true, "barriers": false, "upload_heap": false, "dxr": 0, "wave_min": 64, "wave_max": 64},
+    "gpu": {"name": "Radeon RX 580 Series", "vendor": 4098, "device": 26591, "vram": 8530165760, "budget": 7724859392, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": false, "barycentrics": false, "bindless": true, "root11": true, "barriers": false, "upload_heap": false, "dxr": 0, "wave_min": 64, "wave_max": 64},
     "engine": {"starts": false, "refusal": "This graphics card has no D3D12 enhanced barriers, which the engine requires, and no driver adds them. A newer graphics card is needed."}
   },
   {
     "card": "rx5700xt",
-    "gpu": {"name": "AMD Radeon RX 5700 XT", "vendor": 4098, "device": 29471, "vram": 8545894400, "budget": 7740588032, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": false, "bindless": true, "root11": true, "barriers": true, "upload_heap": true, "dxr": 0, "wave_min": 32, "wave_max": 64},
+    "gpu": {"name": "AMD Radeon RX 5700 XT", "vendor": 4098, "device": 29471, "vram": 8545894400, "budget": 7740588032, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": false, "barycentrics": false, "bindless": true, "root11": true, "barriers": true, "upload_heap": true, "dxr": 0, "wave_min": 32, "wave_max": 64},
     "engine": {"starts": true, "refusal": null, "tier": "amd", "memory_mb": 8150, "held_mb": 8150, "dxr": "none", "rays": false, "mesh": false, "upscaler": "fsr", "latency": "anti_lag"}
   },
   {
     "card": "rx6600",
-    "gpu": {"name": "AMD Radeon RX 6600", "vendor": 4098, "device": 29695, "vram": 8541700096, "budget": 7736393728, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": true, "bindless": true, "root11": true, "barriers": true, "upload_heap": true, "dxr": 11, "wave_min": 32, "wave_max": 64},
+    "gpu": {"name": "AMD Radeon RX 6600", "vendor": 4098, "device": 29695, "vram": 8541700096, "budget": 7736393728, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": true, "barycentrics": true, "bindless": true, "root11": true, "barriers": true, "upload_heap": true, "dxr": 11, "wave_min": 32, "wave_max": 64},
     "engine": {"starts": true, "refusal": null, "tier": "amd", "memory_mb": 8146, "held_mb": 8146, "dxr": "1.1", "rays": true, "mesh": true, "upscaler": "fsr", "latency": "anti_lag"}
   },
   {
     "card": "rx6700xt",
-    "gpu": {"name": "AMD Radeon RX 6700 XT", "vendor": 4098, "device": 29663, "vram": 12836667392, "budget": 12031361024, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": true, "bindless": true, "root11": true, "barriers": true, "upload_heap": true, "dxr": 11, "wave_min": 32, "wave_max": 64},
+    "gpu": {"name": "AMD Radeon RX 6700 XT", "vendor": 4098, "device": 29663, "vram": 12836667392, "budget": 12031361024, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": true, "barycentrics": true, "bindless": true, "root11": true, "barriers": true, "upload_heap": true, "dxr": 11, "wave_min": 32, "wave_max": 64},
     "engine": {"starts": true, "refusal": null, "tier": "amd", "memory_mb": 12242, "held_mb": 12242, "dxr": "1.1", "rays": true, "mesh": true, "upscaler": "fsr", "latency": "anti_lag"}
   },
   {
     "card": "rx7600",
-    "gpu": {"name": "AMD Radeon RX 7600", "vendor": 4098, "device": 29824, "vram": 8528068608, "budget": 7722762240, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": true, "bindless": true, "root11": true, "barriers": true, "upload_heap": true, "dxr": 11, "wave_min": 32, "wave_max": 64},
+    "gpu": {"name": "AMD Radeon RX 7600", "vendor": 4098, "device": 29824, "vram": 8528068608, "budget": 7722762240, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": true, "barycentrics": true, "bindless": true, "root11": true, "barriers": true, "upload_heap": true, "dxr": 11, "wave_min": 32, "wave_max": 64},
     "engine": {"starts": true, "refusal": null, "tier": "amd", "memory_mb": 8133, "held_mb": 8133, "dxr": "1.1", "rays": true, "mesh": true, "upscaler": "fsr", "latency": "anti_lag"}
   },
   {
     "card": "rx7900xtx",
-    "gpu": {"name": "AMD Radeon RX 7900 XTX", "vendor": 4098, "device": 29772, "vram": 25681723392, "budget": 24876417024, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": true, "bindless": true, "root11": true, "barriers": true, "upload_heap": true, "dxr": 11, "wave_min": 32, "wave_max": 64},
+    "gpu": {"name": "AMD Radeon RX 7900 XTX", "vendor": 4098, "device": 29772, "vram": 25681723392, "budget": 24876417024, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": true, "barycentrics": true, "bindless": true, "root11": true, "barriers": true, "upload_heap": true, "dxr": 11, "wave_min": 32, "wave_max": 64},
     "engine": {"starts": true, "refusal": null, "tier": "amd", "memory_mb": 24492, "held_mb": 24492, "dxr": "1.1", "rays": true, "mesh": true, "upscaler": "fsr", "latency": "anti_lag"}
   },
   {
     "card": "rx9060xt",
-    "gpu": {"name": "AMD Radeon RX 9060 XT", "vendor": 4098, "device": 30096, "vram": 16977494016, "budget": 16167993344, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": true, "bindless": true, "root11": true, "barriers": true, "upload_heap": true, "dxr": 11, "wave_min": 32, "wave_max": 64},
+    "gpu": {"name": "AMD Radeon RX 9060 XT", "vendor": 4098, "device": 30096, "vram": 16977494016, "budget": 16167993344, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": true, "barycentrics": true, "bindless": true, "root11": true, "barriers": true, "upload_heap": true, "dxr": 11, "wave_min": 32, "wave_max": 64},
     "engine": {"starts": true, "refusal": null, "tier": "amd", "memory_mb": 16191, "held_mb": 16191, "dxr": "1.1", "rays": true, "mesh": true, "upscaler": "fsr", "latency": "anti_lag"}
   },
   {
     "card": "rx9070xt",
-    "gpu": {"name": "AMD Radeon RX 9070 XT", "vendor": 4098, "device": 30032, "vram": 16977494016, "budget": 16167993344, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": true, "bindless": true, "root11": true, "barriers": true, "upload_heap": true, "dxr": 11, "wave_min": 32, "wave_max": 64},
+    "gpu": {"name": "AMD Radeon RX 9070 XT", "vendor": 4098, "device": 30032, "vram": 16977494016, "budget": 16167993344, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": true, "barycentrics": true, "bindless": true, "root11": true, "barriers": true, "upload_heap": true, "dxr": 11, "wave_min": 32, "wave_max": 64},
     "engine": {"starts": true, "refusal": null, "tier": "amd", "memory_mb": 16191, "held_mb": 16191, "dxr": "1.1", "rays": true, "mesh": true, "upscaler": "fsr", "latency": "anti_lag"}
   },
   {
     "card": "a380",
-    "gpu": {"name": "Intel(R) Arc(TM) A380 Graphics", "vendor": 32902, "device": 22181, "vram": 6268387328, "budget": 5463080960, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": true, "bindless": true, "root11": true, "barriers": true, "upload_heap": true, "dxr": 11, "wave_min": 8, "wave_max": 32},
+    "gpu": {"name": "Intel(R) Arc(TM) A380 Graphics", "vendor": 32902, "device": 22181, "vram": 6268387328, "budget": 5463080960, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": true, "barycentrics": false, "bindless": true, "root11": true, "barriers": true, "upload_heap": true, "dxr": 11, "wave_min": 8, "wave_max": 32},
     "engine": {"starts": true, "refusal": null, "tier": "intel", "memory_mb": 5978, "held_mb": 5978, "dxr": "1.1", "rays": true, "mesh": true, "upscaler": "xess", "latency": "xell"}
   },
   {
     "card": "a750",
-    "gpu": {"name": "Intel(R) Arc(TM) A750 Graphics", "vendor": 32902, "device": 22177, "vram": 8522825728, "budget": 7717519360, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": true, "bindless": true, "root11": true, "barriers": true, "upload_heap": true, "dxr": 11, "wave_min": 8, "wave_max": 32},
+    "gpu": {"name": "Intel(R) Arc(TM) A750 Graphics", "vendor": 32902, "device": 22177, "vram": 8522825728, "budget": 7717519360, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": true, "barycentrics": false, "bindless": true, "root11": true, "barriers": true, "upload_heap": true, "dxr": 11, "wave_min": 8, "wave_max": 32},
     "engine": {"starts": true, "refusal": null, "tier": "intel", "memory_mb": 8128, "held_mb": 8128, "dxr": "1.1", "rays": true, "mesh": true, "upscaler": "xess", "latency": "xell"}
   },
   {
     "card": "b580",
-    "gpu": {"name": "Intel(R) Arc(TM) B580 Graphics", "vendor": 32902, "device": 57867, "vram": 12706643968, "budget": 11900289024, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": true, "bindless": true, "root11": true, "barriers": true, "upload_heap": true, "dxr": 11, "wave_min": 16, "wave_max": 32},
+    "gpu": {"name": "Intel(R) Arc(TM) B580 Graphics", "vendor": 32902, "device": 57867, "vram": 12706643968, "budget": 11900289024, "probed": true, "fl12": true, "uma": false, "sm66": true, "mesh": true, "barycentrics": true, "bindless": true, "root11": true, "barriers": true, "upload_heap": true, "dxr": 11, "wave_min": 16, "wave_max": 32},
     "engine": {"starts": true, "refusal": null, "tier": "intel", "memory_mb": 12118, "held_mb": 12118, "dxr": "1.1", "rays": true, "mesh": true, "upscaler": "xess", "latency": "xell"}
   },
   {
     "card": "780m",
-    "gpu": {"name": "AMD Radeon 780M Graphics", "vendor": 4098, "device": 6400, "vram": 441450496, "budget": 7950303232, "probed": true, "fl12": true, "uma": true, "sm66": true, "mesh": true, "bindless": true, "root11": true, "barriers": true, "upload_heap": true, "dxr": 11, "wave_min": 32, "wave_max": 64},
+    "gpu": {"name": "AMD Radeon 780M Graphics", "vendor": 4098, "device": 6400, "vram": 441450496, "budget": 7950303232, "probed": true, "fl12": true, "uma": true, "sm66": true, "mesh": true, "barycentrics": true, "bindless": true, "root11": true, "barriers": true, "upload_heap": true, "dxr": 11, "wave_min": 32, "wave_max": 64},
     "engine": {"starts": true, "refusal": null, "tier": "amd", "memory_mb": 421, "held_mb": 8250, "dxr": "1.1", "rays": true, "mesh": true, "upscaler": "fsr", "latency": "anti_lag"}
   },
   {
     "card": "140v",
-    "gpu": {"name": "Intel(R) Arc(TM) 140V GPU (16GB)", "vendor": 32902, "device": 25760, "vram": 134217728, "budget": 18435014656, "probed": true, "fl12": true, "uma": true, "sm66": true, "mesh": true, "bindless": true, "root11": true, "barriers": true, "upload_heap": true, "dxr": 11, "wave_min": 16, "wave_max": 32},
+    "gpu": {"name": "Intel(R) Arc(TM) 140V GPU (16GB)", "vendor": 32902, "device": 25760, "vram": 134217728, "budget": 18435014656, "probed": true, "fl12": true, "uma": true, "sm66": true, "mesh": true, "barycentrics": true, "bindless": true, "root11": true, "barriers": true, "upload_heap": true, "dxr": 11, "wave_min": 16, "wave_max": 32},
     "engine": {"starts": true, "refusal": null, "tier": "intel", "memory_mb": 128, "held_mb": 18477, "dxr": "1.1", "rays": true, "mesh": true, "upscaler": "xess", "latency": "xell"}
   }
 ]

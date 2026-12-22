@@ -446,6 +446,7 @@
   "rebarOff": "Off",
   "adviceGpu": "Coroq needs a Direct3D 12 GPU with Shader Model 6.6 and mesh shaders, such as NVIDIA GeForce RTX 20 series, AMD Radeon RX 6000 series, Intel Arc or newer.",
   "adviceNoDriver": "No driver adds these functions to this card.",
+  "adviceSurfacesMissing": "On this card, wire fences, foliage and some surfaces are still missing.",
   "adviceDriverOld": "This driver dates from {0}. Install the latest driver from your GPU maker for the best compatibility.",
   "adviceMfgDriver": "DLSS ×3/×4 on RTX 50 requires NVIDIA driver {0} or later. Update it in the NVIDIA app or on the website.",
   "adviceDriverUnknown": "Could not read this from the driver. Update the graphics driver, then open Coroq again.",

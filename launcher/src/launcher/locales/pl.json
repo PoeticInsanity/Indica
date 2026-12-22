@@ -446,6 +446,7 @@
   "rebarOff": "Wył.",
   "adviceGpu": "Coroq wymaga karty z Direct3D 12, Shader Model 6.6 i shaderami siatki, np. NVIDIA GeForce RTX 20, AMD Radeon RX 6000, Intel Arc lub nowszej.",
   "adviceNoDriver": "Żaden sterownik nie doda tych funkcji do tej karty.",
+  "adviceSurfacesMissing": "Na tej karcie wciąż brakuje siatek ogrodzeniowych, listowia i części powierzchni.",
   "adviceDriverOld": "Data sterownika: {0}. Dla najlepszej zgodności zainstaluj najnowszy sterownik producenta karty.",
   "adviceMfgDriver": "DLSS ×3/×4 na kartach RTX 50 wymaga sterownika NVIDIA {0} lub nowszego. Zaktualizuj go w aplikacji NVIDIA lub na stronie.",
   "adviceDriverUnknown": "Sterownik nie podał tych danych. Zaktualizuj go i ponownie otwórz Coroq.",

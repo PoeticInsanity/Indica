@@ -446,6 +446,7 @@
   "rebarOff": "关",
   "adviceGpu": "Coroq 需要支持 Direct3D 12、Shader Model 6.6 和网格着色器的显卡，如 NVIDIA GeForce RTX 20 系列、AMD Radeon RX 6000 系列、Intel Arc 或更新型号。",
   "adviceNoDriver": "任何驱动都无法为这块显卡添加这些功能。",
+  "adviceSurfacesMissing": "在此显卡上，铁丝网、枝叶和部分表面仍然缺失。",
   "adviceDriverOld": "驱动日期为 {0}。建议安装显卡厂商提供的最新驱动以提高兼容性。",
   "adviceMfgDriver": "RTX 50 系列的 DLSS ×3/×4 需要 NVIDIA {0} 或更高版本的驱动程序。请通过 NVIDIA 应用或官网更新。",
   "adviceDriverUnknown": "无法从驱动读取此信息。请更新显卡驱动后重新打开 Coroq。",

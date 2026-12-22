@@ -48,6 +48,7 @@ fn probed(sheet: &Sheet) -> String {
         ("uma", offer.shared_memory.to_string()),
         ("sm66", (offer.shader_model >= 0x66).to_string()),
         ("mesh", has(Feature::Mesh)),
+        ("barycentrics", has(Feature::Barycentrics)),
         ("bindless", true.to_string()),
         ("root11", true.to_string()),
         ("barriers", has(Feature::Barriers)),
