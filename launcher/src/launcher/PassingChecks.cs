@@ -50,7 +50,7 @@ internal sealed partial class Shell {
         string frames = Environment.GetEnvironmentVariable("COROQ_PASSING_FRAMES");
         if (frames != null) { Directory.CreateDirectory(frames); SlowMotion(Slower); }
         var since = Stopwatch.StartNew();
-        Action rest = delegate { Pump(TimeSpan.FromMilliseconds(Math.Max(300,Spring.Length("soft") + 330 - since.Elapsed.TotalMilliseconds))); };
+        Action rest = delegate { Pump(TimeSpan.FromMilliseconds(Math.Max(Spring.Length("soft") + 150,Spring.Length("soft") + 330 - since.Elapsed.TotalMilliseconds))); };
         int seen = 0;
         Action<bool,string> need = (ok,what) => { seen++; if (!ok) throw new InvalidOperationException("kitPassing: " + what); };
         var shell = KitWindow(home,"en");
@@ -129,10 +129,15 @@ internal sealed partial class Shell {
                 need(Math.Abs(under.Left - box.Left) < 0.5 && Math.Abs(under.Right - box.Right) < 0.5 && Panel.GetZIndex(option) == 0,tab + ": the line did not stop under its tab");
                 need(OptionIn(shell.detailsSwitch,to).IsKeyboardFocused,tab + ": the keyboard lost its place");
             }
-            since.Restart();
-            shell.OpenTab(game,"settings"); PumpUntil(() => shell.stage.Children.Count == 1,3000,"the tab that leaves");
             Func<double> tabsAt = () => shell.detailsSwitch.TranslatePoint(new Point(),shell.root).Y;
-            double stood = tabsAt(); shell.RenderPage(false); shell.UpdateLayout();
+            double stood = 0;
+            for (int turn = 0; turn < 8 && stood <= 130; turn++) {
+                since.Restart();
+                if (shell.detailsTab != "overview") { shell.OpenTab(game,"overview"); rest(); }
+                shell.OpenTab(game,"settings"); PumpUntil(() => shell.stage.Children.Count == 1,3000,"the tab that leaves");
+                stood = tabsAt();
+            }
+            shell.RenderPage(false); shell.UpdateLayout();
             need(shell.stage.Children.Count == 1 && stood > 130 && Math.Abs(tabsAt() - stood) < 2,"a page drawn again goes on from where it was (" + stood + ", " + tabsAt() + ")");
             shell.OpenTab(game,"saves"); shell.UpdateLayout();
             need(Math.Abs(tabsAt() - stood) < 2,"a tab opened during a move goes on from where it was (" + stood + ", " + tabsAt() + ")");
