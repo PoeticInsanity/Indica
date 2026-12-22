@@ -302,8 +302,7 @@ internal static class UpdateFeed {
 
     internal static string ChannelFor(string version,bool preview) {
         string word = Shell.ChannelOf(version);
-        if (word == "testers") return "testers";
-        return word == "beta" || preview ? "beta" : "stable";
+        return word == "stable" && preview ? "beta" : word;
     }
     internal static bool Accepts(string channel,string release) {
         if (release == null) return false;

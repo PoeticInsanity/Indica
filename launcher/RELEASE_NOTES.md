@@ -1,6 +1,6 @@
 # Coroq 1.2.9
 
-Channel: stable · 22 December 2026
+Stable channel · 22 December 2026
 
 ## Changed
 
@@ -25,7 +25,7 @@ Channel: stable · 22 December 2026
 
 # Coroq 1.2.8
 
-Channel: stable · 21 December 2026
+Stable channel · 21 December 2026
 
 ## New
 
@@ -48,7 +48,7 @@ Channel: stable · 21 December 2026
 
 # Coroq 1.2.7
 
-Channel: stable · 20 December 2026
+Stable channel · 20 December 2026
 
 First release of Coroq, a fork of Kelvaroq. Changes are listed against Kelvaroq 0.3.1-test.46. The game runs with fewer stutters and stops, and the picture is cleaner.
 

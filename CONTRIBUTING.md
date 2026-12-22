@@ -208,7 +208,7 @@ The [pull request template](.github/PULL_REQUEST_TEMPLATE.md) repeats it. Before
 
 Coroq follows [Semantic Versioning](https://semver.org/). The version lives in `[workspace.package]` of
 [`engine/Cargo.toml`](engine/Cargo.toml) and in [`launcher/Cargo.toml`](launcher/Cargo.toml); both always carry the
-same number. Pre-releases use `-beta.N` (the *beta* channel) and `-test.N` (the *testers* testers' channel);
+same number. Pre-releases use `-beta.N` (the beta channel) and `-test.N` (the testers' channel);
 releases without a suffix go to the stable channel.
 
 1. **Freeze.** Merge what the release holds; from then on `main` takes only fixes for it.
@@ -262,9 +262,9 @@ window comes back (at most once a minute). Each channel reads these releases:
 
 | Launcher channel | Forge request | Releases taken |
 | --- | --- | --- |
-| stable | `releases/latest` | not marked as pre-release, tag `vX.Y.Z` |
-| beta, or a stable build whose player chose the preview channel | `releases?limit=20` | the above, and pre-releases tagged `vX.Y.Z` |
-| testers | `releases?limit=20` | the above, and pre-releases tagged `vX.Y.Z-test.N` |
+| Stable | `releases/latest` | not marked as pre-release, tag `vX.Y.Z` |
+| Beta, or a stable build whose player chose the preview channel | `releases?limit=20` | the above, and pre-releases tagged `vX.Y.Z` |
+| Testers | `releases?limit=20` | the above, and pre-releases tagged `vX.Y.Z-test.N` |
 
 The highest release above the running version wins; a tag that is not exactly `vX.Y.Z` or `vX.Y.Z-word.N` is
 ignored. From its version alone the launcher builds the two addresses it reads, over HTTPS and with redirects kept on

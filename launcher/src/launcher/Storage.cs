@@ -387,8 +387,7 @@ internal sealed class Preferences {
         if (whilePlaying == null) whilePlaying = "keep";
         if (console == null) console = "series-x";
         goal = GraphicsGoal.Clean(goal);
-        if (channel == null || channel == "stable") channel = "stable";
-        else if (channel == "beta" || channel == "beta") channel = "preview";
+        channel = channel == "preview" || channel == "beta" ? "preview" : "stable";
         if (sort == null) sort = "recent";
         if (library == null) library = new List<GameEntry>();
         mods = Mods.Clean(mods);

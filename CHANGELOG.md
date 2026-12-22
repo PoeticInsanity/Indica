@@ -12,7 +12,7 @@ Nothing yet.
 
 ## [1.2.9] - 2026-12-22
 
-Even frame generation, and fewer lost graphics devices. Stable channel.
+Even frame generation, and fewer lost graphics devices.
 
 ### Changed
 
@@ -62,7 +62,7 @@ Even frame generation, and fewer lost graphics devices. Stable channel.
 
 ## [1.2.8] - 2026-12-21
 
-Zen 4 engine, Frame Warp on every shown picture, and DLSS 5 in the package. Stable channel.
+Zen 4 engine, Frame Warp on every shown picture, and DLSS 5 in the package.
 
 ### Added
 
@@ -108,7 +108,7 @@ Zen 4 engine, Frame Warp on every shown picture, and DLSS 5 in the package. Stab
 
 ## [1.2.7] - 2026-12-21
 
-First release of Coroq, a fork of Kelvaroq. Changes are listed against Kelvaroq 0.3.1-test.46. Stable channel.
+First release of Coroq, a fork of Kelvaroq. Changes are listed against Kelvaroq 0.3.1-test.46.
 
 ### Added
 
@@ -328,8 +328,7 @@ First release of Coroq, a fork of Kelvaroq. Changes are listed against Kelvaroq 
 - **Command line and MCP:** AI agents and the MCP server are allowed by default, for new installs and for those that
   never chose. A player who turned them off stays off, each change still asks first, and `COROQ_MCP=0` closes
   everything.
-- **Command line and MCP:** Channels accept both names: `stable`, `beta`,
-  `testers`. `--version` prints the version and the channel.
+- **Command line and MCP:** `--version` prints the version and the channel.
 - **Benchmark:** The built-in benchmark runs as one module inside the game, and every run starts a new game: there is no
   save to choose. Routes: the main route, and an Atlantic road at night or by day and night; the five-zone route stays
   as a fallback. Expert options sit behind Advanced.

@@ -535,7 +535,7 @@ internal static class UpdateFeedChecks {
     }
     static void Channels() {
         Need(UpdateFeed.ChannelFor("1.2.8",false) == "stable" && UpdateFeed.ChannelFor("1.2.8",true) == "beta" && UpdateFeed.ChannelFor("1.3.0-beta.1",false) == "beta" &&
-            UpdateFeed.ChannelFor("1.3.0-test.2",false) == "testers","stable, beta and testers");
+            UpdateFeed.ChannelFor("1.3.0-test.2",false) == "testers","the channel of a version");
         Need(UpdateFeed.Accepts("stable","stable") && !UpdateFeed.Accepts("stable","beta") && !UpdateFeed.Accepts("stable","testers") &&
             UpdateFeed.Accepts("beta","stable") && UpdateFeed.Accepts("beta","beta") && !UpdateFeed.Accepts("beta","testers") &&
             UpdateFeed.Accepts("testers","stable") && UpdateFeed.Accepts("testers","beta") && UpdateFeed.Accepts("testers","testers") && !UpdateFeed.Accepts("testers",null),"what each channel takes");
