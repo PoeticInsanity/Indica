@@ -716,8 +716,7 @@ struct Lanes {
     busy_primaries: usize,
     primary_workers: usize,
     burst_threshold: Option<usize>,
-    during_simulation: usize,
-    across: bool,
+    limit: DecodeLimit,
     inflating: usize,
     deferred: Option<u64>,
 }
@@ -733,7 +732,8 @@ struct Lane {
     statuses: VecDeque<(u64, Status)>,
     running: BTreeMap<u64, Option<(usize, usize)>>,
     failures: BTreeMap<u64, HRESULT>,
-    limited_frame: Option<u64>,
+    limited: Option<Limited>,
+    held_since: Option<u64>,
     waiting: bool,
 }
 
@@ -769,7 +769,6 @@ fn scheduler() -> Option<&'static WorkerPool> {
                 on = lanes.allow_bypass,
                 "storage: bounded staging bypass (COROQ_STORAGE_BYPASS)"
             );
-            (lanes.during_simulation, lanes.across) = simulation_cap();
             Some(WorkerPool {
                 lanes: Mutex::new(lanes),
                 work: Condvar::new(),
@@ -864,8 +863,10 @@ fn scheduler() -> Option<&'static WorkerPool> {
             }
             spawned
         });
+        let limit = decode_limit(started + extra);
         {
             let mut lanes = scheduler.lock();
+            lanes.limit = limit;
             lanes.primary_workers = started;
             lanes.burst_threshold = if extra > 0 {
                 Some((2 * started).max(4))
@@ -1272,7 +1273,7 @@ fn bcpack_fast() -> bool {
 static WORKERS: AtomicU32 = AtomicU32::new(0);
 static PRIORITY: AtomicI32 = AtomicI32::new(0);
 
-static RUN: [std::sync::atomic::AtomicU64; 6] = [const { std::sync::atomic::AtomicU64::new(0) }; 6];
+static RUN: [std::sync::atomic::AtomicU64; 8] = [const { std::sync::atomic::AtomicU64::new(0) }; 8];
 
 static RUN_LINE_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
@@ -1283,16 +1284,20 @@ fn run_line() {
     if now < last + 30_000 || RUN_LINE_MS.compare_exchange(last, now, Ordering::Relaxed, Ordering::Relaxed).is_err() {
         return;
     }
-    let [runs, bytes, us, longest, waiting, held] = RUN.each_ref().map(|c: &AtomicU64| c.swap(0, Ordering::Relaxed));
+    let [runs, bytes, us, longest, waiting, held, held_us, queued_us] =
+        RUN.each_ref().map(|c: &AtomicU64| c.swap(0, Ordering::Relaxed));
     tracing::info!(
         "storage over the last {} s: workers={} priority={} requests={runs} written_mb={:.1} run_ms_average={:.2} \
-         run_ms_longest={:.1} waiting_most={waiting} held_while_simulating={held}",
+         run_ms_longest={:.1} waiting_most={waiting} queued_ms_longest={:.1} held_while_simulating={held} \
+         held_ms_longest={:.1}",
         (now - last) / 1000,
         WORKERS.load(Ordering::Relaxed),
         if PRIORITY.load(Ordering::Relaxed) == 0 { "normal" } else { "below" },
         bytes as f64 / 1e6,
         if runs == 0 { 0.0 } else { us as f64 / 1e3 / runs as f64 },
         longest as f64 / 1e3,
+        queued_us as f64 / 1e3,
+        held_us as f64 / 1e3,
     );
 }
 
@@ -1330,59 +1335,122 @@ const SIM_CAP: &str = "COROQ_DSTORAGE_SIM_CAP";
 const SIM_BUDGET: &str = "COROQ_DSTORAGE_SIM_BUDGET";
 const SIM_WIDTH_LEAST: usize = 2;
 const SIM_WIDTH_MOST: usize = 8;
+const RAMP_CORES_MOST: usize = 6;
+const RAMP_FROM_MOST: usize = 4;
+const LIMITED_MOST_US: u64 = 50_000;
 
-fn sim_cap_on(value: Option<&str>) -> bool {
-    matches!(value.map(|v| v.trim().to_ascii_lowercase()).as_deref(), Some("1" | "on" | "true" | "yes"))
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DecodeLimit {
+    Off,
+    PerQueue(usize),
+    Across(usize),
+    Ramp(usize),
+}
+
+#[derive(Clone, Copy)]
+struct Limited {
+    frame: u64,
+    at: u64,
+}
+
+impl Limited {
+    fn is_overdue(self, now: u64) -> bool {
+        now.saturating_sub(self.at) >= LIMITED_MOST_US
+    }
+}
+
+impl DecodeLimit {
+    fn of(asked: Option<&str>, budget: Option<usize>, cores: usize, apart: bool, workers: usize) -> DecodeLimit {
+        if let Some(budget) = budget {
+            return DecodeLimit::Across(budget);
+        }
+        if off_by_hand(asked) {
+            return DecodeLimit::Off;
+        }
+        if apart {
+            return DecodeLimit::PerQueue(SIM_WIDTH_MOST);
+        }
+        if cores <= RAMP_CORES_MOST {
+            return DecodeLimit::Ramp((workers / 2).clamp(SIM_WIDTH_LEAST, RAMP_FROM_MOST));
+        }
+        DecodeLimit::PerQueue(cores.div_ceil(2).clamp(SIM_WIDTH_LEAST, SIM_WIDTH_MOST))
+    }
+
+    fn across(self) -> bool {
+        matches!(self, DecodeLimit::Across(_) | DecodeLimit::Ramp(_))
+    }
+
+    fn holds(self, lane: &mut Lane, inflating: usize, frame: u64, now: impl Fn() -> u64) -> bool {
+        let (running, width) = match self {
+            DecodeLimit::Off => return false,
+            DecodeLimit::PerQueue(width) => (lane.running.len(), width),
+            DecodeLimit::Across(width) | DecodeLimit::Ramp(width) => (inflating, width),
+        };
+        let Some(over) = running.checked_sub(width) else {
+            return false;
+        };
+        if matches!(self, DecodeLimit::Across(_)) {
+            return true;
+        }
+        let more = if matches!(self, DecodeLimit::Ramp(_)) { over as u64 } else { 0 };
+        let first = *lane.limited.get_or_insert_with(|| Limited { frame, at: now() });
+        frame.wrapping_sub(first.frame) <= more && !first.is_overdue(now())
+    }
 }
 
 fn sim_budget_of(value: Option<&str>) -> Option<usize> {
     value?.trim().parse::<usize>().ok().filter(|n| (1..=SIM_WIDTH_MOST).contains(n))
 }
 
-fn simulation_width(physical_cores: usize, apart: bool) -> usize {
-    if apart {
-        return SIM_WIDTH_MOST;
-    }
-    physical_cores.div_ceil(2).clamp(SIM_WIDTH_LEAST, SIM_WIDTH_MOST)
-}
-
-fn simulation_cap() -> (usize, bool) {
-    let budget = sim_budget_of(std::env::var(SIM_BUDGET).ok().as_deref());
-    let on = budget.is_some() || sim_cap_on(std::env::var(SIM_CAP).ok().as_deref());
-    if !on {
-        tracing::info!(
-            "storage: compressed reads are not held back while the title simulates a frame ({SIM_CAP}=1: at most \
-             half the physical cores' worth of them per queue for the burst's first simulated frame; \
-             {SIM_BUDGET}=N: N across the queues)"
-        );
-        return (0, false);
-    }
+fn decode_limit(workers: usize) -> DecodeLimit {
     let apart = coroq_gpu::platform::processors::efficient_for(coroq_gpu::platform::processors::Worker::Storage).is_some();
     let cores = crate::modules::system::placement::process_cores()
+        .filter(|&cores| cores > 0)
         .unwrap_or_else(|| coroq_gpu::platform::processors::usable().div_ceil(2));
-    let width = budget.unwrap_or_else(|| simulation_width(cores, apart));
-    let across = budget.is_some();
-    tracing::info!(
-        width,
-        across,
+    let limit = DecodeLimit::of(
+        std::env::var(SIM_CAP).ok().as_deref(),
+        sim_budget_of(std::env::var(SIM_BUDGET).ok().as_deref()),
         cores,
         apart,
-        "storage: while the title simulates a frame, at most {width} compressed reads run at once {}; a queue the \
-         title waits on goes past the limit and first ({SIM_CAP}, {SIM_BUDGET})",
-        if across {
-            "across every queue, for the whole burst"
-        } else {
-            "in each queue, for the burst's first simulated frame"
-        }
+        workers,
     );
-    (width, across)
+    let rule = match limit {
+        DecodeLimit::Off => "compressed reads are not held back".to_owned(),
+        DecodeLimit::PerQueue(width) => {
+            format!("at most {width} compressed reads run at once in each queue, for the burst's first simulated frame")
+        }
+        DecodeLimit::Across(width) => format!("at most {width} compressed reads run at once across the queues"),
+        DecodeLimit::Ramp(from) => format!(
+            "at most {from} compressed reads run at once across the queues, one more for each frame a burst has waited"
+        ),
+    };
+    tracing::info!(
+        cores,
+        apart,
+        workers,
+        "storage: while the title simulates a frame, {rule}; a queue the title waits on goes past the limit, and a burst \
+         is held back {} ms at most ({SIM_CAP}: on unless 0; {SIM_BUDGET}=N: N across the queues)",
+        LIMITED_MOST_US / 1000
+    );
+    limit
 }
 
 fn simulated_frame(lanes: &Lanes) -> Option<u64> {
-    if lanes.during_simulation == 0 {
+    if lanes.limit == DecodeLimit::Off {
         return None;
     }
     coroq_gpu::presentation::reflex::simulation_tick()
+}
+
+static HOLDING: AtomicBool = AtomicBool::new(false);
+
+pub fn simulation_ended() {
+    if HOLDING.load(Ordering::Relaxed)
+        && HOLDING.swap(false, Ordering::Relaxed)
+        && let Some(scheduler) = scheduler()
+    {
+        scheduler.work.notify_one();
+    }
 }
 
 fn work(scheduler: &'static WorkerPool, pace: Pace) {
@@ -1403,6 +1471,9 @@ fn work(scheduler: &'static WorkerPool, pace: Pace) {
             continue;
         }
         let frame = simulated_frame(&lanes);
+        if lanes.resume(frame, poll_clock_us) {
+            scheduler.wake_all();
+        }
         let Some(job) = lanes.start_as(burst, frame) else {
             if current != pace.base && !refused {
                 drop(lanes);
@@ -1455,9 +1526,7 @@ fn work(scheduler: &'static WorkerPool, pace: Pace) {
         }
         lanes = scheduler.lock();
         lanes.finish_as(job.burst, job.lane, job.seq, staging, job.compressed, result);
-        let frame = simulated_frame(&lanes);
-        let resumed = lanes.resume(frame);
-        if std::mem::take(&mut lanes.starved) || resumed {
+        if std::mem::take(&mut lanes.starved) {
             scheduler.wake_all();
         }
         scheduler.finished.notify_all();
@@ -1484,8 +1553,7 @@ impl Lanes {
             busy_primaries: 0,
             primary_workers: 0,
             burst_threshold: None,
-            during_simulation: 0,
-            across: false,
+            limit: DecodeLimit::Off,
             inflating: 0,
             deferred: None,
         }
@@ -1500,37 +1568,46 @@ impl Lanes {
         self.start_as(false, None)
     }
 
-    fn resume(&mut self, frame: Option<u64>) -> bool {
-        if self.deferred.is_some() && self.deferred != frame {
-            self.deferred = None;
-            return true;
+    fn resume(&mut self, frame: Option<u64>, now: impl Fn() -> u64) -> bool {
+        if self.deferred.is_none() || (self.deferred == frame && !self.has_overdue_burst(now)) {
+            return false;
         }
-        false
+        self.deferred = None;
+        true
     }
 
-    fn held_lanes(&mut self, frame: Option<u64>) -> Vec<u64> {
-        let Some(frame) = frame.filter(|_| self.during_simulation != 0) else {
+    fn has_overdue_burst(&self, now: impl Fn() -> u64) -> bool {
+        let now = now();
+        self.lanes.values().any(|l| l.held_since.is_some() && l.limited.is_some_and(|first| first.is_overdue(now)))
+    }
+
+    fn held_lanes(&mut self, frame: Option<u64>, now: impl Fn() -> u64) -> Vec<u64> {
+        let limit = self.limit;
+        let Some(frame) = frame.filter(|_| limit != DecodeLimit::Off) else {
             return Vec::new();
         };
-        let (across, inflating, width) = (self.across, self.inflating, self.during_simulation);
-        let waited_on = across && self.lanes.values().any(|l| l.waiting);
-        let held: Vec<u64> = self
-            .lanes
-            .iter_mut()
-            .filter_map(|(&id, l)| {
-                let (_, read, ..) = l.reads.front()?;
-                let running = if across { inflating } else { l.running.len() };
-                (!l.waiting
-                    && !waited_on
-                    && read.request.options & (OPT_ZLIB | OPT_BCPACK) != 0
-                    && running >= width
-                    && (across || *l.limited_frame.get_or_insert(frame) == frame))
-                    .then_some(id)
-            })
-            .collect();
+        let inflating = self.inflating;
+        let waited_on = limit.across() && self.lanes.values().any(|l| l.waiting);
+        let mut held = Vec::new();
+        for (&id, lane) in &mut self.lanes {
+            if waited_on
+                || lane.is_awaited()
+                || lane.reads.front().is_none_or(|(_, read, ..)| !is_compressed(&read.request))
+            {
+                continue;
+            }
+            if !limit.holds(lane, inflating, frame, &now) {
+                continue;
+            }
+            if lane.held_since.is_none() {
+                lane.held_since = Some(now());
+                RUN[5].fetch_add(1, Ordering::Relaxed);
+            }
+            held.push(id);
+        }
         if !held.is_empty() {
             self.deferred = Some(frame);
-            RUN[5].fetch_add(held.len() as u64, Ordering::Relaxed);
+            HOLDING.store(true, Ordering::Relaxed);
         }
         held
     }
@@ -1558,6 +1635,7 @@ impl Lanes {
         self.burst_threshold.is_some()
             && self.busy_primaries == self.primary_workers
             && self.burst_wanted()
+            && (self.deferred.is_none() || self.lanes.values().any(Lane::is_never_held))
     }
 
     fn polled_barrier(&self, held: &[u64], fits: impl Fn(&QueuedRead) -> bool, now: impl FnOnce() -> u64) -> Option<u64> {
@@ -1579,12 +1657,12 @@ impl Lanes {
         self.start_at(burst, frame, poll_clock_us)
     }
 
-    fn start_at(&mut self, burst: bool, frame: Option<u64>, now: impl FnOnce() -> u64) -> Option<Job> {
+    fn start_at(&mut self, burst: bool, frame: Option<u64>, now: impl Fn() -> u64) -> Option<Job> {
         if burst && !self.burst_wanted() {
             return None;
         }
-        let held = self.held_lanes(frame);
-        let across = self.across;
+        let held = self.held_lanes(frame, &now);
+        let across = self.limit.across();
         let clock = self.clock;
         let staged = self.staged;
         let staging = self.staging;
@@ -1648,7 +1726,7 @@ impl Lanes {
             && let Some(lane) = self.lanes.get(&winner).filter(|l| l.class == REALTIME_CLASS)
         {
             let open = can_bypass && !(across && lane.waiting) && self.barrier_turns < MAX_BARRIER_TURNS;
-            let polled = if open { self.polled_barrier(&held, |read| fits(charge(read)), now) } else { None };
+            let polled = if open { self.polled_barrier(&held, |read| fits(charge(read)), &now) } else { None };
             if let Some(polled) = polled.filter(|&polled| polled != winner) {
                 arrivals = Some(lane.clock);
                 id = polled;
@@ -1662,8 +1740,11 @@ impl Lanes {
         let lane = self.lanes.get_mut(&id)?;
         let (seq, read, queued, at) = lane.reads.pop_front()?;
         lane.destinations.pop_front();
+        if let Some(since) = lane.held_since.take() {
+            RUN[6].fetch_max(now().saturating_sub(since), Ordering::Relaxed);
+        }
         if lane.reads.is_empty() {
-            lane.limited_frame = None;
+            lane.limited = None;
         }
         if lane.bypasses >= MAX_HOL_BYPASS {
             stats::capped_start();
@@ -1671,6 +1752,7 @@ impl Lanes {
         lane.bypasses = 0;
         let staging = staging_charge(&read.request, self.large_plain);
         let age = std::time::Instant::now().saturating_duration_since(at);
+        RUN[7].fetch_max(age.as_micros() as u64, Ordering::Relaxed);
         let pressed = is_pressed(burst, waiting, age);
         let urgent = is_urgent(class, age);
         let request = &read.request;
@@ -1684,7 +1766,7 @@ impl Lanes {
         if !burst {
             self.busy_primaries += 1;
         }
-        let compressed = request.options & (OPT_ZLIB | OPT_BCPACK) != 0;
+        let compressed = is_compressed(request);
         self.inflating += usize::from(compressed);
         Some(Job {
             lane: id,
@@ -1732,7 +1814,7 @@ impl Lanes {
     fn wait_on(&mut self, id: u64) -> bool {
         let Some(lane) = self.lanes.get_mut(&id) else { return false };
         lane.waiting = true;
-        self.across && self.during_simulation != 0
+        self.limit.across()
     }
 
     fn lower_running(&self, class: usize) -> bool {
@@ -1818,9 +1900,19 @@ impl Lane {
             statuses: VecDeque::new(),
             running: BTreeMap::new(),
             failures: BTreeMap::new(),
-            limited_frame: None,
+            limited: None,
+            held_since: None,
             waiting: false,
         }
+    }
+
+    fn is_awaited(&self) -> bool {
+        self.waiting
+            || (self.class == REALTIME_CLASS && self.statuses.front().is_some_and(|(_, s)| s.first_poll().is_some()))
+    }
+
+    fn is_never_held(&self) -> bool {
+        self.reads.front().is_some_and(|(_, read, ..)| self.is_awaited() || !is_compressed(&read.request))
     }
 
     fn room(&self) -> usize {
@@ -1864,9 +1956,13 @@ impl Lane {
     }
 }
 
+fn is_compressed(request: &Request) -> bool {
+    request.options & (OPT_ZLIB | OPT_BCPACK) != 0
+}
+
 fn staging_charge(request: &Request, large_plain: bool) -> u64 {
     let size = u64::from(request.source_size);
-    let buffered = request.options & (OPT_ZLIB | OPT_BCPACK) != 0;
+    let buffered = is_compressed(request);
     let counted = buffered || (large_plain && size > PLAIN_UNCOUNTED);
     let source = if request.options & OPT_MEMORY_SOURCE == 0 && counted { size } else { 0 };
     if request.options & OPT_ZLIB != 0
@@ -2991,17 +3087,24 @@ mod scheduling_tests {
     }
 
     #[test]
-    fn the_simulation_width_is_half_the_physical_cores_from_two_to_eight() {
-        assert_eq!(simulation_width(1, false), 2);
-        assert_eq!(simulation_width(4, false), 2);
-        assert_eq!(simulation_width(6, false), 3);
-        assert_eq!(simulation_width(7, false), 4);
-        assert_eq!(simulation_width(16, false), 8);
-        assert_eq!(simulation_width(32, false), 8);
-        assert_eq!(simulation_width(4, true), 8);
-        assert!(!sim_cap_on(None));
-        assert!(!sim_cap_on(Some("0")));
-        assert!(sim_cap_on(Some(" ON ")));
+    fn six_cores_or_fewer_ramp_and_the_others_hold_a_queue_to_half_their_cores() {
+        let limit = |cores, apart, workers| DecodeLimit::of(None, None, cores, apart, workers);
+        for cores in 1..=6 {
+            assert_eq!(limit(cores, false, 2), DecodeLimit::Ramp(2));
+            assert_eq!(limit(cores, false, 4), DecodeLimit::Ramp(2));
+            assert_eq!(limit(cores, false, 6), DecodeLimit::Ramp(3));
+            assert_eq!(limit(cores, false, 12), DecodeLimit::Ramp(4));
+            assert_eq!(limit(cores, true, 4), DecodeLimit::PerQueue(8));
+        }
+        assert_eq!(limit(7, false, 12), DecodeLimit::PerQueue(4));
+        assert_eq!(limit(8, false, 12), DecodeLimit::PerQueue(4));
+        assert_eq!(limit(16, false, 16), DecodeLimit::PerQueue(8));
+        assert_eq!(limit(32, false, 24), DecodeLimit::PerQueue(8));
+        for off in ["0", " OFF ", "false", "no"] {
+            assert_eq!(DecodeLimit::of(Some(off), None, 6, false, 4), DecodeLimit::Off);
+        }
+        assert_eq!(DecodeLimit::of(Some("1"), None, 6, false, 4), DecodeLimit::Ramp(2));
+        assert_eq!(DecodeLimit::of(Some("0"), Some(3), 6, false, 4), DecodeLimit::Across(3));
         assert_eq!(sim_budget_of(Some("4")), Some(4));
         assert_eq!(sim_budget_of(Some("0")), None);
         assert_eq!(sim_budget_of(Some("9")), None);
@@ -3011,29 +3114,221 @@ mod scheduling_tests {
     #[test]
     fn a_decode_burst_is_held_for_its_first_simulated_frame_only() {
         let mut lanes = Lanes::new(false);
-        lanes.during_simulation = 2;
+        lanes.limit = DecodeLimit::PerQueue(2);
         lanes.lanes.insert(1, Lane::new(0, 16, false));
         for _ in 0..6 {
             push(&mut lanes, 1, 1024);
         }
-        let first = lanes.start_as(false, Some(7)).unwrap();
-        let _second = lanes.start_as(false, Some(7)).unwrap();
-        assert!(lanes.start_as(false, Some(7)).is_none(), "two compressed reads while the frame simulates");
+        let mut start = |lanes: &mut Lanes, frame| lanes.start_at(false, frame, || 0);
+        let first = start(&mut lanes, Some(7)).unwrap();
+        let _second = start(&mut lanes, Some(7)).unwrap();
+        assert!(start(&mut lanes, Some(7)).is_none(), "two compressed reads while the frame simulates");
         assert_eq!(lanes.deferred, Some(7));
-        assert!(!lanes.resume(Some(7)));
+        assert!(!lanes.resume(Some(7), || 0));
         done(&mut lanes, first);
-        assert!(lanes.start_as(false, Some(7)).is_some(), "a finished read makes room in the same frame");
-        assert!(lanes.start_as(false, Some(7)).is_none());
-        assert!(lanes.resume(None), "the end of the simulation wakes the workers held back");
-        assert!(lanes.start_as(false, None).is_some(), "no limit outside the simulation");
-        assert!(lanes.start_as(false, Some(8)).is_some(), "the next frame lets a queue still backed up catch up");
-        assert!(lanes.start_as(false, Some(8)).is_some());
+        assert!(start(&mut lanes, Some(7)).is_some(), "a finished read makes room in the same frame");
+        assert!(start(&mut lanes, Some(7)).is_none());
+        assert!(lanes.resume(None, || 0), "the end of the simulation wakes the workers held back");
+        assert!(start(&mut lanes, None).is_some(), "no limit outside the simulation");
+        assert!(start(&mut lanes, Some(8)).is_some(), "the next frame lets a queue still backed up catch up");
+        assert!(start(&mut lanes, Some(8)).is_some());
+    }
+
+    #[test]
+    fn a_ramp_starts_one_more_read_for_each_frame_a_burst_has_waited() {
+        let mut lanes = Lanes::new(false);
+        lanes.limit = DecodeLimit::Ramp(2);
+        for id in [1, 2] {
+            lanes.lanes.insert(id, Lane::new(0, 32, false));
+            for _ in 0..8 {
+                push(&mut lanes, id, 1024);
+            }
+        }
+        for (frame, running) in [(5, 2), (6, 3), (7, 4), (9, 6)] {
+            while lanes.start_at(false, Some(frame), || 0).is_some() {}
+            assert_eq!(lanes.inflating, running, "frame {frame}");
+            assert_eq!(lanes.deferred, Some(frame));
+        }
+        assert!(lanes.start_at(false, None, || 0).is_some(), "no limit outside the simulation");
+        assert!(lanes.wait_on(2), "a waited-on queue wakes the workers held back");
+        for _ in 0..3 {
+            assert!(lanes.start_at(false, Some(9), || 0).is_some());
+        }
+    }
+
+    #[test]
+    fn a_long_simulated_frame_holds_a_burst_fifty_milliseconds_at_most() {
+        for limit in [DecodeLimit::Ramp(2), DecodeLimit::PerQueue(2)] {
+            let mut lanes = Lanes::new(false);
+            lanes.limit = limit;
+            lanes.lanes.insert(1, Lane::new(0, 16, false));
+            for _ in 0..8 {
+                push(&mut lanes, 1, 1024);
+            }
+            let first = lanes.start_at(false, Some(3), || 100).unwrap();
+            lanes.start_at(false, Some(3), || 100).unwrap();
+            assert!(lanes.start_at(false, Some(3), || 100).is_none());
+            assert!(lanes.start_at(false, Some(3), || 99 + LIMITED_MOST_US).is_none());
+            assert!(!lanes.resume(Some(3), || 99 + LIMITED_MOST_US));
+            done(&mut lanes, first);
+            assert!(lanes.resume(Some(3), || 100 + LIMITED_MOST_US), "the workers held back are woken");
+            for _ in 0..3 {
+                lanes.start_at(false, Some(3), || 100 + LIMITED_MOST_US).unwrap();
+            }
+            assert!(!lanes.resume(Some(3), || 100 + LIMITED_MOST_US), "they are woken once");
+        }
+    }
+
+    #[test]
+    fn a_real_time_queue_the_title_has_polled_is_not_held() {
+        let (mut lanes, status) = real_time_lanes(6, true);
+        lanes.limit = DecodeLimit::Ramp(2);
+        for _ in 0..4 {
+            push(&mut lanes, 1, 32);
+        }
+        let mut start = |lanes: &mut Lanes| lanes.start_at(false, Some(1), || 0).map(|job| job.lane);
+        assert!(start(&mut lanes).is_some() && start(&mut lanes).is_some());
+        assert_eq!(start(&mut lanes), None);
+        assert_eq!(status.state().result(0, || 5), E_PENDING);
+        while !lanes.lanes[&2].reads.is_empty() {
+            assert_eq!(start(&mut lanes), Some(2));
+        }
+        assert_eq!(start(&mut lanes), None);
+        assert!(!lanes.lanes[&1].reads.is_empty());
+    }
+
+    #[test]
+    fn held_reads_do_not_wake_the_burst_workers_but_plain_ones_do() {
+        let mut lanes = Lanes::new(false);
+        (lanes.limit, lanes.primary_workers, lanes.burst_threshold) = (DecodeLimit::Ramp(2), 2, Some(4));
+        lanes.lanes.insert(1, Lane::new(0, 16, false));
+        for _ in 0..8 {
+            push(&mut lanes, 1, 1024);
+        }
+        lanes.start_at(false, Some(1), || 0).unwrap();
+        lanes.start_at(false, Some(1), || 0).unwrap();
+        assert!(lanes.burst_wake());
+        assert!(lanes.start_at(true, Some(1), || 0).is_none());
+        assert!(!lanes.burst_wake());
+        lanes.lanes.insert(2, Lane::new(0, 16, false));
+        lanes.lanes[&2].hold(read(0, 1024, 0));
+        lanes.submit(2);
+        assert!(lanes.burst_wake());
+        assert!(!lanes.start_at(true, Some(1), || 0).unwrap().compressed);
+        assert!(!lanes.burst_wake());
+        assert!(lanes.resume(Some(2), || 0));
+        assert!(lanes.burst_wake());
+    }
+
+    struct Play {
+        lanes: Lanes,
+        running: Vec<(u64, Job)>,
+        asleep: usize,
+        longest_hold: u64,
+        most_at_once: usize,
+    }
+
+    impl Play {
+        fn attempt<F: FnMut() -> u64>(&mut self, at: u64, frame: Option<u64>, takes: &mut F) {
+            if self.lanes.resume(frame, || at) {
+                self.wake(at, frame, takes);
+            }
+            let held: HashMap<u64, u64> =
+                self.lanes.lanes.iter().filter_map(|(&id, l)| Some((id, l.held_since?))).collect();
+            let Some(job) = self.lanes.start_at(false, frame, || at) else {
+                self.asleep += 1;
+                return;
+            };
+            if let Some(since) = held.get(&job.lane) {
+                self.longest_hold = self.longest_hold.max(at - since);
+            }
+            if frame.is_some() {
+                self.most_at_once = self.most_at_once.max(self.lanes.inflating);
+            }
+            self.running.push((at + takes(), job));
+        }
+
+        fn wake<F: FnMut() -> u64>(&mut self, at: u64, frame: Option<u64>, takes: &mut F) {
+            for _ in 0..std::mem::take(&mut self.asleep) {
+                self.attempt(at, frame, takes);
+            }
+        }
+    }
+
+    fn play(limit: DecodeLimit, seed: u64) -> (u64, u64, usize) {
+        let mut state = seed;
+        let mut next = move |below: u64| {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (state >> 33) % below
+        };
+        let (period, simulated) = (10_000 + next(40_000), 2_000 + next(8_000));
+        let bursts: Vec<(u64, u64, u64)> = (0..12).map(|_| (next(400_000), 1 + next(6), 1 + next(120))).collect();
+        let mut durations = (0..4096).map(|_| if next(60) == 0 { 20_000 + next(20_000) } else { 50 + next(900) }).collect::<Vec<_>>();
+        let mut takes = move || durations.pop().unwrap_or(300);
+        let frame = |at: u64| (at % period < simulated).then_some(at / period);
+        let mut lanes = Lanes::new(false);
+        lanes.limit = limit;
+        for id in 1..=6 {
+            lanes.lanes.insert(id, Lane::new(0, 4096, false));
+        }
+        let mut play = Play { lanes, running: Vec::new(), asleep: 4, longest_hold: 0, most_at_once: 0 };
+        let (mut at, mut tick_ended) = (0, 0);
+        loop {
+            let submitted = bursts.iter().map(|b| b.0).filter(|&t| t >= at).min();
+            let finished = play.running.iter().map(|r| r.0).min();
+            let ends = (tick_ended * period + simulated).max(at);
+            let Some(event) = submitted.into_iter().chain(finished).min() else { break };
+            if ends < event {
+                (at, tick_ended) = (ends, tick_ended + 1);
+                if play.lanes.deferred.is_some() && play.asleep > 0 {
+                    play.asleep -= 1;
+                    play.attempt(at, frame(at), &mut takes);
+                }
+                continue;
+            }
+            at = event;
+            while let Some(done) = play.running.iter().position(|r| r.0 == at) {
+                let (_, job) = play.running.swap_remove(done);
+                play.lanes.finish_as(false, job.lane, job.seq, job.staging, job.compressed, Ok(()));
+                if std::mem::take(&mut play.lanes.starved) {
+                    play.wake(at, frame(at), &mut takes);
+                }
+                play.attempt(at, frame(at), &mut takes);
+            }
+            let arrived: Vec<_> = bursts.iter().filter(|b| b.0 == at).copied().collect();
+            for (_, lane, reads) in arrived {
+                for _ in 0..reads {
+                    play.lanes.lanes[&lane].hold(read(OPT_ZLIB, 1024, 0));
+                }
+                play.lanes.submit(lane);
+                play.wake(at, frame(at), &mut takes);
+            }
+            at += 1;
+        }
+        assert!(play.lanes.lanes.values().all(|l| l.reads.is_empty() && l.running.is_empty()));
+        assert_eq!((play.lanes.inflating, play.asleep), (0, 4));
+        (at, play.longest_hold, play.most_at_once)
+    }
+
+    #[test]
+    fn a_ramp_leaves_no_read_behind() {
+        let mut held = 0;
+        for seed in 1..=300 {
+            let (free, none, _) = play(DecodeLimit::Off, seed);
+            assert_eq!(none, 0);
+            let (ramped, longest, most) = play(DecodeLimit::Ramp(2), seed);
+            assert!(longest <= LIMITED_MOST_US + 40_000, "seed {seed}: a read was held {longest} us");
+            assert!(ramped <= free + 2 * LIMITED_MOST_US, "seed {seed}: {ramped} us, {free} us with no limit");
+            assert!(most <= 4);
+            held += usize::from(longest > 0);
+        }
+        assert!(held > 250, "{held}");
     }
 
     #[test]
     fn plain_reads_and_waited_on_queues_go_past_the_limit() {
         let mut lanes = Lanes::new(false);
-        lanes.during_simulation = 2;
+        lanes.limit = DecodeLimit::PerQueue(2);
         lanes.lanes.insert(1, Lane::new(0, 16, false));
         for _ in 0..3 {
             push(&mut lanes, 1, 1024);
@@ -3054,7 +3349,7 @@ mod scheduling_tests {
     #[test]
     fn a_budget_across_queues_holds_the_burst_but_not_what_the_title_waits_on() {
         let mut lanes = Lanes::new(false);
-        (lanes.during_simulation, lanes.across) = (2, true);
+        lanes.limit = DecodeLimit::Across(2);
         for id in [1, 2] {
             lanes.lanes.insert(id, Lane::new(0, 16, false));
             for _ in 0..3 {
@@ -3524,7 +3819,7 @@ mod scheduling_tests {
             assert_eq!(lanes.barrier_turns, if expected == 2 { 2 } else { 0 });
         }
         let (mut lanes, status) = real_time_lanes(1, true);
-        (lanes.during_simulation, lanes.across) = (2, true);
+        lanes.limit = DecodeLimit::Across(2);
         assert!(!is_complete(status.array, 0));
         assert!(lanes.wait_on(1));
         assert_eq!(lanes.start_at(false, None, || u64::MAX).unwrap().lane, 1);
