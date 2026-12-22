@@ -8,8 +8,8 @@ import { launcherScript, statements } from './launcher-source.mjs'
 import * as controls from '../src/controls.ts'
 import { t } from '../src/i18n.ts'
 import {
-  aircraftRollActive, bindingConflicts, bindingDefaults, defaultKeys, detectKeyboardScheme, panelKeyCode,
-  reservedShortcut, schemeBaseFor, schemeDiff, schemeIds, schemeKeysFor, schemeLabel,
+  aircraftFireActive, aircraftRollActive, bindingConflicts, bindingDefaults, defaultKeys, detectKeyboardScheme,
+  panelKeyCode, reservedShortcut, schemeBaseFor, schemeDiff, schemeIds, schemeKeysFor, schemeLabel,
 } from '../src/pages/settings/bindings.ts'
 
 registerHooks({
@@ -233,4 +233,67 @@ test('renderKeybindsTab shows host-shortcut warnings without deleting existing b
   assert.match(row(html, 'Headlights'), /F10 is reserved for a built-in shortcut\./)
   assert.deepEqual(state.bindingsState.keys, { ...keys, B: ['R', '0xDD', 'F12'] })
   assert.deepEqual(state.persistCalls, [])
+})
+
+test('panel_key absent from settings degrades exactly to the static F9 semantics', () => {
+  const flight = (roll, fire = 'Mouse1') => ({
+    ...defaultKeys, AircraftRollLeft: [roll], AircraftRollRight: ['Num6'], AircraftFire: [fire],
+  })
+  // Old static rc.2 rule: F5-F10 and [ / ] are refused for roll/fire, F11 and F12 are accepted.
+  assert.equal(panelKeyCode(undefined), 0x78)
+  assert.equal(panelKeyCode(undefined), panelKeyCode('default'))
+  assert.equal(panelKeyCode(undefined), panelKeyCode('f9'))
+  for (const panelKey of [undefined, 'default']) {
+    for (const token of ['F5', 'F6', 'F7', 'F8', 'F9', 'F10', '0xDB', '0xDD']) {
+      assert.equal(aircraftRollActive(flight(token), panelKey), false, String(panelKey) + ' ' + token)
+      assert.equal(aircraftFireActive(flight('Num4', token), panelKey), false, String(panelKey) + ' ' + token)
+    }
+    assert.equal(aircraftRollActive(flight('F11'), panelKey), true)
+    assert.equal(aircraftFireActive(flight('Num4', 'F11'), panelKey), true)
+    assert.equal(aircraftRollActive(flight('F12'), panelKey), true)
+    assert.equal(aircraftFireActive(flight('Num4', 'F12'), panelKey), true)
+  }
+  // Without a panel_key the conflict output matches the explicit F9 choice: F9 is the overlay key,
+  // fixed host shortcuts (including F11) warn, and F12 stays free.
+  const keys = {
+    ...defaultKeys, Horn: ['F9'], Handbrake: ['F11'], QuickThrow: ['F12'],
+    B: ['R', 'F10'], X: ['Space', '0xDB'], Headlights: ['F5'],
+  }
+  const fallback = bindingConflicts(keys, singles, 'default')
+  assert.deepEqual(fallback, bindingConflicts(keys, singles, 'f9'))
+  assert.equal(bindingConflicts(keys, singles).has('Horn'), false)
+  assert.deepEqual(fallback.get('Horn'), [{ index: 0, others: [], reserved: 'overlay' }])
+  assert.deepEqual(fallback.get('Handbrake'), [{ index: 0, others: [], reserved: 'shortcut' }])
+  assert.deepEqual(fallback.get('Headlights'), [{ index: 0, others: [], reserved: 'shortcut' }])
+  assert.deepEqual(fallback.get('B'), [{ index: 1, others: [], reserved: 'shortcut' }])
+  assert.equal(fallback.has('QuickThrow'), false)
+  // An rc.2-style settings state without panel_key (or pending writes) refuses F9 capture and accepts F12.
+  const rc2 = captureFixture({ values: {} })
+  delete rc2.state.values
+  delete rc2.state.pendingSettingWrites
+  rc2.state.capturingBind = { action: 'Horn', index: 0 }
+  rc2.state.commitCapturedKey('F9')
+  assert.deepEqual(plain(rc2.state.bindingsState.keys.Horn), ['G'])
+  assert.deepEqual(rc2.notices, [['F9 is used by the performance overlay.', true]])
+  assert.deepEqual(rc2.saves, [])
+  rc2.state.capturingBind = { action: 'B', index: null }
+  rc2.state.commitCapturedKey('F12')
+  assert.deepEqual(plain(rc2.state.bindingsState.keys.B), ['R', 'Backspace', 'F12'])
+  assert.deepEqual(rc2.saves, ['Keybind saved'])
+  // The Keybinds view renders the same static F9 hint when the state carries no panel_key at all.
+  for (const absent of [true, false]) {
+    const view = keybindsFixture()
+    if (absent) {
+      delete view.values
+      delete view.pendingSettingWrites
+    }
+    view.bindingsState = {
+      ...bindingDefaults, enabled: true,
+      keys: structuredClone({ ...defaultKeys, AircraftFire: ['F9'], AircraftRollLeft: ['F12'], AircraftRollRight: ['Num6'] }),
+    }
+    const html = view.renderKeybindsTab()
+    assert.match(row(html, 'AircraftFire'), /F9 is used by the performance overlay\./)
+    assert.doesNotMatch(row(html, 'AircraftRollLeft'), /performance overlay|built-in shortcut/)
+    assert.doesNotMatch(row(html, 'AircraftYawLeft'), /Also bound to Move left/, String(absent))
+  }
 })
