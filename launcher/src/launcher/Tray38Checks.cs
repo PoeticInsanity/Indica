@@ -18,12 +18,16 @@ internal sealed partial class Shell {
         shell.warmGame = p.library[1]; shell.warmQueue.Add(p.library[3]);
         shell.page = "library"; shell.RenderPage(false);
         need(LogicalAll<Button>(shell.stage).Any(b => AutomationProperties.GetName(b) == shell.T("warmToTray")),"the queue's button");
-        need(shell.PlayMenu(shell.warmGame).Any(e => e.Label == shell.T("warmToTray") && e.Line == shell.T("playTrayNote")),"Play's menu while it prepares");
+        need(shell.PlayMenu(shell.warmGame,true).Any(e => e.Label == shell.T("warmToTray") && e.Line == shell.T("playTrayNote")),"Play's menu while it prepares");
+        need(shell.TrayText().StartsWith("Coroq\n" + shell.warmGame.Title,StringComparison.Ordinal) && shell.TrayText().Length <= TrayTextMost,"the icon's words: " + shell.TrayText());
+        shell.warmGame.title = new String('x',80);
+        need(shell.TrayText().Length <= TrayTextMost && !shell.TrayText().Contains("xx") && shell.TrayText().Contains("\n"),"a long title: " + shell.TrayText());
+        shell.warmGame = null; need(shell.TrayText() == "Coroq","at rest: " + shell.TrayText());
         foreach (string code in Locale.Codes) {
             var l = new Locale(code);
             need(l.T("warmToTray") != "warmToTray" && l.T("playTrayNote").Length > l.T("warmToTray").Length && (code == "en" || l.T("playTrayNote") != shell.T("playTrayNote")),code + ": the words");
         }
-        Console.WriteLine("tray38: a preparation can go on in the tray, from the queue and from Play's menu, " + Locale.Codes.Length + " languages");
+        Console.WriteLine("tray38: a preparation can go on in the tray, from the queue and from Play's menu; the icon says how far it is, " + Locale.Codes.Length + " languages");
     }
 }
 }

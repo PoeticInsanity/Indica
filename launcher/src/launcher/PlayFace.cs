@@ -32,6 +32,7 @@ internal sealed partial class Shell {
     void SayPlay() {
         foreach (var say in pageSays.ToArray()) say();
         UpdateStatus();
+        if (tray != null) tray.Text = TrayText();
     }
     void SayBench(string line) {
         benchSaid = line;

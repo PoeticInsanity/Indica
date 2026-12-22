@@ -25,7 +25,7 @@ internal sealed partial class Shell {
 
     void TrayStart() {
         if (tray != null) return;
-        tray = new Forms.NotifyIcon { Text = "Coroq", Visible = true };
+        tray = new Forms.NotifyIcon { Text = TrayText(), Visible = true };
         try { tray.Icon = System.Drawing.Icon.ExtractAssociatedIcon(System.Reflection.Assembly.GetExecutingAssembly().Location); } catch (Exception e) { if (!(e is ArgumentException || e is IOException)) throw; }
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add(T("trayOpen"),null,delegate { Dispatcher.BeginInvoke(new Action(BringBack)); });
@@ -34,6 +34,12 @@ internal sealed partial class Shell {
         tray.DoubleClick += delegate { Dispatcher.BeginInvoke(new Action(BringBack)); };
         tray.BalloonTipClicked += delegate { Dispatcher.BeginInvoke(new Action(BringBack)); };
         Closed += delegate { if (tray != null) { tray.Visible = false; tray.Dispose(); tray = null; } };
+    }
+    const int TrayTextMost = 63;
+    string TrayText() {
+        var g = playing ? playGame : warmGame;
+        string tone, note = g == null ? null : GameNote(g,out tone), said = note == null ? "Coroq" : "Coroq\n" + g.Title + ", " + note;
+        return said.Length <= TrayTextMost ? said : "Coroq\n" + (note.Length <= TrayTextMost - 6 ? note : note.Substring(0,TrayTextMost - 6));
     }
     void BringBack() {
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
