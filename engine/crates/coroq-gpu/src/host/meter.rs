@@ -600,8 +600,9 @@ impl Meter {
             tracing::info!(
                 target: "coroq_gpu::host",
                 "{fps:.1} fps, {ms:.1} ms/frame ({cpu:.1} ms preparing: copies {copy_ms:.1} ms {copy_mb:.1} MB; {gpu:.1} \
-                 on the GPU; {back_ms:.1} copying back {back_mb:.1} MB), {draws:.0} draws/frame; dropped per frame: \
-                 {dropped:.0} without a host pipeline ({making} being made), {indirect:.0} indirect executions",
+                 on the GPU; {back_ms:.1} copying back {back_mb:.1} MB), {draws:.0} draws/frame; dropped per frame, \
+                 whatever the cause: {dropped:.0} draws and dispatches, {indirect:.0} indirect executions; pipelines \
+                 being made: {making}",
                 making = crate::pipeline::making(),
             );
             super::pgo_reset::after_report(draws, dropped, crate::pipeline::making());
@@ -622,7 +623,7 @@ impl Meter {
                 for (why, n) in drops.iter().take(40) {
                     tracing::debug!(
                         target: "coroq_gpu::host",
-                        "draws dropped without a host pipeline: {:.1} a frame, {why}",
+                        "draws, dispatches and indirect executions dropped: {:.1} a frame, {why}",
                         *n as f64 / frames
                     );
                 }
