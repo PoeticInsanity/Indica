@@ -7,6 +7,7 @@ use std::sync::{Arc, Condvar, Mutex, OnceLock};
 
 use windows::Win32::Graphics::Direct3D12::*;
 
+use crate::memory::ask_again::{Of, Refusal};
 use crate::submission::descriptor::View;
 
 mod capture;
@@ -338,6 +339,7 @@ pub(crate) struct Hosted {
     title: [u32; 14],
     made: OnceLock<Option<(ID3D12Resource, u64)>>,
     making: MakeGate,
+    refused: Refusal,
     kind: usize,
     ready: AtomicBool,
     sent: AtomicU64,
@@ -403,11 +405,37 @@ enum Attempt {
     Takeover,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Failed {
+    ForNow,
+    ForGood,
+}
+
 #[derive(Default)]
 struct Attempts {
     active: u8,
     rescued: bool,
     required_failed: bool,
+    refused: bool,
+    refusals: u32,
+}
+
+impl Attempts {
+    fn settle<T>(&mut self, by: Attempt, failed: Failed, made: &OnceLock<Option<T>>) {
+        if by != Attempt::Ahead {
+            self.required_failed |= failed == Failed::ForGood;
+            self.refused |= failed == Failed::ForNow;
+        }
+        if self.active != 0 {
+            return;
+        }
+        if self.required_failed {
+            let _ = made.set(None);
+        } else if std::mem::take(&mut self.refused) {
+            self.rescued = false;
+            self.refusals += 1;
+        }
+    }
 }
 
 #[derive(Default)]
@@ -421,11 +449,12 @@ impl MakeGate {
         &self,
         made: &OnceLock<Option<T>>,
         by: Attempt,
-        allocate: impl FnOnce() -> Option<T>,
+        allocate: impl FnOnce() -> Result<T, Failed>,
         lost: impl FnOnce(T),
     ) -> bool {
         let lock = || self.state.lock().unwrap_or_else(|e| e.into_inner());
         let mut state = lock();
+        let refusals = state.refusals;
         while state.active != 0 && made.get().is_none() {
             match by {
                 Attempt::Takeover if !state.rescued => {
@@ -436,7 +465,7 @@ impl MakeGate {
                 _ => return false,
             }
         }
-        if made.get().is_some() {
+        if made.get().is_some() || state.refusals != refusals {
             return false;
         }
         state.active += 1;
@@ -452,26 +481,26 @@ impl MakeGate {
                 std::panic::resume_unwind(error);
             }
         };
-        let won = if let Some(value) = result {
-            let published = made.set(Some(value));
-            drop(state);
-            match published {
-                Ok(()) => true,
-                Err(Some(value)) => {
-                    lost(value);
-                    false
+        let won = match result {
+            Ok(value) => {
+                let published = made.set(Some(value));
+                drop(state);
+                match published {
+                    Ok(()) => true,
+                    Err(Some(value)) => {
+                        lost(value);
+                        false
+                    }
+                    Err(None) => false,
                 }
-                Err(None) => false,
             }
-        } else {
-            state.required_failed |= by != Attempt::Ahead;
-            if state.active == 0 && state.required_failed {
-                let _ = made.set(None);
+            Err(failed) => {
+                state.settle(by, failed, made);
+                while by == Attempt::Demand && made.get().is_none() && state.active != 0 {
+                    state = self.changed.wait(state).unwrap_or_else(|e| e.into_inner());
+                }
+                false
             }
-            while by == Attempt::Demand && made.get().is_none() {
-                state = self.changed.wait(state).unwrap_or_else(|e| e.into_inner());
-            }
-            false
         };
         self.changed.notify_all();
         won
@@ -485,19 +514,20 @@ fn a_takeover_races_once_and_the_first_made_is_kept() {
         let gate = MakeGate::default();
         let made = OnceLock::new();
         let lost = std::cell::Cell::new(0);
-        assert!(!gate.run(&made, Attempt::Ahead, || None, |_| {}));
+        assert!(!gate.run(&made, Attempt::Ahead, || Err(Failed::ForGood), |_| {}));
         assert!(made.get().is_none());
         let won = gate.run(
             &made,
             Attempt::Demand,
             || {
                 assert!(!gate.run(&made, Attempt::Ahead, || panic!("an ahead make raced"), |_| {}));
-                assert_eq!(gate.run(&made, Attempt::Takeover, || rescue, |_| {}), rescue.is_some());
+                let rescued = gate.run(&made, Attempt::Takeover, || rescue.ok_or(Failed::ForGood), |_| {});
+                assert_eq!(rescued, rescue.is_some());
                 if rescue.is_none() {
                     assert!(made.get().is_none());
                 }
                 assert!(!gate.run(&made, Attempt::Takeover, || panic!("a second takeover"), |_| {}));
-                primary
+                primary.ok_or(Failed::ForGood)
             },
             |_| lost.set(lost.get() + 1),
         );
@@ -505,6 +535,41 @@ fn a_takeover_races_once_and_the_first_made_is_kept() {
         assert_eq!(made.get(), Some(&rescue.or(primary)));
         assert_eq!(lost.get(), u32::from(rescue.is_some() && primary.is_some()));
     }
+}
+
+#[cfg(test)]
+#[test]
+fn a_refusal_for_now_leaves_the_texture_to_be_made_later() {
+    let gate = MakeGate::default();
+    let made = OnceLock::new();
+    let (tell, told) = std::sync::mpsc::channel();
+    std::thread::scope(|scope| {
+        let won = gate.run(
+            &made,
+            Attempt::Demand,
+            || {
+                let (begun, begins) = std::sync::mpsc::channel();
+                let (gate, made) = (&gate, &made);
+                scope.spawn(move || {
+                    let rescue = || {
+                        begun.send(()).unwrap();
+                        told.recv().unwrap();
+                        Err(Failed::ForNow)
+                    };
+                    assert!(!gate.run(made, Attempt::Takeover, rescue, |_| {}));
+                });
+                begins.recv().unwrap();
+                tell.send(()).unwrap();
+                Err(Failed::ForNow)
+            },
+            |_| {},
+        );
+        assert!(!won);
+    });
+    assert!(made.get().is_none());
+    assert_eq!(gate.state.lock().unwrap().refusals, 1);
+    assert!(gate.run(&made, Attempt::Takeover, || Ok(7), |_| {}));
+    assert_eq!(made.get(), Some(&Some(7)));
 }
 
 impl Hosted {
@@ -520,6 +585,7 @@ impl Hosted {
             title,
             made: OnceLock::new(),
             making: MakeGate::default(),
+            refused: Refusal::none(Of::Streamed),
             kind,
             ready: AtomicBool::new(false),
             sent: AtomicU64::new(0),
@@ -566,11 +632,11 @@ impl Hosted {
     }
 
     pub(crate) fn texture(&self, by: Maker) -> Option<&ID3D12Resource> {
-        if self.made.get().is_none() {
+        if self.made.get().is_none() && self.refused.asks() {
             if matches!(by, Maker::Drain) && drain_takeover_on() {
                 self.allocate(by, Attempt::Takeover);
             }
-            if self.made.get().is_none() {
+            if self.made.get().is_none() && !self.refused.waits() {
                 self.allocate(by, Attempt::Demand);
             }
         }
@@ -585,15 +651,20 @@ impl Hosted {
             || {
                 ran = true;
                 let _zone = coroq_telemetry::zone!("texture events: a host texture for the placement");
-                crate::host::host()?;
-                let made = self.make();
-                if made.is_none() && attempt != Attempt::Ahead {
+                self.make().map_err(|code| {
+                    if attempt == Attempt::Ahead {
+                        return Failed::ForNow;
+                    }
                     CREATE_FAILED.fetch_add(1, Relaxed);
-                }
-                made
+                    self.refused.refused(crate::memory::ask_again::short_code(code));
+                    if self.refused.waits() { Failed::ForNow } else { Failed::ForGood }
+                })
             },
             |(texture, _)| crate::host::retire(texture),
         );
+        if won {
+            self.refused.met();
+        }
         if won && let Some(bytes) = self.bytes() {
             Self::count_made(bytes, self.kind, if attempt == Attempt::Ahead { Maker::Thread } else { by });
         }
@@ -601,7 +672,7 @@ impl Hosted {
     }
 
     pub(crate) fn make_ahead(&self) -> bool {
-        if crate::host::host().is_none() || self.made.get().is_some() {
+        if crate::host::host().is_none() || self.made.get().is_some() || self.refused.waits() {
             return false;
         }
         let (won, ran) = self.allocate(Maker::Thread, Attempt::Ahead);
@@ -613,9 +684,9 @@ impl Hosted {
         won
     }
 
-    fn make(&self) -> Option<(ID3D12Resource, u64)> {
-        let host = crate::host::host()?;
-        let texture = crate::textures::resource::placed_host_texture(&self.title).ok()?;
+    fn make(&self) -> Result<(ID3D12Resource, u64), windows::core::HRESULT> {
+        let host = crate::host::host().ok_or(windows::Win32::Foundation::E_FAIL)?;
+        let texture = crate::textures::resource::placed_host_texture(&self.title)?;
         let (made, bytes) = unsafe {
             let made = texture.GetDesc();
             (made, host.device.GetResourceAllocationInfo(0, &[made]).SizeInBytes)
@@ -631,7 +702,7 @@ impl Hosted {
                 "texture events: a host texture was made with another description than the one its levels'                  footprints were worked out from (said once; counted)"
             );
         }
-        Some((texture, bytes))
+        Ok((texture, bytes))
     }
 
     fn count_made(bytes: u64, kind: usize, by: Maker) {
@@ -654,6 +725,18 @@ impl Hosted {
 
     pub(crate) fn unmade(&self) -> bool {
         matches!(self.made.get(), Some(None))
+    }
+
+    pub(crate) fn lacking(&self) -> bool {
+        self.made.get().map_or_else(|| self.refused.waits(), Option::is_none)
+    }
+
+    pub(crate) fn waits(&self, by: Maker) -> bool {
+        self.texture(by).is_none() && !self.unmade()
+    }
+
+    pub(crate) fn left(&self) -> bool {
+        self.left.load(Relaxed)
     }
 
     fn attach_entry(&self) {
@@ -1887,6 +1970,24 @@ fn rebase_view_levels(w: &mut [u32; 10], base: u32, held: u32, levels: u32) -> b
 
 pub(crate) fn unshown(handle: u64) {
     forget_shown(handle);
+}
+
+pub(crate) fn hold_refused(handle: u64, key: u64, view: &View) {
+    let Ok((hosted, _)) = lookup(view) else { return };
+    if !hosted.lacking() || hosted.unmade() {
+        return;
+    }
+    let hold = SlotHold {
+        key,
+        hosted,
+        started: crate::host::started(),
+        frame: crate::submission::frame::current(),
+        due: false,
+        nothing: true,
+    };
+    if lock_holds().insert(handle, hold).is_none() {
+        HOLD_COUNT.fetch_add(1, Relaxed);
+    }
 }
 
 pub(crate) fn not_shown(handle: u64) {

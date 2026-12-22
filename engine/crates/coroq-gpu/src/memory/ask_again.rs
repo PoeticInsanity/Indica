@@ -68,10 +68,11 @@ impl Turns {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Of {
     Title,
+    Streamed,
 }
 
-const KINDS: usize = 1;
-const NAMES: [&str; KINDS] = ["the title's own textures"];
+const KINDS: usize = 2;
+const NAMES: [&str; KINDS] = ["the title's own textures", "streamed textures"];
 
 const REFUSED: usize = 0;
 const ASKED: usize = 1;
@@ -235,7 +236,7 @@ mod tests {
 
     #[test]
     fn the_waits_double_up_to_sixteen_seconds() {
-        let (refusal, turns) = (Refusal::none(Of::Title), turns());
+        let (refusal, turns) = (Refusal::none(Of::Streamed), turns());
         let (mut now, mut waits) = (10_000, Vec::new());
         for _ in 0..8 {
             refusal.refused_at(true, now, &turns);
@@ -250,7 +251,7 @@ mod tests {
 
     #[test]
     fn a_crowd_asks_one_at_a_time_and_rests_after_a_refusal() {
-        let (crowd, turns) = (std::array::from_fn::<_, 300, _>(|_| Refusal::none(Of::Title)), turns());
+        let (crowd, turns) = (std::array::from_fn::<_, 300, _>(|_| Refusal::none(Of::Streamed)), turns());
         for refusal in &crowd {
             refusal.refused_at(true, 1_000, &turns);
         }
@@ -264,7 +265,7 @@ mod tests {
 
     #[test]
     fn a_commit_that_never_comes_back_is_asked_ten_times_a_second_at_most() {
-        let (crowd, turns) = (std::array::from_fn::<_, 300, _>(|_| Refusal::none(Of::Title)), turns());
+        let (crowd, turns) = (std::array::from_fn::<_, 300, _>(|_| Refusal::none(Of::Streamed)), turns());
         for refusal in &crowd {
             refusal.refused_at(true, 1, &turns);
         }

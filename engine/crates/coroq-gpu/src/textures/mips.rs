@@ -422,6 +422,13 @@ impl Operations {
         self.loaded.push_back((self.queued, handle, hosted.clone()));
     }
 
+    fn postponed(&mut self, handle: u64, hosted: &Arc<Hosted>) {
+        if let Some(i) = self.loaded.iter().position(|(_, h, t)| *h == handle && Arc::ptr_eq(t, hosted)) {
+            self.loaded.remove(i);
+            self.loaded(handle, hosted);
+        }
+    }
+
     fn submitted(&mut self, end: u64) -> Vec<(u64, u64, Arc<Hosted>)> {
         let n = self.loaded.partition_point(|&(serial, ..)| serial <= end);
         self.loaded.drain(..n).collect()
@@ -446,6 +453,19 @@ pub(crate) fn take() -> Vec<Op> {
     let mut q = OPS.lock().unwrap_or_else(|e| e.into_inner());
     TAKEN.store(q.queued, Relaxed);
     std::mem::take(&mut q.ops)
+}
+
+pub(crate) fn put_back(later: Vec<Op>) {
+    if later.is_empty() {
+        return;
+    }
+    let mut q = OPS.lock().unwrap_or_else(|e| e.into_inner());
+    for op in &later {
+        if let Op::Shows { handle, hosted, .. } = op {
+            q.postponed(*handle, hosted);
+        }
+    }
+    q.ops.splice(0..0, later);
 }
 
 fn record(m: &mut Mips, handle: u64) -> Result<&mut Record, usize> {

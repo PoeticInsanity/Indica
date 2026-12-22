@@ -219,6 +219,14 @@ impl mip_plan::MipTexture for std::sync::Arc<crate::textures::events::Hosted> {
     fn rest(&self) -> D3D12_RESOURCE_STATES {
         crate::textures::events::Hosted::rest(self)
     }
+
+    fn waits(&self) -> bool {
+        crate::textures::events::Hosted::waits(self, crate::textures::events::Maker::Drain)
+    }
+
+    fn left(&self) -> bool {
+        crate::textures::events::Hosted::left(self)
+    }
 }
 
 impl mip_plan::MipOp for crate::textures::mips::Op {
@@ -640,7 +648,8 @@ impl Host {
         let options = mip_slots::options();
         let began = options.timing.then(std::time::Instant::now);
         crate::textures::mips::submission();
-        let ops = crate::textures::mips::take();
+        let (ops, later) = mip_plan::set_aside(crate::textures::mips::take());
+        crate::textures::mips::put_back(later);
         if ops.is_empty() {
             if let Some(start) = began {
                 mip_slots::Drain::default().report(number, start);

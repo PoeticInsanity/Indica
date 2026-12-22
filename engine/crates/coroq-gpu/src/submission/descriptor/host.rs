@@ -1617,6 +1617,7 @@ impl HostHeap {
                     (None, _) => {
                         made.set(index as usize, 0);
                         crate::textures::events::unshown(handle);
+                        crate::textures::events::hold_refused(handle, key, &view);
                     }
                     (Some(_), Some(m)) => crate::textures::events::slot_made(m),
                     (Some(_), None) => {}

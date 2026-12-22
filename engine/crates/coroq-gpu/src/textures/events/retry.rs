@@ -14,8 +14,9 @@ pub(super) fn enabled() -> bool {
     *ON
 }
 
-const CAPACITY: usize = 256;
+const CAPACITY: usize = 4096;
 const INTERVAL: u64 = 8;
+const DOUBLINGS: u32 = 5;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Cause {
@@ -43,7 +44,15 @@ struct Ticket {
     serial: u64,
     cause: Cause,
     next: u64,
+    refusals: u32,
     drawn: Option<u64>,
+}
+
+fn rest(cause: Cause, refusals: u32) -> u64 {
+    match cause {
+        Cause::Upload => INTERVAL << refusals.min(DOUBLINGS),
+        Cause::Creation | Cause::Pages => INTERVAL,
+    }
 }
 
 #[derive(Default)]
@@ -58,10 +67,13 @@ impl Pending {
     }
 
     fn register(&mut self, at: u64, serial: u64, cause: Cause, now: u64) {
+        let again = self.0.get(&at).filter(|t| t.serial == serial && t.cause == cause);
+        let refusals = again.map_or(0, |t| t.refusals.saturating_add(1));
         let ticket = Ticket {
             serial,
             cause,
-            next: now.saturating_add(INTERVAL),
+            next: now.saturating_add(rest(cause, refusals)),
+            refusals,
             drawn: None,
         };
         if self.0.insert(at, ticket).is_none() {
@@ -76,7 +88,7 @@ impl Pending {
             .iter_mut()
             .filter(|(_, t)| t.next <= now && t.drawn.is_some_and(|f| f.saturating_add(1) >= now))
             .min_by_key(|(_, t)| t.next)?;
-        ticket.next = now.saturating_add(INTERVAL);
+        ticket.next = now.saturating_add(rest(ticket.cause, ticket.refusals));
         Some((at, ticket.serial, ticket.cause))
     }
 }
@@ -115,7 +127,7 @@ impl TextureTracker {
             return;
         }
         if !entry.retry_source {
-            if entry.hosted.unmade() {
+            if entry.hosted.lacking() {
                 self.clear_address(at);
                 invalidate_views(at);
             }
@@ -129,7 +141,7 @@ impl TextureTracker {
         if self.retries.0.len() == CAPACITY && !self.retries.0.contains_key(&at) {
             if let Some((&old, _)) = self.retries.0.iter().min_by_key(|(_, t)| (t.drawn, t.next)) {
                 self.retries.forget(old);
-                if self.entries.get(&old).is_some_and(|e| e.hosted.unmade()) {
+                if self.entries.get(&old).is_some_and(|e| e.hosted.lacking()) {
                     self.clear_address(old);
                     invalidate_views(old);
                 }
@@ -309,5 +321,51 @@ pub(crate) fn report() {
             under_commit_pressure,
             "placed texture refusals and retries"
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn drawn(pending: &mut Pending, at: u64, now: u64) {
+        pending.0.get_mut(&at).unwrap().drawn = Some(now);
+    }
+
+    #[test]
+    fn a_drawn_texture_is_asked_again_and_a_want_of_upload_memory_makes_it_rest_longer() {
+        let mut pending = Pending::default();
+        let mut now = 100;
+        let mut rests = Vec::new();
+        for _ in 0..8 {
+            pending.register(0x9_0000, 1, Cause::Upload, now);
+            assert_eq!(pending.due(now + 4096), None);
+            let from = now;
+            loop {
+                drawn(&mut pending, 0x9_0000, now);
+                if pending.due(now).is_some() {
+                    break;
+                }
+                now += 1;
+            }
+            rests.push(now - from);
+        }
+        assert_eq!(rests, [8, 16, 32, 64, 128, 256, 256, 256]);
+        pending.register(0x9_0000, 2, Cause::Upload, now);
+        assert_eq!(pending.0[&0x9_0000].next, now + 8);
+        pending.register(0x9_0000, 2, Cause::Creation, now);
+        pending.register(0x9_0000, 2, Cause::Creation, now);
+        assert_eq!(pending.0[&0x9_0000].next, now + 8);
+    }
+
+    #[test]
+    fn the_one_that_waited_longest_goes_first() {
+        let mut pending = Pending::default();
+        for (at, now) in [(0x3000u64, 12), (0x1000, 10), (0x2000, 11)] {
+            pending.register(at, at, Cause::Pages, now);
+            drawn(&mut pending, at, 30);
+        }
+        let order: Vec<u64> = std::iter::from_fn(|| pending.due(30)).map(|d| d.0).collect();
+        assert_eq!(order, [0x1000, 0x2000, 0x3000]);
     }
 }
