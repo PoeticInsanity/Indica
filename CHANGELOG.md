@@ -14,6 +14,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   one of its own settings no longer undoes the game's change. These three were the only ones not to wait their turn.
 - **Engine and performance:** The log says that film grain and lens flares changed in the launcher apply at once, as
   they do. It said "at the next start".
+- **Upscaling and frame generation:** DLSS, FSR and XeSS render at Quality when no mode was picked, or after Default
+  in F10, as both menus show. They rendered at Performance (`COROQ_UPSCALER_DEFAULT=0`).
 
 ## [1.3.1] - 2026-12-22
 

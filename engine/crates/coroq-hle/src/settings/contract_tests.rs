@@ -344,3 +344,9 @@ fn every_setting_acts_when_the_contract_says() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+#[test]
+fn an_upscaling_mode_left_alone_renders_at_quality() {
+    let quality = game("upscaler_mode").unwrap().choices.iter().find(|choice| choice.text == "quality").unwrap();
+    assert!((super::unchosen_scale() - quality.value).abs() < 1e-3, "{} and {}", super::unchosen_scale(), quality.value);
+}
