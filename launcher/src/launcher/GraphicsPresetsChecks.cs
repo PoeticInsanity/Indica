@@ -204,6 +204,17 @@ internal static class GraphicsPresetsChecks {
         Need(Is(g,pc,"balanced") && g.MenuFrameRate != "60" && g.Held("title_settings.motion_blur_scale") == null && g.Held("title_settings.global_illumination_quality") == null && g.Resolution != "2560x1440",
             "left for Balanced: what PS5 Pro alone had set goes back (" + String.Join(",",g.TitleSettings.Select(x => x.Key + "=" + x.Value)) + ")");
         Need(g.Held("title_settings.texture_streaming_quality") as string == "ultra" && g.TitleChoice("gamma",new[]{"20"}) == "20","what the player had changed stays");
+        foreach (string id in new[]{"quality","performance"}) {
+            var then = GraphicsSettings.Defaults(); then.Reflex = "off";
+            GraphicsPresets.Write(Of("balanced"),then,pc);
+            GraphicsPresets.Write(Of(id),then,pc);
+            Need(then.Reflex == "on" && Is(then,pc,id),"Balanced left for " + id + ": the latency setting back to its default, on (" + then.Reflex + ")");
+            then.Reflex = "boost"; GraphicsPresets.Write(Of("balanced"),then,pc); then.Reflex = "boost"; GraphicsPresets.Write(Of(id),then,pc);
+            Need(then.Reflex == "boost",id + ": the latency setting chosen since stays");
+        }
+        var few = GraphicsPresets.OwnOf(Presets.Import("{\"format\":\"coroq-preset\",\"version\":1,\"name\":\"Few\",\"settings\":{\"dlss_mode\":\"performance\"}}"));
+        GraphicsPresets.Write(few,g,pc);
+        Need(g.Upscaler == GraphicsSettings.Auto && g.Reflex == "on","a preset that names neither: the upscaler automatic, the latency setting on (" + g.Upscaler + ", " + g.Reflex + ")");
     }
 
     static void Memory(string dir) {
