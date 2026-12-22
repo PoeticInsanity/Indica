@@ -616,9 +616,9 @@ internal sealed partial class Shell : Window {
     DateTime Now { get { return demo ? Demo.Clock : DateTime.UtcNow; } }
 
     string Size(long n) {
-        var unit = n >= 1073741824 ? "GiB" : n >= 1048576 ? "MiB" : n >= 1024 ? "KiB" : "B";
-        double divisor = unit == "GiB" ? 1073741824 : unit == "MiB" ? 1048576 : unit == "KiB" ? 1024 : 1;
-        return (n / divisor).ToString("0.#",locale.Culture) + " " + T(unit == "B" ? "bytes" : unit.ToLowerInvariant());
+        string unit = n >= 1073741824 ? "gib" : n >= 1048576 ? "mib" : n >= 1024 ? "kib" : "bytes";
+        double divisor = unit == "gib" ? 1073741824 : unit == "mib" ? 1048576 : unit == "kib" ? 1024 : 1;
+        return (n / divisor).ToString("0.#",locale.Culture) + " " + T(unit);
     }
     string Played(long seconds) {
         if (seconds <= 0) return T("notPlayed");

@@ -248,6 +248,7 @@
   "idle": "Inattivo",
   "journal": "Registro sessione",
   "bytes": "B",
+  "kib": "KB",
   "mib": "MB",
   "gib": "GB",
   "sourceChanged": "La cartella di origine è cambiata. Chiudi la sessione attiva e riprova.",

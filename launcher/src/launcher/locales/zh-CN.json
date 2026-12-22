@@ -248,6 +248,7 @@
   "idle": "空闲",
   "journal": "会话日志",
   "bytes": "B",
+  "kib": "KB",
   "mib": "MB",
   "gib": "GB",
   "sourceChanged": "移动时源文件已更改。请关闭所有会话后重试。",

@@ -248,6 +248,7 @@
   "idle": "Ocioso",
   "journal": "Registro da sessão",
   "bytes": "B",
+  "kib": "KB",
   "mib": "MB",
   "gib": "GB",
   "sourceChanged": "A origem mudou durante a transferência. Feche a sessão ativa e tente novamente.",

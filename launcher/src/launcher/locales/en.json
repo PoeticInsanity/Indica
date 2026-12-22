@@ -248,6 +248,7 @@
   "idle": "Idle",
   "journal": "Session log",
   "bytes": "B",
+  "kib": "KB",
   "mib": "MB",
   "gib": "GB",
   "sourceChanged": "The source changed during the move. Close any active session and try again.",

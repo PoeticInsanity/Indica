@@ -248,6 +248,7 @@
   "idle": "Inactivo",
   "journal": "Registro de sesión",
   "bytes": "B",
+  "kib": "KB",
   "mib": "MB",
   "gib": "GB",
   "sourceChanged": "El origen cambió durante el traslado. Cierra la sesión activa e inténtalo de nuevo.",

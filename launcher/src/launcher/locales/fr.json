@@ -248,6 +248,7 @@
   "idle": "Sans travail",
   "journal": "Journal de session",
   "bytes": "o",
+  "kib": "Ko",
   "mib": "Mo",
   "gib": "Go",
   "sourceChanged": "Le dossier source a changé pendant le déplacement. Fermez la session active et réessayez.",

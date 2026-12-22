@@ -248,6 +248,7 @@
   "idle": "Bezczynność",
   "journal": "Dziennik sesji",
   "bytes": "B",
+  "kib": "KB",
   "mib": "MB",
   "gib": "GB",
   "sourceChanged": "Źródło zmieniło się podczas przenoszenia. Zamknij aktywną sesję i spróbuj ponownie.",

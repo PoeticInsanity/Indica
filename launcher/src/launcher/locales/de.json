@@ -248,6 +248,7 @@
   "idle": "Leerlauf",
   "journal": "Sitzungsprotokoll",
   "bytes": "B",
+  "kib": "KB",
   "mib": "MB",
   "gib": "GB",
   "sourceChanged": "Die Quelle wurde während des Verschiebens geändert. Aktive Sitzung schließen und erneut versuchen.",
