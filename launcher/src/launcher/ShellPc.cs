@@ -74,7 +74,9 @@ internal sealed partial class Shell {
         }),T("nvHeapHint"));
         string global = demo ? NvGlobalCache.Text(NvGlobalCache.Wanted) : nvGlobal;
         var cache = Switch(T("nvGlobalCache"),prefs.nvGlobalCache,!working,NvGlobalSwitch); WhilePlaying(cache);
-        SettingLine(list,T("nvGlobalCache"),cache,global == null ? null : T("nvGlobalNow",NvGlobalShown(global)));
+        ulong? held;
+        bool asSaid = prefs.nvGlobalCache && NvGlobalCache.TryValue(global,out held) && held == NvGlobalCache.Wanted;
+        SettingLine(list,T("nvGlobalCache"),cache,global == null || asSaid ? null : T("nvGlobalNow",NvGlobalShown(global)));
         var repair = RowButton(T("nvRepair"),Repair);
         WhilePlaying(repair);
         nvRepairButton = repair;

@@ -91,7 +91,7 @@
   "shaderPaneOf": "{0} / {1}",
   "shaderPaneEssential": "{0} / {1}，基础部分已就绪",
   "shaderPanePart": "基础部分 {0} / {1}",
-  "shaderPaneStill": "{0}没有变化，编译器可能卡在某个着色器上",
+  "shaderPaneStill": "编译器可能卡在某个着色器上",
   "shaderPaneWorld": "你已进入游戏世界，还可以再准备 {0} 个",
   "shaderPaneFailed": "缺少 {0} 个，引擎无法生成",
   "shaderPaneRest": "基础部分已就绪，还剩 {0} 个",

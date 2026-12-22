@@ -24,7 +24,7 @@ internal sealed partial class Shell {
         shell.warmClock.Add(120,1);
         var silent = shell.ShadersOf(g);
         need(silent.Phase == ShaderPhase.Stalled && silent.Still == 300 && silent.Main == ShaderAct.Retry,"silent interval: " + silent.Phase + ", " + silent.Still);
-        need(shell.PaneMade(silent) == shell.T("shaderPaneStill",shell.Lasted(300)) && shell.PaneTime(silent).Length == 0,"no time left while nothing moves");
+        need(shell.PaneMade(silent) == shell.T("shaderPaneStill") && shell.PaneTime(silent).Length == 0,"no time left while nothing moves");
         shell.warmHadRead = true;
         shell.ShowWarmProgress(new WarmupProgress { Done = 5000, Total = 10000 });
         var moves = shell.ShadersOf(g);

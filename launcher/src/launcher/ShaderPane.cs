@@ -100,7 +100,7 @@ internal sealed partial class Shell {
                 if (s.Stopping || s.Step == ShaderStep.Finishing) return T("shaderPaneSaving");
                 if (s.Step == ShaderStep.Reading) return warmRead > 0 ? T("shaderPaneRead",Grouped(warmRead)) : T("shaderPaneReading");
                 return s.Step == ShaderStep.Counting ? T("shaderPaneCounting") : count;
-            case ShaderPhase.Stalled: return T("shaderPaneStill",Lasted(s.Still));
+            case ShaderPhase.Stalled: return T("shaderPaneStill");
             case ShaderPhase.Stopped: return s.Failure ?? T("playHeld");
             case ShaderPhase.World: return T("shaderPaneWorld",Grouped(s.World));
             case ShaderPhase.Partial: return T("shaderPaneFailed",Grouped(Math.Max(1,s.Failed)));
