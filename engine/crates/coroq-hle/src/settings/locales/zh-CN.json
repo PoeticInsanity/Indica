@@ -250,6 +250,7 @@
   "menu.when.live": "立即生效",
   "menu.when.pause": "短暂停顿后生效",
   "menu.when.launch": "下次启动时生效",
+  "menu.changes": "更改",
   "menu.changes.one": "1 项更改待应用",
   "menu.changes.many": "{0} 项更改待应用",
   "menu.changes.next.one": "1 项更改下次启动时生效",

@@ -726,6 +726,10 @@ pub fn cut_texts(size: [u32; 2]) -> Vec<String> {
     for at in 0..presets::picker(s).list.len() {
         presets::choose(s, at);
         check(s, "a preset picked");
+        s.menu.zone = Zone::Bar;
+        nav::settle(s);
+        check(s, "the changes of a preset");
+        s.menu.zone = Zone::Page;
         pick::discard(s);
         check(s, "a preset picked in part");
     }

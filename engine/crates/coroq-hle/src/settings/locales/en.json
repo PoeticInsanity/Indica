@@ -250,6 +250,7 @@
   "menu.when.live": "Applies at once",
   "menu.when.pause": "Applies with a short pause",
   "menu.when.launch": "Applies at the next launch",
+  "menu.changes": "Changes",
   "menu.changes.one": "1 change waits",
   "menu.changes.many": "{0} changes wait",
   "menu.changes.next.one": "1 change at next launch",

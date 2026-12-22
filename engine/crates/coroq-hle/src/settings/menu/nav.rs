@@ -582,6 +582,16 @@ pub(super) fn hover(s: &mut State, hit: Hit) -> bool {
     if let Some(open) = s.menu.list.as_mut() {
         return if let Hit::Entry(at) = hit { open.hover(at) } else { false };
     }
+    if matches!(hit, Hit::Bar | Hit::BarButton(_)) {
+        let before = (s.menu.zone, s.menu.button);
+        if s.menu.zone != Zone::Bar {
+            to_bar(s);
+        }
+        if let Hit::BarButton(at) = hit {
+            s.menu.button = at;
+        }
+        return (s.menu.zone, s.menu.button) != before;
+    }
     let laid = laid(s);
     let Some((at, slot)) = row_at(hit).and_then(|at| Some((at, laid.slots.get(at)?))) else { return false };
     if !slot.takes_focus() || (s.menu.zone == Zone::Page && s.menu.focus == Some(slot.item)) {

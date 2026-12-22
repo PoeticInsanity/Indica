@@ -250,6 +250,7 @@
   "menu.when.live": "Vale na hora",
   "menu.when.pause": "Vale após uma breve pausa",
   "menu.when.launch": "Vale na próxima inicialização",
+  "menu.changes": "Alterações",
   "menu.changes.one": "1 alteração em espera",
   "menu.changes.many": "{0} alterações em espera",
   "menu.changes.next.one": "1 alteração na próxima inicialização",

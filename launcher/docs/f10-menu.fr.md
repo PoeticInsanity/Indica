@@ -68,7 +68,7 @@ Ctrl+F, ou View à la manette, cherche dans toutes les pages à la fois, volets 
 | courte pause | L'image s'arrête un instant, le temps d'être refaite. Le changement attend dans la barre en bas du menu, jusqu'à ce que vous choisissiez **Appliquer** ou fermiez le menu. |
 | prochain lancement | Il est enregistré aussitôt et sert au prochain démarrage du jeu. La barre le dit et propose **Relancer maintenant**. |
 
-Un point marque les pages, les volets et les lignes où un changement attend. **Abandonner**, dans la barre, annule tout ce qui attend.
+Un point marque les pages, les volets et les lignes où un changement attend. Quand la barre est choisie, ou sous le pointeur, la colonne de droite liste chaque changement avec sa nouvelle valeur. **Abandonner**, dans la barre, annule tout ce qui attend.
 
 ## Voir le jeu
 

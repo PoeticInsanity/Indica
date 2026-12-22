@@ -250,6 +250,7 @@
   "menu.when.live": "Gilt sofort",
   "menu.when.pause": "Gilt nach einer kurzen Pause",
   "menu.when.launch": "Gilt ab dem nächsten Start",
+  "menu.changes": "Änderungen",
   "menu.changes.one": "1 Änderung wartet",
   "menu.changes.many": "{0} Änderungen warten",
   "menu.changes.next.one": "1 Änderung beim nächsten Start",

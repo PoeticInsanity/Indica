@@ -68,7 +68,7 @@ Ctrl+F, or View on the controller, searches every page at once, folds included. 
 | short pause | The picture stops for a moment to be rebuilt. The change waits in the bar at the bottom of the menu until you choose **Apply** or close the menu. |
 | next launch | It is saved at once and used the next time the game starts. The bar says so and offers **Restart now**. |
 
-A dot marks the pages, the folds and the rows where a change waits. **Discard**, in the bar, drops everything that waits.
+A dot marks the pages, the folds and the rows where a change waits. With the bar selected, or the pointer on it, the column on the right lists each change with its new value. **Discard**, in the bar, drops everything that waits.
 
 ## See the game
 

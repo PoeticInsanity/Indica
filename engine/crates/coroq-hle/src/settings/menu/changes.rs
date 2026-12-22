@@ -1,7 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use coroq_gpu::overlay::menu::{Bar, Button, Timing, Weight};
+use coroq_gpu::overlay::menu::{Bar, Button, Help, Passage, Timing, Weight};
 use coroq_gpu::presentation::{
     display::{self, tearing},
     hdr,
@@ -44,20 +44,39 @@ pub(super) fn waiting(s: &State) -> Waiting {
     Waiting { held, launch }
 }
 
-fn named(s: &State, items: &[Item]) -> Vec<String> {
+fn named(s: &State, items: &[Item]) -> Vec<(String, Item)> {
     let group = |item: Item| {
         let Item::Setting(i) = item else { return None };
         placement::table().together.iter().position(|t| t.levels.iter().any(|level| level.values.iter().any(|&(o, _)| o == i)))
     };
-    let mut names: Vec<String> = Vec::new();
+    let mut names: Vec<(String, Item)> = Vec::new();
     for &item in items {
         let shared = group(item).filter(|&at| items.iter().filter(|&&other| group(other) == Some(at)).count() > 1);
-        let name = model::label(s, shared.map_or(item, |at| Item::Together(at as u8)));
-        if !names.contains(&name) {
-            names.push(name);
+        let row = shared.map_or(item, |at| Item::Together(at as u8));
+        let name = model::label(s, row);
+        if names.iter().all(|(other, _)| *other != name) {
+            names.push((name, row));
         }
     }
     names
+}
+
+fn names(s: &State, items: &[Item]) -> Vec<String> {
+    named(s, items).into_iter().map(|(name, _)| name).collect()
+}
+
+pub(super) fn help(s: &State) -> Help {
+    let waiting = waiting(s);
+    let mut passages: Vec<Passage> = s.menu.note.clone().map(Passage::Locked).into_iter().collect();
+    for (timing, items) in [(Timing::Pause, &waiting.held), (Timing::Launch, &waiting.launch)] {
+        let rows = named(s, items);
+        passages.extend(super::view::when(timing).filter(|_| !rows.is_empty()));
+        passages.extend(rows.into_iter().map(|(name, row)| {
+            let value = model::choices(s, row).map_or_else(String::new, |choices| choices.value().to_owned());
+            Passage::Pair { name, value, picked: false }
+        }));
+    }
+    Help { title: tr("menu.changes"), passages }
 }
 
 impl Waiting {
@@ -110,7 +129,7 @@ pub(super) fn bar(s: &State, key: String) -> Option<Bar> {
     if !waiting.any() {
         return None;
     }
-    let (held, launch) = (named(s, &waiting.held), named(s, &waiting.launch));
+    let (held, launch) = (names(s, &waiting.held), names(s, &waiting.launch));
     let count = held.len() + launch.len();
     let title = match (held.is_empty(), count) {
         (false, 1) => tr("menu.changes.one"),

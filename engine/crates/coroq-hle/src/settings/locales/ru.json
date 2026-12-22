@@ -250,6 +250,7 @@
   "menu.when.live": "Применяется сразу",
   "menu.when.pause": "Применяется с короткой паузой",
   "menu.when.launch": "Применяется при следующем запуске",
+  "menu.changes": "Изменения",
   "menu.changes.one": "Ожидает изменений: 1",
   "menu.changes.many": "Ожидает изменений: {0}",
   "menu.changes.next.one": "Изменений после перезапуска: 1",

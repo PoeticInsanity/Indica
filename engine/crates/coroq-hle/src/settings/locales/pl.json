@@ -250,6 +250,7 @@
   "menu.when.live": "Działa od razu",
   "menu.when.pause": "Działa po krótkiej przerwie",
   "menu.when.launch": "Działa po ponownym uruchomieniu",
+  "menu.changes": "Zmiany",
   "menu.changes.one": "1 zmiana czeka",
   "menu.changes.many": "Oczekujące zmiany: {0}",
   "menu.changes.next.one": "1 zmiana po ponownym uruchomieniu",

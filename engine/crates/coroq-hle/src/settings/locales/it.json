@@ -250,6 +250,7 @@
   "menu.when.live": "Si applica subito",
   "menu.when.pause": "Si applica con una breve pausa",
   "menu.when.launch": "Si applica al prossimo avvio",
+  "menu.changes": "Modifiche",
   "menu.changes.one": "1 modifica in attesa",
   "menu.changes.many": "{0} modifiche in attesa",
   "menu.changes.next.one": "1 modifica al prossimo avvio",

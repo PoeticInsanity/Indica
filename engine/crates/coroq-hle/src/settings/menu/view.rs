@@ -170,7 +170,7 @@ fn row(s: &State, laid: &Laid, at: usize, focus: Option<usize>, names: &Names) -
     }
 }
 
-fn when(timing: Timing) -> Option<Passage> {
+pub(super) fn when(timing: Timing) -> Option<Passage> {
     let key = match timing {
         Timing::None => return None,
         Timing::Live => "menu.when.live",
@@ -192,6 +192,12 @@ fn help(s: &State, slot: Option<&Slot>) -> Help {
             _ => ("menu.quit", save_line()),
         };
         return Help { title: tr(title), passages: vec![Passage::Text(said)] };
+    }
+    if m.zone == Zone::Bar {
+        return match m.question {
+            Some(_) => Help { title: tr("menu.restart"), passages: vec![Passage::Text(tr("menu.restart.help"))] },
+            None => changes::help(s),
+        };
     }
     let Some(slot) = slot else { return Help::default() };
     let item = slot.item;

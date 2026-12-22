@@ -3,7 +3,7 @@
 
 use coroq_game::hooks::{GuestFunction, GuestSettingsManager};
 use coroq_game::settings::PLAYER_OPTIONS;
-use coroq_gpu::overlay::menu::Kind;
+use coroq_gpu::overlay::menu::{Kind, Passage, Timing};
 
 use super::super::{Opt, switches::SWITCHES};
 use super::model::{Look, choices::stored};
@@ -200,6 +200,25 @@ fn a_value_no_row_shows_is_not_counted_beside_one_that_has_a_row() {
     press(&mut s, RIGHT);
     assert_eq!(s.menu.staged.pending().count(), 2);
     assert_eq!((bar(&s).title, bar(&s).lines), (model::tr("menu.changes.one"), vec![model::label(&s, item)]));
+    pick::discard(&mut s);
+}
+
+#[test]
+fn in_the_bar_the_help_says_what_each_change_becomes() {
+    let mut s = menu();
+    let item = that_waits(&s);
+    nav::go_to(&mut s, item);
+    press(&mut s, RIGHT);
+    assert!(nav::hover(&mut s, Hit::Bar) && !nav::hover(&mut s, Hit::Bar));
+    assert_eq!((s.menu.zone, s.menu.button), (Zone::Bar, 1));
+    let value = model::choices(&s, item).unwrap().value().to_owned();
+    let row = Passage::Pair { name: model::label(&s, item), value, picked: false };
+    assert_eq!(view::sheet(&s).help.passages, [view::when(Timing::Pause).unwrap(), row]);
+    assert!(nav::hover(&mut s, Hit::BarButton(0)));
+    assert_eq!(s.menu.button, 0);
+    let at = nav::laid(&s).position(item).unwrap();
+    assert!(nav::hover(&mut s, Hit::Row(at)));
+    assert_eq!((s.menu.zone, focused(&s)), (Zone::Page, item));
     pick::discard(&mut s);
 }
 
