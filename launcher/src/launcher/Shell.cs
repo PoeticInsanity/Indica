@@ -62,6 +62,7 @@ internal sealed partial class Shell : Window {
         home = folder; prefs = preferences;
         demo = preview; build = Product.Build(); locale = new Locale(prefs.language);
         if (!demo) SettingsWriteLock.Said = line => { if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,line); };
+        if (!demo) GraphicsSettings.KeptAside = path => Dispatcher.BeginInvoke(new Action(delegate { GraphicsSetAside(path); }));
         if (Hardware.Enabled) hardware = demo ? Hardware.Sample() : Hardware.Cached(home);
         NvProfile.RamBytes = hardware != null ? hardware.ram : (long?)null;
         NvHeapSettle();
@@ -993,7 +994,7 @@ internal sealed partial class Shell : Window {
         Toast(T("homeFallbackTitle"),T("homeFallback",wanted,reason,home),"error",Btn(T("logsFolder"),delegate { Reveal(home); },"Button",GlyphOf(0xE838)),true);
     }
     internal void GraphicsSetAside(string path) {
-        Toast(T("graphicsSetAsideTitle"),T("graphicsSetAside",Path.GetFileName(path)),"error",Btn(T("logsFolder"),delegate { Reveal(home); },"Button",GlyphOf(0xE838)),true);
+        Toast(T("graphicsSetAsideTitle"),T("graphicsSetAside",Path.GetFileName(path)),"error",Btn(T("logsFolder"),delegate { Reveal(Path.GetDirectoryName(path)); },"Button",GlyphOf(0xE838)),true);
     }
     internal void SettingsSetAside(string path) {
         Toast(T("settingsSetAsideTitle"),T("settingsSetAside",Path.GetFileName(path)),"error",Btn(T("logsFolder"),delegate { Reveal(home); },"Button","\uE838"),true);

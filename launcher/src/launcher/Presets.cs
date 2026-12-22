@@ -305,7 +305,11 @@ internal static class Presets {
     }
     internal static void Load(string home,Preset p,DateTime now) {
         string path = GraphicsSettings.PathIn(home);
-        using (SettingsWriteLock.Hold(GraphicsSettings.FileName)) Write(path,Applied(Current(path,p),p,now));
+        using (SettingsWriteLock.Hold(GraphicsSettings.FileName)) {
+            var applied = Applied(Current(path,p),p,now);
+            GraphicsSettings.LoadFile(path).KeepAside(path);
+            Write(path,applied);
+        }
     }
     internal static string WriteCopy(string gameFile,string folder,Preset p,DateTime now) {
         var applied = Applied(Current(gameFile,p),p,now);
@@ -319,7 +323,7 @@ internal static class Presets {
     static Dictionary<string,object> Current(string path,Preset p) {
         if (p.Of > GraphicsSettings.Version) throw new Problem("presetNewer");
         var current = GraphicsSettings.LoadFile(path);
-        if (current.ReadOnly) throw new Problem("graphicsNewer");
+        current.NeedWritable(path);
         return current.Exists ? Files.Json.Deserialize<Dictionary<string,object>>(System.IO.File.ReadAllText(path)) : null;
     }
     static void Write(string path,Dictionary<string,object> settings) {

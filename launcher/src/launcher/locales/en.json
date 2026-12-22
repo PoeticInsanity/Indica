@@ -556,6 +556,7 @@
   "qQuality": "Quality",
   "frameGen": "Frame generation",
   "graphicsNewer": "A newer version of Coroq saved these graphics settings. Update Coroq to change them here.",
+  "graphicsUnread": "The game’s settings cannot be read or changed right now ({0}).",
   "presetSave": "Save",
   "presetSaveAs": "Save these settings as…",
   "presetKeeps": "Keeps Quick settings and Graphics. Your screen, keys and sound stay as they are.",

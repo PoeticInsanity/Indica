@@ -383,7 +383,8 @@ internal sealed partial class Shell {
     void ShowNotice() {
         var g = pane.Now.G;
         FrameworkElement said = null;
-        if (g.ReadOnly) said = Warning(T("graphicsNewer"));
+        if (g.Unread != null) said = Warning(T("graphicsUnread",g.Unread),T("pageRetry"),RefreshSection);
+        else if (g.ReadOnly) said = Warning(T("graphicsNewer"));
         else {
             var warnings = SettingsWarnings(g);
             if (warnings.Count > 0) said = Warning(String.Join(" ",warnings),T("settingsShow"),delegate { ShowSetting(pane.Game,SettingsChanged.VramLimitOver(g,SettingsGpu) > 0 ? "vram_limit_mb" : "alias_share"); });

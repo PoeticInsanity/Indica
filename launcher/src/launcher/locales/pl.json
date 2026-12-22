@@ -556,6 +556,7 @@
   "qQuality": "Jakość",
   "frameGen": "Generowanie klatek",
   "graphicsNewer": "Nowsza wersja Coroq zapisała te ustawienia grafiki. Zaktualizuj program, aby je zmienić.",
+  "graphicsUnread": "Nie można teraz odczytać ani zmienić ustawień gry ({0}).",
   "presetSave": "Zapisz",
   "presetSaveAs": "Zapisz te ustawienia jako…",
   "presetKeeps": "Zachowuje szybkie ustawienia i grafikę. Ekran, klawisze i dźwięk pozostają bez zmian.",
