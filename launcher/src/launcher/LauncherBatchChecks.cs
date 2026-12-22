@@ -261,6 +261,21 @@ internal static class LauncherBatchChecks {
         Archives.Prune(history,prefs);
         var left = Archives.History(history);
         need(left.Count == 2 && left.Any(s => s.Path == first),"the pinned snapshot outlives the retention");
+        string pinned = Path.Combine(history,Archives.PinsFile), names = File.ReadAllText(pinned);
+        Action<string> untouched = why => {
+            Archives.Prune(history,new Preferences { recent = 0, days = 0 });
+            need(Archives.History(history).Count == 2,"copies deleted while the pinned ones are unknown: " + why);
+            string said = null;
+            try { Archives.Pin(history,first,false); } catch (Problem e) { said = e.Message; }
+            need(said == "pinsUnreadable","pinning over a list that was not read: " + why);
+        };
+        foreach (string broken in new[]{ "","{","null",new string(' ',(1 << 20) + 1) }) {
+            File.WriteAllText(pinned,broken); untouched(broken.Trim() + " in " + broken.Length + " characters");
+            need(File.ReadAllText(pinned) == broken,"the list that was not read is written over");
+        }
+        File.WriteAllText(pinned,names);
+        using (File.Open(pinned,FileMode.Open,FileAccess.ReadWrite,FileShare.None)) untouched("held by another program");
+        need(Archives.Pinned(history).Contains(Path.GetFileName(first)),"still pinned");
         Archives.Pin(history,first,false);
         Archives.Prune(history,prefs);
         need(Archives.History(history).Count == 1,"unpinned, it goes");

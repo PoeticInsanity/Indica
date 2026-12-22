@@ -1849,6 +1849,7 @@
   "snapshotMade": "已备份",
   "snapshotExported": "已导出备份",
   "snapshotPinned": "始终保留",
+  "pinsUnreadable": "无法读取始终保留的备份列表，因此未做任何更改。如果问题持续出现，请删除备份文件夹中的 pinned.json 文件。",
   "saveCopy": "每次游戏后备份",
   "saveCopyHint": "备份到你选择的文件夹，例如 OneDrive；保留最新的 10 份",
   "saveCopyChoose": "选择文件夹…",

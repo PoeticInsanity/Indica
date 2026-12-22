@@ -1849,6 +1849,7 @@
   "snapshotMade": "Cópia criada",
   "snapshotExported": "Cópia exportada",
   "snapshotPinned": "sempre mantida",
+  "pinsUnreadable": "O Coroq não consegue ler a lista de cópias mantidas sempre, então nada foi alterado. Se continuar, exclua o arquivo pinned.json da pasta das cópias.",
   "saveCopy": "Copiar após cada sessão",
   "saveCopyHint": "Em uma pasta sua, do OneDrive por exemplo; ficam as 10 cópias mais recentes",
   "saveCopyChoose": "Escolher pasta…",

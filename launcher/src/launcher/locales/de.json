@@ -1849,6 +1849,7 @@
   "snapshotMade": "Gesichert",
   "snapshotExported": "Sicherung exportiert",
   "snapshotPinned": "wird immer behalten",
+  "pinsUnreadable": "Coroq kann die Liste der immer behaltenen Sicherungen nicht lesen, daher wurde nichts geändert. Falls das so bleibt, löschen Sie die Datei pinned.json im Ordner der Sicherungen.",
   "saveCopy": "Nach jeder Sitzung sichern",
   "saveCopyHint": "In einen Ordner Ihrer Wahl, etwa OneDrive; die 10 neuesten Sicherungen bleiben",
   "saveCopyChoose": "Ordner wählen…",

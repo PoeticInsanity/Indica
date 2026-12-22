@@ -1849,6 +1849,7 @@
   "snapshotMade": "Utworzono kopię",
   "snapshotExported": "Wyeksportowano kopię",
   "snapshotPinned": "zawsze zachowana",
+  "pinsUnreadable": "Coroq nie może odczytać listy kopii zachowywanych zawsze, więc nic nie zmieniono. Jeśli to się powtarza, usuń plik pinned.json z folderu kopii.",
   "saveCopy": "Kopiuj po każdej sesji",
   "saveCopyHint": "Do wybranego folderu, na przykład OneDrive; zostaje 10 najnowszych kopii",
   "saveCopyChoose": "Wybierz folder…",

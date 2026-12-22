@@ -89,18 +89,21 @@ internal static class Archives {
             && newest.Info.files.All(f => now.TryGetValue(f.path,out hash) && String.Equals(hash,f.sha256,StringComparison.OrdinalIgnoreCase));
     }
     internal const string PinsFile = "pinned.json";
-    internal static HashSet<string> Pinned(string history) {
+    internal static HashSet<string> Pinned(string history) { return ReadPins(history) ?? new HashSet<string>(); }
+    static HashSet<string> ReadPins(string history) {
         var pins = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        try {
-            string file = Path.Combine(history,PinsFile);
-            if (!File.Exists(file) || new FileInfo(file).Length > 1 << 20) return pins;
-            var names = Files.Json.Deserialize<List<string>>(File.ReadAllText(file));
-            if (names != null) foreach (string name in names) if (name != null && name.EndsWith(".zip",StringComparison.OrdinalIgnoreCase) && name.IndexOfAny(new[]{'\\','/'}) < 0) pins.Add(name);
-        } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException || e is ArgumentException || e is InvalidOperationException)) throw; }
+        string file = Path.Combine(history,PinsFile);
+        if (!File.Exists(file)) return pins;
+        List<string> names = null;
+        try { if (new FileInfo(file).Length <= 1 << 20) names = Files.Json.Deserialize<List<string>>(File.ReadAllText(file)); }
+        catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException || e is ArgumentException || e is InvalidOperationException)) throw; }
+        if (names == null) return null;
+        foreach (string name in names) if (name != null && name.EndsWith(".zip",StringComparison.OrdinalIgnoreCase) && name.IndexOfAny(new[]{'\\','/'}) < 0) pins.Add(name);
         return pins;
     }
     internal static void Pin(string history,string snapshot,bool on) {
-        var pins = Pinned(history);
+        var pins = ReadPins(history);
+        if (pins == null) throw new Problem("pinsUnreadable");
         string name = Path.GetFileName(snapshot);
         if (on) pins.Add(name); else pins.Remove(name);
         pins.RemoveWhere(n => !File.Exists(Path.Combine(history,n)));
@@ -204,7 +207,8 @@ internal static class Archives {
         }
     }
     internal static void Prune(string history, Preferences prefs) {
-        var pins = Pinned(history);
+        var pins = ReadPins(history);
+        if (pins == null) return;
         foreach (var item in Expired(History(history).Where(s => !s.Damaged && !pins.Contains(Path.GetFileName(s.Path))),DateTime.UtcNow,prefs.recent,prefs.days)) File.Delete(item.Path);
     }
     internal sealed class Replacement {
