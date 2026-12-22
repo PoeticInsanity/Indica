@@ -484,7 +484,7 @@ fn cut(this: This, wait: ValueWait) {
         list.earlier.push(Part { waits, host: done });
     }
     if let Some(host) = list.host.as_ref() {
-        begin_part(host);
+        begin_part(host, list.earlier.last());
         list.state
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -493,7 +493,10 @@ fn cut(this: This, wait: ValueWait) {
     }
 }
 
-fn begin_part(host: &crate::host::HostList) {
+fn begin_part(host: &crate::host::HostList, before: Option<&Part>) {
+    if let Some(part) = before {
+        host.goes_on_from(&part.host);
+    }
     if crate::submission::record_workers::wide() {
         host.list.begin_direct(crate::diag::gpu_markers::on());
     }
@@ -575,7 +578,7 @@ fn end_at_write(this: This, address: u64, what: Written, bytes: usize) {
         list.earlier.push(Part { waits, host: done });
     }
     if let Some(host) = list.host.as_ref() {
-        begin_part(host);
+        begin_part(host, list.earlier.last());
         list.state
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -613,7 +616,7 @@ pub(crate) fn cut_when_long(this: This, units: u64) {
         list.earlier.push(Part { waits, host: done });
     }
     if let Some(host) = list.host.as_ref() {
-        begin_part(host);
+        begin_part(host, list.earlier.last());
         list.state
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -647,10 +650,13 @@ fn group_clamps(this: This, kind: u32, max: u32, counted: bool) {
         let waits = std::mem::take(&mut list.gate);
         list.earlier.push(Part { waits, host: done });
     }
+    if let Some(part) = list.earlier.last() {
+        prelude.goes_on_from(&part.host);
+    }
     let before: *const crate::host::HostList = &*prelude;
     list.earlier.push(Part { waits: Vec::new(), host: prelude });
     if let Some(host) = list.host.as_deref() {
-        begin_part(host);
+        begin_part(host, list.earlier.last());
         list.state.lock().unwrap_or_else(|e| e.into_inner()).replay(host);
         crate::submission::query::take_over(host, open);
         crate::submission::indirect::group::opened(host, before);
@@ -691,7 +697,7 @@ pub(crate) fn direct_part(this: This, why: Direct) -> bool {
     let waits = std::mem::take(&mut list.gate);
     list.earlier.push(Part { waits, host: done });
     if let Some(host) = list.host.as_ref() {
-        begin_part(host);
+        begin_part(host, list.earlier.last());
         list.state.lock().unwrap_or_else(|e| e.into_inner()).replay(host);
         crate::submission::query::take_over(host, open);
     }

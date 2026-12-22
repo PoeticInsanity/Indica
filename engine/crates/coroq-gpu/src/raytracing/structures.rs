@@ -1191,7 +1191,7 @@ pub(crate) fn structure(list: &HostList, title: Option<u64>, hash: &str, view: u
     let host = title.and_then(|title| {
         let mut records = lock_records();
         let s = records.as_mut()?.get_mut(&title).filter(|s| s.top)?;
-        let s: &StructureRecord = if top_visibility::visible(&mut s.pending, list.id()) {
+        let s: &StructureRecord = if top_visibility::visible(&mut s.pending, top_visibility::list_of(list)) {
             if s.pending.is_none() {
                 s.earlier = None;
             }
@@ -2100,7 +2100,7 @@ pub(crate) fn build_structures(list: usize, count: u32, descs: *const u8) {
     let scratches: smallvec::SmallVec<[u64; 16]> = (0..count).map(|i| records.u64(i, 0x28).unwrap_or(0)).collect();
     let mut jobs = Vec::new();
     let reader = arc_updates::sent_sources()
-        .then(|| crate::submission::list::with_recording(list as crate::device::object::This, |l, _| l.id()))
+        .then(|| crate::submission::list::with_recording(list as crate::device::object::This, |l, _| top_visibility::list_of(l)))
         .flatten();
     for i in 0..count {
         let d = descs as u64 + i * 80;
@@ -2486,7 +2486,7 @@ pub(crate) fn copy_structure(list: usize, dest: u64, source: u64, mode: u32) {
         let pending = if top {
             top_visibility::Pending::recorded_on(l)
         } else {
-            (updatable && arc_updates::sent_sources()).then(|| top_visibility::Pending::on_list(l.id()))
+            (updatable && arc_updates::sent_sources()).then(|| top_visibility::Pending::on_list(top_visibility::list_of(l)))
         };
         if let Some(p) = &pending {
             p.submit_with(l);
@@ -3609,11 +3609,11 @@ fn record_builds(
     }
     let mut descs = std::mem::take(&mut kept.descs);
     let mut scratch_len = 0u64;
-    let sent = arc_updates::sent_sources().then(|| top_visibility::Pending::on_list(l.id()));
+    let sent = arc_updates::sent_sources().then(|| top_visibility::Pending::on_list(top_visibility::list_of(l)));
     if let Some(sent) = &sent {
         sent.submit_with(l);
     }
-    let reader = sent.as_ref().map(|_| l.id());
+    let reader = sent.as_ref().map(|_| top_visibility::list_of(l));
     let mut writes = std::mem::take(&mut kept.writes);
     let post = {
         let compactable = jobs.iter().filter(|j| j.flags & ALLOW_COMPACTION != 0).count() as u64;

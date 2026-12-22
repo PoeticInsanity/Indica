@@ -68,6 +68,7 @@ pub(crate) struct HostList {
     pub(super) card_declared: Mutex<Vec<(std::sync::Arc<crate::memory::shadow::Shadow>, usize, usize)>>,
     pub(super) card_closed: Mutex<Vec<(std::sync::Arc<crate::memory::shadow::Shadow>, usize, usize, std::sync::Arc<crate::memory::shadow::Shadow>)>>,
     id: std::sync::atomic::AtomicU64,
+    recording: std::sync::atomic::AtomicU64,
     fixed_key: std::sync::atomic::AtomicU64,
     pub(super) refresh_epoch: std::sync::atomic::AtomicU64,
     pub(super) title_writes: std::sync::atomic::AtomicU64,
@@ -328,6 +329,7 @@ impl Host {
 
     fn build_host_list(&self, open: bool, compute: bool) -> windows::core::Result<HostList> {
         let _zone = coroq_telemetry::zone!("host list made");
+        let id = issue_id();
         let kind = crate::submission::allocators::kind_for(compute);
         let (lease, list) = if open {
             let (lease, list) = crate::submission::allocators::create(kind, &self.device)?;
@@ -374,7 +376,8 @@ impl Host {
                 repeat: std::sync::atomic::AtomicU8::new(0),
                 card_declared: Mutex::default(),
                 card_closed: Mutex::default(),
-                id: std::sync::atomic::AtomicU64::new(issue_id()),
+                id: std::sync::atomic::AtomicU64::new(id),
+                recording: std::sync::atomic::AtomicU64::new(id),
                 fixed_key: std::sync::atomic::AtomicU64::new(issue_id()),
                 refresh_epoch: std::sync::atomic::AtomicU64::new(0),
                 title_writes: std::sync::atomic::AtomicU64::new(0),
@@ -641,7 +644,9 @@ impl HostList {
         self.list.clear();
         self.close_failed.store(false, Ordering::Relaxed);
         self._alive.used();
-        self.id.store(issue_id(), Ordering::Relaxed);
+        let id = issue_id();
+        self.id.store(id, Ordering::Relaxed);
+        self.recording.store(id, Ordering::Relaxed);
         self.hair_trace.reset();
         self.heap_pass_due.store(0, Ordering::Relaxed);
         self.heap_pass_relied.store(0, Ordering::Relaxed);
@@ -1223,6 +1228,14 @@ impl HostList {
 
     pub(crate) fn id(&self) -> u64 {
         self.id.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn recording(&self) -> u64 {
+        self.recording.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn goes_on_from(&self, before: &HostList) {
+        self.recording.store(before.recording(), Ordering::Relaxed);
     }
 
     pub(crate) fn fixed_key(&self) -> u64 {

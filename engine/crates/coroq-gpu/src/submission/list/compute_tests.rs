@@ -301,6 +301,37 @@ fn queues_that_wait_for_each_other() {
     assert!(said.is_empty(), "queues that wait for each other:\n{}", said.join("\n"));
 }
 
+#[test]
+fn the_parts_of_a_cut_list_are_one_recording() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), "the_parts_of_a_cut_list_are_one_recording", true);
+    }
+    static MARK: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    unsafe { std::env::set_var("COROQ_ARC_LIST_UNITS", "32") };
+    crate::host::arc::commands::TEST_ON.set(Some(true));
+    crate::host::install_warp();
+    let shared = texture(R32_UINT, UNORDERED, 0);
+    let mut lists = Frames::new(0, 1);
+    let mut recordings = Vec::new();
+    for _ in 0..2 {
+        let mut parts = Vec::new();
+        lists.record(|list| {
+            for units in [24, 24, 4, 24] {
+                cut_when_long(list, units);
+                let host = host_list(list).expect("a host list");
+                parts.push((host.id(), host.recording()));
+                write32(list, MARK.as_ptr() as u64, 1, 0, 0);
+                moves(list, &[entry(shared, [3, 3], [ACCESS_UAV, ACCESS_UAV])]);
+            }
+        });
+        let own: Vec<u64> = parts.iter().map(|part| part.0).collect();
+        assert!(own[0] != own[1] && own[1] == own[2] && own[2] != own[3], "{own:?}");
+        assert!(parts.iter().all(|part| part.1 == own[0]), "{parts:?}");
+        recordings.push(own[0]);
+    }
+    assert_ne!(recordings[0], recordings[1], "a list begun again is another recording");
+}
+
 fn host_that_says_what_is_wrong(switches: &[&str]) -> &'static crate::host::Host {
     for name in switches {
         unsafe { std::env::set_var(name, "1") };

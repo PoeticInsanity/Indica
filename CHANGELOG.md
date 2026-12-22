@@ -321,6 +321,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   little more than what is in use (`COROQ_PC_COPY_REUSE=0`).
 - **Engine and performance:** A small copy kept in the PC's memory starts on zeros even in memory used for the first
   time. Direct3D gives clean memory almost always, not always.
+- **Ray tracing:** Where the engine cuts a long list of the game into parts, as it does on Intel Arc B cards, rays asked for
+  in one part could see the moving objects where they were one picture before, although they had been placed anew earlier
+  in the same list. The parts now count as one list, on every card (`COROQ_RT_LIST_PARTS=0`: as before).
 
 ## [1.3.2] - 2026-12-23
 
