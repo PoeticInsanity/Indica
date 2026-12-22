@@ -121,8 +121,8 @@ internal sealed partial class Shell {
         else if (!ShaderState.CompleteDone(g)) s.Left = TimeOf(ShaderPace.CompleteLeft(g),true,calm);
         s.Wait = ShaderTimeFor(g,CompleteChosen,prefs.warmMode);
         if (!s.ThenPlay) { if (!s.EssentialReady) s.UntilPlay = s.Left; }
-        else if (!s.Running) s.UntilPlay = s.Wait;
-        else if (s.Left.Known) s.UntilPlay = s.Complete || !CompleteChosen || ShaderState.CompleteDone(g) ? s.Left : s.Left.Plus(TimeOf(ShaderPace.CompleteLeft(g),true,ShaderThreads(WorkersFor(false,true))));
+        else if (!s.Running) s.UntilPlay = warmSoon ? ShaderTimeFor(g,false,prefs.warmMode) : s.Wait;
+        else if (s.Left.Known) s.UntilPlay = s.Complete || !CompleteChosen || warmSoon || ShaderState.CompleteDone(g) ? s.Left : s.Left.Plus(TimeOf(ShaderPace.CompleteLeft(g),true,ShaderThreads(WorkersFor(false,true))));
     }
     void LearnPace(bool complete) {
         double before = complete ? prefs.prepRate : prefs.essentialRate;

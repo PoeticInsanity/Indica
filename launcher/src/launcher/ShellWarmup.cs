@@ -252,6 +252,8 @@ internal sealed partial class Shell {
                 + ": the shaders of " + mine.Count + " game(s) prepared again in the background");
         }
         var left = games.Where(g => !mine.Contains(g)).ToList();
+        var next = UpdatePlayed();
+        left.Remove(next); mine.Remove(next);
         ReportOutdated(left,driver,mine);
         ResumeBackground();
     }
@@ -518,7 +520,7 @@ internal sealed partial class Shell {
         }
         bool yielded = warmYield && warmSkip;
         bool fallback = full && failure != null && warmThenPlay == g && g.shaders == "ready";
-        bool follows = !full && failure == null && !warmSkip && warmThenPlay == g && CompleteWaited(g);
+        bool follows = !full && failure == null && !warmSkip && !warmSoon && warmThenPlay == g && CompleteWaited(g);
         if (failure != null) {
             if (!fallback) warmThenPlay = null;
             Toast(T("warmupFailedTitle"),g.Title + "\n" + failure,"error",Btn(T("logsFolder"),delegate { Reveal(home); },"Button","\uE838"));

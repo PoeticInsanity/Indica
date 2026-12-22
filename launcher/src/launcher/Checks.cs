@@ -2621,7 +2621,7 @@ internal static class Checks {
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             File.WriteAllText(path,"a stand-in, never started");
         }
-        if (inside == "playPreloadInside" || inside == "completeWaitInside" || inside == "shaderActsInside") {
+        if (inside == "playPreloadInside" || inside == "completeWaitInside" || inside == "shaderActsInside" || inside == "playUpdateInside") {
             Directory.CreateDirectory(Path.Combine(package,"native","manifest"));
             File.WriteAllText(Path.Combine(package,"native","manifest","pipelines-series-s.cqm"),"stand-in");
             File.WriteAllText(Path.Combine(package,"native","build.json"),"{\"patched_tree\":\"" + Updater.HashFile(Path.Combine(package,"native","coroq-engine.exe")) + "\",\"cache_digest\":\"cache-b\"}");

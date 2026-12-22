@@ -162,7 +162,7 @@ internal sealed partial class Shell : Window {
         Closed += delegate { SystemEvents.UserPreferenceChanged -= ThemeChanged; if (sharedWatch != null) sharedWatch.Dispose(); PresenceStop(); };
         Activated += delegate { SettleFocus(); };
         if (!demo && CliRun == null) Activated += delegate { Guard(RefreshPageFileNotice); };
-        if (!demo) { WatchShared(); SayHolderEvery(); Activated += delegate { SharedChanged(); }; if (CliRun == null) Loaded += delegate { StartPad(); Guard(CheckEngineFolder); Guard(PresenceStart); Guard(delegate { ShowWhatsNew(true); }); TourWhenReady(); LookForForeign(false); }; }
+        if (!demo) { WatchShared(); SayHolderEvery(); Activated += delegate { SharedChanged(); }; if (CliRun == null) Loaded += delegate { StartPad(); Guard(CheckEngineFolder); Guard(PresenceStart); if (!startsGame) { Guard(delegate { ShowWhatsNew(true); }); TourWhenReady(); } LookForForeign(false); }; }
         Draw();
     }
 

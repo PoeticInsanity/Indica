@@ -51,13 +51,13 @@ internal sealed partial class Shell {
     }
     void ShadersLog(string line) { if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,line); }
 
-    void PrepareThenPlay(GameEntry g) {
+    void PrepareThenPlay(GameEntry g,bool essential = false) {
         if (demo || working) return;
         Unhold(g);
-        warmThenPlay = g; warmBoth = CompleteChosen && g.shaders != "ready";
+        warmThenPlay = g; warmSoon = essential; warmBoth = CompleteChosen && !essential && g.shaders != "ready";
         if (CompleteChosen) RequestComplete(g);
         Guard(Persist);
-        ShadersLog("Prepare, then play: " + g.Title + " (the level chosen " + PrepStateLog.Level(prefs) + "); " + PrepStateLog.Game(g));
+        ShadersLog("Prepare, then play: " + g.Title + " (the level chosen " + PrepStateLog.Level(prefs) + (essential ? ", the game after the essential part" : "") + "); " + PrepStateLog.Game(g));
         if (warmGame == g && !warmSkip) {
             Precompile.Hurry(WorkersFor(warmFull,true));
             RefreshWarm(); UpdateWarm();

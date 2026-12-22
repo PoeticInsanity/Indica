@@ -107,15 +107,21 @@ internal sealed partial class Shell {
         Persist();
         FeedRestart();
     }
-    void PlayAfterUpdate() {
+    bool startsGame;
+    GameEntry UpdatePlayed() {
         var asked = prefs.updatePlay;
-        if (asked == null) return;
+        long passed = asked == null ? -1 : DateTime.UtcNow.Ticks - asked.at;
+        return passed < 0 || passed > UpdatePlayFor.Ticks || asked.version != Product.Version ? null : prefs.library.FirstOrDefault(x => Files.Names.Equals(x.path,asked.path));
+    }
+    void PlayAfterUpdate() {
+        if (prefs.updatePlay == null) return;
+        var g = UpdatePlayed();
         prefs.updatePlay = null; Persist();
-        var g = prefs.library.FirstOrDefault(x => Files.Names.Equals(x.path,asked.path));
-        long passed = DateTime.UtcNow.Ticks - asked.at;
-        if (g == null || asked.version != Product.Version || passed < 0 || passed > UpdatePlayFor.Ticks) return;
+        if (g == null) return;
+        startsGame = true;
         Go("details",g);
-        Launch(g);
+        var s = ShadersOf(g);
+        if (!s.EssentialReady && s.Offers(ShaderAct.PrepareThenPlay)) PrepareThenPlay(g,true); else Launch(g);
     }
 
     void PlayPressed(GameEntry g) {

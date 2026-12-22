@@ -157,7 +157,7 @@ internal sealed partial class Shell {
     readonly Dictionary<GameEntry,string> prepFailures = new Dictionary<GameEntry,string>();
     int readSaid = -1;
     DateTime readSaidAt;
-    bool warmBoth;
+    bool warmBoth, warmSoon;
 
     internal ShaderState ShadersOf(GameEntry g) {
         if (g == null) return new ShaderState { Phase = ShaderPhase.Unavailable };

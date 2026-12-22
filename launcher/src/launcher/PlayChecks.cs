@@ -149,8 +149,39 @@ internal sealed partial class Shell {
             open(wish(path,Product.Version,TimeSpan.FromHours(2))); need(play == null,"two hours later: no start");
             open(wish(path + "x",Product.Version,TimeSpan.FromMinutes(1))); need(play == null,"a game that left the library: no start");
             open(null); need(play == null,"nothing asked: no start");
-        } finally { LaunchProbe = null; EngineRunningProbe = null; EnginePidsProbe = null; NoWindowsNotice = quiet; }
-        Console.WriteLine("playUpdate: Update and play starts the game once, in the version asked, within ten minutes");
+
+            const int essential = 5900;
+            int prepared = 0, atPlay = -1;
+            LaunchProbe = start => { play = start; atPlay = prepared; };
+            Precompile.ReadProbe = (console,progress) => 0; Precompile.ScopeProbe = console => essential;
+            Precompile.CheckProbe = (console,level) => level == "essential" ? essential - prepared : essential - prepared + 36770;
+            Precompile.RunProbe = (console,total) => { prepared += total; return new WarmupProgress { Done = total, Total = total }; };
+            Func<UpdatePlay,Shell> begin = asked => {
+                play = null; prepared = 0; atPlay = -1;
+                var p = new Preferences { onboarded = true, language = "en", console = "series-s", data = Path.Combine(root,"data"), cache = Path.Combine(root,"cache"),
+                    updatePlay = asked, lastVersion = Product.Version, whatsNewSeen = DemoPrevious(Product.Version) };
+                p.library.Add(new GameEntry { path = path, title = "Title", console = "series-s", shaders = "ready", shaderCache = "cache-a", essentialTotal = essential, preload = true, outputOffered = true });
+                var made = new Shell(home,p,false) { changelog = new ChangelogFile { releases = new List<ChangelogRelease> { ChangelogNote(Product.Version,"A note") } } };
+                made.commitAccepted = true;
+                need(p.library[0].shaders == "needed","the update left the shaders to prepare again");
+                made.RaiseEvent(new RoutedEventArgs(LoadedEvent));
+                return made;
+            };
+            Func<Shell,bool> card = made => LogicalTexts(made.overlay).Contains(made.T("whatsNewTitle",Product.Version));
+            var updated = begin(wish(path,Product.Version,TimeSpan.FromMinutes(1)));
+            need(updated.page == "details" && updated.warmThenPlay == updated.prefs.library[0],"the shaders first, then the game");
+            Pump(() => play != null,30000);
+            need(play != null && atPlay == essential && updated.prefs.library[0].shaders == "ready","the essential part, then the game: " + atPlay);
+            need(updated.prefs.library[0].fullWanted,"the rest is made afterwards");
+            Pump(TimeSpan.FromMilliseconds(400));
+            need(!card(updated) && updated.prefs.whatsNewSeen != Product.Version,"no card over a game that starts");
+            var ordinary = begin(null); Pump(TimeSpan.FromMilliseconds(800));
+            need(play == null && card(ordinary),"an ordinary start shows what is new: " + String.Join(" | ",LogicalTexts(ordinary.overlay)));
+        } finally {
+            LaunchProbe = null; EngineRunningProbe = null; EnginePidsProbe = null; NoWindowsNotice = quiet;
+            Precompile.ReadProbe = null; Precompile.ScopeProbe = null; Precompile.CheckProbe = null; Precompile.RunProbe = null;
+        }
+        Console.WriteLine("playUpdate: Update and play starts the game once, in the version asked, within ten minutes; shaders of another engine are prepared first");
     }
 
     internal static void PlayGateChecks(string home) {
