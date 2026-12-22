@@ -38,9 +38,8 @@ Every row takes two keys. Select it, then press the new key; mouse buttons work 
 | **Sprint key** | What **Sprint** presses while you move. | Tap A, Hold A, Click left stick, Hold left stick | Tap A | at once |
 | **Walk speed** | How far the left stick goes while **Walk** is held. | 20% to 80% | 40% | at once |
 | **Aim** | Keyboard and mouse only. Toggle: one press starts aiming, the next one stops. | Hold, Toggle | Hold | at once |
-| **Reset all keys** | Defaults follow the position of the keys: WASD on any layout. | | | at once |
-
 | **Yaw left**, **Yaw right**, **Roll left**, **Roll right**, **Fire in flight** | Held: turn, bank and fire in a plane or a helicopter, without the buttons the phone uses too. | two keys | A and D for the yaw, none for the others | at once |
+| **Reset all keys** | Defaults follow the position of the keys: WASD on any layout. | | | at once |
 
 The rows from **Sprint** to **Aim** are listed for On foot, those from **Yaw left** to **Fire in flight** for Aircraft.
 

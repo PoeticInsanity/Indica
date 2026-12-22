@@ -38,9 +38,8 @@ Chaque ligne prend deux touches. Validez, puis appuyez sur la nouvelle touche ; 
 | **Touche de sprint** | Ce que presse **Sprint** quand vous vous déplacez. | Taper A, Maintenir A, Clic du stick gauche, Maintenir le stick gauche | Taper A | tout de suite |
 | **Vitesse de marche** | La course du stick gauche tant que **Marcher** est tenue. | 20 % à 80 % | 40 % | tout de suite |
 | **Visée** | Clavier et souris seulement. Basculer : un appui commence la visée, le suivant l'arrête. | Maintenir, Basculer | Maintenir | tout de suite |
-| **Rétablir toutes les touches** | Les touches par défaut suivent les positions : ZQSD en AZERTY. | | | tout de suite |
-
 | **Lacet à gauche**, **Lacet à droite**, **Roulis à gauche**, **Roulis à droite**, **Tirer en vol** | Maintenues : tournent, inclinent et tirent en avion ou en hélicoptère, sans les boutons que le téléphone utilise aussi. | deux touches | Q et D pour le lacet, aucune pour les autres | tout de suite |
+| **Rétablir toutes les touches** | Les touches par défaut suivent les positions : ZQSD en AZERTY. | | | tout de suite |
 
 Les lignes de **Sprint** à **Visée** sont listées pour À pied, celles de **Lacet à gauche** à **Tirer en vol** pour Aérien.
 
