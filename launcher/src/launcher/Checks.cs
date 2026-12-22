@@ -1493,16 +1493,16 @@ internal static class Checks {
         foreach (string code in Locale.Codes) {
             foreach (string key in keys.Concat(new[]{"off"})) Check(!String.IsNullOrEmpty(GameMenu.Text(code,key)));
             Check(keys.All(k => GameMenu.Texts(code).ContainsKey(k) && GameMenu.Texts(code)[k].Length > 0));
+            Check(GameMenu.Text(code,"menu.pad.open.help").Contains(GameMenu.Text(code,"menu.pad.open.view_menu")));
         }
         Check(GameMenu.Text("fr","menu.pad.open") == "Ouvrir ce menu à la manette" && GameMenu.Text("en","menu.pad.open.view_menu") == "View + Menu");
         Check(GameMenu.Text("en","menu.pad.open.help").Contains("0.5 s") && GameMenu.Text("de","menu.pad.open.help").Contains("0,5 s"));
         Func<string,bool> cyrillic = s => s.Any(ch => ch >= '\u0400' && ch <= '\u04FF');
-        foreach (string key in keys.Where(k => k != "menu.pad.open.view_menu")) {
+        foreach (string key in keys) {
             string ru = GameMenu.Texts("ru")[key];
             Check(ru != GameMenu.Text("en",key) && cyrillic(ru));
         }
-        Check(GameMenu.Text("ru","menu.pad.open.view_menu") == "View + Menu" && GameMenu.Text("ru","menu.pad.open.guide").Contains("PS / Home"));
-        Check(GameMenu.Text("ru","menu.pad.open.help").Contains("0,5") && GameMenu.Text("ru","menu.pad.open.help").Contains("View + Menu"));
+        Check(GameMenu.Text("ru","menu.pad.open.guide").Contains("PS / Home") && GameMenu.Text("ru","menu.pad.open.help").Contains("0,5"));
         Console.WriteLine("padMenuOpen: [pad] menu_open read and written as the engine does (4 ways, auto for a word it does not know), kept by WithPad with its comment and a key it does not know, the head once, the texts");
     }
     static void PrepStateChecks() {

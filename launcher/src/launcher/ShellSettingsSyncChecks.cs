@@ -59,10 +59,10 @@ internal sealed partial class Shell {
         DateTime at = File.GetLastWriteTimeUtc(path);
         shell.SharedChanged();
         need(shows(shell,"upscaler","XeSS"),"F10's XeSS on the page, without a launch");
-        need(shows(shell,"frame_rate","40"),"F10's cap of 40 on the frame rate's row");
+        need(shows(shell,"frame_rate","40 FPS"),"F10's cap of 40 on the frame rate's row");
         need(File.ReadAllText(path) == text && File.GetLastWriteTimeUtc(path) == at,"read again, nothing written");
         shell.RowsShown(MenuMap.Quick);
-        need(shows(shell,"upscaler","XeSS") && shows(shell,"frame_rate","40"),"F10's choices on the quick settings too");
+        need(shows(shell,"upscaler","XeSS") && shows(shell,"frame_rate","40 FPS"),"F10's choices on the quick settings too");
         shell.SharedChanged(); shell.SharedChanged();
         need(File.ReadAllText(path) == text && File.GetLastWriteTimeUtc(path) == at,"no loop: still nothing written");
 
