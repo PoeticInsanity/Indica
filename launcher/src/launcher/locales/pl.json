@@ -1600,7 +1600,7 @@
   "checkAntivirus": "Antywirus",
   "antivirusExcluded": "Pamięć shaderów jest wykluczona",
   "antivirusScans": "Skanuje pamięć shaderów",
-  "fixExclude": "Wyklucz pamięć",
+  "fixExclude": "Dodaj wykluczenie",
   "commitPath": "Start › wpisz „Wyświetl zaawansowane ustawienia systemu” › Wydajność › Ustawienia › Zaawansowane › Pamięć wirtualna › Zmień",
   "commitManaged": "Potrzeba {0} GB, zarządza nimi Windows",
   "commitRoom": "Potrzeba {0} GB, wolne {1} GB",
