@@ -96,6 +96,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   measure on processors with many cores. Unset, nothing changes: eight at most.
 - **Engine and performance:** A test, off by default: a heap of the card's memory made on one of the game's threads is
   given at once, and the card waits until it is ready in the thread's stead (`COROQ_HEAPS_READY_LATER=1`).
+- **Engine and performance:** The log counts the texture data sent to the card and says how much of it was for a detail
+  that was never shown, one line every 30 seconds at most.
 
 ### Changed
 

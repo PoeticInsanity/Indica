@@ -30,6 +30,7 @@ mod kept_scan;
 mod returns;
 mod spare;
 pub(crate) mod to_card;
+mod unshown;
 pub(crate) use spare::{drop_kept as drop_read_buffers, drop_some as drop_some_read_buffers};
 
 pub const HANDLE: u64 = 1 << 62;
@@ -108,6 +109,7 @@ struct Change {
     given_up: bool,
     issued: bool,
     done: PieceMasks,
+    sent: unshown::Sent,
     name: Option<Name>,
     found: bool,
 }
@@ -624,6 +626,7 @@ fn open_change(store: &mut Store, r: &mut Record, first: u32, new: (u32, u32)) {
         given_up: false,
         issued: false,
         done: PieceMasks::new(),
+        sent: unshown::Sent::default(),
         name,
         found,
     });
@@ -702,7 +705,9 @@ fn free(m: &mut Mips, handle: u64) {
             q.loaded.remove(i);
         }
     }
-    slot.record = None;
+    if let Some(r) = slot.record.take() {
+        unshown::COUNTS.released(r.changes.iter().map(|c| c.sent));
+    }
     slot.generation = slot.generation.wrapping_add(1).max(1);
     m.free.push_back(index);
     crate::textures::events::handle_released(handle);
@@ -1140,8 +1145,10 @@ fn fill(b: Buffer, levels: Levels) {
         });
     }
     let Buffer { memory, parked, .. } = b;
+    let read_bytes = memory.len as u64;
     drop(memory);
-    if (d.upload.is_some() || !d.gpu.is_empty()) && textures_ahead() {
+    let sends = d.upload.is_some() || !d.gpu.is_empty();
+    if sends && textures_ahead() {
         hosted.make_ahead();
     }
     if let Some(refusal) = &parked {
@@ -1162,7 +1169,16 @@ fn fill(b: Buffer, levels: Levels) {
         if r.range.cpu_read && r.cpu_image.is_none() {
             r.cpu_image = cpu_image_of(r, &shape);
         }
-        let Some(pos) = r.changes.iter().position(|c| c.id == id) else { return };
+        let Some(pos) = r.changes.iter().position(|c| c.id == id) else {
+            if sends {
+                unshown::COUNTS.read(&mut unshown::Sent::default(), read_bytes, false, true);
+            }
+            return;
+        };
+        if sends {
+            let c = &mut r.changes[pos];
+            unshown::COUNTS.read(&mut c.sent, read_bytes, c.open > 1 || !c.issued, c.given_up);
+        }
         record_pieces(&mut r.changes[pos], new, volume::groups(shape.layout(), 0), d.done);
         read_over(&mut m.store, handle, r, pos, parked.is_some());
     });
@@ -1665,7 +1681,10 @@ fn cpu_image_of(r: &mut Record, shape: &Shape) -> Option<CpuImage> {
 fn advance(store: &mut Store, handle: u64, r: &mut Record) {
     while r.changes.front().is_some_and(|c| c.issued && c.open == 0) {
         let Some(c) = r.changes.pop_front() else { break };
+        let (sent, made) = (c.sent, c.hosted.clone());
         complete(store, handle, r, c);
+        let shown = r.shown.as_ref().zip(made.as_ref()).is_some_and(|((_, _, shown), made)| Arc::ptr_eq(shown, made));
+        unshown::COUNTS.ended(sent, shown);
     }
 }
 
@@ -3534,6 +3553,7 @@ pub(crate) fn remade(n: u64) {
 pub(crate) fn line(frames: f64) {
     late::report();
     returns::report();
+    unshown::report();
     live_first::report();
     to_card::report();
     spare::report();
