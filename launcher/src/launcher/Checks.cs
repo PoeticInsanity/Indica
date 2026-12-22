@@ -4953,6 +4953,7 @@ internal static class Checks {
                 Shell.SettingsFindChecks(home);
                 Shell.SettingsBarChecks(root,home);
                 Shell.SettingsHeldChecks(root);
+                Shell.SettingsDevicesChecks(root);
                 Shell.SettingsKeyChecks(home);
                 break;
             case "presetProfiles":

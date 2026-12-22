@@ -18,6 +18,7 @@ internal sealed partial class Shell {
         if (barGame == game && barBefore != null) return;
         barGame = game;
         barBefore = barSeen = LeavesOf(CurrentGraphics());
+        if (!demo) { displays = null; audioOutputs = null; }
     }
     void LeaveSettings() {
         if (SettingsShown) return;

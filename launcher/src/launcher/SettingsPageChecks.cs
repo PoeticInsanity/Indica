@@ -244,6 +244,22 @@ internal sealed partial class Shell {
         Console.WriteLine("settingsPage: a file in use: " + rows + " rows of every kind go back to what the file holds when the save fails, and take the next choice");
     }
 
+    internal static void SettingsDevicesChecks(string root) {
+        UiContext();
+        Motion.Still = true;
+        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("settingsPage, screens and sound outputs: " + what); };
+        var shell = OwnSettings(Path.Combine(root,"settings-devices"));
+        shell.displays = new List<Display>{ new Display { Device = "unplugged", Name = "unplugged", Width = 1920, Height = 1080, Primary = true } };
+        shell.audioOutputs = new List<AudioOutput>{ new AudioOutput { Id = "unplugged", Name = "unplugged" } };
+        Func<bool> kept = () => shell.Monitors().Any(m => m.Device == "unplugged") && shell.Outputs().Any(o => o.Id == "unplugged");
+        shell.RowsShown("sound");
+        need(kept() && shell.pane.Rows["audio.device"].Now.Labels.Contains("unplugged"),"read once while the page is open");
+        shell.page = "library"; shell.RenderPage(false);
+        shell.RowsShown("sound");
+        need(!kept() && !shell.pane.Rows["audio.device"].Now.Labels.Contains("unplugged"),"read again when the page opens");
+        Console.WriteLine("settingsPage: screens and sound outputs: read again each time the page opens");
+    }
+
     internal static void SettingsKeyChecks(string home) {
         UiContext();
         bool still = Motion.Still;
