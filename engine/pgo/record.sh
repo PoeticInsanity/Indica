@@ -109,7 +109,6 @@ start_launcher() {
     export COROQ_PGO_RESET_AFTER_COMPILE=1
     export COROQ_PGO_STOP_FILE=$stop_file
     export COROQ_LAUNCHER_UPDATES=0
-    export COROQ_CPU_VARIANT=x86-64-v3
     unset COROQ_PGO_CHECKPOINT_S COROQ_EXIT_AFTER_SECONDS
     if running Coroq.exe || running coroq-desktop.exe; then
         if [ -f "$runs/launcher-run" ] && [ "$(cat "$runs/launcher-run")" = "$run" ]; then

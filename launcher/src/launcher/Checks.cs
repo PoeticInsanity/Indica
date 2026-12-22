@@ -4140,43 +4140,10 @@ internal static class Checks {
                 Check(Product.EngineIn(root) == branded && !File.Exists(Product.EngineIn(root)));
                 File.WriteAllText(launcherName,"launcher"); Check(Product.EngineIn(root) == branded && !File.Exists(Product.EngineIn(root)));
                 File.WriteAllText(branded,"engine"); Check(Product.EngineIn(root) == branded);
-                Check(Product.EnginePick(null,3,true,0,false) == Product.Zen5Engine && Product.EnginePick("auto",3,true,0,false) == Product.Zen5Engine
-                    && Product.EnginePick(null,3,false,0,false) == "coroq-engine.exe" && Product.EnginePick(null,2,true,0,false) == "coroq-engine.exe"
-                    && Product.EnginePick(null,1,true,0,false) == "coroq-engine.exe" && Product.EnginePick("x86-64-v3",3,true,0,false) == "coroq-engine.exe"
-                    && Product.EnginePick(" ZNVER5 ",2,true,0,false) == Product.Zen5Engine && Product.EnginePick("znver5",1,true,0,false) == "coroq-engine.exe"
-                    && Product.EnginePick("znver5",3,false,0,false) == "coroq-engine.exe");
-                Check(Product.EnginePick(null,0,true,3,true) == Product.Zen4Engine && Product.EnginePick("auto",0,false,3,true) == Product.Zen4Engine
-                    && Product.EnginePick(null,3,true,2,true) == Product.Zen5Engine && Product.EnginePick(null,3,false,2,true) == "coroq-engine.exe"
-                    && Product.EnginePick(null,0,true,3,false) == "coroq-engine.exe" && Product.EnginePick(null,0,true,1,true) == "coroq-engine.exe"
-                    && Product.EnginePick(null,2,true,2,true) == "coroq-engine.exe" && Product.EnginePick("x86-64-v3",0,true,3,true) == "coroq-engine.exe"
-                    && Product.EnginePick(" ZnVer4 ",3,true,2,true) == Product.Zen4Engine && Product.EnginePick("znver4",0,true,1,true) == "coroq-engine.exe"
-                    && Product.EnginePick("znver5",0,true,3,true) == "coroq-engine.exe" && Product.EnginePick("znver4",3,true,3,false) == "coroq-engine.exe");
                 Check(Product.EngineNames.SequenceEqual(new[]{"coroq-engine.exe","coroq-engine-znver5.exe","coroq-engine-znver4.exe"})
                     && NvProfileTable.EngineExes.SequenceEqual(Product.EngineNames));
-                var zen5 = Path.Combine(root,Product.Zen5Engine);
-                var zen4 = Path.Combine(root,Product.Zen4Engine);
-                File.WriteAllText(zen5,"engine for Zen 5");
-                File.WriteAllText(zen4,"engine for Zen 4");
-                string variant = Environment.GetEnvironmentVariable(Product.CpuVariant);
-                string chosen = (Product.CpuZen5 & 3) == 3 ? zen5 : (Product.CpuZen4 & 3) == 3 ? zen4 : branded;
-                try {
-                    Environment.SetEnvironmentVariable(Product.CpuVariant,"x86-64-v3"); Check(Product.EngineIn(root) == branded);
-                    Environment.SetEnvironmentVariable(Product.CpuVariant,null);
-                    Check(Product.EngineIn(root) == chosen);
-                    Environment.SetEnvironmentVariable(Product.CpuVariant,"znver5");
-                    Check(Product.EngineIn(root) == ((Product.CpuZen5 & 2) != 0 ? zen5 : branded));
-                    Environment.SetEnvironmentVariable(Product.CpuVariant,"znver4");
-                    Check(Product.EngineIn(root) == ((Product.CpuZen4 & 2) != 0 ? zen4 : branded));
-                } finally { Environment.SetEnvironmentVariable(Product.CpuVariant,variant); }
-                File.Delete(zen5);
-                Check(Product.EngineIn(root) == ((Product.CpuZen4 & 3) == 3 ? zen4 : branded));
-                File.Delete(zen4); Check(Product.EngineIn(root) == branded);
-                Console.WriteLine("engine: coroq-engine.exe, or beside it coroq-engine-znver5.exe on an AMD Zen 5 and coroq-engine-znver4.exe on an AMD Zen 4"
-                    + " that run their instructions (COROQ_CPU_VARIANT forces one); this PC: "
-                    + ((Product.CpuZen5 & 1) != 0 ? "Zen 5" : (Product.CpuZen4 & 1) != 0 ? "Zen 4" : "neither Zen 5 nor Zen 4")
-                    + ((Product.CpuZen5 & 2) != 0 ? ", every znver5 instruction" : ", znver5 instructions missing")
-                    + ((Product.CpuZen4 & 2) != 0 ? ", every znver4 instruction" : ", znver4 instructions missing")
-                    + "; picked " + Path.GetFileName(chosen));
+                foreach (string name in Product.EngineNames.Skip(1)) File.WriteAllText(Path.Combine(root,name),"engine of an earlier version");
+                Check(Product.EngineIn(root) == branded);
                 break;
             case "language":
                 Check(Locale.Codes.Length == (InterfaceLanguages.Extended ? 9 : 7));

@@ -8,8 +8,6 @@ mod desktop;
 #[cfg(windows)]
 mod engine_process;
 #[cfg(windows)]
-mod cpu_zen;
-#[cfg(windows)]
 mod gpu;
 mod image;
 mod mcp;

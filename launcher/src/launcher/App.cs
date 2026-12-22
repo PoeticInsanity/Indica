@@ -100,49 +100,7 @@ internal static class Product {
     internal sealed class Patch { public string name { get; set; } }
     internal sealed class Receipt { public string revision { get; set; } public string name { get; set; } public string patched_tree { get; set; } public Patch[] patches { get; set; }
         public string cache_digest { get; set; } }
-    internal const string Zen5Engine = "coroq-engine-znver5.exe";
-    internal const string Zen4Engine = "coroq-engine-znver4.exe";
-    internal static readonly string[] EngineNames = {"coroq-engine.exe",Zen5Engine,Zen4Engine};
-    internal const string CpuVariant = "COROQ_CPU_VARIANT";
-    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.ApplicationDirectory
-        | System.Runtime.InteropServices.DllImportSearchPath.System32)]
-    [System.Runtime.InteropServices.DllImport("coroq_simd.dll",ExactSpelling = true)] static extern uint coroq_cpu_zen5();
-    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.ApplicationDirectory
-        | System.Runtime.InteropServices.DllImportSearchPath.System32)]
-    [System.Runtime.InteropServices.DllImport("coroq_simd.dll",ExactSpelling = true)] static extern uint coroq_cpu_zen4();
-    static int cpuZen5 = -1, cpuZen4 = -1;
-    internal static int CpuZen5 {
-        get {
-            if (cpuZen5 >= 0) return cpuZen5;
-            return cpuZen5 = CpuBits(() => coroq_cpu_zen5());
-        }
-    }
-    internal static int CpuZen4 {
-        get {
-            if (cpuZen4 >= 0) return cpuZen4;
-            return cpuZen4 = CpuBits(() => coroq_cpu_zen4());
-        }
-    }
-    static int CpuBits(Func<uint> probe) {
-        int bits = 0;
-        try {
-            uint read = probe();
-            if ((read & 0x80000000u) != 0) bits = (int)(read & 3);
-        } catch (Exception e) {
-            if (!(e is DllNotFoundException || e is EntryPointNotFoundException || e is BadImageFormatException)) throw;
-        }
-        return bits;
-    }
-    internal static string EnginePick(string asked,int zen5,bool zen5File,int zen4,bool zen4File) {
-        bool five = zen5File && (zen5 & 2) != 0, four = zen4File && (zen4 & 2) != 0;
-        string word = (asked ?? "").Trim().ToLowerInvariant();
-        if (word == "x86-64-v3") return EngineNames[0];
-        if (word == "znver5") return five ? Zen5Engine : EngineNames[0];
-        if (word == "znver4") return four ? Zen4Engine : EngineNames[0];
-        if (five && (zen5 & 1) != 0) return Zen5Engine;
-        if (four && (zen4 & 1) != 0) return Zen4Engine;
-        return EngineNames[0];
-    }
+    internal static readonly string[] EngineNames = {"coroq-engine.exe","coroq-engine-znver5.exe","coroq-engine-znver4.exe"};
     internal static EngineState Engines() {
         var state = EngineState.None;
         foreach (var name in EngineNames) {
@@ -200,10 +158,7 @@ internal static class Product {
     [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern uint WaitForSingleObject(IntPtr handle,uint ms);
     [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
     [System.Runtime.InteropServices.DllImport("ntdll.dll")] static extern int NtQueryInformationProcess(IntPtr process,int infoClass,ref ExtendedBasicInformation info,int size,out int length);
-    internal static string EngineIn(string folder) {
-        bool zen5 = File.Exists(Path.Combine(folder,Zen5Engine)), zen4 = File.Exists(Path.Combine(folder,Zen4Engine));
-        return Path.Combine(folder,EnginePick(Environment.GetEnvironmentVariable(CpuVariant),zen5 ? CpuZen5 : 0,zen5,zen4 ? CpuZen4 : 0,zen4));
-    }
+    internal static string EngineIn(string folder) { return Path.Combine(folder,EngineNames[0]); }
     internal static Receipt Build() { return Build(Base); }
     internal static Receipt Build(string folder) {
         var receipt = ReceiptIn(folder);

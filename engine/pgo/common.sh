@@ -28,12 +28,6 @@ instrumented_target=${COROQ_PGO_GEN_TARGET_DIR:-$target_dir/pgo-gen}
 instrumented_out=$instrumented_target/$T/release
 runs=${COROQ_PGO_RUNS:-$target_dir/pgo-runs}
 programs=(coroq-engine.exe coroq-watch.exe)
-zen5_program=coroq-engine-znver5.exe
-zen5_profile=release-znver5
-zen5_out=$target_dir/$T/$zen5_profile
-zen4_program=coroq-engine-znver4.exe
-zen4_profile=release-znver4
-zen4_out=$target_dir/$T/$zen4_profile
 
 python=
 for candidate in python python3 py; do

@@ -16,7 +16,7 @@ runs 20 to 25 % slower.
 | File | What |
 | --- | --- |
 | `coroq.profdata` | The profile the release is built with (versioned). |
-| `build.sh` | The optimized builds (x86-64-v3, AMD Zen 5 and AMD Zen 4), with their freshness and size gates. |
+| `build.sh` | The optimized build, with its freshness and size gates. |
 | `record.sh` | The recording: instrumented build, scenes, merge, verification. |
 | `scenes.txt` | The training scenes, their weights and what to play. |
 | `pgo.py` | The checks `build.sh` and `record.sh` run (gates, exports, code size, coverage). |
@@ -64,9 +64,7 @@ bash pgo/record.sh all --package "D:/path/to/package"
      engine's checkpoints need (they write, then reset the counters);
    - `COROQ_PGO_RESET_AFTER_COMPILE=1`: nothing counts before start-up and shader compilation are over;
    - `COROQ_PGO_STOP_FILE=<runs>/STOP`, for `record.sh stop`;
-   - `COROQ_LAUNCHER_UPDATES=0`, so no update replaces the programs during the recording;
-   - `COROQ_CPU_VARIANT=x86-64-v3`, so a Zen 5 or Zen 4 PC starts the instrumented engine, not the package's build for
-     its processor.
+   - `COROQ_LAUNCHER_UPDATES=0`, so no update replaces the programs during the recording.
 4. **Asks for each scene of `scenes.txt`**, in order. For each: press Enter, start the game from the launcher (Play),
    go to the place, wait for the game to be steady, play the scene for about 3 minutes, then quit (F10 > Quit, closing
    the window, or `bash pgo/record.sh stop` in another Git Bash window). The script files the profile under the
@@ -125,44 +123,19 @@ checkpoint and never resets them after a write.
 bash pgo/build.sh
 ```
 
-It makes three engines from the one profile:
+It makes `coroq-engine.exe` and `coroq-watch.exe` for the target CPU of `.cargo/config.toml` (x86-64-v3), every supported
+processor. They land in `<target>/x86_64-pc-windows-msvc/release/` with `PGO-REPORT.txt` (profile SHA-256, counts, gate
+verdict, program SHA-256, sizes) and its `-functions.txt` (every function counted). A refused build exits with code 3 and
+its programs are renamed `*.refused`.
 
-- `coroq-engine.exe` (and `coroq-watch.exe`): the target CPU of `.cargo/config.toml` (x86-64-v3), every
-  supported processor;
-- `coroq-engine-znver5.exe`: the same code with `-Ctarget-cpu=znver5`, built in the `release-znver5` cargo profile
-  (its own folder, `<target>/x86_64-pc-windows-msvc/release-znver5/`) and copied beside the other with its PDB. The
-  launcher starts it on an AMD Zen 5 (family 1Ah) that runs all its instructions;
-- `coroq-engine-znver4.exe`: the same with `-Ctarget-cpu=znver4`, in the `release-znver4` cargo profile
-  (`<target>/x86_64-pc-windows-msvc/release-znver4/`). The launcher starts it on an AMD Zen 4 (family 19h, models
-  10h to 1Fh and 60h to AFh) that runs all its instructions.
+There is no build for one family of processors: with `-Ctarget-cpu=znver4` the same engine was no faster on a Ryzen 9
+9950X3D, in a scene held back by the processor (51.36 against 51.42 frames per second, four runs of each).
 
-Both check the instructions and the AVX-512 state Windows enables (XCR0). Zen 5 comes first, then Zen 4, then
-x86-64-v3. `COROQ_CPU_VARIANT=x86-64-v3`, `znver5` or `znver4` forces one, where its instructions run.
-
-The profile is recorded on the x86-64-v3 build only. The Zen 5 and Zen 4 builds change the target CPU alone, so their
-functions keep their names and the profile applies, except to code that depends on the target's features
-(`cfg!(target_feature)`, `#[target_feature]`): each has its own freshness gate, which counts what it lacks. `record.sh`
-starts the launcher with `COROQ_CPU_VARIANT=x86-64-v3` so that a Zen 5 or Zen 4 PC records the instrumented engine.
-
-The programs land in `<target>/x86_64-pc-windows-msvc/release/` with `PGO-REPORT.txt`, `PGO-REPORT-znver5.txt` and
-`PGO-REPORT-znver4.txt` (profile SHA-256, counts, gate verdicts, program SHA-256, sizes) and their `-functions.txt`
-(every function counted). A refused build exits with code 3, before the next one, and its programs are renamed
-`*.refused`.
-
-Without a profile (a development build, or to check that the Zen 5 and Zen 4 engines compile):
+Without a profile (a development build):
 
 ```bash
 cargo build --locked --release -p coroq-engine --bin coroq-engine
-cargo build --locked --profile release-znver5 --target x86_64-pc-windows-msvc -p coroq-engine --bin coroq-engine \
-    --config "target.x86_64-pc-windows-msvc.rustflags=['-Ctarget-cpu=znver5']"
-cargo build --locked --profile release-znver4 --target x86_64-pc-windows-msvc -p coroq-engine --bin coroq-engine \
-    --config "target.x86_64-pc-windows-msvc.rustflags=['-Ctarget-cpu=znver4']"
 ```
-
-The second lands in `<target>/x86_64-pc-windows-msvc/release-znver5/coroq-engine.exe`, the third in
-`release-znver4/`; their flag comes after the x86-64-v3 of `.cargo/config.toml` and wins. With `--target`, build
-scripts and procedural macros are built without it, so any PC can build both; only a Zen 5 runs the first, and a
-Zen 4 or Zen 5 the second.
 
 | Switch | Default | What |
 | --- | --- | --- |
@@ -173,7 +146,6 @@ Zen 4 or Zen 5 the second.
 | `COROQ_PGO_GATE` | 1 | 0: report only, refuse nothing. |
 | `COROQ_PGO_PROFILE` | `pgo/coroq.profdata` | Another profile. |
 | `COROQ_PGO_EXTTSP` | 1 | ext-TSP block layout (`-enable-ext-tsp-block-placement`) and a hot call site threshold of 1000; 0 builds without them. |
-| `COROQ_PGO_VARIANTS` | `x86-64-v3 znver5 znver4` | The engines to build: any of `x86-64-v3`, `znver5` and `znver4`. |
 
 The counts come from LLVM's warnings while each crate of the workspace is compiled
 (`-pgo-warn-missing-function`, and hash mismatches including comdat functions). They cover our crates, not the

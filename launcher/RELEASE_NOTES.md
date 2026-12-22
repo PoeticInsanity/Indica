@@ -43,6 +43,7 @@ Stable channel · 22 December 2026
 - Cards with 12 GB: working images the game never uses at the same time share their video memory, which leaves more for textures.
 - RX 6000 cards: two shaders of the game's indirect lighting no longer reach the driver in a form it runs slowly.
 - With XeSS chosen and frame generation off, the game no longer goes through Intel's output code, which cost about 2 FPS out of 49 where it was measured. Reflex or Anti-Lag 2 works meanwhile on NVIDIA and AMD cards.
+- Every processor runs the same engine again: the ones built for AMD Zen 4 and Zen 5 made no measurable difference. Coroq takes 80 MB less on the drive.
 
 ### Picture and weather
 - Rain falls outside missions too when the weather is wet, under a sky that follows it. F10 and the launcher can turn it off.

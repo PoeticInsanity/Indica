@@ -4,8 +4,6 @@
 #[cfg(windows)]
 mod adapters;
 #[cfg(windows)]
-mod cpu_zen;
-#[cfg(windows)]
 mod hardware;
 
 #[cfg(target_arch = "x86_64")]

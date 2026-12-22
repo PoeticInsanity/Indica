@@ -241,6 +241,9 @@ settings that apply while playing, and several causes of crashes and freezes cor
 
 - **Launcher:** Settings that nothing read, among them the launcher's custom hardware profile. A settings file of an
   earlier version stays valid.
+- **Engine and performance:** The engines built for AMD Zen 4 and Zen 5, and `COROQ_CPU_VARIANT`, which chose between them.
+  They were no faster than the standard one, even on a Ryzen 9 9950X3D in a scene held back by the processor
+  (51.36 against 51.42 frames per second). `coroq-engine.exe` serves every processor.
 - **Engine and performance:** `COROQ_INDIRECT_LENT`: its behavior is the only one left.
 - **Launcher:** `COROQ_TRAY_LABEL`, `COROQ_PREP_UPDATE_NOTICE`, `COROQ_SAVE_LIST_THEME` and `COROQ_SHAPE_ROW_MAIN`,
   whose parts of the old pages are gone.
