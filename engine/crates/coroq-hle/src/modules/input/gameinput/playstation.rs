@@ -141,6 +141,12 @@ fn axis(v: u8) -> f32 {
     if d >= 0.0 { d / 127.0 } else { d / 128.0 }
 }
 
+const TRIGGER_END: f32 = 245.0;
+
+fn trigger(v: u8) -> f32 {
+    (f32::from(v) / TRIGGER_END).min(1.0)
+}
+
 fn offsets(pad: Sony, report_id: u8, bluetooth: bool) -> Option<(usize, usize, usize)> {
     Some(match (pad, report_id, bluetooth) {
         (Sony::DualSense, 0x01, false) => (1, 5, 8),
@@ -182,8 +188,8 @@ pub(super) fn read(pad: Sony, report: &[u8], bluetooth: bool) -> Option<Report> 
             .iter()
             .filter(|&&(byte, mask, _)| bytes[byte] & mask != 0)
             .fold(hat(bytes[0]), |all, &(_, _, bit)| all | bit),
-        left_trigger: f32::from(report[triggers]) / 255.0,
-        right_trigger: f32::from(report[triggers + 1]) / 255.0,
+        left_trigger: trigger(report[triggers]),
+        right_trigger: trigger(report[triggers + 1]),
         left_x: axis(report[sticks]),
         left_y: -axis(report[sticks + 1]),
         right_x: axis(report[sticks + 2]),
@@ -675,6 +681,38 @@ mod tests {
         assert_eq!(waits(false), [QUIET_MS]);
         assert_eq!(waits(true), [150, 150, 150, 50]);
         assert_eq!(patience(true, QUIET_MS), 0);
+    }
+
+    #[test]
+    fn a_trigger_pulled_to_its_end_gives_exactly_one_and_nothing_in_between_is_lost() {
+        let links = [
+            (Sony::DualSense, 0x01, false),
+            (Sony::DualSense, 0x31, true),
+            (Sony::DualSense, 0x01, true),
+            (Sony::DualShock4, 0x01, false),
+            (Sony::DualShock4, 0x11, true),
+        ];
+        for (pad, id, bluetooth) in links {
+            let pulled = |left: u8, right: u8| {
+                let mut report = [0; 78];
+                report[0] = id;
+                let (_, triggers, _) = offsets(pad, id, bluetooth).expect("a known report");
+                (report[triggers], report[triggers + 1]) = (left, right);
+                let read = read(pad, &report, bluetooth).expect("a whole report").pad;
+                (read.left_trigger, read.right_trigger)
+            };
+            assert_eq!(pulled(0, 0), (0.0, 0.0));
+            for end in 245..=255 {
+                assert_eq!(pulled(end, 0), (1.0, 0.0));
+                assert_eq!(pulled(0, end), (0.0, 1.0));
+            }
+            let step = pulled(1, 0).0;
+            assert!(step > 0.0);
+            for along in 0..245 {
+                let (here, next) = pulled(along, along + 1);
+                assert!((next - here - step).abs() < 1e-6, "{along}");
+            }
+        }
     }
 
     #[test]

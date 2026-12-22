@@ -53,6 +53,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Picture:** On screens wider than 16:9, the choices that open beside an object (coffee machine, fridge, shop counter,
   petrol pump, car boot) were moved and cut when the game's safe zone was under 100%. They now have the whole screen,
   and the prompts stay where they were (`COROQ_UI_FIT=0` turns this off).
+- **Game (controls):** L2 and R2 of a DualSense or a DualShock 4 held all the way down could stop just short of the full
+  value, which the game only takes at exactly 100%. The end of the travel now gives 100%, and the rest of it stays even.
 
 ## [1.3.0] - 2026-12-22
 
