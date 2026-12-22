@@ -100,8 +100,7 @@ fn pressured(r: &Rules, level: u8, memory: Option<Figures>) -> bool {
 
 fn fits_to_resume(r: &Rules, memory: Option<Figures>, sizes: [[u32; 2]; 2], model: u64) -> bool {
     let with = |bytes: u64| memory.map(|f| Figures { used: f.used.saturating_add(bytes), ..f });
-    super::fits_budget(with(r.margin), sizes)
-        && !over_by(with(super::texture_bytes(sizes).saturating_add(model)), r.over_slack)
+    super::fits_budget(with(r.margin.saturating_add(model)), sizes)
 }
 
 #[derive(Default)]
@@ -341,11 +340,12 @@ mod tests {
         let (budget, model) = (10_770 * MB, 544 * MB);
         let r = &RIDE_OUT;
         let with_it = |used: u64| figures(budget, used - textures - model);
-        assert!(fits_to_resume(r, with_it(budget - MB), sizes, model));
-        assert!(fits_to_resume(r, with_it(budget + r.over_slack), sizes, model));
-        assert!(!fits_to_resume(r, with_it(budget + r.over_slack + 1), sizes, model));
-        assert!(fits_to_resume(r, with_it(budget + r.over_slack + 1), sizes, 0), "not measured yet");
+        let most = budget - r.margin;
+        assert!(fits_to_resume(r, with_it(most), sizes, model));
+        assert!(!fits_to_resume(r, with_it(most + 1), sizes, model));
+        assert!(fits_to_resume(r, with_it(most + 1), sizes, 0), "not measured yet");
         assert!(!fits_to_resume(r, None, sizes, model));
+        assert!(!streaming_tight(r, GIVE, figures(budget, most)) && streaming_tight(r, GIVE, figures(budget, most + 1)));
 
         let mut p = Pressure::NEW;
         p.measured(sizes[1], model);
@@ -357,10 +357,28 @@ mod tests {
             assert!(p.blocked(r, false, frame, CALM, left, sizes) && !p.calm());
         }
         let at = 4 * u64::from(r.slow);
-        let resumed = (at..at + u64::from(r.slow)).find(|&frame| !p.blocked(r, false, frame, CALM, with_it(budget), sizes));
+        let resumed = (at..at + u64::from(r.slow)).find(|&frame| !p.blocked(r, false, frame, CALM, with_it(most), sizes));
         assert_eq!(resumed, Some(at + u64::from(r.slow) - 1));
         assert!(p.blocked(r, true, 0, CALM, severe, sizes) && !p.calm());
-        assert!(p.blocked(r, false, 1, CALM, with_it(budget), sizes) && p.calm());
+        assert!(p.blocked(r, false, 1, CALM, with_it(most), sizes) && p.calm());
+    }
+
+    #[test]
+    fn a_full_card_of_8_gb_waits_for_room_the_model_can_stay_in() {
+        const MB: u64 = 1 << 20;
+        let r = &RIDE_OUT;
+        let sizes = [[2560, 1440], [2560, 1440]];
+        let at = |used: u64| figures(8192 * MB, used * MB);
+        let mut p = Pressure::NEW;
+        p.measured(sizes[1], 375 * MB);
+        let paused = (0..100).find(|&frame| p.blocked(r, true, frame, GIVE, at(8092), sizes));
+        assert_eq!(paused, Some(u64::from(r.level_frames) - 1));
+        for frame in 100..100 + 4 * u64::from(r.slow) {
+            assert!(p.blocked(r, false, frame, GIVE, at(7687), sizes) && !p.calm());
+        }
+        let back = (2000..4000).find(|&frame| !p.blocked(r, false, frame, GIVE, at(7500), sizes));
+        assert_eq!(back, Some(2000 + u64::from(r.quick) - 1));
+        assert!((4000..5000).all(|frame| !p.blocked(r, true, frame, GIVE, at(7500 + 375 + 43), sizes)), "and it stays");
     }
 
     #[test]

@@ -137,11 +137,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   at least half a second after a refusal, and ends as sharp as it would have been (`COROQ_TEXTURE_ASK_AGAIN=0`).
 - **Upscaling and frame generation:** With DLSS 5 in use, Restart in F10 brought the game back without it: the run
   before was taken for one that had ended badly.
-- **Upscaling and frame generation:** On a card with too little memory for it, DLSS 5 was loaded and taken off again every
-  few seconds, with a hitch each time. Each return that does not last now doubles the wait before the next one, from 300
-  frames to 4,800. Another DLSS 5 working size, or DLSS 5 turned off and on again, starts from 300. Where Windows has
-  moved its memory off the card, it took 80 ms of each frame instead of 4, for up to 18 seconds: it is now paused after
-  8 to 15 such frames, one to two seconds.
+- **Upscaling and frame generation:** On a card with too little memory for it, DLSS 5 was loaded and taken off again
+  every few seconds, with a hitch each time. It now comes back only where 256 MB stay free beside it, which it must have
+  to stay, and each return that still does not last doubles the wait before the next one, from 300 frames to 4,800.
+  Another DLSS 5 working size, or DLSS 5 turned off and on again, starts from 300. Where Windows has moved its memory
+  off the card, it took 80 ms of each frame instead of 4, for up to 18 seconds: it is now paused after 8 to 15 such
+  frames, one to two seconds.
 - **Upscaling and frame generation:** With FSR or XeSS, the first picture after a stop of more than a second could still
   hold a trace of the one before it. The upscaler's history now starts again there, as that of DLSS already did.
 - **Memory and streaming:** A video memory budget that Windows gives as 0, which can happen for a moment, was taken for
