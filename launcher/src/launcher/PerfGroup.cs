@@ -49,8 +49,11 @@ internal sealed partial class Shell {
             facts.Margin = new Thickness(0,0,0,24); body.Children.Add(facts);
         }
         double noise = NoiseOf(done.Count > 0 ? done.ToArray() : new[]{ first });
-        if (Averaged(group) && group.Steady == false)
-            body.Children.Add(Warning(T("perfUnsteadyLine",T("percent",noise.ToString("0",locale.Culture))),T("perfThreeRuns"),delegate { prefs.benchRuns = 3; prefs.benchWarm = "on"; if (!demo) Persist(); StartBenchmark(g); }));
+        if (Averaged(group) && group.Steady == false) {
+            var unsteady = Warning(T("perfUnsteadyLine",T("percent",noise.ToString("0",locale.Culture))),T("perfThreeRuns"),delegate { prefs.benchRuns = 3; prefs.benchWarm = "on"; if (!demo) Persist(); StartBenchmark(g); });
+            foreach (var series in LogicalAll<Button>(unsteady)) BenchHeld(series);
+            body.Children.Add(unsteady);
+        }
         var stopped = group.Runs.LastOrDefault(r => !r.Complete);
         if (stopped != null && !same) {
             string tone; string trouble = Trouble(stopped,out tone);

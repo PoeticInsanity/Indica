@@ -93,15 +93,17 @@ internal sealed partial class Shell {
     }
     Button BenchButton(GameEntry g) {
         var run = Btn(T("benchRun"),delegate { StartBenchmark(g); },"Button",Icons.Of("gauge"));
-        run.IsEnabled = demo || !working && (warmGame == null || warmGame == bgWarm);
-        WhilePlaying(run);
+        BenchHeld(run);
         tourTargets["bench"] = run;
         return run;
     }
+    void BenchHeld(Button button) {
+        button.IsEnabled = demo || !working && (warmGame == null || warmGame == bgWarm);
+        WhilePlaying(button);
+    }
     Button SettingsButton(GameEntry g) {
         var ask = Btn(T("perfTrySettings"),delegate { AskSettings(g); },"Button",Icons.Of("sliders-horizontal"));
-        ask.IsEnabled = demo || !working && (warmGame == null || warmGame == bgWarm);
-        WhilePlaying(ask);
+        BenchHeld(ask);
         return ask;
     }
 

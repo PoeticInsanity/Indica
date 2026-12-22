@@ -68,6 +68,12 @@ internal sealed partial class Shell {
                     need(ran,code + ": a job after the game");
                 }
             }
+            var sample = new Shell(Directory.CreateDirectory(Path.Combine(root,"sample")).FullName,new Preferences { onboarded = true, language = "en" },true);
+            sample.PerfSet("perf-same"); sample.GroupAt(sample.perfAt.Folder).First.Fps = 50; sample.Draw();
+            Func<Button> series = () => LogicalAll<Button>(sample.perfHost).Single(b => NameOf(b) == sample.T("perfThreeRuns"));
+            need(series().IsEnabled,"a series of runs, without a game");
+            sample.playing = true; sample.playGame = sample.current; sample.RenderPage(false);
+            need(!series().IsEnabled && (series().ToolTip as string) == sample.T("whilePlaying"),"a series of runs offered during a game");
         } finally { Motion.Still = still; }
         Console.WriteLine("duringGame: copies checked and named, profiles renamed beside a game; what waits for its end says so in " + Locale.Codes.Length + " languages; an export outlives the session");
     }
