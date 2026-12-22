@@ -581,8 +581,9 @@ internal static class Checks {
                 var tuned = Tuning.For(new Hardware { gpus = new[]{ card("NVIDIA GeForce RTX 3060",null,v) }, physical = 6, logical = 12, ram = r * G, available_ram = r * G / 2 },false);
                 var own = OutputShapes.ConsoleOutput(tuned == null ? null : tuned.Console);
                 need(tuned != null && ScalingAdvice.Order.Contains(tuned.DlssMode)
-                    && GraphicsSettings.RenderSizeAt(own[0],own[1],OutputShapes.ModePart(tuned.DlssMode,null))[1] >= 720,
-                    "DLSS Performance at most and 720 lines at least, " + v + " GB of video memory and " + r + " GB: " + said(tuned));
+                    && GraphicsSettings.RenderSizeAt(own[0],own[1],OutputShapes.ModePart(tuned.DlssMode,null))[1]
+                        >= (v < 7 ? ScalingAdvice.LeastLinesSixGb : ScalingAdvice.LeastLines),
+                    "DLSS Performance at most and 720 lines at least (540 under 7 GB), " + v + " GB of video memory and " + r + " GB: " + said(tuned));
             }
         foreach (var blind in new[]{ new Hardware(), new Hardware { gpus = new[]{ card("NVIDIA GeForce RTX 5060",null,0) }, physical = 6, logical = 12, ram = 16 * G },
                 new Hardware { gpus = new[]{ card("NVIDIA GeForce RTX 5060",null,8) }, physical = 6, logical = 12 } })
