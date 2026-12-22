@@ -333,16 +333,22 @@ internal sealed partial class SetupWindow : GlassWindow {
         cancelButton = null;
         shownPercent = 0;
     }
+    const long SpareBytes = 64L << 20;
+    long Needed { get { return payload.installed_bytes + SpareBytes + (installed == null && SetupPlaces.SameDrive(folder,System.IO.Path.GetTempPath()) ? payload.size : 0); } }
+    void Room(string at,long need) {
+        long free = SetupPlaces.Free(at);
+        if (free >= 0 && free < need) throw new SetupProblem("noSpace",System.IO.Path.GetPathRoot(at),SetupPlaces.Size(need,text.Culture),SetupPlaces.Size(free,text.Culture));
+    }
     void StartInstall() {
         ResetAttempt();
         var confirmed = Selection();
         confirmed.Recheck();
         if (payload == null) throw new SetupProblem("failNoPayload");
-        long need = payload.installed_bytes, free = SetupPlaces.Free(folder);
-        if (need > 0 && free >= 0 && free < need + (64L << 20)) throw new SetupProblem("noSpace",System.IO.Path.GetPathRoot(folder),SetupPlaces.Size(need,text.Culture),SetupPlaces.Size(free,text.Culture));
+        Room(folder,Needed);
+        Room(System.IO.Path.GetTempPath(),payload.size + SpareBytes);
         run = new BackendRun(BackendRun.NewFolder());
         Show("progress");
-        string temp = run.Folder;
+        var work = run;
         Task.Run(delegate {
             try {
                 confirmed.Recheck();
@@ -350,13 +356,14 @@ internal sealed partial class SetupWindow : GlassWindow {
                 string options = confirmed.DirectoryArgument +
                     " /LANG=" + text.Backend + " /MERGETASKS=" + BackendRun.Quote("desktopicon") + " /PROGRESS=" + BackendRun.Quote(run.ProgressFile) +
                     " /CANCEL=" + BackendRun.Quote(run.CancelFile) + " /LOG=" + BackendRun.Quote(run.LogFile);
-                string exe = payload.Extract(temp,v => {});
+                string exe = payload.Extract(work.Folder,v => {});
                 confirmed.Recheck();
                 profile.BeforeCopy();
                 string args = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART " + (allUsers ? "/ALLUSERS " : "/CURRENTUSER ") + options;
                 run.Start(exe,args,false);
             } catch (Exception ex) {
                 ReleaseProfile();
+                work.DropInstaller();
                 var p = ex as SetupProblem;
                 SetupPlaces.Refusal(p == null ? ex.GetType().Name : p.Message);
                 Dispatcher.BeginInvoke(new Action(delegate { failure = p != null ? T(p.Message,p.Args) : T("failStart",ex.Message); run = null; Show("failed"); }));
@@ -404,6 +411,7 @@ internal sealed partial class SetupWindow : GlassWindow {
             UpdateProgress(uninstalling);
             if (!run.Finished) return;
             poll.Stop();
+            run.DropInstaller();
             try { Finish(uninstalling); }
             finally { ReleaseProfile(); }
         };

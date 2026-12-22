@@ -84,10 +84,10 @@ internal sealed partial class SetupWindow {
             SelectTarget(allUsers,SetupTarget.Picked(chosen));
         },"ButtonSmall","folder-open");
         change.IsEnabled = installed == null && CanRetarget;
-        long need = payload != null ? payload.installed_bytes : 0, free = SetupPlaces.Free(folder);
+        long need = payload != null ? Needed : 0, free = SetupPlaces.Free(folder);
         TextBlock space = null;
         if (need > 0) {
-            bool short_ = free >= 0 && free < need + (64L << 20);
+            bool short_ = free >= 0 && free < need;
             space = Text(short_ ? T("noSpace",System.IO.Path.GetPathRoot(folder),SetupPlaces.Size(need,text.Culture),SetupPlaces.Size(free,text.Culture))
                                 : T("space",SetupPlaces.Size(need,text.Culture),free >= 0 ? SetupPlaces.Size(free,text.Culture) : "?"),Pt("detail"),short_ ? P("Danger") : P("Muted"));
             space.Margin = new Thickness(0,4,0,0);

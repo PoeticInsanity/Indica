@@ -21,6 +21,7 @@ internal sealed class Payload {
     public long installed_bytes { get; set; }
     internal string Path;
     const string ExeName = "Coroq.Payload.exe", JsonName = "Coroq.Payload.json";
+    internal const string Unpacked = "Coroq-Setup.exe";
 
     internal static Payload Find(string given) {
         var assembly = Assembly.GetExecutingAssembly();
@@ -36,7 +37,7 @@ internal sealed class Payload {
     }
     internal bool Embedded { get { return Path == null; } }
     internal string Extract(string folder,Action<int> progress) {
-        string target = System.IO.Path.Combine(folder,"Coroq-Setup.exe");
+        string target = System.IO.Path.Combine(folder,Unpacked);
         if (Embedded) {
             using (var source = Assembly.GetExecutingAssembly().GetManifestResourceStream(ExeName))
             using (var dest = new FileStream(target,FileMode.CreateNew,FileAccess.Write,FileShare.None)) {
@@ -263,6 +264,10 @@ internal sealed class BackendRun {
         return folder;
     }
     internal static string Quote(string s) { return "\"" + s + "\""; }
+    internal void DropInstaller() {
+        try { File.Delete(System.IO.Path.Combine(Folder,Payload.Unpacked)); Directory.Delete(Folder); }
+        catch (IOException) {} catch (UnauthorizedAccessException) {}
+    }
 
     internal void Start(string exe,string arguments,bool waitForDone) {
         Start(new ProcessStartInfo(exe,arguments) { UseShellExecute = false, WorkingDirectory = System.IO.Path.GetDirectoryName(exe) },waitForDone);
@@ -417,9 +422,19 @@ internal static class SetupPlaces {
         }
         return path;
     }
+    [System.Runtime.InteropServices.DllImport("kernel32.dll",CharSet = System.Runtime.InteropServices.CharSet.Unicode,SetLastError = true)]
+    static extern bool GetDiskFreeSpaceExW(string folder,out long available,out long total,out long free);
     internal static long Free(string folder) {
-        try { return new DriveInfo(System.IO.Path.GetPathRoot(System.IO.Path.GetFullPath(folder))).AvailableFreeSpace; }
-        catch (Exception e) { if (e is ArgumentException || e is IOException || e is UnauthorizedAccessException) return -1; throw; }
+        try {
+            string at = System.IO.Path.GetFullPath(folder);
+            while (at != null && !Directory.Exists(at)) at = System.IO.Path.GetDirectoryName(at);
+            long available, total, free;
+            return at != null && GetDiskFreeSpaceExW(at,out available,out total,out free) ? available : -1;
+        } catch (Exception e) { if (e is ArgumentException || e is IOException || e is NotSupportedException) return -1; throw; }
+    }
+    internal static bool SameDrive(string a,string b) {
+        try { return String.Equals(System.IO.Path.GetPathRoot(System.IO.Path.GetFullPath(a)),System.IO.Path.GetPathRoot(System.IO.Path.GetFullPath(b)),StringComparison.OrdinalIgnoreCase); }
+        catch (Exception e) { if (e is ArgumentException || e is IOException || e is NotSupportedException) return false; throw; }
     }
     internal static string Shortcut(bool desktop,bool allUsers) {
         var folder = desktop ? (allUsers ? Environment.SpecialFolder.CommonDesktopDirectory : Environment.SpecialFolder.DesktopDirectory)
