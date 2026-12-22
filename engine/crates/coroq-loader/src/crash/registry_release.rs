@@ -123,6 +123,14 @@ fn resume_within(base: usize, fault: &EXCEPTION_RECORD, ctx: &mut CONTEXT) -> bo
 
 #[cfg(test)]
 mod tests {
+    use windows_sys::Win32::System::Diagnostics::Debug::{
+        AddVectoredExceptionHandler, EXCEPTION_CONTINUE_EXECUTION, EXCEPTION_CONTINUE_SEARCH, EXCEPTION_POINTERS,
+        RemoveVectoredExceptionHandler,
+    };
+    use windows_sys::Win32::System::Memory::{
+        MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, PAGE_EXECUTE_READWRITE, PAGE_NOACCESS, VirtualAlloc, VirtualFree,
+    };
+
     use super::*;
 
     #[repr(align(16))]
@@ -240,5 +248,62 @@ mod tests {
             out,
             "registry release: streamed objects kept after their content was unloaded: 3, the last 0x1234567\n"
         );
+    }
+
+    unsafe extern "system" fn first_handler(info: *mut EXCEPTION_POINTERS) -> i32 {
+        let (record, context) = unsafe { (&*(*info).ExceptionRecord, &mut *(*info).ContextRecord) };
+        if resume(record, context) { EXCEPTION_CONTINUE_EXECUTION } else { EXCEPTION_CONTINUE_SEARCH }
+    }
+
+    unsafe fn put(at: usize, bytes: &[u8]) {
+        unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), at as *mut u8, bytes.len()) };
+    }
+
+    #[test]
+    fn a_real_stop_of_the_title_s_code_goes_on_in_its_caller() {
+        const REMOVE_RVA: usize = 0x4f6_65e0;
+        const HELD: [u64; 3] = [0x1111_2222_3333_4444, 0x5555_6666_7777_8888, 0x9999_aaaa_bbbb_cccc];
+        let mut before = vec![0x53, 0x56, 0x57, 0x41, 0x54, 0x48, 0x83, 0xec, 0x28, 0x49, 0x89, 0xcc];
+        for (register, value) in [0xbb, 0xbe, 0xbf].into_iter().zip(HELD) {
+            before.extend_from_slice(&[0x48, register]);
+            before.extend_from_slice(&value.to_le_bytes());
+        }
+        before.extend_from_slice(&[0xb9, 0x67, 0x45, 0x23, 0x01]);
+        let after = [
+            0x49, 0x89, 0x1c, 0x24, 0x49, 0x89, 0x74, 0x24, 0x08, 0x49, 0x89, 0x7c, 0x24, 0x10, 0x49, 0x89, 0x64, 0x24,
+            0x18, 0x48, 0x83, 0xc4, 0x28, 0x41, 0x5c, 0x5f, 0x5e, 0x5b, 0xc3,
+        ];
+        unsafe {
+            let base = VirtualAlloc(std::ptr::null(), REMOVE_RVA + 0x1000, MEM_RESERVE, PAGE_NOACCESS) as usize;
+            assert_ne!(base, 0);
+            for page in [RELEASE_RVA, LEAVE_RVA, UNLOAD_CALLS[0].0, REMOVE_RVA].map(|rva| base + rva & !0xfff) {
+                assert!(!VirtualAlloc(page as *const _, 0x1000, MEM_COMMIT, PAGE_EXECUTE_READWRITE).is_null());
+            }
+            put(base + RELEASE_RVA, &RELEASE_CODE);
+            put(base + RELEASE_RVA + RELEASE_CODE.len(), &[0x0f, 0x0b]);
+            put(base + LEAVE_RVA, &LEAVE_CODE);
+            put(base + REMOVE_RVA, &[0x31, 0xc0, 0xc3]);
+            for (rva, code) in UNLOAD_CALLS {
+                put(base + rva - before.len(), &before);
+                put(base + rva, &code);
+                put(base + rva + code.len(), &after);
+            }
+            assert!(matches_image(base));
+            IMAGE.store(base, Ordering::Release);
+            let handler = AddVectoredExceptionHandler(1, Some(first_handler));
+            for (n, (rva, _)) in (1u64..).zip(UNLOAD_CALLS) {
+                let unload: extern "system" fn(*mut u64) = std::mem::transmute(base + rva - before.len());
+                let mut held = [0u64; 4];
+                SetLastError(0x4321);
+                unload(held.as_mut_ptr());
+                assert_eq!(GetLastError(), 0x4321);
+                assert_eq!((&held[..3], held[3] % 16), (&HELD[..], 0));
+                assert_eq!((KEPT.load(Ordering::Relaxed), LAST_KEPT.load(Ordering::Relaxed)), (n, 0x0123_4567));
+            }
+            RemoveVectoredExceptionHandler(handler);
+            forget(base);
+            assert_eq!(IMAGE.load(Ordering::Relaxed), 0);
+            VirtualFree(base as *mut _, 0, MEM_RELEASE);
+        }
     }
 }
