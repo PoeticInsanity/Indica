@@ -464,8 +464,20 @@ internal static class UpdateFeed {
         o.Store.Begin(tag);
         Files.NoLinks(downloads);
         Directory.CreateDirectory(downloads);
-        var changed = Changed(o,result,state,sums,tag,version,small);
-        var taken = changed == null ? null : Take(o,result,best,changed);
+        Package changed;
+        try { changed = Changed(o,result,state,sums,tag,version,small); }
+        catch (UpdateHttp.Failure e) {
+            result.Have = Begun(small);
+            return Failed(result,e,version,UpdateManifest.FileList + " of Coroq " + version + " is not reachable (" + Why(e) + "); the next check asks again");
+        }
+        FeedResult taken = null;
+        if (changed != null) {
+            try { taken = Take(o,result,best,changed); }
+            catch (Exception e) {
+                if (e is Problem || !Diagnostics.Unavailable(e)) throw;
+                Full(result,"not prepared, " + e.GetType().Name + ": " + Files.Reason(e));
+            }
+        }
         if (taken == null) {
             Drop(small); Drop(small + ".part");
             taken = Take(o,result,best,full);
@@ -477,6 +489,14 @@ internal static class UpdateFeed {
     static bool Known(Options o,FeedState state,string tag,string sha) {
         return state != null && state.outcome == Refused && state.source == o.Source.Text && state.launcher == o.Current && state.tag == tag && state.sha == sha;
     }
+    static bool Later(string zip,UpdateHttp.Failure e,bool moved) {
+        if (e.Kind != "network" && e.Kind != "timeout" && e.Kind != "short" && !(e.Kind == "status" && (e.Status == 429 || e.Status >= 500))) return false;
+        string mark = zip + ".missed";
+        if (moved) { Drop(mark); return true; }
+        if (File.Exists(mark)) return false;
+        try { File.WriteAllBytes(mark,new byte[0]); return true; }
+        catch (Exception kept) { if (!Diagnostics.Unavailable(kept)) throw; return false; }
+    }
     static Package Changed(Options o,FeedResult result,FeedState state,byte[] sums,string tag,string version,string zip) {
         string name = Path.GetFileName(zip), sha = Sums.Find(sums,name), listed = Sums.Find(sums,UpdateManifest.FileList);
         if (sha == null || listed == null || !Product.Enabled(SmallSwitch)) return null;
@@ -485,7 +505,11 @@ internal static class UpdateFeed {
         try {
             var body = UpdateHttp.Get(o.Source.Download(tag,UpdateManifest.FileList),PackageList.MaxText,null,null,o.Source.SameOrigin,o.Source.Redirect).Body ?? new byte[0];
             list = Files.Hash(new MemoryStream(body)) == listed ? PackageList.Parse(body) : null;
-        } catch (UpdateHttp.Failure e) { result.Whole = UpdateManifest.FileList + " was not read, " + Why(e); return null; }
+        } catch (UpdateHttp.Failure e) {
+            if (Later(zip,e,false)) throw;
+            result.Whole = UpdateManifest.FileList + " was not read, " + Why(e);
+            return null;
+        }
         if (list == null || !list.Complete) { result.Whole = UpdateManifest.FileList + " is not the one of the release"; return null; }
         return new Package { Name = name, Sha = sha, Zip = zip, Sums = list.Names.ToDictionary(n => n,n => n == UpdateManifest.FileList ? listed : list.Sum(n),Files.Names) };
     }
@@ -523,7 +547,7 @@ internal static class UpdateFeed {
         } catch (UpdateHttp.Failure e) {
             result.Have = Begun(zip);
             if (e.Kind == "stopped") return Done(result,Stopped,version,"the download of Coroq " + version + " was stopped at " + (result.Have >> 20).ToString(CultureInfo.InvariantCulture) + " MB; the next one resumes it");
-            if (package.Small && (result.Have <= begun || (e.Kind != "network" && e.Kind != "timeout" && e.Kind != "short"))) return Full(result,"not downloaded, " + Why(e));
+            if (package.Small && !Later(zip,e,result.Have > begun)) return Full(result,"not downloaded, " + Why(e));
             if (e.Kind == "size" || e.Kind == "place" || e.Kind == "redirect") {
                 Drop(zip + ".part");
                 return Done(result,Refused,version,"the package of Coroq " + version + " was refused (" + Why(e) + ")",new Problem("updatePackage"));
