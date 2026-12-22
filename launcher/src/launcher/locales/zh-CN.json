@@ -1515,7 +1515,6 @@
   "outputOfferKeep": "保留 {0}",
   "playAnyway": "仍然游玩",
   "commitContinue": "仍然继续",
-  "heavyTitle": "当前设置超过此显卡的建议负载",
   "fgBaseLow": "渲染帧率低于 30 FPS，帧生成会加重卡顿。试试将超分辨率调低一档。",
   "fgBaseLower": "降低一档",
   "pageFailed": "无法显示此页面",

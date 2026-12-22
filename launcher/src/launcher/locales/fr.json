@@ -1515,7 +1515,6 @@
   "outputOfferKeep": "Garder {0}",
   "playAnyway": "Jouer quand même",
   "commitContinue": "Continuer quand même",
-  "heavyTitle": "Vos réglages sont plus lourds que ceux recommandés pour cette carte graphique",
   "fgBaseLow": "Sous 30 FPS rendus, la génération d’images ajoute des saccades. Essayez de baisser la mise à l’échelle d’un cran.",
   "fgBaseLower": "Baisser d’un cran",
   "pageFailed": "Cette page n’a pas pu s’afficher",

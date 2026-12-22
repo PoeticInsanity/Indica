@@ -1515,7 +1515,6 @@
   "outputOfferKeep": "Keep {0}",
   "playAnyway": "Play anyway",
   "commitContinue": "Continue anyway",
-  "heavyTitle": "Your settings are heavier than recommended for this GPU",
   "fgBaseLow": "Under 30 rendered FPS, frame generation adds stutter. Try upscaling one step lower.",
   "fgBaseLower": "Lower one notch",
   "pageFailed": "This page could not be shown",
