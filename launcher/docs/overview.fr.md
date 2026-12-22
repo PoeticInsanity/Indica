@@ -18,7 +18,7 @@ Pour lancer le lanceur avec Windows, ajoutez `--minimized` (la fenêtre démarre
 
 ## Mises à jour et confidentialité
 
-- **Mises à jour.** Paramètres › **Mises à jour** dit où en est votre version, avec un seul bouton pour l'étape suivante. Une nouvelle version se télécharge seule et s'installe quand vous redémarrez le lanceur ; **Nouvelles versions** peut aussi être sur **Seulement prévenir** ou **Ne pas chercher**. Seuls les fichiers qui ont changé sont téléchargés, et chacun est d'abord comparé à son SHA-256 publié.
+- **Mises à jour.** Paramètres › **Mises à jour** dit où en est votre version, avec un seul bouton pour l'étape suivante. Une nouvelle version se télécharge seule et s'installe quand vous redémarrez le lanceur ; **Nouvelles versions** peut aussi être sur **Seulement prévenir** ou **Ne pas chercher**. En général, seuls les fichiers qui ont changé sont téléchargés, et chacun est d'abord comparé à son SHA-256 publié.
 - **Canal.** **Stable** n'a que les versions terminées, **Bêta** vient plus tôt, avec des changements encore à l'essai, **Versions d'essai** a tout en premier, y compris ce qui casse.
 - **Revenir en arrière.** La version d'avant une mise à jour reste sur ce PC : **Revenir à la …** la reprend, sans rien télécharger. Vos sauvegardes, vos paramètres et vos shaders préparés restent.
 - **Ce qui est envoyé.** Rien, sauf votre activité Discord tant qu'elle est activée dans Paramètres › **Confidentialité**. Le lanceur ne va en ligne que pour ses mises à jour et pour réparer ses propres fichiers.

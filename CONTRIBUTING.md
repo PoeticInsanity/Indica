@@ -304,9 +304,11 @@ Most files of a release are already installed, and the small zip spares their do
    and have its SHA-256, and each file of the list that the zip leaves out must be installed with that SHA-256.
 
 What is staged, the file list and the journal are then the same as from the update zip, and the rest of the update does
-not know which one was used. In every other case the launcher takes the update zip, in the same check and without a
-word to the player; its log says why. A small zip that was refused is not downloaded again, and one that was cut goes
-on where it stopped. `COROQ_SMALL_UPDATES=0` always takes the update zip, as launchers up to 1.3.0 do.
+not know which one was used. A small zip that was cut goes on where it stopped. When the server is busy or does not
+answer, the check ends there and the launcher says so, as for the update zip; the next one asks for the small zip again,
+and a second miss leaves it aside. In every other case the launcher takes the update zip, in the same check and without
+a word to the player; its log says why, and a small zip that was refused is not downloaded again.
+`COROQ_SMALL_UPDATES=0` always takes the update zip, as launchers up to 1.3.0 do.
 
 **Repair** reads the same addresses, for the version that runs. It compares the installed files with the SHA-256 in
 their `coroq-files.json`, or with those the last update recorded, and downloads nothing when they all match. Otherwise
