@@ -87,13 +87,14 @@ internal static class CliConsoleChecks {
         for (int i = 0; i < 2; i++)
             InConsole(cli,"profile save shown --set upscaler=fsr",s => s.Exit == Cli.Ok && s.Screen.Contains("Saved shown") && !s.Screen.Contains(question) && File.Exists(shown),
                 i == 0 ? "a new profile saved without a question" : "the same profile saved again without a question");
+        var prefs = Preferences.LoadForReport(home);
+        prefs.language = "en"; prefs.Write(home);
         foreach (string answer in new[]{ "\r","no\r" })
             using (var t = new Terminal(cli,"profile save shown --set upscaler=off",false)) {
                 Need(t.Until(s => s.Contains(question),60000) && t.Screen.Contains("A command asks to replace a profile") && t.Screen.Contains("Profile: shown") && t.Screen.Contains("upscaler=off"),"the question in the console: " + t);
                 t.Type(answer);
                 Need(t.Wait(30000) && t.Exit == Cli.Consent && t.Settled(s => s.Contains("The player refused")) && File.ReadAllText(shown).Contains("\"fsr\""),"refused in the console, nothing written: " + t);
             }
-        var prefs = Preferences.LoadForReport(home);
         prefs.language = "fr"; prefs.Write(home);
         using (var t = new Terminal(cli,"profile delete shown --json",true)) {
             var words = new Locale("fr");

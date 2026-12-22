@@ -142,7 +142,7 @@ internal static class AgentGate {
         var g = CliInfo.Game(prefs,r.Game);
         if (g == null && r.Resume == null) return Audit(r,home,args,null,Cli.Fail(Cli.NoGame,"not_found","no such game in the library: " + r.Game + " (see \"list\")","missing.game"));
         string seal = null;
-        var ask = new AgentPolicy.Ask { Language = prefs.language == "system" ? null : prefs.language, WindowCloses = holder != null, Seconds = Bounds.Consent };
+        var ask = new AgentPolicy.Ask { Language = prefs.language, WindowCloses = holder != null, Seconds = Bounds.Consent };
         if (r.Command == "launch") {
             ask.Kind = "launch";
             if (r.Profile != null && CliProfiles.Find(home,r.Profile) == null)
@@ -195,7 +195,7 @@ internal static class AgentGate {
         int code; string profile, seal;
         var changes = ApplyChanges(r,home,g,out profile,out seal,out code);
         if (changes == null) return code;
-        var ask = new AgentPolicy.Ask { Kind = "apply-cli", Language = prefs.language == "system" ? null : prefs.language, WindowCloses = holder != null, Game = g.Title,
+        var ask = new AgentPolicy.Ask { Kind = "apply-cli", Language = prefs.language, WindowCloses = holder != null, Game = g.Title,
             Changes = changes, Profile = profile, Seconds = AgentPolicy.Of(prefs).Consent };
         string answer = AgentPolicy.Consent(ask);
         if (answer == "granted") { r.ApprovedSettings = seal; return Cli.Ok; }

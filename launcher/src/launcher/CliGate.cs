@@ -137,7 +137,7 @@ internal static class CliGate {
     }
     static int AskRead(Cli.Request r,string home,Preferences prefs,AgentPolicy.Settings bounds) {
         var g = CliInfo.Game(prefs,r.Game ?? r.Words.FirstOrDefault());
-        var ask = new AgentPolicy.Ask { Kind = "read", Language = prefs.language == "system" ? null : prefs.language, Seconds = bounds.Consent,
+        var ask = new AgentPolicy.Ask { Kind = "read", Language = prefs.language, Seconds = bounds.Consent,
             Changes = new List<string> { r.Command + (r.Sub != null ? " " + r.Sub : "") }, Game = g != null ? g.Title : null };
         string answer = AgentPolicy.Consent(ask);
         if (answer == "granted") return Cli.Ok;
@@ -153,7 +153,7 @@ internal static class CliGate {
         if (r.Sub == "save" && (Presets.Clean(name) == null || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0))
             return Refused(r,home,Cli.Fail(Cli.Usage,"bad_id","a profile's name: letters, digits, spaces, - and _, 40 at most"));
         var existing = Presets.Find(CliProfiles.List(home),name);
-        var ask = new AgentPolicy.Ask { Language = prefs.language == "system" ? null : prefs.language, Profile = name, WindowCloses = false, Seconds = AgentPolicy.Of(prefs).Consent };
+        var ask = new AgentPolicy.Ask { Language = prefs.language, Profile = name, WindowCloses = false, Seconds = AgentPolicy.Of(prefs).Consent };
         if (r.Sub == "delete") {
             if (existing == null) return Refused(r,home,Cli.Fail(Cli.NoGame,"not_found","no such agent profile: " + name,"missing.profile"));
             ask.Kind = "profile-delete"; ask.Changes = CliPlanner.Shown(existing.Settings);

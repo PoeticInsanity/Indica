@@ -106,6 +106,9 @@ internal static class CliPathsChecks {
             "a profile deleted asks first; refused, kept");
         asked = null;
         Need(CliGate.Pass(Req("profile","delete","Fast"),home,new string[0]) == Cli.Consent && asked != null && asked.Kind == "profile-delete-cli","a script's delete asks too (a command asks)");
+        prefs.language = "system"; prefs.Write(home);
+        Need(CliGate.Pass(Req("profile","delete","Fast"),home,new string[0]) == Cli.Consent && AgentBanner.Words(asked.Language).Code == new Locale("system").Code,"the question follows Windows when the launcher does: " + asked.Language);
+        prefs.language = "en"; prefs.Write(home);
         asked = null;
         Need(CliGate.Pass(Req("profile","save","Mine","--set","upscaler=fsr"),home,new string[0]) == Cli.Ok && CliGate.Pass(Req("profile","save","Fast","--set","upscaler=fsr"),home,new string[0]) == Cli.Ok
             && asked == null,"a script saves a new profile, or the same one again, without a question");

@@ -41,7 +41,7 @@ internal static class CliChanges {
                 return Audit(r,home,null,Cli.Fail(Cli.Busy,"player_busy_fullscreen","a program is in full screen: the player is busy (an agent stops its own game with its job's stop)"));
         }
         var ask = new AgentPolicy.Ask { Kind = plan.Kind + (r.Agent ? "" : "-cli"), Game = plan.Game, Changes = plan.Changes, DetailKey = plan.Detail, DetailArgs = plan.Args,
-            Language = prefs.language == "system" ? null : prefs.language, Seconds = bounds.Consent };
+            Language = prefs.language, Seconds = bounds.Consent };
         string answer = AgentPolicy.Consent(ask);
         if (r.Agent) AgentStore.Audit(home,"agent",What(r),AgentStore.ArgsOf(r),answer,answer == "granted" ? Cli.Ok : Cli.Consent,0);
         if (answer == "granted") { r.ApprovedChange = plan.Seal; return Cli.Ok; }
