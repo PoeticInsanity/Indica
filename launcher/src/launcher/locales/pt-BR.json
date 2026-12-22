@@ -1145,7 +1145,7 @@
   "audioLatencyHint": "Baixa responde mais rápido; Segura evita estalos em um PC ocupado.",
   "audioLow": "Baixa",
   "audioSafe": "Segura",
-  "percent": "{0} %",
+  "percent": "{0}%",
   "audioPending": "O motor atual lê estes ajustes, mas ainda não os aplica: eles terão efeito com uma próxima versão do motor.",
   "fgDynamic": "Dinâmica",
   "fgExperimental": "experimental",

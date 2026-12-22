@@ -84,13 +84,14 @@ internal sealed partial class Shell {
         return new HomeFacts { Save = newest.Label, SaveAt = newest.Time, Progress = 0.642, Bench = DemoBenchHistory().First(r => r.Complete), Shots = DemoScreenshots() };
     }
 
-    string Moment(DateTime utc) {
+    string Moment(DateTime utc,bool exact = false) {
         DateTime local = utc.ToLocalTime(), now = Now.ToLocalTime();
         string time = local.ToString("t",locale.Culture);
         int days = (now.Date - local.Date).Days;
         if (days == 0) return T("momentToday",time);
         if (days == 1) return T("momentYesterday",time);
-        return T("momentDay",local.ToString(T(local.Year == now.Year ? "momentDayMonth" : "momentDayYear"),locale.Culture),time);
+        string day = local.ToString(T(local.Year == now.Year ? "momentDayMonth" : "momentDayYear"),locale.Culture);
+        return exact ? T("momentDay",day,time) : T("momentDate",day);
     }
     static string[] Figures(string said) {
         var parts = new List<string>();
@@ -101,7 +102,7 @@ internal sealed partial class Shell {
         if (facts.Save == null) return null;
         string percent = facts.Progress.HasValue ? T("percent",(facts.Progress.Value * 100).ToString("0.0",locale.Culture)) : null;
         if (!facts.SaveAt.HasValue) return percent == null ? facts.Save : facts.Save + ", " + percent;
-        return percent == null ? T("saveLine",facts.Save,Moment(facts.SaveAt.Value)) : T("saveLineAt",facts.Save,percent,Moment(facts.SaveAt.Value));
+        return percent == null ? T("saveLineSaved",facts.Save,Moment(facts.SaveAt.Value)) : T("saveLineAt",facts.Save,percent,Moment(facts.SaveAt.Value));
     }
 
     FrameworkElement GameFacts(GameEntry g) {
@@ -224,8 +225,8 @@ internal sealed partial class Shell {
             Task.Run(() => Thumbnail(path,480)).ContinueWith(t => { if (!t.IsFaulted) image.Source = t.Result; },TaskScheduler.FromCurrentSynchronizationContext());
         }
         var open = new Button { Style = S("Plain"), FocusVisualStyle = S("RingButton"), Content = frame, HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch,
-            ToolTip = Cap(Moment(shot.Time)) };
-        AutomationProperties.SetName(open,T("shotNamed",Moment(shot.Time)));
+            ToolTip = Cap(Moment(shot.Time,true)) };
+        AutomationProperties.SetName(open,T("shotNamed",Moment(shot.Time,true)));
         open.Click += delegate { Guard(delegate { if (shot.Path != null) Open(shot.Path); }); };
         return open;
     }
