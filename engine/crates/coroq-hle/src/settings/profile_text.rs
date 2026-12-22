@@ -770,7 +770,7 @@ impl SteeringSettings {
         let mode = |s: &SteerSettings| if s.always { "always" } else { "key" };
         format!(
             "[{}]\n\
-             # The mouse steering a vehicle, a boat or an aircraft: key (while the Steer with the mouse key is held) or\n\
+             # The mouse steering a vehicle, a boat or an aircraft: key (while the mouse steering key is held) or\n\
              # always (it steers; with the key held it looks around). *_speed: 0.1 to 1. bike_lean: on a bike the mouse\n\
              # leans it forward and back. aircraft_yaw: left and right yaw instead of rolling; aircraft_invert: pushing\n\
              # the mouse forward raises the nose. key_ramp: at the wheel of a car, a bike or a boat the steering keys\n\

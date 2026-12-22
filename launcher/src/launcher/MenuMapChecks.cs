@@ -50,7 +50,7 @@ internal static class MenuMapChecks {
             Need(row.Value.Select(l => Said(l.Value.Keys)).Distinct().Count() == 1,row.Key + ": each level sets the same settings");
         }
         foreach (string code in Locale.Codes) {
-            foreach (string key in MenuMap.Pages.Select(p => p.Label).Concat(parts.Where(p => p.Label != null).Select(p => p.Label)).Concat(MenuMap.Names.Values).Concat(MenuMap.Flags.Values.Distinct().Select(f => "menu.flag." + f)))
+            foreach (string key in MenuMap.Pages.Select(p => p.Label).Concat(parts.Where(p => p.Label != null).Select(p => p.Label)).Concat(parts.Where(p => p.Fold).Select(p => p.Label + ".help")).Concat(MenuMap.Names.Values).Concat(MenuMap.Flags.Values.Distinct().Select(f => "menu.flag." + f)))
                 Need(!String.IsNullOrWhiteSpace(GameMenu.Text(code,key)),code + ": " + key);
         }
         foreach (string row in MenuMap.Names.Keys.Concat(MenuMap.Flags.Keys)) Need(place.Contains(row),"the name or the flag of " + row + " belongs to a row");

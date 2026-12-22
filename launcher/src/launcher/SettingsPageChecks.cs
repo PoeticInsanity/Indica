@@ -43,7 +43,7 @@ internal sealed partial class Shell {
             need(members.All(said().Contains),code + ": the settings a level sets (" + String.Join(" | ",said()) + ")");
             var fold = shell.pane.Parts.First(p => p.Part.Id == "memory");
             HoverOver(fold.Head);
-            need(said()[0] == shell.M(fold.Part.Label) && said().Contains(shell.M("menu.flag.support")) && said().Last().Contains(fold.Models[0].Label),code + ": a fold says what it holds (" + String.Join(" | ",said()) + ")");
+            need(said().SequenceEqual(new[]{shell.M(fold.Part.Label),shell.M("menu.flag.support"),shell.M(fold.Part.Label + ".help")}),code + ": a fold says what it holds (" + String.Join(" | ",said()) + ")");
 
             foreach (var page in MenuMap.Pages) {
                 shell.RowsShown(page.Id);

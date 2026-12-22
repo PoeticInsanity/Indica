@@ -13,7 +13,6 @@ using System.Windows.Documents;
 
 namespace Coroq {
 internal sealed partial class Shell {
-    const int FoldNames = 12;
     static readonly string[] MeasuredRows = {MenuMap.Preset,"console_request","resolution","upscaler","upscaler_mode","frame_generation","ray_tracing_mode","reflex","frame_rate"};
     string helpShown;
     List<BenchRecord> measuredRuns;
@@ -59,8 +58,7 @@ internal sealed partial class Shell {
     void FoldHelp(Panel body,ShownPart fold) {
         body.Children.Add(Headline(M(fold.Part.Label),15.5,20,P("Ink"),true));
         if (fold.Part.Support) HelpText(body,M("menu.flag.support"),"Faint",12.5);
-        var names = pane.Parts.Where(p => MenuMap.Path(p.Part).Contains(fold.Part)).SelectMany(p => p.Models).Select(m => m.Label).Distinct().ToList();
-        HelpText(body,String.Join(", ",names.Take(FoldNames)) + (names.Count > FoldNames ? "\u2026" : ""));
+        HelpText(body,M(fold.Part.Label + ".help"));
     }
     void RowHelp(Panel body,ShownRow row) {
         var now = row.Now;
