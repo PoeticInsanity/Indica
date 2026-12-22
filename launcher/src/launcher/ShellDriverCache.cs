@@ -78,9 +78,10 @@ internal sealed partial class Shell {
         string word = T("driverCacheClear");
         var clear = RowButton(word,delegate {
             if (demo || working) return;
+            if (SavesHeld()) { Toast(T("savesHeld"),null,"info"); return; }
             Ask(word.TrimEnd('\u2026'),T("confirmDriverCache"),T("delete"),delegate {
                 var set = DriverCacheTidy(true);
-                Toast(T(set.Count > 0 ? "driverCacheCleared" : "driverCacheNone"),null,"info");
+                Toast(T(set.Count > 0 ? "driverCacheCleared" : SavesHeld() ? "savesHeld" : "driverCacheNone"),null,"info");
             },true);
         });
         WhilePlaying(clear);

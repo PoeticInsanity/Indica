@@ -50,6 +50,14 @@ internal sealed partial class Shell {
             need(log().Contains("Driver cache: 2 file(s) set aside before deleted, 2348 bytes (0 MB) given back"),"the start's bytes given back not said: " + log());
             shell.DriverCachePrune(folder);
             need(!there(held + ".old") && there(held) && foreign.All(there),"the file once held not deleted at the next start");
+            var row = new System.Windows.Controls.StackPanel(); shell.DriverCacheRow(row);
+            foreach (bool runs in new[]{ true,false }) {
+                EngineRunningProbe = () => runs;
+                shell.toastHost.Children.Clear(); shell.overlay.Children.Clear();
+                Push(LogicalAll<System.Windows.Controls.Button>(row).Single());
+                need(LogicalTexts(shell.toastHost).Contains(shell.T("savesHeld")) == runs && (shell.overlay.Children.Count == 0) == runs,
+                    "clearing by hand while " + (runs ? "an engine" : "nothing") + " runs: " + String.Join(" | ",LogicalTexts(shell.toastHost)));
+            }
 
             const string one = "00000000000000e1.nvph", two = "00000000000000e2.nvph";
             var q = new Preferences { onboarded = true, language = "en" };
@@ -74,7 +82,7 @@ internal sealed partial class Shell {
             need(start("k4") == 0 && there(one) && q.driverCacheKey == "k4","no game prepared ahead: nothing would fill the files again, deleted");
             game.preload = true; q.driverCacheKey = null;
             need(start("k5") == 0 && there(one) && q.driverCacheKey == "k5","from a version without a key: the files deleted");
-        } finally { DriverCache.DeleteProbe = null; EnginePidsProbe = null; }
+        } finally { DriverCache.DeleteProbe = null; EnginePidsProbe = null; EngineRunningProbe = null; }
         Console.WriteLine("driverCacheFree: the driver's files deleted, the bytes given back said; renamed when Windows holds them, deleted at the next start; given back once under a new key, when a preparation fills them again; nothing else of the folder");
     }
 }
