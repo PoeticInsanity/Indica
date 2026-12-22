@@ -6,6 +6,8 @@ use std::sync::atomic::{AtomicU8, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use coroq_hle::diag::frame_chain;
+
 use super::{LIGHT_PART_TIER, LIGHT_ROLE, ROLE_A, ROLE_A2, ROLE_B, Switches, left, switches, sync};
 
 const A1_BEGAN: u8 = 1 << 0;
@@ -34,6 +36,10 @@ impl Marks {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    fn key(&self) -> u64 {
+        std::ptr::from_ref(self).addr() as u64
+    }
+
     pub(super) fn start(&self, epoch: u64) {
         let mut g = self.lock();
         *g = (epoch, 0);
@@ -50,6 +56,7 @@ impl Marks {
         g.1 |= marks;
         self.seen.store(g.1, Ordering::Release);
         drop(g);
+        frame_chain::wakes(self.key());
         self.moved.notify_all();
     }
 
@@ -58,6 +65,13 @@ impl Marks {
     }
 
     pub(super) fn wait(&self, epoch: u64, any_of: u8, maker: u8, unstarted: Duration) -> bool {
+        let chained = frame_chain::mark();
+        let in_time = self.waited(epoch, any_of, maker, unstarted);
+        frame_chain::waited(chained, self.key());
+        in_time
+    }
+
+    fn waited(&self, epoch: u64, any_of: u8, maker: u8, unstarted: Duration) -> bool {
         let mut until = None;
         let mut g = self.lock();
         while g.0 == epoch && g.1 & any_of == 0 {
