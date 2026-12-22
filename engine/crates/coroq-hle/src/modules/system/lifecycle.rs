@@ -417,6 +417,7 @@ fn end() {
     coroq_gpu::pipeline::save_pipeline_cache();
     coroq_gpu::diag::frame_file::flush();
     coroq_gpu::diag::unclean_end::clean_exit();
+    crate::modules::storage::xgamesave::drain_on_exit("the end of the process");
     tracing::info!("title: the pipelines and the frame file written; the process ends (TerminateProcess)");
     coroq_base::logging::shutdown();
     coroq_base::logging::flush();

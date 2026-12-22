@@ -176,3 +176,28 @@ pub(super) fn schedule(
     }
     S_OK
 }
+
+#[cfg(test)]
+mod exit_wait_tests {
+    use super::*;
+
+    #[test]
+    fn an_update_sent_after_a_wait_is_waited_for_by_the_next_one() {
+        let long = Duration::from_secs(60);
+        assert_eq!(drain_for(long), 0);
+        for _ in 0..2 {
+            SENT.fetch_add(1, Ordering::AcqRel);
+            let (write, told) = mpsc::channel::<()>();
+            let writer = std::thread::spawn(move || {
+                let _written = Written;
+                let _ = told.recv();
+                std::thread::sleep(Duration::from_millis(20));
+            });
+            assert_eq!(drain_for(Duration::ZERO), 1);
+            write.send(()).unwrap();
+            assert_eq!(drain_for(long), 0);
+            writer.join().unwrap();
+        }
+        assert_eq!(drain_for(Duration::ZERO), 0);
+    }
+}

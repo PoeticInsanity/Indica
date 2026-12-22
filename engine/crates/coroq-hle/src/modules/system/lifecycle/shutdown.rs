@@ -117,14 +117,17 @@ static REQUEST: OnceLock<OwnedHandle> = OnceLock::new();
 static ENDING: OnceLock<OwnedHandle> = OnceLock::new();
 static THEN: Mutex<Option<Box<dyn FnOnce() + Send>>> = Mutex::new(None);
 static STEP: AtomicU8 = AtomicU8::new(0);
-const STEPS: [&str; 6] = [
+const STEPS: [&str; 7] = [
     "not begun",
     "the title's suspend routines",
     "the new game's start",
     "the card's queues and the swap chain",
     "the caches",
+    "the last game save updates",
     "ExitProcess (the drivers let go)",
 ];
+const WATCHER_MARGIN: Duration = Duration::from_secs(5);
+const WATCHDOG_SAVE_GRACE: Duration = Duration::from_secs(3);
 static EXIT: OnceLock<(Instant, u32, bool)> = OnceLock::new();
 
 pub fn event_name(pid: u32) -> String {
@@ -229,7 +232,7 @@ unsafe extern "system" fn control(event: u32) -> i32 {
 
 pub fn watch_parent() -> io::Result<()> {
     let folder = std::env::args_os().nth(2).map(std::path::PathBuf::from);
-    let wait = deadline() + Duration::from_secs(5);
+    let wait = deadline() + WATCHER_MARGIN;
     unsafe {
         let parent = GetStdHandle(STD_INPUT_HANDLE);
         let ending = GetStdHandle(STD_ERROR_HANDLE);
@@ -406,10 +409,11 @@ fn begin(why: Quit) {
     let _ = std::thread::Builder::new().name("coroq-quit-watchdog".into()).spawn(move || {
         std::thread::sleep(wait);
         let step = STEPS[usize::from(STEP.load(Ordering::Relaxed)).min(STEPS.len() - 1)];
+        let unwritten = crate::modules::storage::xgamesave::unwritten_after(WATCHDOG_SAVE_GRACE);
         coroq_base::logging::shutdown();
         coroq_base::logging::append(&coroq_base::logging::plain(
             tracing::Level::ERROR,
-            &format!("quit: the clean exit took more than {} s (at: {step}): the process is ended at once", wait.as_secs()),
+            &overdue(wait, step, unwritten),
         ));
         unsafe { TerminateProcess(GetCurrentProcess(), code) };
     });
@@ -430,6 +434,17 @@ fn begin(why: Quit) {
     ));
     coroq_gpu::presentation::window::hide_for_quit();
     crate::modules::input::gameinput::release_pads();
+}
+
+fn overdue(deadline: Duration, step: &str, unwritten: u64) -> String {
+    let saves = match unwritten {
+        0 => String::new(),
+        n => format!("; game save updates still being written: {n}"),
+    };
+    format!(
+        "quit: the clean exit took more than {} s (at: {step}): the process is ended at once{saves}",
+        deadline.as_secs()
+    )
 }
 
 fn suspend() {
@@ -472,10 +487,13 @@ fn finish() -> ! {
         if save {
             coroq_gpu::pipeline::save_pipeline_cache();
         }
+        let caches_ms = caches.elapsed().as_millis() as u64;
         STEP.store(5, Ordering::Relaxed);
+        crate::modules::storage::xgamesave::drain_on_exit("the end of the process");
+        STEP.store(6, Ordering::Relaxed);
         tracing::info!(
             code,
-            caches_ms = caches.elapsed().as_millis() as u64,
+            caches_ms,
             ms = began.elapsed().as_millis() as u64,
             "quit: the card is idle and the caches written; the process ends (ExitProcess)"
         );
@@ -697,6 +715,24 @@ fn start_profile_checkpoints() {
         started,
         "instrumented build: the counts are written at each checkpoint and at the exit"
     );
+}
+
+#[cfg(test)]
+mod overdue_tests {
+    use super::*;
+
+    #[test]
+    fn the_last_wait_for_a_save_ends_before_the_watcher_acts() {
+        assert!(WATCHDOG_SAVE_GRACE < WATCHER_MARGIN);
+    }
+
+    #[test]
+    fn a_late_exit_says_where_it_was_and_the_saves_it_left() {
+        let line = overdue(Duration::from_secs(15), STEPS[4], 0);
+        assert!(line.ends_with("more than 15 s (at: the caches): the process is ended at once"), "{line}");
+        let line = overdue(Duration::from_secs(15), STEPS[5], 2);
+        assert!(line.ends_with("ended at once; game save updates still being written: 2"), "{line}");
+    }
 }
 
 #[cfg(test)]

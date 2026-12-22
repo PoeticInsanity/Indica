@@ -20,6 +20,7 @@ use std::collections::BTreeSet;
 use std::ffi::{CString, c_char, c_void};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::Duration;
 
 use super::local;
 use crate::modules::online::xuser;
@@ -67,6 +68,10 @@ pub(crate) fn flush_updates() {
 
 pub fn drain_on_exit(at: &'static str) {
     update::background::drain_on_exit(at);
+}
+
+pub(crate) fn unwritten_after(limit: Duration) -> u64 {
+    update::background::drain_for(limit)
 }
 
 pub(crate) fn at_orderly_exit() {
