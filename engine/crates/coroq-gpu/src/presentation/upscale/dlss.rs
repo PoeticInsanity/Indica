@@ -2276,7 +2276,8 @@ pub extern "system" fn create_context(context: *mut *mut c_void, desc: *const u8
     RENDER_WIDTHS[1].store(0, Relaxed);
     MASKS_READ.store(true, Relaxed);
     if !ctx.spatial {
-        CONTEXT_RENDER.store((u64::from(ctx.max_render[0]) << 32) | u64::from(ctx.max_render[1]), Relaxed);
+        CONTEXT_RENDER.store(both(ctx.max_render), Relaxed);
+        CONTEXT_UPSCALE.store(both(ctx.max_upscale), Relaxed);
     }
     crate::presentation::upscale::sharpen::prewarm_in_background(upscaler, ctx.flags & FFX_HDR != 0);
     unsafe { context.write(Box::into_raw(Box::new(ctx)).cast()) };
@@ -2284,10 +2285,23 @@ pub extern "system" fn create_context(context: *mut *mut c_void, desc: *const u8
 }
 
 static CONTEXT_RENDER: AtomicU64 = AtomicU64::new(0);
+static CONTEXT_UPSCALE: AtomicU64 = AtomicU64::new(0);
+
+fn both([width, height]: [u32; 2]) -> u64 {
+    (u64::from(width) << 32) | u64::from(height)
+}
+
+fn sides(both: &AtomicU64) -> Option<[u32; 2]> {
+    let v = both.load(Relaxed);
+    (v != 0).then_some([(v >> 32) as u32, v as u32])
+}
 
 pub(crate) fn context_render() -> Option<[u32; 2]> {
-    let v = CONTEXT_RENDER.load(Relaxed);
-    (v != 0).then_some([(v >> 32) as u32, v as u32])
+    sides(&CONTEXT_RENDER)
+}
+
+pub(crate) fn context_upscale() -> Option<[u32; 2]> {
+    sides(&CONTEXT_UPSCALE)
 }
 
 pub extern "system" fn destroy_context(context: *mut *mut c_void, _alloc: *const c_void) -> u32 {
@@ -2304,6 +2318,7 @@ pub extern "system" fn destroy_context(context: *mut *mut c_void, _alloc: *const
     crate::presentation::upscale::rr::forget();
     if DLSS_CONTEXTS.fetch_sub(1, Relaxed) <= 1 {
         DLSS_CONTEXTS.store(0, Relaxed);
+        CONTEXT_UPSCALE.store(0, Relaxed);
         super::nr::clear();
     }
     unsafe { context.write(std::ptr::null_mut()) };

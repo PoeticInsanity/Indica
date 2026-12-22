@@ -7,6 +7,7 @@ mod choices;
 mod maker;
 mod passes;
 mod pressure;
+mod quiet;
 mod room;
 mod runtime;
 mod timing;
@@ -747,6 +748,21 @@ fn room_for_both(wanted: room::Wanted) -> bool {
         && passes::fits_beside(crate::memory::card_budget::figures_now(), wanted.work, wanted.passes)
 }
 
+fn tight() -> bool {
+    use crate::memory::card_budget::{figures, pressure as card};
+    card::level() != card::CALM
+        || !figures().is_some_and(|f| f.used <= f.optional_target())
+        || crate::memory::commit::margin::kept_give_way()
+}
+
+fn room_ahead(wanted: room::Wanted) -> bool {
+    use crate::memory::card_budget::{figures_now, held_for_windows};
+    let takes = passes::set_bytes(wanted.work, wanted.passes);
+    figures_now().is_some_and(|f| f.used.saturating_add(takes) <= f.optional_target())
+        && !held_for_windows()
+        && room::to_make(wanted, None).is_ok()
+}
+
 fn fresh_dispatch(serial: u64, last: u64) -> bool {
     serial != 0 && serial != last
 }
@@ -837,6 +853,7 @@ struct Lacking {
 
 struct Set {
     made: Made,
+    used: bool,
     textures: Textures,
     features: Vec<Feature>,
     _memory: features::Held,
@@ -851,7 +868,7 @@ impl Set {
             ping: None,
         };
         let _memory = features::Held::new(CardFeature::Neural, passes::surface_bytes(made.work).saturating_mul(2));
-        Ok(Set { made, textures, features: Vec::new(), _memory })
+        Ok(Set { made, used: false, textures, features: Vec::new(), _memory })
     }
 
     fn passes(&self) -> u32 {
@@ -1132,6 +1149,7 @@ struct State {
     last_serial: u64,
     epoch: u64,
     settled: Settled<Ask>,
+    quiet: quiet::Quiet,
     timer: Option<timing::Timer>,
     gap: bool,
     failures: u32,
@@ -1211,6 +1229,7 @@ impl State {
             last_serial: 0,
             epoch: epoch(),
             settled: Settled::new(Ask::of(&choices())),
+            quiet: quiet::Quiet::default(),
             timer,
             gap: true,
             failures: 0,
@@ -1285,6 +1304,44 @@ impl State {
 
     fn is_wanted(&self) -> bool {
         self.making.as_ref().is_some_and(|making| making.wanted)
+    }
+
+    fn asked(&mut self, size: [u32; 2], mode: Mode, ask: Ask) -> (Made, u32) {
+        let scale = self.scale(mode, ask.scale);
+        let made = Made { size, work: work_size(size, scale), scale, preset: ask.preset, structure: ask.structure };
+        (made, passes::most_on_card(crate::memory::ballast::effective_size(), ask.passes))
+    }
+
+    fn load_ahead(&mut self, now: Instant, made: Made, asked: u32, tuning: &Tuning) {
+        let waits = self.wait.is_some() || held(&pressure::PRESSURE).waits_for(pressure::rules()).is_some();
+        if tight() {
+            if self.let_unused_go() {
+                self.quiet.gave_way(now);
+                tracing::info!(
+                    "DLSS 5 neural rendering: what was loaded ahead gives its memory back, the card or Windows is \
+                     getting short of it"
+                );
+            }
+        } else if !waits && self.quiet.may_load(now) {
+            let passes = self.budget.allowed(asked);
+            let whole = self.live.as_ref().is_some_and(|live| live.made == made && live.passes() >= passes);
+            if !whole && room_ahead(made.wanted(passes)) {
+                self.make(made, passes, asked, tuning);
+            }
+        }
+        if self.making.is_none() && !self.live.as_ref().is_some_and(|live| live.used) {
+            disarm_session();
+        }
+    }
+
+    fn let_unused_go(&mut self) -> bool {
+        let unused = [self.live.take_if(|live| !live.used), self.next.take(), self.spare.take()];
+        let any = self.is_wanted() || unused.iter().any(Option::is_some);
+        for set in unused {
+            self.let_go(set);
+        }
+        self.abandon();
+        any
     }
 
     fn scale(&mut self, mode: Mode, chosen: f32) -> f32 {
@@ -1572,6 +1629,7 @@ impl State {
             made_ms = took.made.as_millis() as u64,
             card_ms = took.card.as_millis() as u64,
             others_waited_ms = ngx_lock::longest_wait().as_millis() as u64,
+            ahead = self.quiet.lasts(),
             "DLSS 5 neural rendering: a pass is made"
         );
     }
@@ -1940,7 +1998,8 @@ fn evaluate(
     UNREAD.store(false, Relaxed);
     NO_ROOM.store(false, Relaxed);
     let inputs = crate::presentation::framegen::dlssfg::take_for_nr(current);
-    if guard.is_none() && inputs.is_none() {
+    let ahead = quiet::used() && dlss::context_upscale() == Some(size);
+    if guard.is_none() && inputs.is_none() && !ahead {
         NO_INPUTS.fetch_add(1, Relaxed);
         return;
     }
@@ -1967,8 +2026,14 @@ fn evaluate(
         s.gap = true;
     };
     let Some(inputs) = inputs.filter(|i| fresh_dispatch(i.serial, s.last_serial)) else {
+        let now = Instant::now();
+        if ahead && s.quiet.looks(now) && s.read(host, shown, size, format).is_some() {
+            let (made, asked) = s.asked(size, chosen.mode, ask);
+            s.load_ahead(now, made, asked, &chosen.tuning);
+        }
         return aside(s, &NO_INPUTS);
     };
+    s.quiet.ends();
     s.last_serial = inputs.serial;
     let Some(kind) = s.read(host, shown, size, format) else {
         static SAID: AtomicBool = AtomicBool::new(false);
@@ -1985,17 +2050,10 @@ fn evaluate(
             );
         }
         UNREAD.store(true, Relaxed);
+        s.let_unused_go();
         return aside(s, &NOT_THIS_PICTURE);
     };
-    let scale = s.scale(chosen.mode, ask.scale);
-    let made = Made {
-        size,
-        work: work_size(size, scale),
-        scale,
-        preset: ask.preset,
-        structure: ask.structure,
-    };
-    let asked = passes::most_on_card(crate::memory::ballast::effective_size(), ask.passes);
+    let (made, asked) = s.asked(size, chosen.mode, ask);
     if s.short_of_memory(&made, asked) {
         return aside(s, &SHORT);
     }
@@ -2038,6 +2096,9 @@ fn evaluate(
         strength: chosen.strength,
         pad: 0.0,
     };
+    if let Err(why) = arm_session() {
+        return give_up(why);
+    }
     let slot = (next % u64::from(VIEW_RING)) as u32 * VIEWS_PER_FRAME;
     let surfaces = chain::Surfaces {
         proxy: &textures.proxy,
@@ -2156,6 +2217,7 @@ fn evaluate(
             s.failures = 0;
             s.gap = false;
             if let Some(live) = s.live.as_mut() {
+                live.used = true;
                 live.features.iter_mut().take(done).for_each(|feature| feature.fresh = false);
             }
             static SAID: AtomicBool = AtomicBool::new(false);
@@ -2540,7 +2602,7 @@ mod tests {
         fn set(&self, made: Made, id: usize) -> Set {
             let textures = Textures { proxy: self.surface(), model: self.surface(), ping: None };
             let _memory = features::Held::new(CardFeature::Neural, 0);
-            Set { made, textures, features: vec![feature(id)], _memory }
+            Set { made, used: true, textures, features: vec![feature(id)], _memory }
         }
 
         fn runs(&mut self, made: Made, id: usize) {
@@ -2652,6 +2714,29 @@ mod tests {
         rig.state().abandon();
         rig.ask(made(1.0), 1);
         assert_eq!(rig.running(), Some((1.0, 1)), "nor does its failure touch the running one");
+    }
+
+    #[test]
+    fn what_was_loaded_ahead_gives_way_and_what_the_pictures_used_stays() {
+        use runtime::stand_in::released;
+        let mut rig = Rig::new();
+        assert!(!rig.state().let_unused_go(), "nothing is there to give");
+
+        rig.runs(made(1.0), 1);
+        rig.state().next = Some(rig.set(made(0.5), 2));
+        assert!(rig.state().let_unused_go());
+        assert_eq!(rig.running(), Some((1.0, 1)));
+        rig.card_reaches(1);
+        assert_eq!(released(), [2]);
+
+        rig.state().live.as_mut().unwrap().used = false;
+        rig.loading(made(0.5), 3);
+        assert!(rig.state().let_unused_go());
+        assert_eq!((rig.running(), rig.state().is_wanted()), (None, false));
+        rig.card_reaches(2);
+        rig.loaded();
+        rig.state().collect();
+        assert_eq!(released(), [1, 3]);
     }
 
     #[test]
