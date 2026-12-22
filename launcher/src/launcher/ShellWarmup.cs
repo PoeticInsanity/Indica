@@ -654,7 +654,7 @@ internal sealed partial class Shell {
         worker.Start();
     }
     internal static bool EngineOutdated(string preparedCache,string preparedBuild,string cacheNow,string buildNow) {
-        if (cacheNow != null) return preparedCache != null && preparedCache != cacheNow;
+        if (cacheNow != null && preparedCache != null) return preparedCache != cacheNow;
         return preparedBuild != null && buildNow != "unknown" && preparedBuild != buildNow;
     }
     static void Outdate(GameEntry g,string by) { g.shaders = "needed"; g.prepared = 0; g.fullChecked = false; g.prepPaused = false; g.staleBy = by; }
@@ -664,8 +664,8 @@ internal sealed partial class Shell {
         bool adopted = false;
         foreach (var g in prefs.library) {
             if (g.shaders != "ready") continue;
-            if (g.shaderCache == null && CacheKey != null) { g.shaderCache = CacheKey; adopted = true; }
             bool engine = EngineOutdated(g.shaderCache,g.shaderBuild,CacheKey,BuildId);
+            if (!engine && g.shaderCache == null && CacheKey != null) { g.shaderCache = CacheKey; adopted = true; }
             bool driver = g.shaderDriver != null && gpu != null && gpu.driver != null && g.shaderDriver != gpu.driver;
             if (!engine && !driver) continue;
             Outdate(g,engine ? "engine" : "driver"); found.Add(g);

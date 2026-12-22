@@ -972,13 +972,28 @@ internal static class Checks {
                 Check(l.Strings.ContainsKey(key) && l.Strings[key].Length > 0);
         }
     }
-    static void CacheKeyTable() {
-        Check(!Shell.EngineOutdated("k1","build-a","k1","build-b"));
-        Check(Shell.EngineOutdated("k1","build-a","k2","build-a"));
-        Check(!Shell.EngineOutdated(null,"build-a","k2","build-b"));
-        Check(Shell.EngineOutdated(null,"build-a",null,"build-b"));
-        Check(!Shell.EngineOutdated(null,"build-a",null,"build-a") && !Shell.EngineOutdated(null,"build-a",null,"unknown") && !Shell.EngineOutdated(null,null,null,"build-b"));
-        Console.WriteLine("cacheKey: 5 cases");
+    static void CacheKeyTable(string root) {
+        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("cacheKey: " + what); };
+        need(!Shell.EngineOutdated("k1","build-a","k1","build-b"),"the same key: another build changes nothing");
+        need(Shell.EngineOutdated("k1","build-a","k2","build-a") && Shell.EngineOutdated("k1","build-a","k2","build-b"),"another key");
+        need(Shell.EngineOutdated(null,"build-a","k2","build-b"),"from a version without a key");
+        need(!Shell.EngineOutdated(null,"build-b","k2","build-b") && !Shell.EngineOutdated(null,null,"k2","build-b"),"without a key, by this very build or by one not recorded");
+        need(Shell.EngineOutdated("k1","build-a",null,"build-b") && !Shell.EngineOutdated("k1","build-a",null,"build-a"),"back to a version without a key");
+        need(Shell.EngineOutdated(null,"build-a",null,"build-b") && !Shell.EngineOutdated(null,"build-a",null,"build-a")
+            && !Shell.EngineOutdated(null,"build-a",null,"unknown") && !Shell.EngineOutdated(null,null,null,"build-b"),"no key on either side");
+        string native = Directory.CreateDirectory(Path.Combine(root,"native")).FullName, engine = Path.Combine(native,"coroq-engine.exe"), file = Path.Combine(native,"build.json");
+        need(Product.Build(root).patched_tree == null && Product.CacheKeyIn(root) == null,"an empty package");
+        File.WriteAllText(engine,"engine");
+        string tree = Updater.HashFile(engine);
+        need(Product.Build(root).patched_tree == tree && Product.Build(root).cache_digest == null,"without a receipt, the engine alone");
+        Action<string,string> receipt = (of,key) => File.WriteAllText(file,"{\"patched_tree\":\"" + of + "\",\"cache_digest\":\"" + key + "\"}");
+        receipt(tree,"k1");
+        need(Product.Build(root).cache_digest == "k1" && Product.Build(root).patched_tree == tree && Product.CacheKeyIn(root) == "k1","the engine's own receipt");
+        receipt(new string('0',64),"k1");
+        need(Product.Build(root).cache_digest == null && Product.Build(root).patched_tree == tree,"the receipt of another engine");
+        File.WriteAllText(file,"{");
+        need(Product.Build(root).patched_tree == tree && Product.CacheKeyIn(root) == null,"an unreadable receipt");
+        Console.WriteLine("cacheKey: from a version without a key, the same key, another key, back to a version without a key; a receipt counts for its own engine only");
     }
     static void PrepPartialChecks() {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("partial preparation: " + what); };
@@ -2622,7 +2637,7 @@ internal static class Checks {
         if (inside == "playPreloadInside" || inside == "completeWaitInside" || inside == "shaderActsInside") {
             Directory.CreateDirectory(Path.Combine(package,"native","manifest"));
             File.WriteAllText(Path.Combine(package,"native","manifest","pipelines-series-s.cqm"),"stand-in");
-            File.WriteAllText(Path.Combine(package,"native","build.json"),"{\"patched_tree\":\"engine-b\",\"cache_digest\":\"cache-b\"}");
+            File.WriteAllText(Path.Combine(package,"native","build.json"),"{\"patched_tree\":\"" + Updater.HashFile(Path.Combine(package,"native","coroq-engine.exe")) + "\",\"cache_digest\":\"cache-b\"}");
         }
         var start = new System.Diagnostics.ProcessStartInfo(exe,"--self-test " + inside) { UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = package };
@@ -4466,7 +4481,7 @@ internal static class Checks {
                 TextChecks.Run();
                 break;
             case "cacheKey":
-                CacheKeyTable();
+                CacheKeyTable(root);
                 break;
             case "outdatedNotice":
                 OutdatedNotice(root);

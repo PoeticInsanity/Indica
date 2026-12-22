@@ -204,18 +204,25 @@ internal static class Product {
         bool zen5 = File.Exists(Path.Combine(folder,Zen5Engine)), zen4 = File.Exists(Path.Combine(folder,Zen4Engine));
         return Path.Combine(folder,EnginePick(Environment.GetEnvironmentVariable(CpuVariant),zen5 ? CpuZen5 : 0,zen5,zen4 ? CpuZen4 : 0,zen4));
     }
-    internal static Receipt Build() {
-        var file = Path.Combine(Base,"native","build.json");
-        if (File.Exists(file)) return Files.Json.Deserialize<Receipt>(File.ReadAllText(file));
-        var receipt = new Receipt();
-        var engine = Path.Combine(Base,"native",EngineNames[0]);
-        if (File.Exists(engine)) using (var bytes = File.OpenRead(engine)) receipt.patched_tree = Files.Hash(bytes);
-        return receipt;
+    internal static Receipt Build() { return Build(Base); }
+    internal static Receipt Build(string folder) {
+        var receipt = ReceiptIn(folder);
+        string engine = Path.Combine(folder,"native",EngineNames[0]), tree;
+        if (!File.Exists(engine)) return receipt ?? new Receipt();
+        using (var bytes = File.OpenRead(engine)) tree = Files.Hash(bytes);
+        return receipt != null && receipt.patched_tree == tree ? receipt : new Receipt { patched_tree = tree };
     }
-    internal static string CacheKeyIn(string folder) {
+    static Receipt ReceiptIn(string folder) {
         string file = Path.Combine(folder,"native","build.json");
         if (!File.Exists(file)) return null;
-        var receipt = Files.Json.Deserialize<Receipt>(File.ReadAllText(file));
+        try { return Files.Json.Deserialize<Receipt>(File.ReadAllText(file)); }
+        catch (Exception e) {
+            if (!(Diagnostics.Unavailable(e) || e is ArgumentException || e is InvalidOperationException)) throw;
+            return null;
+        }
+    }
+    internal static string CacheKeyIn(string folder) {
+        var receipt = ReceiptIn(folder);
         return receipt == null || String.IsNullOrEmpty(receipt.cache_digest) ? null : receipt.cache_digest;
     }
     internal static bool PreloadAllowed { get { return Enabled("COROQ_PIPELINE_PRECOMPILE"); } }

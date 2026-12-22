@@ -992,9 +992,13 @@ internal sealed partial class Shell {
         say(key == "cache-key-2","the stand-in package's key: " + (key ?? "none"));
         g.shaders = "ready"; g.shaderBuild = "engine-a"; g.shaderCache = key;
         say(shell.Outdated(null).Count == 0 && g.shaders == "ready","same key, another engine build: no notice");
-        g.shaderCache = null;
-        say(shell.Outdated(null).Count == 0 && g.shaders == "ready" && g.shaderCache == key,"prepared before the key: takes it, no notice");
-        g.shaderCache = "cache-key-1";
+        foreach (string by in new[]{ "engine-b", null }) {
+            g.shaderCache = null; g.shaderBuild = by;
+            say(shell.Outdated(null).Count == 0 && g.shaders == "ready" && g.shaderCache == key,"no key recorded, prepared by " + (by == null ? "a build not recorded" : "this very build") + ": takes it, no notice");
+        }
+        g.shaderCache = null; g.shaderBuild = "engine-a";
+        say(shell.Outdated(null).Count == 1 && g.shaders == "needed" && g.staleBy == "engine" && g.shaderCache == null,"prepared by a version without a key: to prepare again");
+        g.shaders = "ready"; g.staleBy = null; g.shaderCache = "cache-key-1";
         var games = shell.Outdated(null);
         say(games.Count == 1 && games[0] == g && g.shaders == "needed","another key: the game to prepare again");
         var asked = new List<GameEntry>();
@@ -1006,7 +1010,7 @@ internal sealed partial class Shell {
             say(asked.Count == 1 && asked[0] == g,"the button starts that game's preparation (" + asked.Count + ")");
             say(shell.page == "details" && shell.current == g,"the button opens the game's shaders (" + shell.page + ")");
         } finally { WarmProbe = null; }
-        Console.WriteLine("outdatedNotice: same key no notice, adopted key no notice, new key notice and preparation");
+        Console.WriteLine("outdatedNotice: the same key or a key taken from this very build, no notice; a version without a key or another key, notice and preparation");
     }
     internal static void AliasShareWarnChecks(string home) {
         UiContext();
