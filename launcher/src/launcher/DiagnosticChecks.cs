@@ -79,6 +79,8 @@ internal static class DiagnosticChecks {
         Require(files.Keys.All(k => files["README.txt"].Contains(k)) && files["README.txt"].Contains("non-text"),"manifest");
         File.WriteAllText(Path.Combine(home,"session.log"),"draws=7");
         File.SetLastWriteTimeUtc(Path.Combine(home,"session.log"),DateTime.UtcNow.AddDays(1));
+        foreach (string name in new[]{ "engine.log","engine.1.log","engine.4.log" }) Require(Diagnostics.Parts.Of("logs/" + name) == "engine",name + " with the engine's logs");
+        Require(Diagnostics.Parts.Of("logs/engine-precompile.log") == "shaders" && Diagnostics.Parts.Of("config/engine.json") == "system","the engine's logs only");
         var capped = Read(Diagnostics.Write(home,p,app,dest,system,privacy,10));
         Require(capped["logs/session.log"] == "draws=7\n" && capped["README.txt"].Contains("size limit"),"newest logs first");
         Require(capped.Where(kv => kv.Key.StartsWith("logs/")).Sum(kv => Encoding.UTF8.GetByteCount(kv.Value)) <= 10,"byte cap");
@@ -129,6 +131,14 @@ internal static class DiagnosticChecks {
         string state = games["config/games/0123456789abcdef/mfg-unlocker/RTXMFG-Universal.status.json"];
         Require(state.Contains("\"loaded\": true") && state.IndexOf("SampleAccount",StringComparison.OrdinalIgnoreCase) < 0,"MFG Unlocker state, masked");
         Require(games["README.txt"].Contains("config/games/0123456789abcdef/mfg-unlocker/RTXMFG-Universal.status.json"),"manifest of MFG Unlocker");
+        Require(!games.ContainsKey(Diagnostics.SaidEntry),"no words of the player, no " + Diagnostics.SaidEntry);
+        string gpu;
+        Func<string,Dictionary<string,string>> tell = words => Read(Diagnostics.Write(home,p,app,dest,system,privacy,4096,null,null,null,out gpu,words));
+        var spoken = tell("  Black screen at the harbor, 21:30\r\nin " + profile + "\\Saves of SampleAccount on sample-host, token: sample-secret\r\n");
+        string own = spoken[Diagnostics.SaidEntry];
+        Require(own.StartsWith("Black screen at the harbor, 21:30\n",StringComparison.Ordinal) && spoken["README.txt"].Contains(Diagnostics.SaidEntry),"the player's words in the report, in its list: " + own);
+        foreach (string secret in new[]{ "SampleAccount","sample-host","sample-secret" }) Require(own.IndexOf(secret,StringComparison.OrdinalIgnoreCase) < 0,"the player's words masked: " + own);
+        Require(!tell(" \r\n ").ContainsKey(Diagnostics.SaidEntry) && Encoding.UTF8.GetByteCount(tell(new string('a',Diagnostics.SaidMost + 50))[Diagnostics.SaidEntry]) == Diagnostics.SaidMost + 1,"blank words left out, long ones cut");
     }
 }
 }

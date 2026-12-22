@@ -3042,7 +3042,7 @@ internal static class Checks {
         Check(GraphicsSettings.Load(home).Upscaler == "dlss" && (string)Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(path))["panel_only"] == "kept");
         foreach (string code in Locale.Codes) {
             var l = new Locale(code);
-            foreach (var key in new[]{"updatesUnavailable","reportUnavailable","updatePackage","updateFolderUnwritable","updateRolledBack","system","languageHint","homeUnwritable","homeFallback","cacheUnwritable","dataUnwritable","graphicsUnwritable","frameRate","dlssMode","reflex","rayTracing","consoleImage","applyConsoleImage","recommendedLine","setupConsoleTitle","consoleAdvisedS"})
+            foreach (var key in new[]{"updatesUnavailable","reportNothingSent","updatePackage","updateFolderUnwritable","updateRolledBack","system","languageHint","homeUnwritable","homeFallback","cacheUnwritable","dataUnwritable","graphicsUnwritable","frameRate","dlssMode","reflex","rayTracing","consoleImage","applyConsoleImage","recommendedLine","setupConsoleTitle","consoleAdvisedS"})
                 Check(l.Strings.ContainsKey(key) && l.T(key,"a","b","c").Length > 0);
         }
         var en = new Locale("en");
@@ -4850,6 +4850,9 @@ internal static class Checks {
                 break;
             case "settingsUx":
                 Shell.SettingsUxChecks(home);
+                break;
+            case "helpPage":
+                Shell.HelpPageChecks(root);
                 break;
             case "scaleUltra":
                 Shell.UltraQualityChecks(root,home);

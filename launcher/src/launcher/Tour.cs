@@ -313,22 +313,6 @@ internal sealed partial class Shell {
         gameTourWait.Start();
     }
 
-    void HelpCard(Panel column) {
-        var card = Card(column,T("helpCard"),null);
-        var again = Btn(T("tourReplay"),delegate { StartTour(0); },"Primary",Icons.Of("compass"));
-        again.HorizontalAlignment = HorizontalAlignment.Left; again.Margin = new Thickness(0,6,0,10);
-        card.Children.Add(again);
-        foreach (var s in new[]{ Tuple.Create("Ctrl K",T("keySearch")), Tuple.Create("Ctrl O",T("addGames")), Tuple.Create("Ctrl 1 · 2 · 3 · 4",T("keyPages")),
-                                 Tuple.Create("Ctrl Tab",T("keySections")), Tuple.Create("Ctrl " + T("keyEnter"),T("keyPlay")), Tuple.Create("F1",T("tourReplay")),
-                                 Tuple.Create(T("keyEscape"),T("keyBack")) }) {
-            var row = new DockPanel { Margin = new Thickness(0,5,0,5) };
-            var k = KeyCap(s.Item1); DockPanel.SetDock(k,Dock.Right); row.Children.Add(k);
-            row.Children.Add(Text(s.Item2,14,P("Ink")));
-            card.Children.Add(row);
-        }
-        var pad = Text(T("keyPad"),13,P("Muted")); pad.Margin = new Thickness(0,8,0,4); card.Children.Add(pad);
-    }
-
     static readonly string[] UxShots = {"tour-1","tour-2","tour-3","tour-4","tour-5",
         "tour-empty-1","tour-empty-2","tour-empty-3","tour-game-1","tour-game-2","mods","mods-game","mods-empty","mods-drop","mods-asi"};
     void UxShot(string shot) {

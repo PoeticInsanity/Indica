@@ -7,7 +7,7 @@ using System.Linq;
 namespace Coroq {
 internal static class Guides {
     internal static readonly string[] Topics = {"overview","script-hooks","benchmark","troubleshooting","crash-reports","f10-menu","f10-quick",
-        "f10-graphics","f10-display","f10-controls","f10-sound","f10-overlay","f10-system","recommendations","nvidia-profile"};
+        "f10-graphics","f10-display","f10-controls","f10-sound","f10-overlay","f10-system","recommendations","nvidia-profile","settings","cli","mcp"};
     internal static readonly string[] MenuPages = {"f10-quick","f10-graphics","f10-display","f10-controls","f10-sound","f10-overlay","f10-system"};
     internal const string ReleaseNotes = "RELEASE_NOTES.md";
     internal static string Name(string topic,string language) {

@@ -40,7 +40,7 @@ internal sealed partial class Shell {
         unfinishedSaid = line;
         Diagnostics.LauncherLog(home,"The last session did not end cleanly (" + RunningMark + ": " + line
             + "): its engine.1.log and gpu-markers-previous.txt go with the next report");
-        if (atStart) Toast(T("lastSessionUnfinished"),null,"info",Btn(T("reportTitle"),delegate { ShowReport(null,true); },"Button",GlyphOf(0xE9D9)));
+        if (atStart) Toast(T("lastSessionUnfinished"),null,"info",Btn(T("reportIssue"),delegate { ShowReport(null,true); },"Button",GlyphOf(0xE9D9)));
     }
 }
 

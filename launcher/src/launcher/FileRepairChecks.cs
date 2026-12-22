@@ -392,8 +392,8 @@ internal sealed partial class Shell {
                     Func<string,Button> offered = text => Logical(shell.toastHost).OfType<Button>().LastOrDefault(b => NameOf(b) == text);
                     Action<Button> press = b => b.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
                     need(shell.Repairs.Phase == RepairPhase.Failed && shell.Repairs.Why == portable && toasts().Contains(broken + portable + names) && toasts().Contains(shell.T("repairFailedTitle")),"not offered: " + String.Join(" | ",toasts()));
-                    need(offered("coroq.app") != null && offered("Try again") == null,"the way out of a version that is not offered");
-                    press(offered("coroq.app"));
+                    need(offered("Open coroq.app") != null && offered("Try again") == null,"the way out of a version that is not offered");
+                    press(offered("Open coroq.app"));
                     need(opened.SequenceEqual(new[]{ Brand.Site }),"the site: " + String.Join(" ",opened));
                     need(row().Value == "Files missing: 1, changed: 1" && row().Advice == portable,"what is broken and what to do, in the checks: " + row().Value + " / " + row().Advice);
                     File.WriteAllText(Path.Combine(install,"CoroqSetup.exe"),"setup");
@@ -403,7 +403,7 @@ internal sealed partial class Shell {
                     shell.toastHost.Children.Clear();
                     shell.RepairFiles(); settle();
                     need(toasts().Contains(broken + "The update server does not answer. Check this PC’s connection, then try again. " + shell.T("repairInstallerElse") + names),"no answer: " + String.Join(" | ",toasts()));
-                    need(offered("coroq.app") != null && offered("Try again") != null,"the ways out of no answer");
+                    need(offered("Open coroq.app") != null && offered("Try again") != null,"the ways out of no answer");
                     var failed = shell.repairEnd;
                     press(offered("Try again"));
                     need(shell.Repairs.Busy && shell.repairEnd == null,"tried again: " + shell.Repairs.Phase);
@@ -442,7 +442,7 @@ internal sealed partial class Shell {
                     need(SiteHelps.Contains(reason.Message) || AgainHelps.Contains(reason.Message),"no next step: " + reason.Message);
                 }
                 string closed = shell.FeedReason(new FeedResult { Error = new Problem("updateFolderUnwritable",RepairInstallProbe,"denied") });
-                need(closed.EndsWith(" " + shell.T(setup ? "repairAllow" : "repairElsewhere"),StringComparison.Ordinal),lang + ", an update in a folder that refuses: " + closed);
+                need(closed == shell.T("updateClosed",Unbroken(RepairInstallProbe)) + " " + shell.T(setup ? "updateClosedSetup" : "updateClosedMove") && !closed.Contains("denied"),lang + ", an update in a folder that refuses: " + closed);
             }
             shell.Close();
         }

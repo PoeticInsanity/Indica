@@ -89,7 +89,7 @@ internal sealed partial class Shell {
             else if (repairs.Phase == RepairPhase.Failed) RepairFailed();
         }
         SayRepair(); SayChecks();
-        RenderPage(false); UpdateStatus();
+        KeepFocus(delegate { RenderPage(false); }); UpdateStatus();
         GoOnPreparing();
     }
     void EndRepairToast(Border next) {
@@ -100,7 +100,7 @@ internal sealed partial class Shell {
         var broken = repairs.Missing.Concat(repairs.Changed).ToList();
         string key = repairs.Reason.Message;
         var again = AgainHelps.Contains(key) ? Btn(T("pageRetry"),RepairFiles,"Primary") : null;
-        var site = SiteHelps.Contains(key) ? Btn("coroq.app",delegate { Open(Brand.Site); },again == null ? "Primary" : "Button",GlyphOf(0xE774)) : null;
+        var site = SiteHelps.Contains(key) ? Btn(T("openSite"),delegate { Open(Brand.Site); },again == null ? "Primary" : "Button",GlyphOf(0xE774)) : null;
         EndRepairToast(Toast(T("repairFailedTitle"),repairs.Broken ? RepairWord(repairs) + "\n" + repairs.Why + "\n" + FileNames(broken) : repairs.Why,"error",again,true,site));
     }
     void RepairDone() {

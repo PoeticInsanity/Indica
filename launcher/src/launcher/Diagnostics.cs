@@ -115,7 +115,7 @@ internal static class Diagnostics {
         internal static string Of(string entry) {
             if (entry == "logs/session.log" || entry == "logs/session-previous.log" || entry == "logs/quit-watch.txt"
                 || entry == "logs/gpu-markers.txt" || entry == "logs/gpu-markers-previous.txt"
-                || entry == "logs/stalls.log" || entry == "logs/" + Shell.RunningMark) return "engine";
+                || entry == "logs/stalls.log" || entry == "logs/" + Shell.RunningMark || entry.StartsWith("logs/engine.",StringComparison.Ordinal)) return "engine";
             if (entry.StartsWith("logs/benchmark/",StringComparison.Ordinal)) return "benchmark";
             if (entry.StartsWith("logs/crash-",StringComparison.Ordinal)) return "crash";
             if (entry == "logs/precompile.log" || entry == "logs/precompile-engine.log" || entry == "logs/engine-precompile.log" || entry == "logs/precompiled-v1.txt"
@@ -135,14 +135,14 @@ internal static class Diagnostics {
         counts["system"] = 1;
         return counts;
     }
-    internal static string Export(string home,Preferences prefs,string folder,Locale locale,bool dark,Parts parts = null,Hardware known = null,string checks = null) {
+    internal static string Export(string home,Preferences prefs,string folder,Locale locale,bool dark,Parts parts = null,Hardware known = null,string checks = null,string said = null) {
         string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         if (String.IsNullOrEmpty(profile)) profile = Environment.GetEnvironmentVariable("USERPROFILE");
         var privacy = new DiagnosticPrivacy(profile,Environment.UserName,Environment.MachineName);
         var hardware = known ?? (Hardware.Enabled ? Hardware.Detect() : new Hardware());
         var system = DiagnosticSystem.Describe(prefs,hardware,Product.Build(),locale,dark,privacy);
         string gpu;
-        return Write(home,prefs,Product.Base,folder,system,privacy,Limit,parts,checks,WindowsEvents.Read,out gpu);
+        return Write(home,prefs,Product.Base,folder,system,privacy,Limit,parts,checks,WindowsEvents.Read,out gpu,said);
     }
     internal static byte[] Tail(Stream stream,long length,out bool cut) {
         cut = length > TailMost;
@@ -158,7 +158,7 @@ internal static class Diagnostics {
     internal static void Reveal(string path,Locale locale,bool cli = false) {
         try { Process.Start(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe"),"/select,\"" + path + "\""); }
         catch (System.ComponentModel.Win32Exception) { }
-        string message = locale.T("diagnosticReady",path) + "\n" + locale.T("reportUnavailable");
+        string message = locale.T("diagnosticReady",path) + "\n" + locale.T("reportNothingSent");
         if (cli && Console.IsOutputRedirected && Console.OpenStandardOutput() != Stream.Null) {
             Console.WriteLine(message);
             return;
@@ -291,6 +291,15 @@ internal static class Diagnostics {
         foreach (string l in lines) text.Append(l).Append('\n');
         return Encoding.ASCII.GetBytes(text.ToString());
     }
+    internal const string SaidEntry = "problem.txt";
+    internal const int SaidMost = 4000;
+    internal static string Said(string text,DiagnosticPrivacy privacy) {
+        if (String.IsNullOrWhiteSpace(text)) return null;
+        string kept = text.Trim().Replace("\r\n","\n").Replace('\r','\n');
+        if (kept.Length > SaidMost) kept = kept.Substring(0,Char.IsHighSurrogate(kept[SaidMost - 1]) ? SaidMost - 1 : SaidMost);
+        kept = new string(kept.Select(c => c != '\n' && Char.IsControl(c) ? ' ' : c).ToArray());
+        return String.Join("\n",kept.Split('\n').Select(l => privacy.Line(l))) + "\n";
+    }
     static void Put(ZipArchive zip,string name,byte[] bytes) {
         using (var stream = zip.CreateEntry(name,CompressionLevel.Fastest).Open())
             stream.Write(bytes,0,bytes.Length);
@@ -308,7 +317,7 @@ internal static class Diagnostics {
         return Write(home,p,app,folder,system,privacy,limit,parts,checks,null,out gpu);
     }
     internal static string Write(string home,Preferences p,string app,string folder,string system,DiagnosticPrivacy privacy,int limit,Parts parts,string checks,
-                                 Func<DateTime,string,DiagnosticPrivacy,WindowsEvents.Found> events,out string gpu) {
+                                 Func<DateTime,string,DiagnosticPrivacy,WindowsEvents.Found> events,out string gpu,string said = null) {
         gpu = null;
         folder = Path.GetFullPath(folder);
         Directory.CreateDirectory(folder);
@@ -325,6 +334,8 @@ internal static class Diagnostics {
             using (var file = new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
             using (var zip = new ZipArchive(file,ZipArchiveMode.Create)) {
                 var contents = new List<string> { "README.txt" };
+                string own = Said(said,privacy);
+                if (own != null) { contents.Add(SaidEntry); Put(zip,SaidEntry,Utf8.GetBytes(own)); }
                 if (describe) {
                     contents.Add("system.txt"); contents.Add("config/settings.json");
                     Put(zip,"system.txt",Utf8.GetBytes(privacy.Identities(system)));

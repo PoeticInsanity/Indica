@@ -13,7 +13,7 @@ namespace Coroq {
 internal static class GuidesChecks {
     static void Need(bool ok,string what) { if (!ok) throw new InvalidOperationException("guides: " + what); }
     static readonly string[] Expected = {"overview","script-hooks","benchmark","troubleshooting","crash-reports","f10-menu","f10-quick","f10-graphics",
-        "f10-display","f10-controls","f10-sound","f10-overlay","f10-system","recommendations","nvidia-profile"};
+        "f10-display","f10-controls","f10-sound","f10-overlay","f10-system","recommendations","nvidia-profile","settings","cli","mcp"};
     internal static bool LocalFile(string target) {
         return !String.IsNullOrEmpty(target) && target.IndexOf("://",StringComparison.Ordinal) < 0 && target.IndexOf("coroq.app",StringComparison.OrdinalIgnoreCase) < 0
             && target.EndsWith(".md",StringComparison.Ordinal);
@@ -43,16 +43,16 @@ internal static class GuidesChecks {
             foreach (string suffix in new[]{ ".md", ".fr.md" }) {
                 string path = Path.Combine(docs,topic + suffix);
                 Need(File.Exists(path),topic + suffix + " in the package");
-                string page = File.ReadAllText(path);
+                string page = File.ReadAllText(path), web = topic == "mcp" ? page.Replace("coroq://","") : page;
                 Need(page.StartsWith("# ",StringComparison.Ordinal) && page.Length > 200,topic + suffix + " starts with its title");
-                Need(page.IndexOf("://",StringComparison.Ordinal) < 0 && page.IndexOf("coroq.app",StringComparison.OrdinalIgnoreCase) < 0 && page.IndexOf("](/",StringComparison.Ordinal) < 0,
+                Need(web.IndexOf("://",StringComparison.Ordinal) < 0 && page.IndexOf("coroq.app",StringComparison.OrdinalIgnoreCase) < 0 && page.IndexOf("](/",StringComparison.Ordinal) < 0,
                     topic + suffix + ": no web address");
                 Need(page.IndexOf("---",0,Math.Min(page.Length,8),StringComparison.Ordinal) < 0 && !Regex.IsMatch(page,@"^import |<[A-Z][A-Za-z]+[ />]",RegexOptions.Multiline),
                     topic + suffix + ": plain Markdown");
                 foreach (Match m in Regex.Matches(page,@"\]\(([^)#\s]+)(#[^)\s]*)?\)")) {
                     string target = m.Groups[1].Value;
                     Need(target.EndsWith(".md",StringComparison.Ordinal) && File.Exists(Path.GetFullPath(Path.Combine(docs,target))),topic + suffix + ": the link " + target);
-                    Need(suffix == ".md" ? !target.EndsWith(".fr.md",StringComparison.Ordinal) : target.EndsWith(".fr.md",StringComparison.Ordinal) || target.StartsWith("../",StringComparison.Ordinal),
+                    Need(target == topic + (suffix == ".md" ? ".fr.md" : ".md") || (suffix == ".md" ? !target.EndsWith(".fr.md",StringComparison.Ordinal) : target.EndsWith(".fr.md",StringComparison.Ordinal) || target.StartsWith("../",StringComparison.Ordinal)),
                         topic + suffix + ": the link " + target + " in the same language");
                     links++;
                 }
@@ -127,6 +127,12 @@ internal sealed partial class Shell {
                 var hooks = new StackPanel();
                 shell.HooksCard(hooks,new List<string>(),new Dictionary<string,LoadNote>());
                 place(hooks,guideName,"script-hooks","the script hooks' card");
+                var help = shell.HelpPage();
+                foreach (var guide in HelpGuides) {
+                    var line = named(help,shell.T(guide[0]));
+                    need(line.Count == 1,code + ": Help names " + guide[1] + " once (" + line.Count + ")");
+                    opens(line[0],guide[1] == "mods" ? @"docs\mods.md" : Guides.Name(guide[1],code),"Help, " + guide[1]);
+                }
                 shell.demoGraphics = GraphicsSettings.Defaults();
                 for (int n = 0; n < MenuMap.Pages.Count; n++) {
                     shell.RowsShown(MenuMap.Pages[n].Id);

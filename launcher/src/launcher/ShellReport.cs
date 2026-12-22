@@ -20,7 +20,8 @@ internal sealed partial class Shell {
         internal string Detail;
         internal TimeSpan Duration;
         internal int? EngineCode;
-        internal string Cause, Summary, Engine, ReportPath;
+        internal string Cause, Summary, Engine, ReportPath, Log;
+        internal int? ReportCode;
         internal string MfgFallback;
         internal string RouteFallback;
         internal readonly List<string> Hints = new List<string>();
@@ -182,6 +183,10 @@ internal sealed partial class Shell {
             string key = line.Substring(0,colon).Trim().ToLowerInvariant(), value = line.Substring(colon + 1).Trim();
             if (value.Length > 300) value = value.Substring(0,300);
             if (key == "cause") crash.Cause = value.ToLowerInvariant();
+            else if (key == "code") {
+                uint code;
+                if (value.StartsWith("0x",StringComparison.OrdinalIgnoreCase) && UInt32.TryParse(value.Substring(2),System.Globalization.NumberStyles.HexNumber,System.Globalization.CultureInfo.InvariantCulture,out code)) crash.ReportCode = unchecked((int)code);
+            }
             else if (key == "summary") crash.Summary = value;
             else if (key == "engine") crash.Engine = value;
             else if (key == "time") {
@@ -244,9 +249,9 @@ internal sealed partial class Shell {
 
     string[] LogTail(Crash crash,int lines) {
         if (demo) return crash != null && crash.Unsupported ? Demo.UnsupportedTail : Demo.LogTail;
-        string path = Path.Combine(home,"session.log");
+        string path = crash == null || crash.Log == null ? Path.Combine(home,"session.log") : crash.Log;
         try {
-            if (File.Exists(path)) {
+            if (path.Length > 0 && File.Exists(path)) {
                 using (var stream = new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite | FileShare.Delete)) {
                     long start = Math.Max(0,stream.Length - 16384);
                     stream.Position = start;
@@ -272,15 +277,18 @@ internal sealed partial class Shell {
         else OpenReport(null,problem);
     }
     void ReportStop(Crash crash) { OpenReport(crash,false); }
+    bool reportOpening;
     async void OpenReport(Crash crash,bool problem) {
+        if (reportOpening) return;
         if (demo) { BuildReport(crash,new Dictionary<string,int> { {"engine",2}, {"benchmark",4}, {"crash",1}, {"shaders",2}, {"launcher",1}, {"monitor",0}, {"system",1} },problem); return; }
         Dictionary<string,int> counts;
         var p = prefs;
+        reportOpening = true;
         try { counts = await Task.Run(() => Diagnostics.Available(home,p,Product.Base)); }
         catch (Exception e) {
             if (e is OutOfMemoryException) throw;
             counts = Diagnostics.Parts.Names.ToDictionary(n => n,n => n == "system" ? 1 : 0);
-        }
+        } finally { reportOpening = false; }
         BuildReport(crash,counts,problem);
     }
     static readonly string[] ProblemParts = {"engine","shaders","launcher","system"};
@@ -300,121 +308,107 @@ internal sealed partial class Shell {
     }
     void BuildReport(Crash crash,Dictionary<string,int> counts,bool problem = false) {
         problem = problem && crash == null;
-        var shade = new Grid { Background = P("Shade") };
-        var card = new Grid { Width = 640, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0,24,0,24) };
-        var face = DialogFace(card,new Thickness(28,24,28,22));
-        var stack = new StackPanel();
-        Action close = delegate { overlay.Children.Remove(shade); };
-
-        var head = new DockPanel();
-        var badge = new Border { CornerRadius = Theme.Round("icon"), Width = 44, Height = 44, Background = P("AccentSoft"), VerticalAlignment = VerticalAlignment.Top,
-            Child = Glyph("\uE9D9",18,P("AccentLine")), Margin = new Thickness(0,0,16,0) };
-        ((TextBlock)badge.Child).HorizontalAlignment = HorizontalAlignment.Center;
-        DockPanel.SetDock(badge,Dock.Left); head.Children.Add(badge);
-        var titles = new StackPanel();
-        titles.Children.Add(Heading(T(problem ? "reportIssue" : "reportTitle"),SectionTitleSize,P("Ink")));
-        var subtitle = Text(T(problem ? "problemIntro" : "reportIntro"),14,P("Muted")); subtitle.Margin = new Thickness(0,5,0,0); titles.Children.Add(subtitle);
-        head.Children.Add(titles);
-        stack.Children.Add(head);
-
-        var pickLabel = Text(T("reportChoose"),14,P("Ink"),600); pickLabel.Margin = new Thickness(0,20,0,2); stack.Children.Add(pickLabel);
-        var hint = Text(T("reportPrivacy"),13,P("Muted")); hint.Margin = new Thickness(0,0,0,4); stack.Children.Add(hint);
+        bool told = problem || crash != null;
+        var sheet = OpenSheet(T(told ? "reportIssue" : "exportDiagnostics"),null,620);
+        TextBox words = null;
+        if (told) {
+            words = ReportField(T("reportWhat"),"",78,150); words.MaxLength = Diagnostics.SaidMost;
+            sheet.Body.Children.Add(FieldFrame(words,new Thickness(0,16,0,0),T("reportWhat")));
+        }
         var parts = new Diagnostics.Parts();
-        var list = new StackPanel();
+        var list = new StackPanel { Margin = new Thickness(-16,14,-10,0) };
+        TextBox preview = null;
+        bool reading = false;
+        string pc = null;
+        Action read = delegate { if (reading) preview.Text = PreviewText(crash,parts,pc,words == null ? null : words.Text); };
+        if (words != null) words.TextChanged += delegate { read(); };
         foreach (var part in Diagnostics.Parts.Names) {
             int count = counts.ContainsKey(part) ? counts[part] : 0;
             if (count == 0) { parts.Included.Remove(part); if (part == "monitor" || part == "benchmark") continue; }
             bool on = count > 0 && (!problem || ProblemParts.Contains(part));
             if (!on) parts.Included.Remove(part);
             string name = part;
-            var toggle = Switch(T("part_" + part),on,count > 0,v => { if (v) parts.Included.Add(name); else parts.Included.Remove(name); });
-            string detail = count == 0 ? T("partNone") : part == "crash" ? T("partCrash",count) : T("partHint_" + part);
-            if (list.Children.Count > 0) list.Children.Add(new Border { Height = 1, Background = P("Edge") });
-            var row = new DockPanel { Margin = new Thickness(0,8,0,8) };
-            DockPanel.SetDock(toggle,Dock.Right); toggle.VerticalAlignment = VerticalAlignment.Center; row.Children.Add(toggle);
-            var words = new StackPanel();
-            words.Children.Add(Text(T("part_" + part),14,P("Ink"),600));
-            var d = Text(detail,13,P("Muted")); d.Margin = new Thickness(0,2,0,0); words.Children.Add(d);
-            row.Children.Add(words);
-            list.Children.Add(row);
+            Entry(list,T("part_" + part),Switch(T("part_" + part),on,count > 0,v => { if (v) parts.Included.Add(name); else parts.Included.Remove(name); read(); }),
+                count == 0 ? T("partNone") : part == "crash" ? T("partCrash",count) : T("partHint_" + part));
         }
-        stack.Children.Add(list);
-        var footer = new StackPanel();
-        var buttons = new WrapPanel { Margin = new Thickness(0,16,0,0) };
-
-        var result = new StackPanel { Margin = new Thickness(0,8,0,0) };
+        sheet.Body.Children.Add(list);
+        StackPanel text = null;
+        text = Fold(list,T("reportPreview"),false,on => {
+            reading = on;
+            if (on && preview == null) { pc = demo ? null : PcCheckText(); preview = PreviewBlock(text); }
+            read();
+        });
+        foreach (string key in new[]{ "reportNothingSent","reportPrivacy" }) {
+            var line = Words(T(key),13,19,P(key == "reportPrivacy" ? "Muted" : "Ink"),400,true); line.Margin = new Thickness(0,key == "reportPrivacy" ? 4 : 12,0,0);
+            sheet.Body.Children.Add(line);
+        }
+        var result = new StackPanel { Margin = new Thickness(0,14,0,0) };
+        sheet.Body.Children.Add(result);
+        reportResult = result;
         Button save = null;
         save = Btn(T("saveReport"),delegate {
             if (demo) return;
             string folder = FolderPicker.Show(this,T("saveReport"),Diagnostics.Desktop);
             if (folder == null) return;
-            SaveReport(folder,parts,save,result);
-        },"Primary","\uE74E");
-        var logs = Btn(T("logsFolder"),delegate { Reveal(home); },"Button","\uE838");
-        var done = Btn(T("close"),delegate { close(); },"Ghost");
-        var guide = DocsButton("crash-reports");
-        FrameworkElement previewBlock = null;
-        var preview = Btn(T("reportPreview"),delegate {
-            if (previewBlock == null) { previewBlock = PreviewBlock(crash); stack.Children.Add(previewBlock); }
-            previewBlock.BringIntoView();
-        },"Button",GlyphOf(0xE8A5));
-        foreach (var b in new[]{save,preview,logs,guide,done}) { if (b == null) continue; b.Margin = new Thickness(0,0,10,8); b.MinHeight = 40; buttons.Children.Add(b); }
-        var never = Text(T("reportNothingSent"),13,P("Faint")); never.Margin = new Thickness(0,14,0,0); stack.Children.Add(never);
-        footer.Children.Add(result);
-        footer.Children.Add(buttons);
-        reportResult = result;
-
-        card.Children.Add(face);
-        FitDialog(card,face,stack,footer);
-        shade.Children.Add(card);
-        shade.MouseDown += (s,e) => { if (e.OriginalSource == shade) close(); };
-        shade.KeyDown += (s,e) => { if (e.Key == System.Windows.Input.Key.Escape) { close(); e.Handled = true; } };
-        overlay.Children.Add(shade);
-        Motion.Enter(card,14);
-        save.Focus();
+            SaveReport(folder,parts,save,result,words == null ? null : words.Text);
+        },"Primary");
+        sheet.Foot(DocsButton("crash-reports"),Btn(T("close"),delegate { sheet.Close(); },"Ghost"),save);
     }
-    FrameworkElement PreviewBlock(Crash crash) {
-        var block = new StackPanel { Margin = new Thickness(0,18,0,0) };
-        block.Children.Add(Text(T("reportPreview"),14,P("Ink"),600));
-        var hint = Text(T("reportPreviewHint"),13,P("Muted")); hint.Margin = new Thickness(0,2,0,6); block.Children.Add(hint);
-        var box = new Border { CornerRadius = Theme.Round("panel"), Background = P("Field"), BorderBrush = P("Edge"), BorderThickness = new Thickness(1), Padding = new Thickness(12,10,12,10) };
-        var text = new TextBox { Text = PreviewText(crash), AcceptsReturn = true, BorderThickness = new Thickness(0), Background = Brushes.Transparent,
-            Foreground = P("Ink"), CaretBrush = P("Ink"), FontFamily = Mono, FontSize = 11.5, TextWrapping = TextWrapping.Wrap,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MinHeight = 120, MaxHeight = 240 };
-        AutomationProperties.SetName(text,T("reportPreview"));
-        box.Child = text;
-        block.Children.Add(box);
-        var copy = Btn(T("reportCopy"),delegate {
-            try { Clipboard.SetText(text.Text); Toast(T("reportCopied"),null,"success"); }
-            catch (System.Runtime.InteropServices.ExternalException) { Toast(T("pathNotCopied"),null,"error"); }
-        },"Button",GlyphOf(0xE8C8));
-        copy.HorizontalAlignment = HorizontalAlignment.Left; copy.Margin = new Thickness(0,10,0,0); copy.MinHeight = 34;
+    TextBox ReportField(string name,string text,double least,double most) {
+        var box = new TextBox { Text = text, AcceptsReturn = true, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Foreground = P("Ink"), CaretBrush = P("Ink"),
+            SelectionBrush = P("AccentLine"), FontSize = 14, TextWrapping = TextWrapping.Wrap, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MinHeight = least, MaxHeight = most, FocusVisualStyle = null };
+        AutomationProperties.SetName(box,name);
+        return box;
+    }
+    Border FieldFrame(TextBox box,Thickness margin,string hint = null) {
+        var inside = new Grid();
+        if (hint != null) {
+            var said = Words(hint,14,19,P("Faint"),400,true); said.Margin = new Thickness(3,0,3,0); said.IsHitTestVisible = false; said.VerticalAlignment = VerticalAlignment.Top;
+            box.TextChanged += delegate { said.Visibility = box.Text.Length == 0 ? Visibility.Visible : Visibility.Hidden; };
+            inside.Children.Add(said);
+        }
+        inside.Children.Add(box);
+        var frame = new Border { CornerRadius = Theme.Round("field"), Background = P("Field"), BorderBrush = P("Edge"), BorderThickness = new Thickness(1), Padding = new Thickness(11,9,8,9), Margin = margin, Child = inside };
+        box.GotKeyboardFocus += delegate { frame.BorderBrush = P("Focus"); };
+        box.LostKeyboardFocus += delegate { frame.BorderBrush = P("Edge"); };
+        return frame;
+    }
+    TextBox PreviewBlock(Panel block) {
+        var hint = Words(T("reportPreviewHint"),13,19,P("Muted"),400,true); hint.Margin = new Thickness(0,0,10,8); block.Children.Add(hint);
+        var text = ReportField(T("reportPreview"),"",120,240); text.FontFamily = Mono; text.FontSize = 11.5;
+        block.Children.Add(FieldFrame(text,new Thickness(0,0,10,0)));
+        var copy = RowButton(T("reportCopy"),delegate {
+            try { Clipboard.SetText(text.Text); Say(T("reportCopied")); }
+            catch (System.Runtime.InteropServices.ExternalException) { Say(T("pathNotCopied"),"Danger"); }
+        },"Button","copy");
+        copy.HorizontalAlignment = HorizontalAlignment.Left; copy.Margin = new Thickness(0,10,0,8);
         block.Children.Add(copy);
-        return block;
+        return text;
     }
-    string PreviewText(Crash crash) {
-        var privacy = demo ? new DiagnosticPrivacy(null,"user","host") : RunNote.Privacy();
+    string PreviewText(Crash crash,Diagnostics.Parts parts,string checks,string said) {
+        var privacy = demo ? new DiagnosticPrivacy(null,"player","desktop") : RunNote.Privacy();
         var lines = new List<string>();
+        if (!String.IsNullOrWhiteSpace(said)) { lines.AddRange(said.Trim().Replace("\r","").Split('\n')); lines.Add(""); }
         if (crash != null) lines.AddRange(CrashText(crash).Split('\n'));
-        else lines.Add("Coroq " + Product.Version + " · " + T("engineShort",EngineVersion));
-        string checks = demo ? null : PcCheckText();
-        if (!String.IsNullOrEmpty(checks)) { lines.Add(""); lines.AddRange(checks.TrimEnd('\n').Split('\n')); }
-        var tail = LogTail(crash,60);
+        else lines.Add("Coroq " + Product.Version + ", " + T("engineShort",EngineVersion));
+        if (!String.IsNullOrEmpty(checks) && parts.Included.Contains("system")) { lines.Add(""); lines.AddRange(checks.TrimEnd('\n').Split('\n')); }
+        var tail = parts.Included.Contains("engine") ? LogTail(crash,60) : new string[0];
         if (tail.Length > 0) { lines.Add(""); lines.Add(T("crashLog")); lines.AddRange(tail); }
         return String.Join("\n",lines.Select(l => privacy.Line(l)));
     }
-    async void SaveReport(string folder,Diagnostics.Parts parts,Button save,Panel result) {
+    async void SaveReport(string folder,Diagnostics.Parts parts,Button save,Panel result,string said) {
         save.IsEnabled = false;
-        result.Children.Clear();
-        result.Children.Add(Text(T("savingReport"),13,P("Muted")));
+        ReportSays(result,T("savingReport"),"Muted");
         string path;
         try {
             var hw = hardware; bool night = dark; var loc = locale; var p = prefs;
             string checks = PcCheckText();
-            path = await Task.Run(() => Diagnostics.Export(home,p,folder,loc,night,parts,hw,checks));
+            var chosen = new Diagnostics.Parts(); chosen.Included.IntersectWith(parts.Included);
+            parts = chosen;
+            path = await Task.Run(() => Diagnostics.Export(home,p,folder,loc,night,chosen,hw,checks,said));
         } catch (Exception ex) {
-            result.Children.Clear();
-            result.Children.Add(Text(locale.Error(ex),13,P("Danger")));
+            ReportSays(result,locale.Error(ex),"Danger");
             save.IsEnabled = true;
             return;
         }
@@ -423,26 +417,23 @@ internal sealed partial class Shell {
         save.IsEnabled = true;
         ReportSaved(result,path);
     }
+    void ReportSays(Panel result,string text,string ink) {
+        result.Children.Clear();
+        result.Children.Add(Words(text,13.5,19,P(ink),400,true));
+    }
     void ReportSaved(Panel result,string path) {
         result.Children.Clear();
-        var box = new Border { CornerRadius = Theme.Round("notice"), Background = P("AccentSoft"), Padding = new Thickness(14,12,14,12) };
-        var stack = new StackPanel();
-        var line = new StackPanel { Orientation = Orientation.Horizontal };
-        line.Children.Add(Glyph("\uE73E",13,P("AccentLine")));
-        var saved = Text(T("reportSaved"),14,P("Ink"),600); saved.Margin = new Thickness(8,0,0,0); line.Children.Add(saved);
-        stack.Children.Add(line);
-        var where = Text(Product.Shown(path),12,P("Muted")); where.FontFamily = Mono; where.Margin = new Thickness(21,4,0,0); stack.Children.Add(where);
-        var buttons = new WrapPanel { Margin = new Thickness(13,10,0,0) };
-        var show = Btn(T("showFile"),delegate {
+        var show = RowButton(T("showFile"),delegate {
             if (demo) return;
             Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe"),"/select," + Quote(path)) { UseShellExecute = false });
-        },"Button","\uE838");
-        var list = new List<Button> { show };
-        foreach (var b in list) { b.Margin = new Thickness(0,0,10,0); b.MinHeight = 34; buttons.Children.Add(b); }
-        stack.Children.Add(buttons);
-        var how = Text(T("reportUnavailable"),13,P("Muted")); how.Margin = new Thickness(21,8,0,0); stack.Children.Add(how);
-        box.Child = stack;
+        },"Button","folder-open");
+        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        words.Children.Add(Words(T("reportSaved"),14,20,P("Ink"),600,true));
+        var where = Words(Product.Shown(path),12,17,P("Muted"),400,true); where.FontFamily = Mono; words.Children.Add(where);
+        var box = new Border { CornerRadius = Theme.Round("notice"), Background = P("OkSoft"), Padding = new Thickness(16,10,10,10), Child = new SideRow(words,show) };
+        AutomationProperties.SetName(box,T("reportSaved") + ", " + path);
         result.Children.Add(box);
+        if (result.IsLoaded) box.BringIntoView();
     }
 }
 }
