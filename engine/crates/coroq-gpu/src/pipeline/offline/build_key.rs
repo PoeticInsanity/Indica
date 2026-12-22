@@ -13,7 +13,7 @@ const AMD_HOST: [u8; 32] = include!(concat!(env!("OUT_DIR"), "/amd_host.rs"));
 
 const PACKAGE_SWITCHES: &str = "engine-switches.txt";
 
-const LEVERS: [Lever; 13] = [
+const LEVERS: [Lever; 14] = [
     Lever::AmdHeapFirst,
     Lever::AmdKillExit,
     Lever::AmdFadeMask,
@@ -21,6 +21,7 @@ const LEVERS: [Lever; 13] = [
     Lever::AmdRoots,
     Lever::AmdCompilerGuard,
     Lever::AmdSkipUnbuilt,
+    Lever::AmdIntegrated,
     Lever::ArcTableAtomics,
     Lever::ArcPermBytes,
     Lever::ArcMedianBits,

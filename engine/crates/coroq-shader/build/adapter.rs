@@ -6,8 +6,8 @@ const HOOKS: &[(&str, &str)] = &[
     (
         "emit/mod.rs",
         "pub use amd::{
-    AmdProfile, Kills, amd_profile, amd_sources, lane_bits_stay, listed_kills, places_values, set_amd_profile,
-    with_drops_masked,
+    AmdProfile, Generation, Kills, amd_profile, amd_sources, lane_bits_stay, listed_kills, places_values,
+    set_amd_profile, with_drops_masked,
 };",
     ),
     (

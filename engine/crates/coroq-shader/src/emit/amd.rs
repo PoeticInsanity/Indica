@@ -4,6 +4,13 @@ use super::container::SigElement;
 use super::shader::{Shader, flags};
 use std::sync::atomic::{AtomicU8, Ordering};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Generation {
+    Rdna2,
+    Rdna3,
+    Rdna4,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct AmdProfile(u8);
 
@@ -17,29 +24,20 @@ impl AmdProfile {
     const RDNA3: u8 = 64;
     const FADES: u8 = 128;
 
-    pub fn select(vendor: u32, device: u32, scalar: bool, leave: bool, coherent: bool) -> Self {
-        let rdna2 = matches!(device, 0x73a0..=0x73ef | 0x73f1..=0x73ff | 0x7420..=0x743f);
-        if vendor != 0x1002 || !(rdna2 || matches!(device, 0x73f0 | 0x7440..=0x74ff | 0x7540..=0x75ff)) {
-            return Self::default();
-        }
-        let mut bits = 0;
+    pub fn select(generation: Generation, scalar: bool, leave: bool, coherent: bool) -> Self {
+        let mut bits = match generation {
+            Generation::Rdna2 => Self::RDNA2,
+            Generation::Rdna3 => Self::RDNA3,
+            Generation::Rdna4 => Self::DIMENSIONS,
+        };
         if scalar {
             bits |= Self::SCALAR;
         }
-        if rdna2 && leave {
+        if leave && generation == Generation::Rdna2 {
             bits |= Self::LEAVE;
         }
         if coherent {
             bits |= Self::COHERENT;
-        }
-        if matches!(device, 0x7540..=0x75ff) {
-            bits |= Self::DIMENSIONS;
-        }
-        if rdna2 {
-            bits |= Self::RDNA2;
-        }
-        if matches!(device, 0x73f0 | 0x7440..=0x74ff) {
-            bits |= Self::RDNA3;
         }
         Self(bits)
     }
@@ -351,7 +349,7 @@ pub fn places_values() -> bool {
 
 #[cfg(test)]
 pub(super) fn an_rdna2_card() -> AmdProfile {
-    AmdProfile::select(0x1002, 0x73bf, true, true, true)
+    AmdProfile::select(Generation::Rdna2, true, true, true)
 }
 
 #[test]
@@ -359,9 +357,9 @@ fn an_rdna2_lever_is_on_for_those_cards_alone_unless_switched() {
     assert!(rdna2_lever(None, true) && !rdna2_lever(None, false));
     assert!(!rdna2_lever(Some(" Off "), true) && rdna2_lever(Some("1"), false) && rdna2_lever(Some("x"), true));
     assert!(on(an_rdna2_card(), || lane_bits_stay() && places_values()));
-    for (vendor, device) in [(0x1002, 0x744c), (0x1002, 0x7550), (0x10de, 0x2c02), (0x8086, 0xe20b)] {
-        let card = AmdProfile::select(vendor, device, true, true, true);
-        assert!(!on(card, || lane_bits_stay() || places_values()), "{vendor:x}:{device:x}");
+    let others = [Generation::Rdna3, Generation::Rdna4].map(|g| AmdProfile::select(g, true, true, true));
+    for card in others.into_iter().chain([AmdProfile::default()]) {
+        assert!(!on(card, || lane_bits_stay() || places_values()), "{card:?}");
     }
 }
 

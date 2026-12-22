@@ -60,6 +60,7 @@ pub fn host_switches() -> Vec<&'static str> {
             Lever::AmdKillExit,
             Lever::AmdFadeMask,
             Lever::AmdUavCoherence,
+            Lever::AmdIntegrated,
             Lever::ArcTableAtomics,
             Lever::ArcPermBytes,
             Lever::ArcMedianBits,

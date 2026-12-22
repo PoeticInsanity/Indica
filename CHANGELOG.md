@@ -464,6 +464,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   and Direct3D 12 refused every pipeline that asked for it. The value is now read, compared and written, one pixel after
   the other in a pixel shader, and looked at again after the write in a compute shader (`COROQ_ARC_TEXEL_MAX=0`: refused
   as before; `1`: on any card).
+- **AMD:** The Radeon chips inside Ryzen processors and handhelds get the shader forms and the pipeline guards written for
+  AMD's driver, like the Radeon cards of their generation. They ran without them, and prepared their shaders again at
+  each version where a card keeps them. The breakable glass is drawn before the rest on those of the RX 7000 generation
+  too (`COROQ_AMD_INTEGRATED=0`: as before).
 
 ## [1.4.2] - 2026-12-23
 

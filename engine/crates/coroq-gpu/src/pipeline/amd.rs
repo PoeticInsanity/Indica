@@ -1,9 +1,10 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use super::AmdArch;
 use super::translator::Translator;
 use crate::host::vendor_profile::{self, Lever};
-use coroq_shader::emit::AmdProfile;
+use coroq_shader::emit::{AmdProfile, Generation};
 use std::sync::OnceLock;
 
 #[cfg(test)]
@@ -48,29 +49,44 @@ pub(crate) fn configure(vendor: u32, device: u32) {
     let _ = OPTIONS.set(options);
 }
 
+fn generation(vendor: u32, device: u32, integrated: Option<&str>) -> Option<Generation> {
+    let own_card = (0x7300..=0x75FF).contains(&device);
+    let known = own_card || vendor_profile::state(Lever::AmdIntegrated, integrated, vendor) == Some(true);
+    if vendor != vendor_profile::AMD || !known {
+        return None;
+    }
+    match super::amd_arch(device) {
+        AmdArch::Rdna2 => Some(Generation::Rdna2),
+        AmdArch::Rdna3 => Some(Generation::Rdna3),
+        AmdArch::Rdna4 => Some(Generation::Rdna4),
+        AmdArch::Gcn | AmdArch::Rdna1 | AmdArch::Unknown => None,
+    }
+}
+
 fn select(
     vendor: u32,
     device: u32,
     value: impl Fn(&str) -> Option<String>,
 ) -> (AmdProfile, Options) {
+    let Some(generation) = generation(vendor, device, value(Lever::AmdIntegrated.switch()).as_deref()) else {
+        return Default::default();
+    };
     let enabled = |lever: Lever| {
         vendor_profile::state(lever, value(lever.switch()).as_deref(), vendor) == Some(true)
     };
     let fades =
         vendor_profile::state_on(Lever::AmdFadeMask, value(Lever::AmdFadeMask.switch()).as_deref(), (vendor, device));
     let profile = AmdProfile::select(
-        vendor,
-        device,
+        generation,
         enabled(Lever::AmdHeapFirst),
-        enabled(Lever::AmdKillExit) && super::amd_arch(device) == super::AmdArch::Rdna2,
+        enabled(Lever::AmdKillExit),
         enabled(Lever::AmdUavCoherence),
     )
     .with_fades(fades == Some(true));
-    let affected = AmdProfile::select(vendor, device, true, true, true).key() != 0;
     let options = Options {
-        roots: affected && enabled(Lever::AmdRoots),
-        guard: affected && enabled(Lever::AmdCompilerGuard),
-        skip_walk: affected && enabled(Lever::AmdSkipUnbuilt),
+        roots: enabled(Lever::AmdRoots),
+        guard: enabled(Lever::AmdCompilerGuard),
+        skip_walk: enabled(Lever::AmdSkipUnbuilt),
     };
     (profile, options)
 }
@@ -85,8 +101,9 @@ fn skips_glass() -> bool {
     static SKIP: OnceLock<bool> = OnceLock::new();
     *SKIP.get_or_init(|| {
         let (vendor, device) = crate::host::profile_card();
-        let asked = std::env::var("COROQ_AMD_GLASS_PREPASS").ok();
-        let skip = glass_skipped(vendor, device, asked.as_deref());
+        let [asked, integrated] =
+            ["COROQ_AMD_GLASS_PREPASS", Lever::AmdIntegrated.switch()].map(|name| std::env::var(name).ok());
+        let skip = glass_skipped(vendor, generation(vendor, device, integrated.as_deref()), asked.as_deref());
         if vendor == vendor_profile::AMD {
             tracing::info!(skip, device = %format!("{device:#06x}"), "AMD breakable glass prepass (COROQ_AMD_GLASS_PREPASS)");
         }
@@ -94,27 +111,30 @@ fn skips_glass() -> bool {
     })
 }
 
-fn glass_skipped(vendor: u32, device: u32, asked: Option<&str>) -> bool {
+fn glass_skipped(vendor: u32, generation: Option<Generation>, asked: Option<&str>) -> bool {
     if vendor != vendor_profile::AMD {
         return false;
     }
-    let rdna3 = matches!(device, 0x744C | 0x747E | 0x73F0 | 0x7480 | 0x7483 | 0x7499 | 0x749F);
     match asked.map(str::trim) {
         Some("1") => false,
         Some("0") => true,
-        _ => !rdna3,
+        _ => generation != Some(Generation::Rdna3),
     }
 }
 
 #[test]
 fn the_glass_prepass_stays_on_rdna3_and_off_amd_cards() {
-    assert!(!glass_skipped(0x10DE, 0x2684, None));
-    assert!(!glass_skipped(0x1002, 0x744C, None));
-    assert!(glass_skipped(0x1002, 0x73BF, None));
-    assert!(glass_skipped(0x1002, 0x7550, None));
-    assert!(!glass_skipped(0x1002, 0x7550, Some("1")));
-    assert!(glass_skipped(0x1002, 0x744C, Some("0")));
-    assert!(glass_skipped(0x1002, 0x7550, Some("x")));
+    let skipped = |vendor, device, asked: Option<&str>| glass_skipped(vendor, generation(vendor, device, None), asked);
+    assert!(!skipped(0x10DE, 0x2684, None));
+    for id in [0x744C, 0x747E, 0x73F0, 0x7480, 0x7483, 0x7499, 0x749F, 0x7470, 0x1900, 0x1586] {
+        assert!(!skipped(0x1002, id, None), "{id:#06x}");
+        assert!(skipped(0x1002, id, Some("0")), "{id:#06x}");
+    }
+    for id in [0x73BF, 0x7550, 0x164E, 0x1681] {
+        assert!(skipped(0x1002, id, None) && skipped(0x1002, id, Some("x")), "{id:#06x}");
+        assert!(!skipped(0x1002, id, Some("1")), "{id:#06x}");
+    }
+    assert!(glass_skipped(0x1002, generation(0x1002, 0x1900, Some("0")), None), "as before for an integrated chip");
 }
 
 pub(super) fn roots() -> bool {
@@ -168,6 +188,31 @@ fn rdna_hosts_are_amd_cards_with_waves_of_32_and_64() {
     assert!(!rdna(vendor_profile::AMD, None));
     assert!(!rdna(vendor_profile::NVIDIA, Some((32, 32))));
     assert!(!rdna(vendor_profile::INTEL, Some((16, 32))));
+}
+
+#[test]
+fn an_integrated_radeon_takes_the_forms_of_its_generation() {
+    use vendor_profile::AMD;
+    let of = |id, integrated: Option<&str>| {
+        select(AMD, id, |name| integrated.filter(|_| name == Lever::AmdIntegrated.switch()).map(str::to_owned))
+    };
+    for id in 0..=0xFFFF {
+        let card = match super::amd_arch(id) {
+            AmdArch::Rdna2 => 0x73DF,
+            AmdArch::Rdna3 => 0x744C,
+            AmdArch::Rdna4 => 0x7550,
+            _ => 0,
+        };
+        assert_eq!(of(id, None), of(card, None), "{id:#06x}");
+        let own_card = (0x7300..=0x75FF).contains(&id);
+        assert_eq!(of(id, Some("0")), if own_card { of(id, None) } else { Default::default() }, "{id:#06x}");
+    }
+    for (id, card) in [(0x163F, 0x73DF), (0x164E, 0x73DF), (0x1681, 0x73DF), (0x15BF, 0x744C), (0x1900, 0x744C), (0x1586, 0x744C)] {
+        let (profile, options) = of(id, None);
+        assert_eq!((profile, options), of(card, None), "{id:#06x}");
+        assert!(profile.key() != 0 && options.roots && options.guard && options.skip_walk, "{id:#06x}");
+    }
+    assert_eq!(of(0, None).0.key(), 0);
 }
 
 #[test]
