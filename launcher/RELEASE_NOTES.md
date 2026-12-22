@@ -1,3 +1,121 @@
+# Coroq 1.3.0
+
+Stable channel · 22 December 2026
+
+## New
+
+### Launcher
+- A redrawn launcher, with one Play button for each game. When a repair, an update or the shaders have to come first, the button says so and does it.
+- A Performance tab on each game's page: live figures for a second screen, your benchmark runs, two runs side by side, and past sessions.
+- Repair compares Coroq's files with those of its version and replaces the missing or damaged ones. Your games, saves and settings are left alone.
+- When the game stops, the launcher says what happened and what to do, in your language.
+- In Settings, you choose the update channel, whether a new version is downloaded, only announced or not looked for, and whether What's new opens after an update.
+- Saves: export several at once, name your copies and delete a single one. Mods: drag them into their load order, and see why one did not load.
+
+### Performance panel (F9)
+- F9 shows the frame rate in large figures, with the curve of frame times, the 1% low and, in orange, what holds the game back. Its advanced view follows the picture from its render size to the screen.
+
+### In-game menu (F10)
+- F10 has seven pages, the settings you change most first, and a search over all of them. On Graphics and Display, hold C, or LT on a controller, to see the game while you change a setting.
+- Presets for the whole picture, in F10 and in the launcher: Console, Balanced for your PC, Quality, Performance, PS5 Pro and your own. Undo brings back what you had.
+
+### DLSS 5
+- DLSS 5 (experimental, RTX 50 cards): every setting applies while you play, with a strength and up to three passes. Auto lowers its working size when the card cannot keep up.
+
+### Controls
+- Planes and helicopters turn with A and D without opening the phone. Roll and fire can have their own keys in flight.
+- DualSense (experimental): the game's PS5 haptics, by cable or Bluetooth, to turn on in Controls.
+
+### Picture
+- An option removes the black bars of cutscenes, from the next launch.
+
+## Changed
+
+### Performance
+- Less work for the processor in each frame, mostly where the game draws a lot, as in town.
+- The game keeps its processor cores while textures load, mostly on processors with six cores or fewer.
+- PCs with 16 GB of memory: the game no longer treats memory as full while Windows can still give it more. F9 stops warning about it, textures kept ready stay in memory, and shaders get more of the processor while the game loads.
+- PCs with 24 GB of memory or less: the code of the shaders leaves memory once the graphics card has it, about 500 MB in the sessions measured. When memory runs out, the driver's shader cache leaves it too.
+- NVIDIA cards: when the driver keeps a large shader cache, it opens while the game starts and no longer while you play. The start window says so.
+- The video memory of a paused upscaler, frame generation or DLSS 5 is kept for its return.
+- When video memory is full, Windows can move a small part of it out instead of a large block, and the game asks for it back once there is room.
+- Cards with 12 GB: working images the game never uses at the same time share their video memory, which leaves more for textures.
+- RX 6000 cards: two shaders of the game's indirect lighting no longer reach the driver in a form it runs slowly.
+- With XeSS chosen and frame generation off, the game no longer goes through Intel's output code, which cost about 2 FPS out of 49 where it was measured. Reflex or Anti-Lag 2 works meanwhile on NVIDIA and AMD cards.
+
+### Picture and weather
+- Rain falls outside missions too when the weather is wet, under a sky that follows it. F10 and the launcher can turn it off.
+- Tree quality at High and Ultra keeps detailed trees farther away. Until now, both gave the game's own distance.
+- FSR and XeSS are told where glass, particles and moving lights are in the picture.
+
+### In game
+- Intro movies no longer play by default. To see them, turn off Skip intro movies on the System page, in F10 or in Game settings.
+- Notices come one at a time, at the top of the screen, and say what happens and what to do.
+- While a benchmark measures, the game shows only the time left. The result then stays for ten seconds.
+
+### Launcher and shaders
+- You can play as soon as the Essential shaders are ready. The others are made in the background and wait while you play.
+- Game settings in the launcher and F10 have the same pages, names and presets.
+- At its first start, the launcher opens in Windows' language, or in the one picked in Setup.
+- The launcher waits until the game ends to look for updates and download them.
+- The shaders are prepared once more after this update. From now on, an update that does not change them no longer asks for it.
+
+## Fixed
+
+### Crashes and freezes
+- The game closed by itself when no picture came for 30 seconds, for example during a long load on a busy PC. It now waits up to two minutes.
+- The game could close at its start, just before the loading screen.
+- The game could freeze or close when a very full scene went past the limits of its own lists.
+- The game could freeze for seconds, or for good, when its threads held every processor core while they waited for each other.
+- The game could close when it looked for a part of a character, a vehicle or an interior that was not there, for example while loading or in a long session.
+- The game could close when it unloaded content that was still in use, for example while a save was loading or the game mode changed.
+- The game could close or freeze when two of its tasks changed the body of the same dented vehicle at once.
+
+### Performance
+- With video memory nearly full and Windows short of memory, the game could give back space it had just made ready for textures, then stutter to make it again.
+- Cards under 10 GB: a texture budget put back to its first choice in F10 no longer went down when video memory ran short. That choice, now called Adaptive, works again.
+
+### Sound
+- The game closed about fifteen seconds after its start, or after a change of sound output, when no output took its sound.
+- No sound on outputs that refuse spatial sound, as some virtual ones do. The game plays there in stereo, or on another output, and says which.
+- Center, bass and rear speakers of a 5.1 output stayed silent while headphones, or a controller by USB, were plugged in.
+
+### Picture
+- Shadows of headlights and lamps: the offset that keeps them from rippling over surfaces was far too small.
+- A frame could be drawn from data two or three frames old, shadows included.
+- Windows of buildings, even near ones, and distant lamps could all light up in the same white at dusk and at night. Each window now has its own color, and some stay dark.
+- A calculation error could make bright and dark specks flash on roads under headlights and street lamps.
+- HDR: on a screen dimmer than the Highlights setting, the sun, lamps and neon lights lost their detail and turned white.
+- Windows and windshields were black when the camera was under water.
+- Flowers and other small things near you could vanish for one frame.
+- The picture turned brighter or darker at once when the phone came out or went away.
+- Objects could appear or vanish at once at the end of their fade, and hair could flicker at a low frame rate.
+- FSR Ray Regeneration: reflections went back to noise when the camera turned a little fast.
+- Global illumination quality on Low: indirect light could crawl with grain, because each frame started from nothing.
+- Cards with 8 or 10 GB: colored stains could appear at night after a settings change made while the card was nearly full.
+- DLSS 5 could come back from a pause before its video memory was free and pause again, or stay off for the rest of the session when the paging file was nearly full.
+
+### Controls
+- The mouse wheel could bring up the wrong weapon when you turned it back.
+- At pool, the keyboard could not move the cue ball straight.
+- On the Controls page, keys had English names in every language. Their names are now translated.
+
+### Performance panel and benchmark
+- F9 could name the wrong limit, for example the graphics card while it was waiting for the processor.
+- With some frame generators, F9 and the benchmark did not count the generated frames as displayed.
+
+### Launcher and shaders
+- A notice of possible stutter came at every start, even with all the shaders ready.
+- The button that prepares the shaders of every game only opened a page.
+- The launcher could close when the engine gave no count of the shaders to prepare.
+- Reset to defaults left many settings unchanged. It now resets them all; language, console, keys, buttons, saves and mods stay as they are.
+- When old copies of saves were cleared away, those you had made or named went too. They now stay until you delete them.
+- When the automatic copy of your saves failed, the game did not start. It now does, and the launcher says that the saves were not copied.
+- While a game ran, exporting saves or photos and naming a copy did nothing. They now work; only a new copy has to wait for the end of the game.
+- Setup: Windows could list Coroq twice, a launcher hidden near the clock had to be closed by hand, and a folder that already held Coroq could get a second copy inside.
+
+---
+
 # Coroq 1.2.9
 
 Stable channel · 22 December 2026

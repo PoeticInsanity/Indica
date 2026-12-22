@@ -10,6 +10,388 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 Nothing yet.
 
+## [1.3.0] - 2026-12-22
+
+The launcher, the performance panel and the in-game menu redrawn, less work for the processor in dense scenes, DLSS 5
+settings that apply while playing, and several causes of crashes and freezes corrected.
+
+### Added
+
+- **Launcher:** One Play button for each game. It says what comes first and does it: repair the engine, install an
+  update, resume the shaders, then play. The Library, the Overview of a game and the rail say the state of each game
+  with the same words.
+- **Launcher:** A Performance tab on each game's page, in place of Tools. Live draws the figures of F9 in the launcher's
+  window while the game runs, for a second screen, with the frame times of the last minute or the last ten; the panel in
+  game can stay closed. Runs groups the benchmark runs that are alike, with their mean and spread, and says how evenly
+  generated pictures came, or that frame generation was on and made none. Compare puts two runs side by side, zone by
+  zone; the comparison of settings and the blind comparison start from there. Sessions lists the last games.
+- **Launcher:** Repair replaces the missing and changed files of an installation; the button only said that it was not
+  available. The installed files are compared with the package's list and its SHA-256 sums, the archive of the same
+  version is downloaded, and the files are replaced one at a time, never during a game. What was downloaded is kept for
+  the next try, a repair cut at any step leaves each file whole, and each refusal says what to do next.
+- **Launcher:** First start: Welcome, Your game, This PC, Look and Shaders, with the steps in the side bar. Look offers
+  four presets; Shaders shows the preparation as it goes, and can be left. A game is added from its folder, its `.exe`,
+  a drop on the window or a search.
+- **Launcher:** Saves: several saves exported together, a name for each copy, one copy deleted from its menu, and a
+  starting point made from one save. Mods: one list in load order, script hooks included, to reorder by dragging, with
+  the reason when a mod did not load. Removed mods can be put back, and a script hook turned off keeps its place.
+- **Launcher:** Settings › Updates chooses the channel (stable, beta or test builds) and what happens to a new version:
+  download it, only tell, or do not check. A switch there shows What's new after an update, or not. When the check
+  fails, it says why: no connection, a refused secure connection, a page that asks for a login, a release without its
+  files.
+- **Launcher:** Help holds the checks of the PC and of the game, the last times the game stopped, the guides, the logs
+  and Report a problem. What the player writes in a report goes into its ZIP as `problem.txt`, masked like the rest.
+- **Launcher:** A summary of the PC to paste in a message: versions, card, driver, checks and last session, without a
+  name or a path. About names the engine's version.
+- **Launcher:** Buttons beside the checks give the page file back to Windows, exclude the shader cache from Windows'
+  antivirus, prepare the shaders or repair the engine.
+- **Launcher:** Reduce motion, in Settings › General. Windows' own setting is followed too.
+- **In-game menu:** F10 is rebuilt around seven pages: Quick settings, Graphics, Display, Controls, Sound, Overlay and
+  System. The rows players change most stand on each page and the others are in folds (`COROQ_F10_EXPAND=1` opens them
+  all). A search covers every page, folds included (Ctrl+F, or View and a keyboard on the screen). The frame rate stands
+  under the list of pages, and the foot names the keys of the device in use, in the language of the menu.
+- **In-game menu:** Preset, on Quick settings, sets the whole picture: Console, Balanced for this PC, Quality,
+  Performance, PS5 Pro, two for the RTX 5090, and the player's own. Undo puts back what was there. A setting changed
+  afterwards reads Custom, with the number of changes, Revert and Save. Only Console and PS5 Pro change the frame rate
+  limit. The launcher lists the same presets.
+- **In-game menu:** Changes that need a pause or the next launch wait in a bar at the foot of the menu, with Apply,
+  Restart now and Discard, and the help beside them lists each change with its new value. Once a change is in force, its
+  row gives the frame rate before and after it. On Graphics and Display, holding C or LT hides the menu and leaves the
+  selected row over the game.
+- **In-game menu:** The performance panel (F9) is redrawn. The simple view has the frame rate in large figures, the
+  curve of frame times, the 1% low, the milliseconds of the processor and of the graphics card, the one that holds the
+  frame rate back in orange, and the video memory. One sentence under them says what is wrong and what to do, and a
+  figure that is not known is left out. Without a background, words and curve keep a dark edge. Large figure chooses the
+  displayed or the rendered rate, and the other one stands under it while frame generation runs. The advanced view adds
+  the 0.1% low, the longest frame, the hitches, the main uses of video memory, the memory of the PC, each step of the
+  picture from the render size to the screen with the card time of DLSS 5 and of frame generation, and the versions.
+- **Upscaling and frame generation:** DLSS 5 (experimental, RTX 50, off by default): every choice applies while playing.
+  A strength from 20 to 100 % (`COROQ_DLSS_NR_STRENGTH`) and one to three passes (`COROQ_DLSS_NR_PASSES`), one on cards
+  with 8 GB. Auto (`COROQ_DLSS_NR=auto`) lowers the working size to 75, then 50 % when frames are late because of the
+  card, and goes back up once the next size fits. The Natural style is the default.
+- **Upscaling and frame generation:** The card time of DLSS 5 and of frame generation is measured apart from the game's
+  own. `COROQ_CARD_WAIT_SPLIT=0` turns the measure off, and Auto then keeps the size chosen.
+- **Upscaling and frame generation:** `COROQ_UPSCALER_SCALE` takes the name of a mode (`quality`, `balanced`,
+  `performance`, `ultra performance`, `dlaa`, `custom`) as well as a share from 0.33 to 1.
+- **Picture:** An option that removes the black bars of cutscenes and of the idle camera, from the next launch
+  (`COROQ_CUTSCENE_BARS=0`).
+- **Picture:** `COROQ_SHADING_RATE=1` follows the game when it asks for one run of its pixel shader for several pixels,
+  on cards that can; the edges of objects keep their full detail. Off by default.
+- **Game (controls):** DualSense (experimental, off by default): PS5 haptics, in Controls, plays the haptic sounds of
+  the PS5 version on the pad's actuators, by USB or over Bluetooth, at the vibration intensity chosen for the pad. The
+  game mixes these sounds but plays them nowhere. Over Bluetooth, the vibration of the motors then goes to the actuators
+  too. Auto wants a DualSense connected before the game starts and a Bluetooth link that is fast enough; On asks for
+  neither (`COROQ_DS_PS5_FEEL`).
+- **Game (controls):** Planes and helicopters: A and D turn the aircraft with the game's own yaw, without pressing the X
+  and B buttons that the phone uses too. Roll left, Roll right and Fire in flight can have their own keys, and Yaw on LB
+  and RB does the same for a controller. `COROQ_FLIGHT_YAW=0` goes back to the buttons.
+- **Command line and MCP:** `coroq-cli doctor` reads the same checks as the launcher, with rows for the engine's files,
+  the shaders and the antivirus.
+
+### Changed
+
+- **Launcher:** The window is drawn again: the page goes up to the top edge under the caption buttons, the rail lists
+  the games with their state, and every page, sheet and list is made of the same parts, with the keyboard and the
+  controller. Escape goes back to the library from every page. Windows' contrast themes are followed. Sizes are in GB
+  and MB, times in hours and minutes, dates as each language writes them.
+- **Launcher:** Play waits for the Essential shaders only, at both levels. The rest is made in the background at low
+  priority and gives way to a game. Prepare, then play waits for the level chosen and can be cut short; Pause holds
+  until Resume, over a restart too, and Cancel keeps what was made. A first run gives its time as a range.
+- **Launcher:** Shader Preparation and Warm-up are both called shaders, in the launcher, the command line, the MCP
+  server and the guides. Commands, options and JSON keys keep their names.
+- **Launcher:** Game settings is built from the same table as F10: same pages, order, names and presets on both sides.
+- **Launcher:** Settings is seven pages beside a search. Each setting stands in one place, and those of a game are on
+  the game's own page. Shaders and storage gives the real size of each folder and what can be deleted. Privacy holds the
+  switches of the Discord activity, on by default as before. The page of the agents says what they may do, through which
+  tools, and what they did.
+- **Launcher:** Intro movies are skipped by default. The engine already did so on its own, but the launcher wrote Off in
+  every new settings file, which counted as a choice. The first start takes that Off back once, and an Off chosen
+  afterwards is kept. The switch is Skip intro movies, on the System page of F10 and of Game settings.
+- **Launcher:** When the game stops, the launcher says what happened and what to do in the player's language, and keeps
+  the engine's own line in the details.
+- **Launcher:** An update that makes the shaders again says so before it is installed, with the time it takes.
+- **Launcher:** The automatic check for updates waits for the end of a game, a benchmark or a preparation, instead of
+  downloading and unpacking on the disk the game reads. A download under way stops at the next block and goes on
+  afterwards. Check now is not held back.
+- **Launcher:** What's new reads the notes of the package, so it needs no network, and adds those of the update feed.
+  After an update one notice comes: What's new, or a short message that opens it when it is turned off or has to wait
+  for a game, a task or a question to end.
+- **Launcher:** The checks give one figure for the memory a game asks of Windows: 34 GB, RAM and page file together. It
+  is the largest of 57 sessions recorded on one PC with 62 GB of RAM and a 16 GB card.
+- **Launcher:** At its first start the launcher speaks Windows' language, or the one picked in Setup.
+- **In-game menu:** Notices come one at a time, in two lines that say what happens and what to do, at the top center;
+  the states of the shaders, of the world and of a frozen picture stand at the bottom right. None shows with F10 open or
+  during a benchmark, none covers F9, and a notice does not come back within ten minutes. The start window and the
+  loading curtain are one picture at one place: the logotype, a bar, a sentence and the time left.
+- **Engine and performance:** Less processor time to record a frame. The feed of the graphics heap no longer takes one
+  lock for every thread (`COROQ_FED_HEAP_UNLOCKED=0`): in three measured drives through the city, before the change, the
+  threads together waited 11 to 14 ms for it in each frame. Known views are read without the view table's lock
+  (`COROQ_VIEW_TABLE_SHARED=0`), descriptors written in a row are counted together
+  (`COROQ_DESCRIPTOR_COARSE_STRIPES=0`), and a reader that meets a write gives way four times before it sleeps
+  (`COROQ_RECORD_YIELDS=0`).
+- **Engine and performance:** Less asked again from one draw to the next: a texture only after a write of that texture
+  (`COROQ_TEXTURE_OWN_WRITES=0`), a depth texture kept ready until the list writes a texture
+  (`COROQ_DEPTH_READ_STICKY=0`), the views of a buffer object only once the game has opened it, and how a compute
+  program is dispatched once per pipeline.
+- **Engine and performance:** Less copied to the graphics card: only the pages the game wrote of a buffer object
+  (`COROQ_BUFOBJ_DIRTY_UPLOAD=0` sends it whole) and, without Resizable BAR, the draw records of a frame as one copy
+  (`COROQ_FEED_COALESCE_GAPS=512`). The game's own loop that writes the processor's cache back is skipped where its
+  bytes are already taken (`COROQ_SKIP_TITLE_CLWB=0`).
+- **Engine and performance:** Command lists reach the graphics card sooner: writes into the graphics heap go on until
+  the submission is sent (`COROQ_FED_HEAP_LATE_CUT=0`), idle copies are swept after it, a list's draw state is no longer
+  copied, and what a submission touches is noted only while the compute queue runs.
+- **Engine and performance:** The simulation keeps its cores while textures stream in: fewer storage workers decode
+  while the game simulates its frame, half of them at first on processors with six cores or fewer, and no read is held
+  back more than 50 ms. `COROQ_DSTORAGE_SIM_CAP=0` lifts the limit. On hybrid processors, part of the memory refresh
+  threads leave the performance cores (`COROQ_ECORE_BACKGROUND=0`).
+- **Engine and performance:** Pipeline workers held back for want of memory at start come back as soon as a trim frees
+  some (`COROQ_PIPELINE_RECOVERY=0`).
+- **Engine and performance:** Loops of the game itself run faster: the visible objects of a view are chosen and what a
+  job waits for is counted eight at a time with AVX2 (`COROQ_NATIVE_LOOPS=0`), and the bit that marks a streamed texture
+  as used is written only when it is clear (`COROQ_READ_BIT_FIRST=0`).
+- **Engine and performance:** Ready jobs can be published sixteen at a time (`COROQ_JOB_PACKETS=1`, off by default).
+- **Engine and performance:** The simulation can be cut by the number of its objects (`COROQ_SIM_PIECES=1`, off by
+  default).
+- **Engine and performance:** The second copy of a depth texture is no longer made when no shader ever looks at it
+  (`COROQ_TWIN_VIEWED_ONLY=0`).
+- **Upscaling and frame generation:** The game's own masks for glass, particles and moving lights are drawn and handed
+  to the upscaler that reads them: both to FSR, the reactive one to XeSS (`COROQ_XESS_MASK=0`), and to DLSS only when
+  asked (`COROQ_DLSS_REACTIVE` for Super Resolution, `COROQ_DLSS_RR_MASK=bias` for Ray Reconstruction).
+  `COROQ_UPSCALER_MASKS=0` leaves them out.
+- **Upscaling and frame generation:** With XeSS chosen outside Intel cards, Reflex or Anti-Lag 2 works until XeSS makes
+  frames, and Xe Low Latency only while it does. `COROQ_XESS_CARD_LATENCY=0` keeps Xe Low Latency all along. F10 and the
+  launcher name the one at work.
+- **Upscaling and frame generation:** A game started with frame generation off presents through Coroq, also when XeSS
+  or, on RX 9000 cards, FSR is the generator. Intel's or AMD's own swap chain is made only when frames are generated
+  from the start; `COROQ_XESS_SWAPCHAIN=1` and `COROQ_FSR_SWAPCHAIN=1` make them at every start, as before. In three
+  runs of 1.2.9 downtown on one PC, Intel's cost about 2 FPS out of 49. Turned on while playing, frame generation uses
+  DLSS or FSR at once, and XeSS from the next launch.
+- **Picture:** Free-roam rain is on by default, and the sky, the light and the temperature follow the rain. A settings
+  file without the choice gets it once; a choice made is kept. `COROQ_RAIN_FIX=0` turns it off.
+- **Picture:** Tree quality at High and Ultra, held at the game's own until now, keeps the detailed trees 1.5 and 2
+  times farther. Nothing changes at the default. `COROQ_TREES_ABOVE_RETAIL=0` holds it again.
+- **Ray tracing:** Ultra global illumination runs only with its guards: probes 32 pixels apart unless the spacing says
+  otherwise, and the filter passes and atlas that keep outdoor fog from turning white. It stays off by default
+  (`COROQ_RT_GI_ULTRA=1`).
+- **Memory and streaming:** PCs with 16 GB of memory: a shortage is judged everywhere on what Windows can still commit.
+  Upload memory is made ahead again, the caches and the textures kept ready stay in use, and F9 no longer says for a
+  whole game that PC memory is almost full. `COROQ_RAM_PRESSURE=physical` brings back the rule on free RAM.
+- **Memory and streaming:** PCs with 16 GB of memory: the streaming blocks kept ready hold 192 MB at most instead of 512
+  (`COROQ_PAGER_WARM_SMALL_PC=0`). On any PC, the idle buffers of texture reads go back while memory is short, 32 MB a
+  second.
+- **Memory and streaming:** PCs with 24 GB of memory or less: the translated code of a shader goes back to Windows
+  thirty seconds after its last use, and is read again from the shader cache when a pipeline needs it
+  (`COROQ_SHADER_CODE_RELEASE=0`). In the sessions counted on one PC, this code took 486 to 503 MB.
+- **Memory and streaming:** Cards with 12 GB: render targets that lie over one another in the game share their memory,
+  as on smaller cards (`COROQ_ALIAS_SHARE=0`); FSR Ray Regeneration turned on while playing then waits for the next
+  launch. That memory is cut into blocks of 512 MB at most, so that Windows can move a part of it instead of the whole
+  (`COROQ_ALIAS_HEAP_MAX_MB=0`). Once a full card has room again, Windows is told the priority of each block again
+  (`COROQ_RESIDENCY_AGAIN=0`).
+- **Memory and streaming:** The room of a paused upscaler, frame generation, Frame Warp or DLSS 5 is kept on the card
+  until it comes back (`COROQ_FEATURE_ROOM=0`).
+- **Memory and streaming:** Reads the simulation waits for go first (`COROQ_DSTORAGE_BARRIER_PRIO=0`,
+  `COROQ_DSTORAGE_LAND_PROTECT=0`), and a texture read that cannot finish holds back its own address only
+  (`COROQ_TEXEVENTS_DEFER_BLOCKED=0`); a wait of 2 s for one is written to the log once (`COROQ_TEXEVENTS_WAIT_LOG=0`).
+  Streamed pieces are copied without the kernel (`COROQ_PIECES_READ_IN_PLACE=0`), and decoded blocks reuse their buffers
+  (`COROQ_INFLATE_REUSE=0`).
+- **Memory and streaming:** PCs with more than 16 GB of memory keep up to 2 GB of streaming memory ready for the next
+  request (`COROQ_STREAM_KEEP_COMMIT=0`).
+- **Memory and streaming:** The decoded data store trims its oldest records at launch only, never while playing, and
+  leaves a tenth of the disk free, between 12 and 16 GB.
+- **Shaders:** While the game loads, a PC with 16 GB of memory makes pipelines with four compilers instead of one or
+  two, as long as 1 GB of RAM is free (`COROQ_PIPELINE_SMALL_PC=0`).
+- **Shaders:** A translation kept in the cache is named by its content, no longer by the release and the translator's
+  settings, and the engine carries the digests of its own for each kind of card: later updates translate again only what
+  changed. Code meant for one card maker no longer counts for the other cards. A program is translated in fewer passes,
+  with the same result.
+- **Shaders:** The shaders are prepared again once after this update. Until now every new build asked for it; later
+  updates do so only when they change what prepared shaders depend on: the translator, the code that makes pipelines,
+  the defaults of a card or the replacement shaders. `coroq-engine shader-key --print` gives the key of all that, which
+  the package carries in `native/build.json`. Under a new key the cache stays in place and keeps what still serves, and
+  on NVIDIA cards the driver's cache of the game is emptied once, before the preparation fills it again.
+- **NVIDIA:** When the driver's shader cache holds a second file of 1 GB or more, it is opened while the game starts
+  instead of in play. The start window stays until this is done and says so after two seconds
+  (`COROQ_DRIVER_CACHE_WARM=0`).
+- **NVIDIA:** DLSS 5 recognizes the RTX PRO 5000 with 48 and 72 GB, leaves the files beside its model replaceable while
+  the game runs, and says when NVIDIA's runtime could not start it.
+- **AMD:** RX 6000 cards: true and false values stay within one block of a shader (`COROQ_AMD_LOCAL_LANE_BITS=0`), and
+  in one shader of the global illumination a value that several branches need is made once (`COROQ_AMD_PLACE_VALUES=0`).
+  The driver of these cards turned the former code into a much slower form.
+- **Intel:** Boost is no longer offered with Xe Low Latency: Intel's runtime does not support it yet.
+- **Benchmark:** The render scale and DLSS 5 count when two runs are compared, in the launcher and in the `differences`
+  of the command line.
+- **Command line and MCP:** A command that changes something asks in the terminal where it was typed, in the launcher's
+  language: `y` allows, anything else refuses. It opened a dialog elsewhere on the screen and waited two minutes. A
+  script without a visible terminal still gets the dialog, a locked session is refused at once, and saving a profile no
+  longer asks when the player runs it. An agent is asked as before.
+- **Benchmark:** In the game, a run shows a card while it loads, only the time left while it measures, and its result
+  for ten seconds. The full size keeps the advanced view of F9, with the run above it.
+
+### Removed
+
+- **Launcher:** Settings that nothing read, among them the launcher's custom hardware profile. A settings file of an
+  earlier version stays valid.
+- **Engine and performance:** `COROQ_INDIRECT_LENT`: its behavior is the only one left.
+- **Launcher:** `COROQ_TRAY_LABEL`, `COROQ_PREP_UPDATE_NOTICE`, `COROQ_SAVE_LIST_THEME` and `COROQ_SHAPE_ROW_MAIN`,
+  whose parts of the old pages are gone.
+- **Launcher:** `COROQ_MODS_GUIDE_INTRO` and `COROQ_MODS_EMPTY_REFRESH`, of the former Mods page.
+- **Launcher:** `COROQ_GRAPHICS_GOAL`: the presets of the whole picture take the place of the goals.
+- **In-game menu:** `COROQ_PANEL_ONE_LOW` and `COROQ_OVERLAY_TITLE_AA`, of the former panel.
+- **In-game menu:** `COROQ_F10_RATE_AT_ONCE`, of the former menu.
+- **In-game menu:** `COROQ_VRAM_LABEL`, of the former notices.
+- **Benchmark:** `COROQ_BENCH_WINDOWS_TIME`, `COROQ_HISTORY_FOOTER`, `COROQ_BLIND_WIDE` and `COROQ_BENCH_WAIT_NOTICE`,
+  of the former pages.
+
+### Fixed
+
+- **Engine and performance:** The game ended its own run when no frame came for 30 seconds, as in a long loading on a
+  busy PC. Its watchdog is fed for up to 120 seconds, and a stall past 20 seconds is written to the log
+  (`COROQ_STALL_LEASE=0`).
+- **Engine and performance:** The game could end at its start when it drew the loading screen before the pools it takes
+  from were made. The draw waits for them (`COROQ_LOADING_DRAW_WAIT=0`).
+- **Engine and performance:** The picture stopped for good when a frame had more render phases than the 128 places of
+  the game's queue, which dropped the one that did not fit. It now waits for a place (`COROQ_PHASE_QUEUE_WAIT=0`).
+- **Engine and performance:** Freezes of several seconds, or for good, when many threads waited for their turn in one
+  job queue and held every core. After 128 tries they sleep (`COROQ_JOB_QUEUE_YIELD=0`).
+- **Engine and performance:** The game wrote past the end of its own lists and ended a little later: the objects of a
+  view past 47,500 entries (`COROQ_SCENE_QUEUE=0`), and the records a frame gives back past 40,000, which trees drawn
+  farther can reach (`COROQ_RELEASE_LISTS=0`). Both lists have more room.
+- **Engine and performance:** The game ended when it read a part that a character, a vehicle or an interior does not
+  have, or a type its tables do not hold. The answer is now an empty one; `COROQ_ENTITY_FAULT=1` ends the run as before
+  in three of these cases.
+- **Engine and performance:** Long sessions could end in the job that recycles the entries of the world table, when a
+  link of a chain held a count or a flag instead of an address. The chain stops there.
+- **Engine and performance:** Two threads of the game could free the same asset at once while loading, and end it. One
+  pass runs at a time (`COROQ_ASSET_PASS_TURNS=0`).
+- **Engine and performance:** The game ended its own run when it unloaded content while one of its objects was still
+  loading, referenced or needed by another one, for example when a save is loaded or the game mode changes. The object
+  stays in memory and the unload goes on (`COROQ_REGISTRY_RELEASE=0`).
+- **Engine and performance:** The game could end or stand still when two of its threads took the same block for the
+  dented body of a vehicle. The old blocks are given back and the new ones taken in one hold of the lock
+  (`COROQ_VEH_LOCK=0`, `COROQ_POOL_WALK_GUARD=0`).
+- **Engine and performance:** Values the game reads back from the card, such as the light of the scene or the height of
+  the water, could miss the last writes of a shader.
+- **Game (audio):** The game closed about fifteen seconds after its start, or after a change of output, when no output
+  took its sound: its mixer kept a lock for good.
+- **Game (audio):** No sound with an output that refuses spatial sound, as some virtual ones do. The same output is
+  asked in stereo, then the other ones, headphones first, and the game says which one plays. `COROQ_AUDIO_PROXY=0` keeps
+  the game's own behavior.
+- **Game (audio):** Center, bass and rear speakers of a 5.1 output silent while a headset, or a controller by USB, is
+  plugged in elsewhere (`COROQ_AUDIO_ALL_SPEAKERS=0`).
+- **Picture:** The depth bias of 16-bit targets was 256 times too small, so shadows of headlights and lamps could ripple
+  over surfaces (`COROQ_D16_BIAS=0`).
+- **Picture:** HDR: on a screen dimmer than the game's Highlights setting, 1,000 nits unless changed, everything between
+  the two was cut to white. The game draws for the smaller of the two, 400 nits at least (`COROQ_HDR_FIT_SCREEN=0`).
+- **Picture:** A frame presented before the game's late write-back could be drawn from data two or three frames old,
+  shadow matrices included. The present sends that data itself (`COROQ_PRESENT_SEALS_HEAPS=0`).
+- **Picture:** Windows of buildings, near ones included, and distant lamps could all be the same white at dusk and at
+  night: their 16-bit material numbers came back just under the integer, and the material before was taken. Each has its
+  own again, and some windows are dark.
+- **Picture:** Bright and dark specks could flash on wet roads, puddles and mirrored roads under headlights and street
+  lamps: their materials took gradients inside a branch. The correction one program had reaches every road of that kind
+  (`COROQ_ROAD_GRADIENTS=0`).
+- **Picture:** Windows, windshields and other glass black when the camera is under water.
+- **Picture:** Flowers and other small things near the player could vanish for one picture, because the far corners of
+  the view were computed in single precision.
+- **Picture:** The scene that turned brighter or darker at once when the phone came out or went away.
+- **Picture:** Objects could stay hidden for their whole fade, then pop in or out, when a second version of their
+  pipeline was refused. Hair could flicker at a low frame rate, when a released texture was still taken for one of its
+  color tables.
+- **Ray tracing:** FSR Ray Regeneration lost its history as soon as the camera turned a little fast, and reflections
+  went back to noise.
+- **Ray tracing:** With global illumination on Low, the light kept nothing of the frames before, so indirect light could
+  crawl with grain (`COROQ_GI_LOW_HISTORY=0`).
+- **Upscaling and frame generation:** DLSS 5 came back after a pause as soon as its textures fitted, went over the video
+  memory with its model and paused again. It waits for the size its model was measured at.
+- **Upscaling and frame generation:** After a pause, DLSS 5 waited until Windows could commit 4,096 MB more, so it
+  stayed off for the rest of the session on a PC whose page file was full. It now asks for what its model took at its
+  first load, and the log says which memory is short, and by how much.
+- **Upscaling and frame generation:** Beside Ray Reconstruction, an idle Super Resolution that had come back quickly
+  once stayed in video memory until the game closed, even on a full card. It is kept for 1 to 10 minutes, and 15 seconds
+  on a full card.
+- **Upscaling and frame generation:** Xe Low Latency refused a sleep after each loading screen, and two or more markers
+  a frame with it. Its frames have numbers of their own.
+- **Memory and streaming:** Video memory kept by the old render targets after a change of resolution or upscaler
+  (`COROQ_POOL_SLOTS_LET_GO=0`).
+- **Memory and streaming:** Texture heaps made ahead went back each time Windows was short of commit while the card's
+  budget moved: 32 of 65 in nine minutes of one benchmark, where the game's own thread then made 31, the longest in 114
+  ms. They stay until the card is past its target or Windows nearly out of commit (`COROQ_VRAM_HYSTERESIS=0`).
+- **Memory and streaming:** Cards with 8 or 10 GB: rainbow stains could appear at night after a settings change made
+  while the card was nearly full, when packed float targets lay over targets of another format
+  (`COROQ_ALIAS_OWN_ALIKE=0`).
+- **Memory and streaming:** Cards under 10 GB: F10 wrote `game` in the settings file when the texture budget was put
+  back to its first choice, and the budget no longer went down while the card ran short of memory. That word counts as
+  no choice now, which F10 calls Adaptive; `COROQ_TEXTURE_BUDGET=game` still keeps the game's own budget.
+- **Memory and streaming:** Heap writes, table entries and constants lost when no upload memory was left. They are sent
+  or asked for again.
+- **Memory and streaming:** On a PC with 16 GB of memory, the driver's shader cache no longer left RAM when RAM ran out:
+  the one trim allowed was refused while the game loaded and still counted as done. A trim counts only once accepted,
+  and two are at least ten minutes apart (`COROQ_DRIVER_CACHE_PRESSURE_RETRIM=0`).
+- **Shaders:** A compute pipeline that two shaders share counted as not prepared, and a notice of possible stutter came
+  at every start.
+- **Shaders:** Three kinds of shaders that a driver could refuse, which left their draws out: a branch to the next
+  instruction, two inputs of the same barycentrics, and a mesh shader that declared group memory it never used. A loop
+  whose way back is shared with the one inside it now has a limit too, and cannot hang the card.
+- **Shaders:** An engine built without DXC had empty files in place of nine shadow and lighting shaders and of the one
+  that copies positions, and took slower paths. Their compiled form is now kept with the sources.
+- **Game (controls):** The mouse wheel turned back quickly brought up the wrong weapon first. The first step back drops
+  the notches that wait, and the game sees each notch.
+- **Game (controls):** At pool, a push straight along one axis, as the keyboard gives, did not move the cue ball.
+- **Game (controls):** Keys and colors of the settings file are read as hexadecimal digits only, in the engine as in the
+  launcher.
+- **In-game menu:** The performance panel could name the wrong limit: the card from 80 % of the frame's time, when more
+  work for it lengthens the frame only from about 93 %; the PC's memory while RAM was still free; the processor while it
+  waited as long as the card, under V-Sync for instance, or while the card worked on another of its queues; the card or
+  the processor while a frame limit held generated frames. The processor's time was the time spent submitting; it is the
+  frame's time less its longest wait.
+- **In-game menu:** The Controls page, in F10 and in the launcher, gave keys their English names in every language. They
+  have the names of the player's language now, the same as at the foot of the menu, and the arrows are drawn.
+- **Launcher:** The button that prepares every game only opened a page; a run was started again and again while another
+  engine stopped its count; Hide in the tray had the icon of Details.
+- **Launcher:** The launcher could close when the engine gave no count of the shaders to prepare. It says that the
+  engine stopped while preparing them.
+- **Launcher:** A refused game folder, a refused update and a damaged copy of Setup say what to do next, and an update
+  that was undone says why in plain words. Virtualization-based security is reported only when a hypervisor runs.
+- **Launcher:** When the engine cannot prepare shaders on a PC, the reason comes in the player's language instead of the
+  engine's English text.
+- **Launcher:** Reset to defaults left many settings as they were, and was grayed out when only those had changed. It
+  covers every setting of the graphics file, the controls, the panel, the add-ons and this PC's memory limits. Language,
+  console, keys, buttons, saves and mods stay.
+- **Launcher:** Saves: the copies the player made or named were cleared away like automatic ones, and pinned ones too
+  when their list could not be read. They stay until the player deletes them.
+- **Launcher:** Saves: an automatic copy that failed kept the game from starting, or lost the restart asked for in the
+  game, and a copy to the player's own folder failed without a word. The game starts, the launcher says that the saves
+  were not copied and why, and the folder is tested when it is chosen.
+- **Launcher:** Exporting saves and photos, naming or checking a copy and renaming a player profile did nothing while a
+  game ran. They work, and what has to wait for the end of the game, such as a new copy or a new game, says so.
+- **Launcher:** A photo exported over another file lost it when the new one could not be written, and a mod replaced by
+  a newer one was taken out in the same case. Both keep the former file until the new one is there. No storage folder
+  could be chosen while the drive of one game was unplugged.
+- **Launcher:** Settings that could not be written were lost without a word, then opened the crash window when the
+  launcher closed. The launcher says so once, and writes everything again at the next change.
+- **Launcher:** A switch of the NVIDIA driver kept its new position when Windows' prompt was refused. The antivirus
+  exclusion was said to be active after the shader folder had moved; excluding the new folder now gives the old one
+  back. Copying the configuration of an agent could freeze the window for good.
+- **Setup:** Windows could list Coroq twice, since the installer of 1.2.7 used another identifier, and uninstalling the
+  older entry removed the program. The installer, Setup and the launcher remove the second entry of their own folder,
+  and an online update writes its version in the list.
+- **Setup:** A launcher hidden near the clock and an open `coroq-cli` are closed instead of waited for in vain, a folder
+  that already holds Coroq is updated instead of getting a second copy inside, and Setup asks to close another copy only
+  when one really runs.
+- **Setup:** An update never removes Coroq Setup, even when its package lacks it. A copy at the root of a drive starts,
+  repairs its files there and says why it cannot update itself.
+- **Import:** An import put off for later could run at the first start after an update, last longer than the ninety
+  seconds an update is given to show its window, and have it undone. It waits for the next start.
+- **Command line and MCP:** With `--json` or `--format json`, a wrong argument, an unknown command or a missing launcher
+  was told in text. It is one line of JSON on the output. The consent questions were in English when the launcher
+  followed Windows' language.
+- **Benchmark:** With FSR, XeSS or Streamline making frames, a run recorded the rendered frame rate as the displayed
+  one. F9 did the same with FSR on RX 9000 cards.
+- **Benchmark:** On a busy start, the driver's own compiles could count as zero for a whole run, so a run they had
+  disturbed was neither refused nor marked.
+- **Diagnostics:** The refused calls of Reflex are named, and the messages of Intel's runtimes are no longer cut after
+  the first 50.
+
 ## [1.2.9] - 2026-12-22
 
 Even frame generation, and fewer lost graphics devices.
