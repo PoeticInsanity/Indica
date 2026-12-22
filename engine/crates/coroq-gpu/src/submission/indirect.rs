@@ -879,6 +879,7 @@ fn encode_clamp_dispatches(c: &ClampPipeline, list: &HostList, budget: u64, pass
         return;
     }
     let (root, pso) = (c.root.clone(), c.pso.clone());
+    crate::diag::card_time::own(list, crate::diag::card_time::CLAMPS);
     list.list.notes().next_call(crate::submission::barriers::stages::DISPATCHED);
     list.list.call(move |l| unsafe {
         l.SetComputeRootSignature(&root);

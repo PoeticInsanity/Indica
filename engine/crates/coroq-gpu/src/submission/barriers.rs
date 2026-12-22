@@ -981,6 +981,7 @@ pub(crate) fn record_groups(list: &ID3D12GraphicsCommandList7, globals: &[Global
 }
 
 fn issue_barriers(list7: &ID3D12GraphicsCommandList7, globals: &[GlobalBarrier], textures: &[TextureBarrier]) {
+    crate::diag::card_time::waited(list7, || stages::waits(globals, textures));
     coalesce::record_ordered(globals, textures, 0, |groups| unsafe { list7.Barrier(groups) });
 }
 

@@ -529,6 +529,7 @@ impl Batch {
     }
 
     pub(crate) fn record(&self, list: &ID3D12GraphicsCommandList7) {
+        crate::diag::card_time::waited(list, || super::stages::waits(&self.globals, &self.textures));
         record_ordered(&self.globals, &self.textures, self.prefix, |groups| unsafe { list.Barrier(groups) });
     }
 }

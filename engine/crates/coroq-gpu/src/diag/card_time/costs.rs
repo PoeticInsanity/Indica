@@ -10,13 +10,14 @@ use windows::Win32::Graphics::Dxgi::Common::*;
 use windows::Win32::Graphics::Dxgi::*;
 use windows::core::{Interface, s};
 
-use crate::host::{compile, root_param_constants, root_param_descriptor, root_signature_from_params};
+use crate::host::{compile, root_param_constants, root_param_descriptor, root_signature_from_params, transition};
 use crate::submission::barriers::{
     ACCESS_COMMON, ACCESS_COPY_DEST, ACCESS_COPY_SOURCE, ACCESS_INDIRECT_ARGUMENT, ACCESS_UNORDERED_ACCESS, GlobalBarrier,
-    SYNC_ALL, SYNC_ALL_SHADING, SYNC_COMPUTE_SHADING, SYNC_COPY, SYNC_EXECUTE_INDIRECT, record_global,
+    SYNC_ALL, SYNC_ALL_SHADING, SYNC_COMPUTE_SHADING, SYNC_COPY, SYNC_EXECUTE_INDIRECT, record_global, record_groups,
 };
 
 const SIDE: u32 = 256;
+const PICTURE: [u32; 2] = [1712, 960];
 const WORDS: u32 = 8;
 const RECORD: u32 = size_of::<D3D12_DRAW_INDEXED_ARGUMENTS>() as u32;
 const ROOTED: u32 = 3 * size_of::<u64>() as u32 + RECORD;
@@ -58,6 +59,8 @@ struct Bench {
     groups: ID3D12PipelineState,
     targets: ID3D12DescriptorHeap,
     _target: ID3D12Resource,
+    depth: ID3D12Resource,
+    twin: ID3D12Resource,
     given: ID3D12Resource,
     written: ID3D12Resource,
     read: ID3D12Resource,
@@ -72,6 +75,9 @@ struct Bench {
 fn waits(from: u32, to: u32, before: u32, after: u32) -> GlobalBarrier {
     GlobalBarrier { sync: [from, to], access: [before, after] }
 }
+
+const DEPTH: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATE_DEPTH_WRITE;
+const WRITTEN: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
 
 const EVERYTHING: GlobalBarrier = GlobalBarrier { sync: [SYNC_ALL, SYNC_ALL], access: [ACCESS_COMMON, ACCESS_COMMON] };
 
@@ -110,6 +116,38 @@ fn buffer(device: &ID3D12Device, kind: D3D12_HEAP_TYPE, bytes: u64) -> ID3D12Res
     let mut made: Option<ID3D12Resource> = None;
     unsafe { device.CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, state, None, &mut made) }.expect("a buffer");
     made.expect("a buffer")
+}
+
+fn texture(
+    device: &ID3D12Device,
+    [width, height]: [u32; 2],
+    format: DXGI_FORMAT,
+    flags: D3D12_RESOURCE_FLAGS,
+    state: D3D12_RESOURCE_STATES,
+) -> ID3D12Resource {
+    let mut made: Option<ID3D12Resource> = None;
+    unsafe {
+        device.CreateCommittedResource(
+            &D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() },
+            D3D12_HEAP_FLAG_NONE,
+            &D3D12_RESOURCE_DESC {
+                Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
+                Width: u64::from(width),
+                Height: height,
+                DepthOrArraySize: 1,
+                MipLevels: 1,
+                Format: format,
+                SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                Flags: flags,
+                ..Default::default()
+            },
+            state,
+            None,
+            &mut made,
+        )
+    }
+    .expect("a texture");
+    made.expect("a texture")
 }
 
 fn signature(
@@ -180,28 +218,8 @@ impl Bench {
                     ..Default::default()
                 })
                 .expect("a heap");
-            let mut target: Option<ID3D12Resource> = None;
-            device
-                .CreateCommittedResource(
-                    &D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() },
-                    D3D12_HEAP_FLAG_NONE,
-                    &D3D12_RESOURCE_DESC {
-                        Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
-                        Width: u64::from(SIDE),
-                        Height: SIDE,
-                        DepthOrArraySize: 1,
-                        MipLevels: 1,
-                        Format: format,
-                        SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
-                        Flags: D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET,
-                        ..Default::default()
-                    },
-                    D3D12_RESOURCE_STATE_RENDER_TARGET,
-                    None,
-                    &mut target,
-                )
-                .expect("a target");
-            let target = target.expect("a target");
+            let drawn = D3D12_RESOURCE_STATE_RENDER_TARGET;
+            let target = texture(&device, [SIDE; 2], format, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET, drawn);
             device.CreateRenderTargetView(&target, None, targets.GetCPUDescriptorHandleForHeapStart());
             let queries = |kind, count| {
                 let mut made: Option<ID3D12QueryHeap> = None;
@@ -218,6 +236,8 @@ impl Bench {
                 draw_argument,
             ];
             let bench = Self {
+                depth: texture(&device, PICTURE, DXGI_FORMAT_D32_FLOAT, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL, DEPTH),
+                twin: texture(&device, PICTURE, DXGI_FORMAT_R32_FLOAT, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS, WRITTEN),
                 given: buffer(&device, D3D12_HEAP_TYPE_DEFAULT, bytes),
                 written: buffer(&device, D3D12_HEAP_TYPE_DEFAULT, 64 << 10),
                 read: buffer(&device, D3D12_HEAP_TYPE_READBACK, 4096),
@@ -363,17 +383,28 @@ impl Bench {
         all[all.len() / 2]
     }
 
-    fn cost(&self, pipeline: &ID3D12PipelineState, each: &dyn Fn(&ID3D12GraphicsCommandList7, u32)) -> f64 {
+    fn cost(&self, pipeline: &ID3D12PipelineState, items: u32, each: &dyn Fn(&ID3D12GraphicsCommandList7, u32)) -> f64 {
         self.median(|| {
             self.run(|l| {
                 self.state(l);
                 unsafe { l.SetPipelineState(pipeline) };
                 self.mark(l, 0);
-                (0..self.size.items).for_each(|i| each(l, i));
+                (0..items).for_each(|i| each(l, i));
                 self.mark(l, 1);
             });
             self.ns()
-        }) / f64::from(self.size.items)
+        }) / f64::from(items)
+    }
+
+    fn twinned(&self, l: &ID3D12GraphicsCommandList7) {
+        let (read, filled) = (D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COPY_DEST);
+        unsafe {
+            l.ResourceBarrier(&[transition(&self.depth, DEPTH, read), transition(&self.twin, WRITTEN, filled)]);
+            l.CopyResource(&self.twin, &self.depth);
+            l.ResourceBarrier(&[transition(&self.depth, read, filled), transition(&self.twin, filled, read)]);
+            l.CopyResource(&self.depth, &self.twin);
+            l.ResourceBarrier(&[transition(&self.depth, filled, DEPTH), transition(&self.twin, read, WRITTEN)]);
+        }
     }
 
     fn drawn(&self, each: &dyn Fn(&ID3D12GraphicsCommandList7, u32)) -> u64 {
@@ -491,17 +522,49 @@ fn costs(bench: &Bench) -> Vec<(&'static str, f64)> {
             copy(l, i);
             record_global(l, out);
         })),
+        ("a dispatch, two waits", Box::new(move |l, _| {
+            group(l);
+            record_global(l, compute);
+            record_global(l, compute);
+        })),
+        ("a dispatch, the same copy, its buffer's transition before the second wait", Box::new(move |l, i| {
+            group(l);
+            record_global(l, into);
+            copy(l, i);
+            unsafe { l.ResourceBarrier(&[transition(&b.written, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COMMON)]) };
+            record_global(l, out);
+        })),
+        ("a dispatch, four such copies, one call of two waits between two of them", Box::new(move |l, i| {
+            group(l);
+            record_global(l, into);
+            for k in 0..4 {
+                if k > 0 {
+                    record_groups(l, &[out, into], &[]);
+                }
+                copy(l, 4 * i + k);
+            }
+            record_global(l, out);
+        })),
+        ("a dispatch, four such copies between two waits", Box::new(move |l, i| {
+            group(l);
+            record_global(l, into);
+            (0..4).for_each(|k| copy(l, 4 * i + k));
+            record_global(l, out);
+        })),
     ];
     let mut costs = Vec::new();
     for (name, primitives, each) in &draws {
         assert_eq!(bench.drawn(each), u64::from(*primitives), "{name}");
         bench.warm();
-        costs.push((*name, bench.cost(&bench.draws, each)));
+        costs.push((*name, bench.cost(&bench.draws, items, each)));
     }
     for (name, each) in &groups {
         bench.warm();
-        costs.push((*name, bench.cost(&bench.groups, each)));
+        costs.push((*name, bench.cost(&bench.groups, items, each)));
     }
+    bench.warm();
+    let there_and_back = bench.cost(&bench.groups, bench.size.lists, &|l, _| bench.twinned(l));
+    costs.push(("a depth texture of 1712x960 copied to its twin and back", there_and_back));
     for (name, a_call) in [("a list with one dispatch, all in one call", usize::MAX), ("a list with one dispatch, a call each", 1)] {
         bench.warm();
         costs.push((name, bench.small_lists(a_call)));
@@ -520,7 +583,18 @@ fn every_case_draws_what_it_says() {
     let _alone = crate::host::software_device_alone();
     let bench = Bench::new(device(false), Size { items: 16, lists: 4, runs: 1, warm: Duration::ZERO });
     let table = table(&bench);
-    assert_eq!(table.lines().count(), 16, "{table}");
+    assert_eq!(table.lines().count(), 21, "{table}");
+}
+
+#[test]
+fn a_wait_is_counted_on_its_list_and_taken_once() {
+    let _alone = crate::host::software_device_alone();
+    let bench = Bench::new(device(false), Size { items: 1, lists: 1, runs: 1, warm: Duration::ZERO });
+    let list: ID3D12GraphicsCommandList = bench.list.cast().expect("a list");
+    super::count_wait(&bench.list);
+    super::count_wait(&bench.list);
+    assert_eq!(super::take_waits(&list), 2);
+    assert_eq!(super::take_waits(&list), 0);
 }
 
 #[test]

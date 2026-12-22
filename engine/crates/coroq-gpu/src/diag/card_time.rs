@@ -9,11 +9,11 @@ use std::sync::{Mutex, OnceLock};
 use windows::Win32::Graphics::Direct3D12::{
     D3D12_HEAP_FLAG_NONE, D3D12_HEAP_PROPERTIES, D3D12_HEAP_TYPE_READBACK, D3D12_QUERY_HEAP_DESC,
     D3D12_QUERY_HEAP_TYPE_TIMESTAMP, D3D12_QUERY_TYPE_TIMESTAMP, D3D12_RESOURCE_DESC, D3D12_RESOURCE_DIMENSION_BUFFER,
-    D3D12_RESOURCE_STATE_COPY_DEST, D3D12_TEXTURE_LAYOUT_ROW_MAJOR, ID3D12GraphicsCommandList, ID3D12QueryHeap,
-    ID3D12Resource,
+    D3D12_RESOURCE_STATE_COPY_DEST, D3D12_TEXTURE_LAYOUT_ROW_MAJOR, ID3D12GraphicsCommandList, ID3D12GraphicsCommandList7,
+    ID3D12QueryHeap, ID3D12Resource,
 };
 use windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC;
-use windows::core::Interface;
+use windows::core::{IUnknown, Interface};
 
 #[cfg(test)]
 mod costs;
@@ -29,6 +29,8 @@ pub(crate) const GUEST_LIST_OPENING: &str = "list start, before a draw or dispat
 const LAYER: &str = "layer: ";
 const COPIES: &str = "title: ";
 const BARRIERS: &str = "barriers: ";
+
+pub(crate) const CLAMPS: &str = "layer: clamps of indirect records";
 
 pub(crate) const TITLE_TEXTURE_COPIES: &str = "title: copies of textures";
 pub(crate) const TITLE_BUFFER_COPIES: &str = "title: copies of buffers on the card";
@@ -164,6 +166,7 @@ struct TimingMark {
     name: Cow<'static, str>,
     pass: Option<&'static str>,
     calls: u32,
+    waits: u32,
 }
 
 impl TimingMark {
@@ -184,10 +187,10 @@ struct TimingRecord {
 unsafe impl Send for TimingRecord {}
 
 impl TimingRecord {
-    fn end_calls(&mut self, zones: &ListTiming) {
+    fn end_counts(&mut self, zones: &ListTiming, waits: u32) {
         let calls = zones.calls.swap(0, Ordering::Relaxed);
         if let Some(last) = self.marks.last_mut() {
-            last.calls = calls;
+            (last.calls, last.waits) = (calls, waits);
         }
     }
 }
@@ -278,14 +281,42 @@ pub(crate) fn own(list: &HostList, name: &'static str) {
     }
     mark(list, name.as_ptr() as u64, || Cow::Borrowed(name));
     list.zones.within.store(false, Ordering::Relaxed);
+    list.zones.calls.fetch_add(1, Ordering::Relaxed);
 }
 
 #[inline(always)]
 pub(crate) fn title_work(list: &HostList, name: &'static str) {
-    if !on() || list.zones.joins_the_work_before() {
+    if !on() {
         return;
     }
-    mark(list, name.as_ptr() as u64, || Cow::Borrowed(name));
+    if !list.zones.joins_the_work_before() {
+        mark(list, name.as_ptr() as u64, || Cow::Borrowed(name));
+    }
+    list.zones.calls.fetch_add(1, Ordering::Relaxed);
+}
+
+static WAITED: Mutex<Option<std::collections::HashMap<usize, u32>>> = Mutex::new(None);
+
+fn identity(list: &impl Interface) -> usize {
+    list.cast::<IUnknown>().map_or(0, |list| list.as_raw() as usize)
+}
+
+#[inline(always)]
+pub(crate) fn waited(list: &ID3D12GraphicsCommandList7, waits: impl FnOnce() -> bool) {
+    if read_profile_mode().is_some() && waits() {
+        count_wait(list);
+    }
+}
+
+#[cold]
+fn count_wait(list: &ID3D12GraphicsCommandList7) {
+    let mut waited = WAITED.lock().unwrap_or_else(|e| e.into_inner());
+    *waited.get_or_insert_with(Default::default).entry(identity(list)).or_default() += 1;
+}
+
+fn take_waits(list: &ID3D12GraphicsCommandList) -> u32 {
+    let mut waited = WAITED.lock().unwrap_or_else(|e| e.into_inner());
+    waited.as_mut().and_then(|waited| waited.remove(&identity(list))).unwrap_or(0)
 }
 
 #[inline(always)]
@@ -398,8 +429,8 @@ fn record_mark(
     if let Some(stamps) = &m.stamps {
         unsafe { list.EndQuery(&stamps.heap, D3D12_QUERY_TYPE_TIMESTAMP, at) };
     }
-    m.end_calls(zones);
-    m.marks.push(TimingMark { scope, name, pass, calls: 0 });
+    m.end_counts(zones, take_waits(list));
+    m.marks.push(TimingMark { scope, name, pass, calls: 0, waits: 0 });
 }
 
 pub(crate) fn close(list: &HostList) {
@@ -415,7 +446,7 @@ fn resolve_list_stamps(list: &ID3D12GraphicsCommandList, zones: &ListTiming) {
     if !m.on || count == 0 {
         return;
     }
-    m.end_calls(zones);
+    m.end_counts(zones, take_waits(list));
     let Some(stamps) = &m.stamps else {
         return;
     };
@@ -436,7 +467,7 @@ const PROBE_EVERY: u64 = 8;
 
 static CLOSES_SEEN: AtomicU64 = AtomicU64::new(0);
 
-static RESOLVE_COSTS: [Mutex<Sum>; 2] = [const { Mutex::new(Sum { stretches: 0, ticks: 0, longest: 0, calls: 0 }) }; 2];
+static RESOLVE_COSTS: [Mutex<Sum>; 2] = [const { Mutex::new(Sum { stretches: 0, ticks: 0, longest: 0, calls: 0, waits: 0 }) }; 2];
 
 pub(crate) struct EngineListTiming {
     list: usize,
@@ -703,6 +734,7 @@ struct Sum {
     ticks: u64,
     longest: u64,
     calls: u64,
+    waits: u64,
 }
 
 static KIND_SUMS: [Mutex<Option<std::collections::HashMap<String, Sum>>>; 2] = [const { Mutex::new(None) }; 2];
@@ -755,6 +787,7 @@ fn profiled(queue: usize, marks: &[TimingMark], t: &[u64]) {
         s.ticks += ticks;
         s.longest = s.longest.max(ticks);
         s.calls += u64::from(mark.calls);
+        s.waits += u64::from(mark.waits);
     }
 }
 
@@ -777,14 +810,14 @@ pub(crate) fn profile_report() {
     #[derive(Default)]
     struct Total {
         ms: f64,
-        stretches: f64,
-        calls: f64,
+        counts: families::Counts,
         longest: f64,
         pipelines: HashMap<String, f64>,
     }
     impl Total {
-        fn add(&mut self, ms: f64, (stretches, calls): (f64, f64), longest: f64) {
-            (self.ms, self.stretches, self.calls) = (self.ms + ms, self.stretches + stretches, self.calls + calls);
+        fn add(&mut self, ms: f64, counts: families::Counts, longest: f64) {
+            self.ms += ms;
+            self.counts.add(counts);
             self.longest = self.longest.max(longest);
         }
     }
@@ -820,7 +853,7 @@ pub(crate) fn profile_report() {
             let pipeline = format!("{name}{tag}");
             for ((scope, pass), s) in by_pass {
                 let (m, longest) = (ms(s.ticks) / frames, ms(s.longest));
-                let n = (s.stretches as f64 / frames, s.calls as f64 / frames);
+                let n = families::Counts([s.stretches, s.calls, s.waits].map(|n| n as f64 / frames));
                 *total += m;
                 table.add(scope, &name, pass, tag, m, n);
                 let by_pipeline = pass != Some(name.as_str());
@@ -857,9 +890,9 @@ pub(crate) fn profile_report() {
             let inside: Vec<String> =
                 inside.into_iter().take(PROFILE_IN_PASS).map(|(name, ms)| format!("{ms:.3} {name}")).collect();
             if inside.is_empty() {
-                format!("{:.3} ms ({:.1}, {:.1}) {label}", t.ms, t.stretches, t.calls)
+                format!("{:.3} ms ({}) {label}", t.ms, t.counts)
             } else {
-                format!("{:.3} ms ({:.1}, {:.1}) {label} < {} >", t.ms, t.stretches, t.calls, inside.join(" ; "))
+                format!("{:.3} ms ({}) {label} < {} >", t.ms, t.counts, inside.join(" ; "))
             }
         })
         .collect();
@@ -867,8 +900,8 @@ pub(crate) fn profile_report() {
         "the card's time by pass (COROQ_GPU_PROFILE, by {mode}), per frame over {frames:.0} frames to qpc {qpc}: \
          graphics queue {:.2} ms, compute queue {:.2} ms in marked stretches, {full:.1} marks not taken (list full); \
          the heaviest {} of {count} passes (the title's phase / the draws' targets, the dispatches or the layer's \
-         work) as ms a frame (stretches a frame, draws and dispatches in them), each with its heaviest pipelines < ms a \
-         frame and programs > => {}",
+         work) as ms a frame (stretches a frame, draws, dispatches, copies and clears in them, barriers that wait in them), \
+         each with its heaviest pipelines < ms a frame and programs > => {}",
         queues[0],
         queues[1],
         entries.len(),
@@ -877,26 +910,27 @@ pub(crate) fn profile_report() {
     let (top, count) = heaviest(pipelines, PROFILE_PIPELINES);
     let entries: Vec<String> = top
         .into_iter()
-        .map(|(name, t)| format!("{:.3} ms ({:.1}, {:.1}, {:.3}) {name}", t.ms, t.stretches, t.calls, t.longest))
+        .map(|(name, t)| format!("{:.3} ms ({}, {:.3}) {name}", t.ms, t.counts, t.longest))
         .collect();
     tracing::info!(
         "the card's time by pipeline (COROQ_GPU_PROFILE, by {mode}), per frame over {frames:.0} frames to qpc \
          {qpc}: the heaviest {} of {count} (draws by their pipeline's programs, dispatches by their program, the \
-         layer's work by name) as ms a frame (stretches a frame, draws and dispatches in them, the longest stretch in ms) \
-         => {}",
+         layer's work by name) as ms a frame (stretches a frame, draws, dispatches, copies and clears in them, barriers that \
+         wait in them, the longest stretch in ms) => {}",
         entries.len(),
         entries.join(" | ")
     );
     tracing::info!(
         "the card's time by the title's phase (COROQ_GPU_PROFILE, by {mode}), per frame over {frames:.0} frames to qpc {qpc}: \
-         {}; each phase in ms a frame, in the same order inside => {}",
+         {}; each phase in ms a frame (stretches a frame, draws, dispatches, copies and clears in them, barriers that wait in \
+         them), in the same order inside => {}",
         table.kinds(),
         table.phases()
     );
     tracing::info!(
         "the card's time by family (COROQ_GPU_PROFILE, by {mode}), per frame over {frames:.0} frames to qpc {qpc}: the file \
-         of a dispatch's program, the targets of the draws, the layer's work by name, as ms a frame (stretches a frame, draws \
-         and dispatches in them) => {}",
+         of a dispatch's program, the targets of the draws, the layer's work by name, as ms a frame (stretches a frame, draws, \
+         dispatches, copies and clears in them, barriers that wait in them) => {}",
         table.families()
     );
     if by_barriers() {

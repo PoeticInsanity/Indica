@@ -43,11 +43,27 @@ pub(super) fn family<'a>(name: &'a str, pass: Option<&'a str>) -> &'a str {
     }
 }
 
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
+pub(super) struct Counts(pub(super) [f64; 3]);
+
+impl Counts {
+    pub(super) fn add(&mut self, other: Counts) {
+        self.0.iter_mut().zip(other.0).for_each(|(all, n)| *all += n);
+    }
+}
+
+impl std::fmt::Display for Counts {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let [stretches, calls, waits] = self.0;
+        write!(f, "{stretches:.1}, {calls:.1}, {waits:.1}")
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Table {
     kinds: [f64; KINDS.len()],
-    phases: HashMap<String, [f64; KINDS.len()]>,
-    families: HashMap<String, (f64, (f64, f64))>,
+    phases: HashMap<String, ([f64; KINDS.len()], Counts)>,
+    families: HashMap<String, (f64, Counts)>,
 }
 
 impl Table {
@@ -58,13 +74,16 @@ impl Table {
         pass: Option<&str>,
         tag: &str,
         ms: f64,
-        (stretches, calls): (f64, f64),
+        counts: Counts,
     ) {
         let kind = kind(name, pass) as usize;
         self.kinds[kind] += ms;
-        self.phases.entry(format!("{}{tag}", phase.unwrap_or("no phase named"))).or_default()[kind] += ms;
+        let phase = self.phases.entry(format!("{}{tag}", phase.unwrap_or("no phase named"))).or_default();
+        phase.0[kind] += ms;
+        phase.1.add(counts);
         let family = self.families.entry(format!("{}{tag}", family(name, pass))).or_default();
-        *family = (family.0 + ms, (family.1.0 + stretches, family.1.1 + calls));
+        family.0 += ms;
+        family.1.add(counts);
     }
 
     pub(super) fn kinds(&self) -> String {
@@ -75,14 +94,14 @@ impl Table {
     pub(super) fn phases(&self) -> String {
         let all = |kinds: &[f64; KINDS.len()]| kinds.iter().sum::<f64>();
         let mut rows: Vec<_> = self.phases.iter().collect();
-        rows.sort_by(|a, b| all(b.1).total_cmp(&all(a.1)).then_with(|| a.0.cmp(b.0)));
-        let left = rows.iter().skip(PHASES).fold(0.0, |left, row| left + all(row.1));
+        rows.sort_by(|a, b| all(&b.1.0).total_cmp(&all(&a.1.0)).then_with(|| a.0.cmp(b.0)));
+        let left = rows.iter().skip(PHASES).fold(0.0, |left, row| left + all(&row.1.0));
         let parts: Vec<String> = rows
             .iter()
             .take(PHASES)
-            .map(|(phase, kinds)| {
+            .map(|(phase, (kinds, counts))| {
                 let inside: Vec<String> = kinds.iter().map(|ms| format!("{ms:.3}")).collect();
-                format!("{:.3} {phase} ({})", all(kinds), inside.join(" "))
+                format!("{:.3} ({counts}) {phase} ({})", all(kinds), inside.join(" "))
             })
             .collect();
         format!("{}; {left:.3} in {} more", parts.join(" | "), rows.len().saturating_sub(PHASES))
@@ -95,7 +114,7 @@ impl Table {
         let parts: Vec<String> = rows
             .iter()
             .take(FAMILIES)
-            .map(|(name, (ms, (stretches, calls)))| format!("{ms:.3} ({stretches:.1}, {calls:.1}) {name}"))
+            .map(|(name, (ms, counts))| format!("{ms:.3} ({counts}) {name}"))
             .collect();
         format!("{}; {left:.3} in {} more", parts.join(" | "), rows.len().saturating_sub(FAMILIES))
     }
@@ -134,19 +153,21 @@ mod tests {
     #[test]
     fn a_table_adds_by_phase_and_by_family() {
         let mut table = Table::default();
-        table.add(Some("phase 3: lighting"), "tiled:CS_A [cs 01]", DISPATCH, "", 1.0, (2.0, 5.0));
-        table.add(Some("phase 3: lighting"), "tiled:CS_B [cs 02]", DISPATCH, "", 0.5, (1.0, 1.0));
-        table.add(Some("phase 1: depth"), "any", TARGETS, "", 0.25, (4.0, 90.0));
-        table.add(None, "layer: texture uploads", None, "", 0.125, (1.0, 0.0));
+        table.add(Some("phase 3: lighting"), "tiled:CS_A [cs 01]", DISPATCH, "", 1.0, Counts([2.0, 5.0, 4.0]));
+        table.add(Some("phase 3: lighting"), "tiled:CS_B [cs 02]", DISPATCH, "", 0.5, Counts([1.0, 1.0, 1.0]));
+        table.add(Some("phase 1: depth"), "any", TARGETS, "", 0.25, Counts([4.0, 90.0, 0.0]));
+        table.add(None, "layer: texture uploads", None, "", 0.125, Counts([1.0, 0.0, 0.0]));
         assert_eq!(
             table.kinds(),
             "draws 0.250, dispatches 1.500, copies and clears 0.000, barriers 0.000, the layer's work 0.125, the rest 0.000"
         );
-        assert!(table.phases().starts_with("1.500 phase 3: lighting (0.000 1.500 0.000 0.000 0.000 0.000) | 0.250 phase 1: depth"));
+        assert!(table.phases().starts_with(
+            "1.500 (3.0, 6.0, 5.0) phase 3: lighting (0.000 1.500 0.000 0.000 0.000 0.000) | 0.250 (4.0, 90.0, 0.0) phase 1: depth"
+        ));
         assert!(
             table
                 .families()
-                .starts_with("1.500 (3.0, 6.0) tiled | 0.250 (4.0, 90.0) draws 1712x960, 5 targets and depth | 0.125 (1.0, 0.0) layer")
+                .starts_with("1.500 (3.0, 6.0, 5.0) tiled | 0.250 (4.0, 90.0, 0.0) draws 1712x960, 5 targets and depth | 0.125 (1.0")
         );
         assert!(table.families().ends_with("; 0.000 in 0 more"));
     }
