@@ -122,7 +122,7 @@ internal sealed partial class Shell {
         var body = new StackPanel();
         if (lastCrash != null && lastCrash.Game == g) body.Children.Add(CrashStrip(lastCrash));
         AddPageFileNotice(body,true);
-        var asked = new Func<FrameworkElement>[]{ ForeignStrip, () => SettingsWarningStrip(g), () => OutputStrip(g), () => VramStrip(g), () => FgBaseStrip(g), () => HeavyStrip(g) }.Select(f => f()).FirstOrDefault(x => x != null);
+        var asked = new Func<FrameworkElement>[]{ () => SettingsWarningStrip(g), () => OutputStrip(g), () => VramStrip(g), () => FgBaseStrip(g), () => HeavyStrip(g), ForeignStrip }.Select(f => f()).FirstOrDefault(x => x != null);
         if (asked != null) { asked.Margin = new Thickness(0,0,0,16); body.Children.Add(asked); }
         body.Children.Add(ShaderPane(g));
         body.Children.Add(GameFacts(g));
