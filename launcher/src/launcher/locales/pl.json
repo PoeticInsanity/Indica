@@ -1518,6 +1518,7 @@
   "perfUnreadyLine": "Uruchomiona przed przygotowaniem shaderów: nie porównuje się jej z przygotowanymi próbami",
   "perfMade": "Shadery utworzone podczas próby: {0}",
   "perfAfter": "po {0}",
+  "perfNoneGenerated": "Generowanie klatek było włączone, ale nie powstała żadna klatka",
   "perfNotMeasured": "bez pomiaru",
   "perfInto": "{0}, {1}",
   "perfHeld": "Ogranicza {0}",

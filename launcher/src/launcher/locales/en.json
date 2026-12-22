@@ -1518,6 +1518,7 @@
   "perfUnreadyLine": "Started before the shaders were ready: never compared with prepared runs",
   "perfMade": "Shaders built during the run: {0}",
   "perfAfter": "after {0}",
+  "perfNoneGenerated": "Frame generation was on, but no picture was generated",
   "perfNotMeasured": "not measured",
   "perfInto": "{0}, {1}",
   "perfHeld": "Limited by the {0}",

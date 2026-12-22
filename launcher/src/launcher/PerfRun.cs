@@ -112,6 +112,7 @@ internal sealed partial class Shell {
         if (r.PrepIncomplete) yield return T("perfUnreadyLine");
         else if (d.Compiled > 0) yield return T("perfMade",Whole(d.Compiled.Value));
         if (!r.Complete) yield break;
+        if ((r.Setting("frame_generation") ?? "off") != "off" && r.Generated < 1) yield return T("perfNoneGenerated");
         if (r.Background > Benchmark.BackgroundLimit) yield return T("benchPcBusy",r.Background.Value.ToString("0",locale.Culture));
         else if (r.Driver > Benchmark.DriverWarmCores) yield return T("benchDriverBusy",r.Driver.Value.ToString("0.0",locale.Culture));
     }

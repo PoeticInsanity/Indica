@@ -13,7 +13,7 @@ using System.Windows.Media;
 namespace Coroq {
 internal sealed partial class Shell {
     static BenchRecord FlownRun(string folder,string asked,params double?[] zones) {
-        return new BenchRecord { Folder = folder, At = new DateTime(2026,12,21,19,0,0,DateTimeKind.Utc), Status = "complete", Fps = zones.Average(), Low1 = 30, Route = Benchmark.DefaultRoute, Zones = zones,
+        return new BenchRecord { Folder = folder, At = new DateTime(2026,12,21,19,0,0,DateTimeKind.Utc), Status = "complete", Fps = zones.Average(), Low1 = 30, Generated = 0, Route = Benchmark.DefaultRoute, Zones = zones,
             Settings = new Dictionary<string,object> { {"upscaler","off"}, {"frame_generation","2x"}, {"route",Benchmark.DefaultRoute}, {"zones",asked}, {"gpu","NVIDIA GeForce RTX 5080"}, {"gpu_driver","32.0.16.2114"} } };
     }
     static void PerfZoneChecks(string home) {
@@ -39,6 +39,7 @@ internal sealed partial class Shell {
         need(apart.Contains(names[1]) && !apart.Contains(names[0]) && apart.Count(t => t.EndsWith("%",StringComparison.Ordinal)) == 1 && apart.Contains(shell.Signed(10)),"a change only for the zone both flew: " + String.Join(" | ",apart));
         var level = compared(whole,FlownRun("again",null,55,44,45,52,47));
         need(level.Count(t => t.EndsWith("%",StringComparison.Ordinal)) == 3,"the same zones: every change: " + String.Join(" | ",level));
+        need(shell.RunWarnings(one,new RunDetail { Result = result }).SequenceEqual(new[]{ en.T("perfNoneGenerated") }),"generation on, nothing generated: said");
     }
     internal static void PerfViewChecks(string home) {
         UiContext();

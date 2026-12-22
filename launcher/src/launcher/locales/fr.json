@@ -1518,6 +1518,7 @@
   "perfUnreadyLine": "Lancée avant que les shaders soient prêts : jamais comparée aux mesures préparées",
   "perfMade": "Shaders préparés pendant la mesure : {0}",
   "perfAfter": "après {0}",
+  "perfNoneGenerated": "La génération d’images était activée, mais aucune image n’a été générée",
   "perfNotMeasured": "non mesurée",
   "perfInto": "{0}, {1}",
   "perfHeld": "Limité par le {0}",

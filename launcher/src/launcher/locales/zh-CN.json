@@ -1518,6 +1518,7 @@
   "perfUnreadyLine": "在着色器就绪前开始，不会与已就绪的测试比较",
   "perfMade": "测试期间生成的着色器：{0}",
   "perfAfter": "运行 {0} 后",
+  "perfNoneGenerated": "帧生成已开启，但没有生成任何帧",
   "perfNotMeasured": "未测量",
   "perfInto": "{0}，{1}",
   "perfHeld": "受限于 {0}",
