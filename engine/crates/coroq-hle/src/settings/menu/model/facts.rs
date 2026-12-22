@@ -41,12 +41,16 @@ pub(in crate::settings::menu) fn facts(s: &State, item: Item) -> Vec<String> {
             said.push(pad_status().map_or_else(|| tr("menu.pad.none"), pad_words));
         }
         Item::Setting(i) => match s.opts[i].def.target {
-            Target::Upscaler => upscaler(&mut said),
+            Target::Upscaler => {
+                upscaler(&mut said);
+                said.extend(without_dlss(s, i));
+            }
             Target::UpscalerScale | Target::RenderScale => said.extend(held()),
             Target::TextureDetail => said.extend(small_card(small_profile::step())),
             Target::Reflex if reflex::xell_takes_over_with_xess() => said.push(tr("menu.xell.with_xess")),
             Target::Reflex if card::latency_row() == Some(Row::AntiLag) => said.extend(anti_lag()),
             Target::FrameGeneration => generation(s, i, &mut said),
+            Target::FrameGenerator => said.extend(without_dlss(s, i)),
             _ if s.opts[i].def.key == "frame_rate" => said.extend(rates(s, i)),
             _ if s.opts[i].def.key == "hdr_peak_brightness" => said.extend(over_the_screen(s, i)),
             _ => said.extend(ceiling(s, i)),
@@ -140,6 +144,19 @@ fn upscaler(said: &mut Vec<String>) {
     if *upscaler == dlss::FSR {
         said.extend(fsr4(&fsr::fsr4(), offer::tier() == Tier::Amd));
     }
+}
+
+fn without_dlss(s: &State, i: usize) -> Option<String> {
+    if super::reason(s, Item::Setting(i)).is_some() {
+        return None;
+    }
+    let dlss = s.opts[i].def.choices.iter().position(|c| c.text == "dlss")?;
+    dlss_absent(card::tier()?, super::locks::setting_choice(s, i, dlss))
+}
+
+fn dlss_absent(card: Tier, why: Option<String>) -> Option<String> {
+    let rtx = matches!(card, Tier::Rtx50 | Tier::Rtx40 | Tier::Rtx30 | Tier::Rtx20);
+    why.filter(|_| rtx).map(|why| tell("fg.why.generator", &["DLSS", &why]))
 }
 
 fn fsr4(fsr4: &Fsr4, amd: bool) -> Option<String> {
@@ -252,7 +269,8 @@ fn generation(s: &State, i: usize, said: &mut Vec<String>) {
     if unlocker::lifts(dlssfg::ngx_most().max(1)) {
         said.push(format!("{}. {}", tr("fg.unlocker"), tr("fg.unlocker_hint")));
     }
-    said.extend(fg_reason::route_run_text());
+    let route = fg_reason::route_run_text();
+    said.extend(route.or_else(|| option(s, "frame_generator").and_then(|i| without_dlss(s, i))));
     let picked = wanted(s, i).and_then(|k| o.def.choices.get(k)).is_some_and(|c| c.value > 0.);
     if picked && dlss::own_asked() && (dlss::for_frame_generation() || dlss::asks_for_frame_generation() || dlss::native_at_start()) {
         said.push(tr("fg.native_quality"));
@@ -489,6 +507,19 @@ mod tests {
         assert_eq!(over(1000., 600), Some(600.));
         assert_eq!(over(600., 600), None);
         assert_eq!(over(400., 1000), None);
+    }
+
+    #[test]
+    fn an_rtx_card_says_why_dlss_is_missing_and_only_then() {
+        let old = tr("fg.why.driver_too_old");
+        for card in [Tier::Rtx20, Tier::Rtx30, Tier::Rtx40, Tier::Rtx50] {
+            let said = dlss_absent(card, Some(old.clone())).unwrap();
+            assert!(said.starts_with("DLSS") && said.ends_with(&old), "{said}");
+            assert_eq!(dlss_absent(card, None), None);
+        }
+        for card in [Tier::OtherNvidia, Tier::Amd, Tier::Intel, Tier::Unknown] {
+            assert_eq!(dlss_absent(card, Some(old.clone())), None);
+        }
     }
 
     #[test]

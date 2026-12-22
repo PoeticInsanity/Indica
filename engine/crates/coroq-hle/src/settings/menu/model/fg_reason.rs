@@ -3,11 +3,14 @@
 
 use super::{locks::refused, mfg_driver, tell, tr};
 use crate::settings::locale;
-use coroq_gpu::presentation::framegen::{
-    dlssfg,
-    offer::{self, Multiplier},
-    unlocker::{self, RouteState},
-    xefg, xefg_mfg,
+use coroq_gpu::presentation::{
+    framegen::{
+        dlssfg,
+        offer::{self, Multiplier},
+        unlocker::{self, RouteState},
+        xefg, xefg_mfg,
+    },
+    upscale::{dlss, refusal},
 };
 
 fn no_streamline() -> bool {
@@ -40,6 +43,9 @@ pub(super) fn generator_reason(generator: dlssfg::Generator) -> Option<String> {
     let why = dlssfg::why_not(generator)?;
     if why.id == "route_failed" {
         return route_text(false);
+    }
+    if why.id == "ngx_not_ready" && dlss::not_offered(dlss::DLSS).is_some_and(|own| refusal::id_of(own) == refusal::DRIVER) {
+        return Some(tr("fg.why.driver_too_old"));
     }
     why_words(why.id, unlocker::family(), tr)
 }
