@@ -20,32 +20,43 @@ fn settle() -> Duration {
         tracing::info!(
             ms = settle.as_millis() as u64,
             "upscaler: the title makes its targets again once the choice has stayed the same this long, so that a walk \
-             through the modes asks for it once; a first change does not wait while the card has room for the old \
-             targets and the new ones (COROQ_UPSCALER_SETTLE_MS, 0 never waits)"
+             through the modes asks for it once; a change with none just before it does not wait while the card has \
+             room for the old targets and the new ones (COROQ_UPSCALER_SETTLE_MS, 0 never waits)"
         );
         settle
     })
 }
 
+#[derive(Clone, Copy)]
+struct Asked {
+    choice: Choice,
+    since: Instant,
+    alone: bool,
+}
+
 struct Settling {
-    asked: Option<(Choice, Instant)>,
-    rebuilt: Option<Instant>,
+    asked: Option<Asked>,
+    moved: Option<Instant>,
 }
 
 impl Settling {
     const fn new() -> Self {
-        Self { asked: None, rebuilt: None }
+        Self { asked: None, moved: None }
     }
 
     fn due(&mut self, choice: Choice, now: Instant, settle: Duration, room: impl FnOnce() -> bool) -> bool {
-        let since = self.asked.filter(|&(asked, _)| asked == choice).map_or(now, |(_, since)| since);
-        self.asked = Some((choice, since));
         let past = |at: Instant| now.saturating_duration_since(at) >= settle;
-        past(since) || (self.rebuilt.is_none_or(past) && room())
+        let asked = self.asked.filter(|asked| asked.choice == choice).unwrap_or_else(|| {
+            let alone = self.moved.is_none_or(past);
+            self.moved = Some(now);
+            Asked { choice, since: now, alone }
+        });
+        self.asked = Some(asked);
+        past(asked.since) || (asked.alone && room())
     }
 
     fn rebuilt(&mut self, now: Instant) {
-        *self = Self { asked: None, rebuilt: Some(now) };
+        *self = Self { asked: None, moved: Some(now) };
     }
 }
 
