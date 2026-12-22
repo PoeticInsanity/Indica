@@ -992,9 +992,14 @@ static LAST_EVALUATED: AtomicU64 = AtomicU64::new(0);
 const IDLE_GUIDES_AFTER: u64 = 90;
 
 static WITHOUT_GUIDES: AtomicU64 = AtomicU64::new(0);
+static IDLE: AtomicBool = AtomicBool::new(false);
+
+fn idle() -> bool {
+    IDLE.load(Relaxed)
+}
 
 const fn idle_guides_due(run: u64) -> bool {
-    run == IDLE_GUIDES_AFTER
+    run != 0 && run.is_multiple_of(IDLE_GUIDES_AFTER)
 }
 
 fn lets_go_at_once(reason: Reason) -> bool {
@@ -1013,6 +1018,7 @@ fn lets_go_at_once(reason: Reason) -> bool {
 }
 
 fn release_unused_targets(why: &str) {
+    IDLE.store(true, Relaxed);
     let guides = guides::release();
     hit::release();
     water::release();
@@ -1032,7 +1038,10 @@ pub(crate) fn ready(
 ) -> Result<Ready, Reason> {
     let made = ready_now(list, state, d);
     match &made {
-        Ok(_) => WITHOUT_GUIDES.store(0, Relaxed),
+        Ok(_) => {
+            WITHOUT_GUIDES.store(0, Relaxed);
+            IDLE.store(false, Relaxed);
+        }
         Err(reason) => {
             let run = WITHOUT_GUIDES.fetch_add(1, Relaxed) + 1;
             if lets_go_at_once(*reason) || ended_for_the_run() {
@@ -1559,9 +1568,9 @@ mod idle_guide_tests {
     use super::{IDLE_GUIDES_AFTER, Reason, idle_guides_due, lets_go_at_once};
 
     #[test]
-    fn idle_guides_go_once_a_run_and_never_on_a_short_drop() {
+    fn idle_guides_go_after_a_long_drop_and_never_on_a_short_one() {
         let due: Vec<u64> = (1..=IDLE_GUIDES_AFTER * 3).filter(|&run| idle_guides_due(run)).collect();
-        assert_eq!(due, [IDLE_GUIDES_AFTER]);
+        assert_eq!(due, [IDLE_GUIDES_AFTER, IDLE_GUIDES_AFTER * 2, IDLE_GUIDES_AFTER * 3]);
         assert!(!idle_guides_due(0));
         const { assert!(IDLE_GUIDES_AFTER >= 30) };
     }

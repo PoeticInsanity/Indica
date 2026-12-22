@@ -89,6 +89,7 @@ fn filter_by(value: Option<&str>) -> Filter {
 
 pub(crate) fn asked() -> bool {
     wanted()
+        && !super::idle()
         && super::asked()
         && !super::ended_for_the_run()
         && crate::presentation::upscale::dlss::upscaler() == crate::presentation::upscale::dlss::DLSS
@@ -513,7 +514,6 @@ pub(super) fn release() {
         crate::host::retire(old.texture);
     }
     if RINGS_LIVE.load(Relaxed)
-        && !asked()
         && RINGS_LIVE.swap(false, Relaxed)
         && let Some(old) = RINGS.lock().unwrap_or_else(|e| e.into_inner()).take()
     {

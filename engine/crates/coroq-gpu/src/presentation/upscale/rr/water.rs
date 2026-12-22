@@ -41,7 +41,7 @@ pub(super) fn on() -> bool {
 }
 
 pub(crate) fn asked() -> bool {
-    super::expected() && on()
+    !super::idle() && super::expected() && on()
 }
 
 struct Keeper {
@@ -240,7 +240,6 @@ pub(super) fn counts() -> [u64; 3] {
 
 pub(super) fn release() {
     if LIVE.load(Relaxed)
-        && !asked()
         && LIVE.swap(false, Relaxed)
         && let Some(old) = KEEPER.lock().unwrap_or_else(|e| e.into_inner()).take()
     {
