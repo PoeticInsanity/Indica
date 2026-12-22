@@ -25,7 +25,7 @@ internal sealed partial class Shell {
             need(critical.Contains(shell.T("lowMemoryCritical")) && critical.EndsWith(shell.T("commitShortAdvice")) && !critical.Contains("{"),language + ": the critical notice, the managed size advised for a fixed file");
             need(shell.LowMemoryText(Headroom.Low,2 * G,null,false).StartsWith(shell.T("lowMemoryRam",shell.Size(2 * G)))
                 && shell.LowMemoryText(Headroom.Low,null,3 * G,false).StartsWith(shell.T("lowMemoryCommit",shell.Size(3 * G))),language + ": one figure");
-            if (language == "en") need(low == "2 GiB of RAM and 3 GiB of virtual memory free. Preparing shaders may slow down: close unused apps.","en: the words (" + low + ")");
+            if (language == "en") need(low == "2 GB of RAM and 3 GB of virtual memory free. Preparing shaders may slow down: close unused apps.","en: the words (" + low + ")");
         }
         Console.WriteLine("prepMemory: before shaders are prepared, a notice under 2.5 GiB of free RAM or 4 GiB of free commit, critical under 1 and 2 GiB, the managed paging file advised only for a fixed one, nine languages");
     }
