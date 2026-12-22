@@ -1440,7 +1440,7 @@
   "settingsDefaults": "Restaurar padrões",
   "settingsDefaultsBody": "Idioma, console, teclas, botões, jogos salvos e mods continuam como estão.",
   "settingsDefaultsYes": "Restaurar",
-  "vramLimitOver": "Limite de memória de vídeo acima do orçamento da placa ({0}): sem efeito. Recomendado: “{1}”.",
+  "vramLimitOver": "Limite de VRAM acima do orçamento da placa ({0}): sem efeito. Recomendado: “{1}”.",
   "aliasOffWarn": "Memória compartilhada das superfícies desativada com {1} GB de RAM ou menos: o jogo pode ficar sem memória. Recomendado: “{0}”.",
   "profiles": "Perfis de jogador",
   "profileMain": "Perfil principal",

@@ -1440,7 +1440,7 @@
   "settingsDefaults": "Restablecer valores predeterminados",
   "settingsDefaultsBody": "El idioma, la consola, las teclas, los botones, las partidas guardadas y los mods no cambian.",
   "settingsDefaultsYes": "Restablecer",
-  "vramLimitOver": "Límite de memoria de vídeo por encima del presupuesto de la tarjeta ({0}): sin efecto. Recomendado: «{1}».",
+  "vramLimitOver": "Límite de VRAM por encima del presupuesto de la tarjeta ({0}): sin efecto. Recomendado: «{1}».",
   "aliasOffWarn": "Memoria compartida de superficies desactivada con {1} GB de RAM o menos: el juego puede quedarse sin memoria. Recomendado: «{0}».",
   "profiles": "Perfiles de jugador",
   "profileMain": "Perfil principal",

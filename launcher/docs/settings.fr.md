@@ -119,7 +119,7 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | `background_frame_cap` | Limite d’images en arrière-plan | `0`, `30`, `60` | `0` | En direct |
 | `frame_rate_vrr` | Limite pour le rafraîchissement variable | `true`, `false` | `false` | En direct |
 | `frame_latency` | Limite d’images en file | `off`, `1`, `2` | `off` | Prochain lancement |
-| `vram_limit_mb` | Limite de mémoire vidéo (Go) | 2048 – 2147483647 | `0` | Prochain lancement |
+| `vram_limit_mb` | Plafond VRAM | 2048 – 2147483647 | `0` | Prochain lancement |
 | `alias_share` | Mémoire partagée des surfaces | `auto`, `on`, `off` | `auto` | Prochain lancement |
 | `texture_budget` | Budget de textures | `game`, `reduced`, `auto` | `game` | Prochain lancement |
 | `zlib_cache_mb` | Cache des données décodées | `auto`, `off`, `256`, `512`, `1024` | `auto` | Prochain lancement |

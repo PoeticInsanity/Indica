@@ -177,7 +177,7 @@ pub(super) fn matches(query: &str, texts: &[String]) -> bool {
     words.all(|word| texts.iter().any(|text| text.split_whitespace().any(|w| w.starts_with(word))))
 }
 
-fn texts(s: &State, item: Item) -> (Vec<String>, Vec<String>) {
+pub(super) fn texts(s: &State, item: Item) -> (Vec<String>, Vec<String>) {
     let (mut labels, mut others) = (Vec::new(), Vec::new());
     let player = lang::current();
     let spoken: &[lang::Lang] = if player == lang::Lang::En { &[player] } else { &[player, lang::Lang::En] };

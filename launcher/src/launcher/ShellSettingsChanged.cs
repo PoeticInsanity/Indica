@@ -42,7 +42,7 @@ internal sealed partial class Shell {
     List<string> SettingsWarnings(GraphicsSettings s) {
         var list = new List<string>();
         long over = AdapterSettings.Enabled && prefs.cardBudget > 0 ? 0 : SettingsChanged.VramLimitOver(s,SettingsGpu);
-        if (over > 0) list.Add(T("vramLimitOver",Size(over << 20),M("menu.hint.default")));
+        if (over > 0) list.Add(T("vramLimitOver",Size(over << 20),M("menu.prompts.auto")));
         if (SettingsChanged.AliasOffWarned(s,hardware == null ? null : hardware.ram)) list.Add(T("aliasOffWarn",M("menu.sw.auto"),Requirements.CommitNowRamGiB));
         return list;
     }
@@ -112,7 +112,7 @@ internal sealed partial class Shell {
                 g.Language = code; g.ConsoleRequest = "series-s";
                 return g;
             };
-            string vramWarn = Tied(shell.T("vramLimitOver",shell.Size(11293L << 20),shell.M("menu.hint.default")));
+            string vramWarn = Tied(shell.T("vramLimitOver",shell.Size(11293L << 20),shell.M("menu.prompts.auto")));
             string aliasWarn = Tied(shell.T("aliasOffWarn",shell.M("menu.sw.auto"),Requirements.CommitNowRamGiB));
             Func<bool> vramSaid = () => LogicalTexts(shell.stage).Any(t => t != null && t.Contains(vramWarn)), aliasSaid = () => LogicalTexts(shell.stage).Any(t => t != null && t.Contains(aliasWarn));
             Func<Button> button = () => Logical(shell.stage).OfType<Button>().FirstOrDefault(b => NameOf(b) == shell.T("settingsDefaults"));

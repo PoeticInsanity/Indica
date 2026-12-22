@@ -1440,7 +1440,7 @@
   "settingsDefaults": "Reset to defaults",
   "settingsDefaultsBody": "Language, console, keys, buttons, saves and mods stay as they are.",
   "settingsDefaultsYes": "Reset",
-  "vramLimitOver": "Video memory limit above the card’s budget ({0}): no effect. Recommended: “{1}”.",
+  "vramLimitOver": "VRAM limit above the card’s budget ({0}): no effect. Recommended: “{1}”.",
   "aliasOffWarn": "Shared surface memory off with {1} GB of RAM or less: the game may run out of memory. Recommended: “{0}”.",
   "profiles": "Player profiles",
   "profileMain": "Main profile",

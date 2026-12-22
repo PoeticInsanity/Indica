@@ -1440,7 +1440,7 @@
   "settingsDefaults": "Standardeinstellungen wiederherstellen",
   "settingsDefaultsBody": "Sprache, Konsole, Tastenbelegung, Spielstände und Mods bleiben unverändert.",
   "settingsDefaultsYes": "Zurücksetzen",
-  "vramLimitOver": "Grafikspeicher-Limit über dem Budget der Karte ({0}): ohne Wirkung. Empfohlen: „{1}“.",
+  "vramLimitOver": "VRAM-Limit über dem Budget der Karte ({0}): ohne Wirkung. Empfohlen: „{1}“.",
   "aliasOffWarn": "Geteilter Oberflächenspeicher aus bei {1} GB RAM oder weniger: Dem Spiel kann der Speicher ausgehen. Empfohlen: „{0}“.",
   "profiles": "Spielerprofile",
   "profileMain": "Hauptprofil",

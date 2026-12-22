@@ -1440,7 +1440,7 @@
   "settingsDefaults": "Ripristina valori predefiniti",
   "settingsDefaultsBody": "Lingua, console, tasti, pulsanti, salvataggi e mod restano invariati.",
   "settingsDefaultsYes": "Ripristina",
-  "vramLimitOver": "Limite memoria video oltre il budget della scheda ({0}): nessun effetto. Consigliato: «{1}».",
+  "vramLimitOver": "Limite VRAM oltre il budget della scheda ({0}): nessun effetto. Consigliato: «{1}».",
   "aliasOffWarn": "Memoria condivisa delle superfici disattivata con {1} GB di RAM o meno: il gioco può esaurire la memoria. Consigliato: «{0}».",
   "profiles": "Profili giocatore",
   "profileMain": "Profilo principale",

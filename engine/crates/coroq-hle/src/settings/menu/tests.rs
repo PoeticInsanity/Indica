@@ -309,6 +309,18 @@ fn a_search_finds_rows_in_closed_folds_and_goes_to_them() {
 }
 
 #[test]
+fn every_list_of_search_words_belongs_to_a_row() {
+    let s = menu();
+    let carried: Vec<String> = all_items(&s).into_iter().flat_map(|item| search::texts(&s, item).1).collect();
+    let texts: std::collections::BTreeMap<String, String> =
+        serde_json::from_str(include_str!("../locales/en.json")).expect("the English texts are JSON");
+    let elsewhere = ["search.title", "search.none", "search.menu.dlss_sharpener", "search.menu.keys.native"];
+    for (key, words) in texts.iter().filter(|(key, _)| key.starts_with("search.") && !elsewhere.contains(&key.as_str())) {
+        assert!(carried.contains(words), "{key}: no row carries these words");
+    }
+}
+
+#[test]
 fn a_line_that_only_informs_offers_nothing_to_select() {
     let mut s = menu();
     turned_to(&mut s, table().pages.len() - 1);

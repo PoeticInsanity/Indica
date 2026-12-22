@@ -96,6 +96,8 @@ internal sealed partial class Shell {
                 need(shell.pane.Rows[id].Control.IsEnabled,code + ": and is set from there");
             }
             need(shell.SearchFor("vram_limit_mb").Contains("vram_limit_mb") && shell.SearchFor("COROQ_TREE_DISTANCE").Contains("tree_distance"),code + ": by the name in the file and by the variable");
+            foreach (var words in new[]{ new[]{"panel.limit","vram_limit_mb"}, new[]{"panel.sharpen","upscaler_sharpening"}, new[]{"draw_distance","draw_distance"}, new[]{"crowd_density","crowd_density"}, new[]{"traffic_density","traffic_density"} })
+                need(shell.FoundSettings(GameMenu.Text(code,"search." + words[0]),shell.pane.Now).Any(hit => hit.Key.Id == words[1]),code + ": " + words[1] + " by its search words");
             need(shell.SearchFor("qzxqzx").Count == 0 && LogicalTexts(shell.pane.List).Contains(shell.T("search.none")),code + ": nothing found is said");
             need(shell.pane.Pages.Children.OfType<RadioButton>().All(p => p.IsChecked != true),code + ": no page marked while results show");
             shell.settingsSearch.Text = "";

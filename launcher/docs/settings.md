@@ -119,7 +119,7 @@ Keys written `group.name` are inside the object `group` (`display`, `audio`). A 
 | `background_frame_cap` | Frame limit in the background | `0`, `30`, `60` | `0` | Live |
 | `frame_rate_vrr` | Limit for variable refresh | `true`, `false` | `false` | Live |
 | `frame_latency` | Frame queue limit | `off`, `1`, `2` | `off` | Next launch |
-| `vram_limit_mb` | Video memory limit (GB) | 2048 – 2147483647 | `0` | Next launch |
+| `vram_limit_mb` | VRAM limit | 2048 – 2147483647 | `0` | Next launch |
 | `alias_share` | Shared surface memory | `auto`, `on`, `off` | `auto` | Next launch |
 | `texture_budget` | Texture budget | `game`, `reduced`, `auto` | `game` | Next launch |
 | `zlib_cache_mb` | Decoded data cache | `auto`, `off`, `256`, `512`, `1024` | `auto` | Next launch |

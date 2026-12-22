@@ -1440,7 +1440,7 @@
   "settingsDefaults": "Revenir aux paramètres par défaut",
   "settingsDefaultsBody": "La langue, la console, les touches, les boutons, les sauvegardes et les mods restent tels quels.",
   "settingsDefaultsYes": "Rétablir",
-  "vramLimitOver": "Limite de mémoire vidéo au-dessus du budget de la carte ({0}) : sans effet. Conseillé : « {1} ».",
+  "vramLimitOver": "Plafond VRAM au-dessus du budget de la carte ({0}) : sans effet. Conseillé : « {1} ».",
   "aliasOffWarn": "Mémoire partagée des surfaces désactivée avec {1} Go de RAM ou moins : le jeu peut manquer de mémoire. Conseillé : « {0} ».",
   "profiles": "Profils de joueur",
   "profileMain": "Profil principal",

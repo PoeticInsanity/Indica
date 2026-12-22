@@ -258,7 +258,7 @@
     "dlss_preset": {"type": "word", "values": ["default", "recommended", "j", "k", "l", "m"], "default": "default", "effect": "next_start", "label": "panel.dlss_preset", "card": "NVIDIA RTX"},
     "dlss_rr": {"type": "bool", "nullable": true, "default": false, "effect": "live", "label": "menu.dlss_rr", "card": "NVIDIA RTX"},
     "fsr_rr": {"type": "bool", "nullable": true, "default": false, "effect": "live", "label": "menu.fsr_rr", "card": "AMD RDNA 4"},
-    "vram_limit_mb": {"type": "integer", "least": 2048, "most": 2147483647, "maximum_source": "dedicated_mib", "automatic": 0, "wide_switch": "COROQ_VRAM_WIDE_LIMITS", "legacy_values": [0, 4096, 5120, 6144, 7168, 8192, 9216, 10240, 11264, 12288, 13312, 14336, 15360, 16384], "default": 0, "effect": "next_start", "label": "panel.vram_limit"},
+    "vram_limit_mb": {"type": "integer", "least": 2048, "most": 2147483647, "maximum_source": "dedicated_mib", "automatic": 0, "wide_switch": "COROQ_VRAM_WIDE_LIMITS", "legacy_values": [0, 4096, 5120, 6144, 7168, 8192, 9216, 10240, 11264, 12288, 13312, 14336, 15360, 16384], "default": 0, "effect": "next_start", "label": "panel.limit"},
     "texture_budget": {"type": "word", "values": ["game", "reduced", "auto"], "default": "game", "effect": "next_start", "label": "panel.texture_budget"},
     "alias_share": {"type": "word", "values": ["auto", "on", "off"], "default": "auto", "effect": "next_start", "label": "panel.alias_share"},
     "console_request": {"type": "word", "values": ["series-x", "series-s"], "nullable": true, "default": null, "effect": "next_start", "label": "panel.console"},
