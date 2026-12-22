@@ -10,7 +10,7 @@ using System.Windows.Media;
 
 namespace Coroq {
 internal sealed partial class Shell {
-    static readonly string[] SettingStates = { "game-settings-open","game-settings-shadows","game-settings-memory","game-settings-advanced","game-settings-keys","game-settings-steering","game-settings-presets","game-settings-custom",
+    static readonly string[] SettingStates = { "game-settings-open","game-settings-shadows","game-settings-memory","game-settings-keys","game-settings-steering","game-settings-presets","game-settings-custom",
         "game-settings-undo","game-settings-changed","game-settings-waiting","game-settings-search","game-settings-search-none","game-settings-amd","game-settings-intel","game-settings-rtx30","game-settings-small",
         "game-settings-nodxr","game-settings-newer","game-settings-warned","game-settings-binding","game-settings-save","game-settings-help" };
     const string SettingShotPrefix = "game-settings-";
@@ -45,7 +45,6 @@ internal sealed partial class Shell {
         if (which == "warned") { hardware.gpus[0].budget = 11293L << 20; demoGraphics.VramLimit = 14336; }
         var open = which == "open" ? "advanced_upscaling" : which == "shadows" ? "shadows" : which == "memory" ? "memory" : which == "keys" || which == "binding" ? "keys" : which == "steering" ? "steering" : null;
         if (open != null) OpenDemoFold(open);
-        if (which == "advanced") settingPage = "graphics";
     }
     void OpenDemoFold(string id) {
         var part = MenuMap.PartOf(id);
