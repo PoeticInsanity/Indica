@@ -477,6 +477,21 @@ fn terminate_wait_false_returns_promptly_and_runs_callback_asynchronously() {
 }
 
 #[test]
+fn a_port_is_given_only_for_a_queue_a_known_port_and_a_place_to_write_it() {
+    let queue = manual_queue();
+    let untouched = std::ptr::dangling::<c_void>();
+    let mut port = untouched;
+    assert_eq!(XTaskQueueGetPort(std::ptr::null(), WORK_PORT, &mut port), E_INVALIDARG);
+    assert_eq!(XTaskQueueGetPort(queue, COMPLETION_PORT + 1, &mut port), E_INVALIDARG);
+    assert_eq!(XTaskQueueGetPort(queue, u32::MAX, &mut port), E_INVALIDARG);
+    assert_eq!(XTaskQueueGetPort(queue, WORK_PORT, std::ptr::null_mut()), E_INVALIDARG);
+    assert_eq!(port, untouched);
+    assert_eq!(XTaskQueueGetPort(queue, WORK_PORT, &mut port), S_OK);
+    assert_ne!(port, untouched);
+    XTaskQueueCloseHandle(queue);
+}
+
+#[test]
 fn terminate_composite_queue_only_cancels_terminating_queues_tasks() {
     struct Record {
         events: Mutex<Vec<(&'static str, bool)>>,

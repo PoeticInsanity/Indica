@@ -40,6 +40,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   it (`COROQ_MOUSE_RAW_RECLAIM=0` turns this off).
 - **In-game menu:** The simple and band views of F9 went on showing a memory alert that the player had closed with F11.
   They now leave it out for the rest of the session; the advanced view still says it.
+- **Engine and performance:** `XTaskQueueGetPort` took a null queue for the process's own queue. It now refuses a null
+  queue, an unknown port and a null result, as the console does.
 
 ## [1.3.0] - 2026-12-22
 

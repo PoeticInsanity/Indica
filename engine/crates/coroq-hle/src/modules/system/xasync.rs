@@ -1027,12 +1027,12 @@ pub fn XTaskQueueCreate(work: u32, completion: u32, out: *mut *const Queue) -> H
 }
 
 pub fn XTaskQueueGetPort(handle: *const Queue, port: u32, out: *mut *const c_void) -> HRESULT {
+    if handle.is_null() || port > COMPLETION_PORT || out.is_null() {
+        return E_INVALIDARG;
+    }
     let Some(queue) = queue_from_handle(handle) else {
         return E_INVALIDARG;
     };
-    if port > COMPLETION_PORT || out.is_null() {
-        return E_INVALIDARG;
-    }
     unsafe { out.write(Arc::as_ptr(&queue.ports[port as usize]).cast()) };
     S_OK
 }
