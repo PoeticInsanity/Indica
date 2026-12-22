@@ -8,7 +8,7 @@ use coroq_hle::overlay_shot::{self, Output, Panel, Shot, Sign, Stage, State, Vie
 use coroq_hle::settings;
 
 const USAGE: &str = "coroq-engine overlay-shot --background <picture> --out <png> [--size 1920x1080] [--title-size 2560x1440] [--theme dark|light] \
-[--reduce-transparency] [--menu <page>] [--row <key>] [--keys down,right,...] [--type <text>] [--card <family>] [--settings <graphics.json>] \
+[--reduce-transparency] [--menu <page>] [--row <key>] [--keys down,right,...] [--type <text>] [--pad xbox|playstation|nintendo] [--card <family>] [--settings <graphics.json>] \
 [--panel simple|band|advanced] [--state generation|limit|processor|shaders|suspended|full|unknown|wide] [--corner 0-3] [--opened] [--dpi <n>] \
 [--bench loading|warm-up|asked|measure|ended|generated|incomplete] [--notice <text>] [--sign <name>[,<name>...]] [--at <seconds>] \
 [--overlay <line;line>] [--output sdr|scrgb|hdr10] [--repeat <n>] [--language <code>] [--warp]
@@ -28,6 +28,7 @@ struct Asked {
     row: Option<String>,
     keys: Vec<u32>,
     typed: String,
+    pad: Option<String>,
     card: Option<String>,
     settings: Option<PathBuf>,
     panel: Option<View>,
@@ -89,6 +90,7 @@ fn parse() -> Result<Asked, String> {
         row: None,
         keys: Vec::new(),
         typed: String::new(),
+        pad: None,
         card: None,
         settings: None,
         panel: None,
@@ -131,6 +133,7 @@ fn parse() -> Result<Asked, String> {
             "--settings" => asked.settings = Some(PathBuf::from(value()?)),
             "--keys" => asked.keys = value()?.split(',').filter(|k| !k.trim().is_empty()).map(key).collect::<Result<_, _>>()?,
             "--type" => asked.typed = value()?,
+            "--pad" => asked.pad = Some(value()?),
             "--panel" => {
                 asked.panel = match value()?.as_str() {
                     "simple" => Some(View::Simple),
@@ -266,6 +269,10 @@ pub(crate) fn main() -> ExitCode {
     settings::load(profile.join("settings.toml"));
     if let Some(card) = asked.card.as_deref().filter(|&card| !settings::show_card(card)) {
         eprintln!("Error: no card family `{card}`");
+        return ExitCode::from(1);
+    }
+    if let Some(pad) = asked.pad.as_deref().filter(|&pad| !settings::show_pad(pad)) {
+        eprintln!("Error: no controller family `{pad}`");
         return ExitCode::from(1);
     }
     overlay_shot::set_output(asked.title_size.unwrap_or(asked.size));

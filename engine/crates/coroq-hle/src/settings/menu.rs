@@ -679,6 +679,15 @@ pub fn show_card(name: &str) -> bool {
 }
 
 #[cfg(feature = "overlay-shot")]
+pub fn show_pad(family: &str) -> bool {
+    let known = crate::modules::input::gameinput::show_family(family);
+    if let Some(s) = state().as_mut() {
+        s.menu.pad = known;
+    }
+    known
+}
+
+#[cfg(feature = "overlay-shot")]
 pub fn type_text(text: &str) {
     for key in text.bytes().map(|letter| letter.to_ascii_uppercase()) {
         poll(0, true, &[key], None, 0, 0);
@@ -717,6 +726,8 @@ pub fn cut_texts(size: [u32; 2]) -> Vec<String> {
     for at in 0..presets::picker(s).list.len() {
         presets::choose(s, at);
         check(s, "a preset picked");
+        pick::discard(s);
+        check(s, "a preset picked in part");
     }
     for question in [Question::Quit, Question::Restart] {
         ask(s, question);

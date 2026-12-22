@@ -1526,6 +1526,18 @@ pub(crate) fn last_family() -> Family {
     Family::of_byte(LAST_FAMILY.load(Ordering::Relaxed))
 }
 
+#[cfg(feature = "overlay-shot")]
+pub(crate) fn show_family(name: &str) -> bool {
+    let family = match name {
+        "xbox" => Family::Xbox,
+        "playstation" => Family::PlayStation,
+        "nintendo" => Family::Nintendo,
+        _ => return false,
+    };
+    LAST_FAMILY.store(family.byte(), Ordering::Relaxed);
+    true
+}
+
 static HUB: LazyLock<&'static Hub> =
     LazyLock::new(|| Hub::start(harness::wrap(script::wrap(harness::real(remap::wrap(host()))))));
 
