@@ -470,8 +470,19 @@ pub(super) fn compute_pipeline(
         COMPUTE_REUSED.fetch_add(1, Relaxed);
         LAST_SIZE.set(0);
         HOW.replace(Some("already made under the same name (a resident compute pipeline)".to_owned()));
+        if OFFLINE.get() {
+            leave_shared(name, on_disk(name));
+        }
     }
     Ok(made)
+}
+
+fn leave_shared(name: &str, kept: bool) {
+    if kept {
+        RECEIPT.replace(Some(name.to_owned()));
+    } else {
+        MISSED.replace(Some("shares a compute pipeline whose entry was not written".to_owned()));
+    }
 }
 
 pub(super) fn resident_or_create<T: Clone, E>(
@@ -1159,5 +1170,21 @@ fn place(tmp: &Path, path: &Path, replace: bool) -> std::io::Result<()> {
         }
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(e),
         Err(_) => std::fs::rename(tmp, path),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_shared_compute_pipeline_leaves_the_entry_of_the_first_one() {
+        let shared = |kept| offline(|| {
+            leave_shared("name", kept);
+            true
+        });
+        assert_eq!(shared(true), Some(Ok(Left::Entry("name".to_owned()))));
+        assert!(matches!(shared(false), Some(Err(why)) if why.contains("not written")));
+        assert!(matches!(offline(|| true), Some(Err(why)) if why.contains("no reason given")));
     }
 }
