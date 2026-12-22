@@ -794,6 +794,7 @@ internal sealed partial class Shell : Window {
     string GameNote(GameEntry g,out string tone,bool under = false) {
         tone = "Teal";
         if (playing && playGame == g) return T(bench != null ? "playBench" : "playLive");
+        if (launchAfterWarm == g) return T("phaseStarting");
         var s = ShadersOf(g);
         tone = "Amber";
         if (CopyIssue(g) != null || !under && !s.Running && EngineProblemNow() != null) return T("railRepair");

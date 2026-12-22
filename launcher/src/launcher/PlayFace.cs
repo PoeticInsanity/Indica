@@ -41,8 +41,9 @@ internal sealed partial class Shell {
 
     PlayFace FaceOf(GameEntry g) {
         if (playing && playGame == g) return bench != null ? BenchFace() : LiveFace(g);
+        if (launchAfterWarm == g) return new PlayFace { Look = PlayLook.Live, Icon = "live", Tone = "Teal", Label = T(launchAfterWarmRun != null ? "playBench" : "phaseStarting"), Sub = T("shaderPaneSaving") };
         var s = ShadersOf(g);
-        if (s.Running && s.Main != ShaderAct.Play) return RunFace(g,s);
+        if (s.Running && !s.EssentialReady) return RunFace(g,s);
         string problem = EngineProblemNow();
         if (problem != null) return RepairFace(problem);
         string more, shut = Shut(g,out more);
@@ -136,6 +137,7 @@ internal sealed partial class Shell {
             list.Add(new MenuEntry("circle-stop",T(bench == null ? "stopGame" : "stopBench") + "…",delegate { AskStop(g,bench); }) { Line = bench == null ? T("playStopNote") : null, Danger = true });
             return list.ToArray();
         }
+        if (launchAfterWarm == g) return list.ToArray();
         var s = ShadersOf(g);
         if (UpdateFirst) list.Add(new MenuEntry("play",T("playOld"),delegate { Launch(g); }) { Line = T("playOldNote") });
         foreach (var act in new[]{ ShaderAct.PrepareThenPlay, ShaderAct.PlayNow, ShaderAct.PrepareRest, ShaderAct.Pause })

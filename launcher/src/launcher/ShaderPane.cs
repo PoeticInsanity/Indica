@@ -96,6 +96,7 @@ internal sealed partial class Shell {
         string count = s.Total > 0 ? T(s.EssentialReady && s.Complete ? "shaderPaneEssential" : s.Complete ? "shaderPaneOf" : "shaderPanePart",Grouped(s.Done),Grouped(s.Total)) : "";
         switch (s.Phase) {
             case ShaderPhase.Preparing:
+                if (s.Stopping && launchAfterWarm == s.Game) return count;
                 if (s.Stopping || s.Step == ShaderStep.Finishing) return T("shaderPaneSaving");
                 if (s.Step == ShaderStep.Reading) return warmRead > 0 ? T("shaderPaneRead",Grouped(warmRead)) : T("shaderPaneReading");
                 return s.Step == ShaderStep.Counting ? T("shaderPaneCounting") : count;

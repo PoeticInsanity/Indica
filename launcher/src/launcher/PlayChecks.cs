@@ -29,6 +29,7 @@ internal sealed partial class Shell {
         new FaceCase("game-preparing",PlayLook.Flame,"play") { Pane = true },
         new FaceCase("game-preparing-then-play",PlayLook.Work) { Pane = true, Now = true },
         new FaceCase("game-finalizing",PlayLook.Flame,"play") { Pane = true },
+        new FaceCase("game-handover",PlayLook.Live,"phaseStarting") { Pane = true, Bare = true },
         new FaceCase("game-paused",PlayLook.Held,"resume") { Pane = true, Now = true },
         new FaceCase("game-stalled",PlayLook.Work,"shadersRetry") { Pane = true, Now = true },
         new FaceCase("game-recovery",PlayLook.Held,"resume") { Pane = true, Now = true },

@@ -24,7 +24,7 @@ internal static partial class Demo {
 internal sealed partial class Shell {
     static readonly string[] GameStates = { "game","game-menu","game-play-menu","game-play-menu-nomods","game-mods-on","game-running","game-running-menu","game-starting","game-prepare","game-prepare-menu",
         "game-play-gate","game-rebuild","game-counting","game-reading","game-preparing","game-preparing-menu","game-preparing-then-play","game-finalizing","game-paused","game-stalled","game-recovery",
-        "game-shaders-rest","game-shaders-partial","game-shaders-world","game-queued","game-repair","game-update","game-update-shaders","game-benchmark","game-stop","game-other","toast" };
+        "game-handover","game-shaders-rest","game-shaders-partial","game-shaders-world","game-queued","game-repair","game-update","game-update-shaders","game-benchmark","game-stop","game-other","toast" };
     static readonly string[] LibraryStates = { "library","library-one","library-play-menu","library-queue","library-preparing","library-search" };
     const int DemoEssential = 6977, DemoEverything = 104329;
 
@@ -40,7 +40,7 @@ internal sealed partial class Shell {
     partial void FrameShots(List<string> names) { names.AddRange(GameStates); names.AddRange(LibraryStates); }
     partial void FrameShot(string shot,bool drawn) {
         if (drawn) { FrameDrawn(shot); return; }
-        feedReady = null; demoProblem = null; journalSession = null; bench = null; benchSaid = null; homeFacts.Clear();
+        feedReady = null; demoProblem = null; journalSession = null; bench = null; benchSaid = null; launchAfterWarm = null; homeFacts.Clear();
         if (LibraryStates.Contains(shot)) { LibraryState(shot); return; }
         prefs.library.RemoveRange(1,prefs.library.Count - 1);
         var g = current = prefs.library[0];
@@ -77,6 +77,7 @@ internal sealed partial class Shell {
             case "game-rebuild": g.staleBy = "driver"; break;
             case "game-counting": DemoRun(g,false,0,0,3,0); warmHadRead = false; warmChecking = true; break;
             case "game-reading": DemoRun(g,false,0,0,12,0); warmReading = true; warmRead = 26431; break;
+            case "game-handover": GameState("game-preparing",g); warmSkip = true; launchAfterWarm = g; break;
             case "game-preparing": case "game-preparing-menu": g.fullLeft = DemoEverything - 1957; DemoRun(g,true,41861,DemoEverything - 1957,266,262); warmBefore = 1957; break;
             case "game-preparing-then-play": DemoRun(g,false,2236,DemoEssential,58,56); warmThenPlay = g; warmBoth = false; break;
             case "game-finalizing": DemoRun(g,true,DemoEverything,DemoEverything,640,638); warmValue.Finishing = true; break;
