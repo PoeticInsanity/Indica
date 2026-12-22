@@ -761,7 +761,7 @@
   "panel.alias_shares.0": "Autom.",
   "panel.alias_shares.1": "Wł.",
   "panel.alias_shares.2": "Wył.",
-  "panel.help.alias_share": "Oszczędza VRAM, ale nocą mogą pojawić się pomarańczowe kropki. Od 10 GB pozostaw tryb automatyczny.",
+  "panel.help.alias_share": "Oszczędza VRAM, ale nocą mogą pojawić się pomarańczowe kropki. Od 16 GB pozostaw tryb automatyczny.",
   "panel.texture_budget": "Budżet tekstur",
   "texture_budget.game": "Gra",
   "texture_budget.reduced": "Uproszczone",

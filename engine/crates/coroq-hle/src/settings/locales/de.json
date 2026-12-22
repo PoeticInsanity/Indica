@@ -761,7 +761,7 @@
   "panel.alias_shares.0": "Auto",
   "panel.alias_shares.1": "An",
   "panel.alias_shares.2": "Aus",
-  "panel.help.alias_share": "Spart Videospeicher; kann nachts orangefarbene Punkte hinterlassen. Ab 10 GB unnötig: auf Auto lassen.",
+  "panel.help.alias_share": "Spart Videospeicher; kann nachts orangefarbene Punkte hinterlassen. Ab 16 GB unnötig: auf Auto lassen.",
   "panel.texture_budget": "Texturbudget",
   "texture_budget.game": "Spiel",
   "texture_budget.reduced": "Reduziert",

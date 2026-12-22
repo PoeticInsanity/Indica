@@ -20,6 +20,7 @@ mod levels;
 pub mod limits;
 pub mod observed;
 pub(crate) mod physical;
+pub(crate) mod pool_sharing;
 pub(crate) mod pressure;
 mod reservation;
 mod reset_grace;
@@ -494,7 +495,7 @@ pub(crate) fn log_sizing() {
          a texture let go less than 10 s ago {}",
         budget >> 20,
         if budget < SIZED_SHARE_UNDER { "sized: under" } else { "not sized: at or over" },
-        match share_forced().or_else(|| SHARE_BY_BUDGET.get().copied()) {
+        match pool_shared() {
             Some(true) => "shared",
             Some(false) => "not shared",
             None => "not laid out yet",
@@ -519,27 +520,12 @@ pub(crate) fn log_sizing() {
 pub(crate) const SIZED_SHARE_UNDER: u64 = 12 << 30;
 
 pub(crate) fn share_pool() -> bool {
-    share_forced().unwrap_or_else(|| {
-        latched_by_budget(&SHARE_BY_BUDGET, figures, |f| {
-            let under = share_line();
-            let rays_off = crate::raytracing::structures::rays_off();
-            let share = shares_by_budget(f.budget) && !rays_off;
-            if rays_off && shares_by_budget(f.budget) {
-                tracing::info!(
-                    budget_mb = f.budget >> 20,
-                    "alias pool: no shared host copies with ray tracing off (COROQ_ALIAS_SHARE=1 still asks for them)"
-                );
-            }
-            if share {
-                tracing::info!(
-                    budget_mb = f.budget >> 20,
-                    under_mb = under >> 20,
-                    "alias pool: its host copies share memory as the title's resources share pages (budget under the line)"
-                );
-            }
-            share
-        })
-    })
+    share_forced()
+        .unwrap_or_else(|| latched_by_budget(&SHARE_BY_BUDGET, figures, |f| pool_sharing::decide(f.budget)))
+}
+
+pub(crate) fn pool_shared() -> Option<bool> {
+    share_forced().or_else(|| SHARE_BY_BUDGET.get().copied())
 }
 
 static SHARE_SETTING: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
@@ -579,10 +565,6 @@ pub(crate) fn share_asked() -> Option<bool> {
 
 pub(crate) fn share_line() -> u64 {
     SHARE_UNDER
-}
-
-fn shares_by_budget(budget: u64) -> bool {
-    budget < share_line()
 }
 
 const SHARE_UNDER: u64 = 10 << 30;

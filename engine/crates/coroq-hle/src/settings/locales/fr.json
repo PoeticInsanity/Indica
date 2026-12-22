@@ -761,7 +761,7 @@
   "panel.alias_shares.0": "Auto",
   "panel.alias_shares.1": "Activée",
   "panel.alias_shares.2": "Désactivée",
-  "panel.help.alias_share": "Économise de la mémoire vidéo ; peut laisser des points orange la nuit. Inutile avec 10 Go ou plus : laissez Auto.",
+  "panel.help.alias_share": "Économise de la mémoire vidéo ; peut laisser des points orange la nuit. Inutile avec 16 Go ou plus : laissez Auto.",
   "panel.texture_budget": "Budget de textures",
   "texture_budget.game": "Jeu",
   "texture_budget.reduced": "Réduit",

@@ -24,7 +24,7 @@ pub(crate) fn pool_sizing() -> bool {
         let on = switch("COROQ_POOL_SIZING", POOL_SIZING_DEFAULT);
         if on {
             tracing::info!(
-                share_under_mb = crate::memory::card_budget::share_line() >> 20,
+                share_under_mb = crate::memory::card_budget::pool_sharing::UNDER >> 20,
                 sized_under_mb = crate::memory::card_budget::SIZED_SHARE_UNDER >> 20,
                 "pool sizing on: under share_under_mb the alias pool's host copies share memory (as with it off), under \
                  sized_under_mb the kept mip textures are held to a sixteenth of the budget (COROQ_POOL_SIZING)"

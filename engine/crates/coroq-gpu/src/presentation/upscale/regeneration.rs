@@ -39,6 +39,38 @@ pub fn asked() -> bool {
     forced().unwrap_or_else(|| SETTING.load(Relaxed))
 }
 
+pub(crate) fn asked_on(vendor: u32, device: u32) -> bool {
+    let os = crate::platform::windows();
+    asked() && crate::pipeline::is_rdna4(vendor, device) && os.windows11() && !os.simulated
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeptOut {
+    UntilNextStart,
+    SharedMemory,
+}
+
+pub fn kept_out() -> Option<KeptOut> {
+    (asked() && provider().is_some() && !failed())
+        .then(crate::memory::card_budget::pool_sharing::keeps_regeneration_out)
+        .flatten()
+}
+
+fn say_kept_out() {
+    static SAID: [AtomicBool; 2] = [const { AtomicBool::new(false) }; 2];
+    let Some(why) = kept_out() else { return };
+    if SAID[why as usize].swap(true, Relaxed) {
+        return;
+    }
+    tracing::info!(
+        "FSR Ray Regeneration kept out: the alias pool's host copies share memory; {}",
+        match why {
+            KeptOut::UntilNextStart => "it was asked for after they began to: the next start leaves each its own and it runs",
+            KeptOut::SharedMemory => "the setting alias_share asks for it, or the card's budget is under 10 GB",
+        }
+    );
+}
+
 pub fn set_setting(on: bool) {
     SETTING.store(on, Relaxed);
     refresh();
@@ -261,6 +293,7 @@ impl Stage {
             || d.render[1] > 2160
             || !d.planes.iter().all(|v| v.is_finite())
         {
+            say_kept_out();
             return None;
         }
         let formats =

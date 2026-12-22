@@ -761,7 +761,7 @@
   "panel.alias_shares.0": "Auto",
   "panel.alias_shares.1": "Attiva",
   "panel.alias_shares.2": "Disattiva",
-  "panel.help.alias_share": "Risparmia memoria video; può lasciare punti arancioni di notte. Inutile con 10 GB o più: lasciala su Auto.",
+  "panel.help.alias_share": "Risparmia memoria video; può lasciare punti arancioni di notte. Inutile con 16 GB o più: lasciala su Auto.",
   "panel.texture_budget": "Budget texture",
   "texture_budget.game": "Gioco",
   "texture_budget.reduced": "Ridotto",

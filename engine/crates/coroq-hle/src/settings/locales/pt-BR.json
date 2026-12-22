@@ -761,7 +761,7 @@
   "panel.alias_shares.0": "Auto",
   "panel.alias_shares.1": "Ativada",
   "panel.alias_shares.2": "Desativada",
-  "panel.help.alias_share": "Economiza memória de vídeo; pode deixar pontos laranja à noite. Desnecessária com 10 GB ou mais: deixe em Auto.",
+  "panel.help.alias_share": "Economiza memória de vídeo; pode deixar pontos laranja à noite. Desnecessária com 16 GB ou mais: deixe em Auto.",
   "panel.texture_budget": "Orçamento de texturas",
   "texture_budget.game": "Jogo",
   "texture_budget.reduced": "Reduzido",

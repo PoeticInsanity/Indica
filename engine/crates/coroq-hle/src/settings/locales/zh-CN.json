@@ -761,7 +761,7 @@
   "panel.alias_shares.0": "自动",
   "panel.alias_shares.1": "开",
   "panel.alias_shares.2": "关",
-  "panel.help.alias_share": "节省显存，夜间可能出现橙色亮点。显存达到 10 GB 时无需开启，保持自动即可。",
+  "panel.help.alias_share": "节省显存，夜间可能出现橙色亮点。显存达到 16 GB 时无需开启，保持自动即可。",
   "panel.texture_budget": "纹理预算",
   "texture_budget.game": "游戏",
   "texture_budget.reduced": "精简",

@@ -77,7 +77,8 @@ fn gather(host: &Host) -> line::Caps {
         }
     }
     c.emulated_mb = crate::memory::ballast::emulated() >> 20;
-    c.share_under_mb = crate::memory::card_budget::share_line() >> 20;
+    let regeneration = crate::presentation::upscale::regeneration::asked_on(c.vendor, c.device);
+    c.share_under_mb = crate::memory::card_budget::pool_sharing::under(regeneration) >> 20;
     c.share_asked = crate::memory::card_budget::share_asked();
     c.share_setting = crate::memory::card_budget::share_setting();
     c.shader_model = shader_model(device);

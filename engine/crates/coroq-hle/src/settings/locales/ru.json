@@ -761,7 +761,7 @@
   "panel.alias_shares.0": "Авто",
   "panel.alias_shares.1": "Вкл.",
   "panel.alias_shares.2": "Выкл.",
-  "panel.help.alias_share": "Экономит видеопамять; ночью могут оставаться оранжевые точки. Не нужна при 10 ГБ и более: оставьте «Авто».",
+  "panel.help.alias_share": "Экономит видеопамять; ночью могут оставаться оранжевые точки. Не нужна при 16 ГБ и более: оставьте «Авто».",
   "panel.texture_budget": "Бюджет текстур",
   "texture_budget.game": "Игра",
   "texture_budget.reduced": "Сниженный",
