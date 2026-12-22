@@ -349,7 +349,7 @@ quelques-unes, `default` étant la valeur propre du jeu) :
    sinon. Seules les performances sont mesurées : comparez les images avant de dire qu’un paramètre est un placebo.
 
 Un balayage est refusé (code 6) quand le paramètre ne peut pas s’appliquer sous la référence (par exemple `upscaler_mode` sans
-DLSS ni FSR : donnez un `--profile` qui en a un), ou quand il est imposé par une variable d’environnement. Chaque partie se charge en environ une minute
+DLSS, FSR ni XeSS : donnez un `--profile` qui en a un), ou quand il est imposé par une variable d’environnement. Chaque partie se charge en environ une minute
 et demie : un balayage de trois valeurs (cinq parties) prend environ vingt minutes.
 
 Résultat : `schema`, `command`, `mode` (`"sweep"`), `game`, `console`, `profile`, `setting`, `folder`, `zones`, `status`
@@ -367,8 +367,8 @@ a `step`, `steps`, `reference`, `value` et les champs du passage d’un résulta
   (`{"upscaler":["dlss","fsr"]}`, ou `{"factors":{...},"set":{...}}`). Les clés sont celles du catalogue (les noms propres de
   graphics.json sont pris aussi : `dlss_mode`, `sharpen`) ; aucune variable du moteur n’est jamais prise (`forbidden_variable`).
 - **Les contraintes** sont des données (`settings --json`, `schema --json`, « requires ») : `upscaler_mode` et
-  `upscaler_sharpening` demandent DLSS ou FSR ; `render_scale` demande le mode d’upscaler personnalisé ; `frame_generator` demande la
-  génération d’images ; `reflex=off` est impossible avec la génération d’images ; `taa=0` est maintenu à 1 sous DLSS ou FSR. Une combinaison
+  `upscaler_sharpening` demandent DLSS, FSR ou XeSS (le choix automatique compte) ; `render_scale` demande le mode d’upscaler personnalisé ; `frame_generator` demande la
+  génération d’images ; `reflex=off` est impossible avec la génération d’images ; `taa=0` est maintenu à 1 sous DLSS, FSR ou XeSS. Une combinaison
   qui en rompt une, ou que ce PC ne propose pas, est ignorée avec sa raison.
 - `--strategy oat` (le défaut) change un seul paramètre à la fois à partir de la base ; `grid` joue toutes les combinaisons
   (dans une limite).

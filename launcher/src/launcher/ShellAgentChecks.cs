@@ -218,7 +218,7 @@ internal sealed partial class Shell {
         reference["upscaler"] = "off";
         spec = CliMatrix.Parse("upscaler_mode=quality,performance;taa=0,2;reflex=on,boost",null,out error,out reason);
         var plan = CliMatrix.Make(spec,reference,"oat","interleaved",null,1,true,(k,v) => k == "reflex" && v == "boost" ? "a lock for the test" : null);
-        need(plan.Skipped.Any(x => x.Key.ContainsKey("upscaler_mode") && x.Value.Contains("DLSS or FSR")) && plan.Skipped.Any(x => x.Value.Contains("a lock for the test")),"skipped with their reasons");
+        need(plan.Skipped.Any(x => x.Key.ContainsKey("upscaler_mode") && x.Value.Contains("DLSS, FSR or XeSS")) && plan.Skipped.Any(x => x.Value.Contains("a lock for the test")),"skipped with their reasons");
         need(plan.Games[0].Role == "throwaway" && plan.Games[1].Role == "reference" && plan.Games.Last().Role == "reference","the throwaway first, a reference first and last");
         spec = CliMatrix.Parse("taa=0,2;motion_blur=on;gamma=0,5,10,20",null,out error,out reason);
         plan = CliMatrix.Make(spec,reference,"oat","interleaved",null,1,false,null);
