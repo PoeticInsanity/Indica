@@ -1,5 +1,5 @@
 use super::fg_reason::fg_route_shown;
-use super::tr;
+use super::{number, tr};
 use coroq_game::settings::Target;
 use coroq_gpu::{
     memory::card_budget,
@@ -213,10 +213,11 @@ pub(super) fn limit_name(mib: u64) -> String {
 }
 
 pub(super) fn size(mib: u64) -> String {
-    if mib.is_multiple_of(1024) {
-        format!("{} {}", mib / 1024, tr("panel.binary_unit"))
-    } else {
+    if mib < 1024 {
         format!("{mib} {}", tr("panel.mib"))
+    } else {
+        let tenths = (mib as f64 / 102.4).round() / 10.;
+        format!("{} {}", number(&tenths.to_string()), tr("panel.binary_unit"))
     }
 }
 

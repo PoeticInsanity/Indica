@@ -234,7 +234,7 @@ This fold is tagged **For support**: leave it alone unless support asks.
 
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
-| **VRAM limit** | The game sees a card of this size. Its budget can be lower still. | Auto, or 4 GiB up to the size of your card | Auto | next launch |
+| **VRAM limit** | The game sees a card of this size. Its budget can be lower still. | Auto, or 4 GB up to the size of your card | Auto | next launch |
 | **Shared surface memory** | Saves video memory by letting render surfaces share it; can leave [orange dots at night](troubleshooting.md#orange-dots-at-night). Not needed with 10 GB or more. | Off, On, Auto | Auto | next launch |
 | **Texture budget** | Reduced: a third of the video memory for textures, which lose detail. | Game, Reduced, Auto | Game | next launch |
 | **Texture level bias** | Below 0: sharper. Try -0.5 or -1 with upscaling; lower may shimmer. Above 0: blurrier. | -2, -1, -0.5, 0, 0.5, 1 | the game's | at once |
