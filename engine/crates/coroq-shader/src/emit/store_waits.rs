@@ -10,7 +10,7 @@ use crate::ir::{Inst, Program};
 use crate::structure::Structured;
 
 const VIEWS: u32 = 2;
-const GROUP_MEETS: u32 = 1 | VIEWS | 8;
+pub(super) const GROUP_MEETS: u32 = 1 | VIEWS | 8;
 
 fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();

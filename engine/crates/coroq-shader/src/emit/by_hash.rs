@@ -583,6 +583,19 @@ fn lds_fence_of(h: u64) -> bool {
     LAMP_SHADOWS.contains(&h) && lamp_shadow_fence_on()
 }
 
+type Offsets = &'static [usize];
+
+const HALVES_MEET: [(u64, Offsets); 2] = [(0x038b_dace_6570_bb21, &[0x20d4]), (0x508b_d37c_5156_bbe2, &[0x20d4])];
+
+fn halves_meet_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| switch_from(std::env::var("COROQ_HALVES_MEET").ok().as_deref()))
+}
+
+fn halves_meet_of(h: u64) -> Offsets {
+    HALVES_MEET.iter().find(|e| e.0 == h && super::host_uses_wave32() && halves_meet_on()).map_or(&[], |e| e.1)
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(super) struct Lowering {
     pub alike: bool,
@@ -603,6 +616,7 @@ pub(super) struct Lowering {
     pub submerged_volume_columns: bool,
     pub cull_floor: bool,
     pub lds_fence: bool,
+    pub halves_meet: Offsets,
 }
 
 pub(super) fn classifier_uint() -> bool {
@@ -652,6 +666,7 @@ fn lowering_of(h: u64) -> Lowering {
         submerged_volume_columns: submerged_volume_columns_of(h),
         cull_floor: cull_floor_of(h),
         lds_fence: lds_fence_of(h),
+        halves_meet: halves_meet_of(h),
     }
 }
 
@@ -676,6 +691,7 @@ thread_local! {
             submerged_volume_columns: false,
             cull_floor: false,
             lds_fence: false,
+            halves_meet: &[],
         }) };
 }
 
@@ -863,6 +879,7 @@ pub fn rules_for(container: &[u8]) -> [u8; 32] {
         submerged_volume_columns: false,
         cull_floor: false,
         lds_fence: false,
+        halves_meet: &[],
         ..l
     }) != Lowering::default()
     {
@@ -885,6 +902,7 @@ pub fn rules_for(container: &[u8]) -> [u8; 32] {
             submerged_volume_columns: _,
             cull_floor: _,
             lds_fence: _,
+            halves_meet: _,
         } = l;
         f.u64(4);
         for on in [alike, halves, batch, counted, chosen_samplers] {
@@ -952,6 +970,11 @@ pub fn rules_for(container: &[u8]) -> [u8; 32] {
     }
     if l.lds_fence {
         f.u64(20);
+        any = true;
+    }
+    for &at in l.halves_meet {
+        f.u64(22);
+        f.usize(at);
         any = true;
     }
     if idle_lds_reads_of(h) {
@@ -1060,6 +1083,21 @@ mod tests {
             assert_eq!(lowering_of(h), Lowering { lds_fence: super::lamp_shadow_fence_on(), ..Lowering::default() }, "{h:016x}");
             assert!(!lowering_of(h ^ 1).lds_fence, "{:016x}", h ^ 1);
         }
+    }
+
+    #[test]
+    fn the_two_halves_of_a_group_meet_in_the_listed_programs_alone_and_only_where_there_are_two() {
+        use super::super::lower::TEST_HOST_WAVE;
+        let was = TEST_HOST_WAVE.get();
+        for (h, at) in super::HALVES_MEET {
+            TEST_HOST_WAVE.set(Some(32));
+            let wanted = if super::halves_meet_on() { at } else { &[] };
+            assert_eq!(lowering_of(h), Lowering { halves_meet: wanted, ..Lowering::default() }, "{h:016x}");
+            assert!(lowering_of(h ^ 1).halves_meet.is_empty(), "{:016x}", h ^ 1);
+            TEST_HOST_WAVE.set(Some(64));
+            assert_eq!(lowering_of(h), Lowering::default(), "{h:016x}");
+        }
+        TEST_HOST_WAVE.set(was);
     }
 
     #[test]
@@ -1316,6 +1354,7 @@ mod tests {
             "COROQ_EVEN_WAITS",
             "COROQ_GI_LOW_HISTORY",
             "COROQ_HAIR_SHADOWS_WIDE",
+            "COROQ_HALVES_MEET",
             "COROQ_LAMP_SHADOW_FENCE",
             "COROQ_LIGHT_WORDS_SHARED",
             "COROQ_LOCAL_WAVE_BODY",

@@ -502,6 +502,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   left out. One of them adds up how much detail the water needs, in five steps that each read what the step before has
   written, and six count the batches of the scenery far away. A card that reads too early there would count wrong. No
   wrong picture was ever seen. The wait is now kept on every card (`COROQ_STORE_WAITS=0`).
+- **Picture:** Two programs sort the scenery very far away by level of detail, and mark the end of each list. On NVIDIA
+  and Intel cards the group that does it runs in two halves with nothing between them there. When the first half is
+  ahead, the second reads a count already replaced by a smaller one, and puts its marks on objects instead of after
+  them: up to 16 objects of a level are missing for one picture. No wrong picture was ever seen. The two halves now wait
+  for each other (`COROQ_HALVES_MEET=0`).
 
 ## [1.4.2] - 2026-12-23
 

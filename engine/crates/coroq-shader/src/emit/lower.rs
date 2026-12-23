@@ -1473,6 +1473,7 @@ struct Lower<'a> {
     flat: Option<V>,
     no_barrier: HashSet<usize>,
     store_waits: HashMap<(usize, usize), u32>,
+    halves_meet: &'static [usize],
     split_lds: bool,
     lds_meet: Option<(Vec<bool>, Vec<Meetings>)>,
     lds_left: LdsLeft,
@@ -4657,6 +4658,7 @@ impl<'a> Lower<'a> {
             flat: None,
             no_barrier,
             store_waits: if x.native.stage == HwStage::Cs { store_waits::kept(p, x.st) } else { HashMap::new() },
+            halves_meet: if LANE_PAIRS.get() { &[] } else { super::by_hash::current_lowering().halves_meet },
             half_outputs: half_outputs(&x.native.io, &x.outputs),
             mask_data: match x.native.stage {
                 HwStage::Cs => MaskData::Console,
@@ -5558,6 +5560,7 @@ impl<'a> Lower<'a> {
             let mut i = 0;
             self.mode16 = self.round16[b];
             while i < p.blocks[b].insts.len() {
+                self.halves_meet(&p.blocks[b].insts[i]);
                 self.store_wait(b, i);
                 if LANE_PAIRS.get() && group_memory(&p.blocks[b].insts[i]) {
                     let mode = if pairs_wait(self.s.threads) { MEETING_MODE } else { 8 };
@@ -7646,6 +7649,16 @@ impl<'a> Lower<'a> {
             }
         };
         if float { self.as_int(r) } else { r }
+    }
+
+    fn halves_meet(&mut self, inst: &Inst) {
+        if !self.halves_meet.contains(&inst.machine.offset) {
+            return;
+        }
+        super::fired("HALVES-MEET");
+        self.close_span();
+        let (mode, void) = (self.s.m.i32(store_waits::GROUP_MEETS), self.s.t.void);
+        self.s.op(self.cur, "barrier", Attr::NoDuplicate, void, 80, &[mode]);
     }
 
     fn store_wait(&mut self, b: usize, i: usize) {
