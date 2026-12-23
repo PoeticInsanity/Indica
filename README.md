@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <a href="https://coroq.app">coroq.app</a> ·
+  <a href="https://github.com/EternalEXE/coroq/releases/latest">Download</a> ·
   <a href="launcher/docs/overview.md">Documentation</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
   <a href="https://fluxer.gg/ofsm2vQL">Community</a>
@@ -27,8 +27,9 @@
 > Coroq never supplies, downloads or changes game files.
 
 **On this page:** [About](#about) · [Highlights](#highlights) · [Requirements](#requirements) · [Install](#install) ·
-[Build from source](#build-from-source) · [Repository layout](#repository-layout) · [Documentation](#documentation) ·
-[Contributing](#contributing) · [Security](#security) · [License](#license) · [Community](#community)
+[Updates](#updates) · [Build from source](#build-from-source) · [Repository layout](#repository-layout) ·
+[Documentation](#documentation) · [Contributing](#contributing) · [Security](#security) · [License](#license) ·
+[Help and community](#help-and-community)
 
 ## About
 
@@ -54,9 +55,9 @@ work, always with the player's consent.
 
 | Area | What it does |
 | --- | --- |
-| **Engine** | Runs the game's own x86-64 code natively and implements the console's system libraries on Windows. A Direct3D 12 graphics layer, a shader translator from the console's GFX10 code to DXIL, and crash-safe, content-addressed pipeline caches. Ray tracing, DLSS, FSR and XeSS upscaling, frame generation, NVIDIA Reflex and HDR. Series X and Series S console modes. |
+| **Engine** | Runs the game's own x86-64 code natively and implements the console's system libraries on Windows. A Direct3D 12 graphics layer, a shader translator from the console's GFX10 code to DXIL, and crash-safe, content-addressed pipeline caches. Ray tracing, DLSS, FSR and XeSS upscaling, frame generation, NVIDIA Reflex and HDR. DLSS 5 is experimental and off by default; it is unofficial on the GeForce RTX 40 series, where it is confirmed on an RTX 4090. Series X and Series S console modes. |
 | **Launcher** | A library, then a page per game: its settings, its performance, its saves and its mods. Shaders prepared before play, PC checks (Resizable BAR, memory speed, graphics timeout, storage, conflicting software) and a preset chosen for the graphics card, with its reasons. Saves copied before and after each session. In nine languages. |
-| **In game** | **F10** opens the menu: a preset for the whole picture, then graphics, display, controls, sound and the panel, from the keyboard, the mouse or a controller. **F9** shows the frame rate in large figures, the time of the last frames, what holds the frame rate back and the video memory; pressed again, it shows the details. **F12** takes screenshots. |
+| **In game** | **F10** opens the menu: quick settings first, then graphics, display, controls, sound, the overlay and the system, from the keyboard, the mouse or a controller. **F9** shows the FPS in large figures, the time of the last frames, what limits the FPS and the VRAM; pressed again, it shows the details. **F12** takes screenshots. |
 | **Command line and MCP** | `coroq-cli` runs the launcher's work without its window, with text, JSON, table or CSV output and documented exit codes. `coroq-cli mcp` is a local MCP server on standard input and output: it opens no network listener, and every change asks the player first and keeps a backup. |
 | **Benchmark** | A scripted camera flies the same six zones at noon and at 22:00 on every PC. Three measures (your settings, a fixed graphics card measure, a fixed processor measure), repeated runs, comparisons and setting sweeps. Results stay on your PC. |
 | **Diagnostics** | Every error starts with a code and says how to repair it (`coroq-cli explain <code>`). The crash card names the module at fault, and a diagnostics report is a ZIP that stays on your PC until you share it. |
@@ -74,8 +75,12 @@ work, always with the player's consent.
   <img src="docs/assets/screens/f9.png" width="326" alt="The performance panel, simple view">
 </p>
 
-The full list of changes in this release is in the [changelog](CHANGELOG.md) and the
-[release notes](launcher/RELEASE_NOTES.md).
+<p align="center">
+  <sub>The games and figures in these pictures are samples.</sub>
+</p>
+
+What each version changes is in the [release notes](launcher/RELEASE_NOTES.md), with the measured figures and the
+hardware they come from. The [changelog](CHANGELOG.md) adds the technical detail.
 
 ## Requirements
 
@@ -85,31 +90,55 @@ The full list of changes in this release is in the [changelog](CHANGELOG.md) and
 | **Windows** | Windows 10 21H2 (build 19044) or later, 64-bit. Windows 11 is recommended. |
 | **Processor** | x86-64 with AVX2 (x86-64-v3). 6 cores or more are recommended. |
 | **Memory** | 16 GB of RAM is recommended. A game asks for about 34 GB, RAM and paging file together: leave the paging file managed by Windows. |
-| **Graphics card** | Direct3D 12 with Shader Model 6.6 and mesh shaders: NVIDIA GeForce RTX 20 series, AMD Radeon RX 6000 series, Intel Arc, or newer. 8 GB of video memory or more is recommended. |
+| **Graphics card** | Direct3D 12 with Shader Model 6.6 and mesh shaders: NVIDIA GeForce RTX 20 series, AMD Radeon RX 6000 series, Intel Arc, or newer. 8 GB of VRAM or more is recommended. |
 
 The launcher checks all of this on its first start, then in **Settings › This PC**, and says what is missing.
 
+Coroq is developed on GeForce RTX cards. Its maintainers have not played on a real AMD Radeon or Intel Arc card yet: if
+you have one, [tell us how it runs](#help-and-community).
+
 ## Install
 
-Coroq is portable: it runs from any folder and needs no installation.
+1. Download [**`CoroqSetup.exe`**](https://github.com/EternalEXE/coroq/releases/latest/download/CoroqSetup.exe),
+   the installer of the [latest version](https://github.com/EternalEXE/coroq/releases/latest).
+2. Run it. Coroq's programs are not code-signed, so Windows SmartScreen may ask for confirmation: **More info › Run
+   anyway**.
+3. In the launcher, add the folder of your game, apply the recommended settings and press **Play**.
 
-1. Download [`Coroq-windows-x64.zip`](https://github.com/EternalEXE/coroq/releases/latest/download/Coroq-windows-x64.zip),
-   the latest release. The **Releases** page has the installer and earlier versions.
-2. Extract the whole archive into a folder of its own, for example `D:\Games\Coroq`. Keep the folder complete: the
-   engine lives in `native\`, next to `Coroq.exe`.
-3. Start `Coroq.exe`. The programs are not code-signed, so Windows SmartScreen may ask for confirmation
-   (**More info › Run anyway**).
-4. Add the folder of your game, apply the recommended settings and press **Play**.
+**Without an installer:** the same version is in
+[`Coroq-windows-x64.zip`](https://github.com/EternalEXE/coroq/releases/latest/download/Coroq-windows-x64.zip).
+Extract the whole archive into a folder of its own, for example `D:\Games\Coroq`, and start `Coroq.exe`. Keep the folder
+complete: the engine is in `native\`, next to `Coroq.exe`.
 
-Coroq keeps its settings, logs and reports in `%APPDATA%\Coroq`.
+Coroq keeps its settings, logs and reports in `%APPDATA%\Coroq`, and its saves, shader caches and mods in
+`%LOCALAPPDATA%\Coroq`.
+
+## Updates
+
+Coroq updates itself. The launcher downloads a new version, usually only the files that changed, checks it against its
+published SHA-256 and installs it when you restart the launcher. In **Settings › Updates**, **New versions** can also be
+set to **Only tell me** or **Do not check**, and **Go back** returns to the version before, with nothing to download.
+Your saves, settings and prepared shaders stay.
 
 ## Build from source
+
+The source is on the `main` branch. These commands download about 50 MB and leave out `bin/`, a prebuilt package that a
+build does not need:
+
+```bash
+git clone --single-branch --branch main --filter=blob:none --sparse https://github.com/EternalEXE/coroq.git
+cd coroq
+git sparse-checkout set .github benchmarks docs engine launcher
+```
+
+To have everything, `bin/` and its history included, more than 800 MB:
 
 ```bash
 git clone --single-branch --branch main https://github.com/EternalEXE/coroq.git
 ```
 
-The `downloads` branch holds the archives of the releases, which weigh more than everything else: this leaves it out.
+The files of each version are attached to its [release](https://github.com/EternalEXE/coroq/releases). One of them, `nvngx_dlssnr.dll` (DLSS 5), is larger than
+GitHub accepts in a repository: take it there and put it in `bin/native/streamline/`.
 
 ### Tools
 
@@ -183,8 +212,8 @@ it with `--help` for its options.
 | [`launcher/docs/`](launcher/docs) | The user documentation, in English and French. |
 | [`launcher/research/`](launcher/research) | Python reference models of the game's startup path. |
 | [`bin/`](bin) | A prebuilt portable package and the third-party runtime files it ships. |
-| [`benchmarks/`](benchmarks) | Anonymised benchmark results shared by testers, one JSON file per release, and their schema. |
-| [`docs/assets/brand/`](docs/assets/brand) | The logo, marks and badges used by this page. |
+| [`benchmarks/`](benchmarks) | Anonymized benchmark results shared by testers, one JSON file per release, and their schema. |
+| [`docs/`](docs) | How releases and updates work, and the images of this page. |
 | [`.github/`](.github) | Issue forms and the pull request template. |
 
 ## Documentation
@@ -198,19 +227,20 @@ it with `--help` for its options.
 | Automation | [coroq-cli](launcher/docs/cli.md) · [MCP server](launcher/docs/mcp.md) |
 | Help | [Troubleshooting](launcher/docs/troubleshooting.md) · [Logs and crash reports](launcher/docs/crash-reports.md) |
 | Engine | [Asset policy](engine/docs/asset-policy.md) · [Profile-guided build](engine/pgo/README.md) |
+| Project | [Contributing](CONTRIBUTING.md) · [Governance](GOVERNANCE.md) · [Releases and updates](docs/releases.md) |
 
 Every page of `launcher/docs/` also exists in French (`*.fr.md`). The documentation ships with the package, in `docs\`.
 
 ## Contributing
 
-Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow, the commit and code rules, the
-checks to run and the release process, and [GOVERNANCE.md](GOVERNANCE.md) for how decisions are made. Everyone taking
-part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+Contributions are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) takes you from a fork to a pull request against `main` in
+six steps; a maintainer then takes the accepted change into the next version. [GOVERNANCE.md](GOVERNANCE.md) says how
+decisions are made. Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Security
 
-Do not report vulnerabilities in public issues. [SECURITY.md](SECURITY.md) explains how to report one privately, the
-supported versions and the response targets.
+Do not report a vulnerability in a public issue. [SECURITY.md](SECURITY.md) explains how to report one in private, and
+which versions get fixes.
 
 ## License
 
@@ -229,8 +259,9 @@ Coroq is free software, licensed under the **GNU General Public License v3.0 or 
 section 7(e), in `NOTICE`). Xbox and Xbox Series are trademarks of the Microsoft group of companies; other names are
 trademarks of their owners. Coroq is an independent project, not affiliated with or endorsed by them.
 
-## Community
+## Help and community
 
+- **A question, or your setup to discuss:** [the Coroq Fluxer server](https://fluxer.gg/ofsm2vQL), with other players.
+- **A bug or an idea:** look at [Troubleshooting](launcher/docs/troubleshooting.md) first, then
+  [fill in a form](https://github.com/EternalEXE/coroq/issues/new/choose). You need a GitHub account.
 - **Website:** [coroq.app](https://coroq.app)
-- **Fluxer:** [the Coroq server](https://fluxer.gg/ofsm2vQL), for help, setups and discussion with other players.
-- **Issues:** bug reports and feature requests go to this repository's issue tracker, through its forms.
