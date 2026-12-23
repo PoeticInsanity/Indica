@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::collections::BTreeMap;
+use std::ops::Range;
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::atomic::{AtomicU64, AtomicUsize};
 use std::sync::{Mutex, MutexGuard, OnceLock};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 pub const PAGE: usize = 4096;
 const CAP_LEAST: usize = 64 << 20;
@@ -13,6 +14,9 @@ const CAP_MOST: usize = 1 << 30;
 const QUOTA_STEP: usize = 64 << 20;
 const SAMPLES_MOST: usize = 16_384;
 const SLEEP_LOST_MS: f64 = 4.0;
+const LOOK_EVERY: Duration = Duration::from_millis(500);
+const LOOK_LEAST_OFTEN: Duration = Duration::from_secs(8);
+const LOOK_PAGES: usize = 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -30,6 +34,19 @@ pub fn on() -> bool {
             cap_mb = cap() >> 20,
             "audio memory: the title's sound kept in the working set, the APU heap, the Opus blocks and the DSP base \
              (COROQ_AUDIO_RESIDENT)"
+        );
+        on
+    })
+}
+
+pub fn used_only() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = switch_on(std::env::var("COROQ_AUDIO_RESIDENT_USED").ok().as_deref());
+        tracing::info!(
+            on,
+            "audio memory: a page is kept once the title has used it, by a thread of ours, not a whole block while the \
+             title waits for it (COROQ_AUDIO_RESIDENT_USED)"
         );
         on
     })
@@ -61,16 +78,86 @@ pub fn sample_pages(ranges: &[(usize, usize)], most: usize) -> Vec<usize> {
     out
 }
 
+struct Pages {
+    start: usize,
+    count: usize,
+    held: Vec<u64>,
+}
+
+impl Pages {
+    fn new(start: usize, bytes: usize) -> Self {
+        let count = bytes / PAGE;
+        Self {
+            start,
+            count,
+            held: vec![0; count.div_ceil(64)],
+        }
+    }
+
+    fn at(&self, page: usize) -> usize {
+        self.start + page * PAGE
+    }
+
+    fn holds(&self, page: usize) -> bool {
+        self.held[page / 64] >> (page % 64) & 1 == 1
+    }
+
+    fn hold(&mut self, run: Range<usize>) {
+        for page in run {
+            self.held[page / 64] |= 1 << (page % 64);
+        }
+    }
+}
+
+fn runs(pages: impl Iterator<Item = usize>) -> Vec<Range<usize>> {
+    let mut out: Vec<Range<usize>> = Vec::new();
+    for page in pages {
+        match out.last_mut() {
+            Some(run) if run.end == page => run.end += 1,
+            _ => out.push(page..page + 1),
+        }
+    }
+    out
+}
+
+enum Locked {
+    No,
+    Whole(usize, usize),
+    Used(Pages),
+}
+
 struct Entry {
     len: usize,
     kind: Kind,
-    locked: Option<(usize, usize)>,
+    locked: Locked,
 }
 
 struct Registry {
     blocks: BTreeMap<usize, Entry>,
     locked: usize,
     quota_added: usize,
+}
+
+impl Registry {
+    fn promise(&mut self, bytes: usize) -> Option<usize> {
+        if self.locked + bytes > cap() {
+            if REFUSED.fetch_add(1, Relaxed) == 0 {
+                tracing::info!(
+                    cap_mb = cap() >> 20,
+                    "audio memory: the cap is reached; what comes later is not locked"
+                );
+            }
+            return None;
+        }
+        self.locked += bytes;
+        let need = self.locked + QUOTA_STEP / 4;
+        let raise = match need.saturating_sub(self.quota_added) {
+            0 => 0,
+            more => more.max(QUOTA_STEP),
+        };
+        self.quota_added += raise;
+        Some(raise)
+    }
 }
 
 static REGISTRY: Mutex<Registry> = Mutex::new(Registry {
@@ -109,42 +196,39 @@ pub fn track(at: *const u8, len: usize, kind: Kind) {
     } else {
         None
     };
-    let mut raise = 0;
+    let used = pages.is_some() && used_only();
     let promised = {
         let mut r = registry();
-        r.blocks.insert(
-            at,
-            Entry {
-                len,
-                kind,
-                locked: None,
-            },
-        );
-        match pages {
-            Some((_, bytes)) if r.locked + bytes <= cap() => {
-                r.locked += bytes;
-                let need = r.locked + QUOTA_STEP / 4;
-                if need > r.quota_added {
-                    raise = (need - r.quota_added).max(QUOTA_STEP);
-                    r.quota_added += raise;
-                }
-                pages
-            }
-            Some(_) => {
-                if REFUSED.fetch_add(1, Relaxed) == 0 {
-                    tracing::info!(
-                        cap_mb = cap() >> 20,
-                        "audio memory: the cap is reached; later blocks are not locked"
-                    );
-                }
-                None
-            }
-            None => None,
-        }
+        let locked = match pages {
+            Some((start, bytes)) if used => Locked::Used(Pages::new(start, bytes)),
+            _ => Locked::No,
+        };
+        r.blocks.insert(at, Entry { len, kind, locked });
+        pages
+            .filter(|_| !used)
+            .and_then(|(start, bytes)| Some((start, bytes, r.promise(bytes)?)))
     };
-    let Some((start, bytes)) = promised else {
+    if used {
+        watch();
+    }
+    let Some((start, bytes, raise)) = promised else {
         return;
     };
+    let locked = lock_timed(start, bytes, raise);
+    let mut r = registry();
+    match r.blocks.get_mut(&at) {
+        Some(e) if locked => e.locked = Locked::Whole(start, bytes),
+        _ => {
+            r.locked -= bytes;
+            if locked {
+                drop(r);
+                host::unlock(start, bytes);
+            }
+        }
+    }
+}
+
+fn lock_timed(start: usize, bytes: usize, raise: usize) -> bool {
     let begun = Instant::now();
     if raise > 0 {
         host::raise_minimum(raise);
@@ -153,35 +237,106 @@ pub fn track(at: *const u8, len: usize, kind: Kind) {
     let nanos = begun.elapsed().as_nanos() as u64;
     LOCK_NANOS.fetch_add(nanos, Relaxed);
     LOCK_WORST_NANOS.fetch_max(nanos, Relaxed);
-    let mut r = registry();
-    match r.blocks.get_mut(&at) {
-        Some(e) if locked => e.locked = Some((start, bytes)),
-        _ => {
-            r.locked -= bytes;
-            if locked {
-                drop(r);
-                host::unlock(start, bytes);
-            } else if REFUSED.fetch_add(1, Relaxed) == 0 {
-                tracing::warn!(
-                    bytes,
-                    "audio memory: Windows refused to keep a block in the working set"
-                );
-            }
-        }
+    if !locked && REFUSED.fetch_add(1, Relaxed) == 0 {
+        tracing::warn!(
+            bytes,
+            "audio memory: Windows refused to keep a block in the working set"
+        );
     }
+    locked
 }
 
 pub fn untrack(at: *const u8) {
-    let entry = registry().blocks.remove(&(at as usize));
-    let Some(Entry {
-        locked: Some((start, bytes)),
-        ..
-    }) = entry
-    else {
+    let Some(entry) = registry().blocks.remove(&(at as usize)) else {
         return;
     };
-    host::unlock(start, bytes);
-    registry().locked -= bytes;
+    let ranges = match entry.locked {
+        Locked::No => return,
+        Locked::Whole(start, bytes) => vec![(start, bytes)],
+        Locked::Used(pages) => runs((0..pages.count).filter(|&i| pages.holds(i)))
+            .into_iter()
+            .map(|run| (pages.at(run.start), run.len() * PAGE))
+            .collect(),
+    };
+    for &(start, bytes) in &ranges {
+        host::unlock(start, bytes);
+    }
+    registry().locked -= ranges.iter().map(|&(_, bytes)| bytes).sum::<usize>();
+}
+
+fn watch() {
+    static STARTED: OnceLock<()> = OnceLock::new();
+    STARTED.get_or_init(|| {
+        let spawned = std::thread::Builder::new()
+            .name("coroq audio memory".into())
+            .spawn(|| {
+                let mut pause = LOOK_EVERY;
+                loop {
+                    std::thread::sleep(pause);
+                    pause = next_pause(pause, look());
+                }
+            });
+        if let Err(e) = spawned {
+            tracing::warn!("audio memory: nothing is kept in the working set in this run ({e})");
+        }
+    });
+}
+
+fn next_pause(pause: Duration, found: usize) -> Duration {
+    if found > 0 {
+        LOOK_EVERY
+    } else {
+        (pause * 2).min(LOOK_LEAST_OFTEN)
+    }
+}
+
+fn look() -> usize {
+    let (mut next, mut found) = (Some((0, 0)), 0);
+    while let Some(from) = next {
+        next = look_from(from, &mut found);
+    }
+    found
+}
+
+fn look_from(from: (usize, usize), found: &mut usize) -> Option<(usize, usize)> {
+    let mut r = registry();
+    let (at, last, count, used) = r.blocks.range(from.0..).find_map(|(&at, e)| {
+        let Locked::Used(pages) = &e.locked else {
+            return None;
+        };
+        let first = if at == from.0 { from.1 } else { 0 };
+        let last = (first + LOOK_PAGES).min(pages.count);
+        let open: Vec<usize> = (first..last).filter(|&i| !pages.holds(i)).collect();
+        let there = host::present(&open.iter().map(|&i| pages.at(i)).collect::<Vec<_>>());
+        let used = runs(
+            open.into_iter()
+                .zip(there)
+                .filter_map(|(i, there)| there.then_some(i)),
+        );
+        Some((at, last, pages.count, used))
+    })?;
+    for run in used {
+        let bytes = run.len() * PAGE;
+        let raise = r.promise(bytes)?;
+        let Some(Entry {
+            locked: Locked::Used(pages),
+            ..
+        }) = r.blocks.get_mut(&at)
+        else {
+            break;
+        };
+        if !lock_timed(pages.at(run.start), bytes, raise) {
+            r.locked -= bytes;
+            return None;
+        }
+        *found += run.len();
+        pages.hold(run);
+    }
+    Some(if last < count {
+        (at, last)
+    } else {
+        (at + 1, 0)
+    })
 }
 
 fn snapshot() -> ([usize; 3], usize, [Vec<(usize, usize)>; 3]) {
@@ -263,10 +418,12 @@ pub fn words() -> String {
         mb(by_kind[Kind::Dsp as usize]),
         mb(locked),
         mb(cap()),
-        if on() {
-            "COROQ_AUDIO_RESIDENT on"
-        } else {
+        if !on() {
             "off"
+        } else if used_only() {
+            "COROQ_AUDIO_RESIDENT on, the pages used"
+        } else {
+            "COROQ_AUDIO_RESIDENT on, whole blocks"
         },
         REFUSED.load(Relaxed),
         LOCK_NANOS.swap(0, Relaxed) as f64 / 1e6,
@@ -332,7 +489,7 @@ mod host {
         unsafe { VirtualUnlock(at as *const _, len) };
     }
 
-    pub fn resident(pages: &[usize]) -> Option<(u64, u64)> {
+    pub fn flags(pages: &[usize]) -> Option<Vec<usize>> {
         if pages.is_empty() {
             return None;
         }
@@ -349,11 +506,25 @@ mod host {
         {
             return None;
         }
-        let valid = info
+        Some(
+            info.iter()
+                .map(|i| unsafe { i.VirtualAttributes.Flags })
+                .collect(),
+        )
+    }
+
+    pub fn present(pages: &[usize]) -> Vec<bool> {
+        flags(pages)
+            .unwrap_or_default()
             .iter()
-            .filter(|i| unsafe { i.VirtualAttributes.Flags } & 1 == 1)
-            .count();
-        Some((valid as u64, info.len() as u64))
+            .map(|flags| flags & 1 == 1)
+            .collect()
+    }
+
+    pub fn resident(pages: &[usize]) -> Option<(u64, u64)> {
+        let flags = flags(pages)?;
+        let valid = flags.iter().filter(|&flags| flags & 1 == 1).count();
+        Some((valid as u64, flags.len() as u64))
     }
 
     pub fn process_memory() -> Option<(usize, u64)> {
@@ -369,5 +540,88 @@ mod host {
         let at = std::time::Instant::now();
         unsafe { Sleep(1) };
         at.elapsed().as_secs_f64() * 1000.0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LOCKED: usize = 1 << 22;
+
+    #[test]
+    fn pages_side_by_side_are_kept_in_one_go() {
+        assert!(runs([].into_iter()).is_empty());
+        assert_eq!(
+            runs([3, 4, 5, 9, 11, 12].into_iter()),
+            [3..6, 9..10, 11..13]
+        );
+    }
+
+    #[test]
+    fn a_look_that_finds_nothing_makes_the_next_one_later_up_to_eight_seconds() {
+        let mut pause = LOOK_EVERY;
+        for expected in [1, 2, 4, 8, 8] {
+            pause = next_pause(pause, 0);
+            assert_eq!(pause, Duration::from_secs(expected));
+        }
+        assert_eq!(next_pause(pause, 1), LOOK_EVERY);
+    }
+
+    #[test]
+    fn only_what_the_title_used_of_its_sound_is_kept_in_memory() {
+        use windows_sys::Win32::System::Memory::{
+            MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, PAGE_READWRITE, VirtualAlloc, VirtualFree,
+        };
+        assert!(on() && used_only());
+        let bytes = 3 * LOOK_PAGES * PAGE / 2;
+        let block = unsafe {
+            VirtualAlloc(
+                std::ptr::null(),
+                bytes,
+                MEM_COMMIT | MEM_RESERVE,
+                PAGE_READWRITE,
+            )
+        }
+        .cast::<u8>();
+        assert!(!block.is_null());
+        let page = |i: usize| unsafe { block.add(i * PAGE) };
+        let flags = || {
+            host::flags(
+                &(0..bytes / PAGE)
+                    .map(|i| page(i) as usize)
+                    .collect::<Vec<_>>(),
+            )
+            .unwrap()
+        };
+        let locked = |flags: &[usize]| runs((0..flags.len()).filter(|&i| flags[i] & LOCKED != 0));
+        track(block, bytes, Kind::Heap);
+        look();
+        assert!(
+            flags().iter().all(|flags| flags & 1 == 0),
+            "a page nobody used was brought in"
+        );
+        for i in [3, 4, 5, LOOK_PAGES - 1, LOOK_PAGES, LOOK_PAGES + 400] {
+            unsafe { page(i).write_volatile(1) };
+        }
+        look();
+        let expected = [
+            3..6,
+            LOOK_PAGES - 1..LOOK_PAGES + 1,
+            LOOK_PAGES + 400..LOOK_PAGES + 401,
+        ];
+        let now = flags();
+        assert_eq!(locked(&now), expected);
+        assert_eq!(
+            now.iter().filter(|&flags| flags & 1 == 1).count(),
+            6,
+            "and nothing else is there"
+        );
+        unsafe { page(7).write_volatile(1) };
+        look();
+        assert_eq!(locked(&flags())[1], 7..8, "used later, kept later");
+        untrack(block);
+        assert!(locked(&flags()).is_empty());
+        unsafe { VirtualFree(block.cast(), 0, MEM_RELEASE) };
     }
 }
