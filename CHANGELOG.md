@@ -768,6 +768,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   symbolic link. It used to stop at a message about its settings folder. Updates now also install when such a link
   leads to the user folder or to Coroq's own folder. They used to be refused, and still are with
   `COROQ_FOLDER_REFUSAL_FIX=0`.
+- **Game (controls):** Pressing Shift five times in a row, as you do to sprint, no longer opens Windows' Sticky Keys
+  window over the game. The same goes for holding down the right Shift key (Filter Keys) or Num Lock (Toggle Keys).
+  Coroq turns these three shortcuts off while the game's window is in front, and back on when you leave it, even after
+  a crash. Your saved Windows settings never change, and a feature you already use stays on
+  (`COROQ_STICKY_KEYS_GUARD=0`: as before).
 - **Engine and performance:** At the end of a loading, while Coroq's loading screen waits for the world to be ready to
   show, its animation no longer jerks. It looks at one image in eight of the game behind it, and the engine then stood
   still until the card had finished everything: that image took 42 to 56 milliseconds instead of 24, for up to 12

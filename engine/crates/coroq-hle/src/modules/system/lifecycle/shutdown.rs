@@ -398,6 +398,7 @@ fn install_with(watcher: impl FnOnce() -> io::Result<Command>) -> io::Result<()>
 fn begin(why: Quit) {
     use coroq_gpu::diag::exit_origin::{self, Event};
 
+    coroq_base::shortcuts::window_in_front(false);
     write_profile();
     let save = !matches!(why, Quit::Prepare(_));
     let _ = EXIT.set((Instant::now(), why.code(), save));

@@ -15,6 +15,7 @@ pub mod overlays;
 pub mod policy;
 pub mod privacy;
 pub mod problem;
+pub mod shortcuts;
 pub mod store;
 
 pub use code_only::code_only;

@@ -305,6 +305,9 @@ extern "system" fn engine_window_proc(
     }
     if message == wm::WM_ACTIVATEAPP {
         awake::window_in_front(wparam != 0);
+        if !HIDDEN.load(Ordering::Relaxed) {
+            coroq_base::shortcuts::window_in_front(wparam != 0);
+        }
     }
     if let Some(result) = crate::modules::input::gameinput::mouse::window_message(hwnd, message, wparam, lparam) {
         return result;
@@ -414,6 +417,7 @@ pub fn wait_for_previous() {
 }
 
 fn end() {
+    coroq_base::shortcuts::window_in_front(false);
     crate::modules::storage::xgamesave::at_orderly_exit();
     coroq_gpu::pipeline::save_pipeline_cache();
     coroq_gpu::diag::frame_file::flush();

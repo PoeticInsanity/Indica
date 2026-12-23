@@ -546,6 +546,7 @@ fn start_watcher() -> std::io::Result<()> {
         .chain(wide(watcher.as_os_str()))
         .chain(format!("\" {pid} {:#x}", (&raw const STOP_WORD) as usize).encode_utf16())
         .chain(format!(" state={:#x}", coroq_base::last_state::address()).encode_utf16())
+        .chain(format!(" keys={:#x}", coroq_base::shortcuts::address()).encode_utf16())
         .chain(logs)
         .chain([0])
         .collect();

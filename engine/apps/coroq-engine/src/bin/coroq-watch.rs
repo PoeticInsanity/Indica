@@ -26,15 +26,16 @@ const JUST_BEFORE: u64 = 10 * 10_000_000;
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
     let pid = args.next().and_then(|a| a.parse::<u32>().ok());
-    let at = args.next().and_then(|a| usize::from_str_radix(a.trim_start_matches("0x"), 16).ok());
+    let at = args.next().and_then(|a| address(&a));
     let (Some(pid), Some(at)) = (pid, at) else {
         return ExitCode::from(2);
     };
-    let (mut logs, mut state) = (None, None);
+    let (mut logs, mut state, mut keys) = (None, None, None);
     for arg in args {
-        match arg.strip_prefix("state=") {
-            Some(a) => state = usize::from_str_radix(a.trim_start_matches("0x"), 16).ok(),
-            None => logs = Some(PathBuf::from(arg)),
+        match arg.split_once('=') {
+            Some(("state", at)) => state = address(at),
+            Some(("keys", at)) => keys = address(at),
+            _ => logs = Some(PathBuf::from(arg)),
         }
     }
     let run = unsafe {
@@ -44,7 +45,11 @@ fn main() -> ExitCode {
         return ExitCode::from(1);
     }
     let mut last = None;
-    let stopping = watch(run, at, state, &mut last);
+    let mut held = None;
+    let stopping = watch(run, at, state, &mut last, || held = keys.and_then(|keys| twice(run, keys)).or(held));
+    if let Some(held) = held {
+        coroq_base::shortcuts::put_back_from(&held);
+    }
     let mut code = 0u32;
     let ended = unsafe { GetExitCodeProcess(run, &mut code) } != 0;
     if let (Some(logs), true, false) = (logs, ended, stopping)
@@ -71,9 +76,14 @@ impl Last {
     }
 }
 
-fn watch(run: HANDLE, at: usize, state: Option<usize>, last: &mut Option<Last>) -> bool {
+fn address(text: &str) -> Option<usize> {
+    usize::from_str_radix(text.trim_start_matches("0x"), 16).ok()
+}
+
+fn watch(run: HANDLE, at: usize, state: Option<usize>, last: &mut Option<Last>, mut look: impl FnMut()) -> bool {
     let mut stopping = false;
     while unsafe { WaitForSingleObject(run, LOOK_MS) } == WAIT_TIMEOUT {
+        look();
         if let Some(state) = state
             && let Some(text) = last_state(run, state)
         {
@@ -93,12 +103,14 @@ fn watch(run: HANDLE, at: usize, state: Option<usize>, last: &mut Option<Last>) 
 }
 
 fn stop_word(run: HANDLE, at: usize) -> Option<u64> {
+    twice(run, at).map(u64::from_ne_bytes)
+}
+
+fn twice<const N: usize>(run: HANDLE, at: usize) -> Option<[u8; N]> {
     let read = || {
-        let mut word = 0u64;
-        let ok = unsafe {
-            ReadProcessMemory(run, at as *const c_void, (&raw mut word).cast(), size_of::<u64>(), null_mut())
-        } != 0;
-        ok.then_some(word)
+        let mut bytes = [0u8; N];
+        let ok = unsafe { ReadProcessMemory(run, at as *const c_void, bytes.as_mut_ptr().cast(), N, null_mut()) } != 0;
+        ok.then_some(bytes)
     };
     let first = read()?;
     (read()? == first).then_some(first)
@@ -224,6 +236,16 @@ mod tests {
         assert!(text.starts_with("cause: crash\n\nended: Windows stopped the game right after this report, "), "{text}");
         assert!(text.contains(" 0xC0000005, an access violation "), "{text}");
         std::fs::remove_dir_all(&logs).unwrap();
+    }
+
+    #[test]
+    fn the_memory_of_the_run_is_read_whole_or_not_at_all() {
+        let me = unsafe { windows_sys::Win32::System::Threading::GetCurrentProcess() };
+        let held: [u32; coroq_base::shortcuts::BYTES / 4] = std::array::from_fn(|i| i as u32);
+        let read: [u8; coroq_base::shortcuts::BYTES] = twice(me, (&raw const held) as usize).unwrap();
+        assert!(read.as_chunks::<4>().0.iter().map(|w| u32::from_ne_bytes(*w)).eq(held));
+        assert!(twice::<8>(me, 0).is_none() && stop_word(me, 0).is_none());
+        assert_eq!((address("0x1f"), address("C:")), (Some(31), None));
     }
 
     #[test]
