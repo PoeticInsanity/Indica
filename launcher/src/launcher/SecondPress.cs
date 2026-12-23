@@ -21,10 +21,13 @@ internal static class SecondPress {
 
     internal static void Watch(Window window) {
         window.PreviewMouseLeftButtonDown += (s,e) => {
-            if (Stray(e.OriginalSource as DependencyObject,e.Timestamp,window.PointToScreen(e.GetPosition(window)))) e.Handled = true;
+            var list = e.OriginalSource as ComboBox;
+            if (list != null && list.IsDropDownOpen) Forget();
+            else if (Stray(e.OriginalSource as DependencyObject,e.Timestamp,window.PointToScreen(e.GetPosition(window)))) e.Handled = true;
         };
         window.PreviewKeyDown += (s,e) => { if (e.Key == Key.Enter && Held(e) && !Writes(Keyboard.FocusedElement)) e.Handled = true; };
     }
+    internal static void Forget() { any = false; }
     static bool Stray(DependencyObject under,int time,Point at) {
         var taker = TakerOf(under);
         var now = taker == null ? null : taker.GetType();

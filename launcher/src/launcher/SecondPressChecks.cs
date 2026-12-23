@@ -8,6 +8,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 
 namespace Coroq {
 internal sealed partial class Shell {
@@ -21,6 +22,11 @@ internal sealed partial class Shell {
             var e = new MouseButtonEventArgs(Mouse.PrimaryDevice,time,MouseButton.Left) { RoutedEvent = Mouse.PreviewMouseDownEvent };
             on.RaiseEvent(e);
             return !e.Handled;
+        };
+        Func<UIElement,int,bool> pressed = (on,after) => {
+            if (!taken(on,after)) return false;
+            on.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice,time,MouseButton.Left) { RoutedEvent = Mouse.MouseDownEvent }); Settle();
+            return true;
         };
         const int Later = 5000, Soon = 120;
         Action<ButtonBase> click = b => { b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); Settle(); };
@@ -37,6 +43,12 @@ internal sealed partial class Shell {
             need(!taken(play,Soon),"nor does the third");
             need(taken(play,Later),"a press of its own on the game under way");
             shell.playGame = null; shell.playing = false; shell.SayPlay(); Settle();
+            need(taken(shell.stage,Later) && !taken(play,Soon),"the press that follows one on an empty place, such as Setup's opening picture");
+
+            bool shut = false;
+            var menu = shell.OpenMenu(play,true,new MenuEntry("play","One",delegate {})); menu.Closed = delegate { shut = true; }; Settle();
+            need(pressed((UIElement)VisualTreeHelper.GetParent(menu.Box),Later) && shut,"a press beside a menu closes it");
+            need(taken(play,Soon),"the press on Play after the one that closed a menu is lost");
 
             shell.Go("library"); Settle();
             var tile = FindTile(shell.stage);
@@ -73,6 +85,12 @@ internal sealed partial class Shell {
                 }
                 need(moved > 0 && step().At != from,id + ": its arrow, pressed fast " + moved + " times, moves it");
             }
+
+            var list = Below<ComboBox>(shell.stage).First(c => c.IsVisible && c.IsEnabled && c.Items.Count > 1);
+            list.IsDropDownOpen = true; Settle();
+            need(taken(list,Later),"a press beside an open list, which the list takes to close");
+            list.IsDropDownOpen = false; Settle();
+            need(taken(buttons(shell).First(),Soon),"the press on a button after the one that closed a list is lost");
 
             var plain = buttons(shell).First(b => b.Focusable && b.IsTabStop);
             var repeat = typeof(KeyEventArgs).GetMethod("SetRepeat",BindingFlags.Instance | BindingFlags.NonPublic);

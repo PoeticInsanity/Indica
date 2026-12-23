@@ -220,7 +220,7 @@ internal sealed partial class Shell {
             if (pop.Closed != null) pop.Closed();
         };
         resized = delegate { pop.Close(); };
-        layer.MouseDown += (s,e) => { if (!box.IsMouseOver) { e.Handled = true; Guard(pop.Close); } };
+        layer.MouseDown += (s,e) => { if (!box.IsMouseOver) { e.Handled = true; SecondPress.Forget(); Guard(pop.Close); } };
         host.Children.Add(layer);
         TopLayer.Close = pop.Close; TopLayer.First = () => typed ? null : box;
         Place(host,anchor,box,right);
