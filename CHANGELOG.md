@@ -423,6 +423,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   before the log opens, and that line was lost.
 - **In-game menu:** A click on the choice already in force changes nothing, as in the launcher. It dropped the Undo of the
   preset just picked.
+- **In-game menu:** Put back to its default on an Intel card, Ray tracing goes to Off, as in the launcher and at a first
+  start. F10 turned it on for the next launch.
 - **Launcher and in-game menu:** Console, on the System page, can be changed in F10. The row was always held in a game
   started by the launcher, and said Series X even in a game running as a Series S. A console chosen in the launcher
   during the game shows in F10 at once, and `coroq-cli settings get` gives the one the game will start on.

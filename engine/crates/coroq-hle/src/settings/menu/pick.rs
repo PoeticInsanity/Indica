@@ -20,6 +20,7 @@ use super::model::{self, Item, card, tell, timing};
 use super::placement::{self, DISPLAY, GRAPHICS};
 use super::refused;
 use coroq_gpu::overlay::{self, menu::Timing};
+use coroq_gpu::presentation::framegen::offer::Tier;
 use coroq_gpu::presentation::{
     display::{self, Aspect, Mode, Shape, WideUi},
     hdr,
@@ -546,6 +547,7 @@ fn default_of(s: &State, item: Item) -> Option<Change> {
         Item::Language => Some(Change::field("language", json!(lang::Choice::System.name()))),
         Item::Console => of(s, item, usize::from(editor::startup().series_s())),
         Item::Aspect => of(s, item, 0),
+        Item::RayTracing if card::tier() == Some(Tier::Intel) => of(s, item, 0),
         Item::Shape => {
             let editing = editor::shared();
             let word = |key: &str| editing.known()?.get(key)?.as_str();

@@ -273,6 +273,29 @@ fn a_click_on_the_choice_already_shown_changes_nothing() {
     child("the_choice_already_shown");
 }
 
+#[test]
+#[ignore = "alone in its process"]
+fn ray_tracing_put_back() {
+    if home().is_none() {
+        return;
+    }
+    let mut bench = Bench::new();
+    let with = |mode: &str| GAME.replace("\"version\":1", &format!("\"version\":1,\"ray_tracing_mode\":\"{mode}\""));
+    for (card, chosen, back) in [(Tier::Intel, "dxr", Some("off")), (Tier::Rtx50, "off", None), (Tier::Amd, "off", None)] {
+        model::card::shown_as(Some(card));
+        bench.start(&with(chosen), PANEL);
+        assert!(pick::reset(&mut bench.s, &[Item::RayTracing]), "{card:?}: {:?}", bench.s.menu.note);
+        assert_eq!(fields().get("ray_tracing_mode").and_then(Value::as_str), back, "{card:?}");
+        let on = usize::from(back.is_none());
+        assert_eq!(model::choices(&bench.s, Item::RayTracing).unwrap().now, Some(on), "{card:?}");
+    }
+}
+
+#[test]
+fn ray_tracing_goes_back_to_what_the_card_starts_with() {
+    child("ray_tracing_put_back");
+}
+
 fn asking(console: &str) -> String {
     GAME.replace("\"version\":1", &format!("\"version\":1,\"console_request\":\"{console}\""))
 }
