@@ -243,7 +243,7 @@ pub const PLAYER_OPTIONS: &[PlayerOption] = &[
         key: "scaling_mode",
         page: OptionPage::Picture,
         label: "Render scale (title's)",
-        about: "The title's own render size as a part of the output size; while DLSS or FSR upscales its size is used instead.",
+        about: "The title's own render size as a part of the output size; while DLSS, FSR or XeSS upscales its size is used instead.",
         target: Target::Field { at: 0x594, kind: Kind::I32 },
         choices: &[
             OptionValue { text: "1/1", value: 0.0 }, OptionValue { text: "1/2", value: 1.0 },

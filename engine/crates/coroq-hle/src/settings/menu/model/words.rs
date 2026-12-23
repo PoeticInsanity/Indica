@@ -368,6 +368,16 @@ mod tests {
     }
 
     #[test]
+    fn the_sharpening_names_each_upscaler_whose_picture_it_takes() {
+        for lang in Lang::ALL {
+            for key in ["menu.row.sharpening.help", "ui.help.sharpen"] {
+                let said = locale::get(lang, key).unwrap_or_default();
+                assert!(["DLSS", "FSR", "XeSS"].iter().all(|name| said.contains(name)), "{key} {lang:?}: {said}");
+            }
+        }
+    }
+
+    #[test]
     fn a_tag_takes_the_place_of_the_words_in_brackets() {
         assert_eq!(without_flag("Frame Warp (experimental)".into()), "Frame Warp");
         assert_eq!(without_flag("帧扭曲（实验性）".into()), "帧扭曲");

@@ -155,7 +155,7 @@ env = "COROQ_TRAFFIC_DENSITY"
 key = "scaling_mode"
 page = picture
 label = "Render scale (title's)"
-about = "The title's own render size as a part of the output size; while DLSS or FSR upscales its size is used instead."
+about = "The title's own render size as a part of the output size; while DLSS, FSR or XeSS upscales its size is used instead."
 target = [field, 0x594, i32]
 choices = [
     ["1/1", 0.0], ["1/2", 1.0], ["2/3", 2.0], ["3/4", 3.0], ["4/5", 4.0], ["5/6", 5.0],

@@ -38,6 +38,8 @@ internal sealed partial class Shell {
             var lacks = texts.Where(k => !menu.ContainsKey(k) || String.IsNullOrWhiteSpace(menu[k])).ToList();
             need(lacks.Count == 0,code + ": F10's texts (" + list(lacks) + ")");
             need(menu["menu.dlss_sharpener.nis"] == "NIS",code + ": NIS by its name");
+            foreach (string helped in new[]{"ui.help.sharpen","menu.row.sharpening.help"})
+                need(new[]{"DLSS","FSR","XeSS"}.All(menu[helped].Contains),code + ": " + helped + " names each upscaler whose picture is sharpened (" + menu[helped] + ")");
         }
 
         var cases = ((ArrayList)contract["cases"]).Cast<Dictionary<string,object>>()

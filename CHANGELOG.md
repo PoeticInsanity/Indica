@@ -206,6 +206,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   the card's own, AMD Anti-Lag 2 or Intel XeLL, and say whether it was on.
 - **Launcher:** On an Intel Arc where XeSS makes the frames, the low latency row said Off while the game had Intel XeLL
   on. It now says On, as F10 does.
+- **In-game menu and launcher:** The sharpening said that it needs DLSS or FSR, though it works with XeSS too, which an
+  Intel Arc takes by default. It now names the three.
 - **In-game menu and launcher:** On an Intel Arc, XeSS frame generation can be set to ×3 and ×4 before the first game that
   uses it. Until then only ×2 was offered, though Intel's runtime makes up to three frames for each one drawn.
 - **Launcher:** An integrated chip with less than 512 MB of its own was taken for a card whose memory is not known. The
