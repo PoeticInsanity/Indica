@@ -19,7 +19,13 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   in the engines for tests only (`COROQ_RT_UNHELD_BOTTOMS=0`: not counted).
 - **Diagnostics:** `COROQ_TURNS=<switch>:7` turns a switch on for seven seconds of a measured flight, then off for seven,
   and so on, so that one run of the benchmark compares both. Only switches that can change while the game runs take part:
-  `COROQ_LIGHTING_SPLIT` and `COROQ_TICK_PACE` do.
+  `COROQ_PHASE_FILL`, `COROQ_LIGHTING_SPLIT` and `COROQ_TICK_PACE` do.
+- **Engine and performance:** `COROQ_PHASE_FILL=1`, off by default and still being measured, keeps the recording threads
+  at work. One of them follows the game's order instead of two, a phase whose objects are still being listed is left for
+  the first one that is ready, and a thread back for more takes the heaviest phase from 1.2 ms of work on
+  (`COROQ_PHASE_PICK_US` still sets it). It should end the recording 0.5 to 0.9 ms sooner when the lighting is in parts.
+  The card gets the lists in the game's order, as before. `COROQ_PHASE_FILL=alternate` does it in every other frame, and
+  the log then gives both lengths every second.
 
 ## [1.4.0] - 2026-12-23
 

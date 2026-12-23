@@ -236,14 +236,15 @@ pub fn phases_begin() {
     }
 }
 
-pub fn wave_opens(tasks: impl IntoIterator<Item = (u32, u8)>) {
+pub fn wave_opens(filled: bool, tasks: impl IntoIterator<Item = (u32, u8)>) {
     let mut wave = WAVE.get();
     if wave.from == 0 {
         return;
     }
     let at = counter();
     wave_over(&mut wave, at);
-    put(Role::Render, Event { what: What::Ran, name: Name::of(Kind::BeforeWave), from: wave.from, to: at, key: 0 });
+    let before = Name::of(Kind::BeforeWave);
+    put(Role::Render, Event { what: What::Ran, name: before, from: wave.from, to: at, key: u64::from(filled) });
     WAVE.set(Wave { from: at, opened: at, waited: at });
     for (place, (id, part)) in tasks.into_iter().enumerate() {
         put(Role::Render, Event { what: What::Queued, name: Name::phase(id, part), from: at, to: at, key: place as u64 });

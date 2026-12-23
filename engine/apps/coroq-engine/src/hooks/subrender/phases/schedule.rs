@@ -11,6 +11,7 @@ pub const PICK_US: u32 = 3_000;
 pub const SHIFT_US: u32 = 100;
 pub const MOST_AHEAD: usize = 6;
 pub const IN_ORDER: u32 = 2;
+pub const IN_ORDER_FILLED: u32 = 1;
 pub const MOST_THREADS: u32 = 16;
 pub const MOST_SLOTS: usize = 128;
 pub const MOST_QUEUED: usize = 120;
@@ -34,8 +35,38 @@ impl Order {
     }
 }
 
-pub fn pick_from(value: Option<&str>) -> u32 {
-    value.and_then(|v| v.trim().parse().ok()).filter(|us| (1..=SAMPLE_CAP_US).contains(us)).unwrap_or(PICK_US)
+pub fn pick_from(value: Option<&str>, unasked: u32) -> u32 {
+    value.and_then(|v| v.trim().parse().ok()).filter(|us| (1..=SAMPLE_CAP_US).contains(us)).unwrap_or(unasked)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fill {
+    Never,
+    Always,
+    EveryOther,
+}
+
+impl Fill {
+    pub fn read(value: Option<&str>) -> Self {
+        match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+            Some("1" | "on" | "true" | "yes") => Self::Always,
+            Some("2" | "alternate") => Self::EveryOther,
+            _ => Self::Never,
+        }
+    }
+
+    pub fn says(self) -> &'static str {
+        match self {
+            Self::Never => "two threads in the title's order",
+            Self::Always => {
+                "one thread in the title's order, which goes past a phase that still waits (COROQ_PHASE_FILL)"
+            }
+            Self::EveryOther => {
+                "in every other frame one thread in the title's order, which goes past a phase that still waits, \
+                 and two in the others (COROQ_PHASE_FILL=alternate)"
+            }
+        }
+    }
 }
 
 pub fn raise_on(value: Option<&str>, processors: impl FnOnce() -> usize) -> bool {
@@ -346,6 +377,11 @@ pub fn scan(
     scan
 }
 
+pub fn first_ready(ring: &Ring<'_>, ready: impl Fn(usize) -> bool) -> Option<usize> {
+    let queued = ring.count.min(ring.slots.len());
+    (0..queued).map(|k| ring.task(k)).take_while(|&task| task != 0).position(ready)
+}
+
 pub fn picks_over(head: Queued, weight: u32, pick_from: u32) -> bool {
     !head.ready || (weight >= pick_from && weight > head.weight)
 }
@@ -397,6 +433,7 @@ pub struct Ahead {
     granted: AtomicU32,
     running: Line<AtomicU32>,
     threads: AtomicU32,
+    in_order: AtomicU32,
 }
 
 impl Default for Ahead {
@@ -412,20 +449,22 @@ impl Ahead {
             granted: AtomicU32::new(0),
             running: Line(AtomicU32::new(0)),
             threads: AtomicU32::new(0),
+            in_order: AtomicU32::new(IN_ORDER),
         }
     }
 
-    pub fn room(threads: u32, running: u32) -> usize {
-        threads.saturating_sub(IN_ORDER).saturating_sub(running) as usize
+    pub fn room(threads: u32, in_order: u32, running: u32) -> usize {
+        threads.saturating_sub(in_order).saturating_sub(running) as usize
     }
 
-    pub fn hand_out(&self, woken: usize, threads: u32) -> (usize, usize) {
+    pub fn hand_out(&self, woken: usize, threads: u32, in_order: u32) -> (usize, usize) {
         let taken = self.takes.swap(0, Ordering::AcqRel);
         let threads = woken.min(threads as usize).min(MOST_THREADS as usize) as u32;
         self.threads.store(threads, Ordering::Relaxed);
+        self.in_order.store(in_order, Ordering::Relaxed);
         let pinned = self.granted.load(Ordering::Relaxed).saturating_sub(taken);
         self.granted.store(pinned, Ordering::Relaxed);
-        let room = Self::room(threads, self.running.0.load(Ordering::Acquire));
+        let room = Self::room(threads, in_order, self.running.0.load(Ordering::Acquire));
         (room.min(MOST_AHEAD), pinned as usize)
     }
 
@@ -437,13 +476,14 @@ impl Ahead {
     pub fn take(&self, count: usize) -> Take {
         let taken = self.takes.fetch_add(1, Ordering::Relaxed);
         let threads = self.threads.load(Ordering::Relaxed);
+        let in_order = self.in_order.load(Ordering::Relaxed);
         let running = self.running.0.load(Ordering::Acquire);
         if taken < self.granted.load(Ordering::Relaxed) {
             Take::Ahead
         } else if count <= 1
             || count > MOST_QUEUED
             || taken < threads
-            || Self::room(threads, running) == 0
+            || Self::room(threads, in_order, running) == 0
         {
             Take::InOrder
         } else {
@@ -528,11 +568,18 @@ mod tests {
 
     #[test]
     fn a_thread_back_for_more_picks_from_three_milliseconds_unless_told() {
-        assert_eq!(pick_from(None), PICK_US);
-        assert_eq!(pick_from(Some(" 1200 ")), 1_200);
+        assert_eq!([PICK_US, HEAVY_US].map(|unasked| pick_from(None, unasked)), [PICK_US, HEAVY_US]);
+        assert_eq!(pick_from(Some(" 1500 "), PICK_US), 1_500);
         for wrong in ["", "0", "-5", "1.2", "50001", "yes"] {
-            assert_eq!(pick_from(Some(wrong)), PICK_US, "{wrong}");
+            assert_eq!(pick_from(Some(wrong), PICK_US), PICK_US, "{wrong}");
         }
+    }
+
+    #[test]
+    fn waves_are_filled_only_when_asked() {
+        assert_eq!(["1", " On ", "true", "yes"].map(|v| Fill::read(Some(v))), [Fill::Always; 4]);
+        assert_eq!(["2", "Alternate"].map(|v| Fill::read(Some(v))), [Fill::EveryOther; 2]);
+        assert_eq!([None, Some(""), Some("0"), Some("off"), Some("3")].map(Fill::read), [Fill::Never; 5]);
     }
 
     #[test]
@@ -633,10 +680,184 @@ mod tests {
         assert!(picks_over(Queued::new(false, 100), 1, PICK_US));
     }
 
+    const NEVER: u32 = u32::MAX;
+
+    struct Played {
+        ends: Vec<u32>,
+        stood_beside_a_ready_one: usize,
+    }
+
+    impl Played {
+        fn wave(&self) -> u32 {
+            self.ends.iter().copied().max().unwrap()
+        }
+    }
+
+    fn played(wave: &[(u32, u32)], threads: u32, fills: bool) -> Played {
+        let ready = |task: usize, now: u32| wave[task - 1].1 <= now;
+        let queued = |task: usize, now: u32| (Queued::new(ready(task, now), wave[task - 1].0), task);
+        let mut slots = [0usize; MOST_SLOTS];
+        for task in 1..=wave.len() {
+            slots[task] = task;
+        }
+        let last = wave.len() + threads as usize;
+        let mut ring = Ring { slots: &mut slots, read: 0, write: last, count: last };
+        let ahead = Ahead::new();
+        let (room, pinned) = ahead.hand_out(threads as usize, threads, if fills { IN_ORDER_FILLED } else { IN_ORDER });
+        let plan = |seen: &mut [Queued], _: &[usize], order: &mut [u8; MOST_SLOTS]| order_wave(seen, room, order);
+        ahead.put_ahead(reorder_wave(&mut ring, pinned, |task| queued(task, 0), plan).unwrap());
+        let mut back: Vec<(u32, u32)> = (0..threads).map(|thread| (0, thread)).collect();
+        let mut heavy = Vec::new();
+        let mut out = Played { ends: vec![0; wave.len()], stood_beside_a_ready_one: 0 };
+        while let Some(&(now, thread)) = back.iter().min() {
+            back.retain(|&(_, other)| other != thread);
+            heavy.retain(|&end| end > now || {
+                ahead.finished();
+                false
+            });
+            if ring.task(0) == 0 {
+                continue;
+            }
+            let past = |ring: &Ring<'_>| match first_ready(ring, |task| ready(task, now)) {
+                Some(place) if fills => place,
+                _ => 0,
+            };
+            let (place, runs_ahead) = match ahead.take(ring.count) {
+                Take::Ahead => (0, true),
+                Take::InOrder => (past(&ring), false),
+                Take::MayPick => match scan(&ring, |task| queued(task, now), |_| false, |_| false).best {
+                    Some((k, weight, _))
+                        if picks_over(queued(ring.task(0), now).0, weight, if fills { HEAVY_US } else { PICK_US }) =>
+                    {
+                        ahead.picked();
+                        (k, true)
+                    }
+                    _ => (past(&ring), false),
+                },
+            };
+            bring_to_head(&mut ring, place);
+            let task = ring.task(0);
+            (ring.read, ring.count) = (ring.slot(0), ring.count - 1);
+            let (us, ready_at) = wave[task - 1];
+            let waits_beside = !ready(task, now) && first_ready(&ring, |other| ready(other, now)).is_some();
+            out.stood_beside_a_ready_one += usize::from(waits_beside);
+            assert_eq!(out.ends[task - 1], 0, "phase {task} is taken twice");
+            let end = if ready_at == NEVER { NEVER } else { now.max(ready_at) + us };
+            out.ends[task - 1] = end;
+            if end != NEVER {
+                back.push((end, thread));
+            }
+            if runs_ahead {
+                heavy.push(end);
+            }
+        }
+        out
+    }
+
+    fn some_wave(seed: usize) -> Vec<(u32, u32)> {
+        let mut state = seed as u64 + 1;
+        let mut any = |of: usize| {
+            state = state.wrapping_mul(0x5851_F42D_4C95_7F2D).wrapping_add(0x1405_7B7E_F767_814F);
+            (state >> 33) as usize % of
+        };
+        let (weights, ready_at) = ([20, 300, 900, 1_500, 4_000, 11_000], [0, 0, 0, 900, 1_100, 3_000]);
+        (0..2 + seed % 80).map(|_| (weights[any(6)], ready_at[any(6)])).collect()
+    }
+
+    #[test]
+    fn a_filled_wave_lets_no_thread_stand_beside_a_ready_phase() {
+        let mut stood_before = 0;
+        for seed in 0..600 {
+            let wave = some_wave(seed);
+            for threads in [4, 8, 10] {
+                let filled = played(&wave, threads, true);
+                assert_eq!(filled.stood_beside_a_ready_one, 0, "seed {seed}, {threads} threads");
+                assert!(filled.ends.iter().all(|&end| end != 0 && end != NEVER), "seed {seed}: a phase was not taken");
+                stood_before += played(&wave, threads, false).stood_beside_a_ready_one;
+            }
+        }
+        assert!(stood_before > 1_000, "{stood_before}");
+    }
+
+    #[test]
+    fn a_list_that_never_comes_holds_no_phase_but_its_own() {
+        for seed in 0..200 {
+            for held in 1..=12 {
+                let mut wave = some_wave(seed);
+                wave.iter_mut().step_by(1 + seed % 5).take(held).for_each(|phase| phase.1 = NEVER);
+                let held = wave.iter().filter(|phase| phase.1 == NEVER).count();
+                let ends = played(&wave, 8, true).ends;
+                for (&(us, ready_at), &end) in wave.iter().zip(&ends) {
+                    let runs = ready_at == 0 || (ready_at != NEVER && held < 8);
+                    assert!(!runs || (us..NEVER).contains(&end), "seed {seed}, {held} held: {us} us left behind");
+                }
+            }
+        }
+    }
+
+    const CITY: (&[i32], u32, u32) = (
+        &[
+            10, 60, 3_650, 1_400, -740, -140, -110, -330, 20, 90, 40, 1_210, 150, 70, 40, 20, 240, 1_430, 840, 100,
+            280, -160, -4_200, -2_670, -4_220, -30, -610, -7_630, -3_750, -2_050, -760, -1_740, -50, -20, -20,
+            -4_840, -150, -2_360, -280, -330, -410, -1_120, -190, -760, -1_800, -6_390, -1_290, -1, -30, 350, 60,
+            30, 20, 30, 3_420, 4_230, 6_680, 7_310, -11_720, -2_340, -3_720, 1_640, 20, 20,
+        ],
+        1_430,
+        14_200,
+    );
+
+    const FAST_ROAD: (&[i32], u32, u32) = (
+        &[
+            10, 50, 5_720, 2_370, -1_700, -720, 50, 70, 40, 2_160, 150, 30, 20, 20, 60, 1_340, 240, 110, 360, -200,
+            -6_730, -810, -8_820, -50, -800, -13_420, -8_490, -3_280, -810, -1_760, -60, -20, -20, -6_590, -1,
+            -1_710, -230, -280, -370, -80, -1_950, 6_180, -2_160, -10, -50, 70, 100, 30, 30, 30, 4_120, 4_320,
+            8_750, 9_630, -10_320, -2_320, -3_840, 1_460, 30, 20,
+        ],
+        2_410,
+        17_570,
+    );
+
+    #[test]
+    fn two_measured_waves_end_as_measured_and_sooner_once_filled() {
+        for ((phases, listed_at, ended_at), sooner) in [(CITY, 900), (FAST_ROAD, 350)] {
+            let of = |&us: &i32| (us.unsigned_abs(), if us < 0 { listed_at } else { 0 });
+            let wave: Vec<(u32, u32)> = phases.iter().map(of).collect();
+            let (was, filled) = (played(&wave, 8, false).wave(), played(&wave, 8, true).wave());
+            assert!(was.abs_diff(ended_at) < ended_at / 50, "{was} against {ended_at} measured");
+            assert!(filled + sooner <= was, "{filled} against {was}");
+        }
+    }
+
+    #[test]
+    fn a_filled_wave_keeps_one_thread_in_the_title_s_order() {
+        let ahead = Ahead::new();
+        assert_eq!(ahead.hand_out(8, 8, IN_ORDER_FILLED), (MOST_AHEAD, 0));
+        ahead.put_ahead(MOST_AHEAD);
+        let takes: Vec<Take> = (0..9).map(|_| ahead.take(20)).collect();
+        assert_eq!(takes[MOST_AHEAD..], [Take::InOrder, Take::InOrder, Take::MayPick]);
+        ahead.picked();
+        assert_eq!(ahead.take(20), Take::InOrder, "seven heavy phases run, the last thread takes the head");
+        ahead.finished();
+        assert_eq!(ahead.take(20), Take::MayPick);
+        assert_eq!([IN_ORDER, IN_ORDER_FILLED].map(|kept| Ahead::room(8, kept, 6)), [0, 1]);
+    }
+
+    #[test]
+    fn the_first_ready_phase_is_found_before_the_wave_s_end() {
+        let mut slots = [0usize; 8];
+        slots[1..7].copy_from_slice(&[10, 11, 12, 0, 13, 14]);
+        let ring = Ring { slots: &mut slots, read: 0, write: 6, count: 6 };
+        assert_eq!(first_ready(&ring, |task| task >= 12), Some(2));
+        assert_eq!(first_ready(&ring, |task| task == 10), Some(0));
+        assert_eq!(first_ready(&ring, |task| task >= 13), None, "the tasks behind a wave's end are not its own");
+        let mut slots = [0usize; 8];
+        assert_eq!(first_ready(&Ring { slots: &mut slots, read: 0, write: 0, count: 0 }, |_| true), None);
+    }
+
     #[test]
     fn a_wave_counts_each_of_ten_threads() {
         let ahead = Ahead::new();
-        assert_eq!(ahead.hand_out(20, 10), (MOST_AHEAD, 0));
+        assert_eq!(ahead.hand_out(20, 10, IN_ORDER), (MOST_AHEAD, 0));
         ahead.put_ahead(MOST_AHEAD);
         let takes: Vec<Take> = (0..11).map(|_| ahead.take(20)).collect();
         assert!(takes[..MOST_AHEAD].iter().all(|&take| take == Take::Ahead));

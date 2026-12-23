@@ -479,7 +479,7 @@ fn nothing_is_recorded_while_the_switch_is_off() {
     waited(mark(), WAKE);
     wakes(WAKE);
     phases_begin();
-    wave_opens([(1, 0)]);
+    wave_opens(true, [(1, 0)]);
     wave_waited();
     phases_end();
     updated();
@@ -495,7 +495,7 @@ fn what_a_thread_does_is_recorded_as_it_happened() {
     std::thread::spawn(move || {
         TRACK.set(Some(track));
         WAVE.set(Wave { from: counter(), opened: 0, waited: 0 });
-        wave_opens([(1, 0), (11, 5)]);
+        wave_opens(true, [(1, 0), (11, 5)]);
         wave_waited();
         phases_end();
         let from = counter();
@@ -520,6 +520,7 @@ fn what_a_thread_does_is_recorded_as_it_happened() {
         ]
     );
     assert_eq!((seen[0].to, seen[3].to), (seen[3].from, seen[4].from));
+    assert_eq!([seen[0].key, seen[3].key, seen[4].key], [1, 0, 0], "the file says how the wave was handed out");
     assert!(seen[5].to - seen[5].from >= frequency() / 1000);
     assert_eq!(track.role(), Role::Render);
 }

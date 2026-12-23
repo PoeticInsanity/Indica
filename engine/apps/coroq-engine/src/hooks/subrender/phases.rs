@@ -3,6 +3,7 @@
 
 pub(super) mod room;
 mod schedule;
+mod spans;
 mod split;
 mod wake;
 
@@ -14,9 +15,10 @@ use std::time::{Duration, Instant};
 use coroq_game::mips::GuestCall;
 use coroq_game::subrender::PhaseQueue;
 use coroq_hle::diag::frame_chain;
+use coroq_hle::diag::turns::Turns;
 use schedule::{
-    Ahead, CallSite, DURATION_SLOTS, HEAVY_US, Layout, MOST_SLOTS, Order, Phase, Queued,
-    RAISE_FROM, Raise, Ring, Take, ThreadPriority, WRITE_DONE,
+    Ahead, CallSite, DURATION_SLOTS, Fill, HEAVY_US, IN_ORDER, IN_ORDER_FILLED, Layout, MOST_SLOTS,
+    Order, PICK_US, Phase, Queued, RAISE_FROM, Raise, Ring, Take, ThreadPriority, WRITE_DONE,
 };
 use windows_sys::Win32::Foundation::{GetLastError, SetLastError};
 use windows_sys::Win32::System::Memory::{
@@ -48,6 +50,8 @@ struct Bound {
     weights_by_id: &'static [(usize, u32, u32)],
     threads: u32,
     pick_from: u32,
+    fill: Fill,
+    fill_from: u32,
     raise: bool,
     raise_every_part: bool,
     seat: Option<i32>,
@@ -75,6 +79,15 @@ impl Bound {
                 (Queued::new(ready, self.weight(&p, part)), p.at)
             }
         }
+    }
+
+    unsafe fn ready(&self, task: usize) -> bool {
+        unsafe { schedule::phase_of(task, &self.layout) }
+            .is_none_or(|p| p.ready && split::part_of(p.at).is_none_or(split::Part::ready))
+    }
+
+    fn picks_from(&self) -> u32 {
+        if FILLS.load(Ordering::Relaxed) { self.fill_from } else { self.pick_from }
     }
 
     fn weight(&self, p: &Phase, part: Option<split::Part>) -> u32 {
@@ -112,6 +125,11 @@ static DURATIONS: [AtomicU32; DURATION_SLOTS] = [const { AtomicU32::new(0) }; DU
 
 static AHEAD: Ahead = Ahead::new();
 
+const FILL: &str = "COROQ_PHASE_FILL";
+static TURNS: Turns = Turns::of(FILL);
+static FILLS: AtomicBool = AtomicBool::new(false);
+static EVERY_OTHER: AtomicBool = AtomicBool::new(false);
+
 thread_local! {
     static RUNS_AHEAD: Cell<bool> = const { Cell::new(false) };
     static SEATED: Cell<bool> = const { Cell::new(false) };
@@ -130,6 +148,7 @@ static WAVES_NOT_HELD: AtomicU64 = AtomicU64::new(0);
 static PUT_AHEAD: AtomicU64 = AtomicU64::new(0);
 static PICKED: AtomicU64 = AtomicU64::new(0);
 static PICKED_OVER_WAITING: AtomicU64 = AtomicU64::new(0);
+static WENT_PAST_WAITING: AtomicU64 = AtomicU64::new(0);
 static SCANS_SPARED: AtomicU64 = AtomicU64::new(0);
 static RAISES: AtomicU64 = AtomicU64::new(0);
 static RAISE_FAILURES: AtomicU64 = AtomicU64::new(0);
@@ -258,6 +277,8 @@ pub(super) fn after_phases() {
     set_deferred_wakes();
     set_held_wakes();
     split::after_phases();
+    EVERY_OTHER.fetch_xor(true, Ordering::Relaxed);
+    spans::closes();
 }
 
 fn set_wakes(len: &AtomicUsize) -> usize {
@@ -325,24 +346,33 @@ extern "system" fn wave_waited(event: usize) -> usize {
     let wait = WAVE_WAIT.get().expect("the wave's wait is kept before its call is redirected");
     let result = wait(event);
     frame_chain::wave_waited();
+    spans::a_phase_ended();
     result
 }
 
-unsafe fn tell_wave(b: &Bound) {
+unsafe fn tell_wave(b: &Bound, fills: bool) {
     let ring = unsafe { b.ring() };
     let tasks = (0..ring.count).map(|k| ring.task(k)).filter(|&task| task != 0);
-    frame_chain::wave_opens(tasks.filter_map(|task| {
+    let phases = tasks.filter_map(|task| {
         let phase = unsafe { schedule::phase_of(task, &b.layout) }?;
         Some((phase.id, split::part_of(phase.at).map_or(0, split::Part::number)))
-    }));
+    });
+    frame_chain::wave_opens(fills, phases);
 }
 
 unsafe fn hand_out(b: &Bound, woken: usize) {
+    let fills = match b.fill {
+        Fill::Never => false,
+        Fill::Always => TURNS.on(),
+        Fill::EveryOther => EVERY_OTHER.load(Ordering::Relaxed),
+    };
+    FILLS.store(fills, Ordering::Relaxed);
     if frame_chain::on() {
-        unsafe { tell_wave(b) };
+        unsafe { tell_wave(b, fills) };
     }
     WAVES.fetch_add(1, Ordering::Relaxed);
-    let (ahead, pinned) = AHEAD.hand_out(woken, b.threads);
+    spans::opens(fills);
+    let (ahead, pinned) = AHEAD.hand_out(woken, b.threads, if fills { IN_ORDER_FILLED } else { IN_ORDER });
     if FAST_PICK.load(Ordering::Relaxed) {
         SEGMENT.store(0, Ordering::Relaxed);
     }
@@ -379,13 +409,24 @@ unsafe fn take_head(b: &Bound) {
     }
     match AHEAD.take(ring.count) {
         Take::Ahead => RUNS_AHEAD.set(true),
-        Take::InOrder => {}
+        Take::InOrder => unsafe { go_past_waiting(b, &mut ring) },
         Take::MayPick => unsafe { pick(b, &mut ring) },
+    }
+}
+
+unsafe fn go_past_waiting(b: &Bound, ring: &mut Ring<'static>) {
+    if !FILLS.load(Ordering::Relaxed) {
+        return;
+    }
+    if let Some(place @ 1..) = schedule::first_ready(ring, |task| unsafe { b.ready(task) }) {
+        schedule::bring_to_head(ring, place);
+        WENT_PAST_WAITING.fetch_add(1, Ordering::Relaxed);
     }
 }
 
 unsafe fn pick(b: &Bound, ring: &mut Ring<'static>) {
     let order = split::LightingOrder::current();
+    let from = b.picks_from();
     let cache = if order.is_none() && FAST_PICK.load(Ordering::Relaxed) {
         let revision = REVISION.load(Ordering::Acquire);
         schedule::segment_stamp(revision, ring.write).map(|stamp| (revision, stamp))
@@ -397,7 +438,7 @@ unsafe fn pick(b: &Bound, ring: &mut Ring<'static>) {
     if let Some((revision, stamp)) = cache
         && head.ready
         && let Some(bound) = schedule::segment_bound(SEGMENT.load(Ordering::Relaxed), stamp, head_slot)
-        && !schedule::picks_over(head, bound, b.pick_from)
+        && !schedule::picks_over(head, bound, from)
         && revision == REVISION.load(Ordering::Acquire)
     {
         SCANS_SPARED.fetch_add(1, Ordering::Relaxed);
@@ -413,7 +454,7 @@ unsafe fn pick(b: &Bound, ring: &mut Ring<'static>) {
         SEGMENT.store(packed, Ordering::Relaxed);
     }
     let (best, weight, best_phase) = scan.best.unwrap_or((0, 0, 0));
-    let mut place = if best > 0 && schedule::picks_over(head, weight, b.pick_from) { best } else { 0 };
+    let mut place = if best > 0 && schedule::picks_over(head, weight, from) { best } else { 0 };
     if let Some(order) = &order {
         place = order.pick(head.ready.then_some(head_phase), best_phase, place, scan.producer, scan.a1);
     }
@@ -423,6 +464,8 @@ unsafe fn pick(b: &Bound, ring: &mut Ring<'static>) {
         RUNS_AHEAD.set(true);
         PICKED.fetch_add(1, Ordering::Relaxed);
         PICKED_OVER_WAITING.fetch_add(u64::from(!head.ready), Ordering::Relaxed);
+    } else if !head.ready {
+        unsafe { go_past_waiting(b, ring) };
     }
 }
 
@@ -456,8 +499,8 @@ fn log_if_due(b: &Bound) {
     tracing::info!(
         "render phases: {} waves handed out ({} woken after their last sentinel, {} before it), {} tasks put \
          ahead there, {} picked by a thread back for more ({} over a head that waits, {} queue scans spared by the \
-         wave's bound); {} critical phases raised above normal ({} failed, {} not put back), {} recording threads \
-         seated higher; longest smoothed: {}",
+         wave's bound), {} taken in the title's order past a head that waits; {} critical phases raised above normal \
+         ({} failed, {} not put back), {} recording threads seated higher; longest smoothed: {}",
         count(&WAVES),
         count(&WAVES_HELD),
         count(&WAVES_NOT_HELD),
@@ -465,6 +508,7 @@ fn log_if_due(b: &Bound) {
         count(&PICKED),
         count(&PICKED_OVER_WAITING),
         count(&SCANS_SPARED),
+        count(&WENT_PAST_WAITING),
         count(&RAISES),
         count(&RAISE_FAILURES),
         count(&RESTORE_FAILURES),
@@ -579,7 +623,12 @@ pub(super) fn install(
     detoured: impl FnOnce() -> bool,
 ) {
     let order = Order::read(std::env::var("COROQ_PHASE_ORDER").ok().as_deref());
-    let pick_from = schedule::pick_from(std::env::var("COROQ_PHASE_PICK_US").ok().as_deref());
+    let pick_asked = std::env::var("COROQ_PHASE_PICK_US").ok();
+    let [pick_from, fill_from] = [PICK_US, HEAVY_US].map(|unasked| schedule::pick_from(pick_asked.as_deref(), unasked));
+    let fill = Fill::read(std::env::var(FILL).ok().as_deref());
+    if fill == Fill::EveryOther || std::env::var_os("COROQ_TURNS").is_some() {
+        spans::ask();
+    }
     let mut processors = None;
     let boost = std::env::var("COROQ_PHASE_BOOST").ok();
     let raise_every_part = schedule::raise_every_part(boost.as_deref());
@@ -675,6 +724,8 @@ pub(super) fn install(
         weights_by_id: q.weights_by_id,
         threads: threads as u32,
         pick_from,
+        fill,
+        fill_from,
         raise,
         raise_every_part,
         seat: schedule::recorder_seat(seat_asked.as_deref(), raise),
@@ -736,13 +787,137 @@ pub(super) fn install(
     tracing::info!(
         "render phases: the task runner's call redirected for {threads} recording threads (critical \
          phases raised: {raise}, durations measured); waves ordered: {ordering} (phases of {} ms or \
-         more ahead, heaviest first, {} at most, two threads in the title's order; a thread back for more \
+         more ahead, heaviest first, {} at most, {}; a thread back for more \
          takes the heaviest from {} ms, COROQ_PHASE_PICK_US); a wave's bound spares a thread's queue scan: \
          {fast} (COROQ_SUBRENDER_FAST_POP)",
         f64::from(HEAVY_US) / 1000.0,
         schedule::MOST_AHEAD,
-        f64::from(pick_from) / 1000.0
+        fill.says(),
+        f64::from(if fill == Fill::Never { pick_from } else { fill_from }) / 1000.0
     );
     let phases_detoured = split_wanted && start_detoured();
     split::install(base, hash, run_phases, true, phases_detoured);
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::AtomicI32;
+
+    use super::*;
+
+    const LIGHT: usize = 0x100;
+    const HEAVY: usize = 0x200;
+    const HEAVIEST: usize = 0x300;
+    const UNKNOWN: usize = 0x400;
+    static WEIGHTS: [(usize, u32); 3] = [(LIGHT, 20), (HEAVY, 2_000), (HEAVIEST, 9_000)];
+
+    #[repr(C)]
+    struct TitlePhase {
+        wait: *const AtomicI32,
+        function: usize,
+        id: u32,
+    }
+
+    struct Title {
+        slots: Vec<usize>,
+        words: [u32; 3],
+        tasks: Vec<Box<(usize, TitlePhase)>>,
+    }
+
+    extern "system" fn one(_: usize) -> usize {
+        1
+    }
+
+    extern "system" fn no_task(_: usize, _: usize, _: usize) -> u64 {
+        0
+    }
+
+    impl Title {
+        fn of(wave: &[(usize, Option<&AtomicI32>)]) -> Self {
+            let count = wave.len() as u32;
+            let mut title = Self { slots: vec![0; MOST_SLOTS], words: [0, count, count], tasks: Vec::new() };
+            for (id, &(function, list)) in wave.iter().enumerate() {
+                let wait = list.map_or(std::ptr::null(), std::ptr::from_ref);
+                let mut task = Box::new((0, TitlePhase { wait, function, id: id as u32 }));
+                task.0 = &raw const task.1 as usize;
+                title.slots[id + 1] = &raw const task.0 as usize;
+                title.tasks.push(task);
+            }
+            title
+        }
+
+        fn bound(&mut self) -> Bound {
+            let words = self.words.as_mut_ptr() as usize;
+            Bound {
+                base: 0,
+                queue_lock: one,
+                queue_unlock: one,
+                set_event: one,
+                run_task: no_task,
+                ring: self.slots.as_mut_ptr() as usize,
+                ring_len: MOST_SLOTS,
+                ring_read: words,
+                ring_write: words + 4,
+                ring_count: words + 8,
+                layout: Layout {
+                    wait: std::mem::offset_of!(TitlePhase, wait),
+                    function: std::mem::offset_of!(TitlePhase, function),
+                    id: std::mem::offset_of!(TitlePhase, id),
+                },
+                lighting: 0,
+                rt_bvh: (0, 0),
+                weights: &WEIGHTS,
+                weights_by_id: &[],
+                threads: 8,
+                pick_from: PICK_US,
+                fill: Fill::Always,
+                fill_from: HEAVY_US,
+                raise: false,
+                raise_every_part: false,
+                seat: None,
+                placed: Instant::now(),
+            }
+        }
+
+        fn taken(mut self, threads: usize, fills: bool, mut before: impl FnMut(usize)) -> Vec<u32> {
+            let picked = PICKED.load(Ordering::Relaxed);
+            FILLS.store(fills, Ordering::Relaxed);
+            AHEAD.hand_out(threads, 8, if fills { IN_ORDER_FILLED } else { IN_ORDER });
+            let mut taken = Vec::new();
+            while self.words[2] != 0 {
+                before(taken.len());
+                unsafe { take_head(&self.bound()) };
+                self.words[0] = (self.words[0] + 1) % MOST_SLOTS as u32;
+                self.words[2] -= 1;
+                let task = self.slots[self.words[0] as usize];
+                taken.push(self.tasks.iter().find(|at| &raw const at.0 as usize == task).unwrap().1.id);
+            }
+            (picked..PICKED.load(Ordering::Relaxed)).for_each(|_| AHEAD.finished());
+            taken
+        }
+    }
+
+    #[test]
+    fn the_title_s_queue_gives_a_phase_that_waits_only_when_no_other_is_ready() {
+        let (never, soon) = (AtomicI32::new(1), AtomicI32::new(0));
+        let wave = [
+            (LIGHT, Some(&never)),
+            (LIGHT, Some(&soon)),
+            (LIGHT, None),
+            (HEAVY, None),
+            (HEAVIEST, Some(&soon)),
+            (LIGHT, None),
+        ];
+        let listed_after_two = |taken: usize| soon.store(if taken < 2 { 0 } else { i32::MIN }, Ordering::Relaxed);
+        assert_eq!(Title::of(&wave).taken(8, false, listed_after_two), [0, 1, 2, 3, 4, 5], "the title's order");
+        assert_eq!(Title::of(&wave).taken(8, true, listed_after_two), [2, 3, 1, 4, 5, 0]);
+
+        let ready = [LIGHT, LIGHT, LIGHT, LIGHT, LIGHT, HEAVY, HEAVIEST, LIGHT].map(|function| (function, None));
+        assert_eq!(Title::of(&ready).taken(4, false, |_| {}), [0, 1, 2, 3, 6, 4, 5, 7], "from 3 ms on");
+        assert_eq!(Title::of(&ready).taken(4, true, |_| {}), [0, 1, 2, 3, 6, 5, 4, 7], "from 1.2 ms on");
+
+        let unknown = [(LIGHT, None), (LIGHT, None), (LIGHT, Some(&never)), (UNKNOWN, None)];
+        assert_eq!(Title::of(&unknown).taken(2, false, |_| {}), [0, 1, 2, 3]);
+        assert_eq!(Title::of(&unknown).taken(2, true, |_| {}), [0, 1, 3, 2], "a phase never timed can be ready");
+    }
 }
