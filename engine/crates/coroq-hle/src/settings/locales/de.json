@@ -1022,7 +1022,7 @@
   "menu.shape.help": "Breiter zeigt mehr an den Seiten. Bildschirm folgt dem Monitor.",
   "menu.shape.status": "Gerendert in {0}, Oberfläche {1} MB",
   "menu.size.native": "Nativ ({0})",
-  "menu.taa.required": "Von DLSS oder FSR benötigt.",
+  "menu.taa.required": "Von DLSS, FSR oder XeSS benötigt.",
   "menu.wide_ui": "Ultrabreite Oberfläche",
   "menu.wide_ui.edges": "Bildschirmränder",
   "menu.wide_ui.centered": "Zentriert 16:9",

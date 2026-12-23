@@ -231,7 +231,7 @@
   "search.panel.bench_position": "benchmark, róg, środek",
   "search.menu.dlc.specialedition": "DLC, dodatek",
   "search.menu.dlc.preorderpack": "DLC, dodatek, przedsprzedaż",
-  "menu.taa.required": "Wymagane przez DLSS lub FSR.",
+  "menu.taa.required": "Wymagane przez DLSS, FSR lub XeSS.",
   "menu.language.help": "",
   "menu.hint.choose": "Wybierz",
   "menu.hint.change": "Zmień",

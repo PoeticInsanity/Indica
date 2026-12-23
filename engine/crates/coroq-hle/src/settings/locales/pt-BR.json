@@ -1022,7 +1022,7 @@
   "menu.shape.help": "Mais largo mostra mais nas laterais. Tela segue o monitor.",
   "menu.shape.status": "Renderiza em {0}, interface {1} MB",
   "menu.size.native": "Nativa ({0})",
-  "menu.taa.required": "Necessário para DLSS ou FSR.",
+  "menu.taa.required": "Necessário para DLSS, FSR ou XeSS.",
   "menu.wide_ui": "Interface ultrawide",
   "menu.wide_ui.edges": "Bordas da tela",
   "menu.wide_ui.centered": "Centralizada 16:9",

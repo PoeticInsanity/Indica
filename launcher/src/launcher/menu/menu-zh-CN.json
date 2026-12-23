@@ -231,7 +231,7 @@
   "search.panel.bench_position": "基准测试，角落，居中",
   "search.menu.dlc.specialedition": "DLC，扩展包",
   "search.menu.dlc.preorderpack": "DLC，扩展包，预购",
-  "menu.taa.required": "DLSS 或 FSR 需要此项。",
+  "menu.taa.required": "DLSS、FSR 或 XeSS 需要此项。",
   "menu.language.help": "",
   "menu.hint.choose": "选择",
   "menu.hint.change": "更改",

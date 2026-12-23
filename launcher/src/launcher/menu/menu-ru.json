@@ -231,7 +231,7 @@
   "search.panel.bench_position": "бенчмарк, угол, центр",
   "search.menu.dlc.specialedition": "DLC, дополнение",
   "search.menu.dlc.preorderpack": "DLC, дополнение, предзаказ",
-  "menu.taa.required": "Требуется для DLSS или FSR.",
+  "menu.taa.required": "Требуется для DLSS, FSR или XeSS.",
   "menu.language.help": "",
   "menu.hint.choose": "Выбрать",
   "menu.hint.change": "Изменить",

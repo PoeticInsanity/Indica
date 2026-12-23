@@ -231,7 +231,7 @@
   "search.panel.bench_position": "benchmark, banc, coin, centre",
   "search.menu.dlc.specialedition": "DLC, contenu additionnel",
   "search.menu.dlc.preorderpack": "DLC, contenu additionnel",
-  "menu.taa.required": "Requis par DLSS ou FSR.",
+  "menu.taa.required": "Requis par DLSS, FSR ou XeSS.",
   "menu.language.help": "",
   "menu.hint.choose": "Choisir",
   "menu.hint.change": "Modifier",

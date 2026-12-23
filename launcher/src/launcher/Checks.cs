@@ -2232,13 +2232,13 @@ internal static class Checks {
         g.SetTitleChoice("taa","0");
         Check(GraphicsSettings.TaaGiven(g.TitleChoice("taa",taa),g.TaaHeld) == "1" && g.TitleChoice("taa",taa) == "0");
         Check(GraphicsSettings.TaaGiven(null,true) == null && GraphicsSettings.TaaGiven("2",true) == "2" && GraphicsSettings.TaaGiven("1",true) == "1");
-        g.Upscaler = "fsr"; Check(g.TaaHeld);
+        foreach (string up in new[]{"fsr","xess"}) { g.Upscaler = up; Check(g.TaaHeld); }
         g.Upscaler = "off"; Check(!g.TaaHeld && GraphicsSettings.TaaGiven(g.TitleChoice("taa",taa),g.TaaHeld) == "0");
         foreach (string code in Locale.Codes) {
             string said = GameMenu.Text(code,"menu.taa.required");
-            Check(!String.IsNullOrEmpty(said) && said.Contains("DLSS") && said.Contains("FSR") && (code == "en" || said != GameMenu.Text("en","menu.taa.required")));
+            Check(!String.IsNullOrEmpty(said) && new[]{"DLSS","FSR","XeSS"}.All(said.Contains) && (code == "en" || said != GameMenu.Text("en","menu.taa.required")));
         }
-        Console.WriteLine("taaRequired: the title's TAA held with DLSS or FSR, free without, the reason in every language");
+        Console.WriteLine("taaRequired: the title's TAA held with DLSS, FSR or XeSS, free without, the reason in every language");
     }
     static void PrivacyWordsChecks() {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("privacyAbout: " + what); };

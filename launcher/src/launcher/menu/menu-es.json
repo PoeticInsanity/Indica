@@ -231,7 +231,7 @@
   "search.panel.bench_position": "benchmark, esquina, centro",
   "search.menu.dlc.specialedition": "DLC, contenido adicional",
   "search.menu.dlc.preorderpack": "DLC, contenido adicional, reserva",
-  "menu.taa.required": "Necesario para DLSS o FSR.",
+  "menu.taa.required": "Necesario para DLSS, FSR o XeSS.",
   "menu.language.help": "",
   "menu.hint.choose": "Elegir",
   "menu.hint.change": "Cambiar",
