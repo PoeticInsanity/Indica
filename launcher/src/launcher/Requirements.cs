@@ -144,6 +144,7 @@ internal static class Requirements {
             else card = Row(list,"gpu","\uE7F4",l.T("checkGpu"),l.T("gpuFeatures"),CheckState.Ok);
             if (g.SurfacesMissing && card.State == CheckState.Ok) {
                 card.State = CheckState.Warn;
+                card.Value = value;
                 card.Advice = l.Follow(card.Advice,l.T("adviceSurfacesMissing"));
             }
             if (h.Multiple && Product.Enabled("COROQ_DEDICATED_GPU")
