@@ -140,6 +140,19 @@ pub(super) fn window_in_front(front: bool) {
     }
 }
 
+pub(super) const SC_SCREENSAVE: usize = 0xF140;
+
+pub(super) fn holds_screen_saver() -> bool {
+    let held = SIDE.load(Ordering::Relaxed) == FRONT && !hidden() && keep_awake_enabled();
+    if held {
+        static FIRST_HELD_LOGGED: Once = Once::new();
+        FIRST_HELD_LOGGED.call_once(|| {
+            tracing::info!("keep awake: Windows asked for its screen saver while the game's window is in front: held back");
+        });
+    }
+    held
+}
+
 pub(crate) fn deferral_taken(request: HANDLE) -> bool {
     let mut held = deferrals();
     let now = holds(SIDE.load(Ordering::Relaxed), hidden());
@@ -167,4 +180,46 @@ pub(crate) fn deferral_closed(request: HANDLE) {
         }
     }
     tracing::debug!(deferrals = held.len(), "display: a timeout deferral closed");
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::AtomicU32;
+
+    use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+    use windows_sys::Win32::UI::WindowsAndMessaging as wm;
+    use windows_sys::core::w;
+
+    use super::super::{engine_window_proc, set_guest_wndproc};
+    use super::*;
+
+    static ASKED: AtomicU32 = AtomicU32::new(0);
+
+    extern "system" fn title(_: HWND, message: u32, wparam: WPARAM, _: LPARAM) -> LRESULT {
+        if message == wm::WM_SYSCOMMAND && wparam & 0xFFF0 == SC_SCREENSAVE {
+            ASKED.fetch_add(1, Ordering::Relaxed);
+        }
+        0
+    }
+
+    #[test]
+    fn the_screen_saver_waits_while_the_game_is_in_front() {
+        let none = std::ptr::null_mut();
+        let hwnd = unsafe {
+            wm::CreateWindowExW(0, w!("STATIC"), std::ptr::null(), 0, 0, 0, 0, 0, wm::HWND_MESSAGE, none, none, none)
+        };
+        assert!(!hwnd.is_null());
+        set_guest_wndproc(hwnd, Some(title as *const () as isize));
+        let ask = |secure: usize| {
+            let before = ASKED.load(Ordering::Relaxed);
+            engine_window_proc(hwnd, wm::WM_SYSCOMMAND, SC_SCREENSAVE | secure, 0);
+            ASKED.load(Ordering::Relaxed) - before
+        };
+        window_in_front(true);
+        assert_eq!([ask(0), ask(1)], [0, 0], "asked of the title while its window is in front");
+        window_in_front(false);
+        assert_eq!([ask(0), ask(1)], [1, 1], "held back behind another program's window");
+        set_guest_wndproc(hwnd, None);
+        unsafe { wm::DestroyWindow(hwnd) };
+    }
 }

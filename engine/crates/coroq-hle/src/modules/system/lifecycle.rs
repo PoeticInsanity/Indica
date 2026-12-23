@@ -305,6 +305,9 @@ extern "system" fn engine_window_proc(
     if message == wm::WM_SYSCOMMAND && wparam & 0xFFF0 == wm::SC_KEYMENU as usize {
         return 0;
     }
+    if message == wm::WM_SYSCOMMAND && wparam & 0xFFF0 == awake::SC_SCREENSAVE && awake::holds_screen_saver() {
+        return 0;
+    }
     if message == wm::WM_ACTIVATEAPP {
         awake::window_in_front(wparam != 0);
         if !HIDDEN.load(Ordering::Relaxed) {

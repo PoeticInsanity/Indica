@@ -624,6 +624,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   right arrow took "Low".
 - **Game:** Closed while it was loading, the game could stay in memory for up to 20 seconds with its window gone. It now
   ends at once.
+- **Game:** Windows' screen saver no longer comes over the game while you play with a controller. "Keep the screen on"
+  asks Windows not to turn the screen off, which, as Microsoft says, does not stop a screen saver. The game's window now
+  refuses it while it is in front. Where a company's rules lock the PC, Windows starts it all the same. With "Keep the
+  screen on" off (or `COROQ_KEEP_AWAKE=0`): as before.
 - **Game:** A PC that goes to sleep with the game open no longer risks losing the game when it wakes. The watch that
   ends a game that hangs counted the time asleep as time without an image, and could close the game at once. Time
   during which nothing of the game could run no longer counts, and a game that hangs afterwards is still ended
