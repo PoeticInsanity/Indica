@@ -172,7 +172,7 @@ internal sealed partial class Shell {
         Action<int> pick = i => { GameMenu.Choose(g,s,choices[i]); SaveGraphics(g); };
         int rest = SliderDefault(s.Key) == null ? -1 : Array.IndexOf(choices,SliderDefault(s.Key));
         if (choices.Length == 2 && choices.Contains("on") && choices.Contains("off")) {
-            row.Turn(M("off"),M("on"),word == null ? (bool?)null : word == "on",on => { GameMenu.Choose(g,s,on ? "on" : "off"); SaveGraphics(g); });
+            row.Turn(M("off"),M("on"),word == "on" ? true : word == "off" ? false : (bool?)null,on => { GameMenu.Choose(g,s,on ? "on" : "off"); SaveGraphics(g); });
         } else {
             var labels = choices.Select(c => s.Key == "hdr_peak_brightness" ? Nits(c) : ChoiceWords(c)).ToArray();
             int at = word == null ? -1 : Closest(choices,word);
@@ -180,7 +180,7 @@ internal sealed partial class Shell {
             else if (SegmentKeys.Contains(s.Key) && choices.Length <= 4) row.Segments(labels,at,pick,rest);
             else row.Steps(labels,at,pick,rest);
         }
-        if (word == null) row.Else(M("menu.hint.default"));
+        if (row.At < 0) row.Else(M("menu.hint.default"));
         if (rest < 0) {
             row.Set = GameMenu.InTitle(s.Key) ? g.TitleSettings.ContainsKey(s.Key) : chosen != null;
             row.Clear = delegate { GameMenu.Choose(g,s,null); SaveGraphics(g); };
@@ -250,7 +250,7 @@ internal sealed partial class Shell {
         foreach (var s in members) {
             row.Locked(MenuLock(s));
             string value = now(s);
-            row.Fact(GameMenu.Label(s,locale.Code,false),value == null ? M("menu.hint.default") : ChoiceWords(value));
+            row.Fact(GameMenu.Label(s,locale.Code,false),s.Choices.Contains(value) ? ChoiceWords(value) : M("menu.hint.default"));
         }
         return row;
     }

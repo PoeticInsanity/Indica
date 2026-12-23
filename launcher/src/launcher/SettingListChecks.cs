@@ -140,7 +140,7 @@ internal sealed partial class Shell {
         try {
             shell.demoGraphics = GraphicsSettings.Defaults();
             shell.OpenTab(shell.prefs.library[0],"settings"); Settle();
-            foreach (string id in new[]{"gamma"}) {
+            foreach (string id in new[]{"gamma","water_quality"}) {
                 need(shell.RowDrawn(id) != null,id + " has a row"); Settle();
                 Func<StepControl> step = () => shell.pane.Rows[id].Control as StepControl;
                 Func<string> value = () => shell.RowNow(id).Value;
@@ -154,6 +154,13 @@ internal sealed partial class Shell {
                 foreach (int turn in new[]{120,-120}) { Wheel(step(),turn); need(value() == shell.M("menu.hint.default"),id + ": the wheel (" + value() + ")"); }
                 shell.Move(Focused,FocusNavigationDirection.Right); Settle();
                 need(value() == shell.RowNow(id).Labels[0],id + ": right takes the first value (" + value() + ")");
+            }
+            shell.demoGraphics = GraphicsSettings.Defaults();
+            foreach (string id in new[]{"water_quality","volumetrics_quality"})
+                need(shell.OwnValue(shell.RowsFor(shell.current),id) == "4" && shell.RowNow(id).Value == shell.M("menu.hint.default"),id + ": a value of the game without a name is left to the game (" + shell.RowNow(id).Value + ")");
+            foreach (string id in MenuMap.Pages.SelectMany(p => shell.RowsShown(p.Id)).Distinct()) {
+                var now = shell.RowNow(id);
+                need(now == null || now.Kind == RowKind.Act || now.Kind == RowKind.Own || !String.IsNullOrWhiteSpace(now.Value),id + " says its value");
             }
             foreach (bool up in new[]{false,true}) foreach (bool pad in new[]{false,true}) {
                 const string id = "ray_tracing_quality";

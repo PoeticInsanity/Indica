@@ -919,6 +919,26 @@ fn nothing_is_on_the_left_of_a_value_left_to_the_game() {
 }
 
 #[test]
+fn a_value_of_the_game_beyond_the_words_of_its_row_is_left_to_the_game() {
+    let mut s = menu();
+    let starts_from = |s: &mut State, key: &str, title: f64| {
+        let i = model::option(s, key).unwrap();
+        s.opts[i] = Opt { def: s.opts[i].def, wanted: None, running: None, queued: None, title: Some(title), env: None };
+        let item = Item::Setting(i);
+        nav::go_to(s, item);
+        (item, model::choices(s, item).unwrap().value().to_owned())
+    };
+    for key in ["water_quality", "volumetrics_quality"] {
+        let (item, said) = starts_from(&mut s, key, 4.0);
+        assert_eq!(said, model::tr("menu.hint.default"), "{key}");
+        assert_eq!(arrows(&s, item), [false, true], "{key}");
+        assert_eq!(starts_from(&mut s, key, 2.0).1, model::tr("choice.high"), "{key}");
+    }
+    assert_eq!(starts_from(&mut s, "motion_blur_scale", 1.25).1, model::number("1.25"));
+    assert_eq!(starts_from(&mut s, "vehicle_lod_bias", -0.75).1, model::number("-0.75"));
+}
+
+#[test]
 fn a_mixed_level_steps_to_the_one_below_or_above_all_of_it() {
     let mut s = menu();
     let at = table().together.iter().position(|together| together.name == "ray_tracing_quality").unwrap();

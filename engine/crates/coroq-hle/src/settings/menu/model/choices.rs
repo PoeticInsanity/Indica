@@ -379,10 +379,14 @@ fn setting(s: &State, i: usize) -> Choices {
         (None, Some(entry)) => name(s, i, entry),
         (None, None) => match (o.def.target, o.title) {
             _ if o.def.key == "frame_rate" => tr("menu.rate.own"),
-            (_, Some(own)) => choice_name(s, o.def.key, &o.number(own)),
+            (_, Some(own)) if in_figures(o) => choice_name(s, o.def.key, &o.number(own)),
             _ => tr("menu.hint.default"),
         },
     })
+}
+
+fn in_figures(o: &Opt) -> bool {
+    o.def.choices.iter().any(|c| c.text.starts_with(|first: char| first == '-' || first.is_ascii_digit()))
 }
 
 fn together(s: &State, at: usize) -> Choices {

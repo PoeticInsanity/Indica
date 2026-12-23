@@ -251,6 +251,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   right arrow took "Low".
 - **Game:** Closed while it was loading, the game could stay in memory for up to 20 seconds with its window gone. It now
   ends at once.
+- **Settings:** Water quality and Volumetrics quality say "Default" when the game itself picks a level above the ones
+  they list, as it does on Series X. The in-game menu showed a bare "4", and the launcher nothing.
 - **Memory and streaming:** On a card of 12 GB or more with Resizable BAR, the picture could stop for 40 to 100
   milliseconds while driving, when what the processor writes for the card needed another heap of 128 MB: Windows held the
   whole card while it gave it. The engine takes seven of these heaps at the start instead of four, as many as a few
