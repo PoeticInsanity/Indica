@@ -295,6 +295,7 @@ pub(crate) fn done_all(lists: &[This]) {
 
 pub(crate) fn all_done() -> bool {
     let owing = if PLAYED.get().is_null() { live::owing() } else { Vec::new() };
+    owing.iter().for_each(|(notes, _)| notes.ask());
     owing.iter().for_each(|(notes, upto)| notes.catch_up(*upto));
     !owing.is_empty()
 }
