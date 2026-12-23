@@ -6,7 +6,8 @@ pub(crate) mod give_back;
 
 use std::sync::OnceLock;
 
-pub(crate) const DIRECT_READS_DEFAULT: bool = false;
+const DIRECT_READS_DEFAULT: bool = false;
+const DIRECT_READS_ON_SHARED_CHIPS: bool = false;
 const POOL_SIZING_DEFAULT: bool = true;
 const RESIDENCY_PRIORITY_DEFAULT: bool = true;
 
@@ -72,6 +73,7 @@ pub(crate) fn start() {
                 seconds += 1;
                 if direct {
                     crate::memory::shadow::direct_pass();
+                    crate::memory::wc_heap::commit_on_use::give_back_kept();
                 }
                 crate::memory::card_budget::physical::second();
                 crate::memory::card_budget::pressure::second();

@@ -95,6 +95,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   one run.
 - **Diagnostics:** On an AMD or Intel card with its own memory, the log says once a minute how much of it the other
   programs hold, as Windows counts them. Nothing is decided by it (`COROQ_CARD_ROOM_BY_COUNTERS=0`: not read).
+- **Memory and streaming:** `COROQ_DIRECT_READS=1`, off by default, now also serves a graphics chip that shares the PC's
+  memory: the buffers of 64 KB and more that the game's processor fills are read by the chip where the game keeps them,
+  and are no longer copied. On the small chip of a Ryzen, reading the game's scattered pages is 1.6 times slower than
+  reading a buffer of ours, so the copies stay unless a handheld shows otherwise. On a card with its own memory the
+  switch does what it did.
 - **Diagnostics:** The log says how the game draws the shadows of the sun, and each change of it: the quality the game
   picks by itself for the hour, the place and the height of the sun, whether its map is whole or at half its size, how
   many of the four cascades have the full filter, and how wide on the ground one point of the map is in each of them. A

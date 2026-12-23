@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::{Mutex, OnceLock};
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::Relaxed};
 
 use windows_sys::Win32::System::Memory::{MEM_COMMIT, MEM_DECOMMIT, VirtualAlloc, VirtualFree};
 
@@ -13,6 +13,8 @@ static ALLOCATOR: AtomicUsize = AtomicUsize::new(0);
 static RANGE: [AtomicUsize; 2] = [const { AtomicUsize::new(0) }; 2];
 static PROTECT: AtomicUsize = AtomicUsize::new(0);
 static LIVE: Mutex<BTreeMap<usize, Allocation>> = Mutex::new(BTreeMap::new());
+static KEPT: Mutex<Vec<(usize, usize)>> = Mutex::new(Vec::new());
+static ANY_KEPT: AtomicBool = AtomicBool::new(false);
 static COUNTS: [AtomicU64; 8] = [const { AtomicU64::new(0) }; 8];
 const COMMITS: usize = 4;
 const COMMIT_NS: usize = 5;
@@ -209,12 +211,69 @@ pub fn freeing(allocator: usize, at: usize) {
     }
     let mut gone = None;
     freeing_with(&mut live(), &COUNTS, at, |from, size| {
-        unsafe { VirtualFree(from as *mut _, size, MEM_DECOMMIT) };
+        if !decommitted(from, size) {
+            keep(from, size);
+        }
         gone = Some((from, size));
     });
     if let Some((from, size)) = gone {
         crate::memory::shadow::object_bytes_changed(from, size);
     }
+}
+
+fn decommitted(from: usize, size: usize) -> bool {
+    unsafe { VirtualFree(from as *mut _, size, MEM_DECOMMIT) != 0 }
+}
+
+fn keep(from: usize, size: usize) {
+    let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
+    if !kept.iter().any(|&(at, len)| at <= from && from + size <= at + len) {
+        kept.push((from, size));
+        ANY_KEPT.store(true, Relaxed);
+    }
+}
+
+fn unused(live: &BTreeMap<usize, Allocation>, from: usize, to: usize) -> Vec<(usize, usize)> {
+    let mut found = Vec::new();
+    let mut at = from;
+    let below = live.range(..from).next_back();
+    for (&start, entry) in below.into_iter().chain(live.range(from..to)) {
+        let (start, end) = pages(start, entry.len);
+        if start > at {
+            found.push((at, start - at));
+        }
+        at = at.max(end);
+    }
+    if at < to {
+        found.push((at, to - at));
+    }
+    found
+}
+
+pub(crate) fn commit_around(at: usize, len: usize) {
+    if len == 0 || !in_range(at) || !in_range(at + len - 1) {
+        return;
+    }
+    let live = live();
+    for (from, size) in unused(&live, at, at + len) {
+        if unsafe { VirtualAlloc(from as *const _, size, MEM_COMMIT, PROTECT.load(Relaxed) as u32) }.is_null() {
+            return;
+        }
+        keep(from, size);
+    }
+}
+
+pub(crate) fn give_back_kept() {
+    if !ANY_KEPT.load(Relaxed) {
+        return;
+    }
+    let live = live();
+    let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
+    kept.retain(|&(from, size)| {
+        let given: Vec<bool> = unused(&live, from, from + size).into_iter().map(|(from, size)| decommitted(from, size)).collect();
+        given.contains(&false)
+    });
+    ANY_KEPT.store(!kept.is_empty(), Relaxed);
 }
 
 pub(crate) fn figures() -> Option<([u64; 4], [f64; 4])> {
@@ -343,6 +402,24 @@ mod tests {
         freeing_with(&mut live, &counts, base, |from, size| freed.push((from, size)));
         assert_eq!(freed, [(base + PAGE, PAGE), (base, PAGE)]);
         assert_eq!(counts[0].load(Relaxed), 0);
+    }
+
+    #[test]
+    fn what_no_allocation_holds_is_found_page_by_page() {
+        let base = 0x10000;
+        let mut live = BTreeMap::new();
+        assert_eq!(unused(&live, base, base + 8 * PAGE), [(base, 8 * PAGE)]);
+        live.insert(base - PAGE, Allocation { len: PAGE + 1, counted: true });
+        live.insert(base + 2 * PAGE + 8, Allocation { len: PAGE, counted: true });
+        live.insert(base + 4 * PAGE, Allocation { len: 16, counted: false });
+        live.insert(base + 7 * PAGE + 8, Allocation { len: 4 * PAGE, counted: true });
+        assert_eq!(
+            unused(&live, base, base + 8 * PAGE),
+            [(base + PAGE, PAGE), (base + 5 * PAGE, 2 * PAGE)],
+            "a page belongs to whatever holds one byte of it"
+        );
+        assert!(unused(&live, base + 2 * PAGE, base + 4 * PAGE).is_empty());
+        assert_eq!(unused(&live, base - 2 * PAGE, base), [(base - 2 * PAGE, PAGE)]);
     }
 
     #[test]

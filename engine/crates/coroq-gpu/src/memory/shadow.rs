@@ -1449,7 +1449,7 @@ impl Shadow {
     }
 
     fn note_asked(&self) {
-        if self.uploaded.is_none() || !crate::memory::hybrid::direct_reads::on() {
+        if self.uploaded.is_none() || !crate::memory::hybrid::direct_reads::by_warmth() {
             return;
         }
         let frame = crate::submission::frame::current();
@@ -1784,8 +1784,8 @@ impl Shadow {
         let (start, len) = (object.start as u64, object.len as u64);
         let base = start & !((64 << 10) - 1);
         let bytes = (start + len).next_multiple_of(64 << 10) - base;
-        let demoted = DEMOTED.lock().unwrap_or_else(|e| e.into_inner()).contains(&start);
-        if !crate::memory::hybrid::direct_reads::wanted(bytes, demoted) {
+        let demoted = || DEMOTED.lock().unwrap_or_else(|e| e.into_inner()).contains(&start);
+        if !crate::memory::hybrid::direct_reads::wanted(len, bytes, demoted) {
             return None;
         }
         let opened = crate::memory::hybrid::direct_reads::open(base, bytes, (start, len))?;
@@ -3108,7 +3108,7 @@ pub(crate) fn direct_moves() -> [u64; 2] {
 }
 
 pub(crate) fn direct_pass() {
-    if !crate::memory::hybrid::direct_reads::on() {
+    if !crate::memory::hybrid::direct_reads::by_warmth() {
         return;
     }
     let frame = crate::submission::frame::current();
