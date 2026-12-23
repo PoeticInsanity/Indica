@@ -723,7 +723,7 @@
   "audio.device.plays": "Le son sort sur « {0} »",
   "audio.device.silent": "Jeu sans son",
   "audio.device.refuses": "« {0} » ne peut pas lire le son du jeu pour le moment. Le son y reviendra dès que possible.",
-  "audio.device.all_refuse": "Aucune sortie audio ne peut lire le son du jeu pour le moment, pas même « {0} ». Le son démarrera dès que l’une le pourra.",
+  "audio.device.all_refuse": "Aucune sortie ne peut lire le son du jeu pour le moment, pas même « {0} ». Le son démarrera dès que l’une le pourra.",
   "audio.device.none": "Windows n’a aucune sortie audio. Le son démarrera dès que vous en brancherez une.",
   "audio.volume": "Volume",
   "audio.volume.help": "Le même que le curseur du jeu dans le mélangeur de volume de Windows.",
