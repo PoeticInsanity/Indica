@@ -4,12 +4,12 @@ Stable channel · 23 December 2026
 
 ## Changed
 
-- Less delay with generated frames (DLSS or FSR): the game now computes each picture just before the graphics card needs it. On a GeForce RTX 5080 with DLSS Quality, Ray Reconstruction, DLSS 5 and one picture out of two generated, the time from computing a picture to showing it went from 92 to 68 ms in the city, and from 98 to 80 ms on the fast road.
+- Less delay with generated frames (DLSS or FSR): the game now computes each picture just before the graphics card needs it. On a GeForce RTX 5080 with DLSS Quality, Ray Reconstruction, DLSS 5 and one picture out of two generated, the time from computing a picture to showing it went from 92 to about 70 ms in the city, and from 98 to about 80 ms on the fast road.
 - Nothing to turn on: Coroq does this as soon as it generates pictures, on GeForce, Radeon and Arc cards, even with low latency set to Off. It only stands aside while Anti-Lag 2 or XeLL is at work.
-- That shorter delay costs 0.3 to 0.5 computed pictures per second, out of about 40.
+- That shorter delay costs about half a computed picture per second, out of about 40.
 - While Coroq shortens the delay this way, the advanced view of F9 shows its name where it showed Reflex. Reflex stays on.
 - On AMD and Intel cards, F10 and the launcher say when Coroq's own low latency is at work, beside Anti-Lag 2 or XeLL.
-- Changing the DLSS, FSR or XeSS mode while playing froze the picture for 1.5 to 2.5 seconds on a GeForce RTX 5080, then made it stutter. The stop now lasts 0.6 to 1.2 seconds there, and DLSS 5 keeps its model loaded. A few jolts can remain in the seconds that follow.
+- Changing the DLSS, FSR or XeSS mode while playing froze the picture for 0.9 to 2.5 seconds on a GeForce RTX 5080, then made it stutter. The stop now lasts 0.6 to 1.2 seconds there, and DLSS 5 keeps its model loaded. A few jolts can remain in the seconds that follow.
 - The game should start a little sooner: the launcher takes less time to check the prepared shaders, and the engine to read the game's code.
 - XeSS, which Auto takes on an Intel Arc, now gets ready during the loading. It did so at the first picture of the world, and the game stood still meanwhile.
 - While Windows enlarges the page file, more memory now stays free for the game and your other programs. Coroq then holds what the game gives back, so that Windows does not shrink the file and start again.

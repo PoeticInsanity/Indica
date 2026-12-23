@@ -17,7 +17,7 @@ on after a fault, XeSS ready before the world on Intel Arc, upload memory given 
 memory to the game while it grows, and menus that tell the exact render size. Shaders prepared with 1.4.0 stay ready.
 
 On a GeForce RTX 5080 at 2560x1440, with DLSS Quality, Ray Reconstruction, DLSS 5 and frame generation 2x, the time from
-computing a picture to showing it went from 92 to 68 ms in the city and from 98 to 80 ms on the fast road.
+computing a picture to showing it went from 92 to about 70 ms in the city and from 98 to about 80 ms on the fast road.
 
 ### Added
 
@@ -177,12 +177,12 @@ computing a picture to showing it went from 92 to 68 ms in the city and from 98 
 - **Upscaling and frame generation:** While Coroq generates frames, with DLSS or FSR, the game's update now waits until
   the card is about to need it, on every card. Frames used to queue up in front of the card, and Reflex hardly shortened
   that queue once frames were generated. On a GeForce RTX 5080 at 2560x1440 with DLSS Quality, Ray Reconstruction, DLSS
-  5 and frame generation 2x, the game's own picture is on the screen 68 ms after its update began instead of 92 in the
-  city, and 80 instead of 98 on a fast road, for 0.3 to 0.5 fewer frames per second out of 40. The wait is the same on
-  AMD and Intel cards, but nobody has played it there yet: its effect was measured on that NVIDIA card alone. The
-  performance panel (F9) then names Coroq. Reflex stays on, and is alone again without generated frames; Anti-Lag 2 and
-  XeLL keep their place where the driver took them. As was already so for Reflex, low latency set to Off changes nothing
-  to it while frames are generated (`COROQ_TICK_PACE=0`: no such wait; `1`: with or without generated frames).
+  5 and frame generation 2x, the game's own picture is on the screen about 70 ms after its update began instead of 92 in
+  the city, and about 80 instead of 98 on a fast road, for about half a frame per second less out of 40. The wait is the
+  same on AMD and Intel cards, but nobody has played it there yet: its effect was measured on that NVIDIA card alone.
+  The performance panel (F9) then names Coroq. Reflex stays on, and is alone again without generated frames; Anti-Lag 2
+  and XeLL keep their place where the driver took them. As was already so for Reflex, low latency set to Off changes
+  nothing to it while frames are generated (`COROQ_TICK_PACE=0`: no such wait; `1`: with or without generated frames).
 - **Upscaling and frame generation:** DLSS 5 plans the memory that its model was measured to take on a GeForce RTX 5080:
   270 MB at 1080p, 387 at 1440p, 720 at 4K, about 150 less than before at each size. It fits a little more often on a
   card that is nearly full, and the launcher shows the right figure (`COROQ_DLSS_NR_SPARE_MB=150`: about as before).
@@ -260,12 +260,13 @@ computing a picture to showing it went from 92 to 68 ms in the city and from 98 
   picture of the world, and the game stood still until Intel's runtime was done. They are now built during the loading,
   off the game's threads. If the world comes first, the loading picture stays up until they are ready, and no picture
   waits for them for more than half a second (`COROQ_XESS_AHEAD=0`: built at the first picture that needs them).
-- **Upscaling and frame generation:** A change of DLSS, FSR or XeSS mode while playing stopped the picture for 1.5 to
-  2.5 seconds, then shook it for ten more. The old render targets, over 1 GB of them, stayed on the card for 120 images
-  beside the new ones, and a full card then moved some of its memory to the PC's. They now go once the card is done with
-  them, 0.8 to 1.9 seconds after the change (`COROQ_RESET_HOLD_FRAMES=120`: held as before; `COROQ_QUICK_RESET=0`: every
-  step of the change as before). With this and the fixes below, eight changes in a row on an RTX 5080 at 1440p stopped
-  the picture for 0.6 to 1.2 seconds each, with six jolts at worst in the ten seconds after.
+- **Upscaling and frame generation:** A change of DLSS, FSR or XeSS mode while playing stopped the picture for 0.9 to
+  2.5 seconds, then shook it for up to ten more. The old render targets, over 1 GB of them, stayed on the card for 120
+  images beside the new ones, and a full card then moved some of its memory to the PC's. They now go once the card is
+  done with them, 0.8 to 1.9 seconds after the change (`COROQ_RESET_HOLD_FRAMES=120`: held as before;
+  `COROQ_QUICK_RESET=0`: every step of the change as before). With this and the fixes below, eight changes in a row on
+  an RTX 5080 at 1440p stopped the picture for 0.6 to 1.2 seconds each, with six jolts at worst in the ten seconds
+  after.
 - **Upscaling and frame generation:** With little room left on the card, a change of mode waited 1.2 seconds, let go of
   the textures kept in case they come back, then read them again over the next seconds. It counted all the new render
   targets on top of the old ones. It counts what the new ones add to them now, and when that fits it begins at once and

@@ -3,7 +3,7 @@
  "version": 1,
  "product": "coroq",
  "channel": "stable",
- "generated": "2026-12-23T13:07:00Z",
+ "generated": "2026-12-23T13:43:00Z",
  "releases": [
   {
    "version": "1.4.1",
@@ -13,8 +13,8 @@
     "en": {
      "title": "Less delay with generated frames",
      "items": [
-      "Less delay with generated frames (DLSS or FSR): the game now computes each picture just before the graphics card needs it. On a GeForce RTX 5080 with DLSS Quality, Ray Reconstruction, DLSS 5 and one picture out of two generated, the time from computing a picture to showing it went from 92 to 68 ms in the city, and from 98 to 80 ms on the fast road.",
-      "Changing the DLSS, FSR or XeSS mode while playing froze the picture for 1.5 to 2.5 seconds on a GeForce RTX 5080, then made it stutter. The stop now lasts 0.6 to 1.2 seconds there, and DLSS 5 keeps its model loaded. A few jolts can remain in the seconds that follow.",
+      "Less delay with generated frames (DLSS or FSR): the game now computes each picture just before the graphics card needs it. On a GeForce RTX 5080 with DLSS Quality, Ray Reconstruction, DLSS 5 and one picture out of two generated, the time from computing a picture to showing it went from 92 to about 70 ms in the city, and from 98 to about 80 ms on the fast road.",
+      "Changing the DLSS, FSR or XeSS mode while playing froze the picture for 0.9 to 2.5 seconds on a GeForce RTX 5080, then made it stutter. The stop now lasts 0.6 to 1.2 seconds there, and DLSS 5 keeps its model loaded. A few jolts can remain in the seconds that follow.",
       "After a fault in one of the game's scripts, the game went on but the mission could stay stuck. The script can now go on too.",
       "With a nearly full graphics card, the game should wait less at speed: the PC memory that carries data to the card is given back sooner and made in smaller pieces.",
       "XeSS, which Auto takes on an Intel Arc, now gets ready during the loading. It did so at the first picture of the world, and the game stood still meanwhile.",
@@ -27,8 +27,8 @@
     "fr": {
      "title": "Moins de délai avec les images générées",
      "items": [
-      "Moins de délai avec les images générées (DLSS ou FSR) : le jeu calcule maintenant chaque image juste avant que la carte graphique en ait besoin. Sur une GeForce RTX 5080 avec DLSS Qualité, Ray Reconstruction, DLSS 5 et une image générée sur deux, le délai entre le calcul d’une image et son affichage est passé de 92 à 68 ms en ville, et de 98 à 80 ms sur route rapide.",
-      "Changer de mode DLSS, FSR ou XeSS en jeu figeait l’image 1,5 à 2,5 secondes sur une GeForce RTX 5080, puis la faisait saccader. L’arrêt y dure maintenant 0,6 à 1,2 seconde, et DLSS 5 garde son modèle chargé. Quelques à-coups peuvent rester dans les secondes qui suivent.",
+      "Moins de délai avec les images générées (DLSS ou FSR) : le jeu calcule maintenant chaque image juste avant que la carte graphique en ait besoin. Sur une GeForce RTX 5080 avec DLSS Qualité, Ray Reconstruction, DLSS 5 et une image générée sur deux, le délai entre le calcul d’une image et son affichage est passé de 92 à environ 70 ms en ville, et de 98 à environ 80 ms sur route rapide.",
+      "Changer de mode DLSS, FSR ou XeSS en jeu figeait l’image 0,9 à 2,5 secondes sur une GeForce RTX 5080, puis la faisait saccader. L’arrêt y dure maintenant 0,6 à 1,2 seconde, et DLSS 5 garde son modèle chargé. Quelques à-coups peuvent rester dans les secondes qui suivent.",
       "Après une faute dans un script du jeu, le jeu continuait mais la mission pouvait rester bloquée. Le script peut maintenant continuer lui aussi.",
       "Quand la carte graphique est presque pleine, le jeu devrait moins attendre à grande vitesse : la mémoire du PC qui lui apporte les données est rendue plus tôt et créée en plus petits morceaux.",
       "XeSS, qu’Auto choisit sur une Intel Arc, se prépare maintenant pendant le chargement. Il le faisait à la première image du monde, et le jeu se figeait en attendant.",
@@ -41,8 +41,8 @@
     "es": {
      "title": "Menos retraso con los fotogramas generados",
      "items": [
-      "Menos retraso con los fotogramas generados (DLSS o FSR): el juego calcula ahora cada imagen justo antes de que la tarjeta gráfica la necesite. En una GeForce RTX 5080 con DLSS Calidad, Ray Reconstruction, DLSS 5 y una imagen generada de cada dos, el tiempo entre calcular una imagen y mostrarla pasó de 92 a 68 ms en la ciudad, y de 98 a 80 ms en la vía rápida.",
-      "Cambiar el modo de DLSS, FSR o XeSS durante el juego congelaba la imagen entre 1,5 y 2,5 segundos en una GeForce RTX 5080, y luego daba tirones. Ahora la pausa dura allí entre 0,6 y 1,2 segundos, y DLSS 5 mantiene su modelo cargado. Pueden quedar algunos tirones en los segundos siguientes.",
+      "Menos retraso con los fotogramas generados (DLSS o FSR): el juego calcula ahora cada imagen justo antes de que la tarjeta gráfica la necesite. En una GeForce RTX 5080 con DLSS Calidad, Ray Reconstruction, DLSS 5 y una imagen generada de cada dos, el tiempo entre calcular una imagen y mostrarla pasó de 92 a unos 70 ms en la ciudad, y de 98 a unos 80 ms en la vía rápida.",
+      "Cambiar el modo de DLSS, FSR o XeSS durante el juego congelaba la imagen entre 0,9 y 2,5 segundos en una GeForce RTX 5080, y luego daba tirones. Ahora la pausa dura allí entre 0,6 y 1,2 segundos, y DLSS 5 mantiene su modelo cargado. Pueden quedar algunos tirones en los segundos siguientes.",
       "Tras un fallo en un script del juego, el juego seguía, pero la misión podía quedarse atascada. Ahora el script también puede seguir.",
       "Con la tarjeta gráfica casi llena, el juego debería esperar menos a gran velocidad: la memoria del PC que le lleva los datos se libera antes y se crea en bloques más pequeños.",
       "XeSS, que Auto elige en una Intel Arc, se prepara ahora durante la carga. Antes lo hacía en la primera imagen del mundo, y el juego se quedaba parado mientras tanto.",
@@ -55,8 +55,8 @@
     "de": {
      "title": "Weniger Verzögerung mit generierten Bildern",
      "items": [
-      "Weniger Verzögerung mit generierten Bildern (DLSS oder FSR): Das Spiel berechnet jedes Bild jetzt erst, kurz bevor die Grafikkarte es braucht. Auf einer GeForce RTX 5080 mit DLSS Qualität, Ray Reconstruction, DLSS 5 und einem generierten Bild je berechnetem Bild sank die Zeit von der Berechnung bis zur Anzeige in der Stadt von 92 auf 68 ms und auf der Schnellstraße von 98 auf 80 ms.",
-      "Ein Wechsel des Modus von DLSS, FSR oder XeSS im Spiel hielt das Bild auf einer GeForce RTX 5080 für 1,5 bis 2,5 Sekunden an, danach ruckelte es. Der Halt dauert dort jetzt 0,6 bis 1,2 Sekunden, und DLSS 5 behält sein Modell im Speicher. In den Sekunden danach kann es noch vereinzelt ruckeln.",
+      "Weniger Verzögerung mit generierten Bildern (DLSS oder FSR): Das Spiel berechnet jedes Bild jetzt erst, kurz bevor die Grafikkarte es braucht. Auf einer GeForce RTX 5080 mit DLSS Qualität, Ray Reconstruction, DLSS 5 und einem generierten Bild je berechnetem Bild sank die Zeit von der Berechnung bis zur Anzeige in der Stadt von 92 auf etwa 70 ms und auf der Schnellstraße von 98 auf etwa 80 ms.",
+      "Ein Wechsel des Modus von DLSS, FSR oder XeSS im Spiel hielt das Bild auf einer GeForce RTX 5080 für 0,9 bis 2,5 Sekunden an, danach ruckelte es. Der Halt dauert dort jetzt 0,6 bis 1,2 Sekunden, und DLSS 5 behält sein Modell im Speicher. In den Sekunden danach kann es noch vereinzelt ruckeln.",
       "Nach einem Fehler in einem Skript des Spiels lief das Spiel weiter, die Mission konnte aber hängen bleiben. Jetzt kann auch das Skript weiterlaufen.",
       "Ist die Grafikkarte fast voll, sollte das Spiel bei hohem Tempo weniger warten: Der Speicher des PCs, der ihr die Daten bringt, wird früher freigegeben und in kleineren Blöcken angelegt.",
       "XeSS, das Auto auf einer Intel Arc wählt, wird jetzt beim Laden vorbereitet. Bisher geschah das beim ersten Bild der Welt, und das Spiel stand so lange still.",
@@ -69,8 +69,8 @@
     "it": {
      "title": "Meno ritardo con i fotogrammi generati",
      "items": [
-      "Meno ritardo con i fotogrammi generati (DLSS o FSR): ora il gioco calcola ogni immagine appena prima che serva alla scheda grafica. Su una GeForce RTX 5080 con DLSS Qualità, Ray Reconstruction, DLSS 5 e un’immagine generata su due, il tempo tra il calcolo di un’immagine e la sua comparsa sullo schermo è passato da 92 a 68 ms in città, e da 98 a 80 ms sulla superstrada.",
-      "Cambiare la modalità di DLSS, FSR o XeSS durante il gioco bloccava l’immagine per 1,5-2,5 secondi su una GeForce RTX 5080, poi andava a scatti. Ora la pausa lì dura da 0,6 a 1,2 secondi, e DLSS 5 tiene caricato il suo modello. Può restare qualche scatto nei secondi successivi.",
+      "Meno ritardo con i fotogrammi generati (DLSS o FSR): ora il gioco calcola ogni immagine appena prima che serva alla scheda grafica. Su una GeForce RTX 5080 con DLSS Qualità, Ray Reconstruction, DLSS 5 e un’immagine generata su due, il tempo tra il calcolo di un’immagine e la sua comparsa sullo schermo è passato da 92 a circa 70 ms in città, e da 98 a circa 80 ms sulla superstrada.",
+      "Cambiare la modalità di DLSS, FSR o XeSS durante il gioco bloccava l’immagine per 0,9-2,5 secondi su una GeForce RTX 5080, poi andava a scatti. Ora la pausa lì dura da 0,6 a 1,2 secondi, e DLSS 5 tiene caricato il suo modello. Può restare qualche scatto nei secondi successivi.",
       "Dopo un errore in uno script del gioco, il gioco andava avanti ma la missione poteva restare bloccata. Ora anche lo script può andare avanti.",
       "Con la scheda grafica quasi piena, il gioco dovrebbe aspettare meno ad alta velocità: la memoria del PC che le porta i dati viene liberata prima e creata in blocchi più piccoli.",
       "XeSS, che Auto sceglie su una Intel Arc, ora si prepara durante il caricamento. Prima lo faceva alla prima immagine del mondo, e nel frattempo il gioco restava fermo.",
@@ -83,8 +83,8 @@
     "pt-BR": {
      "title": "Menos atraso com os quadros gerados",
      "items": [
-      "Menos atraso com os quadros gerados (DLSS ou FSR): o jogo agora calcula cada imagem pouco antes de a placa de vídeo precisar dela. Em uma GeForce RTX 5080 com DLSS Qualidade, Ray Reconstruction, DLSS 5 e uma imagem gerada a cada duas, o tempo entre calcular uma imagem e mostrá-la passou de 92 para 68 ms na cidade, e de 98 para 80 ms na via expressa.",
-      "Trocar o modo de DLSS, FSR ou XeSS durante o jogo congelava a imagem por 1,5 a 2,5 segundos em uma GeForce RTX 5080, e depois ela engasgava. Agora a parada dura de 0,6 a 1,2 segundo nessa placa, e o DLSS 5 mantém o modelo carregado. Ainda pode haver alguns engasgos nos segundos seguintes.",
+      "Menos atraso com os quadros gerados (DLSS ou FSR): o jogo agora calcula cada imagem pouco antes de a placa de vídeo precisar dela. Em uma GeForce RTX 5080 com DLSS Qualidade, Ray Reconstruction, DLSS 5 e uma imagem gerada a cada duas, o tempo entre calcular uma imagem e mostrá-la passou de 92 para cerca de 70 ms na cidade, e de 98 para cerca de 80 ms na via expressa.",
+      "Trocar o modo de DLSS, FSR ou XeSS durante o jogo congelava a imagem por 0,9 a 2,5 segundos em uma GeForce RTX 5080, e depois ela engasgava. Agora a parada dura de 0,6 a 1,2 segundo nessa placa, e o DLSS 5 mantém o modelo carregado. Ainda pode haver alguns engasgos nos segundos seguintes.",
       "Depois de uma falha em um script do jogo, o jogo continuava, mas a missão podia ficar travada. Agora o script também pode continuar.",
       "Com a placa de vídeo quase cheia, o jogo deve esperar menos em alta velocidade: a memória do PC que leva os dados até ela é liberada antes e criada em blocos menores.",
       "O XeSS, que o Auto escolhe em uma Intel Arc, agora se prepara durante o carregamento. Antes isso acontecia na primeira imagem do mundo, e o jogo ficava parado enquanto isso.",
@@ -97,8 +97,8 @@
     "ru": {
      "title": "Меньше задержки со сгенерированными кадрами",
      "items": [
-      "Меньше задержки со сгенерированными кадрами (DLSS или FSR): игра теперь рассчитывает каждый кадр прямо перед тем, как он понадобится видеокарте. На GeForce RTX 5080 с DLSS «Качество», Ray Reconstruction, DLSS 5 и одним сгенерированным кадром из двух время от расчёта кадра до его показа сократилось с 92 до 68 мс в городе и с 98 до 80 мс на скоростной дороге.",
-      "Смена режима DLSS, FSR или XeSS во время игры останавливала изображение на 1,5–2,5 секунды на GeForce RTX 5080, а потом оно дёргалось. Теперь остановка там длится 0,6–1,2 секунды, а DLSS 5 сохраняет свою модель загруженной. В следующие секунды возможны отдельные рывки.",
+      "Меньше задержки со сгенерированными кадрами (DLSS или FSR): игра теперь рассчитывает каждый кадр прямо перед тем, как он понадобится видеокарте. На GeForce RTX 5080 с DLSS «Качество», Ray Reconstruction, DLSS 5 и одним сгенерированным кадром из двух время от расчёта кадра до его показа сократилось с 92 примерно до 70 мс в городе и с 98 примерно до 80 мс на скоростной дороге.",
+      "Смена режима DLSS, FSR или XeSS во время игры останавливала изображение на 0,9–2,5 секунды на GeForce RTX 5080, а потом оно дёргалось. Теперь остановка там длится 0,6–1,2 секунды, а DLSS 5 сохраняет свою модель загруженной. В следующие секунды возможны отдельные рывки.",
       "После ошибки в скрипте игры сама игра продолжалась, но миссия могла застрять. Теперь может продолжиться и скрипт.",
       "Когда видеокарта почти заполнена, игра должна меньше ждать на большой скорости: память ПК, через которую к карте идут данные, освобождается раньше и выделяется меньшими блоками.",
       "XeSS, который режим «Авто» выбирает на Intel Arc, теперь готовится во время загрузки. Раньше это происходило на первом кадре мира, и игра в это время замирала.",
@@ -111,8 +111,8 @@
     "pl": {
      "title": "Mniejsze opóźnienie z generowanymi klatkami",
      "items": [
-      "Mniejsze opóźnienie z generowanymi klatkami (DLSS lub FSR): gra oblicza teraz każdy obraz, tuż zanim karta graficzna będzie go potrzebować. Na karcie GeForce RTX 5080 z DLSS Jakość, Ray Reconstruction, DLSS 5 i jedną wygenerowaną klatką na dwie czas od obliczenia obrazu do jego wyświetlenia skrócił się z 92 do 68 ms w mieście i z 98 do 80 ms na drodze szybkiego ruchu.",
-      "Zmiana trybu DLSS, FSR lub XeSS w trakcie gry zatrzymywała obraz na 1,5 do 2,5 sekundy na karcie GeForce RTX 5080, a potem gra się zacinała. Teraz postój trwa tam od 0,6 do 1,2 sekundy, a DLSS 5 zachowuje wczytany model. W następnych sekundach może zostać kilka szarpnięć.",
+      "Mniejsze opóźnienie z generowanymi klatkami (DLSS lub FSR): gra oblicza teraz każdy obraz, tuż zanim karta graficzna będzie go potrzebować. Na karcie GeForce RTX 5080 z DLSS Jakość, Ray Reconstruction, DLSS 5 i jedną wygenerowaną klatką na dwie czas od obliczenia obrazu do jego wyświetlenia skrócił się z 92 do około 70 ms w mieście i z 98 do około 80 ms na drodze szybkiego ruchu.",
+      "Zmiana trybu DLSS, FSR lub XeSS w trakcie gry zatrzymywała obraz na 0,9 do 2,5 sekundy na karcie GeForce RTX 5080, a potem gra się zacinała. Teraz postój trwa tam od 0,6 do 1,2 sekundy, a DLSS 5 zachowuje wczytany model. W następnych sekundach może zostać kilka szarpnięć.",
       "Po błędzie w skrypcie gry sama gra działała dalej, ale misja mogła utknąć. Teraz skrypt także może działać dalej.",
       "Gdy karta graficzna jest prawie pełna, gra powinna mniej czekać przy dużej prędkości: pamięć komputera, która dostarcza jej dane, jest zwalniana wcześniej i tworzona w mniejszych blokach.",
       "XeSS, który tryb Auto wybiera na karcie Intel Arc, przygotowuje się teraz podczas wczytywania. Wcześniej działo się to przy pierwszym obrazie świata i gra w tym czasie stała.",
@@ -125,8 +125,8 @@
     "zh-CN": {
      "title": "使用生成帧时延迟更低",
      "items": [
-      "使用生成帧（DLSS 或 FSR）时延迟更低：游戏现在会在显卡即将需要时才计算每一帧。在 GeForce RTX 5080 上使用 DLSS 质量模式、Ray Reconstruction、DLSS 5，且每两帧中有一帧为生成帧时，一帧从计算到显示的时间在城市中从 92 毫秒降到 68 毫秒，在快速路上从 98 毫秒降到 80 毫秒。",
-      "以前在游戏中更改 DLSS、FSR 或 XeSS 模式，GeForce RTX 5080 上的画面会停顿 1.5 到 2.5 秒，随后还会卡顿。现在停顿为 0.6 到 1.2 秒，DLSS 5 的模型也保持加载。随后几秒内仍可能有少许卡顿。",
+      "使用生成帧（DLSS 或 FSR）时延迟更低：游戏现在会在显卡即将需要时才计算每一帧。在 GeForce RTX 5080 上使用 DLSS 质量模式、Ray Reconstruction、DLSS 5，且每两帧中有一帧为生成帧时，一帧从计算到显示的时间在城市中从 92 毫秒降到约 70 毫秒，在快速路上从 98 毫秒降到约 80 毫秒。",
+      "以前在游戏中更改 DLSS、FSR 或 XeSS 模式，GeForce RTX 5080 上的画面会停顿 0.9 到 2.5 秒，随后还会卡顿。现在停顿为 0.6 到 1.2 秒，DLSS 5 的模型也保持加载。随后几秒内仍可能有少许卡顿。",
       "游戏脚本出错后，游戏虽能继续，但任务可能会卡住。现在脚本也可以继续运行。",
       "显存几乎占满时，高速行驶中游戏的等待应会减少：向显卡传送数据的内存会更早释放，并以更小的块创建。",
       "在 Intel Arc 上，“自动”选用的 XeSS 现在会在加载期间做好准备。以前要到游戏世界的第一帧才开始准备，游戏会因此停顿。",
@@ -141,12 +141,12 @@
     "en": {
      "new": [],
      "improved": [
-      "Less delay with generated frames (DLSS or FSR): the game now computes each picture just before the graphics card needs it. On a GeForce RTX 5080 with DLSS Quality, Ray Reconstruction, DLSS 5 and one picture out of two generated, the time from computing a picture to showing it went from 92 to 68 ms in the city, and from 98 to 80 ms on the fast road.",
+      "Less delay with generated frames (DLSS or FSR): the game now computes each picture just before the graphics card needs it. On a GeForce RTX 5080 with DLSS Quality, Ray Reconstruction, DLSS 5 and one picture out of two generated, the time from computing a picture to showing it went from 92 to about 70 ms in the city, and from 98 to about 80 ms on the fast road.",
       "Nothing to turn on: Coroq does this as soon as it generates pictures, on GeForce, Radeon and Arc cards, even with low latency set to Off. It only stands aside while Anti-Lag 2 or XeLL is at work.",
-      "That shorter delay costs 0.3 to 0.5 computed pictures per second, out of about 40.",
+      "That shorter delay costs about half a computed picture per second, out of about 40.",
       "While Coroq shortens the delay this way, the advanced view of F9 shows its name where it showed Reflex. Reflex stays on.",
       "On AMD and Intel cards, F10 and the launcher say when Coroq's own low latency is at work, beside Anti-Lag 2 or XeLL.",
-      "Changing the DLSS, FSR or XeSS mode while playing froze the picture for 1.5 to 2.5 seconds on a GeForce RTX 5080, then made it stutter. The stop now lasts 0.6 to 1.2 seconds there, and DLSS 5 keeps its model loaded. A few jolts can remain in the seconds that follow.",
+      "Changing the DLSS, FSR or XeSS mode while playing froze the picture for 0.9 to 2.5 seconds on a GeForce RTX 5080, then made it stutter. The stop now lasts 0.6 to 1.2 seconds there, and DLSS 5 keeps its model loaded. A few jolts can remain in the seconds that follow.",
       "The game should start a little sooner: the launcher takes less time to check the prepared shaders, and the engine to read the game's code.",
       "XeSS, which Auto takes on an Intel Arc, now gets ready during the loading. It did so at the first picture of the world, and the game stood still meanwhile.",
       "While Windows enlarges the page file, more memory now stays free for the game and your other programs. Coroq then holds what the game gives back, so that Windows does not shrink the file and start again.",
@@ -183,12 +183,12 @@
     "fr": {
      "new": [],
      "improved": [
-      "Moins de délai avec les images générées (DLSS ou FSR) : le jeu calcule maintenant chaque image juste avant que la carte graphique en ait besoin. Sur une GeForce RTX 5080 avec DLSS Qualité, Ray Reconstruction, DLSS 5 et une image générée sur deux, le délai entre le calcul d’une image et son affichage est passé de 92 à 68 ms en ville, et de 98 à 80 ms sur route rapide.",
+      "Moins de délai avec les images générées (DLSS ou FSR) : le jeu calcule maintenant chaque image juste avant que la carte graphique en ait besoin. Sur une GeForce RTX 5080 avec DLSS Qualité, Ray Reconstruction, DLSS 5 et une image générée sur deux, le délai entre le calcul d’une image et son affichage est passé de 92 à environ 70 ms en ville, et de 98 à environ 80 ms sur route rapide.",
       "Rien à activer : Coroq le fait dès qu’il génère des images, sur les cartes GeForce, Radeon et Arc, même avec la faible latence désactivée. Il ne s’efface que si Anti-Lag 2 ou XeLL agit.",
-      "Ce délai plus court coûte 0,3 à 0,5 image calculée par seconde, sur 40 environ.",
+      "Ce délai plus court coûte environ une demi-image calculée par seconde, sur 40 environ.",
       "Tant que Coroq réduit ainsi le délai, la vue avancée de F9 affiche son nom à la place de Reflex. Reflex reste activé.",
       "Sur les cartes AMD et Intel, F10 et le lanceur disent quand la faible latence de Coroq agit, à côté d’Anti-Lag 2 ou de XeLL.",
-      "Changer de mode DLSS, FSR ou XeSS en jeu figeait l’image 1,5 à 2,5 secondes sur une GeForce RTX 5080, puis la faisait saccader. L’arrêt y dure maintenant 0,6 à 1,2 seconde, et DLSS 5 garde son modèle chargé. Quelques à-coups peuvent rester dans les secondes qui suivent.",
+      "Changer de mode DLSS, FSR ou XeSS en jeu figeait l’image 0,9 à 2,5 secondes sur une GeForce RTX 5080, puis la faisait saccader. L’arrêt y dure maintenant 0,6 à 1,2 seconde, et DLSS 5 garde son modèle chargé. Quelques à-coups peuvent rester dans les secondes qui suivent.",
       "Le jeu devrait démarrer un peu plus vite : le lanceur met moins de temps à vérifier les shaders préparés, et le moteur à lire le code du jeu.",
       "XeSS, qu’Auto choisit sur une Intel Arc, se prépare maintenant pendant le chargement. Il le faisait à la première image du monde, et le jeu se figeait en attendant.",
       "Pendant que Windows agrandit le fichier d’échange, plus de mémoire reste libre pour le jeu et vos autres programmes. Coroq garde ensuite celle que le jeu rend, pour que Windows ne réduise pas le fichier avant de recommencer.",
@@ -225,12 +225,12 @@
     "es": {
      "new": [],
      "improved": [
-      "Menos retraso con los fotogramas generados (DLSS o FSR): el juego calcula ahora cada imagen justo antes de que la tarjeta gráfica la necesite. En una GeForce RTX 5080 con DLSS Calidad, Ray Reconstruction, DLSS 5 y una imagen generada de cada dos, el tiempo entre calcular una imagen y mostrarla pasó de 92 a 68 ms en la ciudad, y de 98 a 80 ms en la vía rápida.",
+      "Menos retraso con los fotogramas generados (DLSS o FSR): el juego calcula ahora cada imagen justo antes de que la tarjeta gráfica la necesite. En una GeForce RTX 5080 con DLSS Calidad, Ray Reconstruction, DLSS 5 y una imagen generada de cada dos, el tiempo entre calcular una imagen y mostrarla pasó de 92 a unos 70 ms en la ciudad, y de 98 a unos 80 ms en la vía rápida.",
       "No hay que activar nada: Coroq lo hace en cuanto genera imágenes, en tarjetas GeForce, Radeon y Arc, incluso con la baja latencia desactivada. Solo se aparta cuando Anti-Lag 2 o XeLL están en marcha.",
-      "Ese menor retraso cuesta entre 0,3 y 0,5 imágenes calculadas por segundo, de unas 40.",
+      "Ese menor retraso cuesta alrededor de media imagen calculada por segundo, de unas 40.",
       "Mientras Coroq reduce así el retraso, la vista avanzada de F9 muestra su nombre en lugar de Reflex. Reflex sigue activado.",
       "En las tarjetas AMD e Intel, F10 y el lanzador indican cuándo actúa la baja latencia de Coroq, junto a Anti-Lag 2 o XeLL.",
-      "Cambiar el modo de DLSS, FSR o XeSS durante el juego congelaba la imagen entre 1,5 y 2,5 segundos en una GeForce RTX 5080, y luego daba tirones. Ahora la pausa dura allí entre 0,6 y 1,2 segundos, y DLSS 5 mantiene su modelo cargado. Pueden quedar algunos tirones en los segundos siguientes.",
+      "Cambiar el modo de DLSS, FSR o XeSS durante el juego congelaba la imagen entre 0,9 y 2,5 segundos en una GeForce RTX 5080, y luego daba tirones. Ahora la pausa dura allí entre 0,6 y 1,2 segundos, y DLSS 5 mantiene su modelo cargado. Pueden quedar algunos tirones en los segundos siguientes.",
       "El juego debería arrancar un poco antes: el lanzador tarda menos en comprobar los shaders preparados, y el motor en leer el código del juego.",
       "XeSS, que Auto elige en una Intel Arc, se prepara ahora durante la carga. Antes lo hacía en la primera imagen del mundo, y el juego se quedaba parado mientras tanto.",
       "Mientras Windows amplía el archivo de paginación, queda más memoria libre para el juego y tus otros programas. Después, Coroq retiene la que el juego devuelve, para que Windows no reduzca el archivo y luego vuelva a ampliarlo.",
@@ -267,12 +267,12 @@
     "de": {
      "new": [],
      "improved": [
-      "Weniger Verzögerung mit generierten Bildern (DLSS oder FSR): Das Spiel berechnet jedes Bild jetzt erst, kurz bevor die Grafikkarte es braucht. Auf einer GeForce RTX 5080 mit DLSS Qualität, Ray Reconstruction, DLSS 5 und einem generierten Bild je berechnetem Bild sank die Zeit von der Berechnung bis zur Anzeige in der Stadt von 92 auf 68 ms und auf der Schnellstraße von 98 auf 80 ms.",
+      "Weniger Verzögerung mit generierten Bildern (DLSS oder FSR): Das Spiel berechnet jedes Bild jetzt erst, kurz bevor die Grafikkarte es braucht. Auf einer GeForce RTX 5080 mit DLSS Qualität, Ray Reconstruction, DLSS 5 und einem generierten Bild je berechnetem Bild sank die Zeit von der Berechnung bis zur Anzeige in der Stadt von 92 auf etwa 70 ms und auf der Schnellstraße von 98 auf etwa 80 ms.",
       "Sie müssen nichts einschalten: Coroq macht das, sobald es Bilder generiert, auf GeForce-, Radeon- und Arc-Karten, auch bei ausgeschalteter niedriger Latenz. Nur wenn Anti-Lag 2 oder XeLL arbeitet, überlässt es ihnen die Aufgabe.",
-      "Die kürzere Verzögerung kostet 0,3 bis 0,5 berechnete Bilder pro Sekunde, bei etwa 40.",
+      "Die kürzere Verzögerung kostet etwa ein halbes berechnetes Bild pro Sekunde, bei etwa 40.",
       "Solange Coroq die Verzögerung so verkürzt, zeigt die erweiterte Ansicht von F9 seinen Namen statt Reflex. Reflex bleibt eingeschaltet.",
       "Auf Karten von AMD und Intel zeigen F10 und der Launcher neben Anti-Lag 2 oder XeLL, wann die niedrige Latenz von Coroq arbeitet.",
-      "Ein Wechsel des Modus von DLSS, FSR oder XeSS im Spiel hielt das Bild auf einer GeForce RTX 5080 für 1,5 bis 2,5 Sekunden an, danach ruckelte es. Der Halt dauert dort jetzt 0,6 bis 1,2 Sekunden, und DLSS 5 behält sein Modell im Speicher. In den Sekunden danach kann es noch vereinzelt ruckeln.",
+      "Ein Wechsel des Modus von DLSS, FSR oder XeSS im Spiel hielt das Bild auf einer GeForce RTX 5080 für 0,9 bis 2,5 Sekunden an, danach ruckelte es. Der Halt dauert dort jetzt 0,6 bis 1,2 Sekunden, und DLSS 5 behält sein Modell im Speicher. In den Sekunden danach kann es noch vereinzelt ruckeln.",
       "Das Spiel sollte etwas schneller starten: Der Launcher prüft die vorbereiteten Shader schneller, und die Engine liest den Code des Spiels schneller.",
       "XeSS, das Auto auf einer Intel Arc wählt, wird jetzt beim Laden vorbereitet. Bisher geschah das beim ersten Bild der Welt, und das Spiel stand so lange still.",
       "Während Windows die Auslagerungsdatei vergrößert, bleibt mehr Speicher für das Spiel und Ihre anderen Programme frei. Danach hält Coroq fest, was das Spiel zurückgibt, damit Windows die Datei nicht verkleinert und von vorn beginnt.",
@@ -309,12 +309,12 @@
     "it": {
      "new": [],
      "improved": [
-      "Meno ritardo con i fotogrammi generati (DLSS o FSR): ora il gioco calcola ogni immagine appena prima che serva alla scheda grafica. Su una GeForce RTX 5080 con DLSS Qualità, Ray Reconstruction, DLSS 5 e un’immagine generata su due, il tempo tra il calcolo di un’immagine e la sua comparsa sullo schermo è passato da 92 a 68 ms in città, e da 98 a 80 ms sulla superstrada.",
+      "Meno ritardo con i fotogrammi generati (DLSS o FSR): ora il gioco calcola ogni immagine appena prima che serva alla scheda grafica. Su una GeForce RTX 5080 con DLSS Qualità, Ray Reconstruction, DLSS 5 e un’immagine generata su due, il tempo tra il calcolo di un’immagine e la sua comparsa sullo schermo è passato da 92 a circa 70 ms in città, e da 98 a circa 80 ms sulla superstrada.",
       "Non c’è nulla da attivare: Coroq lo fa non appena genera immagini, sulle schede GeForce, Radeon e Arc, anche con la bassa latenza disattivata. Si fa da parte solo quando è in funzione Anti-Lag 2 o XeLL.",
-      "Il ritardo minore costa da 0,3 a 0,5 immagini calcolate al secondo, su circa 40.",
+      "Il ritardo minore costa circa mezza immagine calcolata al secondo, su circa 40.",
       "Mentre Coroq riduce così il ritardo, la vista avanzata di F9 mostra il suo nome al posto di Reflex. Reflex resta attivo.",
       "Sulle schede AMD e Intel, F10 e il launcher dicono quando agisce la bassa latenza di Coroq, accanto ad Anti-Lag 2 o XeLL.",
-      "Cambiare la modalità di DLSS, FSR o XeSS durante il gioco bloccava l’immagine per 1,5-2,5 secondi su una GeForce RTX 5080, poi andava a scatti. Ora la pausa lì dura da 0,6 a 1,2 secondi, e DLSS 5 tiene caricato il suo modello. Può restare qualche scatto nei secondi successivi.",
+      "Cambiare la modalità di DLSS, FSR o XeSS durante il gioco bloccava l’immagine per 0,9-2,5 secondi su una GeForce RTX 5080, poi andava a scatti. Ora la pausa lì dura da 0,6 a 1,2 secondi, e DLSS 5 tiene caricato il suo modello. Può restare qualche scatto nei secondi successivi.",
       "Il gioco dovrebbe avviarsi un po’ prima: il launcher impiega meno tempo a controllare gli shader preparati, e il motore a leggere il codice del gioco.",
       "XeSS, che Auto sceglie su una Intel Arc, ora si prepara durante il caricamento. Prima lo faceva alla prima immagine del mondo, e nel frattempo il gioco restava fermo.",
       "Mentre Windows ingrandisce il file di paging, resta più memoria libera per il gioco e per gli altri programmi. Coroq trattiene poi quella che il gioco restituisce, così Windows non riduce il file per poi ricominciare.",
@@ -351,12 +351,12 @@
     "pt-BR": {
      "new": [],
      "improved": [
-      "Menos atraso com os quadros gerados (DLSS ou FSR): o jogo agora calcula cada imagem pouco antes de a placa de vídeo precisar dela. Em uma GeForce RTX 5080 com DLSS Qualidade, Ray Reconstruction, DLSS 5 e uma imagem gerada a cada duas, o tempo entre calcular uma imagem e mostrá-la passou de 92 para 68 ms na cidade, e de 98 para 80 ms na via expressa.",
+      "Menos atraso com os quadros gerados (DLSS ou FSR): o jogo agora calcula cada imagem pouco antes de a placa de vídeo precisar dela. Em uma GeForce RTX 5080 com DLSS Qualidade, Ray Reconstruction, DLSS 5 e uma imagem gerada a cada duas, o tempo entre calcular uma imagem e mostrá-la passou de 92 para cerca de 70 ms na cidade, e de 98 para cerca de 80 ms na via expressa.",
       "Não é preciso ativar nada: o Coroq faz isso assim que gera quadros, em placas GeForce, Radeon e Arc, mesmo com a baixa latência desativada. Ele só sai de cena quando o Anti-Lag 2 ou o XeLL está atuando.",
-      "Esse atraso menor custa de 0,3 a 0,5 imagem calculada por segundo, em cerca de 40.",
+      "Esse atraso menor custa cerca de meia imagem calculada por segundo, em cerca de 40.",
       "Enquanto o Coroq reduz o atraso dessa forma, a visão avançada do F9 mostra o nome dele no lugar de Reflex. O Reflex continua ativado.",
       "Nas placas AMD e Intel, o F10 e o inicializador dizem quando a baixa latência do Coroq está atuando, ao lado do Anti-Lag 2 ou do XeLL.",
-      "Trocar o modo de DLSS, FSR ou XeSS durante o jogo congelava a imagem por 1,5 a 2,5 segundos em uma GeForce RTX 5080, e depois ela engasgava. Agora a parada dura de 0,6 a 1,2 segundo nessa placa, e o DLSS 5 mantém o modelo carregado. Ainda pode haver alguns engasgos nos segundos seguintes.",
+      "Trocar o modo de DLSS, FSR ou XeSS durante o jogo congelava a imagem por 0,9 a 2,5 segundos em uma GeForce RTX 5080, e depois ela engasgava. Agora a parada dura de 0,6 a 1,2 segundo nessa placa, e o DLSS 5 mantém o modelo carregado. Ainda pode haver alguns engasgos nos segundos seguintes.",
       "O jogo deve iniciar um pouco mais rápido: o inicializador leva menos tempo para verificar os shaders preparados, e o motor para ler o código do jogo.",
       "O XeSS, que o Auto escolhe em uma Intel Arc, agora se prepara durante o carregamento. Antes isso acontecia na primeira imagem do mundo, e o jogo ficava parado enquanto isso.",
       "Enquanto o Windows aumenta o arquivo de paginação, sobra mais memória livre para o jogo e para os seus outros programas. Depois, o Coroq retém a que o jogo devolve, para que o Windows não reduza o arquivo e tenha de recomeçar.",
@@ -393,12 +393,12 @@
     "ru": {
      "new": [],
      "improved": [
-      "Меньше задержки со сгенерированными кадрами (DLSS или FSR): игра теперь рассчитывает каждый кадр прямо перед тем, как он понадобится видеокарте. На GeForce RTX 5080 с DLSS «Качество», Ray Reconstruction, DLSS 5 и одним сгенерированным кадром из двух время от расчёта кадра до его показа сократилось с 92 до 68 мс в городе и с 98 до 80 мс на скоростной дороге.",
+      "Меньше задержки со сгенерированными кадрами (DLSS или FSR): игра теперь рассчитывает каждый кадр прямо перед тем, как он понадобится видеокарте. На GeForce RTX 5080 с DLSS «Качество», Ray Reconstruction, DLSS 5 и одним сгенерированным кадром из двух время от расчёта кадра до его показа сократилось с 92 примерно до 70 мс в городе и с 98 примерно до 80 мс на скоростной дороге.",
       "Включать ничего не нужно: Coroq делает это, как только начинает генерировать кадры, на картах GeForce, Radeon и Arc, даже если низкая задержка выключена. Он уступает место, только когда работает Anti-Lag 2 или XeLL.",
-      "Меньшая задержка обходится в 0,3–0,5 рассчитанного кадра в секунду примерно из 40.",
+      "Меньшая задержка обходится примерно в половину рассчитанного кадра в секунду при частоте около 40.",
       "Пока Coroq снижает задержку таким способом, подробный вид F9 показывает его название вместо Reflex. Reflex остаётся включён.",
       "На картах AMD и Intel F10 и лаунчер рядом с Anti-Lag 2 или XeLL показывают, когда работает низкая задержка Coroq.",
-      "Смена режима DLSS, FSR или XeSS во время игры останавливала изображение на 1,5–2,5 секунды на GeForce RTX 5080, а потом оно дёргалось. Теперь остановка там длится 0,6–1,2 секунды, а DLSS 5 сохраняет свою модель загруженной. В следующие секунды возможны отдельные рывки.",
+      "Смена режима DLSS, FSR или XeSS во время игры останавливала изображение на 0,9–2,5 секунды на GeForce RTX 5080, а потом оно дёргалось. Теперь остановка там длится 0,6–1,2 секунды, а DLSS 5 сохраняет свою модель загруженной. В следующие секунды возможны отдельные рывки.",
       "Игра должна запускаться немного быстрее: лаунчер быстрее проверяет подготовленные шейдеры, а движок быстрее читает код игры.",
       "XeSS, который режим «Авто» выбирает на Intel Arc, теперь готовится во время загрузки. Раньше это происходило на первом кадре мира, и игра в это время замирала.",
       "Пока Windows увеличивает файл подкачки, для игры и других программ остаётся больше свободной памяти. Затем Coroq удерживает ту, что освобождает игра, чтобы Windows не уменьшала файл и не начинала всё заново.",
@@ -435,12 +435,12 @@
     "pl": {
      "new": [],
      "improved": [
-      "Mniejsze opóźnienie z generowanymi klatkami (DLSS lub FSR): gra oblicza teraz każdy obraz, tuż zanim karta graficzna będzie go potrzebować. Na karcie GeForce RTX 5080 z DLSS Jakość, Ray Reconstruction, DLSS 5 i jedną wygenerowaną klatką na dwie czas od obliczenia obrazu do jego wyświetlenia skrócił się z 92 do 68 ms w mieście i z 98 do 80 ms na drodze szybkiego ruchu.",
+      "Mniejsze opóźnienie z generowanymi klatkami (DLSS lub FSR): gra oblicza teraz każdy obraz, tuż zanim karta graficzna będzie go potrzebować. Na karcie GeForce RTX 5080 z DLSS Jakość, Ray Reconstruction, DLSS 5 i jedną wygenerowaną klatką na dwie czas od obliczenia obrazu do jego wyświetlenia skrócił się z 92 do około 70 ms w mieście i z 98 do około 80 ms na drodze szybkiego ruchu.",
       "Nic nie trzeba włączać: Coroq robi to, gdy tylko generuje klatki, na kartach GeForce, Radeon i Arc, nawet przy wyłączonym niskim opóźnieniu. Ustępuje miejsca tylko wtedy, gdy działa Anti-Lag 2 lub XeLL.",
-      "Mniejsze opóźnienie kosztuje od 0,3 do 0,5 obliczanej klatki na sekundę, przy około 40.",
+      "Mniejsze opóźnienie kosztuje około pół obliczanej klatki na sekundę, przy około 40.",
       "Gdy Coroq skraca w ten sposób opóźnienie, widok zaawansowany F9 pokazuje jego nazwę zamiast Reflex. Reflex pozostaje włączony.",
       "Na kartach AMD i Intel F10 i program uruchamiający pokazują obok Anti-Lag 2 lub XeLL, kiedy działa niskie opóźnienie Coroq.",
-      "Zmiana trybu DLSS, FSR lub XeSS w trakcie gry zatrzymywała obraz na 1,5 do 2,5 sekundy na karcie GeForce RTX 5080, a potem gra się zacinała. Teraz postój trwa tam od 0,6 do 1,2 sekundy, a DLSS 5 zachowuje wczytany model. W następnych sekundach może zostać kilka szarpnięć.",
+      "Zmiana trybu DLSS, FSR lub XeSS w trakcie gry zatrzymywała obraz na 0,9 do 2,5 sekundy na karcie GeForce RTX 5080, a potem gra się zacinała. Teraz postój trwa tam od 0,6 do 1,2 sekundy, a DLSS 5 zachowuje wczytany model. W następnych sekundach może zostać kilka szarpnięć.",
       "Gra powinna uruchamiać się nieco szybciej: program uruchamiający krócej sprawdza przygotowane shadery, a silnik krócej czyta kod gry.",
       "XeSS, który tryb Auto wybiera na karcie Intel Arc, przygotowuje się teraz podczas wczytywania. Wcześniej działo się to przy pierwszym obrazie świata i gra w tym czasie stała.",
       "Gdy Windows powiększa plik stronicowania, więcej pamięci pozostaje wolne dla gry i innych programów. Potem Coroq zatrzymuje tę, którą gra zwalnia, żeby Windows nie zmniejszał pliku i nie zaczynał od nowa.",
@@ -477,12 +477,12 @@
     "zh-CN": {
      "new": [],
      "improved": [
-      "使用生成帧（DLSS 或 FSR）时延迟更低：游戏现在会在显卡即将需要时才计算每一帧。在 GeForce RTX 5080 上使用 DLSS 质量模式、Ray Reconstruction、DLSS 5，且每两帧中有一帧为生成帧时，一帧从计算到显示的时间在城市中从 92 毫秒降到 68 毫秒，在快速路上从 98 毫秒降到 80 毫秒。",
+      "使用生成帧（DLSS 或 FSR）时延迟更低：游戏现在会在显卡即将需要时才计算每一帧。在 GeForce RTX 5080 上使用 DLSS 质量模式、Ray Reconstruction、DLSS 5，且每两帧中有一帧为生成帧时，一帧从计算到显示的时间在城市中从 92 毫秒降到约 70 毫秒，在快速路上从 98 毫秒降到约 80 毫秒。",
       "无需开启任何设置：只要 Coroq 在生成帧，它就会这样做，GeForce、Radeon 和 Arc 显卡均适用，即使低延迟已关闭。只有当 Anti-Lag 2 或 XeLL 正在工作时，它才会让位。",
-      "降低延迟的代价是每秒少计算 0.3 到 0.5 帧，总数约为 40 帧。",
+      "降低延迟的代价是每秒少计算约半帧，总数约为 40 帧。",
       "Coroq 以这种方式降低延迟时，F9 的高级视图会显示 Coroq，而不是 Reflex。Reflex 保持开启。",
       "在 AMD 和 Intel 显卡上，F10 和启动器会在 Anti-Lag 2 或 XeLL 旁显示 Coroq 的低延迟何时生效。",
-      "以前在游戏中更改 DLSS、FSR 或 XeSS 模式，GeForce RTX 5080 上的画面会停顿 1.5 到 2.5 秒，随后还会卡顿。现在停顿为 0.6 到 1.2 秒，DLSS 5 的模型也保持加载。随后几秒内仍可能有少许卡顿。",
+      "以前在游戏中更改 DLSS、FSR 或 XeSS 模式，GeForce RTX 5080 上的画面会停顿 0.9 到 2.5 秒，随后还会卡顿。现在停顿为 0.6 到 1.2 秒，DLSS 5 的模型也保持加载。随后几秒内仍可能有少许卡顿。",
       "游戏启动应会稍快一些：启动器检查已准备着色器所需的时间更短，引擎读取游戏代码也更快。",
       "在 Intel Arc 上，“自动”选用的 XeSS 现在会在加载期间做好准备。以前要到游戏世界的第一帧才开始准备，游戏会因此停顿。",
       "Windows 扩大分页文件时，现在会为游戏和其他程序留出更多可用内存。之后 Coroq 会保留游戏释放的内存，避免 Windows 缩小该文件后又重新扩大。",
