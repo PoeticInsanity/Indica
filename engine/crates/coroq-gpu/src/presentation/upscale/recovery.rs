@@ -76,12 +76,12 @@ impl Recovery {
         }
     }
 
-    pub(super) fn meanwhile(&self, desc: *const u8) -> bool {
+    pub(super) fn meanwhile(&self, desc: *const u8, maker: &str) -> bool {
         let shown = self.native(desc);
         if shown {
             self.restart.store(true, Ordering::Release);
             self.meanwhile.get_or_init(|| {
-                tracing::info!("upscaler: NVIDIA's runtime is making a feature; the pictures go on in the title's own colour until it is made (said once)");
+                tracing::info!("upscaler: {maker}'s runtime is making a feature; the pictures go on in the title's own colour until it is made (said once)");
             });
         }
         shown

@@ -97,6 +97,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   memory advised for the PC: only the page about this PC wrote them. They are now written when the setup is skipped, or
   as soon as the graphics card is read, once, as long as nothing was picked in between. A launcher already installed
   keeps its settings (`COROQ_SKIPPED_ADVICE=0`: as before).
+- **Upscaling and frame generation:** XeSS, the upscaler Auto takes on Intel Arc, had its programs built at the first
+  picture of the world, and the game stood still until Intel's runtime was done. They are now built during the loading,
+  off the game's threads. If the world comes first, the loading picture stays up until they are ready, and no picture
+  waits for them for more than half a second (`COROQ_XESS_AHEAD=0`: built at the first picture that needs them).
 
 ## [1.4.0] - 2026-12-23
 

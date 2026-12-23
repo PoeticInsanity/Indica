@@ -81,6 +81,8 @@ pub(super) const ENABLE_AUTOEXPOSURE: u32 = 1 << 8;
 
 pub(super) const LOG_WARNING: i32 = 2;
 
+pub(super) const STILL_BUILDING: i32 = -9;
+
 pub(super) const PRESETS: [(i32, f32, &str); 7] = [
     (106, 1.0, "native anti-aliasing"),
     (105, 1.3, "ultra quality plus"),
@@ -100,6 +102,7 @@ pub(super) type GetVersion = unsafe extern "C" fn(*mut Version) -> i32;
 pub(super) type Create = unsafe extern "C" fn(*mut c_void, *mut Handle) -> i32;
 pub(super) type Optimal =
     unsafe extern "C" fn(Handle, *const Size, i32, *mut Size, *mut Size, *mut Size) -> i32;
+pub(super) type Build = unsafe extern "C" fn(Handle, *mut c_void, bool, u32) -> i32;
 pub(super) type Init = unsafe extern "C" fn(Handle, *const InitParams) -> i32;
 pub(super) type Execute = unsafe extern "C" fn(Handle, *mut c_void, *const ExecuteParams) -> i32;
 pub(super) type OnContext = unsafe extern "C" fn(Handle) -> i32;
@@ -112,6 +115,7 @@ pub(super) struct Api {
     pub(super) get_version: GetVersion,
     pub(super) create: Create,
     pub(super) optimal: Optimal,
+    pub(super) build: Option<(Build, OnContext)>,
     pub(super) init: Init,
     pub(super) execute: Execute,
     pub(super) destroy: OnContext,
@@ -193,11 +197,18 @@ pub(super) fn load(path: &Path) -> Result<Api, String> {
     }
     let module = module as usize;
     let f = |name: &std::ffi::CStr| export(module, name);
+    let build = f(c"xessD3D12BuildPipelines").ok().zip(f(c"xessGetPipelineBuildStatus").ok());
     unsafe {
         Ok(Api {
             get_version: std::mem::transmute::<usize, GetVersion>(f(c"xessGetVersion")?),
             create: std::mem::transmute::<usize, Create>(f(c"xessD3D12CreateContext")?),
             optimal: std::mem::transmute::<usize, Optimal>(f(c"xessGetOptimalInputResolution")?),
+            build: build.map(|(build, state)| {
+                (
+                    std::mem::transmute::<usize, Build>(build),
+                    std::mem::transmute::<usize, OnContext>(state),
+                )
+            }),
             init: std::mem::transmute::<usize, Init>(f(c"xessD3D12Init")?),
             execute: std::mem::transmute::<usize, Execute>(f(c"xessD3D12Execute")?),
             destroy: std::mem::transmute::<usize, OnContext>(f(c"xessDestroyContext")?),

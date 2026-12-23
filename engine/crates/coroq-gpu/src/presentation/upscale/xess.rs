@@ -9,8 +9,14 @@ use windows::core::Interface;
 
 use crate::device::object::This;
 
+mod ahead;
+#[cfg(test)]
+mod driver_tests;
 mod runtime;
 
+pub(crate) use ahead::making;
+
+use crate::presentation::upscale::ahead::{Ahead, PATIENCE};
 use crate::presentation::upscale::dlss::{
     FFX_AUTO_EXPOSURE, FFX_DEPTH_INVERTED, FFX_DISPLAY_RESOLUTION_MV, FFX_HDR, FFX_MV_JITTERED,
 };
@@ -183,6 +189,10 @@ fn init_flags(ffx: u32, auto_exposure: bool, mask: bool) -> u32 {
         flags |= LDR_INPUT_COLOR;
     }
     flags
+}
+
+fn flags_ahead(ctx_flags: u32, mask: bool) -> u32 {
+    init_flags(ctx_flags, ctx_flags & FFX_AUTO_EXPOSURE != 0, mask)
 }
 
 fn mask_on() -> bool {
@@ -372,21 +382,36 @@ impl Drop for Made {
     }
 }
 
-fn make(api: &Api, request: &mut Refusal, render: [u32; 2], first: usize) -> Result<Made, String> {
-    let (output, flags) = (request.output, request.flags);
-    let _zone = coroq_telemetry::zone!("upscaler: make the XeSS context");
-    let host = crate::host::host().ok_or("no host D3D12 device")?;
-    let _held = lock();
+fn created(api: &Api, host: &crate::host::Host) -> Result<Handle, String> {
     let mut handle: Handle = std::ptr::null_mut();
     let result = unsafe { (api.create)(host.device.as_raw(), &mut handle) };
     if !succeeded(result) || handle.is_null() {
         return Err(format!("no context: {} ({result})", result_words(result)));
     }
+    unsafe { (api.logging)(handle, LOG_WARNING, log_message) };
+    Ok(handle)
+}
+
+fn make(
+    api: &Api,
+    built: Option<ahead::Built>,
+    request: &mut Refusal,
+    render: [u32; 2],
+    first: usize,
+) -> Result<Made, String> {
+    let (output, flags) = (request.output, request.flags);
+    let _zone = coroq_telemetry::zone!("upscaler: make the XeSS context");
+    let host = crate::host::host().ok_or("no host D3D12 device")?;
+    let _held = lock();
+    let built_ahead = built.is_some();
+    let handle = match built {
+        Some(built) => built.taken(),
+        None => created(api, host)?,
+    };
     let destroyed = |why: String| -> Result<Made, String> {
         unsafe { (api.destroy)(handle) };
         Err(why)
     };
-    unsafe { (api.logging)(handle, LOG_WARNING, log_message) };
     let size = Size {
         x: output[0],
         y: output[1],
@@ -449,6 +474,7 @@ fn make(api: &Api, request: &mut Refusal, render: [u32; 2], first: usize) -> Res
         ),
         flags = format_args!("{flags:#x}"),
         intel_xefx = version_text(xefx).as_deref().unwrap_or("none"),
+        built_ahead,
         init_ms = format_args!("{init_ms:.0}"),
         "XeSS: context made"
     );
@@ -462,6 +488,7 @@ fn make(api: &Api, request: &mut Refusal, render: [u32; 2], first: usize) -> Res
 }
 
 pub(crate) struct Context {
+    ahead: Ahead<ahead::Built>,
     made: Mutex<Option<Arc<Made>>>,
     refused: Mutex<Option<Refusal>>,
     responsive: Mutex<Responsive>,
@@ -471,11 +498,32 @@ pub(crate) struct Context {
 impl Context {
     pub(crate) fn new() -> Self {
         Context {
+            ahead: Ahead::of("XeSS"),
             made: Mutex::new(None),
             refused: Mutex::new(None),
             responsive: Mutex::new(Responsive::default()),
             dispatches: AtomicU64::new(0),
         }
+    }
+
+    pub(super) fn begin(&self, ctx_flags: u32) {
+        let builds = API.get().is_some_and(|api| api.build.is_some());
+        if !builds || !ahead::used() {
+            return;
+        }
+        let (flags, told) = (flags_ahead(ctx_flags, mask_on()), ahead::announce());
+        self.ahead.begin(move |context| {
+            let _told = told;
+            ahead::build(flags, context).into_iter().collect()
+        });
+    }
+
+    pub(super) fn goes_on_without(&self, show: impl FnOnce() -> bool) -> bool {
+        let shown = ahead::used() && !self.ahead.ends_within(PATIENCE) && show();
+        if shown {
+            self.ahead.went_on_without();
+        }
+        shown
     }
 
     fn responsive(&self) -> std::sync::MutexGuard<'_, Responsive> {
@@ -537,7 +585,15 @@ impl Context {
             flags,
             retry: Vec::new(),
         };
-        match make(api, &mut request, render, first) {
+        let built = self.ahead.take().pop().filter(|built| built.flags == flags);
+        let built_ahead = built.is_some();
+        let mut made = make(api, built, &mut request, render, first);
+        if built_ahead && let Err(why) = &made {
+            tracing::warn!("XeSS: {why}, with the programs built ahead; its context is made from nothing");
+            request.retry.clear();
+            made = make(api, None, &mut request, render, first);
+        }
+        match made {
             Ok(made) => {
                 *refused = None;
                 let made = Arc::new(made);
@@ -832,6 +888,42 @@ mod mask_tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn what_is_built_ahead_has_the_flags_of_the_titles_pictures() {
+        for mask in [false, true] {
+            for ctx_flags in [FFX_HDR, FFX_HDR | FFX_DEPTH_INVERTED, FFX_HDR | FFX_DISPLAY_RESOLUTION_MV, FFX_MV_JITTERED] {
+                let exposed = |given: bool| init_flags(ctx_flags, !given, mask);
+                assert_eq!(flags_ahead(ctx_flags, mask), exposed(true), "with its own exposure");
+                assert_ne!(flags_ahead(ctx_flags, mask), exposed(false), "one that gives none has a context of its own");
+                let auto = ctx_flags | FFX_AUTO_EXPOSURE;
+                assert_eq!(flags_ahead(auto, mask), init_flags(auto, true, mask));
+            }
+        }
+        assert_ne!(flags_ahead(FFX_HDR, true), flags_ahead(FFX_HDR, false));
+    }
+
+    #[test]
+    fn pictures_go_on_while_the_programs_are_built_and_then_use_them() {
+        let (end, ended) = std::sync::mpsc::channel::<()>();
+        let ctx = Context::new();
+        assert!(!ctx.goes_on_without(|| panic!("nothing is being built")));
+        assert!(!making());
+        let told = ahead::announce();
+        assert!(making(), "whoever looks from here on sees it coming");
+        ctx.ahead.begin(move |_| {
+            let _told = told;
+            let _ = ended.recv();
+            Vec::new()
+        });
+        assert!(ctx.goes_on_without(|| true), "past its first half second");
+        assert!(!ctx.goes_on_without(|| false), "one that cannot be shown without waits");
+        end.send(()).unwrap();
+        while making() || !ctx.ahead.ends_within(PATIENCE) {
+            std::thread::yield_now();
+        }
+        assert!(!ctx.goes_on_without(|| panic!("the programs are there")));
     }
 
     #[test]

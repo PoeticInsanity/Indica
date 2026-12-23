@@ -2370,6 +2370,8 @@ pub extern "system" fn create_context(context: *mut *mut c_void, desc: *const u8
     crate::presentation::upscale::sharpen::prewarm_in_background(upscaler, ctx.flags & FFX_HDR != 0);
     if ctx.by_dlss() {
         ahead::begin(&ctx);
+    } else if let Some(xess) = &ctx.xess {
+        xess.begin(ctx.flags);
     }
     unsafe { context.write(Box::into_raw(Box::new(ctx)).cast()) };
     code

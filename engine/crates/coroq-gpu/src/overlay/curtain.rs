@@ -91,7 +91,7 @@ pub(crate) fn frame(draws: u64) {
         return;
     }
     let pending = crate::pipeline::waited_for();
-    s.makes_features = crate::presentation::upscale::dlss::making();
+    s.makes_features = crate::presentation::upscale::makes_features();
     let previous = s.phase;
     advance(
         s,
@@ -259,8 +259,8 @@ fn advance(s: &mut State, now: Instant, draws: u64, pending: u64, rehydrated: u6
                 s.waited_for_pipelines = true;
                 tracing::info!(
                     pipelines = pending,
-                    dlss = s.makes_features,
-                    "world curtain: the picture has settled; it waits for the pipelines the title asked for, or for DLSS's features, to be made"
+                    features = s.makes_features,
+                    "world curtain: the picture has settled; it waits for the pipelines the title asked for, or for the upscaler's features, to be made"
                 );
             }
             if let Some(why) = why {

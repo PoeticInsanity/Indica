@@ -107,10 +107,14 @@ fn make(ngx: &Ngx, order: Order, told: &ngx_lock::Told, context: &Weak<AtomicU64
 }
 
 pub(super) fn goes_on_without(ctx: &Context, desc: *const u8) -> bool {
+    let show = |maker: &str| recovery::enabled() && ctx.recovery.meanwhile(desc, maker);
+    if let Some(xess) = &ctx.xess {
+        return xess.goes_on_without(|| show("Intel"));
+    }
     if !used() || !ctx.by_dlss() || (ctx.ahead.ends_within(PATIENCE) && !busy()) {
         return false;
     }
-    let shown = recovery::enabled() && ctx.recovery.meanwhile(desc);
+    let shown = show("NVIDIA");
     if shown {
         ctx.ahead.went_on_without();
     }
