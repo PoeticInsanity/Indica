@@ -17,9 +17,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Diagnostics:** With ray tracing on, the log says how many instances of the game's scenes name a structure the engine
   does not hold, so that no ray meets them: at the first one, then each time their number has doubled. They were counted
   in the engines for tests only (`COROQ_RT_UNHELD_BOTTOMS=0`: not counted).
-- **Diagnostics:** `COROQ_TURNS=<switch>:7` turns a switch on for seven seconds of a measured flight, then off for seven,
-  and so on, so that one run of the benchmark compares both. Only switches that can change while the game runs take part:
-  `COROQ_PHASE_FILL`, `COROQ_LIGHTING_SPLIT` and `COROQ_TICK_PACE` do.
 - **Engine and performance:** `COROQ_PHASE_FILL=1`, off by default and still being measured, keeps the recording threads
   at work. One of them follows the game's order instead of two, a phase whose objects are still being listed is left for
   the first one that is ready, and a thread back for more takes the heaviest phase from 1.2 ms of work on
@@ -30,6 +27,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   waited for: the game's update, each phase of the rendering, the submissions, a lock another thread holds, the card or
   the pace, with its time and the share of the pictures it held. With a path instead of 1, every event goes to that file
   too.
+- **Diagnostics:** `COROQ_TURNS=<switch>:7` turns a switch on for seven seconds of a measured flight, then off for seven,
+  and so on, so that one run of the benchmark compares both. Only switches that can change while the game runs take part:
+  `COROQ_PHASE_FILL`, `COROQ_LIGHTING_SPLIT`, `COROQ_TICK_PACE` and `COROQ_SEND_EARLY` do.
 
 ## [1.4.0] - 2026-12-23
 

@@ -6,6 +6,7 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::time::Instant;
 
+use crate::diag::turns::Turns;
 use crate::host::behind_flights::{join_ranges, touches};
 use crate::host::deferred::{IndexedViews, Step};
 use crate::host::vendor_profile::{self, Lever, Setting};
@@ -16,6 +17,8 @@ pub(in crate::host) const PAGE: usize = 64 << 10;
 pub(in crate::host) const LEAST: u64 = 256;
 
 const TRIES: usize = 4;
+
+pub(in crate::host) static TURNS: Turns = Turns::of("COROQ_SEND_EARLY");
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(in crate::host) enum Mode {

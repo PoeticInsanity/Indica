@@ -437,7 +437,7 @@ impl Host {
 
     pub(crate) fn send_in_groups(&self, lists: &[crate::device::object::This], queue: usize) -> bool {
         let mode = early::mode();
-        if mode == early::Mode::Off || lists.len() < 2 {
+        if mode == early::Mode::Off || lists.len() < 2 || !early::TURNS.on() {
             return false;
         }
         early::looked();
