@@ -1,7 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::Range;
 use std::time::{Duration, Instant};
 
@@ -142,6 +142,27 @@ enum Event<'a> {
     Read(&'a Seen),
 }
 
+fn but_what_is_shown_already(events: &mut Vec<(u64, Event)>) {
+    let mut touched: BTreeMap<usize, usize> = BTreeMap::new();
+    let mut shown: HashMap<(usize, usize), usize> = HashMap::new();
+    let mut now = 0;
+    events.retain(|(_, event)| {
+        now += 1;
+        let mut touch = |at: usize, len: usize| parts(at, len).for_each(|(page, _)| drop(touched.insert(page, now)));
+        match event {
+            Event::Read(seen) => touch(seen.at, seen.bytes.len()),
+            Event::Landed(runs) => runs.iter().for_each(|(at, bytes)| touch(*at, bytes.len())),
+            Event::Announced { by, len, once: true, .. } => touch(by.at, *len),
+            Event::Announced { by, len, once: false, .. } => {
+                let pages = by.at / PAGE * PAGE..by.at.saturating_add(*len);
+                let before = shown.insert((by.at, *len), now);
+                return !before.is_some_and(|before| touched.range(pages).all(|(_, &touched)| touched < before));
+            }
+        }
+        true
+    });
+}
+
 fn events<'a>(program: &'a Program, window: Range<usize>, seen: &'a [Seen]) -> Vec<(u64, Event<'a>)> {
     let readers = Readers::new(program, window.clone());
     let landed = program.landings(window.clone()).map(|(order, runs)| (order, Event::Landed(runs.collect())));
@@ -153,6 +174,7 @@ fn events<'a>(program: &'a Program, window: Range<usize>, seen: &'a [Seen]) -> V
     });
     let mut events: Vec<_> = landed.chain(told).chain(seen.iter().map(|seen| (seen.order, Event::Read(seen)))).collect();
     events.sort_by_key(|event| event.0);
+    but_what_is_shown_already(&mut events);
     let mut to_come = Patches::default();
     for (_, event) in events.iter_mut().rev() {
         match event {
@@ -636,7 +658,9 @@ mod tests {
         let reads = [seen(31, THREAD, at, &[1; 64]), seen(51, NO_STEP, at + 128, &[2; 64])];
         let mut by_the_card = Patches::default();
         let mut story = Story::new(&program, 0..5, None, &mut by_the_card);
-        let readers = story.followed(events(&program, 0..5, &reads), |at, len| vec![(at, at + len)]);
+        let events = events(&program, 0..5, &reads);
+        assert_eq!(events.iter().map(|event| event.0).collect::<Vec<_>>(), [10, 31, 40, 51], "the view at 20 shows nothing new");
+        let readers = story.followed(events, |at, len| vec![(at, at + len)]);
         assert_eq!(readers, [Some(2), Some(4)]);
         let mut told = story.ended(&Pages::from([(at, now_as(&[(0, 1), (128, 2)]))]), &[]);
         assert_eq!(told.turns.size(), [2, 128, 0]);

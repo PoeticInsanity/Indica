@@ -160,6 +160,15 @@ struct Known {
 #[derive(Default)]
 pub(super) struct Patches(BTreeMap<usize, Box<Known>>);
 
+fn words(bytes: std::ops::Range<usize>) -> impl Iterator<Item = (usize, u64, usize)> {
+    let words = if bytes.is_empty() { 0..0 } else { bytes.start / 64..bytes.end.div_ceil(64) };
+    words.map(move |word| {
+        let from = word * 64;
+        let (first, end) = (bytes.start.max(from) - from, bytes.end.min(from + 64) - from);
+        (word, u64::MAX >> (64 - (end - first)) << first, from)
+    })
+}
+
 impl Patches {
     pub(super) fn put(&mut self, at: usize, bytes: &[u8]) {
         let mut done = 0;
@@ -168,7 +177,7 @@ impl Patches {
             let n = (PAGE - from).min(bytes.len() - done);
             let page = self.0.entry(at + done - from).or_insert_with(|| Box::new(Known { bytes: [0; PAGE], known: [0; PAGE / 64] }));
             page.bytes[from..from + n].copy_from_slice(&bytes[done..done + n]);
-            (from..from + n).for_each(|i| page.known[i / 64] |= 1 << (i % 64));
+            words(from..from + n).for_each(|(word, bits, _)| page.known[word] |= bits);
             done += n;
         }
     }
@@ -187,15 +196,19 @@ impl Patches {
         let end = at.saturating_add(len);
         let mut runs: Vec<(usize, Vec<u8>)> = Vec::new();
         for (&base, page) in self.0.range_mut(at / PAGE * PAGE..end) {
-            for i in at.max(base) - base..end.min(base + PAGE) - base {
-                let (known, bit) = (&mut page.known[i / 64], 1 << (i % 64));
-                if *known & bit == 0 {
-                    continue;
-                }
-                *known &= !bit;
-                match runs.last_mut().filter(|(from, run)| from + run.len() == base + i) {
-                    Some((_, run)) => run.push(page.bytes[i]),
-                    None => runs.push((base + i, vec![page.bytes[i]])),
+            for (word, bits, from) in words(at.max(base) - base..end.min(base + PAGE) - base) {
+                let mut known = page.known[word] & bits;
+                page.known[word] &= !bits;
+                while known != 0 {
+                    let first = known.trailing_zeros();
+                    let n = (known >> first).trailing_ones();
+                    known &= !(u64::MAX >> (64 - n) << first);
+                    let at = from + first as usize;
+                    let bytes = &page.bytes[at..at + n as usize];
+                    match runs.last_mut().filter(|(from, run)| from + run.len() == base + at) {
+                        Some((_, run)) => run.extend_from_slice(bytes),
+                        None => runs.push((base + at, bytes.to_vec())),
+                    }
                 }
             }
         }
@@ -352,9 +365,13 @@ mod tests {
         bytes.put(PAGE - 2, &[1, 2, 3, 4]);
         bytes.put(PAGE + 10, &[5, 6]);
         bytes.put(5 * PAGE, &[7]);
-        assert!(bytes.taken(2 * PAGE, PAGE).is_empty() && bytes.taken(PAGE, 0).is_empty());
+        assert!([(2 * PAGE, PAGE), (PAGE, 0), (PAGE + 10, 0)].iter().all(|&(at, len)| bytes.taken(at, len).is_empty()));
         assert_eq!(bytes.taken(PAGE - 1, 12), [(PAGE - 1, vec![2, 3, 4]), (PAGE + 10, vec![5])]);
         assert_eq!(bytes.taken(0, usize::MAX), [(PAGE - 2, vec![1]), (PAGE + 11, vec![6]), (5 * PAGE, vec![7])]);
         assert!(bytes.taken(0, usize::MAX).is_empty());
+        let long: Vec<u8> = (0..200).collect();
+        bytes.put(PAGE + 30, &long);
+        assert_eq!(bytes.taken(PAGE + 63, 2), [(PAGE + 63, vec![33, 34])]);
+        assert_eq!(bytes.taken(0, usize::MAX), [(PAGE + 30, long[..33].to_vec()), (PAGE + 65, long[35..].to_vec())]);
     }
 }
