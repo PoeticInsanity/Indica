@@ -5164,6 +5164,9 @@ internal static class Checks {
             case "pageScroll":
                 Shell.PageScrollChecks(home);
                 break;
+            case "pageCorner":
+                Shell.PageCornerChecks(home);
+                break;
             case "tour":
                 Shell.TourChecks(root,home);
                 break;

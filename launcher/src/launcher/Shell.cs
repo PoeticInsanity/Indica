@@ -679,31 +679,32 @@ internal sealed partial class Shell : Window {
         layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(RailWidth) });
         layout.ColumnDefinitions.Add(new ColumnDefinition());
         layout.Children.Add(Rail());
-        var surface = new Grid { Background = P("Page"), ClipToBounds = true }; Grid.SetColumn(surface,1);
+        var surface = Seam.Cut(new Grid { Background = P("Page"), ClipToBounds = true, Margin = new Thickness(0,TopBarHeight,0,0) }); Grid.SetColumn(surface,1);
         surface.Children.Add(Glows(dark ? "gradient.sky" : "gradient.skyLight"));
-        surface.Children.Add(new Border { Width = 1, HorizontalAlignment = HorizontalAlignment.Left, Background = P("PaneEdge"), IsHitTestVisible = false });
+        surface.Children.Add(new Seam(P("PaneEdge")));
         search = SearchField();
         stage = new Swap(); surface.Children.Add(stage);
         layout.Children.Add(surface);
-        railGlow = Glows(dark ? "gradient.rail" : "gradient.railLight"); railGlow.Width = RailWidth; railGlow.HorizontalAlignment = HorizontalAlignment.Left;
+        railGlow = Glows(dark ? "gradient.rail" : "gradient.railLight",3); railGlow.Width = 3 * RailWidth; railGlow.HorizontalAlignment = HorizontalAlignment.Left;
         railGlow.Visibility = windowGlass ? Visibility.Collapsed : Visibility.Visible;
         root.Children.Add(railGlow); root.Children.Add(layout);
         overlay = new Layers { Raised = LayerUp, Dropped = LayerDown }; root.Children.Add(overlay);
         toastHost = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(RailWidth + 16,TopBarHeight + 18,16,0) };
         root.Children.Add(toastHost);
+        CaptionTone();
         root.Children.Add(CaptionButtons());
         RenderPage(false);
         UpdateStatus();
     }
-    static FrameworkElement Glows(string name) {
+    static FrameworkElement Glows(string name,double beyond = 1) {
         var host = new Grid { IsHitTestVisible = false, ClipToBounds = true };
         if (Materials.Contrast) return host;
         Func<object,double> number = o => Convert.ToDouble(o,CultureInfo.InvariantCulture);
         foreach (Dictionary<string,object> glow in (System.Collections.ArrayList)Tokens.Get(name + ".glows")) {
             var c = Tokens.Color((string)glow["color"]);
             var center = (System.Collections.ArrayList)glow["center"]; var radius = (System.Collections.ArrayList)glow["radius"];
-            var at = new Point(number(center[0]),number(center[1]));
-            var brush = new RadialGradientBrush { Center = at, GradientOrigin = at, RadiusX = number(radius[0]), RadiusY = number(radius[1]) };
+            var at = new Point(number(center[0]) / beyond,number(center[1]));
+            var brush = new RadialGradientBrush { Center = at, GradientOrigin = at, RadiusX = number(radius[0]) / beyond, RadiusY = number(radius[1]) };
             brush.GradientStops.Add(new GradientStop(Color.FromArgb((byte)Math.Round(255 * number(glow["alpha"])),c.R,c.G,c.B),0));
             brush.GradientStops.Add(new GradientStop(Color.FromArgb(0,c.R,c.G,c.B),1));
             brush.Freeze();
@@ -904,7 +905,7 @@ internal sealed partial class Shell : Window {
     Action pageFit;
     void RenderPage(bool animate,Action<FrameworkElement> show = null) {
         if (!animate) show = tour == null ? Resumed() : null;
-        pageBleeds = captionArt = false; pageFit = null; pageSays.Clear(); tileSays.Clear(); kept.Clear();
+        pageFit = null; pageSays.Clear(); tileSays.Clear(); kept.Clear();
         coverHosts.Clear(); tintSlots.Clear();
         pageScroll = null; LeaveSettings();
         FrameworkElement content;
@@ -920,10 +921,7 @@ internal sealed partial class Shell : Window {
             }
             if (FailProbe != null && FailProbe("page:" + page)) throw new InvalidOperationException("self-test: the page " + page + " fails");
         } catch (Exception ex) { content = PageFailed("page " + page,ex); }
-        double under = pageBleeds ? 0 : TopBarHeight;
-        if (show != null && stage.Margin.Top == under) show(content); else stage.Child = content;
-        stage.Margin = new Thickness(0,under,0,0);
-        CaptionTone(captionArt);
+        if (show != null) show(content); else stage.Child = content;
         if (railSetup != (page == "setup")) RefreshRail();
     }
     void Keys(object sender,KeyEventArgs e) {
