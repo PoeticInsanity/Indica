@@ -69,8 +69,8 @@ internal static class MfgUnlocker {
         WriteConfig(settingsHome,g,start.EnvironmentVariables[Env]);
     }
 
-    static readonly Regex Asked = new Regex(@"^mfg unlocker\s+(loading|loaded|not loaded)\b",RegexOptions.Compiled | RegexOptions.IgnoreCase);
-    static readonly Regex Scene = new Regex(@"^scene\s+shown:",RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    static readonly Regex Asked = new Regex(@"^mfg unlocker\s+(loading|loaded|not loaded)\b",RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    static readonly Regex Scene = new Regex(@"^scene\s+shown:",RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     internal static readonly Regex Traced = new Regex(@"^\d{4}-\d\d-\d\dT\S+\s+(?:(?:TRACE|DEBUG|INFO|WARN|ERROR)\s+\S+?:\s|(?:trace|debug|info|warn|error)\s+)(.*)$",RegexOptions.Compiled);
     internal static string Said(string raw) {
         if (raw == null || (raw.IndexOf("mfg unlocker",StringComparison.OrdinalIgnoreCase) < 0 && raw.IndexOf("scene",StringComparison.OrdinalIgnoreCase) < 0)) return null;

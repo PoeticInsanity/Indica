@@ -138,11 +138,11 @@ internal static class Journal {
     static readonly Regex Ansi = new Regex(@"\e\[[0-9;?]*[ -/]*[@-~]|\e\][^\a\e]*(\a|\e\\)",RegexOptions.Compiled);
     static readonly Regex Traced = new Regex(@"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z?)\s+(?:(TRACE|DEBUG|INFO|WARN|ERROR)\s+(\S+?):\s|(trace|debug|info|warn|error)\s+)(.*)$",RegexOptions.Compiled);
     static readonly Regex Subject = new Regex(@"^([a-z][a-z0-9 _.\-]{0,40}?):\s",RegexOptions.Compiled);
-    static readonly Regex Noise = new Regex(@"^\d+(\.\d+)? fps,|^frame interval:|^shader replaced\b|ignored by the engine",RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    static readonly Regex Noise = new Regex(@"^\d+(\.\d+)? fps,|^frame interval:|^shader replaced\b|ignored by the engine",RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     static readonly Regex Wanted = new Regex(@"precompil|pipelines?\b|shaders?\b|\bmods?\b|host dll|script hook|load_dlls|settings?\b|graphics|title:|launch|window|display|device made|dlss|fsr|xess|console",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase);
-    static readonly Regex Failure = new Regex(@"\b(error|erreur|panicked|panic|fatal|failed|échec)\b",RegexOptions.Compiled | RegexOptions.IgnoreCase);
-    static readonly Regex Warning = new Regex(@"\bwarn(ing)?\b|\bavertissement\b",RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    static readonly Regex Failure = new Regex(@"\b(error|erreur|panicked|panic|fatal|failed|échec)\b",RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    static readonly Regex Warning = new Regex(@"\bwarn(ing)?\b|\bavertissement\b",RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     static readonly string[] Table = {"settings","resolution","console","dlss","fsr","xess","mod","mods","hook","hooks","language"};
 
     internal static string Clean(string raw) { return Ansi.Replace(raw ?? "","").TrimEnd(); }

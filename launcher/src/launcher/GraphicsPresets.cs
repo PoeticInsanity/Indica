@@ -79,7 +79,7 @@ internal static class GraphicsPresets {
         if (gpu == null || gpu.name == null) return false;
         string card = p.Needs.Get("card") as string, not = p.Needs.Get("not") as string;
         long least = Convert.ToInt64(p.Needs.Get("gib_from") ?? 0,CultureInfo.InvariantCulture);
-        return Regex.IsMatch(gpu.name,@"\b" + Regex.Escape(card).Replace(@"\ ",@"\s*") + @"\b",RegexOptions.IgnoreCase)
+        return Regex.IsMatch(gpu.name,@"\b" + Regex.Escape(card).Replace(@"\ ",@"\s*") + @"\b",RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
             && (not == null || gpu.name.IndexOf(not,StringComparison.OrdinalIgnoreCase) < 0) && (gpu.vram <= 0 || gpu.vram >= least << 30);
     }
     internal static List<GraphicsPreset> List(IEnumerable<Presets.Preset> files,PresetPc pc) {

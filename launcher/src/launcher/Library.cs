@@ -244,7 +244,7 @@ internal sealed class GamePackage {
           catch (UnauthorizedAccessException) { return null; }
     }
     static int Qualifier(string suffix) {
-        var m = Regex.Match(suffix,@"\A\.(?:scale|targetsize)-([0-9]{1,4})\z",RegexOptions.IgnoreCase);
+        var m = Regex.Match(suffix,@"\A\.(?:scale|targetsize)-([0-9]{1,4})\z",RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         return m.Success ? Int32.Parse(m.Groups[1].Value,CultureInfo.InvariantCulture) : 0;
     }
 }

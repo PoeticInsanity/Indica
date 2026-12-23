@@ -78,6 +78,8 @@ internal static class SaveFiles {
         if (readable.Length > FolderRoom) readable = readable.Substring(0,FolderRoom);
         return readable + "~" + hash.ToString("x16",CultureInfo.InvariantCulture);
     }
+    internal static string DayStamp(DateTime day) { return day.ToString("yyyyMMdd",CultureInfo.InvariantCulture); }
+    internal static string MinuteStamp(DateTime time) { return time.ToString("yyyyMMdd-HHmm",CultureInfo.InvariantCulture); }
     static bool Encoded(string file) { string name = Decode(file); return name != null && FileName(name) == file; }
     static bool NamesSave(string folder) {
         int cut = folder.LastIndexOf('~');

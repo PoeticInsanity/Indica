@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 
 namespace Coroq {
 internal sealed partial class Shell {
-    internal static readonly Regex HiddenInTexts = new Regex("vi" + "rage",RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    internal static readonly Regex HiddenInTexts = new Regex("vi" + "rage",RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
     internal static void ToolName38Checks(string root) {
         UiContext();
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("toolName38: " + what); };

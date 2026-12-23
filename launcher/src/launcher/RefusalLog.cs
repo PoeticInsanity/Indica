@@ -20,7 +20,7 @@ internal static class RefusalLog {
 internal sealed class EngineErrors {
     readonly bool enabled = Product.Enabled("COROQ_ENGINE_STDERR");
     readonly Queue<string> tail = new Queue<string>();
-    static readonly Regex Private = new Regex(@"(?i)\b(?:token|secret|password|authorization|cookie|bearer)\b|[A-Za-z0-9_+/=-]{32,}|\b[A-Z2-7]{4}(?:-?[A-Z2-7]{4}){2,3}\b|://|[\\/]");
+    static readonly Regex Private = new Regex(@"(?i)\b(?:token|secret|password|authorization|cookie|bearer)\b|[A-Za-z0-9_+/=-]{32,}|\b[A-Z2-7]{4}(?:-?[A-Z2-7]{4}){2,3}\b|://|[\\/]",RegexOptions.CultureInvariant);
 
     static readonly Regex Stopped = new Regex(@"\A(thread '[^'\\/]{0,64}'(?: \([0-9]{1,10}\))? panicked at )(?:[^\r\n""<>|]{0,400}[\\/])?([A-Za-z0-9_-]{1,64}\.rs:[0-9]{1,7}:[0-9]{1,5}:?)\s*\z");
 

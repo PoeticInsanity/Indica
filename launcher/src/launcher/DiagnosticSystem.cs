@@ -19,7 +19,7 @@ internal static class DiagnosticSystem {
             Convert.ToString(value,CultureInfo.InvariantCulture);
     }
     static string Hash(string value) {
-        return value != null && Regex.IsMatch(value,@"\A(?:[0-9a-f]{40}|[0-9a-f]{64})\z",RegexOptions.IgnoreCase) ? value : "unknown";
+        return value != null && Regex.IsMatch(value,@"\A(?:[0-9a-f]{40}|[0-9a-f]{64})\z",RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) ? value : "unknown";
     }
     static string DriverDate(Gpu gpu) { return gpu.driver_date ?? Requirements.ReadDriverDate(gpu); }
     static void Space(StringBuilder s,string label,string path) {

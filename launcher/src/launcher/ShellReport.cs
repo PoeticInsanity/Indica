@@ -61,9 +61,9 @@ internal sealed partial class Shell {
         internal string Calls { get { return NamedFrames == null || Frames.Count == 0 ? null : String.Join(" < ",Frames.Take(CallsMost)); } }
         internal WindowsEvents.Fault Named { get { return PrimaryApplies ? Primary : Fault; } }
         static readonly System.Text.RegularExpressions.Regex ExceptionLine = new System.Text.RegularExpressions.Regex(
-            @"^0x([0-9a-f]{8})\b.*\sat\s+(\S+)\s*$",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            @"^0x([0-9a-f]{8})\b.*\sat\s+(\S+)\s*$",System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
         static readonly System.Text.RegularExpressions.Regex Site = new System.Text.RegularExpressions.Regex(
-            @"^([a-z0-9._-]{1,96})\+0x([0-9a-f]{1,16})$",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            @"^([a-z0-9._-]{1,96})\+0x([0-9a-f]{1,16})$",System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
         internal static WindowsEvents.Fault PrimaryFrom(string value) {
             var m = ExceptionLine.Match(value ?? "");
             if (!m.Success) return null;
@@ -83,9 +83,9 @@ internal sealed partial class Shell {
         internal bool BenchTeleport;
         internal const int BodyLines = 200;
         static readonly System.Text.RegularExpressions.Regex WatchdogAt = new System.Text.RegularExpressions.Regex(
-            @"\b(?:" + ProductNames.Images + @")-image-[0-9a-f]+\.dll\+0x0*2215c35(?![0-9a-f])",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            @"\b(?:" + ProductNames.Images + @")-image-[0-9a-f]+\.dll\+0x0*2215c35(?![0-9a-f])",System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
         static readonly System.Text.RegularExpressions.Regex WriteAtNull = new System.Text.RegularExpressions.Regex(
-            @"^\s+write at 0x0+(?![0-9a-f])",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            @"^\s+write at 0x0+(?![0-9a-f])",System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
         static readonly System.Text.RegularExpressions.Regex FirstFrame = new System.Text.RegularExpressions.Regex(@"^\s+#0\s");
         internal static bool TitleWatchdog(TextReader reader) {
             string exception;

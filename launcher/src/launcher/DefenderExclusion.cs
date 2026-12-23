@@ -116,8 +116,8 @@ internal static class DefenderExclusion {
     }
     internal static DefenderState Parse(string output) {
         if (String.IsNullOrWhiteSpace(output)) return DefenderState.Unknown;
-        var service = Regex.Match(output,"\"AMServiceEnabled\"\\s*:\\s*(true|false)",RegexOptions.IgnoreCase);
-        var realTime = Regex.Match(output,"\"RealTimeProtectionEnabled\"\\s*:\\s*(true|false)",RegexOptions.IgnoreCase);
+        var service = Regex.Match(output,"\"AMServiceEnabled\"\\s*:\\s*(true|false)",RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        var realTime = Regex.Match(output,"\"RealTimeProtectionEnabled\"\\s*:\\s*(true|false)",RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         if (!service.Success || !realTime.Success) return DefenderState.Unknown;
         bool a = service.Groups[1].Value.ToLowerInvariant() == "true", b = realTime.Groups[1].Value.ToLowerInvariant() == "true";
         return a && b ? DefenderState.Active : DefenderState.Inactive;

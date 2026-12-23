@@ -42,7 +42,7 @@ internal static class Archives {
         var now = DateTime.UtcNow;
         var m = new Manifest { format_version = 1, launcher_version = Product.Version, engine_build = build,
             created_at = now.ToString("o"), reason = reason, label = label, files = new List<SavedFile>(), directories = new List<string>() };
-        string temp = Files.Unique(history), final = Path.Combine(history,now.ToString("yyyyMMdd-HHmmss-fffffff") + "-" + Guid.NewGuid().ToString("N") + ".zip");
+        string temp = Files.Unique(history), final = Path.Combine(history,now.ToString("yyyyMMdd-HHmmss-fffffff",CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N") + ".zip");
         try {
             using (var disk = new FileStream(temp,FileMode.CreateNew))
             {

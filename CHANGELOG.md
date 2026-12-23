@@ -551,6 +551,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher:** When the Windows paging file is turned off or limited and memory may run out, the launcher now says so
   before the game starts, with a button that restores the system managed size. It only did so for a paging file with a
   fixed size.
+- **Launcher:** With the regional format of Windows set to Turkish, a crash is now explained even when the file that
+  caused it has a capital I in its name, such as `XINPUT1_4.DLL`. With the Arabic or Thai format, copied and exported
+  saves now have the usual year in their file names.
 - **Memory and streaming:** On a card of 12 GB or more with Resizable BAR, the picture could stop for 40 to 100
   milliseconds while driving, when what the processor writes for the card needed another heap of 128 MB: Windows held the
   whole card while it gave it. The engine takes seven of these heaps at the start instead of four, as many as a few

@@ -28,8 +28,8 @@ internal static class CrashRules {
     static readonly Dictionary<ulong,string> TitleAssertions = new Dictionary<ulong,string> {
         {0x1330a44,"damaged-archive"}, {0x1330a4a,"damaged-archive"}, {0x1ce6e13,"damaged-archive"}, {0x29defb1,"damaged-archive"} };
     static readonly string[] RtssWithFrameGeneration = { "nvpresent64.dll", "rtsshooks64.dll", "sl.dlss_g.dll" };
-    static readonly Regex TitleImage = new Regex(@"^(?:" + ProductNames.Images + @")-image-[0-9a-f]+\.dll$",RegexOptions.IgnoreCase);
-    static readonly Regex Frame = new Regex(@"^\s+#([0-9]{1,2})\s+([a-z0-9._-]{1,96}\+0x[0-9a-f]{1,16}|0x[0-9a-f]{1,16})(?:\s|$)",RegexOptions.IgnoreCase);
+    static readonly Regex TitleImage = new Regex(@"^(?:" + ProductNames.Images + @")-image-[0-9a-f]+\.dll$",RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    static readonly Regex Frame = new Regex(@"^\s+#([0-9]{1,2})\s+([a-z0-9._-]{1,96}\+0x[0-9a-f]{1,16}|0x[0-9a-f]{1,16})(?:\s|$)",RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     internal static Rule Match(WindowsEvents.Fault fault) { return Match(fault,null,null); }
     internal static Rule Match(WindowsEvents.Fault fault,IList<string> frames,IDictionary<string,string> states) {

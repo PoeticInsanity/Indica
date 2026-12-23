@@ -70,7 +70,7 @@ internal sealed class Gpu {
     internal bool DxrEmulated { get { return Nvidia && !Rtx && dxr.HasValue && dxr.Value >= 10; } }
     internal int RadeonSeries {
         get {
-            var m = System.Text.RegularExpressions.Regex.Match(name ?? "",@"\bRX\s*([5-9])[0-9]{3}",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            var m = System.Text.RegularExpressions.Regex.Match(name ?? "",@"\bRX\s*([5-9])[0-9]{3}",System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
             return Amd && m.Success ? (m.Groups[1].Value[0] - '0') * 1000 : 0;
         }
     }
