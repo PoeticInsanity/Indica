@@ -50,9 +50,9 @@ internal sealed class Payload {
             }
         } else File.Copy(Path,target);
         if (!String.IsNullOrEmpty(sha256) && !String.Equals(Hash(target),sha256,StringComparison.OrdinalIgnoreCase))
-            throw new SetupProblem("failPayload");
+            throw new SetupProblem("failPayload",ProductNames.LatestShown);
         string mine = Signer(Assembly.GetExecutingAssembly().Location);
-        if (mine != null && Signer(target) != mine) throw new SetupProblem("failPayload");
+        if (mine != null && Signer(target) != mine) throw new SetupProblem("failPayload",ProductNames.LatestShown);
         return target;
     }
     static string Hash(string file) {

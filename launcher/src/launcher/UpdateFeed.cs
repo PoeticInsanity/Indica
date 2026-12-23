@@ -16,7 +16,7 @@ using System.Threading;
 
 namespace Coroq {
 internal sealed class UpdateSource {
-    internal const string Default = "https://git.gtahub.st/InternalEXE/coroq";
+    internal const string Default = ProductNames.Repository;
     internal const string Variable = "COROQ_UPDATE_SOURCE";
     static readonly Regex Part = new Regex(@"\A[A-Za-z0-9][A-Za-z0-9._-]{0,99}\z");
     internal readonly Uri Root;

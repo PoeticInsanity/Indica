@@ -1065,16 +1065,16 @@ internal sealed partial class Shell : Window {
         if (side ? beside : working || beside && !session) { RefusedWhilePlaying(); return; }
         if (side) beside = true; else working = true;
         if (!session) SetBusy(true,message);
-        string failure = null;
+        string failure = null; bool release = false;
         try { await action(); }
-        catch (Exception ex) { failure = ex is Problem ? RepairWhy((Problem)ex) : locale.Error(ex); if (session && Diagnostics.Enabled) Diagnostics.LauncherLog(home,SessionFailure(ex)); }
+        catch (Exception ex) { release = ex is Problem && PageHelps.Contains(ex.Message); failure = ex is Problem ? RepairWhy((Problem)ex) : locale.Error(ex); if (session && Diagnostics.Enabled) Diagnostics.LauncherLog(home,SessionFailure(ex)); }
         finally {
             if (side) beside = false; else working = false;
             if (after != null) try { after(); } catch (Exception ex) { if (failure == null) failure = locale.Error(ex); }
             if (side || !beside) SetBusy(false,null);
         }
         if (drawOwed && !DrawWaits) DrawOwed(); else KeepFocus(delegate { RenderPage(false); RefreshRail(); });
-        if (failure != null) Toast(T("failedTitle"),failure,"error");
+        if (failure != null) Toast(T("failedTitle"),failure,"error",release ? ReleaseButton() : null,release);
         else if (success != null || message != null) Say(success ?? T("done"));
         if (finished != null) Guard(finished);
     }

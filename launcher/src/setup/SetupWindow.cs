@@ -348,7 +348,7 @@ internal sealed partial class SetupWindow : GlassWindow {
         ResetAttempt();
         var confirmed = Selection();
         confirmed.Recheck();
-        if (payload == null) throw new SetupProblem("failNoPayload");
+        if (payload == null) throw new SetupProblem("failNoPayload",ProductNames.LatestShown);
         Room(folder,Needed);
         Room(System.IO.Path.GetTempPath(),payload.size + SpareBytes);
         run = new BackendRun(BackendRun.NewFolder());

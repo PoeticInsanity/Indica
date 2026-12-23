@@ -98,7 +98,7 @@ internal sealed partial class SetupWindow {
         check.Checked += delegate { Guard(delegate { SelectTarget(true,null); }); };
         check.Unchecked += delegate { Guard(delegate { SelectTarget(false,null); }); };
         Row(where,T("allUsers"),Hint(T(allUsers ? "allUsersHint" : "perUserHint")),check);
-        if (payload == null) { var none = Text(T("noPayload"),Pt("detail"),P("Amber")); none.Margin = new Thickness(0,16,0,0); content.Children.Add(none); }
+        if (payload == null) { var none = Mixed("noPayload",Pt("detail"),P("Amber"),ProductNames.LatestShown); none.Margin = new Thickness(0,16,0,0); content.Children.Add(none); }
         int build = Capturing ? 26100 : SetupPlaces.WindowsBuild;
         bool tooOld = build > 0 && build < SetupPlaces.MinimumBuild;
         if (tooOld) { var old = Text(T("windowsTooOld",build),Pt("detail"),P("Danger"),600); old.Margin = new Thickness(0,16,0,0); content.Children.Add(old); }

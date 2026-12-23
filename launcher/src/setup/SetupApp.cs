@@ -53,7 +53,7 @@ internal static class SetupApp {
                 SetupPlaces.Refusal(problem != null ? problem.Message : ex.GetType().Name);
                 var messages = new SetupText(language);
                 string message = problem != null ? messages.T(problem.Message,problem.Args) :
-                    ex is InvalidDataException ? messages.T("failPayload") : messages.T("failError",1);
+                    ex is InvalidDataException ? messages.T("failPayload",ProductNames.LatestShown) : messages.T("failError",1);
                 if (words.Any(w => Silent.Contains(w.ToLowerInvariant()))) Console.Error.WriteLine(message);
                 else Tell(messages,message);
                 return 1;
@@ -69,7 +69,7 @@ internal static class SetupApp {
         GlassFrame.Words.Close = text.T("close");
         var words = shot == "dialog-question"
             ? GlassDialog.Words.Of(text.T("installAsk","1.2.7") + "\n" + SetupPlaces.DefaultFolder(true) + "\n" + text.T("allUsersHint"),text.T("install"),text.T("cancel"))
-            : shot == "dialog-remove" ? SetupWindow.RemovalWords(text,SetupWindow.SampleRemoval(ProfileRemoval.Why.Chosen)) : GlassDialog.Words.Of(text.T("failPayload"),text.T("ok"));
+            : shot == "dialog-remove" ? SetupWindow.RemovalWords(text,SetupWindow.SampleRemoval(ProfileRemoval.Why.Chosen)) : GlassDialog.Words.Of(text.T("failPayload",ProductNames.LatestShown),text.T("ok"));
         var view = GlassDialog.Build(night,shot != "dialog-error" ? GlassDialog.Tone.Question : GlassDialog.Tone.Error,words);
         var size = new Size(880,620);
         var element = new System.Windows.Controls.Border { Background = new Palette(night).Brush("Base"), Child = view.Picture(500) };

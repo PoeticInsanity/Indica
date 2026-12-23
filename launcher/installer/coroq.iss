@@ -13,7 +13,7 @@ AppVerName=Coroq {#AppVersion}
 AppPublisher=Coroq contributors
 AppPublisherURL=https://coroq.app
 AppSupportURL=https://coroq.app
-AppUpdatesURL=https://coroq.app
+AppUpdatesURL=https://git.gtahub.st/InternalEXE/coroq/releases/latest
 AppCopyright=Copyright (C) 2026 the Coroq contributors
 #define Core Copy(AppVersion, 1, Pos("-", AppVersion + "-") - 1)
 #if Pos("-test.", AppVersion) > 0

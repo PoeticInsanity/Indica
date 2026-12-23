@@ -103,12 +103,12 @@ internal sealed partial class Shell {
             default:
                 var check = Btn(T("updateCheckNow"),settled(delegate { FeedCheck(true); }),plain,Icons.Of("refresh-cw"));
                 check.IsEnabled = now.Phase != FeedPhase.Checking;
-                if (now.Phase == FeedPhase.Unwritable) buttons.Add(SiteButton());
+                if (now.Phase == FeedPhase.Unwritable) buttons.Add(ReleaseButton());
                 buttons.Add(check);
                 break;
         }
         return buttons;
     }
-    Button SiteButton() { return Btn(T("openSite"),delegate { Open(Brand.Site); },"Primary",Icons.Of("globe")); }
+    Button ReleaseButton(string style = "Primary") { return Btn(T("updateOpenPage"),delegate { Open(ProductNames.Latest); },style,Icons.Of("external-link")); }
 }
 }

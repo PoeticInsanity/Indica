@@ -424,14 +424,14 @@ internal sealed partial class Shell {
                     shell.repairs = new RepairState(); shell.toastHost.Children.Clear();
                     lay(false); absent = true;
                     shell.RepairFiles(); settle();
-                    string portable = "The update server does not offer this version. Download Coroq from coroq.app and extract it again over its folder. Your games, saves and settings stay.",
-                        installed = "The update server does not offer this version. Download Coroq Setup from coroq.app and run it again. Your games, saves and settings stay.", broken = "Files missing: 1, changed: 1\n", names = "\ncoroq_simd.dll\n" + Path.Combine("docs","guide.md");
+                    string portable = "The update server does not offer this version. Download Coroq from the release page and extract it again over its folder. Your games, saves and settings stay.",
+                        installed = "The update server does not offer this version. Download Coroq Setup from the release page and run it again. Your games, saves and settings stay.", broken = "Files missing: 1, changed: 1\n", names = "\ncoroq_simd.dll\n" + Path.Combine("docs","guide.md");
                     Func<string,Button> offered = text => Logical(shell.toastHost).OfType<Button>().LastOrDefault(b => NameOf(b) == text);
                     Action<Button> press = b => b.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
                     need(shell.Repairs.Phase == RepairPhase.Failed && shell.Repairs.Why == portable && toasts().Contains(broken + portable + names) && toasts().Contains(shell.T("repairFailedTitle")),"not offered: " + String.Join(" | ",toasts()));
-                    need(offered("Open coroq.app") != null && offered("Try again") == null,"the way out of a version that is not offered");
-                    press(offered("Open coroq.app"));
-                    need(opened.SequenceEqual(new[]{ Brand.Site }),"the site: " + String.Join(" ",opened));
+                    need(offered("Open the release page") != null && offered("Try again") == null,"the way out of a version that is not offered");
+                    press(offered("Open the release page"));
+                    need(opened.SequenceEqual(new[]{ ProductNames.Latest }),"the latest release: " + String.Join(" ",opened));
                     need(row().Value == "Files missing: 1, changed: 1" && row().Advice == portable,"what is broken and what to do, in the checks: " + row().Value + " / " + row().Advice);
                     File.WriteAllText(Path.Combine(install,"CoroqSetup.exe"),"setup");
                     shell.RepairFiles(); settle();
@@ -444,7 +444,7 @@ internal sealed partial class Shell {
                     shell.toastHost.Children.Clear();
                     shell.RepairFiles(); settle();
                     need(toasts().Contains(broken + "The update server does not respond. Check this PC’s connection, then try again. " + shell.T("repairInstallerElse") + names),"no answer: " + String.Join(" | ",toasts()));
-                    need(offered("Open coroq.app") != null && offered("Try again") != null,"the ways out of no answer");
+                    need(offered("Open the release page") != null && offered("Try again") != null,"the ways out of no answer");
                     var failed = shell.repairEnd;
                     press(offered("Try again"));
                     need(shell.Repairs.Busy && shell.repairEnd == null,"tried again: " + shell.Repairs.Phase);
@@ -479,8 +479,8 @@ internal sealed partial class Shell {
                 foreach (var reason in reasons) {
                     string why = shell.RepairWhy(reason);
                     need(why.Length > 0 && !why.Contains("{") && !why.Contains("repair" + reason.Message.Substring(6)) && reason.Args.All(a => why.Contains(Convert.ToString(a))),lang + ": " + why);
-                    need(!SiteHelps.Contains(reason.Message) || why.Contains("coroq.app") && why.Contains("Coroq Setup") == setup,lang + ", the way out: " + why);
-                    need(SiteHelps.Contains(reason.Message) || AgainHelps.Contains(reason.Message),"no next step: " + reason.Message);
+                    need(!why.Contains("coroq.app") && (!PageHelps.Contains(reason.Message) || why.Contains("Coroq Setup") == setup),lang + ", the way out: " + why);
+                    need(PageHelps.Contains(reason.Message) || AgainHelps.Contains(reason.Message),"no next step: " + reason.Message);
                 }
                 string closed = shell.FeedReason(new FeedResult { Error = new Problem("updateFolderUnwritable",RepairInstallProbe,"denied") });
                 need(closed == shell.Follow(shell.T("updateClosed",Unbroken(RepairInstallProbe)),shell.T(setup ? "updateClosedSetup" : "updateClosedMove")) && !closed.Contains("denied"),lang + ", an update in a folder that refuses: " + closed);

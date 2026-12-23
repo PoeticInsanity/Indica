@@ -156,7 +156,7 @@ internal sealed partial class Shell {
             if (fresh || (manual && (feedToast == null || feedToast.Parent == null))) FeedPrompt();
         } else if (manual && r.Error != null && !FeedOnPage) {
             bool closed = r.Outcome == UpdateFeed.Unwritable;
-            Toast(T(closed || Stuck(r) ? "updateNotInstalledTitle" : "updateRefused"),FeedReason(r),"error",closed ? SiteButton() : null,closed);
+            Toast(T(closed || Stuck(r) ? "updateNotInstalledTitle" : "updateRefused"),FeedReason(r),"error",closed ? ReleaseButton() : null,closed);
         }
         if ((r.Outcome == UpdateFeed.Available || r.Outcome == UpdateFeed.Stopped) && (asked || again)) FeedCheck(manual,asked);
         if (!feedRunning) FeedRefresh();

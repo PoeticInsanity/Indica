@@ -970,7 +970,7 @@ internal sealed partial class Shell {
         shell.feedReady = null;
         Func<FeedResult,FeedView> after = r => { r.Line = "test"; r.When = DateTime.UtcNow; shell.feedReady = null; shell.FeedDone(r,false); return shell.FeedNow(); };
         Func<string,System.Windows.Controls.Button> button = key => Logical(shell.stage).OfType<System.Windows.Controls.Button>().FirstOrDefault(b => NameOf(b) == shell.T(key));
-        Func<List<string>> buttons = () => Logical(shell.stage).OfType<System.Windows.Controls.Button>().Select(NameOf).Where(n => new[]{ "openSite","updateOpenPage","updateCheckNow","updateDownload" }.Any(k => n == shell.T(k))).ToList();
+        Func<List<string>> buttons = () => Logical(shell.stage).OfType<System.Windows.Controls.Button>().Select(NameOf).Where(n => new[]{ "updateOpenPage","updateCheckNow","updateDownload" }.Any(k => n == shell.T(k))).ToList();
         var now = after(new FeedResult { Outcome = UpdateFeed.Available, Version = newer });
         need(now.Phase == FeedPhase.Available && now.Line == null && shell.UpdateWaiting == newer && button("updateDownload") != null && button("updateCheckNow") == null,"available: Download and nothing else");
         now = after(new FeedResult { Outcome = UpdateFeed.Stopped, Version = newer, Have = 12L << 20 });
@@ -983,7 +983,7 @@ internal sealed partial class Shell {
         need(now.Phase == FeedPhase.Refused && now.Line == shell.T("updateUntrusted") && shell.UpdateWaiting == null,"refused: the reason");
         now = after(new FeedResult { Outcome = UpdateFeed.Unwritable, Version = newer, Error = new Problem("updateFolderUnwritable","C:\\Coroq","denied") });
         need(now.Phase == FeedPhase.Unwritable && now.Line.Contains(Unbroken("C:\\Coroq")) && shell.UpdateWaiting == newer &&
-            !now.Line.Contains("denied") && buttons().SequenceEqual(new[]{ shell.T("openSite"),shell.T("updateCheckNow") }),"a folder it cannot write to: the version, the folder and where to get Coroq again, first (" + now.Line + ")");
+            !now.Line.Contains("denied") && buttons().SequenceEqual(new[]{ shell.T("updateOpenPage"),shell.T("updateCheckNow") }),"a folder it cannot write to: the version, the folder and where to get Coroq again, first (" + now.Line + ")");
         now = after(new FeedResult { Outcome = UpdateFeed.Unwritable, Version = newer, Error = new Problem("updateDriveRoot","C:\\") });
         need(now.Phase == FeedPhase.Unwritable && now.Line == shell.T("updateDriveRoot","C:\\"),"at the root of a drive: the version, and what to do (" + now.Line + ")");
         foreach (string cause in UpdateFeed.Causes) {

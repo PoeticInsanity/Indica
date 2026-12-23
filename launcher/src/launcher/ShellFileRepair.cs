@@ -15,7 +15,7 @@ internal sealed partial class Shell {
     internal static string RepairInstallProbe;
     internal static Action<ProcessStartInfo> RestartProbe;
     const int NamesShown = 3;
-    static readonly string[] SiteHelps = {"repairUnlisted","repairAbsent","repairUnreachable","repairRefused","repairUnwritable","repairFailed"},
+    static readonly string[] PageHelps = {"repairUnlisted","repairAbsent","repairUnreachable","repairRefused","repairUnwritable","repairFailed"},
         AgainHelps = {"repairUnreachable","repairNoRoom","repairLocked","repairFailed"};
     RepairState repairs = new RepairState();
     volatile bool repairStop;
@@ -100,8 +100,8 @@ internal sealed partial class Shell {
         var broken = repairs.Missing.Concat(repairs.Changed).ToList();
         string key = repairs.Reason.Message;
         var again = AgainHelps.Contains(key) ? Btn(T("pageRetry"),RepairFiles,"Primary") : null;
-        var site = SiteHelps.Contains(key) ? Btn(T("openSite"),delegate { Open(Brand.Site); },again == null ? "Primary" : "Button",GlyphOf(0xE774)) : null;
-        EndRepairToast(Toast(T("repairFailedTitle"),repairs.Broken ? RepairWord(repairs) + "\n" + repairs.Why + "\n" + FileNames(broken) : repairs.Why,"error",again,true,site));
+        var release = PageHelps.Contains(key) ? ReleaseButton(again == null ? "Primary" : "Button") : null;
+        EndRepairToast(Toast(T("repairFailedTitle"),repairs.Broken ? RepairWord(repairs) + "\n" + repairs.Why + "\n" + FileNames(broken) : repairs.Why,"error",again,true,release));
     }
     void RepairDone() {
         EndRepairToast(Toast(T("repairDone",Grouped(repairs.Replaced.Count)),FileNames(repairs.Replaced) + (repairs.Restart ? "\n" + T("repairRestart") : ""),"success",
@@ -133,7 +133,7 @@ internal sealed partial class Shell {
     }
     string RepairWhy(Problem reason) {
         string words = locale.Error(reason);
-        if (!SiteHelps.Contains(reason.Message)) return words;
+        if (!PageHelps.Contains(reason.Message)) return words;
         if (reason.Message == "repairUnwritable") return Follow(words,ClosedFolderHelp());
         return Follow(words,T(reason.Message == "repairUnreachable" ? BySetup ? "repairInstallerElse" : "repairPackageElse" : BySetup ? "repairInstaller" : "repairPackage"));
     }
