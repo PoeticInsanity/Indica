@@ -181,7 +181,9 @@ pub(crate) fn log_activity() {
     let s: [u64; 12] = std::array::from_fn(|i| STATS[i].load(Relaxed));
     let [demoted, promoted] = crate::memory::shadow::direct_moves();
     tracing::info!(
-        "direct reads: {} buffer objects in place ({} MB), {} opened since the start; refused {} in the arena, {} in memory          the GPU owns, {} not private memory committed whole, {} by the host; cold copies moved in place {}, hot ones moved          back {}",
+        "direct reads: {} buffer objects in place ({} MB), {} opened since the start; refused {} in the arena, {} in \
+         memory the GPU owns, {} not private memory committed whole, {} by the host; cold copies moved in place {}, \
+         hot ones moved back {}",
         s[ALIVE],
         s[ALIVE_BYTES] >> 20,
         s[OPENED],

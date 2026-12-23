@@ -306,7 +306,12 @@ pub(crate) fn submission_line(frames: f64, preparing: f64) {
     let [out, met, waited, held_ns, wait_ns, slept, slept_ns] = s.fills.map(|v| v as f64 / f);
     tracing::info!(
         target: "coroq_gpu::host",
-        "the submitting thread per frame over {f:.0} frames: the title's ExecuteCommandLists {:.1} calls, {:.2} ms in them          (the longest {:.2} ms, the last before a present {:.2} ms), {:.2} ms preparing; the copy queue: {sends:.1} sends of          {asked:.0} copies, {recorded:.0} copies recorded in {lists:.1} lists, {:.2} MB, {:.3} ms planning, {:.3} ms recording          and sending ({}); the fed heap's announcements: {out:.0} ranges taken outside the lock, {met:.1} under it after one          they met, {waited:.1} copies a send waited for, the lock {} ({}), {slept:.2} waits for an announcing thread still taking its bytes that slept, {:.3} ms asleep ({})",
+        "the submitting thread per frame over {f:.0} frames: the title's ExecuteCommandLists {:.1} calls, {:.2} ms in \
+         them (the longest {:.2} ms, the last before a present {:.2} ms), {:.2} ms preparing; the copy queue: \
+         {sends:.1} sends of {asked:.0} copies, {recorded:.0} copies recorded in {lists:.1} lists, {:.2} MB, {:.3} ms \
+         planning, {:.3} ms recording and sending ({}); the fed heap's announcements: {out:.0} ranges taken outside \
+         the lock, {met:.1} under it after one they met, {waited:.1} copies a send waited for, the lock {} ({}), \
+         {slept:.2} waits for an announcing thread still taking its bytes that slept, {:.3} ms asleep ({})",
         s.executes[0] as f64 / f,
         s.executes[1] as f64 / 1e3 / f,
         s.executes[2] as f64 / 1e3,

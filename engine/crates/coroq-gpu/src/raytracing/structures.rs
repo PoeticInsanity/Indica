@@ -3471,7 +3471,9 @@ fn blas_first() -> bool {
         let on = std::env::var_os("COROQ_RT_BLAS_FIRST").is_none_or(|v| v != "0");
         tracing::info!(
             on,
-            "host ray tracing: a call's bottom levels are placed before its top levels' instances are rewritten, so that a              new bottom level shows in the same picture as on the console (COROQ_RT_BLAS_FIRST=0: the order before)"
+            "host ray tracing: a call's bottom levels are placed before its top levels' instances are rewritten, so \
+             that a new bottom level shows in the same picture as on the console (COROQ_RT_BLAS_FIRST=0: the order \
+             before)"
         );
         on
     })

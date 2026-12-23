@@ -1044,7 +1044,8 @@ fn state(features: &Features) -> Option<abi::DlssgState> {
         static SAID: AtomicBool = AtomicBool::new(false);
         if !SAID.swap(true, Relaxed) {
             tracing::info!(
-                "frame generation through Streamline: its state comes short of video memory (eWarnOutOfVRAM);                  read all the same, frame generation kept on (COROQ_STREAMLINE_VRAM_WARNING, said once)"
+                "frame generation through Streamline: its state comes short of video memory (eWarnOutOfVRAM); read all \
+                 the same, frame generation kept on (COROQ_STREAMLINE_VRAM_WARNING, said once)"
             );
         }
     }

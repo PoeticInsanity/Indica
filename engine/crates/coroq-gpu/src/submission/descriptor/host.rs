@@ -2874,7 +2874,8 @@ fn buffer_formats_checked() -> bool {
         let on = std::env::var_os("COROQ_BUFFER_SRV_FORMAT_CHECK").is_none_or(|v| v.to_str().map(str::trim) != Some("0"));
         tracing::info!(
             on,
-            "buffer views: a typed one in a format the host reads no buffers in is made in its sRGB form's linear twin,              else left null (COROQ_BUFFER_SRV_FORMAT_CHECK=0: made as the title gives it, as before)"
+            "buffer views: a typed one in a format the host reads no buffers in is made in its sRGB form's linear \
+             twin, else left null (COROQ_BUFFER_SRV_FORMAT_CHECK=0: made as the title gives it, as before)"
         );
         on
     })

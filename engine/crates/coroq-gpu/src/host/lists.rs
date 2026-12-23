@@ -209,7 +209,8 @@ pub(crate) fn record_lean() -> bool {
         tracing::info!(
             target: "coroq_gpu::host",
             on,
-            "recording: a pipeline a list already binds is found by its object, with no name compared or copied              (COROQ_RECORD_LEAN=0: by its name, as before)"
+            "recording: a pipeline a list already binds is found by its object, with no name compared or copied \
+             (COROQ_RECORD_LEAN=0: by its name, as before)"
         );
         on
     })

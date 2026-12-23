@@ -340,7 +340,9 @@ mod library_tries {
             more_tries_than_creations = tries.saturating_sub(creations),
             tries_in_all = now[0] + now[1],
             creations_in_all = created.0 + created.1,
-            "pipelines: the title's fast path into its precompiled library, refused, and the creations of the same              burst (each try should be followed by a creation: more tries than creations would be library entries              the title does not create)"
+            "pipelines: the title's fast path into its precompiled library, refused, and the creations of the same \
+             burst (each try should be followed by a creation: more tries than creations would be library entries the \
+             title does not create)"
         );
     }
 }

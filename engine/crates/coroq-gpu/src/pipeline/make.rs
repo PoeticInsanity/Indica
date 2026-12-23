@@ -1993,7 +1993,8 @@ fn shader_spread() -> bool {
         let on = std::env::var_os("COROQ_PIPELINE_SHADER_SPREAD").is_none_or(|v| v.to_str().map(str::trim) != Some("0"));
         tracing::info!(
             on,
-            "pipelines: a worker passes over a queued pipeline whose new shader another worker translates, for one of              the next {LOOK_PAST} that needs none (COROQ_PIPELINE_SHADER_SPREAD=0: taken in their order, as before)"
+            "pipelines: a worker passes over a queued pipeline whose new shader another worker translates, for one of \
+             the next {LOOK_PAST} that needs none (COROQ_PIPELINE_SHADER_SPREAD=0: taken in their order, as before)"
         );
         on
     })

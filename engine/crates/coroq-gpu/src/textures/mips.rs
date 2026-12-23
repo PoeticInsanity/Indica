@@ -463,7 +463,9 @@ fn textures_ahead() -> bool {
         let on = std::env::var_os("COROQ_TEXTURES_AHEAD").is_none_or(|v| v != "0");
         tracing::info!(
             on,
-            "mip handles: the textures queued for the next drain are made ahead by the thread that queued them, off the              submitting thread; one that cannot be made is left to the drain (COROQ_TEXTURES_AHEAD=0: all by the drain,              as before)"
+            "mip handles: the textures queued for the next drain are made ahead by the thread that queued them, off \
+             the submitting thread; one that cannot be made is left to the drain (COROQ_TEXTURES_AHEAD=0: all by the \
+             drain, as before)"
         );
         on
     })

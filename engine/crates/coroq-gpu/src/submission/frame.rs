@@ -166,7 +166,8 @@ fn flip_rebase() -> bool {
         let on = rebase_by(std::env::var("COROQ_FLIP_REBASE").ok().as_deref());
         tracing::info!(
             on,
-            "frame interval: a blocking wait that missed its tick starts that event's clock again from now, so the next              one is a whole interval away (COROQ_FLIP_REBASE, =0 keeps the fixed grid)"
+            "frame interval: a blocking wait that missed its tick starts that event's clock again from now, so the \
+             next one is a whole interval away (COROQ_FLIP_REBASE, =0 keeps the fixed grid)"
         );
         on
     })

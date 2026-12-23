@@ -535,7 +535,8 @@ fn spill_trim_with(pass: fn() -> [u64; 2]) -> SpillTrim {
             let started = std::time::Instant::now();
             let [objects, bytes] = pass();
             tracing::info!(
-                "vram trim: the stalled submission's trim took {} ms and let go {objects} objects ({} MB)                  (COROQ_VRAM_TRIM)",
+                "vram trim: the stalled submission's trim took {} ms and let go {objects} objects ({} MB) \
+                 (COROQ_VRAM_TRIM)",
                 started.elapsed().as_millis(),
                 bytes >> 20
             );
