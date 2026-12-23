@@ -111,7 +111,7 @@ An antivirus, a full drive or a copy cut short can leave Coroq without one of it
 
 - **Repair** downloads the same version again, checks it against its published SHA-256, then replaces only the files that are missing or changed. Games, saves and settings stay. Nothing is replaced while a game runs.
 - When one of the launcher's own files was replaced, it offers to restart.
-- If the server does not answer, or no longer offers this version, download Coroq Setup from Coroq's site and run it again. A portable copy: extract the package again over its folder.
+- If the server does not answer, or no longer offers this version, download the latest Coroq Setup from the Releases page of Coroq's repository and run it. A portable copy: download the latest package there and extract it over its folder.
 - If the same file goes missing again, your antivirus removes it: restore it and allow Coroq there (Windows Security › Protection history).
 
 ## The launcher window turns black or grey

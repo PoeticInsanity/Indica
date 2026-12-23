@@ -111,7 +111,7 @@ Un antivirus, un disque plein ou une copie interrompue peuvent laisser Coroq san
 
 - **Réparer** télécharge de nouveau la même version, la compare à son SHA-256 publié, puis ne remplace que les fichiers absents ou modifiés. Jeux, sauvegardes et paramètres restent. Rien n'est remplacé pendant une partie.
 - Quand l'un des fichiers du lanceur lui-même a été remplacé, il propose de redémarrer.
-- Si le serveur ne répond pas, ou ne propose plus cette version, téléchargez Coroq Setup sur le site de Coroq et relancez l'installation. Pour une copie portable, extrayez de nouveau le paquet dans son dossier.
+- Si le serveur ne répond pas, ou ne propose plus cette version, téléchargez le dernier Coroq Setup sur la page des versions (Releases) du dépôt de Coroq, puis lancez-le. Pour une copie portable, téléchargez-y le dernier paquet et extrayez-le dans son dossier.
 - Si le même fichier disparaît encore, votre antivirus le retire : restaurez-le et autorisez-y Coroq (Sécurité Windows › Historique de protection).
 
 ## La fenêtre du lanceur devient noire ou grise
