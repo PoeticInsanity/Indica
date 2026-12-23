@@ -98,7 +98,8 @@ impl Call {
     }
 
     pub(super) fn told(&self, n: usize) -> String {
-        Self::all(&self.args[n..=n], &self.seen[n..=n])
+        let shape = if let Seen::Shape(words) = &self.seen[n] { format!(" {words:?}") } else { String::new() };
+        Self::all(&self.args[n..=n], &self.seen[n..=n]) + &shape
     }
 
     pub(super) fn set(&self) -> Vec<&Arg> {
@@ -535,7 +536,10 @@ fn held_at(address: u64) -> Option<(usize, u64)> {
 
 fn shape(resource: usize) -> [u32; 14] {
     let raw = resource as *mut c_void;
-    let desc = unsafe { ID3D12Resource::from_raw_borrowed(&raw).expect("a resource").GetDesc() };
+    let mut desc = unsafe { ID3D12Resource::from_raw_borrowed(&raw).expect("a resource").GetDesc() };
+    if desc.Dimension == D3D12_RESOURCE_DIMENSION_BUFFER {
+        desc.Flags = D3D12_RESOURCE_FLAG_NONE;
+    }
     let mut words: [u32; 14] = super::super::title_for_test::words(&desc);
     (words[1], words[13]) = (0, 0);
     words
