@@ -96,6 +96,7 @@ pub(crate) enum Lever {
     MeshConservative,
     MeshOrder,
     TickPace,
+    PresentQueueWake,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -158,7 +159,7 @@ const fn by_chip(lever: Lever, switch: &'static str, columns: [Setting; 4], chip
 }
 
 #[rustfmt::skip]
-pub(crate) const TABLE: [Row; 46] = [
+pub(crate) const TABLE: [Row; 47] = [
     row(Lever::AmdHeapFirst, "COROQ_AMD_HEAP_FIRST", [On, On, On, On]),
     row(Lever::AmdKillExit, "COROQ_AMD_KILL_EXIT", [On, On, On, On]),
     row(Lever::AmdUavCoherence, "COROQ_AMD_UAV_COHERENCE", [Off, Off, Off, Off]),
@@ -205,6 +206,7 @@ pub(crate) const TABLE: [Row; 46] = [
     by_chip(Lever::MeshConservative, "COROQ_MESH_CONSERVATIVE", [On, On, On, On], &[(Chip::Rdna3, Off)]),
     by_chip(Lever::MeshOrder, "COROQ_MESH_ORDER", [Off, Off, Off, Off], &[(Chip::Rdna3, On)]),
     row(Lever::TickPace, "COROQ_TICK_PACE", [Auto, Auto, On, Auto]),
+    row(Lever::PresentQueueWake, "COROQ_PRESENT_QUEUE_WAKE", [Off, Off, On, Off]),
 ];
 
 impl Lever {

@@ -123,10 +123,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   Only switches that can change while the game runs take part: `COROQ_PHASE_FILL`, `COROQ_LIGHTING_SPLIT`,
   `COROQ_RECORDER_PRIORITY`, `COROQ_RECORDER_PLACE`, `COROQ_JOB_PRIORITY`, `COROQ_JOB_DOOR`, `COROQ_JOB_PLACE`,
   `COROQ_SOUND_PLACE`, `COROQ_FED_HEAP_BYTES_APART`, `COROQ_LAYER_THREADS_ON`, `COROQ_LISTS_NOTED` (the lists of named
-  phases, not `all`), `COROQ_LIST_TRANSLATORS_ON`, `COROQ_PRESENT_QUEUE_FIRST`, `COROQ_LISTS_OPENED_LATE`,
-  `COROQ_SEND_EARLY` and `COROQ_DLSS_NR_LIGHTS` do, and `COROQ_TICK_PACE`, `COROQ_RR_HIT_WATER` and
-  `COROQ_REFLEX_CPU_SLEEP` (back to `auto` between its turns) by seconds only. The file of `COROQ_FRAME_CHAIN` gives the
-  number of each frame, from which the turns follow.
+  phases, not `all`), `COROQ_LIST_TRANSLATORS_ON`, `COROQ_PRESENT_QUEUE_FIRST`, `COROQ_PRESENT_QUEUE_WAKE`,
+  `COROQ_LISTS_OPENED_LATE`, `COROQ_SEND_EARLY` and `COROQ_DLSS_NR_LIGHTS` do, and `COROQ_TICK_PACE`,
+  `COROQ_RR_HIT_WATER` and `COROQ_REFLEX_CPU_SLEEP` (back to `auto` between its turns) by seconds only. The file of
+  `COROQ_FRAME_CHAIN` gives the number of each frame, from which the turns follow.
 - **Upscaling and frame generation:** `COROQ_PRESENT_QUEUE_FIRST=1`, off by default and still being measured: with
   generated pictures, the screen sometimes stays on the same picture for 35 to 50 milliseconds while the next two are
   ready and the card works on the game's next frame. With the switch, that frame waits until the picture sent to the
@@ -321,6 +321,16 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   for a list that the game had opened after letting it go. Where the card has no room for both, they now wait only for
   the lists open at that moment, and leave before the new ones come. Windows moved other programs' memory to the PC's
   to make that room, and a new target then took up to 0.2 seconds (`COROQ_OLD_TARGETS_FIRST=0`: never, `=1`: always).
+- **Upscaling and frame generation:** With generated pictures on NVIDIA cards, the screen no longer stays on the same
+  picture while the next ones are ready. Now and then, the card left the picture to show waiting for 10 to 50
+  milliseconds, although nothing held it. When a picture has not left 2.5 milliseconds after it was sent, two other
+  queues of the same priority are now given one small work, which wakes the card's scheduler; the game's next frame
+  never waits for it. On a GeForce RTX 5080 at 3440x1440, with DLSS and one generated picture an image, a trial that
+  acted after 9 milliseconds ended all 42 of these stops 1.3 to 3.6 milliseconds later, where they lasted 16 more
+  without it (median of 30), and a picture stayed 34 milliseconds or more once a minute on a fast road instead of
+  almost seven times. Off on AMD and Intel cards until it is measured there (`COROQ_PRESENT_QUEUE_WAKE=0`: as before,
+  `1`: on every card). The log gives the time these pictures stay, and `COROQ_TURNS=COROQ_PRESENT_QUEUE_WAKE:10`
+  compares both in one run, without `COROQ_CARD_HELD`, whose own small works do the same.
 
 ## [1.4.1] - 2026-12-23
 

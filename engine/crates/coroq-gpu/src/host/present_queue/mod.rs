@@ -3,6 +3,7 @@
 
 mod first;
 mod stand_ins;
+mod wake;
 
 pub(super) use first::ahead::sent;
 pub(crate) use first::ahead::Place;
@@ -20,6 +21,7 @@ pub(crate) struct PresentQueue {
     sent: Mutex<u64>,
     waits: Mutex<Vec<(ID3D12Fence, u64)>>,
     first: OnceLock<windows::core::Result<std::sync::Arc<first::First>>>,
+    wake: OnceLock<windows::core::Result<std::sync::Arc<wake::Wake>>>,
 }
 
 unsafe impl Send for PresentQueue {}
@@ -138,6 +140,7 @@ pub(super) fn line() {
         return;
     }
     first::line();
+    wake::line();
     let [plain, writes, outside] = COUNTS.each_ref().map(|c| c.swap(0, Ordering::Relaxed));
     if outside == 0 {
         tracing::info!(
@@ -179,6 +182,7 @@ impl PresentQueue {
                 sent: Mutex::new(0),
                 waits: Mutex::default(),
                 first: OnceLock::new(),
+                wake: OnceLock::new(),
             })
         }
     }
@@ -206,7 +210,9 @@ impl PresentQueue {
         list: &ID3D12GraphicsCommandList,
         also: Option<(&ID3D12Fence, u64)>,
     ) -> windows::core::Result<u64> {
-        self.send(after, list, also, true)
+        let sent = self.send(after, list, also, true)?;
+        self.sees_it_leave(sent);
+        Ok(sent)
     }
 
     fn send(

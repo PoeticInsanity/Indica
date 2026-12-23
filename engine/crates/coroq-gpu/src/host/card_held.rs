@@ -1,7 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-mod beside;
+pub(super) mod beside;
 
 use std::collections::VecDeque;
 use std::fmt::Write;

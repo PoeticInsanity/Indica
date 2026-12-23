@@ -5,7 +5,7 @@ use super::super::*;
 
 const SIZE: u64 = 1 << 16;
 
-pub(super) struct Beside([One; 2]);
+pub(in crate::host) struct Beside([One; 2]);
 
 struct One {
     kind: &'static str,
@@ -20,27 +20,37 @@ struct One {
 unsafe impl Send for One {}
 
 impl Beside {
-    pub(super) fn new(device: &ID3D12Device) -> windows::core::Result<Beside> {
+    pub(in crate::host) fn new(device: &ID3D12Device) -> windows::core::Result<Beside> {
         Ok(Beside([
             One::new(device, D3D12_COMMAND_LIST_TYPE_DIRECT, "graphics")?,
             One::new(device, D3D12_COMMAND_LIST_TYPE_COMPUTE, "compute")?,
         ]))
     }
 
-    pub(super) fn send(&mut self, now: u64) {
+    pub(in crate::host) fn send(&mut self, now: u64) -> bool {
+        let mut given = false;
         for one in self.0.iter_mut().filter(|one| one.at.is_none()) {
-            if let Err(e) = one.send(now) {
-                tracing::warn!(target: "coroq_gpu::host", error = %e, "card held: no work was given to a {} queue beside", one.kind);
+            match one.send(now) {
+                Ok(()) => given = true,
+                Err(e) => {
+                    tracing::warn!(target: "coroq_gpu::host", error = %e, "card held: no work was given to a {} queue beside", one.kind);
+                }
             }
         }
+        given
     }
 
-    pub(super) fn pass(&mut self, now: u64) -> Vec<String> {
+    pub(in crate::host) fn pass(&mut self, now: u64) -> Vec<String> {
         self.0.iter_mut().filter_map(|one| Some((one.kind, one.done(now)?))).map(|(kind, us)| said(kind, us)).collect()
     }
 
     pub(super) fn any(&self) -> bool {
         self.0.iter().any(|one| one.at.is_some())
+    }
+
+    #[cfg(test)]
+    pub(in crate::host) fn given(&self) -> [u64; 2] {
+        self.0.each_ref().map(|one| one.sent)
     }
 }
 

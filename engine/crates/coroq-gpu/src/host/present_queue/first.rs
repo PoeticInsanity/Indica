@@ -185,7 +185,7 @@ impl First {
     }
 }
 
-fn highest() {
+pub(super) fn highest() {
     use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_HIGHEST};
     unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST) };
 }
