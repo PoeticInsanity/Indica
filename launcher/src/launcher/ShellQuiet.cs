@@ -4,19 +4,22 @@ using System;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Threading;
 
 namespace Coroq {
 internal sealed partial class Shell {
-    const string MinimizeSwitch = "COROQ_LAUNCHER_MINIMIZE", StillSwitch = "COROQ_LAUNCHER_STILL";
+    const string MinimizeSwitch = "COROQ_LAUNCHER_MINIMIZE", StillSwitch = "COROQ_LAUNCHER_STILL", LeavesRamSwitch = "COROQ_LAUNCHER_LEAVES_RAM";
     readonly bool minimizeInGame = Environment.GetEnvironmentVariable(MinimizeSwitch) != "0" && !EngineSwitches.OffForLauncher(MinimizeSwitch,Engine.Folder);
     readonly bool stillInGame = Environment.GetEnvironmentVariable(StillSwitch) != "0" && !EngineSwitches.OffForLauncher(StillSwitch,Engine.Folder);
+    readonly bool leavesRam = Environment.GetEnvironmentVariable(LeavesRamSwitch) != "0" && !EngineSwitches.OffForLauncher(LeavesRamSwitch,Engine.Folder);
+    DispatcherTimer leaving;
     bool stilled;
     enum GameWindow { Idle, Waiting, Automatic, Manual }
     GameWindow gameWindow;
     bool manualRestart, deferShared, quietJournal;
     bool quiet, quietWatched, minimizedForGame;
     WindowState restoreTo = WindowState.Normal;
-    internal static readonly TimeSpan JournalEvery = TimeSpan.FromMilliseconds(200), JournalQuiet = TimeSpan.FromSeconds(1);
+    internal static readonly TimeSpan JournalEvery = TimeSpan.FromMilliseconds(200), JournalQuiet = TimeSpan.FromSeconds(1), LeavesAfter = TimeSpan.FromSeconds(10);
     internal static bool QuietFor(Preferences p) { return p != null && !p.stayOpenWhilePlaying; }
     internal static bool StillFor(JournalSession journal,int benchEvents,bool inUse) {
         return !inUse && !journal.Ended && !journal.EngineCode.HasValue && (journal.Startup == "world" || journal.WorldAt != 0 || benchEvents > 0);
@@ -111,6 +114,25 @@ internal sealed partial class Shell {
     }
     bool RestingInGame { get { return minimizeInGame && quiet; } }
 
+    [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+    [DllImport("kernel32.dll",EntryPoint = "K32EmptyWorkingSet")] static extern bool EmptyWorkingSet(IntPtr process);
+    static long InRam() { using (var me = System.Diagnostics.Process.GetCurrentProcess()) return me.WorkingSet64; }
+    void LeaveRamSoon() {
+        if (!leavesRam || !playing) return;
+        if (leaving == null) {
+            leaving = new DispatcherTimer(DispatcherPriority.Background) { Interval = LeavesAfter };
+            leaving.Tick += delegate { leaving.Stop(); if (quiet && playing) LeaveRam(); };
+        }
+        leaving.Stop(); leaving.Start();
+    }
+    void LeaveRam() {
+        long before = InRam();
+        GC.Collect();
+        bool left = EmptyWorkingSet(GetCurrentProcess());
+        if (!demo && Diagnostics.Enabled)
+            Diagnostics.LauncherLog(home,"Launcher " + (left ? "out of the RAM during the game: " : "still in the RAM: ") + (before >> 20) + " MB before, " + (InRam() >> 20) + " MB now");
+    }
+
     internal void Hush() {
         if (quiet) return;
         quiet = true;
@@ -122,11 +144,13 @@ internal sealed partial class Shell {
             if (sharedTimer != null && sharedTimer.IsEnabled) { sharedTimer.Stop(); deferShared = true; }
         }
         if (journalTimer != null) journalTimer.Interval = JournalQuiet;
+        LeaveRamSoon();
         if (!demo && Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Launcher at rest during the game: window minimised, animations and timers held");
     }
     internal void Wake() {
         if (!quiet) return;
         quiet = false;
+        if (leaving != null) leaving.Stop();
         SettleMotion();
         if (padTimer != null) padTimer.Start();
         if (minimizeInGame) {

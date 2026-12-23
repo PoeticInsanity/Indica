@@ -66,8 +66,18 @@ internal sealed partial class Shell {
             need(shell.holderTimer.IsEnabled && benchWatch.IsEnabled,"at rest: the agents' state and the benchmark's watch untouched");
             shell.Hush();
             need(Motion.Held,"at rest twice: still at rest");
+            need(shell.leaving != null && shell.leaving.IsEnabled && shell.leaving.Interval == LeavesAfter,"at rest: out of the RAM ten seconds later");
+            var kept = new byte[96 << 20];
+            for (int i = 0; i < kept.Length; i += 4096) kept[i] = (byte)(i >> 12);
+            long full = InRam();
+            shell.LeaveRam();
+            long left = InRam();
+            need(full > kept.Length && left < full - kept.Length,"out of the RAM: " + (full >> 20) + " MB before, " + (left >> 20) + " MB after");
+            for (int i = 0; i < kept.Length; i += 4096) if (kept[i] != (byte)(i >> 12)) need(false,"out of the RAM: its bytes kept");
+            need(InRam() > left + kept.Length / 2,"out of the RAM: back as it is read");
 
             shell.Wake();
+            need(!shell.leaving.IsEnabled,"live: it stays in the RAM");
             need(!Motion.Held && shift.HasAnimatedProperties,"live: the shimmer runs again");
             need(!dot.HasAnimatedProperties,"live: an element in no window stays still");
             need(shell.sessionTimer.IsEnabled && shell.padTimer.IsEnabled,"live: the clock and the pad again");

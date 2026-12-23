@@ -151,6 +151,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   No other AMD card has been measured yet. The driver keeps them for the engine, so it is done once for each driver and
   version of Coroq, in a process apart that is stopped after two minutes at most, and the preparation goes on without it
   if it fails (`COROQ_PREP_RT_BUILDS=0`: not done, `1`: at each preparation, on every card).
+- **Launcher:** While a game is played, the launcher resting behind it no longer keeps about 180 MB of the PC's memory:
+  its pages leave it ten seconds later, and come back with its window (`COROQ_LAUNCHER_LEAVES_RAM=0`: as before).
 - **Launcher:** The old performance monitor window, which only `--monitor` opened, is gone. Nothing sent it the figures
   of the game, so it stayed empty. The Live view of the Performance tab and the F9 panel show them.
 - **Engine and performance:** While the game starts, the engine goes through the shader pipelines of earlier runs, whose
