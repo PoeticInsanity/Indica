@@ -216,9 +216,9 @@ fn shown(present: u64, [left, top, width, height]: [u32; 4]) -> Vec<[u8; 3]> {
 #[test]
 fn a_burst_holds_the_pictures_of_the_presents_that_follow_in_their_order() {
     for format in [DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_R10G10B10A2_UNORM] {
+        let bursts = Bursts::new();
         let mut screen = Screen::new(OUTPUT, format);
         let folder = Folder::new(&format!("order-{}", format.0));
-        let bursts = Bursts::new();
         assert!(screen.present(&bursts, PICTURE).is_none());
         bursts.begin(&wanted(), 5);
         assert!(bursts.running());
@@ -245,9 +245,9 @@ fn a_burst_holds_the_pictures_of_the_presents_that_follow_in_their_order() {
 
 #[test]
 fn a_picture_that_was_not_sent_begins_the_burst_again() {
+    let bursts = Bursts::new();
     let mut screen = Screen::new(OUTPUT, DXGI_FORMAT_R8G8B8A8_UNORM);
     let folder = Folder::new("again");
-    let bursts = Bursts::new();
     bursts.begin(&wanted(), 3);
     for _ in 0..3 {
         screen.present(&bursts, PICTURE).expect("copied");
@@ -263,9 +263,9 @@ fn a_picture_that_was_not_sent_begins_the_burst_again() {
 
 #[test]
 fn an_output_that_changes_begins_the_burst_again_at_its_new_size() {
+    let bursts = Bursts::new();
     let mut screen = Screen::new(OUTPUT, DXGI_FORMAT_R8G8B8A8_UNORM);
     let folder = Folder::new("resized");
-    let bursts = Bursts::new();
     bursts.begin(&wanted(), 3);
     screen.present(&bursts, PICTURE).expect("copied");
     screen.present(&bursts, PICTURE).expect("copied");
@@ -280,8 +280,8 @@ fn an_output_that_changes_begins_the_burst_again_at_its_new_size() {
 
 #[test]
 fn a_burst_takes_a_buffer_made_ahead_and_gives_it_back() {
-    let mut screen = Screen::new(OUTPUT, DXGI_FORMAT_R8G8B8A8_UNORM);
     let bursts = Bursts::new();
+    let mut screen = Screen::new(OUTPUT, DXGI_FORMAT_R8G8B8A8_UNORM);
     let picture = Area::of(&screen.back, PICTURE).expect("read").bytes();
     bursts.prepare(&screen.device, picture, 4, 2);
     bursts.prepare(&screen.device, picture, 4, 2);
@@ -306,8 +306,8 @@ fn a_burst_takes_a_buffer_made_ahead_and_gives_it_back() {
 
 #[test]
 fn a_format_that_is_not_read_ends_the_burst() {
-    let mut screen = Screen::new(OUTPUT, DXGI_FORMAT_R8G8B8A8_UNORM);
     let bursts = Bursts::new();
+    let mut screen = Screen::new(OUTPUT, DXGI_FORMAT_R8G8B8A8_UNORM);
     bursts.begin(&wanted(), 3);
     screen.present(&bursts, PICTURE).expect("copied");
     let other = made(&screen.device, D3D12_HEAP_TYPE_DEFAULT, &of_one(OUTPUT, DXGI_FORMAT_R32_FLOAT), D3D12_RESOURCE_STATE_COMMON);

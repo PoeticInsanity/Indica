@@ -189,6 +189,7 @@ mod tests {
 
     #[test]
     fn the_pass_writes_broken_corners_as_asked_and_sound_ones_as_they_are() {
+        let _alone = crate::host::software_device_alone();
         let bench = Bench::new();
         let all = [Written::AsRead, Written::NotANumber, Written::OnePoint];
         for order in 0..3 {
