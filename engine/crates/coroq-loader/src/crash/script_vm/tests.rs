@@ -6,6 +6,9 @@ use std::ptr::null;
 use std::sync::atomic::AtomicU64;
 use std::time::Duration;
 
+use windows_sys::Win32::System::Diagnostics::Debug::{
+    IMAGE_RUNTIME_FUNCTION_ENTRY, IMAGE_RUNTIME_FUNCTION_ENTRY_0, RtlAddFunctionTable,
+};
 use windows_sys::Win32::System::Memory::{MEM_COMMIT, MEM_RESERVE, PAGE_EXECUTE_READWRITE, PAGE_NOACCESS, VirtualAlloc};
 
 use super::super::child::{Told, end, end_without_a_window, told_by_this_test};
@@ -13,15 +16,24 @@ use super::super::title_faults::tests::Memory;
 use super::*;
 
 const CHILD: &str = "COROQ_TEST_SCRIPT_READS";
-const CRASHED: Option<i32> = Some(3);
+pub(super) const CRASHED: Option<i32> = Some(3);
 const READ_32: usize = 0x3de5028;
 const OBJECT_FIELD: usize = 0x2c;
 const RUNS_ON: usize = 0x3de264b;
 const CALL_LEAVES: usize = 0x671b00;
 const LEAVE_CALL: usize = 0x3de7d69;
 const ELSEWHERE: usize = 0x51900;
+const UNWINDS: usize = 0x51a00;
+const UNWIND: [u8; 24] = [
+    0x01, 0x00, 0x0a, 0x00, 0x00, 0x01, 0xc1, 0x00, 0x00, 0xf0, 0x00, 0xe0, 0x00, 0xd0, 0x00, 0xc0, 0x00, 0x70, 0x00,
+    0x60, 0x00, 0x50, 0x00, 0x30,
+];
 const IMAGE_END: usize = 0x3dea000;
 const PAGES: [std::ops::Range<usize>; 3] = [0x51000..0x52000, 0x671000..0x672000, 0x3de1000..IMAGE_END];
+
+const PROGRAM: u32 = 0x1234_abcd;
+const INSTRUCTION: usize = 0x10;
+const CALLED_FROM: usize = 0x18;
 
 static PICTURE: AtomicU64 = AtomicU64::new(0);
 
@@ -199,6 +211,13 @@ impl Image {
         let distance = CALL_LEAVES as i32 - (LEAVE_CALL as i32 + 5);
         image.write(LEAVE_CALL + 1, &distance.to_le_bytes());
         image.write(ELSEWHERE, &[0x8b, 0x01, 0xc3]);
+        image.write(UNWINDS, &UNWIND);
+        let function = Box::leak(Box::new(IMAGE_RUNTIME_FUNCTION_ENTRY {
+            BeginAddress: SCRIPT_VM.body.start as u32,
+            EndAddress: SCRIPT_VM.body.end as u32,
+            Anonymous: IMAGE_RUNTIME_FUNCTION_ENTRY_0 { UnwindInfoAddress: UNWINDS as u32 },
+        }));
+        assert!(unsafe { RtlAddFunctionTable(function, 1, base as u64) });
         image
     }
 
@@ -210,12 +229,18 @@ impl Image {
         let thread = script.thread.as_mut_ptr() as usize;
         script.thread[0x10 / 8] = 0x1111_1111_1111_1101;
         script.thread[0x90 / 8] = &raw const script.stack[2] as usize;
+        let [module, frames] = [script.module.as_ptr() as usize, script.frames.as_ptr() as usize];
+        let code = script.code.as_ptr() as usize;
+        (script.module[0x10 / 8], script.module[0xe8 / 8]) = (PROGRAM as usize, code);
+        (script.frames[0], script.frames[1]) = (code + CALLED_FROM, module);
+        (script.thread[0x40 / 8], script.thread[0x48 / 8], script.thread[0x60 / 8]) = (frames, frames + 0x38, 1);
         let mut frame = [0usize; 0xc0];
+        frame[0x50 / 8] = module;
         frame[SCRIPT_VM.thread_slot / 8] = thread;
         frame[SCRIPT_VM.stack_slot / 8] = thread + SCRIPT_VM.stack_field;
         frame[SCRIPT_VM.return_slot / 8] = self.base + SCRIPT_VM.called_from;
         frame[SCRIPT_VM.wrapper_slot / 8] = self.base + SCRIPT_VM.wrapper_return;
-        let operands = &raw const script.code[OPCODE_BYTES] as usize;
+        let operands = &raw const script.code[INSTRUCTION + OPCODE_BYTES] as usize;
         let entry = Entry { thread, operands, at: self.base + load, runs_on };
         match unsafe { enter(&frame, &entry) } {
             1 => Out::WentOn,
@@ -228,13 +253,21 @@ impl Image {
 struct Script {
     thread: [usize; 0x20],
     stack: [usize; 4],
+    module: [usize; 0x20],
+    frames: [usize; 14],
     code: [u8; 32],
 }
 
 impl Script {
     fn reading(pointer: usize) -> Script {
         let guard = 0xa5a5_a5a5_a5a5_a5a5;
-        Script { thread: [guard; 0x20], stack: [guard, pointer, guard, guard], code: [0; 32] }
+        Script {
+            thread: [guard; 0x20],
+            stack: [guard, pointer, guard, guard],
+            module: [guard; 0x20],
+            frames: [guard; 14],
+            code: [0; 32],
+        }
     }
 
     fn state(&self) -> usize {
@@ -272,6 +305,7 @@ pub(super) fn ended_well(told: &Told) {
     assert_eq!((told.child.code, told.reports.len()), (Some(0), 0), "{}\n{}", told.child.stderr, told.log);
 }
 
+const NAMED: &str = "program 0x1234abcd at +0x10";
 pub(super) const GOES_ON: &str = "read through an empty pointer (address ";
 pub(super) const ROUND_AND_ROUND: &str = "again and again and does not come to its end";
 pub(super) const CALL_ENDED: &str = "that call ended there and the game goes on";
@@ -298,7 +332,8 @@ fn a_script_that_reads_through_an_empty_pointer_goes_on_as_with_a_zero() {
     let told = told_by_a_child(&[]);
     ended_well(&told);
     assert_eq!(told.log.matches(GOES_ON).count(), LOADS.len() * 3, "{}", told.log);
-    assert!(told.log.contains("(address 0x2c) at title+0x3de5030: it got 0, "), "{}", told.log);
+    let line = format!("{NAMED}, {GOES_ON}0x2c) at title+0x3de5030: it got 0, ");
+    assert!(told.log.contains(&line), "{}", told.log);
     assert!(!told.log.contains(CALL_ENDED) && !told.log.contains(ROUND_AND_ROUND), "{}", told.log);
 }
 
@@ -317,6 +352,8 @@ fn a_script_that_reads_it_for_ever_is_ended_and_the_others_go_on() {
     ended_well(&told);
     assert_eq!(told.log.matches(ROUND_AND_ROUND).count(), 1, "{}", told.log);
     assert_eq!(told.log.matches(CALL_ENDED).count(), 2, "{}", told.log);
+    let line = format!("{NAMED}, reads through an empty pointer at title+0x3de5030 {ROUND_AND_ROUND}");
+    assert!(told.log.contains(&line), "{}", told.log);
 }
 
 #[test]
@@ -354,6 +391,7 @@ fn the_switch_ends_the_script_call_at_its_first_read_as_before() {
     let told = told_by_a_child(&[(SWITCH, "0")]);
     ended_well(&told);
     assert!(told.log.contains(CALL_ENDED) && !told.log.contains("it got 0"), "{}", told.log);
+    assert!(told.log.contains(&format!("{NAMED}, read through an empty pointer (address 0x2c)")), "{}", told.log);
 }
 
 #[test]
@@ -367,4 +405,36 @@ fn the_same_read_at_another_address_is_a_crash_with_its_report() {
     let report = &told.reports[0];
     assert!(report.contains("cause: crash") && report.contains("\n  read at 0x2c: "), "{report}");
     assert!(!told.log.contains("title fault"), "{}", told.log);
+    assert!(!report.contains("script"), "{report}");
+}
+
+#[test]
+fn a_crash_in_a_script_names_it_in_its_report() {
+    with_an_image(|image| {
+        let base = image.base;
+        let _ = std::thread::spawn(move || Image { base }.run(&mut Script::reading(OBJECT_FIELD), READ_32, 0)).join();
+    });
+    let told = told_by_a_child(&[("COROQ_SCRIPT_FAULT", "1")]);
+    assert_eq!((told.child.code, told.reports.len()), (CRASHED, 1), "{}\n{}", told.child.stderr, told.log);
+    let (report, script) = (&told.reports[0], format!("script: {NAMED}, called from 0x1234abcd at +0x18"));
+    assert!(report.contains("cause: crash") && report.contains(&format!("\n{script}\n")), "{report}");
+    assert!(!report.contains("script faults: "), "{report}");
+    assert!(told.child.stderr.contains(&script), "{}", told.child.stderr);
+}
+
+#[test]
+fn a_later_crash_tells_what_the_scripts_met_before() {
+    with_an_image(|image| {
+        for _ in 0..3 {
+            assert_eq!(image.run(&mut Script::reading(OBJECT_FIELD), READ_32, 0), Out::WentOn);
+        }
+        let read: extern "C" fn(usize) -> u32 = unsafe { std::mem::transmute(image.base + ELSEWHERE) };
+        let _ = std::thread::spawn(move || read(OBJECT_FIELD)).join();
+    });
+    let told = told_by_a_child(&[]);
+    assert_eq!((told.child.code, told.reports.len()), (CRASHED, 1), "{}\n{}", told.child.stderr, told.log);
+    let line = format!(
+        "\nscript faults: 3 reads through an empty pointer got 0, 0 script calls ended, the last in {NAMED}\n"
+    );
+    assert!(told.reports[0].contains(&line), "{}", told.reports[0]);
 }

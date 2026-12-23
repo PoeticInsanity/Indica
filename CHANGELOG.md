@@ -73,6 +73,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   them out: the conditions it checks, the vehicle models it has loaded and wants, the memory it counts for them, its
   texture jobs, and the reads waiting and running in each group of its storage queues. The game's memory is only read,
   in the one build whose addresses are known. Off by default, and nothing is read then.
+- **Engine and performance:** The crash report and the log say which of the game's scripts was running, by its number
+  and its place in it, with the scripts that had called it. The report also counts the reads that got 0 before the crash
+  and the script calls that ended. The number is the same for every player.
 
 ### Changed
 

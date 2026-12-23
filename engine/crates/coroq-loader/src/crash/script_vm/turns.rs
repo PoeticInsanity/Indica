@@ -70,11 +70,12 @@ struct Place {
     at: Option<Where>,
     series: Series,
     times: u64,
+    ends: u64,
     loops: bool,
 }
 
 impl Place {
-    const FREE: Place = Place { at: None, series: Series::NONE, times: 0, loops: false };
+    const FREE: Place = Place { at: None, series: Series::NONE, times: 0, ends: 0, loops: false };
 }
 
 pub(super) struct Turns {
@@ -116,6 +117,14 @@ impl Turns {
         }
         place.times += 1;
         Turn::Skip { times: place.times }
+    }
+
+    pub(super) fn ended(&mut self, at: Where, now: u64) -> u64 {
+        let i = self.place(at);
+        let place = &mut self.places[i];
+        place.series.last = now;
+        place.ends += 1;
+        place.ends
     }
 }
 
@@ -195,6 +204,15 @@ mod tests {
         assert_eq!(turns.take(A, None, last + QUIET_US - 1), Turn::End);
         let later = last + QUIET_US - 1 + QUIET_US;
         assert!(matches!(turns.take(A, None, later), Turn::Skip { .. }));
+    }
+
+    #[test]
+    fn the_ends_of_each_place_are_counted_apart() {
+        let mut turns = Turns::new();
+        let other = Where { thread: 0x3000, ..A };
+        assert_eq!([A, other, A, A].map(|at| turns.ended(at, 50)), [1, 1, 2, 3]);
+        assert_eq!(turns.take(A, None, 100), Turn::Skip { times: 1 });
+        assert_eq!(turns.ended(A, 200), 4);
     }
 
     #[test]

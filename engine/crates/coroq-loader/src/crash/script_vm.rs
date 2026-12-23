@@ -1,9 +1,11 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod program;
 mod turns;
 
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
+use std::fmt::Write as _;
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::Instant;
 
@@ -11,6 +13,7 @@ use windows_sys::Win32::System::Diagnostics::Debug::CONTEXT;
 
 use super::title_faults::{SCRIPT_VM, code_holds, running_thread, word};
 use super::unwind::diagnostic_read;
+use program::{Calls, Named, Position};
 use turns::{Turn, Turns, Where};
 
 const SWITCH: &str = "COROQ_SCRIPT_SKIP";
@@ -37,7 +40,11 @@ static IMAGE: AtomicUsize = AtomicUsize::new(0);
 static SKIPS: AtomicBool = AtomicBool::new(true);
 static PICTURES: OnceLock<fn() -> u64> = OnceLock::new();
 static TURNS: Mutex<Turns> = Mutex::new(Turns::new());
-static LINES: AtomicU32 = AtomicU32::new(0);
+static SKIP_LINES: AtomicU32 = AtomicU32::new(0);
+static END_LINES: AtomicU32 = AtomicU32::new(0);
+static SKIPPED: AtomicU64 = AtomicU64::new(0);
+static ENDED: AtomicU64 = AtomicU64::new(0);
+static LAST: AtomicU64 = AtomicU64::new(0);
 
 pub(crate) fn register(base: usize, hash: &blake3::Hash) {
     IMAGE.store(crate::report::assertions::selected(base, hash, None), Ordering::Release);
@@ -87,9 +94,13 @@ fn past_a_load(
         && code_holds(base, std::slice::from_ref(load), read)
         && code_holds(base, &STORES, read);
     its_own.then(|| Passed {
-        at: Where { thread, instruction: (context.Rsi as usize).wrapping_sub(OPCODE_BYTES) },
+        at: place(thread, context),
         resume: base + load.0 + load.1.len() - JUMP_BYTES,
     })
+}
+
+fn place(thread: usize, context: &CONTEXT) -> Where {
+    Where { thread, instruction: (context.Rsi as usize).wrapping_sub(OPCODE_BYTES) }
 }
 
 fn now_us() -> u64 {
@@ -97,8 +108,17 @@ fn now_us() -> u64 {
     STARTED.get_or_init(Instant::now).elapsed().as_micros() as u64
 }
 
-fn told(times: u64) -> bool {
-    times.is_power_of_two() && LINES.fetch_add(1, Ordering::Relaxed) < MOST_LINES
+fn turns<T>(with: impl FnOnce(&mut Turns, u64) -> T) -> T {
+    with(&mut TURNS.lock().unwrap_or_else(PoisonError::into_inner), now_us())
+}
+
+fn told(times: u64, lines: &AtomicU32) -> bool {
+    times.is_power_of_two() && lines.fetch_add(1, Ordering::Relaxed) < MOST_LINES
+}
+
+fn note(count: &AtomicU64, script: Option<Position>) {
+    count.fetch_add(1, Ordering::Relaxed);
+    LAST.store(script.map_or(0, Position::packed), Ordering::Relaxed);
 }
 
 pub(super) fn skip(base: usize, address: usize, context: &mut CONTEXT) -> bool {
@@ -107,18 +127,20 @@ pub(super) fn skip(base: usize, address: usize, context: &mut CONTEXT) -> bool {
     }
     let Some(passed) = past_a_load(base, address, context, &diagnostic_read) else { return false };
     let rva = context.Rip as usize - base;
+    let script = Position::of_the_fault(context, &diagnostic_read);
     let pictures = PICTURES.get().map(|count| count());
-    let turn = TURNS.lock().unwrap_or_else(PoisonError::into_inner).take(passed.at, pictures, now_us());
-    match turn {
+    match turns(|turns, now| turns.take(passed.at, pictures, now)) {
         Turn::Skip { times } => {
             context.Rdx = 0;
             context.Rip = passed.resume as u64;
-            if told(times) {
+            note(&SKIPPED, script);
+            if told(times, &SKIP_LINES) {
                 tracing::warn!(
                     count = times,
-                    "title fault: a script of the title's read through an empty pointer (address {address:#x}) at \
-                     title+{rva:#x}: it got 0, as the title's scripts do past the end of a list, and goes on \
-                     ({SWITCH}=0 ends that script call instead)"
+                    "title fault: a script of the title's, program {}, read through an empty pointer (address \
+                     {address:#x}) at title+{rva:#x}: it got 0, as the title's scripts do past the end of a list, and \
+                     goes on ({SWITCH}=0 ends that script call instead)",
+                    Named(script)
                 );
             }
             true
@@ -127,12 +149,42 @@ pub(super) fn skip(base: usize, address: usize, context: &mut CONTEXT) -> bool {
             tracing::warn!(
                 reads,
                 ms = us / 1_000,
-                "title fault: that script of the title's reads through an empty pointer at title+{rva:#x} again and \
-                 again and does not come to its end: its calls end there, until a minute passes without one"
+                "title fault: a script of the title's, program {}, reads through an empty pointer at title+{rva:#x} \
+                 again and again and does not come to its end: its calls end there, until a minute passes without one",
+                Named(script)
             );
             false
         }
         Turn::End => false,
+    }
+}
+
+pub(super) fn ended(thread: usize, context: &CONTEXT) -> Option<(u64, String)> {
+    let script = Position::of_the_fault(context, &diagnostic_read);
+    note(&ENDED, script);
+    let times = turns(|turns, now| turns.ended(place(thread, context), now));
+    told(times, &END_LINES).then(|| (times, Named(script).to_string()))
+}
+
+pub(crate) fn running(context: Option<&CONTEXT>, block: Option<usize>) -> Option<String> {
+    let base = IMAGE.load(Ordering::Acquire);
+    let calls = (base != 0).then(|| Calls::of(base, context, block, &diagnostic_read))??;
+    Some(calls.to_string())
+}
+
+pub(crate) fn report_line(out: &mut String) {
+    let [skipped, ended, last] = [&SKIPPED, &ENDED, &LAST].map(|count| count.load(Ordering::Relaxed));
+    line_of(skipped, ended, last, out);
+}
+
+fn line_of(skipped: u64, ended: u64, last: u64, out: &mut String) {
+    if skipped != 0 || ended != 0 {
+        let last = Named((last != 0).then(|| Position::unpacked(last)));
+        let _ = writeln!(
+            out,
+            "script faults: {skipped} reads through an empty pointer got 0, {ended} script calls ended, the last in \
+             program {last}"
+        );
     }
 }
 

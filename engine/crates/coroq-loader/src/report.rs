@@ -948,6 +948,7 @@ fn detail(request: &Request, b: &mut Buffers, file: &mut File) {
     mods_line(&b.mods, &mut b.text);
     exec_line(regions(), EXEC_BLOCK_MOST, &mut b.text);
     crate::crash::registry_release::report_line(&mut b.text);
+    script_lines(request, &mut b.text);
     flush(file, b);
     let mut first_is_return = true;
     if !request.exception.is_null() {
@@ -978,6 +979,28 @@ fn detail(request: &Request, b: &mut Buffers, file: &mut File) {
         crate::stacks::stacks_text(&mut b.text, THREAD_FRAMES);
         flush(file, b);
     }
+}
+
+fn script_lines(request: &Request, out: &mut String) {
+    let running = |context: Option<&CONTEXT>, id: u32| {
+        let block = started(id).and_then(|(teb, ..)| {
+            title_tls(teb, crate::tls::title_tls_index()?, crate::tls::title_tls_size()).map(|(start, _)| start)
+        });
+        crate::crash::script_vm::running(context, block)
+    };
+    if request.cause == Cause::Hang {
+        for thread in STARTED.iter().map(|s| s.id.load(Ordering::Acquire)) {
+            if let Some(script) = running(None, thread) {
+                let _ = writeln!(out, "script of thread {thread}: {script}");
+            }
+        }
+    } else {
+        let context = (!request.exception.is_null()).then(|| unsafe { &*(*request.exception).ContextRecord });
+        if let Some(script) = running(context, request.thread) {
+            let _ = writeln!(out, "script: {script}");
+        }
+    }
+    crate::crash::script_vm::report_line(out);
 }
 
 const MODULES_MOST: usize = 2048;

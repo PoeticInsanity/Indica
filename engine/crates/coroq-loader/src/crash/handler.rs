@@ -240,6 +240,9 @@ unsafe fn print(info: *const EXCEPTION_POINTERS, what: &str, logged: bool) -> bo
         let _ = writeln!(rest, "  #{i:<2} {}", Place(pc as usize));
     }
     stack.write_rest(&mut rest, "  ", |_| String::new());
+    if let Some(script) = super::script_vm::running(Some(context), crate::tls::this_thread_block()) {
+        let _ = writeln!(rest, "  script: {script}");
+    }
     if record.ExceptionCode == EXCEPTION_BREAKPOINT {
         for line in title_block_lines() {
             let _ = writeln!(rest, "{line}");

@@ -303,7 +303,6 @@ fn said(count: &AtomicU64) -> Option<u64> {
 }
 
 unsafe fn past_script_null_pointer(info: *mut EXCEPTION_POINTERS) -> bool {
-    static ENDED: AtomicU64 = AtomicU64::new(0);
     let (record, context) = unsafe { (&*(*info).ExceptionRecord, &mut *(*info).ContextRecord) };
     let (kind, address) = (record.ExceptionInformation[0], record.ExceptionInformation[1]);
     if !matches!(kind, 0 | 1) || address >= NULL_PAGE_END || SCRIPT_FAULT_ENDS.load(Relaxed) {
@@ -324,12 +323,12 @@ unsafe fn past_script_null_pointer(info: *mut EXCEPTION_POINTERS) -> bool {
     }
     unsafe { (state as *mut u8).write_volatile(SCRIPT_VM.returned) };
     context.Rip = end.resume as u64;
-    if let Some(n) = said(&ENDED) {
+    if let Some((count, script)) = script_vm::ended(end.thread, context) {
         tracing::warn!(
-            count = n,
-            "title fault: a script of the title's {} through an empty pointer (address {address:#x}) at title+{:#x}, in \
-             a script call the game made: that call ended there and the game goes on (COROQ_SCRIPT_FAULT=1 ends the run \
-             there instead)",
+            count,
+            "title fault: a script of the title's, program {script}, {} through an empty pointer (address {address:#x}) \
+             at title+{:#x}, in a script call the game made: that call ended there and the game goes on \
+             (COROQ_SCRIPT_FAULT=1 ends the run there instead)",
             if kind == 1 { "wrote" } else { "read" },
             rip - base
         );
@@ -355,12 +354,14 @@ unsafe fn past_null_read(info: *mut EXCEPTION_POINTERS) -> bool {
     }
     context.Rip = resume as u64;
     if let Some(n) = said(&case.times) {
+        let script = script_vm::running(Some(context), crate::tls::this_thread_block());
         tracing::warn!(
             count = n,
-            "title fault: the title's {} (address {address:#x}) at title+{:#x}: {} and the game goes on \
+            "title fault: the title's {} (address {address:#x}) at title+{:#x}{}: {} and the game goes on \
              (COROQ_ENTITY_FAULT=1 ends the run there instead)",
             case.what,
             rip - base,
+            script.map_or_else(String::new, |script| format!(", for its script {script}")),
             case.then
         );
     }
