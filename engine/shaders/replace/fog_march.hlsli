@@ -269,7 +269,64 @@ float InvPow15(float x) { return rcp(exp2(Mul(1.5f, log2(x)))); }
 #if LOCAL_FOG
 static ByteAddressBuffer gridBuf;
 static uint gridAt;
+static Texture3D<uint4> cellTex;
 float4 Grid(uint o) { return asfloat(gridBuf.Load4(gridAt + o)); }
+
+struct Volume
+{
+    float4 centre, look, detail, alongX, alongY, alongZ, taper;
+    uint band, dimmer;
+    float3 glow, fog;
+};
+
+Volume ReadVolume(uint n)
+{
+    uint row = n * 144u + 32u;
+    Volume v;
+    v.centre = Grid(row);
+    v.look = Grid(row + 16u);
+    v.detail = Grid(row + 32u);
+    v.band = asuint(Grid(row + 48u).w);
+    v.dimmer = asuint(Grid(row + 64u).w) & 255u;
+    v.alongX = Grid(row + 80u);
+    v.alongY = Grid(row + 96u);
+    v.alongZ = Grid(row + 112u);
+    v.taper = Grid(row + 128u);
+    v.glow = volumeBuf.Load(n * 2u).xyz;
+    v.fog = volumeBuf.Load(n * 2u + 1u).xyz;
+    return v;
+}
+
+struct Walk
+{
+    int3 at;
+    uint4 words;
+    uint fifth, word, last, bits;
+};
+
+uint Bits(Walk w)
+{
+    uint x = w.word == 0u ? w.words.x : w.word == 1u ? w.words.y : w.word == 2u ? w.words.z : w.word == 3u ? w.words.w : w.fifth;
+    if (w.word > 4u)
+        x = cellTex.Load(int4(w.at.xy, uint(w.at.z) + w.word, 0)).x;
+    return WaveActiveBitOr(x);
+}
+
+bool Next(inout Walk w, inout uint n)
+{
+    [loop]
+    while (w.bits == 0u && w.word < w.last)
+    {
+        ++w.word;
+        w.bits = Bits(w);
+    }
+    if (w.bits == 0u)
+        return false;
+    uint bit = firstbitlow(w.bits);
+    w.bits ^= 1u << bit;
+    n = w.word * 32u + bit;
+    return true;
+}
 #endif
 
 [numthreads(8, 4, 1)]
@@ -440,7 +497,7 @@ void main(uint3 group : SV_GroupID, uint3 tid : SV_GroupThreadID)
         float2 gridSpan = Grid(16).xy;
         float gridStart = gridSpan.x;
         float gridInv = rcp(Middle(sliceTex.Load(int3(low, 0)).y, PASS(0x34), gridSpan.y) - gridStart);
-        Texture3D<uint4> cellTex = ResourceDescriptorHeap[TableIndex(table0, 0x740) & 0x0fffffffu];
+        cellTex = ResourceDescriptorHeap[TableIndex(table0, 0x740) & 0x0fffffffu];
         float3 sunTint = float3(SUN(0x148), SUN(0x14c), SUN(0x150)) + -1.0f;
 #endif
         float2 globe = float2(FRAME(0x258), FRAME(0x25c));
@@ -712,6 +769,18 @@ void main(uint3 group : SV_GroupID, uint3 tid : SV_GroupThreadID)
                 float qd = Mul(FOG(0x7bc), saturate(mad(stepIn, FOG(0xa40), FOG(0xa44))));
                 if (0.0f < qd) bendM = float2(Mul(-0.5f + warpM.x, qd), Mul(-0.5f + warpM.y, qd));
             }
+#if LOCAL_FOG
+            Walk walk = (Walk)0;
+            words = WaveActiveBitOr(words);
+            if (words != 0u)
+            {
+                walk.at = int3(low, layer);
+                walk.words = uint4(cellTex.Load(int4(low, layer, 0)).x, cellTex.Load(int4(low, layer + 1u, 0)).x, cellTex.Load(int4(low, layer + 2u, 0)).x, cellTex.Load(int4(low, layer + 3u, 0)).x);
+                walk.fifth = cellTex.Load(int4(low, layer + 4u, 0)).x;
+                walk.word = firstbitlow(words);
+                walk.last = firstbithigh(words);
+            }
+#endif
             float3 mistMap = mistTex.SampleLevel(groundSamp, float2(mad(FOG(0x210), bendM.x + pos.x, FOG(0x220)), mad(bendM.y + pos.y, -FOG(0x214), stepK.w)), 0).xyz;
 
             float3 phase = 0;
@@ -793,52 +862,49 @@ void main(uint3 group : SV_GroupID, uint3 tid : SV_GroupThreadID)
             float sum = total;
 #if LOCAL_FOG
             float warm = 0.0f;
-            if (1.0000001f > slice)
+            if (words != 0u)
             {
-                words = WaveActiveBitOr(words);
-                if (words != 0u)
+                uint n = 0u;
+                walk.bits = Bits(walk);
+                bool more = Next(walk, n);
+                Volume v = ReadVolume(n);
+                [loop]
+                while (more)
                 {
-                    uint lastWord = firstbithigh(words);
-                    [loop]
-                    for (uint word = firstbitlow(words); word <= lastWord; ++word)
+                    uint after = n;
+                    bool still = Next(walk, after);
+                    Volume ahead = ReadVolume(after);
+                    float3 d = rel - v.centre.xyz;
+                    float c = v.taper.z != 0.0f ? v.taper.z : 0.0001f;
+                    float az = mad(v.alongZ.z, d.z, mad(v.alongY.z, d.y, Mul(v.alongX.z, d.x)));
+                    float ay = mad(v.alongZ.y, d.z, mad(v.alongY.y, d.y, Mul(v.alongX.y, d.x)));
+                    float ax = mad(v.alongZ.x, d.z, mad(v.alongY.x, d.y, Mul(v.alongX.x, d.x)));
+                    float b = mad(-v.taper.z, ay, mad(v.taper.y, az, 1.0f));
+                    float y = Mul(sqrt(mad(c, Mul(4.0f, ay), Mul(b, b))) - b, rcp(c + c));
+                    float z = MulZero(az, rcp(mad(y, v.taper.z, 1.0f)));
+                    float x = MulZero(ax, rcp(mad(v.taper.x, z, mad(y, v.taper.w, 1.0f))));
+                    uint kind = asuint(v.look.w);
+                    float3 e = float3(abs(x), abs(y), abs(z));
+                    if (((kind >> 2) & 1u) != 1u)
+                        e = sqrt(mad(x, x, mad(z, z, Mul(y, y))));
+                    e = float3(saturate(mad(v.alongX.w, -e.x, v.alongX.w)), saturate(mad(v.alongY.w, -e.y, v.alongY.w)), saturate(mad(v.alongZ.w, -e.z, v.alongZ.w)));
+                    uint pw = asuint(v.centre.w);
+                    float powerX = f16tof32(pw >> 16), powerY = f16tof32(pw & 0xffffu), powerZ = f16tof32(kind >> 16);
+                    bool outside = (e.x == 0.0f && powerX > 0.0f) || (e.y == 0.0f && powerY > 0.0f) || (e.z == 0.0f && powerZ > 0.0f);
+                    if (!outside)
                     {
-                        uint bits = WaveActiveBitOr(cellTex.Load(int4(low, layer + word, 0)).x);
-                        [loop]
-                        while (bits != 0u)
+                        float ex = saturate(exp2(MulZero(powerX, log2(e.x))));
+                        float ey = saturate(exp2(MulZero(powerY, log2(e.y))));
+                        float ez = saturate(exp2(MulZero(powerZ, log2(e.z))));
+                        uint bend = asuint(v.look.y);
+                        float lowEnd = f16tof32(bend & 0xffffu), highEnd = f16tof32(bend >> 16);
+                        float amount = Mul(float(v.dimmer), Mul(Mul(Mul(0.003921569f, ex), ey), ez));
+                        if (amount != 0.0f)
                         {
-                            uint bit = firstbitlow(bits);
-                            bits ^= 1u << bit;
-                            uint n = word * 32u + bit;
-                            float3 glowIn = volumeBuf.Load(n * 2u).xyz;
-                            float3 fogIn = volumeBuf.Load(n * 2u + 1u).xyz;
-                            uint row = n * 144u + 32u;
-                            float4 r2 = Grid(row), r3 = Grid(row + 16u), r7 = Grid(row + 80u), r8 = Grid(row + 96u), r9 = Grid(row + 112u), r10 = Grid(row + 128u);
-                            float3 d = rel - r2.xyz;
-                            float c = r10.z != 0.0f ? r10.z : 0.0001f;
-                            float az = mad(r9.z, d.z, mad(r8.z, d.y, Mul(r7.z, d.x)));
-                            float ay = mad(r9.y, d.z, mad(r8.y, d.y, Mul(r7.y, d.x)));
-                            float ax = mad(r9.x, d.z, mad(r8.x, d.y, Mul(r7.x, d.x)));
-                            float b = mad(-r10.z, ay, mad(r10.y, az, 1.0f));
-                            float y = Mul(sqrt(mad(c, Mul(4.0f, ay), Mul(b, b))) - b, rcp(c + c));
-                            float z = MulZero(az, rcp(mad(y, r10.z, 1.0f)));
-                            float x = MulZero(ax, rcp(mad(r10.x, z, mad(y, r10.w, 1.0f))));
-                            uint kind = asuint(r3.w);
-                            float3 e = float3(abs(x), abs(y), abs(z));
-                            if (((kind >> 2) & 1u) != 1u)
-                                e = sqrt(mad(x, x, mad(z, z, Mul(y, y))));
-                            e = float3(saturate(mad(r7.w, -e.x, r7.w)), saturate(mad(r8.w, -e.y, r8.w)), saturate(mad(r9.w, -e.z, r9.w)));
-                            uint pw = asuint(r2.w);
-                            float ex = saturate(exp2(MulZero(f16tof32(pw >> 16), log2(e.x))));
-                            float ey = saturate(exp2(MulZero(f16tof32(pw & 0xffffu), log2(e.y))));
-                            float ez = saturate(exp2(MulZero(f16tof32(kind >> 16), log2(e.z))));
-                            uint bend = asuint(r3.y);
-                            float lowEnd = f16tof32(bend & 0xffffu), highEnd = f16tof32(bend >> 16);
-                            float amount = Mul(float(asuint(Grid(row + 64u).w) & 255u), Mul(Mul(Mul(0.003921569f, ex), ey), ez));
                             float body = amount;
-                            float4 r4 = Grid(row + 32u);
                             if (!(10000.0f <= highEnd || lowEnd == 0.0f))
                             {
-                                uint4 m = asuint(r4);
+                                uint4 m = asuint(v.detail);
                                 float3 p = float3(mad(f16tof32(m.x >> 16), x, f16tof32(m.x & 0xffffu)), mad(f16tof32(m.w >> 16), y, f16tof32(m.y >> 16)), mad(f16tof32(m.w & 0xffffu), z, f16tof32(m.y & 0xffffu)));
                                 float g = saturate(mad(detailTex.SampleLevel(noiseSamp, p, 0).x, highEnd, lowEnd));
                                 float inv = rcp(g);
@@ -846,12 +912,12 @@ void main(uint3 group : SV_GroupID, uint3 tid : SV_GroupThreadID)
                                 if (isinf(inv)) inv = abs(inv);
                                 body = saturate(Mul(inv, g));
                             }
-                            float3 g3 = Mul(glowIn, body);
-                            float3 f3 = Mul(fogIn, body);
+                            float3 g3 = Mul(v.glow, body);
+                            float3 f3 = Mul(v.fog, body);
                             float top3 = Max3(g3);
-                            uint mixA = asuint(r3.z), mixB = asuint(Grid(row + 48u).w), mixC = asuint(r4.z);
+                            uint mixA = asuint(v.look.z), mixB = v.band, mixC = asuint(v.detail.z);
                             float hue = Mul(0.032258064f, float((kind >> 3) & 31u)), hueMix = Mul(0.032258064f, float((kind >> 8) & 31u));
-                            float gShare = Mul(f16tof32(asuint(r3.x) & 0xffffu), top3), gSum = Mul(f16tof32(mixA >> 16), top3);
+                            float gShare = Mul(f16tof32(asuint(v.look.x) & 0xffffu), top3), gSum = Mul(f16tof32(mixA >> 16), top3);
                             float gPhaseY = Mul(Mul(0.003921569f, float((mixA >> 8) & 255u)), top3), gPhaseX = Mul(Mul(0.003921569f, float(mixA & 255u)), top3);
                             float gBandY = Mul(f16tof32(mixB & 0xffffu), top3), gBandX = Mul(f16tof32(mixB >> 16), top3), gSwirl = Mul(f16tof32(mixC & 0xffffu), top3);
                             float gTotal = top3;
@@ -885,6 +951,9 @@ void main(uint3 group : SV_GroupID, uint3 tid : SV_GroupThreadID)
                             warm = mad(mad(hueMix, warm - hue, hue - warm), amount, warm);
                         }
                     }
+                    v = ahead;
+                    n = after;
+                    more = still;
                 }
             }
             float3 hueK = float3(mad(sunTint.x, warm, 1.0f), mad(sunTint.y, warm, 1.0f), mad(sunTint.z, warm, 1.0f));
