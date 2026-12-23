@@ -110,6 +110,14 @@ fn fields(file: &Path) -> Value {
     serde_json::from_str(&fs::read_to_string(file).unwrap()).unwrap()
 }
 
+fn launcher_sets(file: &Path, key: &str, value: &str) {
+    let mut own = fields(file);
+    own["title_settings"][key] = value.into();
+    own["updated_by"] = "launcher".into();
+    std::thread::sleep(Duration::from_millis(50));
+    editor::replace(file, own.to_string()).unwrap();
+}
+
 fn held(file: &Path) -> File {
     File::options().read(true).share_mode(0).open(file).unwrap()
 }
@@ -136,14 +144,19 @@ fn title_plays(steps: &str) -> String {
         match step.split_once('=') {
             None => PAGE.store(usize::from(step == "opens"), Ordering::Release),
             Some((key, value)) => {
-                let (from_f10, key) = key.strip_prefix("f10:").map_or((false, key), |key| (true, key));
+                let (from, key) = key.split_once(':').unwrap_or(("title", key));
                 let i = option(key);
-                if from_f10 {
+                if from != "title" {
                     let mut guard = state();
                     let s = guard.as_mut().unwrap();
                     let k = s.opts[i].def.choices.iter().position(|c| c.text == value);
-                    let change = pick::Change { picks: vec![(i, k)], fields: Vec::new() };
-                    assert!(k.is_some() && pick::write(s, change, ""), "{:?}", s.menu.note);
+                    if from == "launcher" {
+                        launcher_sets(editor::path(), key, value);
+                        graphics::reread(s, true);
+                    } else {
+                        let change = pick::Change { picks: vec![(i, k)], fields: Vec::new() };
+                        assert!(k.is_some() && pick::write(s, change, ""), "{:?}", s.menu.note);
+                    }
                     let queued = s.opts[i].take_queued(|_, _| ());
                     assert_eq!(queued, Some(k), "{step}");
                 }
@@ -333,6 +346,28 @@ fn the_last_choice_wins_between_f10_and_the_title_menu() {
     let said = pc.played(&[(TITLE, "gamma=21 opens gamma=22 f10:gamma=5 closes gamma=22")]);
     has(&said, &["gamma=5", "title gamma=5 hdr_black_level=0"]);
     assert_eq!(chosen(&pc, "gamma").as_deref(), Some("5"));
+}
+
+#[test]
+fn a_brightness_set_in_the_launcher_after_one_of_the_title_menu_is_the_one_played() {
+    let pc = Pc::new();
+    pc.played(&[(TITLE, "gamma=15 gamma=17 opens gamma=18 closes")]);
+    assert_eq!(chosen(&pc, "gamma").as_deref(), Some("18"));
+    launcher_sets(&pc.graphics(), "gamma", "20");
+    has(&pc.played(&[(TITLE, "gamma=15 gamma=18")]), &["gamma=20", "title gamma=20 hdr_black_level=0"]);
+    let said = pc.played(&[(TITLE, "gamma=15 gamma=18 opens gamma=21 gamma=22 closes")]);
+    has(&said, &["gamma=22", "title gamma=22 hdr_black_level=0"]);
+    assert_eq!(chosen(&pc, "gamma").as_deref(), Some("22"));
+}
+
+#[test]
+fn a_brightness_set_in_the_launcher_with_the_title_menu_open_counts_until_the_next_step() {
+    let pc = Pc::new();
+    let said = pc.played(&[(TITLE, "gamma=22 opens gamma=23 launcher:gamma=10")]);
+    has(&said, &["gamma=10", "title gamma=10 hdr_black_level=0"]);
+    let said = pc.played(&[(TITLE, "gamma=23 opens launcher:gamma=12 gamma=13 closes")]);
+    has(&said, &["gamma=13", "title gamma=13 hdr_black_level=0"]);
+    assert_eq!(chosen(&pc, "gamma").as_deref(), Some("13"));
 }
 
 #[test]
