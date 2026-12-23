@@ -4,8 +4,9 @@ How a version of Coroq is numbered, made and published, and what the launcher ch
 needs none of this: updates are in the launcher, under **Settings › Updates**.
 
 **On this page:** [Versions and channels](#versions-and-channels) · [Making a release](#making-a-release) ·
-[The downloads branch](#the-downloads-branch) · [How the launcher updates](#how-the-launcher-updates) ·
-[The copy on GitHub](#the-copy-on-github) · [Small updates](#small-updates) · [Repair](#repair)
+[The downloads branch](#the-downloads-branch) · [Withdrawing a release](#withdrawing-a-release) ·
+[How the launcher updates](#how-the-launcher-updates) · [The copy on GitHub](#the-copy-on-github) ·
+[Small updates](#small-updates) · [Repair](#repair)
 
 ## Versions and channels
 
@@ -36,11 +37,11 @@ Each published version is a `vX.Y.Z` tag on `main`, with its notes on the
 6. **Update files.** Make the files of the [`downloads` branch](#the-downloads-branch) from the tree Coroq Setup was
    built from, the one that holds `CoroqSetup.exe`: an update from a tree without it removes the uninstaller of an
    installed Coroq.
-7. **Tag and publish.** Tag the release commit on `main` as `vX.Y.Z`, then publish the forge release with its notes.
-   Only the owner's account can create `v*` tags.
-8. **Downloads.** Add the files to the `downloads` branch, then link the installer and the portable build from the forge
-   release. Until the files are there, launchers that find the release wait quietly and take it at a later check. Those
-   that do not find them on [GitHub](#the-copy-on-github) yet download from the forge: copy them there first.
+7. **Tag and files.** Tag the release commit on `main` as `vX.Y.Z`: only the owner's account can create `v*` tags. Then
+   put the files on the `downloads` branch and on [GitHub](#the-copy-on-github). They come before the release, because
+   launchers ask for them as soon as they see it. One that does not find them waits quietly and takes them later.
+8. **Publish.** Publish the forge release with its notes. Its installer and its portable build lead to GitHub, and its
+   text gives them on the forge too.
 
 ## The `downloads` branch
 
@@ -68,10 +69,31 @@ downloads branch
   always `coroq-files.json`. Before it is published, it is put back over A.B.C, and the result must be exactly X.Y.Z.
   One that saves less than a tenth of the download is left out.
 
+When many players are expected, `Coroq-X.Y.Z-update.zip` joins the branch some time after the release, so that the forge
+gives the small updates first. `SHA256SUMS.txt` names it from the start. Launchers after 1.4.2 find it on GitHub. An
+older one that has no small update says that the version is announced and that its files are not online yet, then takes
+it at a later check. Neither the branch nor the release may send the launcher to another site for an update: launchers up
+to 1.4.2 refuse it, and tell the player that the update was refused.
+
 On the forge, the small updates and `coroq-files.json` stay on the branch alone: on the release's page, a player could
 take a small update for a build. The links that always give the latest release are
 `https://git.gtahub.st/InternalEXE/coroq/releases/download/latest/CoroqSetup.exe` and
 `https://git.gtahub.st/InternalEXE/coroq/releases/download/latest/Coroq-windows-x64.zip`: every release must have both.
+
+## Withdrawing a release
+
+A release with a serious fault is withdrawn by marking it as a pre-release on the forge:
+
+```sh
+tea releases edit --login NAME --repo InternalEXE/coroq --prerelease true vX.Y.Z
+```
+
+`releases/latest` then gives the version before it, and stable launchers no longer offer the withdrawn one.
+`--prerelease false` offers it again. On GitHub, make the version before it the latest release, since the download
+buttons of coroq.app follow it.
+
+This does not take the version back from anyone. A launcher that already downloaded it still installs it at its next
+restart, the preview channel still offers it, and those who run it stay on it until a higher version is out.
 
 ## How the launcher updates
 
