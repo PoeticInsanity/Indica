@@ -265,6 +265,30 @@ mod tests {
         });
     }
 
+    #[test]
+    fn what_another_writer_left_unfinished_is_written_over_while_the_file_is_read() {
+        for unfinished in [&[9, 0, 0, 0, b'c'][..], &[0xc8; 9_000], &[0; 9_000]] {
+            in_a_folder("unfinished", |path| {
+                let whole = append_containers(path, 0, &[b"read in the file"]).unwrap();
+                let source = Source::of(path, true);
+                let mut index = index_source(&source, false);
+                let known = index.in_file.take().expect("a whole file");
+                let mut other = std::fs::OpenOptions::new().append(true).open(path).unwrap();
+                std::io::Write::write_all(&mut other, unfinished).unwrap();
+                drop(other);
+                let after = append_containers(path, whole, &[b"saved meanwhile"]).unwrap();
+                let bytes = std::fs::read(path).unwrap();
+                assert_eq!(containers_in(&bytes, 0).0[..2], [&b"read in the file"[..], b"saved meanwhile"]);
+                let (_, from) = containers_in(&bytes, 0);
+                assert!(from >= after);
+                append_containers(path, from, &[b"and once more"]).unwrap();
+                let bytes = std::fs::read(path).unwrap();
+                assert!(containers_in(&bytes, 0).0.contains(&&b"and once more"[..]));
+                assert_eq!(*known.get(&blake3::hash(b"read in the file")).expect("still there"), *b"read in the file");
+            });
+        }
+    }
+
     fn private_and_in_ram_mb() -> [usize; 2] {
         use windows_sys::Win32::System::ProcessStatus::{
             K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX,

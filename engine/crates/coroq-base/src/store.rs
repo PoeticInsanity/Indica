@@ -175,6 +175,8 @@ pub fn read_since(path: &Path, whole: u64) -> io::Result<(u64, Vec<u8>)> {
     Ok((from, bytes))
 }
 
+const ERROR_USER_MAPPED_FILE: i32 = 1224;
+
 pub fn append_containers(path: &Path, whole: u64, bodies: &[&[u8]]) -> io::Result<u64> {
     let tag: &[u8] = if whole == 0 { CONTAINERS_TAG } else { &[] };
     let framed: usize = bodies.iter().map(|body| body.len() + 4).sum();
@@ -184,12 +186,18 @@ pub fn append_containers(path: &Path, whole: u64, bodies: &[&[u8]]) -> io::Resul
         block.extend_from_slice(&(body.len() as u32).to_le_bytes());
         block.extend_from_slice(body);
     }
+    let end = whole + block.len() as u64;
     let mut file = OpenOptions::new().write(true).create(true).truncate(false).open(path)?;
-    file.set_len(whole)?;
     file.seek(SeekFrom::Start(whole))?;
     file.write_all(&block)?;
+    if file.metadata()?.len() > end
+        && let Err(e) = file.set_len(end)
+        && e.raw_os_error() != Some(ERROR_USER_MAPPED_FILE)
+    {
+        return Err(e);
+    }
     file.sync_data()?;
-    Ok(whole + block.len() as u64)
+    Ok(end)
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
