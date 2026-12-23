@@ -11,6 +11,7 @@ mod build_overlap;
 pub(crate) mod built;
 mod compaction;
 pub(super) mod fast_read;
+pub(crate) mod first_builds;
 mod full_tops;
 mod guest_reads;
 mod heap_pass;

@@ -23,6 +23,7 @@ use std::time::Instant;
 use super::manifest::{self, Manifest};
 use super::blobs::{self, Left};
 use super::{created, host::HostPipeline, make, pressure};
+use crate::raytracing::structures::first_builds::{self, Ahead};
 use anyhow::{Context, Result, ensure};
 pub use build_key::installed as build_key;
 use coroq_base::logging::PRECOMPILE;
@@ -88,6 +89,15 @@ pub fn drain_driver_work() -> Option<String> {
         drain::words(&drained),
         drain::SWITCH
     ))
+}
+
+pub fn first_builds_ahead(engine: &str) -> Option<Ahead> {
+    Ahead::of(blobs::dir()?, engine)
+}
+
+pub fn first_builds() -> std::result::Result<String, String> {
+    let host = crate::host::host().ok_or("no host device")?;
+    first_builds::play(&host.device).map(|made| made.to_string())
 }
 
 fn tidy_on() -> bool {

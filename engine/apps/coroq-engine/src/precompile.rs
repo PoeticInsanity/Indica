@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod first_builds;
 mod progress;
 pub(super) mod quiet;
 mod shipped;
@@ -25,7 +26,7 @@ fn relaunched() -> bool {
 }
 
 pub(super) fn start_log() {
-    match coroq_base::logging::init_precompile(!relaunched() && !workers::is_worker()) {
+    match coroq_base::logging::init_precompile(!relaunched() && !workers::is_worker() && !first_builds::is_child()) {
         Ok(path) => tracing::info!(target: PRECOMPILE, "precompile: log {}", path.display()),
         Err(e) => tracing::warn!("precompile: no log of its own ({e}), it logs to stderr alone"),
     }
@@ -44,7 +45,13 @@ pub(super) fn start_log() {
         env!("CARGO_PKG_VERSION"),
         env!("COROQ_COMMIT"),
         if relaunched() { ", the copy started after the host device's removal" } else { "" },
-        if workers::is_worker() { ", a worker process" } else { "" },
+        if workers::is_worker() {
+            ", a worker process"
+        } else if first_builds::is_child() {
+            ", the ray-tracing structures' process"
+        } else {
+            ""
+        },
         if set.is_empty() { "none".to_owned() } else { set.join(" ") }
     );
 }
@@ -322,6 +329,9 @@ pub(super) fn run(
     manifest: Option<PathBuf>,
 ) -> Result<()> {
     offline::for_preparation();
+    if first_builds::is_child() {
+        return first_builds::child();
+    }
     let watched = !check && !workers::is_worker();
     if watched {
         coroq_hle::settings::watch_driver_cache(None, true);
@@ -549,6 +559,9 @@ fn precompile(
     };
     if copy.is_none() && !cancelled && failed == 0 {
         plan.finish()?;
+    }
+    if copy.is_none() && !cancelled {
+        first_builds::run(&STOP);
     }
     if waiting > 0 {
         tracing::info!(

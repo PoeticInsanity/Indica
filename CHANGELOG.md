@@ -116,6 +116,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Memory and streaming:** On a PC of 24 GB of memory or less, the game's programs of earlier runs are read where they
   lie in their file instead of being copied in memory: about 200 MB less all along the game, and twice that as it
   starts. Windows may let these pages go when memory runs short (`COROQ_SHADER_FILE_MAPPED=0`: copied, as before).
+- **Engine and performance:** On AMD cards, the preparation of the shaders now ends with a few small ray-tracing
+  structures of the kinds the game builds. AMD's driver makes programs of its own the first time an application builds
+  one, and the game waited for them: 2.7 seconds in a trial on the graphics chip inside a Ryzen processor, on a busy PC.
+  No other AMD card has been measured yet. The driver keeps them for the engine, so it is done once for each driver and
+  version of Coroq, in a process apart that is stopped after two minutes at most, and the preparation goes on without it
+  if it fails (`COROQ_PREP_RT_BUILDS=0`: not done, `1`: at each preparation, on every card).
 
 ### Fixed
 
