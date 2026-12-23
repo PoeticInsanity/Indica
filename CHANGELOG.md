@@ -235,10 +235,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   the driver, the preparation and the upscalers. Only its last 4 MB were kept before. A line between the two says how
   many bytes are left out. What is masked at the end of a log is masked at its start.
 - **Engine and performance:** Reflex on Auto now looks at how long NVIDIA's driver sleeps before each update of the game.
-  Where the processor limits the frame rate, a sleep shorter than 3 ms goes: it took images away and gave no delay back.
-  Under a frame rate limit it always stayed, because most images wait for the limit even when their mean is far below
-  it. A sleep of 3 ms or more stays, since it takes as much or more off the delay: with DLSS on Quality, 7 to 10 ms for
-  1 to 4 images per second. Frame generation always keeps it (`COROQ_REFLEX_SLEEP_WORTH=0`: the former rule).
+  A sleep of 3 ms or more stays even while the processor limits the frame rate, where it used to come and go: with DLSS
+  on Quality, a run without it had 2 to 3 more images per second and 12 to 19 ms more delay. A shorter one steps aside
+  there, under a frame rate limit too. Frame generation always keeps it (`COROQ_REFLEX_SLEEP_WORTH=0`: the former rule).
 
 ### Fixed
 
