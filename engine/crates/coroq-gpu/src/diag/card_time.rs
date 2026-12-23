@@ -884,6 +884,33 @@ const PROFILE_PASSES: usize = 30;
 const PROFILE_IN_PASS: usize = 3;
 const PROFILE_PIPELINES: usize = 40;
 
+const QUEUES: [&str; 2] = ["", " (compute queue)"];
+
+fn pass_label(scope: Option<&str>, pass: Option<&str>, name: &str, tag: &str) -> String {
+    format!("{} / {}{tag}", scope.unwrap_or("no phase named"), pass.unwrap_or(name))
+}
+
+fn pass_names_forgotten() {
+    if let Some((by_key, _)) = PASS_NAMES.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        by_key.clear();
+    }
+}
+
+pub(crate) fn passes_taken() -> std::collections::HashMap<String, f64> {
+    pass_names_forgotten();
+    let mut passes = std::collections::HashMap::new();
+    for (queue, tag) in QUEUES.into_iter().enumerate() {
+        let sums = PROFILED[queue].lock().unwrap_or_else(|e| e.into_inner()).take();
+        let Some(hz) = frequency(queue) else { continue };
+        for (name, by_pass) in sums.into_iter().flatten() {
+            for ((scope, pass), s) in by_pass {
+                *passes.entry(pass_label(scope, pass, &name, tag)).or_default() += s.ticks as f64 * 1e3 / hz as f64;
+            }
+        }
+    }
+    passes
+}
+
 pub(crate) fn profile_report() {
     use std::collections::HashMap;
     let Some(mode) = read_profile_mode() else {
@@ -893,9 +920,7 @@ pub(crate) fn profile_report() {
     let full = PROFILE_DROPPED_MARKS.swap(0, Ordering::Relaxed) as f64 / frames;
     let mut qpc = 0i64;
     unsafe { windows_sys::Win32::System::Performance::QueryPerformanceCounter(&mut qpc) };
-    if let Some((by_key, _)) = PASS_NAMES.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
-        by_key.clear();
-    }
+    pass_names_forgotten();
     #[derive(Default)]
     struct Total {
         ms: f64,
@@ -923,7 +948,7 @@ pub(crate) fn profile_report() {
             continue;
         };
         let ms = |ticks: u64| ticks as f64 * 1e3 / hz as f64;
-        let tag = ["", " (compute queue)"][queue];
+        let tag = QUEUES[queue];
         if by_barriers() {
             let barriers = sums.iter().filter(|(name, _)| name.starts_with(BARRIERS)).flat_map(|(_, by_pass)| by_pass.values());
             let (ticks, stretches) = barriers.fold((0, 0), |all, s| (all.0 + s.ticks, all.1 + s.stretches));
@@ -949,8 +974,7 @@ pub(crate) fn profile_report() {
                 if by_pipeline {
                     pipelines.entry(pipeline.clone()).or_default().add(m, n, longest);
                 }
-                let label = format!("{} / {}{tag}", scope.unwrap_or("no phase named"), pass.unwrap_or(name.as_str()));
-                let p = passes.entry(label).or_default();
+                let p = passes.entry(pass_label(scope, pass, &name, tag)).or_default();
                 p.add(m, n, longest);
                 if by_pipeline {
                     *p.pipelines.entry(pipeline.clone()).or_default() += m;
@@ -1070,7 +1094,7 @@ pub(crate) fn profile_report() {
                 part(gaps.sent),
                 part(gaps.unknown),
             );
-            stood.extend(gaps.stood(["", " (compute queue)"][queue], hz, frames));
+            stood.extend(gaps.stood(QUEUES[queue], hz, frames));
         }
         log_stood("COROQ_GPU_PROFILE", &stood, frames);
         log_queues("COROQ_GPU_PROFILE", retired.map(|(_, work)| work), frames);
@@ -1232,7 +1256,7 @@ pub(crate) fn log_kind_sums() {
         };
         let ms = |ticks: u64| ticks as f64 * 1e3 / hz as f64;
         queues[queue] = (sums.values().map(|s| ms(s.ticks)).sum::<f64>() / frames, sums.len());
-        let tag = ["", " (compute queue)"][queue];
+        let tag = QUEUES[queue];
         for (name, s) in &sums {
             if let Some(programs) = name.strip_prefix(DRAWS) {
                 let last = programs.rsplit(" + ").next().unwrap_or(programs);

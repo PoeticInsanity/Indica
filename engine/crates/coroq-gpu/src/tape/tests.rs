@@ -42,6 +42,7 @@ fn played_by_a_process_of_its_own(test: &str, role: &str, folder: &Path) -> Stri
     child.env("COROQ_NV_TARGET_HEAPS", "0");
     if let Some(noted) = noted_in(role) {
         child.env("COROQ_LISTS_NOTED", noted.lists).env("COROQ_LIST_NOTES_FEW", "0").env("COROQ_LIST_NOTES_EACH", "1");
+        child.env("COROQ_TURNS", "COROQ_LISTS_NOTED:1f");
     }
     match std::env::var(CARD) {
         Ok(card) => child.env("COROQ_PREFERRED_PCI", card).env("COROQ_RANKED_PROBES", "1"),
@@ -91,6 +92,7 @@ fn texels(resource: This) -> Vec<u8> {
 }
 
 const PASSES: usize = 3;
+const TURNED_OFF: usize = 1;
 
 struct Noted {
     role: &'static str,
@@ -160,8 +162,10 @@ fn photographed(folder: &Path) -> [u64; 4] {
 
 const STRUCTURES: &str = "ray tracing structures";
 
-fn play(folder: &Path, has: Has, frames: u64, alike: bool) -> Vec<bool> {
+fn play(folder: &Path, has: Has, frames: u64, alike: bool, noted: std::ops::RangeInclusive<u64>) -> Vec<bool> {
+    use crate::submission::list::notes::for_test::begun;
     a_card();
+    let mut noted_before = begun();
     let mut player = Player::open(folder, None).expect("a recording");
     player.compare_reads(true);
     assert_eq!(player.frames() as u64, frames);
@@ -184,6 +188,7 @@ fn play(folder: &Path, has: Has, frames: u64, alike: bool) -> Vec<bool> {
     };
     for pass in 0..PASSES {
         if pass > 0 {
+            super::turn(u32::from(pass == TURNED_OFF));
             println!("again: {:?}", player.again(true).expect("back at the start"));
         }
         tables(&player, "at the start", 0);
@@ -218,6 +223,9 @@ fn play(folder: &Path, has: Has, frames: u64, alike: bool) -> Vec<bool> {
             }
             same.push(difference.different == 0 && ends != Some(rays::Ends::Elsewhere));
         }
+        let lists = begun() - std::mem::replace(&mut noted_before, begun());
+        println!("pass {pass}: {lists} lists noted");
+        assert!((if pass == TURNED_OFF { 0..=0 } else { noted.clone() }).contains(&lists), "pass {pass}: {lists} lists noted");
     }
     crate::host::host().expect("a card").log_messages();
     assert!(player.skipped().is_empty(), "{:?}", player.skipped());
@@ -362,12 +370,9 @@ fn recorded_and_played(test: &str, has: Has, but: impl FnOnce(&Path)) {
         Some((role, folder)) if role == PIPELINES => made(&folder),
         Some((role, folder)) => {
             let alike = role.starts_with("play");
-            let same = play(&folder, has, if role == CUT_SHORT { CUT_AFTER } else { frames(has) }, alike);
+            let noted = noted_in(&role).map_or(0..=0, |noted| noted.in_a_pass);
+            let same = play(&folder, has, if role == CUT_SHORT { CUT_AFTER } else { frames(has) }, alike, noted);
             assert_eq!(same.iter().all(|&same| same), alike, "{role}: {same:?}");
-            let noted = crate::submission::list::notes::for_test::begun();
-            println!("{role}: {noted} lists noted");
-            let in_a_pass = noted_in(&role).map_or(0..=0, |noted| noted.in_a_pass);
-            assert!(in_a_pass.contains(&noted.div_ceil(PASSES as u64)), "{role}: {noted} lists noted");
         }
         None => {
             let folder = std::env::temp_dir().join(format!("coroq-tape-{}-{has:?}", std::process::id()));

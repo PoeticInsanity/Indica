@@ -1,6 +1,8 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod turns;
+
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -36,12 +38,16 @@ pub(crate) struct Asked {
     #[arg(help = "Compare each frame's picture with the one of an earlier replay, in the folder its --out named")]
     #[arg(long, value_name = "FOLDER")]
     against: Option<PathBuf>,
-    #[arg(help = "With --out and --against: compare what only the card holds after each frame, not the picture alone")]
+    #[arg(help = "With --out and --against, or --turns: compare what only the card holds after each frame, not the picture alone")]
     #[arg(long)]
     deep: bool,
     #[arg(help = "Play the frames this many times more, for their times alone")]
     #[arg(long, value_name = "TIMES", default_value_t = 0)]
     loops: u32,
+    #[arg(help = "Compare the frames with this switch of the layer on and off: it takes turns loop by loop (44 of them unless \
+        --loops says otherwise), then the pictures are compared. It must be on, and be one that COROQ_TURNS can name")]
+    #[arg(long, value_name = "SWITCH", value_delimiter = ',')]
+    turns: Vec<String>,
     #[arg(help = "Give the card back all it held at the start of each loop: the same work to the bit, but slower between loops")]
     #[arg(long)]
     whole: bool,
@@ -131,8 +137,15 @@ impl Asked {
         Ok(self.pipelines()?.with_extension("short"))
     }
 
+    fn loops(&self) -> u32 {
+        match (self.loops, self.turns.len()) {
+            (0, switches @ 1..) => turns::loops(switches, self.short.is_some()),
+            (loops, _) => loops,
+        }
+    }
+
     fn goes_back(&self) -> bool {
-        self.loops > 0 && !self.whole
+        self.loops() > 0 && !self.whole
     }
 
     fn safe(&self, work: &str, frames: usize) -> Result<()> {
@@ -141,7 +154,11 @@ impl Asked {
         }
         let text = std::fs::read_to_string(self.proof()?).unwrap_or_default();
         let proven = proven_in(&text, work, self.goes_back());
-        let (gone, once) = if self.goes_back() { (", gone back to the start and played again", " --loops 1") } else { ("", "") };
+        let (gone, once) = match (self.goes_back(), self.turns.len()) {
+            (true, 0) => (", gone back to the start and played again", " --loops 1"),
+            (true, _) => (", with each switch on and off", " and no --loops"),
+            (false, _) => ("", ""),
+        };
         ensure!(
             proven >= frames,
             "a list that never ends takes the whole PC with it: with these settings and this driver, this engine has played \
@@ -166,6 +183,9 @@ impl Asked {
         if std::env::var_os("COROQ_PIPELINE_WORLD_WAIT_S").is_none() {
             asked.push(("COROQ_PIPELINE_WORLD_WAIT_S", "0".to_owned()));
         }
+        if !self.turns.is_empty() {
+            asked.push((turns::VARIABLE, turns::all_named(&self.turns)));
+        }
         if self.warp {
             asked.push(("COROQ_D3D12_WARP", "1".to_owned()));
         }
@@ -184,6 +204,12 @@ impl Asked {
     }
 
     pub(crate) fn surround(&self) -> Result<()> {
+        ensure!(
+            std::env::var_os(turns::VARIABLE).is_none(),
+            "{} follows a game's measured flights: in a replay, --turns <SWITCH> compares a switch on and off",
+            turns::VARIABLE
+        );
+        turns::possible(&self.turns, self.loops())?;
         let read = Surroundings::read(&self.recording)?;
         self.asked_for().into_iter().for_each(|(name, value)| set(name, value));
         let settings = self.own("settings")?;
@@ -453,7 +479,9 @@ pub(crate) fn run(asked: &Asked) -> Result<()> {
     let mean = |at: usize| settled.iter().map(|time| time[at]).sum::<f64>() / settled.len() as f64;
     let means: Vec<String> = TIMES.iter().enumerate().map(|(at, name)| format!("{name} {:.2} ms", mean(at))).collect();
     println!("a frame: {}, over {} frames", means.join(", "), settled.len());
-    if asked.loops > 0 {
+    if !asked.turns.is_empty() {
+        turns::taken(asked, &mut player)?;
+    } else if asked.loops > 0 {
         looped(asked, &mut player)?;
     }
     asked.proved(&work, times.len())?;
@@ -462,7 +490,7 @@ pub(crate) fn run(asked: &Asked) -> Result<()> {
         println!("  {:>9.3} ms a frame, {:>8.1} calls: {}", milliseconds(cost.time) / of, cost.calls as f64 / of, cost.name);
     }
     left_out(&player);
-    if asked.passes {
+    if asked.passes && asked.turns.is_empty() {
         tape::passes_told();
     }
     Ok(())
@@ -501,6 +529,12 @@ mod tests {
         assert!(looped(None, false).safe("a", 1).is_err(), "a loop goes back another way than the start");
         looped(Some(500), false).proved("a", 2).expect("written");
         assert!(looped(None, false).safe("a", 2).is_ok() && looped(None, false).safe("a", 3).is_err());
+        let by_turns = |short: Option<u64>| Asked { turns: vec!["COROQ_A".to_owned()], ..asked(None, short) };
+        assert_eq!([by_turns(Some(500)).loops(), by_turns(None).loops()], [4, 44]);
+        assert!(by_turns(None).safe("c", 1).is_err_and(|error| error.to_string().contains("on and off")));
+        by_turns(Some(500)).proved("c", 4).expect("written");
+        assert!(by_turns(None).safe("c", 4).is_ok());
+        assert_eq!(by_turns(None).asked_for().iter().find(|(name, _)| *name == "COROQ_TURNS").expect("asked").1, "COROQ_A:1f");
         assert!(asked(None, None).safe("a", 4).is_ok());
         assert!(asked(None, None).safe("b", 1).is_err(), "each engine, its settings and the driver have their own proof");
         assert!(asked(Some("1002:73ff"), None).safe("a", 1).is_err(), "each card has its own proof");

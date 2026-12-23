@@ -63,11 +63,15 @@ impl Player {
     }
 
     pub fn again(&mut self, whole: bool) -> Result<Again> {
-        card_time::name_guest_phase(Some(BACK));
+        self.on_no_thread(Some(BACK));
         let done = self.back_at_the_start(whole);
-        card_time::name_guest_phase(None);
-        self.thread = u16::MAX;
+        self.on_no_thread(None);
         done
+    }
+
+    fn on_no_thread(&mut self, what: Option<&'static str>) {
+        card_time::name_guest_phase(what);
+        self.thread = u16::MAX;
     }
 
     fn back_at_the_start(&mut self, whole: bool) -> Result<Again> {
@@ -93,6 +97,7 @@ impl Player {
             done.objects_made += usize::from(self.run(n));
         }
         copies::hold_back(false);
+        self.on_no_thread(Some(BACK));
         self.textures_as_they_were(&mut done)?;
         let changed = self.pages_as_they_were()?;
         done.pages = changed.iter().map(|range| range.1 / PAGE).sum();
@@ -127,6 +132,7 @@ impl Player {
         }
         sent()?;
         crate::pipeline::wait_until_all_made();
+        self.on_no_thread(None);
         self.begun_again()?;
         Ok(done)
     }

@@ -14,6 +14,7 @@ mod room;
 mod surroundings;
 mod taps;
 
+use std::collections::HashMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
@@ -198,6 +199,18 @@ pub fn without_their_program() -> u64 {
 
 pub fn passes_told() {
     crate::diag::card_time::profile_report();
+}
+
+pub fn passes_taken() -> HashMap<String, f64> {
+    crate::diag::card_time::passes_taken()
+}
+
+pub fn turn(switches_off: u32) {
+    crate::diag::turns::of_a_replay(switches_off);
+}
+
+pub fn takes_turns(switch: &str) -> bool {
+    crate::diag::turns::taken(switch)
 }
 
 static IMAGES: Mutex<Vec<(usize, usize)>> = Mutex::new(Vec::new());

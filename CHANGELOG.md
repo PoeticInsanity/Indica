@@ -62,6 +62,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   it has and says so in the log; the game goes on. A recording holds the game's data and stays on the PC that made it.
   Nothing of it runs without the variable. A replay has other threads carry out the lists that `COROQ_LISTS_NOTED` names,
   phase by phase, as the game does.
+- **Diagnostics:** `coroq-engine frame-replay --turns <SWITCH>` tells in one launch what a switch of the engine is worth.
+  The recorded frames are played 44 times, the switch on and off by turns, in an order that a slow drift of the card
+  cannot tilt. It gives the time of the processor and of the card with the switch off, what the switch takes away or adds
+  and between which bounds, or says that nothing is sure; `--passes` does the same pass by pass. Then it compares the
+  pictures and what the card holds, on against off. Up to four switches take turns at once (`--turns A,B`), each on half
+  of the loops: any that is on and that `COROQ_TURNS` can name.
 
 ### Changed
 

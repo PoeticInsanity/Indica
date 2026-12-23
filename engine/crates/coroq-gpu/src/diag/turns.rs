@@ -1,10 +1,12 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::sync::OnceLock;
-use std::sync::atomic::{AtomicU8, AtomicU32, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering::Relaxed};
+use std::sync::{Mutex, OnceLock};
 
 static FRAME: AtomicU32 = AtomicU32::new(0);
+static IN_A_REPLAY: AtomicBool = AtomicBool::new(false);
+static TAKEN: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
 
 pub struct Turns {
     switch: &'static str,
@@ -27,6 +29,19 @@ pub fn next_frame() {
     FRAME.fetch_add(1, Relaxed);
 }
 
+pub(crate) fn of_a_replay(turn: u32) {
+    FRAME.store(turn, Relaxed);
+    IN_A_REPLAY.store(true, Relaxed);
+}
+
+pub(crate) fn taken(switch: &str) -> bool {
+    TAKEN.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|taken| *taken == switch)
+}
+
+fn second() -> Option<i64> {
+    if IN_A_REPLAY.load(Relaxed) { Some(0) } else { crate::overlay::bench::flight_second() }
+}
+
 impl Turns {
     pub const fn of(switch: &'static str) -> Turns {
         Turns { switch, length: OnceLock::new(), said: AtomicU8::new(0) }
@@ -37,12 +52,17 @@ impl Turns {
     }
 
     pub fn on_at(&self, frame: u32) -> bool {
-        let asked = || length_for(self.switch, &std::env::var("COROQ_TURNS").unwrap_or_default());
-        let length = *self.length.get_or_init(asked);
+        let length = *self.length.get_or_init(|| {
+            let length = length_for(self.switch, &std::env::var("COROQ_TURNS").unwrap_or_default());
+            if length != Length::Whole {
+                TAKEN.lock().unwrap_or_else(|e| e.into_inner()).push(self.switch);
+            }
+            length
+        });
         if length == Length::Whole {
             return true;
         }
-        let on = length.on_at(crate::overlay::bench::flight_second(), frame);
+        let on = length.on_at(second(), frame);
         let now = if let Length::Frames(_) = length { 1 } else { 1 + u8::from(on) };
         if self.said.load(Relaxed) != now && self.said.swap(now, Relaxed) != now {
             match length {
@@ -86,7 +106,7 @@ fn length_for(switch: &str, asked: &str) -> Length {
 
 #[cfg(test)]
 mod tests {
-    use super::{Length, length_for};
+    use super::{Length, Turns, length_for};
 
     #[test]
     fn a_switch_takes_turns_only_where_it_is_named() {
@@ -117,5 +137,18 @@ mod tests {
         (0..80).for_each(|frame| mixes[usize::from(on(2, frame)) + 2 * usize::from(on(4, frame))] += 1);
         assert_eq!(mixes, [20; 4]);
         assert!((0..9).all(|frame| Length::Frames(2).on_at(None, frame)));
+    }
+
+    #[test]
+    fn a_replay_says_which_switches_are_on() {
+        let of = |frames| Turns { length: Length::Frames(frames).into(), ..Turns::of("COROQ_ONE") };
+        let (one, other) = (of(1), of(2));
+        assert!(one.on() && other.on());
+        let on = [0, 1, 2, 3].map(|turn| {
+            super::of_a_replay(turn);
+            [one.on(), other.on()]
+        });
+        assert_eq!(on, [[true, true], [false, true], [true, false], [false, false]]);
+        assert!(!super::taken("COROQ_ONE"), "no COROQ_TURNS names it");
     }
 }

@@ -75,6 +75,8 @@ pub(crate) fn on() -> bool {
     *which() != Which::None
 }
 
+static TURNS: Turns = Turns::of("COROQ_LISTS_NOTED");
+
 pub fn by_phase() -> bool {
     matches!(which(), Which::Phases(_))
 }
@@ -87,7 +89,6 @@ pub struct Phase {
 }
 
 pub fn phase(id: u32) -> Phase {
-    static TURNS: Turns = Turns::of("COROQ_LISTS_NOTED");
     let asked = matches!(which(), Which::Phases(phases) if phases.contains(&id));
     Phase::of(asked.then(|| TURNS.on()))
 }
@@ -114,11 +115,11 @@ impl Drop for Phase {
 }
 
 pub(crate) fn recorded_in(phase: Option<&str>) {
-    HERE.set(which().names(phase));
+    HERE.set(which().names(phase) && TURNS.on());
 }
 
 fn noted_here() -> bool {
-    HERE.get() || *which() == Which::Every
+    HERE.get() || (*which() == Which::Every && TURNS.on())
 }
 
 fn allowed() -> bool {
