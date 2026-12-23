@@ -896,6 +896,7 @@ impl Host {
     pub(crate) fn read_now(
         &self,
         texture: &ID3D12Resource,
+        rest: D3D12_RESOURCE_STATES,
         parts: &[(u32, D3D12_PLACED_SUBRESOURCE_FOOTPRINT)],
         total: u64,
         copy: impl FnOnce(&[std::mem::MaybeUninit<u8>]) -> Vec<u8>,
@@ -929,6 +930,7 @@ impl Host {
                 let buffer = self.read_back_buffer(Pool::ReadBack, total).ok_or_else(windows::core::Error::empty)?;
                 allocator.Reset()?;
                 list.Reset(allocator, None)?;
+                list.ResourceBarrier(&[transition(texture, rest, D3D12_RESOURCE_STATE_COPY_SOURCE)]);
                 for (sub, footprint) in parts {
                     let to = D3D12_TEXTURE_COPY_LOCATION {
                         pResource: std::mem::transmute_copy(&buffer),
@@ -942,6 +944,7 @@ impl Host {
                     };
                     list.CopyTextureRegion(&to, 0, 0, 0, &from, None);
                 }
+                list.ResourceBarrier(&[transition(texture, D3D12_RESOURCE_STATE_COPY_SOURCE, rest)]);
                 list.Close()?;
                 Ok((list.cast::<ID3D12CommandList>()?, texture.clone(), buffer))
             };

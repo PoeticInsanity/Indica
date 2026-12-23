@@ -3177,7 +3177,7 @@ pub fn level_image(handle: u64, level: u32) -> Option<CpuImage> {
     };
     let began = std::time::Instant::now();
     let read = crate::host::host().zip(hosted.made()).and_then(|(host, texture)| {
-        host.read_now(texture, &plan.parts, plan.total, |bytes| {
+        host.read_now(texture, hosted.rest(), &plan.parts, plan.total, |bytes| {
             unsafe { tight(bytes.as_ptr().cast(), &plan.parts, plan.rows, plan.row_bytes) }
         })
     });
