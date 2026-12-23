@@ -7,6 +7,8 @@ use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 
+use crate::submission::list::Place;
+
 pub type HRESULT = i32;
 pub const S_OK: HRESULT = 0;
 pub(crate) const S_FALSE: HRESULT = 1;
@@ -113,23 +115,41 @@ pub(crate) fn hand_out<T>(
 }
 
 pub(crate) fn release_boxed<T>(this: This) -> u32 {
-    release_boxed_held::<T, ()>(this, crate::submission::list::before_an_end)
+    release_boxed_leaving::<T>(this, |_| Place::None)
+}
+
+pub(crate) fn release_boxed_leaving<T>(this: This, leave: impl FnOnce(&T) -> Place) -> u32 {
+    one_less(this, || {
+        if !crate::submission::list::puts_off_an_end(this, end::<T>, || leave(unsafe { &*this.cast::<T>() })) {
+            unsafe { end::<T>(this) };
+        }
+    })
 }
 
 pub(crate) fn release_boxed_held<T, G>(this: This, hold: impl FnOnce() -> G) -> u32 {
+    one_less(this, || {
+        let held = hold();
+        unsafe { end::<T>(this) };
+        drop(held);
+    })
+}
+
+fn one_less(this: This, last: impl FnOnce()) -> u32 {
     let refs = &unsafe { &*this }.refs;
     match refs.fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| n.checked_sub(1)) {
         Ok(1) => {
-            let held = hold();
-            crate::tape::note(crate::tape::Hook::ObjectGone, &[this as u64], &[]);
-            forget_private_data(this as usize);
-            drop(unsafe { Box::from_raw(this.cast_mut().cast::<T>()) });
-            drop(held);
+            last();
             0
         }
         Ok(n) => n - 1,
         Err(_) => 0,
     }
+}
+
+unsafe fn end<T>(this: This) {
+    crate::tape::note(crate::tape::Hook::ObjectGone, &[this as u64], &[]);
+    forget_private_data(this as usize);
+    drop(unsafe { Box::from_raw(this.cast_mut().cast::<T>()) });
 }
 
 type PrivateData = BTreeMap<(usize, Iid), Vec<u8>>;

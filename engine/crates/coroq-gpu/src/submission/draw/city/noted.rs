@@ -934,8 +934,13 @@ fn ask_the_card_for_the_same(by_the_streams: bool) {
     println!("{sized} root views of a size the title gave, the same");
     let each = (0..KINDS).map(|k| format!("{} {} of {}", FAMILIES[k].name, reached[k], asked[k])).collect::<Vec<_>>();
     println!("draws and dispatches of the noted lists that reached the card: {}", each.join("; "));
-    let ends = notes::ends();
-    println!("{shown_a_while} views, read by the draws, of a texture let go right after them; {ends} ends that waited for noted calls");
+    let [waited, later] = notes::ends();
+    let ends = waited + later;
+    println!(
+        "{shown_a_while} views, read by the draws, of a texture let go right after them; {waited} ends that waited for noted \
+         calls, {later} that came after them without a wait"
+    );
+    assert_eq!(notes::looked_for_late(), 0, "a call noted before an object ended looked for it at its address after");
     println!("noted: {}", notes::counts(ROUNDS as f64));
     let streams = heard::by_the_streams();
     println!("{streams} calls to the card made by the threads that record the lists later");

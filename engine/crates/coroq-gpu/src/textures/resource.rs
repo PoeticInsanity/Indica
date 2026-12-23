@@ -18,6 +18,7 @@ use crate::device::object::{
     self, E_INVALIDARG, E_OUTOFMEMORY, HEAP, HRESULT, Iid, Object, RESOURCE, S_OK, Table, This,
     guid,
 };
+use crate::submission::list::Place;
 
 pub(crate) const PAGEABLE_IIDS: [Iid; 3] = [
     guid(
@@ -1235,6 +1236,12 @@ enum Backing {
     Handle(u64),
 }
 
+impl Backing {
+    fn is_given_by_the_title(&self) -> bool {
+        matches!(self, Backing::Committed(Memory { of: Source::Title(_), .. }))
+    }
+}
+
 impl Drop for Backing {
     fn drop(&mut self) {
         if let Backing::Placed { heap, .. } = *self {
@@ -1253,6 +1260,7 @@ struct Resource {
     host: Hosted,
     address: *mut u8,
     born: u64,
+    left: std::sync::atomic::AtomicBool,
 }
 
 pub(crate) struct HostTexture {
@@ -1753,7 +1761,11 @@ fn current_target(
     targets: &std::collections::BTreeMap<u64, usize>,
     address: u64,
 ) -> Option<(This, Option<std::sync::Arc<PlacedEntry>>)> {
-    let this = *targets.get(&address)? as This;
+    let Some(&this) = targets.get(&address) else {
+        crate::submission::list::looked_for_at(address);
+        return None;
+    };
+    let this = this as This;
     if !made_for_views(this) {
         return Some((this, None));
     }
@@ -3043,6 +3055,7 @@ fn register_resource(resource: Box<Resource>, iid: *const Iid, out: *mut This) -
     }
     if desc.dimension == BUFFER && !crate::memory::streamed::card_pieces::holds(resource.data() as u64, desc.width) {
         let at = std::ptr::from_ref::<Resource>(&resource) as usize;
+        crate::submission::list::another_buffer_over(resource.data() as u64, desc.width);
         crate::memory::shadow::register(at, resource.data() as u64, desc.width);
     }
     object::hand_out(RESOURCE, resource, iid, &RESOURCE_IIDS, out)
@@ -3066,6 +3079,7 @@ fn new_resource(
         backing,
         address,
         born: crate::submission::frame::current(),
+        left: std::sync::atomic::AtomicBool::new(false),
         host: Hosted {
             made: std::sync::Mutex::new(None),
             unmade: std::sync::Mutex::new(Layouts { all: layout, each: Vec::new() }),
@@ -3084,41 +3098,73 @@ fn new_resource(
     })
 }
 
+impl Resource {
+    fn leave(&self) -> Place {
+        let this = std::ptr::from_ref::<Resource>(self) as usize;
+        let at = self.data() as u64;
+        if self.backing.is_given_by_the_title() {
+            return Place::OnThisThread;
+        }
+        crate::memory::copy_back::buffers::forget(this);
+        if self.desc.dimension == BUFFER {
+            return Place::Buffer(at, at.saturating_add(self.desc.width));
+        }
+        let batch = {
+            let mut all = textures();
+            if all.objects.contains(&this) { self.last_there(&mut all) } else { None }
+        };
+        self.not_there_any_more();
+        drop(batch);
+        self.left.store(true, std::sync::atomic::Ordering::Relaxed);
+        Place::Left(at)
+    }
+
+    fn last_there(&self, all: &mut Textures) -> Option<PlacedEvicted> {
+        if !self.host.placed.load(std::sync::atomic::Ordering::Relaxed) && all.last_anchor_gone(self.data() as u64) {
+            return PlacedEvicted::take_address(self.data() as u64);
+        }
+        None
+    }
+
+    fn not_there_any_more(&self) {
+        if !fills(&self.desc) {
+            let mut targets = TARGETS_AT.write().unwrap_or_else(|e| e.into_inner());
+            let at = self.data() as u64;
+            if targets.get(&at) == Some(&(std::ptr::from_ref::<Resource>(self) as usize)) {
+                targets.remove(&at);
+                object_changed(at);
+            }
+        }
+        if let Backing::Address(at) = self.backing
+            && !self.host.placed.load(std::sync::atomic::Ordering::Relaxed)
+        {
+            let mut addressed = ADDRESSED.write().unwrap_or_else(|e| e.into_inner());
+            if let Some(objects) = addressed.get_mut(&(at as u64)) {
+                let this = std::ptr::from_ref::<Resource>(self) as usize;
+                objects.retain(|&o| o != this);
+                if objects.is_empty() {
+                    addressed.remove(&(at as u64));
+                    object_changed(at as u64);
+                }
+            }
+        }
+    }
+}
+
 impl Drop for Resource {
     fn drop(&mut self) {
         if self.desc.dimension != BUFFER {
+            let left = *self.left.get_mut();
             let mut batch = None;
             {
                 let mut all = textures();
-                if all.objects.remove(&(std::ptr::from_ref::<Resource>(self) as usize))
-                    && !self.host.placed.load(std::sync::atomic::Ordering::Relaxed)
-                    && all.last_anchor_gone(self.data() as u64)
-                {
-                    batch = PlacedEvicted::take_address(self.data() as u64);
+                if all.objects.remove(&(std::ptr::from_ref::<Resource>(self) as usize)) && !left {
+                    batch = self.last_there(&mut all);
                 }
             }
             crate::textures::events::object_released(std::ptr::from_ref::<Resource>(self).cast());
-            if !fills(&self.desc) {
-                let mut targets = TARGETS_AT.write().unwrap_or_else(|e| e.into_inner());
-                let at = self.data() as u64;
-                if targets.get(&at) == Some(&(std::ptr::from_ref::<Resource>(self) as usize)) {
-                    targets.remove(&at);
-                    object_changed(at);
-                }
-            }
-            if let Backing::Address(at) = self.backing
-                && self.desc.dimension != BUFFER
-                && !self.host.placed.load(std::sync::atomic::Ordering::Relaxed)
-            {
-                let mut addressed = ADDRESSED.write().unwrap_or_else(|e| e.into_inner());
-                if let Some(objects) = addressed.get_mut(&(at as u64)) {
-                    let this = std::ptr::from_ref::<Resource>(self) as usize;
-                    objects.retain(|&o| o != this);
-                    if objects.is_empty() {
-                        addressed.remove(&(at as u64));
-                        object_changed(at as u64);
-                    }
-                }
+            if !left {
+                self.not_there_any_more();
             }
             drop(batch);
         }
@@ -4062,6 +4108,7 @@ fn make_placed(address: u64, desc: &[u32; 14]) -> Option<This> {
     if address == 0 || d.dimension == BUFFER {
         return None;
     }
+    crate::submission::list::looked_for_at(address);
     let mut out = std::ptr::null();
     let handle = crate::textures::mips::is_handle(address);
     let made = if handle {
@@ -4154,7 +4201,7 @@ extern "system" fn resource_query(this: This, iid: *const Iid, out: *mut This) -
     )
 }
 extern "system" fn resource_release(this: This) -> u32 {
-    object::release_boxed::<Resource>(this)
+    object::release_boxed_leaving(this, Resource::leave)
 }
 extern "system" fn map(this: This, _sub: u32, read: *const c_void, out: *mut *mut u8) -> HRESULT {
     crate::host::ahead::map_observed();
@@ -4283,6 +4330,108 @@ static RESOURCE_FUNCTIONS: Table<32> = {
     f[14] = heap_properties as *const ();
     Table(f)
 };
+
+#[cfg(test)]
+mod late_end_tests {
+    use super::*;
+    use crate::submission::list::notes::for_test::{Owed, ends, until};
+
+    const PLACE: u64 = 0x35_0000_0000;
+
+    fn texture(flags: u32) -> ResourceDesc {
+        ResourceDesc {
+            dimension: 3,
+            alignment: 0,
+            width: 64,
+            height: 64,
+            depth_or_array_size: 1,
+            mip_levels: 1,
+            format: 28,
+            sample_count: 1,
+            sample_quality: 0,
+            layout: 0,
+            flags,
+        }
+    }
+
+    fn at_the_place(flags: u32) -> This {
+        let (desc, mut made) = (texture(flags), std::ptr::null());
+        let device = std::ptr::dangling();
+        assert_eq!(create_at_address(device, PLACE, &desc, 0, std::ptr::null(), &RESOURCE_IIDS[0], &mut made), S_OK);
+        made
+    }
+
+    #[test]
+    fn a_texture_let_go_while_noted_calls_are_owed_is_no_longer_found_at_its_address_and_ends_after_them() {
+        let owners = || textures().anchors.get(&PLACE).copied();
+        for flags in [0, 1] {
+            let (owed, [_, later]) = (Owed::new(), ends());
+            let first = at_the_place(flags);
+            assert!(object_at(PLACE).is_some() && owners() == Some(1));
+            assert_eq!(resource_release(first), 0);
+            assert!(object_at(PLACE).is_none() && owners().is_none(), "the title let it go, and it is found at its address");
+            assert!(every_texture().contains(&(first as usize)), "it ended before the calls noted before it");
+            let second = at_the_place(flags);
+            assert!(second != first && object_at(PLACE).is_some() && owners() == Some(1));
+            owed.carried_out();
+            assert!(until(|| ends()[1] > later), "it never ended");
+            assert!(object_at(PLACE).is_some() && owners() == Some(1), "its end took another from the address they shared");
+            assert_eq!(resource_release(second), 0);
+            assert!(object_at(PLACE).is_none() && owners().is_none());
+        }
+    }
+
+    #[test]
+    fn a_buffer_let_go_is_found_until_its_end_or_until_another_is_made_over_it() {
+        use crate::memory::shadow::registered_around;
+        let layout = Layout::from_size_align(1 << 16, 1 << 16).unwrap();
+        let ptr = NonNull::new(unsafe { std::alloc::alloc_zeroed(layout) }).unwrap();
+        let start = ptr.as_ptr() as u64;
+        let buffer = |width: u64| {
+            let (desc, mut made) = (texture(0), std::ptr::null());
+            let desc = ResourceDesc { dimension: BUFFER, width, height: 1, format: 0, layout: 1, ..desc };
+            let device = std::ptr::dangling();
+            let iid = &RESOURCE_IIDS[0];
+            assert_eq!(create_at_address(device, start, &desc, 0, std::ptr::null(), iid, &mut made), S_OK);
+            made
+        };
+        for over in (0..16).map(|round| round % 4 != 0) {
+            let (owed, [_, later], first) = (Owed::new(), ends(), buffer(1 << 14));
+            assert_eq!(resource_release(first), 0);
+            assert_eq!(registered_around(start, 256), Some((start, 1 << 14)), "a call noted before no longer finds it");
+            let second = over.then(|| buffer(1 << 10));
+            if over {
+                assert_eq!(registered_around(start, 256), Some((start, 1 << 10)), "the one let go hides the one made since");
+            }
+            owed.carried_out();
+            let left = over.then_some((start, 1 << 10));
+            assert!(until(|| ends()[1] > later && registered_around(start, 256) == left), "it never ended");
+            assert_eq!(second.map(|second| resource_release(second)), over.then_some(0));
+            assert_eq!(registered_around(start, 256), None);
+        }
+        unsafe { std::alloc::dealloc(ptr.as_ptr(), layout) };
+    }
+
+    #[test]
+    fn what_holds_memory_of_the_title_ends_on_the_thread_that_lets_it_go() {
+        let layout = Layout::from_size_align(1 << 20, 1 << 16).unwrap();
+        let ptr = NonNull::new(unsafe { std::alloc::alloc_zeroed(layout) }).unwrap();
+        let backing = Backing::Committed(Memory { ptr, of: Source::Title(0) });
+        let heap = HeapProperties { kind: 1, cpu_pages: 0, pool: 0, creation_nodes: 0, visible_nodes: 0 };
+        let (iid, mut made) = (&RESOURCE_IIDS[0], std::ptr::null());
+        assert_eq!(hand_out_resource(texture(1), heap, 0, backing, 0, std::ptr::null(), &[], iid, &mut made), S_OK);
+        let (there, [waited, _]) = (made as usize, ends());
+        let owed = Owed::new();
+        let letting_go = std::thread::spawn(move || resource_release(there as This));
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        assert!(!letting_go.is_finished(), "a thread of the layer would free the title's memory");
+        assert!(every_texture().contains(&there) && object_at(ptr.as_ptr() as u64).is_some());
+        owed.carried_out();
+        assert_eq!(letting_go.join().unwrap(), 0);
+        assert!(!every_texture().contains(&there) && ends()[0] > waited);
+        unsafe { std::alloc::dealloc(ptr.as_ptr(), layout) };
+    }
+}
 
 #[cfg(test)]
 mod anchor_tests {

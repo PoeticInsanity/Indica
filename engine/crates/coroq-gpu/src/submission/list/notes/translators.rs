@@ -7,19 +7,24 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::time::Instant;
 
 use super::counts::{N, add};
-use super::{ASKED, Notes, Which};
+use super::{ASKED, Notes, Which, ends};
 use crate::diag::turns::Turns;
 use crate::platform::processors;
 
 const SPINS: u32 = 1000;
 
-#[derive(Default)]
+enum Work {
+    List(Arc<Notes>),
+    Ends,
+}
+
 struct Ready {
     lists: VecDeque<Arc<Notes>>,
+    ends: bool,
     asleep: usize,
 }
 
-static READY: Mutex<Ready> = Mutex::new(Ready { lists: VecDeque::new(), asleep: 0 });
+static READY: Mutex<Ready> = Mutex::new(Ready { lists: VecDeque::new(), ends: false, asleep: 0 });
 static WAKE: Condvar = Condvar::new();
 static LEFT: AtomicUsize = AtomicUsize::new(0);
 
@@ -54,10 +59,30 @@ fn ready() -> MutexGuard<'static, Ready> {
     READY.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-fn next(ready: &mut Ready) -> Option<Arc<Notes>> {
-    let next = ready.lists.pop_front();
-    LEFT.store(ready.lists.len(), Relaxed);
-    next
+impl Ready {
+    fn next(&mut self) -> Option<Work> {
+        let next = match self.lists.pop_front() {
+            Some(list) => Some(Work::List(list)),
+            None => std::mem::take(&mut self.ends).then_some(Work::Ends),
+        };
+        self.counted();
+        next
+    }
+
+    fn counted(&self) {
+        LEFT.store(self.lists.len() + usize::from(self.ends), Relaxed);
+    }
+}
+
+fn add_work(add: impl FnOnce(&mut Ready)) {
+    let mut ready = ready();
+    add(&mut ready);
+    ready.counted();
+    let wake = ready.asleep > 0;
+    drop(ready);
+    if wake {
+        WAKE.notify_one();
+    }
 }
 
 pub(super) fn there_are() -> bool {
@@ -66,14 +91,11 @@ pub(super) fn there_are() -> bool {
 }
 
 pub(super) fn ask(notes: Arc<Notes>) {
-    let mut ready = ready();
-    ready.lists.push_back(notes);
-    LEFT.store(ready.lists.len(), Relaxed);
-    let wake = ready.asleep > 0;
-    drop(ready);
-    if wake {
-        WAKE.notify_one();
-    }
+    add_work(|ready| ready.lists.push_back(notes));
+}
+
+pub(super) fn look_at_the_ends() {
+    add_work(|ready| ready.ends = true);
 }
 
 fn start() -> usize {
@@ -121,7 +143,15 @@ extern "system" fn translate() {
     crate::host::frame_thread();
     let mut left = 0;
     loop {
-        let notes = asked();
+        let notes = match asked() {
+            Work::List(notes) => notes,
+            Work::Ends => {
+                if ends::look() {
+                    look_at_the_ends();
+                }
+                continue;
+            }
+        };
         if notes.take(ASKED) {
             let apart = apart();
             if (apart != 0) != (left != 0) {
@@ -138,19 +168,19 @@ extern "system" fn translate() {
     }
 }
 
-fn asked() -> Arc<Notes> {
+fn asked() -> Work {
     for _ in 0..SPINS {
         if LEFT.load(Relaxed) != 0
-            && let Some(notes) = next(&mut ready())
+            && let Some(work) = ready().next()
         {
-            return notes;
+            return work;
         }
         std::hint::spin_loop();
     }
     let mut ready = ready();
     loop {
-        if let Some(notes) = next(&mut ready) {
-            return notes;
+        if let Some(work) = ready.next() {
+            return work;
         }
         ready.asleep += 1;
         ready = WAKE.wait(ready).unwrap_or_else(|e| e.into_inner());

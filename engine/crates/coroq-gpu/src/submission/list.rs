@@ -604,7 +604,7 @@ fn end_at_write(this: This, address: u64, what: Written, bytes: usize) {
     write(WRITE_ENDED);
 }
 
-pub(crate) use notes::{all_done, before_an_end, done_all};
+pub(crate) use notes::{Place, all_done, another_buffer_over, done_all, looked_for_at, puts_off_an_end};
 
 pub(crate) fn cut_when_long(this: This, units: u64) {
     let limit = crate::host::arc::commands::units();

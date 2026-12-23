@@ -391,6 +391,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   with that setting on Max, not with the presets themselves, which need more memory. `COROQ_RR_SHARP_REFLECTIONS=0`: as
   before. `=1`: at half resolution and with that setting Off too, where we saw little gain.
   `COROQ_TURNS=COROQ_RR_SHARP_REFLECTIONS:4` compares both in one run.
+- **Engine and performance:** With `COROQ_LISTS_NOTED`, no thread of the game waits any more when it lets an object go
+  while calls noted before still have to be carried out. The object stays where it is and ends right after them. The
+  threads that record the image waited there for 1 millisecond per frame on the fast road, and up to 12.
+  `COROQ_NOTED_ENDS_LATER=0` makes them wait again.
 - **Launcher:** Play no longer checks the prepared shaders again when nothing that check reads has changed since the last
   one, which the launcher makes after each game: the lists of pipelines, the shader cache, the engine, the game, the
   graphics settings, the card and its driver. After any change they are checked as before.

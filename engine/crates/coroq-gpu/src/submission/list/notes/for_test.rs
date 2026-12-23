@@ -3,10 +3,11 @@
 
 use std::cell::Cell;
 use std::collections::BTreeMap;
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed, Ordering::SeqCst};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
-use super::Notes;
+use super::{Notes, ends, tape, translators};
 use crate::device::object::This;
 
 thread_local! {
@@ -65,8 +66,50 @@ pub(crate) fn begun() -> u64 {
     super::counts::of(super::N::Lists)
 }
 
-pub(crate) fn ends() -> u64 {
-    super::counts::of(super::N::Ends)
+pub(crate) fn ends() -> [u64; 2] {
+    [super::N::Ends, super::N::PutOff].map(super::counts::of)
+}
+
+pub(crate) fn looked_for_late() -> u64 {
+    super::counts::of(super::N::LookedForLate)
+}
+
+pub(crate) fn until(done: impl Fn() -> bool) -> bool {
+    let from = Instant::now();
+    while !done() && from.elapsed() < Duration::from_secs(10) {
+        std::thread::yield_now();
+    }
+    done()
+}
+
+pub(crate) struct Owed {
+    notes: Arc<Notes>,
+    go: Arc<AtomicBool>,
+}
+
+impl Owed {
+    pub(crate) fn new() -> Owed {
+        unsafe fn held(_: This, at: *const u8) -> usize {
+            let go = unsafe { &*tape::read::<*const AtomicBool>(at) };
+            while !go.load(SeqCst) {
+                std::thread::yield_now();
+            }
+            tape::one::<*const AtomicBool>()
+        }
+        assert!(translators::there_are());
+        let owed = Owed { notes: Arc::new(Notes::new()), go: Arc::default() };
+        owed.notes.begin();
+        owed.notes.tape.write(held, Arc::as_ptr(&owed.go));
+        owed
+    }
+
+    pub(crate) fn carried_out(self) {
+        let before = self.notes.tape.written();
+        self.go.store(true, SeqCst);
+        assert!(until(|| self.notes.tape.played() >= before && !ends::waiting()));
+        self.notes.finish();
+        self.notes.end();
+    }
 }
 
 pub(crate) fn sized(list: This, slot: u32, size: u64) {

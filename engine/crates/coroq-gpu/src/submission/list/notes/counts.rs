@@ -43,6 +43,10 @@ pub(super) enum N {
     EndedNotedHere,
     EndedDirect,
     EndedDirectHere,
+    PutOff,
+    PutOffNs,
+    LookedForLate,
+    BuffersOver,
     Length,
 }
 
@@ -51,6 +55,7 @@ const COUNT: usize = N::Length as usize + LENGTHS.len();
 static COUNTS: Spread<COUNT> = Spread::new();
 static LONGEST: AtomicU32 = AtomicU32::new(0);
 static LONGEST_WAIT_NS: AtomicU64 = AtomicU64::new(0);
+static LONGEST_PUT_OFF_NS: AtomicU64 = AtomicU64::new(0);
 
 pub(super) fn add(n: N, by: u64) {
     COUNTS.add(n as usize, by);
@@ -89,6 +94,13 @@ pub(super) fn waited(times: N, from: Instant) {
     if !below {
         LONGEST_WAIT_NS.fetch_max(took.as_nanos() as u64, Relaxed);
     }
+}
+
+pub(super) fn put_off(since: Instant) {
+    let ns = since.elapsed().as_nanos() as u64;
+    add(N::PutOff, 1);
+    add(N::PutOffNs, ns);
+    LONGEST_PUT_OFF_NS.fetch_max(ns, Relaxed);
 }
 
 fn priority() -> i32 {
@@ -172,7 +184,10 @@ fn text(seen: &Mutex<[u64; COUNT]>, frames: f64) -> String {
          waits of a submission, {} of the title's threads, {} at the end of an object, the longest {:.2} ms; threads that run \
          below the others waited at the end of an object {:.1} times {:.3} ms, longer than 5 ms {} times from the start; tables \
          and blocks of constants looked at again at the end of their list {:.1}: from the start, views changed since their call \
-         in {}, constants written after it in {} (what the card reads of those is taken when the list is sent)",
+         in {}, constants written after it in {} (what the card reads of those is taken when the list is sent); objects let \
+         go while calls noted before were still to be carried out, ended after them without a wait {:.2}, {:.3} ms later, \
+         the longest {:.2} ms from the start; calls noted before that looked for one of them at its address {} from the start, \
+         buffers among them that left theirs sooner to another made there {}",
         phase(N::PhaseNoted, N::PhaseNotedNs),
         phase(N::PhaseDirect, N::PhaseDirectNs),
         ended(N::PhaseNoted, N::EndedNoted, N::EndedNotedHere),
@@ -200,7 +215,12 @@ fn text(seen: &Mutex<[u64; COUNT]>, frames: f64) -> String {
         long(N::EndBelowLong),
         of(N::LookedAgain),
         COUNTS.get(N::Changed as usize),
-        COUNTS.get(N::Rewritten as usize)
+        COUNTS.get(N::Rewritten as usize),
+        of(N::PutOff),
+        of(N::PutOffNs) / of(N::PutOff).max(1e-9) / 1e6,
+        LONGEST_PUT_OFF_NS.load(Relaxed) as f64 / 1e6,
+        long(N::LookedForLate),
+        long(N::BuffersOver)
     )
 }
 

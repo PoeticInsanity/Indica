@@ -4,6 +4,7 @@
 mod again;
 mod calls;
 pub(crate) mod counts;
+mod ends;
 #[cfg(test)]
 pub(crate) mod for_test;
 mod live;
@@ -11,7 +12,7 @@ mod tape;
 mod translators;
 
 use std::cell::{Cell, RefCell};
-use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering::Acquire, Ordering::Relaxed, Ordering::SeqCst};
+use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering::Acquire, Ordering::Relaxed, Ordering::SeqCst, fence};
 use std::sync::{Arc, OnceLock};
 use std::time::Instant;
 
@@ -19,6 +20,7 @@ use super::List;
 use crate::device::object::This;
 use crate::diag::turns::Turns;
 use counts::{N, add};
+pub(crate) use ends::Place;
 use tape::Tape;
 
 pub(super) use calls::{LIST_FUNCTIONS, NEWER_LIST_FUNCTIONS};
@@ -79,6 +81,10 @@ static TURNS: Turns = Turns::of("COROQ_LISTS_NOTED");
 
 pub fn by_phase() -> bool {
     matches!(which(), Which::Phases(_))
+}
+
+pub fn noted_now(phase: u32) -> bool {
+    matches!(which(), Which::Phases(phases) if phases.contains(&phase)) && TURNS.on()
 }
 
 static INSIDE: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2];
@@ -308,22 +314,41 @@ pub(crate) fn all_done() -> bool {
     let owing = if PLAYED.get().is_null() { live::owing() } else { Vec::new() };
     owing.iter().for_each(|(notes, _)| notes.ask());
     owing.iter().for_each(|(notes, upto)| notes.catch_up(*upto));
+    if PLAYED.get().is_null() {
+        while ends::look() {}
+    }
     !owing.is_empty()
 }
 
-pub(crate) fn before_an_end() {
+pub(crate) fn puts_off_an_end(object: This, end: unsafe fn(This), leave: impl FnOnce() -> Place) -> bool {
     for noted in [false, true] {
         if INSIDE[usize::from(noted)].load(Relaxed) != 0 {
             counts::ended(noted, INSIDE_HERE.get());
         }
     }
-    if !live::any() {
-        return;
+    if !live::any() || !PLAYED.get().is_null() {
+        return false;
     }
+    if ends::later() {
+        return ends::put_off(object, end, leave);
+    }
+    before_an_end();
+    false
+}
+
+fn before_an_end() {
     let from = Instant::now();
     if all_done() {
         counts::waited(N::Ends, from);
     }
+}
+
+pub(crate) fn looked_for_at(address: u64) {
+    ends::missed_at(address);
+}
+
+pub(crate) fn another_buffer_over(start: u64, bytes: u64) {
+    ends::another_buffer_over(start, start.saturating_add(bytes));
 }
 
 impl Turn {
@@ -470,6 +495,10 @@ impl Notes {
             self.over();
         }
         self.let_go();
+        fence(SeqCst);
+        if ends::waiting() {
+            translators::look_at_the_ends();
+        }
         self.owes()
     }
 
@@ -579,14 +608,12 @@ fn wake(at: &AtomicU32) {
 mod tests {
     use std::time::Duration;
 
+    use super::for_test::until;
     use super::*;
 
-    fn until(done: impl Fn() -> bool) -> bool {
-        let from = Instant::now();
-        while !done() && from.elapsed() < Duration::from_secs(10) {
-            std::thread::yield_now();
-        }
-        done()
+    fn let_go_nothing() {
+        unsafe fn end(_: This) {}
+        puts_off_an_end(std::ptr::null(), end, || Place::None);
     }
 
     #[test]
@@ -851,9 +878,9 @@ mod tests {
         for (phase, noted, direct) in [(None, 0, 0), (Some(true), 1, 0), (Some(false), 0, 1), (None, 0, 0)] {
             let running = Phase::of(phase);
             assert_eq!(HERE.get(), phase == Some(true));
-            before_an_end();
+            let_go_nothing();
             drop(running);
-            before_an_end();
+            let_go_nothing();
             seen = [seen[0] + noted, seen[1] + direct];
             assert_eq!(counted(), seen);
         }
