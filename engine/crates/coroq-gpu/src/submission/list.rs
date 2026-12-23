@@ -2825,6 +2825,13 @@ extern "system" fn execute_indirect(
         drops::note(drops::Why::Numbers);
     }
     let on_purpose = left_out == Some(drops::Why::OnPurpose);
+    static LAST_ON_PURPOSE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    if on_purpose {
+        if LAST_ON_PURPOSE.load(std::sync::atomic::Ordering::Relaxed) == signature as usize {
+            return;
+        }
+        LAST_ON_PURPOSE.store(signature as usize, std::sync::atomic::Ordering::Relaxed);
+    }
     static SEEN: std::sync::Mutex<Vec<(usize, bool)>> = std::sync::Mutex::new(Vec::new());
     {
         let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());

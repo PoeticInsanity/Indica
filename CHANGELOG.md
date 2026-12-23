@@ -383,6 +383,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   refuses are the same.
 - **Engine and performance:** The folder of the replacement shaders is read while the game's program is being loaded, where
   the game waited for the one, then for the other.
+- **Engine and performance:** With Ray tracing off, and on the cards that cannot trace rays, the 1,000 programs that
+  shade what a ray hit are left out, as no ray hits anything there. The game still started them some 900 times an image,
+  each time for nothing, and Shader Preparation made them all: on an AMD card, they took 36 % of the work of a whole
+  preparation and half of that of its first part. The picture is the same (`COROQ_RT_ABSENT_SHADING=run`: as before).
 - **Engine and performance:** On AMD cards the shadows of the sun are made by the game's own program, translated. The
   engine ran one of its own on every card, written for NVIDIA's compiler. AMD's makes less than half the instructions
   of the game's, with half the registers. Both give the same bits on 442,000 made-up pixels, save where a read falls

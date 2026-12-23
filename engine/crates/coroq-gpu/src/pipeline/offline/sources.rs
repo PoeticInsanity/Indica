@@ -53,6 +53,10 @@ impl fmt::Display for Token<'_> {
     }
 }
 
+pub fn without(host: &str, left_out: Option<u64>) -> std::borrow::Cow<'_, str> {
+    left_out.map_or(host.into(), |set| format!("{host}-without-{set:016x}").into())
+}
+
 pub fn completion(host: &str, stamp: &str, token: Token<'_>) -> String {
     format!("{host} {} {token}", stamp.trim_end())
 }

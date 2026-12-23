@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 
 use coroq_base::store::CONTAINERS_TAG;
 
-use super::{Built, Essential, Job, Plan};
+use super::{Built, Essential, Job, Plan, holding, sources};
 use crate::pipeline::{containers, created};
 
 const COUNT: &str = include_str!("../../../../../../launcher/src/launcher/testdata/case-prep-count.txt");
@@ -40,7 +40,30 @@ fn plan(saved: usize, unsaved: usize, own: usize, made: usize) -> Plan {
         manifest: None,
         containers: OnceLock::from(containers::index_containers(&bytes, true)),
         source: PathBuf::new(),
+        without: None,
     }
+}
+
+#[test]
+fn the_pipelines_of_the_programs_left_out_are_found_by_their_program() {
+    let list = [&b"walk"[..], b"kept", b"shades what a ray hit"].map(listed);
+    let [walk, kept, shades] = [0, 1, 2].map(|i: usize| list[i].shaders[0].1.clone());
+    assert_eq!(holding(&list, |hash| hash == walk || hash == shades), [0, 2].into());
+    assert_eq!(holding(&list, |hash| hash == kept), [1].into());
+    assert!(holding(&list, |_| false).is_empty() && holding(&[], |_| true).is_empty());
+}
+
+#[test]
+fn a_preparation_made_without_some_programs_only_counts_where_they_are_left_out() {
+    let mark = |set| sources::completion(&sources::without("host", set), "stamp", sources::Token::Used("digest"));
+    let counts = |saved: &str, set| {
+        [None, set].into_iter().any(|set| sources::completes(saved, &sources::without("host", set), "stamp", Some("digest")))
+    };
+    let (whole, partial) = (mark(None), mark(Some(7)));
+    assert_eq!(whole, sources::completion("host", "stamp", sources::Token::Used("digest")));
+    assert!(counts(&whole, None) && counts(&whole, Some(7)));
+    assert!(counts(&partial, Some(7)));
+    assert!(!counts(&partial, None) && !counts(&partial, Some(8)));
 }
 
 fn numbers(line: &str) -> Vec<usize> {

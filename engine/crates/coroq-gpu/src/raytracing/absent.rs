@@ -3,6 +3,7 @@
 
 pub(crate) mod light;
 pub(crate) mod records;
+mod shading;
 pub(crate) mod sky;
 
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
@@ -166,7 +167,12 @@ pub(crate) fn may_skip_walks() -> bool {
 }
 
 pub(crate) fn walk_skipped(hash: &str) -> bool {
-    walks_left_out() && INDIRECT_WALKS.iter().any(|w| hash.eq_ignore_ascii_case(w))
+    walks_left_out() && (INDIRECT_WALKS.iter().any(|w| hash.eq_ignore_ascii_case(w)) || shading::left_out(hash))
+}
+
+pub(crate) fn left_out_set() -> Option<u64> {
+    let add = |set: u64, hash: &str| set.rotate_left(7) ^ u64::from_str_radix(hash, 16).unwrap_or_default();
+    walks_left_out().then(|| INDIRECT_WALKS.into_iter().fold(shading::set(), add))
 }
 
 pub(crate) fn walks_left_out() -> bool {
@@ -187,8 +193,11 @@ fn walks_out() -> Option<bool> {
         if absent && may_skip_walks() {
             tracing::info!(
                 programs = ?INDIRECT_WALKS,
+                shading = shading::count(),
                 "host ray tracing: none, the indirect-light programs that only walk structures are \
-                 left out (COROQ_RT_ABSENT_WALKS=run keeps them)"
+                 left out (COROQ_RT_ABSENT_WALKS=run keeps them), and with them those that shade what a ray hit, \
+                 as no ray hits anything ({}=run keeps these)",
+                shading::SWITCH
             );
         }
         absent

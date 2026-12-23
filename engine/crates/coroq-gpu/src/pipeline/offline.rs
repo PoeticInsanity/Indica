@@ -861,9 +861,31 @@ pub(super) fn complete() -> bool {
     }
     let source = borrowed_list(dir).unwrap_or_else(|| dir.to_owned());
     let shipped = manifest_path(None).and_then(|p| std::fs::read(p).ok()).map(|bytes| digest(&bytes));
-    context()
-        .zip(created::list_stamp(&source))
-        .is_some_and(|(host, stamp)| sources::completes(&saved, host, &stamp, shipped.as_deref()))
+    context().zip(created::list_stamp(&source)).is_some_and(|(host, stamp)| {
+        [None, crate::raytracing::absent::left_out_set()]
+            .into_iter()
+            .any(|set| sources::completes(&saved, &sources::without(host, set), &stamp, shipped.as_deref()))
+    })
+}
+
+fn holding(list: &[created::Listed], program: impl Fn(&str) -> bool) -> HashSet<usize> {
+    let holds = |item: &created::Listed| item.shaders.iter().any(|(_, hash)| program(hash));
+    list.iter().enumerate().filter(|(_, item)| holds(item)).map(|(record, _)| record).collect()
+}
+
+fn left_out(list: &[created::Listed]) -> HashSet<usize> {
+    if list.is_empty() || context().is_none() || !crate::raytracing::absent::walks_left_out() {
+        return HashSet::new();
+    }
+    let left = holding(list, crate::raytracing::absent::walk_skipped);
+    if !left.is_empty() {
+        tracing::info!(
+            target: PRECOMPILE,
+            pipelines = left.len(),
+            "precompile: without ray tracing the game leaves these pipelines out: they are not made"
+        );
+    }
+    left
 }
 
 pub(super) fn borrowed_list(dir: &Path) -> Option<PathBuf> {
@@ -1364,6 +1386,7 @@ pub struct Plan {
     containers: OnceLock<created::Containers>,
     source: PathBuf,
     essential: Option<Essential>,
+    without: Option<u64>,
 }
 
 impl Plan {
@@ -1453,7 +1476,11 @@ impl Plan {
         let mut jobs = Vec::new();
         let mut seen = HashSet::new();
         let mut done = Vec::new();
+        let absent = left_out(&list);
         for (record, (key, set)) in read.iter().enumerate() {
+            if absent.contains(&record) {
+                continue;
+            }
             let quad = quads.contains(key) && set.as_ref().is_some_and(|s| targets.contains(s));
             for (key, quad) in std::iter::once((key.clone(), false))
                 .chain(quad.then(|| (make::quad_key(key), true)))
@@ -1553,7 +1580,8 @@ impl Plan {
             Taken::Used { digest, .. } => Some((digest.to_owned(), true)),
             Taken::Refused { digest } => Some((digest.to_owned(), false)),
         };
-        Ok(Self { list, jobs, waiting: Vec::new(), stamp, own, manifest, containers, source, essential })
+        let without = if absent.is_empty() { None } else { crate::raytracing::absent::left_out_set() };
+        Ok(Self { list, jobs, waiting: Vec::new(), stamp, own, manifest, containers, source, essential, without })
     }
 
     pub fn essential(&self) -> Option<Essential> {
@@ -2027,7 +2055,7 @@ impl Plan {
         );
         let host = context().context("cannot identify the pipeline cache host")?;
         let tmp = dir.join(format!("{COMPLETE}.{}.tmp", std::process::id()));
-        let complete = sources::completion(host, stamp, self.token());
+        let complete = sources::completion(&sources::without(host, self.without), stamp, self.token());
         if std::fs::read_to_string(dir.join(COMPLETE)).ok().as_ref() == Some(&complete) {
             return Ok(());
         }
