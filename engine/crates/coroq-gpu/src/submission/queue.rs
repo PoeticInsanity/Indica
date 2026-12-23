@@ -4,6 +4,7 @@
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 
 mod holding;
+mod lost_waits;
 mod present_wait;
 pub(crate) mod host_queues;
 
@@ -42,6 +43,7 @@ struct Queue {
     held: std::sync::Mutex<Vec<Held>>,
     blocked_head: load_stall::Head,
     owed: [AtomicU64; 2],
+    stood: lost_waits::Stood,
 }
 const _: () = assert!(std::mem::offset_of!(Queue, kind) == 0x10);
 
@@ -102,8 +104,11 @@ static VALUE_STALL: (std::sync::Mutex<bool>, std::sync::Condvar) =
 
 const VALUE_POLL_PERIOD: std::time::Duration = std::time::Duration::from_micros(100);
 
+const OVERDUE_POLLS: u64 = 32;
+
 fn poll_value_stall() {
     crate::host::frame_thread();
+    let mut polls = 0u64;
     loop {
         {
             let mut stands = lock(&VALUE_STALL.0);
@@ -113,6 +118,11 @@ fn poll_value_stall() {
             }
         }
         std::thread::sleep(VALUE_POLL_PERIOD);
+        polls += 1;
+        if polls.is_multiple_of(OVERDUE_POLLS) && lost_waits::overdue() {
+            release_held(Some(Presenting { queue: 0, heaps_sent: false }), Releaser::Watcher);
+            continue;
+        }
         let met = HOLDING_QUEUES.try_lock().is_some_and(|waiting| {
             waiting.iter().any(|&q| {
                 let held = unsafe { &(*(q as *const Queue)).held };
@@ -377,7 +387,7 @@ fn present_drains_all() -> bool {
             if on { "every queue that holds work" } else { "the presenting queue only; the other queues keep theirs" }
         );
         on
-    })
+    }) || lost_waits::any()
 }
 
 #[derive(Clone, Copy)]
@@ -446,6 +456,7 @@ pub(crate) fn release_held(presenting: Option<Presenting>, by: Releaser) {
                     },
                     Some(_) => None,
                 };
+                queue.stood.over();
                 match held.remove(0) {
                     Held::Wait(fence, value) => {
                         queue.blocked_head.released(load_stall::Gate::Fence, all && met.is_none());
@@ -689,6 +700,7 @@ pub(crate) extern "system" fn create(
         held: Default::default(),
         blocked_head: Default::default(),
         owed: Default::default(),
+        stood: Default::default(),
     });
     gpu_waits();
     object::hand_out(QUEUE, queue, iid, &QUEUE_INTERFACES, out)
@@ -1073,7 +1085,7 @@ extern "system" fn present(
     #[cfg(feature = "diagnostics")]
     crate::diag::pass_recorder::mark_present_start();
     let releasing = load_stall::stamp();
-    if !crate::host::compute_queue::asynchronous() {
+    if !crate::host::compute_queue::asynchronous() || lost_waits::any() {
         if crate::host::late() {
             release_held(None, Releaser::Present);
         }
@@ -1082,6 +1094,7 @@ extern "system" fn present(
     }
     load_stall::releasing_at_present(releasing);
     let frame = PRESENT_COUNT.fetch_add(1, Ordering::Relaxed) + 1;
+    lost_waits::presented(frame);
     if frame.is_power_of_two() {
         let [draws, dispatches, drawn, dispatched] = {
             static LAST: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];

@@ -13,6 +13,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** `COROQ_ASYNC_KINDS=<mask>`, for trials with the game's asynchronous compute on: more kinds
   of work may go to its asynchronous queue. The game keeps a path of its own there for fifteen kinds and already allows
   eleven of them; the mask, in hexadecimal, adds some of the other four. Off for everyone.
+- **Engine and performance:** With `COROQ_ASYNC_COMPUTE=1`, a wait of the game for a value nobody writes no longer stops
+  the pictures. After four of them, or two seconds with nothing left on the graphics card, no picture waits for the
+  compute queue any more until the game ends, and the log says what each queue stood at (`COROQ_QUEUE_LOST_WAITS=0`:
+  they stay there; `=1`: the same without the compute queue).
 
 ## [1.4.2] - 2026-12-23
 

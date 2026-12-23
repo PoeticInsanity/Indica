@@ -295,7 +295,7 @@ pub(crate) fn flights_write_only(copy: &crate::memory::shadow::Shadow, from: usi
     published::copies_only(&now.1, owner, from, to)
 }
 
-pub(super) fn flying() -> bool {
+pub(crate) fn flying() -> bool {
     if !late() {
         return false;
     }

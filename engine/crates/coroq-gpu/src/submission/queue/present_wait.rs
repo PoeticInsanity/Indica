@@ -1,4 +1,4 @@
-use super::{HOLDING_QUEUES, Held, Releaser, This, lock, queue, release_held, value_met};
+use super::{HOLDING_QUEUES, Held, Releaser, This, lock, lost_waits, queue, release_held, value_met};
 use crate::memory::fed_heap::{self, JobStage, LateJob};
 use crate::submission::list::ValueWait;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -15,7 +15,7 @@ fn ready_within(this: This, limit: Duration) -> bool {
     let start = Instant::now();
     loop {
         release_held(None, Releaser::Present);
-        if this.is_null() || lock(&queue(this).held).is_empty() {
+        if this.is_null() || lost_waits::any() || lock(&queue(this).held).is_empty() {
             return true;
         }
         if start.elapsed() >= limit {
