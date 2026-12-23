@@ -77,10 +77,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   about to need it, on every card. Frames used to queue up in front of the card, and Reflex hardly shortened that queue
   once frames were generated. On a GeForce RTX 5080 at 2560x1440 with DLSS Quality, Ray Reconstruction, DLSS 5 and frame
   generation 2x, the game's own picture is on the screen 68 ms after its update began instead of 92 in the city, and 80
-  instead of 98 on a fast road, for 0.3 to 0.5 fewer frames per second out of 40. The performance panel (F9) then names
-  Coroq. Reflex stays on, and is alone again without generated frames; Anti-Lag 2 and XeLL keep their place where the
-  driver took them; nothing waits when low latency is off (`COROQ_TICK_PACE=0`: as before; `1`: with or without
-  generated frames).
+  instead of 98 on a fast road, for 0.3 to 0.5 fewer frames per second out of 40. The wait is the same on AMD and Intel
+  cards, but its effect was measured on that NVIDIA card alone. The performance panel (F9) then names Coroq. Reflex
+  stays on, and is alone again without generated frames; Anti-Lag 2 and XeLL keep their place where the driver took
+  them; nothing waits when low latency is off (`COROQ_TICK_PACE=0`: as before; `1`: with or without generated frames).
 
 ### Fixed
 
