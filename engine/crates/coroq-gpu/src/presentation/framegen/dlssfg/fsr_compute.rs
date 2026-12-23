@@ -5,14 +5,12 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 use windows::Win32::Graphics::Direct3D12::{
-    D3D12_COMMAND_LIST_TYPE_COMPUTE, D3D12_QUERY_HEAP_DESC, D3D12_QUERY_HEAP_TYPE_TIMESTAMP, D3D12_QUERY_TYPE_TIMESTAMP,
-    D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, ID3D12GraphicsCommandList, ID3D12QueryHeap,
-    ID3D12Resource,
+    D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, ID3D12GraphicsCommandList,
 };
 
-use super::{OwnList, PICTURE_REST, Pictures, Presenting};
+use super::{PICTURE_REST, Pictures, Presenting};
 use crate::diag::turns::Turns;
-use crate::host::own_compute::{OwnCompute, Priority, own_compute};
+use crate::host::own_queue::{Lane, OwnQueue, Priority, own_compute};
 use crate::host::{Host, transition};
 
 const SWITCH: &str = "COROQ_FSR_FG_ASYNC";
@@ -47,83 +45,15 @@ pub(crate) fn held_longer() -> usize {
     usize::from(ON_COMPUTE.load(Relaxed))
 }
 
-const TIMED: usize = 8;
-const REPORT_EVERY: u32 = 600;
-
-struct Clock {
-    heap: ID3D12QueryHeap,
-    back: ID3D12Resource,
-    mapped: *const [u64; 2],
-    ticks_per_ms: f64,
-    pictures: u32,
-    sum_ms: f64,
-    longest_ms: f64,
-}
-
-impl Clock {
-    fn new(host: &Host, queue: &OwnCompute) -> Option<Clock> {
-        let desc = D3D12_QUERY_HEAP_DESC { Type: D3D12_QUERY_HEAP_TYPE_TIMESTAMP, Count: 2 * TIMED as u32, NodeMask: 0 };
-        let mut heap: Option<ID3D12QueryHeap> = None;
-        unsafe { host.device.CreateQueryHeap(&desc, &mut heap) }.ok()?;
-        let heap = heap?;
-        crate::memory::host_pools::query_heap(&heap, desc.Count);
-        let back = host.read_back_buffer(crate::memory::host_pools::Pool::FrameGen, (TIMED * size_of::<[u64; 2]>()) as u64)?;
-        let mut mapped = std::ptr::null_mut();
-        unsafe { back.Map(0, None, Some(&mut mapped)) }.ok()?;
-        Some(Clock {
-            heap,
-            back,
-            mapped: mapped.cast_const().cast(),
-            ticks_per_ms: queue.ticks_per_ms()?,
-            pictures: 0,
-            sum_ms: 0.0,
-            longest_ms: 0.0,
-        })
-    }
-
-    fn start(&self, list: &ID3D12GraphicsCommandList, at: usize) {
-        if at < TIMED {
-            unsafe { list.EndQuery(&self.heap, D3D12_QUERY_TYPE_TIMESTAMP, 2 * at as u32) };
-        }
-    }
-
-    fn end(&self, list: &ID3D12GraphicsCommandList, at: usize) {
-        if at < TIMED {
-            let first = 2 * at as u32;
-            unsafe {
-                list.EndQuery(&self.heap, D3D12_QUERY_TYPE_TIMESTAMP, first + 1);
-                list.ResolveQueryData(&self.heap, D3D12_QUERY_TYPE_TIMESTAMP, first, 2, &self.back, (at * size_of::<[u64; 2]>()) as u64);
-            }
-        }
-    }
-
-    fn read(&mut self, at: usize) {
-        if at >= TIMED {
-            return;
-        }
-        let [start, end] = unsafe { self.mapped.add(at).read_volatile() };
-        let ms = end.saturating_sub(start) as f64 / self.ticks_per_ms;
-        self.sum_ms += ms;
-        self.longest_ms = self.longest_ms.max(ms);
-        self.pictures += 1;
-        if self.pictures == REPORT_EVERY {
-            tracing::info!(
-                target: "coroq_gpu::host",
-                pictures = self.pictures,
-                mean_ms = format_args!("{:.2}", self.sum_ms / f64::from(self.pictures)),
-                longest_ms = format_args!("{:.2}", self.longest_ms),
-                "FSR frame generation: the card's time on the compute queue for each generated picture"
-            );
-            (self.pictures, self.sum_ms, self.longest_ms) = (0, 0.0, 0.0);
-        }
-    }
-}
-
-#[derive(Default)]
 pub(super) struct Side {
-    lists: Vec<OwnList>,
-    clock: Option<Clock>,
+    lane: Lane,
     pub(super) written: u64,
+}
+
+impl Default for Side {
+    fn default() -> Side {
+        Side { lane: Lane::new("FSR frame generation"), written: 0 }
+    }
 }
 
 impl Pictures {
@@ -143,7 +73,7 @@ impl Pictures {
 }
 
 impl Presenting {
-    pub(super) fn compute_queue(&self, host: &Host, fits: bool) -> Option<&'static OwnCompute> {
+    pub(super) fn compute_queue(&self, host: &Host, fits: bool) -> Option<&'static OwnQueue> {
         static TURNS: Turns = Turns::of(SWITCH);
         let asked = if fits { asked() } else { None };
         let queue = asked.filter(|_| self.card.is_some() && TURNS.on()).and_then(|priority| own_compute(host, priority));
@@ -163,46 +93,16 @@ impl Presenting {
     pub(super) fn run_on_compute(
         &mut self,
         host: &Host,
-        queue: &OwnCompute,
+        queue: &OwnQueue,
         record: impl FnOnce(&ID3D12GraphicsCommandList) -> Result<(), String>,
     ) -> Result<(), String> {
-        let finished = unsafe { self.fence.GetCompletedValue() };
-        let side = &mut self.side;
-        if side.clock.is_none() && side.lists.is_empty() {
-            side.clock = Clock::new(host, queue);
-        }
-        let at = match side.lists.iter().position(|l| l.sent <= finished) {
-            Some(at) => at,
-            None => {
-                side.lists.push(OwnList::new(host, D3D12_COMMAND_LIST_TYPE_COMPUTE).map_err(|e| format!("no compute list ({e})"))?);
-                side.lists.len() - 1
-            }
-        };
-        let own = &mut side.lists[at];
-        if own.sent != 0
-            && let Some(clock) = &mut side.clock
-        {
-            clock.read(at);
-        }
         let (after, then) = (self.sent, self.sent + 1);
         let mut recorded = Ok(());
-        let ran = unsafe {
-            (|| -> windows::core::Result<()> {
-                own.allocator.Reset()?;
-                own.list.Reset(&own.allocator, None)?;
-                if let Some(clock) = &side.clock {
-                    clock.start(&own.list, at);
-                }
-                recorded = record(&own.list);
-                if let Some(clock) = &side.clock {
-                    clock.end(&own.list, at);
-                }
-                own.list.Close()?;
-                queue.run(&own.list, &self.fence, after, then)
-            })()
-        };
-        ran.map_err(|e| format!("its list did not run on the compute queue ({e})"))?;
-        (self.sent, own.sent, side.written) = (then, then, then);
+        self.side
+            .lane
+            .run(host, queue, &[(&self.fence, after)], (&self.fence, then), |list| recorded = record(list))
+            .map_err(|e| format!("its list did not run on the compute queue ({e})"))?;
+        (self.sent, self.side.written) = (then, then);
         recorded
     }
 }

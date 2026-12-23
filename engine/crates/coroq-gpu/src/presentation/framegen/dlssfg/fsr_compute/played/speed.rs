@@ -235,8 +235,8 @@ impl Shown {
 }
 
 fn clock_from_zero() {
-    if let Some(clock) = held(&PRESENTING).as_mut().and_then(|p| p.side.clock.as_mut()) {
-        (clock.pictures, clock.sum_ms, clock.longest_ms) = (0, 0.0, 0.0);
+    if let Some(clock) = held(&PRESENTING).as_mut().and_then(|p| p.side.lane.clock()) {
+        clock.starts_over();
     }
 }
 
@@ -276,10 +276,9 @@ fn plays() {
         title.landed();
         let ms = since.elapsed().as_secs_f64() * 1e3 / f64::from(frames);
         let beside = held(&PRESENTING)
-            .as_ref()
-            .and_then(|p| p.side.clock.as_ref())
-            .filter(|clock| clock.pictures > 0)
-            .map_or(String::new(), |clock| format!(", {:.2} of the compute queue", clock.sum_ms / f64::from(clock.pictures)));
+            .as_mut()
+            .and_then(|p| p.side.lane.clock()?.mean_ms())
+            .map_or(String::new(), |ms| format!(", {ms:.2} of the compute queue"));
         println!("frame, {what}: {ms:.2} ms, for {alone:.2} of the title's{beside}, {bare} of {frames} with a bare picture");
     }
     title.ends();

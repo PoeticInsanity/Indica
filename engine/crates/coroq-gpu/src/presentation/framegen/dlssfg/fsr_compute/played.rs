@@ -12,7 +12,7 @@ use super::super::card_pace::WAIT_SWITCH;
 use super::super::*;
 use super::SWITCH;
 use crate::diag::snaps;
-use crate::host::{PresentQueue, own_compute};
+use crate::host::{PresentQueue, own_queue};
 use crate::memory::host_pools::Pool;
 use crate::presentation::framegen::{hudless, trace};
 use crate::textures::resource::HostTexture;
@@ -268,7 +268,7 @@ impl Title {
         ]);
         drop(bare);
         *held(&SUBMITTED) = Some(Some(self.inputs()));
-        let beside = own_compute::made().filter(|_| title_goes_on);
+        let beside = own_queue::compute_made().filter(|_| title_goes_on);
         self.gated += 1;
         if let Some(queue) = beside {
             queue.holds_until(&self.gate, self.gated);
