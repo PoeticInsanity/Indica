@@ -1,7 +1,8 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::sync::atomic::{AtomicI64, Ordering::Relaxed};
+use std::sync::{Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 use super::heap_callers::here;
 
@@ -12,34 +13,78 @@ pub(crate) enum Sort {
     NeverDispatched,
 }
 
-static MADE: [[AtomicI64; 2]; 3] = [const { [const { AtomicI64::new(0) }; 2] }; 3];
+const UNDER_MS: [u64; 7] = [2, 5, 10, 20, 50, 200, 1000];
 
-pub(crate) struct Before(Option<i64>);
+#[derive(Clone, Copy)]
+struct Tally {
+    took: Duration,
+    longest: Duration,
+    by_time: [(u64, i64); UNDER_MS.len() + 1],
+}
+
+impl Tally {
+    const NONE: Tally = Tally { took: Duration::ZERO, longest: Duration::ZERO, by_time: [(0, 0); UNDER_MS.len() + 1] };
+
+    fn add(&mut self, left: i64, took: Duration) {
+        self.took += took;
+        self.longest = self.longest.max(took);
+        let (made, bytes) = &mut self.by_time[UNDER_MS.partition_point(|&ms| took >= Duration::from_millis(ms))];
+        *made += 1;
+        *bytes += left;
+    }
+
+    fn text(&self) -> String {
+        let made: u64 = self.by_time.iter().map(|&(made, _)| made).sum();
+        let left: i64 = self.by_time.iter().map(|&(_, left)| left).sum();
+        if made == 0 {
+            return "none".to_owned();
+        }
+        let times: Vec<String> = UNDER_MS
+            .iter()
+            .map(|ms| format!("under {ms} ms"))
+            .chain(["longer".to_owned()])
+            .zip(self.by_time)
+            .filter(|(_, (made, _))| *made > 0)
+            .map(|(time, (made, left))| format!("{made} {time} ({} MB)", left >> 20))
+            .collect();
+        format!(
+            "{made} hold {} MB ({} KB each), {:.1} ms each, {:.0} ms the longest: {}",
+            left >> 20,
+            left / 1024 / made.cast_signed(),
+            self.took.as_secs_f64() * 1e3 / made as f64,
+            self.longest.as_secs_f64() * 1e3,
+            times.join(", ")
+        )
+    }
+}
+
+static MADE: Mutex<[Tally; 3]> = Mutex::new([Tally::NONE; 3]);
+
+fn made() -> MutexGuard<'static, [Tally; 3]> {
+    MADE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+pub(crate) struct Before(Option<(i64, Instant)>);
 
 pub(crate) fn before() -> Before {
-    Before((super::mode() == super::Mode::Full).then(here))
+    Before((super::mode() == super::Mode::Full).then(|| (here(), Instant::now())))
 }
 
 impl Before {
     pub(crate) fn made(self, sort: impl FnOnce() -> Sort) {
-        let Some(before) = self.0 else { return };
-        let left = here() - before;
-        let made = &MADE[sort() as usize];
-        made[0].fetch_add(left, Relaxed);
-        made[1].fetch_add(1, Relaxed);
+        let Some((before, began)) = self.0 else { return };
+        let (left, took) = (here() - before, began.elapsed());
+        made()[sort() as usize].add(left, took);
     }
 }
 
-fn told(sort: Sort) -> String {
-    let [bytes, made] = MADE[sort as usize].each_ref().map(|n| n.load(Relaxed));
-    format!("{} MB for {made} ({} KB each)", bytes >> 20, bytes / 1024 / made.max(1))
-}
-
 pub(super) fn line() {
+    let made = *made();
+    let told = |sort: Sort| made[sort as usize].text();
     tracing::info!(
         "memory owners: what making a pipeline left in the driver's and Direct3D's blocks on the system's heaps, in \
-         the thread that made it, those let go afterwards counted too: for draws {}, compute ones an earlier run \
-         dispatched {}, compute ones no run dispatched {}",
+         the thread that made it, and the time it took, those let go afterwards counted too; for draws: {}; compute \
+         ones an earlier run dispatched: {}; compute ones no run dispatched: {}",
         told(Sort::Draws),
         told(Sort::Dispatched),
         told(Sort::NeverDispatched),
@@ -51,11 +96,30 @@ mod tests {
     use super::*;
 
     #[test]
-    fn what_a_making_left_is_told_by_the_sort_of_pipeline() {
-        Before(Some(here() - (3 << 20))).made(|| Sort::NeverDispatched);
-        Before(Some(here() - (1 << 20))).made(|| Sort::NeverDispatched);
+    fn what_a_making_left_and_its_time_are_told_by_the_sort_of_pipeline() {
+        let left = |mb: i64| Before(Some((here() - (mb << 20), Instant::now())));
+        left(3).made(|| Sort::NeverDispatched);
+        left(1).made(|| Sort::NeverDispatched);
         Before(None).made(|| unreachable!("nothing is asked without the census"));
-        assert_eq!(told(Sort::NeverDispatched), "4 MB for 2 (2048 KB each)");
-        assert_eq!(told(Sort::Dispatched), "0 MB for 0 (0 KB each)");
+        let made = *made();
+        let sums = |sort: Sort| {
+            made[sort as usize].by_time.iter().fold((0, 0), |(made, left), more| (made + more.0, left + more.1))
+        };
+        assert_eq!(sums(Sort::NeverDispatched), (2, 4 << 20));
+        assert_eq!(made[Sort::Dispatched as usize].text(), "none");
+    }
+
+    #[test]
+    fn the_makings_are_counted_by_the_time_they_took() {
+        let mut tally = Tally::NONE;
+        let makings = [(1, 0), (1, 1_999), (2, 2_000), (4, 19_999), (8, 999_999), (16, 1_000_000), (0, 3_000_000)];
+        for (left_mb, us) in makings {
+            tally.add(left_mb << 20, Duration::from_micros(us));
+        }
+        assert_eq!(
+            tally.text(),
+            "7 hold 32 MB (4681 KB each), 717.7 ms each, 3000 ms the longest: 2 under 2 ms (2 MB), 1 under 5 ms \
+             (2 MB), 1 under 20 ms (4 MB), 1 under 1000 ms (8 MB), 2 longer (16 MB)"
+        );
     }
 }
