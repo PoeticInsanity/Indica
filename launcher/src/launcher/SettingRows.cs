@@ -136,7 +136,7 @@ internal sealed partial class Shell {
         if (choices.Length == 2 && choices.Contains("on") && choices.Contains("off")) {
             row.Turn(M("off"),M("on"),word == null ? (bool?)null : word == "on",on => { GameMenu.Choose(g,s,on ? "on" : "off"); SaveGraphics(g); });
         } else {
-            var labels = choices.Select(ChoiceWords).ToArray();
+            var labels = choices.Select(c => s.Key == "hdr_peak_brightness" ? Nits(c) : ChoiceWords(c)).ToArray();
             int at = word == null ? -1 : Closest(choices,word);
             if (SlideKeys.Contains(s.Key)) row.Slides(labels,at,pick,rest);
             else if (SegmentKeys.Contains(s.Key) && choices.Length <= 4) row.Segments(labels,at,pick,rest);

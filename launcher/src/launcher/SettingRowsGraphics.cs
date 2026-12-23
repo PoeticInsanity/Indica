@@ -153,11 +153,12 @@ internal sealed partial class Shell {
         var g = n.G; var s = Setting("scaling_mode");
         int[] output = n.Plan.Scene;
         string own = OutputShapes.TitleScaleFor(n.Console), now = g.TitleChoice(s.Key,s.Choices) ?? own;
+        var scales = s.Choices.OrderBy(OutputShapes.Part).ToArray();
         var row = Line(n,s.Key,GameMenu.Label(s,locale.Code,false),CatalogueHelp(s),CatalogueWhen(s)).Locked(MenuLock(s))
-            .Steps(s.Choices.Select(ChoiceWords).ToArray(),Array.IndexOf(s.Choices,now),i => { g.SetTitleChoice(s.Key,s.Choices[i]); SaveGraphics(g); });
+            .Steps(scales.Select(ChoiceWords).ToArray(),Array.IndexOf(scales,now),i => { g.SetTitleChoice(s.Key,scales[i]); SaveGraphics(g); });
         row.Set = g.TitleSettings.ContainsKey(s.Key);
         row.Clear = delegate { g.SetTitleChoice(s.Key,null); SaveGraphics(g); };
-        foreach (string c in s.Choices) row.Fact(ChoiceWords(c),SizeText(OutputShapes.Scaled(output,c)),c == now);
+        foreach (string c in scales) row.Fact(ChoiceWords(c),SizeText(OutputShapes.Scaled(output,c)),c == now);
         return row;
     }
     SettingRow DlssPresetLine(RowsNow n) {

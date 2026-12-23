@@ -63,7 +63,7 @@ internal sealed partial class Shell {
         foreach (string code in Locale.Codes) {
             var shell = SettingsWindow(dir,code);
             string paper = GameMenu.Tr(code,"menu.hdr_paper_white"), black = GameMenu.Tr(code,"menu.hdr_black"), screen = GameMenu.Tr(code,"menu.hdr_peak.screen");
-            Func<string,string> nits = v => GameMenu.Format(GameMenu.Tr(code,"menu.hdr_peak.nits"),v.Replace(".",shell.locale.Culture.NumberFormat.NumberDecimalSeparator));
+            Func<string,string> nits = v => GameMenu.Format(GameMenu.Tr(code,"menu.hdr.nits"),v.Replace(".",shell.locale.Culture.NumberFormat.NumberDecimalSeparator));
             Func<string,List<string>> rows = hdr => {
                 shell.demoGraphics = fileWith(new Dictionary<string,object> { {"hdr",hdr} });
                 shell.RowsShown("display");

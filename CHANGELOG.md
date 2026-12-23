@@ -386,6 +386,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   looks at it every second, could then find nothing (`COROQ_FILE_SWAP=0`: as before).
 - **Launcher:** The DualSense's triggers, the buttons of the pad and Sharpening say the same help as in the game's menu.
   The buttons said nothing.
+- **Launcher:** Values are written as in the game's menu: decimals in Chinese, On and Off for HDR, nits for Highlights,
+  whole degrees for Frame Warp. Render scale goes from low to high.
 - **In-game menu and launcher:** On a Radeon RX 5000 to RX 7000, the launcher said that FSR 4 runs where AMD offers it, but
   Auto keeps FSR 3.1 on these cards. Both menus now say when FSR 4 is available and where to turn it on, and the FSR
   version is asked only on a Radeon: every other card runs FSR 3.1. Frame generation no longer claims to turn Reflex on

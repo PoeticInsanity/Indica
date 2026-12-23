@@ -125,7 +125,7 @@ internal static partial class GameMenu {
         string word = Text(code,"choice." + text.Replace(' ','_'));
         if (word != null) return word;
         double n;
-        if (code != "en" && text.Contains(".") && Double.TryParse(text,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out n)) return text.Replace('.',',');
+        if (code != "en" && code != "zh-CN" && text.Contains(".") && Double.TryParse(text,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out n)) return text.Replace('.',',');
         return text;
     }
 

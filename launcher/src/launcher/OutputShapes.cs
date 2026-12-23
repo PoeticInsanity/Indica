@@ -161,7 +161,7 @@ internal static partial class OutputShapes {
     static bool InPlaceForFrameGeneration(GraphicsSettings g) {
         return g.FrameGeneration != null && g.FrameGeneration != "off" && g.FrameGenerator != "xess";
     }
-    static float Part(string scale) {
+    internal static float Part(string scale) {
         var p = (scale ?? TitleScaleDefault).Split('/');
         return Single.Parse(p[0],CultureInfo.InvariantCulture) / Single.Parse(p[1],CultureInfo.InvariantCulture);
     }

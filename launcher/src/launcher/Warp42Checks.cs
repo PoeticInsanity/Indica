@@ -131,8 +131,8 @@ internal sealed partial class Shell {
             need(row("frame_warp").At == 1 && shown().SequenceEqual(warp) && row("frame_warp_reach").Free && row("frame_warp_edges").Free,
                 code + ": the three rows in F10's order once it is on, the reach and the edges open (" + String.Join(",",shown()) + ")");
             foreach (string key in warp.Skip(1)) need(row(key).Label == shell.M("menu." + key) && shell.RowSaid(key).Contains(shell.M("menu." + key + ".help")),code + " " + key + ": F10's name and line");
-            string[] degrees = GraphicsSettings.FrameWarpReaches.Select(t => (t / 10.0).ToString("0.0",shell.locale.Culture) + "\u00B0").ToArray();
-            need(row("frame_warp_reach").Labels.SequenceEqual(degrees) && degrees[0] == (code == "fr" ? "1,0\u00B0" : "1.0\u00B0") && degrees[2] == (code == "fr" ? "1,9\u00B0" : "1.9\u00B0"),
+            string[] degrees = GraphicsSettings.FrameWarpReaches.Select(t => (t / 10.0).ToString("0.#",shell.locale.Culture) + "\u00B0").ToArray();
+            need(row("frame_warp_reach").Labels.SequenceEqual(degrees) && degrees[0] == "1\u00B0" && degrees[2] == (code == "fr" ? "1,9\u00B0" : "1.9\u00B0"),
                 code + ": the reach's choices in degrees (" + String.Join(" | ",row("frame_warp_reach").Labels) + ")");
             string mirror = shell.M("menu.frame_warp_edges.mirror"), stretch = shell.M("menu.frame_warp_edges.stretch");
             need(row("frame_warp_edges").Labels.SequenceEqual(new[]{mirror,stretch}),code + ": the edges' two choices");

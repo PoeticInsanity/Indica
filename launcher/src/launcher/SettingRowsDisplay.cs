@@ -29,8 +29,8 @@ internal sealed partial class Shell {
                 .Turn(M("off"),M("on"),held ? forced == "1" : n.G.TearingAllowed,on => { n.G.AllowTearing(on); SaveGraphics(n.G); },true);
         };
         all["display.monitor"] = MonitorLine;
-        all["display.hdr"] = n => KeyedLine(n,"display.hdr","menu.hdr").Segments(GraphicsSettings.HdrModes.Select(x => M("menu.hdr." + x)).ToArray(),
-            Array.IndexOf(GraphicsSettings.HdrModes,n.G.DisplayHdr),i => { n.G.SetHdr(GraphicsSettings.HdrModes[i]); SaveGraphics(n.G); },Array.IndexOf(GraphicsSettings.HdrModes,"off")).First(M("menu.hdr.off"),M("menu.hdr.on"));
+        all["display.hdr"] = n => KeyedLine(n,"display.hdr","menu.hdr").Segments(GraphicsSettings.HdrModes.Select(x => M(x == "auto" ? "menu.hdr.auto" : x)).ToArray(),
+            Array.IndexOf(GraphicsSettings.HdrModes,n.G.DisplayHdr),i => { n.G.SetHdr(GraphicsSettings.HdrModes[i]); SaveGraphics(n.G); },Array.IndexOf(GraphicsSettings.HdrModes,"off")).First(M("off"),M("on"));
         all["display.hdr_peak"] = n => !n.Hdr ? null : KeyedLine(n,"display.hdr_peak","menu.hdr_peak").Turns(GraphicsSettings.HdrPeaks.Select(x => x == 0 ? M("menu.hdr_peak.screen") : Nits(x.ToString(locale.Culture))).ToArray(),
             Array.IndexOf(GraphicsSettings.HdrPeaks,n.G.DisplayHdrPeak),i => { n.G.SetHdrPeak(GraphicsSettings.HdrPeaks[i]); SaveGraphics(n.G); },Array.IndexOf(GraphicsSettings.HdrPeaks,0));
         all["display.hdr_paper_white"] = n => !n.Hdr ? null : KeyedLine(n,"display.hdr_paper_white","menu.hdr_paper_white").Steps(GraphicsSettings.HdrPaperWhites.Select(x => Nits(x.ToString(locale.Culture))).ToArray(),
@@ -39,7 +39,7 @@ internal sealed partial class Shell {
             Array.IndexOf(GraphicsSettings.HdrBlacks,n.G.DisplayHdrBlack),i => { n.G.SetHdrBlack(GraphicsSettings.HdrBlacks[i]); SaveGraphics(n.G); },Array.IndexOf(GraphicsSettings.HdrBlacks,0));
         foreach (string key in HdrTitleKeys) { var s = Setting(key); all[key] = n => n.Hdr ? CatalogueLine(n,s) : null; }
     }
-    string Nits(string value) { return GameMenu.Format(M("menu.hdr_peak.nits"),value); }
+    string Nits(string value) { return GameMenu.Format(M("menu.hdr.nits"),value); }
 
     SettingRow ResolutionLine(RowsNow n) {
         var g = n.G; var s = Setting("resolution"); string console = n.Console; int mw = n.Width, mh = n.Height;
