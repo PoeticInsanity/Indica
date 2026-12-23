@@ -277,6 +277,11 @@ pub(crate) struct Frame<'a> {
     pub hudless: Option<&'a ID3D12Resource>,
 }
 
+pub(crate) struct Prepared {
+    frame: u64,
+    rect: [i32; 4],
+}
+
 impl Context {
     pub(crate) fn make(size: [u32; 2], format: DXGI_FORMAT, render: [u32; 2], flags: u32, hudless: Option<DXGI_FORMAT>) -> Result<Context, String> {
         let api = ffx::api().ok_or("no FidelityFX runtime")?;
@@ -326,6 +331,11 @@ impl Context {
     }
 
     pub(crate) fn generate(&self, list: &ID3D12GraphicsCommandList, f: &Frame) -> Result<(), String> {
+        let prepared = self.prepare(list, f)?;
+        self.generate_from(list, f, prepared)
+    }
+
+    pub(crate) fn prepare(&self, list: &ID3D12GraphicsCommandList, f: &Frame) -> Result<Prepared, String> {
         let api = ffx::api().ok_or("no FidelityFX runtime")?;
         if ffx::device_removed() {
             return Err("the host device is removed".to_owned());
@@ -391,6 +401,13 @@ impl Context {
         if result != OK {
             return Err(format!("the preparation returned FidelityFX {result}"));
         }
+        Ok(Prepared { frame, rect })
+    }
+
+    pub(crate) fn generate_from(&self, list: &ID3D12GraphicsCommandList, f: &Frame, prepared: Prepared) -> Result<(), String> {
+        let api = ffx::api().ok_or("no FidelityFX runtime")?;
+        let Prepared { frame, rect } = prepared;
+        let mut handle = self.handle;
         let mut outputs = [Resource::NONE; 4];
         outputs[0] = ffx::resource(f.output, ffx::STATE_UNORDERED_ACCESS);
         let colour = if f.format == self.format { self.in_present.colour } else { colour_now(f.format) };
