@@ -3,6 +3,8 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering::Relaxed};
 
+#[cfg(test)]
+mod card_tests;
 mod frame;
 pub mod input;
 mod ngx;

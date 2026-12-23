@@ -737,7 +737,7 @@ impl Default for Prediction {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
 
     #[test]
@@ -762,7 +762,7 @@ mod tests {
         assert_eq!(slow_fade(5.0_f64.to_radians()), 1.0);
     }
 
-    fn yaw_view(yaw: f64) -> View {
+    pub(in crate::presentation::framewarp) fn yaw_view(yaw: f64) -> View {
         let (s, c) = yaw.sin_cos();
         let right = [c, s, 0.0];
         let back = [s, -c, 0.0];
