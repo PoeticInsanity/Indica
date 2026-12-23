@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 mod report;
+mod standing;
 mod times;
+
+pub use standing::{Standing, TitleThreads};
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::c_void;
@@ -308,13 +311,7 @@ impl Sampler {
             if id == self.me || self.threads.iter().any(|t| t.id == id) {
                 continue;
             }
-            let access = THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION;
-            let handle = unsafe { OpenThread(access, 0, id) };
-            if handle.is_null() {
-                continue;
-            }
-            let Some(teb) = teb_of(handle) else {
-                unsafe { CloseHandle(handle) };
+            let Some((handle, teb)) = open_thread(id) else {
                 continue;
             };
             let name = group_name(handle, id, &self.samples.modules);
@@ -324,39 +321,58 @@ impl Sampler {
     }
 
     fn refresh_modules(&mut self) {
-        let process = unsafe { GetCurrentProcess() };
-        let mut handles: Vec<HMODULE> = vec![null_mut(); 1024];
-        loop {
-            let mut needed = 0u32;
-            let room = (handles.len() * size_of::<HMODULE>()) as u32;
-            if unsafe { K32EnumProcessModulesEx(process, handles.as_mut_ptr(), room, &mut needed, LIST_MODULES_ALL) } == 0 {
-                return;
-            }
-            let count = needed as usize / size_of::<HMODULE>();
-            if count <= handles.len() {
-                handles.truncate(count);
-                break;
-            }
-            handles.resize(count + 64, null_mut());
+        if let Some(modules) = modules_held(&mut self.pinned) {
+            self.samples.modules = modules;
         }
-        let mut modules = Vec::with_capacity(handles.len());
-        for module in handles {
-            let base = module as usize;
-            if !self.pinned.contains(&base) {
-                let mut pinned: HMODULE = null_mut();
-                let flags = GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS;
-                if unsafe { GetModuleHandleExW(flags, base as *const u16, &mut pinned) } == 0 || pinned as usize != base {
-                    continue;
-                }
-                self.pinned.insert(base);
-            }
-            if let Some(m) = unsafe { module_table(base) } {
-                modules.push(m);
-            }
-        }
-        modules.sort_by_key(|m| m.base);
-        self.samples.modules = modules;
     }
+}
+
+fn open_thread(id: u32) -> Option<(HANDLE, usize)> {
+    let access = THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION;
+    let handle = unsafe { OpenThread(access, 0, id) };
+    if handle.is_null() {
+        return None;
+    }
+    let teb = teb_of(handle);
+    if teb.is_none() {
+        unsafe { CloseHandle(handle) };
+    }
+    Some((handle, teb?))
+}
+
+fn modules_held(held: &mut HashSet<usize>) -> Option<Vec<Module>> {
+    let process = unsafe { GetCurrentProcess() };
+    let mut handles: Vec<HMODULE> = vec![null_mut(); 1024];
+    loop {
+        let mut needed = 0u32;
+        let room = (handles.len() * size_of::<HMODULE>()) as u32;
+        if unsafe { K32EnumProcessModulesEx(process, handles.as_mut_ptr(), room, &mut needed, LIST_MODULES_ALL) } == 0 {
+            return None;
+        }
+        let count = needed as usize / size_of::<HMODULE>();
+        if count <= handles.len() {
+            handles.truncate(count);
+            break;
+        }
+        handles.resize(count + 64, null_mut());
+    }
+    let mut modules = Vec::with_capacity(handles.len());
+    for module in handles {
+        let base = module as usize;
+        if !held.contains(&base) {
+            let mut pinned: HMODULE = null_mut();
+            let flags = GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS;
+            if unsafe { GetModuleHandleExW(flags, base as *const u16, &mut pinned) } == 0 || pinned as usize != base {
+                continue;
+            }
+            held.insert(base);
+        }
+        if let Some(m) = unsafe { module_table(base) } {
+            modules.push(m);
+        }
+    }
+    modules.sort_by_key(|m| m.base);
+    Some(modules)
 }
 
 fn intern(names: &mut HashMap<String, u16>, groups: &mut Vec<String>, name: String) -> u16 {

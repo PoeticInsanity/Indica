@@ -104,6 +104,7 @@ pub(super) fn pass(
     held: Duration,
     elapsed: Duration,
 ) {
+    crate::diag::views_met::add(search.slots);
     record(|w| {
         w.passes += 1;
         w.all += u64::from(all);

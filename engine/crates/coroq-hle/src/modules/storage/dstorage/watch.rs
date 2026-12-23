@@ -6,6 +6,8 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use windows_sys::Win32::System::Threading::GetCurrentThreadId;
+
 use super::{Lanes, scheduler};
 
 type Kind = (usize, usize);
@@ -20,10 +22,12 @@ struct Sent {
     last: Option<Instant>,
     between: Duration,
     longest: Duration,
+    thread: u32,
 }
 
 impl Sent {
-    fn one(&mut self, reads: usize, now: Instant) {
+    fn one(&mut self, reads: usize, now: Instant, thread: u32) {
+        self.thread = thread;
         if let Some(last) = self.last.replace(now) {
             let apart = now.saturating_duration_since(last);
             self.between += apart;
@@ -33,10 +37,14 @@ impl Sent {
         self.reads += reads as u64;
     }
 
+    fn since(&self, now: Instant) -> Duration {
+        self.last.map_or(Duration::ZERO, |last| now.saturating_duration_since(last))
+    }
+
     fn taken(&mut self, now: Instant) -> Sent {
-        let open = self.last.map_or(Duration::ZERO, |last| now.saturating_duration_since(last));
+        let open = self.since(now);
         let taken = std::mem::take(self);
-        self.last = taken.last;
+        (self.last, self.thread) = (taken.last, taken.thread);
         Sent { longest: taken.longest.max(open), ..taken }
     }
 }
@@ -52,6 +60,13 @@ pub struct Flow {
     pub reads: u64,
     pub apart: Duration,
     pub longest_apart: Duration,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Standing {
+    pub flow: Flow,
+    pub since: Duration,
+    pub thread: u32,
 }
 
 pub fn start() {
@@ -71,16 +86,16 @@ pub(super) fn kind(lanes: &Lanes, id: u64) -> Option<Kind> {
 
 pub(super) fn submitted(kind: Option<Kind>, reads: usize) {
     if let Some(kind) = kind {
-        sent().entry(kind).or_default().one(reads, Instant::now());
+        sent().entry(kind).or_default().one(reads, Instant::now(), unsafe { GetCurrentThreadId() });
     }
 }
 
-pub fn since_last() -> Vec<Flow> {
+fn named((class, capacity): Kind, flow: Flow) -> Flow {
+    Flow { class, capacity, ..flow }
+}
+
+fn in_lanes(now: Instant) -> BTreeMap<Kind, Flow> {
     let mut flows: BTreeMap<Kind, Flow> = BTreeMap::new();
-    let now = Instant::now();
-    if sent().is_empty() {
-        return Vec::new();
-    }
     if let Some(scheduler) = scheduler() {
         for lane in scheduler.lock().lanes.values() {
             let flow = flows.entry((lane.class, lane.capacity)).or_default();
@@ -90,6 +105,27 @@ pub fn since_last() -> Vec<Flow> {
             flow.oldest = flow.oldest.max(oldest);
         }
     }
+    flows
+}
+
+pub fn now() -> Vec<Standing> {
+    let now = Instant::now();
+    let mut flows = in_lanes(now);
+    sent()
+        .iter()
+        .map(|(&kind, sent)| {
+            let flow = named(kind, flows.remove(&kind).unwrap_or_default());
+            Standing { flow, since: sent.since(now), thread: sent.thread }
+        })
+        .collect()
+}
+
+pub fn since_last() -> Vec<Flow> {
+    let now = Instant::now();
+    if sent().is_empty() {
+        return Vec::new();
+    }
+    let mut flows = in_lanes(now);
     for (kind, sent) in sent().iter_mut() {
         let taken = sent.taken(now);
         let flow = flows.entry(*kind).or_default();
@@ -98,7 +134,7 @@ pub fn since_last() -> Vec<Flow> {
         flow.apart = taken.between.checked_div(u32::try_from(taken.batches).unwrap_or(u32::MAX)).unwrap_or(Duration::ZERO);
         flow.longest_apart = taken.longest;
     }
-    flows.into_iter().map(|((class, capacity), flow)| Flow { class, capacity, ..flow }).collect()
+    flows.into_iter().map(|(kind, flow)| named(kind, flow)).collect()
 }
 
 #[cfg(test)]
@@ -111,16 +147,18 @@ mod tests {
         let at = |ms| start + Duration::from_millis(ms);
         let mut sent = Sent::default();
         for (ms, reads) in [(0, 10), (4, 20), (10, 5)] {
-            sent.one(reads, at(ms));
+            sent.one(reads, at(ms), 7);
         }
         let first = sent.taken(at(12));
         assert_eq!((first.batches, first.reads), (3, 35));
         assert_eq!((first.between, first.longest), (Duration::from_millis(10), Duration::from_millis(6)));
-        sent.one(1, at(50));
+        assert_eq!((sent.since(at(12)), sent.thread), (Duration::from_millis(2), 7));
+        sent.one(1, at(50), 9);
         let second = sent.taken(at(51));
         assert_eq!((second.batches, second.reads, second.longest), (1, 1, Duration::from_millis(40)));
         let third = sent.taken(at(151));
         assert_eq!((third.batches, third.reads, third.longest), (0, 0, Duration::from_millis(101)));
+        assert_eq!((sent.since(at(151)), sent.thread), (Duration::from_millis(101), 9));
         assert_eq!(Sent::default().taken(at(1)).longest, Duration::ZERO);
     }
 }

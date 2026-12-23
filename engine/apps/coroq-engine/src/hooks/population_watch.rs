@@ -3,6 +3,7 @@
 
 use std::time::Duration;
 
+use coroq_hle::diag::views_met;
 use coroq_hle::memory::pager;
 use coroq_hle::modules::storage::dstorage::watch::{self as storage, Flow as Reads};
 use coroq_hle::textures::mips;
@@ -15,14 +16,16 @@ mod fake;
 mod flow;
 mod gates;
 mod said;
+mod stops;
 
 use flow::Flow;
 use gates::{Memory, Title};
 use said::{list, or_unread};
+use stops::{LOOK, Seen, Stops, Threads, reads_standing};
 
 const IMAGE: &str = "b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504239e93";
 const SWITCH: &str = "COROQ_POPULATION_WATCH";
-const EVERY: Duration = Duration::from_secs(1);
+const LOOKS: u32 = 10;
 
 const GATES: usize = 0x310_A850;
 const GATES_BYTES: [u8; 31] = [
@@ -92,11 +95,25 @@ fn settings(title: &Title<'_, Own>, flow: &Flow<'_, Own>) -> String {
     )
 }
 
+fn say_stop(seen: Seen, flow: &Flow<'_, Own>, threads: &mut Threads) {
+    let said = match seen {
+        Seen::Nothing => return,
+        Seen::Stopped { stop, met, before } => format!("number={stop} met={met} before={before}"),
+        Seen::Over { stop, looks } => format!("number={stop} over_ms={}", ms(LOOK * looks)),
+    };
+    tracing::info!("population stop: {said} {flow}{}", reads_standing(&storage::now()));
+    threads.say();
+}
+
 fn watch(base: usize) {
     let (title, flow) = (Title { memory: &Own, base }, Flow { memory: &Own, base });
     let (mut told, mut before) = (String::new(), mips::changes());
+    let (mut stops, mut threads) = (Stops::default(), Threads::default());
     loop {
-        std::thread::sleep(EVERY);
+        for _ in 0..LOOKS {
+            std::thread::sleep(LOOK);
+            say_stop(stops.look(views_met::total()), &flow, &mut threads);
+        }
         let now = settings(&title, &flow);
         if now != told {
             tracing::info!("population settings: {now}");

@@ -59,4 +59,5 @@ pub mod turns;
 pub(crate) mod ui_image;
 pub mod unclean_end;
 pub(crate) mod view_targets;
+pub mod views_met;
 pub(crate) mod vm_calls;

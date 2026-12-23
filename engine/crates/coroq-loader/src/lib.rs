@@ -54,7 +54,7 @@ mod tls;
 mod tls_watch;
 mod windows;
 
-pub use cpu_sampler::{cpu_sampler_flush, start_cpu_sampler};
+pub use cpu_sampler::{Standing, TitleThreads, cpu_sampler_flush, start_cpu_sampler};
 pub use crash::{
     count_pictures_with, locate, log_crash, log_crashes_to, note_title_output, refused_releases, report_crashes,
     report_unhandled,
