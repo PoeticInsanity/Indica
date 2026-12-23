@@ -9,13 +9,20 @@ using System.Windows.Controls;
 
 namespace Coroq {
 internal sealed partial class Shell {
+    string neuralHeld;
+    static string NeuralFolder { get { return Dlss5.Folder(EngineFolderProbe ?? Engine.Folder,Environment.GetEnvironmentVariable); } }
     NvidiaFiles.State NvidiaState(string name) {
         if (demo && !NvidiaFiles.Imposed.ContainsKey(name)) return NvidiaFiles.Enabled ? NvidiaFiles.State.Verified : NvidiaFiles.State.Unknown;
-        return NvidiaFiles.Known(NvidiaFiles.Folder(Engine.Folder),name);
+        return NvidiaFiles.Known(name == NvidiaFiles.NeuralRendering ? NeuralFolder : NvidiaFiles.Folder(Engine.Folder),name);
     }
     string NvidiaFileWhyNot(string name) {
         string key = NvidiaFiles.SentenceKey(NvidiaState(name));
         return key == null ? null : T(key,name);
+    }
+    string NeuralWhyNot(Dictionary<string,object> caps) {
+        string name = NvidiaFiles.NeuralRendering, why = NvidiaFileWhyNot(name);
+        if (why == null && NvidiaState(name) == NvidiaFiles.State.OtherVersion && Dlss5.Unlocked(SettingsGpu,caps)) why = T("dlss5NotForRtx40",name);
+        return why == null ? null : why + " " + T("nvidiaFileFolder",Unbroken(NeuralFolder));
     }
     static List<string> NvidiaFilesInUse(GraphicsSettings g) {
         var names = new List<string> { NvidiaFiles.Dlss };

@@ -314,7 +314,7 @@ internal sealed partial class Shell {
             }
             case RowKind.Segment: {
                 double pad = blank ? 0 : SegmentPad(labels);
-                return pad > 0 ? SettingSegments(name,labels,at,pick,now.Free,off,pad) : Stepper(name,labels,at,pick,false,now.Free,false,off);
+                return pad > 0 ? SettingSegments(name,labels,at,pick,now.Free,off,pad,now.Idle) : Stepper(name,labels,at,pick,false,now.Free,false,off);
             }
             case RowKind.Drop: return Dropdown(name,labels,at,pick,ControlColumn,now.Free,off,beside);
             case RowKind.Slide: return blank ? Stepper(name,labels,at,pick,false,now.Free,true,off) : Slider(name,labels,at,i => Slid(row,i),now.Free,off);
@@ -338,9 +338,11 @@ internal sealed partial class Shell {
         double wide = labels.Sum(l => ChoiceWidth(l));
         return SegmentPads.FirstOrDefault(pad => wide + 2 * pad * labels.Length <= ControlColumn - 6);
     }
-    FrameworkElement SettingSegments(string name,string[] labels,int at,Action<int> pick,bool free,string[] off,double pad) {
+    FrameworkElement SettingSegments(string name,string[] labels,int at,Action<int> pick,bool free,string[] off,double pad,bool idle) {
         var frame = (FrameworkElement)Segmented(name,labels,at,pick,free,wrap:false,off:off);
-        foreach (var option in Logical(frame).OfType<RadioButton>()) option.Padding = new Thickness(pad,0,pad,0);
+        var options = Logical(frame).OfType<RadioButton>().ToList();
+        foreach (var option in options) option.Padding = new Thickness(pad,0,pad,0);
+        if (idle && at >= 0) Unavailable(options[at],off,at);
         return frame;
     }
 

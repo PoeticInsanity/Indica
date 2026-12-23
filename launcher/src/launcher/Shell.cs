@@ -239,8 +239,8 @@ internal sealed partial class Shell : Window {
             if (Adopted(LanguageAt(TitleFolder(playGame)))) return;
         }
         if (graphics == sharedSeen && key == keySeen) {
-            if (AntiLagReporting && SettingsShown && !Locked && bindAction < 0 && AntiLagSample(EngineCapabilities()) != antiLagSeen)
-                RefreshSection();
+            if (SettingsShown && !Locked && bindAction < 0
+                && (AntiLagReporting && AntiLagSample(EngineCapabilities()) != antiLagSeen || neuralHeld != null && NeuralWhyNot(EngineCapabilities()) != neuralHeld)) RefreshSection();
             return;
         }
         bool image = graphics != sharedSeen;

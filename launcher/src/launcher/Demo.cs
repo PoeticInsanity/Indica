@@ -489,7 +489,7 @@ internal sealed partial class Shell {
                 detailsTab = shot == "session-settings" ? "settings" : "overview";
                 if (shot == ScrolledShot) { detailsTab = "settings"; settingPage = "graphics"; }
                 if (shot == "session-settings") settingPage = "graphics";
-                NvidiaFiles.Imposed.Clear();
+                NvidiaFiles.Imposed.Clear(); EngineFolderProbe = null;
                 demoCycle = OverlayKey.F9;
                 demoKeys = null;
                 keyContext = 0; demoContextKeys = null;

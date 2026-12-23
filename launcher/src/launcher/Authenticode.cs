@@ -35,8 +35,8 @@ internal static class Authenticode {
     static extern int WinVerifyTrust(IntPtr window,[MarshalAs(UnmanagedType.LPStruct)] Guid action,[In] TrustData data);
     static readonly Guid GenericVerify = new Guid("00AAC56B-CD44-11d0-8CC2-00C04FC295EE");
     internal sealed class SignedBy {
-        internal readonly string Subject, Thumbprint;
-        internal SignedBy(string subject,string thumbprint) { Subject = subject; Thumbprint = thumbprint; }
+        internal readonly string Subject, Thumbprint, Name;
+        internal SignedBy(string subject,string thumbprint,string name = null) { Subject = subject; Thumbprint = thumbprint; Name = name; }
     }
     internal static string Signer(string path) {
         var signed = Certificate(path);
@@ -47,7 +47,7 @@ internal static class Authenticode {
             using (var data = new TrustData(path))
                 if (WinVerifyTrust(IntPtr.Zero,GenericVerify,data) != 0) return null;
             var certificate = new X509Certificate2(X509Certificate.CreateFromSignedFile(path));
-            return new SignedBy(certificate.Subject,certificate.Thumbprint);
+            return new SignedBy(certificate.Subject,certificate.Thumbprint,certificate.GetNameInfo(X509NameType.SimpleName,false));
         } catch (CryptographicException) { return null; }
     }
 }

@@ -8,18 +8,19 @@ using System.Threading.Tasks;
 
 namespace Coroq {
 internal static class NvidiaFiles {
-    internal const string Switch = "COROQ_NVIDIA_FILE_CHECK";
+    internal const string Switch = "COROQ_NVIDIA_FILE_CHECK", Publisher = "NVIDIA Corporation";
     internal const string Dlss = "nvngx_dlss.dll", RayReconstruction = "nvngx_dlssd.dll", FrameGeneration = "nvngx_dlssg.dll", FrameWarp = "nvngx_latewarp.dll", NeuralRendering = "nvngx_dlssnr.dll";
     internal const string NgxSubject = "CN=NVIDIA Corporation, OU=1005bk6, O=NVIDIA Corporation, L=Santa Clara, S=California, C=US";
     internal const string NgxThumbprint = "7B7B0B6697AFB438CF6F65A155F00E86676FB186";
     internal const string StreamlineSubject = "CN=NVIDIA Corporation, OU=2008B9F, O=NVIDIA Corporation, L=Santa Clara, S=California, C=US";
     internal const string StreamlineThumbprint = "B66776FC8E70C58ED98199E8391264C827AAC534";
 
-    internal enum State { Unknown, Verified, Missing, Modified, SignatureInvalid }
+    internal enum State { Unknown, Verified, Missing, Modified, SignatureInvalid, OtherVersion }
 
     internal sealed class Pin {
         internal readonly string Name, Sha256, Subject, Thumbprint;
         internal readonly long Size;
+        internal bool Versions;
         internal Pin(string name,long size,string sha256,string subject,string thumbprint) {
             Name = name; Size = size; Sha256 = sha256; Subject = subject; Thumbprint = thumbprint;
         }
@@ -28,7 +29,7 @@ internal static class NvidiaFiles {
     internal static readonly Pin[] Table = {
         new Pin(Dlss,58956912,"d00b5b0ab29c3ca101b70c3a5ecb3a01b7ef33766a3383a28a18623083e6123e",NgxSubject,NgxThumbprint),
         new Pin(RayReconstruction,48343664,"b49435ae346f227feafe7bbe937d88277ea0ee7323975ec06488f377fdb46cee",NgxSubject,NgxThumbprint),
-        new Pin(NeuralRendering,266424944,"2bc19bc09a7b89dd44f73e2ac0108fcc586e2154bdd0830f242f4f040e28789f",NgxSubject,NgxThumbprint),
+        new Pin(NeuralRendering,266424944,"2bc19bc09a7b89dd44f73e2ac0108fcc586e2154bdd0830f242f4f040e28789f",NgxSubject,NgxThumbprint) { Versions = true },
         new Pin(FrameGeneration,7506544,"8d59d49b36410dd6b62fef2503a5871d347415bd85d943fa0848563a95dd50c7",NgxSubject,NgxThumbprint),
         new Pin(FrameWarp,931952,"4cd075c1602458f731480db39c8c84965fb15c36e77c5ecc3304a6c199a893d2",NgxSubject,NgxThumbprint),
         new Pin("sl.common.dll",843904,"38eea3b4209afc455636ea372b5933d65fcc13becec6c84d101dcfc4d8648f75",StreamlineSubject,StreamlineThumbprint),
@@ -45,8 +46,11 @@ internal static class NvidiaFiles {
     internal static State Check(Pin pin,string path,Func<string,Authenticode.SignedBy> signer) {
         if (!File.Exists(path)) return State.Missing;
         var signed = signer(path);
-        if (signed != null && signed.Subject != pin.Subject) return State.SignatureInvalid;
-        if (new FileInfo(path).Length != pin.Size || !String.Equals(Updater.HashFile(path),pin.Sha256,StringComparison.OrdinalIgnoreCase)) return State.Modified;
+        bool version = pin.Versions && signed != null && signed.Name == Publisher;
+        if (signed != null && signed.Subject != pin.Subject && !version) return State.SignatureInvalid;
+        bool same = new FileInfo(path).Length == pin.Size && String.Equals(Updater.HashFile(path),pin.Sha256,StringComparison.OrdinalIgnoreCase);
+        if (version) return same ? State.Verified : State.OtherVersion;
+        if (!same) return State.Modified;
         return signed == null || !String.Equals(signed.Thumbprint,pin.Thumbprint,StringComparison.OrdinalIgnoreCase) ? State.SignatureInvalid : State.Verified;
     }
 
@@ -65,6 +69,7 @@ internal static class NvidiaFiles {
     static readonly HashSet<string> Pending = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     internal static readonly Dictionary<string,State> Imposed = new Dictionary<string,State>(StringComparer.OrdinalIgnoreCase);
     internal static event Action Changed;
+    internal static Func<string,Authenticode.SignedBy> SignerProbe;
 
     internal static State Known(string folder,string name) {
         if (!Enabled) return State.Unknown;
@@ -87,7 +92,7 @@ internal static class NvidiaFiles {
             try { now = Verify(folder,pin.Name); }
             finally { lock (Gate) Pending.Remove(path); }
             var changed = Changed;
-            if (changed != null && (now == State.Missing || now == State.Modified || now == State.SignatureInvalid || (before != State.Unknown && before != now))) changed();
+            if (changed != null && (now == State.Missing || now == State.Modified || now == State.SignatureInvalid || now == State.OtherVersion || (before != State.Unknown && before != now))) changed();
         });
         return State.Unknown;
     }
@@ -100,7 +105,7 @@ internal static class NvidiaFiles {
             var file = new FileInfo(path);
             if (!file.Exists) return State.Missing;
             long size = file.Length; DateTime written = file.LastWriteTimeUtc;
-            State state = Check(pin,path,Authenticode.Certificate);
+            State state = Check(pin,path,SignerProbe ?? Authenticode.Certificate);
             lock (Gate) Memo[path] = new Seen { Size = size, Written = written, State = state };
             return state;
         } catch (Exception e) { if (!Diagnostics.Unavailable(e) && !(e is ArgumentException)) throw; return State.Unknown; }

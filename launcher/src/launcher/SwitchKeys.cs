@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -123,6 +124,13 @@ internal static class Dlss5 {
     internal const string OnRtx40 = "COROQ_DLSS_NR_RTX40";
     internal static bool Offered(Gpu gpu) { return gpu != null && (gpu.RtxSeries == 50 || Unofficial(gpu)); }
     internal static bool Unofficial(Gpu gpu) { return gpu != null && gpu.RtxSeries == 40 && Product.Enabled(OnRtx40); }
+    internal static string Folder(string engine,Func<string,string> variable) {
+        Func<string,string> given = name => { string v = variable(name); return String.IsNullOrEmpty(v) || v.IndexOfAny(Path.GetInvalidPathChars()) >= 0 ? null : v; };
+        string file = NvidiaFiles.NeuralRendering, own = given("COROQ_DLSS_NR_PATH") ?? given("COROQ_DLSS_NR_DIR"), usual = given("COROQ_DLSS_PATH") ?? NvidiaFiles.Folder(engine);
+        if (own != null && String.Equals(Path.GetFileName(own),file,StringComparison.OrdinalIgnoreCase)) own = Path.GetDirectoryName(own);
+        var folders = new[]{own,Path.Combine(engine,"dlssnr","standard"),Path.Combine(engine,"dlssnr"),usual,Path.Combine(engine,"dlss"),engine};
+        return folders.FirstOrDefault(f => !String.IsNullOrEmpty(f) && File.Exists(Path.Combine(f,file))) ?? usual;
+    }
     internal static bool Unlocked(Gpu gpu,Dictionary<string,object> caps) {
         var seen = caps.Get("neural_rendering") as Dictionary<string,object>;
         return Unofficial(gpu) && !Equals(seen.Get("unofficial"),false);

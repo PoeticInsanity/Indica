@@ -299,6 +299,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **In-game menu:** When DLSS 5 cannot run because `nvngx_dlssnr.dll` is missing, because its signature is not NVIDIA's
   or, on an RTX 50, because the driver is too old, its row in F10 says which and what to do, in the player's language.
   It only said to see the log.
+- **Launcher:** When the file of DLSS 5, `nvngx_dlssnr.dll`, is missing, changed or not signed by NVIDIA, its row says
+  so with the folder, offers to repair, and leaves only Off to choose. The saved choice is kept, and is back as soon as
+  the file is. Auto and On could be chosen there, and did nothing. On an RTX 50, another version signed by NVIDIA stays
+  allowed, as in the game (`COROQ_NVIDIA_FILE_CHECK=0`: as before).
 - **Launch window:** Coroq's launch window left as soon as the shader pipelines were made, even with the game's picture
   still black: in a benchmark started from the launcher, a dark screen of a second or two could follow. It now stays
   while that picture is black, 25 seconds at most after the pipelines, and leaves when the menu or the world shows. As

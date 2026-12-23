@@ -4155,6 +4155,9 @@ internal static class Checks {
             case "nvidiaFiles":
                 WithDefaultFeature(NvidiaFiles.Switch,() => { NvidiaFilesChecks.Run(root); Shell.NvidiaFilesWindowChecks(root,home); });
                 break;
+            case "dlss5File":
+                WithDefaultFeature(NvidiaFiles.Switch,() => { Dlss5FileChecks.Run(root); Shell.Dlss5FileWindowChecks(root,home); });
+                break;
             case "engine":
                 var launcherName = Path.Combine(root,"coroq-cli.exe");
                 var branded = Path.Combine(root,"coroq-engine.exe");

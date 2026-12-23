@@ -17,7 +17,7 @@ internal sealed class SettingRow {
     internal string[] Labels = new string[0], Off, Beside;
     internal int At = -1, Rest = -1;
     internal int[] Lit;
-    internal bool Levels, Held, Waits, Set;
+    internal bool Levels, Held, Waits, Set, Idle;
     internal Action<int> Pick;
     internal Action Act, Clear, Fix;
     internal Func<FrameworkElement> Own;
@@ -62,7 +62,7 @@ internal sealed class SettingRow {
     internal SettingRow Note(string text) { if (!String.IsNullOrWhiteSpace(text) && !Notes.Contains(text)) Notes.Add(text); return this; }
     internal SettingRow Fact(string name,string value,bool now = false) { Facts.Add(new[]{name,value,now ? "now" : null}); return this; }
     internal SettingRow Fixes(string label,Action fix) { FixLabel = label; Fix = fix; return this; }
-    internal SettingRow Without(string[] off) { Off = off != null && off.Any(o => !String.IsNullOrEmpty(o)) ? off : null; return this; }
+    internal SettingRow Without(string[] off,bool idle = false) { Off = off != null && off.Any(o => !String.IsNullOrEmpty(o)) ? off : null; Idle = idle; return this; }
     internal SettingRow Sized(string[] beside) { Beside = beside; return this; }
     internal SettingRow Else(string other) { Other = other; return this; }
     internal SettingRow First(params string[] words) {
@@ -79,7 +79,7 @@ internal sealed class SettingRow {
     internal string Face {
         get {
             return String.Join("\n",new[]{Kind.ToString(),Label,Flag,Mark,Other,String.Join("\t",Labels),Off == null ? "" : String.Join("\t",Off),Beside == null ? "" : String.Join("\t",Beside),
-                At.ToString(CultureInfo.InvariantCulture),Levels ? "l" : "",Lit == null ? "" : String.Join(",",Lit),Free ? "f" : "",Waits ? When : "",Asks ? "!" : ""});
+                At.ToString(CultureInfo.InvariantCulture),Levels ? "l" : "",Lit == null ? "" : String.Join(",",Lit),Free ? "f" : "",Idle ? "i" : "",Waits ? When : "",Asks ? "!" : ""});
         }
     }
 }
