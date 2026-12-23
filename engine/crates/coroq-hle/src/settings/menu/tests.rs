@@ -646,6 +646,35 @@ fn the_upscaling_mode_opens_as_a_list_with_the_size_each_mode_renders() {
 }
 
 #[test]
+fn more_than_four_names_open_as_a_list_and_no_figures_do() {
+    let _card = Shown::on(Tier::Rtx40);
+    let mut s = menu();
+    let mut items = all_items(&s);
+    items.sort_by_key(|item| item.key());
+    items.dedup();
+    let keys = ["resolution", "upscaler_mode"].map(|key| setting(&s, key));
+    let switches = ["rr_model", "rt_tuning"].map(|key| Item::Switch(SWITCHES.iter().position(|sw| sw.key == key).unwrap() as u8));
+    let others = [Item::DlssModel, Item::Cores, Item::BenchPlace, Item::KeyContext, Item::SoundDevice, Item::Language];
+    let wanted: Vec<Item> = keys.into_iter().chain(switches).chain(others).collect();
+    for item in items {
+        let Some(all) = model::choices(&s, item) else { continue };
+        assert_eq!(all.look == Look::List, wanted.contains(&item), "{}: {:?}", model::label(&s, item), all.names);
+    }
+    for item in [Item::Cores, Item::BenchPlace] {
+        nav::go_to(&mut s, item);
+        let before = model::choices(&s, item).unwrap();
+        press(&mut s, CONFIRM);
+        let list = view::sheet(&s).list.expect("an open list");
+        assert_eq!(list.entries.iter().map(|entry| entry.name.clone()).collect::<Vec<_>>(), before.names);
+        assert_eq!((list.picked, Some(list.focus)), (before.now, before.now));
+        press(&mut s, DOWN);
+        press(&mut s, BACK);
+        assert!(s.menu.list.is_none() && s.menu.open);
+        assert_eq!(model::choices(&s, item).unwrap().now, before.now);
+    }
+}
+
+#[test]
 fn without_a_generator_the_row_of_frame_generation_says_why() {
     let mut s = menu();
     turned_to(&mut s, placement::GRAPHICS);
