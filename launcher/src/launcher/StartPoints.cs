@@ -137,6 +137,7 @@ internal static class StartPoints {
                 string raw = Path.Combine(stage,"archive");
                 Directory.CreateDirectory(raw);
                 try { Archives.Inspect(archive,raw); } catch (InvalidDataException) { throw new Problem("badArchive"); }
+                SaveFiles.KeepDates(raw);
                 if (point.Origin == OriginTeam) OnlySaves(raw);
                 TakeSaves(raw,staged);
             }

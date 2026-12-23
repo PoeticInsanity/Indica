@@ -407,6 +407,11 @@ internal static class SaveChecks {
         Archives.Restore(copy,p,history,"abc");
         kept(p.ActiveData,"put back from a copy");
 
+        var point = StartPoints.SaveOwn(root,p.ActiveData,"abc","Two saves",null,DateTime.UtcNow);
+        var start = new PlayerProfile { id = "start", kind = PlayerProfiles.Start, folder = Path.Combine(root,"start") };
+        StartPoints.Fill(point,point.Archive,start,p,null,"abc",Free);
+        kept(PlayerProfiles.DataIn(start),"taken from a starting point");
+
         string moved = Path.Combine(root,"moved","data");
         Relocation.Move(p.ActiveData,moved,n => {},useNew => {});
         kept(moved,"moved");
@@ -421,7 +426,7 @@ internal static class SaveChecks {
 
         foreach (string file in Directory.GetFiles(SaveFiles.List(moved).Last().Version)) File.SetLastWriteTimeUtc(file,DateTime.UtcNow);
         Need(SaveFiles.List(moved).First().Name == "SARC0000","a save whose files took a later date is given as the latest one");
-        Console.WriteLine("saveDates: imported, put back from a copy, moved, or brought from an earlier launcher's folder on another disk, each save keeps its date and the latest one stays first");
+        Console.WriteLine("saveDates: imported, put back from a copy, taken from a starting point, moved, or brought from an earlier launcher's folder on another disk, each save keeps its date and the latest one stays first");
     }
     static void Busy(string root) {
         string place = Path.Combine(root,"busy"), other = Path.Combine(place,"other","data"), here = Path.Combine(place,"data"), history = Path.Combine(place,"history");
