@@ -84,7 +84,9 @@ internal sealed partial class Shell {
                 foreach (string key in new[]{ "prepLevel","warmMode","preload","shadersEveryGame","diskUse.shaders","diskUse.saves","screenshots","diskUse.logs","diskUnneeded","recent","days","saveCopy" }) at(key,"storage");
                 foreach (string key in new[]{ "updateChoice","updateChannel","whatsNewShow" }) at(key,"updates");
                 foreach (string key in new[]{ "discordPresence","discordGameTitle","sessionLog","journalWindow","cardDiagnostics","mipTiming" }) at(key,"privacy");
-                need(shell.T("nothingSent").Contains("Discord") && shell.T("discordPresence").Contains("Discord"),code + ": what leaves the PC while Discord is on, said where its switch is");
+                string host = new Uri(ProductNames.Repository).Host, sent = shell.T("nothingSent",host);
+                need(sent.Contains("Discord") && shell.T("discordPresence").Contains("Discord"),code + ": what leaves the PC while Discord is on, said where its switch is");
+                need(sent.Contains(host) && sent.Contains("GitHub"),code + ": the two places the launcher connects to");
                 string kept = Environment.GetEnvironmentVariable("COROQ_LAUNCHER_DIAGNOSTICS");
                 try {
                     Environment.SetEnvironmentVariable("COROQ_LAUNCHER_DIAGNOSTICS","0");

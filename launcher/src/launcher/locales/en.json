@@ -293,7 +293,7 @@
   "seriesX": "Series X",
   "sessionLog": "Session log",
   "sessionLogHint": "Keeps the last two, for crash reports",
-  "nothingSent": "Nothing is sent, except your Discord activity while it is on below. The launcher only goes online to look for updates.",
+  "nothingSent": "Nothing is sent, except your Discord activity while it is on below. The launcher connects only to {0} and GitHub, to update or repair itself.",
   "shaders": "Shaders",
   "shadersEveryGame": "Shaders of every game",
   "deleteShadersOf": "Delete the {0} shaders…",

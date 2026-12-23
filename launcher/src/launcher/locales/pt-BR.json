@@ -293,7 +293,7 @@
   "seriesX": "Series X",
   "sessionLog": "Registro da sessão",
   "sessionLogHint": "Guarda os dois últimos, para os relatórios de falha",
-  "nothingSent": "Nada é enviado, exceto sua atividade no Discord se ela estiver ativada abaixo. O inicializador só acessa a internet para procurar atualizações.",
+  "nothingSent": "Nada é enviado, exceto sua atividade no Discord se ela estiver ativada abaixo. O inicializador só se conecta a {0} e ao GitHub, para se atualizar ou se reparar.",
   "shaders": "Shaders",
   "shadersEveryGame": "Shaders de todos os jogos",
   "deleteShadersOf": "Excluir os shaders do {0}…",

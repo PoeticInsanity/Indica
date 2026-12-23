@@ -76,7 +76,7 @@ internal static class FileRepairChecks {
             finally { Updater.LockedRetries = retries; }
         }
         Console.WriteLine("repairFiles: missing, changed and empty files replaced from the archive of the same version, checked by SHA-256, with or without hashes in the list; nothing else touched; "
-            + "the archive taken from the downloads branch or, when it is not there, from the release's page, never a small one; an update takes the small one again once the files are repaired; a source that is absent, silent or wrong, a full drive, a folder that refuses, a file held open and a cut each end with the installed files as they were or put back");
+            + "the archive taken from the copy of the releases, then from the downloads branch or, when it is not there, from the release's page, never a small one; an update takes the small one again once the files are repaired; a source that is absent, silent or wrong, a full drive, a folder that refuses, a file held open and a cut each end with the installed files as they were or put back");
     }
     static void All(string root) {
         Lists();
@@ -169,6 +169,7 @@ internal static class FileRepairChecks {
             Swaps(root,source,hashed,harm);
         }
         Smalls(root,hashed);
+        Copies(root,hashed);
         var gone = Lay(root,null,true,hashed); Lose(gone);
         var end = gone.Work.Run();
         Need(end.Phase == RepairPhase.Failed && end.Source == RepairSource.Unreachable && end.Reason.Message == "repairUnreachable" && !File.Exists(gone.At(Shader)),"no source: " + end.Phase);
@@ -198,6 +199,36 @@ internal static class FileRepairChecks {
             Files.RemoveTree(p.Store.Root);
             r = update();
             Need(r.Outcome == UpdateFeed.Staged && r.Whole == null && asks() == "latest " + UpdateFeed.SumsName + " " + UpdateManifest.FileList + " " + UpdateFeed.SmallName(newer,version),"an update once the file is repaired: " + asks() + "; " + r.Line);
+        }
+    }
+
+    static void Copies(string root,Published right) {
+        Func<UpdateFeedChecks.Request,Answer> give = null;
+        var other = right.Zip.ToArray(); other[other.Length / 2] ^= 1;
+        using (var copy = new UpdateFeedChecks.Server(asked => give(asked)))
+        using (var forge = new UpdateFeedChecks.Server(asked => UpdateFeedChecks.Serve(asked,new[]{ right }))) {
+            var source = UpdateSource.Parse(forge.Prefix + "InternalEXE/coroq",true);
+            source.Mirror = UpdateSource.Parse(copy.Prefix + "EternalEXE/coroq",true);
+            string page = "/EternalEXE/coroq/releases/download/" + right.Tag + "/" + right.PackageName;
+            Func<UpdateFeedChecks.Server,string> asks = server => { string all = String.Join(" ",server.Seen.Select(s => s.Path.Substring(s.Path.LastIndexOf('/') + 1))); server.Forget(); return all; };
+            Action<string,string,string,bool> repairs = (what,ofCopy,ofForge,said) => {
+                var p = Lay(root,source,true,right); Lose(p);
+                var r = p.Work.Run();
+                string copied = asks(copy), forged = asks(forge);
+                Need(r.Phase == RepairPhase.Done && Same(r.Replaced,Shader) && copied == ofCopy && forged == ofForge && p.Line.Contains(" was left aside") == said,what + ": " + r.Phase + ", the copy asked " + copied + ", the forge " + forged + "; " + p.Line);
+                p.AsShipped(null,what); p.Clean(what);
+            };
+            give = asked => asked.Path == page ? Answer.Bytes(right.Zip) : null;
+            var place = Lay(root,source,true,right); Lose(place);
+            var state = place.Work.Check();
+            Need(state.CanRepair && state.Bytes == right.Zip.Length && asks(copy) == right.PackageName && asks(forge) == UpdateFeed.SumsName,"the size of the archive on the copy: " + state.Source + " " + state.Bytes);
+            repairs("an archive from the copy",right.PackageName,UpdateFeed.SumsName,false);
+            give = asked => Answer.Missing();
+            state = Again(place,source).Check();
+            Need(state.CanRepair && state.Bytes == right.Zip.Length && asks(copy) == right.PackageName && asks(forge) == UpdateFeed.SumsName + " " + right.PackageName,"the size of an archive the copy does not have: " + state.Source + " " + state.Bytes);
+            repairs("an archive the copy does not have",right.PackageName,UpdateFeed.SumsName + " " + right.PackageName,true);
+            give = asked => Answer.Bytes(other);
+            repairs("a copy with another file",right.PackageName,UpdateFeed.SumsName + " " + right.PackageName,true);
         }
     }
 

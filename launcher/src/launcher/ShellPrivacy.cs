@@ -7,7 +7,7 @@ using System.Windows.Controls;
 namespace Coroq {
 internal sealed partial class Shell {
     void PrivacySection(Panel panel) {
-        var said = Words(T("nothingSent"),14,22,P("Muted"),400,true);
+        var said = Words(T("nothingSent",new Uri(ProductNames.Repository).Host),14,22,P("Muted"),400,true);
         said.Margin = new Thickness(16,4,10,18); said.MaxWidth = 720; said.HorizontalAlignment = HorizontalAlignment.Left;
         panel.Children.Add(said);
         if (PresenceConfig.Configured) PresenceRows(RowGroup(panel));

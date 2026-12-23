@@ -47,17 +47,20 @@ In scope: the code in this repository and the packages built from it.
   A package may hold only what changed since the installed version. The launcher then needs the list of the whole new
   version too, under its own SHA-256 in the same `SHA256SUMS.txt`, and every file of that list must have the SHA-256 the
   list gives, whether the package brings it or it is already installed; if not, the launcher takes the whole package.
-  Packages come from that branch or, when they are not there, from the release of the same tag, at addresses built from
-  the tag and the installed version alone. Only the owner's account can push that branch or create `v*` tags. Any way to
-  make the launcher install or keep a file that does not match its SHA-256, to follow a release's asset links or text,
-  or to go back to an older version from the forge is in scope.
+  Packages come from the copy of the releases on GitHub (`github.com/EternalEXE/coroq`), then from that branch or, when
+  they are not there, from the release of the same tag, at addresses built from the tag and the installed version alone.
+  GitHub gives packages and nothing else: the latest version, the SHA-256 and the file list come from the forge. Only the
+  owner's account can push that branch or create `v*` tags. Any way to make the launcher install or keep a file that does
+  not match its SHA-256, to follow a release's asset links or text, or to go back to an older version from the forge is
+  in scope.
 - **The local MCP server** (`coroq-cli mcp`). It talks over standard input and output only and opens no network
   listener or socket. In scope: any way to make it listen on the network, to change settings, saves, mods or files
   without the player's consent dialog, or to read outside the Coroq folder (`%APPDATA%\Coroq`).
 - **Privacy.** Logs and diagnostics reports that leak what the documentation says is masked, such as account names,
   and any network connection made by the launcher other than its update check: HTTPS GET requests to the releases of
-  the Coroq repository on `git.gtahub.st`, without an account, token, cookie or identifier, and none at all when
-  `COROQ_LAUNCHER_UPDATES=0` is set.
+  the Coroq repository on `git.gtahub.st` and, for the packages, to their copy on `github.com`, which sends to
+  `*.githubusercontent.com`. They carry no account, token, cookie or identifier. There is none at all when
+  `COROQ_LAUNCHER_UPDATES=0` is set, and none to GitHub with `COROQ_UPDATE_MIRROR=0`.
 - **File handling.** Writing outside the folders Coroq owns, or loading a DLL from an unexpected place into one of
   Coroq's programs.
 

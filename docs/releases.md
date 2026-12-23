@@ -5,7 +5,7 @@ needs none of this: updates are in the launcher, under **Settings › Updates**.
 
 **On this page:** [Versions and channels](#versions-and-channels) · [Making a release](#making-a-release) ·
 [The downloads branch](#the-downloads-branch) · [How the launcher updates](#how-the-launcher-updates) ·
-[Small updates](#small-updates) · [Repair](#repair)
+[The copy on GitHub](#the-copy-on-github) · [Small updates](#small-updates) · [Repair](#repair)
 
 ## Versions and channels
 
@@ -39,7 +39,8 @@ Each published version is a `vX.Y.Z` tag on `main`, with its notes on the
 7. **Tag and publish.** Tag the release commit on `main` as `vX.Y.Z`, then publish the forge release with its notes.
    Only the owner's account can create `v*` tags.
 8. **Downloads.** Add the files to the `downloads` branch, then link the installer and the portable build from the forge
-   release. Until the files are there, launchers that find the release wait quietly and take it at a later check.
+   release. Until the files are there, launchers that find the release wait quietly and take it at a later check. Those
+   that do not find them on [GitHub](#the-copy-on-github) yet download from the forge: copy them there first.
 
 ## The `downloads` branch
 
@@ -67,23 +68,10 @@ downloads branch
   always `coroq-files.json`. Before it is published, it is put back over A.B.C, and the result must be exactly X.Y.Z.
   One that saves less than a tenth of the download is left out.
 
-The small updates and `coroq-files.json` stay on the branch alone: on the release's page, a player could take a small
-update for a build. The links that always give the latest release are
+On the forge, the small updates and `coroq-files.json` stay on the branch alone: on the release's page, a player could
+take a small update for a build. The links that always give the latest release are
 `https://git.gtahub.st/InternalEXE/coroq/releases/download/latest/CoroqSetup.exe` and
 `https://git.gtahub.st/InternalEXE/coroq/releases/download/latest/Coroq-windows-x64.zip`: every release must have both.
-
-## The copy on GitHub
-
-[github.com/EternalEXE/coroq](https://github.com/EternalEXE/coroq) is a copy of this repository, brought up to date with each publication: `main`,
-the version tags, the release notes and the files of the latest releases. Issues and pull requests are welcome in both
-places. It differs on three points:
-
-- GitHub refuses files over 100 MB in a repository: `nvngx_dlssnr.dll` is attached to the release instead, and the files
-  of the releases are not on a branch.
-- The issue forms are in `.github/`, and the links of the README lead to GitHub.
-- The commits have other identifiers, for these two reasons.
-
-The forge stays the reference: the versions and the SHA-256 the launcher trusts come from it alone.
 
 ## How the launcher updates
 
@@ -106,8 +94,8 @@ at most. What it takes depends on its channel:
 The highest release above the running version wins; a tag that is not exactly `vX.Y.Z` or `vX.Y.Z-word.N` is
 ignored. From its version alone the launcher builds the addresses it reads, over HTTPS and with redirects kept on the
 forge: `raw/branch/downloads/vX.Y.Z/SHA256SUMS.txt`, which must give exactly one SHA-256 for `Coroq-X.Y.Z-update.zip`,
-then the zip itself, beside it or, when the branch does not hold it, at
-`releases/download/vX.Y.Z/Coroq-X.Y.Z-update.zip`. The zip is refused over 4 GiB. It must match that SHA-256, its
+then the zip itself, from [GitHub](#the-copy-on-github) first, then beside that file or, when the branch does not hold
+it, at `releases/download/vX.Y.Z/Coroq-X.Y.Z-update.zip`. The zip is refused over 4 GiB. It must match that SHA-256, its
 entries must be exactly the files its `coroq-files.json` lists, each a safe relative path, and installed programs keep
 their Authenticode publisher. Anything else is refused and nothing is staged. The launcher keeps the file list it built
 from the zip beside the staged files; the version kept for **Go back** is checked against it.
@@ -116,8 +104,42 @@ A download may take as long as it needs, and one that was cut goes on where it s
 same check after 5, 15 and 45 seconds, counts anew each time 1 MiB more has come, and otherwise goes on at the next
 check. It does the same for a download the player asked for while automatic ones are off.
 
-The second address lets the zip be an attachment of the release instead of a file in git. `SHA256SUMS.txt`,
-`coroq-files.json` and `changelog.json` stay on the branch. Launchers up to 1.2.9 read the branch only.
+The address on the release's page lets the zip be an attachment of the release instead of a file in git.
+`SHA256SUMS.txt`, `coroq-files.json` and `changelog.json` stay on the branch. Launchers up to 1.2.9 read the branch only.
+
+## The copy on GitHub
+
+[github.com/EternalEXE/coroq](https://github.com/EternalEXE/coroq) is a copy of this repository, brought up to date with
+each publication: `main`, the version tags, the release notes and the files of the latest releases. Issues and pull
+requests are welcome in both places. It differs on three points:
+
+- GitHub refuses files over 100 MB in a repository: `nvngx_dlssnr.dll` is attached to the release instead, and the files
+  of the releases are not on a branch.
+- The issue forms are in `.github/`, and the links of the README lead to GitHub.
+- The commits have other identifiers, for these two reasons.
+
+GitHub gives large files much faster than the forge. Launchers after 1.4.2 take the zips there first, and only the zips:
+which version is the latest, its SHA-256, its file list and its notes come from the forge alone. The copy can therefore
+not make a launcher install anything else.
+
+- The whole update is at `releases/download/vX.Y.Z/Coroq-X.Y.Z-update.zip`.
+- All the small updates are on one page, away from the ones players open:
+  `releases/download/updates/Coroq-X.Y.Z-from-A.B.C.zip`.
+
+The requests carry no account, cookie or token, and redirects are followed over HTTPS to `github.com` and
+`*.githubusercontent.com` only. The forge goes on in the same check, at the same byte, when GitHub
+
+- answers anything but the file, sends elsewhere, or does not answer within 15 seconds;
+- gives nothing for 30 seconds, or less than 1 MiB in 30 seconds;
+- was cut before it gave 1 MiB. After more than that, GitHub is asked first again.
+
+After two minutes on the forge, then four, then eight and so on, the launcher asks GitHub again, and goes back to it when
+it has a file of the same size. A zip that does not match its SHA-256 once GitHub gave all or part of it is downloaded
+again from the start, in the same check, and in the end from the forge alone. The update is refused only when the
+forge's own file is wrong. The launcher's log says where the zip came from, or why GitHub was left aside.
+
+`COROQ_UPDATE_MIRROR=0` keeps to the forge. Another address there names another copy. When `COROQ_UPDATE_SOURCE` names
+another forge, no copy is asked unless `COROQ_UPDATE_MIRROR` names one.
 
 ## Small updates
 
@@ -129,8 +151,8 @@ when `SHA256SUMS.txt` names both `Coroq-X.Y.Z-from-A.B.C.zip`, A.B.C being the v
    every file of X.Y.Z.
 2. Before it downloads anything else, it reads each installed file that has the same SHA-256 in the installed list and
    in the new one. One that is missing or changed ends the matter: the small update would not bring it.
-3. It takes the small update from the same two addresses and under the same limits. Each entry must be a file of the
-   list and have its SHA-256, and each file of the list that the zip leaves out must be installed with that SHA-256.
+3. It takes the small update from the same places and under the same limits. Each entry must be a file of the list and
+   have its SHA-256, and each file of the list that the zip leaves out must be installed with that SHA-256.
 
 What is staged, the file list and the journal are then the same as from the whole update, and the rest of the update does
 not know which one was used. A small update that was cut goes on where it stopped. When the server is in trouble or

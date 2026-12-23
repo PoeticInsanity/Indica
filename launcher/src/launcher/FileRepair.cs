@@ -130,7 +130,7 @@ internal sealed class FileRepair {
         return state;
     }
     void Weigh() {
-        try { UpdateHttp.FirstOf(Source.Packages(Tag,Package),url => state.Bytes = Math.Max(0,UpdateHttp.Size(url,Source.SameOrigin,Source.Redirect))); }
+        try { state.Bytes = Math.Max(0,UpdateHttp.Size(Source.Packages(Tag,Package))); }
         catch (UpdateHttp.Failure e) {
             state.Source = Answered(e); state.Reason = new Problem(SourceKey(state.Source));
             Log(Package + ": " + state.Source.ToString().ToLowerInvariant());
@@ -263,23 +263,26 @@ internal sealed class FileRepair {
         Directory.CreateDirectory(Downloads);
         string zip = Path.Combine(Downloads,Package);
         if (File.Exists(zip) && Updater.HashFile(zip) != sha) File.Delete(zip);
-        for (bool again = false; !File.Exists(zip); again = true) {
+        for (var trip = new UpdateHttp.Trip(); !File.Exists(zip); ) {
             long left = 0;
             Say(RepairPhase.Fetching,0);
             try {
-                UpdateHttp.FirstOf(Source.Packages(Tag,Package),url => UpdateHttp.Download(url,zip,Most,Source.SameOrigin,Source.Redirect,(got,size) => {
+                UpdateHttp.Download(Source.Packages(Tag,Package,false,!UpdateHttp.Alone(zip)),zip,Most,trip,(got,size) => {
                     double? percent = size > 0 ? Math.Floor(100.0 * got / size) / 100 : (double?)null;
                     state.Bytes = Math.Max(0,size);
                     if (percent != state.Percent) Say(RepairPhase.Fetching,percent);
-                },Stop,bytes => Room(Downloads,left = bytes)));
+                },Stop,bytes => Room(Downloads,left = bytes));
             } catch (IOException e) {
                 if (!Files.DiskFull(e)) throw;
                 File.Delete(zip + ".part");
                 throw NoRoom(Downloads,left);
             }
-            if (Updater.HashFile(zip) == sha) break;
+            bool right = Updater.HashFile(zip) == sha, again = !right && trip.Again(zip);
+            Log(Package + (trip.From == null ? "" : " from " + trip.From) + (right ? " downloaded" : " is not the one of the release") + trip.Said);
+            if (right) break;
+            if (again) continue;
             File.Delete(zip);
-            if (again || !UpdateHttp.Resumed) throw new Problem("repairRefused");
+            throw new Problem("repairRefused");
         }
         return zip;
     }

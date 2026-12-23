@@ -15,13 +15,22 @@ using System.Text.RegularExpressions;
 using System.Threading;
 
 namespace Coroq {
+internal sealed class UpdatePlace {
+    internal Uri Url;
+    internal UpdateSource Of;
+    internal bool Mirror;
+    internal bool Holds(Uri url) { return Mirror ? Of.Serves(url) : Of.SameOrigin(url); }
+}
+
 internal sealed class UpdateSource {
     internal const string Default = ProductNames.Repository;
-    internal const string Variable = "COROQ_UPDATE_SOURCE";
+    internal const string Variable = "COROQ_UPDATE_SOURCE", MirrorVariable = "COROQ_UPDATE_MIRROR";
+    internal const string SmallPage = "updates";
     static readonly Regex Part = new Regex(@"\A[A-Za-z0-9][A-Za-z0-9._-]{0,99}\z");
     internal readonly Uri Root;
     internal readonly string Owner, Repo, Text;
     internal readonly bool Overridden;
+    internal UpdateSource Mirror;
     UpdateSource(Uri root,string owner,string repo,bool overridden) {
         Root = root; Owner = owner; Repo = repo; Overridden = overridden;
         Text = root.GetLeftPart(UriPartial.Authority) + "/" + owner + "/" + repo;
@@ -45,12 +54,16 @@ internal sealed class UpdateSource {
     internal static UpdateSource Current {
         get {
             string asked = Environment.GetEnvironmentVariable(Variable);
-            if (!String.IsNullOrWhiteSpace(asked)) {
-                var mine = Parse(asked,true);
-                return mine == null || (ForTests && !mine.Root.IsLoopback) ? null : mine;
-            }
-            return ForTests ? null : Parse(Default,false);
+            bool own = !String.IsNullOrWhiteSpace(asked);
+            var source = Reached(own ? Parse(asked,true) : Parse(Default,false));
+            if (source != null) source.Mirror = MirrorOf(Environment.GetEnvironmentVariable(MirrorVariable),own);
+            return source;
         }
+    }
+    static UpdateSource Reached(UpdateSource source) { return source == null || (ForTests && !source.Root.IsLoopback) ? null : source; }
+    internal static UpdateSource MirrorOf(string asked,bool own) {
+        if (String.IsNullOrWhiteSpace(asked)) return own ? null : Reached(Parse(ProductNames.Mirror,false));
+        return Reached(Parse(asked,true));
     }
 
     internal Uri Releases(bool latest) {
@@ -68,10 +81,17 @@ internal sealed class UpdateSource {
         if (Release.Number(tag) == null || !Part.IsMatch(file)) throw new ArgumentException("Unexpected download name");
         return new Uri(Root,Owner + "/" + Repo + "/raw/branch/" + Branch + "/" + tag + "/" + file);
     }
-    internal Uri[] Packages(string tag,string file) {
-        return new[]{ Download(tag,file), new Uri(Root,Owner + "/" + Repo + "/releases/download/" + tag + "/" + file) };
+    Uri Attached(string page,string file) { return new Uri(Root,Owner + "/" + Repo + "/releases/download/" + page + "/" + file); }
+    internal UpdatePlace[] Packages(string tag,string file,bool small = false,bool mirror = true) {
+        var places = new List<UpdatePlace> { new UpdatePlace { Of = this, Url = Download(tag,file) }, new UpdatePlace { Of = this, Url = Attached(tag,file) } };
+        if (mirror && Mirror != null) places.Insert(0,new UpdatePlace { Of = Mirror, Url = Mirror.Attached(small ? SmallPage : tag,file), Mirror = true });
+        return places.ToArray();
     }
     internal bool Redirect(Uri url) { return SameOrigin(url); }
+    internal bool Serves(Uri url) {
+        return SameOrigin(url) || (Root.Host == "github.com" && url != null && url.IsAbsoluteUri && url.Scheme == Uri.UriSchemeHttps && url.IsDefaultPort &&
+            url.UserInfo.Length == 0 && url.Fragment.Length == 0 && url.Host.EndsWith(".githubusercontent.com",StringComparison.OrdinalIgnoreCase));
+    }
 }
 
 internal static class UpdateHttp {
@@ -88,7 +108,22 @@ internal static class UpdateHttp {
         internal int Status;
         internal DateTime Since, Until;
     }
-    static volatile Pause pause;
+    static readonly List<Pause> pauses = new List<Pause>();
+    internal sealed class Trip {
+        internal bool Resumed;
+        internal string From, Aside, Failed;
+        internal TimeSpan Wait = BackAfter;
+        string other;
+        bool again;
+        internal string Said { get { string aside = Aside ?? other ?? Failed; return aside == null ? "" : "; " + aside + " was left aside"; } }
+        internal bool Again(string file) {
+            if (From != null && (again || !Resumed)) { File.WriteAllBytes(file + AloneMark,new byte[0]); other = From + " (another file)"; }
+            else if (Resumed && !again) again = true;
+            else return false;
+            File.Delete(file);
+            return true;
+        }
+    }
     internal sealed class Reply {
         internal int Status;
         internal byte[] Body;
@@ -97,9 +132,10 @@ internal static class UpdateHttp {
 
     static HttpWebRequest Open(Uri url,int timeout,int stall) {
         if (url.Scheme != Uri.UriSchemeHttps && !(url.Scheme == Uri.UriSchemeHttp && url.IsLoopback)) throw new Failure("place",0,url.Scheme);
-        var asked = pause;
         var now = DateTime.UtcNow;
-        if (asked != null && asked.Place == url.Authority && asked.Since <= now && now < asked.Until) throw Refusal(asked.Status,asked.Until);
+        Pause asked;
+        lock (pauses) asked = pauses.FirstOrDefault(p => p.Place == url.Authority && p.Since <= now && now < p.Until);
+        if (asked != null) throw Refusal(asked.Status,asked.Until);
         var request = WebRequest.Create(url) as HttpWebRequest;
         if (request == null) throw new Failure("network",0,"not an HTTP request");
         request.Method = "GET";
@@ -123,7 +159,11 @@ internal static class UpdateHttp {
         var now = DateTime.UtcNow;
         var asked = code == 429 || code >= 500 ? PauseOf(response.Headers[HttpResponseHeader.RetryAfter],response.Headers[HttpResponseHeader.Date]) : TimeSpan.Zero;
         if (asked <= TimeSpan.Zero) return Refusal(code,default(DateTime));
-        pause = new Pause { Place = response.ResponseUri.Authority, Status = code, Since = now, Until = now + asked };
+        string place = response.ResponseUri.Authority;
+        lock (pauses) {
+            pauses.RemoveAll(p => p.Place == place || p.Until <= now);
+            pauses.Add(new Pause { Place = place, Status = code, Since = now, Until = now + asked });
+        }
         return Refusal(code,now + asked);
     }
     static bool Dated(string text,out DateTime at) {
@@ -210,16 +250,17 @@ internal static class UpdateHttp {
         return true;
     }
 
-    internal static void FirstOf(Uri[] places,Action<Uri> ask) {
+    static bool Absent(Failure e) { return e.Kind == "status" && e.Status == 404; }
+
+    internal static long Size(UpdatePlace[] places) {
         for (int k = 0; ; k++) {
-            try { ask(places[k]); return; }
-            catch (Failure e) { if (e.Kind != "status" || e.Status != 404 || k + 1 == places.Length) throw; }
+            try { return Size(places[k]); }
+            catch (Failure e) { if (k + 1 == places.Length || !(places[k].Mirror || Absent(e))) throw; }
         }
     }
-
-    internal static long Size(Uri url,Func<Uri,bool> allowed,Func<Uri,bool> redirect) {
+    static long Size(UpdatePlace place) {
         HttpWebRequest sent = null;
-        using (var response = Follow(url,allowed,redirect,15000,15000,request => { sent = request; request.AddRange(0); })) {
+        using (var response = Follow(place.Url,place.Holds,place.Holds,15000,15000,request => { sent = request; request.AddRange(0); })) {
             int code = (int)response.StatusCode;
             long start, total = response.ContentLength;
             if (code == 206) Range(response.Headers[HttpResponseHeader.ContentRange],out start,out total);
@@ -232,6 +273,7 @@ internal static class UpdateHttp {
 
     internal const long Step = 1 << 20;
     internal static TimeSpan[] Rests = { TimeSpan.FromSeconds(5),TimeSpan.FromSeconds(15),TimeSpan.FromSeconds(45) };
+    internal static TimeSpan BackAfter = TimeSpan.FromMinutes(2), SlowAfter = TimeSpan.FromSeconds(30);
     internal static bool Passing(Failure e) {
         return e.Kind == "network" || e.Kind == "timeout" || e.Kind == "short" || (e.Kind == "status" && e.Status >= 500);
     }
@@ -241,16 +283,42 @@ internal static class UpdateHttp {
             if (stop != null && stop()) throw new Failure("stopped",0,"stopped");
     }
 
-    internal static bool Resumed;
-    internal static void Download(Uri url,string file,long most,Func<Uri,bool> allowed,Func<Uri,bool> redirect,Action<long,long> progress,Func<bool> stop,Action<long> room = null) {
+    const string AloneMark = ".alone";
+    internal static bool Alone(string file) { return File.Exists(file + AloneMark); }
+    static void FirstOf(UpdatePlace[] places,string part,Trip trip,Action<UpdatePlace> ask) {
+        string failed = null;
+        for (int k = 0; ; k++) {
+            var place = places[k];
+            if (place.Mirror && trip.Aside != null) continue;
+            long had = Held(part);
+            try { ask(place); trip.Aside = failed ?? trip.Aside; trip.Failed = null; return; }
+            catch (Failure e) {
+                long got = Held(part) - had;
+                if (place.Mirror) {
+                    if (e.Kind == "stopped" || (Passing(e) && got >= Step)) throw;
+                    failed = place.Url.Host + " (" + (e.Kind == "status" ? "" : e.Kind + ", ") + e.Message + ")";
+                    continue;
+                }
+                trip.Failed = failed;
+                if (got > 0) trip.Aside = failed ?? trip.Aside;
+                if (k + 1 == places.Length || !Absent(e)) throw;
+            }
+        }
+    }
+    internal static void Download(UpdatePlace[] places,string file,long most,Trip trip,Action<long,long> progress,Func<bool> stop,Action<long> room = null) {
         string part = file + ".part";
         Files.NoLinks(part);
         if (Held(part) >= most) File.Delete(part);
         long begun = Held(part), step = begun;
+        trip.From = trip.Aside = trip.Failed = null;
+        var mirror = places.FirstOrDefault(p => p.Mirror);
+        Func<long,bool> back = size => { try { return Size(mirror) == size; } catch (Failure) { return false; } };
         for (int missed = 0; ; missed++) {
-            try { Bring(url,file,part,most,allowed,redirect,progress,stop,room); return; }
+            trip.Resumed = false;
+            try { FirstOf(places,part,trip,place => Bring(place,file,part,most,trip,progress,stop,room,mirror == null || place.Mirror ? null : back)); return; }
             catch (Failure e) {
                 long have = Held(part);
+                if (e.Kind == "back") { trip.Aside = trip.Failed = null; step = have; missed = -1; continue; }
                 if (have <= begun || !Passing(e) || UpdateFeed.CauseOf(e) == UpdateFeed.Crowded) throw;
                 if (have - step >= Step) { step = have; missed = 0; }
                 if (missed >= Rests.Length) throw;
@@ -258,21 +326,21 @@ internal static class UpdateHttp {
             Rest(Rests[missed],stop);
         }
     }
-    static void Bring(Uri url,string file,string part,long most,Func<Uri,bool> allowed,Func<Uri,bool> redirect,Action<long,long> progress,Func<bool> stop,Action<long> room) {
+    static void Bring(UpdatePlace place,string file,string part,long most,Trip trip,Action<long,long> progress,Func<bool> stop,Action<long> room,Func<long,bool> back) {
         long have = Held(part);
-        Resumed = false;
         for (int attempt = 0; ; attempt++) {
             long from = have, total;
-            using (var response = Follow(url,allowed,redirect,30000,60000,request => { if (from > 0) request.AddRange(from); })) {
+            using (var response = Follow(place.Url,place.Holds,place.Holds,place.Mirror ? 15000 : 30000,place.Mirror ? 30000 : 60000,request => { if (from > 0) request.AddRange(from); })) {
                 int code = (int)response.StatusCode;
-                if (code == 416 && from > 0 && attempt == 0) { File.Delete(part); have = 0; continue; }
+                if (code == 416 && from > 0 && attempt == 0 && !place.Mirror) { File.Delete(part); have = 0; continue; }
                 bool partial = code == 206 && from > 0;
                 if (code != 200 && !partial) throw Refusal(response);
+                if (place.Mirror && from > 0 && !partial) throw new Failure("network",code,"range");
                 if (partial) {
                     long start;
                     if (!Range(response.Headers[HttpResponseHeader.ContentRange],out start,out total) || start != from || (total >= 0 && total <= from))
                         throw new Failure("network",code,"range");
-                    Resumed = true;
+                    trip.Resumed = true;
                 } else {
                     from = 0;
                     total = response.ContentLength;
@@ -283,13 +351,23 @@ internal static class UpdateHttp {
                 using (var input = response.GetResponseStream())
                 using (var output = new FileStream(part,partial ? FileMode.Append : FileMode.Create,FileAccess.Write,FileShare.None)) {
                     var buffer = new byte[65536];
-                    long written = 0;
+                    long written = 0, seen = 0;
+                    var since = Stopwatch.StartNew();
                     for (int n; (n = Chunk(input,buffer)) > 0; ) {
                         if (stop != null && stop()) throw new Failure("stopped",code,"stopped");
                         if (from + written + n > most) throw new Failure("size",code,"over " + most.ToString(CultureInfo.InvariantCulture) + " bytes");
                         output.Write(buffer,0,n);
+                        if (place.Mirror) trip.From = place.Url.Host;
                         written += n;
                         if (progress != null) progress(from + written,total);
+                        if (total - from - written < Step || since.Elapsed < (place.Mirror ? SlowAfter : trip.Wait)) continue;
+                        if (place.Mirror && written - seen < Step) throw new Failure("slow",code,((written - seen) >> 10).ToString(CultureInfo.InvariantCulture) + " KB in " + since.Elapsed.TotalSeconds.ToString("0",CultureInfo.InvariantCulture) + " s");
+                        if (back != null) {
+                            trip.Wait += trip.Wait;
+                            if (back(total)) throw new Failure("back",code,"back");
+                        }
+                        seen = written;
+                        since.Restart();
                     }
                 }
                 have = Held(part);
@@ -607,22 +685,24 @@ internal static class UpdateFeed {
         string version = release.Version, tag = "v" + version, zip = package.Zip, downloads = Path.GetDirectoryName(zip), found;
         long begun = Begun(zip);
         bool fetched = false;
+        var trip = new UpdateHttp.Trip();
         if (File.Exists(zip) && (new FileInfo(zip).Length > o.Most || Updater.HashFile(zip) != package.Sha)) File.Delete(zip);
         try {
             string lacking = package.Small ? Lacking(o,package) : null;
             if (lacking != null) return Full(result,lacking + " is not the one of Coroq " + o.Current);
-            for (int turn = 0; !File.Exists(zip); turn++) {
-                if (turn == 2) {
+            for (int gone = 0; !File.Exists(zip); ) {
+                if (gone == 2) {
                     if (!package.Small) Refuse(o,tag,package.Sha,Held);
                     throw new FileNotFoundException(package.Name + " was taken away twice once downloaded");
                 }
                 long left = 0;
                 fetched = true;
                 try {
-                    UpdateHttp.FirstOf(o.Source.Packages(tag,package.Name),url => UpdateHttp.Download(url,zip,o.Most,o.Source.SameOrigin,o.Source.Redirect,
-                        o.Progress == null ? (Action<long,long>)null : (got,size) => o.Progress(version,got,size),o.Stop,bytes => { left = bytes; Updater.Room(downloads,bytes); }));
-                    if (UpdateHttp.Resumed && turn == 0 && Updater.HashFile(zip) != package.Sha) File.Delete(zip);
+                    UpdateHttp.Download(o.Source.Packages(tag,package.Name,package.Small,!UpdateHttp.Alone(zip)),zip,o.Most,trip,
+                        o.Progress == null ? (Action<long,long>)null : (got,size) => o.Progress(version,got,size),o.Stop,bytes => { left = bytes; Updater.Room(downloads,bytes); });
+                    if ((trip.Resumed || trip.From != null) && File.Exists(zip) && Updater.HashFile(zip) != package.Sha && trip.Again(zip)) continue;
                     if (o.Downloaded != null) o.Downloaded(zip);
+                    gone++;
                 } catch (IOException e) {
                     if (!Files.DiskFull(e)) throw;
                     Drop(zip + ".part");
@@ -633,14 +713,14 @@ internal static class UpdateFeed {
         } catch (UpdateHttp.Failure e) {
             result.Have = Begun(zip);
             if (e.Kind == "stopped") return Done(result,Stopped,version,"the download of Coroq " + version + " was stopped at " + (result.Have >> 20).ToString(CultureInfo.InvariantCulture) + " MB; the next one resumes it");
-            if (package.Small && !Later(zip,e,result.Have > begun)) return Full(result,"not downloaded, " + Why(e));
+            if (package.Small && !Later(zip,e,result.Have > begun)) return Full(result,"not downloaded, " + Why(e) + trip.Said);
             if (e.Kind == "size" || e.Kind == "place" || e.Kind == "redirect") {
                 Drop(zip + ".part");
                 return Done(result,Refused,version,"the package of Coroq " + version + " was refused (" + Why(e) + ")",new Problem("updatePackage"));
             }
             if (e.Kind == "status" && e.Status == 404)
-                return Done(result,Absent,version,"Coroq " + version + " is released without " + tag + "/" + package.Name + " on the " + UpdateSource.Branch + " branch or on its page");
-            return Failed(result,e,version,"the package of Coroq " + version + " is not downloaded yet (" + Why(e) + "); the next check resumes it");
+                return Done(result,Absent,version,"Coroq " + version + " is released without " + tag + "/" + package.Name + " on the " + UpdateSource.Branch + " branch or on its page" + trip.Said);
+            return Failed(result,e,version,"the package of Coroq " + version + " is not downloaded yet (" + Why(e) + "); the next check resumes it" + trip.Said);
         } catch (Exception e) {
             if (fetched) CountHeld(o,tag,package,e);
             throw;
@@ -649,7 +729,7 @@ internal static class UpdateFeed {
             File.Delete(zip); Drop(zip + HeldMark);
             Refuse(o,tag,package.Sha,"updateUntrusted");
             if (package.Small) return Full(result,"it does not match its SHA-256 in " + SumsName);
-            return Done(result,Refused,version,"the package of Coroq " + version + " does not match its SHA-256 in " + SumsName,new Problem("updateUntrusted"));
+            return Done(result,Refused,version,"the package of Coroq " + version + " does not match its SHA-256 in " + SumsName + trip.Said,new Problem("updateUntrusted"));
         }
         UpdateRecord record;
         try { record = Stage(o,release,package); }
@@ -668,7 +748,7 @@ internal static class UpdateFeed {
         }
         try { Files.RemoveTree(downloads); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
         result.Fresh = true;
-        return Done(result,Staged,version,"Coroq " + version + " downloaded and checked (" + package.Name + "): " + (record.removed.Count + Directory.GetFiles(record.staged,"*",SearchOption.AllDirectories).Length - 1).ToString(CultureInfo.InvariantCulture) + " file(s) to change at the restart");
+        return Done(result,Staged,version,"Coroq " + version + " downloaded and checked (" + package.Name + (trip.From == null ? "" : ", " + trip.From) + "): " + (record.removed.Count + Directory.GetFiles(record.staged,"*",SearchOption.AllDirectories).Length - 1).ToString(CultureInfo.InvariantCulture) + " file(s) to change at the restart" + trip.Said);
     }
 
     static void Notes(Options o,FeedResult result,string tag,string version) {

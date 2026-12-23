@@ -27,7 +27,7 @@ internal static class UpdateFeedChecks {
         internal byte[] Body;
         internal string Type = "application/json", Location, ETag, RetryAfter;
         internal bool Ranges, Chunked;
-        internal int Cut = -1;
+        internal int Cut = -1, Pace;
         internal static Answer Missing() {
             return new Answer { Status = 404, Body = Encoding.UTF8.GetBytes("{\"message\":\"The target couldn't be found.\",\"url\":\"\",\"errors\":[]}") };
         }
@@ -97,7 +97,11 @@ internal static class UpdateFeedChecks {
                 response.Abort();
                 return;
             }
-            if (status != 304 && body.Length > 0) response.OutputStream.Write(body,0,body.Length);
+            int piece = answer.Pace > 0 ? 65536 : Math.Max(1,body.Length);
+            for (int at = 0; status != 304 && at < body.Length; at += piece) {
+                response.OutputStream.Write(body,at,Math.Min(piece,body.Length - at));
+                if (answer.Pace > 0) { response.OutputStream.Flush(); Thread.Sleep(answer.Pace); }
+            }
             response.Close();
         }
         public void Dispose() { try { listener.Close(); } catch (ObjectDisposedException) {} }
@@ -110,7 +114,7 @@ internal static class UpdateFeedChecks {
         readonly TimeSpan[] rests = UpdateHttp.Rests;
         internal Saved() {
             UpdateHttp.Rests = new TimeSpan[0];
-            foreach (string n in new[]{ UpdateSource.Variable,UpdateFeed.Switch,UpdateFeed.SmallSwitch,"COROQ_UPDATE_ISOLATION",KeptVersion.Switch })
+            foreach (string n in new[]{ UpdateSource.Variable,UpdateSource.MirrorVariable,UpdateFeed.Switch,UpdateFeed.SmallSwitch,"COROQ_UPDATE_ISOLATION",KeptVersion.Switch })
                 variables[n] = Environment.GetEnvironmentVariable(n);
         }
         public void Dispose() {
@@ -205,6 +209,9 @@ internal static class UpdateFeedChecks {
             files[ProductNames.Setup] = Encoding.UTF8.GetBytes("setup " + version);
         }
         return Listed(files,newer);
+    }
+    internal static Dictionary<string,byte[]> Launchers(string version) {
+        return new Dictionary<string,byte[]>(StringComparer.Ordinal) { {"Coroq.exe",Encoding.UTF8.GetBytes("main " + version)}, {"coroq-desktop.exe",Encoding.UTF8.GetBytes("desktop " + version)} };
     }
     internal static Dictionary<string,byte[]> Listed(Dictionary<string,byte[]> files,bool hashes) {
         var names = files.Keys.Where(k => k != UpdateManifest.FileList).OrderBy(k => k,StringComparer.Ordinal).ToList();
@@ -403,7 +410,7 @@ internal static class UpdateFeedChecks {
                 var record = f.Store.Load();
                 Need(r.Outcome == UpdateFeed.Staged && r.Fresh && r.Version == newer && record != null && record.state == "staged" && f.Store.Ready(good.Tag) != null,
                     "a newer release downloaded, checked against " + UpdateFeed.SumsName + " and staged: " + Said(r));
-                Need(UpdateHttp.Resumed && server.Seen.Any(s => s.Range == "bytes=" + (good.Zip.Length / 2).ToString(CultureInfo.InvariantCulture) + "-"),
+                Need(server.Seen.Any(s => s.Range == "bytes=" + (good.Zip.Length / 2).ToString(CultureInfo.InvariantCulture) + "-"),
                     "the half-downloaded package resumed with a range request");
                 Need(server.Seen.Any(s => s.Path == media),"a redirect on the forge itself followed");
                 var paths = server.Seen.Select(s => s.Path).Distinct().OrderBy(x => x,StringComparer.Ordinal).ToList();
@@ -470,6 +477,7 @@ internal static class UpdateFeedChecks {
             Slow(root);
             Choices(root);
             UpdateSmallChecks.Run(Path.Combine(root,"small"));
+            UpdateMirrorChecks.Run(Path.Combine(root,"copy"));
         }
         Console.WriteLine("updateFeed: a refused package downloaded again only from Check now or once the release changes, no download without room for it, a spoiled " +
             "half-download started over in the same check, the version the player went back from left alone until Check now or a later release, " +
@@ -570,9 +578,10 @@ internal static class UpdateFeedChecks {
         int asked = 0;
         Func<int,Answer> turn = null, cut = bytes => { var a = Answer.Bytes(body); a.Cut = bytes; return a; }, refused = status => new Answer { Status = status, Body = new byte[0] };
         using (var server = new Server(a => turn(asked++))) {
+            var places = new[]{ new UpdatePlace { Of = UpdateSource.Parse(server.Prefix + "InternalEXE/coroq",true), Url = new Uri(server.Prefix + "slow.zip") } };
             Func<Func<bool>,string> take = stop => {
                 asked = 0; server.Forget();
-                try { UpdateHttp.Download(new Uri(server.Prefix + "slow.zip"),file,UpdateFeed.MostPackage,server.Holds,server.Holds,null,stop); return "all"; }
+                try { UpdateHttp.Download(places,file,UpdateFeed.MostPackage,new UpdateHttp.Trip(),null,stop); return "all"; }
                 catch (UpdateHttp.Failure e) { return e.Kind == "network" || e.Kind == "short" ? "cut" : e.Kind == "status" ? e.Message : e.Kind; }
             };
             Action<string,int,string> need = (what,requests,end) => {
@@ -758,7 +767,7 @@ internal static class UpdateFeedChecks {
         Need(d.Download("v9.9.9",UpdateFeed.PackageName("9.9.9")).AbsoluteUri == "https://git.gtahub.st/InternalEXE/coroq/raw/branch/downloads/v9.9.9/Coroq-9.9.9-update.zip" &&
             d.Download("v9.9.9-test.2",UpdateFeed.SumsName).AbsoluteUri == "https://git.gtahub.st/InternalEXE/coroq/raw/branch/downloads/v9.9.9-test.2/SHA256SUMS.txt",
             "the downloads: built from the tag on the downloads branch");
-        Need(d.Packages("v9.9.9",UpdateFeed.PackageName("9.9.9")).Select(x => x.AbsoluteUri).SequenceEqual(new[]{ "https://git.gtahub.st/InternalEXE/coroq/raw/branch/downloads/v9.9.9/Coroq-9.9.9-update.zip",
+        Need(d.Packages("v9.9.9",UpdateFeed.PackageName("9.9.9")).Select(x => x.Url.AbsoluteUri).SequenceEqual(new[]{ "https://git.gtahub.st/InternalEXE/coroq/raw/branch/downloads/v9.9.9/Coroq-9.9.9-update.zip",
             "https://git.gtahub.st/InternalEXE/coroq/releases/download/v9.9.9/Coroq-9.9.9-update.zip" }),"the archive: the downloads branch, then the release of the same tag");
         foreach (var odd in new[]{ new[]{"9.9.9","SHA256SUMS.txt"}, new[]{"v9.9.9/../x","SHA256SUMS.txt"}, new[]{"v9.9.9","../SHA256SUMS.txt"}, new[]{"v9.9.9","a/b.zip"} }) {
             bool refused;
