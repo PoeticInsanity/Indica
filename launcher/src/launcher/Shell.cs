@@ -182,8 +182,20 @@ internal sealed partial class Shell : Window {
             var shared = GraphicsSettings.LanguageIn(home);
             if (shared != null && shared != prefs.language) { prefs.language = shared; locale = new Locale(prefs.language); Persist(); }
             else if (shared == null) GraphicsSettings.Ensure(home,prefs.language,Tuned);
+            string picked = LanguagePickedInGame();
+            if (picked != null && picked != prefs.language) AdoptLanguage(picked);
         } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
         sharedSeen = Snapshot(GraphicsSettings.PathIn(SettingsHome)); keySeen = Snapshot(OverlayKey.PathIn(SettingsHome));
+    }
+    string LanguagePickedInGame() {
+        string last = GraphicsSettings.Load(home).UpdatedAt ?? "", picked = null;
+        foreach (string where in AllSettingsHomes().Where(h => h != home)) {
+            GraphicsSettings g;
+            try { g = GraphicsSettings.Load(where); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; continue; }
+            if (!g.HasLanguage || g.UpdatedBy != "overlay" || String.CompareOrdinal(g.UpdatedAt ?? "",last) < 0) continue;
+            last = g.UpdatedAt; picked = g.Language;
+        }
+        return picked;
     }
     static string Snapshot(string path) {
         try {

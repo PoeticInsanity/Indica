@@ -139,7 +139,7 @@ internal sealed partial class GraphicsSettings {
     internal string RayTracingMode;
     internal int? RenderScale;
     internal string Language = "en";
-    internal string UpdatedBy;
+    internal string UpdatedBy, UpdatedAt;
     internal string ConsoleRequest;
     internal readonly Dictionary<string,string> Passes = PassFields.ToDictionary(f => f,f => "console");
     Dictionary<string,string> passesSeen = PassFields.ToDictionary(f => f,f => "console");
@@ -551,6 +551,7 @@ internal sealed partial class GraphicsSettings {
         HasLanguage = fields.TryGetValue("language",out value) && value is string;
         if (HasLanguage) Language = Locale.Clean((string)value);
         UpdatedBy = fields.TryGetValue("updated_by",out value) ? value as string : null;
+        UpdatedAt = fields.TryGetValue("updated_at",out value) ? value as string : null;
         seen = Typed();
         passesSeen = new Dictionary<string,string>(Passes);
         titleSeen = new Dictionary<string,object>(TitleSettings);
