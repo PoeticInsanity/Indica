@@ -56,13 +56,15 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   and by family of passes, with the draws, dispatches and waiting barriers of each, the title's copies, clears and
   resolves and the layer's clamps of indirect records apart, and the time between two lists. A third way,
   `COROQ_GPU_PROFILE=barriers`, marks only the barriers: how long the card stands between two passes, by what the
-  barrier there waits for, and how long the work between two barriers is. With it, or with `COROQ_CARD_TIMES=1`, the
-  log says how long the graphics and the compute queues ran at once, and gives the card's frequencies, power and
-  temperature, which `COROQ_CARD_MHZ=1` gives alone. The programs the game makes for each material of what its rays hit
-  count as one family. The ray tracing structures are told apart by level, with how many the card builds and updates per
-  frame, their triangles and instances, and how often programs read each top level. The time a queue stands with work sent
-  and not begun is told by what it waits for: the copy queue, the other queue or a fetch. The textures that are written and
-  never read are listed. Nothing of it runs without these switches.
+  barrier there waits for, and how long the work between two barriers is. `COROQ_GPU_PROFILE=pixel` tells the draws'
+  time by pixel program: it times the long runs of draws one by one and one in sixteen of the short ones, so that it
+  slows the card little (`COROQ_GPU_PROFILE_US`: from how many microseconds a run is long, 10 by default). With one of
+  these, or with `COROQ_CARD_TIMES=1`, the log says how long the graphics and the compute queues ran at once, and gives
+  the card's frequencies, power and temperature, which `COROQ_CARD_MHZ=1` gives alone. The programs the game makes for
+  each material of what its rays hit count as one family. The ray tracing structures are told apart by level, with how
+  many the card builds and updates per frame, their triangles and instances, and how often programs read each top level.
+  The time a queue stands with work sent and not begun is told by what it waits for: the copy queue, the other queue or
+  a fetch. The textures that are written and never read are listed. Nothing of it runs without these switches.
 
 ## [1.4.0] - 2026-12-23
 
