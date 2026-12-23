@@ -3,6 +3,7 @@
 
 use std::cell::Cell;
 use std::cmp::Reverse;
+use std::sync::OnceLock;
 use std::time::Instant;
 
 use super::{Kind, RecordZone, SubmitZone};
@@ -25,9 +26,11 @@ const RECORD_BATCH: u32 = 64;
 
 const KINDS: usize = Kind::NAMES.len();
 
-const LEAST_SAID_NS: u64 = 200_000;
+const LEAST_SAID_MS: f64 = 0.2;
 
-static STAGES: Switch = Switch::new("COROQ_SUBMIT_STAGES", |value| value == "1");
+static LINES: Switch = Switch::new("COROQ_SUBMIT_STAGES", |value| value == "1");
+
+static NONE: Switch = Switch::new("COROQ_SUBMIT_STAGES", |value| value == "0");
 
 static SUMS: Sums = Sums::new();
 
@@ -42,9 +45,19 @@ pub(super) struct OpenZones {
 }
 
 #[inline]
+fn on() -> bool {
+    !NONE.is_on()
+}
+
+#[inline]
+fn ticks() -> u64 {
+    unsafe { core::arch::x86_64::_rdtsc() }
+}
+
+#[inline]
 pub(super) fn to(stage: SubmitZone) {
-    if STAGES.is_on() {
-        THREAD.with(|times| times.to(&SUMS, slot(stage), Instant::now()));
+    if on() {
+        THREAD.with(|times| times.to(&SUMS, slot(stage), ticks()));
     }
 }
 
@@ -59,49 +72,39 @@ pub(super) fn enter_submission() -> Option<OpenZones> {
 }
 
 pub(super) fn leave(set_aside: OpenZones) {
-    THREAD.with(|times| times.leave(&SUMS, set_aside, Instant::now()));
+    THREAD.with(|times| times.leave(&SUMS, set_aside, ticks()));
 }
 
 #[inline]
-pub(super) fn record_start() -> Option<Instant> {
-    if !STAGES.is_on() {
+pub(super) fn record_start() -> Option<u64> {
+    if !LINES.is_on() {
         return None;
     }
-    let now = Instant::now();
+    let now = ticks();
     THREAD.with(|times| times.charge(&SUMS, now));
     Some(now)
 }
 
 #[inline]
-pub(super) fn record_end(zone: RecordZone, started: Instant) {
-    let now = Instant::now();
+pub(super) fn record_end(zone: RecordZone, started: u64) {
+    let now = ticks();
     THREAD.with(|times| times.record(&SUMS, zone as usize, started, now));
 }
 
 #[inline]
-pub(super) fn inner_start() -> Option<Instant> {
-    let inside = STAGES.is_on() && THREAD.with(|times| times.open.get().place.is_some());
-    inside.then(Instant::now)
+pub(super) fn inner_start() -> Option<u64> {
+    let inside = on() && THREAD.with(|times| times.open.get().place.is_some());
+    inside.then(ticks)
 }
 
-pub(super) fn inner_end(kind: Kind, started: Instant) {
-    SUMS.inner_ns
-        .add(kind as usize, started.elapsed().as_nanos() as u64);
+pub(super) fn inner_end(kind: Kind, started: u64) {
+    SUMS.inner
+        .add(kind as usize, ticks().saturating_sub(started));
 }
 
 #[inline]
 pub fn stage_totals() -> Option<StageTotals> {
-    STAGES.is_on().then(|| SUMS.totals(running()))
-}
-
-fn running() -> Running {
-    let cycles = thread_cycles();
-    let clock = unsafe { core::arch::x86_64::_rdtsc() };
-    Running {
-        at: Instant::now(),
-        clock,
-        cycles,
-    }
+    on().then(|| SUMS.totals(Running::now()))
 }
 
 #[cfg(windows)]
@@ -126,20 +129,23 @@ fn thread_cycles() -> u64 {
 }
 
 pub fn log_stage_times(frames: f64) {
-    if !STAGES.is_on() {
+    static FIRST: OnceLock<Running> = OnceLock::new();
+    if !LINES.is_on() {
         return;
     }
-    if let Some(line) = SUMS.line(PerFrame(frames)) {
+    let now = Running::now();
+    let ms_a_tick = now.ms_a_tick(FIRST.get_or_init(|| now));
+    if let Some(line) = SUMS.line(PerFrame(frames), ms_a_tick) {
         tracing::info!(target: TARGET, "{line}");
     }
 }
 
 #[inline]
 fn enter(place: Slot, stage: Option<Slot>) -> Option<OpenZones> {
-    if !STAGES.is_on() {
+    if !on() {
         return None;
     }
-    Some(THREAD.with(|times| times.enter(&SUMS, place, stage, Instant::now())))
+    Some(THREAD.with(|times| times.enter(&SUMS, place, stage, ticks())))
 }
 
 #[inline]
@@ -150,27 +156,41 @@ fn slot(zone: SubmitZone) -> Slot {
 #[derive(Clone, Copy, Debug)]
 struct Running {
     at: Instant,
-    clock: u64,
+    ticks: u64,
     cycles: u64,
 }
 
 impl Running {
+    fn now() -> Running {
+        let cycles = thread_cycles();
+        Running {
+            at: Instant::now(),
+            ticks: ticks(),
+            cycles,
+        }
+    }
+
+    fn ms_a_tick(&self, before: &Running) -> f64 {
+        let ticks = self.ticks.saturating_sub(before.ticks).max(1) as f64;
+        self.at.saturating_duration_since(before.at).as_secs_f64() * 1e3 / ticks
+    }
+
     fn since(&self, before: &Running) -> f64 {
-        let clock = self.clock.saturating_sub(before.clock).max(1) as f64;
-        let share = self.cycles.saturating_sub(before.cycles) as f64 / clock;
-        share.min(1.0) * self.at.saturating_duration_since(before.at).as_secs_f64() * 1e3
+        let ran = self.cycles.saturating_sub(before.cycles);
+        ran.min(self.ticks.saturating_sub(before.ticks)) as f64 * self.ms_a_tick(before)
     }
 }
 
 #[derive(Clone, Copy, Debug)]
 pub struct StageTotals {
-    spent_ns: [u64; SLOTS],
-    inner_ns: [u64; KINDS],
+    spent: [u64; SLOTS],
+    inner: [u64; KINDS],
     running: Running,
 }
 
 impl StageTotals {
     pub fn since(&self, before: &StageTotals) -> String {
+        let ms_a_tick = self.running.ms_a_tick(&before.running);
         let listed = |names: &[&str], now: &[u64], then: &[u64]| {
             let mut spent: Vec<(u64, &str)> = now
                 .iter()
@@ -182,12 +202,12 @@ impl StageTotals {
                         names.get(i).copied().unwrap_or("submission"),
                     )
                 })
-                .filter(|&(ns, _)| ns >= LEAST_SAID_NS)
+                .filter(|&(ticks, _)| ticks as f64 * ms_a_tick >= LEAST_SAID_MS)
                 .collect();
-            spent.sort_by_key(|&(ns, _)| Reverse(ns));
+            spent.sort_by_key(|&(ticks, _)| Reverse(ticks));
             let said: Vec<String> = spent
                 .iter()
-                .map(|(ns, name)| format!("{name} {:.1} ms", *ns as f64 / 1e6))
+                .map(|(ticks, name)| format!("{name} {:.1} ms", *ticks as f64 * ms_a_tick))
                 .collect();
             if said.is_empty() {
                 "none over 0.2 ms".to_owned()
@@ -197,59 +217,59 @@ impl StageTotals {
         };
         format!(
             "{}; inside them, {}; the presenting thread ran for {:.1} ms",
-            listed(SubmitZone::NAMES, &self.spent_ns, &before.spent_ns),
-            listed(Kind::NAMES, &self.inner_ns, &before.inner_ns),
+            listed(SubmitZone::NAMES, &self.spent, &before.spent),
+            listed(Kind::NAMES, &self.inner, &before.inner),
             self.running.since(&before.running),
         )
     }
 }
 
 struct Sums {
-    time_ns: Counters<SLOTS>,
-    ever_ns: Counters<SLOTS>,
-    inner_ns: Counters<KINDS>,
+    ever: Counters<SLOTS>,
+    inner: Counters<KINDS>,
+    since_line: Counters<SLOTS>,
     calls: Counters<SLOTS>,
-    record_ns: Counters<RECORD_SLOTS>,
+    record: Counters<RECORD_SLOTS>,
     record_calls: Counters<RECORD_SLOTS>,
 }
 
 impl Sums {
     const fn new() -> Sums {
         Sums {
-            time_ns: Counters::new(),
-            ever_ns: Counters::new(),
-            inner_ns: Counters::new(),
+            ever: Counters::new(),
+            inner: Counters::new(),
+            since_line: Counters::new(),
             calls: Counters::new(),
-            record_ns: Counters::new(),
+            record: Counters::new(),
             record_calls: Counters::new(),
         }
     }
 
     fn totals(&self, running: Running) -> StageTotals {
         StageTotals {
-            spent_ns: self.ever_ns.read_all(),
-            inner_ns: self.inner_ns.read_all(),
+            spent: self.ever.read_all(),
+            inner: self.inner.read_all(),
             running,
         }
     }
 
-    fn line(&self, per: PerFrame) -> Option<String> {
-        let time_ns = self.time_ns.take_all();
+    fn line(&self, per: PerFrame, ms_a_tick: f64) -> Option<String> {
+        let spent = self.since_line.take_all();
         let calls = self.calls.take_all();
-        let record_ns = self.record_ns.take_all();
+        let record = self.record.take_all();
         let record_calls = self.record_calls.take_all();
-        let ms = |ns: u64| per.of(ns) / 1e6;
-        let listed = |names: &[&str], ns: &[u64], calls: &[u64]| {
-            let mut timed: Vec<usize> = (0..ns.len()).filter(|&slot| ns[slot] > 0).collect();
-            timed.sort_by_key(|&slot| Reverse(ns[slot]));
+        let ms = |ticks: u64| per.of(ticks) * ms_a_tick;
+        let listed = |names: &[&str], ticks: &[u64], calls: &[u64]| {
+            let mut timed: Vec<usize> = (0..ticks.len()).filter(|&slot| ticks[slot] > 0).collect();
+            timed.sort_by_key(|&slot| Reverse(ticks[slot]));
             let zone = |slot: usize| {
                 let name = names.get(slot).copied().unwrap_or("submission");
-                format!("{name} {:.3} ms ({:.1})", ms(ns[slot]), per.of(calls[slot]))
+                format!("{name} {:.3} ms ({:.1})", ms(ticks[slot]), per.of(calls[slot]))
             };
             timed.into_iter().map(zone).collect::<Vec<String>>()
         };
-        let zones = listed(SubmitZone::NAMES, &time_ns, &calls);
-        let recorded = listed(RecordZone::NAMES, &record_ns, &record_calls);
+        let zones = listed(SubmitZone::NAMES, &spent, &calls);
+        let recorded = listed(RecordZone::NAMES, &record, &record_calls);
         if zones.is_empty() && recorded.is_empty() {
             return None;
         }
@@ -261,7 +281,7 @@ impl Sums {
             } else {
                 zones.join(", ")
             },
-            ms(time_ns.iter().sum()),
+            ms(spent.iter().sum()),
         );
         if !recorded.is_empty() {
             line.push_str("; on the recording threads, ");
@@ -273,8 +293,8 @@ impl Sums {
 
 struct ThreadTimes {
     open: Cell<OpenZones>,
-    since: Cell<Option<Instant>>,
-    held_ns: [Cell<u64>; RECORD_SLOTS],
+    since: Cell<Option<u64>>,
+    held_ticks: [Cell<u64>; RECORD_SLOTS],
     held_calls: [Cell<u64>; RECORD_SLOTS],
     held: Cell<u32>,
 }
@@ -288,15 +308,15 @@ impl ThreadTimes {
         ThreadTimes {
             open: Cell::new(open),
             since: Cell::new(None),
-            held_ns: [const { Cell::new(0) }; RECORD_SLOTS],
+            held_ticks: [const { Cell::new(0) }; RECORD_SLOTS],
             held_calls: [const { Cell::new(0) }; RECORD_SLOTS],
             held: Cell::new(0),
         }
     }
 
-    fn record(&self, sums: &Sums, slot: usize, started: Instant, now: Instant) {
-        let spent = now.saturating_duration_since(started).as_nanos() as u64;
-        self.held_ns[slot].set(self.held_ns[slot].get() + spent);
+    fn record(&self, sums: &Sums, slot: usize, started: u64, now: u64) {
+        let spent = now.saturating_sub(started);
+        self.held_ticks[slot].set(self.held_ticks[slot].get() + spent);
         self.held_calls[slot].set(self.held_calls[slot].get() + 1);
         self.since.set(Some(now));
         self.held.set(self.held.get() + 1);
@@ -308,41 +328,50 @@ impl ThreadTimes {
     fn hand_on(&self, sums: &Sums) {
         self.held.set(0);
         for slot in 0..RECORD_SLOTS {
-            let (ns, calls) = (
-                self.held_ns[slot].replace(0),
+            let (ticks, calls) = (
+                self.held_ticks[slot].replace(0),
                 self.held_calls[slot].replace(0),
             );
             if calls > 0 {
-                sums.record_ns.add(slot, ns);
+                sums.record.add(slot, ticks);
                 sums.record_calls.add(slot, calls);
             }
         }
     }
 
-    fn charge(&self, sums: &Sums, now: Instant) {
+    #[inline]
+    fn charge(&self, sums: &Sums, now: u64) {
         let OpenZones { place, stage } = self.open.get();
         if let (Some(slot), Some(since)) = (stage.or(place), self.since.get()) {
-            let spent = now.saturating_duration_since(since).as_nanos() as u64;
-            sums.time_ns.add(usize::from(slot), spent);
-            sums.ever_ns.add(usize::from(slot), spent);
+            let spent = now.saturating_sub(since);
+            sums.ever.add(usize::from(slot), spent);
+            if LINES.is_on() {
+                sums.since_line.add(usize::from(slot), spent);
+            }
         }
         self.since.set(Some(now));
     }
 
-    fn to(&self, sums: &Sums, stage: Slot, now: Instant) {
+    #[inline]
+    fn to(&self, sums: &Sums, stage: Slot, now: u64) {
         self.charge(sums, now);
         self.open.set(OpenZones {
             stage: Some(stage),
             ..self.open.get()
         });
-        sums.calls.add(usize::from(stage), 1);
+        if LINES.is_on() {
+            sums.calls.add(usize::from(stage), 1);
+        }
     }
 
-    fn enter(&self, sums: &Sums, place: Slot, stage: Option<Slot>, now: Instant) -> OpenZones {
+    #[inline]
+    fn enter(&self, sums: &Sums, place: Slot, stage: Option<Slot>, now: u64) -> OpenZones {
         self.charge(sums, now);
-        sums.calls.add(usize::from(place), 1);
-        if let Some(stage) = stage {
-            sums.calls.add(usize::from(stage), 1);
+        if LINES.is_on() {
+            sums.calls.add(usize::from(place), 1);
+            if let Some(stage) = stage {
+                sums.calls.add(usize::from(stage), 1);
+            }
         }
         self.open.replace(OpenZones {
             place: Some(place),
@@ -350,7 +379,8 @@ impl ThreadTimes {
         })
     }
 
-    fn leave(&self, sums: &Sums, set_aside: OpenZones, now: Instant) {
+    #[inline]
+    fn leave(&self, sums: &Sums, set_aside: OpenZones, now: u64) {
         self.charge(sums, now);
         self.open.set(set_aside);
     }
@@ -362,16 +392,21 @@ mod tests {
 
     use super::*;
 
+    const TICKS_A_US: u64 = 4;
+
+    fn at(us: u64) -> u64 {
+        1_000 + us * TICKS_A_US
+    }
+
     #[test]
     fn the_stages_of_one_image_outlive_the_line_of_every_five_seconds() {
         let sums = Sums::new();
         let times = ThreadTimes::new();
         let start = Instant::now();
-        let at = |us: u64| start + Duration::from_micros(us);
         let running = |us: u64, ran_us: u64| Running {
-            at: at(us),
-            clock: us,
-            cycles: ran_us,
+            at: start + Duration::from_micros(us),
+            ticks: at(us),
+            cycles: ran_us * TICKS_A_US,
         };
         let outer = times.enter(&sums, SUBMISSION, Some(slot(SubmitZone::Lock)), at(0));
         times.to(&sums, slot(SubmitZone::Steps), at(100));
@@ -379,11 +414,12 @@ mod tests {
         let before = sums.totals(running(1_100, 500));
         let outer = times.enter(&sums, SUBMISSION, Some(slot(SubmitZone::Lock)), at(2_000));
         times.to(&sums, slot(SubmitZone::Steps), at(2_150));
-        assert!(sums.line(PerFrame(1.0)).is_some());
+        sums.since_line.add(usize::from(slot(SubmitZone::Steps)), 1);
+        assert!(sums.line(PerFrame(1.0), 1.0).is_some());
         times.to(&sums, slot(SubmitZone::Execute), at(9_150));
         times.leave(&sums, outer, at(9_650));
-        sums.inner_ns.add(Kind::HeapPass as usize, 300_000);
-        sums.inner_ns.add(Kind::Landings as usize, 6_000_000);
+        sums.inner.add(Kind::HeapPass as usize, 300 * TICKS_A_US);
+        sums.inner.add(Kind::Landings as usize, 6_000 * TICKS_A_US);
         let text = sums.totals(running(11_100, 2_500)).since(&before);
         assert_eq!(
             text,
@@ -394,5 +430,41 @@ mod tests {
             before.since(&before),
             "none over 0.2 ms; inside them, none over 0.2 ms; the presenting thread ran for 0.0 ms"
         );
+    }
+
+    #[test]
+    fn unless_asked_for_the_line_only_the_images_stages_are_kept() {
+        assert!(on() && !LINES.is_on());
+        let sums = Sums::new();
+        let times = ThreadTimes::new();
+        let outer = times.enter(&sums, SUBMISSION, Some(slot(SubmitZone::Lock)), at(0));
+        times.leave(&sums, outer, at(700));
+        assert_eq!(sums.ever.get(usize::from(slot(SubmitZone::Lock))), 700 * TICKS_A_US);
+        assert!(sums.line(PerFrame(1.0), 1.0).is_none());
+        assert!(record_start().is_none());
+        assert!(stage_totals().is_some());
+    }
+
+    #[test]
+    fn a_stage_of_a_real_wait_is_told_in_milliseconds() {
+        let before = stage_totals().unwrap();
+        let outer = enter_submission().unwrap();
+        to(SubmitZone::Preludes);
+        std::thread::sleep(Duration::from_millis(30));
+        leave(outer);
+        let text = stage_totals().unwrap().since(&before);
+        let told: f64 = text.split("submit: preludes ").nth(1).unwrap().split(' ').next().unwrap().parse().unwrap();
+        assert!((29.0..200.0).contains(&told), "{text}");
+        const CHANGES: u32 = 1_000_000;
+        let outer = enter_submission().unwrap();
+        let since = Instant::now();
+        for _ in 0..CHANGES / 2 {
+            to(SubmitZone::Steps);
+            to(SubmitZone::Preludes);
+        }
+        let ns = since.elapsed().as_nanos() as f64 / f64::from(CHANGES);
+        leave(outer);
+        println!("a change of stage takes {ns:.1} ns");
+        assert!(ns < 2_000.0, "{ns}");
     }
 }

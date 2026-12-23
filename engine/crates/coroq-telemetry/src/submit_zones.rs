@@ -83,13 +83,13 @@ zone_table! {
 #[must_use]
 pub struct RecordGuard {
     zone: RecordZone,
-    started: Option<std::time::Instant>,
+    started: Option<u64>,
     _traced: Zone,
 }
 
 #[must_use]
 pub struct InnerGuard {
-    timed: Option<(Kind, std::time::Instant)>,
+    timed: Option<(Kind, u64)>,
     _traced: Zone,
 }
 
