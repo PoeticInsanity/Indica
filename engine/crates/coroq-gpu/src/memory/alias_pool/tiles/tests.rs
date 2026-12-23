@@ -447,6 +447,72 @@ fn every_card_shares_the_pool_page_for_page() {
         println!("card| cannot start");
         return;
     };
+    let (textures, depth, left_out) = in_one_pool();
+    let mapped = |texture: &ID3D12Resource| {
+        unsafe { texture.GetDesc() }.Layout == D3D12_TEXTURE_LAYOUT_64KB_UNDEFINED_SWIZZLE
+    };
+    let tier = crate::memory::sparse::host_tier();
+    assert_eq!(on(), tier >= 2);
+    assert!(textures.iter().all(|texture| mapped(texture) == on()));
+    assert!(!mapped(&depth));
+    if !on() {
+        println!("card| tiled resources of tier {tier}: blocks");
+        return;
+    }
+    assert_eq!(pictures_kept(host, &textures), [true; 4], "{KEPT:?}");
+
+    {
+        let state = super::super::state();
+        let layout = &state.as_ref().expect("a pool").layouts[0];
+        let one_heap = sheet.offer.resource_heaps >= 2;
+        for place in layout.places.values() {
+            let used: Vec<usize> = match &place.spot {
+                Spot::At { heap, .. } => vec![*heap],
+                Spot::Tiles(runs) => runs.0.iter().map(|run| run.heap as usize).collect(),
+            };
+            let flags = if one_heap { [D3D12_HEAP_FLAG_NONE; 3] } else { heap_flags(false) };
+            for heap in used {
+                assert_eq!(super::super::heap_shape(&layout.heaps[heap]).flags, flags[super::super::kind(&place.desc)].0);
+            }
+        }
+        let held: u64 = layout.heaps.iter().map(|heap| super::super::heap_shape(heap).bytes).sum();
+        assert_eq!(held, (8 + 8 + 4 + 1 + 1) * MB, "one tile for one page of the title");
+        assert_eq!(layout.heaps.len(), if one_heap { 2 } else { 3 });
+        println!("card| tiles of tier {tier}, heaps of tier {}, {} MB", 1 + i32::from(one_heap), held >> 20);
+    }
+    assert!(super::super::buffer(left_out, MB).is_some());
+    super::super::unwritten::keep_apart(left_out as u64, MB);
+    assert!(super::super::buffer(left_out, MB).is_none(), "a buffer a program left out would write is not shared");
+    let [textures_mapped, tiles] = [&MAPPED[0], &MAPPED[1]].map(|n| n.load(Ordering::Relaxed));
+    assert_eq!((textures_mapped, tiles), (6, 128 + 128 + 128 + 32 + 64 + 16));
+    ahead_of(host, true);
+    assert!(!HELD.load(Ordering::Relaxed) && lock(&UNDER_WAY).is_empty(), "nothing held once the card has passed");
+    assert_eq!(WAITED.load(Ordering::Relaxed), SENT.load(Ordering::Relaxed));
+}
+
+#[test]
+#[ignore = "runs on the card of this PC, with COROQ_ALIAS_SHARE=1, and COROQ_ALIAS_TILES=1 for pages, 0 for blocks"]
+fn this_pcs_card_keeps_the_pictures_of_textures_that_share_the_pool() {
+    let host = crate::host::host().expect("a Direct3D 12 device");
+    let (textures, ..) = in_one_pool();
+    let kept = pictures_kept(host, &textures);
+    println!("{}: {}", if on() { "pages" } else { "blocks" }, std::array::from_fn::<_, 4, _>(|i| format!("{} {}", KEPT[i], kept[i])).join(", "));
+    assert!(kept[0] && kept[3]);
+}
+
+const KEPT: [&str; 4] =
+    ["its own picture", "the same pages under two addresses", "the pages of a texture of another format", "no other page"];
+
+fn pictures_kept(host: &crate::host::Host, [first, again, wide, small, ..]: &[ID3D12Resource; 6]) -> [bool; 4] {
+    let card = Card::new(host);
+    card.cleared(host, first, [0.2, 0.4, 0.6, 1.0]);
+    let [own, same] = [first, again].map(|texture| every_word(&card.read(host, texture), 0xff99_6633));
+    card.cleared(host, wide, [1.0; 4]);
+    let other_format = every_word(&card.read(host, small), 0x3c00_3c00);
+    [own, same, other_format, every_word(&card.read(host, first), 0xff99_6633)]
+}
+
+fn in_one_pool() -> ([ID3D12Resource; 6], ID3D12Resource, usize) {
     let base = unsafe { VirtualAlloc(std::ptr::null(), 2 * HALF, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE) } as usize;
     assert_ne!(base, 0);
     let base = base.next_multiple_of(PAGE);
@@ -473,54 +539,6 @@ fn every_card_shares_the_pool_page_for_page() {
         (second + last + MB as usize, &buffer, Swizzle::LINEAR),
     ]
     .map(|(at, desc, swizzle)| title_object(at, desc, swizzle));
-    let mapped = |texture: &ID3D12Resource| {
-        unsafe { texture.GetDesc() }.Layout == D3D12_TEXTURE_LAYOUT_64KB_UNDEFINED_SWIZZLE
-    };
     let textures = [first, again, wide, small, over_depth, sampled].map(host_texture);
-    let tier = crate::memory::sparse::host_tier();
-    assert_eq!(on(), tier >= 2);
-    assert!(textures.iter().all(|texture| mapped(texture) == on()));
-    assert!(!mapped(&host_texture(depth)));
-    if !on() {
-        println!("card| tiled resources of tier {tier}: blocks");
-        return;
-    }
-    let [first, again, wide, small, ..] = &textures;
-
-    let card = Card::new(host);
-    card.cleared(host, first, [0.2, 0.4, 0.6, 1.0]);
-    assert!(every_word(&card.read(host, first), 0xff99_6633));
-    assert!(every_word(&card.read(host, again), 0xff99_6633), "the same pages under two addresses");
-    card.cleared(host, wide, [1.0; 4]);
-    assert!(every_word(&card.read(host, small), 0x3c00_3c00), "the pages of a texture of another format");
-    assert!(every_word(&card.read(host, first), 0xff99_6633), "no other page");
-
-    {
-        let state = super::super::state();
-        let layout = &state.as_ref().expect("a pool").layouts[0];
-        let one_heap = sheet.offer.resource_heaps >= 2;
-        for place in layout.places.values() {
-            let used: Vec<usize> = match &place.spot {
-                Spot::At { heap, .. } => vec![*heap],
-                Spot::Tiles(runs) => runs.0.iter().map(|run| run.heap as usize).collect(),
-            };
-            let flags = if one_heap { [D3D12_HEAP_FLAG_NONE; 3] } else { heap_flags(false) };
-            for heap in used {
-                assert_eq!(super::super::heap_shape(&layout.heaps[heap]).flags, flags[super::super::kind(&place.desc)].0);
-            }
-        }
-        let held: u64 = layout.heaps.iter().map(|heap| super::super::heap_shape(heap).bytes).sum();
-        assert_eq!(held, (8 + 8 + 4 + 1 + 1) * MB, "one tile for one page of the title");
-        assert_eq!(layout.heaps.len(), if one_heap { 2 } else { 3 });
-        println!("card| tiles of tier {tier}, heaps of tier {}, {} MB", 1 + i32::from(one_heap), held >> 20);
-    }
-    let left_out = second + last + MB as usize;
-    assert!(super::super::buffer(left_out, MB).is_some());
-    super::super::unwritten::keep_apart(left_out as u64, MB);
-    assert!(super::super::buffer(left_out, MB).is_none(), "a buffer a program left out would write is not shared");
-    let [textures_mapped, tiles] = [&MAPPED[0], &MAPPED[1]].map(|n| n.load(Ordering::Relaxed));
-    assert_eq!((textures_mapped, tiles), (6, 128 + 128 + 128 + 32 + 64 + 16));
-    ahead_of(host, true);
-    assert!(!HELD.load(Ordering::Relaxed) && lock(&UNDER_WAY).is_empty(), "nothing held once the card has passed");
-    assert_eq!(WAITED.load(Ordering::Relaxed), SENT.load(Ordering::Relaxed));
+    (textures, host_texture(depth), second + last + MB as usize)
 }
