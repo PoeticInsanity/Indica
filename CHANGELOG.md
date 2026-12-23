@@ -10,19 +10,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Added
 
-- **Diagnostics:** `COROQ_HOST_DEVICE=0` and `COROQ_D3D12_WARP=1`, for tests only: the engine opens no graphics card, or
-  Windows' software one and no other. The log says at the start which of the two is set.
-  `COROQ_D3D12_WARP_DLL=<file>` takes the software card from that file, such as the newer one Microsoft publishes apart
-  from Windows.
 - **Diagnostics:** With ray tracing on, the log says how many instances of the game's scenes name a structure the engine
   does not hold, so that no ray meets them: at the first one, then each time their number has doubled. They were counted
   in the engines for tests only (`COROQ_RT_UNHELD_BOTTOMS=0`: not counted).
-- **Engine and performance:** `COROQ_PHASE_FILL=1`, off by default and still being measured, keeps the recording threads
-  at work. One of them follows the game's order instead of two, a phase whose objects are still being listed is left for
-  the first one that is ready, and a thread back for more takes the heaviest phase from 1.2 ms of work on
-  (`COROQ_PHASE_PICK_US` still sets it). It should end the recording 0.5 to 0.9 ms sooner when the lighting is in parts.
-  The card gets the lists in the game's order, as before. `COROQ_PHASE_FILL=alternate` does it in two frames out of four,
-  and the log then gives the lengths with and without it every second.
 - **Engine and performance:** `COROQ_LIGHTING_CORE=1`, off by default and still being measured, gives the lighting
   phase, the longest of a frame, a processor core for itself. A core that runs two threads at once slows both down:
   while the lighting is recorded, the core's other half rests instead of running another thread of the game. Only when
@@ -44,28 +34,23 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Diagnostics:** `COROQ_CPU_SAMPLER_TIMES=<file>`, with `COROQ_CPU_SAMPLER=1`, writes every look at a thread there,
   with its time and its thread. Laid over the file of `COROQ_FRAME_CHAIN`, which now names the threads, it tells what
   the game runs while a frame waits for it, and no longer only what it runs in all.
-- **Engine and performance:** `COROQ_FRAME_CHAIN=1`, off by default, writes in the log every 5 seconds what the pictures
-  waited for: the game's update, each phase of the rendering, the submissions, a lock another thread holds, the picture
-  before on the card, the card or the pace, with its time and the share of the pictures it held. With a path instead of
-  1, every event goes to that file too.
+- **Engine and performance:** `COROQ_FRAME_CHAIN=1` also tells the waits for a lock another thread holds.
+- **Engine and performance:** `COROQ_PHASE_FILL=1`, off by default and still being measured, keeps the recording threads
+  at work. One of them follows the game's order instead of two, a phase whose objects are still being listed is left for
+  the first one that is ready, and a thread back for more takes the heaviest phase from 1.2 ms of work on
+  (`COROQ_PHASE_PICK_US` still sets it). It should end the recording 0.5 to 0.9 ms sooner when the lighting is in parts.
+  The card gets the lists in the game's order, as before. `COROQ_PHASE_FILL=alternate` does it in two frames out of
+  four, and the log then gives the lengths with and without it every second.
 - **Engine and performance:** `COROQ_UPLOADS_IN_CALL=1`, for trials: the streamed textures, and the textures the game
   writes itself, go to the card in the same call as the lists that follow them, as long as the card still works on
   earlier ones. They took a call and a signal of their own, 4 to 6 per frame. The order of the lists does not change.
   The log says how many joined. Off for everyone.
-- **Engine and performance:** The measure of the card's work (`COROQ_GPU_PROFILE`) also gives it by the title's phase
-  and by family of passes, with the draws, dispatches and waiting barriers of each, the title's copies, clears and
-  resolves and the layer's clamps of indirect records apart, and the time between two lists. A third way,
-  `COROQ_GPU_PROFILE=barriers`, marks only the barriers: how long the card stands between two passes, by what the
-  barrier there waits for, and how long the work between two barriers is. `COROQ_GPU_PROFILE=pixel` tells the draws'
-  time by pixel program: it times the long runs of draws one by one and one in sixteen of the short ones, so that it
-  slows the card little (`COROQ_GPU_PROFILE_US`: from how many microseconds a run is long, 10 by default). With one of
-  these, or with `COROQ_CARD_TIMES=1`, the log says how long the graphics and the compute queues ran at once, and gives
-  the card's frequencies, power and temperature, which `COROQ_CARD_MHZ=1` gives alone. The programs the game makes for
-  each material of what its rays hit count as one family. The ray tracing structures are told apart by level, with how
-  many the card builds and updates per frame, how many of them the game's files hold ready made, how many calls build
-  behind a wait of their own, their triangles and instances, and how often programs read each top level.
-  The time a queue stands with work sent and not begun is told by what it waits for: the copy queue, the other queue or
-  a fetch. The textures that are written and never read are listed. Nothing of it runs without these switches.
+- **Engine and performance:** `COROQ_GPU_PROFILE=pixel` tells the draws' time by pixel program: it times the long runs
+  of draws one by one and one in sixteen of the short ones, so that it slows the card little (`COROQ_GPU_PROFILE_US`:
+  from how many microseconds a run is long, 10 by default). The measure of the card's work also says how many of the
+  ray tracing structures the game's files hold ready made, and how many calls build behind a wait of their own.
+- **Diagnostics:** `COROQ_D3D12_WARP_DLL=<file>`, for tests only, takes the software card of `COROQ_D3D12_WARP=1` from
+  that file, such as the newer one Microsoft publishes apart from Windows.
 
 ### Fixed
 
