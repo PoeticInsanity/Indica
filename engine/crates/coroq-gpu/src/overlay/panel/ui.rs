@@ -13,7 +13,7 @@ use super::super::figures::{self, Guide, Inks};
 use super::super::kit::{self, ink};
 use super::super::menu::font::{Font, Mark, Style};
 use super::draw::{DrawList, Rect, Rgba};
-use super::facts::{self, Beside, Level, Note, Part, Rate, Room};
+use super::facts::{self, Beside, Foot, Level, Note, Part, Rate, Room};
 use super::system::{Info, Sample};
 use super::words::Words;
 
@@ -27,7 +27,7 @@ const WORD_GAP: f32 = 5.0;
 const NOTE_LINES: usize = 3;
 const CALM: f32 = 0.8;
 const FOOT_GAP: f32 = 18.0;
-const FOOT_LINE: f32 = 18.0;
+const FOOT_LINE: f32 = 14.0;
 
 const THIRTY: Guide = Guide { ms: 1000.0 / 30.0, label: "30" };
 const SIXTY: Guide = Guide { ms: 1000.0 / 60.0, label: "60" };
@@ -188,29 +188,32 @@ impl Pen<'_> {
         figures::note(self.out, self.font, x, top, &lines, ink(dot, 1.0), ink(self.inks.ink, 1.0), self.bare)
     }
 
-    fn foot(&mut self, parts: &[String], end: &str, left: f32, right: f32, top: f32) -> f32 {
+    fn foot(&mut self, foot: &Foot, played: &str, left: f32, right: f32, top: f32) -> f32 {
         let s = self.s;
-        let (gap, faint) = (FOOT_GAP * s, self.inks.faint);
+        let (gap, bright, plain) = (FOOT_GAP * s, self.inks.ink, self.inks.muted);
+        if !self.bare {
+            self.out.rect(Rect::new(left, top.round(), right - left, s.round().max(1.0)), ink(self.inks.track, 1.0));
+        }
+        let line = top + FOOT_LINE * s;
+        let base = self.base(Style::Fine, line, 14.0);
         let mark = *self.font.mark(Mark::Small);
-        let first = left + mark.advance + 9.0 * s;
-        let last = if end.is_empty() { 0.0 } else { self.width(Style::Fine, end) + gap };
-        let widths: Vec<f32> = parts.iter().map(|part| self.width(Style::Fine, part)).collect();
-        let one_line = first + widths.iter().map(|w| w + gap).sum::<f32>() - gap + last <= right;
-        let middle = top + (14.0 * s - mark.height as f32) / 2.0;
+        let middle = line + (14.0 * s - mark.height as f32) / 2.0;
         self.out.mark(self.font, Mark::Small, left, middle.round(), ink(self.inks.copper, 1.0));
-        let (mut x, mut line) = (first, top);
-        for (part, width) in parts.iter().zip(&widths) {
-            if line == top && x > first && x + width > right {
-                (x, line) = (first, top + FOOT_LINE * s);
+        let name = self.text(Style::Fine, left + mark.advance + 9.0 * s, base, "Coroq", bright);
+        let mut x = self.text(Style::Fine, name + 5.0 * s, base, &foot.release, plain);
+        let mut end = self.text_right(Style::Fine, right, base, played, plain);
+        for part in &foot.about {
+            if x + 2.0 * gap + self.width(Style::Fine, part) > end {
+                break;
             }
-            let room = right - x - if one_line || line > top { last } else { 0.0 };
-            let part = figures::fit(self.font, Style::Fine, part, room);
-            x = self.text(Style::Fine, x, self.base(Style::Fine, line, 14.0), &part, faint) + gap;
+            x = self.text(Style::Fine, x + gap, base, part, plain);
         }
-        if !one_line && line == top && !end.is_empty() {
-            line += FOOT_LINE * s;
+        for part in foot.machine.iter().rev() {
+            if x + 2.0 * gap + self.width(Style::Fine, part) > end {
+                break;
+            }
+            end = self.text_right(Style::Fine, end - gap, base, part, plain);
         }
-        self.text_right(Style::Fine, right, self.base(Style::Fine, line, 14.0), end, faint);
         line + 14.0 * s
     }
 
@@ -419,6 +422,19 @@ pub(super) mod tests {
         }
         let [w, h] = size(0b111_1111);
         assert!(w < width / 2.0 && h < full / 2.0);
+    }
+
+    #[test]
+    fn the_last_line_is_a_single_line_in_every_language() {
+        for (font, codes) in languages(1.0) {
+            for code in codes {
+                for state in State::ALL {
+                    let height = |hidden| drawn(&font, code, state, View::Advanced, |i| i.hidden = hidden).1.h;
+                    let added = height(0) - height(1 << 6);
+                    assert!((added - 44.0).abs() < 0.01, "{code} {state:?}: {added}");
+                }
+            }
+        }
     }
 
     #[test]

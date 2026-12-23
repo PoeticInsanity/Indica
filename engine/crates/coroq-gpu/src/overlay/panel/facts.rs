@@ -305,6 +305,32 @@ pub(crate) fn release(given: Option<&str>) -> &str {
     given.map(str::trim).filter(number).unwrap_or(env!("CARGO_PKG_VERSION"))
 }
 
+fn model(card: &str) -> &str {
+    let ranged = |maker| card.strip_prefix(maker).filter(|rest: &&str| ["RTX ", "GTX ", "RX "].iter().any(|range| rest.starts_with(range)));
+    ranged("GeForce ").or_else(|| ranged("Radeon ")).unwrap_or(card)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Foot {
+    pub release: String,
+    pub about: Vec<String>,
+    pub machine: Vec<String>,
+}
+
+impl Foot {
+    pub fn of(s: &Sample, info: Option<&Info>, release: &str) -> Foot {
+        let w = &s.words;
+        let mut about = vec![w.consoles[usize::from(s.console == Console::SeriesS)].clone()];
+        about.extend(s.low_latency.map(str::to_owned));
+        if !s.ray_tracing {
+            about.push(w.rays_off.clone());
+        }
+        let mut machine = info.map_or_else(Vec::new, |info| vec![info.cpu.clone(), model(&info.gpu).to_owned()]);
+        machine.retain(|name| !name.is_empty());
+        Foot { release: release.to_owned(), about, machine }
+    }
+}
+
 pub(crate) fn foot(s: &Sample, info: Option<&Info>, release: &str) -> Vec<String> {
     let w = &s.words;
     let mut parts = vec![format!("Coroq {release}"), w.consoles[usize::from(s.console == Console::SeriesS)].clone()];
@@ -552,6 +578,28 @@ mod tests {
         s.low_latency = Some("Reflex");
         assert_eq!(foot(&s, None, "1.3.0"), ["Coroq 1.3.0", "Series X", "Reflex", "ray tracing off"]);
         assert_eq!(played(&s), "0:42 played");
+    }
+
+    #[test]
+    fn the_last_line_keeps_what_a_player_looks_for() {
+        let mut s = sample(State::Generation);
+        let full = Foot::of(&s, Some(&given::info(State::Generation)), "1.3.0");
+        assert_eq!((full.release.as_str(), full.about), ("1.3.0", vec!["Series X".to_owned()]));
+        assert_eq!(full.machine, ["Ryzen 7 7800X3D", "RTX 5070 Ti"]);
+        s.ray_tracing = false;
+        s.low_latency = Some("Reflex");
+        let bare = Foot::of(&s, None, "1.3.0");
+        assert_eq!(bare.about, ["Series X", "Reflex", "ray tracing off"]);
+        assert!(bare.machine.is_empty());
+        for (card, said) in [
+            ("GeForce GTX 1080 Ti", "GTX 1080 Ti"),
+            ("Radeon RX 9070 XT", "RX 9070 XT"),
+            ("Radeon 780M", "Radeon 780M"),
+            ("Arc A770", "Arc A770"),
+            ("GeForce MX550", "GeForce MX550"),
+        ] {
+            assert_eq!(model(card), said);
+        }
     }
 
     #[test]

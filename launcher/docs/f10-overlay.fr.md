@@ -42,7 +42,7 @@ La vue avancée ajoute :
 | Le trait fin sur les barres CPU et GPU | Le temps dont dispose une image : celui de la limite de FPS, sinon celui de la fréquence de l'écran, sinon celui de 30 ou 60 FPS. |
 | Le détail de la VRAM et de la RAM | Les trois plus gros usages de la mémoire vidéo, et ce que Coroq prend de la mémoire du PC. |
 | Le parcours de l'image | Chaque étape, de la taille que dessine le jeu jusqu'à l'écran, avec le temps que DLSS 5 et la génération d'images prennent à la carte. |
-| La dernière ligne | Versions, console, processeur, carte graphique et pilote : ce que demande l'assistance. Une capture de cette vue suffit. |
+| La dernière ligne | La version de Coroq, la console, le mode à faible latence, le processeur, la carte graphique et le temps de jeu. La version du pilote est dans l'export du diagnostic du lanceur. |
 
 Un chiffre que Coroq ne connaît pas n'est pas affiché.
 

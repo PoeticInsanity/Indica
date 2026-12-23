@@ -42,7 +42,7 @@ The advanced view adds:
 | The thin mark on the CPU and GPU bars | The time a frame may take: that of the frame rate limit, else of the screen's refresh rate, else of 30 or 60 FPS. |
 | The details of VRAM and RAM | The three largest uses of video memory, and what Coroq takes of the PC's memory. |
 | The picture path | Each step from the size the game draws to the screen, with the time DLSS 5 and frame generation take on the card. |
-| The last line | Versions, console, processor, graphics card and driver: what support asks for. A screenshot of this view is enough. |
+| The last line | Coroq's version, the console, the low latency mode, the processor, the graphics card and the time played. The driver's version is in the launcher's diagnostic export. |
 
 A figure Coroq does not know is left out.
 

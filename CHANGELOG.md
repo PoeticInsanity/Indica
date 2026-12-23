@@ -147,6 +147,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Changed
 
+- **In-game menu:** The last line of the F9 panel's advanced view no longer breaks in two. A thin rule sets it apart, in
+  a clearer tone: Coroq's version, the console and the low latency mode on the left, the processor, the graphics card
+  and the time played on the right. The versions of the driver and of Windows stay in the launcher.
 - **Memory and streaming:** On a PC of 24 GB of memory or less, the game's programs of earlier runs are read where they
   lie in their file instead of being copied in memory: about 200 MB less all along the game, and twice that as it
   starts. Windows may let these pages go when memory runs short (`COROQ_SHADER_FILE_MAPPED=0`: copied, as before).

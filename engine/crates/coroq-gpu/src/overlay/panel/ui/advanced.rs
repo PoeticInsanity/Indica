@@ -62,13 +62,13 @@ pub(super) fn draw(pen: &mut Pen, i: &Inputs) -> ([f32; 2], Option<GraphAt>) {
         let steps = facts::path(i.sample);
         if !steps.is_empty() {
             y = path(pen, &steps, left, y + gap);
-            (gap, wide) = (18.0 * s, true);
+            wide = true;
         }
     }
     if i.shows(6) {
         let release = std::env::var("COROQ_RELEASE").ok();
-        let parts = facts::foot(i.sample, i.info, facts::release(release.as_deref()));
-        y = pen.foot(&parts, &facts::played(i.sample), left, (WIDTH - SIDE) * s, y + gap.max(18.0 * s));
+        let foot = Foot::of(i.sample, i.info, facts::release(release.as_deref()));
+        y = pen.foot(&foot, &facts::played(i.sample), left, (WIDTH - SIDE) * s, y + 16.0 * s);
         wide = true;
     }
     let width = if wide { WIDTH * s } else { hero_right.max(left + FIRST * s) + SIDE * s };
