@@ -35,6 +35,10 @@ internal static class CardMatrixChecks {
         new[]{"AMD Radeon RX 7600S/8","AMD Radeon RX 7600/8"}, new[]{"AMD Radeon RX 7900M/16","AMD Radeon RX 7800 XT/16"}, new[]{"AMD Radeon RX 9060 XT/16","AMD Radeon RX 9070/16"},
         new[]{"Intel(R) Arc(TM) A370M Graphics/4","Intel(R) Arc(TM) A380 Graphics/6"}, new[]{"Intel(R) Arc(TM) A730M Graphics/12","Intel(R) Arc(TM) A750 Graphics/8"},
         new[]{"Intel(R) Arc(TM) A770M Graphics/16","Intel(R) Arc(TM) A770 Graphics/16"}, new[]{"Intel(R) Arc(TM) B390 GPU/1/shared","Intel(R) Arc(TM) B570 Graphics/10","Intel(R) Arc(TM) B580 Graphics/12"},
+        new[]{"NVIDIA GeForce RTX 2060/6","NVIDIA GeForce RTX 2070/8","NVIDIA GeForce RTX 2080 Ti/11"}, new[]{"NVIDIA GeForce RTX 2060/6","NVIDIA GeForce RTX 3060/12"},
+        new[]{"NVIDIA GeForce RTX 3060/12","NVIDIA GeForce RTX 3060 Ti/8","NVIDIA GeForce RTX 3070/8","NVIDIA GeForce RTX 3080/10","NVIDIA GeForce RTX 3090/24"},
+        new[]{"NVIDIA GeForce RTX 4060/8","NVIDIA GeForce RTX 4060 Ti/8","NVIDIA GeForce RTX 4070/12","NVIDIA GeForce RTX 4070 Ti/12","NVIDIA GeForce RTX 4080/16","NVIDIA GeForce RTX 4090/24","NVIDIA GeForce RTX 5090/32"},
+        new[]{"AMD Radeon RX 6600/8","AMD Radeon RX 7600/8","AMD Radeon RX 7700 XT/12","AMD Radeon RX 7800 XT/16"}, new[]{"AMD Radeon RX 7600/8","AMD Radeon RX 9060 XT/8"}, new[]{"AMD Radeon RX 9070 XT/16","AMD Radeon RX 7900 XTX/24"},
     };
 
     static void Need(bool ok,string what) { if (!ok) throw new InvalidOperationException("cardMatrix: " + what); }

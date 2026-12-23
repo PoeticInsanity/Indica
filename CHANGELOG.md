@@ -260,9 +260,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   Polish.
 - **Launcher:** The title of the crash message has no period, like the other titles.
 - **Launcher:** Before the first benchmark, a Radeon RX 9060 XT of 16 GB is no longer advised a sharper upscaling mode
-  than the faster RX 9070: Quality at 1440p, where the RX 9070 gets Performance. The launcher did not know that card, nor
-  the Arc A580, and took them for any card with as much memory. Both now have a figure of their own, taken from where
-  public tests rank them among the cards it knows. Your first benchmark replaces it, as before.
+  than the faster RX 9070. The launcher did not know that card, nor the Arc A580, and took them for any card with as
+  much memory. Both now have a figure of their own. Your first benchmark replaces it, as before.
 - **Launcher:** Before the first benchmark, the estimate of the smaller cards no longer promises twice what they can do.
   A card the launcher did not know was given the figure of its memory: at 1080p, 23 images per second for a GeForce GTX
   1650, a Radeon 780M or an Arc A310, more than for a GTX 1660. Laptop cards named with an M or an S were not known
@@ -270,6 +269,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   GTX 1070 and 1080, the RTX 2050, 4050 and 5050, the Radeon RX 5500, 6400 and 6500, and every chip that shares the
   PC's memory; the GTX 1060, GTX 1660 and RX 5700 had one that was too high. All come from public rankings beside cards
   that players measured. Your first benchmark replaces them, as before.
+- **Launcher:** Before the first benchmark, the advice follows what players measured on the same card. At 1440p, a
+  Radeon RX 9070 or 7800 XT and a GeForce RTX 5070 are advised Quality: they hold 30 images per second with it, and
+  gained nothing in Performance, which they were given. A GeForce RTX 3090, 3070 or 2060 is no longer promised far
+  more images per second than players get.
 - **Launcher:** A chip that shares the PC's memory, such as a Radeon 780M or 8060S, is always advised Series S. On a PC
   that keeps 12 GB or more of its memory for the chip, it was advised Series X and 60 images per second, like a card
   of its own with as much memory. `coroq-cli recommend` now gives "integrated graphics" as the reason, not "0 GB card".
