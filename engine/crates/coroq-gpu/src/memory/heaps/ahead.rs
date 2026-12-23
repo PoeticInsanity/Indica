@@ -13,6 +13,7 @@ use super::pool::Pool;
 use super::demand::uploads_small;
 use super::{
     HEAP, KINDS, Kind, MOST, activity, full_card, join_uploads, let_go, pools, retire, spare_let_go, spare_pressed,
+    stock,
 };
 use crate::memory::card_budget::Hold;
 use crate::memory::host_pools::Place;
@@ -24,7 +25,6 @@ pub(super) fn on() -> bool {
         tracing::info!(
             on,
             line_low_mb = AHEAD_LOW >> 20,
-            upload_stock = UPLOAD_STOCK,
             upload_bound_mb = UPLOAD_BOUND >> 20,
             "placed buffer heaps: {} (COROQ_PLACED_HEAP_AHEAD=0 makes every heap where a take runs short)",
             if on {
@@ -67,7 +67,6 @@ const AHEAD_LOW: u64 = 48 << 20;
 const LEAD_MS: u64 = 1_000;
 const GREW_TWICE_MS: u64 = 60_000;
 pub(super) const UPLOAD_BOUND: u64 = 1 << 30;
-const UPLOAD_STOCK: usize = 4;
 const TURN_WAIT: Duration = Duration::from_secs(1);
 const LOOK_EVERY: Duration = Duration::from_millis(100);
 const LINE_EVERY: Duration = Duration::from_secs(5);
@@ -543,12 +542,14 @@ fn stock_uploads() {
     crate::host::gpu_upload::on(device);
     let key = key_of(Kind::Upload, device);
     let size = heap_size(Kind::Upload);
-    for _ in 0..UPLOAD_STOCK {
+    let stock = stock::uploads(device);
+    let (began, mut stocked) = (Instant::now(), 0);
+    for _ in 0..stock {
         {
             let mut pools = pools();
             let pool = &mut pools[Kind::Upload as usize];
             let (heaps, held, ..) = pool.held();
-            let full = heaps >= UPLOAD_STOCK || held.saturating_add(size) > UPLOAD_BOUND;
+            let full = heaps >= stock || held.saturating_add(size) > UPLOAD_BOUND;
             if full || pool.creation(key).refused(Instant::now) {
                 break;
             }
@@ -562,15 +563,24 @@ fn stock_uploads() {
             break;
         };
         add(STOCKED, 1);
+        stocked += 1;
         if !in_card(Kind::Upload) {
             PC_AHEAD.fetch_add(1, Relaxed);
         }
         install(Kind::Upload, key, heap, size);
     }
+    tracing::info!(
+        "placed buffer heaps: {stocked} upload heaps of {} MB made at the start in {:.1} ms, of {stock} asked for ({}: \
+         {} as before)",
+        size >> 20,
+        began.elapsed().as_secs_f64() * 1e3,
+        stock::SWITCH,
+        stock::UPLOADS,
+    );
 }
 
 pub(super) fn uploads_stock(left: bool) -> u64 {
-    upload_heap_size(left) * UPLOAD_STOCK as u64
+    upload_heap_size(left) * stock::UPLOADS as u64
 }
 
 pub(super) fn uploads_ready() -> Vec<(usize, windows::Win32::Graphics::Direct3D12::ID3D12Heap, u64)> {
@@ -582,7 +592,7 @@ pub(super) fn uploads_ready() -> Vec<(usize, windows::Win32::Graphics::Direct3D1
         let name = "a heap of placed buffers (upload, made for the other side)";
         make_heap(&host.device, Kind::Upload, size, tracked, name).ok().map(|heap| (key, heap, size))
     };
-    (0..UPLOAD_STOCK).map_while(one).collect()
+    (0..stock::UPLOADS).map_while(one).collect()
 }
 
 const DEMAND: usize = 0;

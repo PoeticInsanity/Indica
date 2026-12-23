@@ -106,6 +106,7 @@ mod full_card;
 mod growth;
 pub(crate) mod later;
 mod pool;
+mod stock;
 mod zeros;
 pub(crate) use activity::{dedicated, dedicated_back, tracking};
 use allocation::{take, take_existing};

@@ -156,6 +156,10 @@ pub(crate) fn chosen() -> bool {
     CHOSEN.get().copied().unwrap_or(false)
 }
 
+pub(crate) fn on_roomy_card(device: &ID3D12Device) -> bool {
+    on(device) && card_of(device).dedicated >= AUTO_DEDICATED
+}
+
 pub(crate) const PC_SWITCH: &str = "COROQ_UPLOADS_IN_PC";
 
 const TRIED: u64 = 16 << 20;

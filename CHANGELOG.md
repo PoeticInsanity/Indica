@@ -224,6 +224,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher:** After a copy of the saves was restored, or the saves deleted, the launcher did not open as long as another
   program, such as an antivirus, held one of the former files, and never again if one of them was read-only. It opens
   now, and what could not be deleted goes at a later start.
+- **Memory and streaming:** On a card of 12 GB or more with Resizable BAR, the picture could stop for 40 to 100
+  milliseconds while driving, when what the processor writes for the card needed another heap of 128 MB: Windows held the
+  whole card while it gave it. The engine takes seven of these heaps at the start instead of four, as many as a few
+  minutes on the road came to need. `COROQ_UPLOAD_HEAPS_STOCK=4` gives the former number.
 
 ## [1.4.2] - 2026-12-23
 
