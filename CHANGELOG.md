@@ -82,16 +82,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   one sent. When Windows holds a picture back, the game keeps one image of margin more. Off for everyone.
 - **Diagnostics:** When the card is held behind the screen, the line of `COROQ_CARD_HELD=<milliseconds>` also says which
   list last read the pictures the game's next image writes over.
-- **Diagnostics:** `COROQ_TURNS=<switch>:7` turns a switch on for seven seconds of a measured flight, then off for
-  seven, and so on, so that one run of the benchmark compares both. `<switch>:2f` does it every two frames, which tells
-  a much smaller difference, and several switches can take turns in the same run (`COROQ_TURNS=<one>:2f,<other>:4f`).
-  Only switches that can change while the game runs take part: `COROQ_PHASE_FILL`, `COROQ_LIGHTING_SPLIT`,
-  `COROQ_RECORDER_PRIORITY`, `COROQ_RECORDER_PLACE`, `COROQ_JOB_PRIORITY`, `COROQ_JOB_DOOR`, `COROQ_JOB_PLACE`,
-  `COROQ_SOUND_PLACE`, `COROQ_FED_HEAP_BYTES_APART`, `COROQ_LAYER_THREADS_ON`, `COROQ_LISTS_NOTED` (the lists of named
-  phases, not `all`), `COROQ_LIST_TRANSLATORS_ON`, `COROQ_PRESENT_QUEUE_FIRST`, `COROQ_SEND_EARLY` and
-  `COROQ_DLSS_NR_LIGHTS` do, and `COROQ_TICK_PACE`, `COROQ_RR_HIT_WATER` and `COROQ_REFLEX_CPU_SLEEP` (back to `auto`
-  between its turns) by seconds only. The file of `COROQ_FRAME_CHAIN` gives the number of each frame, from which the
-  turns follow.
 - **Upscaling and frame generation:** `COROQ_PRESENT_QUEUE_FIRST=1`, off by default and still being measured: with
   generated pictures, the screen sometimes stays on the same picture for 35 to 50 milliseconds while the next two are
   ready and the card works on the game's next frame. With the switch, that frame waits until the picture sent to the
@@ -100,6 +90,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   memory around that moment (creations, releases, tile mappings), and how long two other queues of the same priority,
   which show nothing, take for a small work given to them then. It tells a card that is busy elsewhere from a screen that
   takes no picture.
+- **Diagnostics:** More switches can take turns in a measured run (`COROQ_TURNS`): `COROQ_RECORDER_PLACE`,
+  `COROQ_JOB_DOOR`, `COROQ_JOB_PLACE`, `COROQ_SOUND_PLACE`, `COROQ_LISTS_NOTED` (the lists of named phases, not `all`),
+  `COROQ_LIST_TRANSLATORS_ON`, `COROQ_PRESENT_QUEUE_FIRST` and `COROQ_DLSS_NR_LIGHTS`.
 
 ### Changed
 
@@ -109,10 +102,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Memory and streaming:** `COROQ_UPLOADS_LEAVE_FULL_CARD=1`, off by default until it has been played, does the same
   on a card under 9 GB, but only once it has been full for 5 seconds in a row and the PC has the room, 512 MB of its
   memory left free. Nothing changes where the driver leaves that memory in the PC.
-- **Picture:** With DLSS Ray Reconstruction, off by default, the water is given the distance of what its reflections
-  show if `COROQ_RR_HIT_WATER=1` asks for it, read where the game works it out. It has none otherwise, as before, so a
-  reflection passes for something painted on the water, which slides and blurs as the camera moves. It stays off until
-  it has been looked at in the game.
 - **Memory and streaming:** On a PC of 24 GB of memory or less, the game's programs of earlier runs are read where they
   lie in their file instead of being copied in memory: about 200 MB less all along the game, and twice that as it
   starts. Windows may let these pages go when memory runs short (`COROQ_SHADER_FILE_MAPPED=0`: copied, as before).
@@ -128,11 +117,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **In-game menu:** Going from a mode of the upscaler to a percentage that draws the same size, such as Quality to 67 %
   at 1440p, no longer makes the game build its render targets again, which stops the picture for a moment
   (`COROQ_SAME_SIZE_NO_RESET=0`: as before).
-- **Engine and performance:** When one of the game's scripts read through an empty pointer, or a field of an object that
-  is not there, its whole call ended: the game went on, but the mission it ran could stay where it was. The read now
-  gives 0, what the game's own scripts get past the end of a list, and the script goes on. When the same read comes back
-  without a pause, or for a second without a new picture, it is a loop and the call ends as before
-  (`COROQ_SCRIPT_SKIP=0`: it ends at the first read).
 - **Engine and performance:** When one of the game's scripts copied a block out of an object that is not there, or into
   one, the game stopped: the fault came in Windows' own copy function, where the engine did not look for a script. The
   block read is now full of zeros and the script goes on. A block written ends that script call, as any other write
@@ -196,12 +180,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   lines now: a warning is worth a look again.
 - **Diagnostics:** When the engine drops a draw or a dispatch whose numbers come from the card, the log says what it
   lacked. Without ray tracing, the ones left out on purpose are no longer a warning.
-- **Upscaling and frame generation:** A change of DLSS, FSR or XeSS mode while playing stopped the picture for 1.5 to 2.5
-  seconds, then shook it for ten more. The old render targets, over 1 GB of them, stayed on the card for 120 images
-  beside the new ones, and a full card then moved some of its memory to the PC's. They now go once the card is done with
-  them, 0.8 to 1.9 seconds after the change (`COROQ_RESET_HOLD_FRAMES=120`: held as before; `COROQ_QUICK_RESET=0`: every
-  step of the change as before). With this and the fixes below, eight changes in a row on an RTX 5080 at 1440p stopped
-  the picture for 0.6 to 1.2 seconds each, with six jolts at worst in the ten seconds after.
+- **Engine and performance:** When one of the game's scripts read a field of an object that is not there, its whole call
+  ended, as it did through an empty pointer before 1.4.1. The read now gives 0 there too, and the script goes on
+  (`COROQ_SCRIPT_SKIP=0`: it ends at the first read).
 - **Engine and performance:** A shader pipeline made while the world loads, then drawn for the first time, is
   remembered like any other, and is ready before its first draw at the next start. It was forgotten, and could be made
   at that draw instead.
