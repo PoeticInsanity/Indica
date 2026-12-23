@@ -1,4 +1,4 @@
-use super::{Bin, Module, Op, TypeDef, V, for_each_operand, pred};
+use super::{Bin, Module, Op, Term, TypeDef, V, for_each_operand, pred, successors};
 
 pub(crate) fn strict_kind(kind: u32) -> bool {
     matches!(kind, 3..=7 | 17..=19)
@@ -98,6 +98,7 @@ impl Module {
         }
         let mut work: Vec<u32> = Vec::new();
         let mut positions = Vec::new();
+        let mut placed = Vec::new();
         let mark = |v: V, strict: &mut [bool], work: &mut Vec<u32>| {
             if let V::Inst(idx) = v
                 && !strict[idx as usize]
@@ -107,7 +108,7 @@ impl Module {
             }
         };
         let mut has_stores = false;
-        for blk in &self.blocks {
+        for (at, blk) in self.blocks.iter().enumerate() {
             for &i in &blk.body {
                 let inst = &self.insts[i as usize];
                 match &inst.op {
@@ -132,6 +133,7 @@ impl Module {
                             && let Some(&val) = args.get(4)
                         {
                             positions.push(val);
+                            placed.push(at);
                             mark(val, &mut strict, &mut work);
                         } else if name.starts_with("dx.op.isSpecialFloat.")
                             && let Some(&val) = args.get(1)
@@ -158,9 +160,28 @@ impl Module {
             for_each_operand(&self.insts[i as usize].op, |v| mark(v, &mut strict, &mut work));
         }
         if whole_positions() {
+            positions.extend(self.conditions_before(&placed));
             self.keep_whole(positions, &mut strict);
         }
         strict
+    }
+
+    fn conditions_before(&self, ends: &[usize]) -> impl Iterator<Item = V> {
+        let mut before = vec![Vec::new(); self.blocks.len()];
+        for (from, blk) in self.blocks.iter().enumerate() {
+            successors(blk.term).iter().for_each(|&to| before[to].push(from));
+        }
+        let mut leads = vec![false; self.blocks.len()];
+        let mut work: Vec<usize> = ends.iter().flat_map(|&end| before[end].iter().copied()).collect();
+        while let Some(at) = work.pop() {
+            if !std::mem::replace(&mut leads[at], true) {
+                work.extend(&before[at]);
+            }
+        }
+        self.blocks.iter().zip(leads).filter_map(|(blk, leads)| match blk.term {
+            Some(Term::CondBr(condition, ..)) if leads => Some(condition),
+            _ => None,
+        })
     }
 
     fn keep_whole(&self, mut work: Vec<V>, strict: &mut [bool]) {
@@ -192,7 +213,7 @@ impl Module {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Attr, Module, V, pred};
+    use super::super::{Attr, Module, Term, V, pred};
     use super::Bin;
 
     fn module() -> (Module, usize, V) {
@@ -325,6 +346,28 @@ mod tests {
             assert!(strict[index(v)]);
         }
         assert!(!strict[index(colour)]);
+    }
+
+    #[test]
+    fn the_condition_that_chooses_a_position_is_exact_too() {
+        let (mut m, b, x) = module();
+        let [half, two] = [0.5f32, 2f32].map(|v| m.f32(v.to_bits()));
+        let [bent, placed, lit, end] = [(); 4].map(|()| m.new_block());
+        let reach = m.bin(b, Bin::Mul, x, two);
+        let close = m.cmp(b, pred::OLT, reach, half);
+        m.terminate(b, Term::CondBr(close, bent, placed));
+        m.terminate(bent, Term::Br(placed));
+        let colour = m.bin(placed, Bin::Add, x, half);
+        let strict_already = position_and_colour(&mut m, placed, [x, colour]);
+        assert!(strict_already[index(reach)] && !strict_already[index(colour)]);
+        let shade = m.bin(placed, Bin::Mul, colour, two);
+        let bright = m.cmp(placed, pred::OLT, shade, half);
+        m.terminate(placed, Term::CondBr(bright, lit, end));
+        m.terminate(lit, Term::Br(end));
+        m.terminate(end, Term::Ret);
+        let strict = m.strict_fp_insts();
+        assert!(strict[index(reach)]);
+        assert!(!strict[index(shade)] && !strict[index(colour)]);
     }
 
     #[test]
