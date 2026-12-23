@@ -10,8 +10,10 @@ const MOST: u32 = 40;
 const OBJECTS: u32 = 13_000;
 const ALIGNED: u64 = 256;
 const LONG: u32 = 4;
+const TEN: u32 = 10;
 
 type Flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAGS;
+type Mode = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_COPY_MODE;
 type Inputs = D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS;
 
 const COMPACTABLE: Flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_ALLOW_COMPACTION;
@@ -20,6 +22,11 @@ const REFIT: Flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PERFORM_
 const FAST_BUILD: Flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PREFER_FAST_BUILD;
 const FAST_RAYS: Flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PREFER_FAST_TRACE;
 const LITTLE: Flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_MINIMIZE_MEMORY;
+
+const CLONED: Mode = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_COPY_MODE_CLONE;
+const COMPACTED: Mode = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_COPY_MODE_COMPACT;
+const WRITTEN_OUT: Mode = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_COPY_MODE_SERIALIZE;
+const READ_BACK: Mode = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_COPY_MODE_DESERIALIZE;
 
 const fn both(a: Flags, b: Flags) -> Flags {
     D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAGS(a.0 | b.0)
@@ -47,6 +54,7 @@ struct Shapes {
     tops: ID3D12Resource,
     scratch: ID3D12Resource,
     sizes: ID3D12Resource,
+    filed: ID3D12Resource,
     place: u64,
     room: u64,
     top_room: u64,
@@ -181,7 +189,8 @@ impl Shapes {
             bottoms: small(),
             tops: small(),
             scratch: small(),
-            sizes: written(u64::from(MOST) * 8),
+            sizes: written(u64::from(MOST) * 16),
+            filed: written(ALIGNED),
             place: (content.len() as u64).next_multiple_of(ALIGNED),
             room: 0,
             top_room: 0,
@@ -200,6 +209,7 @@ impl Shapes {
         made.bottoms = structures(&bench.device, u64::from(MOST) * made.room);
         made.tops = structures(&bench.device, 5 * made.top_room);
         made.scratch = written((u64::from(MOST) * made.room).max(5 * made.top_scratch));
+        made.filed = written(u64::from(TEN) * made.room);
         let base = unsafe { made.bottoms.GetGPUVirtualAddress() };
         let objects: Vec<_> = (0..OBJECTS).map(|i| object(i, base + u64::from(i % MOST) * made.room)).collect();
         content.resize(made.place as usize, 0);
@@ -234,6 +244,40 @@ impl Shapes {
         }
     }
 
+    fn copy(&self, l: &ID3D12GraphicsCommandList7, from: u32, to: u32, mode: Mode) {
+        unsafe {
+            let base = self.bottoms.GetGPUVirtualAddress();
+            let [from, to] = [from, to].map(|i| base + u64::from(i) * self.room);
+            l.CopyRaytracingAccelerationStructure(to, from, mode);
+        }
+    }
+
+    fn filed_at(&self, i: u32) -> u64 {
+        unsafe { self.filed.GetGPUVirtualAddress() + u64::from(i) * self.room }
+    }
+
+    fn file(&self, l: &ID3D12GraphicsCommandList7, i: u32) {
+        let from = unsafe { self.bottoms.GetGPUVirtualAddress() } + u64::from(i) * self.room;
+        unsafe { l.CopyRaytracingAccelerationStructure(self.filed_at(i), from, WRITTEN_OUT) };
+    }
+
+    fn unfile(&self, l: &ID3D12GraphicsCommandList7, i: u32, to: u32) {
+        let to = unsafe { self.bottoms.GetGPUVirtualAddress() } + u64::from(to) * self.room;
+        unsafe { l.CopyRaytracingAccelerationStructure(to, self.filed_at(i), READ_BACK) };
+    }
+
+    fn filed_sizes(&self, bench: &Bench) -> [u64; 2 * TEN as usize] {
+        let base = unsafe { self.bottoms.GetGPUVirtualAddress() };
+        let from: Vec<u64> = (0..TEN).map(|i| base + u64::from(i) * self.room).collect();
+        let asked = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_POSTBUILD_INFO_DESC {
+            DestBuffer: unsafe { self.sizes.GetGPUVirtualAddress() },
+            InfoType: D3D12_RAYTRACING_ACCELERATION_STRUCTURE_POSTBUILD_INFO_SERIALIZATION,
+        };
+        bench.run(|l| unsafe { l.EmitRaytracingAccelerationStructurePostbuildInfo(&asked, &from) });
+        bench.run(|l| unsafe { l.CopyBufferRegion(&bench.read, 0, &self.sizes, 0, u64::from(TEN) * 16) });
+        bench.answer()
+    }
+
     fn build_top(&self, l: &ID3D12GraphicsCommandList7, k: u32, objects: u32, flags: Flags) {
         unsafe {
             let desc = D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC {
@@ -244,6 +288,10 @@ impl Shapes {
             };
             l.BuildRaytracingAccelerationStructure(&desc, None);
         }
+    }
+
+    fn five_tops(&self, l: &ID3D12GraphicsCommandList7, flags: Flags) {
+        [73, 1, 9, 6000, 1700].iter().zip(0..).for_each(|(&objects, k)| self.build_top(l, k, objects, flags));
     }
 }
 
@@ -316,13 +364,100 @@ impl Bench {
             for objects in [36, 1700, 6000, OBJECTS] {
                 all.case(format!("a top level of {objects} {kind}"), || self.built(&|l| s.build_top(l, 0, objects, flags)));
             }
-            let five = |l: &ID3D12GraphicsCommandList7| {
-                [73, 1, 9, 6000, 1700].iter().zip(0..).for_each(|(&objects, k)| s.build_top(l, k, objects, flags));
-            };
-            all.case(format!("five top levels at once {kind}, as in a frame"), || self.built(&five));
+            all.case(format!("five top levels at once {kind}, as in a frame"), || self.built(&|l| s.five_tops(l, flags)));
         }
         self.beside(s, &mut all);
+        self.on_two_queues(s, &mut all);
+        self.copies(s, &mut all);
         all
+    }
+
+    fn on_two_queues(&self, s: &Shapes, all: &mut Table) {
+        let ten = |l: &ID3D12GraphicsCommandList7| (0..TEN).for_each(|i| s.build(l, i, USUAL, KINDS[1].1, false));
+        let tops = |l: &ID3D12GraphicsCommandList7| s.five_tops(l, FAST_BUILD);
+        let frame = |l: &ID3D12GraphicsCommandList7| {
+            ten(l);
+            record_global(l, structure_chain::AFTER);
+            tops(l);
+        };
+        let draws = |l: &ID3D12GraphicsCommandList7| self.triangles(l);
+        let pixels = |l: &ID3D12GraphicsCommandList7| {
+            (0..PASSES).for_each(|_| {
+                self.some_pixels(l);
+                record_global(l, EVERYTHING);
+            });
+        };
+        let passes: [(&str, Work); 2] = [("the small triangles", &draws), ("16 passes of pixels", &pixels)];
+        let builds: [(&str, Work); 3] = [
+            ("10 bottom levels for fast rays", &ten),
+            ("five top levels", &tops),
+            ("10 bottom levels, a wait, five top levels", &frame),
+        ];
+        let passes = passes.map(|(name, work)| (name, self.side(D3D12_COMMAND_LIST_TYPE_DIRECT, work)));
+        let builds = builds.map(|(name, work)| (name, self.side(D3D12_COMMAND_LIST_TYPE_COMPUTE, work)));
+        let mut took = |name: String, sides: &[&Side]| {
+            self.warm();
+            all.case(name, || self.at_once(sides) * f64::from(self.size.items));
+        };
+        for (name, side) in &passes {
+            took(format!("two queues: {name} alone on the graphics queue"), &[side]);
+        }
+        for (name, side) in &builds {
+            took(format!("two queues: {name} alone on a compute queue"), &[side]);
+            for (pass, drawn) in &passes {
+                took(format!("two queues: {name} on a compute queue beside {pass}"), &[drawn, side]);
+            }
+        }
+    }
+
+    fn copies(&self, s: &Shapes, all: &mut Table) {
+        let (fast_rays, updated) = (KINDS[1].1, KINDS[2].1);
+        self.run(|l| {
+            (0..3 * TEN).for_each(|i| s.build(l, i, USUAL, fast_rays, false));
+            (3 * TEN..MOST).for_each(|i| s.build(l, i, USUAL, updated, false));
+        });
+        let ten = |l: &ID3D12GraphicsCommandList7| (0..TEN).for_each(|i| s.build(l, i, USUAL, fast_rays, false));
+        let updates = |l: &ID3D12GraphicsCommandList7| {
+            (3 * TEN..MOST).for_each(|i| s.build(l, i, USUAL, updated | REFIT, false));
+        };
+        let copied = |l: &ID3D12GraphicsCommandList7, n: u32, mode: Mode, apart: bool| {
+            for i in TEN..TEN + n {
+                s.copy(l, i, i + TEN, mode);
+                if apart {
+                    record_global(l, structure_chain::AFTER);
+                }
+            }
+        };
+        for (how, mode) in [("copied", CLONED), ("compacted", COMPACTED)] {
+            for n in [1, TEN] {
+                all.case(format!("{n} bottom levels {how} at once"), || self.built(&|l| copied(l, n, mode, false)));
+            }
+        }
+        all.case("10 bottom levels compacted one after the other".into(), || self.built(&|l| copied(l, TEN, COMPACTED, true)));
+        let compacted = |l: &ID3D12GraphicsCommandList7| copied(l, TEN, COMPACTED, false);
+        let others: [(&str, Work); 2] = [("10 others compacted", &compacted), ("10 others updated", &updates)];
+        for (what, other) in others {
+            for (between, wait) in [("at once", false), ("a wait between", true)] {
+                let both = |l: &ID3D12GraphicsCommandList7| {
+                    ten(l);
+                    if wait {
+                        record_global(l, structure_chain::AFTER);
+                    }
+                    other(l);
+                };
+                all.case(format!("10 bottom levels for fast rays and {what}, {between}"), || self.built(&both));
+            }
+        }
+        let largest = s.filed_sizes(self).iter().step_by(2).copied().max().unwrap_or(0);
+        assert!(largest > 0 && largest <= s.room, "a bottom level takes {largest} bytes in a file, of {} at hand", s.room);
+        all.case("10 bottom levels written out for a file at once".into(), || {
+            self.built(&|l| (0..TEN).for_each(|i| s.file(l, i)))
+        });
+        for n in [1, TEN] {
+            all.case(format!("{n} bottom levels taken back from a file at once"), || {
+                self.built(&|l| (0..n).for_each(|i| s.unfile(l, i, i + 2 * TEN)))
+            });
+        }
     }
 
     fn long_pass(&self, l: &ID3D12GraphicsCommandList7) {
@@ -368,43 +503,17 @@ fn builds(device: &ID3D12Device) -> bool {
         && options.RaytracingTier.0 >= D3D12_RAYTRACING_TIER_1_0.0
 }
 
-fn errors(messages: &ID3D12InfoQueue) -> Vec<String> {
-    let mut said = Vec::new();
-    unsafe {
-        for i in 0..messages.GetNumStoredMessages() {
-            let mut len = 0usize;
-            _ = messages.GetMessage(i, None, &mut len);
-            let mut place = vec![0u64; len.div_ceil(8).max(1)];
-            let place = place.as_mut_ptr().cast::<D3D12_MESSAGE>();
-            messages.GetMessage(i, Some(place), &mut len).expect("a message");
-            let message = &*place;
-            if message.Severity.0 <= D3D12_MESSAGE_SEVERITY_ERROR.0 {
-                let text = std::slice::from_raw_parts(message.pDescription.cast::<u8>(), message.DescriptionByteLength);
-                said.push(String::from_utf8_lossy(text).into_owned());
-            }
-        }
-    }
-    said
-}
-
 #[test]
 #[ignore = "builds every structure of the table on the software card, run alone with --ignored --nocapture"]
 fn every_structure_is_built_on_the_software_card() {
     let _alone = crate::host::software_device_alone();
-    let mut debug: Option<ID3D12Debug> = None;
-    unsafe {
-        D3D12GetDebugInterface(&mut debug).expect("the debug layer");
-        debug.expect("the debug layer").EnableDebugLayer();
-    }
-    let device = device(None);
-    assert!(builds(&device), "the software card builds no structure");
-    let messages: ID3D12InfoQueue = device.cast().expect("the debug layer's messages");
-    let bench = Bench::new(device, Size { items: 16, lists: 4, runs: 1, warm: Duration::ZERO });
+    let (bench, messages) = checked();
+    assert!(builds(&bench.device), "the software card builds no structure");
     let table = bench.structures().text();
     println!("{table}");
     let errors = errors(&messages);
     assert!(errors.is_empty(), "{} errors: {:#?}", errors.len(), &errors[..errors.len().min(8)]);
-    assert_eq!(table.lines().count(), 74, "{table}");
+    assert_eq!(table.lines().count(), 97, "{table}");
 }
 
 #[test]
