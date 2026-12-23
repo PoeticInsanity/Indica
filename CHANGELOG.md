@@ -497,6 +497,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   during the game shows in F10 at once, and `coroq-cli settings get` gives the one the game will start on.
 - **Launcher and in-game menu:** The search also lists a setting that another one hides, and says which one: “Hidden
   while Upscaling is set to Off.” Opening it goes to that setting.
+- **In-game menu:** Before a first game with frame generation, F10 said that DLSS stops at ×4 on RTX 50 cards, and at ×2 on
+  RTX 40 cards even with MFG Unlocker on, which is the default. It now says that ×5 and above are checked at the next game
+  on an RTX 50, and offers up to ×6 on such an RTX 40, as the launcher does.
 - **In-game menu and launcher:** The last line of the F9 panel named Reflex even while it paused so as not to cost frames.
   It is named only while it works, and the help of its row says that it steps aside then.
 

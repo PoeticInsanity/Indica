@@ -239,15 +239,18 @@ pub(super) fn unprobed_multiplier(s: &super::State, generated: u32) -> Option<St
     if xess && generated > 0 && xefg::offered().is_some() && !preview() {
         return super::fg_reason::multiplier_reason(generated);
     }
-    unprobed_limit(card, xess, super::launch(s).fg_route, generated)
+    let start = super::launch(s);
+    let unlocked = super::fg_reason::mfg_unlocker_env().unwrap_or(!start.mfg_unlocker_off);
+    unprobed_limit(card, xess, start.fg_route, unlocked, generated)
 }
 
-fn unprobed_limit(card: Tier, xess: bool, route: bool, generated: u32) -> Option<String> {
+fn unprobed_limit(card: Tier, xess: bool, route: bool, unlocked: bool, generated: u32) -> Option<String> {
     let (name, most) = if xess {
         ("XeSS", if card == Tier::Intel { xefg_mfg::MOST_GENERATED + 1 } else { 2 })
     } else {
         match card {
-            Tier::Rtx50 => ("DLSS", 4),
+            Tier::Rtx50 => return (generated > 3).then(|| tr("fg.why.not_asked")),
+            Tier::Rtx40 if unlocked => ("DLSS", unlocker::MOST_GENERATED + 1),
             Tier::Rtx40 => ("DLSS", 2),
             Tier::Rtx30 | Tier::Rtx20 if route => ("DLSS", unlocker::route_ceiling() + 1),
             _ => ("FSR", 2),
@@ -315,16 +318,30 @@ mod tests {
     #[test]
     fn xess_makes_up_to_three_pictures_on_intel_and_one_on_other_cards() {
         for (card, most) in [(Tier::Intel, 4), (Tier::Amd, 2), (Tier::Rtx50, 2)] {
-            assert_eq!(unprobed_limit(card, true, false, most - 1), None, "{card:?}");
-            assert!(unprobed_limit(card, true, false, most).is_some_and(|said| said.contains("XeSS")), "{card:?}");
+            assert_eq!(unprobed_limit(card, true, false, true, most - 1), None, "{card:?}");
+            assert!(unprobed_limit(card, true, false, true, most).is_some_and(|said| said.contains("XeSS")), "{card:?}");
         }
     }
 
     #[test]
     fn an_older_rtx_card_takes_more_than_one_picture_by_its_own_route_alone() {
-        assert_eq!(unprobed_limit(Tier::Rtx30, false, true, unlocker::route_ceiling()), None);
-        assert!(unprobed_limit(Tier::Rtx30, false, true, unlocker::route_ceiling() + 1).is_some_and(|said| said.contains("DLSS")));
-        assert!(unprobed_limit(Tier::Rtx30, false, false, 2).is_some_and(|said| said.contains("FSR")));
+        assert_eq!(unprobed_limit(Tier::Rtx30, false, true, true, unlocker::route_ceiling()), None);
+        assert!(unprobed_limit(Tier::Rtx30, false, true, true, unlocker::route_ceiling() + 1).is_some_and(|said| said.contains("DLSS")));
+        assert!(unprobed_limit(Tier::Rtx30, false, false, true, 2).is_some_and(|said| said.contains("FSR")));
+    }
+
+    #[test]
+    fn a_newer_rtx_card_is_not_told_a_limit_it_does_not_have() {
+        for unlocked in [false, true] {
+            assert_eq!(unprobed_limit(Tier::Rtx50, false, false, unlocked, 3), None);
+            for beyond in [4, 5, 7] {
+                assert_eq!(unprobed_limit(Tier::Rtx50, false, false, unlocked, beyond), Some(tr("fg.why.not_asked")), "{beyond}");
+            }
+        }
+        assert_eq!(unprobed_limit(Tier::Rtx40, false, false, true, 5), None);
+        assert!(unprobed_limit(Tier::Rtx40, false, false, true, 6).is_some_and(|said| said.contains("×6")));
+        assert_eq!(unprobed_limit(Tier::Rtx40, false, false, false, 1), None);
+        assert!(unprobed_limit(Tier::Rtx40, false, false, false, 2).is_some_and(|said| said.contains("×2")));
     }
 
     #[test]
@@ -347,10 +364,10 @@ mod tests {
             assert_eq!(route_visible(), matches!(card.tier, Tier::Rtx20 | Tier::Rtx30), "{on}");
             assert_eq!(mfg_unlocker_visible(), card.tier == Tier::Rtx40, "{on}");
             let xess = xess_first(card.tier);
-            let most = (1..8).find(|&made| unprobed_limit(card.tier, xess, false, made).is_some());
+            let most = (1..8).find(|&made| unprobed_limit(card.tier, xess, false, true, made).is_some());
             let made = match card.tier {
                 Tier::Rtx50 => (Generator::Dlss, Some(4)),
-                Tier::Rtx40 => (Generator::Dlss, Some(2)),
+                Tier::Rtx40 => (Generator::Dlss, Some(6)),
                 Tier::Intel => (Generator::Xess, Some(4)),
                 _ => (Generator::Fsr, Some(2)),
             };
