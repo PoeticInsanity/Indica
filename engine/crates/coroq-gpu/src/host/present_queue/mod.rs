@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod first;
 mod stand_ins;
 
 pub(super) use stand_ins::StandIns;
@@ -15,6 +16,8 @@ pub(crate) struct PresentQueue {
     pub(crate) fence: ID3D12Fence,
     graphics: ID3D12CommandQueue,
     sent: Mutex<u64>,
+    waits: Mutex<Vec<(ID3D12Fence, u64)>>,
+    first: OnceLock<windows::core::Result<std::sync::Arc<first::First>>>,
 }
 
 unsafe impl Send for PresentQueue {}
@@ -132,6 +135,7 @@ pub(super) fn line() {
     if swap_chain_queue().is_none() {
         return;
     }
+    first::line();
     let [plain, writes, outside] = COUNTS.each_ref().map(|c| c.swap(0, Ordering::Relaxed));
     if outside == 0 {
         tracing::info!(
@@ -166,7 +170,14 @@ impl PresentQueue {
                 ..Default::default()
             })?;
             let fence: ID3D12Fence = device.CreateFence(0, D3D12_FENCE_FLAG_NONE)?;
-            Ok(PresentQueue { queue, fence, graphics: graphics.clone(), sent: Mutex::new(0) })
+            Ok(PresentQueue {
+                queue,
+                fence,
+                graphics: graphics.clone(),
+                sent: Mutex::new(0),
+                waits: Mutex::default(),
+                first: OnceLock::new(),
+            })
         }
     }
 
@@ -210,6 +221,7 @@ impl PresentQueue {
                 if fence.GetCompletedValue() < value {
                     self.queue.Wait(fence, value)?;
                     queue_trail::wait(&self.queue, fence, value);
+                    self.note_wait(fence, value);
                 }
             }
             crate::host::queue_lock::serial_apart(generated, || self.queue.ExecuteCommandLists(&[Some(list)]));
@@ -230,6 +242,7 @@ impl PresentQueue {
             if fence.GetCompletedValue() < value {
                 self.queue.Wait(fence, value)?;
                 queue_trail::wait(&self.queue, fence, value);
+                self.note_wait(fence, value);
             }
         }
         Ok(())

@@ -2173,6 +2173,9 @@ impl Presenting {
         apart::present(told, apart::Edge::End);
         crate::presentation::reflex::present_call_end(reflex_frame);
         drop(turn);
+        if let Some(card) = &self.card {
+            card.queue.goes_first();
+        }
         let shown = crate::host::presented(result);
         crate::diag::load_stall::presented(present_start, generated);
         let picture = if generated { crate::diag::present_times::Picture::Generated } else { crate::diag::present_times::Picture::Title };
