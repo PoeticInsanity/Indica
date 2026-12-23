@@ -113,6 +113,10 @@ pub(crate) fn committed(pool: Pool, heap: &D3D12_HEAP_PROPERTIES, resource: &ID3
     prioritize_as(resource, place, Some(pool), ordinary);
 }
 
+pub(crate) fn placed_in_pc(pool: Pool, resource: &ID3D12Resource, bytes: u64) {
+    tag(resource, pool, Place::Pc, bytes, false, false);
+}
+
 pub(crate) fn heap(pool: Pool, heap: &ID3D12Heap) {
     let desc = unsafe { heap.GetDesc() };
     let place = place_of(&desc.Properties);
@@ -587,6 +591,8 @@ pub(crate) fn now() -> Account {
     let streamed_free = heaps.saturating_sub(taken);
     pools[Pool::Streamed as usize][Place::Card as usize] += taken;
     free[Place::Card as usize] += streamed_free;
+    let [_, held, _, taken] = crate::textures::heap::pc::held();
+    free[Place::Pc as usize] += held.saturating_sub(taken);
     let gpu_upload = GPU_UPLOAD.load(Ordering::Relaxed);
     Account { pools, free, streamed_free, gpu_upload }
 }
@@ -668,7 +674,7 @@ fn text(groups: Option<[[u64; 4]; 2]>, passed: bool) -> String {
     format!(
         "the layer's memory on the host device, MB{}: on the card {}: {}; free in the layer's \
          heaps there {} (of it in the streamed textures' heaps {}){}; in the PC's memory {}: {}; \
-         free in the layer's heaps there {}; {}{}{}{}",
+         free in the layer's heaps there {}{}; {}{}{}{}",
         if passed { ", as the card's use passes its budget" } else { "" },
         mb(card),
         list(Place::Card),
@@ -694,6 +700,14 @@ fn text(groups: Option<[[u64; 4]; 2]>, passed: bool) -> String {
         mb(a.total(Place::Pc)),
         list(Place::Pc),
         mb(a.free[1]),
+        match crate::textures::heap::pc::held() {
+            [0, ..] => String::new(),
+            [heaps, held, textures, taken] => format!(
+                " (of it in the streamed textures' heaps {}, {heaps} heaps of {} MB in all with {textures} textures)",
+                mb(held.saturating_sub(taken)),
+                mb(held)
+            ),
+        },
         system,
         match title_wc_heap_use() {
             Some([used, size, largest]) if size > 0 => format!(

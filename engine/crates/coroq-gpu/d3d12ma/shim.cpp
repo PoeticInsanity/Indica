@@ -12,6 +12,7 @@ static const GUID PIECE = { 0x5c2e8e1b, 0x93f4, 0x4b0c, { 0xa6, 0xd1, 0x3e, 0x7f
 struct Heaps {
     D3D12MA::Allocator* allocator;
     D3D12MA::Pool* pools[5];
+    D3D12MA::Pool* pc[2];
     UINT64 blocks[5];
     int (*bound)(UINT64 held, UINT64 live, UINT64 block);
     std::atomic<D3D12MA::Allocation*> ahead[5];
@@ -34,6 +35,7 @@ extern "C" HRESULT coroq_d3d12ma_create(ID3D12Device* device, IDXGIAdapter* adap
     if (!blocks[0] || !blocks[1] || !blocks[2]) return E_INVALIDARG;
     Heaps* made = new Heaps();
     made->allocator = nullptr;
+    made->pc[0] = made->pc[1] = nullptr;
     for (int i = 0; i < 5; ++i) {
         made->pools[i] = nullptr;
         made->blocks[i] = blocks[i];
@@ -137,6 +139,18 @@ static bool take_ahead(Heaps* heaps, int at) {
     return true;
 }
 
+static HRESULT on_piece(ID3D12Device* device, D3D12MA::Allocation* piece, const D3D12_RESOURCE_DESC* desc,
+                        D3D12_RESOURCE_STATES state, ID3D12Resource** texture) {
+    HRESULT hr = device->CreatePlacedResource(piece->GetHeap(), piece->GetOffset(), desc, state, nullptr, IID_PPV_ARGS(texture));
+    if (SUCCEEDED(hr)) hr = (*texture)->SetPrivateDataInterface(PIECE, piece);
+    piece->Release();
+    if (FAILED(hr) && *texture) {
+        (*texture)->Release();
+        *texture = nullptr;
+    }
+    return hr;
+}
+
 static HRESULT place(Heaps* heaps, ID3D12Device* device, const D3D12_RESOURCE_DESC* desc,
                      const D3D12_RESOURCE_ALLOCATION_INFO* info, bool on_small, D3D12_RESOURCE_STATES state, BOOL grow,
                      ID3D12Resource** texture, UINT32* how, ID3D12Heap** heap) {
@@ -184,13 +198,7 @@ static HRESULT place(Heaps* heaps, ID3D12Device* device, const D3D12_RESOURCE_DE
     if (FAILED(hr)) return hr;
     *how |= also | ((UINT32)at << 6);
     if ((*how & 3) != 2) *heap = piece->GetHeap();
-    hr = device->CreatePlacedResource(piece->GetHeap(), piece->GetOffset(), desc, state, nullptr, IID_PPV_ARGS(texture));
-    if (SUCCEEDED(hr)) hr = (*texture)->SetPrivateDataInterface(PIECE, piece);
-    piece->Release();
-    if (FAILED(hr) && *texture) {
-        (*texture)->Release();
-        *texture = nullptr;
-    }
+    hr = on_piece(device, piece, desc, state, texture);
     if (FAILED(hr)) *heap = nullptr;
     return hr;
 }
@@ -230,11 +238,75 @@ extern "C" HRESULT coroq_d3d12ma_texture(Heaps* heaps, ID3D12Device* device, con
     return place(heaps, device, &desc, &whole, false, state, grow, texture, how, heap);
 }
 
+extern "C" HRESULT coroq_d3d12ma_pc_pools(Heaps* heaps, UINT64 block) {
+    for (D3D12MA::Pool*& pool : heaps->pc) {
+        D3D12MA::POOL_DESC desc = {};
+        desc.HeapProperties.Type = D3D12_HEAP_TYPE_CUSTOM;
+        desc.HeapProperties.CPUPageProperty = D3D12_CPU_PAGE_PROPERTY_NOT_AVAILABLE;
+        desc.HeapProperties.MemoryPoolPreference = D3D12_MEMORY_POOL_L0;
+        desc.HeapFlags = holds(0) | D3D12MA_RECOMMENDED_HEAP_FLAGS;
+        desc.BlockSize = block;
+        const HRESULT hr = heaps->allocator->CreatePool(&desc, &pool);
+        if (FAILED(hr)) return hr;
+    }
+    return S_OK;
+}
+
+static HRESULT place_in_pc(Heaps* heaps, ID3D12Device* device, int at, const D3D12_RESOURCE_DESC* desc,
+                           const D3D12_RESOURCE_ALLOCATION_INFO* info, D3D12_RESOURCE_STATES state, ID3D12Resource** texture) {
+    if (!heaps->pc[at]) return E_NOINTERFACE;
+    D3D12MA::ALLOCATION_DESC in = {};
+    in.CustomPool = heaps->pc[at];
+    D3D12MA::Allocation* piece = nullptr;
+    const HRESULT hr = heaps->allocator->AllocateMemory(&in, info, &piece);
+    return FAILED(hr) ? hr : on_piece(device, piece, desc, state, texture);
+}
+
+extern "C" HRESULT coroq_d3d12ma_pc_texture(Heaps* heaps, ID3D12Device* device, const D3D12_RESOURCE_DESC* asked,
+                                              D3D12_RESOURCE_STATES state, ID3D12Resource** texture, UINT64* bytes) {
+    *texture = nullptr;
+    *bytes = 0;
+    if (asked->Flags & (D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET | D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL)) return E_INVALIDARG;
+    const D3D12_RESOURCE_ALLOCATION_INFO whole = device->GetResourceAllocationInfo(0, 1, asked);
+    if (whole.SizeInBytes == UINT64_MAX || whole.SizeInBytes > MEDIUM_MOST) return E_INVALIDARG;
+    D3D12_RESOURCE_DESC desc = *asked;
+    D3D12_RESOURCE_ALLOCATION_INFO info = whole;
+    const bool four_k = on_4k(device, &desc, &info);
+    D3D12_RESOURCE_DESC tight = *asked;
+    D3D12_RESOURCE_ALLOCATION_INFO fit = whole;
+    if (on_tight(device, &tight, &fit, info.SizeInBytes) &&
+        SUCCEEDED(place_in_pc(heaps, device, 0, &tight, &fit, state, texture))) {
+        *bytes = fit.SizeInBytes;
+        return S_OK;
+    }
+    if (four_k && SUCCEEDED(place_in_pc(heaps, device, 0, &desc, &info, state, texture))) {
+        *bytes = info.SizeInBytes;
+        return S_OK;
+    }
+    *bytes = whole.SizeInBytes;
+    return place_in_pc(heaps, device, 1, asked, &whole, state, texture);
+}
+
+extern "C" void coroq_d3d12ma_pc_held(Heaps* heaps, UINT64* count, UINT64* held, UINT64* textures, UINT64* taken) {
+    *count = *held = *textures = *taken = 0;
+    for (D3D12MA::Pool* pool : heaps->pc) {
+        if (!pool) continue;
+        D3D12MA::Statistics s = {};
+        pool->GetStatistics(&s);
+        *count += s.BlockCount;
+        *held += s.BlockBytes;
+        *textures += s.AllocationCount;
+        *taken += s.AllocationBytes;
+    }
+}
+
 extern "C" void coroq_d3d12ma_bytes(Heaps* heaps, UINT64* all, UINT64* taken) {
     D3D12MA::Budget own = {};
     heaps->allocator->GetBudget(&own, nullptr);
-    *all = own.Stats.BlockBytes;
-    UINT64 ahead = 0;
+    UINT64 pc[4] = {};
+    if (heaps->allocator->IsUMA()) coroq_d3d12ma_pc_held(heaps, &pc[0], &pc[1], &pc[2], &pc[3]);
+    *all = own.Stats.BlockBytes > pc[1] ? own.Stats.BlockBytes - pc[1] : 0;
+    UINT64 ahead = pc[3];
     for (int i = 0; i < 5; ++i) ahead += ahead_bytes(heaps, i);
     *taken = own.Stats.AllocationBytes > ahead ? own.Stats.AllocationBytes - ahead : 0;
 }

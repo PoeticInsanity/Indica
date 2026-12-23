@@ -47,6 +47,7 @@ unsafe extern "C" {
 }
 
 pub(crate) mod ahead;
+pub(crate) mod pc;
 pub(crate) mod refused;
 pub(crate) use ahead::line as ahead_line;
 
@@ -229,6 +230,7 @@ fn make_allocator(host: &crate::host::Host) -> Option<Allocator> {
                 &mut allocator,
             )
             .ok()?;
+            pc::open(allocator);
             if crate::host::create_times::on() {
                 coroq_d3d12ma_on_create(Some(crate::host::create_times::from_allocator));
             }
@@ -481,19 +483,26 @@ fn in_pc_memory(
         D3D12_CPU_PAGE_PROPERTY_NOT_AVAILABLE, D3D12_HEAP_FLAG_NONE, D3D12_HEAP_PROPERTIES, D3D12_HEAP_TYPE_CUSTOM,
         D3D12_MEMORY_POOL_L0,
     };
-    let heap = D3D12_HEAP_PROPERTIES {
-        Type: D3D12_HEAP_TYPE_CUSTOM,
-        CPUPageProperty: D3D12_CPU_PAGE_PROPERTY_NOT_AVAILABLE,
-        MemoryPoolPreference: D3D12_MEMORY_POOL_L0,
-        CreationNodeMask: 0,
-        VisibleNodeMask: 0,
+    use crate::memory::host_pools::{Pool, committed, placed_in_pc};
+    let (texture, bytes) = if let Some((texture, bytes)) = pc::texture(host, desc, state) {
+        placed_in_pc(Pool::Streamed, &texture, bytes);
+        (texture, bytes)
+    } else {
+        let heap = D3D12_HEAP_PROPERTIES {
+            Type: D3D12_HEAP_TYPE_CUSTOM,
+            CPUPageProperty: D3D12_CPU_PAGE_PROPERTY_NOT_AVAILABLE,
+            MemoryPoolPreference: D3D12_MEMORY_POOL_L0,
+            CreationNodeMask: 0,
+            VisibleNodeMask: 0,
+        };
+        let mut texture: Option<ID3D12Resource> = None;
+        let made = unsafe { host.device.CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, desc, state, None, &mut texture) };
+        let texture = made.ok().and(texture)?;
+        committed(Pool::Streamed, &heap, &texture);
+        let bytes = unsafe { host.device.GetResourceAllocationInfo(0, &[texture.GetDesc()]).SizeInBytes };
+        (texture, bytes)
     };
-    let mut texture: Option<ID3D12Resource> = None;
-    let made = unsafe { host.device.CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, desc, state, None, &mut texture) };
-    let texture = made.ok().and(texture)?;
     let _ = unsafe { texture.SetPrivateData(&IN_PC_KEY, 1, Some((&raw const IN_PC_MARK).cast())) };
-    crate::memory::host_pools::committed(crate::memory::host_pools::Pool::Streamed, &heap, &texture);
-    let bytes = unsafe { host.device.GetResourceAllocationInfo(0, &[texture.GetDesc()]).SizeInBytes };
     let n = IN_PC[0].fetch_add(1, Relaxed) + 1;
     let all = IN_PC[1].fetch_add(bytes, Relaxed) + bytes;
     if n.is_power_of_two() {

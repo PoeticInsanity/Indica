@@ -96,6 +96,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Memory and streaming:** When the game has to wait for more upload memory, the piece made for it is 32 MB instead of
   128 MB, and past 1 GB of it more is still made ahead, where the game then waited for every one: 75 to 120 ms each on a
   full card (`COROQ_UPLOAD_HEAPS_SMALL=0`: as before).
+- **Memory and streaming:** A small texture that finds no room on the card is placed in heaps it shares with others in
+  the PC's memory, where each used to be made alone: on a full card that took up to 0.65 ms of Windows' time each,
+  thousands of times a second, and 64 KB of memory for a few KB of picture (`COROQ_PC_TEXTURE_HEAPS=0`: each alone).
 - **Upscaling and frame generation:** With DLSS Ray Reconstruction, the picture's colour is cleaned of what is not a
   number once, by the pass that also limits it, instead of by two passes one after the other. What Ray Reconstruction
   reads is the same to the bit (`COROQ_RR_CLEAN_ONCE=0`: as before).
