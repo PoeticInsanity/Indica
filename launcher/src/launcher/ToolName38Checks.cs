@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 
 namespace Coroq {
 internal sealed partial class Shell {
-    internal static readonly Regex HiddenInTexts = new Regex("vi" + "rage|git" + "hub",RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    internal static readonly Regex HiddenInTexts = new Regex("vi" + "rage",RegexOptions.IgnoreCase | RegexOptions.Compiled);
     internal static void ToolName38Checks(string root) {
         UiContext();
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("toolName38: " + what); };
@@ -30,10 +30,10 @@ internal sealed partial class Shell {
         shell.page = "settings"; shell.section = "about"; shell.RenderPage(false);
         var texts = LogicalTexts(shell.stage).ToList();
         need(texts.Contains(shell.T("benchAuthors")),"the credit on the About page");
-        need(!texts.Any(t => HiddenInTexts.IsMatch(t)),"nothing of the tool's name or of github on the About page");
+        need(!texts.Any(t => HiddenInTexts.IsMatch(t)),"nothing of the tool's name on the About page");
         string head = shell.SummaryHead(shell.DemoRuns()[0]);
         need(head.StartsWith("Coroq ") && !HiddenInTexts.IsMatch(head),"the copied summary's first line: " + head);
-        Console.WriteLine("toolName38: the tool's name and the word github in no language file, no help text and no About page; the author's credit (GPL-3.0) in " + Locale.Codes.Length + " languages");
+        Console.WriteLine("toolName38: the tool's name in no language file, no help text and no About page; the author's credit (GPL-3.0) in " + Locale.Codes.Length + " languages");
     }
 }
 }

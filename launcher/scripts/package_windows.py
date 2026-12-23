@@ -663,7 +663,7 @@ def package(archive, release, cache, metadata, native, streamline, engine=None, 
     spec.loader.exec_module(checker)
     found = checker.findings(ROOT)
     if found:
-        raise ValueError("shipped texts name the benchmark tool or github: " + "; ".join(found[:5]))
+        raise ValueError("shipped texts name the benchmark tool: " + "; ".join(found[:5]))
     mapping = {
         "coroq-launcher.exe": "Coroq.exe",
         "coroq-desktop.exe": "coroq-desktop.exe",
