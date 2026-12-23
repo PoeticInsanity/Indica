@@ -18,7 +18,7 @@ use super::script_vm::{self, End};
 use super::unwind::diagnostic_read;
 
 const KNOWN_IMAGE: &str = "coroq-image-b99f876b74d4a77f.dll";
-const NULL_PAGE_END: usize = 0x1_0000;
+pub(super) const NULL_PAGE_END: usize = 0x1_0000;
 const PATH_CHARS: usize = 260;
 
 static SCRIPT_FAULT_ENDS: AtomicBool = AtomicBool::new(false);
@@ -279,7 +279,7 @@ pub(super) fn writable(address: usize) -> bool {
 }
 
 pub(super) fn code_holds(base: usize, code: &[(usize, &[u8])], read: &impl Fn(usize, &mut [u8]) -> bool) -> bool {
-    let mut found = [0u8; 32];
+    let mut found = [0u8; 48];
     code.iter().all(|&(rva, want)| {
         let Some(found) = found.get_mut(..want.len()) else { return false };
         base.checked_add(rva).is_some_and(|at| read(at, found)) && found == want
@@ -387,8 +387,17 @@ unsafe fn past_script_null_pointer(info: *mut EXCEPTION_POINTERS) -> bool {
         return false;
     }
     let rip = context.Rip as usize;
-    let Some(base) = script_vm::image_of(rip).or_else(|| known_image_at(rip)) else { return false };
-    kind == 0 && script_vm::skip(base, address, context) || past_the_script_call(base, kind, address, context)
+    if let Some(base) = script_vm::image_of(rip).or_else(|| known_image_at(rip)) {
+        return kind == 0 && script_vm::skip(base, address, context)
+            || past_the_script_call(base, kind, address, context);
+    }
+    let Some((base, mut script)) = script_vm::copying(context) else { return false };
+    let past = kind == 0 && script_vm::skip_a_copy(base, address, &mut script)
+        || past_the_script_call(base, kind, address, &mut script);
+    if past {
+        *context = script;
+    }
+    past
 }
 
 fn past_the_script_call(base: usize, kind: usize, address: usize, context: &mut CONTEXT) -> bool {

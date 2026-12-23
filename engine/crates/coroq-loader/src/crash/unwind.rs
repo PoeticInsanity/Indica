@@ -158,6 +158,19 @@ impl Iterator for Walk {
     }
 }
 
+fn stack_of_this_thread() -> Range<usize> {
+    let (mut low, mut high) = (0usize, 0usize);
+    unsafe { GetCurrentThreadStackLimits(&mut low, &mut high) };
+    low..high
+}
+
+pub(super) fn callers_of(context: &CONTEXT) -> impl Iterator<Item = CONTEXT> {
+    let stack = stack_of_this_thread();
+    let mut walk = Walk::new(*context, stack.start, stack.end);
+    walk.next();
+    std::iter::from_fn(move || walk.next().map(|_| walk.state.0))
+}
+
 pub(crate) struct Stack {
     pub(crate) frames: Vec<u64>,
     guesses: Vec<(usize, u64)>,
@@ -170,10 +183,8 @@ impl Stack {
     }
 
     pub(crate) fn of_this_thread(context: &CONTEXT) -> Stack {
-        let (mut low, mut high) = (0usize, 0usize);
-        unsafe { GetCurrentThreadStackLimits(&mut low, &mut high) };
-        let mut stack = Stack::new();
-        stack.walk(*context, low, high);
+        let (limits, mut stack) = (stack_of_this_thread(), Stack::new());
+        stack.walk(*context, limits.start, limits.end);
         stack
     }
 
@@ -545,6 +556,18 @@ mod tests {
             assert_eq!(calls.walked().end, End::Start, "stopped at +{at:#x} of its first instructions");
             calls.words[8] = calls.slot(12);
             assert_eq!(calls.walked().frames.len(), 2);
+        }
+    }
+
+    #[test]
+    fn each_caller_comes_with_the_stack_it_has_after_its_call() {
+        let mut context = AlignedContext(unsafe { std::mem::zeroed() });
+        unsafe { RtlCaptureContext(&mut context.0) };
+        let frames = Stack::of_this_thread(&context.0).frames;
+        let callers: Vec<CONTEXT> = callers_of(&context.0).collect();
+        assert_eq!(callers.iter().map(|caller| caller.Rip).collect::<Vec<_>>(), frames[1..]);
+        for caller in callers {
+            assert_eq!(diagnostic_bytes(caller.Rsp as usize - 8), Some(caller.Rip.to_le_bytes()));
         }
     }
 

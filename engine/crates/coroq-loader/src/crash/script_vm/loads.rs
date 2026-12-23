@@ -6,7 +6,7 @@ use windows_sys::Win32::System::Diagnostics::Debug::CONTEXT;
 use super::super::title_faults::{SCRIPT_VM, code_holds, word};
 use super::program::{FRAME_ARGUMENTS, THREAD_FRAME};
 
-type Code = (usize, &'static [u8]);
+pub(super) type Code = (usize, &'static [u8]);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Holder {

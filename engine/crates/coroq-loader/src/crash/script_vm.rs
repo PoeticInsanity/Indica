@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod copies;
 mod ending;
 mod loads;
 mod program;
@@ -14,7 +15,8 @@ use std::time::Instant;
 use windows_sys::Win32::System::Diagnostics::Debug::CONTEXT;
 
 use super::title_faults::{SCRIPT_VM, running_thread};
-use super::unwind::diagnostic_read;
+use super::unwind::{callers_of, diagnostic_read};
+use copies::{Block, MARKS_AT, call_of_a_script};
 use ending::Ending;
 use loads::{LOADS, Load};
 use program::{Calls, Named, Position};
@@ -104,19 +106,52 @@ pub(super) fn skip(base: usize, address: usize, context: &mut CONTEXT) -> bool {
         return false;
     }
     let Some((load, at)) = past_a_load(base, address, context, &diagnostic_read) else { return false };
+    let goes_on = goes_on(base, address, at, context, "that script call");
+    if goes_on {
+        load.give_nothing(base, context);
+    }
+    goes_on
+}
+
+pub(super) fn copying(context: &CONTEXT) -> Option<(usize, CONTEXT)> {
+    let base = IMAGE.load(Ordering::Acquire);
+    if base == 0 || !SKIPS.load(Ordering::Relaxed) {
+        return None;
+    }
+    let mut callers = callers_of(context);
+    let mut script = callers.next()?;
+    if script.Rip as usize == base + MARKS_AT {
+        script = callers.next()?;
+    }
+    script.Rip = call_of_a_script(base, script.Rip as usize, &diagnostic_read)? as u64;
+    let kept = CONTEXT { Rsi: script.R15, ..script };
+    Some((base, if Position::of_the_fault(&kept, &diagnostic_read).is_some() { kept } else { script }))
+}
+
+pub(super) fn skip_a_copy(base: usize, address: usize, script: &mut CONTEXT) -> bool {
+    let Some(thread) = running_thread(&SCRIPT_VM, base, script.Rsp as usize, &diagnostic_read) else { return false };
+    let block = Block::from_nothing(base, address, thread, script, &diagnostic_read).filter(Block::is_writable);
+    let Some(block) = block else { return false };
+    let goes_on = goes_on(base, address, place(thread, script), script, "the run there");
+    if goes_on {
+        block.give_nothing(script);
+    }
+    goes_on
+}
+
+fn goes_on(base: usize, address: usize, at: Where, context: &CONTEXT, ends: &str) -> bool {
     let rva = context.Rip as usize - base;
     let script = Position::of_the_fault(context, &diagnostic_read);
     let pictures = PICTURES.get().map(|count| count());
     match turns(|turns, now| turns.take(at, pictures, now)) {
         Turn::Skip { times } => {
-            load.give_nothing(base, context);
             note(&SKIPPED, script);
             if told(times, &SKIP_LINES) {
                 tracing::warn!(
                     count = times,
                     "title fault: a script of the title's, program {}, read through an empty pointer (address \
                      {address:#x}) at title+{rva:#x}: it got 0, as the title's scripts do past the end of a list, and \
-                     goes on ({SWITCH}=0 ends that script call instead)",
+                     goes on ({SWITCH}=0 ends {ends} instead)",
                     Named(script)
                 );
             }

@@ -14,6 +14,7 @@ use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority,
 
 use super::super::child::{Told, end, end_without_a_window, told_by_this_test};
 use super::super::title_faults::tests::Memory;
+use super::copies::{BLOCK_LOADS, BlockLoad, COPIES, MOVES, Operands};
 use super::ending::RETURN;
 use super::loads::Holder;
 use super::*;
@@ -29,14 +30,32 @@ const LEAVE_CALL: usize = 0x3de7d69;
 const ELSEWHERE: usize = 0x51900;
 const ANOTHER_READ: usize = 0x3de5ce0;
 const RUNS_ON_PAST_TWO_BYTES: usize = 0x3de9739;
+const RUNS_ON_PAST_A_BLOCK: [usize; 3] = [0x3de6fe7, 0x3de8e9a, 0x3de92a7];
+const MOVES_THE_STACK: usize = 0x3de774d;
 const AFTER_THE_RETURN: usize = 0x3de7af1;
 const UNWINDS: usize = 0x51a00;
 const UNWIND: [u8; 24] = [
     0x01, 0x00, 0x0a, 0x00, 0x00, 0x01, 0xc1, 0x00, 0x00, 0xf0, 0x00, 0xe0, 0x00, 0xd0, 0x00, 0xc0, 0x00, 0x70, 0x00,
     0x60, 0x00, 0x50, 0x00, 0x30,
 ];
-const IMAGE_END: usize = 0x3dea000;
-const PAGES: [std::ops::Range<usize>; 3] = [0x51000..0x52000, 0x671000..0x672000, 0x3de1000..IMAGE_END];
+const IMAGE_END: usize = 0x5f41000;
+const PAGES: [std::ops::Range<usize>; 4] =
+    [0x51000..0x52000, 0x671000..0x672000, 0x3de1000..0x3dea000, 0x5f40000..IMAGE_END];
+const COPY_AT: usize = 0x5f40600;
+const COPY_THAT_KEEPS_RSI_IN_R8: &[u8] = &[
+    0x48, 0x89, 0xc8, 0x49, 0x89, 0xfb, 0x48, 0x89, 0xcf, 0x4c, 0x89, 0xc1, 0x49, 0x89, 0xf0, 0x48, 0x89, 0xd6, 0xf3,
+    0xa4, 0x4c, 0x89, 0xc6, 0x4c, 0x89, 0xdf, 0xc3,
+];
+const COPIED_ELSEWHERE: usize = 0x51940;
+const BLOCK_STORE: u16 = 120;
+const BLOCK_STORE_AT: usize = 0x3de7714;
+const BLOCK_STORE_CALLS_AT: usize = 0x3de773d;
+const BLOCK_STORE_CODE: &[u8] = &[
+    0x0f, 0xb6, 0x44, 0x24, 0x31, 0x49, 0x8b, 0x55, 0x00, 0x0f, 0xb6, 0x4c, 0x24, 0x30, 0x49, 0x89, 0xf7, 0x8d, 0x3c,
+    0xc5, 0x00, 0x00, 0x00, 0x00, 0xf7, 0xd0, 0x48, 0x98, 0x49, 0x89, 0xf8, 0x48, 0x03, 0x0c, 0xc2, 0x48, 0x29, 0xfa,
+    0xc5, 0xf8, 0x77, 0xe8, 0x1e, 0x8e, 0x15, 0x02, 0x49, 0x8b, 0x45, 0x00, 0x48, 0x29, 0xf8, 0x48, 0x83, 0xc0, 0xf8,
+    0x49, 0x89, 0x45, 0x00, 0xe9, 0x91, 0xf8, 0xff, 0xff,
+];
 
 pub(super) struct Division {
     pub(super) number: u16,
@@ -256,6 +275,7 @@ struct Entry {
     operands: usize,
     at: usize,
     runs_on: usize,
+    number: usize,
 }
 
 #[unsafe(naked)]
@@ -270,15 +290,14 @@ unsafe extern "C" fn enter(frame: *const [usize; 0xc0], entry: *const Entry) -> 
         "push r14",
         "push r15",
         "mov rbx, rdx",
-        "mov rax, rsp",
         "sub rsp, 0x608",
         "mov rsi, rcx",
         "mov rdi, rsp",
         "mov ecx, 0xc0",
         "rep movsq",
-        "mov rdi, rax",
         "mov rbp, [rbx]",
         "mov rsi, [rbx + 8]",
+        "mov r15, rsi",
         "lea r13, [rbp + 0x90]",
         "lea r12, [rip + 3f]",
         "mov r14, [rbx + 24]",
@@ -286,14 +305,17 @@ unsafe extern "C" fn enter(frame: *const [usize; 0xc0], entry: *const Entry) -> 
         "jne 5f",
         "lea r14, [rip + 2f]",
         "5:",
-        "jmp [rbx + 16]",
+        "mov rax, [rbx + 16]",
+        "mov rbx, [rbx + 32]",
+        "jmp rax",
         "2:",
         "mov eax, 1",
         "jmp 4f",
         "3:",
+        "add rsp, 8",
         "mov eax, 2",
         "4:",
-        "mov rsp, rdi",
+        "add rsp, 0x608",
         "pop r15",
         "pop r14",
         "pop r13",
@@ -326,13 +348,23 @@ impl Image {
         }
         let image = Image { base };
         let loads = LOADS.iter().flat_map(code_of);
-        for (rva, code) in SCRIPT_VM.code.iter().chain(&RETURN).copied().chain(loads) {
+        let blocks = BLOCK_LOADS.iter().flat_map(|load| [load.before, load.call]);
+        for (rva, code) in SCRIPT_VM.code.iter().chain(&RETURN).copied().chain(loads).chain(blocks) {
             image.write(rva, code);
         }
+        image.write(BLOCK_STORE_AT, BLOCK_STORE_CODE);
+        image.write(COPY_AT, COPY_THAT_KEEPS_RSI_IN_R8);
+        let calls = [(COPIES, 0xe9, COPY_AT), (MOVES, 0xe9, COPY_AT), (COPIED_ELSEWHERE + 4, 0xe8, COPIES)];
+        for (from, code, to) in calls {
+            image.write(from, &[code]);
+            image.write(from + 1, &(to as i32 - (from as i32 + 5)).to_le_bytes());
+        }
+        image.write(COPIED_ELSEWHERE, &[0x48, 0x83, 0xec, 0x28]);
+        image.write(COPIED_ELSEWHERE + 9, &[0x48, 0x83, 0xc4, 0x28, 0xc3]);
         image.write(ANOTHER_READ, &[0x49, 0x8b, 0x4d, 0x00, 0x48, 0x8b, 0x51, 0xf8, 0x8b, 0x12, 0x41, 0xff, 0xe6]);
         image.write(AFTER_THE_RETURN, &[0xe9]);
         image.write(AFTER_THE_RETURN + 1, &(LEAVE_CALL as i32 - 7 - (AFTER_THE_RETURN as i32 + 5)).to_le_bytes());
-        for runs_on in [RUNS_ON, RUNS_ON_PAST_TWO_BYTES] {
+        for runs_on in [RUNS_ON, RUNS_ON_PAST_TWO_BYTES].into_iter().chain(RUNS_ON_PAST_A_BLOCK) {
             image.write(runs_on, &[0x41, 0xff, 0xe6]);
         }
         image.write(CALL_LEAVES, &[0x41, 0xff, 0xe4]);
@@ -384,7 +416,7 @@ impl Image {
         frame[SCRIPT_VM.return_slot / 8] = self.base + SCRIPT_VM.called_from;
         frame[SCRIPT_VM.wrapper_slot / 8] = self.base + SCRIPT_VM.wrapper_return;
         let operands = &raw const script.code[INSTRUCTION + OPCODE_BYTES] as usize;
-        let entry = Entry { thread, operands, at: self.base + load, runs_on };
+        let entry = Entry { thread, operands, at: self.base + load, runs_on, number: script.number.into() };
         match unsafe { enter(&frame, &entry) } {
             1 => Out::WentOn,
             2 => Out::Ended,
@@ -394,6 +426,7 @@ impl Image {
 }
 
 struct Script {
+    number: u16,
     offset: usize,
     thread: [usize; 0x20],
     stack: [usize; 4],
@@ -407,6 +440,7 @@ impl Script {
     fn reading(pointer: usize) -> Script {
         let guard = 0xa5a5_a5a5_a5a5_a5a5;
         Script {
+            number: 0,
             offset: 0,
             thread: [guard; 0x20],
             stack: [guard, pointer, guard, guard],
@@ -492,6 +526,121 @@ fn a_script_that_reads_through_an_empty_pointer_goes_on_as_with_a_zero() {
         assert!(told.log.contains(&line), "{line}\n{}", told.log);
     }
     assert!(!told.log.contains(CALL_ENDED) && !told.log.contains(ROUND_AND_ROUND), "{}", told.log);
+}
+
+fn operands_of(load: &BlockLoad, offset: usize, size: usize) -> usize {
+    match load.operands {
+        Operands::Bytes => offset | size << 8,
+        Operands::Words => offset | size << 16,
+        Operands::OnlySize => size,
+    }
+}
+
+#[test]
+fn a_block_copied_from_an_object_that_is_not_there_is_full_of_zeros() {
+    with_an_image(|image| {
+        let full = [0x0123_4567_89ab_cdefusize; 0x40];
+        let mut kept = Vec::new();
+        for load in &BLOCK_LOADS {
+            for (size, pointer) in [(3, 0), (8, 0), (12, 0), (24, 0), (16, 0x40)] {
+                let mut run = |pointer: usize| {
+                    let offset = operands_of(load, OPERAND, size);
+                    let script = Script { number: load.number, offset, ..Script::reading(pointer) };
+                    let mut script = Box::new(script);
+                    let before = script.stack;
+                    assert_eq!(image.run(&mut script, load.before.0, 0), Out::WentOn, "{} {size}", load.number);
+                    assert_eq!(script.at(), [7, 3, 1 + size.div_ceil(8) as isize]);
+                    let [before, after] = [before, script.stack].map(|stack| stack.map(usize::to_le_bytes));
+                    let [before, after] = [before.as_flattened(), after.as_flattened()].map(<[u8]>::to_vec);
+                    assert_eq!((&after[..8], &after[8 + size..]), (&before[..8], &before[8 + size..]));
+                    kept.push(script);
+                    after[8..8 + size].to_vec()
+                };
+                assert!(!run(full.as_ptr() as usize).contains(&0));
+                if pointer == 0 || load.fields.is_none() {
+                    assert_eq!(run(pointer), vec![0; size], "{} {size} {pointer:#x}", load.number);
+                }
+            }
+        }
+    });
+    let told = told_by_a_child(&[]);
+    ended_well(&told);
+    for load in &BLOCK_LOADS {
+        let offset = if load.operands == Operands::OnlySize { 0 } else { OPERAND };
+        let address = offset + load.fields.unwrap_or(0);
+        let line = format!("{NAMED}, {GOES_ON}{address:#x}) at title+{:#x}: it got 0, ", load.calls_at());
+        assert!(told.log.contains(&line), "{line}\n{}", told.log);
+    }
+    assert!(!told.log.contains(CALL_ENDED) && !told.log.contains(ROUND_AND_ROUND), "{}", told.log);
+}
+
+#[test]
+fn each_block_load_goes_on_at_the_code_that_moves_the_stack_past_it() {
+    for load in &BLOCK_LOADS {
+        let calls = leads_to(load.before);
+        assert_eq!(calls, load.call.0, "{}", load.number);
+        let after = leads_to(load.call);
+        assert!(after == MOVES_THE_STACK || RUNS_ON_PAST_A_BLOCK.contains(&after), "{} {after:#x}", load.number);
+        assert!(SCRIPT_VM.body.contains(&load.before.0) && SCRIPT_VM.body.contains(&load.calls_at()));
+    }
+}
+
+fn storing_a_block(pointer: usize) -> Script {
+    let mut script = Script { number: BLOCK_STORE, offset: OPERAND | 1 << 8, ..Script::reading(1234) };
+    script.stack[0] = pointer;
+    script
+}
+
+#[test]
+fn a_block_copied_into_an_object_that_is_not_there_ends_the_script_call() {
+    with_an_image(|image| {
+        let mut object = vec![0usize; 8];
+        let there = object.as_mut_ptr() as usize - OPERAND % 8;
+        assert_eq!(image.run(&mut storing_a_block(there), BLOCK_STORE_AT, 0), Out::WentOn);
+        assert_eq!(object[OPERAND / 8], 1234);
+        for _ in 0..100 {
+            let mut script = storing_a_block(0);
+            assert_eq!(image.run(&mut script, BLOCK_STORE_AT, 0), Out::Ended);
+            assert_eq!((script.state() & 0xff) as u8, SCRIPT_VM.returned);
+            assert_eq!((script.at(), script.stack[0]), ([-7, 1, 1], 0));
+        }
+    });
+    let told = told_by_a_child(&[]);
+    ended_well(&told);
+    let at = format!("(address {OPERAND:#x}) at title+{BLOCK_STORE_CALLS_AT:#x}, in a script call the game made");
+    let line = format!("{NAMED}, wrote through an empty pointer {at}: {CALL_ENDED}");
+    assert!(told.log.contains(&line) && !told.log.contains(GOES_ON), "{}", told.log);
+}
+
+fn copies_a_block_from_nothing(image: &Image) {
+    let base = image.base;
+    let [load, ..] = &BLOCK_LOADS;
+    let mut script = Script { number: load.number, offset: operands_of(load, OPERAND, 8), ..Script::reading(0) };
+    let _ = std::thread::spawn(move || Image { base }.run(&mut script, load.before.0, 0)).join();
+}
+
+#[test]
+fn without_the_switch_a_block_copied_from_nothing_ends_the_run_with_its_report() {
+    with_an_image(copies_a_block_from_nothing);
+    for switch in [(SWITCH, "0"), ("COROQ_SCRIPT_FAULT", "1")] {
+        let told = told_by_a_child(&[switch]);
+        assert_eq!((told.child.code, told.reports.len()), (CRASHED, 1), "{}\n{}", told.child.stderr, told.log);
+        let report = &told.reports[0];
+        assert!(report.contains("cause: crash") && report.contains("\n  read at 0x2c: "), "{report}");
+        assert!(!told.log.contains("title fault"), "{}", told.log);
+    }
+}
+
+#[test]
+fn a_block_that_no_script_copied_from_nothing_is_a_crash_with_its_report() {
+    with_an_image(|image| {
+        let copy: extern "C" fn(*mut u8, usize, usize) = unsafe { std::mem::transmute(image.base + COPIED_ELSEWHERE) };
+        let _ = std::thread::spawn(move || copy([0u8; 8].as_mut_ptr(), OBJECT_FIELD, 8)).join();
+    });
+    let told = told_by_a_child(&[]);
+    assert_eq!((told.child.code, told.reports.len()), (CRASHED, 1), "{}\n{}", told.child.stderr, told.log);
+    assert!(told.reports[0].contains("\n  read at 0x2c: "), "{}", told.reports[0]);
+    assert!(!told.log.contains("title fault"), "{}", told.log);
 }
 
 #[test]

@@ -8,12 +8,15 @@ use std::ptr::{null, null_mut};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicPtr, AtomicUsize, Ordering};
 
-use windows_sys::Win32::System::LibraryLoader::{DONT_RESOLVE_DLL_REFERENCES, GetModuleHandleW, LoadLibraryExW};
+use windows_sys::Win32::System::LibraryLoader::{
+    DONT_RESOLVE_DLL_REFERENCES, GetModuleHandleW, GetProcAddress, LoadLibraryA, LoadLibraryExW,
+};
 use windows_sys::Win32::System::Memory::{
     MEM_COMMIT, MEM_RESERVE, PAGE_EXECUTE_READWRITE, PAGE_READWRITE, VirtualAlloc, VirtualProtect,
 };
 
 use super::super::child::{Told, end};
+use super::copies::{BLOCK_LOADS, BlockLoad, Operands};
 use super::loads::{Holder, LOADS};
 use super::running;
 use super::tests::{
@@ -30,9 +33,15 @@ const OPCODE_SCALE: usize = 0x3de2603;
 const OPERAND_KEY: usize = 0x6178ee0;
 const OPERAND_SCALE: usize = 0x615957c;
 const RETURN: &[u8] = &[0xc3];
-const COPY: &[u8] = &[0x56, 0x57, 0x48, 0x89, 0xcf, 0x48, 0x89, 0xd6, 0x4c, 0x89, 0xc1, 0xf3, 0xa4, 0x5f, 0x5e, 0xc3];
-const FILL: &[u8] = &[0x57, 0x48, 0x89, 0xcf, 0x89, 0xd0, 0x4c, 0x89, 0xc1, 0xf3, 0xaa, 0x5f, 0xc3];
-const STAND_INS: [(usize, &[u8]); 4] = [(0x671590, RETURN), (0x671b00, RETURN), (0x5f40560, COPY), (0x5f40580, FILL)];
+const STAND_INS: [(usize, &[u8]); 2] = [(0x671590, RETURN), (0x671b00, RETURN)];
+const OF_WINDOWS: [(usize, &[u8]); 4] =
+    [(0x6794350, b"memcmp\0"), (0x6794358, b"memcpy\0"), (0x6794360, b"memmove\0"), (0x6794368, b"memset\0")];
+const NEW_OBJECT: usize = 0x7cd470;
+const TYPES: usize = 0xabc3cb0;
+const TYPE_BYTES: usize = 0x88;
+const VALUE_BYTES: usize = 0x70;
+const HEAP: usize = 0xabce1e8;
+const FAR_FROM_ALL: usize = 1 << 46;
 
 const FRAMES: usize = 16;
 const PROGRAM: u32 = 0x1234_abcd;
@@ -59,6 +68,30 @@ const LOAD_SLOTS: [u16; LOADS.len()] = [
 const FAR: Range<u16> = 403..409;
 const LISTS: [(u16, usize); 6] = [(382, 1), (383, 1), (384, 2), (385, 2), (386, 4), (154, 8)];
 const LIST_LENGTH: u8 = 2;
+const BLOCK_SIZES: [u16; 8] = [1, 3, 8, 12, 17, 40, 130, 255];
+const STORED: usize = 16;
+
+struct BlockStore {
+    slot: u16,
+    operands: &'static [u8],
+    at: usize,
+    asks_at: usize,
+    asks_for_the_heap_at: usize,
+}
+
+const BLOCK_STORES: [BlockStore; 8] = [
+    BlockStore { slot: 104, operands: &[0x24, 16], at: 0x2c, asks_at: 0x3de70fd, asks_for_the_heap_at: 0x3de70ee },
+    BlockStore { slot: 112, operands: &[0x24, 16], at: 0x3c, asks_at: 0x3de70fd, asks_for_the_heap_at: 0x3de70ee },
+    BlockStore { slot: 118, operands: &[0x24, 16], at: 0x24, asks_at: 0x3de70fd, asks_for_the_heap_at: 0x3de70ee },
+    BlockStore { slot: 106, operands: &[0x24, 2], at: 0x2c, asks_at: 0x3de4e17, asks_for_the_heap_at: 0x3de4e08 },
+    BlockStore { slot: 120, operands: &[0x24, 2], at: 0x24, asks_at: 0x3de773d, asks_for_the_heap_at: 0x3de773d },
+    BlockStore { slot: 439, operands: &[4, 1, 16, 0], at: 0x10c, asks_at: 0x3de9292, asks_for_the_heap_at: 0x3de9283 },
+    BlockStore { slot: 445, operands: &[4, 1, 16, 0], at: 0x104, asks_at: 0x3de9292, asks_for_the_heap_at: 0x3de9283 },
+    BlockStore { slot: 376, operands: &[1], at: 0, asks_at: 0x3de41a4, asks_for_the_heap_at: 0x3de4195 },
+];
+const CLEAR_A_BLOCK: u16 = 377;
+const COMPARE_BLOCKS: u16 = 378;
+const HOLD_A_BLOCK: u16 = 373;
 
 fn write(at: usize, bytes: &[u8]) {
     let mut before = 0;
@@ -202,6 +235,28 @@ impl Program {
                 program.add(&[(ARGUMENT, &[]), (number, &[]), (slot, &[]), (GIVE_ONE, &[])]);
             }
         }
+        for load in &BLOCK_LOADS {
+            for size in sizes_of(load) {
+                let operands = operands_of(load, size);
+                program.add(&[(ARGUMENT, &[]), (load.number, &operands), (GIVE_ONE, &[])]);
+            }
+        }
+        let nothing = [(NUMBER + NOTHING as u16, &[][..]), (GIVE_ONE, &[])];
+        for store in &BLOCK_STORES {
+            let block = [(ARGUMENT, &[][..]), (NUMBER + 1, &[]), (NUMBER + 2, &[]), (store.slot, store.operands)];
+            program.add(&[&block[..], &nothing].concat());
+        }
+        let size = (STORED as u16).to_le_bytes();
+        program.add(&[&[(ARGUMENT, &[][..]), (CLEAR_A_BLOCK, &size)][..], &nothing].concat());
+        program.add(&[(ARGUMENT, &[]), (ARGUMENT, &[]), (COMPARE_BLOCKS, &size), (GIVE_ONE, &[])]);
+        program.add(&[&[(ARGUMENT, &[][..]), (HOLD_A_BLOCK, &[0, 1])][..], &nothing].concat());
+        program.add(&[
+            (ARGUMENT, &[]),
+            (BLOCK_LOADS[0].number, &[0x24, 8]),
+            (IF_ZERO, &[(-8i8) as u8]),
+            (NUMBER + 1, &[]),
+            (GIVE_ONE, &[]),
+        ]);
         for division in &DIVISIONS {
             let read = if division.bytes == 8 { READ_AN_OBJECT } else { READ_A_FIELD };
             let divides = [(NUMBER + 7, &[][..]), (ARGUMENT, &[]), (read, &[0x24]), (division.number, &[])];
@@ -209,6 +264,27 @@ impl Program {
         }
         program.code.extend([0; 16]);
         program
+    }
+}
+
+fn sizes_of(load: &BlockLoad) -> [u16; BLOCK_SIZES.len()] {
+    BLOCK_SIZES.map(|size| if load.operands == Operands::Bytes { size } else { 3 * size })
+}
+
+fn block_offset(load: &BlockLoad) -> u16 {
+    match load.operands {
+        Operands::Bytes => load.number % 0x40,
+        Operands::Words => 0x1230 + load.number,
+        Operands::OnlySize => 0,
+    }
+}
+
+fn operands_of(load: &BlockLoad, size: u16) -> Vec<u8> {
+    let offset = block_offset(load);
+    match load.operands {
+        Operands::Bytes => vec![offset as u8, size as u8],
+        Operands::Words => [offset, size].map(u16::to_le_bytes).concat(),
+        Operands::OnlySize => size.to_le_bytes().to_vec(),
     }
 }
 
@@ -230,7 +306,8 @@ struct Machine {
     thread: Vec<usize>,
     module: Vec<usize>,
     methods: Vec<u32>,
-    _kept: [Vec<usize>; 6],
+    stack: Vec<usize>,
+    _kept: [Vec<usize>; 5],
     _code: Vec<u8>,
 }
 
@@ -246,7 +323,13 @@ const ASKS_FOR_A_CALL: usize = 8;
 const READS_ITS_CHILD: usize = 9;
 const FIRST_LOAD: usize = 10;
 const FIRST_LIST: usize = FIRST_LOAD + LOADS.len();
-const FIRST_DIVISION: usize = FIRST_LIST + 2 * LISTS.len();
+const FIRST_BLOCK: usize = FIRST_LIST + 2 * LISTS.len();
+const FIRST_STORE: usize = FIRST_BLOCK + BLOCK_LOADS.len() * BLOCK_SIZES.len();
+const CLEARS_A_BLOCK: usize = FIRST_STORE + BLOCK_STORES.len();
+const COMPARES_BLOCKS: usize = CLEARS_A_BLOCK + 1;
+const HOLDS_A_BLOCK: usize = COMPARES_BLOCKS + 1;
+const GOES_ROUND_A_BLOCK: usize = HOLDS_A_BLOCK + 1;
+const FIRST_DIVISION: usize = GOES_ROUND_A_BLOCK + 1;
 const READ_IN_THE_FIRST: u32 = 8;
 const WRITES_A_FIELD: usize = 0x3de5f4f;
 const ASKED_AT: u32 = 7;
@@ -278,6 +361,20 @@ extern "system" fn asked_for_a_call(_: *const usize) {
     machine.call(CALLS_THE_FAULTY, &[EMPTY]);
 }
 
+fn of_windows(name: &[u8]) -> usize {
+    unsafe {
+        let library = LoadLibraryA(c"vcruntime140.dll".as_ptr().cast());
+        GetProcAddress(library, name.as_ptr()).unwrap() as usize
+    }
+}
+
+fn gives_an_object_that_holds_a_block() -> Vec<u8> {
+    let class = vec![0usize; VALUE_BYTES / 8 + 1].leak();
+    class[VALUE_BYTES / 8] = STORED;
+    let object = vec![class.as_ptr() as usize, 0, 0, 0].leak();
+    [&[0x48, 0xb8][..], &(object.as_ptr() as usize).to_le_bytes(), &[0x48, 0x89, 0x01, 0xc3]].concat()
+}
+
 fn this_program() -> usize {
     unsafe { GetModuleHandleW(null()) as usize }
 }
@@ -292,6 +389,12 @@ impl Machine {
         for (rva, code) in STAND_INS {
             write(base + rva, code);
         }
+        for (rva, name) in OF_WINDOWS {
+            write(base + rva, &of_windows(name).to_le_bytes());
+        }
+        write(base + NEW_OBJECT, &gives_an_object_that_holds_a_block());
+        write(base + TYPES + TYPE_BYTES + VALUE_BYTES, &(STORED as u16).to_le_bytes());
+        write(base + HEAP, &FAR_FROM_ALL.to_le_bytes());
         write(base + TLS_INDEX, &[0; 4]);
         let slots = below_two_gigabytes(0x1_0000);
         let block = slots + 0x1000;
@@ -324,8 +427,8 @@ impl Machine {
         thread[0x78 / 8] = locals.as_ptr_range().end as usize;
         thread[0x88 / 8] = stack.as_ptr_range().end as usize;
         thread[0x90 / 8] = stack.as_ptr() as usize;
-        let _kept = [table, modules, process, frames, locals, stack];
-        Machine { base, block, thread, module, methods, _kept, _code: code }
+        let _kept = [table, modules, process, frames, locals];
+        Machine { base, block, thread, module, methods, stack, _kept, _code: code }
     }
 
     fn call(&mut self, method: usize, arguments: &[usize]) -> u32 {
@@ -468,6 +571,122 @@ fn each_load_of_the_title_s_interpreter_gives_nothing_for_an_object_that_is_not_
     assert!(!told.log.contains(CALL_ENDED) && !told.log.contains(ROUND_AND_ROUND), "{}", told.log);
 }
 
+fn block_given(machine: &mut Machine, method: usize, object: usize) -> (usize, Vec<u8>) {
+    let before = machine.at_rest();
+    machine.stack.fill(0xa5a5_a5a5_a5a5_a5a5);
+    let last = machine.whole(method, &[object]);
+    assert_eq!(machine.at_rest(), before);
+    (last, machine.stack[1..].iter().flat_map(|word| word.to_le_bytes()).collect())
+}
+
+#[test]
+#[ignore = "runs the title's own script interpreter, from the cached image"]
+fn each_block_load_of_the_title_s_interpreter_gives_zeros_for_an_object_that_is_not_there() {
+    let told = told_by_the_title(&[], |machine| {
+        let full = full_of_values();
+        let zeros = vec![0u8; full.len()];
+        let mut method = FIRST_BLOCK;
+        for load in &BLOCK_LOADS {
+            let at = usize::from(block_offset(load)) + load.fields.unwrap_or(0);
+            for size in sizes_of(load).map(usize::from) {
+                let (_, some) = block_given(machine, method, full.as_ptr() as usize);
+                assert_eq!(some[..size], full[at..at + size], "{} {size}", load.number);
+                assert_eq!(some[size.next_multiple_of(8)..], vec![0xa5; some.len() - size.next_multiple_of(8)]);
+                let zero = block_given(machine, method, zeros.as_ptr() as usize);
+                for nothing in [EMPTY, 0x40] {
+                    if nothing != EMPTY && load.fields.is_some() {
+                        continue;
+                    }
+                    let none = block_given(machine, method, nothing);
+                    assert_eq!(none.1[..size], vec![0; size], "{} {size}", load.number);
+                    assert_eq!(none.1[8..], zero.1[8..], "{} {size}", load.number);
+                    assert!(size < 8 || none == zero, "{} {size}", load.number);
+                }
+                method += 1;
+            }
+            eprintln!("expected: {GOES_ON}{at:#x}) at title+{:#x}: it got 0, ", load.calls_at());
+        }
+    });
+    let Some(told) = told else { return };
+    ended_well(&told);
+    let expected: Vec<&str> =
+        told.child.stderr.lines().filter_map(|line| Some(line.split_once("expected: ")?.1)).collect();
+    assert_eq!(expected.len(), BLOCK_LOADS.len(), "{}", told.child.stderr);
+    for line in expected {
+        assert!(told.log.contains(line), "{line}\n{}", told.log);
+    }
+    assert!(!told.log.contains(CALL_ENDED) && !told.log.contains(ROUND_AND_ROUND), "{}", told.log);
+}
+
+#[test]
+#[ignore = "runs the title's own script interpreter, from the cached image"]
+fn a_block_copied_into_an_object_that_is_not_there_ends_the_call_in_the_title_s_interpreter() {
+    let told = told_by_the_title(&[], |machine| {
+        let before = machine.at_rest();
+        let ends = |machine: &mut Machine, method: usize, what: &str, call: usize| {
+            assert_eq!(machine.call(method, &[EMPTY]), 0);
+            assert_eq!(machine.at_rest(), before);
+            eprintln!("expected: {what} at title+{call:#x}, in a script call the game made: {CALL_ENDED}");
+        };
+        for (i, store) in BLOCK_STORES.iter().enumerate() {
+            let mut object = full_of_values();
+            assert_eq!(machine.call(FIRST_STORE + i, &[object.as_mut_ptr() as usize]), NOTHING);
+            assert_eq!(machine.at_rest(), before);
+            let mut expected = full_of_values();
+            for (word, value) in [1u8, 2].into_iter().enumerate() {
+                let word = store.at + 8 * word;
+                assert_eq!(object[word..word + 4], [value, 0, 0, 0], "{}", store.slot);
+                expected[word..word + 8].copy_from_slice(&object[word..word + 8]);
+            }
+            assert!(object == expected, "{}", store.slot);
+            let wrote = format!("wrote through an empty pointer (address {:#x})", store.at);
+            ends(machine, FIRST_STORE + i, &wrote, store.asks_at);
+            write(machine.base + HEAP, &0usize.to_le_bytes());
+            ends(machine, FIRST_STORE + i, &wrote, store.asks_for_the_heap_at);
+            write(machine.base + HEAP, &FAR_FROM_ALL.to_le_bytes());
+        }
+
+        let mut object = full_of_values();
+        let there = object.as_mut_ptr() as usize;
+        assert_eq!(machine.call(COMPARES_BLOCKS, &[there]), 1);
+        assert_eq!(machine.call(HOLDS_A_BLOCK, &[there]), NOTHING);
+        assert_eq!(machine.call(CLEARS_A_BLOCK, &[there]), NOTHING);
+        assert_eq!((&object[..STORED], &object[STORED..]), (&[0; STORED][..], &full_of_values()[STORED..]));
+        ends(machine, CLEARS_A_BLOCK, "wrote through an empty pointer (address 0x0)", 0x3de612f);
+        ends(machine, HOLDS_A_BLOCK, "read through an empty pointer (address 0x0)", 0x3de2c0f);
+        assert_eq!(machine.call(COMPARES_BLOCKS, &[EMPTY]), 0);
+        assert_eq!(machine.at_rest(), before);
+    });
+    let Some(told) = told else { return };
+    ended_well(&told);
+    let expected: Vec<&str> =
+        told.child.stderr.lines().filter_map(|line| Some(line.split_once("expected: ")?.1)).collect();
+    assert_eq!(expected.len(), 2 * BLOCK_STORES.len() + 2, "{}", told.child.stderr);
+    for line in expected {
+        assert!(told.log.contains(line), "{line}\n{}", told.log);
+    }
+    assert!(told.log.contains("at title+0x3de845d, in a script call"), "{}", told.log);
+    assert!(!told.log.contains("it got 0"), "{}", told.log);
+}
+
+fn ends_the_run_without_the_switch(run: fn(&mut Machine), fault: &str) {
+    let Some(told) = told_by_the_title(&[("COROQ_SCRIPT_SKIP", "0")], run) else { return };
+    assert_eq!((told.child.code, told.reports.len()), (CRASHED, 1), "{}\n{}", told.child.stderr, told.log);
+    assert!(told.reports[0].contains(fault) && !told.log.contains("title fault"), "{}", told.reports[0]);
+}
+
+#[test]
+#[ignore = "runs the title's own script interpreter, from the cached image"]
+fn without_the_switch_a_block_copied_from_nothing_ends_the_run_of_the_title() {
+    ends_the_run_without_the_switch(|machine| _ = machine.call(FIRST_BLOCK, &[EMPTY]), "\n  read at 0x8: ");
+}
+
+#[test]
+#[ignore = "runs the title's own script interpreter, from the cached image"]
+fn without_the_switch_a_block_copied_into_nothing_ends_the_run_of_the_title() {
+    ends_the_run_without_the_switch(|machine| _ = machine.call(FIRST_STORE, &[EMPTY]), "\n  write at 0x2c: ");
+}
+
 fn divisor(number: u32) -> [u32; 16] {
     let mut object = [0; 16];
     object[0x2c / 4] = number;
@@ -516,15 +735,17 @@ fn without_the_switch_a_division_by_zero_ends_the_run_of_the_title() {
 #[ignore = "runs the title's own script interpreter, from the cached image"]
 fn the_title_s_interpreter_leaves_a_script_that_goes_round_for_ever() {
     let told = told_by_the_title(&[], |machine| {
-        let some = object(1);
-        assert_eq!(machine.call(GOES_ROUND, &[some.as_ptr() as usize]), 1);
-        let started = std::time::Instant::now();
-        machine.call(GOES_ROUND, &[EMPTY]);
-        assert!(started.elapsed() < std::time::Duration::from_secs(10), "{:?}", started.elapsed());
+        for (method, some) in [(GOES_ROUND, object(1)), (GOES_ROUND_A_BLOCK, object(1))] {
+            assert_eq!(machine.call(method, &[some.as_ptr() as usize]), 1);
+            let (started, before) = (std::time::Instant::now(), machine.at_rest());
+            assert_eq!(machine.call(method, &[EMPTY]), 0);
+            assert!(started.elapsed() < std::time::Duration::from_secs(10), "{:?}", started.elapsed());
+            assert_eq!(machine.at_rest(), before);
+        }
     });
     let Some(told) = told else { return };
     ended_well(&told);
-    assert_eq!(told.log.matches(ROUND_AND_ROUND).count(), 1, "{}", told.log);
+    assert_eq!(told.log.matches(ROUND_AND_ROUND).count(), 2, "{}", told.log);
 }
 
 fn ends_calls(machine: &mut Machine) {

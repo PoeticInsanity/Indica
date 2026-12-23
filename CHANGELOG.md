@@ -118,6 +118,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   gives 0, what the game's own scripts get past the end of a list, and the script goes on. When the same read comes back
   without a pause, or for a second without a new picture, it is a loop and the call ends as before
   (`COROQ_SCRIPT_SKIP=0`: it ends at the first read).
+- **Engine and performance:** When one of the game's scripts copied a block out of an object that is not there, or into
+  one, the game stopped: the fault came in Windows' own copy function, where the engine did not look for a script. The
+  block read is now full of zeros and the script goes on. A block written ends that script call, as any other write
+  through an empty pointer does (`COROQ_SCRIPT_SKIP=0`: the game stops, as before).
 - **Engine and performance:** When one of the game's scripts divided by zero, the game stopped. As a read through an
   empty pointer now gives 0, a script can divide by what it got there: that script call ends, and the game goes on
   (`COROQ_SCRIPT_SKIP=0`: the game stops, as before).
