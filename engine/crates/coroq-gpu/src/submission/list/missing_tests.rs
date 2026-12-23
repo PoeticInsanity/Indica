@@ -71,7 +71,7 @@ pub(crate) fn read_instead(list: &HostList, records: &ID3D12Resource, at: u64) -
     })
 }
 
-fn program(number: u64) -> Arc<Shader> {
+pub(crate) fn program(number: u64) -> Arc<Shader> {
     let source = "[numthreads(1, 1, 1)] void main() {}";
     let host = HostShader {
         stage: HwStage::Cs,

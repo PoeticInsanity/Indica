@@ -1146,6 +1146,11 @@ fn in_force() -> u64 {
     }
 }
 
+#[cfg(test)]
+pub(crate) fn taken_for_test(upscaler: u32) {
+    TAKEN.store(pack_choice(upscaler, 0), Relaxed);
+}
+
 pub(crate) fn on() -> bool {
     upscaler() != OWN
 }
