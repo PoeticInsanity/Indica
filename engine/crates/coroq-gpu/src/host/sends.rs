@@ -3,6 +3,7 @@
 
 use super::*;
 use super::lists::Prelude;
+use super::objects::uploads::retire_read;
 use super::submit::FINISHED;
 use crate::submission::barriers::card_writes;
 
@@ -506,7 +507,7 @@ impl Host {
             self.copy_send(number, &copies);
             for send in up {
                 if send.own_buffer() {
-                    retire(send.upload);
+                    retire_read(send.upload);
                 }
                 retire(send.copy);
             }
@@ -561,7 +562,7 @@ impl Host {
         let mut held: Vec<std::sync::Arc<crate::memory::shadow::Shadow>> = Vec::new();
         for send in owned {
             if send.own_buffer() {
-                retire(send.upload);
+                retire_read(send.upload);
             }
             held.push(send.copy);
         }
@@ -691,11 +692,11 @@ impl Host {
         }
         for upload in drained.uploads {
             if let Some(buffer) = upload.buffer() {
-                retire(buffer);
+                retire_read(buffer);
             }
             for prepared in upload.on_card() {
-                retire(prepared.raw.clone());
-                retire(prepared.scratch_hold());
+                retire_read(prepared.raw.clone());
+                retire_read(prepared.scratch_hold());
             }
         }
         crate::submission::descriptor::mirror_batch(&drained.mirrors);
@@ -783,10 +784,10 @@ impl Host {
         }
         park_prologue(number, (lease, list), Vec::new());
         for buffer in buffers {
-            retire(buffer);
+            retire_read(buffer);
         }
         for arena in scratch {
-            retire(arena);
+            retire_read(arena);
         }
         drop(seen);
         drop(ops);
@@ -884,10 +885,10 @@ impl Host {
         drop(on_card);
         for u in uploads {
             for prepared in &u.on_card {
-                retire(prepared.raw.clone());
-                retire(prepared.scratch_hold());
+                retire_read(prepared.raw.clone());
+                retire_read(prepared.scratch_hold());
             }
-            retire(u.buffer);
+            retire_read(u.buffer);
             retire(u.host);
         }
     }

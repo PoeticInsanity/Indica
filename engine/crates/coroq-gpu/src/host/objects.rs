@@ -5,6 +5,7 @@ use super::*;
 use super::submit::{FINISHED, STARTED};
 
 pub(super) mod release;
+pub(super) mod uploads;
 pub(super) mod waits;
 
 static DEFERRED_DROPS: Mutex<super::retirement::RetirementQueue<DeferredDrop>> =
@@ -287,6 +288,7 @@ pub(crate) fn retired_waiting() -> usize {
 }
 
 pub(super) fn bury(finished: u64) {
+    uploads::back(finished);
     let mut done: Vec<(u64, DeferredDrop)> = Vec::new();
     {
         let mut retired = DEFERRED_DROPS.lock().unwrap_or_else(|e| e.into_inner());

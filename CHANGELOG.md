@@ -86,6 +86,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Memory and streaming:** Once Windows has made the page file larger, memory the game gives back is held for it, so
   that Windows keeps the file as it is. It used to make it small again, and had to be asked once more at the next rise
   (`COROQ_PAGE_FILE_KEEP=0`: as before).
+- **Memory and streaming:** The memory of the PC that holds data on its way to the card goes back as soon as the card
+  has copied it. It used to wait for everything else let go, some of it slow to free, and for the lists the game was
+  still recording: on a full card gigabytes of it piled up, and the game stood while more was made
+  (`COROQ_UPLOADS_BACK_FIRST=0`: as before).
 - **Upscaling and frame generation:** With DLSS Ray Reconstruction, the picture's colour is cleaned of what is not a
   number once, by the pass that also limits it, instead of by two passes one after the other. What Ray Reconstruction
   reads is the same to the bit (`COROQ_RR_CLEAN_ONCE=0`: as before).

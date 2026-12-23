@@ -4,6 +4,7 @@
 use super::*;
 use super::copy_plan::{Piece, Place, Planner};
 use super::fence_state::{self, Reach};
+use super::objects::uploads::retire_read;
 use super::submit::FINISHED;
 
 pub(super) mod batch;
@@ -837,7 +838,7 @@ impl Host {
         crate::memory::sparse::copied(copies.iter().map(|c| &c.to), signal);
         crate::memory::streamed::card_pieces::sent(&copies);
         for c in copies {
-            retire(c.from);
+            retire_read(c.from);
             retire(c.to);
         }
     }

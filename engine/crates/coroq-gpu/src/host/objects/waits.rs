@@ -9,9 +9,10 @@ pub(in crate::host) enum At {
     OpenLists = 0,
     Card,
     OwnThread,
+    Uploads,
 }
 
-const PLACES: usize = 3;
+const PLACES: usize = 4;
 
 const LONG_MS: u64 = 250;
 
@@ -64,12 +65,14 @@ fn text(waited: &[Three; PLACES], took: &[Three; 2]) -> Option<String> {
     Some(format!(
         "objects let go, where they waited since the last line (said when one waited {LONG_MS} ms or more at one place, or \
          a batch took {} ms or more to let go): behind the lists the title still recorded {}, then behind the card {}, \
-         then for the thread that lets them go {}; the system's own time to let them go: on that thread {}; on the \
-         thread that lands the card's work, which holds up everything behind it, {}",
+         then for the thread that lets them go {}; the upload memory of the layer's own copies, behind the card only, \
+         {}; the system's own time to let them go: on that thread {}; on the thread that lands the card's work, which \
+         holds up everything behind it, {}",
         LONG_BATCH_US / 1_000,
         behind(At::OpenLists),
         behind(At::Card),
         behind(At::OwnThread),
+        behind(At::Uploads),
         batches(true),
         batches(false),
     ))
@@ -100,17 +103,19 @@ mod tests {
     fn the_line_comes_only_once_something_waited_long() {
         let quick = [[300, 900, 80], [40, 200, 49_999]];
         assert_eq!(text(&[[0; 3]; PLACES], &[[0; 3]; 2]), None);
-        assert_eq!(text(&[[900, 9_000, 249], [900, 90, 3], [40, 80, 2]], &quick), None);
-        let said = text(&[[900, 9_000, 1_380], [900, 90, 3], [0; 3]], &quick).expect("a line");
+        assert_eq!(text(&[[900, 9_000, 249], [900, 90, 3], [40, 80, 2], [70, 140, 9]], &quick), None);
+        let said = text(&[[900, 9_000, 1_380], [900, 90, 3], [0; 3], [70, 140, 9]], &quick).expect("a line");
         assert!(said.contains("recorded 900 (10 ms on average, 1380 at most)"), "{said}");
         assert!(said.contains("the card 900 (0 ms on average, 3 at most)"), "{said}");
         assert!(said.contains("the thread that lets them go 0 (0 ms on average, 0 at most)"), "{said}");
+        assert!(said.contains("behind the card only, 70 (2 ms on average, 9 at most)"), "{said}");
     }
 
     #[test]
     fn a_batch_slow_to_let_go_is_told_from_a_wait_for_the_lists() {
         let slow = [[279, 68_700, 68_700], [2_292, 393_800, 393_800]];
-        let said = text(&[[2_571, 25_710, 30], [2_571, 77_130, 90], [2_292, 91_680, 40]], &slow).expect("a line");
+        let waited = [[2_571, 25_710, 30], [2_571, 77_130, 90], [2_292, 91_680, 40], [0; 3]];
+        let said = text(&waited, &slow).expect("a line");
         assert!(said.contains("on that thread 2292 in 393.8 ms, the longest batch 393.8 ms"), "{said}");
         assert!(said.ends_with("behind it, 279 in 68.7 ms, the longest batch 68.7 ms"), "{said}");
     }
