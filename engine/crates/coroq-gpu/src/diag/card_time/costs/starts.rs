@@ -29,7 +29,7 @@ struct Begun {
     ends: f64,
 }
 
-fn ticks() -> i64 {
+pub(super) fn ticks() -> i64 {
     let mut now = 0;
     assert!(unsafe { QueryPerformanceCounter(&mut now) } != 0, "no clock");
     now

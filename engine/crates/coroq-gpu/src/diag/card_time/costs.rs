@@ -28,6 +28,7 @@ mod rays;
 mod starts;
 mod state;
 mod structures;
+mod turns;
 
 const SIDE: u32 = 256;
 const PICTURE: [u32; 3] = [1712, 960, 1];
