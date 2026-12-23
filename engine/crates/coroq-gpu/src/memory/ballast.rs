@@ -53,7 +53,25 @@ pub(crate) fn small_card() -> bool {
         && *SMALL.get_or_init(|| (1..super::card_budget::CAP_UNDER).contains(&effective_size()))
 }
 
-const RESERVE: u64 = 512 << 20;
+const FORMER: u64 = 512 << 20;
+const KEPT: u64 = 768 << 20;
+
+fn kept_of(value: Option<&str>) -> u64 {
+    value.and_then(|v| v.trim().parse::<u64>().ok()).map_or(KEPT, |mb| mb << 20)
+}
+
+fn kept() -> u64 {
+    static ASKED: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    *ASKED.get_or_init(|| kept_of(std::env::var("COROQ_CARD_EMULATE_KEPT_MB").ok().as_deref()))
+}
+
+fn room_of(total: u64, others: u64, kept: u64) -> u64 {
+    total.saturating_sub(others).saturating_sub(kept)
+}
+
+fn pieces_for(bytes: u64, kept: u64) -> u64 {
+    if kept == FORMER { bytes.div_ceil(PIECE) } else { (bytes + PIECE / 2) / PIECE }
+}
 
 pub(crate) fn card_memory() -> Option<(u64, u64)> {
     crate::host::card_as::nvidia_tools().then(told_by_nvidia).flatten()
@@ -103,20 +121,21 @@ fn wanted(host: &crate::host::Host) -> u64 {
         return 0;
     }
     let [budget, ours, ..] = host.video_memory().unwrap_or_default();
-    let room = match told_by_nvidia() {
-        Some((total, used)) => total.saturating_sub(used.saturating_sub(ours)).saturating_sub(RESERVE),
-        None => budget,
-    };
+    let card = told_by_nvidia();
+    let kept = kept();
+    let room = card.map_or(budget, |(total, used)| room_of(total, used.saturating_sub(ours), kept));
     let ballast = room.saturating_sub(n);
     tracing::info!(
         emulated_mb = n >> 20,
         room_mb = room >> 20,
         ours_mb = ours >> 20,
         ballast_mb = ballast >> 20,
-        nvml = told_by_nvidia().is_some(),
-        "card ballast: sized for a card that gives the title the emulated size (COROQ_CARD_EMULATE_MB)"
+        kept_mb = kept >> 20,
+        nvml = card.is_some(),
+        "card ballast: sized for a card that gives the title the emulated size (COROQ_CARD_EMULATE_MB), past what the \
+         other programs hold and what the system keeps of any card (COROQ_CARD_EMULATE_KEPT_MB: 512 as up to 1.4.1)"
     );
-    ballast
+    pieces_for(ballast, kept)
 }
 
 static MADE: AtomicU64 = AtomicU64::new(0);
@@ -135,8 +154,8 @@ pub(crate) fn second() {
     let Some(now) = now else { return };
     let (Some((total, used)), Some([_, ours, ..])) = (told_by_nvidia(), host.video_memory()) else { return };
     let others = used.saturating_sub(ours);
-    let want = total.saturating_sub(others).saturating_sub(RESERVE).saturating_sub(n);
-    let free = total.saturating_sub(used).saturating_sub(RESERVE);
+    let want = room_of(total, others, kept()).saturating_sub(n);
+    let free = room_of(total, used, kept());
     let grow = if want >= now + PIECE { ((want - now) / PIECE).min(free / PIECE).min(STEP_MOST) } else { 0 };
     let more = if grow > 0 { pieces(host, grow) } else { Vec::new() };
     let mut buffers = BUFFERS.lock().unwrap_or_else(|e| e.into_inner());
@@ -226,7 +245,7 @@ fn pieces(host: &crate::host::Host, count: u64) -> Vec<ID3D12Resource> {
 
 fn make(host: &crate::host::Host) -> Vec<ID3D12Resource> {
     let began = std::time::Instant::now();
-    let made = pieces(host, wanted(host).div_ceil(PIECE));
+    let made = pieces(host, wanted(host));
     let bytes = made.len() as u64 * PIECE;
     MADE.store(bytes, Relaxed);
     tracing::info!(
@@ -236,4 +255,22 @@ fn make(host: &crate::host::Host) -> Vec<ID3D12Resource> {
         began.elapsed().as_millis()
     );
     made
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MB: u64 = 1 << 20;
+
+    #[test]
+    fn the_title_has_the_emulated_size_past_the_others_and_what_the_system_keeps() {
+        let (total, others) = (16_303 * MB, 2_749 * MB);
+        for n in [4_520, 5_187, 7_209, 8_192].map(|mb| mb * MB) {
+            let ballast = |kept: u64| pieces_for(room_of(total, others, kept) - n, kept) * PIECE;
+            assert!((others + ballast(kept_of(None)) + n).abs_diff(total - 768 * MB) <= PIECE / 2, "{} MB", n / MB);
+            assert_eq!(ballast(kept_of(Some("512"))), (total - others - 512 * MB - n).div_ceil(PIECE) * PIECE, "as up to 1.4.1");
+        }
+        assert_eq!([None, Some("x"), Some(" 104 ")].map(kept_of), [768 * MB, 768 * MB, 104 * MB]);
+    }
 }

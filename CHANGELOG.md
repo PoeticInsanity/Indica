@@ -139,6 +139,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   heap back to the thread that gave it work. They stayed on it, and gave most of the image to "another thread".
 - **Diagnostics:** The log writes the counts of the water's order when they change, twice a minute at most. They came
   back every three seconds, in four lines, changed or not.
+- **Diagnostics:** A simulated card (`COROQ_CARD_EMULATE_MB`) had 250 to 500 MB less for the game than its size.
+  Windows keeps 768 MB of any card, and the simulation counted 512 and rounded the rest up. It now counts what Windows
+  keeps (`COROQ_CARD_EMULATE_KEPT_MB=512`: the former calculation).
 
 ## [1.4.2] - 2026-12-23
 
