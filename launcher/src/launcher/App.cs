@@ -469,6 +469,7 @@ internal static class App {
             }
             if (session == null) { if (BringBack() || Shell.AskShow(home)) return 0; throw new Problem("alreadyOpen"); }
             using (session) {
+                if (!demo && cliRun == null) EarlyCode.Start(home);
                 bool primaryLauncher = Shell.PrimaryLauncher;
                 string setAside = null;
                 Preferences prefs;

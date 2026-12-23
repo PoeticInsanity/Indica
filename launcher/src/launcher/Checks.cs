@@ -5458,6 +5458,9 @@ internal static class Checks {
             case "kitPace":
                 Shell.KitPaceChecks(home);
                 break;
+            case "earlyCode":
+                Shell.EarlyCodeChecks(home);
+                break;
             case "kitLayers":
                 Shell.KitLayerChecks(home);
                 break;
