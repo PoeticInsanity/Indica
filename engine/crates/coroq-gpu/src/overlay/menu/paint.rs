@@ -147,6 +147,11 @@ impl Paint<'_> {
         kept
     }
 
+    pub fn end_of<'t>(&self, style: Style, text: &'t str, width: f32) -> &'t str {
+        let face = self.font.face(style);
+        last(text, width * self.s, |ch| face.glyph(ch).map_or(0., |g| g.advance))
+    }
+
     fn base(&self, style: Style, mid: f32) -> f32 {
         self.origin[1] + mid * self.s + self.font.face(style).cap / 2.
     }
@@ -318,9 +323,28 @@ pub(super) fn lit(share: f32) -> Rgba {
     kit::mix(p.copper, p.accent_line, share)
 }
 
+fn last(text: &str, room: f32, wide: impl Fn(char) -> f32) -> &str {
+    let mut left = room;
+    let from = text.char_indices().rev().take_while(|&(_, ch)| {
+        left -= wide(ch);
+        left >= 0.
+    });
+    from.last().map_or("", |(at, _)| &text[at..])
+}
+
 #[cfg(test)]
 mod tests {
-    use super::wrap;
+    use super::{last, wrap};
+
+    #[test]
+    fn a_typed_text_too_long_for_its_field_keeps_the_end_where_the_player_writes() {
+        let by_letters = |_: char| 1.;
+        assert_eq!(last("ombres", 10., by_letters), "ombres");
+        assert_eq!(last("ombres des arbres", 10., by_letters), "des arbres");
+        assert_eq!(last("тени деревьев", 8., by_letters), "деревьев");
+        assert_eq!(last("ombres", 0.5, by_letters), "");
+        assert_eq!(last("", 10., by_letters), "");
+    }
 
     #[test]
     fn a_text_breaks_between_words_and_at_its_own_lines() {

@@ -177,7 +177,8 @@ pub(super) fn search(p: &mut Paint, m: &Sheet) {
         p.text(Style::Text, &s.label, x + if s.typing { 4. } else { 0. }, HEAD, room, c(pal.faint, 1.));
         x
     } else {
-        p.text(Style::Text, &s.query, x, HEAD, room, c(pal.ink, 1.))
+        let query = if s.typing { p.end_of(Style::Text, &s.query, room) } else { &s.query };
+        p.text(Style::Text, query, x, HEAD, room, c(pal.ink, 1.))
     };
     if s.typing {
         p.round(Rect::new(end + 1., HEAD - 9., 1.5, 18.), 0., c(pal.accent_line, 1.));
