@@ -139,6 +139,9 @@ static FILLS: AtomicBool = AtomicBool::new(false);
 const RECORDER_SEAT: &str = "COROQ_RECORDER_PRIORITY";
 static SEAT_TURNS: Turns = Turns::of(RECORDER_SEAT);
 
+const BOOST: &str = "COROQ_PHASE_BOOST";
+static BOOST_TURNS: Turns = Turns::of(BOOST);
+
 thread_local! {
     static RUNS_AHEAD: Cell<bool> = const { Cell::new(false) };
     static SEATED: Cell<Option<Raise>> = const { Cell::new(None) };
@@ -200,7 +203,7 @@ extern "system" fn run_task(task: usize, context: usize, async_context: usize) -
         Some(running) => running.raised(b.raise_every_part),
         None => phase.is_some_and(|p| schedule::critical(&p, b.base, b.lighting, b.rt_bvh)),
     };
-    let raised = if b.raise && critical {
+    let raised = if b.raise && critical && BOOST_TURNS.on() {
         schedule::raise(&mut CurrentThread, schedule::RAISED)
     } else {
         Raise::Kept
@@ -657,7 +660,7 @@ pub(super) fn install(
         spans::ask();
     }
     let mut processors = None;
-    let boost = std::env::var("COROQ_PHASE_BOOST").ok();
+    let boost = std::env::var(BOOST).ok();
     let raise_every_part = schedule::raise_every_part(boost.as_deref());
     let seat_asked = std::env::var(RECORDER_SEAT).ok();
     let raise = schedule::raise_on(
