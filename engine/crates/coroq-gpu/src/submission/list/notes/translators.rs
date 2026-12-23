@@ -60,9 +60,12 @@ fn next(ready: &mut Ready) -> Option<Arc<Notes>> {
     next
 }
 
+pub(super) fn there_are() -> bool {
+    static STARTED: OnceLock<usize> = OnceLock::new();
+    *STARTED.get_or_init(start) != 0
+}
+
 pub(super) fn ask(notes: Arc<Notes>) {
-    static STARTED: OnceLock<()> = OnceLock::new();
-    STARTED.get_or_init(start);
     let mut ready = ready();
     ready.lists.push_back(notes);
     LEFT.store(ready.lists.len(), Relaxed);
@@ -73,13 +76,15 @@ pub(super) fn ask(notes: Arc<Notes>) {
     }
 }
 
-fn start() {
-    for index in 0..count_for(*super::which() == Which::Every) {
-        let started = std::thread::Builder::new().name(format!("coroq-lists-{index}")).spawn(|| translate());
-        if let Err(error) = started {
-            tracing::warn!(%error, index, "command lists: no thread to carry out the title's calls; those that wait for them do it");
+fn start() -> usize {
+    let started = |index: &usize| {
+        let thread = std::thread::Builder::new().name(format!("coroq-lists-{index}")).spawn(|| translate());
+        if let Err(error) = &thread {
+            tracing::warn!(%error, index, "command lists: a thread that carries out the title's calls could not be started; without one, none is noted");
         }
-    }
+        thread.is_ok()
+    };
+    (0..count_for(*super::which() == Which::Every)).filter(started).count()
 }
 
 fn apart_of(asked: &str, other: usize) -> usize {

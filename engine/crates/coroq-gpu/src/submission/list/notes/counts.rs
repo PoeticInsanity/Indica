@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::cell::Cell;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::time::{Duration, Instant};
@@ -26,6 +27,9 @@ pub(super) enum N {
     Ends,
     EndWaitNs,
     EndLong,
+    EndsBelow,
+    EndBelowNs,
+    EndBelowLong,
     CarriedNs,
     Works,
     LookedAgain,
@@ -69,35 +73,68 @@ pub(super) fn phase(noted: bool, took: Duration) {
 
 pub(super) fn waited(times: N, from: Instant) {
     let took = from.elapsed();
+    let below = matches!(times, N::Ends) && priority() < 0;
     let (spent, long) = match times {
         N::SubmitWaits => (N::SubmitWaitNs, N::SubmitLong),
         N::TitleWaits => (N::TitleWaitNs, N::TitleLong),
+        _ if below => (N::EndBelowNs, N::EndBelowLong),
         _ => (N::EndWaitNs, N::EndLong),
     };
-    add(times, 1);
+    add(if below { N::EndsBelow } else { times }, 1);
     add(spent, took.as_nanos() as u64);
     if took > LONG {
         add(long, 1);
-        say(times, took);
+        say(long, took);
     }
-    LONGEST_WAIT_NS.fetch_max(took.as_nanos() as u64, Relaxed);
+    if !below {
+        LONGEST_WAIT_NS.fetch_max(took.as_nanos() as u64, Relaxed);
+    }
+}
+
+fn priority() -> i32 {
+    use windows_sys::Win32::System::Threading::{GetCurrentThread, GetThreadPriority};
+    unsafe { GetThreadPriority(GetCurrentThread()) }
 }
 
 #[cold]
-fn say(times: N, took: Duration) {
-    static SAID: AtomicU32 = AtomicU32::new(0);
-    if SAID.fetch_add(1, Relaxed) < MOST_SAID {
-        let who = match times {
-            N::SubmitWaits => "a submission",
-            N::TitleWaits => "a call whose answer the title reads",
-            _ => "the end of an object",
-        };
+fn say(long: N, took: Duration) {
+    static SAID: [AtomicU32; 4] = [const { AtomicU32::new(0) }; 4];
+    let (kind, who) = match long {
+        N::SubmitLong => (0, "a submission"),
+        N::TitleLong => (1, "a call whose answer the title reads"),
+        N::EndLong => (2, "the end of an object"),
+        _ => (3, "the end of an object, on a thread that runs below the others,"),
+    };
+    if SAID[kind].fetch_add(1, Relaxed) < MOST_SAID {
         tracing::info!(
             ms = format_args!("{:.2}", took.as_secs_f64() * 1e3),
             thread = crate::host::background_threads::this_thread_name(),
-            "command lists noted: {who} waited for calls noted before it ({MOST_SAID} at most are said)"
+            priority = priority(),
+            "command lists noted: {who} waited for calls noted before it ({MOST_SAID} at most of each kind are said)"
         );
     }
+}
+
+pub(super) fn stack() {
+    thread_local!(static SAID: Cell<bool> = const { Cell::new(false) });
+    if !SAID.replace(true) {
+        let [left, whole] = stack_left().map(|bytes| bytes >> 10);
+        tracing::info!(
+            left,
+            whole,
+            thread = crate::host::background_threads::this_thread_name(),
+            priority = priority(),
+            "command lists noted: a thread of the title carries out calls noted before; its stack has {left} KB left of {whole}"
+        );
+    }
+}
+
+pub(super) fn stack_left() -> [usize; 2] {
+    use windows_sys::Win32::System::Threading::GetCurrentThreadStackLimits;
+    let (mut low, mut high) = (0, 0);
+    unsafe { GetCurrentThreadStackLimits(&mut low, &mut high) };
+    let here = (&raw const low).addr();
+    [here.saturating_sub(low), high.saturating_sub(low)]
 }
 
 pub(super) fn ended(noted: bool, here: bool) {
@@ -132,9 +169,10 @@ fn text(seen: &Mutex<[u64; COUNT]>, frames: f64) -> String {
          by the title's thread at the close {:.1}, handed over {:.1} ({:.2} ms of the threads that carry them out), made to go \
          on at once {:.1}; the submissions waited {:.1} times {:.3} ms, the \
          title's threads {:.1} times {:.3} ms, the end of an object {:.1} times {:.3} ms; longer than 5 ms from the start: {} \
-         waits of a submission, {} of the title's threads, {} at the end of an object, the longest {:.2} ms; tables and blocks \
-         of constants looked at again at the end of their list {:.1}: from the start, views changed since their call in {}, \
-         constants written after it in {} (what the card reads of those is taken when the list is sent)",
+         waits of a submission, {} of the title's threads, {} at the end of an object, the longest {:.2} ms; threads that run \
+         below the others waited at the end of an object {:.1} times {:.3} ms, longer than 5 ms {} times from the start; tables \
+         and blocks of constants looked at again at the end of their list {:.1}: from the start, views changed since their call \
+         in {}, constants written after it in {} (what the card reads of those is taken when the list is sent)",
         phase(N::PhaseNoted, N::PhaseNotedNs),
         phase(N::PhaseDirect, N::PhaseDirectNs),
         ended(N::PhaseNoted, N::EndedNoted, N::EndedNotedHere),
@@ -157,6 +195,9 @@ fn text(seen: &Mutex<[u64; COUNT]>, frames: f64) -> String {
         long(N::TitleLong),
         long(N::EndLong),
         LONGEST_WAIT_NS.load(Relaxed) as f64 / 1e6,
+        of(N::EndsBelow),
+        of(N::EndBelowNs) / 1e6,
+        long(N::EndBelowLong),
         of(N::LookedAgain),
         COUNTS.get(N::Changed as usize),
         COUNTS.get(N::Rewritten as usize)

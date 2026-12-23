@@ -183,9 +183,9 @@ impl Tape {
         (bytes + WORD <= ROOM).then(|| Long { tape: self, note: self.room(bytes), bytes, kept: head })
     }
 
-    pub(super) unsafe fn play(&self, this: This, upto: u64, passed: impl Fn(u64)) -> bool {
+    pub(super) unsafe fn play(&self, this: This, passed: impl Fn(u64)) -> bool {
         let reader = &self.reader;
-        let upto = self.written().min(upto);
+        let upto = self.written();
         let (mut page, mut at, mut before) = (reader.page.get(), reader.at.get(), reader.before.get());
         if before + at as u64 >= upto {
             return false;

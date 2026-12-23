@@ -238,7 +238,7 @@ pub(super) fn of<'a>(this: This) -> Option<&'a Arc<Notes>> {
 }
 
 pub(super) fn made() -> Option<Arc<Notes>> {
-    wanted().then(|| Arc::new(Notes::new()))
+    (wanted() && translators::there_are()).then(|| Arc::new(Notes::new()))
 }
 
 pub(super) fn belongs(list: &List) {
@@ -391,7 +391,7 @@ impl Notes {
     fn hold(&self) {
         loop {
             match self.turn.now.load(Acquire) {
-                TAKEN => self.while_taken(u64::MAX),
+                TAKEN => self.while_taken(),
                 now if self.take(now) => return,
                 _ => {}
             }
@@ -437,14 +437,14 @@ impl Notes {
     }
 
     fn carry_out(&self) {
-        while self.play_until(u64::MAX) && self.take(FREE) {}
+        while self.play() && self.take(FREE) {}
     }
 
-    fn play_until(&self, upto: u64) -> bool {
+    fn play(&self) -> bool {
         let this = self.list.load(Relaxed) as This;
         let _zone = coroq_telemetry::zone!("list: carry out the title's calls");
         let playing = Playing::enter(self);
-        while unsafe { self.tape.play(this, upto, |played| self.turn.passed(played)) } {}
+        while unsafe { self.tape.play(this, |played| self.turn.passed(played)) } {}
         drop(playing);
         if self.player.closed.get() {
             self.over();
@@ -460,6 +460,7 @@ impl Notes {
                 FREE if !self.owes() => return true,
                 now => {
                     if self.take(now) {
+                        counts::stack();
                         self.carry_out();
                     }
                 }
@@ -469,28 +470,28 @@ impl Notes {
 
     fn finish(&self) {
         while !self.finished_here() {
-            self.while_taken(u64::MAX);
+            self.while_taken();
         }
         self.title.owed.set(false);
     }
 
     fn catch_up(self: &Arc<Self>, upto: u64) {
         while self.tape.played() < upto {
-            match self.turn.now.load(Acquire) {
-                TAKEN => self.while_taken(upto),
-                now => {
-                    if self.take(now) && self.play_until(upto) {
-                        self.ask();
-                    }
-                }
+            if self.turn.now.load(Acquire) == FREE {
+                self.ask();
             }
+            self.wait_while(upto, |now| now != FREE);
         }
     }
 
-    fn while_taken(&self, upto: u64) {
-        let taken = || self.turn.now.load(SeqCst) == TAKEN && self.tape.played() < upto;
+    fn while_taken(&self) {
+        self.wait_while(u64::MAX, |now| now == TAKEN);
+    }
+
+    fn wait_while(&self, upto: u64, busy: impl Fn(u32) -> bool) {
+        let still = || busy(self.turn.now.load(SeqCst)) && self.tape.played() < upto;
         for _ in 0..SPINS {
-            if !taken() {
+            if !still() {
                 return;
             }
             std::hint::spin_loop();
@@ -498,7 +499,7 @@ impl Notes {
         let bell = self.turn.bell.load(SeqCst);
         self.turn.waited.fetch_add(1, SeqCst);
         self.turn.wanted.fetch_min(upto, SeqCst);
-        if taken() {
+        if still() {
             wait(&self.turn.bell, bell);
         }
         self.turn.waited.fetch_sub(1, SeqCst);
@@ -600,7 +601,7 @@ mod tests {
         notes.tape.write(after, 0u64);
         let other = std::thread::spawn({
             let notes = Arc::clone(&notes);
-            move || notes.take(FREE) && !notes.play_until(u64::MAX)
+            move || notes.take(FREE) && !notes.play()
         });
         assert!(until(|| notes.turn.now.load(SeqCst) == TAKEN));
         notes.catch_up(upto);
@@ -608,6 +609,76 @@ mod tests {
         assert!(ENDED.compare_exchange(0, 1, SeqCst, SeqCst).is_ok(), "it waited for the calls noted after it too");
         assert!(other.join().unwrap() && !notes.owes());
         notes.finish();
+    }
+
+    #[test]
+    fn a_slow_thread_that_ends_objects_carries_out_no_call_and_holds_no_submission_back() {
+        const LISTS: u32 = 400;
+        const ENDS: u32 = 40;
+        const ASIDE: Duration = Duration::from_secs(4);
+        static BY_THE_SLOW: AtomicU32 = AtomicU32::new(0);
+        thread_local!(static SLOW: Cell<bool> = const { Cell::new(false) });
+        unsafe fn play(_: This, _: *const u8) -> usize {
+            if SLOW.get() && BY_THE_SLOW.fetch_add(1, SeqCst) == 0 {
+                std::thread::sleep(ASIDE);
+            }
+            (0..200).for_each(|_| std::hint::spin_loop());
+            tape::one::<u64>()
+        }
+        unsafe fn last(this: This, at: *const u8) -> usize {
+            playing().player.closed.set(true);
+            unsafe { play(this, at) }
+        }
+        assert!(translators::there_are());
+        let (notes, over, ends) = (Arc::new(Notes::new()), AtomicU32::new(0), AtomicU32::new(0));
+        let (start, mut list, mut longest) = (Instant::now(), 0, Duration::ZERO);
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                SLOW.set(true);
+                while over.load(SeqCst) == 0 {
+                    let (seen, written) = (counts::of(N::Ends), notes.tape.written());
+                    before_an_end();
+                    assert!(notes.tape.played() >= written, "an object ended before the calls that were noted by then");
+                    ends.fetch_add(u32::from(counts::of(N::Ends) > seen), SeqCst);
+                }
+            });
+            while (list < LISTS || ends.load(SeqCst) < ENDS) && start.elapsed() < Duration::from_secs(60) {
+                notes.begin();
+                for note in 0..list % 97 {
+                    notes.tape.write(play, 0u64);
+                    if note % 16 == list % 16 {
+                        notes.ask();
+                    }
+                }
+                notes.tape.write(last, 0u64);
+                let from = Instant::now();
+                notes.finish();
+                longest = longest.max(from.elapsed());
+                list += 1;
+            }
+            over.store(1, SeqCst);
+        });
+        println!("{list} lists, the longest wait of a submission {longest:?}; {ends:?} ends waited for noted calls");
+        assert_eq!(BY_THE_SLOW.load(SeqCst), 0, "the slow thread carried calls out itself; a submission waited {longest:?}");
+        assert!(longest < ASIDE / 2 && ends.load(SeqCst) >= ENDS, "a submission waited {longest:?}; {ends:?} ends waited");
+        assert!(!notes.owes() && notes.turn.now.load(SeqCst) == FREE);
+    }
+
+    #[test]
+    fn a_list_begins_and_ends_while_another_thread_looks_at_those_there_are() {
+        let notes = Arc::new(Notes::new());
+        let among = |lists: &[Arc<Notes>]| lists.iter().any(|of| Arc::ptr_eq(of, &notes));
+        let before = live::now();
+        notes.begin();
+        let during = live::now();
+        notes.end();
+        assert_eq!([&before, &during, &live::now()].map(|lists| among(lists)), [false, true, false]);
+    }
+
+    #[test]
+    fn what_is_left_of_a_stack_is_less_than_the_whole() {
+        let [left, whole] = std::thread::Builder::new().stack_size(1 << 20).spawn(counts::stack_left).unwrap().join().unwrap();
+        assert!(left > whole / 2 && left < whole && whole >= 1 << 20, "{left} of {whole}");
     }
 
     #[test]
@@ -628,7 +699,7 @@ mod tests {
             scope.spawn(|| {
                 while over.load(SeqCst) == 0 {
                     if notes.take(FREE) {
-                        notes.play_until(u64::MAX);
+                        notes.play();
                     }
                 }
             });
@@ -650,11 +721,20 @@ mod tests {
 
     #[test]
     fn a_wait_longer_than_five_milliseconds_is_counted_with_those_of_who_waited() {
-        for (who, long) in [(N::SubmitWaits, N::SubmitLong), (N::TitleWaits, N::TitleLong), (N::Ends, N::EndLong)] {
+        use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL};
+        let counted = |who, long| {
             let before = counts::of(long);
             counts::waited(who, Instant::now() - Duration::from_millis(6));
-            assert!(counts::of(long) > before);
+            counts::of(long) > before
+        };
+        for (who, long) in [(N::SubmitWaits, N::SubmitLong), (N::TitleWaits, N::TitleLong), (N::Ends, N::EndLong)] {
+            assert!(counted(who, long));
         }
+        let below = move || {
+            assert!(unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) } != 0);
+            counted(N::Ends, N::EndBelowLong) && counted(N::SubmitWaits, N::SubmitLong)
+        };
+        assert!(std::thread::spawn(below).join().unwrap());
     }
 
     #[test]
