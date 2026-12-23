@@ -71,7 +71,7 @@ internal sealed partial class Shell {
             var shell = SettingsWindow(home,code);
             Func<SettingRow> modes = () => shell.RowNow("upscaler_mode"), scale = () => shell.RowNow("render_scale");
             string name = GameMenu.Texts(code)["choice.ultra_quality"], custom = GameMenu.Choice("custom",code);
-            need(!String.IsNullOrWhiteSpace(name) && (code != "fr" || name == "Ultra qualité") && (code != "en" || name == "Ultra Quality"),code);
+            need(!String.IsNullOrWhiteSpace(name) && (code != "fr" || name == "Ultra qualité") && (code != "en" || name == "Ultra quality"),code);
             foreach (string up in new[]{"dlss","xess","fsr"}) {
                 shell.demoGraphics = new GraphicsSettings { Upscaler = up, DlssMode = "quality", Resolution = "2560x1440" };
                 OutputShapes.SetShape(shell.demoGraphics,"16:9");
@@ -79,7 +79,7 @@ internal sealed partial class Shell {
                 need(now.Label == GameMenu.Label(Setting("upscaler_mode"),code,false) && now.Labels.Length == 7 && now.Value == shell.DlssName("quality") && now.Labels[now.At + 1] == name
                     && now.Labels.Last() == custom,"quality " + code + " (" + String.Join(" | ",now.Labels) + ")");
                 shell.RowPick("upscaler_mode",name);
-                need(modes().Value == name && shell.demoGraphics.DlssMode == "custom" && shell.demoGraphics.RenderScale == 77 && scale().Value == shell.Percent(77),"Ultra Quality, its scale under it " + code + " " + up);
+                need(modes().Value == name && shell.demoGraphics.DlssMode == "custom" && shell.demoGraphics.RenderScale == 77 && scale().Value == shell.Percent(77),"Ultra quality, its scale under it " + code + " " + up);
                 need(modes().Facts.Any(f => f[0] == name && f[1] == "1968\u00A0×\u00A01104" && f[2] != null) && shell.RowSaid("upscaler_mode").Contains("1968\u00A0×\u00A01104"),
                     "size " + code + " " + up + " (" + String.Join(" | ",modes().Facts.Select(f => f[0] + " " + f[1])) + ")");
                 shell.RowPick("upscaler_mode",custom);
