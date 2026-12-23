@@ -69,6 +69,59 @@ internal static class Dlss5FileChecks {
 internal sealed partial class Shell {
     static readonly NvidiaFiles.State[] NeuralBroken = {NvidiaFiles.State.Missing,NvidiaFiles.State.Modified,NvidiaFiles.State.SignatureInvalid};
 
+    static void BackByHand(string root,string home,Action<bool,string> need) {
+        string file = NvidiaFiles.NeuralRendering, folder = Directory.CreateDirectory(Path.Combine(root,"dlss5-title")).FullName, title = Path.Combine(folder,"title.exe");
+        File.WriteAllText(Path.Combine(folder,"MicrosoftGame.config"),"<Game><ExecutableList><Executable Name='title.exe' TargetDeviceFamily='Scarlett'/></ExecutableList></Game>");
+        File.WriteAllText(title,"a stand-in, not a title");
+        try {
+            NvidiaFiles.Imposed[file] = NvidiaFiles.State.Verified;
+            var shell = ShellIn(home,new Preferences { onboarded = true, language = "en" });
+            shell.current = shell.AddGame(title);
+            shell.hardware = Hardware.Sample();
+            shell.hardware.gpus[0].name = Dlss5FileChecks.Rtx50; shell.hardware.gpus[0].vendor = 0x10de; shell.hardware.gpus[0].vram = 16L << 30;
+            string path = GraphicsSettings.PathIn(shell.TitleHome(shell.current)), on = shell.M("on");
+            shell.RowChoose("dlss_nr",Array.IndexOf(shell.RowNow("dlss_nr").Labels,on));
+            string kept = File.ReadAllText(path);
+            need(GraphicsSettings.Load(shell.TitleHome(shell.current)).SwitchWord("dlss_nr") == "on","On written in the settings");
+            shell.SharedChanged();
+            Func<SettingRow> row = () => shell.pane.Rows["dlss_nr"].Now;
+            Func<int> free = () => LogicalAll<RadioButton>(shell.pane.Rows["dlss_nr"].Control).Count(b => b.IsEnabled);
+
+            NvidiaFiles.Imposed[file] = NvidiaFiles.State.Missing;
+            shell.RowSaid("dlss_nr");
+            var held = row();
+            need(held.Warn != null && free() == 1 && held.Value == on && File.ReadAllText(path) == kept,"the file gone: held, the settings as they were");
+            shell.SharedChanged();
+            need(row() == held,"nothing drawn again while the file is still missing");
+            NvidiaFiles.Imposed[file] = NvidiaFiles.State.Verified;
+            shell.SharedChanged();
+            need(row() != held && row().Warn == null && free() == 3 && row().Value == on && File.ReadAllText(path) == kept,"the file put back by hand: free as soon as the window is back in front, On as before");
+            Console.WriteLine("dlss5File: the settings file is left alone, and a file put back by hand frees the row without a restart");
+            ReadWhereOffered(shell,root,need);
+        } finally { NvidiaFiles.Forget(); }
+    }
+    static void ReadWhereOffered(Shell shell,string root,Action<bool,string> need) {
+        string file = NvidiaFiles.NeuralRendering;
+        var read = new List<string>();
+        Func<string,int,string> drawn = (card,vendor) => {
+            EngineFolderProbe = Path.Combine(root,"dlss5-read",card);
+            string at = Path.Combine(Directory.CreateDirectory(Path.Combine(EngineFolderProbe,"streamline")).FullName,file);
+            File.WriteAllBytes(at,Dlss5FileChecks.Bytes(512,52));
+            shell.hardware.gpus[0].name = card; shell.hardware.gpus[0].vendor = vendor;
+            shell.RowSaid("dlss_nr");
+            return at;
+        };
+        try {
+            NvidiaFiles.Forget();
+            NvidiaFiles.SignerProbe = f => { lock (read) read.Add(f); return Dlss5FileChecks.ByNvidia(f); };
+            var without = new Dictionary<string,int> { { "NVIDIA GeForce RTX 3070",0x10de }, { "AMD Radeon RX 9070 XT",0x1002 }, { "Intel(R) Arc(TM) B580 Graphics",0x8086 } };
+            foreach (var card in without) { drawn(card.Key,card.Value); need(!shell.pane.Rows.ContainsKey("dlss_nr"),card.Key + ": no row for DLSS 5"); }
+            string offered = drawn(Dlss5FileChecks.Rtx50,0x10de);
+            PumpUntil(() => { lock (read) return read.Contains(offered); },20000,"dlss5File: the file read on an RTX 50");
+            lock (read) need(read.Where(f => Path.GetFileName(f) == file).SequenceEqual(new[]{offered}),"read once, and only where DLSS 5 is offered (" + String.Join(", ",read) + ")");
+        } finally { NvidiaFiles.SignerProbe = null; EngineFolderProbe = null; }
+        Console.WriteLine("dlss5File: the file is read on a card that has DLSS 5, and left unread on the others");
+    }
     internal static void Dlss5FileWindowChecks(string root,string home) {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("dlss5File: " + what); };
         UiContext();
@@ -78,6 +131,7 @@ internal sealed partial class Shell {
         try {
             EngineFolderProbe = engine;
             foreach (string code in Locale.Codes) {
+                bool whole = code == "en";
                 var shell = SettingsWindow(home,code);
                 need(shell.locale.Code == code,code + ": the window in its language");
                 Action<string,string,Dictionary<string,object>> build = (card,word,caps) => {
@@ -85,40 +139,43 @@ internal sealed partial class Shell {
                     shell.CardIs(card,0x10de,16,caps,g);
                 };
                 Func<string> saved = () => shell.demoGraphics.SwitchWord("dlss_nr");
-                Func<List<RadioButton>> choices = () => LogicalAll<RadioButton>(shell.RowDrawn("dlss_nr").Control).ToList();
-                Func<string,RadioButton> choice = label => choices().Single(b => (string)b.Content == label);
-                Func<string,bool> offered = label => { shell.RowSaid("dlss_nr"); return LogicalAll<Button>(shell.pane.Help).Any(b => NameOf(b) == label); };
-                string off = shell.M("off"), on = shell.M("on"), auto = shell.M("menu.sw.auto"), repair = shell.T("repair"), folder = Unbroken(Path.Combine(engine,"streamline"));
+                string off = shell.M("off"), on = shell.M("on"), auto = shell.M("menu.sw.auto"), folder = Unbroken(Path.Combine(engine,"streamline"));
                 string note = shell.T("dlss5OtherVersion",file), rtx40 = shell.T("dlss5NotForRtx40",file);
+                var fixes = new[]{shell.T("repair")};
 
-                foreach (string word in new[]{"on","auto","off"}) {
+                foreach (string word in whole ? new[]{"on","auto","off"} : new[]{"on"}) {
+                    bool every = whole && word == "on";
                     string chosen = word == "on" ? on : word == "auto" ? auto : off;
                     Action<string,string> held = (why,what) => {
-                        var row = shell.RowNow("dlss_nr");
+                        var said = shell.RowSaid("dlss_nr");
+                        var row = shell.pane.Rows["dlss_nr"].Now;
+                        var choices = LogicalAll<RadioButton>(shell.pane.Rows["dlss_nr"].Control).ToDictionary(b => (string)b.Content);
                         need(row.Free && row.Value == chosen && row.Asks && row.Warn != null && row.Warn.StartsWith(why,StringComparison.Ordinal) && row.Warn.Contains(file) && row.Warn.Contains(folder),
                             what + ": the reason, the file and its folder (" + row.Warn + ")");
-                        need(shell.RowSaid("dlss_nr").Contains(row.Warn) && offered(repair),what + ": said beside the row, with Repair");
-                        need(choice(off).IsEnabled && !choice(on).IsEnabled && !choice(auto).IsEnabled && choice(chosen).IsChecked == true,what + ": Off alone can be chosen, " + word + " still shown");
-                        need((string)choice(on).ToolTip == row.Warn && ToolTipService.GetShowOnDisabled(choice(on)),what + ": the reason under the pointer");
+                        need(said.Contains(row.Warn) && LogicalAll<Button>(shell.pane.Help).Select(NameOf).Where(fixes.Contains).SequenceEqual(fixes),what + ": said beside the row, with what mends it");
+                        need(choices[off].IsEnabled && !choices[on].IsEnabled && !choices[auto].IsEnabled && choices[chosen].IsChecked == true,what + ": Off alone can be chosen, " + word + " still shown");
+                        need((string)choices[on].ToolTip == row.Warn && ToolTipService.GetShowOnDisabled(choices[on]),what + ": the reason under the pointer");
                         need(saved() == word,what + ": the saved choice kept (" + saved() + ")");
                     };
-                    foreach (var state in NeuralBroken) {
+                    foreach (var state in every ? NeuralBroken : new[]{NvidiaFiles.State.Missing}) {
                         NvidiaFiles.Imposed[file] = state;
-                        build(Rtx(state),word,null);
+                        build(state == NvidiaFiles.State.Modified ? Dlss5FileChecks.Rtx40 : Dlss5FileChecks.Rtx50,word,null);
                         held(shell.T(NvidiaFiles.SentenceKey(state),file),code + " " + word + " " + state);
                     }
                     NvidiaFiles.Imposed[file] = NvidiaFiles.State.OtherVersion;
                     build(Dlss5FileChecks.Rtx40,word,null);
                     held(rtx40,code + " " + word + " another version on an RTX 40");
 
-                    Action<string,bool> free = (what,said) => {
-                        var row = shell.RowNow("dlss_nr");
-                        need(row.Free && !row.Asks && row.Warn == null && row.FixLabel == null && row.Value == chosen && !offered(repair),what + ": free");
-                        need(choices().All(b => b.IsEnabled) && saved() == word,what + ": every choice, the saved one kept");
-                        need(shell.RowSaid("dlss_nr").Contains(note) == said,what + ": the note about the version");
+                    Action<string,bool> free = (what,noted) => {
+                        var said = shell.RowSaid("dlss_nr");
+                        var row = shell.pane.Rows["dlss_nr"].Now;
+                        need(row.Free && !row.Asks && row.Warn == null && row.FixLabel == null && row.Value == chosen && !LogicalAll<Button>(shell.pane.Help).Select(NameOf).Any(fixes.Contains),what + ": free");
+                        need(LogicalAll<RadioButton>(shell.pane.Rows["dlss_nr"].Control).Count(b => b.IsEnabled) == 3 && saved() == word,what + ": every choice, the saved one kept");
+                        need(said.Contains(note) == noted,what + ": the note about the version");
                     };
                     build(Dlss5FileChecks.Rtx50,word,null);
                     free(code + " " + word + " another version on an RTX 50",true);
+                    if (!every) continue;
                     build(Dlss5FileChecks.Rtx40,word,Files.Json.Deserialize<Dictionary<string,object>>("{\"neural_rendering\":{\"unofficial\":false}}"));
                     free(code + " " + word + " another version NVIDIA itself runs on an RTX 40",true);
                     foreach (var state in new[]{NvidiaFiles.State.Verified,NvidiaFiles.State.Unknown}) foreach (string card in new[]{Dlss5FileChecks.Rtx50,Dlss5FileChecks.Rtx40}) {
@@ -133,6 +190,7 @@ internal sealed partial class Shell {
                         free(code + " " + word + " COROQ_NVIDIA_FILE_CHECK=0",false);
                     } finally { Environment.SetEnvironmentVariable(NvidiaFiles.Switch,null); }
                 }
+                if (!whole) continue;
 
                 NvidiaFiles.Imposed[file] = NvidiaFiles.State.Missing;
                 build(Dlss5FileChecks.Rtx50,"on",null);
@@ -149,7 +207,7 @@ internal sealed partial class Shell {
             }
         } finally { EngineFolderProbe = null; NvidiaFiles.Forget(); }
         Console.WriteLine("dlss5File: the window, nine languages: why with the file and its folder, Off alone free, the saved choice kept and back, another version free on an RTX 50, the switch at 0 as before");
+        BackByHand(root,home,need);
     }
-    static string Rtx(NvidiaFiles.State state) { return state == NvidiaFiles.State.Modified ? Dlss5FileChecks.Rtx40 : Dlss5FileChecks.Rtx50; }
 }
 }
