@@ -2,12 +2,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 mod selection;
-pub use selection::{Output, output_for};
+pub use selection::{Output, Planned, output_for, output_of, planned, size_chosen, stage_sizes, supported, wide_lines};
+
+mod modes;
+pub use modes::screen_sizes;
 
 pub mod tearing;
 
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::Graphics::Dxgi::Common::{
@@ -321,22 +325,32 @@ pub fn configure(config: Config) {
     tearing::set_next(config.tearing.unwrap_or(true));
     set_aspect(config.aspect);
     OUTPUT_SIZE.store(config.size.map_or(0, pack), Ordering::Relaxed);
-    NEXT_SHAPE.store(Shape::of_config(&config).index() as u8, Ordering::Relaxed);
+    set_next(config.clone());
     *LAUNCH_CHOICES.lock().unwrap_or_else(|e| e.into_inner()) = Some(config);
 }
 
-static NEXT_SHAPE: AtomicU8 = AtomicU8::new(0);
+static NEXT_CHOICES: Mutex<Option<Config>> = Mutex::new(None);
+
+pub fn next() -> Config {
+    NEXT_CHOICES.lock().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_default()
+}
+
+pub fn set_next(config: Config) {
+    modes::read(config.monitor.as_deref());
+    *NEXT_CHOICES.lock().unwrap_or_else(|e| e.into_inner()) = Some(config);
+}
+
+pub fn at_start() -> Config {
+    config()
+}
 
 pub fn shape() -> Shape {
     Shape::of_config(&config())
 }
 
 pub fn next_shape() -> Shape {
-    Shape::ALL[usize::from(NEXT_SHAPE.load(Ordering::Relaxed)) % Shape::ALL.len()]
-}
-
-pub fn set_next_shape(shape: Shape) {
-    NEXT_SHAPE.store(shape.index() as u8, Ordering::Relaxed);
+    let next = NEXT_CHOICES.lock().unwrap_or_else(|e| e.into_inner());
+    next.as_ref().map(Shape::of_config).unwrap_or_default()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -476,17 +490,37 @@ fn parse_size(text: &str) -> Option<[u32; 2]> {
     (size[0] > 0 && size[1] > 0).then_some(size)
 }
 
-fn shape_monitor() -> Option<[u32; 2]> {
-    if let Some(size) = std::env::var("COROQ_SHAPE_MONITOR").ok().as_deref().and_then(parse_size) {
+fn given_monitor() -> Option<[u32; 2]> {
+    std::env::var("COROQ_SHAPE_MONITOR").ok().as_deref().and_then(parse_size)
+}
+
+fn monitor_of(config: &Config) -> Option<[u32; 2]> {
+    if let Some(size) = given_monitor() {
         static SAID: AtomicBool = AtomicBool::new(false);
         if !SAID.swap(true, Ordering::Relaxed) {
             tracing::info!(monitor = ?size, "display: the output's shape is chosen as for this monitor (COROQ_SHAPE_MONITOR)");
         }
         return Some(size);
     }
-    let screen = pick_screen()?;
-    let (w, h) = (screen.area.right - screen.area.left, screen.area.bottom - screen.area.top);
-    (w > 0 && h > 0).then_some([w as u32, h as u32])
+    area_of(&pick_screen(config.monitor.as_deref())?)
+}
+
+pub fn next_monitor() -> Option<[u32; 2]> {
+    static SEEN: Mutex<Option<(Instant, Option<String>, Option<[u32; 2]>)>> = Mutex::new(None);
+    let config = next();
+    let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+    match &*seen {
+        Some((at, monitor, size)) if at.elapsed() < Duration::from_secs(1) && *monitor == config.monitor => *size,
+        _ => {
+            let size = monitor_of(&config);
+            *seen = Some((Instant::now(), config.monitor, size));
+            size
+        }
+    }
+}
+
+pub fn screen_wide() -> bool {
+    next_monitor().and_then(screen_output_size).is_some()
 }
 
 pub fn screen_output() -> Output {
@@ -810,16 +844,22 @@ fn screens() -> Vec<Screen> {
 }
 
 pub fn screen_size() -> Option<[u32; 2]> {
-    let s = pick_screen()?;
-    let (w, h) = (s.area.right - s.area.left, s.area.bottom - s.area.top);
+    area_of(&chosen_screen()?)
+}
+
+fn area_of(screen: &Screen) -> Option<[u32; 2]> {
+    let (w, h) = (screen.area.right - screen.area.left, screen.area.bottom - screen.area.top);
     (w > 0 && h > 0).then_some([w as u32, h as u32])
 }
 
-fn pick_screen() -> Option<Screen> {
+fn chosen_screen() -> Option<Screen> {
+    pick_screen(config().monitor.as_deref())
+}
+
+fn pick_screen(named: Option<&str>) -> Option<Screen> {
     let mut screens = screens();
-    let named = config().monitor;
-    let found = named.as_deref().and_then(|name| screens.iter().position(|s| s.name.eq_ignore_ascii_case(name.trim())));
-    if let Some(name) = named.as_deref()
+    let found = named.and_then(|name| screens.iter().position(|s| s.name.eq_ignore_ascii_case(name.trim())));
+    if let Some(name) = named
         && found.is_none()
     {
         static UNKNOWN_MONITOR_LOGGED: AtomicBool = AtomicBool::new(false);
@@ -839,7 +879,7 @@ fn pick_screen() -> Option<Screen> {
 }
 
 pub(crate) fn home_name() -> Option<String> {
-    pick_screen().map(|s| s.name)
+    chosen_screen().map(|s| s.name)
 }
 
 fn monitor_dpi(monitor: HMONITOR) -> Option<u32> {
@@ -856,7 +896,7 @@ fn refresh_of(name: &str) -> Option<u32> {
 }
 
 pub(crate) fn home() -> Option<(RECT, u32)> {
-    let screen = pick_screen()?;
+    let screen = chosen_screen()?;
     let dpi = monitor_dpi(screen.handle).unwrap_or(96);
     static MONITOR_LOGGED: AtomicBool = AtomicBool::new(false);
     if !MONITOR_LOGGED.swap(true, Ordering::Relaxed) {

@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use coroq_game::settings::Target;
 use coroq_gpu::overlay::menu::{Bar, Button, Help, Passage, Timing, Weight};
 use coroq_gpu::presentation::{
     display::{self, tearing},
@@ -166,6 +167,10 @@ fn running(s: &State, item: Item) -> Option<Change> {
     let field = |key: &str, value: Value| Some(Change { picks: Vec::new(), fields: vec![(key.to_owned(), Some(value))] });
     let k = match item {
         Item::Setting(i) if card::latency_waiting(s, i) => return field(editor::VENDOR_LATENCY, json!(start.vendor_latency)),
+        Item::Setting(i) if matches!(s.opts[i].def.target, Target::OutputSize { .. }) => {
+            let start = display::at_start();
+            return Some(pick::size_put_back(i, s.opts[i].running, start.size, start.lines));
+        }
         Item::Setting(i) => return Some(Change { picks: vec![(i, s.opts[i].running)], fields: Vec::new() }),
         Item::Sharpening => {
             let at = sharpening::fsr_switch()?;

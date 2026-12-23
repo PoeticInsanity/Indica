@@ -65,13 +65,14 @@ internal sealed partial class Shell {
         CaptionState();
         return buttons;
     }
-    bool captionArt;
-    void CaptionTone(bool art) {
-        bool light = !dark && !art;
-        Resources["CaptionInk"] = light ? P("Muted") : P("OnArtSoft");
-        Resources["CaptionLit"] = light ? P("Ink") : P("OnArt");
-        Resources["CaptionWash"] = light ? P("Hover") : Palette.Solid(pal["OnArt"],0.12);
-        Resources["CaptionPress"] = light ? P("Track") : Palette.Solid(pal["OnArt"],0.18);
+    Palette captionPalette;
+    void CaptionTone() {
+        if (captionPalette == pal) return;
+        captionPalette = pal;
+        Resources["CaptionInk"] = P(dark ? "OnArtSoft" : "Muted");
+        Resources["CaptionLit"] = P("Ink");
+        Resources["CaptionWash"] = dark ? Palette.Solid(pal["Ink"],0.12) : P("Hover");
+        Resources["CaptionPress"] = dark ? Palette.Solid(pal["Ink"],0.18) : P("Track");
     }
     Button CaptionButton(string style,UIElement mark,string name,Action act) {
         var b = new Button { Style = S(style), Content = mark, Height = TopBarHeight, Width = CaptionWidth, ToolTip = name };

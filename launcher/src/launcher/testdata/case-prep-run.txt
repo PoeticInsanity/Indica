@@ -1,0 +1,4 @@
+precompile scope essential 10 9509
+precompile 0 10 0
+precompile 10 10 0
+precompile: summary: 64 jobs, 10 made, 54 failed (shader container missing from created-shaders.bin: 54; translation failed: 0; not made by the engine: 0; host refused the pipeline: 0; no receipt, blob not written or not stored: 0; not tried after the host device's removal: 0); made with no blob: 0 (a static sampler outside the table); 0 retried on 0 threads, 0 recovered; 8 threads, 2.5 s

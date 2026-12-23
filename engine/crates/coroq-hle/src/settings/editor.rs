@@ -4,6 +4,7 @@
 pub(super) use super::effects::SCREEN_EFFECTS;
 use super::{
     Opt, Pick,
+    apart::Place,
     graphics_live::{Flat, OBJECTS, Shared},
 };
 use coroq_game::settings::PlayerOption;
@@ -18,11 +19,14 @@ use std::{
 
 pub const FORMAT: &str = "coroq-graphics";
 
-pub fn path() -> &'static Path {
-    static FILE: OnceLock<PathBuf> = OnceLock::new();
-    FILE.get_or_init(|| {
+fn place() -> &'static Place {
+    static PLACE: OnceLock<Place> = OnceLock::new();
+    PLACE.get_or_init(|| {
         let asked = std::env::var_os("COROQ_GRAPHICS_FILE").filter(|p| !p.is_empty()).map_or_else(
             || {
+                if cfg!(test) {
+                    return std::env::temp_dir().join(format!("coroq-tests/{}/graphics.json", std::process::id()));
+                }
                 std::env::var_os("APPDATA")
                     .map(PathBuf::from)
                     .unwrap_or_else(std::env::temp_dir)
@@ -30,47 +34,23 @@ pub fn path() -> &'static Path {
             },
             PathBuf::from,
         );
-        usable_or_fallback(asked, "graphics.json", &FELL_BACK)
+        Place::of(asked, "graphics.json")
     })
 }
 
-static FELL_BACK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-pub fn fell_back() -> bool {
-    path();
-    FELL_BACK.load(std::sync::atomic::Ordering::Relaxed)
+pub fn path() -> &'static Path {
+    &place().used
 }
 
-pub(super) fn usable_or_fallback(asked: PathBuf, name: &str, fell_back: &std::sync::atomic::AtomicBool) -> PathBuf {
-    let Err(why) = usable(&asked) else { return asked };
-    let data = std::env::var_os("COROQ_DATA_DIR")
-        .filter(|d| !d.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join(coroq_base::names::folder()).join("data")))
-        .unwrap_or_else(|| std::env::temp_dir().join(coroq_base::names::folder()));
-    let instead = data.join(name);
-    tracing::warn!("settings: {} cannot be used ({why}); the choices are kept in {} instead", asked.display(), instead.display());
-    fell_back.store(true, std::sync::atomic::Ordering::Relaxed);
-    instead
+pub(super) fn asked() -> &'static Path {
+    &place().asked
 }
 
-fn usable(path: &Path) -> io::Result<()> {
-    if path.is_dir() {
-        return Err(io::Error::other("a folder has this name"));
-    }
-    if path.exists() {
-        fs::File::open(path)?;
-        fs::OpenOptions::new().append(true).open(path)?;
-    }
-    let dir = path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
-    fs::create_dir_all(dir)?;
-    let probe = dir.join(format!(".coroq-{}.probe", std::process::id()));
-    fs::OpenOptions::new().write(true).create_new(true).open(&probe)?;
-    let _ = fs::remove_file(&probe);
-    Ok(())
+pub(super) fn refused_file() -> Option<&'static Path> {
+    place().refused()
 }
 
-pub fn replace(path: &Path, text: &str) -> io::Result<()> {
+pub fn replace(path: &Path, text: impl AsRef<[u8]>) -> io::Result<()> {
     use std::io::Write;
     if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
         fs::create_dir_all(dir)?;
@@ -79,7 +59,7 @@ pub fn replace(path: &Path, text: &str) -> io::Result<()> {
     let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let temp = path.with_extension(format!("{}.{}.tmp", std::process::id(), id));
     let mut f = fs::OpenOptions::new().write(true).create_new(true).open(&temp)?;
-    let result = f.write_all(text.as_bytes()).and_then(|_| f.flush());
+    let result = f.write_all(text.as_ref()).and_then(|_| f.flush());
     drop(f);
     result
         .and_then(|_| rename_over(&temp, path))
@@ -88,22 +68,18 @@ pub fn replace(path: &Path, text: &str) -> io::Result<()> {
         })
 }
 
-const RENAME_RETRIES: u32 = 20;
-const RENAME_PAUSE: Duration = Duration::from_millis(25);
-
-fn retries_of(asked: Option<&str>) -> u32 {
-    if asked.map(str::trim) == Some("0") {
-        0
-    } else {
-        RENAME_RETRIES
-    }
-}
+pub(super) const EDIT_RETRIES: u32 = 20;
+pub(super) const START_RETRIES: u32 = 60;
+const PAUSE: Duration = Duration::from_millis(25);
 
 pub(super) fn rename_over(from: &Path, to: &Path) -> io::Result<()> {
-    static RETRIES: OnceLock<u32> = OnceLock::new();
-    let retries = *RETRIES
-        .get_or_init(|| retries_of(std::env::var("COROQ_SETTINGS_RETRY").ok().as_deref()));
-    rename_patiently(|| fs::rename(from, to), retries, std::thread::sleep)
+    patiently(EDIT_RETRIES, || fs::rename(from, to))
+}
+
+pub(super) fn patiently<T>(retries: u32, act: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    static ONCE: OnceLock<bool> = OnceLock::new();
+    let once = *ONCE.get_or_init(|| std::env::var("COROQ_SETTINGS_RETRY").is_ok_and(|v| v.trim() == "0"));
+    again(if once { 0 } else { retries }, act, std::thread::sleep)
 }
 
 fn refused(e: &io::Error) -> bool {
@@ -111,17 +87,13 @@ fn refused(e: &io::Error) -> bool {
     e.kind() == io::ErrorKind::PermissionDenied || e.raw_os_error() == Some(SHARING_VIOLATION)
 }
 
-fn rename_patiently(
-    mut rename: impl FnMut() -> io::Result<()>,
-    retries: u32,
-    mut pause: impl FnMut(Duration),
-) -> io::Result<()> {
+fn again<T>(retries: u32, mut act: impl FnMut() -> io::Result<T>, mut pause: impl FnMut(Duration)) -> io::Result<T> {
     let mut left = retries;
     loop {
-        match rename() {
+        match act() {
             Err(e) if left > 0 && refused(&e) => {
                 left -= 1;
-                pause(RENAME_PAUSE);
+                pause(PAUSE);
             }
             done => return done,
         }
@@ -146,13 +118,7 @@ pub(super) fn put(fields: &mut Map<String, Value>, def: &PlayerOption, pick: Pic
                     None,
                 ),
             };
-            let title = fields.entry("title_settings").or_insert_with(|| json!({}));
-            if title.is_null() {
-                *title = json!({});
-            }
-            let title = title
-                .as_object_mut()
-                .ok_or_else(|| io::Error::other("Invalid title_settings object"))?;
+            let title = block(fields, "title_settings")?;
             if let Some(rate) = delegated {
                 title.insert("frame_rate".into(), json!(rate));
             } else {
@@ -213,12 +179,7 @@ pub(super) fn put(fields: &mut Map<String, Value>, def: &PlayerOption, pick: Pic
             fields.insert(def.key.into(), value(choice));
         }
         key => {
-            let title = fields
-                .entry("title_settings")
-                .or_insert_with(|| json!({}))
-                .as_object_mut()
-                .ok_or_else(|| io::Error::other("Invalid title_settings object"))?;
-            title.insert(key.into(), json!(choice.unwrap_or("default")));
+            block(fields, "title_settings")?.insert(key.into(), json!(choice.unwrap_or("default")));
         }
     }
     Ok(())
@@ -282,7 +243,7 @@ pub fn edit(opts: &[Opt], change: impl FnOnce(&mut Map<String, Value>) -> io::Re
     let path = path();
     let _lock = super::write_lock::hold(path);
     let mut read = None;
-    let mut fields = match fs::read_to_string(path) {
+    let mut fields = match patiently(EDIT_RETRIES, || fs::read_to_string(path)) {
         Ok(t) => {
             let fields = serde_json::from_str::<Map<String, Value>>(t.trim_start_matches('\u{feff}'))?;
             if !fields.get("format").and_then(Value::as_str).is_some_and(|f| f == FORMAT)
@@ -305,12 +266,12 @@ pub fn edit(opts: &[Opt], change: impl FnOnce(&mut Map<String, Value>) -> io::Re
     Ok(())
 }
 
-fn display(fields: &mut Map<String, Value>) -> io::Result<&mut Map<String, Value>> {
-    fields
-        .entry("display")
-        .or_insert_with(|| json!({}))
-        .as_object_mut()
-        .ok_or_else(|| io::Error::other("Invalid display object"))
+pub(super) fn block<'a>(fields: &'a mut Map<String, Value>, name: &str) -> io::Result<&'a mut Map<String, Value>> {
+    let block = fields.entry(name).or_insert_with(|| json!({}));
+    if block.is_null() {
+        *block = json!({});
+    }
+    block.as_object_mut().ok_or_else(|| io::Error::other(format!("Invalid {name} object")))
 }
 
 pub(super) fn display_field(opts: &[Opt], key: &str, value: Value) -> io::Result<()> {
@@ -318,7 +279,7 @@ pub(super) fn display_field(opts: &[Opt], key: &str, value: Value) -> io::Result
 }
 
 pub(super) fn put_display(fields: &mut Map<String, Value>, key: &str, value: Value) -> io::Result<()> {
-    display(fields)?.insert(key.into(), value);
+    block(fields, "display")?.insert(key.into(), value);
     Ok(())
 }
 

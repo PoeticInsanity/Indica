@@ -14,7 +14,7 @@ internal sealed class SettingRow {
     internal readonly string Id;
     internal string Label, Name, Help, When, Flag, Lock, Warn, FixLabel, Mark, Other, FactsName;
     internal RowKind Kind;
-    internal string[] Labels = new string[0], Off;
+    internal string[] Labels = new string[0], Off, Beside;
     internal int At = -1, Rest = -1;
     internal int[] Lit;
     internal bool Levels, Held, Waits, Set;
@@ -47,6 +47,8 @@ internal sealed class SettingRow {
     internal SettingRow Turns(string[] labels,int at,Action<int> pick,int rest = -1) { return Hold(RowKind.Step,labels,at,pick,rest); }
     internal SettingRow Segments(string[] labels,int at,Action<int> pick,int rest = -1) { return Hold(RowKind.Segment,labels,at,pick,rest); }
     internal SettingRow Drops(string[] labels,int at,Action<int> pick,int rest = -1) { return Hold(RowKind.Drop,labels,at,pick,rest); }
+    internal static bool Lists { get { return Product.Enabled("COROQ_LAUNCHER_LISTS"); } }
+    internal SettingRow Named(string[] labels,int at,Action<int> pick,int rest = -1) { return Lists ? Drops(labels,at,pick,rest) : Turns(labels,at,pick,rest); }
     internal SettingRow Slides(string[] labels,int at,Action<int> pick,int rest = -1) { return Hold(RowKind.Slide,labels,at,pick,rest); }
     internal SettingRow Says(string value) { Kind = RowKind.Say; Other = value ?? ""; return this; }
     internal SettingRow Acts(string caption,Action act) { Kind = RowKind.Act; Other = caption; Act = act; return this; }
@@ -61,12 +63,14 @@ internal sealed class SettingRow {
     internal SettingRow Fact(string name,string value,bool now = false) { Facts.Add(new[]{name,value,now ? "now" : null}); return this; }
     internal SettingRow Fixes(string label,Action fix) { FixLabel = label; Fix = fix; return this; }
     internal SettingRow Without(string[] off) { Off = off != null && off.Any(o => !String.IsNullOrEmpty(o)) ? off : null; return this; }
+    internal SettingRow Sized(string[] beside) { Beside = beside; return this; }
     internal SettingRow Else(string other) { Other = other; return this; }
     internal SettingRow First(params string[] words) {
         var order = words.Select(w => Array.IndexOf(Labels,w)).Where(i => i >= 0).Union(Enumerable.Range(0,Labels.Length)).ToArray();
         if (Kind == RowKind.Switch || order.SequenceEqual(Enumerable.Range(0,Labels.Length))) return this;
         var pick = Pick;
         if (Off != null) Off = order.Select(i => i < Off.Length ? Off[i] : null).ToArray();
+        if (Beside != null) Beside = order.Select(i => i < Beside.Length ? Beside[i] : null).ToArray();
         Labels = order.Select(i => Labels[i]).ToArray(); At = Array.IndexOf(order,At); Rest = Array.IndexOf(order,Rest);
         Pick = i => pick(order[i]);
         return this;
@@ -74,7 +78,7 @@ internal sealed class SettingRow {
 
     internal string Face {
         get {
-            return String.Join("\n",new[]{Kind.ToString(),Label,Flag,Mark,Other,String.Join("\t",Labels),Off == null ? "" : String.Join("\t",Off),
+            return String.Join("\n",new[]{Kind.ToString(),Label,Flag,Mark,Other,String.Join("\t",Labels),Off == null ? "" : String.Join("\t",Off),Beside == null ? "" : String.Join("\t",Beside),
                 At.ToString(CultureInfo.InvariantCulture),Levels ? "l" : "",Lit == null ? "" : String.Join(",",Lit),Free ? "f" : "",Waits ? When : "",Asks ? "!" : ""});
         }
     }

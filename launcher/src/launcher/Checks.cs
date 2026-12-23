@@ -514,7 +514,7 @@ internal static class Checks {
         var eg = new GameEntry { shaders = "needed" };
         Precompile.Record(eg,enzoDone);
         need(eg.shaders == "ready" && !Shell.PrepHoldsBench(eg),"enzo_frnt's case: ready, the benchmark goes");
-        need(eg.waiting == 941 && Precompile.AlreadyPrepared(eg,941) && !Precompile.AlreadyPrepared(eg,942),"the next check of the same 941 asks nothing");
+        need(eg.waiting == 941 && Precompile.AlreadyPrepared(eg,926) && !Precompile.AlreadyPrepared(eg,927),"the next check of the same 926 asks nothing: it leaves out the 15 that wait");
         var mixedReport = new PrecompileReport();
         foreach (var line in caseLog.Split('\n')) mixedReport.Add(line.TrimEnd('\r'));
         mixedReport.Add("2026-12-08T07:45:03.600000Z  WARN coroq::precompile: precompile: not made (second try): no receipt, blob not written or not stored: the disk is full key=00000000000000000000000000000000 quad=false");
@@ -1321,7 +1321,29 @@ internal static class Checks {
         }
         Check(OutputShapes.Parse("3840x2160")[1] == 2160 && OutputShapes.Parse("x") == null);
         var f = GraphicsSettings.Defaults();
+        Check(OutputShapes.ShapeOf(f) == "screen");
+        f.SetDisplay("mode","windowed");
         Check(OutputShapes.ShapeOf(f) == "16:9");
+        foreach (string mode in new[]{null,"borderless","fullscreen","a newer mode"}) {
+            f.SetDisplay("mode",mode);
+            Check(OutputShapes.ShapeOf(f) == "screen");
+        }
+        f.SetDisplay("shape"," 21:9 "); f.SetDisplay("aspect","wide");
+        Check(OutputShapes.ShapeOf(f) == "21:9");
+        f.SetDisplay("shape","7:3");
+        Check(OutputShapes.ShapeOf(f) == "16:9");
+        f.SetDisplay("aspect","round");
+        Check(OutputShapes.ShapeOf(f) == "screen");
+        f.SetDisplay("shape","21:9"); f.SetDisplay("aspect","pillarbox");
+        OutputShapes.ShapeAgain(f);
+        Check(OutputShapes.ShapeOf(f) == "screen" && f.DisplayValue("shape") == null && f.DisplayValue("aspect") == null);
+        f.SetDisplay("shape","21:9"); f.SetDisplay("aspect","stretch");
+        OutputShapes.ShapeAgain(f);
+        Check(OutputShapes.ShapeOf(f) == "screen" && OutputShapes.Stretched(f));
+        f.SetDisplay("mode","windowed"); f.SetDisplay("shape","21:9");
+        OutputShapes.ShapeAgain(f);
+        Check(OutputShapes.ShapeOf(f) == "16:9" && f.DisplayValue("shape") == null && OutputShapes.Stretched(f));
+        f = GraphicsSettings.Defaults();
         f.SetDisplay("aspect","screen");
         Check(OutputShapes.ShapeOf(f) == "screen");
         OutputShapes.SetShape(f,"16:9");
@@ -4727,6 +4749,12 @@ internal static class Checks {
             case "warmLoopInside":
                 Shell.WarmLoopChecks(root,home);
                 break;
+            case "prepCount":
+                OutdatedNotice(root,"prepCountInside");
+                break;
+            case "prepCountInside":
+                Shell.PrepCountChecks(root,home);
+                break;
             case "prepPartialState":
                 PrepPartialState();
                 break;
@@ -4911,6 +4939,9 @@ internal static class Checks {
             case "set42Lock":
                 Set42Checks.Lock(root);
                 break;
+            case "settingsSync":
+                Shell.SettingsSyncChecks(root);
+                break;
             case "set42Window":
                 Shell.Set42WindowChecks(home);
                 break;
@@ -5031,6 +5062,9 @@ internal static class Checks {
             case "changelogTolerant":
                 ChangelogChecks.Run();
                 break;
+            case "newsPage":
+                Shell.NewsPageChecks(root);
+                break;
             case "whatsNewPackaged":
                 Shell.WhatsNewPackagedChecks(root);
                 break;
@@ -5132,6 +5166,9 @@ internal static class Checks {
                 break;
             case "pageScroll":
                 Shell.PageScrollChecks(home);
+                break;
+            case "pageCorner":
+                Shell.PageCornerChecks(home);
                 break;
             case "tour":
                 Shell.TourChecks(root,home);
@@ -5418,6 +5455,15 @@ internal static class Checks {
             case "kitPassing":
                 Shell.KitPassingChecks(home);
                 break;
+            case "kitPace":
+                Shell.KitPaceChecks(home);
+                break;
+            case "earlyCode":
+                Shell.EarlyCodeChecks(home);
+                break;
+            case "settingLists":
+                Shell.SettingListChecks(home);
+                break;
             case "kitLayers":
                 Shell.KitLayerChecks(home);
                 break;
@@ -5491,6 +5537,9 @@ internal static class Checks {
                 break;
             case "updateNotice":
                 Shell.UpdateNoticeChecks(root);
+                break;
+            case "programIcons":
+                ProgramIconsChecks.Run(root);
                 break;
             case "duringGame":
                 Shell.DuringGameChecks(root);

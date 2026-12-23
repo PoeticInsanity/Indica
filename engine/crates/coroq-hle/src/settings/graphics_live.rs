@@ -32,7 +32,7 @@ pub fn key(path: &str) -> Key<'_> {
         | "display.width" | "display.height" | "display.refresh" | "display.tearing"
         | "display.lines" | "display.wide_ui" => Key::NextStart,
         "vignette" | "depth_of_field" | "heat_haze" | "dark_edges" | "aim_vignette"
-        | "speed_vignette" => Key::Live,
+        | "speed_vignette" | "film_grain" | "lens_flares" => Key::Live,
         "sharpen_dlss" | "sharpen_fsr" | "sharpen_xess" => Key::Meta,
         "anti_lag" | "frame_generation_auto" | "dlss_rr" | "fsr_rr" | "process_priority" => Key::Live,
         "frame_rate_cap_frames" | "background_frame_cap" | "frame_rate_vrr" | "frame_pacing" => Key::Live,

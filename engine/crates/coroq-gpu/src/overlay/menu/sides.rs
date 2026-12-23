@@ -3,13 +3,13 @@
 
 use super::font::{Mark, Style};
 use super::icon::Icon;
-use super::motion::{self, Part};
+use super::motion::{self, Mark as Sliding, Part, Placed};
 use super::paint::{Paint, RADIUS_CONTROL, RADIUS_ROW, RADIUS_TINY, c, shade};
 use super::rows::{self, CONTROL, CONTROL_END, LEFT, RIGHT, TEXT};
 use super::sheet::{
     Bar, Button, ENTRIES, GAP, Hit, KEY_COLUMNS, KEY_DONE, KEY_ERASE, KEY_SPACE, Kind, LIST_END, List, Passage, Sheet, Spot, Weight,
 };
-use crate::overlay::design::{pal, tokens};
+use crate::overlay::design::{Tone, pal, tokens};
 use crate::overlay::kit::{self, Surface};
 use crate::overlay::panel::draw::Rect;
 
@@ -20,6 +20,8 @@ const NAV_WIDE: f32 = 216.;
 const NAV_TOP: f32 = 84.;
 const NAV: f32 = 44.;
 const NAV_TEXT: f32 = 72.;
+const NAV_BAR: f32 = 19.;
+const NAV_PUSH: f32 = 1.5;
 const QUIT_TOP: f32 = 732.;
 const SIDE: f32 = 1018.;
 const SIDE_WIDE: f32 = 272.;
@@ -37,47 +39,97 @@ pub(super) fn rail(p: &mut Paint, m: &Sheet) {
     let end = p.out.mark(p.font, Mark::Rail, left, top, c(pal.copper, 1.));
     let word = (end - p.origin[0]) / p.s + 9.;
     p.text(Style::Word, "COROQ", word, HEAD, NAV_X + NAV_WIDE - word, c(pal.ink, 1.));
-    for (i, tab) in m.tabs.iter().enumerate() {
-        let y = NAV_TOP + i as f32 * (NAV + GAP);
-        let r = Rect::new(NAV_X, y, NAV_WIDE, NAV);
-        let on = i == m.page;
-        nav(p, r, Icon::page(i), &tab.label, on, on && m.rail == Some(Spot::Tab));
-        if let Some(tone) = rows::timing(tab.waits) {
-            p.dot(r.right() - 14., y + NAV / 2., tone);
+    let navs = navs(m);
+    let over = m.over.filter(|_| p.motion.slides);
+    let on = |nav: &Nav| over == Some(nav.hit);
+    let pushes = shares(p, &navs, Part::Press, motion::PRESS, |nav| m.pressed && on(nav));
+    let washes = shares(p, &navs, Part::Over, motion::OVER, on);
+    let inks = shares(p, &navs, Part::Ink, motion::OVER, |nav| nav.on || on(nav));
+    let [flame, tab, foot] = marks(p, m, &navs);
+    let push = |hit: Hit| navs.iter().zip(&pushes).find(|(nav, _)| nav.hit == hit).map_or(0., |(_, &push)| push);
+    let last = if m.rail == Some(Spot::Restart) { Hit::Restart } else { Hit::Quit };
+    for (mark, hit) in [(tab, Hit::Tab(m.page)), (foot, last)] {
+        if let Some(mark) = mark {
+            let r = pushed(Rect::new(NAV_X, mark.top, NAV_WIDE, mark.bottom - mark.top), push(hit));
+            p.round(r, RADIUS_CONTROL, c(pal.nav_on, mark.share));
+            p.edge(r, RADIUS_CONTROL, c(pal.nav_edge, mark.share));
         }
-        p.hit(r, Hit::Tab(i));
     }
-    foot(p, m);
+    for ((nav, &share), &push) in navs.iter().zip(&washes).zip(&pushes).filter(|((_, share), _)| **share > 0.) {
+        p.round(pushed(nav.r, push), RADIUS_CONTROL, c(pal.hover, share));
+    }
+    for mark in [flame, foot].into_iter().flatten() {
+        let tall = mark.bottom - mark.top;
+        p.flame(NAV_X, mark.top + tall / 2., NAV_BAR * tall / NAV, mark.share);
+    }
+    for (nav, &share) in navs.iter().zip(&inks) {
+        let ink = kit::mix(pal.muted, pal.ink, share);
+        let mid = nav.r.y + NAV / 2.;
+        if let Some(icon) = nav.icon {
+            p.icon(icon, NAV_X + 14., mid, tokens::size::ICON + 2., ink);
+        }
+        p.text(Style::Nav, nav.word, NAV_TEXT, mid, nav.r.right() - NAV_TEXT - 18., ink);
+        if let Some(tone) = nav.waits {
+            p.dot(nav.r.right() - 14., mid, tone);
+        }
+        p.hit(nav.r, nav.hit);
+    }
+    question(p, m);
 }
 
-fn nav(p: &mut Paint, r: Rect, icon: Option<Icon>, word: &str, on: bool, focused: bool) {
-    let pal = pal();
-    let ink = if on || focused { c(pal.ink, 1.) } else { c(pal.muted, 1.) };
-    let mid = r.y + r.h / 2.;
-    if focused {
-        p.chosen(r, RADIUS_CONTROL, 19., 1.);
-    } else if on {
-        p.flame(r.x, mid, 19., 1.);
-    }
-    if let Some(icon) = icon {
-        p.icon(icon, r.x + 14., mid, tokens::size::ICON + 2., ink);
-    }
-    p.text(Style::Nav, word, NAV_TEXT, mid, r.right() - NAV_TEXT - 18., ink);
+struct Nav<'a> {
+    r: Rect,
+    hit: Hit,
+    icon: Option<Icon>,
+    word: &'a str,
+    waits: Option<Tone>,
+    on: bool,
 }
 
-fn foot(p: &mut Paint, m: &Sheet) {
-    let pal = pal();
-    let r = Rect::new(NAV_X, QUIT_TOP, NAV_WIDE, NAV);
-    let Some([text, yes, no]) = &m.foot.question else {
-        nav(p, r, Some(Icon::Quit), &m.foot.quit, false, m.rail == Some(Spot::Quit));
-        p.hit(r, Hit::Quit);
-        if let Some(word) = &m.foot.restart {
-            let r = Rect::new(NAV_X, QUIT_TOP - above_quit(m), NAV_WIDE, NAV);
-            nav(p, r, Some(Icon::Restart), word, false, m.rail == Some(Spot::Restart));
-            p.hit(r, Hit::Restart);
-        }
-        return;
+fn navs(m: &Sheet) -> Vec<Nav<'_>> {
+    let mut all = Vec::with_capacity(m.tabs.len() + 2);
+    let mut add = |y: f32, hit: Hit, icon: Option<Icon>, word, waits: Option<Tone>, on: bool| {
+        all.push(Nav { r: Rect::new(NAV_X, y, NAV_WIDE, NAV), hit, icon, word, waits, on });
     };
+    for (i, tab) in m.tabs.iter().enumerate() {
+        add(NAV_TOP + i as f32 * (NAV + GAP), Hit::Tab(i), Icon::page(i), tab.label.as_str(), rows::timing(tab.waits), i == m.page);
+    }
+    if m.foot.question.is_none() {
+        add(QUIT_TOP, Hit::Quit, Some(Icon::Quit), &m.foot.quit, None, m.rail == Some(Spot::Quit));
+        if let Some(word) = &m.foot.restart {
+            add(QUIT_TOP - above_quit(m), Hit::Restart, Some(Icon::Restart), word, None, m.rail == Some(Spot::Restart));
+        }
+    }
+    all
+}
+
+fn shares(p: &mut Paint, navs: &[Nav], part: fn(usize) -> Part, spans: [f32; 2], on: impl Fn(&Nav) -> bool) -> Vec<f32> {
+    navs.iter().enumerate().map(|(k, nav)| p.motion.lit(part(k), on(nav), spans)).collect()
+}
+
+fn pushed(r: Rect, share: f32) -> Rect {
+    let by = NAV_PUSH * share;
+    Rect::new(r.x + by, r.y + by, r.w - 2. * by, r.h - 2. * by)
+}
+
+fn marks(p: &mut Paint, m: &Sheet, navs: &[Nav]) -> [Option<Placed>; 3] {
+    let place = |hit: Hit| navs.iter().find(|nav| nav.hit == hit).map(|nav| [nav.r.y, nav.r.bottom()]);
+    let whole = !p.motion.known(Part::View);
+    let page = place(Hit::Tab(m.page));
+    let foot = match m.rail {
+        Some(Spot::Quit) => place(Hit::Quit),
+        Some(Spot::Restart) => place(Hit::Restart),
+        _ => None,
+    };
+    let flame = p.motion.slide(Sliding::Page, page, None, whole);
+    let tab = p.motion.slide(Sliding::Tab, page.filter(|_| m.rail == Some(Spot::Tab)), flame, whole);
+    let foot = if m.foot.question.is_none() { p.motion.slide(Sliding::Foot, foot, None, whole) } else { None };
+    [flame, tab, foot]
+}
+
+fn question(p: &mut Paint, m: &Sheet) {
+    let pal = pal();
+    let Some([text, yes, no]) = &m.foot.question else { return };
     let lines = p.wrapped(Style::Note, text, NAV_WIDE - 24.);
     let mut y = QUIT_TOP - 10. - lines.len() as f32 * 19.;
     for line in &lines {
@@ -165,7 +217,7 @@ fn keyboard(p: &mut Paint, keys: &[String], focus: usize) {
     }
 }
 
-pub(super) fn help(p: &mut Paint, m: &Sheet) {
+pub(super) fn help(p: &mut Paint, m: &Sheet) -> f32 {
     let pal = pal();
     let end = LIST_END;
     let mut y = match &m.search.keyboard {
@@ -209,6 +261,11 @@ pub(super) fn help(p: &mut Paint, m: &Sheet) {
             }
         };
     }
+    y
+}
+
+pub(super) fn sample(p: &Paint, from: f32) -> Rect {
+    p.at(Rect::new(SIDE, from, SIDE_WIDE, (LIST_END - from).max(0.)))
 }
 
 pub(super) fn hints(p: &mut Paint, m: &Sheet) {
@@ -335,14 +392,15 @@ pub(super) fn popover(p: &mut Paint, m: &Sheet, list: &List, top: f32) {
     p.out.fade = fade;
 }
 
-pub(super) fn strip(p: &mut Paint, m: &Sheet, size: [u32; 2], share: f32) {
-    let Some(row) = m.rows.iter().find(|r| r.focused) else { return };
+pub(super) fn strip(p: &mut Paint, m: &Sheet, size: [u32; 2], share: f32) -> Option<Rect> {
+    let row = m.rows.iter().find(|r| r.focused)?;
     let pal = pal();
     let (wide, tall) = ((RIGHT - LEFT) * p.s, 64. * p.s);
     let left = ((size[0] as f32 - wide) / 2.).round();
     let top = (size[1] as f32 - tall - 56. * p.s + 12. * p.s * (1. - share)).round();
     let start = p.out.verts.len();
-    kit::body(p.out, start, Rect::new(left, top, wide.round(), tall.round()), p.s, 0.88, share, &Surface::CARD);
+    let body = Rect::new(left, top, wide.round(), tall.round());
+    kit::body(p.out, start, body, p.s, 0.88, share, &Surface::CARD);
     let (origin, fade) = (p.origin, p.out.fade);
     p.origin = [left - LEFT * p.s, top];
     p.out.fade = share;
@@ -350,4 +408,5 @@ pub(super) fn strip(p: &mut Paint, m: &Sheet, size: [u32; 2], share: f32) {
     rows::control(p, row, 32., if row.enabled { 1. } else { super::paint::DIM }, false);
     p.origin = origin;
     p.out.fade = fade;
+    Some(body)
 }

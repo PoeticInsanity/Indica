@@ -49,9 +49,11 @@ pub(super) fn display(mut d: Map<String, Value>) -> coroq_gpu::presentation::dis
             Some("borderless") => config.mode = Mode::Borderless,
             Some("fullscreen") => {
                 config.mode = Mode::Borderless;
-                tracing::info!(
-                    "graphics: display.mode=fullscreen uses a borderless window and keeps the desktop mode"
-                );
+                if said("display.mode") {
+                    tracing::info!(
+                        "graphics: display.mode=fullscreen uses a borderless window and keeps the desktop mode"
+                    );
+                }
             }
             Some("windowed") => config.mode = Mode::Windowed,
             _ => skipped("display.mode", &v),
@@ -74,6 +76,7 @@ pub(super) fn display(mut d: Map<String, Value>) -> coroq_gpu::presentation::dis
     match (side("width"), side("height")) {
         (Some(w), Some(h)) => config.size = Some([w, h]),
         (None, None) => {}
+        _ if !said("display.width") && !said("display.height") => {}
         _ => tracing::warn!("graphics: display.width and display.height go together; the window's own size is used"),
     }
     if let Some(v) = d.remove("tearing") {
@@ -136,17 +139,28 @@ pub(super) fn display(mut d: Map<String, Value>) -> coroq_gpu::presentation::dis
             None => skipped("display.hdr_black", &v),
         }
     }
-    match d.remove("aspect") {
-        Some(v) => match v.as_str().and_then(Aspect::of_word) {
-            Some(aspect) => config.aspect = aspect,
-            None => skipped("display.aspect", &v),
-        },
-        None if config.mode == Mode::Borderless => config.aspect = Aspect::Screen,
-        None => {}
-    }
+    let aspect = d.remove("aspect").and_then(|v| {
+        let aspect = v.as_str().and_then(Aspect::of_word);
+        if aspect.is_none() {
+            skipped("display.aspect", &v);
+        }
+        aspect
+    });
+    config.aspect = aspect.unwrap_or(if config.mode == Mode::Borderless { Aspect::Screen } else { Aspect::Wide });
     for (key, v) in d {
         skipped(&format!("display.{key}"), &v);
     }
+    config
+}
+
+fn next_display(d: Map<String, Value>) {
+    coroq_gpu::presentation::display::set_next(display(d));
+}
+
+pub(super) fn display_quietly(d: Map<String, Value>) -> coroq_gpu::presentation::display::Config {
+    let was = SAYING.replace(Some(Vec::new()));
+    let config = display(d);
+    SAYING.set(was);
     config
 }
 
@@ -160,6 +174,9 @@ fn display_switched(mode: coroq_gpu::presentation::display::Mode) {
         let opts = guard.as_ref().map_or(&[][..], |s| &s.opts[..]);
         if let Err(e) = super::editor::display_field(opts, "mode", Value::from(mode.word())) {
             tracing::warn!("settings: {} not written: {e}", super::editor::path().display());
+        }
+        if let Some(Value::Object(d)) = read_fields().and_then(|mut fields| fields.remove("display")) {
+            next_display(d);
         }
     });
     if let Err(e) = spawned {
@@ -297,9 +314,9 @@ pub fn read_start_settings() {
 pub(super) fn read_fields() -> Option<Map<String, Value>> {
     let explicit = std::env::var_os("COROQ_GRAPHICS_FILE").filter(|p| !p.is_empty());
     let path = super::editor::path();
-    let text = match std::fs::read_to_string(path) {
+    let text = match editor::patiently(editor::EDIT_RETRIES, || std::fs::read_to_string(path)) {
         Ok(text) => text,
-        Err(e) if (explicit.is_none() || super::editor::fell_back()) && e.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(e) if (explicit.is_none() || editor::refused_file().is_some()) && e.kind() == std::io::ErrorKind::NotFound => return None,
         Err(e) => {
             tracing::warn!("graphics: {} not applied: {e}", path.display());
             return None;
@@ -333,7 +350,7 @@ pub(super) fn load(opts: &mut [Opt]) {
     let _ = BASE.set(opts.iter().map(|o| o.wanted).collect());
     let time = editor::stamp();
     let fields = read_fields();
-    editor::shared().started(Instant::now(), time, fields.as_ref().map(editor::flat));
+    editor::shared().started(Instant::now(), time.filter(|_| fields.is_some()), fields.as_ref().map(editor::flat));
     if let Some(fields) = fields {
         editor::observe(&fields);
         read_into(opts, fields, true);
@@ -559,29 +576,14 @@ fn changes(s: &mut State, fields: &Map<String, Value>, changed: &[String]) -> Ta
         }
     }
 
-    if has("display.shape") {
-        let shape = match fields.get("display") {
-            Some(Value::Object(d)) => display(d.clone()),
-            _ => display(Map::new()),
-        };
-        screen::set_next_shape(coroq_gpu::presentation::display::Shape::of_config(&shape));
+    if changed.iter().any(|key| key.starts_with("display.")) {
+        next_display(fields.get("display").and_then(Value::as_object).cloned().unwrap_or_default());
     }
     if has("display.tearing") {
-        let config = display(
-            fields
-                .get("display")
-                .and_then(Value::as_object)
-                .cloned()
-                .unwrap_or_default(),
-        );
-        screen::tearing::set_next(config.tearing.unwrap_or(true));
+        screen::tearing::set_next(screen::next().tearing.unwrap_or(true));
     }
     if has("display.wide_ui") {
-        let config = match fields.get("display") {
-            Some(Value::Object(d)) => display(d.clone()),
-            _ => display(Map::new()),
-        };
-        coroq_gpu::presentation::display::set_next_wide_ui(config.wide_ui.unwrap_or_default());
+        screen::set_next_wide_ui(screen::next().wide_ui.unwrap_or_default());
     }
     if has("display.hdr")
         || has("display.hdr_peak")
@@ -589,10 +591,7 @@ fn changes(s: &mut State, fields: &Map<String, Value>, changed: &[String]) -> Ta
         || has("display.hdr_black")
     {
         use coroq_gpu::presentation::hdr;
-        let config = match fields.get("display") {
-            Some(Value::Object(d)) => display(d.clone()),
-            _ => display(Map::new()),
-        };
+        let config = screen::next();
         hdr::set_next_mode(config.hdr.unwrap_or(hdr::DEFAULT_MODE));
         hdr::set_next_peak(config.hdr_peak.unwrap_or(0));
         hdr::set_next_paper(config.hdr_paper_white.unwrap_or(hdr::DEFAULT_PAPER));
@@ -602,11 +601,7 @@ fn changes(s: &mut State, fields: &Map<String, Value>, changed: &[String]) -> Ta
         }
     }
     if has("display.mode") || has("display.aspect") {
-        let d = match fields.get("display") {
-            Some(Value::Object(d)) => d.clone(),
-            _ => Map::new(),
-        };
-        let config = display(d);
+        let config = screen::next();
         if has("display.aspect") && config.aspect != screen::aspect() {
             screen::set_aspect(config.aspect);
         }
@@ -714,8 +709,12 @@ fn audio_choices(mut a: Map<String, Value>) -> Audio {
         }),
     };
     let device_name = match a.remove("device_name") {
+        None | Some(Value::Null) => None,
         Some(Value::String(s)) => Some(s),
-        _ => None,
+        Some(v) => {
+            skipped("audio.device_name", &v);
+            None
+        }
     };
     let volume = match a.remove("volume") {
         None | Some(Value::Null) => None,
@@ -757,7 +756,7 @@ fn said(key: &str) -> bool {
 }
 
 fn skipped(key: &str, value: &Value) {
-    if said(key) {
+    if !value.is_null() && said(key) {
         tracing::warn!("graphics: {key}={value} not applied");
     }
 }
@@ -1326,7 +1325,17 @@ fn apply(opts: &mut [Opt], mut fields: Map<String, Value>, launch: bool) {
     super::switches::take(&mut fields, skipped);
     for (key, v) in fields {
         match (key.as_str(), v) {
-            ("format" | "version" | "updated_at" | "updated_by" | "language" | "console_request" | "recommended" | "preset", _) => {}
+            ("format" | "version" | "updated_at" | "updated_by" | "recommended" | "preset", _) => {}
+            ("language", v) => {
+                if !v.is_null() && lang::Choice::of_file(v.as_str()).is_none() {
+                    skipped("language", &v);
+                }
+            }
+            ("console_request", v) => {
+                if !v.is_null() && v.as_str().is_none_or(|word| !editor::CONSOLES.contains(&Some(word))) {
+                    skipped("console_request", &v);
+                }
+            }
             ("display", _) => {}
             ("audio", Value::Object(a)) => {
                 if launch {

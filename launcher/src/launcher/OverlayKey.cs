@@ -133,20 +133,6 @@ internal static class OverlayKey {
         }
         return String.Join("\n",lines) + "\n";
     }
-    internal static bool ImportFallback(string home,string data) {
-        if (String.IsNullOrEmpty(data)) return false;
-        string from = Path.Combine(data,FileName), to = PathIn(home), text;
-        try {
-            if (!File.Exists(from) || String.Equals(Path.GetFullPath(from),Path.GetFullPath(to),StringComparison.OrdinalIgnoreCase)) return false;
-            if (File.Exists(to) && File.GetLastWriteTimeUtc(from) <= File.GetLastWriteTimeUtc(to)) return false;
-            text = File.ReadAllText(from,Encoding.UTF8);
-            using (SettingsWriteLock.Hold(FileName)) Files.WriteAtomic(to,text);
-        } catch (Exception e) {
-            if (e is IOException || e is UnauthorizedAccessException || e is ArgumentException || e is NotSupportedException || e is System.Security.SecurityException) return false;
-            throw;
-        }
-        return true;
-    }
     internal static void Save(string home,int vk) {
         if (!Allowed(vk)) throw new Problem("overlayKeyRefusedCurrent");
         Change(home,before => MergeField(before,"key","\"" + Name(vk) + "\""));

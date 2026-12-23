@@ -58,9 +58,17 @@ pub(super) fn body(out: &mut DrawList, start: usize, r: Rect, s: f32, opacity: f
 }
 
 pub(super) fn pane(out: &mut DrawList, start: usize, r: Rect, radius: f32, s: f32, opacity: f32) {
+    under(out, start, |back| back.pane(r, radius * s, s, veil_over(glass::pane().tint.alpha, opacity)));
+}
+
+pub(super) fn inlay(out: &mut DrawList, start: usize, r: Rect, radius: f32, s: f32, opacity: f32) {
+    under(out, start, |back| back.inlay(r, radius * s, s, veil_over(glass::pane().tint.alpha, opacity)));
+}
+
+fn under(out: &mut DrawList, start: usize, draw: impl FnOnce(&mut DrawList)) {
     let mut back = DrawList::new();
     back.fade = out.fade;
-    back.pane(r, radius * s, s, veil_over(glass::pane().tint.alpha, opacity));
+    draw(&mut back);
     out.panes.extend(back.panes.iter().copied());
     out.verts.splice(start..start, back.verts);
 }

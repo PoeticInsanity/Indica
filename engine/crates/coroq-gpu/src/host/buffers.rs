@@ -253,6 +253,11 @@ impl Host {
     }
 
     #[track_caller]
+    pub(crate) fn shared_zeros(&self, pool: Pool, size: u64, named: &'static str) -> Option<(ID3D12Resource, u64)> {
+        self.shared_buffer(pool, size).map(|(buffer, data)| zeroed(buffer, data, size, named))
+    }
+
+    #[track_caller]
     pub(crate) fn uav_buffer(&self, pool: Pool, size: u64) -> Option<ID3D12Resource> {
         self.uav_buffer_by(pool, size, crate::memory::heaps::CopyProducer::Uploaded)
     }
@@ -584,6 +589,13 @@ impl Host {
     }
 }
 
+fn zeroed(buffer: ID3D12Resource, data: *mut u8, size: u64, named: &'static str) -> (ID3D12Resource, u64) {
+    unsafe { std::ptr::write_bytes(data, 0, size as usize) };
+    super::name(&buffer, || named.into());
+    let gpu = unsafe { buffer.GetGPUVirtualAddress() };
+    (buffer, gpu)
+}
+
 pub(crate) fn upload_heap(device: &ID3D12Device) -> D3D12_HEAP_PROPERTIES {
     let kind = if super::gpu_upload::on(device) {
         D3D12_HEAP_TYPE_GPU_UPLOAD
@@ -621,4 +633,51 @@ pub(crate) fn fill_line() {
         (now - from).as_secs_f64(),
         super::scratch::copy_sources(),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_buffer_of_zeros_is_one_whatever_its_memory_held() {
+        const SIZE: u64 = 64 << 10;
+        let _one = software_device_alone();
+        let heap = D3D12_HEAP_PROPERTIES {
+            Type: D3D12_HEAP_TYPE_CUSTOM,
+            CPUPageProperty: D3D12_CPU_PAGE_PROPERTY_WRITE_BACK,
+            MemoryPoolPreference: D3D12_MEMORY_POOL_L0,
+            ..Default::default()
+        };
+        let desc = D3D12_RESOURCE_DESC {
+            Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
+            Width: SIZE,
+            Height: 1,
+            DepthOrArraySize: 1,
+            MipLevels: 1,
+            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+            Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
+            ..Default::default()
+        };
+        let mut data = std::ptr::null_mut();
+        let buffer = unsafe {
+            let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("DXGI");
+            let warp: IDXGIAdapter1 = factory.EnumWarpAdapter().expect("WARP");
+            let mut device: Option<ID3D12Device> = None;
+            D3D12CreateDevice(&warp, D3D_FEATURE_LEVEL_12_0, &mut device).expect("WARP device");
+            let mut buffer: Option<ID3D12Resource> = None;
+            device
+                .unwrap()
+                .CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_COMMON, None, &mut buffer)
+                .expect("a buffer");
+            let buffer = buffer.unwrap();
+            buffer.Map(0, None, Some(&mut data)).expect("mapped");
+            std::ptr::write_bytes(data.cast::<u8>(), 0xA5, SIZE as usize);
+            buffer
+        };
+        let (_buffer, gpu) = zeroed(buffer, data.cast(), SIZE, "zeros");
+        assert_ne!(gpu, 0);
+        let bytes = unsafe { std::slice::from_raw_parts(data.cast::<u8>(), SIZE as usize) };
+        assert!(bytes.iter().all(|&b| b == 0));
+    }
 }

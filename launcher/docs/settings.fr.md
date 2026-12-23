@@ -140,7 +140,7 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | `display.width` | Résolution | 320 – 16384 ou `null` | absent | Prochain lancement |
 | `display.height` | Résolution | 320 – 16384 ou `null` | absent | Prochain lancement |
 | `display.refresh` | Résolution | 1 – 1000 ou `null` | absent | Prochain lancement |
-| `display.shape` | Format d’image | `16:9`, `screen`, `21:9`, `32:9` | `16:9` | Prochain lancement |
+| `display.shape` | Format d’image | `16:9`, `screen`, `21:9`, `32:9` | `screen` | Prochain lancement |
 | `display.aspect` | Ajustement de l’image | `wide`, `pillarbox`, `stretch`, `screen` | `screen` | En direct |
 | `display.wide_ui` | Interface ultra-large | `edges`, `centered` ou `null` | absent | Prochain lancement |
 | `display.tearing` | Autoriser le déchirement | `true`, `false` | `true` | Prochain lancement |

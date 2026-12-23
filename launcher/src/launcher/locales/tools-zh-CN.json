@@ -12,6 +12,8 @@
   "pastStopped": "已中止（{0}）",
   "components": "组件",
   "componentsVerified": "完整",
+  "componentsLine": "DLSS {0} 及其他 {1} 项，完整",
+  "componentsList": "列表",
   "componentsChanged": "安装后已更改",
   "componentsMissing": "缺失",
   "componentsBroken": "缺失或已更改的文件",

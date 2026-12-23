@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 pub(crate) mod addons;
+mod apart;
 pub(crate) mod bindings;
 mod applied;
 mod capabilities;
@@ -80,7 +81,7 @@ fn advice_text(lang: lang::Lang, key: &str) -> String {
 }
 
 pub fn graphics_folder() -> PathBuf {
-    editor::path().parent().map(Path::to_path_buf).unwrap_or_default()
+    editor::asked().parent().map(Path::to_path_buf).unwrap_or_default()
 }
 
 type Pick = Option<usize>;
@@ -257,6 +258,27 @@ fn state() -> std::sync::MutexGuard<'static, Option<State>> {
     STATE.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+pub(crate) fn keep_choices_for_next_start() {
+    use std::sync::TryLockError;
+    use std::time::{Duration, Instant};
+    const MOST: Duration = Duration::from_millis(500);
+    let until = Instant::now() + MOST;
+    let mut guard = loop {
+        match STATE.try_lock() {
+            Ok(guard) => break guard,
+            Err(TryLockError::Poisoned(e)) => break e.into_inner(),
+            Err(TryLockError::WouldBlock) if Instant::now() < until => std::thread::sleep(Duration::from_millis(5)),
+            Err(TryLockError::WouldBlock) => {
+                tracing::warn!("settings menu: busy for {} ms as the game ends: a choice held in it may be lost", MOST.as_millis());
+                return;
+            }
+        }
+    };
+    if let Some(s) = guard.as_mut() {
+        menu::keep_for_next_start(s);
+    }
+}
+
 fn parse(s: &PlayerOption, value: &str) -> Option<Pick> {
     parse_with(s, value, frame_rate_20_offered())
 }
@@ -347,6 +369,11 @@ fn env(s: &PlayerOption) -> Option<(String, f64)> {
     }
 }
 
+fn unchosen_scale() -> f64 {
+    let older = std::env::var("COROQ_UPSCALER_DEFAULT").is_ok_and(|v| v.trim() == "0");
+    if older { 0.5 } else { coroq_gpu::presentation::upscale::dlss::DEFAULT_SCALE }
+}
+
 fn ours(target: Target, value: Option<f64>) {
     use coroq_gpu::presentation::reflex::{self, Mode};
     match target {
@@ -359,7 +386,7 @@ fn ours(target: Target, value: Option<f64>) {
             coroq_gpu::presentation::framegen::dlssfg::ask(value.unwrap_or(0.0) as u32);
         }
         Target::Upscaler => coroq_gpu::presentation::upscale::dlss::ask_upscaler(value.map(|v| v as u32)),
-        Target::UpscalerScale => coroq_gpu::presentation::upscale::dlss::ask_scale(value.unwrap_or(0.5)),
+        Target::UpscalerScale => coroq_gpu::presentation::upscale::dlss::ask_scale(value.unwrap_or_else(unchosen_scale)),
         Target::RenderScale => coroq_gpu::presentation::upscale::dlss::ask_custom(value.unwrap_or(0.75)),
         Target::Sharpening => coroq_gpu::presentation::upscale::sharpen::ask(value.unwrap_or(0.0)),
         Target::FrameGenerator if value == Some(3.0) => coroq_gpu::presentation::framegen::xefg::choose(true),
@@ -371,6 +398,25 @@ fn ours(target: Target, value: Option<f64>) {
         Target::CrowdDensity => crate::population::set(crate::population::Group::Crowd, value),
         Target::TrafficDensity => crate::population::set(crate::population::Group::Traffic, value),
         Target::DrawDistance | Target::Field { .. } | Target::OutputSize { .. } => {}
+    }
+}
+
+fn first(def: &'static PlayerOption) -> Opt {
+    Opt {
+        def,
+        wanted: if def.key == "frame_rate" { parse(def, "unlocked").flatten() } else { None },
+        running: None,
+        queued: None,
+        title: None,
+        env: env(def),
+    }
+}
+
+fn put_in_force(opts: &mut [Opt]) {
+    for o in opts {
+        o.running = o.wanted;
+        o.apply_clock_cap();
+        ours(o.def.target, o.written());
     }
 }
 
@@ -440,14 +486,7 @@ pub fn load(path: PathBuf) {
     let file = file::File::parse(&text);
     let mut opts: Vec<Opt> = PLAYER_OPTIONS
         .iter()
-        .map(|def| Opt {
-            def,
-            wanted: if def.key == "frame_rate" { parse(def, "unlocked").flatten() } else { None },
-            running: None,
-            queued: None,
-            title: None,
-            env: env(def),
-        })
+        .map(first)
         .collect();
     for line in file.strays() {
         tracing::warn!(
@@ -478,11 +517,7 @@ pub fn load(path: PathBuf) {
         }
     }
     graphics::load(&mut opts);
-    for o in &mut opts {
-        o.running = o.wanted;
-        o.apply_clock_cap();
-        ours(o.def.target, o.written());
-    }
+    put_in_force(&mut opts);
     coroq_gpu::presentation::framegen::swap_maker::decide();
     let set: Vec<String> = opts
         .iter()
@@ -1046,15 +1081,9 @@ fn fit_under_own(series_s: bool, screen: [u32; 2]) -> Option<[u32; 2]> {
     (u64::from(w) * u64::from(h) < u64::from(own[0]) * u64::from(own[1])).then_some([w, h])
 }
 
-fn screen_given() -> bool {
-    if coroq_gpu::presentation::display::chosen_size().is_some() {
-        return true;
-    }
-    !PLAYER_OPTIONS
-        .iter()
-        .filter(|s| matches!(s.target, Target::OutputSize { .. }))
-        .flat_map(|s| s.choices)
-        .any(|c| output_held(c.value))
+pub(crate) fn output_unchosen(series_s: bool, screen: Option<[u32; 2]>) -> [u32; 2] {
+    let fit = screen.filter(|_| output_fit_on()).and_then(|screen| fit_under_own(series_s, screen));
+    fit.unwrap_or_else(|| coroq_game::output::console_output(series_s))
 }
 
 fn pool_held(o: &Opt, v: f64) -> f64 {

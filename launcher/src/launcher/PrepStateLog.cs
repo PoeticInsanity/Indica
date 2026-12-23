@@ -15,6 +15,10 @@ internal static class PrepStateLog {
         return "Preparation of " + title + " " + who + " (" + (full ? "Complete" : "Essential") + ", the level chosen " + chosen + "): " + outcome
             + (run != null && run.Total > 0 ? ", " + run.Done + " of " + run.Total + " made in this run" : "") + "; the game " + Game(g);
     }
+    internal static string Counted(string title,bool full,int left,ScopeCount scoped) {
+        return "Shaders of " + title + " counted (" + (full ? "Complete" : "Essential") + "): " + left + " to make"
+            + (scoped == null ? "" : (scoped.Waiting.HasValue ? ", " + scoped.Waiting.Value + " waiting for the game to give them" : "") + ", " + scoped.Total + " in all");
+    }
     internal static string Play(string title,string decision,string chosen,GameEntry g) {
         return "Play: " + title + ": " + decision + " (the level chosen " + chosen + "); the game " + Game(g);
     }

@@ -38,7 +38,7 @@ internal sealed partial class Shell {
         { "game-bench-start","perf-start" }, { "game-bench-prep-gate","perf-gate" }, { "game-bench-live","perf-running" }, { "game-bench-waiting","perf-waiting" },
         { "game-compare","perf-compare" }, { "game-compare-settings","perf-ask" }, { "game-compare-settings-results","perf-settings" }, { "game-compare-blind","perf-blind" }, { "game-compare-blind-reveal","perf-blind-chosen" },
         { "game-sessions","perf-sessions" }, { "game-saves","details-saves" }, { "game-saves-restore","details-saves-restore" }, { "game-mods","mods-empty" }, { "game-mods-list","mods" },
-        { "settings","settings-general" }, { "updates","news" }, { "updates-available","news-waiting" }, { "updates-downloading","settings-updates-downloading" }, { "help-report","report-problem" } };
+        { "settings","settings-general" }, { "updates","news" }, { "updates-available","news-waiting" }, { "updates-downloading","news-downloading" }, { "help-report","report-problem" } };
     static string ShotNamed(string asked) { string own; return DesignNames.TryGetValue(asked,out own) ? own : asked; }
 
     void NoteFaults(string shot,string folder) {

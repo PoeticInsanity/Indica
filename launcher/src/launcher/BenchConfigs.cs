@@ -100,8 +100,8 @@ internal static class BenchStandard {
     internal static string WriteGraphics(string playerFile,string folder,string mode,Gpu gpu,bool fsr) {
         Directory.CreateDirectory(folder);
         var g = GraphicsSettings.LoadFile(playerFile);
+        g.NeedWritable(playerFile);
         if (!g.Exists) g = GraphicsSettings.Defaults();
-        if (g.ReadOnly) throw new Problem("graphicsNewer");
         ApplyTo(g,mode,gpu,fsr);
         g.Save(folder,"launcher");
         string notices = Path.Combine(Path.GetDirectoryName(playerFile),"notices-shown.json");
@@ -225,8 +225,8 @@ internal static class BenchConfigs {
     internal static string WriteGraphics(string playerFile,string folder,Action<GraphicsSettings> change) {
         Directory.CreateDirectory(folder);
         var g = GraphicsSettings.LoadFile(playerFile);
+        g.NeedWritable(playerFile);
         if (!g.Exists) g = GraphicsSettings.Defaults();
-        if (g.ReadOnly) throw new Problem("graphicsNewer");
         if (change != null) change(g);
         if ((g.FrameGeneration ?? "off") != "off" && (g.Reflex ?? "off") == "off") g.Reflex = "on";
         g.Save(folder,"launcher");

@@ -88,15 +88,14 @@ internal sealed partial class Shell {
         if (searching && games.Count == 0) { libraryGrid.Child = NoMatches(); return; }
         var grid = new TileGrid { MinTile = 170, Gap = 18 };
         KeyboardNavigation.SetDirectionalNavigation(grid,KeyboardNavigationMode.Contained);
-        int i = 0;
         foreach (var g in games) grid.Children.Add(Tile(g));
         if (!searching) grid.Children.Add(AddTile());
-        if (animate) foreach (FrameworkElement tile in grid.Children) Motion.Enter(tile,8,30 * Math.Min(12,i++),240);
+        for (int i = 0; animate && Motion.Ms("tile") > 0 && i < grid.Children.Count; i++) Motion.Enter((FrameworkElement)grid.Children[i],8,Motion.Ms("tileStep") * Math.Min(12,i),Motion.Ms("tile"));
         libraryGrid.Child = grid;
     }
 
     double FeatureHeight(bool alone) {
-        return Math.Round(Math.Max(236,Math.Min(ColumnWidth * (alone ? 0.414 : 0.338),view.Height * (alone ? 0.56 : 0.46))));
+        return Math.Round(Math.Max(236,Math.Min(ColumnWidth * (alone ? 0.414 : 0.338),PageHeight * (alone ? 0.5 : 0.39))));
     }
     FrameworkElement Feature(GameEntry g,bool alone) {
         var host = new Grid { Height = FeatureHeight(alone) };
@@ -116,8 +115,9 @@ internal sealed partial class Shell {
         var open = new Button { Style = S("Plain"), FocusVisualStyle = S("RingHero"), Content = Theme.ClipRound(scene,"hero"), HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
         AutomationProperties.SetName(open,T("openGame",g.Title));
         open.Click += delegate { Guard(delegate { Go("details",g); }); };
-        open.MouseEnter += delegate { Motion.To(zoom,ScaleTransform.ScaleXProperty,1.02,700); Motion.To(zoom,ScaleTransform.ScaleYProperty,1.02,700); };
-        open.MouseLeave += delegate { Motion.To(zoom,ScaleTransform.ScaleXProperty,1,500); Motion.To(zoom,ScaleTransform.ScaleYProperty,1,500); };
+        Action<double,string> lean = (to,ms) => { foreach (var axis in new[]{ ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty }) Motion.To(zoom,axis,to,Motion.Ms(ms)); };
+        open.MouseEnter += delegate { lean(1.02,"zoomIn"); };
+        open.MouseLeave += delegate { lean(1,"zoomOut"); };
         host.Children.Add(open);
         host.Children.Add(new Border { CornerRadius = Theme.Round("hero"), BorderBrush = P("GlassEdge"), BorderThickness = new Thickness(1), IsHitTestVisible = false });
         var line = Words("",14,20,P("OnArtSoft"),400,true); line.IsHitTestVisible = false;
@@ -158,8 +158,8 @@ internal sealed partial class Shell {
         var button = new Button { Style = S("Plain"), FocusVisualStyle = S("RingCard"), Content = stack, HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Top };
         AutomationProperties.SetName(button,name);
         var rim = edge;
-        button.MouseEnter += delegate { rim.BorderBrush = P("AccentLine"); Motion.To(lift,TranslateTransform.YProperty,-3,160); };
-        button.MouseLeave += delegate { rim.BorderBrush = P("GlassEdge"); Motion.To(lift,TranslateTransform.YProperty,0,220); };
+        button.MouseEnter += delegate { rim.BorderBrush = P("AccentLine"); Motion.To(lift,TranslateTransform.YProperty,-3,Motion.Ms("liftIn")); };
+        button.MouseLeave += delegate { rim.BorderBrush = P("GlassEdge"); Motion.To(lift,TranslateTransform.YProperty,0,Motion.Ms("liftOut")); };
         button.Click += delegate { Guard(act); };
         return button;
     }
@@ -244,7 +244,7 @@ internal sealed partial class Shell {
         foreach (var slot in coverHosts.Concat(railCovers).Where(c => Files.Names.Equals(c.Item1,path)).ToList()) {
             var content = CoverContent(entry,slot.Item3,art[path]);
             slot.Item2.Child = content;
-            Motion.Enter(content,0,0,320);
+            Motion.Enter(content,0,0,Motion.Ms("cover"));
         }
     }
     FrameworkElement CoverContent(GameEntry g,string kind,Art a) {

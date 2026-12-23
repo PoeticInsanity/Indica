@@ -41,7 +41,7 @@ internal static partial class OutputShapes {
         var full = ShapeOutput(shape,mw,mh);
         int? lines = LinesOf(g), width = g.DisplayNumber("width"), height = g.DisplayNumber("height"), unchosen = UnchosenLines(mh);
         bool pair = width.HasValue && height.HasValue;
-        bool native = !pair && !lines.HasValue && g.DisplayValue("shape") != null && full != null
+        bool native = !pair && !lines.HasValue && GraphicsSettings.Known(g.DisplayValue("shape"),Shapes) != null && full != null
             && mw > 0 && mh > 0 && SameShape(full[0],full[1],mw,mh) && !(unchosen.HasValue && mh > unchosen.Value);
         int w = pair ? width.Value : mw, h = pair ? height.Value : mh;
         if (enabled && (pair || native) && Supported(w,h)) {
@@ -56,6 +56,16 @@ internal static partial class OutputShapes {
     internal static void SetSize(GraphicsSettings g,int[] size) {
         g.SetDisplay("width",size == null ? null : (object)size[0]);
         g.SetDisplay("height",size == null ? null : (object)size[1]);
+    }
+
+    internal static bool Chosen(GraphicsSettings g) {
+        return g.Resolution != null || LinesOf(g).HasValue || g.DisplayNumber("width").HasValue && g.DisplayNumber("height").HasValue;
+    }
+
+    internal static void ChooseNone(GraphicsSettings g) {
+        g.Resolution = null;
+        SetSize(g,null);
+        g.SetDisplay("lines",null);
     }
 
     internal static void ChooseDisplay(GraphicsSettings g,int[] size,bool native) {

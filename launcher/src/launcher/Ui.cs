@@ -114,11 +114,17 @@ internal static class Motion {
         }
     }
     static IEasingFunction Ease { get { return new CubicEase { EasingMode = EasingMode.EaseOut }; } }
+    internal static int Ms(string name) { return (int)Tokens.Number("motion." + name); }
+    internal static TimeSpan From(double delay = 0) { return TimeSpan.FromMilliseconds(delay - Tokens.Number("motion.ahead")); }
     [ThreadStatic] static List<Action> soon;
     internal static void Soon(Action act) {
         if (soon != null) { soon.Add(act); return; }
         soon = new List<Action>{ act };
-        Dispatcher.CurrentDispatcher.BeginInvoke(new Action(delegate { var all = soon; soon = null; foreach (var one in all) one(); }),DispatcherPriority.Loaded);
+        bool ahead = Ms("ahead") > 0;
+        Dispatcher.CurrentDispatcher.BeginInvoke(new Action(delegate {
+            if (ahead) new UIElement().UpdateLayout();
+            var all = soon; soon = null; foreach (var one in all) one();
+        }),ahead ? DispatcherPriority.DataBind : DispatcherPriority.Loaded);
     }
     internal static void After(double ms,Action act) {
         var wait = new DispatcherTimer(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(ms) };
@@ -130,7 +136,7 @@ internal static class Motion {
         double full = (double)e.GetAnimationBaseValue(UIElement.OpacityProperty);
         e.BeginAnimation(UIElement.OpacityProperty,new DoubleAnimation(0,TimeSpan.Zero));
         double wait = now ? 0 : Tokens.Number("motion.wait");
-        var show = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
+        var show = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop, BeginTime = From() };
         show.KeyFrames.Add(new DiscreteDoubleKeyFrame(0,KeyTime.FromTimeSpan(TimeSpan.Zero)));
         show.KeyFrames.Add(new DiscreteDoubleKeyFrame(0,KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(wait))));
         show.KeyFrames.Add(new EasingDoubleKeyFrame(full,KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(wait + Tokens.Number("motion.arrive"))),Ease));
@@ -156,13 +162,13 @@ internal static class Motion {
         all.Children.Add(drift);
         e.RenderTransform = all;
         Soon(delegate {
-            e.BeginAnimation(UIElement.OpacityProperty,new DoubleAnimation(0,TimeSpan.FromMilliseconds(Tokens.Number("motion.leave"))));
+            e.BeginAnimation(UIElement.OpacityProperty,new DoubleAnimation(0,TimeSpan.FromMilliseconds(Tokens.Number("motion.leave"))) { BeginTime = From() });
             Spring.Move(drift,TranslateTransform.XProperty,0,to.X); Spring.Move(drift,TranslateTransform.YProperty,0,to.Y);
         });
     }
     internal static void To(IAnimatable target,DependencyProperty property,double to,int ms,int delay = 0) {
         if (Calm) { target.BeginAnimation(property,null); ((DependencyObject)target).SetValue(property,to); return; }
-        var a = new DoubleAnimation(to,TimeSpan.FromMilliseconds(ms)) { EasingFunction = Ease, BeginTime = TimeSpan.FromMilliseconds(delay) };
+        var a = new DoubleAnimation(to,TimeSpan.FromMilliseconds(ms)) { EasingFunction = Ease, BeginTime = From(delay) };
         target.BeginAnimation(property,a);
     }
     internal static void Come(FrameworkElement e,double from,int ms,double spring = 0,double scale = 1) {
@@ -173,20 +179,20 @@ internal static class Motion {
         var all = new TransformGroup();
         if (scale != 1) {
             var grow = new ScaleTransform(scale,scale); all.Children.Add(grow);
-            var full = new DoubleAnimation(scale,1,time) { EasingFunction = ease };
+            var full = new DoubleAnimation(scale,1,time) { EasingFunction = ease, BeginTime = From() };
             grow.BeginAnimation(ScaleTransform.ScaleXProperty,full); grow.BeginAnimation(ScaleTransform.ScaleYProperty,full);
         }
         all.Children.Add(shift);
         e.RenderTransformOrigin = new Point(0.5,0.5); e.RenderTransform = all; e.Opacity = 0;
-        e.BeginAnimation(UIElement.OpacityProperty,new DoubleAnimation(0,1,TimeSpan.FromMilliseconds(Math.Min(ms,260))) { EasingFunction = Ease });
-        shift.BeginAnimation(TranslateTransform.YProperty,new DoubleAnimation(from,0,time) { EasingFunction = ease });
+        e.BeginAnimation(UIElement.OpacityProperty,new DoubleAnimation(0,1,TimeSpan.FromMilliseconds(Math.Min(ms,260))) { EasingFunction = Ease, BeginTime = From() });
+        shift.BeginAnimation(TranslateTransform.YProperty,new DoubleAnimation(from,0,time) { EasingFunction = ease, BeginTime = From() });
     }
     internal static void Enter(FrameworkElement e,double rise,int delay = 0,int ms = 260) {
         if (Calm) return;
         var shift = new TranslateTransform(0,rise);
         e.RenderTransform = shift; e.Opacity = 0;
-        var fade = new DoubleAnimation(0,1,TimeSpan.FromMilliseconds(ms)) { EasingFunction = Ease, BeginTime = TimeSpan.FromMilliseconds(delay) };
-        var move = new DoubleAnimation(rise,0,TimeSpan.FromMilliseconds(ms + 60)) { EasingFunction = Ease, BeginTime = TimeSpan.FromMilliseconds(delay) };
+        var fade = new DoubleAnimation(0,1,TimeSpan.FromMilliseconds(ms)) { EasingFunction = Ease, BeginTime = From(delay) };
+        var move = new DoubleAnimation(rise,0,TimeSpan.FromMilliseconds(ms + 60)) { EasingFunction = Ease, BeginTime = From(delay) };
         e.BeginAnimation(UIElement.OpacityProperty,fade);
         shift.BeginAnimation(TranslateTransform.YProperty,move);
     }

@@ -177,7 +177,7 @@ internal sealed partial class Shell {
 
             took = -1;
             var drops = shell.Dropdown("Mode",labels,0,i => { took = i; },232,true,off); lay(drops,232);
-            need(!((ComboBoxItem)drops.Items[2]).IsEnabled && ((ComboBoxItem)drops.Items[2]).ToolTip != null,"a dropdown says why a value is closed");
+            need(!((ComboBoxItem)drops.Items[2]).IsEnabled && Kit.GetReason((ComboBoxItem)drops.Items[2]) == off[2],"a dropdown says why a value is closed");
             drops.SelectedIndex = 3; need(took == 3,"a dropdown gives the value taken"); drop();
 
             var segments = (FrameworkElement)shell.Segmented("Mode",new[]{"A choice whose name is far too long for a narrow row","On"},0,delegate {}); lay(segments,200);

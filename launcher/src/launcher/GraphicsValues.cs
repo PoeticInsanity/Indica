@@ -51,6 +51,7 @@ internal sealed partial class GraphicsSettings {
             case "ray_tracing_mode": return RayTracingMode;
             case "console_request": return ConsoleRequest;
             case "language": return Language;
+            case "display.shape": return OutputShapes.ShapeOf(this);
             default: return InForce(key);
         }
     }
@@ -67,7 +68,7 @@ internal sealed partial class GraphicsSettings {
             else SetAudio(key.Substring(dot + 1),value);
             return;
         }
-        object v = value ?? Absent(key);
+        object v = value ?? AtRest(key);
         switch (key) {
             case "frame_rate_cap": Cap = Convert.ToInt32(v,CultureInfo.InvariantCulture); rateChosen = true; break;
             case "upscaler": Upscaler = (string)v; break;
@@ -81,6 +82,7 @@ internal sealed partial class GraphicsSettings {
             default: SetField(key,value); break;
         }
     }
+    static object AtRest(string key) { return key == "upscaler" || key == "reflex" ? Value(key,null) : Absent(key); }
     static string Word(object v) { return v as string ?? Convert.ToString(v,CultureInfo.InvariantCulture); }
     static bool IsNumber(object v) { return v is int || v is long || v is decimal || v is double || v is float; }
     internal static bool SameValue(object a,object b) {

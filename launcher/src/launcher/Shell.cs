@@ -62,6 +62,7 @@ internal sealed partial class Shell : Window {
         home = folder; prefs = preferences;
         demo = preview; build = Product.Build(); locale = new Locale(prefs.language);
         if (!demo) SettingsWriteLock.Said = line => { if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,line); };
+        if (!demo) GraphicsSettings.KeptAside = path => Dispatcher.BeginInvoke(new Action(delegate { GraphicsSetAside(path); }));
         if (Hardware.Enabled) hardware = demo ? Hardware.Sample() : Hardware.Cached(home);
         NvProfile.RamBytes = hardware != null ? hardware.ram : (long?)null;
         NvHeapSettle();
@@ -76,6 +77,7 @@ internal sealed partial class Shell : Window {
         if (!demo && CliRun == null && previous != Product.Version) {
             prefs.lastVersion = Product.Version; Guard(Persist);
             updated = previous != null && !KelvaroqImport.Imported;
+            if (previous != null) Guard(delegate { ProgramIcons.DrawAgain(Product.Base); });
         }
         if (!demo && CliRun == null) Loaded += delegate { Guard(ImportSaid); };
         if (!demo) {
@@ -678,31 +680,32 @@ internal sealed partial class Shell : Window {
         layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(RailWidth) });
         layout.ColumnDefinitions.Add(new ColumnDefinition());
         layout.Children.Add(Rail());
-        var surface = new Grid { Background = P("Page"), ClipToBounds = true }; Grid.SetColumn(surface,1);
+        var surface = Seam.Cut(new Grid { Background = P("Page"), ClipToBounds = true, Margin = new Thickness(0,TopBarHeight,0,0) }); Grid.SetColumn(surface,1);
         surface.Children.Add(Glows(dark ? "gradient.sky" : "gradient.skyLight"));
-        surface.Children.Add(new Border { Width = 1, HorizontalAlignment = HorizontalAlignment.Left, Background = P("PaneEdge"), IsHitTestVisible = false });
+        surface.Children.Add(new Seam(P("PaneEdge")));
         search = SearchField();
         stage = new Swap(); surface.Children.Add(stage);
         layout.Children.Add(surface);
-        railGlow = Glows(dark ? "gradient.rail" : "gradient.railLight"); railGlow.Width = RailWidth; railGlow.HorizontalAlignment = HorizontalAlignment.Left;
+        railGlow = Glows(dark ? "gradient.rail" : "gradient.railLight",3); railGlow.Width = 3 * RailWidth; railGlow.HorizontalAlignment = HorizontalAlignment.Left;
         railGlow.Visibility = windowGlass ? Visibility.Collapsed : Visibility.Visible;
         root.Children.Add(railGlow); root.Children.Add(layout);
         overlay = new Layers { Raised = LayerUp, Dropped = LayerDown }; root.Children.Add(overlay);
         toastHost = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(RailWidth + 16,TopBarHeight + 18,16,0) };
         root.Children.Add(toastHost);
+        CaptionTone();
         root.Children.Add(CaptionButtons());
         RenderPage(false);
         UpdateStatus();
     }
-    static FrameworkElement Glows(string name) {
+    static FrameworkElement Glows(string name,double beyond = 1) {
         var host = new Grid { IsHitTestVisible = false, ClipToBounds = true };
         if (Materials.Contrast) return host;
         Func<object,double> number = o => Convert.ToDouble(o,CultureInfo.InvariantCulture);
         foreach (Dictionary<string,object> glow in (System.Collections.ArrayList)Tokens.Get(name + ".glows")) {
             var c = Tokens.Color((string)glow["color"]);
             var center = (System.Collections.ArrayList)glow["center"]; var radius = (System.Collections.ArrayList)glow["radius"];
-            var at = new Point(number(center[0]),number(center[1]));
-            var brush = new RadialGradientBrush { Center = at, GradientOrigin = at, RadiusX = number(radius[0]), RadiusY = number(radius[1]) };
+            var at = new Point(number(center[0]) / beyond,number(center[1]));
+            var brush = new RadialGradientBrush { Center = at, GradientOrigin = at, RadiusX = number(radius[0]) / beyond, RadiusY = number(radius[1]) };
             brush.GradientStops.Add(new GradientStop(Color.FromArgb((byte)Math.Round(255 * number(glow["alpha"])),c.R,c.G,c.B),0));
             brush.GradientStops.Add(new GradientStop(Color.FromArgb(0,c.R,c.G,c.B),1));
             brush.Freeze();
@@ -780,7 +783,10 @@ internal sealed partial class Shell : Window {
         var icon = Glyph(glyph,18,null); icon.Margin = new Thickness(0,0,12,0); icon.VerticalAlignment = VerticalAlignment.Center;
         icon.SetBinding(TextBlock.ForegroundProperty,new System.Windows.Data.Binding { Path = new PropertyPath(Kit.IconBrushProperty), Source = item });
         DockPanel.SetDock(icon,Dock.Left); row.Children.Add(icon);
-        if (!String.IsNullOrEmpty(tag)) { var said = Words(tag,12.5,16,P("AccentLine"),500); said.Margin = new Thickness(8,0,0,0); DockPanel.SetDock(said,Dock.Right); row.Children.Add(said); }
+        if (!String.IsNullOrEmpty(tag)) {
+            var said = new Border { CornerRadius = Theme.Round("tag"), Background = pal.AccentFill, Padding = new Thickness(7,2,7,2), Margin = new Thickness(8,0,0,0), VerticalAlignment = VerticalAlignment.Center, Child = Words(tag,12,16,P("AccentInk"),600) };
+            DockPanel.SetDock(said,Dock.Right); row.Children.Add(said);
+        }
         var text = new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
         Kit.SetCenterText(text,true);
         row.Children.Add(text);
@@ -849,7 +855,7 @@ internal sealed partial class Shell : Window {
     void Go(string next,GameEntry game = null) {
         Guard(FlushSlide);
         if (page == "setup" && next != "setup") LeaveSetup();
-        if (next != page) { settingsQuery = ""; searchGroups = null; }
+        if (next != page) { settingsQuery = ""; searchGroups = null; newsShown = null; }
         double? before = RailAt(RailHere);
         if (game != null) current = game;
         if (next == page && game == null) return;
@@ -903,7 +909,7 @@ internal sealed partial class Shell : Window {
     Action pageFit;
     void RenderPage(bool animate,Action<FrameworkElement> show = null) {
         if (!animate) show = tour == null ? Resumed() : null;
-        pageBleeds = captionArt = false; pageFit = null; pageSays.Clear(); tileSays.Clear(); kept.Clear();
+        pageFit = null; pageSays.Clear(); tileSays.Clear(); kept.Clear();
         coverHosts.Clear(); tintSlots.Clear();
         pageScroll = null; LeaveSettings();
         FrameworkElement content;
@@ -919,10 +925,7 @@ internal sealed partial class Shell : Window {
             }
             if (FailProbe != null && FailProbe("page:" + page)) throw new InvalidOperationException("self-test: the page " + page + " fails");
         } catch (Exception ex) { content = PageFailed("page " + page,ex); }
-        double under = pageBleeds ? 0 : TopBarHeight;
-        if (show != null && stage.Margin.Top == under) show(content); else stage.Child = content;
-        stage.Margin = new Thickness(0,under,0,0);
-        CaptionTone(captionArt);
+        if (show != null) show(content); else stage.Child = content;
         if (railSetup != (page == "setup")) RefreshRail();
     }
     void Keys(object sender,KeyEventArgs e) {
@@ -993,7 +996,15 @@ internal sealed partial class Shell : Window {
         Toast(T("homeFallbackTitle"),T("homeFallback",wanted,reason,home),"error",Btn(T("logsFolder"),delegate { Reveal(home); },"Button",GlyphOf(0xE838)),true);
     }
     internal void GraphicsSetAside(string path) {
-        Toast(T("graphicsSetAsideTitle"),T("graphicsSetAside",Path.GetFileName(path)),"error",Btn(T("logsFolder"),delegate { Reveal(home); },"Button",GlyphOf(0xE838)),true);
+        Toast(T("graphicsSetAsideTitle"),T("graphicsSetAside",Path.GetFileName(path)),"error",Btn(T("logsFolder"),delegate { Reveal(Path.GetDirectoryName(path)); },"Button",GlyphOf(0xE838)),true);
+    }
+    internal void SaySettingsApart(List<SettingsApart.Kept> found) {
+        if (Diagnostics.Enabled) foreach (var one in found)
+            Diagnostics.LauncherLog(home,"Settings: the game could not write " + one.Refused + "; " + (!one.Choices ? "nothing was changed in the game" : one.Taken ? "its choices are put back in it" : "its choices stay in " + one.Folder));
+        var said = found.FirstOrDefault(k => k.Unwritable) ?? found.FirstOrDefault(k => k.Choices && k.Taken) ?? found.FirstOrDefault(k => !k.Choices);
+        if (said == null) return;
+        Toast(T("settingsApartTitle"),said.Unwritable ? T("settingsApartKept",said.Refused,said.Folder) : T(said.Choices ? "settingsApart" : "settingsApartNone",said.Refused),"error",
+            Btn(T("showFile"),delegate { Reveal(Path.GetDirectoryName(said.Refused)); },"Button",GlyphOf(0xE838)),true);
     }
     internal void SettingsSetAside(string path) {
         Toast(T("settingsSetAsideTitle"),T("settingsSetAside",Path.GetFileName(path)),"error",Btn(T("logsFolder"),delegate { Reveal(home); },"Button","\uE838"),true);
@@ -1067,19 +1078,6 @@ internal sealed partial class Shell : Window {
     void Open(string url) {
         if (OpenProbe != null) { OpenProbe(url); return; }
         if (!demo) Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
-    }
-    Button IconBtn(string caption,Action act,string style,Geometry mark) {
-        var button = new Button { Style = S(style), ToolTip = caption };
-        var row = new StackPanel { Orientation = Orientation.Horizontal };
-        var shape = new System.Windows.Shapes.Path { Data = mark, Width = 15, Height = 15, Stretch = Stretch.Uniform,
-            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0,0,9,0) };
-        shape.SetBinding(System.Windows.Shapes.Shape.FillProperty,new System.Windows.Data.Binding("Foreground") { Source = button });
-        row.Children.Add(shape);
-        row.Children.Add(new TextBlock { Text = caption, VerticalAlignment = VerticalAlignment.Center });
-        button.Content = row;
-        AutomationProperties.SetName(button,caption);
-        if (act != null) button.Click += delegate { Guard(act); };
-        return button;
     }
     internal static string GlyphOf(int code) { return ((char)code).ToString(); }
 
@@ -1190,6 +1188,7 @@ internal sealed partial class Shell : Window {
         bool nvDue = NvWatch;
         string nvResult = null, sessionError = null;
         var missed = new Dictionary<string,Exception>();
+        var apart = new List<SettingsApart.Kept>();
         int enginePid = 0;
         var journal = StartJournal(g);
         QuietStart(shown != started);
@@ -1225,6 +1224,7 @@ internal sealed partial class Shell : Window {
                 if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Saves: the copy " + copy + " was not made: " + e.GetType().Name + ": " + e.Message);
             });
             sessionError = error;
+            apart = SettingsApart.TakeBack(home,prefs.ActiveData);
             var lasted = DateTime.UtcNow - started;
             quickRestarts = ExitStatus == SessionEnd.RestartCode && lasted < SessionEnd.Quick ? quickRestarts + 1 : 0;
             end = SessionEnd.Of(ExitStatus,stoppedByPlayer,bench != null,quickRestarts);
@@ -1246,6 +1246,7 @@ internal sealed partial class Shell : Window {
             Persist();
         },delegate {
             SayMissedCopies(missed);
+            SaySettingsApart(apart);
             var outdated = Outdated(hardware);
             if (outdated.Count > 0) { Persist(); RenderPage(false); RefreshRail(); Guard(delegate { PrepareOutdated(outdated,true); }); }
             if (journal != null && journal.WorldAt > 0) { g.On(launchConsole,delegate { g.worldAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); }); Guard(Persist); }
@@ -1339,6 +1340,7 @@ internal sealed partial class Shell : Window {
                 if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Shader preload: " + result.Done + " of " + result.Total + " pipelines of the start; " + g.Title + " stays " + g.shaders + " until its Essential");
                 return;
             }
+            if (g.shaders == "ready" && Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Shaders prepared before the game of " + g.Title + ": " + result.Done + " of " + result.Total);
             CountPreload(g,state,result);
             if (result.Failed > 0 && Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Shader preload left " + result.Failed + " of " + result.Total + " pipelines failed");
             Stamp(g,hardware);

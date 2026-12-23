@@ -13,7 +13,7 @@ internal sealed partial class Shell {
     const string KeptShot = "settings-updates-kept", KeptAskShot = "settings-updates-kept-ask";
     static readonly string[] AppPages = { "settings-general","settings-pc","settings-pc-asking","settings-pc-unsupported","settings-pc-hybrid","settings-pc-nvidia","settings-storage",
         "settings-storage-menu","settings-storage-end","settings-updates","settings-updates-waiting","settings-updates-downloading","settings-updates-ready","settings-updates-login","settings-updates-closed",
-        "settings-privacy","settings-agents","settings-agents-end","settings-about","settings-about-broken","news","news-waiting","news-earlier","whats-new","help","help-end","help-quiet",
+        "settings-privacy","settings-agents","settings-agents-end","settings-about","settings-about-broken","news","news-waiting","news-downloading","news-ready","news-refused","news-login","news-closed","news-all","news-earlier","whats-new","help","help-end","help-quiet",
         "report-problem","report-preview","report-saved","report-export" };
 
     partial void AppShots(List<string> names) {
@@ -28,18 +28,18 @@ internal sealed partial class Shell {
         page = parts[0] == "settings" || parts[0] == "news" ? parts[0] : shot == "whats-new" ? "library" : "help";
         if (page == "settings") section = parts[1];
         if (section == "pc") AppPc(shot);
-        if (shot == "settings-updates-ready") { feedReady = DemoNext(); updateRebuilds = true; }
+        if (shot == "settings-updates-ready" || shot == "news-ready") { feedReady = DemoNext(); updateRebuilds = true; }
         demoFeed = DemoFeedOf(parts[parts.Length - 1]);
         if (shot == KeptShot || shot == KeptAskShot) demoKept = new Kept { Version = DemoPrevious(Product.Version), Folder = "" };
         if (shot == "settings-about-broken") demoComponents = ComponentFiles.Samples().Select(f => f.Label == "FSR" ? new ComponentFiles.Found { Label = f.Label, Version = f.Version, State = "changed" } : f).ToList();
-        if (shot == "news-earlier" && News != null) newsOpen.UnionWith(News.releases.Skip(1).Take(1).Select(r => r.version));
+        if (News != null && (shot == "news-all" || shot == "news-earlier")) { newsShown = News.releases[shot == "news-all" ? 0 : 1].version; newsOpen.Add(newsShown); }
         if (page == "help" && shot != "help-quiet") demoStops = DemoStops();
         prefs.updateDownload = shot != "settings-updates-waiting" && shot != "news-waiting";
     }
     void AppReset() {
         feedReady = null; updateRebuilds = false;
         demoFeed = null; demoKept = null; demoStops = null; demoComponents = null;
-        newsOpen.Clear();
+        newsOpen.Clear(); newsShown = null;
     }
     void AppPc(string shot) {
         var gpu = hardware.gpus[0];
@@ -69,6 +69,7 @@ internal sealed partial class Shell {
             return loading;
         }
         if (state == "closed") return FeedAs(FeedPhase.Unwritable,next,T("updateAvailable",next),FeedReason(new FeedResult { Error = new Problem("updateFolderUnwritable",@"C:\Program Files\Coroq","Access is denied") }));
+        if (state == "refused") return FeedAs(FeedPhase.Refused,next,T("updateRefused"),T("updateUntrusted"));
         if (state != "login") return null;
         var asked = FeedAs(FeedPhase.Unreachable,null,T("updateUnreachable"),T("updateWhy." + UpdateFeed.Login) + " " + T("updateKeeps",Product.Version));
         asked.Page = true;

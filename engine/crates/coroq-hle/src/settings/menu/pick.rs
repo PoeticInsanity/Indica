@@ -2,18 +2,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::io;
+use std::path::Path;
 use std::time::Instant;
 
+use coroq_game::settings::Target;
 use serde_json::{Map, Value, json};
 
 use super::super::bindings::{Bindings, Context};
 use super::super::profile_text::{MenuOpen, MouseSettings, PadEffectSettings, Profile, PromptStyle, VehicleCamera};
 use super::super::quality_change::{self, Stage};
 use super::super::{Opt, Pick, State, editor, graphics, graphics_live, lang, profile, switches};
-use super::model::choices::{self, CHANNELS, Entry, LATENCIES, OPACITY_STEP, PANEL_SCALES, ULTRA_QUALITY, VOLUME_STEP};
+use super::model::choices::{self, CHANNELS, Entry, LATENCIES, PANEL_SCALES, ULTRA_QUALITY, VOLUME_STEP};
 use super::model::input_rows::{self, InputRow};
 use super::model::sharpening::{self, Filter};
-use super::model::{self, Item, card, timing};
+use super::model::sizes::{Size, Way};
+use super::model::{self, Item, card, tell, timing};
 use super::placement::{self, DISPLAY, GRAPHICS};
 use super::refused;
 use coroq_gpu::overlay::{self, menu::Timing};
@@ -49,14 +52,7 @@ impl Change {
 
 pub(super) fn put_field(fields: &mut Map<String, Value>, path: &str, value: Option<Value>) -> io::Result<()> {
     let (block, key) = match path.split_once('.') {
-        Some((name, key)) => {
-            let block = fields.entry(name).or_insert_with(|| json!({}));
-            if block.is_null() {
-                *block = json!({});
-            }
-            let block = block.as_object_mut().ok_or_else(|| io::Error::other(format!("Invalid {name} object")))?;
-            (block, key)
-        }
+        Some((name, key)) => (editor::block(fields, name)?, key),
         None => (fields, path),
     };
     match value {
@@ -90,11 +86,36 @@ fn one(s: &State, i: usize, to: Pick) -> Change {
 fn of_setting(s: &State, i: usize, entry: Entry) -> Change {
     match entry {
         Entry::Choice(k) => one(s, i, Some(k)),
+        Entry::Size(size) => of_size(i, size),
         Entry::UltraQuality => {
             let picks = [place(s, "render_scale", ULTRA_QUALITY), place(s, "upscaler_mode", "custom")];
             Change { picks: picks.into_iter().flatten().collect(), fields: Vec::new() }
         }
     }
+}
+
+fn output(size: Option<[u32; 2]>, lines: Option<u32>) -> [(String, Option<Value>); 3] {
+    let field = |key: &str, value: Option<u32>| (format!("display.{key}"), value.map(|v| json!(v)));
+    [field("width", size.map(|[w, _]| w)), field("height", size.map(|[_, h]| h)), field("lines", lines)]
+}
+
+pub(super) fn of_size(i: usize, size: Size) -> Change {
+    let chosen = display::size_chosen().then_some(size.pixels);
+    let (picks, lines) = match size.way {
+        Way::Listed(k) => (vec![(i, Some(k))], None),
+        Way::Lines(lines) => (Vec::new(), Some(lines)),
+        Way::Screen => (Vec::new(), None),
+        Way::Kept => return Change::default(),
+    };
+    let mut fields = output(chosen, lines).to_vec();
+    if chosen.is_none() {
+        fields.retain(|(_, value)| value.is_some());
+    }
+    Change { picks, fields }
+}
+
+pub(super) fn size_put_back(i: usize, to: Pick, size: Option<[u32; 2]>, lines: Option<u32>) -> Change {
+    Change { picks: vec![(i, to)], fields: output(size, lines).to_vec() }
 }
 
 fn of_sharpening(s: &State, k: usize) -> Option<Change> {
@@ -249,10 +270,7 @@ pub(super) fn in_profile(p: &mut Profile, item: Item, k: usize) -> bool {
         Item::SimpleClose => p.simple_close = on,
         Item::SimpleBackground => p.simple_background = on,
         Item::SimpleTopCenter => p.simple_top_center = on,
-        Item::Opacity => {
-            let steps = (0..=100 / OPACITY_STEP).map(|k| k * OPACITY_STEP).filter(|&v| profile::opacity_percent(i32::from(v)) == v);
-            p.opacity = at(&steps.collect::<Vec<u8>>(), k);
-        }
+        Item::Opacity => p.opacity = at(&choices::opacity_steps(p.opacity), k),
         Item::PanelScale => p.scale = at(&PANEL_SCALES, k),
         Item::Section(n) => p.hidden = if on { p.hidden & !(1 << n) } else { p.hidden | 1 << n },
         Item::ShaderBadge => p.shader_badge = on,
@@ -286,11 +304,20 @@ pub(super) fn in_profile(p: &mut Profile, item: Item, k: usize) -> bool {
 
 pub(super) fn edit_profile(s: &mut State, change: impl FnOnce(&mut Profile)) -> bool {
     match profile::edit(change) {
-        Ok(()) => true,
+        Ok(()) => {
+            kept_apart(s, profile::refused_file());
+            true
+        }
         Err(e) => {
             s.menu.note = Some(refused(profile::path(), &e));
             false
         }
+    }
+}
+
+pub(super) fn kept_apart(s: &mut State, refused: Option<&Path>) {
+    if let Some(file) = refused {
+        s.menu.note = Some(tell("menu.file_apart", &[&file.display().to_string()]));
     }
 }
 
@@ -378,10 +405,7 @@ pub(super) fn write(s: &mut State, change: Change, why: &str) -> bool {
         change.picks.iter().map(|&(i, to)| format!("{}={}", s.opts[i].def.key, s.opts[i].text(to))).collect();
     said.extend(change.fields.iter().map(|(key, value)| format!("{key}={}", value.as_ref().unwrap_or(&Value::Null))));
     let written = edit(s, |opts, fields| {
-        for &(i, to) in &change.picks {
-            editor::put(fields, opts[i].def, to)?;
-        }
-        keep_sharpness(opts, fields, &change.picks)?;
+        put_picks(opts, fields, &change.picks)?;
         change.fields.into_iter().try_for_each(|(path, value)| put_field(fields, &path, value))
     });
     if written {
@@ -389,6 +413,13 @@ pub(super) fn write(s: &mut State, change: Change, why: &str) -> bool {
         tracing::info!("settings menu: {}{why}", said.join(", "));
     }
     written
+}
+
+fn put_picks(opts: &[Opt], fields: &mut Map<String, Value>, picks: &[(usize, Pick)]) -> io::Result<()> {
+    for &(i, to) in picks {
+        editor::put(fields, opts[i].def, to)?;
+    }
+    keep_sharpness(opts, fields, picks)
 }
 
 fn keep_sharpness(opts: &[Opt], fields: &mut Map<String, Value>, picks: &[(usize, Pick)]) -> io::Result<()> {
@@ -419,6 +450,7 @@ pub(super) fn edit(s: &mut State, change: impl FnOnce(&[Opt], &mut Map<String, V
     }
     let changed = graphics_live::changed(&editor::flat(&before), &editor::flat(&after));
     graphics::adopt(s, &after, &changed);
+    kept_apart(s, editor::refused_file());
     true
 }
 
@@ -430,23 +462,44 @@ pub(super) fn commit(s: &mut State, why: &str) -> bool {
     if !s.menu.staged.waiting() {
         return true;
     }
+    let (picks, locked) = offered(s);
     let held = s.menu.staged.take();
-    let picks = held
-        .iter()
-        .copied()
-        .filter(|&(i, to)| {
-            s.opts[i].wanted != to
-                && model::reason(s, Item::Setting(i)).is_none()
-                && to.is_none_or(|k| model::locks::setting_choice(s, i, k).is_none())
-        })
-        .collect();
     let given = write(s, Change { picks, fields: Vec::new() }, why);
     if given {
         measure(s);
+        for (i, why) in locked {
+            tracing::info!("settings menu: {} left as it was: {why}", s.opts[i].def.key);
+            quality_change::choice(&s.opts[i], s.opts[i].wanted, Stage::Cancelled);
+            s.menu.note = Some(tell("fg.why.generator", &[&model::label(s, Item::Setting(i)), &why]));
+        }
     } else {
         s.menu.staged.restore(held);
     }
     given
+}
+
+pub(super) fn offered(s: &State) -> (Vec<(usize, Pick)>, Vec<(usize, String)>) {
+    let (mut picks, mut locked) = (Vec::new(), Vec::new());
+    for (i, to) in s.menu.staged.pending().filter(|&(i, to)| s.opts[i].wanted != to) {
+        match model::reason(s, Item::Setting(i)).or_else(|| model::locks::setting_choice(s, i, to?)) {
+            Some(why) => locked.push((i, why)),
+            None => picks.push((i, to)),
+        }
+    }
+    (picks, locked)
+}
+
+pub(super) fn keep_for_next_start(s: &mut State) {
+    let (picks, _) = offered(s);
+    if picks.is_empty() || super::switched("COROQ_F10_KEEP_AT_END") == Some(false) {
+        return;
+    }
+    s.menu.staged.take();
+    let said: Vec<String> = picks.iter().map(|&(i, to)| format!("{}={}", s.opts[i].def.key, s.opts[i].text(to))).collect();
+    match editor::edit(&s.opts, |fields| put_picks(&s.opts, fields, &picks)) {
+        Ok(()) => tracing::info!("settings menu: {} (the game ends with the menu open)", said.join(", ")),
+        Err(e) => tracing::warn!("settings menu: {} not kept: {} not written: {e}", said.join(", "), editor::path().display()),
+    }
 }
 
 pub(super) fn discard(s: &mut State) {
@@ -480,6 +533,7 @@ fn default_pick(s: &State, i: usize) -> Pick {
 
 fn default_of(s: &State, item: Item) -> Option<Change> {
     match item {
+        Item::Setting(i) if matches!(s.opts[i].def.target, Target::OutputSize { .. }) => Some(size_put_back(i, None, None, None)),
         Item::Setting(i) => Some(one(s, i, default_pick(s, i))),
         Item::Language => Some(Change::field("language", json!(lang::Choice::System.name()))),
         Item::Console => Some(Change::field("console_request", Value::Null)),
@@ -562,6 +616,28 @@ mod tests {
         assert_eq!(kept, Some(("display.shape".to_owned(), Some(json!("screen")))));
         assert_eq!(shape_kept(true, Shape::Screen), None);
         assert_eq!(shape_kept(false, Shape::Own), None);
+    }
+
+    #[test]
+    fn an_object_left_null_takes_a_choice() {
+        let empty = |name: &str| serde_json::Map::from_iter([(name.to_owned(), Value::Null)]);
+        for (name, key) in [("display", "hdr"), ("audio", "volume"), ("title_settings", "gamma")] {
+            let mut fields = empty(name);
+            put_field(&mut fields, &format!("{name}.{key}"), Some(json!(7))).unwrap();
+            assert_eq!(fields[name][key], json!(7), "{name}");
+        }
+        let mut fields = empty("display");
+        editor::put_display(&mut fields, "mode", json!("windowed")).unwrap();
+        assert_eq!(fields["display"], json!({ "mode": "windowed" }));
+        for (option, word) in [("gamma", "15"), ("frame_rate", "40")] {
+            let def = coroq_game::settings::PLAYER_OPTIONS.iter().find(|def| def.key == option).unwrap();
+            let mut fields = empty("title_settings");
+            editor::put(&mut fields, def, def.choices.iter().position(|choice| choice.text == word)).unwrap();
+            assert_eq!(fields["title_settings"][option], json!(word), "{option}");
+        }
+        let mut fields = serde_json::Map::from_iter([("display".to_owned(), json!("a word"))]);
+        assert!(editor::put_display(&mut fields, "mode", json!("windowed")).is_err());
+        assert_eq!(fields["display"], json!("a word"));
     }
 
     #[test]

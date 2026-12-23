@@ -195,7 +195,8 @@ fn help(s: &State, slot: Option<&Slot>) -> Help {
             Spot::Restart => ("menu.restart", tr("menu.restart.help")),
             _ => ("menu.quit", save_line()),
         };
-        return Help { title: tr(title), passages: vec![Passage::Text(said)] };
+        let note = m.note.clone().map(Passage::Locked);
+        return Help { title: tr(title), passages: note.into_iter().chain([Passage::Text(said)]).collect() };
     }
     if m.zone == Zone::Bar {
         return match m.question {
@@ -205,8 +206,12 @@ fn help(s: &State, slot: Option<&Slot>) -> Help {
     }
     let Some(slot) = slot else { return Help::default() };
     let item = slot.item;
-    let mut passages: Vec<Passage> = m.note.clone().map(Passage::Locked).into_iter().collect();
     let listed = m.list.as_ref().filter(|open| open.item == item);
+    let barred = listed.and_then(|open| {
+        let own = usize::from(pick::own_rate(s, item).is_some());
+        model::choice_reason(s, item, open.focus.checked_sub(own)?)
+    });
+    let mut passages: Vec<Passage> = m.note.clone().filter(|note| barred.as_ref() != Some(note)).map(Passage::Locked).into_iter().collect();
     if item == Item::Picker {
         let picker = presets::picker(s);
         let focused = listed.and_then(|open| picker.list.get(open.focus));
@@ -223,13 +228,11 @@ fn help(s: &State, slot: Option<&Slot>) -> Help {
     }
     passages.extend(text(model::help(s, item)));
     passages.extend(model::facts(s, item).into_iter().filter_map(text));
-    if let Some(open) = listed {
-        let own = usize::from(pick::own_rate(s, item).is_some());
-        let k = open.focus.checked_sub(own);
-        passages.extend(k.and_then(|k| model::choice_reason(s, item, k)).map(Passage::Locked));
+    passages.extend(barred.map(Passage::Locked));
+    if listed.is_none() || !matches!(item, Item::Setting(_)) {
+        let parts = model::parts(s, item);
+        passages.extend(parts.into_iter().map(|part| Passage::Pair { name: part.name, value: part.value, picked: part.picked }));
     }
-    let parts = model::parts(s, item);
-    passages.extend(parts.into_iter().map(|part| Passage::Pair { name: part.name, value: part.value, picked: part.picked }));
     match model::reason(s, item) {
         Some(why) => passages.push(Passage::Locked(why)),
         None => {
@@ -418,11 +421,14 @@ pub(super) fn sheet(s: &State) -> Sheet {
         .collect();
     let quitting = m.question == Some(Question::Quit);
     let searching = m.search.as_ref();
+    let over = m.over.filter(|_| m.list.is_none());
     Sheet {
         opening: m.opening,
         view: m.view,
         tabs,
         page: if searching.is_some() { usize::MAX } else { m.page },
+        over,
+        pressed: over.is_some() && over == m.press,
         rail: match m.zone {
             _ if quitting => Some(Spot::Answer(m.button == 0)),
             Zone::Rail => Some(m.rail),
@@ -456,6 +462,7 @@ pub(super) fn sheet(s: &State) -> Sheet {
         bar,
         list: list(s, &laid),
         see_game: m.see && focus.is_some(),
+        sets_panel: searching.is_none() && table.pages[m.page] == "menu.tab.overlay",
     }
 }
 

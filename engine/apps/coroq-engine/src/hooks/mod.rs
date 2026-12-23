@@ -1574,6 +1574,7 @@ pub fn settings(blake3_hex: &str, base: usize) {
         tracing::warn!("hook: none for this build (frame_settings_mgr_apply): the title's settings are not changed");
         return;
     };
+    coroq_hle::modules::input::gameinput::leave_menu::page_at(base + m.open_page, m.saved_in);
     let f = &m.apply;
     match unsafe {
         coroq_loader::detour(base + f.rva, f.entry, f.rip_relative, settings_applied as *const () as usize, &SETTINGS_APPLY)

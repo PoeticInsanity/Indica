@@ -175,8 +175,8 @@ internal sealed partial class Shell {
             bool quiet = held is ToggleButton || held is Button || held is TextBlock || held.Tag as string == BesideTag;
             held.HorizontalAlignment = quiet ? HorizontalAlignment.Right : HorizontalAlignment.Stretch;
             held.VerticalAlignment = VerticalAlignment.Center;
-            grid.Place = new Border { MinWidth = quiet ? 0 : ControlColumn, Child = held };
-            grid.Children.Add(grid.Place);
+            grid.Place = new Border { MinWidth = quiet ? 0 : ControlColumn, Child = held, Margin = new Thickness(RowGrid.Gap,0,0,0) };
+            Grid.SetColumn(grid.Place,2); grid.Children.Add(grid.Place);
         }
         var bar = new Plate { Role = "bar", Width = 3, Height = 22, Fill = P("Accent"), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(-16,0,0,0), Visibility = Visibility.Hidden, IsHitTestVisible = false };
@@ -214,8 +214,8 @@ internal sealed partial class Shell {
         head.Click += delegate {
             bool on = head.IsChecked == true;
             body.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-            Motion.To(turn,RotateTransform.AngleProperty,on ? 90 : 0,220);
-            if (on) Motion.Come(body,-8,570,0.3);
+            Motion.To(turn,RotateTransform.AngleProperty,on ? 90 : 0,Motion.Ms("arrow"));
+            if (on) Motion.Come(body,-8,Motion.Ms("fold"),0.3);
             paint();
             if (toggled != null) Guard(delegate { toggled(on); });
         };
@@ -291,11 +291,13 @@ internal sealed partial class Shell {
         return step;
     }
     static string WhyNot(string[] off,int at) { return off == null || at < 0 || at >= off.Length || String.IsNullOrEmpty(off[at]) ? null : off[at]; }
-    ComboBox Dropdown(string name,string[] labels,int selected,Action<int> changed,double width = 232,bool enabled = true,string[] off = null) {
+    ComboBox Dropdown(string name,string[] labels,int selected,Action<int> changed,double width = 232,bool enabled = true,string[] off = null,string[] beside = null) {
         var box = new ComboBox { MinWidth = width, IsEnabled = enabled, HorizontalAlignment = HorizontalAlignment.Left };
         for (int i = 0; i < labels.Length; i++) {
             var item = new ComboBoxItem { Content = labels[i] };
-            if (i != selected) Unavailable(item,off,i);
+            string more = WhyNot(beside,i), reason = i == selected ? null : WhyNot(off,i);
+            if (more != null) { Kit.SetBeside(item,more); AutomationProperties.SetName(item,labels[i] + ", " + more); }
+            if (reason != null) { item.IsEnabled = false; Kit.SetReason(item,reason); AutomationProperties.SetHelpText(item,reason); }
             box.Items.Add(item);
         }
         box.SelectedIndex = selected;
@@ -334,7 +336,7 @@ internal sealed partial class Shell {
         double way = Tokens.Number("shape.switch.width") - Tokens.Number("shape.switch.knob") - 8;
         var shift = new TranslateTransform(check.IsChecked == true ? -way : way,0);
         knob.RenderTransform = shift;
-        Motion.To(shift,TranslateTransform.XProperty,0,160);
+        Motion.To(shift,TranslateTransform.XProperty,0,Motion.Ms("knob"));
     }
 
     KitTable Table(params KitColumn[] columns) { return new KitTable(this,columns); }

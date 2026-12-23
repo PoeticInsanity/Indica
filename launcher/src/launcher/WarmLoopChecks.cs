@@ -70,11 +70,11 @@ internal sealed partial class Shell {
                 need(messages.Any(t => t.Contains(shell.T("prepWaitingWorld",shell.Grouped(49)))),"Complete reports its own deferred count");
                 CheckCompleteHandover(shell,g,starts,wait,need);
             }
-            need(Precompile.AlreadyPrepared(g,44),"only deferred work before entry");
-            Precompile.RecordAlreadyPrepared(g,new ScopeCount { Total = 9532 },44);
+            need(Precompile.AlreadyPrepared(g,0) && !Precompile.AlreadyPrepared(g,1),"only deferred work before entry");
+            Precompile.RecordAlreadyPrepared(g,new ScopeCount { Total = 9532 },0);
             need(g.prepared == 9488 && g.prepMissing == 44,"a second check preserves deferred work");
             g.worldAt = g.prepAt + 1;
-            need(!Precompile.AlreadyPrepared(g,44),"new world shaders are eligible");
+            need(g.WorldSincePrep && !Precompile.AlreadyPrepared(g,1),"new world shaders are eligible");
 
             string recipes = Path.Combine(Engine.CacheFor(p.ActiveCache,"series-x"),"pipelines");
             Directory.CreateDirectory(recipes);
