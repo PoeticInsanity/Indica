@@ -139,6 +139,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   the game went on, but the mission it ran could stay where it was. The read now gives 0, what the game's own scripts
   get past the end of a list, and the script goes on. When the same read comes back without a pause, or for a second
   without a new picture, it is a loop and the call ends as before (`COROQ_SCRIPT_SKIP=0`: it ends at the first read).
+- **Picture:** With DLSS Ray Reconstruction and the game's own reflection denoisers stripped (off by default), missing a
+  few pictures showed four or five of them with unfiltered reflections. The game's denoisers now come back at the third
+  picture in a row made from older guides, before Super Resolution takes over, or at its first picture
+  (`COROQ_RR_DENOISERS_EARLY=0`: after its first four, as before).
 
 ## [1.4.0] - 2026-12-23
 

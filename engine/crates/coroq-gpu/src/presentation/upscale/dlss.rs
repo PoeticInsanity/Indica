@@ -3352,7 +3352,8 @@ fn dispatch_upscale(ctx: &Context, desc: *const u8, restart: bool) -> u32 {
         state.after_foreign(list);
         crate::diag::gpu_markers::exit_in(list, marker);
         let reconstructed = feature.kind == Kind::Reconstruction;
-        crate::presentation::upscale::rr::denoise::evaluated(rr_wanted, succeeded(result).then_some(reconstructed));
+        let stale = guides.as_ref().is_ok_and(|g| g.step == crate::presentation::upscale::rr::Step::Stale);
+        crate::presentation::upscale::rr::denoise::evaluated(rr_wanted, succeeded(result).then_some(reconstructed), stale);
         outcome = Outcome::Evaluated {
             guides: availability,
             kind: feature.kind,
