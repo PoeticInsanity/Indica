@@ -46,6 +46,7 @@
   "playMods": "{0}，已启用 {1} 个模组",
   "playNewDriver": "显卡驱动已更新，着色器需要重新生成一次",
   "playNewEngine": "Coroq 已更新，着色器需要重新生成一次",
+  "playNewFolder": "Coroq 换了文件夹，着色器需要重新生成一次",
   "playAfterGame": "着色器排在 {0} 之后",
   "playNowSub": "起初会有些卡顿",
   "playRetryKept": "重试会保留已完成的部分",

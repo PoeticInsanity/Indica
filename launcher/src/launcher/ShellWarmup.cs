@@ -247,7 +247,7 @@ internal sealed partial class Shell {
         foreach (var g in mine) g.autoPrepare = true;
         if (mine.Count > 0) {
             Guard(Persist);
-            if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,(driver ? "New graphics driver" : "New engine (shader cache key " + (CacheKey ?? "none") + ")")
+            if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,(Moved(mine) ? "The engine runs from another folder" : driver ? "New graphics driver" : "New engine (shader cache key " + (CacheKey ?? "none") + ")")
                 + ": the shaders of " + mine.Count + " game(s) prepared again in the background");
         }
         var left = games.Where(g => !mine.Contains(g)).ToList();
@@ -589,8 +589,11 @@ internal sealed partial class Shell {
         g.shaderCache = CacheKey;
         var gpu = hw == null ? null : hw.Preferred;
         g.shaderDriver = gpu == null ? null : gpu.driver;
+        g.shaderPlace = EnginePlace;
         Guard(delegate { CacheKeeper.Note(prefs.ActiveCache,CacheKey); });
     }
+    internal static string EngineFolderProbe;
+    static string EnginePlace { get { return Product.Enabled("COROQ_PREP_PER_FOLDER") ? GameShortcut.Key(EngineFolderProbe ?? Engine.Folder) : null; } }
     string CacheKey { get { return build == null || String.IsNullOrEmpty(build.cache_digest) ? null : build.cache_digest; } }
     void CacheTidy() {
         if (demo) return;
@@ -645,8 +648,11 @@ internal sealed partial class Shell {
         bool engine = EngineOutdated(g.shaderCache,g.shaderBuild,CacheKey,BuildId);
         if (!engine && g.shaderCache == null && CacheKey != null) { g.shaderCache = CacheKey; adopted = true; }
         bool driver = g.shaderDriver != null && gpu != null && gpu.driver != null && g.shaderDriver != gpu.driver;
-        if (!engine && !driver) return false;
-        Outdate(g,engine ? "engine" : "driver");
+        string place = gpu != null && gpu.vendor == 0x10DE ? EnginePlace : null;
+        if (!engine && !driver && place != null && g.shaderPlace == null) { g.shaderPlace = place; adopted = true; }
+        bool moved = place != null && g.shaderPlace != null && g.shaderPlace != place;
+        if (!engine && !driver && !moved) return false;
+        Outdate(g,engine ? "engine" : driver ? "driver" : "folder");
         return true;
     }
     List<GameEntry> Outdated(Hardware hw) {
@@ -661,6 +667,7 @@ internal sealed partial class Shell {
         if (changed && found.Count == 0 && !demo) Guard(Persist);
         return found;
     }
+    static bool Moved(IEnumerable<GameEntry> games) { return games.All(g => g.staleBy == "folder"); }
     string ShadersAgain(List<GameEntry> auto) {
         int threads = ShaderThreads(WorkersFor(false,false));
         return locale.Listed(T("shadersAgainAuto"),ShaderTimeText(auto.Select(g => ShaderTimeFor(g,false,threads)).Aggregate((a,b) => a.Plus(b))));
@@ -670,7 +677,7 @@ internal sealed partial class Shell {
         if (auto != null && auto.Count > 0) lines.Add(ShadersAgain(auto));
         if (games.Count > 0) lines.Add(T("shadersAgainYou",games.Count));
         if (lines.Count == 0) return;
-        outdatedTitle = T(driver ? "driverUpdatedTitle" : "engineUpdatedTitle"); outdatedLine = String.Join("\n",lines);
+        outdatedTitle = T(Moved(games.Concat(auto ?? new List<GameEntry>())) ? "folderChangedTitle" : driver ? "driverUpdatedTitle" : "engineUpdatedTitle"); outdatedLine = String.Join("\n",lines);
         if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,outdatedTitle + ": " + String.Join(", ",lines));
         if (updated && !driver) { updatedShaders = lines[0]; return; }
         Border notice = null;

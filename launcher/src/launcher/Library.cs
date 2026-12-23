@@ -47,6 +47,7 @@ internal sealed class GameEntry {
     public string shaderBuild { get; set; }
     public string shaderDriver { get; set; }
     public string shaderCache { get; set; }
+    public string shaderPlace { get; set; }
     public bool autoPrepare { get; set; }
     public bool prepPaused { get; set; }
     public string staleBy { get; set; }
@@ -77,10 +78,10 @@ internal sealed class GameEntry {
     } }
     internal void Validate() {
         if (String.IsNullOrWhiteSpace(path) || !Path.IsPathRooted(path) || playSeconds < 0 || lastPlayed < 0 || added < 0 || pipelines < 0 || prepared < 0 ||
-            (shaderBuild != null && shaderBuild.Length > 128) || (shaderDriver != null && shaderDriver.Length > 128) || (shaderCache != null && shaderCache.Length > 128) ||
+            (shaderBuild != null && shaderBuild.Length > 128) || (shaderDriver != null && shaderDriver.Length > 128) || (shaderCache != null && shaderCache.Length > 128) || (shaderPlace != null && shaderPlace.Length > 128) ||
             (title != null && title.Length > 256) || !Consoles.Contains(console) || !ShaderStates.Contains(shaders))
             throw new Problem("badSettings");
-        if (staleBy != "engine" && staleBy != "driver") staleBy = null;
+        if (staleBy != "engine" && staleBy != "driver" && staleBy != "folder") staleBy = null;
         if (mfgFallback != null && !mfgFallback.Valid) mfgFallback = null;
         if (routeFallback != null && !routeFallback.Valid) routeFallback = null;
         if (fsr4Fallback != null && !fsr4Fallback.Valid) fsr4Fallback = null;

@@ -26,6 +26,7 @@ internal sealed class ShaderPrep {
     public string shaderBuild { get; set; }
     public string shaderDriver { get; set; }
     public string shaderCache { get; set; }
+    public string shaderPlace { get; set; }
     public bool autoPrepare { get; set; }
     public bool prepPaused { get; set; }
     public string staleBy { get; set; }
@@ -54,7 +55,7 @@ internal sealed class ShaderPrep {
     static bool Short(string s) { return s == null || s.Length <= 128; }
     internal bool Valid { get {
         return GameEntry.ShaderStates.Contains(shaders) && pipelines >= 0 && prepared >= 0 && fullLeft >= 0 && essentialTotal >= 0
-            && Short(shaderBuild) && Short(shaderDriver) && Short(shaderCache);
+            && Short(shaderBuild) && Short(shaderDriver) && Short(shaderCache) && Short(shaderPlace);
     } }
 }
 

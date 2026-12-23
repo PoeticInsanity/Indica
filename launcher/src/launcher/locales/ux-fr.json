@@ -46,6 +46,7 @@
   "playMods": "{0}, {1} mods actifs",
   "playNewDriver": "Le pilote graphique a changé, les shaders sont donc refaits une fois",
   "playNewEngine": "Coroq a changé, les shaders sont donc refaits une fois",
+  "playNewFolder": "Coroq a changé de dossier, les shaders sont donc refaits une fois",
   "playAfterGame": "{0} passe d’abord",
   "playNowSub": "Saccades au début",
   "playRetryKept": "Réessayer garde ce qui est prêt",

@@ -550,6 +550,7 @@
   "warmupNothingYet": "Coroq 会记录 {0} 运行时用到的着色器。先玩一次，再来这里准备。",
   "engineUpdatedTitle": "引擎已更新",
   "driverUpdatedTitle": "显卡驱动已更新",
+  "folderChangedTitle": "Coroq 换了文件夹",
   "shadersAgainAuto": "正在后台重新准备着色器",
   "shadersAgainYou": "需重新准备的游戏：{0}",
   "prepFollow": "查看进度",

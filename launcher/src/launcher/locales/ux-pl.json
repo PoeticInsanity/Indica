@@ -46,6 +46,7 @@
   "playMods": "{0}, mody: {1}",
   "playNewDriver": "Zmienił się sterownik graficzny, shadery powstaną raz od nowa",
   "playNewEngine": "Zmienił się Coroq, shadery powstaną raz od nowa",
+  "playNewFolder": "Coroq jest w innym folderze, shadery powstaną raz od nowa",
   "playAfterGame": "Shadery w kolejce po {0}",
   "playNowSub": "Z początku przycina",
   "playRetryKept": "Ponowna próba zachowa to, co gotowe",

@@ -550,6 +550,7 @@
   "warmupNothingYet": "Пока вы играете, Coroq записывает шейдеры, которые использует {0}. Сыграйте один раз, затем подготовьте их здесь.",
   "engineUpdatedTitle": "Движок обновлён",
   "driverUpdatedTitle": "Драйвер видеокарты обновлён",
+  "folderChangedTitle": "Coroq в другой папке",
   "shadersAgainAuto": "Шейдеры снова готовятся в фоне",
   "shadersAgainYou": "Игр для повторной подготовки: {0}",
   "prepFollow": "Показать ход",

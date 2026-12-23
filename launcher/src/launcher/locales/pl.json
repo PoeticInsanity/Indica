@@ -550,6 +550,7 @@
   "warmupNothingYet": "Coroq zapisuje shadery używane przez {0} podczas gry. Zagraj raz, a potem przygotuj je tutaj.",
   "engineUpdatedTitle": "Zaktualizowano silnik",
   "driverUpdatedTitle": "Zaktualizowano sterownik grafiki",
+  "folderChangedTitle": "Coroq jest w innym folderze",
   "shadersAgainAuto": "Shadery są ponownie przygotowywane w tle",
   "shadersAgainYou": "Gry do ponownego przygotowania: {0}",
   "prepFollow": "Pokaż postępy",
