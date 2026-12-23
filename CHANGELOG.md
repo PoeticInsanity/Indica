@@ -402,6 +402,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   in the same list. The parts now count as one list, on every card (`COROQ_RT_LIST_PARTS=0`: as before).
 - **Launcher and in-game menu:** While frames are generated, NVIDIA Reflex no longer offers Off, and F10 says why as the
   launcher does: frame generation keeps it on.
+- **Launcher:** Put back, the camera of one kind of vehicle follows Vehicle camera again, as in F10, instead of going to
+  Auto.
 
 ## [1.3.2] - 2026-12-23
 

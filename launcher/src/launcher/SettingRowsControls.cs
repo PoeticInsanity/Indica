@@ -122,8 +122,13 @@ internal sealed partial class Shell {
                 Nearest(SteerSpeeds,Number(GameMenu.SectionField(n.Text,"steering",kind + "_speed"),0.5) * 100),i => PickOverlay("steering",kind + "_speed",Plain(SteerSpeeds[i] / 100)),Nearest(SteerSpeeds,50));
             foreach (string vehicle in CameraKinds[k]) {
                 string field = vehicle + "_camera", key = "menu.steer.camera." + vehicle, car = vehicle;
-                all["mouse." + field] = n => PanelLine(n,"mouse." + field,M(key),M("menu.steer.camera.help")).Turns(CameraModes.Select(m => M("menu.mouse.vehicle_camera." + m)).ToArray(),
-                    CameraAt(n.Text,car),i => PickOverlay("mouse",field,Quoted(CameraModes[i])),0);
+                all["mouse." + field] = n => {
+                    var row = PanelLine(n,"mouse." + field,M(key),M("menu.steer.camera.help")).Turns(CameraModes.Select(m => M("menu.mouse.vehicle_camera." + m)).ToArray(),
+                        CameraAt(n.Text,car),i => PickOverlay("mouse",field,Quoted(CameraModes[i])),CameraAt(n.Text,null));
+                    row.Set = GameMenu.SectionField(n.Text,"mouse",field) != null;
+                    row.Clear = delegate { DropOverlay("mouse",field); };
+                    return row;
+                };
             }
         }
         all["steering.bike_lean"] = n => PanelSwitch(n,PanelKeyed(n,"steering.bike_lean","menu.steer.lean"),"steering","bike_lean",true);

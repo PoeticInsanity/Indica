@@ -245,6 +245,7 @@ internal sealed partial class Shell {
         return row.Turn(M("off"),M("on"),now,on => PickOverlay(section,name,on ? "true" : "false"),rest);
     }
     void PickOverlay(string section,string name,string value) { SetOverlayField(section,name,value); RefreshSection(); }
+    void DropOverlay(string section,string name) { DropOverlayField(section,name); RefreshSection(); }
     static string Quoted(string word) { return "\"" + word + "\""; }
     static string Plain(double v) { return v.ToString("0.##",CultureInfo.InvariantCulture); }
     string Times(double v) { return v.ToString("0.##",locale.Culture) + "\u00D7"; }

@@ -184,6 +184,11 @@ internal sealed partial class Shell {
         if (demo) { demoMouse = GameMenu.WithSectionField(demoMouse,section,name,value); return; }
         try { OverlayKey.Change(SettingsHome,before => GameMenu.WithSectionField(before,section,name,value)); } finally { KeyWritten(); }
     }
+    void DropOverlayField(string section,string name) {
+        Func<string,string> without = before => GameMenu.WithoutFields(before,field => field == section + "." + name);
+        if (demo) { demoMouse = without(demoMouse); return; }
+        try { OverlayKey.Change(SettingsHome,without); } finally { KeyWritten(); }
+    }
     internal static readonly string[] VehicleCameras = {"auto","free","console"};
     internal static readonly double[] SteadySteps = {10,20,30,40,50,60,70,80,90,100};
     internal static readonly double[] MultiplierSteps = {0.25,0.5,0.65,0.8,1,1.25,1.5,2,3};
