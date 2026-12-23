@@ -900,6 +900,49 @@ fn geometry_moves_behind_the_copies_sent_before_it_and_those_sent_after_wait_for
 }
 
 #[test]
+fn the_two_queues_that_feed_the_heap_wait_for_one_another_where_the_turn_changes() {
+    use crate::host::{CopyClass, CopyLent};
+    use crate::memory::host_pools::Pool;
+    const NAME: &str = "the_two_queues_that_feed_the_heap_wait_for_one_another_where_the_turn_changes";
+    const BYTES: u64 = 1 << 16;
+    const HELD: Duration = Duration::from_millis(100);
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), NAME, true);
+    }
+    let host = host_that_says_what_is_wrong(&["COROQ_D3D12_DEBUG", "COROQ_ASYNC_COMPUTE"]);
+    let gate: ID3D12Fence = unsafe { host.device.CreateFence(0, D3D12_FENCE_FLAG_NONE) }.expect("a gate");
+    let heap = host.uav_buffer(Pool::Copies, BYTES).expect("a heap");
+    let card = Card::new(host);
+    let fed = |word: u32, scattered: bool| {
+        let (from, data) = host.upload_buffer(Pool::Upload, BYTES).expect("an upload buffer");
+        unsafe { std::slice::from_raw_parts_mut(data.cast::<u32>(), BYTES as usize / 4) }.fill(word);
+        host.feeds(&CopyLent { class: CopyClass::Heap, to: &heap, from: &from, offset: 0, at: 0, len: BYTES }, scattered);
+        from
+    };
+    for (turn, scattered) in (1..).zip([true, false, true, false]) {
+        let what = format!("turn {turn}, the first by the {} queue", if scattered { "compute" } else { "copy" });
+        if scattered {
+            host.hold_scatter(&gate, turn);
+        } else {
+            host.hold_copies(&gate, turn);
+        }
+        let last = 0x0101_0101 * turn as u32;
+        let _sources = [fed(!last, scattered), fed(last, !scattered)];
+        let behind_both = sent(compute_list(), COMPUTE, &what);
+        std::thread::sleep(HELD);
+        assert!(crate::host::finished() < behind_both, "{what}: the title's list went before what feeds it");
+        unsafe { gate.Signal(turn) }.expect("the first goes on");
+        landed(behind_both, &what);
+        let read = host.read_back_buffer(Pool::ReadBack, BYTES).expect("a read-back buffer");
+        card.run(host, |list| unsafe { list.CopyBufferRegion(&read, 0, &heap, 0, BYTES) });
+        let mut data = std::ptr::null_mut();
+        unsafe { read.Map(0, None, Some(&mut data)) }.expect("the bytes read");
+        let read = unsafe { std::slice::from_raw_parts(data.cast::<u32>(), BYTES as usize / 4) };
+        assert!(read.iter().all(|&word| word == last), "{what}: what was fed last is what stays");
+    }
+}
+
+#[test]
 fn geometry_comes_back_to_the_card_with_its_bytes_while_the_title_goes_on_writing_it() {
     use crate::host::{CopyClass, CopyUp};
     use crate::memory::host_pools::{Pool, geometry_in_pc};

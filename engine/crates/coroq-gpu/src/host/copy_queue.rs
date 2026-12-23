@@ -6,6 +6,7 @@ use super::copy_plan::{Piece, Place, Planner};
 use super::fence_state::{self, Reach};
 use super::objects::uploads::retire_read;
 use super::submit::FINISHED;
+use crate::diag::turns::Turns;
 
 pub(super) mod batch;
 mod phase;
@@ -65,6 +66,7 @@ struct ScatterQueue {
 }
 
 static SCATTER: OnceLock<Option<ScatterQueue>> = OnceLock::new();
+static SCATTERED_LAST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
 pub(super) fn scatter_progress() -> Option<(u64, u64)> {
     let queue = SCATTER.get()?.as_ref()?;
@@ -131,6 +133,16 @@ pub(super) fn scatter_drain() -> bool {
         s.sent.store(value, Ordering::Release);
     }
     unsafe { s.fence.SetEventOnCompletion(s.sent.load(Ordering::Acquire), HANDLE::default()) }.is_ok()
+}
+
+fn signal_scatter(s: &ScatterQueue) {
+    if s.pending.swap(false, Ordering::Relaxed) {
+        let value = s.sent.load(Ordering::Acquire) + 1;
+        if let Err(e) = super::issue::signal(&s.queue, &s.fence, value, "the scatter queue's fence could not be signalled") {
+            fail_hr(e.code(), format_args!("the scatter queue's fence could not be signalled ({e})"));
+        }
+        s.sent.store(value, Ordering::Release);
+    }
 }
 
 static COPY_SIGNAL_PENDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -461,15 +473,22 @@ impl Host {
     }
 
     pub(crate) fn copy_send_lent(&self, number: u64, copies: &[CopyLent<'_>]) {
+        static TURNS: Turns = Turns::of("COROQ_FEED_SCATTER");
+        self.copy_send_by(number, copies, TURNS.on());
+    }
+
+    fn copy_send_by(&self, number: u64, copies: &[CopyLent<'_>], scattered: bool) {
         let _zone = coroq_telemetry::zone!("copy_send: pieces");
         if copies.is_empty() {
             return;
         }
         let began = std::time::Instant::now();
-        let scatter = (feed_scatter()
-            && copies.iter().all(|c| matches!(c.class, CopyClass::Heap) && c.to.as_raw() == copies[0].to.as_raw()))
-        .then(|| scatter_queue(&self.device))
-        .flatten();
+        let fed = feed_scatter()
+            && copies.iter().all(|c| matches!(c.class, CopyClass::Heap) && c.to.as_raw() == copies[0].to.as_raw());
+        let scatter = (fed && scattered).then(|| scatter_queue(&self.device)).flatten();
+        if fed {
+            self.feed_behind_the_other_queue(scatter);
+        }
         let batched = (scatter.is_none() && copy_batch()).then(|| {
             let groups = copies.iter().fold(0, |g, c| g | phase::group(c.class));
             if phase::phase().needs_boundary(groups) {
@@ -501,6 +520,23 @@ impl Host {
             if let Some((groups, bytes)) = batched {
                 phase::phase().noted(groups, bytes);
             }
+        }
+    }
+
+    fn feed_behind_the_other_queue(&self, scatter: Option<&ScatterQueue>) {
+        if SCATTERED_LAST.swap(scatter.is_some(), Ordering::Relaxed) == scatter.is_some() {
+            return;
+        }
+        let Some(Some(s)) = SCATTER.get() else { return };
+        let (behind, fence, value) = if scatter.is_some() {
+            self.signal_copies();
+            (&s.queue, &self.copy_fence, self.copy_sent.load(Ordering::Acquire))
+        } else {
+            signal_scatter(s);
+            (&self.copy_queue, &s.fence, s.sent.load(Ordering::Acquire))
+        };
+        if value > 0 {
+            super::issue::wait(self, behind, fence, value, "the fed heap's queues could not be told to wait for one another");
         }
     }
 
@@ -807,13 +843,7 @@ impl Host {
 
     fn behind_scatter(&self, queue: usize) {
         let Some(Some(s)) = SCATTER.get() else { return };
-        if s.pending.swap(false, Ordering::Relaxed) {
-            let value = s.sent.load(Ordering::Acquire) + 1;
-            if let Err(e) = super::issue::signal(&s.queue, &s.fence, value, "the scatter queue's fence could not be signalled") {
-                fail_hr(e.code(), format_args!("the scatter queue's fence could not be signalled ({e})"));
-            }
-            s.sent.store(value, Ordering::Release);
-        }
+        signal_scatter(s);
         let value = s.sent.load(Ordering::Acquire);
         let mut waited = s.waited.lock().unwrap_or_else(|e| e.into_inner());
         if value <= waited[queue] {
@@ -927,6 +957,15 @@ impl Host {
 
     pub(crate) fn hold_copies(&self, gate: &ID3D12Fence, value: u64) {
         super::issue::wait(self, &self.copy_queue, gate, value, "the copy queue could not be told to wait for the test's gate");
+    }
+
+    pub(crate) fn hold_scatter(&self, gate: &ID3D12Fence, value: u64) {
+        let s = scatter_queue(&self.device).expect("a scatter queue");
+        super::issue::wait(self, &s.queue, gate, value, "the scatter queue could not be told to wait for the test's gate");
+    }
+
+    pub(crate) fn feeds(&self, copy: &CopyLent<'_>, scattered: bool) {
+        self.copy_send_by(crate::host::started() + 1, std::slice::from_ref(copy), scattered);
     }
 
     pub(crate) fn last_move(&self) -> u64 {
