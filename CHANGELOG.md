@@ -44,6 +44,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   the world: the shader pipelines the game creates there and no earlier run drew are made after all the others, by a
   quarter of the engine's workers at most, and the game no longer waits for them before the world. On a processor with
   twelve threads or fewer they are left until the world is drawn.
+- **Engine and performance:** `COROQ_DRAWN_IN_HOLD=1`, off by default and still being measured: the shader pipelines
+  earlier runs drew are made during the last three seconds of the menu's wait, once every other one is made, by three
+  quarters of the engine's workers at most and after the game's own work. They were all made at the end of that wait,
+  where the world's start waits for them.
 
 ### Changed
 

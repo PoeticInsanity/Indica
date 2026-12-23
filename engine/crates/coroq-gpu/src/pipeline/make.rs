@@ -1569,12 +1569,19 @@ mod background {
     const FEW_PROCESSORS: usize = 12;
 
     pub(super) fn behind_at_once() -> usize {
+        if super::drawn::in_hold() {
+            return in_hold_limit(super::allowed_workers());
+        }
         behind_limit(
             super::ahead::at_once(),
             super::logical() <= FEW_PROCESSORS,
             crate::diag::capture::world_shown(),
             crate::platform::compat::active(),
         )
+    }
+
+    pub(super) fn in_hold_limit(workers: usize) -> usize {
+        (workers * 3 / 4).max(1)
     }
 
     pub(super) fn behind_limit(quarter: usize, few_processors: bool, world_shown: bool, compat: bool) -> usize {
@@ -1800,7 +1807,9 @@ pub fn wait_until_all_made() {
     let waiting = WAITING.load(Ordering::Relaxed);
     feeder();
     AT_PHASES.store(true, Ordering::Relaxed);
-    while (WAITING.load(Ordering::Relaxed) > 0 || listed_ahead::feeding()) && !pressure::background_expired() {
+    while (WAITING.load(Ordering::Relaxed) > 0 || listed_ahead::feeding() || drawn::still_made())
+        && !pressure::background_expired()
+    {
         std::thread::sleep(Duration::from_millis(50));
     }
     if super::driver_cache::adaptive() {
@@ -1929,12 +1938,16 @@ fn progress() {
                 continue;
             }
             let since = *empty_since.get_or_insert_with(Instant::now);
-            if HOLD.load(Ordering::Relaxed) && LISTED_QUEUED.load(Ordering::Relaxed) && since.elapsed() >= HOLD_EMPTY {
-                let made = FINISHED.load(Ordering::Relaxed).saturating_sub(batch_from);
-                HOLD.store(false, Ordering::Relaxed);
-                tracing::info!(made, "pipelines: every queued one is made, the title gets its input");
-                warm_skip::hold_ended(made);
-                drawn::queue_after_hold();
+            if HOLD.load(Ordering::Relaxed) && LISTED_QUEUED.load(Ordering::Relaxed) {
+                if since.elapsed() >= HOLD_EMPTY {
+                    let made = FINISHED.load(Ordering::Relaxed).saturating_sub(batch_from);
+                    HOLD.store(false, Ordering::Relaxed);
+                    tracing::info!(made, "pipelines: every queued one is made, the title gets its input");
+                    warm_skip::hold_ended(made);
+                    drawn::queue_after_hold();
+                } else {
+                    drawn::start_in_hold();
+                }
             }
             if !HOLD.load(Ordering::Relaxed) {
                 batch_from = FINISHED.load(Ordering::Relaxed);
@@ -2261,7 +2274,7 @@ impl Queue {
             self.ahead_now -= 1;
         }
         let asked = p.asked.load(Ordering::Relaxed) != u64::MAX;
-        if ahead && p.kept_unseen() {
+        if ahead && p.kept_unseen() && (p.world.load(Ordering::Relaxed) || drawn::in_hold()) {
             p.queue_state.store(AHEAD, Ordering::Relaxed);
             self.behind.push_back(p.clone());
             return false;
@@ -2877,8 +2890,9 @@ fn workers() -> bool {
                         let class = busy::class_of(made_ahead, p.slow.load(Ordering::Relaxed), asked_for) as usize;
                         BUSY.fetch_add(1, Ordering::Relaxed);
                         let requested = !made_ahead && p.asked.load(Ordering::Relaxed) != u64::MAX;
+                        let bulk = bulk_building() && !(made_ahead && drawn::in_hold());
                         let mut owner =
-                            PipelineOwnerGuard::begin(p.clone(), &slots[i], i, requested, bulk_building(), &mut current_bulk);
+                            PipelineOwnerGuard::begin(p.clone(), &slots[i], i, requested, bulk, &mut current_bulk);
                         owner.prepare();
                         placement::worker_takes(&p, asked_for && !(made_ahead && p.kept_unseen()));
                         DEMAND_WORKER.set(requested);
@@ -3262,7 +3276,8 @@ mod drawn {
         }
         p.kept_drawn.store(true, Ordering::Relaxed);
         KEPT.lock().unwrap_or_else(|e| e.into_inner()).push(p.clone());
-        if super::super::skipped_shader(&p.shaders).is_none() && !p.shaders.is_empty() {
+        let behind = in_hold() && super::background::takes_behind(p);
+        if !(behind && in_hold()) && super::super::skipped_shader(&p.shaders).is_none() && !p.shaders.is_empty() {
             super::start(p, super::QUEUED);
         }
         true
@@ -3272,18 +3287,109 @@ mod drawn {
         DONE.load(Ordering::Relaxed)
     }
 
-    pub(super) fn queue_after_hold() {
-        super::world_load::hold_ended();
+    static IN_HOLD: AtomicBool = AtomicBool::new(false);
+
+    pub(super) fn in_hold() -> bool {
+        IN_HOLD.load(Ordering::SeqCst)
+    }
+
+    fn made_in_hold() -> bool {
+        static ON: OnceLock<bool> = OnceLock::new();
+        *ON.get_or_init(|| std::env::var("COROQ_DRAWN_IN_HOLD").is_ok_and(|v| v.trim() == "1"))
+    }
+
+    pub(super) fn start_in_hold() {
+        static STARTED: AtomicBool = AtomicBool::new(false);
+        if !made_in_hold() || super::pressure::background_expired() || STARTED.swap(true, Ordering::Relaxed) {
+            return;
+        }
+        IN_HOLD.store(true, Ordering::SeqCst);
+        queue_waiting();
+        tracing::info!(
+            queued = QUEUED.load(Ordering::Relaxed),
+            "pipelines: every other one is made, those drawn in earlier runs are made during the rest of the menu's hold, \
+             three quarters of the workers at most (COROQ_DRAWN_IN_HOLD=1)"
+        );
+    }
+
+    fn leave_hold() -> bool {
+        if !IN_HOLD.swap(false, Ordering::SeqCst) {
+            return false;
+        }
+        let [left, being_made] = {
+            let _queue = super::QUEUE.lock().unwrap_or_else(|e| e.into_inner());
+            let kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
+            [super::AHEAD, super::MAKING].map(|state| in_state(&kept, state))
+        };
+        let being_made_now = being_made.len();
+        *BEING_MADE.lock().unwrap_or_else(|e| e.into_inner()) = being_made;
+        for p in &left {
+            super::start(p, super::QUEUED);
+        }
+        tracing::info!(
+            queued = QUEUED.load(Ordering::Relaxed),
+            left = left.len(),
+            being_made = being_made_now,
+            "pipelines: the menu's hold is over, those drawn in earlier runs and not made during it are waited for again"
+        );
+        true
+    }
+
+    fn in_state(pipelines: &[Arc<Pending>], state: u8) -> Vec<Arc<Pending>> {
+        pipelines.iter().filter(|p| p.queue_state.load(Ordering::Relaxed) == state && !p.finished()).cloned().collect()
+    }
+
+    static BEING_MADE: Mutex<Vec<Arc<Pending>>> = Mutex::new(Vec::new());
+
+    pub(super) fn still_made() -> bool {
+        let mut being_made = BEING_MADE.lock().unwrap_or_else(|e| e.into_inner());
+        *being_made = in_state(&being_made, super::MAKING);
+        !being_made.is_empty()
+    }
+
+    #[cfg(test)]
+    mod in_hold_tests {
+        use super::*;
+
+        #[test]
+        fn the_phases_wait_for_those_the_end_of_the_hold_found_being_made() {
+            let [made, refused, put_back] = ["made", "refused", "put back"].map(|key| {
+                let p = Arc::new(Pending { key: key.to_owned(), ..Pending::new(Vec::new(), None) });
+                p.queue_state.store(super::super::MAKING, Ordering::Relaxed);
+                p
+            });
+            assert!(!still_made());
+            *BEING_MADE.lock().unwrap() = vec![made.clone(), refused.clone(), put_back.clone()];
+            assert!(still_made());
+            assert!(made.made.set(None).is_ok() && refused.made.set(None).is_ok());
+            assert!(still_made());
+            assert_eq!(BEING_MADE.lock().unwrap().len(), 1);
+            put_back.queue_state.store(super::super::REQUESTED, Ordering::Relaxed);
+            assert!(!still_made());
+        }
+
+        #[test]
+        fn only_those_not_made_are_waited_for_again() {
+            let of = |key: &str, state: u8| {
+                let p = Arc::new(Pending { key: key.to_owned(), ..Pending::new(Vec::new(), None) });
+                p.queue_state.store(state, Ordering::Relaxed);
+                p
+            };
+            let kept = [of("behind", super::super::AHEAD), of("making", super::super::MAKING), of("over", super::super::MAKING)];
+            assert!(kept[2].made.set(None).is_ok());
+            let keys = |state: u8| in_state(&kept, state).iter().map(|p| p.key.clone()).collect::<Vec<_>>();
+            assert_eq!(keys(super::super::AHEAD), ["behind"]);
+            assert_eq!(keys(super::super::MAKING), ["making"]);
+        }
+    }
+
+    fn queue_waiting() -> bool {
         let later = {
             let mut later = LATER.lock().unwrap_or_else(|e| e.into_inner());
             later.queued = true;
             later.waiting.take()
         };
-        let Some(mut later) = later else {
-            DONE.store(true, Ordering::Relaxed);
-            refill_start();
-            return;
-        };
+        let Some(mut later) = later else { return false };
         let history = known();
         let repeated = retention::limit(most_kept())
             .and_then(|_| super::super::manifest::play::in_play())
@@ -3296,6 +3402,17 @@ mod drawn {
             repeated,
             |p| keep(&p),
         );
+        true
+    }
+
+    pub(super) fn queue_after_hold() {
+        super::world_load::hold_ended();
+        let made_early = leave_hold();
+        if !queue_waiting() && !made_early {
+            DONE.store(true, Ordering::Relaxed);
+            refill_start();
+            return;
+        }
         let n = QUEUED.load(Ordering::Relaxed);
         DONE.store(true, Ordering::Relaxed);
         refill_start();
@@ -3953,15 +4070,16 @@ mod behind_tests {
         assert!(queue.push_behind(&p));
         assert!(!turn(&mut queue));
         assert_eq!((queue.ahead_now, queue.behind.len()), (0, 1));
-        p.slow.store(true, Ordering::Relaxed);
-        assert!(turn(&mut queue));
-        assert_eq!(taken(&mut queue, 1, 1), Some(("again".to_owned(), false)));
-        p.slow.store(false, Ordering::Relaxed);
-        p.queue_state.store(NOT_QUEUED, Ordering::Relaxed);
-        assert!(queue.push_behind(&p));
-        p.noted_recent.store(true, Ordering::Relaxed);
-        assert!(turn(&mut queue));
-        assert_eq!(p.queue_state.load(Ordering::Relaxed), REQUESTED);
+        for waited_for in [&p.slow, &p.noted_recent, &p.kept_drawn] {
+            waited_for.store(true, Ordering::Relaxed);
+            p.world.store(!p.kept_drawn.load(Ordering::Relaxed), Ordering::Relaxed);
+            assert!(turn(&mut queue));
+            assert_eq!(p.queue_state.load(Ordering::Relaxed), REQUESTED);
+            assert_eq!(taken(&mut queue, 1, 1), Some(("again".to_owned(), false)));
+            waited_for.store(false, Ordering::Relaxed);
+            p.queue_state.store(NOT_QUEUED, Ordering::Relaxed);
+            assert!(queue.push_behind(&p));
+        }
     }
 
     #[test]
@@ -3971,6 +4089,20 @@ mod behind_tests {
         assert_eq!(behind_limit(2, true, false, false), 0);
         assert_eq!(behind_limit(2, true, true, false), 2);
         assert_eq!(behind_limit(7, false, true, true), 2);
+    }
+
+    #[test]
+    fn the_menus_hold_lends_three_quarters_of_the_workers_and_its_end_waits_for_what_is_left() {
+        assert_eq!([30, 10, 6, 2, 1].map(background::in_hold_limit), [22, 7, 4, 1, 1]);
+        let mut queue = Queue::new();
+        let (first, second, third) = (world("first"), world("second"), world("third"));
+        assert!([&first, &second, &third].iter().all(|p| queue.push_behind(p)));
+        assert_eq!(taken(&mut queue, 1, 2), Some(("first".to_owned(), true)));
+        assert_eq!(queue.push(&first, QUEUED), None);
+        assert_eq!(queue.push(&third, QUEUED), Some(true));
+        assert_eq!(taken(&mut queue, 1, 2), Some(("third".to_owned(), false)));
+        assert_eq!(taken(&mut queue, 1, 2), Some(("second".to_owned(), true)));
+        assert!(taken(&mut queue, 9, 9).is_none() && !queue.has_work());
     }
 }
 
