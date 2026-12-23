@@ -1,6 +1,8 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod beside;
+
 use std::collections::VecDeque;
 use std::fmt::Write;
 use std::sync::{Mutex, MutexGuard, OnceLock};
@@ -10,6 +12,7 @@ use windows::Win32::Graphics::Direct3D12::ID3D12Fence;
 
 use super::Host;
 use super::queue_trail::{Fence, QUEUES, Queue};
+use crate::diag::hitch::lately;
 
 const SWITCH: &str = "COROQ_CARD_HELD";
 const EVERY: Duration = Duration::from_millis(4);
@@ -179,6 +182,11 @@ impl Watch {
     fn any(&self) -> bool {
         self.0.iter().any(|step| step.held)
     }
+
+    fn stopped(&self, queue: Queue) -> Option<u64> {
+        let step = self.0[queue as usize];
+        step.held.then_some(step.since)
+    }
 }
 
 fn ms(us: u64) -> f64 {
@@ -227,16 +235,31 @@ pub(super) fn start() {
             after_ms = after / 1000,
             "card held: a line says what the card waits for when a queue does not move, and when it goes on ({SWITCH}, in milliseconds; off by default)"
         );
+        lately::keep();
         let watched = std::thread::Builder::new().name("coroq-card-held".into()).spawn(move || {
             let mut watch = Watch::default();
+            let mut beside = None;
             loop {
+                let mut busy = watch.any();
                 if let Some(host) = super::made() {
-                    let now = super::now_us();
-                    for line in watch.pass(now, &look(host, now), after) {
+                    let beside = beside.get_or_insert_with(|| beside::Beside::new(&host.device));
+                    let (now, stopped) = (super::now_us(), watch.stopped(Queue::Present));
+                    let mut lines = watch.pass(now, &look(host, now), after);
+                    if let Some(at) = watch.stopped(Queue::Present).filter(|_| stopped.is_none()) {
+                        lines.push(format!("card held: {}", lately::around(at)));
+                        if let Ok(beside) = beside {
+                            beside.send(now);
+                        }
+                    }
+                    if let Ok(beside) = beside {
+                        lines.extend(beside.pass(now));
+                        busy = beside.any();
+                    }
+                    for line in lines {
                         tracing::info!(target: "coroq_gpu::host", "{line}");
                     }
                 }
-                std::thread::sleep(if watch.any() { EVERY_WHILE_HELD } else { EVERY });
+                std::thread::sleep(if busy || watch.any() { EVERY_WHILE_HELD } else { EVERY });
             }
         });
         if let Err(error) = watched {

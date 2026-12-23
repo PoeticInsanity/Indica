@@ -96,6 +96,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   generated pictures, the screen sometimes stays on the same picture for 35 to 50 milliseconds while the next two are
   ready and the card works on the game's next frame. With the switch, that frame waits until the picture sent to the
   screen has gone, 2 milliseconds at most. It takes turns in a measured run (`COROQ_TURNS`).
+- **Diagnostics:** When the queue that shows the pictures stops, `COROQ_CARD_HELD` also says what moved in the card's
+  memory around that moment (creations, releases, tile mappings), and how long two other queues of the same priority,
+  which show nothing, take for a small work given to them then. It tells a card that is busy elsewhere from a screen that
+  takes no picture.
 
 ### Changed
 

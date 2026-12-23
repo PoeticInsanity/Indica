@@ -1,6 +1,8 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+pub(crate) mod lately;
+
 use std::fmt::Write as _;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
@@ -181,6 +183,7 @@ pub fn note_many(kind: Activity, events: u64, amount: u64) {
     if events == 0 {
         return;
     }
+    lately::note(kind, 0);
     let s = slot(kind);
     if amount != 0 {
         s.amount.fetch_add(amount, Relaxed);
@@ -195,6 +198,7 @@ pub fn note_us(kind: Activity, micros: u64) {
 
 #[inline]
 pub fn note_timed(kind: Activity, micros: u64, amount: u64) {
+    lately::note(kind, micros);
     let s = slot(kind);
     s.micros.fetch_add(micros, Relaxed);
     s.longest.fetch_max(micros, Relaxed);

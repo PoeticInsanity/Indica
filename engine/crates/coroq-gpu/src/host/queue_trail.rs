@@ -240,6 +240,7 @@ fn fence_of(host: &Host, fence: &ID3D12Fence) -> Fence {
 }
 
 pub(crate) fn tiles(queue: &ID3D12CommandQueue, unmap: bool, calls: u32, regions: u32, tiles: u32) {
+    crate::diag::hitch::lately::tiles_mapped();
     if !on() {
         return;
     }
