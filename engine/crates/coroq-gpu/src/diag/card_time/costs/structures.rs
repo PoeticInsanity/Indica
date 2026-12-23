@@ -4,27 +4,27 @@
 use super::*;
 use crate::submission::barriers::structure_chain;
 
-const SIDES: [u32; 3] = [16, 37, 64];
-const USUAL: usize = 1;
+pub(super) const SIDES: [u32; 3] = [16, 37, 64];
+pub(super) const USUAL: usize = 1;
 const MOST: u32 = 40;
 const OBJECTS: u32 = 13_000;
-const ALIGNED: u64 = 256;
+pub(super) const ALIGNED: u64 = 256;
 const LONG: u32 = 4;
 const TEN: u32 = 10;
 
-type Flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAGS;
+pub(super) type Flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAGS;
 type Mode = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_COPY_MODE;
 type Inputs = D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS;
 
 const COMPACTABLE: Flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_ALLOW_COMPACTION;
 const UPDATED: Flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_ALLOW_UPDATE;
-const REFIT: Flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PERFORM_UPDATE;
-const FAST_BUILD: Flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PREFER_FAST_BUILD;
+pub(super) const REFIT: Flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PERFORM_UPDATE;
+pub(super) const FAST_BUILD: Flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PREFER_FAST_BUILD;
 const FAST_RAYS: Flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PREFER_FAST_TRACE;
 const LITTLE: Flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_MINIMIZE_MEMORY;
 
 const CLONED: Mode = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_COPY_MODE_CLONE;
-const COMPACTED: Mode = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_COPY_MODE_COMPACT;
+pub(super) const COMPACTED: Mode = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_COPY_MODE_COMPACT;
 const WRITTEN_OUT: Mode = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_COPY_MODE_SERIALIZE;
 const READ_BACK: Mode = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_COPY_MODE_DESERIALIZE;
 
@@ -32,7 +32,7 @@ const fn both(a: Flags, b: Flags) -> Flags {
     D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAGS(a.0 | b.0)
 }
 
-const KINDS: [(&str, Flags); 5] = [
+pub(super) const KINDS: [(&str, Flags); 5] = [
     ("for a fast build", both(FAST_BUILD, COMPACTABLE)),
     ("for fast rays", both(FAST_RAYS, COMPACTABLE)),
     ("for a fast build, updates allowed", both(both(FAST_BUILD, COMPACTABLE), UPDATED)),
@@ -46,22 +46,22 @@ struct Shape {
     side: u32,
 }
 
-struct Shapes {
+pub(super) struct Shapes {
     device: ID3D12Device5,
-    given: ID3D12Resource,
+    pub(super) given: ID3D12Resource,
     shapes: Vec<Shape>,
-    bottoms: ID3D12Resource,
+    pub(super) bottoms: ID3D12Resource,
     tops: ID3D12Resource,
-    scratch: ID3D12Resource,
-    sizes: ID3D12Resource,
+    pub(super) scratch: ID3D12Resource,
+    pub(super) sizes: ID3D12Resource,
     filed: ID3D12Resource,
-    place: u64,
-    room: u64,
+    pub(super) place: u64,
+    pub(super) room: u64,
     top_room: u64,
     top_scratch: u64,
 }
 
-fn structures(device: &ID3D12Device, bytes: u64) -> ID3D12Resource {
+pub(super) fn structures(device: &ID3D12Device, bytes: u64) -> ID3D12Resource {
     let desc = D3D12_RESOURCE_DESC {
         Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
         Width: bytes,
@@ -80,7 +80,7 @@ fn structures(device: &ID3D12Device, bytes: u64) -> ID3D12Resource {
     made.expect("room")
 }
 
-fn patch(side: u32) -> (Vec<f32>, Vec<u16>) {
+pub(super) fn patch(side: u32) -> (Vec<f32>, Vec<u16>) {
     let mut seed = 0x9e37_79b9_u32;
     let mut points = Vec::new();
     for (y, x) in (0..=side).flat_map(|y| (0..=side).map(move |x| (y, x))) {
@@ -96,7 +96,7 @@ fn patch(side: u32) -> (Vec<f32>, Vec<u16>) {
     (points, indices)
 }
 
-fn object(i: u32, bottom: u64) -> D3D12_RAYTRACING_INSTANCE_DESC {
+pub(super) fn object(i: u32, bottom: u64) -> D3D12_RAYTRACING_INSTANCE_DESC {
     let at = [(i % 113) as f32, (i / 113) as f32, (i % 7) as f32 * 0.25];
     let row = |k: usize| std::array::from_fn(|c| if c == 3 { at[k] } else { f32::from(u8::from(c == k)) });
     let [a, b, c]: [[f32; 4]; 3] = std::array::from_fn(row);
@@ -112,12 +112,12 @@ fn object(i: u32, bottom: u64) -> D3D12_RAYTRACING_INSTANCE_DESC {
     }
 }
 
-fn bytes<T: Copy>(all: &[T]) -> &[u8] {
+pub(super) fn bytes<T: Copy>(all: &[T]) -> &[u8] {
     unsafe { std::slice::from_raw_parts(all.as_ptr().cast(), size_of_val(all)) }
 }
 
 impl Shapes {
-    fn geometry(&self, shape: usize) -> D3D12_RAYTRACING_GEOMETRY_DESC {
+    pub(super) fn geometry(&self, shape: usize) -> D3D12_RAYTRACING_GEOMETRY_DESC {
         let given = unsafe { self.given.GetGPUVirtualAddress() };
         let Shape { points, indices, side } = self.shapes[shape];
         D3D12_RAYTRACING_GEOMETRY_DESC {
@@ -137,7 +137,7 @@ impl Shapes {
         }
     }
 
-    fn bottom(geometry: &D3D12_RAYTRACING_GEOMETRY_DESC, flags: Flags) -> Inputs {
+    pub(super) fn bottom(geometry: &D3D12_RAYTRACING_GEOMETRY_DESC, flags: Flags) -> Inputs {
         Inputs {
             Type: D3D12_RAYTRACING_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL,
             Flags: flags,
@@ -147,7 +147,7 @@ impl Shapes {
         }
     }
 
-    fn top(&self, objects: u32, flags: Flags) -> Inputs {
+    pub(super) fn top(&self, objects: u32, flags: Flags) -> Inputs {
         Inputs {
             Type: D3D12_RAYTRACING_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL,
             Flags: flags,
@@ -159,7 +159,7 @@ impl Shapes {
         }
     }
 
-    fn sized(&self, inputs: &Inputs) -> [u64; 2] {
+    pub(super) fn sized(&self, inputs: &Inputs) -> [u64; 2] {
         let mut info = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_PREBUILD_INFO::default();
         unsafe { self.device.GetRaytracingAccelerationStructurePrebuildInfo(inputs, &mut info) };
         let scratch = info.ScratchDataSizeInBytes.max(info.UpdateScratchDataSizeInBytes);
@@ -167,7 +167,7 @@ impl Shapes {
         [info.ResultDataMaxSizeInBytes, scratch].map(|b| b.next_multiple_of(ALIGNED))
     }
 
-    fn new(bench: &Bench) -> Self {
+    pub(super) fn new(bench: &Bench) -> Self {
         let device: ID3D12Device5 = bench.device.cast().expect("a device that builds");
         let mut content: Vec<u8> = Vec::new();
         let mut put = |all: &[u8]| {
@@ -225,7 +225,7 @@ impl Shapes {
         made
     }
 
-    fn build(&self, l: &ID3D12GraphicsCommandList7, i: u32, shape: usize, flags: Flags, sized: bool) {
+    pub(super) fn build(&self, l: &ID3D12GraphicsCommandList7, i: u32, shape: usize, flags: Flags, sized: bool) {
         let geometry = self.geometry(shape);
         unsafe {
             let at = u64::from(i) * self.room;
@@ -311,7 +311,7 @@ impl Table {
     }
 }
 
-type Work<'a> = &'a dyn Fn(&ID3D12GraphicsCommandList7);
+pub(super) type Work<'a> = &'a dyn Fn(&ID3D12GraphicsCommandList7);
 
 impl Bench {
     fn built(&self, record: Work) -> f64 {
@@ -496,7 +496,7 @@ impl Bench {
     }
 }
 
-fn builds(device: &ID3D12Device) -> bool {
+pub(super) fn builds(device: &ID3D12Device) -> bool {
     let mut options = D3D12_FEATURE_DATA_D3D12_OPTIONS5::default();
     let bytes = size_of_val(&options) as u32;
     unsafe { device.CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS5, (&raw mut options).cast(), bytes) }.is_ok()

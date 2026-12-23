@@ -5,7 +5,7 @@ use std::cell::Cell;
 
 use super::*;
 
-const TILE: u64 = D3D12_TILED_RESOURCE_TILE_SIZE_IN_BYTES as u64;
+pub(super) const TILE: u64 = D3D12_TILED_RESOURCE_TILE_SIZE_IN_BYTES as u64;
 const ONE_AFTER_THE_OTHER: u32 = 256;
 const AT_ONCE: u32 = 32;
 
@@ -54,7 +54,17 @@ fn filled(place: &ID3D12Resource, bytes: u64) {
 }
 
 impl Bench {
-    fn tiled(&self, bytes: u64, shuffled: bool) -> (ID3D12Resource, ID3D12Heap) {
+    pub(super) fn tiled(
+        &self,
+        state: D3D12_RESOURCE_STATES,
+        from: &[u32],
+        piece: u32,
+        at_once: usize,
+        a_heap: u32,
+    ) -> (ID3D12Resource, Vec<ID3D12Heap>) {
+        let bytes = from.len() as u64 * TILE;
+        let count = (from.len() as u32).div_ceil(a_heap);
+        assert!(count == 1 || at_once == 1, "a call names one heap");
         let desc = D3D12_RESOURCE_DESC {
             Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
             Width: bytes,
@@ -67,38 +77,43 @@ impl Bench {
             ..Default::default()
         };
         let whole = D3D12_HEAP_DESC {
-            SizeInBytes: bytes,
+            SizeInBytes: u64::from(a_heap) * TILE,
             Properties: D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() },
             Flags: D3D12_HEAP_FLAG_ALLOW_ONLY_BUFFERS,
             ..Default::default()
         };
-        let (mut made, mut heap): (Option<ID3D12Resource>, Option<ID3D12Heap>) = (None, None);
-        unsafe {
-            self.device.CreateHeap(&whole, &mut heap).expect("a heap");
-            self.device.CreateReservedResource(&desc, D3D12_RESOURCE_STATE_COMMON, None, &mut made).expect("a reserved buffer");
+        let heaps: Vec<ID3D12Heap> = (0..count)
+            .map(|_| {
+                let mut heap: Option<ID3D12Heap> = None;
+                unsafe { self.device.CreateHeap(&whole, &mut heap) }.expect("a heap");
+                heap.expect("a heap")
+            })
+            .collect();
+        let mut made: Option<ID3D12Resource> = None;
+        unsafe { self.device.CreateReservedResource(&desc, state, None, &mut made) }.expect("a reserved buffer");
+        let made = made.expect("a reserved buffer");
+        let (first, inside): (Vec<u32>, Vec<u32>) = from.iter().step_by(piece as usize).map(|&at| (at, at % a_heap)).unzip();
+        let place = |i| D3D12_TILED_RESOURCE_COORDINATE { X: i * piece, ..Default::default() };
+        let at: Vec<_> = (0..first.len() as u32).map(place).collect();
+        let one = vec![D3D12_TILE_REGION_SIZE { NumTiles: piece, ..Default::default() }; first.len()];
+        let (flags, counts) = (vec![D3D12_TILE_RANGE_FLAG_NONE; first.len()], vec![piece; first.len()]);
+        for ((at, first), inside) in at.chunks(at_once).zip(first.chunks(at_once)).zip(inside.chunks(at_once)) {
+            unsafe {
+                self.queue.UpdateTileMappings(
+                    &made,
+                    at.len() as u32,
+                    Some(at.as_ptr()),
+                    Some(one.as_ptr()),
+                    &heaps[(first[0] / a_heap) as usize],
+                    inside.len() as u32,
+                    Some(flags.as_ptr()),
+                    Some(inside.as_ptr()),
+                    Some(counts.as_ptr()),
+                    D3D12_TILE_MAPPING_FLAG_NONE,
+                );
+            }
         }
-        let (made, heap) = (made.expect("a reserved buffer"), heap.expect("a heap"));
-        let tiles = (bytes / TILE) as u32;
-        let moved = |i: u32| if shuffled { i.wrapping_mul(40_503) & (tiles - 1) } else { i };
-        let from: Vec<u32> = (0..tiles).map(moved).collect();
-        let at: Vec<_> = (0..tiles).map(|i| D3D12_TILED_RESOURCE_COORDINATE { X: i, ..Default::default() }).collect();
-        let one = vec![D3D12_TILE_REGION_SIZE { NumTiles: 1, ..Default::default() }; tiles as usize];
-        let (flags, counts) = (vec![D3D12_TILE_RANGE_FLAG_NONE; tiles as usize], vec![1u32; tiles as usize]);
-        unsafe {
-            self.queue.UpdateTileMappings(
-                &made,
-                tiles,
-                Some(at.as_ptr()),
-                Some(one.as_ptr()),
-                &heap,
-                tiles,
-                Some(flags.as_ptr()),
-                Some(from.as_ptr()),
-                Some(counts.as_ptr()),
-                D3D12_TILE_MAPPING_FLAG_NONE,
-            );
-        }
-        (made, heap)
+        (made, heaps)
     }
 
     fn reads(
@@ -142,16 +157,17 @@ impl Bench {
         filled(&noise, bytes);
         let seed = Cell::new(0);
         let mut rows = Vec::new();
-        type Make<'a> = &'a dyn Fn() -> (ID3D12Resource, Option<ID3D12Heap>);
-        let given = |kind| (buffer(&self.device, kind, bytes), None);
+        type Make<'a> = &'a dyn Fn() -> (ID3D12Resource, Vec<ID3D12Heap>);
+        let given = |kind| (buffer(&self.device, kind, bytes), Vec::new());
         let tiled = |shuffled| {
-            let (made, heap) = self.tiled(bytes, shuffled);
-            (made, Some(heap))
+            let moved = |i: u32| if shuffled { i.wrapping_mul(40_503) & (self.size.items - 1) } else { i };
+            let from: Vec<u32> = (0..self.size.items).map(moved).collect();
+            self.tiled(D3D12_RESOURCE_STATE_COMMON, &from, 1, from.len(), self.size.items)
         };
         let places: [(&str, Make<'_>); 5] = [
             ("the card's memory", &|| given(D3D12_HEAP_TYPE_DEFAULT)),
             ("the card's memory the processor writes", &|| given(D3D12_HEAP_TYPE_GPU_UPLOAD)),
-            ("the PC's memory", &|| (noise.clone(), None)),
+            ("the PC's memory", &|| (noise.clone(), Vec::new())),
             ("a reserved buffer, tiles in order", &|| tiled(false)),
             ("a reserved buffer, tiles in disorder", &|| tiled(true)),
         ];
