@@ -24,6 +24,9 @@ fn place() -> &'static Place {
     PLACE.get_or_init(|| {
         let asked = std::env::var_os("COROQ_GRAPHICS_FILE").filter(|p| !p.is_empty()).map_or_else(
             || {
+                if cfg!(test) {
+                    return std::env::temp_dir().join(format!("coroq-tests/{}/graphics.json", std::process::id()));
+                }
                 std::env::var_os("APPDATA")
                     .map(PathBuf::from)
                     .unwrap_or_else(std::env::temp_dir)
