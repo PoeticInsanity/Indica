@@ -168,14 +168,14 @@ fn gone(mark: &ID3D12Fence, mut meanwhile: impl FnMut()) -> f64 {
     began.elapsed().as_secs_f64() * 1e3
 }
 
-#[test]
-fn what_the_title_lets_go_at_its_reset_leaves_its_slots_and_the_card_at_once() {
-    if !is_the_child() {
-        return in_a_process_of_its_own(
-            module_path!(),
-            "what_the_title_lets_go_at_its_reset_leaves_its_slots_and_the_card_at_once",
-            true,
-        );
+const NO_ROOM: Option<&str> = Some("512");
+
+fn let_go_at_a_reset(asked: Option<&str>, card_mb: Option<&str>, at_once: bool) {
+    for (switch, value) in [("COROQ_OLD_TARGETS_FIRST", asked), ("COROQ_CARD_EMULATE_MB", card_mb)] {
+        match value {
+            Some(value) => unsafe { std::env::set_var(switch, value) },
+            None => unsafe { std::env::remove_var(switch) },
+        }
     }
     crate::host::install_warp();
     let heap = view_heap(SLOTS, true);
@@ -190,14 +190,57 @@ fn what_the_title_lets_go_at_its_reset_leaves_its_slots_and_the_card_at_once() {
     let (new, new_mark) = shown(heap, 2);
     assert!([&old_mark, &kept_mark, &new_mark, &pooled_mark].into_iter().all(lives));
     [old, new].into_iter().for_each(release);
-    list_opened();
-    println!("the old target left the card after {:.0} ms", gone(&old_mark, || ()));
-    println!("the pool's old target left it {:.0} ms later", gone(&pooled_mark, || ()));
-    assert_eq!(crate::host::list_fence::title_lists_open(), 1, "the list of the next picture is not sent yet");
+    let next_picture = list_opened();
+    if at_once {
+        println!("the old target left the card after {:.0} ms", gone(&old_mark, || ()));
+        println!("the pool's old target left it {:.0} ms later", gone(&pooled_mark, || ()));
+        assert_eq!(crate::host::list_fence::title_lists_open(), 1, "the list of the next picture is not sent yet");
+        assert!(!lives(&pooled_mark) && !host.keeps(3), "the title let its pool go just before its reset told of itself");
+    } else {
+        std::thread::sleep(std::time::Duration::from_millis(400));
+        assert!(lives(&old_mark), "it stays until the title has sent its next picture");
+        list_sent(next_picture);
+        println!("the old target left {:.0} ms after the next picture", gone(&old_mark, || list_sent(list_opened())));
+    }
     assert!(!lives(&old_mark) && !host.keeps(0), "the title let it go at its reset");
-    assert!(!lives(&pooled_mark) && !host.keeps(3), "the title let its pool go just before its reset told of itself");
     assert!(lives(&kept_mark) && host.keeps(1), "the title keeps it");
     assert!(lives(&new_mark) && host.keeps(2), "it was made after the reset: its slot shows it until it is written again");
+}
+
+#[test]
+fn old_targets_leave_after_the_next_picture_where_the_card_has_room() {
+    if !is_the_child() {
+        let name = "old_targets_leave_after_the_next_picture_where_the_card_has_room";
+        return in_a_process_of_its_own(module_path!(), name, true);
+    }
+    let_go_at_a_reset(None, None, false);
+}
+
+#[test]
+fn old_targets_leave_their_slots_and_the_card_at_once_where_it_has_no_room() {
+    if !is_the_child() {
+        let name = "old_targets_leave_their_slots_and_the_card_at_once_where_it_has_no_room";
+        return in_a_process_of_its_own(module_path!(), name, true);
+    }
+    let_go_at_a_reset(None, NO_ROOM, true);
+}
+
+#[test]
+fn old_targets_leave_at_once_on_any_card_when_the_switch_says_so() {
+    if !is_the_child() {
+        let name = "old_targets_leave_at_once_on_any_card_when_the_switch_says_so";
+        return in_a_process_of_its_own(module_path!(), name, true);
+    }
+    let_go_at_a_reset(Some("1"), None, true);
+}
+
+#[test]
+fn old_targets_leave_after_the_next_picture_on_any_card_when_the_switch_says_so() {
+    if !is_the_child() {
+        let name = "old_targets_leave_after_the_next_picture_on_any_card_when_the_switch_says_so";
+        return in_a_process_of_its_own(module_path!(), name, true);
+    }
+    let_go_at_a_reset(Some("0"), NO_ROOM, false);
 }
 
 #[test]
