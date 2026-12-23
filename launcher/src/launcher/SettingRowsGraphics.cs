@@ -71,7 +71,7 @@ internal sealed partial class Shell {
     }
     string UpscalerModeName(RowsNow n,string mode) {
         return mode == "dlaa" ? M(AdapterSettings.Enabled && !n.DlssPicked ? "choice.native_aa" : GraphicsSettings.FullSizeKey(n.G.Upscaler))
-            : mode == UpscalerModes.Ultra ? M("choice.ultra_quality") : DlssName(mode);
+            : M("choice." + mode);
     }
     SettingRow ModeLine(RowsNow n) {
         if (!n.Upscaled) return null;
@@ -82,11 +82,13 @@ internal sealed partial class Shell {
         string now = UpscalerModes.Selected(g);
         string dlaa = GraphicsSettings.DlaaOffered(output[0],output[1]) ? null : DlaaHeld(output);
         string ultra = UpscalerModes.Fits(output) ? null : GameMenu.Format(M("upscaler.scale_held"),Percent(GraphicsSettings.RenderScaleMost(output[0],output[1])));
+        var off = words.Select(m => m == "dlaa" ? dlaa : m == UpscalerModes.Ultra ? ultra : null).ToArray();
+        var names = words.Select(m => UpscalerModeName(n,m)).ToArray();
+        var sizes = words.Select((m,i) => m == "custom" || off[i] != null ? null : SizeText(OutputShapes.ModeRender(output,g,m))).ToArray();
         var row = Line(n,"upscaler_mode",GameMenu.Label(s,locale.Code,false),CatalogueHelp(s),EffectOf("upscaler_mode")).Locked(MenuLock(s))
-            .Steps(words.Select(m => UpscalerModeName(n,m)).ToArray(),Array.IndexOf(words,now),i => { UpscalerModes.Choose(g,words[i]); SaveGraphics(g); },Array.IndexOf(words,"quality"))
-            .Without(words.Select(m => m == "dlaa" ? dlaa : m == UpscalerModes.Ultra ? ultra : null).ToArray());
-        foreach (string m in words.Where(m => m != "custom" && (m != "dlaa" || dlaa == null) && (m != UpscalerModes.Ultra || ultra == null)))
-            row.Fact(UpscalerModeName(n,m),SizeText(OutputShapes.ModeRender(output,g,m)),m == now);
+            .Named(names,Array.IndexOf(words,now),i => { UpscalerModes.Choose(g,words[i]); SaveGraphics(g); },Array.IndexOf(words,"quality")).Without(off).Sized(sizes);
+        row.Levels = row.Kind == RowKind.Step;
+        for (int i = 0; i < words.Length; i++) if (sizes[i] != null) row.Fact(names[i],sizes[i],words[i] == now);
         var named = words.Where(m => m != "custom").ToArray();
         row.Lit = words.Select(m => m != "custom" ? Array.IndexOf(named,m) + 1 : named.Count(w => ModeShare(w) <= OutputShapes.ModePart(m,g.RenderScale) + 0.001f)).ToArray();
         row.Note(dlaa).Note(TitleAaWords(g));
@@ -154,7 +156,7 @@ internal sealed partial class Shell {
         var g = n.G; var words = GameMenu.Presets;
         var row = Line(n,"dlss_preset",M("panel.dlss_preset"),M("panel.help.dlss_preset"),EffectOf("dlss_preset"))
             .Locked(LockOf("COROQ_DLSS_PRESET")).Locked(n.Dlss ? null : T("upscalerMenuNoDlss"))
-            .Turns(words.Select(p => p == "default" ? M("menu.hint.default") : p == "recommended" ? M("menu.dlss_preset.recommended") : p.ToUpperInvariant()).ToArray(),
+            .Named(words.Select(p => p == "default" ? M("menu.hint.default") : p == "recommended" ? M("menu.dlss_preset.recommended") : p.ToUpperInvariant()).ToArray(),
                 Math.Max(0,Array.IndexOf(words,g.DlssPreset)),i => { g.DlssPreset = words[i]; SaveGraphics(g); },0);
         if (n.Fit != null && n.Fit.HeavyPreset) row.Warns(T("vramFitPreset",n.Fit.Preset));
         return row;

@@ -44,7 +44,7 @@ internal sealed partial class Shell {
         all["overlay.bench_size"] = n => PanelRow(n,"bench_size").Segments(new[]{M("panel.bench_sizes.0"),M("panel.bench_sizes.1")},OverlayField(n,"overlay","bench_size") == "full" ? 1 : 0,
             i => PickPanel("bench_size",Quoted(GameMenu.BenchSizes[i])),0);
         all["overlay.bench_position"] = n => PanelLine(n,"overlay.bench_position",M("panel.bench_position"),GameMenu.Text(locale.Code,"panel.help.bench_position"))
-            .Turns(Enumerable.Range(0,4).Select(i => M("panel.corners." + i)).Concat(new[]{M("panel.centers.0"),M("panel.centers.1")}).ToArray(),
+            .Named(Enumerable.Range(0,4).Select(i => M("panel.corners." + i)).Concat(new[]{M("panel.centers.0"),M("panel.centers.1")}).ToArray(),
                 Math.Max(0,Array.IndexOf(GameMenu.BenchPositions,OverlayField(n,"overlay","bench_position") ?? "top-left")),i => PickPanel("bench_position",Quoted(GameMenu.BenchPositions[i])),Array.IndexOf(GameMenu.BenchPositions,"top-left"));
         for (int k = 0; k < GameMenu.Sections.Length; k++) {
             int index = k; string name = GameMenu.Sections[k];

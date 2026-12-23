@@ -351,6 +351,12 @@ public static class Kit {
     public static readonly DependencyProperty KeysProperty = DependencyProperty.RegisterAttached("Keys",typeof(string),typeof(Kit),new FrameworkPropertyMetadata(""));
     public static string GetKeys(DependencyObject o) { return (string)o.GetValue(KeysProperty); }
     public static void SetKeys(DependencyObject o,string v) { o.SetValue(KeysProperty,v); }
+    public static readonly DependencyProperty BesideProperty = DependencyProperty.RegisterAttached("Beside",typeof(string),typeof(Kit),new FrameworkPropertyMetadata(""));
+    public static string GetBeside(DependencyObject o) { return (string)o.GetValue(BesideProperty); }
+    public static void SetBeside(DependencyObject o,string v) { o.SetValue(BesideProperty,v); }
+    public static readonly DependencyProperty ReasonProperty = DependencyProperty.RegisterAttached("Reason",typeof(string),typeof(Kit),new FrameworkPropertyMetadata(""));
+    public static string GetReason(DependencyObject o) { return (string)o.GetValue(ReasonProperty); }
+    public static void SetReason(DependencyObject o,string v) { o.SetValue(ReasonProperty,v); }
     public static readonly DependencyProperty KeyedProperty = DependencyProperty.RegisterAttached("Keyed",typeof(bool),typeof(Kit),new FrameworkPropertyMetadata(false));
     public static bool GetKeyed(DependencyObject o) { return (bool)o.GetValue(KeyedProperty); }
     public static void SetKeyed(DependencyObject o,bool v) { o.SetValue(KeyedProperty,v); }

@@ -163,7 +163,7 @@ internal sealed partial class Shell {
         Action<int> pick = i => { g.SetSwitch(s.Key,order[i]); SaveGraphics(g); };
         int now = Array.IndexOf(order,s.Words[at]), rest = Array.IndexOf(order,s.Words[0]);
         if (s.Key == "tree_distance") return row.Steps(labels,now,pick,rest);
-        return labels.Length <= 3 ? row.Segments(labels,now,pick,rest) : row.Turns(labels,now,pick,rest);
+        return labels.Length <= 3 ? row.Segments(labels,now,pick,rest) : labels.Length > 4 && order.All(w => Figure(w) == null) ? row.Named(labels,now,pick,rest) : row.Turns(labels,now,pick,rest);
     }
     static string[] Rising(SwitchKey s) {
         if (s.Words.All(w => Figure(w) != null)) return s.Words.OrderBy(w => Figure(w).Value).ToArray();
@@ -219,6 +219,7 @@ internal sealed partial class Shell {
         if (key == "keep_awake") return row.Turn(M("off"),M("on"),at == 1,on => { SetPerformance(g,key,on ? 1 : 0); SaveGraphics(g); },rest == 1);
         var labels = PerformanceChoices(key);
         Action<int> pick = i => { SetPerformance(g,key,i); SaveGraphics(g); };
+        if (key == "cpu_placement") return row.Named(labels,at,pick,rest);
         return key == "process_priority" || key == "pipeline_workers" && labels.Length <= 4 ? row.Segments(labels,at,pick,rest) : row.Turns(labels,at,pick,rest);
     }
 

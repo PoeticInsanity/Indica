@@ -291,11 +291,13 @@ internal sealed partial class Shell {
         return step;
     }
     static string WhyNot(string[] off,int at) { return off == null || at < 0 || at >= off.Length || String.IsNullOrEmpty(off[at]) ? null : off[at]; }
-    ComboBox Dropdown(string name,string[] labels,int selected,Action<int> changed,double width = 232,bool enabled = true,string[] off = null) {
+    ComboBox Dropdown(string name,string[] labels,int selected,Action<int> changed,double width = 232,bool enabled = true,string[] off = null,string[] beside = null) {
         var box = new ComboBox { MinWidth = width, IsEnabled = enabled, HorizontalAlignment = HorizontalAlignment.Left };
         for (int i = 0; i < labels.Length; i++) {
             var item = new ComboBoxItem { Content = labels[i] };
-            if (i != selected) Unavailable(item,off,i);
+            string more = WhyNot(beside,i), reason = i == selected ? null : WhyNot(off,i);
+            if (more != null) { Kit.SetBeside(item,more); AutomationProperties.SetName(item,labels[i] + ", " + more); }
+            if (reason != null) { item.IsEnabled = false; Kit.SetReason(item,reason); AutomationProperties.SetHelpText(item,reason); }
             box.Items.Add(item);
         }
         box.SelectedIndex = selected;
