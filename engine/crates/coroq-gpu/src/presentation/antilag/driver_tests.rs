@@ -1,8 +1,8 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::sync::atomic::{AtomicI64, Ordering::Relaxed};
-use std::sync::mpsc::sync_channel;
+use std::sync::mpsc::{channel, sync_channel};
+use std::time::Instant;
 
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_12_0;
@@ -15,6 +15,8 @@ use windows_sys::Win32::System::Performance::{QueryPerformanceCounter, QueryPerf
 
 use super::rules::AMD;
 use super::{cq_antilag_exit, cq_antilag_init, cq_antilag_input};
+use crate::host::frame_time::{Call, Origin, Pace, pace};
+use crate::presentation::lead::Law;
 
 const IN_FLIGHT: u64 = 2;
 const RINGS: u64 = 4;
@@ -23,14 +25,12 @@ const STAMPS: u32 = 2 * LISTS as u32;
 const BYTES: u64 = 64 << 20;
 const WARM: u64 = 170;
 const COUNTED: u64 = 60;
-const MARGIN_MS: f64 = 1.5;
-const DOOR_MS: f64 = 1.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Sleep {
     None,
     Driver,
-    Ours,
+    Ours(i64),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -103,17 +103,30 @@ fn buffer(device: &ID3D12Device, bytes: u64, kind: D3D12_HEAP_TYPE, state: D3D12
     made.expect("a buffer")
 }
 
-fn radeon(factory: &IDXGIFactory6) -> IDXGIAdapter1 {
-    let is_amd = |card: &IDXGIAdapter1| unsafe { card.GetDesc1() }.is_ok_and(|d| d.VendorId == AMD);
-    (0..).map_while(|n| unsafe { factory.EnumAdapters1(n) }.ok()).find(is_amd).expect("a Radeon in this machine")
+fn asked_card() -> (u32, Option<u32>) {
+    let Ok(asked) = std::env::var("COROQ_TEST_CARD") else {
+        return (AMD, None);
+    };
+    let mut ids = asked.split(':').map(|id| u32::from_str_radix(id.trim(), 16).expect("vendor:device, in hexadecimal"));
+    (ids.next().expect("a vendor"), ids.next())
+}
+
+fn card(factory: &IDXGIFactory6) -> IDXGIAdapter1 {
+    let (vendor, device) = asked_card();
+    let is_it = |d: DXGI_ADAPTER_DESC1| d.VendorId == vendor && device.is_none_or(|device| d.DeviceId == device);
+    (0..)
+        .map_while(|n| unsafe { factory.EnumAdapters1(n) }.ok())
+        .find(|card| unsafe { card.GetDesc1() }.is_ok_and(is_it))
+        .expect("that card in this machine")
 }
 
 impl Stage {
     fn new() -> Self {
+        crate::host::record_losses();
         unsafe {
             let factory: IDXGIFactory6 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("DXGI");
             let mut device: Option<ID3D12Device> = None;
-            D3D12CreateDevice(&radeon(&factory), D3D_FEATURE_LEVEL_12_0, &mut device).expect("a device");
+            D3D12CreateDevice(&card(&factory), D3D_FEATURE_LEVEL_12_0, &mut device).expect("a device");
             let device = device.expect("a device");
             let kind = D3D12_COMMAND_LIST_TYPE_DIRECT;
             let queue: ID3D12CommandQueue =
@@ -223,6 +236,10 @@ impl Stage {
         while unsafe { self.fence.GetCompletedValue() } < value {
             std::thread::yield_now();
         }
+        if let Err(lost) = unsafe { self.device.GetDeviceRemovedReason() } {
+            println!("the card is lost: {lost}");
+            std::process::exit(77);
+        }
     }
 
     fn ms(&self, value: f64) -> i64 {
@@ -257,17 +274,24 @@ impl Stage {
         unsafe { self.fence.Signal(0) }.expect("signalled");
         let (to_render, updates) = sync_channel::<(u64, i64)>(0);
         let images = WARM + COUNTED;
-        let (ours, stood) = (&AtomicI64::new(0), &AtomicI64::new(0));
+        let (to_law, paces) = channel::<Pace>();
         let mut seen = Seen::default();
         let slept = std::thread::scope(|s| {
             let updating = s.spawn(move || {
                 let mut slept = 0;
+                let (mut law, mut last) = (Law::new(if let Sleep::Ours(idle) = c.sleep { idle } else { 0 }), None::<Instant>);
                 for i in 0..images {
                     let before = counter();
                     match c.sleep {
                         Sleep::None => {}
                         Sleep::Driver => assert_eq!(unsafe { cq_antilag_input(true) }, 0, "{}", c.name),
-                        Sleep::Ours => self.spin_until(before + ours.load(Relaxed)),
+                        Sleep::Ours(_) => {
+                            let wait = law.wait(paces.try_iter(), last.map(|at| at.elapsed()));
+                            if !wait.is_zero() {
+                                std::thread::sleep(wait);
+                            }
+                            last = Some(Instant::now());
+                        }
                     }
                     let now = counter();
                     if i >= WARM {
@@ -278,7 +302,6 @@ impl Stage {
                     if to_render.send((i, now)).is_err() {
                         break;
                     }
-                    stood.store(counter() - ready, Relaxed);
                 }
                 slept
             });
@@ -288,10 +311,17 @@ impl Stage {
             let mut first_end = 0;
             let mut look = |i: u64, sent: &[i64; LISTS], began: i64| {
                 let lists = self.landed(i % RINGS);
-                let mut least = i64::MAX;
+                let calls: [Call; LISTS] = std::array::from_fn(|k| {
+                    let (start, end) = (lists[k].0 as u64, lists[k].1 as u64);
+                    Call { start, end, sent: Some(sent[k] as u64), origin: Origin::Title }
+                });
+                if i > 0
+                    && let Some(known) = pace(&calls, last_end as u64)
+                {
+                    let _ = to_law.send(known.map(|ticks| (ticks as f64 * 1e3 / self.a_ms) as i64));
+                }
                 let mut idle_since = last_end;
                 for (k, &(from, to)) in lists.iter().enumerate() {
-                    least = least.min(idle_since - sent[k]);
                     if i >= WARM {
                         seen.card_ms += (to - from) as f64;
                         seen.waited_ms[k] += (from - sent[k]) as f64;
@@ -306,10 +336,6 @@ impl Stage {
                 if i >= WARM {
                     seen.lag_ms += (last_end - began) as f64;
                     seen.image_ms = (last_end - first_end) as f64;
-                }
-                if i > 0 {
-                    let spare = (least - self.ms(MARGIN_MS)).max(stood.load(Relaxed) - self.ms(DOOR_MS));
-                    ours.store((ours.load(Relaxed) + spare / 8).clamp(0, self.ms(60.0)), Relaxed);
                 }
             };
             for (i, started) in updates {
@@ -359,11 +385,11 @@ impl Drop for Stage {
 }
 
 #[test]
-#[ignore = "keeps this machine's Radeon busy for a minute"]
-fn what_the_driver_s_wait_looks_at() {
+#[ignore = "keeps a card of this machine busy for a minute: its Radeon, or the one of COROQ_TEST_CARD=vendor:device"]
+fn what_the_driver_s_wait_and_ours_do_on_a_card() {
     let stage = Stage::new();
     println!("{:.2} copies of {} MB a millisecond", stage.copies_a_ms, BYTES >> 20);
-    let ready = unsafe { cq_antilag_init(stage.device.as_raw()) };
+    let ready = if asked_card().0 == AMD { unsafe { cq_antilag_init(stage.device.as_raw()) } } else { -1 };
     println!("Anti-Lag 2: {ready:#x}");
     let light = Course {
         name: "15 ms of card, no sleep",
@@ -382,20 +408,28 @@ fn what_the_driver_s_wait_looks_at() {
         light,
         Course { name: "15 ms, the driver's wait", sleep: Sleep::Driver, ..light },
         Course { name: "15 ms, its wait, the first lists kept", sleep: Sleep::Driver, kept: true, ..light },
-        Course { name: "15 ms, a sleep that counts every list", sleep: Sleep::Ours, ..light },
+        Course { name: "15 ms, our wait", sleep: Sleep::Ours(150), ..light },
+        Course { name: "15 ms, our wait, 0.5 ms without work", sleep: Sleep::Ours(500), ..light },
         heavy,
         Course { name: "21 ms, the driver's wait", sleep: Sleep::Driver, ..heavy },
         Course { name: "21 ms, its wait, the first lists kept", sleep: Sleep::Driver, kept: true, ..heavy },
-        Course { name: "21 ms, a sleep that counts every list", sleep: Sleep::Ours, ..heavy },
+        Course { name: "21 ms, our wait", sleep: Sleep::Ours(150), ..heavy },
+        Course { name: "21 ms, our wait, 0.5 ms without work", sleep: Sleep::Ours(500), ..heavy },
         late,
         Course { name: "15 ms, after 22 ms, the driver's wait", sleep: Sleep::Driver, ..late },
-        Course { name: "15 ms, after 22 ms, that counts every list", sleep: Sleep::Ours, ..late },
+        Course { name: "15 ms, after 22 ms, our wait", sleep: Sleep::Ours(150), ..late },
         uneven,
         Course { name: "15 ms, uneven, the driver's wait", sleep: Sleep::Driver, ..uneven },
-        Course { name: "15 ms, uneven, that counts every list", sleep: Sleep::Ours, ..uneven },
+        Course { name: "15 ms, uneven, our wait", sleep: Sleep::Ours(150), ..uneven },
     ];
+    let mut free_lag = 0.0;
     for c in courses.into_iter().filter(|c| ready == 0 || c.sleep != Sleep::Driver) {
         let seen = stage.play(c);
+        match c.sleep {
+            Sleep::None => free_lag = seen.lag_ms,
+            Sleep::Ours(_) if seen.slept_ms > 1.0 => assert!(seen.lag_ms < free_lag, "{}: {seen:?} against {free_lag} ms", c.name),
+            _ => {}
+        }
         println!(
             "{:44} image {:5.2} ms, card {:5.2}, without work {:5.2}, from the update to the card's end {:5.2}, slept {:5.2}; \
              before each list: waited {:.1?}, card without work {:.1?}",

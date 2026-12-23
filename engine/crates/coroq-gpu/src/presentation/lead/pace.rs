@@ -38,7 +38,7 @@ fn idle_us() -> i64 {
 }
 
 #[derive(Debug)]
-struct Law {
+pub(crate) struct Law {
     idle: i64,
     works: VecDeque<i64>,
     spare: i64,
@@ -48,7 +48,7 @@ struct Law {
 }
 
 impl Law {
-    const fn new(idle: i64) -> Self {
+    pub(crate) const fn new(idle: i64) -> Self {
         Self { idle, works: VecDeque::new(), spare: 0, wanted: FIRST_SPARE_US, seen: 0, held: 0 }
     }
 
@@ -75,7 +75,7 @@ impl Law {
         Some(Duration::from_micros(us.max(0).unsigned_abs()))
     }
 
-    fn wait(&mut self, paces: impl IntoIterator<Item = Pace>, since_last: Option<Duration>) -> Duration {
+    pub(crate) fn wait(&mut self, paces: impl IntoIterator<Item = Pace>, since_last: Option<Duration>) -> Duration {
         let left = match (self.period(paces), since_last) {
             (Some(period), Some(since)) => period.saturating_sub(since).min(MOST_WAIT),
             _ => Duration::ZERO,

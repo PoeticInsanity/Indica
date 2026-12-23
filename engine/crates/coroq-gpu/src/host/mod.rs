@@ -451,6 +451,11 @@ fn finish_with(
 static HOST: OnceLock<Option<Host>> = OnceLock::new();
 
 #[cfg(test)]
+pub(crate) fn record_losses() {
+    dred::enable(true, true);
+}
+
+#[cfg(test)]
 pub(crate) fn software_device_alone() -> std::sync::MutexGuard<'static, ()> {
     static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
     ONE.lock().unwrap_or_else(|e| e.into_inner())

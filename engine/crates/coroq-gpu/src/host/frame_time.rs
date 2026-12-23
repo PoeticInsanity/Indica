@@ -11,6 +11,8 @@ use crate::diag::load_stall;
 use spans::{Closed, FrameLedger, FrameResult, SLOT_TIMESTAMPS, SLOTS, TimestampRing, Window};
 pub(crate) use spans::{Mean, Times};
 pub(crate) use wait::{Origin, Pace};
+#[cfg(test)]
+pub(crate) use wait::{Call, pace};
 use wait::{Calibration, Sent, Totals};
 
 fn on() -> bool {

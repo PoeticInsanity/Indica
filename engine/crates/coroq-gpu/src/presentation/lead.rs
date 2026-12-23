@@ -3,6 +3,9 @@
 
 mod pace;
 
+#[cfg(test)]
+pub(crate) use pace::Law;
+
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock, PoisonError};
