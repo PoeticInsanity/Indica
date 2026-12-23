@@ -81,6 +81,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   Windows' own software card stops at the first mesh drawn without a pixel program: `COROQ_D3D12_WARP_DLL=<file>` takes
   a newer one. `COROQ_GEOMETRY_WHOLE=all` keeps the streamed geometry in whole buffers there too, as on a card with
   plenty of memory.
+- **Diagnostics:** The log says each call that Windows or the driver held for 20 milliseconds or more, when memory of the
+  card is made or let go and when work is sent to it: what it was, how long it took, and its thread. When the whole card
+  stops, such calls end together, and the one that began first tells what stopped it.
 
 ### Changed
 

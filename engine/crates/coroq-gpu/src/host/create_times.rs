@@ -103,6 +103,7 @@ fn count(kind: Kind, thread: Thread, micros: u64) {
         crate::diag::hitch::Activity::LayerKernelCreations
     };
     crate::diag::hitch::note_us(activity, micros);
+    crate::diag::hitch::long_calls::note(kind.name(), micros);
 }
 
 pub(crate) fn note(kind: Kind, since: std::time::Instant) {

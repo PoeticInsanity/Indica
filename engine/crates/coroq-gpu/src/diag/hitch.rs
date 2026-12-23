@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 pub(crate) mod lately;
+pub(crate) mod long_calls;
 
 use std::fmt::Write as _;
 use std::sync::OnceLock;
@@ -199,6 +200,7 @@ pub fn note_us(kind: Activity, micros: u64) {
 #[inline]
 pub fn note_timed(kind: Activity, micros: u64, amount: u64) {
     lately::note(kind, micros);
+    long_calls::of(kind, micros);
     let s = slot(kind);
     s.micros.fetch_add(micros, Relaxed);
     s.longest.fetch_max(micros, Relaxed);

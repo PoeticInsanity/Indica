@@ -388,6 +388,7 @@ fn slow_call(kind: usize, us: u64) {
         return;
     }
     crate::diag::hitch::note_us(crate::diag::hitch::Activity::SlowCardCalls, us);
+    crate::diag::hitch::long_calls::note(KINDS[kind], us);
     LONGEST_CALL.fetch_max(longest_of(us, kind), Ordering::Relaxed);
 }
 
