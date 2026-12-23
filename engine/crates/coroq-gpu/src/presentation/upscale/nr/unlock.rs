@@ -473,15 +473,14 @@ pub(super) fn not_taken() -> Option<&'static str> {
 }
 
 pub(super) fn standing(now: Standing, why: Option<&str>) -> Standing {
-    match WAY.get() {
-        None | Some(Way::Native) => now,
-        Some(_) => told(now, why, AT_WORK.load(Relaxed)),
-    }
+    told(now, why, AT_WORK.load(Relaxed))
 }
 
 fn told(now: Standing, why: Option<&str>, at_work: bool) -> Standing {
     match (now, why) {
         (Standing::Ended, Some(NEXT_START)) => Standing::NextStart,
+        (Standing::Ended, Some(runtime::MISSING)) => Standing::NoRuntime,
+        (Standing::Ended, Some(runtime::INVALID)) => Standing::Unsigned,
         (Standing::Ended, Some(NOT_KNOWN | CHANGED)) => Standing::OtherFile,
         (Standing::Ended, Some(NO_COMPILER | NOT_REBUILT | NOT_TAKEN)) => Standing::NotForDriver,
         (Standing::Ended, Some(runtime::UPDATE)) => Standing::OldDriver,
@@ -722,7 +721,10 @@ mod tests {
             (NO_COMPILER, Standing::NotForDriver),
             (NOT_REBUILT, Standing::NotForDriver),
             (NOT_TAKEN, Standing::NotForDriver),
+            (runtime::MISSING, Standing::NoRuntime),
+            (runtime::INVALID, Standing::Unsigned),
             (runtime::UPDATE, Standing::OldDriver),
+            (runtime::NOT_ON_CARD, Standing::Ended),
             (STILL_REFUSED, Standing::Ended),
         ] {
             assert_eq!(told(Standing::Ended, Some(why), false), standing, "{why}");

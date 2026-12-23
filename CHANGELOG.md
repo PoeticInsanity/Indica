@@ -294,6 +294,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** Where the card or the PC runs short of memory, a shader pipeline made ahead is no longer
   thrown away at the very moment the game draws with it. That draw was missing for one picture, and for good if the game
   makes it only once, as it does the decorations of a character.
+- **Launcher and in-game menu:** The help of DLSS 5 says that its file comes with Coroq, with nothing to download. It
+  asked for "NVIDIA's signed DLSS 5 file", as if the player had to find it.
+- **In-game menu:** When DLSS 5 cannot run because `nvngx_dlssnr.dll` is missing, because its signature is not NVIDIA's
+  or, on an RTX 50, because the driver is too old, its row in F10 says which and what to do, in the player's language.
+  It only said to see the log.
 - **Launch window:** Coroq's launch window left as soon as the shader pipelines were made, even with the game's picture
   still black: in a benchmark started from the launcher, a dark screen of a second or two could follow. It now stays
   while that picture is black, 25 seconds at most after the pipelines, and leaves when the menu or the world shows. As

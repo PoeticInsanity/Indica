@@ -17,7 +17,7 @@ use windows::core::Interface;
 
 const RUNTIME: &str = "nvngx_dlssnr.dll";
 const SIGNER: &str = "NVIDIA Corporation";
-const INVALID: &str = "Invalid NVIDIA signature on nvngx_dlssnr.dll";
+pub(super) const INVALID: &str = "Invalid NVIDIA signature on nvngx_dlssnr.dll";
 pub(super) const MISSING: &str = "NVIDIA's signed nvngx_dlssnr.dll was not found";
 const NO_NGX: &str = "NVIDIA NGX is not ready: DLSS itself is not available";
 const NOT_LOCAL: &str = "Use absolute local NGX model folders without redirects";

@@ -77,7 +77,7 @@ The defaults of the first three rows suit nearly every card. DLSS 5 is yours to 
 | **DLSS model** | Shown with DLSS. Default: K on RTX 20 and 30; on RTX 40 and 50, K in DLAA, Quality and Balanced, M in Performance, L in Ultra performance. Recommended: that table on every card. | Default, Recommended, J, K, L, M | Default | next launch |
 | **FSR version** | Shown with FSR. Auto: FSR 4 on Radeon RX 9000, FSR 3.1 on other cards. | Auto, FSR 4, FSR 3.1 | Auto | next launch |
 | **Render size on a 16-pixel grid** | Rounds the drawn size to whole 16-pixel tiles. Off keeps the exact size. | Off, On | On | next launch |
-| **DLSS 5** | Experimental, RTX 40 and 50. Neural rendering over the finished picture, before frame generation. Auto lowers its working size when the card cannot keep up, never below 50%. Needs NVIDIA's signed DLSS 5 file. Unofficial on RTX 40: NVIDIA does not offer it on these cards yet, and turning it on takes effect at the next launch. | Off, Auto, On | Off | at once |
+| **DLSS 5** | Experimental, RTX 40 and 50. Neural rendering over the finished picture, before frame generation. Auto lowers its working size when the card cannot keep up, never below 50%. Its file comes with Coroq: nothing to download. Unofficial on RTX 40: NVIDIA does not offer it on these cards yet, and turning it on takes effect at the next launch. | Off, Auto, On | Off | at once |
 
 While **DLSS 5** is on Auto or On, its own rows follow:
 

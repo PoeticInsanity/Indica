@@ -274,11 +274,19 @@ fn explicit_dir(path: Option<std::ffi::OsString>, dir: Option<std::ffi::OsString
     [path, dir].into_iter().flatten().find(|v| !v.is_empty()).map(PathBuf::from)
 }
 
+fn model_dir() -> Option<PathBuf> {
+    let explicit = explicit_dir(std::env::var_os("COROQ_DLSS_NR_PATH"), std::env::var_os("COROQ_DLSS_NR_DIR"));
+    let dlss_path = std::env::var("COROQ_DLSS_PATH").ok().map(PathBuf::from);
+    let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf));
+    find_dll_dir(explicit.as_deref(), dlss_path.as_deref(), exe_dir.as_deref(), &[BUILD])
+}
+
 pub(crate) fn ngx_dir(model: Option<&str>) -> Option<&'static PathBuf> {
     static DIR: OnceLock<Option<PathBuf>> = OnceLock::new();
     DIR.get_or_init(|| {
         let asked = wanted();
         let way = unlock::way();
+        let found = model_dir();
         match way {
             Way::Native => {}
             Way::Closed => {
@@ -289,14 +297,13 @@ pub(crate) fn ngx_dir(model: Option<&str>) -> Option<&'static PathBuf> {
             }
             _ if on() => {}
             _ => {
-                unlock::left_for_the_next_start();
+                if found.is_some() {
+                    unlock::left_for_the_next_start();
+                }
                 return None;
             }
         }
-        let explicit = explicit_dir(std::env::var_os("COROQ_DLSS_NR_PATH"), std::env::var_os("COROQ_DLSS_NR_DIR"));
-        let dlss_path = std::env::var("COROQ_DLSS_PATH").ok().map(PathBuf::from);
-        let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf));
-        let found = find_dll_dir(explicit.as_deref(), dlss_path.as_deref(), exe_dir.as_deref(), &[BUILD])?;
+        let found = found?;
         if !asked && model.is_some_and(|model| found == Path::new(model)) {
             return None;
         }
@@ -571,6 +578,8 @@ pub enum Standing {
     NoGuides,
     Preparing,
     NextStart,
+    NoRuntime,
+    Unsigned,
     OtherFile,
     OldDriver,
     NotForDriver,
@@ -591,6 +600,8 @@ impl Standing {
             Standing::NoGuides => "no_guides",
             Standing::Preparing => "preparing",
             Standing::NextStart => "next_start",
+            Standing::NoRuntime => "no_runtime",
+            Standing::Unsigned => "unsigned",
             Standing::OtherFile => "other_file",
             Standing::OldDriver => "old_driver",
             Standing::NotForDriver => "not_for_driver",
