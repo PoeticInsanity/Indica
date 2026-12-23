@@ -105,7 +105,7 @@ mod tests {
 
     fn upscaled_city(n: usize, sleeps: bool) -> Image {
         let slept_us = [8_100, 10_400, 9_300, 7_600][n % 4];
-        Image { frame_us: 21_970, paced_us: 0, slept_us, busy: if !sleeps { 97 } else if n % 120 < 50 { 85 } else { 89 } }
+        Image { frame_us: 21_970, paced_us: 0, slept_us, busy: if !sleeps { 97 } else if n % 400 < 200 { 85 } else { 89 } }
     }
 
     #[test]
