@@ -113,6 +113,19 @@ and keep their entries until the folder is back or the player removes it.
   `ru`, `pl` and `zh-CN` (`locales/` and `menu/` in [`launcher/src/launcher/`](launcher/src/launcher)).
 - English text is US English; the build checks it. Texts are short and plain: the label first, never a repeat of the
   title.
+- Release notes and update highlights ([`launcher/RELEASE_NOTES.md`](launcher/RELEASE_NOTES.md),
+  [`launcher/changelog.json`](launcher/changelog.json)) are for players, in every language:
+  - **Result first.** One sentence, two at most, with a short title when it helps: "Opening F9 or F10 no longer causes a
+    stutter of up to 160 ms when the GPU is busy."
+  - **Players' words.** Frame, FPS, GPU, CPU, VRAM, stutter, freeze, loading, jagged edges, autosave: the usual term of
+    each language, never a description of it ("stutter", not "the picture stops for a moment"). A setting or a button
+    keeps the name it has on screen.
+  - **No engine internals.** Details of drivers, buffers, queues or threads stay out, unless the player can act on them.
+  - **Written, not translated.** Write each language from the facts, as a player would say it, then read it again
+    without the English beside it.
+  - **Exact.** A figure names the hardware it was measured on, and a change nobody has tried on real hardware says so.
+
+  [`CHANGELOG.md`](CHANGELOG.md) follows the same rules of language and keeps the technical detail.
 - A documentation change updates the English page and its French twin (`*.fr.md`) in [`launcher/docs/`](launcher/docs).
 
 ## Checks before a pull request
