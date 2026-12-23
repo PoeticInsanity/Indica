@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, AtomicUsize, Ordering:
 use std::sync::{Arc, Condvar, Mutex, OnceLock, mpsc};
 use std::time::Instant;
 
-use crate::diag::turns::Turns;
+use crate::diag::turns::{Turns, taken};
 use crate::platform::processors::apart;
 
 type Job = Box<dyn FnOnce() + Send>;
@@ -150,20 +150,41 @@ struct Entry {
     job: Job,
 }
 
-#[derive(Default)]
 struct Ready {
     jobs: VecDeque<Entry>,
     idle: usize,
+    working: usize,
 }
 
 struct Shared {
     ready: Mutex<Ready>,
     wake: Condvar,
+    rest: Condvar,
+    working: fn() -> usize,
 }
 
 impl Shared {
     fn ready(&self) -> std::sync::MutexGuard<'_, Ready> {
         self.ready.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn job_for(&self, worker: usize) -> Job {
+        let mut ready = self.ready();
+        loop {
+            if worker >= ready.working {
+                if !ready.jobs.is_empty() {
+                    self.wake.notify_one();
+                }
+                ready = self.rest.wait(ready).unwrap_or_else(|e| e.into_inner());
+                continue;
+            }
+            if let Some(entry) = ready.jobs.pop_front() {
+                return entry.job;
+            }
+            ready.idle += 1;
+            ready = self.wake.wait(ready).unwrap_or_else(|e| e.into_inner());
+            ready.idle -= 1;
+        }
     }
 }
 
@@ -172,11 +193,12 @@ pub(crate) struct Pool {
 }
 
 impl Pool {
-    fn new(count: usize) -> Self {
+    fn new(count: usize, working: fn() -> usize) -> Self {
         if count == 0 {
             return Self { shared: None };
         }
-        let shared = Arc::new(Shared { ready: Mutex::new(Ready::default()), wake: Condvar::new() });
+        let ready = Ready { jobs: VecDeque::new(), idle: 0, working: working().max(1) };
+        let shared = Arc::new(Shared { ready: Mutex::new(ready), wake: Condvar::new(), rest: Condvar::new(), working });
         let mut started = 0;
         for index in 0..count {
             let shared = Arc::clone(&shared);
@@ -185,17 +207,7 @@ impl Pool {
                 ON_WORKER.set(true);
                 register(index);
                 loop {
-                    let job = {
-                        let mut ready = shared.ready();
-                        loop {
-                            if let Some(entry) = ready.jobs.pop_front() {
-                                break entry.job;
-                            }
-                            ready.idle += 1;
-                            ready = shared.wake.wait(ready).unwrap_or_else(|e| e.into_inner());
-                            ready.idle -= 1;
-                        }
-                    };
+                    let job = shared.job_for(index);
                     apart::settle();
                     BEGAN[usize::from(apart::beside_the_title())].fetch_add(1, Relaxed);
                     job();
@@ -210,8 +222,16 @@ impl Pool {
         let job: Job = Box::new(job);
         match &self.shared {
             Some(shared) => {
-                shared.ready().jobs.push_back(Entry { tag, rank: 0, job });
+                let working = (shared.working)().max(1);
+                let more = {
+                    let mut ready = shared.ready();
+                    ready.jobs.push_back(Entry { tag, rank: 0, job });
+                    working > std::mem::replace(&mut ready.working, working)
+                };
                 shared.wake.notify_one();
+                if more {
+                    shared.rest.notify_all();
+                }
             }
             None => {
                 INLINE.fetch_add(1, Relaxed);
@@ -372,17 +392,40 @@ pub(crate) fn on_stream_worker() -> bool {
     ON_WORKER.get()
 }
 
+const WORKERS: &str = "COROQ_DEFERRED_WORKERS";
+
 pub(crate) fn streams() -> &'static Pool {
     static POOL: OnceLock<Pool> = OnceLock::new();
     POOL.get_or_init(|| {
-        let usable = crate::platform::processors::usable();
-        let pc = crate::platform::processors::on_this_pc().unwrap_or(4);
-        let processors = sized_on(usable, pc);
-        let count = stream_count(std::env::var("COROQ_DEFERRED_WORKERS").ok().as_deref(), processors);
-        tracing::info!(target: "coroq_gpu::host", workers = count, processors, pc, chunk = chunk(), wide = wide(),
-            "deferred list recording: stream workers, a third of the processors this process may run on");
-        Pool::new(count)
+        let (processors, pc) = stream_processors();
+        let [own, asked] = stream_counts();
+        let working = streams_working();
+        let turns = own != asked && taken(WORKERS);
+        let count = if turns { own.max(asked) } else { working };
+        tracing::info!(target: "coroq_gpu::host", workers = count, own, turns, processors, pc, chunk = chunk(), wide = wide(),
+            "deferred list recording: stream workers, a third of the processors this process may run on ({WORKERS})");
+        Pool::new(count, streams_working)
     })
+}
+
+fn stream_processors() -> (usize, usize) {
+    let pc = crate::platform::processors::on_this_pc().unwrap_or(4);
+    (sized_on(crate::platform::processors::usable(), pc), pc)
+}
+
+fn stream_counts() -> [usize; 2] {
+    static COUNTS: OnceLock<[usize; 2]> = OnceLock::new();
+    *COUNTS.get_or_init(|| {
+        let (processors, _) = stream_processors();
+        let asked = std::env::var(WORKERS).ok();
+        [stream_count(None, processors), stream_count(asked.as_deref(), processors)]
+    })
+}
+
+fn streams_working() -> usize {
+    static TURNS: Turns = Turns::of(WORKERS);
+    let [own, asked] = stream_counts();
+    if own == asked || TURNS.on() { asked } else { own }
 }
 
 fn sized_on(usable: usize, pc: usize) -> usize {
@@ -543,6 +586,61 @@ mod wake_tests {
         assert_eq!([None, Some("0"), Some("off"), Some("1"), Some("256")].map(|asked| packets_for(asked, 256)), [1; 5]);
         assert_eq!([Some("257"), Some(" 1024 "), Some("99999999")].map(|asked| packets_for(asked, 256)), [2, 4, 64]);
         assert_eq!(packets_for(Some("1024"), 4096), 1);
+    }
+}
+
+#[cfg(test)]
+mod pool_tests {
+    use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+    use std::sync::{Arc, Barrier, mpsc::channel};
+    use std::time::Duration;
+
+    use super::Pool;
+
+    const LONG: Duration = Duration::from_secs(20);
+
+    fn together(pool: &Pool, count: usize) -> bool {
+        let (met, all) = (Arc::new(Barrier::new(count)), channel());
+        for _ in 0..count {
+            let (met, done) = (Arc::clone(&met), all.0.clone());
+            pool.run_tagged(0, move || {
+                met.wait();
+                let _ = done.send(());
+            });
+        }
+        (0..count).all(|_| all.1.recv_timeout(LONG).is_ok())
+    }
+
+    fn most_at_once(pool: &Pool, jobs: usize) -> usize {
+        static HERE: AtomicUsize = AtomicUsize::new(0);
+        let (most, done) = (Arc::new(AtomicUsize::new(0)), channel());
+        for _ in 0..jobs {
+            let (most, done) = (Arc::clone(&most), done.0.clone());
+            pool.run_tagged(0, move || {
+                most.fetch_max(HERE.fetch_add(1, SeqCst) + 1, SeqCst);
+                std::thread::sleep(Duration::from_millis(1));
+                HERE.fetch_sub(1, SeqCst);
+                let _ = done.send(());
+            });
+        }
+        assert!((0..jobs).all(|_| done.1.recv_timeout(LONG).is_ok()), "a job no worker took");
+        most.load(SeqCst)
+    }
+
+    #[test]
+    fn the_workers_that_rest_come_back_with_their_turn() {
+        static WORKING: AtomicUsize = AtomicUsize::new(4);
+        let pool = Pool::new(4, || WORKING.load(SeqCst));
+        assert!(together(&pool, 4));
+        for _ in 0..10 {
+            WORKING.store(2, SeqCst);
+            assert!(most_at_once(&pool, 1) == 1 && together(&pool, 2));
+            assert!(most_at_once(&pool, 8) <= 2, "a worker that rests took a job");
+            WORKING.store(4, SeqCst);
+            assert!(together(&pool, 4), "a worker that rested stayed asleep");
+        }
+        WORKING.store(0, SeqCst);
+        most_at_once(&pool, 6);
     }
 }
 
