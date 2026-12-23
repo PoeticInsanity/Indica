@@ -200,8 +200,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher:** At the first start, in a small window, the reason a folder is refused comes into view. It stayed below
   the page, so nothing seemed to happen.
 - **Engine and performance:** Past four fifths of the card's memory, some of the game's data left the card, to come back
-  all at once a moment later: two frames of about 70 ms in a row, on small cards above all. It saved some 10 MB, and
-  that data now stays on the card (`COROQ_DIRECT_READS=1`: as before).
+  all at once a moment later. Both held the picture: two or three frames of 40 to 80 ms in a row, on small cards, and on
+  an RTX 5080 with DLSS 5 and Ray Reconstruction. It saved some 10 MB, and that data now stays on the card
+  (`COROQ_DIRECT_READS=1`: as before).
 - **Upscaling and frame generation:** With DLSS 5, the street lamps, the lit signs and the red beacons of a night were
   grey: NVIDIA's model gave a white lamp back at 160 out of 255. A light now keeps at least 95 % of its brightness,
   color by color. What the model does not darken, and all that is not bright in the game's picture, stays as the model
