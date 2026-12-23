@@ -404,11 +404,16 @@ pub(crate) fn view_slot_returning(handle: u64) {
 
 pub(crate) fn let_go_of(copies: &crate::host::FastMap<usize, u64>) -> Vec<usize> {
     let mut found = Vec::new();
-    each_view_heap(|host| host.let_go_of(copies, &mut found));
+    let open_lists = std::sync::Arc::new(());
+    each_view_heap(|host| host.let_go_of(copies, &open_lists, &mut found));
+    if !found.is_empty() {
+        crate::host::retire(open_lists);
+    }
     found
 }
 
 pub(crate) fn let_go_now(copies: &crate::host::FastMap<usize, u64>) -> usize {
+    each_view_heap(host::HostHeap::unmake_ended);
     let slots = let_go_of(copies).len();
     if slots != 0 {
         each_view_heap(host::HostHeap::unmake_ended);

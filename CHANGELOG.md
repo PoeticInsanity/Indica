@@ -160,6 +160,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   ready, when the world appears and after a change of mode. The generator is made beside the pictures, which are shown
   as the game draws them until it is there. The log says how long it took, a time no such card has measured for us yet
   (`COROQ_FSR_CONTEXT_APART=0`: made between two pictures, as before).
+- **Upscaling and frame generation:** The views of the old render targets that a change of mode leaves behind go once the
+  card is done with every list the game had recorded by then, those it had not sent yet included. Only the sent ones were
+  waited for, so a list sent later could have read black through such a view; none was open in the eight changes measured
+  (`COROQ_LIST_FENCE=0`: only the sent ones).
 
 ## [1.4.1] - 2026-12-23
 

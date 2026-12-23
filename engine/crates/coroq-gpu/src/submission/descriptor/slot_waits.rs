@@ -1,9 +1,9 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::sync::Mutex;
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::atomic::{AtomicU64, AtomicUsize};
+use std::sync::{Mutex, Weak};
 
 pub(crate) struct Parked {
     words: Vec<AtomicU64>,
@@ -47,15 +47,15 @@ pub(crate) struct Clear {
 
 #[derive(Default)]
 pub(crate) struct Pending {
-    waiting: Mutex<Vec<Clear>>,
+    waiting: Mutex<Vec<(Clear, Weak<()>)>>,
     count: AtomicUsize,
 }
 
 impl Pending {
-    pub(crate) fn decide(&self, clear: Clear) {
+    pub(crate) fn decide(&self, clear: Clear, open_lists: Weak<()>) {
         let mut waiting = self.waiting.lock().unwrap_or_else(|e| e.into_inner());
-        waiting.retain(|c| c.slot != clear.slot);
-        waiting.push(clear);
+        waiting.retain(|(c, _)| c.slot != clear.slot);
+        waiting.push((clear, open_lists));
         self.count.store(waiting.len(), Relaxed);
     }
 
@@ -65,7 +65,7 @@ impl Pending {
         }
         let mut waiting = self.waiting.lock().unwrap_or_else(|e| e.into_inner());
         let before = waiting.len();
-        waiting.retain(|c| c.slot != slot);
+        waiting.retain(|(c, _)| c.slot != slot);
         self.count.store(waiting.len(), Relaxed);
         waiting.len() != before
     }
@@ -83,10 +83,12 @@ impl Pending {
             return Vec::new();
         }
         let mut waiting = self.waiting.lock().unwrap_or_else(|e| e.into_inner());
-        let (due, keep) = std::mem::take(&mut *waiting).into_iter().partition(ready);
+        let (due, keep): (Vec<_>, Vec<_>) = std::mem::take(&mut *waiting)
+            .into_iter()
+            .partition(|(clear, open_lists)| ready(clear) && open_lists.strong_count() == 0);
         *waiting = keep;
         self.count.store(waiting.len(), Relaxed);
-        due
+        due.into_iter().map(|(clear, _)| clear).collect()
     }
 }
 
@@ -99,12 +101,24 @@ mod tests {
         let pending = Pending::default();
         let clear = |slot, started, ended| Clear { slot, key: 7, started, ended };
         for clear in [clear(1, 4, true), clear(2, 4, false), clear(3, 5, true)] {
-            pending.decide(clear);
+            pending.decide(clear, Weak::new());
         }
         assert_eq!(pending.due_ended(4), [clear(1, 4, true)]);
         assert!(pending.due_ended(4).is_empty());
         assert_eq!(pending.due(4), [clear(2, 4, false)]);
         assert_eq!(pending.due_ended(5), [clear(3, 5, true)]);
         assert!(!pending.cancel(3));
+    }
+
+    #[test]
+    fn a_slot_waits_for_the_lists_open_when_it_was_decided_too() {
+        let pending = Pending::default();
+        let open_lists = std::sync::Arc::new(());
+        let clear = Clear { slot: 1, key: 7, started: 4, ended: true };
+        pending.decide(clear, std::sync::Arc::downgrade(&open_lists));
+        assert!(pending.due_ended(9).is_empty() && pending.due(9).is_empty());
+        drop(open_lists);
+        assert!(pending.due_ended(3).is_empty());
+        assert_eq!(pending.due_ended(4), [clear]);
     }
 }

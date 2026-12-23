@@ -1027,11 +1027,16 @@ impl HostHeap {
             return false;
         }
         let started = crate::host::started();
-        self.stale.decide(super::slot_waits::Clear { slot: index, key, started, ended: false });
+        self.stale.decide(super::slot_waits::Clear { slot: index, key, started, ended: false }, std::sync::Weak::new());
         true
     }
 
-    pub(crate) fn let_go_of(&self, copies: &crate::host::FastMap<usize, u64>, found: &mut Vec<usize>) {
+    pub(crate) fn let_go_of(
+        &self,
+        copies: &crate::host::FastMap<usize, u64>,
+        open_lists: &std::sync::Arc<()>,
+        found: &mut Vec<usize>,
+    ) {
         let title = &self.kept[..(self.count as usize).min(self.kept.len())];
         for (index, copy) in kept_slots::showing(title, copies) {
             let made = self.made.lock(index as usize);
@@ -1043,7 +1048,8 @@ impl HostHeap {
                 continue;
             }
             let started = crate::host::started();
-            self.stale.decide(super::slot_waits::Clear { slot: index, key, started, ended: view.is_none() });
+            let clear = super::slot_waits::Clear { slot: index, key, started, ended: view.is_none() };
+            self.stale.decide(clear, std::sync::Arc::downgrade(open_lists));
             found.push(copy as usize);
         }
     }
