@@ -58,6 +58,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   stays free for the game. Windows used to grant the request with next to nothing left over, and a program beside it
   then waited 0.3 to 0.8 seconds for memory of its own in 4 trials out of 25. The request is also over sooner, in 0.2
   seconds instead of 0.8 (`COROQ_PAGE_FILE_ASIDE=0`: as before).
+- **Memory and streaming:** Once Windows has made the page file larger, memory the game gives back is held for it, so
+  that Windows keeps the file as it is. It used to make it small again, and had to be asked once more at the next rise
+  (`COROQ_PAGE_FILE_KEEP=0`: as before).
 
 ### Fixed
 

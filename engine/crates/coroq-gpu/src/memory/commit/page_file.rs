@@ -56,6 +56,11 @@ fn aside_on() -> bool {
     *ON.get_or_init(|| std::env::var("COROQ_PAGE_FILE_ASIDE").ok().is_none_or(|v| v.trim() != "0"))
 }
 
+fn keep_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var("COROQ_PAGE_FILE_KEEP").ok().is_none_or(|v| v.trim() != "0"))
+}
+
 fn aside_mb_for(on: bool, margin_mb: u64) -> u64 {
     if on { (margin_mb + PART_MB) / (2 * PART_MB) * PART_MB } else { 0 }
 }
@@ -255,7 +260,9 @@ pub(super) fn let_go() -> bool {
         return false;
     }
     give(held_mb);
-    tracing::info!("page file: the {held_mb} MB held for the title's start given back at once, for a request refused");
+    if often(COUNTS[LET_GO].fetch_add(1, Relaxed) + 1) {
+        tracing::info!("page file: the {held_mb} MB held for the title given back at once, for a request refused");
+    }
     true
 }
 
@@ -289,12 +296,16 @@ fn start_for(session: bool) {
                 open(&mut pace);
             }
             loop {
-                std::thread::sleep(if held_mb() == 0 { LOOK_EVERY } else { LOOK_WHILE_HELD });
+                let keeps = keep_on() && COUNTS[GROWN].load(Relaxed) != 0;
+                std::thread::sleep(if keeps || held_mb() != 0 { LOOK_WHILE_HELD } else { LOOK_EVERY });
                 if held_mb() != 0 {
                     give_what_is_taken();
                 }
                 if held_mb() == 0 {
                     look(&mut pace);
+                }
+                if keeps {
+                    hold_what_comes_back();
                 }
             }
         });
@@ -304,10 +315,11 @@ fn start_for(session: bool) {
     });
 }
 
-static COUNTS: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+static COUNTS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
 const GROWN: usize = 0;
 const GROWN_MB: usize = 1;
 const REFUSED: usize = 2;
+const LET_GO: usize = 3;
 
 fn open(pace: &mut Pace) {
     let asked = std::env::var("COROQ_PAGE_FILE_HOLD_MB").ok();
@@ -342,11 +354,22 @@ fn give_what_is_taken() {
     }
     give(lacking_mb);
     if held_mb() == 0 {
-        tracing::info!(
-            "page file: the title has taken what was held for its start: {} MB left of a commit limit of {} MB",
-            now().margin_mb,
-            room.limit_mb
-        );
+        static SAID: Once = Once::new();
+        SAID.call_once(|| {
+            tracing::info!(
+                "page file: the title has taken what was held for its start: {} MB left of a commit limit of {} MB",
+                now().margin_mb,
+                room.limit_mb
+            );
+        });
+    }
+}
+
+fn hold_what_comes_back() {
+    let room = now();
+    let mb = fitting_mb(&room, room.margin_mb);
+    if mb != 0 {
+        hold(mb);
     }
 }
 
@@ -434,10 +457,10 @@ pub(super) fn said() -> String {
     if !on() {
         return "not asked for ahead of need (COROQ_PAGE_FILE_AHEAD)".to_owned();
     }
-    let [grown, grown_mb, refused] = COUNTS.each_ref().map(|c| c.load(Relaxed));
+    let [grown, grown_mb, refused, let_go] = COUNTS.each_ref().map(|c| c.load(Relaxed));
     format!(
-        "made larger {grown} times ahead of need, by {grown_mb} MB in all; refused {refused} times; {} MB held for the \
-         title's start",
+        "made larger {grown} times ahead of need, by {grown_mb} MB in all; refused {refused} times; {} MB held for \
+         what the title takes next, given back at once {let_go} times",
         held_mb()
     )
 }
@@ -625,11 +648,19 @@ mod tests {
         keeps_percent: u64,
         start_mb: u64,
         ask_ms: u64,
+        holds_again: bool,
     }
 
     impl Pc {
         fn new((least_mb, others_mb): (u64, u64)) -> Pc {
-            Pc { least_mb, others_mb, keeps_percent: WINDOWS_KEEPS_PERCENT, start_mb: START_MB, ask_ms: 1_500 }
+            Pc {
+                least_mb,
+                others_mb,
+                keeps_percent: WINDOWS_KEEPS_PERCENT,
+                start_mb: START_MB,
+                ask_ms: 1_500,
+                holds_again: true,
+            }
         }
     }
 
@@ -651,7 +682,7 @@ mod tests {
             Windows { least_mb: pc.least_mb, limit_mb: pc.least_mb, keeps_percent: pc.keeps_percent, waited_ms: 0 };
         let mut pace = Pace::default();
         let mut asked: Option<(u64, u64, u64)> = None;
-        let (mut held_mb, mut look_at, mut saving_ms) = (0, 0, 0);
+        let (mut held_mb, mut look_at, mut saving_ms, mut grown) = (0, 0, 0, false);
         let mut played = Played { least_left_mb: u64::MAX, ..Played::default() };
         for ms in (0..lasts_ms).step_by(TICK_MS as usize) {
             let now = start + Duration::from_millis(ms);
@@ -675,7 +706,7 @@ mod tests {
                     let after = room_of(windows.limit_mb, used_mb);
                     held_mb = fitting_mb(&after, hold_mb);
                     pace.grew(now, holding(&after, held_mb));
-                    asked = None;
+                    (asked, grown) = (None, true);
                 }
                 continue;
             }
@@ -687,6 +718,9 @@ mod tests {
                 continue;
             }
             held_mb -= lacking_mb(&room).min(held_mb);
+            if pc.holds_again && grown {
+                held_mb += fitting_mb(&room_of(windows.limit_mb, used_mb + held_mb), windows.limit_mb);
+            }
             if held_mb > 0 || ms < look_at {
                 continue;
             }
@@ -764,6 +798,30 @@ mod tests {
                 assert!(played.left_mb >= room::saving_mb(played.limit_mb).max(4_096), "{least_mb}: {played:?}");
             }
         }
+    }
+
+    #[test]
+    fn what_a_game_gives_back_is_held_and_windows_is_not_asked_again() {
+        const TEN_MINUTES: u64 = 600_000;
+        let swings = |most_mb: u64, by_mb: u64| {
+            move |ms: u64| as_measured(ms) * most_mb / 28_159 + (ms % 30_000).abs_diff(15_000) * by_mb / 15_000
+        };
+        for (pc, start_mb, most_mb) in [
+            ((18_400, 8_000), START_MB, 12_000),
+            ((24_000, 8_000), START_MB, 13_500),
+            ((40_000, 12_000), START_MOST_MB, 25_500),
+            ((90_532, 62_672), START_MOST_MB, 27_500),
+        ] {
+            let pc = Pc { start_mb, ask_ms: 400, ..Pc::new(pc) };
+            for by_mb in [2_000, 4_000] {
+                let played = played(pc, swings(most_mb, by_mb), TEN_MINUTES);
+                assert!(played.asks == 1 && played.taken_back == 0, "{}, {by_mb} MB: {played:?}", pc.least_mb);
+                assert!(played.waited_ms == 0 && played.saving_ms == 0, "{}, {by_mb} MB: {played:?}", pc.least_mb);
+            }
+        }
+        let used_up = Pc { ask_ms: 400, holds_again: false, ..Pc::new((18_400, 8_000)) };
+        let used_up = played(used_up, swings(12_000, 2_000), TEN_MINUTES);
+        assert!(used_up.asks > 10 && used_up.held_mb == 0, "each swing uses up what is held: {used_up:?}");
     }
 
     #[test]
@@ -860,7 +918,15 @@ mod tests {
             give_what_is_taken();
         }
         println!("{} MB taken at 5 GB a second: {}, {least_mb} MB at the least", title.len() * 512, line(now()));
-        assert!(title.into_iter().all(|taken| unsafe { VirtualFree(taken, 0, MEM_RELEASE) } != 0));
         assert!(held_mb() == 0 && least_mb + 2 * PART_MB >= low_mb(&opened));
+        let free = |taken| assert_ne!(unsafe { VirtualFree(taken, 0, MEM_RELEASE) }, 0);
+        let taken_mb = pc_limit_mb();
+        title.drain(title.len() - 8..).for_each(free);
+        hold_what_comes_back();
+        std::thread::sleep(Duration::from_secs(1));
+        println!("4096 MB given back by the title, a second later: {}", line(now()));
+        assert!(held_mb() >= 2 * PART_MB && pc_limit_mb() + PART_MB / 2 > taken_mb, "Windows made it small again");
+        let_go();
+        title.into_iter().for_each(free);
     }
 }
