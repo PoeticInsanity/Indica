@@ -728,6 +728,7 @@
   "updateUntrusted": "The update does not match its published checksum. Nothing was installed. Check again later. This version keeps working.",
   "displayMonitor": "Display",
   "primaryMonitor": "primary",
+  "displayBuiltIn": "Built-in display",
   "displayAway": "Not connected",
   "displayAwayHint": "The chosen display isn’t connected. The game opens on the primary one until it’s back.",
   "displayTearing": "Allow tearing",

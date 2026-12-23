@@ -10,7 +10,7 @@ internal sealed class Display {
     internal string Device, Name, Id = "";
     internal int Width, Height, Refresh, Dpi;
     internal int NativeWidth, NativeHeight;
-    internal bool Primary;
+    internal bool Primary, BuiltIn;
     internal List<KeyValuePair<int,int>> Sizes = new List<KeyValuePair<int,int>>();
     internal double Ratio { get { return Height > 0 ? (double)Width / Height : 0; } }
     internal bool Wide { get { return Ratio > 1.85; } }
@@ -95,6 +95,7 @@ internal static class Displays {
     internal static List<Display> Read() {
         var list = new List<Display>();
         try {
+            var links = DisplayColor.Links();
             for (uint i = 0; i < 16; i++) {
                 var adapter = new DisplayDevice { Size = Marshal.SizeOf(typeof(DisplayDevice)) };
                 if (!EnumDisplayDevices(null,i,ref adapter,0)) break;
@@ -103,8 +104,9 @@ internal static class Displays {
                 if (!EnumDisplaySettings(adapter.DeviceName,CurrentSettings,ref mode)) continue;
                 var monitor = new DisplayDevice { Size = Marshal.SizeOf(typeof(DisplayDevice)) };
                 string name = EnumDisplayDevices(adapter.DeviceName,0,ref monitor,0) && !String.IsNullOrWhiteSpace(monitor.DeviceString) ? monitor.DeviceString.Trim() : adapter.DeviceString;
-                var d = new Display { Device = adapter.DeviceName, Id = IdOf(adapter.DeviceName), Name = name, Width = mode.PelsWidth, Height = mode.PelsHeight,
-                    Refresh = mode.DisplayFrequency, Primary = (adapter.StateFlags & PrimaryDevice) != 0, Dpi = 96 };
+                var link = links.FirstOrDefault(k => Same(k.Device,adapter.DeviceName));
+                var d = new Display { Device = adapter.DeviceName, Id = IdOf(adapter.DeviceName), Name = link != null && link.Name != null ? link.Name : name, Width = mode.PelsWidth, Height = mode.PelsHeight,
+                    Refresh = mode.DisplayFrequency, Primary = (adapter.StateFlags & PrimaryDevice) != 0, BuiltIn = link != null && link.Name == null && link.BuiltIn, Dpi = 96 };
                 int dpi = DpiAt(mode.PositionX + mode.PelsWidth / 2,mode.PositionY + mode.PelsHeight / 2,2);
                 if (dpi > 0) d.Dpi = dpi;
                 var seen = new HashSet<long>();
@@ -146,15 +148,21 @@ internal static class DisplayColor {
         public Header Header; public uint Width, Height;
         public ulong PixelRate; public uint HNum, HDen, VNum, VDen, ActiveX, ActiveY, TotalX, TotalY, Standard, ScanLines;
     }
-    const uint OnlyActive = 2, GetSourceName = 1, GetPreferredMode = 3;
+    [StructLayout(LayoutKind.Sequential,CharSet = CharSet.Unicode)] struct TargetName {
+        public Header Header; public uint Flags, Technology; public ushort Maker, Product; public uint Connector;
+        [MarshalAs(UnmanagedType.ByValTStr,SizeConst = 64)] public string Name;
+        [MarshalAs(UnmanagedType.ByValTStr,SizeConst = 128)] public string Path;
+    }
+    const uint OnlyActive = 2, GetSourceName = 1, GetTargetName = 2, GetPreferredMode = 3;
     [DllImport("user32.dll")] static extern int GetDisplayConfigBufferSizes(uint flags,out uint paths,out uint modes);
     [DllImport("user32.dll")] static extern int QueryDisplayConfig(uint flags,ref uint paths,[Out] PathInfo[] pathArray,ref uint modes,[Out] ModeInfo[] modeArray,IntPtr topology);
     [DllImport("user32.dll")] static extern int DisplayConfigGetDeviceInfo(ref SourceName info);
+    [DllImport("user32.dll")] static extern int DisplayConfigGetDeviceInfo(ref TargetName info);
     [DllImport("user32.dll")] static extern int DisplayConfigGetDeviceInfo(ref PreferredMode info);
 
     const uint Lvds = 6, EmbeddedDisplayPort = 11, EmbeddedUdi = 13, Internal = 0x80000000;
     internal sealed class Link {
-        internal string Device; internal uint Technology; internal double Hz, PreferredHz; internal long Adapter;
+        internal string Device, Name; internal uint Technology; internal double Hz, PreferredHz; internal long Adapter;
         internal bool BuiltIn { get { return Technology == Internal || Technology == EmbeddedDisplayPort || Technology == Lvds || Technology == EmbeddedUdi; } }
     }
     internal static List<Link> Links() {
@@ -172,6 +180,8 @@ internal static class DisplayColor {
                     Hz = target.Refresh.Denominator == 0 ? 0 : (double)target.Refresh.Numerator / target.Refresh.Denominator };
                 var mode = new PreferredMode { Header = new Header { Type = GetPreferredMode, Size = (uint)Marshal.SizeOf(typeof(PreferredMode)), Adapter = target.Adapter, Id = target.Id } };
                 if (DisplayConfigGetDeviceInfo(ref mode) == 0 && mode.VDen != 0) link.PreferredHz = (double)mode.VNum / mode.VDen;
+                var named = new TargetName { Header = new Header { Type = GetTargetName, Size = (uint)Marshal.SizeOf(typeof(TargetName)), Adapter = target.Adapter, Id = target.Id } };
+                if (DisplayConfigGetDeviceInfo(ref named) == 0 && !String.IsNullOrWhiteSpace(named.Name)) link.Name = named.Name.Trim();
                 links.Add(link);
             }
         } catch (Exception e) {

@@ -100,7 +100,8 @@ internal sealed partial class Shell {
         bool away = Displays.Identity && g.DisplayValue("monitor") is string && ChosenMonitor(g) == null;
         if (monitors.Count < (away ? 1 : 2) || n.Screen == null) return null;
         var row = Line(n,"display.monitor",T("displayMonitor"),null,EffectOf("display.monitor"));
-        var labels = monitors.Select((m,i) => (i + 1).ToString(locale.Culture) + ". " + m.Name + (m.Primary ? " (" + T("primaryMonitor") + ")" : "")).ToList();
+        Func<Display,string> name = m => m.BuiltIn ? T("displayBuiltIn") : m.Name;
+        var labels = monitors.Select((m,i) => (i + 1).ToString(locale.Culture) + ". " + name(m) + (m.Primary ? " (" + T("primaryMonitor") + ")" : "")).ToList();
         if (away) { labels.Add(T("displayAway")); row.Warns(T("displayAwayHint")); }
         row.Drops(labels.ToArray(),away ? monitors.Count : monitors.IndexOf(n.Screen),i => {
             if (i == monitors.Count) return;
@@ -108,7 +109,7 @@ internal sealed partial class Shell {
             g.SetDisplay("width",null); g.SetDisplay("height",null); g.SetDisplay("refresh",null);
             SaveGraphics(g);
         },monitors.FindIndex(m => m.Primary));
-        foreach (var m in monitors) row.Fact(m.Name,m.Width + " × " + m.Height,m == n.Screen);
+        foreach (var m in monitors) row.Fact(name(m),m.Width + " × " + m.Height,m == n.Screen);
         return row;
     }
 }

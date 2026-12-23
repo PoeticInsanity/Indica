@@ -728,6 +728,7 @@
   "updateUntrusted": "更新与发布的校验和不符，未安装任何内容。请稍后再检查。当前版本仍可使用。",
   "displayMonitor": "显示器",
   "primaryMonitor": "主屏",
+  "displayBuiltIn": "内置显示器",
   "displayAway": "未连接",
   "displayAwayHint": "所选显示器未连接。在它重新连接之前，游戏会在主屏上打开。",
   "displayTearing": "允许画面撕裂",

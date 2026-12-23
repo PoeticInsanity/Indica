@@ -58,6 +58,9 @@ internal sealed partial class Shell {
 
                 shell.displays = sample; shell.RefreshSection();
                 need(row() != null && row().At == 0 && row().Labels.Length == 2,"both screens back in the list");
+                sample[0].BuiltIn = true; shell.RefreshSection();
+                need(row().Labels[0] == "1. " + shell.T("displayBuiltIn") + " (" + shell.T("primaryMonitor") + ")" && row().Labels[1] == "2. " + sample[1].Name
+                    && row().Facts[0][0] == shell.T("displayBuiltIn"),"a laptop's own screen named so (" + String.Join(" | ",row().Labels) + ")");
             } finally { shell.Close(); }
 
             string at = Path.Combine(root,"screen-choice");
@@ -76,6 +79,7 @@ internal sealed partial class Shell {
             var back = GraphicsSettings.Load(at);
             need(back.DisplayValue("monitor") as string == second && back.DisplayValue("monitor_id") as string == Displays.Sample()[1].Id && back.Refused.Count == 0,"both written and read again");
             need(!Presets.Portable("display.monitor_id") && Presets.Portable("display.mode"),"no preset carries a screen");
+            foreach (var here in Displays.Read()) need(!String.IsNullOrWhiteSpace(here.Name) && (here.Id == "" || Displays.Model(here.Id) != null),"this PC's screens have a name, and an identity that holds a model");
             Console.WriteLine("shapeRow: the chosen screen found by what it is under another number or port, said when it is gone, its identity kept beside its number");
         } finally { Environment.SetEnvironmentVariable(identity,was); }
     }

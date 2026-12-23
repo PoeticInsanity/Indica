@@ -728,6 +728,7 @@
   "updateUntrusted": "La mise à jour ne correspond pas à sa somme de contrôle publiée. Rien n’a été installé. Vérifiez de nouveau plus tard. Cette version continue de fonctionner.",
   "displayMonitor": "Écran",
   "primaryMonitor": "principal",
+  "displayBuiltIn": "Écran intégré",
   "displayAway": "Non connecté",
   "displayAwayHint": "L’écran choisi n’est pas connecté. En attendant, le jeu s’ouvre sur l’écran principal.",
   "displayTearing": "Autoriser le tearing",

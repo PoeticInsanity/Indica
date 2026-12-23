@@ -728,6 +728,7 @@
   "updateUntrusted": "Aktualizacja nie zgadza się z opublikowaną sumą kontrolną. Niczego nie zainstalowano. Sprawdź ponownie później. Ta wersja działa nadal.",
   "displayMonitor": "Ekran",
   "primaryMonitor": "główny",
+  "displayBuiltIn": "Wbudowany ekran",
   "displayAway": "Niepodłączony",
   "displayAwayHint": "Wybrany ekran nie jest podłączony. Dopóki nie wróci, gra otwiera się na ekranie głównym.",
   "displayTearing": "Zezwól na tearing",
