@@ -15,7 +15,7 @@ Ce qui arrive à votre écran : la fenêtre, la résolution, la luminosité et l
 | **Format d'image** | La forme de l'image du jeu. Plus large montre plus sur les côtés, Écran prend celle de votre moniteur. | 16:9, Écran (auto), 21:9, 32:9 | Écran (auto) ; 16:9 en fenêtre | prochain lancement |
 | **Ajustement de l'image** | Quand l'écran et l'image n'ont pas le même format. Étiré déforme l'image. | Bandes noires, Étiré | Bandes noires | tout de suite |
 | **Interface ultra-large** | Où se placent le HUD et les menus. Affichée avec un autre format d'image que 16:9. | Bords de l'écran, Centrée 16:9 | Bords de l'écran | prochain lancement |
-| **Autoriser le déchirement** | Activé : le rafraîchissement variable (VRR) peut fonctionner. Désactivé : les images attendent l'écran, images générées comprises. | Désactivé, Activé | Activé | prochain lancement |
+| **Autoriser le tearing** | Activé : le rafraîchissement variable (VRR) peut fonctionner. Désactivé : les images attendent l'écran, images générées comprises. | Désactivé, Activé | Activé | prochain lancement |
 
 Pour dessiner moins de pixels sans changer ce que reçoit l'écran, passez par **Mise à l'échelle**, dans [Graphismes](f10-graphics.fr.md#mise-à-léchelle).
 

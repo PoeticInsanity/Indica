@@ -1513,7 +1513,7 @@
   "fgAutoSuspended": "La generación está en pausa.",
   "fgWhyNoCameraHook": "Esta versión del juego no es compatible (sin acceso a la cámara).",
   "fgWhyNgxNotReady": "NVIDIA DLSS no está listo en esta tarjeta.",
-  "fgWhyNgxNoCapabilities": "NVIDIA DLSS no dio respuesta en esta tarjeta.",
+  "fgWhyNgxNoCapabilities": "NVIDIA DLSS no respondió en esta tarjeta.",
   "fgWhyDriverTooOld": "Controlador gráfico demasiado antiguo.",
   "fgWhyNgxUnavailable": "NVIDIA no ofrece la generación DLSS en esta tarjeta.",
   "fgWhyFfxNoFramegen": "AMD FidelityFX no ofrece generación de fotogramas en esta tarjeta.",

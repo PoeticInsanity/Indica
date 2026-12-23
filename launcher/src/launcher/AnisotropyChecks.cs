@@ -96,8 +96,8 @@ internal sealed partial class Shell {
         try {
             Environment.SetEnvironmentVariable(AnisotropyVariable,null);
             var words = new Dictionary<string,string[]> {
-                {"en",new[]{"Anisotropic filtering","Sharper surfaces at an angle; a little more work for the card.","Auto"}},
-                {"fr",new[]{"Filtrage anisotrope","Surfaces plus nettes de biais\u00A0; un peu plus de travail pour la carte.","Auto"}} };
+                {"en",new[]{"Anisotropic filtering","Sharper textures at an angle, for slightly more GPU load.","Auto"}},
+                {"fr",new[]{"Filtrage anisotrope","Textures plus nettes vues de biais, pour un peu plus de charge GPU.","Auto"}} };
             foreach (string code in new[]{"en","fr"}) {
                 var shell = SettingsWindow(Path.Combine(root,"aniso-" + code),code);
                 need(shell.locale.Code == code,code + ": the window in its language");

@@ -66,7 +66,7 @@ Keys written `group.name` are inside the object `group` (`display`, `audio`). A 
 | `frame_generation_multiplier` | Frame generation | `2`, `3`, `4`, `5`, `6`, `8` | `2` | Live |
 | `frame_generator` | Frame generator | `dlss`, `fsr`, `xess` | `auto` | Live |
 | `frame_generation_auto` | Automatic generation | `true`, `false` or `null` | `false` | Live |
-| `frame_rate_cap_frames` | Limit counts | `displayed`, `rendered` or `null` | `displayed` | Live |
+| `frame_rate_cap_frames` | Limit applies to | `displayed`, `rendered` or `null` | `displayed` | Live |
 | `reflex` | NVIDIA Reflex | `off`, `on`, `boost` | `on` | Live |
 | `anti_lag` | AMD Anti-Lag 2 | `true`, `false` | `true` | Live |
 | `vendor_latency` | AMD Anti-Lag 2, Intel XeLL | `true`, `false` | `false` | Next launch |
@@ -85,7 +85,7 @@ Keys written `group.name` are inside the object `group` (`display`, `audio`). A 
 | `fsr_version` | FSR version | `auto`, `4`, `3.1` | `auto` | Next launch |
 | `render_grid` | Render size on a 16-pixel grid | `on`, `off` | `on` | Next launch |
 | `dlss_nr` | DLSS 5 (experimental) | `off`, `auto`, `on` | `off` | Live |
-| `dlss_nr_scale` | DLSS 5 working size | `100`, `75`, `50`, `25` | `100` | Live |
+| `dlss_nr_scale` | DLSS 5 resolution | `100`, `75`, `50`, `25` | `100` | Live |
 | `dlss_nr_passes` | DLSS 5 passes | `1`, `2`, `3` | `1` | Live |
 | `dlss_nr_strength` | DLSS 5 strength | `100`, `80`, `60`, `40`, `20` | `100` | Live |
 | `dlss_nr_style` | DLSS 5 style | `1`, `0`, `2` | `1` | Live |
@@ -104,7 +104,7 @@ Keys written `group.name` are inside the object `group` (`display`, `audio`). A 
 | `xefg_mfg` | XeSS FG ×3 and ×4 (unofficial) | `true`, `false` or `null` | `true` | Next launch |
 | `fg_motion_repair` | Motion repair | `on`, `off` | `on` | Next launch |
 | `rr_raw_shadows` | Ray Reconstruction shadows | `off`, `sun`, `both` | `off` | Next launch |
-| `rt_hold_frames` | Hold after loading | `auto`, `off` | `auto` | Next launch |
+| `rt_hold_frames` | Delay after loading | `auto`, `off` | `auto` | Next launch |
 | `rt_tuning` | RT denoiser tuning | `off`, `auto`, `crisp`, `max`, `raw` | `off` | Next launch |
 | `gi_ultra` | Ultra global illumination | `off`, `on` | `off` | Next launch |
 | `full_reflections` | Full-resolution reflections | `off`, `on` | `off` | Next launch |
@@ -116,8 +116,8 @@ Keys written `group.name` are inside the object `group` (`display`, `audio`). A 
 | `hair_shadows` | Hair in sun shadows | `on`, `off` | `on` | Next launch |
 | `tree_distance` | Tree distance | `100%`, `150%`, `200%`, `300%`, `400%` | `100%` | Next launch |
 | `async_compute_queue` | Asynchronous compute queue | `off`, `on` | `off` | Next launch |
-| `background_frame_cap` | Frame limit in the background | `0`, `30`, `60` | `0` | Live |
-| `frame_rate_vrr` | Limit for variable refresh | `true`, `false` | `false` | Live |
+| `background_frame_cap` | Background FPS limit | `0`, `30`, `60` | `0` | Live |
+| `frame_rate_vrr` | FPS limit for VRR | `true`, `false` | `false` | Live |
 | `frame_latency` | Frame queue limit | `off`, `1`, `2` | `off` | Next launch |
 | `vram_limit_mb` | VRAM limit | 2048 – 2147483647 | `0` | Next launch |
 | `alias_share` | Shared surface memory | `auto`, `on`, `off` | `auto` | Next launch |

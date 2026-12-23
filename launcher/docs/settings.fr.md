@@ -85,7 +85,7 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | `fsr_version` | Version de FSR | `auto`, `4`, `3.1` | `auto` | Prochain lancement |
 | `render_grid` | Taille de rendu sur une grille de 16 pixels | `on`, `off` | `on` | Prochain lancement |
 | `dlss_nr` | DLSS 5 (expérimental) | `off`, `auto`, `on` | `off` | En direct |
-| `dlss_nr_scale` | Taille de travail de DLSS 5 | `100`, `75`, `50`, `25` | `100` | En direct |
+| `dlss_nr_scale` | Résolution de DLSS 5 | `100`, `75`, `50`, `25` | `100` | En direct |
 | `dlss_nr_passes` | Passes de DLSS 5 | `1`, `2`, `3` | `1` | En direct |
 | `dlss_nr_strength` | Force de DLSS 5 | `100`, `80`, `60`, `40`, `20` | `100` | En direct |
 | `dlss_nr_style` | Style de DLSS 5 | `1`, `0`, `2` | `1` | En direct |
@@ -116,8 +116,8 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | `hair_shadows` | Cheveux dans les ombres du soleil | `on`, `off` | `on` | Prochain lancement |
 | `tree_distance` | Distance des arbres | `100%`, `150%`, `200%`, `300%`, `400%` | `100%` | Prochain lancement |
 | `async_compute_queue` | File de calcul asynchrone | `off`, `on` | `off` | Prochain lancement |
-| `background_frame_cap` | Limite d’images en arrière-plan | `0`, `30`, `60` | `0` | En direct |
-| `frame_rate_vrr` | Limite pour le rafraîchissement variable | `true`, `false` | `false` | En direct |
+| `background_frame_cap` | Limite de FPS en arrière-plan | `0`, `30`, `60` | `0` | En direct |
+| `frame_rate_vrr` | Limite de FPS pour le VRR | `true`, `false` | `false` | En direct |
 | `frame_latency` | Limite d’images en file | `off`, `1`, `2` | `off` | Prochain lancement |
 | `vram_limit_mb` | Plafond VRAM | 2048 – 2147483647 | `0` | Prochain lancement |
 | `alias_share` | Mémoire partagée des surfaces | `auto`, `on`, `off` | `auto` | Prochain lancement |
@@ -143,7 +143,7 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | `display.shape` | Format d’image | `16:9`, `screen`, `21:9`, `32:9` | `screen` | Prochain lancement |
 | `display.aspect` | Ajustement de l’image | `wide`, `pillarbox`, `stretch`, `screen` | `screen` | En direct |
 | `display.wide_ui` | Interface ultra-large | `edges`, `centered` ou `null` | absent | Prochain lancement |
-| `display.tearing` | Autoriser le déchirement | `true`, `false` | `true` | Prochain lancement |
+| `display.tearing` | Autoriser le tearing | `true`, `false` | `true` | Prochain lancement |
 | `display.monitor` | Écran | texte ou `null` | absent | Prochain lancement |
 | `display.hdr` | HDR | `auto`, `on`, `off` | `off` | Prochain lancement |
 | `display.hdr_peak` | Pic de luminosité | `0`, `400`, `600`, `800`, `1000`, `1500`, `2000`, `4000` | `0` | Prochain lancement |

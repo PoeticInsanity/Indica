@@ -15,7 +15,7 @@ Upscaling, frame rate, light and detail stand on the page. Everything after them
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
 | **Upscaling** | Draws a smaller picture and rebuilds the full one. Off: the game does its own upscaling, from its render scale; on Series S, FSR does it in the console's place. Only what this card takes is listed; on an RTX card, the help says why DLSS is missing. | Off, DLSS, FSR, XeSS | DLSS where the card has it, XeSS on Intel Arc, else FSR | short pause |
-| **Upscaling mode** | How much smaller. Lower: faster, softer picture. DLAA is named Native AA without DLSS. A size that breaks up the picture at this resolution is grayed. | Ultra performance, Performance, Balanced, Quality, Ultra Quality, DLAA (native), Custom | The one advised for the card | short pause |
+| **Upscaling mode** | How much smaller. Lower: higher FPS, softer image. DLAA is named Native AA without DLSS. A size that breaks up the picture at this resolution is grayed. | Ultra performance, Performance, Balanced, Quality, Ultra Quality, DLAA (native), Custom | The one advised for the card | short pause |
 | **Internal resolution** | The share of the output resolution, for each side. Shown with **Ultra Quality** and **Custom**. | 33% to 100% | 75% | short pause |
 | **Sharpening** | Sharpens the upscaled picture. With DLSS: NIS or CAS, CAS being gentler on hard edges, with fewer halos. With FSR: RCAS or NIS; changing between the two waits for the next launch. With XeSS: NIS. | Off, then 1 to 10 for each filter | Off | at once |
 | **Render scale (game's)** | The game's own scaling. Shown while **Upscaling** is off. | 1/2 to 1/1 | the game's | short pause |
@@ -26,7 +26,7 @@ Upscaling, frame rate, light and detail stand on the page. Everything after them
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
 | **Frame rate limit** | The most frames shown per second, generated ones included. The game sets 30 FPS, as on the console. | As the game sets it, 20, 30, 40, 60, 120 FPS, Unlocked | Unlocked | at once |
-| **Limit counts** | What the limit counts while frames are generated. Displayed: generated frames stay under it. Rendered: it sets the base rate and generation adds frames on top. | Displayed, Rendered | Displayed | at once |
+| **Limit applies to** | What the limit counts while frames are generated. Displayed: generated frames stay under it. Rendered: it sets the base rate and generation adds frames on top. | Displayed, Rendered | Displayed | at once |
 | **Frame generation** | Adds frames between those the game draws. Keeps low latency on: Reflex on a GeForce card, Coroq's own on the others. Dynamic follows the screen's refresh rate. | Off, ×2, ×3, ×4, ×5, ×6, ×8, Dynamic | Off | short pause |
 | **Frame generator** | What makes those frames. Shown when this card has the choice. | DLSS, FSR, XeSS | DLSS where the card makes it, XeSS on Intel Arc, else FSR | short pause; to or from XeSS, next launch |
 | **Automatic generation** | Suspends generation when the game drops below 30 FPS and resumes at 40, if video memory allows. | Off, On | Off | at once |
@@ -83,7 +83,7 @@ While **DLSS 5** is on Auto or On, its own rows follow:
 
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
-| **DLSS 5 working size** | The share of each side the model works at, and most of the cost: 50% is a quarter of the pixels. With Auto, the largest size used. | 25, 50, 75, 100% | 100% | at once |
+| **DLSS 5 resolution** | The share of each side the model works at, and most of the cost: 50% is a quarter of the pixels. With Auto, the largest size used. | 25, 50, 75, 100% | 100% | at once |
 | **DLSS 5 passes** | How many times the model works on each picture. Every pass costs about as much as the first. A card with 8 GB runs one. | 1, 2, 3 | 1 | at once |
 | **DLSS 5 strength** | How much of the neural picture is mixed in. Lower keeps more of the original light, at the same cost. | 20, 40, 60, 80, 100% | 100% | at once |
 | **DLSS 5 style** | Natural stays closest to the game's own light and shadows. | Natural, Standard, Cinematic | Natural | at once |
@@ -91,7 +91,7 @@ While **DLSS 5** is on Auto or On, its own rows follow:
 | **DLSS 5 local tone** | Its strength on local brightness and contrast. | Default, 0 to 200% | Default | at once |
 | **DLSS 5 faces** | Its strength on the characters' skin, with the automatic mask. | Default, 0 to 200% | Default | at once |
 | **DLSS 5 model intensity** | How strongly the model itself reworks the picture, before the mix. | Default, 0 to 200% | Default, the model's own | at once |
-| **DLSS 5 model preset** | Auto leaves the choice to the model. B should be the lighter one: compare the card time. | Auto, A, B | Auto | at once |
+| **DLSS 5 model preset** | Auto leaves the choice to the model. B should be the lighter one: compare the GPU time. | Auto, A, B | Auto | at once |
 | **DLSS 5 automatic mask** | Lets the model find faces and skin by itself. | Off, On | On | at once |
 
 ## Advanced frame generation
@@ -99,7 +99,7 @@ While **DLSS 5** is on Auto or On, its own rows follow:
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
 | **Pause in game menus** | Stops frame generation while one of the game's menus is open. | Off, On | On | next launch |
-| **Frame Warp** | Experimental. Makes the camera feel quicker: each picture is turned to your latest movement just before it is shown. On RTX 20 and 30 and Intel Arc cards, frame generation then uses FSR, at ×2. | Off, On | Off | at once |
+| **Frame Warp** | Experimental. Makes the camera more responsive: each frame is rotated to your latest movement just before it is displayed. On RTX 20 and 30 and Intel Arc cards, frame generation then uses FSR, at ×2. | Off, On | Off | at once |
 | **Maximum rotation** | Shown with **Frame Warp**. Higher keeps up with faster turns, but the edges show more. | 1°, 1.5°, 1.9°, 2.5°, 3°, 4° | 1.9° | at once |
 | **Edges** | Shown with **Frame Warp**. What fills the strip a turn uncovers at the sides of the screen. | Mirror, Stretched | Mirror | at once |
 | **Unlock multiple frame generation** | Unofficial, RTX 40. DLSS from ×3 to ×6, without Dynamic. | Off, On | On | next launch |
@@ -124,9 +124,9 @@ Then:
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
 | **Ray Reconstruction shadows** | Shown with DLSS Ray Reconstruction. Lets it clean up the sun's shadows, or the sun's and the lamps', in place of the game's filter. | Game's, Sun, Sun and lamps | Game's | next launch |
-| **Hold after loading** | Auto: on AMD cards, ray tracing waits about a second after a loading screen. | Off, Auto | Auto | next launch |
+| **Delay after loading** | Auto: on AMD cards, ray tracing waits about a second after a loading screen. | Off, Auto | Auto | next launch |
 | **RT denoiser tuning** | How ray-traced reflections and lighting are cleaned of noise. Off keeps the game's. | Off, Auto, Crisp, Max, Raw | Off | next launch |
-| **Ultra global illumination** | Lets global illumination run at Ultra. Off holds it at High. | Off, On | Off | next launch |
+| **Ultra global illumination** | Allows global illumination at Ultra. Off caps it at High. | Off, On | Off | next launch |
 | **Full-resolution reflections** | Traces reflections at the full render size; the game traces them at half. Sharper, for four times the work: fewer frames per second. Not on Series S. | Off, On | Off | next launch |
 
 ## The game's own settings
@@ -227,8 +227,8 @@ Inside this fold, **Texture distance by category** sets the same distance for on
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
 | **Sync interval** | Only used when the game's frame rate is 0. | 1, 2, 3, 4 | the game's | short pause |
-| **Frame limit in the background** | While the game's window is not in front. | Off, 30 FPS, 60 FPS | Off | at once |
-| **Limit for variable refresh** | Keeps the frames shown just under the screen's refresh rate, as G-SYNC and FreeSync need: 138 FPS at 144 Hz. Takes the place of **Frame rate limit**. | Off, On | Off | at once |
+| **Background FPS limit** | While the game's window is not in front. | Off, 30 FPS, 60 FPS | Off | at once |
+| **FPS limit for VRR** | Keeps the frames shown just under the screen's refresh rate, as G-SYNC and FreeSync need: 138 FPS at 144 Hz. Takes the place of **Frame rate limit**. | Off, On | Off | at once |
 
 ## Memory
 

@@ -714,7 +714,7 @@
   "updateUntrusted": "Aktualizacja nie zgadza się z opublikowaną sumą kontrolną. Niczego nie zainstalowano. Sprawdź ponownie później. Ta wersja działa nadal.",
   "displayMonitor": "Ekran",
   "primaryMonitor": "główny",
-  "displayTearing": "Zezwól na rozrywanie obrazu",
+  "displayTearing": "Zezwól na tearing",
   "displayTearingHint": "Wyłącz, aby zsynchronizować z ekranem także generowane klatki. Włącz, aby użyć zmiennej częstotliwości odświeżania (VRR).",
   "displayDetails": "{0} Hz, skala {1}%, {2}",
   "aliasShareWarn": "Przy 16 GB lub więcej „{0}” może powodować pomarańczowe kropki nocą. Wystarczy {1}.",

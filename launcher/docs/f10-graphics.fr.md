@@ -4,7 +4,7 @@
 
 La façon dont le jeu est dessiné : quoi changer pour plus de fluidité, pour une image plus fine, ou quand la mémoire vidéo manque.
 
-**Sur cette page :** [Mise à l'échelle](#mise-à-léchelle) · [Images par seconde et latence](#images-par-seconde-et-latence) · [Lumière](#lumière) · [Détails](#détails) · [Mise à l'échelle avancée](#mise-à-léchelle-avancée) · [Génération d'images avancée](#génération-dimages-avancée) · [Lancer de rayons avancé](#lancer-de-rayons-avancé) · [Les paramètres du jeu lui-même](#les-paramètres-du-jeu-lui-même) · [Cadence des images](#cadence-des-images) · [Mémoire](#mémoire) · [Autres paramètres du jeu](#autres-paramètres-du-jeu)
+**Sur cette page :** [Mise à l'échelle](#mise-à-léchelle) · [Images par seconde et latence](#images-par-seconde-et-latence) · [Lumière](#lumière) · [Détails](#détails) · [Mise à l'échelle avancée](#mise-à-léchelle-avancée) · [Génération d'images avancée](#génération-dimages-avancée) · [Lancer de rayons avancé](#lancer-de-rayons-avancé) · [Les paramètres du jeu lui-même](#les-paramètres-du-jeu-lui-même) · [Régularité des images](#régularité-des-images) · [Mémoire](#mémoire) · [Autres paramètres du jeu](#autres-paramètres-du-jeu)
 
 À droite du titre, deux tailles : ce que le jeu dessine, puis ce qui arrive à l'écran, par exemple 1707 × 960 → 2560 × 1440.
 
@@ -15,7 +15,7 @@ La mise à l'échelle, les images par seconde, la lumière et les détails sont 
 | Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Mise à l'échelle** | Dessine une image plus petite et reconstruit l'image complète. Désactivé : le jeu fait sa propre mise à l'échelle, à partir de son échelle de rendu ; en Series S, FSR la fait à la place de la console. Seul ce que cette carte accepte est proposé ; sur une carte RTX, l'aide dit pourquoi DLSS manque. | Désactivé, DLSS, FSR, XeSS | DLSS si la carte l'a, XeSS sur Intel Arc, sinon FSR | courte pause |
-| **Mode de mise à l'échelle** | De combien elle est plus petite. Plus bas : plus rapide, image plus douce. Sans DLSS, DLAA s'appelle AA natif. Une taille qui casse l'image à cette résolution est grisée. | Ultra performance, Performance, Équilibré, Qualité, Ultra qualité, DLAA (natif), Personnalisé | Celui conseillé pour la carte | courte pause |
+| **Mode de mise à l'échelle** | De combien elle est plus petite. Plus bas : plus de FPS, image moins nette. Sans DLSS, DLAA s'appelle AA natif. Une taille qui casse l'image à cette résolution est grisée. | Ultra performance, Performance, Équilibré, Qualité, Ultra qualité, DLAA (natif), Personnalisé | Celui conseillé pour la carte | courte pause |
 | **Résolution interne** | La part de la résolution de sortie, sur chaque côté. Affichée avec **Ultra qualité** et **Personnalisé**. | 33 % à 100 % | 75 % | courte pause |
 | **Netteté** | Affine l'image mise à l'échelle. Avec DLSS : NIS ou CAS, plus doux sur les contours marqués, avec moins de halos. Avec FSR : RCAS ou NIS ; passer de l'un à l'autre attend le prochain lancement. Avec XeSS : NIS. | Désactivé, puis 1 à 10 pour chaque filtre | Désactivé | tout de suite |
 | **Échelle de rendu** | Celle du jeu lui-même. Affichée quand **Mise à l'échelle** est désactivée. | 1/2 à 1/1 | celle du jeu | courte pause |
@@ -83,7 +83,7 @@ Tant que **DLSS 5** est sur Auto ou Activé, ses propres lignes suivent :
 
 | Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
-| **Taille de travail de DLSS 5** | La part de chaque côté à laquelle le modèle travaille, et l'essentiel du coût : 50 % fait un quart des pixels. En Auto, la plus grande taille utilisée. | 25, 50, 75, 100 % | 100 % | tout de suite |
+| **Résolution de DLSS 5** | La part de chaque côté à laquelle le modèle travaille, et l'essentiel du coût : 50 % fait un quart des pixels. En Auto, la plus grande taille utilisée. | 25, 50, 75, 100 % | 100 % | tout de suite |
 | **Passes de DLSS 5** | Nombre de fois où le modèle travaille chaque image. Chaque passe coûte à peu près autant que la première. Une carte de 8 Go n'en fait qu'une. | 1, 2, 3 | 1 | tout de suite |
 | **Force de DLSS 5** | La part de l'image neuronale dans le mélange. Plus bas garde davantage la lumière d'origine, au même coût. | 20, 40, 60, 80, 100 % | 100 % | tout de suite |
 | **Style de DLSS 5** | Naturel reste le plus proche de la lumière et des ombres du jeu. | Naturel, Standard, Cinématique | Naturel | tout de suite |
@@ -91,7 +91,7 @@ Tant que **DLSS 5** est sur Auto ou Activé, ses propres lignes suivent :
 | **Tonalité locale de DLSS 5** | Sa force sur la luminosité et le contraste locaux. | Par défaut, 0 à 200 % | Par défaut | tout de suite |
 | **Visages avec DLSS 5** | Sa force sur la peau des personnages, avec le masque automatique. | Par défaut, 0 à 200 % | Par défaut | tout de suite |
 | **Intensité du modèle DLSS 5** | À quel point le modèle lui-même retravaille l'image, avant le mélange. | Par défaut, 0 à 200 % | Par défaut, celle du modèle | tout de suite |
-| **Préréglage du modèle DLSS 5** | Auto laisse le choix au modèle. B devrait être le plus léger : comparez le temps de carte. | Auto, A, B | Auto | tout de suite |
+| **Préréglage du modèle DLSS 5** | Auto laisse le choix au modèle. B devrait être le plus léger : comparez le temps GPU. | Auto, A, B | Auto | tout de suite |
 | **Masque automatique de DLSS 5** | Laisse le modèle trouver lui-même les visages et la peau. | Désactivé, Activé | Activé | tout de suite |
 
 ## Génération d'images avancée
@@ -99,7 +99,7 @@ Tant que **DLSS 5** est sur Auto ou Activé, ses propres lignes suivent :
 | Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Pause dans les menus du jeu** | Arrête la génération d'images tant qu'un menu du jeu est ouvert. | Désactivé, Activé | Activé | prochain lancement |
-| **Frame Warp** | Expérimental. Rend la caméra plus réactive : chaque image est tournée selon votre dernier mouvement juste avant l'affichage. Avec une RTX 20 ou 30 ou une Intel Arc, la génération d'images passe alors par FSR, en ×2. | Désactivé, Activé | Désactivé | tout de suite |
+| **Frame Warp** | Expérimental. Rend la caméra plus réactive : chaque image est tournée selon votre dernier mouvement juste avant l'affichage. Avec une RTX 20 ou 30 ou une Intel Arc, la génération d'images utilise alors FSR, en ×2. | Désactivé, Activé | Désactivé | tout de suite |
 | **Rotation maximale** | Affichée avec **Frame Warp**. Plus haut, l'image suit des rotations plus rapides, mais les bords se voient davantage. | 1°, 1,5°, 1,9°, 2,5°, 3°, 4° | 1,9° | tout de suite |
 | **Bords** | Affichés avec **Frame Warp**. Ce qui remplit la bande que la rotation découvre sur les côtés de l'écran. | Miroir, Étirés | Miroir | tout de suite |
 | **Débloquer la génération multiple** | Non officiel, RTX 40. DLSS de ×3 à ×6, sans Dynamique. | Désactivé, Activé | Activé | prochain lancement |
@@ -114,10 +114,10 @@ Les six lignes que **Qualité du lancer de rayons** règle ensemble, chacune à 
 
 | Paramètre | Choix | S'applique |
 | --- | --- | --- |
-| **Qualité des reflets**, **Qualité des structures de rayons**, **Ombres du soleil par rayons**, **Ombres locales par rayons** | Faible, Moyenne, Élevée, Ultra | prochain lancement |
-| **Lumières lointaines par rayons**, **Ombres mobiles par rayons** | Désactivé, Activé | prochain lancement |
+| **Qualité des reflets**, **Qualité des structures RT**, **Ombres du soleil (RT)**, **Ombres locales (RT)** | Faible, Moyenne, Élevée, Ultra | prochain lancement |
+| **Lumières lointaines (RT)**, **Ombres mobiles (RT)** | Désactivé, Activé | prochain lancement |
 
-Deux d'entre elles ont un plafond, quel que soit votre choix : Coroq garde **Ombres du soleil par rayons** sur Faible, et **Ombres locales par rayons** au plus à la valeur du jeu.
+Deux d'entre elles ont un plafond, quel que soit votre choix : Coroq garde **Ombres du soleil (RT)** sur Faible, et **Ombres locales (RT)** au plus à la valeur du jeu.
 
 Puis :
 
@@ -140,7 +140,7 @@ Quand une ligne va de Faible à Ultra, ses choix sont Faible, Moyenne, Élevée 
 | Paramètre | Choix | S'applique |
 | --- | --- | --- |
 | **Qualité des ombres du soleil**, **Qualité des ombres locales** | Faible à Ultra | courte pause |
-| **Ombres d'écran du soleil** | 0 à 3 | tout de suite |
+| **Ombres du soleil en espace écran** | 0 à 3 | tout de suite |
 | **Qualité des ombres translucides** | Faible à Ultra | tout de suite |
 | **Ombres translucides teintées** | Désactivé, Activé | tout de suite |
 | **Ombres de l'herbe** | Faible à Ultra | tout de suite |
@@ -204,7 +204,7 @@ Dans ce volet, **Distance des textures par catégorie** règle la même distance
 | **Qualité de l'eau**, **Éclairage de l'eau**, **Simulation de l'eau**, **Simulation des vagues**, **Tessellation de l'eau** | Faible à Ultra | prochain lancement |
 | **Largeur du reflet de l'eau** | 256 à 2048 | tout de suite |
 | **Hauteur du reflet de l'eau** | 128 à 1024 | tout de suite |
-| **Reflets d'écran sur l'eau** | Désactivé, Activé | tout de suite |
+| **Reflets SSR sur l'eau** | Désactivé, Activé | tout de suite |
 | **Qualité des miroirs** | Faible à Ultra | prochain lancement |
 
 ### Végétation et cheveux
@@ -220,15 +220,15 @@ Dans ce volet, **Distance des textures par catégorie** règle la même distance
 
 | Paramètre | Choix | S'applique |
 | --- | --- | --- |
-| **Calcul asynchrone**, **Files de transfert**, **Ombrage à taux variable**, **Multiéchantillonnage de la carte** | Désactivé, Activé | tout de suite |
+| **Calcul asynchrone**, **Files de transfert**, **Variable rate shading (VRS)**, **MSAA de la carte** | Désactivé, Activé | tout de suite |
 
-## Cadence des images
+## Régularité des images
 
 | Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Intervalle de synchro** | Utilisé seulement si la cadence du jeu est à 0. | 1, 2, 3, 4 | celui du jeu | courte pause |
-| **Limite d'images en arrière-plan** | Tant que la fenêtre du jeu n'est pas au premier plan. | Désactivé, 30 FPS, 60 FPS | Désactivé | tout de suite |
-| **Limite pour le rafraîchissement variable** | Garde les images affichées juste sous la fréquence de l'écran, comme G-SYNC et FreeSync le demandent : 138 FPS à 144 Hz. Remplace **Limite d'images par seconde**. | Désactivé, Activé | Désactivé | tout de suite |
+| **Limite de FPS en arrière-plan** | Tant que la fenêtre du jeu n'est pas au premier plan. | Désactivé, 30 FPS, 60 FPS | Désactivé | tout de suite |
+| **Limite de FPS pour le VRR** | Garde les images affichées juste sous la fréquence de l'écran, comme G-SYNC et FreeSync le demandent : 138 FPS à 144 Hz. Remplace **Limite d'images par seconde**. | Désactivé, Activé | Désactivé | tout de suite |
 
 ## Mémoire
 
