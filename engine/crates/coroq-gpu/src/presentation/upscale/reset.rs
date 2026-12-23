@@ -124,6 +124,24 @@ pub(crate) fn old_targets_go_first() -> bool {
     held_frames() == 0 && left::on()
 }
 
+pub(crate) fn before_the_new_ones() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    quick()
+        && *ON.get_or_init(|| {
+            let on = std::env::var("COROQ_OLD_TARGETS_FIRST").ok().is_none_or(|v| v.trim() != "0");
+            tracing::info!(
+                on,
+                "upscaler: the targets the title lets go at its reset wait {} (COROQ_OLD_TARGETS_FIRST: on unless 0)",
+                if on {
+                    "for the lists open when it lets them go, and leave the card before the new ones come"
+                } else {
+                    "for the lists open when their slots are cleared too, so for its next picture's"
+                }
+            );
+            on
+        })
+}
+
 static RESET_FRAME: AtomicU64 = AtomicU64::new(0);
 static LETTING_GO: AtomicU64 = AtomicU64::new(0);
 const LETTING_GO_FRAMES: u64 = 2;
@@ -137,7 +155,9 @@ pub(super) fn begin(changed: bool, render_hook: bool) {
         BEGUN.store(frame, Ordering::Release);
         if held_frames() == 0 {
             LETTING_GO.store(frame, Ordering::Release);
-            left::pool_goes_with_reset(frame);
+            if before_the_new_ones() {
+                left::pool_goes_with_reset(frame);
+            }
         } else {
             RESET_FRAME.store(frame, Ordering::Release);
         }

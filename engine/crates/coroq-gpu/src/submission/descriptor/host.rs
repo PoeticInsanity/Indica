@@ -1049,7 +1049,7 @@ impl HostHeap {
             }
             let started = crate::host::started();
             let clear = super::slot_waits::Clear { slot: index, key, started, ended: view.is_none() };
-            let at_its_end = clear.ended && crate::presentation::upscale::reset::quick();
+            let at_its_end = clear.ended && crate::presentation::upscale::reset::before_the_new_ones();
             let lists = copies.get(&(copy as usize)).filter(|_| at_its_end).map(|let_go| let_go.lists.clone());
             self.stale.decide(clear, lists.unwrap_or_else(|| std::sync::Arc::downgrade(open_lists)));
             found.push(copy as usize);
@@ -1090,7 +1090,7 @@ impl HostHeap {
         #[cfg(feature = "diagnostics")]
         self.set_null_why(index, 0);
         match self.kept.get(index as usize).and_then(kept_slots::KeptSlot::take) {
-            Some(shown) if clear.ended && crate::presentation::upscale::reset::quick() => shown.retire_sent(),
+            Some(shown) if clear.ended && crate::presentation::upscale::reset::before_the_new_ones() => shown.retire_sent(),
             Some(shown) => shown.retire(),
             None => {}
         }

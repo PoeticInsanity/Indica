@@ -217,7 +217,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   1440p, stayed on the card beside the new ones until it had drawn the first picture or two of the new mode: each waited
   for a list that the game had opened after letting it go. They now wait only for the lists open at that moment. On a
   card that was full, Windows moved other programs' memory to the PC's to make room, and a new target then took up to
-  0.2 seconds (`COROQ_QUICK_RESET=0`: as before).
+  0.2 seconds (`COROQ_OLD_TARGETS_FIRST=0`: as before).
 - **Upscaling and frame generation:** During a change of mode, the game's threads waited for Windows to give each new
   render target its memory: 0.2 to 1 second in all for the one that sends the picture. They go on now, and the card's
   queues wait for that memory before the first work that can use it. NVIDIA's new parts wait for theirs once, at the
