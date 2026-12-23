@@ -561,7 +561,7 @@ fn the_file_holds_each_event_and_the_time_of_day() {
     rows.event(1, &Event { what: What::Queued, name: Name::phase(1, 3), from: 5 * ms, to: 5 * ms, key: 4 });
     rows.event(0, &Event { what: What::Ran, name: Name::phase(1, 3), from: 6 * ms, to: 9 * ms, key: 12 });
     rows.event(1, &Event { what: What::Waited, name: of(Kind::Lock), from: 6 * ms, to: 7 * ms, key: 1 });
-    rows.threads([Role::Recording, Role::Render].into_iter());
+    rows.threads([(Role::Recording, 7), (Role::Render, 9)].into_iter());
     drop(rows);
     let text = std::fs::read_to_string(&path).unwrap();
     std::fs::remove_file(&path).unwrap();
@@ -569,9 +569,10 @@ fn the_file_holds_each_event_and_the_time_of_day() {
     assert!(lines[0].starts_with("frame_chain,1,cycles_hz,"), "{text}");
     assert_eq!(
         lines[1..6],
-        ["queued,1,1,3,0.0,4", "ran,0,Phase,1,3,1000.0,4000.0,12", "waited,1,Lock,1000.0,2000.0,1", "thread,0,Recording", "thread,1,Render"]
+        ["queued,1,1,3,0.0,4", "ran,0,Phase,1,3,1000.0,4000.0,12", "waited,1,Lock,1000.0,2000.0,1", "thread,0,Recording,7", "thread,1,Render,9"]
     );
     let clock: Vec<&str> = lines[6].split(',').collect();
     let unix: u64 = clock[2].parse().unwrap();
-    assert!(clock[0] == "clock" && clock[1].parse::<f64>().is_ok() && unix > 1_700_000_000_000, "{text}");
+    let cycles: u64 = clock[3].parse().unwrap();
+    assert!(clock[0] == "clock" && clock[1].parse::<f64>().is_ok() && unix > 1_700_000_000_000 && cycles > 0, "{text}");
 }

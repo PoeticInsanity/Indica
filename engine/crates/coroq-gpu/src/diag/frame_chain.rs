@@ -355,7 +355,7 @@ fn follow(mut rows: Option<Rows>) {
         }
         due = Instant::now() + LINE;
         if let Some(rows) = &mut rows {
-            rows.threads(threads.iter().map(|t| t.track.role()));
+            rows.threads(threads.iter().map(|t| (t.track.role(), t.track.thread())));
         }
         let now = counter();
         let record = Record::of(Reach::of(hz), threads.iter().map(|t| (t.track.role(), t.events.as_slice())));

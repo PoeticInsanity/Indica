@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 mod report;
+mod times;
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::c_void;
@@ -137,6 +138,7 @@ struct Sampler {
     me: u32,
     out: PathBuf,
     report: Option<report::Symbols>,
+    times: Option<times::Times>,
 }
 
 impl Sampler {
@@ -159,6 +161,7 @@ impl Sampler {
             me: unsafe { GetCurrentThreadId() },
             out,
             report: None,
+            times: std::env::var_os("COROQ_CPU_SAMPLER_TIMES").filter(|v| !v.is_empty()).and_then(|v| times::Times::create(v.as_ref())),
         }
     }
 
@@ -239,9 +242,13 @@ impl Sampler {
                     *self.samples.idle.entry((t.group, phase)).or_default() += spent;
                     continue;
                 }
+                let at = tsc();
                 let depth = unsafe { sample(t, &self.samples.modules, &mut context, &mut frames) };
                 if depth == 0 {
                     continue;
+                }
+                if let Some(times) = &mut self.times {
+                    times.look(at, t.id, &self.samples.modules, &frames[..depth]);
                 }
                 let waiting = spent < interval / 10 * 9 && after_syscall(&self.samples.modules, frames[0]);
                 key.clear();
@@ -268,6 +275,9 @@ impl Sampler {
         self.refresh_modules();
         let symbols = self.report.get_or_insert_with(report::Symbols::open);
         let (text, raw) = report::text(&self.samples, symbols);
+        if let Some(times) = &mut self.times {
+            times.names(&self.samples.modules, symbols);
+        }
         let tmp = self.out.with_extension("txt.tmp");
         let written = std::fs::write(&tmp, text).and_then(|()| std::fs::rename(&tmp, &self.out));
         let stem = self.out.file_stem().map_or_else(|| "cpu-samples".into(), |s| s.to_string_lossy().into_owned());

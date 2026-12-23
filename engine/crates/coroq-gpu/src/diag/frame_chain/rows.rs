@@ -82,8 +82,8 @@ impl Rows {
         }
     }
 
-    pub(super) fn threads(&mut self, roles: impl Iterator<Item = Role>) {
-        for (n, role) in roles.enumerate() {
+    pub(super) fn threads(&mut self, threads: impl Iterator<Item = (Role, u32)>) {
+        for (n, (role, thread)) in threads.enumerate() {
             if self.roles.get(n) == Some(&role) {
                 continue;
             }
@@ -91,11 +91,12 @@ impl Rows {
                 Some(known) => *known = role,
                 None => self.roles.push(role),
             }
-            self.put(format_args!("thread,{n},{role:?}"));
+            self.put(format_args!("thread,{n},{role:?},{thread}"));
         }
         if let (Some(zero), Ok(unix)) = (self.zero, std::time::SystemTime::UNIX_EPOCH.elapsed()) {
             let us = (super::counter() - zero) as f64 * 1e6 / self.hz;
-            self.put(format_args!("clock,{us:.1},{}", unix.as_millis()));
+            let cycles = unsafe { core::arch::x86_64::_rdtsc() };
+            self.put(format_args!("clock,{us:.1},{},{cycles}", unix.as_millis()));
         }
         let _ = self.out.flush();
     }

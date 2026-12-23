@@ -34,6 +34,7 @@ pub(super) struct Track {
     taken: AtomicUsize,
     lost: AtomicU64,
     role: AtomicU8,
+    thread: u32,
 }
 
 unsafe impl Send for Track {}
@@ -47,6 +48,7 @@ impl Track {
             taken: AtomicUsize::new(0),
             lost: AtomicU64::new(0),
             role: AtomicU8::new(0),
+            thread: unsafe { windows_sys::Win32::System::Threading::GetCurrentThreadId() },
         }
     }
 
@@ -80,6 +82,10 @@ impl Track {
 
     pub(super) fn role(&self) -> Role {
         Role::read(self.role.load(Ordering::Relaxed))
+    }
+
+    pub(super) fn thread(&self) -> u32 {
+        self.thread
     }
 }
 

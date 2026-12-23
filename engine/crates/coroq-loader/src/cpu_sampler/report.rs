@@ -149,6 +149,11 @@ impl Symbols {
         place
     }
 
+    pub(super) fn name_at(&mut self, modules: &[Module], start: u64) -> &str {
+        let place = self.place(modules, start, true);
+        place.functions.last().map_or("", |&id| &self.names[id as usize])
+    }
+
     fn symbol(&self, at: u64, inline: Option<u32>) -> Option<(String, u64, bool)> {
         if self.process.is_null() {
             return None;
@@ -220,7 +225,7 @@ unsafe extern "C" {
     static __ImageBase: u8;
 }
 
-fn primary_start(modules: &[Module], at: u64) -> Option<u64> {
+pub(super) fn primary_start(modules: &[Module], at: u64) -> Option<u64> {
     let (base, mut entry) = function_entry(modules, at)?;
     for _ in 0..32 {
         let e = unsafe { &*entry };
