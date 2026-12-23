@@ -30,6 +30,7 @@ mod quality_change;
 mod retail_caps;
 pub use retail_caps::hold_async_compute_off;
 mod switches;
+mod title_menu;
 pub mod trees;
 mod world_lod;
 mod write_lock;
@@ -250,6 +251,7 @@ struct State {
     live: bool,
     applied: bool,
     lod_put: Option<u32>,
+    title_menu: title_menu::TitleMenu,
 }
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
@@ -573,6 +575,7 @@ pub fn load(path: PathBuf) {
         live: false,
         applied: false,
         lod_put: None,
+        title_menu: title_menu::TitleMenu::default(),
     });
     coroq_gpu::memory::card_budget::observed::observe_settings(editor::path(), vram_choices);
     crate::modules::online::xstore::dlc_at_start();
@@ -1146,13 +1149,19 @@ pub unsafe fn applying(block: *mut u8) {
     let live = s.live;
     let mut ours = Vec::new();
     let mut own = Vec::new();
-    for o in &mut s.opts {
+    if let Some(m) = s.manager {
+        s.title_menu.peak(unsafe { block.add(m.hdr_peak_chosen_at).read() } == 0);
+        s.title_menu.turn(&s.opts, title_menu::page_open());
+    }
+    for (i, o) in s.opts.iter_mut().enumerate() {
         ask_own_scale(o);
         let Some(was) = (unsafe { get(block, o.def.target) }) else {
             continue;
         };
         if first {
             own.push((o.def.key, o.number(was)));
+        } else if s.title_menu.takes(i, o, was) {
+            continue;
         }
         if o.def.key == hdr_refresh::KEY && o.written().is_none() {
             o.title = Some(hdr_refresh::title_value(was));

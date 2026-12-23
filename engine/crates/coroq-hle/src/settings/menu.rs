@@ -287,6 +287,12 @@ pub(super) fn keep_for_next_start(s: &mut State) {
     pick::keep_for_next_start(s);
 }
 
+pub(super) fn keep_title_picks(s: &mut State, picks: Vec<(usize, Pick)>) {
+    if !pick::write(s, pick::Change { picks, fields: Vec::new() }, "chosen in the game's own menu") {
+        tracing::warn!("settings menu: a choice of the game's own menu is not kept: {} not written", editor::path().display());
+    }
+}
+
 fn turn(s: &mut State) {
     s.menu.view = s.menu.view.wrapping_add(1);
     s.menu.scroll = 0.;
@@ -610,6 +616,7 @@ pub(crate) fn poll(held: u32, anything: bool, keys: &[u8], pointer: Option<(f32,
     let Some(s) = guard.as_mut() else {
         return false;
     };
+    super::title_menu::look(s);
     super::graphics::reread(s, false);
     super::applied::look_once_a_second(&s.opts);
     super::measured::look(&s.opts);

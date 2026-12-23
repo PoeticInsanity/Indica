@@ -353,6 +353,7 @@ pub struct GuestSettingsManager {
     pub world_lod_scale: usize,
     pub open_page: usize,
     pub saved_in: &'static str,
+    pub hdr_peak_chosen_at: usize,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -1265,6 +1266,7 @@ const BUILD_HOOKS: &[BuildHooks] = &[BuildHooks {
         world_lod_scale: 0xA15_E200,
         open_page: 0x78A_EF40,
         saved_in: "SettingsProfileSettings",
+        hdr_peak_chosen_at: 0x480,
     }),
     copy_back: Some(CpuReadTextures {
         view_init: GuestFunction { rva: 0x1FE_2E30, entry: &[0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x20], rip_relative: &[] },

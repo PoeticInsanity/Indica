@@ -158,6 +158,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   lists and without keeping the other threads from sending theirs (`COROQ_SEND_WAIT_LAST=0`: after each part of the call,
   the others kept out). This matters only when the game uses its second queue, for work done beside the drawing; by
   default everything goes to one queue, from one thread, and nothing changes.
+- **Settings:** The brightness set on the game's own Settings page and the one of F10 are now one setting, and so are the
+  three HDR sliders: the last choice wins, whichever menu made it, and it is kept for the next start. Before, a brightness
+  chosen in F10 or in the launcher came back as soon as the game's slider moved (`COROQ_TITLE_MENU_PICKS=0`: as before).
 - **Engine and performance:** On a card short of memory, the small copies the game makes each frame go in heaps of
   512 KB instead of 256 KB. Windows then makes these heaps less than half as often, on the game's own threads, for 1 to
   2 MB more held (`COROQ_SMALL_COPY_HEAP_KIB=256`).

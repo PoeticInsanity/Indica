@@ -23,7 +23,7 @@ To draw fewer pixels without changing what the screen receives, use **Upscaling*
 
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
-| **Brightness (SDR)** | The game's gamma: 15 is the console's (2.4). | 0 to 30 | 15 | at once |
+| **Brightness (SDR)** | The game's gamma: 15 is the console's (2.4). It is also the brightness of the game's own Settings page: the last change is kept. | 0 to 30 | 15 | at once |
 | **HDR** | Auto follows Windows HDR on the game's screen. The game then shows its own HDR settings. | Off, On, Auto | Off | next launch |
 
 The next rows are shown once **HDR** is not off:
@@ -38,7 +38,8 @@ The next rows are shown once **HDR** is not off:
 
 ## Game's HDR tone
 
-A fold of the game's own HDR controls, shown once **HDR** is not off.
+A fold of the game's own HDR controls, shown once **HDR** is not off. They are also the sliders of the game's own Settings page: the
+last change is kept.
 
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |

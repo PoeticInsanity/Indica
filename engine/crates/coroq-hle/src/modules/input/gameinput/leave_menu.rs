@@ -21,7 +21,7 @@ pub fn page_at(address: usize, saved_in: &'static str) {
     PAGE.store(address, Ordering::Release);
 }
 
-fn page_open() -> bool {
+pub(crate) fn page_open() -> bool {
     let at = PAGE.load(Ordering::Acquire) as *const AtomicUsize;
     unsafe { at.as_ref() }.is_some_and(|page| page.load(Ordering::Acquire) != 0)
 }

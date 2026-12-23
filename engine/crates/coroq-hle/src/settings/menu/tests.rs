@@ -25,6 +25,7 @@ pub(super) static MANAGER: GuestSettingsManager = GuestSettingsManager {
     world_lod_scale: 0,
     open_page: 0,
     saved_in: "",
+    hdr_peak_chosen_at: 0x480,
 };
 
 fn menu() -> State {
@@ -36,6 +37,7 @@ fn menu() -> State {
         live: true,
         applied: false,
         lod_put: None,
+        title_menu: Default::default(),
     };
     open(&mut s, None);
     s
