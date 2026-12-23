@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::atomic::{AtomicU64, AtomicUsize};
-use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::sync::{Condvar, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 pub const PAGE: usize = 4096;
@@ -264,15 +264,46 @@ pub fn untrack(at: *const u8) {
     registry().locked -= ranges.iter().map(|&(_, bytes)| bytes).sum::<usize>();
 }
 
+struct Pause {
+    over: Mutex<bool>,
+    ended: Condvar,
+}
+
+impl Pause {
+    const fn new() -> Self {
+        Self {
+            over: Mutex::new(false),
+            ended: Condvar::new(),
+        }
+    }
+
+    fn end(&self) {
+        *self.over.lock().unwrap_or_else(|e| e.into_inner()) = true;
+        self.ended.notify_one();
+    }
+
+    fn lasts(&self, most: Duration) {
+        let over = self.over.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut over, _) = self
+            .ended
+            .wait_timeout_while(over, most, |over| !*over)
+            .unwrap_or_else(|e| e.into_inner());
+        *over = false;
+    }
+}
+
+static BETWEEN_LOOKS: Pause = Pause::new();
+
 fn watch() {
     static STARTED: OnceLock<()> = OnceLock::new();
     STARTED.get_or_init(|| {
+        coroq_gpu::memory::commit::low_ram::on_low_ram(|| BETWEEN_LOOKS.end());
         let spawned = std::thread::Builder::new()
             .name("coroq audio memory".into())
             .spawn(|| {
                 let mut pause = LOOK_EVERY;
                 loop {
-                    std::thread::sleep(pause);
+                    BETWEEN_LOOKS.lasts(pause);
                     pause = next_pause(pause, look());
                 }
             });
@@ -566,6 +597,27 @@ mod tests {
             assert_eq!(pause, Duration::from_secs(expected));
         }
         assert_eq!(next_pause(pause, 1), LOOK_EVERY);
+    }
+
+    #[test]
+    fn a_pc_short_of_memory_has_the_next_look_come_at_once() {
+        let (pause, began) = (Pause::new(), Instant::now());
+        std::thread::scope(|threads| {
+            threads.spawn(|| {
+                std::thread::sleep(Duration::from_millis(20));
+                pause.end();
+            });
+            pause.lasts(Duration::from_secs(600));
+        });
+        pause.end();
+        pause.lasts(Duration::from_secs(600));
+        assert!(began.elapsed() < Duration::from_secs(300));
+        let again = Instant::now();
+        pause.lasts(Duration::from_millis(20));
+        assert!(
+            again.elapsed() >= Duration::from_millis(20),
+            "each end counts once"
+        );
     }
 
     #[test]
