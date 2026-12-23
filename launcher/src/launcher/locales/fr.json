@@ -129,6 +129,8 @@
   "folderSuggested": "Dossier proposé",
   "folderAt": "{0} : {1}",
   "folderConfirm": "Les fichiers existants restent dans leur dossier",
+  "folderDriveAway": "Windows ne trouve pas le disque {0}. Branchez-le et rouvrez Coroq, ou utilisez un autre dossier.",
+  "folderSavesStay": "Vos sauvegardes restent dans leur dossier. Coroq proposera de les importer dès qu’il pourra le lire.",
   "folderApply": "Utiliser le dossier proposé",
   "folderProfiles": "Ce dossier rendrait un profil de joueur indisponible.",
   "folderRecovery": "Récupération des sauvegardes en attente. Vérifiez le dossier d’historique du profil.",

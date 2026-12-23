@@ -129,6 +129,8 @@
   "folderSuggested": "Suggested folder",
   "folderAt": "{0}: {1}",
   "folderConfirm": "Existing files stay in their original folder",
+  "folderDriveAway": "Windows finds no drive {0}. Connect it and open Coroq again, or use another folder.",
+  "folderSavesStay": "Your saves stay in their folder. Coroq will offer to import them as soon as it can read it.",
   "folderApply": "Use the suggested folder",
   "folderProfiles": "This location would make a player profile unavailable.",
   "folderRecovery": "Save recovery is pending. Check the profile’s history folder.",

@@ -450,6 +450,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   ends the search before the next disk.
 - **Launcher:** Saves in a folder that OneDrive keeps are listed, copied and imported, whether it is the folder in use
   or that of a program on a synchronized desktop. The launcher took them for links and left them out.
+- **Launcher:** When the drive that holds the saves is not connected, the launcher says which one, and no longer fails
+  to open when the shaders are on it too. Saves in the launcher's own folder, as after unzipping it there, no longer
+  need a file edited by hand. In both cases another folder is suggested, and the saves of the former one are offered for
+  import as soon as it can be read.
 - **Launcher and Setup:** After a repair or an update that did not go through, the text and its button lead to the
   release page of the repository, where Coroq is downloaded. They led to coroq.app, which has no download.
 - **Performance panel:** "Stutters", which was "Hitches", counts only the frames twice as long as the ones around them,

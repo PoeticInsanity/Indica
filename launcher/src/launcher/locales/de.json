@@ -129,6 +129,8 @@
   "folderSuggested": "Vorgeschlagener Ordner",
   "folderAt": "{0}: {1}",
   "folderConfirm": "Vorhandene Dateien bleiben in ihrem Ordner",
+  "folderDriveAway": "Windows findet kein Laufwerk {0}. Schließen Sie es an und öffnen Sie Coroq erneut, oder nutzen Sie einen anderen Ordner.",
+  "folderSavesStay": "Ihre Spielstände bleiben in ihrem Ordner. Coroq bietet ihren Import an, sobald es ihn lesen kann.",
   "folderApply": "Vorgeschlagenen Ordner nutzen",
   "folderProfiles": "Dieser Speicherort würde ein Spielerprofil unzugänglich machen.",
   "folderRecovery": "Die Wiederherstellung der Spielstände steht aus. Prüfen Sie den Verlaufsordner des Profils.",

@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -105,6 +106,7 @@ internal sealed partial class Shell {
             try {
                 Environment.SetEnvironmentVariable("COROQ_PROFILE_DIR",Path.Combine(root,"isolated"));
                 LocalChoice(home,p);
+                SavesOutOfReach(root,home);
             } finally { Environment.SetEnvironmentVariable("COROQ_PROFILE_DIR",previousProfile); }
             string flag = Environment.GetEnvironmentVariable(FolderPath.Switch);
             try {
@@ -150,6 +152,48 @@ internal sealed partial class Shell {
         var accepted = load((issue,language) => issue.Suggestion == suggestion);
         FolderCheck(accepted != null && accepted.cache == suggestion && accepted.data == p.data &&
             Preferences.Load(home).cache == suggestion && !Directory.Exists(suggestion),"local choice");
+    }
+
+    static void SavesOutOfReach(string root,string home) {
+        string settings = Path.Combine(home,"settings"), aside;
+        string drive = "ZYXWVUTSRPONM".Select(c => c + ":").First(d => !DriveInfo.GetDrives().Any(x => x.Name.StartsWith(d,StringComparison.OrdinalIgnoreCase)));
+        var asked = new List<FolderIssue>();
+        Func<Preferences,int,Preferences> open = (p,most) => {
+            asked.Clear();
+            File.WriteAllText(settings,p.Snapshot());
+            return FolderConflict.Load(home,false,false,issue => null,path => false,out aside,(issue,language) => { asked.Add(issue); return asked.Count <= most; });
+        };
+        var away = new Preferences { cache = drive + @"\Coroq-cache", data = drive + @"\Coroq-data", profile = "aaaaaaaaaaaa",
+            profiles = new List<PlayerProfile> { new PlayerProfile { id = "aaaaaaaaaaaa", name = "Second", kind = PlayerProfiles.Player, folder = drive + @"\Coroq-profiles\aaaaaaaaaaaa", created = 1 } } };
+        for (int most = 0; most < 2; most++)
+            FolderCheck(open(away,most) == null && asked.Count == most + 1 && File.ReadAllText(settings) == away.Snapshot(),"a drive that is not there: refused, " + most);
+        var opened = open(away,2);
+        FolderCheck(opened != null && asked.Select(i => i.Role).SequenceEqual(new[]{"cache","data"}) && asked.All(i => i.Reason == FolderPath.Away),"both folders on a drive that is not there");
+        FolderCheck(opened.cache == asked[0].Suggestion && opened.data == asked[1].Suggestion && Files.Within(opened.data,Product.Local) && opened.dataBefore == away.data,"both moved, the former saves folder kept in mind");
+        FolderCheck(opened.DeferredProfiles.Count == 1 && opened.ProfileIssue != null,"the profile of that drive kept for its return");
+        opened.Write(home);
+        FolderCheck(Preferences.Load(home).DeferredProfiles.Count == 1 && Preferences.Load(home).dataBefore == away.data,"written again");
+        string roaming = Path.Combine(root,"Roaming"); Directory.CreateDirectory(Path.Combine(roaming,ProductNames.Product));
+        File.Copy(settings,Path.Combine(roaming,ProductNames.Product,"settings"));
+        FolderCheck(ForeignSaves.Named(roaming).Contains(away.data,Files.Names),"the search does not know the former folder");
+        var issues = new List<FolderIssue>(asked);
+        foreach (string inside in new[]{ Path.Combine(Product.Base,"Coroq-data"),Path.Combine(home,"Coroq-data") }) {
+            opened = open(new Preferences { data = inside, cache = Path.Combine(root,"apart","cache") },1);
+            FolderCheck(opened != null && asked.Count == 1 && asked[0].Role == "data" && asked[0].Reason == "storageProgram" && opened.data == asked[0].Suggestion && opened.dataBefore == inside,"saves in the folder of the program or of its settings");
+        }
+        issues.AddRange(asked);
+        try { open(new Preferences { data = Path.Combine(root,"apart","data"), cache = Path.Combine(root,"apart","data","cache") },1); throw new InvalidOperationException("folderRefusal: shaders in the saves folder"); }
+        catch (Problem e) { FolderCheck(e.Message == "overlap" && asked.Count == 0,"shaders in the saves folder have their own dialog"); }
+        foreach (string code in Locale.Codes) foreach (var issue in issues) {
+            var words = new Locale(code);
+            var panel = RefusalPanel(issue,words,true,delegate {});
+            var said = LogicalTexts(panel).ToList();
+            bool saves = issue.Role == "data";
+            FolderCheck(said.Contains(words.T("folderSavesStay")) == saves && said.Contains(words.T("folderConfirm")) == !saves,code + " what becomes of the files");
+            FolderCheck(!issue.Away || said.Contains(words.T(FolderPath.Away,drive)) && issue.Text(words).Contains(words.T(FolderPath.Away,drive)),code + " the drive named");
+            FolderCheck((string)LogicalAll<Button>(panel).Single(b => b.IsDefault).Content == words.T(issue.Away ? "cancel" : "folderApply"),code + " default button");
+        }
+        Console.WriteLine("folderRefusal: a drive that is not there and saves in the program's folder: asked for each folder, saves folder kept in mind, profile kept");
     }
 
     static void SecondaryFolders(string root,string home,Preferences p) {

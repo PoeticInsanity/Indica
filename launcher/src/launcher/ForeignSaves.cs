@@ -83,7 +83,7 @@ internal static class ForeignSaves {
         }
         return found;
     }
-    static readonly Regex Folders = new Regex("\"(data|folder|dataDir)\"\\s*:\\s*(\"(?:[^\"\\\\]|\\\\.){4,1024}\")",RegexOptions.CultureInvariant);
+    static readonly Regex Folders = new Regex("\"(data|folder|dataDir|dataBefore)\"\\s*:\\s*(\"(?:[^\"\\\\]|\\\\.){4,1024}\")",RegexOptions.CultureInvariant);
     static IEnumerable<string> Named(string file,int most,string tail) {
         var list = new List<string>();
         try {
@@ -145,6 +145,8 @@ internal static class ForeignSaves {
         }
         string user = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         if (!String.IsNullOrEmpty(user)) { places.Add(Path.Combine(user,"Downloads")); places.Add(user); }
+        string home = Product.Base.TrimEnd('\\');
+        places.Add(home); places.Add(Path.GetDirectoryName(home));
         foreach (var game in games ?? new string[0]) {
             try {
                 var folder = new DirectoryInfo(Path.GetDirectoryName(game));

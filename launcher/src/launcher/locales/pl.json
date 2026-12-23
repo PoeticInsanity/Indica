@@ -129,6 +129,8 @@
   "folderSuggested": "Proponowany folder",
   "folderAt": "{0}: {1}",
   "folderConfirm": "Istniejące pliki zostają w swoim folderze",
+  "folderDriveAway": "Windows nie znajduje dysku {0}. Podłącz go i otwórz Coroq ponownie albo użyj innego folderu.",
+  "folderSavesStay": "Twoje zapisy zostają w swoim folderze. Coroq zaproponuje ich import, gdy tylko będzie mógł go odczytać.",
   "folderApply": "Użyj proponowanego folderu",
   "folderProfiles": "W tym miejscu profil gracza byłby niedostępny.",
   "folderRecovery": "Odzyskiwanie zapisów oczekuje. Sprawdź folder historii profilu.",

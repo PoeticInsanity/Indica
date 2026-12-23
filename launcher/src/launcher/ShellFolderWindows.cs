@@ -43,8 +43,8 @@ internal sealed partial class Shell {
         FolderLine(body,issue.Why(words),"Muted",4,colors);
         FolderLine(body,words.T("folderSuggested"),"Ink",20,colors);
         FolderLine(body,Product.Shown(issue.Suggestion),"Ink",0,colors,true);
-        FolderLine(body,words.T("folderConfirm"),"Muted",4,colors);
-        return FolderPanel(540,body,colors,words.T("cancel"),words.T("folderApply"),accept);
+        FolderLine(body,words.T(issue.Role == "cache" ? "folderConfirm" : "folderSavesStay"),"Muted",4,colors);
+        return FolderPanel(540,body,colors,words.T("cancel"),words.T("folderApply"),accept,issue.Away);
     }
     static Border ConflictPanel(FolderConflict issue,Locale words,bool night,Action pick) {
         var colors = new Palette(night);
@@ -66,15 +66,15 @@ internal sealed partial class Shell {
         body.Children.Add(new TextBlock { Text = text, FontFamily = path ? Theme.Mono : Theme.Text, FontSize = path ? 13 : Tokens.Number("type.body.size"), Foreground = colors.Brush(ink),
             LineHeight = Tokens.Number("type.body.line"), LineStackingStrategy = LineStackingStrategy.BlockLineHeight, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,above,0,0) });
     }
-    static Border FolderPanel(double width,Panel body,Palette colors,string leave,string label,Action act) {
+    static Border FolderPanel(double width,Panel body,Palette colors,string leave,string label,Action act,bool stay = false) {
         var actions = new Flow { Right = true, Margin = new Thickness(0,24,0,0) };
-        var close = GlassDialog.Pill(leave,label == null,colors);
-        close.IsCancel = true;
+        var close = GlassDialog.Pill(leave,stay || label == null,colors);
+        close.IsCancel = true; close.IsDefault = stay;
         close.Click += delegate { var w = Window.GetWindow(close); if (w != null) w.Close(); };
         actions.Children.Add(close);
         if (label != null) {
-            var go = GlassDialog.Pill(label,true,colors);
-            go.IsDefault = true;
+            var go = GlassDialog.Pill(label,!stay,colors);
+            go.IsDefault = !stay;
             go.Click += delegate { act(); };
             actions.Children.Add(go);
         }

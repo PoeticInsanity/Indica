@@ -129,6 +129,8 @@
   "folderSuggested": "Pasta sugerida",
   "folderAt": "{0}: {1}",
   "folderConfirm": "Os arquivos existentes ficam na pasta original",
+  "folderDriveAway": "O Windows não encontra a unidade {0}. Conecte-a e abra o Coroq de novo, ou use outra pasta.",
+  "folderSavesStay": "Seus saves ficam na pasta deles. O Coroq vai sugerir importá-los assim que conseguir lê-la.",
   "folderApply": "Usar a pasta sugerida",
   "folderProfiles": "Este local tornaria um perfil de jogador indisponível.",
   "folderRecovery": "Recuperação dos saves pendente. Verifique a pasta de histórico do perfil.",

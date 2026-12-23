@@ -49,9 +49,10 @@ internal static class FolderPath {
         return whole;
     }
 
+    internal const string Away = "folderDriveAway";
     static string Device(string drive) {
         var target = new StringBuilder(32768);
-        if (QueryDosDeviceW(drive,target,target.Capacity) == 0) throw Refused("folderAccess");
+        if (QueryDosDeviceW(drive,target,target.Capacity) == 0) throw Refused(Away);
         return target.ToString();
     }
     internal static string Local(string path,Func<string,string> query,Func<string,uint> driveType) {
@@ -157,6 +158,7 @@ internal static class FolderPath {
             using (var h = Inspect(child)) {
                 if (h.IsInvalid) {
                     int error = Marshal.GetLastWin32Error();
+                    if (error == 21) throw Refused(Away);
                     if (error != 2 && error != 3) throw Refused("folderAccess");
                     current = child;
                     continue;

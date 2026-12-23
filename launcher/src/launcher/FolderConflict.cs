@@ -33,8 +33,7 @@ internal sealed class FolderConflict {
             setAside = aside;
             return prefs;
         } catch (Problem failure) {
-            if (FolderPath.Enabled && !redirected && useLocal != null && failure.Message == "unsafePath" &&
-                failure.Folder != null && failure.Folder.Suggestion != null && Product.Enabled("COROQ_LAUNCHER_STORAGE") &&
+            if (FolderPath.Enabled && !redirected && useLocal != null && Movable(failure,home) && Product.Enabled("COROQ_LAUNCHER_STORAGE") &&
                 Environment.GetEnvironmentVariable("COROQ_CACHE_DIR") == null && Environment.GetEnvironmentVariable("COROQ_DATA_DIR") == null)
                 try { return OfferLocal(home,failure,useLocal); }
                 catch (Exception e) {
@@ -59,29 +58,47 @@ internal sealed class FolderConflict {
         }
     }
 
+    static bool Movable(Problem failure,string home) {
+        var issue = failure.Folder;
+        return issue != null && issue.Suggestion != null && (failure.Message == "unsafePath" || failure.Message == "overlap" && issue.Role == "data" &&
+            (Files.Overlap(issue.PathName,home) || Files.Overlap(issue.PathName,Product.Base)));
+    }
     static Preferences OfferLocal(string home,Problem failure,Func<FolderIssue,string,bool> accept) {
         string file = Path.Combine(home,"settings");
-        var issue = failure.Folder;
         string raw = Files.ReadOptional(file,Files.Json.MaxJsonLength);
         if (raw == null) throw failure;
         var doc = Files.Json.Deserialize<Dictionary<string,object>>(raw);
-        if (!doc.ContainsKey(issue.Role) || doc[issue.Role] as string != issue.PathName ||
-            doc.Keys.Distinct(Files.Names).Count() != doc.Count || Files.Json.Serialize(doc) != raw) throw failure;
-        doc[issue.Role] = issue.Suggestion;
-        string changed = Files.Json.Serialize(doc);
-        var next = Files.Json.Deserialize<Preferences>(changed);
-        if (next.schema_version != 2 || next.profiles == null || next.library == null) throw failure;
-        int count = next.profiles.Count;
-        string active = next.profile;
+        if (doc.Keys.Distinct(Files.Names).Count() != doc.Count || Files.Json.Serialize(doc) != raw) throw failure;
+        var issues = new List<FolderIssue>();
+        Preferences next = null;
+        string changed = null, active = null;
+        int count = 0;
+        while (failure != null) {
+            var issue = failure.Folder;
+            if (issues.Any(i => i.Role == issue.Role) || !doc.ContainsKey(issue.Role) || doc[issue.Role] as string != issue.PathName) throw failure;
+            issues.Add(issue);
+            doc[issue.Role] = issue.Suggestion;
+            if (issue.Role == "data") doc["dataBefore"] = issue.PathName;
+            changed = Files.Json.Serialize(doc);
+            next = Files.Json.Deserialize<Preferences>(changed);
+            if (next.schema_version != 2 || next.profiles == null || next.library == null) throw failure;
+            count = next.profiles.Count; active = next.profile;
+            try { next.Validate(home); failure = null; }
+            catch (Problem other) { if (!Movable(other,home)) throw; failure = other; }
+        }
         for (int pass = 0; pass < 2; pass++) {
-            next.Validate(home);
-            if (Directory.Exists(issue.Suggestion) || File.Exists(issue.Suggestion))
-                throw FolderIssue.Describe(new Problem("destinationExists"),issue.Role,issue.Suggestion);
-            if (next.profiles.Count != count || next.profile != active ||
-                (issue.Role == "cache" ? next.cache : next.data) != issue.Suggestion) throw failure;
-            Files.Separate(issue.Suggestion,PlayerProfiles.Root(next));
-            foreach (string root in StorageChoice.GameFolders(next)) FolderPath.Separate(issue.Suggestion,root);
-            if (pass == 0 && !accept(issue,next.language)) return null;
+            if (pass > 0) next.Validate(home);
+            if (next.profiles.Count + next.DeferredProfiles.Count != count || next.profile != active && !next.DeferredProfiles.Any(x => x.id == active))
+                throw new Problem("unsafePath") { FolderReason = "folderProfiles" };
+            foreach (var issue in issues) {
+                if (Directory.Exists(issue.Suggestion) || File.Exists(issue.Suggestion))
+                    throw FolderIssue.Describe(new Problem("destinationExists"),issue.Role,issue.Suggestion);
+                if ((issue.Role == "cache" ? next.cache : next.data) != issue.Suggestion)
+                    throw FolderIssue.Describe(new Problem("unsafePath") { FolderReason = "folderLink" },issue.Role,issue.Suggestion);
+                Files.Separate(issue.Suggestion,PlayerProfiles.Root(next));
+                foreach (string root in StorageChoice.GameFolders(next)) FolderPath.Separate(issue.Suggestion,root);
+            }
+            if (pass == 0 && !issues.All(issue => accept(issue,next.language))) return null;
         }
         try {
             Files.NoLinks(file);

@@ -129,6 +129,8 @@
   "folderSuggested": "Cartella suggerita",
   "folderAt": "{0}: {1}",
   "folderConfirm": "I file esistenti restano nella loro cartella",
+  "folderDriveAway": "Windows non trova l’unità {0}. Collegala e riapri Coroq, oppure usa un’altra cartella.",
+  "folderSavesStay": "I tuoi salvataggi restano nella loro cartella. Coroq proporrà di importarli appena potrà leggerla.",
   "folderApply": "Usa la cartella suggerita",
   "folderProfiles": "Questa posizione renderebbe inaccessibile un profilo giocatore.",
   "folderRecovery": "Ripristino dei salvataggi in sospeso. Controlla la cartella della cronologia del profilo.",

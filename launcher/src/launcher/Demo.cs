@@ -406,7 +406,7 @@ internal sealed partial class Shell {
         var pageShots = PageShots();
         shots = shots.Concat(pageShots.Keys).Distinct().ToArray();
         var only = (Environment.GetEnvironmentVariable("COROQ_CAPTURE_SHOTS") ?? "").Split(new[]{','},StringSplitOptions.RemoveEmptyEntries).Select(ShotNamed).ToArray();
-        if (FolderPath.Enabled && only.Contains("folder-refusal")) shots = shots.Concat(new[]{"folder-refusal"}).ToArray();
+        if (FolderPath.Enabled) shots = shots.Concat(new[]{"folder-refusal","folder-away"}.Where(only.Contains)).ToArray();
         if (FolderConflict.Enabled && only.Contains("folder-conflict")) shots = shots.Concat(new[]{"folder-conflict"}).ToArray();
         shots = shots.Concat(WindowShots.Where(name => only.Contains(name))).ToArray();
         if (only.Length > 0) shots = shots.Where(s => only.Contains(s)).ToArray();
@@ -434,8 +434,9 @@ internal sealed partial class Shell {
             string dest = Path.Combine(directory,lang,look,size.Width + "x" + size.Height + scaled);
             Directory.CreateDirectory(dest);
             foreach (var shot in shots) {
-                if (shot == "folder-refusal") {
-                    var issue = new FolderIssue("cache",@"D:\Coroq\cache","folderLink",@"%LOCALAPPDATA%\Coroq\cache");
+                if (shot == "folder-refusal" || shot == "folder-away") {
+                    var issue = shot == "folder-away" ? new FolderIssue("data",@"E:\Coroq-data",FolderPath.Away,@"%LOCALAPPDATA%\Coroq\data")
+                        : new FolderIssue("cache",@"D:\Coroq\cache","folderLink",@"%LOCALAPPDATA%\Coroq\cache");
                     var frame = new Border { Background = new Palette(night).Brush("Base"), Child = new GlassWindow(night,"Coroq") { Content = RefusalPanel(issue,locale,night,delegate {}) }.Picture(540) };
                     RenderElement(frame,Path.Combine(dest,shot + ".png"),size);
                     continue;

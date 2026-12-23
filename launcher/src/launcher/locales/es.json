@@ -129,6 +129,8 @@
   "folderSuggested": "Carpeta sugerida",
   "folderAt": "{0}: {1}",
   "folderConfirm": "Los archivos existentes se quedan en su carpeta",
+  "folderDriveAway": "Windows no encuentra la unidad {0}. Conéctala y vuelve a abrir Coroq, o usa otra carpeta.",
+  "folderSavesStay": "Tus partidas se quedan en su carpeta. Coroq te propondrá importarlas en cuanto pueda leerla.",
   "folderApply": "Usar la carpeta sugerida",
   "folderProfiles": "Esta ubicación impediría usar un perfil de jugador.",
   "folderRecovery": "Recuperación de partidas guardadas pendiente. Comprueba la carpeta del historial del perfil.",

@@ -129,6 +129,8 @@
   "folderSuggested": "建议的文件夹",
   "folderAt": "{0}：{1}",
   "folderConfirm": "现有文件会保留在原文件夹中",
+  "folderDriveAway": "Windows 找不到磁盘 {0}。请连接它并重新打开 Coroq，或使用其他文件夹。",
+  "folderSavesStay": "你的存档会留在原文件夹中。Coroq 能读取该文件夹时，会提示你导入。",
   "folderApply": "使用建议的文件夹",
   "folderProfiles": "此位置会导致某个玩家配置文件无法使用。",
   "folderRecovery": "存档恢复尚未完成。请检查该配置文件的历史文件夹。",

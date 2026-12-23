@@ -339,6 +339,7 @@ internal sealed class Preferences {
     public string whatsNewSeen { get; set; }
     public bool whatsNewOff { get; set; }
     public List<string> foreignClosed { get; set; }
+    public string dataBefore { get; set; }
     public bool discordHidden { get; set; }
     public bool discordGameTitle { get; set; }
     public bool cardDiagnostics { get; set; }
@@ -442,6 +443,7 @@ internal sealed class Preferences {
         if (agentMinutes < 0 || agentMinutes > AgentPolicy.MostMinutes) agentMinutes = 0;
         if (agentConsent != 0 && (agentConsent < AgentPolicy.LeastConsent || agentConsent > AgentPolicy.MostConsent)) agentConsent = 0;
         agentOff = AgentPolicy.CleanFamilies(agentOff);
+        if (String.IsNullOrWhiteSpace(dataBefore) || dataBefore.Length > 1024) dataBefore = null;
         if (foreignClosed != null) foreignClosed = foreignClosed.Where(x => !String.IsNullOrWhiteSpace(x) && x.Length <= 1024).Distinct(Files.Names).Take(32).ToList();
         if (Double.IsNaN(prepRate) || Double.IsInfinity(prepRate) || prepRate < 0 || prepRate > 1e6) prepRate = 0;
         if (Double.IsNaN(essentialRate) || Double.IsInfinity(essentialRate) || essentialRate < 0 || essentialRate > 1e6) essentialRate = 0;
