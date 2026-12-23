@@ -445,7 +445,7 @@ impl<'a> Runner<'a> {
             if timed {
                 list.EndQuery(&self.stamps, D3D12_QUERY_TYPE_TIMESTAMP, 0);
             }
-            let kept = super::record(self.host, &list, &self.target, self.output.format(), self.size[0], self.size[1]);
+            let kept = super::record(self.host, &list, &self.target, self.output.format(), self.size[0], self.size[1], false);
             if timed {
                 list.EndQuery(&self.stamps, D3D12_QUERY_TYPE_TIMESTAMP, 1);
                 list.ResolveQueryData(&self.stamps, D3D12_QUERY_TYPE_TIMESTAMP, 0, 2, &self.stamp_back, 0);
@@ -597,7 +597,7 @@ pub fn film(
         runner.settled(false, 1)?;
         super::glass::taken();
         runner.run(false, Some((&buffer, footprint)))?;
-        let (glasses, held) = (super::glass::taken(), super::glass::held());
+        let (glasses, held) = (super::glass::taken(), super::glass::held()[1]);
         let stand = if super::menu_visible() { super::menu::stand() } else { Default::default() };
         let [sheet, strip, sample] = [stand.sheet, stand.strip, stand.sample].map(|r| r.map(whole));
         let panel = super::corner_shown().then(super::panel::stood).flatten().map(whole);

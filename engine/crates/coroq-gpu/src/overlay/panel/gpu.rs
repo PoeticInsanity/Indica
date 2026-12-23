@@ -3,7 +3,7 @@
 
 use std::mem::ManuallyDrop;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{Arc, LazyLock, Mutex, Once};
 use std::time::Instant;
 
 use windows::Win32::Foundation::RECT;
@@ -379,6 +379,7 @@ impl Buffer {
 }
 
 const LEAST_BYTES: u64 = 64 << 10;
+const SHAPES_MOST: u64 = 32 << 20;
 
 pub(crate) fn atlas(host: &Host, font: &Font) -> Option<Buffer> {
     let offset = colour_offset(font) as usize;
@@ -466,7 +467,19 @@ impl Painter {
             return Some(free.clone());
         }
         self.pool.retain(|b| Arc::strong_count(b) > 1 || b.bytes >= bytes);
-        let buffer = Arc::new(made_here(|| Buffer::new(host, bytes.next_power_of_two().max(LEAST_BYTES)))?);
+        let bytes = bytes.next_power_of_two().max(LEAST_BYTES);
+        let held = self.pool.iter().map(|b| b.bytes).sum::<u64>();
+        if memory::ring() && held + bytes > SHAPES_MOST {
+            static SAID: Once = Once::new();
+            SAID.call_once(|| {
+                tracing::info!(
+                    held_mb = held >> 20,
+                    "overlay: something is left out of a picture, the card still holds the shapes of too many before it (said once)"
+                );
+            });
+            return None;
+        }
+        let buffer = Arc::new(made_here(|| Buffer::new(host, bytes))?);
         self.pool.push(buffer.clone());
         Some(buffer)
     }

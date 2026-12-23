@@ -641,7 +641,7 @@ impl Host {
         (&self.queues[at], &self.fences[at])
     }
 
-    pub(super) fn execute_own(&self, list: &HostList) -> (u64, u64) {
+    pub(crate) fn execute_own(&self, list: &HostList) -> (u64, u64) {
         late_threads();
         let _releases = super::objects::release::ReleaseScope::enter();
         let Some((submitted, sent)) = self.submit(&[list], true, true, crate::submission::queue::host_queues::GRAPHICS, [0; 2], None) else {

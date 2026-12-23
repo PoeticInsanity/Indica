@@ -8,6 +8,23 @@ use std::time::Instant;
 
 use windows::Win32::Graphics::Direct3D12::ID3D12Resource;
 
+pub(super) fn ring() -> bool {
+    static ON: LazyLock<bool> = LazyLock::new(|| {
+        let on = std::env::var("COROQ_OVERLAY_RING").ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            on,
+            "overlay: what a picture of F9, F10, the signs or the curtain is drawn with {} (COROQ_OVERLAY_RING: on unless 0)",
+            if on {
+                "comes back as soon as the card has drawn it, and a few pictures' memory is all they ever take"
+            } else {
+                "comes back once the title has also closed the lists it has open, each picture taking memory of its own until then"
+            }
+        );
+        on
+    });
+    *ON
+}
+
 fn apart() -> bool {
     static ON: LazyLock<bool> = LazyLock::new(|| {
         let on = std::env::var("COROQ_OVERLAY_MEMORY_BACK").ok().is_none_or(|v| v.trim() != "0");
@@ -69,5 +86,113 @@ pub(super) fn give_back(resource: ID3D12Resource) {
             }
         }
         None => free(gone),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::collections::VecDeque;
+    use std::time::Duration;
+
+    use windows::Win32::Graphics::Direct3D12::*;
+    use windows::Win32::Graphics::Dxgi::Common::*;
+
+    use super::*;
+    use crate::host::Host;
+    use crate::overlay::{self, glass, menu};
+    use crate::submission::draw::title_for_test::{a_process_for, in_a_process_of_its_own, is_the_child};
+
+    const SIZE: [u32; 2] = [2560, 1440];
+    const FORMAT: DXGI_FORMAT = DXGI_FORMAT_R10G10B10A2_UNORM;
+    const SHOWN_LATE: u64 = 3;
+
+    fn screen(host: &Host) -> ID3D12Resource {
+        let heap = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() };
+        let desc = D3D12_RESOURCE_DESC {
+            Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
+            Width: SIZE[0].into(),
+            Height: SIZE[1],
+            DepthOrArraySize: 1,
+            MipLevels: 1,
+            Format: FORMAT,
+            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+            Flags: D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET,
+            ..Default::default()
+        };
+        let mut made = None;
+        unsafe {
+            let rest = D3D12_RESOURCE_STATE_COPY_DEST;
+            host.device.CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, rest, None, &mut made)
+        }
+        .expect("a screen");
+        made.expect("a screen")
+    }
+
+    fn until(what: &str, mut done: impl FnMut() -> bool) {
+        let began = Instant::now();
+        while !done() {
+            assert!(began.elapsed() < Duration::from_secs(60), "{what}");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    #[test]
+    fn a_menu_opened_over_a_loading_keeps_to_a_few_pictures_memory() {
+        const NAME: &str = "a_menu_opened_over_a_loading_keeps_to_a_few_pictures_memory";
+        const SWITCH: &str = "COROQ_OVERLAY_RING";
+        const BEFORE: usize = 60;
+        if !is_the_child() {
+            in_a_process_of_its_own(module_path!(), NAME, true);
+            let before = a_process_for(module_path!(), NAME, true).env(SWITCH, "0").output().expect("a process");
+            let said = String::from_utf8_lossy(&before.stdout);
+            assert!(before.status.success() && said.contains("1 passed"), "{said}");
+            return print!("{said}");
+        }
+        crate::host::install_warp();
+        let host = crate::host::host().expect("a device");
+        let ring = std::env::var_os(SWITCH).is_none();
+        let left_open = host.new_title_list(true, false).expect("a list of the title");
+        crate::host::list_fence::title_list_opened(&left_open, false);
+        let screen = screen(host);
+        overlay::show_menu(menu::Sheet { opening: 1, ..menu::Sheet::default() });
+        let flying = RefCell::new(VecDeque::new());
+        let picture = || {
+            let list = host.new_list().expect("a list");
+            assert!(overlay::shown());
+            let kept = overlay::record(host, &list.list, &screen, FORMAT, SIZE[0], SIZE[1], false);
+            let drawn = kept.is_some();
+            list.close();
+            host.execute_own(&list);
+            kept.into_iter().for_each(overlay::sent);
+            until("the card draws", || crate::host::started() <= crate::host::finished() + SHOWN_LATE);
+            let mut flying = flying.borrow_mut();
+            flying.push_back(list);
+            if flying.len() > 2 * SHOWN_LATE as usize {
+                flying.pop_front();
+            }
+            drawn
+        };
+        until("the letters of the menu are drawn", &picture);
+        let pictures = if ring { 700 } else { BEFORE };
+        let mut most = [0; 2];
+        for _ in 0..pictures {
+            assert!(picture());
+            let held = glass::held();
+            most = [0, 1].map(|i| held[i].max(most[i]));
+        }
+        assert_eq!(crate::host::list_fence::title_lists_open(), 1);
+        println!("{pictures} pictures of the menu: the memory of {} at most, {} MB", most[0], most[1] >> 20);
+        overlay::hide();
+        std::thread::sleep(glass::IDLE + Duration::from_millis(50));
+        let began = Instant::now();
+        assert!(!overlay::shown());
+        println!("given back in {:.2} ms of the presenting thread", began.elapsed().as_secs_f64() * 1e3);
+        if !ring {
+            return assert!(most[0] as usize >= BEFORE, "the title's list no longer holds them: this replays nothing");
+        }
+        assert!(most[0] <= 4 && most[1] <= 64 << 20, "{most:?}");
+        assert!(began.elapsed() < Duration::from_millis(50));
+        until("the card has it all back", || glass::held() == [0; 2]);
     }
 }

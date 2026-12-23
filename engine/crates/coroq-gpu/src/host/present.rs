@@ -855,7 +855,7 @@ impl Host {
             if state != D3D12_RESOURCE_STATE_COPY_DEST {
                 to(&mut state, D3D12_RESOURCE_STATE_COPY_DEST);
             }
-            let overlay = if crate::overlay::shown() { crate::overlay::record(self, list, target, format, bw, bh) } else { None };
+            let overlay = if crate::overlay::shown() { crate::overlay::record(self, list, target, format, bw, bh, false) } else { None };
             #[cfg(feature = "diagnostics")]
             let probe = if slot.is_some() { None } else { crate::diag::capture::record_black_probe(&self.device, list, texture) };
             #[cfg(feature = "diagnostics")]
@@ -944,7 +944,7 @@ impl Host {
                 crate::presentation::screenshot::sent(self, screenshot);
             }
             if let Some(panel) = overlay {
-                drain::retire(Work::Panel, panel);
+                crate::overlay::sent(panel);
             }
             if let Some((buffer, footprint)) = capture {
                 crate::diag::capture::save_readback_png(frame, &buffer, &footprint);
@@ -1135,7 +1135,7 @@ impl Host {
                     list.CopyResource(&back, texture);
                 }
                 if crate::overlay::shown()
-                    && let Some(kept) = crate::overlay::record(self, list, &back, format, width, height)
+                    && let Some(kept) = crate::overlay::record(self, list, &back, format, width, height, own_queue.is_some())
                 {
                     panels.push(kept);
                 }

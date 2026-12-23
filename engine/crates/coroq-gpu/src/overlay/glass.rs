@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -12,7 +13,7 @@ use windows::core::s;
 use super::design::{self, Tone, tokens};
 use super::panel::draw::{Rect, Rgba};
 use super::panel::gpu::{Buffer, made_here, memory_ahead};
-use super::step;
+use super::{memory, step};
 use crate::host::{Host, compile, transition};
 
 const SHADER: &str = r#"
@@ -116,7 +117,7 @@ void along(uint3 id : SV_DispatchThreadID) {
 
 const FACTOR: u32 = 4;
 const CONSTANTS: u32 = 12;
-const IDLE: Duration = Duration::from_secs(2);
+pub(super) const IDLE: Duration = Duration::from_secs(2);
 
 pub(crate) const PANEL: u32 = 0;
 pub(crate) const SMALL: u32 = 1;
@@ -282,12 +283,14 @@ struct Set {
     a: Arc<Buffer>,
     b: Arc<Buffer>,
     used: Instant,
+    lent: Instant,
+    own_queue: bool,
 }
 
 impl Set {
     fn new(host: &Host, grab: u64, side: u64, used: Instant) -> Option<Set> {
         let card = |bytes: u64| Buffer::card(host, room(bytes)).map(Arc::new);
-        Some(Set { grab: card(grab)?, a: card(side)?, b: card(side)?, used })
+        Some(Set { grab: card(grab)?, a: card(side)?, b: card(side)?, used, lent: used, own_queue: false })
     }
 
     fn serves(&self, wanted: [u64; 2]) -> bool {
@@ -297,6 +300,17 @@ impl Set {
     fn free(&self) -> bool {
         Arc::strong_count(&self.grab) == 1 && Arc::strong_count(&self.a) == 1 && Arc::strong_count(&self.b) == 1
     }
+}
+
+const RING: usize = 4;
+const MOST: usize = 4 * RING;
+
+thread_local! {
+    static OWN_QUEUE: Cell<bool> = const { Cell::new(false) };
+}
+
+pub(super) fn drawn_on(own_queue: bool) {
+    OWN_QUEUE.set(own_queue);
 }
 
 static POOL: Mutex<Vec<Set>> = Mutex::new(Vec::new());
@@ -315,26 +329,35 @@ fn take(host: &Host, grab: u64, side: u64) -> Option<(Arc<Buffer>, Arc<Buffer>, 
     let mut pool = POOL.lock().unwrap_or_else(|e| e.into_inner());
     let now = Instant::now();
     if memory_ahead() {
-        pool.iter_mut().filter(|s| s.serves([grab, side])).for_each(|s| s.used = now);
+        let ready = if memory::ring() { RING } else { usize::MAX };
+        pool.iter_mut().filter(|s| s.serves([grab, side])).take(ready).for_each(|s| s.used = now);
     }
     pool.retain(|s| !s.free() || now.duration_since(s.used) < IDLE);
-    let fit = pool
-        .iter()
-        .enumerate()
-        .filter(|(_, s)| s.free() && s.serves([grab, side]))
-        .min_by_key(|(_, s)| s.grab.bytes())
-        .map(|(i, _)| i);
-    let at = match fit {
-        Some(i) => i,
+    let own_queue = OWN_QUEUE.get();
+    let at = match lent(&pool, [grab, side], own_queue) {
+        Some(at) => at,
         None => {
+            if memory::ring() && pool.len() >= MOST {
+                let free = pool.iter().enumerate().filter(|(_, s)| s.free());
+                let idle = free.min_by_key(|(_, s)| s.lent).map(|(i, _)| i)?;
+                pool.swap_remove(idle);
+            }
             pool.push(made_here(|| Set::new(host, grab, side, now))?);
             pool.len() - 1
         }
     };
     let set = &mut pool[at];
-    set.used = now;
+    (set.used, set.lent, set.own_queue) = (now, now, own_queue);
     HELD.store(true, Ordering::Release);
     Some((set.grab.clone(), set.a.clone(), set.b.clone()))
+}
+
+fn lent(pool: &[Set], wanted: [u64; 2], own_queue: bool) -> Option<usize> {
+    let sized = || pool.iter().enumerate().filter(|(_, s)| s.serves(wanted));
+    let ring = || sized().filter(|(_, s)| s.own_queue == own_queue);
+    let free = sized().filter(|(_, s)| s.free()).min_by_key(|(_, s)| s.grab.bytes());
+    let again = || ring().min_by_key(|(_, s)| s.lent).filter(|_| memory::ring() && ring().count() >= RING);
+    free.or_else(again).map(|(i, _)| i)
 }
 
 pub(crate) fn rest() {
@@ -355,10 +378,9 @@ pub(super) fn taken() -> Vec<[u64; 3]> {
     std::mem::take(&mut *TAKEN.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
-#[cfg(feature = "overlay-shot")]
-pub(super) fn held() -> u64 {
+pub(super) fn held() -> [u64; 2] {
     let pool = POOL.lock().unwrap_or_else(|e| e.into_inner());
-    pool.iter().flat_map(|set| [&set.grab, &set.a, &set.b]).map(|buffer| buffer.bytes()).sum()
+    [pool.len() as u64, pool.iter().flat_map(|set| [&set.grab, &set.a, &set.b]).map(|buffer| buffer.bytes()).sum()]
 }
 
 pub(crate) struct Backdrop {
@@ -592,6 +614,31 @@ mod tests {
         });
         assert!(beside, "never its three buffers beside the other one: {} glasses", glasses.len());
         drop((committed, glasses));
+    }
+
+    #[test]
+    fn a_glass_still_in_use_is_lent_again_on_its_own_queue_only() {
+        const NAME: &str = "a_glass_still_in_use_is_lent_again_on_its_own_queue_only";
+        if !is_the_child() {
+            return in_a_process_of_its_own(module_path!(), NAME, true);
+        }
+        crate::host::install_warp();
+        let host = crate::host::host().expect("a device");
+        let [grab, side] = wanted(394, 246);
+        let lend = |own_queue: bool| {
+            drawn_on(own_queue);
+            take(host, grab, side).expect("a glass").0
+        };
+        let [title, own] = [false, true].map(|queue| (0..RING).map(|_| lend(queue)).collect::<Vec<_>>());
+        assert_eq!(held()[0] as usize, 2 * RING, "none of the other queue's");
+        for (queue, first) in [(false, &title[0]), (true, &own[0]), (false, &title[1])] {
+            assert!(Arc::ptr_eq(&lend(queue), first), "the one lent there longest ago");
+        }
+        assert_eq!(held()[0] as usize, 2 * RING);
+        drop((title, own));
+        assert_eq!(aged(), 2 * RING);
+        lend(true);
+        assert_eq!(held()[0] as usize, RING, "a change of queue is over");
     }
 
     type By = Sender<Option<String>>;

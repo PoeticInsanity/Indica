@@ -2042,6 +2042,7 @@ impl Presenting {
         let title = !again && matches!(shown, Shown::Kept);
         let warp = self.warp_for(pictures);
         let mut skipped = false;
+        let own_queue = self.card.is_some();
         let record = |list: &ID3D12GraphicsCommandList| {
             pictures.bring_to_rest(list);
             let warped = warp.as_ref().and_then(|batch| {
@@ -2097,7 +2098,7 @@ impl Presenting {
                 }
                 if crate::overlay::shown() {
                     to(&mut state, D3D12_RESOURCE_STATE_COPY_DEST);
-                    panel = crate::overlay::record(host, list, &back, format, size[0], size[1]);
+                    panel = crate::overlay::record(host, list, &back, format, size[0], size[1], own_queue);
                 }
                 if crate::diag::shown_snaps::due(title) {
                     to(&mut state, D3D12_RESOURCE_STATE_COPY_SOURCE);
@@ -2106,7 +2107,7 @@ impl Presenting {
                 to(&mut state, D3D12_RESOURCE_STATE_PRESENT);
             }
         };
-        let turn = if self.card.is_some() {
+        let turn = if own_queue {
             self.run_on_own_queue(host, written, record)
         } else {
             self.run(host, record)

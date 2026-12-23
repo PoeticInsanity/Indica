@@ -307,6 +307,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Performance panel and in-game menu:** The memory that F9, F10 and the signs no longer use goes back to the card on a
   thread of its own, not on the one that shows the picture (`COROQ_OVERLAY_MEMORY_BACK=0`: as before). When one of their
   drawings holds the picture for 20 milliseconds or more, the log now says at which step.
+- **Performance panel and in-game menu:** Opening the in-game menu (F10) while the game loads no longer fills the
+  graphics card. The blurred background of each picture takes some of its memory, 7 MB at 1080p and 13 MB at 1440p. That
+  memory only came back once the game had closed all its lists of work, and it leaves some open for many seconds while
+  it loads: in one session 5 GB had piled up when the world appeared. All of it was then given back at once, two seconds
+  after the menu was closed, which froze the picture for half a second. The panels now take the memory of a few
+  pictures, whatever the game does (`COROQ_OVERLAY_RING=0`: as before).
 - **Memory and streaming:** On a card of 12 GB or more with Resizable BAR, the picture could stop for 40 to 100
   milliseconds while driving, when what the processor writes for the card needed another heap of 128 MB: Windows held the
   whole card while it gave it. The engine takes seven of these heaps at the start instead of four, as many as a few

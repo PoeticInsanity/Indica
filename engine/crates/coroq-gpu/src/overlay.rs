@@ -200,6 +200,11 @@ pub(crate) struct Kept {
     _buffers: Vec<Arc<panel::gpu::Buffer>>,
 }
 
+pub(crate) fn sent(kept: Kept) {
+    let kept = bench::drain::boxed(bench::drain::Work::Panel, kept);
+    if memory::ring() { crate::host::retire_sent(kept) } else { crate::host::retire(kept) }
+}
+
 const REST: &str = "the rest";
 
 #[derive(Clone, Copy)]
@@ -288,14 +293,15 @@ fn cost(ns: u64, laps: Laps, places: u8) {
         let shown: Vec<&str> = PLACES.iter().enumerate().filter(|(i, _)| c.places & (1 << i) != 0).map(|(_, n)| *n).collect();
         let [made, made_ns, longest_ns] = panel::gpu::made_since();
         let [back, back_ns, slowest_back_ns] = memory::back_since();
+        let [sets, set_bytes] = glass::held();
         let [read, read_ns, slowest_ns] = panel::system::read_since();
         tracing::info!(
             presents = c.presents,
             shown = %shown.join("+"),
             "overlay: the layer's drawing took {:.1} us of the presenting thread a present on average, {:.1} us at most, over {:.0} s \
              (the longest mostly in: {}; its longest step: {}, {}, {:.1} us); memory made while drawing {made} times in {:.1} ms, the \
-             longest {:.1} ms, and given back {back} times in {:.1} ms, the longest {:.1} ms; the panel's figures read {read} times \
-             on their own thread in {:.1} ms, the longest {:.1} ms",
+             longest {:.1} ms, and given back {back} times in {:.1} ms, the longest {:.1} ms; the glass holds {sets} pictures' \
+             memory, {:.1} MB of the card; the panel's figures read {read} times on their own thread in {:.1} ms, the longest {:.1} ms",
             c.total_ns as f64 / 1000.0 / f64::from(c.presents.max(1)),
             c.most_ns as f64 / 1000.0,
             now.duration_since(since).as_secs_f64(),
@@ -307,6 +313,7 @@ fn cost(ns: u64, laps: Laps, places: u8) {
             ms(longest_ns),
             ms(back_ns),
             ms(slowest_back_ns),
+            set_bytes as f64 / f64::from(1 << 20),
             ms(read_ns),
             ms(slowest_ns)
         );
@@ -321,6 +328,7 @@ pub(crate) fn record(
     format: windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT,
     width: u32,
     height: u32,
+    own_queue: bool,
 ) -> Option<Kept> {
     let began = Instant::now();
     let places = SHOWN.iter().enumerate().fold(0u8, |m, (i, s)| if s.load(Ordering::Acquire) { m | (1 << i) } else { m });
@@ -328,6 +336,7 @@ pub(crate) fn record(
     let timed = step("the card's clock");
     crate::diag::card_time::split_engine_list_timing(list, "layer: the overlay");
     drop(timed);
+    glass::drawn_on(own_queue);
     let mut laps = Laps { last: Some(began), ..Laps::NONE };
     let kept = drawn(host, list, back, format, width, height, &mut laps);
     cost(began.elapsed().as_nanos() as u64, laps, places);
