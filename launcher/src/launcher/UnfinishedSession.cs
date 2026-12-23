@@ -50,24 +50,23 @@ internal static class P0ReportChecks {
         string home = Path.Combine(root,"p0-home"), data = Path.Combine(root,"p0-data");
         Directory.CreateDirectory(home); Directory.CreateDirectory(data);
         var p = new Preferences { language = "en", data = data, cache = Path.Combine(root,"p0-cache") };
-        string app = Path.Combine(root,"p0-app");
         GpuMarkers.EngineProbe = () => false;
         try {
             need(Diagnostics.Parts.Of("logs/stalls.log") == "engine" && Diagnostics.Parts.Of("logs/benchmark/stalls.log") == "benchmark"
                 && Diagnostics.Parts.Of("logs/" + Shell.RunningMark) == "engine","the parts of stalls.log and the session's mark");
-            int engine = Diagnostics.Available(home,p,app)["engine"];
+            int engine = Diagnostics.Available(home,p)["engine"];
             File.WriteAllText(Path.Combine(data,"stalls.log"),"stall: frame 14183 not begun for 10027 ms; every thread's stack follows\n");
-            need(Diagnostics.Available(home,p,app)["engine"] == engine + 1,"the game's stalls.log not joined");
+            need(Diagnostics.Available(home,p)["engine"] == engine + 1,"the game's stalls.log not joined");
             string run = Path.Combine(Benchmark.Runs(home),"20261210-020000");
             Directory.CreateDirectory(Path.Combine(run,"data"));
-            int bench = Diagnostics.Available(home,p,app)["benchmark"];
+            int bench = Diagnostics.Available(home,p)["benchmark"];
             File.WriteAllText(Path.Combine(run,"data","stalls.log"),"stall: frame 900 not begun for 5015 ms\n");
-            need(Diagnostics.Available(home,p,app)["benchmark"] == bench + 1,"the benchmark's stalls.log not joined");
+            need(Diagnostics.Available(home,p)["benchmark"] == bench + 1,"the benchmark's stalls.log not joined");
             need(Shell.UnfinishedSession(home) == null,"a mark read where there is none");
             string mark = Path.Combine(home,Shell.RunningMark);
             File.WriteAllText(mark,"unix time 1796851200, process 12345, coroq 0.3.1\n");
             need(Shell.UnfinishedSession(home) == "unix time 1796851200, process 12345, coroq 0.3.1","the mark's line");
-            need(Diagnostics.Available(home,p,app)["engine"] == engine + 2,"the mark not joined");
+            need(Diagnostics.Available(home,p)["engine"] == engine + 2,"the mark not joined");
             GpuMarkers.EngineProbe = () => true;
             need(Shell.UnfinishedSession(home) == null,"an engine runs: the mark is its own session's");
             need(File.Exists(mark),"the mark touched");

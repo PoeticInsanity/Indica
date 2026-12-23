@@ -110,7 +110,7 @@ internal static class Diagnostics {
         return e is IOException || e is UnauthorizedAccessException || e is Problem || e is System.Security.SecurityException;
     }
     internal sealed class Parts {
-        internal static readonly string[] Names = {"engine","benchmark","crash","shaders","launcher","monitor","system"};
+        internal static readonly string[] Names = {"engine","benchmark","crash","shaders","launcher","system"};
         internal readonly HashSet<string> Included = new HashSet<string>(Names);
         internal static string Of(string entry) {
             if (entry == "logs/session.log" || entry == "logs/session-previous.log" || entry == "logs/quit-watch.txt"
@@ -120,15 +120,14 @@ internal static class Diagnostics {
             if (entry.StartsWith("logs/crash-",StringComparison.Ordinal)) return "crash";
             if (entry == "logs/precompile.log" || entry == "logs/precompile-engine.log" || entry == "logs/engine-precompile.log" || entry == "logs/precompiled-v1.txt"
                 || entry == "logs/" + LogFiles.PipelinesShareLog) return "shaders";
-            if (entry == "logs/monitor.csv") return "monitor";
             if (entry == "logs/launcher.log") return "launcher";
             return "system";
         }
         internal bool Has(string entry) { return Included.Contains(Of(entry)); }
     }
-    internal static Dictionary<string,int> Available(string home,Preferences p,string app) {
+    internal static Dictionary<string,int> Available(string home,Preferences p) {
         var inventory = new Inventory();
-        inventory.Scan(home,p,app);
+        inventory.Scan(home,p);
         var counts = Parts.Names.ToDictionary(n => n,n => 0);
         foreach (var log in inventory.Logs) counts[Parts.Of(log.Name)]++;
         if (inventory.LastPresents != null) counts["benchmark"]++;
@@ -142,7 +141,7 @@ internal static class Diagnostics {
         var hardware = known ?? (Hardware.Enabled ? Hardware.Detect() : new Hardware());
         var system = DiagnosticSystem.Describe(prefs,hardware,Product.Build(),locale,dark,privacy);
         string gpu;
-        return Write(home,prefs,Product.Base,folder,system,privacy,Limit,parts,checks,WindowsEvents.Read,out gpu,said);
+        return Write(home,prefs,folder,system,privacy,Limit,parts,checks,WindowsEvents.Read,out gpu,said);
     }
     internal static bool Cut(long length) { return length > StartMost + TailMost; }
     internal static string Missing(long bytes) {
@@ -205,7 +204,7 @@ internal static class Diagnostics {
                 Logs.Add(new Source { Path = path, Name = "logs/" + name, Modified = File.GetLastWriteTimeUtc(path) });
             } catch (Exception e) { if (!Unavailable(e)) throw; Skips.Add(name + " (inaccessible or linked)"); }
         }
-        internal void Scan(string home,Preferences p,string app) {
+        internal void Scan(string home,Preferences p) {
             foreach (string name in new[]{"launcher.log","session.log","session-previous.log","precompile.log","precompile-engine.log","engine-precompile.log",
                                           "engine.log","engine.1.log","engine.2.log","engine.3.log","engine.4.log","quit-watch.txt",LogFiles.PipelinesShareLog})
                 Add(Path.Combine(home,name),name);
@@ -267,15 +266,6 @@ internal static class Diagnostics {
                     }
                 } catch (Exception e) { if (!Unavailable(e)) throw; Skips.Add("Data directory (inaccessible or linked)"); }
             }
-            try {
-                Files.NoLinks(app);
-                if (!Directory.Exists(app) || InInstallation(app)) return;
-                var recent = new DirectoryInfo(app).EnumerateFiles("coroq-*-*.csv")
-                    .Where(f => (f.Attributes & FileAttributes.ReparsePoint) == 0 &&
-                        Regex.IsMatch(f.Name,@"^coroq-[0-9]+-[0-9]+\.csv$",RegexOptions.IgnoreCase))
-                    .OrderByDescending(f => f.LastWriteTimeUtc).ThenBy(f => f.Name).FirstOrDefault();
-                if (recent != null) Add(recent.FullName,"monitor.csv");
-            } catch (Exception e) { if (!Unavailable(e)) throw; Skips.Add("Monitor export (inaccessible or linked)"); }
         }
     }
     internal static bool InInstallation(string folder) {
@@ -332,17 +322,17 @@ internal static class Diagnostics {
             catch (IOException) { if (!File.Exists(path)) throw; stamp = stamp.AddSeconds(1); }
         }
     }
-    internal static string Write(string home,Preferences p,string app,string folder,string system,DiagnosticPrivacy privacy,int limit,Parts parts = null,string checks = null) {
+    internal static string Write(string home,Preferences p,string folder,string system,DiagnosticPrivacy privacy,int limit,Parts parts = null,string checks = null) {
         string gpu;
-        return Write(home,p,app,folder,system,privacy,limit,parts,checks,null,out gpu);
+        return Write(home,p,folder,system,privacy,limit,parts,checks,null,out gpu);
     }
-    internal static string Write(string home,Preferences p,string app,string folder,string system,DiagnosticPrivacy privacy,int limit,Parts parts,string checks,
+    internal static string Write(string home,Preferences p,string folder,string system,DiagnosticPrivacy privacy,int limit,Parts parts,string checks,
                                  Func<DateTime,string,DiagnosticPrivacy,WindowsEvents.Found> events,out string gpu,string said = null) {
         gpu = null;
         folder = Path.GetFullPath(folder);
         Directory.CreateDirectory(folder);
         var inventory = new Inventory();
-        inventory.Scan(home,p,app);
+        inventory.Scan(home,p);
         var left = new List<string>();
         if (parts != null) {
             foreach (var item in inventory.Logs.Where(l => !parts.Has(l.Name))) left.Add(item.Name);

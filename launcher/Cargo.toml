@@ -1,6 +1,4 @@
 [workspace]
-members = ["native/coroq-render"]
-default-members = [".", "native/coroq-render"]
 resolver = "3"
 
 [package]
@@ -39,7 +37,6 @@ sha2 = "0.10"
 [target.'cfg(windows)'.dependencies]
 windows-numerics = "0.3"
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Threading"] }
-coroq-render = { path = "native/coroq-render" }
 dunce = "1.0.5"
 windows = { version = "0.62", features = [
     "Win32_Foundation",

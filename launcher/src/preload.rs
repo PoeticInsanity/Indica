@@ -242,11 +242,10 @@ impl Window {
     }
 }
 
-const FONTS: [&[u8]; 5] = [
+const FONTS: [&[u8]; 4] = [
     include_bytes!("../assets/launcher/fonts/IBMPlexSans-Regular.ttf"),
     include_bytes!("../assets/launcher/fonts/IBMPlexSans-SemiBold.ttf"),
     include_bytes!("../assets/launcher/fonts/IBMPlexMono-Medium.ttf"),
-    include_bytes!("../assets/launcher/fonts/ArchivoSemiExpanded-Bold.ttf"),
     include_bytes!("../assets/launcher/fonts/ArchivoExpanded-ExtraBold.ttf"),
 ];
 
@@ -255,7 +254,6 @@ pub(crate) enum Face {
     Text,
     TextStrong,
     Mono,
-    Title,
     Logo,
 }
 
@@ -265,7 +263,6 @@ impl Face {
             Face::Text => ("Plex Sans", DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STRETCH_NORMAL),
             Face::TextStrong => ("Plex Sans", DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STRETCH_NORMAL),
             Face::Mono => ("Plex Mono", DWRITE_FONT_WEIGHT_MEDIUM, DWRITE_FONT_STRETCH_NORMAL),
-            Face::Title => ("Archivo", DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STRETCH_SEMI_EXPANDED),
             Face::Logo => ("Archivo", DWRITE_FONT_WEIGHT_EXTRA_BOLD, DWRITE_FONT_STRETCH_EXPANDED),
         }
     }
@@ -273,7 +270,7 @@ impl Face {
     fn fallback(self) -> PCWSTR {
         match self {
             Face::Mono => w!("Cascadia Mono"),
-            Face::Title | Face::Logo => w!("Segoe UI Variable Display"),
+            Face::Logo => w!("Segoe UI Variable Display"),
             Face::Text | Face::TextStrong => w!("Segoe UI Variable Text"),
         }
     }

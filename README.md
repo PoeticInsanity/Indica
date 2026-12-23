@@ -178,7 +178,6 @@ it with `--help` for its options.
 | [`engine/third-party/`](engine/third-party) | Vendored C libraries, unmodified. |
 | [`launcher/`](launcher) | The launcher, a Rust workspace with the WPF desktop app. |
 | [`launcher/src/`](launcher/src) | `Coroq.exe`, `coroq-cli` and its MCP server (`mcp/`), the desktop app in C# (`launcher/`) and Coroq Setup (`setup/`). |
-| [`launcher/native/`](launcher/native) | Native library: frame timing and texture residency (`coroq-render`). |
 | [`launcher/installer/`](launcher/installer) | The Windows installer (Inno Setup). |
 | [`launcher/scripts/`](launcher/scripts) | Build, packaging and shipped-text checks. |
 | [`launcher/docs/`](launcher/docs) | The user documentation, in English and French. |

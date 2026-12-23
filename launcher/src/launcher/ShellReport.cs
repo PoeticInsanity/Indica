@@ -282,11 +282,11 @@ internal sealed partial class Shell {
     bool reportOpening;
     async void OpenReport(Crash crash,bool problem) {
         if (reportOpening) return;
-        if (demo) { BuildReport(crash,new Dictionary<string,int> { {"engine",2}, {"benchmark",4}, {"crash",1}, {"shaders",2}, {"launcher",1}, {"monitor",0}, {"system",1} },problem); return; }
+        if (demo) { BuildReport(crash,new Dictionary<string,int> { {"engine",2}, {"benchmark",4}, {"crash",1}, {"shaders",2}, {"launcher",1}, {"system",1} },problem); return; }
         Dictionary<string,int> counts;
         var p = prefs;
         reportOpening = true;
-        try { counts = await Task.Run(() => Diagnostics.Available(home,p,Product.Base)); }
+        try { counts = await Task.Run(() => Diagnostics.Available(home,p)); }
         catch (Exception e) {
             if (e is OutOfMemoryException) throw;
             counts = Diagnostics.Parts.Names.ToDictionary(n => n,n => n == "system" ? 1 : 0);
@@ -326,7 +326,7 @@ internal sealed partial class Shell {
         if (words != null) words.TextChanged += delegate { read(); };
         foreach (var part in Diagnostics.Parts.Names) {
             int count = counts.ContainsKey(part) ? counts[part] : 0;
-            if (count == 0) { parts.Included.Remove(part); if (part == "monitor" || part == "benchmark") continue; }
+            if (count == 0) { parts.Included.Remove(part); if (part == "benchmark") continue; }
             bool on = count > 0 && (!problem || ProblemParts.Contains(part));
             if (!on) parts.Included.Remove(part);
             string name = part;

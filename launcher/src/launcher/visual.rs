@@ -197,15 +197,12 @@ pub(crate) fn enable_dpi() {
 mod tests {
     use super::*;
 
-    const WINDOWS: [(&str, &str); 8] = [
+    const WINDOWS: [(&str, &str); 5] = [
         ("preload.rs", include_str!("../preload.rs")),
         ("preload_process.rs", include_str!("../preload_process.rs")),
         ("native.rs", include_str!("../native.rs")),
         ("package.rs", include_str!("../package.rs")),
         ("coroq-launcher.rs", include_str!("../bin/coroq-launcher.rs")),
-        ("monitor/mod.rs", include_str!("../monitor/mod.rs")),
-        ("monitor/feed.rs", include_str!("../monitor/feed.rs")),
-        ("monitor/scene.rs", include_str!("../monitor/scene.rs")),
     ];
 
     fn asked(source: &'static str) -> Vec<&'static str> {
@@ -234,12 +231,7 @@ mod tests {
                 }
             }
         }
-        let stages = include_str!("../monitor/feed.rs").split_once("const STAGES").unwrap().1.split_once("];").unwrap().0;
-        for title in stages.split('"').skip(3).step_by(4) {
-            seen += 1;
-            assert!(CODES.iter().all(|code| TABLES[code].contains_key(title)), "a stage is named {title}");
-        }
-        assert!(seen > 60, "{seen} texts found in the sources");
+        assert!(seen > 25, "{seen} texts found in the sources");
     }
 
     #[test]

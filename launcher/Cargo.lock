@@ -125,7 +125,6 @@ version = "1.4.1"
 dependencies = [
  "anyhow",
  "clap",
- "coroq-render",
  "dunce",
  "goblin",
  "roxmltree",
@@ -136,10 +135,6 @@ dependencies = [
  "windows-numerics",
  "windows-sys",
 ]
-
-[[package]]
-name = "coroq-render"
-version = "0.2.0"
 
 [[package]]
 name = "cpufeatures"

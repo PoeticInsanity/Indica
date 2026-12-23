@@ -1620,7 +1620,7 @@ internal static class Checks {
         string game = Path.Combine(logs,"games","abc"); Directory.CreateDirectory(game);
         File.WriteAllText(Path.Combine(game,"graphics.json"),"{\"format\":\"coroq-graphics\"}");
         File.WriteAllText(Path.Combine(game,OverlayKey.FileName),"[mouse]\nenabled = true\n");
-        string zip = Diagnostics.Write(logs,new Preferences(),Path.Combine(where,"app"),Path.Combine(where,"out"),"system",privacy,48 * 1024 * 1024,null,
+        string zip = Diagnostics.Write(logs,new Preferences(),Path.Combine(where,"out"),"system",privacy,48 * 1024 * 1024,null,
             "Warn  Virtual memory: Up to 24 GiB  · page file in " + user + "\n");
         using (var archive = new System.IO.Compression.ZipArchive(File.OpenRead(zip),System.IO.Compression.ZipArchiveMode.Read)) {
             var names = archive.Entries.Select(e => e.FullName).ToList();
@@ -2001,7 +2001,7 @@ internal static class Checks {
         Check(WindowsEvents.CrashTime(new StringReader("cause: device lost\nsummary: x\ntime: 2026-12-08T19:48:35Z\n")) == at);
         Check(WindowsEvents.SessionEnd(new StringReader("2026-12-08T19:40:00Z Session started | profile=Automatic\n2026-12-08T19:48:36Z Session exit code -1073741819\n"))
             == at.AddSeconds(1));
-        string home = Path.Combine(root,"winevents","home"), dest = Path.Combine(root,"winevents","out"), app = Path.Combine(root,"winevents","app");
+        string home = Path.Combine(root,"winevents","home"), dest = Path.Combine(root,"winevents","out");
         Directory.CreateDirectory(home);
         File.WriteAllText(Path.Combine(home,"crash-20261207-100000.txt"),"cause: device lost\ntime: 2026-12-07T10:00:00Z\n\ndetail\n");
         File.WriteAllText(Path.Combine(home,"crash-20261208-194835.txt"),"cause: device lost\ntime: 2026-12-08T19:48:35Z\n\ndetail\n");
@@ -2014,15 +2014,15 @@ internal static class Checks {
         };
         var prefs = new Preferences { data = Path.Combine(root,"winevents","data"), cache = Path.Combine(root,"winevents","cache") };
         string gpu;
-        var report = entries(Diagnostics.Write(home,prefs,app,dest,"system",privacy,4 << 20,null,null,fake,out gpu));
+        var report = entries(Diagnostics.Write(home,prefs,dest,"system",privacy,4 << 20,null,null,fake,out gpu));
         Check(seen == at && gpu == "nvidia-xid-13,display-4101,lke-141" && report.ContainsKey(WindowsEvents.Entry)
             && report[WindowsEvents.Entry].StartsWith("summary: nvidia xid 13 at 19:48:34Z;",StringComparison.Ordinal) && report["README.txt"].Contains(WindowsEvents.Entry));
         var noCrash = new Diagnostics.Parts(); noCrash.Included.Remove("crash");
-        Diagnostics.Write(home,prefs,app,dest,"system",privacy,4 << 20,noCrash,null,fake,out gpu);
+        Diagnostics.Write(home,prefs,dest,"system",privacy,4 << 20,noCrash,null,fake,out gpu);
         Check(seen == new DateTime(2026,12,8,20,5,0,DateTimeKind.Utc) && gpu != null);
         var noSystem = new Diagnostics.Parts(); noSystem.Included.Remove("system");
         seen = DateTime.MinValue;
-        var left = entries(Diagnostics.Write(home,prefs,app,dest,"system",privacy,4 << 20,noSystem,null,fake,out gpu));
+        var left = entries(Diagnostics.Write(home,prefs,dest,"system",privacy,4 << 20,noSystem,null,fake,out gpu));
         Check(gpu == null && seen == DateTime.MinValue && !left.ContainsKey(WindowsEvents.Entry) && left["README.txt"].Contains(WindowsEvents.Entry));
         const string burstSwitch = "COROQ_WINDOWS_141_BURST";
         string saved = Environment.GetEnvironmentVariable(burstSwitch);

@@ -7,10 +7,6 @@
 mod preload;
 
 #[cfg(windows)]
-#[path = "../monitor/mod.rs"]
-mod monitor;
-
-#[cfg(windows)]
 fn main() -> std::process::ExitCode {
     system_dlls_only();
     match launcher::run() {
@@ -37,7 +33,7 @@ fn system_dlls_only() {
 
 #[cfg(windows)]
 fn manual_run() -> bool {
-    let quiet = ["--capture", "--cli", "--monitor", "--monitor-demo", "--preload-demo"];
+    let quiet = ["--capture", "--cli", "--preload-demo"];
     !std::env::args_os().skip(1).any(|arg| quiet.iter().any(|q| arg == *q))
         && ["COROQ_LAUNCHER", "COROQ_LAUNCHER_UI"].iter().all(|name| std::env::var_os(name).is_none())
 }
@@ -82,10 +78,6 @@ mod launcher {
     }
 
     pub(super) fn run() -> Result<ExitCode> {
-        if let Some(result) = crate::monitor::command() {
-            result?;
-            return Ok(ExitCode::SUCCESS);
-        }
         let mut args = std::env::args_os().skip(1).peekable();
         if args.next_if(|a| a == "--preload-demo").is_some() {
             if args.next_if(|a| a == "--capture").is_some() {
@@ -124,16 +116,14 @@ mod launcher {
                 for language in ["en", "fr"] {
                     for (theme, dark) in [("light", "0"), ("dark", "1")] {
                         let folder = Path::new(&args[2]).join(language).join(theme);
-                        for demo in ["--preload-demo", "--monitor-demo"] {
-                            let result = Command::new(&launcher)
-                                .args([demo, "--capture"])
-                                .arg(&folder)
-                                .env("COROQ_LAUNCHER_UI", "1")
-                                .env("COROQ_LANGUAGE", language)
-                                .env("COROQ_LAUNCHER_DARK", dark)
-                                .status()?;
-                            anyhow::ensure!(result.success(), "{demo} ({result})");
-                        }
+                        let result = Command::new(&launcher)
+                            .args(["--preload-demo", "--capture"])
+                            .arg(&folder)
+                            .env("COROQ_LAUNCHER_UI", "1")
+                            .env("COROQ_LANGUAGE", language)
+                            .env("COROQ_LAUNCHER_DARK", dark)
+                            .status()?;
+                        anyhow::ensure!(result.success(), "--preload-demo ({result})");
                     }
                 }
             }

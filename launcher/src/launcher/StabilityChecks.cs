@@ -16,7 +16,7 @@ internal static class StabilityChecks {
     static void Report(string home) {
         var privacy = new DiagnosticPrivacy(home,"synthetic-account","synthetic-host");
         var prefs = new Preferences { data = Path.Combine(home,"data"), cache = Path.Combine(home,"cache") };
-        string file = Diagnostics.Write(home,prefs,Path.Combine(home,"app"),Path.Combine(home,"out"),"fixture",privacy,1 << 20);
+        string file = Diagnostics.Write(home,prefs,Path.Combine(home,"out"),"fixture",privacy,1 << 20);
         using (var zip = new ZipArchive(File.OpenRead(file),ZipArchiveMode.Read)) {
             Check(zip.GetEntry("logs/exit-origin.txt") == null,"raw milestones");
             using (var reader = new StreamReader(zip.GetEntry("logs/launcher.log").Open())) {

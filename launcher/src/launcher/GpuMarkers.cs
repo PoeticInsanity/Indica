@@ -55,23 +55,22 @@ internal static class GpuMarkersChecks {
         File.WriteAllText(at("gpu-markers-previous.txt"),last.Replace("12345","12000"));
         File.WriteAllText(at("session-running.txt"),"unix time 1796851200, process 12345, coroq 0.3.1\n");
         var p = new Preferences { language = "en", data = Path.Combine(root,"markers-data"), cache = Path.Combine(root,"markers-cache") };
-        string app = Path.Combine(root,"markers-app");
         bool running = true;
         GpuMarkers.EngineProbe = () => running;
         try {
             need(Diagnostics.Parts.Of("logs/gpu-markers.txt") == "engine" && Diagnostics.Parts.Of("logs/gpu-markers-previous.txt") == "engine","not in the engine part");
-            int during = Diagnostics.Available(home,p,app)["engine"];
+            int during = Diagnostics.Available(home,p)["engine"];
             need(GpuMarkers.Archive(home,new DateTime(2026,12,10,1,25,0,DateTimeKind.Utc)) == 0 && File.Exists(at("gpu-markers.txt")) && File.Exists(at("gpu-markers-previous.txt")),
                 "touched while an engine runs");
             running = false;
-            int after = Diagnostics.Available(home,p,app)["engine"];
+            int after = Diagnostics.Available(home,p)["engine"];
             need(after == during + 3,"not joined once no engine runs (" + during + ", " + after + ")");
             need(GpuMarkers.Archive(home,new DateTime(2026,12,10,1,25,0,DateTimeKind.Utc)) == 2,"not archived");
             string folder = Path.Combine(home,GpuMarkers.ArchiveFolder);
             need(!File.Exists(at("gpu-markers.txt")) && !File.Exists(at("gpu-markers-previous.txt")) && File.Exists(Path.Combine(folder,"20261210-012500-last.txt"))
                 && File.Exists(Path.Combine(folder,"20261210-012500-previous.txt")) && File.ReadAllText(Path.Combine(folder,"20261210-012500-last.txt")) == last,"archived under their time");
             need(File.Exists(at("session-running.txt")),"session-running.txt touched");
-            need(Diagnostics.Available(home,p,app)["engine"] == during + 1,"joined again after the archive");
+            need(Diagnostics.Available(home,p)["engine"] == during + 1,"joined again after the archive");
             need(GpuMarkers.Archive(home,DateTime.UtcNow) == 0,"nothing left to archive");
             File.WriteAllText(at("gpu-markers.txt"),last);
             need(GpuMarkers.Archive(home,new DateTime(2026,12,10,1,25,0,DateTimeKind.Utc)) == 1 && File.Exists(Path.Combine(folder,"20261210-012500-last-2.txt")),"the same second overwritten");

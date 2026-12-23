@@ -12,8 +12,6 @@ mod gpu;
 mod image;
 mod mcp;
 #[cfg(windows)]
-mod monitor;
-#[cfg(windows)]
 mod native;
 mod package;
 #[cfg(windows)]
@@ -586,16 +584,6 @@ fn run(mut matches: clap::ArgMatches, cli: &mut clap::Command) -> Result<ExitCod
 }
 
 fn main() -> ExitCode {
-    #[cfg(windows)]
-    if let Some(result) = monitor::command() {
-        return match result {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(e) => {
-                problem::say("failed.run", &format!("{e:#}"), None, 1);
-                ExitCode::FAILURE
-            }
-        };
-    }
     let words: Vec<std::ffi::OsString> = std::env::args_os().collect();
     problem::choose(colour_said(&words));
     problem::answer_in_json(json_said(&words));

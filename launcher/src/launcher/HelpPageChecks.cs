@@ -87,7 +87,7 @@ internal sealed partial class Shell {
                 var texts = LogicalTexts(shell.overlay).ToList();
                 need(texts.Contains(shell.T("reportNothingSent")) && texts.Contains(shell.T("reportPrivacy")),where + ": what is masked, and that nothing is sent");
                 var on = LogicalAll<CheckBox>(shell.overlay).Where(c => c.IsChecked == true).Select(NameOf).ToList();
-                var expected = (problem ? ProblemParts : Diagnostics.Parts.Names.Where(n => n != "monitor")).Select(n => shell.T("part_" + n)).ToList();
+                var expected = (problem ? ProblemParts : Diagnostics.Parts.Names).Select(n => shell.T("part_" + n)).ToList();
                 need(on.OrderBy(n => n,StringComparer.Ordinal).SequenceEqual(expected.OrderBy(n => n,StringComparer.Ordinal)),where + ": the parts on (" + String.Join(", ",on) + ")");
                 need(LogicalAll<TextBox>(shell.overlay).Count() == (problem ? 1 : 0),where + ": a field for the player's words");
                 need(LogicalAll<Button>(shell.overlay).Count(b => b.Style == shell.S("Primary")) == 1,where + ": one main button");
