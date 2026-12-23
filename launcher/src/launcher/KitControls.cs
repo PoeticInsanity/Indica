@@ -83,7 +83,7 @@ internal static class WordFit {
 }
 
 internal sealed class RowGrid : Grid {
-    internal const double Gap = 14, Below = 8, Least = 140;
+    internal const double Gap = 14, Below = 8, Least = 140, Cramped = 230;
     internal FrameworkElement Place, Mark;
     internal Panel Words;
     internal RowGrid() {
@@ -102,8 +102,10 @@ internal sealed class RowGrid : Grid {
         var all = new Size(Double.PositiveInfinity,Double.PositiveInfinity);
         Place.Measure(all);
         if (Mark != null) { Mark.Measure(all); width = Math.Max(0,width - Mark.DesiredSize.Width); }
-        double room = Math.Max(0,width - Gap - Place.DesiredSize.Width + Place.Margin.Left);
-        return room < Least && (Splits(room) && !Splits(width) || Tall(room) - Tall(width) > 0.7 * (Below + Place.DesiredSize.Height - Place.Margin.Top));
+        double room = Math.Max(0,width - Gap - Place.DesiredSize.Width + Place.Margin.Left), edge = Words.Margin.Left + Words.Margin.Right;
+        if (room - edge >= Cramped) return false;
+        double gain = Tall(room) - Tall(width), cost = Below + Place.DesiredSize.Height - Place.Margin.Top;
+        return gain > 1.2 * cost || room - edge < Least && (gain > 0.7 * cost || Splits(room - edge) && !Splits(width - edge));
     }
     bool Splits(double width) { return Words.Children.OfType<TextBlock>().Any(t => t.Visibility == Visibility.Visible && WordFit.Cut(t,width,-1).Any()); }
     double Tall(double width) {
@@ -112,7 +114,7 @@ internal sealed class RowGrid : Grid {
     }
     void Put(bool under) {
         SetRow(Place,under ? 1 : 0); SetColumn(Place,under ? 0 : 2); SetColumnSpan(Place,under ? 3 : 1);
-        Place.Margin = under ? new Thickness(0,Below,0,0) : new Thickness(Gap,0,0,0);
+        Place.Margin = under ? new Thickness(Words.Margin.Left,Below,0,0) : new Thickness(Gap,0,0,0);
         Place.HorizontalAlignment = under ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
     }
 }

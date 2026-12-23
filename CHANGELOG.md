@@ -70,6 +70,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher and in-game menu:** In Russian and in Polish, the full texture detail agrees with the name of its row.
 - **Launcher and in-game menu:** In French, a colon or a semicolon can no longer start a line in the help of Anti-Lag
   and XeLL, nor in what is said about FSR 4.
+- **Launcher:** In a reduced window, a long note beside a button takes the whole width of its card, with the button
+  under it. The one about the antivirus ran over eight lines, one or two words each.
 - **Launcher and Setup:** The shadow of an open list and of the notes shown on hover is whole. On a light background,
   a straight edge cut it.
 - **Launcher:** In Chinese, the lines that say where a benchmark stopped read as one sentence, and the names of a list
