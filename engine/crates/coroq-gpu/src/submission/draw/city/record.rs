@@ -12,6 +12,7 @@ use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadAffinityM
 use windows_sys::Win32::System::WindowsProgramming::QueryThreadCycleTime;
 
 use super::super::title_for_test::{Dice, NOTHING, made};
+use super::card;
 use super::load::{Call, FAMILIES, Family, LAYOUTS, PASS, PASS_EVERY, PHASES, Phase, SCENE, THREADS, Table};
 use super::world::{
     BINDLESS, FED_BYTES, OWN, PASS_AT, ROOT_BLOCK, ROOT_READ, ROOT_STORE, Record, SAMPLER, SAMPLERS_AT, SCENE_AT, SLOTS, WIDE,
@@ -21,12 +22,17 @@ use crate::device::object::This;
 use crate::submission::{descriptor as title, list, queue, tablefill};
 use crate::textures::resource::PAGEABLE_IIDS;
 
+const BEHIND: usize = 5;
 const FRAMES_AHEAD: u64 = 3;
+const MOVES: u64 = 16;
+const CHANGED_IN: u64 = 8;
+const MIXED: u64 = 0x9E37_79B9_7F4A_7C15;
+const BLOCKS_CHANGE_IN: u32 = 4;
 const PLACE: u64 = 512;
 const BLOCK: u64 = 256;
 const SUBMISSIONS: usize = 8;
 const TRIANGLES: u32 = 4;
-const OWN_LINES: usize = 1 << 15;
+const LINES_IN_A_MEGABYTE: usize = 1 << 14;
 
 mod slot {
     pub(super) const CLOSE: usize = 9;
@@ -61,6 +67,7 @@ macro_rules! call {
 struct Step {
     family: u8,
     program: u16,
+    again: bool,
     wide: bool,
     pass: bool,
 }
@@ -87,6 +94,7 @@ impl Room {
 struct Work {
     phase: usize,
     list: usize,
+    number: u64,
     window: usize,
     barriers: usize,
     steps: Vec<Step>,
@@ -137,12 +145,13 @@ impl Script {
                     let of = &FAMILIES[family];
                     let mine = count * (n + 1) / phase.lists - count * n / phase.lists;
                     for k in 0..mine {
-                        if k % usize::from(of.run) == 0 {
+                        if k % phase.run == 0 {
                             turns[family] += 1;
                         }
                         steps.push(Step {
                             family: family as u8,
                             program: (turns[family] * 7 % usize::from(of.programs)) as u16,
+                            again: k % phase.run != 0,
                             wide: of.wide_in > 0 && k % usize::from(of.wide_in) == 0,
                             pass: k % PASS_EVERY == 0,
                         });
@@ -155,6 +164,7 @@ impl Script {
                 threads[phase.thread].push(Work {
                     phase: p,
                     list: list as usize,
+                    number: order.len() as u64,
                     window: p * 211 + n * 37,
                     barriers: phase.barriers * (l + 1) / lists - phase.barriers * l / lists,
                     steps,
@@ -167,7 +177,8 @@ impl Script {
             .map(|works| {
                 let from = whole;
                 works.iter().flat_map(|w| &w.steps).for_each(|step| whole.take(step));
-                whole.bytes = whole.bytes.next_multiple_of(4096);
+                whole.slots += MOVES;
+                whole.bytes = (whole.bytes + MOVES * BLOCK).next_multiple_of(4096);
                 [from, whole]
             })
             .collect();
@@ -234,7 +245,8 @@ struct Title {
 impl Title {
     fn new() -> Title {
         let lines = super::number("COROQ_TEST_CITY_TITLE", 0);
-        Title { own: vec![[1; 8]; if lines == 0 { 0 } else { OWN_LINES }], at: 0, lines, spent: 0 }
+        let room = super::number("COROQ_TEST_CITY_TITLE_ROOM", 2) * LINES_IN_A_MEGABYTE;
+        Title { own: vec![[1; 8]; if lines == 0 { 0 } else { room }], at: 0, lines, spent: 0 }
     }
 
     fn works(&mut self) {
@@ -245,7 +257,7 @@ impl Title {
         let mut sum = 0;
         for _ in 0..self.lines {
             sum ^= self.own[self.at][0];
-            self.at = (self.at + 1) % OWN_LINES;
+            self.at = (self.at + 1) % self.own.len();
         }
         std::hint::black_box(sum);
         self.spent += unsafe { std::arch::x86_64::_rdtsc() } - from;
@@ -257,26 +269,32 @@ struct Hand<'a> {
     script: &'a Script,
     title: &'a mut Title,
     dice: Dice,
+    frame: u64,
     table: u64,
     memory: u64,
     ends: [u64; 2],
+    picked: [usize; 8],
+    view: Box<Record>,
 }
 
 impl Hand<'_> {
     fn new<'a>(world: &'a World, script: &'a Script, title: &'a mut Title, thread: usize, frame: u64) -> Hand<'a> {
-        let turn = frame % FRAMES_AHEAD;
-        let frame = script.rooms.last().map_or(Room::default(), |r| r[1]);
+        let (turn, moved) = (frame % FRAMES_AHEAD, frame * 7 % MOVES);
+        let whole = script.rooms.last().map_or(Room::default(), |r| r[1]);
         let [from, to] = script.rooms[thread];
-        let shown = world.shown + (u64::from(BINDLESS) + turn * frame.slots) * 32;
-        let fed = world.fed + turn * frame.bytes;
+        let shown = world.shown + (u64::from(BINDLESS) + turn * whole.slots) * 32;
+        let fed = world.fed + turn * whole.bytes;
         Hand {
             world,
             script,
             title,
-            dice: Dice(0xC17E_0001 + 977 * thread as u64),
-            table: shown + from.slots * 32,
-            memory: fed + from.bytes,
+            dice: Dice(1),
+            frame,
+            table: shown + (from.slots + moved) * 32,
+            memory: fed + from.bytes + moved * BLOCK,
             ends: [shown + to.slots * 32, fed + to.bytes],
+            picked: [0; 8],
+            view: Box::default(),
         }
     }
 
@@ -299,18 +317,19 @@ impl Hand<'_> {
         *to += 32;
     }
 
-    fn fill(&mut self, table: &Table, layout: u64, window: usize) -> u64 {
+    fn fill(&mut self, table: &Table, layout: u64, window: usize, again: bool) -> u64 {
         let world = self.world;
         let near = u32::from(table.near);
         let at = self.slots(table.entries());
         let mut to = at;
+        let made = self.view.as_mut_ptr() as u64;
         for _ in 0..table.places {
             let from = self.bytes(PLACE);
             let (resource, desc) = &world.places[self.dice.below(world.places.len() as u32) as usize];
             let mut desc = *desc;
             (desc[10], desc[11]) = (from as u32, (from >> 32) as u32);
-            title::create_placed_srv(NOTHING, resource, &desc, to);
-            to += 32;
+            title::create_placed_srv(NOTHING, resource, &desc, made);
+            Self::put(&mut to, unsafe { &*(made as *const Record) });
         }
         for _ in 0..table.spots {
             let k = self.dice.below(world.spots.len() as u32) as usize;
@@ -340,8 +359,12 @@ impl Hand<'_> {
             Self::put(&mut to, &world.stores[k % world.stores.len()]);
         }
         for k in 0..usize::from(table.blocks) {
-            let k = if k % 2 == 0 { self.dice.below(world.blocks.len() as u32) as usize } else { window * 61 + k };
-            Self::put(&mut to, &world.blocks[k % world.blocks.len()]);
+            if k % 2 == 1 {
+                self.picked[k] = window * 61 + k;
+            } else if !again || self.dice.one_in(BLOCKS_CHANGE_IN) {
+                self.picked[k] = self.dice.below(world.blocks.len() as u32) as usize;
+            }
+            Self::put(&mut to, &world.blocks[self.picked[k] % world.blocks.len()]);
         }
         tablefill::filled(at, layout);
         at
@@ -379,6 +402,8 @@ impl Hand<'_> {
     fn record(&mut self, work: &Work) {
         let this = work.list as This;
         let world = self.world;
+        let changed = if (work.number + self.frame) % CHANGED_IN == 0 { self.frame } else { 0 };
+        self.dice = Dice((work.number + 1 + (changed << 16)).wrapping_mul(MIXED));
         call!(this, slot::RESET, extern "system" fn(This, This, This) -> i32, self.script.allocator as This, NOTHING);
         let heaps = [world.heap as This, world.samplers as This];
         call!(this, slot::HEAPS, extern "system" fn(This, u32, *const This), 2, heaps.as_ptr());
@@ -402,7 +427,7 @@ impl Hand<'_> {
             }
             if step.pass {
                 for (at, table, layout) in [(PASS_AT, &PASS, world.pass), (SCENE_AT, &SCENE, world.scene)] {
-                    let table = self.fill(table, layout, work.window);
+                    let table = self.fill(table, layout, work.window, false);
                     call!(this, slot::TABLE[compute], extern "system" fn(This, u32, u64), u32::from(at), table);
                 }
                 for (k, at) in SAMPLERS_AT.into_iter().enumerate() {
@@ -419,10 +444,10 @@ impl Hand<'_> {
                 call!(this, slot::PIPELINE, extern "system" fn(This, This), program.this as This);
             }
             let layout = layouts.own[usize::from(step.program) % LAYOUTS];
-            let table = self.fill(&family.own, layout, work.window);
+            let table = self.fill(&family.own, layout, work.window, step.again);
             call!(this, slot::TABLE[compute], extern "system" fn(This, u32, u64), u32::from(OWN), table);
             if step.wide {
-                let table = self.fill(&family.wide, layouts.wide, work.window);
+                let table = self.fill(&family.wide, layouts.wide, work.window, step.again);
                 call!(this, slot::TABLE[compute], extern "system" fn(This, u32, u64), u32::from(WIDE), table);
             }
             before = (step.family, step.program);
@@ -475,7 +500,7 @@ pub(super) struct Frame {
     pub(super) sent: f64,
 }
 
-fn cycles() -> u64 {
+pub(super) fn cycles() -> u64 {
     let mut cycles = 0;
     unsafe { QueryThreadCycleTime(GetCurrentThread(), &mut cycles) };
     cycles
@@ -564,6 +589,7 @@ impl<'a> Bench<'a> {
 
     pub(super) fn run(&self, frames: usize) -> Vec<Frame> {
         let mut kept = Vec::with_capacity(frames);
+        card::stays_behind(super::number("COROQ_TEST_CITY_BEHIND", BEHIND));
         for _ in 0..frames {
             crate::submission::frame::begun_for_test(1);
             crate::host::tick();
@@ -583,6 +609,7 @@ impl<'a> Bench<'a> {
     }
 
     pub(super) fn end(&self) {
+        card::stays_behind(0);
         self.over.store(true, Relaxed);
         self.doors[0].wait();
     }

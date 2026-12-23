@@ -14,7 +14,7 @@ use windows_sys::Win32::System::Memory::{MEM_COMMIT, MEM_RESERVE, PAGE_READWRITE
 use super::super::title_for_test::{
     Dice, NOTHING, PLANE, Streamed, buffer, made, object, stream, texture, texture_uav, view_heap, words,
 };
-use super::load::{Call, FAMILIES, Family, LAYOUTS, Listed, PASS, Reads, SCENE, Table};
+use super::load::{Call, FAMILIES, Family, LAYOUTS, Listed, PASS, ROOTS, Reads, SCENE, Table};
 use crate::device::object::This;
 use crate::memory::buffer_objects::{Heap, Object};
 use crate::memory::{fed_heap, regions, shadow};
@@ -51,11 +51,13 @@ const SAMPLERS: u32 = 1024;
 pub(super) const SAMPLER: u64 = 16;
 const TEXELS_AT: usize = 0x31_0000_0000;
 const HELD_AT: usize = 0x32_0000_0000;
+const OWNED_AT: usize = 0x33_0000_0000;
+const OWNED_BYTES: usize = 256 << 10;
 const HELD_BYTES: usize = 16 << 10;
 const OBJECTS: usize = 2700;
 const HELD: usize = 6000;
 const LOOKS: usize = 4;
-const CHANGED: usize = 240;
+pub(super) const CHANGED: usize = 290;
 const TEXELS: usize = 4 << 20;
 const STREAMED: usize = 130;
 const TEXTURES: usize = 160;
@@ -67,7 +69,6 @@ const VIEWS: usize = 1200;
 const FLAT: u8 = 2;
 const SINGLES_AT: u8 = 40;
 const RAW_READ: u32 = 128;
-const OTHER_ROOT: u16 = 5;
 
 pub(super) type Record = [u64; 4];
 
@@ -105,6 +106,21 @@ fn reserve(at: usize, bytes: usize) -> u64 {
     let start = unsafe { VirtualAlloc(at as *const _, bytes, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE) as u64 };
     assert_eq!(start, at as u64);
     start
+}
+
+fn buffer_at(at: u64, bytes: u64) -> This {
+    made(|out| {
+        let desc = buffer(bytes);
+        crate::textures::resource::create_at_address(
+            NOTHING,
+            at,
+            std::ptr::from_ref(&desc).cast(),
+            0,
+            std::ptr::null(),
+            &PAGEABLE_IIDS[0],
+            out,
+        )
+    })
 }
 
 fn structured(first: u64, bytes: u64, stride: u32) -> D3D12_SHADER_RESOURCE_VIEW_DESC {
@@ -215,13 +231,13 @@ impl World {
                 (object(&desc) as usize, desc)
             })
             .collect();
+        let lent = reserve(OWNED_AT, BUFFERS * OWNED_BYTES);
         let owned: Vec<(usize, u64, u64)> = (0..BUFFERS)
-            .map(|_| {
-                let bytes = 64u64 << (10 + dice.below(3));
-                let made = object(&buffer(bytes));
-                let (start, len) = crate::textures::resource::buffer_bytes(made).expect("a buffer's bytes");
-                assert!(regions::take(start as usize, len as usize));
-                (made as usize, start as u64, len as u64)
+            .map(|k| {
+                let (at, bytes) = (lent + (k * OWNED_BYTES) as u64, OWNED_BYTES as u64 >> dice.below(3));
+                let made = buffer_at(at, bytes);
+                assert!(regions::take(at as usize, bytes as usize));
+                (made as usize, at, bytes)
             })
             .collect();
 
@@ -321,7 +337,7 @@ impl World {
                 (0..family.programs)
                     .map(|k| {
                         number += 0x0001_0001_0001;
-                        program(family, number, k % OTHER_ROOT == 0, &state)
+                        program(family, number, (k % u16::from(ROOTS)) as u8, &state)
                     })
                     .collect()
             })
@@ -364,8 +380,8 @@ impl World {
     pub(super) fn begun(&self, frame: u64) {
         fed_heap::cards_own(&[(CARD_AT, CARD_AT + CARD_BYTES)]);
         for k in 0..CHANGED {
-            let slot = (frame as usize * CHANGED + k) * 101 % (HELD * LOOKS);
-            look(self.shown, self.held, slot, frame);
+            let n = frame as usize * CHANGED + k;
+            look(self.shown, self.held, n * 101 % (HELD * LOOKS), (n / (HELD * LOOKS)) as u64 + 1);
         }
     }
 }
@@ -411,7 +427,7 @@ fn listed(table: &Table, what: Listed, slot: u8, promoted: &[(u8, u32)], used: &
     }
 }
 
-fn stage(kind: HwStage, family: &Family, reads: &Reads, words: u8) -> (HostShader, Vec<UsedResource>) {
+fn stage(kind: HwStage, family: &Family, reads: &Reads, root: u8) -> (HostShader, Vec<UsedResource>) {
     let (own, wide) = (&family.own, &family.wide);
     let pixel = kind == HwStage::Ps;
     let first_block = |table: &Table| u32::from(table.reads() + table.stores);
@@ -446,7 +462,7 @@ fn stage(kind: HwStage, family: &Family, reads: &Reads, words: u8) -> (HostShade
         .map(|k| (k, OWN, u32::from(own.reads() + k % own.stores), if k % 2 == 0 { FLAT } else { RAW_BUFFER }))
         .collect();
     let promoted_samplers: Vec<(u8, u8, u32, u8)> =
-        SAMPLERS_AT.iter().take(reads.samplers.into()).enumerate().map(|(k, &slot)| (4 * k as u8, slot, 0, 4)).collect();
+        SAMPLERS_AT.iter().take(reads.samplers.into()).enumerate().map(|(k, &slot)| (4 * k as u8 + root, slot, 0, 4)).collect();
     let promoted: Vec<(u8, u32)> = promoted_cbvs
         .iter()
         .map(|p| (p.1, p.2))
@@ -456,7 +472,7 @@ fn stage(kind: HwStage, family: &Family, reads: &Reads, words: u8) -> (HostShade
 
     let mut used = Vec::new();
     let mut user_data: Vec<UserData> =
-        (0..u32::from(words)).map(|index| UserData { index, slot: WORDS, root: RootType::Constants, dword: index }).collect();
+        (0..u32::from(reads.words)).map(|index| UserData { index, slot: WORDS, root: RootType::Constants, dword: index }).collect();
     for (what, table, slot) in [(reads.own, own, OWN), (reads.pass, &PASS, PASS_AT), (reads.scene, &SCENE, SCENE_AT)] {
         if let Some(what) = what {
             listed(table, what, slot, &promoted, &mut used);
@@ -502,7 +518,7 @@ fn stage(kind: HwStage, family: &Family, reads: &Reads, words: u8) -> (HostShade
     (host, used)
 }
 
-fn program(family: &Family, number: u64, other: bool, state: &Arc<GraphicsState>) -> Program {
+fn program(family: &Family, number: u64, root: u8, state: &Arc<GraphicsState>) -> Program {
     let compute = family.call.compute();
     let names: [(&'static str, HwStage); 2] = match family.call {
         Call::Dispatch | Call::DispatchIndirect => [("compute", HwStage::Cs); 2],
@@ -516,7 +532,7 @@ fn program(family: &Family, number: u64, other: bool, state: &Arc<GraphicsState>
         .enumerate()
         .filter_map(|(k, (reads, (name, kind)))| {
             let reads = reads.as_ref()?;
-            let (host, used) = stage(kind, family, reads, reads.words - u8::from(other));
+            let (host, used) = stage(kind, family, reads, root);
             Some(Shader::of_host_for_test(name, number + k as u64, host, used, compute))
         })
         .collect();

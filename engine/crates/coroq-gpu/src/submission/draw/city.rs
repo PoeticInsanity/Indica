@@ -8,13 +8,14 @@ mod said;
 mod stacks;
 mod world;
 
+use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 
 use load::{CITY, PHASES, Phase, ROAD, THREADS};
 use record::{Frame, Script};
 use said::Said;
 use stacks::Stacks;
-use world::World;
+use world::{CHANGED, World};
 
 fn number(name: &str, otherwise: usize) -> usize {
     std::env::var(name).ok().and_then(|v| v.trim().parse().ok()).unwrap_or(otherwise)
@@ -45,6 +46,19 @@ fn told(frames: &[Frame], load: &[Phase; PHASES]) {
     println!("city: phases {}", phases.join(" | "));
 }
 
+fn others(before: &HashMap<u32, (String, u64)>, submitting: u64, rate: f64) {
+    let mut spent: BTreeMap<String, u64> = BTreeMap::from([("submits".into(), submitting)]);
+    for (id, (name, cycles)) in stacks::spent() {
+        let own = name.trim_end_matches(|c: char| c.is_ascii_digit());
+        if !own.starts_with("title:") {
+            let was = before.get(&id).filter(|was| was.0 == name).map_or(0, |was| was.1);
+            *spent.entry(own.into()).or_default() += cycles.saturating_sub(was);
+        }
+    }
+    let spent: Vec<String> = spent.iter().map(|(name, cycles)| format!("{name} {:.3}", *cycles as f64 / rate)).collect();
+    println!("city: other threads {}", spent.join(" | "));
+}
+
 fn heap_passes(frames: f64) -> String {
     let taken = |count: &AtomicU64| count.swap(0, Relaxed) as f64 / frames;
     format!(
@@ -56,17 +70,27 @@ fn heap_passes(frames: f64) -> String {
     )
 }
 
-#[cfg(feature = "diagnostics")]
-fn lines(frames: f64) {
-    crate::diag::heap_constants::log_heap_constant_checks(frames);
-    crate::diag::pass_recorder::line(frames);
-    crate::diag::null_views::log_null_views(frames);
-    crate::memory::fed_heap::line(frames);
-    crate::submission::descriptor::host::drawstat::line(frames);
-    crate::submission::descriptor::makings_line();
-    crate::submission::descriptor::stage::line(frames);
-    crate::submission::draw::heap_gate_line(frames);
+fn lines(frames: usize) {
+    let frames = frames as f64;
+    if !tracing::enabled!(tracing::Level::INFO) {
+        return;
+    }
+    let ([spare, idle], [room, ..]) = (crate::submission::list::spare_counts(), super::list_room());
+    println!("city: list states: {spare} spare, {idle} idle host lists; their table lists' room {} MB", room >> 20);
+    println!("city: the layer's own lines");
     crate::submission::record_lean::line(frames);
+    crate::submission::record_workers::log(frames);
+    crate::submission::draw::heap_gate_line(frames);
+    #[cfg(feature = "diagnostics")]
+    {
+        crate::diag::heap_constants::log_heap_constant_checks(frames);
+        crate::diag::pass_recorder::line(frames);
+        crate::diag::null_views::log_null_views(frames);
+        crate::memory::fed_heap::line(frames);
+        crate::submission::descriptor::host::drawstat::line(frames);
+        crate::submission::descriptor::makings_line();
+        crate::submission::descriptor::stage::line(frames);
+    }
 }
 
 #[test]
@@ -107,21 +131,18 @@ fn one_frame_of_the_city() {
             heap_passes(1.0);
             crate::submission::tablefill::text_for_test(1.0);
         }
-        #[cfg(feature = "diagnostics")]
-        lines(1.0);
+        lines(warm);
         let taker = stacks.is_some().then(|| scope.spawn(|| Stacks::taken(&over)));
+        let (before, from) = (stacks::spent(), record::cycles());
         let frames = bench.run(kept);
+        others(&before, record::cycles() - from, bench.rate() * kept.max(1) as f64);
         over.store(true, Relaxed);
         if let (Some(taker), Some(path)) = (taker, &stacks) {
             let taken = taker.join().expect("the stacks");
             std::fs::write(path, taken.text(bench.rate() * 1e3, frames.len())).expect("the file of the stacks");
         }
         told(&frames, load);
-        #[cfg(feature = "diagnostics")]
-        {
-            println!("city: the layer's own lines");
-            lines(kept as f64);
-        }
+        lines(kept);
         if counting {
             println!("city: the card was asked, a frame: {}", card::counts(kept as f64));
             println!("city: the heap's views, a frame: {}", heap_passes(kept as f64));
@@ -130,4 +151,27 @@ fn one_frame_of_the_city() {
         bench.end();
     });
     println!("city: {} warnings", Said::warnings() - warned);
+}
+
+#[test]
+fn every_command_of_the_city_reaches_the_card() {
+    let own = module_path!().split_once("::").expect("a module").1;
+    let run = std::process::Command::new(std::env::current_exe().expect("the tests' program"))
+        .args(["--exact", &format!("{own}::one_frame_of_the_city"), "--nocapture", "--test-threads=1", "--include-ignored"])
+        .envs([("COROQ_CARD_TIMES", "1"), ("COROQ_TEST_CITY_WARM", "6"), ("COROQ_TEST_CITY_FRAMES", "6")])
+        .output()
+        .expect("the bench");
+    let said = String::from_utf8_lossy(&run.stdout);
+    let asked = |what: &str| -> usize {
+        let count = said.split("the card was asked, a frame: ").nth(1).and_then(|all| {
+            all.lines().next()?.split(", ").find_map(|each| each.rsplit_once(' ').filter(|each| each.0 == what)?.1.parse().ok())
+        });
+        count.unwrap_or_else(|| panic!("no count of {what}: {said}{}", String::from_utf8_lossy(&run.stderr)))
+    };
+    let commands: usize = CITY.iter().flat_map(|phase| phase.works).map(|work| work.1).sum();
+    assert_eq!(["draws", "dispatches", "indirect draws", "mesh draws"].map(asked).iter().sum::<usize>(), commands);
+    assert_eq!(asked("copies of a buffer"), 0);
+    let looked: Option<usize> = said.split(" passes, ").nth(1).and_then(|pass| pass.split(' ').next()?.parse().ok());
+    assert!(cfg!(feature = "diagnostics") || looked.is_some_and(|views| views <= 2 * CHANGED), "{said}");
+    assert!(run.status.success() && said.contains("city: 0 warnings"), "{said}");
 }

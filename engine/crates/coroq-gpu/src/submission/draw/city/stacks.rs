@@ -100,6 +100,16 @@ fn threads(known: &mut Vec<Thread>, names: &mut Vec<String>) {
     unsafe { CloseHandle(all) };
 }
 
+pub(super) fn spent() -> HashMap<u32, (String, u64)> {
+    let (mut known, mut names) = (Vec::new(), Vec::new());
+    threads(&mut known, &mut names);
+    let all = known.iter().map(|thread| (thread.id, (names[thread.name].clone(), thread.cycles))).collect();
+    known.iter().for_each(|thread| unsafe {
+        CloseHandle(thread.handle);
+    });
+    all
+}
+
 unsafe fn unwound(context: &mut CONTEXT, frames: &mut [u64; DEPTH]) -> usize {
     let mut depth = 0;
     while depth < DEPTH && context.Rip != 0 {

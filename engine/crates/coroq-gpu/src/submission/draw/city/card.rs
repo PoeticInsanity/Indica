@@ -1,9 +1,9 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::ffi::c_void;
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering::AcqRel, Ordering::Relaxed};
+use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering::AcqRel, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock};
 
 use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_12_0;
@@ -173,6 +173,11 @@ type Properties =
 
 type Root = unsafe extern "system" fn(*mut c_void, u32, *const c_void, usize, *const GUID, *mut *mut c_void) -> HRESULT;
 
+type Signal = unsafe extern "system" fn(*mut c_void, *mut c_void, u64) -> HRESULT;
+
+static BEHIND: AtomicUsize = AtomicUsize::new(0);
+static LATE: Mutex<VecDeque<(ID3D12Fence, u64)>> = Mutex::new(VecDeque::new());
+static SIGNAL: OnceLock<Signal> = OnceLock::new();
 static ROOT: OnceLock<Root> = OnceLock::new();
 static ROOTS: Mutex<Option<HashMap<usize, usize>>> = Mutex::new(None);
 static COMMITTED: OnceLock<Committed> = OnceLock::new();
@@ -265,6 +270,30 @@ unsafe extern "system" fn stream(
 }
 
 unsafe extern "system" fn run(_: *mut c_void, _: u32, _: *const *mut c_void) {}
+
+unsafe extern "system" fn signal(this: *mut c_void, fence: *mut c_void, value: u64) -> HRESULT {
+    let queue = unsafe { ID3D12CommandQueue::from_raw_borrowed(&this) }.expect("a queue");
+    if BEHIND.load(Relaxed) == 0 || unsafe { queue.GetDesc() }.Type != D3D12_COMMAND_LIST_TYPE_DIRECT {
+        return unsafe { SIGNAL.get().expect("the queue's own call")(this, fence, value) };
+    }
+    let fence = unsafe { ID3D12Fence::from_raw_borrowed(&fence) }.expect("a fence").clone();
+    LATE.lock().unwrap().push_back((fence, value));
+    finished(BEHIND.load(Relaxed));
+    HRESULT(0)
+}
+
+fn finished(behind: usize) {
+    let mut late = LATE.lock().unwrap();
+    while late.len() > behind {
+        let (fence, value) = late.pop_front().expect("a signal");
+        unsafe { fence.Signal(value) }.expect("the fence");
+    }
+}
+
+pub(super) fn stays_behind(submissions: usize) {
+    BEHIND.store(submissions, Relaxed);
+    finished(submissions);
+}
 
 unsafe extern "system" fn heap(
     this: *mut c_void,
@@ -399,7 +428,11 @@ pub(super) fn empty(counting: bool) {
                 calls.CreateCommittedResource3 = std::mem::transmute::<*const (), _>(committed_as_barriers as *const ());
             });
         }
-        change::<ID3D12CommandQueue_Vtbl>(queue.as_raw(), |calls| calls.ExecuteCommandLists = run);
+        change::<ID3D12CommandQueue_Vtbl>(queue.as_raw(), |calls| {
+            assert!(SIGNAL.set(calls.Signal).is_ok());
+            calls.ExecuteCommandLists = run;
+            calls.Signal = signal;
+        });
         std::mem::forget(device);
     }
 }
