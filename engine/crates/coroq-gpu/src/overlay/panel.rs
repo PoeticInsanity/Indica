@@ -194,6 +194,16 @@ enum Stands {
     Sample,
 }
 
+impl Stands {
+    fn said(self) -> &'static str {
+        match self {
+            Stands::Away => "gives way to the settings menu",
+            Stands::Place => "at its place",
+            Stands::Sample => "in small on the page that sets it",
+        }
+    }
+}
+
 struct State {
     fonts: Fonts,
     view: Option<View>,
@@ -302,6 +312,7 @@ pub(super) fn record(
         }
     }
     if stands != st.stands {
+        tracing::info!("performance panel: {}", stands.said());
         (st.stands, st.moved, st.waits) = (stands, Some(now), true);
     }
     if stands == Stands::Away {
