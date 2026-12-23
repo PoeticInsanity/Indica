@@ -196,6 +196,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Memory and streaming:** On cards under 7 GB, the second copy of a shadow map, the one shaders write, takes memory
   only while the game writes it and for 10 seconds after. The lamps' shadow maps kept 265 MB of such copies, and at most
   25 of the 312 were used in a picture (`COROQ_TWIN_PAGES`: 1 on every card, 0 on none).
+- **Memory and streaming:** Windows is asked for a larger page file before the memory it can still promise runs low, on a
+  thread of the engine and only as far as the page file may grow. The layer used to start saving memory while Windows
+  still had more to give, and Windows made the page file larger only once a request no longer fitted, which waited for it
+  (`COROQ_PAGE_FILE_AHEAD=0`: as before).
 - **Memory and streaming:** On cards under 7 GB, the small copies of the game's memory lie on 256 bytes each instead of
   64 KB, where the card allows it. In the city, 6,000 copies took 780 MB for 422 MB of data (`COROQ_TIGHT_COPIES`: 1 on
   every card that can, 0 on none).

@@ -108,6 +108,7 @@ pub(crate) mod host_part;
 pub mod low_ram;
 mod reserve;
 pub(crate) mod margin;
+mod page_file;
 #[cfg(test)]
 pub(crate) mod pcs;
 mod room;
@@ -224,6 +225,7 @@ pub fn start() {
         give_back_on();
         title_retry_on();
         page_file_check();
+        page_file::start();
         crate::heap::log_choice();
         let made = std::thread::Builder::new().name("coroq-commit".to_owned()).spawn(|| {
             loop {

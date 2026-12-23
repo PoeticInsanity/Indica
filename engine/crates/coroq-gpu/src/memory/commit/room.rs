@@ -223,6 +223,10 @@ pub(crate) fn threshold_mb(limit_mb: u64) -> u64 {
     threshold_bounded(limit_mb, threshold_most_mb())
 }
 
+pub(super) fn saving_mb(limit_mb: u64) -> u64 {
+    threshold_mb(limit_mb).max(limit_mb - limit_mb * PRESSED_PERCENT / 100)
+}
+
 pub(crate) fn margin_pressed(margin_mb: u64, limit_mb: u64, was: bool) -> bool {
     let threshold = threshold_mb(limit_mb);
     if threshold == 0 {
