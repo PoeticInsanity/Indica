@@ -21,7 +21,7 @@ use output::{Basis, Lookup};
 
 pub use identity::sources_digest;
 pub use measure::{Form, abi_digest, body_digest, live_quads_fell_back, translate_form};
-pub use policy::{TranslationProfile, TranslatorPolicy, host_switches, stand_in_for};
+pub use policy::{TranslationProfile, TranslatorPolicy, host_switches, stand_in_for, stand_in_views};
 
 struct Opened {
     cache: Cache,

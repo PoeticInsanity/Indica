@@ -10,10 +10,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
-use coroq_hle::modules::graphics::d3d12x::shader_cache::{TranslationProfile, stand_in_for};
 use coroq_shader::emit::host::offline::Offline;
 use coroq_shader::emit::host::stub_ps;
 use coroq_shader::emit::{self, AmdProfile, HostShader, ROOT_SIGNATURE_DWORDS, Vendor};
+use coroq_shader::{Container, FourCC};
 
 use super::{Tally, lock};
 
@@ -37,6 +37,12 @@ fn given(name: &str) -> Option<PathBuf> {
     std::env::var_os(name).filter(|value| !value.is_empty()).map(PathBuf::from)
 }
 
+fn features(dxil: &[u8]) -> u64 {
+    let container = Container::parse(dxil).ok();
+    let part = container.as_ref().and_then(|c| c.part(FourCC::SFI0));
+    part.and_then(|part| part.data.first_chunk()).map_or(0, |&asked| u64::from_le_bytes(asked))
+}
+
 pub(super) fn open() -> Result<Option<Maker>> {
     let Some(plugin) = given("COROQ_OFFLINE_PLUGIN") else { return Ok(None) };
     let compiler = given("COROQ_OFFLINE_COMPILER").context("COROQ_OFFLINE_COMPILER: the path of D3D12StateObjectCompiler.dll")?;
@@ -44,10 +50,6 @@ pub(super) fn open() -> Result<Option<Maker>> {
         let names = Offline::families(&compiler, &plugin).map_err(anyhow::Error::msg)?;
         bail!("COROQ_OFFLINE_FAMILY: one of {}", names.join(" "));
     };
-    if let Ok(profile) = std::env::var("COROQ_OFFLINE_PROFILE") {
-        let profile = TranslationProfile::parse(profile.trim()).context("COROQ_OFFLINE_PROFILE: not a release profile")?;
-        stand_in_for(profile).map_err(anyhow::Error::msg)?;
-    }
     if std::env::var_os("COROQ_OFFLINE_NO_RAYS").is_some_and(|value| value == "1") {
         emit::set_host_queries(false);
         emit::set_amd_profile(AmdProfile::default().with_rdna(emit::host_vendor() == Vendor::Amd));
@@ -105,13 +107,12 @@ impl Maker {
         let _ = std::fs::write(&mark, "");
         let made = self.compiler.compile(hash, &shader, &self.pixel);
         let _ = std::fs::remove_file(&mark);
-        let line = match &made {
-            Ok(made) => {
-                let (time, size) = (made.time.as_millis(), made.code.len());
-                format!("{hash}\t{:?}\t{time}\t{}\t{size}\tmade", shader.stage, shader.dxil.len())
-            }
-            Err(why) => format!("{hash}\t{:?}\t\t{}\t\t{why}", shader.stage, shader.dxil.len()),
+        let (time, size, what) = match &made {
+            Ok(made) => (made.time.as_millis().to_string(), made.code.len().to_string(), "made"),
+            Err(why) => (String::new(), String::new(), why.as_str()),
         };
+        let (stage, from, asked) = (shader.stage, shader.dxil.len(), features(&shader.dxil));
+        let line = format!("{hash}\t{stage:?}\t{time}\t{from}\t{size}\t{what}\t{asked:x}");
         let _ = writeln!(lock(&self.table), "{line}");
         if let (Some(folder), Ok(made)) = (&self.code, &made) {
             let _ = std::fs::create_dir_all(folder);

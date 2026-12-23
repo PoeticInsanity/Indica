@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 use coroq_shader::emit::host::{self, Host};
 use coroq_shader::emit::validator::Validator;
 use coroq_shader::emit::{self, Vendor};
@@ -24,6 +24,7 @@ use walkdir::WalkDir;
 
 use crate::tools::shader::{MAX_FILE, Source, sources};
 use checks::Checks;
+use coroq_hle::modules::graphics::d3d12x::shader_cache::{TranslationProfile, stand_in_for, stand_in_views};
 use coroq_hle::modules::graphics::d3d12x::shader_replace;
 use program::Comparison;
 
@@ -169,6 +170,11 @@ pub fn run(
 }
 
 fn take_host_profile() -> Result<()> {
+    if let Ok(profile) = std::env::var("COROQ_OFFLINE_PROFILE") {
+        let profile = TranslationProfile::parse(profile.trim()).context("COROQ_OFFLINE_PROFILE: not a release profile")?;
+        return stand_in_for(profile).map_err(anyhow::Error::msg);
+    }
+    stand_in_views();
     let lanes = std::env::var("COROQ_HOST_MAX_WAVE").ok();
     if let Some(lanes) = lanes.and_then(|value| value.parse::<u32>().ok()) {
         emit::set_host_max_wave(lanes);

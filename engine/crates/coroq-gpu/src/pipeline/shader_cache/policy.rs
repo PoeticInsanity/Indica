@@ -5,6 +5,7 @@ use std::sync::OnceLock;
 
 use super::super::{AmdArch, amd, amd_arch, intel, translator};
 use crate::host::vendor_profile::{self, Lever};
+use crate::submission::descriptor::host::{title_end, view_heap_size};
 use coroq_shader::emit::{Vendor, key};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -122,11 +123,14 @@ pub fn stand_in_for(profile: TranslationProfile) -> Result<(), &'static str> {
     STAND_IN.set(profile).map_err(|_| "a translation fixture is already active")?;
     crate::raytracing::structures::queries();
     profile.fixture().publish();
-    use crate::submission::descriptor::host::{title_end, view_heap_size};
+    stand_in_views();
+    Ok(())
+}
+
+pub fn stand_in_views() {
     let views = view_heap_size();
     translator::set_view_heap_limit(views - 1);
     translator::set_view_title_limit(title_end(views));
-    Ok(())
 }
 
 #[cfg(test)]
