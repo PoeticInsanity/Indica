@@ -2424,6 +2424,10 @@ impl Shadow {
         bytes
     }
 
+    fn leaves_taken_out(&self) -> bool {
+        self.window && !self.owned && self.skip_taken
+    }
+
     fn copy(&self, from: usize, to: usize) -> usize {
         let (start, end) = (self.start as usize, (self.start + self.len) as usize);
         let (from, to) = (from.max(start), to.min(end));
@@ -2431,7 +2435,7 @@ impl Shadow {
             return 0;
         }
         let _census = super::census_paths::scope(super::census_paths::Caller::Refresh);
-        let taken = if self.window && !self.owned && self.skip_taken {
+        let taken = if self.leaves_taken_out() {
             crate::memory::regions::taken_in(from, to)
         } else {
             Vec::new()
@@ -3051,7 +3055,8 @@ fn insert(resource: usize, start: u64, len: u64, class: Registered) {
     if take.is_some() {
         let windows = {
             let loose = LOOSE.lock().unwrap_or_else(|e| e.into_inner());
-            loose.range((start.saturating_sub(WINDOW), 0)..(end, 0)).filter(|(k, _)| k.0 + k.1 > start).count()
+            let over = loose.range((start.saturating_sub(WINDOW), 0)..(end, 0)).filter(|(k, _)| k.0 + k.1 > start);
+            over.filter(|(_, window)| !window.leaves_taken_out()).count()
         };
         for _ in 0..windows {
             crate::memory::regions::refused(crate::memory::regions::Refused::WindowBefore, start as usize, len as usize);
@@ -4618,16 +4623,15 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_window_shown_by_address_copies_over_a_taken_buffer_without_a_stale_read() {
+    const LEN: usize = 64 << 10;
+
+    fn a_buffer() -> windows::Win32::Graphics::Direct3D12::ID3D12Resource {
         use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_11_0;
         use windows::Win32::Graphics::Direct3D12::*;
         use windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC;
         use windows::Win32::Graphics::Dxgi::*;
 
-        const LEN: usize = 64 << 10;
-        let _alone = crate::host::software_device_alone();
-        let buffer = unsafe {
+        unsafe {
             let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("factory");
             let adapter: IDXGIAdapter = factory.EnumWarpAdapter().expect("WARP");
             let mut device: Option<ID3D12Device> = None;
@@ -4649,7 +4653,30 @@ mod tests {
                 .CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_GENERIC_READ, None, &mut buffer)
                 .expect("a buffer");
             buffer.expect("a buffer")
-        };
+        }
+    }
+
+    #[test]
+    fn a_window_leaves_out_a_buffer_taken_after_it_was_made() {
+        let _alone = crate::host::software_device_alone();
+        let title: Vec<u8> = (0..LEN).map(|i| (i % 251) as u8).collect();
+        let start = title.as_ptr() as usize;
+        let mut shown = vec![0u8; LEN];
+        let mut window = Shadow::new(a_buffer(), shown.as_mut_ptr(), 0, start as u64, LEN as u64);
+        (window.window, window.skip_taken) = (true, true);
+        assert_eq!((window.copy(start, start + LEN), shown == title), (LEN, true));
+        assert!(crate::memory::regions::take(start + 4096, 4096));
+        shown.fill(0);
+        assert_eq!((window.copy(start, start + LEN), window.leaves_taken_out()), (LEN - 4096, true));
+        assert!(shown[..4096] == title[..4096] && shown[8192..] == title[8192..] && shown[4096..8192] == [0; 4096]);
+        window.skip_taken = false;
+        assert!(!window.leaves_taken_out());
+        assert!(crate::memory::regions::untake(start + 4096));
+    }
+
+    #[test]
+    fn a_window_shown_by_address_copies_over_a_taken_buffer_without_a_stale_read() {
+        let _alone = crate::host::software_device_alone();
         let title: Vec<u8> = (0..LEN).map(|i| (i % 251) as u8).collect();
         let start = title.as_ptr() as usize;
         assert!(crate::memory::regions::take(start + 4096, 4096));
@@ -4658,7 +4685,7 @@ mod tests {
             readers.iter().filter(|r| r.0.contains("shadow.rs")).map(|r| r.1).sum::<u64>()
         };
         let mut shown = vec![0u8; LEN];
-        let mut window = Shadow::new(buffer, shown.as_mut_ptr(), 0, start as u64, LEN as u64);
+        let mut window = Shadow::new(a_buffer(), shown.as_mut_ptr(), 0, start as u64, LEN as u64);
         window.window = true;
         assert_eq!(window.copy(start, start + LEN), LEN);
         assert_eq!((shown == title, said()), (true, 1));
