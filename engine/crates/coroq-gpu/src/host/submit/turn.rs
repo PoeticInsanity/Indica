@@ -7,7 +7,7 @@ use std::sync::{Mutex, MutexGuard, OnceLock, TryLockError};
 use std::time::Instant;
 
 use crate::diag::{frame_chain, submit_zones};
-use crate::host::flights::{LATE_MOST, WHY_MOST, late, relay_wait};
+use crate::host::flights::{WHY_MOST, late, late_most, relay_wait};
 
 pub(in crate::host) struct Turn<'a>(MutexGuard<'a, [u64; 2]>);
 
@@ -88,7 +88,8 @@ pub(in crate::host) fn stands_last() -> bool {
         let on = last_by(std::env::var("COROQ_SEND_WAIT_LAST").ok().as_deref());
         tracing::info!(
             on,
-            "submissions: with {LATE_MOST} lists before the card, a call of the title waits {} (COROQ_SEND_WAIT_LAST)",
+            "submissions: with {} lists before the card, a call of the title waits {} (COROQ_SEND_WAIT_LAST)",
+            late_most(),
             if on { "once, after all its lists and with nothing held" } else { "after each of its sends, the others kept out" }
         );
         on
@@ -96,7 +97,8 @@ pub(in crate::host) fn stands_last() -> bool {
 }
 
 pub(in crate::host) fn stand() {
-    let us = relay_wait(WHY_MOST, |line| line.lists < LATE_MOST);
+    let most = late_most();
+    let us = relay_wait(WHY_MOST, |line| line.lists < most);
     if us > 0 {
         STOOD.add(us);
     }
@@ -111,14 +113,14 @@ pub(crate) fn call_over() {
 
 pub(in crate::host) fn line(frames: f64) {
     let most = IN_THE_AIR.swap(0, Ordering::Relaxed);
-    tracing::info!(target: "coroq_gpu::host", "{}", said(frames, most, STOOD.taken(), TURNS.taken()));
+    tracing::info!(target: "coroq_gpu::host", "{}", said(late_most(), frames, most, STOOD.taken(), TURNS.taken()));
 }
 
-fn said(frames: f64, most: u64, stood: [u64; 3], turns: [u64; 3]) -> String {
+fn said(room: usize, frames: f64, most: u64, stood: [u64; 3], turns: [u64; 3]) -> String {
     let each = |[times, total, longest]: [u64; 3]| (times as f64 / frames, total as f64 / 1e3 / frames, longest as f64 / 1e3);
     let ((full, full_ms, full_longest), (behind, behind_ms, behind_longest)) = (each(stood), each(turns));
     format!(
-        "sends that stood until the card had less than {LATE_MOST} lists before it, per frame over {frames:.0} frames: \
+        "sends that stood until the card had less than {room} lists before it, per frame over {frames:.0} frames: \
          {full:.2}, {full_ms:.2} ms (the longest {full_longest:.2} ms), {most} lists in the air at most; \
          sends that waited for another thread's to end: {behind:.2}, {behind_ms:.3} ms (the longest {behind_longest:.2} ms)"
     )
@@ -179,7 +181,8 @@ mod tests {
         use crate::host::flights::{BATCH_RETIRED, line};
         let (submitted, waits) = (Mutex::new([0; 2]), Waits::new());
         let (sent, all_sent) = std::sync::mpsc::channel();
-        line().lists += LATE_MOST;
+        let most = late_most();
+        line().lists += most;
         let waited = std::thread::scope(|s| {
             let call = s.spawn(|| {
                 drop(take_counted(&submitted, &waits));
@@ -190,7 +193,7 @@ mod tests {
             std::thread::sleep(Duration::from_millis(20));
             let waited = !call.is_finished();
             take_counted(&submitted, &waits)[0] = 1;
-            line().lists -= LATE_MOST;
+            line().lists -= most;
             BATCH_RETIRED.notify_all();
             call.join().unwrap();
             waited
@@ -202,7 +205,7 @@ mod tests {
     #[test]
     fn the_line_gives_the_waits_of_a_frame() {
         assert_eq!(
-            said(200.0, 283, [180, 1_300_000, 16_200], [2, 1000, 900]),
+            said(256, 200.0, 283, [180, 1_300_000, 16_200], [2, 1000, 900]),
             "sends that stood until the card had less than 256 lists before it, per frame over 200 frames: 0.90, 6.50 ms \
              (the longest 16.20 ms), 283 lists in the air at most; sends that waited for another thread's to end: 0.01, \
              0.005 ms (the longest 0.90 ms)"

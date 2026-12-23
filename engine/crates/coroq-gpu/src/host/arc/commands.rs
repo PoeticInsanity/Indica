@@ -9,6 +9,7 @@ pub(crate) const MESH: u64 = 16;
 const DEFAULT_UNITS: u64 = 256;
 const MIN_UNITS: u64 = 32;
 const MAX_UNITS: u64 = 4096;
+const AHEAD: usize = 4;
 
 static VENDOR: AtomicU32 = AtomicU32::new(0);
 static DEVICE: AtomicU32 = AtomicU32::new(0);
@@ -61,6 +62,10 @@ fn per_list_of(value: Option<&str>, xe_hpg: bool) -> bool {
     }
 }
 
+fn ahead_of(value: Option<&str>, units: u64) -> usize {
+    if units == 0 || value.is_some_and(|v| v.trim() == "0") { 1 } else { AHEAD }
+}
+
 fn asked() -> Asked {
     static ASKED: OnceLock<Asked> = OnceLock::new();
     *ASKED.get_or_init(|| asked_of(std::env::var("COROQ_ARC_COMMANDS").ok().as_deref()))
@@ -82,9 +87,12 @@ pub(crate) fn configure(vendor: u32, device: u32) {
         device = format_args!("{device:#06x}"),
         units = units(),
         per_list = per_list(),
+        ahead = ahead(),
         "Arc command memory: allocators and host lists kept; title lists cut into host lists of at most this many \
-         units (0: no cut) and one allocator per host list, both off on Alchemist (COROQ_ARC_COMMANDS: auto on \
-         Intel cards, 0 off, 1 on; COROQ_ARC_LIST_UNITS: units, 0 no cut; COROQ_ARC_ALLOCATOR_PER_LIST: 0 or 1)"
+         units (0: no cut) and one allocator per host list, both off on Alchemist; this many times as many host \
+         lists before the card as without a cut (COROQ_ARC_COMMANDS: auto on Intel cards, 0 off, 1 on; \
+         COROQ_ARC_LIST_UNITS: units, 0 no cut; COROQ_ARC_ALLOCATOR_PER_LIST: 0 or 1; COROQ_ARC_LISTS_AHEAD: 0 as \
+         without a cut)"
     );
 }
 
@@ -119,6 +127,11 @@ pub(crate) fn per_list() -> bool {
     })
 }
 
+pub(crate) fn ahead() -> usize {
+    static ASKED: OnceLock<Option<String>> = OnceLock::new();
+    ahead_of(ASKED.get_or_init(|| std::env::var("COROQ_ARC_LISTS_AHEAD").ok()).as_deref(), units())
+}
+
 pub(crate) fn keep() -> bool {
     on()
 }
@@ -140,7 +153,7 @@ pub(crate) fn canonical_va(va: u64) -> u64 {
 
 #[cfg(test)]
 mod alchemist_tests {
-    use super::{per_list_of, units_of, xe_hpg, DEFAULT_UNITS, MIN_UNITS};
+    use super::{AHEAD, DEFAULT_UNITS, MIN_UNITS, ahead_of, per_list_of, units_of, xe_hpg};
 
     #[test]
     fn alchemist_is_neither_cut_nor_given_an_allocator_a_list_and_a_set_value_wins() {
@@ -157,5 +170,12 @@ mod alchemist_tests {
         assert!(per_list_of(None, false), "other Intel: one a list");
         assert!(per_list_of(Some("1"), true));
         assert!(!per_list_of(Some(" 0 "), false));
+    }
+
+    #[test]
+    fn a_frame_cut_into_pieces_has_room_for_them_before_the_card() {
+        assert_eq!([None, Some("1"), Some("")].map(|asked| ahead_of(asked, DEFAULT_UNITS)), [AHEAD; 3]);
+        assert_eq!([None, Some("1"), Some("0")].map(|asked| ahead_of(asked, 0)), [1; 3], "no cut: as on the other cards");
+        assert_eq!(ahead_of(Some(" 0 "), DEFAULT_UNITS), 1);
     }
 }

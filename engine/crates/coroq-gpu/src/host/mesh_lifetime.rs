@@ -1,5 +1,5 @@
 use super::deferred::{Deferred, Step};
-use super::flights::{LATE_MOST, Sent};
+use super::flights::{Sent, late_most};
 use super::{Host, HostList};
 use crate::memory::shadow::Shadow;
 use crate::submission::descriptor::host::HostHeap;
@@ -206,7 +206,7 @@ static ACTIVE: Mutex<Index> = Mutex::new(Index(Vec::new()));
 
 impl Index {
     fn publish(&mut self, entry: Active) {
-        if self.0.len() < LATE_MOST {
+        if self.0.len() < late_most() {
             self.0.push(entry);
         }
     }

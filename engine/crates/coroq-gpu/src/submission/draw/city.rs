@@ -153,14 +153,19 @@ fn one_frame_of_the_city() {
     println!("city: {} warnings", Said::warnings() - warned);
 }
 
+fn a_few_frames(with: &[(&str, &str)]) -> std::process::Output {
+    let own = module_path!().split_once("::").expect("a module").1;
+    std::process::Command::new(std::env::current_exe().expect("the tests' program"))
+        .args(["--exact", &format!("{own}::one_frame_of_the_city"), "--nocapture", "--test-threads=1", "--include-ignored"])
+        .envs([("COROQ_TEST_CITY_WARM", "6"), ("COROQ_TEST_CITY_FRAMES", "6")])
+        .envs(with.iter().copied())
+        .output()
+        .expect("the bench")
+}
+
 #[test]
 fn every_command_of_the_city_reaches_the_card() {
-    let own = module_path!().split_once("::").expect("a module").1;
-    let run = std::process::Command::new(std::env::current_exe().expect("the tests' program"))
-        .args(["--exact", &format!("{own}::one_frame_of_the_city"), "--nocapture", "--test-threads=1", "--include-ignored"])
-        .envs([("COROQ_CARD_TIMES", "1"), ("COROQ_TEST_CITY_WARM", "6"), ("COROQ_TEST_CITY_FRAMES", "6")])
-        .output()
-        .expect("the bench");
+    let run = a_few_frames(&[("COROQ_CARD_TIMES", "1")]);
     let said = String::from_utf8_lossy(&run.stdout);
     let asked = |what: &str| -> usize {
         let count = said.split("the card was asked, a frame: ").nth(1).and_then(|all| {
@@ -174,4 +179,12 @@ fn every_command_of_the_city_reaches_the_card() {
     let looked: Option<usize> = said.split(" passes, ").nth(1).and_then(|pass| pass.split(' ').next()?.parse().ok());
     assert!(cfg!(feature = "diagnostics") || looked.is_some_and(|views| views <= 2 * CHANGED), "{said}");
     assert!(run.status.success() && said.contains("city: 0 warnings"), "{said}");
+}
+
+#[test]
+fn a_frame_of_cut_lists_is_sent_without_a_wait_for_the_card() {
+    let run = a_few_frames(&[("COROQ_ARC_COMMANDS", "1"), ("COROQ_TEST_CITY_LOG", "info"), ("COROQ_TEST_CITY_LIMIT", "25")]);
+    let said = String::from_utf8_lossy(&run.stdout);
+    assert!(said.contains("a title list goes on in another host list"), "{said}");
+    assert!(run.status.success(), "{said}{}", String::from_utf8_lossy(&run.stderr));
 }

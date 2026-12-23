@@ -10,8 +10,8 @@ use super::card_copies::QUEUE_ORDER;
 use super::clock::{stood, working};
 use super::deferred::{Batch, Step};
 use super::flights::{
-    Flight, LATE_MOST, LATE_STATS, LINE_MOVED, Late, Line, RELAY_MOVED, SWEEP_SETTLE_MS, Sent,
-    WHY_READ, WHY_ROOM, WHY_STALE, closed_in_line, closed_ranges, flying, in_air_changed, line,
+    Flight, LATE_STATS, LINE_MOVED, Late, Line, RELAY_MOVED, SWEEP_SETTLE_MS, Sent,
+    WHY_READ, WHY_ROOM, WHY_STALE, closed_in_line, closed_ranges, flying, in_air_changed, late_most, line,
     relay_wait,
 };
 use super::landing::{declarations, hand_back, late_threads, read_backs};
@@ -416,7 +416,7 @@ impl Host {
                 sent_at: sent.sent_at,
             }));
             items.extend(sent.writes.into_iter().map(|(at, what, bytes, mark)| Late::Write(at, what, bytes, mark)));
-            *flying >= LATE_MOST
+            *flying >= late_most()
         };
         LATE_STATS[0].fetch_add(1, Ordering::Relaxed);
         crate::diag::frame_chain::wakes(crate::diag::frame_chain::key::RELAYED);

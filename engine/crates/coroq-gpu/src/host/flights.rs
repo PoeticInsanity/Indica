@@ -31,7 +31,11 @@ pub(super) fn count_retirable(line: &[Option<(usize, u64)>], completed: [u64; 2]
     line.iter().position(|f| f.is_some_and(|(q, f)| f > completed[q])).unwrap_or(line.len())
 }
 
-pub(super) const LATE_MOST: usize = 256;
+const LATE_MOST: usize = 256;
+
+pub(super) fn late_most() -> usize {
+    LATE_MOST * super::arc::commands::ahead()
+}
 
 pub(super) type Declared = (std::sync::Arc<crate::memory::shadow::Shadow>, Vec<(usize, usize)>);
 

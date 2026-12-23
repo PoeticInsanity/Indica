@@ -441,6 +441,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Ray tracing:** Where the engine cuts a long list of the game into parts, as it does on Intel Arc B cards, rays asked for
   in one part could see the moving objects where they were one picture before, although they had been placed anew earlier
   in the same list. The parts now count as one list, on every card (`COROQ_RT_LIST_PARTS=0`: as before).
+- **Intel:** On Arc B cards and the Arc 140V, the engine cuts the game's long lists into short ones, several hundred for a
+  frame, and each of them counted towards the 256 it sends ahead of the card. The game stood still in the middle of a full
+  frame until the card had drawn part of it. These cards now have room for 1,024 (`COROQ_ARC_LISTS_AHEAD=0`: 256, as
+  before).
 - **Launcher and in-game menu:** While frames are generated, NVIDIA Reflex no longer offers Off, and F10 says why as the
   launcher does: frame generation keeps it on.
 - **Launcher:** Put back, the camera of one kind of vehicle follows Vehicle camera again, as in F10, instead of going to

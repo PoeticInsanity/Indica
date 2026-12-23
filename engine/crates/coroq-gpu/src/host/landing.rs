@@ -44,7 +44,7 @@ fn recycle_retired_lists() {
             }
             LAND_STATS[1].fetch_max(at.elapsed().as_micros() as u64, Ordering::Relaxed);
         }
-        if !reuse || landed.capacity() > super::flights::LATE_MOST {
+        if !reuse || landed.capacity() > super::flights::late_most() {
             landed = Vec::new();
         }
     }
