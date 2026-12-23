@@ -98,13 +98,20 @@ struct PendingFrame {
     expect: u8,
     read: u8,
     whole: bool,
+    began: Option<i64>,
     spans: Vec<Call>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum FrameResult {
-    Measured { frame: u64, measure: Measure, joined: bool, pace: Option<Pace> },
+    Measured { frame: u64, measure: Measure, joined: bool, pace: Option<Pace>, course: Option<Course> },
     Missed { frame: u64 },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Course {
+    pub began: i64,
+    pub ended: u64,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -125,7 +132,7 @@ impl FrameLedger {
         let i = match self.waiting.iter().position(|w| w.frame == frame) {
             Some(i) => i,
             None => {
-                self.waiting.push_back(PendingFrame { frame, expect: 0, read: 0, whole: true, spans: Vec::new() });
+                self.waiting.push_back(PendingFrame { frame, expect: 0, read: 0, whole: true, began: None, spans: Vec::new() });
                 self.waiting.len() - 1
             }
         };
@@ -140,6 +147,12 @@ impl FrameLedger {
                 w.whole &= whole;
             }
             Closed::Missed { frame } => self.at(frame).whole = false,
+        }
+    }
+
+    pub(crate) fn began(&mut self, frame: u64, counter: i64) {
+        if let Some(w) = self.waiting.iter_mut().find(|w| w.frame == frame) {
+            w.began = Some(counter);
         }
     }
 
@@ -184,9 +197,11 @@ impl FrameLedger {
             let measured = if whole { measure(&mut w.spans, idle_since) } else { None };
             out(match measured {
                 Some(m) => {
-                    *last = Some(Last { frame: w.frame, end: m.end, free: free.unwrap_or(m.end) });
+                    let ended = free.unwrap_or(m.end);
+                    *last = Some(Last { frame: w.frame, end: m.end, free: ended });
                     let joined = idle_since.is_some_and(|end| end <= m.end - m.span);
-                    FrameResult::Measured { frame: w.frame, measure: m, joined, pace }
+                    let course = w.began.map(|began| Course { began, ended });
+                    FrameResult::Measured { frame: w.frame, measure: m, joined, pace, course }
                 }
                 None => FrameResult::Missed { frame: w.frame },
             });
@@ -265,5 +280,36 @@ impl Window {
         });
         *self = Window { since: Some(now), ..Window::default() };
         Some(mean)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_course_of_an_image_ends_with_its_last_list_generated_pictures_included() {
+        let mut ledger = FrameLedger::default();
+        ledger.began(3, 40);
+        let mut results = Vec::new();
+        for (frame, began) in [(3, Some(70)), (4, None)] {
+            ledger.closed(0, Closed::Read { frame, place: 0, count: 4, whole: true });
+            if let Some(began) = began {
+                ledger.began(frame, began);
+            }
+            let from = frame * 1_000;
+            let stamps = [from, from + 300, from + 300, from + 340];
+            ledger.read(0, frame, true, &stamps, 10_000, &[(None, Origin::Title), (None, Origin::Generation)]);
+            ledger.done(frame, |result| results.push(result));
+        }
+        let courses: Vec<_> = results
+            .iter()
+            .map(|result| match result {
+                FrameResult::Measured { frame, measure, course, .. } => (*frame, measure.end, *course),
+                FrameResult::Missed { frame } => (*frame, 0, None),
+            })
+            .collect();
+        assert_eq!(courses, [(3, 3_300, Some(Course { began: 70, ended: 3_340 })), (4, 4_300, None)]);
+        assert!(ledger.waiting.is_empty());
     }
 }

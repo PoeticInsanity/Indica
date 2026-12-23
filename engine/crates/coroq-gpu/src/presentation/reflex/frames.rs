@@ -24,7 +24,7 @@ pub(super) struct Frames {
     current: Option<FrameTag>,
     submit_thread: Option<std::thread::ThreadId>,
     paced: Option<FrameTag>,
-    presenting: Option<u64>,
+    pub(super) presenting: Option<u64>,
     present_marked: Option<u64>,
     present_done: Option<u64>,
 }

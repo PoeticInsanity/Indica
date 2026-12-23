@@ -231,6 +231,7 @@ pub(super) struct Stats {
     wait: Samples,
     queued: Samples,
     simulation: Samples,
+    course: Samples,
     timeouts: u64,
     failed: u64,
     skipped: u64,
@@ -245,7 +246,7 @@ impl Stats {
     }
 
     pub(super) fn is_empty(&self) -> bool {
-        self.wait.count == 0 && self.queued.count == 0 && self.simulation.count == 0
+        self.wait.count == 0 && self.queued.count == 0 && self.simulation.count == 0 && self.course.count == 0
     }
 }
 
@@ -257,7 +258,7 @@ impl std::fmt::Display for Stats {
         write!(
             out,
             ", DXGI queued avg={:.2} max={} samples={}, wait_us avg={:.1} max={} ticks={} timeouts={} polls_skipped={} failed={}, \
-             simulation_to_present_us avg={:.1} max={} samples={}",
+             simulation_to_present_us avg={:.1} max={} samples={}, simulation_to_card_end_us avg={:.1} max={} samples={}",
             self.queued.mean(),
             self.queued.max,
             self.queued.count,
@@ -270,6 +271,9 @@ impl std::fmt::Display for Stats {
             self.simulation.mean(),
             self.simulation.max,
             self.simulation.count,
+            self.course.mean(),
+            self.course.max,
+            self.course.count,
         )
     }
 }
@@ -284,6 +288,15 @@ impl SwapChain {
                 .simulation
                 .record(us);
         }
+    }
+
+    pub(crate) fn simulation_ended_on_card(us: u64) {
+        let mut ahead = super::presents_ahead();
+        ahead
+            .get_or_insert_with(Default::default)
+            .latency
+            .course
+            .record(us);
     }
 }
 

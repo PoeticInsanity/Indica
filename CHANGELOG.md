@@ -24,6 +24,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   `COROQ_RECORDER_PRIORITY` and `COROQ_SEND_EARLY` do, and `COROQ_TICK_PACE` and `COROQ_REFLEX_CPU_SLEEP` (back to
   `auto` between its turns) by seconds only. The file of `COROQ_FRAME_CHAIN` gives the number of each frame, from which
   the turns follow.
+- **Diagnostics:** With `COROQ_FRAME_LATENCY_STATS=1`, the log says every second how long an image takes from the start
+  of its update to its end on the card, generated pictures included, by the engine's own timestamps: on every card, where
+  only NVIDIA's driver told it before.
 - **Diagnostics:** With `COROQ_SUBMIT_STAGES=1`, the line of a frame spike also says what the game's submissions did in
   that frame, stage by stage, how long they waited for the card, for a lock or for the heap pass, and how long the
   thread that presents really ran.

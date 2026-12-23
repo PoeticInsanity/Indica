@@ -98,6 +98,16 @@ impl Split {
         }
     }
 
+    fn counter_of(&self, at: std::time::Instant) -> i64 {
+        let ago = i128::try_from(at.elapsed().as_nanos()).unwrap_or(0) * i128::from(self.counter_hz) / 1_000_000_000;
+        counter() - ago as i64
+    }
+
+    fn course_us(&self, course: spans::Course) -> Option<u64> {
+        let ticks = self.calibration?.counter_at(course.ended) - course.began;
+        u64::try_from(i128::from(ticks) * 1_000_000 / i128::from(self.counter_hz)).ok()
+    }
+
     fn noted(&mut self, queue: usize, place: usize, first: u32, origin: Origin) {
         let sends = &mut self.sends[queue][place];
         let at = (first / 2) as usize;
@@ -470,7 +480,13 @@ impl Host {
         if !timed_calls {
             load_stall::card(ended, ended, || None);
             crate::diag::frame_file::card_time(ended, None, None);
+        } else if SwapChain::measuring_latency()
+            && let Some(split) = &state.split
+            && let Some(began) = crate::presentation::reflex::present_tick()
+        {
+            state.frames.began(ended, split.counter_of(began));
         }
+        let mut courses_us = Vec::new();
         let longest = state.frequency;
         for queue in 0..2 {
             let Some(stamped) = state.queues[queue].as_ref() else {
@@ -498,7 +514,8 @@ impl Host {
         let (window, second, split, overlap) =
             (&mut state.window, &mut state.second, &mut state.split, &mut state.overlap);
         state.frames.done(ended, |outcome| match outcome {
-            FrameResult::Measured { frame, measure, joined, pace } => {
+            FrameResult::Measured { frame, measure, joined, pace, course } => {
+                courses_us.extend(course.and_then(|course| split.as_ref()?.course_us(course)));
                 let load = measure.load();
                 let wait::Measure { busy, span, wait, neural, generation, .. } = measure;
                 let known = joined && split.as_ref().is_some_and(|s| s.calibration.is_some());
@@ -536,6 +553,7 @@ impl Host {
             recent::publish(mean.map(|m| m.times));
         }
         drop(held);
+        courses_us.into_iter().for_each(SwapChain::simulation_ended_on_card);
         load_stall::report(false);
         Some(ended)
     }

@@ -868,9 +868,17 @@ fn remember_tick(frame: u64) {
     ticks.push_back((frame, Instant::now()));
 }
 
+fn tick_start(frame: u64) -> Option<Instant> {
+    TICK_STARTS.lock().unwrap_or_else(PoisonError::into_inner).iter().find(|(f, _)| *f == frame).map(|(_, at)| *at)
+}
+
+pub(crate) fn present_tick() -> Option<Instant> {
+    let frame = frames().presenting?;
+    tick_start(frame)
+}
+
 fn presented_since_tick(frame: u64) {
-    let started = TICK_STARTS.lock().unwrap_or_else(PoisonError::into_inner).iter().find(|(f, _)| *f == frame).map(|(_, at)| *at);
-    if let Some(at) = started {
+    if let Some(at) = tick_start(frame) {
         let us = at.elapsed().as_micros() as u64;
         SwapChain::simulation_presented(us);
         TIMED.fetch_add(1, Relaxed);
