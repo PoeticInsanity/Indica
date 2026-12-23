@@ -6,7 +6,9 @@ use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use windows_sys::Win32::Foundation::HANDLE;
-use windows_sys::Win32::System::Memory::{GetProcessHeap, HeapCompact, HeapOptimizeResources, HeapSetInformation};
+use windows_sys::Win32::System::Memory::{
+    GetProcessHeap, HeapCompact, HeapLock, HeapOptimizeResources, HeapSetInformation, HeapUnlock,
+};
 
 #[repr(C)]
 struct OptimizeResources {
@@ -80,12 +82,16 @@ fn give_back_all(said: &str) {
 }
 
 fn give_back_of(heap: HANDLE, caches_too: bool) {
+    let held = caches_too && unsafe { HeapLock(heap) } != 0;
     if caches_too {
         let asked = OptimizeResources { version: 1, flags: 0 };
         let len = size_of::<OptimizeResources>();
         unsafe { HeapSetInformation(heap, HeapOptimizeResources, (&raw const asked).cast(), len) };
     }
     unsafe { HeapCompact(heap, 0) };
+    if held {
+        unsafe { HeapUnlock(heap) };
+    }
 }
 
 #[cfg(test)]
@@ -114,8 +120,7 @@ mod tests {
         assert_eq!(asked, [true, false, false, true, false, true]);
     }
 
-    #[test]
-    fn what_was_freed_all_over_a_heap_goes_back_to_windows_and_the_rest_keeps_its_bytes() {
+    fn freed_all_over(heap: HANDLE, turns: usize) -> Vec<(*mut u8, usize)> {
         let mut state = 0x9e37_79b9_7f4a_7c15u64;
         let mut below = |most: u64| {
             state ^= state << 13;
@@ -123,9 +128,8 @@ mod tests {
             state ^= state << 17;
             state % most
         };
-        let heap = unsafe { HeapCreate(0, 0, 0) };
         let mut kept = Vec::new();
-        for _ in 0..4 {
+        for _ in 0..turns {
             let mut blocks: Vec<(*mut u8, usize)> = (0..30_000)
                 .map(|_| {
                     let len = match below(100) {
@@ -147,6 +151,35 @@ mod tests {
             }
             kept.append(&mut blocks);
         }
+        kept
+    }
+
+    #[test]
+    fn a_heap_another_thread_is_inside_of_is_waited_for_and_gives_its_pages_back() {
+        let heap = unsafe { HeapCreate(0, 0, 0) };
+        freed_all_over(heap, 2);
+        let [used, before] = held(heap);
+        let (at, inside) = (heap as usize, std::sync::Barrier::new(2));
+        std::thread::scope(|threads| {
+            threads.spawn(|| {
+                assert_ne!(unsafe { HeapLock(at as HANDLE) }, 0);
+                inside.wait();
+                std::thread::sleep(Duration::from_millis(20));
+                assert_ne!(unsafe { HeapUnlock(at as HANDLE) }, 0);
+            });
+            inside.wait();
+            give_back_of(heap, true);
+        });
+        let [_, after] = held(heap);
+        println!("{} MB used, {} MB held, then {} MB", used >> 20, before >> 20, after >> 20);
+        assert!(before - after >= (before - used) / 4, "{used} used, {before} bytes held then {after}");
+        unsafe { HeapDestroy(heap) };
+    }
+
+    #[test]
+    fn what_was_freed_all_over_a_heap_goes_back_to_windows_and_the_rest_keeps_its_bytes() {
+        let heap = unsafe { HeapCreate(0, 0, 0) };
+        let kept = freed_all_over(heap, 4);
         let [used, before] = held(heap);
         give_back_of(heap, false);
         let [_, alone] = held(heap);
