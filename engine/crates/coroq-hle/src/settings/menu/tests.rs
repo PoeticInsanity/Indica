@@ -919,6 +919,50 @@ fn nothing_is_on_the_left_of_a_value_left_to_the_game() {
 }
 
 #[test]
+fn a_mixed_level_steps_to_the_one_below_or_above_all_of_it() {
+    let mut s = menu();
+    let at = table().together.iter().position(|together| together.name == "ray_tracing_quality").unwrap();
+    let (item, levels) = (Item::Together(at as u8), &table().together[at].levels);
+    for pair in levels.windows(2) {
+        assert!(pair[0].values.iter().zip(&pair[1].values).all(|(low, high)| low.0 == high.0 && low.1 <= high.1), "{}", pair[1].word);
+    }
+    let own = [
+        ("bvh_quality", "high"),
+        ("reflection_quality", "low"),
+        ("rt_directional_shadows", "low"),
+        ("rt_local_shadows", "low"),
+        ("rt_lod_light_shadows", "off"),
+        ("rt_dynamic_shadows", "on"),
+    ];
+    let mut cases = vec![(own.to_vec(), Some("low"), Some("high"))];
+    let changed = |changes: &[(&'static str, &'static str)]| {
+        let word = |key| changes.iter().find(|(k, _)| *k == key).map(|(_, word)| *word);
+        own.iter().map(|&(key, was)| (key, word(key).unwrap_or(was))).collect::<Vec<_>>()
+    };
+    cases.push((changed(&[("bvh_quality", "ultra")]), Some("low"), Some("ultra")));
+    cases.push((changed(&[("bvh_quality", "medium"), ("rt_dynamic_shadows", "off")]), Some("low"), Some("medium")));
+    cases.push((changed(&[("reflection_quality", "ultra"), ("rt_directional_shadows", "high"), ("rt_local_shadows", "high"), ("rt_lod_light_shadows", "on")]), Some("high"), Some("ultra")));
+    cases.push((changed(&[("rt_local_shadows", "")]), None, Some("high")));
+    for (values, left, right) in cases {
+        for &(key, word) in &values {
+            let i = model::option(&s, key).unwrap();
+            let def = s.opts[i].def;
+            let title = def.choices.iter().find(|choice| choice.text == word).map(|choice| choice.value);
+            s.opts[i] = Opt { def, wanted: None, running: None, queued: None, title, env: None };
+        }
+        nav::go_to(&mut s, item);
+        assert_eq!(model::choices(&s, item).unwrap().now, None, "{values:?}");
+        assert_eq!(arrows(&s, item), [left.is_some(), right.is_some()], "{values:?}");
+        for (key, to) in [(LEFT, left), (RIGHT, right)] {
+            press(&mut s, key);
+            let now = model::choices(&s, item).unwrap().now.map(|k| levels[k].word);
+            assert_eq!(now, to, "{values:?}");
+            pick::discard(&mut s);
+        }
+    }
+}
+
+#[test]
 fn an_arrow_is_gray_where_the_card_offers_nothing_more() {
     let _card = Shown::on(Tier::Amd);
     let mut s = menu();

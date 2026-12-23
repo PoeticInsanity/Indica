@@ -238,6 +238,13 @@ internal sealed partial class Shell {
             foreach (var pair in levels[i].Value) g.SetTitleChoice(pair.Key,pair.Value);
             SaveGraphics(g);
         }).Else(M(known || set ? "menu.mixed" : "menu.hint.default"));
+        if (at < 0) {
+            Func<MenuSetting,int> held = s => Array.IndexOf(s.Choices,now(s));
+            Func<KeyValuePair<string,Dictionary<string,string>>,MenuSetting,int> given = (l,s) => l.Value.ContainsKey(s.Key) ? Array.IndexOf(s.Choices,l.Value[s.Key]) : held(s);
+            int above = levels.FindIndex(l => members.All(s => held(s) <= given(l,s)));
+            row.Above = above < 0 ? levels.Count : above;
+            row.Below = members.All(s => held(s) >= 0) ? 1 + levels.FindLastIndex(l => members.All(s => held(s) >= given(l,s))) : 0;
+        }
         row.Set = set;
         row.Clear = delegate { foreach (var s in members) g.SetTitleChoice(s.Key,null); SaveGraphics(g); };
         foreach (var s in members) {

@@ -397,6 +397,14 @@ fn together(s: &State, at: usize) -> Choices {
         .or(|| tr(if left_to_the_game { "menu.hint.default" } else { "menu.mixed" }))
 }
 
+pub(in crate::settings::menu) fn around(s: &State, at: u8) -> (usize, usize) {
+    let levels = &super::placement::table().together[usize::from(at)].levels;
+    let known = super::timing::members(at).all(|i| in_force(s, i).is_some());
+    let below = levels.iter().rposition(|level| known && level.values.iter().all(|&(i, k)| in_force(s, i) >= Some(k)));
+    let above = levels.iter().position(|level| level.values.iter().all(|&(i, k)| in_force(s, i) <= Some(k)));
+    (below.map_or(0, |level| level + 1), above.unwrap_or(levels.len()))
+}
+
 fn switch_name(key: &str, word: &str) -> String {
     let own = tr(&format!("menu.sw.{key}.{word}"));
     if !own.is_empty() {

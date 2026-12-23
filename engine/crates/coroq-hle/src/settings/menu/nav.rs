@@ -342,11 +342,12 @@ fn step(s: &mut State, item: Item, up: bool) {
 
 pub(super) fn beside(s: &State, item: Item, choices: &choices::Choices, up: bool) -> Option<usize> {
     let free = |&k: &usize| model::choice_reason(s, item, k).is_none();
-    match choices.now {
-        Some(k) if !up => (0..k).rev().find(free),
-        None if !up => None,
-        now => (now.map_or(0, |k| k + 1)..choices.names.len()).find(free),
-    }
+    let (below, above) = match (choices.now, item) {
+        (Some(k), _) => (k, k + 1),
+        (None, Item::Together(at)) => choices::around(s, at),
+        (None, _) => (0, 0),
+    };
+    if up { (above..choices.names.len()).find(free) } else { (0..below).rev().find(free) }
 }
 
 fn squeezed(s: &State, item: Item) -> bool {

@@ -322,7 +322,7 @@ internal sealed partial class Shell {
             case RowKind.Act: { var button = RowButton(now.Other,now.Act); button.IsEnabled = now.Free; return button; }
             case RowKind.Say: { var said = Words(now.Other,14,20,P("Muted"),400,true); said.TextAlignment = TextAlignment.Right; said.MaxWidth = 300; return said; }
             case RowKind.Own: return now.Own();
-            default: return Stepper(name,labels,at,pick,now.Levels,now.Free,blank || !now.Levels || LowestIsNothing(now),off,blank ? null : now.Lit);
+            default: return Stepper(name,labels,at,pick,now.Levels,now.Free,blank || !now.Levels || LowestIsNothing(now),off,blank ? null : now.Lit,blank ? new[]{now.Below,now.Above} : null);
         }
     }
     bool LowestIsNothing(SettingRow now) { return new[]{M("off"),M("menu.hint.default"),"0"}.Contains(now.Labels[0]); }

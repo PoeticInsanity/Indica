@@ -155,6 +155,19 @@ internal sealed partial class Shell {
                 shell.Move(Focused,FocusNavigationDirection.Right); Settle();
                 need(value() == shell.RowNow(id).Labels[0],id + ": right takes the first value (" + value() + ")");
             }
+            foreach (bool up in new[]{false,true}) foreach (bool pad in new[]{false,true}) {
+                const string id = "ray_tracing_quality";
+                shell.demoGraphics = GraphicsSettings.Defaults();
+                foreach (var set in new[]{"bvh_quality:high","reflection_quality:low","rt_directional_shadows:low","rt_local_shadows:low","rt_lod_light_shadows:off","rt_dynamic_shadows:on"})
+                    shell.demoGraphics.SetTitleChoice(set.Split(':')[0],set.Split(':')[1]);
+                need(shell.RowDrawn(id) != null && shell.RowNow(id).Value == shell.M("menu.mixed"),id + " is mixed"); Settle();
+                var step = (StepControl)shell.pane.Rows[id].Control;
+                need(Below<Button>(step).All(b => b.IsEnabled),id + ": something on each side of a mixed level");
+                FocusStop(shell.pane.Rows[id].View.Host); Settle();
+                if (pad) { shell.Move(Focused,up ? FocusNavigationDirection.Right : FocusNavigationDirection.Left); Settle(); } else PressKey(shell,up ? Key.Right : Key.Left);
+                string wanted = GameMenu.Choice(up ? "high" : "low","en"), got = shell.RowNow(id).Value;
+                need(got == wanted,id + ": " + (up ? "right raises" : "left lowers") + " a mixed level to " + wanted + " (" + got + ")");
+            }
         } finally { shell.Close(); }
     }
 

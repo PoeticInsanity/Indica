@@ -15,7 +15,7 @@ internal sealed class SettingRow {
     internal string Label, Name, Help, When, Flag, Lock, Warn, FixLabel, Mark, Other, FactsName, HiddenBy;
     internal RowKind Kind;
     internal string[] Labels = new string[0], Off, Beside;
-    internal int At = -1, Rest = -1;
+    internal int At = -1, Rest = -1, Below, Above;
     internal int[] Lit;
     internal bool Levels, Held, Waits, Set, Idle;
     internal Action<int> Pick;
@@ -79,7 +79,7 @@ internal sealed class SettingRow {
     internal string Face {
         get {
             return String.Join("\n",new[]{Kind.ToString(),Label,Flag,Mark,Other,String.Join("\t",Labels),Off == null ? "" : String.Join("\t",Off),Beside == null ? "" : String.Join("\t",Beside),
-                At.ToString(CultureInfo.InvariantCulture),Levels ? "l" : "",Lit == null ? "" : String.Join(",",Lit),Free ? "f" : "",Idle ? "i" : "",Waits ? When : "",Asks ? "!" : ""});
+                At.ToString(CultureInfo.InvariantCulture),Below + "-" + Above,Levels ? "l" : "",Lit == null ? "" : String.Join(",",Lit),Free ? "f" : "",Idle ? "i" : "",Waits ? When : "",Asks ? "!" : ""});
         }
     }
 }

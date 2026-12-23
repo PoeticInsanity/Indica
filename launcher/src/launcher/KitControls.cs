@@ -269,7 +269,7 @@ internal sealed partial class Shell {
         button.Click += delegate { Guard(act); };
         return button;
     }
-    FrameworkElement Stepper(string name,string[] labels,int selected,Action<int> changed,bool levels = true,bool enabled = true,bool zero = true,string[] off = null,int[] lit = null) {
+    FrameworkElement Stepper(string name,string[] labels,int selected,Action<int> changed,bool levels = true,bool enabled = true,bool zero = true,string[] off = null,int[] lit = null,int[] around = null) {
         var step = new StepControl { Labels = labels, At = Math.Max(0,Math.Min(labels.Length - 1,selected)), IsEnabled = enabled, FocusVisualStyle = S("RingSquare"), MinWidth = ControlColumn, MinHeight = 38 };
         var row = new Grid { Background = Brushes.Transparent };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(30) });
@@ -290,7 +290,7 @@ internal sealed partial class Shell {
         }
         Grid.SetColumn(middle,1); row.Children.Add(middle);
         Button less = null, more = null;
-        Func<int,int,int> next = (from,by) => { int to = from + by; while (to >= 0 && to < labels.Length && WhyNot(off,to) != null) to += by; return to >= 0 && to < labels.Length ? to : from; };
+        Func<int,int,int> next = (from,by) => { int to = around == null || from != 0 ? from + by : by < 0 ? around[0] : around[1] + 1; while (to >= 0 && to < labels.Length && WhyNot(off,to) != null) to += by; return to >= 0 && to < labels.Length ? to : from; };
         Action show = delegate {
             value.Text = labels[step.At];
             for (int i = 0; bars != null && i < bars.Length; i++) bars[i].Background = i < (lit != null ? lit[step.At] : zero ? step.At : step.At + 1) ? P("Accent") : P("EdgeStrong");
