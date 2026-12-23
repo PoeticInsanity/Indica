@@ -158,7 +158,7 @@ fn on_a_list(host: &Host, record: impl FnOnce(&ID3D12GraphicsCommandList)) -> Ra
             let allocator: ID3D12CommandAllocator = host.device.CreateCommandAllocator(kind)?;
             let list: ID3D12GraphicsCommandList = host.device.CreateCommandList(0, kind, &allocator, None)?;
             let fence: ID3D12Fence = host.device.CreateFence(0, D3D12_FENCE_FLAG_NONE)?;
-            record(&list);
+            crate::memory::heaps::later::parts(|| record(&list));
             list.Close()?;
             Ok((allocator, list, fence))
         })()

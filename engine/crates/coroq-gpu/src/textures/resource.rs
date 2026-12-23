@@ -646,21 +646,17 @@ fn twin_texture(
                 Type: D3D12_HEAP_TYPE_DEFAULT,
                 ..Default::default()
             };
-            let mut texture: Option<ID3D12Resource> = None;
-            let made = unsafe {
-                host.device.CreateCommittedResource(
-                    &heap,
-                    D3D12_HEAP_FLAG_NONE,
-                    (&raw const d).cast(),
-                    state,
-                    None,
-                    &mut texture,
-                )
+            let committed = |flags| {
+                let mut texture: Option<ID3D12Resource> = None;
+                unsafe { host.device.CreateCommittedResource(&heap, flags, (&raw const d).cast(), state, None, &mut texture) }
+                    .map(|()| texture)
             };
-            if let Err(e) = made {
+            let later = crate::memory::heaps::later::target(host, |flags| committed(flags).ok().flatten());
+            let made = later.map_or_else(|| committed(D3D12_HEAP_FLAG_NONE), |texture| Ok(Some(texture)));
+            if let Err(e) = &made {
                 tracing::warn!(error = %e, desc = ?d, "no colour twin for a depth texture");
             }
-            let Some(texture) = texture else {
+            let Ok(Some(texture)) = made else {
                 TWINS[1].fetch_add(1, Relaxed);
                 return None;
             };
@@ -2858,20 +2854,26 @@ fn host_texture(
         }
         let _zone = coroq_telemetry::zone!("host texture: CreateCommittedResource3");
         let started = crate::host::create_times::start();
-        let made = unsafe {
-            device.CreateCommittedResource3(
-                &heap,
-                D3D12_HEAP_FLAG_NONE,
-                &desc1,
-                D3D12_BARRIER_LAYOUT(state as i32),
-                clear_value.as_ref().map(|v| std::ptr::from_ref(v).cast()),
-                None::<&ID3D12ProtectedResourceSession>,
-                (!formats.is_empty()).then_some(formats.as_slice()),
-                &mut texture,
-            )
+        let committed = |flags| {
+            let mut texture: Option<ID3D12Resource> = None;
+            unsafe {
+                device.CreateCommittedResource3(
+                    &heap,
+                    flags,
+                    &desc1,
+                    D3D12_BARRIER_LAYOUT(state as i32),
+                    clear_value.as_ref().map(|v| std::ptr::from_ref(v).cast()),
+                    None::<&ID3D12ProtectedResourceSession>,
+                    (!formats.is_empty()).then_some(formats.as_slice()),
+                    &mut texture,
+                )
+            }
+            .map(|()| texture)
         };
+        let later = crate::memory::heaps::later::target(host, |flags| committed(flags).ok().flatten());
+        let made = later.map_or_else(|| committed(D3D12_HEAP_FLAG_NONE), |texture| Ok(Some(texture)));
         crate::host::create_times::end(crate::host::create_times::Kind::TextureCommitted, started);
-        made.map(|()| texture)
+        made
     };
     let mut made = make(&casts);
     if !casts.is_empty() && !matches!(made, Ok(Some(_))) {

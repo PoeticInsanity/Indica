@@ -192,7 +192,7 @@ fn on_own_list<T>(host: &Host, make: impl FnOnce(&ID3D12GraphicsCommandList) -> 
     };
     let own = own.map_err(|e| format!("there is no list to make it on ({e})"))?;
     let (_, list, fence) = &own;
-    let made = make(list);
+    let made = crate::memory::heaps::later::parts(|| make(list));
     unsafe { list.Close() }.map_err(|e| format!("its list was not recorded ({e})"))?;
     let ran = host.run_own(list, fence, 1);
     let began = Instant::now();

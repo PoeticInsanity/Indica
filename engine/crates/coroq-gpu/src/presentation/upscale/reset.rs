@@ -127,11 +127,14 @@ pub(crate) fn old_targets_go_first() -> bool {
 static RESET_FRAME: AtomicU64 = AtomicU64::new(0);
 static LETTING_GO: AtomicU64 = AtomicU64::new(0);
 const LETTING_GO_FRAMES: u64 = 2;
+static BEGUN: AtomicU64 = AtomicU64::new(0);
+const MADE_ANEW_FRAMES: u64 = 8;
 
 pub(super) fn begin(changed: bool, render_hook: bool) {
     let guarded = title_aa_guard();
     if arm(changed, guarded, render_hook) {
         let frame = crate::submission::frame::current().max(1);
+        BEGUN.store(frame, Ordering::Release);
         if held_frames() == 0 {
             LETTING_GO.store(frame, Ordering::Release);
             left::pool_goes_with_reset(frame);
@@ -152,6 +155,10 @@ pub(crate) fn letting_go(born: u64) -> bool {
 
 pub(super) fn under_way() -> bool {
     quick() && goes_with(LETTING_GO.load(Ordering::Acquire), 0, crate::submission::frame::current())
+}
+
+pub(crate) fn making_anew() -> bool {
+    within_hold(BEGUN.load(Ordering::Acquire), crate::submission::frame::current(), MADE_ANEW_FRAMES) && quick()
 }
 
 pub(crate) fn holding() -> bool {

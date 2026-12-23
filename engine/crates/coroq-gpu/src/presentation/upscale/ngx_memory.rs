@@ -119,13 +119,16 @@ extern "C" fn allocate<const FEATURE: usize>(
     unsafe { *out = std::ptr::null_mut() };
     let Some(host) = crate::host::host() else { return };
     let (Some(desc), Some(heap)) = (unsafe { desc.as_ref() }, unsafe { heap.as_ref() }) else { return };
-    let mut made: Option<ID3D12Resource> = None;
-    let result = unsafe {
-        host.device.CreateCommittedResource(heap, D3D12_HEAP_FLAG_NONE, desc, D3D12_RESOURCE_STATES(state), None, &mut made)
+    let on_card = on_card(heap);
+    let make = |flags| {
+        let (state, mut made) = (D3D12_RESOURCE_STATES(state), None::<ID3D12Resource>);
+        unsafe { host.device.CreateCommittedResource(heap, flags, desc, state, None, &mut made) }.map(|()| made)
     };
-    let resource = match (result, made) {
-        (Ok(()), Some(resource)) => resource,
-        (result, _) => {
+    let later = on_card.then(|| crate::memory::heaps::later::part(host, |flags| make(flags).ok().flatten())).flatten();
+    let result = later.map_or_else(|| make(D3D12_HEAP_FLAG_NONE), |made| Ok(Some(made)));
+    let resource = match result {
+        Ok(Some(resource)) => resource,
+        result => {
             if COUNTS[3].fetch_add(1, Relaxed) == 0 {
                 tracing::warn!(error = ?result.err(), desc = ?desc, "NGX resources: the host refused one (said once; counted)");
             }
@@ -136,7 +139,6 @@ extern "C" fn allocate<const FEATURE: usize>(
     let bytes = size_of_desc(&host.device, desc);
     COUNTS[1].fetch_add(bytes, Relaxed);
     note_live(&LIVE, bytes, true);
-    let on_card = on_card(heap);
     if on_card {
         features::add(owner(FEATURE), bytes);
     }
@@ -173,5 +175,52 @@ extern "C" fn release<const FEATURE: usize>(resource: *mut c_void) {
         crate::host::retire_apart(unknown);
     } else {
         crate::host::retire(unknown);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use windows::Win32::Graphics::Direct3D12::{
+        D3D12_RESOURCE_DIMENSION_TEXTURE2D, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COMMON,
+    };
+    use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_SAMPLE_DESC};
+
+    use super::*;
+    use crate::memory::alias_pool::tiles::tests::{Card, every_word};
+    use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
+
+    #[test]
+    fn what_a_part_asks_for_holds_what_the_card_writes_in_it() {
+        if !is_the_child() {
+            return in_a_process_of_its_own(module_path!(), "what_a_part_asks_for_holds_what_the_card_writes_in_it", true);
+        }
+        crate::host::install_warp();
+        let host = crate::host::host().expect("a device");
+        let card = Card::new(host);
+        let common = D3D12_RESOURCE_STATE_COMMON;
+        let mut heap = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() };
+        let mut desc = D3D12_RESOURCE_DESC {
+            Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
+            Width: 128,
+            Height: 72,
+            DepthOrArraySize: 1,
+            MipLevels: 1,
+            Format: DXGI_FORMAT_R8G8B8A8_UNORM,
+            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+            Flags: D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
+            ..Default::default()
+        };
+        for (word, ahead) in [(1, false), (2, true), (3, true), (4, false)] {
+            let mut out = std::ptr::null_mut();
+            let mut ask = || allocate::<FRAME_GENERATION>(&mut desc, common.0, &mut heap, &mut out);
+            if ahead { crate::memory::heaps::later::parts(ask) } else { ask() }
+            let made = unsafe { ID3D12Resource::from_raw_borrowed(&out) }.expect("what it asked for").clone();
+            assert_eq!(live()[0], 1);
+            card.filled_in(host, (&made, 0), common, word);
+            assert!(every_word(&card.read_in(host, (&made, 0), common), word));
+            drop(made);
+            release::<FRAME_GENERATION>(out);
+            assert_eq!(live(), [0; 2], "given back");
+        }
     }
 }

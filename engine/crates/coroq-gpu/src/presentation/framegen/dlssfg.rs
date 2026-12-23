@@ -1616,7 +1616,7 @@ fn made_on_own_list(made: Made) -> Option<Feature> {
         let allocator: ID3D12CommandAllocator = host.device.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT).ok()?;
         let list: ID3D12GraphicsCommandList = host.device.CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, &allocator, None).ok()?;
         let fence: ID3D12Fence = host.device.CreateFence(0, D3D12_FENCE_FLAG_NONE).ok()?;
-        let feature = make_feature(&list, made);
+        let feature = crate::memory::heaps::later::parts(|| make_feature(&list, made));
         if list.Close().is_err() || host.run_own(&list, &fence, 1).is_err() {
             tracing::warn!("frame generation: the list that makes the feature ahead did not run");
             return None;
