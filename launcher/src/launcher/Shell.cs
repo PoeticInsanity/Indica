@@ -128,6 +128,7 @@ internal sealed partial class Shell : Window {
             string kind = DropKind;
             if (kind == "setup") SetupTake(paths); else if (kind == "mods") AddMods(paths); else AddGames(paths);
         }); };
+        SecondPress.Watch(this);
         PreviewKeyDown += Keys;
         PreviewTextInput += (s,e) => {
             if (pageHeld == 0 && OpensSearch(false,Key.None,e.Text,Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase) && SearchablePage) { OpenSettingsSearch(false); e.Handled = true; }

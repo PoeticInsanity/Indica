@@ -57,6 +57,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   A save that cannot be read is said in the log.
 - **Launcher:** Exporting all the photos of the phone said "Photos exported" even when some could not be read and were
   left out. It now says how many.
+- **Launcher:** A double click on Play started the game, then opened its log over it. The second press of a double click
+  is now lost when something else has come under the mouse: another page, a question, a button that changed. Enter kept
+  down no longer answers the question it has just opened. The same goes for Coroq Setup.
 - **Game (saves):** Five rare cases of a save of the first layout that another program holds, or that the disk has no
   room for: a new save could fail as that program let go, a save deleted in the game could come back, what was left of
   the old folder stayed on the disk, each held folder made the list of saves wait 1.5 s more, and the log did not say why

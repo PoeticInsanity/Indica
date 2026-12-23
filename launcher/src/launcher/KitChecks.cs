@@ -15,8 +15,11 @@ namespace Coroq {
 internal sealed partial class Shell {
     static void Settle() { Dispatcher.CurrentDispatcher.Invoke(new Action(delegate {}),DispatcherPriority.ContextIdle); }
     static void PressKey(Shell shell,Key key) {
-        InputManager.Current.ProcessInput(new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(shell),Environment.TickCount,key) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
-        Settle();
+        foreach (var route in new[]{ Keyboard.PreviewKeyDownEvent, Keyboard.PreviewKeyUpEvent }) {
+            var source = PresentationSource.FromVisual(shell);
+            if (source != null) InputManager.Current.ProcessInput(new KeyEventArgs(Keyboard.PrimaryDevice,source,Environment.TickCount,key) { RoutedEvent = route });
+            Settle();
+        }
     }
     static Shell KitWindow(string home,string language) {
         var shell = new Shell(home,new Preferences { onboarded = true, language = language },true) {

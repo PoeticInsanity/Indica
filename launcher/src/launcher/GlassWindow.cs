@@ -371,6 +371,7 @@ public class GlassWindow : Window {
         Snap = new MaximizeHit(this,delegate { WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized; });
         var root = new FrameworkElementFactory(typeof(GlassFrame));
         Template = new ControlTemplate(typeof(Window)) { VisualTree = root };
+        SecondPress.Watch(this);
         SourceInitialized += delegate { Frame(); WindowFrame.Hook(this); Snap.Attach(); };
         StateChanged += delegate { Fit(); };
     }

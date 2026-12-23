@@ -68,7 +68,7 @@ def build(out, version, payload=None, payload_json=None):
                                            launcher / "Theme.cs", launcher / "Icons.cs", launcher / "IconPaths.cs",
                                            launcher / "CopyMetrics.cs", launcher / "Authenticode.cs", launcher / "ProfileFile.cs",
                                            launcher / "SharedUpdateFile.cs", launcher / "InterfaceLanguages.cs",
-                                           launcher / "ProductNames.cs", launcher / "GlassWindow.cs", launcher / "Glass.cs",
+                                           launcher / "ProductNames.cs", launcher / "GlassWindow.cs", launcher / "SecondPress.cs", launcher / "Glass.cs",
                                            launcher / "ScrollFade.cs", launcher / "KitPassing.cs", launcher / "LoaderMark.cs", launcher / "WindowsEntry.cs"]
     assemblies = ["System.Core", "System.Xml", "System.Web.Extensions", "System.Windows.Forms",
                   "WPF/PresentationCore", "WPF/PresentationFramework", "WPF/WindowsBase", "System.Xaml"]
