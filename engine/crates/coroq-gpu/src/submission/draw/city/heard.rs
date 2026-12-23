@@ -1,7 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::c_void;
 use std::sync::{Mutex, OnceLock};
 
@@ -141,6 +141,7 @@ struct Follow {
     sides: [Side; 2],
     both: BTreeMap<(&'static str, u32), Vec<(Arg, Seen)>>,
     program: Option<&'static Program>,
+    written: HashSet<usize>,
 }
 
 impl Follow {
@@ -197,7 +198,7 @@ impl Follow {
         [Some(self.in_effect(compute)), lists].into_iter().flatten().collect()
     }
 
-    fn in_effect(&self, compute: bool) -> Call {
+    fn in_effect(&mut self, compute: bool) -> Call {
         let (slot, view) = VIEWS.get().expect("the title's views");
         let side = &self.sides[usize::from(compute)];
         let mut all: Vec<(Arg, Seen)> = Vec::new();
@@ -226,7 +227,13 @@ impl Follow {
             all.extend([(Of("table", at), Seen::Nothing), (Table(table), seen)]);
         }
         for (&at, (name, address, seen)) in &side.views {
-            all.extend([(Of(name, at), Seen::Nothing), (address.clone(), seen.clone())]);
+            let own = match *address {
+                Memory(address) if self.program.is_none() && *name == "compute_write" => held_at(address),
+                _ => None,
+            };
+            let told = own.map_or_else(|| (address.clone(), seen.clone()), |(buffer, at)| (Into(buffer, at), Seen::Nothing));
+            self.written.extend(own.map(|(buffer, _)| buffer));
+            all.extend([(Of(name, at), Seen::Nothing), told]);
         }
         let (args, seen) = all.into_iter().unzip();
         Call { name: IN_EFFECT, args, seen }
@@ -249,6 +256,17 @@ impl Follow {
         };
         let (args, seen) = program.lists.iter().map(read).unzip();
         Some(Call { name: LISTS, args, seen })
+    }
+
+    fn by_place(&self, mut work: Call) -> Call {
+        for (arg, seen) in work.args.iter_mut().zip(&mut work.seen) {
+            if let From(buffer, at, _) = *arg
+                && self.written.contains(&buffer)
+            {
+                (*arg, *seen) = (Into(buffer, at), Seen::Nothing);
+            }
+        }
+        work
     }
 }
 
@@ -456,7 +474,7 @@ pub(super) fn ran(queue: *mut c_void, lists: &[*mut c_void]) {
             call.seen = call.args.iter().map(Seen::of).collect();
             let Some(work) = follow.takes(call) else { continue };
             ran.extend(follow.before(&work));
-            ran.push(work);
+            ran.push(follow.by_place(work));
         }
     }
 }
