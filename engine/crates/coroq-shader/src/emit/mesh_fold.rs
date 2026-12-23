@@ -89,7 +89,8 @@ fn waves() -> u32 {
 }
 
 pub fn active() -> bool {
-    on() && !held() && super::emulated::asked().mesh.is_none() && (1..=LANES).contains(&waves())
+    let passes = super::shader_opt() & opt::MODULE != 0;
+    on() && passes && !held() && super::emulated::asked().mesh.is_none() && (1..=LANES).contains(&waves())
 }
 
 fn takes(threads: u32, topology: u8) -> bool {
