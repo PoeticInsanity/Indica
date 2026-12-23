@@ -26,6 +26,7 @@ mod record_scratch;
 pub(crate) mod recorded;
 mod replaced_top;
 mod safe_inputs;
+mod size_answers;
 mod slab_backing;
 mod slab_size;
 mod top_visibility;
@@ -973,13 +974,13 @@ unsafe impl Send for StructureRecord {}
 
 static RECORDS: Mutex<Option<BTreeMap<u64, StructureRecord>>> = Mutex::new(None);
 
-static SIZE_ANSWERS: Mutex<BTreeMap<u64, (Arc<SizeReadback>, usize)>> = Mutex::new(BTreeMap::new());
+static SIZE_ANSWERS: Mutex<size_answers::SizeAnswers<(Arc<SizeReadback>, usize)>> = Mutex::new(size_answers::SizeAnswers::new());
 
 pub(crate) fn size_copied(l: &HostList, to: usize, from: usize, len: u64) -> bool {
     if len != 8 {
         return false;
     }
-    let Some((post, at)) = SIZE_ANSWERS.lock().unwrap_or_else(|e| e.into_inner()).get(&(from as u64)).cloned() else {
+    let Some((post, at)) = SIZE_ANSWERS.lock().unwrap_or_else(|e| e.into_inner()).at(from as u64) else {
         return false;
     };
     l.defer_write(to as *mut u8, crate::submission::queue::Written::Mapped(at), 8);
@@ -4240,7 +4241,9 @@ fn answer_size_requests(
             if crate::memory::regions::owned(dest as usize, 8) {
                 let from = post.mapped.data as usize + 8 * *slot as usize;
                 l.defer_write(dest as *mut u8, crate::submission::queue::Written::Mapped(from), 8);
-                SIZE_ANSWERS.lock().unwrap_or_else(|e| e.into_inner()).insert(dest, (post.mapped.clone(), from));
+                let frame = crate::submission::frame::current();
+                let answer = (post.mapped.clone(), from);
+                SIZE_ANSWERS.lock().unwrap_or_else(|e| e.into_inner()).put(dest, answer, frame, size_answers::let_go());
                 continue;
             }
             let Some(copy) = crate::memory::shadow::find(dest, 8).filter(|c| c.left(dest) >= 8 && !c.owned() && !c.uploaded())

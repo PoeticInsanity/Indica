@@ -738,6 +738,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Memory:** When the PC runs out of memory to promise, Coroq gives back what it may do without, but Windows' heap kept
   nearly all the pages it no longer used. It now lets them go: 72 of 116 MB in a trial, none before
   (`COROQ_HEAP_FREE_PAGES=0`: as before).
+- **Memory and streaming:** The engine kept a small buffer for each place where the game ever asked for the size of a
+  ray tracing structure, for the whole session. Past 256 of them, those asked more than 600 images ago are let go
+  (`COROQ_RT_SIZES_LET_GO=0`: all are kept).
 - **Upscaling and frame generation:** When the engine presents what DLSS or FSR generates, nothing is generated any more
   between two images far apart: more than a tenth of a second or three times the usual interval, or a cut of the camera
   the game does not tell. The pictures made between such images could mix the two. The game's own image is shown at once
