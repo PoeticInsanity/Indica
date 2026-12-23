@@ -207,8 +207,7 @@ fn close(section: usize) {
 }
 
 fn ask(mb: u64, aside_mb: u64) -> Result<(), i32> {
-    hold(aside_mb);
-    let aside_mb = held_mb();
+    let aside_mb = hold(aside_mb);
     if aside_mb == 0 {
         return section(mb).map(close);
     }
@@ -241,10 +240,12 @@ pub(super) fn held_mb() -> u64 {
     HELD_MB.load(Relaxed)
 }
 
-fn hold(mb: u64) {
+fn hold(mb: u64) -> u64 {
     let mut held = held();
+    let before = held.len();
     held.extend((0..mb / PART_MB).map_while(|_| section(PART_MB).ok()));
     HELD_MB.store(held.len() as u64 * PART_MB, Relaxed);
+    (held.len() - before) as u64 * PART_MB
 }
 
 fn give(mb: u64) {
@@ -841,11 +842,24 @@ mod tests {
         m.ullAvailPageFile >> 20
     }
 
+    fn at_rest_mb() -> u64 {
+        let_go();
+        let (began, mut limit_mb, mut since) = (Instant::now(), pc_limit_mb(), Instant::now());
+        while since.elapsed() < Duration::from_secs(2) && began.elapsed() < Duration::from_secs(60) {
+            std::thread::sleep(LOOK_WHILE_HELD);
+            let now_mb = pc_limit_mb();
+            if now_mb != limit_mb {
+                (limit_mb, since) = (now_mb, Instant::now());
+            }
+        }
+        limit_mb
+    }
+
     #[test]
     #[ignore = "asks this machine's Windows for all the commit it has left, for a moment"]
     fn windows_makes_it_larger_and_this_process_shows_no_peak() {
         let [_, peak] = super::super::private_and_peak();
-        let at_rest_mb = pc_limit_mb();
+        let at_rest_mb = at_rest_mb();
         assert_eq!(ask(64, 0), Ok(()));
         assert_eq!(pc_limit_mb(), at_rest_mb, "64 MB fitted already");
         let growth_mb = crate::pipeline::page_file_growth_mb();
@@ -856,7 +870,7 @@ mod tests {
         let margin_mb = now().margin_mb;
         let (mb, aside_mb) = (margin_mb + STEP_MB, aside_mb_for(true, margin_mb));
         let (began, done) = (Instant::now(), AtomicBool::new(false));
-        let (given, least_mb) = std::thread::scope(|threads| {
+        let (given, then_mb, least_mb) = std::thread::scope(|threads| {
             let watching = threads.spawn(|| {
                 let mut least_mb = u64::MAX;
                 while !done.load(Relaxed) {
@@ -864,17 +878,16 @@ mod tests {
                 }
                 least_mb
             });
-            let given = ask(mb, aside_mb);
+            let (given, then_mb) = (ask(mb, aside_mb), pc_limit_mb());
             done.store(true, Relaxed);
-            (given, watching.join().unwrap())
+            (given, then_mb, watching.join().unwrap())
         });
         println!(
-            "{mb} MB asked, {aside_mb} set aside: {given:?}, {at_rest_mb} MB, then {} MB, in {:?}; {least_mb} MB at \
-             the least for the others",
-            pc_limit_mb(),
+            "{mb} MB asked, {aside_mb} set aside: {given:?}, {at_rest_mb} MB, then {then_mb} MB, in {:?}; {least_mb} \
+             MB at the least for the others",
             began.elapsed()
         );
-        assert!(pc_limit_mb() >= at_rest_mb + STEP_MB / 2);
+        assert!(then_mb >= at_rest_mb + STEP_MB / 2);
         assert!(least_mb >= aside_mb / 2, "the others were left {least_mb} MB while Windows was asked");
         let committed_mb = now().committed_mb;
         hold(2 * PART_MB);
@@ -894,6 +907,7 @@ mod tests {
             MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, PAGE_READWRITE, VirtualAlloc, VirtualFree,
         };
         const HALF_GB: usize = 512 << 20;
+        at_rest_mb();
         let (before, began, mut pace) = (now(), Instant::now(), Pace::default());
         let start_mb = start_mb_for(None, before.total_mb) / PART_MB * PART_MB;
         open(&mut pace);
