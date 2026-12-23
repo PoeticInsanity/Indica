@@ -2669,6 +2669,7 @@ mod tests {
         To(u8),
         Unless(u8),
         If(u8),
+        WhileLanes(u8),
     }
 
     fn assembled(asm: &[Asm]) -> Vec<u32> {
@@ -2694,6 +2695,7 @@ mod tests {
                 Asm::To(l) => (0xBF82_0000, l),
                 Asm::Unless(l) => (0xBF84_0000, l),
                 Asm::If(l) => (0xBF85_0000, l),
+                Asm::WhileLanes(l) => (0xBF89_0000, l),
             };
             words.push(op | (place(to) as i32 - words.len() as i32 - 1) as u32 & 0xFFFF);
         }
@@ -2833,6 +2835,57 @@ mod tests {
                 assert_eq!(on.end, super::bitcode::interp::End::Ret, "{what}");
                 let [_, outer] = on.rounds.expect(&what);
                 assert!((2..=5).contains(&outer) && off.rounds.is_none_or(|was| Some(was) == on.rounds), "{what}");
+            }
+        }
+    }
+
+    fn upper_half_stopped(middle: bool, nests: bool) -> super::bitcode::Module {
+        use Asm::{At, If, W, WhileLanes};
+        const READ_THE_FIRST_LANE: [Asm; 2] = [W(0x7E10_0501), W(0x4A08_0808)];
+        const ENDLESS_FOR_THE_UPPER_HALF: [Asm; 2] = [W(0x2C06_0085), W(0x3406_0694)];
+        const LANES_ROUND: [Asm; 4] = [W(0x4A04_0481), W(0x4A02_0281), W(0x7D82_0702), W(0x87FE_6A7E)];
+        let mut asm = vec![W(0x8704_8300), W(0x8004_8204), W(0xBE82_0380), W(0x7E02_0280), W(0x7E08_0280)];
+        asm.extend(ENDLESS_FOR_THE_UPPER_HALF);
+        asm.push(At(0));
+        asm.extend(READ_THE_FIRST_LANE);
+        asm.extend([W(0xBE87_0380), At(2), W(0x7E04_0280), W(0xBE8A_047E), At(1)]);
+        asm.extend(LANES_ROUND);
+        asm.extend([WhileLanes(1), W(0xBEFE_040A)]);
+        if middle {
+            asm.extend([W(0x8007_8107), W(0xBF0A_0407), If(2)]);
+        }
+        asm.extend([W(0x8002_8102), W(0xBF0A_0402), If(0), W(0x3400_0082), W(0x7E04_0202)]);
+        asm.extend([W(0xD834_0000), W(0x100), W(0xD834_0100), W(0x200), W(0xD834_0200), W(0x400)]);
+        let io = StageIo::Cs(ComputeIo { rsrc2: 1 << 7 | 2 << 15, threads: [64, 1, 1] });
+        let lanes = super::lower::TEST_HOST_WAVE.replace(Some(32));
+        let was = super::lower::TEST_LOOP_LIMIT_NESTS.replace(Some(nests));
+        let strip = super::bitcode::opt::TEST_WRITE_ONLY_LDS_STRIP.replace(Some(false));
+        let (host, kept) = exact_check::capture(|| bare(HwStage::Cs, io, true, &assembled(&asm)));
+        super::bitcode::opt::TEST_WRITE_ONLY_LDS_STRIP.set(strip);
+        super::lower::TEST_LOOP_LIMIT_NESTS.set(was);
+        super::lower::TEST_HOST_WAVE.set(lanes);
+        exact_check::module_of(kept, &host.dxil).unwrap()
+    }
+
+    #[test]
+    fn the_halves_of_a_wave_still_meet_after_a_limit_stops_one() {
+        use super::bitcode::interp::{End, Event, run};
+        let cap = u64::from(LOOP_LIMIT.min(1 << 12));
+        for middle in [false, true] {
+            let [off, on] = [false, true].map(|nests| upper_half_stopped(middle, nests));
+            for (m, nests) in [(&off, false), (&on, true)] {
+                let met = m.meetings(64);
+                assert!(met.syncs != 0 && met.apart.is_empty(), "middle {middle}, nests {nests}: {met:?}");
+            }
+            for seed in 0..8 {
+                let trace = run(&on, seed);
+                let waits = trace.events.iter().filter(|e| matches!(e, Event::Call { name, .. } if name == "dx.op.barrier")).count();
+                let written: Vec<u64> =
+                    trace.events.iter().filter_map(|e| if let Event::Shared { value, .. } = e { Some(*value) } else { None }).collect();
+                let what = format!("middle {middle}, seed {seed}: {}, {waits} waits, {written:?}", trace.end);
+                assert_eq!(trace.end, End::Ret, "{what}");
+                let &[.., rounds, turns, _] = &written[..] else { panic!("{what}") };
+                assert!((2..=5).contains(&turns) && waits as u64 >= turns && rounds <= turns * (cap + 1), "{what}");
             }
         }
     }

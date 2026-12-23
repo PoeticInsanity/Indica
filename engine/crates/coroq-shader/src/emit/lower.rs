@@ -17589,6 +17589,8 @@ impl<'a> Lower<'a> {
             return;
         }
         let p = self.x.p;
+        let paired = LANE_PAIRS.get() && pairs_wait(self.s.threads);
+        let waits = |inst: &Inst| inst.name() == "s_barrier" || paired && group_memory(inst);
         let mut headers: Vec<usize> = self.counters.keys().copied().collect();
         headers.sort_unstable();
         for h in headers {
@@ -17605,11 +17607,23 @@ impl<'a> Lower<'a> {
                     work.extend(p.blocks[b].preds.iter().copied());
                 }
             }
-            if p.blocks.iter().zip(&inside).any(|(blk, &inside)| inside && blk.insts.iter().any(|i| i.name() == "s_barrier")) {
+            if p.blocks.iter().zip(&inside).any(|(blk, &inside)| inside && blk.insts.iter().any(waits)) {
                 continue;
             }
-            self.s.m.mark_limited_loop(self.block[h].expect("reachable"));
             self.limited.push((h, inside));
+        }
+    }
+
+    fn spend_limited_loops(&mut self) {
+        for (h, inside) in std::mem::take(&mut self.limited) {
+            if self.meets.iter().any(|&b| inside[b]) {
+                continue;
+            }
+            let header = self.block[h].expect("reachable");
+            self.s.m.mark_limited_loop(header);
+            if let Some(left) = self.spent.get(&h) {
+                self.s.m.redefine(self.counters[&h].0, header, left);
+            }
         }
     }
 
@@ -17885,9 +17899,7 @@ impl<'a> Lower<'a> {
             }
         }
         debug_assert!(self.counted_ahead.is_empty(), "a latch counted ahead never went back");
-        for (h, left) in std::mem::take(&mut self.spent) {
-            self.s.m.redefine(self.counters[&h].0, self.block[h].expect("reachable"), &left);
-        }
+        self.spend_limited_loops();
         for (phi, incoming) in std::mem::take(&mut self.counters).into_values() {
             self.s.m.set_phi(phi, incoming);
         }

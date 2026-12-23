@@ -498,6 +498,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   shadow out, by squares of 16 pixels, at the top of a shape. With made-up depths on a GeForce RTX 5080, 7% of the tiles
   that hold such pixels were wrong, and none is now. One program of the shallow water had the same fault
   (`COROQ_EVEN_WAITS=0`).
+- **Shaders:** When a loop of a shader reaches the engine's limit of 4,096 rounds inside another loop, the shader now
+  leaves both. Before, it went on with the outer loop and could reach the limit again at each of its turns: up to 4,096
+  times 4,096 rounds, long enough for Windows to reset the card. An outer loop in which the threads of a group wait for
+  one another is not left: the others would wait there for good. No shader of the game is known to reach the limit so.
+  About 2,550 of the 19,066 shaders change and are prepared again once (`COROQ_LOOP_LIMIT_NESTS=0`: as before).
 - **Picture:** Eleven compute programs wait for what they have written to arrive before they go on, and that wait was
   left out. One of them adds up how much detail the water needs, in five steps that each read what the step before has
   written, and six count the batches of the scenery far away. A card that reads too early there would count wrong. No
@@ -507,10 +512,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   ahead, the second reads a count already replaced by a smaller one, and puts its marks on objects instead of after
   them: up to 16 objects of a level are missing for one picture. No wrong picture was ever seen. The two halves now wait
   for each other (`COROQ_HALVES_MEET=0`).
-- **Shaders:** When a loop of a shader reaches the engine's limit of 4,096 rounds inside another loop, the shader now
-  leaves both. Before, it went on with the outer loop and could reach the limit again at each of its turns: up to 4,096
-  times 4,096 rounds, long enough for Windows to reset the card. No shader of the game is known to do so. About 2,560 of
-  the 19,066 shaders change and are prepared again once (`COROQ_LOOP_LIMIT_NESTS=0`: as before).
 
 ## [1.4.2] - 2026-12-23
 
