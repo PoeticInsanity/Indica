@@ -103,7 +103,7 @@ internal sealed partial class Shell {
         if (overlay == null) { plan.Discard(); return; }
         if (plan.NewerHere == 0) { Ask(title,body,all,go,false,plan.Discard); return; }
         string newer = plan.NewerHere == 1 ? T("foreignNewerOne") : T("foreignNewerMany",plan.NewerHere);
-        if (plan.Foremost != null && plan.ForemostHere != null) newer += "\n" + T("foreignSides",SideOf(plan.ForemostHere),from,SideOf(plan.Foremost));
+        if (plan.Foremost != null && plan.AtStake != null) newer += "\n" + T("foreignSides",SideOf(plan.AtStake),from,SideOf(plan.Foremost));
         var sheet = OpenSheet(title,newer + "\n\n" + body);
         sheet.Closed = plan.Discard;
         Func<string,Action,bool,Button> does = (label,act,first) => Btn(label,delegate { sheet.Closed = null; sheet.Close(); act(); },first ? "Primary" : "Button");
@@ -115,7 +115,7 @@ internal sealed partial class Shell {
     }
     SaveImport DemoPlan() {
         Func<string,double,double,SaveSlot> slot = (name,days,progress) => new SaveSlot { Name = name, Display = name, Time = Demo.Clock.AddDays(-days), Progress = progress };
-        var plan = new SaveImport { NewerHere = 1, Foremost = slot("SLOT0000",3,0.412), ForemostHere = slot("SLOT0000",0,0.005) };
+        var plan = new SaveImport { NewerHere = 1, Foremost = slot("SLOT0000",3,0.412), AtStake = slot("SLOT0000",0,0.005) };
         foreach (string name in new[]{ "SLOT0000","SLOT0001" }) plan.Slots.Add(new KeyValuePair<SaveSlot,string>(slot(name,3,0.412),name));
         return plan;
     }

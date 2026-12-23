@@ -29,7 +29,7 @@ internal sealed class SaveImport {
     internal readonly List<string> Replaced = new List<string>();
     internal readonly List<KeyValuePair<string,Problem>> Unread = new List<KeyValuePair<string,Problem>>();
     internal int Same, NewerHere, Fresh;
-    internal SaveSlot Foremost, ForemostHere;
+    internal SaveSlot Foremost, ForemostHere, AtStake;
     internal bool Further { get { return Foremost != null && (Foremost.Progress ?? 0) > (ForemostHere == null ? 0 : ForemostHere.Progress ?? 0) + 0.0005; } }
     internal string Stage;
     internal int Count { get { return Slots.Count + Storage.Count; } }

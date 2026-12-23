@@ -207,7 +207,9 @@ internal static class ForeignSaves {
         } finally { if (plan != null) plan.Discard(); }
     }
     internal static SaveImport Weigh(SaveImport plan,string active) {
-        Compare(plan,out plan.NewerHere,out plan.Fresh);
+        var newer = new List<SaveSlot>();
+        Compare(plan,newer,out plan.Fresh);
+        plan.NewerHere = newer.Count; plan.AtStake = Foremost(newer);
         plan.Foremost = Foremost(plan.Slots.Select(s => s.Key));
         plan.ForemostHere = Foremost(SaveFiles.List(active).Where(s => !s.Damaged));
         return plan;
@@ -233,15 +235,15 @@ internal static class ForeignSaves {
         }
         return kept;
     }
-    internal static void Compare(SaveImport plan,out int newer,out int fresh) {
-        newer = 0; fresh = 0;
+    static void Compare(SaveImport plan,List<SaveSlot> newer,out int fresh) {
+        fresh = 0;
         foreach (var pair in plan.Slots) {
             if (!Directory.Exists(pair.Value)) { fresh++; continue; }
             try {
                 var here = SaveFiles.Scan(pair.Value,false,false).FirstOrDefault();
                 if (here == null || here.Damaged) { fresh++; continue; }
                 DateTime mine = here.Saved ?? here.Time, theirs = pair.Key.Saved ?? pair.Key.Time;
-                if (mine > theirs.AddMinutes(1)) newer++;
+                if (mine > theirs.AddMinutes(1)) newer.Add(here);
                 else if (theirs > mine.AddMinutes(1)) fresh++;
             } catch (Exception e) { if (!(e is Problem || e is IOException || e is UnauthorizedAccessException)) throw; fresh++; }
         }

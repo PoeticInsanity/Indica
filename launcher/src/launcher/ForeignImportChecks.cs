@@ -25,6 +25,7 @@ internal sealed partial class Shell {
                 SaveChecks.Story(Path.Combine(other,Slots),"SARC0000","Theirs",12,1,past,there);
                 if (scene == "keep" || scene == "all") SaveChecks.Story(Path.Combine(other,Slots),"SARC0015","Their other",3,2,past,there - 0.001);
                 SaveChecks.Story(Path.Combine(here,Slots),"SARC0000","Mine",2,7,today,0.005);
+                if (scene == "keep" || scene == "all") SaveChecks.Story(Path.Combine(here,Slots),"SARC0015","Mine before",1,5,past.AddHours(-3),0.4);
                 var shell = new Shell(home,new Preferences { onboarded = true, language = code, data = here, cache = Path.Combine(place,"cache"), lastVersion = Product.Version, whatsNewSeen = Product.Version },false);
                 try {
                     var source = ForeignSaves.Read(other,here);
@@ -42,7 +43,7 @@ internal sealed partial class Shell {
                     string keep = shell.T("foreignKeepNewer"), every = shell.T(scene == "picked" ? "saveReplace" : "foreignTakeAll");
                     PumpUntil(() => button(every) != null,8000,said + ": no question");
                     string asked = String.Join(" | ",LogicalTexts(shell.overlay));
-                    need(asked.Contains(shell.T("foreignNewerOne")) && asked.Contains((41.0).ToString("0.0",shell.locale.Culture)) && asked.Contains((0.5).ToString("0.0",shell.locale.Culture)) && !asked.Contains("{"),said + ": " + asked);
+                    need(asked.Contains(shell.T("foreignNewerOne")) && asked.Contains((41.0).ToString("0.0",shell.locale.Culture)) && asked.Contains((0.5).ToString("0.0",shell.locale.Culture)) && !asked.Contains("{"),said + ": the newer save here and the one that goes further elsewhere: " + asked);
                     need(scene != "picked" || asked.Contains(shell.T("saveReplaceOne","Mine")),said + ": the question names the save here: " + asked);
                     need((button(keep) == null) == (scene == "only" || scene == "picked"),said + ": the choice to keep the newer save");
                     button(scene == "keep" ? keep : every).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
