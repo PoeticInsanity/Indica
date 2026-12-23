@@ -338,9 +338,13 @@ fn job_limit() -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
 
     #[test]
     fn the_commit_told_is_mimallocs_own_and_not_the_process_s() {
+        if !is_the_child() {
+            return in_a_process_of_its_own(module_path!(), "the_commit_told_is_mimallocs_own_and_not_the_process_s", false);
+        }
         const BLOCK: usize = 96 << 20;
         const SLACK: u64 = 48 << 20;
         let (before, _) = arenas_commit().expect("the library's figures, in the layout this file expects");
