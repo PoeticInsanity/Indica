@@ -93,6 +93,11 @@ fn scenes() -> Vec<Scene> {
         scene("rtx50 custom", Tier::Rtx50, json!({ "dlss_mode": "custom", "render_scale": 60 })),
         scene("rtx50 generation", Tier::Rtx50, json!({ "frame_generation": "2x", "frame_generation_multiplier": 2 })),
         scene("rtx50 xess generation", Tier::Rtx50, json!({ "frame_generation": "2x", "frame_generation_multiplier": 2, "frame_generator": "xess" })),
+        scene(
+            "rtx50 xess with frame warp",
+            Tier::Rtx50,
+            json!({ "frame_generation": "2x", "frame_generation_multiplier": 2, "frame_generator": "xess", "frame_warp": true }),
+        ),
         scene("rtx50 upscaler off", Tier::Rtx50, json!({ "upscaler": "off" })),
         scene("rtx50 fsr", Tier::Rtx50, json!({ "upscaler": "fsr" })),
         scene("rtx50 xess", Tier::Rtx50, json!({ "upscaler": "xess" })),
@@ -108,6 +113,11 @@ fn scenes() -> Vec<Scene> {
         scene("rtx40", Tier::Rtx40, json!({})),
         scene("rtx40 dlss 5", Tier::Rtx40, json!({ "dlss_nr": "on" })),
         scene("rtx30", Tier::Rtx30, json!({})),
+        scene(
+            "rtx30 frame warp",
+            Tier::Rtx30,
+            json!({ "frame_generation": "2x", "frame_generation_multiplier": 2, "frame_warp": true }),
+        ),
         scene("rtx20", Tier::Rtx20, json!({})),
         scene("gtx", Tier::OtherNvidia, json!({ "upscaler": "fsr" })),
         scene("amd", Tier::Amd, json!({ "upscaler": "fsr" })),
