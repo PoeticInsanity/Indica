@@ -5,6 +5,7 @@ mod card;
 mod heard;
 mod load;
 mod noted;
+mod particles;
 mod record;
 mod said;
 mod stacks;
