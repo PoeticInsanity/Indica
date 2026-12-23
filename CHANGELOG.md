@@ -773,6 +773,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   Coroq turns these three shortcuts off while the game's window is in front, and back on when you leave it, even after
   a crash. Your saved Windows settings never change, and a feature you already use stays on
   (`COROQ_STICKY_KEYS_GUARD=0`: as before).
+- **Game (controls):** On a PC set up to type Chinese, Japanese or Korean, Windows' input method (IME) no longer opens
+  over the game when you press a key to play. It still works in the box where the game asks for text
+  (`COROQ_IME_OFF=0`: as before).
 - **Engine and performance:** At the end of a loading, while Coroq's loading screen waits for the world to be ready to
   show, its animation no longer jerks. It looks at one image in eight of the game behind it, and the engine then stood
   still until the card had finished everything: that image took 42 to 56 milliseconds instead of 24, for up to 12

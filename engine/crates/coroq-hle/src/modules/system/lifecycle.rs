@@ -18,6 +18,7 @@ use windows_sys::core::{PCSTR, PCWSTR, s, w};
 use crate::{HleModule, hle_export};
 
 pub(crate) mod awake;
+mod input_method;
 pub mod shutdown;
 
 pub use shutdown::{Quit, exit_clean, quit, restart};
@@ -182,6 +183,7 @@ impl GuestWindow {
             return;
         }
         subclass_window(hwnd);
+        input_method::keep_out(hwnd);
         match self {
             Self::Placed { show } => window::dress(hwnd, show),
             Self::TopLevel { main_candidate } => {
