@@ -22,6 +22,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   scale, in a window and maximized.
 - **Launcher:** The About page opens with a banner, then gives the version, the licenses and the community one row
   each. The list of components opens in its row, and each license text has its button.
+- **Launcher:** What's new opens with the state of the update. Below it, what this version brings stands beside its
+  known issues and the other versions, and all the notes of a version open in place.
 
 ### Fixed
 

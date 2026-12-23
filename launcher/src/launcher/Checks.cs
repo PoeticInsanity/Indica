@@ -5039,6 +5039,9 @@ internal static class Checks {
             case "changelogTolerant":
                 ChangelogChecks.Run();
                 break;
+            case "newsPage":
+                Shell.NewsPageChecks(root);
+                break;
             case "whatsNewPackaged":
                 Shell.WhatsNewPackagedChecks(root);
                 break;
