@@ -63,7 +63,7 @@ fn bound() -> Option<u64> {
     })
 }
 
-fn layer_generates() -> bool {
+pub(super) fn layer_generates() -> bool {
     use crate::presentation::framegen::{dlssfg, streamline, xefg};
     dlssfg::generated_each() > 0 && !streamline::live() && !xefg::live()
 }

@@ -156,26 +156,50 @@ pub fn set_level(level: Mode) {
     reflex::set(if own_stands_in() { Mode::Off } else { level });
 }
 
-pub(super) fn asked() -> bool {
+fn asked() -> bool {
     LEVEL.load(Relaxed) != Mode::Off as u8
 }
 
-fn own_wait_by(value: Option<&str>, vendor: u32) -> bool {
-    vendor_profile::state(Lever::TickPace, value, vendor) == Some(true)
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum OwnWait {
+    Never,
+    Generating,
+    Always,
 }
 
-fn own_wait_on(vendor: u32) -> bool {
+fn own_wait_by(value: Option<&str>, vendor: u32) -> OwnWait {
+    match vendor_profile::state(Lever::TickPace, value, vendor) {
+        Some(false) => OwnWait::Never,
+        Some(true) => OwnWait::Always,
+        None => OwnWait::Generating,
+    }
+}
+
+fn own_wait_on(vendor: u32) -> OwnWait {
     own_wait_by(std::env::var(Lever::TickPace.switch()).ok().as_deref(), vendor)
 }
 
 pub fn own_wait_beside(row: Row) -> bool {
     static BESIDE: OnceLock<[bool; 3]> = OnceLock::new();
-    BESIDE.get_or_init(|| [Row::Reflex, Row::AntiLag, Row::Xell].map(|row| own_wait_on(row.vendor())))[row as usize]
+    BESIDE.get_or_init(|| [Row::Reflex, Row::AntiLag, Row::Xell].map(|row| own_wait_on(row.vendor()) == OwnWait::Always))[row as usize]
 }
 
-pub(super) fn own_wait() -> bool {
-    static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| own_wait_on(vendor_profile::vendor()))
+pub(super) fn own_wait() -> OwnWait {
+    static OWN: OnceLock<OwnWait> = OnceLock::new();
+    *OWN.get_or_init(|| own_wait_on(vendor_profile::vendor()))
+}
+
+fn own_waits(own: OwnWait, asked: bool, generating: bool) -> bool {
+    asked
+        && match own {
+            OwnWait::Never => false,
+            OwnWait::Generating => generating,
+            OwnWait::Always => true,
+        }
+}
+
+pub(super) fn own_at_work() -> bool {
+    own_waits(own_wait(), asked(), super::lead::layer_generates()) && !maker_at_work()
 }
 
 pub fn maker_switched(row: Row) -> Option<(&'static str, bool)> {
@@ -195,10 +219,10 @@ fn maker_chosen() -> bool {
 }
 
 fn own_stands_in() -> bool {
-    own_wait() && one_row() && !maker_chosen()
+    own_wait() == OwnWait::Always && one_row() && !maker_chosen()
 }
 
-pub(super) fn maker_at_work() -> bool {
+fn maker_at_work() -> bool {
     reflex::sleeps_through_xell() || super::antilag::last_accepted() == Some(true)
 }
 
@@ -227,18 +251,27 @@ impl InUse {
 }
 
 pub fn in_use() -> Option<InUse> {
-    let own = own_wait() && asked();
-    in_use_of(reflex::xell_in_effect(), super::antilag::last_accepted() == Some(true), reflex::in_effect(), own)
+    let generating = super::lead::layer_generates();
+    let own = own_waits(own_wait(), asked(), generating);
+    in_use_of(
+        reflex::xell_in_effect(),
+        super::antilag::last_accepted() == Some(true),
+        reflex::in_effect(),
+        own,
+        generating,
+    )
 }
 
-fn in_use_of(xell: Option<Mode>, anti_lag: bool, reflex: Option<Mode>, own: bool) -> Option<InUse> {
+fn in_use_of(xell: Option<Mode>, anti_lag: bool, reflex: Option<Mode>, own: bool, generating: bool) -> Option<InUse> {
     let on = |row: Row, mode: Option<Mode>| {
         mode.filter(|&mode| mode != Mode::Off).map(|mode| InUse { by: By::Maker(row), boost: mode == Mode::Boost && row.boost() })
     };
+    let ours = |waits: bool| waits.then_some(InUse { by: By::Coroq, boost: false });
     on(Row::Xell, xell)
         .or_else(|| anti_lag.then_some(InUse { by: By::Maker(Row::AntiLag), boost: false }))
+        .or_else(|| ours(own && generating))
         .or_else(|| on(Row::Reflex, reflex))
-        .or_else(|| own.then_some(InUse { by: By::Coroq, boost: false }))
+        .or_else(|| ours(own))
 }
 
 pub fn assignment(why: Unarmed) -> String {
@@ -262,7 +295,7 @@ mod tests {
 
     #[test]
     fn the_one_in_use_is_named_and_xe_low_latency_comes_first() {
-        let name = |xell, anti_lag, reflex| in_use_of(xell, anti_lag, reflex, false).map(InUse::name);
+        let name = |xell, anti_lag, reflex| in_use_of(xell, anti_lag, reflex, false, true).map(InUse::name);
         assert_eq!(name(None, false, Some(Mode::On)), Some("Reflex"));
         assert_eq!(name(None, false, Some(Mode::Boost)), Some("Reflex Boost"));
         assert_eq!(name(None, true, None), Some("Anti-Lag 2"));
@@ -272,19 +305,33 @@ mod tests {
         for off in [None, Some(Mode::Off)] {
             assert_eq!(name(off, false, off), None);
         }
-        let ours = |xell, anti_lag, reflex| in_use_of(xell, anti_lag, reflex, true).map(InUse::name);
-        assert_eq!(ours(None, false, None), Some("Coroq"));
-        assert_eq!(ours(Some(Mode::Off), false, Some(Mode::Off)), Some("Coroq"));
-        assert_eq!(ours(None, true, None), Some("Anti-Lag 2"));
-        assert_eq!(ours(Some(Mode::On), false, None), Some("XeLL"));
-        assert_eq!(ours(None, false, Some(Mode::On)), Some("Reflex"));
+        for generating in [false, true] {
+            let ours = |xell, anti_lag, reflex| in_use_of(xell, anti_lag, reflex, true, generating).map(InUse::name);
+            assert_eq!(ours(None, false, None), Some("Coroq"));
+            assert_eq!(ours(Some(Mode::Off), false, Some(Mode::Off)), Some("Coroq"));
+            assert_eq!(ours(None, true, None), Some("Anti-Lag 2"));
+            assert_eq!(ours(Some(Mode::On), false, None), Some("XeLL"));
+            assert_eq!(ours(None, false, Some(Mode::On)), Some(if generating { "Coroq" } else { "Reflex" }));
+        }
     }
 
     #[test]
-    fn the_engines_own_wait_is_off_on_every_card_until_it_is_asked() {
+    fn the_engines_own_wait_comes_with_generated_frames_on_every_card_unless_it_is_said_otherwise() {
         for vendor in [NVIDIA, AMD, INTEL, 0] {
-            assert_eq!([None, Some("0"), Some(" 1 ")].map(|value| own_wait_by(value, vendor)), [false, false, true], "{vendor:#06x}");
+            assert_eq!(
+                [None, Some("auto"), Some("0"), Some(" 1 ")].map(|value| own_wait_by(value, vendor)),
+                [OwnWait::Generating, OwnWait::Generating, OwnWait::Never, OwnWait::Always],
+                "{vendor:#06x}"
+            );
         }
+    }
+
+    #[test]
+    fn the_engines_own_wait_follows_the_level_and_the_generated_frames() {
+        let waits = |own| [(false, false), (false, true), (true, false), (true, true)].map(|(asked, generating)| own_waits(own, asked, generating));
+        assert_eq!(waits(OwnWait::Never), [false; 4]);
+        assert_eq!(waits(OwnWait::Generating), [false, false, false, true]);
+        assert_eq!(waits(OwnWait::Always), [false, false, true, true]);
     }
 
     const CHOSEN: &str = "COROQ_TEST_LATENCY_CHOSEN";
@@ -298,7 +345,7 @@ mod tests {
                 assert_eq!(asked(), level != Mode::Off);
                 reflex::requested()
             });
-            println!("low latency: own {}, given to the maker {given:?}", own_wait());
+            println!("low latency: own {:?}, given to the maker {given:?}", own_wait());
             return;
         }
         let after = |card: &str, chosen: &str, set: &[(&str, &str)]| {
@@ -314,9 +361,13 @@ mod tests {
             said.lines().find_map(|line| Some(line.split_once("low latency: ")?.1.to_owned())).expect("what was given")
         };
         let own = ("COROQ_TICK_PACE", "1");
-        let (alone, follows) = ("own true, given to the maker [Off, Off, Off]", "own true, given to the maker [Off, On, Boost]");
+        let (alone, follows) = ("own Always, given to the maker [Off, Off, Off]", "own Always, given to the maker [Off, On, Boost]");
+        let generating = "own Generating, given to the maker [Off, On, Boost]";
+        let never = "own Never, given to the maker [Off, On, Boost]";
         for (card, switch) in [("amd", ANTI_LAG), ("intel", XELL)] {
-            assert_eq!(after(card, "maker", &[]), "own false, given to the maker [Off, On, Boost]", "{card}");
+            assert_eq!(after(card, "maker", &[]), generating, "{card}");
+            assert_eq!(after(card, "", &[]), generating, "{card}");
+            assert_eq!(after(card, "", &[("COROQ_TICK_PACE", "0")]), never, "{card}");
             assert_eq!(after(card, "", &[own]), alone, "{card}");
             assert_eq!(after(card, "maker", &[own]), follows, "{card}");
             assert_eq!(after(card, "", &[own, (switch, "1")]), follows, "{card}");
@@ -324,6 +375,7 @@ mod tests {
             assert_eq!(after(card, "", &[own, (ONE_ROW, "0")]), follows, "{card}");
         }
         assert_eq!(after("nvidia", "", &[own]), follows);
+        assert_eq!(after("nvidia", "", &[]), generating);
     }
 
     #[test]

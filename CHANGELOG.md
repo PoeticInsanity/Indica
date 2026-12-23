@@ -56,7 +56,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher and in-game menu:** `COROQ_TICK_PACE=1`, for trials, now also offers the engine's own low latency on AMD and
   Intel cards, beside Anti-Lag 2 or XeLL: Off, Coroq, or the one of the card's maker. Coroq's works at once and asks
   nothing of the driver; the maker's starts at the next launch. It steps aside while the maker's works, and takes its
-  place when the driver refuses it. Off for everyone, as before.
+  place when the driver refuses it. Without it, the menus stay as they are.
 
 ### Changed
 
@@ -73,6 +73,14 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Upscaling and frame generation:** Copies of the picture that nothing has read for 600 frames are given back to the
   card. With DLSS Ray Reconstruction, that is the four copies of the colour its cleaning no longer needs: 53 MB at
   1712x960, 118 MB at 2560x1440.
+- **Frame generation:** While Coroq generates frames, with DLSS or FSR, the game's update now waits until the card is
+  about to need it, on every card. Frames used to queue up in front of the card, and Reflex hardly shortened that queue
+  once frames were generated. On a GeForce RTX 5080 at 2560x1440 with DLSS Quality, Ray Reconstruction, DLSS 5 and frame
+  generation 2x, the game's own picture is on the screen 68 ms after its update began instead of 92 in the city, and 80
+  instead of 98 on a fast road, for 0.3 to 0.5 fewer frames per second out of 40. The performance panel (F9) then names
+  Coroq. Reflex stays on, and is alone again without generated frames; Anti-Lag 2 and XeLL keep their place where the
+  driver took them; nothing waits when low latency is off (`COROQ_TICK_PACE=0`: as before; `1`: with or without
+  generated frames).
 
 ### Fixed
 
