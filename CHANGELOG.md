@@ -652,6 +652,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** Barriers that follow each other are recorded in one call wherever they fall. Lists are
   recorded by packets of 256 commands, and two barriers on either side of the end of a packet stayed two: the card
   waited twice there.
+- **Engine and performance:** The index that finds which of the game's views a write touches has twice the room. Past
+  262,144 entries it was given up for the rest of the session, and each image then looked through every view, about 5
+  ms at that number. The most seen so far is 157,297, in a session of 15 minutes. The log now says when it is given up
+  (`COROQ_HEAP_WATCH_REFS=262144`: as before).
 - **Performance panel and in-game menu:** The memory that F9, F10 and the signs no longer use goes back to the card on a
   thread of its own, not on the one that shows the picture (`COROQ_OVERLAY_MEMORY_BACK=0`: as before). When one of their
   drawings holds the picture for 20 milliseconds or more, the log now says at which step.

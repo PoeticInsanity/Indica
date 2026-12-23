@@ -14,9 +14,10 @@ pub(super) const PAGE: u64 = crate::memory::watch::PAGE as u64;
 
 const ALWAYS: u64 = u64::MAX;
 const MAX_PAGES: u64 = 16;
-const MAX_REFS: usize = 1 << 18;
+const REFS_MOST: usize = 1 << 19;
+const CANDIDATES_MOST: usize = 1 << 16;
 const MAX_PROBES: u64 = 4096;
-const MAX_CAPACITY_BYTES: usize = 32 << 20;
+const MAX_CAPACITY_BYTES: usize = 64 << 20;
 
 pub(super) fn requested(value: Option<&std::ffi::OsStr>) -> bool {
     value == Some(std::ffi::OsStr::new("1"))
@@ -61,6 +62,15 @@ fn buckets(watch: Watch) -> RangeInclusive<u64> {
     }
 }
 
+fn refs_most() -> usize {
+    static MOST: OnceLock<usize> = OnceLock::new();
+    *MOST.get_or_init(|| refs_asked(std::env::var("COROQ_HEAP_WATCH_REFS").ok().as_deref()))
+}
+
+fn refs_asked(value: Option<&str>) -> usize {
+    value.and_then(|v| v.trim().parse().ok()).filter(|&refs| refs > 0).unwrap_or(REFS_MOST)
+}
+
 pub(super) struct Index {
     by_page: FastMap<u64, FastSet<Watch>>,
     scratch: Vec<Watch>,
@@ -78,7 +88,7 @@ impl Index {
             ranges: 0,
             refs: 0,
             capacity: 0,
-            limit: MAX_REFS,
+            limit: refs_most(),
         }
     }
 
@@ -146,6 +156,12 @@ impl Index {
         };
         active.sample(upkeep);
         if ok.is_none() {
+            tracing::warn!(
+                refs = active.refs,
+                bytes = active.capacity_bytes(),
+                most = active.limit,
+                "heap watch index: no more room; from now on each pass looks through every view (COROQ_HEAP_WATCH_REFS)"
+            );
             *index = None;
             upkeep.failed = true;
         }
@@ -157,7 +173,7 @@ impl Index {
         if self.ranges != distinct {
             return None;
         }
-        let budget = (distinct / 4).clamp(64, MAX_REFS / 4);
+        let budget = (distinct / 4).clamp(64, CANDIDATES_MOST);
         let table_bytes = self.capacity_bytes() - self.scratch.capacity() * size_of::<Watch>();
         self.scratch.clear();
         let mut gather = |page| {
@@ -193,5 +209,64 @@ impl Index {
         self.scratch.sort_unstable();
         self.scratch.dedup();
         Some(&self.scratch)
+    }
+}
+
+#[cfg(test)]
+mod room_tests {
+    use super::*;
+
+    fn views_until_it_is_let_go(limit: usize, views: u64) -> Option<u64> {
+        let mut index = Some(Index { limit, ..Index::new() });
+        let mut upkeep = Upkeep::default();
+        (0..views).find(|n| {
+            Index::maintain(&mut index, &mut upkeep, (n * PAGE + 16, n * PAGE + 80), true);
+            index.is_none()
+        })
+    }
+
+    const THE_MOST_SEEN: u64 = 157_297;
+
+    #[test]
+    fn three_times_the_views_of_the_sessions_measured_do_not_end_the_index() {
+        assert_eq!(views_until_it_is_let_go(refs_asked(None), 3 * THE_MOST_SEEN), None);
+        assert_eq!(views_until_it_is_let_go(refs_asked(Some("262144")), 3 * THE_MOST_SEEN), Some(262_144));
+        assert_eq!([Some(""), Some("0"), Some(" 9 ")].map(refs_asked), [REFS_MOST, REFS_MOST, 9]);
+    }
+
+    #[test]
+    fn a_full_index_still_finds_the_views_of_a_page() {
+        let mut index = Index::new();
+        let views = 3 * THE_MOST_SEEN;
+        for n in 0..views {
+            index.insert((n * PAGE + 16, n * PAGE + 80)).expect("room");
+        }
+        let found = index.candidates(&[(7 * PAGE, 9 * PAGE)], views as usize).expect("the index answers");
+        assert_eq!(found, [(7 * PAGE + 16, 7 * PAGE + 80), (8 * PAGE + 16, 8 * PAGE + 80)]);
+        assert!(index.capacity_bytes() <= MAX_CAPACITY_BYTES, "{}", index.capacity_bytes());
+    }
+
+    #[test]
+    fn the_index_and_a_look_through_every_view_pick_the_same_slots() {
+        const VIEWS: u32 = 262_145;
+        let changes: Vec<Watch> = (0..40).map(|n| (n * 6007 * PAGE + 40, n * 6007 * PAGE + 3 * PAGE)).collect();
+        let picked = |indexed: bool| {
+            let mut picks = super::super::Picks::<()>::with(indexed, true, |_| false);
+            for slot in 0..VIEWS {
+                let at = u64::from(slot) * PAGE + 16;
+                picks.put(slot, super::super::Picked { copy: None, watch: (at, at + 64), entry: None });
+            }
+            picks.passes = 1;
+            let passes: Vec<_> = (0..9).map(|_| picks.select_pass(&[], Some(changes.clone()), Some(Vec::new()), Vec::new, true)).collect();
+            let mut ns: Vec<u64> = passes.iter().map(|pass| pass.search.ns).collect();
+            ns.sort_unstable();
+            println!("index {indexed}: {VIEWS} views, a pass takes {:.3} ms (half of nine)", ns[4] as f64 / 1e6);
+            let mut slots = passes[8].slots.clone();
+            slots.sort_unstable();
+            (slots, passes[8].search.indexed)
+        };
+        let (by_index, every_one) = (picked(true), picked(false));
+        assert_eq!((by_index.0.len(), by_index.1, every_one.1), (120, true, false));
+        assert_eq!(by_index.0, every_one.0);
     }
 }
