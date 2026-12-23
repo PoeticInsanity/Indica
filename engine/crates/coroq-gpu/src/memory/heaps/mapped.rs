@@ -1,7 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Instant;
 
@@ -48,19 +48,80 @@ fn creation() -> MutexGuard<'static, Creation> {
     CREATION.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-static COUNTS: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+static COUNTS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+
+const SPARES: usize = 4;
+
+fn spares_asked(value: Option<&str>) -> usize {
+    value.and_then(|v| v.trim().parse::<usize>().ok()).map_or(SPARES, |n| n.min(16))
+}
+
+pub(super) fn spares() -> usize {
+    static KEPT: OnceLock<usize> = OnceLock::new();
+    let kept = *KEPT.get_or_init(|| {
+        let kept = spares_asked(std::env::var("COROQ_OBJECT_HEAPS_AHEAD").ok().as_deref());
+        tracing::info!(
+            kept,
+            "buffer objects the processor writes on the card: the empty heaps kept for the next ones, made on a thread \
+             of its own (COROQ_OBJECT_HEAPS_AHEAD; unset: {SPARES}, 0: made where an object needs one)"
+        );
+        kept
+    });
+    if card_budget::tight_budget() { kept.min(1) } else { kept }
+}
 
 pub(crate) fn buffer(device: &ID3D12Device, pool: Pool, size: u64) -> Option<(ID3D12Resource, *mut u8)> {
     if !gpu_upload::card_mapped() || !on() || !super::slabs::mapped_owned_by(device) {
         return None;
     }
-    cut(device, &MAPPED_SLABS, pool, size, |capacity| {
+    let cut = cut(device, &MAPPED_SLABS, pool, size, |capacity| {
         if creation().refused(Instant::now) || !gpu_upload::card_room(capacity) || !card_budget::gate_take(capacity) {
             return None;
         }
-        let properties = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_GPU_UPLOAD, ..Default::default() };
-        heap(device, properties, capacity).map_err(|error| refuse(&error, capacity)).ok()
-    })
+        let made = on_the_card(device, capacity);
+        if made.is_none() {
+            card_budget::ungrow(capacity);
+        }
+        made
+    });
+    if opened_since() {
+        super::ahead::look_now();
+    }
+    cut
+}
+
+fn on_the_card(device: &ID3D12Device, capacity: u64) -> Option<Arc<SlabHeap>> {
+    let properties = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_GPU_UPLOAD, ..Default::default() };
+    heap(device, properties, capacity).map_err(|error| refuse(&error)).ok()
+}
+
+static OPENED: AtomicU64 = AtomicU64::new(0);
+static SHORT: AtomicBool = AtomicBool::new(false);
+
+fn opened_since() -> bool {
+    let opened = MAPPED_SLABS.opened();
+    let new = OPENED.load(Relaxed) != opened && OPENED.swap(opened, Relaxed) != opened;
+    if new {
+        SHORT.store(true, Relaxed);
+    }
+    new
+}
+
+pub(super) fn make_ahead() {
+    if !SHORT.swap(false, Relaxed) {
+        return;
+    }
+    let Some(host) = crate::host::made() else { return };
+    let made = |capacity| {
+        if creation().refused(Instant::now) || !gpu_upload::card_room(capacity) {
+            return None;
+        }
+        let _room = super::ahead::room_for(Kind::Card, capacity)?;
+        Some((on_the_card(&host.device, capacity)?, capacity))
+    };
+    while MAPPED_SLABS.stock(Producer::Uploaded, super::fresh::slab_capacity(), made) {
+        COUNTS[3].fetch_add(1, Relaxed);
+    }
 }
 
 fn cut(
@@ -107,8 +168,7 @@ fn heap(device: &ID3D12Device, properties: D3D12_HEAP_PROPERTIES, size: u64) -> 
     Ok(mapped)
 }
 
-fn refuse(error: &windows::core::Error, size: u64) {
-    card_budget::ungrow(size);
+fn refuse(error: &windows::core::Error) {
     match creation().refuse(error.code() == E_OUTOFMEMORY, Instant::now) {
         Some(Refusal::Paused) => tracing::warn!(
             cooldown_s = REFUSE_COOLDOWN.as_secs(),
@@ -122,7 +182,7 @@ fn refuse(error: &windows::core::Error, size: u64) {
 }
 
 pub(super) fn line() -> String {
-    let [pieces, heaps, micros] = COUNTS.each_ref().map(|c| c.swap(0, Relaxed));
+    let [pieces, heaps, micros, ahead] = COUNTS.each_ref().map(|c| c.swap(0, Relaxed));
     let [live, kept, reserved] = MAPPED_SLABS.stats();
     if pieces == 0 && reserved == 0 {
         return String::new();
@@ -130,7 +190,7 @@ pub(super) fn line() -> String {
     let [held, _, reused, cleared] = MAPPED_SLABS.line_counts();
     format!(
         "; written on the card by the processor (COROQ_OBJECT_HEAPS) pieces={pieces} heaps_made={heaps} ({:.1} ms) \
-         reusable heaps={held} live_mb={} kept_mb={} reserved_mb={} reused={reused} cleared_kb={} released={}",
+         ahead={ahead} reusable heaps={held} live_mb={} kept_mb={} reserved_mb={} reused={reused} cleared_kb={} released={}",
         micros as f64 / 1e3,
         live >> 20,
         kept >> 20,
@@ -191,6 +251,11 @@ mod tests {
     }
 
     #[test]
+    fn the_number_of_heaps_kept_ahead_is_the_one_asked_for() {
+        assert_eq!([None, Some("no"), Some("0"), Some(" 2 "), Some("99")].map(spares_asked), [SPARES, SPARES, 0, 2, 16]);
+    }
+
+    #[test]
     fn objects_lie_side_by_side_and_each_starts_on_zeros_whatever_its_heap_or_another_object_left() {
         let _one = crate::host::software_device_alone();
         let device: ID3D12Device = windows::core::Interface::cast(&costs::device(false)).expect("a device");
@@ -223,7 +288,8 @@ mod tests {
         assert!(kept <= live + 2 * (4 << 20), "{} KiB held for {} in use", kept >> 10, live >> 10);
         assert!(made.get() <= 6, "{} heaps made for 2,000 objects, 200 at a time", made.get());
         held.clear();
-        assert_eq!(slabs.stats(), [0, 4 << 20, 4 << 20], "one empty heap is kept for the next objects");
+        let kept = made.get().min(spares().max(1)) as u64 * (4 << 20);
+        assert_eq!(slabs.stats(), [0, kept, kept], "the empty heaps kept for the next objects");
     }
 
     #[test]

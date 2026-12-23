@@ -364,6 +364,10 @@ pub(super) fn want(kind: Kind) {
     if WANT[kind as usize].swap(true, Relaxed) {
         return;
     }
+    look_now();
+}
+
+pub(super) fn look_now() {
     start();
     *lock(&WAKE_LOCK) = true;
     WAKE.notify_one();
@@ -412,6 +416,7 @@ fn run() {
         if !on() {
             continue;
         }
+        super::mapped::make_ahead();
         for kind in AHEAD_KINDS {
             let asked = WANT[kind as usize].swap(false, Relaxed);
             if asked || CUT[kind as usize].load(Relaxed) != 0 {
@@ -455,7 +460,7 @@ fn card_refuses_ahead(size: u64) -> bool {
     crate::memory::card_budget::ahead_pressed()
 }
 
-fn room_for(kind: Kind, size: u64) -> Option<Option<Hold>> {
+pub(super) fn room_for(kind: Kind, size: u64) -> Option<Option<Hold>> {
     if !in_card(kind) {
         if crate::memory::commit::room().pressed() {
             add(REFUSED_PC, 1);

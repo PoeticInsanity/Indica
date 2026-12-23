@@ -113,12 +113,21 @@ struct Counts {
     dirty: AtomicU64,
     reused: AtomicU64,
     cleared: AtomicU64,
+    opened: AtomicU64,
 }
 
 struct Book<'a> {
     counts: &'a Counts,
     capacity: u64,
     published: bool,
+}
+
+impl Book<'_> {
+    fn came(&mut self, made: u64) {
+        self.counts.reserved.fetch_add(made, Relaxed);
+        self.counts.reserved.fetch_sub(self.capacity, Relaxed);
+        self.capacity = made;
+    }
 }
 
 impl Drop for Book<'_> {
@@ -225,7 +234,7 @@ pub(super) static PC_SLABS: Slabs<Arc<SlabHeap>> = Slabs::new(|| false, Some(zer
 pub(super) static MAPPED_SLABS: Slabs<Arc<SlabHeap>> = mapped_slabs();
 
 pub(super) const fn mapped_slabs() -> Slabs<Arc<SlabHeap>> {
-    Slabs::new(tight_over_budget, Some(zero_mapped), super::packed::grain).keeping(spares)
+    Slabs::new(tight_over_budget, Some(zero_mapped), super::packed::grain).keeping(super::mapped::spares)
 }
 
 fn tight_over_budget() -> bool {
@@ -243,6 +252,7 @@ impl<H> Slabs<H> {
                 dirty: AtomicU64::new(0),
                 reused: AtomicU64::new(0),
                 cleared: AtomicU64::new(0),
+                opened: AtomicU64::new(0),
             },
             dirty: Mutex::new(Vec::new()),
             wake: Condvar::new(),
@@ -265,6 +275,10 @@ impl<H> Slabs<H> {
 
     pub(super) fn stats(&self) -> [u64; 3] {
         [&self.counts.live, &self.counts.kept, &self.counts.reserved].map(|c| c.load(Relaxed))
+    }
+
+    pub(super) fn opened(&self) -> u64 {
+        self.counts.opened.load(Relaxed)
     }
 
     pub(super) fn line_counts(&self) -> [u64; 4] {
@@ -298,7 +312,58 @@ impl<H> Slabs<H> {
     }
 }
 
+fn empty<H>(heaps: &[ReuseHeap<H>]) -> usize {
+    heaps.iter().filter(|h| h.live_bytes == 0).count()
+}
+
 impl<H: Clone> Slabs<H> {
+    fn reserve(&'static self, capacity: u64) -> Book<'static> {
+        self.counts.reserved.fetch_add(capacity, Relaxed);
+        Book { counts: &self.counts, capacity, published: false }
+    }
+
+    fn publish(&self, pools: &mut ([Vec<ReuseHeap<H>>; 2], u64), producer: Producer, heap: H, mut book: Book<'static>, spare: bool) {
+        let (id, size) = (pools.1, book.capacity);
+        pools.1 += 1;
+        self.counts.kept.fetch_add(size, Relaxed);
+        book.published = true;
+        pools.0[producer as usize].push(ReuseHeap {
+            id,
+            heap,
+            size,
+            zeroed_hwm: 0,
+            free: BTreeMap::new(),
+            largest: 0,
+            live_bytes: 0,
+            free_bytes: size,
+            empty_since: spare.then(crate::host::moment),
+            _book: book,
+        });
+    }
+
+    pub(super) fn stock(
+        &'static self,
+        producer: Producer,
+        capacity: u64,
+        make: impl FnOnce(u64) -> Option<(H, u64)>,
+    ) -> bool {
+        let spares = (self.spares)();
+        if spares == 0 || (self.over_budget)() {
+            return false;
+        }
+        let pools = self.pools();
+        let [live, reserved] = [&self.counts.live, &self.counts.reserved].map(|c| c.load(Relaxed));
+        if empty(&pools.0[producer as usize]) >= spares || !may_grow(live, reserved, 0, capacity) {
+            return false;
+        }
+        let mut book = self.reserve(capacity);
+        drop(pools);
+        let Some((heap, made)) = make(capacity) else { return false };
+        book.came(made);
+        self.publish(&mut self.pools(), producer, heap, book, true);
+        true
+    }
+
     pub(super) fn allocate(
         &'static self,
         producer: Producer,
@@ -315,6 +380,9 @@ impl<H: Clone> Slabs<H> {
         let place = |heaps: &mut Vec<ReuseHeap<H>>| {
             let h = heaps.iter_mut().filter(|h| h.fits(bytes)).min_by_key(|h| h.free_bytes)?;
             let offset = h.candidate(bytes)?;
+            if h.live_bytes == 0 {
+                counts.opened.fetch_add(1, Relaxed);
+            }
             let reused = h.take(offset, bytes);
             if reused {
                 counts.reused.fetch_add(1, Relaxed);
@@ -336,45 +404,23 @@ impl<H: Clone> Slabs<H> {
         if !may_grow(counts.live.load(Relaxed), counts.reserved.load(Relaxed), bytes, capacity) || !allow(capacity) {
             return None;
         }
-        counts.reserved.fetch_add(capacity, Relaxed);
-        let mut book = Book { counts: &self.counts, capacity, published: false };
+        let mut book = self.reserve(capacity);
         drop(pools);
         let (heap, made) = make(capacity)?;
         if made < bytes {
             return None;
         }
-        if made != capacity {
-            counts.reserved.fetch_sub(capacity, Relaxed);
-            counts.reserved.fetch_add(made, Relaxed);
-            book.capacity = made;
-        }
+        book.came(made);
         let spares = Some((self.spares)()).filter(|&n| n != 0 && !(self.over_budget)()).unwrap_or(0);
         let mut pools = self.pools();
-        let id = pools.1;
-        pools.1 += 1;
-        let heaps = &mut pools.0[producer as usize];
-        let hit = place(heaps);
-        let spare = hit.is_some();
-        if spare && heaps.iter().filter(|h| h.live_bytes == 0).count() >= spares {
+        let hit = place(&mut pools.0[producer as usize]);
+        if hit.is_some() && empty(&pools.0[producer as usize]) >= spares {
             drop(pools);
             drop(heap);
             return hit.map(zeroed);
         }
-        counts.kept.fetch_add(made, Relaxed);
-        book.published = true;
-        heaps.push(ReuseHeap {
-            id,
-            heap,
-            size: made,
-            zeroed_hwm: 0,
-            free: BTreeMap::new(),
-            largest: 0,
-            live_bytes: 0,
-            free_bytes: made,
-            empty_since: spare.then(crate::host::moment),
-            _book: book,
-        });
-        let hit = hit.or_else(|| place(heaps));
+        self.publish(&mut pools, producer, heap, book, hit.is_some());
+        let hit = hit.or_else(|| place(&mut pools.0[producer as usize]));
         drop(pools);
         hit.map(zeroed)
     }
@@ -384,6 +430,7 @@ impl<H: Clone> Slabs<H> {
         if let Some(zero) = self.zero {
             zero(&slot.heap, slot.offset, slot.bytes);
         }
+        let most = (self.spares)().max(1);
         let mut pools = self.pools();
         let heaps = &mut pools.0[slot.producer as usize];
         let Some(index) = heaps.iter().position(|h| h.id == slot.heap_id) else { return };
@@ -405,8 +452,7 @@ impl<H: Clone> Slabs<H> {
         if heaps[index].live_bytes != 0 {
             return;
         }
-        let other = heaps.iter().position(|h| h.id != slot.heap_id && h.live_bytes == 0);
-        let gone = other.is_some().then(|| heaps.swap_remove(index));
+        let gone = (empty(heaps) > most).then(|| heaps.swap_remove(index));
         drop(pools);
         drop(gone);
         if !(self.over_budget)() {
@@ -769,7 +815,7 @@ mod tests {
         slabs.sweep(|_| true);
         assert_eq!(slabs.stats()[1], 28 << 20, "none of them is empty");
         drop(slots);
-        assert_eq!(slabs.stats()[1], 4 << 20, "one empty heap is kept, as before");
+        assert_eq!(slabs.stats()[1], SPARES as u64 * (4 << 20), "the empty ones stay, no more than that many");
     }
 
     #[test]
@@ -837,6 +883,44 @@ mod tests {
         assert_eq!(slabs.line_counts(), [1, 0, 1, 1 << 20]);
         drop((slots, again));
         assert_eq!(slabs.stats(), [0, PC_CAPACITY, PC_CAPACITY], "one empty heap is kept for the next copies");
+    }
+
+    #[test]
+    fn the_empty_heaps_made_ahead_serve_the_next_pass_which_makes_none() {
+        let slabs: &'static Slabs<Zeroed> =
+            Box::leak(Box::new(Slabs::new(never, Some(note_zeroed), || ALIGN).keeping(|| 3)));
+        let made = std::cell::Cell::new(0);
+        let ahead = || {
+            while slabs.stock(Producer::Uploaded, 4 << 20, |cap| {
+                made.set(made.get() + 1);
+                Some((Zeroed::default(), cap))
+            }) {}
+            made.get()
+        };
+        let pass = |objects: usize| -> Vec<_> {
+            (0..objects)
+                .map(|_| slabs.allocate(Producer::Uploaded, 64 << 10, 4 << 20, |_| true, |_| panic!("made in the pass")).unwrap())
+                .collect()
+        };
+        assert_eq!((ahead(), ahead(), slabs.stats()), (3, 3, [0, 12 << 20, 12 << 20]));
+        let first = pass(3 * 64);
+        assert_eq!((slabs.opened(), ahead(), slabs.stats()), (3, 6, [12 << 20, 24 << 20, 24 << 20]));
+        let second = pass(40);
+        assert_eq!((slabs.opened(), ahead()), (4, 7));
+        drop((first, second));
+        assert_eq!(slabs.stats(), [0, 12 << 20, 12 << 20], "three empty ones stay for the next pass");
+        assert_eq!((pass(3 * 64).len(), slabs.opened()), (192, 7));
+    }
+
+    #[test]
+    fn no_heap_is_made_ahead_past_the_cards_budget_nor_where_none_is_asked_for() {
+        for (over, spares) in [(true, 3), (false, 0)] {
+            let slabs: &'static Slabs<Zeroed> = Box::leak(Box::new(
+                Slabs::new(if over { || true } else { never }, Some(note_zeroed), || ALIGN).keeping(if spares == 0 { || 0 } else { || 3 }),
+            ));
+            assert!(!slabs.stock(Producer::Uploaded, 4 << 20, |_| panic!("made")));
+            assert_eq!(slabs.stats(), [0, 0, 0]);
+        }
     }
 
     type Memory = Arc<Vec<AtomicU64>>;
