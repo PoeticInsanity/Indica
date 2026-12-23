@@ -37,6 +37,8 @@ const STEPS: u32 = 512;
 const DRAWS_A_LONG_ONE: u32 = 128;
 const PASSES: u32 = 16;
 const SCREEN: u32 = PICTURE[0] * PICTURE[1] / 64;
+const LAYERS: u32 = 16;
+const SCREEN_STEPS: u32 = 64;
 const CARD: &str = "COROQ_COST_CARD";
 
 const SOURCE: &str = "
@@ -50,6 +52,14 @@ float4 vs(uint id : SV_VertexID) : SV_Position {
     return float4(float2((id & 1) + moved, id >> 1) * 0.01f + place.xy, 0.5f, 1.0f);
 }
 float4 ps() : SV_Target { return 1.0f; }
+float4 vs_wide(uint id : SV_VertexID) : SV_Position {
+    return float4(float2((id << 1) & 2, id & 2) * float2(2.0f, -2.0f) + float2(-1.0f, 1.0f), 0.5f, 1.0f);
+}
+float4 ps_long(float4 at : SV_Position) : SV_Target {
+    float4 v = float4(at.xy, 1.0f, 2.0f) * 0.01f;
+    [loop] for (uint i = 0; i < words[0].y; i++) { v = mad(v.yzwx, 0.7f, v.wxyz * 0.3f); }
+    return v;
+}
 [numthreads(64, 1, 1)]
 void cs(uint id : SV_DispatchThreadID) { written.Store((id & 1023u) * 4u, id + words[0].x); }
 [numthreads(64, 1, 1)]
@@ -78,6 +88,7 @@ struct Bench {
     fence: ID3D12Fence,
     root: ID3D12RootSignature,
     draws: ID3D12PipelineState,
+    pixels: ID3D12PipelineState,
     groups: ID3D12PipelineState,
     others: ID3D12PipelineState,
     long: ID3D12PipelineState,
@@ -239,7 +250,11 @@ impl Bench {
             let code = |entry, target| compile(SOURCE, entry, target).expect("a shader");
             let (vs, ps, cs) = (code(s!("vs"), s!("vs_5_1")), code(s!("ps"), s!("ps_5_1")), code(s!("cs"), s!("cs_5_1")));
             let format = DXGI_FORMAT_R8G8B8A8_UNORM;
-            let draws = crate::presentation::planes::make_pipeline(&device, &root, format, false, &vs, &ps).expect("a pipeline");
+            let pipeline = |vs: &[u8], ps: &[u8]| {
+                crate::presentation::planes::make_pipeline(&device, &root, format, false, vs, ps).expect("a pipeline")
+            };
+            let draws = pipeline(&vs, &ps);
+            let pixels = pipeline(&code(s!("vs_wide"), s!("vs_5_1")), &code(s!("ps_long"), s!("ps_5_1")));
             let [groups, others, long] = [cs, code(s!("other"), s!("cs_5_1")), code(s!("lengthy"), s!("cs_5_1"))].map(|cs| {
                 device
                     .CreateComputePipelineState::<ID3D12PipelineState>(&D3D12_COMPUTE_PIPELINE_STATE_DESC {
@@ -294,6 +309,7 @@ impl Bench {
                 fence,
                 root,
                 draws,
+                pixels,
                 groups,
                 others,
                 long,
@@ -554,19 +570,19 @@ impl Bench {
         .collect()
     }
 
-    fn link(&self, l: &ID3D12GraphicsCommandList7) {
+    fn link(&self, l: &ID3D12GraphicsCommandList7, [groups, steps]: [u32; 2]) {
         self.ready(l, true);
         unsafe {
-            l.SetComputeRoot32BitConstant(0, STEPS, 1);
+            l.SetComputeRoot32BitConstant(0, steps, 1);
             l.SetPipelineState(&self.long);
-            l.Dispatch(FREE_GROUPS, 1, 1);
+            l.Dispatch(groups, 1, 1);
         }
     }
 
     fn screen(&self, l: &ID3D12GraphicsCommandList7) {
         self.ready(l, false);
         unsafe {
-            l.SetComputeRoot32BitConstant(0, 64, 1);
+            l.SetComputeRoot32BitConstant(0, SCREEN_STEPS, 1);
             l.SetPipelineState(&self.long);
             l.Dispatch(SCREEN.min(8 * self.size.items), 1, 1);
         }
@@ -580,10 +596,21 @@ impl Bench {
         }
     }
 
+    fn some_pixels(&self, l: &ID3D12GraphicsCommandList7) {
+        self.state(l);
+        unsafe {
+            l.SetGraphicsRoot32BitConstant(0, SCREEN_STEPS, 1);
+            l.SetPipelineState(&self.pixels);
+            l.DrawIndexedInstanced(3, LAYERS.min(self.size.items.div_ceil(PASSES)), 0, 0, 0);
+        }
+    }
+
     fn woven(&self) -> Vec<(&'static str, f64)> {
         type Record<'a> = &'a dyn Fn(&ID3D12GraphicsCommandList7);
-        let (draws, screen) = (|l: &_| self.some_draws(l), |l: &_| self.screen(l));
-        let kinds: [(&str, Record<'_>); 2] = [("passes of draws", &draws), ("compute passes", &screen)];
+        let (draws, pixels, screen) = (|l: &_| self.some_draws(l), |l: &_| self.some_pixels(l), |l: &_| self.screen(l));
+        let kinds: [(&str, Record<'_>); 3] =
+            [("passes of small triangles", &draws), ("passes of pixels", &pixels), ("compute passes", &screen)];
+        let links = [("small", [FREE_GROUPS, STEPS]), ("quarter-screen", [SCREEN.min(8 * self.size.items).div_ceil(4), SCREEN_STEPS])];
         let wait = |l: &_| record_global(l, EVERYTHING);
         kinds
             .into_iter()
@@ -592,35 +619,36 @@ impl Bench {
                     pass(l);
                     wait(l);
                 };
-                let after = |l: &_, i: u32| {
-                    alone(l, i);
-                    if i + 1 == PASSES {
-                        (0..PASSES).for_each(|_| {
-                            self.link(l);
-                            wait(l);
-                        });
-                    }
-                };
-                let behind = |l: &_, _: u32| {
-                    pass(l);
-                    self.link(l);
-                    wait(l);
-                };
-                let ahead = |l: &_, _: u32| {
-                    self.link(l);
-                    pass(l);
-                    wait(l);
-                };
-                let ways: [(&str, &dyn Fn(&ID3D12GraphicsCommandList7, u32)); 4] = [
-                    ("a wait after each", &alone),
-                    ("then as many small dispatches that wait for each other", &after),
-                    ("each such dispatch behind a pass, in front of its wait", &behind),
-                    ("each such dispatch in front of a pass, behind the wait", &ahead),
-                ];
-                ways.map(|(how, each)| {
+                let took = |how: &str, each: &dyn Fn(&ID3D12GraphicsCommandList7, u32)| {
                     self.warm();
                     (&*format!("{kind}: {how}").leak(), self.cost(&self.groups, PASSES, each))
-                })
+                };
+                let mut rows = vec![took("a wait after each", &alone)];
+                for (size, link) in links {
+                    let after = |l: &_, i: u32| {
+                        alone(l, i);
+                        if i + 1 == PASSES {
+                            (0..PASSES).for_each(|_| {
+                                self.link(l, link);
+                                wait(l);
+                            });
+                        }
+                    };
+                    let behind = |l: &_, _: u32| {
+                        pass(l);
+                        self.link(l, link);
+                        wait(l);
+                    };
+                    let ahead = |l: &_, _: u32| {
+                        self.link(l, link);
+                        pass(l);
+                        wait(l);
+                    };
+                    rows.push(took(&format!("then as many {size} dispatches that wait for each other"), &after));
+                    rows.push(took(&format!("each {size} dispatch behind a pass, in front of its wait"), &behind));
+                    rows.push(took(&format!("each {size} dispatch in front of a pass, behind the wait"), &ahead));
+                }
+                rows
             })
             .collect()
     }
@@ -999,7 +1027,7 @@ fn every_case_draws_what_it_says() {
     let _alone = crate::host::software_device_alone();
     let bench = Bench::new(device(None), Size { items: 16, lists: 4, runs: 1, warm: Duration::ZERO });
     let table = table(&bench);
-    assert_eq!(table.lines().count(), 76, "{table}");
+    assert_eq!(table.lines().count(), 89, "{table}");
 }
 
 #[test]
