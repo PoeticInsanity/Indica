@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicI64, AtomicU64, Ordering::Relaxed};
-use std::sync::{LazyLock, Mutex, OnceLock, PoisonError};
+use std::sync::{LazyLock, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use crate::diag::turns::Turns;
@@ -15,19 +14,74 @@ const IDLE_US: i64 = 150;
 const MOST_IDLE_US: i64 = 3_000;
 const LONGEST_ASKED_US: i64 = 2_000;
 const FIRST_SPARE_US: i64 = 2_000;
+const BACK: &str = "COROQ_TICK_PACE_BACK";
+const BACK_OVER_US: i64 = 2_000;
 const SPARE_US: [i64; 2] = [-10_000, 20_000];
 const SEEN_OF_8: u32 = 6;
 const LEAST_WAIT: Duration = Duration::from_micros(200);
 const MOST_WAIT: Duration = Duration::from_millis(50);
 
 static TICKS: LazyLock<Mutex<(Law, Option<Instant>)>> = LazyLock::new(|| Mutex::new((Law::new(idle_us()), None)));
-static AT_WORK: AtomicU64 = AtomicU64::new(0);
-static WAITED: AtomicU64 = AtomicU64::new(0);
-static WAITED_US: AtomicU64 = AtomicU64::new(0);
-static PACES: AtomicU64 = AtomicU64::new(0);
-static WORK_US: AtomicI64 = AtomicI64::new(0);
-static IDLE_SUM_US: AtomicI64 = AtomicI64::new(0);
-static SPARE_SUM_US: AtomicI64 = AtomicI64::new(0);
+static SUMS: Mutex<[Sum; 2]> = Mutex::new([Sum::NONE; 2]);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Sum {
+    ticks: u64,
+    waited: u64,
+    waited_us: u64,
+    images: u64,
+    paces: Pace,
+    wanted: i64,
+}
+
+impl Sum {
+    const NONE: Self =
+        Self { ticks: 0, waited: 0, waited_us: 0, images: 0, paces: Pace { work: 0, idle: 0, spare: 0 }, wanted: 0 };
+
+    fn add(&mut self, paces: impl IntoIterator<Item = Pace>) {
+        for pace in paces {
+            self.paces.work += pace.work;
+            self.paces.idle += pace.idle;
+            self.paces.spare += pace.spare;
+            self.images += 1;
+        }
+    }
+
+    fn and(mut self, other: Self) -> Self {
+        let images = self.images + other.images;
+        self.add([other.paces]);
+        Self {
+            ticks: self.ticks + other.ticks,
+            waited: self.waited + other.waited,
+            waited_us: self.waited_us + other.waited_us,
+            wanted: if other.ticks > 0 { other.wanted } else { self.wanted },
+            images,
+            ..self
+        }
+    }
+
+    fn mean_ms(&self, us: i64) -> f64 {
+        us as f64 / 1e3 / self.images.max(1) as f64
+    }
+
+    fn said(&self) -> String {
+        format!(
+            "{} of {} game ticks waited, {:.2} ms on average over all of them, over {} images the card was without work \
+             {:.3} ms, the list that came last was there {:.2} ms before, and it wants {:.1} ms",
+            self.waited,
+            self.ticks,
+            self.waited_us as f64 / 1e3 / self.ticks.max(1) as f64,
+            self.images,
+            self.mean_ms(self.paces.idle),
+            self.mean_ms(self.paces.spare),
+            self.wanted as f64 / 1e3,
+        )
+    }
+}
+
+fn sums() -> MutexGuard<'static, [Sum; 2]> {
+    SUMS.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 fn idle_by(value: Option<&str>) -> i64 {
     value.and_then(|v| v.trim().parse().ok()).filter(|us| (0..=LONGEST_ASKED_US).contains(us)).unwrap_or(IDLE_US)
@@ -44,13 +98,22 @@ pub(crate) struct Law {
     works: VecDeque<i64>,
     spare: i64,
     wanted: i64,
+    comes_back: bool,
+    other: Option<i64>,
     seen: u8,
     held: u8,
 }
 
 impl Law {
     pub(crate) const fn new(idle: i64) -> Self {
-        Self { idle, works: VecDeque::new(), spare: 0, wanted: FIRST_SPARE_US, seen: 0, held: 0 }
+        Self { idle, works: VecDeque::new(), spare: 0, wanted: FIRST_SPARE_US, comes_back: false, other: None, seen: 0, held: 0 }
+    }
+
+    fn take_turn(&mut self, comes_back: bool) {
+        if self.comes_back != comes_back {
+            self.comes_back = comes_back;
+            self.wanted = self.other.replace(self.wanted).unwrap_or(self.wanted);
+        }
     }
 
     fn period(&mut self, paces: impl IntoIterator<Item = Pace>) -> Option<Duration> {
@@ -65,6 +128,8 @@ impl Law {
             if self.held != 0 {
                 let over = pace.idle.min(MOST_IDLE_US) - self.idle;
                 self.wanted = (self.wanted + over / 4).clamp(SPARE_US[0], SPARE_US[1]);
+            } else if self.comes_back {
+                self.wanted = self.wanted.min(self.spare.max(FIRST_SPARE_US) + BACK_OVER_US);
             }
         }
         self.seen = self.seen << 1 | u8::from(seen);
@@ -119,44 +184,58 @@ pub(in crate::presentation) fn turn() -> bool {
     TURNS.on()
 }
 
+fn back_by(value: Option<&str>) -> bool {
+    value.is_some_and(|v| v.trim() == "1")
+}
+
+fn comes_back() -> bool {
+    static ASKED: OnceLock<bool> = OnceLock::new();
+    static TURNS: Turns = Turns::of(BACK);
+    *ASKED.get_or_init(|| back_by(std::env::var(BACK).ok().as_deref())) && TURNS.on_in_flight()
+}
+
 pub(super) fn wait() {
     if !on() {
         return;
     }
     let paces = recent::take_paces();
-    PACES.fetch_add(paces.len() as u64, Relaxed);
-    for (sum, of) in [(&WORK_US, |p: &Pace| p.work), (&IDLE_SUM_US, |p: &Pace| p.idle), (&SPARE_SUM_US, |p: &Pace| p.spare)] as [(_, fn(&Pace) -> i64); 3] {
-        sum.fetch_add(paces.iter().map(of).sum(), Relaxed);
-    }
     let mut ticks = TICKS.lock().unwrap_or_else(PoisonError::into_inner);
     let (law, last) = &mut *ticks;
     if !low_latency::own_at_work() {
+        sums()[0].add(paces);
         (*law, *last) = (Law::new(idle_us()), None);
         return;
     }
-    AT_WORK.fetch_add(1, Relaxed);
+    law.take_turn(comes_back());
+    let side = usize::from(law.comes_back);
+    sums()[side].add(paces.iter().copied());
     let wait = law.wait(paces, last.map(|at| at.elapsed()));
+    let mut waited = None;
     if !wait.is_zero() {
         let _zone = coroq_telemetry::zone!("low latency: the engine's wait before the game tick");
         let began = Instant::now();
         std::thread::sleep(wait);
         let us = began.elapsed().as_micros() as u64;
         crate::overlay::perf::tick_held(us);
-        WAITED.fetch_add(1, Relaxed);
-        WAITED_US.fetch_add(us, Relaxed);
+        waited = Some(us);
     }
     *last = Some(Instant::now());
+    let sum = &mut sums()[side];
+    sum.ticks += 1;
+    sum.waited += u64::from(waited.is_some());
+    sum.waited_us += waited.unwrap_or(0);
+    sum.wanted = law.wanted;
 }
 
 pub(super) fn line(ticks: u64) {
     if !on() {
         return;
     }
-    let images = PACES.swap(0, Relaxed);
-    let mean = |sum: &AtomicI64| sum.swap(0, Relaxed) as f64 / 1e3 / images.max(1) as f64;
-    let (work, idle, spare) = (mean(&WORK_US), mean(&IDLE_SUM_US), mean(&SPARE_SUM_US));
-    let (waited, waited_us) = (WAITED.swap(0, Relaxed), WAITED_US.swap(0, Relaxed));
-    if AT_WORK.swap(0, Relaxed) == 0 && low_latency::own_wait() == OwnWait::Generating {
+    let [before, back] = std::mem::replace(&mut *sums(), [Sum::NONE; 2]);
+    let sum = before.and(back);
+    let Sum { waited, waited_us, images, paces, wanted, .. } = sum;
+    let [work, idle, spare] = [paces.work, paces.idle, paces.spare].map(|us| sum.mean_ms(us));
+    if sum.ticks == 0 && low_latency::own_wait() == OwnWait::Generating {
         if let Some(maker @ InUse { by: By::Maker(Row::AntiLag | Row::Xell), .. }) = low_latency::in_use() {
             tracing::info!(
                 "low latency, the maker's own wait ({}): over {images} images the card worked {work:.1} ms, was without work \
@@ -169,9 +248,13 @@ pub(super) fn line(ticks: u64) {
     tracing::info!(
         "low latency, the engine's own wait: {waited} of {ticks} game ticks waited, {:.1} ms on average over all of them; over \
          {images} images the card worked {work:.1} ms, was without work {idle:.2} ms, and the list that came last was \
-         there {spare:.1} ms before the card asked for it",
+         there {spare:.1} ms before the card asked for it; it wants {:.1} ms",
         waited_us as f64 / 1e3 / ticks.max(1) as f64,
+        wanted as f64 / 1e3,
     );
+    if crate::diag::turns::taken(BACK) {
+        tracing::info!("low latency, by turns, {BACK} on: {}; off: {}", back.said(), before.said());
+    }
 }
 
 #[cfg(test)]
@@ -205,7 +288,12 @@ mod tests {
     }
 
     fn course(load: Load, card: impl Fn(usize) -> f64, idle: Option<i64>, images: std::ops::Range<usize>) -> Course {
-        let mut law = Law::new(idle.unwrap_or(IDLE_US));
+        course_by(load, card, idle.map(Law::new), images)
+    }
+
+    fn course_by(load: Load, card: impl Fn(usize) -> f64, law: Option<Law>, images: std::ops::Range<usize>) -> Course {
+        let waits = law.is_some();
+        let mut law = law.unwrap_or(Law::new(IDLE_US));
         let (mut ends, mut paces) = (vec![0.0f64], Vec::new());
         let (mut rendered, mut began) = (0.0f64, 0.0f64);
         let mut sum = Course::default();
@@ -225,7 +313,7 @@ mod tests {
             ends.push(end);
             paces.push(Pace { work: (card(image) * 1e3) as i64, idle: (hole * 1e3) as i64, spare: (spare * 1e3) as i64 });
             let soonest = taken.max(ends[(image + 2).saturating_sub(load.ahead + 1)]);
-            let known = image.checked_sub(LATE).map(|k| paces[k]).filter(|_| idle.is_some());
+            let known = image.checked_sub(LATE).map(|k| paces[k]).filter(|_| waits);
             let wait = law.wait(known, Some(Duration::from_secs_f64((soonest - began).max(0.0) / 1e3))).as_secs_f64() * 1e3;
             if image == images.start {
                 first_end = before;
@@ -316,6 +404,47 @@ mod tests {
     }
 
     #[test]
+    fn a_lead_grown_out_of_reach_comes_back_to_what_is_spare_where_that_is_asked() {
+        assert_eq!([None, Some(""), Some("0"), Some("on"), Some(" 1 ")].map(back_by), [false, false, false, false, true]);
+        let grown = |comes_back| Law { wanted: SPARE_US[1], comes_back, seen: u8::MAX, ..Law::new(IDLE_US) };
+        for (spare, back) in [(-900_000, 4_000), (0, 4_000), (2_500, 4_500), (9_000, 11_000), (900_000, SPARE_US[1])] {
+            let [mut as_before, mut law] = [false, true].map(grown);
+            as_before.period([pace(16_000, 900, spare)]);
+            law.period([pace(16_000, 900, spare)]);
+            assert_eq!([as_before.wanted, law.wanted], [SPARE_US[1], back], "{spare}");
+        }
+        let mut law = Law { held: 1, ..grown(true) };
+        law.period([pace(16_000, IDLE_US, 0)]);
+        assert_eq!(law.wanted, SPARE_US[1], "a wait of the last eight updates tells by itself");
+        let mut law = Law { wanted: SPARE_US[0], ..grown(true) };
+        law.period([pace(16_000, 0, 9_000)]);
+        assert_eq!(law.wanted, SPARE_US[0], "it only comes down");
+    }
+
+    #[test]
+    fn a_lead_grown_while_loading_leaves_the_queue_to_itself_until_it_comes_back() {
+        for uneven in [0.1, 0.2] {
+            let load = Load { render: 15.9, uneven, ..LOAD };
+            let grown = |comes_back| Some(Law { wanted: SPARE_US[1], comes_back, ..Law::new(IDLE_US) });
+            let [free, stays, back] = [None, grown(false), grown(true)].map(|law| course_by(load, |_| 16.0, law, 120..1_200));
+            assert_eq!((stays.wait_ms, stays.latency_ms), (0.0, free.latency_ms), "{uneven}: a thousand images without a wait");
+            assert!(back.latency_ms < free.latency_ms - 10.0, "{uneven}: {free:?} {back:?}");
+            assert!(back.image_ms < free.image_ms * 1.01, "{uneven}: {free:?} {back:?}");
+        }
+    }
+
+    #[test]
+    fn each_side_of_the_turns_keeps_the_lead_it_wants() {
+        let mut law = Law { wanted: SPARE_US[1], seen: u8::MAX, ..Law::new(IDLE_US) };
+        let wanted = [true, false, true, true, false].map(|comes_back| {
+            law.take_turn(comes_back);
+            law.period([pace(16_000, 900, 1_000)]);
+            law.wanted
+        });
+        assert_eq!(wanted, [4_000, SPARE_US[1], 4_000, 4_000, SPARE_US[1]]);
+    }
+
+    #[test]
     fn two_ticks_an_image_or_times_that_stop_coming_never_wait() {
         let mut law = Law::new(IDLE_US);
         let since = Some(Duration::ZERO);
@@ -380,12 +509,12 @@ mod tests {
         }
         unsafe { std::env::set_var("COROQ_TICK_PACE", "frames") };
         let waited = || {
-            let (before, began) = (WAITED.load(Relaxed), Instant::now());
+            let (before, began) = (sums()[0].waited, Instant::now());
             for _ in 0..20 {
                 recent::paced(pace(20_000, 0, 9_000));
                 wait();
             }
-            (WAITED.load(Relaxed) - before, began.elapsed())
+            (sums()[0].waited - before, began.elapsed())
         };
         for level in [Mode::On, Mode::Off, Mode::Boost] {
             low_latency::set_level(level);

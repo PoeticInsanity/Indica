@@ -51,6 +51,10 @@ impl Turns {
         self.on_at(frame())
     }
 
+    pub fn on_in_flight(&self) -> bool {
+        self.on() && self.length.get().is_some_and(|length| length.in_use(second()))
+    }
+
     pub fn on_at(&self, frame: u32) -> bool {
         let length = *self.length.get_or_init(|| {
             let length = length_for(self.switch, &std::env::var("COROQ_TURNS").unwrap_or_default());
@@ -83,6 +87,10 @@ impl Turns {
 }
 
 impl Length {
+    fn in_use(self, second: Option<i64>) -> bool {
+        self == Length::Whole || second.is_some()
+    }
+
     fn on_at(self, second: Option<i64>, frame: u32) -> bool {
         second.is_none_or(|second| match self {
             Length::Whole => true,
@@ -127,6 +135,12 @@ mod tests {
         assert!(!on(Some(7)) && !on(Some(13)) && on(Some(14)));
         let pictures = [60, 171].into_iter().flat_map(|flight| [flight / 4, flight * 3 / 4]);
         assert!(pictures.into_iter().all(|second| on(Some(second))));
+    }
+
+    #[test]
+    fn a_switch_that_waits_for_the_flight_is_off_before_it_only_where_it_takes_turns() {
+        let in_use = |second| [Length::Whole, Length::Seconds(7), Length::Frames(2)].map(|length| length.in_use(second));
+        assert_eq!([None, Some(0), Some(9)].map(in_use), [[true, false, false], [true; 3], [true; 3]]);
     }
 
     #[test]
