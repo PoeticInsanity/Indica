@@ -103,6 +103,26 @@ fn a_test_the_two_waves_have_exchanged_is_one_choice() {
     assert_eq!(p.m.meetings(64), all_meet(4));
 }
 
+#[test]
+fn what_other_groups_may_write_is_read_by_each_wave_alone() {
+    for (kind, apart) in [(11, 0), (1 << 12 | 11, 1)] {
+        let mut p = program();
+        let i32t = p.m.int(32);
+        let k = [kind, 0, 4].map(|k| p.m.i32(k));
+        let two = p.m.named_struct("dx.types.ResourceProperties", vec![i32t; 2]);
+        let what = p.m.aggregate(two, &[k[0], k[1]]);
+        let raw = op(&mut p.m, 0, "createHandleFromHeap", 218, i32t, &[k[1]]);
+        let handle = op(&mut p.m, 0, "annotateHandle", 216, i32t, &[raw, what]);
+        let read = op(&mut p.m, 0, "rawBufferLoad.i32", 139, i32t, &[handle, k[2]]);
+        let test = p.m.cmp(0, pred::NE, read, k[1]);
+        let end = sync_when(&mut p, 0, test);
+        last_sync(&mut p, end);
+        let found = p.m.meetings(64);
+        assert_eq!((found.syncs, found.apart.len()), (2, apart), "{found:?}");
+        assert!(found.apart.iter().all(|a| a.from == "dx.op.rawBufferLoad.i32 in block 0"));
+    }
+}
+
 fn turns(p: &mut Program, from: usize, most: V, synced: bool) -> (usize, V) {
     let i32t = p.m.int(32);
     let (head, end) = (p.m.new_block(), p.m.new_block());

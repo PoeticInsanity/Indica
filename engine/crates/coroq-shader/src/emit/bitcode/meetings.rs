@@ -13,6 +13,7 @@ mod tests;
 
 const CONSOLE_WAVE: u32 = 64;
 const SYNC_MODE: u32 = 1 | 8;
+const LOADS: [i64; 3] = [66, 68, 139];
 const UPDATE_COUNTER: i64 = 70;
 const ATOMIC_BIN_OP: i64 = 78;
 const ATOMIC_COMPARE_EXCHANGE: i64 = 79;
@@ -356,6 +357,7 @@ impl Spread<'_> {
                 ),
                 _,
             ) => true,
+            (Some(code), Op::Call(_, args)) if LOADS.contains(&code) => !self.m.read_only(args[1]),
             (Some(code), _) => RAY_QUERY.contains(&code),
             (None, Op::AtomicRmw(..) | Op::CmpXchg(..)) => true,
             (None, &Op::Load(p)) => self.m.space_of(p) != Some(GROUP_SPACE),

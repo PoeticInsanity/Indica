@@ -59,6 +59,10 @@ impl Module {
         Some((self.int_value(V::Const(fields[0]))?, V::Const(fields[1])))
     }
 
+    pub(super) fn read_only(&self, handle: V) -> bool {
+        self.properties(handle).is_some_and(|(kind, _)| kind & UAV == 0)
+    }
+
     fn shares_uavs(&self) -> bool {
         let mut entry = vec![None; self.blocks.len()];
         let mut work = vec![(0, 0u8)];
