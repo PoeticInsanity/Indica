@@ -5587,6 +5587,9 @@ internal static class Checks {
             case "openAfterGame":
                 Shell.OpenAfterGameChecks(root);
                 break;
+            case "menuChoiceKept":
+                Shell.MenuChoiceKeptChecks(root);
+                break;
             case "savesMissed":
                 Shell.SavesMissedChecks(root);
                 break;
