@@ -407,9 +407,21 @@ fn what_the_title_streams_is_played_again_to_the_pixel() {
     });
 }
 
+fn the_card_traces() -> bool {
+    let tier = crate::host::card_as::sheet().map(|sheet| sheet.offer.ray_tracing);
+    let below = tier.is_some_and(|tier| tier < windows::Win32::Graphics::Direct3D12::D3D12_RAYTRACING_TIER_1_1.0);
+    if below {
+        println!("nothing to trace: a card without inline ray tracing holds no structure");
+    }
+    !below
+}
+
 #[test]
 fn what_the_title_traces_is_traced_again() {
     const TEST: &str = "what_the_title_traces_is_traced_again";
+    if !the_card_traces() {
+        return;
+    }
     recorded_and_played(TEST, Has::Rays, |folder| {
         let told = told_while_photographed(folder);
         assert!(OF_RAYS.iter().all(|hook| told.contains(hook)), "{told:?}");
