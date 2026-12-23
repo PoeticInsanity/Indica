@@ -51,6 +51,10 @@ pub(super) mod quad_prewarm;
 
 #[cfg(test)]
 mod cards;
+#[cfg(test)]
+mod this_pc;
+#[cfg(test)]
+mod twins;
 
 pub(crate) struct Pending {
     shaders: Vec<Arc<Shader>>,

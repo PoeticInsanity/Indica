@@ -120,10 +120,10 @@ impl Pictures {
         let mut device: Option<ID3D12Device> = None;
         unsafe {
             let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("a factory");
-            let adapter: IDXGIAdapter = factory.EnumWarpAdapter().expect("WARP");
-            D3D12CreateDevice(&adapter, D3D_FEATURE_LEVEL_12_0, &mut device).expect("a WARP device");
+            let adapter = crate::host::adapter::of_the_tests(&factory);
+            D3D12CreateDevice(&adapter, D3D_FEATURE_LEVEL_12_0, &mut device).expect("a device");
         }
-        let device = device.expect("a WARP device");
+        let device = device.expect("a device");
         let root = crate::host::root_signature_from_params(&device, &[]).expect("a root signature");
         let io = StageIo::Vs { inputs: Vec::new(), outputs: Vec::new() };
         let corner = made(HwStage::Vs, io, &CORNER, part(&[]), part(&[("SV_Position", 0, 1, 15)]), false);

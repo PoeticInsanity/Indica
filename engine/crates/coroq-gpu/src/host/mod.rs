@@ -76,6 +76,7 @@ mod title_memory;
 mod user_rows;
 pub(crate) mod vendor_profile;
 mod video_memory;
+mod zero_probe;
 
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Mutex, OnceLock};
@@ -99,7 +100,7 @@ pub use present::menu_pointer;
 pub(crate) use present::warm_release::release as release_warm_pipeline;
 pub(crate) use behind_flights::{CARD_CONSTANTS, CONSTANTS_IN_PLACE};
 pub(crate) use bind_trim::bind_trimmed;
-pub(crate) use capabilities::log as log_capabilities;
+pub(crate) use capabilities::{Compute, compute_features, log as log_capabilities};
 pub(crate) use clock::{long_ago, moment, note_used, now_ms, now_us, tick};
 pub(crate) use copy_queue::{CopyClass, CopyLent, CopyUp, copy_pieces, execute_timed, presenting};
 pub(crate) use deferred::StepFrom;
@@ -110,12 +111,12 @@ pub(crate) use flights::{
 pub(crate) use lists::touched::minute_line as list_resets_line;
 pub(crate) use lists::{ALIVE, FastMap, FastSet, HostList, KeptByList, REUSE_CAP_BYTES, Repeat, Reuse, range_names};
 pub(crate) use objects::{
-    desc_of, lists_open_now, name, names_on, note_buffer, note_texture, references, retire, retire_apart, retire_aside,
-    retire_sent, retired_waiting,
+    desc_of, let_go_apart, lists_open_now, name, names_on, note_buffer, note_texture, references, retire, retire_apart,
+    retire_aside, retire_sent, retired_waiting,
 };
 pub(crate) use present::{
-    SwapChain, exclusive_window_event, match_display_format as display_format, presented,
-    screen_interval, shown_client, shown_dpi, shown_how, shown_window, vsynced,
+    SwapChain, exclusive_window_event, held_by_the_screen, match_display_format as display_format,
+    presented, refresh_waited_for, screen_interval, shown_client, shown_dpi, shown_how, shown_window,
 };
 pub(crate) use present_queue::{Place, PresentQueue, swap_chain_queue, wrote_buffer};
 pub(crate) use removal::{
@@ -227,14 +228,7 @@ pub fn crash_details() -> String {
 }
 
 pub fn remove_device_for_test() -> bool {
-    let Some(host) = HOST.get().and_then(Option::as_ref) else { return false };
-    match host.device.cast::<ID3D12Device5>() {
-        Ok(device) => {
-            unsafe { device.RemoveDevice() };
-            true
-        }
-        Err(_) => false,
-    }
+    made().is_some_and(|host| fence_state::lose_for_test(host, asked_device::asked() == Asked::Software))
 }
 
 pub fn stall_submissions_for_test() -> ! {
@@ -356,7 +350,7 @@ pub(crate) fn fail_hr(code: windows::core::HRESULT, what: std::fmt::Arguments) -
     let Some(host) = made() else {
         finish_failure(None, what.to_string(), None, &[], mesh_trail::Scope::Flights(&[]));
     };
-    let status = unsafe { host.device.GetDeviceRemovedReason() };
+    let status = fence_state::removed_reason(&host.device).map_or(Ok(()), Err);
     finish_failure(Some(host), what.to_string(), removal::removal_reason(status, code), &[], mesh_trail::Scope::Flights(&[]))
 }
 
@@ -462,8 +456,16 @@ fn finish_with(
 static HOST: OnceLock<Option<Host>> = OnceLock::new();
 
 #[cfg(test)]
-pub(crate) fn record_losses() {
+pub(crate) fn keep_a_trail() {
     dred::enable(true, true);
+}
+
+#[cfg(test)]
+pub(crate) fn stop_if_lost(device: &ID3D12Device, doing: &str) {
+    if let Err(why) = unsafe { device.GetDeviceRemovedReason() } {
+        println!("{doing}\tTHE CARD WAS LOST\t{}; {}", why.message(), dred_fallback::read(device).unwrap_or_default());
+        std::process::exit(9);
+    }
 }
 
 #[cfg(test)]
@@ -478,7 +480,11 @@ fn on_warp() -> windows::core::Result<Host> {
     assert!(HOST.get().is_none());
     #[cfg(test)]
     in_turn::wait_for_the_software_card();
-    let adapter = asked_device::software().expect("WARP");
+    let adapter = unsafe {
+        let factory: IDXGIFactory4 =
+            CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("DXGI");
+        adapter::of_the_tests(&factory)
+    };
     create(|| Some(adapter))
 }
 
@@ -519,6 +525,7 @@ pub(crate) fn host() -> Option<&'static Host> {
             match made {
                 Ok(host) => {
                     crate::overlay::panel::system::log_settings();
+                    crate::pipeline::host::emulated::lacks(&host);
                     Some(host)
                 }
                 Err(e) => {
@@ -595,9 +602,7 @@ pub(crate) fn driver_version() -> Option<u64> {
 }
 
 pub(crate) fn adapter_name() -> Option<String> {
-    let desc = unsafe { host()?.adapter.as_ref()?.GetDesc1() }.ok()?;
-    let end = desc.Description.iter().position(|&c| c == 0).unwrap_or(desc.Description.len());
-    Some(String::from_utf16_lossy(&desc.Description[..end]))
+    host()?.card_name()
 }
 
 pub(crate) fn adapter_identity() -> Option<String> {
@@ -743,7 +748,7 @@ fn create(choose: impl FnOnce() -> Option<IDXGIAdapter1>) -> windows::core::Resu
         }
         crate::diag::tdr::log();
         dred::say(&device, dred_on(), page_faults_on());
-        dred::remove_after(&device);
+        dred::remove_after();
         let static_samplers = crate::pipeline::sampler_order::make_first(&device);
         #[cfg(feature = "aftermath")]
         crate::diag::aftermath::enable_device_features(&device);
@@ -809,9 +814,10 @@ fn create(choose: impl FnOnce() -> Option<IDXGIAdapter1>) -> windows::core::Resu
         crate::pipeline::translator::set_host_vendor(vendor);
         if let Some(desc) = description {
             crate::pipeline::amd::configure(desc.VendorId, desc.DeviceId);
-            crate::pipeline::intel::configure(desc.VendorId, igdext::typed_atomics64(&device));
+            crate::pipeline::intel::configure_as(desc.VendorId, capabilities::texels(&device));
         }
         native_half(&device, &queue, description.map(|d| d.VendorId));
+        zeros_ordered(&device, &queue, description.map(|d| d.VendorId));
         let translator = crate::pipeline::translator::chosen();
         tracing::info!(
             ?vendor,
@@ -820,8 +826,9 @@ fn create(choose: impl FnOnce() -> Option<IDXGIAdapter1>) -> windows::core::Resu
             "host device: translation profile (kill_exits: killed pixels leave at the kill; kills_go_on: every pixel goes on past the kill, the killed ones discarded at the export; COROQ_KILL_EXITS)"
         );
         tracing::info!(
-            "host device: {} (COROQ_KILL_EXITS: auto by adapter; 0 off, 1 on, go-on; rdna-exclusions: five programs \
-             leave at the kill; quad-exclusions: six programs of RX 7000 and 9000 cards read their quad at the kill)",
+            "host device: {} (COROQ_KILL_EXITS: auto by adapter, two programs of RX 9000 cards leaving at the kill; \
+             0 off, 1 on, go-on; rdna-exclusions: five programs leave at the kill; quad-exclusions: six programs of \
+             RX 7000 and 9000 cards read their quad at the kill)",
             kill_exits::line(
                 std::env::var("COROQ_KILL_EXITS").ok().as_deref(),
                 translator.kill_exits(),
@@ -832,7 +839,8 @@ fn create(choose: impl FnOnce() -> Option<IDXGIAdapter1>) -> windows::core::Resu
         tracing::info!(
             helper_at_entry = translator.helper_at_entry(),
             "host device: pixels that go on past their kills ask whether they are helpers once, at the entry, not in \
-             each texture loop (COROQ_HELPER_AT_ENTRY: auto on RDNA 2 and RDNA 3 cards, off on others; 0 off, 1 on)"
+             each texture loop (COROQ_HELPER_AT_ENTRY: auto on RDNA 2 and RDNA 3 cards and in four programs on \
+             RDNA 4 cards, off on others; 0 off, 1 on)"
         );
         tracing::info!(
             lane_bits_stay = translator.lane_bits_stay(),
@@ -842,7 +850,7 @@ fn create(choose: impl FnOnce() -> Option<IDXGIAdapter1>) -> windows::core::Resu
         tracing::info!(
             places_values = translator.places_values(),
             "host device: a compute shader that repeats much of its arithmetic in several branches makes it once \
-             (COROQ_AMD_PLACE_VALUES: auto on RDNA 2 cards, off on others; 0 off, 1 on)"
+             (COROQ_AMD_PLACE_VALUES: auto on AMD cards, off on others; 0 off, 1 on)"
         );
         let parks = mesh_park::settle(std::env::var("COROQ_MESH_PARK").ok().as_deref(), translator.host_vendor());
         tracing::info!("host device: {parks} (COROQ_MESH_PARK: auto on Intel cards, off on others; 0 off, 1 on)");
@@ -914,6 +922,25 @@ fn native_half(device: &ID3D12Device, queue: &ID3D12CommandQueue, vendor: Option
          (COROQ_NATIVE_HALF: auto on AMD cards, 0 off, 1 on any card)"
     );
     crate::pipeline::translator::set_host_native_half(on);
+}
+
+pub(crate) const ZERO_ORDER: &str = "COROQ_NATIVE_ZERO_ORDER";
+
+fn zeros_ordered(device: &ID3D12Device, queue: &ID3D12CommandQueue, vendor: Option<u32>) {
+    let asked = std::env::var(ZERO_ORDER).ok();
+    let tried = match asked.as_deref().map(str::trim) {
+        Some("0") => false,
+        Some("1") => true,
+        _ => vendor == Some(vendor_profile::NVIDIA),
+    };
+    let on = tried && zero_probe::matches(device, queue).unwrap_or(false);
+    tracing::info!(
+        tried,
+        on,
+        "host device: the larger and the smaller of two zeros left to the card once a probe finds that it orders them \
+         as the console ({ZERO_ORDER}: auto on NVIDIA cards, 0 off, 1 on any card)"
+    );
+    crate::pipeline::translator::set_host_zeros_ordered(on);
 }
 
 pub(crate) const BARRIER_QUERY_FAILED: &str = "D3D12_OPTIONS12 feature query failed";
@@ -992,6 +1019,28 @@ impl Host {
                 && model.HighestShaderModel.0 >= D3D_SHADER_MODEL_6_6.0;
             tracing::info!(supported = mesh, "host device: mesh shaders");
             mesh
+        })
+    }
+
+    pub(crate) fn card_name(&self) -> Option<String> {
+        let desc = unsafe { self.adapter.as_ref()?.GetDesc1() }.ok()?;
+        let end = desc.Description.iter().position(|&c| c == 0).unwrap_or(desc.Description.len());
+        Some(String::from_utf16_lossy(&desc.Description[..end]))
+    }
+
+    pub(crate) fn barycentrics(&self) -> bool {
+        static WEIGHTS: OnceLock<bool> = OnceLock::new();
+        *WEIGHTS.get_or_init(|| {
+            let mut options = D3D12_FEATURE_DATA_D3D12_OPTIONS3::default();
+            let ok = unsafe {
+                self.device.CheckFeatureSupport(
+                    D3D12_FEATURE_D3D12_OPTIONS3,
+                    (&raw mut options).cast(),
+                    size_of_val(&options) as u32,
+                )
+            }
+            .is_ok();
+            ok && options.BarycentricsSupported.as_bool()
         })
     }
 

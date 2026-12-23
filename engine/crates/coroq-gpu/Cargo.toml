@@ -52,7 +52,7 @@ windows = { workspace = true, features = [
 ] }
 
 [dev-dependencies]
-coroq-shader = { workspace = true, features = ["test-kernels"] }
+coroq-shader = { workspace = true, features = ["host", "test-kernels"] }
 windows-sys = { workspace = true, features = ["Wdk_System_SystemInformation", "Win32_System_RemoteDesktop", "Win32_System_WindowsProgramming"] }
 coroq-game.workspace = true
 coroq-translator-bridge = { workspace = true, features = ["compare"] }

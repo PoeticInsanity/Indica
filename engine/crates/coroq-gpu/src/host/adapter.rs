@@ -15,7 +15,7 @@ pub(crate) mod screen;
 pub(crate) use held::let_go;
 #[cfg(test)]
 pub(super) use held::hold;
-pub(crate) use screen::{display_elsewhere, display_line};
+pub(crate) use screen::{display_elsewhere, display_line, screen_name};
 
 fn describe(desc: &DXGI_ADAPTER_DESC1) -> String {
     let len = desc
@@ -81,6 +81,29 @@ pub(super) fn numbered(number: &str) -> Option<LUID> {
     let factory = unsafe { CreateDXGIFactory2::<IDXGIFactory1>(DXGI_CREATE_FACTORY_FLAGS(0)) }.ok()?;
     let cards = (0..).map_while(|i| unsafe { factory.EnumAdapters1(i).ok()?.GetDesc1().ok() });
     cards.filter(|desc| !software(desc)).find(|desc| (desc.VendorId, desc.DeviceId) == wanted).map(|desc| desc.AdapterLuid)
+}
+
+#[cfg(any(test, feature = "menu-captures", feature = "overlay-shot"))]
+pub(crate) fn of_the_tests(factory: &IDXGIFactory4) -> IDXGIAdapter1 {
+    named_for_the_tests(factory, std::env::var("COROQ_TEST_ADAPTER").ok().as_deref())
+}
+
+#[cfg(any(test, feature = "menu-captures", feature = "overlay-shot"))]
+pub(crate) fn named_for_the_tests(factory: &IDXGIFactory4, asked: Option<&str>) -> IDXGIAdapter1 {
+    let Some(asked) = asked.and_then(|v| pci_id(v.trim())) else {
+        return super::asked_device::software().expect("WARP");
+    };
+    super::dred::enable(true, true);
+    let is_it = |card: &IDXGIAdapter1| unsafe { card.GetDesc1() }.is_ok_and(|d| (d.VendorId, d.DeviceId) == asked);
+    (0..).map_while(|n| unsafe { factory.EnumAdapters1(n) }.ok()).find(is_it).expect("a card of this PC")
+}
+
+#[cfg(test)]
+pub(crate) fn stop_when_lost(device: &ID3D12Device) {
+    if let Err(lost) = unsafe { device.GetDeviceRemovedReason() } {
+        println!("the card is lost: {lost}");
+        std::process::exit(77);
+    }
 }
 
 fn preferred() -> Option<Pci> {

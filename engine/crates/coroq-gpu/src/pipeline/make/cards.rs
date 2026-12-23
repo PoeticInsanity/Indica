@@ -20,10 +20,24 @@ use crate::host::card_as::tests::{has_doubles, has_typed_atomics, is_the_child, 
 use crate::host::vendor_profile;
 use crate::submission::descriptor::host::{title_end, view_heap_size};
 
-const PROGRAMS: &str = "COROQ_TEST_PROGRAMS";
+pub(super) const PROGRAMS: &str = "COROQ_TEST_PROGRAMS";
+
+pub(super) fn as_translated(host: HostShader) -> Translated {
+    Translated {
+        host,
+        used: Vec::new(),
+        stores: false,
+        stores_by_address: false,
+        stores_images: false,
+        threads: None,
+        replaced: false,
+        code: Slot::InPlace(None),
+    }
+    .sealed()
+}
 
 fn translated(of: HwStage, code: &[u8]) -> Translated {
-    let host = HostShader {
+    as_translated(HostShader {
         stage: of,
         dxil: code.to_vec(),
         user_data: Vec::new(),
@@ -47,21 +61,10 @@ fn translated(of: HwStage, code: &[u8]) -> Translated {
         promoted_table_uavs: Vec::new(),
         raw_uav_shift_base: 0,
         packed_shifts: false,
-    };
-    Translated {
-        host,
-        used: Vec::new(),
-        stores: false,
-        stores_by_address: false,
-        stores_images: false,
-        threads: None,
-        replaced: false,
-        code: Slot::InPlace(None),
-    }
-    .sealed()
+    })
 }
 
-fn program(hash: String, stage: &'static str, container: &[u8], translated: OnceLock<Option<Translated>>) -> Shader {
+pub(super) fn program(hash: String, stage: &'static str, container: &[u8], translated: OnceLock<Option<Translated>>) -> Shader {
     Shader {
         stage,
         hash,
@@ -82,7 +85,7 @@ fn shader(name: &str, stage: &'static str, of: HwStage, code: &[u8]) -> Arc<Shad
     Arc::new(program(name.to_owned(), stage, b"no console program", OnceLock::from(Some(translated(of, code)))))
 }
 
-fn next_container(file: &mut impl Read) -> Option<Vec<u8>> {
+pub(super) fn next_container(file: &mut impl Read) -> Option<Vec<u8>> {
     let mut whole = vec![0; 28];
     file.read_exact(&mut whole).ok()?;
     assert_eq!(&whole[..4], b"DXBC");
@@ -92,15 +95,31 @@ fn next_container(file: &mut impl Read) -> Option<Vec<u8>> {
     Some(whole)
 }
 
-fn refusal(first: &Arc<Shader>, pixel: &Arc<Shader>, state: &GraphicsState) -> Option<String> {
-    if HostPipeline::new(&[first.clone(), pixel.clone()], Some(state), false).is_some() {
-        return None;
-    }
-    Some(match take_refusal().expect("a reason") {
+pub(super) fn why(refusal: Refusal) -> String {
+    match refusal {
         Refusal::Unsupported(why) => why.to_owned(),
         Refusal::Host { what, error, .. } => format!("{what}, {:#010x}", error.code().0),
         Refusal::NoDevice => "no device".to_owned(),
         Refusal::Translation { form, .. } => form.to_owned(),
+    }
+}
+
+pub(super) fn why_refused() -> String {
+    why(take_refusal().expect("a reason"))
+}
+
+fn refusal(first: &Arc<Shader>, pixel: &Arc<Shader>, state: &GraphicsState) -> Option<String> {
+    let made = HostPipeline::new(&[first.clone(), pixel.clone()], Some(state), false);
+    made.is_none().then(why_refused)
+}
+
+pub(super) fn stage_of(container: &[u8]) -> Option<&'static str> {
+    Some(match key::translation_stage(container)? {
+        HwStage::Vs => "vertex",
+        HwStage::Ms => "mesh",
+        HwStage::Ps => "pixel",
+        HwStage::Cs => "compute",
+        _ => return None,
     })
 }
 
@@ -191,15 +210,9 @@ fn every_program_of_a_file_runs_on_the_card_asked_for_and_its_like_or_is_named()
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get().div_ceil(2));
     let one = || loop {
         let Some(container) = next_container(&mut *file.lock().expect("the programs")) else { return };
-        let stage = match key::translation_stage(&container) {
-            Some(HwStage::Vs) => "vertex",
-            Some(HwStage::Ms) => "mesh",
-            Some(HwStage::Ps) => "pixel",
-            Some(HwStage::Cs) => "compute",
-            _ => {
-                *others.lock().expect("the others") += 1;
-                continue;
-            }
+        let Some(stage) = stage_of(&container) else {
+            *others.lock().expect("the others") += 1;
+            continue;
         };
         let shader = program(short_hash(blake3::hash(&container)), stage, &container, OnceLock::new());
         let code = shader.code(false, false);

@@ -59,7 +59,7 @@ mod tests {
     use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_11_0;
     use windows::Win32::Graphics::Direct3D12::*;
     use windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC;
-    use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory2, DXGI_CREATE_FACTORY_FLAGS, IDXGIAdapter, IDXGIFactory4};
+    use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory2, DXGI_CREATE_FACTORY_FLAGS, IDXGIFactory4};
 
     const QUIET: u32 = 0x7FC0_0000;
     const VERTICES: usize = 3;
@@ -113,10 +113,10 @@ mod tests {
         fn new() -> Self {
             let device = unsafe {
                 let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("factory");
-                let adapter: IDXGIAdapter = factory.EnumWarpAdapter().expect("WARP");
+                let adapter = crate::host::adapter::of_the_tests(&factory);
                 let mut device: Option<ID3D12Device> = None;
-                D3D12CreateDevice(&adapter, D3D_FEATURE_LEVEL_11_0, &mut device).expect("WARP device");
-                device.expect("WARP device")
+                D3D12CreateDevice(&adapter, D3D_FEATURE_LEVEL_11_0, &mut device).expect("a device");
+                device.expect("a device")
             };
             let pass = compile_kernel(&device, "quantised positions", POSITIONS, &DECODE_LAYOUT).expect("the pass");
             Bench { device, pass }
