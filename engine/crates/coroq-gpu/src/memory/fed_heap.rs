@@ -904,7 +904,7 @@ fn held_apart(from: usize, to: usize) -> Option<direct::Order<'static>> {
         return None;
     }
     let (from, to) = (from.max(start), to.min(stop));
-    if from < to { direct::hold(from - start, to - start) } else { Some(direct::Order::new()) }
+    if from < to { direct::hold(from - start, to - start) } else { Some(direct::Order::default()) }
 }
 
 pub(crate) fn layer_wrote(at: usize, len: usize) {

@@ -3,8 +3,12 @@ use std::sync::atomic::{
     AtomicU64, AtomicUsize, Ordering::Acquire, Ordering::Relaxed, Ordering::Release, Ordering::SeqCst,
 };
 
+use self::units::{Held, Units};
 use super::{EVENTS, Event};
 use crate::diag::lock_waits::{self, Lock};
+use crate::diag::turns::Turns;
+
+mod units;
 
 const SPAN: usize = 64 << 10;
 
@@ -53,7 +57,22 @@ struct Marks {
     direct: Box<[AtomicU64]>,
     page: usize,
     order: Box<[Stripe]>,
+    units: Units,
+    keeps: fn() -> Keeps,
     map: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Keeps {
+    Stripes,
+    Units,
+    Both,
+}
+
+#[derive(Default)]
+pub(super) struct Order<'a> {
+    _units: Option<Held<'a>>,
+    _stripes: smallvec::SmallVec<[std::sync::MutexGuard<'a, ()>; 4]>,
 }
 
 fn stripes_of(from: usize, to: usize) -> std::ops::RangeInclusive<usize> {
@@ -75,12 +94,17 @@ impl Marks {
             direct: (0..heap_len.div_ceil(SPAN)).map(|_| AtomicU64::new(0)).collect(),
             page,
             order: (0..heap_len.div_ceil(SPAN)).map(|_| Stripe(std::sync::Mutex::new(()))).collect(),
+            units: Units::new(heap_len),
+            keeps,
             map,
         }
     }
 
     fn hold(&self, from: usize, to: usize) -> Order<'_> {
-        stripes_of(from, to).map_while(|s| self.order.get(s)).map(|s| lock_waits::lock(Lock::FeedAnnounce, &s.0)).collect()
+        let keeps = (self.keeps)();
+        let units = (keeps != Keeps::Stripes).then(|| self.units.hold(from, to));
+        let stripes = stripes_of(from, to).map_while(|s| self.order.get(s)).filter(|_| keeps != Keeps::Units);
+        Order { _units: units, _stripes: stripes.map(|s| lock_waits::lock(Lock::FeedAnnounce, &s.0)).collect() }
     }
 
     fn place(
@@ -156,8 +180,6 @@ static EXECUTED: AtomicU64 = AtomicU64::new(0);
 
 static WRITE_ORDER: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-pub(super) type Order<'a> = smallvec::SmallVec<[std::sync::MutexGuard<'a, ()>; 4]>;
-
 fn stripes_apart() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
@@ -199,6 +221,26 @@ pub(super) fn unlocked() -> bool {
         );
         on
     })
+}
+
+fn keeps() -> Keeps {
+    static ON: OnceLock<bool> = OnceLock::new();
+    static TURNS: Turns = Turns::of("COROQ_FED_HEAP_BYTES_APART");
+    let on = *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_FED_HEAP_BYTES_APART")
+            .is_ok_and(|v| ["1", "on", "true", "yes"].iter().any(|s| v.trim().eq_ignore_ascii_case(s)));
+        tracing::info!(
+            on,
+            "the fed graphics heap's writes in place wait only for writes of the same 128 bytes, not of the same 64 KB \
+             (COROQ_FED_HEAP_BYTES_APART=1)"
+        );
+        on
+    });
+    match (on, on && TURNS.on()) {
+        (false, _) => Keeps::Stripes,
+        (true, true) => Keeps::Units,
+        (true, false) => Keeps::Both,
+    }
 }
 
 static EPOCH: AtomicU64 = AtomicU64::new(0);
@@ -433,12 +475,11 @@ pub(super) fn executed(number: u64) {
 
 pub(super) fn write_order(pieces: impl Iterator<Item = (usize, usize)>) -> Order<'static> {
     let Some(m) = MARKS.get().filter(|_| stripes_apart()) else {
-        return smallvec::smallvec![WRITE_ORDER.lock().unwrap_or_else(|e| e.into_inner())];
+        let all = smallvec::smallvec![WRITE_ORDER.lock().unwrap_or_else(|e| e.into_inner())];
+        return Order { _units: None, _stripes: all };
     };
-    stripes_met(pieces, m.order.len())
-        .into_iter()
-        .map(|s| m.order[s].0.lock().unwrap_or_else(|e| e.into_inner()))
-        .collect()
+    let met = stripes_met(pieces, m.order.len()).into_iter();
+    Order { _units: None, _stripes: met.map(|s| m.order[s].0.lock().unwrap_or_else(|e| e.into_inner())).collect() }
 }
 
 pub(super) fn wait_written(epoch: u64) {
@@ -510,7 +551,7 @@ pub(super) fn line(frames: f64, placed: &[u64; 2 * EVENTS]) {
 mod tests {
     use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
 
-    use super::{Clock, Lane, Marks, PENDING, SPAN, Verdict, may_write, sent_cut};
+    use super::{Clock, Keeps, Lane, Marks, PENDING, SPAN, Verdict, may_write, sent_cut};
     use crate::host::gpu_upload::{Card, Setting, decide_fed_heap_direct};
 
     #[test]
@@ -631,6 +672,13 @@ mod tests {
         m
     }
 
+    fn turning() -> Keeps {
+        static ASKED: AtomicU64 = AtomicU64::new(0);
+        if ASKED.fetch_add(1, SeqCst) / 40 % 2 == 0 { Keeps::Units } else { Keeps::Both }
+    }
+
+    const WAYS: [fn() -> Keeps; 3] = [|| Keeps::Stripes, || Keeps::Units, turning];
+
     #[derive(Default)]
     struct Numbers {
         cut: AtomicU64,
@@ -690,9 +738,13 @@ mod tests {
 
     #[test]
     fn writers_of_other_stripes_do_not_wait_and_a_cut_waits_for_the_bytes() {
+        WAYS.into_iter().for_each(others_go_on_and_a_cut_waits);
+    }
+
+    fn others_go_on_and_a_cut_waits(keeps: fn() -> Keeps) {
         use std::sync::mpsc::channel;
         use std::time::Duration;
-        let (m, n) = (idle(2, 0), Numbers::default());
+        let (m, n) = (Marks { keeps, ..idle(2, 0) }, Numbers::default());
         let lanes: [Lane; 2] = std::array::from_fn(|_| Lane::new());
         let (long, short) = (Duration::from_secs(20), Duration::from_millis(30));
         let place = |lane: usize, stripe: usize, write: &dyn Fn()| {
@@ -729,7 +781,88 @@ mod tests {
     }
 
     #[test]
+    fn writers_of_other_bytes_of_a_stripe_go_side_by_side() {
+        use std::sync::mpsc::channel;
+        use std::time::Duration;
+        let (long, short) = (Duration::from_secs(20), Duration::from_millis(30));
+        for (keeps, alone) in [(WAYS[0], true), (WAYS[1], false), ((|| Keeps::Both) as fn() -> Keeps, true)] {
+            let (m, n) = (Marks { keeps, ..idle(1, 0) }, Numbers::default());
+            let lanes: [Lane; 2] = std::array::from_fn(|_| Lane::new());
+            let place = |lane: usize, at: usize, write: &dyn Fn()| {
+                assert!(m.place(&lanes[lane], &n.clock(), || 0, (at, at + 92), || true, |_| write()));
+            };
+            std::thread::scope(|s| {
+                let place = &place;
+                let ((entered, inside), (release, released)) = (channel(), channel::<()>());
+                s.spawn(move || {
+                    place(0, 768, &|| {
+                        entered.send(()).unwrap();
+                        let _ = released.recv_timeout(long);
+                    });
+                });
+                inside.recv_timeout(long).unwrap();
+                let ends = [(1536, alone), (800, true)].map(|(at, waits)| {
+                    let (done, end) = channel();
+                    s.spawn(move || {
+                        place(1, at, &|| ());
+                        done.send(()).unwrap();
+                    });
+                    assert_eq!(end.recv_timeout(if waits { short } else { long }).is_err(), waits, "{:?}, at {at}", keeps());
+                    end
+                });
+                release.send(()).unwrap();
+                for (end, waited) in ends.into_iter().zip([alone, true]) {
+                    if waited {
+                        end.recv_timeout(long).unwrap();
+                    }
+                }
+            });
+        }
+    }
+
+    #[test]
+    fn writers_of_the_same_bytes_wait_for_each_other_across_a_change_of_turn() {
+        use std::cell::Cell;
+        use std::sync::mpsc::channel;
+        use std::time::Duration;
+        thread_local! {
+            static TURN: Cell<Keeps> = const { Cell::new(Keeps::Units) };
+        }
+        let (long, short) = (Duration::from_secs(20), Duration::from_millis(30));
+        for (first, then) in [(Keeps::Units, Keeps::Both), (Keeps::Both, Keeps::Units)] {
+            let (m, n) = (Marks { keeps: || TURN.get(), ..idle(1, 0) }, Numbers::default());
+            let lanes: [Lane; 2] = std::array::from_fn(|_| Lane::new());
+            let place = |lane: usize, turn: Keeps, write: &dyn Fn()| {
+                TURN.set(turn);
+                assert!(m.place(&lanes[lane], &n.clock(), || 0, (768, 860), || true, |_| write()));
+            };
+            std::thread::scope(|s| {
+                let place = &place;
+                let ((entered, inside), (release, released), (done, end)) = (channel(), channel::<()>(), channel());
+                s.spawn(move || {
+                    place(0, first, &|| {
+                        entered.send(()).unwrap();
+                        let _ = released.recv_timeout(long);
+                    });
+                });
+                inside.recv_timeout(long).unwrap();
+                s.spawn(move || {
+                    place(1, then, &|| ());
+                    done.send(()).unwrap();
+                });
+                assert!(end.recv_timeout(short).is_err(), "{then:?} beside {first:?}");
+                release.send(()).unwrap();
+                end.recv_timeout(long).unwrap();
+            });
+        }
+    }
+
+    #[test]
     fn a_submission_sees_what_was_announced_before_its_copies_were_taken() {
+        WAYS.into_iter().for_each(announced_then_seen);
+    }
+
+    fn announced_then_seen(keeps: fn() -> Keeps) {
         use std::sync::Mutex;
         use std::sync::atomic::{AtomicUsize, Ordering::Acquire, Ordering::Relaxed, Ordering::Release};
         const WORDS: usize = 3 * SPAN / 8;
@@ -737,7 +870,7 @@ mod tests {
         const ROUNDS: u64 = 4_000;
         let words = || (0..WORDS).map(|_| AtomicU64::new(0)).collect::<Box<[AtomicU64]>>();
         let (title, card, said) = (words(), words(), words());
-        let (m, n) = (idle(3, card.as_ptr() as usize), Numbers::default());
+        let (m, n) = (Marks { keeps, ..idle(3, card.as_ptr() as usize) }, Numbers::default());
         let lanes: [Lane; THREADS] = std::array::from_fn(|_| Lane::new());
         let feed: Mutex<Vec<(usize, Vec<u64>)>> = Mutex::new(Vec::new());
         let left = AtomicUsize::new(THREADS);
@@ -761,9 +894,11 @@ mod tests {
                         let range = (a * 8, b * 8);
                         let placed = m.place(&lanes[t], &n.clock(), || n.finished.load(Acquire), range, || true, |dst| {
                             assert_eq!(dst as usize, card[a].as_ptr() as usize);
-                            for w in a..b {
-                                card[w].store(title[w].load(Acquire), Relaxed);
+                            let taken: Vec<u64> = title[a..b].iter().map(|w| w.load(Acquire)).collect();
+                            if next(8) == 0 {
+                                std::thread::yield_now();
                             }
+                            card[a..b].iter().zip(taken).for_each(|(w, value)| w.store(value, Relaxed));
                         });
                         if !placed {
                             let _order = m.hold(range.0, range.1);
