@@ -8,6 +8,7 @@ pub mod dlss;
 #[cfg(any(feature = "diagnostics", test))]
 mod counts;
 pub mod ffx;
+pub(crate) mod first_picture;
 pub mod fsr;
 pub(crate) mod ngx_lock;
 pub(crate) mod ngx_memory;

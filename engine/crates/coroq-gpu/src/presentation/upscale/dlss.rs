@@ -1144,13 +1144,16 @@ pub fn render_frame_begins() {
 const ADDED_A_PIXEL: u64 = 256;
 const ANOTHER_UPSCALER: u64 = 256 << 20;
 
+fn render_size_before_reset() -> [u32; 2] {
+    let [width, height] = output_size().map(|side| side.clamp(1, i32::MAX as u32) as i32);
+    let (w, h) = render_size_asked(width, height);
+    [w.max(1) as u32, h.max(1) as u32]
+}
+
 fn added_by_the_change(taken: u64, asked: u64) -> Option<u64> {
     super::reset::old_targets_go_first().then(|| {
-        let [width, height] = output_size().map(|side| side.clamp(1, i32::MAX as u32) as i32);
-        let (w, h) = render_size_asked(width, height);
-        let now = [w.max(1) as u32, h.max(1) as u32];
         let same_upscaler = taken == NOT_TAKEN || upscaler_of(taken) == upscaler_of(asked);
-        added_to_the_targets(now, render_size_after_reset(), same_upscaler)
+        added_to_the_targets(render_size_before_reset(), render_size_after_reset(), same_upscaler)
     })
 }
 
@@ -1203,10 +1206,14 @@ fn forget_sizes_at_reset() -> bool {
 }
 
 pub fn resetting() {
+    let sizes = (render_size_before_reset(), render_size_after_reset());
     if forget_sizes_at_reset() {
         title_sizes::reset_observation();
     }
-    OWN_TAKEN.store(OWN_SCALE.load(Relaxed), Relaxed);
+    let own_scale = OWN_SCALE.load(Relaxed);
+    if ![0, own_scale].contains(&OWN_TAKEN.swap(own_scale, Relaxed)) {
+        super::first_picture::begins(sizes.0, sizes.1);
+    }
     super::settle::rebuilt();
     if guard_native_resets() {
         super::reset::begin(false, true);
@@ -1227,6 +1234,7 @@ pub fn resetting() {
         );
         if was != NOT_TAKEN {
             super::change::begins();
+            super::first_picture::begins(sizes.0, sizes.1);
         }
         crate::memory::card_budget::upscaler_changed(added);
         memory_around_change();

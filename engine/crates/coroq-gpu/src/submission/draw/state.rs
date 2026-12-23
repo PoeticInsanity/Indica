@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering;
 use windows::Win32::Foundation::RECT;
 use windows::Win32::Graphics::Direct3D12::{
     D3D12_DEPTH_STENCIL_VIEW_DESC, D3D12_DSV_FLAG_READ_ONLY_DEPTH, D3D12_DSV_FLAG_READ_ONLY_STENCIL,
-    D3D12_VIEWPORT, ID3D12GraphicsCommandList1, ID3D12Resource,
+    D3D12_RESOURCE_DESC, D3D12_VIEWPORT, ID3D12GraphicsCommandList1, ID3D12Resource,
 };
 use windows::core::Interface;
 
@@ -504,12 +504,19 @@ impl State {
         }
     }
 
+    fn first_target(&self) -> Option<D3D12_RESOURCE_DESC> {
+        let first = self.targets.first().copied().or((self.depth != 0).then_some(self.depth))?;
+        crate::textures::resource::host_resource(first as crate::device::object::This).map(|texture| unsafe { texture.GetDesc() })
+    }
+
+    pub(super) fn target_size(&self) -> Option<[u32; 2]> {
+        self.first_target().map(|desc| [desc.Width as u32, desc.Height])
+    }
+
     pub(super) fn targets_name(&self) -> std::borrow::Cow<'static, str> {
-        let first = self.targets.first().copied().or((self.depth != 0).then_some(self.depth));
-        let Some(texture) = first.and_then(|t| crate::textures::resource::host_resource(t as crate::device::object::This)) else {
+        let Some(desc) = self.first_target() else {
             return "draws, no target".into();
         };
-        let desc = unsafe { texture.GetDesc() };
         let depth = if self.depth != 0 { " and depth" } else { "" };
         match self.targets.len() {
             0 => format!("draws {}x{}, depth only", desc.Width, desc.Height).into(),

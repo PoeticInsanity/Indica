@@ -121,6 +121,9 @@ impl State {
             self.quad_hide(list);
         }
         self.targets_used(list);
+        if crate::presentation::upscale::first_picture::watching() {
+            crate::presentation::upscale::first_picture::draws(self.viewports.first(), || self.target_size());
+        }
         if let Some(target) = self.rect_target.take() {
             crate::diag::arc_rect::draw(target, &self.viewports, &self.scissors);
         }

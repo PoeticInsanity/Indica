@@ -465,6 +465,18 @@ impl Host {
             })
             .collect();
         let own = (desc.Width as u32, desc.Height);
+        if crate::presentation::upscale::first_picture::last_one_stays() {
+            if crate::presentation::framegen::hudless::looking() {
+                drop(crate::presentation::framegen::hudless::take(
+                    texture,
+                    over.is_empty(),
+                    [own.0, own.1],
+                    format,
+                    "none: this picture is not shown, the last one stays on screen",
+                ));
+            }
+            return None;
+        }
         let mut trace = crate::presentation::framegen::trace::Frame::begin(frame, [own.0, own.1], format.0, over.len());
         let [width, height] = crate::presentation::planes::picture_size(
             [own.0, own.1],
