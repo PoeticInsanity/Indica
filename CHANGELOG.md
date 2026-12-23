@@ -18,6 +18,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **In-game menu:** In the left column, the mark slides from page to page as in the launcher, and the page fades in
   quickly. What the pointer is over lights up, and gives a little when pressed. Nothing moves when Windows' animation
   effects are off (`COROQ_F10_SLIDE=0`: the mark jumps, as before).
+- **Launcher:** The rounded corner where a page meets the side bar and the title bar is back, sharp at every display
+  scale, in a window and maximized.
 
 ### Fixed
 

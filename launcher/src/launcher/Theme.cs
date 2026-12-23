@@ -242,6 +242,26 @@ internal static class Tokens {
     }
 }
 
+internal sealed class Seam : FrameworkElement {
+    readonly Brush line;
+    internal Seam(Brush line) { this.line = line; IsHitTestVisible = false; }
+    internal static T Cut<T>(T page) where T : FrameworkElement {
+        page.SizeChanged += delegate { page.Clip = Shape(page.RenderSize,0); };
+        return page;
+    }
+    static Geometry Shape(Size size,double inset) {
+        double round = Math.Min(Tokens.Number("shape.seam.radius"),Math.Min(size.Width,size.Height) / 2);
+        var g = new RectangleGeometry(new Rect(inset,inset,size.Width + round,size.Height + round),Math.Max(0,round - inset),Math.Max(0,round - inset));
+        g.Freeze();
+        return g;
+    }
+    protected override void OnDpiChanged(DpiScale before,DpiScale now) { base.OnDpiChanged(before,now); InvalidateVisual(); }
+    protected override void OnRender(DrawingContext dc) {
+        double scale = VisualTreeHelper.GetDpi(this).DpiScaleX, thick = Math.Max(1,Math.Round(scale)) / scale;
+        dc.DrawGeometry(null,new Pen(line,thick),Shape(RenderSize,thick / 2));
+    }
+}
+
 public sealed class Plate : Decorator {
     public static readonly DependencyProperty FillProperty = DependencyProperty.Register("Fill",typeof(Brush),typeof(Plate),
         new FrameworkPropertyMetadata(null,FrameworkPropertyMetadataOptions.AffectsRender));

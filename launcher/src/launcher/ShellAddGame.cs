@@ -53,7 +53,7 @@ internal sealed partial class Shell {
         var title = Headline(T(mods ? "modsDropTitle" : "dropTitle"),PageTitleSize,32,P("Ink"),true); title.TextAlignment = TextAlignment.Center;
         var line = Words(T(mods ? "modsDropHint" : "dropHint"),14,21,P("Muted"),400,true); line.TextAlignment = TextAlignment.Center; line.Margin = new Thickness(0,8,0,0);
         words.Children.Add(title); words.Children.Add(line);
-        var scene = new Grid { Background = Palette.Solid(pal["Page"],Materials.Opaque ? 1 : 0.96), Margin = new Thickness(RailWidth,0,0,0), IsHitTestVisible = false };
+        var scene = Seam.Cut(new Grid { Background = Palette.Solid(pal["Page"],Materials.Opaque ? 1 : 0.96), Margin = new Thickness(RailWidth,TopBarHeight,0,0), IsHitTestVisible = false });
         scene.Children.Add(new Plate { Role = "pane", Stroke = P("Accent"), StrokeThickness = 2, Margin = new Thickness(8) });
         scene.Children.Add(words);
         dropLayer = new Border { Child = scene, IsHitTestVisible = false };
@@ -180,8 +180,7 @@ internal sealed partial class Shell {
     }
 
     FrameworkElement EmptyLibrary() {
-        pageBleeds = true;
-        var page = new Grid { MinHeight = view.Height };
+        var page = new Grid { MinHeight = PageHeight };
         if (!Materials.Contrast) page.Children.Add(FaintMark(view.Height));
         var notice = new StackPanel();
         AddPageFileNotice(notice);

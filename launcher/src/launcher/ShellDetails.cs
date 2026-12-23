@@ -89,7 +89,7 @@ internal sealed partial class Shell {
         return row;
     }
     const double CoverFrom = 750, LowWindow = 612;
-    double HeroHeight { get { return Math.Round(Math.Max(264,Math.Min(620,view.Height * 0.46))); } }
+    double HeroHeight { get { return Math.Round(Math.Max(264,Math.Min(620,view.Height * 0.46))) - TopBarHeight; } }
     double ColumnWidth { get { return Math.Min(ContentColumn.Widest,Math.Max(0,view.Width - RailWidth - 2 * ContentColumn.Side)); } }
     FrameworkElement CoverBox(GameEntry g,double width,double height,string role,bool lifted) {
         var box = new Grid { Width = width, Height = height, VerticalAlignment = VerticalAlignment.Bottom };
@@ -99,11 +99,11 @@ internal sealed partial class Shell {
         return box;
     }
     GameTop GameHead(GameEntry g,bool compact) {
-        double height = compact ? 108 : HeroHeight;
+        double height = compact ? 80 : HeroHeight;
         var host = new Grid { Height = height };
         var picture = PagePicture(g,height);
         host.Children.Add(new Loose { Child = picture });
-        var row = new DockPanel { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0,0,0,compact ? 12 : 22) };
+        var row = new DockPanel { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0,0,0,compact ? 10 : 22) };
         bool small = !compact && view.Height < LowWindow;
         var cover = CoverBox(g,compact ? 45 : small ? 90 : 120,compact ? 60 : small ? 120 : 160,compact ? "thumb" : "control",!compact);
         cover.Margin = new Thickness(0,0,compact ? 16 : 24,0);

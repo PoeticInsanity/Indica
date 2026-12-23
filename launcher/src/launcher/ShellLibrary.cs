@@ -96,7 +96,7 @@ internal sealed partial class Shell {
     }
 
     double FeatureHeight(bool alone) {
-        return Math.Round(Math.Max(236,Math.Min(ColumnWidth * (alone ? 0.414 : 0.338),view.Height * (alone ? 0.56 : 0.46))));
+        return Math.Round(Math.Max(236,Math.Min(ColumnWidth * (alone ? 0.414 : 0.338),PageHeight * (alone ? 0.5 : 0.39))));
     }
     FrameworkElement Feature(GameEntry g,bool alone) {
         var host = new Grid { Height = FeatureHeight(alone) };
