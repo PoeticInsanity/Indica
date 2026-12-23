@@ -11,6 +11,7 @@ use super::{HIGH, PLAYERS, quality};
 
 const MAP: &str = "COROQ_SUN_SHADOW_MAP";
 const SPLIT: &str = "COROQ_SUN_SHADOW_SPLIT";
+const EDGES: &str = "COROQ_SUN_SHADOW_EDGES";
 
 const WIDTHS: (usize, [u8; 16]) =
     (0x63D_EFF8, [0x00, 0x06, 0x00, 0x00, 0x00, 0x05, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00]);
@@ -25,6 +26,7 @@ const TITLES: u32 = 2048;
 const WIDER: u32 = 3072;
 
 const SPLITS: usize = 0xCC_1690;
+const FOLLOWED: usize = 0x2E_E0F0;
 
 static BASE: AtomicUsize = AtomicUsize::new(0);
 static SPLIT_ASKED: Asked = Asked {
@@ -36,6 +38,22 @@ static SPLIT_ASKED: Asked = Asked {
     },
     value: AtomicU32::new(0),
     turns: Turns::of(SPLIT),
+};
+static EDGES_ASKED: Asked = Asked {
+    switch: EDGES,
+    known: 1.0..=3.0,
+    call: Call {
+        code: (
+            0x98_1419,
+            &[
+                0xC5, 0xFA, 0x10, 0x0D, 0x17, 0xC9, 0xB5, 0x07, 0xC5, 0xFA, 0x10, 0x15, 0xAF, 0x5A, 0x64, 0x05, 0x48, 0x8D,
+                0x4C, 0x24, 0x40, 0xE8, 0xBD, 0xCC, 0x96, 0xFF,
+            ],
+        ),
+        to: (FOLLOWED, &[0x56, 0x57, 0x53, 0x48, 0x81, 0xEC, 0xE0, 0x00, 0x00, 0x00]),
+    },
+    value: AtomicU32::new(0),
+    turns: Turns::of(EDGES),
 };
 
 struct Call {
@@ -87,6 +105,13 @@ extern "system" fn split(weight: f32) {
     title(SPLIT_ASKED.now(base).map_or(weight, |asked| weight.min(asked)));
 }
 
+extern "system" fn around_the_followed(sphere: usize, scale: f32, ahead: f32) -> u8 {
+    let base = BASE.load(Acquire);
+    let title: extern "system" fn(usize, f32, f32) -> u8 = unsafe { std::mem::transmute(base + FOLLOWED) };
+    let asked = if scale == 1.0 { EDGES_ASKED.now(base) } else { None };
+    title(sphere, asked.unwrap_or(scale), ahead)
+}
+
 fn number(value: Option<&str>, known: &RangeInclusive<f32>) -> Option<Result<f32, String>> {
     let asked = value.map(str::trim).filter(|v| !matches!(*v, "" | "0"))?;
     let within = asked.parse().ok().filter(|v| known.contains(v));
@@ -120,6 +145,11 @@ pub(super) fn install(base: usize) {
     }
     BASE.store(base, Release);
     SPLIT_ASKED.install(base, split as *const () as usize, "the nearest cascades end farther from the camera");
+    EDGES_ASKED.install(
+        base,
+        around_the_followed as *const () as usize,
+        "the first cascade covers more room around the character or the vehicle",
+    );
 }
 
 #[cfg(test)]
@@ -132,6 +162,8 @@ mod tests {
 
     type Size = extern "system" fn(*mut [u32; 2], u32, u32, u8, *mut u32);
     const SIZE: usize = 0x1CE_8BB0;
+    const SCALE: usize = 0x84D_DD38;
+    const ONE: usize = 0x5FC_6ED8;
     const ENDS: usize = 0x84D_DB40;
 
     fn one_title_at_a_time() -> MutexGuard<'static, ()> {
@@ -145,8 +177,8 @@ mod tests {
 
     fn a_title(asked: &Asked, hook: usize) -> (usize, usize) {
         let ((at, code), (to, entry)) = (asked.call.code, asked.call.to);
-        let pages = [0x1000, to, at, QUALITY_READ.0, SETTINGS, ENDS].map(|rva| rva & !0xFFF..(rva & !0xFFF) + 0x1000);
-        let base = title_image::with_pages(pages[5].end, &pages);
+        let pages = [0x1000, to, at, QUALITY_READ.0, SETTINGS, ONE, SCALE].map(|rva| rva & !0xFFF..(rva & !0xFFF) + 0x1000);
+        let base = title_image::with_pages(pages[6].end, &pages);
         let write = |rva: usize, bytes: &[u8]| title_image::write(base + rva, bytes);
         for (rva, bytes) in PLAYERS.into_iter().chain([(at, code), (to, entry)]) {
             write(rva, bytes);
@@ -212,23 +244,57 @@ mod tests {
     }
 
     #[test]
-    fn the_title_calls_there_what_ends_its_cascades() {
-        let ((at, code), (to, entry)) = (SPLIT_ASKED.call.code, SPLIT_ASKED.call.to);
-        title_image::assert_holds(at, code);
-        title_image::assert_holds(to, entry);
-        title_image::assert_aims(&[(to, at + code.len() - 4, 0)]);
+    fn the_first_cascade_covers_more_room_only_where_the_title_s_scripts_ask_nothing() {
+        const ENTERS: [u8; 7] = [0x48, 0x81, 0xEC, 0x88, 0x00, 0x00, 0x00];
+        const LEAVES: [u8; 14] = [0xC5, 0xFA, 0x10, 0x44, 0x24, 0x40, 0x48, 0x81, 0xC4, 0x88, 0x00, 0x00, 0x00, 0xC3];
+        const NOTES: [u8; 5] = [0xF3, 0x0F, 0x11, 0x09, 0xC3];
+        let _one = one_title_at_a_time();
+        let (base, settings) = a_title(&EDGES_ASKED, around_the_followed as *const () as usize);
+        let (at, code) = EDGES_ASKED.call.code;
+        for (rva, bytes) in [
+            (at - ENTERS.len(), &ENTERS[..]),
+            (at + code.len(), &LEAVES),
+            (FOLLOWED, &NOTES),
+            (ONE, &1.0f32.to_le_bytes()),
+        ] {
+            title_image::write(base + rva, bytes);
+        }
+        BASE.store(base, Release);
+        EDGES_ASKED.value.store(1.5f32.to_bits(), Relaxed);
+        let first: extern "system" fn() -> f32 = unsafe { std::mem::transmute(base + at - ENTERS.len()) };
+        let given = |quality: i32, scale: f32| {
+            title_image::write(settings + QUALITY, &quality.to_le_bytes());
+            title_image::write(base + SCALE, &scale.to_le_bytes());
+            first()
+        };
+        assert_eq!([0, 1, 2, 3].map(|quality| given(quality, 1.0)), [1.0, 1.0, 1.5, 1.5]);
+        assert_eq!([0, 1, 2, 3].map(|quality| given(quality, 0.6)), [0.6; 4], "a scale its scripts chose is kept");
+    }
+
+    #[test]
+    fn the_title_calls_there_what_ends_its_cascades_and_what_follows_the_character() {
+        for asked in [&SPLIT_ASKED, &EDGES_ASKED] {
+            let ((at, code), (to, entry)) = (asked.call.code, asked.call.to);
+            title_image::assert_holds(at, code);
+            title_image::assert_holds(to, entry);
+            title_image::assert_aims(&[(to, at + code.len() - 4, 0)]);
+        }
+        let (at, _) = EDGES_ASKED.call.code;
+        title_image::assert_aims(&[(SCALE, at + 4, 0), (ONE, at + 12, 0)]);
+        title_image::assert_holds(ONE, &1.0f32.to_le_bytes());
     }
 
     #[test]
     fn a_number_out_of_what_is_known_is_refused_and_none_leaves_all_to_the_title() {
-        let known = &SPLIT_ASKED.known;
+        let (split, edges) = (&SPLIT_ASKED.known, &EDGES_ASKED.known);
         for none in [None, Some(""), Some("0"), Some(" 0 ")] {
-            assert!(number(none, known).is_none(), "{none:?}");
+            assert!(number(none, split).is_none() && number(none, edges).is_none(), "{none:?}");
         }
-        assert_eq!([Some("0.88"), Some(" 0.78 ")].map(|asked| number(asked, known)), [Some(Ok(0.88)), Some(Ok(0.78))]);
-        assert_eq!(number(Some("0.2"), known), Some(Err("0.2 is not a number from 0.5 to 0.95".to_owned())));
-        for other in ["4", "-1", "NaN", "inf", "far"] {
-            assert!(number(Some(other), known).is_some_and(|asked| asked.is_err()), "{other}");
+        assert_eq!(number(Some("0.88"), split), Some(Ok(0.88)));
+        assert_eq!(number(Some(" 1.5 "), edges), Some(Ok(1.5)));
+        assert_eq!(number(Some("0.2"), split), Some(Err("0.2 is not a number from 0.5 to 0.95".to_owned())));
+        for other in ["4", "-1", "NaN", "inf", "wide"] {
+            assert!(number(Some(other), edges).is_some_and(|asked| asked.is_err()), "{other}");
         }
     }
 

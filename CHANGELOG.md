@@ -70,6 +70,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   one the first three end farther, each a little coarser for it. Where the game follows nobody, they end at 6, 17 and
   50 metres by themselves, and at 9, 23 and 56 with 0.83. It is meant to go with a map of 3072 points.
   `COROQ_TURNS=COROQ_SUN_SHADOW_SPLIT:7` compares both in one run.
+- **Picture:** `COROQ_SUN_SHADOW_EDGES=1.5`, off by default and still being measured, for High and Ultra sun shadows. On
+  foot, the sharpest slice only holds two or three metres around the character: what stands beside, near the edges of
+  the screen, takes the shadows of the second one, about five times coarser. The number, from 1 to 3, makes that room
+  as many times wider, and its points with it: 1.5 with a map of 3072 points keeps them as fine as they are today. A
+  room that the game's scripts choose is kept. `COROQ_TURNS=COROQ_SUN_SHADOW_EDGES:7` compares both in one run.
 - **Launcher:** When DLSS 5's file, `nvngx_dlssnr.dll`, is missing, changed or not signed by NVIDIA, its row now also
   offers "Choose the file…", for a PC where Repair cannot download it. The file you choose is checked first: on an
   RTX 50, any version of the model signed by NVIDIA is taken; on an RTX 40, only the one that comes with Coroq. A
