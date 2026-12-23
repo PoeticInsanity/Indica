@@ -208,6 +208,16 @@ pub(crate) fn this_cards_lines() -> [String; 2] {
 }
 
 #[test]
+fn a_loop_of_the_title_that_may_end_before_a_lanes_last_turn_is_refused() {
+    let takes = |cut_short| {
+        let mesh = Meshes { first_lane: true, cut_short, ..drawn::FULL };
+        forms::takes(&forms::with_forms(Form::Corner, || samples::mesh(mesh)).dxil, Form::Corner)
+    };
+    assert!(takes(false));
+    assert!(!takes(true));
+}
+
+#[test]
 fn the_journal_says_the_card_and_what_stands_in_for_what_it_lacks() {
     let of = |has: [bool; 2], meshes, weights| said("GTX 1080 Ti", has, Lacks { meshes, weights }, 0);
     let [meshes, weights] = of([false; 2], true, true);

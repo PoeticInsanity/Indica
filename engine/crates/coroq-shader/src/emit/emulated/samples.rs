@@ -18,6 +18,7 @@ pub struct Meshes {
     pub clipped: bool,
     pub of_primitives: bool,
     pub first_lane: bool,
+    pub cut_short: bool,
     pub quads: bool,
     pub shared: bool,
     pub voted: bool,
@@ -206,7 +207,7 @@ impl Make {
         now
     }
 
-    fn several_turns_each(&mut self, x: V) -> V {
+    fn several_turns_each(&mut self, x: V, cut_short: bool) -> V {
         let turns = self.part(x, 0, 2);
         let (enter, head, after) = (self.at, self.s.m.new_block(), self.s.m.new_block());
         let (word, zero, most, no) = (self.s.t.i32, self.int(0), self.int(4096), self.s.m.bool(false));
@@ -226,7 +227,9 @@ impl Make {
         let out = self.select(same, enough, no);
         let next = self.by(Bin::Add, round, 1);
         let last = self.cmp(pred::IUGE, next, most);
-        self.s.m.mark_round_limit(last);
+        if !cut_short {
+            self.s.m.mark_round_limit(last);
+        }
         let done = self.bin(Bin::Or, out, last);
         self.s.m.terminate(head, Term::CondBr(done, after, head));
         for (phi, more) in [(round, next), (turn, then), (was, now)] {
@@ -421,7 +424,7 @@ pub fn mesh(p: Meshes) -> HostShader {
         let counted = k.part(thread, 2, 2);
         let counted = k.each_lane_in_turn_counted(counted);
         let turn = k.bin(Bin::Add, turn, counted);
-        let several = k.several_turns_each(thread);
+        let several = k.several_turns_each(thread, p.cut_short);
         let turn = k.bin(Bin::Xor, turn, several);
         let other = k.by(Bin::Add, turn, 1000);
         let turn = k.select(same, turn, other);

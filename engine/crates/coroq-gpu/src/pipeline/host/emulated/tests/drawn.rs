@@ -466,7 +466,7 @@ fn compared(board: &mut Board, container: &[u8], seeds: u32) -> Result<Option<(b
     Ok(Some((corners, ways)))
 }
 
-const FULL: Meshes = Meshes {
+pub(super) const FULL: Meshes = Meshes {
     threads: 128,
     vertices: 128,
     primitives: 128,
@@ -474,6 +474,7 @@ const FULL: Meshes = Meshes {
     clipped: false,
     of_primitives: false,
     first_lane: false,
+    cut_short: false,
     quads: false,
     shared: false,
     voted: false,
