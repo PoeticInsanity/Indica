@@ -222,7 +222,7 @@ impl NisScaler {
         };
         let banks = [texture()?, texture()?];
         let (upload, data) = host
-            .upload_buffer(crate::memory::host_pools::Pool::Upload, 2 * BANK_BYTES)
+            .upload_for_long(crate::memory::host_pools::Pool::Upload, 2 * BANK_BYTES)
             .ok_or("the filter banks' upload buffer")?;
         for (i, numbers) in [scale, usm].iter().enumerate() {
             for (phase, row) in numbers.chunks_exact(TAPS).enumerate() {

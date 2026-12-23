@@ -44,7 +44,7 @@ fn upload(device: &ID3D12Device3, cached: bool, bytes: u64) -> Upload {
     }
 }
 
-fn copied(device: &ID3D12Device3, kind: D3D12_COMMAND_LIST_TYPE, rounds: usize, copies: &[(&ID3D12Resource, u64, &ID3D12Resource, u64)], bytes: u64) -> f64 {
+pub(in crate::memory::heaps) fn copied(device: &ID3D12Device3, kind: D3D12_COMMAND_LIST_TYPE, rounds: usize, copies: &[(&ID3D12Resource, u64, &ID3D12Resource, u64)], bytes: u64) -> f64 {
     unsafe {
         let queue: ID3D12CommandQueue =
             device.CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC { Type: kind, ..Default::default() }).expect("a queue");

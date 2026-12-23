@@ -243,7 +243,7 @@ unsafe impl Sync for Buffer {}
 
 impl Buffer {
     fn new(host: &Host, bytes: u64) -> Option<Buffer> {
-        let (resource, mapped) = host.upload_buffer(crate::memory::host_pools::Pool::Upload, bytes)?;
+        let (resource, mapped) = host.upload_for_long(crate::memory::host_pools::Pool::Upload, bytes)?;
         Some(Buffer { resource, mapped, bytes })
     }
 

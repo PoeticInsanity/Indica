@@ -739,7 +739,7 @@ impl Host {
                 if slot.rows < count {
                     let rows_made = count.next_power_of_two().max(1 << 16);
                     let bytes = (rows_made * size_of::<super::scatter::Row>()) as u64;
-                    let Some((table, data)) = self.upload_buffer(crate::memory::host_pools::Pool::Upload, bytes) else {
+                    let Some((table, data)) = self.upload_for_long(crate::memory::host_pools::Pool::Upload, bytes) else {
                         return Err(windows::core::Error::from(windows::Win32::Foundation::E_OUTOFMEMORY));
                     };
                     crate::host::name(&table, || "the fed heap's scatter table".into());

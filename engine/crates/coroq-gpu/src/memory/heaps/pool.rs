@@ -63,6 +63,7 @@ pub(super) struct Heap<H = ID3D12Heap> {
     free: BTreeMap<u64, u64>,
     pub(super) free_bytes: u64,
     pub(super) empty_ms: Option<u64>,
+    side: bool,
 }
 
 impl<H> Heap<H> {
@@ -81,6 +82,7 @@ pub(super) struct Pool<H = ID3D12Heap> {
     creation: Creation,
     pub(super) publications: u64,
     uploads: BTreeMap<usize, Upload>,
+    side: bool,
 }
 
 #[derive(Default)]
@@ -95,6 +97,7 @@ impl<H: Clone> Pool<H> {
         creation: Creation::Open,
         publications: 0,
         uploads: BTreeMap::new(),
+        side: false,
     };
 
     pub(super) fn gate(&mut self, device: usize) -> Option<Arc<Gate>> {
@@ -147,7 +150,7 @@ impl<H: Clone> Pool<H> {
 
     pub(super) fn fits_since(&self, device: usize, len: u64, since: u64) -> bool {
         self.heaps.iter().flatten().any(|h| {
-            h.device == device && h.publication > since && h.free.values().any(|&n| n >= len)
+            h.device == device && h.side == self.side && h.publication > since && h.free.values().any(|&n| n >= len)
         })
     }
 
@@ -170,7 +173,7 @@ impl<H: Clone> Pool<H> {
     fn choose(&self, device: usize, len: u64, best: bool) -> Option<(usize, u64, u64)> {
         let mut chosen: Option<(u64, usize, u64, u64)> = None;
         for (i, h) in self.heaps.iter().enumerate() {
-            let Some(h) = h.as_ref().filter(|h| h.device == device) else {
+            let Some(h) = h.as_ref().filter(|h| h.device == device && h.side == self.side) else {
                 continue;
             };
             if h.free_bytes < len || chosen.is_some_and(|(free, ..)| h.free_bytes >= free) {
@@ -202,6 +205,7 @@ impl<H: Clone> Pool<H> {
             free,
             free_bytes: size - len,
             empty_ms: None,
+            side: self.side,
         };
         match self.heaps.iter().position(Option::is_none) {
             Some(i) => {
@@ -223,6 +227,22 @@ impl<H: Clone> Pool<H> {
         number
     }
 
+    pub(super) fn belongs(&mut self, number: usize, side: bool) {
+        if let Some(Some(h)) = self.heaps.get_mut(number) {
+            h.side = side;
+        }
+    }
+
+    pub(super) fn turn(&mut self, side: bool) -> Vec<Heap<H>> {
+        self.side = side;
+        self.empties_behind()
+    }
+
+    pub(super) fn empties_behind(&mut self) -> Vec<Heap<H>> {
+        let side = self.side;
+        self.heaps.iter_mut().filter_map(|slot| slot.take_if(|h| h.side != side && h.empty())).collect()
+    }
+
     #[cfg(test)]
     pub(super) fn put(&mut self, heap: usize, at: u64, len: u64, now: impl FnOnce() -> u64) -> Option<Heap<H>> {
         self.put_keeping(heap, at, len, now, 1)
@@ -236,9 +256,11 @@ impl<H: Clone> Pool<H> {
         now: impl FnOnce() -> u64,
         keep: usize,
     ) -> Option<Heap<H>> {
+        let side = self.side;
         let Some(Some(h)) = self.heaps.get_mut(heap) else {
             return None;
         };
+        let behind = h.side != side;
         h.free_bytes += len;
         if let Some((&before, &n)) = h.free.range(..at).next_back()
             && before + n == at
@@ -261,7 +283,7 @@ impl<H: Clone> Pool<H> {
             .enumerate()
             .filter(|(i, h)| *i != heap && h.as_ref().is_some_and(|h| h.empty()))
             .count();
-        if other_empty >= keep {
+        if behind || other_empty >= keep {
             let released = self.heaps[heap].take();
             if let Some(h) = &released {
                 self.released(h.device);
@@ -336,8 +358,14 @@ fn past_kept(heaps: impl Iterator<Item = (usize, bool)>, keep: usize) -> Vec<usi
 
 impl<H> Pool<H> {
     pub(super) fn held(&self) -> (usize, u64, usize, u64) {
-        self.heaps.iter().flatten().fold((0, 0, 0, 0), |(n, size, empty, free), h| {
+        self.heaps.iter().flatten().filter(|h| h.side == self.side).fold((0, 0, 0, 0), |(n, size, empty, free), h| {
             (n + 1, size + h.size, empty + usize::from(h.empty()), free + h.free_bytes)
+        })
+    }
+
+    pub(super) fn behind(&self) -> (usize, u64, u64) {
+        self.heaps.iter().flatten().filter(|h| h.side != self.side).fold((0, 0, 0), |(n, size, used), h| {
+            (n + 1, size + h.size, used + h.size - h.free_bytes)
         })
     }
 
@@ -444,6 +472,52 @@ mod tests {
         assert_eq!(pool.empties_past(1).len(), 1);
         assert_eq!(pool.empties_past(1).len(), 0);
         assert_eq!(pool.empties_past(0).len(), 1);
+    }
+
+    #[test]
+    fn a_heap_of_the_side_left_serves_nothing_more_and_goes_with_its_last_piece() {
+        let mut pool: Pool<u32> = Pool::EMPTY;
+        let (used, _empty) = (pool.install(1, 64, 16), pool.install_empty(0, 2, 64, 0));
+        assert_eq!(pool.turn(true).iter().map(|h| *h.made()).collect::<Vec<_>>(), [2], "an empty one goes at once");
+        assert!(pool.cut(16, true).is_none(), "48 free in the one left, and none of it is given");
+        assert_eq!((pool.held(), pool.behind()), ((0, 0, 0, 0), (1, 64, 16)));
+        let made = pool.install(3, 64, 8);
+        assert_eq!(pool.cut(16, true), Some((3, made, 8)));
+        assert_eq!((pool.held(), pool.behind()), ((1, 64, 0, 40), (1, 64, 16)));
+        assert_eq!(pool.put_keeping(used, 0, 16, || 0, usize::MAX).map(|h| *h.made()), Some(1), "kept for nobody");
+        assert_eq!(pool.behind(), (0, 0, 0));
+        for (at, len) in [(8, 16), (0, 8)] {
+            assert!(pool.put_keeping(made, at, len, || 0, 1).is_none(), "the side in use keeps its spare");
+        }
+    }
+
+    #[test]
+    fn a_heap_made_for_the_side_left_while_it_was_being_left_goes_too() {
+        let mut pool: Pool<u32> = Pool::EMPTY;
+        assert!(pool.turn(true).is_empty());
+        let late = pool.install_empty(0, 1, 64, 0);
+        pool.belongs(late, false);
+        assert_eq!(pool.empties_behind().iter().map(|h| *h.made()).collect::<Vec<_>>(), [1], "empty: at once");
+        let late = pool.install(2, 64, 16);
+        pool.belongs(late, false);
+        assert!(pool.empties_behind().is_empty() && pool.cut(16, true).is_none(), "its piece is in use, the rest is not given");
+        assert!(pool.put_keeping(late, 0, 16, || 0, usize::MAX).is_some());
+        let mine = pool.install_empty(0, 3, 64, 0);
+        pool.belongs(mine, true);
+        assert!(pool.empties_behind().is_empty());
+        assert_eq!(pool.held(), (1, 64, 1, 64));
+    }
+
+    #[test]
+    fn a_side_taken_again_gives_the_room_its_heaps_still_have() {
+        let mut pool: Pool<u32> = Pool::EMPTY;
+        let first = pool.install(1, 64, 16);
+        assert!(pool.turn(true).is_empty());
+        let second = pool.install(2, 64, 16);
+        assert!(pool.turn(false).is_empty());
+        assert_eq!(pool.cut(16, true), Some((1, first, 16)));
+        assert_eq!(pool.behind(), (1, 64, 16));
+        assert!(pool.put_keeping(second, 0, 16, || 0, usize::MAX).is_some());
     }
 
     #[test]

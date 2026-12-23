@@ -85,6 +85,13 @@ struct Arena {
     waiting: u32,
     sent_in: u64,
     cut_ms: u64,
+    off_card: bool,
+}
+
+impl Arena {
+    fn read(&self, finished: u64) -> bool {
+        self.waiting == 0 && self.sent_in <= finished
+    }
 }
 
 pub(crate) struct Staging {
@@ -111,11 +118,12 @@ impl Staging {
         }
         let piece = len.max(1).next_multiple_of(16);
         self.sweep_idle(crate::host::now_ms());
-        if self.current.is_none_or(|i| self.arena(i).used + piece > ARENA) {
+        let off_card = crate::host::gpu_upload::has_left();
+        if self.current.is_none_or(|i| self.arena(i).used + piece > ARENA || self.arena(i).off_card != off_card) {
             let finished = crate::host::finished();
             let current = self.current;
             let free = self.arenas.iter().enumerate().position(|(i, a)| {
-                a.as_ref().is_some_and(|a| Some(i) != current && a.waiting == 0 && a.sent_in <= finished)
+                a.as_ref().is_some_and(|a| Some(i) != current && a.off_card == off_card && a.read(finished))
             });
             let Some(i) = free else {
                 return Err(want(false));
@@ -145,7 +153,19 @@ impl Staging {
         keep.max(self.peak.note(busy, now))
     }
 
+    fn release_left(&mut self, off_card: bool, finished: u64, mut retire: impl FnMut(Arena)) {
+        for i in 0..self.arenas.len() {
+            if let Some(arena) = self.arenas[i].take_if(|a| a.off_card != off_card && a.read(finished)) {
+                self.current = self.current.filter(|&current| current != i);
+                retire(arena);
+            }
+        }
+    }
+
     pub(super) fn sweep_idle(&mut self, now: u64) {
+        if crate::host::gpu_upload::may_leave() {
+            self.release_left(crate::host::gpu_upload::has_left(), crate::host::finished(), gone);
+        }
         if now < self.looked_ms + 1_000 {
             return;
         }
@@ -155,11 +175,7 @@ impl Staging {
         }
         self.looked_ms = now;
         if let_go_on() {
-            self.release_idle(now, crate::host::finished(), keep, |arena| {
-                ARENAS[0].fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
-                ARENAS[2].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                crate::host::retire(arena.buffer);
-            });
+            self.release_idle(now, crate::host::finished(), keep, gone);
         }
     }
 
@@ -186,7 +202,15 @@ impl Staging {
         if len > ARENA_PIECE_MOST {
             return Err(made);
         }
-        let arena = Arena { buffer: made.buffer, data: made.data, used: 0, waiting: 0, sent_in: 0, cut_ms: crate::host::now_ms() };
+        let arena = Arena {
+            off_card: off_the_card(&made.buffer),
+            buffer: made.buffer,
+            data: made.data,
+            used: 0,
+            waiting: 0,
+            sent_in: 0,
+            cut_ms: crate::host::now_ms(),
+        };
         let at = match self.arenas.iter().position(Option::is_none) {
             Some(at) => {
                 self.arenas[at] = Some(arena);
@@ -204,7 +228,8 @@ impl Staging {
             self.peak.note(held, crate::host::now_ms());
         }
         let piece = len.max(1).next_multiple_of(16);
-        if self.current.is_none_or(|i| self.arena(i).used + piece > ARENA) {
+        let off_card = crate::host::gpu_upload::has_left();
+        if self.current.is_none_or(|i| self.arena(i).used + piece > ARENA || self.arena(i).off_card != off_card) {
             self.current = Some(at);
         }
         Ok(self.cut_current(piece))
@@ -231,12 +256,32 @@ impl Staging {
         Piece { buffer: a.buffer.clone(), offset: at, data: unsafe { a.data.add(at as usize) }, arena: Some(i) }
     }
 
+    #[cfg(test)]
+    pub(crate) fn off_card(&self) -> Vec<Option<bool>> {
+        self.arenas.iter().map(|a| a.as_ref().map(|a| a.off_card)).collect()
+    }
+
     pub(crate) fn taken(&mut self, arena: Option<usize>, number: u64) {
         if let Some(Some(a)) = arena.map(|i| self.arenas.get_mut(i).and_then(Option::as_mut)) {
             a.waiting = a.waiting.saturating_sub(1);
             a.sent_in = a.sent_in.max(number);
         }
     }
+}
+
+fn gone(arena: Arena) {
+    ARENAS[0].fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+    ARENAS[2].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    crate::host::retire(arena.buffer);
+}
+
+fn off_the_card(buffer: &ID3D12Resource) -> bool {
+    use windows::Win32::Graphics::Direct3D12::D3D12_HEAP_PROPERTIES;
+    if !crate::host::gpu_upload::may_leave() {
+        return false;
+    }
+    let mut heap = D3D12_HEAP_PROPERTIES::default();
+    unsafe { buffer.GetHeapProperties(Some(&mut heap), None) }.is_ok() && crate::host::gpu_upload::made_off_the_card(&heap)
 }
 
 fn idle(arenas: &[Option<(u32, u64, u64)>], current: Option<usize>, finished: u64, now: u64, keep: usize) -> Vec<usize> {

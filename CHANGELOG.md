@@ -19,6 +19,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** While the launch picture stays up, the game's own pictures behind it, which nobody sees
   yet, are held to 120 a second. They are empty, and went by at 600 to 1,000 a second for several seconds, for nothing
   (`COROQ_LAUNCH_PACE=0`: as before).
+- **Memory and streaming:** `COROQ_UPLOADS_LEAVE_FULL_CARD=1`, off by default until it has been played, does the same
+  on a card under 9 GB, but only once it has been full for 5 seconds in a row and the PC has the room, 512 MB of its
+  memory left free. Nothing changes where the driver leaves that memory in the PC.
 
 ### Fixed
 

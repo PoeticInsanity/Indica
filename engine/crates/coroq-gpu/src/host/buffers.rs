@@ -66,12 +66,17 @@ impl Host {
 
     #[track_caller]
     pub(crate) fn upload_buffer(&self, pool: Pool, size: u64) -> Option<(ID3D12Resource, *mut u8)> {
-        self.upload_with(pool, size, crate::memory::heaps::Wait::Immediate)
+        self.upload_with(pool, size, crate::memory::heaps::Wait::Immediate, false)
+    }
+
+    #[track_caller]
+    pub(crate) fn upload_for_long(&self, pool: Pool, size: u64) -> Option<(ID3D12Resource, *mut u8)> {
+        self.upload_with(pool, size, crate::memory::heaps::Wait::Immediate, super::gpu_upload::may_leave())
     }
 
     #[track_caller]
     pub(crate) fn upload_unlocked(&self, pool: Pool, size: u64) -> Option<(ID3D12Resource, *mut u8)> {
-        self.upload_with(pool, size, crate::memory::heaps::Wait::Unlocked)
+        self.upload_with(pool, size, crate::memory::heaps::Wait::Unlocked, false)
     }
 
     #[track_caller]
@@ -80,11 +85,13 @@ impl Host {
         pool: Pool,
         size: u64,
         wait: crate::memory::heaps::Wait,
+        apart: bool,
     ) -> Option<(ID3D12Resource, *mut u8)> {
         MADE[0].fetch_add(1, Ordering::Relaxed);
         MADE[1].fetch_add(size, Ordering::Relaxed);
         let in_pc = super::gpu_upload::pool_in_pc(pool);
-        if in_pc == super::gpu_upload::in_pc()
+        if !apart
+            && super::gpu_upload::shares_heaps(pool)
             && let Some(buffer) = crate::memory::heaps::buffer_with(
                 &self.device,
                 crate::memory::heaps::Kind::Upload,

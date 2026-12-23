@@ -8,10 +8,12 @@ use std::time::{Duration, Instant};
 
 use windows::core::Interface;
 
-use super::allocation::{heap_size, make_heap};
+use super::allocation::{heap_size, make_heap, upload_heap_size};
 use super::pool::Pool;
 use super::demand::uploads_small;
-use super::{HEAP, KINDS, Kind, MOST, activity, join_uploads, pools, retire, spare_let_go, spare_pressed};
+use super::{
+    HEAP, KINDS, Kind, MOST, activity, full_card, join_uploads, let_go, pools, retire, spare_let_go, spare_pressed,
+};
 use crate::memory::card_budget::Hold;
 use crate::memory::host_pools::Place;
 
@@ -474,11 +476,18 @@ fn key_of(kind: Kind, device: &windows::Win32::Graphics::Direct3D12::ID3D12Devic
 }
 
 fn install(kind: Kind, key: usize, heap: windows::Win32::Graphics::Direct3D12::ID3D12Heap, size: u64) {
+    let side = full_card::side(kind, &heap);
     let mut pools = pools();
     let pool = &mut pools[kind as usize];
-    pool.install_empty(key, heap, size, now_ms());
+    let number = pool.install_empty(key, heap, size, now_ms());
+    pool.belongs(number, side);
+    let late = pool.empties_behind();
     if pool.resumed(key) {
         tracing::info!(kind = kind as usize, "heaps for placed buffers: made again after a refusal for lack of memory");
+    }
+    drop(pools);
+    for h in late {
+        let_go(kind as usize, h);
     }
 }
 
@@ -553,6 +562,22 @@ fn stock_uploads() {
         }
         install(Kind::Upload, key, heap, size);
     }
+}
+
+pub(super) fn uploads_stock(left: bool) -> u64 {
+    upload_heap_size(left) * UPLOAD_STOCK as u64
+}
+
+pub(super) fn uploads_ready() -> Vec<(usize, windows::Win32::Graphics::Direct3D12::ID3D12Heap, u64)> {
+    let Some(host) = crate::host::made() else { return Vec::new() };
+    let (key, size) = (key_of(Kind::Upload, &host.device), heap_size(Kind::Upload));
+    let one = |_| {
+        let _hold = room_for(Kind::Upload, size)?;
+        let tracked = activity::tracking().then(|| activity::of(Kind::Upload));
+        let name = "a heap of placed buffers (upload, made for the other side)";
+        make_heap(&host.device, Kind::Upload, size, tracked, name).ok().map(|heap| (key, heap, size))
+    };
+    (0..UPLOAD_STOCK).map_while(one).collect()
 }
 
 const DEMAND: usize = 0;

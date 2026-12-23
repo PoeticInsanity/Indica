@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use windows::Win32::Graphics::Direct3D12::{
     D3D12_CPU_PAGE_PROPERTY_NOT_AVAILABLE, D3D12_FEATURE_ARCHITECTURE1, D3D12_FEATURE_D3D12_OPTIONS16,
     D3D12_FEATURE_DATA_ARCHITECTURE1, D3D12_FEATURE_DATA_D3D12_OPTIONS16, D3D12_HEAP_DESC,
-    D3D12_HEAP_FLAG_ALLOW_ONLY_BUFFERS, D3D12_HEAP_PROPERTIES, D3D12_HEAP_TYPE_GPU_UPLOAD, D3D12_MEMORY_POOL_L1,
-    ID3D12Device, ID3D12Heap,
+    D3D12_HEAP_FLAG_ALLOW_ONLY_BUFFERS, D3D12_HEAP_PROPERTIES, D3D12_HEAP_TYPE_CUSTOM, D3D12_HEAP_TYPE_GPU_UPLOAD,
+    D3D12_MEMORY_POOL_L1, ID3D12Device, ID3D12Heap,
 };
 use windows::Win32::Graphics::Dxgi::{
     CreateDXGIFactory2, DXGI_CREATE_FACTORY_FLAGS, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, DXGI_QUERY_VIDEO_MEMORY_INFO,
@@ -228,7 +228,64 @@ pub(crate) fn in_pc() -> bool {
             );
         });
     }
-    kept
+    kept || has_left()
+}
+
+const LEAVE_SWITCH: &str = "COROQ_UPLOADS_LEAVE_FULL_CARD";
+
+const LEAVE_UNDER: u64 = 9 << 30;
+
+static MAY_LEAVE: OnceLock<bool> = OnceLock::new();
+static LEFT: AtomicBool = AtomicBool::new(false);
+
+fn leaves_when_full(on: bool, asked: Setting, six_gb: bool, on_card: bool, card: u64) -> bool {
+    on && on_card && asked == Setting::Auto && !six_gb && (1..LEAVE_UNDER).contains(&card)
+}
+
+pub(crate) fn may_leave() -> bool {
+    if let Some(&may) = MAY_LEAVE.get() {
+        return may;
+    }
+    let Some(&on_card) = ON_CARD_BY_DRIVER.get() else { return false };
+    let card = crate::memory::ballast::effective_size();
+    if card == 0 {
+        return false;
+    }
+    *MAY_LEAVE.get_or_init(|| {
+        let on = std::env::var(LEAVE_SWITCH).is_ok_and(|v| v.trim() == "1");
+        let may = leaves_when_full(on, pc_asked(), crate::memory::card_budget::six_gb::on(), on_card, card);
+        if on {
+            let does = if may {
+                "it leaves this card once the card is full and the PC has room"
+            } else {
+                "it stays where it is on this PC"
+            };
+            tracing::info!(
+                may,
+                card_mb = card >> 20,
+                "upload memory: {does} ({LEAVE_SWITCH}=1, for cards under {} MB whose driver puts it on them)",
+                LEAVE_UNDER >> 20
+            );
+        }
+        may
+    })
+}
+
+#[cfg(test)]
+pub(crate) fn may_leave_for_a_test() {
+    MAY_LEAVE.set(true).expect("asked for before anything looks");
+}
+
+pub(crate) fn has_left() -> bool {
+    LEFT.load(Ordering::Acquire)
+}
+
+pub(crate) fn turn(left: bool) {
+    LEFT.store(left, Ordering::Release);
+}
+
+pub(crate) fn made_off_the_card(heap: &D3D12_HEAP_PROPERTIES) -> bool {
+    may_leave() && heap.Type == D3D12_HEAP_TYPE_CUSTOM
 }
 
 fn stays_with_the_driver(pool: Pool, typed: bool, simulated: bool) -> bool {
@@ -237,6 +294,10 @@ fn stays_with_the_driver(pool: Pool, typed: bool, simulated: bool) -> bool {
 
 pub(crate) fn pool_in_pc(pool: Pool) -> bool {
     in_pc() && !stays_with_the_driver(pool, card_mapped(), super::card_as::lacks_upload_heaps())
+}
+
+pub(crate) fn shares_heaps(pool: Pool) -> bool {
+    !(in_pc() || may_leave()) || !stays_with_the_driver(pool, card_mapped(), super::card_as::lacks_upload_heaps())
 }
 
 static FED_DIRECT: OnceLock<bool> = OnceLock::new();
@@ -431,6 +492,21 @@ mod tests {
         for (value, six_gb) in [(None, true), (Some("1"), true), (Some("1"), false)] {
             assert!(!kept_in_pc(Setting::of_auto(value), six_gb, false), "a driver that leaves it in the PC is left alone");
         }
+    }
+
+    #[test]
+    fn upload_memory_leaves_a_full_card_of_8_gb_only_where_it_is_on_it() {
+        let mb = 1 << 20;
+        let may = |on: bool, value: Option<&str>, six_gb: bool, on_card: bool, card_mb: u64| {
+            leaves_when_full(on, Setting::of_auto(value), six_gb, on_card, card_mb * mb)
+        };
+        for card_mb in [7_209, 8_188, 9_215, 0, 9_216, 10_240, 16_384] {
+            assert_eq!(may(true, None, false, true, card_mb), (1..9_216).contains(&card_mb), "{card_mb}");
+            assert!(!may(false, None, false, true, card_mb), "{card_mb}: off unless asked for");
+        }
+        assert!(!may(true, None, true, true, 6_144), "a 6 GB card has it in the PC from the start");
+        assert!(!may(true, None, false, false, 8_188), "the driver leaves it in the PC already");
+        assert!(!may(true, Some("0"), false, true, 8_188) && !may(true, Some("1"), false, true, 8_188), "asked for by hand");
     }
 
     #[test]

@@ -4,8 +4,8 @@
 use super::growth::Probe;
 use super::pool::{REFUSE_COOLDOWN, Refusal};
 use super::{
-    Kind, Wait, activity, ahead, card_heap_made, demand, fixed_heap_size, geometry_in_pc, join_uploads, mapped_heap_size,
-    pc_heap_made, pc_tiles_heap, pc_tiles_refused, pools,
+    Kind, Wait, activity, ahead, card_heap_made, demand, fixed_heap_size, full_card, geometry_in_pc, join_uploads,
+    mapped_heap_size, pc_heap_made, pc_tiles_heap, pc_tiles_refused, pools,
 };
 use std::sync::atomic::Ordering;
 use windows::Win32::Graphics::Direct3D12::*;
@@ -254,6 +254,7 @@ fn grow(
             a.new_heap_fits.fetch_add(1, Ordering::Relaxed);
         }
         let number = pool.install_for(key, kept, size, len);
+        pool.belongs(number, full_card::side(kind, &heap));
         if pool.resumed(key) {
             tracing::info!(kind = kind as usize, "heaps for placed buffers: made again after a refusal for lack of memory");
         }
@@ -267,9 +268,15 @@ pub(super) fn heap_size(kind: Kind) -> u64 {
         fixed
     } else if kind == Kind::Card && crate::memory::card_budget::small_grain() {
         crate::memory::card_budget::GATE_SMALL_HEAP
+    } else if kind == Kind::Upload {
+        upload_heap_size(crate::host::gpu_upload::has_left())
     } else {
         mapped_heap_size(kind, crate::memory::commit::compact::small_heaps)
     }
+}
+
+pub(super) fn upload_heap_size(left: bool) -> u64 {
+    mapped_heap_size(Kind::Upload, || crate::memory::commit::compact::small_heaps() || full_card::small_heaps(left))
 }
 
 pub(super) fn make_heap(

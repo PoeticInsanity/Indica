@@ -102,6 +102,7 @@ mod allocation;
 #[cfg(test)]
 mod costs;
 mod demand;
+mod full_card;
 mod growth;
 mod later;
 mod pool;
@@ -198,11 +199,15 @@ fn put_back(kind: usize, heap: usize, at: u64, len: u64) {
         pool.put_keeping(heap, at, len, crate::host::now_ms, keep)
     };
     if let Some(h) = released {
-        if crate::host::list_fence::on() {
-            crate::host::retire(Fenced { kind, heap: Some(h) });
-        } else {
-            retire(kind, h);
-        }
+        let_go(kind, h);
+    }
+}
+
+fn let_go(kind: usize, h: Heap) {
+    if crate::host::list_fence::on() {
+        crate::host::retire(Fenced { kind, heap: Some(h) });
+    } else {
+        retire(kind, h);
     }
 }
 
@@ -387,6 +392,7 @@ pub(crate) fn second() {
     crate::textures::detile_gpu::second();
     crate::pipeline::driver_cache_second();
     crate::memory::commit::low_ram::second();
+    full_card::second();
     if !spare_let_go() {
         return;
     }
@@ -429,6 +435,7 @@ pub(crate) fn second() {
 
 pub(crate) fn spare_line() {
     pc_spare_line();
+    full_card::line();
     let s: [u64; 3] = std::array::from_fn(|i| SPARE[i].swap(0, Ordering::Relaxed));
     if s.iter().all(|&n| n == 0) {
         return;
