@@ -63,6 +63,7 @@ internal sealed class GameEntry {
     } }
     public MfgFallback mfgFallback { get; set; }
     public MfgFallback routeFallback { get; set; }
+    public MfgFallback fsr4Fallback { get; set; }
     public Dictionary<string,ShaderPrep> preps { get; set; }
     public GameEntry() {
         shaders = "never"; console = "series-x"; preload = true;
@@ -82,6 +83,7 @@ internal sealed class GameEntry {
         if (staleBy != "engine" && staleBy != "driver") staleBy = null;
         if (mfgFallback != null && !mfgFallback.Valid) mfgFallback = null;
         if (routeFallback != null && !routeFallback.Valid) routeFallback = null;
+        if (fsr4Fallback != null && !fsr4Fallback.Valid) fsr4Fallback = null;
         if (preps == null) return;
         foreach (string name in preps.Where(k => k.Key == console || !Consoles.Contains(k.Key) || k.Value == null || !k.Value.Valid).Select(k => k.Key).ToList()) preps.Remove(name);
         if (preps.Count == 0) preps = null;

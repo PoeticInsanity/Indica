@@ -51,6 +51,10 @@ impl Offered {
         Some(number)
     }
 
+    pub fn is_fsr4(&self) -> bool {
+        self.number().is_some_and(|[major, ..]| major >= 4)
+    }
+
     fn rank(&self) -> ([u32; 3], u64) {
         (self.number().unwrap_or_default(), self.id & !DRIVER_ID_BIT)
     }
@@ -139,9 +143,8 @@ impl Fsr4 {
 }
 
 pub fn fsr4(offered: &[Offered], running: Option<&Offered>, pick: Option<&Offered>) -> Fsr4 {
-    let four = |o: &Offered| o.number().is_some_and(|[major, ..]| major >= 4);
     let served = running.or(pick).or_else(|| selected(offered));
-    let is_offered = offered.iter().any(four) || served.is_some_and(four);
+    let is_offered = offered.iter().any(Offered::is_fsr4) || served.is_some_and(Offered::is_fsr4);
     Fsr4 {
         offered: is_offered,
         served: served.map(|o| {
@@ -161,6 +164,14 @@ mod tests {
             .into_iter()
             .map(|(id, name)| Offered { id, name: name.to_owned() })
             .collect()
+    }
+
+    #[test]
+    fn fsr4_is_told_from_the_versions_before_it() {
+        let told: Vec<bool> = offered().iter().map(Offered::is_fsr4).collect();
+        assert_eq!(told, [true, false, false, false]);
+        assert!(Offered { id: DRIVER_ID_BIT | 0x500, name: "5.0.0 *".to_owned() }.is_fsr4());
+        assert!(!Offered { id: 1, name: "unknown".to_owned() }.is_fsr4());
     }
 
     #[test]

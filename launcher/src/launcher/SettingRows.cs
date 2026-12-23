@@ -160,7 +160,9 @@ internal sealed partial class Shell {
         if (s.Toggle) return row.Turn(M("off"),M("on"),s.Words[at] == "on",on => { g.SetSwitch(s.Key,on ? "on" : "off"); SaveGraphics(g); },s.Words[0] == "on");
         var order = Rising(s);
         var labels = order.Select(w => SwitchChoice(s,w)).ToArray();
-        Action<int> pick = i => { g.SetSwitch(s.Key,order[i]); SaveGraphics(g); };
+        bool version = s.Key == Fsr4Fallback.Field;
+        if (version) Fsr4Kept(row,g);
+        Action<int> pick = i => { g.SetSwitch(s.Key,order[i]); if (version) Fsr4Chosen(); SaveGraphics(g); };
         int now = Array.IndexOf(order,s.Words[at]), rest = Array.IndexOf(order,s.Words[0]);
         if (s.Key == "tree_distance") return row.Steps(labels,now,pick,rest);
         return labels.Length <= 3 ? row.Segments(labels,now,pick,rest) : labels.Length > 4 && order.All(w => Figure(w) == null) ? row.Named(labels,now,pick,rest) : row.Turns(labels,now,pick,rest);

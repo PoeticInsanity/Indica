@@ -94,7 +94,7 @@ Codes that come from Windows rather than the engine:
 
 - After a freeze that the game's watchdog ended, the cause reads "the game froze, then stopped by itself.", whatever the code.
 - On code 2 the title becomes **This PC cannot run the game**, with what is missing and no **Play again**: it changes nothing while the cause remains.
-- When the unlock of multiple frame generation was turned off after the stop, the window says so, with **Turn back on**.
+- When the unlock of multiple frame generation was turned off after the stop, the window says so, with **Turn back on**. The same goes for FSR 4 chosen on a Radeon card before the RX 9000: the launcher sets it back to Auto.
 
 What to do for each cause: [Troubleshooting](troubleshooting.md).
 

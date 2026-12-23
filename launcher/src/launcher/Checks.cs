@@ -5277,6 +5277,8 @@ internal static class Checks {
             case "fsr4Line43":
                 Fsr4Line43Checks.Run();
                 Shell.Fsr4Line43WindowChecks(home);
+                Fsr4FallbackChecks.Run(root);
+                Shell.Fsr4FallbackWindowChecks(root,home);
                 break;
             case "recoRule":
                 WithFeatureOff(OutputShapes.DefaultLinesVariable,RecoRuleChecks);

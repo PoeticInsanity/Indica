@@ -296,6 +296,9 @@ pub(crate) fn create(desc: *const u8) -> (Context, u32) {
         from_driver = running.as_ref().is_some_and(ffx::Offered::from_driver),
         "FSR: the title's upscaler context made"
     );
+    if running.as_ref().is_some_and(ffx::Offered::is_fsr4) && !fsr4_by_default() {
+        crate::presentation::splash::launcher_state("fsr4", "early");
+    }
     *LAST_PROVIDER.lock().unwrap_or_else(|e| e.into_inner()) = running;
     let live = Live { handle: context, regeneration: Default::default() };
     let runtime = SharedContext {

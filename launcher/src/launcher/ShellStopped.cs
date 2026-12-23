@@ -12,7 +12,7 @@ internal sealed partial class Shell {
     static readonly TimeSpan EarlyStop = TimeSpan.FromMinutes(2);
     void BuildStopped(Crash crash) {
         if (!demo) crash.LookForFault();
-        bool fallback = crash.MfgFallback != null || crash.RouteFallback != null;
+        bool fallback = crash.MfgFallback != null || crash.RouteFallback != null || crash.Fsr4Fallback != null;
         var found = crash.Duration < EarlyStop && !fallback && crash.Rule == null ?
             StartObstacle.Behind(StopWords.Cause(crash.Summary),crash.Unsupported,StartChecks(),CheckedCache,SystemDrive,EngineCheckedAt()) : null;
         var said = StopWords.Of(crash,found,locale);
@@ -40,6 +40,8 @@ internal sealed partial class Shell {
             sheet.Body.Children.Add(MfgFallbackNote(crash));
         if (crash.RouteFallback != null && (demo || crash.Game == null || crash.Game.routeFallback != null))
             sheet.Body.Children.Add(RouteFallbackNote(crash));
+        if (crash.Fsr4Fallback != null && (demo || crash.Game == null || crash.Game.fsr4Fallback != null))
+            sheet.Body.Children.Add(Fsr4FallbackNote(crash));
         if (!crash.Unsupported && (demo || (Product.Enabled("COROQ_SAVE_HISTORY") && Product.Enabled("COROQ_SAVE_SNAPSHOTS")))) StopLine(sheet.Body,T("crashSaves"),"Muted",12);
 
         Button play = null;

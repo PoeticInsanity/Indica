@@ -29,6 +29,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **In-game menu:** On an AMD card, the low latency row says when the driver holds the game for 8 ms or more at nearly
   every picture, as its own Anti-Lag does, and that Anti-Lag 2 takes its place. The log says it too
   (`COROQ_ANTILAG2_STATUS=0`: nothing in the menu).
+- **Launcher:** When FSR 4 is chosen on a Radeon card before the RX 9000 and the game stops before the world, or within a
+  minute of entering it, the next start goes back to Auto, which runs FSR 3.1 there. The launcher says so after the stop
+  and beside the setting, with a button to turn FSR 4 back on (`COROQ_FSR_VERSION=4`: never changed).
 - **In-game menu:** The performance panel (F9) shows the temperature and the clock of AMD and Intel cards too, as their
   driver gives them to Windows. Only GeForce cards had them (`COROQ_GPU_LOAD_WINDOWS=0`: nothing from Windows).
 - **Launcher:** The benchmark notes the clocks of AMD and Intel cards too, in the conditions of a run and in

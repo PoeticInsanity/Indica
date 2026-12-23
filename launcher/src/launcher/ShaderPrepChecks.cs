@@ -10,7 +10,7 @@ using System.Windows.Controls;
 namespace Coroq {
 internal sealed partial class Shell {
     static readonly string[] OwnOfTheGame = {"path","title","added","lastPlayed","playSeconds","console","goal","preload","ownMods","mods","scriptHooks","scriptHooksOff","prepLast","fullWanted",
-        "benchFps","benchAt","benchPartial","benchFg","mfgFallback","routeFallback","preps"};
+        "benchFps","benchAt","benchPartial","benchFg","mfgFallback","routeFallback","fsr4Fallback","preps"};
     static string OtherConsole(string console) { return GameEntry.Consoles.First(c => c != console); }
     static string PrepText(GameEntry g) { return Files.Json.Serialize(ShaderPrep.Of(g)); }
     static void FillPrep(GameEntry g,int seed) {

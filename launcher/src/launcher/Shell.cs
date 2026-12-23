@@ -1146,6 +1146,7 @@ internal sealed partial class Shell : Window {
         catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"MFG Unlocker settings not written: " + e.Message); }
         if (!mfgForced && MfgUnlocker.ByDefault(graphics) && Diagnostics.Enabled) Diagnostics.LauncherLog(home,MfgUnlocker.DefaultOnLine);
         bool routeOn = DlssFgRtx2030.On(graphics), routeForced = MfgUnlocker.Forced(command.EnvironmentVariables[DlssFgRtx2030.Env]) != null;
+        bool fsr4On = Fsr4Fallback.On(graphics);
         var routeMark = DlssFgRtx2030.Prepare(command,g,graphics);
         if (routeMark != null && Diagnostics.Enabled)
             Diagnostics.LauncherLog(home,"DLSS frame generation on an RTX 20 or 30 kept off by the launcher's guard: " + DlssFgRtx2030.FallbackVariable + "=" + routeMark.cause);
@@ -1274,6 +1275,7 @@ internal sealed partial class Shell : Window {
                 if (crash.Frozen && run != null) crash.BenchTeleport = Crash.AtTeleport(Benchmark.Events(run.Folder));
                 MfgFallBack(crash,titleHome,mfgOn,mfgForced,journal,started);
                 RouteFallBack(crash,titleHome,routeOn,routeForced,journal,started);
+                Fsr4FallBack(crash,titleHome,fsr4On,journal,started);
                 lastCrash = crash; RenderPage(false); if (CliRun == null) ShowReport(crash);
             }
             if (run == null) Guard(delegate { RecordSession(g,shown,crash != null,ExitStatus,journal != null && journal.WorldAt > 0,launchConsole,graphics); });

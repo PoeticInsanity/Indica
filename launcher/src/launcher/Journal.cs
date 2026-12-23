@@ -87,12 +87,14 @@ internal sealed class JournalSession {
     string routeTaken;
     internal string RouteTaken { get { lock (said) return routeTaken; } }
     internal volatile bool AntiLagActive;
+    internal volatile bool Fsr4Early;
     internal DateTime? SceneAt { get { lock (said) return sceneAt; } }
 
     internal void Push(string raw) {
         if (raw == null) return;
         if (raw == "coroq-state anti-lag on") AntiLagActive = true;
         else if (raw == "coroq-state anti-lag off") AntiLagActive = false;
+        else if (raw == Fsr4Fallback.Line) Fsr4Early = true;
         if (worldAt == 0 && raw.IndexOf("world curtain: ",StringComparison.Ordinal) >= 0 &&
             (raw.IndexOf("first frame came",StringComparison.Ordinal) >= 0 || raw.IndexOf("world curtain: down",StringComparison.Ordinal) >= 0))
             System.Threading.Interlocked.CompareExchange(ref worldAt,DateTime.UtcNow.Ticks,0);
