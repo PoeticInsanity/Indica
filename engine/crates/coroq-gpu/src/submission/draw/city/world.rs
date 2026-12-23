@@ -20,6 +20,7 @@ use crate::memory::buffer_objects::{Heap, Object};
 use crate::memory::{fed_heap, regions, shadow};
 use crate::pipeline::Shader;
 use crate::pipeline::host::GraphicsState;
+use crate::pipeline::host::emulated::tests::groups_are_vertices;
 use crate::submission::descriptor::host::promoted::RAW_BUFFER;
 use crate::submission::descriptor::{self as title};
 use crate::textures::resource::PAGEABLE_IIDS;
@@ -69,6 +70,7 @@ const VIEWS: usize = 1200;
 const FLAT: u8 = 2;
 const SINGLES_AT: u8 = 40;
 const RAW_READ: u32 = 128;
+const CORNERS: u32 = 3 * 128;
 
 pub(super) type Record = [u64; 4];
 
@@ -527,10 +529,11 @@ fn stage(kind: HwStage, family: &Family, reads: &Reads, root: u8) -> (HostShader
 
 fn program(family: &Family, number: u64, root: u8, state: &Arc<GraphicsState>) -> Program {
     let compute = family.call.compute();
+    let as_vertices = matches!(family.call, Call::Mesh | Call::MeshIndirect) && groups_are_vertices();
     let names: [(&'static str, HwStage); 2] = match family.call {
         Call::Dispatch | Call::DispatchIndirect => [("compute", HwStage::Cs); 2],
-        Call::Mesh | Call::MeshIndirect => [("mesh", HwStage::Ms), ("pixel", HwStage::Ps)],
-        Call::Vertices => [("vertex", HwStage::Vs), ("pixel", HwStage::Ps)],
+        Call::Mesh | Call::MeshIndirect if !as_vertices => [("mesh", HwStage::Ms), ("pixel", HwStage::Ps)],
+        _ => [("vertex", HwStage::Vs), ("pixel", HwStage::Ps)],
     };
     let shaders: Vec<Arc<Shader>> = family
         .stages
@@ -543,6 +546,10 @@ fn program(family: &Family, number: u64, root: u8, state: &Arc<GraphicsState>) -
             Some(Shader::of_host_for_test(name, number + k as u64, host, used, compute))
         })
         .collect();
-    let made = Shader::pipeline_for_test(shaders, (!compute).then(|| state.clone()));
+    let made = if as_vertices {
+        Shader::groups_as_vertices_for_test(shaders, state.clone(), CORNERS)
+    } else {
+        Shader::pipeline_for_test(shaders, (!compute).then(|| state.clone()))
+    };
     Program { this: made.unwrap_or_else(|| panic!("no pipeline for {}", family.name)) as usize }
 }

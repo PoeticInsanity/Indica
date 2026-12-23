@@ -140,6 +140,15 @@ fn titles(host: HostPipeline) -> This {
     Box::into_raw(Box::new(pipeline)).cast_const().cast()
 }
 
+pub(crate) fn groups_are_vertices() -> bool {
+    lacks(host().expect("a device")).meshes
+}
+
+pub(in crate::pipeline) fn groups_as_vertices(shaders: &[Arc<Shader>], g: &GraphicsState, corners: u32) -> Option<HostPipeline> {
+    let made = HostPipeline::new(shaders, Some(&without_mesh(g)), false)?;
+    Some(HostPipeline { mesh: true, emulated: Some(corners), ..made })
+}
+
 pub(crate) struct Programs {
     pub(crate) asked: Asked,
     shaders: Vec<Arc<Shader>>,

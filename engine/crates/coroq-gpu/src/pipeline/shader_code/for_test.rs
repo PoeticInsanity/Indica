@@ -50,7 +50,16 @@ impl Shader {
     }
 
     pub(crate) fn pipeline_for_test(shaders: Vec<Arc<Shader>>, graphics: Option<Arc<GraphicsState>>) -> Option<This> {
-        let host = make::Pending::made_for_test(shaders.clone(), graphics)?;
+        let host = make::Pending::made_for_test(shaders.clone(), graphics, None)?;
+        Some(Self::handed_out_for_test(shaders, host))
+    }
+
+    pub(crate) fn groups_as_vertices_for_test(
+        shaders: Vec<Arc<Shader>>,
+        graphics: Arc<GraphicsState>,
+        corners: u32,
+    ) -> Option<This> {
+        let host = make::Pending::made_for_test(shaders.clone(), Some(graphics), Some(corners))?;
         Some(Self::handed_out_for_test(shaders, host))
     }
 

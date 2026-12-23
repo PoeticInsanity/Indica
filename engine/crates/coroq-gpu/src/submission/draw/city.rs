@@ -15,6 +15,7 @@ mod world;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 
+use crate::submission::indirect::emulated::tests::turned;
 use load::{CITY, PHASES, Phase, ROAD, THREADS};
 use record::{Frame, Script};
 pub(crate) use said::Said;
@@ -148,6 +149,7 @@ fn one_frame_of_the_city() {
             card::counts(1.0);
             heap_passes(1.0);
             crate::submission::tablefill::text_for_test(1.0);
+            turned();
         }
         lines(warm);
         let taker = stacks.is_some().then(|| scope.spawn(|| Stacks::taken(&over)));
@@ -165,6 +167,7 @@ fn one_frame_of_the_city() {
             println!("city: the card was asked, a frame: {}", card::counts(kept as f64));
             println!("city: the heap's views, a frame: {}", heap_passes(kept as f64));
             println!("city: tables, a frame: {}", crate::submission::tablefill::text_for_test(kept as f64));
+            println!("city: the records of groups, a frame: passes {:.0}", turned()[1] as f64 / kept as f64);
         }
         bench.end();
     });
@@ -185,14 +188,16 @@ fn a_few_frames(with: &[(&str, &str)]) -> std::process::Output {
 fn every_command_of_the_city_reaches_the_card() {
     let run = a_few_frames(&[("COROQ_CARD_TIMES", "1")]);
     let said = String::from_utf8_lossy(&run.stdout);
-    let asked = |what: &str| -> usize {
-        let count = said.split("the card was asked, a frame: ").nth(1).and_then(|all| {
+    let counted = |of: &str, what: &str| -> usize {
+        let count = said.split(&format!("{of}, a frame: ")).nth(1).and_then(|all| {
             all.lines().next()?.split(", ").find_map(|each| each.rsplit_once(' ').filter(|each| each.0 == what)?.1.parse().ok())
         });
         count.unwrap_or_else(|| panic!("no count of {what}: {said}{}", String::from_utf8_lossy(&run.stderr)))
     };
+    let asked = |what: &str| counted("the card was asked", what);
     let commands: usize = CITY.iter().flat_map(|phase| phase.works).map(|work| work.1).sum();
-    assert_eq!(["draws", "dispatches", "indirect draws", "mesh draws"].map(asked).iter().sum::<usize>(), commands);
+    let passes = counted("the records of groups", "passes");
+    assert_eq!(["draws", "dispatches", "indirect draws", "mesh draws"].map(asked).iter().sum::<usize>(), commands + passes);
     assert_eq!(asked("copies of a buffer"), 0);
     let looked: Option<usize> = said.split(" passes, ").nth(1).and_then(|pass| pass.split(' ').next()?.parse().ok());
     assert!(cfg!(feature = "diagnostics") || looked.is_some_and(|views| views <= 2 * CHANGED), "{said}");

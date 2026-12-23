@@ -4,6 +4,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use super::super::host::emulated::tests::groups_as_vertices;
 use super::{GraphicsState, HostPipeline, Pending, Shader, pressure};
 
 fn once_there_is_room<T>(mut make: impl FnMut() -> Option<T>) -> Option<T> {
@@ -23,8 +24,12 @@ impl Pending {
     pub(in crate::pipeline) fn made_for_test(
         shaders: Vec<Arc<Shader>>,
         graphics: Option<Arc<GraphicsState>>,
+        corners: Option<u32>,
     ) -> Option<Arc<Pending>> {
-        let made = once_there_is_room(|| HostPipeline::new(&shaders, graphics.as_deref(), false))?;
+        let made = once_there_is_room(|| match (corners, &graphics) {
+            (Some(corners), Some(g)) => groups_as_vertices(&shaders, g, corners),
+            _ => HostPipeline::new(&shaders, graphics.as_deref(), false),
+        })?;
         let pending = Pending { live: true, ..Pending::new(shaders, graphics) };
         assert!(pending.made.set(Some(made)).is_ok());
         Some(Arc::new(pending))
