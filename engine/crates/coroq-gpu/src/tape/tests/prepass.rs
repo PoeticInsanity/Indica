@@ -63,7 +63,7 @@ impl Prepass {
             no_stage.as_flattened(),
             &rasterizer(BACK_FACES),
             &depth_and_stencil([1, GREATER_OR_EQUAL], [REPLACE, ALWAYS]),
-            &[pair(17, 1), 0, 12, 0, 0, pair(14, 3)],
+            &[pair(17, 1), 0, 12, 0, 0, pair(14, 3), pair(15, 0), 0, 0, 0, 0, pair(16, D32_S8)],
         ];
         let looking = [
             &[1, at(vertex), vertex.len() as u64, 2, at(pixel), pixel.len() as u64][..],
