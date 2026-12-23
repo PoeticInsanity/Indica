@@ -150,6 +150,37 @@ fn the_row_in_focus_is_always_in_view() {
 }
 
 #[test]
+fn a_fold_opened_with_the_keys_brings_its_rows_into_view() {
+    let mut s = menu();
+    let view = overlay::menu::view_height(false);
+    let mut moved = 0;
+    for page in 0..table().pages.len() {
+        turned_to(&mut s, page);
+        for fold in rows(&s).into_iter().filter(|item| matches!(item, Item::Fold(_))) {
+            for act in [CONFIRM, RIGHT] {
+                s.menu.folds = 0;
+                nav::turn_to(&mut s, page);
+                nav::settle(&mut s);
+                while focused(&s) != fold {
+                    press(&mut s, DOWN);
+                }
+                let before = s.menu.scroll;
+                press(&mut s, act);
+                assert_eq!(focused(&s), fold);
+                let laid = nav::laid(&s);
+                let header = laid.slots[laid.position(fold).unwrap()];
+                let well = laid.wells.iter().find(|well| well.key == fold.key()).unwrap();
+                let (top, bottom) = (header.y - s.menu.scroll, well.bottom - s.menu.scroll);
+                assert!(top >= -0.1 && top + header.kind.height() <= view + 0.1, "{fold:?}: its name stays in view");
+                assert!(bottom <= view + 0.1 || top <= 40.1, "{fold:?}: {bottom} of {view}, its name at {top}");
+                moved += usize::from(s.menu.scroll > before + 0.1);
+            }
+        }
+    }
+    assert!(moved > 0);
+}
+
+#[test]
 fn back_leaves_a_fold_closes_it_then_closes_the_menu() {
     let mut s = menu();
     turned_to(&mut s, placement::GRAPHICS);

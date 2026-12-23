@@ -239,6 +239,8 @@ internal sealed partial class Shell {
         paint();
         var stack = new StackPanel(); stack.Children.Add(head); stack.Children.Add(body);
         frame.Child = stack;
+        bool aimed = false;
+        head.PreviewMouseLeftButtonDown += delegate { aimed = true; };
         head.Click += delegate {
             bool on = head.IsChecked == true;
             body.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
@@ -246,6 +248,8 @@ internal sealed partial class Shell {
             if (on) Motion.Come(body,-8,Motion.Ms("fold"),0.3);
             paint();
             if (toggled != null) Guard(delegate { toggled(on); });
+            if (on && !aimed) ShowInside(frame);
+            aimed = false;
         };
         list.Children.Add(frame);
         return body;

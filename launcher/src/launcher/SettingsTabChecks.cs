@@ -204,6 +204,30 @@ internal sealed partial class Shell {
         Console.WriteLine("narrowRows: " + rows + " rows whole inside the list, their names beside their controls, every page with its folds open, no word cut in two, the first help, the bar of the changes and the preset with its two buttons whole, 5 window widths, 4 languages");
     }
 
+    void OpenedFoldsSeen(Action<bool,string> need) {
+        int moved = 0;
+        foreach (var page in MenuMap.Pages) {
+            settingFolds.Clear(); settingPage = page.Id; LayPage(new Size(960,620));
+            var scroll = pane.Scroll;
+            foreach (var shown in pane.Parts.Where(p => p.Head != null && p.Frame.Visibility == Visibility.Visible && MenuMap.Path(p.Part).Count(x => x.Fold) == 1).ToList()) {
+                string name = page.Id + ", " + shown.Part.Id;
+                scroll.ScrollToVerticalOffset(scroll.VerticalOffset + shown.Head.TranslatePoint(new Point(0,shown.Head.ActualHeight),scroll).Y - scroll.ViewportHeight);
+                root.UpdateLayout();
+                double before = scroll.VerticalOffset;
+                shown.Head.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice,0,MouseButton.Left) { RoutedEvent = PreviewMouseLeftButtonDownEvent });
+                Press(shown.Head,true); root.UpdateLayout();
+                need(Math.Abs(scroll.VerticalOffset - before) < 0.5,name + ": a click of the mouse moves the page under it");
+                Press(shown.Head,false); root.UpdateLayout();
+                Press(shown.Head,true); root.UpdateLayout();
+                double top = shown.Frame.TranslatePoint(new Point(),scroll).Y, bottom = top + shown.Frame.ActualHeight;
+                need(top >= 0 && top + shown.Head.ActualHeight <= scroll.ViewportHeight + 0.5,name + ": its name leaves the page when a key opens it (" + top + ")");
+                need(bottom <= scroll.ViewportHeight + 0.5 || top <= 12.5,name + ": its rows stay under the page when a key opens it (" + top + " to " + bottom + " of " + scroll.ViewportHeight + ")");
+                if (scroll.VerticalOffset > before + 0.5) moved++;
+                Press(shown.Head,false); root.UpdateLayout();
+            }
+        }
+        need(moved > 0,"no fold opened at the end of a page");
+    }
     internal static void SettingsLayoutChecks(string home) {
         UiContext();
         Motion.Still = true;
@@ -246,6 +270,7 @@ internal sealed partial class Shell {
             }
             shell.LayPage(new Size(960,620));
             need(((ScrollViewer)LogicalTreeHelper.GetParent(shell.pane.Pages)).ScrollableHeight < 0.5,code + ": the list of the pages scrolls at 960 x 620");
+            if (code == "en") shell.OpenedFoldsSeen(need);
         }
         Console.WriteLine("settingsLayout: F10's " + MenuMap.Pages.Count + " pages in its order, their groups and folds closed at first, the help on the first row, every name and value said, Off first, in " + Locale.Codes.Length + " languages");
     }

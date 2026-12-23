@@ -261,6 +261,17 @@ fn page(s: &mut State, act: u32) {
     } else if act & (DEFAULT | CLEAR) != 0 {
         restore(s, slot.item, act & CLEAR != 0);
     }
+    if act & (LEFT | RIGHT | CONFIRM) != 0 && matches!(slot.kind, Kind::Fold { .. }) {
+        show_inside(s, slot.item);
+    }
+}
+
+fn show_inside(s: &mut State, fold: Item) {
+    let laid = laid(s);
+    let Some(header) = laid.position(fold).map(|at| laid.slots[at]) else { return };
+    let Some(well) = laid.wells.iter().find(|well| well.key == fold.key()) else { return };
+    let scroll = (well.bottom + UNDER - view(s)).min(header.y - OVER);
+    s.menu.scroll = s.menu.scroll.max(scroll).clamp(0., most(s, &laid));
 }
 
 fn back(s: &mut State, laid: &Laid, slot: Slot) {

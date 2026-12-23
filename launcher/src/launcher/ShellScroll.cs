@@ -58,6 +58,15 @@ internal sealed partial class Shell {
         double at = part.TranslatePoint(new Point(),scroll).Y;
         if (at < 0 || at > scroll.ViewportHeight * 0.6) GlideTo(glide,scroll.VerticalOffset + at - 16);
     }
+    void ShowInside(FrameworkElement part) {
+        ScrollViewer view = null;
+        for (var up = Above(part); up != null && view == null; up = Above(up)) view = up as ScrollViewer;
+        var glide = view == null ? null : view.GetValue(GliderProperty) as Glider;
+        if (glide == null) return;
+        view.UpdateLayout();
+        double top = part.TranslatePoint(new Point(),view).Y, by = Math.Min(top - 12,top + part.ActualHeight + 12 - view.ViewportHeight);
+        if (by > 0) GlideTo(glide,view.VerticalOffset + by);
+    }
     static void StopGlide(Glider glide) {
         if (!glide.Running) return;
         glide.Running = false;

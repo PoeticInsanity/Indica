@@ -70,6 +70,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher and in-game menu:** In Russian and in Polish, the full texture detail agrees with the name of its row.
 - **Launcher and in-game menu:** In French, a colon or a semicolon can no longer start a line in the help of Anti-Lag
   and XeLL, nor in what is said about FSR 4.
+- **Launcher and in-game menu:** A group of settings opened with the keyboard or a controller at the end of a page
+  brings its rows into view. They opened under the edge, so only the small arrow moved.
 
 ## [1.4.2] - 2026-12-23
 
