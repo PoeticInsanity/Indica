@@ -177,6 +177,13 @@ fn free_picture(size: [u32; 2], format: DXGI_FORMAT) -> Option<Arc<Picture>> {
     pool.as_mut()?.acquire(retained, window::room, |desc| super::dlssfg::texture(desc, REST))
 }
 
+#[cfg(test)]
+pub(crate) fn given_for_test(shown: &ID3D12Resource, size: [u32; 2], format: DXGI_FORMAT) -> Option<Arc<Picture>> {
+    let picture = free_picture(size, format)?;
+    held(&LEDGER).submitted.push((shown.as_raw() as usize, picture.clone()));
+    Some(picture)
+}
+
 const GIVEN: usize = 0;
 const MISSING: usize = 1;
 const COPIES: usize = 2;

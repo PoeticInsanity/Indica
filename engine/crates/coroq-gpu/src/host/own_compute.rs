@@ -46,6 +46,11 @@ pub(crate) fn own_compute(host: &Host, priority: Priority) -> Option<&'static Ow
         .as_ref()
 }
 
+#[cfg(test)]
+pub(crate) fn made() -> Option<&'static OwnCompute> {
+    QUEUE.get().and_then(Option::as_ref)
+}
+
 pub(super) fn drained() -> bool {
     QUEUE.get().and_then(Option::as_ref).is_none_or(OwnCompute::drained)
 }
@@ -83,6 +88,11 @@ impl OwnCompute {
         }
         drain::signalled(drain::Queue::Compute, fence, then);
         Ok(())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn holds_until(&self, fence: &ID3D12Fence, value: u64) {
+        unsafe { self.queue.Wait(fence, value) }.expect("a wait");
     }
 
     fn drained(&self) -> bool {

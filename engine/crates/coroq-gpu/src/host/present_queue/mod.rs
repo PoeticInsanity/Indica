@@ -153,6 +153,11 @@ pub(super) fn line() {
 }
 
 impl PresentQueue {
+    #[cfg(test)]
+    pub(crate) fn for_test(host: &Host) -> &'static PresentQueue {
+        make(&host.device, host.graphics().0, Holder::Nobody, false).expect("the swap chain's own queue")
+    }
+
     pub(crate) fn new(device: &ID3D12Device, graphics: &ID3D12CommandQueue) -> windows::core::Result<PresentQueue> {
         unsafe {
             let queue: ID3D12CommandQueue = device.CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC {

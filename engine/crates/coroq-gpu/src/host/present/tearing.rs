@@ -70,6 +70,11 @@ pub(crate) struct SwapChain {
 }
 
 impl SwapChain {
+    #[cfg(test)]
+    pub(crate) fn for_test(raw: IDXGISwapChain3) -> SwapChain {
+        SwapChain { raw, timing: Timing::new(true, false, false) }
+    }
+
     pub(crate) unsafe fn present(&self) -> HRESULT {
         let _timed = crate::diag::hitch::timed(crate::diag::hitch::Activity::Presents);
         super::warm_release::around(|| unsafe { self.raw.Present(self.timing.interval, self.timing.present_flags) })

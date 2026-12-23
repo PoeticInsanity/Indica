@@ -208,6 +208,9 @@ impl Presenting {
 }
 
 #[cfg(test)]
+mod played;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
