@@ -151,6 +151,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   its unit, and a long value is no longer cut beside a short name.
 - **Command line and MCP:** Frame Warp is among what waits for the next start when another program presents the game,
   and a sweep of the generators leaves XeSS out with Frame Warp on, and says why.
+- **Command line and MCP:** `coroq-cli profile list` names the files of `agent\profiles` that cannot be used, and why. It
+  left them out without a word.
 - **Launcher:** Skipping the setup of the first start left the game as a Series X, without the preset and the texture
   memory advised for the PC: only the page about this PC wrote them. They are now written when the setup is skipped, or
   as soon as the graphics card is read, once, as long as nothing was picked in between. A launcher already installed

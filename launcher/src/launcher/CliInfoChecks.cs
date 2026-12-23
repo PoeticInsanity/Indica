@@ -219,7 +219,7 @@ internal static class CliInfoChecks {
                 && saved["dlss_mode"] as string == "performance","a profile from settings: their fields only (" + String.Join(",",saved.Keys) + ")");
             Need(File.Exists(Path.Combine(CliProfiles.Folder(home),"Quick DLSS.json")) && !Directory.Exists(Presets.Folder(home)),"in agent\\profiles, never the player's presets");
             docs = Said(() => CliInfo.Run(Parse("profile","list","--json"),home),out code);
-            Need(docs.Count(d => d["event"] as string == "profile") == 1,"profile list");
+            Need(docs.Count(d => d["event"] as string == "profile") == 1 && ((ArrayList)docs.Last()["unusable"]).Count == 0,"profile list");
             Need(Refused("profile","save","Bad","--set","COROQ_MEMORY_CENSUS=1"),"an engine variable never in a profile");
             Said(() => change(Parse("profile","save","Bad","--set","reflex=turbo","--json")),out code);
             Need(code == Cli.Refused,"a value outside the choices refused");
@@ -231,6 +231,17 @@ internal static class CliInfoChecks {
             docs = Said(() => CliInfo.Run(Parse("profile","show","Unusable","--json"),home),out code);
             Need(code == Cli.NoGame && said().EndsWith("Unusable.json is there but cannot be used: value not allowed for title_settings.traffic_density",StringComparison.Ordinal),
                 "a profile that is there but cannot be read says why: " + code + " " + said());
+            Func<List<string>> listed = () => ((ArrayList)docs.Last()["unusable"]).Cast<Dictionary<string,object>>().Select(u => u["file"] + ": " + u["why"]).ToList();
+            docs = Said(() => CliInfo.Run(Parse("profile","list","--json"),home),out code);
+            Need(code == Cli.Ok && docs.Count(d => d["event"] as string == "profile") == 1 && (int)docs.Last()["profiles"] == 1
+                && listed().SequenceEqual(new[]{"agent\\profiles\\Unusable.json: value not allowed for title_settings.traffic_density"}),"profile list names the file it cannot use, and why: " + String.Join(" | ",listed()));
+            using (new FileStream(Path.Combine(CliProfiles.Folder(home),"Quick DLSS.json"),FileMode.Open,FileAccess.Read,FileShare.None)) docs = Said(() => CliInfo.Run(Parse("profile","list","--json"),home),out code);
+            Need(code == Cli.Ok && (int)docs.Last()["profiles"] == 0 && listed().Contains("agent\\profiles\\Quick DLSS.json: another program holds it") && listed().Count == 2,"profile list names a file another program holds: " + String.Join(" | ",listed()));
+            var plain = new List<string>();
+            Cli.Sink = plain.Add;
+            try { CliInfo.Run(Parse("profile","list"),home); } finally { Cli.Sink = null; }
+            Need(plain.Last().EndsWith("agent\\profiles\\Unusable.json is there but cannot be used: value not allowed for title_settings.traffic_density",StringComparison.Ordinal) && plain.Last().StartsWith("1 profile(s).",StringComparison.Ordinal),
+                "profile list, for a person: " + String.Join(" | ",plain));
             docs = Said(() => CliInfo.Run(Parse("profile","show","Absent","--json"),home),out code);
             Need(code == Cli.NoGame && !said().Contains("is there"),"a profile that is not there: only that");
             File.Delete(unusable);

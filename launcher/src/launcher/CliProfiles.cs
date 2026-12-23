@@ -13,19 +13,22 @@ internal static class CliProfiles {
     internal static readonly string[] GetKeys = {"event","schema","command","game","file","settings","refused","imposed","exists"};
     internal static readonly string[] ValidateKeys = {"event","schema","command","kind","valid","keys","constraints"};
     internal static string Folder(string home) { return AgentStore.Sub(home,AgentStore.Profiles); }
-    internal static List<Presets.Preset> List(string home) {
+    internal static List<Presets.Preset> List(string home,List<object> unusable = null) {
         var found = new List<Presets.Preset>();
         foreach (string file in Confined.Entries(home,Folder(home),"*.json",false)) {
             string why;
             var p = Read(home,file,out why);
             if (p != null) found.Add(p);
+            else if (unusable != null) unusable.Add(new Dictionary<string,object> { {"file","agent\\profiles\\" + Path.GetFileName(file)}, {"why",why} });
         }
         return found.OrderBy(p => p.Name,StringComparer.OrdinalIgnoreCase).ToList();
     }
     static Presets.Preset Read(string home,string file,out string why) {
         why = null;
         try {
-            var p = Presets.Import(Confined.ReadText(home,file,Presets.MostBytes));
+            string held, text = Confined.ReadText(home,file,Presets.MostBytes,out held);
+            if (text == null && held == Confined.InUse) { why = "another program holds it"; return null; }
+            var p = Presets.Import(text);
             p.File = file; p.Merge = true;
             var doc = Confined.ReadJson(home,file,Presets.MostBytes);
             DateTime when;
@@ -80,9 +83,11 @@ internal static class CliProfiles {
             }
             case "save": return Save(r,home);
             default: {
-                var list = List(home);
+                var unusable = new List<object>();
+                var list = List(home,unusable);
                 foreach (var p in list) Cli.Say("profile",Json(p),p.Name + "  " + String.Join(", ",p.Settings.Keys));
-                Cli.Say("result",new Dictionary<string,object> { {"schema",Cli.Schema}, {"command","profile"}, {"profiles",list.Count} },list.Count == 0 ? "No agent profile." : list.Count + " profile(s).");
+                Cli.Say("result",new Dictionary<string,object> { {"schema",Cli.Schema}, {"command","profile"}, {"profiles",list.Count}, {"unusable",unusable} },(list.Count == 0 ? "No agent profile." : list.Count + " profile(s).")
+                    + String.Concat(unusable.Cast<Dictionary<string,object>>().Select(u => Environment.NewLine + u["file"] + " is there but cannot be used: " + u["why"])));
                 return Cli.Ok;
             }
         }
