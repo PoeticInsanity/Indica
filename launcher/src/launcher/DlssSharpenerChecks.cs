@@ -135,6 +135,8 @@ internal sealed partial class Shell {
                 need(shell.demoGraphics.Field(key) as string == "nis" && shell.demoGraphics.Sharpen == 0.8 && shell.RowDrawn(sharpening).Now.Value == "NIS 8",code + ": NIS written \"nis\" with its strength, picked once drawn again");
                 build(GraphicsSettings.FromText("{\"format\":\"coroq-graphics\",\"version\":1,\"upscaler\":\"dlss\",\"sharpen\":0.4,\"dlss_sharpener\":\"cas\"}"),true);
                 need(row().Value == "CAS 4" && row().Free,code + ": the file's cas picked (" + row().Value + ")");
+                row().Reset();
+                need(shell.demoGraphics.Sharpen == 0 && shell.demoGraphics.Field(key) == null && row().Value == off && !row().Resets,code + ": put back: Off, its filter too (" + row().Value + ")");
                 foreach (string upscaler in new[]{"dlss","auto","fsr","xess","off"}) {
                     foreach (bool nvidia in new[]{true,false}) {
                         build(settings(upscaler,0.5),nvidia);

@@ -143,6 +143,11 @@ internal sealed partial class Shell {
                 }
                 SaveGraphics(g);
             },0);
+        row.Clear = delegate {
+            g.Sharpen = 0;
+            if (n.DlssPicked) g.SetField("dlss_sharpener",null); else if (n.FsrPicked) g.SetSwitch("fsr_sharpener",null);
+            SaveGraphics(g);
+        };
         if (forced != null) row.Note(ForcedBy(SharpenModeVariable));
         return row;
     }
