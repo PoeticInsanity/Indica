@@ -23,8 +23,7 @@ impl Use {
     }
 }
 
-pub fn used(pages: &[usize], read: bool) -> Use {
-    use windows_sys::Win32::System::Diagnostics::Debug::ReadProcessMemory;
+pub(super) fn in_ram(pages: &[usize]) -> Option<Vec<bool>> {
     use windows_sys::Win32::System::ProcessStatus::{K32QueryWorkingSetEx, PSAPI_WORKING_SET_EX_INFORMATION};
     use windows_sys::Win32::System::Threading::GetCurrentProcess;
     let mut asked: Vec<PSAPI_WORKING_SET_EX_INFORMATION> = pages
@@ -33,12 +32,19 @@ pub fn used(pages: &[usize], read: bool) -> Use {
         .collect();
     let bytes = size_of_val(asked.as_slice()) as u32;
     if bytes == 0 || unsafe { K32QueryWorkingSetEx(GetCurrentProcess(), asked.as_mut_ptr().cast(), bytes) } == 0 {
-        return Use::default();
+        return None;
     }
+    Some(asked.iter().map(|page| unsafe { page.VirtualAttributes.Flags } & 1 != 0).collect())
+}
+
+pub fn used(pages: &[usize], read: bool) -> Use {
+    use windows_sys::Win32::System::Diagnostics::Debug::ReadProcessMemory;
+    use windows_sys::Win32::System::Threading::GetCurrentProcess;
+    let Some(there) = in_ram(pages) else { return Use::default() };
     let mut held = [0u64; PAGE / 8];
     let mut used = Use { looked: pages.len() as u64, ..Default::default() };
-    for (&at, page) in pages.iter().zip(&asked) {
-        if unsafe { page.VirtualAttributes.Flags } & 1 == 0 {
+    for (&at, there) in pages.iter().zip(there) {
+        if !there {
             continue;
         }
         used.resident += 1;

@@ -6,12 +6,14 @@ use std::time::{Duration, Instant};
 
 mod blocks;
 mod callers;
+mod geometry;
 mod heap_callers;
 pub(crate) mod made;
 
 pub use blocks::{Use, used};
 
 const EVERY: Duration = Duration::from_secs(10);
+const LOOKS_BETWEEN_EMPTYINGS: u32 = 12;
 
 const SAMPLE: usize = 256 << 10;
 
@@ -72,11 +74,14 @@ pub(crate) fn start() {
             } else {
                 tracing::info!("memory pools only: written every {} s", EVERY.as_secs());
             }
-            loop {
+            for look in 1u32.. {
                 std::thread::sleep(EVERY);
                 sample(selected, pool_counters, || {
                     pools();
                     owners();
+                    if look.is_multiple_of(LOOKS_BETWEEN_EMPTYINGS) {
+                        empty_working_set();
+                    }
                 });
             }
         });
@@ -509,6 +514,22 @@ fn owners() {
     heap_callers::line();
     made::line();
     blocks::line();
+    geometry::line();
+}
+
+fn empty_working_set() {
+    use windows_sys::Win32::System::ProcessStatus::K32EmptyWorkingSet;
+    use windows_sys::Win32::System::Threading::GetCurrentProcess;
+    let before = process_memory().1;
+    let done = unsafe { K32EmptyWorkingSet(GetCurrentProcess()) } != 0;
+    tracing::info!(
+        "memory owners: the working set is emptied once every {} s, {} MB before and {} MB after{}: at the next looks, what \
+         is in RAM is what was used since",
+        EVERY.as_secs() * u64::from(LOOKS_BETWEEN_EMPTYINGS),
+        before >> 20,
+        process_memory().1 >> 20,
+        if done { "" } else { " (refused by the system)" }
+    );
 }
 
 fn process_memory() -> (u64, u64) {

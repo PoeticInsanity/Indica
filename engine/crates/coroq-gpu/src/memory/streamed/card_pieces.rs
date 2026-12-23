@@ -170,6 +170,7 @@ struct Piece {
     kind: Kind,
     sent: bool,
     written: bool,
+    read: std::cell::Cell<bool>,
     span: Option<crate::memory::sparse::Span>,
     #[cfg(feature = "diagnostics")]
     bound: bool,
@@ -341,6 +342,21 @@ pub(crate) fn session_counts() -> Option<(usize, usize, usize)> {
 
 fn state() -> std::sync::MutexGuard<'static, Option<State>> {
     STATE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Held {
+    pub(crate) id: u64,
+    pub(crate) at: usize,
+    pub(crate) len: usize,
+    pub(crate) bind: u16,
+    pub(crate) read: bool,
+}
+
+pub(crate) fn held() -> Vec<Held> {
+    let g = state();
+    let pieces = g.iter().flat_map(|s| s.pieces.values()).filter(|p| p.sent && p.used != 0);
+    pieces.map(|p| Held { id: p.id, at: p.system, len: p.used, bind: p.bind, read: p.read.get() }).collect()
 }
 
 static SHADOWS: RwLock<Vec<Option<Arc<Shadow>>>> = RwLock::new(Vec::new());
@@ -829,6 +845,7 @@ pub fn make(object: usize, vtable: usize, system: usize, len: usize, bind: u16) 
                 kind,
                 sent: len == 0,
                 written: false,
+                read: Default::default(),
                 span,
                 #[cfg(feature = "diagnostics")]
                 bound: false,
@@ -1146,6 +1163,7 @@ pub(crate) fn readable(at: u64, len: u64, reader: Reader) -> u64 {
         return at;
     };
     add(READS + reader as usize, 1);
+    p.read.set(true);
     if p.written {
         add(READS_WRITTEN + reader as usize, 1);
     }
@@ -1164,6 +1182,7 @@ pub(crate) fn readable_unwritten(at: u64, len: u64, reader: Reader) -> Option<u6
     if p.written {
         return None;
     }
+    p.read.set(true);
     add(READS + reader as usize, 1);
     Some(p.system as u64 + (at - a))
 }
