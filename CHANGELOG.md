@@ -127,6 +127,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   under it. The title was the path of the file, cut in two.
 - **Launcher:** In a narrow window, the long names of a comparison of runs, the 1 % low of each place and the title of
   the blind comparison go to a second line. They ended in dots, in Russian above all.
+- **In-game menu:** "Loading the world", full screen or as a small sign, leaves once the world is right: two seconds in a
+  row without tiles in the picture, the shaders made, most of the world's structures there, and three seconds at least
+  after the game's first picture. It also waited for a calm that a living city hardly ever has, and stayed 17 to 25
+  seconds in four games out of five (`COROQ_CURTAIN_CLEAN=0`: as before).
 
 ## [1.4.1] - 2026-12-23
 

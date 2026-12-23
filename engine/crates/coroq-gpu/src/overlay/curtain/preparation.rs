@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use super::{
-    CLEAN_IN_A_ROW, FADE_IN, FADE_OUT, LEAST, PIPELINES_LEFT, PIPELINES_UP, Phase, QUIET_SECONDS, State,
-    WORLD_DRAWS, settled,
+    CLEAN_FOR, CLEAN_IN_A_ROW, CLEAN_LOOKS, FADE_IN, FADE_OUT, LEAST, PIPELINES_LEFT, PIPELINES_UP, Phase, QUIET_SECONDS,
+    State, WORLD_DRAWS, settled,
 };
 use crate::overlay::signs;
 use std::sync::OnceLock;
@@ -68,12 +68,29 @@ impl Progress {
 }
 
 impl State {
-    pub(super) fn ready(&self, elapsed: Duration, pending: u64, without_tiles: bool) -> bool {
+    pub(super) fn calm(&self, now: Instant) -> bool {
+        self.quiet >= QUIET_SECONDS || (self.stays_clean(now) >= 1.0 && self.arrivals.are_few())
+    }
+
+    fn stays_clean(&self, now: Instant) -> f32 {
+        let Some(from) = self.clean_from.filter(|_| self.clean_is_enough) else {
+            return 0.0;
+        };
+        let time = now.saturating_duration_since(from).as_secs_f32() / CLEAN_FOR.as_secs_f32();
+        time.min(self.clean as f32 / CLEAN_LOOKS as f32).min(1.0)
+    }
+
+    pub(super) fn ready(&self, now: Instant, elapsed: Duration, pending: u64, without_tiles: bool) -> bool {
         elapsed >= LEAST
-            && self.quiet >= QUIET_SECONDS
+            && self.calm(now)
             && without_tiles
             && pending <= PIPELINES_LEFT
             && !self.makes_features
+    }
+
+    #[cfg(test)]
+    pub(super) fn progress_for_test(&self) -> Option<u8> {
+        self.progress.percent
     }
 
     pub(super) fn update_progress(&mut self, now: Instant, draws: u64, pending: u64) {
@@ -89,11 +106,11 @@ impl State {
         };
         let elapsed = now.duration_since(start);
         let clean = self.clean >= CLEAN_IN_A_ROW || settled(&self.medians);
-        if self.ready(elapsed, pending, clean) {
+        if self.ready(now, elapsed, pending, clean) {
             self.progress.percent = Some(100);
         } else {
             let time = (elapsed.as_secs_f32() / LEAST.as_secs_f32()).min(1.0);
-            let quiet = self.quiet.min(QUIET_SECONDS) as f32 / QUIET_SECONDS as f32;
+            let quiet = (self.quiet.min(QUIET_SECONDS) as f32 / QUIET_SECONDS as f32).max(self.stays_clean(now));
             let picture = if clean {
                 1.0
             } else {

@@ -1,11 +1,15 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod arrivals;
 mod drawing;
 mod preparation;
 mod stand;
+#[cfg(test)]
+mod tests;
 pub(super) use drawing::record_curtain;
 pub use preparation::{prep_override, set_prep_fullscreen};
+use arrivals::Arrivals;
 use preparation::Progress;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -23,6 +27,8 @@ const QUIET_REHYDRATES: u64 = 8;
 const QUIET_SECONDS: u32 = 3;
 const CLEAN_IN_A_ROW: u32 = 4;
 const CLEAN_SCORE: f32 = 1.06;
+const CLEAN_LOOKS: u32 = 8;
+const CLEAN_FOR: Duration = Duration::from_secs(2);
 const CONTROLS: [f32; 4] = [0.83, 0.91, 1.09, 1.21];
 const PEAK_OVER_CONTROLS: f32 = 1.03;
 const SETTLE_SECONDS: usize = 3;
@@ -45,6 +51,19 @@ fn enabled() -> bool {
     *ON.get_or_init(|| !std::env::var("COROQ_WORLD_CURTAIN").is_ok_and(|v| v.trim() == "0"))
 }
 
+fn clean_is_enough() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = !std::env::var("COROQ_CURTAIN_CLEAN").is_ok_and(|v| v.trim() == "0");
+        tracing::info!(
+            on,
+            "world curtain: a picture that stays without tiles lifts it once most of the world's structures have come, \
+             calm or not (COROQ_CURTAIN_CLEAN)"
+        );
+        on
+    })
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Phase {
     Before,
@@ -65,6 +84,9 @@ struct State {
     second: (Instant, u64),
     quiet: u32,
     clean: u32,
+    clean_from: Option<Instant>,
+    clean_is_enough: bool,
+    arrivals: Arrivals,
     scores: Vec<f32>,
     controls: Vec<f32>,
     medians: Vec<f32>,
@@ -86,7 +108,7 @@ pub(crate) fn frame(draws: u64) {
     let now = Instant::now();
     let rehydrated = crate::raytracing::structures::REHYDRATED.load(Ordering::Relaxed);
     let mut s = STATE.lock().unwrap_or_else(|e| e.into_inner());
-    let s = s.get_or_insert_with(|| initial(now, rehydrated));
+    let s = s.get_or_insert_with(|| initial(now, rehydrated, clean_is_enough()));
     if s.phase == Phase::Done {
         return;
     }
@@ -110,7 +132,7 @@ pub(crate) fn frame(draws: u64) {
     }
 }
 
-fn initial(now: Instant, rehydrated: u64) -> State {
+fn initial(now: Instant, rehydrated: u64, clean_is_enough: bool) -> State {
     State {
         phase: Phase::Before,
         progress: Progress::default(),
@@ -122,6 +144,9 @@ fn initial(now: Instant, rehydrated: u64) -> State {
         second: (now, rehydrated),
         quiet: 0,
         clean: 0,
+        clean_from: None,
+        clean_is_enough,
+        arrivals: Arrivals::from(now, rehydrated),
         scores: Vec::new(),
         controls: Vec::new(),
         medians: Vec::new(),
@@ -135,6 +160,7 @@ fn initial(now: Instant, rehydrated: u64) -> State {
 }
 
 fn advance(s: &mut State, now: Instant, draws: u64, pending: u64, rehydrated: u64, splash: bool) {
+    s.arrivals.follow(now, rehydrated);
     match s.phase {
         Phase::Before | Phase::Watching
             if draws < DARK_DRAWS
@@ -182,7 +208,7 @@ fn advance(s: &mut State, now: Instant, draws: u64, pending: u64, rehydrated: u6
                 s.dark = if draws < DARK_DRAWS { s.dark + 1 } else { 0 };
                 if s.dark == DARK_FRAMES && s.game_at.is_some() {
                     s.game_at = None;
-                    s.clean = 0;
+                    s.forget_clean();
                     s.medians.clear();
                     tracing::info!("world curtain: a fade after the first frames of the world; it waits for the game's first frame again");
                 }
@@ -223,6 +249,8 @@ fn advance(s: &mut State, now: Instant, draws: u64, pending: u64, rehydrated: u6
                     looks = s.scores.len(),
                     clean_in_a_row = s.clean,
                     quiet_seconds = s.quiet,
+                    structures_a_second = s.arrivals.last(),
+                    most_a_second = s.arrivals.most(),
                     pipelines = pending,
                     "world curtain: the picture's tile score (clean under {CLEAN_SCORE}, or within {PEAK_OVER_CONTROLS}x the score at \
                      periods off the grid, the control; or settled: its median within {SETTLE_STEP} for {SETTLE_SECONDS} quiet seconds)"
@@ -241,9 +269,11 @@ fn advance(s: &mut State, now: Instant, draws: u64, pending: u64, rehydrated: u6
             let no_tiles = s.clean >= CLEAN_IN_A_ROW;
             let without_tiles = no_tiles || settled(&s.medians);
             let why = match s.game_at.map(|at| now.duration_since(at)) {
-                Some(d) if s.ready(d, pending, without_tiles) => {
-                    Some(if no_tiles { "calm rehydrations, a picture without tiles" } else { "calm rehydrations, a settled picture" })
-                }
+                Some(d) if s.ready(now, d, pending, without_tiles) => Some(match (s.quiet >= QUIET_SECONDS, no_tiles) {
+                    (true, true) => "calm rehydrations, a picture without tiles",
+                    (true, false) => "calm rehydrations, a settled picture",
+                    (false, _) => "a picture that stays without tiles",
+                }),
                 Some(d) if d >= MOST => Some("cap"),
                 _ if up_for >= MOST_UP && ((pending <= PIPELINES_LEFT && !waits_for_world) || up_for >= MOST_EARLY) => {
                     Some("cap, no game frame")
@@ -253,7 +283,7 @@ fn advance(s: &mut State, now: Instant, draws: u64, pending: u64, rehydrated: u6
             if why.is_none()
                 && !s.waited_for_pipelines
                 && s.game_at.is_some_and(|at| now.duration_since(at) >= LEAST)
-                && s.quiet >= QUIET_SECONDS
+                && s.calm(now)
                 && without_tiles
             {
                 s.waited_for_pipelines = true;
@@ -448,9 +478,25 @@ pub(crate) fn read(look: &Look) {
     let Some((score, control)) = score else { return };
     let mut s = STATE.lock().unwrap_or_else(|e| e.into_inner());
     let Some(s) = s.as_mut() else { return };
-    s.scores.push(score);
-    s.controls.push(control.unwrap_or(0.0));
-    s.clean = if clean(score, control) { s.clean + 1 } else { 0 };
+    s.looked(Instant::now(), score, control);
+}
+
+impl State {
+    fn looked(&mut self, now: Instant, score: f32, control: Option<f32>) {
+        self.scores.push(score);
+        self.controls.push(control.unwrap_or(0.0));
+        if clean(score, control) {
+            self.clean += 1;
+            self.clean_from.get_or_insert(now);
+        } else {
+            self.forget_clean();
+        }
+    }
+
+    fn forget_clean(&mut self) {
+        self.clean = 0;
+        self.clean_from = None;
+    }
 }
 
 fn as_scored(bytes: &[u8], format: DXGI_FORMAT, width: u32, pitch: usize, rows: u32, pq_white: Option<f32>) -> Option<(std::borrow::Cow<'_, [u8]>, DXGI_FORMAT, usize)> {
