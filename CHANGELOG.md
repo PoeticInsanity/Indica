@@ -151,6 +151,9 @@ prepared with 1.3 stay ready.
   rendered picture, reduced eight times, is compared with the one before and the one after. The log says how much of a
   picture changes for that picture alone, `shots/flicker.csv` says it for each picture, and `shots/flicker` holds the
   worst ones beside their neighbours. Off by default.
+- **Memory and streaming:** `COROQ_ALIAS_TILES=1` lets the pictures the game draws in turn in the same memory share the
+  card's memory page by page (64 KB), as on the console, instead of block by block, wherever that takes less. Off by
+  default until it has been played on a real card.
 
 ### Changed
 
@@ -212,10 +215,6 @@ prepared with 1.3 stay ready.
   the last step, instead of once for each step. On a card with little memory, two in a row held the old, the middle and
   the new one together. A first change still applies at once when the card has room for both
   (`COROQ_UPSCALER_SETTLE_MS`: another wait, 0 for none).
-- **Memory and streaming:** On cards under 7 GB, the pictures the game draws in turn in the same memory share the card's
-  memory page by page (64 KB), as on the console, instead of block by block. The game fills under 500 MB of pages with
-  them, where blocks took 1.4 GB on a simulated 8 GB card. Blocks stay wherever pages would not take less, and on AMD
-  cards until it has been tried there (`COROQ_ALIAS_TILES`: 1 on every card that shares this memory, 0 on none).
 - **Memory and streaming:** On cards under 7 GB, when the game asks for more than the card has, Windows is told to move
   out the copies no longer used first, then the streamed textures, then the geometry and the copies, and only last the
   render targets and the ray tracing structures. These last two were not above the rest there (`COROQ_SIX_GB_CARD=0`:

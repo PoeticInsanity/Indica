@@ -26,36 +26,27 @@ use super::{
     COUNT, Console, Facts, Gathered, LAID_OUT, LAST, Layout, One, PAGE, Place, Released, Spot, common_bytes, facts_with,
     formats, half_targets, heap_flags, heaps_for, overlap_rooms, pack_within, read_sources, rules,
 };
-use crate::host::vendor_profile::AMD;
 use layout::{Asked, Laid, Part};
 
 const TILE: u64 = PAGE as u64;
 const BUFFERS: usize = 2;
 const PACKED_TILE: u32 = u32::MAX;
 
-fn on_from(setting: Option<&str>, six_gb: bool, vendor: u32, tier: i32) -> bool {
-    tier >= D3D12_TILED_RESOURCES_TIER_2.0
-        && match setting.map(str::trim) {
-            Some("0") => false,
-            Some("1") => true,
-            _ => vendor != AMD && six_gb,
-        }
+fn on_from(setting: Option<&str>, tier: i32) -> bool {
+    tier >= D3D12_TILED_RESOURCES_TIER_2.0 && setting.map(str::trim) == Some("1")
 }
 
 pub(super) fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
         let setting = std::env::var("COROQ_ALIAS_TILES").ok();
-        let six_gb = crate::memory::card_budget::six_gb::on();
         let tier = crate::memory::sparse::host_tier();
-        let on = on_from(setting.as_deref(), six_gb, crate::host::vendor(), tier);
+        let on = on_from(setting.as_deref(), tier);
         tracing::info!(
             on,
             asked = setting,
-            six_gb,
             tier,
-            "alias pool tiles: the textures that share memory {} (COROQ_ALIAS_TILES: 1 on every card that shares, 0 on \
-             none; unless set, on cards under 7 GB with rules of their own, but AMD's, whose driver may not compress them)",
+            "alias pool tiles: the textures that share memory {} (COROQ_ALIAS_TILES=1: pages wherever they take less)",
             if on {
                 "are mapped in pages of 64 KB, each page of the title's memory to one of the card's"
             } else {

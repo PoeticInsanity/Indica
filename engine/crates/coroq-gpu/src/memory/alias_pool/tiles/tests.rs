@@ -12,7 +12,6 @@ use windows_sys::Win32::System::Memory::{MEM_COMMIT, MEM_RESERVE, PAGE_READWRITE
 use super::*;
 use crate::device::object::This;
 use crate::host::card_as::tests::{is_the_child, of_each_card};
-use crate::host::vendor_profile::{INTEL, NVIDIA};
 
 const MB: u64 = 1 << 20;
 const TARGET: D3D12_RESOURCE_FLAGS = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
@@ -59,20 +58,16 @@ fn title_texture(desc: &D3D12_RESOURCE_DESC, swizzle: Swizzle) -> Texture {
 }
 
 #[test]
-fn small_cards_but_amds_map_the_pool_unless_the_switch_says_otherwise() {
-    for (setting, six_gb, vendor, tier, on) in [
-        (None, true, NVIDIA, 3, true),
-        (None, true, INTEL, 2, true),
-        (None, true, AMD, 3, false),
-        (None, false, NVIDIA, 3, false),
-        (None, true, NVIDIA, 1, false),
-        (Some("1"), false, NVIDIA, 3, true),
-        (Some(" 1 "), true, AMD, 2, true),
-        (Some("1"), true, NVIDIA, 1, false),
-        (Some("0"), true, NVIDIA, 3, false),
-        (Some("words"), true, NVIDIA, 3, true),
+fn the_pool_is_mapped_in_pages_only_where_they_are_asked_for() {
+    for (setting, tier, on) in [
+        (None, 3, false),
+        (Some("1"), 3, true),
+        (Some(" 1 "), 2, true),
+        (Some("1"), 1, false),
+        (Some("0"), 3, false),
+        (Some("words"), 3, false),
     ] {
-        assert_eq!(on_from(setting, six_gb, vendor, tier), on, "{setting:?} {six_gb} {vendor:#x} {tier}");
+        assert_eq!(on_from(setting, tier), on, "{setting:?} {tier}");
     }
 }
 
