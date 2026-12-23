@@ -944,16 +944,16 @@ fn a_mixed_level_steps_to_the_one_below_or_above_all_of_it() {
     cases.push((changed(&[("reflection_quality", "ultra"), ("rt_directional_shadows", "high"), ("rt_local_shadows", "high"), ("rt_lod_light_shadows", "on")]), Some("high"), Some("ultra")));
     cases.push((changed(&[("rt_local_shadows", "")]), None, Some("high")));
     for (values, left, right) in cases {
-        for &(key, word) in &values {
-            let i = model::option(&s, key).unwrap();
-            let def = s.opts[i].def;
-            let title = def.choices.iter().find(|choice| choice.text == word).map(|choice| choice.value);
-            s.opts[i] = Opt { def, wanted: None, running: None, queued: None, title, env: None };
-        }
-        nav::go_to(&mut s, item);
-        assert_eq!(model::choices(&s, item).unwrap().now, None, "{values:?}");
-        assert_eq!(arrows(&s, item), [left.is_some(), right.is_some()], "{values:?}");
         for (key, to) in [(LEFT, left), (RIGHT, right)] {
+            for &(key, word) in &values {
+                let i = model::option(&s, key).unwrap();
+                let def = s.opts[i].def;
+                let title = def.choices.iter().find(|choice| choice.text == word).map(|choice| choice.value);
+                s.opts[i] = Opt { def, wanted: None, running: None, queued: None, title, env: None };
+            }
+            nav::go_to(&mut s, item);
+            assert_eq!(model::choices(&s, item).unwrap().now, None, "{values:?}");
+            assert_eq!(arrows(&s, item), [left.is_some(), right.is_some()], "{values:?}");
             press(&mut s, key);
             let now = model::choices(&s, item).unwrap().now.map(|k| levels[k].word);
             assert_eq!(now, to, "{values:?}");

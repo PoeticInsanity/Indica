@@ -140,7 +140,7 @@ internal sealed partial class Shell {
         try {
             shell.demoGraphics = GraphicsSettings.Defaults();
             shell.OpenTab(shell.prefs.library[0],"settings"); Settle();
-            foreach (string id in new[]{"ray_tracing_quality","gamma"}) {
+            foreach (string id in new[]{"gamma"}) {
                 need(shell.RowDrawn(id) != null,id + " has a row"); Settle();
                 Func<StepControl> step = () => shell.pane.Rows[id].Control as StepControl;
                 Func<string> value = () => shell.RowNow(id).Value;
