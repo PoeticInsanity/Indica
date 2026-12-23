@@ -227,6 +227,12 @@ pub(crate) fn xell_in_effect() -> Option<Mode> {
     driving().filter(|api| api.is_xell()).map(|_| given_mode())
 }
 
+#[cfg(test)]
+pub(super) fn hold_through_xell_for_test(on: bool) {
+    XELL_ROLE.store(if on { Role::Drives } else { Role::Unused } as u8, Relaxed);
+    LOW_LATENCY_ON.store(on, Relaxed);
+}
+
 pub(crate) fn sleeps_through_xell() -> bool {
     Paths::given().driver.is_some_and(Api::is_xell)
 }

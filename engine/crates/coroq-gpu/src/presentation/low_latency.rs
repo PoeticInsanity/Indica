@@ -190,12 +190,11 @@ pub(super) fn own_wait() -> OwnWait {
 }
 
 fn own_waits(own: OwnWait, asked: bool, generating: bool, maker: bool) -> bool {
-    asked
-        && !maker
+    !maker
         && match own {
             OwnWait::Never => false,
             OwnWait::Generating => generating,
-            OwnWait::Always => true,
+            OwnWait::Always => asked || generating,
         }
 }
 
@@ -326,13 +325,16 @@ mod tests {
     }
 
     #[test]
-    fn the_engines_own_wait_follows_the_level_and_the_generated_frames() {
+    fn the_engines_own_wait_follows_the_generated_frames_then_the_level() {
         let waits = |own| [(false, false), (false, true), (true, false), (true, true)].map(|(asked, generating)| own_waits(own, asked, generating, false));
         assert_eq!(waits(OwnWait::Never), [false; 4]);
-        assert_eq!(waits(OwnWait::Generating), [false, false, false, true]);
-        assert_eq!(waits(OwnWait::Always), [false, false, true, true]);
-        let beside_the_makers = [OwnWait::Never, OwnWait::Generating, OwnWait::Always].map(|own| own_waits(own, true, true, true));
-        assert_eq!(beside_the_makers, [false; 3]);
+        assert_eq!(waits(OwnWait::Generating), [false, true, false, true]);
+        assert_eq!(waits(OwnWait::Always), [false, true, true, true]);
+        for own in [OwnWait::Never, OwnWait::Generating, OwnWait::Always] {
+            for (asked, generating) in [(false, false), (false, true), (true, false), (true, true)] {
+                assert!(!own_waits(own, asked, generating, true), "{own:?} beside the maker's, asked {asked}, generating {generating}");
+            }
+        }
     }
 
     const CHOSEN: &str = "COROQ_TEST_LATENCY_CHOSEN";

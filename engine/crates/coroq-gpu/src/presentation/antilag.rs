@@ -184,6 +184,12 @@ pub(crate) fn last_accepted() -> Option<bool> {
     accepted(sample(ROUTE.get()?)?)
 }
 
+#[cfg(test)]
+pub(super) fn hold_for_test(on: bool) {
+    let _ = ROUTE.set(Route::Ready);
+    SESSION.input(on, false, |_| 0).expect("taken");
+}
+
 fn accepted(state: State) -> Option<bool> {
     match state {
         State::On => Some(true),

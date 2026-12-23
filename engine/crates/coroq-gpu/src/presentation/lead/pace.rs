@@ -323,30 +323,39 @@ mod tests {
 
     #[test]
     fn the_update_waits_while_the_layer_generates_frames_and_no_longer() {
-        use crate::presentation::{framegen::dlssfg::generated_by_swap_chain as generate, reflex::Mode};
+        use crate::presentation::framegen::dlssfg::generated_by_swap_chain as generate;
+        use crate::presentation::{antilag, reflex, reflex::Mode};
         use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
         if !is_the_child() {
             in_a_process_of_its_own(module_path!(), "the_update_waits_while_the_layer_generates_frames_and_no_longer", false);
             return;
         }
         let waited = || {
-            let before = WAITED.load(Relaxed);
+            let (before, began) = (WAITED.load(Relaxed), Instant::now());
             for _ in 0..20 {
                 recent::paced(pace(20_000, 0, 9_000));
                 wait();
             }
-            WAITED.load(Relaxed) - before
+            (WAITED.load(Relaxed) - before, began.elapsed())
         };
-        low_latency::set_level(Mode::On);
-        assert_eq!(waited(), 0, "no generated frame yet");
-        generate(1);
-        let n = waited();
-        assert!((10..=15).contains(&n), "{n} waits in 20 updates");
+        for level in [Mode::On, Mode::Off, Mode::Boost] {
+            low_latency::set_level(level);
+            generate(0);
+            assert_eq!(waited().0, 0, "{level:?}: no generated frame");
+            generate(1);
+            let (n, took) = waited();
+            assert!((10..=15).contains(&n), "{level:?}: {n} waits in 20 updates");
+            assert!(took >= Duration::from_millis(18) * n as u32, "{level:?}: {took:?} for {n} waits of about 20 ms");
+        }
+        let makers: [(&str, fn(bool)); 2] = [("Anti-Lag 2", antilag::hold_for_test), ("XeLL", reflex::hold_through_xell_for_test)];
+        for (maker, hold) in makers {
+            hold(true);
+            assert_eq!(waited().0, 0, "{maker} holds the update");
+            hold(false);
+            assert!(waited().0 >= 10, "{maker} let it go");
+        }
         generate(0);
-        assert_eq!(waited(), 0, "no generated frame any more");
-        generate(1);
-        low_latency::set_level(Mode::Off);
-        assert_eq!(waited(), 0, "low latency is off");
+        assert_eq!(waited().0, 0, "no generated frame any more");
     }
 
     #[test]
