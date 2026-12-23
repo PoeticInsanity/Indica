@@ -58,42 +58,51 @@ fn a_thread_that_waits_is_found_where_it_waits() {
 #[test]
 fn a_look_never_waits_for_a_thread_it_stopped() {
     const LOOKS: u32 = 400;
-    let stop = Arc::new(AtomicBool::new(false));
+    const STILL: u32 = 1200;
+    const BUSY: &str = "in the loader or the heap";
     let turns = Arc::new([const { AtomicU32::new(0) }; 2]);
-    let (ended, end) = channel::<u32>();
+    let made = Arc::new(AtomicU32::new(0));
     let looks = std::thread::spawn({
-        let (stop, turns) = (stop.clone(), turns.clone());
+        let (turns, made) = (turns.clone(), made.clone());
         move || {
             let looker = ready();
             let image = this_image(&looker);
-            let busy: Vec<_> = (0..4)
-                .map(|at| {
-                    let (stop, turns) = (stop.clone(), turns.clone());
-                    std::thread::spawn(move || {
-                        while !stop.load(Relaxed) {
-                            if at % 2 == 0 {
-                                let library = unsafe { LoadLibraryW(w!("lz32.dll")) };
-                                assert!(!library.is_null());
-                                unsafe { FreeLibrary(library) };
-                            } else {
-                                std::hint::black_box(vec![at; 1 + turns[1].load(Relaxed) as usize % 5000]);
-                            }
-                            turns[at % 2].fetch_add(1, Relaxed);
+            let stop = Arc::new(AtomicBool::new(false));
+            let busy = [0, 1, 0, 1].map(|kind| {
+                let (stop, turns) = (stop.clone(), turns.clone());
+                let turn = move || {
+                    while !stop.load(Relaxed) {
+                        if kind == 0 {
+                            let library = unsafe { LoadLibraryW(w!("lz32.dll")) };
+                            assert!(!library.is_null());
+                            unsafe { FreeLibrary(library) };
+                        } else {
+                            std::hint::black_box(vec![kind; 1 + turns[1].load(Relaxed) as usize % 5000]);
                         }
-                    })
-                })
-                .collect();
+                        turns[kind].fetch_add(1, Relaxed);
+                    }
+                };
+                std::thread::Builder::new().name(BUSY.to_owned()).spawn(turn).unwrap()
+            });
             let started = Instant::now();
-            let looks = (0..LOOKS).take_while(|_| started.elapsed() < Duration::from_secs(10));
-            let made = looks.map(|_| looker.standing_in(image)).count();
-            stop.store(true, Relaxed);
-            for thread in busy {
-                thread.join().unwrap();
+            let mut inside = 0;
+            let told = |inside: usize| inside > 0 && turns.iter().all(|turns| turns.load(Relaxed) > 0);
+            while made.fetch_add(1, Relaxed) < LOOKS && !(told(inside) && started.elapsed() > Duration::from_secs(10)) {
+                let seen = looker.standing_in(image);
+                inside += seen.iter().filter(|seen| seen.name == BUSY && !seen.outside.is_empty()).count();
             }
-            ended.send(made as u32).unwrap();
+            stop.store(true, Relaxed);
+            busy.into_iter().for_each(|thread| thread.join().unwrap());
+            assert!(told(inside), "{inside} busy threads were stopped outside this program, {turns:?}");
         }
     });
-    let made = end.recv_timeout(Duration::from_secs(60)).expect("a look waits for a thread it stopped");
+    let (mut last, mut still) = (0, 0);
+    while !looks.is_finished() {
+        std::thread::sleep(Duration::from_millis(100));
+        let now = made.load(Relaxed);
+        still = if now == last { still + 1 } else { 0 };
+        last = now;
+        assert!(still < STILL, "a look waits for a thread it stopped, after {now} looks and {turns:?}");
+    }
     looks.join().unwrap();
-    assert!(made > 10 && turns.iter().all(|turns| turns.load(Relaxed) > 0), "{made} looks, {turns:?}");
 }
