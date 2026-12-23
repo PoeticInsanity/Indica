@@ -17,6 +17,8 @@ use coroq_gpu::textures::mips::Destination;
 mod inflate_cache;
 mod read;
 mod record;
+#[cfg(test)]
+mod replay;
 mod scratch;
 use scratch::Scratch;
 mod stats;
@@ -488,6 +490,14 @@ impl StatusArray {
 fn poll_clock_us() -> u64 {
     static START: OnceLock<std::time::Instant> = OnceLock::new();
     START.get_or_init(std::time::Instant::now).elapsed().as_micros() as u64 + 1
+}
+
+fn right_now() -> std::time::Instant {
+    #[cfg(test)]
+    if let Some(now) = replay::NOW.get() {
+        return now;
+    }
+    std::time::Instant::now()
 }
 
 type Array = *mut Instance<StatusArray>;
@@ -1757,7 +1767,7 @@ impl Lanes {
         }
         lane.bypasses = 0;
         let staging = staging_charge(&read.request, self.large_plain);
-        let age = std::time::Instant::now().saturating_duration_since(at);
+        let age = right_now().saturating_duration_since(at);
         RUN[7].fetch_max(age.as_micros() as u64, Ordering::Relaxed);
         let pressed = is_pressed(burst, waiting, age);
         let urgent = is_urgent(class, age);
@@ -1846,7 +1856,7 @@ impl Lanes {
             lane.clock = lane.clock.max(self.lane_now[class]);
         }
         let now = SubmitTime::now();
-        let at = std::time::Instant::now();
+        let at = right_now();
         let commands = {
             let mut held = lane.held.lock().unwrap_or_else(|e| e.into_inner());
             held.room = lane.room().saturating_sub(held.commands.len());
