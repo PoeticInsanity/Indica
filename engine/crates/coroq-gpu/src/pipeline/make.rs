@@ -40,6 +40,8 @@ mod listed_ahead;
 
 mod world_load;
 
+mod undispatched;
+
 #[cfg(test)]
 mod for_test;
 
@@ -246,7 +248,9 @@ impl Pending {
             self.asked.load(Ordering::Relaxed) != u64::MAX
                 || self.kept_drawn.load(Ordering::Relaxed),
         );
+        let making = Instant::now();
         let (mut made, passed) = super::blobs::unless_on_disk(warming, host);
+        let took = making.elapsed();
         let mut blob = super::blobs::named();
         if passed {
             let released = {
@@ -281,6 +285,10 @@ impl Pending {
         let injected = injection.on();
         drop(injection);
         let compute = made.is_some() && self.computes();
+        if compute && noted {
+            undispatched::made_again(self, took);
+        }
+        let may_go = compute && !noted && undispatched::may_go(self, took);
         let over_ceiling = made.is_some()
             && !compute
             && self.kept_drawn.load(Ordering::Relaxed)
@@ -291,7 +299,7 @@ impl Pending {
             && self.world.load(Ordering::Relaxed)
             && self.asked.load(Ordering::Relaxed) == 0
             && world_load::commit_low();
-        let keep = made.is_none() || compute || {
+        let keep = made.is_none() || (compute && !may_go) || {
             let _queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
             if over_ceiling && self.asked.compare_exchange(0, u64::MAX, Ordering::Relaxed, Ordering::Relaxed).is_ok() {
                 self.kept_drawn.store(false, Ordering::Relaxed);
@@ -299,7 +307,8 @@ impl Pending {
             if world_dropped && self.asked.compare_exchange(0, u64::MAX, Ordering::Relaxed, Ordering::Relaxed).is_ok() {
                 self.world.store(false, Ordering::Relaxed);
             }
-            let asked = self.asked.load(Ordering::Relaxed) != u64::MAX || self.ahead.load(Ordering::Relaxed);
+            let asked =
+                self.asked.load(Ordering::Relaxed) != u64::MAX || (self.ahead.load(Ordering::Relaxed) && !may_go);
             if !asked {
                 self.warmed.store(true, Ordering::Relaxed);
                 self.queue_state.store(NOT_QUEUED, Ordering::Relaxed);
@@ -315,7 +324,9 @@ impl Pending {
             self.publish(made);
         } else {
             RELEASED.fetch_add(1, Ordering::Relaxed);
+            let before = crate::memory::census::made::before();
             super::shader_gate::release(&self.shaders, made);
+            before.let_go(|| self.sort());
         }
         if refused {
             retry::after_refusal(self, for_memory, injected);
@@ -1498,7 +1509,7 @@ mod deferred {
             if !leaves_compute(p) {
                 return false;
             }
-            if super::background::takes(p) {
+            if p.warmed.load(Ordering::Relaxed) || super::background::takes(p) {
                 return true;
             }
         } else if known.drawn_set.contains(&p.key) || known.quads.contains(&p.key) {

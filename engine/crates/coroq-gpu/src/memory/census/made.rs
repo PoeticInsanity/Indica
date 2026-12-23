@@ -20,10 +20,16 @@ struct Tally {
     took: Duration,
     longest: Duration,
     by_time: [(u64, i64); UNDER_MS.len() + 1],
+    let_go: (u64, i64),
 }
 
 impl Tally {
-    const NONE: Tally = Tally { took: Duration::ZERO, longest: Duration::ZERO, by_time: [(0, 0); UNDER_MS.len() + 1] };
+    const NONE: Tally = Tally {
+        took: Duration::ZERO,
+        longest: Duration::ZERO,
+        by_time: [(0, 0); UNDER_MS.len() + 1],
+        let_go: (0, 0),
+    };
 
     fn add(&mut self, left: i64, took: Duration) {
         self.took += took;
@@ -47,8 +53,12 @@ impl Tally {
             .filter(|(_, (made, _))| *made > 0)
             .map(|(time, (made, left))| format!("{made} {time} ({} MB)", left >> 20))
             .collect();
+        let let_go = match self.let_go {
+            (0, _) => String::new(),
+            (gone, back) => format!("; {gone} let go right after gave {} MB back", back >> 20),
+        };
         format!(
-            "{made} hold {} MB ({} KB each), {:.1} ms each, {:.0} ms the longest: {}",
+            "{made} left {} MB ({} KB each), {:.1} ms each, {:.0} ms the longest: {}{let_go}",
             left >> 20,
             left / 1024 / made.cast_signed(),
             self.took.as_secs_f64() * 1e3 / made as f64,
@@ -76,6 +86,14 @@ impl Before {
         let (left, took) = (here() - before, began.elapsed());
         made()[sort() as usize].add(left, took);
     }
+
+    pub(crate) fn let_go(self, sort: impl FnOnce() -> Sort) {
+        let Some((before, _)) = self.0 else { return };
+        let back = before - here();
+        let (gone, bytes) = &mut made()[sort() as usize].let_go;
+        *gone += 1;
+        *bytes += back;
+    }
 }
 
 pub(super) fn line() {
@@ -83,8 +101,8 @@ pub(super) fn line() {
     let told = |sort: Sort| made[sort as usize].text();
     tracing::info!(
         "memory owners: what making a pipeline left in the driver's and Direct3D's blocks on the system's heaps, in \
-         the thread that made it, and the time it took, those let go afterwards counted too; for draws: {}; compute \
-         ones an earlier run dispatched: {}; compute ones no run dispatched: {}",
+         the thread that made it, and the time it took; for draws: {}; compute ones an earlier run dispatched: {}; \
+         compute ones no run dispatched: {}",
         told(Sort::Draws),
         told(Sort::Dispatched),
         told(Sort::NeverDispatched),
@@ -101,11 +119,14 @@ mod tests {
         left(3).made(|| Sort::NeverDispatched);
         left(1).made(|| Sort::NeverDispatched);
         Before(None).made(|| unreachable!("nothing is asked without the census"));
+        left(-5).let_go(|| Sort::NeverDispatched);
+        Before(None).let_go(|| unreachable!("nor here"));
         let made = *made();
         let sums = |sort: Sort| {
             made[sort as usize].by_time.iter().fold((0, 0), |(made, left), more| (made + more.0, left + more.1))
         };
         assert_eq!(sums(Sort::NeverDispatched), (2, 4 << 20));
+        assert_eq!(made[Sort::NeverDispatched as usize].let_go, (1, 5 << 20));
         assert_eq!(made[Sort::Dispatched as usize].text(), "none");
     }
 
@@ -116,10 +137,10 @@ mod tests {
         for (left_mb, us) in makings {
             tally.add(left_mb << 20, Duration::from_micros(us));
         }
-        assert_eq!(
-            tally.text(),
-            "7 hold 32 MB (4681 KB each), 717.7 ms each, 3000 ms the longest: 2 under 2 ms (2 MB), 1 under 5 ms \
-             (2 MB), 1 under 20 ms (4 MB), 1 under 1000 ms (8 MB), 2 longer (16 MB)"
-        );
+        let told = "7 left 32 MB (4681 KB each), 717.7 ms each, 3000 ms the longest: 2 under 2 ms (2 MB), 1 under \
+                    5 ms (2 MB), 1 under 20 ms (4 MB), 1 under 1000 ms (8 MB), 2 longer (16 MB)";
+        assert_eq!(tally.text(), told);
+        tally.let_go = (3, 7 << 20);
+        assert_eq!(tally.text(), format!("{told}; 3 let go right after gave 7 MB back"));
     }
 }
