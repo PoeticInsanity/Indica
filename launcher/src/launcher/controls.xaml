@@ -873,8 +873,9 @@
                     Data="M6,9 l6,6 l6,-6"/>
             </Viewbox>
             <k:Plate x:Name="Focus" Visibility="Collapsed" Stroke="{DynamicResource Focus}" StrokeThickness="{{shape.focusRing.width}}" Margin="-{{shape.focusRing.offset}}" Role="field" Spread="{{shape.focusRing.offset}}" IsHitTestVisible="False"/>
-            <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True" VerticalOffset="4" PopupAnimation="Fade">
-              <Grid MinWidth="{Binding ActualWidth, ElementName=Toggle}" MaxHeight="334" Margin="0,0,12,16">
+            <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True" VerticalOffset="4" PopupAnimation="None">
+              <Grid x:Name="Drop" MinWidth="{Binding ActualWidth, ElementName=Toggle}" MaxHeight="334" Margin="0,0,12,16">
+                <Grid.RenderTransform><TranslateTransform/></Grid.RenderTransform>
                 <k:Plate Fill="{DynamicResource Sheet}" Stroke="{DynamicResource EdgeStrong}" Role="menu">
                   <k:Plate.Effect><DropShadowEffect BlurRadius="24" ShadowDepth="8" Direction="270" Opacity="0.4" Color="#000000"/></k:Plate.Effect>
                 </k:Plate>
@@ -885,6 +886,16 @@
           <ControlTemplate.Triggers>
             <Trigger Property="k:Kit.Keyed" Value="True"><Setter TargetName="Focus" Property="Visibility" Value="Visible"/></Trigger>
             <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="{DynamicResource Dim}"/></Trigger>
+            <Trigger Property="IsDropDownOpen" Value="True">
+              <Trigger.EnterActions><BeginStoryboard><Storyboard>
+                <DoubleAnimation Storyboard.TargetName="Drop" Storyboard.TargetProperty="Opacity" From="0" To="1" BeginTime="-{{ms:motion.ahead}}" Duration="{{ms:motion.list}}">
+                  <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                </DoubleAnimation>
+                <DoubleAnimation Storyboard.TargetName="Drop" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" From="-4" To="0" BeginTime="-{{ms:motion.ahead}}" Duration="{{ms:motion.list}}">
+                  <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                </DoubleAnimation>
+              </Storyboard></BeginStoryboard></Trigger.EnterActions>
+            </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>

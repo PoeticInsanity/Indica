@@ -209,7 +209,14 @@ internal static class Tokens {
                 using (var reader = new StreamReader(stream))
                     root = new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Dictionary<string,object>>(reader.ReadToEnd());
             }
+            if (Environment.GetEnvironmentVariable("COROQ_LAUNCHER_PACE") == "0") Take(Map("motion"),Map("motion.former"));
             return root;
+        }
+    }
+    static void Take(Dictionary<string,object> to,Dictionary<string,object> from) {
+        foreach (var pair in from) {
+            var inner = pair.Value as Dictionary<string,object>;
+            if (inner == null) to[pair.Key] = pair.Value; else Take((Dictionary<string,object>)to[pair.Key],inner);
         }
     }
     internal static object Get(string path) {

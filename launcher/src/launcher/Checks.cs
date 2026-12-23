@@ -5429,6 +5429,9 @@ internal static class Checks {
             case "kitPassing":
                 Shell.KitPassingChecks(home);
                 break;
+            case "kitPace":
+                Shell.KitPaceChecks(home);
+                break;
             case "kitLayers":
                 Shell.KitLayerChecks(home);
                 break;

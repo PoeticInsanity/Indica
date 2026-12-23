@@ -90,7 +90,7 @@ internal sealed class PlaySplit : Grid {
     }
     void Follow(SplitPart half,Border wash) {
         half.Pressing = down => Motion.To(shift,TranslateTransform.YProperty,down ? 1 : 0,(int)Tokens.Number(down ? "motion.press" : "motion.playRelease"));
-        half.MouseEnter += delegate { Motion.To(wash,OpacityProperty,1,120); Motion.To(halo,OpacityProperty,GlowHover,(int)Tokens.Number("motion.hoverOut")); };
+        half.MouseEnter += delegate { Motion.To(wash,OpacityProperty,1,Motion.Ms("playHoverIn")); Motion.To(halo,OpacityProperty,GlowHover,Motion.Ms("haloIn")); };
         half.MouseLeave += delegate { Motion.To(wash,OpacityProperty,0,(int)Tokens.Number("motion.playHoverOut")); if (!IsMouseOver) Motion.To(halo,OpacityProperty,Glow,(int)Tokens.Number("motion.haloOut")); };
     }
 
