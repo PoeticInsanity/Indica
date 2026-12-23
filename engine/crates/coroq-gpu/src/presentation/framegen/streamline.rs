@@ -33,6 +33,20 @@ const INTERPOSER: &str = "sl.interposer.dll";
 const VIEWPORT: u32 = 0;
 
 const STRIKES: u32 = 3;
+const FORGIVEN_AFTER: u32 = 1800;
+
+fn strikes_forgiven() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_STREAMLINE_FORGIVES").ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            on,
+            "frame generation through Streamline: given up at {STRIKES} faults, {} (COROQ_STREAMLINE_FORGIVES)",
+            if on { "which 1,800 frames in a row without one clear" } else { "counted over the whole run" }
+        );
+        on
+    })
+}
 
 static MEMORY: Reported = Reported::new();
 
@@ -925,7 +939,7 @@ struct Generation {
     refused: Option<(u32, u32)>,
     refused_at: Option<Instant>,
     tagged: bool,
-    strikes: u32,
+    strikes: Strikes,
     kept: VecDeque<Arc<dyn Any + Send + Sync>>,
     status: u32,
     switches: u64,
@@ -964,7 +978,7 @@ impl Generation {
             refused: None,
             refused_at: None,
             tagged: false,
-            strikes: 0,
+            strikes: Strikes { faults: 0, clean: 0 },
             kept: VecDeque::new(),
             status: 0,
             switches: 0,
@@ -1400,14 +1414,30 @@ enum Step {
     GiveUp,
 }
 
-fn struck(strikes: &mut u32, missed: bool, refused: bool) -> Step {
-    *strikes += u32::from(missed) + u32::from(refused);
-    if *strikes >= STRIKES {
-        Step::GiveUp
-    } else if refused {
-        Step::Off
-    } else {
-        Step::Generate
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Strikes {
+    faults: u32,
+    clean: u32,
+}
+
+impl Strikes {
+    fn frame(&mut self, missed: bool, refused: bool, forgives: bool) -> Step {
+        if missed || refused {
+            self.faults += u32::from(missed) + u32::from(refused);
+            self.clean = 0;
+        } else {
+            self.clean = self.clean.saturating_add(1);
+            if forgives && self.clean >= FORGIVEN_AFTER {
+                *self = Strikes::default();
+            }
+        }
+        if self.faults >= STRIKES {
+            Step::GiveUp
+        } else if refused {
+            Step::Off
+        } else {
+            Step::Generate
+        }
     }
 }
 
@@ -1561,7 +1591,7 @@ pub(crate) fn before_present(frame: u64, buffers: [u32; 2], trace: &mut super::t
         g.watch.force_reset = true;
         return;
     }
-    if missed && struck(&mut g.strikes, true, false) == Step::GiveUp {
+    if missed && g.strikes.frame(true, false, strikes_forgiven()) == Step::GiveUp {
         trace.note(|d| d.decision = "missing_tags");
         give_up(
             features,
@@ -1710,7 +1740,7 @@ pub(crate) fn before_present(frame: u64, buffers: [u32; 2], trace: &mut super::t
             );
         }
     }
-    match struck(&mut g.strikes, false, refused) {
+    match g.strikes.frame(false, refused, strikes_forgiven()) {
         Step::GiveUp => {
             let last = code.map_or_else(String::new, |c| {
                 format!("; the last {} ({c})", abi::result_name(c))
@@ -1931,7 +1961,7 @@ pub(crate) fn line() {
         super::unlocker::route_said().map_or_else(|| "not said".to_owned(), |n| n.to_string()),
         super::unlocker::route_most(),
         g.switches,
-        g.strikes,
+        g.strikes.faults,
         rearm::rearms(),
         g.rearm_held,
     );
@@ -2008,6 +2038,31 @@ mod ngx_cache_tests {
         }
         assert!(support_remedy(0).is_none());
         assert!(support_remedy(99).is_none());
+    }
+}
+
+#[cfg(test)]
+mod strike_tests {
+    use super::*;
+
+    fn frames_before_it_gives_up(between: u32, forgives: bool) -> Option<u32> {
+        let mut strikes = Strikes::default();
+        (1..=3 * 3600 * 60).find(|frame| strikes.frame(false, frame % between == 0, forgives) == Step::GiveUp)
+    }
+
+    #[test]
+    fn a_fault_now_and_then_in_a_long_session_never_ends_frame_generation() {
+        assert_eq!(frames_before_it_gives_up(30 * 3600, true), None);
+        assert_eq!(frames_before_it_gives_up(30 * 3600, false), Some(90 * 3600), "three over the run");
+        assert_eq!(frames_before_it_gives_up(100, true), Some(300), "faults that follow each other still do");
+    }
+
+    #[test]
+    fn a_missed_frame_and_a_refused_one_are_two_faults() {
+        let mut strikes = Strikes::default();
+        assert_eq!(strikes.frame(true, false, true), Step::Generate);
+        assert_eq!(strikes.frame(false, true, true), Step::Off);
+        assert_eq!(strikes.frame(false, true, true), Step::GiveUp);
     }
 }
 

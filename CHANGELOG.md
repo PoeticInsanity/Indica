@@ -784,6 +784,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   one still waits at that moment, by calculation. They are now shown in their turn, as without Frame Warp, and each still
   follows the mouse up to its last moment (`COROQ_FRAME_WARP_SERIES=0`: as before). `COROQ_TURNS` can name this switch
   and `COROQ_FRAME_WARP_WITH_FG`.
+- **Upscaling and frame generation:** Where DLSS Frame Generation goes through Streamline, three faults spread over a
+  whole session no longer end it. 1,800 images in a row without a fault clear the count; three faults close together
+  still hand over to FSR's (`COROQ_STREAMLINE_FORGIVES=0`: as before).
 - **Upscaling and frame generation:** With DLSS Ray Reconstruction, `COROQ_RR_HIT_WATER=1` now gives the water the
   distance of what its reflections show. In the game it had no effect: it waited for the size of these reflections,
   which the card itself writes where Coroq cannot read it back. That size is now the one of the picture that holds
