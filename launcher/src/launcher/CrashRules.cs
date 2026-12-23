@@ -94,6 +94,11 @@ internal static class CrashRules {
         if (Heaps.Contains(module,StringComparer.OrdinalIgnoreCase)) return null;
         return TitleImage.IsMatch(module) ? "the game's code" : Product.EngineNames.Contains(module,StringComparer.OrdinalIgnoreCase) ? "the engine" : module;
     }
+    internal static string Owner(IEnumerable<string> callers) {
+        var modules = callers.Select(ModuleOf).Where(m => m != null).ToList();
+        return modules.FirstOrDefault(m => !Heaps.Contains(m)) ?? modules.FirstOrDefault();
+    }
+    internal static bool IsTheGame(string module) { return TitleImage.IsMatch(module); }
     static string ModuleOf(string location) {
         int at = (location ?? "").IndexOf("+0x",StringComparison.OrdinalIgnoreCase);
         return at > 0 ? location.Substring(0,at).ToLowerInvariant() : null;

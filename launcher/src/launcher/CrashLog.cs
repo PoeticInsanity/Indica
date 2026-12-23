@@ -10,7 +10,7 @@ using System.Text.RegularExpressions;
 
 namespace Coroq {
 internal static class CrashLog {
-    internal const string FileName = "crashes.log", Unreported = "without its own report";
+    internal const string FileName = "crashes.log", Unreported = "without its own report", Guard = "Coroq: heap guard: ", AskedBy = "  asked for by";
     internal const int TailMost = 256 << 10;
     static readonly TimeSpan Near = TimeSpan.FromSeconds(10);
     static readonly DateTime Epoch = new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc);
@@ -22,6 +22,8 @@ internal static class CrashLog {
         internal DateTime At;
         internal int Pid;
         internal WindowsEvents.Fault Fault;
+        internal bool Guarded;
+        internal string Owner;
         internal readonly List<string> Frames = new List<string>();
         internal string Summary {
             get {
@@ -43,12 +45,15 @@ internal static class CrashLog {
                 entry = new Entry { At = Epoch.AddSeconds(Int64.Parse(begins.Groups[1].Value,CultureInfo.InvariantCulture)), Pid = Int32.Parse(begins.Groups[2].Value,CultureInfo.InvariantCulture) };
                 entries.Add(entry);
             } else if (entry != null && entry.Fault != null) CrashRules.TakeFrame(entry.Frames,line);
-            else if (entry != null) {
+            else if (entry != null && line.StartsWith(Guard,StringComparison.Ordinal)) entry.Guarded = true;
+            else if (entry != null && entry.Guarded) {
+                if (entry.Owner == null && line.StartsWith(AskedBy,StringComparison.Ordinal)) entry.Owner = CrashRules.Owner(line.Substring(AskedBy.Length).Split(new[]{' '},StringSplitOptions.RemoveEmptyEntries));
+            } else if (entry != null) {
                 var found = Found.Match(line);
                 if (found.Success) entry.Fault = Shell.Crash.PrimaryFrom(found.Groups[1].Value);
             }
         }
-        entries.RemoveAll(e => e.Fault == null);
+        entries.RemoveAll(e => e.Fault == null && !e.Guarded);
         return entries;
     }
     static IEnumerable<Entry> In(string data) {
@@ -67,12 +72,17 @@ internal static class CrashLog {
         } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
         return entries;
     }
+    internal static string Damaged(string data,int pid,DateTime started) {
+        if (!Enabled || pid <= 0) return null;
+        var entry = In(data).FirstOrDefault(e => e.Guarded && e.Pid == pid && e.At >= started.AddSeconds(-1));
+        return entry == null ? null : entry.Owner ?? "";
+    }
     internal static void Complete(Shell.Crash crash,string data) {
         if (!Enabled || crash.Primary != null) return;
         bool run = crash.Pid > 0 && crash.Started != default(DateTime);
         if (!run && !crash.ReportTime.HasValue) return;
         DateTime end = run ? crash.Started + crash.Duration : crash.ReportTime.Value, from = run ? crash.Started.AddSeconds(-1) : end - Near;
-        var entry = In(data).Where(e => e.At >= from && e.At <= end + Near && (!run || e.Pid == crash.Pid) && crash.EndsWith(e.Fault.Code)).OrderBy(e => (e.At - end).Duration()).FirstOrDefault();
+        var entry = In(data).Where(e => e.Fault != null && e.At >= from && e.At <= end + Near && (!run || e.Pid == crash.Pid) && crash.EndsWith(e.Fault.Code)).OrderBy(e => (e.At - end).Duration()).FirstOrDefault();
         if (entry == null) return;
         crash.Primary = CrashRules.Finder(entry.Fault,entry.Frames);
         crash.Frames.Clear(); crash.Frames.AddRange(entry.Frames);

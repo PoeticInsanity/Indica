@@ -1289,7 +1289,7 @@ internal sealed partial class Shell : Window {
                 RouteFallBack(crash,titleHome,routeOn,routeForced,journal,started);
                 Fsr4FallBack(crash,titleHome,fsr4On,journal,started);
                 lastCrash = crash; RenderPage(false); if (CliRun == null) ShowReport(crash);
-            }
+            } else if (run == null && CliRun == null) Guard(delegate { SayDamage(g,command.EnvironmentVariables["COROQ_DATA_DIR"] ?? prefs.ActiveData,enginePid,started); });
             if (run == null) Guard(delegate { RecordSession(g,shown,crash != null,ExitStatus,journal != null && journal.WorldAt > 0,launchConsole,graphics); });
             ReadFactsAgain(g);
             Guard(delegate { CountGame(g,launchConsole); });

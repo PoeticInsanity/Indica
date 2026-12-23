@@ -93,6 +93,7 @@ Codes that come from Windows rather than the engine:
 | `0xC000013A` | the game was closed by Windows or another program. |
 | `0x887A0005`, `0x887A0006`, `0x887A0007`, `0x887A0020` | the graphics card stopped responding (driver reset or card lost). |
 
+- After `0xC0000374`, the next launch watches the game's memory by itself. If a block gets damaged, a notice names the library it belongs to once the game is closed, with **Report a problem**.
 - After a freeze that the game's watchdog ended, the cause reads "the game froze, then stopped by itself.", whatever the code.
 - On code 2 the title becomes **This PC cannot run the game**, with what is missing and no **Play again**: it changes nothing while the cause remains.
 - When the unlock of multiple frame generation was turned off after the stop, the window says so, with **Turn back on**. The same goes for FSR 4 chosen on a card other than a Radeon RX 9000: the launcher sets it back to Auto.

@@ -66,6 +66,17 @@ internal static class CrashLogChecks {
         need(own.PrimaryApplies && own.Named.Module == "coroq-engine.exe" && own.Named.Offset == 0x75cce && own.Summary.EndsWith("found in the engine.",StringComparison.Ordinal),"the engine's own report goes first");
         need(own.Calls.StartsWith("ntdll.dll+0x112f75 < ",StringComparison.Ordinal) && own.Calls.Contains("coroq-engine.exe+0x75cce"),"its calls (" + own.Calls + ")");
 
+        string guarded = Path.Combine(root,"crash-log","guarded"), watched = Directory.CreateDirectory(Path.Combine(guarded,"7952987A")).FullName;
+        Func<long,int,string,string> block = (at,pid,callers) => "unix time " + at + ", process " + pid + "\nCoroq: heap guard: a block of 100 bytes at 0x1d79cf2ecd0 was written past its end, from its byte 100\n  asked for by" + callers
+            + "\n  given back by other.dll+0x1\n  thread 17172 \"coroq-present\"\n  0x1d79cf2ec50: 0000000000000000\n";
+        File.WriteAllText(Path.Combine(watched,CrashLog.FileName),block(end - 86400,5,"") + block(end,5," ucrtbase.dll+0x1 nvwgf2umx.dll+0x2 KERNEL32.DLL+0x3") + mine + block(end + 1,6," ntdll.dll+0x1") + block(end + 1,7,"") + block(end + 1,8," other.dll+0x1").Replace("guard: a","guard, not sure: a"));
+        need(CrashLog.Damaged(guarded,5,ended.AddMinutes(-3)) == "nvwgf2umx.dll","the owner of a damaged block, in the run's own entry");
+        need(CrashLog.Damaged(guarded,6,ended) == "ntdll.dll" && CrashLog.Damaged(guarded,7,ended) == "","an owner that only the heaps name, or nobody");
+        need(CrashLog.Damaged(guarded,1492,ended.AddMinutes(-3)) == null && CrashLog.Damaged(guarded,5,ended.AddMinutes(1)) == null && CrashLog.Damaged(data,1492,ended.AddMinutes(-3)) == null && CrashLog.Damaged(guarded,8,ended) == null,"a run without damage, or without being sure of it");
+        var beside = Read(Watched,CrashRules.Heap);
+        CrashLog.Complete(beside,guarded);
+        need(beside.PrimaryApplies && beside.Named.Module == "nvwgf2umx.dll","a stop beside damaged blocks keeps its own entry");
+
         Func<string,string,string> sentence = (code,at) => {
             var entry = CrashLog.Read(new StringReader(Entry(end,1,code,new[]{ at }))).Single();
             return entry.Summary;
@@ -76,7 +87,7 @@ internal static class CrashLogChecks {
         Environment.SetEnvironmentVariable("COROQ_CRASH_LOG_READ","0");
         try { need(live(Watched,CrashRules.Heap,1492).Primary == null,"the switch"); }
         finally { Environment.SetEnvironmentVariable("COROQ_CRASH_LOG_READ",before); }
-        foreach (string code in Locale.Codes) need(new Locale(code,code).T("crashDamageModule","x.dll").Contains("x.dll"),"the words in " + code);
+        foreach (string code in Locale.Codes) need(new Locale(code,code).T("crashDamageModule","x.dll").Contains("x.dll") && new Locale(code,code).T("damageFound","x.dll").Contains("x.dll"),"the words in " + code);
         Console.WriteLine("crashLog: a stop without the engine's own report takes its module and its calls from crashes.log, by its process and its time");
     }
 }

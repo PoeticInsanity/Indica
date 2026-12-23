@@ -179,7 +179,7 @@ internal sealed partial class Shell {
         crash.Primary = CrashRules.Finder(Crash.PrimaryFrom(exception),crash.Frames);
         crash.FindRule();
     }
-    internal static readonly string[] KnownHints = {"nvidia-capture","pagefile"};
+    internal static readonly string[] KnownHints = {"nvidia-capture","pagefile","heap-guard"};
     internal static void ReadHead(Crash crash,TextReader reader) {
         string line;
         for (int n = 0; n < 40 && (line = reader.ReadLine()) != null && line.Trim().Length > 0; n++) {
@@ -281,8 +281,12 @@ internal sealed partial class Shell {
         else OpenReport(null,problem);
     }
     void ReportStop(Crash crash) { OpenReport(crash,false); }
+    void SayDamage(GameEntry g,string data,int pid,DateTime started) {
+        string module = CrashLog.Damaged(data,pid,started);
+        if (module != null) Toast(T("damageTitle"),T("damageFound",module.Length == 0 || CrashRules.IsTheGame(module) ? g.Title : module),"error",Btn(T("reportIssue"),delegate { OpenReport(null,true,"crash"); },"Button"),true);
+    }
     bool reportOpening;
-    async void OpenReport(Crash crash,bool problem) {
+    async void OpenReport(Crash crash,bool problem,string also = null) {
         if (reportOpening) return;
         if (demo) { BuildReport(crash,new Dictionary<string,int> { {"engine",2}, {"benchmark",4}, {"crash",1}, {"shaders",2}, {"launcher",1}, {"system",1} },problem); return; }
         Dictionary<string,int> counts;
@@ -293,7 +297,7 @@ internal sealed partial class Shell {
             if (e is OutOfMemoryException) throw;
             counts = Diagnostics.Parts.Names.ToDictionary(n => n,n => n == "system" ? 1 : 0);
         } finally { reportOpening = false; }
-        BuildReport(crash,counts,problem);
+        BuildReport(crash,counts,problem,also);
     }
     static readonly string[] ProblemParts = {"engine","shaders","launcher","system"};
     string PcCheckText() {
@@ -310,7 +314,7 @@ internal sealed partial class Shell {
         } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; return null; }
         finally { locale = saved; }
     }
-    void BuildReport(Crash crash,Dictionary<string,int> counts,bool problem = false) {
+    void BuildReport(Crash crash,Dictionary<string,int> counts,bool problem = false,string also = null) {
         problem = problem && crash == null;
         bool told = problem || crash != null;
         var sheet = OpenSheet(T(told ? "reportIssue" : "exportDiagnostics"),null,620);
@@ -329,7 +333,7 @@ internal sealed partial class Shell {
         foreach (var part in Diagnostics.Parts.Names) {
             int count = counts.ContainsKey(part) ? counts[part] : 0;
             if (count == 0) { parts.Included.Remove(part); if (part == "benchmark") continue; }
-            bool on = count > 0 && (!problem || ProblemParts.Contains(part));
+            bool on = count > 0 && (!problem || part == also || ProblemParts.Contains(part));
             if (!on) parts.Included.Remove(part);
             string name = part;
             Entry(list,T("part_" + part),Switch(T("part_" + part),on,count > 0,v => { if (v) parts.Included.Add(name); else parts.Included.Remove(name); read(); }),
