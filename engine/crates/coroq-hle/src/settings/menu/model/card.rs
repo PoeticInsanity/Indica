@@ -1,6 +1,7 @@
 use super::fg_reason::fg_route_shown;
 use super::locks::refused;
 use super::{number, tr};
+use crate::framewarp;
 use coroq_game::settings::Target;
 use coroq_gpu::{
     memory::card_budget,
@@ -202,15 +203,16 @@ pub(super) fn own_generator(s: &super::State) -> Option<&'static str> {
     }
     let scheduled = preview() || platform::hags().is_none_or(|hags| hags.enabled);
     let card = tier().unwrap_or_else(offer::tier);
-    Some(first_generator(card, scheduled, super::launch(s).fg_route, xess_first(card)).word())
+    Some(first_generator(card, scheduled, super::launch(s).fg_route, xess_first(card, framewarp::setting())).word())
 }
 
-fn xess_first(card: Tier) -> bool {
-    if preview() { card == Tier::Intel } else { swap_maker::auto_prefers_xess() }
+fn xess_first(card: Tier, warped: bool) -> bool {
+    let arc = if preview() { card == Tier::Intel } else { swap_maker::auto_prefers_xess() };
+    arc && !warped
 }
 
 pub(in crate::settings) fn auto_takes_xess() -> bool {
-    swap_maker::auto_takes_xess(xess_first(tier().unwrap_or(Tier::Unknown)))
+    swap_maker::auto_takes_xess(xess_first(tier().unwrap_or(Tier::Unknown), false))
 }
 
 fn first_generator(card: Tier, scheduled: bool, route: bool, xess: bool) -> Generator {
@@ -231,7 +233,7 @@ pub(super) fn unprobed_multiplier(s: &super::State, generated: u32) -> Option<St
     if generator == Some("fsr") {
         return multiplier_limit("FSR", 2, generated);
     }
-    let xess = generator.map_or_else(|| xefg::asked() || xess_first(card), |word| word == "xess");
+    let xess = generator.map_or_else(|| xefg::asked() || xess_first(card, framewarp::setting()), |word| word == "xess");
     if xess && generated > 0 && xefg::offered().is_some() && !preview() {
         return super::fg_reason::multiplier_reason(generated);
     }
@@ -358,7 +360,8 @@ mod tests {
             assert_eq!(reflex_visible(), card.latency == "reflex", "{on}");
             assert_eq!(route_visible(), matches!(card.tier, Tier::Rtx20 | Tier::Rtx30), "{on}");
             assert_eq!(mfg_unlocker_visible(), card.tier == Tier::Rtx40, "{on}");
-            let xess = xess_first(card.tier);
+            let xess = xess_first(card.tier, false);
+            assert!(!xess_first(card.tier, true), "{on}");
             let most = (1..8).find(|&made| unprobed_limit(card.tier, xess, false, true, made).is_some());
             let made = match card.tier {
                 Tier::Rtx50 => (Generator::Dlss, Some(4)),

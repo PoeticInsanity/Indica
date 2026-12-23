@@ -141,7 +141,7 @@ internal sealed partial class Shell {
                 engine.XessNext(xess);
                 engine.XefgNext(xefgVariable);
                 if (AdapterSettings.Enabled) AdapterSettings.Restrict(engine,SettingsGpu,demo || Engine.HasDlss(Engine.Folder));
-                return engine;
+                return Warped(engine,g);
             }
         }
         var t = Tuned;
@@ -154,8 +154,9 @@ internal sealed partial class Shell {
         f.XessNext(xess);
         f.XefgNext(xefgVariable);
         if (AdapterSettings.Enabled) AdapterSettings.Restrict(f,gpu,demo || Engine.HasDlss(Engine.Folder));
-        return f;
+        return Warped(f,g);
     }
+    static FrameGen Warped(FrameGen f,GraphicsSettings g) { if (g.FrameWarp) f.XessFirst = false; return f; }
     void RouteNextOf(FrameGen f,bool routeOn,bool fsr) {
         bool thirdParty = DlssFgRtx2030.ThirdParty(f.Route,demo ? null : Engine.Folder);
         f.RouteNext(routeOn,fsr,thirdParty,DlssFgRtx2030.OfferEarly,DlssFgRtx2030.Bound(Environment.GetEnvironmentVariable(DlssFgRtx2030.MfgVariable)));

@@ -118,6 +118,11 @@ fn scenes() -> Vec<Scene> {
         scene("intel left alone", Tier::Intel, json!({ "upscaler": "auto", "dlss_mode": "", "ray_tracing_mode": "off" })),
         scene("amd generation", Tier::Amd, json!({ "upscaler": "auto", "frame_generation": "2x", "frame_generation_multiplier": 2 })),
         scene("intel generation", Tier::Intel, json!({ "upscaler": "auto", "frame_generation": "2x", "frame_generation_multiplier": 2 })),
+        scene(
+            "intel frame warp",
+            Tier::Intel,
+            json!({ "upscaler": "auto", "frame_generation": "2x", "frame_generation_multiplier": 2, "frame_warp": true }),
+        ),
         scene("amd latency asked", Tier::Amd, json!({ "upscaler": "auto", "vendor_latency": true })),
     ];
     all.push(Scene {

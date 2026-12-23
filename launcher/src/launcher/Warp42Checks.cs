@@ -154,6 +154,12 @@ internal sealed partial class Shell {
                 build(file,card.Key,card.Value);
                 need(shown().SequenceEqual(warp) && warp.All(k => shell.RowNow(k).Free) && row("frame_warp").At == 1 && row("frame_warp_reach").Value == degrees[4],
                     code + " " + card.Key + ": the three rows, free, as on a GeForce RTX (" + String.Join(",",shown()) + ")");
+                if (card.Value == 0x8086) {
+                    need(shell.Offered(true,file).Generator("2x",null) == "fsr" && shell.Offered(true,file).Locked("3x",null) != null,code + ": Frame Warp leaves an Arc card to FSR, twice at most");
+                    file.FrameWarp = false;
+                    need(shell.Offered(true,file).Generator("2x",null) == "xess",code + ": XeSS without it");
+                    file.FrameWarp = true;
+                }
                 file.Upscaler = "off"; build(file,card.Key,card.Value);
                 need(shown().Count == 0 && warp.All(k => shell.RowNow(k) == null),code + " " + card.Key + ": none of the three while the upscaler is off (" + String.Join(",",shown()) + ")");
                 need(Equals(file.Field("frame_warp"),true) && Equals(file.Field("frame_warp_reach"),30),code + " " + card.Key + ": the file left as it is");
