@@ -12,6 +12,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 
 namespace Coroq {
@@ -142,7 +143,7 @@ internal sealed class PaceLoad {
 }
 
 internal sealed partial class Shell {
-    const double PaceBusy = 0.6, PaceSmall = 140, PaceLong = 200;
+    const double PaceBusy = 0.6, PaceApart = 60, PaceSmall = 140, PaceLong = 200;
     static readonly double[] PaceGoal = {50,120,200,160}, PaceMost = {100,180,250,200};
     static readonly string[] SmallMoves = {"hoverIn","hoverOut","press","release","leave","arrive","shade","menu","list","arrow","knob","toastOut","bar","drop","cover","setup","liftIn","liftOut",
         "playHoverIn","playHoverOut","playRelease","haloIn","bubble"}, LongMoves = {"enter","tour","sheet","fold","toast","zoomIn","zoomOut","haloOut","spring.snap.ms","spring.soft.ms"}, NoWaits = {"wait","bubbleWait","tile","tileStep"};
@@ -188,7 +189,8 @@ internal sealed partial class Shell {
         };
         Action rest = delegate { Pump(TimeSpan.FromMilliseconds(Pace.Least)); };
         Func<double[],List<string>> over = limits => names.Select(n => PaceOver(n,warm[n].Count == 0 ? new List<PaceTimes>{ cold[n] } : warm[n],limits)).Where(o => o != null).ToList();
-        var late = new List<string>();
+        var late = new List<string>(); var idle = new List<double>();
+        var plain = new Border { Width = 8, Height = 8, Background = Brushes.Gray, IsHitTestVisible = false, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
         var load = new PaceLoad();
         var shell = KitWindow(home,"en");
         try {
@@ -250,6 +252,9 @@ internal sealed partial class Shell {
                     need(Near(now,on),"a second click during a move goes on from the place in progress (" + on + ", " + now + ")");
                 });
                 shell.Go("library"); rest();
+                shell.root.Children.Add(plain);
+                for (int i = 0; i < 3; i++) idle.Add(Pace.Of(delegate { plain.BeginAnimation(OpacityProperty,new DoubleAnimation(1,0.2,TimeSpan.FromMilliseconds(PaceSmall))); }).Gap);
+                shell.root.Children.Remove(plain);
                 if (turn >= tries && !former) late = over(PaceMost);
             }
             foreach (string name in names) {
@@ -258,12 +263,12 @@ internal sealed partial class Shell {
                     + (all.Count == 0 ? "" : " | " + PaceLine("warm",Middle(all.Select(t => t.Built)),Middle(all.Select(t => t.First)),Middle(all.Select(t => t.Clear)),Middle(all.Select(t => t.End)))
                     + " | " + PaceLine("best",all.Min(t => t.Built),all.Min(t => t.First),all.Min(t => t.Clear),all.Min(t => t.End)) + String.Format(CultureInfo.InvariantCulture," gap {0:0}",Middle(all.Select(t => t.Gap)))));
             }
-            double others = load.Others;
-            string beside = String.Format(CultureInfo.InvariantCulture,", other programs taking {0:0} % of the processor",100 * others);
+            double others = load.Others, apart = Middle(idle);
+            string beside = String.Format(CultureInfo.InvariantCulture,", other programs taking {0:0} % of the processor, two images up to {1:0} ms apart in a plain fade",100 * others,apart);
             if (former) { Console.WriteLine("kitPace: " + names.Count + " movements at the former pace, measured only" + beside); return; }
             var above = over(PaceGoal);
             if (above.Count > 0) Console.WriteLine("above the goal" + beside + ":\n" + String.Join("\n",above));
-            if (late.Count > 0 && others > PaceBusy) { Console.WriteLine("kitPace: the durations hold, " + late.Count + " time(s) not judged" + beside); return; }
+            if (late.Count > 0 && (others > PaceBusy || apart > PaceApart)) { Console.WriteLine("kitPace: the durations hold, " + late.Count + " time(s) not judged" + beside); return; }
             need(late.Count == 0,late.Count + " movement(s) too slow" + beside + ":\n" + String.Join("\n",late));
             Console.WriteLine("kitPace: " + names.Count + " movements, no wait and no duration above " + PaceSmall + " ms for a part and " + PaceLong + " for a page; from the click, the first image within " + PaceMost[0]
                 + " ms, readable within " + PaceMost[1] + ", at rest within " + PaceMost[2] + "; " + (names.Count - above.Count) + " reach " + PaceGoal[0] + ", " + PaceGoal[1] + " and " + PaceGoal[2]
