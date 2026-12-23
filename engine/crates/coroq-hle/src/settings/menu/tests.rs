@@ -5,7 +5,7 @@ use coroq_game::hooks::{GuestFunction, GuestSettingsManager};
 use coroq_game::settings::PLAYER_OPTIONS;
 use coroq_gpu::overlay::menu::{Control, Kind, Passage, Timing};
 use coroq_gpu::presentation::display::set_title_output;
-use coroq_gpu::presentation::framegen::offer::Tier;
+use coroq_gpu::presentation::framegen::offer::{self, Tier};
 
 use super::super::{Opt, editor, switches::SWITCHES};
 use super::model::{Look, card, choices::stored};
@@ -29,6 +29,7 @@ pub(super) static MANAGER: GuestSettingsManager = GuestSettingsManager {
 };
 
 pub(super) fn menu() -> State {
+    offer::tier();
     let opt = |def| Opt { def, wanted: None, running: None, queued: None, title: Some(1.), env: None };
     let mut s = State {
         opts: PLAYER_OPTIONS.iter().map(opt).collect(),
