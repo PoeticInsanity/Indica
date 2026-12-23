@@ -469,7 +469,6 @@ fn host_that_says_what_is_wrong(switches: &[&str]) -> &'static crate::host::Host
     for name in switches {
         unsafe { std::env::set_var(name, "1") };
     }
-    unsafe { std::env::set_var("COROQ_GPU_MARKERS", "0") };
     crate::host::install_warp();
     let host = crate::host::host().expect("the host");
     match host.device.cast::<ID3D12InfoQueue1>() {
@@ -623,6 +622,35 @@ fn a_list_that_announces_a_layout_its_texture_is_not_in_is_wrong_without_it() {
         println!("{what}: {}", if said.is_empty() { "nothing".to_owned() } else { said.join("\n") });
         assert_eq!(refused, checked && what.starts_with("wrong"), "{what}:\n{}", said.join("\n"));
         assert!(refused || said.is_empty(), "{what}:\n{}", said.join("\n"));
+    }
+}
+
+#[test]
+fn the_marks_of_two_queues_that_work_at_once_are_apart() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), "the_marks_of_two_queues_that_work_at_once_are_apart", true);
+    }
+    let [debug, compute, card] = TWO_QUEUES;
+    host_that_says_what_is_wrong(&[debug, compute, card, "COROQ_GPU_MARKERS"]);
+    assert!(crate::diag::gpu_markers::on());
+    let copies = [GRAPHICS, COMPUTE].map(|queue| {
+        let [from, to] = [7, 8].map(|layout| {
+            let made = texture_of([2048, 2048, 1], R32_UINT, 0, 0);
+            let list = list_of(if queue == COMPUTE { COMPUTE_KIND } else { GRAPHICS_KIND });
+            moves(list, &[entry(made, [0, layout], [ACCESS_COMMON, if layout == 7 { 0x800 } else { 0x400 }])]);
+            landed(sent(list, queue, "a texture made ready"), "a texture made ready");
+            made
+        });
+        (queue, from, to)
+    });
+    for round in 0..12 {
+        let mut last = 0;
+        for (queue, from, to) in copies {
+            let list = list_of(if queue == COMPUTE { COMPUTE_KIND } else { GRAPHICS_KIND });
+            copy_resource(list, to, from);
+            last = sent(list, queue, "a copy");
+        }
+        landed(last, &format!("copies on both queues, round {round}"));
     }
 }
 

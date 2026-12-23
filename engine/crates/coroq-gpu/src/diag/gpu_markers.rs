@@ -5,8 +5,9 @@ use std::sync::atomic::Ordering::{Acquire, Relaxed, Release};
 use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU32, AtomicU64, AtomicUsize, fence};
 
 use windows::Win32::Graphics::Direct3D12::{
-    D3D12_WRITEBUFFERIMMEDIATE_MODE, D3D12_WRITEBUFFERIMMEDIATE_MODE_MARKER_IN, D3D12_WRITEBUFFERIMMEDIATE_MODE_MARKER_OUT,
-    D3D12_WRITEBUFFERIMMEDIATE_PARAMETER, ID3D12GraphicsCommandList2, ID3D12Resource,
+    D3D12_COMMAND_LIST_TYPE_COMPUTE, D3D12_WRITEBUFFERIMMEDIATE_MODE, D3D12_WRITEBUFFERIMMEDIATE_MODE_MARKER_IN,
+    D3D12_WRITEBUFFERIMMEDIATE_MODE_MARKER_OUT, D3D12_WRITEBUFFERIMMEDIATE_PARAMETER, ID3D12GraphicsCommandList2,
+    ID3D12Resource,
 };
 
 use crate::host::HostList;
@@ -16,6 +17,10 @@ pub(crate) const DEFAULT_ON: bool = false;
 pub(crate) const SLOTS: u32 = 8192;
 
 const KEPT: usize = SLOTS as usize;
+
+const QUEUES: [&str; 2] = ["the graphics queue", "the compute queue"];
+
+pub(crate) type Mapped = [usize; QUEUES.len()];
 
 fn wanted(asked: Option<&str>, detailed: Option<&str>, trouble_before: bool) -> bool {
     match asked.map(str::trim) {
@@ -58,9 +63,9 @@ pub fn on() -> bool {
 }
 
 struct Buffer {
-    _buffer: ID3D12Resource,
-    va: u64,
-    mapped: usize,
+    _buffers: [ID3D12Resource; QUEUES.len()],
+    va: [u64; QUEUES.len()],
+    mapped: Mapped,
 }
 
 static BUFFER: OnceLock<Option<Buffer>> = OnceLock::new();
@@ -73,14 +78,20 @@ fn buffer() -> Option<&'static Buffer> {
     BUFFER
         .get_or_init(|| {
             let bytes = u64::from(SLOTS) * 8;
-            let Some((buffer, mapped)) = host.shared_buffer(crate::memory::host_pools::Pool::Diagnostics, bytes) else {
+            let made = QUEUES.map(|queue| {
+                let (buffer, mapped) = host.shared_buffer(crate::memory::host_pools::Pool::Diagnostics, bytes)?;
+                crate::host::name(&buffer, || format!("the GPU markers of {queue}"));
+                unsafe { std::ptr::write_bytes(mapped, 0, bytes as usize) };
+                Some((buffer, mapped as usize))
+            });
+            let [Some((graphics, of_graphics)), Some((compute, of_compute))] = made else {
                 tracing::warn!(target: "coroq_gpu::host", "GPU markers: no buffer of the PC's memory for them: off");
                 return None;
             };
-            unsafe { std::ptr::write_bytes(mapped, 0, bytes as usize) };
-            let va = unsafe { buffer.GetGPUVirtualAddress() };
-            file::start(mapped as usize);
-            Some(Buffer { _buffer: buffer, va, mapped: mapped as usize })
+            let buffers = [graphics, compute];
+            let mapped = [of_graphics, of_compute];
+            file::start(mapped);
+            Some(Buffer { va: buffers.each_ref().map(|buffer| unsafe { buffer.GetGPUVirtualAddress() }), _buffers: buffers, mapped })
         })
         .as_ref()
 }
@@ -240,9 +251,10 @@ fn offsets(seq: u32) -> (u64, u64) {
     (at, at + 4)
 }
 
-fn write(list: &ID3D12GraphicsCommandList2, va: u64, seq: u32, leaving: bool) {
+fn write(list: &ID3D12GraphicsCommandList2, va: [u64; QUEUES.len()], seq: u32, leaving: bool) {
     let (entered, left) = offsets(seq);
-    let param = D3D12_WRITEBUFFERIMMEDIATE_PARAMETER { Dest: va + if leaving { left } else { entered }, Value: seq };
+    let queue = usize::from(unsafe { list.GetType() } == D3D12_COMMAND_LIST_TYPE_COMPUTE);
+    let param = D3D12_WRITEBUFFERIMMEDIATE_PARAMETER { Dest: va[queue] + if leaving { left } else { entered }, Value: seq };
     let mode: D3D12_WRITEBUFFERIMMEDIATE_MODE =
         if leaving { D3D12_WRITEBUFFERIMMEDIATE_MODE_MARKER_OUT } else { D3D12_WRITEBUFFERIMMEDIATE_MODE_MARKER_IN };
     unsafe { list.WriteBufferImmediate(1, &param, Some(&mode)) };
@@ -352,19 +364,15 @@ pub(crate) struct Seen {
     pub(crate) left: bool,
 }
 
-unsafe fn read(mapped: *const u8, seq: u32) -> (bool, bool) {
+unsafe fn read(mapped: Mapped, seq: u32) -> (bool, bool) {
     let (entered, left) = offsets(seq);
-    unsafe {
-        (
-            std::ptr::read_volatile(mapped.add(entered as usize).cast::<u32>()) == seq,
-            std::ptr::read_volatile(mapped.add(left as usize).cast::<u32>()) == seq,
-        )
-    }
+    let written = |at: u64| mapped.iter().any(|&of| unsafe { std::ptr::read_volatile((of + at as usize) as *const u32) } == seq);
+    (written(entered), written(left))
 }
 
 pub(crate) fn unfinished(seq: u32) -> Option<&'static str> {
     let b = BUFFER.get()?.as_ref()?;
-    match unsafe { read(b.mapped as *const u8, seq) } {
+    match unsafe { read(b.mapped, seq) } {
         _ if seq == 0 => None,
         (_, true) => None,
         (true, false) => Some("the card stopped in the middle of a list"),
@@ -372,7 +380,7 @@ pub(crate) fn unfinished(seq: u32) -> Option<&'static str> {
     }
 }
 
-unsafe fn recent(mapped: *const u8, last: u32, into: &mut Vec<Seen>) {
+unsafe fn recent(mapped: Mapped, last: u32, into: &mut Vec<Seen>) {
     into.clear();
     let next = NEXT.load(Relaxed);
     for back in 1..=last.min(SLOTS) {
@@ -452,7 +460,7 @@ pub(crate) fn lost_pass() -> Option<String> {
     }
     let b = BUFFER.get()?.as_ref()?;
     let mut passes = Vec::new();
-    unsafe { recent(b.mapped as *const u8, SLOTS, &mut passes) };
+    unsafe { recent(b.mapped, SLOTS, &mut passes) };
     unfinished_clause(&passes, crate::host::now_us())
 }
 
@@ -464,7 +472,7 @@ pub(crate) fn report() -> Option<String> {
     }
     let b = BUFFER.get()?.as_ref()?;
     let mut passes = Vec::new();
-    unsafe { recent(b.mapped as *const u8, SLOTS, &mut passes) };
+    unsafe { recent(b.mapped, SLOTS, &mut passes) };
     let text = summary(&passes)?;
     if !REPORTED.swap(true, Relaxed) {
         tracing::error!(target: "coroq_gpu::host", "GPU markers: {text}");

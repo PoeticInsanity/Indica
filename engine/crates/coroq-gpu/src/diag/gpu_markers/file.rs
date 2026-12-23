@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use windows_sys::Win32::Storage::FileSystem::{FlushFileBuffers, SetEndOfFile};
 
-use super::{SLOTS, Seen};
+use super::{Mapped, SLOTS, Seen};
 
 pub(crate) const NAME: &str = "gpu-markers.txt";
 
@@ -32,7 +32,7 @@ fn flush_on() -> bool {
     std::env::var("COROQ_GPU_MARKERS_FLUSH").is_ok_and(|v| v.trim() == "1")
 }
 
-pub(super) fn start(mapped: usize) {
+pub(super) fn start(mapped: Mapped) {
     let Some(dir) = coroq_base::logging::log_dir() else {
         return;
     };
@@ -41,7 +41,7 @@ pub(super) fn start(mapped: usize) {
     }
 }
 
-fn start_in(dir: PathBuf, mapped: usize, flush: bool) -> io::Result<()> {
+fn start_in(dir: PathBuf, mapped: Mapped, flush: bool) -> io::Result<()> {
     let spawned = std::thread::Builder::new()
         .name("coroq-gpu-markers-file".to_owned())
         .spawn(move || {
@@ -63,7 +63,7 @@ fn start_in(dir: PathBuf, mapped: usize, flush: bool) -> io::Result<()> {
     spawned.map(drop)
 }
 
-fn open(dir: &Path, mapped: usize, flush: bool) -> bool {
+fn open(dir: &Path, mapped: Mapped, flush: bool) -> bool {
     let mut held = WRITER.lock().unwrap_or_else(|e| e.into_inner());
     if FINISHED.load(Relaxed) {
         return false;
@@ -137,7 +137,7 @@ fn unix_now() -> u64 {
 struct Writer {
     file: File,
     path: PathBuf,
-    mapped: usize,
+    mapped: Mapped,
     flush: bool,
     started: u64,
     rewrites: u64,
@@ -156,7 +156,7 @@ fn submission_status(started: u64, finished: u64) -> String {
 impl Writer {
     fn rewrite(&mut self) {
         self.rewrites += 1;
-        unsafe { super::recent(self.mapped as *const u8, WINDOW, &mut self.passes) };
+        unsafe { super::recent(self.mapped, WINDOW, &mut self.passes) };
         let summary = super::summary(&self.passes);
         let (started, finished) = crate::host::submissions();
         self.text.clear();
