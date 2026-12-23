@@ -18,8 +18,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   which show nothing, take for a small work given to them then. It tells a card that is busy elsewhere from a screen that
   takes no picture.
 - **Upscaling and frame generation:** `COROQ_FSR_FG_ASYNC=1`, off by default and still being measured, has the card make
-  FSR's generated picture on a compute queue of its own, beside the game's next image instead of ahead of it (`normal`:
-  at the priority of the other queues). The pictures are the same. The card is expected to spend less time on each image,
+  FSR's generated picture on a compute queue of its own, beside the game's next image instead of ahead of it (`high`: a
+  queue that goes before the others). The pictures are the same. The card is expected to spend less time on each image,
   on Radeon cards above all. The log gives the time these pictures take there, and `COROQ_TURNS=COROQ_FSR_FG_ASYNC:7`
   compares both in one run. Not on an RX 9000, whose generated pictures AMD's own swap chain makes.
 - **Upscaling and frame generation:** `COROQ_NR_ASYNC=1`, for trials on the cards that offer DLSS 5's neural rendering:

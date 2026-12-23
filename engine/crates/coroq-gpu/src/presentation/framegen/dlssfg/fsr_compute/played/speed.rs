@@ -290,7 +290,7 @@ fn a_frame_beside_the_compute_queue_on_a_card_of_this_pc() {
     if std::env::var_os(CHILD).is_some() {
         return plays();
     }
-    let arms = asked::<String>(ARMS_ASKED, ',').unwrap_or_else(|| [NONE, "0", "1", "normal", "0", "1", "normal", NONE].map(str::to_owned).into());
+    let arms = asked::<String>(ARMS_ASKED, ',').unwrap_or_else(|| [NONE, "0", "1", "high", "0", "1", "high", NONE].map(str::to_owned).into());
     let (mut loads, mut table) = (None::<String>, BTreeMap::<String, Vec<String>>::new());
     for arm in &arms {
         let found = loads.as_deref().map(|loads| (LOADS_FOUND, loads));

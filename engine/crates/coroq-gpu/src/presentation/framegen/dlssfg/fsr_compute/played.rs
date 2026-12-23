@@ -418,7 +418,7 @@ fn in_a_process_of_its_own(module: &str, test: &str, queue: &str, more: &[(&str,
 fn the_same_pictures(test: &str, given: &[(&str, &str)], checked: &[(&str, &str)]) {
     let by_pictures = [given, &[(WAIT_SWITCH, "1")]].concat();
     let all = [&by_pictures, checked].concat();
-    let arms = [("0", given), ("0", &by_pictures), ("1", given), ("normal", given), ("1", &all)];
+    let arms = [("0", given), ("0", &by_pictures), ("1", given), ("high", given), ("1", &all)];
     let software = on_the_software_card() || given.contains(&(SOFTWARE, "1"));
     let seen = arms.map(|(queue, more)| {
         let (said, ended_well) = in_a_process_of_its_own(module_path!(), test, queue, more);

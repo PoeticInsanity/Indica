@@ -18,8 +18,8 @@ const SWITCH: &str = "COROQ_FSR_FG_ASYNC";
 
 fn asked_by(value: Option<&str>) -> Option<Priority> {
     match value.map(str::trim) {
-        Some("1") => Some(Priority::High),
-        Some("normal") => Some(Priority::Normal),
+        Some("1") => Some(Priority::Normal),
+        Some("high") => Some(Priority::High),
         _ => None,
     }
 }
@@ -33,7 +33,7 @@ fn asked() -> Option<Priority> {
             on = asked.is_some(),
             priority = ?asked,
             "FSR frame generation: the generated picture is made {} ({SWITCH}: off; 1 on a compute queue of the layer's own, \
-             before the others; normal on one like the others)",
+             like the others; high on one that goes before them)",
             if asked.is_some() { "on a compute queue, beside the title's next frame" } else { "on the graphics queue, ahead of the title's next frame" }
         );
         asked
@@ -120,7 +120,7 @@ mod tests {
         assert_eq!(asked_by(None), None);
         assert_eq!(asked_by(Some("0")), None);
         assert_eq!(asked_by(Some("")), None);
-        assert_eq!(asked_by(Some(" 1 ")), Some(Priority::High));
-        assert_eq!(asked_by(Some("normal")), Some(Priority::Normal));
+        assert_eq!(asked_by(Some(" 1 ")), Some(Priority::Normal));
+        assert_eq!(asked_by(Some("high")), Some(Priority::High));
     }
 }
