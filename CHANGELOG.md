@@ -29,6 +29,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   loads, the threads that make its shaders ahead of time run below its own, save for a shader it waits for. They fill
   the processor at that moment, at the same priority as the game. Its load is expected to end sooner, most of all on a
   processor of 4 to 8 cores.
+- **Engine and performance:** `COROQ_PHASES_LEAVE_S=3`, off by default and still being measured: at the start of the
+  world, the game no longer waits for every shader pipeline drawn in earlier sessions. Its wait ends once the rest is
+  made within that many seconds, and the engine makes them while the world loads. In 20 of our benchmarks the world
+  already started with 1,300 to 3,600 of them left, and no draw waited for one afterwards. A pipeline asked for, or
+  noted as slow to make, is still waited for.
 - **Diagnostics:** More switches can take turns in a measured run (`COROQ_TURNS`): `COROQ_RECORDER_PLACE`,
   `COROQ_JOB_DOOR`, `COROQ_JOB_PLACE`, `COROQ_SOUND_PLACE`, `COROQ_LISTS_NOTED` (the lists of named phases, not `all`),
   `COROQ_LIST_TRANSLATORS_ON`, `COROQ_LIGHTING_CORE`, `COROQ_PRESENT_QUEUE_FIRST` and `COROQ_DLSS_NR_LIGHTS`.

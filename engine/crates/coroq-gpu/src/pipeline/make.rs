@@ -40,6 +40,8 @@ mod listed_ahead;
 
 mod world_load;
 
+mod phases_leave;
+
 mod undispatched;
 
 #[cfg(test)]
@@ -1866,9 +1868,24 @@ pub fn wait_until_all_made() {
     let waiting = WAITING.load(Ordering::Relaxed);
     feeder();
     AT_PHASES.store(true, Ordering::Relaxed);
+    let within = phases_leave::within_s();
+    let mut pace = phases_leave::Pace::new();
+    let mut left_to_the_load = 0;
     while (WAITING.load(Ordering::Relaxed) > 0 || listed_ahead::feeding() || drawn::still_made())
         && !pressure::background_expired()
     {
+        if let Some(within) = within {
+            let left = WAITING.load(Ordering::Relaxed);
+            let must_wait = listed_ahead::feeding() || drawn::still_made() || one_must_be_waited_for();
+            if pace.may_end(must_wait, began.elapsed(), FINISHED.load(Ordering::Relaxed), left, within) {
+                left_to_the_load = left;
+                phases_leave::left_to_the_load(left);
+                if WAITING.load(Ordering::Relaxed) == 0 {
+                    phases_leave::all_made();
+                }
+                break;
+            }
+        }
         std::thread::sleep(Duration::from_millis(50));
     }
     if super::driver_cache::adaptive() {
@@ -1882,8 +1899,15 @@ pub fn wait_until_all_made() {
         queued_at_its_start = waiting,
         ms = began.elapsed().as_millis() as u64,
         remaining = WAITING.load(Ordering::Relaxed),
+        left_to_the_load,
         "pipelines: render phase wait ended"
     );
+}
+
+static SLOW_NOW: AtomicU64 = AtomicU64::new(0);
+
+fn one_must_be_waited_for() -> bool {
+    SLOW_NOW.load(Ordering::Relaxed) != 0 || QUEUE.lock().unwrap_or_else(|e| e.into_inner()).holds_one_asked_or_slow()
 }
 
 static FINISHED: AtomicU64 = AtomicU64::new(0);
@@ -1960,6 +1984,7 @@ pub(super) fn splash_counts() -> (u64, u64) {
 fn finished() {
     FINISHED.fetch_add(1, Ordering::Relaxed);
     if WAITING.fetch_sub(1, Ordering::Relaxed) == 1 {
+        phases_leave::all_made();
         say_drained();
     }
 }
@@ -2251,6 +2276,11 @@ impl Queue {
             && self.ahead.is_empty()
             && self.ahead_slow.is_empty()
             && self.behind.is_empty())
+    }
+
+    fn holds_one_asked_or_slow(&self) -> bool {
+        let waits = |p: &Arc<Pending>, state: u8| p.queue_state.load(Ordering::Relaxed) == state;
+        self.requested.iter().any(|p| waits(p, REQUESTED)) || self.slow.values().any(|p| waits(p, NOTED_SLOW))
     }
 
     fn pop(&mut self) -> Option<(Arc<Pending>, bool)> {
@@ -2944,8 +2974,11 @@ fn workers() -> bool {
                         let began = Instant::now();
                         let asked_for =
                             p.kept_drawn.load(Ordering::Relaxed) || p.asked.load(Ordering::Relaxed) != u64::MAX;
-                        let class = busy::class_of(made_ahead, p.slow.load(Ordering::Relaxed), asked_for) as usize;
+                        let slow = p.slow.load(Ordering::Relaxed);
+                        let class = busy::class_of(made_ahead, slow, asked_for) as usize;
                         BUSY.fetch_add(1, Ordering::Relaxed);
+                        let waited_for = u64::from(slow && !made_ahead);
+                        SLOW_NOW.fetch_add(waited_for, Ordering::Relaxed);
                         let requested = !made_ahead && p.asked.load(Ordering::Relaxed) != u64::MAX;
                         let behind = behind_the_load();
                         let with_the_title = p.goes_with_the_title(requested, behind);
@@ -2960,6 +2993,7 @@ fn workers() -> bool {
                         drop(translating);
                         placement::worker_leaves(&p);
                         drop(owner);
+                        SLOW_NOW.fetch_sub(waited_for, Ordering::Relaxed);
                         BUSY.fetch_sub(1, Ordering::Relaxed);
                         drop(permit);
                         if !made {
@@ -4322,6 +4356,21 @@ mod noted_slow_tests {
             assert_eq!(taken(&mut queue, false).as_deref(), Some("listed"));
             assert!(!queue.has_work());
         }
+    }
+
+    #[test]
+    fn the_render_phases_wait_for_one_asked_for_or_noted_slow_not_for_its_old_place() {
+        let mut queue = Queue::new();
+        let [slow, listed] = ["slow", "listed"].map(named);
+        assert_eq!(queue.push(&listed, QUEUED), Some(true));
+        assert!(!queue.holds_one_asked_or_slow());
+        assert_eq!(queue.push_slow(&slow, 3_793), Some(true));
+        assert!(queue.holds_one_asked_or_slow());
+        assert_eq!(queue.push(&slow, REQUESTED), Some(false));
+        assert!(queue.holds_one_asked_or_slow());
+        assert_eq!(taken(&mut queue, false).as_deref(), Some("slow"));
+        assert!(!queue.slow.is_empty() && !queue.holds_one_asked_or_slow());
+        assert_eq!(taken(&mut queue, false).as_deref(), Some("listed"));
     }
 
     #[test]
