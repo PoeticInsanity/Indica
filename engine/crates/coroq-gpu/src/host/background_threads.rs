@@ -176,7 +176,7 @@ pub(super) fn start() {
             .spawn(move || {
                 let mut speed = if PREPARATION.load(Relaxed) { None } else { Speed::watch() };
                 loop {
-                    watch.pass(placement() == Mode::Low, &our_threads(), load::read);
+                    watch.pass(placement() == Mode::Low, minute_due(), our_threads, load::read);
                     if let Some(speed) = &mut speed {
                         speed.pass();
                     }
@@ -205,6 +205,10 @@ pub(crate) fn work_at_end() {
     }
 }
 
+fn minute_due() -> bool {
+    MINUTE.try_lock().is_ok_and(|minute| minute.as_ref().is_some_and(load::Minute::due))
+}
+
 fn minute_pass(threads: &[u32]) {
     if let Ok(mut guard) = MINUTE.try_lock()
         && let Some(minute) = guard.as_mut()
@@ -230,14 +234,20 @@ impl Watch {
         })
     }
 
+    fn reads_the_list(&self, low: bool, minute: bool) -> bool {
+        minute || self.sampler.is_some() || (low && self.done.is_some())
+    }
+
     fn pass(
         &mut self,
         low: bool,
-        threads: &[u32],
+        minute: bool,
+        list: impl FnOnce() -> Vec<u32>,
         read: impl FnMut(u32) -> Option<load::Times>,
     ) -> usize {
+        let threads = if self.reads_the_list(low, minute) { list() } else { Vec::new() };
         let placed = match self.done.as_mut() {
-            Some(done) if low => place(done, threads),
+            Some(done) if low => place(done, &threads),
             Some(done) => {
                 give_back(done);
                 0
@@ -245,9 +255,11 @@ impl Watch {
             None => 0,
         };
         if let Some(sampler) = &mut self.sampler {
-            sampler.report(threads, read);
+            sampler.report(&threads, read);
         }
-        minute_pass(threads);
+        if minute {
+            minute_pass(&threads);
+        }
         placed
     }
 }
@@ -449,7 +461,8 @@ unsafe fn name(handle: windows_sys::Win32::Foundation::HANDLE) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Mode, last_cores, last_processors, mode_of};
+    use super::{Mode, Watch, last_cores, last_processors, load, mode_of};
+    use std::collections::HashMap;
 
     #[test]
     fn the_driver_threads_are_left_as_they_are_unless_asked_low() {
@@ -458,6 +471,29 @@ mod tests {
         assert!(mode_of(Some("off")) == Mode::Off);
         assert!(mode_of(Some(" LOW ")) == Mode::Low);
         assert!(mode_of(Some("1")) == Mode::Low);
+    }
+
+    #[test]
+    fn the_threads_of_the_pc_are_listed_only_when_something_reads_them() {
+        let watch = |placed: bool, sampled: bool| Watch {
+            done: placed.then(HashMap::new),
+            sampler: sampled.then(load::Sampler::default),
+        };
+        let listed = |mut watch: Watch, low: bool, minute: bool| {
+            let mut asked = 0;
+            let list = || {
+                asked += 1;
+                Vec::new()
+            };
+            assert_eq!(watch.pass(low, minute, list, |_| None), 0);
+            asked
+        };
+        assert_eq!(listed(watch(false, false), false, false), 0);
+        assert_eq!(listed(watch(true, false), false, false), 0);
+        assert_eq!(listed(watch(false, false), false, true), 1);
+        assert_eq!(listed(watch(false, true), false, false), 1);
+        assert_eq!(listed(watch(true, false), true, false), 1);
+        assert_eq!(listed(watch(true, true), true, true), 1);
     }
 
     #[test]

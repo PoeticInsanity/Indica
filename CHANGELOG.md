@@ -545,6 +545,9 @@ of crashes corrected.
   at every draw: some 38,000 times per frame downtown, for about 130 textures (`COROQ_STREAMED_READY=0`). This change
   and the three above it took the same flight downtown from 44 to 48 frames per second where the processor sets the
   pace: DLSS Performance to 1280x720, ray tracing off, on a Ryzen 9 9950X3D. Where the card does, nothing changes.
+- **Engine and performance:** The thread that reports the driver's own compiles lists the PC's threads once a minute, for
+  its line of the log, no longer every two seconds. On a PC with 15,000 threads open, each list took about 115 ms of
+  processor time.
 
 ### Removed
 
