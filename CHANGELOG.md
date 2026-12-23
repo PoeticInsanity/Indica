@@ -331,6 +331,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   almost seven times. Off on AMD and Intel cards until it is measured there (`COROQ_PRESENT_QUEUE_WAKE=0`: as before,
   `1`: on every card). The log gives the time these pictures stay, and `COROQ_TURNS=COROQ_PRESENT_QUEUE_WAKE:10`
   compares both in one run, without `COROQ_CARD_HELD`, whose own small works do the same.
+- **Upscaling and frame generation:** After a long image, the game slowed down a second time a few images later: Coroq's
+  own low latency took that one image for a slower card and held the next ones back. By calculation, an image of
+  100 ms where the others take 21 cost 153 ms in all, and now costs 82. That wait was already at work in 1.4.1 while
+  frames are generated, on every make of card.
 
 ## [1.4.1] - 2026-12-23
 

@@ -57,7 +57,7 @@ impl Law {
         let mut seen = false;
         for pace in paces {
             seen = true;
-            if self.works.len() == WORKS {
+            if self.works.len() == 2 * WORKS {
                 self.works.pop_front();
             }
             self.works.push_back(pace.work);
@@ -71,9 +71,17 @@ impl Law {
         if self.seen.count_ones() < SEEN_OF_8 {
             return None;
         }
-        let work = self.works.iter().sum::<i64>() / self.works.len() as i64;
-        let us = work + (self.spare - self.wanted) * 3 / 20;
+        let work = self.work();
+        let us = work + (self.spare - self.wanted).min(2 * work) * 3 / 20;
         Some(Duration::from_micros(us.max(0).unsigned_abs()))
+    }
+
+    fn work(&self) -> i64 {
+        let before = self.works.len().saturating_sub(WORKS);
+        let most = self.works.iter().take(before).max().map_or(i64::MAX, |longest| longest * 3 / 2);
+        let last = self.works.iter().skip(before);
+        let images = last.len() as i64;
+        last.map(|&work| work.min(most)).sum::<i64>() / images
     }
 
     pub(crate) fn wait(&mut self, paces: impl IntoIterator<Item = Pace>, since_last: Option<Duration>) -> Duration {
@@ -190,6 +198,7 @@ mod tests {
     #[derive(Default, Debug)]
     struct Course {
         image_ms: f64,
+        longest_ms: f64,
         latency_ms: f64,
         idle_ms: f64,
         wait_ms: f64,
@@ -222,6 +231,7 @@ mod tests {
                 first_end = before;
             }
             if images.contains(&image) {
+                sum.longest_ms = sum.longest_ms.max(end - before);
                 sum.latency_ms += end - began;
                 sum.idle_ms += hole;
                 sum.wait_ms += wait;
@@ -231,6 +241,7 @@ mod tests {
         let n = images.len() as f64;
         Course {
             image_ms: (ends.last().unwrap() - first_end) / n,
+            longest_ms: sum.longest_ms,
             latency_ms: sum.latency_ms / n,
             idle_ms: sum.idle_ms / n,
             wait_ms: sum.wait_ms / n,
@@ -262,7 +273,32 @@ mod tests {
         assert_eq!(law.wait(even(), Some(ms(15))), ms(5));
         assert_eq!(law.wait(even(), Some(ms(30))), Duration::ZERO);
         assert_eq!(law.wait(even(), None), Duration::ZERO);
+        let mut law = Law { seen: u8::MAX, ..Law::new(IDLE_US) };
         assert_eq!(law.wait([pace(900_000, 0, FIRST_SPARE_US)], Some(ms(1))), MOST_WAIT);
+    }
+
+    #[test]
+    fn a_heavier_image_counts_whole_where_it_comes_back_and_a_new_one_for_half_more_than_the_others() {
+        let counts = |law: &mut Law, work: i64| law.period([pace(work, 0, FIRST_SPARE_US)]).unwrap().as_micros() as i64;
+        for every in 1..=4 {
+            let mut law = Law { seen: u8::MAX, ..Law::new(IDLE_US) };
+            let work = |image: i64| if image % every == 0 { 60_000 } else { 15_000 };
+            for image in 0..40 {
+                let counted = counts(&mut law, work(image));
+                let mean = (image - 3..=image).map(work).sum::<i64>() / 4;
+                assert!(image < 8 || counted == mean, "one in {every}, image {image}: {counted} for {mean}");
+            }
+        }
+        let mut law = Law { seen: u8::MAX, ..Law::new(IDLE_US) };
+        for _ in 0..8 {
+            counts(&mut law, 20_000);
+        }
+        assert_eq!(counts(&mut law, 900_000), 22_500);
+        assert_eq!([20_000; 4].map(|work| counts(&mut law, work)), [22_500, 22_500, 22_500, 20_000]);
+        for _ in 0..8 {
+            counts(&mut law, 20_000);
+        }
+        assert_eq!([40_000; 5].map(|work| counts(&mut law, work)), [22_500, 25_000, 27_500, 30_000, 40_000], "a heavier scene");
     }
 
     #[test]
@@ -372,6 +408,36 @@ mod tests {
         }
         generate(0);
         assert_eq!(waited().0, 0, "no generated frame any more");
+    }
+
+    #[test]
+    fn a_long_image_of_the_card_is_paid_once() {
+        for (load, even) in [(LOAD, 21.0), (GENERATED, 24.4)] {
+            for (long, images, more_ms) in [(60.0, 600..601, 0.5), (100.0, 600..601, 0.5), (300.0, 600..601, 0.5), (100.0, 600..602, 1.5)] {
+                let card = |image| if images.contains(&image) { long } else { even };
+                let [free, paced] = [None, Some(IDLE_US)].map(|idle| course(load, card, idle, 600..640));
+                assert!(paced.image_ms < free.image_ms + more_ms, "{long} {images:?}: {free:?} {paced:?}");
+                let after = course(load, card, Some(IDLE_US), 602..640);
+                assert!(images.len() > 1 || after.longest_ms < 30.0, "{long} {images:?}: {after:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_heavier_image_in_every_two_to_four_adds_no_delay() {
+        for (load, light, heavy, every, most_ms) in [
+            (LOAD, 15.0, 30.0, 2, 38.0),
+            (LOAD, 16.0, 32.0, 3, 38.0),
+            (LOAD, 20.0, 40.0, 4, 42.0),
+            (LOAD, 15.0, 60.0, 4, 52.0),
+            (GENERATED, 17.0, 34.0, 2, 49.0),
+            (GENERATED, 23.0, 46.0, 4, 53.0),
+        ] {
+            let card = |image| if image % every == 0 { heavy } else { light };
+            let [free, paced] = [None, Some(IDLE_US)].map(|idle| course(load, card, idle, 600..1_200));
+            assert!(paced.latency_ms < most_ms, "one in {every}, {light} and {heavy}: {free:?} {paced:?}");
+            assert!(paced.image_ms < free.image_ms * 1.01, "one in {every}, {light} and {heavy}: {free:?} {paced:?}");
+        }
     }
 
     #[test]
