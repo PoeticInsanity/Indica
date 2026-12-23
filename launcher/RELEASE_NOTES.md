@@ -119,7 +119,7 @@ Stable channel · 23 December 2026
 - If you have not chosen an upscaling mode, the game now renders at Quality, as the menus show, instead of Performance. The image is sharper but FPS are lower: choose Performance to get them back.
 - Changing presets no longer turns off NVIDIA Reflex or upscaling. In the launcher, resetting Upscaling no longer turns it off either.
 - When you apply several changes at once in F10, such as DLSS and ×4 frame generation, it no longer skips one without telling you.
-- With no aspect ratio chosen, the launcher now shows Screen, like F10, since the game follows your screen's shape. It used to show 16:9, and its reset button set 16:9.
+- With no aspect ratio chosen, the launcher now shows Screen (auto), like F10, since the game follows your screen's shape. It used to show 16:9, and its reset button set 16:9.
 - A setting reset to its default in F10 no longer counts as a change in the launcher.
 - F10: Background opacity now starts from the current value. Before, one press was enough to lose the default, 88%.
 - Shaders found while you play are now prepared right after you quit, instead of at the next launch.
