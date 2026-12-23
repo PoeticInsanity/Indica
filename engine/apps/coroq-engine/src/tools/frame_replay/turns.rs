@@ -121,8 +121,14 @@ fn by_part(what: &str, parts: &Parts, switches: usize, switch: usize) {
     for (name, gap) in told.iter().take(TOLD) {
         println!("    {:.3} ms off; on, {:+.3} ms: {name}", gap.off, gap.gap);
     }
-    let [sure, rest] = [&told, &others].map(|these| (these.len(), these.iter().map(|(_, gap)| gap.gap).sum::<f64>()));
-    println!("    {} of them, {:+.3} ms in all; the {} others: {:+.3} ms in all, the longest", sure.0, sure.1, rest.0, rest.1);
+    let in_all = |these: &[(&String, Gap)]| these.iter().map(|(_, gap)| gap.gap).sum::<f64>();
+    match told.len() {
+        0 => println!("    none of them"),
+        sure => println!("    {sure} of them, {:+.3} ms in all", in_all(&told)),
+    }
+    if !others.is_empty() {
+        println!("    the {} others: {:+.3} ms in all; the longest:", others.len(), in_all(&others));
+    }
     for (name, gap) in others.iter().take(LONGEST) {
         println!("    {:.3} ms off, nothing sure: {name}", gap.off);
     }
