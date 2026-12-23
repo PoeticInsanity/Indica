@@ -11,7 +11,7 @@ use super::watch::{Watch, Watched};
 use crate::host::FastMap;
 use crate::pipeline::Shader;
 use crate::pipeline::host::HostPipeline;
-use crate::submission::descriptor::{View, read_record, recorded_view};
+use crate::submission::descriptor::{View, host::buffer_range, read_record, recorded_view};
 
 const CONSTANTS_MOST: u32 = 4096;
 const CONSTANTS_LEAST: u32 = 1024;
@@ -279,9 +279,12 @@ impl Found {
             }
             Some(View::Sampler(words)) => Found::Other { value: all(1, &words), owner: 0 },
             Some(View::ConsoleSampler(words)) => Found::Other { value: all(2, &words), owner: 0 },
-            Some(View::Placed(unordered, resource, view)) => {
-                Found::Other { value: mix(all(u64::from(unordered), &resource), all(3, &view)), owner: 0 }
-            }
+            Some(view @ View::Placed(unordered, resource, desc)) => match buffer_range(&view) {
+                Some((address, len)) if !unordered => {
+                    if address == 0 { Found::Nothing } else { Found::Constants(address, len.min(u64::from(u32::MAX)) as u32) }
+                }
+                _ => Found::Other { value: mix(all(u64::from(unordered), &resource), all(3, &desc)), owner: 0 },
+            },
         }
     }
 }
@@ -525,6 +528,21 @@ mod tests {
         assert_eq!(has(&[(5, name::VIEW | 9)], 0, 5), Read::plain(name::VIEW | 9, 0), "no table is set");
         let records = [[0u32; 8]; 2];
         assert_eq!(has(&[], records.as_ptr() as u64, 1), unnamed(1), "a place that holds no view");
+    }
+
+    #[test]
+    fn a_buffer_placed_in_memory_is_compared_by_what_it_holds() {
+        let memory = [7u32; 32];
+        let address = memory.as_ptr() as u64;
+        let (mut resource, mut desc) = ([0u32; 14], [0u32; 16]);
+        resource[0] = 1;
+        (desc[1], desc[4], desc[6], desc[7]) = (1, 2, 3, 16);
+        (desc[10], desc[11]) = (address as u32, (address >> 32) as u32);
+        let found = |unordered, resource| Found::of(Some(View::Placed(unordered, resource, desc)));
+        assert!(matches!(found(false, resource), Found::Constants(at, 48) if at == address + 32));
+        assert!(matches!(found(true, resource), Found::Other { owner: 0, .. }));
+        resource[0] = 3;
+        assert!(matches!(found(false, resource), Found::Other { owner: 0, .. }), "a texture keeps its place");
     }
 
     #[test]
