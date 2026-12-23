@@ -8,6 +8,7 @@ pub mod apart;
 pub mod cpu_as;
 pub mod power;
 mod diagnostic;
+pub mod rest;
 pub(crate) mod speed;
 pub use diagnostic::report_cpu_sets;
 

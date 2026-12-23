@@ -11,9 +11,10 @@ use windows_sys::Win32::System::Threading::{
     THREAD_PRIORITY_TIME_CRITICAL, WaitOnAddress, WakeByAddressSingle,
 };
 
+use super::rest::{Rest, rest};
+
 pub const LONGEST: Duration = Duration::from_millis(25);
 const REST_TICKS: u32 = 400_000;
-const PAUSES: u32 = 32;
 const NONE: u8 = u8::MAX;
 
 #[repr(align(128))]
@@ -24,13 +25,6 @@ static KEPT: AtomicU64 = AtomicU64::new(0);
 static KEPT_US: AtomicU64 = AtomicU64::new(0);
 static LET_GO: AtomicU64 = AtomicU64::new(0);
 static LEFT: AtomicU64 = AtomicU64::new(0);
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Rest {
-    Mwaitx,
-    Umwait,
-    Pause,
-}
 
 struct Keeper {
     thread: HANDLE,
@@ -108,56 +102,6 @@ fn beside_of(cores: &[(u8, u64)]) -> [u8; 64] {
     beside
 }
 
-fn rest() -> Rest {
-    use std::arch::x86_64::{__cpuid, __cpuid_count};
-    let extended = __cpuid(0x8000_0000).eax;
-    if extended >= 0x8000_0001 && __cpuid(0x8000_0001).ecx & 1 << 29 != 0 {
-        Rest::Mwaitx
-    } else if __cpuid(0).eax >= 7 && __cpuid_count(7, 0).ecx & 1 << 5 != 0 {
-        Rest::Umwait
-    } else {
-        Rest::Pause
-    }
-}
-
-impl Rest {
-    fn while_it_is(self, word: &AtomicU32, seen: u32) {
-        let at = word.as_ptr();
-        match self {
-            Rest::Mwaitx => unsafe {
-                std::arch::asm!(".byte 0x0f, 0x01, 0xfa", in("rax") at, in("ecx") 0, in("edx") 0, options(nostack, preserves_flags));
-                if word.load(Ordering::Acquire) == seen {
-                    std::arch::asm!(
-                        "mov {kept}, rbx",
-                        "mov ebx, {ticks:e}",
-                        ".byte 0x0f, 0x01, 0xfb",
-                        "mov rbx, {kept}",
-                        kept = out(reg) _,
-                        ticks = in(reg) REST_TICKS,
-                        in("eax") 0,
-                        in("ecx") 2,
-                        options(nostack),
-                    );
-                }
-            },
-            Rest::Umwait => unsafe {
-                std::arch::asm!(".byte 0xf3, 0x0f, 0xae, 0xf0", in("rax") at, options(nostack, preserves_flags));
-                if word.load(Ordering::Acquire) == seen {
-                    let until = std::arch::x86_64::_rdtsc() + u64::from(REST_TICKS);
-                    std::arch::asm!(
-                        ".byte 0xf2, 0x0f, 0xae, 0xf1",
-                        in("ecx") 0,
-                        in("eax") until as u32,
-                        in("edx") (until >> 32) as u32,
-                        options(nostack),
-                    );
-                }
-            },
-            Rest::Pause => (0..PAUSES).for_each(|_| std::hint::spin_loop()),
-        }
-    }
-}
-
 fn keeper() -> Option<&'static Keeper> {
     static KEEPER: OnceLock<Option<Keeper>> = OnceLock::new();
     KEEPER.get_or_init(start).as_ref()
@@ -195,7 +139,7 @@ fn keep(rest: Rest) {
         if seen & 1 != 0 {
             let began = Instant::now();
             while TURN.0.load(Ordering::Acquire) == seen && began.elapsed() < LONGEST {
-                rest.while_it_is(&TURN.0, seen);
+                rest.while_it_is(&TURN.0, seen, REST_TICKS);
             }
             KEPT.fetch_add(1, Ordering::Relaxed);
             KEPT_US.fetch_add(began.elapsed().as_micros() as u64, Ordering::Relaxed);
