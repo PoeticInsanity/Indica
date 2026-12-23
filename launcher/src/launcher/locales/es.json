@@ -1584,7 +1584,7 @@
   "fgFallbackActive": "{0} está activo.",
   "fgHagsWhere": "Actívala en Configuración › Sistema › Pantalla › Gráficos y reinicia el PC.",
   "fgGeneratorDynamic": "{0} dinámica",
-  "checkedNextGame": "Se comprobará en la próxima partida.",
+  "checkedNextGame": "Se comprobará en el próximo inicio.",
   "componentMissing": "Falta el componente {0}.",
   "xessCheckedNext": "Se comprobará en el próximo inicio.",
   "fgActiveGenerator": "Generador activo: {0}.",

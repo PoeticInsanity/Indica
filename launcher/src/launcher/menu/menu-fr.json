@@ -849,7 +849,7 @@
   "menu.dlss_fg_route": "Génération d’images DLSS (non officielle)",
   "menu.dlss_fg_route.help": "Jusqu’à ×4, avec Streamline. Les fichiers sont fournis. Se coupe d’elle-même si le jeu ne démarre pas avec elle.",
   "menu.xefg_mfg": "XeSS FG ×3 et ×4 (non officiel)",
-  "menu.xefg_mfg.help": "Expérimental : déverrouillé en mémoire sur les cartes NVIDIA et AMD ; ×2 si la version de XeSS n’est pas reconnue.",
+  "menu.xefg_mfg.help": "Expérimental : débloqué en mémoire sur les cartes NVIDIA et AMD ; ×2 si la version de XeSS n’est pas reconnue.",
   "menu.fg_auto": "Génération automatique",
   "menu.fg_auto.help": "Suspendue quand le jeu tombe sous 30 FPS, reprise à 40 si la mémoire vidéo le permet.",
   "menu.antilag": "AMD Anti-Lag 2",

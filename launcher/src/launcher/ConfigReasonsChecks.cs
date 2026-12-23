@@ -352,7 +352,7 @@ internal static class ConfigReasonsChecks {
         Need(reads("Sur ce portable, le jeu mesure 22 FPS avant génération. La génération est suspendue pour garder les commandes réactives.",ConfigReasons.AutoSuspended(lap.Caps,GpuOf(lap))),
             "texts","the laptop's suspension");
         Need(reads("ReBAR est désactivé. Le jeu réserve moins de mémoire aux textures.",ConfigReasons.Rebar(Case(Demo.RebarCase).Hardware,"textureDetail")),"texts","ReBAR");
-        Need(reads("Vérifié au prochain lancement. Générateur actif : FSR ×2.",ConfigReasons.XessNext("2x","xess",Case("arc-b580-xess").Caps)),"texts","XeSS at the next start");
+        Need(reads("Sera vérifié au prochain lancement. Générateur actif : FSR ×2.",ConfigReasons.XessNext("2x","xess",Case("arc-b580-xess").Caps)),"texts","XeSS at the next start");
     }
 }
 
