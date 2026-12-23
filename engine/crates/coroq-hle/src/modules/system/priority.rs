@@ -101,6 +101,9 @@ fn class_now() -> u32 {
 }
 
 fn give(p: Priority, by: &str) -> bool {
+    if cfg!(test) {
+        return true;
+    }
     if class_now() == p.class() {
         tracing::info!("process priority: {} ({by}), as it already was", p.word());
         return true;
@@ -112,4 +115,16 @@ fn give(p: Priority, by: &str) -> bool {
         tracing::warn!("process priority: Windows refused {} ({by}): {}", p.word(), std::io::Error::last_os_error());
     }
     taken
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Priority, class_now, give};
+
+    #[test]
+    fn a_test_keeps_the_priority_it_was_started_with() {
+        let started = class_now();
+        assert!(Priority::ALL.into_iter().all(|p| give(p, "a test")));
+        assert_eq!(class_now(), started);
+    }
 }
