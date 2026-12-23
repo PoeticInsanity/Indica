@@ -341,7 +341,11 @@ fn starts_dlss_beyond_of(asked: u32, generator: u32, xess: bool, native: u32) ->
 }
 
 pub fn will_generate() -> bool {
-    wanted_of(asked()).1 > 0
+    wanted_of(asked()).1 > 0 || awaited_of(asked(), prepared(), crate::presentation::upscale::dlss::start::expected())
+}
+
+fn awaited_of(asked: u32, prepared: bool, dlss_starts: bool) -> bool {
+    asked != 0 && !prepared && dlss_starts
 }
 
 pub fn dynamic() -> bool {
@@ -3342,7 +3346,15 @@ mod carry_tests {
 
 #[cfg(test)]
 mod start_tests {
-    use super::{DYNAMIC, starts_dlss_beyond_of};
+    use super::{DYNAMIC, awaited_of, starts_dlss_beyond_of};
+
+    #[test]
+    fn generation_asked_for_counts_from_the_start_while_dlss_starts_beside_the_title() {
+        assert!(awaited_of(1, false, true) && awaited_of(DYNAMIC, false, true));
+        assert!(!awaited_of(0, false, true), "nothing is asked for");
+        assert!(!awaited_of(1, true, true), "the generators have answered");
+        assert!(!awaited_of(1, false, false), "no start is under way");
+    }
 
     #[test]
     fn only_a_start_with_dlss_above_its_native_rate_counts() {

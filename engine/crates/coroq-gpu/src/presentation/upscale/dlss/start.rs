@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::cell::Cell;
+use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering::*};
 use std::sync::{Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
@@ -66,14 +67,23 @@ impl Start {
     }
 
     fn ends(&self, found: Found) {
-        let after = {
-            let mut state = held(&self.state);
-            state.found = Some(found.clone());
-            self.under_way.store(false, Release);
-            std::mem::take(&mut state.after)
-        };
+        loop {
+            let after = {
+                let mut state = held(&self.state);
+                if state.after.is_empty() {
+                    state.found = Some(found);
+                    self.under_way.store(false, Release);
+                    break;
+                }
+                std::mem::take(&mut state.after)
+            };
+            for f in after {
+                if std::panic::catch_unwind(AssertUnwindSafe(|| f(&found))).is_err() {
+                    tracing::error!("DLSS: what follows NGX's start stopped on an error of the engine; the title goes on");
+                }
+            }
+        }
         self.over.notify_all();
-        after.into_iter().for_each(|f| f(&found));
     }
 
     fn settle(&self) -> Option<Duration> {
@@ -128,12 +138,10 @@ pub fn begin(notes: PathBuf, needed_at_once: bool) -> bool {
         STARTS_NGX.set(true);
         let began = Instant::now();
         let found = started();
-        if let Some(note) = &note {
-            note.write(found.is_ok().then_some(unfinished.unwrap_or(0)));
-        }
+        let there = found.is_ok();
         tracing::info!(
             ms = began.elapsed().as_millis() as u64,
-            there = found.is_ok(),
+            there,
             beside_the_title = behind,
             unfinished,
             "DLSS: NGX started on a thread of its own (COROQ_DLSS_START_AHEAD=1)"
@@ -143,8 +151,11 @@ pub fn begin(notes: PathBuf, needed_at_once: bool) -> bool {
             super::missing(super::DLSS, why);
             super::choose_again();
         }
-        STARTS_NGX.set(false);
         START.ends(found);
+        STARTS_NGX.set(false);
+        if let Some(note) = &note {
+            note.write(there.then_some(unfinished.unwrap_or(0)));
+        }
     });
     if let Err(e) = spawned {
         tracing::warn!("DLSS: no thread for NGX's start ({e}), it is waited for as before");
@@ -168,7 +179,7 @@ pub fn behind() -> bool {
     BEHIND.load(Acquire)
 }
 
-pub(super) fn expected() -> bool {
+pub(crate) fn expected() -> bool {
     START.expected()
 }
 
@@ -331,6 +342,36 @@ mod tests {
         assert_eq!(ran.load(Relaxed), 3);
         start.then(once(&ran, true));
         assert_eq!(ran.load(Relaxed), 4);
+    }
+
+    #[test]
+    fn whoever_waits_is_let_go_once_what_comes_after_has_run_even_when_it_fails() {
+        let start = Start::new();
+        assert!(start.claims());
+        let ran = Arc::new(AtomicU32::new(0));
+        let count = |ran: &Arc<AtomicU32>| {
+            let ran = ran.clone();
+            Box::new(move |_: &Found| {
+                std::thread::sleep(Duration::from_millis(20));
+                ran.fetch_add(1, Relaxed);
+            })
+        };
+        start.then(count(&ran));
+        start.then(Box::new(|_| panic!("a step after the start that fails")));
+        start.then(count(&ran));
+        std::thread::scope(|threads| {
+            let (tell, told) = mpsc::channel();
+            let (start, ran) = (&start, &ran);
+            let waiter = threads.spawn(move || {
+                tell.send(()).unwrap();
+                start.settle();
+                ran.load(Relaxed)
+            });
+            told.recv().unwrap();
+            start.ends(Ok("there".to_owned()));
+            assert_eq!(waiter.join().unwrap(), 2);
+        });
+        assert!(!start.expected());
     }
 
     #[test]

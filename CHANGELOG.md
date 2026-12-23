@@ -43,11 +43,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Diagnostics:** `COROQ_BENCH_MENU_S=<seconds>`, for tests, keeps the benchmark at the game's menu until that many
   seconds after the engine gives it back its input, as a player who clicks would, so that a run measures the start of
   the world a player sees. Unset, the benchmark leaves the menu at once, as before.
-- **Engine and performance:** `COROQ_DLSS_START_AHEAD=1`, off by default and still being measured, for NVIDIA cards:
-  NVIDIA's DLSS library starts beside the game, where the game waited for it to be ready, about three seconds at every
-  launch. The game waits for it only once it makes its upscaler. The first launch after an update of Coroq, of the
-  driver or of the DLSS files waits as before, as does one with frame generation on or with MFG Unlocker loaded, and any
-  launch once two of them stopped while the library started.
 - **Diagnostics:** `COROQ_TURNS=<switch>:7` turns a switch on for seven seconds of a measured flight, then off for
   seven, and so on, so that one run of the benchmark compares both. `<switch>:2f` does it every two frames, which tells
   a much smaller difference, and several switches can take turns in the same run (`COROQ_TURNS=<one>:2f,<other>:4f`).
@@ -75,6 +70,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   pipelines the frames need and keeps them for the next replay. Pictures of two cards are compared with a tolerance too.
   Windows' own software card stops at the first mesh drawn without a pixel program: `COROQ_D3D12_WARP_DLL=<file>` takes
   a newer one.
+- **Engine and performance:** `COROQ_DLSS_START_AHEAD=1`, off by default and still being measured, for NVIDIA cards:
+  NVIDIA's DLSS library starts beside the game, where the game waited for it to be ready, about three seconds at every
+  launch. The game waits for it only once it makes its upscaler, with frame generation on as well. The first launch
+  after an update of Coroq, of the driver or of the DLSS files waits as before, as does one with MFG Unlocker loaded or
+  with frame generation on and the upscaler off, and any launch once two of them stopped while the library started.
 
 ### Changed
 

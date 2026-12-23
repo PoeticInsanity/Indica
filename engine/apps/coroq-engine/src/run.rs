@@ -403,7 +403,7 @@ fn dlss_ahead(hash: &str, cache_dir: &Path) {
     if coroq_hle::mfg_unlocker::loaded() {
         return;
     }
-    start::begin(cache_dir.join("ngx-starts.txt"), coroq_hle::dlssfg::requested());
+    start::begin(cache_dir.join("ngx-starts.txt"), coroq_hle::dlssfg::requested() && dlss::own_asked());
 }
 
 fn upscaler_found(upscaler: u32, name: &str, found: &Result<String, String>) -> bool {

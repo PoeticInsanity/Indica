@@ -1372,7 +1372,7 @@ pub fn report_start() {
              which the title's tiled passes break up"
         );
     }
-    crate::presentation::framegen::dlssfg::report_start(active);
+    start::then(|_| crate::presentation::framegen::dlssfg::report_start(NOT_USED.get().is_none() && on()));
 }
 
 pub fn render_size(width: i32, height: i32) -> (i32, i32) {
