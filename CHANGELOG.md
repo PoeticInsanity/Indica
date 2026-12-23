@@ -52,6 +52,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Upscaling and frame generation:** The buffers in which the game reads the water back from the card are made side by
   side in one at a change of mode. The game's thread made them one by one and waited for each, some 45 ms in all while
   the picture was stopped (`COROQ_READBACKS_IN_A_ROW=0`: one by one).
+- **Upscaling and frame generation:** At a change of mode, NVIDIA's new parts are begun as soon as the game starts to
+  make its render targets again. They were begun once it made its upscaler again, some 35 ms into the stop
+  (`COROQ_DLSS_FROM_THE_RESET=0`: then).
 
 ## [1.4.2] - 2026-12-23
 

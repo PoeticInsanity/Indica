@@ -55,6 +55,10 @@ impl<T: Send + 'static> Ahead<T> {
         }
     }
 
+    pub(super) fn age(&self) -> Duration {
+        self.maker().as_ref().map_or(Duration::ZERO, |maker| maker.began.elapsed())
+    }
+
     pub(super) fn went_on_without(&self) {
         self.without.fetch_add(1, Relaxed);
     }

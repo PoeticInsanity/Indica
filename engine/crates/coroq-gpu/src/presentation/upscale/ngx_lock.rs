@@ -75,6 +75,7 @@ fn former_ones_go_after_the_change() {
     while (change::under_way() || making()) && began.elapsed() < FORMER_KEPT_AT_MOST {
         std::thread::sleep(LOOKS_EVERY);
     }
+    dlss::unclaimed();
     let Some(_inside) = enter() else { return };
     let (kept, began) = (began.elapsed(), Instant::now());
     let parts = former_ones_go();

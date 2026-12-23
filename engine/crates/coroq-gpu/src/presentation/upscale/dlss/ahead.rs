@@ -3,17 +3,18 @@
 
 use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
-use std::sync::{OnceLock, Weak};
+use std::sync::{Mutex, OnceLock, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::core::Interface;
 
-use super::{Context, FFX_AUTO_EXPOSURE, FFX_HDR, Feature, Kind, NGX, Ngx, Order, feature_quality, make_feature};
+use super::{CONTEXT_FLAGS, CONTEXT_RENDER, Context, DLSS, FFX_AUTO_EXPOSURE, FFX_HDR, Feature, Kind, NGX, Ngx, Order};
+use super::{both, feature_quality, make_feature};
 use crate::host::Host;
 use crate::presentation::framegen::dlssfg;
-use crate::presentation::upscale::ahead::{LOOKS_EVERY, PATIENCE};
-use crate::presentation::upscale::{first_picture, ngx_lock, recovery, rr};
+use crate::presentation::upscale::ahead::{Ahead, LOOKS_EVERY, PATIENCE};
+use crate::presentation::upscale::{first_picture, ngx_lock, recovery, reset, rr};
 
 #[cfg(test)]
 mod on_card;
@@ -55,8 +56,59 @@ fn in_a_row() -> bool {
     })
 }
 
+fn from_the_reset() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = on_of(std::env::var("COROQ_DLSS_FROM_THE_RESET").ok().as_deref());
+        tracing::info!(
+            on,
+            "DLSS: at a change of mode NVIDIA's new parts are begun {} (COROQ_DLSS_FROM_THE_RESET: on unless 0)",
+            if on { "at the title's reset" } else { "once the title makes its upscaler again" }
+        );
+        on
+    })
+}
+
 fn on_of(value: Option<&str>) -> bool {
     value.map(str::trim) != Some("0")
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Asked {
+    flags: u32,
+    render: [u32; 2],
+    output: [u32; 2],
+}
+
+struct Early<T>(Mutex<Option<(Asked, Ahead<T>)>>);
+
+static EARLY: Early<Feature> = Early(Mutex::new(None));
+
+impl<T: Send + 'static> Early<T> {
+    fn replaced(&self, by: Option<(Asked, Ahead<T>)>) -> Option<(Asked, Ahead<T>)> {
+        std::mem::replace(&mut *self.0.lock().unwrap_or_else(PoisonError::into_inner), by)
+    }
+
+    fn claimed(&self, asked: Asked) -> Option<Ahead<T>> {
+        self.replaced(None).filter(|(of, _)| *of == asked).map(|(_, ahead)| ahead)
+    }
+}
+
+pub(crate) fn unclaimed() {
+    drop(EARLY.replaced(None));
+}
+
+pub(super) fn begin_at_the_reset(render: [u32; 2]) {
+    let Some(output) = super::context_upscale().filter(|&former| former == super::output_size()) else { return };
+    if super::upscaler() != DLSS || !reset::old_parts_go_last() || !from_the_reset() {
+        return;
+    }
+    let asked = Asked { flags: CONTEXT_FLAGS.load(Relaxed), render, output };
+    let ahead = Ahead::of("DLSS");
+    if go(&ahead, asked) {
+        CONTEXT_RENDER.store(both(render), Relaxed);
+        drop(EARLY.replaced(Some((asked, ahead))));
+    }
 }
 
 pub(crate) fn busy() -> bool {
@@ -71,24 +123,33 @@ pub(crate) fn making() -> bool {
     used() && ngx_lock::making()
 }
 
-pub(super) fn begin(ctx: &Context) -> bool {
+pub(super) fn begin(ctx: &mut Context) -> bool {
+    let asked = Asked { flags: ctx.flags, render: ctx.max_render, output: ctx.max_upscale };
+    if let Some(early) = EARLY.claimed(asked) {
+        tracing::info!(sooner_ms = early.age().as_millis() as u64, "DLSS: its features were begun at the title's reset");
+        ctx.ahead = early;
+        return true;
+    }
+    go(&ctx.ahead, asked)
+}
+
+fn go(ahead: &Ahead<Feature>, Asked { flags, render, output }: Asked) -> bool {
     let Some(ngx) = NGX.get().filter(|_| used()) else { return false };
-    let (render, output) = (ctx.max_render, ctx.max_upscale);
     if render.contains(&0) || output.contains(&0) {
         return false;
     }
     let order = Order {
         kind: Kind::Super,
-        given: ctx.flags,
+        given: flags,
         render,
         output,
         quality: feature_quality(render, output),
-        auto_exposure: ctx.flags & FFX_AUTO_EXPOSURE != 0,
+        auto_exposure: flags & FFX_AUTO_EXPOSURE != 0,
         ahead: true,
         compiled_only: false,
     };
     let told = ngx_lock::announce();
-    ctx.ahead.begin(move |context| {
+    ahead.begin(move |context| {
         let made = make(ngx, order, &told, context);
         drop(told);
         if context.strong_count() > 0 {
@@ -293,6 +354,31 @@ mod tests {
         let made = [first, second].map(|sent| sent.settled().expect("its list ends"));
         assert!(made.iter().all(|sent| sent.own.is_none() && sent.inside.is_none()));
         assert_eq!(made.map(|sent| sent.made), [1, 2]);
+    }
+
+    #[test]
+    fn what_is_begun_at_the_reset_goes_to_the_context_that_asks_the_same() {
+        let quality = Asked { flags: FFX_HDR, render: [1712, 960], output: [2560, 1440] };
+        let early = Early(Mutex::new(None));
+        let begun = |asked: Asked| {
+            let ahead = Ahead::of("DLSS");
+            ahead.begin(|_| vec![7]);
+            early.replaced(Some((asked, ahead))).is_some()
+        };
+        assert!(early.claimed(quality).is_none(), "nothing was begun");
+        assert!(!begun(quality));
+        assert_eq!(early.claimed(quality).expect("begun for it").take(), [7]);
+        assert!(early.claimed(quality).is_none(), "taken once");
+        for other in [
+            Asked { flags: 0, ..quality },
+            Asked { render: [848, 480], ..quality },
+            Asked { output: [3840, 2160], ..quality },
+        ] {
+            assert!(!begun(other));
+            assert!(early.claimed(quality).is_none(), "{other:?}");
+            assert!(early.claimed(other).is_none(), "let go of since");
+        }
+        assert!(!begun(quality) && begun(quality), "the next reset puts its own in the place");
     }
 
     #[test]

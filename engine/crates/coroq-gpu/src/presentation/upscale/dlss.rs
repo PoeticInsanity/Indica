@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 mod ahead;
-pub(crate) use ahead::{busy, making, used as makes_ahead};
+pub(crate) use ahead::{busy, making, unclaimed, used as makes_ahead};
 mod history;
 mod spare;
 pub mod start;
@@ -1236,6 +1236,7 @@ pub fn resetting() {
             super::change::begins();
             super::first_picture::begins(sizes.0, sizes.1);
             crate::memory::copy_back::buffers::made_again();
+            ahead::begin_at_the_reset(sizes.1);
         }
         crate::memory::card_budget::upscaler_changed(added);
         memory_around_change();
@@ -2450,7 +2451,7 @@ pub extern "system" fn create_context(context: *mut *mut c_void, desc: *const u8
     };
     let xess = (upscaler == XESS).then(crate::presentation::upscale::xess::Context::new);
     DLSS_CONTEXTS.fetch_add(1, Relaxed);
-    let ctx = Context {
+    let mut ctx = Context {
         recovery: super::recovery::Recovery::default(),
         flags: read(desc, 0x10),
         max_render: [read(desc, 0x14), read(desc, 0x18)],
@@ -2480,6 +2481,7 @@ pub extern "system" fn create_context(context: *mut *mut c_void, desc: *const u8
     RENDER_WIDTHS[1].store(0, Relaxed);
     MASKS_READ.store(true, Relaxed);
     if !ctx.spatial {
+        CONTEXT_FLAGS.store(ctx.flags, Relaxed);
         CONTEXT_RENDER.store(both(ctx.max_render), Relaxed);
         CONTEXT_UPSCALE.store(both(ctx.max_upscale), Relaxed);
     }
@@ -2487,7 +2489,7 @@ pub extern "system" fn create_context(context: *mut *mut c_void, desc: *const u8
     if let Some(xess) = &ctx.xess {
         xess.begin(ctx.flags);
     }
-    let generation_follows = ctx.by_dlss() && ahead::begin(&ctx);
+    let generation_follows = ctx.by_dlss() && ahead::begin(&mut ctx);
     if !generation_follows && !ctx.spatial {
         crate::presentation::framegen::dlssfg::make_for_apart(ctx.max_render);
     }
@@ -2495,6 +2497,7 @@ pub extern "system" fn create_context(context: *mut *mut c_void, desc: *const u8
     code
 }
 
+static CONTEXT_FLAGS: AtomicU32 = AtomicU32::new(0);
 static CONTEXT_RENDER: AtomicU64 = AtomicU64::new(0);
 static CONTEXT_UPSCALE: AtomicU64 = AtomicU64::new(0);
 
