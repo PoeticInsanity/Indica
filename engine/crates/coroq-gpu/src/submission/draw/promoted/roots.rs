@@ -7,7 +7,7 @@ use crate::memory::shadow::Shadow;
 use crate::submission::descriptor::View;
 
 use super::super::memo::Asker;
-use super::super::{Root, State};
+use super::super::{Root, State, off_256};
 use super::{CachedCbv, CachedSrv};
 use super::sources::{PromotedNull, PromotedSource, hold_fed, promoted_mirror_source};
 
@@ -114,6 +114,7 @@ impl State {
                 return Some(gpu);
             }
             if let Some((_, _, sg, to)) = list.scratch_view(room) {
+                off_256::in_heap(shadow.offset(address));
                 list.defer_fill(to, address as *const u8, size as usize, crate::host::StepFrom::FillTable);
                 pad_tail(to);
                 self.cache_cbv(range, sg);
@@ -173,6 +174,7 @@ impl State {
                     );
                 }
                 if let Some((_, _, sg, to)) = list.scratch_view(room) {
+                    off_256::outside();
                     list.defer_fill(to, address as *const u8, size as usize, crate::host::StepFrom::FillTable);
                     pad_tail(to);
                     self.cache_cbv(range, sg);
@@ -218,6 +220,7 @@ impl State {
                     );
                 }
                 list.scratch_view(room).map(|(_, _, gpu, to)| {
+                    off_256::read_past();
                     unsafe { std::ptr::write_bytes(to.add(size as usize), 0, (room - len) as usize) };
                     list.defer_fill(to, address as *const u8, size as usize, crate::host::StepFrom::FillTable);
                     gpu

@@ -439,6 +439,7 @@ impl Meter {
         crate::diag::lock_waits::line(frames);
         crate::submission::record_lean::line(frames);
         crate::host::fill_line();
+        crate::submission::draw::off_256::second(frames);
         crate::submission::keep_contents::second();
         presents_ahead_line();
         crate::memory::shadow::back_line(frames);

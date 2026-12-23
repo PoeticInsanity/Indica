@@ -240,6 +240,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   always on shaders it had already compiled again before. With the switch, Direct3D tells the driver every second to
   forget what it measured, while the world is drawn. The log's line "driver work" says how much of the processor the
   driver still takes.
+- **Engine and performance:** `COROQ_CONSTANTS_ON_256=1`, off by default and still being measured. A PC's graphics card
+  reads the numbers a shader works with in place only where they start on a multiple of 256 bytes; the console's is
+  content with less. Where the game asks for less, we copy them for the card, several thousand times an image. With the
+  switch, twelve more places of the game ask for 256 bytes. Twice a minute the log now says how many were copied an
+  image and where in the game's memory they lay.
 
 ### Changed
 

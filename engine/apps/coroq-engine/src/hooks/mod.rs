@@ -12,6 +12,7 @@ pub(crate) mod density;
 pub(crate) mod exposure;
 pub(crate) mod fence_wait;
 pub(crate) mod first_person;
+pub(crate) mod frame_constants;
 mod frame_sizes;
 pub(crate) mod hdr_highlights;
 pub(crate) mod heap_events;

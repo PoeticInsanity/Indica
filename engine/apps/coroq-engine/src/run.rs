@@ -246,6 +246,7 @@ pub fn run(
     crate::hooks::subrender::room_in_phase_queue(&hash, image.base());
     bvh_builder(&image, &hash)?;
     crate::hooks::constant_uploads(&hash, image.base());
+    crate::hooks::frame_constants::install(&hash, image.base());
     crate::hooks::capacities(&hash, image.base());
     let wide = crate::hooks::screen::screen_output(&hash, image.base());
     if !wide {
