@@ -946,6 +946,35 @@ fn should_raise_reset_request(request: usize, taken: u64, asked: u64, phases_rea
     phases_ready && request != 0 && taken != NOT_TAKEN && taken != asked
 }
 
+fn draws_the_same(taken: u64, asked: u64, output: [u32; 2]) -> bool {
+    let [width, height] = output.map(|side| side.clamp(1, i32::MAX as u32) as i32);
+    let drawn = |choice: u64| {
+        let scale = f32::from_bits(choice as u32);
+        (selection(choice), perf_quality(scale), render_size_by(upscaler_of(choice), width, height, scale))
+    };
+    matches!(selection(asked), DLSS | FSR | XESS) && drawn(taken) == drawn(asked)
+}
+
+fn same_size_no_reset() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var("COROQ_SAME_SIZE_NO_RESET").ok().is_none_or(|v| v.trim() != "0"))
+}
+
+fn take_what_draws_the_same(taken: u64, asked: u64) -> u64 {
+    if taken == asked || !draws_the_same(taken, asked, output_size()) || !same_size_no_reset() {
+        return taken;
+    }
+    TAKEN.store(asked, Relaxed);
+    tracing::info!(
+        upscaler = name(upscaler_of(asked)),
+        scale_before = f32::from_bits(taken as u32),
+        scale = f32::from_bits(asked as u32),
+        "upscaler: the settings' choice draws the size in use: taken at once, without the title's frame reset \
+         (COROQ_SAME_SIZE_NO_RESET=0: with it)"
+    );
+    asked
+}
+
 static OWN_SCALE: AtomicU64 = AtomicU64::new(0);
 static OWN_TAKEN: AtomicU64 = AtomicU64::new(0);
 
@@ -1059,9 +1088,9 @@ mod own_scale_tests {
 pub fn render_frame_begins() {
     super::reset::advance(crate::submission::frame::current());
     let request = RESET_REQUEST.load(Relaxed);
-    let taken = TAKEN.load(Relaxed);
     let phases_ready = crate::pipeline::render_phases_ready();
     let (asked, own_scale) = (asked_for(), OWN_SCALE.load(Relaxed));
+    let taken = take_what_draws_the_same(TAKEN.load(Relaxed), asked);
     let own_waits = phases_ready
         && request != 0
         && taken != NOT_TAKEN
@@ -3515,6 +3544,27 @@ mod size_and_preset_tests {
             assert_eq!(sized(width, height, 1.0, GRID), (width, height));
         }
         assert_eq!(sized(1920, 1080, 0.58, 1), (1113, 626));
+    }
+
+    #[test]
+    fn a_choice_that_draws_the_same_size_asks_for_no_frame_reset() {
+        let quad = [2560, 1440];
+        let of = |upscaler: u32, scale: f64| pack_choice(upscaler, (scale as f32).to_bits());
+        let quality = of(DLSS, 2.0 / 3.0);
+        assert_eq!(pack_choice(DLSS, TITLE_OWN_SCALE), quality, "upscaling off with frame generation on");
+        assert!(draws_the_same(quality, of(DLSS, 0.67), quad));
+        assert!(draws_the_same(of(FSR, 1.0 / 3.0), of(FSR, 0.33), quad));
+        for (taken, asked, output) in [
+            (quality, of(FSR, 2.0 / 3.0), quad),
+            (quality, of(DLSS, 0.67), [3840, 2160]),
+            (quality, of(DLSS, 0.66), quad),
+            (of(DLSS, 1.0 / 3.0), quality, quad),
+            (quality, pack_choice(OWN, 0), quad),
+            (pack_choice(OWN, TITLE_OWN_SCALE), pack_choice(OWN, 0), quad),
+            (NOT_TAKEN, quality, quad),
+        ] {
+            assert!(!draws_the_same(taken, asked, output), "{taken:#x} to {asked:#x} at {output:?}");
+        }
     }
 
     #[test]
