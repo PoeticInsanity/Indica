@@ -62,7 +62,7 @@ Textures en retard, saccades et images de plus de 100 ms, avec la ligne VRAM de 
 - Sous 12 Go de mémoire vidéo, le lanceur conseille le profil Series S. Sur une carte de 8 Go, il tient le détail des textures entier : 5,6 à 6,2 Go mesurés, 6,5 Go au pic. Voir [Console et mémoire de streaming](recommendations.fr.md#console-et-mémoire-de-streaming).
 - **Détail des textures** (F10 › Paramètres rapides, ou Graphismes) : un ou deux niveaux en moins libèrent de la mémoire vidéo tout de suite.
 - **Mémoire de streaming** (Paramètres du jeu › Graphismes › Mémoire) : à baisser si la carte se remplit ; elle s'applique au prochain lancement. En Series S, elle ne descend jamais sous 3 500 Mo.
-- **Mémoire vidéo**, à côté : à baisser si d'autres programmes utilisent aussi la carte graphique.
+- **VRAM pour le jeu**, à côté : à baisser si d'autres programmes utilisent aussi la carte graphique.
 - Sans Resizable BAR, la recommandation du lanceur baisse d'un cran le budget de streaming et le détail des textures : activez-le dans le BIOS (la vérification du PC dit comment).
 - Laissez **Mémoire partagée des surfaces** sur **Auto**, sauf si des points orange apparaissent.
 
@@ -77,7 +77,7 @@ Les vérifications de ce PC (Paramètres › Ce PC, et Aide) ont deux lignes pou
 
 Quand Windows n'a plus de mémoire à donner, le jeu s'arrête, souvent pendant un chargement (code de sortie 6). Fermez les applications inutilisées et laissez Windows gérer le fichier d'échange : la ligne a un bouton pour cela quand la taille est fixe. À la main : Démarrer › tapez « Afficher les paramètres avancés du système » › Performances : Paramètres › Avancé › Mémoire virtuelle : Modifier › « Gestion automatique du fichier d'échange pour les lecteurs », puis redémarrez le PC.
 
-Avant **Jouer**, la même vérification affiche « Pas assez de mémoire pour ce lancement », avec ce qu'il faut et ce qui est libre, **Jouer quand même** et **Laisser Windows le gérer**. Elle ne redemande plus tant que le lanceur reste ouvert.
+Avant **Jouer**, la même vérification affiche « Pas assez de mémoire pour lancer le jeu », avec ce qu'il faut et ce qui est libre, **Jouer quand même** et **Laisser Windows le gérer**. Elle ne redemande plus tant que le lanceur reste ouvert.
 
 ## Pilote graphique
 

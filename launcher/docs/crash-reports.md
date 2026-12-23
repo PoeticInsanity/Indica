@@ -119,7 +119,7 @@ Mods that cause stops: [Mods](mods.md).
 
 ## Report a problem
 
-**Report a problem** is the button at the top of **Help**. The "The game stopped" window has it too, and so does each stop under **Last problems**, in Help. **Export…**, under **Logs**, opens the same window with every part and nothing to describe.
+**Report a problem** is the button at the top of **Help**. The "The game stopped" window has it too, and so does each stop under **Recent problems**, in Help. **Export…**, under **Logs**, opens the same window with every part and nothing to describe.
 
 > [!NOTE]
 > Nothing is sent: the report is a ZIP that stays on this PC until you share it yourself.
