@@ -73,8 +73,10 @@ internal sealed partial class Shell {
     string NvBeforeLaunch() {
         NvRebarSettle();
         string fingerprint = NvFingerprint(prefs.library);
-        string failure;
-        NvRun shown = NvTry("show",out failure);
+        string failure = null, marks = NvKept.Marks(NvTool);
+        NvRun shown = NvKept.Read(home,marks);
+        bool kept = shown != null;
+        if (!kept) { shown = NvTry("show",out failure); NvKept.Keep(home,marks,NvKept.Marks(NvTool),shown); }
         if (shown != null && shown.Code == 2) { NvLog("NVIDIA profile: no NVIDIA driver answered, nothing checked"); nvAction = "unavailable"; return null; }
         NvRead read = shown != null && shown.Code == 0 ? NvRead.Parse(shown.Output) : null;
         string global = read != null ? NvReport.GlobalOf(shown.Output) : null;
@@ -86,7 +88,7 @@ internal sealed partial class Shell {
         string raise = NvGlobalRaise;
         bool globalLow = raise != null && NvGlobalCache.Below(global);
         string plan = NvPlan(verdict,prefs.nvProfileApplied,fingerprint,nvTake,globalLow);
-        NvLog("NVIDIA profile checked before the game: " + NvVerdictLine(verdict,read,shown,failure) + (globalLow ? ", the driver's shader cache " + global + " under 10 GB" : "")
+        NvLog("NVIDIA profile checked before the game: " + NvVerdictLine(verdict,read,shown,failure) + (kept ? ", as read before, the driver's profiles have not changed" : "") + (globalLow ? ", the driver's shader cache " + global + " under 10 GB" : "")
             + "; " + (plan == "none" ? "nothing to do"
             : plan == "warn" ? "administrator rights were refused before, not asked again" : plan == "elsewhere" ? "left there, the player did not agree to take it back"
             : plan == "take" ? "applied again, the engine taken back with the player's consent" : "applied again"));

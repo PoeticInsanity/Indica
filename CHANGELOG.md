@@ -87,6 +87,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   `COROQ_CHECK_ANSWER_KEPT=0` checks them at every start. The engine's log now says how long that check took.
 - **Launcher:** Play no longer works out the SHA-256 of the game's program at every start: nothing used it there. The
   program is still read and checked as before.
+- **Launcher:** On NVIDIA cards, Coroq's profile in the driver is read again before a game only when the driver's own
+  files have changed since the last reading; the rest of that check is made at every start, as before. It took about a
+  quarter of a second at each. `COROQ_LAUNCHER_NVPROFILE_KEPT=0` reads it at every start.
 - **Engine and performance:** To choose the graphics card, the engine opened every graphics processor of the PC at each
   start, the one inside the processor included, then the chosen one again. It now stops at the first one that can run the
   game, the launcher's choice first. The card is the same, a PC with two starts sooner, and the other one's driver is no
