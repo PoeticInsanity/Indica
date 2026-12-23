@@ -155,6 +155,22 @@ fn first_asked() -> First {
     })
 }
 
+fn parts_first_asked() -> First {
+    static ASKED: OnceLock<First> = OnceLock::new();
+    *ASKED.get_or_init(|| {
+        let asked = first_of(std::env::var("COROQ_OLD_PARTS_FIRST").ok().as_deref());
+        tracing::info!(
+            "upscaler: at a change of mode NVIDIA's parts of the former one go {} (COROQ_OLD_PARTS_FIRST: 0 or 1)",
+            match asked {
+                First::ShortOfRoom => "once it is over, or before the new ones are made where the card has no room for both",
+                First::Always => "before the new ones are made",
+                First::Never => "once it is over",
+            }
+        );
+        asked
+    })
+}
+
 const NEW_TARGETS: u64 = 512 << 20;
 const AN_OUTPUT_PIXEL: u64 = 256;
 const A_RENDER_PIXEL: u64 = 512;
@@ -172,23 +188,45 @@ fn goes_first(asked: First, room: Option<u64>, new: u64) -> bool {
     }
 }
 
+fn beside_the_parts(targets_first: bool, new: u64, former: u64) -> u64 {
+    if targets_first { NEW_TARGETS + new.saturating_sub(former) } else { new }
+}
+
 static GOES_FIRST: AtomicBool = AtomicBool::new(cfg!(test));
+static PARTS_GO_LAST: AtomicBool = AtomicBool::new(false);
+static FORMER_TARGETS: AtomicU64 = AtomicU64::new(0);
 
 pub(crate) fn before_the_new_ones() -> bool {
     quick() && GOES_FIRST.load(Ordering::Acquire)
 }
 
+pub(super) fn old_parts_go_last() -> bool {
+    making_anew() && PARTS_GO_LAST.load(Ordering::Acquire)
+}
+
 fn decide_who_goes_first() {
     let new = new_targets(super::dlss::render_size_after_reset(), super::dlss::output_size());
+    let former = FORMER_TARGETS.swap(new, Ordering::Relaxed);
     let room = room_of(crate::memory::card_budget::figures_now().map(|f| (f.target(), f.used)));
     let first = goes_first(first_asked(), room, new);
+    let parts = held_by_nvidia();
+    let parts_last = !goes_first(parts_first_asked(), room, parts + beside_the_parts(first, new, former));
     GOES_FIRST.store(first, Ordering::Release);
+    PARTS_GO_LAST.store(parts_last, Ordering::Release);
     tracing::info!(
         old_first = first,
+        parts_last,
         room_mb = room.map(|room| room >> 20),
         new_mb = new >> 20,
-        "upscaler: whether the old targets leave the card before the new ones come (new_mb: what those are taken to need)"
+        parts_mb = parts >> 20,
+        "upscaler: whether the old targets leave the card before the new ones come (new_mb: what those are taken to need), \
+         and NVIDIA's old parts once the change is over (parts_mb: what they hold)"
     );
+}
+
+fn held_by_nvidia() -> u64 {
+    use crate::memory::card_budget::features::{Feature, held};
+    [Feature::SuperResolution, Feature::Reconstruction, Feature::FrameGeneration].map(held).iter().sum()
 }
 
 static RESET_FRAME: AtomicU64 = AtomicU64::new(0);
@@ -388,6 +426,20 @@ fn the_old_targets_go_first_only_where_the_card_has_no_room_for_both() {
     }
     let asked = [None, Some("auto"), Some(" 1 "), Some("0")].map(first_of);
     assert_eq!(asked, [First::ShortOfRoom, First::ShortOfRoom, First::Always, First::Never]);
+}
+
+#[test]
+fn nvidias_old_parts_stay_only_where_the_card_has_room_for_them_beside_the_new_targets() {
+    const MB: u64 = 1 << 20;
+    let stay = |room: u64, parts: u64, targets_first: bool, new: u64, former: u64| {
+        !goes_first(First::ShortOfRoom, Some(room * MB), parts * MB + beside_the_parts(targets_first, new * MB, former * MB))
+    };
+    assert!(stay(2700, 921, false, 1610, 3212), "Ultra Performance after DLAA on a card of 16 GB");
+    assert!(stay(4142, 678, false, 3212, 1610), "DLAA after it");
+    assert!(!stay(3300, 678, false, 3212, 1610), "there is room for the targets alone");
+    assert!(stay(1438, 921, true, 2214, 3212), "the old targets make room for the new ones");
+    assert!(!stay(1438, 921, true, 3212, 2214), "the new ones need more than the old ones leave");
+    assert!(!stay(1438, 921, true, 2214, 0), "at the first change nothing tells what the old ones leave");
 }
 
 #[test]

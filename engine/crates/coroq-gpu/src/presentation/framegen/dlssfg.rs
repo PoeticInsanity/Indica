@@ -1604,6 +1604,9 @@ fn make_ahead(made: Made) {
         if replacement::enabled() && made.generator == Generator::Dlss {
             drop(ahead.take());
             if !replacement::room(features_alive()) {
+                crate::presentation::upscale::ngx_lock::former_ones_go();
+            }
+            if !replacement::room(features_alive()) {
                 return;
             }
         }

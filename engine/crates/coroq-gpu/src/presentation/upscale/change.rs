@@ -78,6 +78,10 @@ pub(super) fn begins() {
     }
 }
 
+pub(super) fn under_way() -> bool {
+    FOLLOWS.load(Relaxed) && change().as_ref().is_some_and(|change| change.over.is_none())
+}
+
 pub(crate) fn one_of_the_first() -> bool {
     FIRST.fetch_update(Relaxed, Relaxed, |left| left.checked_sub(1)).is_ok()
 }

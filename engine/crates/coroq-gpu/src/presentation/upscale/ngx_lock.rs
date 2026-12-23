@@ -1,11 +1,15 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError, TryLockError};
 use std::time::{Duration, Instant};
 
-use super::dlss;
+use super::ahead::LOOKS_EVERY;
+use super::{change, dlss, reset};
+
+type Release = Box<dyn FnOnce() + Send>;
 
 struct Calls {
     one: Mutex<()>,
@@ -16,7 +20,7 @@ struct Calls {
 struct Makers {
     at_work: u32,
     since: Option<Instant>,
-    left: Vec<Box<dyn FnOnce() + Send>>,
+    left: Vec<Release>,
 }
 
 static NGX: Calls = Calls::new();
@@ -42,7 +46,44 @@ pub(crate) fn free_within(patience: Duration) -> bool {
 }
 
 pub(crate) fn release(release: impl FnOnce() + Send + 'static) {
-    NGX.release(release);
+    if !reset::old_parts_go_last() {
+        return NGX.release(release);
+    }
+    if FORMER.keeps(Box::new(release)) {
+        let thread = std::thread::Builder::new().name("coroq-ngx-back".into()).spawn(former_ones_go_after_the_change);
+        if thread.is_err() {
+            former_ones_go();
+        }
+    }
+}
+
+pub(crate) fn former_ones_go() -> u32 {
+    let mut gone = 0;
+    loop {
+        {
+            let _held = lock();
+            let Some(release) = FORMER.next() else { return gone };
+            release();
+        }
+        gone += 1;
+        std::thread::sleep(LOOKS_EVERY);
+    }
+}
+
+fn former_ones_go_after_the_change() {
+    let began = Instant::now();
+    while (change::under_way() || making()) && began.elapsed() < FORMER_KEPT_AT_MOST {
+        std::thread::sleep(LOOKS_EVERY);
+    }
+    let Some(_inside) = enter() else { return };
+    let (kept, began) = (began.elapsed(), Instant::now());
+    let parts = former_ones_go();
+    tracing::info!(
+        parts,
+        kept_ms = kept.as_millis() as u64,
+        gone_in_ms = began.elapsed().as_millis() as u64,
+        "upscaler: NVIDIA's parts of the former mode let go once the change was over"
+    );
 }
 
 pub(crate) fn longest_wait() -> Duration {
@@ -170,6 +211,30 @@ pub(crate) struct Making<'a> {
     _told: Told<'a>,
 }
 
+static FORMER: Former = Former::new();
+const FORMER_KEPT_AT_MOST: Duration = Duration::from_secs(5);
+
+struct Former(Mutex<(VecDeque<Release>, bool)>);
+
+impl Former {
+    const fn new() -> Former {
+        Former(Mutex::new((VecDeque::new(), false)))
+    }
+
+    fn keeps(&self, release: Release) -> bool {
+        let mut former = held(&self.0);
+        former.0.push_back(release);
+        !std::mem::replace(&mut former.1, true)
+    }
+
+    fn next(&self) -> Option<Release> {
+        let mut former = held(&self.0);
+        let next = former.0.pop_front();
+        former.1 = next.is_some();
+        next
+    }
+}
+
 static GATE: Gate = Gate::new();
 
 pub(crate) fn enter() -> Option<Inside<'static>> {
@@ -223,6 +288,7 @@ impl Drop for Inside<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
 
     fn waited(calls: &Calls) -> Duration {
         Duration::from_micros(calls.waited_us.load(Relaxed))
@@ -301,6 +367,58 @@ mod tests {
         assert!(calls.making() && held(&calls.makers).since == since);
         drop(second);
         assert!(!calls.making() && held(&calls.makers).since.is_none());
+    }
+
+    #[test]
+    fn what_the_former_mode_held_goes_in_order_and_asks_for_one_thread() {
+        let former = Former::new();
+        let released: std::sync::Arc<Mutex<Vec<u32>>> = Default::default();
+        let keeps = |n: u32| {
+            let released = released.clone();
+            former.keeps(Box::new(move || held(&released).push(n)))
+        };
+        assert_eq!([1, 2, 3].map(keeps), [true, false, false], "the first one asks for the thread that lets them go");
+        former.next().expect("the first")();
+        assert_eq!((keeps(4), &*held(&released)), (false, &vec![1]), "the thread is still at work");
+        std::iter::from_fn(|| former.next()).for_each(|release| release());
+        assert_eq!(*held(&released), [1, 2, 3, 4]);
+        assert!(keeps(5), "the thread has ended: the next one asks for another");
+    }
+
+    #[test]
+    fn what_nvidia_held_for_the_former_mode_stays_until_the_change_is_over() {
+        if !is_the_child() {
+            let name = "what_nvidia_held_for_the_former_mode_stays_until_the_change_is_over";
+            return in_a_process_of_its_own(module_path!(), name, false);
+        }
+        unsafe { std::env::set_var("COROQ_OLD_PARTS_FIRST", "0") };
+        crate::submission::frame::begun_for_test(9);
+        let released = std::sync::Arc::new(AtomicU64::new(0));
+        let let_go = || {
+            let count = released.clone();
+            release(move || {
+                count.fetch_add(1, Relaxed);
+            });
+        };
+        let_go();
+        assert_eq!(released.load(Relaxed), 1, "in play it goes at once");
+        reset::begin(true, true);
+        change::begins();
+        let_go();
+        let_go();
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!(released.load(Relaxed), 1, "the new parts and the first picture come first");
+        let shown = Instant::now();
+        change::presented(Some(400_000), shown);
+        while released.load(Relaxed) < 3 {
+            assert!(shown.elapsed() < Duration::from_secs(60));
+            std::thread::yield_now();
+        }
+        let_go();
+        while released.load(Relaxed) < 4 {
+            assert!(shown.elapsed() < Duration::from_secs(60), "one let go after that has no change to wait for");
+            std::thread::yield_now();
+        }
     }
 
     #[test]

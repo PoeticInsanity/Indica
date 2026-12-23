@@ -43,6 +43,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Upscaling and frame generation:** During a change of mode, NVIDIA's parts are made one right after the other. Each
   waited for the card to be done with the list of the one before, some 15 ms in all, while the picture was stopped
   (`COROQ_DLSS_IN_A_ROW=0`: it waits).
+- **Upscaling and frame generation:** At a change of mode, NVIDIA's parts of the former mode go once the first picture of
+  the new one is out, where the card has room for both. The new frame generation waited for them, some 30 ms, while the
+  picture was stopped (`COROQ_OLD_PARTS_FIRST=1`: they go first).
 
 ## [1.4.2] - 2026-12-23
 
