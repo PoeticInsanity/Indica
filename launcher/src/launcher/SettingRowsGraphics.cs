@@ -24,13 +24,13 @@ internal sealed partial class Shell {
     }
 
     SettingRow NeuralLine(RowsNow n) {
+        neuralHeld = null;
         var row = SwitchLine(n,SwitchKeys.Find("dlss_nr"));
         if (row == null) return null;
         if (Dlss5.Unlocked(SettingsGpu,n.Caps)) row.Note(M("menu.sw.dlss_nr.rtx40"));
-        neuralHeld = NeuralWhyNot(n.Caps);
-        if (neuralHeld == null) {
-            if (NvidiaState(NvidiaFiles.NeuralRendering) == NvidiaFiles.State.OtherVersion) row.Note(T("dlss5OtherVersion",NvidiaFiles.NeuralRendering));
-        } else if (row.Lock == null) row.Without(row.Labels.Select((l,i) => i == row.Rest ? null : neuralHeld).ToArray(),true).Warns(neuralHeld).Fixes(T("repair"),RepairEngine);
+        if (row.Lock == null) neuralHeld = NeuralWhyNot(n.Caps);
+        if (neuralHeld != null) return row.Without(row.Labels.Select((l,i) => i == row.Rest ? null : neuralHeld).ToArray(),true).Warns(neuralHeld).Fixes(T("repair"),RepairEngine,T("chooseFile"),ChooseNeuralFile);
+        if (row.Lock == null && NvidiaState(NvidiaFiles.NeuralRendering) == NvidiaFiles.State.OtherVersion) row.Note(T("dlss5OtherVersion",NvidiaFiles.NeuralRendering));
         return Costs(n,row,"neural_rendering");
     }
     bool NeuralWaits(RowsNow n) {

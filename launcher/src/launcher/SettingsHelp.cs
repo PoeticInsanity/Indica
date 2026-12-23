@@ -76,8 +76,9 @@ internal sealed partial class Shell {
         if (now.Lock != null) HelpSign(body,"lock","Faint",now.Lock,"Ink");
         foreach (string warn in (now.Warn ?? "").Split('\n').Where(w => w.Length > 0)) HelpSign(body,"triangle-exclamation-point","Amber",warn,"Ink");
         if (now.FixLabel != null) {
-            var fix = RowButton(now.FixLabel,now.Fix); fix.HorizontalAlignment = HorizontalAlignment.Left; fix.Margin = new Thickness(0,12,0,0);
-            body.Children.Add(fix);
+            var fix = RowButton(now.FixLabel,now.Fix); fix.HorizontalAlignment = HorizontalAlignment.Left; fix.Margin = new Thickness(0,12,8,0);
+            var fixes = new WrapPanel(); fixes.Children.Add(fix); body.Children.Add(fixes);
+            if (now.OrLabel != null) { var or = RowButton(now.OrLabel,now.Or); or.Margin = new Thickness(0,12,0,0); fixes.Children.Add(or); }
         }
         if (now.Kind != RowKind.Own && now.Own != null) body.Children.Add(now.Own());
         if (MeasuredRows.Contains(row.Id)) HelpRates(body);

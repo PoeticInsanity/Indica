@@ -4,7 +4,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 
 namespace Coroq {
 internal static class Dlss5FileChecks {
@@ -63,7 +67,100 @@ internal static class Dlss5FileChecks {
         Console.WriteLine("dlss5File: the file is looked for where the engine takes it, in the same order");
     }
 
-    internal static void Run(string root) { States(root); Folders(root); }
+    internal sealed class Stand : IDisposable {
+        readonly int at = Array.FindIndex(NvidiaFiles.Table,p => p.Name == NvidiaFiles.NeuralRendering);
+        readonly NvidiaFiles.Pin kept;
+        internal readonly byte[] Shipped = Made('N','D',400000,60), Newer = Made('N','D',410000,61);
+        internal Stand() {
+            kept = NvidiaFiles.Table[at];
+            string sha;
+            using (var stream = new MemoryStream(Shipped)) sha = Files.Hash(stream);
+            NvidiaFiles.Table[at] = new NvidiaFiles.Pin(kept.Name,Shipped.Length,sha,kept.Subject,kept.Thumbprint) { Versions = kept.Versions };
+            NvidiaFiles.SignerProbe = path => { int c = At(path,0); return c == 'N' ? ByNvidia(path) : c == 'A' ? ByAnother(path) : null; };
+            Dlss5File.ModelProbe = path => { int c = At(path,1); return c == 'D' ? Dlss5File.Model : c == 'S' ? "DLSS" : ""; };
+        }
+        static int At(string path,int i) { using (var stream = File.OpenRead(path)) { stream.Position = i; return stream.ReadByte(); } }
+        internal static byte[] Made(char signer,char model,int size,int seed) { var bytes = Bytes(size,seed); bytes[0] = (byte)signer; bytes[1] = (byte)model; return bytes; }
+        public void Dispose() { NvidiaFiles.Table[at] = kept; NvidiaFiles.SignerProbe = null; Dlss5File.ModelProbe = null; NvidiaFiles.Forget(); }
+    }
+
+    static void Choosing(string root) {
+        string file = NvidiaFiles.NeuralRendering, folder = Path.Combine(root,"dlss5-choice","native","streamline"), to = Path.Combine(folder,file);
+        string downloads = Directory.CreateDirectory(Path.Combine(root,"dlss5-choice","downloads")).FullName;
+        var then = new DateTime(2026,1,2,3,4,6,DateTimeKind.Utc);
+        Func<bool> idle = () => false;
+        using (var stand = new Stand()) {
+            Func<string,byte[],string> given = (name,bytes) => { string path = Path.Combine(downloads,name); File.WriteAllBytes(path,bytes); File.SetLastWriteTimeUtc(path,then); return path; };
+            Action<string,byte[],bool,Func<bool>,string> taken = (name,bytes,exact,busy,what) => {
+                string path = given(name,bytes);
+                Dlss5File.Take(path,folder,exact,busy);
+                Need(File.ReadAllBytes(to).SequenceEqual(bytes) && Directory.GetFileSystemEntries(folder).Length == 1,what + ": in place, alone in its folder");
+                Need(File.ReadAllBytes(path).SequenceEqual(bytes) && File.GetLastWriteTimeUtc(path) == then,what + ": the file chosen is as it was");
+            };
+            Action<string,byte[],bool,Func<bool>,string,string> refused = (name,bytes,exact,busy,why,what) => {
+                string path = given(name,bytes);
+                var before = File.Exists(to) ? File.ReadAllBytes(to) : null;
+                Problem problem = null;
+                try { Dlss5File.Take(path,folder,exact,busy); } catch (Problem e) { problem = e; }
+                Need(problem != null && problem.Message == why,what + ": " + why + ", not " + (problem == null ? "taken" : problem.Message));
+                Need(Locale.Codes.All(code => new Locale(code).Error(problem).Length > 0),what + ": a sentence in every language");
+                Need(before == null ? !File.Exists(to) : File.ReadAllBytes(to).SequenceEqual(before),what + ": what was in place is left alone");
+                Need(!Directory.Exists(folder) || !Directory.GetFiles(folder,"*.part").Any(),what + ": nothing left half written");
+                Need(File.ReadAllBytes(path).SequenceEqual(bytes) && File.GetLastWriteTimeUtc(path) == then,what + ": the file chosen is as it was");
+            };
+            byte[] changed = Stand.Made('U','D',400000,62), broken = Stand.Made('U','-',9000,63), foreign = Stand.Made('A','D',400000,64), dlss = Stand.Made('N','S',20000,65), program = Stand.Made('U','S',20000,66);
+            foreach (bool exact in new[]{true,false}) {
+                refused(file,stand.Shipped,exact,() => true,"repairLater","the game runs");
+                refused("nvngx_dlss.dll",dlss,exact,idle,"dlss5FileOther","another file of NVIDIA");
+                refused(file,dlss,exact,idle,"dlss5FileOther","another file of NVIDIA under this name");
+                refused(file,program,exact,idle,"dlss5FileOther","a file of somebody else under this name");
+                refused("notes.dll",broken,exact,idle,"dlss5FileOther","a file that says nothing of itself");
+                refused(file,broken,exact,idle,"nvidiaFileChanged","a download cut short");
+                refused(file,changed,exact,idle,"nvidiaFileChanged","a file changed since NVIDIA signed it");
+                refused(file,foreign,exact,idle,"nvidiaFileUnsigned","a file signed by another publisher");
+            }
+            refused(file,stand.Newer,true,idle,"dlss5NotForRtx40","another version for an RTX 40");
+            Need(!Directory.Exists(folder),"nothing written before a file is taken");
+
+            taken(file,stand.Shipped,true,idle,"the shipped file, its folder missing");
+            Need(NvidiaFiles.Known(folder,file) == NvidiaFiles.State.Verified,"known as good at once");
+            File.WriteAllBytes(to,changed); File.SetAttributes(to,FileAttributes.ReadOnly);
+            taken("nvngx_dlssnr (1).dll",stand.Shipped,false,idle,"under another name, over a changed file that is read-only");
+            taken(file,stand.Newer,false,idle,"another version for an RTX 50");
+            Need(NvidiaFiles.Known(folder,file) == NvidiaFiles.State.OtherVersion,"known as another version at once");
+            refused(file,stand.Newer,true,idle,"dlss5NotForRtx40","another version for an RTX 40, one already there");
+            Dlss5File.Take(to,folder,false,idle);
+            Need(File.ReadAllBytes(to).SequenceEqual(stand.Newer),"the file in place chosen itself");
+
+            int asked = 0;
+            refused(file,stand.Shipped,true,() => ++asked > 1,"repairLater","the game starts during the copy");
+            using (File.Open(to,FileMode.Open,FileAccess.Read,FileShare.Read)) refused(file,stand.Shipped,true,idle,"repairLocked","the file in place held by another program");
+            string busyPath = given("held.dll",stand.Shipped);
+            using (File.Open(busyPath,FileMode.Open,FileAccess.Write,FileShare.Read)) {
+                Problem problem = null;
+                try { Dlss5File.Take(busyPath,folder,true,idle); } catch (Problem e) { problem = e; }
+                Need(problem != null && problem.Message == "repairLocked" && (string)problem.Args[0] == "held.dll","a file still being written");
+            }
+            try {
+                Dlss5File.Free = f => 5L << 20;
+                refused(file,stand.Shipped,true,idle,"repairNoRoom","a full disk, known before");
+                Dlss5File.Free = FormerFolders.Free;
+                Dlss5File.Copy = (input,output) => { output.Write(stand.Shipped,0,1000); throw new IOException("full",unchecked((int)0x80070070)); };
+                refused(file,stand.Shipped,true,idle,"repairNoRoom","a disk that fills up during the copy");
+                Dlss5File.Copy = (input,output) => { string sha = Files.Hash(input,output); output.Position = 5000; output.WriteByte((byte)(stand.Shipped[5000] ^ 1)); return sha; };
+                refused(file,stand.Shipped,true,idle,"repairFailed","a copy that is not the file");
+            } finally { Dlss5File.Free = FormerFolders.Free; Dlss5File.Copy = Files.Hash; }
+            var rule = new FileSystemAccessRule(WindowsIdentity.GetCurrent().User,FileSystemRights.CreateFiles | FileSystemRights.CreateDirectories,AccessControlType.Deny);
+            var rights = Directory.GetAccessControl(folder);
+            rights.AddAccessRule(rule); Directory.SetAccessControl(folder,rights);
+            try { refused(file,stand.Shipped,true,idle,"repairUnwritable","a folder that cannot be written"); }
+            finally { rights = Directory.GetAccessControl(folder); rights.RemoveAccessRule(rule); Directory.SetAccessControl(folder,rights); }
+            taken(file,stand.Shipped,true,idle,"the shipped file, once all is well");
+        }
+        Console.WriteLine("dlss5File: a file chosen by hand: taken whole or refused with its reason, the one in place and the one chosen left alone");
+    }
+
+    internal static void Run(string root) { States(root); Folders(root); Choosing(root); }
 }
 
 internal sealed partial class Shell {
@@ -141,7 +238,7 @@ internal sealed partial class Shell {
                 Func<string> saved = () => shell.demoGraphics.SwitchWord("dlss_nr");
                 string off = shell.M("off"), on = shell.M("on"), auto = shell.M("menu.sw.auto"), folder = Unbroken(Path.Combine(engine,"streamline"));
                 string note = shell.T("dlss5OtherVersion",file), rtx40 = shell.T("dlss5NotForRtx40",file);
-                var fixes = new[]{shell.T("repair")};
+                var fixes = new[]{shell.T("repair"),shell.T("chooseFile")};
 
                 foreach (string word in whole ? new[]{"on","auto","off"} : new[]{"on"}) {
                     bool every = whole && word == "on";
@@ -155,7 +252,7 @@ internal sealed partial class Shell {
                         need(said.Contains(row.Warn) && LogicalAll<Button>(shell.pane.Help).Select(NameOf).Where(fixes.Contains).SequenceEqual(fixes),what + ": said beside the row, with what mends it");
                         need(choices[off].IsEnabled && !choices[on].IsEnabled && !choices[auto].IsEnabled && choices[chosen].IsChecked == true,what + ": Off alone can be chosen, " + word + " still shown");
                         need((string)choices[on].ToolTip == row.Warn && ToolTipService.GetShowOnDisabled(choices[on]),what + ": the reason under the pointer");
-                        need(saved() == word,what + ": the saved choice kept (" + saved() + ")");
+                        need(saved() == word && row.Facts.Count == 0,what + ": the saved choice kept (" + saved() + "), no memory said for what cannot run");
                     };
                     foreach (var state in every ? NeuralBroken : new[]{NvidiaFiles.State.Missing}) {
                         NvidiaFiles.Imposed[file] = state;
@@ -208,6 +305,54 @@ internal sealed partial class Shell {
         } finally { EngineFolderProbe = null; NvidiaFiles.Forget(); }
         Console.WriteLine("dlss5File: the window, nine languages: why with the file and its folder, Off alone free, the saved choice kept and back, another version free on an RTX 50, the switch at 0 as before");
         BackByHand(root,home,need);
+        ChosenByHand(root,home,need);
+    }
+    static void ChosenByHand(string root,string home,Action<bool,string> need) {
+        string file = NvidiaFiles.NeuralRendering, engine = Path.Combine(root,"dlss5-hand","native"), downloads = Directory.CreateDirectory(Path.Combine(root,"dlss5-hand","downloads")).FullName;
+        string to = Path.Combine(engine,"streamline",file), good = Path.Combine(downloads,"good.dll"), newer = Path.Combine(downloads,"newer.dll"), wrong = Path.Combine(downloads,"nvngx_dlss.dll");
+        try {
+            EngineFolderProbe = engine;
+            using (var stand = new Dlss5FileChecks.Stand()) {
+                File.WriteAllBytes(good,stand.Shipped); File.WriteAllBytes(newer,stand.Newer); File.WriteAllBytes(wrong,Dlss5FileChecks.Stand.Made('N','S',20000,67));
+                foreach (string code in new[]{"en","fr"}) foreach (string card in new[]{Dlss5FileChecks.Rtx50,Dlss5FileChecks.Rtx40}) {
+                    if (File.Exists(to)) File.Delete(to);
+                    NvidiaFiles.Forget();
+                    var shell = SettingsWindow(home,code);
+                    var g = GraphicsSettings.Defaults(); g.SetSwitch("dlss_nr","on");
+                    shell.CardIs(card,0x10de,16,null,g);
+                    string where = code + " " + card, choose = shell.T("chooseFile");
+                    var engines = new int[0];
+                    EnginePidsProbe = () => engines;
+                    Action<bool,string> row = (free,what) => {
+                        var now = shell.pane.Rows["dlss_nr"].Now;
+                        bool fits = LogicalAll<RadioButton>(shell.pane.Rows["dlss_nr"].Control).Count(b => b.IsEnabled) == (free ? 3 : 1);
+                        need(fits && now.Asks == !free && shell.demoGraphics.SwitchWord("dlss_nr") == "on" && now.Value == shell.M("on"),where + ", " + what + ": " + (free ? "free" : "held") + ", On kept");
+                    };
+                    Action<string,string> pick = (path,said) => {
+                        shell.RowSaid("dlss_nr"); shell.toastHost.Children.Clear();
+                        NeuralFileProbe = () => path;
+                        LogicalAll<Button>(shell.pane.Help).Single(b => NameOf(b) == choose).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                        PumpUntil(() => !shell.working,20000,"the file chosen by hand");
+                        var words = LogicalTexts(shell.toastHost).ToList();
+                        need(said == null ? !words.Contains(shell.T("failedTitle")) : words.Any(w => w.Contains(said)),where + ", " + (path ?? "nothing") + ": " + String.Join(" | ",words));
+                    };
+                    shell.RowSaid("dlss_nr"); row(false,"no file");
+                    pick(null,null); row(false,"nothing chosen");
+                    pick(wrong,shell.T("dlss5FileOther",Path.GetFileName(wrong))); row(false,"another file");
+                    engines = new[]{4};
+                    pick(good,shell.T("repairLater")); row(false,"the game runs");
+                    engines = new int[0];
+                    shell.playing = true; shell.playGame = shell.current;
+                    try { pick(good,shell.T("whilePlaying")); } finally { shell.playing = false; shell.playGame = null; }
+                    row(false,"a game started here"); need(!File.Exists(to),where + ": nothing copied yet");
+                    if (card == Dlss5FileChecks.Rtx40) { pick(newer,shell.T("dlss5NotForRtx40",file)); row(false,"another version"); pick(good,null); }
+                    else pick(newer,null);
+                    row(true,"a good file, without a restart");
+                    need(File.ReadAllBytes(to).SequenceEqual(card == Dlss5FileChecks.Rtx40 ? stand.Shipped : stand.Newer),where + ": the file is in place");
+                }
+            }
+        } finally { EngineFolderProbe = null; NeuralFileProbe = null; EnginePidsProbe = null; NvidiaFiles.Forget(); }
+        Console.WriteLine("dlss5File: the window: a file chosen by hand frees the row at once, a wrong one or a game that runs is said and changes nothing");
     }
 }
 }

@@ -47,7 +47,7 @@ internal sealed partial class Shell {
         if (which.StartsWith(NeuralShot,StringComparison.Ordinal)) {
             DemoCard(which == "dlss5-rtx40" ? "NVIDIA GeForce RTX 4080" : "NVIDIA GeForce RTX 5080",0x10de,16);
             demoGraphics.SetSwitch("dlss_nr",which == "dlss5-rtx40" ? "off" : "on"); EngineFolderProbe = @"D:\Coroq\native";
-            if (which != NeuralShot) NvidiaFiles.Imposed[NvidiaFiles.NeuralRendering] = which == "dlss5-missing" ? NvidiaFiles.State.Missing : NvidiaFiles.State.OtherVersion;
+            NvidiaFiles.Imposed[NvidiaFiles.NeuralRendering] = which == NeuralShot ? NvidiaFiles.State.Verified : which == "dlss5-missing" ? NvidiaFiles.State.Missing : NvidiaFiles.State.OtherVersion;
         }
         if (which == "warned") { hardware.gpus[0].budget = 11293L << 20; demoGraphics.VramLimit = 14336; }
         if (which == "waiting") { GameState("game-running",current); launchedNext = NextLaunch.Of(CurrentGraphics(),OverlayText()); }

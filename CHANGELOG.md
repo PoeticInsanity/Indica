@@ -49,6 +49,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   had that figure: on the others, the engine counted on memory that a browser may hold.
 - **Diagnostics:** On an AMD or Intel card with its own memory, the log says once a minute how much of it the other
   programs hold, as Windows counts them. Nothing is decided by it (`COROQ_CARD_ROOM_BY_COUNTERS=0`: not read).
+- **Launcher:** When DLSS 5's file, `nvngx_dlssnr.dll`, is missing, changed or not signed by NVIDIA, its row now also
+  offers "Choose the file…", for a PC where Repair cannot download it. The file you choose is checked first: on an
+  RTX 50, any version of the model signed by NVIDIA is taken; on an RTX 40, only the one that comes with Coroq. A
+  refusal says why. Your file is copied, never moved or changed, and DLSS 5 can be turned on without restarting the
+  launcher. The row no longer shows a memory cost while DLSS 5 cannot run.
 - **Diagnostics:** `COROQ_MEMORY_CENSUS=1` also tells what each library holds of the system's heaps, such as the
   graphics driver, Direct3D or the game, and how much of the game's largest blocks and of the sound memory holds
   anything at all. It shows where memory is asked for and never used. It also tells how much of the game's geometry is

@@ -1066,7 +1066,7 @@ internal sealed partial class Shell : Window {
         if (!session) SetBusy(true,message);
         string failure = null;
         try { await action(); }
-        catch (Exception ex) { failure = locale.Error(ex); if (session && Diagnostics.Enabled) Diagnostics.LauncherLog(home,SessionFailure(ex)); }
+        catch (Exception ex) { failure = ex is Problem ? RepairWhy((Problem)ex) : locale.Error(ex); if (session && Diagnostics.Enabled) Diagnostics.LauncherLog(home,SessionFailure(ex)); }
         finally {
             if (side) beside = false; else working = false;
             if (after != null) try { after(); } catch (Exception ex) { if (failure == null) failure = locale.Error(ex); }

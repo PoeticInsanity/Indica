@@ -12,14 +12,14 @@ internal enum RowKind { Switch, Step, Segment, Drop, Slide, Act, Say, Own }
 internal sealed class SettingRow {
     internal const string Live = "live", Pause = "pause", Next = "next";
     internal readonly string Id;
-    internal string Label, Name, Help, When, Flag, Lock, Warn, FixLabel, Mark, Other, FactsName, HiddenBy;
+    internal string Label, Name, Help, When, Flag, Lock, Warn, FixLabel, OrLabel, Mark, Other, FactsName, HiddenBy;
     internal RowKind Kind;
     internal string[] Labels = new string[0], Off, Beside;
     internal int At = -1, Rest = -1, Below, Above;
     internal int[] Lit;
     internal bool Levels, Held, Waits, Set, Idle;
     internal Action<int> Pick;
-    internal Action Act, Clear, Fix;
+    internal Action Act, Clear, Fix, Or;
     internal Func<FrameworkElement> Own;
     internal readonly List<string> Notes = new List<string>();
     internal readonly List<string[]> Facts = new List<string[]>();
@@ -61,7 +61,7 @@ internal sealed class SettingRow {
     }
     internal SettingRow Note(string text) { if (!String.IsNullOrWhiteSpace(text) && !Notes.Contains(text)) Notes.Add(text); return this; }
     internal SettingRow Fact(string name,string value,bool now = false) { Facts.Add(new[]{name,value,now ? "now" : null}); return this; }
-    internal SettingRow Fixes(string label,Action fix) { FixLabel = label; Fix = fix; return this; }
+    internal SettingRow Fixes(string label,Action fix,string orLabel = null,Action or = null) { FixLabel = label; Fix = fix; OrLabel = orLabel; Or = or; return this; }
     internal SettingRow Without(string[] off,bool idle = false) { Off = off != null && off.Any(o => !String.IsNullOrEmpty(o)) ? off : null; Idle = idle; return this; }
     internal SettingRow Sized(string[] beside) { Beside = beside; return this; }
     internal SettingRow Else(string other) { Other = other; return this; }

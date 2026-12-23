@@ -12,7 +12,7 @@ internal sealed partial class Shell {
     string neuralHeld;
     static string NeuralFolder { get { return Dlss5.Folder(EngineFolderProbe ?? Engine.Folder,Environment.GetEnvironmentVariable); } }
     NvidiaFiles.State NvidiaState(string name) {
-        if (demo && !NvidiaFiles.Imposed.ContainsKey(name)) return NvidiaFiles.Enabled ? NvidiaFiles.State.Verified : NvidiaFiles.State.Unknown;
+        if (demo && EngineFolderProbe == null && !NvidiaFiles.Imposed.ContainsKey(name)) return NvidiaFiles.Enabled ? NvidiaFiles.State.Verified : NvidiaFiles.State.Unknown;
         return NvidiaFiles.Known(name == NvidiaFiles.NeuralRendering ? NeuralFolder : NvidiaFiles.Folder(Engine.Folder),name);
     }
     string NvidiaFileWhyNot(string name) {
