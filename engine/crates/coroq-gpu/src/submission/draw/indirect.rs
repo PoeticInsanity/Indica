@@ -249,7 +249,7 @@ impl State {
                     (kind, stride, max),
                     (&args.buffer, offset),
                     count,
-                    parts.is_some(),
+                    parts.is_some() || p.emulated.is_some(),
                     ordered.is_some(),
                     one_d,
                     watched,

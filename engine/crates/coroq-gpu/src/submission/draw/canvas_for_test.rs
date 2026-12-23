@@ -224,10 +224,14 @@ const SIMULATED: &str = "COROQ_CARD_AS";
 const EVEN_SHORT_OF_MEMORY: (&str, &str) = ("COROQ_COMPILE_COMMIT_GUARD", "0");
 
 pub(super) fn both_ways_in_a_process(module: &str, name: &str) {
+    both_ways_in_a_process_with(module, name, &[]);
+}
+
+pub(super) fn both_ways_in_a_process_with(module: &str, name: &str, more: &[(&str, &str)]) {
     if std::env::var_os(SIMULATED).is_some() {
         return println!("{SIMULATED} is set, both ways are drawn on the whole card only");
     }
-    in_a_process_with(module, name, on_warp(), &[EVEN_SHORT_OF_MEMORY]);
+    in_a_process_with(module, name, on_warp(), &[&[EVEN_SHORT_OF_MEMORY], more].concat());
 }
 
 pub(super) fn the_same_pictures_on(cards: &[&str], module: &str, name: &str) {

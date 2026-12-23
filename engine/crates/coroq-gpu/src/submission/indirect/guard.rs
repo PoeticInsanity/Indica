@@ -146,13 +146,19 @@ pub(crate) fn skipped(kind: u32, one_d: bool, watched: Option<u32>) -> bool {
     watched.is_none() && OFF.load(Relaxed) && !(kind == MESH && (one_d || mesh_decided()))
 }
 
+pub(crate) fn order_mesh(list: &HostList) {
+    #[cfg(feature = "diagnostics")]
+    list.note_op(|| format!("wait (ours, indirect mesh records): global {}", BEFORE.text()));
+    list.list7.global_barrier(BEFORE);
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn guard(
     list: &HostList,
     (kind, stride, max): (u32, u32, u32),
     records: (&ID3D12Resource, u64),
     count: Option<(&ID3D12Resource, u64)>,
-    in_parts: bool,
+    by_the_next_pass: bool,
     ordered: bool,
     one_d: bool,
     watched: Option<u32>,
@@ -160,11 +166,9 @@ pub(crate) fn guard(
     #[cfg(test)]
     CALLS[0].fetch_add(1, Relaxed);
     let place = watched.unwrap_or(0) << super::WATCHED_BIT;
-    if kind == MESH && !in_parts && (one_d || watched.is_some() || mesh_decided()) {
+    if kind == MESH && !by_the_next_pass && (one_d || watched.is_some() || mesh_decided()) {
         if !ordered && (one_d || mesh_decided()) {
-            #[cfg(feature = "diagnostics")]
-            list.note_op(|| format!("wait (ours, indirect mesh records): global {}", BEFORE.text()));
-            list.list7.global_barrier(BEFORE);
+            order_mesh(list);
         }
         let how = mesh_flags(watched.is_some() || mesh_decided(), one_d) | place;
         return mesh(list, (kind, stride, max), records, count, how);
@@ -180,7 +184,7 @@ pub(crate) fn guard(
         #[cfg(test)]
         CALLS[1].fetch_add(1, Relaxed);
     }
-    if in_parts || (kind != DISPATCH && watched.is_none()) {
+    if by_the_next_pass || (kind != DISPATCH && watched.is_none()) {
         return None;
     }
     let spec = (kind, stride, max);

@@ -17,6 +17,7 @@ use crate::submission::barriers::{
 };
 use crate::submission::indirect::emulated::tests::{REFUSED, copied_by_a_dispatch, told, turned};
 use crate::submission::indirect::emulated::{AT_ONCE, MOST_GROUPS, MOST_IN_A_LIST, TRIED_AGAIN};
+use crate::submission::indirect::guard;
 use crate::submission::indirect::unwritten::Hold;
 
 const FEW: Meshes = Meshes { threads: 4, vertices: 4, primitives: 2, ..PLAIN };
@@ -287,11 +288,16 @@ fn uploaded(x: &[u32]) -> ID3D12Resource {
 }
 
 #[test]
-fn a_series_stays_whole_and_bounded_while_a_compute_program_is_missing() {
+fn a_series_stays_whole_and_bounded_while_a_compute_program_is_missing_or_under_the_guard() {
     if !is_the_child() {
-        return both_ways_in_a_process(module_path!(), "a_series_stays_whole_and_bounded_while_a_compute_program_is_missing");
+        for guarded in ["0", "1"] {
+            let name = "a_series_stays_whole_and_bounded_while_a_compute_program_is_missing_or_under_the_guard";
+            both_ways_in_a_process_with(module_path!(), name, &[("COROQ_INDIRECT_MESH_GUARD", guarded)]);
+        }
+        return;
     }
     install_the_card();
+    let guarded = guard::mesh_decided();
     let mut canvas = Canvas::of(Pixels::Bits);
     let programs = programs(Meshes { counted: true, ..PLAIN }, Pixels::Bits);
     let many = 2 * AT_ONCE as usize;
@@ -308,13 +314,15 @@ fn a_series_stays_whole_and_bounded_while_a_compute_program_is_missing() {
 
         let list = crate::host::made().expect("a device").new_list().expect("a list");
         let watched = if missing { list.watched_place("a program", "a phase").expect("a place") } else { 0 };
+        let twice = guard::guard(&list, (10, 12, 20), (&full, 0), None, true, false, false, None);
+        assert!(twice.is_none(), "{what}: the pass that turns the records into draws is the one that bounds them");
         let (draws, at, _) = draws_of(&list, (6, watched), (10, 12, 20), (&full, 0)).expect("draws");
         list.list7.global_barrier(GlobalBarrier { sync: [SYNC_ALL; 2], access: [ACCESS_COMMON; 2] });
         list.list.copy_buffer(&read, 0, &draws, at, 320);
         canvas.sent_and_done(&list);
         let drawn = words_of(&read, 0, 80).chunks(4).filter(|draw| **draw == [6, MOST_GROUPS, 0, 0]).count() as u32;
-        println!("{what}: {drawn} of 20 records of {MOST_GROUPS} groups are drawn by a list");
-        assert_eq!(drawn, if missing { MOST_IN_A_LIST / MOST_GROUPS } else { 20 });
+        println!("{what}, guarded {guarded}: {drawn} of 20 records of {MOST_GROUPS} groups are drawn by a list");
+        assert_eq!(drawn, if missing || guarded { MOST_IN_A_LIST / MOST_GROUPS } else { 20 });
     });
 }
 

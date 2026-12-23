@@ -6,7 +6,7 @@ use std::sync::{Mutex, MutexGuard, Once, OnceLock};
 
 use windows::Win32::Graphics::Direct3D12::ID3D12Resource;
 
-use super::{ClampPipeline, check_record_layout, compile_clamp, encode_clamp_dispatches};
+use super::{ClampPipeline, check_record_layout, compile_clamp, encode_clamp_dispatches, guard};
 use crate::host::{HostList, host};
 use crate::memory::host_pools::Pool;
 use crate::submission::barriers::{Wait, stages, wait};
@@ -19,6 +19,7 @@ pub(crate) const MOST_IN_A_LIST: u32 = 1 << 20;
 pub(crate) const AT_ONCE: u32 = 256;
 pub(crate) const TRIED_AGAIN: u64 = 60;
 const REACH: u64 = 256 << 20;
+const GUARDED: u32 = 4;
 
 pub(crate) static TURNED: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
 
@@ -172,6 +173,9 @@ fn opened(list: &HostList, source: u64, most: u32, watched: bool) -> Option<Batc
     let (draws, at) = list.indirect_slot(u64::from(most) * u64::from(DRAW_STRIDE))?;
     unsafe { table.cast::<u32>().write(0) };
     let target = unsafe { draws.GetGPUVirtualAddress() } + at;
+    if guard::mesh_decided() {
+        guard::order_mesh(list);
+    }
     encode_clamp_dispatches(made, list, told, &[(source, asked, target, [0; 6], most)]);
     wait(list, Wait::ClampAfter);
     Some(Batch { source, watched, asked: table as usize, draws, at, most, used: 0 })
@@ -184,6 +188,7 @@ pub(crate) fn draws_of(
     (from, at): (&ID3D12Resource, u64),
 ) -> Option<(ID3D12Resource, u64, bool)> {
     check_record_layout((kind, stride, records), at, None)?;
+    let watched = if watched == 0 && guard::mesh_decided() { GUARDED } else { watched };
     let near = at % REACH;
     let source = unsafe { from.GetGPUVirtualAddress() } + (at - near);
     let batches = &list.list.notes().batches;
