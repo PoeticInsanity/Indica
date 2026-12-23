@@ -13,6 +13,7 @@ mod capabilities;
 pub(crate) mod card_as;
 mod card_constants;
 mod card_copies;
+mod card_held;
 mod clock;
 pub(crate) mod compute_queue;
 mod copy_plan;
@@ -508,6 +509,7 @@ pub(crate) fn host() -> Option<&'static Host> {
         .as_ref();
     if host.is_some() {
         removal_watch::start();
+        card_held::start();
         background_threads::start();
         static PREWARMED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
         if !PREWARMED.load(Ordering::Relaxed) && !PREWARMED.swap(true, Ordering::Relaxed) {

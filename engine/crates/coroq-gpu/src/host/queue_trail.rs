@@ -47,10 +47,10 @@ pub(crate) enum Queue {
     Other = 5,
 }
 
-const QUEUES: usize = 6;
+pub(super) const QUEUES: usize = 6;
 
 impl Queue {
-    const ALL: [Queue; QUEUES] = [
+    pub(super) const ALL: [Queue; QUEUES] = [
         Queue::Graphics,
         Queue::Compute,
         Queue::Copy,
@@ -59,7 +59,30 @@ impl Queue {
         Queue::Other,
     ];
 
-    fn name(self) -> &'static str {
+    pub(super) fn own_fence(self) -> Option<Fence> {
+        match self {
+            Queue::Graphics => Some(Fence::Graphics),
+            Queue::Compute => Some(Fence::Compute),
+            Queue::Copy => Some(Fence::Copy),
+            Queue::Scatter => Some(Fence::Scatter),
+            Queue::Present => Some(Fence::Present),
+            Queue::Other => None,
+        }
+    }
+
+    pub(super) fn done(self, host: &Host) -> Option<u64> {
+        let at = |fence: &ID3D12Fence| unsafe { fence.GetCompletedValue() };
+        match self {
+            Queue::Graphics => Some(at(&host.fences[GRAPHICS])),
+            Queue::Compute => Some(at(&host.fences[COMPUTE])),
+            Queue::Copy => Some(at(&host.copy_fence)),
+            Queue::Scatter => super::copy_queue::scatter_progress().map(|(done, _)| done),
+            Queue::Present => super::swap_chain_queue().map(super::PresentQueue::completed),
+            Queue::Other => None,
+        }
+    }
+
+    pub(super) fn name(self) -> &'static str {
         match self {
             Queue::Graphics => "the graphics queue",
             Queue::Compute => "the host compute queue",
@@ -95,7 +118,7 @@ impl Fence {
         Fence::Other,
     ];
 
-    fn name(self) -> &'static str {
+    pub(super) fn name(self) -> &'static str {
         match self {
             Fence::Graphics => "the graphics queue's fence",
             Fence::Compute => "the host compute queue's fence",
@@ -238,6 +261,9 @@ pub(super) fn signal(queue: &ID3D12CommandQueue, fence: &ID3D12Fence, value: u64
         return;
     }
     let Some(host) = super::made() else { return };
+    if super::card_held::on() {
+        super::card_held::signalled(queue_of(host, queue), fence_of(host, fence), value);
+    }
     let note = note(host, fence, value);
     trail().signals[queue_of(host, queue) as usize] = Some(note);
 }
@@ -247,6 +273,9 @@ pub(super) fn wait(queue: &ID3D12CommandQueue, fence: &ID3D12Fence, value: u64) 
         return;
     }
     let Some(host) = super::made() else { return };
+    if super::card_held::on() {
+        super::card_held::told_to_wait(queue_of(host, queue), fence_of(host, fence), fence, value);
+    }
     let note = note(host, fence, value);
     trail().waits[queue_of(host, queue) as usize] = Some(note);
 }
