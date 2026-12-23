@@ -481,6 +481,7 @@ impl Host {
         if !super::gpu_upload::card_mapped() || !super::gpu_upload::card_room(size) {
             return None;
         }
+        let started = std::time::Instant::now();
         let heap = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_GPU_UPLOAD, ..Default::default() };
         let desc = D3D12_RESOURCE_DESC {
             Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
@@ -506,6 +507,9 @@ impl Host {
                     b.Map(0, None, Some(&mut data))
                 })
         };
+        if pool == Pool::Copies && made.is_ok() {
+            crate::host::create_times::note(crate::host::create_times::Kind::CopiesBuffer, started);
+        }
         match made {
             Ok(()) => {
                 crate::diag::objects_made::at("card-mapped buffer", size);

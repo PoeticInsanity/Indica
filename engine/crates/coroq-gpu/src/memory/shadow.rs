@@ -3485,7 +3485,7 @@ fn first_sends(
     len: u64,
     made: &mut Option<crate::memory::staging::Made>,
 ) -> Result<(std::sync::MutexGuard<'static, Sends>, crate::memory::staging::Piece), crate::memory::staging::Want> {
-    let mut sends = OWNED_SENDS.lock().unwrap_or_else(|e| e.into_inner());
+    let mut sends = crate::diag::lock_waits::lock(crate::diag::lock_waits::Lock::OwnedUploads, &OWNED_SENDS);
     let piece = sends.staging.cut_from(len, made)?;
     OWNED_WAITING.store(true, Ordering::Release);
     Ok((sends, piece))
