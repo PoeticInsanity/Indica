@@ -645,6 +645,29 @@ fn the_generator_and_its_automatic_mode_stay_in_sight_with_generation_off() {
 }
 
 #[test]
+fn a_level_of_several_settings_is_mixed_only_when_they_are_known_to_differ() {
+    let mut s = menu();
+    for (at, together) in table().together.iter().enumerate() {
+        let said = |s: &State| model::choices(s, Item::Together(at as u8)).unwrap().value().to_owned();
+        let (first, last) = (&together.levels[0], together.levels.last().unwrap());
+        for &(i, _) in &first.values {
+            s.opts[i].title = None;
+        }
+        assert_eq!(said(&s), model::tr("menu.hint.default"), "{}: the game has said nothing yet", together.name);
+        let (one, k) = last.values[0];
+        s.opts[one].wanted = Some(k);
+        assert_eq!(said(&s), model::tr("menu.mixed"), "{}: one of them chosen", together.name);
+        s.opts[one].wanted = None;
+        for &(i, k) in &first.values {
+            s.opts[i].title = Some(s.opts[i].def.choices[k].value);
+        }
+        assert_eq!(said(&s), model::tr(&format!("choice.{}", first.word)), "{}: the lowest level of the game", together.name);
+        s.opts[one].title = Some(s.opts[one].def.choices[k].value);
+        assert_eq!(said(&s), model::tr("menu.mixed"), "{}: the game's own differ", together.name);
+    }
+}
+
+#[test]
 fn the_choices_that_wait_are_judged_together() {
     let _card = Shown::on(Tier::Rtx50);
     let mut s = menu();

@@ -36,7 +36,7 @@ fn switch(at: u8, neural_next: bool) -> Timing {
     if live { Timing::Live } else { Timing::Launch }
 }
 
-fn members(at: u8) -> impl Iterator<Item = usize> {
+pub(super) fn members(at: u8) -> impl Iterator<Item = usize> {
     super::placement::table().together[usize::from(at)].levels.iter().take(1).flat_map(|level| level.values.iter().map(|&(i, _)| i))
 }
 

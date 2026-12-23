@@ -425,6 +425,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   preset just picked.
 - **In-game menu:** Put back to its default on an Intel card, Ray tracing goes to Off, as in the launcher and at a first
   start. F10 turned it on for the next launch.
+- **In-game menu:** Shadow quality and Ray tracing quality say Default, as in the launcher, until the game has told its
+  own values. They said Mixed.
 - **Launcher:** Put back, Sharpening forgets its filter too, as in F10. The preset went on counting it as changed.
 - **Launcher:** Before a first game, AMD Anti-Lag 2 and Intel XeLL say that they apply at the next launch, as in F10. They
   said at once, though a game started without them cannot take them.

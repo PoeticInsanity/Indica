@@ -364,7 +364,11 @@ fn together(s: &State, at: usize) -> Choices {
     let now = levels
         .iter()
         .position(|level| !level.values.is_empty() && level.values.iter().all(|&(i, k)| in_force(s, i) == Some(k)));
-    Choices::new(levels.iter().map(|level| word_of(level.word)).collect(), now, Look::Levels).or(|| tr("menu.mixed"))
+    let members = || super::timing::members(at as u8);
+    let untouched = members().all(|i| wanted(s, i).is_none() && s.opts[i].env.is_none());
+    let left_to_the_game = untouched && members().any(|i| s.opts[i].title.is_none());
+    Choices::new(levels.iter().map(|level| word_of(level.word)).collect(), now, Look::Levels)
+        .or(|| tr(if left_to_the_game { "menu.hint.default" } else { "menu.mixed" }))
 }
 
 fn switch_name(key: &str, word: &str) -> String {
