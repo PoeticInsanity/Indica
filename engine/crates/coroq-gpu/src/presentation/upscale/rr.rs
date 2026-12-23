@@ -916,6 +916,25 @@ pub(crate) fn matrices(camera: &Camera, planes: [f32; 2], fov: f32, inverted: bo
 const STALE_MOST: u32 = 8;
 const PAUSE_FRAMES: u64 = 240;
 const HAND_OVERS_MOST: u32 = 20;
+const ONE_BACK_AFTER: u32 = 3600;
+const LONG_PAUSE_FRAMES: u64 = 18_000;
+
+fn hand_overs_come_back() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_RR_HAND_OVERS_BACK").ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            on,
+            "DLSS Ray Reconstruction: after {HAND_OVERS_MOST} hand-overs to Super Resolution it {} (COROQ_RR_HAND_OVERS_BACK)",
+            if on {
+                "rests for a few minutes, and each minute or two without one takes one off the count"
+            } else {
+                "stays off for the run"
+            }
+        );
+        on
+    })
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Step {
@@ -930,16 +949,22 @@ pub(crate) struct Follow {
     cause: Option<Reason>,
     until: u64,
     hand_overs: u32,
+    fresh: u32,
 }
 
 impl Follow {
-    pub(crate) fn step(&mut self, found: bool, cause: Reason, running: bool, kept: bool, now: u64) -> Step {
+    pub(crate) fn step(&mut self, found: bool, cause: Reason, running: bool, kept: bool, now: u64, come_back: bool) -> Step {
         if self.waits(now) {
             return Step::Super;
         }
         if found {
             self.missing = 0;
             self.cause = None;
+            self.fresh = self.fresh.saturating_add(1);
+            if come_back && self.fresh >= ONE_BACK_AFTER {
+                self.fresh = 0;
+                self.hand_overs = self.hand_overs.saturating_sub(1);
+            }
             return Step::Fresh;
         }
         self.missing = self.missing.saturating_add(1);
@@ -947,9 +972,14 @@ impl Follow {
         if running && kept && self.missing <= STALE_MOST {
             return Step::Stale;
         }
+        self.fresh = 0;
         if running {
             self.hand_overs += 1;
             self.until = now + PAUSE_FRAMES;
+            if come_back && self.hand_overs > HAND_OVERS_MOST {
+                self.hand_overs = HAND_OVERS_MOST;
+                self.until = now + LONG_PAUSE_FRAMES;
+            }
         }
         Step::Super
     }
@@ -972,6 +1002,7 @@ static FOLLOW: Mutex<Follow> = Mutex::new(Follow {
     cause: None,
     until: 0,
     hand_overs: 0,
+    fresh: 0,
 });
 
 pub(crate) struct Ready {
@@ -1128,7 +1159,14 @@ fn ready_now(
     let cause = if early.is_none() && camera.is_none() { Reason::NoCamera } else { Reason::GuidesMissing };
     let kept = guides::kept(d.render);
     let continuing = camera::continuing(d.running);
-    let step = FOLLOW.lock().unwrap_or_else(|e| e.into_inner()).step(found.is_some() || early.is_some(), cause, continuing, kept, now);
+    let step = FOLLOW.lock().unwrap_or_else(|e| e.into_inner()).step(
+        found.is_some() || early.is_some(),
+        cause,
+        continuing,
+        kept,
+        now,
+        hand_overs_come_back(),
+    );
     let mut calm_water = false;
     let made = match (step, early, found) {
         (Step::Fresh, Some(early), _) => {
@@ -1546,6 +1584,43 @@ pub fn locked() -> Option<Reason> {
     match decide(&c) {
         Ok(()) | Err(Reason::NoCamera | Reason::GuidesMissing) => None,
         Err(reason) => Some(reason),
+    }
+}
+
+#[cfg(test)]
+mod hand_over_tests {
+    use super::*;
+
+    const MINUTE: u64 = 3600;
+
+    fn frames_reconstructed(minutes: u64, between: u64, gap: u64, come_back: bool) -> (u64, u32) {
+        let (mut follow, mut fresh, mut handed, mut running) = (Follow::default(), 0, 0, false);
+        for now in 0..minutes * MINUTE {
+            let found = now % between < between - gap;
+            let before = follow.until;
+            let step = follow.step(found, Reason::GuidesMissing, running, true, now, come_back);
+            running = step != Step::Super;
+            fresh += u64::from(step == Step::Fresh);
+            handed += u32::from(follow.until != before);
+        }
+        (fresh * 100 / (minutes * MINUTE), handed)
+    }
+
+    #[test]
+    fn a_long_session_with_a_menu_now_and_then_keeps_ray_reconstruction() {
+        let (kept, handed) = frames_reconstructed(180, 4 * MINUTE, 600, true);
+        assert_eq!(handed, 45, "one a menu");
+        assert!(kept >= 90, "{kept} %");
+        let (kept, handed) = frames_reconstructed(180, 4 * MINUTE, 600, false);
+        assert_eq!(handed, HAND_OVERS_MOST + 1);
+        assert!(kept < 50, "off for the run after {handed}: {kept} %");
+    }
+
+    #[test]
+    fn guides_that_come_and_go_without_end_do_not_switch_it_all_the_time() {
+        let (_, handed) = frames_reconstructed(180, 300, 60, true);
+        let most = HAND_OVERS_MOST + (180 * MINUTE / LONG_PAUSE_FRAMES) as u32 + 1;
+        assert!((HAND_OVERS_MOST..=most).contains(&handed), "{handed}, {most} at most");
     }
 }
 

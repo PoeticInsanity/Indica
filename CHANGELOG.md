@@ -784,6 +784,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   distance of what its reflections show. In the game it had no effect: it waited for the size of these reflections,
   which the card itself writes where Coroq cannot read it back. That size is now the one of the picture that holds
   their rays. It stays off by default until it has been looked at in the game.
+- **Upscaling and frame generation:** In a long session, DLSS Ray Reconstruction no longer goes off for good. When
+  what it reads of the image is missing for some images, DLSS Super Resolution takes over for a few seconds. After 20
+  times since the start, Ray Reconstruction stayed off until the game was started again. Now 3,600 images without one
+  take one off the count, and past 20 it rests for 18,000 images, then tries again (`COROQ_RR_HAND_OVERS_BACK=0`: as
+  before).
 - **AMD:** On Radeon RX 7000 cards, objects that fade from one level of detail to the next no longer discard their
   pixels. A pixel to leave out gets the farthest depth and covers nothing, so it leaves no more in the picture than
   before. A draw of these 13 shaders sent through an indirect command could stop the card (`COROQ_AMD_FADE_MASK=0`:
