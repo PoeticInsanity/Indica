@@ -53,13 +53,15 @@ enum Way {
     HolesFirst,
     DepthThenTheTitle,
     DepthThenEqual,
+    ItsDepthThenEqual,
 }
 
-const WAYS: [(Way, &str); 4] = [
+const WAYS: [(Way, &str); 5] = [
     (Way::AsTheTitle, "one pass, the hole known at the end, as the title draws"),
     (Way::HolesFirst, "one pass, the hole known first"),
     (Way::DepthThenTheTitle, "a pass of depth alone, then the title's pass as it is"),
     (Way::DepthThenEqual, "a pass of depth alone, then the title's pass where the depth is equal"),
+    (Way::ItsDepthThenEqual, "the title's pass without its colours, then the title's pass where the depth is equal"),
 ];
 
 struct Leaves<'a> {
@@ -68,6 +70,7 @@ struct Leaves<'a> {
     soon: ID3D12PipelineState,
     only: ID3D12PipelineState,
     plain: ID3D12PipelineState,
+    bare: ID3D12PipelineState,
     equal: ID3D12PipelineState,
     colours: [ID3D12Resource; 3],
     depth: ID3D12Resource,
@@ -148,6 +151,7 @@ impl<'a> Leaves<'a> {
             soon: made(&soon, 3, false, !REFUSED as u8),
             only: made(&only, 0, false, !REFUSED as u8),
             plain: made(&only, 0, false, 0),
+            bare: made(&last, 0, false, !REFUSED as u8),
             equal: made(&last, 3, true, 0),
             last: made(&last, 3, false, !REFUSED as u8),
             colours,
@@ -213,8 +217,9 @@ impl<'a> Leaves<'a> {
                 between(1);
                 self.sheets(l, asked, &self.last, true);
             }
-            Way::DepthThenEqual => {
-                self.sheets(l, asked, &self.only, false);
+            Way::DepthThenEqual | Way::ItsDepthThenEqual => {
+                let first = if matches!(asked.way, Way::DepthThenEqual) { &self.only } else { &self.bare };
+                self.sheets(l, asked, first, false);
                 between(1);
                 self.sheets(l, asked, &self.equal, true);
             }
@@ -331,7 +336,7 @@ fn leaves_drawn_in_one_pass_or_two_make_the_same_picture_on_the_software_card() 
     println!("{seen}");
     let errors = errors(&messages);
     assert!(errors.is_empty(), "{} errors: {:#?}", errors.len(), &errors[..errors.len().min(8)]);
-    assert_eq!(seen.lines().count(), 30, "{seen}");
+    assert_eq!(seen.lines().count(), 36, "{seen}");
 }
 
 #[test]
