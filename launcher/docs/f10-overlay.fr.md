@@ -19,6 +19,8 @@ Ce qui s'affiche par-dessus le jeu pendant que vous jouez : le panneau de perfor
 | **Alertes de performance** | Auto : un court message quand la mémoire vidéo ou celle du PC manque, avec ce qu'il faut changer. Toujours : ce qui limite les images reste aussi en bas à droite. F11 les masque. | Désactivé, Auto, Toujours | Auto | tout de suite |
 | **Témoin de préparation des shaders** | En bas à droite, seulement pendant la préparation des shaders en jeu. | Désactivé, Activé | Activé | tout de suite |
 
+Tant que le menu est ouvert, le panneau garde sa place s'il tient à côté ; sinon il revient quand vous fermez le menu, et cette page le montre en petit. Maintenez C, ou LT à la manette, pour le voir à sa place et à sa taille pendant que vous les changez ; panneau en bas, la ligne que vous changez passe en haut.
+
 ## Ce que dit le panneau
 
 | Sur le panneau | Sens |

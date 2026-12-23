@@ -72,7 +72,7 @@ A dot marks the pages, the folds and the rows where a change waits. With the bar
 
 ## See the game
 
-On [Graphics](f10-graphics.md) and [Display](f10-display.md), hold C, or LT on the controller: the menu fades, the game shows, and the selected row stays at the bottom with its value. ← → still change it. Let go to bring the menu back.
+On [Graphics](f10-graphics.md), [Display](f10-display.md) and [Overlay](f10-overlay.md), hold C, or LT on the controller: the menu fades, the game shows, and the selected row stays at the bottom with its value. ← → still change it. Let go to bring the menu back.
 
 ## Restart or quit
 

@@ -93,6 +93,11 @@ pub fn set_simple_top_center(enabled: bool) {
 
 static LARGE_RENDERED: AtomicBool = AtomicBool::new(false);
 
+pub fn panel_stands_low() -> bool {
+    let band = SIMPLE_TOP_CENTER.load(Ordering::Relaxed) && !perf::advanced();
+    !band && panel::ui::Place::of(CORNER.load(Ordering::Relaxed)).low()
+}
+
 pub fn set_large_figure(rendered: bool) {
     LARGE_RENDERED.store(rendered, Ordering::Relaxed);
 }

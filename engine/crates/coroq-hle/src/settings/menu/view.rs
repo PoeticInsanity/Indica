@@ -379,7 +379,7 @@ pub(super) fn see_offered(s: &State) -> bool {
     s.menu.zone == Zone::Page
         && s.menu.search.is_none()
         && s.menu.list.is_none()
-        && matches!(placement::table().pages.get(s.menu.page), Some(&("menu.tab.graphics" | "menu.tab.display")))
+        && matches!(placement::table().pages.get(s.menu.page), Some(&("menu.tab.graphics" | "menu.tab.display" | "menu.tab.overlay")))
         && s.menu.focus.is_some_and(|item| !matches!(item, Item::Fold(_) | Item::Picker) && model::choices(s, item).is_some())
 }
 
@@ -422,6 +422,7 @@ pub(super) fn sheet(s: &State) -> Sheet {
     let quitting = m.question == Some(Question::Quit);
     let searching = m.search.as_ref();
     let over = m.over.filter(|_| m.list.is_none());
+    let sets_panel = searching.is_none() && table.pages[m.page] == "menu.tab.overlay";
     Sheet {
         opening: m.opening,
         view: m.view,
@@ -462,7 +463,8 @@ pub(super) fn sheet(s: &State) -> Sheet {
         bar,
         list: list(s, &laid),
         see_game: m.see && focus.is_some(),
-        sets_panel: searching.is_none() && table.pages[m.page] == "menu.tab.overlay",
+        sets_panel,
+        strip_high: sets_panel && coroq_gpu::overlay::panel_stands_low(),
     }
 }
 

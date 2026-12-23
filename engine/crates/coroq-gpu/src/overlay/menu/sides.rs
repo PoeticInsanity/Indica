@@ -397,7 +397,8 @@ pub(super) fn strip(p: &mut Paint, m: &Sheet, size: [u32; 2], share: f32) -> Opt
     let pal = pal();
     let (wide, tall) = ((RIGHT - LEFT) * p.s, 64. * p.s);
     let left = ((size[0] as f32 - wide) / 2.).round();
-    let top = (size[1] as f32 - tall - 56. * p.s + 12. * p.s * (1. - share)).round();
+    let edge = (44. + 12. * share) * p.s;
+    let top = if m.strip_high { edge } else { size[1] as f32 - tall - edge }.round();
     let start = p.out.verts.len();
     let body = Rect::new(left, top, wide.round(), tall.round());
     kit::body(p.out, start, body, p.s, 0.88, share, &Surface::CARD);

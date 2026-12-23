@@ -83,8 +83,8 @@ fn only_the_page_of_the_panel_leaves_room_for_a_sample_of_it() {
         turned_to(&mut s, page);
         assert_eq!(view::sheet(&s).sets_panel, label == "menu.tab.overlay", "{label}");
     }
-    let page = table().pages.iter().position(|&label| label == "menu.tab.overlay").unwrap();
-    turned_to(&mut s, page);
+    nav::go_to(&mut s, Item::Corner);
+    assert!(view::sheet(&s).sets_panel && view::see_offered(&s));
     press(&mut s, FIND);
     assert!(s.menu.search.is_some() && !view::sheet(&s).sets_panel);
 }

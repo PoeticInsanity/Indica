@@ -313,6 +313,8 @@ mod tests {
             let aside = stands(&Sheet { see_game: true, ..page.clone() }, size);
             let Stand { sheet: None, strip: Some(strip), sample: None, .. } = aside else { panic!("{size:?}: {aside:?}") };
             assert!(strip.y > sheet.y + sheet.h / 2. && strip.bottom() < size[1] as f32, "{size:?}: {strip:?}");
+            let over = stands(&Sheet { see_game: true, strip_high: true, ..page.clone() }, size).strip.unwrap();
+            assert_eq!([over.x, over.y, over.w, over.h], [strip.x, size[1] as f32 - strip.bottom(), strip.w, strip.h], "{size:?}");
         }
     }
 
