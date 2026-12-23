@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod ahead;
 mod continuity;
 pub mod dlss;
 #[cfg(any(feature = "diagnostics", test))]
