@@ -81,7 +81,7 @@ internal sealed partial class SetupWindow {
         var change = Btn(T("change"),delegate {
             string chosen = FolderPicker.Show(this,T("folderPick"),Directory.Exists(folder) ? folder : System.IO.Path.GetDirectoryName(folder));
             if (chosen == null) return;
-            SelectTarget(allUsers,SetupTarget.Picked(chosen));
+            SelectTarget(allUsers,SetupTarget.Picked(chosen,allUsers));
         },"ButtonSmall","folder-open");
         change.IsEnabled = installed == null && CanRetarget;
         long need = payload != null ? Needed : 0, free = SetupPlaces.Free(folder);

@@ -62,10 +62,11 @@ internal sealed class SetupTarget {
         return new SetupTarget { AllUsers = all, Folder = folder, Existing = existing };
     }
 
-    internal static string Picked(string chosen) {
+    internal static string Picked(string chosen,bool all) {
         bool taken = Path.GetDirectoryName(chosen) != null && (String.Equals(Path.GetFileName(chosen.TrimEnd('\\')),"Coroq",StringComparison.OrdinalIgnoreCase) ||
             ProductNames.Required.Any(name => File.Exists(Path.Combine(chosen,name))));
-        return taken ? chosen.TrimEnd('\\') : Path.Combine(chosen,"Coroq");
+        string folder = taken ? chosen.TrimEnd('\\') : Path.Combine(chosen,"Coroq");
+        return new[]{ SetupPlaces.Local,SetupPlaces.Roaming }.Any(place => Same(folder,Path.Combine(place,"Coroq"))) ? SetupPlaces.DefaultFolder(all) : folder;
     }
 
     internal static SetupTarget Select(bool all,string folder,Installed user,Installed machine) {
