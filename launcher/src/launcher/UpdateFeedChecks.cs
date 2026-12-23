@@ -25,7 +25,7 @@ internal static class UpdateFeedChecks {
     internal sealed class Answer {
         internal int Status = 200;
         internal byte[] Body;
-        internal string Type = "application/json", Location, ETag;
+        internal string Type = "application/json", Location, ETag, RetryAfter;
         internal bool Ranges, Chunked;
         internal int Cut = -1;
         internal static Answer Missing() {
@@ -42,10 +42,10 @@ internal static class UpdateFeedChecks {
         readonly List<Request> seen = new List<Request>();
         internal readonly int Port;
         internal readonly string Prefix;
+        static readonly Random random = new Random();
         internal List<Request> Seen { get { lock (seen) return seen.ToList(); } }
         internal Server(Func<Request,Answer> route) {
             this.route = route;
-            var random = new Random();
             for (int attempt = 0; listener == null; attempt++) {
                 int port = random.Next(20000,60000);
                 var candidate = new HttpListener();
@@ -89,6 +89,7 @@ internal static class UpdateFeedChecks {
             response.StatusCode = status;
             if (answer.Location != null) response.AddHeader("Location",answer.Location);
             if (answer.ETag != null) response.AddHeader("ETag",answer.ETag);
+            if (answer.RetryAfter != null) response.AddHeader("Retry-After",answer.RetryAfter);
             response.ContentType = answer.Type;
             if (answer.Chunked) response.SendChunked = true; else response.ContentLength64 = status == 304 ? 0 : body.Length;
             if (answer.Cut >= 0) {
@@ -463,12 +464,13 @@ internal static class UpdateFeedChecks {
                 Need(stableOnly.Outcome == UpdateFeed.Current,"the stable channel reads releases/latest only: " + Said(stableOnly));
             }
             Reasons(root);
+            Waits(root);
             Choices(root);
             UpdateSmallChecks.Run(Path.Combine(root,"small"));
         }
         Console.WriteLine("updateFeed: a refused package downloaded again only from Check now or once the release changes, no download without room for it, a spoiled " +
             "half-download started over in the same check, the version the player went back from left alone until Check now or a later release, " +
-            "a check stopped by a game picked up again after it");
+            "a check stopped by a game picked up again after it, a server that asks to wait left alone until the time it gives");
         Console.WriteLine("updateFeed: a 404 quiet, an older release and the installed one ignored, odd tags ignored, the ETag sent back, " + UpdateFeed.SumsName +
             " absent, without the package, malformed or redirected away refused, a SHA-256 mismatch refused, unlisted, missing and unsafe paths refused, a redirect away " +
             "refused, an oversize package (announced or chunked) and oversize answers refused, a newer release resumed from the fixed downloads paths only, or from its page when the branch does not hold it, checked, " +
@@ -476,7 +478,7 @@ internal static class UpdateFeedChecks {
             "a download that waits for the player, stopped and resumed, an undone version and one the player left never downloaded by themselves");
     }
     static void Reasons(string root) {
-        var expected = new Dictionary<int,string> { {401,UpdateFeed.Login}, {403,UpdateFeed.Login}, {404,UpdateFeed.Hidden}, {418,UpdateFeed.Answer}, {429,UpdateFeed.Server}, {500,UpdateFeed.Server}, {503,UpdateFeed.Server} };
+        var expected = new Dictionary<int,string> { {401,UpdateFeed.Login}, {403,UpdateFeed.Login}, {404,UpdateFeed.Hidden}, {418,UpdateFeed.Answer}, {429,UpdateFeed.Crowded}, {500,UpdateFeed.Server}, {502,UpdateFeed.Server}, {503,UpdateFeed.Crowded} };
         foreach (var pair in expected)
             using (var server = new Server(asked => new Answer { Status = pair.Key, Body = new byte[0] })) {
                 var r = Check(Prepare(root,"feed-reason-" + pair.Key.ToString(CultureInfo.InvariantCulture),server));
@@ -502,6 +504,60 @@ internal static class UpdateFeedChecks {
             var words = new Locale(code,code).Strings;
             Need(UpdateFeed.Causes.All(c => words.ContainsKey("updateWhy." + c)) && Preferences.UpdateChannels.All(c => words.ContainsKey("updateChannel." + c) && words.ContainsKey("updateChannelHint." + c)),
                 code + ": a sentence for each reason and each channel");
+        }
+    }
+    static void Waits(string root) {
+        const string at = "Wed, 23 Dec 2026 19:29:00 GMT", later = "Wed, 23 Dec 2026 19:31:00 GMT";
+        double most = UpdateHttp.LongestPause.TotalSeconds;
+        Need(UpdateHttp.PauseOf("120",null).TotalSeconds == 120 && UpdateHttp.PauseOf(later,at).TotalSeconds == 120 && UpdateHttp.PauseOf(at,later).TotalSeconds == 0 && UpdateHttp.PauseOf(at,null).TotalSeconds >= 0 &&
+            UpdateHttp.PauseOf("9999999999",at).TotalSeconds == most && UpdateHttp.PauseOf("Fri, 31 Dec 9999 23:59:59 GMT",at).TotalSeconds == most,"the time a server asks for, in seconds or as a date");
+        foreach (string odd in new[]{ null,"","0","-5","1.5","12/24","soon","NaN","99999999999999999999" }) Need(UpdateHttp.PauseOf(odd,at) == TimeSpan.Zero,"taken as a time to wait: " + odd);
+
+        foreach (int status in new[]{ 429,503 }) {
+            string after = status == 429 ? "300" : DateTime.UtcNow.AddMinutes(5).ToString("r",CultureInfo.InvariantCulture), what = "HTTP " + status + " for five minutes";
+            using (var server = new Server(asked => new Answer { Status = status, RetryAfter = after, Body = new byte[0] })) {
+                var f = Prepare(root,"feed-wait-" + status.ToString(CultureInfo.InvariantCulture),server);
+                var began = DateTime.UtcNow;
+                var r = Check(f);
+                Need(r.Outcome == UpdateFeed.Unreachable && r.Cause == UpdateFeed.Crowded && r.Error == null && server.Seen.Count == 1 && Math.Abs((r.Until - began).TotalSeconds - 300) < 30,what + ": " + r.Cause + " until " + r.Until + ", " + Said(r));
+                foreach (bool manual in new[]{ false,true }) {
+                    var again = Check(f,manual: manual);
+                    Need(again.Outcome == UpdateFeed.Unreachable && again.Cause == UpdateFeed.Crowded && again.Until == r.Until && server.Seen.Count == 1,what + ", asked before: " + server.Seen.Count + ", " + Said(again));
+                }
+            }
+        }
+        string wait = null;
+        using (var server = new Server(asked => new Answer { Status = 429, RetryAfter = wait, Body = new byte[0] })) {
+            var f = Prepare(root,"feed-wait-over",server);
+            var r = Check(f);
+            Need(r.Until == default(DateTime) && Check(f).Cause == UpdateFeed.Crowded && server.Seen.Count == 2,"a busy server that gives no time: asked at each check (" + server.Seen.Count + ", until " + r.Until + "), " + Said(r));
+            wait = "2";
+            r = Check(f);
+            Check(f);
+            Need(server.Seen.Count == 3,"a server that asks for two seconds: asked before");
+            while (DateTime.UtcNow < r.Until) Thread.Sleep(100);
+            Check(f);
+            Need(server.Seen.Count == 4,"a server that asked for two seconds: not asked after them");
+        }
+        string newer = Newer(Product.Version), busy = null;
+        var release = Make(new Published { Version = newer, Files = Tree(newer,true) });
+        foreach (string name in new[]{ Changelog.CacheName,UpdateFeed.SumsName,release.PackageName }) {
+            Server server = null;
+            using (server = new Server(asked => asked.Path.EndsWith("/releases/latest",StringComparison.Ordinal) ? Answer.Json(ReleaseJson(server,release)) :
+                asked.Path == release.Folder + name && busy != null ? new Answer { Status = 429, RetryAfter = busy, Body = new byte[0] } : Serve(asked,new[]{ release }))) {
+                var f = Prepare(root,"feed-wait-at-" + name,server);
+                Func<FeedResult> check = () => UpdateFeed.Check(new UpdateFeed.Options { Source = f.Source, Store = f.Store, Current = f.Current, Channel = "stable", Home = f.Root });
+                busy = "2";
+                var r = check();
+                int asked = server.Seen.Count;
+                Need(r.Outcome == UpdateFeed.Unreachable && r.Cause == UpdateFeed.Crowded && r.Version == newer && r.Error == null && server.Seen.Last().Path == release.Folder + name && f.Store.Load() == null,"a server that asks to wait at " + name + ": " + Said(r));
+                check();
+                Need(server.Seen.Count == asked,"a server that asked to wait at " + name + ", asked before the time it gave");
+                busy = null;
+                while (DateTime.UtcNow < r.Until) Thread.Sleep(100);
+                r = check();
+                Need(r.Outcome == UpdateFeed.Staged && r.Version == newer,"a server that asked to wait at " + name + ", after the time it gave: " + Said(r));
+            }
         }
     }
     static void Choices(string root) {
@@ -857,7 +913,7 @@ internal sealed partial class Shell {
             }
         }
         Console.WriteLine("updateFeedShell: checks off by the switch (none at start or on return), a staged update offered at start, applied by the helper only once the game closed, " +
-            "a release staged during a game offered after it, one check when turned on, the window's return checked at most once a minute, a 10-minute timer, " +
+            "a release staged during a game offered after it, one check when turned on, the window's return checked at most once a minute, and every 10 minutes when the release page is in high demand, a 10-minute timer that waits longer when the page asks to, " +
             "each state said once with its button, the pace of a download, a download cancelled and left alone, an update whose files are gone downloaded again");
     }
 
@@ -886,6 +942,37 @@ internal sealed partial class Shell {
             need(now.Phase == FeedPhase.Unreachable && now.Line.StartsWith(shell.T("updateWhy." + cause),StringComparison.Ordinal) && now.Line.Contains(Product.Version) &&
                 now.Page == (cause == UpdateFeed.Login || cause == UpdateFeed.Hidden) && LogicalTexts(shell.stage).Contains(now.Title) && buttons().Last() == shell.T("updateCheckNow") && buttons().Count == (now.Page ? 2 : 1),
                 "unreachable (" + cause + "): " + now.Line + " (" + String.Join(", ",buttons()) + ")");
+        }
+        bool alone = shell.prefs.updateChecks;
+        Func<FeedResult,double,string,string> busy = (r,minutes,key) => {
+            var at = DateTime.UtcNow.AddMinutes(minutes);
+            string line = after(r).Line, clock = Locale.Clock(shell.feedNext.AddSeconds(59).ToLocalTime());
+            need(Math.Abs((shell.feedNext - at).TotalSeconds) < 20 && Math.Abs((shell.feedTimer.Interval - (at - DateTime.UtcNow)).TotalSeconds) < 20 && shell.feedTimer.IsEnabled && line.StartsWith(shell.T("updateWhy.crowded") + " " + shell.T(key,clock),StringComparison.Ordinal),
+                "a page in high demand: the next check in " + minutes + " minutes, said (" + shell.feedNext + ", " + shell.feedTimer.Interval + ", " + line + ")");
+            return line;
+        };
+        Func<double,string,FeedResult> crowded = (minutes,version) => new FeedResult { Outcome = UpdateFeed.Unreachable, Cause = UpdateFeed.Crowded, Version = version, Until = minutes == 0 ? default(DateTime) : DateTime.UtcNow.AddMinutes(minutes) };
+        shell.prefs.updateChecks = true;
+        shell.FeedPlan();
+        shell.feedNext = DateTime.UtcNow.AddMinutes(4);
+        need(busy(crowded(0,null),10,"updateAgain").EndsWith(shell.T("updateKeeps",Product.Version),StringComparison.Ordinal),"a page in high demand: the version installed keeps working");
+        busy(crowded(1,null),10,"updateAgain");
+        busy(crowded(20,null),20,"updateAgain");
+        busy(crowded(12,null),20,"updateAgain");
+        busy(crowded(0,newer),10,"updateAgain");
+        shell.prefs.updateDownload = false;
+        busy(crowded(0,newer),10,"updateAgainYourself");
+        busy(crowded(0,null),10,"updateAgain");
+        shell.prefs.updateChecks = false;
+        busy(crowded(0,null),10,"updateAgainYourself");
+        shell.prefs.updateDownload = true; shell.prefs.updateChecks = alone;
+        foreach (string cause in new[]{ UpdateFeed.Crowded,UpdateFeed.Server,UpdateFeed.Offline }) {
+            after(new FeedResult { Outcome = UpdateFeed.Unreachable, Cause = cause });
+            int before = shell.feedChecks;
+            shell.feedLast = DateTime.UtcNow.AddMinutes(-9);
+            shell.FeedFocus();
+            Pump(() => !shell.feedRunning,15000);
+            need(shell.feedChecks - before == (cause == UpdateFeed.Crowded ? 0 : 1),"back to the window nine minutes after a check that ended by " + cause + ": " + (shell.feedChecks - before) + " more");
         }
         need(after(new FeedResult { Outcome = UpdateFeed.Current }).Phase == FeedPhase.Current && LogicalTexts(shell.stage).Contains(shell.T("updateUpToDate",Product.Version)),"up to date");
         need(NameOf(shell.navigation["news"]) == shell.T("news"),"nothing waits any more: no version beside What's new");

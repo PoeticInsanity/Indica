@@ -93,7 +93,10 @@ nothing from a release on trust but its tag: it never follows asset links or rel
 update comes from the branch alone.
 
 The launcher reads the releases of `InternalEXE/coroq` on `git.gtahub.st` at start, every 10 minutes and when its
-window comes back (at most once a minute). What it takes depends on its channel:
+window comes back (at most once a minute). When the forge gets too many requests (HTTP 429 or 503), the next check comes
+ten minutes later, even if the window comes back before, and the launcher gives its time. When the answer names a time
+with `Retry-After`, the launcher sends the forge nothing before it, not even from **Check now**; it waits twelve hours
+at most. What it takes depends on its channel:
 
 - **Stable** asks for `releases/latest` and takes a release tagged `vX.Y.Z` that is not marked as a pre-release.
 - **Beta**, or a stable build whose player chose the preview channel, asks for `releases?limit=20` and also takes the
@@ -127,10 +130,11 @@ when `SHA256SUMS.txt` names both `Coroq-X.Y.Z-from-A.B.C.zip`, A.B.C being the v
    list and have its SHA-256, and each file of the list that the zip leaves out must be installed with that SHA-256.
 
 What is staged, the file list and the journal are then the same as from the whole update, and the rest of the update does
-not know which one was used. A small update that was cut goes on where it stopped. When the server is busy or does not
-answer, the check ends there and the launcher says so, as for the whole update; the next one asks for the small update
-again, and a second miss leaves it aside. In every other case the launcher takes the whole update, in the same check and
-without a word to the player; its log says why, and a small update that was refused is not downloaded again.
+not know which one was used. A small update that was cut goes on where it stopped. When the server is in trouble or
+does not answer, the check ends there and the launcher says so, as for the whole update; the next one asks for the small
+update again, and a second miss leaves it aside. HTTP 429 and 503 never do: the whole update would only ask more of a
+forge in high demand. In every other case the launcher takes the whole update, in the same check and without a word to
+the player; its log says why, and a small update that was refused is not downloaded again.
 `COROQ_SMALL_UPDATES=0` always takes the whole update, as launchers up to 1.3.0 do.
 
 ## Repair

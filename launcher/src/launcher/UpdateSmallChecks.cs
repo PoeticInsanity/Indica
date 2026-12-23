@@ -96,7 +96,7 @@ internal static class UpdateSmallChecks {
         }
         Console.WriteLine("updateFeed: a small archive gives the staged files, the list and the journal of the full one, asked only when " + Sums + " names one for the installed version and every file it leaves out is at home; " +
             "one with another SHA-256, one that lies about its content, a list that is missing or wrong, a file missing or damaged at home and an archive that is nowhere each end with the full archive in the same check, without an error, and a refused one is not asked again; " +
-            "a server that is busy or silent is asked again at the next check, and the full archive only follows a second miss; a file held or taken away on this PC ends with the full archive too, and an archive taken away twice is no longer downloaded by itself; " +
+            "a server that is in trouble or silent is asked again at the next check, and the full archive only follows a second miss, never a server in high demand; a file held or taken away on this PC ends with the full archive too, and an archive taken away twice is no longer downloaded by itself; " +
             "one cut halfway goes on where it stopped, a check cut at any moment leaves the installation as it was");
     }
 
@@ -174,7 +174,7 @@ internal static class UpdateSmallChecks {
             b.Own = (rel,path) => path.EndsWith("/" + b.Full,StringComparison.Ordinal) ? new Answer { Status = 503, Body = new byte[0] } : null;
             var p = b.Lay();
             var r = b.Check(p);
-            Need(r.Outcome == UpdateFeed.Unreachable && r.Cause == UpdateFeed.Server && r.Error == null && r.Have == 0 && b.Asked.Contains(b.Small) && b.Asked.Contains(b.Full) && !File.Exists(b.Zip(p,b.Small)) && p.Store.Load() == null,
+            Need(r.Outcome == UpdateFeed.Unreachable && r.Cause == UpdateFeed.Crowded && r.Error == null && r.Have == 0 && b.Asked.Contains(b.Small) && b.Asked.Contains(b.Full) && !File.Exists(b.Zip(p,b.Small)) && p.Store.Load() == null,
                 "a refused small archive, the full one not reachable: " + b.Said(r));
             foreach (bool manual in new[]{ false,true }) {
                 r = b.Check(p,manual: manual);
@@ -253,11 +253,22 @@ internal static class UpdateSmallChecks {
         p = b.Lay();
         b.Missed(p,"a small archive that gives nothing",UpdateFeed.Offline);
         b.Fallen(p,b.Check(p),"a small archive that gives nothing, twice",true);
-        foreach (int status in new[]{ 403,404,429,500,503 }) {
+        foreach (int status in new[]{ 403,404,500 }) {
             b.Own = (rel,path) => path.EndsWith("/" + b.Small,StringComparison.Ordinal) ? new Answer { Status = status, Body = new byte[0] } : null;
             p = b.Lay();
-            if (status >= 429) b.Missed(p,"a small archive answered by HTTP " + status,UpdateFeed.Server);
+            if (status >= 500) b.Missed(p,"a small archive answered by HTTP " + status,UpdateFeed.Server);
             b.Fallen(p,b.Check(p),"a small archive answered by HTTP " + status,true);
+        }
+        foreach (int status in new[]{ 429,503 }) {
+            p = b.Lay();
+            b.Own = cut(half); b.Check(p);
+            have = new FileInfo(b.Zip(p,b.Small) + ".part").Length;
+            b.Own = (rel,path) => path.EndsWith("/" + b.Small,StringComparison.Ordinal) ? new Answer { Status = status, Body = new byte[0] } : null;
+            for (int i = 0; i < 3; i++) b.Missed(p,"a small archive in high demand, HTTP " + status,UpdateFeed.Crowded);
+            Need(new FileInfo(b.Zip(p,b.Small) + ".part").Length == have,"what was here of a small archive in high demand, HTTP " + status);
+            b.Own = null;
+            r = b.Check(p);
+            Need(r.Outcome == UpdateFeed.Staged && r.Whole == null && !b.Asked.Contains(b.Full) && b.Server.Seen.Last().Range == "bytes=" + have.ToString(CultureInfo.InvariantCulture) + "-","a small archive that was in high demand, HTTP " + status + ": " + b.Said(r));
         }
         b.Own = (rel,path) => path.EndsWith("/" + b.Small,StringComparison.Ordinal) ? Answer.Moved("http://localhost:" + b.Server.Port.ToString(CultureInfo.InvariantCulture) + "/other.zip") : null;
         p = b.Lay();
@@ -292,7 +303,7 @@ internal static class UpdateSmallChecks {
     }
     static void Lists(Bench b) {
         var release = b.Release;
-        var answers = new Dictionary<string,Answer> { {"missing",Answer.Missing()}, {"of another version",Answer.Bytes(b.Old[List])}, {"empty",Answer.Json("")}, {"in trouble",new Answer { Status = 503, Body = new byte[0] }},
+        var answers = new Dictionary<string,Answer> { {"missing",Answer.Missing()}, {"of another version",Answer.Bytes(b.Old[List])}, {"empty",Answer.Json("")}, {"in trouble",new Answer { Status = 500, Body = new byte[0] }},
             {"over the limit",Answer.Bytes(new byte[PackageList.MaxText + 1])}, {"sent elsewhere",Answer.Moved("http://localhost:" + b.Server.Port.ToString(CultureInfo.InvariantCulture) + "/list.json")}, {"cut",new Answer { Body = b.New[List], Cut = 40 }} };
         foreach (var pair in answers) {
             b.Own = (rel,path) => path.EndsWith("/" + List,StringComparison.Ordinal) ? pair.Value : null;

@@ -76,11 +76,19 @@ internal sealed class UpdateSource {
 
 internal static class UpdateHttp {
     internal const int Hops = 5;
+    internal static readonly TimeSpan LongestPause = TimeSpan.FromHours(12);
     internal sealed class Failure : Exception {
         internal readonly string Kind;
         internal readonly int Status;
-        internal Failure(string kind,int status,string detail) : base(detail) { Kind = kind; Status = status; }
+        internal readonly DateTime Until;
+        internal Failure(string kind,int status,string detail,DateTime until = default(DateTime)) : base(detail) { Kind = kind; Status = status; Until = until; }
     }
+    sealed class Pause {
+        internal string Place;
+        internal int Status;
+        internal DateTime Since, Until;
+    }
+    static volatile Pause pause;
     internal sealed class Reply {
         internal int Status;
         internal byte[] Body;
@@ -89,6 +97,9 @@ internal static class UpdateHttp {
 
     static HttpWebRequest Open(Uri url,int timeout,int stall) {
         if (url.Scheme != Uri.UriSchemeHttps && !(url.Scheme == Uri.UriSchemeHttp && url.IsLoopback)) throw new Failure("place",0,url.Scheme);
+        var asked = pause;
+        var now = DateTime.UtcNow;
+        if (asked != null && asked.Place == url.Authority && asked.Since <= now && now < asked.Until) throw Refusal(asked.Status,asked.Until);
         var request = WebRequest.Create(url) as HttpWebRequest;
         if (request == null) throw new Failure("network",0,"not an HTTP request");
         request.Method = "GET";
@@ -103,6 +114,29 @@ internal static class UpdateHttp {
         request.AutomaticDecompression = DecompressionMethods.None;
         request.CachePolicy = new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
         return request;
+    }
+    static Failure Refusal(int code,DateTime until) {
+        return new Failure("status",code,"HTTP " + code.ToString(CultureInfo.InvariantCulture) + (until == default(DateTime) ? "" : ", not to be asked before " + until.ToString("u",CultureInfo.InvariantCulture)),until);
+    }
+    static Failure Refusal(HttpWebResponse response) {
+        int code = (int)response.StatusCode;
+        var now = DateTime.UtcNow;
+        var asked = code == 429 || code >= 500 ? PauseOf(response.Headers[HttpResponseHeader.RetryAfter],response.Headers[HttpResponseHeader.Date]) : TimeSpan.Zero;
+        if (asked <= TimeSpan.Zero) return Refusal(code,default(DateTime));
+        pause = new Pause { Place = response.ResponseUri.Authority, Status = code, Since = now, Until = now + asked };
+        return Refusal(code,now + asked);
+    }
+    static bool Dated(string text,out DateTime at) {
+        return DateTime.TryParseExact(text,"r",CultureInfo.InvariantCulture,DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,out at);
+    }
+    internal static TimeSpan PauseOf(string retryAfter,string date) {
+        long seconds;
+        if (!Int64.TryParse(retryAfter,NumberStyles.None,CultureInfo.InvariantCulture,out seconds)) {
+            DateTime until, now;
+            if (!Dated(retryAfter,out until)) return TimeSpan.Zero;
+            seconds = (long)(until - (Dated(date,out now) ? now : DateTime.UtcNow)).TotalSeconds;
+        }
+        return TimeSpan.FromSeconds(Math.Max(0,Math.Min(seconds,(long)LongestPause.TotalSeconds)));
     }
     static HttpWebResponse Send(HttpWebRequest request) {
         try { return (HttpWebResponse)request.GetResponse(); }
@@ -153,7 +187,7 @@ internal static class UpdateHttp {
             int code = (int)response.StatusCode;
             var reply = new Reply { Status = code, Tag = response.Headers[HttpResponseHeader.ETag], Modified = response.Headers[HttpResponseHeader.LastModified] };
             if (code == 304) return reply;
-            if (code != 200) throw new Failure("status",code,"HTTP " + code.ToString(CultureInfo.InvariantCulture));
+            if (code != 200) throw Refusal(response);
             if (response.ContentLength > limit) throw new Failure("size",code,response.ContentLength.ToString(CultureInfo.InvariantCulture) + " bytes");
             using (var input = response.GetResponseStream())
             using (var memory = new MemoryStream()) {
@@ -189,8 +223,9 @@ internal static class UpdateHttp {
             int code = (int)response.StatusCode;
             long start, total = response.ContentLength;
             if (code == 206) Range(response.Headers[HttpResponseHeader.ContentRange],out start,out total);
+            var refusal = code == 200 || code == 206 ? null : Refusal(response);
             sent.Abort();
-            if (code != 200 && code != 206) throw new Failure("status",code,"HTTP " + code.ToString(CultureInfo.InvariantCulture));
+            if (refusal != null) throw refusal;
             return total;
         }
     }
@@ -208,7 +243,7 @@ internal static class UpdateHttp {
                 int code = (int)response.StatusCode;
                 if (code == 416 && from > 0 && attempt == 0) { File.Delete(part); have = 0; continue; }
                 bool partial = code == 206 && from > 0;
-                if (code != 200 && !partial) throw new Failure("status",code,"HTTP " + code.ToString(CultureInfo.InvariantCulture));
+                if (code != 200 && !partial) throw Refusal(response);
                 if (partial) {
                     long start;
                     if (!Range(response.Headers[HttpResponseHeader.ContentRange],out start,out total) || start != from || (total >= 0 && total <= from))
@@ -315,15 +350,15 @@ internal sealed class FeedResult {
     internal string Whole;
     internal long Have;
     internal bool Fresh, Notes;
-    internal DateTime When;
+    internal DateTime When, Until;
 }
 
 internal static class UpdateFeed {
     internal const string Switch = "COROQ_LAUNCHER_UPDATES", SmallSwitch = "COROQ_SMALL_UPDATES", SumsName = "SHA256SUMS.txt";
     internal const string Off = "off", Unreachable = "unreachable", Current = "current", Staged = "staged", Refused = "refused", Unwritable = "unwritable",
         Skipped = "skipped", Absent = "absent", Busy = "busy", Available = "available", Stopped = "stopped";
-    internal const string Offline = "offline", Slow = "slow", Insecure = "insecure", Login = "login", Hidden = "hidden", Server = "server", Answer = "answer", Undone = "undone", Left = "left", Held = "updateHeld";
-    internal static readonly string[] Causes = { Offline,Slow,Insecure,Login,Hidden,Server,Answer };
+    internal const string Offline = "offline", Slow = "slow", Insecure = "insecure", Login = "login", Hidden = "hidden", Crowded = "crowded", Server = "server", Answer = "answer", Undone = "undone", Left = "left", Held = "updateHeld";
+    internal static readonly string[] Causes = { Offline,Slow,Insecure,Login,Hidden,Crowded,Server,Answer };
     const string HeldMark = ".held";
     internal const int ApiLimit = 1 << 20, SumsLimit = 64 * 1024;
     internal const long MostPackage = 4L << 30;
@@ -369,7 +404,7 @@ internal static class UpdateFeed {
         return r;
     }
     static FeedResult Failed(FeedResult r,UpdateHttp.Failure e,string version,string line) {
-        r.Cause = CauseOf(e);
+        r.Cause = CauseOf(e); r.Until = e.Until;
         return Done(r,Unreachable,version,line);
     }
     static string Why(UpdateHttp.Failure e) { return e.Kind == "status" ? e.Message : e.Kind + ", " + e.Message; }
@@ -383,7 +418,8 @@ internal static class UpdateFeed {
                 if (e.Status == 401 || e.Status == 403) return Login;
                 if (e.Status == 404) return Hidden;
                 if (e.Status == 407) return Offline;
-                return e.Status == 429 || e.Status >= 500 ? Server : Answer;
+                if (e.Status == 429 || e.Status == 503 || e.Until != default(DateTime)) return Crowded;
+                return e.Status >= 500 ? Server : Answer;
             default: return Answer;
         }
     }
@@ -492,7 +528,8 @@ internal static class UpdateFeed {
         return state != null && state.outcome == Refused && state.source == o.Source.Text && state.launcher == o.Current && state.tag == tag && state.sha == sha;
     }
     static bool Later(string zip,UpdateHttp.Failure e,bool moved) {
-        if (e.Kind != "network" && e.Kind != "timeout" && e.Kind != "short" && !(e.Kind == "status" && (e.Status == 429 || e.Status >= 500))) return false;
+        if (CauseOf(e) == Crowded) return true;
+        if (e.Kind != "network" && e.Kind != "timeout" && e.Kind != "short" && !(e.Kind == "status" && e.Status >= 500)) return false;
         string mark = zip + ".missed";
         if (moved) { Drop(mark); return true; }
         if (File.Exists(mark)) return false;
