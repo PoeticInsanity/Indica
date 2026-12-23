@@ -119,7 +119,7 @@ impl State {
             let offset = s.offset(*a);
             let bias = offset & 15;
             let len = s.left(*a);
-            self.raw_uav_at_list(host, index, &s.buffer, s.direct_lease(), offset - bias, len + bias);
+            self.raw_uav_by_register(host, index, &s.buffer, s.direct_lease(), offset - bias, len + bias);
         } else {
             host.null_raw_uav_at(index);
             #[cfg(feature = "diagnostics")]
@@ -180,10 +180,10 @@ impl State {
         };
         let shadow = match address.and_then(|a| self.root_srv_bytes(list, a, biased)) {
             Some((SrvBytes::Copy(shadow), first, len)) => {
-                self.raw_at_list(host, index, &shadow.buffer, shadow.direct_lease(), first, len).map(|()| shadow)
+                self.raw_by_register(host, index, &shadow.buffer, shadow.direct_lease(), first, len).map(|()| shadow)
             }
             Some((SrvBytes::Upload(buffer), first, len)) => {
-                self.raw_at_list(host, index, &buffer, None, first, len);
+                self.raw_by_register(host, index, &buffer, None, first, len);
                 None
             }
             None => {

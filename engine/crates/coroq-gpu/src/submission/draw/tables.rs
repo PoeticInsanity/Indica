@@ -1126,7 +1126,7 @@ impl State {
         if !self.list_views.contains_key(&(heap_key, chunk)) {
             let view = self.single(heap_key, host)?;
             let width = unsafe { buffer.GetDesc() }.Width;
-            if self.raw_at_list(host, view, &buffer, None, 0, width).is_none() {
+            if self.raw_by_register(host, view, &buffer, None, 0, width).is_none() {
                 self.singles.1.push(view);
                 return None;
             }

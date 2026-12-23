@@ -88,6 +88,9 @@ impl HostHeap {
                 D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,
             )
         };
+        if !by_register::noted() {
+            return;
+        }
         for (index, place) in (first..).zip(&run.places).filter(|(_, place)| place.from != 0) {
             self.set_shift(index, place.shift);
             self.set_address(index, place.address);

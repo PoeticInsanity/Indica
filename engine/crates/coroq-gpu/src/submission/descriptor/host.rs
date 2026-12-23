@@ -415,6 +415,7 @@ fn null_sampler(at: D3D12_CPU_DESCRIPTOR_HANDLE) {
     unsafe { host.device.CreateSampler(&desc, at) };
 }
 
+pub(crate) mod by_register;
 mod kept_slots;
 pub(crate) use kept_slots::KeptResource;
 mod made_keys;
@@ -1200,7 +1201,7 @@ impl HostHeap {
     }
 
     pub(crate) fn raw_at(&self, index: u32, buffer: &ID3D12Resource, offset: u64, len: u64) -> Option<()> {
-        self.raw_at_kept(index, buffer, None, offset, len, true)
+        self.raw_at_kept(index, buffer, None, offset, len, (true, true))
     }
 
     pub(crate) fn raw_at_with(
@@ -1211,11 +1212,15 @@ impl HostHeap {
         offset: u64,
         len: u64,
     ) -> Option<()> {
-        self.raw_at_kept(index, buffer, lease, offset, len, true)
+        self.raw_at_kept(index, buffer, lease, offset, len, (true, true))
     }
 
     pub(crate) fn raw_at_held(&self, index: u32, buffer: &ID3D12Resource, offset: u64, len: u64) -> Option<()> {
-        self.raw_at_kept(index, buffer, None, offset, len, false)
+        self.raw_at_kept(index, buffer, None, offset, len, (false, true))
+    }
+
+    pub(crate) fn raw_by_register(&self, index: u32, buffer: &ID3D12Resource, offset: u64, len: u64) -> Option<()> {
+        self.raw_at_kept(index, buffer, None, offset, len, (false, by_register::noted()))
     }
 
     fn raw_at_kept(
@@ -1225,10 +1230,12 @@ impl HostHeap {
         lease: Option<&std::sync::Arc<crate::memory::direct_slab::DirectLease>>,
         offset: u64,
         len: u64,
-        keep_in_slot: bool,
+        (keep_in_slot, noted): (bool, bool),
     ) -> Option<()> {
-        self.set_shift(index, 0);
-        self.set_address(index, 0);
+        if noted {
+            self.set_shift(index, 0);
+            self.set_address(index, 0);
+        }
         let Some(host) = host() else {
             self.keep(index, None);
             return None;
@@ -1269,7 +1276,7 @@ impl HostHeap {
     }
 
     pub(crate) fn raw_uav_at(&self, index: u32, buffer: &ID3D12Resource, offset: u64, len: u64) {
-        self.raw_uav_at_kept(index, buffer, None, offset, len, true);
+        self.raw_uav_at_kept(index, buffer, None, offset, len, (true, true));
     }
 
     pub(crate) fn raw_uav_at_with(
@@ -1280,11 +1287,11 @@ impl HostHeap {
         offset: u64,
         len: u64,
     ) {
-        self.raw_uav_at_kept(index, buffer, lease, offset, len, true);
+        self.raw_uav_at_kept(index, buffer, lease, offset, len, (true, true));
     }
 
-    pub(crate) fn raw_uav_at_held(&self, index: u32, buffer: &ID3D12Resource, offset: u64, len: u64) {
-        self.raw_uav_at_kept(index, buffer, None, offset, len, false);
+    pub(crate) fn raw_uav_by_register(&self, index: u32, buffer: &ID3D12Resource, offset: u64, len: u64) {
+        self.raw_uav_at_kept(index, buffer, None, offset, len, (false, by_register::noted()));
     }
 
     fn raw_uav_at_kept(
@@ -1294,7 +1301,7 @@ impl HostHeap {
         lease: Option<&std::sync::Arc<crate::memory::direct_slab::DirectLease>>,
         offset: u64,
         len: u64,
-        keep_in_slot: bool,
+        (keep_in_slot, noted): (bool, bool),
     ) {
         let Some(host) = host() else { return };
         let elements = (len / 4).clamp(1, u64::from(u32::MAX)) as u32;
@@ -1320,8 +1327,10 @@ impl HostHeap {
             );
             crate::diag::view_targets::record_descriptor_write(self.cpu(index), Some(buffer), "as a root view's raw buffer view")
         };
-        self.set_shift(index, 0);
-        self.set_address(index, 0);
+        if noted {
+            self.set_shift(index, 0);
+            self.set_address(index, 0);
+        }
         if keep_in_slot {
             self.keep_shown(index, buffer, lease);
         } else {

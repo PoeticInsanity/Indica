@@ -15,6 +15,7 @@ use super::super::super::packed_shifts::READ_AT_A_BIND;
 use super::super::super::room::ONE_BY_ONE;
 use super::super::super::straight::STEP_BY_STEP;
 use super::*;
+use crate::submission::descriptor::host::by_register;
 
 #[derive(Clone, Copy, Debug)]
 struct Way {
@@ -25,6 +26,7 @@ struct Way {
     step_by_step: bool,
     in_a_room: bool,
     counted_by_each: bool,
+    noted: bool,
 }
 
 const NOW: Way = Way {
@@ -35,6 +37,7 @@ const NOW: Way = Way {
     step_by_step: false,
     in_a_room: false,
     counted_by_each: false,
+    noted: false,
 };
 const BEFORE: Way = Way {
     read_at_a_bind: true,
@@ -44,6 +47,7 @@ const BEFORE: Way = Way {
     step_by_step: true,
     in_a_room: false,
     counted_by_each: true,
+    noted: true,
 };
 
 mod bound;
@@ -57,6 +61,7 @@ impl Way {
         ASKED_APART.set(self.asked_apart);
         STEP_BY_STEP.set(self.step_by_step);
         COUNTED_BY_EACH_DRAW.set(self.counted_by_each);
+        by_register::NOTED.set(self.noted);
     }
 }
 

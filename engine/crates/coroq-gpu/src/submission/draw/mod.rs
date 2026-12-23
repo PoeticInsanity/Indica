@@ -270,7 +270,23 @@ impl State {
         host.raw_at_held(slot, buffer, offset, len)
     }
 
-    fn raw_uav_at_list(
+    fn raw_by_register(
+        &mut self,
+        host: &crate::submission::descriptor::host::HostHeap,
+        slot: u32,
+        buffer: &ID3D12Resource,
+        lease: Lease,
+        offset: u64,
+        len: u64,
+    ) -> Option<()> {
+        if !crate::submission::descriptor::host::hold_once() {
+            return host.raw_at_with(slot, buffer, lease, offset, len);
+        }
+        self.hold_buffer(buffer, lease);
+        host.raw_by_register(slot, buffer, offset, len)
+    }
+
+    fn raw_uav_by_register(
         &mut self,
         host: &crate::submission::descriptor::host::HostHeap,
         slot: u32,
@@ -283,7 +299,7 @@ impl State {
             return host.raw_uav_at_with(slot, buffer, lease, offset, len);
         }
         self.hold_buffer(buffer, lease);
-        host.raw_uav_at_held(slot, buffer, offset, len);
+        host.raw_uav_by_register(slot, buffer, offset, len);
     }
 }
 

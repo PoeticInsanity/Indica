@@ -797,7 +797,7 @@ impl State {
                         Target::Slot(slot) => slot,
                         Target::Single => self.single_slot(ctx)?,
                     };
-                    self.raw_at_list(ctx.host, slot, &copy.buffer, copy.direct_lease(), offset - u64::from(bias), avail + u64::from(bias));
+                    self.raw_by_register(ctx.host, slot, &copy.buffer, copy.direct_lease(), offset - u64::from(bias), avail + u64::from(bias));
                     if into == Target::Single {
                         self.promoted.fed_table_srv_cache.insert(fed_key, slot, bias);
                     }
@@ -1063,7 +1063,7 @@ impl State {
             let bias = offset & 15;
             let avail = len.min(block_left);
             if avail >= 4 {
-                self.raw_at_list(ctx.host, slot, &buffer, None, offset - bias, avail + bias);
+                self.raw_by_register(ctx.host, slot, &buffer, None, offset - bias, avail + bias);
                 return Some((bias as u32, Some(Readiness::Read)));
             }
         }
@@ -1085,7 +1085,7 @@ impl State {
         let offset = shadow.offset(address);
         let bias = offset & 15;
         let steady = if uav {
-            self.raw_uav_at_list(ctx.host, slot, &shadow.buffer, shadow.direct_lease(), offset - bias, refresh_len + bias);
+            self.raw_uav_by_register(ctx.host, slot, &shadow.buffer, shadow.direct_lease(), offset - bias, refresh_len + bias);
             readable(list, kind, view, staged)
         } else {
             if shadow.only_held() {
@@ -1093,7 +1093,7 @@ impl State {
             } else {
                 shadow.refresh(list, address, refresh_len, Ask::sized(Who::TableSrv, refresh_len));
             }
-            self.raw_at_list(ctx.host, slot, &shadow.buffer, shadow.direct_lease(), offset - bias, refresh_len + bias);
+            self.raw_by_register(ctx.host, slot, &shadow.buffer, shadow.direct_lease(), offset - bias, refresh_len + bias);
             Some(if shadow.uploaded() { Readiness::Object } else { Readiness::Read })
         };
         Some((bias as u32, steady))
@@ -1126,7 +1126,7 @@ impl State {
                     Target::Slot(slot) => slot,
                     Target::Single => self.single_slot(ctx)?,
                 };
-                self.raw_at_list(ctx.host, slot, &buffer, None, at, len);
+                self.raw_by_register(ctx.host, slot, &buffer, None, at, len);
                 Some((slot, 0))
             }
             ConstantSource::Missing => {
@@ -1149,7 +1149,7 @@ impl State {
                     Target::Slot(slot) => slot,
                     Target::Single => self.single_slot(ctx)?,
                 };
-                self.raw_at_list(ctx.host, slot, &buffer, None, offset, len);
+                self.raw_by_register(ctx.host, slot, &buffer, None, offset, len);
                 if into == Target::Single {
                     self.promoted.const_raw_srv.insert(key, slot);
                 }
