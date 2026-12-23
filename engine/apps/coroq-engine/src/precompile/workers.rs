@@ -18,6 +18,7 @@ use coroq_hle::modules::graphics::d3d12x::offline::{self, AtWork, Bound, Built, 
 pub(super) const WORKER_VAR: &str = "COROQ_PRECOMPILE_WORKER";
 const PROCS_VAR: &str = "COROQ_PRECOMPILE_PROCS";
 const DXCACHE_VAR: &str = "COROQ_PRECOMPILE_DISABLE_DXCACHE";
+const SHARES_VAR: &str = "COROQ_PRECOMPILE_SHARES";
 const HEADER: &str = "coroq precompile worker 2";
 const FOLDER: &str = "precompile-workers";
 const AT_WORK: &str = "precompile-at-work";
@@ -34,28 +35,44 @@ pub(super) struct Split {
     pub(super) threads: usize,
 }
 
-pub(super) fn default_split(logical: usize, ram_gib: Option<u64>) -> Split {
-    let (procs, threads) = match ram_gib {
-        Some(ram) if ram <= 16 => (2, 4),
-        Some(ram) if ram <= LITTLE_RAM_GIB => (3, 4),
-        _ => {
-            let procs = (logical / 4).clamp(2, 8);
-            (procs, (logical / procs).clamp(2, 4))
-        }
-    };
-    Split { procs, threads }
-}
-
-fn whole_processor(default: Split, logical: usize, ram_gib: Option<u64>) -> usize {
-    if ram_gib.is_some_and(|ram| ram <= LITTLE_RAM_GIB) {
-        default.procs * default.threads.max(logical / default.procs)
-    } else {
-        0
+impl Split {
+    fn each(procs: usize, threads: usize) -> Self {
+        Self { procs, threads: procs * threads }
     }
 }
 
-fn each_unbounded(split: Split, procs: usize, whole: usize) -> usize {
-    split.threads.max(whole.div_ceil(procs))
+pub(super) fn default_split(logical: usize, ram_gib: Option<u64>) -> Split {
+    match ram_gib {
+        Some(ram) if ram <= 16 => Split::each(2, 4),
+        Some(ram) if ram <= LITTLE_RAM_GIB => Split::each(3, 4),
+        _ => {
+            let procs = (logical / 4).clamp(2, 8);
+            Split::each(procs, (logical / procs).clamp(2, 4))
+        }
+    }
+}
+
+fn whole_processor(default: Split, logical: usize, ram_gib: Option<u64>, exact: bool) -> usize {
+    let logical = if exact { logical } else { logical / default.procs * default.procs };
+    if ram_gib.is_some_and(|ram| ram <= LITTLE_RAM_GIB) { default.threads.max(logical) } else { 0 }
+}
+
+fn unbounded(default: Split, whole: usize, exact: bool) -> usize {
+    if exact { whole.max(default.threads) } else { whole }
+}
+
+fn shares_switch(value: Option<&str>) -> bool {
+    value.is_none_or(|v| v.trim() != "0")
+}
+
+fn exact() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| shares_switch(std::env::var(SHARES_VAR).ok().as_deref()))
+}
+
+fn share_of(threads: usize, workers: usize, nth: usize, exact: bool) -> usize {
+    let left = threads % workers;
+    (threads / workers + usize::from(if exact { nth < left } else { left != 0 })).max(1)
 }
 
 fn within_the_pc(split: Split, most: Option<usize>) -> Split {
@@ -67,11 +84,12 @@ fn procs_switch(value: Option<&str>) -> Option<usize> {
 }
 
 fn shaped(procs: Option<usize>, default: Split, asked: usize) -> Option<Split> {
-    let mut split = Split { procs: procs.unwrap_or(default.procs), threads: default.threads };
-    if asked > 0 {
-        split.procs = split.procs.min(asked);
-        split.threads = asked.div_ceil(split.procs);
-    }
+    let procs = procs.unwrap_or(default.procs);
+    let split = if asked > 0 {
+        Split { procs: procs.min(asked), threads: asked }
+    } else {
+        Split::each(procs, default.threads / default.procs)
+    };
     (split.procs > 1).then_some(split)
 }
 
@@ -85,11 +103,11 @@ pub(super) fn split(asked: usize) -> Option<Split> {
     let ram = total_ram_gib();
     let set = std::env::var(PROCS_VAR).ok();
     let most = offline::most_compiles_on_the_pc();
-    let default = default_split(logical, ram);
-    let whole = if offline::all_cores() && most.is_none() { whole_processor(default, logical, ram) } else { 0 };
-    WHOLE.store(whole, Ordering::Relaxed);
+    let default = within_the_pc(default_split(logical, ram), most);
+    let whole = if offline::all_cores() && most.is_none() { whole_processor(default, logical, ram, exact()) } else { 0 };
+    WHOLE.store(unbounded(default, whole, exact()), Ordering::Relaxed);
     let wanted = if asked == 0 { whole } else { asked };
-    let chosen = shaped(procs_switch(set.as_deref()), within_the_pc(default, most), wanted);
+    let chosen = shaped(procs_switch(set.as_deref()), default, wanted);
     match chosen {
         Some(s) => tracing::info!(
             target: PRECOMPILE,
@@ -99,10 +117,11 @@ pub(super) fn split(asked: usize) -> Option<Split> {
             ram_gib = ?ram,
             launcher_threads = asked,
             whole,
-            "precompile: {} worker processes of {} threads make the pipelines, their blobs and translations kept in \
-             shards the end merges (COROQ_PRECOMPILE_PROCS: unset the PC's split, 1 one process); with no count from \
-             the launcher, up to {LITTLE_RAM_GIB} GB of memory, every thread of the processor \
-             (COROQ_PRECOMPILE_ALL_CORES=0: 8 up to 16 GB, 12 above)",
+            "precompile: {} worker processes, {} threads together, make the pipelines, their blobs and translations \
+             kept in shards the end merges (COROQ_PRECOMPILE_PROCS: unset the PC's split, 1 one process); with no \
+             count from the launcher, up to {LITTLE_RAM_GIB} GB of memory, every thread of the processor \
+             (COROQ_PRECOMPILE_ALL_CORES=0: 8 up to 16 GB, 12 above); a worker that ends leaves its threads to the \
+             others ({SHARES_VAR}=0: kept, and the count rounded up in each)",
             s.procs,
             s.threads
         ),
@@ -243,31 +262,53 @@ fn together<'a>(each: impl IntoIterator<Item = &'a AtWork>) -> Option<AtWork> {
     })
 }
 
-static INPUTS: Mutex<Vec<ChildStdin>> = Mutex::new(Vec::new());
+static INPUTS: Mutex<Vec<(usize, ChildStdin)>> = Mutex::new(Vec::new());
 static PROCS: AtomicUsize = AtomicUsize::new(0);
 static THREADS: AtomicUsize = AtomicUsize::new(0);
+static ASKED: AtomicUsize = AtomicUsize::new(0);
 static WHOLE: AtomicUsize = AtomicUsize::new(0);
 
-fn forward(line: &str) {
+fn forward(line: impl Fn(usize) -> String) {
     let mut inputs = INPUTS.lock().unwrap_or_else(|e| e.into_inner());
-    inputs.retain_mut(|input| writeln!(input, "{line}").and_then(|()| input.flush()).is_ok());
+    let mut nth = 0;
+    inputs.retain_mut(|(_, input)| {
+        nth += 1;
+        writeln!(input, "{}", line(nth - 1)).and_then(|()| input.flush()).is_ok()
+    });
 }
 
 pub(super) fn forward_threads(n: usize) {
-    let procs = PROCS.load(Ordering::Relaxed);
-    if procs == 0 {
-        return;
-    }
-    forward(&threads_for_each(n, procs, THREADS.load(Ordering::Relaxed)));
+    ASKED.store(n, Ordering::Relaxed);
+    share_the_threads();
 }
 
-fn threads_for_each(n: usize, procs: usize, unbounded: usize) -> String {
-    if n == 0 { format!("threads {unbounded} all") } else { format!("threads {}", n.div_ceil(procs)) }
+fn share_the_threads() {
+    let workers = PROCS.load(Ordering::Relaxed);
+    if workers != 0 {
+        let (n, unbounded) = (ASKED.load(Ordering::Relaxed), THREADS.load(Ordering::Relaxed));
+        forward(|nth| threads_line(n, unbounded, workers, nth));
+    }
+}
+
+fn threads_line(n: usize, unbounded: usize, workers: usize, nth: usize) -> String {
+    if n == 0 {
+        format!("threads {} all", share_of(unbounded, workers, nth, exact()))
+    } else {
+        format!("threads {}", share_of(n, workers, nth, exact()))
+    }
+}
+
+fn one_worker_less(slot: usize) {
+    INPUTS.lock().unwrap_or_else(|e| e.into_inner()).retain(|(of, _)| *of != slot);
+    if exact() {
+        let _ = PROCS.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1));
+        share_the_threads();
+    }
 }
 
 pub(super) fn forward_quiet(on: bool) {
     if PROCS.load(Ordering::Relaxed) != 0 {
-        forward(if on { "quiet 1" } else { "quiet 0" });
+        forward(|_| (if on { "quiet 1" } else { "quiet 0" }).to_owned());
     }
 }
 
@@ -378,7 +419,9 @@ pub(super) fn run(
         if disable_dxcache { "off" } else { "kept" }
     );
     PROCS.store(procs, Ordering::Relaxed);
-    THREADS.store(each_unbounded(split, procs, WHOLE.load(Ordering::Relaxed)), Ordering::Relaxed);
+    THREADS.store(split.threads.max(WHOLE.load(Ordering::Relaxed)), Ordering::Relaxed);
+    let asked = offline::thread_cap();
+    ASKED.store(asked, Ordering::Relaxed);
     struct Inputs;
     impl Drop for Inputs {
         fn drop(&mut self) {
@@ -394,19 +437,20 @@ pub(super) fn run(
         let path = folder.join(format!("worker-{slot}.keys"));
         let tag = format!("{run}-{slot}");
         let spawned = std::fs::write(&path, worker_file(slot, &tag, procs, all, disable_dxcache, keys))
-            .and_then(|()| spawn(&path, split.threads));
+            .and_then(|()| spawn(&path, share_of(split.threads, procs, slot, exact())));
         files.push(path);
         let mut child = match spawned {
             Ok(child) => child,
             Err(e) => {
                 tracing::warn!(target: PRECOMPILE, slot, error = %e, "precompile: a worker did not start, its jobs are left");
                 slots.push(Slot { jobs: keys.len(), child: None, done: 0, failed: 0, at_work: None, last: None, ended: true });
+                one_worker_less(slot);
                 continue;
             }
         };
         tracing::info!(target: PRECOMPILE, slot, pid = child.id(), jobs = keys.len(), "precompile: worker started");
         if let Some(input) = child.stdin.take() {
-            INPUTS.lock().unwrap_or_else(|e| e.into_inner()).push(input);
+            INPUTS.lock().unwrap_or_else(|e| e.into_inner()).push((slot, input));
         }
         if let Some(out) = child.stdout.take() {
             let send = send.clone();
@@ -427,6 +471,9 @@ pub(super) fn run(
         slots.push(Slot { jobs: keys.len(), child: Some(child), done: 0, failed: 0, at_work: None, last: None, ended: false });
     }
     drop(send);
+    if ASKED.load(Ordering::Relaxed) != asked {
+        share_the_threads();
+    }
     if stop.load(Ordering::Acquire) {
         close_inputs();
     }
@@ -447,7 +494,10 @@ pub(super) fn run(
                     Event::AtWork(w) => s.at_work = Some(w),
                     Event::Final(line) => s.last = Some(line),
                     Event::Said(line) => tracing::info!(target: PRECOMPILE, slot, "precompile: worker {slot}: {line}"),
-                    Event::Ended => s.ended = true,
+                    Event::Ended => {
+                        s.ended = true;
+                        one_worker_less(slot);
+                    }
                 }
             }
             Err(RecvTimeoutError::Timeout) => {}
@@ -471,7 +521,7 @@ pub(super) fn run(
     close_inputs();
     PROCS.store(0, Ordering::Relaxed);
     let finals: Vec<&str> = slots.iter().filter_map(|s| s.last.as_deref()).collect();
-    let mut built = Built::of_workers(total, procs * split.threads, finals);
+    let mut built = Built::of_workers(total, split.threads, finals);
     for (slot, s) in slots.iter_mut().enumerate() {
         let code = s.child.as_mut().and_then(|c| c.wait().ok()).map(|status| status.code().unwrap_or(1));
         tracing::info!(target: PRECOMPILE, slot, code = ?code, done = s.done, failed = s.failed, "precompile: worker ended");
@@ -502,19 +552,23 @@ mod tests {
 
     #[test]
     fn the_split_follows_the_memory_then_the_processors() {
-        assert_eq!(default_split(16, Some(15)), Split { procs: 2, threads: 4 });
-        assert_eq!(default_split(32, Some(23)), Split { procs: 3, threads: 4 });
-        assert_eq!(default_split(16, Some(31)), Split { procs: 4, threads: 4 });
-        assert_eq!(default_split(32, Some(63)), Split { procs: 8, threads: 4 });
-        assert_eq!(default_split(64, None), Split { procs: 8, threads: 4 });
-        assert_eq!(default_split(4, Some(64)), Split { procs: 2, threads: 2 });
+        assert_eq!(default_split(16, Some(15)), Split::each(2, 4));
+        assert_eq!(default_split(32, Some(23)), Split::each(3, 4));
+        assert_eq!(default_split(16, Some(31)), Split::each(4, 4));
+        assert_eq!(default_split(32, Some(63)), Split::each(8, 4));
+        assert_eq!(default_split(64, None), Split::each(8, 4));
+        assert_eq!(default_split(4, Some(64)), Split::each(2, 2));
+    }
+
+    fn shares(threads: usize, workers: usize) -> Vec<usize> {
+        (0..workers).map(|nth| share_of(threads, workers, nth, true)).collect()
     }
 
     fn made_at_once(logical: usize, ram: u64, asked: usize, whole: bool) -> usize {
         let default = default_split(logical, Some(ram));
-        let whole = if whole { whole_processor(default, logical, Some(ram)) } else { 0 };
+        let whole = if whole { whole_processor(default, logical, Some(ram), true) } else { 0 };
         let split = shaped(None, default, if asked == 0 { whole } else { asked }).unwrap();
-        split.procs * split.threads
+        shares(split.threads, split.procs).iter().sum()
     }
 
     #[test]
@@ -527,8 +581,8 @@ mod tests {
             (20, 15, 8, 20),
             (8, 23, 12, 12),
             (12, 23, 12, 12),
-            (16, 23, 12, 15),
-            (20, 23, 12, 18),
+            (16, 23, 12, 16),
+            (20, 23, 12, 20),
             (12, 31, 12, 12),
             (16, 31, 16, 16),
             (32, 63, 32, 32),
@@ -536,52 +590,77 @@ mod tests {
             assert_eq!(made_at_once(logical, ram, 0, false), before, "{logical} threads, {ram} GB, before");
             assert_eq!(made_at_once(logical, ram, 0, true), now, "{logical} threads, {ram} GB");
         }
-        for logical in (8..=32).step_by(2) {
-            for ram in [15, 23] {
-                let usual = made_at_once(logical, ram, (logical - 2).min(24), true);
-                assert!(made_at_once(logical, ram, 0, true) >= usual, "{logical} threads, {ram} GB");
+    }
+
+    #[test]
+    fn the_workers_shares_are_the_launcher_s_count_and_no_more() {
+        assert_eq!(shares(14, 4), [4, 4, 3, 3]);
+        assert_eq!(shares(16, 3), [6, 5, 5]);
+        assert_eq!(shares(2, 4), [1, 1, 1, 1], "a worker that runs keeps a thread");
+        assert_eq!([0, 1, 2, 3].map(|nth| share_of(14, 4, nth, false)), [4; 4], "rounded up in each, as before");
+        assert!(shares_switch(None) && shares_switch(Some("1")) && !shares_switch(Some("0")));
+        for logical in 4..=64 {
+            for ram in [15, 23, 31, 63] {
+                for asked in [logical - 2, (logical / 2).max(1), (logical - 2).min(24)] {
+                    let Some(split) = shaped(None, default_split(logical, Some(ram)), asked) else { continue };
+                    let shares = shares(split.threads, split.procs);
+                    assert_eq!(shares.iter().sum::<usize>(), asked, "{logical} threads, {ram} GB, {asked} asked");
+                    assert!(shares[0] - shares[split.procs - 1] <= 1);
+                }
             }
         }
     }
 
     #[test]
-    fn the_launcher_s_count_lifted_gives_each_process_its_share_of_the_processor() {
-        for (logical, ram, asked, before, now) in
-            [(8, 15, 6, 3, 4), (12, 15, 10, 5, 6), (16, 15, 14, 7, 8), (16, 23, 14, 5, 5), (32, 63, 24, 3, 3), (8, 31, 6, 3, 3)]
-        {
+    fn the_launcher_s_count_lifted_gives_the_workers_every_thread() {
+        for (logical, ram, asked, each) in [
+            (8, 15, 6, &[4, 4][..]),
+            (16, 15, 14, &[8, 8]),
+            (16, 23, 14, &[6, 5, 5]),
+            (16, 31, 14, &[4, 4, 4, 4]),
+            (32, 63, 24, &[4; 8]),
+        ] {
             let default = default_split(logical, Some(ram));
             let split = shaped(None, default, asked).unwrap();
-            assert_eq!(split.threads, before);
-            assert_eq!(each_unbounded(split, split.procs, 0), before);
-            assert_eq!(each_unbounded(split, split.procs, whole_processor(default, logical, Some(ram))), now);
+            let all = split.threads.max(unbounded(default, whole_processor(default, logical, Some(ram), true), true));
+            assert_eq!(shares(all, split.procs), each, "{logical} threads, {ram} GB");
         }
+    }
+
+    #[test]
+    fn a_worker_that_ends_leaves_its_threads_to_the_others() {
+        let lines = |n, workers| (0..workers).map(|nth| threads_line(n, 16, workers, nth)).collect::<Vec<_>>();
+        assert_eq!(lines(14, 4), ["threads 4", "threads 4", "threads 3", "threads 3"]);
+        assert_eq!(lines(14, 3), ["threads 5", "threads 5", "threads 4"]);
+        assert_eq!(lines(14, 1), ["threads 14"]);
+        assert_eq!(lines(0, 3), ["threads 6 all", "threads 5 all", "threads 5 all"]);
     }
 
     #[test]
     fn one_process_where_the_card_s_driver_bounds_the_compiles_of_the_whole_pc() {
         for (logical, ram, most) in [(16, 15, 3), (32, 23, 4), (32, 63, 6)] {
             let default = default_split(logical, Some(ram));
-            assert!(default.procs * default.threads > most, "{default:?}");
+            assert!(default.threads > most, "{default:?}");
             assert_eq!(within_the_pc(default, None), default);
             let bound = within_the_pc(default, Some(most));
             assert_eq!(bound, Split { procs: 1, threads: most });
             for asked in [0, 1, 8, 24] {
                 assert_eq!(shaped(None, bound, asked), None);
             }
-            assert_eq!(shaped(Some(2), bound, 0), Some(Split { procs: 2, threads: most }), "a test's count of processes");
+            assert_eq!(shaped(Some(2), bound, 0), Some(Split::each(2, most)), "a test's count of processes");
         }
     }
 
     #[test]
     fn one_process_when_asked_or_when_the_launcher_allows_one_thread() {
-        let default = Split { procs: 4, threads: 4 };
+        let default = Split::each(4, 4);
         assert_eq!(shaped(procs_switch(Some("1")), default, 0), None);
         assert_eq!(shaped(procs_switch(None), default, 1), None);
         assert_eq!(shaped(procs_switch(Some("auto")), default, 0), Some(default));
-        assert_eq!(shaped(procs_switch(Some("6")), default, 0), Some(Split { procs: 6, threads: 4 }));
-        assert_eq!(shaped(procs_switch(Some("99")), default, 0), Some(Split { procs: 16, threads: 4 }));
-        assert_eq!(shaped(None, default, 6), Some(Split { procs: 4, threads: 2 }));
-        assert_eq!(shaped(None, default, 3), Some(Split { procs: 3, threads: 1 }));
+        assert_eq!(shaped(procs_switch(Some("6")), default, 0), Some(Split::each(6, 4)));
+        assert_eq!(shaped(procs_switch(Some("99")), default, 0), Some(Split::each(16, 4)));
+        assert_eq!(shaped(None, default, 6), Some(Split { procs: 4, threads: 6 }));
+        assert_eq!(shaped(None, default, 3), Some(Split { procs: 3, threads: 3 }));
     }
 
     #[test]
@@ -599,7 +678,7 @@ mod tests {
 
     #[test]
     fn a_worker_knows_maximum_from_a_count_of_as_many_threads() {
-        let told = |n| crate::precompile::thread_line(threads_for_each(n, 2, 8).as_bytes());
+        let told = |n| crate::precompile::thread_line(threads_line(n, 16, 2, 0).as_bytes());
         assert_eq!(told(0), Some((8, true)));
         assert_eq!(told(16), Some((8, false)));
         assert_eq!(told(14), Some((7, false)));

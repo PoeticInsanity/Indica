@@ -511,6 +511,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   lowers the number of threads if memory falls short: all of them work while 2 GB stay free, half of them while 1.5 GB
   do. "Normal" and "Low" follow the same measure, keep their own limit of threads and leave more memory free
   (`COROQ_PRECOMPILE_MEASURED=0`: as before).
+- **Shaders:** Shader Preparation at "Normal" intensity leaves two threads of the processor free, as it should. On a PC
+  with 32 GB of memory and 16 threads, all of them worked: the count is shared between four processes, and it was
+  rounded up in each. When one of these processes ends, the others now take its threads, which stayed idle until the end.
+  On a processor with 32 threads, going from "Normal" to "Maximum" while it works now uses all of them, not 24
+  (`COROQ_PRECOMPILE_SHARES=0`: as before).
 - **Launcher:** With less than 8 GB of video memory, the check of the PC says what to expect: simpler textures and lower
   FPS in cities. It asked to choose the Performance preset, above a line that says games start with it. Where the
   settings need more memory than such a card has, the launcher names those that need the least, and no longer says that

@@ -473,7 +473,7 @@ fn precompile(
     progress.phase(Phase::Building)?;
     let mut built = match split {
         Some(split) if total > 0 => {
-            progress.threads(split.procs * split.threads);
+            progress.threads(split.threads);
             progress.time_left(None);
             let built = workers::run(&plan, split, &pipelines, total, &STOP, &mut |done, failed, at_work| {
                 if let Some(w) = at_work {
