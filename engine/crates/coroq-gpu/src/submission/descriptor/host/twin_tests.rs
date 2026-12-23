@@ -25,15 +25,15 @@ const FIRST_LEVEL: f32 = 2.0;
 const NEAR: f32 = 0.02;
 
 const READ: &str = "
-cbuffer Asked : register(b0) { uint2 slots; };
+cbuffer Asked : register(b0) { uint row; };
 Texture2D<float> levels : register(t0);
-SamplerState samplers[] : register(s0);
+SamplerState asked : register(s0);
 RWTexture2D<float> told : register(u0);
 [numthreads(1, 1, 1)]
 void main(uint3 id : SV_DispatchThreadID)
 {
     float across = exp2(id.x + 2.0) / 64.0;
-    told[id.xy] = levels.SampleGrad(samplers[slots[id.y]], 0.5, float2(across, 0.0), float2(0.0, across));
+    told[uint2(id.x, row)] = levels.SampleGrad(asked, 0.5, float2(across, 0.0), float2(0.0, across));
 }";
 
 fn heap(visible: bool) -> &'static title::Heap {
@@ -121,9 +121,9 @@ impl Reader {
             ..Default::default()
         };
         let textures = [range(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 0), range(D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 1, 1)];
-        let samplers = [range(D3D12_DESCRIPTOR_RANGE_TYPE_SAMPLER, u32::MAX, 0)];
+        let samplers = [range(D3D12_DESCRIPTOR_RANGE_TYPE_SAMPLER, 1, 0)];
         let device = &host.device;
-        let parameters = [root_param_constants(0, 2), table(&textures), table(&samplers)];
+        let parameters = [root_param_constants(0, 1), table(&textures), table(&samplers)];
         let layout = root_signature_from_params(device, &parameters).expect("a root signature");
         let code = compile(READ, s!("main"), s!("cs_5_1")).expect("the reading program");
         unsafe {
@@ -156,10 +156,14 @@ impl Reader {
             list.SetDescriptorHeaps(&[Some(self.views.clone()), Some(samplers.clone())]);
             list.SetComputeRootSignature(&self.layout);
             list.SetPipelineState(&self.program);
-            list.SetComputeRoot32BitConstants(0, 2, [slot, slot + UNBIASED_SAMPLERS].as_ptr().cast(), 0);
             list.SetComputeRootDescriptorTable(1, self.views.GetGPUDescriptorHandleForHeapStart());
-            list.SetComputeRootDescriptorTable(2, samplers.GetGPUDescriptorHandleForHeapStart());
-            list.Dispatch(FOOTPRINTS, 2, 1);
+            let start = samplers.GetGPUDescriptorHandleForHeapStart().ptr;
+            let step = self.host.device.GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER);
+            for (row, slot) in [(0, slot), (1, slot + UNBIASED_SAMPLERS)] {
+                list.SetComputeRoot32BitConstant(0, row, 0);
+                list.SetComputeRootDescriptorTable(2, D3D12_GPU_DESCRIPTOR_HANDLE { ptr: start + u64::from(slot * step) });
+                list.Dispatch(FOOTPRINTS, 1, 1);
+            }
         });
         let rows = self.card.read_in(self.host, (&self.told, 0), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         [0, 1].map(|row: usize| rows[row].iter().map(|&word| f32::from_bits(word)).collect())
