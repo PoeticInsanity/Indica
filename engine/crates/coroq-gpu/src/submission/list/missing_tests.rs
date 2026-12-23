@@ -229,7 +229,7 @@ fn the_calls_after_a_reset_that_went_without_its_program_run_empty_or_as_made() 
         for guarded in ["0", "1"] {
             let output = std::process::Command::new(std::env::current_exe().expect("the tests' program"))
                 .args(["--exact", &own, "--nocapture", "--test-threads=1"])
-                .envs([(CHILD, "1"), ("COROQ_D3D12_WARP", "1"), (SWITCH, guarded)])
+                .envs([(CHILD, "1"), ("COROQ_D3D12_WARP", "1"), ("COROQ_COMPILE_COMMIT_GUARD", "0"), (SWITCH, guarded)])
                 .output()
                 .expect("a process of its own");
             let said = String::from_utf8_lossy(&output.stdout);
