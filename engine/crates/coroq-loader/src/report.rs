@@ -138,6 +138,15 @@ pub fn stopping() -> Option<u32> {
     (OWNER.load(Ordering::Acquire) != 0).then(|| STOP_EXIT_CODE.load(Ordering::Acquire))
 }
 
+pub fn process_ends(code: u32) {
+    ENDS_WITH.store(1 << 32 | u64::from(code), Ordering::Release);
+}
+
+fn ending() -> Option<u32> {
+    let word = ENDS_WITH.load(Ordering::Acquire);
+    (word != 0).then_some(word as u32)
+}
+
 const BACKTRACE: usize = 32;
 const THREAD_FRAMES: usize = 16;
 const DEADLINE_MS: u32 = 30_000;
@@ -159,6 +168,7 @@ static STOP_WORD: AtomicU64 = AtomicU64::new(0);
 static WILD_SAID: AtomicBool = AtomicBool::new(false);
 static DAMAGE_SAID: AtomicBool = AtomicBool::new(false);
 static INTERRUPTED_SAID: AtomicBool = AtomicBool::new(false);
+static ENDS_WITH: AtomicU64 = AtomicU64::new(0);
 static EARLY_THREAD: AtomicU32 = AtomicU32::new(0);
 static EARLY_AT: AtomicUsize = AtomicUsize::new(0);
 
@@ -571,6 +581,14 @@ pub fn resumed() {
 }
 
 fn post_request(request: &Request) -> bool {
+    if let Some(code) = ending() {
+        let calls: Vec<String> = request.frames.iter().map(|&frame| locate(frame as usize)).collect();
+        crate::crash::note_the_end(&format!(
+            "quit: something failed while the process was ending, its work done: it ends at once [{}]",
+            calls.join(" < ")
+        ));
+        end_process_with(code);
+    }
     let me = current_thread_id();
     release_parachute();
     claim_stop(me, request.cause.exit_code());

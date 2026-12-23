@@ -5,6 +5,8 @@ pub(crate) mod batch_take;
 #[cfg(test)]
 mod child;
 mod describe;
+#[cfg(test)]
+mod ending_tests;
 mod fallback;
 mod first_chance;
 pub(crate) mod frame_watch;
@@ -89,6 +91,11 @@ pub(crate) fn note_panic(info: &std::panic::PanicHookInfo<'_>) {
     let id = unsafe { windows_sys::Win32::System::Threading::GetCurrentThreadId() };
     let name = crate::report::lookup_thread_name(id);
     journal::append(&journal::with_title_tail(&format!("Coroq: panic on thread {name:?}: {info}")));
+}
+
+pub(crate) fn note_the_end(text: &str) {
+    journal::append(text);
+    coroq_base::logging::append(&coroq_base::logging::plain(tracing::Level::WARN, text));
 }
 
 pub(crate) fn crash_instruction_on() -> bool {

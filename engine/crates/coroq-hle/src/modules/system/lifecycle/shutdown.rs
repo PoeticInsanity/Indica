@@ -512,6 +512,7 @@ fn finish() -> ! {
         coroq_gpu::presentation::upscale::nr::clean_exit(told_to_the_next_run(code));
         coroq_base::logging::shutdown();
         coroq_base::logging::flush();
+        coroq_loader::report::process_ends(code);
         unsafe { ExitProcess(code) }
     })
 }

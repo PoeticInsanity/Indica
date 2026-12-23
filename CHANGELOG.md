@@ -248,6 +248,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher and in-game menu:** On a quality that is "Mixed", as Ray tracing quality is until you choose a level, the
   right arrow takes the lowest level that lowers nothing, and the left arrow the highest one that raises nothing. The
   right arrow took "Low".
+- **Game:** Closed while it was loading, the game could stay in memory for up to 20 seconds with its window gone. It now
+  ends at once.
 - **Memory and streaming:** On a card of 12 GB or more with Resizable BAR, the picture could stop for 40 to 100
   milliseconds while driving, when what the processor writes for the card needed another heap of 128 MB: Windows held the
   whole card while it gave it. The engine takes seven of these heaps at the start instead of four, as many as a few
