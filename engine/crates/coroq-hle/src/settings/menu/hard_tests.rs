@@ -183,6 +183,9 @@ fn no_room_for_a_new_file() {
     told(&bench, "graphics.json");
     assert!(!pick::edit_profile(&mut bench.s, |p| p.corner = 3));
     told(&bench, "overlay.toml");
+    let e = editor::display_field(&bench.s.opts, "mode", json!("windowed")).unwrap_err();
+    mode_not_kept(Some(&mut bench.s), &e);
+    told(&bench, "graphics.json");
     assert_eq!(texts(), [GAME, PANEL]);
     assert_eq!(in_force(&bench), taken);
 

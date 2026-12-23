@@ -170,10 +170,10 @@ fn hdr_mode(word: &str) -> Option<coroq_gpu::presentation::hdr::Mode> {
 
 fn display_switched(mode: coroq_gpu::presentation::display::Mode) {
     let spawned = std::thread::Builder::new().name("coroq-display-mode".into()).spawn(move || {
-        let guard = super::state();
+        let mut guard = super::state();
         let opts = guard.as_ref().map_or(&[][..], |s| &s.opts[..]);
         if let Err(e) = super::editor::display_field(opts, "mode", Value::from(mode.word())) {
-            tracing::warn!("settings: {} not written: {e}", super::editor::path().display());
+            super::menu::mode_not_kept(guard.as_mut(), &e);
         }
         if let Some(Value::Object(d)) = read_fields().and_then(|mut fields| fields.remove("display")) {
             next_display(d);

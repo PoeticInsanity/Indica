@@ -530,6 +530,14 @@ fn refused(file: &std::path::Path, e: &std::io::Error) -> String {
     tell("menu.file_refused", &[&file.display().to_string()])
 }
 
+pub(super) fn mode_not_kept(s: Option<&mut State>, e: &std::io::Error) {
+    let why = refused(editor::path(), e);
+    if let Some(s) = s {
+        s.menu.note = Some(why);
+        show(s);
+    }
+}
+
 fn waiting_for_a_key(s: &mut State, pressed: u32, new_key: Option<u8>, pad_pressed: u32) -> bool {
     if s.menu.pad_capture.is_some() {
         if matches!(new_key, Some(0x1b | 2)) {
