@@ -285,6 +285,7 @@ pub fn run(
     crate::hooks::heap_events::heap_events(&hash, image.base());
     crate::hooks::view_entry::install(&hash, image.base());
     crate::hooks::pool_walk::install(&hash, image.base());
+    crate::hooks::target_layout::install(&hash, image.base());
     crate::hooks::title_release::install(&hash, image.base());
     coroq_hle::modules::input::gameinput::mouse::install(&hash, image.base());
     crate::hooks::map_stage::install(&hash, image.base());

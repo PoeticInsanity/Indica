@@ -1,6 +1,8 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+pub mod layout;
+
 pub const PAGE: u64 = 0x1_0000;
 pub const ALIAS_PAGES_MOST: u32 = 0xFFFF;
 pub const ALIAS_PAGES_LEAST: u32 = 0x8000;

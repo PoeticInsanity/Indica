@@ -44,6 +44,7 @@ pub(crate) mod spin_fixes;
 mod stream_pool;
 mod structure_room;
 pub(crate) mod subrender;
+pub(crate) mod target_layout;
 #[cfg(test)]
 mod title_image;
 pub(crate) mod title_release;

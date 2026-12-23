@@ -1370,6 +1370,65 @@ mod reservation_tests {
     }
 }
 
+#[cfg(test)]
+mod whole_target_tests {
+    use super::*;
+
+    const POOL: usize = 3001;
+
+    struct Pool(Vec<usize>);
+
+    fn a_pool() -> Pool {
+        ALIAS_POOL_LEN.store(POOL, Ordering::Relaxed);
+        let (mut count, mut pages) = (POOL, vec![0; POOL]);
+        assert_eq!(XMemAllocatePhysicalPages(0, &mut count, pages.as_mut_ptr()), 1);
+        Pool(pages)
+    }
+
+    fn a_place(pages: usize) -> usize {
+        let kind = MEM_RESERVE | PAGE_2M_BIT | PAGE_64K_EXTRA_BIT;
+        let at = XMemVirtualAlloc(std::ptr::null_mut(), pages * PAGE, kind, 0x23, PAGE_READWRITE);
+        assert!(!at.is_null());
+        at as usize
+    }
+
+    fn map_all(targets: &[Vec<usize>], at_once: usize) -> usize {
+        let base = a_place(targets.iter().map(Vec::len).sum());
+        let mut at = base;
+        for pages in targets.iter().flat_map(|target| target.chunks(at_once)) {
+            assert_eq!(XMemMapPhysicalPages(at as *mut c_void, pages.len(), pages.as_ptr()) as usize, at);
+            at += pages.len() * PAGE;
+        }
+        base
+    }
+
+    fn shown(base: usize, pages: usize) -> Vec<usize> {
+        let physical = physical();
+        let place = |at: usize| {
+            let (start, (len, slice)) = physical.views.range(..=at).next_back().expect("a view");
+            assert!(at < start + len);
+            slice.index + (at - start) / PAGE
+        };
+        (0..pages).map(|k| place(base + k * PAGE)).collect()
+    }
+
+    fn in_a_ring(pool: &Pool, sizes: &[usize]) -> Vec<Vec<usize>> {
+        let mut ring = pool.0.iter().copied().cycle();
+        sizes.iter().map(|&n| ring.by_ref().take(n).collect()).collect()
+    }
+
+    #[test]
+    fn a_target_mapped_in_one_call_shows_the_pages_it_shows_64_kb_at_a_time() {
+        let pool = a_pool();
+        for sizes in [vec![130, 7, 64, 65, 1, 1, 300, 12], vec![900, 1200, 900, 1000, 3, 500], vec![37; 100]] {
+            let targets = in_a_ring(&pool, &sizes);
+            let pages = sizes.iter().sum();
+            let [one_by_one, whole] = [1, usize::MAX].map(|at_once| shown(map_all(&targets, at_once), pages));
+            assert!(one_by_one == whole, "{sizes:?}");
+        }
+    }
+}
+
 pub(crate) fn module() -> HleModule {
     coroq_gpu::memory::regions::mapped_pages_from(list_mapped_pages);
     HleModule {

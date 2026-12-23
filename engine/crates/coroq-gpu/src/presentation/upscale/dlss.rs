@@ -25,6 +25,7 @@ use crate::device::console::Console;
 use crate::device::object::This;
 use crate::presentation::framegen::offer::{self, Tier};
 use crate::presentation::upscale::refusal;
+pub use crate::presentation::upscale::reset::quick as quick_reset;
 
 pub mod title_sizes;
 pub mod chain;

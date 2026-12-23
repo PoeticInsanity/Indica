@@ -181,6 +181,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   during the change itself, and so is AMD's.
 - **Upscaling and frame generation:** Eleven seconds after a change of mode, the log says in one line how long the
   picture stood still and how many jolts of more than 50 ms followed.
+- **Engine and performance:** While a change of mode has the game make its render targets again, the game gives each its
+  memory 64 KB at a time, in sixteen to twenty thousand calls. It is given in one call for each target now, with the
+  same pages (`COROQ_TARGET_LAYOUT=0`: as before).
 - **Engine and performance:** When one of the game's scripts read through an empty pointer, its whole call ended there:
   the game went on, but the mission it ran could stay where it was. The read now gives 0, what the game's own scripts
   get past the end of a list, and the script goes on. When the same read comes back without a pause, or for a second
