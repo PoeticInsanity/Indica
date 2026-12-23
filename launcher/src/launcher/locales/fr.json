@@ -398,7 +398,7 @@
   "lowDiskDriverOld": "Anciens caches du pilote graphique : {0}, supprimés au prochain démarrage.",
   "gpuFeatures": "Direct3D 12, Shader Model 6.6, mesh shaders",
   "gpuFeaturesEmulated": "Direct3D 12, Shader Model 6.6, mesh shaders émulés",
-  "adviceMeshEmulated": "Cette carte n’a pas de mesh shaders : Coroq les émule. Le jeu tourne, et les scènes détaillées demandent plus de travail à la carte.",
+  "adviceMeshEmulated": "Cette carte n’a pas de mesh shaders : Coroq les émule. Les scènes détaillées demandent plus de travail à la carte.",
   "adviceMeshNoRays": "Le lancer de rayons reste désactivé.",
   "setupSkip": "Passer ces étapes",
   "setupWelcomeTitle": "Jouez à vos jeux Xbox Series sur ce PC",

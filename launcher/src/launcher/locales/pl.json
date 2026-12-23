@@ -398,7 +398,7 @@
   "lowDiskDriverOld": "Stare pamięci podręczne sterownika ({0}) zostaną usunięte przy następnym starcie.",
   "gpuFeatures": "Direct3D 12, Shader Model 6.6, shadery siatki",
   "gpuFeaturesEmulated": "Direct3D 12, Shader Model 6.6, emulowane shadery siatki",
-  "adviceMeshEmulated": "Ta karta nie ma shaderów siatki: Coroq je emuluje. Gra działa, a szczegółowe sceny bardziej obciążają kartę.",
+  "adviceMeshEmulated": "Ta karta nie ma shaderów siatki: Coroq je emuluje. Szczegółowe sceny bardziej obciążają kartę.",
   "adviceMeshNoRays": "Śledzenie promieni pozostaje wyłączone.",
   "setupSkip": "Pomiń te kroki",
   "setupWelcomeTitle": "Zagraj w swoje gry z Xbox Series na komputerze",

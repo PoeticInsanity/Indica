@@ -43,7 +43,7 @@ Pour lancer le lanceur avec Windows, ajoutez `--minimized` (la fenêtre démarre
 
 - **Votre propre jeu.** La version Xbox Series d'un jeu que vous possédez, dans un dossier de ce PC.
 - **Windows.** Windows 10 21H2 (build 19044) ou plus récent ; Windows 11 est conseillé.
-- **Carte graphique.** Direct3D 12 avec le Shader Model 6.6 et les barrières avancées : NVIDIA GeForce GTX série 10, AMD Radeon RX série 5000, Intel Arc, ou plus récente. Les mesh shaders des GTX 10 et RX 5000 sont émulés, et le jeu y tourne sans lancer de rayons. 8 Go de mémoire vidéo ou plus sont conseillés.
+- **Carte graphique.** Direct3D 12 avec le Shader Model 6.6 et les barrières avancées : NVIDIA GeForce GTX série 10, AMD Radeon RX série 5000, Intel Arc, ou plus récente. Les mesh shaders des GTX 10 et RX 5000 sont émulés, et le lancer de rayons y reste désactivé. 8 Go de mémoire vidéo ou plus sont conseillés.
 - **Mémoire et processeur.** 16 Go de mémoire vive et 6 cœurs ou plus sont conseillés. Un jeu demande environ 34 Go, RAM et fichier d'échange compris : laissez Windows gérer le fichier d'échange.
 
 Le lanceur vérifie tout cela à son premier démarrage, puis dans Paramètres › Ce PC, et dit ce qui manque.

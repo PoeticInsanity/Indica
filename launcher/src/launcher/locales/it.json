@@ -398,7 +398,7 @@
   "lowDiskDriverOld": "Vecchie cache del driver grafico: {0}, eliminate al prossimo avvio.",
   "gpuFeatures": "Direct3D 12, Shader Model 6.6, mesh shader",
   "gpuFeaturesEmulated": "Direct3D 12, Shader Model 6.6, mesh shader emulati",
-  "adviceMeshEmulated": "Questa scheda non ha mesh shader: Coroq li emula. Il gioco funziona, e le scene ricche di dettagli impegnano di più la scheda.",
+  "adviceMeshEmulated": "Questa scheda non ha mesh shader: Coroq li emula. Le scene ricche di dettagli impegnano di più la scheda.",
   "adviceMeshNoRays": "Il ray tracing resta disattivato.",
   "setupSkip": "Salta i passaggi",
   "setupWelcomeTitle": "Gioca su questo PC ai tuoi giochi Xbox Series",
