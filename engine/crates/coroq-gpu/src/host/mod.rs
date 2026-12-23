@@ -105,7 +105,9 @@ pub(crate) use flights::{
 };
 pub(crate) use lists::touched::minute_line as list_resets_line;
 pub(crate) use lists::{ALIVE, FastMap, FastSet, HostList, KeptByList, REUSE_CAP_BYTES, Repeat, Reuse, range_names};
-pub(crate) use objects::{desc_of, name, names_on, note_buffer, note_texture, references, retire, retire_sent, retired_waiting};
+pub(crate) use objects::{
+    desc_of, name, names_on, note_buffer, note_texture, references, retire, retire_apart, retire_sent, retired_waiting,
+};
 pub(crate) use present::{
     SwapChain, exclusive_window_event, match_display_format as display_format, presented,
     screen_interval, shown_client, shown_dpi, shown_how, shown_window,

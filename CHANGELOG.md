@@ -164,6 +164,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   card is done with every list the game had recorded by then, those it had not sent yet included. Only the sent ones were
   waited for, so a list sent later could have read black through such a view; none was open in the eight changes measured
   (`COROQ_LIST_FENCE=0`: only the sent ones).
+- **Upscaling and frame generation:** During a change of mode, the memory of NVIDIA's old parts, about 280 pieces, was
+  given back to Windows one piece at a time, on the game's thread or while DLSS waited: 0.1 to 0.2 seconds before the new
+  part of frame generation was begun. It goes on a thread of its own now.
 
 ## [1.4.1] - 2026-12-23
 

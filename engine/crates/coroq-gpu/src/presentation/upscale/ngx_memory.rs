@@ -169,5 +169,9 @@ extern "C" fn release<const FEATURE: usize>(resource: *mut c_void) {
             features::less(owner(FEATURE), bytes);
         }
     }
-    crate::host::retire(unknown);
+    if super::reset::quick() {
+        crate::host::retire_apart(unknown);
+    } else {
+        crate::host::retire(unknown);
+    }
 }

@@ -268,6 +268,21 @@ pub(crate) fn retire_sent<T: 'static>(object: T) {
         .push(started, DeferredDrop(Box::new(object), now_ms()));
 }
 
+struct Later<T: 'static>(Option<T>);
+
+impl<T: 'static> Drop for Later<T> {
+    fn drop(&mut self) {
+        if let Some(object) = self.0.take() {
+            retire(object);
+        }
+    }
+}
+
+pub(crate) fn retire_apart<T: 'static>(object: T) {
+    let later = vec![(0, DeferredDrop(Box::new(Later(Some(object))), now_ms()))];
+    drop(if drops_apart() { handed_over(later) } else { Err(later) });
+}
+
 pub(super) fn queue_behind(this: u64, kept: Vec<super::list_fence::Kept>) {
     if kept.is_empty() {
         return;
@@ -390,6 +405,10 @@ fn apart(done: Vec<(u64, DeferredDrop)>, may: bool) -> Result<(), Vec<(u64, Defe
     if !may || done.len() < apart_from(now_ms(), SLOW_UNTIL.load(Ordering::Relaxed)) || !drops_apart() {
         return Err(done);
     }
+    handed_over(done)
+}
+
+fn handed_over(done: Vec<(u64, DeferredDrop)>) -> Result<(), Vec<(u64, DeferredDrop)>> {
     static THREAD: OnceLock<bool> = OnceLock::new();
     let running = *THREAD.get_or_init(|| {
         std::thread::Builder::new()
@@ -437,6 +456,24 @@ fn small_batches_go_apart_only_while_the_system_is_slow() {
     assert_eq!([slow(68_700, 279), slow(2_000, 100), slow(2_000, 1)], [true; 3]);
     assert_eq!([slow(1_999, 1), slow(5_000, 10_000), slow(0, 0)], [false; 3], "many cheap ones are not slow");
     assert_eq!([apart_from(5, 0), apart_from(5, 5), apart_from(4, 5)], [APART_FROM, APART_FROM, 1]);
+}
+
+#[cfg(test)]
+#[test]
+fn what_is_handed_over_is_dropped_on_the_thread_of_the_drops() {
+    struct Tells(std::sync::mpsc::Sender<Option<String>>);
+    impl Drop for Tells {
+        fn drop(&mut self) {
+            let _ = self.0.send(std::thread::current().name().map(str::to_owned));
+        }
+    }
+    let (tell, told) = std::sync::mpsc::channel();
+    let one = || (0, DeferredDrop(Box::new(Tells(tell.clone())), now_ms()));
+    assert!(handed_over(vec![one(), one()]).is_ok());
+    for _ in 0..2 {
+        let thread = told.recv_timeout(std::time::Duration::from_secs(60)).expect("it is dropped");
+        assert_eq!(thread.as_deref(), Some("coroq-drops"));
+    }
 }
 
 pub(super) static DROP_COUNTS: [std::sync::atomic::AtomicU64; 3] = [const { std::sync::atomic::AtomicU64::new(0) }; 3];
