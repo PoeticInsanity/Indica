@@ -443,7 +443,7 @@ internal sealed partial class Shell {
                     Environment.SetEnvironmentVariable(UpdateSource.Variable,"http://127.0.0.1:9/InternalEXE/coroq");
                     shell.toastHost.Children.Clear();
                     shell.RepairFiles(); settle();
-                    need(toasts().Contains(broken + "The update server does not answer. Check this PC’s connection, then try again. " + shell.T("repairInstallerElse") + names),"no answer: " + String.Join(" | ",toasts()));
+                    need(toasts().Contains(broken + "The update server does not respond. Check this PC’s connection, then try again. " + shell.T("repairInstallerElse") + names),"no answer: " + String.Join(" | ",toasts()));
                     need(offered("Open coroq.app") != null && offered("Try again") != null,"the ways out of no answer");
                     var failed = shell.repairEnd;
                     press(offered("Try again"));

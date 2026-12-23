@@ -10,7 +10,7 @@ Each section starts from what you see. To save what happened in a report you can
 
 ## The game stops with code 4
 
-**The graphics card was removed by the driver.** The driver took the card away from the game, after a reset or a fault of the card; the game cannot go on. With one of Windows' own codes instead of code 4, the window says **the graphics card stopped answering (driver reset or card lost).**
+**The graphics card was removed by the driver.** The driver took the card away from the game, after a reset or a fault of the card; the game cannot go on. With one of Windows' own codes instead of code 4, the window says **the graphics card stopped responding (driver reset or card lost).**
 In `engine.log`, this stop reads `gpu.device-lost`; `coroq-cli explain gpu.device-lost` says the same.
 
 1. Play again. The session after a lost card records detailed graphics card diagnostics by itself, once; its report then says what the card was doing.
@@ -37,7 +37,7 @@ It helps because the engine asks Windows to hold that work back while the game's
 
 The picture froze, no other came, and the game's own watchdog ended it. The crash report names an access violation at that moment: that is how the watchdog stops the game, not what froze it.
 
-- During a benchmark, the window adds **The freeze happened while the benchmark moved between two zones.** Run the benchmark again: what was prepared is kept, and the next run usually goes through.
+- During a benchmark, the window adds **The game froze while the benchmark moved between two zones.** Run the benchmark again: what was prepared is kept, and the next run usually goes through.
 - In a game, relaunch, then save the report with what you were doing.
 
 ## Orange dots at night
@@ -111,7 +111,7 @@ An antivirus, a full drive or a copy cut short can leave Coroq without one of it
 
 - **Repair** downloads the same version again, checks it against its published SHA-256, then replaces only the files that are missing or changed. Games, saves and settings stay. Nothing is replaced while a game runs.
 - When one of the launcher's own files was replaced, it offers to restart.
-- If the server does not answer, or no longer offers this version, download the latest Coroq Setup from the Releases page of Coroq's repository and run it. A portable copy: download the latest package there and extract it over its folder.
+- If the server does not respond, or no longer offers this version, download the latest Coroq Setup from the Releases page of Coroq's repository and run it. A portable copy: download the latest package there and extract it over its folder.
 - If the same file goes missing again, your antivirus removes it: restore it and allow Coroq there (Windows Security › Protection history).
 
 ## The launcher window turns black or grey

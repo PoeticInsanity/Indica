@@ -174,7 +174,7 @@ host dll       "D:\\Tools\\trainer.dll" refused: missing mapped-title callback
 
 ### When the game stops
 
-1. **The game stopped**: what happened, what to do, and **Play once without mods** when mods were loaded. "The game froze, then stopped by itself" means the game stopped answering and its own watchdog ended it. A mod or a script that waits on the game is a usual suspect.
+1. **The game stopped unexpectedly**: what happened, what to do, and **Play once without mods** when mods were loaded. "The game froze, then stopped by itself" means the game stopped responding and its own watchdog closed it. A mod or a script that waits on the game is a usual suspect.
 2. **The crash report** (`crash-<date>-<time>.txt`). Its first lines:
 
    ```

@@ -4,7 +4,7 @@
 
 Find the logs, read what the launcher says after a stop, and save a report you can share if you wish.
 
-**On this page:** [Where the logs are](#where-the-logs-are) · [What the launcher keeps](#what-the-launcher-keeps) · [Log window](#log-window) · ["The game stopped"](#the-game-stopped) · [The crash report](#the-crash-report) · [Report a problem](#report-a-problem)
+**On this page:** [Where the logs are](#where-the-logs-are) · [What the launcher keeps](#what-the-launcher-keeps) · [Log window](#log-window) · ["The game stopped unexpectedly"](#the-game-stopped-unexpectedly) · [The crash report](#the-crash-report) · [Report a problem](#report-a-problem)
 
 ## Where the logs are
 
@@ -63,7 +63,7 @@ The engine's lines, live during a game, in the launcher's theme and language.
 
 The raw log stays in `session.log`.
 
-## "The game stopped"
+## "The game stopped unexpectedly"
 
 When a game ends with a code other than 0, the launcher opens a window.
 
@@ -77,7 +77,7 @@ When a game ends with a code other than 0, the launcher opens a window.
 | --- | --- |
 | 0 | the game closed normally. |
 | 1 | the engine could not start: a file or folder is missing or refused. |
-| 2 | this PC or this version of Windows does not suit the engine. |
+| 2 | this PC or this version of Windows does not meet the engine's requirements. |
 | 3 | the engine crashed on an unexpected error. |
 | 4 | the graphics card was removed by the driver. |
 | 5 | the game stopped responding and was closed. |
@@ -90,7 +90,7 @@ Codes that come from Windows rather than the engine:
 | `0xC0000005`, `0xC0000374`, `0xC00000FD` | the engine stopped on a memory access error. |
 | `0xC0000135`, `0xC0000142`, `0xC000007B` | a library (DLL) is missing or could not load. |
 | `0xC000013A` | the session was closed from outside. |
-| `0x887A0005`, `0x887A0006`, `0x887A0007`, `0x887A0020` | the graphics card stopped answering (driver reset or card lost). |
+| `0x887A0005`, `0x887A0006`, `0x887A0007`, `0x887A0020` | the graphics card stopped responding (driver reset or card lost). |
 
 - After a freeze that the game's watchdog ended, the cause reads "the game froze, then stopped by itself.", whatever the code.
 - On code 2 the title becomes **This PC cannot run the game**, with what is missing and no **Play again**: it changes nothing while the cause remains.
@@ -119,7 +119,7 @@ Mods that cause stops: [Mods](mods.md).
 
 ## Report a problem
 
-**Report a problem** is the button at the top of **Help**. The "The game stopped" window has it too, and so does each stop under **Recent problems**, in Help. **Export…**, under **Logs**, opens the same window with every part and nothing to describe.
+**Report a problem** is the button at the top of **Help**. The "The game stopped unexpectedly" window has it too, and so does each stop under **Recent problems**, in Help. **Export…**, under **Logs**, opens the same window with every part and nothing to describe.
 
 > [!NOTE]
 > Nothing is sent: the report is a ZIP that stays on this PC until you share it yourself.

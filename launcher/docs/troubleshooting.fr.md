@@ -37,7 +37,7 @@ Cela aide parce que le moteur demande à Windows de suspendre ce travail tant qu
 
 L'image s'est figée, aucune autre n'est venue, et le chien de garde du jeu lui-même l'a arrêté. Le rapport de plantage nomme une violation d'accès à ce moment : c'est ainsi que le chien de garde arrête le jeu, pas ce qui l'a figé.
 
-- Pendant un benchmark, la fenêtre ajoute **Le gel est arrivé pendant un déplacement du benchmark entre deux zones.** Relancez le benchmark : ce qui a été préparé est gardé, la mesure suivante passe en général.
+- Pendant un benchmark, la fenêtre ajoute **Le jeu s'est figé pendant un déplacement du benchmark entre deux zones.** Relancez le benchmark : ce qui a été préparé est gardé, la mesure suivante passe en général.
 - En partie, relancez, puis enregistrez le rapport avec ce que vous faisiez.
 
 ## Des points orange la nuit

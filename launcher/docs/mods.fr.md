@@ -174,7 +174,7 @@ host dll       "D:\\Outils\\trainer.dll" refused: missing mapped-title callback
 
 ### Quand le jeu s'arrête
 
-1. **« Le jeu s'est arrêté »** : ce qui s'est passé, ce qu'il faut faire, et **Jouer une fois sans mods** quand des mods étaient chargés. « Le jeu s'est figé, puis s'est arrêté de lui-même » signifie que le jeu ne répondait plus et que son propre chien de garde l'a arrêté. Un mod ou un script qui attend le jeu est un suspect habituel.
+1. **« Le jeu s'est arrêté de façon inattendue »** : ce qui s'est passé, ce qu'il faut faire, et **Jouer une fois sans mods** quand des mods étaient chargés. « Le jeu s'est figé, puis s'est arrêté de lui-même » signifie que le jeu ne répondait plus et que son propre chien de garde l'a arrêté. Un mod ou un script qui attend le jeu est un suspect habituel.
 2. **Le rapport de plantage** (`crash-<date>-<heure>.txt`). Ses premières lignes :
 
    ```
