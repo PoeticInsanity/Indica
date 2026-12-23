@@ -3,6 +3,7 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock};
+use std::time::Instant;
 
 static FRAME: AtomicU32 = AtomicU32::new(0);
 static IN_A_REPLAY: AtomicBool = AtomicBool::new(false);
@@ -18,6 +19,7 @@ pub struct Turns {
 enum Length {
     Whole,
     Seconds(i64),
+    Anywhere(i64),
     Frames(u32),
 }
 
@@ -42,8 +44,13 @@ pub fn zone_in_flight() -> Option<usize> {
     crate::overlay::bench::zone_in_flight()
 }
 
-fn second() -> Option<i64> {
-    if IN_A_REPLAY.load(Relaxed) { Some(0) } else { crate::overlay::bench::flight_second() }
+fn second(length: Length) -> Option<i64> {
+    static FIRST_ASKED: OnceLock<Instant> = OnceLock::new();
+    match length {
+        _ if IN_A_REPLAY.load(Relaxed) => Some(0),
+        Length::Anywhere(_) => Some(FIRST_ASKED.get_or_init(Instant::now).elapsed().as_secs() as i64),
+        _ => crate::overlay::bench::flight_second(),
+    }
 }
 
 impl Turns {
@@ -56,7 +63,7 @@ impl Turns {
     }
 
     pub fn on_in_flight(&self) -> bool {
-        self.on() && self.length.get().is_some_and(|length| length.in_use(second()))
+        self.on() && self.length.get().is_some_and(|&length| length.in_use(second(length)))
     }
 
     pub fn on_at(&self, frame: u32) -> bool {
@@ -70,7 +77,7 @@ impl Turns {
         if length == Length::Whole {
             return true;
         }
-        let on = length.on_at(second(), frame);
+        let on = length.on_at(second(length), frame);
         let now = if let Length::Frames(_) = length { 1 } else { 1 + u8::from(on) };
         if self.said.load(Relaxed) != now && self.said.swap(now, Relaxed) != now {
             match length {
@@ -80,6 +87,11 @@ impl Turns {
                 ),
                 Length::Seconds(seconds) => tracing::info!(
                     "turns: {} is {} ({seconds} s on, {seconds} s off, from the start of each measured flight: COROQ_TURNS)",
+                    self.switch,
+                    if on { "on" } else { "off" }
+                ),
+                Length::Anywhere(seconds) => tracing::info!(
+                    "turns: {} is {} ({seconds} s on, {seconds} s off, in a measured flight or not: COROQ_TURNS)",
                     self.switch,
                     if on { "on" } else { "off" }
                 ),
@@ -98,7 +110,7 @@ impl Length {
     fn on_at(self, second: Option<i64>, frame: u32) -> bool {
         second.is_none_or(|second| match self {
             Length::Whole => true,
-            Length::Seconds(seconds) => second / seconds % 2 == 0,
+            Length::Seconds(seconds) | Length::Anywhere(seconds) => second / seconds % 2 == 0,
             Length::Frames(frames) => frame / frames % 2 == 0,
         })
     }
@@ -110,15 +122,18 @@ fn length_for(switch: &str, asked: &str) -> Length {
         return Length::Whole;
     };
     let length = length.trim();
-    match length.strip_suffix('f') {
-        Some(frames) => frames.parse().ok().filter(|&frames| frames > 0).map_or(Length::Whole, Length::Frames),
-        None => length.parse().ok().filter(|&seconds| seconds > 0).map_or(Length::Whole, |s: i64| Length::Seconds(s.min(600))),
-    }
+    let seconds = |text: &str| text.parse().ok().filter(|&seconds| seconds > 0).map(|seconds: i64| seconds.min(600));
+    let read = match (length.strip_suffix('f'), length.strip_suffix('w')) {
+        (Some(frames), _) => frames.parse().ok().filter(|&frames| frames > 0).map(Length::Frames),
+        (_, Some(anywhere)) => seconds(anywhere).map(Length::Anywhere),
+        _ => seconds(length).map(Length::Seconds),
+    };
+    read.unwrap_or(Length::Whole)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Length, Turns, length_for};
+    use super::{Length, Turns, length_for, second};
 
     #[test]
     fn a_switch_takes_turns_only_where_it_is_named() {
@@ -130,6 +145,15 @@ mod tests {
             [Length::Seconds(7), Length::Seconds(20), whole, whole, Length::Frames(2), whole, whole, whole]
         );
         assert_eq!(length_for("COROQ_ONE", ""), whole);
+        let anywhere = ["4w", " 700w", "0w", "w"].map(|length| length_for("COROQ_ONE", &format!("COROQ_ONE:{length}")));
+        assert_eq!(anywhere, [Length::Anywhere(4), Length::Anywhere(600), whole, whole]);
+    }
+
+    #[test]
+    fn turns_of_the_world_need_no_flight() {
+        let length = Length::Anywhere(4);
+        assert_eq!([0, 3, 4, 7, 8].map(|second| length.on_at(Some(second), 1)), [true, true, false, false, true]);
+        assert!(second(length).is_some(), "it counts before any flight");
     }
 
     #[test]
