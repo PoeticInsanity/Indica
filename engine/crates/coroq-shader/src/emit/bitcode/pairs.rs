@@ -7,28 +7,28 @@ use super::{Attr, Bin, Inst, Module, Op, Rmw, Term, Ty, TypeDef, V, for_each_ope
 
 type Why = &'static str;
 
-const BARRIER: i64 = 80;
+pub(super) const BARRIER: i64 = 80;
 const WAIT: i64 = 1;
-const GROUP_SPACE: u32 = 3;
-const THREAD_ID: i64 = 93;
-const THREAD_ID_IN_GROUP: i64 = 95;
-const FLAT_THREAD_ID: i64 = 96;
-const WAVE_IS_FIRST_LANE: i64 = 110;
-const WAVE_LANE_INDEX: i64 = 111;
+pub(super) const GROUP_SPACE: u32 = 3;
+pub(super) const THREAD_ID: i64 = 93;
+pub(super) const THREAD_ID_IN_GROUP: i64 = 95;
+pub(super) const FLAT_THREAD_ID: i64 = 96;
+pub(super) const WAVE_IS_FIRST_LANE: i64 = 110;
+pub(super) const WAVE_LANE_INDEX: i64 = 111;
 const WAVE_LANE_COUNT: i64 = 112;
 const WAVE_ANY: i64 = 113;
 const WAVE_ALL: i64 = 114;
 const WAVE_ALL_EQUAL: i64 = 115;
-const WAVE_BALLOT: i64 = 116;
-const WAVE_READ_AT: i64 = 117;
+pub(super) const WAVE_BALLOT: i64 = 116;
+pub(super) const WAVE_READ_AT: i64 = 117;
 const WAVE_READ_FIRST: i64 = 118;
-const WAVE_ACTIVE_OP: i64 = 119;
-const WAVE_ACTIVE_BIT: i64 = 120;
-const WAVE_PREFIX_OP: i64 = 121;
+pub(super) const WAVE_ACTIVE_OP: i64 = 119;
+pub(super) const WAVE_ACTIVE_BIT: i64 = 120;
+pub(super) const WAVE_PREFIX_OP: i64 = 121;
 const QUAD_READ_AT: i64 = 122;
 const QUAD_OP: i64 = 123;
-const WAVE_ALL_BIT_COUNT: i64 = 135;
-const WAVE_PREFIX_BIT_COUNT: i64 = 136;
+pub(super) const WAVE_ALL_BIT_COUNT: i64 = 135;
+pub(super) const WAVE_PREFIX_BIT_COUNT: i64 = 136;
 
 const NOT_KNOWN: Why = "lane pairs: a wave or thread operation the pairing does not know";
 const IN_REGION: Why = "lane pairs: a wave operation inside a per-lane branch";
@@ -71,7 +71,7 @@ const BALLOT_USE: Why = "lane pairs: a ballot read other than by its dwords";
 const REDUCTION: Why = "lane pairs: a wave reduction the pairing does not combine";
 const MALFORMED: Why = "lane pairs: the paired module is not well formed";
 
-fn idoms(succ: &[Vec<usize>], root: usize) -> Vec<usize> {
+pub(super) fn idoms(succ: &[Vec<usize>], root: usize) -> Vec<usize> {
     let n = succ.len();
     let mut seen = vec![false; n];
     let mut post = Vec::new();
@@ -448,7 +448,7 @@ impl Module {
         self.well_formed()
     }
 
-    fn dx_func(&mut self, name: &str, attr: Attr, ret: Ty, params: &[Ty]) -> u32 {
+    pub(super) fn dx_func(&mut self, name: &str, attr: Attr, ret: Ty, params: &[Ty]) -> u32 {
         let i32t = self.int(32);
         let mut all = vec![i32t];
         all.extend_from_slice(params);
@@ -467,14 +467,14 @@ impl Module {
         V::Inst(i)
     }
 
-    fn barrier_waits(&self, i: u32) -> bool {
+    pub(super) fn barrier_waits(&self, i: u32) -> bool {
         let Op::Call(_, args) = &self.insts[i as usize].op else {
             return true;
         };
         args.get(1).and_then(|&m| self.int_value(m)).is_none_or(|mode| mode & WAIT != 0)
     }
 
-    fn space_of(&self, ptr: V) -> Option<u32> {
+    pub(super) fn space_of(&self, ptr: V) -> Option<u32> {
         match &self.types[self.type_of(ptr).0 as usize] {
             TypeDef::Ptr(_, space) => Some(*space),
             _ => None,

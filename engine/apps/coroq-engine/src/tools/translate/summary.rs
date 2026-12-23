@@ -238,11 +238,12 @@ fn write_exact(out: &mut Summary, t: &Tally, seeds: u32, compared: Comparison) {
         }
         Comparison::ExactLot | Comparison::Execz => "the exact lot",
         Comparison::WideTiles => "the widened tile word (COROQ_WIDE_TILES)",
+        Comparison::Meetings => "the meetings of the waves of a group",
     };
-    let changed_into = if compared == Comparison::WideTiles {
-        "programs proven over every input".to_owned()
-    } else {
-        format!("equal ones over {seeds} seeds")
+    let changed_into = match compared {
+        Comparison::WideTiles => "programs proven over every input".to_owned(),
+        Comparison::Meetings => "programs whose waves meet at every sync".to_owned(),
+        _ => format!("equal ones over {seeds} seeds"),
     };
     let [same, neither, equal, different, unchecked] = t.exact_counts;
     out.row(

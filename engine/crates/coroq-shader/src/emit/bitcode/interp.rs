@@ -371,6 +371,10 @@ fn property(m: &Module, tag: i64) -> Option<Option<Md>> {
     props.chunks(2).find(|p| p.len() == 2 && md_int(m, p[0]) == Some(tag)).map(|p| p[1])
 }
 
+pub(crate) fn lanes_of(m: &Module) -> Option<(u32, Option<u32>)> {
+    group(m).map(|g| (g.iter().product(), wave(m)))
+}
+
 fn group(m: &Module) -> Option<[u32; 3]> {
     let t = match property(m, 4) {
         Some(t) => md_ops(m, t),

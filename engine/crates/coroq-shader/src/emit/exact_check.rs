@@ -110,6 +110,44 @@ pub fn check_mesh_outputs(
     )
 }
 
+pub fn check_meetings(
+    c: &Container,
+    native: &NativeProgram,
+    p: &ir::Program,
+    st: &structure::Structured,
+    io: &io::Io,
+    res: &resource::Resources,
+    _: u32,
+) -> Verdict {
+    let (made, kept) = capture(|| super::emit(c, native, p, st, io, res));
+    let Ok(shader) = made else { return Verdict::Same };
+    let Some(m) = module_of(kept, &shader.dxil) else {
+        return Verdict::Failed("the module of the translation was not kept".into());
+    };
+    let Some((threads, wave)) = interp::lanes_of(&m) else { return Verdict::Same };
+    if wave.is_some_and(|w| threads <= w) {
+        return Verdict::Same;
+    }
+    let found = m.meetings(threads);
+    match found.apart.first() {
+        _ if found.syncs == 0 => Verdict::Same,
+        None if found.ends == 0 => Verdict::Proven(format!("{} group syncs, each met by every wave of the group", found.syncs)),
+        None => Verdict::Proven(format!(
+            "{} group syncs, each met by every wave of the group that has not ended ({} choices end one)",
+            found.syncs, found.ends
+        )),
+        Some(a) => Verdict::Failed(format!(
+            "{} group syncs, {} choices with syncs under them that two waves of a group may make differently; block {} has {}, \
+             by {}",
+            found.syncs,
+            found.apart.len(),
+            a.block,
+            a.syncs,
+            a.from
+        )),
+    }
+}
+
 pub fn check_wide_tiles(raw: &[u8], native: &NativeProgram) -> Verdict {
     let table = super::by_hash::wide_tile_role(&native.code);
     let code = super::wide_tiles_check::role_by_code(&native.code, native.wave64);

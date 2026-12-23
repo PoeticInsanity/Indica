@@ -11,6 +11,7 @@ pub(super) mod lds_cas;
 mod lds_cas_tests;
 pub(super) mod amd;
 mod fastfp;
+mod meetings;
 pub mod opt;
 pub(super) mod pairs;
 mod pressure;

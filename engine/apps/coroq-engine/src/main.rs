@@ -139,7 +139,8 @@ enum Command {
             (`COROQ_SHADER_FLOW`) instead; with `COROQ_EXACT_OF=mesh`, again with every mesh output stored \
             at its export (`COROQ_MESH_EARLY_OUTPUTS`); with `COROQ_EXACT_OF=wide_tiles`, translated whole \
             without the widened tile word (`COROQ_WIDE_TILES`), and a change proven on the program's patched \
-            ranges")]
+            ranges; with `COROQ_EXACT_OF=meetings`, nothing is run: each sync of a group is proven to be met by \
+            every wave of the group")]
         #[arg(long)]
         exact: bool,
         #[arg(help = "How many threads work (by default, one per logical core)")]
