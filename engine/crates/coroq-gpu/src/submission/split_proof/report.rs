@@ -15,10 +15,11 @@ const LINES_MOST: usize = 24;
 const FEW_LINES_MOST: usize = 8;
 
 fn command_says(kind: u8) -> &'static str {
-    ["draw", "indexed draw", "dispatch", "mesh draw", "indirect run", "copy", "clear", "resolve", "wait or value", "query"]
-        .get(usize::from(kind))
-        .copied()
-        .unwrap_or("command")
+    let kinds = [
+        "draw", "indexed draw", "dispatch", "mesh draw", "indirect run", "copy", "clear", "resolve", "wait for a value", "query",
+        "written value",
+    ];
+    kinds.get(usize::from(kind)).copied().unwrap_or("command")
 }
 
 fn kind_says(kind: Kind) -> &'static str {

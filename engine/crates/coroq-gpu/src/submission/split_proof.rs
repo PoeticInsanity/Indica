@@ -41,8 +41,9 @@ pub(crate) const INDIRECT: u8 = 4;
 pub(crate) const COPY: u8 = 5;
 pub(crate) const CLEAR: u8 = 6;
 pub(crate) const RESOLVE: u8 = 7;
-pub(crate) const VALUE: u8 = 8;
+pub(crate) const WAIT: u8 = 8;
 pub(crate) const QUERY: u8 = 9;
+pub(crate) const VALUE: u8 = 10;
 
 const AT_START: u32 = 0;
 const AT_START_AGAIN: u32 = 1;

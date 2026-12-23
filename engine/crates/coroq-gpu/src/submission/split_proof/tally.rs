@@ -6,6 +6,7 @@ use std::collections::hash_map::Entry;
 use std::sync::Arc;
 
 use super::reads::Mask;
+use super::record::name;
 use crate::host::FastMap;
 use crate::textures::resource::{Layouts, made_side};
 
@@ -656,7 +657,8 @@ impl Phase {
             let asks = Asks { program: command.key.program, at, masks, known: &known.masks };
             let late = part.late.get(read.watched as usize).and_then(|l| l.touches(&asks));
             let state = if read.owner == 0 { 0 } else { scratch.textures.get(&read.owner).map_or(0, Texture::state) };
-            let before = scratch.last.get(&read.name).map(|l| (l.value, l.words.of(&parts[l.part].words)));
+            let last = scratch.last.get(&read.name).filter(|_| read.name & name::CLASS != name::OPERAND);
+            let before = last.map(|l| (l.value, l.words.of(&parts[l.part].words)));
             let seen = Seen { read: *read, words: read.words.of(&part.words), before, state, late, asks };
             known_read.take(side, &seen, block, known.seen);
         }
@@ -767,6 +769,9 @@ impl Tally {
             graded(f.bits(side, seen), f.certain).or(few)
         };
         for (key, known) in &mut p.keys {
+            if key.call == super::AT_START_AGAIN && key.kind == super::VALUE {
+                continue;
+            }
             let seen = known.seen;
             let of = seen.map(|b| b.n);
             for (side, what) in [(0, What::OnlyWhole), (1, What::OnlySplit)] {
@@ -1094,6 +1099,29 @@ mod tests {
         }
         let found: Vec<_> = told(&mut tally).iter().map(|f| (call(f), f.what)).collect();
         assert_eq!(found, [(0x140, What::OnlySplit), (0x180, What::OnlyWhole)]);
+    }
+
+    #[test]
+    fn the_value_a_part_writes_again_at_its_own_start_says_nothing() {
+        use crate::submission::split_proof::{AT_START_AGAIN, COPY, VALUE};
+        let run = |kind: u8| {
+            let mut tally = Tally::default();
+            for block in 0..60 {
+                let split = block % 2 == 1;
+                let at = |value: u64| Read::plain(name::OPERAND, value);
+                let (mut a, mut b) = (Recorded::default(), Recorded::default());
+                command(&mut a, 0x100, &[(at(5), &[])]);
+                if split {
+                    command(&mut b, AT_START_AGAIN, &[(at(9), &[])]);
+                    b.commands[0].key.kind = kind;
+                }
+                command(&mut b, 0x200, &[(at(5), &[])]);
+                tally.take(0, split, block, &[&a, &b], &|_| None);
+            }
+            told(&mut tally).iter().map(|f| (call(f), f.what)).collect::<Vec<_>>()
+        };
+        assert_eq!(run(VALUE), [], "nor does it change what the command after it is given");
+        assert_eq!(run(COPY), [(AT_START_AGAIN, What::OnlySplit)]);
     }
 
     #[test]

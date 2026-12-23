@@ -2866,7 +2866,7 @@ impl ValueWait {
 
 fn wait_for(this: This, address: u64, comparison: u32, reference: u64, mask: Option<u32>) {
     let _zone = coroq_telemetry::zone_fine!("list: wait for a memory value");
-    split_proof::plain(this, split_proof::VALUE, || [(0, address), (0, u64::from(comparison) + 1), (0, 1)]);
+    split_proof::plain(this, split_proof::WAIT, || [(0, address), (0, u64::from(comparison) + 1), (0, 1)]);
     let wait = ValueWait {
         address,
         comparison,
