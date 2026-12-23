@@ -428,15 +428,9 @@ pub(super) fn resume_due(frame: u64) -> bool {
 }
 
 const EVERY_MS: u64 = 1_000;
-const EVERY_SHORT_MS: u64 = 250;
 
-pub(crate) fn every_ms(asked: Option<u64>, six_gb: bool, waits: bool) -> u64 {
-    match asked {
-        _ if !waits => EVERY_MS,
-        Some(ms) => ms,
-        None if six_gb => EVERY_SHORT_MS,
-        None => EVERY_MS,
-    }
+pub(crate) fn every_ms(asked: Option<u64>, waits: bool) -> u64 {
+    asked.filter(|_| waits).unwrap_or(EVERY_MS)
 }
 
 pub(super) fn every() -> std::time::Duration {
@@ -445,14 +439,13 @@ pub(super) fn every() -> std::time::Duration {
         let asked = std::env::var("COROQ_EVACUATION_EVERY_MS").ok().and_then(|v| v.trim().parse().ok());
         tracing::info!(
             asked,
-            "mip evacuation: a pass every {EVERY_MS} ms at most, and while streamed textures or geometry wait in the PC's \
-             memory for room on the card, every {EVERY_SHORT_MS} ms on a card under 7 GB (COROQ_EVACUATION_EVERY_MS: \
-             another time while some wait, on every card)"
+            "mip evacuation: a pass every {EVERY_MS} ms at most (COROQ_EVACUATION_EVERY_MS: another time while streamed \
+             textures or geometry wait in the PC's memory for room on the card)"
         );
         asked
     });
     let waits = crate::memory::host_pools::geometry_in_pc() + crate::memory::host_pools::streamed_in_pc() > 0;
-    std::time::Duration::from_millis(every_ms(asked, card_budget::six_gb::on(), waits))
+    std::time::Duration::from_millis(every_ms(asked, waits))
 }
 
 fn slice() -> Option<std::time::Duration> {
@@ -486,17 +479,11 @@ mod every_tests {
     use super::*;
 
     #[test]
-    fn heaps_are_emptied_faster_only_while_something_waits_for_the_card_and_only_under_7_gb() {
-        for (asked, six_gb, waits, ms) in [
-            (None, false, false, 1_000),
-            (None, false, true, 1_000),
-            (None, true, false, 1_000),
-            (None, true, true, 250),
-            (Some(1_000), true, true, 1_000),
-            (Some(100), false, true, 100),
-            (Some(100), true, false, 1_000),
-        ] {
-            assert_eq!(every_ms(asked, six_gb, waits), ms, "{asked:?} {six_gb} {waits}");
+    fn heaps_are_emptied_once_a_second_unless_asked_and_only_while_something_waits_for_the_card() {
+        for (asked, waits, ms) in
+            [(None, false, 1_000), (None, true, 1_000), (Some(250), true, 250), (Some(250), false, 1_000), (Some(2_000), true, 2_000)]
+        {
+            assert_eq!(every_ms(asked, waits), ms, "{asked:?} {waits}");
         }
     }
 }

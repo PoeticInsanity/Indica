@@ -210,7 +210,7 @@ struct Rules {
     every_ms: Option<u64>,
 }
 
-const ALL: Rules = Rules { returns: true, every_ms: None };
+const ALL: Rules = Rules { returns: true, every_ms: Some(250) };
 
 struct City {
     budget: u64,
@@ -357,7 +357,7 @@ impl City {
         self.empty_heaps(recent, geometry);
         let waits = self.in_pc(What::Geometry) + self.in_pc(What::Streamed) > 0;
         let ms = u64::from(self.pieces.tick) * 1000 / u64::from(TICKS);
-        if ms >= self.evacuated_at + mips::evacuation_every_ms(self.rules.every_ms, true, waits) {
+        if ms >= self.evacuated_at + mips::evacuation_every_ms(self.rules.every_ms, waits) {
             self.evacuated_at = ms;
             self.evacuate();
         }
@@ -550,7 +550,7 @@ fn a_city_holds_on_a_card_of_6_gb_and_nothing_goes_back_and_forth() {
 #[test]
 fn what_the_card_refused_in_a_rush_comes_back_once_the_player_stops() {
     for card in cards() {
-        let slow = Rules { every_ms: Some(1000), ..ALL };
+        let slow = Rules { every_ms: None, ..ALL };
         let [stays, slowly, comes_back] = [Rules { returns: false, ..slow }, slow, ALL].map(|rules| {
             let mut city = City::new(card.0, card.1, rules);
             city.drive(30, 0, ROAD);

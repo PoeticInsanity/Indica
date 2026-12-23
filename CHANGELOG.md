@@ -157,6 +157,9 @@ prepared with 1.3 stay ready.
 - **Memory and streaming:** `COROQ_PC_GEOMETRY_BACK=1` lets streamed geometry that went to the PC's memory because the
   card was full come back once there is room for it, the most used first, and textures kept for later give way to it. Off
   by default.
+- **Memory and streaming:** `COROQ_EVACUATION_EVERY_MS` sets the time, in milliseconds, between two passes that empty the
+  nearly empty blocks of streamed textures, while something waits in the PC's memory for room on the card. A second by
+  default, on every card.
 
 ### Changed
 
@@ -225,10 +228,6 @@ prepared with 1.3 stay ready.
 - **Memory and streaming:** On cards under 7 GB, a texture that went to the PC's memory because the card was full comes
   back once there is room for it. It used to stay there, read over the bus, until the game changed its detail
   (`COROQ_PC_TEXTURES_BACK`: 1 on every card, 0 on none).
-- **Memory and streaming:** On cards under 7 GB, the nearly empty blocks of streamed textures are emptied four times a
-  second instead of once, while something waits in the PC's memory for room on the card. At the entry of the city on a
-  simulated 8 GB card, 256 MB lay unused in them and took 50 seconds to come back (`COROQ_EVACUATION_EVERY_MS`: the time
-  between two while something waits, on every card).
 - **Memory and streaming:** On cards under 7 GB, the second copy of a shadow map, the one shaders write, takes memory
   only while the game writes it and for 10 seconds after. The lamps' shadow maps kept 265 MB of such copies, and at most
   25 of the 312 were used in a picture (`COROQ_TWIN_PAGES`: 1 on every card, 0 on none).
