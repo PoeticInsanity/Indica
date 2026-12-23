@@ -366,16 +366,16 @@ struct BootOptions {
     host_topology: bool,
 }
 
-fn game_image(selection: &std::path::Path) -> Result<(PathBuf, image::Image)> {
+fn game_image<T>(selection: &std::path::Path, read: fn(&std::path::Path) -> Result<T>) -> Result<(PathBuf, T)> {
     let missing = |e: anyhow::Error| coded("start.game-not-found", Some(selection.display().to_string()), e);
     let image = package::image_path(selection).map_err(missing)?;
-    let plan = image::inspect(&image).map_err(missing)?;
+    let plan = read(&image).map_err(missing)?;
     Ok((image, plan))
 }
 
 impl BootOptions {
     fn run(self, windowed: bool) -> Result<ExitCode> {
-        let (image, plan) = game_image(&self.image)?;
+        let (image, plan) = game_image(&self.image, image::inspect)?;
         let program = std::env::current_exe()?;
         let bundled_python = program.with_file_name("runtime").join("python.exe");
         let python = self.python.unwrap_or_else(|| {
@@ -488,7 +488,7 @@ fn run(mut matches: clap::ArgMatches, cli: &mut clap::Command) -> Result<ExitCod
             {
                 let folder = std::env::current_exe()?.with_file_name("native");
                 if let Some(engine) = native::find_engine(&folder) {
-                    let (image, _) = game_image(&options.image)?;
+                    let (image, ()) = game_image(&options.image, image::check)?;
                     return native::run(&engine, &image, &options.console);
                 }
                 let runtime = std::env::current_exe()?.with_file_name("runtime").join("python.exe");

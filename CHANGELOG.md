@@ -85,6 +85,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   one, which the launcher makes after each game: the lists of pipelines, the shader cache, the engine, the game, the
   graphics settings, the card and its driver. After any change they are checked as before.
   `COROQ_CHECK_ANSWER_KEPT=0` checks them at every start. The engine's log now says how long that check took.
+- **Launcher:** Play no longer works out the SHA-256 of the game's program at every start: nothing used it there. The
+  program is still read and checked as before.
 - **Engine and performance:** To choose the graphics card, the engine opened every graphics processor of the PC at each
   start, the one inside the processor included, then the chosen one again. It now stops at the first one that can run the
   game, the launcher's choice first. The card is the same, a PC with two starts sooner, and the other one's driver is no

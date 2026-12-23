@@ -43,9 +43,19 @@ struct Tls {
     zero_fill: u32,
 }
 
+fn read(path: &Path) -> Result<Vec<u8>> {
+    fs::read(path).with_context(|| format!("reading {}", path.display()))
+}
+
 pub fn inspect(path: &Path) -> Result<Image> {
-    let bytes = fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-    parse(&bytes)
+    let bytes = read(path)?;
+    let mut image = parse(&bytes)?;
+    image.sha256 = format!("{:x}", Sha256::digest(&bytes));
+    Ok(image)
+}
+
+pub fn check(path: &Path) -> Result<()> {
+    parse(&read(path)?).map(drop)
 }
 
 fn parse(bytes: &[u8]) -> Result<Image> {
@@ -129,7 +139,7 @@ fn parse(bytes: &[u8]) -> Result<Image> {
         }
     });
     Ok(Image {
-        sha256: format!("{:x}", Sha256::digest(bytes)),
+        sha256: String::new(),
         base: pe.image_base,
         entry: pe.entry,
         size: h.size_of_image,
@@ -139,4 +149,28 @@ fn parse(bytes: &[u8]) -> Result<Image> {
         callbacks,
         tls,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_start_refuses_what_an_inspection_refuses_without_the_digest() {
+        let own = std::env::current_exe().unwrap();
+        check(&own).unwrap();
+        assert_eq!(inspect(&own).unwrap().sha256.len(), 64);
+        let folder = std::env::temp_dir().join(format!("coroq-image-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let bytes = fs::read(&own).unwrap();
+        for (name, content) in [("empty", &[][..]), ("cut", &bytes[..bytes.len() / 2]), ("words", b"not a program")] {
+            let path = folder.join(name);
+            fs::write(&path, content).unwrap();
+            let refused = |e: anyhow::Error| format!("{e:#}");
+            let said = check(&path).map_err(refused).unwrap_err();
+            assert_eq!(inspect(&path).map(drop).map_err(refused).unwrap_err(), said, "{name}");
+        }
+        assert!(check(&folder.join("missing")).is_err());
+        fs::remove_dir_all(&folder).unwrap();
+    }
 }
