@@ -65,7 +65,10 @@ internal sealed partial class Shell {
         CaptionState();
         return buttons;
     }
+    Palette captionPalette;
     void CaptionTone() {
+        if (captionPalette == pal) return;
+        captionPalette = pal;
         Resources["CaptionInk"] = P(dark ? "OnArtSoft" : "Muted");
         Resources["CaptionLit"] = P("Ink");
         Resources["CaptionWash"] = dark ? Palette.Solid(pal["Ink"],0.12) : P("Hover");

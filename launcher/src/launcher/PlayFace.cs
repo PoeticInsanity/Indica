@@ -135,8 +135,8 @@ internal sealed partial class Shell {
     }
     int ActiveMods(GameEntry g) {
         return Kept("mods|" + g.path,() => {
-            var effective = prefs.For(g);
-            return (effective.mods ?? new List<string>()).Count + (effective.scriptHooks ?? new List<string>()).Count;
+            var mods = g.ownMods ? Mods.Clean(g.mods) : prefs.mods; var hooks = g.ownMods ? Mods.CleanHooks(g.scriptHooks) : prefs.scriptHooks;
+            return (mods == null ? 0 : mods.Count) + (hooks == null ? 0 : hooks.Count);
         });
     }
     string ConsoleSub(GameEntry g) {

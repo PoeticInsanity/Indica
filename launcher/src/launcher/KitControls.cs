@@ -175,8 +175,8 @@ internal sealed partial class Shell {
             bool quiet = held is ToggleButton || held is Button || held is TextBlock || held.Tag as string == BesideTag;
             held.HorizontalAlignment = quiet ? HorizontalAlignment.Right : HorizontalAlignment.Stretch;
             held.VerticalAlignment = VerticalAlignment.Center;
-            grid.Place = new Border { MinWidth = quiet ? 0 : ControlColumn, Child = held };
-            grid.Children.Add(grid.Place);
+            grid.Place = new Border { MinWidth = quiet ? 0 : ControlColumn, Child = held, Margin = new Thickness(RowGrid.Gap,0,0,0) };
+            Grid.SetColumn(grid.Place,2); grid.Children.Add(grid.Place);
         }
         var bar = new Plate { Role = "bar", Width = 3, Height = 22, Fill = P("Accent"), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(-16,0,0,0), Visibility = Visibility.Hidden, IsHitTestVisible = false };
