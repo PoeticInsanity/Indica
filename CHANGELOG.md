@@ -13,6 +13,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **In-game menu:** Upscaling mode opens as a list, with the mouse, the keyboard or a controller. The size each mode
   renders stands beside its name, and a mode the screen is too large for is grayed out, with the reason
   (`COROQ_F10_LISTS=0`: arrows, as before).
+- **In-game menu:** The other rows of more than four names open as a list too: the DLSS and Ray Reconstruction models,
+  the RT denoiser tuning, the processor cores and the place of the benchmark panel.
 
 ### Fixed
 

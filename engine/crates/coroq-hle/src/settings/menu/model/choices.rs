@@ -394,6 +394,7 @@ fn switch_row(s: &State, at: usize) -> Choices {
     let sw = &SWITCHES[at];
     let look = match sw.key {
         "tree_distance" => Look::Levels,
+        "rr_model" | "rt_tuning" => list_or(Look::Steps),
         _ if sw.words.len() <= 3 => Look::Segments,
         _ => Look::Steps,
     };
@@ -541,7 +542,7 @@ fn as_stored(s: &State, p: &profile::Profile, item: Item) -> Option<Choices> {
                     letter => letter.to_uppercase(),
                 })
                 .collect();
-            Choices::new(names, Some(l.preset), Look::Steps)
+            Choices::new(names, Some(l.preset), list_or(Look::Steps))
         }
         Item::Vram => {
             let steps = vram_limits(l.limit);
@@ -610,7 +611,7 @@ fn as_stored(s: &State, p: &profile::Profile, item: Item) -> Option<Choices> {
         }
         Item::Cores => {
             let names = editor::PLACEMENTS.iter().map(|word| tr(&format!("menu.cores.{word}"))).collect();
-            Choices::new(names, Some(cores::forced().map_or(l.placement, PlacementMode::index)), Look::Steps)
+            Choices::new(names, Some(cores::forced().map_or(l.placement, PlacementMode::index)), list_or(Look::Steps))
         }
         Item::Ecores => {
             let now = background_forced().map_or(l.ecores, Background::index);
@@ -658,7 +659,7 @@ fn as_stored(s: &State, p: &profile::Profile, item: Item) -> Option<Choices> {
         Item::BenchSize => keyed(["panel.bench_sizes.0", "panel.bench_sizes.1"], usize::from(p.bench_full), Look::Segments),
         Item::BenchPlace => {
             let name = |k: usize| if k < 4 { tr(&format!("panel.corners.{k}")) } else { tr(&format!("panel.centers.{}", k - 4)) };
-            Choices::new((0..BENCH_PLACES.len()).map(name).collect(), Some(p.bench_place), Look::Steps)
+            Choices::new((0..BENCH_PLACES.len()).map(name).collect(), Some(p.bench_place), list_or(Look::Steps))
         }
         Item::Measure => switch(coroq_gpu::diag::session::measuring()),
         Item::KeyLayout => {
