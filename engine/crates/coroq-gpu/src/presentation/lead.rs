@@ -13,6 +13,7 @@ use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 const KEPT: usize = 8;
+const MOST_QUEUED: u32 = 4;
 
 pub const MOST_WAIT: Duration = Duration::from_millis(50);
 
@@ -37,6 +38,15 @@ pub fn remember(presents: &mut VecDeque<u64>, submission: u64) {
 
 pub fn lead_of(presents: &VecDeque<u64>, finished: u64) -> u64 {
     presents.iter().filter(|&&submission| submission > finished).count() as u64
+}
+
+pub(super) fn waiting_for_the_screen(queued: u32) -> u64 {
+    let on_card = lead_of(&PRESENTS.lock().unwrap_or_else(PoisonError::into_inner), crate::host::finished());
+    waiting_of(queued, on_card)
+}
+
+pub(super) fn waiting_of(queued: u32, on_card: u64) -> u64 {
+    if queued > MOST_QUEUED { 0 } else { u64::from(queued).saturating_sub(1 + on_card) }
 }
 
 pub fn bound_target(presents: &VecDeque<u64>, finished: u64, most: u64) -> Option<u64> {

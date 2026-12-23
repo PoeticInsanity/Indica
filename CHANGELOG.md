@@ -170,7 +170,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   2560x1440, the game draws 62.0 frames per second instead of 56.7 in the city and 53.5 instead of 50.5 on a fast road at
   the console's settings, and 59.7 instead of 53.7 and 52.4 instead of 49.0 with DLSS Quality, for 1 to 2.5 ms more
   between the update and the screen out of about 42; its slowest frames are shorter. Where a frame rate limit or the
-  screen sets the pace, Reflex waits as before. Boost keeps the card's clocks high with either, also where Reflex pauses.
+  screen sets the pace, Reflex waits as before, also with a vertical sync forced in NVIDIA's own settings: its sleep
+  comes back once the screen has kept two finished frames waiting for 16 frames. Boost keeps the card's clocks high with
+  either, also where Reflex pauses.
   The performance panel (F9) names the one at work. Off stays off, and nothing changes on AMD and Intel cards
   (`COROQ_TICK_PACE=frames`: only while Coroq generates frames, as in 1.4.1; `0`: never).
   `COROQ_TURNS=COROQ_TICK_PACE:8` compares both in one run.

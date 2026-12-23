@@ -92,6 +92,7 @@ mod tests {
                 frame_us: 0,
                 limit_us,
                 slept_us,
+                queued: None,
             };
             changes.extend(state.frame(load, Some(busy), false).map(|change| (n, change)));
         }

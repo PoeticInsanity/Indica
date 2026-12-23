@@ -301,10 +301,17 @@ impl SwapChain {
 }
 
 pub(super) fn presented(chain: &IDXGISwapChain3) {
-    if !SwapChain::measuring_latency() {
+    let (read, measured) = (reflex::reads_the_screen(), SwapChain::measuring_latency());
+    if !read && !measured {
         return;
     }
     if let Some(depth) = queue_depth(chain) {
+        if read {
+            reflex::note_queued(depth);
+        }
+        if !measured {
+            return;
+        }
         let mut ahead = super::presents_ahead();
         ahead
             .get_or_insert_with(Default::default)

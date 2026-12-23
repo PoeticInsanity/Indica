@@ -170,6 +170,7 @@ mod tests {
         frame_us: 16_800,
         limit_us: 0,
         slept_us: 7_000,
+        queued: None,
     };
 
     fn settled() -> SleepCost {

@@ -75,6 +75,7 @@ pub(crate) struct Load {
     pub(crate) frame_us: u64,
     pub(crate) limit_us: u64,
     pub(crate) slept_us: u64,
+    pub(crate) queued: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -224,6 +225,7 @@ pub(super) enum Keeps {
     Present = 4,
     Cap = 5,
     Worth = 6,
+    Screen = 7,
 }
 
 impl Keeps {
@@ -244,13 +246,14 @@ pub(super) struct CpuBound {
     paced_us: u64,
     presents: [u64; WINDOW],
     at: usize,
+    queued: u32,
     calm: u32,
     useful_us: u64,
     pub(super) need: u32,
     busy: u32,
     eased: u32,
     pub(super) without: Option<u32>,
-    pub(super) kept: [u32; 7],
+    pub(super) kept: [u32; 8],
     pub(super) cost: SleepCost,
 }
 
@@ -264,6 +267,9 @@ const BUSY_PERCENT: [u64; 2] = [88, 96];
 const WAIT_US: [u64; 2] = [500, 2_000];
 const PRESENT_US: [u64; 2] = [2_000, 5_000];
 const PACED: u64 = 16;
+const QUEUED: u64 = 2;
+const QUEUED_FRAMES: u32 = 16;
+const HELD_US: u64 = 1_000;
 
 impl CpuBound {
     pub(super) const fn new() -> Self {
@@ -276,13 +282,14 @@ impl CpuBound {
             paced_us: 0,
             presents: [0; WINDOW],
             at: 0,
+            queued: 0,
             calm: 0,
             useful_us: 0,
             need: CALM_FRAMES,
             busy: 0,
             eased: 0,
             without: None,
-            kept: [0; 7],
+            kept: [0; 8],
             cost: SleepCost::new(),
         }
     }
@@ -299,7 +306,9 @@ impl CpuBound {
         let blocked = self.present_us() >= PRESENT_US[level];
         if self.own {
             let capped = load.limit_us != 0 && load.capped && self.paced_us >= WAIT_US[level];
-            return blocked.then_some(Keeps::Present).or_else(|| capped.then_some(Keeps::Cap));
+            return [(self.queued >= QUEUED_FRAMES, Keeps::Screen), (blocked, Keeps::Present), (capped, Keeps::Cap)]
+                .into_iter()
+                .find_map(|(over, why)| over.then_some(why));
         }
         let Some(busy) = busy else { return Some(Keeps::Unread) };
         let waits = [
@@ -334,6 +343,9 @@ impl CpuBound {
         self.presents[self.at] = load.present_us;
         self.at = (self.at + 1) % WINDOW;
         self.paced_us = (self.paced_us * (PACED - 1) + load.paced_us) / PACED;
+        let waits = load.queued.is_some_and(|images| images >= QUEUED)
+            || self.without.is_some() && load.queued != Some(0) && self.present_us() >= HELD_US;
+        self.queued = if waits { self.queued + 1 } else { self.queued.saturating_sub(2) };
         let full = busy.is_some_and(|busy| busy >= BUSY_PERCENT[1]);
         self.busy = if full { self.busy.saturating_add(1) } else { 0 };
         let read = busy.filter(|_| !held);
@@ -382,10 +394,12 @@ impl CpuBound {
             return None;
         };
         let (counts, most) = if self.own { (why != Keeps::Pacing, REST_MOST) } else { (why.card(), CALM_MOST) };
-        if counts && frames < SHORT_STRETCH {
+        if why == Keeps::Screen {
+            self.need = REST_MOST;
+        } else if counts && frames < SHORT_STRETCH {
             self.need = (self.need * 2).min(most);
         }
-        self.eased = 0;
+        (self.eased, self.queued) = (0, 0);
         self.without = None;
         self.cost.restart();
         Some(Change::Ends(why))
@@ -564,6 +578,7 @@ mod tests {
         frame_us: 0,
         limit_us: 0,
         slept_us: 0,
+        queued: None,
     };
 
     fn until(state: &mut CpuBound, load: Load, busy: u64, most: u32) -> Option<(u32, Change)> {
@@ -1075,6 +1090,70 @@ mod tests {
             (Load { present_us: if sleeps { 400 } else { 9_000 }, ..FREE }, 70)
         });
         assert!(changes.len() <= 28 && asleep > 29_900, "{} changes, {asleep} with the sleep", changes.len());
+    }
+
+    struct Screen {
+        ahead: usize,
+        read: bool,
+        now: u64,
+        images: VecDeque<(u64, u64)>,
+    }
+
+    impl Screen {
+        const CARD_US: u64 = 9_000;
+
+        fn image(&mut self, draws_us: u64, refresh_us: u64, sleeps: bool) -> Load {
+            let last = self.images.back().map_or(0, |&(_, shown)| shown);
+            let called = (self.now + draws_us).max(if sleeps { last } else { 0 });
+            let waits = |now: u64, images: &VecDeque<(u64, u64)>| images.iter().filter(|&&(_, shown)| shown > now).count();
+            let mut now = called;
+            while waits(now, &self.images) >= self.ahead {
+                now = self.images.iter().map(|&(_, shown)| shown).filter(|&shown| shown > now).min().unwrap();
+            }
+            let queued = 1 + waits(now, &self.images) as u32;
+            let on_card = self.images.iter().filter(|&&(done, _)| done > now).count() as u64;
+            let done = called + Self::CARD_US;
+            self.images.push_back((done, done.max(last + 1).div_ceil(refresh_us) * refresh_us));
+            if self.images.len() > 8 {
+                self.images.pop_front();
+            }
+            let frame_us = now - self.now;
+            self.now = now;
+            let queued = self.read.then(|| crate::presentation::lead::waiting_of(queued, on_card));
+            Load { frame_us, present_us: 300 + now - called, queued, ..FREE }
+        }
+    }
+
+    fn on_a_screen(images_a_second: u64, refresh_us: u64, ahead: usize, read: bool) -> (Vec<(u32, Change)>, u32) {
+        let screen = std::cell::RefCell::new(Screen { ahead, read, now: 0, images: VecDeque::new() });
+        let (_, changes, asleep) = played_from(CpuBound::left_to_ours(true), 30_000, |n, sleeps| {
+            let uneven = [0, 700, 300, 1_100, 200, 900][n as usize % 6];
+            (screen.borrow_mut().image(1_000_000 / images_a_second - 533 + uneven, refresh_us, sleeps), 90)
+        });
+        (changes, asleep)
+    }
+
+    #[test]
+    fn a_screen_that_keeps_finished_images_waiting_gets_the_sleep_back_and_is_seldom_asked_again() {
+        const HZ_60: u64 = 16_667;
+        for (images_a_second, ahead, read, soon) in [(75, 3, true, 60), (62, 3, true, 120), (75, 2, true, 60), (75, 3, false, 60)] {
+            let (changes, asleep) = on_a_screen(images_a_second, HZ_60, ahead, read);
+            let name = format!("{images_a_second} a second, {ahead} ahead, read: {read}; {asleep} with the sleep, {changes:?}");
+            assert_eq!(changes[0], (CALM_FRAMES - 1, Change::Begins), "{name}");
+            assert!(changes[1].0 < CALM_FRAMES + soon && changes[1].1 == Change::Ends(Keeps::Screen), "{name}");
+            assert!(changes.len() <= 14 && asleep > 29_000, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_screen_that_takes_each_image_leaves_the_wait_to_the_engine() {
+        for (images_a_second, refresh_us) in [(62, 6_944), (100, 6_944), (58, 16_667), (62, 13_333)] {
+            for read in [true, false] {
+                let (changes, asleep) = on_a_screen(images_a_second, refresh_us, 3, read);
+                assert_eq!(changes, [(CALM_FRAMES - 1, Change::Begins)], "{images_a_second} a second, a refresh of {refresh_us} us");
+                assert_eq!(asleep, CALM_FRAMES);
+            }
+        }
     }
 
     #[test]

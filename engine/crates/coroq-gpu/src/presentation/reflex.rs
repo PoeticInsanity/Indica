@@ -477,7 +477,7 @@ static CPU_BOUND: AtomicU64 = AtomicU64::new(0);
 static RESTING: AtomicBool = AtomicBool::new(false);
 
 pub(super) fn leaves_the_wait() -> bool {
-    Paths::given().driver.is_none() || RESTING.load(Relaxed) && low_latency::own_takes_over()
+    Paths::given().driver.is_none() || reads_the_screen()
 }
 
 fn follows_cpu_bound_now() -> bool {
@@ -514,6 +514,16 @@ static GPU_WAIT_US: AtomicU64 = AtomicU64::new(0);
 static PRESENT_US: AtomicU64 = AtomicU64::new(0);
 static PACED_US: AtomicU64 = AtomicU64::new(0);
 static SLEPT_US: AtomicU64 = AtomicU64::new(0);
+static QUEUED: AtomicU64 = AtomicU64::new(UNREAD);
+const UNREAD: u64 = u64::MAX;
+
+pub(crate) fn reads_the_screen() -> bool {
+    RESTING.load(Relaxed) && low_latency::own_takes_over()
+}
+
+pub(crate) fn note_queued(queued: u32) {
+    QUEUED.store(super::lead::waiting_for_the_screen(queued), Relaxed);
+}
 
 pub(crate) fn note_gpu_wait(us: u64) {
     crate::overlay::perf::held(us);
@@ -545,6 +555,7 @@ pub(crate) fn frame_presented(frame_us: u32) {
         frame_us: u64::from(frame_us),
         limit_us: u64::from(crate::submission::frame::limit_us()),
         slept_us: SLEPT_US.swap(0, Relaxed),
+        queued: Some(QUEUED.swap(UNREAD, Relaxed)).filter(|&queued| queued != UNREAD),
     });
 }
 
@@ -601,6 +612,7 @@ fn frame_load(load: Load) {
             present_us,
             gpu_wait_us = load.gpu_wait_us,
             paced_us = load.paced_us,
+            queued = ?load.queued,
             next = need,
             "Reflex: low latency mode resumed, the driver's sleep is back before each game tick"
         ),
@@ -619,7 +631,7 @@ fn auto_line(unslept: u64) {
         return;
     }
     let mut watch = WATCH.lock().unwrap_or_else(PoisonError::into_inner);
-    let [pacing, unread, busy, wait, present, cap, worth] = std::mem::take(&mut watch.bound.kept);
+    let [pacing, unread, busy, wait, present, cap, worth, screen] = std::mem::take(&mut watch.bound.kept);
     let readings = std::mem::take(&mut watch.readings);
     let usable = std::mem::take(&mut watch.usable);
     let load = load_words(std::mem::take(&mut watch.busy_sum), usable);
@@ -633,9 +645,9 @@ fn auto_line(unslept: u64) {
         "Reflex auto since the last line: the GPU {load} by the driver's reports ({usable} of {readings} readings \
          usable, {read_us} us each, the longest {longest_us} us); ticks without a sleep {unslept}; frames that kept the \
          sleep: frame generation or a limit {pacing}, no reading {unread}, a busy GPU {busy}, waits for the GPU {wait}, \
-         a blocked present {present}, the frame cap {cap}, a sleep worth its time {worth}; pauses for what the sleep \
-         cost {rests}; from an update's start to the end of its image on the card, with the sleep {with}, without it \
-         {without}"
+         a blocked present {present}, the frame cap {cap}, a sleep worth its time {worth}, a screen that kept finished \
+         images waiting {screen}; pauses for what the sleep cost {rests}; from an update's start to the end of its image \
+         on the card, with the sleep {with}, without it {without}"
     );
 }
 
