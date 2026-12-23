@@ -491,14 +491,14 @@ impl Drop for Range {
     }
 }
 
-struct FreeList(BTreeMap<u64, u64>);
+pub(crate) struct FreeList(BTreeMap<u64, u64>);
 
 impl FreeList {
-    fn new(len: u64) -> FreeList {
+    pub(crate) fn new(len: u64) -> FreeList {
         FreeList(BTreeMap::from([(0, len)]))
     }
 
-    fn take(&mut self, len: u64) -> Option<u64> {
+    pub(crate) fn take(&mut self, len: u64) -> Option<u64> {
         let (&at, &free) = self.0.iter().find(|e| *e.1 >= len)?;
         self.0.remove(&at);
         if free > len {
@@ -511,7 +511,7 @@ impl FreeList {
         self.0.values().any(|&free| free >= len)
     }
 
-    fn give(&mut self, at: u64, len: u64) {
+    pub(crate) fn give(&mut self, at: u64, len: u64) {
         let (mut from, mut n) = (at, len);
         if let Some((&before, &l)) = self.0.range(..at).next_back()
             && before + l == at

@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::ffi::c_void;
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, Once, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::super::perf::{self, Timing};
 use super::super::upscaling::Upscaling;
@@ -192,6 +192,19 @@ pub(crate) fn info() -> Option<&'static Info> {
     INFO.get()
 }
 
+static READ: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+
+fn read(took: Duration) {
+    let ns = took.as_nanos() as u64;
+    READ[0].fetch_add(1, Ordering::Relaxed);
+    READ[1].fetch_add(ns, Ordering::Relaxed);
+    READ[2].fetch_max(ns, Ordering::Relaxed);
+}
+
+pub(in crate::overlay) fn read_since() -> [u64; 3] {
+    [0, 1, 2].map(|i| READ[i].swap(0, Ordering::Relaxed))
+}
+
 fn run() {
     let mut sampler = Sampler::default();
     loop {
@@ -208,7 +221,9 @@ fn run() {
         if level >= 2 && INFO.get().is_none() {
             let _ = INFO.set(sampler.info());
         }
+        let began = Instant::now();
         let sample = sampler.sample(level >= 2);
+        read(began.elapsed());
         {
             let parked = PARKED.lock().unwrap_or_else(|e| e.into_inner());
             if parked.accepts(WANTED.load(Ordering::Acquire)) {

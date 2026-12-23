@@ -11,7 +11,7 @@ use windows::core::s;
 
 use super::design::{self, Tone, tokens};
 use super::panel::draw::{Rect, Rgba};
-use super::panel::gpu::Buffer;
+use super::panel::gpu::{Buffer, made_here, memory_ahead};
 use crate::host::{Host, compile, transition};
 
 const SHADER: &str = r#"
@@ -284,6 +284,15 @@ struct Set {
 }
 
 impl Set {
+    fn new(host: &Host, grab: u64, side: u64, used: Instant) -> Option<Set> {
+        let card = |bytes: u64| Buffer::card(host, room(bytes)).map(Arc::new);
+        Some(Set { grab: card(grab)?, a: card(side)?, b: card(side)?, used })
+    }
+
+    fn serves(&self, wanted: [u64; 2]) -> bool {
+        serves([self.grab.bytes(), self.a.bytes()], wanted)
+    }
+
     fn free(&self) -> bool {
         Arc::strong_count(&self.grab) == 1 && Arc::strong_count(&self.a) == 1 && Arc::strong_count(&self.b) == 1
     }
@@ -303,23 +312,20 @@ fn serves(made: [u64; 2], wanted: [u64; 2]) -> bool {
 fn take(host: &Host, grab: u64, side: u64) -> Option<(Arc<Buffer>, Arc<Buffer>, Arc<Buffer>)> {
     let mut pool = POOL.lock().unwrap_or_else(|e| e.into_inner());
     let now = Instant::now();
+    if memory_ahead() {
+        pool.iter_mut().filter(|s| s.serves([grab, side])).for_each(|s| s.used = now);
+    }
     pool.retain(|s| !s.free() || now.duration_since(s.used) < IDLE);
     let fit = pool
         .iter()
         .enumerate()
-        .filter(|(_, s)| s.free() && serves([s.grab.bytes(), s.a.bytes()], [grab, side]))
+        .filter(|(_, s)| s.free() && s.serves([grab, side]))
         .min_by_key(|(_, s)| s.grab.bytes())
         .map(|(i, _)| i);
     let at = match fit {
         Some(i) => i,
         None => {
-            let set = Set {
-                grab: Arc::new(Buffer::card(host, room(grab))?),
-                a: Arc::new(Buffer::card(host, room(side))?),
-                b: Arc::new(Buffer::card(host, room(side))?),
-                used: now,
-            };
-            pool.push(set);
+            pool.push(made_here(|| Set::new(host, grab, side, now))?);
             pool.len() - 1
         }
     };
@@ -496,7 +502,9 @@ pub(crate) fn prepare(
 
 #[cfg(test)]
 mod tests {
-    use super::{room, serves};
+    use super::*;
+    use crate::overlay::panel::gpu::made_since;
+    use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
 
     fn wanted(width: u64, height: u64) -> [u64; 2] {
         [(width * 4).next_multiple_of(256) * height, width.div_ceil(4) * height.div_ceil(4) * 8]
@@ -513,5 +521,63 @@ mod tests {
         }
         assert!(!serves(made(menu), advanced) && !serves(made(menu), simple));
         assert!(!serves(made(advanced), menu) && !serves(made(simple), advanced));
+    }
+
+    fn aged() -> usize {
+        let mut pool = POOL.lock().unwrap();
+        pool.iter_mut().for_each(|s| s.used -= 2 * IDLE);
+        pool.len()
+    }
+
+    #[test]
+    fn a_glass_keeps_the_memory_of_its_late_pictures_as_long_as_it_shows() {
+        const NAME: &str = "a_glass_keeps_the_memory_of_its_late_pictures_as_long_as_it_shows";
+        if !is_the_child() {
+            return in_a_process_of_its_own(module_path!(), NAME, true);
+        }
+        crate::host::install_warp();
+        let host = crate::host::host().expect("a device");
+        let [menu, simple] = [wanted(1384, 862), wanted(188, 187)];
+        let made = |[grab, side]: [u64; 2]| {
+            made_since();
+            let set = take(host, grab, side).expect("a glass");
+            (set, made_since()[0])
+        };
+        let late: Vec<_> = [menu; 4].map(made).into();
+        assert_eq!(late.iter().map(|(_, n)| n).sum::<u64>(), 4);
+        drop(late);
+        for _ in 0..3 {
+            assert_eq!(aged(), 4);
+            assert_eq!(made(menu).1, 0);
+        }
+        assert_eq!(aged(), 4);
+        assert_eq!(made(simple).1, 1);
+        assert_eq!(aged(), 1, "the menu is closed: only the panel's is left");
+    }
+
+    #[test]
+    fn a_glass_stands_in_a_heap_of_the_card_already_made() {
+        const NAME: &str = "a_glass_stands_in_a_heap_of_the_card_already_made";
+        if !is_the_child() {
+            return in_a_process_of_its_own(module_path!(), NAME, true);
+        }
+        crate::host::install_warp();
+        let host = crate::host::host().expect("a device");
+        let placed = || crate::memory::heaps::counts()[0];
+        let [grab, side] = wanted(394, 246);
+        let committed = take(host, grab, side).expect("a glass");
+        assert_eq!(placed(), 0, "no heap yet: memory of its own");
+        let other = crate::memory::heaps::buffer(
+            &host.device,
+            crate::memory::heaps::Kind::Card,
+            crate::memory::host_pools::Pool::Copies,
+            1 << 20,
+            D3D12_RESOURCE_STATE_COMMON,
+            D3D12_RESOURCE_FLAG_NONE,
+        );
+        assert!(other.is_some() && placed() == 1);
+        let glass = take(host, grab, side).expect("a glass");
+        assert_eq!(placed(), 4, "its three buffers beside the other one");
+        drop((committed, glass));
     }
 }

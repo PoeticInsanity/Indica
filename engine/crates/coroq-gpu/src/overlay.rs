@@ -202,31 +202,50 @@ struct Cost {
     presents: u32,
     total_ns: u64,
     most_ns: u64,
+    most_in: &'static str,
     places: u8,
 }
 
-static COST: Mutex<Cost> = Mutex::new(Cost { since: None, presents: 0, total_ns: 0, most_ns: 0, places: 0 });
+impl Cost {
+    const fn from(since: Option<std::time::Instant>) -> Cost {
+        Cost { since, presents: 0, total_ns: 0, most_ns: 0, most_in: "none", places: 0 }
+    }
+}
+
+static COST: Mutex<Cost> = Mutex::new(Cost::from(None));
 const COST_EVERY: std::time::Duration = std::time::Duration::from_secs(10);
 
-fn cost(ns: u64, places: u8) {
+fn cost(ns: u64, longest_in: &'static str, places: u8) {
     let mut c = COST.lock().unwrap_or_else(|e| e.into_inner());
     let now = std::time::Instant::now();
     let since = *c.since.get_or_insert(now);
     c.presents += 1;
     c.total_ns += ns;
-    c.most_ns = c.most_ns.max(ns);
+    if ns > c.most_ns {
+        (c.most_ns, c.most_in) = (ns, longest_in);
+    }
     c.places |= places;
     if now.duration_since(since) >= COST_EVERY {
         let shown: Vec<&str> = PLACES.iter().enumerate().filter(|(i, _)| c.places & (1 << i) != 0).map(|(_, n)| *n).collect();
+        let ms = |ns: u64| ns as f64 / 1e6;
+        let [made, made_ns, longest_ns] = panel::gpu::made_since();
+        let [read, read_ns, slowest_ns] = panel::system::read_since();
         tracing::info!(
             presents = c.presents,
             shown = %shown.join("+"),
-            "overlay: the layer's drawing took {:.1} us of the presenting thread a present on average, {:.1} us at most, over {:.0} s",
+            "overlay: the layer's drawing took {:.1} us of the presenting thread a present on average, {:.1} us at most, over {:.0} s \
+             (the longest mostly in: {}); memory made while drawing {made} times in {:.1} ms, the longest {:.1} ms; the panel's \
+             figures read {read} times on their own thread in {:.1} ms, the longest {:.1} ms",
             c.total_ns as f64 / 1000.0 / f64::from(c.presents.max(1)),
             c.most_ns as f64 / 1000.0,
-            now.duration_since(since).as_secs_f64()
+            now.duration_since(since).as_secs_f64(),
+            c.most_in,
+            ms(made_ns),
+            ms(longest_ns),
+            ms(read_ns),
+            ms(slowest_ns)
         );
-        *c = Cost { since: Some(now), presents: 0, total_ns: 0, most_ns: 0, places: 0 };
+        *c = Cost::from(Some(now));
     }
 }
 
@@ -241,9 +260,26 @@ pub(crate) fn record(
     let began = std::time::Instant::now();
     let places = SHOWN.iter().enumerate().fold(0u8, |m, (i, s)| if s.load(Ordering::Acquire) { m | (1 << i) } else { m });
     crate::diag::card_time::split_engine_list_timing(list, "layer: the overlay");
-    let kept = drawn(host, list, back, format, width, height);
-    cost(began.elapsed().as_nanos() as u64, places);
+    let mut laps = Laps { last: began, most: (std::time::Duration::ZERO, "none") };
+    let kept = drawn(host, list, back, format, width, height, &mut laps);
+    cost(began.elapsed().as_nanos() as u64, laps.most.1, places);
     kept
+}
+
+struct Laps {
+    last: std::time::Instant,
+    most: (std::time::Duration, &'static str),
+}
+
+impl Laps {
+    fn end(&mut self, place: Place) {
+        let now = std::time::Instant::now();
+        let took = now.duration_since(self.last);
+        if took > self.most.0 {
+            self.most = (took, PLACES[place as usize]);
+        }
+        self.last = now;
+    }
 }
 
 fn drawn(
@@ -253,30 +289,37 @@ fn drawn(
     format: windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT,
     width: u32,
     height: u32,
+    laps: &mut Laps,
 ) -> Option<Kept> {
     let mut kept = Vec::new();
     if curtain::drawn() {
         kept.extend(curtain::record_curtain(host, list, back, format, [width, height]).unwrap_or_default());
+        laps.end(Place::Curtain);
     }
     let beside = menu_visible() && panel_beside_menu();
     if corner_shown() && !beside {
         kept.extend(panel::record(host, list, back, format, [width, height], None).unwrap_or_default());
+        laps.end(Place::Corner);
     }
     if SHOWN[Place::Bench as usize].load(Ordering::Acquire) {
         kept.extend(bench::record(host, list, back, format, [width, height]).unwrap_or_default());
+        laps.end(Place::Bench);
     }
     if SHOWN[Place::Sign as usize].load(Ordering::Acquire) {
         kept.extend(signs::record(host, list, back, format, [width, height]).unwrap_or_default());
+        laps.end(Place::Sign);
     }
     let mut stand = None;
-    if menu_visible()
-        && let Some(drawn) = menu::record(host, list, back, format, [width, height])
-    {
-        kept.extend(drawn.kept);
-        stand = Some(drawn.stand);
+    if menu_visible() {
+        if let Some(drawn) = menu::record(host, list, back, format, [width, height]) {
+            kept.extend(drawn.kept);
+            stand = Some(drawn.stand);
+        }
+        laps.end(Place::Middle);
     }
     if corner_shown() && beside {
         kept.extend(panel::record(host, list, back, format, [width, height], stand.as_ref()).unwrap_or_default());
+        laps.end(Place::Corner);
     }
     (!kept.is_empty()).then_some(Kept { _buffers: kept })
 }

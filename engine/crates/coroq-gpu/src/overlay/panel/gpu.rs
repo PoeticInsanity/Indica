@@ -1,7 +1,9 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::sync::{Arc, LazyLock, Mutex};
+use std::time::Instant;
 
 use windows::Win32::Foundation::RECT;
 use windows::Win32::Graphics::Direct3D::D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
@@ -13,6 +15,8 @@ use super::super::glass::{self, Backdrop};
 use super::super::menu::font::Font;
 use super::draw::Rect;
 use crate::host::{Host, compile, root_signature_from_params, transition};
+use crate::memory::host_pools::Pool;
+use crate::raytracing::structures::FreeList;
 
 const SHADER: &str = r#"
 cbuffer Constants : register(b0) {
@@ -232,10 +236,74 @@ float4 pixel(Out i) : SV_Target {
 }
 "#;
 
+pub(in crate::overlay) fn memory_ahead() -> bool {
+    static ON: LazyLock<bool> = LazyLock::new(|| {
+        let on = std::env::var("COROQ_OVERLAY_MEMORY_AHEAD").ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            on,
+            "overlay: the memory of F9, F10 and the signs is made ahead, off the presenting thread, and a glass stands \
+             in the card's heaps already made (COROQ_OVERLAY_MEMORY_AHEAD, =0 made while the picture is drawn)"
+        );
+        on
+    });
+    *ON
+}
+
+static MADE: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+
+pub(in crate::overlay) fn made_since() -> [u64; 3] {
+    [0, 1, 2].map(|i| MADE[i].swap(0, Relaxed))
+}
+
+pub(in crate::overlay) fn made_here<T>(make: impl FnOnce() -> T) -> T {
+    let began = Instant::now();
+    let made = make();
+    let ns = began.elapsed().as_nanos() as u64;
+    MADE[0].fetch_add(1, Relaxed);
+    MADE[1].fetch_add(ns, Relaxed);
+    MADE[2].fetch_max(ns, Relaxed);
+    made
+}
+
+const ARENA_BYTES: u64 = 4 << 20;
+const PIECE_STEP: u64 = 256;
+
+struct Arena {
+    resource: ID3D12Resource,
+    mapped: *mut u8,
+    free: Mutex<FreeList>,
+}
+
+unsafe impl Send for Arena {}
+unsafe impl Sync for Arena {}
+
+impl Arena {
+    fn new(host: &Host) -> Option<Arc<Arena>> {
+        let (resource, mapped) = host.upload_for_long(Pool::Upload, ARENA_BYTES)?;
+        Some(Arc::new(Arena { resource, mapped, free: Mutex::new(FreeList::new(ARENA_BYTES)) }))
+    }
+
+    fn cut(self: &Arc<Self>, bytes: u64) -> Option<Buffer> {
+        let bytes = bytes.max(1).next_multiple_of(PIECE_STEP);
+        let at = self.free.lock().unwrap_or_else(|e| e.into_inner()).take(bytes)?;
+        let mapped = unsafe { self.mapped.add(at as usize) };
+        Some(Buffer { resource: self.resource.clone(), mapped, bytes, piece: Some((self.clone(), at)) })
+    }
+}
+
 pub(crate) struct Buffer {
     resource: ID3D12Resource,
     mapped: *mut u8,
     bytes: u64,
+    piece: Option<(Arc<Arena>, u64)>,
+}
+
+impl Drop for Buffer {
+    fn drop(&mut self) {
+        if let Some((arena, at)) = &self.piece {
+            arena.free.lock().unwrap_or_else(|e| e.into_inner()).give(*at, self.bytes);
+        }
+    }
 }
 
 unsafe impl Send for Buffer {}
@@ -243,21 +311,34 @@ unsafe impl Sync for Buffer {}
 
 impl Buffer {
     fn new(host: &Host, bytes: u64) -> Option<Buffer> {
-        let (resource, mapped) = host.upload_for_long(crate::memory::host_pools::Pool::Upload, bytes)?;
-        Some(Buffer { resource, mapped, bytes })
+        let (resource, mapped) = host.upload_for_long(Pool::Upload, bytes)?;
+        Some(Buffer { resource, mapped, bytes, piece: None })
     }
 
     pub(in crate::overlay) fn card(host: &Host, bytes: u64) -> Option<Buffer> {
+        let bytes = bytes.max(256);
+        let flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+        if memory_ahead()
+            && let Some(resource) = crate::memory::heaps::card_buffer_if_available(
+                &host.device,
+                Pool::Diagnostics,
+                bytes,
+                D3D12_RESOURCE_STATE_COMMON,
+                flags,
+            )
+        {
+            return Some(Buffer { resource, mapped: std::ptr::null_mut(), bytes, piece: None });
+        }
         let heap = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() };
         let desc = D3D12_RESOURCE_DESC {
             Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
-            Width: bytes.max(256),
+            Width: bytes,
             Height: 1,
             DepthOrArraySize: 1,
             MipLevels: 1,
             SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
             Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
-            Flags: D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
+            Flags: flags,
             ..Default::default()
         };
         let mut made: Option<ID3D12Resource> = None;
@@ -268,12 +349,12 @@ impl Buffer {
                 .ok()?;
         }
         let resource = made?;
-        crate::memory::host_pools::committed(crate::memory::host_pools::Pool::Diagnostics, &heap, &resource);
-        Some(Buffer { resource, mapped: std::ptr::null_mut(), bytes: bytes.max(256) })
+        crate::memory::host_pools::committed(Pool::Diagnostics, &heap, &resource);
+        Some(Buffer { resource, mapped: std::ptr::null_mut(), bytes, piece: None })
     }
 
     pub(in crate::overlay) fn address(&self) -> u64 {
-        unsafe { self.resource.GetGPUVirtualAddress() }
+        unsafe { self.resource.GetGPUVirtualAddress() + self.piece.as_ref().map_or(0, |&(_, at)| at) }
     }
 
     pub(in crate::overlay) fn resource(&self) -> &ID3D12Resource {
@@ -309,6 +390,7 @@ pub(crate) struct Painter {
     vs: Vec<u8>,
     ps: Vec<u8>,
     pipelines: Vec<(i32, Option<ID3D12PipelineState>)>,
+    arena: Option<Arc<Arena>>,
     pool: Vec<Arc<Buffer>>,
 }
 
@@ -339,7 +421,8 @@ impl Painter {
                 view(2, D3D12_SHADER_VISIBILITY_PIXEL),
             ],
         )?;
-        Ok(Painter { root, vs, ps, pipelines: Vec::new(), pool: Vec::new() })
+        let arena = memory_ahead().then(|| Arena::new(host)).flatten();
+        Ok(Painter { root, vs, ps, pipelines: Vec::new(), arena, pool: Vec::new() })
     }
 
     pub(crate) fn pipeline(&mut self, host: &Host, format: DXGI_FORMAT) -> Option<ID3D12PipelineState> {
@@ -355,17 +438,21 @@ impl Painter {
 
     pub(crate) fn upload<T: Copy>(&mut self, host: &Host, items: &[T]) -> Option<Arc<Buffer>> {
         let bytes = size_of_val(items) as u64;
-        let free = self.pool.iter().position(|b| Arc::strong_count(b) == 1 && b.bytes >= bytes);
-        let buffer = match free {
-            Some(i) => self.pool[i].clone(),
-            None => {
-                self.pool.retain(|b| Arc::strong_count(b) > 1 || b.bytes >= bytes);
-                let buffer = Arc::new(Buffer::new(host, bytes.next_power_of_two().max(LEAST_BYTES))?);
-                self.pool.push(buffer.clone());
-                buffer
-            }
+        let buffer = match self.arena.as_ref().and_then(|arena| arena.cut(bytes)) {
+            Some(piece) => Arc::new(piece),
+            None => self.pooled(host, bytes)?,
         };
         unsafe { std::ptr::copy_nonoverlapping(items.as_ptr().cast::<u8>(), buffer.mapped, bytes as usize) };
+        Some(buffer)
+    }
+
+    fn pooled(&mut self, host: &Host, bytes: u64) -> Option<Arc<Buffer>> {
+        if let Some(free) = self.pool.iter().find(|b| Arc::strong_count(b) == 1 && b.bytes >= bytes) {
+            return Some(free.clone());
+        }
+        self.pool.retain(|b| Arc::strong_count(b) > 1 || b.bytes >= bytes);
+        let buffer = Arc::new(made_here(|| Buffer::new(host, bytes.next_power_of_two().max(LEAST_BYTES)))?);
+        self.pool.push(buffer.clone());
         Some(buffer)
     }
 
@@ -474,5 +561,62 @@ impl Painter {
         if let Some(b) = behind {
             b.finish(list);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::VecDeque;
+
+    use super::super::super::panel::draw::Vertex;
+    use super::*;
+    use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
+
+    const LATE: usize = 5;
+    const QUADS: [usize; 4] = [2_500, 240, 500, 240];
+
+    fn drawn_for(painter: &mut Painter, host: &Host, pictures: u32) -> u64 {
+        made_since();
+        let mut flying = VecDeque::new();
+        for picture in 0..pictures {
+            let kept: Vec<_> = QUADS
+                .iter()
+                .enumerate()
+                .map(|(part, quads)| {
+                    let vertex = Vertex { color: picture << 4 | part as u32, ..Vertex::default() };
+                    (painter.upload(host, &vec![vertex; quads * 4]).expect("room"), vertex, quads * 4)
+                })
+                .collect();
+            flying.push_back(kept);
+            for (buffer, vertex, n) in flying.iter().flatten() {
+                let held = unsafe { std::slice::from_raw_parts(buffer.mapped.cast::<Vertex>(), *n) };
+                assert!(held.iter().all(|v| v == vertex), "a picture on its way keeps what it was given");
+            }
+            if flying.len() == LATE {
+                flying.pop_front();
+            }
+        }
+        made_since()[0]
+    }
+
+    #[test]
+    fn a_picture_with_f9_and_f10_makes_no_memory_as_it_is_drawn() {
+        const NAME: &str = "a_picture_with_f9_and_f10_makes_no_memory_as_it_is_drawn";
+        if !is_the_child() {
+            return in_a_process_of_its_own(module_path!(), NAME, true);
+        }
+        crate::host::install_warp();
+        let host = crate::host::host().expect("a device");
+        let mut painter = Painter::new(host).expect("a painter");
+        assert_eq!(drawn_for(&mut painter, host, 60), 0);
+        let arena = painter.arena.clone().expect("the memory made ahead");
+        let whole = arena.cut(ARENA_BYTES).expect("every piece came back");
+        assert!(arena.cut(1).is_none());
+        assert!(painter.upload(host, &[0u8; 64]).is_some_and(|b| b.piece.is_none()), "no room left: made at once, as before");
+        drop(whole);
+        painter.arena = None;
+        let before = drawn_for(&mut painter, host, 60);
+        println!("made while drawing 60 pictures: 0 now, {before} before");
+        assert!(before > 0);
     }
 }
