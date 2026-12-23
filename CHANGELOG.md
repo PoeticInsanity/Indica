@@ -421,6 +421,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher:** Aspect ratio gives the size the game draws and the size shown, as Resolution does.
 - **Engine and performance:** The log says when `graphics.json` is held or refused as the game starts. The file is read
   before the log opens, and that line was lost.
+- **In-game menu:** A click on the choice already in force changes nothing, as in the launcher. It dropped the Undo of the
+  preset just picked.
 - **Launcher and in-game menu:** Console, on the System page, can be changed in F10. The row was always held in a game
   started by the launcher, and said Series X even in a game running as a Series S. A console chosen in the launcher
   during the game shows in F10 at once, and `coroq-cli settings get` gives the one the game will start on.

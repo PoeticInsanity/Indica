@@ -6,6 +6,7 @@ use std::path::PathBuf;
 
 use coroq_gpu::device::console::Console;
 use coroq_gpu::overlay::menu::Timing;
+use coroq_gpu::presentation::framegen::offer::Tier;
 use serde_json::{Map, Value, json};
 
 use super::super::{graphics, profile_text, write_lock};
@@ -234,6 +235,42 @@ fn from_another_version() {
 #[test]
 fn a_file_of_another_version_is_read_and_never_spoiled() {
     child("from_another_version");
+}
+
+#[test]
+#[ignore = "alone in its process"]
+fn the_choice_already_shown() {
+    if home().is_none() {
+        return;
+    }
+    let mut bench = Bench::new();
+    model::card::shown_as(Some(Tier::Rtx50));
+    bench.start(&GAME.replace("\"frame_rate_cap\":40", "\"frame_rate_cap\":30"), PANEL);
+    let rate = model::option(&bench.s, "frame_rate").unwrap();
+    let rates = bench.s.opts[rate].def.choices;
+    let thirty = rates.iter().position(|choice| choice.text == "30").unwrap();
+    bench.s.opts[rate].title = Some(rates[thirty].value);
+    let shown = |bench: &Bench, item: Item| model::choices(&bench.s, item).unwrap().now;
+    assert_eq!((bench.s.opts[rate].wanted, shown(&bench, Item::Setting(rate))), (None, Some(thirty)));
+    assert!(pick::choose(&mut bench.s, Item::Setting(rate), thirty), "{:?}", bench.s.menu.note);
+    assert_eq!(fields()["title_settings"]["frame_rate"], "30", "the rate of the game, asked by name");
+
+    assert!(presets::choose(&mut bench.s, 1) && bench.s.menu.undo.is_some(), "{:?}", bench.s.menu.note);
+    let written = texts();
+    let rows = ["upscaler", "reflex", "frame_rate"].map(|key| Item::Setting(model::option(&bench.s, key).unwrap()));
+    for item in rows.into_iter().chain([Item::Tearing, Item::Corner]) {
+        let now = shown(&bench, item).expect("a choice in force");
+        assert!(pick::choose(&mut bench.s, item, now), "{item:?}: {:?}", bench.s.menu.note);
+        assert!(texts() == written && bench.s.menu.undo.is_some(), "{item:?}: the choice already in force changes nothing");
+    }
+    let other = usize::from(shown(&bench, Item::Corner) == Some(0));
+    assert!(pick::choose(&mut bench.s, Item::Corner, other));
+    assert!(texts() != written && bench.s.menu.undo.is_none());
+}
+
+#[test]
+fn a_click_on_the_choice_already_shown_changes_nothing() {
+    child("the_choice_already_shown");
 }
 
 fn asking(console: &str) -> String {

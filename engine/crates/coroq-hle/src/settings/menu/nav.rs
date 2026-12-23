@@ -450,7 +450,7 @@ fn in_list(s: &mut State, act: u32) {
 fn take(s: &mut State, at: usize) {
     let Some(item) = s.menu.list.as_ref().filter(|open| at < open.count).map(|open| open.item) else { return };
     let done = if item == Item::Picker {
-        presets::choose(s, at)
+        presets::picker(s).at == Some(at) || presets::choose(s, at)
     } else {
         match pick::own_rate(s, item) {
             Some(i) if at == 0 => pick::own(s, i),

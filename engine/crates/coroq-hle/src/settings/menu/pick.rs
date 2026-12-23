@@ -331,10 +331,18 @@ fn tunes(s: &State, item: Item) -> bool {
     matches!(page, Some(GRAPHICS | DISPLAY)) && model::timing(s, item) == Timing::Live
 }
 
+fn already(s: &State, item: Item, k: usize) -> bool {
+    let left_to_the_game = own_rate(s, item).is_some_and(|i| model::wanted(s, i).is_none());
+    !left_to_the_game && model::choices(s, item).is_some_and(|choices| choices.now == Some(k))
+}
+
 pub(super) fn choose(s: &mut State, item: Item, k: usize) -> bool {
     if let Some(why) = model::reason(s, item).or_else(|| model::choice_reason(s, item, k)) {
         s.menu.note = Some(why);
         return false;
+    }
+    if already(s, item, k) {
+        return true;
     }
     s.menu.undo = None;
     let done = put(s, item, choices::stored(item, k));
