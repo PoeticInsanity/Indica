@@ -152,11 +152,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   the graphics card is being opened. The game waited for it at every start, 127 to 174 ms in fifteen logs of 22 and
   23 December. It still starts when the game asks for its controllers on an RTX 20 or 30 that starts with DLSS frame
   generation, and with `COROQ_PADS_AHEAD=0`.
-- **Upscaling and frame generation:** `COROQ_PRESENT_QUEUE_WAKE=1`, still off by default, now acts when a picture has
-  not left 5 milliseconds after it was sent, instead of 2.5. In a run that took turns, a picture that left by itself did
-  so within 4.7. By calculation, the longer time ends the same stops with some ten small works a minute instead of
-  almost 400. Every 200 milliseconds that the picture still stays, the two other queues are given one more; after a
-  second, none until the game is started again.
 
 ### Fixed
 
@@ -247,6 +242,17 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Memory:** When the PC runs out of memory to promise, Coroq gives back what it may do without, but Windows' heap kept
   nearly all the pages it no longer used. It now lets them go: 72 of 116 MB in a trial, none before
   (`COROQ_HEAP_FREE_PAGES=0`: as before).
+- **Upscaling and frame generation:** With generated pictures on NVIDIA cards, the screen no longer stays on the same
+  picture while the next ones are ready. Now and then, the card left the picture to show waiting for 10 to 50
+  milliseconds, although nothing held it. When a picture has not left 5 milliseconds after it was sent, two other queues
+  of the same priority are now given one small work, which wakes the card's scheduler; the game's next frame never waits
+  for it. Every 200 milliseconds that the picture still stays, they are given one more; after a second, none until the
+  game is started again. On a GeForce RTX 5080 at 1440p, with DLSS and one generated picture an image, in a run that
+  took turns, no picture stayed on the card for more than 8 milliseconds with it, and ten did without it, for 11 to 38.
+  The longest time the screen kept a picture fell from 56 milliseconds to 35, for seven small works a minute, and the
+  game made as many images. Off on AMD and Intel cards until it is measured there (`COROQ_PRESENT_QUEUE_WAKE=0`: as
+  before, `1`: on every card). The log gives the time these pictures stay, and `COROQ_TURNS=COROQ_PRESENT_QUEUE_WAKE:10`
+  compares both in one run, without `COROQ_CARD_HELD`, whose own small works do the same.
 
 ## [1.4.2] - 2026-12-23
 

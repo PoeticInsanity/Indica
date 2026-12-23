@@ -206,7 +206,7 @@ pub(crate) const TABLE: [Row; 47] = [
     by_chip(Lever::MeshConservative, "COROQ_MESH_CONSERVATIVE", [On, On, On, On], &[(Chip::Rdna3, Off)]),
     by_chip(Lever::MeshOrder, "COROQ_MESH_ORDER", [Off, Off, Off, Off], &[(Chip::Rdna3, On)]),
     row(Lever::TickPace, "COROQ_TICK_PACE", [Auto, Auto, On, Auto]),
-    row(Lever::PresentQueueWake, "COROQ_PRESENT_QUEUE_WAKE", [Off, Off, Off, Off]),
+    row(Lever::PresentQueueWake, "COROQ_PRESENT_QUEUE_WAKE", [Off, Off, On, Off]),
 ];
 
 impl Lever {
