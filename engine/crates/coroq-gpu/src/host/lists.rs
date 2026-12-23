@@ -526,6 +526,7 @@ impl HostList {
         if crate::diag::gpu_markers::on() {
             self.markers.closing(&self.list7);
         }
+        crate::diag::frame_chain::list_closed(|| self.list.natives());
         if self.list.close_deferred(late_open::closer(&self.leases)) {
             return Ok(());
         }
@@ -595,6 +596,7 @@ impl HostList {
         self.arc_units.store(0, Ordering::Relaxed);
         self.fixed_state_lost();
         let list = self.list.lifecycle().clone();
+        crate::diag::frame_chain::list_opened(&list);
         late_open::lock(&self.leases).owe();
         self.list.open_late(late_open::opening(std::sync::Arc::clone(&self.leases), list));
         self.markers_opened();
@@ -625,7 +627,9 @@ impl HostList {
     }
 
     pub(super) fn open_side(&self, side: usize, list: &ID3D12GraphicsCommandList) -> windows::core::Result<()> {
-        crate::diag::submit_zones::time_engine_call(|| late_open::lock(&self.leases).open(side, list))
+        crate::diag::submit_zones::time_engine_call(|| late_open::lock(&self.leases).open(side, list))?;
+        crate::diag::frame_chain::list_opened(list);
+        Ok(())
     }
 
     fn markers_opened(&self) {

@@ -16,6 +16,7 @@ pub(super) enum What {
     Woke,
     Queued,
     Sent,
+    Holds,
     Card,
     Job,
 }

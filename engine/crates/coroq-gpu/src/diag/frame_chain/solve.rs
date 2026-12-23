@@ -124,12 +124,14 @@ impl Record {
                         waits.push(*e);
                     }
                     What::Woke => record.wakes.entry(e.key).or_default().push((e.from, n)),
-                    What::Queued | What::Job => {}
+                    What::Queued | What::Job | What::Holds => {}
                     What::Sent => {
                         record.senders.insert(e.from, n);
                     }
                     What::Card => {
-                        record.card[usize::from(e.name.part & 1)].push(Batch { sent: e.key as i64, from: e.from, to: e.to, name: e.name });
+                        if let Some(queue) = record.card.get_mut(usize::from(e.name.part)) {
+                            queue.push(Batch { sent: e.key as i64, from: e.from, to: e.to, name: e.name });
+                        }
                     }
                 }
             }

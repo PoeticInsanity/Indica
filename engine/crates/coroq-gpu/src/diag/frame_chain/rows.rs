@@ -78,6 +78,7 @@ impl Rows {
             What::Woke => self.put(format_args!("woke,{thread},{from:.1},{:x}", e.key)),
             What::Queued => self.put(format_args!("queued,{thread},{id},{part},{from:.1},{}", e.key)),
             What::Sent => self.put(format_args!("sent,{thread},{from:.1}")),
+            What::Holds => self.put(format_args!("holds,{from:.1},{id},{part},{}", e.key)),
             What::Card => self.put(format_args!("card,{part},{id},{:.1},{from:.1},{to:.1}", us(e.key as i64))),
             What::Job => {
                 let (function, before) = (e.key as u32, (e.key >> 32) as f64 * 1e6 / hz);
@@ -98,9 +99,10 @@ impl Rows {
             self.put(format_args!("thread,{n},{role:?},{thread}"));
         }
         if let (Some(zero), Ok(unix)) = (self.zero, std::time::SystemTime::UNIX_EPOCH.elapsed()) {
-            let us = (super::counter() - zero) as f64 * 1e6 / self.hz;
+            let counter = super::counter();
+            let us = (counter - zero) as f64 * 1e6 / self.hz;
             let cycles = unsafe { core::arch::x86_64::_rdtsc() };
-            self.put(format_args!("clock,{us:.1},{},{cycles}", unix.as_millis()));
+            self.put(format_args!("clock,{us:.1},{},{cycles},{counter}", unix.as_millis()));
         }
         let _ = self.out.flush();
     }

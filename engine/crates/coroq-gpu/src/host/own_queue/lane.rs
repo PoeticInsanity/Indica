@@ -7,6 +7,7 @@ use windows::Win32::Graphics::Direct3D12::{
 
 use super::{Clock, OwnQueue};
 use crate::host::Host;
+use crate::host::frame_time::Origin;
 
 struct List {
     allocator: ID3D12CommandAllocator,
@@ -26,14 +27,14 @@ impl List {
 }
 
 pub(crate) struct Lane {
-    of: &'static str,
+    of: (&'static str, Origin),
     lists: Vec<List>,
     clock: Option<Clock>,
 }
 
 impl Lane {
-    pub(crate) const fn new(of: &'static str) -> Lane {
-        Lane { of, lists: Vec::new(), clock: None }
+    pub(crate) const fn new(of: &'static str, origin: Origin) -> Lane {
+        Lane { of: (of, origin), lists: Vec::new(), clock: None }
     }
 
     pub(crate) fn run(
@@ -56,7 +57,7 @@ impl Lane {
             }
         };
         let own = &mut self.lists[at];
-        let took = self.clock.as_mut().filter(|_| own.sent != 0).and_then(|clock| clock.read(at));
+        let took = self.clock.as_mut().filter(|_| own.sent != 0).and_then(|clock| clock.read(queue, at));
         unsafe {
             own.allocator.Reset()?;
             own.list.Reset(&own.allocator, None)?;
@@ -71,6 +72,9 @@ impl Lane {
         unsafe { own.list.Close()? };
         queue.run(&own.list, after, (fence, then))?;
         own.sent = then;
+        if let Some(clock) = &mut self.clock {
+            clock.sent(queue, at);
+        }
         Ok(took)
     }
 

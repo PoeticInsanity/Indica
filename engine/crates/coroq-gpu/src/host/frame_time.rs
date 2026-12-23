@@ -11,10 +11,10 @@ use super::*;
 use crate::diag::load_stall;
 use spans::{Closed, FrameLedger, FrameResult, SLOT_TIMESTAMPS, SLOTS, TimestampRing, Window};
 pub(crate) use spans::{Mean, Times};
-pub(crate) use wait::{Origin, Pace};
+pub(crate) use wait::{Calibration, Origin, Pace};
 #[cfg(test)]
 pub(crate) use wait::{Call, pace};
-use wait::{Calibration, Sent, Totals};
+use wait::{Sent, Totals};
 
 fn on() -> bool {
     std::env::var_os("COROQ_GPU_TIMING").is_none_or(|v| v != "0")
@@ -60,7 +60,7 @@ fn counter() -> i64 {
     ticks
 }
 
-const CALIBRATION_EVERY: std::time::Duration = std::time::Duration::from_millis(500);
+pub(crate) const CALIBRATION_EVERY: std::time::Duration = std::time::Duration::from_millis(500);
 
 struct Split {
     counter_hz: i64,
@@ -109,7 +109,7 @@ impl Split {
         u64::try_from(i128::from(ticks) * 1_000_000 / i128::from(self.counter_hz)).ok()
     }
 
-    fn noted(&mut self, queue: usize, place: usize, first: u32, origin: Origin) {
+    fn noted(&mut self, queue: usize, place: usize, first: u32, origin: Origin, lists: &[Option<ID3D12CommandList>]) {
         let sends = &mut self.sends[queue][place];
         let at = (first / 2) as usize;
         sends.truncate(at);
@@ -117,6 +117,7 @@ impl Split {
         let now = counter();
         sends.push(Sent { counter: now, origin });
         crate::diag::frame_chain::sent(now);
+        crate::diag::frame_chain::holds(now, lists);
         crate::host::create_times::submitting_thread();
     }
 
@@ -402,7 +403,7 @@ impl Host {
                         }
                         load_stall::sending(origin.name());
                         if let Some(split) = state.split.as_mut() {
-                            split.noted(queue, place, first, origin);
+                            split.noted(queue, place, first, origin, lists);
                         }
                         let mut all = Vec::with_capacity(lists.len() + 2);
                         all.push(Some(before));

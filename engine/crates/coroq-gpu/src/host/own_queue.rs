@@ -108,8 +108,21 @@ impl OwnQueue {
         if self.kind == D3D12_COMMAND_LIST_TYPE_COMPUTE { "compute" } else { "graphics" }
     }
 
+    fn place(&self) -> usize {
+        if self.kind == D3D12_COMMAND_LIST_TYPE_COMPUTE { 2 } else { 3 }
+    }
+
     pub(crate) fn ticks_per_ms(&self) -> Option<f64> {
         unsafe { self.queue.GetTimestampFrequency() }.ok().filter(|&hz| hz > 0).map(|hz| hz as f64 / 1e3)
+    }
+
+    fn calibration(&self) -> Option<frame_time::Calibration> {
+        let (mut card, mut cpu) = (0, 0);
+        unsafe {
+            self.queue.GetClockCalibration(&mut card, &mut cpu).ok()?;
+            let hz = self.queue.GetTimestampFrequency().ok()?;
+            frame_time::Calibration::new(card, cpu as i64, hz, crate::diag::frame_chain::frequency())
+        }
     }
 
     pub(crate) fn run(

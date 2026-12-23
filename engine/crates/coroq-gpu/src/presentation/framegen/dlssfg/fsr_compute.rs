@@ -10,6 +10,7 @@ use windows::Win32::Graphics::Direct3D12::{
 
 use super::{PICTURE_REST, Pictures, Presenting};
 use crate::diag::turns::Turns;
+use crate::host::frame_time::Origin;
 use crate::host::own_queue::{Lane, OwnQueue, Priority, own_compute};
 use crate::host::{Host, transition};
 
@@ -52,7 +53,7 @@ pub(super) struct Side {
 
 impl Default for Side {
     fn default() -> Side {
-        Side { lane: Lane::new("FSR frame generation"), written: 0 }
+        Side { lane: Lane::new("FSR frame generation", Origin::Generation), written: 0 }
     }
 }
 

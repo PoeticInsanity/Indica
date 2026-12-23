@@ -24,6 +24,7 @@ use crate::presentation::keep_alive::By;
 use crate::presentation::reflex::apart;
 use crate::presentation::upscale::dlss::{Map, Params, succeeded};
 use crate::host::{Host, HostList, SwapChain, transition};
+use crate::host::frame_time::Origin;
 use crate::host::own_queue::{Lane, Mark};
 use crate::host::queue_lock::graphics::Turn;
 use crate::device::object::This;
@@ -1854,7 +1855,7 @@ impl Presenting {
             dynamic_held: 0,
             card: crate::host::swap_chain_queue().map(card_pace::Card::new),
             side: fsr_compute::Side::default(),
-            late: Lane::new("DLSS frame generation"),
+            late: Lane::new("DLSS frame generation", Origin::Generation),
             warps: Vec::new(),
             was_bare: false,
         })

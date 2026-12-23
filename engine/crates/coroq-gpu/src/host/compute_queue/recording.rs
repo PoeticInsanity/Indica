@@ -845,6 +845,14 @@ impl Recording<ID3D12GraphicsCommandList> {
         self.pending.defer_chain(&self.seven, top, access);
     }
 
+    pub(in crate::host) fn natives(&self) -> [Option<ID3D12CommandList>; 2] {
+        let for_compute = self.shared.as_ref().and_then(|c| {
+            let commands = c.commands.lock().unwrap_or_else(|e| e.into_inner());
+            commands.as_ref()?.list.cast().ok()
+        });
+        [self.native.cast().ok(), for_compute]
+    }
+
     pub(in crate::host) fn native_type(&self) -> D3D12_COMMAND_LIST_TYPE {
         unsafe { self.native.GetType() }
     }

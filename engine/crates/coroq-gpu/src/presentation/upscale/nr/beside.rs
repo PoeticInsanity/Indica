@@ -127,7 +127,7 @@ pub(super) struct Own {
 
 impl Default for Own {
     fn default() -> Own {
-        Own { lane: Lane::new("DLSS 5 neural rendering"), taken: None, written: 0, after: None }
+        Own { lane: Lane::new("DLSS 5 neural rendering", Origin::Neural), taken: None, written: 0, after: None }
     }
 }
 

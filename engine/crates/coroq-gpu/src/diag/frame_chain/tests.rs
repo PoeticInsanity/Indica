@@ -651,6 +651,8 @@ fn the_file_holds_each_event_and_the_time_of_day() {
     rows.event(1, &Event { what: What::Waited, name: of(Kind::Lock), from: 6 * ms, to: 7 * ms, key: 1 });
     let job = Name { id: 3, ..Name::default() };
     rows.event(2, &Event { what: What::Job, name: job, from: 7 * ms, to: 9 * ms, key: (ms as u64) << 32 | 0x25d_7f80 });
+    rows.event(3, &Event { what: What::Holds, name: Name::phase(6, 2), from: 8 * ms, to: 8 * ms, key: 1 });
+    rows.event(3, &Event { what: What::Card, name: Name::card(Origin::Neural, 2), from: 9 * ms, to: 12 * ms, key: 8 * ms as u64 });
     rows.threads([(Role::Recording, 7), (Role::Render, 9)].into_iter());
     drop(rows);
     let text = std::fs::read_to_string(&path).unwrap();
@@ -658,18 +660,49 @@ fn the_file_holds_each_event_and_the_time_of_day() {
     let lines: Vec<&str> = text.lines().collect();
     assert!(lines[0].starts_with("frame_chain,1,cycles_hz,"), "{text}");
     assert_eq!(
-        lines[1..7],
+        lines[1..9],
         [
             "queued,1,1,3,0.0,4",
             "ran,0,Phase,1,3,1000.0,4000.0,12",
             "waited,1,Lock,1000.0,2000.0,1",
             "job,2,25d7f80,2000.0,4000.0,3,1000.0",
+            "holds,3000.0,6,2,1",
+            "card,2,6,3000.0,4000.0,7000.0",
             "thread,0,Recording,7",
             "thread,1,Render,9"
         ]
     );
-    let clock: Vec<&str> = lines[7].split(',').collect();
+    let clock: Vec<&str> = lines[9].split(',').collect();
+    let us: f64 = clock[1].parse().unwrap();
     let unix: u64 = clock[2].parse().unwrap();
-    let cycles: u64 = clock[3].parse().unwrap();
-    assert!(clock[0] == "clock" && clock[1].parse::<f64>().is_ok() && unix > 1_700_000_000_000 && cycles > 0, "{text}");
+    let [cycles, counter] = [3, 4].map(|at| clock[at].parse::<i64>().unwrap());
+    assert!(clock[0] == "clock" && unix > 1_700_000_000_000 && cycles > 0, "{text}");
+    let told = (counter - 5 * ms) as f64 * 1e6 / frequency() as f64;
+    assert!((us - told).abs() < 0.1, "{us} us from the first event, by the counter {told}");
+}
+
+#[test]
+fn a_list_is_of_the_phase_that_opened_it_until_another_records_it_or_it_opens_outside_of_one() {
+    let mut recorded = HashMap::new();
+    let [near, far] = [Name::phase(6, 0), Name::phase(6, 1)];
+    is_of(&mut recorded, 1, Some(near));
+    is_of(&mut recorded, 2, Some(far));
+    is_of(&mut recorded, 1, Some(far));
+    assert_eq!([1, 2, 3].map(|list| recorded.get(&list).copied()), [Some(far), Some(far), None]);
+    is_of(&mut recorded, 1, None);
+    assert_eq!([1, 2].map(|list| recorded.get(&list).copied()), [None, Some(far)]);
+}
+
+#[test]
+fn a_queue_of_the_layers_own_is_not_on_the_chain_of_the_titles() {
+    let mut film = Film::default();
+    let render = film.thread(Role::Render);
+    film.ran(render, of(Kind::Update), [0, 1000]);
+    film.sent(render, 1000, [1000, 9000]);
+    film.waited(render, [1000, 9000], key::CARD);
+    let titles = told(&film.chain(render, 0, 9000));
+    film.put(render, What::Card, Name::card(Origin::Neural, 2), [2000, 8000], 1500);
+    film.put(render, What::Card, Name::card(Origin::Generation, 3), [8000, 8900], 1500);
+    film.put(render, What::Holds, Name::phase(6, 0), [1000, 1000], 0);
+    assert_eq!(told(&film.chain(render, 0, 9000)), titles);
 }

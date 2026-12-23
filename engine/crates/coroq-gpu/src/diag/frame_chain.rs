@@ -7,10 +7,13 @@ mod solve;
 mod track;
 
 use std::cell::Cell;
+use std::collections::HashMap;
 use std::ffi::OsStr;
-use std::sync::{LazyLock, Mutex, OnceLock};
+use std::sync::{LazyLock, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
+use windows::Win32::Graphics::Direct3D12::ID3D12CommandList;
+use windows::core::{IUnknown, Interface};
 use windows_sys::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
 
 use crate::host::frame_time::Origin;
@@ -51,10 +54,11 @@ static LEAST_JOB: LazyLock<Option<LeastJob>> = LazyLock::new(|| {
 });
 static TRACKS: Mutex<Vec<&'static Track>> = Mutex::new(Vec::new());
 static PHASES: OnceLock<&'static [(u32, &'static str)]> = OnceLock::new();
+static RECORDED_IN: LazyLock<Option<Mutex<HashMap<usize, Name>>>> = LazyLock::new(|| file_asked().map(|_| Mutex::default()));
 
 thread_local! {
     static TRACK: Cell<Option<&'static Track>> = const { Cell::new(None) };
-    static IN_PHASE: Cell<bool> = const { Cell::new(false) };
+    static IN_PHASE: Cell<Option<Name>> = const { Cell::new(None) };
     static WAVE: Cell<Wave> = const { Cell::new(Wave { from: 0, opened: 0, waited: 0, frame: 0 }) };
     static UPDATED: Cell<i64> = const { Cell::new(0) };
     static SHORT_JOBS: Cell<ShortJobs> = const { Cell::new(ShortJobs { many: 0, ticks: 0 }) };
@@ -113,7 +117,7 @@ fn counter() -> i64 {
     ticks
 }
 
-fn frequency() -> i64 {
+pub(crate) fn frequency() -> i64 {
     static HZ: LazyLock<i64> = LazyLock::new(|| {
         let mut hz = 0i64;
         unsafe { QueryPerformanceFrequency(&mut hz) };
@@ -272,9 +276,10 @@ pub struct Phase {
 #[inline]
 pub fn phase(id: u32, part: u8) -> Phase {
     let name = Name::phase(id, part);
-    if !on() || IN_PHASE.replace(true) {
+    if !on() || IN_PHASE.get().is_some() {
         return Phase { from: 0, cycles: 0, name };
     }
+    IN_PHASE.set(Some(name));
     Phase { from: counter(), cycles: cycles(), name }
 }
 
@@ -282,7 +287,7 @@ impl Drop for Phase {
     #[inline]
     fn drop(&mut self) {
         if self.from != 0 {
-            IN_PHASE.set(false);
+            IN_PHASE.set(None);
             let key = cycles().saturating_sub(self.cycles);
             put(self.name.kind.role(), Event { what: What::Ran, name: self.name, from: self.from, to: counter(), key });
         }
@@ -358,6 +363,44 @@ pub fn phases_end() {
 pub(crate) fn sent(at: i64) {
     if on() {
         put(Role::Other, Event { what: What::Sent, from: at, to: at, ..Event::default() });
+    }
+}
+
+fn recorded_in() -> Option<MutexGuard<'static, HashMap<usize, Name>>> {
+    RECORDED_IN.as_ref().map(|lists| lists.lock().unwrap_or_else(|e| e.into_inner()))
+}
+
+fn is_of(recorded: &mut HashMap<usize, Name>, list: usize, phase: Option<Name>) {
+    match phase {
+        Some(phase) => recorded.insert(list, phase),
+        None => recorded.remove(&list),
+    };
+}
+
+fn number(list: &impl Interface) -> usize {
+    list.cast::<IUnknown>().map_or(0, |list| list.as_raw() as usize)
+}
+
+pub(crate) fn list_opened(list: &impl Interface) {
+    if let Some(mut recorded) = recorded_in() {
+        is_of(&mut recorded, number(list), IN_PHASE.get());
+    }
+}
+
+pub(crate) fn list_closed(lists: impl FnOnce() -> [Option<ID3D12CommandList>; 2]) {
+    if let Some(mut recorded) = recorded_in() {
+        let lists = lists().map(|list| list.as_ref().map(number));
+        let phase = IN_PHASE.get().or_else(|| recorded.get(&lists[0]?).copied());
+        lists.into_iter().flatten().for_each(|list| is_of(&mut recorded, list, phase));
+    }
+}
+
+pub(crate) fn holds(sent: i64, lists: &[Option<ID3D12CommandList>]) {
+    let Some(recorded) = recorded_in() else { return };
+    for (place, list) in lists.iter().flatten().enumerate() {
+        if let Some(&phase) = recorded.get(&number(list)) {
+            put(Role::Other, Event { what: What::Holds, name: phase, from: sent, to: sent, key: place as u64 });
+        }
     }
 }
 

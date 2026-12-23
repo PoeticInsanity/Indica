@@ -386,6 +386,9 @@ computing a picture to showing it went from 92 to about 70 ms in the city and fr
 - **Diagnostics:** The file of `COROQ_FRAME_CHAIN` names each of the game's own jobs that lasts 10 microseconds or more
   by its function, with its thread and its time, and counts the shorter ones: it tells which of them the game's update
   waited for (`COROQ_FRAME_CHAIN_JOBS_US=<microseconds>`, 0: no job). The file goes up to 3 GB instead of 1.
+- **Diagnostics:** The file of `COROQ_FRAME_CHAIN` says which phases of the game's frame recorded the lists of each
+  submission, and how long the card took over each list on the engine's own two queues, beside the game's. Its rows of
+  the time of day also give the counter that the file of `COROQ_PRESENT_TIMES` counts in.
 - **Diagnostics:** `COROQ_CPU_SAMPLER_TIMES=<file>`, with `COROQ_CPU_SAMPLER=1`, writes every look at a thread there,
   with its time and its thread. Laid over the file of `COROQ_FRAME_CHAIN`, which now names the threads, it tells what
   the game runs while a frame waits for it, and no longer only what it runs in all.
