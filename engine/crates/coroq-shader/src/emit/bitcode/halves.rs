@@ -322,12 +322,13 @@ impl Module {
                 pairs.push(Two { r, w, after, before });
             }
         }
+        let group = Group { size, one_wave, wave, next: false };
+        let mut lanes = Lanes::new(self, group, [&apart[0], &apart[1]], &ways, i64::from(lds), &mut numbers);
+        pairs.retain(|p| !lanes.one_or_the_other(&found[p.r], &found[p.w]));
         let mut used: Vec<usize> = pairs.iter().flat_map(|p| [p.r, p.w]).collect();
         used.sort_unstable();
         used.dedup();
         let asked: Vec<&Access> = used.iter().map(|&k| &found[k]).collect();
-        let group = Group { size, one_wave, wave, next: false };
-        let mut lanes = Lanes::new(self, group, [&apart[0], &apart[1]], &ways, i64::from(lds), &mut numbers);
         let (cells, names) = (lanes.cells(&asked), lanes.names());
         let at = |k: usize| used.binary_search(&k).expect("a cell of each");
         let mut met: Vec<Met> = Vec::new();

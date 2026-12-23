@@ -664,6 +664,40 @@ fn a_cell_written_on_one_side_of_a_test_and_read_on_the_other_is_told() {
 }
 
 #[test]
+fn a_group_that_goes_one_way_never_writes_on_the_other_side() {
+    for (whose, lines) in [("constant", 0), ("lane", 1), ("written view", 1)] {
+        let mut m = Module::default();
+        let i32t = m.int(32);
+        let [entry, yes, no, join] = [0; 4].map(|_| m.new_block());
+        let [k0, k4, k9] = [0, 4, 9].map(|k| m.i32(k));
+        let v = view(&mut m, entry, WRITTEN);
+        let lane = op(&mut m, entry, "flattenedThreadIdInGroup.i32", 96, i32t, &[]);
+        let of = match whose {
+            "constant" => op(&mut m, entry, "cbufferLoad.i32", 58, i32t, &[k0, k0, k4]),
+            "lane" => lane,
+            _ => {
+                let other = view_at(&mut m, entry, WRITTEN, 7);
+                let read = loaded(&mut m, entry, other, k0, 1);
+                stored(&mut m, entry, other, k4, lane);
+                read
+            }
+        };
+        let test = m.cmp(entry, pred::ULT, of, k9);
+        m.terminate(entry, Term::CondBr(test, yes, no));
+        let (at, next) = (moved(&mut m, entry, lane, Bin::Shl, 2), moved(&mut m, entry, lane, Bin::Shl, 2));
+        let next = moved(&mut m, entry, next, Bin::Xor, 32 << 2);
+        stored(&mut m, yes, v, at, lane);
+        m.terminate(yes, Term::Br(join));
+        stored(&mut m, no, v, next, lane);
+        m.terminate(no, Term::Br(join));
+        m.terminate(join, Term::Ret);
+        let found = told(&m, false, 0);
+        let sides = found.iter().filter(|l| l.contains("on both sides of a test")).count();
+        assert_eq!(sides, lines, "{whose}: {found:?}");
+    }
+}
+
+#[test]
 fn the_last_wave_of_a_large_group_is_looked_at_as_well_as_the_first() {
     for (from, lines, counted) in [(0, 0, 1), (64, 1, 0), (128, 0, 0)] {
         let mut m = Module::default();

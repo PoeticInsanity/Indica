@@ -969,6 +969,17 @@ impl<'m, 'n> Lanes<'m, 'n> {
         }
     }
 
+    pub(super) fn one_or_the_other(&self, a: &Access, b: &Access) -> bool {
+        let one_for_the_group = |v: V| match v {
+            V::Inst(i) => {
+                let from = self.numbers.of.get(&i).map(|&n| self.numbers.from[n as usize]);
+                !self.varies[i as usize] && from.is_some_and(|from| from & (SHARED | TURNS) == 0)
+            }
+            _ => false,
+        };
+        a.when.iter().any(|&(test, so)| b.when.contains(&(test, !so)) && one_for_the_group(test))
+    }
+
     fn whole_numbers(&self, v: V) -> bool {
         matches!(self.m.types[self.m.type_of(v).0 as usize], TypeDef::Int(_))
     }
