@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
@@ -340,7 +341,35 @@ pub(super) fn shutdown() {
     }
 }
 
-pub(super) fn start() -> Result<Sdl, String> {
+struct Ahead<T>(Mutex<Option<JoinHandle<T>>>);
+
+impl<T: Send + 'static> Ahead<T> {
+    fn begin(&self, work: fn() -> T) {
+        *lock(&self.0) = std::thread::Builder::new().name("host pads".to_owned()).spawn(work).ok();
+    }
+
+    fn done(&self, work: fn() -> T) -> T {
+        let begun = lock(&self.0).take();
+        match begun {
+            Some(thread) => thread.join().unwrap_or_else(|payload| std::panic::resume_unwind(payload)),
+            None => work(),
+        }
+    }
+}
+
+static AHEAD: Ahead<Result<Sdl, String>> = Ahead(Mutex::new(None));
+
+pub(super) fn start_ahead() {
+    if std::env::var("COROQ_PADS_AHEAD").map_or(true, |v| v.trim() != "0") {
+        AHEAD.begin(start);
+    }
+}
+
+pub(super) fn started() -> Result<Sdl, String> {
+    AHEAD.done(start)
+}
+
+fn start() -> Result<Sdl, String> {
     let shared = Arc::new(Shared {
         pads: Mutex::new(Vec::new()),
         rumble: Mutex::new(Vec::new()),
@@ -797,6 +826,18 @@ fn pump() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_was_begun_ahead_is_waited_for_once_and_done_there_otherwise() {
+        fn thread() -> std::thread::ThreadId {
+            std::thread::current().id()
+        }
+        let (ahead, here) = (Ahead(Mutex::new(None)), thread());
+        assert_eq!(ahead.done(thread), here);
+        ahead.begin(thread);
+        assert_ne!(ahead.done(thread), here);
+        assert_eq!(ahead.done(thread), here);
+    }
 
     #[test]
     fn an_open_pad_is_read_every_millisecond_and_an_empty_desk_sixteen_times_less() {

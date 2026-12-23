@@ -103,6 +103,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   refuses are the same.
 - **Engine and performance:** The folder of the replacement shaders is read while the game's program is being loaded, where
   the game waited for the one, then for the other.
+- **Game (controls):** SDL, the library that reads the controllers which are neither Xbox nor PlayStation ones, starts while
+  the graphics card is being opened. The game waited for it at every start, 127 to 174 ms in fifteen logs of 22 and
+  23 December. `COROQ_PADS_AHEAD=0` starts it when the game asks for its controllers, as before.
 
 ### Fixed
 

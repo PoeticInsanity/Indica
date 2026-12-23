@@ -75,6 +75,7 @@ pub fn run(
         beside("title image", move || stored_title(&exe, &cfg))
     };
     if execute {
+        coroq_hle::modules::input::gameinput::open_pads_ahead();
         crate::mfg_unlocker::before_device();
         crate::preflight::check(crate::preflight::For::Run);
         coroq_hle::tape::start();

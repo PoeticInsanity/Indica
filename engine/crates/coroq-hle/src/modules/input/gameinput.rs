@@ -1180,7 +1180,7 @@ impl State {
 }
 
 fn host() -> Box<dyn Source> {
-    let sdl = match sdl::start() {
+    let sdl = match sdl::started() {
         Ok(sdl) => {
             tracing::info!(
                 "host pads: XInput reads the Xbox pads and Steam Input's virtual pads, our HID reader the \
@@ -1523,6 +1523,11 @@ fn used_last(family: Family, owner: Option<Owner>) {
     });
     prompts::pad_pressed();
     mouse::pad_played();
+}
+
+pub fn open_pads_ahead() {
+    #[cfg(windows)]
+    sdl::start_ahead();
 }
 
 pub fn release_pads() -> bool {
