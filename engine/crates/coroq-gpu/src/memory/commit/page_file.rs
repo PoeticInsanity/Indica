@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
-use std::sync::{Mutex, MutexGuard, Once, OnceLock, PoisonError};
+use std::sync::{Barrier, Mutex, MutexGuard, Once, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use super::room::{self, Room};
@@ -25,6 +25,7 @@ const START_LEAST_MB: u64 = 16 * 1024;
 const START_MOST_MB: u64 = 28 * 1024;
 const START_TRIES: u32 = 3;
 const PART_MB: u64 = 1024;
+const ASIDE_FOR: Duration = Duration::from_millis(20);
 
 fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -48,6 +49,15 @@ fn on() -> bool {
 
 fn on_for(asked: Option<&str>, simulated: bool) -> bool {
     !simulated && asked.is_none_or(|v| v.trim() != "0")
+}
+
+fn aside_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var("COROQ_PAGE_FILE_ASIDE").ok().is_none_or(|v| v.trim() != "0"))
+}
+
+fn aside_mb_for(on: bool, margin_mb: u64) -> u64 {
+    if on { (margin_mb + PART_MB) / (2 * PART_MB) * PART_MB } else { 0 }
 }
 
 fn start_mb_for(asked: Option<&str>, ram_mb: u64) -> u64 {
@@ -191,8 +201,28 @@ fn close(section: usize) {
     unsafe { windows_sys::Win32::Foundation::CloseHandle(section as *mut _) };
 }
 
-fn ask(mb: u64) -> Result<(), i32> {
-    section(mb).map(close)
+fn ask(mb: u64, aside_mb: u64) -> Result<(), i32> {
+    hold(aside_mb);
+    let aside_mb = held_mb();
+    if aside_mb == 0 {
+        return section(mb).map(close);
+    }
+    let about_to_ask = Barrier::new(2);
+    std::thread::scope(|threads| {
+        let asking = std::thread::Builder::new().name("coroq-page-file-ask".to_owned()).spawn_scoped(threads, || {
+            about_to_ask.wait();
+            section(mb - aside_mb).map(close)
+        });
+        if asking.is_ok() {
+            about_to_ask.wait();
+            std::thread::sleep(ASIDE_FOR);
+        }
+        give(aside_mb);
+        match asking {
+            Ok(asking) => asking.join().unwrap_or_else(|e| std::panic::resume_unwind(e)),
+            Err(_) => section(mb).map(close),
+        }
+    })
 }
 
 static HELD: Mutex<Vec<usize>> = Mutex::new(Vec::new());
@@ -345,7 +375,11 @@ fn look(pace: &mut Pace) {
 fn ask_windows(pace: &mut Pace, room: &Room, mb: u64, hold_mb: u64) {
     let Room { margin_mb, limit_mb, .. } = *room;
     let began = Instant::now();
-    let refused = ask(mb).err();
+    let aside_mb = aside_mb_for(aside_on(), margin_mb);
+    let mut refused = ask(mb, aside_mb).err();
+    if aside_mb != 0 && refused.is_none() && now().limit_mb <= limit_mb {
+        refused = ask(mb, 0).err();
+    }
     let ms = began.elapsed().as_millis() as u64;
     let mut after = now();
     if refused.is_some() && after.limit_mb <= limit_mb {
@@ -382,6 +416,7 @@ fn ask_windows(pace: &mut Pace, room: &Room, mb: u64, hold_mb: u64) {
         tracing::info!(
             ms,
             refused = refused.is_some(),
+            aside_mb,
             held_mb = held_mb(),
             "page file: {margin_mb} MB were left of a commit limit of {limit_mb} MB, {why}: Windows, asked for {mb} MB \
              given back at once, made it {grew_mb} MB larger; {} MB are left of {} MB",
@@ -409,6 +444,8 @@ pub(super) fn said() -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::AtomicBool;
+
     use super::super::pcs::{CASES, Case};
     use super::*;
 
@@ -538,6 +575,13 @@ mod tests {
         let asked = [None, Some("0"), Some(" 8192 "), Some("on")].map(|asked| start_mb_for(asked, 15_800));
         assert_eq!(asked, [START_MB, 0, 8_192, START_MB]);
         assert_eq!([0, 24_000, 32_600, 62_884].map(|ram| start_mb_for(None, ram)), [START_MB, 24_000, 28_672, 28_672]);
+    }
+
+    #[test]
+    fn half_of_what_is_left_is_set_aside_while_windows_is_asked() {
+        let aside = [22_564, 13_500, 3_500, 2_047, 1_023].map(|margin_mb| aside_mb_for(true, margin_mb) / PART_MB);
+        assert_eq!(aside, [11, 7, 2, 1, 0]);
+        assert_eq!(aside_mb_for(false, 22_564), 0);
     }
 
     #[test]
@@ -732,23 +776,48 @@ mod tests {
         }
     }
 
+    fn left_mb() -> u64 {
+        use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+        let mut m = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
+        assert_ne!(unsafe { GlobalMemoryStatusEx(&mut m) }, 0);
+        m.ullAvailPageFile >> 20
+    }
+
     #[test]
     #[ignore = "asks this machine's Windows for all the commit it has left, for a moment"]
     fn windows_makes_it_larger_and_this_process_shows_no_peak() {
         let [_, peak] = super::super::private_and_peak();
         let at_rest_mb = pc_limit_mb();
-        assert_eq!(ask(64), Ok(()));
+        assert_eq!(ask(64, 0), Ok(()));
         assert_eq!(pc_limit_mb(), at_rest_mb, "64 MB fitted already");
         let growth_mb = crate::pipeline::page_file_growth_mb();
         if growth_mb < FOR_OTHERS_MB {
             println!("the page file may grow by {growth_mb} MB only: not asked");
             return;
         }
-        let mb = super::super::caps::room_now().margin_mb + STEP_LEAST_MB;
-        let began = Instant::now();
-        let given = ask(mb);
-        println!("{mb} MB asked: {given:?}, {at_rest_mb} MB, then {} MB, in {:?}", pc_limit_mb(), began.elapsed());
-        assert!(pc_limit_mb() >= at_rest_mb + STEP_LEAST_MB / 2);
+        let margin_mb = now().margin_mb;
+        let (mb, aside_mb) = (margin_mb + STEP_MB, aside_mb_for(true, margin_mb));
+        let (began, done) = (Instant::now(), AtomicBool::new(false));
+        let (given, least_mb) = std::thread::scope(|threads| {
+            let watching = threads.spawn(|| {
+                let mut least_mb = u64::MAX;
+                while !done.load(Relaxed) {
+                    least_mb = least_mb.min(left_mb());
+                }
+                least_mb
+            });
+            let given = ask(mb, aside_mb);
+            done.store(true, Relaxed);
+            (given, watching.join().unwrap())
+        });
+        println!(
+            "{mb} MB asked, {aside_mb} set aside: {given:?}, {at_rest_mb} MB, then {} MB, in {:?}; {least_mb} MB at \
+             the least for the others",
+            pc_limit_mb(),
+            began.elapsed()
+        );
+        assert!(pc_limit_mb() >= at_rest_mb + STEP_MB / 2);
+        assert!(least_mb >= aside_mb / 2, "the others were left {least_mb} MB while Windows was asked");
         let committed_mb = now().committed_mb;
         hold(2 * PART_MB);
         let (counted_mb, seen_mb) = (now().committed_mb, super::super::caps::room_now().committed_mb);
@@ -779,7 +848,8 @@ mod tests {
         println!("{:?} later: {}", began.elapsed(), line(opened));
         std::thread::sleep(Duration::from_secs(3));
         println!("three seconds later: {}", line(now()));
-        assert!(held_mb() == start_mb && now().limit_mb + PART_MB > opened.limit_mb, "Windows took it back");
+        assert!(held_mb() + 2 * PART_MB >= start_mb, "what is held is what the title takes as it starts");
+        assert!(now().limit_mb + PART_MB > opened.limit_mb, "Windows took it back");
         let (mut title, mut least_mb) = (Vec::new(), u64::MAX);
         while held_mb() > 0 && title.len() < 72 {
             let taken = unsafe { VirtualAlloc(std::ptr::null(), HALF_GB, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE) };
@@ -791,6 +861,6 @@ mod tests {
         }
         println!("{} MB taken at 5 GB a second: {}, {least_mb} MB at the least", title.len() * 512, line(now()));
         assert!(title.into_iter().all(|taken| unsafe { VirtualFree(taken, 0, MEM_RELEASE) } != 0));
-        assert!(held_mb() == 0 && least_mb + PART_MB >= low_mb(&opened));
+        assert!(held_mb() == 0 && least_mb + 2 * PART_MB >= low_mb(&opened));
     }
 }

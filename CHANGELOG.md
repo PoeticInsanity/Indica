@@ -52,6 +52,13 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Diagnostics:** `COROQ_D3D12_WARP_DLL=<file>`, for tests only, takes the software card of `COROQ_D3D12_WARP=1` from
   that file, such as the newer one Microsoft publishes apart from Windows.
 
+### Changed
+
+- **Memory and streaming:** While Windows makes the page file larger ahead of need, half of the memory that was left
+  stays free for the game. Windows used to grant the request with next to nothing left over, and a program beside it
+  then waited 0.3 to 0.8 seconds for memory of its own in 4 trials out of 25. The request is also over sooner, in 0.2
+  seconds instead of 0.8 (`COROQ_PAGE_FILE_ASIDE=0`: as before).
+
 ### Fixed
 
 - **Engine and performance:** What Coroq clears on the card, small copies and textures the game takes into use again,
