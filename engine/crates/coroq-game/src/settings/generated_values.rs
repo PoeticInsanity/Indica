@@ -168,7 +168,7 @@ pub const PLAYER_OPTIONS: &[PlayerOption] = &[
         key: "reflex",
         page: OptionPage::Picture,
         label: "NVIDIA Reflex",
-        about: "The driver starts each frame's game tick as late as the card can take the frame, so what the pad does shows sooner. Boost also holds the card at its highest clock. NVIDIA cards.",
+        about: "The driver starts each frame's game tick as late as the card can take the frame, so what the pad does shows sooner. Boost also holds the card at its highest clock. NVIDIA cards. On every card, while FSR generates frames, or DLSS on RTX 40 and 50, Coroq's own wait does this at any level, unless Anti-Lag 2 or XeLL is at work (COROQ_TICK_PACE=0 turns it off); so far it has only been measured on a GeForce card.",
         target: Target::Reflex,
         choices: &[
             OptionValue { text: "off", value: 0.0 }, OptionValue { text: "on", value: 1.0 },

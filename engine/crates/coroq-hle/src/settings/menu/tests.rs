@@ -929,6 +929,36 @@ fn generated_frames_keep_reflex_on_and_its_row_says_so() {
 }
 
 #[test]
+fn generated_frames_keep_the_engines_own_low_latency_on_and_the_makers_row_says_so() {
+    for card in [Tier::Amd, Tier::Intel, Tier::Rtx50] {
+        let _card = Shown::on(card);
+        for beside in [false, true] {
+            let _own = beside.then(OwnWait::offered);
+            let mut s = menu();
+            let row = setting(&s, "reflex");
+            for (generation, generator, by_coroq) in [
+                ("off", Some("fsr"), false),
+                ("2x", Some("fsr"), true),
+                ("2x", Some("dlss"), true),
+                ("2x", Some("xess"), false),
+                ("2x", None, card == Tier::Amd),
+            ] {
+                put(&mut s, "frame_generation", Some(generation));
+                put(&mut s, "frame_generator", generator);
+                for (level, asked) in [("off", false), ("off", true), ("on", false), ("on", true)] {
+                    put(&mut s, "reflex", Some(level));
+                    s.menu.launch = Some(editor::Launch { vendor_latency: asked, ..model::launch(&s) });
+                    let named = level == "on" && (asked || beside);
+                    let says_so = model::facts(&s, row).contains(&model::tr("menu.latency.with_fg"));
+                    let held = by_coroq && !named && card != Tier::Rtx50;
+                    assert_eq!(says_so, held, "{card:?}, {beside}, {generation}, {generator:?}, {level}, {asked}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn an_older_rtx_card_generates_with_fsr_once_its_own_route_is_off() {
     let _card = Shown::on(Tier::Rtx30);
     let mut s = menu();

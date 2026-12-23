@@ -342,15 +342,18 @@ mod tests {
             low_latency::set_level(level);
             generate(0);
             assert_eq!(waited().0, 0, "{level:?}: no generated frame");
+            assert!(!low_latency::own_held_on(), "{level:?}: nothing holds it on");
             generate(1);
             let (n, took) = waited();
             assert!((10..=15).contains(&n), "{level:?}: {n} waits in 20 updates");
             assert!(took >= Duration::from_millis(18) * n as u32, "{level:?}: {took:?} for {n} waits of about 20 ms");
+            assert!(low_latency::own_held_on(), "{level:?}: the menu says that generated frames hold it on");
         }
         let makers: [(&str, fn(bool)); 2] = [("Anti-Lag 2", antilag::hold_for_test), ("XeLL", reflex::hold_through_xell_for_test)];
         for (maker, hold) in makers {
             hold(true);
             assert_eq!(waited().0, 0, "{maker} holds the update");
+            assert!(!low_latency::own_held_on(), "{maker} works alone, the menu says nothing of ours");
             hold(false);
             assert!(waited().0 >= 10, "{maker} let it go");
         }

@@ -20,6 +20,9 @@ internal sealed partial class Shell {
         if (LowLatency.Beside(maker)) return LowLatency.ShownBeside(maker,g.Reflex,g.VendorLatency,Environment.GetEnvironmentVariable);
         return LowLatency.Shown(maker,g.Reflex,g.AntiLag,g.VendorLatency || LatencyByXess(maker,g,made),Environment.GetEnvironmentVariable);
     }
+    static bool FramesKeepOurs(GraphicsSettings g,FrameGen made) {
+        return g.FrameGeneration != "off" && LowLatency.WithGeneratedFrames && !XessGenerates(g,made) && made.Available[made.Generator(g.FrameGeneration,g.FrameGenerator)];
+    }
     string LatencyLock(string maker) {
         return LowLatency.Lock(maker,LatencyCapabilities(),AntiLagReporting,Environment.GetEnvironmentVariable,M,k => T(k));
     }
@@ -36,6 +39,7 @@ internal sealed partial class Shell {
         string sample = LowLatency.Sample(maker,LatencyCapabilities(),AntiLagReporting,M);
         if (sample != null) row.Fact(M("menu.antilag.sample"),sample);
         if (at == 2) row.Note(makers);
+        if (at == 0 && FramesKeepOurs(g,n.Made)) row.Note(M("menu.latency.with_fg"));
         if ((maker != LowLatency.Xell || at != 2) && XessGenerates(g,n.Made)) row.Note(M("menu.xell.with_xess"));
         return row;
     }

@@ -63,9 +63,18 @@ internal static class LowLatency44Checks {
         foreach (string code in Locale.Codes) {
             string name = GameMenu.Tr(code,LowLatency.NameKey(LowLatency.Own)), help = GameMenu.Tr(code,"menu.latency.help");
             Need(name != "" && !name.Contains(LowLatency.OwnName) && help.Contains(LowLatency.OwnName) && !help.Contains(name),code + ": the row's name and its help (" + name + ": " + help + ")");
+            string kept = GameMenu.Tr(code,"menu.latency.with_fg");
+            Need(kept.Contains(LowLatency.OwnName) && !kept.Contains("Reflex") && GameMenu.Tr(code,"panel.help.reflex").Contains(LowLatency.OwnName),code + ": whose low latency frame generation keeps on (" + kept + ")");
+            foreach (string key in new[]{"menu.antilag.help","menu.xell.help","menu.latency.help"}) {
+                string said = GameMenu.Tr(code,key);
+                Need(said.Contains(LowLatency.OwnName) && said.Contains("GeForce"),code + ": " + key + " says where the engine's own was measured (" + said + ")");
+            }
         }
+        Need(LowLatency.WithGeneratedFrames,"the engine's own wait: with generated frames by default");
+        Environment.SetEnvironmentVariable(LowLatency.OwnWaitSwitch,"0");
+        Need(!LowLatency.WithGeneratedFrames && !LowLatency.Beside(AntiLag),LowLatency.OwnWaitSwitch + "=0: never");
         Environment.SetEnvironmentVariable(LowLatency.OwnWaitSwitch,"1");
-        Need(LowLatency.Beside(AntiLag) && LowLatency.Beside(Xell) && !LowLatency.Beside(Reflex) && !LowLatency.Beside(null),"offered beside Anti-Lag 2 and XeLL, never beside Reflex");
+        Need(LowLatency.WithGeneratedFrames && LowLatency.Beside(AntiLag) && LowLatency.Beside(Xell) && !LowLatency.Beside(Reflex) && !LowLatency.Beside(null),"offered beside Anti-Lag 2 and XeLL, never beside Reflex");
         Need(tuned(amd) == "on" && tuned(intel) == "on","offered: the recommendation turns the low latency on");
         foreach (string maker in new[]{AntiLag,Xell}) {
             string sw = maker == AntiLag ? LowLatency.AntiLagSwitch : LowLatency.XellSwitch;
@@ -109,7 +118,7 @@ internal static class LowLatency44Checks {
 
         foreach (string code in Locale.Codes) {
             var menu = GameMenu.Texts(code);
-            foreach (string key in new[]{"menu.antilag","menu.antilag.help","menu.xell","menu.xell.help","menu.xell.with_xess","menu.latency.no_boost","menu.status.forced",
+            foreach (string key in new[]{"menu.antilag","menu.antilag.help","menu.xell","menu.xell.help","menu.xell.with_xess","menu.latency.no_boost","menu.latency.with_fg","menu.status.forced",
                     "menu.status.next","menu.status.pending","menu.antilag.sample","menu.antilag.failed","unknown","panel.reflex"})
                 Need(menu.ContainsKey(key) && !String.IsNullOrWhiteSpace(menu[key]),code + ": " + key + " in menu-" + code + ".json");
             Need(!menu.ContainsKey("menu.latency.on_request"),code + ": no on request text, the row is the player's");
@@ -129,7 +138,7 @@ internal static class LowLatency44Checks {
             Need(tr("menu.status.forced").Contains("{0}") && !tr("menu.latency.no_boost").Contains("{") && !tr("menu.latency.no_boost").Contains(tr("menu.antilag")),
                 code + ": the notes' forms");
         }
-        Need(en("menu.xell.help") == "Lowers the delay between input and picture on Intel cards."
+        Need(en("menu.xell.help").StartsWith("Lowers the delay between input and picture on Intel cards. ",StringComparison.Ordinal)
             && en("menu.latency.no_boost") == "No Boost on this card." && en("menu.status.next") == "Next launch" && en("menu.status.pending") == "Changed, next launch",
             "the English texts, the engine's");
 
@@ -292,7 +301,7 @@ internal sealed partial class Shell {
                 var shell = SettingsWindow(home,code);
                 string reflexName = GameMenu.Label(Setting(id),code,false), amdName = shell.M("menu.antilag"), intelName = shell.M("menu.xell");
                 string xellNote = shell.M("menu.xell.with_xess"), noBoost = shell.M("menu.latency.no_boost"), next = shell.M("menu.status.next"), changed = shell.M("menu.status.pending");
-                string off = shell.M("off"), on = shell.M("on");
+                string off = shell.M("off"), on = shell.M("on"), kept = shell.M("menu.latency.with_fg");
                 Func<string,bool,GraphicsSettings> settings = (reflex,antiLag) => {
                     var g = GraphicsSettings.Defaults(); g.Upscaler = "fsr"; g.FrameGeneration = "off"; g.Reflex = reflex;
                     if (!antiLag) g.AntiLag = false;
@@ -352,7 +361,20 @@ internal sealed partial class Shell {
                 need(sweep("on") == null && sweep("off") == null && sweep("boost") == LowLatency.NoBoostRefusal,code + ": AMD: the CLI's sweep takes Off and On, not Boost");
                 var xess = settings("on",true); xess.FrameGenerator = "xess"; xess.FrameGeneration = "2x";
                 amd(null,xess);
-                need(says(xellNote),code + ": AMD while XeSS generates: XeLL named under Anti-Lag 2");
+                need(says(xellNote) && !says(kept),code + ": AMD while XeSS generates: XeLL named under Anti-Lag 2");
+                var fsr = settings("off",true); fsr.FrameGenerator = "fsr"; fsr.FrameGeneration = "2x";
+                amd(null,fsr);
+                need(row().At == 0 && row().Free && says(kept) && !says(xellNote),code + ": AMD while FSR generates: the engine's own named under Anti-Lag 2, Off as it was");
+                Environment.SetEnvironmentVariable(LowLatency.OwnWaitSwitch,"0");
+                need(!says(kept),code + ": AMD, " + LowLatency.OwnWaitSwitch + "=0: not named");
+                Environment.SetEnvironmentVariable(LowLatency.OwnWaitSwitch,null);
+                Environment.SetEnvironmentVariable(LowLatency.AntiLagSwitch,"0");
+                need(!row().Free && says(kept),code + ": AMD, COROQ_ANTILAG2=0 while FSR generates: named under the locked row");
+                Environment.SetEnvironmentVariable(LowLatency.AntiLagSwitch,null);
+                shell.RowPick(id,on);
+                need(row().At == 1 && !says(kept),code + ": AMD, Anti-Lag 2 on while FSR generates: Anti-Lag 2 alone");
+                shell.RowPick(id,off); shell.demoGraphics.FrameGeneration = "off";
+                need(row().At == 0 && !says(kept),code + ": AMD, generation off: nothing more said");
 
                 intel(null,settings("on",true));
                 need(named(intelName) == 1 && named(reflexName) == 0 && named(amdName) == 0 && row().Label == intelName,code + ": Intel: one row, Intel XeLL's (" + rows() + ")");
@@ -370,12 +392,12 @@ internal sealed partial class Shell {
                 shell.demoGraphics.FrameGenerator = null;
                 need(row().At == 0 && !says(xellNote),code + ": Intel, generation off, its generator on Auto: Off until asked");
                 shell.demoGraphics.FrameGeneration = "2x";
-                need(row().At == 1 && !says(xellNote),code + ": Intel, Auto generates with XeSS: On");
+                need(row().At == 1 && !says(xellNote) && !says(kept),code + ": Intel, Auto generates with XeSS: On");
                 shell.RowPick(id,off);
                 need(row().At == 0 && shell.demoGraphics.Reflex == "off" && says(xellNote),code + ": Intel, Off picked while XeSS generates: XeLL named, the game keeps it on");
                 Environment.SetEnvironmentVariable(FrameGen.ArcXess,"0");
                 intel(null,settings("on",true)); shell.demoGraphics.FrameGeneration = "2x";
-                need(row().At == 0 && !says(xellNote),code + ": Intel, " + FrameGen.ArcXess + "=0: FSR generates, Off until asked");
+                need(row().At == 0 && !says(xellNote) && says(kept),code + ": Intel, " + FrameGen.ArcXess + "=0: FSR generates, Off until asked, the engine's own named");
                 Environment.SetEnvironmentVariable(FrameGen.ArcXess,null);
                 intel(LowLatency44Checks.Caps(LowLatency.Xell,true,null,null,"no runtime",null),settings("on",true));
                 string noRuntime = shell.T("fgNotOffered") + " (no runtime)";
@@ -391,6 +413,9 @@ internal sealed partial class Shell {
                 need(named(reflexName) == 1 && named(amdName) == 0 && named(intelName) == 0 && row().Free && row().Value == on,
                     code + ": NVIDIA: Reflex's row, free, the file's On (" + rows() + ")");
                 need(shell.LatencyWords(dlss) == reflexName,code + ": NVIDIA: the presets name Reflex (" + shell.LatencyWords(dlss) + ")");
+                shell.demoGraphics.FrameGeneration = "2x";
+                need(says(shell.M("menu.reflex.with_fg")) && !says(kept),code + ": NVIDIA while DLSS generates: Reflex named");
+                shell.demoGraphics.FrameGeneration = "off";
 
                 Environment.SetEnvironmentVariable(LowLatency.OneRowSwitch,"0");
                 amd(null,settings("on",true));
@@ -409,6 +434,11 @@ internal sealed partial class Shell {
                     one.Build(null,settings("on",false));
                     need(named(ownRow) == 1 && named(one.Name) == 0 && row().Labels.SequenceEqual(new[]{off,coroq,one.Name}) && row().Kind == RowKind.Drop && row().Free && row().At == 1 && row().Rest == 1,
                         card + "one row of three names, the engine's own in force (" + rows() + ": " + String.Join(", ",row().Labels) + ")");
+                    shell.demoGraphics.FrameGeneration = "2x"; shell.demoGraphics.FrameGenerator = "fsr";
+                    need(row().At == 1 && !says(kept),card + "while FSR generates: the row names it already");
+                    shell.RowPick(id,off);
+                    need(row().At == 0 && says(kept),card + "Off while FSR generates: named");
+                    one.Build(null,settings("on",false));
                     need(says(shell.M("menu.latency.help")) && says(shell.M("menu.when.live")) && row().When == SettingRow.Live && shell.LatencyWords(shell.demoGraphics) == ownRow,
                         card + "its help, at once, named by the presets (" + String.Join(" | ",shell.RowSaid(id)) + ")");
                     shell.playing = true; shell.playGame = shell.current;
@@ -447,7 +477,7 @@ internal sealed partial class Shell {
         });
         Console.WriteLine("lowLatency44 (window): AMD Anti-Lag 2's row on an AMD card (free, Off until asked, On writing reflex, vendor_latency and anti_lag, Off both off,"
             + " no Boost with its reason, COROQ_ANTILAG2 at 1 and 0, the SDK's failure and sample, the next launch during a game without it), Intel XeLL's on an Intel card (free,"
-            + " On written, no Boost, a game's refusal and COROQ_XELL=0), Reflex's on NVIDIA; XeLL named on AMD while XeSS generates; the presets' line and the CLI; " + LowLatency.OneRowSwitch + "=0"
+            + " On written, no Boost, a game's refusal and COROQ_XELL=0), Reflex's on NVIDIA; XeLL named on AMD while XeSS generates, the engine's own while FSR does; the presets' line and the CLI; " + LowLatency.OneRowSwitch + "=0"
             + " test.43's switch on AMD and no row on Intel; the engine's own beside the maker's with " + LowLatency.OwnWaitSwitch + "=1; English, French, Polish and Chinese");
     }
 }

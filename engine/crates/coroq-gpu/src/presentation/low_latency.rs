@@ -179,9 +179,17 @@ fn own_wait_on(vendor: u32) -> OwnWait {
     own_wait_by(std::env::var(Lever::TickPace.switch()).ok().as_deref(), vendor)
 }
 
+fn own_wait_of(row: Row) -> OwnWait {
+    static OF: OnceLock<[OwnWait; 3]> = OnceLock::new();
+    OF.get_or_init(|| [Row::Reflex, Row::AntiLag, Row::Xell].map(|row| own_wait_on(row.vendor())))[row as usize]
+}
+
 pub fn own_wait_beside(row: Row) -> bool {
-    static BESIDE: OnceLock<[bool; 3]> = OnceLock::new();
-    BESIDE.get_or_init(|| [Row::Reflex, Row::AntiLag, Row::Xell].map(|row| own_wait_on(row.vendor()) == OwnWait::Always))[row as usize]
+    own_wait_of(row) == OwnWait::Always
+}
+
+pub fn own_wait_with_frames(row: Row) -> bool {
+    own_wait_of(row) != OwnWait::Never
 }
 
 pub(super) fn own_wait() -> OwnWait {
@@ -200,6 +208,10 @@ fn own_waits(own: OwnWait, asked: bool, generating: bool, maker: bool) -> bool {
 
 pub(super) fn own_at_work() -> bool {
     own_waits(own_wait(), asked(), super::lead::layer_generates(), maker_at_work())
+}
+
+pub fn own_held_on() -> bool {
+    own_waits(own_wait(), false, super::lead::layer_generates(), maker_at_work())
 }
 
 pub fn maker_switched(row: Row) -> Option<(&'static str, bool)> {

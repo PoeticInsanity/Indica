@@ -52,6 +52,7 @@ pub(in crate::settings::menu) fn facts(s: &State, item: Item) -> Vec<String> {
             Target::Reflex => {
                 let kept_out = card::latency_beside().filter(|&row| card::latency_on(s, i) && card::latency_by_maker(s, row));
                 said.extend(kept_out.and_then(card::latency_lock));
+                said.extend(card::own_wait_held_on(s, i).then(|| tr("menu.latency.with_fg")));
                 said.extend((card::latency_row() == Some(Row::AntiLag)).then(anti_lag).into_iter().flatten());
             }
             Target::FrameGeneration => generation(s, i, &mut said),

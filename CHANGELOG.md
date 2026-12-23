@@ -96,6 +96,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   and Intel cards, beside Anti-Lag 2 or XeLL: Off, Coroq, or the one of the card's maker. Coroq's works at once and asks
   nothing of the driver; the maker's starts at the next launch. It steps aside while the maker's works, and takes its
   place when the driver refuses it. Without it, the menus stay as they are.
+- **Launcher and in-game menu:** On AMD and Intel cards, the row of Anti-Lag 2 or XeLL says that frame generation keeps
+  Coroq's own low latency on, while that is so: FSR generates the frames, and the maker's low latency is not at work.
+  The help of these rows, of NVIDIA Reflex and of the command line's `reflex` say when Coroq's works, and that it was
+  measured on a GeForce card alone. A benchmark on those cards names it among its settings.
 
 ### Changed
 

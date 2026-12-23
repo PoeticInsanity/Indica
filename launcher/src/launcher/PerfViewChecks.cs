@@ -57,7 +57,13 @@ internal sealed partial class Shell {
             var first = written(false,"off"); var second = written(true,"off"); var made = written(false,"2x");
             need(first.Get("latency") as string == card.Maker && first.Get("reflex") as string == (card.Maker == null ? "on" : "off") && second.Get("reflex") as string == "on",
                 "written: " + first.Get("latency") + " " + first.Get("reflex") + ", asked for: " + second.Get("reflex"));
-            need(made.Get("reflex") as string == (card.Maker == LowLatency.AntiLag ? "off" : "on"),"with frame generation: " + made.Get("reflex"));
+            need(made.Get("reflex") as string == "on" && made.Get("latency") as string == (card.Maker == LowLatency.AntiLag ? LowLatency.Own : card.Maker),
+                "with frame generation: " + made.Get("latency") + " " + made.Get("reflex"));
+            if (card.Maker == LowLatency.AntiLag) {
+                LowLatency.OwnWaitForTests = false;
+                try { var alone = written(false,"2x"); need(alone.Get("latency") as string == card.Maker && alone.Get("reflex") as string == "off","the engine's own wait off: " + alone.Get("latency") + " " + alone.Get("reflex")); }
+                finally { LowLatency.OwnWaitForTests = null; }
+            }
             var run = FlownRun("latency",null,50); run.Settings["gpu"] = card.Name; run.Settings["reflex"] = "on";
             var old = shell.SetupWords(run,new[]{"reflex"});
             need(old == (card.Maker == null ? "TAA ×2, Reflex on" : "TAA ×2") && (shell.SettingWords(run,"reflex") == null) == (card.Maker != null),"a run of an older launcher: " + old);

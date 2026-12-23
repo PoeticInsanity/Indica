@@ -204,6 +204,19 @@ pub(super) fn reflex_held_on(s: &super::State) -> bool {
     latency_row().is_none() && super::word(s, "frame_generation").is_some_and(|word| word != "off") && !xess()
 }
 
+pub(super) fn own_wait_held_on(s: &super::State, i: usize) -> bool {
+    let Some(row) = latency_row() else { return false };
+    let makers = latency_on(s, i) && latency_by_maker(s, row);
+    let ours_named = latency_beside().is_some() && latency_on(s, i) && !makers;
+    let held = if preview() {
+        let generates = super::word(s, "frame_generation").is_some_and(|word| word != "off");
+        generates && !xess_generates_next(s) && !makers && low_latency::own_wait_with_frames(row)
+    } else {
+        low_latency::own_held_on()
+    };
+    held && !ours_named
+}
+
 pub(super) fn preview() -> bool {
     #[cfg(any(test, feature = "overlay-shot"))]
     if SIMULATED.get().is_some() {

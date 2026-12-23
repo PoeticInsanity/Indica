@@ -132,9 +132,11 @@ internal sealed partial class Shell {
         var gpu = h != null ? h.Preferred : null;
         bool generating = gs.FrameGeneration != "off";
         string latency = LatencyMaker();
-        int level = latency == null ? 0 : LatencyAt(latency,gs,Offered(demo || Engine.HasFsr(Engine.Folder),gs));
-        string paced = latency == null ? gs.Reflex : level > 0 ? "on" : "off";
-        if (LowLatency.Beside(latency) && level != 2) latency = LowLatency.Own;
+        var made = Offered(demo || Engine.HasFsr(Engine.Folder),gs);
+        int level = latency == null ? 0 : LatencyAt(latency,gs,made);
+        bool kept = level == 0 && FramesKeepOurs(gs,made);
+        string paced = latency == null ? gs.Reflex : level > 0 || kept ? "on" : "off";
+        if (latency != null && kept || LowLatency.Beside(latency) && level != 2) latency = LowLatency.Own;
         var doc = new Dictionary<string,object> {
             {"started_utc",DateTime.UtcNow.ToString("o",CultureInfo.InvariantCulture)}, {"launcher",Product.Version}, {"engine",BenchCommit()},
             {"console",standard != null ? BenchStandard.Console : g.console ?? prefs.console ?? "series-x"}, {"resolution",gs.Resolution}, {"upscaler",gs.Upscaler},

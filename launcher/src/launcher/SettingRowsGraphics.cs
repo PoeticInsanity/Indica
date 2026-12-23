@@ -357,6 +357,7 @@ internal sealed partial class Shell {
             if (LowLatency.Waits(maker,caps,LatencyByXess(maker,g,n.Made),Environment.GetEnvironmentVariable)) said.When = SettingRow.Next;
             string sample = LowLatency.Sample(maker,caps,AntiLagReporting,M);
             if (sample != null) said.Fact(M("menu.antilag.sample"),sample);
+            if ((at == 0 || said.Lock != null) && FramesKeepOurs(g,n.Made)) said.Note(M("menu.latency.with_fg"));
             if (said.Lock != null) return said;
             if (!boost) said.Note(M("menu.latency.no_boost"));
             if ((maker != LowLatency.Xell || at == 0) && XessGenerates(g,n.Made)) said.Note(M("menu.xell.with_xess"));
