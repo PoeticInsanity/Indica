@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use coroq_shader::{ResourceType, RootType};
 
 use super::reads::{Mask, Reads};
-use super::tally::{Command, Key, Move, NONE, Read, Recorded, Span, mix};
+use super::tally::{Command, Key, List, Move, NONE, Read, Recorded, Span, mix};
 use super::watch::{Watch, Watched};
 use crate::host::FastMap;
 use crate::pipeline::Shader;
@@ -309,6 +309,7 @@ pub(super) fn give_back(all: impl Iterator<Item = Box<Recorded>>) {
             recorded.commands.clear();
             recorded.reads.clear();
             recorded.words.clear();
+            recorded.lists.clear();
             recorded.moves.clear();
             recorded.before.clear();
             recorded.late.clear();
@@ -324,7 +325,7 @@ impl Recorder {
         self.views.clear();
         self.nths.clear();
         self.from = 0;
-        watch.fill(std::mem::take(&mut self.watched), std::mem::take(&mut self.made.words));
+        watch.fill(std::mem::take(&mut self.watched), std::mem::take(&mut self.made.words), self.made.lists.len());
         let next = SPARE.lock().unwrap_or_else(PoisonError::into_inner).pop().unwrap_or_default();
         std::mem::replace(&mut self.made, next)
     }
@@ -336,6 +337,15 @@ impl Recorder {
 
     pub(super) fn moves(&mut self) -> &mut Vec<Move> {
         &mut self.made.moves
+    }
+
+    pub(super) fn lists(&self) -> usize {
+        self.made.lists.len()
+    }
+
+    pub(super) fn list_begins(&mut self) {
+        let made = &mut *self.made;
+        made.lists.push(List { commands: made.commands.len() as u32, moves: made.moves.len() as u32 });
     }
 
     fn begin(&mut self) {
@@ -422,7 +432,7 @@ impl Recorder {
             Span { at: at as u32, len: len / 4 }
         });
         let at = self.watched.len() as u32;
-        self.watched.push(Watched::new(address, len, copy));
+        self.watched.push(Watched::new(self.lists().saturating_sub(1), address, len, copy));
         self.watching.insert((address, len, copied), at);
         (at, copy.unwrap_or_default())
     }
@@ -474,13 +484,18 @@ mod tests {
     #[test]
     fn a_command_keeps_what_it_read_and_which_of_its_kind_it_was() {
         let mut r = Recorder::default();
+        r.list_begins();
         r.plain(0x200, 5, &[(7, 70), (8, 80)]);
         r.moves().push(Move { texture: 7, shape: [1; 3], sub: [0; 6], from: 1, to: 2 });
+        r.list_begins();
+        assert_eq!(r.lists(), 2);
         for _ in 0..6 {
             r.fixed(Fixed::Topology, 4, 0);
             r.command(0, 0x210, 3);
         }
         let made = ended(&mut r, &Watch::default());
+        assert_eq!(made.lists, [List { commands: 0, moves: 0 }, List { commands: 1, moves: 1 }]);
+        assert_eq!(r.lists(), 0);
         assert_eq!(made.commands[0].key, Key { call: 0x200, program: 0, kind: 5, nth: 0 });
         assert_eq!((made.commands[0].reads, made.commands[0].moves), (Span { at: 0, len: 2 }, 0));
         assert_eq!((made.commands[1].reads, made.commands[1].moves), (Span { at: 2, len: 1 }, 1));
@@ -504,7 +519,7 @@ mod tests {
         let watch = Watch::default();
         let mut made = r.take(&watch);
         write(2, 7, &mut memory);
-        watch.handed(Vec::new());
+        watch.handed(0, Vec::new());
         write(3, 5, &mut memory);
         watch.settle(&mut made);
         assert_eq!(made.words, [1, 9, 7, 4], "with all that was written until they were handed over");

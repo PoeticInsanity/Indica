@@ -134,12 +134,19 @@ impl Asks<'_> {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct List {
+    pub(super) commands: u32,
+    pub(super) moves: u32,
+}
+
 #[derive(Default)]
 pub(super) struct Recorded {
     pub(super) commands: Vec<Command>,
     pub(super) reads: Vec<Read>,
     pub(super) words: Vec<u32>,
-    pub(super) before: Vec<Move>,
+    pub(super) lists: Vec<List>,
+    pub(super) before: Vec<(usize, Vec<Move>)>,
     pub(super) moves: Vec<Move>,
     pub(super) late: Vec<Late>,
     pub(super) unwatched: u64,
@@ -149,6 +156,18 @@ pub(super) struct Recorded {
 struct Blocks {
     n: u32,
     last: u32,
+}
+
+impl Recorded {
+    fn ahead(&self, list: usize) -> impl Iterator<Item = &Move> {
+        self.before.iter().filter(move |b| b.0 == list).flat_map(|b| &b.1)
+    }
+
+    fn moves_until(&self, moved: &mut usize, until: u32) -> &[Move] {
+        let from = *moved;
+        *moved = (until as usize).min(self.moves.len()).max(from);
+        &self.moves[from..*moved]
+    }
 }
 
 impl Blocks {
@@ -602,7 +621,7 @@ impl Phase {
         scratch.pending.clear();
         for (at, part) in parts.iter().enumerate() {
             scratch.opening.clear();
-            for m in &part.before {
+            for m in part.ahead(0) {
                 if at == 0 {
                     scratch.texture(m);
                 } else {
@@ -613,20 +632,27 @@ impl Phase {
             let first = part.commands.first().map_or(0, |c| c.moves as usize).min(part.moves.len());
             scratch.opening.extend(part.moves[..first].iter().filter_map(Move::waits));
             let mut moved = 0;
+            let mut later = part.lists.iter().enumerate().skip(1).peekable();
             self.refused += part.unwatched;
-            for command in &part.commands {
-                while moved < (command.moves as usize).min(part.moves.len()) {
-                    self.moved(&part.moves[moved], scratch, side, block);
-                    scratch.pending.extend(part.moves[moved].waits());
-                    moved += 1;
+            for (k, command) in part.commands.iter().enumerate() {
+                while let Some((nth, list)) = later.next_if(|l| l.1.commands as usize <= k) {
+                    self.all_moved(part.moves_until(&mut moved, list.moves).iter().chain(part.ahead(nth)), scratch, side, block);
                 }
+                self.all_moved(part.moves_until(&mut moved, command.moves).iter(), scratch, side, block);
                 self.commands[side] += 1;
                 self.command(command, at, parts, side, block, scratch, masks);
             }
-            for m in &part.moves[moved..] {
-                self.moved(m, scratch, side, block);
-                scratch.pending.extend(m.waits());
+            for (nth, list) in later {
+                self.all_moved(part.moves_until(&mut moved, list.moves).iter().chain(part.ahead(nth)), scratch, side, block);
             }
+            self.all_moved(part.moves_until(&mut moved, u32::MAX).iter(), scratch, side, block);
+        }
+    }
+
+    fn all_moved<'m>(&mut self, all: impl Iterator<Item = &'m Move>, scratch: &mut Scratch, side: usize, block: u32) {
+        for m in all {
+            self.moved(m, scratch, side, block);
+            scratch.pending.extend(m.waits());
         }
     }
 
@@ -821,6 +847,9 @@ impl Tally {
         found
     }
 }
+
+#[cfg(test)]
+mod taped;
 
 #[cfg(test)]
 mod tests {
@@ -1146,6 +1175,36 @@ mod tests {
     }
 
     #[test]
+    fn what_is_put_ahead_of_a_later_list_comes_just_before_its_first_command() {
+        let view = Read { owner: TARGET, ..Read::plain(SHADOWS, 5) };
+        let run = |then: u32| {
+            let mut tally = Tally::default();
+            for block in 0..60 {
+                let split = block % 2 == 1;
+                let (mut a, mut b) = (Recorded::default(), Recorded::default());
+                a.before.push((0, vec![turn(1, 3)]));
+                a.lists.push(List { commands: 0, moves: 0 });
+                command(&mut a, 0x100, &[(view, &[])]);
+                a.moves.push(turn(3, 7));
+                if split {
+                    b.before.push((0, vec![turn(7, then)]));
+                    command(&mut b, 0x200, &[(view, &[])]);
+                } else {
+                    a.lists.push(List { commands: 1, moves: 1 });
+                    a.before.push((1, vec![turn(7, 5)]));
+                    command(&mut a, 0x200, &[(view, &[])]);
+                }
+                let all = if split { vec![&a, &b] } else { vec![&a] };
+                tally.take(0, split, block, &all, &|_| None);
+            }
+            told(&mut tally).iter().map(|f| (call(f), f.what)).collect::<Vec<_>>()
+        };
+        assert_eq!(run(5), []);
+        let found = run(9);
+        assert!(matches!(found[..], [(0x200, What::Read { kind: Kind::State, whole: 6, split: 10, .. })]), "{found:?}");
+    }
+
+    #[test]
     fn what_is_asked_first_in_a_part_may_come_ahead_of_the_whole_part() {
         let uav = Move { sub: WHOLE, ..turn(9, 9) };
         let run = |wrong: bool| {
@@ -1154,11 +1213,11 @@ mod tests {
                 let split = block % 2 == 1;
                 let (mut a, mut b) = (Recorded::default(), Recorded::default());
                 let view = |shadows: u64| Read { owner: TARGET, ..Read::plain(SHADOWS, shadows) };
-                a.before.push(turn(1, 3));
+                a.before.push((0, vec![turn(1, 3)]));
                 command(&mut a, 0x100, &[(view(5), &[])]);
                 command(&mut b, 0x200, &[]);
                 if split && !wrong {
-                    b.before.extend([turn(3, 9), uav]);
+                    b.before.push((0, vec![turn(3, 9), uav]));
                 } else if !split {
                     b.moves.extend([turn(3, 9), uav]);
                 }

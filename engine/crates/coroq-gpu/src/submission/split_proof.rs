@@ -330,6 +330,7 @@ struct OfPart {
     phase: usize,
     frame: u32,
     part: usize,
+    nth: usize,
     watch: Arc<Watch>,
     before: Vec<Move>,
 }
@@ -342,9 +343,13 @@ struct Lists {
 }
 
 impl Lists {
-    fn is_of(&mut self, list: usize, p: Place, watch: Arc<Watch>) {
+    fn is_of(&mut self, list: usize, p: Place, nth: usize, watch: &Arc<Watch>) -> bool {
+        if self.parts.get(&list).is_some_and(|of| Arc::ptr_eq(&of.watch, watch)) {
+            return false;
+        }
         let before = self.moves.remove(&list).unwrap_or_default();
-        self.parts.insert(list, OfPart { phase: p.phase, frame: p.frame, part: p.part, watch, before });
+        self.parts.insert(list, OfPart { phase: p.phase, frame: p.frame, part: p.part, nth, watch: watch.clone(), before });
+        true
     }
 
     fn handed(&mut self, lists: impl Iterator<Item = usize>) -> Vec<OfPart> {
@@ -376,7 +381,10 @@ fn note_list(scope: &mut Scope, this: This) {
     let list = this as usize;
     if scope.list != list {
         scope.list = list;
-        noted(|lists| lists.is_of(list, scope.place, scope.watch.clone()));
+        let nth = scope.recorder.lists();
+        if noted(|lists| lists.is_of(list, scope.place, nth, &scope.watch)) {
+            scope.recorder.list_begins();
+        }
     }
 }
 
@@ -411,7 +419,7 @@ fn lists_submitted(lists: &[This]) {
         });
     }
     for of in handed {
-        of.watch.handed(of.before);
+        of.watch.handed(of.nth, of.before);
     }
 }
 
@@ -627,11 +635,11 @@ mod tests {
         let with_a_command = |part, parts| {
             let mut e = ended(part, parts, 1);
             e.recorded.commands.push(tally::Command::named(0x110));
-            e.watch.fill(Vec::new(), Vec::new());
+            e.watch.fill(Vec::new(), Vec::new(), 1);
             e
         };
         let set = [with_a_command(0, 2), with_a_command(1, 2)];
-        set.iter().for_each(|e| e.watch.handed(Vec::new()));
+        set.iter().for_each(|e| e.watch.handed(0, Vec::new()));
         assert!(settle(&set));
         assert!(set[0].at.elapsed() >= SETTLES);
         let never = [with_a_command(0, 1)];
@@ -648,14 +656,17 @@ mod tests {
         for (list, to) in [(1, 10), (2, 20), (3, 30), (4, 40), (6, 60)] {
             lists.moves.entry(list).or_default().push(state(to));
         }
-        lists.is_of(2, place(0, 2, 7), Default::default());
-        lists.is_of(4, place(1, 2, 7), Default::default());
+        let watch = Arc::default();
+        assert!(lists.is_of(2, place(0, 1, 7), 0, &watch));
+        assert!(lists.is_of(4, place(0, 1, 7), 1, &watch));
+        assert!(!lists.is_of(2, place(0, 1, 7), 2, &watch), "back to a list it had begun");
         lists.moves.entry(2).or_default().push(state(21));
-        let handed = lists.handed([1, 2, 3].into_iter());
-        assert_eq!(handed.iter().map(|of| (of.part, tos(of))).collect::<Vec<_>>(), [(0, vec![10, 20])]);
+        let said = |of: &OfPart| (of.nth, tos(of));
+        assert_eq!(lists.handed([1, 2, 3].into_iter()).iter().map(said).collect::<Vec<_>>(), [(0, vec![10, 20])]);
         let handed = lists.handed([5, 4].into_iter());
-        assert_eq!(tos(&handed[0]), [21, 30, 40], "with what was put in the first one once it had ended");
+        assert_eq!(handed.iter().map(said).collect::<Vec<_>>(), [(1, vec![21, 30, 40])], "with what the first one ended on");
         assert!(lists.parts.is_empty() && lists.since.is_empty() && lists.moves.len() == 1);
+        assert!(lists.is_of(2, place(0, 1, 8), 0, &Arc::default()), "the same list begun again by another frame");
     }
 
     #[test]
