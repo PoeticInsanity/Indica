@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod compute_use;
 pub(super) mod room;
 mod schedule;
 mod spans;
@@ -213,9 +214,12 @@ extern "system" fn run_task(task: usize, context: usize, async_context: usize) -
     };
     let whole_lighting = part.is_none() && lighting;
     let core = if b.lighting_alone && whole_lighting && CORE_TURNS.on() { alone::hold() } else { None };
+    let slot = phase.filter(|_| async_context != 0).and_then(|p| duration_of(b, &p, part));
+    let compute = compute_use::starts(async_context, slot);
     let started = Instant::now();
     let result = (b.run_task)(task, context, async_context);
     let took = started.elapsed();
+    compute_use::ends(async_context, slot, compute);
     drop(core);
     let blocked = running.map_or(0, split::end);
     drop(chained);
@@ -256,10 +260,13 @@ fn put_back(raised: Raise) {
     unsafe { SetLastError(error) };
 }
 
-fn record(b: &Bound, phase: Phase, part: Option<split::Part>, took: Duration) {
+fn duration_of(b: &Bound, phase: &Phase, part: Option<split::Part>) -> Option<usize> {
     let rva = part.map_or(phase.function.wrapping_sub(b.base), split::Part::duration_rva);
-    let key = schedule::duration_key(rva, phase.id);
-    let Some(slot) = schedule::duration_slot(&DURATION_KEYS, key, true) else {
+    schedule::duration_slot(&DURATION_KEYS, schedule::duration_key(rva, phase.id), true)
+}
+
+fn record(b: &Bound, phase: Phase, part: Option<split::Part>, took: Duration) {
+    let Some(slot) = duration_of(b, &phase, part) else {
         return;
     };
     let micros = u64::try_from(took.as_micros()).unwrap_or(u64::MAX);
@@ -532,6 +539,7 @@ fn log_if_due(b: &Bound) {
         count(&SEATS),
         phases.join(", ")
     );
+    compute_use::log(&DURATION_KEYS);
     if b.place != 0 {
         stand::log();
     }
