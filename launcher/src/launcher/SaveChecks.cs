@@ -108,6 +108,7 @@ internal static class SaveChecks {
             case "saveDelete": Delete(root,p,history,active); break;
             case "saveRefuse": Refuse(root,p,history,active); Busy(root); break;
             case "saveZeroId": ZeroId(root,p,history); ZeroIdImport(root); break;
+            case "saveDates": Dates(root,p,history); break;
             default: throw new ArgumentException(suite);
         }
     }
@@ -386,6 +387,41 @@ internal static class SaveChecks {
         Archives.Restore(Archives.History(history).First().Path,p,history,"abc");
         Need(SaveFiles.List(p.ActiveData).Count == 2 && byHand.All(f => Contents(f.Key) == f.Value),"both back from the snapshot, those folders too");
         Console.WriteLine("saveDelete: held and outside refused, a snapshot first holding the deleted save, restored from it; a damaged save listed and deleted; folders made by hand beside the saves never listed nor deleted");
+    }
+    static void Dates(string root,Preferences p,string history) {
+        DateTime last = new DateTime(2026,12,21,20,43,55,DateTimeKind.Utc), old = new DateTime(2026,11,20,19,53,35,DateTimeKind.Utc);
+        Action<string> twoSaves = data => { Story(Provider(data),"SARC0000","Harbor",3,1,last,0.42); Story(Provider(data),"SARC0015","Coastal road",7,2,old,0.07); };
+        Action<string,string> kept = (data,how) => {
+            var slots = SaveFiles.List(data);
+            Need(String.Join(" ",slots.Select(s => s.Name)) == "SARC0000 SARC0015",how + ", the latest save is not the first: " + String.Join(" ",slots.Select(s => s.Name)));
+            foreach (var slot in slots) foreach (string file in Directory.GetFiles(slot.Version ?? slot.Folder))
+                Need(File.GetLastWriteTimeUtc(file) == slot.Saved,how + ", " + slot.Name + " of " + slot.Saved.Value.ToString("u") + " takes another date: " + File.GetLastWriteTimeUtc(file).ToString("u"));
+        };
+        string other = Path.Combine(root,"other","data"); twoSaves(other);
+        var plan = SaveFiles.Plan(new[]{other},true,p.ActiveData);
+        SaveFiles.Apply(plan,p.ActiveData,history,"abc",p,Free);
+        kept(p.ActiveData,"imported");
+
+        string copy = Archives.Write(p.ActiveData,history,"abc","manual",null);
+        SaveFiles.Delete(SaveFiles.List(p.ActiveData),p.ActiveData,history,"abc",p,Free);
+        Archives.Restore(copy,p,history,"abc");
+        kept(p.ActiveData,"put back from a copy");
+
+        string moved = Path.Combine(root,"moved","data");
+        Relocation.Move(p.ActiveData,moved,n => {},useNew => {});
+        kept(moved,"moved");
+
+        string local = Path.Combine(root,"former","Local"), home = Path.Combine(root,"former","Roaming"), former = Path.Combine(local,"Earlier","data"), today = FormerFolders.Today(local,"data");
+        twoSaves(former);
+        foreach (string file in new[]{ Path.Combine(former,TitleId,"storage","settings","s"),Path.Combine(today,"notes.txt") }) { Directory.CreateDirectory(Path.GetDirectoryName(file)); File.WriteAllText(file,"x"); }
+        var prefs = new Preferences { data = former, cache = Path.Combine(root,"former","cache") }; Directory.CreateDirectory(home); prefs.Write(home);
+        var done = FormerFolders.Run(prefs,home,local,() => false,(a,b) => false,f => 1L << 40,DateTime.UtcNow).Single();
+        Need(done.Result == "merged",done.Result + " " + done.Error);
+        kept(today,"brought from the folder of an earlier launcher"); kept(done.Backup,"copied before that");
+
+        foreach (string file in Directory.GetFiles(SaveFiles.List(moved).Last().Version)) File.SetLastWriteTimeUtc(file,DateTime.UtcNow);
+        Need(SaveFiles.List(moved).First().Name == "SARC0000","a save whose files took a later date is given as the latest one");
+        Console.WriteLine("saveDates: imported, put back from a copy, moved, or brought from an earlier launcher's folder on another disk, each save keeps its date and the latest one stays first");
     }
     static void Busy(string root) {
         string place = Path.Combine(root,"busy"), other = Path.Combine(place,"other","data"), here = Path.Combine(place,"data"), history = Path.Combine(place,"history");

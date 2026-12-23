@@ -646,6 +646,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   in its Saves tab, even when a game started here since is newer. They were left out without a word. The launcher shows
   the progress and the date on both sides, and lets you keep the newer saves or take them all. Yours are copied first.
 - **Launcher:** The question asked before an import names the save here that it replaces. It named the one coming in.
+- **Launcher:** Saves keep their own date when they are imported, put back from a copy, or moved with their folder. Each
+  one took the time of that operation, and the launcher could then give an older save as the latest one.
 - **Launcher:** Saves left on this PC are found in more places: a `Coroq-data` or `Kelvaroq-data` folder on any disk, as
   after Windows was installed again, the folder and the profiles that the settings of Kelvaroq or damaged settings of
   Coroq still name, one folder deeper on each disk, and removable disks. A folder with thousands of others no longer

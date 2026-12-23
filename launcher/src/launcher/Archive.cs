@@ -260,7 +260,7 @@ internal static class Archives {
         if (Directory.Exists(history)) Spare(delegate { foreach (string left in Directory.GetFiles(history,LeftFiles)) Spare(() => Clear(left)); });
     }
     internal static void Restore(string file,Preferences prefs,string history,string build) {
-        Replace(prefs,history,build,stage => Inspect(file,stage));
+        Replace(prefs,history,build,stage => { Inspect(file,stage); SaveFiles.KeepDates(stage); });
     }
     internal static void ClearData(Preferences prefs,string history,string build) {
         Replace(prefs,history,build,stage => {});

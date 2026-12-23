@@ -18,6 +18,7 @@ internal sealed class SaveSlot {
     internal long Size;
     internal DateTime Time;
     internal DateTime? Saved;
+    internal DateTime When { get { return Saved ?? Time; } }
     internal double? Progress;
     internal bool Damaged;
     internal string Label { get { return !String.IsNullOrEmpty(Caption) ? Caption : !String.IsNullOrEmpty(Display) ? Display : Name; } }
@@ -369,7 +370,15 @@ internal static class SaveFiles {
             if (FolderPath.Linked(saves,File.GetAttributes(saves))) continue;
             list.AddRange(Scan(saves,false,false,!foreign));
         }
-        return list.OrderByDescending(s => s.Time).ThenBy(s => s.Name,StringComparer.Ordinal).ToList();
+        return list.OrderByDescending(s => s.When).ThenBy(s => s.Name,StringComparer.Ordinal).ToList();
+    }
+    static void Date(string folder,DateTime when) { foreach (string file in Directory.GetFiles(folder)) Files.Date(file,when); }
+    internal static void KeepDates(string data) {
+        try { foreach (var slot in List(data)) if (slot.Saved.HasValue) Date(slot.Version ?? slot.Folder,slot.Saved.Value); }
+        catch (Exception e) {
+            if (!(e is Problem || e is IOException || e is UnauthorizedAccessException)) throw;
+            if (Diagnostics.Enabled) Diagnostics.LauncherLog(LogFiles.Folder,"Saves: the saves put back from a copy do not all keep their date: " + Files.Reason(e));
+        }
     }
     internal static bool IsSnapshot(string file) {
         try {
@@ -548,7 +557,7 @@ internal static class SaveFiles {
         string home = Home(data,game), own = home == null ? null : home.Substring(data.TrimEnd('\\').Length + 1,8);
         Func<string,string> title = from => from == ZeroTitle && own != null ? own : from;
         var targets = new Dictionary<string,SaveSlot>(Files.Names);
-        foreach (var slot in slots.OrderByDescending(s => s.Time)) {
+        foreach (var slot in slots.OrderByDescending(s => s.When)) {
             string root;
             if (slot.Title != null) {
                 string into = title(slot.Title);
@@ -613,6 +622,7 @@ internal static class SaveFiles {
                 File.WriteAllBytes(Path.Combine(version,ManifestFile),Manifest(slot.Name,slot.Display,slot.Blobs.Select(x => x.Key)));
                 var copy = ReadVersion(container,version);
                 Check(copy);
+                Date(version,slot.When);
             }
             try {
                 for (int i = 0; i < plan.Slots.Count; i++) {

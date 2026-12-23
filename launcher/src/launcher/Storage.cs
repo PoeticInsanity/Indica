@@ -154,6 +154,13 @@ internal static class Files {
             if (FolderPath.Linked(p.FullName,flags)) throw new Problem("unsafePath");
         }
     }
+    internal static void Date(string file,DateTime when) {
+        try { File.SetLastWriteTimeUtc(file,when); }
+        catch (Exception e) {
+            if (!(e is IOException || e is UnauthorizedAccessException)) throw;
+            if (Diagnostics.Enabled) Diagnostics.LauncherLog(LogFiles.Folder,"Storage: " + Path.GetFileName(file) + " could not keep its date: " + Reason(e));
+        }
+    }
     internal static void CopyNoLinks(string path) {
         if (BrandMarks.OnLinux && FolderPath.Enabled) FolderPath.WineLinks(path,File.GetAttributes,FolderPath.WineMount);
         else NoLinks(path);
@@ -621,6 +628,7 @@ internal static class Relocation {
                     output.Flush(true); input.Position = output.Position = 0;
                     if (Files.Hash(input) != Files.Hash(output)) throw new Problem("checksum");
                 }
+                Files.Date(target,File.GetLastWriteTimeUtc(path));
             }
             Directory.Move(stage,dest);
             try { selectDestination(true); } catch { Directory.Move(dest,stage); throw; }
@@ -854,6 +862,7 @@ internal static class FormerFolders {
                 if (Files.Hash(input) != Files.Hash(output)) throw new Problem("checksum");
             }
         }
+        Files.Date(target,File.GetLastWriteTimeUtc(source));
     }
     static string Backup(string local,List<string> titles,DateTime now) {
         string stamp = Path.Combine(local,"Coroq",BackupPrefix + now.ToString("yyyyMMdd-HHmmss",System.Globalization.CultureInfo.InvariantCulture)), folder = stamp;
