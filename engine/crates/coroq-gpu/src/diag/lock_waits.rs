@@ -16,9 +16,11 @@ pub enum Lock {
     ViewHeap,
     OwnedUploads,
     Mips,
+    Storage,
+    StorageWorkers,
 }
 
-const LOCKS: usize = 6;
+const LOCKS: usize = 8;
 
 const NAMES: [&str; LOCKS] = [
     "global tables",
@@ -27,6 +29,8 @@ const NAMES: [&str; LOCKS] = [
     "view heap",
     "object uploads",
     "mips",
+    "storage queues",
+    "storage queues by their workers",
 ];
 
 static TOTALS: [[AtomicU64; 3]; LOCKS] = [const { [const { AtomicU64::new(0) }; 3] }; LOCKS];
