@@ -486,11 +486,26 @@ impl Module {
 
         if cand.read_below {
             let olds: Vec<u32> = phis.iter().chain(&body).copied().collect();
-            self.reconstruct_ssa(&olds, &copies);
+            self.reconstruct_ssa(&olds, &copies, None);
         }
     }
 
-    fn reconstruct_ssa(&mut self, olds: &[u32], copies: &[(usize, HashMap<u32, V>)]) {
+    pub(crate) fn redefine(&mut self, old: V, home: usize, new: &[(usize, V)]) {
+        let V::Inst(i) = old else {
+            return;
+        };
+        let copies: Vec<(usize, HashMap<u32, V>)> = new.iter().map(|&(b, v)| (b, HashMap::from([(i, v)]))).collect();
+        let joins = self.insts.len() as u32;
+        self.reconstruct_ssa(&[i], &copies, Some(home));
+        let joins = (joins..self.insts.len() as u32).map(V::Inst);
+        for v in new.iter().map(|&(_, v)| v).chain(joins) {
+            if let V::Inst(v) = v {
+                self.limit_counts.insert(v, old);
+            }
+        }
+    }
+
+    fn reconstruct_ssa(&mut self, olds: &[u32], copies: &[(usize, HashMap<u32, V>)], home: Option<usize>) {
         enum UseSite {
             Join(u32, usize),
             Body(u32),
@@ -544,6 +559,9 @@ impl Module {
 
             let mut join: Vec<Option<u32>> = vec![None; n];
             let mut visited = vec![false; n];
+            if let Some(home) = home {
+                visited[home] = true;
+            }
             let mut work = Vec::new();
             for (u, at) in &uses {
                 match at {
@@ -583,6 +601,9 @@ impl Module {
 
             let copied = |k: usize| copies[k].1.get(&v).copied().unwrap_or(undef);
             let value_at_start = |mut x: usize| loop {
+                if home == Some(x) {
+                    return V::Inst(v);
+                }
                 if let Some(j) = join[x] {
                     return V::Inst(j);
                 }
@@ -789,6 +810,49 @@ mod tests {
         }
         let bytes = m.write();
         assert!(!bytes.is_empty());
+    }
+
+    #[test]
+    fn a_count_used_up_on_two_ways_out_reaches_every_read_below() {
+        let (mut m, b) = test_module(9);
+        let [entry, outer, first, left_first, second, left_second, latch, out, unused] = b.try_into().unwrap();
+        let i32t = m.int(32);
+        let (z, one, cap) = (m.i32(0), m.i32(1), m.i32(4096));
+        m.terminate(entry, Term::Br(outer));
+        let count = m.phi(outer, i32t);
+        let ends = m.cmp(outer, pred::IUGE, count, cap);
+        m.terminate(outer, Term::CondBr(ends, out, first));
+        let mut left = Vec::new();
+        for (head, way, next) in [(first, left_first, second), (second, left_second, latch)] {
+            let round = m.phi(head, i32t);
+            let after = m.bin(head, Bin::Add, round, one);
+            let wanted = m.cmp(head, pred::EQ, after, one);
+            m.terminate(head, Term::CondBr(wanted, way, head));
+            let from = if head == first { outer } else { left_first };
+            m.set_phi(round, vec![(z, from), (after, head)]);
+            left.push((way, m.select(way, wanted, count, cap)));
+            m.terminate(way, Term::Br(next));
+        }
+        let next = m.bin(latch, Bin::Add, count, one);
+        m.terminate(latch, Term::Br(outer));
+        m.set_phi(count, vec![(z, entry), (next, latch)]);
+        m.terminate(out, Term::Ret);
+        m.terminate(unused, Term::Ret);
+
+        m.redefine(count, outer, &left);
+        assert_valid_ssa(&m);
+        let operands = |v: V| match v {
+            V::Inst(i) => {
+                let mut read = Vec::new();
+                for_each_operand(&m.insts[i as usize].op, |v| read.push(v));
+                read
+            }
+            _ => panic!("an instruction"),
+        };
+        assert_eq!(operands(ends)[0], count);
+        assert_eq!(operands(left[0].1)[1], count);
+        assert_eq!(operands(left[1].1)[1], left[0].1);
+        assert_eq!(operands(next)[0], left[1].1);
     }
 
     #[test]

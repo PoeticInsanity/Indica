@@ -507,6 +507,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   ahead, the second reads a count already replaced by a smaller one, and puts its marks on objects instead of after
   them: up to 16 objects of a level are missing for one picture. No wrong picture was ever seen. The two halves now wait
   for each other (`COROQ_HALVES_MEET=0`).
+- **Shaders:** When a loop of a shader reaches the engine's limit of 4,096 rounds inside another loop, the shader now
+  leaves both. Before, it went on with the outer loop and could reach the limit again at each of its turns: up to 4,096
+  times 4,096 rounds, long enough for Windows to reset the card. No shader of the game is known to do so. About 2,560 of
+  the 19,066 shaders change and are prepared again once (`COROQ_LOOP_LIMIT_NESTS=0`: as before).
 
 ## [1.4.2] - 2026-12-23
 

@@ -137,6 +137,14 @@ impl Module {
         }
     }
 
+    pub(crate) fn mark_limited_loop(&mut self, header: usize) {
+        self.limited_loops.push(header);
+    }
+
+    pub(crate) fn mark_limit_exit(&mut self) {
+        self.limit_exits += 1;
+    }
+
     pub(crate) fn join_loop_guards(&mut self) -> bool {
         if self.blocks.is_empty() || self.loop_guards.is_empty() {
             return false;
@@ -157,7 +165,11 @@ impl Module {
             let edges: Vec<GuardEdge> =
                 tree.order.iter().filter_map(|&b| self.guard_edge(b, &guards, &abort)).collect();
             let cut: HashSet<(usize, usize)> = edges.iter().map(|e| (e.block, e.abort)).collect();
-            let owner = |e: &GuardEdge| loops.iter().position(|lp| lp.inside[e.block] && lp.inside[e.stay]);
+            let limited = |lp: &Loop| self.limited_loops.contains(&lp.header) && !skipped.contains(&lp.header);
+            let owner = |e: &GuardEdge| {
+                let around = |lp: &Loop| lp.inside[e.block] && lp.inside[e.stay];
+                loops.iter().rposition(|lp| around(lp) && limited(lp)).or_else(|| loops.iter().position(around))
+            };
             let picked = (0..loops.len()).filter(|&at| !skipped.contains(&loops[at].header)).find_map(|at| {
                 let owned: Vec<GuardEdge> = edges.iter().filter(|e| owner(e) == Some(at)).copied().collect();
                 (!owned.is_empty()).then_some((at, owned))

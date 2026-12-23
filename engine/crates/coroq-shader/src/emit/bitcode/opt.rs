@@ -11,6 +11,8 @@ use crate::emit::shader::{ROOT_CBV_SPACE, SLOT_SHIFTS, SLOT_STRIDES, SLOT_TABLES
 use branches::Branches;
 pub(crate) use gates::{Gated, lighting_gates};
 pub(crate) use guard_joins::loop_guard_join;
+#[cfg(test)]
+pub(crate) use lds_strip::TEST_WRITE_ONLY_LDS_STRIP;
 pub(crate) use lds_strip::write_only_lds_strip;
 pub(crate) use ranges::Group;
 pub(crate) use stores::fixed_lds_stores;

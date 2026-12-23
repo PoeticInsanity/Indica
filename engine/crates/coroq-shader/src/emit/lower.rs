@@ -1526,6 +1526,8 @@ struct Lower<'a> {
     abort: Option<usize>,
     counted_ahead: HashMap<usize, V>,
     folded: HashMap<usize, (usize, usize)>,
+    limited: Vec<(usize, Vec<bool>)>,
+    spent: BTreeMap<usize, Vec<(usize, V)>>,
     rules: super::by_hash::Rules,
     meets: Vec<usize>,
     syncs: Vec<(Option<usize>, bool, bool)>,
@@ -3845,6 +3847,20 @@ thread_local! {
     pub(super) static TEST_LOOP_EXIT: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
+fn loop_limit_nests() -> bool {
+    #[cfg(test)]
+    if let Some(on) = TEST_LOOP_LIMIT_NESTS.get() {
+        return on;
+    }
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("COROQ_LOOP_LIMIT_NESTS").is_none_or(|v| v.to_str().map(str::trim) != Some("0")))
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(super) static TEST_LOOP_LIMIT_NESTS: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
 fn own_size_handle() -> bool {
     #[cfg(test)]
     if let Some(on) = TEST_BUFSIZE_HANDLE.get() {
@@ -4700,6 +4716,8 @@ impl<'a> Lower<'a> {
             abort: None,
             counted_ahead: HashMap::new(),
             folded: HashMap::new(),
+            limited: Vec::new(),
+            spent: BTreeMap::new(),
             rules: super::by_hash::current(),
             meets: Vec::new(),
             syncs: Vec::new(),
@@ -5496,6 +5514,7 @@ impl<'a> Lower<'a> {
         self.cur = self.s.entry;
         self.find_sections();
         self.find_wave_loops();
+        self.find_limited_loops();
         self.fold_limits();
         self.inputs()?;
         if self.s.pixel && QUAD_MASK.get() {
@@ -17409,19 +17428,24 @@ impl<'a> Lower<'a> {
                 };
                 let back =
                     |l: &Self, to: usize| l.counters.contains_key(&to) && l.rpo[to] <= l.rpo[b];
+                let wanted = cond;
+                let (mut stopped_taken, mut stopped_not_taken) = (false, false);
                 let mut counted = None;
                 let cond = if back(self, taken) {
+                    stopped_not_taken = taken != not_taken;
                     let ok = self.count_iteration(taken, pred::IULT);
                     if taken != not_taken && back(self, not_taken) {
                         counted = Some(self.count_on_edge(b, not_taken));
                     }
                     self.s.m.bin(self.cur, Bin::And, cond, ok)
                 } else if back(self, not_taken) {
+                    stopped_taken = true;
                     let stop = self.count_iteration(not_taken, pred::IUGE);
                     self.s.m.bin(self.cur, Bin::Or, cond, stop)
                 } else if let Some((latch, head)) = self.limit_at_branch(b, taken, not_taken) {
                     super::fired("MV-LOOP-EXIT");
                     let back_taken = latch == taken;
+                    (stopped_taken, stopped_not_taken) = (!back_taken, back_taken);
                     let p = if back_taken { pred::IULT } else { pred::IUGE };
                     let (next, limit) = self.next_round(head, p, Some((cond, back_taken)));
                     self.counted_ahead.insert(latch, next);
@@ -17432,6 +17456,8 @@ impl<'a> Lower<'a> {
                 };
                 let cond = match self.folded.get(&b).copied() {
                     Some((h, out)) => {
+                        stopped_taken |= out == taken;
+                        stopped_not_taken |= out != taken;
                         let count = self.counters[&h].0;
                         let limit = self.loop_cap(h);
                         let limit = self.s.m.i32(limit);
@@ -17445,8 +17471,14 @@ impl<'a> Lower<'a> {
                     }
                     None => cond,
                 };
-                let t = self.edge(b, taken);
-                let f = counted.unwrap_or_else(|| self.edge(b, not_taken));
+                let mut t = self.edge(b, taken);
+                let mut f = counted.unwrap_or_else(|| self.edge(b, not_taken));
+                if stopped_taken {
+                    t = self.leave_loops_around(b, taken, t, wanted, false);
+                }
+                if stopped_not_taken {
+                    f = self.leave_loops_around(b, not_taken, f, wanted, true);
+                }
                 for (to, via) in [(taken, t), (not_taken, f)] {
                     if !back(self, to) {
                         let from = if Some(via) == self.block[to] {
@@ -17509,6 +17541,34 @@ impl<'a> Lower<'a> {
         start
     }
 
+    fn leave_loops_around(&mut self, from: usize, to: usize, via: usize, wanted: V, stopped_when: bool) -> usize {
+        let around: Vec<usize> =
+            self.limited.iter().filter(|(_, inside)| inside[from] && inside[to]).map(|&(h, _)| h).collect();
+        if around.is_empty() {
+            return via;
+        }
+        super::fired("MV-LOOP-LIMIT-NESTS");
+        let at = match self.edges.get(&(from, to)) {
+            Some(&e) if e == via => e,
+            _ => {
+                let e = self.s.m.new_block();
+                self.s.m.mark_limit_exit();
+                self.s.m.terminate(e, Term::Br(via));
+                self.edges.entry((from, to)).or_insert(e);
+                e
+            }
+        };
+        for h in around {
+            let count = self.counters[&h].0;
+            let cap = self.loop_cap(h);
+            let cap = self.s.m.i32(cap);
+            let (yes, no) = if stopped_when { (cap, count) } else { (count, cap) };
+            let left = self.s.m.select(at, wanted, yes, no);
+            self.spent.entry(h).or_default().push((at, left));
+        }
+        at
+    }
+
     fn loop_cap(&self, to: usize) -> u32 {
         let compute = !self.s.pixel && self.s.mesh.is_none() && self.s.threads.is_some();
         let fire = if compute { super::by_hash::own_rounds(super::by_hash::current_hash()) } else { None };
@@ -17520,6 +17580,36 @@ impl<'a> Lower<'a> {
             (LOOP_LIMIT, None) if self.s.mesh.is_some() || self.s.threads.is_none() => 1 << 8,
             (LOOP_LIMIT, None) => 1 << 12,
             (named, _) => named,
+        }
+    }
+
+    fn find_limited_loops(&mut self) {
+        let short = stage_loop_limits() || super::by_hash::own_rounds(super::by_hash::current_hash()).is_some();
+        if self.counters.len() < 2 || short || !loop_limit_nests() {
+            return;
+        }
+        let p = self.x.p;
+        let mut headers: Vec<usize> = self.counters.keys().copied().collect();
+        headers.sort_unstable();
+        for h in headers {
+            let mut inside = vec![false; p.blocks.len()];
+            inside[h] = true;
+            let mut work: Vec<usize> = p.blocks[h]
+                .preds
+                .iter()
+                .copied()
+                .filter(|&q| self.block[q].is_some() && self.rpo[h] <= self.rpo[q])
+                .collect();
+            while let Some(b) = work.pop() {
+                if self.block[b].is_some() && !std::mem::replace(&mut inside[b], true) {
+                    work.extend(p.blocks[b].preds.iter().copied());
+                }
+            }
+            if p.blocks.iter().zip(&inside).any(|(blk, &inside)| inside && blk.insts.iter().any(|i| i.name() == "s_barrier")) {
+                continue;
+            }
+            self.s.m.mark_limited_loop(self.block[h].expect("reachable"));
+            self.limited.push((h, inside));
         }
     }
 
@@ -17589,6 +17679,7 @@ impl<'a> Lower<'a> {
                     }
                     _ => None,
                 })
+                .filter(|&(e, out)| index[e] < index[out] || self.limited.iter().all(|l| l.0 != out))
                 .max_by_key(|&(e, _)| index[e]);
             if let Some((e, out)) = way {
                 folded.insert(e, (h, out));
@@ -17653,7 +17744,7 @@ impl<'a> Lower<'a> {
         let limit = self.s.m.i32(cap);
         let over = self.s.m.cmp(c, p, next, limit);
         if super::loop_report() {
-            let stop = if p == pred::IUGE { over } else { self.s.m.cmp(c, pred::IUGE, next, limit) };
+            let stop = self.s.m.cmp(c, pred::EQ, next, limit);
             let stop = match going {
                 None => stop,
                 Some((cond, true)) => self.s.m.bin(c, Bin::And, cond, stop),
@@ -17794,6 +17885,9 @@ impl<'a> Lower<'a> {
             }
         }
         debug_assert!(self.counted_ahead.is_empty(), "a latch counted ahead never went back");
+        for (h, left) in std::mem::take(&mut self.spent) {
+            self.s.m.redefine(self.counters[&h].0, self.block[h].expect("reachable"), &left);
+        }
         for (phi, incoming) in std::mem::take(&mut self.counters).into_values() {
             self.s.m.set_phi(phi, incoming);
         }

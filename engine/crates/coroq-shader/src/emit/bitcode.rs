@@ -1,7 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 pub(super) mod interp;
 #[cfg(test)]
@@ -223,6 +223,9 @@ pub(crate) struct Module {
     exact_fp: Vec<u32>,
     loop_guards: Vec<u32>,
     skip_votes: Vec<u32>,
+    limited_loops: Vec<usize>,
+    limit_exits: usize,
+    limit_counts: BTreeMap<u32, V>,
     kept_heap_marks: bool,
     kept_first_lane: bool,
 }

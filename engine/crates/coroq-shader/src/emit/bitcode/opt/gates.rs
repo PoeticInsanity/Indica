@@ -91,8 +91,12 @@ impl Facts {
 }
 
 impl Module {
+    fn too_many_blocks_to_gate(&self) -> bool {
+        self.blocks.len() > MAX_BLOCKS_FOR_GATING + self.limit_exits
+    }
+
     pub(crate) fn guard_material_work(&mut self, pixel: bool, uniform_strict: bool) -> Gated {
-        if !lighting_gates_enabled() || self.blocks.is_empty() || self.blocks.len() > MAX_BLOCKS_FOR_GATING {
+        if !lighting_gates_enabled() || self.blocks.is_empty() || self.too_many_blocks_to_gate() {
             return Gated::default();
         }
         if pixel && !pixel_wave_skip_enabled() {
@@ -115,7 +119,7 @@ impl Module {
     ) -> Gated {
         let allow_wave_skip = allow_wave_skip && !pixel;
         let mut gated = Gated::default();
-        if (!allow_uniform && !allow_wave_skip) || self.blocks.is_empty() || self.blocks.len() > MAX_BLOCKS_FOR_GATING {
+        if (!allow_uniform && !allow_wave_skip) || self.blocks.is_empty() || self.too_many_blocks_to_gate() {
             return gated;
         }
         let facts = Facts {
@@ -431,9 +435,9 @@ impl Module {
 
 #[cfg(test)]
 mod tests {
-    use super::{lighting_gates_of, switch_asked, switch_on};
+    use super::{Attr, Bin, Gated, MAX_BLOCKS_FOR_GATING, Module, Term, lighting_gates_of, switch_asked, switch_on};
     use crate::emit::bitcode::interp::{Event, first_difference, run};
-    use crate::emit::bitcode::{Bin, Module, Term, pred};
+    use crate::emit::bitcode::pred;
 
     #[test]
     fn a_vote_that_skips_work_no_lane_needs_changes_no_result() {
@@ -468,6 +472,32 @@ mod tests {
             seen[usize::from(value != 0)] = true;
         }
         assert_eq!(seen, [true; 2]);
+    }
+
+    #[test]
+    fn the_ways_out_of_limited_loops_do_not_cost_a_large_program_its_gates() {
+        let gated = |blocks: usize, exits: usize| {
+            let mut m = Module::default();
+            let void = m.void();
+            let main = m.func_ty(void, vec![]);
+            m.ptr(main);
+            m.function("main", main, None, true);
+            let all: Vec<usize> = (0..blocks).map(|_| m.new_block()).collect();
+            let (i32t, zero, one) = (m.int(32), m.i32(0), m.i32(1));
+            let id = m.emit_dx_op(all[0], "threadId.i32", Attr::ReadNone, i32t, 93, &[zero]);
+            let wanted = m.cmp(all[0], pred::EQ, id, one);
+            let work = (0..24).fold(id, |v, _| m.bin(all[0], Bin::Mul, v, id));
+            m.select(all[0], wanted, work, zero);
+            for w in all.windows(2) {
+                m.terminate(w[0], Term::Br(w[1]));
+            }
+            m.terminate(all[blocks - 1], Term::Ret);
+            (0..exits).for_each(|_| m.mark_limit_exit());
+            m.guard_material_work_with(false, true, true, false)
+        };
+        let (none, one) = (Gated::default(), Gated { uniform: 0, wave: 1 });
+        assert_eq!([gated(MAX_BLOCKS_FOR_GATING, 0), gated(MAX_BLOCKS_FOR_GATING + 1, 0)], [one, none]);
+        assert_eq!([gated(MAX_BLOCKS_FOR_GATING + 3, 3), gated(MAX_BLOCKS_FOR_GATING + 4, 3)], [one, none]);
     }
 
     #[test]

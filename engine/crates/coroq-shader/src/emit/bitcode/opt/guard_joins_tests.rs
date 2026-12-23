@@ -198,8 +198,16 @@ fn a_value_the_merge_reads_from_one_exit_path_gets_a_zero_join() {
     m.write();
 }
 
-#[test]
-fn nested_loops_join_inner_to_the_outer_body_and_outer_to_the_end() {
+struct Nest {
+    m: Module,
+    headers: [usize; 2],
+    latches: [usize; 2],
+    after_inner: usize,
+    post: usize,
+    abort: usize,
+}
+
+fn nest(outer_ends: bool) -> Nest {
     let (mut m, entry) = base();
     let [oh, ih, il, after_inner, ol, post, abort] = std::array::from_fn(|_| m.new_block());
     let ty = m.int(32);
@@ -208,7 +216,7 @@ fn nested_loops_join_inner_to_the_outer_body_and_outer_to_the_end() {
     m.terminate(entry, Term::Br(oh));
     let ow = m.phi(oh, ty);
     let oc = m.cmp(oh, pred::IUGE, ow, five);
-    m.terminate(oh, Term::CondBr(oc, post, ih));
+    m.terminate(oh, if outer_ends { Term::CondBr(oc, post, ih) } else { Term::Br(ih) });
     let iw = m.phi(ih, ty);
     let ic = m.cmp(ih, pred::IUGE, iw, six);
     m.terminate(ih, Term::CondBr(ic, after_inner, il));
@@ -222,15 +230,85 @@ fn nested_loops_join_inner_to_the_outer_body_and_outer_to_the_end() {
     m.terminate(post, Term::Ret);
     m.terminate(abort, Term::Ret);
     well_formed(&m);
+    Nest { m, headers: [oh, ih], latches: [ol, il], after_inner, post, abort }
+}
 
+fn leads_to(m: &Module, latch: usize, header: usize) -> Option<usize> {
+    match m.blocks[other_arm(m, latch, header)].term {
+        Some(Term::Br(to)) => Some(to),
+        _ => None,
+    }
+}
+
+#[test]
+fn nested_loops_join_inner_to_the_outer_body_and_outer_to_the_end() {
+    let Nest { mut m, headers: [oh, ih], latches: [ol, il], after_inner, post, abort } = nest(true);
     assert!(m.join_loop_guards());
     well_formed(&m);
-    let inner = other_arm(&m, il, ih);
-    let outer = other_arm(&m, ol, oh);
-    assert!(matches!(m.blocks[inner].term, Some(Term::Br(to)) if to == after_inner));
-    assert!(matches!(m.blocks[outer].term, Some(Term::Br(to)) if to == post));
+    assert_eq!(leads_to(&m, il, ih), Some(after_inner));
+    assert_eq!(leads_to(&m, ol, oh), Some(post));
     assert!(!reached(&m, abort));
     m.write();
+}
+
+#[test]
+fn the_guard_of_a_limited_loop_leaves_the_limited_loops_around_it_too() {
+    let Nest { mut m, headers: [oh, ih], latches: [ol, il], post, abort, .. } = nest(true);
+    m.mark_limited_loop(oh);
+    m.mark_limited_loop(ih);
+    assert!(m.join_loop_guards());
+    well_formed(&m);
+    assert_eq!(leads_to(&m, il, ih), Some(post));
+    assert_eq!(leads_to(&m, ol, oh), Some(post));
+    assert!(!reached(&m, abort));
+    m.write();
+}
+
+#[test]
+fn a_limited_loop_with_no_way_out_leaves_the_inner_guard_to_its_own_loop() {
+    let Nest { mut m, headers: [oh, ih], latches: [ol, il], after_inner, abort, .. } = nest(false);
+    m.mark_limited_loop(oh);
+    m.mark_limited_loop(ih);
+    assert!(m.join_loop_guards());
+    well_formed(&m);
+    assert_eq!(leads_to(&m, il, ih), Some(after_inner));
+    assert_eq!(other_arm(&m, ol, oh), abort);
+    m.write();
+}
+
+#[test]
+fn the_count_a_limit_sets_leaves_the_loop_around_alike_in_all_lanes() {
+    let (mut m, entry) = base();
+    let [outer, inner, way, latch, out] = std::array::from_fn(|_| m.new_block());
+    let ty = m.int(32);
+    let [z, one, eight, cap] = [0, 1, 8, 4096].map(|k| m.i32(k));
+    let lane = m.emit_dx_op(entry, "waveGetLaneIndex", Attr::ReadOnly, ty, 111, &[]);
+    m.terminate(entry, Term::Br(outer));
+    let [turn, count] = std::array::from_fn(|_| m.phi(outer, ty));
+    m.terminate(outer, Term::Br(inner));
+    let round = m.phi(inner, ty);
+    let after = m.bin(inner, Bin::Add, round, one);
+    let wanted = m.cmp(inner, pred::IUGT, after, lane);
+    let stopped = m.cmp(inner, pred::IUGE, after, cap);
+    let leaves = m.bin(inner, Bin::Or, wanted, stopped);
+    m.terminate(inner, Term::CondBr(leaves, way, inner));
+    m.set_phi(round, vec![(z, outer), (after, inner)]);
+    let left = m.select(way, wanted, count, cap);
+    m.terminate(way, Term::Br(latch));
+    let [turned, counted] = [turn, count].map(|v| m.bin(latch, Bin::Add, v, one));
+    let done = m.cmp(latch, pred::IUGE, turned, eight);
+    let stopped = m.cmp(latch, pred::IUGE, counted, cap);
+    let leaves = m.bin(latch, Bin::Or, done, stopped);
+    m.terminate(latch, Term::CondBr(leaves, out, outer));
+    m.set_phi(turn, vec![(z, entry), (turned, latch)]);
+    m.set_phi(count, vec![(z, entry), (counted, latch)]);
+    m.terminate(out, Term::Ret);
+    m.redefine(count, outer, &[(way, left)]);
+    well_formed(&m);
+    let alike = m.wave_uniform_set();
+    let alike = |v: V| matches!(v, V::Inst(i) if alike[i as usize]);
+    assert_eq!([turn, turned, count, counted].map(alike), [true; 4]);
+    assert_eq!([lane, wanted, left].map(alike), [false; 3]);
 }
 
 #[test]

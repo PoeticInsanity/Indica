@@ -2662,6 +2662,195 @@ mod tests {
         assert_eq!(conditions, 2, "a limit for each loop");
     }
 
+    #[derive(Clone, Copy)]
+    enum Asm {
+        W(u32),
+        At(u8),
+        To(u8),
+        Unless(u8),
+        If(u8),
+    }
+
+    fn assembled(asm: &[Asm]) -> Vec<u32> {
+        let place = |at: u8| {
+            let mut n = 0;
+            for a in asm {
+                match a {
+                    Asm::At(l) if *l == at => return n,
+                    Asm::At(_) => {}
+                    _ => n += 1,
+                }
+            }
+            panic!("no label {at}")
+        };
+        let mut words: Vec<u32> = Vec::new();
+        for a in asm {
+            let (op, to) = match *a {
+                Asm::W(w) => {
+                    words.push(w);
+                    continue;
+                }
+                Asm::At(_) => continue,
+                Asm::To(l) => (0xBF82_0000, l),
+                Asm::Unless(l) => (0xBF84_0000, l),
+                Asm::If(l) => (0xBF85_0000, l),
+            };
+            words.push(op | (place(to) as i32 - words.len() as i32 - 1) as u32 & 0xFFFF);
+        }
+        words
+    }
+
+    struct NestRun {
+        end: super::bitcode::interp::End,
+        rounds: Option<[u64; 2]>,
+    }
+
+    fn nest(asm: &[Asm], barrier: bool, stuck: bool, nests: bool) -> (Vec<u8>, super::bitcode::Module) {
+        use Asm::W;
+        let bound: &[Asm] = if stuck { &[W(0x8806_FF00), W(0x0010_0000)] } else { &[W(0x8806_8004)] };
+        let mut all = vec![W(0x8704_8300), W(0x8004_8204), W(0xBE82_0380), W(0xBE85_0380), W(0xBE88_0380)];
+        all.extend_from_slice(bound);
+        all.extend(barrier.then_some(W(0xBF8A_0000)));
+        all.extend_from_slice(asm);
+        all.extend([W(0x7E00_0280), W(0x7E02_0205), W(0xD834_0000), W(0x100), W(0x7E04_0202), W(0xD834_0004), W(0x200)]);
+        let io = StageIo::Cs(ComputeIo { rsrc2: 1 << 7 | 1 << 15, threads: [1, 1, 1] });
+        let was = super::lower::TEST_LOOP_LIMIT_NESTS.replace(Some(nests));
+        let strip = super::bitcode::opt::TEST_WRITE_ONLY_LDS_STRIP.replace(Some(false));
+        let (host, kept) = exact_check::capture(|| bare(HwStage::Cs, io, false, &assembled(&all)));
+        super::bitcode::opt::TEST_WRITE_ONLY_LDS_STRIP.set(strip);
+        super::lower::TEST_LOOP_LIMIT_NESTS.set(was);
+        let m = exact_check::module_of(kept, &host.dxil).unwrap();
+        (host.dxil, m)
+    }
+
+    fn run_nest(asm: &[Asm], barrier: bool, stuck: bool, nests: bool, seed: u64) -> NestRun {
+        let trace = super::bitcode::interp::run(&nest(asm, barrier, stuck, nests).1, seed);
+        let written: Vec<u64> = trace
+            .events
+            .iter()
+            .filter_map(|e| match e {
+                super::bitcode::interp::Event::Shared { value, .. } => Some(*value),
+                super::bitcode::interp::Event::Call { .. } => None,
+            })
+            .collect();
+        NestRun { end: trace.end, rounds: <[u64; 2]>::try_from(written).ok() }
+    }
+
+    fn nests() -> Vec<(&'static str, Vec<Asm>)> {
+        use Asm::{At, If, To, W};
+        const NOP: Asm = W(0xBF80_0000);
+        const ENTER_INNER: Asm = W(0xBE83_0380);
+        const INNER_ROUND: [Asm; 2] = [W(0x8003_8103), W(0x8005_8105)];
+        const INNER_GOES_ON: Asm = W(0xBF0A_0603);
+        const INNER_ENDS: Asm = W(0xBF09_0603);
+        const OUTER_ROUND: Asm = W(0x8002_8102);
+        const OUTER_GOES_ON: Asm = W(0xBF0A_0402);
+        const OUTER_ENDS: Asm = W(0xBF09_0402);
+        const ODD: Asm = W(0x8707_8103);
+        let [round, total] = INNER_ROUND;
+        vec![
+            (
+                "each loop ends on its own branch back",
+                vec![At(0), ENTER_INNER, At(1), round, total, INNER_GOES_ON, If(1), OUTER_ROUND, OUTER_GOES_ON, If(0)],
+            ),
+            (
+                "each loop goes back from a block behind its way out",
+                vec![
+                    At(0), ENTER_INNER, At(1), round, total, INNER_ENDS, If(2), NOP, To(1), At(2), OUTER_ROUND, OUTER_ENDS, If(3),
+                    NOP, To(0), At(3),
+                ],
+            ),
+            (
+                "each loop is tested at its top",
+                vec![
+                    At(0), OUTER_ENDS, If(3), OUTER_ROUND, ENTER_INNER, At(1), INNER_ENDS, If(2), round, total, To(1), At(2), NOP,
+                    To(0), At(3),
+                ],
+            ),
+            (
+                "the inner loop leaves to the outer loop's top",
+                vec![
+                    At(0), OUTER_ENDS, If(3), OUTER_ROUND, ENTER_INNER, At(1), round, total, INNER_ENDS, If(0), NOP, To(1), At(3),
+                ],
+            ),
+            (
+                "the inner loop goes back from two places",
+                vec![
+                    At(0), ENTER_INNER, At(1), round, total, INNER_ENDS, If(2), ODD, If(1), NOP, To(1), At(2), OUTER_ROUND,
+                    OUTER_GOES_ON, If(0),
+                ],
+            ),
+            (
+                "the inner loop goes back from a join",
+                vec![
+                    At(0), ENTER_INNER, At(1), INNER_ENDS, If(2), round, total, ODD, If(4), NOP, At(4), NOP, To(1), At(2),
+                    OUTER_ROUND, OUTER_GOES_ON, If(0),
+                ],
+            ),
+            (
+                "the inner loop goes back from a join and leaves to the outer loop's top",
+                vec![
+                    At(0), OUTER_ENDS, If(3), OUTER_ROUND, ENTER_INNER, At(1), INNER_ENDS, If(0), round, total, ODD, If(4), NOP,
+                    At(4), NOP, To(1), At(3),
+                ],
+            ),
+            (
+                "a loop between the two is left by a branch of its own",
+                vec![
+                    At(0), W(0xBE87_0380), At(5), ENTER_INNER, At(1), round, total, INNER_GOES_ON, If(1), W(0x8007_8107),
+                    W(0xBF09_8107), If(6), W(0xBF0A_0407), If(5), At(6), OUTER_ROUND, OUTER_GOES_ON, If(0),
+                ],
+            ),
+        ]
+    }
+
+    #[test]
+    fn a_lane_an_inner_loop_stopped_leaves_the_loops_around() {
+        let cap = u64::from(LOOP_LIMIT.min(1 << 12));
+        for (name, asm) in nests() {
+            for barrier in [false, true] {
+                let off = run_nest(&asm, barrier, true, false, 0);
+                let again = off.rounds.is_none_or(|[inner, _]| inner > cap + 1);
+                assert!(again, "{name}, barrier {barrier}, before: {} {:?}", off.end, off.rounds);
+                for seed in 0..8 {
+                    let on = run_nest(&asm, barrier, true, true, seed);
+                    let what = format!("{name}, barrier {barrier}, seed {seed}: {} {:?}", on.end, on.rounds);
+                    assert_eq!(on.end, super::bitcode::interp::End::Ret, "{what}");
+                    let [inner, outer] = on.rounds.expect(&what);
+                    assert!(inner <= cap + 1 && outer <= 2, "{what}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_loop_around_a_barrier_is_left_by_its_own_limit_alone() {
+        for (name, asm) in nests() {
+            let asm = [&asm[..1], &[Asm::W(0xBF8A_0000)], &asm[1..]].concat();
+            for seed in 0..8 {
+                let [off, on] = [false, true].map(|nests| run_nest(&asm, false, true, nests, seed));
+                let what = format!("{name}, seed {seed}: {} {:?}, {} {:?}", off.end, off.rounds, on.end, on.rounds);
+                assert_eq!(on.end, super::bitcode::interp::End::Ret, "{what}");
+                let [_, outer] = on.rounds.expect(&what);
+                assert!((2..=5).contains(&outer) && off.rounds.is_none_or(|was| Some(was) == on.rounds), "{what}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_nest_no_limit_stops_runs_as_before() {
+        for (name, asm) in nests() {
+            for barrier in [false, true] {
+                for seed in 0..8 {
+                    let [off, on] = [false, true].map(|nests| run_nest(&asm, barrier, false, nests, seed));
+                    let what = format!("{name}, barrier {barrier}, seed {seed}: {} {:?}, {} {:?}", off.end, off.rounds, on.end, on.rounds);
+                    assert!(on.end == super::bitcode::interp::End::Ret && off.end == on.end, "{what}");
+                    assert!(on.rounds.is_some() && off.rounds == on.rounds, "{what}");
+                }
+            }
+        }
+    }
+
     #[test]
     fn an_exec_high_write_does_not_overflow_the_stack() {
         let words = [0xBEFF_0380u32, 0x7E02_0300, 0xBF81_0000];

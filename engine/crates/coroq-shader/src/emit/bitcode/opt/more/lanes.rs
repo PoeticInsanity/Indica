@@ -82,10 +82,7 @@ impl Module {
         let places = self.places();
         let op_uniform = |id: u32, uni: &[bool]| -> bool {
             let at = places.block_of(id);
-            let is_u = |v: V| match v {
-                V::Const(_) | V::Global(_) | V::Func(_) => true,
-                V::Inst(i) => uni[i as usize] && places.stays(v, at),
-            };
+            let is_u = |v: V| self.uniform_at(uni, &places, v, at);
             match &self.insts[id as usize].op {
                 Op::Bin(_, a, b) | Op::Cmp(_, a, b) => is_u(*a) && is_u(*b),
                 Op::Cast(_, v) | Op::Extract(v, _) => is_u(*v),
@@ -242,9 +239,16 @@ impl Module {
     }
 
     pub(super) fn uniform_at(&self, uni: &[bool], places: &Places, v: V, at: usize) -> bool {
-        match v {
+        match self.before_limits(v) {
             V::Const(_) | V::Global(_) | V::Func(_) => true,
-            V::Inst(i) => uni[i as usize] && places.stays(v, at),
+            v @ V::Inst(i) => uni[i as usize] && places.stays(v, at),
+        }
+    }
+
+    fn before_limits(&self, v: V) -> V {
+        match v {
+            V::Inst(i) => self.limit_counts.get(&i).copied().unwrap_or(v),
+            _ => v,
         }
     }
 
