@@ -170,7 +170,7 @@ internal sealed partial class Shell {
             try { mine.Save(where,"launcher"); } finally { SharedWritten(); }
             if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Benchmark comparison: configuration applied to the player's settings (" + c.Key + ")");
             button.IsEnabled = false;
-            Say(T("benchCfgApplied") + ": " + label);
+            Say(locale.Named(T("benchCfgApplied"),label));
         } catch (Exception e) {
             if (!(e is Problem || Diagnostics.Unavailable(e))) throw;
             Toast(T("graphicsNotSaved"),locale.Error(e),"error");

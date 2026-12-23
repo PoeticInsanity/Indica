@@ -97,7 +97,7 @@ internal sealed partial class Shell {
         else first = T("nvFailed",r.Applied.Output);
         var second = new List<string>();
         var global = r.Applied ?? r.Global;
-        if (global != null && NvReport.LineOf(global.Output,NvReport.GlobalActionWord) == "raised") second.Add(T("checkNvGlobalCache") + ": " + NvGlobalShown(nvGlobal) + ".");
+        if (global != null && NvReport.LineOf(global.Output,NvReport.GlobalActionWord) == "raised") second.Add(locale.Named(T("checkNvGlobalCache"),NvGlobalShown(nvGlobal)) + Period.Trim());
         else if (r.Global != null && r.Global.Code == 3) second.Add(T("nvGlobalDeclined"));
         if (r.Caches > 0) second.Add(T("repairCaches",r.Caches));
         var removed = r.Removed;

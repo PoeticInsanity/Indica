@@ -87,8 +87,8 @@ internal sealed partial class Shell {
         Func<Func<BenchRecord,double?>,string> mean = of => { double? m = group.Mean(of), s = group.Spread(of); return Rate(m) + (s.HasValue ? " ± " + Rate(s) : ""); };
         var lines = new List<string> { SummaryHead(first) };
         if (Averaged(group)) lines.Add(String.Join(Comma,T("perfRendered") + " " + T("perfFps",mean(r => r.Fps)),T("benchLow1") + " " + T("perfFps",mean(r => r.Low1)),T("perfOutOf",group.Done.Count,group.Runs.Count)));
-        lines.AddRange(group.Runs.Select(r => (group.Kind == BenchGroup.Sort.Same ? When(r.At) : group.Kind == BenchGroup.Sort.Series ? T("benchRunName",r.Round) : r.Sweep != null && r.Sweep.Length > 0 ? SweptValue(r) : SetupWords(r))
-            + ": " + (r.Complete ? T("perfFps",Rate(r.Fps)) : T("benchOutcome_" + r.Outcome))));
+        lines.AddRange(group.Runs.Select(r => locale.Named(group.Kind == BenchGroup.Sort.Same ? When(r.At) : group.Kind == BenchGroup.Sort.Series ? T("benchRunName",r.Round) : r.Sweep != null && r.Sweep.Length > 0 ? SweptValue(r) : SetupWords(r),
+            r.Complete ? T("perfFps",Rate(r.Fps)) : T("benchOutcome_" + r.Outcome))));
         CopyText(String.Join(Environment.NewLine,lines));
     }
     void CopyText(string text) {

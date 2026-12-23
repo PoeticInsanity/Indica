@@ -4200,6 +4200,7 @@ internal static class Checks {
                 foreach (string code in Locale.Codes) {
                     var spoken = new Locale(code); var table = spoken.Strings; bool chinese = code == "zh-CN";
                     Check(spoken.Sentences(new string[0]) == "" && spoken.Sentences(new[]{ "1.","2." }) == (chinese ? "1.2." : "1. 2.") && spoken.Series(new[]{ "1","2" }) == (chinese ? "1\u30012" : "1, 2"));
+                    Check(spoken.Named("1","2") == (chinese ? "1\uFF1A2" : code == "fr" ? "1\u00A0: 2" : "1: 2"));
                     Check(table.Count == english.Count && english.Keys.All(k => table.ContainsKey(k) && !String.IsNullOrWhiteSpace(table[k])));
                     foreach (var key in english.Keys)
                         Check(ArgumentsIn(english[key]).SequenceEqual(ArgumentsIn(table[key])));

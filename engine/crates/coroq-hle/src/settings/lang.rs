@@ -114,6 +114,15 @@ impl Lang {
     pub fn sentences(self, said: &[String]) -> String {
         said.join(if self == Lang::ZhCn { "" } else { " " })
     }
+
+    pub fn named(self, name: &str, value: &str) -> String {
+        let between = match self {
+            Lang::ZhCn => "\u{ff1a}",
+            Lang::Fr => "\u{a0}: ",
+            _ => ": ",
+        };
+        format!("{name}{between}{value}")
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]

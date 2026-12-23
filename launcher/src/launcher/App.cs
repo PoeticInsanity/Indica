@@ -57,6 +57,7 @@ internal sealed class Locale {
         return (said.EndsWith("..",StringComparison.Ordinal) ? said.Substring(0,said.Length - 1) : said) + (Code == "zh-CN" ? "" : " ") + next;
     }
     internal string Sentences(IEnumerable<string> said) { return said.Aggregate("",Follow); }
+    internal string Named(string name,string value) { return name + (Code == "zh-CN" ? "\uFF1A" : Code == "fr" ? "\u00A0: " : ": ") + value; }
     internal string Error(Exception ex) {
         var problem = ex as Problem;
         if (problem != null && problem.Folder != null) return problem.Folder.Text(this);

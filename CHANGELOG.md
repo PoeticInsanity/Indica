@@ -104,6 +104,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   Ğ. Question marks stood in place of the letters the menu did not have, and the ß key was named SS.
 - **Performance panel:** During a benchmark, the panel names each place in your language, as the results do. It gave
   the names of the default route, in English, for every route.
+- **Launcher and in-game menu:** A name and its value are written as the language does in the message of a repair, of
+  a configuration kept from the benchmark, in a copied benchmark and in the note of a suspended frame generation:
+  French kept no space before the colon, and Chinese had the English one.
 
 ## [1.4.2] - 2026-12-23
 

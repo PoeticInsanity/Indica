@@ -289,7 +289,7 @@ fn suspended(reason: Option<automatic::Reason>, base: Option<f64>) -> String {
         _ => tell("panel.fg_suspended.low_base", &[&format!("{:.0}", automatic::SUSPEND_UNDER_FPS)]),
     };
     let now = base.map_or_else(String::new, |fps| format!(" ({})", choices::fps(&rate(fps))));
-    format!("{}: {why}{now}", tr("panel.fg_suspended"))
+    lang::current().named(&tr("panel.fg_suspended"), &format!("{why}{now}"))
 }
 
 fn generation(s: &State, i: usize, said: &mut Vec<String>) {

@@ -1119,6 +1119,19 @@ fn sentences_in_chinese_follow_without_a_gap() {
     }
 }
 
+#[test]
+fn a_name_and_its_value_are_written_as_the_language_does() {
+    use crate::settings::lang::Lang;
+    for lang in Lang::ALL {
+        let written = match lang {
+            Lang::ZhCn => "1\u{ff1a}2",
+            Lang::Fr => "1\u{a0}: 2",
+            _ => "1: 2",
+        };
+        assert_eq!(lang.named("1", "2"), written);
+    }
+}
+
 fn rows_on(s: &State, page: usize) -> Vec<Item> {
     placement::page(s, page).slots.iter().filter(|slot| slot.takes_focus()).map(|slot| slot.item).collect()
 }
