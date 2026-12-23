@@ -6,25 +6,26 @@ use std::sync::Mutex;
 use windows::Win32::Graphics::Gdi::{DEVMODEW, ENUM_DISPLAY_SETTINGS_MODE, EnumDisplaySettingsW};
 use windows::core::PCWSTR;
 
-static READ: Mutex<Option<(Option<String>, Vec<[u32; 2]>)>> = Mutex::new(None);
+use super::identity::Asked;
+
+static READ: Mutex<Option<(Asked, Vec<[u32; 2]>)>> = Mutex::new(None);
 
 pub fn screen_sizes() -> Vec<[u32; 2]> {
     let read = READ.lock().unwrap_or_else(|e| e.into_inner());
     read.as_ref().map(|(_, sizes)| sizes.clone()).unwrap_or_default()
 }
 
-pub(super) fn read(monitor: Option<&str>) {
+pub(super) fn read(asked: Asked) {
     let mut read = READ.lock().unwrap_or_else(|e| e.into_inner());
-    if super::given_monitor().is_some() || read.as_ref().is_some_and(|(of, _)| of.as_deref() == monitor) {
+    if super::given_monitor().is_some() || read.as_ref().is_some_and(|(of, _)| *of == asked) {
         return;
     }
-    *read = Some((monitor.map(str::to_owned), Vec::new()));
-    let monitor = monitor.map(str::to_owned);
+    *read = Some((asked.clone(), Vec::new()));
     let _ = std::thread::Builder::new().name("coroq-screen-sizes".into()).spawn(move || {
-        let sizes = super::pick_screen(monitor.as_deref()).map(|screen| sizes_of(&screen.name)).unwrap_or_default();
+        let sizes = super::pick_screen(&asked).map(|screen| sizes_of(&screen.name)).unwrap_or_default();
         let mut read = READ.lock().unwrap_or_else(|e| e.into_inner());
-        if read.as_ref().is_some_and(|(of, _)| *of == monitor) {
-            *read = Some((monitor, sizes));
+        if read.as_ref().is_some_and(|(of, _)| *of == asked) {
+            *read = Some((asked, sizes));
         }
     });
 }

@@ -1132,7 +1132,10 @@ internal sealed partial class Shell : Window {
         GraphicsSettings graphics;
         string graphicsProblem = null;
         string titleHome = TitleHome(g);
-        try { graphics = GraphicsSettings.ForLaunch(titleHome,prefs.language); }
+        try {
+            graphics = GraphicsSettings.ForLaunch(titleHome,prefs.language);
+            if (KnowMonitor(graphics,Displays.Read)) graphics.Save(titleHome,"launcher");
+        }
         catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; graphicsProblem = locale.Error(e); graphics = GraphicsSettings.Load(titleHome); }
         string preparedConsole = g.shaders == "ready" && g.essentialTotal > 0 ? g.console : null;
         try { if (graphics.TakeConsoleRequest(g,titleHome)) { ConsoleMoved(g); Persist(); } }

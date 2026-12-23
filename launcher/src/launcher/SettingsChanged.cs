@@ -30,7 +30,7 @@ internal static class SettingsChanged {
     internal const double LodLeast = -4, LodMost = 4;
     internal static readonly string[] EngineKeys = {"upscaler","upscaler_mode","render_scale","upscaler_sharpening","frame_generation","frame_generator","reflex","texture_detail","draw_distance","crowd_density","traffic_density"};
     internal static readonly string[] Left = Presets.Left.Concat(new[]{"frame_generation_multiplier","frame_generation_unlock","quality","adapter",
-        "display.monitor","audio.device","audio.device_name"}).ToArray();
+        "display.monitor","display.monitor_id","audio.device","audio.device_name"}).ToArray();
 
     internal static readonly Setting[] List = new[]{
         I("frame_rate_cap",0,GraphicsSettings.Caps),

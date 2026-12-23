@@ -166,6 +166,7 @@ fn in_force(s: &State, key: &str) -> Value {
         "display.lines" => json!(shown().lines),
         "display.wide_ui" => json!(shown().wide_ui.map(display::WideUi::word)),
         "display.monitor" => json!(shown().monitor),
+        "display.monitor_id" => json!(shown().monitor_id),
         "display.width" => json!(shown().size.map(|size| size[0])),
         "display.height" => json!(shown().size.map(|size| size[1])),
         "display.refresh" => json!(shown().refresh),

@@ -52,7 +52,7 @@ internal static class SettingsChangedChecks {
         var plain = new Regex("^[a-z][a-z0-9_.]{0,63}$");
         need(names.Length == names.Distinct().Count() && names.All(n => plain.IsMatch(n)),"the names: plain, once each");
         need(!names.Any(n => SettingsChanged.Left.Contains(n)) && SettingsChanged.Left.All(n => !names.Contains(n)),"none of the fields left out");
-        need(new[]{"format","version","updated_by","updated_at","language","console_request","recommended","quality","frame_generation_multiplier","display.monitor","audio.device",
+        need(new[]{"format","version","updated_by","updated_at","language","console_request","recommended","quality","frame_generation_multiplier","display.monitor","display.monitor_id","audio.device",
             "audio.device_name","adapter"}.All(SettingsChanged.Left.Contains),"the fields left out, by name");
         need(new[]{"vram_limit_mb","alias_share","reflex","frame_rate_cap","upscaler","dlss_mode","texture_detail","sharpen","dlss_preset","mfg_unlocker","display.mode","audio.volume",
             "title_settings.frame_rate","title_settings.directional_shadow_quality","title_settings.rt_dynamic_shadows","shadows"}.All(names.Contains),"the settings of the game's pages in the list");

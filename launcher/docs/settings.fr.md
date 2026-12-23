@@ -145,6 +145,7 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | `display.wide_ui` | Interface ultra-large | `edges`, `centered` ou `null` | absent | Prochain lancement |
 | `display.tearing` | Autoriser le tearing | `true`, `false` | `true` | Prochain lancement |
 | `display.monitor` | Écran | texte ou `null` | absent | Prochain lancement |
+| `display.monitor_id` | Écran | texte ou `null` | absent | Prochain lancement |
 | `display.hdr` | HDR | `auto`, `on`, `off` | `off` | Prochain lancement |
 | `display.hdr_peak` | Pic de luminosité | `0`, `400`, `600`, `800`, `1000`, `1500`, `2000`, `4000` | `0` | Prochain lancement |
 | `display.hdr_paper_white` | Luminosité de l’interface | `80`, `100`, `120`, `150`, `180`, `200`, `250`, `300`, `400`, `500` | `200` | En direct |

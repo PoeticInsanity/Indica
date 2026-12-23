@@ -96,7 +96,7 @@ internal static class Optimizer {
         internal string Upscaler, DlssMode, FrameGeneration, FrameRate, RayTracingMode, Reflex, Resolution; internal int TextureDetail;
         internal Dictionary<string,object> Display = new Dictionary<string,object>();
     }
-    static readonly string[] DisplayFields = {"mode","monitor","width","height","refresh","aspect"};
+    static readonly string[] DisplayFields = {"mode","monitor","monitor_id","width","height","refresh","aspect"};
     internal static Before Remember(GraphicsSettings g,GameEntry game,Preferences p) {
         var b = new Before { StreamBudget = p.streamBudget, StreamTuned = p.streamTuned, StreamPicked = p.streamPicked, CardBudget = p.cardBudget, Upscaler = g.Upscaler, DlssMode = g.DlssMode,
             FrameGeneration = g.FrameGeneration, FrameRate = g.TitleFrameRate, RayTracingMode = g.RayTracingMode, Reflex = g.Reflex, TextureDetail = g.TextureDetail,

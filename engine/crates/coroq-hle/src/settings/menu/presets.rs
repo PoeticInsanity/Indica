@@ -21,10 +21,11 @@ type Fields = graphics_live::Flat<Value>;
 
 const LEFT: [&str; 9] =
     ["format", "version", "updated_by", "updated_at", "language", "console_request", "recommended", "preset", "custom"];
-const ELSEWHERE: [&str; 14] = [
+const ELSEWHERE: [&str; 15] = [
     "vram_limit_mb",
     "skip_intro",
     "display.monitor",
+    "display.monitor_id",
     "display.hdr",
     "display.hdr_peak",
     "display.hdr_paper_white",

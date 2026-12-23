@@ -728,6 +728,8 @@
   "updateUntrusted": "Das Update stimmt nicht mit seiner veröffentlichten Prüfsumme überein. Es wurde nichts installiert. Suchen Sie später erneut. Diese Version funktioniert weiter.",
   "displayMonitor": "Bildschirm",
   "primaryMonitor": "Hauptbildschirm",
+  "displayAway": "Nicht verbunden",
+  "displayAwayHint": "Der gewählte Bildschirm ist nicht verbunden. Bis er wieder da ist, öffnet sich das Spiel auf dem Hauptbildschirm.",
   "displayTearing": "Tearing zulassen",
   "displayTearingHint": "Aus: synchronisiert auch generierte Frames mit dem Bildschirm. Ein: ermöglicht eine variable Bildwiederholrate (VRR).",
   "displayDetails": "{0} Hz, Skalierung {1} %, {2}",

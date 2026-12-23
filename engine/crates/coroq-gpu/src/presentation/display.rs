@@ -273,6 +273,7 @@ pub struct Config {
     pub tearing: Option<bool>,
     pub mode: Mode,
     pub monitor: Option<String>,
+    pub monitor_id: Option<String>,
     pub size: Option<[u32; 2]>,
     pub refresh: Option<u32>,
     pub aspect: Aspect,
@@ -285,6 +286,7 @@ pub struct Config {
     pub hdr_black: Option<u32>,
 }
 
+mod identity;
 mod native_x;
 
 static LAUNCH_CHOICES: Mutex<Option<Config>> = Mutex::new(None);
@@ -309,6 +311,7 @@ pub fn configure(config: Config) {
     tracing::info!(
         mode = config.mode.word(),
         monitor = config.monitor.as_deref().unwrap_or("the primary"),
+        model = config.monitor_id.as_deref().and_then(identity::model).unwrap_or("unknown"),
         size = ?config.size,
         refresh = ?config.refresh,
         tearing = config.tearing.unwrap_or(true),
@@ -336,7 +339,7 @@ pub fn next() -> Config {
 }
 
 pub fn set_next(config: Config) {
-    modes::read(config.monitor.as_deref());
+    modes::read(identity::Asked::of(&config));
     *NEXT_CHOICES.lock().unwrap_or_else(|e| e.into_inner()) = Some(config);
 }
 
@@ -502,18 +505,19 @@ fn monitor_of(config: &Config) -> Option<[u32; 2]> {
         }
         return Some(size);
     }
-    area_of(&pick_screen(config.monitor.as_deref())?)
+    area_of(&pick_screen(&identity::Asked::of(config))?)
 }
 
 pub fn next_monitor() -> Option<[u32; 2]> {
-    static SEEN: Mutex<Option<(Instant, Option<String>, Option<[u32; 2]>)>> = Mutex::new(None);
+    static SEEN: Mutex<Option<(Instant, identity::Asked, Option<[u32; 2]>)>> = Mutex::new(None);
     let config = next();
+    let asked = identity::Asked::of(&config);
     let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
     match &*seen {
-        Some((at, monitor, size)) if at.elapsed() < Duration::from_secs(1) && *monitor == config.monitor => *size,
+        Some((at, monitor, size)) if at.elapsed() < Duration::from_secs(1) && *monitor == asked => *size,
         _ => {
             let size = monitor_of(&config);
-            *seen = Some((Instant::now(), config.monitor, size));
+            *seen = Some((Instant::now(), asked, size));
             size
         }
     }
@@ -870,24 +874,14 @@ fn area_of(screen: &Screen) -> Option<[u32; 2]> {
 }
 
 fn chosen_screen() -> Option<Screen> {
-    pick_screen(config().monitor.as_deref())
+    pick_screen(&identity::Asked::of(&config()))
 }
 
-fn pick_screen(named: Option<&str>) -> Option<Screen> {
+fn pick_screen(asked: &identity::Asked) -> Option<Screen> {
     let mut screens = screens();
-    let found = named.and_then(|name| screens.iter().position(|s| s.name.eq_ignore_ascii_case(name.trim())));
-    if let Some(name) = named
-        && found.is_none()
-    {
-        static UNKNOWN_MONITOR_LOGGED: AtomicBool = AtomicBool::new(false);
-        if !UNKNOWN_MONITOR_LOGGED.swap(true, Ordering::Relaxed) {
-            tracing::warn!(
-                asked = name,
-                monitors = ?screens.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(),
-                "display: no monitor has this name; the primary monitor is used (said once)"
-            );
-        }
-    }
+    let known: Vec<identity::Known> = screens.iter().map(|s| asked.known(&s.name, s.primary)).collect();
+    let found = asked.find(&known);
+    asked.say(&known, found);
     if screens.is_empty() {
         return None;
     }

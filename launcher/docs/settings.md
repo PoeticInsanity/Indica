@@ -145,6 +145,7 @@ Keys written `group.name` are inside the object `group` (`display`, `audio`). A 
 | `display.wide_ui` | Ultrawide interface | `edges`, `centered` or `null` | absent | Next launch |
 | `display.tearing` | Allow tearing | `true`, `false` | `true` | Next launch |
 | `display.monitor` | Display | text or `null` | absent | Next launch |
+| `display.monitor_id` | Display | text or `null` | absent | Next launch |
 | `display.hdr` | HDR | `auto`, `on`, `off` | `off` | Next launch |
 | `display.hdr_peak` | Peak brightness | `0`, `400`, `600`, `800`, `1000`, `1500`, `2000`, `4000` | `0` | Next launch |
 | `display.hdr_paper_white` | Interface brightness | `80`, `100`, `120`, `150`, `180`, `200`, `250`, `300`, `400`, `500` | `200` | Live |

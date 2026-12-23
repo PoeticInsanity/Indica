@@ -12,7 +12,7 @@ namespace Coroq {
 internal static partial class AgentsMcpChecks {
     const string FromGame = "{\"format\":\"coroq-graphics\",\"version\":1,\"language\":\"en\",\"upscaler\":\"dlss\",\"dlss_mode\":\"quality\",\"reflex\":\"on\",\"frame_generation\":\"off\","
         + "\"updated_by\":\"overlay\",\"a_newer_field\":\"kept\"}";
-    static readonly string[] Elsewhere = {"language","display.monitor","audio.device","audio.device_name"};
+    static readonly string[] Elsewhere = {"language","display.monitor","display.monitor_id","audio.device","audio.device_name"};
     static readonly Dictionary<string,string[]> Together = new Dictionary<string,string[]> {
         {"upscaler",new[]{"upscaler","sharpen","sharpen_dlss","sharpen_fsr","sharpen_xess"}}, {"upscaler_mode",new[]{"dlss_mode","render_scale"}}, {"render_scale",new[]{"render_scale"}},
         {"upscaler_sharpening",new[]{"sharpen","sharpen_dlss"}}, {"frame_rate",new[]{"frame_rate_cap","title_settings.frame_rate"}},

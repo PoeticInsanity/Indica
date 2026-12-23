@@ -76,7 +76,7 @@
       "frame_generation_multiplier": "frame_generation",
       "anti_lag": "reflex", "vendor_latency": "reflex",
       "display.width": "resolution", "display.height": "resolution", "display.lines": "resolution", "display.refresh": "resolution",
-      "audio.device_name": "audio.device"
+      "display.monitor_id": "display.monitor", "audio.device_name": "audio.device"
     },
     "together": {
       "shadow_quality": {
@@ -392,6 +392,7 @@
     "display.lines": {"type": "integer", "least": 720, "most": 2160, "nullable": true, "default": null, "effect": "next_start"},
     "display.wide_ui": {"type": "word", "values": ["edges", "centered"], "nullable": true, "default": null, "effect": "next_start", "label": "menu.wide_ui"},
     "display.monitor": {"type": "text", "nullable": true, "default": null, "effect": "next_start"},
+    "display.monitor_id": {"type": "text", "nullable": true, "default": null, "effect": "next_start"},
     "display.width": {"type": "integer", "least": 320, "most": 16384, "nullable": true, "default": null, "effect": "next_start"},
     "display.height": {"type": "integer", "least": 320, "most": 16384, "nullable": true, "default": null, "effect": "next_start"},
     "display.refresh": {"type": "number", "least": 1, "most": 1000, "nullable": true, "default": null, "effect": "next_start"},

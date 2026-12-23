@@ -1,0 +1,101 @@
+case chosen as it still stands
+primary \\.\DISPLAY1 \\?\DISPLAY#GSM5BBF#5&1d3a0d5b&0&UID4352#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+screen \\.\DISPLAY2 \\?\DISPLAY#DEL41D9#5&1d3a0d5b&0&UID4354#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+chosen \\.\DISPLAY2 \\?\DISPLAY#DEL41D9#5&1d3a0d5b&0&UID4354#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+found \\.\DISPLAY2
+case Windows gave its number to another screen
+primary \\.\DISPLAY1 \\?\DISPLAY#GSM5BBF#5&1d3a0d5b&0&UID4352#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+screen \\.\DISPLAY2 \\?\DISPLAY#SAM7175#5&1d3a0d5b&0&UID4356#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+screen \\.\DISPLAY3 \\?\DISPLAY#DEL41D9#5&1d3a0d5b&0&UID4354#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+chosen \\.\DISPLAY2 \\?\DISPLAY#DEL41D9#5&1d3a0d5b&0&UID4354#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+found \\.\DISPLAY3
+case Windows swapped the two numbers
+screen \\.\DISPLAY1 \\?\DISPLAY#DEL41D9#5&1d3a0d5b&0&UID4354#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+primary \\.\DISPLAY2 \\?\DISPLAY#GSM5BBF#5&1d3a0d5b&0&UID4352#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+chosen \\.\DISPLAY2 \\?\DISPLAY#DEL41D9#5&1d3a0d5b&0&UID4354#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+found \\.\DISPLAY1
+case its cable on another port
+primary \\.\DISPLAY1 \\?\DISPLAY#GSM5BBF#5&1d3a0d5b&0&UID4352#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+screen \\.\DISPLAY2 \\?\DISPLAY#DEL41D9#5&1d3a0d5b&0&UID4357#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+chosen \\.\DISPLAY2 \\?\DISPLAY#DEL41D9#5&1d3a0d5b&0&UID4354#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+found \\.\DISPLAY2
+case another graphics card
+primary \\.\DISPLAY1 \\?\DISPLAY#GSM5BBF#5&1d3a0d5b&0&UID4352#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+screen \\.\DISPLAY5 \\?\DISPLAY#DEL41D9#4&2f6fe8a&0&UID256#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+chosen \\.\DISPLAY2 \\?\DISPLAY#DEL41D9#5&1d3a0d5b&0&UID4354#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+found \\.\DISPLAY5
+case unplugged, its number now another screen's
+primary \\.\DISPLAY1 \\?\DISPLAY#GSM5BBF#5&1d3a0d5b&0&UID4352#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+screen \\.\DISPLAY2 \\?\DISPLAY#SAM7175#5&1d3a0d5b&0&UID4356#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+chosen \\.\DISPLAY2 \\?\DISPLAY#DEL41D9#5&1d3a0d5b&0&UID4354#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+found -
+case unplugged, the primary screen alone
+primary \\.\DISPLAY1 \\?\DISPLAY#GSM5BBF#5&1d3a0d5b&0&UID4352#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+chosen \\.\DISPLAY2 \\?\DISPLAY#DEL41D9#5&1d3a0d5b&0&UID4354#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+found -
+case two alike, each with its own identity
+primary \\.\DISPLAY1 \\?\DISPLAY#AUS27F1#5&1d3a0d5b&0&UID10#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+screen \\.\DISPLAY2 \\?\DISPLAY#AUS27F1#5&1d3a0d5b&0&UID12#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+screen \\.\DISPLAY3 \\?\DISPLAY#AUS27F1#5&1d3a0d5b&0&UID11#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+chosen \\.\DISPLAY2 \\?\DISPLAY#AUS27F1#5&1d3a0d5b&0&UID11#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+found \\.\DISPLAY3
+case two alike on other ports, one under the number
+primary \\.\DISPLAY1 \\?\DISPLAY#GSM5BBF#5&1d3a0d5b&0&UID4352#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+screen \\.\DISPLAY2 \\?\DISPLAY#AUS27F1#5&1d3a0d5b&0&UID21#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+screen \\.\DISPLAY3 \\?\DISPLAY#AUS27F1#5&1d3a0d5b&0&UID22#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+chosen \\.\DISPLAY3 \\?\DISPLAY#AUS27F1#5&1d3a0d5b&0&UID11#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+found \\.\DISPLAY3
+case two alike on other ports, the number gone: not the primary one
+primary \\.\DISPLAY1 \\?\DISPLAY#AUS27F1#5&1d3a0d5b&0&UID21#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+screen \\.\DISPLAY4 \\?\DISPLAY#AUS27F1#5&1d3a0d5b&0&UID22#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+chosen \\.\DISPLAY3 \\?\DISPLAY#AUS27F1#5&1d3a0d5b&0&UID11#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+found \\.\DISPLAY4
+case two alike on other ports, the number gone: the lowest number
+primary \\.\DISPLAY1 \\?\DISPLAY#GSM5BBF#5&1d3a0d5b&0&UID4352#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+screen \\.\DISPLAY10 \\?\DISPLAY#AUS27F1#5&1d3a0d5b&0&UID21#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+screen \\.\DISPLAY4 \\?\DISPLAY#AUS27F1#5&1d3a0d5b&0&UID22#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+chosen \\.\DISPLAY3 \\?\DISPLAY#AUS27F1#5&1d3a0d5b&0&UID11#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+found \\.\DISPLAY4
+case its twin alone is left
+primary \\.\DISPLAY1 \\?\DISPLAY#AUS27F1#5&1d3a0d5b&0&UID10#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+chosen \\.\DISPLAY2 \\?\DISPLAY#AUS27F1#5&1d3a0d5b&0&UID11#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+found \\.\DISPLAY1
+case chosen before Coroq kept identities
+primary \\.\DISPLAY1 \\?\DISPLAY#GSM5BBF#5&1d3a0d5b&0&UID4352#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+screen \\.\DISPLAY2 \\?\DISPLAY#DEL41D9#5&1d3a0d5b&0&UID4354#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+chosen \\.\DISPLAY2 -
+found \\.\DISPLAY2
+case chosen before Coroq kept identities, unplugged
+primary \\.\DISPLAY1 \\?\DISPLAY#GSM5BBF#5&1d3a0d5b&0&UID4352#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+chosen \\.\DISPLAY2 -
+found -
+case Windows names no screen
+primary \\.\DISPLAY1 -
+screen \\.\DISPLAY2 -
+chosen \\.\DISPLAY2 \\?\DISPLAY#DEL41D9#5&1d3a0d5b&0&UID4354#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+found \\.\DISPLAY2
+case Windows names no screen but one
+primary \\.\DISPLAY1 \\?\DISPLAY#GSM5BBF#5&1d3a0d5b&0&UID4352#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+screen \\.\DISPLAY2 -
+chosen \\.\DISPLAY2 \\?\DISPLAY#DEL41D9#5&1d3a0d5b&0&UID4354#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+found \\.\DISPLAY2
+case an identity that is none
+primary \\.\DISPLAY1 \\?\DISPLAY#GSM5BBF#5&1d3a0d5b&0&UID4352#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+screen \\.\DISPLAY2 \\?\DISPLAY#DEL41D9#5&1d3a0d5b&0&UID4354#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+chosen \\.\DISPLAY2 side
+found \\.\DISPLAY2
+case other letters
+primary \\.\DISPLAY1 \\?\DISPLAY#GSM5BBF#5&1d3a0d5b&0&UID4352#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+screen \\.\DISPLAY2 \\?\DISPLAY#DEL41D9#5&1d3a0d5b&0&UID4354#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+chosen \\.\display2 \\?\display#del41d9#5&1d3a0d5b&0&uid4354#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+found \\.\DISPLAY2
+case nothing chosen
+primary \\.\DISPLAY1 \\?\DISPLAY#GSM5BBF#5&1d3a0d5b&0&UID4352#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+screen \\.\DISPLAY2 \\?\DISPLAY#DEL41D9#5&1d3a0d5b&0&UID4354#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+chosen - -
+found -
+case an identity left without its number
+primary \\.\DISPLAY1 \\?\DISPLAY#GSM5BBF#5&1d3a0d5b&0&UID4352#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+screen \\.\DISPLAY2 \\?\DISPLAY#DEL41D9#5&1d3a0d5b&0&UID4354#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+chosen - \\?\DISPLAY#DEL41D9#5&1d3a0d5b&0&UID4354#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}
+found -

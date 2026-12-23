@@ -268,7 +268,7 @@ internal static class SettingsContractChecks {
             default: { var sw = SwitchKeys.Find(key); return sw == null ? null : Set(sw.Words); }
         }
     }
-    static readonly string[] NotInPresets = {"language","console_request","display.monitor","audio.device","audio.device_name"};
+    static readonly string[] NotInPresets = {"language","console_request","display.monitor","display.monitor_id","audio.device","audio.device_name"};
     static Dictionary<string,object> PresetWith(string key,object v) {
         int dot = key.IndexOf('.');
         if (dot < 0) return new Dictionary<string,object> { {key,v} };

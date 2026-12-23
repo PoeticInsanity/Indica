@@ -728,6 +728,8 @@
   "updateUntrusted": "La actualización no coincide con su suma de comprobación publicada. No se instaló nada. Vuelve a comprobarlo más tarde. Esta versión sigue funcionando.",
   "displayMonitor": "Pantalla",
   "primaryMonitor": "principal",
+  "displayAway": "No conectada",
+  "displayAwayHint": "La pantalla elegida no está conectada. Mientras tanto, el juego se abre en la principal.",
   "displayTearing": "Permitir el tearing",
   "displayTearingHint": "Desactiva la opción para sincronizar también los fotogramas generados con la pantalla. Actívala para permitir la frecuencia de actualización variable (VRR).",
   "displayDetails": "{0} Hz, escala {1} %, {2}",

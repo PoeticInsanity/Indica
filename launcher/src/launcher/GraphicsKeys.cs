@@ -40,7 +40,7 @@ internal sealed partial class GraphicsSettings {
         {"mfg_unlocker","next_start"}, {"dlss_fg_rtx2030","next_start"}, {"xefg_mfg","next_start"}, {"frame_generation_auto","live"}, {"dlss_rr","live"}, {"fsr_rr","live"},
         {"frame_warp","live"}, {"frame_warp_reach","live"}, {"frame_warp_edges","live"},
         {"process_priority","live"}, {"cpu_placement","next_start"}, {"efficient_cores","next_start"}, {"pipeline_workers","next_start"}, {"keep_awake","next_start"},
-        {"display.mode","live"}, {"display.aspect","live"}, {"display.shape","next_start"}, {"display.lines","next_start"}, {"display.wide_ui","next_start"}, {"display.hdr","next_start"}, {"display.hdr_peak","next_start"}, {"display.hdr_paper_white","live"}, {"display.hdr_black","next_start"}, {"display.monitor","next_start"},
+        {"display.mode","live"}, {"display.aspect","live"}, {"display.shape","next_start"}, {"display.lines","next_start"}, {"display.wide_ui","next_start"}, {"display.hdr","next_start"}, {"display.hdr_peak","next_start"}, {"display.hdr_paper_white","live"}, {"display.hdr_black","next_start"}, {"display.monitor","next_start"}, {"display.monitor_id","next_start"},
         {"display.width","next_start"}, {"display.height","next_start"}, {"display.refresh","next_start"}, {"display.tearing","next_start"},
         {"audio.device","live"}, {"audio.device_name","live"}, {"audio.volume","live"}, {"audio.mute_unfocused","live"},
         {"audio.channels","live"}, {"audio.latency","live"} });
@@ -50,7 +50,7 @@ internal sealed partial class GraphicsSettings {
         "draw_distance","crowd_density","traffic_density","dlss_preset","vram_limit_mb","alias_share","texture_budget","mfg_unlocker","dlss_fg_rtx2030","xefg_mfg","frame_generation_auto","dlss_rr","fsr_rr",
         "process_priority","cpu_placement","efficient_cores","pipeline_workers","keep_awake","frame_warp","frame_warp_reach","frame_warp_edges",
         "frame_rate_cap_frames","frame_rate_vrr","background_frame_cap","first_person","first_person_fov","rain_fix","fov_on_foot","fov_vehicle","vignette","depth_of_field","heat_haze","dark_edges","aim_vignette","speed_vignette","film_grain","lens_flares","rt_off_light"}.Concat(SwitchKeys.Keys).ToArray();
-    static readonly string[] DisplayKeys = {"mode","monitor","width","height","refresh","aspect","shape","lines","wide_ui","tearing","hdr","hdr_peak","hdr_paper_white","hdr_black"};
+    static readonly string[] DisplayKeys = {"mode","monitor","monitor_id","width","height","refresh","aspect","shape","lines","wide_ui","tearing","hdr","hdr_peak","hdr_paper_white","hdr_black"};
     static readonly string[] AudioKeys = {"device","device_name","volume","mute_unfocused","channels","latency"};
     static readonly object Bad = new object();
 
@@ -227,7 +227,7 @@ internal sealed partial class GraphicsSettings {
             case "display.hdr_peak": n = Whole(v); return n.HasValue && HdrPeaks.Any(p => p == n.Value) ? (object)(int)n.Value : Bad;
             case "display.hdr_paper_white": n = Whole(v); return n.HasValue && HdrPaperWhites.Any(p => p == n.Value) ? (object)(int)n.Value : Bad;
             case "display.hdr_black": n = Whole(v); return n.HasValue && HdrBlacks.Any(p => p == n.Value) ? (object)(int)n.Value : Bad;
-            case "display.monitor": return v is string && ((string)v).Trim().Length > 0 ? v : Bad;
+            case "display.monitor": case "display.monitor_id": return v is string && ((string)v).Trim().Length > 0 ? v : Bad;
             case "display.width": case "display.height": n = Whole(v); return n >= 320 && n <= 16384 ? (object)(int)n.Value : Bad;
             case "display.refresh": x = Real(v); return x >= 1 && x <= 1000 ? (object)x.Value : Bad;
             case "audio.device": return v is string ? v : Bad;

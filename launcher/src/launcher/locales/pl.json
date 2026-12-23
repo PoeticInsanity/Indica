@@ -728,6 +728,8 @@
   "updateUntrusted": "Aktualizacja nie zgadza się z opublikowaną sumą kontrolną. Niczego nie zainstalowano. Sprawdź ponownie później. Ta wersja działa nadal.",
   "displayMonitor": "Ekran",
   "primaryMonitor": "główny",
+  "displayAway": "Niepodłączony",
+  "displayAwayHint": "Wybrany ekran nie jest podłączony. Dopóki nie wróci, gra otwiera się na ekranie głównym.",
   "displayTearing": "Zezwól na tearing",
   "displayTearingHint": "Wyłącz, aby zsynchronizować z ekranem także generowane klatki. Włącz, aby użyć zmiennej częstotliwości odświeżania (VRR).",
   "displayDetails": "{0} Hz, skala {1}%, {2}",

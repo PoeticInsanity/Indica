@@ -7,7 +7,7 @@ using System.Runtime.InteropServices;
 
 namespace Coroq {
 internal sealed class Display {
-    internal string Device, Name;
+    internal string Device, Name, Id = "";
     internal int Width, Height, Refresh, Dpi;
     internal int NativeWidth, NativeHeight;
     internal bool Primary;
@@ -52,7 +52,36 @@ internal static class Displays {
     [DllImport("user32.dll",CharSet = CharSet.Unicode)] static extern bool EnumDisplaySettings(string device,int mode,ref DevMode info);
     [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(Point point,uint flags);
     [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr monitor,int type,out uint x,out uint y);
-    const int AttachedToDesktop = 1, PrimaryDevice = 4, CurrentSettings = -1;
+    const int AttachedToDesktop = 1, PrimaryDevice = 4, CurrentSettings = -1, Active = 1;
+    const uint InterfaceName = 1;
+
+    internal static bool Identity { get { return Product.Enabled("COROQ_SCREEN_IDENTITY"); } }
+    internal static string Model(string id) {
+        var parts = (id ?? "").Split('#');
+        return parts.Length > 1 && parts[1].Length > 0 ? parts[1] : null;
+    }
+    static bool Same(string a,string b) { return String.Equals(a,b,StringComparison.OrdinalIgnoreCase); }
+    internal static Display Chosen(IList<Display> screens,string number,string id) {
+        if (number == null) return null;
+        number = number.Trim(); id = (id ?? "").Trim();
+        Func<Display,bool> named = s => Same(s.Device,number);
+        string model = Identity ? Model(id) : null;
+        if (model == null) return screens.FirstOrDefault(named);
+        return screens.FirstOrDefault(s => Same(s.Id,id))
+            ?? screens.Where(s => Same(Model(s.Id),model)).OrderBy(s => !named(s)).ThenBy(s => s.Primary)
+                .ThenBy(s => s.Device.Length).ThenBy(s => s.Device,StringComparer.OrdinalIgnoreCase).FirstOrDefault()
+            ?? screens.FirstOrDefault(s => String.IsNullOrEmpty(s.Id) && named(s));
+    }
+    static string IdOf(string device) {
+        string first = "";
+        for (uint i = 0; i < 16; i++) {
+            var monitor = new DisplayDevice { Size = Marshal.SizeOf(typeof(DisplayDevice)) };
+            if (!EnumDisplayDevices(device,i,ref monitor,InterfaceName)) break;
+            if ((monitor.StateFlags & Active) != 0) return monitor.DeviceID ?? "";
+            if (first.Length == 0) first = monitor.DeviceID ?? "";
+        }
+        return first;
+    }
 
     internal static int DpiAt(int left,int top,uint fallback) {
         try {
@@ -74,7 +103,7 @@ internal static class Displays {
                 if (!EnumDisplaySettings(adapter.DeviceName,CurrentSettings,ref mode)) continue;
                 var monitor = new DisplayDevice { Size = Marshal.SizeOf(typeof(DisplayDevice)) };
                 string name = EnumDisplayDevices(adapter.DeviceName,0,ref monitor,0) && !String.IsNullOrWhiteSpace(monitor.DeviceString) ? monitor.DeviceString.Trim() : adapter.DeviceString;
-                var d = new Display { Device = adapter.DeviceName, Name = name, Width = mode.PelsWidth, Height = mode.PelsHeight,
+                var d = new Display { Device = adapter.DeviceName, Id = IdOf(adapter.DeviceName), Name = name, Width = mode.PelsWidth, Height = mode.PelsHeight,
                     Refresh = mode.DisplayFrequency, Primary = (adapter.StateFlags & PrimaryDevice) != 0, Dpi = 96 };
                 int dpi = DpiAt(mode.PositionX + mode.PelsWidth / 2,mode.PositionY + mode.PelsHeight / 2,2);
                 if (dpi > 0) d.Dpi = dpi;
@@ -94,10 +123,10 @@ internal static class Displays {
         return list.OrderByDescending(d => d.Primary).ToList();
     }
     internal static List<Display> Sample() {
-        var wide = new Display { Device = @"\\.\DISPLAY1", Name = "Ultrawide 34\"", Width = 3440, Height = 1440, Refresh = 144, Dpi = 96, Primary = true,
+        var wide = new Display { Device = @"\\.\DISPLAY1", Id = @"\\?\DISPLAY#SAM7199#5&1a2b3c4d&0&UID4352#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}", Name = "Ultrawide 34\"", Width = 3440, Height = 1440, Refresh = 144, Dpi = 96, Primary = true,
             NativeWidth = 3440, NativeHeight = 1440 };
         foreach (var s in new[]{new[]{3440,1440},new[]{2560,1080},new[]{1920,1080}}) wide.Sizes.Add(new KeyValuePair<int,int>(s[0],s[1]));
-        var side = new Display { Device = @"\\.\DISPLAY2", Name = "27\" QHD", Width = 2560, Height = 1440, Refresh = 165, Dpi = 120, Primary = false,
+        var side = new Display { Device = @"\\.\DISPLAY2", Id = @"\\?\DISPLAY#DEL41D9#5&1a2b3c4d&0&UID4354#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}", Name = "27\" QHD", Width = 2560, Height = 1440, Refresh = 165, Dpi = 120, Primary = false,
             NativeWidth = 2560, NativeHeight = 1440 };
         foreach (var s in new[]{new[]{2560,1440},new[]{1920,1080}}) side.Sizes.Add(new KeyValuePair<int,int>(s[0],s[1]));
         return new List<Display>{wide,side};

@@ -97,10 +97,14 @@ internal sealed partial class Shell {
     }
     SettingRow MonitorLine(RowsNow n) {
         var g = n.G; var monitors = Monitors();
-        if (monitors.Count < 2 || n.Screen == null) return null;
+        bool away = Displays.Identity && g.DisplayValue("monitor") is string && ChosenMonitor(g) == null;
+        if (monitors.Count < (away ? 1 : 2) || n.Screen == null) return null;
         var row = Line(n,"display.monitor",T("displayMonitor"),null,EffectOf("display.monitor"));
-        row.Drops(monitors.Select((m,i) => (i + 1).ToString(locale.Culture) + ". " + m.Name + (m.Primary ? " (" + T("primaryMonitor") + ")" : "")).ToArray(),monitors.IndexOf(n.Screen),i => {
-            g.SetDisplay("monitor",monitors[i].Primary ? null : monitors[i].Device);
+        var labels = monitors.Select((m,i) => (i + 1).ToString(locale.Culture) + ". " + m.Name + (m.Primary ? " (" + T("primaryMonitor") + ")" : "")).ToList();
+        if (away) { labels.Add(T("displayAway")); row.Warns(T("displayAwayHint")); }
+        row.Drops(labels.ToArray(),away ? monitors.Count : monitors.IndexOf(n.Screen),i => {
+            if (i == monitors.Count) return;
+            ChooseMonitor(g,monitors[i]);
             g.SetDisplay("width",null); g.SetDisplay("height",null); g.SetDisplay("refresh",null);
             SaveGraphics(g);
         },monitors.FindIndex(m => m.Primary));

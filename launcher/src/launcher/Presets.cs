@@ -13,7 +13,7 @@ internal static class Presets {
     internal static readonly HashSet<string> Left = new HashSet<string>(new[]{"format","version","updated_by","updated_at","language","console_request","recommended","preset","custom"});
     internal const string OfThisPc = "vram_limit_mb";
     static readonly Dictionary<string,string[]> Machine = new Dictionary<string,string[]> {
-        {"display",new[]{"monitor"}}, {"audio",new[]{"device","device_name"}} };
+        {"display",new[]{"monitor","monitor_id"}}, {"audio",new[]{"device","device_name"}} };
     internal static readonly Dictionary<string,string[]> ThisScreen = new Dictionary<string,string[]> {
         {"display",new[]{"hdr","hdr_peak","hdr_paper_white","hdr_black","refresh"}},
         {"title_settings",new[]{"gamma","hdr_peak_brightness","hdr_black_level","hdr_brightness"}} };

@@ -270,7 +270,7 @@ internal sealed partial class GraphicsSettings {
     }
     internal int AudioVolume { get { double? n = Number(AudioValue("volume")); return n.HasValue ? (int)Math.Max(0,Math.Min(100,Math.Round(n.Value))) : 100; } }
     internal void DisplayDefaults(bool wide) {
-        SetDisplay("mode","borderless"); SetDisplay("monitor",null); SetDisplay("width",null); SetDisplay("height",null); SetDisplay("refresh",null);
+        SetDisplay("mode","borderless"); SetDisplay("monitor",null); SetDisplay("monitor_id",null); SetDisplay("width",null); SetDisplay("height",null); SetDisplay("refresh",null);
         SetDisplay("aspect",wide ? "wide" : null); SetDisplay("shape",null); SetDisplay("lines",null); SetDisplay("wide_ui",null);
         if (!Product.Enabled("COROQ_TEARING_SYNC")) AllowTearing(true);
     }

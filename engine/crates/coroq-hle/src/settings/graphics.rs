@@ -66,6 +66,12 @@ pub(super) fn display(mut d: Map<String, Value>) -> coroq_gpu::presentation::dis
             _ => skipped("display.monitor", &v),
         }
     }
+    if let Some(v) = d.remove("monitor_id") {
+        match v.as_str().map(str::trim) {
+            Some(id) if !id.is_empty() => config.monitor_id = Some(id.to_owned()),
+            _ => skipped("display.monitor_id", &v),
+        }
+    }
     let mut side = |key: &str| -> Option<u32> {
         let v = d.remove(key)?;
         let n = v.as_u64().filter(|n| (320..=16384).contains(n)).map(|n| n as u32);

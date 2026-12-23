@@ -57,7 +57,7 @@ internal static class CliSettings {
     internal const string Rest = "default", Scope = "engine", Console = "console_request";
     static readonly string[] Catalogued = {"upscaler","dlss_mode","render_scale","sharpen","frame_generation","frame_generation_multiplier","frame_generator","reflex","frame_rate_cap",
         "texture_detail","draw_distance","crowd_density","traffic_density"};
-    static readonly string[] InWindow = {"language","display.monitor","audio.device","audio.device_name"};
+    static readonly string[] InWindow = {"language","display.monitor","display.monitor_id","audio.device","audio.device_name"};
     static readonly Dictionary<string,string> Names = new Dictionary<string,string> { {"display.width","Output width"}, {"display.height","Output height"},
         {"display.refresh","Refresh rate, in Hz"}, {"display.lines","Lines of the picture, for a wide shape"}, {"display.tearing","Allow tearing"},
         {"vendor_latency","AMD Anti-Lag 2 or Intel XeLL, armed at the start"} };

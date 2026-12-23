@@ -307,7 +307,7 @@ internal static class CliChanges {
         foreach (var c in changes) picked[CliExtras.SettingKey(c.Key)] = c.Picked;
         var copy = new Preferences();
         Optimizer.Apply(changes,a.Tuning,fresh,null,copy,a.Wide);
-        if (a.Graphics.DisplayValue("monitor") != null) fresh.SetDisplay("monitor",a.Graphics.DisplayValue("monitor"));
+        foreach (string field in new[]{"monitor","monitor_id"}) if (a.Graphics.DisplayValue(field) != null) fresh.SetDisplay(field,a.Graphics.DisplayValue(field));
         using (var scratch = new Confined.Scratch(home)) {
             fresh.Save(scratch.Path,"launcher");
             return Confined.ReadText(home,GraphicsSettings.PathIn(scratch.Path),Confined.MostSettings);

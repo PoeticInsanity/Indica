@@ -728,6 +728,8 @@
   "updateUntrusted": "L’aggiornamento non corrisponde al checksum pubblicato. Non è stato installato nulla. Controlla di nuovo più tardi. Questa versione continua a funzionare.",
   "displayMonitor": "Schermo",
   "primaryMonitor": "principale",
+  "displayAway": "Non collegato",
+  "displayAwayHint": "Lo schermo scelto non è collegato. Finché non torna, il gioco si apre su quello principale.",
   "displayTearing": "Consenti il tearing",
   "displayTearingHint": "Disattiva per sincronizzare anche i fotogrammi generati con lo schermo. Attiva per consentire la frequenza di aggiornamento variabile (VRR).",
   "displayDetails": "{0} Hz, scala {1}%, {2}",

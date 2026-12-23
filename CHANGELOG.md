@@ -445,6 +445,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher:** Without Resizable BAR, the advice names only what the launcher lowers for that card: streaming memory,
   texture detail or both. It named both on every card, even where it lowers nothing: with 4 to 6 GB, and in Series S
   with 16 GB.
+- **Launcher:** The game opens on the display you chose, even after Windows changes its number: when a display is
+  unplugged or switched off, a cable moves to another port or a graphics driver is installed. Coroq remembered only the
+  number, so the game could open on another display. It now remembers the display itself, and looks for the same model
+  if the port has changed. If that display is not connected, the Display setting says so and the game opens on the
+  primary one. A display chosen in an earlier version is recognized from the next launch on. `COROQ_SCREEN_IDENTITY=0`:
+  by number only, as before.
 - **Launcher:** On the first start, the page about your PC names no console version nor preset for a graphics card that
   cannot start the games. They stood right under the reason it cannot. For a chip such as the Radeon 780M, it says
   integrated graphics instead of 1 GiB of video memory.

@@ -728,6 +728,8 @@
   "updateUntrusted": "更新与发布的校验和不符，未安装任何内容。请稍后再检查。当前版本仍可使用。",
   "displayMonitor": "显示器",
   "primaryMonitor": "主屏",
+  "displayAway": "未连接",
+  "displayAwayHint": "所选显示器未连接。在它重新连接之前，游戏会在主屏上打开。",
   "displayTearing": "允许画面撕裂",
   "displayTearingHint": "关闭后，所有帧（包括生成帧）都与显示器同步。开启后允许可变刷新率 (VRR)。",
   "displayDetails": "{0} Hz，缩放 {1}%，{2}",

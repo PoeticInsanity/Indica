@@ -728,6 +728,8 @@
   "updateUntrusted": "A atualização não corresponde à soma de verificação publicada. Nada foi instalado. Verifique de novo mais tarde. Esta versão continua funcionando.",
   "displayMonitor": "Tela",
   "primaryMonitor": "principal",
+  "displayAway": "Não conectada",
+  "displayAwayHint": "A tela escolhida não está conectada. Enquanto isso, o jogo abre na principal.",
   "displayTearing": "Permitir tearing",
   "displayTearingHint": "Desative para sincronizar os quadros com a tela, inclusive os gerados. Ative para permitir a taxa de atualização variável (VRR).",
   "displayDetails": "{0} Hz, escala {1}%, {2}",

@@ -32,7 +32,7 @@ pub fn key(path: &str) -> Key<'_> {
         | "audio.volume" | "audio.mute_unfocused" | "audio.latency" => Key::Live,
         "ray_tracing_mode" | "rt_off_light" => Key::NextStart,
         "console_request" | "dlss_preset" | "vram_limit_mb" | "alias_share" | "mfg_unlocker"
-        | "texture_budget" | "dlss_fg_rtx2030" | "xefg_mfg" | "display.monitor"
+        | "texture_budget" | "dlss_fg_rtx2030" | "xefg_mfg" | "display.monitor" | "display.monitor_id"
         | "display.width" | "display.height" | "display.refresh" | "display.tearing"
         | "display.lines" | "display.wide_ui" => Key::NextStart,
         "vignette" | "depth_of_field" | "heat_haze" | "dark_edges" | "aim_vignette"
