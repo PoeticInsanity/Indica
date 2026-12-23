@@ -55,7 +55,7 @@ fn look(at: u64, layout: u64) -> Seen {
 pub(super) fn one_in_a_few(at: u64, layout: u64) -> Seen {
     let turn = TURN.get();
     TURN.set((turn + 1) % ONE_IN);
-    if turn == 0 { look(at, layout) } else { Seen::default() }
+    if turn == 0 && !crate::tape::replaying() { look(at, layout) } else { Seen::default() }
 }
 
 pub(super) fn keep(looks: &RefCell<Vec<Look>>, at: u64, layout: u64, seen: Seen) {
