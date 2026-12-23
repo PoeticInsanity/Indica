@@ -43,15 +43,23 @@ pub fn pick_from(value: Option<&str>, unasked: u32) -> u32 {
 pub enum Fill {
     Never,
     Always,
-    EveryOther,
+    TwoInFour,
 }
 
 impl Fill {
     pub fn read(value: Option<&str>) -> Self {
         match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
             Some("1" | "on" | "true" | "yes") => Self::Always,
-            Some("2" | "alternate") => Self::EveryOther,
+            Some("2" | "alternate") => Self::TwoInFour,
             _ => Self::Never,
+        }
+    }
+
+    pub fn on(self, frame: u32, turn: impl FnOnce() -> bool) -> bool {
+        match self {
+            Self::Never => false,
+            Self::Always => turn(),
+            Self::TwoInFour => frame & 2 != 0,
         }
     }
 
@@ -61,8 +69,8 @@ impl Fill {
             Self::Always => {
                 "one thread in the title's order, which goes past a phase that still waits (COROQ_PHASE_FILL)"
             }
-            Self::EveryOther => {
-                "in every other frame one thread in the title's order, which goes past a phase that still waits, \
+            Self::TwoInFour => {
+                "in two frames of four one thread in the title's order, which goes past a phase that still waits, \
                  and two in the others (COROQ_PHASE_FILL=alternate)"
             }
         }
@@ -578,8 +586,20 @@ mod tests {
     #[test]
     fn waves_are_filled_only_when_asked() {
         assert_eq!(["1", " On ", "true", "yes"].map(|v| Fill::read(Some(v))), [Fill::Always; 4]);
-        assert_eq!(["2", "Alternate"].map(|v| Fill::read(Some(v))), [Fill::EveryOther; 2]);
+        assert_eq!(["2", "Alternate"].map(|v| Fill::read(Some(v))), [Fill::TwoInFour; 2]);
         assert_eq!([None, Some(""), Some("0"), Some("off"), Some("3")].map(Fill::read), [Fill::Never; 5]);
+        assert_eq!([true, false].map(|turn| Fill::Always.on(2, || turn)), [true, false]);
+        assert!(!Fill::Never.on(2, || true));
+    }
+
+    #[test]
+    fn each_rule_follows_itself_as_often_as_the_other() {
+        let on = |frame: u32| Fill::TwoInFour.on(frame, || panic!("no turn is asked for"));
+        let mut pairs = [[0; 2]; 2];
+        for frame in 0..400 {
+            pairs[usize::from(on(frame))][usize::from(on(frame + 1))] += 1;
+        }
+        assert_eq!(pairs, [[100; 2]; 2]);
     }
 
     #[test]

@@ -128,7 +128,7 @@ static AHEAD: Ahead = Ahead::new();
 const FILL: &str = "COROQ_PHASE_FILL";
 static TURNS: Turns = Turns::of(FILL);
 static FILLS: AtomicBool = AtomicBool::new(false);
-static EVERY_OTHER: AtomicBool = AtomicBool::new(false);
+static FRAME: AtomicU32 = AtomicU32::new(0);
 
 thread_local! {
     static RUNS_AHEAD: Cell<bool> = const { Cell::new(false) };
@@ -277,7 +277,7 @@ pub(super) fn after_phases() {
     set_deferred_wakes();
     set_held_wakes();
     split::after_phases();
-    EVERY_OTHER.fetch_xor(true, Ordering::Relaxed);
+    FRAME.fetch_add(1, Ordering::Relaxed);
     spans::closes();
 }
 
@@ -361,11 +361,7 @@ unsafe fn tell_wave(b: &Bound, fills: bool) {
 }
 
 unsafe fn hand_out(b: &Bound, woken: usize) {
-    let fills = match b.fill {
-        Fill::Never => false,
-        Fill::Always => TURNS.on(),
-        Fill::EveryOther => EVERY_OTHER.load(Ordering::Relaxed),
-    };
+    let fills = b.fill.on(FRAME.load(Ordering::Relaxed), || TURNS.on());
     FILLS.store(fills, Ordering::Relaxed);
     if frame_chain::on() {
         unsafe { tell_wave(b, fills) };
@@ -626,7 +622,7 @@ pub(super) fn install(
     let pick_asked = std::env::var("COROQ_PHASE_PICK_US").ok();
     let [pick_from, fill_from] = [PICK_US, HEAVY_US].map(|unasked| schedule::pick_from(pick_asked.as_deref(), unasked));
     let fill = Fill::read(std::env::var(FILL).ok().as_deref());
-    if fill == Fill::EveryOther || std::env::var_os("COROQ_TURNS").is_some() {
+    if fill == Fill::TwoInFour || std::env::var_os("COROQ_TURNS").is_some() {
         spans::ask();
     }
     let mut processors = None;

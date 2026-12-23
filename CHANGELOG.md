@@ -24,8 +24,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   at work. One of them follows the game's order instead of two, a phase whose objects are still being listed is left for
   the first one that is ready, and a thread back for more takes the heaviest phase from 1.2 ms of work on
   (`COROQ_PHASE_PICK_US` still sets it). It should end the recording 0.5 to 0.9 ms sooner when the lighting is in parts.
-  The card gets the lists in the game's order, as before. `COROQ_PHASE_FILL=alternate` does it in every other frame, and
-  the log then gives both lengths every second.
+  The card gets the lists in the game's order, as before. `COROQ_PHASE_FILL=alternate` does it in two frames out of four,
+  and the log then gives the lengths with and without it every second.
 
 ## [1.4.0] - 2026-12-23
 
