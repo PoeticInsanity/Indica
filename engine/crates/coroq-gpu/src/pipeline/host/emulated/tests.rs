@@ -117,7 +117,8 @@ fn reason(why: Option<Refusal>) -> String {
         Some(Refusal::Translation { stage, hash, form, error }) => {
             format!("{stage} {hash}: no {form}, {}", error.unwrap_or_default())
         }
-        Some(Refusal::NoDevice) | None => "no device".to_owned(),
+        Some(Refusal::NoDevice) => "no device".to_owned(),
+        None => "put off, Windows has too little memory left".to_owned(),
     }
 }
 

@@ -6,7 +6,7 @@ use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
 
 use super::super::canvas_for_test::*;
-use super::super::title_for_test::{in_a_process_of_its_own, is_the_child};
+use super::super::title_for_test::is_the_child;
 use super::*;
 use crate::device::object::This;
 use crate::memory::host_pools::Pool;
@@ -23,7 +23,7 @@ const FEW: Meshes = Meshes { threads: 4, vertices: 4, primitives: 2, ..PLAIN };
 #[test]
 fn a_group_drawn_as_vertices_is_the_group_the_card_draws() {
     if !is_the_child() {
-        return in_a_process_of_its_own(module_path!(), "a_group_drawn_as_vertices_is_the_group_the_card_draws", on_warp());
+        return both_ways_in_a_process(module_path!(), "a_group_drawn_as_vertices_is_the_group_the_card_draws");
     }
     install_the_card();
     for pixel in [Pixels::Bits, Pixels::Blended] {
@@ -49,7 +49,7 @@ fn a_group_drawn_as_vertices_is_the_group_the_card_draws() {
 #[test]
 fn as_many_groups_as_a_draw_can_have_are_the_groups_the_card_draws() {
     if !is_the_child() {
-        return in_a_process_of_its_own(module_path!(), "as_many_groups_as_a_draw_can_have_are_the_groups_the_card_draws", on_warp());
+        return both_ways_in_a_process(module_path!(), "as_many_groups_as_a_draw_can_have_are_the_groups_the_card_draws");
     }
     install_the_card();
     let mut canvas = Canvas::of(Pixels::Bits);
@@ -66,7 +66,7 @@ fn as_many_groups_as_a_draw_can_have_are_the_groups_the_card_draws() {
 #[test]
 fn the_titles_draws_keep_their_topology_between_groups() {
     if !is_the_child() {
-        return in_a_process_of_its_own(module_path!(), "the_titles_draws_keep_their_topology_between_groups", on_warp());
+        return both_ways_in_a_process(module_path!(), "the_titles_draws_keep_their_topology_between_groups");
     }
     install_the_card();
     for pixel in [Pixels::Bits, Pixels::Blended] {
@@ -147,7 +147,7 @@ impl Listed {
 #[test]
 fn indirect_records_draw_the_groups_of_their_first_word() {
     if !is_the_child() {
-        return in_a_process_of_its_own(module_path!(), "indirect_records_draw_the_groups_of_their_first_word", on_warp());
+        return both_ways_in_a_process(module_path!(), "indirect_records_draw_the_groups_of_their_first_word");
     }
     install_the_card();
     for pixel in [Pixels::Bits, Pixels::Blended] {
@@ -207,7 +207,7 @@ fn in_passes<'a>(canvas: &mut Canvas, what: &str, both: [This; 2], draws: impl F
 #[test]
 fn indirect_draws_share_the_passes_that_read_their_records() {
     if !is_the_child() {
-        return in_a_process_of_its_own(module_path!(), "indirect_draws_share_the_passes_that_read_their_records", on_warp());
+        return both_ways_in_a_process(module_path!(), "indirect_draws_share_the_passes_that_read_their_records");
     }
     install_the_card();
     let mut canvas = Canvas::of(Pixels::Bits);
@@ -340,7 +340,7 @@ fn middle(mut times: Vec<f64>) -> f64 {
 #[ignore = "a measure, on the card's own driver"]
 fn what_a_group_costs_each_way() {
     if !is_the_child() {
-        return in_a_process_of_its_own(module_path!(), "what_a_group_costs_each_way", on_warp());
+        return both_ways_in_a_process(module_path!(), "what_a_group_costs_each_way");
     }
     install_the_card();
     for line in this_cards_lines() {
