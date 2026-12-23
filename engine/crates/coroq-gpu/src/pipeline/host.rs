@@ -21,6 +21,7 @@ mod dispatch_plan;
 pub(crate) mod emulated;
 mod fp16_exports;
 mod lean;
+pub(super) mod mesh_fold;
 mod mesh_prune;
 mod mesh_raster;
 mod promoted;
@@ -1074,6 +1075,10 @@ impl HostPipeline {
             let pso = match mesh_pipeline(&host.device, &root, code(0), pixel, g, sample_mask, depth_bounds, &name) {
                 Ok(pso) => pso,
                 Err(e) if super::blobs::passed_over() || super::pressure::put_off(&e) => return None,
+                Err(e) if mesh_fold::unfolds(shaders, &e) => {
+                    host.log_messages();
+                    return mesh_fold::unfolded(shaders, |shaders| Self::build(shaders, Some(g), quad, lean));
+                }
                 Err(e) if again_lean("mesh", &e) => return Self::build(shaders, Some(g), quad, LeanStages::All),
                 Err(e) => {
                     tracing::warn!(error = %e, ?shaders, "host mesh pipeline: refused");

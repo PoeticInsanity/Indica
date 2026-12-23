@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, HashMap};
 use super::super::bitcode::Module;
 use super::super::bitcode::emulated::{LaneRead, Who, code};
 use super::super::bitcode::interp::{self, End, Event, Trace, Val};
-use super::super::{exact_check, translate as native};
+use super::super::{exact_check, mesh_fold};
 use super::samples::{self, Pixels};
 use super::{CORNERS, Form, Groups, WEIGHTS, drawable, groups, translate};
 use crate::dxbc::{Container, FourCC};
@@ -20,6 +20,10 @@ pub struct Compared {
     pub left_out: u32,
     pub alike: u32,
     pub unfinished: u32,
+}
+
+fn native(container: &[u8]) -> Result<super::HostShader, crate::ShaderError> {
+    mesh_fold::without(|| super::super::translate(container))
 }
 
 fn made<E: std::fmt::Display>(

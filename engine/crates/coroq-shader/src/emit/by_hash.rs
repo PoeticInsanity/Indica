@@ -1010,6 +1010,7 @@ pub fn rules_for(container: &[u8]) -> [u8; 32] {
         f.u64(12);
         any = true;
     }
+    any |= super::mesh_fold::feed(decoded.as_ref(), &mut f);
     any |= super::rr_strip::feed(h, &mut f);
     any |= super::sites::feed(h, &mut f);
     if any { *f.0.finalize().as_bytes() } else { NO_RULES }

@@ -5,6 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
+use super::super::host::mesh_fold;
 use super::super::translator::Translator;
 use super::super::{blobs, code_digest, created, sampler_table, shader_cache, shader_replace};
 use crate::host::vendor_profile::Lever;
@@ -62,6 +63,7 @@ fn build() -> Vec<(&'static str, Vec<u8>)> {
         ("pipeline host", code_digest::PIPELINE_HOST.to_vec()),
         ("pipeline host with the AMD roots", AMD_HOST.to_vec()),
         ("pipeline path", code_digest::PIPELINE_PATH.to_vec()),
+        ("folded mesh pipelines", mesh_fold::CODE.to_vec()),
         ("sampler table", sampler_table::version().into()),
         ("sampler table code", code_digest::SAMPLER_TABLE.to_vec()),
         ("sampler order code", code_digest::SAMPLER_ORDER.to_vec()),

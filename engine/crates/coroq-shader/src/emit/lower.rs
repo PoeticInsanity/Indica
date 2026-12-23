@@ -196,6 +196,7 @@ pub(crate) fn lower(parts: &Parts) -> Result<Lowered, ShaderError> {
     let (mut ask, mut together, mut wavewise) = (HashSet::new(), HashSet::new(), HashSet::new());
     let mut early = early_outputs::Fallback::new(parts.native.stage == HwStage::Ms);
     let mut counts = mesh_counts::Fallback::new(parts.native.stage == HwStage::Ms);
+    let folding = super::mesh_fold::Fallback::new();
     struct Budget(u32);
     impl Drop for Budget {
         fn drop(&mut self) {
@@ -212,6 +213,7 @@ pub(crate) fn lower(parts: &Parts) -> Result<Lowered, ShaderError> {
         let attempt = || Lower::new(parts, &bad, &ask, &together, &wavewise).run();
         let result = if shrunk >= 2 { super::with_promotions_off(attempt) } else { attempt() };
         match result {
+            Ok(_) if folding.again() => {}
             Ok(l) if shrunk < 2 && super::root_budget_guard() && root_overshoot(parts.native.stage, &l).is_some() => {
                 let over = root_overshoot(parts.native.stage, &l).unwrap_or(0);
                 if shrunk == 0 {
@@ -9789,6 +9791,14 @@ impl<'a> Lower<'a> {
                 let mode = if self.writes_uavs { 1 | 2 | 8 } else { 1 | 8 };
                 let c = self.cur;
                 self.sync(c, b, mode, false);
+                Ok(())
+            }
+            Fields::Sopp { imm }
+                if name == "s_sendmsg" && imm & 0xF == GS_ALLOC_REQ && super::mesh_fold::wants_request(&self.s) =>
+            {
+                if let Some(Ok(word)) = inst.read(Reg::S(crate::ir::M0)).map(|v| self.i32_of(v)) {
+                    super::mesh_fold::request(&mut self.s, self.cur, word);
+                }
                 Ok(())
             }
             Fields::Sopp { .. } => Ok(()),

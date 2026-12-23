@@ -630,6 +630,7 @@ pub(super) fn context() -> Option<&'static str> {
         super::translator::temporal::feed_context(&mut h);
         super::rr_strip::feed_context(&mut h);
         super::amd::feed_context(&mut h, translator);
+        super::host::mesh_fold::feed_context(&mut h);
         super::translator::shadow_tiles::feed_context(&mut h);
         super::shader_replace::wave64::feed_context(&mut h);
         h.update(&super::code_digest::PIPELINE_HOST);

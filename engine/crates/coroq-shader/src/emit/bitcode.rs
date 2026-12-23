@@ -14,6 +14,7 @@ pub(super) mod amd;
 mod fastfp;
 mod halves;
 mod meetings;
+pub(super) mod mesh_fold;
 pub mod opt;
 pub(super) mod pairs;
 mod pressure;
@@ -139,6 +140,32 @@ pub(crate) mod pred {
     pub const SGE: u8 = 39;
     pub const SLT: u8 = 40;
     pub const SLE: u8 = 41;
+}
+
+pub(crate) mod code {
+    pub const LOAD_INPUT: i64 = 4;
+    pub const STORE_OUTPUT: i64 = 5;
+    pub const MULTIPLY_ADD: i64 = 46;
+    pub const COUNT_BITS: i64 = 31;
+    pub const THREAD_ID: i64 = 93;
+    pub const GROUP_ID: i64 = 94;
+    pub const THREAD_IN_GROUP: i64 = 95;
+    pub const FLAT_THREAD: i64 = 96;
+    pub const BARRIER: i64 = 80;
+    pub const DISCARD: i64 = 82;
+    pub const HALF_TO_FLOAT: i64 = 131;
+    pub const LANE_COUNT: i64 = 112;
+    pub const BALLOT: i64 = 116;
+    pub const READ_LANE_AT: i64 = 117;
+    pub const READ_LANE_FIRST: i64 = 118;
+    pub const READ_QUAD_AT: i64 = 122;
+    pub const VERTEX_VALUE: i64 = 137;
+    pub const MESH_COUNTS: i64 = 168;
+    pub const MESH_INDICES: i64 = 169;
+    pub const MESH_VERTEX: i64 = 171;
+    pub const MESH_PRIMITIVE: i64 = 172;
+    pub const HANDLE_FROM_BINDING: i64 = 217;
+    pub const HANDLE_FROM_HEAP: i64 = 218;
 }
 
 #[derive(Debug, Clone)]
@@ -400,9 +427,51 @@ impl Module {
         })
     }
 
+    pub(crate) fn op_code(&self, i: u32) -> Option<i64> {
+        match &self.insts[i as usize].op {
+            Op::Call(f, args) if self.funcs[*f as usize].name.starts_with("dx.op.") => {
+                args.first().and_then(|&a| self.int_value(a))
+            }
+            _ => None,
+        }
+    }
+
+    pub(crate) fn op_args(&self, i: u32) -> Vec<V> {
+        match &self.insts[i as usize].op {
+            Op::Call(_, args) => args.clone(),
+            _ => Vec::new(),
+        }
+    }
+
     pub fn replace_const(&mut self, old: V, new: V) {
         if let (V::Const(o), V::Const(n)) = (old, new) {
             self.consts[o as usize] = self.consts[n as usize].clone();
+        }
+    }
+
+    pub(crate) fn replace_values(&mut self, with: &HashMap<u32, V>) {
+        if with.is_empty() {
+            return;
+        }
+        let settle = |mut v: V| {
+            for _ in 0..=with.len() {
+                let V::Inst(i) = v else { break };
+                match with.get(&i) {
+                    Some(&w) => v = w,
+                    None => break,
+                }
+            }
+            v
+        };
+        for inst in &mut self.insts {
+            map_operands(&mut inst.op, |v| *v = settle(*v));
+        }
+        for blk in &mut self.blocks {
+            if let Some(Term::CondBr(c, ..)) = &mut blk.term {
+                *c = settle(*c);
+            }
+            blk.phis.retain(|i| !with.contains_key(i));
+            blk.body.retain(|i| !with.contains_key(i));
         }
     }
 

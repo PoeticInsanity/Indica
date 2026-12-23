@@ -29,6 +29,7 @@ pub fn host(root: &Path, path: &Path) -> [u8; 32] {
     println!("cargo:rerun-if-changed={}", roots.display());
     let mut source = without_emulation(&std::fs::read_to_string(path).expect("host pipeline source"));
     let mut full = blake3::Hasher::new();
+    without_mesh_fold(root, &mut source);
     full.update(&super::digest_source(&source));
     full.update(&super::digest(&roots));
     let full = *full.finalize().as_bytes();
@@ -42,4 +43,24 @@ pub fn host(root: &Path, path: &Path) -> [u8; 32] {
         source = source.replacen(hook, ordinary, 1);
     }
     super::digest_source(&source)
+}
+
+const MESH_FOLD_HOOKS: &[&str] = &[
+    "pub(super) mod mesh_fold;",
+    "Err(e) if mesh_fold::unfolds(shaders, &e) => {
+                    host.log_messages();
+                    return mesh_fold::unfolded(shaders, |shaders| Self::build(shaders, Some(g), quad, lean));
+                }",
+];
+
+fn without_mesh_fold(root: &Path, source: &mut String) {
+    let own = root.join("src/pipeline/host/mesh_fold.rs");
+    println!("cargo:rerun-if-changed={}", own.display());
+    let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").expect("build output"));
+    std::fs::write(out.join("mesh_fold_host.rs"), format!("{:?}\n", super::digest(&own)))
+        .expect("folded mesh pipelines identity");
+    for hook in MESH_FOLD_HOOKS {
+        assert_eq!(source.matches(hook).count(), 1, "src/pipeline/host.rs no longer holds {hook:?}");
+        *source = source.replacen(hook, "", 1);
+    }
 }

@@ -175,6 +175,37 @@ const EMULATION_TESTS: [&str; 5] = [
     "emit/bitcode/emulated/bare.rs",
 ];
 
+const MESH_FOLD_HOOKS: &[(&str, &str)] = &[
+    ("emit/mod.rs", "pub mod mesh_fold;"),
+    ("emit/bitcode.rs", "pub(super) mod mesh_fold;"),
+    ("emit/shader.rs", "super::mesh_fold::apply(&mut self, passes);"),
+    ("emit/key.rs", "\"COROQ_MESH_FOLD\","),
+    ("emit/key.rs", "|| super::mesh_fold::held()"),
+    ("emit/by_hash.rs", "any |= super::mesh_fold::feed(decoded.as_ref(), &mut f);"),
+    ("emit/lower.rs", "let folding = super::mesh_fold::Fallback::new();"),
+    ("emit/lower.rs", "Ok(_) if folding.again() => {}"),
+    (
+        "emit/lower.rs",
+        "Fields::Sopp { imm }
+                if name == \"s_sendmsg\" && imm & 0xF == GS_ALLOC_REQ && super::mesh_fold::wants_request(&self.s) =>
+            {
+                if let Some(Ok(word)) = inst.read(Reg::S(crate::ir::M0)).map(|v| self.i32_of(v)) {
+                    super::mesh_fold::request(&mut self.s, self.cur, word);
+                }
+                Ok(())
+            }",
+    ),
+    (
+        "emit/bitcode/interp.rs",
+        "#[cfg(feature = \"test-kernels\")]
+pub(in crate::emit) mod lanes;",
+    ),
+];
+
+const MESH_FOLD: &[&str] = &["emit/mesh_fold.rs", "emit/bitcode/mesh_fold.rs"];
+const MESH_FOLD_PROBES: &[&str] =
+    &["emit/mesh_fold/probe.rs", "emit/bitcode/mesh_fold/probe.rs", "emit/bitcode/interp/lanes.rs"];
+
 fn strip(files: &mut BTreeMap<String, String>, hooks: &[(&str, &str)], modules: &[&str]) -> bool {
     for &(path, hook) in hooks {
         let Some(source) = files.get_mut(path).filter(|source| source.contains(hook)) else {
@@ -205,4 +236,13 @@ pub fn without_emulation(files: &mut BTreeMap<String, String>) -> bool {
 
 pub fn emulation(files: &BTreeMap<String, String>) -> BTreeMap<String, String> {
     files.iter().filter(|(rel, _)| EMULATION.contains(&rel.as_str())).map(|(rel, text)| (rel.clone(), text.clone())).collect()
+}
+
+pub fn without_mesh_fold(files: &mut BTreeMap<String, String>) -> bool {
+    files.retain(|rel, _| !MESH_FOLD_PROBES.contains(&rel.as_str()));
+    strip(files, MESH_FOLD_HOOKS, MESH_FOLD)
+}
+
+pub fn mesh_fold(files: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+    files.iter().filter(|(rel, _)| MESH_FOLD.contains(&rel.as_str())).map(|(rel, text)| (rel.clone(), text.clone())).collect()
 }

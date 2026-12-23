@@ -103,7 +103,8 @@ const PIPELINE_PATH: [&str; 10] = [
     "src/pipeline/shader_replace",
 ];
 
-const DIGESTED_APART: [&str; 2] = ["src/pipeline/host/amd_roots.rs", "src/pipeline/host/emulated"];
+const DIGESTED_APART: [&str; 3] =
+    ["src/pipeline/host/amd_roots.rs", "src/pipeline/host/emulated", "src/pipeline/host/mesh_fold"];
 
 fn sources_of(root: &Path, label: &str, paths: &[&str]) -> [u8; 32] {
     fn walk(path: &Path, files: &mut Vec<PathBuf>) {

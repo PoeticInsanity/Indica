@@ -6,7 +6,7 @@ use std::cell::{Cell, RefCell};
 use super::super::bitcode::emulated::{Plan, code};
 use super::super::bitcode::{Attr, Bin, Cast, V, pred};
 use super::super::shader::{Shader, flags};
-use super::super::{HostShader, translate as native};
+use super::super::{HostShader, mesh_fold, translate as native};
 use super::{Form, corners_gs, elements, samples, translate, wants_corners};
 use crate::HwStage;
 use crate::dxbc::FourCC;
@@ -205,7 +205,7 @@ pub struct Drawable {
 
 pub(super) fn alone(container: &[u8], form: Option<Form>, seed: u32) -> Result<HostShader, String> {
     let _alone = Alone::begun(seed);
-    let made = form.map_or_else(|| native(container), |form| translate(container, form));
+    let made = form.map_or_else(|| mesh_fold::without(|| native(container)), |form| translate(container, form));
     REFUSED.take().map_or_else(|| made.map_err(|e| e.to_string()), Err)
 }
 

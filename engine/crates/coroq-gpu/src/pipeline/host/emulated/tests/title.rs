@@ -296,7 +296,7 @@ fn each_program_of_the_file(look: impl Fn(Check, HwStage, &[u8]) + Sync) {
         loop {
             let Some(container) = programs.lock().expect("the programs").next() else { return };
             let name = crate::pipeline::containers::short_hash(blake3::hash(&container)).to_string();
-            match emit::translate(&container) {
+            match emit::mesh_fold::without(|| emit::translate(&container)) {
                 Err(why) => told.add(format!("not translated: {why}"), &name, 1),
                 Ok(native) => {
                     let (validator, container, dxil) = (&mut validator, &container[..], &native.dxil[..]);

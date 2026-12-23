@@ -255,6 +255,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   (`COROQ_MESH_EMULATION=0`: refused, as before).
 - **Launcher:** On a PC with such a card and an integrated chip that has mesh shaders, the launcher judged the chip while the
   engine took the card. Both now take the card.
+- **Engine and performance:** On a graphics card that works in waves of 32 lanes or fewer, as those of NVIDIA and Intel
+  do, each group of the game's mesh shaders runs in one wave that takes its vertices and triangles 32 at a time, instead
+  of in four waves. What the whole group shares is worked out once instead of four times, and a small group ends sooner.
+  The picture is the same. A card that works in waves of 64 lanes, as those of AMD do, keeps its shaders as they were. If
+  the driver refuses a pipeline made this way, it is made again as before (`COROQ_MESH_FOLD=0`: four waves, as before).
 
 ### Fixed
 

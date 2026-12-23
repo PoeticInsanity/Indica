@@ -55,6 +55,7 @@ mod counted;
 pub mod emulated;
 pub mod exact;
 pub mod exact_check;
+pub mod mesh_fold;
 #[cfg(feature = "test-kernels")]
 pub mod reduction_probe;
 #[cfg(test)]

@@ -7,6 +7,9 @@ use std::fmt;
 use super::opt::{Effect, effect};
 use super::{Attr, Bin, Cast, Const, Md, MdDef, Module, Op, Rmw, Term, Ty, TypeDef, V, pred};
 
+#[cfg(feature = "test-kernels")]
+pub(in crate::emit) mod lanes;
+
 pub(crate) const STEPS: u64 = 1_000_000;
 
 pub(crate) const EVENTS: usize = 1 << 16;

@@ -47,6 +47,7 @@ pub const LATER_SWITCHES: &[&str] = &[
     "COROQ_LIGHT_WORDS_SHARED",
     "COROQ_LOCAL_WAVE_BODY",
     "COROQ_LOOP_LIMIT_NESTS",
+    "COROQ_MESH_FOLD",
     "COROQ_RAY_ID_READS",
     "COROQ_ROAD_RELIEF",
     "COROQ_SHADOW_ATLAS_ORDER",
@@ -211,5 +212,6 @@ pub fn translation_scoped() -> bool {
         || super::LISTS_ONLY.get()
         || super::PROMOTIONS_OFF.get()
         || super::emulated::scoped()
+        || super::mesh_fold::held()
         || super::host_uses_wave32() != (super::lower::host_max_wave() == 32)
 }
