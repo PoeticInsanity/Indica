@@ -22,6 +22,8 @@ macro_rules! promotion_contract {
 pub(super) const PROMOTIONS: &[(&str, [&str; 4])] = &[
     promotion_contract!("2dc364df5d3278b8.compute"),
     promotion_contract!("34fb51b8a0312e82.compute"),
+    promotion_contract!("8bbcbda6008eaa37.compute"),
+    promotion_contract!("915ed81ea580a276.compute"),
     promotion_contract!("940c2635dc1312f4.compute"),
     promotion_contract!("f0c91b4d2578f5bf.compute"),
 ];
@@ -40,6 +42,13 @@ pub(super) fn enabled() -> bool {
         );
         on
     })
+}
+
+pub(super) fn usable(hash: &str) -> bool {
+    if super::FOG_PROGRAMS.contains(&hash) {
+        return coroq_shader::emit::global_promote_bindings_enabled() || std::env::var_os("COROQ_PROMOTE_BINDINGS").is_none();
+    }
+    enabled() && coroq_shader::emit::promote_bindings_enabled()
 }
 
 fn switch_on(value: Option<&str>) -> bool {

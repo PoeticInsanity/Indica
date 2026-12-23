@@ -144,9 +144,7 @@ fn file(hash: &str, stage: &str) -> Option<&'static File> {
     if traces && !crate::pipeline::translator::chosen().host_queries() {
         return None;
     }
-    if file.uses_promoted_bindings()
-        && !(sidecars::enabled() && coroq_shader::emit::promote_bindings_enabled())
-    {
+    if file.uses_promoted_bindings() && !sidecars::usable(hash) {
         return None;
     }
     if crate::submission::draw::keeps_translation(hash) {
@@ -248,6 +246,9 @@ pub(super) fn select_forms_for(
     if !switch_on(value(COMPUTE_SWITCH)) {
         paths.retain(|p| !is_compute_replacement(p));
     }
+    if !switch_on(value(FOG_SWITCH)) {
+        paths.retain(|p| !FOG_PROGRAMS.iter().any(|hash| of_program(p, hash)));
+    }
     let excluded = excluded_on(value(AMD_EXCLUDE_SWITCH), vendor);
     if !excluded.is_empty() {
         paths.retain(|p| !excluded.iter().any(|hash| of_program(p, hash)));
@@ -282,6 +283,10 @@ pub(crate) const COMPUTE_SWITCH: &str = "COROQ_COMPUTE_REPLACEMENTS";
 
 pub(crate) const COMPUTE_PROGRAMS: [&str; 4] =
     ["0908c3a85098c08c", "a25ed0e3d4d521ba", "b1317a69b11072be", "eae3498e6553afa8"];
+
+pub(crate) const FOG_SWITCH: &str = "COROQ_FOG_REPLACEMENTS";
+
+pub(crate) const FOG_PROGRAMS: [&str; 2] = ["8bbcbda6008eaa37", "915ed81ea580a276"];
 
 fn switch_on(value: Option<String>) -> bool {
     value.is_none_or(|v| v.trim() != "0")
@@ -345,6 +350,14 @@ fn read(dir: &Path) -> Result<HashMap<(String, &'static str), File>, String> {
         withdrawn,
         "shader replacements: compute replacements {}",
         if compute_on { "in use" } else { "withdrawn, their translations run" }
+    );
+    let fog_on = switch_on(std::env::var(FOG_SWITCH).ok());
+    tracing::info!(
+        variable = FOG_SWITCH,
+        enabled = fog_on,
+        programs = FOG_PROGRAMS.len(),
+        "shader replacements: fog and cloud programs {}",
+        if fog_on { "in use" } else { "withdrawn, their translations run" }
     );
     wave16::announce(dir, &paths);
     let (declarations, paths): (Vec<PathBuf>, Vec<PathBuf>) =
@@ -1363,5 +1376,25 @@ fn retired_replacements_are_passed_over_by_name() {
             let name = entry.unwrap().file_name().to_string_lossy().into_owned();
             assert!(!retired(&name), "{folder}/{name} is retired and no longer shipped");
         }
+    }
+}
+
+#[test]
+fn the_fog_switch_withdraws_both_programs_and_their_lists() {
+    let dir = Path::new("no-such-folder");
+    let all: Vec<PathBuf> = FOG_PROGRAMS
+        .iter()
+        .flat_map(|hash| ["dxil", "cbvs", "srvs", "tsrvs", "tuavs"].map(|kind| dir.join(format!("{hash}.compute.{kind}"))))
+        .chain([dir.join("2dc364df5d3278b8.compute.dxil")])
+        .collect();
+    for (value, kept) in [(None, all.len()), (Some("1"), all.len()), (Some(" 0 "), 1)] {
+        let mut paths = all.clone();
+        let withdrawn = select_forms_for(
+            dir,
+            &mut paths,
+            |name| (name == FOG_SWITCH).then_some(value).flatten().map(str::to_owned),
+            crate::host::vendor_profile::NVIDIA,
+        );
+        assert_eq!((paths.len(), withdrawn), (kept, all.len() - kept), "{value:?}");
     }
 }
