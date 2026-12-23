@@ -33,6 +33,7 @@ const USE_COLOR_FIREFLY: u32 = 1 << 4;
 const WRITE_MASK: u32 = 1 << 5;
 const WRITE_COLOR: u32 = 1 << 6;
 const RESPONSIVITY_MODE: u32 = 1 << 7;
+const COLOR_AS_GIVEN: u32 = 1 << 8;
 
 const SOURCE: &str = r#"
 cbuffer Constants : register(b0)
@@ -55,6 +56,7 @@ static const uint USE_COLOR_FIREFLY  = 1u << 4;
 static const uint WRITE_MASK         = 1u << 5;
 static const uint WRITE_COLOR        = 1u << 6;
 static const uint RESPONSIVITY_MODE  = 1u << 7;
+static const uint COLOR_AS_GIVEN     = 1u << 8;
 
 Texture2D<float4> reactive_in : register(t0);
 Texture2D<float4> transparency_in : register(t1);
@@ -92,7 +94,8 @@ void main(uint3 id : SV_DispatchThreadID)
         float3 rgb = float3(clean_hdr(c.x), clean_hdr(c.y), clean_hdr(c.z));
         if ((flags & WRITE_COLOR) != 0u)
         {
-            float alpha = isfinite(c.w) ? saturate(c.w) : 1.0;
+            float otherwise = (flags & COLOR_AS_GIVEN) != 0u ? 0.0 : 1.0;
+            float alpha = isfinite(c.w) ? saturate(c.w) : otherwise;
             color_out[id.xy] = float4(rgb, alpha);
         }
         if ((flags & USE_COLOR_FIREFLY) != 0u)
@@ -517,6 +520,7 @@ struct Args<'a> {
     continuous_rr: bool,
     responsivity: bool,
     firefly: bool,
+    as_given: bool,
     render: [u32; 2],
 }
 
@@ -530,23 +534,25 @@ fn flags_of(args: &Args<'_>, transparency_alpha: bool) -> u32 {
         | bit(args.mask_out.is_some(), WRITE_MASK)
         | bit(args.color_out.is_some() && args.color.is_some(), WRITE_COLOR)
         | bit(args.responsivity, RESPONSIVITY_MODE)
+        | bit(args.as_given, COLOR_AS_GIVEN)
 }
 
-fn dispatch(list: &HostList, device: &ID3D12Device, pass: &Pass, args: &Args<'_>) -> bool {
+struct Inputs<'a> {
+    views: [(&'a ID3D12Resource, DXGI_FORMAT); 3],
+    words: [u32; CONSTANT_WORDS as usize],
+}
+
+fn inputs_of<'a>(args: &Args<'a>) -> Option<Inputs<'a>> {
     if args.render.contains(&0) || (args.mask_out.is_none() && args.color_out.is_none()) {
-        return false;
+        return None;
     }
-    let Some(present) = args.reactive.or(args.transparency).or(args.color) else {
-        return false;
-    };
-    let reactive_in = args.reactive.unwrap_or(present);
-    let transparency_in = args.transparency.unwrap_or(present);
-    let color_in = args.color.unwrap_or(present);
-    let (r_desc, t_desc, c_desc) = unsafe { (reactive_in.GetDesc(), transparency_in.GetDesc(), color_in.GetDesc()) };
-    let Some((r_format, _, r_size)) = readable(&r_desc) else { return false };
-    let Some((t_format, t_alpha, t_size)) = readable(&t_desc) else { return false };
-    let Some((c_format, _, c_size)) = readable(&c_desc) else { return false };
-    let words: [u32; CONSTANT_WORDS as usize] = [
+    let present = args.reactive.or(args.transparency).or(args.color)?;
+    let [reactive, transparency, color] = [args.reactive, args.transparency, args.color].map(|input| input.unwrap_or(present));
+    let (r_desc, t_desc, c_desc) = unsafe { (reactive.GetDesc(), transparency.GetDesc(), color.GetDesc()) };
+    let (r_format, _, r_size) = readable(&r_desc)?;
+    let (t_format, t_alpha, t_size) = readable(&t_desc)?;
+    let (c_format, _, c_size) = readable(&c_desc)?;
+    let words = [
         args.render[0],
         args.render[1],
         r_size[0] - 1,
@@ -557,7 +563,18 @@ fn dispatch(list: &HostList, device: &ID3D12Device, pass: &Pass, args: &Args<'_>
         c_size[1] - 1,
         flags_of(args, t_alpha),
     ];
+    Some(Inputs { views: [(reactive, r_format), (transparency, t_format), (color, c_format)], words })
+}
+
+fn dispatch(list: &HostList, device: &ID3D12Device, pass: &Pass, args: &Args<'_>) -> bool {
+    let Some(inputs) = inputs_of(args) else { return false };
     crate::diag::card_time::own(list, "layer: DLSS mask combine");
+    let _native = list.list.native_section();
+    dispatch_on(&list.list, device, pass, args, &inputs);
+    true
+}
+
+fn dispatch_on(l: &ID3D12GraphicsCommandList, device: &ID3D12Device, pass: &Pass, args: &Args<'_>, inputs: &Inputs<'_>) {
     let slot = pass.next.fetch_add(1, Relaxed) % SETS * VIEWS;
     let cpu = |at: u32| D3D12_CPU_DESCRIPTOR_HANDLE { ptr: pass.cpu + ((slot + at) * pass.step) as usize };
     let srv = |format: DXGI_FORMAT| D3D12_SHADER_RESOURCE_VIEW_DESC {
@@ -579,26 +596,21 @@ fn dispatch(list: &HostList, device: &ID3D12Device, pass: &Pass, args: &Args<'_>
     let outs = [mask_res, color_res];
     let to_write: Vec<TextureBarrier> = outs.iter().flatten().map(|t| written(t, true)).collect();
     let to_rest: Vec<TextureBarrier> = outs.iter().flatten().map(|t| written(t, false)).collect();
-    {
-        let _native = list.list.native_section();
-        let l: &ID3D12GraphicsCommandList = &list.list;
-        unsafe {
-            device.CreateShaderResourceView(reactive_in, Some(&srv(r_format)), cpu(0));
-            device.CreateShaderResourceView(transparency_in, Some(&srv(t_format)), cpu(1));
-            device.CreateShaderResourceView(color_in, Some(&srv(c_format)), cpu(2));
-            device.CreateUnorderedAccessView(mask_res, None::<&ID3D12Resource>, Some(&uav(mask_format)), cpu(3));
-            device.CreateUnorderedAccessView(color_res, None::<&ID3D12Resource>, Some(&uav(color_out_format)), cpu(4));
-            crate::submission::barriers::record_textures(l, &to_write);
-            l.SetDescriptorHeaps(&[Some(pass.views.clone())]);
-            l.SetComputeRootSignature(&pass.root);
-            l.SetPipelineState(&pass.pso);
-            l.SetComputeRoot32BitConstants(0, CONSTANT_WORDS, words.as_ptr().cast(), 0);
-            l.SetComputeRootDescriptorTable(1, D3D12_GPU_DESCRIPTOR_HANDLE { ptr: pass.gpu + u64::from(slot * pass.step) });
-            l.Dispatch(args.render[0].div_ceil(GROUP), args.render[1].div_ceil(GROUP), 1);
-            crate::submission::barriers::record_textures(l, &to_rest);
+    unsafe {
+        for (at, (input, format)) in inputs.views.iter().enumerate() {
+            device.CreateShaderResourceView(*input, Some(&srv(*format)), cpu(at as u32));
         }
+        device.CreateUnorderedAccessView(mask_res, None::<&ID3D12Resource>, Some(&uav(mask_format)), cpu(3));
+        device.CreateUnorderedAccessView(color_res, None::<&ID3D12Resource>, Some(&uav(color_out_format)), cpu(4));
+        crate::submission::barriers::record_textures(l, &to_write);
+        l.SetDescriptorHeaps(&[Some(pass.views.clone())]);
+        l.SetComputeRootSignature(&pass.root);
+        l.SetPipelineState(&pass.pso);
+        l.SetComputeRoot32BitConstants(0, CONSTANT_WORDS, inputs.words.as_ptr().cast(), 0);
+        l.SetComputeRootDescriptorTable(1, D3D12_GPU_DESCRIPTOR_HANDLE { ptr: pass.gpu + u64::from(slot * pass.step) });
+        l.Dispatch(args.render[0].div_ceil(GROUP), args.render[1].div_ceil(GROUP), 1);
+        crate::submission::barriers::record_textures(l, &to_rest);
     }
-    true
 }
 
 fn sized(render: [u32; 2], alloc: [u32; 2]) -> [u32; 2] {
@@ -629,6 +641,7 @@ pub(in crate::presentation::upscale::dlss) fn record(
         continuous_rr: false,
         responsivity: false,
         firefly: false,
+        as_given: false,
         render,
     };
     let ok = dispatch(list, device, pass, &args);
@@ -650,6 +663,7 @@ pub(in crate::presentation::upscale::dlss) fn record_rr(
     reactive: Option<&ID3D12Resource>,
     transparency: Option<&ID3D12Resource>,
     color: &ID3D12Resource,
+    as_given: bool,
     mask_format: Option<RrFormat>,
     clamp_color: bool,
     render: [u32; 2],
@@ -684,6 +698,7 @@ pub(in crate::presentation::upscale::dlss) fn record_rr(
         continuous_rr: true,
         responsivity: mask_target.as_ref().is_some_and(|(_, _, responsivity)| *responsivity),
         firefly: mask_target.is_some(),
+        as_given,
         render,
     };
     let ok = dispatch(list, device, pass, &args);
@@ -780,8 +795,77 @@ mod tests {
             continuous_rr: true,
             responsivity: false,
             firefly: true,
+            as_given: false,
             render: [1, 1],
         };
         assert_eq!(flags_of(&args, true), TRANSPARENCY_ALPHA | NO_REACTIVE | NO_TRANSPARENCY | CONTINUOUS_RR);
+        let raw = Args { as_given: true, ..args };
+        assert_eq!(flags_of(&raw, false), NO_REACTIVE | NO_TRANSPARENCY | CONTINUOUS_RR | COLOR_AS_GIVEN);
+    }
+
+    fn cleaned_twice_or_once<T: Copy + Default, R: Copy>(
+        [format, read]: [DXGI_FORMAT; 2],
+        render: [u32; 2],
+        as_given: bool,
+        texel: impl Fn(u32) -> T,
+    ) -> [Vec<R>; 2] {
+        use crate::presentation::upscale::dlss::sanitize::clean_color_on;
+        const SIDE: u32 = 256;
+        let mut b = crate::presentation::upscale::rr::bench::Bench::new();
+        let size = [SIDE; 2];
+        let given = b.picture(format, size, |x, y| texel(y * SIDE + x));
+        let mut empty = || b.picture(format, size, |_, _| T::default());
+        let [cleaned, twice, once] = [empty(), empty(), empty()];
+        let masks = [0; 2].map(|_| b.picture(DXGI_FORMAT_R8_UNORM, size, |_, _| 0u8));
+        let _cleaning = clean_color_on(&b.list, &b.device, &given, &cleaned, render);
+        let pass = make(&b.device).expect("the combiner");
+        let ways = [(&cleaned, &twice, &masks[0], false), (&given, &once, &masks[1], as_given)];
+        for (color, color_out, mask_out, as_given) in ways {
+            let args = Args {
+                reactive: None,
+                transparency: None,
+                color: Some(color),
+                mask_out: Some((mask_out, DXGI_FORMAT_R8_UNORM)),
+                color_out: Some((color_out, format)),
+                continuous_rr: true,
+                responsivity: false,
+                firefly: true,
+                as_given,
+                render,
+            };
+            let inputs = inputs_of(&args).expect("inputs it reads");
+            dispatch_on(&b.list, &b.device, &pass, &args, &inputs);
+        }
+        let read = if read == format { [&twice, &once] } else { [&masks[0], &masks[1]] };
+        b.read::<R>(&read).try_into().ok().expect("two pictures")
+    }
+
+    fn same_cleaned_once<T>(format: DXGI_FORMAT, render: [u32; 2], texel: impl Fn(u32) -> T)
+    where
+        T: Copy + Default + PartialEq + std::fmt::Debug,
+    {
+        let [twice, once] = cleaned_twice_or_once::<T, T>([format; 2], render, true, &texel);
+        let apart = twice.iter().zip(&once).enumerate().find(|(_, (twice, once))| twice != once);
+        assert_eq!(apart, None, "format {}: the colour", format.0);
+        assert!(twice.iter().filter(|&&texel| texel != T::default()).count() > twice.len() / 4);
+        let [twice, once] = cleaned_twice_or_once::<T, u8>([format, DXGI_FORMAT_R8_UNORM], render, true, &texel);
+        assert_eq!(twice, once, "format {}: the mask", format.0);
+        let lit = twice.iter().filter(|&&mask| mask > 0).count();
+        assert!((100..twice.len() - 100).contains(&lit), "{lit} fireflies");
+    }
+
+    #[test]
+    fn ray_reconstruction_reads_the_same_colour_and_mask_cleaned_once_or_twice() {
+        let halves = |i: u32| [i as u16, (i * 0x9E37) as u16, (i * 0x6D2B) as u16, (i * 0x5BD1 + 0x7C00) as u16];
+        let mixed = |i: u32| (i + 1).wrapping_mul(0x9E37_79B1).rotate_left(i % 32);
+        same_cleaned_once(DXGI_FORMAT_R16G16B16A16_FLOAT, [256, 256], halves);
+        same_cleaned_once(DXGI_FORMAT_R16G16B16A16_FLOAT, [250, 243], halves);
+        same_cleaned_once(DXGI_FORMAT_R11G11B10_FLOAT, [256, 256], mixed);
+        same_cleaned_once(DXGI_FORMAT_R32G32B32A32_FLOAT, [256, 256], |i| [0, 1, 2, 3].map(|n| mixed(4 * i + n)));
+        let format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+        let [twice, untold] = cleaned_twice_or_once::<[u16; 4], [u16; 4]>([format; 2], [256, 256], false, halves);
+        let apart: Vec<_> = twice.iter().zip(&untold).filter(|(twice, untold)| twice != untold).collect();
+        assert_eq!(apart.len(), 2048, "a colour whose alpha is not a number");
+        assert!(apart.iter().all(|(twice, untold)| twice[..3] == untold[..3] && [twice[3], untold[3]] == [0, 0x3C00]));
     }
 }

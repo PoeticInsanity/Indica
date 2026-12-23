@@ -112,6 +112,19 @@ pub(super) fn rr_clamp_color() -> bool {
     })
 }
 
+pub(super) fn rr_cleans_color() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = rr_clamp_color() && on_unless_off(std::env::var("COROQ_RR_CLEAN_ONCE").ok().as_deref());
+        tracing::info!(
+            on,
+            "DLSS Ray Reconstruction: its colour cleaned once, by the pass that limits it, not by a pass of its own \
+             first (COROQ_RR_CLEAN_ONCE: on unless 0)"
+        );
+        on
+    })
+}
+
 fn on_unless_off(value: Option<&str>) -> bool {
     !matches!(value.map(|v| v.trim().to_ascii_lowercase()).as_deref(), Some("0" | "off" | "false" | "no"))
 }
@@ -225,6 +238,7 @@ pub(super) struct Asked<'a> {
     pub(super) reactive: This,
     pub(super) transparency: This,
     pub(super) color: &'a ID3D12Resource,
+    pub(super) as_given: bool,
     pub(super) render: [u32; 2],
     pub(super) alloc: [u32; 2],
     pub(super) sr: bool,
@@ -294,7 +308,9 @@ pub(super) fn prepare<'a>(list: &'a HostList, state: &mut crate::submission::dra
     };
     if format.is_some() || clamp {
         let [reactive, transparency] = [reactive, transparency].map(|m| m.filter(|_| rr_mode.reads_the_title_s()));
-        let prep = combine::record_rr(list, state, reactive, transparency, asked.color, format, clamp, asked.render, asked.alloc);
+        let (color, as_given) = (asked.color, asked.as_given);
+        let prep =
+            combine::record_rr(list, state, reactive, transparency, color, as_given, format, clamp, asked.render, asked.alloc);
         masks.rr = masks.rr.or(prep.mask);
         masks.rr_color = prep.color;
     }

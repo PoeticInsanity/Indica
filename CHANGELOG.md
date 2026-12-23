@@ -63,6 +63,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Memory and streaming:** Once Windows has made the page file larger, memory the game gives back is held for it, so
   that Windows keeps the file as it is. It used to make it small again, and had to be asked once more at the next rise
   (`COROQ_PAGE_FILE_KEEP=0`: as before).
+- **Upscaling and frame generation:** With DLSS Ray Reconstruction, the picture's colour is cleaned of what is not a
+  number once, by the pass that also limits it, instead of by two passes one after the other. What Ray Reconstruction
+  reads is the same to the bit (`COROQ_RR_CLEAN_ONCE=0`: as before).
 
 ### Fixed
 

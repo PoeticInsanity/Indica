@@ -10,7 +10,7 @@ use windows::core::Interface;
 const SHADER_RESOURCE: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATES(0x40);
 
 pub(crate) struct Bench {
-    pub(super) device: ID3D12Device,
+    pub(in crate::presentation::upscale) device: ID3D12Device,
     pub(crate) list: ID3D12GraphicsCommandList,
     _allocator: ID3D12CommandAllocator,
     held: Vec<ID3D12Resource>,
@@ -18,7 +18,7 @@ pub(crate) struct Bench {
 }
 
 impl Bench {
-    pub(super) fn new() -> Bench {
+    pub(in crate::presentation::upscale) fn new() -> Bench {
         let alone = crate::host::software_device_alone();
         let device = unsafe {
             let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("factory");

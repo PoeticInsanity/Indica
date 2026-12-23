@@ -3116,10 +3116,6 @@ fn dispatch_upscale(ctx: &Context, desc: *const u8, restart: bool) -> u32 {
             return;
         };
         let title = [color, depth, vectors].map(ID3D12Resource::as_raw);
-        let vector_area = if ctx.flags & FFX_DISPLAY_RESOLUTION_MV != 0 { upscale } else { render };
-        let (clean_color, clean_vectors) = sanitize::record_pair(list, state, color, render, vectors, vector_area);
-        let textures = [clean_color.as_ref().unwrap_or(color), depth, clean_vectors.as_ref().unwrap_or(vectors)];
-        let [_, depth, vectors] = textures.map(ID3D12Resource::as_raw);
         let exposure_given = !exposure.is_null();
         let exposure = input(list, exposure);
         if exposure.is_none() {
@@ -3144,10 +3140,19 @@ fn dispatch_upscale(ctx: &Context, desc: *const u8, restart: bool) -> u32 {
                 running,
             },
         );
+        let vector_area = if ctx.flags & FFX_DISPLAY_RESOLUTION_MV != 0 { upscale } else { render };
+        let cleaned_once = guides.is_ok() && mask::rr_cleans_color() && sanitize::takes(color, render);
+        let (clean, clean_vectors) = if cleaned_once {
+            (sanitize::Color::as_given(color, render), sanitize::record_vectors(list, state, vectors, vector_area))
+        } else {
+            let (clean, vectors) = sanitize::record_pair(list, state, color, render, vectors, vector_area);
+            (sanitize::Color::cleaned(color, render, clean), vectors)
+        };
+        let vectors = clean_vectors.as_ref().unwrap_or(vectors);
         let rr_wanted = crate::presentation::upscale::rr::denoise::wanted(&guides);
         let hit = guides.as_ref().ok().and_then(|g| {
             use crate::presentation::upscale::rr::{hit, water};
-            let f = hit::Frame { render, depth: textures[1], planes: frame.planes, depth_inverted: frame.depth_inverted };
+            let f = hit::Frame { render, depth, planes: frame.planes, depth_inverted: frame.depth_inverted };
             let water = water::give(list, state, g, &f);
             let made = hit::decode(list, g.normals, &f, water.as_ref());
             if made.is_some() {
@@ -3158,13 +3163,15 @@ fn dispatch_upscale(ctx: &Context, desc: *const u8, restart: bool) -> u32 {
         let wanted_render = [ctx.max_render[0].max(render[0]), ctx.max_render[1].max(render[1])];
         let bias = mask::super_mask().binds(|| chosen().0 == PRESET_F);
         read_masks(ctx, mask::reads_the_title_s(bias, crate::presentation::upscale::rr::asked()));
+        let color = if cleaned_once { color } else { clean.clean(list, state) };
         let mask = mask::prepare(
             list,
             state,
             &mask::Asked {
                 reactive: given,
                 transparency: transparency_given,
-                color: textures[0],
+                color,
+                as_given: cleaned_once,
                 render,
                 alloc: wanted_render,
                 sr: bias,
@@ -3175,16 +3182,22 @@ fn dispatch_upscale(ctx: &Context, desc: *const u8, restart: bool) -> u32 {
             REACTIVE_GIVEN.fetch_add(1, Relaxed);
         }
         masks_line(given, mask.bound(), transparency, dispatch_flags);
-        let rr_textures = mask.rr_color.as_ref().map(|c| [c, textures[1], textures[2]]);
+        let read_by = |kind: Kind, state: &mut crate::submission::draw::State| {
+            let limited = mask.rr_color.as_ref().filter(|_| kind == Kind::Reconstruction);
+            [limited.unwrap_or_else(|| clean.clean(list, state)), depth, vectors]
+        };
+        let mut kind = if guides.is_ok() { Kind::Reconstruction } else { Kind::Super };
+        let mut textures = read_by(kind, state);
         crate::diag::card_time::own(list, "layer: DLSS upscaling");
         let marker = crate::diag::gpu_markers::enter_in(list, "DLSS upscaling");
         let raw = list.list.as_raw();
         let auto_exposure = ctx.flags & FFX_AUTO_EXPOSURE != 0 || exposure.is_none();
         let availability = guides.as_ref().map(|g| g.step).map_err(|&reason| reason);
-        let mut kind = if guides.is_ok() { Kind::Reconstruction } else { Kind::Super };
         let mut taken = take_feature(ngx, ctx, raw, kind, render, wanted_render, upscale, auto_exposure);
         if taken.feature.is_none() && kind == Kind::Reconstruction {
             kind = Kind::Super;
+            textures = read_by(kind, state);
+            crate::diag::card_time::own(list, "layer: DLSS upscaling");
             let again = take_feature(ngx, ctx, raw, kind, render, wanted_render, upscale, auto_exposure);
             taken = Taken { made_here: taken.made_here || again.made_here, gone: [taken.gone, again.gone].concat(), ..again };
         }
@@ -3198,13 +3211,13 @@ fn dispatch_upscale(ctx: &Context, desc: *const u8, restart: bool) -> u32 {
             return;
         };
         let motion_scale = inputs::motion_scale(scale);
-        let run = |feature: &Feature, forced: bool| -> (u32, bool) {
+        let run = |feature: &Feature, forced: bool, textures: [&ID3D12Resource; 3]| -> (u32, bool) {
             let map = Map { params: feature.params as *mut Params, layout: ngx.layout };
             let mut reset_history = false;
             let _held = lock();
             map.set_resource(c"Output", out);
-            map.set_resource(c"Depth", depth);
-            map.set_resource(c"MotionVectors", vectors);
+            map.set_resource(c"Depth", depth.as_raw());
+            map.set_resource(c"MotionVectors", vectors.as_raw());
             map.set_resource(c"ExposureTexture", exposure.unwrap_or(std::ptr::null_mut()));
             match feature.kind {
                 Kind::Super => map.set_resource(c"DLSS.Input.Bias.Current.Color.Mask", mask.super_bias()),
@@ -3252,7 +3265,7 @@ fn dispatch_upscale(ctx: &Context, desc: *const u8, restart: bool) -> u32 {
                 .clone()
             };
             let inputs = lighting::Inputs {
-                textures: rr_textures.filter(|_| feature.kind == Kind::Reconstruction).unwrap_or(textures),
+                textures,
                 dispatch: &frame,
                 flags: dispatch_flags,
                 reset: reset_value,
@@ -3309,7 +3322,7 @@ fn dispatch_upscale(ctx: &Context, desc: *const u8, restart: bool) -> u32 {
         };
         let now = super::continuity::now_us();
         let lost = feature.continuity.lost(dispatch, now);
-        let (mut result, mut reset_history) = run(&*feature, restart || lost);
+        let (mut result, mut reset_history) = run(&*feature, restart || lost, textures);
         feature.continuity.evaluated(dispatch, now, succeeded(result));
         let mut feature = feature;
         if feature.kind == Kind::Reconstruction {
@@ -3322,8 +3335,10 @@ fn dispatch_upscale(ctx: &Context, desc: *const u8, restart: bool) -> u32 {
                 }
                 drop(std::mem::take(&mut again.gone));
                 if let Some(answer) = again.feature {
+                    let textures = read_by(Kind::Super, state);
+                    crate::diag::card_time::own(list, "layer: DLSS upscaling");
                     let lost = answer.continuity.lost(dispatch, now);
-                    let (answered, reset) = run(&*answer, restart || lost);
+                    let (answered, reset) = run(&*answer, restart || lost, textures);
                     answer.continuity.evaluated(dispatch, now, succeeded(answered));
                     crate::presentation::upscale::rr::answered_by_super(succeeded(answered));
                     list.hold(Box::new(std::mem::replace(&mut feature, answer)));
