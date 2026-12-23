@@ -504,6 +504,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **In-game menu:** Before a first game with frame generation, F10 said that DLSS stops at ×4 on RTX 50 cards, and at ×2 on
   RTX 40 cards even with MFG Unlocker on, which is the default. It now says that ×5 and above are checked at the next game
   on an RTX 50, and offers up to ×6 on such an RTX 40, as the launcher does.
+- **Launcher:** On an RTX 40 with MFG Unlocker on, ×5 can be chosen too. The list went from ×4 to ×6.
 - **In-game menu and launcher:** On an AMD or Intel card, the Balanced preset named Anti-Lag 2 or XeLL although the low
   latency of these cards stays off until the player turns it on. It now names it only when it is on.
 - **In-game menu and launcher:** The last line of the F9 panel named Reflex even while it paused so as not to cost frames.

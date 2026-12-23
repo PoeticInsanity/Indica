@@ -3552,7 +3552,7 @@ internal static class Checks {
             intel = card("Intel Arc A770",0x8086,16), gtx = card("NVIDIA GeForce GTX 1660",0x10de,6);
         Func<Gpu,bool,bool,FrameGen> before = (gpu,option,packaged) => { var x = FrameGen.For(gpu,true,null); x.MfgNext(option,packaged); return x; };
         var f = before(rtx40,true,true);
-        Check(f.Mfg == "on" && new[]{"2x","3x","4x","6x"}.All(c => f.Accepts["dlss"].Contains(c)) && !f.Accepts["dlss"].Contains("8x") && !f.Accepts["dlss"].Contains("dynamic"));
+        Check(f.Mfg == "on" && new[]{"2x","3x","4x","5x","6x"}.All(c => f.Accepts["dlss"].Contains(c)) && !f.Accepts["dlss"].Contains("8x") && !f.Accepts["dlss"].Contains("dynamic"));
         Check(f.Locked("3x",null) == null && f.Locked("6x","dlss") == null && f.Generator("4x",null) == "dlss");
         Check(f.Locked("8x","dlss") == "fgBeyondMfg" && f.Locked("dynamic","dlss") == "fgBeyondMfg" && f.Locked("8x",null) == "fgBeyondMfg");
         Check(f.Warnings("6x",null).Any(w => w[0] == "fgWarnCard" && w[2] == "40") && !f.Warnings("6x",null).Any(w => w[0] == "fgWarnMemory"));
@@ -3583,7 +3583,7 @@ internal static class Checks {
             "\"fsr\":{\"available\":true,\"multipliers\":{\"2x\":{\"accepted\":true}}}}}" + (block == null ? "" : ",\"mfg_unlocker\":" + block) + "}");
         Func<string,string,string,string> mfgBlock = (id,loaded,most) => "{\"setting\":" + (id == "off_by_player" ? "false" : "true") + ",\"loaded\":" + loaded + ",\"version\":" + (loaded == "true" ? "\"1.7.3\"" : "null") +
             ",\"reason_id\":\"" + id + "\",\"reason\":\"the engine's words for " + id + ".\",\"most\":" + (most == null ? "null" : "\"" + most + "\"") + "}";
-        var six = new[]{"2x","3x","4x","6x"};
+        var six = new[]{"2x","3x","4x","5x","6x"};
         write("rtx40",mfgBlock("loaded","true","6x"),six);
         f = FrameGen.FromFile(caps); f.MfgNext(true,true);
         Check(f.MfgReport.Loaded && f.MfgReport.Version == "1.7.3" && f.MfgReport.ReasonId == "loaded" && f.MfgReport.Setting == true && f.MfgReport.Most == "6x");
