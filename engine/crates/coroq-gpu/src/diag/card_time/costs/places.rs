@@ -3,6 +3,8 @@
 
 use std::cell::Cell;
 
+use windows::core::PCSTR;
+
 use super::*;
 
 pub(super) const TILE: u64 = D3D12_TILED_RESOURCE_TILE_SIZE_IN_BYTES as u64;
@@ -38,7 +40,7 @@ fn said(bytes: u64) -> String {
     if bytes < 1 << 20 { format!("{} KB", bytes >> 10) } else { format!("{} MB", bytes >> 20) }
 }
 
-fn filled(place: &ID3D12Resource, bytes: u64) {
+pub(super) fn filled(place: &ID3D12Resource, bytes: u64) {
     let mut seed = 0x2545_f491_4f6c_dd1d_u64;
     unsafe {
         let mut mapped = std::ptr::null_mut();
@@ -116,20 +118,30 @@ impl Bench {
         (made, heaps)
     }
 
-    fn reads(
+    pub(super) fn made_of(&self, source: &str, entry: PCSTR) -> ID3D12PipelineState {
+        let code = compile(source, entry, s!("cs_5_1")).expect("a shader");
+        let desc = D3D12_COMPUTE_PIPELINE_STATE_DESC {
+            pRootSignature: unsafe { std::mem::transmute_copy(&self.root) },
+            CS: D3D12_SHADER_BYTECODE { pShaderBytecode: code.as_ptr().cast(), BytecodeLength: code.len() },
+            ..Default::default()
+        };
+        unsafe { self.device.CreateComputePipelineState::<ID3D12PipelineState>(&desc) }.expect("a pipeline")
+    }
+
+    pub(super) fn reads(
         &self,
         program: &ID3D12PipelineState,
         place: &ID3D12Resource,
-        [words, groups, steps]: [u64; 3],
+        [words, groups, steps, each]: [u64; 4],
         seed: &Cell<u32>,
     ) -> f64 {
         self.median(|| {
             seed.set(seed.get().wrapping_add(0x9e37_79b9));
-            let given = [32 - words.trailing_zeros(), steps as u32, seed.get()];
+            let given = [32 - words.trailing_zeros(), steps as u32, seed.get(), each as u32];
             self.run(|l| {
                 self.ready(l, true);
                 unsafe {
-                    l.SetComputeRoot32BitConstants(0, 3, given.as_ptr().cast(), 0);
+                    l.SetComputeRoot32BitConstants(0, 4, given.as_ptr().cast(), 0);
                     l.SetComputeRootShaderResourceView(2, place.GetGPUVirtualAddress());
                     l.SetPipelineState(program);
                 }
@@ -143,15 +155,7 @@ impl Bench {
 
     fn places(&self) -> Vec<(String, f64)> {
         let bytes = u64::from(self.size.items) * TILE;
-        let program = |entry| {
-            let code = compile(SOURCE, entry, s!("cs_5_1")).expect("a shader");
-            let desc = D3D12_COMPUTE_PIPELINE_STATE_DESC {
-                pRootSignature: unsafe { std::mem::transmute_copy(&self.root) },
-                CS: D3D12_SHADER_BYTECODE { pShaderBytecode: code.as_ptr().cast(), BytecodeLength: code.len() },
-                ..Default::default()
-            };
-            unsafe { self.device.CreateComputePipelineState::<ID3D12PipelineState>(&desc) }.expect("a pipeline")
-        };
+        let program = |entry| self.made_of(SOURCE, entry);
         let programs = [("anywhere", program(s!("anywhere"))), ("in the same 256 bytes", program(s!("together")))];
         let noise = buffer(&self.device, D3D12_HEAP_TYPE_UPLOAD, bytes);
         filled(&noise, bytes);
@@ -180,9 +184,9 @@ impl Bench {
                 for (how, program) in &programs {
                     let crowd = u64::from(self.size.items / 4);
                     self.warm();
-                    let alone = self.reads(program, &place, [window / 4, 1, u64::from(ONE_AFTER_THE_OTHER)], &seed);
+                    let alone = self.reads(program, &place, [window / 4, 1, u64::from(ONE_AFTER_THE_OTHER), 0], &seed);
                     self.warm();
-                    let full = self.reads(program, &place, [window / 4, crowd, u64::from(AT_ONCE)], &seed);
+                    let full = self.reads(program, &place, [window / 4, crowd, u64::from(AT_ONCE), 0], &seed);
                     let at = format!("{how} in {} of {name}", said(window));
                     rows.push((format!("a read behind another, one group, {at}"), alone / f64::from(ONE_AFTER_THE_OTHER)));
                     let thousands = (crowd * 64) as f64 * f64::from(AT_ONCE) / 1000.0;
