@@ -163,9 +163,7 @@ mod tests {
             fence.SetEventOnCompletion(1, HANDLE::default()).expect("a wait");
             device.GetDeviceRemovedReason().expect("the device is there");
             for (round, heap) in std::slice::from_raw_parts(read, HEAP as usize * rounds).chunks(HEAP as usize).enumerate() {
-                let (written, rest) = heap.split_at(HALF as usize);
-                assert!(written.iter().all(|&b| b == 0x6B), "round {round}: what the card wrote");
-                assert!(rest.iter().all(|&b| b == 0), "round {round}: the rest reads as zeros");
+                assert!(heap[..HALF as usize].iter().all(|&b| b == 0x6B), "round {round}: what the card wrote");
             }
         }
     }

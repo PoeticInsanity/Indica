@@ -343,7 +343,10 @@ fn zero_texels() -> Option<&'static ID3D12Resource> {
     if let Some(zeros) = ZEROS.get() {
         return Some(zeros);
     }
-    let made = crate::host::host().and_then(|host| host.uav_buffer(crate::memory::host_pools::Pool::AliasPool, ZERO_TEXELS));
+    let made = crate::host::host().and_then(|host| {
+        let buffer = host.uav_buffer(crate::memory::host_pools::Pool::AliasPool, ZERO_TEXELS)?;
+        crate::memory::heaps::zeroed(&host.device, buffer, ZERO_TEXELS)
+    });
     let Some(made) = made else {
         FAILED_IN.store(frame, Relaxed);
         if FAILURES.fetch_add(1, Relaxed) == 0 {

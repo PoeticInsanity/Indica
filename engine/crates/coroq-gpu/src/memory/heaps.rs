@@ -105,10 +105,12 @@ mod demand;
 mod growth;
 mod later;
 mod pool;
+mod zeros;
 pub(crate) use activity::{dedicated, dedicated_back, tracking};
 use allocation::{take, take_existing};
 pub(crate) use growth::{Wait, enabled as join_uploads};
 use pool::{Heap, Pool};
+pub(crate) use zeros::zeroed;
 
 static POOLS: Mutex<[Pool; KINDS]> = Mutex::new([const { Pool::EMPTY }; KINDS]);
 

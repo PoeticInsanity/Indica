@@ -49,7 +49,7 @@ fn zeros(device: &ID3D12Device) -> Option<ID3D12Resource> {
         )
     };
     create_times::note(create_times::Kind::CopiesBuffer, start);
-    let Some(resource) = result.ok().and(resource) else {
+    let Some(resource) = result.ok().and(resource).and_then(|r| crate::memory::heaps::zeroed(device, r, LARGEST)) else {
         card_budget::ungrow(LARGEST);
         return None;
     };

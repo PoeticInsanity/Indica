@@ -67,6 +67,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   The time a queue stands with work sent and not begun is told by what it waits for: the copy queue, the other queue or
   a fetch. The textures that are written and never read are listed. Nothing of it runs without these switches.
 
+### Fixed
+
+- **Engine and performance:** What Coroq clears on the card, small copies and textures the game takes into use again,
+  gets zeros that Coroq wrote itself. They came from new memory of the card, which is clean almost always, not always.
+
 ## [1.4.0] - 2026-12-23
 
 A faster game, DLSS 5 on RTX 40 cards as an experiment, the first start on an RTX 50 without its long freeze, the same
