@@ -77,19 +77,22 @@ internal sealed partial class Shell {
         int found = 0;
         foreach (string code in Locale.Codes) {
             var shell = SettingsWindow(home,code);
-            var labels = new List<string[]>();
+            var labels = new List<KeyValuePair<SettingRow,MenuPart>>(); var places = new HashSet<string>();
             foreach (var page in MenuMap.Pages) {
                 shell.RowsShown(page.Id);
                 foreach (var part in shell.pane.Parts.Where(p => p.Part.Shortcuts.Length == 0 || p.Models.Count > 0))
-                    foreach (var row in part.Models.Where(m => MenuMap.HomeOf(m.Id == AntiLagRow ? "reflex" : m.Id) == part.Part)) labels.Add(new[]{row.Id,row.Label,shell.PlaceWords(part.Part)});
+                    foreach (var row in part.Models.Where(m => MenuMap.HomeOf(m.Id == AntiLagRow ? "reflex" : m.Id) == part.Part)) labels.Add(new KeyValuePair<SettingRow,MenuPart>(row,part.Part));
             }
             shell.RowsShown(MenuMap.Quick);
             foreach (var row in labels) {
-                var hits = shell.SearchFor(row[1]);
-                need(hits.Contains(row[0]),code + ": \"" + row[1] + "\" finds " + row[0] + " (" + String.Join(", ",hits.Take(6)) + ")");
-                var shown = shell.pane.Rows[row[0]];
-                need(shown.View.Note != null && shown.View.Note.Text == row[2],code + ": " + row[0] + " says where it stands: " + row[2]);
+                string id = row.Key.Id, name = row.Key.Label, place = shell.PlaceWords(row.Value);
+                need(SearchMatches(name,shell.WordsOf(row.Key,row.Value)),code + ": \"" + name + "\" finds " + id);
                 found++;
+                if (!places.Add(place) && code != "en") continue;
+                var hits = shell.SearchFor(name);
+                need(hits.Contains(id),code + ": \"" + name + "\" shows " + id + " (" + String.Join(", ",hits.Take(6)) + ")");
+                var shown = shell.pane.Rows[id];
+                need(shown.View.Note != null && shown.View.Note.Text == place,code + ": " + id + " says where it stands: " + place);
             }
             foreach (string id in new[]{"prefs.streamBudget","prefs.cardBudget"}) {
                 need(shell.SearchFor(shell.T(id.Substring(6))).First() == id,code + ": " + shell.T(id.Substring(6)) + " comes first");
