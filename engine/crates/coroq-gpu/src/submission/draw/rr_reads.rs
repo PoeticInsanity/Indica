@@ -176,6 +176,15 @@ mod tests {
         }
     }
 
+    fn the_card_traces() -> bool {
+        use crate::raytracing::structures::{Standing, standing};
+        let below = matches!(standing(), Standing::BelowTier11(_));
+        if below {
+            println!("nothing to try: a card without inline ray tracing has no Ray Reconstruction");
+        }
+        !below
+    }
+
     fn reconstruction_on() {
         rr::probed(&rr::Probe { available: Some(1), model: true, ..Default::default() });
         rr::set_setting(true);
@@ -211,6 +220,9 @@ mod tests {
         }
         unsafe { std::env::set_var("COROQ_RR_HIT_WATER", "1") };
         let title = Reflections::new();
+        if !the_card_traces() {
+            return;
+        }
         let plain = title.run(ANOTHER);
         assert_eq!(dispatches(&plain), [RESOLVES]);
         let off = [GROUND, WATER, TRACE].map(|number| title.run(number));
@@ -237,6 +249,9 @@ mod tests {
         }
         unsafe { std::env::remove_var("COROQ_RR_HIT_WATER") };
         let title = Reflections::new();
+        if !the_card_traces() {
+            return;
+        }
         let off = title.run(WATER);
         reconstruction_on();
         assert_eq!(dispatches(&title.run_once_made(GROUND)), [KEEPS, RESOLVES]);
