@@ -287,7 +287,7 @@ fn ended_alone(fault: Fault, took: Duration, limit: Duration, of: &str) -> ! {
     ended(fault as u32, &format!("sends alone: {what}; nothing more is sent. The list: {of}"))
 }
 
-fn software() -> bool {
+pub(crate) fn software() -> bool {
     let adapter = crate::host::made().and_then(|host| host.adapter.as_ref());
     let desc = adapter.and_then(|adapter| unsafe { adapter.GetDesc1() }.ok());
     desc.is_some_and(|desc| super::adapter::software(&desc))

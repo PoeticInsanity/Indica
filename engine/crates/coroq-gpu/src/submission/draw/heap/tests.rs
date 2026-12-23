@@ -178,6 +178,7 @@ fn let_go_at_a_reset(asked: Option<&str>, card_mb: Option<&str>, at_once: bool) 
         }
     }
     crate::host::install_warp();
+    assert_eq!(crate::memory::ballast::bytes(), 0, "what the software card holds is the PC's memory");
     let heap = view_heap(SLOTS, true);
     let host = title::heap(heap).host().expect("a host heap");
     begun_for_test(9);

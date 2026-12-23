@@ -93,8 +93,12 @@ fn told_by_nvidia() -> Option<(u64, u64)> {
     (unsafe { memory(device as *mut std::ffi::c_void, &mut m) } == 0).then_some((m[0], m[2]))
 }
 
+fn filled_but_for() -> u64 {
+    Some(emulated()).filter(|&n| n > 0 && !crate::host::alone::software()).unwrap_or(0)
+}
+
 fn wanted(host: &crate::host::Host) -> u64 {
-    let n = emulated();
+    let n = filled_but_for();
     if n == 0 {
         return 0;
     }
@@ -122,7 +126,7 @@ const STEP_MOST: u64 = 4;
 pub(crate) fn second() {
     static FOLLOW: std::sync::LazyLock<bool> =
         std::sync::LazyLock::new(|| std::env::var("COROQ_CARD_EMULATE_FOLLOW").as_deref().map(str::trim) == Ok("1"));
-    let n = emulated();
+    let n = filled_but_for();
     if n == 0 || !*FOLLOW {
         return;
     }
