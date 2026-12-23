@@ -69,7 +69,7 @@ internal sealed partial class Shell {
 
     FrameworkElement SavesTab(GameEntry g) {
         var body = new StackPanel();
-        foreach (var source in ForeignOffered()) body.Children.Add(ForeignLine(source,null));
+        foreach (var line in ForeignLines()) body.Children.Add(line);
         ForeignStale();
         bool kept = demo || Product.Enabled("COROQ_SAVE_HISTORY");
         if (kept) { var row = Panes(body); SaveFilesPane(row); CopiesPane(row); }
@@ -263,21 +263,22 @@ internal sealed partial class Shell {
         }
         if (!folder && picked.Length == 1 && SaveFiles.IsSnapshot(picked[0])) { Restore(picked[0],T("importCopyAsk"),T("saveReplaceBody"),T("saveReplace")); return; }
         string data = prefs.ActiveData, game = current == null ? null : current.path;
-        SavesStep(() => SaveFiles.Plan(picked,folder,data,TitleId(game)),plan => ConfirmImport((SaveImport)plan));
+        SavesStep(() => Weighed(SaveFiles.Plan(picked,folder,data,TitleId(game)),data),plan => ConfirmImport((SaveImport)plan,SaveFiles.Shown(Path.GetFileName(picked[0].TrimEnd('\\')))));
     }
-    void ConfirmImport(SaveImport plan) {
+    void ConfirmImport(SaveImport plan,string from) {
         string left = LeftOut(plan);
         if (plan.Count == 0) { plan.Discard(); SayNothingNew(left); return; }
-        int n = plan.Slots.Count;
-        string done = n == 1 ? T("saveImportedOne",plan.Slots[0].Key.Label) : n > 1 ? T("saveImportedMany",n) : T("saveImportedData");
-        string data = prefs.ActiveData;
-        Action go = delegate {
-            if (SavesHeld()) { plan.Discard(); throw new Problem("savesHeld"); }
-            Work(() => Task.Run(() => SaveFiles.Apply(plan,data,history,BuildId,prefs,EngineRuns)),T("busy"),plan.Discard,null,done,also: left);
-        };
+        Action go = delegate { TakeSaves(plan,left,null); };
         if (plan.Replaced.Count == 0) { go(); return; }
         string title = plan.Replaced.Count == 1 ? T("saveReplaceOne",plan.Replaced[0]) : T("saveReplaceMany",plan.Replaced.Count);
-        Ask(title,T("saveReplaceBody"),T("saveReplace"),go,false,plan.Discard);
+        AskImport(title,T("saveReplaceBody"),T("saveReplace"),from,plan,go);
+    }
+    void TakeSaves(SaveImport plan,string left,Action after) {
+        if (SavesHeld()) { plan.Discard(); throw new Problem("savesHeld"); }
+        int n = plan.Slots.Count;
+        if (plan.Count == 0) { plan.Discard(); SayNothingNew(left); return; }
+        string done = n == 1 ? T("saveImportedOne",plan.Slots[0].Key.Label) : n > 1 ? T("saveImportedMany",n) : T("saveImportedData"), data = prefs.ActiveData;
+        Work(() => Task.Run(() => SaveFiles.Apply(plan,data,history,BuildId,prefs,EngineRuns)),T("busy"),plan.Discard,after,done,also: left);
     }
     string LeftOut(SaveImport plan) { return plan.Unread.Count == 0 ? null : plan.Unread.Count == 1 ? T("saveLeftOne",plan.Unread[0].Key) : T("saveLeftMany",plan.Unread.Count); }
     void SayNothingNew(string left) { if (left == null) Say(T("saveImportedSame"),"Teal"); else Toast(T("saveImportedSame"),left,"info",null,true); }

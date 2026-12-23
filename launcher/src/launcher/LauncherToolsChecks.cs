@@ -55,9 +55,9 @@ internal static class LauncherToolsChecks {
 
         age(Provider(p.data),1);
         var plan = SaveFiles.Plan(new[]{portableData},true,p.ActiveData);
-        try { Need(ForeignSaves.NewerHere(plan) == 2,"our two saves are newer than the ones that would replace them"); } finally { plan.Discard(); }
+        try { Need(ForeignSaves.Weigh(plan,p.ActiveData).NewerHere == 2 && !plan.Further,"our two saves are newer than the ones that would replace them"); } finally { plan.Discard(); }
         var older = ForeignSaves.Read(portableData,p.ActiveData);
-        Need(older != null && older.Fresh == 0 && older.NewerHere == 2,"a folder whose saves are all older offers nothing");
+        Need(older != null && older.Fresh == 0 && older.NewerHere == 2 && !older.Offered,"a folder whose saves are all older offers nothing");
         string mySettings = Path.Combine(p.data,TitleId,"storage","settings","settings.xml");
         File.SetLastWriteTimeUtc(mySettings,DateTime.UtcNow.AddDays(1));
         plan = SaveFiles.Plan(new[]{portableData},true,p.ActiveData);

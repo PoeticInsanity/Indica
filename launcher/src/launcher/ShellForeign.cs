@@ -19,7 +19,7 @@ internal sealed partial class Shell {
     List<ForeignSource> ForeignOffered() {
         if (demo) return demoForeign ? DemoForeign() : new List<ForeignSource>();
         if (!ForeignSaves.Enabled || foreign == null) return new List<ForeignSource>();
-        return foreign.Where(s => s.Fresh > 0).ToList();
+        return foreign.Where(s => s.Offered).ToList();
     }
     List<ForeignSource> DemoForeign() {
         return new List<ForeignSource> { new ForeignSource { Name = "Portable 0.6.2", Data = @"C:\Users\Player\Desktop\portable-0.6.2\data",
@@ -58,11 +58,9 @@ internal sealed partial class Shell {
         if (foreign != null && (DateTime.UtcNow - foreignAt).TotalMinutes >= 3) LookForForeign(true);
     }
     static bool SameForeign(List<ForeignSource> before,List<ForeignSource> after) {
-        var a = (before ?? new List<ForeignSource>()).Where(s => s.Fresh > 0).ToList();
-        var b = (after ?? new List<ForeignSource>()).Where(s => s.Fresh > 0).ToList();
-        if (a.Count != b.Count) return false;
-        for (int i = 0; i < a.Count; i++)
-            if (!Files.Names.Equals(a[i].Data,b[i].Data) || a[i].Fresh != b[i].Fresh || a[i].Slots != b[i].Slots) return false;
+        if (before == null || after == null || before.Count != after.Count) return false;
+        for (int i = 0; i < before.Count; i++)
+            if (!Files.Names.Equals(before[i].Data,after[i].Data) || before[i].Fresh != after[i].Fresh || before[i].Offered != after[i].Offered || before[i].Slots != after[i].Slots) return false;
         return true;
     }
     string ForeignDetail(ForeignSource s) {
@@ -78,9 +76,13 @@ internal sealed partial class Shell {
         return line;
     }
     internal FrameworkElement ForeignStrip() {
-        var s = ForeignOffered().FirstOrDefault();
-        if (s == null || (!demo && foreignOurs != 0) || (prefs.foreignClosed != null && prefs.foreignClosed.Contains(s.Data,Files.Names))) return null;
-        return ForeignLine(s,delegate { (prefs.foreignClosed ?? (prefs.foreignClosed = new List<string>())).Add(s.Data); Persist(); RenderPage(false); });
+        var s = ForeignOffered().FirstOrDefault(x => (demo || foreignOurs == 0 || x.Further) && !ForeignClosed(x));
+        return s == null ? null : ForeignLine(s,delegate { CloseForeign(s); });
+    }
+    bool ForeignClosed(ForeignSource s) { return prefs.foreignClosed != null && prefs.foreignClosed.Contains(s.Data,Files.Names); }
+    void CloseForeign(ForeignSource s) { (prefs.foreignClosed ?? (prefs.foreignClosed = new List<string>())).Add(s.Data); Persist(); RenderPage(false); }
+    IEnumerable<FrameworkElement> ForeignLines() {
+        return ForeignOffered().Where(s => s.Fresh > 0 || !ForeignClosed(s)).Select(s => ForeignLine(s,s.Fresh > 0 ? (Action)null : delegate { CloseForeign(s); }));
     }
 
     void ImportForeign(ForeignSource s) {
@@ -88,28 +90,45 @@ internal sealed partial class Shell {
         if (SavesHeld()) throw new Problem("savesHeld");
         string data = prefs.ActiveData, from = s.Data, game = current == null ? null : current.path;
         SavesStep(() => {
-            var plan = SaveFiles.Plan(new[]{from},true,data,TitleId(game));
-            int newer;
-            try { newer = ForeignSaves.KeepNewer(plan); } catch { plan.Discard(); throw; }
-            return new KeyValuePair<SaveImport,int>(plan,newer);
-        },result => {
-            var pair = (KeyValuePair<SaveImport,int>)result;
-            ConfirmForeign(s,pair.Key,pair.Value);
-        });
+            return Weighed(SaveFiles.Plan(new[]{from},true,data,TitleId(game)),data);
+        },result => ConfirmForeign(s,(SaveImport)result));
     }
-    void ConfirmForeign(ForeignSource s,SaveImport plan,int newer) {
+    static SaveImport Weighed(SaveImport plan,string data) {
+        try { return ForeignSaves.Weigh(plan,data); } catch { plan.Discard(); throw; }
+    }
+    string SideOf(SaveSlot slot) {
+        return locale.Listed(slot.Progress.HasValue ? T("saveComplete",(slot.Progress.Value * 100).ToString("0.0",locale.Culture)) : slot.Label,Within(Dated(slot.Saved ?? slot.Time)));
+    }
+    void AskImport(string title,string body,string all,string from,SaveImport plan,Action go) {
+        if (overlay == null) { plan.Discard(); return; }
+        if (plan.NewerHere == 0) { Ask(title,body,all,go,false,plan.Discard); return; }
+        string newer = plan.NewerHere == 1 ? T("foreignNewerOne") : T("foreignNewerMany",plan.NewerHere);
+        if (plan.Foremost != null && plan.ForemostHere != null) newer += "\n" + T("foreignSides",SideOf(plan.ForemostHere),from,SideOf(plan.Foremost));
+        var sheet = OpenSheet(title,newer + "\n\n" + body);
+        sheet.Closed = plan.Discard;
+        Func<string,Action,bool,Button> does = (label,act,first) => Btn(label,delegate { sheet.Closed = null; sheet.Close(); act(); },first ? "Primary" : "Button");
+        var cancel = Btn(T("cancel"),sheet.Close,"Ghost");
+        var every = does(all,go,plan.Further);
+        if (plan.Slots.Count == plan.NewerHere) { sheet.Foot(cancel,every); if (!plan.Further) sheet.Enter = cancel; return; }
+        var keep = does(T("foreignKeepNewer"),delegate { ForeignSaves.KeepNewer(plan); go(); },!plan.Further);
+        if (plan.Further) sheet.Foot(cancel,keep,every); else sheet.Foot(cancel,every,keep);
+    }
+    SaveImport DemoPlan() {
+        Func<string,double,double,SaveSlot> slot = (name,days,progress) => new SaveSlot { Name = name, Display = name, Time = Demo.Clock.AddDays(-days), Progress = progress };
+        var plan = new SaveImport { NewerHere = 1, Foremost = slot("SLOT0000",3,0.412), ForemostHere = slot("SLOT0000",0,0.005) };
+        foreach (string name in new[]{ "SLOT0000","SLOT0001" }) plan.Slots.Add(new KeyValuePair<SaveSlot,string>(slot(name,3,0.412),name));
+        return plan;
+    }
+    void ConfirmForeign(ForeignSource s,SaveImport plan) {
         string left = LeftOut(plan);
         if (plan.Count == 0) { plan.Discard(); SayNothingNew(left); LookForForeign(true); return; }
-        int n = plan.Slots.Count;
-        string done = n == 1 ? T("saveImportedOne",plan.Slots[0].Key.Label) : n > 1 ? T("saveImportedMany",n) : T("saveImportedData");
-        string data = prefs.ActiveData;
-        string body = T("foreignAskBody");
-        if (newer > 0) body += "\n" + (newer == 1 ? T("foreignNewerOne") : T("foreignNewerMany",newer));
-        Ask(T("foreignAsk",s.Name),body,T("foreignImport"),delegate {
-            if (SavesHeld()) { plan.Discard(); throw new Problem("savesHeld"); }
-            if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Saves: import from " + Product.Shown(s.Data) + " (" + plan.Slots.Count + " saves, " + plan.Storage.Count + " files; " + newer + " newer here kept)");
-            Work(() => Task.Run(() => SaveFiles.Apply(plan,data,history,BuildId,prefs,EngineRuns)),T("busy"),plan.Discard,delegate { LookForForeign(true); },done,also: left);
-        },false,plan.Discard);
+        int planned = plan.Slots.Count;
+        if (plan.NewerHere == 0) ForeignSaves.KeepNewer(plan);
+        AskImport(T("foreignAsk",s.Name),T("foreignAskBody"),plan.NewerHere == 0 ? T("foreignImport") : T("foreignTakeAll"),s.Name,plan,delegate {
+            if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Saves: import from " + Product.Shown(s.Data) + " (" + plan.Slots.Count + " saves, " + plan.Storage.Count + " files; " + plan.NewerHere + " newer here, "
+                + (planned > plan.Slots.Count ? "kept" : "replaced") + ")");
+            TakeSaves(plan,left,delegate { LookForForeign(true); });
+        });
     }
 
     void ShotScrollTo(FrameworkElement target) {

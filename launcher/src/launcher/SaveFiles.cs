@@ -28,7 +28,9 @@ internal sealed class SaveImport {
     internal readonly List<KeyValuePair<string,string>> Storage = new List<KeyValuePair<string,string>>();
     internal readonly List<string> Replaced = new List<string>();
     internal readonly List<KeyValuePair<string,Problem>> Unread = new List<KeyValuePair<string,Problem>>();
-    internal int Same;
+    internal int Same, NewerHere, Fresh;
+    internal SaveSlot Foremost, ForemostHere;
+    internal bool Further { get { return Foremost != null && (Foremost.Progress ?? 0) > (ForemostHere == null ? 0 : ForemostHere.Progress ?? 0) + 0.0005; } }
     internal string Stage;
     internal int Count { get { return Slots.Count + Storage.Count; } }
     internal void Discard() {
@@ -534,6 +536,12 @@ internal static class SaveFiles {
         }
         return known ? Path.Combine(data,game.ToUpperInvariant(),"saves",User,OwnConfig(game)) : null;
     }
+    static string LabelHere(string target,string older) {
+        try {
+            var slot = Directory.Exists(target) ? Scan(target,false,false).FirstOrDefault() : ReadOlder(older);
+            return slot == null ? null : slot.Label;
+        } catch (Exception e) { if (e is Problem || e is IOException || e is UnauthorizedAccessException) return null; throw; }
+    }
     static void Target(SaveImport plan,List<SaveSlot> slots,string data,string game) {
         string home = Home(data,game), own = home == null ? null : home.Substring(data.TrimEnd('\\').Length + 1,8);
         Func<string,string> title = from => from == ZeroTitle && own != null ? own : from;
@@ -552,7 +560,7 @@ internal static class SaveFiles {
             targets[target] = slot;
             string older = Path.Combine(root,FileName(slot.Name));
             if (Directory.Exists(target) && SameSlot(slot,target) && !IsOlder(older)) { plan.Same++; continue; }
-            if (Directory.Exists(target) || IsOlder(older)) plan.Replaced.Add(slot.Label);
+            if (Directory.Exists(target) || IsOlder(older)) plan.Replaced.Add(LabelHere(target,older) ?? slot.Label);
             plan.Slots.Add(new KeyValuePair<SaveSlot,string>(slot,target));
         }
         long total = 0;

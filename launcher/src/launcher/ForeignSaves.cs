@@ -13,7 +13,8 @@ internal sealed class ForeignSource {
     internal int Slots, Fresh, NewerHere;
     internal DateTime Newest;
     internal double? Progress;
-    internal bool Settings;
+    internal bool Settings, Further;
+    internal bool Offered { get { return Fresh > 0 || NewerHere > 0 && Further; } }
 }
 
 internal static class ForeignSaves {
@@ -147,16 +148,21 @@ internal static class ForeignSaves {
             var newest = all.OrderByDescending(s => s.Saved ?? s.Time).FirstOrDefault();
             if (newest != null) { source.Newest = newest.Saved ?? newest.Time; source.Progress = all.Select(s => s.Progress).Max(); }
             source.Settings = plan.Storage.Any(f => Files.Names.Equals(Path.GetFileName(f.Key),"settings.xml"));
-            int newer, fresh;
-            Compare(plan,out newer,out fresh);
-            source.NewerHere = newer; source.Fresh = fresh;
+            Weigh(plan,active);
+            source.NewerHere = plan.NewerHere; source.Fresh = plan.Fresh; source.Further = plan.Further;
             return source;
         } catch (Exception e) {
             if (e is Problem || e is IOException || e is UnauthorizedAccessException || e is System.Security.SecurityException) return null;
             throw;
         } finally { if (plan != null) plan.Discard(); }
     }
-    internal static int NewerHere(SaveImport plan) { int newer, fresh; Compare(plan,out newer,out fresh); return newer; }
+    internal static SaveImport Weigh(SaveImport plan,string active) {
+        Compare(plan,out plan.NewerHere,out plan.Fresh);
+        plan.Foremost = Foremost(plan.Slots.Select(s => s.Key));
+        plan.ForemostHere = Foremost(SaveFiles.List(active).Where(s => !s.Damaged));
+        return plan;
+    }
+    static SaveSlot Foremost(IEnumerable<SaveSlot> slots) { return slots.OrderByDescending(s => s.Progress ?? 0).ThenByDescending(s => s.Saved ?? s.Time).FirstOrDefault(); }
     internal static int KeepNewer(SaveImport plan) {
         int kept = 0;
         for (int i = plan.Slots.Count - 1; i >= 0; i--) {

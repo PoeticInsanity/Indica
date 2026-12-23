@@ -65,7 +65,7 @@ internal sealed partial class Shell {
         if (shot == "details-saves-delete") { files[2].IsSelected = true; DeleteSaves(); }
         if (shot == "details-saves-replace") Ask(T("saveReplaceMany",2),T("saveReplaceBody"),T("saveReplace"),delegate {});
         if (shot == "details-saves-refused") Toast(T("saveRefused"),locale.Error(new Problem("saveSignature","SLOT0003")),"error");
-        if (shot == "details-foreign-ask") Ask(T("foreignAsk","Portable 0.6.2"),T("foreignAskBody") + "\n" + T("foreignNewerOne"),T("foreignImport"),delegate {});
+        if (shot == "details-foreign-ask") AskImport(T("foreignAsk","Portable 0.6.2"),T("foreignAskBody"),T("foreignTakeAll"),"Portable 0.6.2",DemoPlan(),delegate {});
         if (shot == "details-profile-new") NewProfile();
         if (shot == "details-profile-switch") ((ActItem)profilesList.Items[1]).Act();
         if (shot == "details-start-open") ((ActItem)startPointsList.Items[2]).Act();

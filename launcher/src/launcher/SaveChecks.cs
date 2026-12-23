@@ -38,6 +38,15 @@ internal static class SaveChecks {
         File.WriteAllBytes(Path.Combine(dir,"manifest"),SaveFiles.Manifest(name,name,new[]{SaveFiles.DataBlob,SaveFiles.HeaderBlob}));
         return container;
     }
+    internal static string Story(string provider,string name,string caption,int version,byte fill,DateTime saved,double progress) {
+        string container = Save(provider,name,caption,version,4096,fill), header = Path.Combine(container,"v" + version,"1");
+        var bytes = File.ReadAllBytes(header);
+        BitConverter.GetBytes((uint)new DateTimeOffset(saved).ToUnixTimeSeconds()).CopyTo(bytes,SaveFiles.SavedAt);
+        BitConverter.GetBytes((uint)(progress * UInt32.MaxValue)).CopyTo(bytes,SaveFiles.ProgressAt);
+        File.WriteAllBytes(header,bytes);
+        foreach (string file in Directory.GetFiles(container,"*",SearchOption.AllDirectories)) File.SetLastWriteTimeUtc(file,saved);
+        return container;
+    }
     static string Older(string provider,string name,string caption,int length,byte fill) {
         string dir = Path.Combine(provider,SaveFiles.FileName(name));
         Directory.CreateDirectory(dir);
@@ -135,7 +144,7 @@ internal static class SaveChecks {
                 using (var entry = archive.CreateEntry("SARC0000/" + Path.GetFileName(file)).Open()) { var bytes = File.ReadAllBytes(file); entry.Write(bytes,0,bytes.Length); }
         Need(!SaveFiles.IsSnapshot(zip),"an archive of saves is no snapshot");
         plan = SaveFiles.Plan(new[]{zip},false,p.ActiveData);
-        Need(plan.Slots.Count == 1 && plan.Replaced.SequenceEqual(new[]{"Harbor (older)"}),"the replaced save said first");
+        Need(plan.Slots.Count == 1 && plan.Replaced.SequenceEqual(new[]{"Harbor"}),"the save here that is replaced, said first by its own name");
         string stage = plan.Stage;
         Need(Directory.Exists(stage),"the archive extracted apart");
         int before = Archives.History(history).Count;
@@ -277,7 +286,7 @@ internal static class SaveChecks {
         var offered = ForeignSaves.Read(other,fresh);
         Need(offered != null && offered.Slots == 2 && offered.Fresh == 2,"offered where no save is yet, whatever folders are beside the saves");
         var plan = SaveFiles.Plan(new[]{other},true,p.ActiveData);
-        Need(plan.Storage.Count == 1 && plan.Replaced.Count == 2 && plan.Replaced.Contains("Theirs") && plan.Replaced.Contains("settings.xml"),"what it replaces said");
+        Need(plan.Storage.Count == 1 && plan.Replaced.Count == 2 && plan.Replaced.Contains("Mine") && plan.Replaced.Contains("settings.xml"),"what it replaces said");
         Need(plan.Stage == null,"a folder read where it is");
         Need(Refused(() => SaveFiles.Apply(plan,p.ActiveData,history,"abc",p,Held)) == "savesHeld" && File.ReadAllText(mine) == "<mine/>","held: nothing written");
         SaveFiles.Apply(plan,p.ActiveData,history,"abc",p,Free);
