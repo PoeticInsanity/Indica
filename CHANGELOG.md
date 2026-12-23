@@ -560,6 +560,14 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   image to the next. Part of a tile could erase them while the rest had yet to read them. The two parts then drew the
   shadow in two ways, and squares could flicker at its edge. The marks are now written once, after the whole tile has
   read them. On Intel cards, each quarter of a tile also took one decision alone; the whole tile now takes it together.
+- **Shaders:** Every operation whose result enters the position of a vertex, or the depth a pixel program writes, is now
+  exact, back to its source. Behind a division, or an operation that was already exact for another reason, the driver
+  stayed free to join operations, so two passes of the game could place the same object one bit apart. The game has some
+  690 pipelines that only draw where the depth is equal to that of an earlier pass: windows, glasses, broken glass, the
+  mirror. No fault seen in the game is known to come from it. The conditions that choose between two values stay as they
+  were. In the 39 programs that place the trees and the grass, 2.8 % of the free operations become exact, and the
+  compilers of AMD and NVIDIA make as many instructions out of them as before. The shaders are prepared again once.
+  `COROQ_FASTFP_WHOLE_POSITIONS=0` gives the programs of before, to the byte.
 
 ## [1.4.2] - 2026-12-23
 

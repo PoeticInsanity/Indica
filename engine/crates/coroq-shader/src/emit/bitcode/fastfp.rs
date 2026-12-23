@@ -4,11 +4,18 @@ pub(crate) fn strict_kind(kind: u32) -> bool {
     matches!(kind, 3..=7 | 17..=19)
 }
 
+fn unless_zero(on: &std::sync::OnceLock<bool>, switch: &str) -> bool {
+    *on.get_or_init(|| std::env::var_os(switch).is_none_or(|v| v.to_str().map(str::trim) != Some("0")))
+}
+
 fn scaled_guards() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| {
-        std::env::var_os("COROQ_FASTFP_SCALED_GUARDS").is_none_or(|v| v.to_str().map(str::trim) != Some("0"))
-    })
+    unless_zero(&ON, "COROQ_FASTFP_SCALED_GUARDS")
+}
+
+fn whole_positions() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    unless_zero(&ON, "COROQ_FASTFP_WHOLE_POSITIONS")
 }
 
 impl Module {
@@ -90,6 +97,7 @@ impl Module {
             }
         }
         let mut work: Vec<u32> = Vec::new();
+        let mut positions = Vec::new();
         let mark = |v: V, strict: &mut [bool], work: &mut Vec<u32>| {
             if let V::Inst(idx) = v
                 && !strict[idx as usize]
@@ -123,6 +131,7 @@ impl Module {
                             && u32::try_from(id).is_ok_and(|id| self.strict_outputs.contains(&id))
                             && let Some(&val) = args.get(4)
                         {
+                            positions.push(val);
                             mark(val, &mut strict, &mut work);
                         } else if name.starts_with("dx.op.isSpecialFloat.")
                             && let Some(&val) = args.get(1)
@@ -148,7 +157,28 @@ impl Module {
             }
             for_each_operand(&self.insts[i as usize].op, |v| mark(v, &mut strict, &mut work));
         }
+        if whole_positions() {
+            self.keep_whole(positions, &mut strict);
+        }
         strict
+    }
+
+    fn keep_whole(&self, mut work: Vec<V>, strict: &mut [bool]) {
+        let mut walked = vec![false; strict.len()];
+        let mut stores_too = true;
+        while let Some(v) = work.pop() {
+            let V::Inst(i) = v else { continue };
+            if std::mem::replace(&mut walked[i as usize], true) {
+                continue;
+            }
+            strict[i as usize] = true;
+            let op = &self.insts[i as usize].op;
+            if matches!(op, Op::Load(..)) && std::mem::take(&mut stores_too) {
+                let kept = self.blocks.iter().flat_map(|blk| &blk.body);
+                work.extend(kept.filter_map(|&s| if let Op::Store(_, val) = self.insts[s as usize].op { Some(val) } else { None }));
+            }
+            for_each_operand(op, |v| work.push(v));
+        }
     }
 
     pub(super) fn fast_bin(&self, i: u32, strict: &[bool]) -> bool {
@@ -256,24 +286,44 @@ mod tests {
         assert!(!strict[index(w)]);
     }
 
+    fn position_and_colour(m: &mut Module, b: usize, values: [V; 2]) -> Vec<bool> {
+        let void = m.void();
+        let (i32t, i8t, f32t) = (m.int(32), m.int(8), m.float());
+        let fty = m.func_ty(void, vec![i32t, i32t, i32t, i8t, f32t]);
+        let store = m.function("dx.op.storeOutput.f32", fty, Some(Attr::NoUnwind), false);
+        let (op, row, col) = (m.i32(5), m.i32(0), m.i8(0));
+        for (sig, v) in values.into_iter().enumerate() {
+            let sig = m.i32(sig as u32);
+            m.call(b, store, vec![op, sig, row, col, v]);
+        }
+        m.set_strict_outputs(vec![0]);
+        m.strict_fp_insts()
+    }
+
     #[test]
     fn only_the_strict_outputs_cone_stays_strict() {
         let (mut m, b, x) = module();
         let two = m.f32(2f32.to_bits());
         let pos = m.bin(b, Bin::Mul, x, two);
         let colour = m.bin(b, Bin::Add, x, two);
-        let void = m.void();
-        let (i32t, i8t, f32t) = (m.int(32), m.int(8), m.float());
-        let fty = m.func_ty(void, vec![i32t, i32t, i32t, i8t, f32t]);
-        let store = m.function("dx.op.storeOutput.f32", fty, Some(Attr::NoUnwind), false);
-        let (op, row, col) = (m.i32(5), m.i32(0), m.i8(0));
-        for (sig, v) in [(0, pos), (1, colour)] {
-            let sig = m.i32(sig);
-            m.call(b, store, vec![op, sig, row, col, v]);
-        }
-        m.set_strict_outputs(vec![0]);
-        let strict = m.strict_fp_insts();
+        let strict = position_and_colour(&mut m, b, [pos, colour]);
         assert!(strict[index(pos)]);
+        assert!(!strict[index(colour)]);
+    }
+
+    #[test]
+    fn what_comes_before_a_quotient_leads_to_the_position_too() {
+        let (mut m, b, x) = module();
+        let [one, two] = [1f32, 2f32].map(|v| m.f32(v.to_bits()));
+        let bent = m.bin(b, Bin::Mul, x, two);
+        let moved = m.bin(b, Bin::Add, bent, one);
+        let near = m.bin(b, Bin::SDiv, one, x);
+        let pos = m.bin(b, Bin::Mul, near, moved);
+        let colour = m.bin(b, Bin::Sub, x, two);
+        let strict = position_and_colour(&mut m, b, [pos, colour]);
+        for v in [pos, near, moved, bent] {
+            assert!(strict[index(v)]);
+        }
         assert!(!strict[index(colour)]);
     }
 
