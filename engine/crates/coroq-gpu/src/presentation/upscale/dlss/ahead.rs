@@ -42,6 +42,19 @@ pub(crate) fn used() -> bool {
     })
 }
 
+fn in_a_row() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = on_of(std::env::var("COROQ_DLSS_IN_A_ROW").ok().as_deref());
+        tracing::info!(
+            on,
+            "DLSS: the next of NVIDIA's parts is made {} (COROQ_DLSS_IN_A_ROW: on unless 0)",
+            if on { "while the card still runs the list of the one before" } else { "once the card has run the list of the one before" }
+        );
+        on
+    })
+}
+
 fn on_of(value: Option<&str>) -> bool {
     value.map(str::trim) != Some("0")
 }
@@ -82,27 +95,25 @@ pub(super) fn begin(ctx: &Context) -> bool {
             dlssfg::make_for(render);
         }
         recovery::prepare();
-        made
+        made.into_iter().filter_map(ended).collect()
     });
     true
 }
 
-fn make(ngx: &Ngx, order: Order, told: &ngx_lock::Told, context: &Weak<AtomicU64>) -> Vec<Feature> {
+fn make(ngx: &Ngx, order: Order, told: &ngx_lock::Told, context: &Weak<AtomicU64>) -> Vec<Sent<Feature>> {
     let Some(host) = crate::host::host() else { return Vec::new() };
     let took = Cell::new(Duration::ZERO);
     let one = |order: Order| {
-        let _inside = ngx_lock::enter().filter(|_| context.strong_count() > 0)?;
-        let made = on_own_list(host, |list| {
+        let inside = ngx_lock::enter().filter(|_| context.strong_count() > 0)?;
+        let sent = on_own_list(host, inside, |list| {
             let _held = told.lock();
             let began = Instant::now();
             let made = make_feature(ngx, list.as_raw(), order);
             took.set(began.elapsed());
             made
         });
-        made.unwrap_or_else(|why| {
-            tracing::warn!(kind = order.kind.name(), "DLSS: a feature is not made ahead: {why}");
-            None
-        })
+        let sent = if in_a_row() { sent } else { sent.and_then(Sent::settled) };
+        sent.and_then(Sent::given).unwrap_or_else(|why| not_ahead(order.kind, &why))
     };
     let Some(super_resolution) = one(order) else { return Vec::new() };
     DRIVER_COMPILES.fetch_or(took.get() >= COMPILED_WITHIN, Relaxed);
@@ -119,13 +130,13 @@ fn make(ngx: &Ngx, order: Order, told: &ngx_lock::Told, context: &Weak<AtomicU64
             if asked() {
                 made.push(reconstruction);
             } else {
+                drop(ended(reconstruction));
                 tracing::info!("DLSS: Ray Reconstruction is off; it was made once for the driver to compile it now and not in play");
             }
         }
         Then::Small => {
-            if one(small).is_none() {
-                return made;
-            }
+            let Some(small) = one(small) else { return made };
+            drop(ended(small));
             tracing::info!(
                 "DLSS: the card has no room for Ray Reconstruction; a small one was made once for the driver to compile it \
                  now and not in play (COROQ_DLSS_AHEAD_SMALL=0: left to the picture that needs it)"
@@ -187,7 +198,55 @@ pub(super) fn goes_on_without(ctx: &Context, desc: *const u8) -> bool {
     shown
 }
 
-fn on_own_list<T>(host: &Host, make: impl FnOnce(&ID3D12GraphicsCommandList) -> T) -> Result<T, String> {
+fn not_ahead<T>(kind: Kind, why: &str) -> Option<T> {
+    tracing::warn!(kind = kind.name(), "DLSS: a feature is not made ahead: {why}");
+    None
+}
+
+fn ended(sent: Sent<Feature>) -> Option<Feature> {
+    let kind = sent.made.kind;
+    sent.settled().map_or_else(|why| not_ahead(kind, &why), |sent| Some(sent.made))
+}
+
+struct Sent<T> {
+    made: T,
+    own: Option<(ID3D12CommandAllocator, ID3D12GraphicsCommandList, ID3D12Fence)>,
+    inside: Option<ngx_lock::Inside<'static>>,
+}
+
+impl<T> Sent<T> {
+    fn settled(mut self) -> Result<Self, String> {
+        let began = Instant::now();
+        while let Some((.., fence)) = &self.own
+            && unsafe { fence.GetCompletedValue() } < 1
+        {
+            if began.elapsed() >= CARD_WAIT {
+                self.inside = None;
+                std::mem::forget(self);
+                return Err(format!("its list did not end on the card in {CARD_WAIT:?}"));
+            }
+            std::thread::sleep(LOOKS_EVERY);
+        }
+        (self.own, self.inside) = (None, None);
+        Ok(self)
+    }
+}
+
+impl<T> Sent<Option<T>> {
+    fn given(self) -> Result<Option<Sent<T>>, String> {
+        let Self { made, own, inside } = self;
+        match made {
+            Some(made) => Ok(Some(Sent { made, own, inside })),
+            None => Sent { made: (), own, inside }.settled().map(|_| None),
+        }
+    }
+}
+
+fn on_own_list<T>(
+    host: &Host,
+    inside: ngx_lock::Inside<'static>,
+    make: impl FnOnce(&ID3D12GraphicsCommandList) -> T,
+) -> Result<Sent<T>, String> {
     let kind = D3D12_COMMAND_LIST_TYPE_DIRECT;
     let own = unsafe {
         (|| -> windows::core::Result<_> {
@@ -201,24 +260,40 @@ fn on_own_list<T>(host: &Host, make: impl FnOnce(&ID3D12GraphicsCommandList) -> 
     let (_, list, fence) = &own;
     let made = crate::memory::heaps::later::parts(|| make(list));
     unsafe { list.Close() }.map_err(|e| format!("its list was not recorded ({e})"))?;
-    let ran = host.run_own(list, fence, 1);
-    let began = Instant::now();
-    while ran.is_ok() && unsafe { fence.GetCompletedValue() } < 1 && began.elapsed() < CARD_WAIT {
-        std::thread::sleep(LOOKS_EVERY);
+    if let Err(e) = host.run_own(list, fence, 1) {
+        std::mem::forget((own, made));
+        return Err(format!("its list did not run ({e})"));
     }
-    if ran.is_ok() && unsafe { fence.GetCompletedValue() } >= 1 {
-        return Ok(made);
-    }
-    std::mem::forget((own, made));
-    Err(match ran {
-        Ok(()) => format!("its list did not end on the card in {CARD_WAIT:?}"),
-        Err(e) => format!("its list did not run ({e})"),
-    })
+    Ok(Sent { made, own: Some(own), inside: Some(inside) })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
+
+    #[test]
+    fn the_next_part_is_made_before_the_card_has_run_the_list_of_the_one_before() {
+        if !is_the_child() {
+            let name = "the_next_part_is_made_before_the_card_has_run_the_list_of_the_one_before";
+            return in_a_process_of_its_own(module_path!(), name, true);
+        }
+        crate::host::install_warp();
+        let host = crate::host::host().expect("a device");
+        let held: ID3D12Fence = unsafe { host.device.CreateFence(0, D3D12_FENCE_FLAG_NONE) }.expect("a fence");
+        assert!(host.wait_for_memory(&held, 1));
+        let sent = |made| on_own_list(host, ngx_lock::enter().expect("NGX is open"), |_| made).expect("a list");
+        let (first, second, refused) = (sent(Some(1)), sent(Some(2)), sent(None));
+        let done = |sent: &Sent<Option<i32>>| unsafe { sent.own.as_ref().expect("its list").2.GetCompletedValue() };
+        assert_eq!([&first, &second, &refused].map(done), [0; 3], "the card runs none of them yet");
+        let [first, second] = [first, second].map(|sent| sent.given().expect("no wait").expect("made"));
+        assert!(first.own.is_some() && second.inside.is_some(), "kept as long as the card may read them");
+        unsafe { held.Signal(1) }.expect("a signal");
+        assert!(refused.given().expect("its list ends").is_none());
+        let made = [first, second].map(|sent| sent.settled().expect("its list ends"));
+        assert!(made.iter().all(|sent| sent.own.is_none() && sent.inside.is_none()));
+        assert_eq!(made.map(|sent| sent.made), [1, 2]);
+    }
 
     #[test]
     fn features_are_made_ahead_unless_turned_off() {

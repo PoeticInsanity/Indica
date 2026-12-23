@@ -38,6 +38,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   for every key. The thread that makes that reading also goes before the game's tasks, and the update stays up while it is
   made instead of being woken after it (`COROQ_INPUT_AT_ONCE=0`: as before).
 
+### Fixed
+
+- **Upscaling and frame generation:** During a change of mode, NVIDIA's parts are made one right after the other. Each
+  waited for the card to be done with the list of the one before, some 15 ms in all, while the picture was stopped
+  (`COROQ_DLSS_IN_A_ROW=0`: it waits).
+
 ## [1.4.2] - 2026-12-23
 
 Higher FPS on GeForce cards with Reflex on and frame generation off, DLSS, FSR and XeSS mode changes without a white or
