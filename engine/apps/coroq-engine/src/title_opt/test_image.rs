@@ -110,6 +110,19 @@ impl TitleImage {
         image
     }
 
+    pub(super) fn whole(file: &[u8], info: &coroq_image::Image) -> TitleImage {
+        let mut image = Self::reserve(info.size_of_image as usize, Vec::new());
+        image.info = info.clone();
+        image.commit(0, PAGE, PAGE_READWRITE);
+        image.write(0, &file[..PAGE]);
+        for section in &info.sections {
+            let (start, end) = (section.rva as usize, (section.rva + section.virtual_size) as usize);
+            image.commit(start, end, PAGE_READWRITE);
+            image.load(file, start, end);
+        }
+        image
+    }
+
     fn load(&self, file: &[u8], start: usize, end: usize) {
         let from_file = |s: &&coroq_image::Section| s.rva as usize <= start && start < (s.rva + s.file_size) as usize;
         let Some(section) = self.info.sections.iter().find(from_file) else {

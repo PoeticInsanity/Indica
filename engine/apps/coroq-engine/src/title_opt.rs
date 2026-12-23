@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::convert::Infallible;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
 use iced_x86::{Decoder, DecoderOptions, FlowControl};
@@ -837,6 +838,8 @@ fn verify_cas_spans_no_interior_targets(
 
 type PatchSpan = (u64, u64, Option<(u64, u64)>);
 
+const SHORT_BRANCH_REACH: u64 = 0x90;
+
 fn verify_spans_no_interior_targets(
     code_sections: &[(u32, &[u8])],
     pdata_entries: &[(u32, u32, u32)],
@@ -876,37 +879,63 @@ fn verify_spans_no_interior_targets(
         }
     }
 
+    let targets = coroq_loader::Targets::new(spans.iter().map(|s| s.0 as u32..s.1 as u32));
+    let within_a_short_branch = |start: u64, end: u64| {
+        let next = spans.partition_point(|s| s.1 + SHORT_BRANCH_REACH <= start);
+        spans.get(next).is_some_and(|s| s.0 < end + SHORT_BRANCH_REACH)
+    };
     for &(sec_rva, bytes) in code_sections {
         let sec_start = sec_rva as usize;
         let sec_end = sec_start + bytes.len();
+        let mut displacements: Vec<u64> = Vec::new();
+        let Ok(()) = coroq_loader::possible_references(bytes, sec_rva, &targets, |offset, value| {
+            let at = u64::from(sec_rva) + offset as u64;
+            let target = (at + 4).wrapping_add_signed(i64::from(value as i32));
+            if hits_interior(target, None).is_some() {
+                displacements.push(at);
+            }
+            Ok::<(), Infallible>(())
+        });
         for &(fb, fe, _) in pdata_entries {
             let fb_u = fb as usize;
             let fe_u = fe as usize;
             if fb_u < sec_start || fe_u > sec_end || fe_u <= fb_u {
                 continue;
             }
-            let slice = &bytes[(fb_u - sec_start)..(fe_u - sec_start)];
-            let mut dec = Decoder::with_ip(64, slice, fb as u64, DecoderOptions::NONE);
-            while dec.can_decode() {
-                let ins = dec.decode();
-                if ins.is_invalid() {
-                    break;
-                }
-                match ins.flow_control() {
-                    FlowControl::UnconditionalBranch
-                    | FlowControl::ConditionalBranch
-                    | FlowControl::Call => {
-                        let tgt = ins.near_branch_target();
-                        if let Some((s0, s1)) = hits_interior(tgt, Some(ins.ip())) {
-                            return Err(format!(
-                                "branch at {:#x} targets {tgt:#x} inside patch span [{s0:#x}, {s1:#x})",
-                                ins.ip()
-                            ));
-                        }
-                    }
-                    _ => {}
+            let (start, end) = (u64::from(fb), u64::from(fe));
+            let first = displacements.partition_point(|&at| at < start);
+            let holds_one = displacements.get(first).is_some_and(|&at| at + 4 <= end);
+            if !holds_one && !within_a_short_branch(start, end) {
+                continue;
+            }
+            branches_stay_out(&bytes[(fb_u - sec_start)..(fe_u - sec_start)], fb, &hits_interior)?;
+        }
+    }
+    Ok(())
+}
+
+fn branches_stay_out(
+    function: &[u8],
+    rva: u32,
+    hits_interior: &impl Fn(u64, Option<u64>) -> Option<(u64, u64)>,
+) -> Result<(), String> {
+    let mut dec = Decoder::with_ip(64, function, u64::from(rva), DecoderOptions::NONE);
+    while dec.can_decode() {
+        let ins = dec.decode();
+        if ins.is_invalid() {
+            break;
+        }
+        match ins.flow_control() {
+            FlowControl::UnconditionalBranch | FlowControl::ConditionalBranch | FlowControl::Call => {
+                let tgt = ins.near_branch_target();
+                if let Some((s0, s1)) = hits_interior(tgt, Some(ins.ip())) {
+                    return Err(format!(
+                        "branch at {:#x} targets {tgt:#x} inside patch span [{s0:#x}, {s1:#x})",
+                        ins.ip()
+                    ));
                 }
             }
+            _ => {}
         }
     }
     Ok(())
@@ -2050,6 +2079,129 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    fn every_function_decoded(
+        code_sections: &[(u32, &[u8])],
+        pdata_entries: &[(u32, u32, u32)],
+        spans: &[PatchSpan],
+    ) -> Result<(), String> {
+        let hits_interior = |target: u64, source: Option<u64>| {
+            let at = spans.partition_point(|s| s.1 <= target);
+            spans.get(at).filter(|s| target > s.0 && target < s.1).and_then(|&(s0, s1, own_edge)| {
+                let own = source.is_some_and(|source| own_edge == Some((source, target)));
+                (!own).then_some((s0, s1))
+            })
+        };
+        for &(rva, bytes) in code_sections {
+            for &(start, end, _) in pdata_entries {
+                if start >= rva && end as usize <= rva as usize + bytes.len() {
+                    let function = &bytes[(start - rva) as usize..(end - rva) as usize];
+                    branches_stay_out(function, start, &hits_interior)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_branch_into_a_patch_is_found_from_any_function_as_when_all_are_decoded() {
+        const RVA: u32 = 0x4000;
+        const FUNCTION: u32 = 0x120;
+        const FUNCTIONS: u32 = 300;
+        let span = |k: u32, from: u32, to: u32| {
+            let start = u64::from(RVA + k * FUNCTION);
+            (start + u64::from(from), start + u64::from(to), Some((start + u64::from(to) - 2, start + u64::from(from) + 12)))
+        };
+        let mut spans = [span(200, 0, 0x20), span(40, 0x70, 0x90), span(41, 0x100, 0x120)];
+        let functions: Vec<_> = (0..FUNCTIONS).map(|k| (RVA + k * FUNCTION, RVA + (k + 1) * FUNCTION, 0)).collect();
+        let mut quiet = vec![0x90; (FUNCTIONS * FUNCTION) as usize];
+        for k in 0..FUNCTIONS {
+            let start = (k * FUNCTION) as usize;
+            let to = ((k * 7919) % FUNCTIONS) as i32 * FUNCTION as i32;
+            quiet[start + 0x40] = 0xE8;
+            quiet[start + 0x41..start + 0x45].copy_from_slice(&(to - (start as i32 + 0x45)).to_le_bytes());
+            quiet[start + 0xE0] = 0xC3;
+        }
+        let mut both = |code: &[u8]| {
+            let found = verify_spans_no_interior_targets(&[(RVA, code)], &functions, &[], &mut spans);
+            assert_eq!(found, every_function_decoded(&[(RVA, code)], &functions, &spans));
+            found
+        };
+        assert_eq!(both(&quiet), Ok(()));
+
+        let long: [&[u8]; 3] = [&[0xE8], &[0xE9], &[0x0F, 0x84]];
+        for from in [0, 3, 39, 40, 41, 199, 200, 201, FUNCTIONS - 1] {
+            for (opcode, target) in long.iter().flat_map(|o| [(o, 200 * FUNCTION + 5), (o, 40 * FUNCTION + 0x8F)]) {
+                let mut code = quiet.clone();
+                let at = (from * FUNCTION + 0xB0) as usize;
+                let end = at + opcode.len() + 4;
+                code[at..at + opcode.len()].copy_from_slice(opcode);
+                code[end - 4..end].copy_from_slice(&(target as i32 - end as i32).to_le_bytes());
+                assert!(both(&code).is_err(), "from function {from} to {target:#x}");
+            }
+        }
+        for (at, target) in [(39 * FUNCTION + 0x11E, 40 * FUNCTION + 0x71), (42 * FUNCTION, 41 * FUNCTION + 0x101), (201 * FUNCTION, 200 * FUNCTION + 0x1F)] {
+            let distance = target as i32 - (at as i32 + 2);
+            let mut code = quiet.clone();
+            code[at as usize..at as usize + 2].copy_from_slice(&[0xEB, distance as i8 as u8]);
+            assert_eq!(both(&code).is_err(), i8::try_from(distance).is_ok(), "from {at:#x} to {target:#x}");
+        }
+        let mut own = quiet.clone();
+        let at = (200 * FUNCTION + 0x1E) as usize;
+        own[at..at + 2].copy_from_slice(&[0x75, (12 - 0x20_i32) as u8]);
+        assert_eq!(both(&own), Ok(()));
+        own[at + 1] += 1;
+        assert!(both(&own).is_err());
+    }
+
+    #[test]
+    #[ignore = "requires COROQ_NATIVE_JOBS_TEST_IMAGE pointing at the retail image"]
+    fn the_whole_retail_image_is_searched_alike() {
+        use std::time::Instant;
+        let (file, info) = test_image::retail_image();
+        let image = test_image::TitleImage::whole(&file, &info);
+        let started = Instant::now();
+        let found = verify_image_cas_targets(image.base(), &info);
+        let searched = started.elapsed();
+        let started = Instant::now();
+        let decoded = verify_image_patch_targets(image.base(), &info, |code, pdata, _| {
+            let mut spans: Vec<PatchSpan> = CAS_SITES
+                .iter()
+                .map(|s| {
+                    let end = (s.span_rva + s.expected.len()) as u64;
+                    (s.span_rva as u64, end, Some((end - 2, s.lea_rva as u64)))
+                })
+                .collect();
+            spans.sort_unstable_by_key(|s| s.0);
+            println!("{} functions", pdata.len());
+            every_function_decoded(code, pdata, &spans)
+        });
+        println!("patch targets: searched in {searched:.1?}, all decoded in {:.1?}", started.elapsed());
+        assert_eq!(found, decoded);
+        assert_eq!(found, Ok(()));
+
+        let threads = coroq_game::hooks::find_build_hooks(TITLE_IMAGE_BLAKE3).and_then(|h| h.subrender).unwrap();
+        let moved: Vec<coroq_loader::Moved> = threads
+            .tables
+            .iter()
+            .map(|t| coroq_loader::Moved {
+                rva: t.rva as u32,
+                len: t.len as u32,
+                room: t.len as u32,
+                sites: coroq_loader::Sites::Searched(t.sites),
+                extra: t.extra,
+                fields: t.fields,
+                subtracting: &[],
+            })
+            .collect();
+        let started = Instant::now();
+        let homes = unsafe { coroq_loader::move_data(image.base(), &moved) }.unwrap();
+        println!("{} arrays moved in {:.1?}", homes.len(), started.elapsed());
+        assert_eq!(homes.len(), moved.len());
+        let started = Instant::now();
+        assert!(unsafe { coroq_loader::function_ends(image.base(), &[CAS_SITES[0].span_rva as u32]) }.len() == 1);
+        println!("one function's end found in {:.1?}", started.elapsed());
     }
 
     #[test]
