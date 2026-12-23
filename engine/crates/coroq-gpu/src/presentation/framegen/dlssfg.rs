@@ -1139,7 +1139,11 @@ fn input_copies(epoch: u64, depth: &ID3D12Resource, vectors: &ID3D12Resource) ->
         motion_vectors = format_args!("{}x{} format {}", vectors_key.0, vectors_key.1, vectors_key.2),
         "frame generation: copies of the frame's depth and motion vectors made"
     );
-    *slot = Some(made.clone());
+    let before = slot.replace(made.clone());
+    drop(slot);
+    if let Some(before) = before {
+        crate::host::retire(before);
+    }
     Some(made)
 }
 
