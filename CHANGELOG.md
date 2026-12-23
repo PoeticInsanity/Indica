@@ -265,6 +265,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   and the compiler copied what follows for each of them. For the light probes, it now makes a program about three times
   shorter on RX 6000, RX 7000 and RX 9000 cards, in 3 to 5 seconds instead of 37 to 106. The picture is the same. What a
   card gains was not measured in the game (`COROQ_NEST_JOINS=0`: as before).
+- **AMD:** On RX 7000 and RX 9000 cards too, that program of the light probes makes once a value that several branches
+  need, as it did on the RX 6000. It is a quarter shorter again, and holds fewer values at once: the card can keep 12
+  groups of threads of it waiting side by side, instead of 7 or 8 (`COROQ_AMD_PLACE_VALUES=0`: as before).
 
 ### Fixed
 

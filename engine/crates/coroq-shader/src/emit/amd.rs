@@ -82,6 +82,10 @@ impl AmdProfile {
         self.0 & Self::RDNA3 != 0
     }
 
+    pub(super) fn radeon(self) -> bool {
+        self.rdna2() || self.rdna3() || self.dimensions()
+    }
+
     fn fades(self) -> bool {
         self.0 & Self::FADES != 0
     }
@@ -342,24 +346,24 @@ pub(super) fn kept_first_lane(pixel: bool) -> bool {
     *ON.get_or_init(|| std::env::var("COROQ_AMD_KEEP_FIRST_LANE").map_or(true, |v| v.trim() != "0"))
 }
 
-fn rdna2_lever(value: Option<&str>, rdna2: bool) -> bool {
+fn lever(value: Option<&str>, unset: bool) -> bool {
     match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
         Some("0" | "off" | "false" | "no") => false,
         Some("1" | "on" | "true" | "yes") => true,
-        _ => rdna2,
+        _ => unset,
     }
 }
 
 pub fn lane_bits_stay() -> bool {
     static ASKED: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
     let asked = ASKED.get_or_init(|| std::env::var("COROQ_AMD_LOCAL_LANE_BITS").ok());
-    rdna2_lever(asked.as_deref(), amd_profile().rdna2())
+    lever(asked.as_deref(), amd_profile().rdna2())
 }
 
 pub fn places_values() -> bool {
     static ASKED: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
     let asked = ASKED.get_or_init(|| std::env::var("COROQ_AMD_PLACE_VALUES").ok());
-    rdna2_lever(asked.as_deref(), amd_profile().rdna2())
+    lever(asked.as_deref(), amd_profile().radeon())
 }
 
 const WIDE_JOIN: usize = 16;
@@ -388,14 +392,14 @@ pub(super) fn an_rdna2_card() -> AmdProfile {
 }
 
 #[test]
-fn an_rdna2_lever_is_on_for_those_cards_alone_unless_switched() {
-    assert!(rdna2_lever(None, true) && !rdna2_lever(None, false));
-    assert!(!rdna2_lever(Some(" Off "), true) && rdna2_lever(Some("1"), false) && rdna2_lever(Some("x"), true));
+fn a_lever_is_on_for_its_cards_alone_unless_switched() {
+    assert!(lever(None, true) && !lever(None, false));
+    assert!(!lever(Some(" Off "), true) && lever(Some("1"), false) && lever(Some("x"), true));
     assert!(on(an_rdna2_card(), || lane_bits_stay() && places_values()));
-    let others = [Generation::Rdna3, Generation::Rdna4].map(|g| AmdProfile::select(g, true, true, true));
-    for card in others.into_iter().chain([AmdProfile::default()]) {
-        assert!(!on(card, || lane_bits_stay() || places_values()), "{card:?}");
+    for newer in [Generation::Rdna3, Generation::Rdna4].map(|g| AmdProfile::select(g, false, false, false)) {
+        assert!(on(newer, || !lane_bits_stay() && places_values()), "{newer:?}");
     }
+    assert!(!on(AmdProfile::default(), || lane_bits_stay() || places_values()));
 }
 
 pub(super) fn nonuniform_index(index: V, nonuniform: bool) -> bool {
