@@ -335,6 +335,7 @@ internal sealed class Preferences {
     public int agentConsent { get; set; }
     public List<string> agentOff { get; set; }
     public bool onboarded { get; set; }
+    public bool adviceOwed { get; set; }
     public int tour { get; set; }
     public int tourGame { get; set; }
     public double prepRate { get; set; }

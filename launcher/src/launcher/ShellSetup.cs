@@ -39,7 +39,7 @@ internal sealed partial class Shell {
     string setupError, setupPicked;
     GameEntry setupGame;
     Button setupMain;
-    bool setupTuned, setupFolders;
+    bool setupFolders;
 
     bool FirstRun { get { return !prefs.onboarded && prefs.library.Count == 0; } }
     internal static int SetupIndex(string step) { return Array.IndexOf(SetupOrder,step); }
@@ -287,17 +287,46 @@ internal sealed partial class Shell {
         var t = Tuned;
         return t != null ? t.Console : FirstPreset == GraphicsPresets.Performance || Requirements.Tier(hardware) == "low" ? "series-s" : "series-x";
     }
+    bool CardKnown { get { return hardware != null && hardware.Preferred != null; } }
     void AdviseConsole() {
-        if (hardware == null || prefs.onboarded || setupTuned) return;
-        setupTuned = true;
+        if (!CardKnown || !prefs.adviceOwed || prefs.onboarded && !Product.Enabled(SkippedAdvice)) return;
+        prefs.adviceOwed = false;
         if (Tuned != null) ApplyTuning(Tuned,false);
         if (prefs.firstPreset != null) ChooseFirstPreset(prefs.firstPreset);
         else if (FirstPreset != GraphicsPresets.Balanced) WriteFirstPreset(FirstPreset);
         string console = AdvisedConsole();
-        if (prefs.console == console) return;
-        prefs.console = console;
-        foreach (var g in prefs.library.Where(g => g.lastPlayed == 0)) if (ShaderPrep.PerConsole) MoveTo(g,console); else g.console = console;
+        if (prefs.console != console) {
+            prefs.console = console;
+            foreach (var g in prefs.library.Where(g => g.lastPlayed == 0)) if (ShaderPrep.PerConsole) MoveTo(g,console); else g.console = console;
+        }
         Persist();
+    }
+    IEnumerable<GraphicsSettings> OwnWritings(PresetPc pc) {
+        foreach (var t in new[]{ null, Tuned }.Distinct()) foreach (var with in new[]{ null, prefs.firstPreset == null ? null : new PresetPc { Lines = pc.Lines }, pc }.Distinct()) {
+            var own = GraphicsSettings.Defaults();
+            if (t != null) { own.RecommendPicture(t); own.SetRecommended(t); }
+            if (with != null) GraphicsPresets.Write(GraphicsPresets.Find(FirstPreset),own,with);
+            yield return GraphicsSettings.Of(own.Written());
+        }
+    }
+    bool LeftAlone(string where) {
+        var g = GraphicsSettings.Load(where);
+        return !g.ReadOnly && OwnWritings(PcFor(g)).Any(own => SettingsChanged.Between(g,own).Count == 0);
+    }
+    bool NothingPicked { get {
+        var rest = new Preferences();
+        return prefs.console == rest.console && prefs.library.All(g => g.console == rest.console) && !prefs.streamPicked && prefs.streamBudget == rest.streamBudget
+            && prefs.cardBudget == rest.cardBudget && AllSettingsHomes().All(LeftAlone);
+    } }
+    internal const string SkippedAdvice = "COROQ_SKIPPED_ADVICE";
+    bool AdviseSkipped() {
+        if (demo || CliRun != null || !CardKnown || !prefs.adviceOwed || !Product.Enabled(SkippedAdvice)) return false;
+        bool given = NothingPicked;
+        if (given) AdviseConsole(); else { prefs.adviceOwed = false; Persist(); }
+        if (Diagnostics.Enabled)
+            Diagnostics.LauncherLog(home,"First start left before its page about this PC: " + (given ? "what suits this PC is written, " + prefs.console + " and the preset " + FirstPreset
+                : "something was picked since, nothing is written"));
+        return given;
     }
 
     RadioButton SetupChoice(Panel list,string group,string name,string line,string mark,TextBlock end,bool on,Action act) {
@@ -480,6 +509,7 @@ internal sealed partial class Shell {
         Entry(list,label,move,cache ? path + "\n" + T("setupCacheHint") : path);
     }
     void LeaveSetup() {
+        Guard(delegate { AdviseSkipped(); });
         prefs.onboarded = true; setupStep = setupReached = 0; setupError = setupPicked = null; setupGame = null; setupBar = null;
         Guard(Persist);
         if (!demo)

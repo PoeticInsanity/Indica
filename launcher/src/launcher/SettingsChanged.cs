@@ -185,6 +185,17 @@ internal static class SettingsChanged {
         return names;
     }
     internal static int Count(GraphicsSettings g,ICollection<string> held = null) { return Every(g,held).Count; }
+    static string PresetOf(GraphicsSettings g) {
+        var record = g.Field(GraphicsPresets.Record) as Dictionary<string,object>;
+        return record == null ? null : record.Get("id") as string ?? "own";
+    }
+    internal static List<string> Between(GraphicsSettings a,GraphicsSettings b) {
+        var names = List.Where(s => !Same(Read(s,RawOf(a,s.Name)),Read(s,RawOf(b,s.Name)))).Select(s => s.Name).ToList();
+        names.AddRange(others.Concat(new[]{"console_request"}).Where(key => !GraphicsSettings.SameValue(a.Held(key),b.Held(key))));
+        if (PresetOf(a) != PresetOf(b)) names.Add(GraphicsPresets.Record);
+        if ((a.Field("recommended") == null) != (b.Field("recommended") == null)) names.Add("recommended");
+        return names;
+    }
     static object ReflexUnderGeneration(object reflex) { return reflex as string == "off" ? "on" : reflex; }
     internal static string[] HeldFor(GameEntry game,GraphicsSettings g) {
         if (game == null || g == null) return new string[0];

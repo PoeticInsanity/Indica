@@ -116,7 +116,7 @@ internal sealed partial class Shell : Window {
         TextOptions.SetTextFormattingMode(this,TextFormattingMode.Ideal);
         dark = ThemeDark();
         if (prefs.startPage == "recent" && Library.Recent(prefs.library) != null) { current = Library.Recent(prefs.library); page = "details"; }
-        if (!demo && FirstRun) page = "setup";
+        if (!demo && FirstRun) { page = "setup"; prefs.adviceOwed = true; }
         AllowDrop = !demo && Product.Enabled("COROQ_LAUNCHER_DROP");
         DragEnter += (s,e) => { if (TakesDrops && e.Data.GetDataPresent(DataFormats.FileDrop)) DropOverlay(true); };
         DragLeave += (s,e) => DropOverlay(false);
@@ -617,6 +617,8 @@ internal sealed partial class Shell : Window {
             return;
         }
         foreach (string where in AllSettingsHomes().ToList()) {
+            var game = allGames ? null : GameOfHome(where);
+            if (game != null && game.lastPlayed != 0) continue;
             var g = GraphicsSettings.Ensure(where,prefs.language);
             if (g.ReadOnly) continue;
             g.RecommendPicture(t); g.SetRecommended(t);
@@ -1402,7 +1404,8 @@ internal sealed partial class Shell : Window {
         var outdated = working ? new List<GameEntry>() : Outdated(fresh);
         if (outdated.Count > 0) { Guard(Persist); changed = true; }
         if (!working) Guard(delegate { PrepareOutdated(outdated,true); ResumeBackground(); });
-        if (page == "setup" && SetupAt == "pc") Guard(AdviseConsole);
+        if (page == "setup") { if (SetupAt == "pc") Guard(AdviseConsole); }
+        else Guard(delegate { if (AdviseSkipped()) { changed = true; AfterConsole(); } });
         if (SettleForHardware(fresh)) changed = true;
         Guard(CheckWindows);
         Guard(delegate { ReadPcFacts(fresh); });

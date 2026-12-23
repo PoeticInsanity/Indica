@@ -4386,6 +4386,9 @@ internal static class Checks {
             case "small38":
                 Shell.Small38Checks(root);
                 break;
+            case "skippedStart":
+                WithDefaultFeature(Shell.SkippedAdvice,() => Shell.SkippedStartChecks(root));
+                break;
             case "mfgDriver":
                 WithDefaultFeature(Requirements.MfgDriverSwitch,() => Shell.MfgDriverChecks(home));
                 break;
