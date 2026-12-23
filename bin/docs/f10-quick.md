@@ -13,7 +13,7 @@ One preset for the whole picture, then the rows players change most.
 | Preset | What you get |
 | --- | --- |
 | **Console** | The picture as the console draws it: no upscaling, no generated frames, full textures and the game's own frame rate. Heavy on most PCs. |
-| **Balanced**, for this PC | A sharp picture that stays smooth on this graphics card: its best upscaler, ray tracing where the card has it, textures that fit its memory. It follows the launcher's [recommended settings](recommendations.md). |
+| **Balanced**, for this PC | A sharp picture that stays smooth on this graphics card: its best upscaler, ray tracing where the card has it, textures that fit its memory. It follows the launcher's [recommended settings](recommendations.md). On a card with 6 GB, **Performance** is the one marked for this PC. |
 | **Quality** | For a card with power to spare: upscaling in Quality, or at native size up to 1080p, shadows and ray tracing on High, no generated frames, full textures from 10 GB of video memory. What you already set higher stays. |
 | **Performance** | More frames per second: upscaling in Performance, lighter shadows and ray tracing, draw distance at 80%, crowd and traffic at 70%. A card that generates frames and has more than 8 GB also gets frame generation ×2, with **Automatic generation**. |
 | **PS5 Pro** | Close to what a PS5 Pro shows: 2560 × 1440 at native size, with ray tracing. The game draws 30 frames per second and frame generation doubles them. Listed when the console is Series X. |

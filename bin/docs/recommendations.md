@@ -4,13 +4,13 @@
 
 What the launcher chooses for your PC, how it chooses, and how to come back to it.
 
-**On this page:** [What the launcher chooses](#what-the-launcher-chooses) · [On a game's page](#on-a-games-page) · [What Balanced sets](#what-balanced-sets) · [Console and streaming memory](#console-and-streaming-memory) · [Upscaling mode and frame generation](#upscaling-mode-and-frame-generation)
+**On this page:** [What the launcher chooses](#what-the-launcher-chooses) · [On a game's page](#on-a-games-page) · [What Balanced sets](#what-balanced-sets) · [Console and streaming memory](#console-and-streaming-memory) · [Cards with 6 GB](#cards-with-6-gb) · [Upscaling mode and frame generation](#upscaling-mode-and-frame-generation)
 
 ## What the launcher chooses
 
 From the graphics card, its video memory and the PC's memory, the launcher works out three things for this PC: the console, the streaming memory, and what the preset **Balanced** sets. Nothing is chosen while the card or the memory is unknown.
 
-- **First start.** At the step **This PC**, the launcher sets the console of new games and the streaming memory. The next step, **Look**, asks which preset new games start with: **Console**, **Balanced**, **Quality** or **Performance**, and **Balanced** if you skip it. A game you have already played keeps its settings.
+- **First start.** At the step **This PC**, the launcher sets the console of new games and the streaming memory. The next step, **Look**, asks which preset new games start with: **Console**, **Balanced**, **Quality** or **Performance**. If you skip it, that is **Balanced**, or **Performance** on a [card with 6 GB](#cards-with-6-gb). A game you have already played keeps its settings.
 - **A game added later** starts with that same preset, made for this PC.
 - **In the game**, the menu (F10) has the same presets, with the same values. See [Quick settings](f10-quick.md).
 
@@ -18,7 +18,7 @@ From the graphics card, its video memory and the PC's memory, the launcher works
 
 **Game settings** opens on **Quick settings**, with one preset for the whole picture at the top.
 
-- Choose **Balanced**, marked **for this PC**, to take what the launcher recommends. **Undo** puts back what you had, until your next change.
+- Choose the one marked **for this PC**, **Balanced** on most cards, to take what the launcher recommends. **Undo** puts back what you had, until your next change.
 - Change a setting the preset holds and its name becomes **Custom**, with where it comes from: **From Balanced, 2 settings changed**. **Revert** goes back to the preset; **Save** keeps your mix as a preset of your own.
 - Your frame rate limit and your resolution stay as they are.
 
@@ -54,17 +54,30 @@ From the graphics card, its video memory and the PC's memory, the launcher works
 - A Radeon RX 6000 or 7000 needs 16 GB of video memory for Series X.
 - Laptop cards, the GeForce RTX 20, the Radeon RX 9000 and Intel Arc cards get Series S: they run it more smoothly.
 - Without Resizable BAR, the streaming memory and the texture detail follow the next lower size of video memory: 16 GB counts as 12, 12 as 10, 10 as 8, 8 as 6. A 12 GB card without it gets 4,000 MB on Series X.
+- The memory is the one installed in the PC, even when the processor's own graphics keeps up to 3 GB of it from Windows, as on many laptops. Beyond 3 GB, what Windows can use counts.
 - A streaming memory you choose stays yours. The one the launcher sets follows its choice at each start. Both are in **Game settings** › **Graphics** › **Memory**, for all your games.
 
 > [!NOTE]
-> A new console means that game's shaders are prepared again: each console has its own cache.
+> Each console has its own shaders. They are prepared the first time the game is set to it; going back to the other console finds its shaders ready.
+
+## Cards with 6 GB
+
+GeForce RTX 2060, RTX 3050 6 GB, GTX 1660, Arc A380. Windows leaves a game a little more than 5 GB of such a card, less with a browser open. A new game starts there with less to hold:
+
+- **Series S**, and an output of 1080 lines at most, whatever the screen;
+- the preset **Performance**: upscaling in Performance, so 960 × 540 to draw at 1080p, lighter shadows and ray tracing, a draw distance at 80%, crowd and traffic at 70%;
+- textures two levels down, and no frame generation.
+
+Every one of these stays yours to change. In the game, when the card is full, the engine keeps on it what is drawn into and the ray tracing structures, and moves textures and the game's buffers to the PC's memory first.
+
+`COROQ_SIX_GB_CARD=0`, set before the launcher starts, gives such a card the settings and the rules of an 8 GB one.
 
 ## Upscaling mode and frame generation
 
 The base is the frame rate without frame generation. The launcher picks the sharpest upscaling mode whose base holds the target.
 
 1. **Target.** 45 frames per second on Series X, where the game runs at 60, and 30 on Series S. Where the game's own rate is 30, a base of 28.5 counts as holding it.
-2. **Modes.** From the sharpest: Quality, Balanced, Performance, and DLAA (native with FSR) once a game has been measured on a card of more than 8 GB. Only the modes that render 720 lines or more: at 1080p, Quality or DLAA. Never Ultra Performance.
+2. **Modes.** From the sharpest: Quality, Balanced, Performance, and DLAA (native with FSR) once a game has been measured on a card of more than 8 GB. Only the modes that render 720 lines or more: at 1080p, Quality or DLAA. A card with 6 GB goes down to 540 lines: at 1080p, Performance too. Never Ultra Performance.
 3. **Choice.** The sharpest mode whose base reaches the target. A sharper mode also stays when its base is 30 or more and the lightest mode would gain less than 10%. Otherwise, the lightest mode allowed.
 4. **Frame generation.** ×2 only when a game has been measured, the chosen mode's base is between 40 and 45, and the card makes ×2 and has more than 8 GB. Otherwise off, and never on Series S.
 

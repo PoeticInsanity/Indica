@@ -228,7 +228,7 @@ longue, voir plus bas). Consentement : le joueur est interrogé dans Coroq.
 | `get_recommendations` | Les paramètres conseillés pour ce PC, chaque changement avec sa raison (`from`, `to`, `reason`, `why`). | lecture | non |
 | `apply_recommendations` | Écrit le conseil dans les paramètres du jeu, après une sauvegarde. | écriture | oui |
 | `estimate_vram` | La mémoire vidéo que demandent les paramètres d’un jeu sur cette carte, avec `settings` essayés sur une copie. | lecture | non |
-| `get_pc_checks` | Les vérifications de ce PC (ReBAR, vitesse mémoire, délai du pilote, disques, logiciels en conflit, Mode Jeu, plan d’alimentation, fréquence d’écran, âge du pilote, Common Controls, VC++…), chacune avec sa correction. | lecture | non |
+| `get_pc_checks` | Les vérifications de ce PC (ReBAR, vitesse mémoire, délai du pilote, disques, logiciels en conflit, Mode Jeu, plan et mode d’alimentation, fréquence d’écran, âge du pilote, Common Controls, VC++…), chacune avec sa correction. | lecture | non |
 | `list_crashes` | Les rapports de plantage du moteur : cause, module fautif, résumé. | lecture | non |
 | `get_crash` | Un rapport de plantage : cause, module fautif, exception, la correction connue, les lignes du rapport (masquées). | lecture | non |
 | `get_logs` | La fin de `launcher.log` ou `engine.log` (`source`, `tail` jusqu’à 2000 lignes), masquée. | lecture | non |

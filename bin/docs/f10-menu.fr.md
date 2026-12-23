@@ -58,7 +58,7 @@ Changer les paramètres du jeu sans en sortir : ouvrir le menu, trouver une lign
 
 ## Trouver un paramètre
 
-Ctrl+F, ou Affichage à la manette, cherche dans toutes les pages à la fois, volets compris. Tapez le début d'un mot, en français ou en anglais, puis validez un résultat pour aller à sa ligne. À la manette, un clavier s'ouvre à l'écran.
+Ctrl+F, ou Affichage à la manette, cherche dans toutes les pages à la fois, volets compris. Tapez le début d'un mot, en français ou en anglais, puis validez un résultat pour aller à sa ligne. À la manette, un clavier s'ouvre à l'écran. Un paramètre masqué par un autre vient en dernier et dit lequel : sélectionnez-le pour aller à celui-là.
 
 ## Quand un changement s'applique
 
@@ -72,7 +72,7 @@ Un point marque les pages, les volets et les lignes où un changement attend. Qu
 
 ## Voir le jeu
 
-Dans [Graphismes](f10-graphics.fr.md) et [Affichage](f10-display.fr.md), maintenez C, ou LT à la manette : le menu s'efface, le jeu se voit, et la ligne choisie reste en bas avec sa valeur. ← → la changent toujours. Relâchez pour retrouver le menu.
+Dans [Graphismes](f10-graphics.fr.md), [Affichage](f10-display.fr.md) et [Overlay](f10-overlay.fr.md), maintenez C, ou LT à la manette : le menu s'efface, le jeu se voit, et la ligne choisie reste en bas avec sa valeur. ← → la changent toujours. Relâchez pour retrouver le menu.
 
 ## Relancer ou quitter
 

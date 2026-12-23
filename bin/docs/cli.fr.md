@@ -8,7 +8,7 @@ sur lequel un script peut compter.
 
 English: [cli.md](cli.md)
 
-**Sur cette page :** [Utilisation](#utilisation) · [Commandes et options](#commandes-et-options) · [Sortie : texte, JSON, tableau, CSV](#sortie-texte-json-tableau-csv) · [Pendant qu’un jeu tourne](#pendant-quun-jeu-tourne) · [Ce PC, plantages et journaux](#ce-pc-plantages-et-journaux) · [Changements : paramètres, sauvegardes, mods, shaders, touches](#changements-paramètres-sauvegardes-mods-shaders-touches) · [Notes de version hors ligne](#notes-de-version-hors-ligne) · [Codes de sortie](#codes-de-sortie) · [Erreurs et raisons](#erreurs-et-raisons) · [Ce qu’il affiche : JSON (`--json`)](#ce-quil-affiche-json---json) · [Balayage : quels paramètres changent les performances](#balayage-quels-paramètres-changent-les-performances) · [Matrice : plusieurs paramètres dans une tâche](#matrice-plusieurs-paramètres-dans-une-tâche) · [Résultats](#résultats) · [Captures](#captures) · [Agents IA](#agents-ia) · [Fichiers](#fichiers) · [Exemples](#exemples) · [Voir aussi](#voir-aussi)
+**Sur cette page :** [Utilisation](#utilisation) · [Commandes et options](#commandes-et-options) · [Sortie : texte, JSON, tableau, CSV](#sortie-texte-json-tableau-csv) · [Pendant qu’un jeu tourne](#pendant-quun-jeu-tourne) · [Ce PC, plantages et journaux](#ce-pc-plantages-et-journaux) · [Changements : paramètres, sauvegardes, mods, shaders, touches](#changements-paramètres-sauvegardes-mods-shaders-touches) · [Notes de version hors ligne](#notes-de-version-hors-ligne) · [Codes de sortie](#codes-de-sortie) · [Erreurs et raisons](#erreurs-et-raisons) · [Ce qu’il affiche : JSON (`--json`)](#ce-quil-affiche-json---json) · [Les paramètres que connaît la ligne de commande](#les-paramètres-que-connaît-la-ligne-de-commande) · [Balayage : quels paramètres changent les performances](#balayage-quels-paramètres-changent-les-performances) · [Matrice : plusieurs paramètres dans une tâche](#matrice-plusieurs-paramètres-dans-une-tâche) · [Résultats](#résultats) · [Captures](#captures) · [Agents IA](#agents-ia) · [Fichiers](#fichiers) · [Exemples](#exemples) · [Voir aussi](#voir-aussi)
 
 ## Utilisation
 
@@ -57,12 +57,12 @@ Pour les outils offerts aux agents IA par le serveur MCP local (`coroq-cli mcp`)
 | `coroq-cli bench <game> [--zones 1,2\|all] [--warm] [--profile P] [--console C] [--json]` | Le benchmark intégré : toutes les zones, ou celles données ; `--warm` les survole d’abord une fois, sans mesure. |
 | `coroq-cli bench <game> --sweep <setting> [--values a,b] [--zones 1,2] [--reference-runs 1-5] [--profile P] [--console C] [--json]` | Un passage court pour chaque valeur d’un paramètre, comparé à la référence (voir [Balayage](#balayage-quels-paramètres-changent-les-performances)). |
 | `coroq-cli bench <game> [--set k=v]... [--matrix M \| --matrix-file -] [options] [--json]` | Une matrice de paramètres (voir [Matrice](#matrice-plusieurs-paramètres-dans-une-tâche)) ; `--matrix-file -` la lit sur l’entrée standard. |
-| `coroq-cli settings [--scope graphics\|title\|all] [--json]` | Le catalogue des paramètres : clés, valeurs, défaut, moment où chacun s’applique, variable qui le remplace, contraintes. |
+| `coroq-cli settings [--scope graphics\|title\|engine\|all] [--json]` | Le catalogue des paramètres : clés, valeurs, défaut, moment où chacun s’applique, variable qui le remplace, contraintes (voir [Les paramètres que connaît la ligne de commande](#les-paramètres-que-connaît-la-ligne-de-commande)). |
 | `coroq-cli settings get <game> [--json]` | Les valeurs en vigueur du jeu, les valeurs que son fichier contient et que le moteur refuse, les paramètres qu’une variable impose. |
 | `coroq-cli settings validate - [--json]` | Des paramètres lus sur l’entrée standard, vérifiés clé par clé : un préréglage, les champs de graphics.json, ou les clés et valeurs du catalogue (et leurs contraintes). |
 | `coroq-cli settings apply <game> --profile P [--json]` | Écrit le profil dans les paramètres propres du jeu, après une sauvegarde dans `agent\backups\`. Le joueur l’autorise d’abord dans le dialogue de Coroq. |
 | `coroq-cli settings restore <game> [--backup ID] [--json]` | Remet une sauvegarde en place (la dernière par défaut). Le joueur l’autorise d’abord. |
-| `coroq-cli config [--json]` | Ce PC : cartes (VRAM, budget, pilote et sa date, Resizable BAR, GPU upload heaps, DXR, mesh shaders, SM 6.6), processeur (cœurs, fils, 3D V-Cache), mémoire et fichier d’échange, Windows, écrans, planification matérielle, mode d’alimentation, batterie ; ce que le moteur a vu de chaque jeu (`capabilities.json`, filtré). |
+| `coroq-cli config [--json]` | Ce PC : cartes (VRAM, budget, pilote et sa date, Resizable BAR, GPU upload heaps, DXR, mesh shaders, SM 6.6), processeur (cœurs, fils, 3D V-Cache), mémoire et fichier d’échange, Windows, écrans, planification matérielle, mode de gestion de l’alimentation, mode d’alimentation, batterie ; ce que le moteur a vu de chaque jeu (`capabilities.json`, filtré). |
 | `coroq-cli status [<game>] [--wait-prep [--timeout S]] [--json]` | Ce qui tourne (un moteur, la fenêtre et son état, la tâche d’un agent), les shaders de chaque jeu (`ready`, `partial`, `building`, `needed`), `complete_left`, `prep_incomplete`, les écrans d’accueil passés. `--wait-prep` attend tant que les shaders du jeu sont en préparation. |
 | `coroq-cli schema [--json]` | Les clés de chaque ligne JSON, les codes de sortie et leurs familles, les codes d’erreur, les valeurs de `reason_id`, les paramètres et leurs contraintes. |
 | `coroq-cli explain [<code>] [--json]` | Ce que signifie un code d’erreur et comment le réparer ; sans code, tous les codes avec leur numéro de sortie (voir [Erreurs et raisons](#erreurs-et-raisons)). |
@@ -76,7 +76,7 @@ Pour les outils offerts aux agents IA par le serveur MCP local (`coroq-cli mcp`)
 | `coroq-cli live [--watch [--count N] [--interval S]] [--json]` | Pendant qu’un jeu tourne : images par seconde affichées et rendues, temps d’image, 1 % bas, ce qui limite, VRAM utilisée et budget, compilation des shaders, upscaler (voir [Pendant qu’un jeu tourne](#pendant-quun-jeu-tourne)). |
 | `coroq-cli stop-game [--json]` | Arrête le jeu en cours, comme Échap puis Quitter. Le joueur l’autorise d’abord. |
 | `coroq-cli recommend <game> [--apply] [--json]` | Les paramètres conseillés pour ce PC, chaque changement avec sa raison ; `--apply` les écrit après une sauvegarde, le joueur l’autorisant d’abord. |
-| `coroq-cli settings set <game> key=value... [--json]` | Change quelques paramètres du jeu par les clés du catalogue, après une sauvegarde dans `agent\backups\`. Le joueur l’autorise d’abord. |
+| `coroq-cli settings set <game> key=value... [--json]` | Change quelques paramètres du jeu par les clés du catalogue, après une sauvegarde dans `agent\backups\` ; `key=default` en remet un à son défaut. Le joueur l’autorise d’abord. |
 | `coroq-cli settings reset <game> [--json]` | Remet les paramètres du jeu au conseil pour ce PC (tous les autres à leur défaut), après une sauvegarde. Le joueur l’autorise d’abord. |
 | `coroq-cli vram <game> [--set k=v]... [--json]` | La mémoire vidéo que demandent les paramètres du jeu sur cette carte (le modèle d’ajustement de Coroq), avec les valeurs `--set` essayées sur une copie. |
 | `coroq-cli doctor [--json]` | Les vérifications de ce PC et comment corriger chacune (voir [Ce PC, plantages et journaux](#ce-pc-plantages-et-journaux)). |
@@ -148,7 +148,8 @@ affiche une ligne toutes les `--interval` secondes (1 par défaut) jusqu’à la
   Shader Model 6.6, mesh shaders, DXR, mémoire vidéo), Resizable BAR (avec les étapes du firmware pour cette carte mère), le
   pilote et son âge, la mémoire et si elle tourne sous sa vitesse nominale (XMP/EXPO), le fichier d’échange, les disques des
   jeux et du cache (un disque dur est signalé), l’espace libre, le délai du pilote graphique (TDR), la planification GPU
-  accélérée par le matériel, le mode Jeu de Windows, le mode d’alimentation et la batterie, la fréquence de rafraîchissement des écrans, les programmes connus
+  accélérée par le matériel, le mode Jeu de Windows, le mode de gestion de l’alimentation, le mode d’alimentation de Windows et la batterie, la fréquence de rafraîchissement de
+  l’écran principal et, avec deux cartes graphiques, celle où il est branché, les programmes connus
   pour entrer en conflit (outils de remappage des touches, overlays), le runtime Visual C++, les instructions du processeur, Common Controls 6. Le
   résultat les compte (`ok`, `warn`, `fail`, `unknown`, `verdict`).
 - `crash list` donne une ligne `crash` par rapport, du plus récent au plus ancien (20 par défaut) : `id`, `at`, `game` (quand une partie de la
@@ -171,15 +172,19 @@ contient que ce que la commande écrit, en lignes JSON avec `--json`.
 
 | Commande | Refusé avant la question | Sauvegarde | Résultat |
 | --- | --- | --- | --- |
-| `settings set <game> k=v...` | un moteur tourne (`engine_running`) ; une clé absente du catalogue ; une valeur non proposée ou une contrainte rompue (`value_not_offered`) ; une variable du moteur (`forbidden_variable`) | le `graphics.json` du jeu dans `agent\backups\<game>\<id>.json` (`settings restore <game> --backup <id>` le remet) | `mode: "set"`, `game`, `changed`, `backup`, `imposed` (clés qu’une variable remplace pour le moment) |
-| `settings reset <game>` | un moteur tourne ; Coroq n’a pas encore lu ce PC | la même | `mode: "reset"`, `game`, `changed` (les valeurs conseillées), `backup` |
-| `recommend <game> --apply` | un moteur tourne ; rien à changer (code 0, `changes: 0`, pas de question) | la même | `mode: "apply"`, `changed`, `skipped` (les choix propres du lanceur, console et budgets, laissés tant que sa fenêtre est ouverte), `backup` |
+| `settings set <game> k=v...` | pour un agent, un moteur tourne (`engine_running`) ; une clé absente du catalogue ; une valeur non proposée ou une contrainte rompue (`value_not_offered`) ; une variable du moteur (`forbidden_variable`) ; le fichier tenu par un autre programme | le `graphics.json` du jeu dans `agent\backups\<game>\<id>.json` (`settings restore <game> --backup <id>` le remet) | `mode: "set"`, `game`, `changed`, `backup`, `imposed` (clés qu’une variable remplace pour le moment), `next_start` (clés que le jeu en cours prendra à son prochain lancement), `not_offered` (valeurs que cette carte ne prend pas) |
+| `settings reset <game>` | pour un agent, un moteur tourne ; Coroq n’a pas encore lu ce PC | la même | `mode: "reset"`, `game`, `changed` (les valeurs conseillées), `backup` |
+| `recommend <game> --apply` | pour un agent, un moteur tourne ; rien à changer (code 0, `changes: 0`, pas de question) | la même | `mode: "apply"`, `changed`, `skipped` (les choix propres du lanceur, console et budgets, laissés tant que sa fenêtre est ouverte), `backup` |
 | `saves snapshot <game>` | un moteur tourne ; pas encore de sauvegardes | — | `mode: "snapshot"`, `id` |
 | `saves restore <game> <id>` | un moteur tourne ; pas d’instantané de ce nom (code 3) ; un instantané endommagé | les sauvegardes actuelles, dans un instantané `beforeRestore` | `mode: "restore"`, `restored`, `backup` |
 | `mods enable\|disable <name>` | pas de mod de ce nom (code 3) ; la fenêtre du lanceur est ouverte (`window_busy` : elle garde la liste) ; un moteur tourne ; déjà dans cet état (code 0, pas de question) | — | `name`, `enabled` |
 | `shaders clear <game>` | la fenêtre est ouverte ; un moteur tourne | — | `mode: "clear"`, `console`, `cleared_mb` |
-| `controls import -` | ce ne sont pas les sections des touches (`keys`, `keys.*`, `pad`, `mouse`, `sticks`, `on_foot`, `steering`, `dualsense`, `prompts`) ; un moteur tourne | chaque fichier de touches dans `agent\backups\controls\<date>\` | `status`, `files`, `entries`, `backup` |
+| `controls import -` | ce ne sont pas les sections des touches (`keys`, `keys.*`, `pad`, `mouse`, `sticks`, `on_foot`, `steering`, `dualsense`, `prompts`) ; pour un agent, un moteur tourne | chaque fichier de touches dans `agent\backups\controls\<date>\` | `status`, `files`, `entries`, `backup` |
 | `stop-game` | aucun jeu ne tourne (`game_not_running`) ; pour un agent, un programme en plein écran (`player_busy_fullscreen` : le joueur est en train de jouer) | — | `game`, `status` (`stopped`, ou `asked` s’il ne s’est pas terminé en 40 s) |
+
+Les paramètres et les touches sont dans les fichiers que lisent et écrivent les pages du lanceur et le menu F10 du jeu : un jeu en
+cours les prend dans la seconde, comme s’ils y avaient été changés, et la page ouverte les montre. Une remise à zéro garde la
+console, l’écran, la sortie audio et la langue, comme le bouton de la page.
 
 `recommend` sans `--apply` donne une ligne `change` par changement : `key` (le nom du catalogue), `from`, `to`, `reason`
 (`vram`, `ram`, `rebar`, `nvidia`, `family`, `laptop`, `measured`, `estimated`, `unmeasured`, `display`),
@@ -328,6 +333,23 @@ Chiffres : `fps` (images que le jeu rend par seconde ; les images de la géné
 `p50`, `p95`, `p99` (temps d’image, ms), `over100` (images de plus de 100 ms), `worst` (ms), `samples`, `displayed` (images
 affichées par seconde avec la génération d’images, sinon null). Ce sont les statistiques propres du benchmark, les mêmes que les résultats de la fenêtre.
 
+## Les paramètres que connaît la ligne de commande
+
+`settings` liste les paramètres des pages de jeu du lanceur qui sont gardés dans le `graphics.json` du jeu, sous les noms que
+donnent les pages. Une clé est celle du catalogue (`upscaler_mode`, `gamma`) ou, pour les paramètres venus depuis, leur place
+dans le fichier (`display.shape`, `audio.volume`, `rain_fix`). Chaque ligne donne `choices` (ses valeurs) ou `range` (son plus
+petit et son plus grand nombre), `default`, `applies` (`now` tout de suite, `reset` après une courte pause, `start` au prochain
+lancement), `scope` (`graphics`, `title` pour les paramètres propres du titre, `engine` pour ceux venus depuis) et `agent`
+(`bench` : un benchmark peut le faire varier ; `set` : on le change, sans le faire varier ; `no` : rien ne le lit dans le jeu).
+
+- `key=default` laisse Coroq choisir, comme le bouton de remise à zéro du paramètre. `settings get` répond `default` pour un
+  paramètre que personne n’a choisi, et liste à part les valeurs du fichier qu’il ne peut pas lire (`refused`). `rr_model` a
+  une valeur nommée `default` : c’est `rr_model=auto` qui le remet à son défaut.
+- `true` et `false` sont pris pour `on` et `off`, `fullscreen` pour `display.mode=borderless` ; `display.width` et
+  `display.height` vont ensemble.
+- La langue, l’écran et la sortie audio se choisissent dans la fenêtre du lanceur. Les touches, les manettes et le panneau F9 sont
+  gardés dans `overlay.toml` ; `controls export` et `controls import` lisent et écrivent les sections des touches.
+
 ## Balayage : quels paramètres changent les performances
 
 `bench <game> --sweep <setting>` mesure chaque valeur d’un paramètre (`settings` les liste ; `--values` en garde
@@ -364,7 +386,9 @@ a `step`, `steps`, `reference`, `value` et les champs du passage d’un résulta
 - **La base** est constituée des paramètres du jeu (ou du profil), avec chaque `--set key=value`. **Les facteurs** sont les
   paramètres dont les valeurs changent : `--matrix "upscaler=dlss,fsr;upscaler_mode=quality,performance"`, ou un objet JSON
   (`{"upscaler":["dlss","fsr"]}`, ou `{"factors":{...},"set":{...}}`). Les clés sont celles du catalogue (les noms propres de
-  graphics.json sont pris aussi : `dlss_mode`, `sharpen`) ; aucune variable du moteur n’est jamais prise (`forbidden_variable`).
+  graphics.json sont pris aussi : `dlss_mode`, `sharpen`) ; aucune variable du moteur n’est jamais prise (`forbidden_variable`). Un
+  paramètre dont `agent` vaut `set` dans le catalogue n’est pas de ceux qu’un benchmark fait varier : changez-le avec `settings set`,
+  puis mesurez.
 - **Les contraintes** sont des données (`settings --json`, `schema --json`, « requires ») : `upscaler_mode` et
   `upscaler_sharpening` demandent DLSS, FSR ou XeSS (le choix automatique compte) ; `render_scale` demande le mode d’upscaler personnalisé ; `frame_generator` demande la
   génération d’images ; `reflex=off` est impossible avec la génération d’images ; `taa=0` est maintenu à 1 sous DLSS, FSR ou XeSS. Une combinaison

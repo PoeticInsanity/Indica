@@ -96,7 +96,7 @@ Le moteur a vérifié le PC avant de démarrer le jeu et s'est arrêté (code de
 | Cause | Que faire |
 | --- | --- |
 | Windows antérieur à la build 19044 | le moteur ne démarre pas, ni pour jouer ni pour préparer les shaders : « Windows 10 21H2 (build 19044) ou plus récent requis ». Installez la dernière mise à jour de fonctionnalités avec Windows Update : Windows 10 21H2/22H2, LTSC 2021, ou Windows 11 |
-| Carte graphique trop ancienne : « Fonctionnalités manquantes : … » | la carte n'a pas Direct3D 12 avec Shader Model 6.6, les mesh shaders ou Resource Binding Tier 3 : il faut une NVIDIA RTX série 20, une AMD Radeon RX série 6000, une Intel Arc ou plus récente. Mettez à jour le pilote graphique, puis regardez de nouveau Paramètres › Ce PC |
+| Carte graphique trop ancienne : « Fonctionnalités manquantes : … » | la carte n'a pas Direct3D 12 avec Shader Model 6.6, les barrières avancées, les mesh shaders ou Resource Binding Tier 3 : il faut une NVIDIA RTX série 20, une AMD Radeon RX série 6000, une Intel Arc ou plus récente. Mettez à jour le pilote graphique, puis regardez de nouveau Paramètres › Ce PC. Aucune mise à jour n'aide quand le launcher dit qu'aucun pilote n'ajoute ces fonctions : une AMD Radeon d'avant les RX 5000 (RX 400, RX 500, Vega) ou une puce graphique Intel d'avant Arc |
 
 ## La préparation des shaders s'arrête
 
@@ -130,6 +130,7 @@ N'en définissez une que si l'assistance vous le demande. Ce sont des variables 
 
 - `COROQ_F10_EXPAND=1` ouvre tous les volets.
 - `COROQ_F10_APPLY=0` applique d'eux-mêmes les changements qui demandent une courte pause, 1,5 s après le dernier.
+- `COROQ_CLI_WHILE_PLAYING=0` refuse les paramètres et les touches changés avec `coroq-cli` pendant que le jeu tourne.
 - `COROQ_F10_LISTS=0` remet les flèches sur les lignes de noms qui s'ouvrent en liste, comme le mode de mise à l'échelle.
 - `COROQ_F10_SLIDE=0` fait sauter le repère de la colonne de gauche d'une page à l'autre au lieu de le faire glisser.
 - `COROQ_RESTART_BY_QUIT=1` ajoute un bouton pour relancer au-dessus de **Quitter le jeu**.

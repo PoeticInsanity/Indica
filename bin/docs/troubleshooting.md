@@ -96,7 +96,7 @@ The engine checked the PC before starting the game and stopped (exit code 2). Th
 | Cause | What to do |
 | --- | --- |
 | Windows older than build 19044 | the engine does not start, to play or to prepare shaders: "Windows 10 21H2 (build 19044) or later required". Install the latest feature update with Windows Update: Windows 10 21H2/22H2, LTSC 2021, or Windows 11 |
-| A graphics card that is too old: "Missing …" | the card lacks Direct3D 12 with Shader Model 6.6, mesh shaders or Resource Binding Tier 3: an NVIDIA RTX 20, AMD Radeon RX 6000, Intel Arc or newer is needed. Update the graphics driver, then look at Settings › This PC again |
+| A graphics card that is too old: "Missing …" | the card lacks Direct3D 12 with Shader Model 6.6, enhanced barriers, mesh shaders or Resource Binding Tier 3: an NVIDIA RTX 20, AMD Radeon RX 6000, Intel Arc or newer is needed. Update the graphics driver, then look at Settings › This PC again. No update helps where the launcher says that no driver adds these functions: an AMD Radeon older than the RX 5000 (RX 400, RX 500, Vega), or Intel graphics older than Arc |
 
 ## Preparing the shaders stops
 
@@ -130,6 +130,7 @@ Set one only when support asks. They are Windows environment variables: start th
 
 - `COROQ_F10_EXPAND=1` opens every fold.
 - `COROQ_F10_APPLY=0` applies the changes that need a short pause by themselves, 1.5 s after the last one.
+- `COROQ_CLI_WHILE_PLAYING=0` refuses the settings and keys changed with `coroq-cli` while the game runs.
 - `COROQ_F10_LISTS=0` brings back the arrows on the rows of names that open as a list, such as the upscaling mode.
 - `COROQ_F10_SLIDE=0` makes the mark of the left column jump from page to page instead of sliding.
 - `COROQ_RESTART_BY_QUIT=1` also puts a restart button above **Quit game**.
