@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 pub(crate) mod adapter;
-mod alone;
+pub(crate) mod alone;
 pub(crate) mod arc;
 mod asked_device;
 pub(crate) mod batch_lifetime;
@@ -485,6 +485,18 @@ pub(crate) fn install_warp_or_say_why() {
     assert!(HOST.set(made.ok()).is_ok());
 }
 
+pub(crate) fn on_software_card() -> Result<(), String> {
+    let taken = asked_device::asked() == Asked::Software && host().is_some();
+    taken.then_some(()).ok_or_else(|| "Windows' software card is not in use".to_owned())
+}
+
+pub(crate) fn on_card(number: &str) -> Result<(), String> {
+    let wanted = adapter::numbered(number).ok_or_else(|| format!("this PC has no graphics card of the number {number}"))?;
+    let host = host().ok_or("no graphics card can be used")?;
+    let taken = unsafe { host.device.GetAdapterLuid() };
+    (taken == wanted).then_some(()).ok_or_else(|| format!("another graphics card than {number} was taken"))
+}
+
 static HOST_ERROR: OnceLock<(i32, String)> = OnceLock::new();
 
 pub(crate) fn host() -> Option<&'static Host> {
@@ -591,6 +603,25 @@ pub(crate) fn adapter_identity() -> Option<String> {
     }
 }
 
+impl Host {
+    fn drained(&self, submitted: &mut [u64; 2]) -> bool {
+        issue::drain(issue::Why::Exit);
+        self.settle(submitted, WHY_SYNC);
+        (0..self.queues.len()).all(|q| {
+            self.signal(submitted, q).and_then(|value| unsafe {
+                self.fences[q].SetEventOnCompletion(value, HANDLE::default())
+            }).is_ok()
+        }) && unsafe {
+            self.copy_fence.SetEventOnCompletion(self.copy_sent.load(Ordering::Acquire), HANDLE::default()).is_ok()
+        } && copy_queue::scatter_drain()
+    }
+}
+
+pub(crate) fn idle() -> bool {
+    let Some(Some(host)) = HOST.get() else { return true };
+    host.drained(&mut host.submitted.lock().unwrap_or_else(|e| e.into_inner()))
+}
+
 pub fn exit_with_gpu_idle(exit: fn() -> !) -> ! {
     if let Some(Some(host)) = HOST.get() {
         crate::presentation::window::shutdown_trace(&format!(
@@ -600,16 +631,7 @@ pub fn exit_with_gpu_idle(exit: fn() -> !) -> ! {
         ));
         let mut presenter = host.presenter.lock().unwrap_or_else(|e| e.into_inner());
         let mut submitted = host.submitted.lock().unwrap_or_else(|e| e.into_inner());
-        issue::drain(issue::Why::Exit);
-        host.settle(&mut submitted, WHY_SYNC);
-        let drained = (0..host.queues.len()).all(|q| {
-            host.signal(&mut submitted, q).and_then(|value| unsafe {
-                host.fences[q].SetEventOnCompletion(value, HANDLE::default())
-            }).is_ok()
-        }) && unsafe {
-            host.copy_fence.SetEventOnCompletion(host.copy_sent.load(Ordering::Acquire), HANDLE::default()).is_ok()
-        } && copy_queue::scatter_drain()
-            && present_queue::drained();
+        let drained = host.drained(&mut submitted) && present_queue::drained();
         crate::presentation::window::shutdown_trace(&format!("GPU queues drained: {drained}"));
         if drained {
             crate::presentation::window::shutdown_trace("stopping Streamline frame generation");

@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock};
 
 pub(super) mod plan;
+pub(crate) mod recorded;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Described {
@@ -27,6 +28,7 @@ thread_local! {
 
 pub fn filled(table: u64, layout: u64) {
     add(N::Fills, 1);
+    recorded::noted(table, layout);
     if layout != 0 {
         let [a, b] = unsafe { [((layout + 10) as *const u8).read(), ((layout + 12) as *const u8).read()] };
         if a | b != 0 {

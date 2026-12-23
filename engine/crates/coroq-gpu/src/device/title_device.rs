@@ -23,7 +23,7 @@ pub static IID: Iid = guid(
     [0xbe, 0x54, 0x18, 0x21, 0x33, 0x9b, 0x85, 0xf7],
 );
 
-const DEVICE_LEVEL_INTERFACES: [Iid; 9] = [
+pub(crate) const DEVICE_LEVEL_INTERFACES: [Iid; 9] = [
     guid(
         0x77acce80,
         0x638e,

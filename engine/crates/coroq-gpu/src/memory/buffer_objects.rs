@@ -109,6 +109,27 @@ impl Object {
         })
     }
 
+    pub(crate) fn recorded(&self) -> [u64; 3] {
+        let flags = u64::from(self.by_api) << 40 | u64::from(self.borrowed) << 41;
+        let kind = u64::from(self.bind) | u64::from(self.mem_flags) << 16 | (self.heap as u64) << 32;
+        [self.start as u64, self.len as u64, kind | flags | u64::from(self.left.load(Relaxed)) << 48]
+    }
+
+    pub(crate) fn from_recorded([start, len, kind]: [u64; 3]) -> Arc<Object> {
+        let heap = if kind >> 32 & 0xff == Heap::Coherent as u64 { Heap::Coherent } else { Heap::WcHeap };
+        let object = Object::new(
+            start as usize,
+            len as usize,
+            kind as u16,
+            (kind >> 16) as u16,
+            heap,
+            kind >> 40 & 1 != 0,
+            kind >> 41 & 1 != 0,
+        );
+        object.left.store((kind >> 48) as u8, Relaxed);
+        object
+    }
+
     pub(crate) fn in_class(&self) -> bool {
         self.left.load(Relaxed) == 0
     }

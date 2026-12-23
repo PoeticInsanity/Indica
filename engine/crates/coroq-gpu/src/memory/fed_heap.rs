@@ -16,6 +16,7 @@ mod direct;
 mod kept;
 mod lanes;
 mod owed;
+pub(crate) mod recorded;
 mod room;
 use kept::Kept;
 pub(crate) use lanes::lane_counts;
@@ -730,6 +731,7 @@ pub fn written(address: usize, len: usize, event: Event) {
     if len == 0 || !on() {
         return;
     }
+    recorded::noted(address, len, event);
     let end = address.saturating_add(len);
     let (start, stop) = published();
     if stop != 0 && (address >= stop || end <= start) {
@@ -925,6 +927,7 @@ pub fn cards_own(ranges: &[(usize, usize)]) {
         }
     }
     let lanes = lanes_on();
+    recorded::owned(&joined);
     if lanes {
         lanes::LANES.own_begin(&joined);
     }

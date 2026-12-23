@@ -589,6 +589,23 @@ fn issues_token(kind: u32, hr: HRESULT, flags: u32) -> bool {
     kind == EVENT_ORIGIN && (hr == S_OK || flags & WAIT_FLAG_TOKEN_ON_TIMEOUT != 0)
 }
 
+fn begun() -> u64 {
+    let frame = FRAMES_BEGUN.fetch_add(1, Ordering::Relaxed) + 1;
+    super::draw::record_census::boundary(frame - 1);
+    coroq_telemetry::frame_mark_named!("title frame (origin event)");
+    crate::host::tick();
+    crate::textures::resource::reap_evicted_held();
+    crate::diag::stall::start();
+    crate::presentation::reflex::submit_begin();
+    frame
+}
+
+pub(crate) fn replayed(kind: u32, hr: HRESULT, flags: u32) {
+    if issues_token(kind, hr, flags) {
+        begun();
+    }
+}
+
 pub(crate) extern "system" fn wait(
     _: This,
     kind: u32,
@@ -684,13 +701,7 @@ pub(crate) extern "system" fn wait(
         add(C::PaceUs, wait_us);
     }
     if issues_token(kind, hr, flags) {
-        let frame = FRAMES_BEGUN.fetch_add(1, Ordering::Relaxed) + 1;
-        super::draw::record_census::boundary(frame - 1);
-        coroq_telemetry::frame_mark_named!("title frame (origin event)");
-        crate::host::tick();
-        crate::textures::resource::reap_evicted_held();
-        crate::diag::stall::start();
-        crate::presentation::reflex::submit_begin();
+        let frame = begun();
         if !token.is_null() {
             unsafe { token.write(frame) };
         }

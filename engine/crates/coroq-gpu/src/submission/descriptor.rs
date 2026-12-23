@@ -14,6 +14,7 @@ mod slot_waits;
 pub(crate) mod host;
 pub(crate) mod hygiene;
 pub(crate) mod mesh_slot;
+pub(crate) mod recorded;
 pub(crate) mod stage;
 
 pub fn translate_as_host(null_slot: u32) {
@@ -379,10 +380,12 @@ pub(crate) fn remake_batch(handles: &[u64], by: host::By) {
 }
 
 pub fn view_slot_freeing(handle: u64) {
+    crate::tape::note(crate::tape::Hook::SlotFreed, &[handle, 0], &[]);
     crate::textures::events::slot_freed(handle);
 }
 
 pub fn view_slot_freed(handle: u64) {
+    crate::tape::note(crate::tape::Hook::SlotFreed, &[handle, 1], &[]);
     if let Some((heap, index)) = shader_slot(handle)
         && let Some(host) = heap.host_after_replay()
     {
@@ -1197,7 +1200,7 @@ fn words_for_placed(view: &View) -> [u32; 2] {
             return placed_words(shape, address);
         }
     }
-    views_mut().entry(view.clone())
+    recorded::entry_words(view.clone())
 }
 
 fn words_for(view: View) -> [u32; 2] {
@@ -1226,7 +1229,7 @@ fn words_for(view: View) -> [u32; 2] {
         }
         _ => {}
     }
-    views_mut().entry(view)
+    recorded::entry_words(view)
 }
 
 #[cfg(feature = "diagnostics")]
@@ -1867,6 +1870,11 @@ pub(crate) fn view(handle: u64) -> Option<View> {
         return None;
     }
     view_at(i, generation)
+}
+
+pub(crate) fn record_words(handle: u64) -> u64 {
+    let [_, i, generation] = if handle == 0 { [0; 3] } else { read_record::<3>(handle) };
+    u64::from(i) | u64::from(generation) << 32
 }
 
 pub(crate) fn recorded_view(&[tag, i, generation, ..]: &[u32; 8]) -> Option<View> {

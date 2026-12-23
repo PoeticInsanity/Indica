@@ -2123,6 +2123,12 @@ pub(crate) fn forgot(i: u32, generation: u32) -> bool {
     entry.is_some()
 }
 
+pub(super) fn stands(i: u32, generation: u32) {
+    if let Some(e) = entry_made(i) {
+        e.generation.store(generation, Release);
+    }
+}
+
 pub(crate) fn of_nothing(view: &View) -> bool {
     matches!(view, View::Shader(0, _) | View::Unordered(0, ..))
 }

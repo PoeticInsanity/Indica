@@ -133,6 +133,10 @@ pub fn now_hooked(console_prebuild: usize) {
     );
 }
 
+pub(crate) fn hooked_again() {
+    BUILDER_PATCHED.store(true, Ordering::Release);
+}
+
 const SERIES_X_ARENA: u64 = 500 << 20;
 
 const WHOLE_ARENA_CARD: u64 = 9 << 30;

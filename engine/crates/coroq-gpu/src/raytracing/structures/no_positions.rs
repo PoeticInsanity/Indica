@@ -37,7 +37,7 @@ fn skips(on: bool, read: bool) -> bool {
 static ASKED: AtomicBool = AtomicBool::new(false);
 
 pub(super) fn copied_triangles(triangles: u64) -> u64 {
-    if skipping() && !ASKED.load(Ordering::Relaxed) { 0 } else { triangles }
+    if skipping() && !ASKED.load(Ordering::Relaxed) && !crate::tape::telling() { 0 } else { triangles }
 }
 
 pub(super) fn pool_asked() {

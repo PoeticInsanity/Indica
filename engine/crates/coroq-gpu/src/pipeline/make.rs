@@ -555,6 +555,7 @@ pub(crate) fn waiting() -> u64 {
 }
 
 fn goes_without(p: &Pending) {
+    crate::tape::went_without_its_program();
     if p.feeds_calls() {
         unwritten::left_out(|| p.named());
     }

@@ -295,7 +295,24 @@ static UNREAD: AtomicU64 = AtomicU64::new(0);
 
 static STARTED: OnceLock<Instant> = OnceLock::new();
 
+const NOT_PLAYED: u64 = u64::MAX;
+static PLAYED: AtomicU64 = AtomicU64::new(NOT_PLAYED);
+
+pub(crate) fn share_again(share: f32) {
+    PLAYED.store(u64::from(share.to_bits()), Ordering::Relaxed);
+}
+
 pub(crate) fn sky_share() -> f32 {
+    let played = PLAYED.load(Ordering::Relaxed);
+    if played != NOT_PLAYED {
+        return f32::from_bits(played as u32);
+    }
+    let share = share_now();
+    crate::tape::note(crate::tape::Hook::SkyShare, &[u64::from(share.to_bits())], &[]);
+    share
+}
+
+fn share_now() -> f32 {
     if !sky_on() {
         return 1.0;
     }

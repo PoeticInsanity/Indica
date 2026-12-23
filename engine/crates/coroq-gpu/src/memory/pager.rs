@@ -95,6 +95,16 @@ pub(crate) fn in_arena(at: usize, len: usize) -> bool {
     size != 0 && at >= base && at.checked_add(len).is_some_and(|end| end <= base + size)
 }
 
+pub(crate) fn range() -> [u64; 3] {
+    [&ARENA[0], &ARENA[1], &RESERVED].map(|n| n.load(Relaxed) as u64)
+}
+
+pub(crate) fn ranged(range: [u64; 3]) {
+    for (now, value) in [&ARENA[0], &ARENA[1], &RESERVED].into_iter().zip(range) {
+        now.store(value as usize, Relaxed);
+    }
+}
+
 #[cfg(test)]
 pub(crate) fn arena_for_test(base: usize, len: usize) {
     ARENA[0].store(base, Relaxed);

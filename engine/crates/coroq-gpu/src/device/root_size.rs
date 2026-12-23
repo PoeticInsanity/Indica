@@ -62,7 +62,6 @@ pub fn hooked() {
     HOOKED.store(true, Relaxed);
 }
 
-#[cfg(feature = "diagnostics")]
 pub(crate) fn is_hooked() -> bool {
     HOOKED.load(Relaxed)
 }
@@ -71,6 +70,7 @@ pub fn learned(compute: bool, address: u64, size: u64) {
     if address == 0 {
         return;
     }
+    crate::tape::note(crate::tape::Hook::RootLearned, &[compute.into(), address, size], &[]);
     let frame = crate::submission::frame::current();
     let before = SET.with(|set| set[usize::from(compute)].replace((address, size, frame)));
     #[cfg(feature = "diagnostics")]

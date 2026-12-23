@@ -77,6 +77,9 @@ pub(crate) fn views_gone(at: usize, len: usize) {
 }
 
 pub(crate) fn shown(at: usize, len: usize) -> bool {
+    if crate::tape::replaying() {
+        return true;
+    }
     let v = views();
     let end = at + len.max(1);
     let Some((&base, &(bytes, ..))) = v.views.range(..=at).next_back().filter(|(base, view)| *base + view.0 > at) else {

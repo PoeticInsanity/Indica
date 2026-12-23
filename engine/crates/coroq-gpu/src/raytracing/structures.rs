@@ -22,6 +22,7 @@ mod position_copy;
 mod post_stage;
 mod prebuild_memo;
 mod record_scratch;
+pub(crate) mod recorded;
 mod replaced_top;
 mod safe_inputs;
 mod slab_backing;
@@ -263,7 +264,7 @@ fn held() -> bool {
         );
         frames
     });
-    if frames == 0 {
+    if frames == 0 || crate::tape::replaying() {
         return false;
     }
     static START: AtomicU64 = AtomicU64::new(0);
@@ -921,6 +922,7 @@ struct StructureRecord {
     build: u64,
     pending: Option<top_visibility::Pending>,
     earlier: Option<Box<StructureRecord>>,
+    told: Option<recorded::Told>,
 }
 
 impl StructureRecord {
@@ -1166,6 +1168,9 @@ pub(crate) fn released(at: usize, len: usize) {
         let names: Vec<u64> = m.range(from..to).map(|(&a, _)| a).collect();
         names.into_iter().filter_map(|a| remove_record(m, a).map(|s| (a, s))).collect()
     };
+    if !ended_here.is_empty() {
+        recorded::ended_noted(from, to - from);
+    }
     for (name, s) in ended_here {
         EVENTS[EV_ENDED_WITH_MEMORY].fetch_add(1, Ordering::Relaxed);
         if s.lease.is_none() {
@@ -1619,6 +1624,7 @@ pub(crate) fn free_guest_allocation(at: u64) -> bool {
         return true;
     }
     if crate::raytracing::bvh::arena_owns(at) && crate::raytracing::bvh::query_arena_range(at) != 0 {
+        recorded::ended_noted(at, 1);
         drop_record_at(at);
         forget_instance_arrays(at, 1);
         return true;
@@ -1631,6 +1637,7 @@ pub(crate) fn free_guest_allocation(at: u64) -> bool {
         }
     };
     if let Some(block) = block {
+        recorded::ended_noted(at, block.len);
         let ended_here: Vec<(u64, StructureRecord)> = {
             let mut m = lock_records();
             m.as_mut().map_or_else(Vec::new, |m| {
@@ -1656,6 +1663,7 @@ pub(crate) fn free_guest_allocation(at: u64) -> bool {
                  handed out nor a block; the title's function frees it (the first 8 are said)"
             );
         }
+        recorded::ended_noted(at, 1);
         drop_record_at(at);
         forget_instance_arrays(at, 1);
     }
@@ -1690,6 +1698,9 @@ fn place_in_allocation(dest: u64, need: u64, top: bool, in_slab: bool, what: &'s
         lock_records().as_mut().and_then(|m| remove_record(m, dest));
         None
     };
+    if crate::tape::replaying() {
+        return Some(Placement::Slab);
+    }
     if !in_slab
         && let Some(kept) = kept_place::kept(dest, need)
     {
@@ -2099,14 +2110,47 @@ struct BuildPlan {
     scratch: Option<(Scratch, u64)>,
     scratch_buffer: Option<ID3D12Resource>,
     posts: Vec<u64>,
+    told: Option<Arc<recorded::Shape>>,
     #[cfg(feature = "diagnostics")]
     described: Vec<[u32; 16]>,
     #[cfg(feature = "diagnostics")]
     sources: Vec<TriangleSource>,
 }
 
+impl BuildPlan {
+    fn new(dest: u64, top: bool, flags: u32, count: u32) -> BuildPlan {
+        BuildPlan {
+            dest,
+            top,
+            flags,
+            count,
+            layout: 0,
+            geometries: Vec::new(),
+            decodes: Vec::new(),
+            positions: Vec::new(),
+            vertex_checks: Vec::new(),
+            index_checks: Vec::new(),
+            transforms: Vec::new(),
+            instances: None,
+            array: None,
+            info: D3D12_RAYTRACING_ACCELERATION_STRUCTURE_PREBUILD_INFO::default(),
+            block: None,
+            span: None,
+            scratch: None,
+            scratch_buffer: None,
+            posts: Vec::new(),
+            told: None,
+            #[cfg(feature = "diagnostics")]
+            described: Vec::new(),
+            #[cfg(feature = "diagnostics")]
+            sources: Vec::new(),
+        }
+    }
+}
+
 pub(crate) fn build_structures(list: usize, count: u32, descs: *const u8) {
     let Some(ready) = ensure_rt_state() else { return };
+    recorded::builds_noted(list, false, count, descs as u64);
     EVENTS[EV_CALL_BUILDS].fetch_add(1, Ordering::Relaxed);
     let count = u64::from(count.min(4096));
     let records = fast_read::Records::read(descs as u64, count);
@@ -2219,6 +2263,7 @@ fn slice_guest_scratch(job: &BuildPlan, at: u64, all: &[u64]) -> Option<((Scratc
         return refuse(EV_SCRATCH_UNALIGNED);
     }
     let buffer = copy.buffer.clone();
+    crate::tape::scratched(at, range);
     PENDING_MIRRORS.with(|c| c.borrow_mut().push((copy, at, range)));
     Some(((Scratch::Guest { at, gpu }, range), buffer))
 }
@@ -2255,6 +2300,7 @@ fn read_size_requests(n: Option<u32>, at: Option<u64>) -> Vec<u64> {
 
 pub(crate) fn rehydrate_structures(list: usize, count: u32, descs: *const u8, cpu: *const u64) {
     let Some(ready) = ensure_rt_state() else { return };
+    recorded::builds_noted(list, true, count, descs as u64);
     EVENTS[EV_CALL_REHYDRATES].fetch_add(1, Ordering::Relaxed);
     #[cfg(not(feature = "diagnostics"))]
     let _ = cpu;
@@ -2284,6 +2330,7 @@ pub(crate) fn rehydrate_structures(list: usize, count: u32, descs: *const u8, cp
 pub(crate) fn copy_structure(list: usize, dest: u64, source: u64, mode: u32) {
     let Some(ready) = ensure_rt_state() else { return };
     const COMPACT: u32 = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_COPY_MODE_COMPACT.0 as u32;
+    crate::tape::note(crate::tape::Hook::StructureCopied, &[list as u64, dest, source, u64::from(mode)], &[]);
     EVENTS[EV_CALL_COPIES].fetch_add(1, Ordering::Relaxed);
     if dest == source {
         EVENTS[EV_COPY_OVERLAP].fetch_add(1, Ordering::Relaxed);
@@ -2411,6 +2458,7 @@ pub(crate) fn copy_structure(list: usize, dest: u64, source: u64, mode: u32) {
         }
         let (from_resource, from_span) = (from.resource.clone(), from.span.clone());
         let (from_range, ranges) = (from.range.clone(), from.ranges.clone());
+        let from_told = from.told.clone();
         let native: &ID3D12GraphicsCommandList = if chain_on { l.list.structure_native() } else { &l.list };
         let Ok(l4) = native.cast::<ID3D12GraphicsCommandList4>() else {
             remove_record(m, dest);
@@ -2506,6 +2554,7 @@ pub(crate) fn copy_structure(list: usize, dest: u64, source: u64, mode: u32) {
         if let Some(p) = &pending {
             p.submit_with(l);
         }
+        let told = from_told.and_then(|told| told.copied(l, m.get(&dest), lease.as_ref(), range.as_ref()));
         insert_record_on(
             l,
             m,
@@ -2532,6 +2581,7 @@ pub(crate) fn copy_structure(list: usize, dest: u64, source: u64, mode: u32) {
                 build: 0,
                 pending,
                 earlier: None,
+                told,
             },
         );
         EVENTS[EV_COPIES].fetch_add(1, Ordering::Relaxed);
@@ -2613,6 +2663,7 @@ impl Drop for Landed {
                 build: 0,
                 pending: None,
                 earlier: None,
+                told: old.told.clone(),
             };
             n += 1;
             from += old.size;
@@ -2684,12 +2735,12 @@ fn prebuilt_candidates(most: usize, largest_first: bool, frame: u64) -> Vec<comp
 fn claim_compactions(
     claims: &mut compaction::Claims,
     taken: &[(u64, u64, u64, Arc<SlabRange>)],
+    frame: u64,
 ) -> Vec<Arc<Compaction>> {
     let mut copies = Vec::with_capacity(taken.len());
     let m = lock_records();
     let Some(m) = m.as_ref() else { return copies };
     let mut access = compaction::access();
-    let frame = crate::submission::frame::current();
     for (name, from_build, size, new) in taken {
         let Some(s) = m.get(name).filter(|s| s.build == *from_build) else { continue };
         let Some((old, now)) = compaction_candidate(s, &access, *name, frame) else { continue };
@@ -2733,6 +2784,10 @@ fn compact_prebuilt(l: &HostList, l4: &ID3D12GraphicsCommandList4) {
     if per_frame && !largest_first && let Some(name) = cut {
         PREBUILT_NEXT.store(name, Ordering::Relaxed);
     }
+    compact(l, l4, found, frame);
+}
+
+fn compact(l: &HostList, l4: &ID3D12GraphicsCommandList4, found: Vec<compaction::Candidate>, frame: u64) {
     let mut taken = Vec::with_capacity(found.len());
     for compaction::Candidate { name, build, size, title, .. } in found {
         let Some(new) = SlabRange::take(size, title, true) else {
@@ -2746,7 +2801,7 @@ fn compact_prebuilt(l: &HostList, l4: &ID3D12GraphicsCommandList4) {
         return;
     }
     let mut claims = compaction::Claims::default();
-    let copies = claim_compactions(&mut claims, &taken);
+    let copies = claim_compactions(&mut claims, &taken, frame);
     EVENTS[EV_PREBUILT_ABANDONED].fetch_add((taken.len() - copies.len()) as u64, Ordering::Relaxed);
     COMPACTED_TOTAL[3].fetch_add((taken.len() - copies.len()) as u64, Ordering::Relaxed);
     drop(taken);
@@ -2839,31 +2894,10 @@ fn plan_inputs(dest: u64, inputs: u64) -> Option<BuildPlan> {
         Ok(h) => h,
         Err(r) => return refuse(r),
     };
-    let mut job = BuildPlan {
-        dest,
-        top,
-        flags,
-        count,
-        layout: 0,
-        geometries: Vec::new(),
-        decodes: Vec::new(),
-        positions: Vec::new(),
-        vertex_checks: Vec::new(),
-        index_checks: Vec::new(),
-        transforms: Vec::new(),
-        instances: None,
-        array: None,
-        info: D3D12_RAYTRACING_ACCELERATION_STRUCTURE_PREBUILD_INFO::default(),
-        block: None,
-        span: None,
-        scratch: None,
-        scratch_buffer: None,
-        posts: Vec::new(),
-        #[cfg(feature = "diagnostics")]
-        described: Vec::new(),
-        #[cfg(feature = "diagnostics")]
-        sources: Vec::new(),
-    };
+    let mut job = BuildPlan::new(dest, top, flags, count);
+    if top {
+        job.told = recorded::top(at, count);
+    }
     if count == 0 {
         return Some(job);
     }
@@ -3872,6 +3906,7 @@ fn record_builds(
             {
                 p.submit_with(l);
             }
+            let told = recorded::Told::built(l, job, flags, m, lease.as_ref(), range.as_ref());
             insert_record_on(
                 l,
                 m,
@@ -3898,6 +3933,7 @@ fn record_builds(
                     build: 0,
                     pending,
                     earlier: None,
+                    told,
                 },
             );
             descs.push(Build {

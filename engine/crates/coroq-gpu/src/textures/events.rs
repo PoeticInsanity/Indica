@@ -13,6 +13,7 @@ use crate::submission::descriptor::View;
 mod capture;
 mod shown;
 pub(crate) use capture::{Detile, enabled as defer_detile};
+pub(crate) mod recorded;
 pub(crate) mod retry;
 
 const DIMENSION_BUFFER: u32 = 1;
@@ -336,7 +337,7 @@ const NEW: usize = 0;
 const SHIFTED_LEVELS: usize = 1;
 const REPLACED: usize = 2;
 const REPEATED: usize = 3;
-const HANDLE_KIND: usize = 3;
+pub(in crate::textures) const HANDLE_KIND: usize = 3;
 
 pub(crate) struct Hosted {
     desc: D3D12_RESOURCE_DESC,
@@ -350,6 +351,7 @@ pub(crate) struct Hosted {
     sent: AtomicU64,
     queued: std::sync::atomic::AtomicU32,
     left: AtomicBool,
+    told: AtomicBool,
     entries: std::sync::atomic::AtomicU32,
     rest: D3D12_RESOURCE_STATES,
     #[cfg(feature = "diagnostics")]
@@ -609,6 +611,7 @@ impl Hosted {
             sent: AtomicU64::new(0),
             queued: Default::default(),
             left: AtomicBool::new(false),
+            told: AtomicBool::new(false),
             entries: Default::default(),
             rest: ALL_SHADER_RESOURCE,
             #[cfg(feature = "diagnostics")]
@@ -804,13 +807,19 @@ impl Hosted {
     }
 
     pub(crate) fn set_sent(&self, number: u64) {
-        let _ = self.sent.compare_exchange(0, number, Relaxed, Relaxed);
+        if self.sent.compare_exchange(0, number, Relaxed, Relaxed).is_err() {
+            recorded::written_over(self);
+        }
         self.ready.store(true, Relaxed);
     }
 
     fn copy_precedes_readers(&self) -> bool {
         let sent = self.sent.load(Relaxed);
-        sent != 0 && crate::host::finished() + 1 >= sent
+        let precedes = sent != 0 && crate::host::finished() + 1 >= sent;
+        if precedes {
+            recorded::readied(self);
+        }
+        precedes
     }
 }
 
@@ -2630,6 +2639,7 @@ pub(crate) fn handle_shows(handle: u64, key: [u32; 14], first: u32, shape: Arc<S
         true
     });
     if replaced {
+        recorded::noted(handle);
         invalidate_views(handle);
     }
 }
@@ -2654,6 +2664,7 @@ pub(crate) fn handles_sent(sent: &[(u64, Option<u64>, Arc<Hosted>)]) {
         let mut seen = std::collections::HashSet::with_capacity(changed.len());
         changed.retain(|h| seen.insert(*h));
     }
+    changed.iter().for_each(|&handle| recorded::noted(handle));
     crate::submission::descriptor::stage::mips_changed(&changed);
 }
 
@@ -2717,6 +2728,7 @@ fn release_range(start: u64, len: u64, why: usize) -> u64 {
     }
     add(why, 1);
     let end = start.saturating_add(len);
+    crate::tape::note(crate::tape::Hook::TextureLeft, &[start, len], &[]);
     crate::submission::descriptor::stage::left(start, end);
     with_tracker(|r| {
         let gone: Vec<u64> = r.entries.range(start..end).map(|(a, _)| *a).collect();
@@ -2889,7 +2901,10 @@ thread_local! {
 }
 
 pub fn unlocking(mode: Option<u8>) {
-    UNLOCK_MODE.set(mode.unwrap_or(0));
+    let mode = mode.unwrap_or(0);
+    if UNLOCK_MODE.replace(mode) != mode {
+        crate::tape::note(crate::tape::Hook::Unlocking, &[u64::from(mode)], &[]);
+    }
 }
 
 #[cfg(feature = "diagnostics")]
@@ -3377,6 +3392,7 @@ pub fn video_written(windows: crate::memory::streamed::chunks::Windows, player: 
 }
 
 fn fill_video_plane(address: u64, at: usize, plane: u32, set: u32) {
+    crate::tape::note(crate::tape::Hook::VideoPlane, &[address, at as u64, u64::from(plane), u64::from(set)], &[]);
     crate::textures::resource::with_textures_at(address, |found| {
         if found.is_empty() {
             add(VIDEO_NO_TEXTURE, 1);

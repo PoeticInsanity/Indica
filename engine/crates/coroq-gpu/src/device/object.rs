@@ -125,6 +125,7 @@ pub(crate) fn release_boxed_held<T, G>(this: This, hold: impl FnOnce() -> G) -> 
     match refs.fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| n.checked_sub(1)) {
         Ok(1) => {
             let held = hold();
+            crate::tape::note(crate::tape::Hook::ObjectGone, &[this as u64], &[]);
             forget_private_data(this as usize);
             drop(unsafe { Box::from_raw(this.cast_mut().cast::<T>()) });
             drop(held);

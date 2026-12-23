@@ -480,6 +480,7 @@ pub fn locked(lock: Lock) {
         if lock.mode == 1 {
             object.leave(crate::memory::buffer_objects::Leave::ReadLock);
         } else {
+            crate::tape::note(crate::tape::Hook::ObjectLocked, &[object.start as u64], &[]);
             crate::memory::buffer_objects::lock_opened(&object);
         }
         return;
@@ -563,6 +564,7 @@ pub fn unlocking(lock: Lock) {
     if lock.mode != 1
         && let Some(object) = lock_object(&lock)
     {
+        crate::tape::note(crate::tape::Hook::ObjectWritten, &[object.start as u64], &[]);
         crate::memory::buffer_objects::lock_closing(&object);
         let how = crate::memory::shadow::object_written(&object);
         crate::memory::buffer_objects::closed(&object, how);
@@ -587,6 +589,7 @@ pub fn unlocking(lock: Lock) {
         }
     };
     if seen.is_some() && lock.mode != 1 && is_taken(&resource) {
+        crate::tape::note(crate::tape::Hook::TakenWritten, &[resource.memory as u64], &[]);
         let now = crate::memory::shadow::taken_written(resource.memory as u64);
         if registry_on()
             && let Some(b) = registry().get_mut(&resource.memory)

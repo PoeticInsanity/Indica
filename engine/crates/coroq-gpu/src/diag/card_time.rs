@@ -152,6 +152,7 @@ thread_local! {
 }
 
 pub fn name_guest_phase(what: Option<&'static str>) -> Option<&'static str> {
+    crate::tape::note(crate::tape::Hook::Phase, &[], &[(0, what.unwrap_or_default().as_bytes())]);
     GUEST_PHASE.replace(what)
 }
 

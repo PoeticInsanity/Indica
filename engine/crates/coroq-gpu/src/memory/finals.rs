@@ -373,16 +373,40 @@ pub(crate) fn end(from: usize, to: usize, why: Ended) {
     if !has_overlapping(&finals().map, from, to) {
         return;
     }
+    crate::tape::note(crate::tape::Hook::FinalEnded, &[from as u64, to as u64, why as u64], &[]);
     let gone = FINALS.remove_overlapping(from, to);
     gone_for(&gone, why);
 }
 
+pub(crate) fn recorded() -> Vec<u64> {
+    let table = finals();
+    table.map.values().flat_map(|f| [f.class as u64, f.start as u64, f.end as u64, f.origin as u64]).collect()
+}
+
+fn class_of(word: u64) -> Class {
+    if word == Class::Streamed as u64 { Class::Streamed } else { Class::WcHeap }
+}
+
+pub(crate) fn made_again([class, start, end, origin]: [u64; 4]) {
+    make(class_of(class), start as usize, end as usize, origin as usize);
+}
+
+pub(crate) fn ended_again([from, to]: [u64; 2]) {
+    end(from as usize, to as usize, Ended::Released);
+}
+
+pub(crate) fn origin_ended_again([class, origin]: [u64; 2]) {
+    end_origin(class_of(class), origin as usize, Ended::Released);
+}
+
 pub(crate) fn end_origin(class: Class, origin: usize, why: Ended) {
+    crate::tape::note(crate::tape::Hook::FinalOriginEnded, &[class as u64, origin as u64, why as u64], &[]);
     let gone = FINALS.remove_origin(class, origin);
     gone_for(&gone, why);
 }
 
 pub(crate) fn make(class: Class, start: usize, end: usize, origin: usize) -> u64 {
+    crate::tape::note(crate::tape::Hook::Final, &[class as u64, start as u64, end as u64, origin as u64], &[]);
     let generation = GENERATION.fetch_add(1, Relaxed);
     let gone = FINALS.insert_replacing(Arc::new(Final { start, end, generation, class, origin }));
     gone_for(&gone, Ended::Replaced);

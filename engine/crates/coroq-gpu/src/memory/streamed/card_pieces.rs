@@ -9,6 +9,8 @@ use windows::Win32::Graphics::Direct3D12::ID3D12Resource;
 
 use crate::memory::shadow::Shadow;
 
+pub(crate) mod recorded;
+
 pub(crate) const LARGE: u64 = 256 << 20;
 const TAIL: u64 = 1 << 20;
 const UNIT: u64 = 256;
@@ -422,11 +424,11 @@ impl State {
         None
     }
 
-    fn new_buffer(&mut self, slots: u32, size: u64, large: bool) -> Option<u32> {
+    fn new_buffer(&mut self, at: Option<u32>, slots: u32, size: u64, large: bool) -> Option<u32> {
         if self.taken.is_empty() {
             self.taken = vec![false; (RANGE[1].load(Relaxed) / LARGE) as usize];
         }
-        let Some(slot) = self.free_slots(slots) else {
+        let Some(slot) = at.or_else(|| self.free_slots(slots)) else {
             add(NO_SLOT, 1);
             said_once(&SAID_SLOTS, "pieces: their address range is full; buffers made from now on are served from title memory (said once; counted)");
             return None;
@@ -489,7 +491,7 @@ impl State {
     fn room(&mut self, len: u64) -> Option<(u32, u64, Option<crate::memory::sparse::Span>)> {
         if len > OWN {
             let size = (len + TAIL).next_multiple_of(1 << 16);
-            let slot = self.new_buffer(size.div_ceil(LARGE) as u32, size, false)?;
+            let slot = self.new_buffer(None, size.div_ceil(LARGE) as u32, size, false)?;
             return Some((slot, 0, None));
         }
         let n = (len / UNIT) as u32;
@@ -504,7 +506,7 @@ impl State {
         };
         let (slot, first) = match found {
             Some(found) => found,
-            None => (self.new_buffer(1, LARGE, true)?, 0),
+            None => (self.new_buffer(None, 1, LARGE, true)?, 0),
         };
         let offset = u64::from(first) * UNIT;
         let b = self.buffers.get_mut(&slot)?;
@@ -530,6 +532,7 @@ impl State {
 
     fn release(&mut self, address: u64) {
         let Some(p) = self.pieces.remove(&address) else { return };
+        crate::tape::note(crate::tape::Hook::PieceGone, &[address, p.id], &[]);
         crate::submission::descriptor::stage::left(address, address + p.len.max(1));
         for part in p.system / REACH..=(p.system + p.used.max(1) - 1) / REACH {
             if let Some(there) = self.by_system.get_mut(&part) {
@@ -837,6 +840,8 @@ pub fn make(object: usize, vtable: usize, system: usize, len: usize, bind: u16) 
         s.by_object.insert(object, address);
         (address, id)
     };
+    let words = [address, object as u64, vtable as u64, system as u64, len as u64, bind.into(), id];
+    crate::tape::note(crate::tape::Hook::PieceMade, &words, &[]);
     if !go_up(address, id, system, len, 0) {
         if state().as_mut().filter(|s| s.still_holds(address, id)).map(|s| s.release(address)).is_some() {
             not_up(true, len);
@@ -880,22 +885,28 @@ fn go_up(address: u64, id: u64, system: usize, len: usize, at: u64) -> bool {
     if len == 0 {
         return true;
     }
+    bytes_up(address, id, len, at, |into| {
+        crate::tape::note_memory(crate::tape::Hook::PieceFilled, &[address + at, id, system as u64, len as u64], system, len);
+        let (read, how) = read_system(system, into);
+        match how {
+            SystemRead::InPlace => add(IN_PLACE, 1),
+            SystemRead::Faulted => add(IN_PLACE_FAULTED, 1),
+            SystemRead::Guarded => {}
+        }
+        if !read {
+            add(UNREADABLE, 1);
+        }
+    })
+}
+
+fn bytes_up(address: u64, id: u64, len: usize, at: u64, read: impl FnOnce(&mut [u8])) -> bool {
     let mut reservation = wait_for_room(len as u64);
     let upload = upload(len as u64);
     let Some((buffer, offset, data)) = upload else {
         add(NO_UPLOAD, 1);
         return false;
     };
-    let into = unsafe { std::slice::from_raw_parts_mut(data, len) };
-    let (read, how) = read_system(system, into);
-    match how {
-        SystemRead::InPlace => add(IN_PLACE, 1),
-        SystemRead::Faulted => add(IN_PLACE_FAULTED, 1),
-        SystemRead::Guarded => {}
-    }
-    if !read {
-        add(UNREADABLE, 1);
-    }
+    read(unsafe { std::slice::from_raw_parts_mut(data, len) });
     let mut g = state();
     let Some(s) = g.as_mut() else { return false };
     let Some(p) = s.pieces.get_mut(&address).filter(|p| p.id == id) else { return false };

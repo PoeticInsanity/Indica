@@ -576,6 +576,23 @@ pub fn title_stage() -> Option<[u32; 2]> {
     unpack(TITLE_STAGE.load(Ordering::Relaxed))
 }
 
+pub(crate) fn recorded() -> [u64; 3] {
+    let [output, stage] = [&TITLE_OUTPUT, &TITLE_STAGE].map(|size| size.load(Ordering::Relaxed));
+    [output, stage, interface_centred().into()]
+}
+
+pub(crate) fn stand([output, stage, centred]: [u64; 3]) {
+    if let Some(size) = unpack(output) {
+        set_title_output(size);
+    }
+    if let Some(size) = unpack(stage) {
+        set_title_stage(size);
+    }
+    if centred != 0 {
+        set_interface_centred();
+    }
+}
+
 pub(crate) fn windowed_size() -> Option<[u32; 2]> {
     let config = config();
     (config.mode == Mode::Windowed).then_some(config.size).flatten()

@@ -10,6 +10,7 @@ pub(crate) use listed::{Copied, Listed};
 #[cfg(test)]
 pub(crate) use listed::ONE_BY_ONE;
 mod radix;
+pub(crate) mod recorded;
 mod relay;
 mod runs;
 mod taken_upload;
@@ -400,6 +401,7 @@ fn store_runs(
         return 0;
     };
     let mut stored = 0;
+    crate::tape::landing_runs(start, bytes.as_ptr(), runs.iter().copied());
     crate::memory::watch::our_write(start + first, last + n - first, || {
         for &(a, n) in runs {
             if crate::host::write_mapped((start + a) as *mut u8, bytes[a..a + n].as_ptr(), n) {
@@ -1928,6 +1930,7 @@ impl Shadow {
 
     pub(crate) fn copy_back_with(&self, address: usize, len: usize, found: Vec<(usize, usize)>) -> usize {
         let _zone = coroq_telemetry::zone!("what shaders wrote: copy back");
+        let _landing = crate::tape::lands();
         if self.direct.is_some() {
             let (from, to) = self.inside(address, len);
             crate::memory::hybrid::direct_reads::written(self.start as usize + from, to.saturating_sub(from));
@@ -2585,6 +2588,7 @@ impl Shadow {
         if self.card.is_none() || at + gpu.len() > self.len as usize {
             return 0;
         }
+        let _landing = crate::tape::lands();
         let old = unsafe { std::slice::from_raw_parts_mut(self.data.add(at), gpu.len()) };
         let Some(first) = first_difference(gpu, old) else {
             return 0;
@@ -2615,6 +2619,7 @@ impl Shadow {
         if at + gpu.len() > self.len as usize {
             return 0;
         }
+        let _landing = crate::tape::lands();
         let _side = self.before.lock().unwrap_or_else(|e| e.into_inner());
         let held = unsafe { std::slice::from_raw_parts_mut(self.data.add(at), gpu.len()) };
         let Some(first) = first_difference(gpu, held) else {
@@ -2949,6 +2954,12 @@ pub(crate) enum Registered {
 }
 
 pub(crate) fn register(resource: usize, start: u64, len: u64) {
+    if crate::tape::replaying() {
+        if !recorded::held_back() {
+            insert(resource, start, len, recorded::given(start, len).unwrap_or(Registered::Mirrored));
+        }
+        return;
+    }
     let class = crate::memory::wc_heap::final_ranges::registering(start as usize, len as usize);
     insert(resource, start, len, class);
 }
@@ -2965,6 +2976,10 @@ pub(crate) fn meets_registered(start: usize, len: usize) -> bool {
 
 fn insert(resource: usize, start: u64, len: u64, class: Registered) {
     let end = start + len;
+    if crate::tape::taking() {
+        let [flags, a, b, c] = recorded::class_words(&class);
+        crate::tape::note(crate::tape::Hook::Registered, &[resource as u64, start, end, flags, a, b, c], &[]);
+    }
     let take = match class {
         Registered::Taken(data) => Some(data),
         _ => None,
@@ -3046,6 +3061,7 @@ fn insert(resource: usize, start: u64, len: u64, class: Registered) {
 
 pub(crate) fn let_go_object(object: &Arc<crate::memory::buffer_objects::Object>) {
     let start = object.start as u64;
+    crate::tape::note(crate::tape::Hook::ObjectLetGo, &[start], &[]);
     let mut dropped: Vec<Arc<Shadow>> = Vec::new();
     let gone: Vec<Arc<Shadow>> = {
         let mut table = buffers_mut(Cause::Remove);
@@ -3366,6 +3382,7 @@ pub(crate) fn readback_written(start: u64) -> bool {
 }
 
 pub(crate) fn let_go_taken(start: u64) -> bool {
+    crate::tape::note(crate::tape::Hook::TakenLetGo, &[start], &[]);
     let mut dropped: Vec<Arc<Shadow>> = Vec::new();
     let gone: Vec<Option<Arc<Shadow>>> = {
         let mut table = buffers_mut(Cause::Remove);

@@ -67,7 +67,11 @@ pub fn follows_skinning() -> bool {
 }
 
 pub fn in_skinning(now: bool) -> bool {
-    IN_SKINNING.replace(now)
+    let before = IN_SKINNING.replace(now);
+    if before != now {
+        crate::tape::note(crate::tape::Hook::Skinning, &[u64::from(now)], &[]);
+    }
+    before
 }
 
 pub(crate) fn within_skinning() -> bool {

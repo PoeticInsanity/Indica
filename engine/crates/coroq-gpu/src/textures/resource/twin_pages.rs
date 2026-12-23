@@ -201,6 +201,10 @@ impl Pages {
     pub(super) fn held(&self) -> u64 {
         self.memory.held()
     }
+
+    pub(crate) fn open(&self) -> bool {
+        lock(&self.open).parts != 0
+    }
 }
 
 impl Drop for Pages {

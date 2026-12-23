@@ -994,6 +994,7 @@ impl Written {
             Written::Answer(from) => crate::submission::query::landed(from),
             Written::Own(_) | Written::Add(_) => return,
         };
+        crate::tape::landing(at as usize, (&raw const value).cast(), bytes);
         unsafe {
             if bytes == 4 {
                 at.cast::<u32>().write_unaligned(value as u32);
@@ -1145,7 +1146,7 @@ extern "system" fn present(
         }
         title_rate_cap();
         let reflex = crate::presentation::reflex::present_prepare();
-        let shown = host.present(&texture, &over, frame);
+        let shown = if crate::tape::shown(&texture, &over, frame) { None } else { host.present(&texture, &over, frame) };
         if shown.is_some() {
             crate::presentation::lead::presented(crate::host::started());
         }

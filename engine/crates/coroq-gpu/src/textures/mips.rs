@@ -27,6 +27,7 @@ mod apart;
 pub(in crate::textures) mod evacuation;
 pub(crate) mod grace;
 mod kept_scan;
+pub(crate) mod recorded;
 mod returns;
 mod spare;
 pub(crate) mod to_card;
@@ -895,9 +896,10 @@ pub unsafe extern "system" fn view(resource: *const [u32; 14], desc: *const [u32
         premise(UNKNOWN, || "a view of a handle with no description".into());
         return;
     }
-    let (resource, desc) = unsafe { (resource.read_unaligned(), desc.read_unaligned()) };
-    let (resource, desc) = crate::submission::descriptor::placed_read(false, resource, desc);
+    let given = unsafe { (resource.read_unaligned(), desc.read_unaligned()) };
+    let (resource, desc) = crate::submission::descriptor::placed_read(false, given.0, given.1);
     view_of(&resource, &desc, slot, false);
+    recorded::viewed(slot, &given.0, &given.1);
 }
 
 pub(crate) fn view_of(resource: &[u32; 14], desc: &[u32; 16], slot: u64, via_device: bool) {

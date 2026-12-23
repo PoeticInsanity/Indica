@@ -4,10 +4,11 @@
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 
 pub(crate) mod ages;
+pub(crate) mod recorded;
 mod target_heap;
 pub(crate) mod twin_pages;
 
-use std::alloc::{Layout, dealloc};
+use std::alloc::Layout;
 use std::ffi::c_void;
 use std::ptr::NonNull;
 
@@ -1105,8 +1106,12 @@ fn place(
 
 pub(crate) struct Memory {
     ptr: NonNull<u8>,
-    layout: Layout,
-    attributes: Option<u64>,
+    of: Source,
+}
+
+enum Source {
+    Title(u64),
+    Room(#[allow(dead_code)] crate::tape::Room),
 }
 
 pub type AllocRoutine = extern "system" fn(usize, u64) -> *mut c_void;
@@ -1137,11 +1142,8 @@ impl Memory {
         let ptr =
             NonNull::new(alloc(layout.size(), attributes).cast::<u8>()).ok_or(E_OUTOFMEMORY)?;
         unsafe { ptr.as_ptr().write_bytes(0, layout.size()) };
-        Ok(Memory {
-            ptr,
-            layout,
-            attributes: Some(attributes),
-        })
+        crate::tape::of_the_title(ptr, info.size);
+        Ok(Memory { ptr, of: Source::Title(attributes) })
     }
 
     pub(crate) fn zeroed(size: u64, alignment: u64) -> Result<Memory, HRESULT> {
@@ -1159,23 +1161,20 @@ impl Memory {
             .filter(|&(size, _)| size > 0)
             .and_then(|(size, align)| Layout::from_size_align(size, align).ok())
             .ok_or(E_INVALIDARG)?;
-        let ptr = NonNull::new(crate::heap::system_alloc_zeroed(layout)).ok_or(E_OUTOFMEMORY)?;
+        let room = crate::tape::Room::zeroed(layout).ok_or(E_OUTOFMEMORY)?;
+        let ptr = room.start();
         if info.size >= 32 << 20 {
             tracing::debug!(mb = info.size >> 20, at = ?ptr, "memory for the title from our allocator (a heap or a descriptor heap)");
         }
-        Ok(Memory {
-            ptr,
-            layout,
-            attributes: None,
-        })
+        Ok(Memory { ptr, of: Source::Room(room) })
     }
 }
 
 impl Drop for Memory {
     fn drop(&mut self) {
-        match (self.attributes, ALLOCATOR.get()) {
-            (Some(attributes), Some(&(_, free))) => free(self.ptr.as_ptr().cast(), attributes),
-            _ => unsafe { dealloc(self.ptr.as_ptr(), self.layout) },
+        if let (Source::Title(attributes), Some(&(_, free))) = (&self.of, ALLOCATOR.get()) {
+            crate::tape::given_back(self.ptr);
+            free(self.ptr.as_ptr().cast(), *attributes);
         }
     }
 }
@@ -1728,6 +1727,10 @@ static TEXTURES: std::sync::Mutex<Textures> = std::sync::Mutex::new(Textures {
 
 fn textures() -> std::sync::MutexGuard<'static, Textures> {
     TEXTURES.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+pub(crate) fn every_texture() -> Vec<usize> {
+    textures().objects.iter().copied().collect()
 }
 
 fn drop_evict() -> bool {
@@ -4228,7 +4231,8 @@ extern "system" fn gpu_address(this: This) -> u64 {
     if at >> 40 != 0 && !matches!(r.backing, Backing::Handle(_)) {
         static ONCE: [std::sync::Once; 2] = [std::sync::Once::new(), std::sync::Once::new()];
         let backing = match r.backing {
-            Backing::Committed(ref m) => format!("committed, attributes {:?}", m.attributes),
+            Backing::Committed(Memory { of: Source::Title(attributes), .. }) => format!("committed, attributes {attributes:#x}"),
+            Backing::Committed(_) => "committed in our own room".into(),
             Backing::Placed { offset, .. } => format!("placed in a heap at {offset:#x}"),
             Backing::Address(_) => "at a title address".into(),
             Backing::Handle(_) => "at a loaded handle".into(),

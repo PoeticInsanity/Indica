@@ -36,6 +36,10 @@ pub(super) fn keep(i: u32, generation: u32, view: &View) {
     });
 }
 
+pub(super) fn cleared() {
+    let _ = VIEWS.try_with(|kept| kept.borrow_mut().clear());
+}
+
 #[cfg(test)]
 #[test]
 fn a_kept_view_is_read_again_until_its_entry_is_given_to_another() {

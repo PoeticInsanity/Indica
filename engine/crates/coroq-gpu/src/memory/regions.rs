@@ -427,6 +427,10 @@ pub(crate) fn untake(start: usize) -> bool {
     true
 }
 
+pub(crate) fn recorded() -> Vec<u64> {
+    owned_map().iter().flat_map(|(&start, &(end, owner))| [start as u64, end as u64, u64::from(owner == Owner::Taken)]).collect()
+}
+
 pub(crate) fn taken_now() -> [u64; 2] {
     std::array::from_fn(|i| TAKEN_NOW[i].load(Relaxed))
 }
@@ -680,6 +684,8 @@ pub fn reserved(base: usize, len: usize, kind: u32, flags: u64, protect: u32, ti
         return;
     }
     RESERVED.fetch_add(1, Relaxed);
+    let words = [base as u64, len as u64, kind.into(), flags, protect.into(), title_placed.into()];
+    crate::tape::note(crate::tape::Hook::Reserved, &words, &[]);
     own(base, len, kind, flags, protect, title_placed);
     wc_heap(base, len, kind, flags, protect);
     coherent(base, len, protect);

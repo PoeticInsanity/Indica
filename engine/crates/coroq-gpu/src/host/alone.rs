@@ -23,12 +23,33 @@ const LOOKED_AT_EVERY: Duration = Duration::from_micros(500);
 const SETTLED_AFTER: Duration = Duration::from_micros(500);
 const SAID_AFTER: Duration = Duration::from_secs(10);
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Sends {
+    pub lists: u64,
+    pub time: Duration,
+    pub longest: Duration,
+    pub of: String,
+}
+
+impl Sends {
+    fn add(&mut self, took: Duration, of: &str) {
+        self.lists += 1;
+        self.time += took;
+        if took > self.longest {
+            self.longest = took;
+            of.clone_into(&mut self.of);
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Fault {
     TooLong = 40,
     Lost = 41,
     Endless = 42,
 }
+
+const INCOMPLETE: u32 = 43;
 
 #[derive(Clone)]
 struct Known {
@@ -97,6 +118,7 @@ unsafe impl Sync for Gate {}
 
 static GATES: Mutex<Vec<&'static Gate>> = Mutex::new(Vec::new());
 static NAMES: Mutex<Option<HashMap<usize, Known>>> = Mutex::new(None);
+static SENDS: Mutex<Option<Sends>> = Mutex::new(None);
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
@@ -271,11 +293,30 @@ fn software() -> bool {
     desc.is_some_and(|desc| super::adapter::software(&desc))
 }
 
+fn may_hang(without: u64, software: impl FnOnce() -> bool) -> bool {
+    without > 0 && !software()
+}
+
+fn whole() {
+    let without = crate::tape::without_their_program();
+    if may_hang(without, software) {
+        ended(
+            INCOMPLETE,
+            &format!(
+                "frame replay: {without} draws or dispatches went without their program, refused or not made in time; \
+                 what they should have written stays as it was, a dispatch that reads it can run without end, and so \
+                 nothing more is sent to the card"
+            ),
+        );
+    }
+}
+
 pub(super) fn sent(
     queue: &ID3D12CommandQueue,
     lists: &[Option<ID3D12CommandList>],
     mut send: impl FnMut(&[Option<ID3D12CommandList>]),
 ) {
+    whole();
     let Some(limit) = limit() else { return send(lists) };
     for one in lists.chunks(1) {
         let known = one[0].as_ref().and_then(|list| lock(&NAMES).as_ref()?.get(&(list.as_raw() as usize)).cloned());
@@ -285,6 +326,7 @@ pub(super) fn sent(
         if took > limit / 8 {
             tracing::info!(target: "coroq_gpu::host", ms = took.as_millis() as u64, of, "sends alone: a long one");
         }
+        lock(&SENDS).get_or_insert_default().add(took, &of);
         if let Err(fault) = end {
             ended_alone(fault, took, limit, &of);
         }
@@ -303,6 +345,12 @@ pub(super) fn named(list: &ID3D12CommandList, of: &super::HostList) {
         };
         lock(&NAMES).get_or_insert_default().insert(list.as_raw() as usize, known);
     }
+}
+
+pub(crate) fn sends() -> Option<Sends> {
+    limit()?;
+    lock(&NAMES).take();
+    Some(lock(&SENDS).take().unwrap_or_default())
 }
 
 #[cfg(test)]
@@ -332,6 +380,13 @@ mod tests {
     }
 
     #[test]
+    fn a_replay_that_leaves_a_draw_out_stops_before_a_true_card() {
+        assert!(may_hang(1, || false));
+        assert!(!may_hang(1, || true), "the software card is ended by its program alone");
+        assert!(!may_hang(0, || panic!("the card is asked what it is at every send")));
+    }
+
+    #[test]
     fn the_last_lists_of_a_queue_are_told_newest_first() {
         let (mut trail, began) = (Trail::default(), Instant::now());
         for of in ["a", "b", "a", "c", "d", "e", "f", "a"] {
@@ -342,5 +397,14 @@ mod tests {
         let told = trail.told(began + Duration::from_millis(3));
         assert!(told.starts_with("; list 9 (running for 3.00 ms), number 2 of b; list 8 (ran 1.00 ms, ended 2.00 ms before), number 3 of a"));
         assert!(told.ends_with("number 1 of c") && told.matches("; list ").count() == REMEMBERED);
+    }
+
+    #[test]
+    fn the_longest_list_keeps_its_name() {
+        let mut sends = Sends::default();
+        for (ms, of) in [(2, "a"), (9, "b"), (4, "c"), (9, "d")] {
+            sends.add(Duration::from_millis(ms), of);
+        }
+        assert_eq!((sends.lists, sends.time.as_millis(), sends.longest.as_millis(), sends.of.as_str()), (4, 24, 9, "b"));
     }
 }

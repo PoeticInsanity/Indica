@@ -70,6 +70,13 @@ pub(crate) fn flight_second() -> Option<i64> {
     (elapsed >= 0).then_some(elapsed / 1_000_000_000)
 }
 
+static MEASURED: Mutex<Option<(usize, i64)>> = Mutex::new(None);
+
+pub(crate) fn second_over(zone: u32) -> Option<i64> {
+    let (over, flight) = (*MEASURED.lock().unwrap_or_else(|e| e.into_inner()))?;
+    (over == zone as usize).then(|| (now_ns() - flight).div_euclid(1_000_000_000))
+}
+
 static LOOK: Mutex<Option<Arc<Look>>> = Mutex::new(None);
 static REVISION: AtomicU64 = AtomicU64::new(0);
 static OUTPUT: AtomicU64 = AtomicU64::new(0);
@@ -320,6 +327,10 @@ fn watch() {
                     flicker::event(&run, &e);
                     if let Some(watch) = &mut drain {
                         watch.transition(&run);
+                    }
+                    if matches!(e.kind.as_str(), "phase" | "finish") {
+                        *MEASURED.lock().unwrap_or_else(|e| e.into_inner()) =
+                            e.flight_from().filter(|_| !run.warmup_pass).map(|flight| (run.zone, flight));
                     }
                     if e.kind == "phase" {
                         FLIGHT_NS

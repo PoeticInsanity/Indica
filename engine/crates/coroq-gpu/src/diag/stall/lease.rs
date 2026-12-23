@@ -41,7 +41,7 @@ fn on_by(value: Option<&str>) -> bool {
 static FEED_UNTIL: AtomicU64 = AtomicU64::new(0);
 
 pub(crate) fn feeds_title_watchdog() -> bool {
-    leased(FEED_UNTIL.load(Relaxed), read_clock_ms())
+    leased(FEED_UNTIL.load(Relaxed), read_clock_ms()) || crate::tape::holds_the_title()
 }
 
 fn leased(until: u64, now: u64) -> bool {

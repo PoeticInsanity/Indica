@@ -34,6 +34,7 @@ fn on() -> bool {
 
 pub(crate) fn object_bytes_changed(at: usize, len: usize) {
     if crate::memory::buffer_objects::meets(at, len) && on() {
+        crate::tape::note(crate::tape::Hook::BytesChanged, &[at as u64, len as u64], &[]);
         changed_unseen(at, len);
     }
 }

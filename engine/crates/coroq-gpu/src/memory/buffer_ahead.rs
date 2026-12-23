@@ -95,7 +95,7 @@ pub(crate) fn creating() {
 }
 
 pub(crate) fn written(address: u64, len: u64) {
-    if address == 0 || len == 0 {
+    if address == 0 || len == 0 || crate::tape::replaying() {
         return;
     }
     let Some(end) = address.checked_add(len) else { return };

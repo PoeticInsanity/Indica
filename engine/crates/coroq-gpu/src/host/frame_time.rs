@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 pub(super) mod overlap;
+pub(crate) mod played;
 pub(crate) mod recent;
 mod spans;
 mod wait;

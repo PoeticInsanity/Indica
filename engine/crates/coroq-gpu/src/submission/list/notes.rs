@@ -111,14 +111,18 @@ fn noted_here() -> bool {
     HERE.get() || *which() == Which::Every
 }
 
+fn allowed() -> bool {
+    on() && !crate::submission::split_proof::on() && !crate::tape::on()
+}
+
 #[cfg(not(test))]
 pub(super) fn wanted() -> bool {
-    on() && !crate::submission::split_proof::on()
+    allowed()
 }
 
 #[cfg(test)]
 pub(super) fn wanted() -> bool {
-    for_test::asked().unwrap_or_else(on)
+    for_test::asked().unwrap_or_else(allowed)
 }
 
 #[derive(Clone, Copy, Default)]

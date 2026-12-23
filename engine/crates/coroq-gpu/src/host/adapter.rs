@@ -72,6 +72,13 @@ fn pci_id(value: &str) -> Option<Pci> {
     Some((id(vendor)?, id(device)?))
 }
 
+pub(super) fn numbered(number: &str) -> Option<LUID> {
+    let wanted = pci_id(number.trim())?;
+    let factory = unsafe { CreateDXGIFactory2::<IDXGIFactory1>(DXGI_CREATE_FACTORY_FLAGS(0)) }.ok()?;
+    let cards = (0..).map_while(|i| unsafe { factory.EnumAdapters1(i).ok()?.GetDesc1().ok() });
+    cards.filter(|desc| !software(desc)).find(|desc| (desc.VendorId, desc.DeviceId) == wanted).map(|desc| desc.AdapterLuid)
+}
+
 fn preferred() -> Option<Pci> {
     preferred_of(|name| std::env::var(name).ok())
 }

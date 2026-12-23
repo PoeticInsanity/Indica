@@ -102,7 +102,7 @@ struct List {
     pipeline_shadow: [u32; 8],
     newer: [u32; 256],
     notes: Option<std::sync::Arc<notes::Notes>>,
-    uploads: std::sync::Mutex<Vec<Vec<u8>>>,
+    uploads: std::sync::Mutex<Vec<crate::tape::Room>>,
     host: Option<Box<crate::host::HostList>>,
     state: std::sync::Mutex<Box<crate::submission::draw::State>>,
     earlier: Vec<Part>,
@@ -228,7 +228,7 @@ pub(crate) fn with_recording<R>(
 
 pub(crate) struct Detached {
     host: Box<crate::host::HostList>,
-    _uploads: Vec<Vec<u8>>,
+    _uploads: Vec<crate::tape::Room>,
     _state: Option<Box<crate::submission::draw::State>>,
 }
 
@@ -2229,6 +2229,8 @@ extern "system" fn copy_memory(this: This, dst: u64, src: u64, len: u64, _flags:
             if crate::textures::host_copies::committed(src as *const u8, len)
                 && crate::textures::host_copies::committed(dst as *const u8, len)
             {
+                crate::tape::seen(src as *const u8, len);
+                crate::tape::landing(dst as usize, src as *const u8, len);
                 unsafe { std::ptr::copy(src as *const u8, dst as *mut u8, len) };
             }
         });
@@ -2414,8 +2416,11 @@ fn upload_block(this: This, size: u32, alignment: u32) -> *mut u8 {
     if this.is_null() || !align.is_power_of_two() {
         return std::ptr::null_mut();
     }
-    let mut block = vec![0u8; len];
-    let start = block.as_mut_ptr();
+    let Ok(layout) = std::alloc::Layout::from_size_align(len, 1) else {
+        return std::ptr::null_mut();
+    };
+    let block = crate::tape::Room::for_an_upload(layout);
+    let start = block.start().as_ptr();
     let at = unsafe { start.add(start.align_offset(align)) };
     let uploads = unsafe { &(*this.cast::<List>()).uploads };
     uploads.lock().unwrap_or_else(|e| e.into_inner()).push(block);

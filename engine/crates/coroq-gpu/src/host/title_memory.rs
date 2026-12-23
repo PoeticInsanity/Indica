@@ -38,6 +38,7 @@ fn copy(dst: *mut u8, src: *const u8, len: usize, title_dst: bool, reader: Optio
         crate::memory::regions::into(dst as usize, len);
     }
     let _written = title_dst.then(|| {
+        crate::tape::landing(dst as usize, src, len);
         crate::memory::buffer_objects::layer_writes(dst as usize, len);
         crate::memory::watch::writing(dst as usize, len)
     });
@@ -147,10 +148,12 @@ fn read(src: *const u8, dst: *mut u8, len: usize) -> bool {
 fn read_to(src: *const u8, dst: *mut u8, len: usize, in_place: bool) -> bool {
     use windows_sys::Win32::System::Diagnostics::Debug::ReadProcessMemory;
     use windows_sys::Win32::System::Threading::GetCurrentProcess;
-    if in_place && crate::memory::safe_copy::read(src, dst, len) {
-        return true;
-    }
-    if !in_place {
+    if in_place {
+        crate::tape::seen(src, len);
+        if crate::memory::safe_copy::read(src, dst, len) {
+            return true;
+        }
+    } else {
         crate::memory::safe_copy::not_in_place(0, len);
         crate::memory::safe_copy::step_read(crate::memory::safe_copy::how::TITLE_DST);
     }

@@ -19,6 +19,18 @@ pub struct Event {
     pub ns: i64,
 }
 
+const BEFORE_A_FLIGHT: i64 = 14 * NS;
+
+impl Event {
+    pub fn flight_from(&self) -> Option<i64> {
+        match (self.kind.as_str(), self.name.as_str()) {
+            ("phase", "warmup") => Some(self.ns + BEFORE_A_FLIGHT),
+            ("phase", "flight") => Some(self.ns),
+            _ => None,
+        }
+    }
+}
+
 pub fn event(line: &str) -> Option<Event> {
     let kind = string_field(line, "event")?;
     let name = string_field(line, "name")?;
@@ -496,6 +508,14 @@ mod tests {
         (0..2_000i64)
             .flat_map(|k| (0..=generated).map(move |g| Frame { ticks: 10 * HZ + k * HZ / 40 + g, chain: 0, generated: g > 0 }))
             .collect()
+    }
+
+    #[test]
+    fn the_wait_before_a_flight_counts_down_to_it() {
+        let from = |kind: &str, name: &str| Event { kind: kind.to_owned(), name: name.to_owned(), ns: 100 * NS }.flight_from();
+        assert_eq!(from("phase", "warmup"), Some(114 * NS));
+        assert_eq!(from("phase", "flight"), Some(100 * NS));
+        assert_eq!((from("finish", "flyover"), from("setup", "teleport")), (None, None));
     }
 
     #[test]

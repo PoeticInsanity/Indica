@@ -39,6 +39,7 @@ pub mod overlay;
 pub mod outlines;
 pub mod pipeline;
 pub mod platform;
+pub mod tape;
 
 pub use presentation::display::alt_enter;
 pub use host::arc::{on_discrete_arc, overlap as dispatch_overlap};
