@@ -1204,7 +1204,7 @@
   "menu.cores.auto": "自动",
   "menu.cores.no-lpe": "不用 LP-E 核心",
   "menu.sw.dlss_nr": "DLSS 5（实验性）",
-  "menu.sw.dlss_nr.help": "RTX 40 和 50：在最终画面上进行神经渲染，位于帧生成之前。显卡跟不上时，“自动”会降低工作尺寸，但不低于 50%。所需文件已随 Coroq 附带，无需下载。",
+  "menu.sw.dlss_nr.help": "RTX 40 和 50：在最终画面上进行神经渲染，位于帧生成之前。显卡跟不上时，“自动”会降低其分辨率，但不低于 50%。所需文件已随 Coroq 附带，无需下载。",
   "menu.sw.dlss_nr.rtx40": "在 RTX 40 上为非官方功能：NVIDIA 尚未在这些显卡上提供。",
   "menu.sw.dlss_nr.state.active": "已启用，分辨率 {0}%",
   "menu.sw.dlss_nr.state.lowered": "已启用，分辨率 {0}%（从 {1}% 降低）",

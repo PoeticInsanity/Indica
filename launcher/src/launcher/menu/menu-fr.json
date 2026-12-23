@@ -1008,7 +1008,7 @@
   "menu.cores.auto": "Auto",
   "menu.cores.no-lpe": "Sans cœurs LP-E",
   "menu.sw.dlss_nr": "DLSS 5 (expérimental)",
-  "menu.sw.dlss_nr.help": "RTX 40 et 50 : rendu neuronal sur l’image finale, avant la génération d’images. Auto réduit sa taille de travail quand la carte ne suit plus, jamais sous 50 %. Son fichier est livré avec Coroq : rien à télécharger.",
+  "menu.sw.dlss_nr.help": "RTX 40 et 50 : rendu neuronal sur l’image finale, avant la génération d’images. Auto réduit sa résolution quand le GPU ne suit plus, jamais sous 50 %. Son fichier est livré avec Coroq : rien à télécharger.",
   "menu.sw.dlss_nr.rtx40": "Non officiel sur RTX 40 : NVIDIA ne le propose pas encore sur ces cartes.",
   "menu.sw.dlss_nr.state.active": "Actif, résolution {0} %",
   "menu.sw.dlss_nr.state.lowered": "Actif, résolution {0} % (réduite depuis {1} %)",

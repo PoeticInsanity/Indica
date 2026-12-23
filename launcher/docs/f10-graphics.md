@@ -78,20 +78,20 @@ The defaults of the first three rows suit nearly every card. DLSS 5 is yours to 
 | **DLSS model** | Shown with DLSS. Default: K on RTX 20 and 30; on RTX 40 and 50, K in DLAA, Quality and Balanced, M in Performance, L in Ultra performance. Recommended: that table on every card. | Default, Recommended, J, K, L, M | Default | next launch |
 | **FSR version** | Shown with FSR. Auto: FSR 4 on Radeon RX 9000, FSR 3.1 on other cards. | Auto, FSR 4, FSR 3.1 | Auto | next launch |
 | **Render size on a 16-pixel grid** | Rounds the drawn size to whole 16-pixel tiles. Off keeps the exact size. | Off, On | On | next launch |
-| **DLSS 5** | Experimental, RTX 40 and 50. Neural rendering over the finished picture, before frame generation. Auto lowers its working size when the card cannot keep up, never below 50%. Its file comes with Coroq: nothing to download. Unofficial on RTX 40: NVIDIA does not offer it on these cards yet, and turning it on takes effect at the next launch. | Off, Auto, On | Off | at once |
+| **DLSS 5** | Experimental, RTX 40 and 50. Neural rendering on the final image, before frame generation. Auto lowers its resolution when the GPU cannot keep up, never below 50%. Its file comes with Coroq: nothing to download. Unofficial on RTX 40: NVIDIA does not offer it on these cards yet, and turning it on takes effect at the next launch. | Off, Auto, On | Off | at once |
 
 While **DLSS 5** is on Auto or On, its own rows follow:
 
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
-| **DLSS 5 resolution** | The share of each side the model works at, and most of the cost: 50% is a quarter of the pixels. With Auto, the largest size used. | 25, 50, 75, 100% | 100% | at once |
-| **DLSS 5 passes** | How many times the model works on each picture. Every pass costs about as much as the first. A card with 8 GB runs one. | 1, 2, 3 | 1 | at once |
-| **DLSS 5 strength** | How much of the neural picture is mixed in. Lower keeps more of the original light, at the same cost. | 20, 40, 60, 80, 100% | 100% | at once |
+| **DLSS 5 resolution** | The resolution DLSS 5 works at. It sets most of the GPU cost: 50% is a quarter of the pixels. With Auto, the highest it uses. | 25, 50, 75, 100% | 100% | at once |
+| **DLSS 5 passes** | How many times the model processes each frame. Every pass costs about as much as the first. A card with 8 GB runs one. | 1, 2, 3 | 1 | at once |
+| **DLSS 5 strength** | How much of the neural image is blended with the game's own. Lower keeps more of the original lighting, at the same GPU cost. | 20, 40, 60, 80, 100% | 100% | at once |
 | **DLSS 5 style** | Natural stays closest to the game's own light and shadows. | Natural, Standard, Cinematic | Natural | at once |
 | **DLSS 5 local detail** | Its strength on fine structures. | Default, 0 to 200% | Default | at once |
 | **DLSS 5 local tone** | Its strength on local brightness and contrast. | Default, 0 to 200% | Default | at once |
 | **DLSS 5 faces** | Its strength on the characters' skin, with the automatic mask. | Default, 0 to 200% | Default | at once |
-| **DLSS 5 model intensity** | How strongly the model itself reworks the picture, before the mix. | Default, 0 to 200% | Default, the model's own | at once |
+| **DLSS 5 model intensity** | How strongly the model itself reworks the image, before blending. | Default, 0 to 200% | Default, the model's own | at once |
 | **DLSS 5 model preset** | Auto leaves the choice to the model. B should be the lighter one: compare the GPU time. | Auto, A, B | Auto | at once |
 | **DLSS 5 automatic mask** | Lets the model find faces and skin by itself. | Off, On | On | at once |
 
