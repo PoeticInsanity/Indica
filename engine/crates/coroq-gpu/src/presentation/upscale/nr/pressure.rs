@@ -369,6 +369,24 @@ mod tests {
     }
 
     #[test]
+    fn while_a_pause_cannot_end_the_room_kept_for_it_takes_nothing_from_the_copies() {
+        use crate::memory::card_budget::copy_placement_cap;
+        const MB: u64 = 1 << 20;
+        let r = &RIDE_OUT;
+        for budget_mb in [5_300, 7_209, 8_192, 10_240, 10_770, 14_600, 22_000] {
+            for (size, model_mb) in [([1920, 1080], 269), ([2560, 1440], 384), ([3840, 2160], 705)] {
+                let budget = budget_mb * MB;
+                let copies_stop_at = copy_placement_cap(budget, false, 0, None);
+                let there = figures(budget, copies_stop_at);
+                assert!(
+                    fits_to_resume(r, there, [size, size], model_mb * MB),
+                    "{budget_mb} MB, {size:?}: the copies stop with nothing kept before the model lacks room"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn a_full_card_of_8_gb_waits_for_room_the_model_can_stay_in() {
         const MB: u64 = 1 << 20;
         let r = &RIDE_OUT;

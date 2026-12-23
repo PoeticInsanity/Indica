@@ -47,6 +47,8 @@ use grain::GRAIN_ON;
 pub(crate) use grain::{GRAIN_BLOCKS, small_grain, waste_bound};
 use levels::{LEVELS_ON, TIERS_ON};
 pub(crate) use levels::{Kind, Level, level_of, levels_on, tiers_on};
+#[cfg(test)]
+pub(crate) use rules::copy_placement_cap;
 pub(crate) use rules::{
     CAP_UNDER, EVACUATE_BYTES, GATE_SMALL_HEAP, Grow, SPARSE_PCT, cold_heap, evacuate_first, evacuate_fits,
     heap_room, sparse,
