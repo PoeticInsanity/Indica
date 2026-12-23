@@ -257,12 +257,17 @@ pub(super) fn help(p: &mut Paint, m: &Sheet) -> f32 {
             Passage::Pair { .. } if y + 24. > end => y,
             Passage::Pair { name, value, picked } => {
                 let ink = c(if *picked { pal.ink } else { pal.muted }, 1.);
-                let from = p.right(Style::Count, value, SIDE + SIDE_WIDE, y + 12., SIDE_WIDE * 0.6, ink);
+                let room = value_room(p.measure(Style::Note, name));
+                let from = p.right(Style::Count, value, SIDE + SIDE_WIDE, y + 12., room, ink);
                 p.paragraph(Style::Note, name, SIDE, y + 3., from - SIDE - 12., 18., end, ink) + 3.
             }
         };
     }
     y
+}
+
+fn value_room(name: f32) -> f32 {
+    (SIDE_WIDE - 12. - name).max(SIDE_WIDE * 0.6)
 }
 
 pub(super) fn sample(p: &Paint, from: f32) -> Rect {
@@ -411,4 +416,20 @@ pub(super) fn strip(p: &mut Paint, m: &Sheet, size: [u32; 2], share: f32) -> Opt
     p.origin = origin;
     p.out.fade = fade;
     Some(body)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::font::{Set, build};
+    use super::{SIDE_WIDE, Style, value_room};
+    use crate::presentation::window::Script;
+
+    #[test]
+    fn a_change_shows_its_whole_value_beside_a_short_name() {
+        let font = build(1., Script::Latin, Set::Menu).unwrap();
+        let wide = |style: Style, text: &str| font.measure(style, text, 0.);
+        let value = wide(Style::Count, "Natywna (3440 \u{d7} 1440)");
+        assert!(value > SIDE_WIDE * 0.6 && value <= value_room(wide(Style::Note, "Rozdzielczo\u{15b}\u{107}")), "{value}");
+        assert_eq!(value_room(SIDE_WIDE), SIDE_WIDE * 0.6);
+    }
 }
