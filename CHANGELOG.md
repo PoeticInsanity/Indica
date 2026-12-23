@@ -180,6 +180,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   The performance panel (F9) names the one at work. Off stays off, and nothing changes on AMD and Intel cards
   (`COROQ_TICK_PACE=frames`: only while Coroq generates frames, as in 1.4.1; `0`: never).
   `COROQ_TURNS=COROQ_TICK_PACE:8` compares both in one run.
+- **Launcher:** The texts of the game page use the words PC players use, such as crash, GPU, FPS or recompiling the
+  shaders, instead of describing them, in the nine languages.
 
 ### Fixed
 
