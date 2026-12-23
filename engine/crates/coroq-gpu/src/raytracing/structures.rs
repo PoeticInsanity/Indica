@@ -4038,7 +4038,8 @@ fn record_builds(
             ORDERED_POSITION_COPIES.fetch_add(1, Ordering::Relaxed);
         }
     }
-    built::mark(l, &descs, |b| jobs[b.job].geometries.iter().map(|g| u64::from(count_triangles(g))).sum());
+    let triangles = |b: &Build| -> u64 { jobs[b.job].geometries.iter().map(|g| u64::from(count_triangles(g))).sum() };
+    built::mark(l, &descs, built::Call { prebuilt: rehydrate, waits: !joined }, triangles);
     let marker = crate::diag::gpu_markers::enter_in(l, "ray-tracing structure builds");
     unsafe {
         let post_gpu = post

@@ -62,7 +62,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   these, or with `COROQ_CARD_TIMES=1`, the log says how long the graphics and the compute queues ran at once, and gives
   the card's frequencies, power and temperature, which `COROQ_CARD_MHZ=1` gives alone. The programs the game makes for
   each material of what its rays hit count as one family. The ray tracing structures are told apart by level, with how
-  many the card builds and updates per frame, their triangles and instances, and how often programs read each top level.
+  many the card builds and updates per frame, how many of them the game's files hold ready made, how many calls build
+  behind a wait of their own, their triangles and instances, and how often programs read each top level.
   The time a queue stands with work sent and not begun is told by what it waits for: the copy queue, the other queue or
   a fetch. The textures that are written and never read are listed. Nothing of it runs without these switches.
 

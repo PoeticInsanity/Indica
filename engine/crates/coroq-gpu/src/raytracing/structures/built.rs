@@ -18,10 +18,21 @@ const REFITS: usize = 3;
 const REFIT_TRIANGLES: usize = 4;
 const TOPS: usize = 5;
 const INSTANCES: usize = 6;
+const PREBUILT: usize = 7;
+const PREBUILT_TRIANGLES: usize = 8;
+const BEHIND: usize = 9;
+const FRAMES_BEHIND: usize = 10;
 
-type Counts = [u64; 7];
+type Counts = [u64; 11];
 
-static COUNTS: [AtomicU64; 7] = [const { AtomicU64::new(0) }; 7];
+static COUNTS: [AtomicU64; 11] = [const { AtomicU64::new(0) }; 11];
+static LAST_BEHIND: AtomicU64 = AtomicU64::new(u64::MAX);
+
+#[derive(Clone, Copy)]
+pub(super) struct Call {
+    pub(super) prebuilt: bool,
+    pub(super) waits: bool,
+}
 
 #[derive(Clone, Copy, Default)]
 struct Top {
@@ -63,7 +74,7 @@ pub(super) fn read(place: u64, through: Through) {
     }
 }
 
-fn counts_of(builds: &[Build], triangles: impl Fn(&Build) -> u64) -> Counts {
+fn counts_of(builds: &[Build], call: Call, triangles: impl Fn(&Build) -> u64) -> Counts {
     let mut counts = Counts::default();
     counts[CALLS] = 1;
     for build in builds {
@@ -74,10 +85,16 @@ fn counts_of(builds: &[Build], triangles: impl Fn(&Build) -> u64) -> Counts {
         } else {
             let refitted = inputs.Flags.0 as u32 & PERFORM_UPDATE != 0;
             let (one, from) = if refitted { (REFITS, REFIT_TRIANGLES) } else { (BOTTOMS, BOTTOM_TRIANGLES) };
+            let triangles = triangles(build);
             counts[one] += 1;
-            counts[from] += triangles(build);
+            counts[from] += triangles;
+            if !refitted && call.prebuilt {
+                counts[PREBUILT] += 1;
+                counts[PREBUILT_TRIANGLES] += triangles;
+            }
         }
     }
+    counts[BEHIND] = u64::from(call.waits && counts[BOTTOMS] != 0);
     counts
 }
 
@@ -95,10 +112,12 @@ pub(super) fn inputs(l: &HostList) {
 }
 
 #[inline]
-pub(super) fn mark(l: &HostList, builds: &[Build], triangles: impl Fn(&Build) -> u64) {
+pub(super) fn mark(l: &HostList, builds: &[Build], call: Call, triangles: impl Fn(&Build) -> u64) {
     if card_time::on() {
-        let counts = counts_of(builds, triangles);
+        let mut counts = counts_of(builds, call, triangles);
         card_time::own(l, name(&counts));
+        let frame = crate::submission::frame::current();
+        counts[FRAMES_BEHIND] = u64::from(counts[BEHIND] != 0 && LAST_BEHIND.swap(frame, Relaxed) != frame);
         COUNTS.iter().zip(counts).for_each(|(total, n)| _ = total.fetch_add(n, Relaxed));
         if counts[TOPS] != 0 {
             note_tops(&mut lock_tops(), builds);
@@ -138,8 +157,19 @@ fn text(counts: Counts, frames: f64) -> String {
     let c = counts.map(|n| n as f64 / frames);
     format!(
         "{:.1} calls: {:.1} bottom levels built from {:.0} triangles, {:.1} refitted over {:.0} triangles, {:.1} top levels \
-         built of {:.0} instances",
-        c[CALLS], c[BOTTOMS], c[BOTTOM_TRIANGLES], c[REFITS], c[REFIT_TRIANGLES], c[TOPS], c[INSTANCES],
+         built of {:.0} instances; of the bottom levels, {:.1} of {:.0} triangles come prebuilt in the title's files; {:.2} \
+         of the calls build bottom levels behind a wait of their own, in {:.2} of the frames",
+        c[CALLS],
+        c[BOTTOMS],
+        c[BOTTOM_TRIANGLES],
+        c[REFITS],
+        c[REFIT_TRIANGLES],
+        c[TOPS],
+        c[INSTANCES],
+        c[PREBUILT],
+        c[PREBUILT_TRIANGLES],
+        c[BEHIND],
+        c[FRAMES_BEHIND],
     )
 }
 
@@ -184,19 +214,24 @@ mod tests {
     #[test]
     fn a_call_is_named_by_the_levels_it_builds_and_counted_by_kind() {
         let triangles = |b: &Build| u64::from(b.desc.Inputs.NumDescs) * 100;
-        let bottoms = counts_of(&[build(false, 0x6, 2), build(false, 0x7 | PERFORM_UPDATE, 3)], triangles);
-        assert_eq!(bottoms, [1, 1, 200, 1, 300, 0, 0]);
+        let first = Call { prebuilt: false, waits: true };
+        let joined = Call { prebuilt: true, waits: false };
+        let bottoms = [build(false, 0x6, 2), build(false, 0x6, 1), build(false, 0x7 | PERFORM_UPDATE, 3)];
+        let bottoms = counts_of(&bottoms, first, triangles);
+        assert_eq!(bottoms, [1, 2, 300, 1, 300, 0, 0, 0, 0, 1, 0]);
         assert_eq!(name(&bottoms), "layer: ray-tracing bottom levels built");
-        let top = counts_of(&[build(true, 0x4, 5000)], triangles);
-        assert_eq!(top, [1, 0, 0, 0, 0, 1, 5000]);
+        let top = counts_of(&[build(true, 0x4, 5000)], first, triangles);
+        assert_eq!(top, [1, 0, 0, 0, 0, 1, 5000, 0, 0, 0, 0]);
         assert_eq!(name(&top), "layer: ray-tracing top levels built");
-        let both = counts_of(&[build(false, 0x6, 1), build(true, 0x4, 10)], triangles);
+        let both = counts_of(&[build(false, 0x6, 1), build(true, 0x4, 10)], joined, triangles);
+        assert_eq!(both, [1, 1, 100, 0, 0, 1, 10, 1, 100, 0, 0]);
         assert_eq!(name(&both), "layer: ray-tracing levels of both kinds built");
         let sum = std::array::from_fn(|i| bottoms[i] + top[i] + both[i]);
         assert_eq!(
             text(sum, 2.0),
-            "1.5 calls: 1.0 bottom levels built from 150 triangles, 0.5 refitted over 150 triangles, 1.0 top levels built of \
-             2505 instances"
+            "1.5 calls: 1.5 bottom levels built from 200 triangles, 0.5 refitted over 150 triangles, 1.0 top levels built of \
+             2505 instances; of the bottom levels, 0.5 of 50 triangles come prebuilt in the title's files; 0.50 of the calls \
+             build bottom levels behind a wait of their own, in 0.00 of the frames"
         );
     }
 }
