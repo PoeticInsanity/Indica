@@ -303,6 +303,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   fits whole, gives way until F10 is closed where it does not, and is shown in small on the Overlay page while you set
   it (`COROQ_PANEL_BESIDE_MENU=0`: as before).
 - **In-game menu:** The frame rate at the bottom left of F10 stays there while the F9 panel is on the screen.
+- **In-game menu:** An option of the F9 panel, of the keys or of the controller changed in F10 no longer sends the panel
+  from its advanced view back to the simple one.
 
 ## [1.3.2] - 2026-12-23
 

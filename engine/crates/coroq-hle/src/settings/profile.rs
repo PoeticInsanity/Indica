@@ -86,6 +86,11 @@ fn parsed(text: &str) -> Profile {
 fn apply(p: &Profile) {
     let opens = p.opens_wide(coroq_gpu::overlay::bench_runs());
     coroq_gpu::overlay::perf::configure(opens, p.hidden);
+    apply_options(p);
+}
+
+fn apply_options(p: &Profile) {
+    coroq_gpu::overlay::perf::set_hidden(p.hidden);
     coroq_gpu::overlay::set_large_figure(p.large_rendered);
     coroq_gpu::overlay::set_corner(p.corner);
     coroq_gpu::overlay::set_simple_top_center(
@@ -100,20 +105,9 @@ fn apply(p: &Profile) {
 }
 
 fn apply_edit(before: &Profile, after: &Profile) {
-    if before.prep_fullscreen != after.prep_fullscreen
-        && *after == (Profile { prep_fullscreen: after.prep_fullscreen, ..*before })
-    {
-        coroq_gpu::overlay::set_prep_fullscreen(after.prep_fullscreen);
-    } else if before.simple_top_center != after.simple_top_center
-        && *after
-            == (Profile {
-                simple_top_center: after.simple_top_center,
-                ..*before
-            })
-    {
-        coroq_gpu::overlay::set_simple_top_center(
-            profile_text::band_enabled() && after.simple_top_center,
-        );
+    let bench = coroq_gpu::overlay::bench_runs();
+    if before.opens_wide(bench) == after.opens_wide(bench) {
+        apply_options(after);
     } else {
         apply(after);
     }
@@ -185,4 +179,34 @@ pub fn edit(change: impl FnOnce(&mut Profile)) -> io::Result<()> {
     *active = p;
     SEEN.lock().unwrap_or_else(|e| e.into_inner()).noted(Instant::now(), stamp());
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use coroq_gpu::overlay::perf;
+
+    #[test]
+    fn an_option_changed_in_the_menu_leaves_the_view_of_the_panel_on_screen() {
+        drop(PROFILE.lock());
+        let own = Profile::default();
+        perf::configure(true, own.hidden);
+        for (option, after) in [
+            ("opacity", Profile { opacity: 70, ..own }),
+            ("corner", Profile { corner: 2, ..own }),
+            ("scale", Profile { scale: 125, ..own }),
+            ("hidden", Profile { hidden: 4, ..own }),
+            ("simple_top_center", Profile { simple_top_center: true, ..own }),
+            ("prep_fullscreen", Profile { prep_fullscreen: true, ..own }),
+            ("ignore_kbm", Profile { ignore_kbm: true, ..own }),
+        ] {
+            apply_edit(&own, &after);
+            assert!(perf::advanced(), "back to the simple view after {option}");
+        }
+        let wide = Profile { advanced: true, ..own };
+        apply_edit(&wide, &own);
+        assert!(!perf::advanced());
+        apply_edit(&own, &wide);
+        assert!(perf::advanced());
+    }
 }
