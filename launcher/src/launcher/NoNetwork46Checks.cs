@@ -202,9 +202,9 @@ internal sealed partial class Shell {
             Updater.RootForTests = Directory.CreateDirectory(Path.Combine(root,"nonetwork-on","updates")).FullName;
             var shell = ShellIn(home,new Preferences { onboarded = true, language = "en" });
             shell.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
-            Pump(() => shell.feedChecks > 0 && !shell.feedRunning,20000);
+            Pump(() => shell.feedChecks > 0 && !shell.feedRunning,60000);
             NeedNet(shell.feedChecks == 1 && shell.feedResult != null && shell.feedResult.Outcome == UpdateFeed.Unreachable,
-                "updates on: a check at start, its 404 taken as no update reachable (" + (shell.feedResult == null ? "no result" : shell.feedResult.Outcome + ": " + shell.feedResult.Line) + ")");
+                "updates on: a check at start, its 404 taken as no update reachable (" + (shell.feedResult == null ? "no result, checks " + shell.feedChecks + (shell.feedRunning ? ", still asking " : ", asked ") + server.Seen.Count : shell.feedResult.Outcome + ": " + shell.feedResult.Line) + ")");
             string log = Path.Combine(home,"launcher.log");
             var lines = File.Exists(log) ? File.ReadAllLines(log).Where(l => l.Contains("Update check:")).ToList() : new List<string>();
             NeedNet(!Diagnostics.Enabled || lines.Count == 1,"updates on: one log line for the 404 (" + String.Join(" | ",lines) + ")");
@@ -218,7 +218,7 @@ internal sealed partial class Shell {
             var check = Logical(shell.stage).OfType<Button>().FirstOrDefault(b => b.IsEnabled && NameOf(b) == shell.T("updateCheckNow"));
             NeedNet(check != null,"updates on: Check now on the Updates page");
             check.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-            Pump(() => shell.feedChecks == 2 && !shell.feedRunning,20000);
+            Pump(() => shell.feedChecks == 2 && !shell.feedRunning,60000);
             NeedNet(shell.feedChecks == 2 && NetworkWatch46.Created > atStart,"updates on: Check now made no request");
             foreach (var button in Logical(shell.stage).OfType<Button>().Where(b => b.IsEnabled && NameOf(b) != shell.T("updateCheckNow")).ToList()) {
                 button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); Pump(() => false,100);

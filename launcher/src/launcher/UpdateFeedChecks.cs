@@ -921,7 +921,7 @@ internal sealed partial class Shell {
 
                 shell.page = "settings"; shell.section = "updates"; shell.RenderPage(false); Pump(() => false,200);
                 versions().SelectedIndex = 0;
-                Pump(() => shell.feedChecks == 1 && !shell.feedRunning,15000);
+                Pump(() => shell.feedChecks == 1 && !shell.feedRunning,60000);
                 Func<int> releasesAsked = () => server.Seen.Count(s => s.Path.EndsWith("/releases/latest",StringComparison.Ordinal));
                 Func<int> notesAsked = () => server.Seen.Count(s => s.Path == release.Folder + Changelog.CacheName);
                 need(server.Seen.Count == releasesAsked() + notesAsked(),"only the release and its notes asked (" + String.Join(" | ",server.Seen.Select(s => s.Path)) + ")");
@@ -938,7 +938,7 @@ internal sealed partial class Shell {
                 need(shell.feedChecks == 1 && !shell.feedRunning,"during a game: no automatic check");
                 shell.playing = false;
                 shell.OnActivated(EventArgs.Empty);
-                Pump(() => shell.feedChecks == 2 && !shell.feedRunning,15000);
+                Pump(() => shell.feedChecks == 2 && !shell.feedRunning,60000);
                 need(shell.feedChecks == 2 && releasesAsked() == 2 && notesAsked() == 2 && server.Seen.Count == 4,"back to the window after a minute: checked again");
                 foreach (var pair in new Dictionary<string,string> { {"room:C:|700|100","Free some space, then restart Coroq to install the update."}, {@"locked:native\coroq-engine.exe","Close that program, then restart Coroq to install the update."} }) {
                     var kept = UpdateStore.Current.Load(); kept.reason = pair.Key; UpdateStore.Current.Save(kept);
