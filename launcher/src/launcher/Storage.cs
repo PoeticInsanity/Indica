@@ -473,7 +473,7 @@ internal sealed class Preferences {
     internal static Preferences Load(string home) {
         string file = Path.Combine(home,"settings");
         if (!File.Exists(file)) { var fresh = First(home); fresh.Validate(home); return fresh; }
-        var raw = File.ReadAllText(file);
+        var raw = ReadHeld(file);
         var props = Files.Json.Deserialize<Dictionary<string,object>>(raw);
         if (props == null || !props.ContainsKey("schema_version")) throw new Problem("badSettings");
         var prefs = Files.Json.Deserialize<Preferences>(raw);
@@ -489,6 +489,13 @@ internal sealed class Preferences {
         if (prefs.schema_version == 1) { prefs.recent = 8; prefs.days = 14; prefs.schema_version = 2; prefs.Write(home); }
         prefs.Validate(home);
         return prefs;
+    }
+    static string ReadHeld(string file) {
+        for (int tries = 1; ; tries++) {
+            try { return File.ReadAllText(file); }
+            catch (IOException e) { if (tries == 20 || e is FileNotFoundException || e is DirectoryNotFoundException) throw; }
+            System.Threading.Thread.Sleep(100);
+        }
     }
     static bool Unreadable(Exception ex) {
         if (ex is Problem) return ex.Message == "badSettings";
