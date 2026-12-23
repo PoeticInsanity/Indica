@@ -1,3 +1,37 @@
+# Coroq 1.4.2
+
+Stable channel · 23 December 2026
+
+## Changed
+
+- GeForce with Reflex on and frame generation off: from 57 to 61 FPS in the city and from 50 to 54 FPS on the highway (RTX 5080, 1440p, upscaling off), for about 2 ms more latency.
+- The "Loading the world" message now disappears as soon as the world is ready. Before, it could stay on screen for up to 25 seconds.
+- Lower RAM usage while you play: the launcher frees about 150 MB for the game, and Coroq itself needs less on PCs with 24 GB or less.
+- Radeon cards: the game should no longer freeze when FSR frame generation starts (RX 9000), and ray tracing is now set up during shader preparation instead of mid-game.
+- Clearer settings in the launcher and the F10 menu: names and descriptions now use the words players use, and the launcher no longer cuts off long names in narrow windows.
+- F9 panel: in the advanced view, the info at the bottom now fits on a single line and is easier to read.
+- When you uninstall Coroq, you can now also remove your settings, saves and shader cache. Settings and saves go to the Recycle Bin.
+- No need to prepare shaders again after this update: the ones from 1.4.1 still work.
+
+## Fixed
+
+- Switching DLSS, FSR or XeSS modes no longer flashes a white or zoomed-in frame, and closing F10 afterward no longer causes a stutter.
+- Shaded areas no longer turn too dark for a second or two after switching DLSS, FSR or XeSS modes.
+- Fewer double stutters: fixed the ones that kept coming back at the same spots when VRAM usage was high, and with frame generation, one stutter should no longer trigger another right after.
+- DLSS 5: street lights, lit signs and red beacons no longer turn gray at night, with no measurable performance cost.
+- F9 and F10 should no longer cause stutters of up to 160 ms when the GPU is busy.
+- Fixed several crashes caused by errors in the game's scripts, which run missions and events. When a script hits an error, it now keeps going in many more cases instead of stopping.
+- Coroq's launch window now stays up until the game appears, instead of sometimes leaving a black screen for a second or two. It also no longer covers other windows as it closes.
+- Less shader compilation stutter: shaders compiled while the world loads are now kept for later sessions, and Ray Reconstruction is ready in advance on RTX 50 cards even when VRAM is nearly full.
+- Saves no longer go missing from the game's list, and saving no longer fails, while an antivirus or backup tool is using an older version of the file.
+- Double-clicking Quit game in the F10 menu no longer closes the game before you can confirm, and double-clicking Play in the launcher no longer opens the log.
+- The DLSS 5 help text no longer suggests that you need to download a file: it comes with Coroq. If it is missing, F10 and the launcher tell you, and the launcher offers a Repair button.
+
+## Known issues
+
+- The script fixes have not been tested in a mission yet: one that is already stuck may stay stuck.
+- Still untested on real hardware: the Radeon changes above, DLSS 5 on RTX 40, and lower latency with frame generation on AMD and Intel. If you have one of these cards, let us know how it runs.
+
 # Coroq 1.4.1
 
 Stable channel · 23 December 2026
