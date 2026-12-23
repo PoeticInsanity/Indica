@@ -481,6 +481,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   left of a millisecond was lost for all that adds these lengths up or takes them off: some 3 % of the time at 60 frames
   per second and 5 % at 100. What is left now goes to the next frame, as it already did for the game's own clock
   (`COROQ_CLOCK_CARRY=0`: it is lost).
+- **Game:** Above 60 frames per second, nine of the game's movements no longer go too fast, such as how people turn and
+  change pace when they walk, and how they follow the slope of the ground. They never stepped by less than a 60th, a
+  100th or a 120th of a second, so that they went up to 1.7 times too fast at 100 frames per second. People in the water
+  never stepped by less than a 30th, which made them twice too fast at 60 already. They now step by the length of the
+  frame. Nothing changes at 30 frames per second or below (`COROQ_STEP_FLOORS=0`: as before).
 - **Launcher and in-game menu:** The choices of "Limit applies to" say what they count: the displayed FPS or the
   rendered FPS. They said only "Displayed" and "Rendered". In French, they and the word beside the FPS in the
   performance panel now agree with FPS, as the choices of the large figure do.

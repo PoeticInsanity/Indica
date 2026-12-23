@@ -136,7 +136,7 @@ impl TitleImage {
         self.write(first, &file[at..at + end - first]);
     }
 
-    fn write(&self, rva: usize, bytes: &[u8]) {
+    pub(super) fn write(&self, rva: usize, bytes: &[u8]) {
         assert!(rva + bytes.len() <= self.len);
         unsafe {
             std::ptr::copy_nonoverlapping(bytes.as_ptr(), (self.base + rva) as *mut u8, bytes.len());
