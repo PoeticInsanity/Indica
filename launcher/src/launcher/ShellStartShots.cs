@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 
 namespace Coroq {
 internal sealed partial class Shell {
@@ -81,7 +82,7 @@ internal sealed partial class Shell {
         if (shot == "ask-remove") Remove(prefs.library[0]);
     }
     void SetupShot(string shot,bool drawn) {
-        if (drawn) return;
+        if (drawn) { if (shot == "setup-game-error") Dispatcher.Invoke(new Action(delegate {}),DispatcherPriority.Background); return; }
         page = "setup"; setupError = setupPicked = null; setupGame = null; setupReached = 0; setupFolders = false; demoImport = shot == "setup-import" ? new Problem("kelvaroqImportOpen") : null;
         string step = shot == "setup-welcome" || shot == "setup-import" ? "welcome" : shot.StartsWith("setup-game",StringComparison.Ordinal) ? "game" : shot == "setup-pc" ? "pc" : shot == "setup-look" ? "look" : "shaders";
         bool chosen = step != "welcome" && (step != "game" || shot == "setup-game-added");

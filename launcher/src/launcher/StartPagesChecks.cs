@@ -35,6 +35,16 @@ internal sealed partial class Shell {
         shell.Step(SetupIndex("pc")); shell.Step(SetupIndex("game")); shell.Lay();
         need(says(found.Title) && !says(why),"the reason of an earlier folder comes back with the step");
         shell.Close();
+        foreach (string code in new[]{"en","de","ru"}) {
+            var small = new Shell(home,new Preferences { onboarded = true, language = code },true) { view = PageSizes[PageSizes.Length - 1] };
+            small.RestateStart("setup-game");
+            small.SetupTake(new[]{ wrong }); small.Lay();
+            Pump(TimeSpan.FromMilliseconds(50)); small.Lay();
+            var said = Below<TextBlock>(small.stage).First(t => t.Text == small.locale.Error(new Problem("noManifest")));
+            var at = said.TransformToAncestor(small.pageScroll).TransformBounds(new Rect(said.RenderSize));
+            need(at.Top >= 0 && at.Bottom <= small.pageScroll.ActualHeight,code + ": the reason a folder is refused is out of sight in the smallest window, " + Math.Round(at.Top) + " to " + Math.Round(at.Bottom) + " of " + Math.Round(small.pageScroll.ActualHeight));
+            small.Close();
+        }
     }
     static void SetupWorkChecks(string home,Action<bool,string> need) {
         var shell = new Shell(home,new Preferences { onboarded = true, language = "en" },true) { view = PageSizes[0] };

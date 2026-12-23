@@ -11,6 +11,7 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace Coroq {
 internal sealed class SetupFrame : Panel {
@@ -187,7 +188,7 @@ internal sealed partial class Shell {
     void SetupYourGame(Panel body,DockPanel foot) {
         if (setupGame != null) {
             SetupFound(body,setupGame);
-            if (setupError != null) body.Children.Add(AddNote(setupError,setupPicked,"Danger"));
+            SetupSaid(body,"Danger");
             SetupFoot(foot,true,SetupNext());
             return;
         }
@@ -197,9 +198,15 @@ internal sealed partial class Shell {
         body.Children.Add(zone);
         var exe = PaneLink(T("chooseExe"),SetupPickExe,null); exe.HorizontalAlignment = HorizontalAlignment.Left; exe.Margin = new Thickness(-8,8,0,0);
         body.Children.Add(exe);
-        if (setupError != null) body.Children.Add(AddNote(setupError,setupPicked,setupPicked == null ? "Teal" : "Danger"));
+        SetupSaid(body,setupPicked == null ? "Teal" : "Danger");
         SetupFoot(foot,true);
         folder.IsDefault = true; setupMain = folder;
+    }
+    void SetupSaid(Panel body,string tone) {
+        if (setupError == null) return;
+        var said = AddNote(setupError,setupPicked,tone);
+        body.Children.Add(said);
+        Dispatcher.BeginInvoke(new Action(delegate { said.BringIntoView(); }),DispatcherPriority.Input);
     }
     void SetupFound(Panel body,GameEntry g) {
         SetupHead(body,g.Title);

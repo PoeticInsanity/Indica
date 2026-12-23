@@ -115,6 +115,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   five languages, and, in French, where a script goes.
 - **Launcher:** At the first start, the last step takes its tick once the shaders are ready, as the others do. It kept
   its number beside a page that says all is ready.
+- **Launcher:** At the first start, in a small window, the reason a folder is refused comes into view. It stayed below
+  the page, so nothing seemed to happen.
 - **Engine and performance:** Past four fifths of the card's memory, some of the game's data left the card, to come back
   all at once a moment later: two frames of about 70 ms in a row, on small cards above all. It saved some 10 MB, and
   that data now stays on the card (`COROQ_DIRECT_READS=1`: as before).
