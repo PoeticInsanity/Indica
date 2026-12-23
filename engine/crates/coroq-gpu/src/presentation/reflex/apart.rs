@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use windows::Win32::Graphics::Direct3D12::ID3D12CommandQueue;
 use windows::core::Interface;
 
-use super::{Marker, make_version, nvapi};
+use super::{make_version, nvapi};
 
 const PRESENTS: u32 = 1;
 
@@ -19,8 +19,20 @@ pub(crate) enum Edge {
     End = 12,
 }
 
+#[repr(C)]
+struct QueueMarker {
+    version: u32,
+    frame: u64,
+    kind: u32,
+    present_frame: u64,
+    vendor_internal: u8,
+    reserved: [u8; 55],
+}
+
+const _: () = assert!(size_of::<QueueMarker>() == 88);
+
 type Declare = unsafe extern "C" fn(*mut c_void, u32) -> i32;
-type Mark = unsafe extern "C" fn(*mut c_void, *mut Marker) -> i32;
+type Mark = unsafe extern "C" fn(*mut c_void, *mut QueueMarker) -> i32;
 
 static MARK: OnceLock<Option<Mark>> = OnceLock::new();
 static TOLD: AtomicU64 = AtomicU64::new(0);
@@ -69,8 +81,15 @@ pub(crate) fn present(of: Option<(&ID3D12CommandQueue, u64)>, edge: Edge) {
 }
 
 fn tell(mark: Mark, queue: *mut c_void, frame: u64, edge: Edge) -> bool {
-    let mut params = Marker { version: make_version::<Marker>(), frame, kind: edge as u32, reserved0: 0, reserved: [0; 56] };
-    unsafe { mark(queue, &mut params) == 0 }
+    let mut marker = QueueMarker {
+        version: make_version::<QueueMarker>(),
+        frame,
+        kind: edge as u32,
+        present_frame: 0,
+        vendor_internal: 0,
+        reserved: [0; 55],
+    };
+    unsafe { mark(queue, &mut marker) == 0 }
 }
 
 pub(super) fn line() {
@@ -92,9 +111,9 @@ mod tests {
         static SEEN: RefCell<Vec<(usize, u32, u64, u32, bool)>> = const { RefCell::new(Vec::new()) };
     }
 
-    unsafe extern "C" fn note(queue: *mut c_void, marker: *mut Marker) -> i32 {
+    unsafe extern "C" fn note(queue: *mut c_void, marker: *mut QueueMarker) -> i32 {
         let m = unsafe { &*marker };
-        let empty = m.reserved0 == 0 && m.reserved == [0; 56];
+        let empty = m.present_frame == 0 && m.vendor_internal == 0 && m.reserved == [0; 55];
         SEEN.with_borrow_mut(|seen| seen.push((queue as usize, m.version, m.frame, m.kind, empty)));
         if m.frame == 9 { -1 } else { 0 }
     }
