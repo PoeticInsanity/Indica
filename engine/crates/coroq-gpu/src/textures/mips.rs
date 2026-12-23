@@ -26,6 +26,8 @@ pub use again::ReadAgain;
 use again::{Parked, Want};
 mod apart;
 pub(in crate::textures) mod evacuation;
+mod given_back;
+pub use given_back::{TitleAtWork, given_back};
 pub(crate) mod grace;
 mod jobs;
 pub use jobs::{Job, job};
@@ -713,8 +715,14 @@ fn mip_record_ref(m: &Mips, handle: u64) -> Result<&Record, usize> {
 }
 
 fn free(m: &mut Mips, handle: u64) {
-    let Some((index, _)) = parts(handle) else { return };
-    let Some(slot) = m.slots.get_mut(index as usize) else { return };
+    if take_out(m, handle) {
+        crate::textures::events::handle_released(handle);
+    }
+}
+
+fn take_out(m: &mut Mips, handle: u64) -> bool {
+    let Some((index, _)) = parts(handle) else { return false };
+    let Some(slot) = m.slots.get_mut(index as usize) else { return false };
     if slot.record.as_ref().is_some_and(|r| r.loaded.as_ref().is_some_and(|l| !l.sent)) {
         let mut q = OPS.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(i) = q.loaded.iter().position(|&(_, h, _)| h == handle) {
@@ -726,7 +734,7 @@ fn free(m: &mut Mips, handle: u64) {
     }
     slot.generation = slot.generation.wrapping_add(1).max(1);
     m.free.push_back(index);
-    crate::textures::events::handle_released(handle);
+    true
 }
 
 pub fn set_levels(handle: u64, first: u32) {
@@ -868,20 +876,34 @@ pub fn reads_pending(handle: u64) -> bool {
 
 pub fn release(handle: u64) {
     with_mips(|m| {
-        let pending = match mip_record(m, handle) {
-            Ok(r) => r.changes.iter().any(Change::waited_for),
-            Err(kind) => return premise(kind, || format!("release({handle:#x})")),
-        };
-        if pending {
-            premise(UNLANDED, || format!("handle {handle:#x} released with reads still to land (dropped as they land)"));
+        if let_out(m, handle) {
+            crate::textures::events::handle_released(handle);
         }
-        add(RELEASED, 1);
-        if let Ok(r) = record_in(&mut m.slots, handle) {
-            let_go(&mut m.store, r);
-        }
-        timing::released(handle);
-        free(m, handle);
     });
+}
+
+fn release_together(handles: &[u64]) {
+    let gone: Vec<u64> = with_mips(|m| handles.iter().copied().filter(|&handle| let_out(m, handle)).collect());
+    crate::textures::events::handles_released(&gone);
+}
+
+fn let_out(m: &mut Mips, handle: u64) -> bool {
+    let pending = match mip_record(m, handle) {
+        Ok(r) => r.changes.iter().any(Change::waited_for),
+        Err(kind) => {
+            premise(kind, || format!("release({handle:#x})"));
+            return false;
+        }
+    };
+    if pending {
+        premise(UNLANDED, || format!("handle {handle:#x} released with reads still to land (dropped as they land)"));
+    }
+    add(RELEASED, 1);
+    if let Ok(r) = record_in(&mut m.slots, handle) {
+        let_go(&mut m.store, r);
+    }
+    timing::released(handle);
+    take_out(m, handle)
 }
 
 fn let_go(store: &mut Store, r: &Record) {
@@ -2476,6 +2498,7 @@ pub(crate) fn drop_kept_all() -> u64 {
 }
 
 pub(crate) fn submission() {
+    given_back::submission();
     crate::memory::card_budget::idle_rollback::frame(crate::submission::frame::current());
     if kept_limit::sample() {
         with_mips(|m| m.store.limit_kept());
@@ -3507,6 +3530,7 @@ pub(crate) fn remade(n: u64) {
 pub(crate) fn line(frames: f64) {
     late::report();
     returns::report();
+    given_back::report();
     jobs::report();
     unshown::report();
     live_first::report();

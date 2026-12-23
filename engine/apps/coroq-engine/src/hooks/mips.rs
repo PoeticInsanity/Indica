@@ -431,7 +431,7 @@ fn free_whole_handle(handle: u64, size: u32) -> Option<u32> {
     }
     let counted = SMALL_CHARGES.remove(handle);
     CPU_READ_HANDLES.remove(handle);
-    layer::release(handle);
+    layer::given_back(handle);
     match counted {
         Some(bytes) if bytes != size => {
             report_premise(BrokenPremise::SmallCount, || format!("a small handle given back at {size:#x} bytes was counted at {bytes:#x}"));
@@ -452,7 +452,7 @@ fn free_in_place_handle(handle: u64) {
         return;
     }
     CPU_READ_HANDLES.remove(handle);
-    layer::release(handle);
+    layer::given_back(handle);
 }
 
 fn restrict_handle_levels(handle: u64, first: u32) {
@@ -467,6 +467,7 @@ extern "system" fn run_residency_job(job: u64) -> u64 {
     let t = at();
     let job = job as usize;
     let mut counter: i32 = 0;
+    let _at_work = layer::TitleAtWork::begins();
     let (began, mut done) = (std::time::Instant::now(), layer::Job::default());
     unsafe {
         let (read_at, write_at) = (get::<u32>(job + 0x68), get::<u32>(job + 0x6C));
@@ -722,6 +723,7 @@ fn free_in_place_texture(texture: u64) {
 
 extern "system" fn retire_old_memory(texinfo: u64, entry: u64) -> u64 {
     let t = at();
+    let _at_work = layer::TitleAtWork::begins();
     let (texinfo, entry) = (texinfo as usize, Entry(entry as usize));
     let cur = entry.cur();
     if cur == 0 {
@@ -806,6 +808,7 @@ extern "system" fn check_drop_idle(texinfo: u64, levels: u64) -> u64 {
 }
 
 extern "system" fn take_job_levels(texinfo: u64, entry: u64) -> u64 {
+    let _at_work = layer::TitleAtWork::begins();
     let (texinfo, entry) = (texinfo as usize, Entry(entry as usize));
     #[cfg(feature = "diagnostics")]
     let w = entry.wanted_levels();

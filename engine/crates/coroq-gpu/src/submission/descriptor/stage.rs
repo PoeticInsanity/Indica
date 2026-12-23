@@ -1105,9 +1105,19 @@ pub(crate) fn left(start: u64, end: u64) {
     let mut named = NAMED.lock().unwrap_or_else(|e| e.into_inner());
     let Some(named) = named.as_mut() else { return };
     let places: Vec<u64> = named.by_place.range(start..end).map(|(place, _)| *place).collect();
-    for place in places {
-        for (i, key) in named.by_place.remove(&place).unwrap_or_default() {
-            named.by_record.remove(&key);
+    named.end(&places);
+}
+
+pub(crate) fn places_left(places: &[u64]) {
+    if let Some(named) = NAMED.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        named.end(places);
+    }
+}
+
+impl Named {
+    fn end(&mut self, places: &[u64]) {
+        for (i, key) in places.iter().filter_map(|place| self.by_place.remove(place)).flatten() {
+            self.by_record.remove(&key);
             if let Some(e) = PLACED_TABLE.made(i) {
                 let generation = e.generation.load(Acquire);
                 e.generation.store(if generation >= super::GENERATIONS { 1 } else { generation + 1 }, Release);
@@ -1115,7 +1125,7 @@ pub(crate) fn left(start: u64, end: u64) {
                     moved_now();
                 }
             }
-            named.free.push(i);
+            self.free.push(i);
             count(N::NamedEnded);
         }
     }
@@ -2475,6 +2485,21 @@ mod entry_turn_tests;
 #[cfg(test)]
 mod mip_tests {
     use super::*;
+
+    #[test]
+    fn places_left_together_end_the_views_named_there_and_no_others() {
+        let place = |i: u64| crate::textures::mips::HANDLE | 0xAB << 24 | i;
+        let keys = [1u64, 2, 3, 4].map(|n| 0xC0_80_0000_0000_0000 | n);
+        let made = [(keys[0], place(1)), (keys[1], place(1)), (keys[2], place(2)), (keys[3], place(3))]
+            .map(|(key, at)| named(key, at).expect("a place in the table"));
+        places_left(&[place(1), place(4), place(3)]);
+        let known = |key: &u64| NAMED.lock().unwrap().as_ref().unwrap().by_record.get(key).copied();
+        assert_eq!(keys.each_ref().map(known), [None, None, Some(made[2]), None]);
+        let ended = |i: usize| PLACED_TABLE.made(made[i].0).unwrap().generation.load(Acquire) != made[i].1;
+        assert_eq!([0, 1, 2, 3].map(ended), [true, true, false, true]);
+        left(place(2), place(2) + 1);
+        assert_eq!(known(&keys[2]), None);
+    }
 
     #[test]
     fn batched_mip_index_matches_point_changes_for_sparse_and_reused_handles() {

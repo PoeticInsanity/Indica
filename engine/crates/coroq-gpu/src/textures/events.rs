@@ -913,6 +913,13 @@ impl TextureTracker {
         }
     }
 
+    fn unbind_at(&mut self, address: u64, unbind: &mut Vec<(u64, Arc<Hosted>)>) {
+        for (handle, hosted) in self.by_address.remove(&address).unwrap_or_default() {
+            self.by_handle.hand_over(handle, &mut self.lingering, |shown| (shown, hosted.clone()));
+            unbind.push((handle, hosted));
+        }
+    }
+
     fn overlapping_starts(&self, start: u64, end: u64) -> Vec<u64> {
         let before = self.entries.range(..start).next_back().filter(|(a, e)| e.shape.overlaps_range(**a, start, end)).map(|(a, _)| *a);
         before.into_iter().chain(self.entries.range(start..end).map(|(a, _)| *a)).collect()
@@ -2603,6 +2610,33 @@ pub(crate) fn handle_released(handle: u64) {
     let _ = release_range(handle, 1, HANDLE_RELEASES);
 }
 
+pub(crate) fn handles_released(handles: &[u64]) {
+    if handles.is_empty() {
+        return;
+    }
+    add(HANDLE_RELEASES, handles.len() as u64);
+    for &handle in handles {
+        crate::tape::note(crate::tape::Hook::TextureLeft, &[handle, 1], &[]);
+    }
+    crate::submission::descriptor::stage::places_left(handles);
+    let gone = with_tracker(|r| {
+        let (mut gone, mut unbind) = (Vec::with_capacity(handles.len()), Vec::new());
+        for &handle in handles {
+            if r.entries.contains_key(&handle) {
+                r.remove_at(handle);
+                gone.push(handle);
+            }
+            r.unbind_at(handle, &mut unbind);
+        }
+        if !unbind.is_empty() {
+            with_drain_work(|q| q.unbind.extend(unbind));
+        }
+        gone
+    });
+    add(REMOVED, gone.len() as u64);
+    crate::submission::descriptor::stage::mips_changed(&gone);
+}
+
 pub(crate) fn handle_shows(handle: u64, key: [u32; 14], first: u32, shape: Arc<Shape>, hosted: Arc<Hosted>) {
     let serial = EVENT_SEQUENCE.fetch_add(1, Relaxed);
     let frame = crate::submission::frame::current();
@@ -2749,10 +2783,7 @@ fn release_range(start: u64, len: u64, why: usize) -> u64 {
         let addresses: Vec<u64> = r.by_address.range(start..end).map(|(a, _)| *a).collect();
         let mut unbind = Vec::new();
         for a in addresses {
-            for (handle, hosted) in r.by_address.remove(&a).unwrap_or_default() {
-                r.by_handle.hand_over(handle, &mut r.lingering, |shown| (shown, hosted.clone()));
-                unbind.push((handle, hosted));
-            }
+            r.unbind_at(a, &mut unbind);
         }
         with_drain_work(|q| {
             let mut freed = 0;
@@ -4781,6 +4812,9 @@ pub mod mips {
         }
     }
 }
+
+#[cfg(test)]
+mod released_tests;
 
 #[cfg(test)]
 mod reader_tests {

@@ -65,6 +65,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   thread of its own, once a second. Until now whichever thread asked for memory or freed some at that moment did it, the
   one that sends the image to the card too, for up to 16 ms at once while a world loads (`COROQ_HEAP_PURGE_APART=0`: as
   before).
+- **Memory and streaming:** The textures the game no longer needs, up to several hundred in one image, are let go by a
+  thread of the engine's own, while the game has no texture to bring. The thread that makes the picture did it itself,
+  one texture at a time. `COROQ_MIP_RELEASE_APART=0` does it as before, and it takes turns in a measured run
+  (`COROQ_TURNS`).
 
 ### Fixed
 
