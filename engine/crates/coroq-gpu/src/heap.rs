@@ -106,7 +106,15 @@ fn choose() -> bool {
     }
 }
 
-pub(crate) fn log_choice() {
+pub fn start() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        log_choice();
+        quiet::start();
+    });
+}
+
+fn log_choice() {
     let mi = on();
     let tuned = TUNED.load(Relaxed);
     tracing::info!(

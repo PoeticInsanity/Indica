@@ -39,7 +39,7 @@ pub mod settings;
 pub use host::HostPolicy;
 pub use registry::{HleExport, HleModule, registry};
 pub use coroq_gpu::raytracing::{absent, bvh, reflections};
-pub use coroq_gpu::{device, diag, dispatch_overlap, memory, platform, tape, textures};
+pub use coroq_gpu::{device, diag, dispatch_overlap, heap, memory, platform, tape, textures};
 pub use coroq_gpu::presentation::upscale::{dlss, nr, refusal};
 pub use coroq_gpu::presentation::framegen::dlssfg;
 pub use coroq_gpu::presentation::framewarp;

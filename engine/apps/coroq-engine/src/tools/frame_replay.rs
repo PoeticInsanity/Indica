@@ -262,6 +262,7 @@ impl Asked {
         coroq_hle::settings::read_start_settings();
         coroq_hle::modules::system::placement::start();
         coroq_hle::platform::thread_policy::init();
+        coroq_hle::heap::start();
         coroq_hle::settings::load(self.own("settings")?.join(SETTINGS));
         Ok(())
     }
