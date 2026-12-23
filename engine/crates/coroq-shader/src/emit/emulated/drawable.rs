@@ -3,8 +3,8 @@
 
 use std::cell::{Cell, RefCell};
 
-use super::super::bitcode::emulated::{Plan, code};
-use super::super::bitcode::{Attr, Bin, Cast, V, pred};
+use super::super::bitcode::emulated::Plan;
+use super::super::bitcode::{Attr, Bin, Cast, V, code, pred};
 use super::super::shader::{Shader, flags};
 use super::super::{HostShader, mesh_fold, translate as native};
 use super::{Form, corners_gs, elements, samples, translate, wants_corners};

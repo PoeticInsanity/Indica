@@ -4,9 +4,8 @@
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
-use super::super::emulated::code;
 use super::super::opt::{Effect, effect};
-use super::super::{Attr, Bin, Cast, Const, Module, Op, Term, Ty, TypeDef, V, for_each_operand, opt, pred};
+use super::super::{Attr, Bin, Cast, Const, Module, Op, Term, Ty, TypeDef, V, code, for_each_operand, opt, pred};
 use super::{Folded, Why};
 
 const SPREAD: u32 = 0x9e37_79b1;

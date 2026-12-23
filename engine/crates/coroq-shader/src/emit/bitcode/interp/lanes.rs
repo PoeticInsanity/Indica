@@ -3,9 +3,8 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use super::super::emulated::code;
 use super::super::mesh_fold::ASKED;
-use super::super::{Module, Op, Term, successors};
+use super::super::{Module, Op, Term, code, successors};
 use super::{OutputCell, R, Run, Stop, Val, fault};
 
 const STEPS: u64 = 60_000;

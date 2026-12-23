@@ -3,8 +3,8 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use super::super::bitcode::Module;
-use super::super::bitcode::emulated::{LaneRead, Who, code};
+use super::super::bitcode::{Module, code};
+use super::super::bitcode::emulated::{LaneRead, Who};
 use super::super::bitcode::interp::{self, End, Event, Trace, Val};
 use super::super::{exact_check, mesh_fold};
 use super::samples::{self, Pixels};

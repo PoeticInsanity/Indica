@@ -5,9 +5,9 @@ use std::cell::Cell;
 use std::collections::{BTreeSet, HashMap};
 
 use super::HostShader;
-use super::bitcode::emulated::{Exchanges, LaneRead, Lanes, Ordinary, Rule, Who, code};
+use super::bitcode::emulated::{Exchanges, LaneRead, Lanes, Ordinary, Rule, Who};
 use super::bitcode::sig_ids::{INPUT_READS, renumber};
-use super::bitcode::{Attr, Bin, Cast, Term, V, opt, pred, strict_kind};
+use super::bitcode::{Attr, Bin, Cast, Term, V, code, opt, pred, strict_kind};
 use super::by_hash::Feed;
 use super::container::SigElement;
 use super::out_rows;

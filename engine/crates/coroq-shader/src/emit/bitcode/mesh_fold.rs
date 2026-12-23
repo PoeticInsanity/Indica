@@ -3,9 +3,8 @@
 
 use std::collections::HashMap;
 
-use super::emulated::code;
 use super::opt::{Effect, effect};
-use super::{Bin, Cast, Const, Module, Op, Term, TypeDef, V, for_each_operand, map_operands, pred, successors};
+use super::{Bin, Cast, Const, Module, Op, Term, TypeDef, V, code, for_each_operand, map_operands, pred, successors};
 
 #[cfg(feature = "test-kernels")]
 pub(in crate::emit) mod probe;

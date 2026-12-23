@@ -5,11 +5,10 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
-use super::super::bitcode::emulated::code;
 use super::super::bitcode::interp::lanes::{self, Group, Outputs, Stopped};
 use super::super::bitcode::mesh_fold as fold;
 use super::super::bitcode::mesh_fold::probe::{Served, WINDOW};
-use super::super::bitcode::{Attr, Bin, Cast, Module, Rmw, Term, V, pred};
+use super::super::bitcode::{Attr, Bin, Cast, Module, Rmw, Term, V, code, pred};
 use super::super::container::{self, SigElement};
 use super::super::shader::{Mesh, SLOT_MEMORY, Shader, flags};
 use super::super::{HostShader, exact_check, translate};
