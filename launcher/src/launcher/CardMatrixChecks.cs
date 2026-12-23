@@ -116,6 +116,7 @@ internal static class CardMatrixChecks {
         Same(f.Locked("4x",null) == null,series >= 50 || g.Arc,card.Word + ": four pictures shown for each drawn");
         Same(Shell.AutoUpscaler(g,g.Rtx,true,true),card.Said("upscaler"),card.Word + ": the upscaler Auto takes");
         Need(f.Takes2x && t.TwoX && t.FrameGenerationOffered,card.Word + ": one picture made for each drawn");
+        Same(f.Warnings("2x",null).Any(w => w[0] == "fgLowBaseVram" || w[0] == "fgWarnBase30"),gib <= 8 || t.Family.Base < 30,card.Word + ": the line on a base under 30, estimated at " + t.Family.Base);
         Same(FrameGen.For(g,false,t.Tier).Takes2x,series >= 40,card.Word + ": frame generation without FSR");
         if (g.uma != true && gib >= Requirements.RecommendedVramGiB) Same(Fit(g,t),"fits",card.Word + ": the recommended settings in its memory");
     }

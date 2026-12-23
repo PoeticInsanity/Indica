@@ -72,7 +72,7 @@ internal sealed class FrameGen {
             f.Available["dlss"] = true; f.Accepts["dlss"].Add("2x");
         }
         if (f.Available["dlss"]) f.OfferByRuntime(runtimeMost);
-        f.BaseFps = tier == "high" ? 42 : tier == "medium" ? 34 : tier == "low" || tier == "below" ? 26 : (double?)null;
+        f.BaseFps = tier == null ? (double?)null : ScalingAdvice.FamilyOf(g,tier).Base;
         return f;
     }
     internal static FrameGen FromFile(string path) { return From(Read(path)); }

@@ -273,6 +273,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher:** A chip that shares the PC's memory, such as a Radeon 780M or 8060S, is always advised Series S. On a PC
   that keeps 12 GB or more of its memory for the chip, it was advised Series X and 60 images per second, like a card
   of its own with as much memory. `coroq-cli recommend` now gives "integrated graphics" as the reason, not "0 GB card".
+- **Launcher:** Before the first benchmark, the line under Frame generation about too few rendered frames goes by the
+  card. It went by its memory: with 16 GB there was none, even for a Radeon RX 9060 XT or an Arc A770, which are
+  estimated under 30 images per second without it.
 - **Launcher:** In English, an agent's request says how many runs it asks for. It said "Games: 3" under the name of one
   game.
 - **Launcher and Setup:** The notes shown on hover are written in the same letters as the rest. They had those of
