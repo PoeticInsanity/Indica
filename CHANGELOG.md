@@ -161,6 +161,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** On a card short of memory, the small copies the game makes each frame go in heaps of
   512 KB instead of 256 KB. Windows then makes these heaps less than half as often, on the game's own threads, for 1 to
   2 MB more held (`COROQ_SMALL_COPY_HEAP_KIB=256`).
+- **In-game menu:** Upscaling mode opens as a list, with the mouse, the keyboard or a controller. The size each mode
+  renders stands beside its name, and a mode the screen is too large for is grayed out, with the reason
+  (`COROQ_F10_LISTS=0`: arrows, as before).
 
 ### Fixed
 

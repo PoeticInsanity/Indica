@@ -206,8 +206,12 @@ fn help(s: &State, slot: Option<&Slot>) -> Help {
     }
     let Some(slot) = slot else { return Help::default() };
     let item = slot.item;
-    let mut passages: Vec<Passage> = m.note.clone().map(Passage::Locked).into_iter().collect();
     let listed = m.list.as_ref().filter(|open| open.item == item);
+    let barred = listed.and_then(|open| {
+        let own = usize::from(pick::own_rate(s, item).is_some());
+        model::choice_reason(s, item, open.focus.checked_sub(own)?)
+    });
+    let mut passages: Vec<Passage> = m.note.clone().filter(|note| barred.as_ref() != Some(note)).map(Passage::Locked).into_iter().collect();
     if item == Item::Picker {
         let picker = presets::picker(s);
         let focused = listed.and_then(|open| picker.list.get(open.focus));
@@ -224,13 +228,11 @@ fn help(s: &State, slot: Option<&Slot>) -> Help {
     }
     passages.extend(text(model::help(s, item)));
     passages.extend(model::facts(s, item).into_iter().filter_map(text));
-    if let Some(open) = listed {
-        let own = usize::from(pick::own_rate(s, item).is_some());
-        let k = open.focus.checked_sub(own);
-        passages.extend(k.and_then(|k| model::choice_reason(s, item, k)).map(Passage::Locked));
+    passages.extend(barred.map(Passage::Locked));
+    if listed.is_none() || !matches!(item, Item::Setting(_)) {
+        let parts = model::parts(s, item);
+        passages.extend(parts.into_iter().map(|part| Passage::Pair { name: part.name, value: part.value, picked: part.picked }));
     }
-    let parts = model::parts(s, item);
-    passages.extend(parts.into_iter().map(|part| Passage::Pair { name: part.name, value: part.value, picked: part.picked }));
     match model::reason(s, item) {
         Some(why) => passages.push(Passage::Locked(why)),
         None => {
