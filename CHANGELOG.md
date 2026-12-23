@@ -10,16 +10,13 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Added
 
+- **Diagnostics:** `COROQ_D3D12_WARP_DLL=<file>`, for tests only, takes the software card of `COROQ_D3D12_WARP=1` from
+  that file, such as the newer one Microsoft publishes apart from Windows.
 - **Diagnostics:** With ray tracing on, the log says how many instances of the game's scenes name a structure the engine
   does not hold, so that no ray meets them: at the first one, then each time their number has doubled. They were counted
   in the engines for tests only (`COROQ_RT_UNHELD_BOTTOMS=0`: not counted).
 - **Diagnostics:** The log counts the pieces of geometry whose bytes could not go to the card for want of memory, and
   tells a new piece, which the game then reads from its own memory, from one that keeps its old bytes on the card.
-- **Engine and performance:** `COROQ_LIGHTING_CORE=1`, off by default and still being measured, gives the lighting
-  phase, the longest of a frame, a processor core for itself. A core that runs two threads at once slows both down:
-  while the lighting is recorded, the core's other half rests instead of running another thread of the game. Only when
-  the lighting is whole, and on a processor whose cores run two threads. The log says how many frames had it and for how
-  long.
 - **Diagnostics:** `COROQ_TURNS=<switch>:7` turns a switch on for seven seconds of a measured flight, then off for
   seven, and so on, so that one run of the benchmark compares both. `<switch>:2f` does it every two frames, which tells
   a much smaller difference, and several switches can take turns in the same run (`COROQ_TURNS=<one>:2f,<other>:4f`).
@@ -43,6 +40,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   (`COROQ_PHASE_PICK_US` still sets it). It should end the recording 0.5 to 0.9 ms sooner when the lighting is in parts.
   The card gets the lists in the game's order, as before. `COROQ_PHASE_FILL=alternate` does it in two frames out of
   four, and the log then gives the lengths with and without it every second.
+- **Engine and performance:** `COROQ_LIGHTING_CORE=1`, off by default and still being measured, gives the lighting
+  phase, the longest of a frame, a processor core for itself. A core that runs two threads at once slows both down:
+  while the lighting is recorded, the core's other half rests instead of running another thread of the game. Only when
+  the lighting is whole, and on a processor whose cores run two threads. The log says how many frames had it and for how
+  long.
 - **Engine and performance:** `COROQ_UPLOADS_IN_CALL=1`, for trials: the streamed textures, and the textures the game
   writes itself, go to the card in the same call as the lists that follow them, as long as the card still works on
   earlier ones. They took a call and a signal of their own, 4 to 6 per frame. The order of the lists does not change.
@@ -51,12 +53,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   of draws one by one and one in sixteen of the short ones, so that it slows the card little (`COROQ_GPU_PROFILE_US`:
   from how many microseconds a run is long, 10 by default). The measure of the card's work also says how many of the
   ray tracing structures the game's files hold ready made, and how many calls build behind a wait of their own.
+- **Diagnostics:** `COROQ_GPU_UPLOAD_HEAPS=none`, for tests, plays as on a Windows before 11 24H2, where programs have
+  no memory of the card that the processor writes in place.
 - **Engine and performance:** `COROQ_STORAGE_HELPERS=1`, for trials, on a PC with more than twelve threads and 24 GB of
   memory or less, such as eight cores with 16 GB: when many of the game's file reads wait, up to four more workers of
   low priority join the four that serve them today. The number was held back by the memory alone, and four more keep
   32 MB at most. Off for everyone.
-- **Diagnostics:** `COROQ_D3D12_WARP_DLL=<file>`, for tests only, takes the software card of `COROQ_D3D12_WARP=1` from
-  that file, such as the newer one Microsoft publishes apart from Windows.
 - **Launcher and in-game menu:** `COROQ_TICK_PACE=1`, for trials, now also offers the engine's own low latency on AMD and
   Intel cards, beside Anti-Lag 2 or XeLL: Off, Coroq, or the one of the card's maker. Coroq's works at once and asks
   nothing of the driver; the maker's starts at the next launch. It steps aside while the maker's works, and takes its

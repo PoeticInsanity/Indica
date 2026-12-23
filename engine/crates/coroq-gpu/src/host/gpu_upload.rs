@@ -102,9 +102,16 @@ pub(crate) fn decide_fed_heap_direct(setting: Setting, card: Card) -> bool {
     decide_mapped(setting, card, FED_HEAP_DIRECT_AUTO)
 }
 
+const UPLOAD_SWITCH: &str = "COROQ_GPU_UPLOAD_HEAPS";
+
+fn none_as_before_24h2(value: Option<&str>) -> bool {
+    value.is_some_and(|v| v.trim().eq_ignore_ascii_case("none"))
+}
+
 fn card(device: &ID3D12Device) -> Card {
     let mut options = D3D12_FEATURE_DATA_D3D12_OPTIONS16::default();
-    let typed = unsafe {
+    let none = none_as_before_24h2(std::env::var(UPLOAD_SWITCH).ok().as_deref());
+    let typed = !none && unsafe {
         device.CheckFeatureSupport(
             D3D12_FEATURE_D3D12_OPTIONS16,
             (&raw mut options).cast(),
@@ -141,7 +148,7 @@ static CHOSEN: OnceLock<bool> = OnceLock::new();
 
 pub(crate) fn on(device: &ID3D12Device) -> bool {
     *CHOSEN.get_or_init(|| {
-        decide(asked("COROQ_GPU_UPLOAD_HEAPS"), card_of(device))
+        decide(asked(UPLOAD_SWITCH), card_of(device))
     })
 }
 
@@ -272,7 +279,7 @@ pub(crate) fn card_mapped() -> bool {
 
 pub(crate) fn report(device: &ID3D12Device) {
     let card = card_of(device);
-    let upload_setting = asked("COROQ_GPU_UPLOAD_HEAPS");
+    let upload_setting = asked(UPLOAD_SWITCH);
     let direct_setting = asked("COROQ_FED_HEAP_DIRECT");
     let word = |switch: &str| asked(switch).word();
     let upload = on(device);
@@ -424,6 +431,15 @@ mod tests {
         for (value, six_gb) in [(None, true), (Some("1"), true), (Some("1"), false)] {
             assert!(!kept_in_pc(Setting::of_auto(value), six_gb, false), "a driver that leaves it in the PC is left alone");
         }
+    }
+
+    #[test]
+    fn a_windows_before_24h2_is_asked_for_by_name() {
+        assert!(none_as_before_24h2(Some("none")) && none_as_before_24h2(Some(" None ")));
+        assert!(!none_as_before_24h2(None) && !none_as_before_24h2(Some("0")) && !none_as_before_24h2(Some("1")));
+        assert_eq!(Setting::of_auto(Some("none")), Setting::Auto);
+        let none = Card { typed: false, rebar: false, dedicated: 16 << 30 };
+        assert!(!decide(Setting::Auto, none) && !decide_mapped(Setting::Auto, none, true));
     }
 
     #[test]
