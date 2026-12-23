@@ -79,7 +79,7 @@ internal sealed partial class Shell {
         string request = Path.Combine(home,ShowRequest);
         try {
             File.WriteAllText(request,"show");
-            for (int i = 0; i < (closed == null ? 30 : 100); i++) {
+            for (int i = 0; i < (closed == null ? 30 : 300); i++) {
                 System.Threading.Thread.Sleep(100);
                 if (!File.Exists(request)) return true;
                 if (closed != null && closed()) break;
