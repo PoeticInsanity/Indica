@@ -66,6 +66,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Upscaling and frame generation:** With DLSS Ray Reconstruction, the picture's colour is cleaned of what is not a
   number once, by the pass that also limits it, instead of by two passes one after the other. What Ray Reconstruction
   reads is the same to the bit (`COROQ_RR_CLEAN_ONCE=0`: as before).
+- **Upscaling and frame generation:** Copies of the picture that nothing has read for 600 frames are given back to the
+  card. With DLSS Ray Reconstruction, that is the four copies of the colour its cleaning no longer needs: 53 MB at
+  1712x960, 118 MB at 2560x1440.
 
 ### Fixed
 

@@ -20,6 +20,7 @@ const SETS: u32 = 64;
 const VIEWS: u32 = 4;
 const PASS_VIEWS: u32 = 2;
 const CONSTANT_WORDS: u32 = 3;
+const UNUSED_TURNS: u64 = 600;
 const NON_NEGATIVE: u32 = 1;
 const REST: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATES(0x40);
 const LAYOUT_SHADER_RESOURCE: u32 = 6;
@@ -196,19 +197,53 @@ struct Key {
     size: [u32; 2],
 }
 
-struct Slot {
+struct Slot<T> {
     key: Key,
     next: usize,
-    textures: Vec<ID3D12Resource>,
+    used: u64,
+    textures: Vec<T>,
 }
 
-unsafe impl Send for Slot {}
+struct Pool<T> {
+    turn: u64,
+    slots: Vec<Slot<T>>,
+}
 
-static POOL: Mutex<Vec<Slot>> = Mutex::new(Vec::new());
+unsafe impl Send for Pool<ID3D12Resource> {}
+
+static POOL: Mutex<Pool<ID3D12Resource>> = Mutex::new(Pool::new());
+
+impl<T: Clone> Pool<T> {
+    const fn new() -> Self {
+        Self { turn: 0, slots: Vec::new() }
+    }
+
+    fn take(&mut self, key: Key, fit: Fit) -> Option<T> {
+        self.turn += 1;
+        let same = |s: &Slot<T>| s.key.kind == key.kind && s.key.format == key.format && fit.takes(s.key.size, key.size);
+        let slot = self.slots.iter_mut().find(|s| same(s))?;
+        let texture = slot.textures[slot.next % slot.textures.len()].clone();
+        (slot.next, slot.used) = (slot.next.wrapping_add(1), self.turn);
+        Some(texture)
+    }
+
+    fn put(&mut self, key: Key, textures: Vec<T>) {
+        self.slots.push(Slot { key, next: 1, used: self.turn, textures });
+    }
+
+    fn of(&mut self, kind: Kind) -> Vec<Slot<T>> {
+        self.slots.extract_if(.., |s| s.key.kind == kind).collect()
+    }
+
+    fn unused(&mut self) -> Vec<Slot<T>> {
+        let turn = self.turn;
+        self.slots.extract_if(.., |s| turn - s.used > UNUSED_TURNS).collect()
+    }
+}
 
 pub(super) fn clear() {
     *STEADINESS.lock().unwrap_or_else(|e| e.into_inner()) = Steadiness::new();
-    let old = std::mem::take(&mut *POOL.lock().unwrap_or_else(|e| e.into_inner()));
+    let old = std::mem::take(&mut POOL.lock().unwrap_or_else(|e| e.into_inner()).slots);
     if !old.is_empty() {
         crate::host::retire(old);
     }
@@ -322,18 +357,21 @@ fn fit_now(asked: Fit, render: [u32; 2]) -> Fit {
 
 fn acquire_output(device: &ID3D12Device, key: Key, fit: Fit) -> Option<ID3D12Resource> {
     let mut pool = POOL.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(slot) = pool
-        .iter_mut()
-        .find(|s| s.key.kind == key.kind && s.key.format == key.format && fit.takes(s.key.size, key.size))
-    {
-        let texture = slot.textures[slot.next % slot.textures.len()].clone();
-        slot.next = slot.next.wrapping_add(1);
-        return Some(texture);
+    let found = pool.take(key, fit);
+    let old = if found.is_some() { pool.unused() } else { pool.of(key.kind) };
+    for slot in old.iter().filter(|_| found.is_some()) {
+        tracing::info!(
+            kind = ?slot.key.kind,
+            size = format_args!("{}x{}", slot.key.size[0], slot.key.size[1]),
+            copies = slot.textures.len(),
+            "DLSS: cleaned input copies given back, nothing read them for {UNUSED_TURNS} pictures"
+        );
     }
-    let (old, kept): (Vec<Slot>, Vec<Slot>) = std::mem::take(&mut *pool).into_iter().partition(|s| s.key.kind == key.kind);
-    *pool = kept;
     if !old.is_empty() {
         crate::host::retire(old);
+    }
+    if found.is_some() {
+        return found;
     }
     let textures = (0..RING).map(|_| make_texture(device, key.size, key.format)).collect::<Option<Vec<_>>>()?;
     tracing::info!(
@@ -344,7 +382,7 @@ fn acquire_output(device: &ID3D12Device, key: Key, fit: Fit) -> Option<ID3D12Res
         "DLSS: cleaned input copies made"
     );
     let first = textures[0].clone();
-    pool.push(Slot { key, next: 1, textures });
+    pool.put(key, textures);
     Some(first)
 }
 
@@ -653,6 +691,29 @@ mod tests {
     fn the_ring_outlasts_three_frames_in_flight() {
         const { assert!(RING > 3) };
         assert_eq!(VIEWS, 2 * PASS_VIEWS);
+    }
+
+    #[test]
+    fn copies_unused_for_long_are_given_back() {
+        let key = |kind| Key { kind, format: DXGI_FORMAT_R16G16B16A16_FLOAT, size: [1712, 960] };
+        let [color, vectors] = [Kind::Color, Kind::Vectors].map(key);
+        let mut pool = Pool::new();
+        for key in [color, vectors] {
+            assert_eq!(pool.take(key, Fit::Source), None);
+            pool.put(key, vec![0, 1, 2, 3]);
+        }
+        for i in 1..2 * UNUSED_TURNS {
+            assert_eq!([color, vectors].map(|key| pool.take(key, Fit::Source)), [Some(i % 4); 2]);
+            assert!(pool.unused().is_empty());
+        }
+        let mut given_back = || {
+            pool.take(vectors, Fit::Source);
+            pool.unused()
+        };
+        assert!((1..UNUSED_TURNS).all(|_| given_back().is_empty()));
+        assert_eq!(given_back().iter().map(|slot| slot.key.kind).collect::<Vec<_>>(), [Kind::Color]);
+        assert_eq!(pool.take(color, Fit::Source), None);
+        assert_eq!(pool.of(Kind::Vectors).len(), 1);
     }
 
     #[test]
