@@ -405,7 +405,6 @@
   "lowDiskDriver": "显卡驱动在此盘保存着色器缓存，请至少留出 {0} GB。",
   "lowDiskDriverOld": "旧显卡驱动缓存占 {0}，下次启动时删除。",
   "gpuFeatures": "Direct3D 12、Shader Model 6.6、网格着色器",
-  "gpuFeaturesEmulated": "Direct3D 12、Shader Model 6.6、模拟的网格着色器",
   "adviceMeshEmulated": "此显卡没有网格着色器：Coroq 会模拟它们。细节丰富的场景会让显卡负担更重。",
   "adviceMeshNoRays": "光线追踪保持关闭。",
   "setupSkip": "跳过设置",

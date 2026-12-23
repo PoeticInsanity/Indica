@@ -796,8 +796,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   FPS in cities. It asked to choose the Performance preset, above a line that says games start with it. Where the
   settings need more memory than such a card has, the launcher names those that need the least, and no longer says that
   nothing is left to reduce.
-- **Launcher:** The check of the PC names an Arc A card, such as an A380 or an A750, above the surfaces it still misses.
-  A list of Direct3D features stood in the place of its name.
 - **Crash reports:** When a damaged block of memory ends the game (code `0xC0000374`), the crash file names the module
   that found the damage, its thread, the calls that led there, and what Windows says of the block. It only said that
   Windows had stopped the game: the calls were in `crashes.log` alone (`COROQ_CRASH_HEAP=0`: as before).

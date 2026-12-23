@@ -405,7 +405,6 @@
   "lowDiskDriver": "O driver de vídeo guarda o cache de shaders nesta unidade; mantenha pelo menos {0} GB livres.",
   "lowDiskDriverOld": "Caches antigos do driver de vídeo: {0}, excluídos na próxima inicialização.",
   "gpuFeatures": "Direct3D 12, Shader Model 6.6, mesh shaders",
-  "gpuFeaturesEmulated": "Direct3D 12, Shader Model 6.6, mesh shaders emulados",
   "adviceMeshEmulated": "Esta placa não tem mesh shaders: o Coroq os emula. As cenas mais detalhadas exigem mais da placa.",
   "adviceMeshNoRays": "O ray tracing fica desativado.",
   "setupSkip": "Pular estas etapas",

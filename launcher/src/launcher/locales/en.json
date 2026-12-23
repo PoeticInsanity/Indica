@@ -405,7 +405,6 @@
   "lowDiskDriver": "The graphics driver keeps its shader cache on this drive; keep at least {0} GB free.",
   "lowDiskDriverOld": "Old graphics driver caches: {0}, deleted at the next start.",
   "gpuFeatures": "Direct3D 12, Shader Model 6.6, mesh shaders",
-  "gpuFeaturesEmulated": "Direct3D 12, Shader Model 6.6, emulated mesh shaders",
   "adviceMeshEmulated": "This card has no mesh shaders: Coroq emulates them. Detailed scenes ask more of the card.",
   "adviceMeshNoRays": "Ray tracing stays off.",
   "setupSkip": "Skip setup",
