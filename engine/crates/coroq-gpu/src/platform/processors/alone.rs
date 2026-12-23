@@ -168,17 +168,19 @@ mod tests {
         if keeper().is_none() {
             return;
         }
-        let until = Instant::now() + Duration::from_secs(5);
+        let (until, mut too_long) = (Instant::now() + Duration::from_secs(5), 0);
         while kept().us < 1_000 && Instant::now() < until {
+            let began = Instant::now();
             let alone = hold();
             assert!(alone.is_some(), "a core given back can be kept again");
             assert!(hold().is_none(), "one core at a time");
             std::thread::sleep(Duration::from_millis(3));
             drop(alone);
+            too_long += u64::from(began.elapsed() >= LONGEST);
             std::thread::sleep(Duration::from_millis(1));
         }
         let kept = kept();
-        assert!(kept.times > 0 && kept.us >= 1_000 && kept.let_go == 0, "{kept:?}");
+        assert!(kept.times > 0 && kept.us >= 1_000 && kept.let_go <= too_long, "{kept:?}, held too long {too_long} times");
     }
 
     fn work(table: &mut [u64], steps: u64) -> u64 {
