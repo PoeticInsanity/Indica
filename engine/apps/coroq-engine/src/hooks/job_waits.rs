@@ -1,4 +1,5 @@
 mod policy;
+mod seat;
 mod worker_events;
 
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
@@ -132,6 +133,7 @@ fn fallback_wake<'a>(
 }
 
 extern "system" fn sysdep_worker_wait(slot: usize) {
+    seat::settle(slot);
     if !job_futex_enabled() {
         unsafe {
             let ev = ((slot + 0x18) as *const usize).read();

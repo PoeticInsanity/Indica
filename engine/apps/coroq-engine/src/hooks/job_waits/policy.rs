@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering, fence};
 const SYSDEP_SPIN_ITERS: u32 = 16;
 const UPDATE_SPIN_ITERS: u32 = 128;
 const MAX_EXACT_SLOTS: usize = 64;
-const SLOT_POOL: usize = 0x08;
+pub(super) const SLOT_POOL: usize = 0x08;
 const POOL_QUEUES: usize = 0x08;
 const POOL_TOP_PRIORITY: usize = 0x18;
 const POOL_LINKED: usize = 0x30;

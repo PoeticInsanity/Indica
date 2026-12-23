@@ -23,9 +23,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   seven, and so on, so that one run of the benchmark compares both. `<switch>:2f` does it every two frames, which tells
   a much smaller difference, and several switches can take turns in the same run (`COROQ_TURNS=<one>:2f,<other>:4f`).
   Only switches that can change while the game runs take part: `COROQ_PHASE_FILL`, `COROQ_LIGHTING_SPLIT`,
-  `COROQ_RECORDER_PRIORITY` and `COROQ_SEND_EARLY` do, and `COROQ_TICK_PACE` and `COROQ_REFLEX_CPU_SLEEP` (back to
-  `auto` between its turns) by seconds only. The file of `COROQ_FRAME_CHAIN` gives the number of each frame, from which
-  the turns follow.
+  `COROQ_RECORDER_PRIORITY`, `COROQ_JOB_PRIORITY`, `COROQ_FED_HEAP_BYTES_APART`, `COROQ_LAYER_THREADS_ON` and
+  `COROQ_SEND_EARLY` do, and `COROQ_TICK_PACE`, `COROQ_RR_HIT_WATER` and `COROQ_REFLEX_CPU_SLEEP` (back to `auto`
+  between its turns) by seconds only. The file of `COROQ_FRAME_CHAIN` gives the number of each frame, from which the
+  turns follow.
 - **Diagnostics:** With `COROQ_FRAME_LATENCY_STATS=1`, the log says every second how long an image takes from the start
   of its update to its end on the card, generated pictures included, by the engine's own timestamps: on every card, where
   only NVIDIA's driver told it before.
@@ -59,6 +60,17 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   while the lighting is recorded, the core's other half rests instead of running another thread of the game. Only when
   the lighting is whole, and on a processor whose cores run two threads. The log says how many frames had it and for how
   long.
+- **Engine and performance:** `COROQ_LAYER_THREADS_ON=other`, off by default and still being measured: on a processor with
+  two L3 domains, the engine's own threads that record for the card, send, land, look through the descriptor heap and
+  decode the sound run on the domain the game does not use. The line of the deferred lists says what share of the
+  recording began on the game's own domain.
+- **Engine and performance:** `COROQ_FED_HEAP_BYTES_APART=1`, off by default and still being measured: where the card's
+  memory is open to the processor (Resizable BAR), the threads of the game that write into its graphics memory at the
+  same moment wait for each other only for the same 128 bytes, no longer for the same 64 KB. Those waits take 6 ms an
+  image over all the threads in the city, and 8 on the fast road.
+- **Engine and performance:** `COROQ_JOB_PRIORITY=2`, off by default and still being measured, gives the thirteen threads
+  of the game's update the priority the game asks for them. The engine holds them at the normal one, below the threads
+  that record the frame, so one that wakes waits until a processor is free. From -1 to 2.
 - **Engine and performance:** `COROQ_UPLOADS_IN_CALL=1`, for trials: the streamed textures, and the textures the game
   writes itself, go to the card in the same call as the lists that follow them, as long as the card still works on
   earlier ones. They took a call and a signal of their own, 4 to 6 per frame. The order of the lists does not change.

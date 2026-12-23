@@ -1,0 +1,174 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use std::cell::Cell;
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+
+use coroq_hle::diag::turns::Turns;
+use windows_sys::Win32::Foundation::{GetLastError, SetLastError};
+use windows_sys::Win32::System::Threading::{GetCurrentThread, GetThreadPriority, SetThreadPriority};
+
+use super::policy::SLOT_POOL;
+
+const SWITCH: &str = "COROQ_JOB_PRIORITY";
+const POOL_NUMBER: usize = 0x10;
+const POOLS: u32 = 2;
+const LOOK_EVERY: u32 = 256;
+
+thread_local! {
+    static LEFT: Cell<Option<i32>> = const { Cell::new(None) };
+    static WAITS: Cell<u32> = const { Cell::new(0) };
+}
+
+fn seat_of(asked: &str) -> Option<i32> {
+    asked.trim().parse().ok().filter(|seat| (-1..=2).contains(seat))
+}
+
+fn seat() -> Option<i32> {
+    static SEAT: OnceLock<Option<i32>> = OnceLock::new();
+    *SEAT.get_or_init(|| {
+        let asked = std::env::var(SWITCH).unwrap_or_default();
+        let seat = seat_of(&asked);
+        tracing::info!(
+            %asked,
+            "SysDependency workers: the threads of the game's update run {} ({SWITCH}: -1 to 2; unset, as the title's \
+             other threads: COROQ_TITLE_PRIORITY_MAX)",
+            seat.map_or_else(|| "at the priority they have".to_owned(), |seat| format!("at priority {seat:+}"))
+        );
+        seat
+    })
+}
+
+fn pool_of(slot: usize) -> Option<u32> {
+    unsafe {
+        let pool = ((slot + SLOT_POOL) as *const usize).read();
+        (pool != 0).then(|| ((pool + POOL_NUMBER) as *const u32).read_unaligned())
+    }
+}
+
+#[cold]
+fn change(on: bool, seat: i32) {
+    let error = unsafe { GetLastError() };
+    let thread = unsafe { GetCurrentThread() };
+    let now = unsafe { GetThreadPriority(thread) };
+    let next = match (on, LEFT.get()) {
+        (true, None) => {
+            LEFT.set(Some(now));
+            seat
+        }
+        (true, Some(_)) if now != seat => {
+            LEFT.set(Some(now));
+            seat
+        }
+        (false, left) => {
+            LEFT.set(None);
+            left.filter(|_| now == seat).unwrap_or(now)
+        }
+        _ => now,
+    };
+    if next != now {
+        unsafe { SetThreadPriority(thread, next) };
+    }
+    unsafe { SetLastError(error) };
+}
+
+fn settle_on(slot: usize, seat: i32, on: impl FnOnce() -> bool) {
+    let Some(pool) = pool_of(slot).filter(|&pool| pool < POOLS) else {
+        return;
+    };
+    let waits = WAITS.get();
+    WAITS.set(waits.wrapping_add(1));
+    let on = on();
+    if on == LEFT.get().is_some() && !(on && waits % LOOK_EVERY == 0) {
+        return;
+    }
+    change(on, seat);
+    if waits == 0 {
+        static SEATED: AtomicU32 = AtomicU32::new(0);
+        let workers = SEATED.fetch_add(1, Relaxed) + 1;
+        let left = LEFT.get();
+        tracing::info!(pool, seat, left, workers, "SysDependency workers: one more has its seat ({SWITCH})");
+    }
+}
+
+pub(super) fn settle(slot: usize) {
+    static TURNS: Turns = Turns::of(SWITCH);
+    if let Some(seat) = seat() {
+        settle_on(slot, seat, || TURNS.on());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{GetCurrentThread, GetThreadPriority, LOOK_EVERY, SetThreadPriority, seat_of, settle_on};
+
+    fn now() -> i32 {
+        unsafe { GetThreadPriority(GetCurrentThread()) }
+    }
+
+    fn title_sets(priority: i32) {
+        assert_ne!(unsafe { SetThreadPriority(GetCurrentThread(), priority) }, 0);
+    }
+
+    fn in_a_worker_of(pool: u32, does: impl FnOnce(usize) + Send) {
+        let pool = [0, 0, u64::from(pool), 0];
+        let slot = [0, pool.as_ptr() as u64, 0, 0];
+        std::thread::scope(|threads| {
+            threads.spawn(|| does(slot.as_ptr() as usize));
+        });
+    }
+
+    #[test]
+    fn the_seat_is_read_from_the_switch() {
+        assert_eq!(["", "off", "3", "-2", "2.0"].map(seat_of), [None; 5]);
+        assert_eq!([" 2 ", "0", "-1", "1"].map(seat_of), [2, 0, -1, 1].map(Some));
+    }
+
+    #[test]
+    fn a_worker_of_the_update_takes_the_seat_and_gives_it_back() {
+        in_a_worker_of(1, |slot| {
+            for before in [0, -1, 1] {
+                title_sets(before);
+                for on in [false, true, true, false, false, true, false] {
+                    settle_on(slot, 2, || on);
+                    assert_eq!(now(), if on { 2 } else { before });
+                }
+            }
+        });
+    }
+
+    #[test]
+    fn what_the_title_asks_meanwhile_is_what_the_worker_goes_back_to() {
+        in_a_worker_of(0, |slot| {
+            settle_on(slot, 2, || true);
+            title_sets(-1);
+            for _ in 0..=LOOK_EVERY {
+                settle_on(slot, 2, || true);
+            }
+            assert_eq!(now(), 2);
+            settle_on(slot, 2, || false);
+            assert_eq!(now(), -1);
+            settle_on(slot, 2, || true);
+            title_sets(1);
+            settle_on(slot, 2, || false);
+            assert_eq!(now(), 1);
+        });
+    }
+
+    #[test]
+    fn the_other_pools_keep_their_priority() {
+        for pool in [2, 3] {
+            in_a_worker_of(pool, |slot| {
+                settle_on(slot, 2, || true);
+                assert_eq!(now(), 0);
+            });
+        }
+        std::thread::scope(|threads| {
+            threads.spawn(|| {
+                settle_on([0u64; 4].as_ptr() as usize, 2, || true);
+                assert_eq!(now(), 0);
+            });
+        });
+    }
+}
