@@ -179,6 +179,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   and are at rest within a fifth of a second. They let the page before leave first, then took up to six tenths. A click
   during a movement goes on from where it is, and nothing moves when Windows' animations are off
   (`COROQ_LAUNCHER_PACE=0`: the former pace).
+- **Launcher:** Changing page takes less work: what did not change is neither read nor measured again.
 
 ### Fixed
 

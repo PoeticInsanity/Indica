@@ -80,7 +80,14 @@ internal sealed class PlaySplit : Grid {
     static TextBlock Line(double size,double line,FontWeight weight) {
         return new TextBlock { FontFamily = Theme.Text, FontWeight = weight, FontSize = size, LineHeight = line, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, TextTrimming = TextTrimming.CharacterEllipsis };
     }
+    static readonly Dictionary<string,double> lengths = new Dictionary<string,double>();
     static double Length(TextBlock like,string text) {
+        string key = like.FontSize.ToString(CultureInfo.InvariantCulture) + "|" + like.FontWeight + "|" + text;
+        double length;
+        lock (lengths) if (!lengths.TryGetValue(key,out length)) lengths[key] = length = Measured(like,text);
+        return length;
+    }
+    static double Measured(TextBlock like,string text) {
         return new FormattedText(text,CultureInfo.InvariantCulture,FlowDirection.LeftToRight,new Typeface(like.FontFamily,like.FontStyle,like.FontWeight,like.FontStretch),like.FontSize,Brushes.Black,1.0).WidthIncludingTrailingWhitespace;
     }
     static Grid Halves() {

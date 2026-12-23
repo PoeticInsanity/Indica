@@ -324,13 +324,16 @@ internal sealed partial class Shell {
     }
     bool LowestIsNothing(SettingRow now) { return new[]{M("off"),M("menu.hint.default"),"0"}.Contains(now.Labels[0]); }
     static readonly double[] SegmentPads = {8,7};
+    static readonly Dictionary<string,double> choiceWidths = new Dictionary<string,double>();
+    double ChoiceWidth(string label) {
+        double wide;
+        if (choiceWidths.TryGetValue(label,out wide)) return wide;
+        var words = Words(label,13.5,18,P("Ink"),500); words.FontFamily = FontFamily;
+        words.Measure(new Size(Double.PositiveInfinity,Double.PositiveInfinity));
+        return choiceWidths[label] = Math.Ceiling(words.DesiredSize.Width);
+    }
     double SegmentPad(string[] labels) {
-        double wide = 0;
-        foreach (string label in labels) {
-            var words = Words(label,13.5,18,P("Ink"),500); words.FontFamily = FontFamily;
-            words.Measure(new Size(Double.PositiveInfinity,Double.PositiveInfinity));
-            wide += Math.Ceiling(words.DesiredSize.Width);
-        }
+        double wide = labels.Sum(l => ChoiceWidth(l));
         return SegmentPads.FirstOrDefault(pad => wide + 2 * pad * labels.Length <= ControlColumn - 6);
     }
     FrameworkElement SettingSegments(string name,string[] labels,int at,Action<int> pick,bool free,string[] off,double pad) {
