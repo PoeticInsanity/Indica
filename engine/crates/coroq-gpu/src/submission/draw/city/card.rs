@@ -76,6 +76,12 @@ counting! {
 const VIEWS: [&str; 5] = ["buffer and texture views", "writable views", "constant views", "samplers", "views copied"];
 
 static BLANK: Calls = Calls(blank());
+static COPYING: Calls = {
+    let mut calls = blank();
+    calls[15] = copied_aside as *const ();
+    Calls(calls)
+};
+static COPIED_ASIDE: AtomicU64 = AtomicU64::new(0);
 static WORKED: Calls = Calls(slowly());
 static DRIVER_TICKS: AtomicU64 = AtomicU64::new(0);
 static VIEWS_ASKED: [AtomicU64; VIEWS.len()] = [const { AtomicU64::new(0) }; VIEWS.len()];
@@ -123,6 +129,11 @@ extern "system" fn counted<const SLOT: usize>() -> usize {
     0
 }
 
+extern "system" fn copied_aside() -> usize {
+    COPIED_ASIDE.fetch_add(1, Relaxed);
+    0
+}
+
 unsafe extern "system" fn viewed<const KIND: usize>() {
     VIEWS_ASKED[KIND].fetch_add(1, Relaxed);
 }
@@ -137,16 +148,25 @@ unsafe extern "system" fn copied_from(_: *mut c_void, _: u32, _: *const c_void, 
 
 pub(super) fn counts(frames: f64) -> String {
     let calls = NAMES.iter().map(|&(slot, name)| (name, &COUNTED[slot]));
-    let each = calls.chain(VIEWS.into_iter().zip(&VIEWS_ASKED));
+    let aside = std::iter::once(("copies on the copy queues", &COPIED_ASIDE));
+    let each = calls.chain(VIEWS.into_iter().zip(&VIEWS_ASKED)).chain(aside);
     each.map(|(name, count)| format!("{name} {:.0}", count.swap(0, Relaxed) as f64 / frames)).collect::<Vec<_>>().join(", ")
 }
 
 impl Blank {
     unsafe fn hand_out(out: *mut *mut c_void) -> HRESULT {
+        unsafe { Blank::show(SHOWN.get_or_init(|| &BLANK), out) }
+    }
+
+    unsafe fn list(kind: D3D12_COMMAND_LIST_TYPE, out: *mut *mut c_void) -> HRESULT {
+        let shown = *SHOWN.get_or_init(|| &BLANK);
+        let aside = kind == D3D12_COMMAND_LIST_TYPE_COPY && std::ptr::eq(shown, &COUNTING);
+        unsafe { Blank::show(if aside { &COPYING } else { shown }, out) }
+    }
+
+    unsafe fn show(calls: &'static Calls, out: *mut *mut c_void) -> HRESULT {
         if !out.is_null() {
-            unsafe {
-                out.write(Box::into_raw(Box::new(Blank { calls: SHOWN.get_or_init(|| &BLANK), held: AtomicU32::new(1) })).cast())
-            };
+            unsafe { out.write(Box::into_raw(Box::new(Blank { calls, held: AtomicU32::new(1) })).cast()) };
         }
         HRESULT(0)
     }
@@ -230,24 +250,24 @@ unsafe extern "system" fn allocator(_: *mut c_void, _: D3D12_COMMAND_LIST_TYPE, 
 unsafe extern "system" fn list(
     _: *mut c_void,
     _: u32,
-    _: D3D12_COMMAND_LIST_TYPE,
+    kind: D3D12_COMMAND_LIST_TYPE,
     _: *mut c_void,
     _: *mut c_void,
     _: *const GUID,
     out: *mut *mut c_void,
 ) -> HRESULT {
-    unsafe { Blank::hand_out(out) }
+    unsafe { Blank::list(kind, out) }
 }
 
 unsafe extern "system" fn closed_list(
     _: *mut c_void,
     _: u32,
-    _: D3D12_COMMAND_LIST_TYPE,
+    kind: D3D12_COMMAND_LIST_TYPE,
     _: D3D12_COMMAND_LIST_FLAGS,
     _: *const GUID,
     out: *mut *mut c_void,
 ) -> HRESULT {
-    unsafe { Blank::hand_out(out) }
+    unsafe { Blank::list(kind, out) }
 }
 
 unsafe extern "system" fn root(
