@@ -1,5 +1,7 @@
 use super::{Camera, Inputs};
+use crate::diag::turns::Turns;
 use std::sync::LazyLock;
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
 static GUARDED: LazyLock<bool> = LazyLock::new(|| {
@@ -353,9 +355,65 @@ impl Sample {
     }
 }
 
+pub(super) const BREAKS_SWITCH: &str = "COROQ_FG_HISTORY_BREAKS";
+
+static BREAKS: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+
+fn breaks_on() -> bool {
+    static TURNS: Turns = Turns::of(BREAKS_SWITCH);
+    static ON: LazyLock<bool> = LazyLock::new(|| {
+        let on = std::env::var(BREAKS_SWITCH).ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            target: "coroq_gpu::host",
+            on,
+            "frame generation: after a long gap between two images, or a cut of the camera the title does not tell, {} \
+             ({BREAKS_SWITCH})",
+            if on { "nothing is generated between them" } else { "pictures are generated between them all the same" }
+        );
+        on
+    });
+    *ON && TURNS.on()
+}
+
+#[derive(Default)]
+pub(super) struct History {
+    last: Option<Sample>,
+}
+
+impl History {
+    fn follow(&mut self, sample: Sample) -> Option<Reset> {
+        let sample = sample.timed(self.last);
+        sample
+            .reset(self.last.replace(sample), false, false)
+            .filter(|why| matches!(why, Reset::FrameGap | Reset::CameraCut))
+    }
+
+    pub(super) fn breaks(&mut self, sample: Sample, anew: bool) -> bool {
+        let Some(why) = self.follow(sample) else { return false };
+        if anew || !breaks_on() {
+            return false;
+        }
+        BREAKS[usize::from(why == Reset::CameraCut)].fetch_add(1, Relaxed);
+        true
+    }
+}
+
+pub(super) fn breaks_line() {
+    let [gaps, cuts] = BREAKS.each_ref().map(|n| n.swap(0, Relaxed));
+    if gaps + cuts != 0 {
+        tracing::info!(
+            target: "coroq_gpu::host",
+            gaps,
+            cuts,
+            "frame generation: long gaps and cuts of the camera since the last line, with nothing generated across them \
+             ({BREAKS_SWITCH})"
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Camera, Reset, Sample, View};
+    use super::{Camera, History, Reset, Sample, View};
     use std::time::{Duration, Instant};
 
     fn view(yaw: f32, x: f32, fov: f32) -> View {
@@ -433,5 +491,57 @@ mod tests {
         let late = at(160 + 60).timed(Some(previous));
         assert_eq!(late.reset(Some(previous), false, false), Some(Reset::FrameGap));
         assert_eq!(late.usual, None);
+    }
+
+    #[test]
+    fn only_a_gap_or_a_cut_breaks_the_history_and_only_once() {
+        let start = Instant::now();
+        let sample = |generation, yaw, x, ms| {
+            let at = start + Duration::from_millis(ms);
+            Sample::of(generation, view(yaw, x, 60.0), [[1712, 960]; 2], true, false, at)
+        };
+        let mut history = History::default();
+        let images = [
+            (sample(7, 0.0, 0.0, 0), None),
+            (sample(7, 21.0, 0.5, 24), None),
+            (sample(8, 21.0, 0.5, 48), None),
+            (sample(8, 21.0, 40.0, 72), Some(Reset::CameraCut)),
+            (sample(8, 21.0, 40.5, 96), None),
+            (sample(8, 21.0, 41.0, 196), Some(Reset::FrameGap)),
+            (sample(8, 21.0, 41.5, 220), None),
+            (sample(8, 21.0, 42.0, 321), Some(Reset::FrameGap)),
+            (sample(8, 21.0, 42.5, 345), None),
+        ];
+        for (n, (image, expected)) in images.into_iter().enumerate() {
+            assert_eq!(history.follow(image), expected, "image {n}");
+        }
+    }
+
+    #[test]
+    fn ordinary_play_never_breaks_the_history() {
+        const METRES_PER_SECOND: f32 = 140.0;
+        const DEGREES_PER_SECOND: f32 = 500.0;
+        for (fps, uneven) in [(12.0, 0.0), (20.0, 0.4), (30.0, 0.6), (60.0, 0.6), (144.0, 0.6)] {
+            let (mut history, mut at) = (History::default(), 0.0);
+            let start = Instant::now();
+            for n in 0..400 {
+                let seen = view((at * DEGREES_PER_SECOND) % 360.0, at * METRES_PER_SECOND, 60.0);
+                let sample = Sample::of(7, seen, [[1712, 960]; 2], true, false, start + Duration::from_secs_f32(at));
+                assert_eq!(history.follow(sample), None, "image {n} at {fps} per second");
+                at += (1.0 + if n % 2 == 0 { uneven } else { -uneven }) / fps;
+            }
+        }
+    }
+
+    #[test]
+    fn a_break_the_generator_already_starts_anew_for_is_not_told_again() {
+        let start = Instant::now();
+        let sample = |x, ms| {
+            Sample::of(7, view(0.0, x, 60.0), [[1712, 960]; 2], true, false, start + Duration::from_millis(ms))
+        };
+        let mut history = History::default();
+        assert!(!history.breaks(sample(0.0, 0), true));
+        assert!(!history.breaks(sample(40.0, 24), true), "the title said so itself");
+        assert!(!history.breaks(sample(40.0, 48), false));
     }
 }

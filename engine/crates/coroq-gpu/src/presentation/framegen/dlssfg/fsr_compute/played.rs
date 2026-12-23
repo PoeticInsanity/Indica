@@ -8,6 +8,7 @@ use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
 use windows::Win32::Graphics::Dxgi::*;
 
+use super::super::camera::BREAKS_SWITCH;
 use super::super::card_pace::WAIT_SWITCH;
 use super::super::*;
 use super::SWITCH;
@@ -17,6 +18,7 @@ use crate::memory::host_pools::Pool;
 use crate::presentation::framegen::{hudless, trace};
 use crate::textures::resource::HostTexture;
 
+mod cuts;
 mod menu;
 mod neural;
 mod said;
@@ -108,6 +110,7 @@ struct Title {
     shown: [Arc<HostTexture>; 2],
     plane: Arc<HostTexture>,
     apart: bool,
+    stands: f32,
     copies: Arc<InputCopies>,
     lists: Vec<(u64, (ID3D12CommandAllocator, ID3D12GraphicsCommandList, Vec<ID3D12Resource>))>,
 }
@@ -144,6 +147,7 @@ impl Title {
                 shown: std::array::from_fn(|_| Arc::new(HostTexture::own(made(size, FORMAT, COMMON), COMMON.0 as u32))),
                 plane: Arc::new(HostTexture::own(made(size, FORMAT, COMMON), COMMON.0 as u32)),
                 apart: false,
+                stands: 0.0,
                 copies: copies_for_test(1, [depth, vectors]),
                 lists: Vec::new(),
             }
@@ -201,6 +205,8 @@ impl Title {
     }
 
     fn inputs(&self) -> Inputs {
+        let mut matrix = camera::IDENTITY;
+        matrix[3][0] = self.stands;
         Inputs {
             copies: self.copies.clone(),
             render: self.render,
@@ -214,7 +220,7 @@ impl Title {
             vectors_jittered: false,
             vectors_at_output: false,
             camera: Some(Camera {
-                matrix: camera::IDENTITY,
+                matrix,
                 near: 0.1,
                 far: 1000.0,
                 fov_degrees: 1f32.to_degrees(),
@@ -388,6 +394,23 @@ fn card() -> &'static Host {
     host
 }
 
+fn generating_with_a_stand_in() -> Title {
+    use crate::presentation::upscale::{dlss, ngx_for_test};
+    crate::platform::scheduled_for_test();
+    ngx_for_test::takes_the_place_of_nvidias();
+    let host = card();
+    set_camera_source(|| None);
+    dlss::ask_upscaler(Some(dlss::DLSS));
+    dlss::taken_for_test(dlss::DLSS);
+    ask_generator(Some(1));
+    ask(1);
+    prepare().iter().for_each(|line| println!("{line}"));
+    assert!(can(Generator::Dlss), "{:?}", offered_by(Generator::Dlss));
+    let mut title = Title::new(host, SIZE, RENDER);
+    until("the first picture", || title.frame(0, false).then_some(()));
+    title
+}
+
 fn play() {
     let host = card();
     let mut title = Title::new(host, SIZE, RENDER);
@@ -424,7 +447,7 @@ fn in_a_process_of_its_own(module: &str, test: &str, queue: &str, more: &[(&str,
     let own = format!("{}::{test}", module.split_once("::").expect("a module").1);
     let mut child = Command::new(std::env::current_exe().expect("the tests' program"));
     child.args(["--exact", &own, "--nocapture", "--test-threads=1", "--include-ignored"]);
-    child.envs([(CHILD, "1"), ("COROQ_FG_PRESENT_QUEUE", "1"), (SWITCH, queue)]).envs(more.iter().copied());
+    child.envs([(CHILD, "1"), ("COROQ_FG_PRESENT_QUEUE", "1"), (BREAKS_SWITCH, "0"), (SWITCH, queue)]).envs(more.iter().copied());
     let since = Instant::now();
     let output = child.output().expect("a process of its own");
     let said = String::from_utf8_lossy(&output.stdout).into_owned();

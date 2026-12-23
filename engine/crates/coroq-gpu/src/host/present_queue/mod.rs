@@ -136,6 +136,7 @@ pub(crate) fn wrote_buffer(own: bool) {
 }
 
 pub(super) fn line() {
+    crate::presentation::framegen::dlssfg::line();
     if swap_chain_queue().is_none() {
         return;
     }

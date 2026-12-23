@@ -1821,6 +1821,7 @@ struct Presenting {
     earlier: Option<View>,
     anew: bool,
     input_sizes: Option<[[u32; 2]; 3]>,
+    history: camera::History,
     step: Duration,
     failures: u32,
     again: bool,
@@ -1872,6 +1873,7 @@ impl Presenting {
             earlier: None,
             anew: true,
             input_sizes: None,
+            history: camera::History::default(),
             step: Duration::from_micros(33_333),
             failures: 0,
             again: false,
@@ -2914,12 +2916,14 @@ pub(crate) fn present(
         return aside(p, failed);
     };
     let resized = sizes_changed(&mut p.input_sizes, [inputs.render, inputs.vectors_size, size]);
-    let Some(motion) = view.motion(p.earlier, p.anew || inputs.reset || resized) else {
+    let anew = p.anew || inputs.reset || resized;
+    let anew = p.history.breaks(Sample::new(&inputs, view, now), anew) || anew;
+    let Some(motion) = view.motion(p.earlier, anew) else {
         trace.note(|d| d.decision = "camera");
         return aside(p, &NO_CAMERA);
     };
     let warp_uses_kept = hudless.is_none() && !over.is_empty();
-    let warp_ready = crate::presentation::framewarp::presenter_begin(view, inputs.warp_input, p.anew || inputs.reset || resized)
+    let warp_ready = crate::presentation::framewarp::presenter_begin(view, inputs.warp_input, anew)
         .filter(|_| {
             let fits = hudless.is_some() || warp_uses_kept;
             if !fits {
@@ -3303,6 +3307,10 @@ pub(crate) fn show_again(host: &Host) -> crate::presentation::keep_alive::Showin
         return Showing::Busy;
     }
     if p.show_as(host, Shown::Kept, true) { Showing::Shown } else { Showing::Failed }
+}
+
+pub(crate) fn line() {
+    camera::breaks_line();
 }
 
 pub(crate) fn idle() -> bool {
