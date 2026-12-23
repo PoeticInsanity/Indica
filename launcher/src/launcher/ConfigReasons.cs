@@ -213,6 +213,7 @@ internal static class ConfigReasons {
         {"refused",new Said("frameWarpRefused")} };
     internal static readonly string[] WarpRepaired = {"no_runtime","unsigned","unknown_build"};
     internal static readonly string[] WarpWordList = {"no_ngx","no_camera","no_runtime","unsigned","unknown_build","refused"};
+    internal static readonly string[] WarpSettings = {"frame_warp","frame_warp_reach","frame_warp_edges"};
     internal static bool WarpAtNextStart(Dictionary<string,object> caps) {
         var block = caps.Get("frame_warp") as Dictionary<string,object>;
         return Equals(block.Get("next_start"),true);

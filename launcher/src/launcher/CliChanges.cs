@@ -194,6 +194,10 @@ internal static class CliChanges {
         var shown = changed.Select(p => p.Key + "=" + p.Value).ToList();
         return new Plan { Kind = "apply", Game = g.Title, Entry = g, Changes = shown, Seal = Hash("set\n" + g.Title + "\n" + (text ?? "none") + "\n" + String.Join("\n",shown)) };
     }
+    static Func<string,bool> NextStart(string home,string titleHome) {
+        bool warp = ConfigReasons.WarpAtNextStart(Confined.ReadJson(home,Path.Combine(titleHome,"capabilities.json"),AgentStore.MostResults));
+        return key => CliSettings.Find(key).Waits || warp && ConfigReasons.WarpSettings.Contains(key);
+    }
     static int Set(Cli.Request r,string home,Preferences prefs,Plan plan) {
         var g = plan.Entry;
         if (!EnsureTitle(home,g)) return Cli.Fail(Cli.Refused,"outside_root","the game's folder is outside the Coroq folder");
@@ -217,7 +221,7 @@ internal static class CliChanges {
         } catch (Problem e) { return Cli.Fail(Cli.Refused,null,CliExtras.English.Error(e)); }
         catch (IOException e) { return Cli.Fail(Cli.Refused,"outside_root","the game's settings could not be written: " + e.Message); }
         var imposed = changed.Keys.Where(k => CliSettings.Imposed(CliSettings.Find(k)) != null).ToList();
-        var waits = EngineRuns() ? changed.Keys.Where(k => CliSettings.Find(k).Waits).ToList() : new List<string>();
+        var waits = EngineRuns() ? changed.Keys.Where(NextStart(home,titleHome)).ToList() : new List<string>();
         var lockOf = CliPlanner.StaticLock(CliExtras.HardwareOf(home),Shell.NextConsoleOf(now.ConsoleRequest,g.console,prefs.console));
         var refused = changed.Where(p => !CliSettings.Find(p.Key).AtRest(p.Value) && lockOf(p.Key,p.Value) != null).ToDictionary(p => p.Key,p => (object)lockOf(p.Key,p.Value));
         if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Command line: settings set on " + g.Title + " (" + changed.Count + " setting(s), backup " + id + ")");

@@ -166,6 +166,14 @@ internal static partial class AgentsMcpChecks {
             Environment.SetEnvironmentVariable("COROQ_CLI_WHILE_PLAYING",null);
             File.WriteAllText(path,FromGame);
             Need(Set(home,"rain_fix=off","texture_budget=reduced") == Cli.Ok && ((ArrayList)Result()["next_start"]).Cast<string>().SequenceEqual(new[]{"texture_budget"}),"while the game runs: written, and what waits for its next start is told");
+            string caps = Path.Combine(Path.GetDirectoryName(path),"capabilities.json");
+            foreach (string another in new[]{"true","false"}) {
+                File.WriteAllText(caps,"{\"format\":\"coroq-capabilities\",\"frame_warp\":{\"available\":true,\"next_start\":" + another + "}}");
+                Need(Set(home,"rain_fix=on","frame_warp=on") == Cli.Ok && ((ArrayList)Result()["next_start"]).Cast<string>().SequenceEqual(another == "true" ? new[]{"frame_warp"} : new string[0]),
+                    "Frame Warp waits for the next start of a game another program presents, and of no other (" + another + ")");
+                Need(Set(home,"rain_fix=off","frame_warp=off") == Cli.Ok,"Frame Warp off again");
+            }
+            File.Delete(caps);
             Need(Run(AgentReq("settings","set","1","rain_fix=on"),home) == Cli.Busy && Cli.LastReason == "engine_running","an agent waits for the game's end");
             Need(Run(Req("settings","reset","1","--json"),home) == Cli.Ok,"the reset too");
             Environment.SetEnvironmentVariable("COROQ_CLI_WHILE_PLAYING","0");
