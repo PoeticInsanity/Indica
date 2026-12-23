@@ -366,7 +366,10 @@ fn a_list_opened_late_is_opened_once_and_sent_like_one_opened_at_its_reset() {
     if !is_the_child() {
         return in_a_process_of_its_own(module_path!(), NAME, true);
     }
-    unsafe { std::env::remove_var("COROQ_CARD_TIMES") };
+    unsafe {
+        std::env::remove_var("COROQ_CARD_TIMES");
+        std::env::set_var("COROQ_ARC_ALLOCATOR_PER_LIST", "0");
+    }
     let told = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |why| {
         told(why);
