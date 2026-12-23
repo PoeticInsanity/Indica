@@ -271,16 +271,7 @@ impl Host {
     }
 
     pub(crate) fn uma(&self) -> Option<bool> {
-        let mut architecture = D3D12_FEATURE_DATA_ARCHITECTURE1::default();
-        unsafe {
-            self.device.CheckFeatureSupport(
-                D3D12_FEATURE_ARCHITECTURE1,
-                (&raw mut architecture).cast(),
-                size_of::<D3D12_FEATURE_DATA_ARCHITECTURE1>() as u32,
-            )
-        }
-        .ok()?;
-        Some(architecture.UMA.as_bool())
+        super::gpu_upload::uma(&self.device)
     }
 
     pub(crate) fn log_video_memory(&self, when: &str) {

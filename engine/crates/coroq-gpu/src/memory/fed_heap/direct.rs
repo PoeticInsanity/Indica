@@ -957,7 +957,7 @@ mod tests {
 
     #[test]
     fn the_switch_is_auto_and_auto_is_on_with_resizable_bar() {
-        let card = Card { typed: true, rebar: true, dedicated: 16 << 30 };
+        let card = Card { typed: true, rebar: true, shared: false, dedicated: 16 << 30 };
         assert_eq!(Setting::of_auto(None), Setting::Auto);
         assert!(decide_fed_heap_direct(Setting::of_auto(None), card));
         assert!(!decide_fed_heap_direct(Setting::of_auto(None), Card { rebar: false, ..card }));
@@ -973,10 +973,11 @@ mod tests {
 
     #[test]
     fn no_upload_heaps_falls_back_to_the_copy_queue() {
-        let without = Card { typed: false, rebar: false, dedicated: 16 << 30 };
+        let without = Card { dedicated: 16 << 30, ..Card::default() };
         assert!(!decide_fed_heap_direct(Setting::On, without));
         assert!(!decide_fed_heap_direct(Setting::Auto, without));
-        assert!(!decide_fed_heap_direct(Setting::Off, Card { typed: true, rebar: true, dedicated: 16 << 30 }));
+        assert!(!decide_fed_heap_direct(Setting::Off, Card { typed: true, rebar: true, shared: true, ..without }));
+        assert!(decide_fed_heap_direct(Setting::Auto, Card { shared: true, ..without }), "nothing to copy to");
     }
 
     #[test]

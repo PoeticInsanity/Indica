@@ -397,7 +397,7 @@ impl Host {
         if !super::gpu_upload::card_mapped() || !super::gpu_upload::card_room(size) {
             return None;
         }
-        let heap = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_GPU_UPLOAD, ..Default::default() };
+        let heap = super::gpu_upload::mapped_heap();
         let mut buffer: Option<ID3D12Resource> = None;
         let mut data = std::ptr::null_mut();
         let made = unsafe {
@@ -486,7 +486,7 @@ impl Host {
             return None;
         }
         let started = std::time::Instant::now();
-        let heap = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_GPU_UPLOAD, ..Default::default() };
+        let heap = super::gpu_upload::mapped_heap();
         let desc = D3D12_RESOURCE_DESC {
             Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
             Width: size.max(1),
@@ -546,10 +546,7 @@ impl Host {
     ) -> Option<(ID3D12Resource, ID3D12Heap, *mut u8)> {
         let desc = D3D12_HEAP_DESC {
             SizeInBytes: below.saturating_add(size).max(1),
-            Properties: D3D12_HEAP_PROPERTIES {
-                Type: D3D12_HEAP_TYPE_GPU_UPLOAD,
-                ..Default::default()
-            },
+            Properties: super::gpu_upload::mapped_heap(),
             Alignment: 0,
             Flags: D3D12_HEAP_FLAG_ALLOW_ONLY_BUFFERS,
         };

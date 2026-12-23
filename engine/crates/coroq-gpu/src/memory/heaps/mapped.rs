@@ -91,8 +91,7 @@ pub(crate) fn buffer(device: &ID3D12Device, pool: Pool, size: u64) -> Option<(ID
 }
 
 fn on_the_card(device: &ID3D12Device, capacity: u64) -> Option<Arc<SlabHeap>> {
-    let properties = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_GPU_UPLOAD, ..Default::default() };
-    heap(device, properties, capacity).map_err(|error| refuse(&error)).ok()
+    heap(device, gpu_upload::mapped_heap(), capacity).map_err(|error| refuse(&error)).ok()
 }
 
 static OPENED: AtomicU64 = AtomicU64::new(0);

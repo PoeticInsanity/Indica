@@ -271,6 +271,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   All of it was taken as soon as the game asked for it, filled or not, 255 to 404 MB, and the thread of the game that
   starts its sound waited while Windows cleared it: 0.6 to 1.6 seconds at each start (`COROQ_AUDIO_RESIDENT_USED=0`: as
   before).
+- **Memory and streaming:** On a graphics chip that shares the PC's memory (Radeon 780M, 890M and 8060S, Intel Arc 140V,
+  handhelds), the game's graphics heap and the buffers the processor writes are now written once, where the chip reads
+  them. They went to one place of that memory, and the chip then copied them to another, about 30 megabytes in each
+  image of our benchmark. `COROQ_SHARED_MEMORY_IN_PLACE=0` brings the copies back.
 - **Launcher:** Play no longer checks the prepared shaders again when nothing that check reads has changed since the last
   one, which the launcher makes after each game: the lists of pipelines, the shader cache, the engine, the game, the
   graphics settings, the card and its driver. After any change they are checked as before.
