@@ -11,8 +11,9 @@
    "channel": "stable",
    "highlights": {
     "en": {
-     "title": "DLSS 5 on RTX 40, and fixes for every card",
+     "title": "Faster in town and at speed, and DLSS 5 on RTX 40",
      "items": [
+      "The game runs faster, most of all in town and at speed: preparing each picture takes less of the processor's time. Without upscaling on a GeForce RTX 5080, the city went from 54 to 59 FPS, and the fast road from 48 to 55.",
       "DLSS 5 can run on RTX 40 cards, as an experiment. It is off by default, and NVIDIA only offers it on RTX 50. NVIDIA's file stays as it is: the model's programs are made for your card during the loading. When it cannot run, F10 says why.",
       "The first time DLSS runs on an RTX 50, the game no longer stands still for 9 to 14 seconds at the entry into the world. The driver's work is done during the loading.",
       "The brightness and the HDR sliders of the game's own menu and those of F10 are now the same settings: the last choice wins, and it is kept.",
@@ -20,13 +21,13 @@
       "Series S: with upscaling off, the edges were stair-stepped. They are smooth again, as on the console.",
       "On an Intel Arc, Auto generates frames with XeSS when frame generation is on as the game starts: up to three for each frame drawn. FSR made only one.",
       "Radeon: with ray tracing, a shape still loading could stop an RX 6000, and the plants thrown up by a car could hang an RX 7900 XT.",
-      "Frame Warp (experimental, off by default) is offered on every card. The engine turns the picture itself and needs nothing from NVIDIA for it.",
-      "Frame generation pauses in the game's menus on every card. Only RTX 20 and 30 did it before, though the option was shown for all."
+      "Frame Warp (experimental, off by default) is offered on every card. The engine turns the picture itself and needs nothing from NVIDIA for it."
      ]
     },
     "fr": {
-     "title": "DLSS 5 sur RTX 40, et des corrections pour toutes les cartes",
+     "title": "Plus fluide en ville et à grande vitesse, et DLSS 5 sur RTX 40",
      "items": [
+      "Le jeu est plus fluide, surtout en ville et à grande vitesse : préparer chaque image demande moins de temps au processeur. Sans mise à l’échelle sur une GeForce RTX 5080, la ville est passée de 54 à 59 FPS, et la route rapide de 48 à 55.",
       "DLSS 5 peut tourner sur les cartes RTX 40, à titre d’essai. Il est désactivé par défaut, et NVIDIA ne le propose que sur RTX 50. Le fichier de NVIDIA n’est pas modifié : les programmes du modèle sont préparés pour votre carte pendant le chargement. Quand il ne peut pas tourner, F10 dit pourquoi.",
       "La première fois que DLSS tourne sur une RTX 50, le jeu ne se fige plus pendant 9 à 14 secondes à l’entrée dans le monde. Le travail du pilote se fait pendant le chargement.",
       "La luminosité et les curseurs HDR du menu du jeu et ceux de F10 sont maintenant les mêmes paramètres : le dernier choix l’emporte, et il est gardé.",
@@ -34,13 +35,13 @@
       "Series S : sans mise à l’échelle, les bords étaient en escalier. Ils sont de nouveau lisses, comme sur la console.",
       "Sur une Intel Arc, Auto génère les images avec XeSS quand la génération d’images est active au démarrage du jeu : jusqu’à trois pour chaque image dessinée. FSR n’en faisait qu’une.",
       "Radeon : avec le lancer de rayons, une forme encore en chargement pouvait arrêter une RX 6000, et les plantes projetées par une voiture pouvaient bloquer une RX 7900 XT.",
-      "Frame Warp (expérimental, désactivé par défaut) est proposé sur toutes les cartes. Le moteur tourne l’image lui-même et n’a besoin de rien de NVIDIA pour cela.",
-      "La génération d’images se met en pause dans les menus du jeu sur toutes les cartes. Seules les RTX 20 et 30 le faisaient, alors que l’option était montrée à toutes."
+      "Frame Warp (expérimental, désactivé par défaut) est proposé sur toutes les cartes. Le moteur tourne l’image lui-même et n’a besoin de rien de NVIDIA pour cela."
      ]
     },
     "es": {
-     "title": "DLSS 5 en RTX 40 y correcciones para todas las tarjetas",
+     "title": "Más fluido en la ciudad y a gran velocidad, y DLSS 5 en RTX 40",
      "items": [
+      "El juego va más fluido, sobre todo en la ciudad y a gran velocidad: preparar cada imagen exige menos tiempo al procesador. Sin escalado en una GeForce RTX 5080, la ciudad pasó de 54 a 59 FPS, y la vía rápida de 48 a 55.",
       "DLSS 5 puede funcionar en tarjetas RTX 40, como prueba. Está desactivado de forma predeterminada, y NVIDIA solo lo ofrece en RTX 50. El archivo de NVIDIA no se modifica: los programas del modelo se preparan para tu tarjeta durante la carga. Cuando no puede funcionar, F10 dice por qué.",
       "La primera vez que DLSS funciona en una RTX 50, el juego ya no se queda parado entre 9 y 14 segundos al entrar en el mundo. El trabajo del controlador se hace durante la carga.",
       "El brillo y los controles HDR del menú del propio juego y los de F10 son ahora los mismos ajustes: vale la última elección, y se conserva.",
@@ -48,13 +49,13 @@
       "Series S: sin escalado, los bordes salían dentados. Vuelven a ser suaves, como en la consola.",
       "En una Intel Arc, Auto genera fotogramas con XeSS si la generación de fotogramas está activada al iniciar el juego: hasta tres por cada fotograma dibujado. FSR solo hacía uno.",
       "Radeon: con el trazado de rayos, una forma aún en carga podía detener una RX 6000, y las plantas que levanta un coche podían bloquear una RX 7900 XT.",
-      "Frame Warp (experimental, desactivado de forma predeterminada) se ofrece en todas las tarjetas. El motor gira la imagen por sí mismo y no necesita nada de NVIDIA.",
-      "La generación de fotogramas se pausa en los menús del juego en todas las tarjetas. Antes solo lo hacían las RTX 20 y 30, aunque la opción aparecía en todas."
+      "Frame Warp (experimental, desactivado de forma predeterminada) se ofrece en todas las tarjetas. El motor gira la imagen por sí mismo y no necesita nada de NVIDIA."
      ]
     },
     "de": {
-     "title": "DLSS 5 auf RTX 40 und Korrekturen für jede Karte",
+     "title": "Flüssiger in der Stadt und bei hohem Tempo, und DLSS 5 auf RTX 40",
      "items": [
+      "Das Spiel läuft flüssiger, vor allem in der Stadt und bei hohem Tempo: Jedes Bild vorzubereiten kostet den Prozessor weniger Zeit. Ohne Hochskalierung auf einer GeForce RTX 5080 stieg die Bildrate in der Stadt von 54 auf 59 FPS und auf der Schnellstraße von 48 auf 55.",
       "DLSS 5 kann versuchsweise auf RTX-40-Karten laufen. Es ist standardmäßig aus, und NVIDIA bietet es nur für RTX 50 an. Die Datei von NVIDIA bleibt unverändert: Die Programme des Modells werden beim Laden für Ihre Karte vorbereitet. Wenn es nicht laufen kann, sagt F10, warum.",
       "Wenn DLSS zum ersten Mal auf einer RTX 50 läuft, steht das Spiel beim Betreten der Welt nicht mehr 9 bis 14 Sekunden still. Die Arbeit des Treibers geschieht beim Laden.",
       "Helligkeit und HDR-Regler im Menü des Spiels und in F10 sind jetzt dieselben Einstellungen: Die letzte Wahl gilt und bleibt erhalten.",
@@ -62,13 +63,13 @@
       "Series S: Ohne Hochskalierung waren die Kanten stufig. Sie sind wieder glatt, wie auf der Konsole.",
       "Auf einer Intel Arc erzeugt Auto die Bilder mit XeSS, wenn die Bildgenerierung beim Start des Spiels an ist: bis zu drei je gezeichnetem Bild. FSR erzeugte nur eines.",
       "Radeon: Mit Raytracing konnte eine noch ladende Form eine RX 6000 anhalten, und von einem Auto aufgewirbelte Pflanzen konnten eine RX 7900 XT zum Hängen bringen.",
-      "Frame Warp (experimentell, standardmäßig aus) gibt es jetzt auf jeder Karte. Die Engine dreht das Bild selbst und braucht dafür nichts von NVIDIA.",
-      "Die Bildgenerierung pausiert in den Menüs des Spiels auf jeder Karte. Bisher taten das nur RTX 20 und 30, obwohl die Option überall angezeigt wurde."
+      "Frame Warp (experimentell, standardmäßig aus) gibt es jetzt auf jeder Karte. Die Engine dreht das Bild selbst und braucht dafür nichts von NVIDIA."
      ]
     },
     "it": {
-     "title": "DLSS 5 su RTX 40 e correzioni per ogni scheda",
+     "title": "Più fluido in città e ad alta velocità, e DLSS 5 su RTX 40",
      "items": [
+      "Il gioco è più fluido, soprattutto in città e ad alta velocità: preparare ogni immagine richiede meno tempo al processore. Senza upscaling su una GeForce RTX 5080, la città è passata da 54 a 59 FPS, e la superstrada da 48 a 55.",
       "DLSS 5 può funzionare sulle schede RTX 40, in via sperimentale. È disattivato per impostazione predefinita, e NVIDIA lo offre solo su RTX 50. Il file di NVIDIA non viene modificato: i programmi del modello vengono preparati per la tua scheda durante il caricamento. Se non può funzionare, F10 dice perché.",
       "La prima volta che DLSS gira su una RTX 50, il gioco non resta più fermo da 9 a 14 secondi all’ingresso nel mondo. Il lavoro del driver si fa durante il caricamento.",
       "La luminosità e i cursori HDR del menu del gioco e quelli di F10 sono ora le stesse impostazioni: vale l’ultima scelta, e viene conservata.",
@@ -76,13 +77,13 @@
       "Series S: senza upscaling, i bordi erano scalettati. Ora sono di nuovo lisci, come sulla console.",
       "Su una Intel Arc, Auto genera i fotogrammi con XeSS quando la generazione di fotogrammi è attiva all’avvio del gioco: fino a tre per ogni fotogramma disegnato. FSR ne faceva solo uno.",
       "Radeon: con il ray tracing, una forma ancora in caricamento poteva fermare una RX 6000, e le piante sollevate da un’auto potevano bloccare una RX 7900 XT.",
-      "Frame Warp (sperimentale, disattivato per impostazione predefinita) è disponibile su ogni scheda. Il motore ruota l’immagine da solo e non ha bisogno di nulla da NVIDIA.",
-      "La generazione di fotogrammi va in pausa nei menu del gioco su ogni scheda. Prima lo facevano solo le RTX 20 e 30, anche se l’opzione era mostrata a tutte."
+      "Frame Warp (sperimentale, disattivato per impostazione predefinita) è disponibile su ogni scheda. Il motore ruota l’immagine da solo e non ha bisogno di nulla da NVIDIA."
      ]
     },
     "pt-BR": {
-     "title": "DLSS 5 em RTX 40 e correções para todas as placas",
+     "title": "Mais fluido na cidade e em alta velocidade, e DLSS 5 em RTX 40",
      "items": [
+      "O jogo está mais fluido, principalmente na cidade e em alta velocidade: preparar cada imagem exige menos tempo do processador. Sem upscaling em uma GeForce RTX 5080, a cidade passou de 54 para 59 FPS, e a via expressa de 48 para 55.",
       "O DLSS 5 pode rodar em placas RTX 40, como experiência. Ele vem desativado, e a NVIDIA só o oferece nas RTX 50. O arquivo da NVIDIA não é alterado: os programas do modelo são preparados para a sua placa durante o carregamento. Quando ele não pode rodar, o F10 diz por quê.",
       "Na primeira vez que o DLSS roda em uma RTX 50, o jogo não fica mais parado de 9 a 14 segundos ao entrar no mundo. O trabalho do driver é feito durante o carregamento.",
       "O brilho e os controles de HDR do menu do próprio jogo e os do F10 agora são as mesmas configurações: vale a última escolha, e ela é mantida.",
@@ -90,13 +91,13 @@
       "Series S: sem upscaling, as bordas ficavam serrilhadas. Agora estão lisas de novo, como no console.",
       "Em uma Intel Arc, o Auto gera quadros com o XeSS quando a geração de quadros está ativada ao abrir o jogo: até três para cada quadro desenhado. O FSR fazia só um.",
       "Radeon: com o ray tracing, uma forma ainda em carregamento podia parar uma RX 6000, e as plantas levantadas por um carro podiam travar uma RX 7900 XT.",
-      "O Frame Warp (experimental, desativado por padrão) está disponível em todas as placas. O motor gira a imagem por conta própria e não precisa de nada da NVIDIA para isso.",
-      "A geração de quadros pausa nos menus do jogo em todas as placas. Antes, só as RTX 20 e 30 faziam isso, embora a opção aparecesse para todas."
+      "O Frame Warp (experimental, desativado por padrão) está disponível em todas as placas. O motor gira a imagem por conta própria e não precisa de nada da NVIDIA para isso."
      ]
     },
     "ru": {
-     "title": "DLSS 5 на RTX 40 и исправления для всех карт",
+     "title": "Плавнее в городе и на скорости, и DLSS 5 на RTX 40",
      "items": [
+      "Игра идёт плавнее, особенно в городе и на большой скорости: подготовка каждого кадра занимает меньше времени процессора. Без масштабирования на GeForce RTX 5080 в городе стало 59 FPS вместо 54, а на скоростной дороге 55 вместо 48.",
       "DLSS 5 может работать на картах RTX 40 — в виде эксперимента. По умолчанию он выключен, а сама NVIDIA предлагает его только на RTX 50. Файл NVIDIA не изменяется: программы модели готовятся под вашу карту во время загрузки. Если он не может работать, F10 сообщает почему.",
       "При первом запуске DLSS на RTX 50 игра больше не замирает на 9–14 секунд при входе в мир. Драйвер делает свою работу во время загрузки.",
       "Яркость и ползунки HDR в меню самой игры и в F10 теперь одни и те же настройки: действует последний выбор, и он сохраняется.",
@@ -104,13 +105,13 @@
       "Series S: с выключенным масштабированием края были «лесенкой». Теперь они снова гладкие, как на консоли.",
       "На Intel Arc режим «Авто» генерирует кадры через XeSS, если генерация кадров включена при запуске игры: до трёх на каждый отрисованный кадр. FSR создавал только один.",
       "Radeon: при трассировке лучей ещё не загруженная фигура могла остановить RX 6000, а растения, вылетающие из-под машины, — подвесить RX 7900 XT.",
-      "Frame Warp (экспериментальный, по умолчанию выключен) доступен на любой карте. Движок поворачивает изображение сам, и от NVIDIA для этого ничего не нужно.",
-      "Генерация кадров приостанавливается в меню игры на любой карте. Раньше это делали только RTX 20 и 30, хотя параметр показывался всем."
+      "Frame Warp (экспериментальный, по умолчанию выключен) доступен на любой карте. Движок поворачивает изображение сам, и от NVIDIA для этого ничего не нужно."
      ]
     },
     "pl": {
-     "title": "DLSS 5 na RTX 40 i poprawki dla każdej karty",
+     "title": "Płynniej w mieście i przy dużej prędkości, a DLSS 5 na RTX 40",
      "items": [
+      "Gra działa płynniej, zwłaszcza w mieście i przy dużej prędkości: przygotowanie każdej klatki zajmuje mniej czasu procesora. Bez skalowania na karcie GeForce RTX 5080 w mieście jest 59 FPS zamiast 54, a na drodze szybkiego ruchu 55 zamiast 48.",
       "DLSS 5 może działać na kartach RTX 40, na próbę. Domyślnie jest wyłączone, a NVIDIA oferuje je tylko na RTX 50. Plik NVIDII pozostaje bez zmian: programy modelu są przygotowywane dla twojej karty podczas wczytywania. Gdy nie może działać, F10 mówi dlaczego.",
       "Gdy DLSS działa po raz pierwszy na RTX 50, gra nie zatrzymuje się już na 9–14 sekund przy wejściu do świata. Praca sterownika odbywa się podczas wczytywania.",
       "Jasność i suwaki HDR w menu samej gry i w F10 to teraz te same ustawienia: liczy się ostatni wybór i jest zapamiętywany.",
@@ -118,13 +119,13 @@
       "Series S: bez skalowania krawędzie były schodkowe. Znów są gładkie, jak na konsoli.",
       "Na karcie Intel Arc tryb Auto generuje klatki przez XeSS, jeśli generowanie klatek jest włączone przy starcie gry: do trzech na każdą narysowaną klatkę. FSR tworzył tylko jedną.",
       "Radeon: przy śledzeniu promieni kształt będący jeszcze w trakcie wczytywania mógł zatrzymać RX 6000, a rośliny wyrzucane przez samochód mogły zawiesić RX 7900 XT.",
-      "Frame Warp (eksperymentalne, domyślnie wyłączone) jest dostępne na każdej karcie. Silnik sam obraca obraz i nie potrzebuje do tego niczego od NVIDII.",
-      "Generowanie klatek wstrzymuje się w menu gry na każdej karcie. Wcześniej robiły to tylko RTX 20 i 30, choć opcja była widoczna na wszystkich."
+      "Frame Warp (eksperymentalne, domyślnie wyłączone) jest dostępne na każdej karcie. Silnik sam obraca obraz i nie potrzebuje do tego niczego od NVIDII."
      ]
     },
     "zh-CN": {
-     "title": "RTX 40 可用 DLSS 5，并为所有显卡带来修复",
+     "title": "城市中与高速行驶时更流畅，RTX 40 可用 DLSS 5",
      "items": [
+      "游戏运行更流畅，在城市中和高速行驶时最明显：准备每一帧所需的处理器时间减少了。在 GeForce RTX 5080 上关闭超分辨率时，城市从 54 FPS 提高到 59 FPS，快速路从 48 FPS 提高到 55 FPS。",
       "DLSS 5 现在可以在 RTX 40 显卡上试验性运行。它默认关闭，NVIDIA 官方仅在 RTX 50 上提供。NVIDIA 的文件保持原样：模型的程序会在加载期间为你的显卡准备好。无法运行时，F10 会说明原因。",
       "DLSS 首次在 RTX 50 上运行时，进入游戏世界不再停顿 9 至 14 秒。驱动程序的工作会在加载期间完成。",
       "游戏自带菜单和 F10 中的亮度与 HDR 滑块现在是同一组设置：以最后一次选择为准，并会保留。",
@@ -132,8 +133,7 @@
       "Series S：关闭超分辨率时，边缘会出现锯齿。现在已恢复平滑，与主机一致。",
       "在 Intel Arc 上，如果启动游戏时已开启帧生成，“自动”会使用 XeSS 生成帧：每渲染一帧最多生成三帧。FSR 只能生成一帧。",
       "Radeon：开启光线追踪时，尚未加载完的模型可能使 RX 6000 停止工作，汽车卷起的植物可能使 RX 7900 XT 卡死。",
-      "Frame Warp（实验性，默认关闭）现在在所有显卡上都可选用。画面由引擎自行转动，不需要 NVIDIA 的任何组件。",
-      "现在所有显卡在游戏菜单中都会暂停帧生成。以前只有 RTX 20 和 30 会暂停，尽管所有显卡都显示了这一选项。"
+      "Frame Warp（实验性，默认关闭）现在在所有显卡上都可选用。画面由引擎自行转动，不需要 NVIDIA 的任何组件。"
      ]
     }
    },
@@ -152,6 +152,7 @@
       "On the command line, coroq-cli settings shows and changes every setting of the game pages."
      ],
      "improved": [
+      "The game runs faster, most of all in town and at speed: preparing each picture takes less of the processor's time. Without upscaling on a GeForce RTX 5080, the city went from 54 to 59 FPS, and the fast road from 48 to 55.",
       "The first time DLSS runs on an RTX 50, the game no longer stands still for 9 to 14 seconds at the entry into the world. The driver's work is done during the loading.",
       "The launcher no longer takes 2 to 3% of the graphics card while you play: its animations stand still behind the game.",
       "The brightness and the HDR sliders of the game's own menu and those of F10 are now the same settings: the last choice wins, and it is kept.",
@@ -160,7 +161,6 @@
       "Intel Arc: the characters are posed side by side on the card, no longer one after the other.",
       "An upscaling mode left alone is the one advised for your graphics card, in the launcher, in F10 and in the picture. It was Quality on every card.",
       "F10 and the launcher name, order and explain the choices of a setting in the same way, and a preset counts the same changes in both.",
-      "Preparing each picture takes less of the processor's time, most of all in town and at speed.",
       "On a PC with 24 GB of memory or less, the Maximum shader preparation, and the one you wait for before playing, now use the whole processor.",
       "When Windows manages the page file, Coroq asks for more room in it before memory runs out."
      ],
@@ -202,6 +202,7 @@
       "En ligne de commande, coroq-cli settings montre et change tous les paramètres des pages du jeu."
      ],
      "improved": [
+      "Le jeu est plus fluide, surtout en ville et à grande vitesse : préparer chaque image demande moins de temps au processeur. Sans mise à l’échelle sur une GeForce RTX 5080, la ville est passée de 54 à 59 FPS, et la route rapide de 48 à 55.",
       "La première fois que DLSS tourne sur une RTX 50, le jeu ne se fige plus pendant 9 à 14 secondes à l’entrée dans le monde. Le travail du pilote se fait pendant le chargement.",
       "Le lanceur ne prend plus 2 à 3 % de la carte graphique pendant que vous jouez : ses animations s’arrêtent derrière le jeu.",
       "La luminosité et les curseurs HDR du menu du jeu et ceux de F10 sont maintenant les mêmes paramètres : le dernier choix l’emporte, et il est gardé.",
@@ -210,7 +211,6 @@
       "Intel Arc : les personnages sont animés côte à côte sur la carte, et non plus l’un après l’autre.",
       "Un mode de mise à l’échelle laissé tel quel est celui conseillé pour votre carte graphique, dans le lanceur, dans F10 et à l’image. C’était Qualité sur toutes les cartes.",
       "F10 et le lanceur nomment, rangent et expliquent les choix d’un paramètre de la même façon, et un préréglage compte les mêmes changements dans les deux.",
-      "La préparation de chaque image demande moins de temps au processeur, surtout en ville et à grande vitesse.",
       "Sur un PC de 24 Go de mémoire ou moins, la préparation Maximale des shaders, et celle qu’on attend avant de jouer, utilisent maintenant tout le processeur.",
       "Quand Windows gère le fichier d’échange, Coroq lui demande de l’agrandir avant que la mémoire manque."
      ],
@@ -221,7 +221,7 @@
       "Intel Arc : trop de shaders étaient compilés en même temps, ce qui pouvait bloquer une Arc B580 sur un PC de 16 Go de mémoire.",
       "Intel Arc B580 et 140V : en ville, le jeu n’attend plus la carte au milieu de chaque image.",
       "FSR pouvait dessiner une image abîmée après un changement de taille.",
-      "Sur un PC à court de mémoire, les tatouages, les insignes et d’autres marques des personnages pouvaient manquer, ou la peau rester noire.",
+      "Sur un PC à court de mémoire, les tatouages, les écussons et d’autres marques des personnages pouvaient manquer, ou la peau rester noire.",
       "Sans lancer de rayons, la lumière mesurée à l’intérieur était presque nulle, et l’écran du téléphone trop sombre.",
       "Des bâtiments lointains pouvaient clignoter dans les reflets avec Series S, ou avec la qualité basse du lancer de rayons.",
       "La puce graphique d’un processeur ne recevait que 64 à 210 Mo pour ses textures. La mémoire qu’elle partage avec le PC compte maintenant.",
@@ -252,6 +252,7 @@
       "En la línea de comandos, coroq-cli settings muestra y cambia todos los ajustes de las páginas del juego."
      ],
      "improved": [
+      "El juego va más fluido, sobre todo en la ciudad y a gran velocidad: preparar cada imagen exige menos tiempo al procesador. Sin escalado en una GeForce RTX 5080, la ciudad pasó de 54 a 59 FPS, y la vía rápida de 48 a 55.",
       "La primera vez que DLSS funciona en una RTX 50, el juego ya no se queda parado entre 9 y 14 segundos al entrar en el mundo. El trabajo del controlador se hace durante la carga.",
       "El lanzador ya no usa entre un 2 y un 3 % de la tarjeta gráfica mientras juegas: sus animaciones se detienen detrás del juego.",
       "El brillo y los controles HDR del menú del propio juego y los de F10 son ahora los mismos ajustes: vale la última elección, y se conserva.",
@@ -260,7 +261,6 @@
       "Intel Arc: los personajes se animan a la vez en la tarjeta, y ya no uno tras otro.",
       "Un modo de escalado que no has tocado es el recomendado para tu tarjeta gráfica, en el lanzador, en F10 y en la imagen. Antes era Calidad en todas.",
       "F10 y el lanzador nombran, ordenan y explican las opciones de un ajuste de la misma manera, y un preajuste cuenta los mismos cambios en ambos.",
-      "Preparar cada imagen exige menos tiempo al procesador, sobre todo en la ciudad y a gran velocidad.",
       "En un PC con 24 GB de memoria o menos, la preparación Máxima de los shaders, y la que se espera antes de jugar, usan ahora todo el procesador.",
       "Cuando Windows gestiona el archivo de paginación, Coroq le pide ampliarlo antes de que falte memoria."
      ],
@@ -302,6 +302,7 @@
       "Auf der Befehlszeile zeigt und ändert coroq-cli settings jede Einstellung der Spielseiten."
      ],
      "improved": [
+      "Das Spiel läuft flüssiger, vor allem in der Stadt und bei hohem Tempo: Jedes Bild vorzubereiten kostet den Prozessor weniger Zeit. Ohne Hochskalierung auf einer GeForce RTX 5080 stieg die Bildrate in der Stadt von 54 auf 59 FPS und auf der Schnellstraße von 48 auf 55.",
       "Wenn DLSS zum ersten Mal auf einer RTX 50 läuft, steht das Spiel beim Betreten der Welt nicht mehr 9 bis 14 Sekunden still. Die Arbeit des Treibers geschieht beim Laden.",
       "Der Launcher belegt beim Spielen nicht mehr 2 bis 3 % der Grafikkarte: Seine Animationen stehen hinter dem Spiel still.",
       "Helligkeit und HDR-Regler im Menü des Spiels und in F10 sind jetzt dieselben Einstellungen: Die letzte Wahl gilt und bleibt erhalten.",
@@ -310,7 +311,6 @@
       "Intel Arc: Die Figuren werden auf der Karte nebeneinander bewegt, nicht mehr eine nach der anderen.",
       "Ein unberührter Hochskalierungsmodus ist der für Ihre Grafikkarte empfohlene, im Launcher, in F10 und im Bild. Bisher war es auf jeder Karte Qualität.",
       "F10 und der Launcher benennen, ordnen und erklären die Optionen einer Einstellung gleich, und eine Voreinstellung zählt in beiden dieselben Änderungen.",
-      "Die Vorbereitung jedes Bildes kostet den Prozessor weniger Zeit, vor allem in der Stadt und bei hohem Tempo.",
       "Auf einem PC mit 24 GB Arbeitsspeicher oder weniger nutzen die maximale Vorbereitung der Shader und die, auf die Sie vor dem Spielen warten, jetzt den ganzen Prozessor.",
       "Wenn Windows die Auslagerungsdatei verwaltet, lässt Coroq sie vergrößern, bevor der Speicher knapp wird."
      ],
@@ -352,6 +352,7 @@
       "Dalla riga di comando, coroq-cli settings mostra e modifica ogni impostazione delle pagine del gioco."
      ],
      "improved": [
+      "Il gioco è più fluido, soprattutto in città e ad alta velocità: preparare ogni immagine richiede meno tempo al processore. Senza upscaling su una GeForce RTX 5080, la città è passata da 54 a 59 FPS, e la superstrada da 48 a 55.",
       "La prima volta che DLSS gira su una RTX 50, il gioco non resta più fermo da 9 a 14 secondi all’ingresso nel mondo. Il lavoro del driver si fa durante il caricamento.",
       "Il launcher non usa più il 2-3% della scheda grafica mentre giochi: le sue animazioni si fermano dietro al gioco.",
       "La luminosità e i cursori HDR del menu del gioco e quelli di F10 sono ora le stesse impostazioni: vale l’ultima scelta, e viene conservata.",
@@ -360,7 +361,6 @@
       "Intel Arc: i personaggi vengono animati in parallelo sulla scheda, non più uno dopo l’altro.",
       "Una modalità di upscaling non modificata è quella consigliata per la tua scheda grafica, nel launcher, in F10 e nell’immagine. Prima era Qualità su ogni scheda.",
       "F10 e il launcher nominano, ordinano e spiegano le scelte di un’impostazione allo stesso modo, e un preset conta le stesse modifiche in entrambi.",
-      "Preparare ogni immagine richiede meno tempo al processore, soprattutto in città e ad alta velocità.",
       "Su un PC con 24 GB di memoria o meno, la preparazione Massima degli shader, e quella che si attende prima di giocare, usano ora tutto il processore.",
       "Quando Windows gestisce il file di paging, Coroq gli chiede di ampliarlo prima che la memoria finisca."
      ],
@@ -402,6 +402,7 @@
       "Na linha de comando, coroq-cli settings mostra e altera todas as configurações das páginas do jogo."
      ],
      "improved": [
+      "O jogo está mais fluido, principalmente na cidade e em alta velocidade: preparar cada imagem exige menos tempo do processador. Sem upscaling em uma GeForce RTX 5080, a cidade passou de 54 para 59 FPS, e a via expressa de 48 para 55.",
       "Na primeira vez que o DLSS roda em uma RTX 50, o jogo não fica mais parado de 9 a 14 segundos ao entrar no mundo. O trabalho do driver é feito durante o carregamento.",
       "O inicializador não usa mais de 2 a 3% da placa de vídeo enquanto você joga: as animações dele param atrás do jogo.",
       "O brilho e os controles de HDR do menu do próprio jogo e os do F10 agora são as mesmas configurações: vale a última escolha, e ela é mantida.",
@@ -410,7 +411,6 @@
       "Intel Arc: os personagens são animados lado a lado na placa, e não mais um depois do outro.",
       "Um modo de upscaling que você não mudou é o recomendado para a sua placa de vídeo, no inicializador, no F10 e na imagem. Antes era Qualidade em todas.",
       "O F10 e o inicializador nomeiam, ordenam e explicam as opções de uma configuração do mesmo jeito, e uma predefinição conta as mesmas mudanças nos dois.",
-      "Preparar cada imagem exige menos tempo do processador, principalmente na cidade e em alta velocidade.",
       "Em um PC com 24 GB de memória ou menos, a preparação Máxima dos shaders, e aquela que se espera antes de jogar, agora usam o processador inteiro.",
       "Quando o Windows gerencia o arquivo de paginação, o Coroq pede que ele seja aumentado antes que a memória acabe."
      ],
@@ -452,6 +452,7 @@
       "В командной строке coroq-cli settings показывает и меняет любую настройку со страниц игры."
      ],
      "improved": [
+      "Игра идёт плавнее, особенно в городе и на большой скорости: подготовка каждого кадра занимает меньше времени процессора. Без масштабирования на GeForce RTX 5080 в городе стало 59 FPS вместо 54, а на скоростной дороге 55 вместо 48.",
       "При первом запуске DLSS на RTX 50 игра больше не замирает на 9–14 секунд при входе в мир. Драйвер делает свою работу во время загрузки.",
       "Лаунчер больше не занимает 2–3 % видеокарты во время игры: за окном игры его анимации останавливаются.",
       "Яркость и ползунки HDR в меню самой игры и в F10 теперь одни и те же настройки: действует последний выбор, и он сохраняется.",
@@ -460,7 +461,6 @@
       "Intel Arc: персонажи анимируются на карте параллельно, а не один за другим.",
       "Если режим масштабирования не выбран, берётся рекомендуемый для вашей видеокарты — в лаунчере, в F10 и в самой картинке. Раньше на всех картах было «Качество».",
       "F10 и лаунчер одинаково называют, упорядочивают и поясняют варианты настроек, а пресет считает одни и те же изменения в обоих.",
-      "Подготовка каждого кадра занимает меньше времени процессора, особенно в городе и на большой скорости.",
       "На ПК с 24 ГБ памяти или меньше максимальная подготовка шейдеров и та, которую ждут перед игрой, теперь используют весь процессор.",
       "Если файлом подкачки управляет Windows, Coroq просит увеличить его до того, как закончится память."
      ],
@@ -502,6 +502,7 @@
       "W wierszu poleceń coroq-cli settings pokazuje i zmienia każde ustawienie ze stron gry."
      ],
      "improved": [
+      "Gra działa płynniej, zwłaszcza w mieście i przy dużej prędkości: przygotowanie każdej klatki zajmuje mniej czasu procesora. Bez skalowania na karcie GeForce RTX 5080 w mieście jest 59 FPS zamiast 54, a na drodze szybkiego ruchu 55 zamiast 48.",
       "Gdy DLSS działa po raz pierwszy na RTX 50, gra nie zatrzymuje się już na 9–14 sekund przy wejściu do świata. Praca sterownika odbywa się podczas wczytywania.",
       "Program uruchamiający nie zajmuje już 2–3% karty graficznej podczas gry: jego animacje zatrzymują się za oknem gry.",
       "Jasność i suwaki HDR w menu samej gry i w F10 to teraz te same ustawienia: liczy się ostatni wybór i jest zapamiętywany.",
@@ -510,7 +511,6 @@
       "Intel Arc: postacie są animowane na karcie równolegle, a nie jedna po drugiej.",
       "Niezmieniony tryb skalowania to tryb zalecany dla twojej karty graficznej: w programie uruchamiającym, w F10 i w obrazie. Wcześniej na każdej karcie była to Jakość.",
       "F10 i program uruchamiający tak samo nazywają, porządkują i objaśniają opcje ustawień, a profil liczy w obu te same zmiany.",
-      "Przygotowanie każdej klatki zajmuje mniej czasu procesora, zwłaszcza w mieście i przy dużej prędkości.",
       "Na PC z 24 GB pamięci lub mniejszą maksymalne przygotowanie shaderów oraz to, na które czeka się przed grą, używają teraz całego procesora.",
       "Gdy plikiem stronicowania zarządza Windows, Coroq prosi o jego powiększenie, zanim zabraknie pamięci."
      ],
@@ -552,6 +552,7 @@
       "在命令行中，coroq-cli settings 可以查看和更改游戏页面中的所有设置。"
      ],
      "improved": [
+      "游戏运行更流畅，在城市中和高速行驶时最明显：准备每一帧所需的处理器时间减少了。在 GeForce RTX 5080 上关闭超分辨率时，城市从 54 FPS 提高到 59 FPS，快速路从 48 FPS 提高到 55 FPS。",
       "DLSS 首次在 RTX 50 上运行时，进入游戏世界不再停顿 9 至 14 秒。驱动程序的工作会在加载期间完成。",
       "游戏时启动器不再占用 2% 到 3% 的显卡：它在游戏后面时，动画会停止。",
       "游戏自带菜单和 F10 中的亮度与 HDR 滑块现在是同一组设置：以最后一次选择为准，并会保留。",
@@ -560,7 +561,6 @@
       "Intel Arc：角色的姿态现在由显卡并行计算，而不再逐个处理。",
       "未改动的超分辨率模式现在采用为你的显卡推荐的模式，启动器、F10 和实际画面一致。以前所有显卡都是“质量”。",
       "F10 和启动器现在以相同的名称、顺序和说明显示设置选项，预设在两者中统计的更改也一致。",
-      "准备每一帧所需的处理器时间减少，在城市中和高速行驶时最明显。",
       "在内存不超过 24 GB 的电脑上，“最大”着色器准备以及开始游戏前需要等待的准备，现在会使用整个处理器。",
       "当分页文件由 Windows 管理时，Coroq 会在内存用尽之前请求扩大它。"
      ],

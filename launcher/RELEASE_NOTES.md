@@ -17,6 +17,7 @@ Stable channel · 23 December 2026
 
 ## Changed
 
+- The game runs faster, most of all in town and at speed: preparing each picture takes less of the processor's time. Without upscaling on a GeForce RTX 5080, the city went from 54 to 59 FPS, and the fast road from 48 to 55.
 - The first time DLSS runs on an RTX 50, the game no longer stands still for 9 to 14 seconds at the entry into the world. The driver's work is done during the loading.
 - The launcher no longer takes 2 to 3% of the graphics card while you play: its animations stand still behind the game.
 - The brightness and the HDR sliders of the game's own menu and those of F10 are now the same settings: the last choice wins, and it is kept.
@@ -25,7 +26,6 @@ Stable channel · 23 December 2026
 - Intel Arc: the characters are posed side by side on the card, no longer one after the other.
 - An upscaling mode left alone is the one advised for your graphics card, in the launcher, in F10 and in the picture. It was Quality on every card.
 - F10 and the launcher name, order and explain the choices of a setting in the same way, and a preset counts the same changes in both.
-- Preparing each picture takes less of the processor's time, most of all in town and at speed.
 - On a PC with 24 GB of memory or less, the Maximum shader preparation, and the one you wait for before playing, now use the whole processor.
 - When Windows manages the page file, Coroq asks for more room in it before memory runs out.
 
