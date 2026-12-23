@@ -9,6 +9,7 @@ use coroq_shader::emit::emulated::{Form, with_forms};
 use coroq_shader::emit::mesh_fold::probe::{self, IN_VAIN, PACE_HEAD, Pace, RECORD_SLOT, Recorded, Source, Way, ZERO_BYTES};
 use coroq_shader::emit::mesh_fold::{active, take_said, without};
 use coroq_shader::emit::validator::{self, Validator};
+use coroq_shader::emit::{Vendor, set_host_vendor};
 use windows::Win32::Foundation::{E_INVALIDARG, HANDLE, RECT};
 use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_12_0;
 use windows::Win32::Graphics::Direct3D12::*;
@@ -29,6 +30,7 @@ const UNWRITTEN: u32 = 0xcdcd_cdcd;
 const FOLDER: &str = "COROQ_MESH_PROGRAMS";
 const ALONE: &str = "COROQ_MESH_PROGRAM";
 const DRED: &str = "COROQ_D3D12_DRED";
+const MAKE: &str = "COROQ_TEST_CARD";
 const PACED: u32 = 16_384;
 const ROUNDS: usize = 15;
 const WARM: Duration = Duration::from_secs(3);
@@ -47,6 +49,7 @@ struct Card {
     zeros: ID3D12Resource,
     pixel: Vec<u8>,
     lanes: u32,
+    make: Vendor,
     validator: RefCell<Option<Validator>>,
 }
 
@@ -115,6 +118,10 @@ fn keep_a_trail() -> Result<()> {
     Ok(())
 }
 
+fn make_asked_for() -> Vendor {
+    std::env::var(MAKE).map_or(Vendor::Nvidia, |make| Vendor::parse(&make).expect(MAKE))
+}
+
 fn whole_picture() -> D3D12_VIEWPORT {
     D3D12_VIEWPORT { Width: SIDE as f32, Height: SIDE as f32, MaxDepth: 1.0, ..Default::default() }
 }
@@ -153,6 +160,7 @@ impl Card {
                 zeros,
                 pixel: probe::pixel(),
                 lanes: waves.WaveLaneCountMin,
+                make: if warp { make_asked_for() } else { Vendor::from_pci(adapter.GetDesc1()?.VendorId) },
                 validator: RefCell::new(validator),
             })
         }
@@ -336,6 +344,7 @@ impl Card {
         same(a, b).map_err(|e| format!("in the interpreter, {e}"))?;
         let draw = |form: &Recorded, which: &str| {
             eprintln!("{} {which}", clock());
+            eprintln!("form {which}: {}", containers::short_hash(blake3::hash(&form.dxil)));
             let lost = |e| format!("{which}, not drawn: {e}{}", self.trail().unwrap_or_default());
             self.draw(&form.dxil, words).map_err(lost)
         };
@@ -387,6 +396,7 @@ impl Card {
     }
 
     fn programs_of_this_machine(&self) -> Tally {
+        set_host_vendor(self.make);
         let programs: Vec<_> = programs_of_this_machine().collect();
         self.all_alike(programs.iter().map(|(name, program)| (name.clone(), Source::Container(program))))
     }
@@ -756,8 +766,9 @@ fn folded_programs_draw_the_same_on_warp() {
 #[ignore = "reads the programs of the folder COROQ_MESH_PROGRAMS"]
 fn the_programs_of_this_machine_draw_the_same_on_warp() {
     let _alone = crate::host::software_device_alone();
-    let tally = Card::new(true).expect("WARP").programs_of_this_machine();
-    println!("{tally:?}");
+    let card = Card::new(true).expect("WARP");
+    let tally = card.programs_of_this_machine();
+    println!("waves of {}, as for {:?}: {tally:?}", card.lanes, card.make);
     assert!(4 * tally.dull <= tally.drawn, "{tally:?}");
 }
 
@@ -766,7 +777,7 @@ fn the_programs_of_this_machine_draw_the_same_on_warp() {
 fn the_programs_of_this_machine_draw_the_same_on_the_card() {
     let card = Card::new(false).expect("a card");
     let tally = card.programs_of_this_machine();
-    println!("waves of {}: {tally:?}", card.lanes);
+    println!("waves of {}, as for {:?}: {tally:?}", card.lanes, card.make);
     assert!(4 * tally.dull <= tally.drawn, "{tally:?}");
 }
 
@@ -774,7 +785,9 @@ fn the_programs_of_this_machine_draw_the_same_on_the_card() {
 #[ignore = "reads the programs of the folder COROQ_MESH_PROGRAMS, times the card of this machine"]
 fn the_pace_of_the_programs_of_this_machine_on_the_card() {
     let programs: Vec<_> = programs_of_this_machine().collect();
-    Card::new(false).expect("a card").pace(&programs).expect("the card");
+    let card = Card::new(false).expect("a card");
+    set_host_vendor(card.make);
+    card.pace(&programs).expect("the card");
 }
 
 #[test]
