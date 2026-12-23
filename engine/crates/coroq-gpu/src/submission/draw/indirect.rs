@@ -206,7 +206,7 @@ impl State {
         } else {
             None
         };
-        let watched = unwritten::doubted().then(|| {
+        let watched = (p.emulated.is_none() && unwritten::doubted()).then(|| {
             unwritten::bounded();
             let phase = crate::diag::card_time::guest_phase().unwrap_or("no phase");
             list.watched_place(&p.name, phase).unwrap_or(0)
@@ -297,7 +297,7 @@ impl State {
         };
         let drawn = match p.emulated.filter(|_| kind == MESH) {
             Some(corners) => {
-                let drawn = self.groups_drawn(list, corners, (kind, stride, max), (&bounded, at));
+                let drawn = self.groups_drawn(list, (&p.name, corners), (kind, stride, max), (&bounded, at));
                 if drawn.is_none() {
                     why("its records were not turned into draws");
                     return false;

@@ -7,6 +7,7 @@ use super::indirect::find_signature;
 use super::{State, fixed_states};
 use crate::host::HostList;
 use crate::submission::indirect::emulated::{DRAW, DRAW_STRIDE, draws_of};
+use crate::submission::indirect::unwritten;
 
 const TRIANGLES: i32 = 4;
 
@@ -31,12 +32,18 @@ impl State {
     pub(super) fn groups_drawn(
         &mut self,
         list: &HostList,
-        corners: u32,
+        (program, corners): (&str, u32),
         spec: (u32, u32, u32),
         records: (&ID3D12Resource, u64),
     ) -> Option<Drawn> {
         let signature = find_signature(DRAW, DRAW_STRIDE)?;
-        let (draws, at, computed) = draws_of(list, corners, spec, records)?;
+        let watched = if unwritten::doubted() {
+            unwritten::bounded();
+            list.watched_place(program, crate::diag::card_time::guest_phase().unwrap_or("no phase"))?
+        } else {
+            0
+        };
+        let (draws, at, computed) = draws_of(list, (corners, watched), spec, records)?;
         if computed {
             self.host_pipeline = 0;
             self.host_roots[1] = 0;

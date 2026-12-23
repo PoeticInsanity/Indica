@@ -14,7 +14,10 @@ use crate::submission::barriers::{Wait, stages, wait};
 pub(crate) const DRAW: u32 = 0;
 pub(crate) const DRAW_STRIDE: u32 = 16;
 pub(crate) const MOST_GROUPS: u32 = 65_535;
+#[cfg(test)]
+pub(crate) const MOST_IN_A_LIST: u32 = 1 << 20;
 pub(crate) const AT_ONCE: u32 = 256;
+pub(crate) const TRIED_AGAIN: u64 = 60;
 const REACH: u64 = 256 << 20;
 
 pub(crate) static TURNED: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
@@ -29,14 +32,24 @@ RWStructuredBuffer<uint> told : register(u1);
 void main(uint n : SV_DispatchThreadID) {
     if (n < asked[0]) {
         uint at = asked[2 * n + 1];
-        uint many = groups[at];
-        if (many > 65535) {
-            told[0] = many;
-            many = 0;
+        uint watched = asked[2 * n + 2] >> 16;
+        uint given = groups[at];
+        uint many = given > 65535 ? 0 : given;
+        if (watched != 0) {
+            uint before;
+            InterlockedAdd(told[3], many, before);
+            if (before + many > 1048576) {
+                many = 0;
+            }
+            if (given != 0 && many == 0) {
+                InterlockedAdd(told[watched], 1);
+            }
+        } else if (many != given) {
+            told[0] = given;
         } else if (many != 0 && (groups[at + 1] == 0 || groups[at + 2] == 0)) {
             told[1] = many;
         }
-        draws[4 * n] = asked[2 * n + 2];
+        draws[4 * n] = asked[2 * n + 2] & 0xffff;
         draws[4 * n + 1] = many;
         draws[4 * n + 2] = 0;
         draws[4 * n + 3] = 0;
@@ -44,25 +57,50 @@ void main(uint n : SV_DispatchThreadID) {
 }
 "#;
 
+fn source() -> &'static str {
+    #[cfg(test)]
+    if tests::REFUSED.load(Relaxed) {
+        return "";
+    }
+    HLSL
+}
+
 fn pipeline() -> Option<&'static ClampPipeline> {
-    static MADE: OnceLock<Option<ClampPipeline>> = OnceLock::new();
-    MADE.get_or_init(|| {
-        compile_clamp(&host()?.device, HLSL)
-            .inspect_err(|e| tracing::warn!(error = %e, "indirect mesh records: nothing turns them into draws, they are dropped"))
-            .ok()
-    })
-    .as_ref()
+    static MADE: OnceLock<ClampPipeline> = OnceLock::new();
+    static TRIED: Mutex<(u32, u64)> = Mutex::new((0, 0));
+    if let Some(made) = MADE.get() {
+        return Some(made);
+    }
+    let device = &host()?.device;
+    let mut tried = TRIED.lock().unwrap_or_else(|e| e.into_inner());
+    let (times, next) = &mut *tried;
+    let frame = crate::submission::frame::current();
+    if MADE.get().is_none() && frame >= *next {
+        match compile_clamp(device, source()) {
+            Ok(made) => drop(MADE.set(made)),
+            Err(e) => {
+                (*times, *next) = (*times + 1, frame + TRIED_AGAIN);
+                if times.is_power_of_two() {
+                    tracing::warn!(
+                        error = %e,
+                        times,
+                        "indirect mesh records: nothing turns them into draws, they are dropped; tried again every {TRIED_AGAIN} frames"
+                    );
+                }
+            }
+        }
+    }
+    MADE.get()
 }
 
 fn told() -> Option<(u64, [u32; 2])> {
-    static TOLD: OnceLock<Option<(ID3D12Resource, usize)>> = OnceLock::new();
-    let (buffer, words) = TOLD
-        .get_or_init(|| {
-            let (buffer, words) = host()?.shared_buffer(Pool::Bind, 256)?;
-            unsafe { words.cast::<[u32; 2]>().write_volatile([0; 2]) };
-            Some((buffer, words as usize))
-        })
-        .as_ref()?;
+    static TOLD: OnceLock<(ID3D12Resource, usize)> = OnceLock::new();
+    if TOLD.get().is_none() {
+        let (buffer, words) = host()?.shared_buffer(Pool::Bind, 256)?;
+        unsafe { words.cast::<[u32; 2]>().write_volatile([0; 2]) };
+        drop(TOLD.set((buffer, words as usize)));
+    }
+    let (buffer, words) = TOLD.get()?;
     Some(unsafe { (buffer.GetGPUVirtualAddress(), (*words as *const [u32; 2]).read_volatile()) })
 }
 
@@ -85,6 +123,7 @@ fn say([past, of_a_line]: [u32; 2]) {
 
 struct Batch {
     source: u64,
+    watched: bool,
     asked: usize,
     draws: ID3D12Resource,
     at: u64,
@@ -125,21 +164,22 @@ impl Batches {
     }
 }
 
-fn opened(list: &HostList, source: u64, most: u32) -> Option<Batch> {
+fn opened(list: &HostList, source: u64, most: u32, watched: bool) -> Option<Batch> {
     let (made, (told, words)) = (pipeline()?, told()?);
     say(words);
+    let told = if watched { list.budget()? } else { told };
     let (asked, table) = list.scratch((1 + 2 * u64::from(most)) * 4)?;
     let (draws, at) = list.indirect_slot(u64::from(most) * u64::from(DRAW_STRIDE))?;
     unsafe { table.cast::<u32>().write(0) };
     let target = unsafe { draws.GetGPUVirtualAddress() } + at;
     encode_clamp_dispatches(made, list, told, &[(source, asked, target, [0; 6], most)]);
     wait(list, Wait::ClampAfter);
-    Some(Batch { source, asked: table as usize, draws, at, most, used: 0 })
+    Some(Batch { source, watched, asked: table as usize, draws, at, most, used: 0 })
 }
 
 pub(crate) fn draws_of(
     list: &HostList,
-    corners: u32,
+    (corners, watched): (u32, u32),
     (kind, stride, records): (u32, u32, u32),
     (from, at): (&ID3D12Resource, u64),
 ) -> Option<(ID3D12Resource, u64, bool)> {
@@ -151,13 +191,15 @@ pub(crate) fn draws_of(
     if !batches.is_open() {
         held.clear();
     }
-    let found = held.iter().position(|batch| batch.source == source && batch.most - batch.used >= records);
+    let fits = |batch: &Batch| batch.source == source && batch.watched == (watched != 0) && batch.most - batch.used >= records;
+    let found = held.iter().position(fits);
     let n = match found {
         Some(n) => n,
         None => {
+            let batch = opened(list, source, records.max(AT_ONCE), watched != 0)?;
             TURNED[1].fetch_add(1, Relaxed);
             TURNED[2].fetch_add(u64::from(!held.is_empty() && held.iter().all(|batch| batch.source != source)), Relaxed);
-            held.push(opened(list, source, records.max(AT_ONCE))?);
+            held.push(batch);
             batches.open.store(true, Relaxed);
             held.len() - 1
         }
@@ -168,7 +210,7 @@ pub(crate) fn draws_of(
         let word = 1 + 2 * (batch.used + n) as usize;
         unsafe {
             asked.add(word).write(((near + u64::from(n) * u64::from(stride)) / 4) as u32);
-            asked.add(word + 1).write(corners);
+            asked.add(word + 1).write(corners | watched << 16);
         }
     }
     let at = batch.at + u64::from(batch.used) * u64::from(DRAW_STRIDE);
@@ -181,6 +223,8 @@ pub(crate) fn draws_of(
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    pub(crate) static REFUSED: AtomicBool = AtomicBool::new(false);
 
     const COPY: &str = r#"
 StructuredBuffer<uint> from : register(t0);

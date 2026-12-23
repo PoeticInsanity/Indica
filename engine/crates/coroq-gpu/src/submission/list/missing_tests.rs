@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use coroq_shader::HwStage;
 use coroq_shader::emit::HostShader;
+use coroq_shader::emit::emulated::samples::{Meshes, Pixels};
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC;
 use windows::core::s;
@@ -16,6 +17,7 @@ use super::*;
 use crate::host::HostList;
 use crate::memory::host_pools::Pool;
 use crate::pipeline::Shader;
+use crate::pipeline::host::emulated::tests::{Asked, Geometry, Programs};
 use crate::submission::barriers::{ACCESS_COMMON, GlobalBarrier, SYNC_ALL};
 use crate::submission::draw::drops::Why;
 use crate::submission::draw::title_for_test::{CHILD, is_the_child};
@@ -47,6 +49,8 @@ const CALLS: [(u32, u32, Record); 8] = [
     (MESH, 12, LEFT),
     (MESH, 12, [129, 1, 1, 0, 0]),
 ];
+
+const AS_VERTICES: [[u32; 4]; 2] = [[6, 0, 0, 0], [6, 129, 0, 0]];
 
 const EVERYTHING: GlobalBarrier = GlobalBarrier { sync: [SYNC_ALL; 2], access: [ACCESS_COMMON; 2] };
 
@@ -134,6 +138,7 @@ struct Title {
     allocator: This,
     reads: This,
     resets: This,
+    groups: This,
     at: u64,
     drawn: (ID3D12Resource, *mut u8),
 }
@@ -142,10 +147,12 @@ impl Title {
     fn new() -> Title {
         let mut allocator: This = std::ptr::null();
         assert_eq!(create_allocator(std::ptr::null(), 0, &ALLOCATOR_IIDS[0], &mut allocator), S_OK);
+        let quads = Meshes { threads: 4, vertices: 4, primitives: 2, ..Meshes::default() };
         let title = Title {
             allocator,
             reads: Shader::pipeline_for_test(vec![program(1)], None).expect("a pipeline"),
             resets: Shader::refused_pipeline_for_test(vec![program(2)]),
+            groups: Programs::of(Asked { geometry: Geometry::Groups(quads), pixel: Pixels::Bits }).emulated(),
             at: title_buffer(),
             drawn: crate::host::host().expect("the host").shared_buffer(Pool::Bind, BYTES).expect("records"),
         };
@@ -175,6 +182,10 @@ impl Title {
             assert_eq!(bounded.is_some(), watched.is_some(), "kind {kind}");
             let (records, at) = bounded.unwrap_or_else(|| (records.clone(), offset));
             assert!(read_instead(host, &records, at));
+        }
+        state.set_pipeline(self.groups);
+        for (k, (kind, stride, _)) in CALLS.iter().enumerate().filter(|(_, call)| call.0 == MESH) {
+            assert!(state.execute_indirect(host, (*kind, *stride, 1), self.at + k as u64 * RECORD, None, self.at));
         }
     }
 
@@ -273,12 +284,18 @@ fn the_calls_after_a_reset_that_went_without_its_program_run_empty_or_as_made() 
     crate::host::install_warp();
     let title = Title::new();
     let as_made: Vec<Record> = CALLS.iter().map(|&(kind, _, record)| numbers(kind, record)).collect();
-    let seen = |reset| -> Vec<Record> { title.seen(reset).iter().zip(CALLS).map(|(&seen, (kind, ..))| numbers(kind, seen)).collect() };
+    let seen = |reset| -> Vec<Record> {
+        let all = title.seen(reset);
+        let as_vertices: Vec<&[u32]> = all[CALLS.len()..].iter().map(|draw| &draw[..4]).collect();
+        assert_eq!(as_vertices, AS_VERTICES, "mesh records drawn as vertices are bounded, whatever is missing");
+        all.iter().zip(CALLS).map(|(&seen, (kind, ..))| numbers(kind, seen)).collect()
+    };
     assert_eq!(seen(false), as_made, "nothing is missing: every call reads its numbers as they are");
     assert!(!unwritten::doubted());
 
     let guarded = std::env::var(SWITCH).as_deref() != Ok("0");
-    let readers = ["[compute 0000000000000001] in no phase", "kind 0 in a phase", "kind 1 in a phase", "kind 10 in a phase"];
+    let groups = format!("{} in no phase", crate::pipeline::host_pipeline(title.groups).expect("a pipeline").name);
+    let readers = ["[compute 0000000000000001] in no phase", &groups, "kind 0 in a phase", "kind 1 in a phase", "kind 10 in a phase"];
     let bounded_if_guarded = |lists: u64, reset: bool| {
         let after = seen(reset);
         assert_eq!(unwritten::doubted(), guarded);

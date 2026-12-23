@@ -284,9 +284,15 @@ pub(super) fn recorded(list: &HostList, draws: &[Draw]) {
                 state.host_roots[1] = 0;
             }
             What::Records { records, at, stride, most, count } => {
-                let emulated = crate::pipeline::host_pipeline(draw.pipeline).expect("a pipeline").emulated;
+                let p = crate::pipeline::host_pipeline(draw.pipeline).expect("a pipeline");
                 let spec = (MESH, stride, most);
-                let drawn = emulated.map(|corners| state.groups_drawn(list, corners, spec, (records, at)).expect("draws"));
+                let drawn = match p.emulated {
+                    Some(corners) => match state.groups_drawn(list, (&p.name, corners), spec, (records, at)) {
+                        None => continue,
+                        drawn => drawn,
+                    },
+                    None => None,
+                };
                 assert!(state.prepare_raster(list, false, true));
                 let (as_mesh, signature, records, at) = match drawn {
                     Some((signature, draws, at)) => {
