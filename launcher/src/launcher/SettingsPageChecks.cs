@@ -314,7 +314,7 @@ internal sealed partial class Shell {
         off(CardOf("NVIDIA GeForce RTX 3070",0x10de,8),null,true,"DLSS","RTX 3070");
         off(CardOf("NVIDIA GeForce RTX 3070",0x10de,8),null,false,"FSR","RTX 3070 without its DLSS frame generation");
         off(CardOf("AMD Radeon RX 7800 XT",0x1002,16),null,true,"FSR","RX 7800 XT");
-        off(CardOf("Intel Arc B580 Graphics",0x8086,12),null,true,"FSR","Arc B580");
+        off(CardOf("Intel Arc B580 Graphics",0x8086,12),null,true,"XeSS","Arc B580");
         var held = ConfigReasonsChecks.Case("rtx4070-hags");
         off(held.Hardware,held.Caps,true,"FSR","RTX 4070 without Windows' GPU scheduling");
         shell.demoGraphics.FrameGenerator = null;

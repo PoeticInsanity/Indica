@@ -92,8 +92,8 @@ internal static class XefgMfgChecks {
             && before(amd,null,true).Generator("2x",null) == "fsr","Automatique as before");
         foreach (string variable in new[]{null,"1","0"}) {
             var f = before(intel,variable,true);
-            Need(f.Intel == true && f.Xefg == null && f.Accepts["xess"].SetEquals(two) && f.Locked("3x","xess") == "fgNotOffered" && f.Locked("4x","xess") == "fgNotOffered",
-                "Intel, the variable " + (variable ?? "unset") + ": the runtime's own, unchanged");
+            Need(f.Intel == true && f.Xefg == null && f.Accepts["xess"].SetEquals(four) && f.Locked("3x","xess") == null && f.Locked("4x","xess") == null
+                && new[]{"5x","6x","8x"}.All(c => f.Locked(c,"xess") == "fgNotOffered"),"Intel, the variable " + (variable ?? "unset") + ": the runtime's own, x2 to x4");
         }
         var unknown = before(null,null,true);
         Need(unknown.Intel == null && unknown.Xefg == "not_offered" && unknown.Accepts["xess"].SetEquals(two) && before(null,"1",true).Accepts["xess"].SetEquals(four),
@@ -161,7 +161,9 @@ internal static class XefgMfgChecks {
             }
         }
         File.WriteAllText(caps,Capabilities("intel",null,"not_loaded","not_asked",null,null));
-        Need(!after(null).XessOffer.Known && after(null).Accepts["xess"].SetEquals(two),"Intel, XeSS not asked at the last start: x2 alone");
+        Need(!after(null).XessOffer.Known && after(null).Accepts["xess"].SetEquals(four),"Intel, XeSS not asked at the last start: the runtime's own, x2 to x4");
+        File.WriteAllText(caps,Capabilities("intel","2x","native","intel_native","intel",null));
+        Need(after(null).XessOffer.Known && after(null).Accepts["xess"].SetEquals(two),"Intel, the runtime's word at the last start: x2 alone");
         File.WriteAllText(caps,Capabilities("intel",null,"not_loaded","not_asked",null,null).Replace("\"version\":null,\"most\":null}","\"version\":null,\"most\":\"4x\"}"));
         Need(!after(null).XessOffer.Known && after(null).Accepts["xess"].SetEquals(four),"Intel, XeSS not asked at the last start: what it offered before, x2 to x4");
         Need(XefgMfg.IntelSaid("amd","intel") == false && XefgMfg.IntelSaid(null,"intel") == true && XefgMfg.IntelSaid("unknown","rtx40") == false
@@ -205,7 +207,7 @@ internal static class XefgMfgChecks {
         }
         Console.WriteLine("xefgMfg: the option (on without the key, false written, true removes it, null on, a word refused), at the next start, in presets, the contract and the settings"
             + " off their defaults (left out of a session's document); COROQ_XEFG_MFG alone decides, never set; XeSS x2 alone on NVIDIA and AMD for players (x3 and x4 for Intel's model),"
-            + " x2 to x4 with the variable, Intel's own unchanged; the engine's block (not offered, unlocked, refused by reason, an unknown reason kept, off, not asked, Intel's, none);"
+            + " x2 to x4 with the variable, Intel's own x2 to x4 until the runtime has its word; the engine's block (not offered, unlocked, refused by reason, an unknown reason kept, off, not asked, Intel's, none);"
             + " the journal's line; the words in " + Locale.Codes.Length + " languages");
     }
 }
@@ -251,7 +253,7 @@ internal sealed partial class Shell {
                 build("NVIDIA GeForce RTX 3070",0x10de,XefgMfgChecks.Capabilities("rtx30","2x","off","not_offered","rtx30","2x"),xess());
                 need(!shown() && refusedWith("×3",modelRoute) && refusedWith("×4",modelRoute),code + ": not offered at the last game, no row (" + said() + ")");
                 build("Intel Arc B580",0x8086,null,xess());
-                need(!shown() && refused("×3","fgNotOffered"),code + ": no row on Intel's card, XeSS as before (" + said() + ")");
+                need(!shown() && offered("×3") && offered("×4"),code + ": no row on Intel's card, XeSS ×2 to ×4 (" + said() + ")");
                 build("NVIDIA GeForce RTX 4070",0x10de,XefgMfgChecks.Capabilities("intel","4x","native","intel_native","intel",null),xess());
                 need(!shown() && (AdapterSettings.Enabled ? refused("×3","xefgNoMfgModel") : offered("×3")),code + ": RTX with an Intel report (" + said() + ")");
                 build("Intel Arc B580",0x8086,XefgMfgChecks.Capabilities("amd","2x","off","off_by_player","amd","2x"),xess());
@@ -286,7 +288,7 @@ internal sealed partial class Shell {
                     build("AMD Radeon RX 7900 XTX",0x1002,XefgMfgChecks.Capabilities("amd","4x","unlocked","unlocked","amd","4x"),xess());
                     need(held(true) && !rowTexts().Any(t => t.StartsWith(refusedHead,StringComparison.Ordinal)) && offered("×3") && offered("×4"),code + ": unlocked, nothing more");
                     build("Intel Arc B580",0x8086,null,xess());
-                    need(!shown() && refused("×3","fgNotOffered"),code + ": no row on Intel's card with the variable");
+                    need(!shown() && offered("×3") && offered("×4"),code + ": no row on Intel's card with the variable, XeSS ×2 to ×4");
                     build("NVIDIA GeForce RTX 4070",0x10de,null,xess());
                     foreach (string query in new[]{"xess","unofficial xess",code == "fr" ? "officiel" : code == "ru" ? "неофициально" : "unlock"}) {
                         var found = shell.SearchFor(query);
