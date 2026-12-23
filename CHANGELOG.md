@@ -95,9 +95,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Changed
 
-- **In-game menu:** The last line of the F9 panel's advanced view no longer breaks in two. A thin rule sets it apart, in
-  a clearer tone: Coroq's version, the console and the low latency mode on the left, the processor, the graphics card
-  and the time played on the right. The versions of the driver and of Windows stay in the launcher.
 - **Launcher and in-game menu:** Every choice between names is a drop-down list: the cameras of the vehicles, the sprint
   key, how a controller opens F10, the button prompts, the position of the panel, the efficiency cores, the DualSense
   touchpad. The launcher showed one name at a time between two arrows. In F10 a list did open, but the row showed only
@@ -235,9 +232,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   make: where every compile the PC's memory allows was taken, the shader kept its rank behind thousands the game had not
   asked for yet, 8 seconds in all on a simulated PC of 16 GB. One the game waits for is now made next, in play too
   (`COROQ_SLOW_ASKED_FIRST=0`: at its rank, as before).
-- **Launcher:** After a copy of the saves was restored, or the saves deleted, the launcher did not open as long as another
-  program, such as an antivirus, held one of the former files, and never again if one of them was read-only. It opens
-  now, and what could not be deleted goes at a later start.
 - **Memory and streaming:** On a card of 12 GB or more with Resizable BAR, the picture could stop for 40 to 100
   milliseconds while driving, when what the processor writes for the card needed another heap of 128 MB: Windows held the
   whole card while it gave it. The engine takes seven of these heaps at the start instead of four, as many as a few
