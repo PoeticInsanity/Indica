@@ -210,7 +210,7 @@ internal static class CliProfiles {
         var values = new Dictionary<string,object>();
         var imposed = new List<object>();
         foreach (var s in CliSettings.All) {
-            values[s.Key] = CliSettings.Chosen(gs,s) ?? CliSettings.Rest;
+            values[s.Key] = (s.Key == CliSettings.Console ? Shell.NextConsoleOf(gs.ConsoleRequest,g.console,prefs.console) : CliSettings.Chosen(gs,s)) ?? CliSettings.Rest;
             string env = CliSettings.Imposed(s);
             if (env != null) imposed.Add(new Dictionary<string,object> { {"key",s.Key}, {"variable",s.Env}, {"value",env.Length == 0 ? null : env} });
         }

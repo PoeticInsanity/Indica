@@ -54,7 +54,7 @@ internal sealed class CliSetting {
 }
 
 internal static class CliSettings {
-    internal const string Rest = "default", Scope = "engine";
+    internal const string Rest = "default", Scope = "engine", Console = "console_request";
     static readonly string[] Catalogued = {"upscaler","dlss_mode","render_scale","sharpen","frame_generation","frame_generation_multiplier","frame_generator","reflex","frame_rate_cap",
         "texture_detail","draw_distance","crowd_density","traffic_density"};
     static readonly string[] InWindow = {"language","display.monitor","audio.device","audio.device_name"};
@@ -90,7 +90,7 @@ internal static class CliSettings {
         var older = said.Get("older") as Dictionary<string,object>;
         foreach (var p in older ?? new Dictionary<string,object>()) if (p.Value is string) s.Older[p.Key] = (string)p.Value;
         if (key == "display.mode") { s.Older["fullscreen"] = "borderless"; s.Choices = s.Choices.Where(c => c != "fullscreen").ToArray(); }
-        s.Default = s.WordOf(said.Get("default"));
+        s.Default = key == Console ? "series-x" : s.WordOf(said.Get("default"));
         return s;
     }
     static double Number(object v) { return Convert.ToDouble(v,CultureInfo.InvariantCulture); }

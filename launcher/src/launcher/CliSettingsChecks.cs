@@ -128,7 +128,8 @@ internal static partial class AgentsMcpChecks {
             foreach (var pair in (Dictionary<string,object>)one["read"]) {
                 var s = CliSettings.Find(pair.Key);
                 if (s == null || s.Menu != null) continue;
-                Look(shown[s.Key] as string == (s.WordOf(pair.Value) ?? CliSettings.Rest),one["name"] + ": " + pair.Key + " is " + pair.Value + ", settings get says " + shown[s.Key]);
+                string said = s.WordOf(pair.Value) ?? (s.Key == CliSettings.Console ? s.Default : CliSettings.Rest);
+                Look(shown[s.Key] as string == said,one["name"] + ": " + pair.Key + " is " + pair.Value + ", settings get says " + shown[s.Key]);
             }
         }
         Looked("the contract's cases");
@@ -147,6 +148,15 @@ internal static partial class AgentsMcpChecks {
         Need(Set(home,"vignette=maybe") == Cli.Refused && Cli.LastReason == "value_not_offered" && Set(home,"display.monitor=x") == Cli.Usage,"another word, and a setting chosen in the window");
         Need(Set(home,"vignette=true","vignette=false") == Cli.Usage,"a setting given twice");
         Need(Set(home,"vignette=true","display.mode=fullscreen") == Cli.Ok && Shown(home)["vignette"] as string == "on" && Shown(home)["display.mode"] as string == "borderless","the file's own words are taken");
+    }
+
+    static void ConsoleOfTheGame(string home,string path,Preferences prefs,GameEntry game) {
+        File.WriteAllText(path,FromGame);
+        game.console = "series-s"; prefs.Write(home);
+        Need(Shown(home)["console_request"] as string == "series-s","the console chosen in the window is the one shown");
+        Need(Set(home,"console_request=series-x") == Cli.Ok && Shown(home)["console_request"] as string == "series-x","another one asked");
+        Need(Set(home,"console_request=default") == Cli.Ok && Shown(home)["console_request"] as string == "series-s","nothing asked: the window's again");
+        game.console = "series-x"; prefs.Write(home);
     }
 
     static void WhileItRuns(string home,string path) {
@@ -217,6 +227,7 @@ internal static partial class AgentsMcpChecks {
         int written = EveryValue(titleHome,path);
         EverySettingAsked(home,titleHome,path);
         GameThenCommand(home,path);
+        ConsoleOfTheGame(home,path,prefs,game);
         WhileItRuns(home,path);
         ResetKeeps(home,path);
         HeldFile(home,path);

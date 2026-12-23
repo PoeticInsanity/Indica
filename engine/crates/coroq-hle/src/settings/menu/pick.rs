@@ -536,7 +536,7 @@ fn default_of(s: &State, item: Item) -> Option<Change> {
         Item::Setting(i) if matches!(s.opts[i].def.target, Target::OutputSize { .. }) => Some(size_put_back(i, None, None, None)),
         Item::Setting(i) => Some(one(s, i, default_pick(s, i))),
         Item::Language => Some(Change::field("language", json!(lang::Choice::System.name()))),
-        Item::Console => Some(Change::field("console_request", Value::Null)),
+        Item::Console => of(s, item, usize::from(editor::startup().series_s())),
         Item::Aspect => of(s, item, 0),
         Item::Shape => {
             let editing = editor::shared();

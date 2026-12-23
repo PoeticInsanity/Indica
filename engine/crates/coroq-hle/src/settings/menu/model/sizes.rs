@@ -3,9 +3,8 @@
 
 use super::{launch, wanted};
 use crate::settings::graphics_live::Flat;
-use crate::settings::{Pick, State, editor, graphics, output_unchosen};
+use crate::settings::{Pick, State, graphics, output_unchosen};
 use coroq_game::settings::{PLAYER_OPTIONS, PlayerOption, Target, unpack_size};
-use coroq_gpu::device::console::{self, Console};
 use coroq_gpu::presentation::display::{self, Planned};
 use serde_json::Value;
 
@@ -32,11 +31,6 @@ pub(in crate::settings::menu) struct Screen {
     pub size: Option<[u32; 2]>,
     pub modes: Vec<[u32; 2]>,
     pub series_s: bool,
-}
-
-pub(in crate::settings::menu) fn series_s(s: &State) -> bool {
-    let next = launch(s).series_s();
-    if next == editor::startup().series_s() { console::current() == Console::SeriesS } else { next }
 }
 
 pub(in crate::settings::menu) fn planned() -> Planned {
@@ -77,7 +71,7 @@ pub(in crate::settings::menu) fn sizes_on(def: &PlayerOption, wanted: Pick, plan
 }
 
 pub(in crate::settings::menu) fn sizes(s: &State, i: usize) -> Sizes {
-    let screen = Screen { size: display::next_monitor(), modes: display::screen_sizes(), series_s: series_s(s) };
+    let screen = Screen { size: display::next_monitor(), modes: display::screen_sizes(), series_s: launch(s).series_s() };
     sizes_on(s.opts[i].def, wanted(s, i), planned(), &screen)
 }
 

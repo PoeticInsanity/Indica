@@ -44,6 +44,13 @@ internal sealed partial class Shell {
             asked = GraphicsSettings.Load(titleHome); asked.ConsoleRequest = "series-x"; asked.Save(titleHome,"engine");
             shell.ChooseConsole(g,"series-s");
             need(g.console == "series-s" && GraphicsSettings.Load(titleHome).ConsoleRequest == null && shell.NextConsoleOf(g) == "series-s","the page's choice: the other request dropped");
+            shell.playing = true; shell.playGame = g; shell.sessionConsole = "series-s";
+            shell.ChooseConsole(g,"series-x");
+            need(g.console == "series-x" && GraphicsSettings.Load(titleHome).ConsoleRequest == "series-x" && options().Contains(shell.T("consoleThisSession",s)),
+                "chosen on the page during the game: asked in the file, where the game's menu reads it");
+            shell.ChooseConsole(g,"series-s");
+            need(g.console == "series-s" && GraphicsSettings.Load(titleHome).ConsoleRequest == "series-s" && !options().Contains(shell.T("consoleThisSession",s)),"back to the console of this session");
+            shell.playing = false; shell.playGame = null; shell.sessionConsole = null;
             foreach (string code in Locale.Codes) {
                 var l = new Locale(code,code);
                 need(l.T("consoleNextLaunch","Series X").Contains("Series X") && l.T("consoleThisSession","Series S").Contains("Series S") && l.T("consoleNewGames").Length > 0,"the words in " + code);

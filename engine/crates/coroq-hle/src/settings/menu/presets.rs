@@ -70,7 +70,7 @@ fn machine(s: &State, now: &Fields) -> Machine {
     use coroq_gpu::raytracing::structures::{Standing, standing};
     let (name, mib) = adapter::card().unwrap_or_default();
     let latency = model::option(s, "reflex").map(|i| Item::Setting(i)).filter(|&item| model::visible(s, item));
-    let (screen, series_s) = (display::next_monitor(), model::sizes::series_s(s));
+    let (screen, series_s) = (display::next_monitor(), model::launch(s).series_s());
     Machine {
         card: card::tier(),
         name,

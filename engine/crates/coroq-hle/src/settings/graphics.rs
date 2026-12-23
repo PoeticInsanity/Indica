@@ -14,7 +14,8 @@ use super::{Opt, Pick, State, editor, lang, parse};
 pub fn select_console(command_line: Option<coroq_gpu::device::console::Console>) {
     use coroq_gpu::device::console::{self, Console};
     super::lang::publish();
-    super::editor::CONSOLE_FIXED.store(command_line.is_some(), std::sync::atomic::Ordering::Relaxed);
+    let by_hand = command_line.is_some() && std::env::var_os("COROQ_LAUNCHER").is_none();
+    super::editor::CONSOLE_FIXED.store(by_hand, std::sync::atomic::Ordering::Relaxed);
     let console = command_line.unwrap_or_else(|| {
         let fields = read_fields();
         match fields.as_ref().and_then(|f| f.get("console_request")).and_then(Value::as_str) {

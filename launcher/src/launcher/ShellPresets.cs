@@ -154,7 +154,7 @@ internal sealed partial class Shell {
         Action write = delegate {
             ChangePreset(game,"preset \"" + (p.Own ? p.Name : p.Id) + "\" picked",g => {
                 GraphicsPresets.Write(p,g,PcFor(g));
-                if (p.Console != null) MoveTo(game,p.Console);
+                if (p.Console != null) { MoveTo(game,p.Console); g.ConsoleRequest = AskedFor(game,p.Console); }
             });
         };
         if (p.Console != null && game.console != p.Console && game.shaders != "never" && !game.ReadyOn(p.Console) && !demo)

@@ -462,14 +462,16 @@ pub(super) struct Launch {
 pub(super) const CONSOLES: [Option<&str>; 3] = [None, Some("series-x"), Some("series-s")];
 impl Launch {
     pub fn series_s(&self) -> bool {
-        CONSOLES[self.console] == Some("series-s")
+        use coroq_gpu::device::console::{self, Console};
+        let asked = CONSOLES[self.console].filter(|_| !CONSOLE_FIXED.load(std::sync::atomic::Ordering::Relaxed));
+        asked.map_or_else(|| console::current() == Console::SeriesS, |asked| asked == "series-s")
     }
 }
 pub(super) static CONSOLE_FIXED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static START: OnceLock<Launch> = OnceLock::new();
 pub(super) fn startup() -> Launch {
     let start = START.get().copied().unwrap_or_else(|| launch_of(&Map::new()));
-    Launch { switches: super::switches::in_force(start.switches), ..start }
+    Launch { console: 0, switches: super::switches::in_force(start.switches), ..start }
 }
 pub(super) fn observe(fields: &Map<String, Value>) {
     let _ = START.set(launch_of(fields));

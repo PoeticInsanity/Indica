@@ -4,6 +4,8 @@
 use std::fs;
 use std::path::PathBuf;
 
+use coroq_gpu::device::console::Console;
+use coroq_gpu::overlay::menu::Timing;
 use serde_json::{Map, Value, json};
 
 use super::super::{graphics, profile_text, write_lock};
@@ -232,4 +234,63 @@ fn from_another_version() {
 #[test]
 fn a_file_of_another_version_is_read_and_never_spoiled() {
     child("from_another_version");
+}
+
+fn asking(console: &str) -> String {
+    GAME.replace("\"version\":1", &format!("\"version\":1,\"console_request\":\"{console}\""))
+}
+
+fn console_row(bench: &Bench) -> (Option<String>, Option<usize>, bool) {
+    let row = Item::Console;
+    (model::reason(&bench.s, row), model::choices(&bench.s, row).unwrap().now, model::waits(&bench.s, row) == Timing::Launch)
+}
+
+#[test]
+#[ignore = "alone in its process"]
+fn on_the_console_of_the_launcher() {
+    if home().is_none() {
+        return;
+    }
+    let mut bench = Bench::new();
+    for (runs, console, other) in [(1, Console::SeriesS, "series-x"), (0, Console::SeriesX, "series-s")] {
+        bench.start(GAME, PANEL);
+        graphics::select_console(Some(console));
+        assert_eq!(console_row(&bench), (None, Some(runs), false), "{console:?} given at the start");
+
+        assert!(pick::choose(&mut bench.s, Item::Console, 1 - runs) && pick::commit(&mut bench.s, "the test"));
+        assert_eq!(fields()["console_request"], other);
+        assert_eq!(console_row(&bench), (None, Some(1 - runs), true), "{console:?}: the other one asked in the game");
+        pick::reset(&mut bench.s, &[Item::Console]);
+        assert!(pick::commit(&mut bench.s, "the test"));
+        assert_eq!(console_row(&bench), (None, Some(runs), false), "{console:?}: back to it");
+
+        bench.given(&asking(other), PANEL);
+        assert_eq!(console_row(&bench), (None, Some(1 - runs), true), "{console:?}: the other one asked in the launcher");
+        bench.given(GAME, PANEL);
+        assert_eq!(console_row(&bench), (None, Some(runs), false), "{console:?}: nothing asked any more");
+    }
+}
+
+#[test]
+fn the_console_of_a_game_can_be_changed_when_the_launcher_starts_it() {
+    let _ = fs::remove_dir_all(alone("hard_tests::on_the_console_of_the_launcher", &[("COROQ_LAUNCHER", "1")]));
+}
+
+#[test]
+#[ignore = "alone in its process"]
+fn on_a_console_given_by_hand() {
+    if home().is_none() {
+        return;
+    }
+    let mut bench = Bench::new();
+    bench.start(&asking("series-x"), PANEL);
+    graphics::select_console(Some(Console::SeriesS));
+    let (why, now, waits) = console_row(&bench);
+    assert!(why.is_some_and(|why| why.contains("--console")));
+    assert_eq!((now, waits), (Some(1), false), "the console the game runs on, not the one of the file");
+}
+
+#[test]
+fn a_console_given_on_the_command_line_holds_its_row() {
+    child("on_a_console_given_by_hand");
 }
