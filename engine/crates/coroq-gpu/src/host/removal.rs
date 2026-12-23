@@ -533,6 +533,10 @@ pub(super) fn pipelines(list: &HostList) -> String {
         .map_or_else(|| "unavailable".into(), |names| format!("{names:?}"))
 }
 
+pub(super) fn notes(list: &HostList) -> String {
+    tail_notes(&list.notes).map_or_else(|| "unavailable".into(), |(_, notes)| notes.join("; "))
+}
+
 fn tail_notes(notes: &Mutex<super::lists::MarkerNotes>) -> Option<(usize, Vec<String>)> {
     try_snapshot(notes, |notes| {
         (notes.len(), notes.iter().rev().take(6).rev().map(|n| n.0.clone()).collect())

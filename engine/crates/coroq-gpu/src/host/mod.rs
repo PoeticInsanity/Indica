@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 pub(crate) mod adapter;
+mod alone;
 pub(crate) mod arc;
 mod asked_device;
 pub(crate) mod batch_lifetime;

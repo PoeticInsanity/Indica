@@ -229,7 +229,7 @@ impl Call {
                 fence_state::send_gate(gate);
                 let one = [Some(list)];
                 let copy = (on.as_raw() == host.copy_queue.as_raw()).then(std::time::Instant::now);
-                crate::host::queue_lock::serial(|| unsafe { on.ExecuteCommandLists(&one) });
+                super::alone::sent(&on, &one, |one| crate::host::queue_lock::serial(|| unsafe { on.ExecuteCommandLists(one) }));
                 if let Some(start) = copy {
                     super::copy_queue::batch::submitted(start.elapsed());
                 }

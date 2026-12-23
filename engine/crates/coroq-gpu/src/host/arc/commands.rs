@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering::Relaxed};
 pub(crate) const WORK: u64 = 4;
 pub(crate) const MESH: u64 = 16;
 const DEFAULT_UNITS: u64 = 256;
-const MIN_UNITS: u64 = 32;
+const MIN_UNITS: u64 = WORK;
 const MAX_UNITS: u64 = 4096;
 const AHEAD: usize = 4;
 
@@ -165,7 +165,7 @@ mod alchemist_tests {
         assert_eq!(units_of(None, false), DEFAULT_UNITS, "other Intel: cut");
         assert_eq!(units_of(Some("256"), true), 256, "a set value on Alchemist");
         assert_eq!(units_of(Some(" 0 "), false), 0, "0: no cut");
-        assert_eq!(units_of(Some("8"), false), MIN_UNITS);
+        assert_eq!(units_of(Some("1"), false), MIN_UNITS, "a list for each draw at the least");
         assert!(!per_list_of(None, true), "Alchemist: shared");
         assert!(per_list_of(None, false), "other Intel: one a list");
         assert!(per_list_of(Some("1"), true));

@@ -595,10 +595,11 @@ impl Host {
         let one = [Some(list.cast()?)];
         let send = |lists: &[Option<ID3D12CommandList>]| {
             let turn = graphics::Turn::begin();
-            unsafe {
+            let together = |lists: &[Option<ID3D12CommandList>]| unsafe {
                 crate::host::queue_lock::serial(|| self.queues[at].ExecuteCommandLists(lists));
-                self.queues[at].Signal(fence, value)?;
-            }
+            };
+            super::alone::sent(&self.queues[at], lists, together);
+            unsafe { self.queues[at].Signal(fence, value)? };
             Ok::<_, windows::core::Error>(turn)
         };
         let turn = match timed.filter(|_| !graphics::inside()) {
@@ -1566,6 +1567,7 @@ pub(super) fn fold_second(frames: f64) {
 fn sent_for(device: &ID3D12Device, list: &HostList) -> ID3D12CommandList {
     let own = list.list.direct_list();
     if !list.given_up() {
+        super::alone::named(&own, list);
         return own;
     }
     GIVEN_UP_SENT.fetch_add(1, Ordering::Relaxed);

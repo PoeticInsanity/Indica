@@ -420,6 +420,10 @@ impl Host {
     }
 
     unsafe fn execute_typed(&self, queue: usize, lists: &[Option<ID3D12CommandList>]) {
+        super::alone::sent(&self.queues[queue], lists, |lists| unsafe { self.execute_together(queue, lists) });
+    }
+
+    unsafe fn execute_together(&self, queue: usize, lists: &[Option<ID3D12CommandList>]) {
         let _noted = crate::diag::stall::doing(crate::diag::stall::Doing::CardSubmit, lists.len() as u64);
         let owner = &self.queues[queue];
         if queue == crate::submission::queue::host_queues::COMPUTE && let Some(bridge) = &self.compute_queue {

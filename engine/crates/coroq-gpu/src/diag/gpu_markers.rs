@@ -362,6 +362,16 @@ unsafe fn read(mapped: *const u8, seq: u32) -> (bool, bool) {
     }
 }
 
+pub(crate) fn unfinished(seq: u32) -> Option<&'static str> {
+    let b = BUFFER.get()?.as_ref()?;
+    match unsafe { read(b.mapped as *const u8, seq) } {
+        _ if seq == 0 => None,
+        (_, true) => None,
+        (true, false) => Some("the card stopped in the middle of a list"),
+        (false, false) => Some("the card never began a list"),
+    }
+}
+
 unsafe fn recent(mapped: *const u8, last: u32, into: &mut Vec<Seen>) {
     into.clear();
     let next = NEXT.load(Relaxed);
