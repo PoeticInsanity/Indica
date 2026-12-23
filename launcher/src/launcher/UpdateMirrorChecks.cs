@@ -24,31 +24,37 @@ internal static class UpdateMirrorChecks {
         internal readonly Published Release;
         internal readonly Server Forge, Copy;
         internal readonly List<string> Asked = new List<string>();
-        internal Func<int,Answer> Forged, Copied;
+        internal Func<int,Answer> Forged, Copied, Paged;
+        internal bool Attached;
         readonly Dictionary<string,byte[]> old;
         readonly string root;
-        int places, forged, copied;
+        int places, forged, copied, paged;
         internal Pair(string root) {
             this.root = root; Small = UpdateFeed.SmallName(Newer,Current); Full = UpdateFeed.PackageName(Newer); Tag = "v" + Newer;
             old = UpdateFeedChecks.Listed(new Dictionary<string,byte[]>(StringComparer.Ordinal) { {"Coroq.exe",Text("main " + Current)}, {"coroq-desktop.exe",Text("desktop " + Current)}, {Same,Noise(5,1500000)} },true);
             Release = UpdateFeedChecks.Small(UpdateFeedChecks.Make(new Published { Version = Newer, Files = UpdateFeedChecks.Listed(new Dictionary<string,byte[]>(StringComparer.Ordinal) {
                 {"Coroq.exe",Text("main " + Newer)}, {"coroq-desktop.exe",Noise(6,4000000)}, {Same,old[Same]} },true) }),Current,old);
-            Forge = new Server(a => Say(a,"forge",a.Path.EndsWith("/releases/latest",StringComparison.Ordinal) ? Answer.Json(UpdateFeedChecks.ReleaseJson(Forge,Release)) :
+            string attached = "/InternalEXE/coroq/releases/download/" + Tag + "/", changes = attached + UpdateSource.AttachedName(Tag,Small);
+            Forge = new Server(a => a.Path == changes || a.Path == attached + ProductNames.Portable || a.Path == "/files/8" ?
+                Say(a,"page",(Paged == null ? null : Paged(paged++)) ?? Answer.Bytes(a.Path == attached + ProductNames.Portable ? Release.Zip : Changes)) :
+                Say(a,"forge",a.Path.EndsWith("/releases/latest",StringComparison.Ordinal) ? Answer.Json(UpdateFeedChecks.ReleaseJson(Forge,Release)) :
                 (Name(a).EndsWith(".zip",StringComparison.Ordinal) && Forged != null ? Forged(forged++) : null) ?? UpdateFeedChecks.Serve(a,new[]{ Release })));
             Copy = new Server(a => Say(a,"copy",(Copied == null ? null : Copied(copied++)) ??
-                (a.Path == Page + UpdateSource.SmallPage + "/" + Small ? Answer.Bytes(Changes) : a.Path == Page + Tag + "/" + Full || a.Path == "/files/7" ? Answer.Bytes(Release.Zip) : null)));
+                (a.Path == Page + UpdateSource.SmallPage + "/" + Small ? Answer.Bytes(Changes) : a.Path == Page + Tag + "/" + Full || a.Path == "/files/7" ? Answer.Bytes(Release.Zip) :
+                a.Path == "/files/9" ? Answer.Bytes(Changes) : a.Path == "/files/10" ? Answer.Moved(Forge.Prefix + "files/8") : null)));
         }
         internal byte[] Changes { get { return Release.Beside[Small]; } }
         static string Name(Request a) { return a.Path.Substring(a.Path.LastIndexOf('/') + 1); }
         Answer Say(Request a,string where,Answer answer) {
             string name = Name(a);
-            lock (Asked) Asked.Add(where + " " + (name == Small ? "small" : name == Full ? "whole" : name) + (a.Range == null ? "" : "@" + a.Range.Substring(6).TrimEnd('-')));
+            lock (Asked) Asked.Add(where + " " + (name == Small || name == UpdateSource.AttachedName(Tag,Small) ? "small" : name == Full || name == ProductNames.Portable ? "whole" : name) + (a.Range == null ? "" : "@" + a.Range.Substring(6).TrimEnd('-')));
             return answer;
         }
         internal string All { get { lock (Asked) return String.Join(", ",Asked); } }
         internal string Zips { get { lock (Asked) return String.Join(", ",Asked.Where(x => !x.Contains(" latest") && !x.Contains(Sums) && !x.Contains(List))); } }
         internal UpdateSource Source(bool mirror = true) {
             var source = UpdateSource.Parse(Forge.Prefix + "InternalEXE/coroq",true);
+            source.Attachments = Attached;
             if (mirror) source.Mirror = UpdateSource.Parse(Copy.Prefix + "EternalEXE/coroq",true);
             return source;
         }
@@ -59,7 +65,7 @@ internal static class UpdateMirrorChecks {
         }
         internal FeedResult Check(UpdateStore store,bool mirror = true) {
             lock (Asked) Asked.Clear();
-            Forge.Forget(); Copy.Forget(); forged = copied = 0;
+            Forge.Forget(); Copy.Forget(); forged = copied = paged = 0;
             return UpdateFeed.Check(new UpdateFeed.Options { Source = Source(mirror), Store = store, Current = Current, Channel = "stable" });
         }
         internal string Said(FeedResult r) { return r.Outcome + ": " + r.Line + " (asked " + All + ")"; }
@@ -77,11 +83,12 @@ internal static class UpdateMirrorChecks {
         Addresses();
         TimeSpan after = UpdateHttp.BackAfter, slow = UpdateHttp.SlowAfter;
         using (var b = new Pair(root)) {
-            try { UpdateHttp.Rests = Enumerable.Repeat(TimeSpan.FromMilliseconds(10),3).ToArray(); Right(b); Refused(b); Cut(b); Wrong(b); Back(b); Waits(b); }
+            try { UpdateHttp.Rests = Enumerable.Repeat(TimeSpan.FromMilliseconds(10),3).ToArray(); Right(b); Refused(b); Cut(b); Wrong(b); Back(b); Attached(b); Waits(b); }
             finally { UpdateHttp.BackAfter = after; UpdateHttp.SlowAfter = slow; UpdateHttp.Rests = new TimeSpan[0]; }
         }
         Console.WriteLine("updateFeed: the archives taken from the copy of the releases first, at addresses made from the version alone, without anything that tells who asks; the versions, the SHA-256 and the lists from the forge alone; " +
-            "a copy that refuses, does not answer, sends elsewhere, is cut, too slow or gives another file leaves the forge to go on at the same byte in the same check, and one that answers again takes the download back; " + UpdateSource.MirrorVariable + "=0 keeps to the forge");
+            "a copy that refuses, does not answer, sends elsewhere, is cut, too slow or gives another file leaves the forge to go on at the same byte in the same check, and one that answers again takes the download back; " + UpdateSource.MirrorVariable + "=0 keeps to the forge; " +
+            "the files of the release's page before that copy, under names no older launcher asks for, from wherever the forge sends in two steps at most, with nothing that tells who asks; a file of theirs that is not the one of the release sends to the copy, then to the forge; " + UpdateSource.AttachedVariable + "=0 leaves them aside");
     }
 
     static void Addresses() {
@@ -93,15 +100,34 @@ internal static class UpdateMirrorChecks {
             " https://git.gtahub.st/InternalEXE/coroq/releases/download/v9.9.9/" + small,"where a small archive is: " + said(forge.Packages("v9.9.9",small,true)));
         Need(said(forge.Packages("v9.9.9",whole)) == "https://github.com/EternalEXE/coroq/releases/download/v9.9.9/" + whole + " https://git.gtahub.st/InternalEXE/coroq/raw/branch/downloads/v9.9.9/" + whole +
             " https://git.gtahub.st/InternalEXE/coroq/releases/download/v9.9.9/" + whole,"where the full archive is: " + said(forge.Packages("v9.9.9",whole)));
-        Need(forge.Packages("v9.9.9",whole,false,false).All(p => !p.Mirror && p.Url.Host == "git.gtahub.st"),"the forge alone");
+        Need(forge.Packages("v9.9.9",whole,false,new[]{ "github.com" }).All(p => !p.Mirror && p.Url.Host == "git.gtahub.st"),"the forge alone");
         foreach (string held in new[]{ "https://github.com/EternalEXE/coroq/releases/download/v9.9.9/x.zip","https://release-assets.githubusercontent.com/github-production-release-asset/1/2?sig=3","https://objects.githubusercontent.com/x" })
             Need(github.Serves(new Uri(held)) && !forge.SameOrigin(new Uri(held)) && !forge.Redirect(new Uri(held)),"an address of the copy, and of the copy alone: " + held);
         foreach (string other in new[]{ "http://github.com/x","http://objects.githubusercontent.com/x","https://github.com:444/x","https://objects.githubusercontent.com:444/x","https://me@github.com/x","https://me@objects.githubusercontent.com/x",
             "https://githubusercontent.com/x","https://evilgithubusercontent.com/x","https://objects.githubusercontent.com.example.org/x","https://github.com.example.org/x","https://api.github.com/x","https://git.gtahub.st/InternalEXE/coroq" })
             Need(!github.Serves(new Uri(other)),"not an address of the copy: " + other);
         Need(!forge.Serves(new Uri("https://objects.githubusercontent.com/x")),"the forge sends nobody to the hosts of the copy");
+        forge.Attachments = true;
+        string page = "https://git.gtahub.st/InternalEXE/coroq/releases/download/v9.9.9/";
+        Need(said(forge.Packages("v9.9.9",small,true)).StartsWith(page + "launcher-update-9.9.8-to-9.9.9.zip https://github.com/",StringComparison.Ordinal) && forge.Packages("v9.9.9",small,true).Length == 4,"a small archive on the page: " + said(forge.Packages("v9.9.9",small,true)));
+        Need(said(forge.Packages("v9.9.9",whole)).StartsWith(page + "Coroq-windows-x64.zip https://github.com/",StringComparison.Ordinal) && forge.Packages("v9.9.9",whole).Length == 4,"the full archive on the page: " + said(forge.Packages("v9.9.9",whole)));
+        var every = forge.Packages("v9.9.9",whole);
+        Need(said(forge.Packages("v9.9.9",whole,false,new[]{ every[0].Name })).StartsWith("https://github.com/",StringComparison.Ordinal) && said(forge.Packages("v9.9.9",whole,false,new[]{ "github.com" })).StartsWith(page + "Coroq-windows-x64.zip https://git.gtahub.st/InternalEXE/coroq/raw/",StringComparison.Ordinal),"without a place that gave another file");
+        var branch = forge.Packages("v9.9.9",whole,false,every.Select(p => p.Name).ToArray());
+        Need(branch.Length == 2 && branch.All(p => !p.Mirror && p.Url.Host == "git.gtahub.st" && p.Url.AbsoluteUri.EndsWith("/" + whole,StringComparison.Ordinal)),"the branch alone");
+        foreach (var name in new[]{ new[]{"v1.5.1","1.5.1","1.5.0"}, new[]{"v1.6.0-test.2","1.6.0-test.2","1.5.1"}, new[]{"v1.6.0","1.6.0","1.6.0-test.2"} }) {
+            string given = UpdateSource.AttachedName(name[0],UpdateFeed.SmallName(name[1],name[2]));
+            Need(given == "launcher-update-" + name[2] + "-to-" + name[1] + ".zip" && !given.EndsWith("-update.zip",StringComparison.Ordinal) && !given.Contains("-from-"),"a name no older launcher asks for: " + given);
+        }
+        foreach (string held in new[]{ "https://files.example.org/git/InternalEXE/coroq/v9.9.9/1/x.zip","https://files.example.org/x?a=b","https://files.example.org:8443/x","https://git.gtahub.st/attachments/1" }) {
+            var url = new Uri(held);
+            Need(every[0].Holds(url) && every.Skip(1).All(p => p.Holds(url) == (url.Host == "git.gtahub.st" && p.Of == forge)) && forge.Redirect(url) == (url.Host == "git.gtahub.st"),"where the forge sends for the files of a page, and for them alone: " + held);
+        }
+        foreach (string other in new[]{ "http://files.example.org/x","http://git.gtahub.st/x","https://me@files.example.org/x","https://me:secret@git.gtahub.st/x","ftp://files.example.org/x","https://localhost/x","https://127.0.0.1/x","https://[::1]/x","https://192.168.1.1/x" })
+            Need(!every.Any(p => p.Holds(new Uri(other))),"never asked, whoever sends there: " + other);
+        Need(every[0].Hops == 2 && every.Skip(1).All(p => p.Hops == UpdateHttp.Hops),"how many times each place may send elsewhere");
 
-        string source = Environment.GetEnvironmentVariable(UpdateSource.Variable), mirror = Environment.GetEnvironmentVariable(UpdateSource.MirrorVariable);
+        string source = Environment.GetEnvironmentVariable(UpdateSource.Variable), mirror = Environment.GetEnvironmentVariable(UpdateSource.MirrorVariable), files = Environment.GetEnvironmentVariable(UpdateSource.AttachedVariable);
         bool test = UpdateSource.TestRun;
         try {
             Func<string,string,string> set = (from,copy) => {
@@ -109,18 +135,21 @@ internal static class UpdateMirrorChecks {
                 var now = UpdateSource.Current;
                 return now == null ? "none" : now.Text + " " + (now.Mirror == null ? "alone" : now.Mirror.Text);
             };
+            Func<string,string,bool> asks = (from,attached) => { Environment.SetEnvironmentVariable(UpdateSource.AttachedVariable,attached); set(from,null); var now = UpdateSource.Current; return now != null && now.Attachments; };
             string here = "http://127.0.0.1:8080/a/b", there = "http://127.0.0.1:8081/c/d";
             UpdateSource.TestRun = true;
             Need(set(null,null) == "none" && set(null,there) == "none" && set(here,null) == here + " alone" && set(here,there) == here + " " + there && set(here,ProductNames.Mirror) == here + " alone","the copy during the tests: on this PC only");
+            Need(!asks(here,null) && !asks(here,"0") && asks(here,"1"),"the files of the page of another forge: only when asked");
             UpdateSource.TestRun = false;
             if (!UpdateSource.ForTests) {
+                Need(asks(null,null) && !asks(null,"0") && !asks("https://example.org/a/b",null),"the files of the page, by themselves");
                 Need(set(null,null) == ProductNames.Repository + " " + ProductNames.Mirror,"the copy, by itself: " + set(null,null));
                 foreach (string off in new[]{ "0","off","http://example.org/a/b","https://example.org/a" }) Need(set(null,off) == ProductNames.Repository + " alone",UpdateSource.MirrorVariable + "=" + off + ": " + set(null,off));
                 Need(set("https://example.org/a/b",null) == "https://example.org/a/b alone" && set("https://example.org/a/b","https://example.org/c/d") == "https://example.org/a/b https://example.org/c/d","another source, and a copy of its own");
             }
         } finally {
             UpdateSource.TestRun = test;
-            Environment.SetEnvironmentVariable(UpdateSource.Variable,source); Environment.SetEnvironmentVariable(UpdateSource.MirrorVariable,mirror);
+            Environment.SetEnvironmentVariable(UpdateSource.Variable,source); Environment.SetEnvironmentVariable(UpdateSource.MirrorVariable,mirror); Environment.SetEnvironmentVariable(UpdateSource.AttachedVariable,files);
         }
     }
 
@@ -216,6 +245,69 @@ internal static class UpdateMirrorChecks {
         b.Staged(store,b.Check(store),"forge small@300000","a copy with another file is not asked again");
         b.Copied = null;
         UpdateHttp.Rests = Enumerable.Repeat(TimeSpan.FromMilliseconds(10),3).ToArray();
+    }
+    static void Attached(Pair b) {
+        const int much = 2 << 20, little = 300000;
+        b.Attached = true;
+        var store = b.Lay();
+        var r = b.Check(store);
+        b.Staged(store,r,"page small","a small archive from the page of the release");
+        Need(!r.Line.Contains("left aside") && r.Line.Contains(", the release's page)") && b.Forge.Seen.All(a => !a.Private && a.Query == "" && a.Agent == "Coroq/" + Product.Version),"what the page is told: " + b.Said(r));
+        b.Paged = n => n == 0 ? Answer.Moved(b.Forge.Prefix + "files/8") : null;
+        b.Staged(store = b.Lay(),b.Check(store),"page small, page 8","a page that sends to the files of the forge");
+        b.Paged = n => Answer.Moved(b.Copy.Prefix + "files/9");
+        b.Staged(store = b.Lay(),r = b.Check(store),"page small, copy 9","a page that sends to another site");
+        Need(!r.Line.Contains("left aside") && b.Copy.Seen.All(a => !a.Private && a.Query == "" && a.IfNoneMatch == null && a.Agent == "Coroq/" + Product.Version),"what the other site is told: " + b.Said(r));
+        b.Paged = n => n == 0 ? Answer.Moved(b.Copy.Prefix + "files/10") : null;
+        b.Staged(store = b.Lay(),b.Check(store),"page small, copy 10, page 8","a page that sends elsewhere in two steps");
+        b.Paged = n => Answer.Moved(b.Copy.Prefix + (n == 0 ? "files/10" : "files/9"));
+        b.Staged(store = b.Lay(),r = b.Check(store),"page small, copy 10, page 8, copy small","a page that sends elsewhere in three steps");
+        Need(r.Line.EndsWith("; the release's page (redirect, redirect) was left aside",StringComparison.Ordinal),"a page that sends elsewhere in three steps, said: " + r.Line);
+        foreach (string to in new[]{ "https://files.example.org/x.zip","http://files.example.org/x.zip","http://me@127.0.0.1:" + b.Copy.Port + "/files/9",b.Forge.Prefix + "user/login" }) {
+            b.Paged = n => Answer.Moved(to);
+            b.Staged(store = b.Lay(),b.Check(store),"page small, copy small","a page that sends to " + to);
+        }
+        foreach (int status in new[]{ 403,404,500 }) {
+            b.Paged = n => Status(status);
+            b.Staged(store = b.Lay(),r = b.Check(store),"page small, copy small","a page that answers HTTP " + status);
+            Need(r.Line.EndsWith("; the release's page (HTTP " + status + ") was left aside",StringComparison.Ordinal),"a page that answers HTTP " + status + ", said: " + r.Line);
+        }
+        b.Paged = n => Status(404); b.Copied = n => Status(503);
+        b.Staged(store = b.Lay(),r = b.Check(store),"page small, copy small, forge small","neither the page nor the copy");
+        Need(r.Line.EndsWith("; the release's page (HTTP 404) and 127.0.0.1 (HTTP 503) were left aside",StringComparison.Ordinal),"neither the page nor the copy, said: " + r.Line);
+        b.Staged(store = b.Lay(),b.Check(store,false),"page small, forge small","no page and no copy");
+        b.Copied = null;
+        b.Paged = n => n == 0 ? Short(b.Changes,much) : null;
+        b.Staged(store = b.Lay(),b.Check(store),"page small, page small@" + much,"a page cut halfway");
+        b.Paged = n => n == 0 ? Short(b.Changes,much) : Status(404);
+        b.Staged(store = b.Lay(),b.Check(store),"page small, page small@" + much + ", copy small@" + much,"a page cut halfway, then gone");
+        b.Paged = n => Short(b.Changes,little);
+        b.Staged(store = b.Lay(),b.Check(store),"page small, copy small@" + little,"a page that gives little");
+        var other = b.Changes.ToArray(); other[other.Length / 2] ^= 1;
+        b.Paged = n => Answer.Bytes(other);
+        b.Staged(store = b.Lay(),r = b.Check(store),"page small, copy small","a page with another file");
+        Need(r.Line.EndsWith("; the release's page (another file) was left aside",StringComparison.Ordinal),"a page with another file, said: " + r.Line);
+        b.Copied = n => Answer.Bytes(other);
+        b.Staged(store = b.Lay(),r = b.Check(store),"page small, copy small, forge small","a page and a copy with another file");
+        Need(r.Line.EndsWith("; the release's page (another file) and 127.0.0.1 (another file) were left aside",StringComparison.Ordinal),"a page and a copy with another file, said: " + r.Line);
+        b.Copied = n => Status(503); b.Forged = n => Short(b.Changes,little);
+        UpdateHttp.Rests = new TimeSpan[0];
+        r = b.Check(store = b.Lay());
+        Need(r.Outcome == UpdateFeed.Unreachable && r.Have == little && b.Zips == "page small, copy small, forge small" && r.Line.EndsWith("; the release's page (another file) and 127.0.0.1 (HTTP 503) were left aside",StringComparison.Ordinal),"a page with another file, then a forge that is cut: " + b.Said(r));
+        UpdateHttp.Rests = Enumerable.Repeat(TimeSpan.FromMilliseconds(10),3).ToArray();
+        b.Copied = b.Forged = null;
+        b.Staged(store,b.Check(store),"copy small@" + little,"a page with another file is not asked again");
+        Environment.SetEnvironmentVariable(UpdateFeed.SmallSwitch,"0");
+        try { b.Paged = null; b.Staged(store = b.Lay(),b.Check(store),"page whole","the full archive from the page of the release"); }
+        finally { Environment.SetEnvironmentVariable(UpdateFeed.SmallSwitch,null); }
+        UpdateHttp.BackAfter = TimeSpan.FromMilliseconds(100);
+        b.Forged = n => { var a = Answer.Bytes(b.Changes); a.Pace = 60; return a; };
+        b.Paged = n => Status(404); b.Copied = n => n == 0 ? Status(404) : null;
+        r = b.Check(store = b.Lay());
+        Need(b.Zips.StartsWith("page small, copy small, forge small, page small@0, copy small@0, page small@",StringComparison.Ordinal) && b.Zips.Split(',').Length == 7 && b.Asked.Last().StartsWith("copy small@",StringComparison.Ordinal),"a copy that comes later, without the page: " + b.Said(r));
+        b.Staged(store,r,b.Zips,"a copy that comes later, without the page");
+        b.Forged = b.Copied = b.Paged = null;
+        b.Attached = false;
     }
     static void Waits(Pair b) {
         b.Copied = n => { var a = Status(429); a.RetryAfter = "3600"; return a; };

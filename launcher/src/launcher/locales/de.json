@@ -294,7 +294,7 @@
   "seriesX": "Series X",
   "sessionLog": "Sitzungsprotokoll",
   "sessionLogHint": "Behält die letzten zwei, für Absturzberichte",
-  "nothingSent": "Es wird nichts gesendet, außer Ihrer Discord-Aktivität, wenn sie unten eingeschaltet ist. Der Launcher verbindet sich nur mit {0} und GitHub, um sich zu aktualisieren oder zu reparieren.",
+  "nothingSent": "Es wird nichts gesendet, außer Ihrer Discord-Aktivität, wenn sie unten eingeschaltet ist. Der Launcher verbindet sich nur mit {0}, dessen Download-Servern und GitHub, um sich zu aktualisieren oder zu reparieren.",
   "shaders": "Shader",
   "shadersEveryGame": "Shader aller Spiele",
   "deleteShadersOf": "{0}-Shader löschen…",

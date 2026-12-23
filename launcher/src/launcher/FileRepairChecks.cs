@@ -205,8 +205,9 @@ internal static class FileRepairChecks {
     static void Copies(string root,Published right) {
         Func<UpdateFeedChecks.Request,Answer> give = null;
         var other = right.Zip.ToArray(); other[other.Length / 2] ^= 1;
+        bool files = false;
         using (var copy = new UpdateFeedChecks.Server(asked => give(asked)))
-        using (var forge = new UpdateFeedChecks.Server(asked => UpdateFeedChecks.Serve(asked,new[]{ right }))) {
+        using (var forge = new UpdateFeedChecks.Server(asked => files && asked.Path == "/InternalEXE/coroq/releases/download/" + right.Tag + "/" + ProductNames.Portable ? Answer.Bytes(right.Zip) : UpdateFeedChecks.Serve(asked,new[]{ right }))) {
             var source = UpdateSource.Parse(forge.Prefix + "InternalEXE/coroq",true);
             source.Mirror = UpdateSource.Parse(copy.Prefix + "EternalEXE/coroq",true);
             string page = "/EternalEXE/coroq/releases/download/" + right.Tag + "/" + right.PackageName;
@@ -215,7 +216,7 @@ internal static class FileRepairChecks {
                 var p = Lay(root,source,true,right); Lose(p);
                 var r = p.Work.Run();
                 string copied = asks(copy), forged = asks(forge);
-                Need(r.Phase == RepairPhase.Done && Same(r.Replaced,Shader) && copied == ofCopy && forged == ofForge && p.Line.Contains(" was left aside") == said,what + ": " + r.Phase + ", the copy asked " + copied + ", the forge " + forged + "; " + p.Line);
+                Need(r.Phase == RepairPhase.Done && Same(r.Replaced,Shader) && copied == ofCopy && forged == ofForge && p.Line.Contains(" left aside") == said,what + ": " + r.Phase + ", the copy asked " + copied + ", the forge " + forged + "; " + p.Line);
                 p.AsShipped(null,what); p.Clean(what);
             };
             give = asked => asked.Path == page ? Answer.Bytes(right.Zip) : null;
@@ -229,6 +230,10 @@ internal static class FileRepairChecks {
             repairs("an archive the copy does not have",right.PackageName,UpdateFeed.SumsName + " " + right.PackageName,true);
             give = asked => Answer.Bytes(other);
             repairs("a copy with another file",right.PackageName,UpdateFeed.SumsName + " " + right.PackageName,true);
+            source.Attachments = true;
+            repairs("an archive the page of the release does not have either",right.PackageName,UpdateFeed.SumsName + " " + ProductNames.Portable + " " + ProductNames.Portable + " " + right.PackageName,true);
+            files = true;
+            repairs("an archive from the page of the release","",UpdateFeed.SumsName + " " + ProductNames.Portable,false);
         }
     }
 

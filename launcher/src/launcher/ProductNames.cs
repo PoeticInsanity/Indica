@@ -11,7 +11,7 @@ internal static class ProductNames {
     internal const string Launcher = "Coroq.exe", Desktop = "coroq-desktop.exe", Setup = "CoroqSetup.exe", FileList = "coroq-files.json";
     internal const string Marker = ".coroq-", Manifest = ".cqm", Seals = "cqseal", Images = "coroq";
     internal const string Repository = "https://git.gtahub.st/InternalEXE/coroq", Latest = Repository + "/releases/latest";
-    internal const string Mirror = "https://github.com/EternalEXE/coroq";
+    internal const string Mirror = "https://github.com/EternalEXE/coroq", Portable = "Coroq-windows-x64.zip";
     internal static string LatestShown { get { return Latest.Substring("https://".Length); } }
     internal static readonly string[] Programs = {"Coroq.exe","coroq-desktop.exe","coroq-cli.exe","coroq-nvprofile.exe",@"native\coroq-engine.exe",@"native\coroq-engine-znver5.exe",
         @"native\coroq-engine-znver4.exe",@"native\coroq-watch.exe"};

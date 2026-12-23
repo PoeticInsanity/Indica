@@ -267,7 +267,7 @@ internal sealed class FileRepair {
             long left = 0;
             Say(RepairPhase.Fetching,0);
             try {
-                UpdateHttp.Download(Source.Packages(Tag,Package,false,!UpdateHttp.Alone(zip)),zip,Most,trip,(got,size) => {
+                UpdateHttp.Download(Source.Packages(Tag,Package,false,UpdateHttp.Wrong(zip)),zip,Most,trip,(got,size) => {
                     double? percent = size > 0 ? Math.Floor(100.0 * got / size) / 100 : (double?)null;
                     state.Bytes = Math.Max(0,size);
                     if (percent != state.Percent) Say(RepairPhase.Fetching,percent);

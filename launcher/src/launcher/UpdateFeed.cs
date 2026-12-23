@@ -18,19 +18,22 @@ namespace Coroq {
 internal sealed class UpdatePlace {
     internal Uri Url;
     internal UpdateSource Of;
-    internal bool Mirror;
-    internal bool Holds(Uri url) { return Mirror ? Of.Serves(url) : Of.SameOrigin(url); }
+    internal bool Mirror, Page;
+    internal string Name { get { return Page ? "the release's page" : Url.Host; } }
+    internal int Hops { get { return Page ? 2 : UpdateHttp.Hops; } }
+    internal bool Holds(Uri url) { return Page ? Of.Sends(url) : Mirror ? Of.Serves(url) : Of.SameOrigin(url); }
 }
 
 internal sealed class UpdateSource {
     internal const string Default = ProductNames.Repository;
-    internal const string Variable = "COROQ_UPDATE_SOURCE", MirrorVariable = "COROQ_UPDATE_MIRROR";
+    internal const string Variable = "COROQ_UPDATE_SOURCE", MirrorVariable = "COROQ_UPDATE_MIRROR", AttachedVariable = "COROQ_UPDATE_ATTACHED";
     internal const string SmallPage = "updates";
     static readonly Regex Part = new Regex(@"\A[A-Za-z0-9][A-Za-z0-9._-]{0,99}\z");
     internal readonly Uri Root;
     internal readonly string Owner, Repo, Text;
     internal readonly bool Overridden;
     internal UpdateSource Mirror;
+    internal bool Attachments;
     UpdateSource(Uri root,string owner,string repo,bool overridden) {
         Root = root; Owner = owner; Repo = repo; Overridden = overridden;
         Text = root.GetLeftPart(UriPartial.Authority) + "/" + owner + "/" + repo;
@@ -56,7 +59,10 @@ internal sealed class UpdateSource {
             string asked = Environment.GetEnvironmentVariable(Variable);
             bool own = !String.IsNullOrWhiteSpace(asked);
             var source = Reached(own ? Parse(asked,true) : Parse(Default,false));
-            if (source != null) source.Mirror = MirrorOf(Environment.GetEnvironmentVariable(MirrorVariable),own);
+            if (source == null) return null;
+            source.Mirror = MirrorOf(Environment.GetEnvironmentVariable(MirrorVariable),own);
+            string attached = Environment.GetEnvironmentVariable(AttachedVariable);
+            source.Attachments = own ? attached == "1" : attached != "0";
             return source;
         }
     }
@@ -81,16 +87,26 @@ internal sealed class UpdateSource {
         if (Release.Number(tag) == null || !Part.IsMatch(file)) throw new ArgumentException("Unexpected download name");
         return new Uri(Root,Owner + "/" + Repo + "/raw/branch/" + Branch + "/" + tag + "/" + file);
     }
-    Uri Attached(string page,string file) { return new Uri(Root,Owner + "/" + Repo + "/releases/download/" + page + "/" + file); }
-    internal UpdatePlace[] Packages(string tag,string file,bool small = false,bool mirror = true) {
-        var places = new List<UpdatePlace> { new UpdatePlace { Of = this, Url = Download(tag,file) }, new UpdatePlace { Of = this, Url = Attached(tag,file) } };
-        if (mirror && Mirror != null) places.Insert(0,new UpdatePlace { Of = Mirror, Url = Mirror.Attached(small ? SmallPage : tag,file), Mirror = true });
-        return places.ToArray();
+    Uri OnPage(string page,string file) { return new Uri(Root,Owner + "/" + Repo + "/releases/download/" + page + "/" + file); }
+    internal static string AttachedName(string tag,string file) {
+        string start = UpdateFeed.SmallName(tag.Substring(1),"");
+        start = start.Substring(0,start.Length - 4);
+        return file.StartsWith(start,StringComparison.Ordinal) ? "launcher-update-" + file.Substring(start.Length,file.Length - start.Length - 4) + "-to-" + tag.Substring(1) + ".zip" : ProductNames.Portable;
+    }
+    internal UpdatePlace[] Packages(string tag,string file,bool small = false,string[] wrong = null) {
+        var places = new List<UpdatePlace> { new UpdatePlace { Of = this, Url = Download(tag,file) }, new UpdatePlace { Of = this, Url = OnPage(tag,file) } };
+        if (Mirror != null) places.Insert(0,new UpdatePlace { Of = Mirror, Url = Mirror.OnPage(small ? SmallPage : tag,file), Mirror = true });
+        if (Attachments) places.Insert(0,new UpdatePlace { Of = this, Url = OnPage(tag,AttachedName(tag,file)), Mirror = true, Page = true });
+        return places.Where(p => !p.Mirror || wrong == null || !wrong.Contains(p.Name)).ToArray();
     }
     internal bool Redirect(Uri url) { return SameOrigin(url); }
     internal bool Serves(Uri url) {
         return SameOrigin(url) || (Root.Host == "github.com" && url != null && url.IsAbsoluteUri && url.Scheme == Uri.UriSchemeHttps && url.IsDefaultPort &&
             url.UserInfo.Length == 0 && url.Fragment.Length == 0 && url.Host.EndsWith(".githubusercontent.com",StringComparison.OrdinalIgnoreCase));
+    }
+    internal bool Sends(Uri url) {
+        return SameOrigin(url) || (url != null && url.IsAbsoluteUri && url.Scheme == Root.Scheme && url.UserInfo.Length == 0 &&
+            (Root.IsLoopback ? url.IsLoopback : !url.IsLoopback && url.HostNameType == UriHostNameType.Dns));
     }
 }
 
@@ -115,9 +131,14 @@ internal static class UpdateHttp {
         internal TimeSpan Wait = BackAfter;
         string other;
         bool again;
-        internal string Said { get { string aside = Aside ?? other ?? Failed; return aside == null ? "" : "; " + aside + " was left aside"; } }
+        internal string Said {
+            get {
+                string aside = String.Join(And,new[]{ other,Aside ?? Failed }.Where(x => x != null));
+                return aside.Length == 0 ? "" : "; " + aside + (aside.Contains(And) ? " were" : " was") + " left aside";
+            }
+        }
         internal bool Again(string file) {
-            if (From != null && (again || !Resumed)) { File.WriteAllBytes(file + AloneMark,new byte[0]); other = From + " (another file)"; }
+            if (From != null && (again || !Resumed)) { File.AppendAllText(file + WrongMark,From + "\n"); other = (other == null ? "" : other + And) + From + " (another file)"; }
             else if (Resumed && !again) again = true;
             else return false;
             File.Delete(file);
@@ -189,7 +210,8 @@ internal static class UpdateHttp {
         catch (NotSupportedException e) { throw new Failure("network",0,e.GetType().Name); }
         catch (IOException e) { throw new Failure("network",0,e.GetType().Name); }
     }
-    static HttpWebResponse Follow(Uri url,Func<Uri,bool> allowed,Func<Uri,bool> redirect,int timeout,int stall,Action<HttpWebRequest> setup) {
+    static HttpWebResponse Follow(UpdatePlace place,int timeout,int stall,Action<HttpWebRequest> setup) { return Follow(place.Url,place.Holds,place.Holds,timeout,stall,setup,place.Hops); }
+    static HttpWebResponse Follow(Uri url,Func<Uri,bool> allowed,Func<Uri,bool> redirect,int timeout,int stall,Action<HttpWebRequest> setup,int most = Hops) {
         for (int hop = 0; ; hop++) {
             if (!(hop == 0 ? allowed(url) : redirect(url) && allowed(url))) throw new Failure("place",0,url.GetLeftPart(UriPartial.Authority));
             var request = Open(url,timeout,stall);
@@ -200,7 +222,7 @@ internal static class UpdateHttp {
             string location = response.Headers[HttpResponseHeader.Location];
             response.Close();
             Uri next;
-            if (hop >= Hops || location == null || !Uri.TryCreate(url,location,out next)) throw new Failure("redirect",code,"redirect");
+            if (hop >= most || location == null || !Uri.TryCreate(url,location,out next)) throw new Failure("redirect",code,"redirect");
             if (SignIn(url,next)) throw new Failure("login",code,"sign-in page");
             url = next;
         }
@@ -260,7 +282,7 @@ internal static class UpdateHttp {
     }
     static long Size(UpdatePlace place) {
         HttpWebRequest sent = null;
-        using (var response = Follow(place.Url,place.Holds,place.Holds,15000,15000,request => { sent = request; request.AddRange(0); })) {
+        using (var response = Follow(place,15000,15000,request => { sent = request; request.AddRange(0); })) {
             int code = (int)response.StatusCode;
             long start, total = response.ContentLength;
             if (code == 206) Range(response.Headers[HttpResponseHeader.ContentRange],out start,out total);
@@ -283,8 +305,8 @@ internal static class UpdateHttp {
             if (stop != null && stop()) throw new Failure("stopped",0,"stopped");
     }
 
-    const string AloneMark = ".alone";
-    internal static bool Alone(string file) { return File.Exists(file + AloneMark); }
+    const string WrongMark = ".wrong", And = " and ";
+    internal static string[] Wrong(string file) { return File.Exists(file + WrongMark) ? File.ReadAllLines(file + WrongMark) : new string[0]; }
     static void FirstOf(UpdatePlace[] places,string part,Trip trip,Action<UpdatePlace> ask) {
         string failed = null;
         for (int k = 0; ; k++) {
@@ -296,7 +318,7 @@ internal static class UpdateHttp {
                 long got = Held(part) - had;
                 if (place.Mirror) {
                     if (e.Kind == "stopped" || (Passing(e) && got >= Step)) throw;
-                    failed = place.Url.Host + " (" + (e.Kind == "status" ? "" : e.Kind + ", ") + e.Message + ")";
+                    failed = (failed == null ? "" : failed + And) + place.Name + " (" + (e.Kind == "status" ? "" : e.Kind + ", ") + e.Message + ")";
                     continue;
                 }
                 trip.Failed = failed;
@@ -311,11 +333,11 @@ internal static class UpdateHttp {
         if (Held(part) >= most) File.Delete(part);
         long begun = Held(part), step = begun;
         trip.From = trip.Aside = trip.Failed = null;
-        var mirror = places.FirstOrDefault(p => p.Mirror);
-        Func<long,bool> back = size => { try { return Size(mirror) == size; } catch (Failure) { return false; } };
+        var mirrors = places.Where(p => p.Mirror).ToArray();
+        Func<long,bool> back = size => mirrors.Any(p => { try { return Size(p) == size; } catch (Failure) { return false; } });
         for (int missed = 0; ; missed++) {
             trip.Resumed = false;
-            try { FirstOf(places,part,trip,place => Bring(place,file,part,most,trip,progress,stop,room,mirror == null || place.Mirror ? null : back)); return; }
+            try { FirstOf(places,part,trip,place => Bring(place,file,part,most,trip,progress,stop,room,mirrors.Length == 0 || place.Mirror ? null : back)); return; }
             catch (Failure e) {
                 long have = Held(part);
                 if (e.Kind == "back") { trip.Aside = trip.Failed = null; step = have; missed = -1; continue; }
@@ -330,7 +352,7 @@ internal static class UpdateHttp {
         long have = Held(part);
         for (int attempt = 0; ; attempt++) {
             long from = have, total;
-            using (var response = Follow(place.Url,place.Holds,place.Holds,place.Mirror ? 15000 : 30000,place.Mirror ? 30000 : 60000,request => { if (from > 0) request.AddRange(from); })) {
+            using (var response = Follow(place,place.Mirror ? 15000 : 30000,place.Mirror ? 30000 : 60000,request => { if (from > 0) request.AddRange(from); })) {
                 int code = (int)response.StatusCode;
                 if (code == 416 && from > 0 && attempt == 0 && !place.Mirror) { File.Delete(part); have = 0; continue; }
                 bool partial = code == 206 && from > 0;
@@ -357,7 +379,7 @@ internal static class UpdateHttp {
                         if (stop != null && stop()) throw new Failure("stopped",code,"stopped");
                         if (from + written + n > most) throw new Failure("size",code,"over " + most.ToString(CultureInfo.InvariantCulture) + " bytes");
                         output.Write(buffer,0,n);
-                        if (place.Mirror) trip.From = place.Url.Host;
+                        if (place.Mirror) trip.From = place.Name;
                         written += n;
                         if (progress != null) progress(from + written,total);
                         if (total - from - written < Step || since.Elapsed < (place.Mirror ? SlowAfter : trip.Wait)) continue;
@@ -698,7 +720,7 @@ internal static class UpdateFeed {
                 long left = 0;
                 fetched = true;
                 try {
-                    UpdateHttp.Download(o.Source.Packages(tag,package.Name,package.Small,!UpdateHttp.Alone(zip)),zip,o.Most,trip,
+                    UpdateHttp.Download(o.Source.Packages(tag,package.Name,package.Small,UpdateHttp.Wrong(zip)),zip,o.Most,trip,
                         o.Progress == null ? (Action<long,long>)null : (got,size) => o.Progress(version,got,size),o.Stop,bytes => { left = bytes; Updater.Room(downloads,bytes); });
                     if ((trip.Resumed || trip.From != null) && File.Exists(zip) && Updater.HashFile(zip) != package.Sha && trip.Again(zip)) continue;
                     if (o.Downloaded != null) o.Downloaded(zip);

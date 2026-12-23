@@ -294,7 +294,7 @@
   "seriesX": "Series X",
   "sessionLog": "Dziennik sesji",
   "sessionLogHint": "Zachowuje dwa ostatnie do raportów awarii",
-  "nothingSent": "Nic nie jest wysyłane poza Twoją aktywnością na Discordzie, jeśli jest włączona poniżej. Program łączy się tylko z {0} i GitHubem, aby się zaktualizować lub naprawić.",
+  "nothingSent": "Nic nie jest wysyłane poza Twoją aktywnością na Discordzie, jeśli jest włączona poniżej. Program łączy się tylko z {0}, jego serwerami pobierania i GitHubem, aby się zaktualizować lub naprawić.",
   "shaders": "Shadery",
   "shadersEveryGame": "Shadery wszystkich gier",
   "deleteShadersOf": "Usuń shadery {0}…",

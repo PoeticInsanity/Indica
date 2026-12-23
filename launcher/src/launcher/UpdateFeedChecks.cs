@@ -63,14 +63,16 @@ internal static class UpdateFeedChecks {
                 HttpListenerContext context;
                 try { context = listener.GetContext(); }
                 catch (Exception e) { if (e is OutOfMemoryException) throw; return; }
-                try { Handle(context); }
-                catch (Exception e) { if (e is OutOfMemoryException) throw; try { context.Response.Abort(); } catch (Exception) {} }
+                new Thread(() => {
+                    try { Handle(context); }
+                    catch (Exception e) { if (e is OutOfMemoryException) throw; try { context.Response.Abort(); } catch (Exception) {} }
+                }) { IsBackground = true, Name = "update test answer" }.Start();
             }
         }
         void Handle(HttpListenerContext context) {
             var asked = new Request { Path = context.Request.Url.AbsolutePath, Query = context.Request.Url.Query, Range = context.Request.Headers["Range"],
                 IfNoneMatch = context.Request.Headers["If-None-Match"], Agent = context.Request.UserAgent,
-                Private = context.Request.Headers["Authorization"] != null || context.Request.Headers["Cookie"] != null };
+                Private = context.Request.Headers["Authorization"] != null || context.Request.Headers["Cookie"] != null || context.Request.Headers["Referer"] != null };
             lock (seen) seen.Add(asked);
             var answer = route(asked) ?? Answer.Missing();
             var response = context.Response;
@@ -114,7 +116,7 @@ internal static class UpdateFeedChecks {
         readonly TimeSpan[] rests = UpdateHttp.Rests;
         internal Saved() {
             UpdateHttp.Rests = new TimeSpan[0];
-            foreach (string n in new[]{ UpdateSource.Variable,UpdateSource.MirrorVariable,UpdateFeed.Switch,UpdateFeed.SmallSwitch,"COROQ_UPDATE_ISOLATION",KeptVersion.Switch })
+            foreach (string n in new[]{ UpdateSource.Variable,UpdateSource.MirrorVariable,UpdateSource.AttachedVariable,UpdateFeed.Switch,UpdateFeed.SmallSwitch,"COROQ_UPDATE_ISOLATION",KeptVersion.Switch })
                 variables[n] = Environment.GetEnvironmentVariable(n);
         }
         public void Dispose() {

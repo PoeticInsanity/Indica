@@ -100,7 +100,7 @@ internal sealed partial class Shell {
         string home = Directory.CreateDirectory(Path.Combine(root,"nonetwork","Roaming","Coroq")).FullName;
         string updates = Directory.CreateDirectory(Path.Combine(root,"nonetwork","updates")).FullName;
         string[] variables = { "COROQ_UPDATE_URL","COROQ_UPDATE_STREAM","COROQ_IMMEDIATE_UPDATE","COROQ_TEST_UPDATE_SECONDS",
-            "COROQ_AUTO_SEND","COROQ_OPTIONAL_START_POINTS","COROQ_PERSONAL_NEWS","COROQ_LAUNCHER_UPDATES",UpdateSource.Variable,UpdateSource.MirrorVariable };
+            "COROQ_AUTO_SEND","COROQ_OPTIONAL_START_POINTS","COROQ_PERSONAL_NEWS","COROQ_LAUNCHER_UPDATES",UpdateSource.Variable,UpdateSource.MirrorVariable,UpdateSource.AttachedVariable };
         var before = variables.ToDictionary(v => v,v => Environment.GetEnvironmentVariable(v));
         string oldRoot = Updater.RootForTests;
         var opened = new List<string>();
