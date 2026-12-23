@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use super::interp;
 use super::pairs::{BARRIER, GROUP_SPACE};
 use super::{Bin, Module, Op, Rmw, Term, Ty, TypeDef, V, for_each_operand, successors};
-use cells::{Group, Lanes, Sure};
+use cells::{Cells, Group, Lanes, Meeting, Sure};
 
 mod cells;
 #[cfg(test)]
@@ -22,12 +22,16 @@ const TURNS: u8 = 32;
 const WAVE: u8 = 64;
 const UAV_FENCES: i64 = 2 | 4;
 const GROUP_FENCE: i64 = 8;
+const ANY_WAIT: i64 = i64::MAX;
 const EXCHANGE: i64 = 8;
 const GROUP_ATOMICS: i64 = 100;
 const COUNTERS: i64 = 200;
 const RAW_BUFFER: i64 = 11;
 const STRUCTURED_BUFFER: i64 = 12;
 const SUM_DEPTH: usize = 6;
+const CONSOLE_WAVE: usize = 64;
+const HALF: usize = 32;
+const PAIRS_COUNTER: &str = "lane_pairs";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Use {
@@ -204,6 +208,19 @@ pub(crate) struct Halves {
     pub told: Vec<String>,
     pub listed: usize,
     pub two_views: usize,
+    pub read_first: usize,
+    pub between_waves: usize,
+    pub read_again: usize,
+    pub unwaited: usize,
+}
+
+struct Met {
+    r: usize,
+    w: usize,
+    after: bool,
+    before: bool,
+    shared: bool,
+    meeting: Meeting,
 }
 
 struct Reach {
@@ -222,16 +239,19 @@ impl Reach {
 impl Module {
     pub(crate) fn halves(&self, one_wave: bool, lds: u32) -> Halves {
         let size = interp::group(self).unwrap_or([64, 1, 1]);
+        let wave = interp::lanes_of(self).map_or(CONSOLE_WAVE, |(_, wave)| wave.unwrap_or(HALF as u32) as usize);
+        let wave = if one_wave { wave } else { CONSOLE_WAVE };
         let (rpo, preds, idom) = self.analyze();
         let mut numbers = Numbers::new(self, &rpo);
         let mut found: Vec<Access> = Vec::new();
         for &b in &rpo {
             let when = self.ways_to(b, &preds, &idom);
             for (at, &i) in self.blocks[b].body.iter().enumerate() {
-                let Some(mut a) = self.access(i, &mut numbers) else { continue };
-                if a.name.starts_with("group") && a.place.last().is_some_and(|&p| self.lowest_of(p, SUM_DEPTH) >= i64::from(lds)) {
-                    continue;
-                }
+                let own = match self.insts[i as usize].op {
+                    Op::Load(p) | Op::Store(p, _) | Op::AtomicRmw(_, p, _) | Op::CmpXchg(p, ..) => self.own_word(p, i64::from(lds)),
+                    _ => false,
+                };
+                let Some(mut a) = (if own { None } else { self.access(i, &mut numbers) }) else { continue };
                 a.chosen = a.place.iter().map(|&p| numbers.number(p)).collect();
                 a.from = a.chosen.iter().fold(0, |f, &n| f | numbers.from[n as usize]);
                 (a.block, a.at) = (b, at);
@@ -246,8 +266,10 @@ impl Module {
         let heads: Vec<usize> = rpo.iter().copied().filter(|&b| self.comes_back_to(b, &[])).collect();
         let apart = first.each_ref().map(|first| heads.iter().copied().filter(|&b| self.comes_back_to(b, first)).collect());
         let first = |a: &Access| &first[a.fence_index()][..];
-        let reach: Vec<Reach> = found.iter().map(|a| self.unsynced(a, first(a), one_wave)).collect();
-        let (mut two_views, mut listed) = (0, 0);
+        let reach: Vec<Reach> = found.iter().map(|a| self.unsynced(a, first(a), one_wave, a.fence)).collect();
+        let waits: Vec<usize> = (0..self.blocks.len()).map(|b| self.sync_after(b, 0, false, ANY_WAIT)).collect();
+        let in_step: Vec<Reach> = found.iter().map(|a| self.unsynced(a, &waits, false, ANY_WAIT)).collect();
+        let (mut two_views, mut listed, mut read_first, mut read_again, mut unwaited) = (0, 0, 0, 0, 0);
         let mut pairs: Vec<(usize, usize, bool, bool)> = Vec::new();
         for i in 0..found.len() {
             for j in i..found.len() {
@@ -256,13 +278,23 @@ impl Module {
                 if b.what == Use::Read || a.fence != b.fence || a.joins.is_some() && a.joins == b.joins {
                     continue;
                 }
-                let (after, before) = (reach[w].has(a, first(a)), reach[r].has(b, first(b)));
+                let (after, mut before) = (reach[w].has(a, first(a)), reach[r].has(b, first(b)));
+                let again = i != j && a.what != Use::Write && a.view == b.view;
+                read_again += usize::from(again);
+                unwaited += usize::from(again && (after || before));
                 if !after && !before && i != j {
                     continue;
                 }
                 if a.view != b.view {
                     two_views += 1;
                     continue;
+                }
+                if a.what == Use::Read && before && !in_step[r].has(b, &waits) {
+                    read_first += 1;
+                    before = false;
+                    if !after {
+                        continue;
+                    }
                 }
                 pairs.push((r, w, after, before));
             }
@@ -271,20 +303,44 @@ impl Module {
         used.sort_unstable();
         used.dedup();
         let asked: Vec<&Access> = used.iter().map(|&k| &found[k]).collect();
-        let mut lanes = Lanes::new(self, Group { size, one_wave }, apart, i64::from(lds), &mut numbers);
-        let (cells, group) = (lanes.cells(&asked), lanes.group());
-        let names = lanes.names();
+        let group = Group { size, one_wave, wave, next: false };
+        let mut lanes = Lanes::new(self, group, &apart, i64::from(lds), &mut numbers);
+        let (cells, names) = (lanes.cells(&asked), lanes.names());
+        let at = |k: usize| used.binary_search(&k).expect("a cell of each");
+        let mut met: Vec<Met> = Vec::new();
+        for (r, w, after, before) in pairs {
+            let [x, y] = [r, w].map(|k| (&found[k], &cells[at(k)]));
+            let Some(meeting) = group.meet(x, y, after && x.0.what == Use::Read) else { continue };
+            if meeting.sure == Sure::ListedTwice {
+                listed += usize::from(r != w);
+                continue;
+            }
+            met.push(Met { r, w, after, before, shared: false, meeting });
+        }
+        let across = |m: &Met, group: &Group, cells: &[Cells]| {
+            let [x, y] = [m.r, m.w].map(|k| (&found[k], &cells[at(k)]));
+            m.meeting.sure >= Sure::AtTimes && group.meet_across(x, y)
+        };
+        for m in &mut met {
+            m.shared = across(m, &group, &cells);
+        }
+        let view = |m: &Met| found[m.r].fence == UAV_FENCES;
+        if met.iter().any(|m| view(m) && !m.shared && m.meeting.sure >= Sure::AtTimes) {
+            let group = Group { next: true, ..group };
+            let cells = Lanes::new(self, group, &apart, i64::from(lds), &mut numbers).cells(&asked);
+            for m in met.iter_mut().filter(|m| view(m)) {
+                m.shared |= across(m, &group, &cells);
+            }
+        }
+        let all = met.len();
+        met.retain(|m| !(view(m) && m.shared));
+        let between_waves = all - met.len();
         let mut lines: BTreeMap<String, (usize, String)> = BTreeMap::new();
-        for (i, j, after, before) in pairs {
-            let [x, y] = [i, j].map(|k| &cells[used.binary_search(&k).expect("a cell of each")]);
+        for Met { r: i, w: j, after, before, shared, meeting } in met {
+            let [x, y] = [i, j].map(|k| &cells[at(k)]);
             let (r, w) = (&found[i], &found[j]);
             let lost = x.lost().or(y.lost()).and_then(|n| names.get(&n));
             let known = x.known() && y.known();
-            let Some(meeting) = group.meet((r, x), (w, y)) else { continue };
-            if meeting.sure == Sure::ListedTwice {
-                listed += usize::from(i != j);
-                continue;
-            }
             let order = match (r.what, after, before) {
                 _ if i == j => "several lanes at once",
                 (Use::Read, true, true) => "read after write and before",
@@ -293,13 +349,15 @@ impl Module {
                 _ => "write after write",
             };
             let line = format!(
-                "{order}, {} {}, {}{} ({} / {}",
+                "{order}, {} {}, {}{}{} ({} / {}",
                 r.name,
                 w.name,
                 if meeting.halves { "two waves" } else { "one wave" },
+                if shared { " as two of the title's" } else { "" },
                 match (meeting.sure, lost) {
                     (Sure::Always, _) => String::new(),
                     (Sure::AtTimes, _) => " at times".to_owned(),
+                    (Sure::Oddly, _) => " with odd constants".to_owned(),
                     (_, _) if !known => " perhaps, not worked out".to_owned(),
                     (_, None) => " perhaps".to_owned(),
                     (_, Some(by)) => format!(" perhaps by {by}"),
@@ -309,7 +367,8 @@ impl Module {
             );
             lines.entry(line).or_insert_with(|| (0, meeting.to_string())).0 += 1;
         }
-        Halves { told: lines.into_iter().map(|(l, (n, eg))| format!("{n} x {l}; {eg})")).collect(), listed, two_views }
+        let told = lines.into_iter().map(|(l, (n, eg))| format!("{n} x {l}; {eg})")).collect();
+        Halves { told, listed, two_views, read_first, between_waves, read_again, unwaited }
     }
 
     fn access(&self, i: u32, numbers: &mut Numbers<'_>) -> Option<Access> {
@@ -428,6 +487,12 @@ impl Module {
         count.max(1) * field.map_or(4, one)
     }
 
+    fn own_word(&self, ptr: V, lds: i64) -> bool {
+        let of_the_pairs = |base: V| matches!(base, V::Global(g) if self.globals[g as usize].name == PAIRS_COUNTER);
+        let counter = matches!(ptr, V::Inst(i) if matches!(self.insts[i as usize].op, Op::Gep(_, base, _) if of_the_pairs(base)));
+        counter || self.place_of(ptr).is_some_and(|at| self.lowest_of(at, SUM_DEPTH) >= lds)
+    }
+
     fn lowest_of(&self, v: V, deep: usize) -> i64 {
         if let Some(k) = self.int_value(v) {
             return k;
@@ -504,8 +569,8 @@ impl Module {
         self.blocks[b].body.iter().skip(start).position(|&i| orders(i)).map_or(usize::MAX, |k| start + k)
     }
 
-    fn unsynced(&self, a: &Access, first: &[usize], one_wave: bool) -> Reach {
-        let until = self.sync_after(a.block, a.at + 1, one_wave, a.fence);
+    fn unsynced(&self, a: &Access, first: &[usize], one_wave: bool, fence: i64) -> Reach {
+        let until = self.sync_after(a.block, a.at + 1, one_wave, fence);
         let mut heads = vec![false; self.blocks.len()];
         let mut work = if until == usize::MAX { vec![a.block] } else { Vec::new() };
         while let Some(b) = work.pop() {

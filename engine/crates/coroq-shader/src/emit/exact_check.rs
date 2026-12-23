@@ -163,18 +163,34 @@ pub fn check_halves(
         return Verdict::Failed("the module of the translation was not kept".into());
     };
     let Some((threads, wave)) = interp::lanes_of(&m) else { return Verdict::Same };
-    let one_wave = wave.is_some_and(|w| threads <= w);
-    let lds = match &native.io {
-        StageIo::Cs(cs) => super::by_hash::lds_bytes(&native.code, cs) / 4,
-        _ => 0,
+    let (lds, paired) = match &native.io {
+        StageIo::Cs(cs) => (super::by_hash::lds_bytes(&native.code, cs) / 4, cs.threads.iter().product::<u32>() == 2 * threads),
+        _ => (0, false),
     };
+    let console = if native.wave64 { 64 } else { 32 };
+    let one_wave = paired || wave.unwrap_or(32) >= console || wave.is_some_and(|w| threads <= w);
     let found = m.halves(one_wave, lds);
-    let group = if one_wave { format!("{threads} threads in one wave") } else { format!("{threads} threads") };
+    let group = match (one_wave, paired) {
+        (_, true) => format!("{threads} threads by pairs"),
+        (true, _) if wave.is_none_or(|w| threads > w) => format!("{threads} threads by whole waves"),
+        (true, _) => format!("{threads} threads in one wave"),
+        _ => format!("{threads} threads"),
+    };
     let mut two = String::new();
-    for (n, what) in [(found.listed, "one place memory names for both"), (found.two_views, "two views, one of them written")] {
+    for (n, what) in [
+        (found.listed, "one place memory names for both"),
+        (found.two_views, "two views, one of them written"),
+        (found.read_first, "read before a wait of the group, then written"),
+        (found.between_waves, "shared by two of the title's waves as well"),
+    ] {
         if n != 0 {
             two += &format!("; {what}, {n} times");
         }
+    }
+    match (found.read_again, found.unwaited) {
+        (0, _) => two += "; it reads nothing it writes",
+        (n, 0) => two += &format!("; {n} reads of what it writes, a wait between them all"),
+        (n, k) => two += &format!("; {n} reads of what it writes, {k} without a wait"),
     }
     if found.told.is_empty() {
         return Verdict::Proven(format!("{group}: nothing is written that another lane reads or writes in the same view{two}"));

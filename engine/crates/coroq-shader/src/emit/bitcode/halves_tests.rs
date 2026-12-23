@@ -45,6 +45,17 @@ fn first_lane_writes(m: &mut Module, order: Option<u32>) {
     m.terminate(join, Term::Ret);
 }
 
+fn sized(m: &mut Module, size: [u32; 3]) {
+    let [x, y, z, tag] = [size[0], size[1], size[2], 4].map(|k| {
+        let k = m.i32(k);
+        Some(m.md_value(k))
+    });
+    let size = Some(m.md_node(vec![x, y, z]));
+    let props = Some(m.md_node(vec![tag, size]));
+    let entry = m.md_node(vec![None, None, None, None, props]);
+    m.named_md("dx.entryPoints", vec![entry]);
+}
+
 #[test]
 fn a_cell_one_lane_writes_and_the_others_read_is_told_until_the_two_are_ordered() {
     let line = |waves, lanes| format!("1 x read after write, group read group write, {waves} (one place / one place; lanes {lanes} at 0)");
@@ -119,7 +130,7 @@ fn a_cell_read_then_written_in_one_view_is_told_when_two_lanes_share_it() {
 }
 
 #[test]
-fn a_lane_that_reads_the_cell_of_its_neighbour_is_told() {
+fn a_lane_that_reads_the_cell_of_its_neighbour_in_any_group_is_only_counted() {
     for (by, mask, lines) in [(4, 1, 1), (4, 0, 1), (0, 3, 1), (0, 1, 0), (256, 1, 0)] {
         let mut m = Module::default();
         let b = m.new_block();
@@ -129,8 +140,33 @@ fn a_lane_that_reads_the_cell_of_its_neighbour_is_told() {
         let next = moved(&mut m, b, at, Bin::Add, by);
         loaded(&mut m, b, view, next, mask);
         m.terminate(b, Term::Ret);
-        let line = "1 x read after write, raw read raw write, two waves (lane / lane";
-        assert_eq!(told(&m, false, 0), vec![line; lines], "{by} {mask}");
+        let found = m.halves(false, 0);
+        assert_eq!((found.told.len(), found.between_waves), (0, lines), "{by} {mask}");
+    }
+}
+
+#[test]
+fn a_lane_that_reads_the_cell_of_a_neighbour_of_its_group_is_told() {
+    for (within, lines, counted) in [(true, 1, 0), (false, 0, 1)] {
+        let mut m = Module::default();
+        let i32t = m.int(32);
+        let b = m.new_block();
+        let [k1, k2, k6, k63] = [1, 2, 6, 63].map(|k| m.i32(k));
+        let v = view(&mut m, b, WRITTEN);
+        let group = id(&mut m, b, true);
+        let lane = op(&mut m, b, "flattenedThreadIdInGroup.i32", 96, i32t, &[]);
+        let next = m.bin(b, Bin::Add, lane, k1);
+        let next = if within { m.bin(b, Bin::And, next, k63) } else { next };
+        let start = m.bin(b, Bin::Shl, group, k6);
+        let [own, next] = [lane, next].map(|l| {
+            let at = m.bin(b, Bin::Add, start, l);
+            m.bin(b, Bin::Shl, at, k2)
+        });
+        stored(&mut m, b, v, own, lane);
+        loaded(&mut m, b, v, next, 1);
+        m.terminate(b, Term::Ret);
+        let found = m.halves(false, 0);
+        assert_eq!((found.told.len(), found.between_waves), (lines, counted), "{:?}", found.told);
     }
 }
 
@@ -158,7 +194,7 @@ fn two_writes_of_one_cell_are_told_unless_their_order_does_not_count() {
     let mut m = Module::default();
     let b = m.new_block();
     let (v, at) = (view(&mut m, b, WRITTEN), id(&mut m, b, true));
-    let k1 = m.i32(1);
+    let (at, k1) = (moved(&mut m, b, at, Bin::Shl, 2), m.i32(1));
     stored(&mut m, b, v, at, k1);
     stored(&mut m, b, v, at, at);
     m.terminate(b, Term::Ret);
@@ -170,7 +206,7 @@ fn two_writes_of_one_cell_are_told_unless_their_order_does_not_count() {
         let i32t = m.int(32);
         let b = m.new_block();
         let (view, at) = (view(&mut m, b, WRITTEN), id(&mut m, b, true));
-        let k0 = m.i32(0);
+        let (at, k0) = (moved(&mut m, b, at, Bin::Shl, 2), m.i32(0));
         for kind in kinds {
             let kind = m.i32(kind);
             op(&mut m, b, "atomicBinOp.i32", 78, i32t, &[view, kind, at, k0, k0, at]);
@@ -237,6 +273,30 @@ fn a_wait_that_orders_group_memory_alone_leaves_the_views_unordered() {
 }
 
 #[test]
+fn a_cell_read_before_a_wait_of_the_group_and_written_after_it_is_only_counted() {
+    for (mode, read_after, lines, counted) in [(1 | 8, false, 0, 1), (8, false, 1, 0), (1 | 8, true, 1, 0), (1 | 2 | 8, false, 0, 0)] {
+        let mut m = Module::default();
+        let b = m.new_block();
+        let k4 = m.i32(4);
+        let v = view(&mut m, b, WRITTEN);
+        if read_after {
+            stored(&mut m, b, v, k4, k4);
+        } else {
+            loaded(&mut m, b, v, k4, 1);
+        }
+        barrier(&mut m, b, mode);
+        if read_after {
+            loaded(&mut m, b, v, k4, 1);
+        } else {
+            stored(&mut m, b, v, k4, k4);
+        }
+        m.terminate(b, Term::Ret);
+        let found = m.halves(false, 0);
+        assert_eq!((found.told.len(), found.read_first), (lines, counted), "{mode} {read_after}");
+    }
+}
+
+#[test]
 fn a_view_read_by_elements_and_counted_in_by_bytes_is_compared_from_its_start() {
     for (element, byte, lines) in [(3, 0, 0), (3, 12, 1), (3, 16, 0), (0, 0, 1)] {
         let mut m = Module::default();
@@ -256,5 +316,239 @@ fn a_view_read_by_elements_and_counted_in_by_bytes_is_compared_from_its_start() 
         op(&mut m, b, "atomicBinOp.i32", 78, i32t, &[bytes, k0, at, k0, k0, k4]);
         m.terminate(b, Term::Ret);
         assert_eq!(told(&m, false, 0).len(), lines, "{element} {byte}");
+    }
+}
+
+#[test]
+fn the_number_a_wave_draws_for_itself_tells_its_lanes_from_the_others() {
+    for (counter, apart, lines) in [("lds", 0, 0), ("lds", 32, 1), (PAIRS_COUNTER, 0, 0), (PAIRS_COUNTER, 32, 1)] {
+        let mut m = Module::default();
+        let i32t = m.int(32);
+        let [words, one] = [65, 1].map(|n| m.array(n, i32t));
+        let lds = m.global("lds", words, GROUP_SPACE);
+        let b = m.new_block();
+        let [k0, k32, own, apart] = [0, 32, 64, apart].map(|k| m.i32(k));
+        let lane = op(&mut m, b, "waveGetLaneIndex", WAVE_LANE_INDEX as u32, i32t, &[]);
+        let first = m.cmp(b, pred::EQ, lane, k0);
+        let by = m.select(b, first, k32, k0);
+        let word = if counter == PAIRS_COUNTER {
+            let alone = m.global(counter, one, GROUP_SPACE);
+            m.element(b, alone, k0)
+        } else {
+            m.element(b, lds, own)
+        };
+        m.store(b, word, k0);
+        let drawn = m.atomic(b, Rmw::Add, word, by);
+        let base = op(&mut m, b, "waveReadLaneFirst.i32", 118, i32t, &[drawn]);
+        let mine = m.bin(b, Bin::Add, base, lane);
+        let cell = m.element(b, lds, mine);
+        m.store(b, cell, lane);
+        let read = m.bin(b, Bin::Xor, mine, apart);
+        let cell = m.element(b, lds, read);
+        m.load(b, cell);
+        m.terminate(b, Term::Ret);
+        assert_eq!(told(&m, false, 64).len(), lines, "{counter} {lines}");
+    }
+}
+
+#[test]
+fn a_cell_two_ways_join_on_is_that_of_the_way_an_access_is_on() {
+    for read_on in [false, true] {
+        let mut m = Module::default();
+        let i32t = m.int(32);
+        let [entry, under, join, late, out] = [0; 5].map(|_| m.new_block());
+        let [k2, k7] = [2, 7].map(|k| m.i32(k));
+        let v = view(&mut m, entry, WRITTEN);
+        let lane = op(&mut m, entry, "flattenedThreadIdInGroup.i32", 96, i32t, &[]);
+        let at = m.bin(entry, Bin::Shl, lane, k2);
+        let early = m.cmp(entry, pred::IULT, lane, k7);
+        m.terminate(entry, Term::CondBr(early, under, join));
+        let read = loaded(&mut m, under, v, at, 1);
+        m.terminate(under, Term::Br(join));
+        let cell = m.phi(join, i32t);
+        m.set_phi(cell, vec![(at, entry), (read, under)]);
+        m.terminate(join, if read_on { Term::CondBr(early, late, out) } else { Term::CondBr(early, out, late) });
+        stored(&mut m, late, v, cell, lane);
+        m.terminate(late, Term::Br(out));
+        m.terminate(out, Term::Ret);
+        let found = told(&m, false, 0);
+        assert_eq!(found.is_empty(), !read_on, "{found:?}");
+    }
+}
+
+#[test]
+fn a_lane_stays_out_only_where_no_word_of_memory_can_bring_it_in() {
+    for (held, lines) in [(true, 0), (false, 1)] {
+        let mut m = Module::default();
+        let i32t = m.int(32);
+        let [entry, under, join] = [0; 3].map(|_| m.new_block());
+        let [k0, k4, all] = [0, 4, u32::MAX].map(|k| m.i32(k));
+        let v = view(&mut m, entry, WRITTEN);
+        let lane = op(&mut m, entry, "flattenedThreadIdInGroup.i32", 96, i32t, &[]);
+        let first = m.cmp(entry, pred::EQ, lane, k0);
+        let read = loaded(&mut m, entry, v, k4, 1);
+        let kept = if held { m.select(entry, first, read, k0) } else { read };
+        let mark = m.select(entry, first, all, kept);
+        let runs = m.cmp(entry, pred::EQ, mark, all);
+        m.terminate(entry, Term::CondBr(runs, under, join));
+        stored(&mut m, under, v, k0, lane);
+        m.terminate(under, Term::Br(join));
+        m.terminate(join, Term::Ret);
+        let found = told(&m, false, 0);
+        assert_eq!(found.len(), lines, "{found:?}");
+    }
+}
+
+#[test]
+fn a_turn_of_a_loop_keeps_no_lane_out() {
+    let mut m = Module::default();
+    let i32t = m.int(32);
+    let [entry, head, under, next, out] = [0; 5].map(|_| m.new_block());
+    let [k0, k1, k64] = [0, 1, 64].map(|k| m.i32(k));
+    let v = view(&mut m, entry, WRITTEN);
+    let lane = op(&mut m, entry, "flattenedThreadIdInGroup.i32", 96, i32t, &[]);
+    m.terminate(entry, Term::Br(head));
+    let turn = m.phi(head, i32t);
+    let mine = m.cmp(head, pred::EQ, lane, turn);
+    m.terminate(head, Term::CondBr(mine, under, next));
+    stored(&mut m, under, v, k0, lane);
+    m.terminate(under, Term::Br(next));
+    let after = m.bin(next, Bin::Add, turn, k1);
+    let again = m.cmp(next, pred::IULT, after, k64);
+    m.terminate(next, Term::CondBr(again, head, out));
+    m.set_phi(turn, vec![(k0, entry), (after, next)]);
+    m.terminate(out, Term::Ret);
+    let found = told(&m, false, 0);
+    assert!(found.iter().any(|l| l.starts_with("1 x several lanes at once, raw write raw write, two waves")), "{found:?}");
+}
+
+#[test]
+fn numbers_one_counter_hands_out_are_never_the_same_cell() {
+    for (one_counter, lines) in [(true, 0), (false, 1)] {
+        let mut m = Module::default();
+        let i32t = m.int(32);
+        let b = m.new_block();
+        let [k0, k1, k2, other] = [0, 1, 2, if one_counter { 0 } else { 4 }].map(|k| m.i32(k));
+        let v = view(&mut m, b, WRITTEN);
+        let list = op(&mut m, b, "createHandleFromHeap", 218, i32t, &[k1]);
+        let kind = m.i32(WRITTEN);
+        let two = m.named_struct("dx.types.ResourceProperties", vec![i32t; 2]);
+        let what = m.aggregate(two, &[kind, k0]);
+        let list = op(&mut m, b, "annotateHandle", 216, i32t, &[list, what]);
+        for counter in [k0, other] {
+            let mine = op(&mut m, b, "atomicBinOp.i32", 78, i32t, &[v, k0, counter, k0, k0, k1]);
+            let at = m.bin(b, Bin::Shl, mine, k2);
+            stored(&mut m, b, list, at, mine);
+        }
+        m.terminate(b, Term::Ret);
+        let found = told(&m, false, 0);
+        assert_eq!(found.len(), lines, "{found:?}");
+    }
+}
+
+#[test]
+fn a_test_only_one_lane_of_the_dispatch_passes_lets_no_two_in() {
+    for (own, lines) in [(true, 0), (false, 1)] {
+        let mut m = Module::default();
+        let i32t = m.int(32);
+        let [entry, under, join] = [0; 3].map(|_| m.new_block());
+        let [k0, k6] = [0, 6].map(|k| m.i32(k));
+        let v = view(&mut m, entry, WRITTEN);
+        let group = id(&mut m, entry, true);
+        let lane = op(&mut m, entry, "flattenedThreadIdInGroup.i32", 96, i32t, &[]);
+        let start = m.bin(entry, Bin::Shl, group, k6);
+        let mine = if own { m.bin(entry, Bin::Add, start, lane) } else { start };
+        let first = m.cmp(entry, pred::EQ, mine, k0);
+        m.terminate(entry, Term::CondBr(first, under, join));
+        stored(&mut m, under, v, k0, lane);
+        m.terminate(under, Term::Br(join));
+        m.terminate(join, Term::Ret);
+        let found = told(&m, false, 0);
+        assert_eq!(found.len(), lines, "{found:?}");
+    }
+}
+
+#[test]
+fn what_each_lane_does_in_order_to_one_cell_keeps_its_order_in_one_wave_only() {
+    for (read_last, apart, one_wave, lines) in
+        [(false, 0, true, 0), (false, 0, false, 1), (true, 0, true, 1), (false, 4, true, 1), (false, 4, false, 1)]
+    {
+        let mut m = Module::default();
+        let i32t = m.int(32);
+        let arr = m.array(65, i32t);
+        let lds = m.global("lds", arr, GROUP_SPACE);
+        let b = m.new_block();
+        let [k1, k4, k8, apart] = [1, 4, 8, apart].map(|k| m.i32(k));
+        let lane = op(&mut m, b, "flattenedThreadIdInGroup.i32", 96, i32t, &[]);
+        let pair = m.bin(b, Bin::LShr, lane, k1);
+        let first = if one_wave { pair } else { m.bin(b, Bin::URem, lane, k8) };
+        let next = m.bin(b, Bin::Add, first, apart);
+        let [read, written] = [first, next].map(|at| m.element(b, lds, at));
+        if read_last {
+            m.store(b, written, k4);
+            m.load(b, read);
+        } else {
+            m.load(b, read);
+            m.store(b, written, k4);
+        }
+        m.terminate(b, Term::Ret);
+        let found = told(&m, one_wave, 65);
+        let crossed = found.iter().filter(|l| !l.contains("several lanes at once")).count();
+        assert_eq!(crossed, lines, "{read_last} {one_wave}: {found:?}");
+    }
+}
+
+#[test]
+fn the_last_wave_of_a_large_group_is_looked_at_as_well_as_the_first() {
+    for (from, lines, counted) in [(0, 0, 1), (64, 1, 0), (128, 0, 0)] {
+        let mut m = Module::default();
+        let i32t = m.int(32);
+        sized(&mut m, [128, 1, 1]);
+        let [entry, under, join] = [0; 3].map(|_| m.new_block());
+        let [k8, from] = [8, from].map(|k| m.i32(k));
+        let v = view(&mut m, entry, WRITTEN);
+        let lane = op(&mut m, entry, "flattenedThreadIdInGroup.i32", 96, i32t, &[]);
+        let there = m.cmp(entry, pred::IUGE, lane, from);
+        m.terminate(entry, Term::CondBr(there, under, join));
+        stored(&mut m, under, v, k8, lane);
+        m.terminate(under, Term::Br(join));
+        m.terminate(join, Term::Ret);
+        let found = m.halves(false, 0);
+        assert_eq!((found.told.len(), found.between_waves), (lines, counted), "{:?}", found.told);
+    }
+}
+
+#[test]
+fn a_cell_two_waves_of_the_title_race_on_is_told_as_theirs_and_only_counted_in_a_view() {
+    for (within, in_a_view, note) in [
+        (false, false, Some(" as two of the title's")),
+        (true, false, Some("")),
+        (false, true, None),
+        (true, true, Some("")),
+    ] {
+        let mut m = Module::default();
+        let i32t = m.int(32);
+        sized(&mut m, [128, 1, 1]);
+        let arr = m.array(256, i32t);
+        let lds = m.global("lds", arr, GROUP_SPACE);
+        let b = m.new_block();
+        let [k2, k32, k63] = [2, 32, 63].map(|k| m.i32(k));
+        let lane = op(&mut m, b, "flattenedThreadIdInGroup.i32", 96, i32t, &[]);
+        let next = if within { m.bin(b, Bin::Xor, lane, k63) } else { m.bin(b, Bin::Add, lane, k32) };
+        if in_a_view {
+            let v = view(&mut m, b, WRITTEN);
+            let [own, next] = [lane, next].map(|at| m.bin(b, Bin::Shl, at, k2));
+            loaded(&mut m, b, v, next, 1);
+            stored(&mut m, b, v, own, lane);
+        } else {
+            let [own, next] = [lane, next].map(|at| m.element(b, lds, at));
+            m.load(b, next);
+            m.store(b, own, lane);
+        }
+        m.terminate(b, Term::Ret);
+        let names = if in_a_view { "raw read raw write" } else { "group read group write" };
+        let line = note.map(|n| format!("1 x write after read, {names}, two waves{n} (lane / lane"));
+        assert_eq!(told(&m, false, 256), Vec::from_iter(line), "{within} {in_a_view}");
+        assert_eq!(m.halves(false, 256).between_waves, usize::from(note.is_none()), "{within} {in_a_view}");
     }
 }
