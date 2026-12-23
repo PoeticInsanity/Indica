@@ -350,18 +350,23 @@ mod tests {
 
     #[test]
     fn a_submission_waits_for_the_pass_of_its_lists_and_no_other() {
-        let gate = FrameGate::new();
-        let Entry::Run(first) = gate.enter_as(4, Mode::Submit) else { panic!("the first list of a frame runs its pass") };
-        let Entry::Due(stamp) = gate.enter_as(4, Mode::Submit) else { panic!("the next one is recorded at once") };
-        assert_eq!(wait_counted(&gate, stamp + 1), Waited::GivenUp);
-        std::thread::scope(|s| {
-            let waiting = s.spawn(|| wait_counted(&gate, stamp));
-            std::thread::sleep(Duration::from_millis(5));
-            assert!(!waiting.is_finished());
-            first.done();
-            assert_eq!(waiting.join().expect("no panic"), Waited::Ended);
-        });
-        assert_eq!(wait_counted(&gate, stamp), Waited::Ready);
-        assert!(matches!(gate.enter_as(4, Mode::Submit), Entry::Passed));
+        let ends_after = |a_while: Duration| {
+            let gate = FrameGate::new();
+            let Entry::Run(first) = gate.enter_as(4, Mode::Submit) else { panic!("the first list of a frame runs its pass") };
+            let Entry::Due(stamp) = gate.enter_as(4, Mode::Submit) else { panic!("the next one is recorded at once") };
+            assert_eq!(wait_counted(&gate, stamp + 1), Waited::GivenUp);
+            let waited = std::thread::scope(|s| {
+                let waiting = s.spawn(|| wait_counted(&gate, stamp));
+                std::thread::sleep(a_while);
+                assert!(!waiting.is_finished());
+                first.done();
+                waiting.join().expect("no panic")
+            });
+            assert_eq!(wait_counted(&gate, stamp), Waited::Ready);
+            assert!(matches!(gate.enter_as(4, Mode::Submit), Entry::Passed));
+            waited
+        };
+        let in_time = (0..8).map(|n| ends_after(Duration::from_millis(5 << n))).find(|&waited| waited != Waited::Ready);
+        assert_eq!(in_time, Some(Waited::Ended));
     }
 }
