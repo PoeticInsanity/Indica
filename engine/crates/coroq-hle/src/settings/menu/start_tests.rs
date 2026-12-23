@@ -237,6 +237,17 @@ fn a_start() {
 }
 
 #[test]
+fn a_test_is_never_in_the_files_of_the_player() {
+    if std::env::var_os("COROQ_GRAPHICS_FILE").is_some() || std::env::var_os("COROQ_SETTINGS").is_some() {
+        return;
+    }
+    let own = std::env::temp_dir().join("coroq-tests");
+    for file in [editor::asked(), editor::path(), profile::path()] {
+        assert!(file.starts_with(&own), "{}", file.display());
+    }
+}
+
+#[test]
 fn a_file_that_can_be_written_is_the_one_in_use() {
     let pc = Pc::new();
     has(&pc.played(&[]), &TAKEN);
@@ -254,6 +265,23 @@ fn a_size_chosen_in_the_launcher_can_be_changed_in_the_game() {
     for size in sizes {
         fs::write(pc.graphics(), format!(r#"{{"format":"coroq-graphics","version":1,{size}}}"#)).unwrap();
         has(&pc.played(&[(LOCKED, "resolution")]), &["resolution: None"]);
+    }
+}
+
+#[test]
+fn the_settings_of_the_game_are_played_and_not_the_shared_ones() {
+    let pc = Pc::new();
+    let shared = [pc.0.join("launcher/graphics.json"), pc.0.join("Coroq/graphics.json")];
+    let others = LAUNCHER.replace("fsr", "xess").replace("performance", "dlaa");
+    for file in &shared {
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, &others).unwrap();
+        fs::write(file.with_file_name("overlay.toml"), "[overlay]\nopacity = 20\n").unwrap();
+    }
+    has(&pc.played(&[(LEAVES, "1")]), &[TAKEN[0], TAKEN[2], TAKEN[3]]);
+    assert_ne!(fs::read_to_string(pc.graphics()).unwrap(), LAUNCHER);
+    for file in &shared {
+        assert_eq!(fs::read_to_string(file).unwrap(), others);
     }
 }
 
