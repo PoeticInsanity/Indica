@@ -18,7 +18,7 @@ use super::{
     frame_hold, held,
 };
 use crate::diag::turns::Turns;
-use crate::host::{Host, PresentQueue};
+use crate::host::{Host, Place, PresentQueue};
 
 pub(super) const WAIT_SWITCH: &str = "COROQ_FG_WAIT_BY_PICTURES";
 
@@ -43,6 +43,7 @@ pub(super) struct Pending {
     pub(super) written: u64,
     pub(super) frame: u64,
     reflex_frame: u64,
+    place: Option<Place>,
     pub(super) nth: u32,
     pub(super) last: u32,
     pub(super) step: Duration,
@@ -100,6 +101,7 @@ impl<'queue> Card<'queue> {
     ) {
         let (frame, reflex_frame) = (self.frame, self.reflex_frame);
         let by = cadence::reuse_by(now, interval, step);
+        let first = self.queue.expects(each + 1);
         let pending = |due: Due, shown: Shown, nth: u32| Pending {
             due,
             shown,
@@ -108,6 +110,7 @@ impl<'queue> Card<'queue> {
             written,
             frame,
             reflex_frame,
+            place: first.map(|first| first.of(nth)),
             nth,
             last: each,
             step,
@@ -134,6 +137,7 @@ impl<'queue> Card<'queue> {
     pub(super) fn forget(&mut self) {
         DROPPED.fetch_add(self.waiting.len() as u64, Relaxed);
         self.waiting.clear();
+        self.queue.expects_nothing_more();
         self.start = None;
     }
 }
@@ -262,6 +266,10 @@ impl Presenting {
 
     fn show_pending(&mut self, host: &Host, pending: Pending, catch_up: bool) {
         let probe = frame_hold::Probe::new(&pending, catch_up);
+        let expected = self.card.as_ref().map(|card| card.queue).zip(pending.place);
+        if let Some((queue, place)) = expected {
+            queue.sending(place);
+        }
         let shown = self.show_from(
             host,
             &pending.pictures,
@@ -271,6 +279,9 @@ impl Presenting {
             probe,
             Marks::Apart(pending.reflex_frame),
         );
+        if let Some((queue, place)) = expected {
+            queue.gone(place);
+        }
         if shown
             && matches!(pending.due, Due::First)
             && let Some(card) = self.card.as_mut()

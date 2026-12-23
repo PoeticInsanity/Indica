@@ -115,7 +115,7 @@ pub(crate) use present::{
     SwapChain, exclusive_window_event, match_display_format as display_format, presented,
     screen_interval, shown_client, shown_dpi, shown_how, shown_window,
 };
-pub(crate) use present_queue::{PresentQueue, swap_chain_queue, wrote_buffer};
+pub(crate) use present_queue::{Place, PresentQueue, swap_chain_queue, wrote_buffer};
 pub(crate) use removal::{
     diagnostics_after_trouble, dred_by_card, log_removal_context, lost_before, submitting_now,
     submitting_phase, thread_id, trail, try_snapshot,

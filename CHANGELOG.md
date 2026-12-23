@@ -106,10 +106,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   one sent. When Windows holds a picture back, the game keeps one image of margin more. Off for everyone.
 - **Diagnostics:** When the card is held behind the screen, the line of `COROQ_CARD_HELD=<milliseconds>` also says which
   list last read the pictures the game's next image writes over.
-- **Upscaling and frame generation:** `COROQ_PRESENT_QUEUE_FIRST=1`, off by default and still being measured: with
-  generated pictures, the screen sometimes stays on the same picture for 35 to 50 milliseconds while the next two are
-  ready and the card works on the game's next frame. With the switch, that frame waits until the picture sent to the
-  screen has gone, 2 milliseconds at most. It takes turns in a measured run (`COROQ_TURNS`).
 - **Diagnostics:** When the queue that shows the pictures stops, `COROQ_CARD_HELD` also says what moved in the card's
   memory around that moment (creations, releases, tile mappings), and how long two other queues of the same priority,
   which show nothing, take for a small work given to them then. It tells a card that is busy elsewhere from a screen that
@@ -129,6 +125,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   `COROQ_SEND_EARLY` and `COROQ_DLSS_NR_LIGHTS` do, and `COROQ_TICK_PACE`, `COROQ_RR_HIT_WATER` and
   `COROQ_REFLEX_CPU_SLEEP` (back to `auto` between its turns) by seconds only. The file of `COROQ_FRAME_CHAIN` gives the
   number of each frame, from which the turns follow.
+- **Upscaling and frame generation:** `COROQ_PRESENT_QUEUE_FIRST=1`, off by default and still being measured: with
+  generated pictures, the screen sometimes stays on the same picture for 35 to 50 milliseconds while the next two are
+  ready and the card works on the game's next frame. With the switch, that frame waits until the picture sent to the
+  screen has gone, 2 milliseconds at most. It takes turns in a measured run (`COROQ_TURNS`). `=1` puts that wait behind
+  the work the card already has, 10 to 20 milliseconds of it; `=2` puts it there beforehand, at the place in the frame
+  where the card stood when the same picture of the last four frames was sent.
 
 ### Changed
 

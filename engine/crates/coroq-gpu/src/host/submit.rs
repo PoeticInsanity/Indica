@@ -273,6 +273,7 @@ impl Host {
         super::compute_queue::tally::signalled(queue);
         super::issue::signal(&self.queues[queue], &self.fences[queue], value, "a host queue's fence could not be signalled")?;
         self.signalled[queue].store(value, Ordering::Release);
+        super::present_queue::sent(self, queue, value);
         Ok(value)
     }
 

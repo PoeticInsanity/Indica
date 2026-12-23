@@ -4,6 +4,8 @@
 mod first;
 mod stand_ins;
 
+pub(super) use first::ahead::sent;
+pub(crate) use first::ahead::Place;
 pub(super) use stand_ins::StandIns;
 
 use std::sync::atomic::AtomicU64;

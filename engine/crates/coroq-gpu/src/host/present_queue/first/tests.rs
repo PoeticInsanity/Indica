@@ -4,15 +4,15 @@
 use super::*;
 use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
 
-struct Bench {
+pub(super) struct Bench {
     device: ID3D12Device,
     graphics: ID3D12CommandQueue,
     after: ID3D12Fence,
-    queue: PresentQueue,
+    pub(super) queue: PresentQueue,
     lists: Vec<(ID3D12CommandAllocator, ID3D12GraphicsCommandList)>,
 }
 
-fn until(what: &str, done: impl Fn() -> bool) {
+pub(super) fn until(what: &str, done: impl Fn() -> bool) {
     let started = Instant::now();
     while !done() {
         assert!(started.elapsed() < Duration::from_secs(20), "{what}");
@@ -21,7 +21,7 @@ fn until(what: &str, done: impl Fn() -> bool) {
 }
 
 impl Bench {
-    fn new(most: Duration) -> Bench {
+    pub(super) fn new(most: Duration) -> Bench {
         let device = crate::host::host().expect("the host").device.clone();
         unsafe {
             let direct = D3D12_COMMAND_QUEUE_DESC { Type: D3D12_COMMAND_LIST_TYPE_DIRECT, ..Default::default() };
@@ -33,11 +33,11 @@ impl Bench {
         }
     }
 
-    fn gate(&self) -> ID3D12Fence {
+    pub(super) fn gate(&self) -> ID3D12Fence {
         unsafe { self.device.CreateFence(0, D3D12_FENCE_FLAG_NONE) }.expect("a fence")
     }
 
-    fn picture(&mut self) -> u64 {
+    pub(super) fn picture(&mut self) -> u64 {
         let (allocator, list) = unsafe {
             let allocator: ID3D12CommandAllocator =
                 self.device.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT).expect("an allocator");
@@ -52,7 +52,7 @@ impl Bench {
         sent
     }
 
-    fn first(&self) -> &First {
+    pub(super) fn first(&self) -> &First {
         self.queue.first.get().expect("asked for").as_ref().expect("made")
     }
 
@@ -60,11 +60,11 @@ impl Bench {
         until("the graphics queue is told", || self.first().put.load(Relaxed) == marks);
     }
 
-    fn goes_on(&self) -> u64 {
+    pub(super) fn goes_on(&self) -> u64 {
         unsafe { self.after.GetCompletedValue() }
     }
 
-    fn next_work(&self, value: u64) {
+    pub(super) fn next_work(&self, value: u64) {
         unsafe { self.graphics.Signal(&self.after, value) }.expect("a signal");
     }
 }
@@ -128,5 +128,6 @@ fn the_graphics_queue_waits_for_a_picture_and_goes_on_without_one_that_does_not_
 
 #[test]
 fn it_is_off_unless_asked_for() {
-    assert_eq!([None, Some("0"), Some(""), Some("1"), Some(" on ")].map(asked_by), [false, false, false, true, true]);
+    let asked = [None, Some("0"), Some(""), Some("1"), Some(" on "), Some("2")].map(asked_by);
+    assert_eq!(asked, [Asked::Off, Asked::Off, Asked::Off, Asked::Behind, Asked::Behind, Asked::Ahead]);
 }
