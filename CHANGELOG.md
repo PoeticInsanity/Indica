@@ -74,6 +74,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   a straight edge cut it.
 - **Launcher:** In Chinese, the lines that say where a benchmark stopped read as one sentence, and the names of a list
   are separated the Chinese way.
+- **Performance panel:** In Russian, the units of times, clocks and power are written in Russian, as in the launcher.
 - **Launcher and in-game menu:** A group of settings opened with the keyboard or a controller at the end of a page
   brings its rows into view. They opened under the edge, so only the small arrow moved.
 - **Performance panel and in-game menu:** In Chinese, the titles and the names of the groups are bold, as in the other

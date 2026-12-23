@@ -167,7 +167,7 @@ impl Pen<'_> {
                 let word = self.text(Style::Label, x, base, &w.limit, self.inks.faint);
                 self.text(Style::Count, word + WORD_GAP * self.s, base, &rate.to_string(), ink)
             }
-            Beside::Frame(ms) => self.with_unit(Style::Count, x, base, &w.number(ms, 1), "ms", ink),
+            Beside::Frame(ms) => self.with_unit(Style::Count, x, base, &w.number(ms, 1), &w.units.ms, ink),
             Beside::Rendered(rate) => self.with_unit(Style::Count, x, base, &whole(rate), &w.rendered, ink),
             Beside::Displayed(rate) => self.with_unit(Style::Count, x, base, &whole(rate), &w.displayed, ink),
         }

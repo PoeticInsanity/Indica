@@ -63,9 +63,9 @@ pub(super) fn draw(pen: &mut Pen, i: &Inputs) -> ([f32; 2], Option<GraphAt>) {
         let mut value = x + gap * s + pen.width(Style::Label, name) + PAIR * s;
         if ms.is_some() {
             value = pen.text(Style::Label, x + gap * s, base, name, muted) + PAIR * s;
-            pen.with_unit(Style::Value, value, base, &text, "ms", pen.held_tone(part, held));
+            pen.with_unit(Style::Value, value, base, &text, &w.units.ms, pen.held_tone(part, held));
         }
-        x = value + keep(place, pen.with_unit_width(Style::Value, &text, "ms"));
+        x = value + keep(place, pen.with_unit_width(Style::Value, &text, &w.units.ms));
         gap = CLOSE;
     }
     if let Some(room) = facts::video_memory(st) {

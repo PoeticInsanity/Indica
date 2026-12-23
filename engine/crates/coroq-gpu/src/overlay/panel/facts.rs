@@ -278,8 +278,9 @@ pub(crate) fn path(s: &Sample) -> Vec<Step> {
         (None, Some(chain)) => Some(chain.render).filter(|&size| s.output.is_some_and(|out| out != size)),
         (None, None) => None,
     };
-    let screen = s.refresh_hz.map(|hz| if s.hdr10 { format!("{hz} Hz HDR10") } else { format!("{hz} Hz") });
-    let cost = |ms: Option<f32>| ms.map(|ms| format!("{} ms", s.words.number(ms, 1)));
+    let units = &s.words.units;
+    let screen = s.refresh_hz.map(|hz| format!("{hz} {}{}", units.hertz, if s.hdr10 { " HDR10" } else { "" }));
+    let cost = |ms: Option<f32>| ms.map(|ms| format!("{} {}", s.words.number(ms, 1), units.ms));
     [
         render.filter(|[w, h]| *w > 0 && *h > 0).map(|size| step(picture(size), &names.render)),
         upscaling(s),

@@ -93,8 +93,8 @@ fn columns(pen: &mut Pen, i: &Inputs, rate: &Rate, left: f32, right: f32, top: f
     let low = rate.low(sample.pacing.and_then(|p| p.low1));
     let mut cells = vec![
         (w.lows[0].as_str(), low.map(whole), "", pen.inks.ink),
-        ("CPU", ms(sample.timing.cpu_ms), "ms", pen.held_tone(Part::Cpu, held)),
-        ("GPU", ms(sample.timing.gpu_ms), "ms", pen.held_tone(Part::Gpu, held)),
+        ("CPU", ms(sample.timing.cpu_ms), w.units.ms.as_str(), pen.held_tone(Part::Cpu, held)),
+        ("GPU", ms(sample.timing.gpu_ms), w.units.ms.as_str(), pen.held_tone(Part::Gpu, held)),
     ];
     if !settling {
         cells.retain(|(_, value, ..)| value.is_some());

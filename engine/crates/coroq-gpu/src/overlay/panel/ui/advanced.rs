@@ -99,7 +99,7 @@ fn hero(pen: &mut Pen, i: &Inputs, rate: &Rate, left: f32, [top, under]: [f32; 2
         y = under + LINE * s;
     }
     if let Some(ms) = rate.frame_ms.filter(|_| i.shows(0)) {
-        pair(pen, x, base, &w.frame, &w.number(ms, 1), "ms", pen.inks.ink);
+        pair(pen, x, base, &w.frame, &w.number(ms, 1), &w.units.ms, pen.inks.ink);
         y = under + LINE * s;
     }
     (right, y)
@@ -117,7 +117,7 @@ fn pair(pen: &mut Pen, x: f32, base: f32, name: &str, value: &str, unit: &str, t
 struct Pair<'a> {
     name: &'a str,
     value: String,
-    unit: &'static str,
+    unit: &'a str,
     tone: Tone,
 }
 
@@ -132,7 +132,7 @@ fn stats_said<'a>(pen: &Pen, i: &'a Inputs, rate: &Rate, room: f32) -> (Vec<Pair
     let said = [
         (w.lows[0].as_str(), low1, "", ink),
         (w.lows[1].as_str(), low01, "", ink),
-        (w.longest.as_str(), Some(w.number(p.max_ms, 1)), "ms", ink),
+        (w.longest.as_str(), Some(w.number(p.max_ms, 1)), w.units.ms.as_str(), ink),
         (w.hitches.as_str(), Some(p.hitches.to_string()), "", slow),
     ];
     let mut said: Vec<Pair> =
@@ -182,8 +182,8 @@ fn time_row<'a>(pen: &Pen, i: &'a Inputs, part: Part) -> Option<Row<'a>> {
         Part::Gpu => vec![
             (w.load.as_str(), percent(st.gpu_busy.map(|v| v as f32))),
             ("", st.gpu_temp.map(|v| format!("{v} \u{b0}C"))),
-            ("", st.gpu_clock.map(|v| format!("{} GHz", w.number(v as f32 / 1000.0, 2)))),
-            ("", st.gpu_power.map(|v| format!("{v:.0} W"))),
+            ("", st.gpu_clock.map(|v| format!("{} {}", w.number(v as f32 / 1000.0, 2), w.units.gigahertz))),
+            ("", st.gpu_power.map(|v| format!("{v:.0} {}", w.units.watts))),
         ],
     };
     Some(Row {
@@ -193,7 +193,7 @@ fn time_row<'a>(pen: &Pen, i: &'a Inputs, part: Part) -> Option<Row<'a>> {
         tick: scale.target_ms.map(|target| target / scale.full_ms),
         value: w.number(ms, 1),
         tone: pen.held_tone(part, facts::held_by(st)),
-        unit: "ms".to_owned(),
+        unit: w.units.ms.clone(),
         details: details.into_iter().filter_map(|(name, value)| Some((name, value?))).collect(),
     })
 }
@@ -259,10 +259,10 @@ fn draw_row(pen: &mut Pen, row: &Row, left: f32, top: f32) {
     let small = pen.base(Style::Label, top, LINE);
     let unit = pen.text(Style::Label, figure + UNIT_GAP * s, small, &row.unit, pen.inks.faint);
     let mut x = (left + DETAILS * s).max(unit + 12.0 * s);
-    let fitting = details_fitting(pen, &row.details, (WIDTH - SIDE) * s - x);
+    let (fitting, gap) = details_fitting(pen, &row.details, (WIDTH - SIDE) * s - x);
     for (name, value) in row.details.iter().take(fitting) {
         pen.text(Style::Label, x, small, name, pen.inks.muted);
-        x = pen.text(Style::Detail, x + named_width(pen, name), small, value, pen.inks.ink) + APART * s;
+        x = pen.text(Style::Detail, x + named_width(pen, name), small, value, pen.inks.ink) + gap;
     }
 }
 
@@ -270,16 +270,14 @@ fn named_width(pen: &Pen, name: &str) -> f32 {
     if name.is_empty() { 0.0 } else { pen.width(Style::Label, name) + WORD_GAP * pen.s }
 }
 
-fn details_fitting(pen: &Pen, details: &[(&str, String)], room: f32) -> usize {
-    let mut taken = 0.0;
-    details
-        .iter()
-        .take_while(|(name, value)| {
-            let end = taken + named_width(pen, name) + pen.width(Style::Detail, value);
-            taken = end + APART * pen.s;
-            end <= room
-        })
-        .count()
+fn details_fitting(pen: &Pen, details: &[(&str, String)], room: f32) -> (usize, f32) {
+    let widths: Vec<f32> =
+        details.iter().map(|(name, value)| named_width(pen, name) + pen.width(Style::Detail, value)).collect();
+    (1..=widths.len())
+        .rev()
+        .map(|count| (count, (room - widths[..count].iter().sum::<f32>()) / (count as f32 - 1.0).max(1.0)))
+        .find(|&(count, gap)| gap >= if count > 1 { LEAST_GAP * pen.s } else { 0.0 })
+        .map_or((0, 0.0), |(count, gap)| (count, gap.min(APART * pen.s)))
 }
 
 const LOOSE: Spacing = Spacing { arrow: 18.0, gap: 6.0 };
@@ -406,9 +404,29 @@ mod tests {
             assert_eq!(stats_said(pen, i, &rate, room).0.len(), 4, "{code} {state:?}");
             let uses = facts::memory_uses(i.sample);
             for row in rows_said(pen, i, &uses) {
-                let fitting = details_fitting(pen, &row.details, WIDTH - 2.0 * SIDE - DETAILS);
+                let (fitting, _) = details_fitting(pen, &row.details, WIDTH - 2.0 * SIDE - DETAILS);
                 assert_eq!(fitting, row.details.len(), "{code} {state:?} {}", row.name);
             }
+        });
+    }
+
+    #[test]
+    fn a_line_of_details_comes_closer_before_it_leaves_one_out() {
+        each_language(|pen, code, _, i| {
+            let load = i.words().load.as_str();
+            let details = [(load, "100 %"), ("", "104 \u{b0}C"), ("", "600 W")].map(|(name, value)| (name, value.to_owned()));
+            let widths: Vec<f32> =
+                details.iter().map(|(name, value)| named_width(pen, name) + pen.width(Style::Detail, value)).collect();
+            let (two, three) = (widths[0] + widths[1], widths.iter().sum::<f32>());
+            let given = |room: f32| {
+                let (count, gap) = details_fitting(pen, &details, room);
+                (count, gap.round())
+            };
+            assert_eq!(given(three + 2.0 * APART + 40.0), (3, APART), "{code}");
+            assert_eq!(given(three + 2.0 * 12.0), (3, 12.0), "{code}");
+            assert_eq!(given(three + 2.0 * LEAST_GAP - 1.0), (2, APART), "{code}");
+            assert_eq!(given(two + LEAST_GAP - 1.0), (1, APART), "{code}");
+            assert_eq!(given(widths[0] - 1.0).0, 0, "{code}");
         });
     }
 

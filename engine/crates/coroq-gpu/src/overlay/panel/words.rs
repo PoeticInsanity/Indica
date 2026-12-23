@@ -21,6 +21,7 @@ pub(crate) struct Words {
     pub vram: String,
     pub ram: String,
     pub memory_unit: String,
+    pub units: Units,
     pub uses: Uses,
     pub path: Path,
     modes: [String; 5],
@@ -32,6 +33,14 @@ pub(crate) struct Words {
     pub rays_off: String,
     pub played: String,
     pub notes: Notes,
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct Units {
+    pub ms: String,
+    pub hertz: String,
+    pub gigahertz: String,
+    pub watts: String,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -92,6 +101,12 @@ impl Words {
             vram: t("panel.row.vram"),
             ram: t("panel.row.ram"),
             memory_unit: t("panel.memory_unit"),
+            units: Units {
+                ms: t("panel.unit.ms"),
+                hertz: t("panel.unit.hertz"),
+                gigahertz: t("panel.unit.gigahertz"),
+                watts: t("panel.unit.watts"),
+            },
             uses: Uses {
                 textures: t("panel.uses.textures"),
                 kept: t("panel.uses.kept"),
