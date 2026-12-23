@@ -152,6 +152,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   the graphics card is being opened. The game waited for it at every start, 127 to 174 ms in fifteen logs of 22 and
   23 December. It still starts when the game asks for its controllers on an RTX 20 or 30 that starts with DLSS frame
   generation, and with `COROQ_PADS_AHEAD=0`.
+- **Upscaling and frame generation:** `COROQ_PRESENT_QUEUE_WAKE=1`, still off by default, now acts when a picture has
+  not left 5 milliseconds after it was sent, instead of 2.5. In a run that took turns, a picture that left by itself did
+  so within 4.7. By calculation, the longer time ends the same stops with some ten small works a minute instead of
+  almost 400.
 
 ### Fixed
 

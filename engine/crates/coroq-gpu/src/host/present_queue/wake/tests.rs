@@ -252,8 +252,8 @@ fn no_card_is_looked_after_unless_asked() {
 fn a_side_counts_the_pictures_that_stay_and_the_longest() {
     let side = Side::new();
     side.note(3, Duration::ZERO, AFTER);
-    side.note(1, Duration::from_micros(2_499), AFTER);
-    side.note(1, Duration::from_micros(3_000), AFTER);
+    side.note(1, AFTER - Duration::from_nanos(1), AFTER);
+    side.note(1, Duration::from_millis(6), AFTER);
     side.note(2, Duration::from_millis(12), AFTER);
-    assert_eq!(side.all().map(|n| n.load(Relaxed)), [7, 2, 15_000_000, 12_000_000, 1, 0]);
+    assert_eq!(side.all().map(|n| n.load(Relaxed)), [7, 2, 18_000_000, 12_000_000, 1, 0]);
 }

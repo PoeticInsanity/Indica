@@ -17,7 +17,7 @@ use crate::host::card_held::beside::Beside;
 use crate::host::vendor_profile::{self, Lever};
 use crate::presentation::framegen::dlssfg;
 
-const AFTER: Duration = Duration::from_micros(2_500);
+const AFTER: Duration = Duration::from_millis(5);
 const LONG: Duration = Duration::from_millis(10);
 const LOOK_AGAIN: Duration = Duration::from_millis(200);
 
