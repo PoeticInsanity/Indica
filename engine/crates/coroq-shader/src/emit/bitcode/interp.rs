@@ -677,6 +677,10 @@ impl<'a> Run<'a> {
                 Val::A(mut xs) if (*n as usize) < xs.len() => Ok(Some(xs.swap_remove(*n as usize))),
                 _ => fault(format!("%{i} extracts field {n} of what has none")),
             },
+            Op::Call(_, args) if m.skip_votes.contains(&i) => {
+                let asked = self.scalar(args[1])? & 1;
+                s(asked | (mix(self.seed ^ self.steps) & 1))
+            }
             Op::Call(f, args) => self.call(*f, args, ty),
             Op::Phi(_) => fault(format!("%{i}, a phi, among a block's instructions")),
             Op::Gep(src, p, idx) => {
@@ -991,6 +995,16 @@ impl<'a> Run<'a> {
                 TypeDef::Double => s(x(1)? & !(1 << 63)),
                 _ => None,
             },
+            7 | 12 | 13 | 22 if matches!(kind(m, ty), TypeDef::Float) => {
+                let v = self.f32_in(x(1)?);
+                s(self.f32_out(match code {
+                    7 if v.is_nan() => 0.0,
+                    7 => v.clamp(0.0, 1.0),
+                    12 => v.cos(),
+                    13 => v.sin(),
+                    _ => v - v.floor(),
+                }))
+            }
             8..=11 => {
                 let (nan, inf, normal) = match kind(m, arg(1)?) {
                     TypeDef::Float => {
@@ -1047,6 +1061,12 @@ impl<'a> Run<'a> {
                     33 => top(v),
                     _ => top(if (v >> (w - 1)) & 1 != 0 { !v & mask(w) } else { v }),
                 })
+            }
+            46 if matches!(kind(m, ty), TypeDef::Float) => {
+                let (a, b, c) = (self.f32_in(x(1)?), self.f32_in(x(2)?), self.f32_in(x(3)?));
+                let product = self.f32_out(a * b);
+                let alone = c == 0.0 && f64::from(a) * f64::from(b) != 0.0;
+                s(if alone { product } else { self.f32_out(self.f32_in(product) + c) })
             }
             35 | 36 => {
                 let max = code == 35;

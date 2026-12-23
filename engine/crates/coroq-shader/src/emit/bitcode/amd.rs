@@ -341,7 +341,36 @@ impl Module {
 mod tests {
     use super::*;
     use crate::emit::amd::{an_rdna2_card, on};
-    use crate::emit::bitcode::{Term, opt, pred};
+    use crate::emit::bitcode::{Attr, Term, interp, opt, pred};
+
+    const NUMBERS: [u32; 18] = [
+        0, 0x8000_0000, 0x3F80_0000, 0xC020_0000, 0x3EAA_AAAB, 0xBE80_0000, 0x7F80_0000, 0xFF80_0000, 0x7FC0_0000, 0x7F80_0001, 1,
+        0x8000_0001, 0x0080_0000, 0x8080_0000, 0x7F7F_FFFF, 0xFF7F_FFFF, 0x4B80_0000, 0xB3D0_0000,
+    ];
+
+    #[test]
+    fn a_value_said_to_be_finite_stays_within_its_bound_for_every_number() {
+        let mut said = 0;
+        for (code, x) in [6, 7, 12, 13, 22, 26, 27, 28, 29].iter().flat_map(|&code| NUMBERS.map(|x| (code, x))) {
+            let mut m = Module::default();
+            let (i32t, f32t, b) = (m.int(32), m.float(), m.new_block());
+            let out = m.global("out", f32t, 3);
+            let fty = m.func_ty(f32t, vec![i32t, f32t]);
+            let unary = m.function("dx.op.unary.f32", fty, Some(Attr::ReadNone), false);
+            let args = vec![m.i32(code), m.f32(x)];
+            let made = m.call(b, unary, args);
+            m.store(b, out, made);
+            m.terminate(b, Term::Ret);
+            let interp::Event::Shared { value, .. } = interp::run(&m, 0).events.remove(0) else { panic!("no store") };
+            let value = f32::from_bits(value as u32);
+            assert!(code != 7 || m.finite_below(made, 2).is_some(), "saturation is always finite");
+            if let Some(bound) = m.finite_below(made, 2) {
+                assert!(value.abs() <= 2f32.powi(bound), "operation {code} of {x:08x} gives {value}, said to be within 2^{bound}");
+                said += 1;
+            }
+        }
+        assert_eq!(said, 18 + 8 * 14);
+    }
 
     fn copies_left(rdna2: bool) -> [usize; 3] {
         let mut m = Module::default();

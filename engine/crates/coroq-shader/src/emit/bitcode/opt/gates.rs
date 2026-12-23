@@ -399,6 +399,7 @@ impl Module {
             let op_any = self.i32(113);
             let any_id = self.insts.len() as u32;
             self.insts.push(Inst { ty: i1_ty, op: Op::Call(f_any, vec![op_any, vote_pred]) });
+            self.skip_votes.push(any_id);
             self.blocks[b].body.push(any_id);
             self.blocks[b].term = Some(Term::CondBr(V::Inst(any_id), arm, join));
 
@@ -431,6 +432,43 @@ impl Module {
 #[cfg(test)]
 mod tests {
     use super::{lighting_gates_of, switch_asked, switch_on};
+    use crate::emit::bitcode::interp::{Event, first_difference, run};
+    use crate::emit::bitcode::{Bin, Module, Term, pred};
+
+    #[test]
+    fn a_vote_that_skips_work_no_lane_needs_changes_no_result() {
+        let mut m = Module::default();
+        let (i32t, b) = (m.int(32), m.new_block());
+        let words = m.array(3, i32t);
+        let shared = m.global("shared", words, 3);
+        let places = [0, 1, 2].map(|k| m.i32(k));
+        let [x, y] = [places[0], places[1]].map(|k| {
+            let at = m.element(b, shared, k);
+            m.load(b, at)
+        });
+        let (zero, three) = (m.i32(0), m.i32(3));
+        let low = m.bin(b, Bin::And, y, three);
+        let wanted = m.cmp(b, pred::NE, low, zero);
+        let mut made = x;
+        for k in 0..80 {
+            let step = m.i32(k | 1);
+            made = m.bin(b, if k % 2 == 0 { Bin::Mul } else { Bin::Xor }, made, step);
+        }
+        let kept = m.select(b, wanted, made, zero);
+        let at = m.element(b, shared, places[2]);
+        m.store(b, at, kept);
+        m.terminate(b, Term::Ret);
+        let mut skipped = m.clone();
+        assert_eq!(skipped.guard_material_work_with(false, true, true, false).wave, 1);
+        let mut seen = [false; 2];
+        for seed in 0..64 {
+            let (whole, part) = (run(&m, seed), run(&skipped, seed));
+            assert_eq!(first_difference(&whole, &part), None, "seed {seed}");
+            let [Event::Shared { value, .. }] = part.events[..] else { panic!("{:?}", part.events) };
+            seen[usize::from(value != 0)] = true;
+        }
+        assert_eq!(seen, [true; 2]);
+    }
 
     #[test]
     fn gates_follow_the_wave_skip_unless_asked_apart() {
