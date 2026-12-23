@@ -10,11 +10,11 @@ Each section starts from what you see. To save what happened in a report you can
 
 ## The game stops with code 4
 
-**The graphics card was removed by the driver.** The driver took the card away from the game, after a reset or a fault of the card; the game cannot go on. With one of Windows' own codes instead of code 4, the window says **the graphics card stopped responding (driver reset or card lost).**
+**The graphics card crashed or its driver was reset.** The game lost access to the card and cannot go on. With one of Windows' own codes instead of code 4, the window says **the graphics card stopped responding (driver reset or card lost).**
 In `engine.log`, this stop reads `gpu.device-lost`; `coroq-cli explain gpu.device-lost` says the same.
 
-1. Play again. The session after a lost card records detailed graphics card diagnostics by itself, once; its report then says what the card was doing.
-2. If it stops again, save the report from that window: see [Report a problem](crash-reports.md#report-a-problem). Its system summary carries the Windows events around the loss.
+1. Play again. The session after such a crash records detailed graphics card diagnostics by itself, once; its report then says what the card was doing.
+2. If it stops again, save the report from that window: see [Report a problem](crash-reports.md#report-a-problem). Its system summary includes the Windows events around the crash.
 3. If the PC check says the driver is old, update it. On an NVIDIA card, **Repair** also helps: see [Graphics driver](#graphics-driver).
 
 > [!NOTE]
@@ -28,14 +28,14 @@ The window says **The crash happened in the NVIDIA driver.**, and the crash repo
 2. If it happens again, turn on **Developer Mode** in Windows. **Open Windows settings**, in the same window, opens the right page; by hand, search for "developer" in Windows' Settings.
 3. Start the game again.
 
-It helps because the engine asks Windows to hold that work back while the game's world is drawn, and Windows only agrees in Developer Mode. Without it, `engine.log` says "the device refuses its hold (0x887a002d …)".
+It helps because the engine asks Windows to suspend that work while the game's world is on screen, and Windows allows it only in Developer Mode. Without it, `engine.log` says "the device refuses its hold (0x887a002d …)".
 
 > [!NOTE]
 > Coroq never turns this mode on: the choice is yours. It can cost a few FPS, because the driver no longer improves its shaders during play. Windows also warns that the mode lets apps be installed from anywhere: if it changes nothing for you, turn it off again on the same page.
 
 ## "The game froze, then stopped by itself"
 
-The picture froze, no other came, and the game's own watchdog ended it. The crash report names an access violation at that moment: that is how the watchdog stops the game, not what froze it.
+The image froze, no new frame came, and the game's own watchdog closed it. The crash report names an access violation at that moment: that is how the watchdog stops the game, not what froze it.
 
 - During a benchmark, the window adds **The game froze while the benchmark moved between two zones.** Run the benchmark again: what was prepared is kept, and the next run usually goes through.
 - In a game, relaunch, then save the report with what you were doing.
@@ -46,7 +46,7 @@ Bright orange dots appear around lights at night. One known cause is **Shared su
 
 | Card | **Auto** | What to do |
 | --- | --- | --- |
-| 8 to 12 GB | shares: the card's budget is under 12 GB (under 10 GB with FSR Ray Regeneration on) | if dots appear: F10 › Graphics › Memory › Shared surface memory › **Off** |
+| 8 to 12 GB | shares: the card has under 12 GB of usable VRAM (under 10 GB with FSR Ray Regeneration on) | if dots appear: F10 › Graphics › Memory › Shared surface memory › **Off** |
 | 16 GB or more | does not share | leave **Auto** |
 
 - The setting applies at the next start of the game.
@@ -57,7 +57,7 @@ Bright orange dots appear around lights at night. One known cause is **Shared su
 
 ## The graphics card fills up
 
-Late textures, stutter and frames over 100 ms, with the VRAM row of F9 close to the card's size. Most often on 8 GB cards.
+Late textures, stutter and frames over 100 ms, with the VRAM row of F9 close to the card's total. Most often on 8 GB cards.
 
 - Under 12 GB of video memory, the launcher recommends the Series S profile. On an 8 GB card it holds full texture detail: 5.6 to 6.2 GB measured, 6.5 GB at its peak. See [Console and streaming memory](recommendations.md#console-and-streaming-memory).
 - **Texture detail** (F10 › Quick settings, or Graphics): one or two levels down free video memory at once.
@@ -85,7 +85,7 @@ Before **Play**, the same check says "Not enough memory to start the game", with
 - After a driver update, the launcher says **Graphics driver updated**: the shaders prepared for the previous driver no longer apply. It prepares them again in the background, or says how many games are to be prepared, with **Prepare**.
 - On an NVIDIA card, Coroq's profile is checked before each game and applied again if it is missing or changed. If the engine sits in another NVIDIA profile, the launcher asks **Put the engine back in Coroq's profile?**
 - **Repair** (Settings › This PC › **Repair the NVIDIA settings**) applies the profile again, sets aside driver caches that are too large or outdated, and offers to remove what old installations left behind. Saves are never touched.
-- **NVIDIA driver cache** › **Clear…** (Settings › Shaders and storage, NVIDIA cards) deletes the driver's cache of the engine; the driver makes a new one at the next start of the game, which takes longer.
+- **NVIDIA driver cache** › **Clear…** (Settings › Shaders and storage, NVIDIA cards) deletes the driver's cache of the engine; the driver creates a new one the next time the game starts, which takes longer.
 
 More on the profile: [NVIDIA profile](nvidia-profile.md).
 
@@ -101,7 +101,7 @@ The engine checked the PC before starting the game and stopped (exit code 2). Th
 ## Preparing the shaders stops
 
 - "Reading the game's shaders stopped (code …)."
-- "The engine stopped twice while preparing (… of … made)."
+- "The engine stopped twice while preparing (… of … done)."
 
 Prepare them again: finished work is kept. If it happens again, check that your antivirus did not block `coroq-engine.exe` (Windows Security › Protection history). Allow it, restore it if it was quarantined, then start again.
 
@@ -116,11 +116,11 @@ An antivirus, a full drive or a copy cut short can leave Coroq without one of it
 
 ## The launcher window turns black or grey
 
-After a game whose video memory overflowed, or a driver reset, the launcher's window can stop drawing. It reopens by itself on the same page: at once if nothing runs, otherwise when the game, the benchmark, the shaders or the task in progress is over.
+After a game that ran out of VRAM, or a driver reset, the launcher's window can stop refreshing. It reopens by itself on the same page: at once if nothing runs, otherwise when the game, the benchmark, the shaders or the task in progress is over.
 
 - While it waits: "The graphics driver restarted, so this window cannot refresh. It reopens by itself when the current task ends."
 - Then: "The window was reopened: the graphics driver had been reset."
-- After a second loss in a row, the window draws with the processor.
+- After a second driver reset in a row, the window is rendered by the CPU instead of the graphics card.
 
 If the game itself also stopped, see [The graphics card fills up](#the-graphics-card-fills-up).
 
@@ -130,9 +130,9 @@ Set one only when support asks. They are Windows environment variables: start th
 
 - `COROQ_F10_EXPAND=1` opens every fold.
 - `COROQ_F10_APPLY=0` applies the changes that need a short pause by themselves, 1.5 s after the last one.
-- `COROQ_CLI_WHILE_PLAYING=0` refuses the settings and keys changed with `coroq-cli` while the game runs.
+- `COROQ_CLI_WHILE_PLAYING=0` blocks setting and key changes made with `coroq-cli` while the game runs.
 - `COROQ_F10_LISTS=0` brings back the arrows on the rows of names that open as a list, such as the upscaling mode.
 - `COROQ_F10_SLIDE=0` makes the mark of the left column jump from page to page instead of sliding.
 - `COROQ_F10_SECOND_PRESS=0` takes the second press of a double click even when something else has come under the mouse.
 - `COROQ_RESTART_BY_QUIT=1` also puts a restart button above **Quit game**.
-- `COROQ_PANEL_BESIDE_MENU=0` draws the menu over the F9 panel, wherever the panel is.
+- `COROQ_PANEL_BESIDE_MENU=0` shows the menu over the F9 panel, wherever the panel is.

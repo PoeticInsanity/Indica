@@ -35,7 +35,7 @@ Settings › **Privacy** decides what is written:
 | --- | --- |
 | **Session log** | keeps the last two games' logs, for crash reports. On by default |
 | **Log window** | opens with each game. Off by default; **Open** shows it now |
-| **Detailed graphics card diagnostics** | for lost graphics cards, at the next start only: the report then says what the card was doing. Slower; off by default |
+| **Detailed graphics card diagnostics** | for graphics card crashes, at the next start only: the report then says what the card was doing. Slower; off by default |
 | **Texture streaming timing** | logs each mip level, from its request to its first display. Off by default |
 
 **Logs**, in **Help**, gives them back:
@@ -68,7 +68,7 @@ The raw log stays in `session.log`.
 When a game ends with a code other than 0, the launcher opens a window.
 
 - The game, and how long it ran.
-- What happened, in plain words, then what to do. A start that fails on this PC says what stands in the way; the main button then opens the place to fix it, and **Report a problem** moves to **Details**.
+- What happened, in plain words, then what to do. If the game cannot start on this PC, the window says why; the main button then opens the place to fix it, and **Report a problem** moves to **Details**.
 - **Play again**, or **Play once without mods** when mods were loaded, and **Report a problem**: see [Report a problem](#report-a-problem).
 - The saves from before the session are in the game's **Saves** tab, under **Copies**.
 - **Details**: the exit code, the module at fault when it is known, the engine's own sentence, the crash report's path and the last lines of `session.log`; **Open the report**, **Copy a summary** (versions, cause, code and duration: no path, no name), **Logs folder**, **Check this PC**.
@@ -79,7 +79,7 @@ When a game ends with a code other than 0, the launcher opens a window.
 | 1 | the engine could not start: a file or folder is missing, or access was denied. |
 | 2 | this PC or this version of Windows does not meet the engine's requirements. |
 | 3 | the engine crashed on an unexpected error. |
-| 4 | the graphics card was removed by the driver. |
+| 4 | the graphics card crashed or its driver was reset. |
 | 5 | the game stopped responding and was closed. |
 | 6 | the PC ran out of memory (system or video memory). |
 
@@ -89,7 +89,7 @@ Codes that come from Windows rather than the engine:
 | --- | --- |
 | `0xC0000005`, `0xC0000374`, `0xC00000FD` | the engine stopped on a memory access error. |
 | `0xC0000135`, `0xC0000142`, `0xC000007B` | a library (DLL) is missing or could not load. |
-| `0xC000013A` | the session was closed from outside. |
+| `0xC000013A` | the game was closed by Windows or another program. |
 | `0x887A0005`, `0x887A0006`, `0x887A0007`, `0x887A0020` | the graphics card stopped responding (driver reset or card lost). |
 
 - After a freeze that the game's watchdog ended, the cause reads "the game froze, then stopped by itself.", whatever the code.
@@ -113,7 +113,7 @@ summary: <one sentence>
 
 - `summary` is the engine's sentence. When a mod acted on the game, it adds "A game mod was active: …". When other programs' DLLs were in the game (a trainer, an overlay, a mod or a script hook you chose), it adds "Third-party modules in the game: …": the stop may come from them.
 - After an empty line, the detail: the graphics card and its driver, the thread that stopped, each third-party module and game mod, the exception, a short backtrace, the game's script that was running (`script:`, by its number and its place in it, the same for every player), the state of frame generation and of the driver's background work, and the last 200 log lines.
-- Beside it, `crash-<date>.dmp`, a memory snapshot of at most 24 MB. There is none for a start-up error or a refused PC.
+- Beside it, `crash-<date>.dmp`, a memory snapshot of at most 24 MB. There is none for a start-up error or a PC that does not meet the requirements.
 
 Mods that cause stops: [Mods](mods.md).
 

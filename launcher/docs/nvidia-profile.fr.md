@@ -14,9 +14,9 @@ Le profil contient `coroq-engine.exe` et les exécutables des jeux de votre bibl
 
 | Paramètre | Valeur | Pourquoi |
 | --- | --- | --- |
-| Espace d'adresses du tas de shaders | 2 Go (Automatique, 1 Go si la mémoire de la carte n'est pas connue ; 1 ou 2 Go au choix), au lieu des 512 Mo par défaut du pilote en DirectX 12 | plus de place pour les shaders, ceux du ray tracing compris |
+| Espace d'adresses du tas de shaders | 2 Go (Automatique, 1 Go si la VRAM de la carte n'est pas connue ; 1 ou 2 Go au choix), au lieu des 512 Mo par défaut du pilote en DirectX 12 | plus de place pour les shaders, ceux du ray tracing compris |
 | Taille du cache de shaders du pilote | 10 Go | le pilote ouvre tout son cache de shaders à chaque démarrage ; un cache plus petit garde cette mémoire basse, et les pipelines du moteur lui laissent peu à compiler |
-| Resizable BAR | activé, jusqu'à 1 Go, si le PC l'a activé et si le paramètre **Resizable BAR** n'est pas coupé | le moteur écrit directement dans la mémoire de la carte |
+| Resizable BAR | activé, jusqu'à 1 Go, si le PC l'a activé et si le paramètre **Resizable BAR** n'est pas coupé | le moteur écrit directement dans la VRAM |
 
 > [!NOTE]
 > Changer les paramètres du pilote demande les droits d'administrateur : Windows peut les demander une fois. Les profils propres à NVIDIA ne sont jamais modifiés.
@@ -62,7 +62,7 @@ Le moteur n'est jamais déplacé sans votre accord. Les rapports de plantage ne 
 Paramètres › Ce PC › **Réparer les paramètres NVIDIA**. **Réparer** suit ces étapes, puis résume ce qu'il a fait :
 
 1. **Le profil** est réappliqué, tant que **Tenir le profil NVIDIA à jour** est activé. Désactivé, il est laissé tel quel.
-2. **Les caches du pilote** du moteur trop gros pour ce PC sont supprimés. Le pilote en refait de nouveaux.
+2. **Les caches du pilote** du moteur trop gros pour ce PC sont supprimés. Le pilote en recrée.
 3. **Les anciennes installations** : le lanceur cherche dans `%LOCALAPPDATA%`, `%APPDATA%` et `%LOCALAPPDATA%\Programs` ce qu'ont laissé des installations précédentes : le dossier d'un moteur, son cache, son dossier de données. Elles sont reconnues à leur contenu, jamais à un nom. S'il en trouve, il demande **Retirer les anciennes installations ?** : *Dossiers : 2 (3,1 Go). Les sauvegardes restent en place.* **Retirer** ou **Garder**.
 4. **Le moteur dans un autre profil** : **Remettre le moteur dans le profil de Coroq ?**, comme plus haut.
 
@@ -87,7 +87,7 @@ Quand une nouvelle version de Coroq prépare de nouveau les shaders, le lanceur 
 
 Un fichier que Windows tient encore est renommé `.old`, puis supprimé au prochain démarrage du lanceur. Seuls les fichiers du moteur sont touchés, à leur nom exact.
 
-Paramètres › Shaders et stockage › **Cache du pilote NVIDIA** › **Vider…** le supprime tout de suite : le pilote le refait au prochain lancement du jeu.
+Paramètres › Shaders et stockage › **Cache du pilote NVIDIA** › **Vider…** le supprime tout de suite : le pilote le recrée au prochain lancement du jeu.
 
 ## Sans carte NVIDIA
 

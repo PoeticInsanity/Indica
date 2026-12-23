@@ -8,7 +8,7 @@ Everything the launcher measures is on the **Performance** tab of a game's page:
 
 ## Live
 
-**Live** comes first while the game runs, and only then. It shows the figures of the in-game panel in the launcher's window, for a second screen: the frame rate, a graph of the frame times over the last minute or the last ten, and what the processor, the graphics card and their memory are doing. The part that holds the frame rate back is in orange. The 1% and 0.1% lows cover the last thousand frames, ten seconds at least.
+**Live** comes first while the game runs, and only then. It shows the figures of the in-game panel in the launcher's window, for a second screen: the frame rate, a graph of the frame times over the last minute or the last ten, and what the processor, the graphics card and their memory are doing. What limits FPS is in orange. The 1% and 0.1% lows cover the last thousand frames, ten seconds at least.
 
 The in-game panel does not need to be shown. The game sends the figures only while this view is on the screen: nothing is computed when the tab is hidden or the window minimized. During a benchmark, the card of the run replaces it. A game started before an update of Coroq may not send its figures: the view then says so, and F9 shows them in the game.
 
@@ -25,7 +25,7 @@ Prepare the game's shaders first. A run started before they are ready counts the
 | Setting | Choices | What it does |
 | --- | --- | --- |
 | **Settings** | **Yours**, **GPU test**, **CPU test** | the game's settings during the run, below |
-| **Runs** | 1, 2, 3, 4, 5, 10 | the route flown that many times in the same game; the series gives the mean and the spread |
+| **Runs** | 1, 2, 3, 4, 5, 10 | the route flown that many times in the same game; the series gives the average and the spread |
 | **Warm-up lap** | off by default | one lap before the measured ones: steadier results. Without it, two runs can differ by up to 3 % |
 | **No panel** | on or off | nothing is shown over the game during the run; the progress stays in the launcher |
 | **Note** | free text, 500 characters | an overclock, an undervolt, what ran beside the game |
@@ -54,7 +54,7 @@ The duration comes from this PC's earlier runs once there are some. A line warns
 
 **Runs** lists the runs of this PC, the newest first, with a graph of the runs that share the newest one's settings.
 
-- Runs of one day with the same settings, card and driver are grouped, with their mean and spread. An amber sign marks a group whose runs differ too much for the mean to say anything.
+- Runs of one day with the same settings, card and driver are grouped, with their average and spread. An amber sign marks a group whose runs differ too much for the average to be reliable.
 - A series, a comparison of settings and the sweeps of the [command line](cli.md) and of AI agents are groups too. Click a group's title to open it.
 - Tick two runs, then **Compare the two**.
 - Interrupted runs stay hidden until **Show interrupted**.
@@ -72,7 +72,7 @@ The duration comes from this PC's earlier runs once there are some. A line warns
 
 Under **Rendered**, the change from the previous run with the same settings, card and driver, or "same as the last run" when it is smaller than the difference between two identical runs (1 % after a warm-up lap, 3 % without it).
 
-**Frame times** draws every zone, with its frame rate and what held it back: the graphics card, the processor, a memory or the frame rate limit. Point at the curve to read it. **Settings** and **Conditions** say what the run was measured with: route, version, driver, GPU clock, VRAM peak, other programs, power plan. The clock is read on NVIDIA cards only; what cannot be read is left out.
+**Frame times** shows every zone, with its frame rate and what limited it: the graphics card, the processor, VRAM, RAM or the frame rate limit. Point at the graph to read it. **Settings** and **Conditions** say what the run was measured with: route, version, driver, GPU clock, VRAM peak, other programs, power plan. The clock is read on NVIDIA cards only; what cannot be read is left out.
 
 A line warns when the shaders were not ready, when some were compiled during the run, or when the driver or other programs were busy: run it again.
 

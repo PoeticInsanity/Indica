@@ -79,7 +79,7 @@ Loaders that pose as a Windows DLL in the game's folder (`dinput8.dll`, `version
 
 ### During a benchmark
 
-The benchmark sets your mods and script hooks aside and loads only its own hook; your lists are back for the next game. A benchmark therefore never measures a mod. To see what a mod costs, play the same place with and without it, with the performance panel (F9).
+The benchmark disables your mods and script hooks and loads only its own hook; your lists are back for the next game. A benchmark therefore never measures a mod. To see what a mod costs, play the same place with and without it, with the performance panel (F9).
 
 ## 2. The Mods tab
 
@@ -90,7 +90,7 @@ The **Mods** tab of a game's page is that game's:
 - **A line's menu**: **Move up**, **Move down**, its folder, **Remove…**.
 - **Under a line**, after a game, when something went wrong, read in `session.log`:
   - **Not loaded last time**, with the reason in plain words; the engine's own line shows when you point at it ([section 4](#4-logs-and-a-mod-that-crashes)).
-  - **Likely in conflict with another script hook**: two or more script hooks were loaded, and the `shvi.log` beside this one, written during that game, says it did not take hold of the game.
+  - **Likely in conflict with another script hook**: two or more script hooks were loaded, and the `shvi.log` beside this one, written during that game, says it could not hook the game.
 - **This game's own list**: off, the tab shows and changes the common list; on, it changes this game's list alone.
 - **Play once without mods**: starts this game now without its mods and script hooks; they stay on for the next session.
 - **Removed mods**, at the foot, when there are any: mods taken off go to `mods\removed`, never deleted without asking. **Put back** returns one; **Delete…** asks again before erasing it. Adding a file whose name is already there asks first, and the earlier file goes to the removed ones.
@@ -188,14 +188,14 @@ host dll       "D:\\Tools\\trainer.dll" refused: missing mapped-title callback
 
    The detail lists `third-party modules (<n>, a fault may be theirs): …`: every module that is not Windows', the graphics driver's, Coroq's or the game's own. Your mods, script hooks and their `.asi` are there, and so are injectors and overlays started on their own (marked `(overlay)`). `(mapped as the title's, not in the game's package)` marks a DLL added to the game's folder, or one of the game's replaced. A frame of your DLL in the backtrace is a strong sign.
 3. **Narrow it down.** Turn off every mod and script hook (or give the game its own empty list), play the same place again, then turn them back on half at a time.
-4. **ScriptHook-type hooks**: read their `shvi.log`. `required signatures missing for title build …; staying inert`: built for another version of the game. `tick hook failed; staying inert`: another hook took hold of the game first.
+4. **ScriptHook-type hooks**: read their `shvi.log`. `required signatures missing for title build …; staying inert`: built for another version of the game. `tick hook failed; staying inert`: another hook got to the game first.
 5. **Report it.** **Help** › **Report a problem** saves a ZIP of the logs and crash reports on this PC. Say which mods and versions were on. If it only happens with one mod, tell its author first.
 
 Engine exit codes: 0 normal, 1 start-up error, 2 this PC or Windows refused, 3 crash, 4 graphics card lost, 5 hang, 6 out of memory.
 
 ## 5. Mods known to cause problems
 
-- **Two ScriptHook-type script hooks in one game.** Only the first one takes hold of the game. The second one's `shvi.log` says `0 raw hits`, `tick needs the script_call detour…` and `tick hook failed; staying inert`, and the Mods tab says it is **likely in conflict** with the other. Keep one.
+- **Two ScriptHook-type script hooks in one game.** Only the first one can hook the game. The second one's `shvi.log` says `0 raw hits`, `tick needs the script_call detour…` and `tick hook failed; staying inert`, and the Mods tab says it is **likely in conflict** with the other. Keep one.
 - **Trainers, injectors and overlays started on their own**, outside the Mods tab. They enter the game without Coroq knowing, stay during a benchmark (close them first), and show up in crash reports as third-party modules. NVIDIA's capture module (`nvspcap64.dll`) is in many reports: the NVIDIA app loads it even with its overlay off, and it is not a cause by itself.
 - **ReShade and its add-ons** (`.addon`, `.addon64`). The Mods tab does not load ReShade, and ReShade in the engine's process (DLSS, frame generation, the F10 menu) is untested and unsupported.
 - **sov87's weather fix.** It corrects the game's own logic (weather, seasons): it is a game mod, not a fault of Coroq, since the game behaves the same way on console, and Coroq does not build it in. It needs ReShade, which the Mods tab does not load: ReShade add-ons are not supported, whereas a mod DLL or a script hook loads before the game's first code.

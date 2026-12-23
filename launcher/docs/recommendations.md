@@ -16,7 +16,7 @@ From the graphics card, its video memory and the PC's memory, the launcher works
 
 ## On a game's page
 
-**Game settings** opens on **Quick settings**, with one preset for the whole picture at the top.
+**Game settings** opens on **Quick settings**, with one preset for all the graphics at the top.
 
 - Choose the one marked **for this PC**, **Balanced** on most cards, to take what the launcher recommends. **Undo** puts back what you had, until your next change.
 - Change a setting the preset holds and its name becomes **Custom**, with where it comes from: **From Balanced, 2 settings changed**. **Revert** goes back to the preset; **Save** keeps your mix as a preset of your own.
@@ -24,7 +24,7 @@ From the graphics card, its video memory and the PC's memory, the launcher works
 
 **Overview** warns when the settings are too heavy for this card:
 
-- the game runs without upscaling at 1440 lines or more, on a card that needs it (**No upscaling at 3840 × 2160**), unless your last game already held the target below;
+- the game runs without upscaling at 1440p or more, on a card that needs it (**No upscaling at 3840 × 2160**), unless your last game already held the target below;
 - or your last game ran under 30 FPS with a setting heavier than recommended.
 
 **Game settings**, beside the warning, opens the page where to change them. The cross closes it until the launcher restarts.
@@ -62,13 +62,13 @@ From the graphics card, its video memory and the PC's memory, the launcher works
 
 ## Cards with 6 GB
 
-GeForce RTX 2060, RTX 3050 6 GB, GTX 1660, Arc A380. Windows leaves a game a little more than 5 GB of such a card, less with a browser open. A new game starts there with less to hold:
+GeForce RTX 2060, RTX 3050 6 GB, GTX 1660, Arc A380. Windows leaves a game a little more than 5 GB of VRAM on such a card, less with a browser open. A new game therefore starts with lighter settings:
 
-- **Series S**, and an output of 1080 lines at most, whatever the screen;
-- the preset **Performance**: upscaling in Performance, so 960 × 540 to draw at 1080p, lighter shadows and ray tracing, a draw distance at 80%, crowd and traffic at 70%;
+- **Series S**, and an output resolution of 1080p at most, whatever the screen;
+- the preset **Performance**: upscaling in Performance, so a render resolution of 960 × 540 at 1080p, lighter shadows and ray tracing, a draw distance at 80%, crowd and traffic at 70%;
 - textures two levels down, and no frame generation.
 
-Every one of these stays yours to change. In the game, when the card is full, the engine keeps on it what is drawn into and the ray tracing structures, and moves textures and the game's buffers to the PC's memory first.
+You can change any of these. In the game, when VRAM is full, the engine keeps the render targets and the ray tracing structures there, and moves textures and the game's buffers to RAM first.
 
 `COROQ_SIX_GB_CARD=0`, set before the launcher starts, gives such a card the settings and the rules of an 8 GB one.
 
@@ -83,7 +83,7 @@ The base is the frame rate without frame generation. The launcher picks the shar
 
 Where the base comes from:
 
-- **After a game on this card**: the base measured in your last game, over 2 minutes or more of play in the world (menus and loading screens left out), on the console the launcher chose, and with ray tracing on when it is recommended. The other modes are worked out from that measure.
-- **Before that**: an estimate for the card's family, from benchmark results. A card outside the list goes by its memory.
+- **After a game on this card**: the base measured in your last game, over 2 minutes or more of play in the world (menus and loading screens left out), on the console the launcher chose, and with ray tracing on when it is recommended. The other modes are calculated from it.
+- **Before that**: an estimate for the card's family, from benchmark results. A card outside the list goes by its VRAM.
 
 Either way, the base is never counted above the game's own frame rate. After a game, the measure can change what **Balanced** sets: choose it again to take the new values.

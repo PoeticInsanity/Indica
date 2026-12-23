@@ -10,14 +10,14 @@ What reaches your screen: the window, the resolution, brightness and HDR, the ca
 
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
-| **Display mode** | Alt+Enter and F11 switch it too. | Windowed, Fullscreen | Fullscreen | at once |
-| **Resolution** | The size of the picture sent to the screen. The choices follow **Aspect ratio** and add your screen's own sizes. A size the game cannot start with on this console is grayed. | in 16:9: 3840 × 2160, 2560 × 1440, 1920 × 1080, 1664 × 936, 1280 × 720 | the screen's size, 1440 lines at most; 1920 × 1080 on Series S in 16:9 | next launch |
-| **Aspect ratio** | The shape of the game's picture. Wider shows more at the sides, Screen takes your monitor's shape. | 16:9, Screen (auto), 21:9, 32:9 | Screen (auto); 16:9 in a window | next launch |
+| **Display mode** | You can also press Alt+Enter or F11. | Windowed, Fullscreen | Fullscreen | at once |
+| **Resolution** | The resolution sent to the screen. The choices follow **Aspect ratio** and add your screen's own. One the game cannot start with on this console is grayed. | in 16:9: 3840 × 2160, 2560 × 1440, 1920 × 1080, 1664 × 936, 1280 × 720 | the screen's own, 1440p at most; 1920 × 1080 on Series S in 16:9 | next launch |
+| **Aspect ratio** | Wider formats show more on the sides. Screen matches your monitor. | 16:9, Screen (auto), 21:9, 32:9 | Screen (auto); 16:9 in a window | next launch |
 | **Image fit** | When the game and the screen have different aspect ratios. Stretched distorts the image. | Black bars, Stretched | Black bars | at once |
-| **Ultrawide interface** | Where the HUD and the menus sit. Shown with an aspect ratio other than 16:9. | Screen edges, Centered 16:9 | Screen edges | next launch |
-| **Allow tearing** | On: variable refresh rate (VRR) can work. Off: frames wait for the screen, generated ones included. | Off, On | On | next launch |
+| **Ultrawide interface** | Position of the HUD and the menus. Shown with an aspect ratio other than 16:9. | Screen edges, Centered 16:9 | Screen edges | next launch |
+| **Allow tearing** | On allows variable refresh rate (VRR). Off syncs frames to the display, generated ones included. | Off, On | On | next launch |
 
-To draw fewer pixels without changing what the screen receives, use **Upscaling**, on [Graphics](f10-graphics.md#upscaling).
+To render at a lower resolution without changing what the screen receives, use **Upscaling**, on [Graphics](f10-graphics.md#upscaling).
 
 ## Brightness and color
 
@@ -30,9 +30,9 @@ The next rows are shown once **HDR** is not off:
 
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
-| **Peak brightness** | The peak the game is told; it then sets its brightness in its own HDR menu. Screen: the peak Windows reports. | Screen, 400, 600, 800, 1000, 1500, 2000, 4000 nits | Screen | next launch |
+| **Peak brightness** | Peak brightness reported to the game. You then adjust it in the game's HDR menu. Screen: the peak Windows reports. | Screen, 400, 600, 800, 1000, 1500, 2000, 4000 nits | Screen | next launch |
 | **Interface brightness** | How bright the HUD and the menus are. | 80 to 500 nits | 200 nits, as on the console | at once |
-| **Black level** | The black the game is told. Screen: the one Windows reports. | Screen, 0.0001 to 0.1 nits | Screen | next launch |
+| **Black level** | Black level reported to the game. Screen: the one Windows reports. | Screen, 0.0001 to 0.1 nits | Screen | next launch |
 | **Dolby Vision** | Needs Windows' "Use Dolby Vision mode". Auto leaves out the game's HDR10 metadata while Windows sends Dolby Vision. | Off, On, Auto | Auto | next launch |
 | **Dolby Vision hold** | Experimental. Keeps Windows composing the screen during a Dolby Vision session, with a one-pixel window. May add a little latency. | Off, On | Off | next launch |
 
@@ -62,15 +62,15 @@ Angles are horizontal, at 16:9. Default keeps the game's.
 
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
-| **Motion blur** | Blurs the picture in fast movements. | Off, On | the game's | short pause |
+| **Motion blur** | Blurs the image during fast movements. | Off, On | the game's | short pause |
 | **Motion blur limit** | The longest trail. Shown with **Motion blur** on. | 4, 8, 12, 16, 24, 32 | 16, as on the console | at once |
 | **Motion blur scale** | Its strength. Shown with **Motion blur** on. | 0.25, 0.5, 0.75, 1, 1.5, 2 | 1, as on the console | at once |
-| **Vignette** | Off: the game's radial filter no longer darkens the corners. | Off, On | On | at once |
+| **Vignette** | Off: the corners of the image are no longer darkened. | Off, On | On | at once |
 | **Depth of field** | Off: everything stays sharp, cutscenes included. | Off, On | On | at once |
 | **Heat haze** | Off: the air no longer shimmers above hot surfaces. | Off, On | On | at once |
 | **Dark screen edges** | Off: no horizontal or vertical gradients at the edges. | Off, On | On | at once |
-| **Aiming vignette** | Off: the exposure metering point stays in place when you aim. | Off, On | On | at once |
-| **Speed vignette** | Off: the exposure metering point stays in place at high speed. | Off, On | On | at once |
-| **Film grain** | Off: no grain over the picture. | Off, On | On | at once |
+| **Aiming vignette** | Off: aiming no longer darkens the corners or shifts the exposure. | Off, On | On | at once |
+| **Speed vignette** | Off: high speed no longer darkens the corners or shifts the exposure. | Off, On | On | at once |
+| **Film grain** | The fine noise the game adds to the image. Off removes it. | Off, On | On | at once |
 | **Lens flares** | Off: the sun and bright lights leave no flares on the lens. | Off, On | On | at once |
 | **Black bars in cutscenes** | Off: no bars at the top and bottom of cutscenes and of the idle camera. | Off, On | On | next launch |

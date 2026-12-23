@@ -13,9 +13,9 @@ What shows over the game while you play: the performance panel (F9), the alerts 
 | **Performance panel** | Shows it over the game. | Off, On | Off | at once |
 | **Opens on** | The view shown first. | Simple, Advanced | Simple | at once |
 | **Panel position** | The corner of the screen. | Top left, Top right, Bottom left, Bottom right | Top left | at once |
-| **Large FPS figure** | The frame rate written large. The other one stands beside it while frame generation runs. | Displayed, Rendered | Displayed | at once |
+| **Large FPS figure** | The FPS shown large in the panel. The other figure is smaller, while frame generation is on. | Displayed, Rendered | Displayed | at once |
 | **Panel key** | Shows one view, then the other, then hides the panel. | a key | F9 | at once |
-| **Advanced panel key** | Goes straight to the advanced view. Keys the game uses are refused. | a key | Insert | at once |
+| **Advanced panel key** | Goes straight to the advanced view. Game keys can't be used. | a key | Insert | at once |
 | **Performance alerts** | Auto: a short message when VRAM or PC memory runs low, with what to change. Always: what limits the frame rate also stays bottom right. F11 hides them. | Off, Auto, Always | Auto | at once |
 | **Shader preparation indicator** | Bottom right, only while shaders are prepared during play. | Off, On | On | at once |
 
@@ -26,13 +26,13 @@ While the menu is open, the panel keeps its place if it fits beside it; otherwis
 | On the panel | Meaning |
 | --- | --- |
 | The large figure | The FPS the screen shows, or the game's own without generated frames when **Large FPS figure** is on Rendered. |
-| **rendered** | While frame generation runs: the frames the game itself draws each second. |
-| **limit** | A frame rate limit holds the game. |
-| The curve | The time between two frames of the game, the latest at the right. A spike is a hitch. The dotted line is 30 FPS. |
+| **rendered** | While frame generation is on: the frames the game itself renders each second. |
+| **limit** | The frame rate limit caps the FPS. |
+| The graph | The time between two frames of the game, the latest on the right. A spike is a stutter. The dotted line is 30 FPS. |
 | **1% low** | The frame rate of the slowest frames, one in a hundred, over the last ten seconds. The closer to the large figure, the smoother the game. |
-| **CPU**, **GPU** | The time the processor and the graphics card work on one frame. The orange one holds the frame rate back. Neither is orange when a limit holds it, or when it is not clear which one does. |
+| **CPU**, **GPU** | The time the CPU and the GPU spend on one frame. The one that limits FPS is in orange. Neither is when something else limits them (an FPS limit, the memory), or when it is not clear which one does. |
 | **VRAM** | The video memory in use. Yellow when it is almost full, red when it is full. |
-| The line below | What needs your attention: memory almost full and what to change, shaders being made, frame generation suspended and why. |
+| The line below | What needs your attention: memory almost full and what to change, shaders being compiled, frame generation suspended and why. |
 
 The advanced view adds:
 
@@ -51,11 +51,11 @@ A figure Coroq does not know is left out.
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
 | **Background opacity** | At 0%, the simple view has no background. The advanced view keeps at least 40%. | 0% to 100%, by 5 | 88% | at once |
-| **Panel size** | For this panel and the benchmark's. Lowered by itself where the screen is too small. | 0.5× to 2× | 1× | at once |
+| **Panel size** | For this panel and the benchmark's. Reduced if the screen is too small. | 0.5× to 2× | 1× | at once |
 | **Simple view background** | Off hides it and keeps your opacity for later. | Off, On | On | at once |
 | **Top center bar** | Turns the simple view into a bar at the top. It goes back to the corner you chose if it is too wide. | Off, On | Off | at once |
 | **Close simple view directly** | The panel key hides the simple view without going through the advanced one. | Off, On | Off | at once |
-| **Shader preparation at launch** | How the preparation at the start shows. The badge leaves the game visible; the game runs with both. | Small badge, Full screen | Small badge | at once |
+| **Shader preparation at launch** | How shader preparation appears when the game starts. The badge keeps the game visible; the game runs in both modes. | Small badge, Full screen | Small badge | at once |
 
 ## Advanced panel sections
 
@@ -65,7 +65,7 @@ One switch for each part of the advanced view, all on by default and in force at
 
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
-| **Benchmark panel size** | During a benchmark, its panel takes the place of this one. Compact leaves only the time left on screen while it measures; Full shows the advanced view. The panel key switches between them, then hides the panel. | Compact, Full | Compact | at once |
+| **Benchmark panel size** | During a benchmark, its panel replaces this one. Compact shows only the time left while measuring; Full shows the advanced view. The panel key switches between them, then hides the panel. | Compact, Full | Compact | at once |
 | **Benchmark panel position** | Where it stands. | the four corners, Top center, Bottom center | Top left | at once |
 | **Measure this session** | Writes frame times, shaders compiled and memory, minute by minute, in `%APPDATA%\Coroq\sessions`. Nothing leaves your PC. Shown in a game started from the launcher. | Off, On | Off | at once |
-| **Limited by** | A reading, not a setting: what has held the frame rate back over the last 2 seconds (graphics card, processor, video memory, system memory, frame limit or shader preparation). | | | |
+| **Limited by** | For information only: what limited the frame rate over the last 2 seconds (GPU, CPU, VRAM, RAM, frame rate limit or shader preparation). | | | |

@@ -10,15 +10,15 @@ Changer les paramètres du jeu sans en sortir : ouvrir le menu, trouver une lign
 
 | Page | Ce qu'on y trouve |
 | --- | --- |
-| [Paramètres rapides](f10-quick.fr.md) | Un préréglage pour toute l'image, et les lignes que les joueurs changent le plus |
+| [Paramètres rapides](f10-quick.fr.md) | Un préréglage pour tous les graphismes, et les paramètres que les joueurs changent le plus |
 | [Graphismes](f10-graphics.fr.md) | Mise à l'échelle, FPS, génération d'images, ray tracing, textures, ombres, distances, mémoire |
 | [Affichage](f10-display.fr.md) | La fenêtre, la résolution, la luminosité et le HDR, la caméra, les effets d'écran |
 | [Commandes](f10-controls.fr.md) | Le clavier, la souris, la manette, la direction |
 | [Son](f10-sound.fr.md) | La sortie, le volume, les haut-parleurs, la latence |
 | [Overlay](f10-overlay.fr.md) | Le panneau de performances (F9), ses touches, les alertes |
-| [Système](f10-system.fr.md) | La langue, la console, les contenus additionnels, le processeur, relancer le jeu |
+| [Système](f10-system.fr.md) | La langue, la console, les DLC, le processeur, relancer le jeu |
 
-- Pour régler toute l'image en un choix, prenez un **Préréglage** dans Paramètres rapides.
+- Pour régler tous les graphismes d'un coup, prenez un **Préréglage** dans Paramètres rapides.
 - Les lignes que les joueurs changent le plus sont directement sur chaque page. Les autres sont dans des volets : validez sur un volet pour l'ouvrir. Laissez ceux qui portent la mention **Pour l'assistance**, sauf si l'assistance vous le demande.
 - Une ligne qui n'a pas de sens sur ce PC n'apparaît pas. Une ligne fixée pour cette partie reste, et dit par quoi : « Imposé par … pour cette partie ; votre choix est gardé. »
 - **Paramètres du jeu**, dans le lanceur, écrit les mêmes fichiers : un changement fait d'un côté apparaît de l'autre. Au premier lancement, le lanceur écrit les [paramètres conseillés](recommendations.fr.md) pour ce PC.
@@ -65,7 +65,7 @@ Ctrl+F, ou Affichage à la manette, cherche dans toutes les pages à la fois, vo
 | Dans les guides | Ce qui se passe |
 | --- | --- |
 | tout de suite | Vous le voyez sans fermer le menu. |
-| courte pause | L'image s'arrête un instant, le temps d'être refaite. Le changement attend dans la barre en bas du menu, jusqu'à ce que vous choisissiez **Appliquer** ou fermiez le menu. |
+| courte pause | Le jeu se fige un instant, le temps d'appliquer le changement. Celui-ci attend dans la barre en bas du menu, jusqu'à ce que vous choisissiez **Appliquer** ou fermiez le menu. |
 | prochain lancement | Il est enregistré aussitôt et sert au prochain démarrage du jeu. La barre le dit et propose **Relancer maintenant**. |
 
 Un point marque les pages, les volets et les lignes où un changement attend. Quand la barre est choisie, ou sous le pointeur, la colonne de droite liste chaque changement avec sa nouvelle valeur. **Abandonner**, dans la barre, annule tout ce qui attend.

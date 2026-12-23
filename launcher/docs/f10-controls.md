@@ -10,12 +10,12 @@ The keyboard, the mouse, the controller and the wheel of every vehicle.
 
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
-| **Key layout** | Action game: WASD, the mouse for the camera and aim, Space to jump; it turns the mouse on. Custom shows when your keys follow neither. | Classic, Action game | Action game | at once |
+| **Key layout** | Action game: WASD, the mouse for the camera and aim, Space to jump. It turns the mouse on. Custom appears when your keys match neither layout. | Classic, Action game | Action game | at once |
 | **Mouse sensitivity** | How far the camera turns for the same move. | 0.25× to 6× | 1× | at once |
 | **Invert mouse Y-axis** | Mouse up looks down. | Off, On | Off | at once |
-| **Vehicle camera** | With the mouse. Auto keeps your view until the mouse rests 3 s, then goes back behind the vehicle. Free keeps it. As on the console goes back at once. A controller always brings it back. | Auto, Free, As on the console | Auto | at once |
+| **Vehicle camera** | With the mouse: Auto returns behind the vehicle after 3 s without mouse movement; Free stays where you leave it; As on the console returns at once. With a controller, the camera always returns. | Auto, Free, As on the console | Auto | at once |
 | **Open F10 with a controller** | Auto: the PS button on DualSense and DualShock 4, View + Menu on the others. PS / Home on an Xbox controller may open the Game Bar too. | Off, Auto, PS / Home button, View + Menu | Auto | at once |
-| **Button prompts** | The buttons the game draws. Auto follows the controller or the keyboard you play with. | Auto, Xbox, PlayStation, Keyboard | Auto | at once |
+| **Button prompts** | The button icons the game shows. Auto follows the controller or the keyboard you play with. | Auto, Xbox, PlayStation, Keyboard | Auto | at once |
 | **Vibration intensity** | 100%: the strength the game asks for. | 25%, 50%, 75%, 100% | 100% | at once |
 
 > [!NOTE]
@@ -27,16 +27,16 @@ Every row takes two keys. Select it, then press the new key; mouse buttons work 
 
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
-| **Keys for** | The situation whose keys are listed. Each has its own, and the game switches by itself. | On foot, Vehicle, Boat, Aircraft, Passenger, Menus | On foot | at once |
-| **A button** to **Right stick right** | One row for each button and direction of the controller: the keys that play it. | two keys | by layout | at once |
+| **Keys for** | Each situation has its own keys. The game switches layouts on its own. | On foot, Vehicle, Boat, Aircraft, Passenger, Menus | On foot | at once |
+| **A button** to **Right stick right** | One row for each button and direction of the controller: the keys assigned to it. | two keys | by layout | at once |
 | **Sprint** | Hold while moving to sprint, as set in **Sprint key**. | two keys | none | at once |
 | **Walk** | Hold to walk slowly with the move keys. | two keys | none | at once |
 | **Steady aim** | Hold while zoomed in to slow the mouse down. | two keys | none | at once |
 | **Mouse sensitivity down**, **Mouse sensitivity up** | Each press changes the mouse sensitivity by 15% and saves it. | two keys | none | at once |
-| **Free the cursor** | A press lets the pointer leave the window, another takes it back. | two keys | none | at once |
-| **First-person view** | A press switches between first and third person. | two keys | none | at once |
-| **Sprint key** | What **Sprint** presses while you move. | Tap A, Hold A, Click left stick, Hold left stick | Tap A | at once |
-| **Walk speed** | How far the left stick goes while **Walk** is held. | 20% to 80% | 40% | at once |
+| **Free the cursor** | Press to release the cursor from the window; press again to capture it. | two keys | none | at once |
+| **First-person view** | Press to switch between first and third person. | two keys | none | at once |
+| **Sprint key** | Controller button the **Sprint** key presses while you move. | Tap A, Hold A, Click left stick, Hold left stick | Tap A | at once |
+| **Walk speed** | How far the left stick is pushed while the **Walk** key is held. | 20% to 80% | 40% | at once |
 | **Aim** | Keyboard and mouse only. Toggle: one press starts aiming, the next one stops. | Hold, Toggle | Hold | at once |
 | **Yaw left**, **Yaw right**, **Roll left**, **Roll right**, **Fire in flight** | Hold to turn, bank and fire in a plane or a helicopter, without the buttons the phone also uses. | two keys | A and D for the yaw, none for the others | at once |
 | **Reset all keys** | Defaults follow the position of the keys: WASD on any layout. | | | at once |
@@ -48,15 +48,15 @@ The rows from **Sprint** to **Aim** are listed for On foot, those from **Yaw lef
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
 | **Mouse** | Moves the camera, and the pointer in the game's menus. If you turn it on during play, the buttons and wheel work immediately, the rest from the next launch. | Off, On | On | at once |
-| **Scope sensitivity** | While aiming, in a scope or in binoculars. The turn follows the zoom. | Same as mouse, 0.25× to 6× | Same as mouse | at once |
-| **Steady aim strength** | The share of the scope sensitivity kept while **Steady aim** is held. | 10% to 100% | 30% | at once |
+| **Scope sensitivity** | While aiming, through a scope or binoculars. The camera slows down as you zoom in. | Same as mouse, 0.25× to 6× | Same as mouse | at once |
+| **Steady aim strength** | Scope sensitivity while the **Steady aim** key is held, as a percentage of the normal one. | 10% to 100% | 30% | at once |
 | **Vehicle sensitivity** | 1×: the same as on foot. | 0.25× to 3× | 1× | at once |
 | **Vertical sensitivity** | 1×: the same up and down as from side to side. | 0.25× to 3× | 1× | at once |
-| **Invert the wheel** | Each notch the other way round: the weapon before and the one after swap. | Off, On | Off | at once |
-| **Zoom with the wheel** | In a scope or in binoculars, each notch zooms instead of changing weapon. | Off, On | On | at once |
-| **Camera turn speed** | Lifts the game's limit on how fast the camera turns, for everything or for the mouse only. | Unlimited, Mouse unlimited, Game's limit | Unlimited | next launch |
-| **Keyboard and mouse** | Can be left out while a controller is connected. F10 and Coroq's other keys still work. | Active, Ignored when a controller is connected | Active | at once |
-| **Native keyboard and mouse** | Experimental, shown where it is offered. Each key sends the game its own action for what you are doing. | Off, On | Off | at once |
+| **Invert the wheel** | Reverses the scroll direction: previous and next weapon are swapped. | Off, On | Off | at once |
+| **Zoom with the wheel** | In a scope or binoculars, each notch zooms in or out instead of changing weapon. | Off, On | On | at once |
+| **Camera turn speed** | Removes the game's limit on camera turn speed, for all inputs or the mouse only. | Unlimited, Mouse unlimited, Game's limit | Unlimited | next launch |
+| **Keyboard and mouse** | Can be ignored while a controller is connected. F10 and Coroq's other shortcuts still work. | Active, Ignored when a controller is connected | Active | at once |
+| **Native keyboard and mouse** | Experimental, shown where it is offered. Each key triggers the game's own actions, depending on what you are doing. | Off, On | Off | at once |
 
 ## Vehicles and steering
 
@@ -72,7 +72,7 @@ These two rows count for every vehicle:
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
 | **Mouse steering** | Cars and bikes. With the key: the mouse steers while **Mouse steering key** is held. Always: it steers all the time. | With the key, Always | With the key | at once |
-| **Steering speed** | How far a move of the mouse turns. The wheel springs back when the mouse rests. | 10% to 100% | 50% | at once |
+| **Steering speed** | How far the wheels turn for the same mouse movement; they re-center when the mouse stops. | 10% to 100% | 50% | at once |
 | **Lean bikes** | Pull the mouse back to lean back, push it to lean forward. | Off, On | On | at once |
 | **Car camera**, **Bike camera** | The choices of **Vehicle camera**, for one kind of vehicle. | Auto, Free, As on the console | that of **Vehicle camera** | at once |
 
@@ -98,9 +98,9 @@ While playing only: the menus and the wheel keep the full push.
 
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
-| **Left stick sensitivity** | Below 100%, a full push moves less. | 25% to 200% | 100% | at once |
+| **Left stick sensitivity** | Below 100%, you move slower with the stick fully pushed. | 25% to 200% | 100% | at once |
 | **Left stick curve** | Quadratic is more precise on small movements; full speed stays the same. | Linear, Quadratic | Linear | at once |
-| **Right stick sensitivity** | Below 100%, a full push turns the camera more slowly. | 25% to 200% | 100% | at once |
+| **Right stick sensitivity** | Below 100%, the camera turns slower with the stick fully pushed. | 25% to 200% | 100% | at once |
 | **Right stick curve** | As for the left stick. | Linear, Quadratic | Linear | at once |
 
 ## DualSense and lights
@@ -109,7 +109,7 @@ While playing only: the menus and the wheel keep the full push.
 | --- | --- | --- | --- | --- |
 | **Adaptive triggers** | L2 and R2 resist and vibrate as you shoot and drive. DualSense only. | Off, On | On | at once |
 | **Trigger strength** | 100%: the strength the game asks for. | 25%, 50%, 75%, 100% | 100% | at once |
-| **Haptic feedback** | By USB, the vibration plays on the controller's actuators; wireless, through its improved rumble. Off: the classic rumble. | Off, On | On | at once |
+| **Haptic feedback** | Over USB, uses the controller's haptic motors; wirelessly, its improved rumble. Off: classic rumble. | Off, On | On | at once |
 | **PS5 haptics (experimental)** | The game's PS5 vibration on the DualSense, over USB or Bluetooth. Auto: for a controller connected before the game starts. | Off, Auto, On | Off | next launch |
 | **Touchpad** | A swipe presses the D-pad. With the split click, the right half is Menu and the left half View. | Button only, Swipes, Swipes and split click | Swipes | at once |
 | **Light bar** | The game's colors, on a DualSense or a DualShock 4. Off: the controller keeps its own. | Off, On | On | at once |

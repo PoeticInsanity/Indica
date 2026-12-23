@@ -16,7 +16,7 @@ D'après la carte graphique, sa mémoire vidéo et la mémoire du PC, le lanceur
 
 ## Sur la page d'un jeu
 
-**Paramètres du jeu** s'ouvre sur **Paramètres rapides**, avec en haut un préréglage pour toute l'image.
+**Paramètres du jeu** s'ouvre sur **Paramètres rapides**, avec en haut un préréglage pour tous les graphismes.
 
 - Choisissez celui marqué **pour ce PC**, **Équilibré** sur la plupart des cartes, pour prendre ce que le lanceur conseille. **Annuler** remet ce que vous aviez, jusqu'au changement suivant.
 - Changez un paramètre que le préréglage tient et son nom devient **Personnalisé**, avec son point de départ : **Depuis Équilibré, 2 paramètres modifiés**. **Rétablir** revient au préréglage ; **Enregistrer** garde votre mélange comme un préréglage à vous.
@@ -24,7 +24,7 @@ D'après la carte graphique, sa mémoire vidéo et la mémoire du PC, le lanceur
 
 L'**Aperçu** prévient quand les paramètres sont trop lourds pour cette carte :
 
-- le jeu tourne sans mise à l'échelle à 1440 lignes ou plus, sur une carte qui en a besoin (**Aucune mise à l'échelle en 3840 × 2160**), sauf si votre dernière partie tenait déjà la cible ci-dessous ;
+- le jeu tourne sans mise à l'échelle en 1440p ou plus, sur une carte qui en a besoin (**Aucune mise à l'échelle en 3840 × 2160**), sauf si votre dernière partie tenait déjà la cible ci-dessous ;
 - ou votre dernière partie a tourné sous 30 FPS avec un paramètre plus lourd que le conseillé.
 
 **Paramètres du jeu**, à côté de l'avertissement, ouvre la page où les changer. La croix le ferme jusqu'au prochain démarrage du lanceur.
@@ -62,13 +62,13 @@ L'**Aperçu** prévient quand les paramètres sont trop lourds pour cette carte 
 
 ## Les cartes de 6 Go
 
-GeForce RTX 2060, RTX 3050 6 Go, GTX 1660, Arc A380. Windows laisse au jeu un peu plus de 5 Go d'une telle carte, et moins avec un navigateur ouvert. Un nouveau jeu y démarre avec moins à tenir :
+GeForce RTX 2060, RTX 3050 6 Go, GTX 1660, Arc A380. Windows laisse au jeu un peu plus de 5 Go de VRAM sur une telle carte, et moins avec un navigateur ouvert. Un nouveau jeu y démarre donc avec des réglages plus légers :
 
-- la **Series S**, et 1080 lignes affichées au plus, quel que soit l'écran ;
-- le préréglage **Performance** : mise à l'échelle en Performance, donc 960 × 540 à dessiner en 1080p, ombres et ray tracing allégés, distance d'affichage à 80 %, foule et trafic à 70 % ;
+- la **Series S**, et une résolution de sortie de 1080p au plus, quel que soit l'écran ;
+- le préréglage **Performance** : mise à l'échelle en Performance, donc un rendu en 960 × 540 pour une sortie en 1080p, ombres et ray tracing allégés, distance d'affichage à 80 %, foule et trafic à 70 % ;
 - des textures deux niveaux en dessous, et pas de génération d'images.
 
-Chacun de ces choix reste à vous. En jeu, quand la carte est pleine, le moteur y garde ce qui se dessine et les structures du ray tracing, et déplace d'abord les textures et les tampons du jeu vers la mémoire du PC.
+Vous pouvez changer chacun de ces choix. En jeu, quand la VRAM est pleine, le moteur y garde les cibles de rendu et les structures du ray tracing, et déplace d'abord les textures et les tampons du jeu vers la mémoire vive (RAM).
 
 `COROQ_SIX_GB_CARD=0`, posé avant de démarrer le lanceur, donne à une telle carte les réglages et les règles d'une carte de 8 Go.
 
@@ -84,6 +84,6 @@ La base est la cadence sans génération d'images. Le lanceur choisit le mode de
 D'où vient la base :
 
 - **Après une partie sur cette carte** : la base mesurée pendant votre dernière partie, sur 2 minutes ou plus de jeu dans le monde (menus et chargements exclus), sur la console choisie par le lanceur, et avec le ray tracing activé quand il est conseillé. Les autres modes sont déduits de cette mesure.
-- **Avant** : une estimation pour la famille de la carte, tirée des résultats de benchmark. Une carte hors de la liste suit sa mémoire.
+- **Avant** : une estimation pour la famille de la carte, tirée des résultats de benchmark. Pour une carte hors de la liste, l'estimation suit sa VRAM.
 
 Dans les deux cas, la base n'est jamais comptée au-dessus de la cadence du jeu lui-même. Après une partie, la mesure peut changer ce que règle **Équilibré** : choisissez-le de nouveau pour prendre les nouvelles valeurs.

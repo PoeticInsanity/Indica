@@ -79,7 +79,7 @@ Les chargeurs qui se font passer pour une DLL de Windows dans le dossier du jeu 
 
 ### Pendant un benchmark
 
-Le benchmark met vos mods et script hooks de côté et ne charge que son propre hook ; vos listes reviennent à la partie suivante. Un benchmark ne mesure donc jamais un mod. Pour voir ce que coûte un mod, jouez au même endroit avec et sans lui, avec le panneau de performances (F9).
+Le benchmark désactive vos mods et script hooks et ne charge que son propre hook ; vos listes reviennent à la partie suivante. Un benchmark ne mesure donc jamais un mod. Pour voir ce que coûte un mod, jouez au même endroit avec et sans lui, avec le panneau de performances (F9).
 
 ## 2. L'onglet Mods
 
