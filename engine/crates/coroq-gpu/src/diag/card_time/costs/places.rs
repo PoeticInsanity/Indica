@@ -1,0 +1,200 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use std::cell::Cell;
+
+use super::*;
+
+const TILE: u64 = D3D12_TILED_RESOURCE_TILE_SIZE_IN_BYTES as u64;
+const ONE_AFTER_THE_OTHER: u32 = 256;
+const AT_ONCE: u32 = 32;
+
+const SOURCE: &str = "
+cbuffer Words : register(b0) { uint4 words[2]; };
+ByteAddressBuffer far : register(t0);
+RWByteAddressBuffer written : register(u0);
+[numthreads(64, 1, 1)]
+void anywhere(uint id : SV_DispatchThreadID) {
+    uint at = (id + words[0].z) * 2654435761u + words[0].z;
+    [loop] for (uint i = 0; i < words[0].y; i++) {
+        at = at * 1664525u + 1013904223u;
+        at += far.Load((at >> words[0].x) << 2);
+    }
+    written.Store((id & 1023u) * 4u, at);
+}
+[numthreads(64, 1, 1)]
+void together(uint id : SV_DispatchThreadID, uint lane : SV_GroupIndex, uint group : SV_GroupID) {
+    uint at = (group + words[0].z) * 2654435761u + words[0].z;
+    uint sum = 0;
+    [loop] for (uint i = 0; i < words[0].y; i++) {
+        at = at * 1664525u + 1013904223u + (sum & 0x80000000u) * 2u;
+        sum = far.Load(((at >> words[0].x) & ~63u) * 4u + lane * 4u);
+    }
+    written.Store((id & 1023u) * 4u, at + sum);
+}
+";
+
+fn said(bytes: u64) -> String {
+    if bytes < 1 << 20 { format!("{} KB", bytes >> 10) } else { format!("{} MB", bytes >> 20) }
+}
+
+fn filled(place: &ID3D12Resource, bytes: u64) {
+    let mut seed = 0x2545_f491_4f6c_dd1d_u64;
+    unsafe {
+        let mut mapped = std::ptr::null_mut();
+        place.Map(0, None, Some(&mut mapped)).expect("mapped");
+        for word in std::slice::from_raw_parts_mut(mapped.cast::<u64>(), bytes as usize / 8) {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            *word = seed;
+        }
+        place.Unmap(0, None);
+    }
+}
+
+impl Bench {
+    fn tiled(&self, bytes: u64, shuffled: bool) -> (ID3D12Resource, ID3D12Heap) {
+        let desc = D3D12_RESOURCE_DESC {
+            Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
+            Width: bytes,
+            Height: 1,
+            DepthOrArraySize: 1,
+            MipLevels: 1,
+            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+            Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
+            Flags: D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
+            ..Default::default()
+        };
+        let whole = D3D12_HEAP_DESC {
+            SizeInBytes: bytes,
+            Properties: D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() },
+            Flags: D3D12_HEAP_FLAG_ALLOW_ONLY_BUFFERS,
+            ..Default::default()
+        };
+        let (mut made, mut heap): (Option<ID3D12Resource>, Option<ID3D12Heap>) = (None, None);
+        unsafe {
+            self.device.CreateHeap(&whole, &mut heap).expect("a heap");
+            self.device.CreateReservedResource(&desc, D3D12_RESOURCE_STATE_COMMON, None, &mut made).expect("a reserved buffer");
+        }
+        let (made, heap) = (made.expect("a reserved buffer"), heap.expect("a heap"));
+        let tiles = (bytes / TILE) as u32;
+        let moved = |i: u32| if shuffled { i.wrapping_mul(40_503) & (tiles - 1) } else { i };
+        let from: Vec<u32> = (0..tiles).map(moved).collect();
+        let at: Vec<_> = (0..tiles).map(|i| D3D12_TILED_RESOURCE_COORDINATE { X: i, ..Default::default() }).collect();
+        let one = vec![D3D12_TILE_REGION_SIZE { NumTiles: 1, ..Default::default() }; tiles as usize];
+        let (flags, counts) = (vec![D3D12_TILE_RANGE_FLAG_NONE; tiles as usize], vec![1u32; tiles as usize]);
+        unsafe {
+            self.queue.UpdateTileMappings(
+                &made,
+                tiles,
+                Some(at.as_ptr()),
+                Some(one.as_ptr()),
+                &heap,
+                tiles,
+                Some(flags.as_ptr()),
+                Some(from.as_ptr()),
+                Some(counts.as_ptr()),
+                D3D12_TILE_MAPPING_FLAG_NONE,
+            );
+        }
+        (made, heap)
+    }
+
+    fn reads(
+        &self,
+        program: &ID3D12PipelineState,
+        place: &ID3D12Resource,
+        [words, groups, steps]: [u64; 3],
+        seed: &Cell<u32>,
+    ) -> f64 {
+        self.median(|| {
+            seed.set(seed.get().wrapping_add(0x9e37_79b9));
+            let given = [32 - words.trailing_zeros(), steps as u32, seed.get()];
+            self.run(|l| {
+                self.ready(l, true);
+                unsafe {
+                    l.SetComputeRoot32BitConstants(0, 3, given.as_ptr().cast(), 0);
+                    l.SetComputeRootShaderResourceView(2, place.GetGPUVirtualAddress());
+                    l.SetPipelineState(program);
+                }
+                self.mark(l, 0);
+                unsafe { l.Dispatch(groups as u32, 1, 1) };
+                self.mark(l, 1);
+            });
+            self.ns()
+        })
+    }
+
+    fn places(&self) -> Vec<(String, f64)> {
+        let bytes = u64::from(self.size.items) * TILE;
+        let program = |entry| {
+            let code = compile(SOURCE, entry, s!("cs_5_1")).expect("a shader");
+            let desc = D3D12_COMPUTE_PIPELINE_STATE_DESC {
+                pRootSignature: unsafe { std::mem::transmute_copy(&self.root) },
+                CS: D3D12_SHADER_BYTECODE { pShaderBytecode: code.as_ptr().cast(), BytecodeLength: code.len() },
+                ..Default::default()
+            };
+            unsafe { self.device.CreateComputePipelineState::<ID3D12PipelineState>(&desc) }.expect("a pipeline")
+        };
+        let programs = [("anywhere", program(s!("anywhere"))), ("in the same 256 bytes", program(s!("together")))];
+        let noise = buffer(&self.device, D3D12_HEAP_TYPE_UPLOAD, bytes);
+        filled(&noise, bytes);
+        let seed = Cell::new(0);
+        let mut rows = Vec::new();
+        type Make<'a> = &'a dyn Fn() -> (ID3D12Resource, Option<ID3D12Heap>);
+        let given = |kind| (buffer(&self.device, kind, bytes), None);
+        let tiled = |shuffled| {
+            let (made, heap) = self.tiled(bytes, shuffled);
+            (made, Some(heap))
+        };
+        let places: [(&str, Make<'_>); 5] = [
+            ("the card's memory", &|| given(D3D12_HEAP_TYPE_DEFAULT)),
+            ("the card's memory the processor writes", &|| given(D3D12_HEAP_TYPE_GPU_UPLOAD)),
+            ("the PC's memory", &|| (noise.clone(), None)),
+            ("a reserved buffer, tiles in order", &|| tiled(false)),
+            ("a reserved buffer, tiles in disorder", &|| tiled(true)),
+        ];
+        for (name, make) in places {
+            let (place, _heap) = make();
+            if place != noise {
+                self.run(|l| unsafe { l.CopyBufferRegion(&place, 0, &noise, 0, bytes) });
+            }
+            for window in [bytes / 512, bytes / 8, bytes] {
+                for (how, program) in &programs {
+                    let crowd = u64::from(self.size.items / 4);
+                    self.warm();
+                    let alone = self.reads(program, &place, [window / 4, 1, u64::from(ONE_AFTER_THE_OTHER)], &seed);
+                    self.warm();
+                    let full = self.reads(program, &place, [window / 4, crowd, u64::from(AT_ONCE)], &seed);
+                    let at = format!("{how} in {} of {name}", said(window));
+                    rows.push((format!("a read behind another, one group, {at}"), alone / f64::from(ONE_AFTER_THE_OTHER)));
+                    let thousands = (crowd * 64) as f64 * f64::from(AT_ONCE) / 1000.0;
+                    rows.push((format!("a thousand reads, {crowd} groups, {at}"), full / thousands));
+                }
+            }
+        }
+        rows
+    }
+}
+
+#[test]
+#[ignore = "reads from every place on the software card, run alone with --ignored --nocapture"]
+fn every_place_is_read_on_the_software_card() {
+    let _alone = crate::host::software_device_alone();
+    let (bench, messages) = checked();
+    let table = text(&bench.places());
+    println!("{table}");
+    let errors = errors(&messages);
+    assert!(errors.is_empty(), "{} errors: {:#?}", errors.len(), &errors[..errors.len().min(8)]);
+    assert_eq!(table.lines().count(), 60, "{table}");
+}
+
+#[test]
+#[ignore = "times the card for a few seconds, run alone with --ignored --nocapture"]
+fn what_a_read_costs_the_card_by_place() {
+    let bench = Bench::new(device(Some(chosen())), Size { items: 8192, lists: 4, runs: 9, warm: Duration::from_millis(100) });
+    let table = text(&bench.places());
+    let card = crate::diag::card_time::frequencies::now(unsafe { bench.device.GetAdapterLuid() });
+    println!("{table}right after: {}", card.as_deref().unwrap_or("the card's frequencies were not read"));
+}
