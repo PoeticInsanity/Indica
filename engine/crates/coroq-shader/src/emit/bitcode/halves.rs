@@ -80,7 +80,7 @@ struct Numbers<'m> {
 
 impl<'m> Numbers<'m> {
     fn new(m: &'m Module, rpo: &[usize]) -> Self {
-        let turns = |&&b: &&usize| m.comes_back(b, &[]);
+        let turns = |&&b: &&usize| m.comes_back_to(b, &[]);
         let turning = rpo.iter().filter(turns).flat_map(|&b| m.blocks[b].phis.iter().copied()).collect();
         let mut all = Self { m, turning, of: HashMap::new(), known: HashMap::new(), from: Vec::new() };
         let mut steps: Vec<(u32, u32)> = Vec::new();
@@ -229,7 +229,7 @@ impl Module {
             let when = self.ways_to(b, &preds, &idom);
             for (at, &i) in self.blocks[b].body.iter().enumerate() {
                 let Some(mut a) = self.access(i, &mut numbers) else { continue };
-                if a.name.starts_with("group") && a.place.last().is_some_and(|&p| self.least(p, SUM_DEPTH) >= i64::from(lds)) {
+                if a.name.starts_with("group") && a.place.last().is_some_and(|&p| self.lowest_of(p, SUM_DEPTH) >= i64::from(lds)) {
                     continue;
                 }
                 a.chosen = a.place.iter().map(|&p| numbers.number(p)).collect();
@@ -243,8 +243,8 @@ impl Module {
             let first = |b| self.sync_after(b, 0, one_wave, fence);
             (0..self.blocks.len()).map(first).collect::<Vec<usize>>()
         });
-        let heads: Vec<usize> = rpo.iter().copied().filter(|&b| self.comes_back(b, &[])).collect();
-        let apart = first.each_ref().map(|first| heads.iter().copied().filter(|&b| self.comes_back(b, first)).collect());
+        let heads: Vec<usize> = rpo.iter().copied().filter(|&b| self.comes_back_to(b, &[])).collect();
+        let apart = first.each_ref().map(|first| heads.iter().copied().filter(|&b| self.comes_back_to(b, first)).collect());
         let first = |a: &Access| &first[a.fence_index()][..];
         let reach: Vec<Reach> = found.iter().map(|a| self.unsynced(a, first(a), one_wave)).collect();
         let (mut two_views, mut listed) = (0, 0);
@@ -428,15 +428,15 @@ impl Module {
         count.max(1) * field.map_or(4, one)
     }
 
-    fn least(&self, v: V, deep: usize) -> i64 {
+    fn lowest_of(&self, v: V, deep: usize) -> i64 {
         if let Some(k) = self.int_value(v) {
             return k;
         }
         let (V::Inst(i), 1..) = (v, deep) else { return 0 };
         match self.insts[i as usize].op {
-            Op::Bin(Bin::Add, a, b) => self.least(a, deep - 1).wrapping_add(self.least(b, deep - 1)),
+            Op::Bin(Bin::Add, a, b) => self.lowest_of(a, deep - 1).wrapping_add(self.lowest_of(b, deep - 1)),
             Op::Bin(Bin::Or, a, b) if self.int_value(a).is_some() || self.int_value(b).is_some() => {
-                self.least(a, deep - 1).wrapping_add(self.least(b, deep - 1))
+                self.lowest_of(a, deep - 1).wrapping_add(self.lowest_of(b, deep - 1))
             }
             _ => 0,
         }
@@ -476,7 +476,7 @@ impl Module {
         found
     }
 
-    fn comes_back(&self, b: usize, first: &[usize]) -> bool {
+    fn comes_back_to(&self, b: usize, first: &[usize]) -> bool {
         let ordered = |x: usize| first.get(x).is_some_and(|&at| at != usize::MAX);
         let mut seen = vec![false; self.blocks.len()];
         let mut work = if ordered(b) { Vec::new() } else { vec![b] };

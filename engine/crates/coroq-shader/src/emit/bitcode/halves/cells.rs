@@ -269,7 +269,7 @@ impl<'m, 'n> Lanes<'m, 'n> {
 
     fn traded(&self, i: u32, p: V) -> Option<(V, V, V)> {
         let (m, from) = (self.m, self.m.place_of(p)?);
-        if m.least(from, SUM_DEPTH) < self.lds {
+        if m.lowest_of(from, SUM_DEPTH) < self.lds {
             return None;
         }
         let body = &m.blocks[self.home[i as usize]].body;
