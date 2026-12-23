@@ -9,13 +9,17 @@ use std::sync::{Mutex, OnceLock};
 
 use super::lists::HostList;
 
-pub(crate) struct Kept(Box<dyn std::any::Any>);
+pub(crate) struct Kept(Box<dyn std::any::Any>, u64);
 
 unsafe impl Send for Kept {}
 
 impl Kept {
     pub(super) fn into_inner(self) -> Box<dyn std::any::Any> {
         self.0
+    }
+
+    pub(super) fn since(&self) -> u64 {
+        self.1
     }
 }
 
@@ -115,10 +119,10 @@ pub(super) fn take<T: 'static>(object: T) -> Result<(), T> {
         return Err(object);
     }
     let bytes = bytes::held_bytes(&object as &dyn std::any::Any);
-    let kept = Kept(Box::new(object));
+    let kept = Kept(Box::new(object), super::now_ms());
     match LIST_FENCE.with_waiting(|waiting| waiting.hold(&LIST_FENCE.lists, kept, bytes)) {
         None => Ok(()),
-        Some(Kept(back)) => match back.downcast::<T>() {
+        Some(Kept(back, _)) => match back.downcast::<T>() {
             Ok(object) => Err(*object),
             Err(other) => {
                 std::mem::forget(other);

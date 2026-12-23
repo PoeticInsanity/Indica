@@ -493,6 +493,7 @@ impl Meter {
             self.intervals_line();
             crate::memory::buffer_ahead::line();
             second_work_line();
+            super::objects::waits::line();
             crate::presentation::keep_alive::line();
             super::present_queue::line();
             crate::presentation::reflex::line();

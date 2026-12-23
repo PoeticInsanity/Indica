@@ -5,11 +5,12 @@ use super::*;
 use super::submit::{FINISHED, STARTED};
 
 pub(super) mod release;
+pub(super) mod waits;
 
 static DEFERRED_DROPS: Mutex<super::retirement::RetirementQueue<DeferredDrop>> =
     Mutex::new(super::retirement::RetirementQueue::new());
 
-struct DeferredDrop(#[allow(dead_code)] Box<dyn std::any::Any>);
+struct DeferredDrop(#[allow(dead_code)] Box<dyn std::any::Any>, u64);
 unsafe impl Send for DeferredDrop {}
 
 pub(crate) fn references(object: &impl Interface) -> u32 {
@@ -259,16 +260,18 @@ pub(crate) fn retire<T: 'static>(object: T) {
     DEFERRED_DROPS
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .push(started, DeferredDrop(Box::new(object)));
+        .push(started, DeferredDrop(Box::new(object), now_ms()));
 }
 
 pub(super) fn queue_behind(this: u64, kept: Vec<super::list_fence::Kept>) {
     if kept.is_empty() {
         return;
     }
+    let now = now_ms();
+    waits::note(waits::At::OpenLists, now, kept.iter().map(super::list_fence::Kept::since));
     let mut retired = DEFERRED_DROPS.lock().unwrap_or_else(|e| e.into_inner());
     for object in kept {
-        retired.push(this, DeferredDrop(object.into_inner()));
+        retired.push(this, DeferredDrop(object.into_inner(), now));
     }
 }
 
@@ -296,6 +299,7 @@ pub(super) fn bury(finished: u64) {
     if done.is_empty() {
         return;
     }
+    waits::note(waits::At::Card, now_ms(), done.iter().map(|(_, object)| object.1));
     let done = match apart(done, finished != u64::MAX) {
         Ok(()) => return,
         Err(done) => done,
@@ -331,10 +335,12 @@ fn let_go(done: Vec<(u64, DeferredDrop)>, kind: crate::diag::hitch::Activity) {
     let n = done.len() as u64;
     let started = std::time::Instant::now();
     drop(done);
-    crate::diag::hitch::note_timed(kind, started.elapsed().as_micros() as u64, n);
+    let us = started.elapsed().as_micros() as u64;
+    waits::took(kind == crate::diag::hitch::Activity::DropsApart, n, us);
+    crate::diag::hitch::note_timed(kind, us, n);
 }
 
-static APART: Mutex<Vec<Vec<(u64, DeferredDrop)>>> = Mutex::new(Vec::new());
+static APART: Mutex<Vec<(u64, Vec<(u64, DeferredDrop)>)>> = Mutex::new(Vec::new());
 static APART_READY: std::sync::Condvar = std::sync::Condvar::new();
 
 fn apart(done: Vec<(u64, DeferredDrop)>, may: bool) -> Result<(), Vec<(u64, DeferredDrop)>> {
@@ -352,7 +358,7 @@ fn apart(done: Vec<(u64, DeferredDrop)>, may: bool) -> Result<(), Vec<(u64, Defe
     if !running {
         return Err(done);
     }
-    APART.lock().unwrap_or_else(|e| e.into_inner()).push(done);
+    APART.lock().unwrap_or_else(|e| e.into_inner()).push((now_ms(), done));
     APART_READY.notify_one();
     Ok(())
 }
@@ -366,8 +372,10 @@ fn drop_apart() {
             }
             std::mem::take(&mut *waiting)
         };
-        for batch in batches {
+        for (since, batch) in batches {
+            let objects = batch.len() as u64;
             let_go(batch, crate::diag::hitch::Activity::DropsApart);
+            waits::note_batch(waits::At::OwnThread, now_ms(), since, objects);
         }
     }
 }
