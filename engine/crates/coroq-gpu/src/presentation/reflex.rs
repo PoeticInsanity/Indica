@@ -12,15 +12,20 @@ use windows::core::Interface;
 
 mod choice;
 mod cpu_bound;
+#[cfg(test)]
+mod driver_tests;
 mod frames;
+mod min_queue;
 mod nvapi;
 pub(crate) use nvapi::load_nvapi;
 mod refusals;
 mod sl_policy;
+mod sleep_cost;
 mod sleep_guard;
+mod worth;
 
 use choice::{Paths, Plan, Role, driving, intel};
-use cpu_bound::{Change, CpuSleep, Load, Watch, cpu_sleep_policy, follows_cpu_bound};
+use cpu_bound::{Change, Course, CpuSleep, Load, Watch, cpu_sleep_policy, follows_cpu_bound};
 use frames::frames;
 use refusals::{Call, Refusals};
 
@@ -206,7 +211,7 @@ pub(crate) fn in_effect() -> Option<Mode> {
     if *adapter::ENABLED && !offered_on(adapter::current().is_some_and(adapter::nvidia)) {
         return None;
     }
-    driving().filter(|api| !api.is_xell()).map(|_| given_mode())
+    driving().filter(|api| !api.is_xell()).map(|_| if RESTING.load(Relaxed) { Mode::Off } else { given_mode() })
 }
 
 fn given_mode() -> Mode {
@@ -280,6 +285,10 @@ fn paths() -> Paths {
 }
 
 fn nvapi_mode(api: &Api, low_latency: bool, boost: bool) -> i32 {
+    min_queue::give(low_latency, |every_list| give_mode(api, low_latency, boost, every_list))
+}
+
+fn give_mode(api: &Api, low_latency: bool, boost: bool, every_list: bool) -> i32 {
     let Calls::Nvapi { set_sleep_mode, .. } = api.calls else { return -1 };
     let mut mode = SleepMode {
         version: make_version::<SleepMode>(),
@@ -287,7 +296,7 @@ fn nvapi_mode(api: &Api, low_latency: bool, boost: bool) -> i32 {
         boost: u8::from(boost),
         minimum_interval_us: 0,
         use_markers: 1,
-        use_min_queue_time: 0,
+        use_min_queue_time: u8::from(every_list),
         reserved: [0; 30],
     };
     unsafe { set_sleep_mode(api.device as *mut c_void, &mut mode) }
@@ -454,6 +463,7 @@ fn marker(paths: Paths) -> impl FnMut(u64, Kind) {
 
 static WATCH: Mutex<Watch> = Mutex::new(Watch::new());
 static CPU_BOUND: AtomicU64 = AtomicU64::new(0);
+static RESTING: AtomicBool = AtomicBool::new(false);
 
 fn follows_cpu_bound_now() -> bool {
     follows_cpu_bound(LOW_LATENCY_ON.load(Relaxed), nvapi().is_some(), cpu_sleep_policy())
@@ -471,6 +481,7 @@ fn pace_now(api: &'static Api, measuring: bool) -> (Option<u64>, bool) {
         taken
     };
     let sleeps = frames.pace(give, cpu_sleep_policy(), CPU_BOUND.load(Relaxed), held);
+    RESTING.store(!sleeps, Relaxed);
     (frames.tick_activation(measuring), sleeps)
 }
 
@@ -487,6 +498,7 @@ fn sl_sleep_now() -> bool {
 static GPU_WAIT_US: AtomicU64 = AtomicU64::new(0);
 static PRESENT_US: AtomicU64 = AtomicU64::new(0);
 static PACED_US: AtomicU64 = AtomicU64::new(0);
+static SLEPT_US: AtomicU64 = AtomicU64::new(0);
 
 pub(crate) fn note_gpu_wait(us: u64) {
     crate::overlay::perf::held(us);
@@ -508,11 +520,16 @@ pub(crate) fn note_paced(us: u64) {
     }
 }
 
-pub(crate) fn frame_presented() {
+pub(crate) fn frame_presented(frame_us: u32) {
     frame_load(Load {
         gpu_wait_us: GPU_WAIT_US.swap(0, Relaxed),
         present_us: PRESENT_US.swap(0, Relaxed),
         paced_us: PACED_US.swap(0, Relaxed),
+        capped: true,
+        useful_us: 0,
+        frame_us: u64::from(frame_us),
+        limit_us: u64::from(crate::submission::frame::limit_us()),
+        slept_us: SLEPT_US.swap(0, Relaxed),
     });
 }
 
@@ -527,12 +544,19 @@ fn frame_load(load: Load) {
         watch.reset(0, FRAME_COUNTER.load(Relaxed));
         return;
     };
+    let load = if worth::on() {
+        Load { capped: watch.rate.reaches(load.frame_us, load.limit_us), useful_us: load.slept_us, ..load }
+    } else {
+        load
+    };
+    let load = if sleep_cost::on() { load } else { Load { frame_us: 0, ..load } };
     let Some(change) = watch.frame(api, load, sleep_held(), || frames().stamp) else { return };
-    CPU_BOUND.store(if change == Change::Begins { watch.generation } else { 0 }, Relaxed);
+    CPU_BOUND.store(if matches!(change, Change::Ends(_)) { 0 } else { watch.generation }, Relaxed);
     let (_, sleeps) = pace_now(api, SwapChain::measuring_latency());
     let reading = watch.reading;
     let present_us = watch.bound.present_us();
     let need = watch.bound.need;
+    let images = watch.bound.cost.left();
     drop(watch);
     match (change, sleeps) {
         (Change::Begins, false) => tracing::info!(
@@ -540,6 +564,14 @@ fn frame_load(load: Load) {
             present_us,
             "Reflex: the processor limits the frame rate; low latency mode paused, game ticks go without the driver's \
              sleep (COROQ_REFLEX_CPU_SLEEP=always keeps it)"
+        ),
+        (Change::Rests(cost_us), false) => tracing::info!(
+            ?reading,
+            present_us,
+            cost_us,
+            images,
+            "Reflex: the driver's sleep leaves the card without work for a tenth of the time; low latency mode paused \
+             for a while (COROQ_REFLEX_SLEEP_COST=0 keeps it)"
         ),
         (Change::Ends(why), true) => tracing::info!(
             ?why,
@@ -565,19 +597,23 @@ fn auto_line(unslept: u64) {
         return;
     }
     let mut watch = WATCH.lock().unwrap_or_else(PoisonError::into_inner);
-    let [pacing, unread, busy, wait, present, cap] = std::mem::take(&mut watch.bound.kept);
+    let [pacing, unread, busy, wait, present, cap, worth] = std::mem::take(&mut watch.bound.kept);
     let readings = std::mem::take(&mut watch.readings);
     let usable = std::mem::take(&mut watch.usable);
     let load = load_words(std::mem::take(&mut watch.busy_sum), usable);
     let read_us = std::mem::take(&mut watch.read_us) / readings.max(1);
     let longest_us = std::mem::take(&mut watch.read_longest_us);
+    let rests = std::mem::take(&mut watch.bound.cost.rests);
+    let [with, without] = std::mem::take(&mut watch.courses).map(Course::said);
     tracing::info!(
         last = ?watch.reading,
         next = watch.bound.need,
         "Reflex auto since the last line: the GPU {load} by the driver's reports ({usable} of {readings} readings \
          usable, {read_us} us each, the longest {longest_us} us); ticks without a sleep {unslept}; frames that kept the \
          sleep: frame generation or a limit {pacing}, no reading {unread}, a busy GPU {busy}, waits for the GPU {wait}, \
-         a blocked present {present}, the frame cap {cap}"
+         a blocked present {present}, the frame cap {cap}, a sleep worth its time {worth}; pauses for what the sleep \
+         cost {rests}; from an update's start to the end of its image on the card, with the sleep {with}, without it \
+         {without}"
     );
 }
 
@@ -624,6 +660,7 @@ fn begin_tick() {
             crate::overlay::perf::tick_held(slept);
             SLEEP_COUNT.fetch_add(1, Relaxed);
             SLEEP_TOTAL_US.fetch_add(slept, Relaxed);
+            SLEPT_US.fetch_add(slept, Relaxed);
             SLEEP_MAX_US.fetch_max(slept, Relaxed);
         } else {
             UNSLEPT.fetch_add(1, Relaxed);

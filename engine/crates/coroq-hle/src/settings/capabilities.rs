@@ -9,6 +9,7 @@ use coroq_gpu::presentation::framegen::{
     absence::Why,
     dlssfg::{self, Generator},
     offer::{self, Multiplier},
+    xefg,
 };
 use serde_json::{Map, Value, json};
 
@@ -173,7 +174,7 @@ fn document_for(card: bool) -> Value {
         "card": { "tier": tier, "video_memory_mb": video_memory_mb },
         "base_fps": base,
         "frame_generation": {
-            "engine_choice": dlssfg::engine_choice().map(Generator::word),
+            "engine_choice": xefg::first().or_else(dlssfg::engine_choice).map(Generator::word),
             "running": running,
             "reflex_forced": !*adapter::ENABLED || reflex_offered,
             "generators": generators,
@@ -205,7 +206,7 @@ fn document_for(card: bool) -> Value {
         document["card"]["budget_mib"] = json!(adapter::budget_mib());
     }
     if *FRAME_WARP_CAPS {
-        document["frame_warp"] = frame_warp(&coroq_gpu::presentation::framewarp::report());
+        document["frame_warp"] = frame_warp(&coroq_gpu::presentation::framewarp::report(), coroq_gpu::presentation::framegen::another_presents());
     }
 
     if let Some(o) = document.as_object_mut() {
@@ -254,9 +255,10 @@ static FRAME_WARP_CAPS: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| 
     std::env::var_os("COROQ_FRAME_WARP_CAPS").is_none_or(|v| v != "0")
 });
 
-fn frame_warp(report: &coroq_gpu::presentation::framewarp::Report) -> Value {
+fn frame_warp(report: &coroq_gpu::presentation::framewarp::Report, next_start: bool) -> Value {
     json!({
         "available": report.unavailable.is_none(),
+        "next_start": next_start,
         "reason_id": report.unavailable.map(|why| why.word()),
         "version": report.version,
     })
@@ -330,6 +332,7 @@ fn neural_rendering() -> Value {
         "setting": r.asked,
         "mode": chosen.mode.word(),
         "running": r.active,
+        "unofficial": nr::unofficial(),
         "state": nr::standing().word(),
         "runtime": r.runtime,
         "scale": (r.scale * 100.0).round() as u32,

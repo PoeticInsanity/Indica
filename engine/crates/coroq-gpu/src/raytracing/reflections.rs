@@ -4,8 +4,6 @@
 use std::sync::{Mutex, OnceLock};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 
-use crate::device::console::Console;
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Direct {
     FixedUltra,
@@ -30,16 +28,9 @@ pub struct Grid {
     pub upscale: u8,
 }
 
-pub fn known_on(console: Console) -> bool {
-    console == Console::SeriesX
-}
-
 impl Grid {
-    pub fn direct(self, console: Console, mode: Direct) -> Option<Self> {
-        if !known_on(console)
-            || self.upscale != 1
-            || self.shifts != [[1; 3], [1; 3], [1; 3], [0; 3]]
-        {
+    pub fn direct(self, mode: Direct) -> Option<Self> {
+        if self.upscale != 1 || self.shifts != [[1; 3], [1; 3], [1; 3], [0; 3]] {
             return None;
         }
         let shifts = match mode {
@@ -201,20 +192,20 @@ mod tests {
     }
 
     #[test]
-    fn every_level_is_traced_in_full_when_asked_and_on_the_console_it_is_known_on() {
+    fn every_level_is_traced_in_full_when_asked_and_only_over_the_title_s_own_grid() {
         let title = Grid { shifts: [[1; 3], [1; 3], [1; 3], [0; 3]], upscale: 1 };
         for fixed_ultra in [false, true] {
             assert_eq!(Direct::for_start(Some(" 1 "), None, fixed_ultra), Some(Direct::AllLevels));
             assert_ne!(Direct::for_start(Some("0"), None, fixed_ultra), Some(Direct::AllLevels));
             assert_ne!(Direct::for_start(None, None, fixed_ultra), Some(Direct::AllLevels));
         }
-        for console in [Console::SeriesX, Console::SeriesS] {
-            let full = title.direct(console, Direct::AllLevels);
-            assert_eq!(full.is_some(), known_on(console));
-            assert!(full.is_none_or(|grid| grid == Grid { shifts: [[0; 3]; 4], upscale: 0 }));
-        }
+        assert_eq!(title.direct(Direct::AllLevels), Some(Grid { shifts: [[0; 3]; 4], upscale: 0 }));
+        assert_eq!(title.direct(Direct::FixedUltra), Some(Grid { upscale: 0, ..title }));
         let other = Grid { shifts: [[1; 3], [0; 3], [1; 3], [0; 3]], upscale: 1 };
-        assert_eq!(other.direct(Console::SeriesX, Direct::AllLevels), None);
+        for mode in [Direct::AllLevels, Direct::FixedUltra] {
+            assert_eq!(other.direct(mode), None);
+            assert_eq!(Grid { upscale: 0, ..title }.direct(mode), None);
+        }
     }
 
     #[test]

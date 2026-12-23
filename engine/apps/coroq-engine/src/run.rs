@@ -200,6 +200,7 @@ pub fn run(
     coroq_hle::modules::graphics::d3d12x::report_failures();
     coroq_hle::modules::graphics::d3d12x::frame_file();
     coroq_hle::runtime::use_console_timers();
+    coroq_hle::runtime::report_power_mode();
     coroq_hle::modules::graphics::d3d12x::stacks_at_stall(coroq_loader::stacks_report);
     coroq_loader::start_cpu_sampler();
     #[cfg(feature = "diagnostics")]
@@ -482,7 +483,7 @@ fn series_s_fallback(
             Some(_) => println!("dlss           Series S fallback: none, the title's upscaler pick is not detoured"),
             None => println!("dlss           Series S fallback: none, no hooks for this build (the upscaler's pick)"),
         },
-        SeriesSFallback::Spatial => {
+        SeriesSFallback::Temporal | SeriesSFallback::Spatial => {
             if let Some((missing, _)) = imports.iter().find(|(symbol, _)| image.bound_import(FFX_DLL, symbol).is_none()) {
                 println!("dlss           Series S fallback: none, no import {missing}");
                 return Ok(());
@@ -492,7 +493,7 @@ fn series_s_fallback(
                 image.hook_import(FFX_DLL, symbol, entry)?;
                 tracing::debug!("hook: {symbol} (Series S fallback: NVIDIA Image Scaling)");
             }
-            println!("dlss           Series S fallback: NVIDIA Image Scaling (COROQ_S_FALLBACK=nis)");
+            println!("dlss           Series S fallback: NVIDIA Image Scaling, without anti-aliasing");
         }
     }
     Ok(())

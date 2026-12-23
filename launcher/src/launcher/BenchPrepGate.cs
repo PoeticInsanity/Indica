@@ -50,7 +50,7 @@ internal sealed partial class Shell {
         OpenShaders(g);
     }
     void KeepPrepMark(GameEntry g,string run) {
-        if (!PrepIncomplete(g,warmGame)) return;
+        if (!PrepIncompleteOn(g,g.console)) return;
         try { BenchPrepMark.Write(RunNote.Home(run),g); }
         catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; Diagnostics.LauncherLog(home,"Benchmark: the incomplete preparation not noted beside the run: " + e.Message); }
         if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Benchmark: started with the preparation incomplete (" + PrepLeft(g) + "), the run marked");

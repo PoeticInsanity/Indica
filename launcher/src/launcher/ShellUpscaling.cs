@@ -25,8 +25,13 @@ internal sealed partial class Shell {
         return !CapabilitiesStale() && AdapterSettings.Matches(SettingsGpu,caps) ? caps : null;
     }
 
-    internal static bool FsrSelected(string upscaler,bool dlss,bool fsr) {
-        return upscaler == "fsr" || (upscaler == GraphicsSettings.Auto && !dlss && fsr);
+    internal const string ArcXess = "COROQ_ARC_XESS_FIRST";
+    internal static string AutoUpscaler(Gpu gpu,bool dlss,bool fsr,bool xess) {
+        bool xessFirst = gpu != null && gpu.Arc && Product.Enabled(ArcXess);
+        return dlss ? "dlss" : xessFirst && xess ? "xess" : fsr ? "fsr" : "off";
+    }
+    internal static bool FsrSelected(string upscaler,string auto) {
+        return upscaler == "fsr" || (upscaler == GraphicsSettings.Auto && auto == "fsr");
     }
 
     string UpscalerLock(Dictionary<string,object> caps,string upscaler,bool here,string missing) {
@@ -47,7 +52,9 @@ internal sealed partial class Shell {
     bool ReflexRefused(Dictionary<string,object> caps) {
         return AdapterSettings.Enabled && ReflexOffer.Refused(SettingsGpu,caps,ReflexOffer.Early);
     }
-    static bool XessGenerates(GraphicsSettings g) { return g.FrameGeneration != "off" && ReflexOffer.XessNext(g.FrameGenerator); }
+    static bool XessGenerates(GraphicsSettings g,FrameGen made) {
+        return g.FrameGeneration != "off" && ReflexOffer.XessNext(made.Generator(g.FrameGeneration,g.FrameGenerator));
+    }
     internal static int ReflexShown(string reflex,bool nvidia) {
         return nvidia ? Math.Max(0,Array.IndexOf(GraphicsSettings.Reflexes,reflex)) : 0;
     }

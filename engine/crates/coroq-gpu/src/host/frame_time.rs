@@ -1,7 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-mod overlap;
+pub(super) mod overlap;
 pub(crate) mod recent;
 mod spans;
 mod wait;
@@ -10,7 +10,7 @@ use super::*;
 use crate::diag::load_stall;
 use spans::{Closed, FrameLedger, FrameResult, SLOT_TIMESTAMPS, SLOTS, TimestampRing, Window};
 pub(crate) use spans::{Mean, Times};
-pub(crate) use wait::Origin;
+pub(crate) use wait::{Origin, Pace};
 use wait::{Calibration, Sent, Totals};
 
 fn on() -> bool {
@@ -101,8 +101,22 @@ impl Split {
         let at = (first / 2) as usize;
         sends.truncate(at);
         sends.resize(at, Sent::default());
-        sends.push(Sent { counter: counter(), origin });
+        let now = counter();
+        sends.push(Sent { counter: now, origin });
+        crate::diag::frame_chain::sent(now);
         crate::host::create_times::submitting_thread();
+    }
+
+    fn tell_chain(&self, queue: usize, place: usize, ticks: &[u64]) {
+        let Some(calibration) = self.calibration else {
+            return;
+        };
+        for (sent, call) in self.sends[queue][place].iter().zip(ticks.chunks_exact(2)) {
+            if sent.counter != 0 {
+                let [from, to] = [call[0], call[1]].map(|t| calibration.counter_at(t));
+                crate::diag::frame_chain::card(queue, sent.origin, sent.counter, from, to);
+            }
+        }
     }
 
     fn converted(&mut self, queue: usize, place: usize) -> &[(Option<u64>, Origin)] {
@@ -305,8 +319,7 @@ impl Host {
                         (false, _) => "; the compute queue's calls not timed (its clock is not the graphics queue's)",
                     }
                 );
-                let overlap = (kind == D3D12_COMMAND_LIST_TYPE_COMPUTE && compute.is_some())
-                    .then(overlap::Meter::default);
+                let overlap = compute.is_some().then(overlap::Meter::default);
                 let mut queues = [None, None];
                 queues[GRAPHICS] = Some(graphics);
                 queues[COMPUTE] = compute;
@@ -331,6 +344,7 @@ impl Host {
     }
 
     pub(super) unsafe fn execute_lists_from(&self, origin: Origin, queue: usize, lists: &[Option<ID3D12CommandList>]) {
+        crate::memory::alias_pool::tiles::ahead_of(self, queue == crate::submission::queue::host_queues::COMPUTE);
         let held = if queue == crate::submission::queue::host_queues::GRAPHICS {
             super::sends::take_held()
         } else {
@@ -401,6 +415,7 @@ impl Host {
                 super::fail_hr(e.code(), format_args!("compute queue fence failed ({e})"));
             }
         } else {
+            super::compute_queue::tally::called(queue);
             let send = || unsafe { owner.ExecuteCommandLists(lists) };
             if queue == crate::submission::queue::host_queues::GRAPHICS {
                 super::queue_lock::graphics::call(send);
@@ -467,6 +482,12 @@ impl Host {
                 if let Some(meter) = overlap {
                     meter.read(sent.frame, queue, read);
                 }
+                if sent.whole
+                    && crate::diag::frame_chain::on()
+                    && let Some(split) = split.as_ref()
+                {
+                    split.tell_chain(queue, place, read);
+                }
                 let sends = split.as_mut().map_or(&[][..], |split| split.converted(queue, place));
                 frames.read(queue, sent.frame, sent.whole, read.as_slice(), longest, sends);
             });
@@ -475,10 +496,13 @@ impl Host {
         let (window, second, split, overlap) =
             (&mut state.window, &mut state.second, &mut state.split, &mut state.overlap);
         state.frames.done(ended, |outcome| match outcome {
-            FrameResult::Measured { frame, measure, joined } => {
+            FrameResult::Measured { frame, measure, joined, pace } => {
                 let load = measure.load();
                 let wait::Measure { busy, span, wait, neural, generation, .. } = measure;
                 let known = joined && split.as_ref().is_some_and(|s| s.calibration.is_some());
+                if let Some(pace) = pace.filter(|_| known) {
+                    recent::paced(pace.map(|ticks| (ticks as f64 * ms * 1e3) as i64));
+                }
                 load_stall::card(frame, ended, || load_sample(busy, span, &wait, frequency, known));
                 if let Some(meter) = overlap {
                     meter.finish(frame, true);
@@ -523,7 +547,8 @@ pub(super) fn line() {
         let mut held = lock(timing);
         let wait = held.split.as_mut().and_then(|split| split.totals.line(std::time::Instant::now()));
         let frequency = held.frequency;
-        let overlap = held.overlap.as_mut().map(|meter| meter.line(frequency));
+        let lists = overlap::take_lists();
+        let overlap = held.overlap.as_mut().and_then(|meter| meter.line(frequency, lists));
         (wait, overlap, std::mem::take(&mut held.second))
     };
     if let Some(line) = overlap {

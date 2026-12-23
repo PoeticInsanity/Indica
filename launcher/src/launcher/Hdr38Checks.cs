@@ -70,9 +70,9 @@ internal sealed partial class Shell {
                 return shell.pane.Rows.Values.SelectMany(r => LogicalTexts(r.View.Host)).ToList();
             };
             string name = GameMenu.Tr(code,"menu.hdr"), peak = GameMenu.Tr(code,"menu.hdr_peak");
-            foreach (string key in new[]{"menu.hdr","menu.hdr.auto","menu.hdr.on","menu.hdr.off","menu.hdr.help","menu.hdr_peak","menu.hdr_peak.screen","menu.hdr_peak.nits"})
+            foreach (string key in new[]{"menu.hdr","menu.hdr.auto","menu.hdr.help","menu.hdr_peak","menu.hdr_peak.screen","menu.hdr.nits"})
                 need(!String.IsNullOrWhiteSpace(GameMenu.Text(code,key)) && GameMenu.Text(code,key) != key,code + ": the text " + key);
-            need(GameMenu.Text(code,"menu.hdr_peak.nits").Contains("{0}"),code + ": the peak's unit takes its number");
+            need(GameMenu.Text(code,"menu.hdr.nits").Contains("{0}"),code + ": the peak's unit takes its number");
             var off = rows("off",0); var kept = rows("off",1000); var auto = rows("auto",0);
             need(off.Contains(name) && !off.Contains(peak),code + ": Off shows the HDR row alone: " + String.Join(" | ",off));
             need(kept.Contains(name) && !kept.Contains(peak),code + ": Off hides the peak's row, a peak kept: " + String.Join(" | ",kept));
@@ -81,7 +81,7 @@ internal sealed partial class Shell {
         }
         foreach (string code in Locale.Codes) {
             var choices = SettingsWindow(dir,code).RowNow("display.hdr").Labels;
-            need(choices.Length == 3 && choices[0] == GameMenu.Tr(code,"menu.hdr.off"),code + ": Off comes first (" + String.Join(" | ",choices) + ")");
+            need(choices.Length == 3 && choices[0] == GameMenu.Tr(code,"off"),code + ": Off comes first (" + String.Join(" | ",choices) + ")");
         }
         Console.WriteLine("hdr38: display.hdr and display.hdr_peak read, written and refused as the engine does, the contract the engine's bytes, the peak's row hidden in Off, in " + Locale.Codes.Length + " languages");
     }

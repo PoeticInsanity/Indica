@@ -15,6 +15,8 @@ macro_rules! once {
 
 mod bind;
 pub(crate) mod census;
+#[cfg(test)]
+mod city;
 mod constants;
 #[cfg(feature = "diagnostics")]
 mod diffuse_views;
@@ -22,15 +24,17 @@ mod entries;
 mod fixed_states;
 mod heap;
 mod indirect;
-pub(crate) use indirect::Execution;
+pub(crate) use indirect::{Execution, draw_stride, find_signature};
 mod interior;
 pub(crate) use interior::keeps_translation;
+mod left_out;
 mod listing;
 mod memo;
 mod mesh_inputs;
 #[cfg(feature = "diagnostics")]
 mod probes;
 mod promoted;
+mod proved;
 mod quad;
 mod rayless_light;
 mod readable;
@@ -45,7 +49,7 @@ mod stale_slots;
 mod state;
 mod tables;
 #[cfg(test)]
-mod title_for_test;
+pub(crate) mod title_for_test;
 #[cfg(feature = "diagnostics")]
 mod unordered;
 mod water;
@@ -155,6 +159,7 @@ pub(crate) fn window_report(frames: f64) {
 
 #[derive(Default)]
 pub(crate) struct State {
+    bare: bool,
     pipeline: usize,
     effects: u8,
     heaps: [usize; 2],
@@ -211,6 +216,7 @@ pub(crate) struct State {
     room_counted: u64,
     singles: (usize, Vec<u32>),
     list_views: crate::host::FastMap<(usize, usize), u32>,
+    list_room: tables::Room,
     raw_constants: entries::raw_constants::RawConstants,
     tables_gone: bool,
     upload_blocks: Vec<UploadBlock>,
@@ -264,7 +270,23 @@ impl State {
         host.raw_at_held(slot, buffer, offset, len)
     }
 
-    fn raw_uav_at_list(
+    fn raw_by_register(
+        &mut self,
+        host: &crate::submission::descriptor::host::HostHeap,
+        slot: u32,
+        buffer: &ID3D12Resource,
+        lease: Lease,
+        offset: u64,
+        len: u64,
+    ) -> Option<()> {
+        if !crate::submission::descriptor::host::hold_once() {
+            return host.raw_at_with(slot, buffer, lease, offset, len);
+        }
+        self.hold_buffer(buffer, lease);
+        host.raw_by_register(slot, buffer, offset, len)
+    }
+
+    fn raw_uav_by_register(
         &mut self,
         host: &crate::submission::descriptor::host::HostHeap,
         slot: u32,
@@ -277,7 +299,7 @@ impl State {
             return host.raw_uav_at_with(slot, buffer, lease, offset, len);
         }
         self.hold_buffer(buffer, lease);
-        host.raw_uav_at_held(slot, buffer, offset, len);
+        host.raw_uav_by_register(slot, buffer, offset, len);
     }
 }
 
@@ -294,6 +316,8 @@ struct Scratch {
     direct: Vec<u64>,
     direct_rows: u32,
     records: Vec<[u64; 4]>,
+    table: Vec<[u32; 8]>,
+    own: Vec<tables::OfItsOwn>,
     starved: bool,
 }
 
@@ -312,6 +336,8 @@ impl Scratch {
             direct,
             direct_rows,
             records,
+            table,
+            own,
             starved,
         } = self;
         values.reuse();
@@ -325,6 +351,8 @@ impl Scratch {
         direct.reuse();
         *direct_rows = 0;
         records.reuse();
+        table.reuse();
+        own.reuse();
         *starved = false;
     }
 }

@@ -20,13 +20,14 @@ pub(crate) fn levels_on() -> bool {
     }
     let emulated = crate::memory::ballast::emulated();
     let card = if emulated > 0 { own.min(emulated) } else { own };
-    let on = crate::memory::hybrid::residency_priority() && rules::levels_on(rule, card);
+    let on = crate::memory::hybrid::residency_priority() && rules::levels_on(rule, card, super::six_gb::on());
     *LEVELS_ON.get_or_init(|| {
         tracing::info!(
             on,
             card_mb = card >> 20,
             "card memory: the residency levels {} (COROQ_CARD_RESIDENCY_LEVELS: =1 on, =0 off, unset or =auto on a card \
-             of {} MB of its own or more): past the card's room the system moves first the cold copies (minimum), then \
+             of {} MB of its own or more, or a smaller one with COROQ_SIX_GB_CARD): past the card's room the system \
+             moves first the cold copies (minimum), then \
              the streamed heaps drained (low), the streamed textures (normal), the buffers (geometry, ray tracing, the \
              fed graphics heap, the copies, binding, the heaps of placed buffers: between normal and high), and last \
              the targets (the texture objects, the alias pool, frame generation, the sharpening: high){}",

@@ -22,7 +22,7 @@ impl<T> Clone for KeptByList<'_, T> {
 impl<T> Copy for KeptByList<'_, T> {}
 
 impl<'a, T> KeptByList<'a, T> {
-    pub(super) fn new(object: &'a T) -> Self {
+    pub(crate) fn new(object: &'a T) -> Self {
         KeptByList(object)
     }
 

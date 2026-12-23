@@ -687,7 +687,7 @@ fn texture(
     record_frame: u64,
 ) -> TextureCopy {
     let host = Arc::as_ptr(tex) as usize;
-    let d = unsafe { tex.texture.GetDesc() };
+    let d = crate::host::desc_of(&tex.texture);
     let three = d.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE3D;
     let depth = if three { u32::from(d.DepthOrArraySize) } else { 1 };
     let mut copy = TextureCopy {

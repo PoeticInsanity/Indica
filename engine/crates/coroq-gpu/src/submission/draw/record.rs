@@ -185,7 +185,7 @@ impl State {
                     SizeInBytes: size,
                     StrideInBytes: v.stride,
                 };
-                self.input_copies.push((false, shadow.into_arc(), v.address, u64::from(size)));
+                self.input_copies.push((false, shadow.clone(), v.address, u64::from(size)));
             }
             if count > 0 {
                 l.vertex_buffers(0, &views[..count]);
@@ -216,7 +216,7 @@ impl State {
                 Format: DXGI_FORMAT(v.format as i32),
             };
             l.index_buffer(&view);
-            self.input_copies.push((true, shadow.into_arc(), v.address, u64::from(size)));
+            self.input_copies.push((true, shadow.clone(), v.address, u64::from(size)));
             self.input_index = Some(index_key);
         }
         true
@@ -281,6 +281,7 @@ impl State {
         let call = if threads { Call::Threads } else { Call::Groups };
         let mut hair = Dispatch::begin(list, self.pipeline as This, call, [x, y, z]);
         if crate::pipeline::is_skipped(self.pipeline as This) {
+            self.left_out();
             DROPPED.fetch_add(1, Ordering::Relaxed);
             #[cfg(feature = "diagnostics")]
             crate::pipeline::note_drop(self.pipeline as This);
@@ -321,12 +322,11 @@ impl State {
         if named.is(Named::HAIR_RESOLVE) {
             self.note_hair_tables(p);
         }
-        if !hair.bind(|| self.bind(list, p, true)) {
+        if !hair.bind(|| self.bind(list, p, true))
+            || (self.kept_for_reconstruction(list, p) && !self.bind(list, p, true))
+        {
             DROPPED.fetch_add(1, Ordering::Relaxed);
-            return;
-        }
-        if self.kept_for_reconstruction(list, p) && !self.bind(list, p, true) {
-            DROPPED.fetch_add(1, Ordering::Relaxed);
+            super::indirect::left_unbound(p);
             return;
         }
         if let Some(stage) = p.stages.first() {
@@ -376,7 +376,7 @@ impl State {
                 self.sent.forget(true, param);
             }
             _ => {
-                list.list.dispatch_groups(x, y, z);
+                crate::host::arc::overlap::dispatch(list, [x, y, z]);
                 if let [stage] = p.stages.as_slice() {
                     self.limit_diffuse(list, stage, [x, y, z]);
                 }
@@ -394,6 +394,9 @@ impl State {
             && let Some(word) = crate::raytracing::absent::uniform_light()
         {
             self.rayless_light(list, word);
+        }
+        if let [stage] = p.stages.as_slice() {
+            self.light_records(list, &stage.shader.hash);
         }
         hair.recorded();
         #[cfg(feature = "diagnostics")]
@@ -427,8 +430,10 @@ impl State {
             trace.begin();
         }
         let mut inputs = None;
+        let mut waits = false;
         let ready = self.prepare_raster_with(list, false, true, |state, p| {
             inputs = state.mesh_inputs(p, x, &list.markers);
+            waits = crate::host::mesh_order::waits(p);
         });
         let ran = ready
             && match mesh_list(list) {
@@ -446,6 +451,9 @@ impl State {
                     let cells = self.cells_before(list);
                     #[cfg(feature = "diagnostics")]
                     let recorded = self.record_pass_inputs(list, false, || format!("mesh {x}"));
+                    if waits {
+                        crate::host::mesh_order::wait(list);
+                    }
                     mesh.dispatch(list, x);
                     #[cfg(feature = "diagnostics")]
                     crate::diag::pass_recorder::record_execution_outputs(list, recorded);

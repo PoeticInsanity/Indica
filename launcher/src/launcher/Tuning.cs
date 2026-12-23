@@ -37,6 +37,8 @@ internal sealed class Tuning {
     internal Tuning Copy() { return (Tuning)MemberwiseClone(); }
 
     internal const long SmallCard = 8;
+    internal const string SixGbSwitch = "COROQ_SIX_GB_CARD";
+    internal bool SixGb { get { return VideoGiB > 0 && VideoGiB < 7 && Product.Enabled(SixGbSwitch); } }
     internal const int SmallCardLines = 1080;
     internal const long SeriesXRam = 32;
     internal const double Rx9000HeavyZoneX = 18.8;
@@ -53,7 +55,7 @@ internal sealed class Tuning {
     internal static Tuning For(Hardware h,bool fsr,bool xess = false) {
         var g = h == null ? null : h.Preferred;
         if (g == null || g.vram <= 0) return null;
-        long vram = Hardware.GiB(g.vram), ram = h.ram.HasValue ? Hardware.GiB(h.ram.Value) : 0;
+        long vram = g.VideoGiB, ram = h.Memory.HasValue ? Hardware.GiB(h.Memory.Value) : 0;
         if (ram == 0) return null;
         var t = new Tuning();
         t.VideoGiB = vram; t.RamGiB = ram;
@@ -97,7 +99,8 @@ internal sealed class Tuning {
         if (Family == null) return;
         var output = OutputShapes.Parse(Resolution) ?? OutputShapes.ConsoleOutput(Console);
         bool measured = Measured != null && Measured.RenderPixels > 0;
-        var a = ScalingAdvice.Choose(Family,Measured,output[0],output[1],Target,Cap,TwoX,measured && VideoGiB > SmallCard);
+        var a = ScalingAdvice.Choose(Family,Measured,output[0],output[1],Target,Cap,TwoX,measured && VideoGiB > SmallCard,
+            SixGb ? ScalingAdvice.LeastLinesSixGb : ScalingAdvice.LeastLines);
         if (Upscaler == "dlss" || Upscaler == "fsr" || Upscaler == "xess") DlssMode = a.Mode;
         FrameGeneration = a.Measured && !(VideoGiB > 0 && VideoGiB <= SmallCard) ? a.FrameGeneration : "off";
         AdvisedBase = a.Base;
@@ -107,7 +110,7 @@ internal sealed class Tuning {
         if (width <= 0 || height <= 0) return;
         ScreenWidth = width; ScreenHeight = height;
         int most = Console == "series-s" ? 1440 : OutputShapes.DefaultLinesWanted() ? OutputShapes.DefaultLines : 2160;
-        bool small = VideoGiB > 0 && VideoGiB <= SmallCard && !OutputShapes.Precedence();
+        bool small = SixGb || VideoGiB > 0 && VideoGiB <= SmallCard && !OutputShapes.Precedence();
         string pick = Fit(width,height,small ? Math.Min(most,SmallCardLines) : most);
         ResolutionBy = small && pick != Fit(width,height,most) ? "vram" : null;
         Resolution = pick ?? "1280x720";
@@ -143,7 +146,7 @@ internal sealed class Tuning {
         var t = For(h,false);
         if (t == null) return 0;
         long memory = t.NoRebar ? Lower(t.VideoGiB) : t.VideoGiB;
-        return Stream(console == "series-x" || console == "series-s" ? console : t.Console,memory,Hardware.GiB(h.ram.Value));
+        return Stream(console == "series-x" || console == "series-s" ? console : t.Console,memory,t.RamGiB);
     }
     internal static int Floored(int budget,string console) {
         return console == "series-s" && budget > 0 && budget < SeriesSFloor ? SeriesSFloor : budget;

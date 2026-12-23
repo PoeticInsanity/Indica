@@ -14,10 +14,19 @@ use crate::diag::hair_trace::{Call, Dispatch};
 use crate::diag::refresh_asks::{Ask, Who};
 use crate::host::HostList;
 use crate::pipeline::host::Named;
-use crate::submission::indirect::Bound;
+use crate::submission::indirect::{Bound, unwritten};
 
-use super::memo::Asker;
+use super::memo::{Asker, ReadCopy};
 use super::{RECTANGLES, State};
+
+pub(super) fn left_unbound(p: &crate::pipeline::host::HostPipeline) {
+    let walks = |stage: &crate::pipeline::host::Stage| {
+        stage.plan.memory || stage.plan.structures || stage.heap_structures
+    };
+    if !p.stages.iter().any(walks) {
+        unwritten::left_out(|| p.name.clone());
+    }
+}
 
 #[inline]
 pub(super) fn window_cull_before(named: Named) -> Option<crate::submission::barriers::GlobalBarrier> {
@@ -86,8 +95,9 @@ impl State {
         if kind != DISPATCH || max != 1 || counted || crate::pipeline::is_skipped(self.pipeline as This) {
             return false;
         }
+        let doubted = unwritten::doubted();
         crate::pipeline::host_pipeline(self.pipeline as This)
-            .is_some_and(|p| p.dispatch.group_base.is_some() && !p.dispatch.bound.is_some_and(Bound::holds))
+            .is_some_and(|p| p.dispatch.group_base.is_some() && (doubted || !p.dispatch.bound.is_some_and(Bound::holds)))
     }
 
     pub(crate) fn execute_indirect(
@@ -105,6 +115,7 @@ impl State {
             Dispatch::default()
         };
         if crate::pipeline::is_skipped(self.pipeline as This) {
+            self.left_out();
             #[cfg(feature = "diagnostics")]
             crate::pipeline::note_drop(self.pipeline as This);
             return false;
@@ -154,12 +165,12 @@ impl State {
             return true;
         }
         let len = u64::from(stride) * u64::from(max.max(1));
-        let Some(args) = self.memo.find(arguments, len, Asker::Indirect) else {
+        let Some(args) = self.memo.find(arguments, len, Asker::Indirect).map(|copy| ReadCopy::held(list, copy)) else {
             why("arguments outside title buffers");
             return false;
         };
         let counter = match count {
-            Some(at) => match self.memo.find(at, 4, Asker::Indirect) {
+            Some(at) => match self.memo.find(at, 4, Asker::Indirect).map(|copy| ReadCopy::held(list, copy)) {
                 Some(s) => Some((s, at)),
                 None => {
                     why("count outside title buffers");
@@ -189,9 +200,14 @@ impl State {
         } else {
             None
         };
+        let watched = unwritten::doubted().then(|| {
+            unwritten::bounded();
+            let phase = crate::diag::card_time::guest_phase().unwrap_or("no phase");
+            list.watched_place(&p.name, phase).unwrap_or(0)
+        });
         let exempt = based
             .and(p.dispatch.bound)
-            .filter(|bound| bound.holds())
+            .filter(|bound| watched.is_none() && bound.holds())
             .filter(|_| !water.as_ref().is_some_and(|r| r.needs_split));
         let parts = based
             .filter(|_| exempt.is_none())
@@ -213,7 +229,7 @@ impl State {
                 list.list7.global_barrier(barrier);
             }
             let one_d = crate::submission::indirect::guard::one_d(p, kind, max, counter.is_some());
-            let guarded = if crate::submission::indirect::guard::skipped(kind, one_d) {
+            let guarded = if crate::submission::indirect::guard::skipped(kind, one_d, watched) {
                 None
             } else {
                 #[allow(clippy::manual_map)]
@@ -229,13 +245,25 @@ impl State {
                     parts.is_some(),
                     ordered.is_some(),
                     one_d,
+                    watched,
                 )
             };
             let unclamped = parts.is_none() && guarded.is_none();
+            if unclamped
+                && watched.is_some()
+                && !unwritten::may_run_unbounded()
+                && crate::submission::indirect::warm_clamp()
+            {
+                why("not bounded after a dispatch that went without its program");
+                if kind == DISPATCH {
+                    left_unbound(p);
+                }
+                return false;
+            }
             let bounded = if parts.is_some() {
                 let flags = p.dispatch.split_flags;
                 let read_by = |before: &HostList| args.refresh(before, arguments, len, Ask::sized(Who::Indirect, len));
-                crate::submission::indirect::clamp_into_parts(list, (&args.buffer, offset), split, flags, &read_by)
+                crate::submission::indirect::clamp_into_parts(list, (&args.buffer, offset), split, flags, watched, &read_by)
                     .map(|(scratch, at)| (std::borrow::Cow::Owned(scratch), at))
             } else if let Some((scratch, at)) = guarded {
                 Some((std::borrow::Cow::Owned(scratch), at))
@@ -244,6 +272,7 @@ impl State {
             };
             let Some((bounded, at)) = bounded else {
                 why("not bounded (no clamp, or arguments not 4-byte aligned)");
+                left_unbound(p);
                 return false;
             };
             #[cfg(feature = "diagnostics")]
@@ -275,6 +304,9 @@ impl State {
         };
         if !ran {
             why("prepare failed");
+            if kind == DISPATCH {
+                left_unbound(p);
+            }
             return false;
         }
         if kind == DISPATCH
@@ -347,8 +379,13 @@ impl State {
             use crate::submission::barriers::stages::{DISPATCHED, DRAWN, INDIRECT};
             list.list.notes().next_call(if kind == DISPATCH { DISPATCHED | INDIRECT } else { DRAWN | INDIRECT });
         }
+        #[cfg(test)]
+        if crate::submission::list::missing_tests::read_instead(list, &bounded, at) {
+            return true;
+        }
         let run = Execution { at, count_at: count.map_or(0, |(_, at)| at), max, part_of };
-        list.list.execute_indirect(kind == MESH, signature, &bounded, count.map(|(b, _)| b), run);
+        let held = matches!(bounded, std::borrow::Cow::Borrowed(_)).then_some(&args);
+        execute(list, (kind == MESH, signature, run), (held, &bounded), counter.as_ref().map(|(s, _)| s));
         if let Some(barrier) = order.after {
             list.list7.global_barrier(barrier);
         }
@@ -359,6 +396,11 @@ impl State {
         }
         if let Some((param, _, _)) = part_of {
             self.sent.forget(true, param);
+        }
+        if kind == DISPATCH
+            && let [stage] = p.stages.as_slice()
+        {
+            self.light_records(list, &stage.shader.hash);
         }
         #[cfg(feature = "diagnostics")]
         crate::diag::pass_recorder::record_execution_outputs(list, recorded);
@@ -386,6 +428,22 @@ impl State {
     }
 }
 
+pub(super) fn execute(
+    list: &HostList,
+    (mesh, signature, run): (bool, &'static ID3D12CommandSignature, Execution),
+    (held, records): (Option<&ReadCopy>, &ID3D12Resource),
+    count: Option<&ReadCopy>,
+) {
+    let kept = held.and_then(ReadCopy::kept).and_then(|records| match count {
+        Some(count) => Some((records, Some(count.kept()?))),
+        None => Some((records, None)),
+    });
+    match kept {
+        Some((records, count)) => list.list.execute_indirect_kept(mesh, signature, records, count, run),
+        None => list.list.execute_indirect(mesh, signature, records, count.map(|count| &count.buffer), run),
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct Execution {
     at: u64,
@@ -395,6 +453,19 @@ pub(crate) struct Execution {
 }
 
 impl Execution {
+    #[cfg(test)]
+    pub(super) fn of(at: u64, count_at: u64, max: u32) -> Self {
+        Execution { at, count_at, max, part_of: None }
+    }
+
+    pub(crate) fn once(at: u64) -> Self {
+        Execution { at, count_at: 0, max: 1, part_of: None }
+    }
+
+    pub(crate) fn one_record(&self) -> Option<u64> {
+        (self.max == 1 && self.part_of.is_none()).then_some(self.at)
+    }
+
     pub(crate) fn record(
         &self,
         l: &windows::Win32::Graphics::Direct3D12::ID3D12GraphicsCommandList7,
@@ -469,7 +540,7 @@ pub(super) fn split_report(frames: f64) {
     );
 }
 
-fn find_signature(kind: u32, stride: u32) -> Option<&'static ID3D12CommandSignature> {
+pub(crate) fn find_signature(kind: u32, stride: u32) -> Option<&'static ID3D12CommandSignature> {
     type SignatureList = Vec<((u32, u32), &'static ID3D12CommandSignature)>;
     thread_local! {
         static THREAD_SIGNATURES: std::cell::RefCell<SignatureList> = const { std::cell::RefCell::new(Vec::new()) };
@@ -483,9 +554,19 @@ fn find_signature(kind: u32, stride: u32) -> Option<&'static ID3D12CommandSignat
     Some(signature)
 }
 
+static SHARED_SIGNATURES: std::sync::Mutex<Vec<((u32, u32), &'static ID3D12CommandSignature)>> =
+    std::sync::Mutex::new(Vec::new());
+
+pub(crate) fn draw_stride(signature: usize) -> Option<u32> {
+    use windows::core::Interface;
+    const DRAWS: [u32; 2] = [0, 1];
+    let made = SHARED_SIGNATURES.lock().unwrap_or_else(|e| e.into_inner());
+    made.iter()
+        .find(|((kind, _), s)| DRAWS.contains(kind) && s.as_raw() as usize == signature)
+        .map(|&((_, stride), _)| stride)
+}
+
 fn make_signature(kind: u32, stride: u32) -> Option<&'static ID3D12CommandSignature> {
-    static SHARED_SIGNATURES: std::sync::Mutex<Vec<((u32, u32), &'static ID3D12CommandSignature)>> =
-        std::sync::Mutex::new(Vec::new());
     let mut made = SHARED_SIGNATURES.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(&(_, s)) = made.iter().find(|(k, _)| *k == (kind, stride)) {
         return Some(s);

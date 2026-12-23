@@ -12,7 +12,7 @@ use crate::submission::barriers::card_writes;
 
 pub(super) struct CardWork {
     sync: Vec<Prelude>,
-    check: Vec<Prelude>,
+    check: [Vec<Prelude>; 2],
     fetch: Prelude,
     root: ID3D12RootSignature,
     pso: ID3D12PipelineState,
@@ -299,11 +299,17 @@ fn different_skews_never_share_a_compare() {
     }
 }
 
+#[derive(Clone, Copy)]
+enum Lent {
+    Sync,
+    Check { compute: bool },
+}
+
 pub(super) struct CardPlan {
     pub(super) ranges: Vec<VramMirrorRange>,
     pub(super) check: Option<ID3D12CommandList>,
     _synced: Vec<std::sync::Arc<crate::memory::shadow::Shadow>>,
-    lists: Vec<(bool, Prelude)>,
+    lists: Vec<(Lent, Prelude)>,
     sent_as: u64,
     inflight: bool,
     inflight_landed: u32,
@@ -437,7 +443,7 @@ impl Host {
             }))?;
             Ok(CardWork {
                 sync: vec![list()?],
-                check: vec![list()?],
+                check: [vec![list()?], Vec::new()],
                 fetch: list()?,
                 root,
                 pso,
@@ -517,7 +523,7 @@ impl Host {
         }
     }
 
-    pub(super) fn card_before(&self, runs: &[&HostList], flown: bool) -> Option<CardPlan> {
+    pub(super) fn card_before(&self, runs: &[&HostList], flown: bool, compute: bool) -> Option<CardPlan> {
         let _zone = coroq_telemetry::zone!("card_before: copies in the card's memory up");
         use std::sync::Arc;
         let mut declared: Vec<(Arc<crate::memory::shadow::Shadow>, Vec<(usize, usize)>)> = Vec::new();
@@ -619,7 +625,7 @@ impl Host {
         if !copies.is_empty() {
             self.behind_copies(crate::submission::queue::host_queues::GRAPHICS);
         }
-        let mut used: Vec<(bool, Prelude)> = Vec::new();
+        let mut used: Vec<(Lent, Prelude)> = Vec::new();
         if !dirty.is_empty() {
             let Some(sync) = work.sync.pop().or_else(|| self.own_pair()) else {
                 fail(format_args!("no host list to bring host copies in the card's memory up to date"));
@@ -693,7 +699,7 @@ impl Host {
             if let Err(e) = recorded {
                 fail_hr(e.code(), format_args!("host copies in the card's memory could not be brought up to date ({e})"));
             }
-            used.push((false, sync));
+            used.push((Lent::Sync, sync));
         }
         if !copies.is_empty() {
             let Some(sync) = work.sync.pop().or_else(|| self.own_pair()) else {
@@ -722,7 +728,7 @@ impl Host {
             if let Err(e) = recorded {
                 fail_hr(e.code(), format_args!("copies between host copies on the card could not be sent ({e})"));
             }
-            used.push((false, sync));
+            used.push((Lent::Sync, sync));
         }
         let held: Vec<Arc<crate::memory::shadow::Shadow>> = copies.into_iter().flat_map(|c| [c.src, c.dst]).collect();
         drop(order);
@@ -769,7 +775,8 @@ impl Host {
         }
         work.taken = at;
         if !compares.is_empty() {
-            let Some(check) = work.check.pop().or_else(|| self.own_pair()) else {
+            let kind = if compute { D3D12_COMMAND_LIST_TYPE_COMPUTE } else { D3D12_COMMAND_LIST_TYPE_DIRECT };
+            let Some(check) = work.check[usize::from(compute)].pop().or_else(|| self.own_pair_of(kind)) else {
                 fail(format_args!("no host list for the compare of host copies in the card's memory"));
             };
             let (allocator, list) = &check;
@@ -828,7 +835,7 @@ impl Host {
                 Ok(list) => plan.check = Some(list),
                 Err(e) => fail_hr(e.code(), format_args!("the compare of host copies in the card's memory could not be recorded ({e})")),
             }
-            plan.lists.push((true, check));
+            plan.lists.push((Lent::Check { compute }, check));
         }
         work.out += 1;
         Some(plan)
@@ -847,8 +854,11 @@ impl Host {
         let Some(work) = work.as_mut() else {
             return;
         };
-        for (check, list) in plan.lists {
-            if check { work.check.push(list) } else { work.sync.push(list) }
+        for (lent, list) in plan.lists {
+            match lent {
+                Lent::Sync => work.sync.push(list),
+                Lent::Check { compute } => work.check[usize::from(compute)].push(list),
+            }
         }
         work.out = work.out.saturating_sub(1);
         if !late() || work.out == 0 {

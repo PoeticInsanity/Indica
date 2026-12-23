@@ -190,6 +190,7 @@ impl Memory {
                     }
                     at += PAGE;
                 }
+                shadow.shown_by_address();
                 self.copies[n] = Some(Numbered {
                     shadow: shadow.clone(),
                     id: self.handed,

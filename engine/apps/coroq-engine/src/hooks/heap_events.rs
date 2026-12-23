@@ -254,6 +254,7 @@ fn seal_for_late_job() -> Option<LateJob> {
 extern "system" fn seal_on_flip() -> u64 {
     let original: extern "system" fn() -> u64 = unsafe { fetch_trampoline(ROW_FLIP) };
     coroq_hle::reflex::frame_built();
+    coroq_hle::diag::frame_chain::built();
     if !fed_heap::on() {
         return original();
     }

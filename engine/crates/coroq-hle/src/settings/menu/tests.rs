@@ -25,9 +25,10 @@ pub(super) static MANAGER: GuestSettingsManager = GuestSettingsManager {
     world_lod_scale: 0,
     open_page: 0,
     saved_in: "",
+    hdr_peak_chosen_at: 0x480,
 };
 
-fn menu() -> State {
+pub(super) fn menu() -> State {
     let opt = |def| Opt { def, wanted: None, running: None, queued: None, title: Some(1.), env: None };
     let mut s = State {
         opts: PLAYER_OPTIONS.iter().map(opt).collect(),
@@ -36,6 +37,7 @@ fn menu() -> State {
         live: true,
         applied: false,
         lod_put: None,
+        title_menu: Default::default(),
     };
     open(&mut s, None);
     s
@@ -81,8 +83,8 @@ fn only_the_page_of_the_panel_leaves_room_for_a_sample_of_it() {
         turned_to(&mut s, page);
         assert_eq!(view::sheet(&s).sets_panel, label == "menu.tab.overlay", "{label}");
     }
-    let page = table().pages.iter().position(|&label| label == "menu.tab.overlay").unwrap();
-    turned_to(&mut s, page);
+    nav::go_to(&mut s, Item::Corner);
+    assert!(view::sheet(&s).sets_panel && view::see_offered(&s));
     press(&mut s, FIND);
     assert!(s.menu.search.is_some() && !view::sheet(&s).sets_panel);
 }
@@ -326,6 +328,60 @@ fn a_search_finds_rows_in_closed_folds_and_goes_to_them() {
 }
 
 #[test]
+fn a_search_knows_each_maker_s_upscaler_and_generator() {
+    let s = menu();
+    let every = ["dlss", "fsr", "xess", "nvidia", "amd", "intel"];
+    for (key, words) in [("upscaler", &every[..]), ("frame_generation", &every[..3]), ("frame_generator", &every[..3])] {
+        let row = |item: &Item| matches!(*item, Item::Setting(i) if s.opts[i].def.key == key);
+        let (labels, others) = search::texts(&s, all_items(&s).into_iter().find(row).expect(key));
+        for word in words {
+            assert!(search::matches(word, &others) || search::matches(word, &labels), "{key}: {word}");
+        }
+    }
+}
+
+#[test]
+fn a_search_says_which_setting_hides_a_row_and_leads_to_it() {
+    let _card = Shown::on(Tier::Rtx50);
+    let mut s = menu();
+    let (upscaler, mode, scale) = (setting(&s, "upscaler"), setting(&s, "upscaler_mode"), setting(&s, "render_scale"));
+    put(&mut s, "upscaler_mode", Some("quality"));
+    for (upscaling, by) in [("dlss", mode), ("off", upscaler)] {
+        put(&mut s, "upscaler", Some(upscaling));
+        let query = model::label(&s, scale);
+        let rows = search::find(&s, &query);
+        assert_eq!(rows.last(), Some(&scale), "{upscaling}");
+        s.menu.search = Some(search::Search { query, rows, ..search::Search::default() });
+        (s.menu.zone, s.menu.focus) = (Zone::Page, Some(scale));
+        let now = model::choices(&s, by).unwrap().value().to_owned();
+        let why = model::tell("menu.hidden", &[&model::label(&s, by), &now]);
+        let sheet = view::sheet(&s);
+        let row = sheet.rows.iter().find(|row| row.key == scale.key()).expect("the hidden row in the results");
+        assert_eq!((&row.under, row.enabled, &row.control), (&why, false, &Control::None));
+        assert_eq!(sheet.help.passages.last(), Some(&Passage::Locked(why)));
+        let wanted = s.opts.iter().map(|o| o.wanted).collect::<Vec<_>>();
+        for act in [LEFT, RIGHT, DEFAULT, CLEAR] {
+            press(&mut s, act);
+        }
+        assert!(!s.menu.staged.waiting() && s.opts.iter().map(|o| o.wanted).eq(wanted), "{upscaling}: a hidden row keeps its value");
+        press(&mut s, CONFIRM);
+        assert_eq!((s.menu.search.is_none(), focused(&s)), (true, by), "{upscaling}");
+    }
+}
+
+#[test]
+fn a_search_leaves_out_what_the_card_does_not_offer() {
+    for (card, upscaling, listed) in [(Tier::Rtx50, "fsr", true), (Tier::Rtx50, "dlss", true), (Tier::OtherNvidia, "fsr", false), (Tier::Amd, "fsr", false)] {
+        let _card = Shown::on(card);
+        let mut s = menu();
+        put(&mut s, "upscaler", Some(upscaling));
+        let model = Item::DlssModel;
+        assert_eq!(search::find(&s, &model::label(&s, model)).contains(&model), listed, "{card:?}, {upscaling}");
+        assert_eq!(model::hidden_by(&s, model).is_some(), listed && upscaling == "fsr", "{card:?}, {upscaling}");
+    }
+}
+
+#[test]
 fn every_list_of_search_words_belongs_to_a_row() {
     let s = menu();
     let carried: Vec<String> = all_items(&s).into_iter().flat_map(|item| search::texts(&s, item).1).collect();
@@ -446,6 +502,19 @@ fn a_row_stored_with_off_first_keeps_the_order_of_the_contract() {
 }
 
 #[test]
+fn figures_rise_whatever_the_default_is_and_names_keep_their_order() {
+    let shown = |key: &str| {
+        let at = SWITCHES.iter().position(|switch| switch.key == key).expect("a switch of that name");
+        (0..SWITCHES[at].words.len()).map(|k| SWITCHES[at].words[stored(Item::Switch(at as u8), k)]).collect::<Vec<_>>()
+    };
+    assert_eq!(shown("dlss_nr_strength"), ["20", "40", "60", "80", "100"]);
+    assert_eq!(shown("dlss_nr_scale"), ["25", "50", "75", "100"]);
+    assert_eq!(shown("rt_probes"), ["8", "16", "32"]);
+    assert_eq!(shown("tree_distance"), ["100%", "150%", "200%", "300%", "400%"]);
+    assert_eq!(shown("dlss_nr_style"), ["1", "0", "2"], "Natural, Standard, Cinematic");
+}
+
+#[test]
 fn a_gauge_lights_nothing_at_the_first_value_that_means_none() {
     let s = menu();
     for item in all_items(&s) {
@@ -541,8 +610,20 @@ fn setting(s: &State, key: &str) -> Item {
 }
 
 #[test]
+fn an_upscaler_left_alone_is_the_one_the_card_takes() {
+    let mut s = menu();
+    put(&mut s, "upscaler", None);
+    let row = setting(&s, "upscaler");
+    for (card, own) in [(Tier::Rtx50, "DLSS"), (Tier::Rtx20, "DLSS"), (Tier::OtherNvidia, "FSR"), (Tier::Amd, "FSR"), (Tier::Intel, "XeSS")] {
+        let _card = Shown::on(card);
+        let choices = model::choices(&s, row).unwrap();
+        assert_eq!(choices.now.map(|k| choices.names[k].as_str()), Some(own), "{card:?}");
+    }
+}
+
+#[test]
 fn the_generator_and_its_automatic_mode_stay_in_sight_with_generation_off() {
-    for (card, own) in [(Tier::Rtx50, "DLSS"), (Tier::Rtx40, "DLSS"), (Tier::Rtx30, "DLSS"), (Tier::Amd, "FSR"), (Tier::Intel, "FSR")] {
+    for (card, own) in [(Tier::Rtx50, "DLSS"), (Tier::Rtx40, "DLSS"), (Tier::Rtx30, "DLSS"), (Tier::Amd, "FSR"), (Tier::Intel, "XeSS")] {
         let _card = Shown::on(card);
         let mut s = menu();
         let generator = setting(&s, "frame_generator");
@@ -561,6 +642,29 @@ fn the_generator_and_its_automatic_mode_stay_in_sight_with_generation_off() {
     let mut s = menu();
     s.menu.launch = Some(editor::Launch { fg_route: false, ..model::launch(&s) });
     assert_eq!(model::choices(&s, setting(&s, "frame_generator")).unwrap().value(), "FSR");
+}
+
+#[test]
+fn a_level_of_several_settings_is_mixed_only_when_they_are_known_to_differ() {
+    let mut s = menu();
+    for (at, together) in table().together.iter().enumerate() {
+        let said = |s: &State| model::choices(s, Item::Together(at as u8)).unwrap().value().to_owned();
+        let (first, last) = (&together.levels[0], together.levels.last().unwrap());
+        for &(i, _) in &first.values {
+            s.opts[i].title = None;
+        }
+        assert_eq!(said(&s), model::tr("menu.hint.default"), "{}: the game has said nothing yet", together.name);
+        let (one, k) = last.values[0];
+        s.opts[one].wanted = Some(k);
+        assert_eq!(said(&s), model::tr("menu.mixed"), "{}: one of them chosen", together.name);
+        s.opts[one].wanted = None;
+        for &(i, k) in &first.values {
+            s.opts[i].title = Some(s.opts[i].def.choices[k].value);
+        }
+        assert_eq!(said(&s), model::tr(&format!("choice.{}", first.word)), "{}: the lowest level of the game", together.name);
+        s.opts[one].title = Some(s.opts[one].def.choices[k].value);
+        assert_eq!(said(&s), model::tr("menu.mixed"), "{}: the game's own differ", together.name);
+    }
 }
 
 #[test]
@@ -713,6 +817,18 @@ fn the_left_column_shows_what_the_pointer_is_over_and_what_it_presses() {
 }
 
 #[test]
+fn the_balanced_preset_names_the_low_latency_of_the_card_only_where_it_is_on() {
+    for (card, name) in [(Tier::Rtx40, "panel.reflex"), (Tier::Amd, "menu.antilag"), (Tier::Intel, "menu.xell")] {
+        let _card = Shown::on(card);
+        let mut s = menu();
+        let said = |s: &State| presets::picker(s).list.iter().any(|one| one.line.contains(&model::tr(name)));
+        assert_eq!(said(&s), card == Tier::Rtx40, "{card:?}");
+        s.menu.launch = Some(editor::Launch { vendor_latency: true, ..model::launch(&s) });
+        assert!(said(&s), "{card:?}");
+    }
+}
+
+#[test]
 fn without_a_generator_the_row_of_frame_generation_says_why() {
     let mut s = menu();
     turned_to(&mut s, placement::GRAPHICS);
@@ -720,6 +836,33 @@ fn without_a_generator_the_row_of_frame_generation_says_why() {
     assert!(rows(&s).contains(&generation));
     assert!(model::reason(&s, generation).is_some_and(|why| why.contains("DLSS") && why.contains("FSR")));
     assert!(!rows(&s).contains(&setting(&s, "frame_generator")) && !rows(&s).contains(&Item::FgAuto));
+}
+
+#[test]
+fn generated_frames_keep_reflex_on_and_its_row_says_so() {
+    let _card = Shown::on(Tier::Rtx50);
+    let mut s = menu();
+    let reflex = setting(&s, "reflex");
+    for (generation, generator, held) in
+        [("off", Some("dlss"), false), ("2x", Some("dlss"), true), ("2x", Some("fsr"), true), ("2x", None, true), ("2x", Some("xess"), false)]
+    {
+        put(&mut s, "frame_generation", Some(generation));
+        put(&mut s, "frame_generator", generator);
+        let offers_off = model::choices(&s, reflex).unwrap().names.contains(&model::tr("off"));
+        let says_so = model::facts(&s, reflex).contains(&model::tr("menu.reflex.with_fg"));
+        assert_eq!((offers_off, says_so), (!held, held), "{generation}, {generator:?}");
+    }
+}
+
+#[test]
+fn an_older_rtx_card_generates_with_fsr_once_its_own_route_is_off() {
+    let _card = Shown::on(Tier::Rtx30);
+    let mut s = menu();
+    let generator = setting(&s, "frame_generator");
+    for (route, names) in [(true, ["DLSS", "XeSS"]), (false, ["FSR", "XeSS"])] {
+        s.menu.launch = Some(editor::Launch { fg_route: route, ..model::launch(&s) });
+        assert_eq!(model::choices(&s, generator).unwrap().names, names, "{route}");
+    }
 }
 
 #[test]

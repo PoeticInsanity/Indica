@@ -10,6 +10,7 @@ use crate::submission::barriers::{GlobalBarrier, ORDER_ALL};
 pub(crate) mod commands;
 pub(crate) mod exposure;
 pub(crate) mod load;
+pub mod overlap;
 
 #[derive(Debug, PartialEq, Eq)]
 struct Policy {
@@ -77,6 +78,10 @@ pub(crate) fn configure(vendor: u32, device: u32, lost: bool) {
 
 pub fn on_discrete_arc() -> bool {
     POLICY.get().is_some()
+}
+
+pub(crate) fn is_arc(vendor: u32, device: u32, name: &str) -> bool {
+    vendor == super::vendor_profile::INTEL && (name.to_ascii_lowercase().contains("arc") || model(device, true))
 }
 
 pub(super) fn inline_batches() -> bool {

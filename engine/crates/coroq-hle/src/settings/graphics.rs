@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
-use coroq_game::settings::TakesEffect;
+use coroq_game::settings::{TakesEffect, Target};
 use serde_json::{Map, Value};
 
 use super::graphics_live::{Key, RETIRED, Tally};
@@ -14,7 +14,8 @@ use super::{Opt, Pick, State, editor, lang, parse};
 pub fn select_console(command_line: Option<coroq_gpu::device::console::Console>) {
     use coroq_gpu::device::console::{self, Console};
     super::lang::publish();
-    super::editor::CONSOLE_FIXED.store(command_line.is_some(), std::sync::atomic::Ordering::Relaxed);
+    let by_hand = command_line.is_some() && std::env::var_os("COROQ_LAUNCHER").is_none();
+    super::editor::CONSOLE_FIXED.store(by_hand, std::sync::atomic::Ordering::Relaxed);
     let console = command_line.unwrap_or_else(|| {
         let fields = read_fields();
         match fields.as_ref().and_then(|f| f.get("console_request")).and_then(Value::as_str) {
@@ -170,10 +171,10 @@ fn hdr_mode(word: &str) -> Option<coroq_gpu::presentation::hdr::Mode> {
 
 fn display_switched(mode: coroq_gpu::presentation::display::Mode) {
     let spawned = std::thread::Builder::new().name("coroq-display-mode".into()).spawn(move || {
-        let guard = super::state();
+        let mut guard = super::state();
         let opts = guard.as_ref().map_or(&[][..], |s| &s.opts[..]);
         if let Err(e) = super::editor::display_field(opts, "mode", Value::from(mode.word())) {
-            tracing::warn!("settings: {} not written: {e}", super::editor::path().display());
+            super::menu::mode_not_kept(guard.as_mut(), &e);
         }
         if let Some(Value::Object(d)) = read_fields().and_then(|mut fields| fields.remove("display")) {
             next_display(d);
@@ -353,6 +354,7 @@ pub(super) fn load(opts: &mut [Opt]) {
     editor::shared().started(Instant::now(), time.filter(|_| fields.is_some()), fields.as_ref().map(editor::flat));
     if let Some(fields) = fields {
         editor::observe(&fields);
+        super::advised::take(&fields);
         read_into(opts, fields, true);
     }
     coroq_gpu::raytracing::absent::configure_light(!editor::startup().light_off);
@@ -377,6 +379,13 @@ pub(super) fn reread(s: &mut State, at_once: bool) {
     };
     let changed = editor::shared().reread(before, fresh.as_ref().map(editor::flat));
     let (Some(fields), Some(changed)) = (fresh, changed) else { return };
+    if super::advised::take(&fields) {
+        for opt in s.opts.iter().filter(|opt| opt.def.target == Target::UpscalerScale && opt.wanted.is_none()) {
+            if !matches!(opt.when(s.live), TakesEffect::Start(_)) {
+                super::ours(opt.def.target, opt.written());
+            }
+        }
+    }
     if changed.is_empty() {
         return;
     }
@@ -1059,7 +1068,7 @@ fn apply(opts: &mut [Opt], mut fields: Map<String, Value>, launch: bool) {
                 "ultra_performance",
                 "custom",
             ],
-            "quality",
+            "default",
         );
         choice(
             "upscaler_mode",
@@ -1465,7 +1474,9 @@ mod older_files {
     #[test]
     fn settings_that_are_gone_are_left_out_without_a_warning() {
         assert_eq!(read(json!({ "manual_mip_bias": "-1", "grass_lod": "2" })), (vec!["grass_lod"], Vec::new()));
-        let (asked, said) = read(json!({ "no_such_setting": "1" }));
+        let unknown = || read(json!({ "no_such_setting": "1" }));
+        unknown();
+        let (asked, said) = unknown();
         assert!(asked.is_empty() && said.len() == 1 && said[0].contains("title_settings.no_such_setting"), "{asked:?} {said:?}");
     }
 }

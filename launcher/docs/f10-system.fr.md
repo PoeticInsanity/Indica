@@ -11,7 +11,7 @@ La langue, la console, les contenus additionnels, le processeur, et de quoi rela
 | Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Langue** | Celle des menus et des panneaux de Coroq, lanceur compris. | Langue de Windows, English, Français, Español, Deutsch, Italiano, Português (Brasil), Русский, Polski, Chinois simplifié | Langue de Windows | tout de suite |
-| **Console** | La console pour laquelle le jeu se croit lancé. Series S : ses paramètres, en 1080p. Verrouillée dans une partie lancée par le lanceur : elle se choisit là-bas, sur la page du jeu. | Par défaut, Series X, Series S | Par défaut | prochain lancement |
+| **Console** | La console pour laquelle le jeu se croit lancé. Series S : ses paramètres, en 1080p sur un écran 16:9 sauf si une résolution est choisie. Se choisit aussi dans le lanceur, sur la page du jeu. | Series X, Series S | celle choisie dans le lanceur | prochain lancement |
 | **Passer les vidéos d'intro** | Le jeu démarre à son écran de chargement, sans les logos ni les vidéos d'ouverture. | Désactivé, Activé | Activé | prochain lancement |
 | **Tous les DLC** | Les contenus fournis avec le jeu sur la console. | Désactivé, Activé | Activé | prochain lancement |
 | **Relancer le jeu** | Le redémarre avec les changements gardés pour le prochain lancement. La progression depuis la dernière sauvegarde est perdue. | | | maintenant |

@@ -6,13 +6,52 @@ pub(crate) mod folded;
 pub(crate) mod notes;
 mod rate;
 mod recording;
+mod root_arguments;
+pub(crate) mod tally;
+pub(crate) use deferred_record::draw_runs::report as report_draw_runs;
 pub(crate) use deferred_record::{Arg as RootView, TargetSet, helps, work_first};
 pub(crate) use folded::Folded;
 pub(crate) use recording::{Recording, work};
+pub(crate) use root_arguments::RootArguments;
+
+static REFUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub(crate) fn asynchronous() -> bool {
     static ASYNC: OnceLock<bool> = OnceLock::new();
-    *ASYNC.get_or_init(|| chosen(std::env::var("COROQ_ASYNC_COMPUTE").ok().as_deref()))
+    *ASYNC.get_or_init(|| late() && chosen(std::env::var("COROQ_ASYNC_COMPUTE").ok().as_deref())) && !REFUSED.load(Ordering::Relaxed)
+}
+
+fn refuse(why: std::fmt::Arguments<'_>) {
+    if asynchronous() {
+        REFUSED.store(true, Ordering::Relaxed);
+        tracing::warn!("async compute: {why}; the title's compute lists run as graphics lists");
+    }
+}
+
+pub(super) fn made(device: &ID3D12Device, owner: &mut ID3D12CommandQueue) -> Option<ComputeQueue> {
+    if !enabled() {
+        return None;
+    }
+    let mut queue = match ComputeQueue::new(device) {
+        Ok(queue) => queue,
+        Err(e) => {
+            tracing::warn!(error = %e, "native compute queue unavailable");
+            refuse(format_args!("no compute queue"));
+            return None;
+        }
+    };
+    if asynchronous() && !super::capabilities::writes_on_compute_lists(device) {
+        refuse(format_args!("the card writes no words from a compute list"));
+    }
+    if asynchronous() {
+        queue.own_timeline(owner);
+        tracing::info!("guest compute timeline on COMPUTE, DIRECT fallback");
+    }
+    Some(queue)
+}
+
+pub(super) fn takes_compute_lists(queue: usize) -> bool {
+    queue == crate::submission::queue::host_queues::COMPUTE && asynchronous()
 }
 
 pub(crate) fn enabled() -> bool {
@@ -93,7 +132,7 @@ pub(super) struct ComputeQueue {
 }
 
 impl ComputeQueue {
-    pub(super) fn new(device: &ID3D12Device) -> windows::core::Result<Self> {
+    fn new(device: &ID3D12Device) -> windows::core::Result<Self> {
         unsafe {
             Ok(Self {
                 queue: device.CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC {
@@ -108,7 +147,7 @@ impl ComputeQueue {
         }
     }
 
-    pub(super) fn own_timeline(&mut self, owner: &mut ID3D12CommandQueue) {
+    fn own_timeline(&mut self, owner: &mut ID3D12CommandQueue) {
         std::mem::swap(owner, &mut self.queue);
         self.auxiliary_type = D3D12_COMMAND_LIST_TYPE_DIRECT;
     }
@@ -124,6 +163,7 @@ impl ComputeQueue {
         };
         let mut serial = self.serial.lock().unwrap_or_else(|e| e.into_inner());
         for run in lists.chunk_by(|a, b| auxiliary(a) == auxiliary(b)) {
+            tally::sent(!auxiliary(&run[0]), run.len());
             if auxiliary(&run[0]) {
                 *serial = serial.checked_add(1).expect("compute fence exhausted");
                 let value = *serial;

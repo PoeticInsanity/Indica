@@ -4,8 +4,9 @@
 #![allow(non_snake_case)]
 
 use crate::{HleModule, hle_export, runtime};
+use coroq_gpu::diag::frame_chain;
 use std::sync::LazyLock;
-use windows_sys::Win32::Foundation::HANDLE;
+use windows_sys::Win32::Foundation::{HANDLE, WAIT_TIMEOUT};
 use windows_sys::Win32::System::Threading;
 
 mod precise;
@@ -23,6 +24,7 @@ extern "system" fn Sleep(_ms: u32) {
 }
 
 extern "system" fn sleep_for_caller(ms: u32, caller: usize) {
+    let slept = frame_chain::mark();
     let place = runtime::main_image()
         .and_then(|base| caller.checked_sub(base))
         .unwrap_or(0);
@@ -31,27 +33,56 @@ extern "system" fn sleep_for_caller(ms: u32, caller: usize) {
             unsafe { Threading::Sleep(ms) }
         }
     });
+    frame_chain::passed(slept, frame_chain::Kind::Sleep);
+}
+
+#[inline]
+fn chained(handle: HANDLE, wait: impl FnOnce() -> u32) -> u32 {
+    let from = frame_chain::mark();
+    let result = wait();
+    match result {
+        WAIT_TIMEOUT => frame_chain::passed(from, frame_chain::Kind::Sleep),
+        _ => frame_chain::waited(from, handle as u64),
+    }
+    result
 }
 
 extern "system" fn WaitForSingleObject(handle: HANDLE, ms: u32) -> u32 {
-    probe::wait(*BUDGET, ms, false, |timeout| unsafe {
-        Threading::WaitForSingleObject(handle, timeout)
+    chained(handle, || {
+        probe::wait(*BUDGET, ms, false, |timeout| unsafe {
+            Threading::WaitForSingleObject(handle, timeout)
+        })
     })
 }
 
 extern "system" fn WaitForSingleObjectEx(handle: HANDLE, ms: u32, alertable: i32) -> u32 {
-    probe::wait(*BUDGET, ms, alertable != 0, |timeout| unsafe {
-        Threading::WaitForSingleObjectEx(handle, timeout, alertable)
+    chained(handle, || {
+        probe::wait(*BUDGET, ms, alertable != 0, |timeout| unsafe {
+            Threading::WaitForSingleObjectEx(handle, timeout, alertable)
+        })
     })
 }
 
-fn imports(budget: u32) -> HleModule {
+extern "system" fn SetEvent(handle: HANDLE) -> i32 {
+    frame_chain::wakes(handle as u64);
+    unsafe { Threading::SetEvent(handle) }
+}
+
+extern "system" fn ReleaseSemaphore(handle: HANDLE, count: i32, before: *mut i32) -> i32 {
+    frame_chain::wakes(handle as u64);
+    unsafe { Threading::ReleaseSemaphore(handle, count, before) }
+}
+
+fn imports(budget: u32, wakers: bool) -> HleModule {
     let mut exports = vec![hle_export!(Sleep)];
-    if budget != 0 {
+    if budget != 0 || wakers {
         exports.extend([
             hle_export!(WaitForSingleObject),
             hle_export!(WaitForSingleObjectEx),
         ]);
+    }
+    if wakers {
+        exports.extend([hle_export!(SetEvent), hle_export!(ReleaseSemaphore)]);
     }
     HleModule {
         name: "waits",
@@ -80,5 +111,5 @@ pub(crate) fn module() -> HleModule {
             "guest single-object waits: native imports (COROQ_WAIT_SPIN_US is 0, or auto on fewer than 12 logical processors)"
         );
     }
-    imports(*BUDGET)
+    imports(*BUDGET, frame_chain::on())
 }

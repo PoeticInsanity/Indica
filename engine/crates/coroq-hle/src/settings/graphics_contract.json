@@ -7,7 +7,7 @@
   "retired": ["frame_generation_pause", "title_settings.manual_mip_bias"],
   "unused": ["quality", "lod_bias", "shadows", "ray_tracing", "reflections", "volumetrics", "ambient_occlusion"],
   "menu": {
-    "about": "Where every setting stands, in the F10 menu and in the launcher's Game settings: pages, groups and rows in the order shown. A group with a label has a heading, one without only a gap above it. A group with \"fold\" stays closed until the player opens it; \"within\" names the fold it stands in, and without \"fold\" the group is then a heading inside that fold; \"tag\": \"support\" is for groups to change only when support asks. A row is a key of this file, a setting of the game's catalogue, a field of overlay.toml (section.field), a preference of the launcher (prefs.field) or the name of an action; \"keys.*\" and \"pad.*\" are the lists of keys and buttons, \"*\" the game settings no other row names. \"launcher\" lists rows the launcher alone shows, after the others. \"shortcuts\" shows rows of other pages again. \"names\" gives the label of a row that differs from its key's. \"beside\" gives the row a key goes with: the same control, or a line of it. \"together\" are rows that set several others at once; a mix that is none of the levels reads menu.mixed. \"flags\" are the words shown after a name. \"pause\" are the rows of ours that the running game takes with a short pause; the game's own settings say it in the catalogue, every other row goes by its key's \"effect\". \"unread\" keys are read by nobody in the game: they have no row.",
+    "about": "Where every setting stands, in the F10 menu and in the launcher's Game settings: pages, groups and rows in the order shown. A group with a label has a heading, one without only a gap above it. A group with \"fold\" stays closed until the player opens it; \"within\" names the fold it stands in, and without \"fold\" the group is then a heading inside that fold; \"tag\": \"support\" is for groups to change only when support asks. A row is a key of this file, a setting of the game's catalogue, a field of overlay.toml (section.field), a preference of the launcher (prefs.field) or the name of an action; \"keys.*\" and \"pad.*\" are the lists of keys and buttons, \"*\" the game settings no other row names. \"launcher\" lists rows the launcher alone shows, after the others. \"shortcuts\" shows rows of other pages again. \"names\" gives the label of a row that differs from its key's. \"beside\" gives the row a key goes with: the same control, or a line of it. \"together\" are rows that set several others at once; a mix that is none of the levels reads menu.mixed. \"flags\" are the words shown after a name. \"pause\" are the rows of ours that the running game takes with a short pause; the game's own settings say it in the catalogue, every other row goes by its key's \"effect\". \"held\" are the game settings held at \"at\" when a higher value is chosen, or at the game's own value where it says \"own\"; the variable named by \"unless\" lifts that when it is 1. \"needs\" are the rows that the value of another setting hides, each with a value of that setting that shows it. \"unread\" keys are read by nobody in the game: they have no row.",
     "pages": [
       {"page": "quick", "label": "menu.tab.quick", "icon": "sparkles", "groups": [
         {"group": "quick", "rows": ["preset"], "shortcuts": ["display.mode", "resolution", "frame_rate", "frame_rate_cap_frames", "upscaler", "upscaler_mode", "frame_generation", "ray_tracing_mode", "texture_detail", "display.hdr"]}
@@ -93,15 +93,45 @@
       }
     },
     "flags": {"dlss_nr": "experimental", "frame_warp": "experimental", "dolby_vision_hold": "experimental", "keys.native.enabled": "experimental", "mfg_unlocker": "unofficial", "dlss_fg_rtx2030": "unofficial", "xefg_mfg": "unofficial", "amd_wave32": "experimental", "shared_pressure": "experimental", "world_targets_room": "experimental", "coalesce_mixed_barriers": "experimental", "ps5_feel": "experimental"},
+    "held": {
+      "rt_directional_shadows": {"at": "low", "unless": "COROQ_RT_SUN_ABOVE_LOW"},
+      "rt_local_shadows": {"at": "own", "unless": "COROQ_RT_LOCAL_SHADOWS_ABOVE_RETAIL"},
+      "alpha_transmission": {"at": "own", "unless": "COROQ_THIN_LIGHT_ABOVE_RETAIL"},
+      "tree_tessellation_enabled": {"at": "off", "unless": "COROQ_ALLOW_TREE_TESSELLATION"}
+    },
+    "needs": {
+      "upscaler_mode": {"upscaler": "auto"}, "upscaler_sharpening": {"upscaler": "auto"}, "render_scale": {"dlss_mode": "custom", "upscaler": "auto"},
+      "scaling_mode": {"upscaler": "off"}, "taa": {"upscaler": "off"},
+      "dlss_preset": {"upscaler": "dlss"}, "dlss_rr": {"upscaler": "dlss"}, "fsr_rr": {"upscaler": "fsr"}, "fsr_version": {"upscaler": "fsr"},
+      "dlss_nr_scale": {"dlss_nr": "on"}, "dlss_nr_passes": {"dlss_nr": "on"}, "dlss_nr_strength": {"dlss_nr": "on"}, "dlss_nr_style": {"dlss_nr": "on"},
+      "dlss_nr_detail": {"dlss_nr": "on"}, "dlss_nr_tone": {"dlss_nr": "on"}, "dlss_nr_faces": {"dlss_nr": "on"}, "dlss_nr_intensity": {"dlss_nr": "on"},
+      "dlss_nr_preset": {"dlss_nr": "on"}, "dlss_nr_auto_mask": {"dlss_nr": "on"},
+      "frame_warp": {"upscaler": "auto"}, "frame_warp_reach": {"frame_warp": true, "upscaler": "auto"},
+      "frame_warp_edges": {"frame_warp": true, "upscaler": "auto"},
+      "ray_tracing_quality": {"ray_tracing_mode": "dxr"}, "rt_hold_frames": {"ray_tracing_mode": "dxr"}, "rt_tuning": {"ray_tracing_mode": "dxr"},
+      "gi_ultra": {"ray_tracing_mode": "dxr"}, "full_reflections": {"ray_tracing_mode": "dxr"}, "rt_compact_prebuilt": {"ray_tracing_mode": "dxr"},
+      "rt_experimental": {"ray_tracing_mode": "dxr"}, "rt_probes": {"ray_tracing_mode": "dxr"}, "hair_shadows": {"ray_tracing_mode": "dxr"},
+      "rr_raw_shadows": {"ray_tracing_mode": "dxr", "upscaler": "dlss"}, "rr_reflections": {"ray_tracing_mode": "dxr", "upscaler": "dlss"},
+      "rr_model": {"ray_tracing_mode": "dxr", "upscaler": "dlss"}, "rt_off_light": {"ray_tracing_mode": "off"},
+      "display.hdr_peak": {"display.hdr": "on"}, "display.hdr_paper_white": {"display.hdr": "on"}, "display.hdr_black": {"display.hdr": "on"},
+      "hdr_peak_brightness": {"display.hdr": "on"}, "hdr_black_level": {"display.hdr": "on"}, "hdr_brightness": {"display.hdr": "on"},
+      "dolby_vision": {"display.hdr": "on"}, "dolby_vision_hold": {"display.hdr": "on"}, "hdr_refresh": {"display.hdr": "on"},
+      "display.wide_ui": {"display.shape": "21:9"}, "first_person_fov": {"first_person": true},
+      "motion_blur_limit": {"title_settings.motion_blur": "on"}, "motion_blur_scale": {"title_settings.motion_blur": "on"}
+    },
     "pause": ["upscaler", "upscaler_mode", "render_scale", "frame_generation", "frame_generator"],
     "unread": ["desired_fps", "graphics_quality_preset", "texture_quality", "sharpen_intensity"]
   },
   "presets": {
-    "about": "The presets of the first row of Quick settings and of the launcher, in the order of the list; the player's own coroq-preset files come after them. \"settings\" is written over graphics.json, as a coroq-preset file: null puts a value back to its default (the key goes, or takes the default's word where a missing key means something else: upscaler and reflex), \"card\" is what this PC gets, below. \"rest\": \"default\" puts every other value the presets hold back to its default as well. \"cases\" are written over in turn, each one whose \"when\" is true. Picking a built-in preset while the record names another one first takes back what that one had set: every value its block writes that is still what it wrote goes back to its default; the new block is written after that. \"raises\" are the values a preset only raises: a higher one of the player's stays (dlss_mode: ultra_performance, performance, balanced, quality, dlaa, and custom by its render_scale; texture_detail: 0 is the highest; the others: later in their list is higher). A preset holds the rows of \"groups\", without \"outside\", and what its own block names: these alone make it Custom when they change, one count a row. A player's own preset holds them and \"own\": loading it puts back to default what it does not name of them, and leaves the rest of the file alone. \"record\" is the key of graphics.json that says which preset was picked: {\"id\": \"quality\"} or {\"name\": \"a player's\"}, with \"settings\", what the preset holds as it was right after the pick; Custom, its count and Revert are read from it. Without a record a preset is in use when writing it would change nothing, and Custom counts from balanced. No preset sets a frame rate limit, but for console, which puts the game's own rate back, and ps5pro, whose nature it is. \"line\" is the text under the name: {0} is the upscaler with its mode, {1} the card's latency option; \"plain\" replaces it when what it says is not there; without one, only {0} is shown then.",
+    "about": "The presets of the first row of Quick settings and of the launcher, in the order of the list; the player's own coroq-preset files come after them. \"settings\" is written over graphics.json, as a coroq-preset file: null puts a value back to its default (the key goes, or takes the default's word where a missing key means something else: upscaler and reflex), \"card\" is what this PC gets, below. \"rest\": \"default\" puts every other value the presets hold back to its default as well. \"cases\" are written over in turn, each one whose \"when\" is true. Picking a built-in preset while the record names another one first takes back what that one had set: every value its block writes that is still what it wrote goes back to its default; the new block is written after that. \"raises\" are the values a preset only raises: a higher one of the player's stays (dlss_mode: ultra_performance, performance, balanced, quality, dlaa, and custom by its render_scale; texture_detail: 0 is the highest; the others: later in their list is higher). A preset holds the rows of \"groups\", without \"outside\", and what its own block names: these alone make it Custom when they change, one count a row. A player's own preset holds them and \"own\": loading it puts back to default what it does not name of them, and leaves the rest of the file alone. \"record\" is the key of graphics.json that says which preset was picked: {\"id\": \"quality\"} or {\"name\": \"a player's\"}, with \"settings\", what the preset holds as it was right after the pick; Custom, its count and Revert are read from it. Without a record a preset is in use when writing it would change nothing, and Custom counts from the first one. \"first\" is the preset a new game starts with on this PC, the one \"note\" stands beside: its \"preset\", or that of the first case whose \"when\" is true; with its \"switch\" at 0 the cases are left out. No preset sets a frame rate limit, but for console, which puts the game's own rate back, and ps5pro, whose nature it is. \"line\" is the text under the name: {0} is the upscaler with its mode, {1} the card's latency option; \"plain\" replaces it when what it says is not there; without one, only {0} is shown then.",
     "record": "preset",
     "groups": ["rendering", "frame_rate", "ray_tracing", "detail", "advanced_upscaling", "advanced_frame_generation", "advanced_ray_tracing", "shadows", "lighting", "textures", "texture_distance", "distance", "water", "vegetation", "engine_features"],
     "outside": ["frame_rate", "frame_rate_cap_frames", "reflex", "menu_fg_pause", "mfg_unlocker", "dlss_fg_rtx2030", "xefg_mfg", "rt_hold_frames"],
     "own": ["frame_rate", "reflex", "resolution"],
+    "first": {
+      "preset": "balanced", "note": "preset.balanced.note", "switch": "COROQ_SIX_GB_CARD",
+      "cases": [{"when": {"card_gib_under": 7}, "preset": "performance"}]
+    },
     "card": {
       "upscaler": "dlss on an NVIDIA RTX, xess on an Intel card that takes it, fsr on the others",
       "dlss_mode": "the recommended block's, else quality up to 1440 lines of output and performance above",
@@ -121,7 +151,7 @@
         "rest": "default"
       },
       {
-        "preset": "balanced", "label": "choice.balanced", "note": "preset.balanced.note", "line": "preset.balanced.line", "help": "preset.balanced.help",
+        "preset": "balanced", "label": "choice.balanced", "line": "preset.balanced.line", "help": "preset.balanced.help",
         "settings": {
           "upscaler": "card", "dlss_mode": "card", "frame_generation": "card", "reflex": "card", "ray_tracing_mode": "card", "texture_detail": "card",
           "draw_distance": 100, "crowd_density": 100, "traffic_density": 100,
@@ -223,7 +253,7 @@
   "keys": {
     "language": {"type": "word", "values": ["system", "en", "fr", "es", "de", "it", "pt-BR", "ru", "pl", "zh-CN"], "default": "en", "effect": "live", "label": "language"},
     "upscaler": {"type": "word", "values": ["off", "dlss", "fsr", "xess"], "older": {"native": "off"}, "default": "auto", "absent": "off", "effect": "live", "label": "panel.upscaler", "card": "dlss: NVIDIA RTX; fsr: any card; xess: what the XeSS runtime accepts"},
-    "dlss_mode": {"type": "word", "values": ["dlaa", "quality", "balanced", "performance", "ultra_performance", "custom"], "default": "quality", "absent": "quality", "effect": "live", "label": "ui.scale"},
+    "dlss_mode": {"type": "word", "values": ["dlaa", "quality", "balanced", "performance", "ultra_performance", "custom"], "default": "quality", "advised": "recommended.dlss_mode", "effect": "live", "label": "ui.scale"},
     "render_scale": {"type": "integer", "least": 33, "most": 100, "default": 75, "effect": "live", "label": "ui.render_scale"},
     "sharpen": {"type": "number", "least": 0, "most": 1, "step": 0.1, "default": 0, "effect": "live", "label": "panel.sharpen"},
     "sharpen_dlss": {"type": "number", "least": 0, "most": 1, "step": 0.1, "nullable": true, "effect": "kept", "label": "panel.sharpen"},
@@ -237,7 +267,7 @@
     "reflex": {"type": "word", "values": ["off", "on", "boost"], "default": "on", "absent": "off", "effect": "live", "label": "panel.reflex", "card": "NVIDIA"},
     "anti_lag": {"type": "bool", "default": true, "effect": "live", "label": "menu.antilag", "card": "AMD"},
     "vendor_latency": {"type": "bool", "default": false, "effect": "next_start", "label": "panel.reflex", "card": "AMD and Intel"},
-    "frame_warp": {"type": "bool", "default": false, "effect": "live", "label": "menu.frame_warp", "card": "NVIDIA RTX"},
+    "frame_warp": {"type": "bool", "default": false, "effect": "live", "label": "menu.frame_warp"},
     "frame_warp_reach": {"type": "integer", "values": [10, 15, 19, 25, 30, 40], "default": 19, "effect": "live", "label": "menu.frame_warp_reach", "unit": "0.1 degree"},
     "frame_warp_edges": {"type": "word", "values": ["mirror", "stretch"], "default": "mirror", "effect": "live", "label": "menu.frame_warp_edges"},
     "frame_rate_cap": {"type": "integer", "values": [0, 20, 30, 40, 60, 120], "default": 0, "effect": "live", "label": "panel.title_labels.1"},
@@ -280,7 +310,7 @@
     "efficient_cores": {"type": "word", "values": ["pipelines", "all", "off"], "default": "pipelines", "effect": "next_start", "label": "menu.ecores"},
     "pipeline_workers": {"type": "integer", "values": [0, 1, 2, 4], "default": 0, "effect": "next_start", "label": "menu.pipeline_workers"},
     "keep_awake": {"type": "bool", "default": true, "effect": "next_start", "label": "menu.keep_awake"},
-    "dlss_nr": {"type": "word", "values": ["off", "auto", "on"], "default": "off", "absent": "off", "effect": "live", "label": "menu.sw.dlss_nr", "switch": true, "card": "RTX 50"},
+    "dlss_nr": {"type": "word", "values": ["off", "auto", "on"], "default": "off", "absent": "off", "effect": "live", "label": "menu.sw.dlss_nr", "switch": true, "card": "RTX 40 and 50"},
     "render_grid": {"type": "word", "values": ["on", "off"], "default": "on", "absent": "on", "effect": "next_start", "label": "menu.sw.render_grid", "switch": true},
     "menu_fg_pause": {"type": "word", "values": ["on", "off"], "default": "on", "absent": "on", "effect": "next_start", "label": "menu.sw.menu_fg_pause", "switch": true},
     "rt_hold_frames": {"type": "word", "values": ["auto", "off"], "default": "auto", "absent": "auto", "effect": "next_start", "label": "menu.sw.rt_hold_frames", "switch": true},
@@ -322,22 +352,22 @@
     "camera_turn": {"type": "word", "values": ["all", "mouse", "title"], "default": "all", "absent": "all", "effect": "next_start", "label": "menu.sw.camera_turn", "switch": true},
     "audio_cores": {"type": "word", "values": ["fast", "primary", "all"], "default": "fast", "absent": "fast", "effect": "next_start", "label": "menu.sw.audio_cores", "switch": true},
     "audio_realtime": {"type": "word", "values": ["off", "on"], "default": "off", "absent": "off", "effect": "next_start", "label": "menu.sw.audio_realtime", "switch": true},
-    "dlss_nr_strength": {"type": "word", "values": ["100", "80", "60", "40", "20"], "default": "100", "absent": "100", "effect": "live", "label": "menu.sw.dlss_nr_strength", "switch": true, "card": "RTX 50"},
-    "dlss_nr_passes": {"type": "word", "values": ["1", "2", "3"], "default": "1", "absent": "1", "effect": "live", "label": "menu.sw.dlss_nr_passes", "switch": true, "card": "RTX 50"},
-    "dlss_nr_intensity": {"type": "word", "values": ["default", "0", "10", "25", "50", "75", "100", "150", "200"], "default": "default", "absent": "default", "effect": "live", "label": "menu.sw.dlss_nr_intensity", "switch": true, "card": "RTX 50"},
-    "dlss_nr_detail": {"type": "word", "values": ["default", "0", "10", "25", "50", "75", "100", "150", "200"], "default": "default", "absent": "default", "effect": "live", "label": "menu.sw.dlss_nr_detail", "switch": true, "card": "RTX 50"},
-    "dlss_nr_tone": {"type": "word", "values": ["default", "0", "10", "25", "50", "75", "100", "150", "200"], "default": "default", "absent": "default", "effect": "live", "label": "menu.sw.dlss_nr_tone", "switch": true, "card": "RTX 50"},
-    "dlss_nr_faces": {"type": "word", "values": ["default", "0", "10", "25", "50", "75", "100", "150", "200"], "default": "default", "absent": "default", "effect": "live", "label": "menu.sw.dlss_nr_faces", "switch": true, "card": "RTX 50"},
+    "dlss_nr_strength": {"type": "word", "values": ["100", "80", "60", "40", "20"], "default": "100", "absent": "100", "effect": "live", "label": "menu.sw.dlss_nr_strength", "switch": true, "card": "RTX 40 and 50"},
+    "dlss_nr_passes": {"type": "word", "values": ["1", "2", "3"], "default": "1", "absent": "1", "effect": "live", "label": "menu.sw.dlss_nr_passes", "switch": true, "card": "RTX 40 and 50"},
+    "dlss_nr_intensity": {"type": "word", "values": ["default", "0", "10", "25", "50", "75", "100", "150", "200"], "default": "default", "absent": "default", "effect": "live", "label": "menu.sw.dlss_nr_intensity", "switch": true, "card": "RTX 40 and 50"},
+    "dlss_nr_detail": {"type": "word", "values": ["default", "0", "10", "25", "50", "75", "100", "150", "200"], "default": "default", "absent": "default", "effect": "live", "label": "menu.sw.dlss_nr_detail", "switch": true, "card": "RTX 40 and 50"},
+    "dlss_nr_tone": {"type": "word", "values": ["default", "0", "10", "25", "50", "75", "100", "150", "200"], "default": "default", "absent": "default", "effect": "live", "label": "menu.sw.dlss_nr_tone", "switch": true, "card": "RTX 40 and 50"},
+    "dlss_nr_faces": {"type": "word", "values": ["default", "0", "10", "25", "50", "75", "100", "150", "200"], "default": "default", "absent": "default", "effect": "live", "label": "menu.sw.dlss_nr_faces", "switch": true, "card": "RTX 40 and 50"},
     "tree_distance": {"type": "word", "values": ["100%", "150%", "200%", "300%", "400%"], "default": "100%", "absent": "100%", "effect": "next_start", "label": "menu.sw.tree_distance", "switch": true},
     "trees_after_world": {"type": "word", "values": ["on", "off"], "default": "on", "absent": "on", "effect": "next_start", "label": "menu.sw.trees_after_world", "switch": true},
     "dolby_vision": {"type": "word", "values": ["auto", "on", "off"], "default": "auto", "absent": "auto", "effect": "next_start", "label": "menu.sw.dolby_vision", "switch": true},
     "dolby_vision_hold": {"type": "word", "values": ["off", "on"], "default": "off", "absent": "off", "effect": "next_start", "label": "menu.sw.dolby_vision_hold", "switch": true},
     "resizable_bar": {"type": "word", "values": ["on", "off"], "default": "on", "absent": "on", "effect": "next_start", "label": "menu.sw.resizable_bar", "switch": true},
-    "dlss_nr_scale": {"type": "word", "values": ["100", "75", "50", "25"], "default": "100", "absent": "100", "effect": "live", "label": "menu.sw.dlss_nr_scale", "switch": true, "card": "RTX 50"},
-    "dlss_nr_preset": {"type": "word", "values": ["auto", "a", "b"], "default": "auto", "absent": "auto", "effect": "live", "label": "menu.sw.dlss_nr_preset", "switch": true, "card": "RTX 50"},
-    "dlss_nr_style": {"type": "word", "values": ["1", "0", "2"], "default": "1", "absent": "1", "effect": "live", "label": "menu.sw.dlss_nr_style", "switch": true, "card": "RTX 50"},
-    "dlss_nr_auto_mask": {"type": "word", "values": ["on", "off"], "default": "on", "absent": "on", "effect": "live", "label": "menu.sw.dlss_nr_auto_mask", "switch": true, "card": "RTX 50"},
-    "fsr_version": {"type": "word", "values": ["auto", "4", "3.1"], "default": "auto", "absent": "auto", "effect": "next_start", "label": "menu.sw.fsr_version", "switch": true},
+    "dlss_nr_scale": {"type": "word", "values": ["100", "75", "50", "25"], "default": "100", "absent": "100", "effect": "live", "label": "menu.sw.dlss_nr_scale", "switch": true, "card": "RTX 40 and 50"},
+    "dlss_nr_preset": {"type": "word", "values": ["auto", "a", "b"], "default": "auto", "absent": "auto", "effect": "live", "label": "menu.sw.dlss_nr_preset", "switch": true, "card": "RTX 40 and 50"},
+    "dlss_nr_style": {"type": "word", "values": ["1", "0", "2"], "default": "1", "absent": "1", "effect": "live", "label": "menu.sw.dlss_nr_style", "switch": true, "card": "RTX 40 and 50"},
+    "dlss_nr_auto_mask": {"type": "word", "values": ["on", "off"], "default": "on", "absent": "on", "effect": "live", "label": "menu.sw.dlss_nr_auto_mask", "switch": true, "card": "RTX 40 and 50"},
+    "fsr_version": {"type": "word", "values": ["auto", "4", "3.1"], "default": "auto", "absent": "auto", "effect": "next_start", "label": "menu.sw.fsr_version", "switch": true, "card": "AMD"},
     "fsr_sharpener": {"type": "word", "values": ["rcas", "nis"], "default": "rcas", "absent": "rcas", "effect": "next_start", "label": "menu.sw.fsr_sharpener", "switch": true},
     "rr_raw_shadows": {"type": "word", "values": ["off", "sun", "both"], "default": "off", "absent": "off", "effect": "next_start", "label": "menu.sw.rr_raw_shadows", "switch": true, "card": "NVIDIA"},
     "xbox_light": {"type": "word", "values": ["on", "off"], "default": "on", "absent": "on", "effect": "next_start", "label": "menu.sw.xbox_light", "switch": true},
@@ -411,6 +441,11 @@
   "cases": [
     {"name":"performance switches missing","file":{"format":"coroq-graphics","version":1},"read":{"process_priority":"normal","cpu_placement":"fast","efficient_cores":"pipelines","pipeline_workers":0,"keep_awake":true},"refused":[]},
     {"name":"performance switches chosen","file":{"format":"coroq-graphics","version":1,"process_priority":"above_normal","cpu_placement":"free","efficient_cores":"all","pipeline_workers":2,"keep_awake":false},"read":{"process_priority":"above_normal","cpu_placement":"free","efficient_cores":"all","pipeline_workers":2,"keep_awake":false},"refused":[]},
+    {"name":"upscaling mode left alone with another one advised","file":{"format":"coroq-graphics","version":1,"upscaler":"dlss","recommended":{"dlss_mode":"dlaa"}},"read":{"dlss_mode":"dlaa"},"refused":[]},
+    {"name":"upscaling mode at its default with another one advised","file":{"format":"coroq-graphics","version":1,"upscaler":"fsr","dlss_mode":null,"recommended":{"dlss_mode":"performance"}},"read":{"dlss_mode":"performance"},"refused":[]},
+    {"name":"upscaling mode chosen against the advice","file":{"format":"coroq-graphics","version":1,"upscaler":"dlss","dlss_mode":"quality","recommended":{"dlss_mode":"dlaa"}},"read":{"dlss_mode":"quality"},"refused":[]},
+    {"name":"upscaling mode out of its list with another one advised","file":{"format":"coroq-graphics","version":1,"upscaler":"dlss","dlss_mode":"best","recommended":{"dlss_mode":"ultra_performance"}},"read":{"dlss_mode":"ultra_performance"},"refused":["dlss_mode"]},
+    {"name":"advised upscaling mode that cannot be","file":{"format":"coroq-graphics","version":1,"upscaler":"dlss","recommended":{"dlss_mode":"custom"}},"read":{"dlss_mode":"quality"},"refused":[]},
     {"name":"engine switches chosen and refused","file":{"format":"coroq-graphics","version":1,"cpu_placement":"no-lpe","dlss_nr":"on","render_grid":"off","zlib_cache_mb":"512","copy_heap_mib":16,"rt_compact_prebuilt":"sometimes"},"read":{"cpu_placement":"no-lpe","dlss_nr":"on","render_grid":"off","zlib_cache_mb":"512","copy_heap_mib":"auto","rt_compact_prebuilt":"auto","indirect_guard":"off"},"refused":["copy_heap_mib","rt_compact_prebuilt"]},
     {"name":"DLSS 5 choices","file":{"format":"coroq-graphics","version":1,"dlss_nr":"auto","dlss_nr_strength":"60","dlss_nr_passes":"2","dlss_nr_style":"cinematic"},"read":{"dlss_nr":"auto","dlss_nr_strength":"60","dlss_nr_passes":"2","dlss_nr_style":"1","dlss_nr_scale":"100"},"refused":["dlss_nr_style"]},
     {"name":"performance switches out of their lists","file":{"format":"coroq-graphics","version":1,"process_priority":"high","cpu_placement":"pcores","efficient_cores":"some","pipeline_workers":3,"keep_awake":"no"},"read":{"process_priority":"normal","cpu_placement":"fast","efficient_cores":"pipelines","pipeline_workers":0,"keep_awake":true},"refused":["process_priority","cpu_placement","efficient_cores","pipeline_workers","keep_awake"]},

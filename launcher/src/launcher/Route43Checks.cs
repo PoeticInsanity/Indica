@@ -99,7 +99,7 @@ internal static class Route43Checks {
         f = Next(rtx3090,guard,true,true);
         need(f.RouteOn && Accepted(f) == "2x,3x,4x","the guard's mark, turned on again: x2 to x4");
 
-        foreach (string why in new[]{"fg_off_at_start","fsr_chosen","xess_chosen"}) {
+        foreach (string why in new[]{"fg_off_at_start","fsr_chosen","xess_chosen","frame_warp"}) {
             f = Next(rtx3090,LetGo(why),true,true);
             need(f.RouteOn && f.RouteBound == "4x" && f.Dlss && Accepted(f) == "2x,3x,4x" && !f.NoDlssOnRtx,why + ": DLSS x2 to x4 for the next start (" + Accepted(f) + ")");
             foreach (string m in new[]{"2x","3x","4x"})
@@ -108,8 +108,14 @@ internal static class Route43Checks {
             f = Next(rtx3090,LetGo(why),false,true);
             need(!f.RouteOn && f.RouteOff && !f.Dlss && f.Locked("3x","dlss") == "fgRouteOff" && f.RunsFsr2("2x",null),why + ", the option off: turn it on, FSR x2");
         }
-        f = Next(rtx3090,LetGo("frame_warp"),true,true);
-        need(!f.RouteOn && !f.RouteOff && !f.Dlss && f.Locked("2x","dlss") == "fgNoDlssStreamline" && f.RunsFsr2("2x",null),"Frame Warp on: DLSS not taken, FSR x2");
+        foreach (var c in cases.Concat(new[]{Tuple.Create("after a game with Frame Warp",rtx3090,LetGo("frame_warp"))})) {
+            f = Next(c.Item2,c.Item3,false,true); f.WarpNext(true);
+            string at = c.Item1 + ", Frame Warp on: ";
+            need(!f.RouteOn && !f.RouteOff && !f.Dlss && FrameGen.Choices.Where(m => m != "off").All(m => f.Locked(m,"dlss") == FrameGen.WarpKey),at + "DLSS not taken, for that reason");
+            need(f.Generator("2x",null) == "fsr" && f.Locked("2x",null) == null && f.RunsFsr2("2x",null) && f.Locked("3x",null) == "fgFsrOne" && !f.ExperimentalOn("2x",null),at + "FSR x2 alone");
+            f = Next(c.Item2,c.Item3,false,true); f.WarpNext(false);
+            need(f.RouteOff && f.Locked("2x","dlss") == "fgRouteOff",at + "the option off is said first");
+        }
 
         foreach (string why in new[]{"sr_failed","streamline_refused","unlocker_files_missing"}) {
             var failed = Files.Json.Deserialize<Dictionary<string,object>>(Demo.RouteCapabilities("rtx30","failed",why));
@@ -140,6 +146,7 @@ internal static class Route43Checks {
             need(noDynamic.Contains("DLSS") && noDynamic.Length <= 90,code + ": dynamic (" + noDynamic + ")");
             need(turn.IndexOf('{') < 0 && turn.Contains(name) && turn.Contains("×2") && turn.Contains("×4") && turn.Length - name.Length <= 60,code + ": turn it on (" + turn + ")");
             need(down.Contains("×2") && down.Contains("F10") && down.Contains("Streamline") && down.Length <= 140,code + ": the step down (" + down + ")");
+            need(l.Strings.ContainsKey(FrameGen.WarpKey) && l.T(FrameGen.WarpKey).Contains("Frame Warp") && l.T(FrameGen.WarpKey).Length <= 60,code + ": Frame Warp's reason (" + l.T(FrameGen.WarpKey) + ")");
             need(code == "en" || (bound != en.T("fgRouteBound") && noDynamic != en.T("fgRouteNoDynamic") && down != en.T("fgRouteStepDown")),code + ": its own words");
             foreach (string words in new[]{bound,noDynamic,turn,down})
                 need(words.IndexOf("://",StringComparison.Ordinal) < 0 && words.IndexOf('\n') < 0 && words.IndexOf("dashdogy",StringComparison.OrdinalIgnoreCase) < 0
@@ -173,7 +180,7 @@ internal sealed partial class Shell {
                     rtx3090(caps,settings("2x",true));
                     need(offered("×2") && offered("×3") && offered("×4") && says("fgExperimental"),at + "×2 to ×4 offered, experimental (×3: " + why("×3") + ")");
                     need(why("×6") == shell.T("fgRouteBound") && why("×8") == shell.T("fgRouteBound"),at + "×6 and ×8: the route's bound (" + why("×6") + ")");
-                    need(why(shell.T("fgDynamic")) == shell.T("fgRouteNoDynamic"),at + "dynamic: the route's reason (" + why(shell.T("fgDynamic")) + ")");
+                    need(why(shell.M("fg.dynamic")) == shell.T("fgRouteNoDynamic"),at + "dynamic: the route's reason (" + why(shell.M("fg.dynamic")) + ")");
                     need(new[]{"×2","×3","×4","×5","×6","×8"}.All(label => why(label) != shell.T("fgNotOffered") && why(label) != shell.T("fgNeedsRtx50")),
                         at + "no \"not offered by this card\" on the route");
                     need(!says("fgRouteStepDown"),at + "×2 chosen: no step down said");

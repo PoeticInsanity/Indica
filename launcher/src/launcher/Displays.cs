@@ -117,13 +117,17 @@ internal static class DisplayColor {
         public Header Header; public uint Width, Height;
         public ulong PixelRate; public uint HNum, HDen, VNum, VDen, ActiveX, ActiveY, TotalX, TotalY, Standard, ScanLines;
     }
-    const uint OnlyActive = 2, GetSourceName = 1, GetPreferredMode = 4;
+    const uint OnlyActive = 2, GetSourceName = 1, GetPreferredMode = 3;
     [DllImport("user32.dll")] static extern int GetDisplayConfigBufferSizes(uint flags,out uint paths,out uint modes);
     [DllImport("user32.dll")] static extern int QueryDisplayConfig(uint flags,ref uint paths,[Out] PathInfo[] pathArray,ref uint modes,[Out] ModeInfo[] modeArray,IntPtr topology);
     [DllImport("user32.dll")] static extern int DisplayConfigGetDeviceInfo(ref SourceName info);
     [DllImport("user32.dll")] static extern int DisplayConfigGetDeviceInfo(ref PreferredMode info);
 
-    internal sealed class Link { internal string Device; internal uint Technology; internal double Hz, PreferredHz; }
+    const uint Lvds = 6, EmbeddedDisplayPort = 11, EmbeddedUdi = 13, Internal = 0x80000000;
+    internal sealed class Link {
+        internal string Device; internal uint Technology; internal double Hz, PreferredHz; internal long Adapter;
+        internal bool BuiltIn { get { return Technology == Internal || Technology == EmbeddedDisplayPort || Technology == Lvds || Technology == EmbeddedUdi; } }
+    }
     internal static List<Link> Links() {
         var links = new List<Link>();
         try {
@@ -135,7 +139,7 @@ internal static class DisplayColor {
                 var name = new SourceName { Header = new Header { Type = GetSourceName, Size = (uint)Marshal.SizeOf(typeof(SourceName)), Adapter = paths[i].Source.Adapter, Id = paths[i].Source.Id } };
                 if (DisplayConfigGetDeviceInfo(ref name) != 0) continue;
                 var target = paths[i].Target;
-                var link = new Link { Device = name.Gdi, Technology = target.Technology,
+                var link = new Link { Device = name.Gdi, Technology = target.Technology, Adapter = ((long)paths[i].Source.Adapter.High << 32) | paths[i].Source.Adapter.Low,
                     Hz = target.Refresh.Denominator == 0 ? 0 : (double)target.Refresh.Numerator / target.Refresh.Denominator };
                 var mode = new PreferredMode { Header = new Header { Type = GetPreferredMode, Size = (uint)Marshal.SizeOf(typeof(PreferredMode)), Adapter = target.Adapter, Id = target.Id } };
                 if (DisplayConfigGetDeviceInfo(ref mode) == 0 && mode.VDen != 0) link.PreferredHz = (double)mode.VNum / mode.VDen;

@@ -13,6 +13,7 @@ use std::ffi::{c_char, c_void};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Direct3D12::ID3D12CommandQueue;
@@ -86,10 +87,12 @@ enum Pause {
     Tagging,
     Generating,
     Off,
+    Menu,
 }
 
 impl Pause {
-    const ALL: [Pause; 6] = [Pause::None, Pause::NoInputs, Pause::Mismatch, Pause::Tagging, Pause::Generating, Pause::Off];
+    const ALL: [Pause; 7] =
+        [Pause::None, Pause::NoInputs, Pause::Mismatch, Pause::Tagging, Pause::Generating, Pause::Off, Pause::Menu];
 
     fn of(v: u8) -> Pause {
         Pause::ALL.get(usize::from(v)).copied().unwrap_or(Pause::None)
@@ -192,6 +195,10 @@ pub fn chosen() -> bool {
 
 pub fn asked() -> bool {
     super::swap_maker::takes_xess()
+}
+
+pub fn first() -> Option<dlssfg::Generator> {
+    (asked() && unavailable().is_none()).then_some(dlssfg::Generator::Xess)
 }
 
 fn chosen_by(value: Option<&str>, chosen: bool) -> bool {
@@ -350,6 +357,7 @@ fn status_of(f: &Facts<'_>) -> String {
             format!("XeSS generates {} to each frame ({}x).{held}", f.count, f.count + 1)
         }
         Pause::Off => "XeSS: paused (frame generation off).".to_owned(),
+        Pause::Menu => "XeSS: paused while a menu of the title is open.".to_owned(),
         Pause::Mismatch => {
             "XeSS: paused, the frame's depth or motion vectors are of another kind than its swap chain takes.".to_owned()
         }
@@ -640,7 +648,8 @@ pub(crate) fn before_present(frame: u64, trace: &mut super::trace::Frame, shown:
     g.frames += 1;
     let frame_ms = g.frame_time.tick(std::time::Instant::now());
     g.requested = dlssfg::asked_for_streamline().1;
-    let count = within_most(g.requested, MOST.load(Relaxed));
+    let title_menu = super::title_menu_paused();
+    let count = if title_menu { 0 } else { within_most(g.requested, MOST.load(Relaxed)) };
     if g.on && count != 0 && count != g.count {
         turn(rt, &mut g, 0);
         forget_confirmed(&mut g);
@@ -658,8 +667,13 @@ pub(crate) fn before_present(frame: u64, trace: &mut super::trace::Frame, shown:
         g.seen.no_id += 1;
     }
     if id == 0 || count == 0 || crate::presentation::reflex::xell_held_the_ticks() {
-        trace.note(|d| d.decision = if count == 0 { "bypass" } else { "no_frame_id" });
-        pause(if count == 0 { Pause::Off } else { Pause::NoInputs });
+        let (why, said) = match count {
+            0 if title_menu => ("paused_menu", Pause::Menu),
+            0 => ("bypass", Pause::Off),
+            _ => ("no_frame_id", Pause::NoInputs),
+        };
+        trace.note(|d| d.decision = why);
+        pause(said);
         switch(rt, &mut g, 0);
         return;
     }
@@ -954,8 +968,35 @@ fn xell_context() -> Option<(&'static abi::Xell, abi::Handle)> {
     low_latency::context()
 }
 
+const CARD_WORK_MOST: Duration = Duration::from_millis(250);
+
+fn mode_waits_for_the_card(value: Option<&str>) -> bool {
+    value.is_none_or(|v| v.trim() != "0")
+}
+
+fn landed(sent: u64, finished: impl Fn() -> u64, most: Duration) -> bool {
+    let began = Instant::now();
+    while finished() < sent {
+        if began.elapsed() >= most {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    true
+}
+
 pub(crate) fn xell_mode(mode: u32) -> bool {
     let Some((xell, handle)) = xell_context() else { return false };
+    if mode_waits_for_the_card(std::env::var("COROQ_XELL_MODE_WAIT").ok().as_deref()) {
+        let began = Instant::now();
+        let free = landed(crate::host::started(), crate::host::finished, CARD_WORK_MOST);
+        tracing::debug!(
+            mode,
+            free,
+            waited_ms = format_args!("{:.1}", began.elapsed().as_secs_f64() * 1e3),
+            "Xe Low Latency: its mode changes once the card has finished what it was sent (COROQ_XELL_MODE_WAIT)"
+        );
+    }
     abi::succeeded(unsafe { (xell.sleep_mode)(handle, &abi::sleep_params(mode)) })
 }
 
@@ -990,6 +1031,17 @@ pub(crate) fn xell_renumbered(frame: u64, to: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn low_latency_changes_its_mode_once_the_card_is_free() {
+        let asked = AtomicU64::new(0);
+        let finished = || asked.fetch_add(1, Relaxed);
+        assert!(landed(3, finished, CARD_WORK_MOST));
+        assert_eq!(asked.load(Relaxed), 4, "asked until the last list landed, and no more");
+        assert!(landed(0, || 0, Duration::ZERO), "nothing was sent: nothing to wait for");
+        assert!(!landed(9, || 8, Duration::from_millis(3)), "a card that never answers holds the game no longer than said");
+        assert!(mode_waits_for_the_card(None) && mode_waits_for_the_card(Some("1")) && !mode_waits_for_the_card(Some("0")));
+    }
 
     #[test]
     fn a_driver_too_old_is_told_from_a_card_that_cannot() {
@@ -1080,6 +1132,7 @@ mod tests {
         let waiting = status_of(&running(0, Pause::NoInputs));
         assert!(waiting.contains("waiting for frames") && !waiting.contains("generates 1"), "{waiting}");
         assert!(status_of(&Facts { on: false, ..running(0, Pause::Off) }).contains("paused"));
+        assert!(status_of(&Facts { on: false, ..running(0, Pause::Menu) }).contains("a menu of the title is open"));
         assert!(status_of(&running(1, Pause::Mismatch)).contains("motion vectors"));
         assert!(status_of(&running(1, Pause::Tagging)).contains("refused"));
         assert!(status_of(&running(1, Pause::Generating)).contains("asked again"));

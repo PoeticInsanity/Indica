@@ -86,6 +86,10 @@ pub(crate) fn less(feature: Feature, bytes: u64) {
     TABLE.less(feature, bytes);
 }
 
+pub(crate) fn held(feature: Feature) -> u64 {
+    TABLE.held[feature as usize].load(Relaxed)
+}
+
 pub(crate) struct Held {
     feature: Feature,
     bytes: u64,

@@ -142,8 +142,8 @@ pub(crate) fn one_d(p: &HostPipeline, kind: u32, max: u32, counted: bool) -> boo
     kind == MESH && max == 1 && !counted && one_d_decided() && one_dimensional(p)
 }
 
-pub(crate) fn skipped(kind: u32, one_d: bool) -> bool {
-    OFF.load(Relaxed) && !(kind == MESH && (one_d || mesh_decided()))
+pub(crate) fn skipped(kind: u32, one_d: bool, watched: Option<u32>) -> bool {
+    watched.is_none() && OFF.load(Relaxed) && !(kind == MESH && (one_d || mesh_decided()))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -155,36 +155,39 @@ pub(crate) fn guard(
     in_parts: bool,
     ordered: bool,
     one_d: bool,
+    watched: Option<u32>,
 ) -> Option<(ID3D12Resource, u64)> {
     #[cfg(test)]
     CALLS[0].fetch_add(1, Relaxed);
-    if kind == MESH && !in_parts && (one_d || mesh_decided()) {
-        if !ordered {
+    let place = watched.unwrap_or(0) << super::WATCHED_BIT;
+    if kind == MESH && !in_parts && (one_d || watched.is_some() || mesh_decided()) {
+        if !ordered && (one_d || mesh_decided()) {
             #[cfg(feature = "diagnostics")]
             list.note_op(|| format!("wait (ours, indirect mesh records): global {}", BEFORE.text()));
             list.list7.global_barrier(BEFORE);
         }
-        return mesh(list, (kind, stride, max), records, count, mesh_flags(mesh_decided(), one_d));
+        let how = mesh_flags(watched.is_some() || mesh_decided(), one_d) | place;
+        return mesh(list, (kind, stride, max), records, count, how);
     }
-    if !decided() {
+    let on = decided();
+    if !on && watched.is_none() {
         return None;
     }
-    let dispatch = kind == DISPATCH;
-    if !ordered && (dispatch || count.is_some()) {
+    if on && !ordered && (kind == DISPATCH || count.is_some()) {
         #[cfg(feature = "diagnostics")]
         list.note_op(|| format!("wait (ours, indirect guard): global {}", BEFORE.text()));
         list.list7.global_barrier(BEFORE);
         #[cfg(test)]
         CALLS[1].fetch_add(1, Relaxed);
     }
-    if !dispatch || in_parts {
+    if in_parts || (kind != DISPATCH && watched.is_none()) {
         return None;
     }
     let spec = (kind, stride, max);
     let bytes = super::check_record_layout(spec, records.1, count.map(|(_, at)| at))?;
     let (clamp, budget) = (super::clamp()?, list.budget()?);
     let (scratch, at) = list.indirect_slot(bytes)?;
-    let how = super::FLAG_GUARDED;
+    let how = if kind == DISPATCH { super::FLAG_GUARDED } else { 0 } | place;
     super::clamp_with_barrier(
         list,
         clamp,

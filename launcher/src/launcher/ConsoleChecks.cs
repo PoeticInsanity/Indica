@@ -44,12 +44,31 @@ internal sealed partial class Shell {
             asked = GraphicsSettings.Load(titleHome); asked.ConsoleRequest = "series-x"; asked.Save(titleHome,"engine");
             shell.ChooseConsole(g,"series-s");
             need(g.console == "series-s" && GraphicsSettings.Load(titleHome).ConsoleRequest == null && shell.NextConsoleOf(g) == "series-s","the page's choice: the other request dropped");
+            shell.playing = true; shell.playGame = g; shell.sessionConsole = "series-s";
+            shell.ChooseConsole(g,"series-x");
+            need(g.console == "series-x" && GraphicsSettings.Load(titleHome).ConsoleRequest == "series-x" && options().Contains(shell.T("consoleThisSession",s)),
+                "chosen on the page during the game: asked in the file, where the game's menu reads it");
+            shell.ChooseConsole(g,"series-s");
+            need(g.console == "series-s" && GraphicsSettings.Load(titleHome).ConsoleRequest == "series-s" && !options().Contains(shell.T("consoleThisSession",s)),"back to the console of this session");
+            shell.playing = false; shell.playGame = null; shell.sessionConsole = null;
             foreach (string code in Locale.Codes) {
                 var l = new Locale(code,code);
                 need(l.T("consoleNextLaunch","Series X").Contains("Series X") && l.T("consoleThisSession","Series S").Contains("Series S") && l.T("consoleNewGames").Length > 0,"the words in " + code);
             }
         } finally { WarmProbe = null; BackgroundProbe = null; }
-        Console.WriteLine("consoleMoments: started in S, X asked during the game (both named), ended (X), started again (X alone); looking takes no request and prepares nothing");
+        foreach (string code in Locale.Codes) {
+            var window = SettingsWindow(home,code);
+            string said = GameMenu.Format(window.M("upscaler.status.for_console"),GameMenu.Choice("fsr",code));
+            Func<string,string,string,bool> says = (console,upscaler,made) => {
+                var g = GraphicsSettings.Defaults(); g.ConsoleRequest = console; g.Upscaler = upscaler; g.FrameGeneration = made;
+                window.CardIs("AMD Radeon RX 6600",0x1002,8,null,g);
+                return window.RowSaid("upscaler").Contains(said);
+            };
+            need(said.Contains("FSR") && said.IndexOf('{') < 0 && says("series-s","off","off"),code + ": upscaling off on Series S, FSR named (" + said + ")");
+            need(!says("series-x","off","off") && !says("series-s","fsr","off") && !says("series-s","off","2x"),code + ": nothing on Series X, with an upscaler or with generated frames");
+        }
+        Console.WriteLine("consoleMoments: started in S, X asked during the game (both named), ended (X), started again (X alone); looking takes no request and prepares nothing;"
+            + " upscaling off names FSR on Series S alone, in " + Locale.Codes.Length + " languages");
     }
 }
 }

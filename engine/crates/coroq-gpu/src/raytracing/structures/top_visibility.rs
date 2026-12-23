@@ -28,6 +28,24 @@ fn wanted(value: Option<&str>) -> bool {
     !value.is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no"))
 }
 
+fn whole_lists() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = wanted(std::env::var("COROQ_RT_LIST_PARTS").ok().as_deref());
+        tracing::info!(
+            on,
+            "host ray tracing: the parts of a title list that the layer cuts {} (COROQ_RT_LIST_PARTS)",
+            if on { "see the structures built in each other" } else { "count as lists of their own" }
+        );
+        on
+    })
+}
+
+pub(super) fn list_of(l: &HostList) -> u64 {
+    if whole_lists() { l.recording() } else { l.id() }
+}
+
+#[derive(Clone)]
 pub(super) struct Pending {
     list: u64,
     submitted: Arc<AtomicBool>,
@@ -35,12 +53,24 @@ pub(super) struct Pending {
 
 impl Pending {
     pub(super) fn recorded_on(l: &HostList) -> Option<Pending> {
-        on().then(|| Pending { list: l.id(), submitted: Arc::new(AtomicBool::new(false)) })
+        on().then(|| Pending::on_list(list_of(l)))
+    }
+
+    pub(super) fn on_list(list: u64) -> Pending {
+        Pending { list, submitted: Arc::new(AtomicBool::new(false)) }
     }
 
     pub(super) fn submit_with(&self, l: &HostList) {
-        let submitted = self.submitted.clone();
-        l.defer_host(move || submitted.store(true, Ordering::Release));
+        let own = self.clone();
+        l.defer_host(move || own.sent());
+    }
+
+    pub(super) fn sent(&self) {
+        self.submitted.store(true, Ordering::Release);
+    }
+
+    pub(super) fn seen_by(&self, list: u64) -> bool {
+        self.list == list || self.done()
     }
 
     fn done(&self) -> bool {

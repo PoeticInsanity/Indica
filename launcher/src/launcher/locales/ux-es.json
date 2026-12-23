@@ -46,6 +46,7 @@
   "playMods": "{0}, {1} mods activos",
   "playNewDriver": "El controlador gráfico cambió: los shaders se rehacen una vez",
   "playNewEngine": "Coroq cambió: los shaders se rehacen una vez",
+  "playNewFolder": "Coroq cambió de carpeta: los shaders se rehacen una vez",
   "playAfterGame": "Sus shaders van después de los de {0}",
   "playNowSub": "Tirones al principio",
   "playRetryKept": "Reintentar conserva lo que está listo",

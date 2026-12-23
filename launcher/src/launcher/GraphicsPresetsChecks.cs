@@ -53,9 +53,12 @@ internal static class GraphicsPresetsChecks {
         DefaultWords(dir);
         TopCard(dir);
         CardMemory();
+        Integrated();
+        SixGigabytes();
         Console.WriteLine("graphicsPresets: the shared table's " + Ids.Length + " presets, every value one the settings take, texts in " + Locale.Codes.Length + " languages, no frame rate but Console's and PS5 Pro's;"
-            + " on four PCs each preset in use once picked, saved and read back; Custom counted by row, Revert, what a preset leaves alone; a finer value kept by Quality;"
-            + " a preset left takes back what it had set; the memory limit never written; the player's own presets; the two of an RTX 5090; the lines for 8 GB");
+            + " on five PCs each preset in use once picked, saved and read back; Custom counted by row, Revert, what a preset leaves alone; a finer value kept by Quality;"
+            + " a preset left takes back what it had set; the memory limit never written; the player's own presets; the two of an RTX 5090; the lines for 8 GB; an integrated chip read as a small card;"
+            + " Performance where a game starts on a card of 6 GB, Balanced on the others");
     }
 
     static Dictionary<string,object> Alone(string key,object value) {
@@ -69,7 +72,7 @@ internal static class GraphicsPresetsChecks {
         Need(Everything.Select(p => p.Id).SequenceEqual(Ids),"the presets in order (" + String.Join(",",Everything.Select(p => p.Id)) + ")");
         Need(GraphicsPresets.First.SequenceEqual(Ids.Take(4)),"the four of a first start");
         foreach (var p in Everything) {
-            foreach (string code in Locale.Codes) foreach (string key in new[]{p.Label,p.Line,p.Plain,p.Note,p.Help}.Where(k => k != null))
+            foreach (string code in Locale.Codes) foreach (string key in new[]{p.Label,p.Line,p.Plain,p.Help}.Where(k => k != null))
                 Need(!String.IsNullOrWhiteSpace(GameMenu.Text(code,key)),code + ": " + p.Id + ", " + key);
             foreach (var block in new[]{p.Settings}.Concat(p.Cases.Select(c => c.Value))) {
                 var plain = block.Where(x => x.Value != null && !Equals(x.Value,GraphicsPresets.Card)).ToDictionary(x => x.Key,x => x.Value);
@@ -93,6 +96,7 @@ internal static class GraphicsPresetsChecks {
         Tuple.Create("RTX 5080 16 GB, 4K",Pc("NVIDIA GeForce RTX 5080",0x10de,16,32),3840,2160,"dlss","2x"),
         Tuple.Create("RTX 4060 8 GB, 1080p",Pc("NVIDIA GeForce RTX 4060",0x10de,8,16,6),1920,1080,"dlss","off"),
         Tuple.Create("RX 6600 8 GB, 1440p",Pc("AMD Radeon RX 6600",0x1002,8,16),2560,1440,"fsr","off"),
+        Tuple.Create("RTX 2060 6 GB, 1080p",Pc("NVIDIA GeForce RTX 2060",0x10de,6,16,6),1920,1080,"dlss","off"),
         Tuple.Create("Arc A770 16 GB, 1440p",Pc("Intel Arc A770",0x8086,16,32),2560,1440,"xess",(string)null) };
 
     static void OnEachPc(string dir) {
@@ -149,6 +153,8 @@ internal static class GraphicsPresetsChecks {
             delegate { g.CrowdDensity = 70; g.TextureDetail = pc.Tuned.TextureDetail; g.SetTitleChoice("directional_shadow_quality","medium"); });
         custom("what no preset holds: the frame rate, the latency, the brightness, the sound",0,delegate { g.MenuFrameRate = "40"; g.Reflex = "boost"; g.SetTitleChoice("gamma","20"); g.SetAudio("volume",50); },
             delegate { g.MenuFrameRate = null; g.Reflex = "on"; g.SetTitleChoice("gamma",null); g.SetAudio("volume",null); });
+        custom("the upscaler left to the card, the same one",0,delegate { g.Upscaler = GraphicsSettings.Auto; },delegate { g.Upscaler = "dlss"; });
+        custom("no upscaler, its mode left as it is",1,delegate { g.Upscaler = "off"; },delegate { g.Upscaler = "dlss"; });
 
         g.CrowdDensity = 100; g.MenuFrameRate = "40"; g.SetTitleChoice("gamma","20");
         g = Again(g,dir);
@@ -158,6 +164,9 @@ internal static class GraphicsPresetsChecks {
 
         var older = GraphicsSettings.Defaults(); older.RecommendPicture(pc.Tuned);
         Need(older.Field(GraphicsPresets.Record) == null && Is(older,pc,"balanced"),"a file without a record: the preset that would change nothing");
+        older.RayTracingMode = "console";
+        Need(Is(older,pc,"balanced"),"an older word for ray tracing on: no change (" + Rows(State(older,pc)) + ")");
+        older.RayTracingMode = "dxr";
         older.CrowdDensity = 50; older.DrawDistance = 60;
         var counted = State(older,pc);
         Need(counted.Custom && counted.Preset.Id == "balanced" && !counted.Recorded && counted.Rows.Count == 2,"none would: Custom, from Balanced (" + Rows(counted) + ")");
@@ -177,9 +186,11 @@ internal static class GraphicsPresetsChecks {
         g.DlssMode = "custom"; g.RenderScale = 80;
         GraphicsPresets.Write(Of("quality"),g,pc);
         Need(g.DlssMode == "custom" && g.RenderScale == 80,"a size of 80 % above Quality's: kept");
-        g.RenderScale = 50;
-        GraphicsPresets.Write(Of("quality"),g,pc);
-        Need(g.DlssMode == "quality","one of 50 %: raised to Quality");
+        foreach (int share in new[]{50,67}) {
+            g.DlssMode = "custom"; g.RenderScale = share;
+            GraphicsPresets.Write(Of("quality"),g,pc);
+            Need(g.DlssMode == "quality","one of " + share + " %: Quality itself");
+        }
 
         var small = At(Pcs[1].Item2,1920,1080);
         g = GraphicsSettings.Defaults(); g.TextureDetail = 0;
@@ -195,6 +206,7 @@ internal static class GraphicsPresetsChecks {
         var g = GraphicsSettings.Defaults(); g.SetTitleChoice("gamma","20");
         GraphicsPresets.Write(Of("ps5pro"),g,pc);
         Need(g.MenuFrameRate == "60" && g.Resolution == "2560x1440" && g.Held("title_settings.motion_blur_scale") as string == "1.5","PS5 Pro set");
+        Need(g.DlssMode == "dlaa" && GraphicsPresets.Then(Of("quality"),g,pc).DlssMode == "quality","Quality is told as it would be written, what PS5 Pro had set given back first (" + GraphicsPresets.Then(Of("quality"),g,pc).DlssMode + ")");
         g.SetTitleChoice("texture_streaming_quality","ultra");
         GraphicsPresets.Write(Of("balanced"),g,pc);
         Need(Is(g,pc,"balanced") && g.MenuFrameRate != "60" && g.Held("title_settings.motion_blur_scale") == null && g.Held("title_settings.global_illumination_quality") == null && g.Resolution != "2560x1440",
@@ -211,6 +223,11 @@ internal static class GraphicsPresetsChecks {
         var few = GraphicsPresets.OwnOf(Presets.Import("{\"format\":\"coroq-preset\",\"version\":1,\"name\":\"Few\",\"settings\":{\"dlss_mode\":\"performance\"}}"));
         GraphicsPresets.Write(few,g,pc);
         Need(g.Upscaler == GraphicsSettings.Auto && g.Reflex == "on","a preset that names neither: the upscaler automatic, the latency setting on (" + g.Upscaler + ", " + g.Reflex + ")");
+        var noted = With("quality",pc);
+        ((Dictionary<string,object>)((Dictionary<string,object>)noted.Field(GraphicsPresets.Record))["settings"])["reflex"] = "on";
+        noted.CrowdDensity = 50; noted.Reflex = "boost";
+        GraphicsPresets.Revert(noted,Everything,pc);
+        Need(noted.CrowdDensity == 100 && noted.Reflex == "boost","Revert leaves a setting the preset does not hold, even one its record names (" + noted.Reflex + ")");
     }
 
     static void Memory(string dir) {
@@ -249,11 +266,23 @@ internal static class GraphicsPresetsChecks {
         Need(!state.Custom && state.Preset.Name == "Evening" && other.CrowdDensity == 50 && other.Resolution == "2560x1440" && other.MenuFrameRate == "40","picked elsewhere: its values (" + Rows(state) + ")");
         Need(other.Held("title_settings.water_quality") == null,"a row it does not name goes back to its default");
         Need(other.VramLimit == 6144,"the memory limit stays");
+        Need(other.Held("title_settings.gamma") as string == "12","the brightness of this screen stays (" + other.Held("title_settings.gamma") + ")");
+        other.SetTitleChoice("gamma","16"); other.SetField("display",new Dictionary<string,object> { {"hdr","on"} });
+        Need(GraphicsPresets.State(other,list,pc).Rows.Count == 0,"and is no change of the preset, nor its HDR (" + Rows(GraphicsPresets.State(other,list,pc)) + ")");
         other.MenuFrameRate = "60";
         state = GraphicsPresets.State(other,list,pc);
         Need(state.Custom && state.Rows.SequenceEqual(new[]{"frame_rate"}),"the frame rate is part of a player's preset (" + Rows(state) + ")");
         var gone = GraphicsPresets.State(other,Everything,pc);
         Need(!gone.Recorded && gone.Preset.Id == "balanced","its file gone: counted from Balanced");
+
+        var plain = GraphicsSettings.FromText("{\"format\":\"coroq-graphics\",\"version\":1,\"dlss_mode\":\"balanced\"}");
+        var bare = GraphicsPresets.OwnOf(Presets.Save(home,"Bare",GraphicsPresets.Kept(plain),DateTime.UtcNow));
+        Need(Equals(bare.Settings.Get("upscaler"),"off") && Equals(bare.Settings.Get("reflex"),"off"),"a file with no upscaler and no latency setting, off for the game: saved as off");
+        var upscaled = With("performance",pc);
+        GraphicsPresets.Write(bare,upscaled,pc);
+        Need(upscaled.Upscaler == "off" && upscaled.Reflex == "off" && !GraphicsPresets.State(upscaled,new List<GraphicsPreset>{bare},pc).Custom,"and off once picked (" + upscaled.Upscaler + ", " + upscaled.Reflex + ")");
+        upscaled.Upscaler = "fsr"; GraphicsPresets.Revert(upscaled,new List<GraphicsPreset>{bare},pc);
+        Need(upscaled.Upscaler == "off","and after Revert (" + upscaled.Upscaler + ")");
     }
 
     static void DefaultWords(string dir) {
@@ -304,6 +333,52 @@ internal static class GraphicsPresetsChecks {
         rtx.cpu_visible = 256L << 20;
         Need(!Shell.NvRebarFor(rtx,null,null),"not where the card's window is small");
         Need(!Shell.NvRebarFor(Pc("AMD Radeon RX 9070 XT",0x1002,16,64).Preferred,null,null) && !Shell.NvRebarFor(null,null,null),"NVIDIA only");
+    }
+
+    static void SixGigabytes() {
+        Func<string,int,long,PresetPc> pc = (name,vendor,gib) => At(Pc(name,vendor,gib,16),1920,1080);
+        var six = new[]{ pc("NVIDIA GeForce RTX 2060",0x10de,6), pc("NVIDIA GeForce GTX 1660",0x10de,6), pc("AMD Radeon RX 5600 XT",0x1002,6), pc("Intel(R) Arc(TM) A380 Graphics",0x8086,6) };
+        var larger = new[]{ pc("NVIDIA GeForce RTX 3050",0x10de,8), pc("AMD Radeon RX 6600",0x1002,8), pc("NVIDIA GeForce RTX 3060",0x10de,12), new PresetPc { Lines = 1080 } };
+        string was = Environment.GetEnvironmentVariable(Tuning.SixGbSwitch);
+        try {
+            Environment.SetEnvironmentVariable(Tuning.SixGbSwitch,null);
+            foreach (var at in six) {
+                string name = at.Card.name;
+                Need(GraphicsPresets.StartsWith(at) == "performance" && Everything.Where(p => GraphicsPresets.NoteOf(p,at) != null).Select(p => p.Id).SequenceEqual(new[]{"performance"}),name + ": starts with Performance, marked as this PC's");
+                Need(at.Tuned.SixGb && at.Tuned.DlssMode == "performance" && at.Tuned.TextureDetail == 2 && at.Tuned.Console == "series-s",name + ": Series S, Performance, textures two levels down (" + at.Tuned.DlssMode + ")");
+                var plain = With("performance",at); plain.SetField(GraphicsPresets.Record,null); plain.CrowdDensity = 100;
+                var counted = State(plain,at);
+                Need(counted.Custom && counted.Preset.Id == "performance" && counted.Rows.Count == 1,name + ": Custom counts from Performance (" + Rows(counted) + ")");
+                GraphicsPresets.Revert(plain,Everything,at);
+                Need(Is(plain,at,"performance"),name + ": and goes back to it");
+            }
+            foreach (var at in larger)
+                Need(GraphicsPresets.StartsWith(at) == "balanced" && (at.Tuned == null || !at.Tuned.SixGb) && Everything.Where(p => GraphicsPresets.NoteOf(p,at) != null).Select(p => p.Id).SequenceEqual(new[]{"balanced"}),
+                    (at.Card == null ? "no card known" : at.Card.name) + ": Balanced");
+            foreach (string code in Locale.Codes)
+                Need(!String.IsNullOrWhiteSpace(GameMenu.Text(code,GraphicsPresets.NoteOf(Of("balanced"),larger[0]))) && new Locale(code,code).T("setupSixGb","6 GB","x").Contains("6 GB"),code + ": the words of it");
+            Environment.SetEnvironmentVariable(Tuning.SixGbSwitch,"0");
+            foreach (var at in six) {
+                var old = pc(at.Card.name,at.Card.vendor,6);
+                Need(GraphicsPresets.StartsWith(old) == "balanced" && !old.Tuned.SixGb && old.Tuned.DlssMode == "quality",at.Card.name + ", " + Tuning.SixGbSwitch + "=0: Balanced, in Quality at 1080p");
+            }
+        } finally { Environment.SetEnvironmentVariable(Tuning.SixGbSwitch,was); }
+    }
+
+    static void Integrated() {
+        foreach (var chip in new[]{Tuple.Create("AMD Radeon 780M Graphics",0x1002,421L),Tuple.Create("Intel(R) Arc(TM) 140V GPU (16GB)",0x8086,128L)}) {
+            var h = Pc(chip.Item1,chip.Item2,0,32);
+            h.Preferred.vram = chip.Item3 << 20; h.Preferred.cpu_visible = h.Preferred.vram; h.Preferred.uma = true;
+            var at = At(h,2560,1440);
+            string said = chip.Item1 + ": " + at.CardGiB + " GB, " + at.Tuned.Tier + ", textures " + at.Tuned.TextureDetail;
+            Need(at.CardGiB == 1 && at.Tuned.Tier == "below" && at.Tuned.Console == "series-s" && at.Tuned.TextureDetail == 2,said);
+            Need(With("quality",at).TextureDetail == 2 && With("balanced",at).TextureDetail == 2,said + ": Quality keeps the textures it holds");
+            Need(With("balanced",new PresetPc { Hardware = h, Lines = 1440 }).TextureDetail == 2,said + ": without the recommended block too");
+            Need(FrameGen.For(h.Preferred,true,"below").Warnings("2x",null).Any(w => w[0] == "fgWarnVram8"),said + ": frame generation takes memory");
+        }
+        var caps = FrameGen.From(Files.Json.Deserialize<Dictionary<string,object>>("{\"format\":\"coroq-capabilities\",\"card\":{\"tier\":\"amd\",\"video_memory_mb\":421}}"));
+        Need(caps.VideoMemoryGiB == 1 && FrameGen.From(Files.Json.Deserialize<Dictionary<string,object>>("{\"card\":{\"video_memory_mb\":15977}}")).VideoMemoryGiB == 16,
+            "a chip's 421 MB, as the engine gives them: " + caps.VideoMemoryGiB + " GB");
     }
 
     static void CardMemory() {

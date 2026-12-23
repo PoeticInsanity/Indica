@@ -91,6 +91,29 @@ pub(crate) struct Look {
     pub(crate) shape: u8,
     pub(crate) texture: bool,
     pub(crate) plain: bool,
+    pub(crate) names: Names,
+}
+
+const _: () = assert!(size_of::<Look>() == 16);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub(crate) enum Names {
+    Memory,
+    Nothing,
+    Streamed,
+}
+
+impl Names {
+    pub(crate) fn of(view: &View) -> Self {
+        if of_nothing(view) {
+            Names::Nothing
+        } else if crate::textures::events::shows_handle(view) {
+            Names::Streamed
+        } else {
+            Names::Memory
+        }
+    }
 }
 
 impl Look {
@@ -102,6 +125,7 @@ impl Look {
             shape: view_shape(view),
             texture: shows_texture,
             plain: !shows_texture || of_nothing(view) || texture.is_some_and(|t| t.placed.is_none()),
+            names: Names::of(view),
         }
     }
 }

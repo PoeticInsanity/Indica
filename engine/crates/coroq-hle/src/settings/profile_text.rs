@@ -1097,7 +1097,7 @@ pub(crate) fn parse_for(
                         profile.cycle_key = vk;
                     }
                 }
-                ("overlay", "corner") => profile.corner = CORNERS.iter().position(|&s| s == value).unwrap_or(0),
+                ("overlay", "corner") => profile.corner = CORNERS.iter().position(|s| s.eq_ignore_ascii_case(value)).unwrap_or(0),
                 ("overlay", "simple_top_center") => profile.simple_top_center = raw == "true",
                 ("overlay", "large_figure") => profile.large_rendered = value.eq_ignore_ascii_case(LARGE_FIGURES[1]),
                 ("overlay", "bench_position") => {
@@ -1471,6 +1471,13 @@ impl Watch {
             self.seen = Some((at, before));
         }
     }
+
+    #[cfg(test)]
+    pub(super) fn due(&mut self) {
+        if let Some((at, _)) = &mut self.seen {
+            *at = at.checked_sub(Self::EVERY).unwrap_or(*at);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1548,6 +1555,18 @@ mod flight_text_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_words_of_a_place_are_read_in_any_case() {
+        for (i, word) in CORNERS.iter().enumerate() {
+            for said in [word.to_string(), word.to_uppercase()] {
+                assert_eq!(parse(&format!("[overlay]\ncorner = \"{said}\"\n")).corner, i, "{said}");
+            }
+        }
+        for (i, word) in BENCH_PLACES.iter().enumerate() {
+            assert_eq!(parse(&format!("[overlay]\nbench_position = \"{}\"\n", word.to_uppercase())).bench_place, i, "{word}");
+        }
+    }
 
     #[test]
     fn the_large_figure_is_read_and_written_by_its_word() {

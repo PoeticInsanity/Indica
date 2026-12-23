@@ -83,11 +83,16 @@ internal sealed partial class Shell {
                 need(p.cardBudget == 20480,code + " step");
                 shell.RowPick("prefs.cardBudget",shell.T("budgetSystem"));
                 need(p.cardBudget == 0,code + " automatic");
-                foreach (string console in new[]{"series-x","series-s"}) {
-                    p.console = console;
+                foreach (string console in GameEntry.Consoles) foreach (string others in GameEntry.Consoles) {
+                    shell.current.console = console; p.console = others;
                     int least = console == "series-s" ? 3500 : 2000;
                     need(offered("prefs.streamBudget").SequenceEqual(new[]{shell.T("budgetGame")}.Concat(Enumerable.Range(0,(6000 - least) / 500 + 1).Select(i => shell.BudgetText(least + 500 * i)))),
-                        code + " streaming steps on " + console + " (" + String.Join(" | ",offered("prefs.streamBudget")) + ")");
+                        code + " streaming steps of a game on " + console + ", new games on " + others + " (" + String.Join(" | ",offered("prefs.streamBudget")) + ")");
+                    p.streamBudget = 2500;
+                    need(shell.RowNow("prefs.streamBudget").Value == shell.BudgetText(Math.Max(least,2500)),code + " streaming memory of a game on " + console + ", new games on " + others + ": " + shell.RowNow("prefs.streamBudget").Value);
+                    p.streamBudget = 0;
+                    var size = shell.UnchosenSize(shell.demoGraphics,NextConsoleOf(shell.demoGraphics.ConsoleRequest,shell.current.console,p.console));
+                    need(size.SequenceEqual(console == "series-s" ? new[]{1920,1080} : new[]{2560,1440}),code + " size with none chosen, a game on " + console + ", new games on " + others + ": " + SizeText(size));
                 }
                 shell.RowPick("prefs.streamBudget",shell.BudgetText(4000));
                 need(p.streamBudget == 4000 && p.streamPicked,code + " streaming step");

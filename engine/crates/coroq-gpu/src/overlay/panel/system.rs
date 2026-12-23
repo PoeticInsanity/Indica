@@ -534,7 +534,7 @@ impl Nvml {
                 })
             };
             if init() != 0 {
-                tracing::info!("NVML did not start: no temperature, clock or power on the panel");
+                tracing::info!("NVML did not start: the panel takes the card's temperature and clock from Windows, and has no power");
                 return None;
             }
             let mut n = 0u32;

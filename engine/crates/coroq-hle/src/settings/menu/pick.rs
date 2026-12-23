@@ -20,6 +20,7 @@ use super::model::{self, Item, card, tell, timing};
 use super::placement::{self, DISPLAY, GRAPHICS};
 use super::refused;
 use coroq_gpu::overlay::{self, menu::Timing};
+use coroq_gpu::presentation::framegen::offer::Tier;
 use coroq_gpu::presentation::{
     display::{self, Aspect, Mode, Shape, WideUi},
     hdr,
@@ -176,7 +177,7 @@ pub(super) fn of(s: &State, item: Item, k: usize) -> Option<Change> {
         Item::HdrPeak => Some(Change::display(editor::hdr_peak_field(*hdr::PEAKS.get(k)?))),
         Item::HdrPaper => Some(Change::display(editor::hdr_paper_white_field(*hdr::PAPER_WHITES.get(k)?))),
         Item::HdrBlack => Some(Change::display(editor::hdr_black_field(*hdr::BLACKS.get(k)?))),
-        Item::Console => file("console_request", json!(editor::CONSOLES.get(k)?)),
+        Item::Console => file("console_request", json!(editor::CONSOLES.get(k + 1)?)),
         Item::DlssModel => file("dlss_preset", json!(editor::PRESETS.get(k)?)),
         Item::Vram => file("vram_limit_mb", json!(choices::vram_limits(model::launch(s).limit).get(k)?)),
         Item::AliasShare => file("alias_share", json!(editor::ALIAS_SHARES.get(k)?)),
@@ -331,10 +332,18 @@ fn tunes(s: &State, item: Item) -> bool {
     matches!(page, Some(GRAPHICS | DISPLAY)) && model::timing(s, item) == Timing::Live
 }
 
+fn already(s: &State, item: Item, k: usize) -> bool {
+    let left_to_the_game = own_rate(s, item).is_some_and(|i| model::wanted(s, i).is_none());
+    !left_to_the_game && model::choices(s, item).is_some_and(|choices| choices.now == Some(k))
+}
+
 pub(super) fn choose(s: &mut State, item: Item, k: usize) -> bool {
     if let Some(why) = model::reason(s, item).or_else(|| model::choice_reason(s, item, k)) {
         s.menu.note = Some(why);
         return false;
+    }
+    if already(s, item, k) {
+        return true;
     }
     s.menu.undo = None;
     let done = put(s, item, choices::stored(item, k));
@@ -536,8 +545,9 @@ fn default_of(s: &State, item: Item) -> Option<Change> {
         Item::Setting(i) if matches!(s.opts[i].def.target, Target::OutputSize { .. }) => Some(size_put_back(i, None, None, None)),
         Item::Setting(i) => Some(one(s, i, default_pick(s, i))),
         Item::Language => Some(Change::field("language", json!(lang::Choice::System.name()))),
-        Item::Console => Some(Change::field("console_request", Value::Null)),
+        Item::Console => of(s, item, usize::from(editor::startup().series_s())),
         Item::Aspect => of(s, item, 0),
+        Item::RayTracing if card::tier() == Some(Tier::Intel) => of(s, item, 0),
         Item::Shape => {
             let editing = editor::shared();
             let word = |key: &str| editing.known()?.get(key)?.as_str();

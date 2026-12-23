@@ -13,9 +13,9 @@ struct Waiting {
     origin: Origin,
 }
 
-static DUE: Mutex<[VecDeque<Waiting>; 2]> = Mutex::new([VecDeque::new(), VecDeque::new()]);
+static DUE: Mutex<[VecDeque<Waiting>; KINDS]> = Mutex::new([const { VecDeque::new() }; KINDS]);
 
-fn due() -> std::sync::MutexGuard<'static, [VecDeque<Waiting>; 2]> {
+fn due() -> std::sync::MutexGuard<'static, [VecDeque<Waiting>; KINDS]> {
     DUE.lock().unwrap_or_else(|e| e.into_inner())
 }
 
@@ -26,7 +26,7 @@ enum Refused {
 }
 
 fn enter(
-    due: &mut [VecDeque<Waiting>; 2],
+    due: &mut [VecDeque<Waiting>; KINDS],
     waiting: Waiting,
 ) -> Result<(), (Refused, Arc<PooledAllocator>)> {
     if due.iter().map(VecDeque::len).sum::<usize>() >= MOST {
@@ -83,7 +83,7 @@ pub(crate) fn reset_due() {
     loop {
         let next = {
             let mut due = due();
-            let next = due[DIRECT].pop_front().or_else(|| due[COPY].pop_front());
+            let next = due.iter_mut().find_map(VecDeque::pop_front);
             if let Some(w) = &next {
                 lock_state(&w.pooled).due = false;
             }

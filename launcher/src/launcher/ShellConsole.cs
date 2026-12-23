@@ -14,15 +14,17 @@ internal sealed partial class Shell {
     }
     string SessionConsoleOf(GameEntry g) { return playing && playGame == g ? sessionConsole : null; }
     internal static bool ConsolesDiffer(string session,string next) { return session != null && (session == "series-s") != (next == "series-s"); }
+    string AskedFor(GameEntry g,string console) { return SessionConsoleOf(g) != null ? console : null; }
     void ChooseConsole(GameEntry g,string console) {
-        if (g.console != console) { g.shaders = "never"; g.prepared = 0; }
-        g.console = console;
+        bool moved = MoveTo(g,console);
         var settings = GraphicsFor(g);
-        if (settings.ConsoleRequest != null && settings.ConsoleRequest != console && !settings.ReadOnly) {
-            settings.ConsoleRequest = null;
+        string asked = AskedFor(g,console);
+        if (settings.ConsoleRequest != asked && !settings.ReadOnly) {
+            settings.ConsoleRequest = asked;
             SaveFor(g,settings);
         }
         Persist(); UpdateStatus();
+        if (moved) AfterConsole();
     }
 }
 }

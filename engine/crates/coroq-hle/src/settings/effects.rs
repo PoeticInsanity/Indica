@@ -162,6 +162,12 @@ thread_local! {
     static TEST_PROGRAMS_LIVE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
+#[cfg(test)]
+pub(super) fn as_with_the_title() {
+    TEST_LIVE.set(Some([true; 2]));
+    TEST_PROGRAMS_LIVE.set(Some(true));
+}
+
 pub(super) fn live_row(at: usize) -> bool {
     match SCREEN_EFFECTS.get(at) {
         Some((_, Effect::Camera(state))) => {

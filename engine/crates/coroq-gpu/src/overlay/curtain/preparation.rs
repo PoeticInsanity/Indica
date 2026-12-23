@@ -73,6 +73,7 @@ impl State {
             && self.quiet >= QUIET_SECONDS
             && without_tiles
             && pending <= PIPELINES_LEFT
+            && !self.makes_features
     }
 
     pub(super) fn update_progress(&mut self, now: Instant, draws: u64, pending: u64) {

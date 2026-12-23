@@ -41,6 +41,7 @@ pub(crate) mod screen_fx;
 pub(crate) mod small_constants;
 pub(crate) mod spin_fixes;
 mod stream_pool;
+mod structure_room;
 pub(crate) mod subrender;
 #[cfg(test)]
 mod title_image;
@@ -56,7 +57,7 @@ pub(crate) mod weather;
 pub(crate) mod wide_ui;
 pub(crate) mod worker_pools;
 
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 
 pub(crate) unsafe fn title_has(base: usize, known: &[(usize, &[u8])]) -> Result<(), String> {
     let same = |rva: usize, bytes: &[u8]| unsafe { std::slice::from_raw_parts((base + rva) as *const u8, bytes.len()) == bytes };
@@ -597,6 +598,7 @@ pub fn stream_pager(blake3_hex: &str, base: usize, budget: Option<u64>) -> Resul
 
 static PHASE_INVOKE: AtomicUsize = AtomicUsize::new(0);
 static PHASE_ID: AtomicUsize = AtomicUsize::new(0);
+static SKINNING_PHASE: AtomicU32 = AtomicU32::new(u32::MAX);
 static PHASE_NAMES: std::sync::OnceLock<Vec<(&'static str, &'static str)>> = std::sync::OnceLock::new();
 
 extern "system" fn phase_invoke(phase: usize) -> u64 {
@@ -604,22 +606,29 @@ extern "system" fn phase_invoke(phase: usize) -> u64 {
     let id = unsafe { ((phase + PHASE_ID.load(Ordering::Relaxed)) as *const u32).read_unaligned() };
     let names = PHASE_NAMES.get().and_then(|names| names.get(id as usize)).copied();
     let _zone = coroq_telemetry::Zone::named(names.map_or("title records a phase", |n| n.1));
+    let _chained = coroq_hle::diag::frame_chain::phase(id, 0);
     let before = coroq_hle::diag::card_time::name_guest_phase(names.map(|n| n.0));
+    let around = coroq_hle::dispatch_overlap::in_skinning(id == SKINNING_PHASE.load(Ordering::Relaxed));
     let result = original(phase);
+    coroq_hle::dispatch_overlap::in_skinning(around);
     coroq_hle::diag::card_time::name_guest_phase(before);
     result
 }
 
 pub fn render_phases(blake3_hex: &str, base: usize) {
-    if !coroq_telemetry::ON && !coroq_hle::diag::card_time::profile_on() && !coroq_hle::diag::gpu_markers::on() {
+    let named = coroq_telemetry::ON || coroq_hle::diag::card_time::profile_on() || coroq_hle::diag::gpu_markers::on();
+    if !coroq_hle::dispatch_overlap::follows_skinning() && !named && !coroq_hle::diag::frame_chain::on() {
         return;
     }
-    const WITHOUT: &str = "the zones of the card's time are not grouped by the title's phases";
+    const WITHOUT: &str = "the zones of the card's time are not grouped by the title's phases, and an Intel card runs \
+                           the skinning's dispatches one by one";
     let Some(phases) = coroq_game::hooks::find_build_hooks(blake3_hex).and_then(|h| h.render_phases) else {
         tracing::warn!("hook: none for this build (render phases): {WITHOUT}");
         return;
     };
     PHASE_ID.store(phases.id, Ordering::Relaxed);
+    SKINNING_PHASE.store(phases.skinning, Ordering::Relaxed);
+    coroq_hle::diag::frame_chain::phase_names(phases.names);
     let _ = PHASE_NAMES.set(
         (0..256u32)
             .map(|id| -> (&'static str, &'static str) {
@@ -666,13 +675,19 @@ pub fn render_phases_create(blake3_hex: &str, base: usize) {
 static INGAME_TICK: AtomicUsize = AtomicUsize::new(0);
 
 extern "system" fn ingame_ticking(state: usize) -> usize {
+    use coroq_hle::diag::frame_chain::{self, Kind};
     let original: extern "system" fn(usize) -> usize = unsafe { std::mem::transmute(INGAME_TICK.load(Ordering::Acquire)) };
+    let held = frame_chain::span(Kind::Held);
     coroq_hle::frame_lead::at_tick();
     coroq_hle::antilag::before_input();
     coroq_hle::reflex::tick_begin();
     coroq_hle::modules::input::gameinput::fresh::before_tick();
     coroq_hle::modules::input::gameinput::native::at_tick();
+    drop(held);
+    let update = frame_chain::span(Kind::Update);
     let result = original(state);
+    drop(update);
+    frame_chain::updated();
     coroq_hle::reflex::tick_end();
     coroq_hle::modules::storage::dstorage::simulation_ended();
     result
@@ -728,7 +743,7 @@ fn global_table_bound<const N: usize>(context: u64, block: u64) -> u64 {
         return original(context, block);
     }
     coroq_hle::table_binds::wait_for_rings();
-    coroq_hle::table_binds::first_bind(index, || original(context, block))
+    subrender::first_bind(index, || coroq_hle::table_binds::first_bind(index, || original(context, block)))
 }
 
 extern "system" fn global_table_bound_gfx(context: u64, block: u64) -> u64 {
@@ -814,6 +829,9 @@ static TABLE_FILLS: [AtomicUsize; 2] = [const { AtomicUsize::new(0) }; 2];
 fn table_filled<const N: usize>(block: u64, layout: u64, table: u64) -> u64 {
     let original: extern "system" fn(u64, u64, u64) -> u64 =
         unsafe { std::mem::transmute(TABLE_FILLS[N].load(Ordering::Acquire)) };
+    if N == 0 {
+        subrender::before_fill(block, layout);
+    }
     let result = original(block, layout, table);
     coroq_hle::tablefill::filled(table, layout);
     result
@@ -1419,6 +1437,9 @@ pub fn bvh_memory(blake3_hex: &str, base: usize) -> bool {
                 return false;
             }
         }
+    }
+    if let Some(sizes) = hooks.and_then(|h| h.bvh_sizes) {
+        structure_room::install(&sizes, base);
     }
     true
 }

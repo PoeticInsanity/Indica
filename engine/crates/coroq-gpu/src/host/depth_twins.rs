@@ -3,6 +3,7 @@
 
 use super::*;
 use super::lists::ListTexture;
+use crate::textures::resource::twin_pages::{Entry, Pages};
 
 pub(crate) const RESTORE_VS: &str = r#"
 float4 corner(uint i : SV_VertexID) : SV_Position {
@@ -434,10 +435,33 @@ fn record_twin_sync(
     }
 }
 
+pub(super) type TwinEntry = (std::sync::Arc<Pages>, [u32; 6], Entry);
+
+pub(super) struct HeldTwin {
+    _twin: std::sync::Arc<crate::textures::resource::Twin>,
+    _pages: Option<crate::memory::sparse::Span>,
+}
+
+impl HeldTwin {
+    fn of(twin: &std::sync::Arc<crate::textures::resource::Twin>) -> Self {
+        Self { _twin: twin.clone(), _pages: twin.pages().and_then(|pages| pages.for_a_list()) }
+    }
+}
+
 impl HostList {
     pub(crate) fn holds_twin(&self, twin: &std::sync::Arc<crate::textures::resource::Twin>) {
         self.touch(super::lists::touched::TWINS);
-        self.twins.lock().unwrap_or_else(|e| e.into_inner()).entry(std::sync::Arc::as_ptr(twin) as usize).or_insert_with(|| twin.clone());
+        let mut held = self.twins.lock().unwrap_or_else(|e| e.into_inner());
+        held.entry(std::sync::Arc::as_ptr(twin) as usize).or_insert_with(|| HeldTwin::of(twin));
+    }
+
+    pub(crate) fn twin_moves(&self, twin: &std::sync::Arc<crate::textures::resource::Twin>, sub: [u32; 6], entry: Entry) {
+        let Some(pages) = twin.pages() else { return };
+        self.touch(super::lists::touched::TWINS);
+        if entry != Entry::OutOf {
+            self.holds_twin(twin);
+        }
+        super::lists::touched::lock(&self.twin_entries).push((pages.clone(), sub, entry));
     }
 
     fn sync_twin(
@@ -504,6 +528,7 @@ impl HostList {
         record_twin_sync(&self.list, depth, twin, range, colour);
         self.own_use(&twin.colour, UNORDERED_ACCESS);
         twin_scope::seen(Seen::Copy);
+        crate::submission::barriers::twin_kinds::copied(&depth.texture, !colour);
         if scoped {
             let mut proofs = self.twin_proofs.lock().unwrap_or_else(|e| e.into_inner());
             proofs.forget(if colour { colour_raw } else { depth_raw });

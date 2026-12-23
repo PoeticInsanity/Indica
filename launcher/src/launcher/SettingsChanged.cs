@@ -208,7 +208,7 @@ internal static class SettingsChanged {
         switch (name) {
             case "frame_rate_cap": g.Cap = d.Cap; return;
             case "upscaler": g.Upscaler = d.Upscaler; return;
-            case "dlss_mode": g.DlssMode = d.DlssMode; return;
+            case "dlss_mode": if (d.DlssMode == g.ModeAtRest()) g.ChooseMode(null); else g.DlssMode = d.DlssMode; return;
             case "render_scale": g.RenderScale = d.RenderScale; return;
             case "frame_generation": g.FrameGeneration = d.FrameGeneration; return;
             case "reflex": g.Reflex = d.Reflex; return;

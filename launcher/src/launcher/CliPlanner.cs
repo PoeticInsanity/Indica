@@ -150,7 +150,7 @@ internal static class AgentGate {
             ask.Changes = r.Profile != null ? new List<string>{ "profile " + r.Profile } : new List<string>();
         } else if (r.Command == "bench") {
             if (r.Resume != null) { var resumed = Resumed(r,home,prefs); if (resumed == null) return Audit(r,home,args,null,Cli.Fail(Cli.NoGame,"not_found","no matrix to resume: " + r.Resume,"missing.run")); g = resumed; }
-            if (Shell.PrepIncomplete(g,null,r.PrepEssential || Shell.AllowEssential))
+            if (g.Is(r.Console,x => Shell.PrepIncomplete(x,null,r.PrepEssential || Shell.AllowEssential)))
                 return Audit(r,home,args,null,Cli.Fail(Cli.Refused,"prep_incomplete","the game's shaders are not all prepared: prepare them first (warmup, or status --wait-prep), or --prep-essential to measure it on its Essential"));
             int code; string reason, error;
             var plan = Preplan(r,home,prefs,g,true,out code,out reason,out error);
@@ -246,7 +246,7 @@ internal static class AgentGate {
             error = "the game's settings are not a plain file of the Coroq folder"; return null;
         }
         string console = r.Console ?? g.console ?? prefs.console ?? "series-x";
-        bool throwaway = agent || r.Throwaway == "on" || (r.Throwaway == "auto" && g.gamesSincePrep == 0);
+        bool throwaway = agent || r.Throwaway == "on" || (r.Throwaway == "auto" && g.Is(r.Console,x => x.gamesSincePrep == 0));
         return CliPlanner.Plan(r,spec,reference,CliPlanner.StaticLock(Hardware.Cached(home),console),throwaway,agent ? Bounds : new AgentPolicy.Settings { Games = AgentPolicy.MostGames, Minutes = AgentPolicy.MostMinutes },
             out code,out reason,out error);
     }

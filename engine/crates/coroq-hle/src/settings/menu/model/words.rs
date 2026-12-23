@@ -66,13 +66,17 @@ fn own_words(o: &Opt, about: bool) -> String {
         "upscaler_mode" => ("ui.scale", "ui.help.scale"),
         "render_scale" => ("ui.render_scale", "ui.help.render_scale"),
         "upscaler_sharpening" => ("panel.sharpen", "ui.help.sharpen"),
-        "frame_generation" => ("panel.frame_generation", "ui.help.fg"),
+        "frame_generation" => ("panel.frame_generation", generation_help(row())),
         "frame_generator" => ("ui.generator", "ui.help.generator"),
         "reflex" => (row().label_key(), row().help_key()),
         "texture_detail" => ("ui.texture", "ui.help.texture"),
         _ => return if about { o.def.about } else { o.def.label }.into(),
     };
     tr(if about { help } else { label })
+}
+
+fn generation_help(row: Row) -> &'static str {
+    if row == Row::Reflex { "ui.help.fg" } else { "ui.help.fg_other" }
 }
 
 pub(in crate::settings::menu) fn flag(s: &State, item: Item) -> Option<Flag> {
@@ -348,6 +352,27 @@ mod tests {
             for lang in Lang::ALL {
                 let said = locale::get(lang, &format!("{label}.help")).unwrap_or_default();
                 assert!(said.ends_with(['.', '\u{3002}']) && Some(said) != locale::get(lang, label), "{label} {lang:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn frame_generation_speaks_of_reflex_only_where_the_card_has_it() {
+        assert_eq!(generation_help(Row::Reflex), "ui.help.fg");
+        for row in [Row::AntiLag, Row::Xell] {
+            for lang in Lang::ALL {
+                let said = locale::get(lang, generation_help(row)).unwrap_or_default();
+                assert!(said.contains("60 FPS") && !said.contains("Reflex"), "{row:?} {lang:?}: {said}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_sharpening_names_each_upscaler_whose_picture_it_takes() {
+        for lang in Lang::ALL {
+            for key in ["menu.row.sharpening.help", "ui.help.sharpen"] {
+                let said = locale::get(lang, key).unwrap_or_default();
+                assert!(["DLSS", "FSR", "XeSS"].iter().all(|name| said.contains(name)), "{key} {lang:?}: {said}");
             }
         }
     }

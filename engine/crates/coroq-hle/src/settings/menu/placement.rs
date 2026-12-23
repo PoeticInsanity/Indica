@@ -1,7 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
 use coroq_game::settings::PLAYER_OPTIONS;
@@ -36,6 +36,7 @@ pub(super) struct Group {
     pub within: Option<usize>,
     pub support: bool,
     pub rows: Vec<&'static str>,
+    pub launcher: Vec<&'static str>,
     pub shortcuts: Vec<&'static str>,
 }
 
@@ -53,6 +54,7 @@ pub(super) struct Table {
     pub pages: Vec<&'static str>,
     pub groups: Vec<Group>,
     pub together: Vec<Together>,
+    pub needs: BTreeMap<&'static str, Vec<(&'static str, &'static Value)>>,
     others: Vec<usize>,
 }
 
@@ -82,6 +84,7 @@ fn read(contract: &'static Value) -> Table {
                 within,
                 support: group["tag"].as_str() == Some("support"),
                 rows: words(&group["rows"]).collect(),
+                launcher: words(&group["launcher"]).collect(),
                 shortcuts: words(&group["shortcuts"]).collect(),
             });
         }
@@ -89,7 +92,9 @@ fn read(contract: &'static Value) -> Table {
     let together = menu["together"].as_object().into_iter().flatten().map(|(name, levels)| together(name, levels)).collect();
     let named: BTreeSet<&str> = groups.iter().flat_map(|g| g.rows.iter().copied()).chain(words(&menu["unread"])).collect();
     let others = (0..PLAYER_OPTIONS.len()).filter(|&i| !named.contains(PLAYER_OPTIONS[i].key)).collect();
-    Table { pages, groups, together, others }
+    let needed = |needs: &'static Value| needs.as_object().into_iter().flatten().map(|(key, value)| (key.as_str(), value)).collect();
+    let needs = menu["needs"].as_object().into_iter().flatten().map(|(row, needs)| (row.as_str(), needed(needs))).collect();
+    Table { pages, groups, together, needs, others }
 }
 
 fn together(name: &'static str, levels: &'static Value) -> Together {
@@ -439,13 +444,23 @@ pub(super) fn path(s: &State, item: Item) -> String {
     names.join(" \u{203a} ")
 }
 
-pub(super) fn everywhere(s: &State) -> impl Iterator<Item = Item> {
+pub(super) fn all(s: &State) -> impl Iterator<Item = Item> {
     table().groups.iter().flat_map(|group| {
         let mut items = Vec::new();
         group.rows.iter().for_each(|id| items_of(s, id, &mut items));
-        items.retain(|&item| model::visible(s, item));
         items
     })
+}
+
+pub(super) fn everywhere(s: &State) -> impl Iterator<Item = Item> {
+    all(s).filter(|&item| model::visible(s, item))
+}
+
+pub(super) fn that_sets(s: &State, key: &str) -> Option<Item> {
+    let mut items = Vec::new();
+    let row = contract()["menu"]["beside"].get(key).and_then(Value::as_str);
+    items_of(s, row.or_else(|| key.strip_prefix("title_settings.")).unwrap_or(key), &mut items);
+    items.first().copied()
 }
 
 pub(super) fn label_of(id: &str) -> Option<&'static str> {

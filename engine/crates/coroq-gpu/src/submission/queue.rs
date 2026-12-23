@@ -171,9 +171,12 @@ fn submit_in_parts(this: This, lists: &[This]) {
     crate::diag::capture::op(this as usize, || {
         let named: Vec<String> = lists
             .iter()
-            .map(|&l| match crate::submission::list::host_list(l) {
-                Some(h) => format!("{:#x}", std::ptr::from_ref(h) as usize),
-                None => format!("title {l:?}"),
+            .map(|&l| {
+                let parts = crate::submission::list::host_lists_of(l);
+                match parts.is_empty() {
+                    true => format!("title {l:?}"),
+                    false => parts.iter().map(|&h| format!("{:#x}", std::ptr::from_ref(h) as usize)).collect::<Vec<_>>().join("+"),
+                }
             })
             .collect();
         format!(
@@ -282,7 +285,7 @@ pub(crate) fn gpu_waits() -> bool {
             on,
             asked,
             "queues: a queue's wait for a fence {} (COROQ_QUEUE_WAIT_GPU=1: held until the signal is sent, then a wait \
-             on the card; inert while lists take the card's times)",
+             on the card, the values and clocks written before the signal apart; inert while lists take the card's times)",
             if on {
                 "is held until the signal that sets it is sent to the card, then given to the card as a host queue wait"
             } else {
@@ -348,13 +351,18 @@ pub(crate) fn card_waits_line(frames: f64) {
         target: "coroq_gpu::host",
         "queues' fence waits per frame (COROQ_QUEUE_WAIT_GPU): {:.1} given to the card once their signal was sent \
          ({:.1} of them before the queue's next submission), {:.1} met on the CPU, {:.1} passed at a present unmet; \
-         {:.1} looks found a bottom-of-pipe write still to land before the signal (the wait stays held)",
+         {:.1} looks found a query's answer, or a value lists wait for, still to land before the signal (the wait stays held)",
         n[WAITS_ON_CARD],
         n[WAITS_OWED],
         n[WAITS_MET],
         n[WAITS_PASSED],
         n[WAITS_BEHIND_WRITE],
     );
+}
+
+#[cfg(test)]
+pub(crate) fn waits_given_to_the_card() -> u64 {
+    CARD_WAITS[WAITS_ON_CARD].load(Ordering::Relaxed)
 }
 
 fn present_drains_all() -> bool {
@@ -712,6 +720,7 @@ extern "system" fn execute(this: This, count: u32, lists: *const This) {
         return;
     }
     let _timed = crate::diag::frame_waits::time_guest_call(crate::diag::frame_waits::GuestCall::Execute);
+    let _chained = crate::diag::frame_chain::span(crate::diag::frame_chain::Kind::Submission);
     let _spent = crate::host::execute_timed();
     crate::memory::census_paths::execute();
     let _ahead = crate::host::ahead::title_call();
@@ -729,6 +738,7 @@ extern "system" fn execute(this: This, count: u32, lists: *const This) {
             None => lists,
         };
         coroq_telemetry::title_thread_name("title: submits");
+        crate::submission::split_proof::submitted(lists);
         let _zones = crate::diag::submit_zones::enter_zone(crate::diag::submit_zones::SubmitZone::Queue);
         #[cfg(feature = "diagnostics")]
         crate::passes::submitted(
@@ -738,6 +748,7 @@ extern "system" fn execute(this: This, count: u32, lists: *const This) {
         );
         if !this.is_null() {
             submit_in_parts(this, lists);
+            crate::host::submission_call_over();
             return;
         }
         let kept = hold(this, || {
@@ -845,6 +856,10 @@ extern "system" fn signal(this: This, fence: This, value: u64) -> HRESULT {
     let _zones = crate::diag::submit_zones::enter_zone(crate::diag::submit_zones::SubmitZone::Signal);
     let _timed = crate::diag::frame_waits::time_guest_call(crate::diag::frame_waits::GuestCall::Signal);
     crate::diag::frame_waits::record_guest_signal(fence as usize, value);
+    #[cfg(feature = "diagnostics")]
+    if !this.is_null() {
+        crate::diag::capture::op(this as usize, || format!("SIGNAL queue kind {} fence {fence:?} value {value}", queue(this).kind));
+    }
     crate::device::fence::asked(fence, value);
     if hold(this, || Held::Signal(crate::device::fence::Kept::new(fence), value)) {
         return S_OK;
@@ -924,6 +939,10 @@ pub(crate) enum Written {
 }
 
 impl Written {
+    pub(crate) fn marks_progress(self) -> bool {
+        matches!(self, Written::Value(_) | Written::GpuTimestamp | Written::SystemTimestamp)
+    }
+
     pub(crate) fn write(self, at: *mut u8, bytes: usize) {
         let own = || {
             unsafe { &*at.cast::<std::sync::atomic::AtomicU64>() }
@@ -1011,6 +1030,7 @@ extern "system" fn present(
     _parameters: *const u8,
 ) -> HRESULT {
     coroq_telemetry::title_thread_name("title: presents");
+    let _chained = crate::diag::frame_chain::span(crate::diag::frame_chain::Kind::Present);
     crate::host::ahead::observe(crate::host::ahead::Observe::Present);
     if crate::host::compute_queue::asynchronous() && !present_wait::ready(this) {
         tracing::error!("queues: present timed out behind a guest wait");
@@ -1020,6 +1040,8 @@ extern "system" fn present(
     crate::pipeline::screen_effects::presented();
     let _zones = crate::diag::submit_zones::enter_zone(crate::diag::submit_zones::SubmitZone::Present);
     let _timed = crate::diag::frame_waits::time_guest_call(crate::diag::frame_waits::GuestCall::Present);
+    #[cfg(feature = "diagnostics")]
+    crate::diag::capture::op(this as usize, || format!("PRESENT frame {}", presented() + 1));
     #[cfg(feature = "diagnostics")]
     crate::diag::copy_counts::mark_present_call();
     #[cfg(feature = "diagnostics")]

@@ -137,6 +137,12 @@ internal static class HardwareProbe {
         public ulong TotalPhys, AvailPhys, TotalPageFile, AvailPageFile, TotalVirtual, AvailVirtual, AvailExtendedVirtual;
     }
     [DllImport("kernel32.dll",SetLastError = true)] static extern bool GlobalMemoryStatusEx([In,Out] MemoryStatus status);
+    [DllImport("kernel32.dll")] static extern bool GetPhysicallyInstalledSystemMemory(out ulong kilobytes);
+
+    internal static long? Installed() {
+        ulong kilobytes;
+        return GetPhysicallyInstalledSystemMemory(out kilobytes) && kilobytes > 0 && kilobytes <= (ulong)(Int64.MaxValue >> 10) ? (long?)((long)kilobytes << 10) : null;
+    }
 
     internal static bool CommitLimit(out long ram,out long limit) {
         long available;
@@ -163,6 +169,7 @@ internal static class HardwareProbe {
             var status = new MemoryStatus();
             if (GlobalMemoryStatusEx(status)) { machine.ram = (long)status.TotalPhys; machine.available_ram = (long)status.AvailPhys; }
         }
+        if (!machine.installed_ram.HasValue) machine.installed_ram = Installed();
         if (machine.logical <= 0) machine.logical = Environment.ProcessorCount;
         if (machine.physical <= 0) {
             try {

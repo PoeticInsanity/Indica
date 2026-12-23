@@ -24,6 +24,7 @@ internal sealed partial class Shell {
         internal int? ReportCode;
         internal string MfgFallback;
         internal string RouteFallback;
+        internal string Fsr4Fallback;
         internal readonly List<string> Hints = new List<string>();
         internal int Pid;
         internal DateTime Started;

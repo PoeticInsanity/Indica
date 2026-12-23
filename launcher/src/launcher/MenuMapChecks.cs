@@ -100,6 +100,7 @@ internal sealed partial class Shell {
                     need(row.At < row.Labels.Length && (row.At >= 0 || row.Kind == RowKind.Own || row.Kind == RowKind.Say || row.Kind == RowKind.Act || !String.IsNullOrEmpty(row.Other)),
                         where + ": " + id + " says its value (" + row.At + " of " + row.Labels.Length + ", " + row.Other + ")");
                     if (!row.Free && String.IsNullOrEmpty(row.Lock)) reasons.Add(where + ": " + id);
+                    if (id == "dlss_nr") need(row.Notes.Contains(shell.M("menu.sw.dlss_nr.rtx40")) == (card.Key == "RTX 4070"),where + ": DLSS 5 is said unofficial on an RTX 40 alone");
                 }
             }
             foreach (var page in MenuMap.Pages) { shell.RowsShown(page.Id); drawn += shell.pane.Rows.Count; }

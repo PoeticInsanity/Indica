@@ -42,11 +42,12 @@ fn capacity() -> u64 {
         return bytes;
     }
     static BYTES: OnceLock<u64> = OnceLock::new();
+    let emulated = crate::memory::ballast::emulated();
     if crate::host::made().is_none() {
-        return 0;
+        return emulated;
     }
     let bytes = *BYTES.get_or_init(crate::host::dedicated_memory);
-    match crate::memory::ballast::emulated() {
+    match emulated {
         0 => bytes,
         emulated => bytes.min(emulated),
     }

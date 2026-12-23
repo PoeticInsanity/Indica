@@ -1,9 +1,10 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use super::unlock::{self, Way};
 use super::{Duration, Host, Instant, Map, Once, OnceLock, succeeded};
 use crate::presentation::upscale::dlss::{CreateFeature, DestroyParams, EvaluateFeature, Ngx, ReleaseFeature, lock, ngx};
-use crate::presentation::upscale::ngx_lock::lock_to_make;
+use crate::presentation::upscale::ngx_lock::{lock_to_make, release};
 use std::ffi::c_void;
 use std::fs::{File, OpenOptions};
 use std::os::windows::ffi::OsStringExt;
@@ -17,14 +18,13 @@ use windows::core::Interface;
 const RUNTIME: &str = "nvngx_dlssnr.dll";
 const SIGNER: &str = "NVIDIA Corporation";
 const INVALID: &str = "Invalid NVIDIA signature on nvngx_dlssnr.dll";
-const MISSING: &str = "NVIDIA's signed nvngx_dlssnr.dll was not found";
+pub(super) const MISSING: &str = "NVIDIA's signed nvngx_dlssnr.dll was not found";
 const NO_NGX: &str = "NVIDIA NGX is not ready: DLSS itself is not available";
 const NOT_LOCAL: &str = "Use absolute local NGX model folders without redirects";
 const UNVERIFIED: &str = "Cannot verify all local copies of nvngx_dlssnr.dll";
 const NOT_OFFERED: &str = "NGX did not offer DLSS 5. Check driver and runtime";
 const NOT_STARTED: &str = "NGX could not start DLSS 5. See the local log";
-const NOT_ON_CARD: &str = "NGX does not offer DLSS 5 on this card";
-const NOT_RTX50: &str = "Requires a GeForce RTX 50 series card";
+pub(super) const NOT_ON_CARD: &str = "NGX does not offer DLSS 5 on this card";
 
 pub(super) const UPDATE: &str = "Update the NVIDIA driver to 610.88 or newer";
 pub(super) const OUT_OF_DATE: u32 = 0xBAD0_000C;
@@ -64,7 +64,7 @@ fn workstation_card(model: &[&str]) -> Option<Card> {
         | ["A2000", "8GB" | "12GB"]
         | ["A3000", "12GB"] => Some(Card::Legacy),
         [
-            "2000" | "3000" | "3500" | "4000" | "5000" | "6000",
+            "500" | "1000" | "2000" | "3000" | "3500" | "4000" | "4500" | "5000" | "5880" | "6000",
             "ADA",
             tail @ ..,
         ]
@@ -342,6 +342,7 @@ struct Capabilities {
     available: Option<i32>,
     needs_driver: Option<i32>,
     init_result: Option<u32>,
+    callback: Option<usize>,
 }
 
 impl Capabilities {
@@ -413,14 +414,17 @@ impl Parameters {
                 .map
                 .get_i32(c"DLSSNR.FeatureInitResult")
                 .map(|v| v as u32),
+            callback: self.map.get_pointer(c"DLSSNRGetStatsCallback"),
         }
     }
 }
 
 impl Drop for Parameters {
     fn drop(&mut self) {
-        let _held = lock();
-        unsafe { (self.destroy)(self.map.params) };
+        let (destroy, params) = (self.destroy, self.map.params as usize);
+        release(move || unsafe {
+            destroy(params as _);
+        });
     }
 }
 
@@ -455,15 +459,21 @@ fn signed_copies<T>(
 }
 
 fn discover(adapter: &DXGI_ADAPTER_DESC1) -> Result<Selection, &'static str> {
+    look(adapter).inspect_err(|why| unlock::leave(why))
+}
+
+fn look(adapter: &DXGI_ADAPTER_DESC1) -> Result<Selection, &'static str> {
     let card = card(
         adapter.VendorId,
         on_wine(),
         &String::from_utf16_lossy(&adapter.Description),
     )
     .ok_or("Requires an eligible NVIDIA RTX GPU on native Windows")?;
-    if !super::rtx50() {
-        return Err(NOT_RTX50);
+    let way = unlock::way();
+    if way == Way::Closed {
+        return Err(unlock::closed_reason());
     }
+    let card = if way == Way::Native { card } else { Card::Legacy };
     let ngx = ngx().ok_or(NO_NGX)?;
     let exe = std::env::current_exe().map_err(|_| "Cannot locate the program folder")?;
     let program = exe.parent().ok_or("Cannot locate the program folder")?;
@@ -479,10 +489,10 @@ fn discover(adapter: &DXGI_ADAPTER_DESC1) -> Result<Selection, &'static str> {
         copies = copies.len(),
         available = ?caps.available,
         needs_driver = ?caps.needs_driver,
-        init_result = format_args!("{:#x?}", caps.init_result),
+        init_result = ?caps.init_result.map(|said| format!("{said:#x}")),
         "DLSS 5 neural rendering: signed copies of NVIDIA's model found and what NGX says of the feature"
     );
-    select(card, !copies.is_empty(), driver, caps)?;
+    unlock::settle(select(card, !copies.is_empty(), driver, caps), caps.callback)?;
     Ok(Selection {
         _signed: copies,
         ngx,
@@ -559,7 +569,9 @@ impl Feature {
             )
         };
         self.handle = handle as usize;
-        (result, began.elapsed())
+        let took = began.elapsed();
+        unlock::created();
+        (result, took)
     }
 
     pub(super) fn created(&self) -> bool {
@@ -589,11 +601,13 @@ impl Drop for Feature {
         if self.handle == 0 {
             return;
         }
-        let _held = lock();
-        let result = unsafe { (self.calls.release)(self.handle as _) };
-        if !succeeded(result) {
-            tracing::warn!(result, "DLSS 5 neural rendering: feature release failed");
-        }
+        let (let_go, handle) = (self.calls.release, self.handle);
+        release(move || {
+            let result = unsafe { let_go(handle as _) };
+            if !succeeded(result) {
+                tracing::warn!(result, "DLSS 5 neural rendering: feature release failed");
+            }
+        });
     }
 }
 
@@ -747,12 +761,16 @@ mod tests {
             "RTX A5000",
             "RTX A5500 Mobile GPU",
             "RTX A6000",
+            "RTX 500 Ada Generation Laptop GPU",
+            "RTX 1000 Ada Generation Laptop GPU",
             "RTX 2000 Ada Generation",
             "RTX 3000 Ada Generation Laptop GPU",
             "RTX 3500 Ada Laptop GPU",
             "NVIDIA RTX 4000 Ada Generation",
             "RTX 4000 SFF Ada Generation",
+            "RTX 4500 Ada Generation",
             "RTX 5000 Ada",
+            "RTX 5880 Ada Generation",
             "RTX 6000 ADA GENERATION",
         ];
         let blackwell = [
@@ -945,13 +963,15 @@ mod tests {
             NOT_OFFERED,
             NOT_STARTED,
             NOT_ON_CARD,
-            NOT_RTX50,
             UPDATE,
             "Cannot identify the selected GPU",
             "Requires an eligible NVIDIA RTX GPU on native Windows",
             "Cannot locate the program folder",
             "NGX capability query failed",
-        ] {
+        ]
+        .into_iter()
+        .chain(unlock::REASONS)
+        {
             let status = super::super::failure_status(why);
             assert!(status.starts_with(why) && status.chars().count() <= 74, "{status}");
         }

@@ -76,7 +76,7 @@ const STARTED: Output = &[("job_id", S), ("state", S), ("plan", O), ("eta_s", N)
 const CHANGED: Output = &[("command", S), ("mode", S), ("game", X), ("changed", X), ("backup", X)];
 const FAILED: Output = &[("code", N), ("reason_id", S), ("error_code", S), ("message", S)];
 pub const TOOLS: &[Tool] = &[
-    Tool { name: "get_config", title: "This PC", about: "This PC as the engine needs it: cards (VRAM, budget, driver and date, Resizable BAR, DXR, mesh shaders), processor, memory, Windows, displays, hardware scheduling, power plan, battery, and what the engine saw of each game. Nothing that identifies the player or the machine.", read_only: true, destructive: false, idempotent: true, params: &[], output: Some(&[("schema", N), ("command", S), ("detected", X), ("cards", A), ("cpu", O), ("memory", O), ("windows", O), ("displays", A), ("hags", X), ("power_plan", X), ("power", X), ("laptop", X), ("agent", X), ("games", A)]) },
+    Tool { name: "get_config", title: "This PC", about: "This PC as the engine needs it: cards (VRAM, budget, driver and date, Resizable BAR, DXR, mesh shaders), processor, memory, Windows, displays, hardware scheduling, power plan and mode, battery, and what the engine saw of each game. Nothing that identifies the player or the machine.", read_only: true, destructive: false, idempotent: true, params: &[], output: Some(&[("schema", N), ("command", S), ("detected", X), ("cards", A), ("cpu", O), ("memory", O), ("windows", O), ("displays", A), ("hags", X), ("power_plan", X), ("power", X), ("laptop", X), ("agent", X), ("games", A)]) },
     Tool { name: "list_games", title: "Library", about: "The library's games: number, title, console, shaders' state.", read_only: true, destructive: false, idempotent: true, params: &[], output: Some(LIST) },
     Tool { name: "get_status", title: "Status", about: "What runs now (an engine, the launcher's window and its state, an agent's job) and each game's shaders: ready, partial, building or needed; prep_incomplete; the welcome screens passed. A benchmark needs the game prepared and past its welcome screens.", read_only: true, destructive: false, idempotent: true, params: &[p("game", Kind::Game, false, "One game's number (default: all).")], output: Some(&[("schema", N), ("command", S), ("engine_running", X), ("engines", X), ("window", X), ("window_state", X), ("job", X), ("agent", X), ("games", A)]) },
     Tool { name: "get_settings_reference", title: "Settings reference", about: "The settings' catalogue: each key, its values, default, when it applies, the variable that overrides it, and its constraints (requires). The keys a matrix takes.", read_only: true, destructive: false, idempotent: true, params: &[p("scope", Kind::Enum(&["graphics", "title", "all"]), false, "graphics.json's own fields, the title's, or all (default).")], output: Some(LIST) },
@@ -180,8 +180,8 @@ fn schema_of(kind: Kind, about: &str) -> Value {
         Kind::Int(a, b) => json!({"type": "integer", "minimum": a, "maximum": b}),
         Kind::Bool => json!({"type": "boolean"}),
         Kind::Enum(values) => json!({"type": "string", "enum": values}),
-        Kind::Settings => json!({"type": "object", "maxProperties": 32, "additionalProperties": {"type": "string", "maxLength": 64}, "propertyNames": {"pattern": "^[a-z][a-z0-9_]{0,63}$"}}),
-        Kind::Pairs => json!({"type": "object", "minProperties": 1, "maxProperties": 32, "additionalProperties": {"type": "string", "maxLength": 64}, "propertyNames": {"pattern": "^[a-z][a-z0-9_]{0,63}$"}}),
+        Kind::Settings => json!({"type": "object", "maxProperties": 32, "additionalProperties": {"type": "string", "maxLength": 64}, "propertyNames": {"pattern": "^[a-z][a-z0-9_.]{0,63}$"}}),
+        Kind::Pairs => json!({"type": "object", "minProperties": 1, "maxProperties": 32, "additionalProperties": {"type": "string", "maxLength": 64}, "propertyNames": {"pattern": "^[a-z][a-z0-9_.]{0,63}$"}}),
         Kind::Bindings => json!({"type": "object"}),
         Kind::Factors => json!({"type": "object", "maxProperties": 8, "propertyNames": {"pattern": "^[a-z][a-z0-9_]{0,63}$"},
             "additionalProperties": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"type": "string", "maxLength": 64}}}),
@@ -228,7 +228,7 @@ pub fn describe(t: &Tool, version: &str) -> Value {
 }
 
 fn key_ok(k: &str) -> bool {
-    !k.is_empty() && k.len() <= 64 && k.as_bytes()[0].is_ascii_lowercase() && k.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+    !k.is_empty() && k.len() <= 64 && k.as_bytes()[0].is_ascii_lowercase() && k.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'.')
 }
 fn word_ok(v: &str) -> bool {
     !v.is_empty() && v.len() <= 64 && !v.chars().any(|c| c.is_control() || c == ';' || c == '=' || c == ',')

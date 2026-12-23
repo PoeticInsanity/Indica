@@ -1,6 +1,16 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::marker::PhantomData;
+use std::mem::ManuallyDrop;
+use std::ops::Deref;
+use std::sync::{Arc, OnceLock};
+
+use windows::Win32::Graphics::Direct3D12::ID3D12Resource;
+
+use crate::host::{HostList, KeptByList};
+use crate::memory::shadow::Shadow;
+
 #[derive(Clone, Copy)]
 pub(super) enum Asker {
     Vertex,
@@ -30,36 +40,71 @@ impl Asker {
     }
 }
 
-pub(super) enum Found {
-    Fed(&'static std::sync::Arc<crate::memory::shadow::Shadow>),
-    Held(std::sync::Arc<crate::memory::shadow::Shadow>),
+pub(super) enum ReadCopy<'l> {
+    HeldByList(ManuallyDrop<Arc<Shadow>>, PhantomData<&'l HostList>),
+    Counted(Arc<Shadow>),
 }
 
-impl Found {
-    pub(super) fn into_arc(self) -> std::sync::Arc<crate::memory::shadow::Shadow> {
+impl<'l> ReadCopy<'l> {
+    pub(super) fn held(list: &'l HostList, copy: &Arc<Shadow>) -> Self {
+        if !counted_once() || !copy.fed() && !copy.only_held() {
+            return ReadCopy::Counted(copy.clone());
+        }
+        if !copy.fed() {
+            list.hold_copy(copy);
+        }
+        ReadCopy::HeldByList(ManuallyDrop::new(unsafe { std::ptr::read(copy) }), PhantomData)
+    }
+
+    pub(super) fn kept(&self) -> Option<KeptByList<'_, ID3D12Resource>> {
         match self {
-            Found::Fed(fed) => fed.clone(),
-            Found::Held(held) => held,
+            ReadCopy::HeldByList(copy, _) => Some(KeptByList::new(&copy.buffer)),
+            ReadCopy::Counted(_) => None,
         }
     }
 }
 
-impl std::ops::Deref for Found {
-    type Target = std::sync::Arc<crate::memory::shadow::Shadow>;
+impl Deref for ReadCopy<'_> {
+    type Target = Arc<Shadow>;
 
-    fn deref(&self) -> &Self::Target {
+    fn deref(&self) -> &Arc<Shadow> {
         match self {
-            Found::Fed(fed) => fed,
-            Found::Held(held) => held,
+            ReadCopy::HeldByList(copy, _) => copy,
+            ReadCopy::Counted(copy) => copy,
         }
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(super) static COUNTED_BY_EACH_DRAW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub(super) fn counted_once() -> bool {
+    #[cfg(test)]
+    if COUNTED_BY_EACH_DRAW.get() {
+        return false;
+    }
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var_os("COROQ_SHARED_COUNTED_ONCE").is_none_or(|v| v != "0");
+        tracing::info!(
+            target: "coroq_gpu::submission",
+            on,
+            "draws: what all lists share, the buffers of indirect draws and the slots of root views, is counted {} \
+             (COROQ_SHARED_COUNTED_ONCE{})",
+            if on { "once a list, slots 16 at a time" } else { "by each draw" },
+            if on { "=0: by each draw, as before" } else { "=0" }
+        );
+        on
+    })
 }
 
 const MEMO_LINES: usize = 64;
 
 #[derive(Default)]
 pub(super) struct Memo {
-    slots: Vec<Option<(u64, u64, std::sync::Arc<crate::memory::shadow::Shadow>)>>,
+    slots: Vec<Option<(u64, u64, Arc<Shadow>)>>,
     filled: usize,
     seq: u64,
     frame: u64,
@@ -74,7 +119,7 @@ impl Memo {
     }
 
     #[track_caller]
-    pub(super) fn find(&mut self, address: u64, len: u64, asker: Asker) -> Option<Found> {
+    pub(super) fn find(&mut self, address: u64, len: u64, asker: Asker) -> Option<&Arc<Shadow>> {
         #[cfg(feature = "diagnostics")]
         use crate::submission::descriptor::host::drawstat;
         #[cfg(not(feature = "diagnostics"))]
@@ -96,7 +141,7 @@ impl Memo {
                     fresh.as_ref().map(|f| (f, address, len)),
                 );
             }
-            return Some(Found::Fed(fed));
+            return Some(fed);
         }
         let seq = crate::submission::descriptor::stage::buffer_seq();
         let frame = crate::submission::frame::current();
@@ -110,10 +155,22 @@ impl Memo {
         }
         let h = (address ^ address >> 17 ^ len.rotate_left(29)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
         let i = (h >> 58) as usize % MEMO_LINES;
-        if let Some((a, l, shadow)) = &self.slots[i]
-            && *a == address
-            && *l == len
-        {
+        let known = self.slots[i].as_ref().is_some_and(|slot| (slot.0, slot.1) == (address, len));
+        if !known {
+            #[cfg(feature = "diagnostics")]
+            drawstat::add(
+                match asker {
+                    Asker::RootSrv => drawstat::FIND_ROOT_SRV,
+                    asker => drawstat::FINDS + asker as usize,
+                },
+                1,
+            );
+            let found = crate::memory::shadow::find(address, len)?;
+            self.filled += usize::from(self.slots[i].is_none());
+            self.slots[i] = Some((address, len, found));
+        }
+        let shadow = self.slots[i].as_ref().map(|slot| &slot.2)?;
+        if known {
             #[cfg(feature = "diagnostics")]
             {
                 drawstat::add(drawstat::RESOLVED_MEMO, 1);
@@ -130,24 +187,8 @@ impl Memo {
                 );
             }
             shadow.used_again();
-            return Some(Found::Held(shadow.clone()));
         }
-        #[cfg(feature = "diagnostics")]
-        drawstat::add(
-            match asker {
-                Asker::RootSrv => drawstat::FIND_ROOT_SRV,
-                asker => drawstat::FINDS + asker as usize,
-            },
-            1,
-        );
-        let found = crate::memory::shadow::find(address, len);
-        if let Some(shadow) = &found {
-            if self.slots[i].is_none() {
-                self.filled += 1;
-            }
-            self.slots[i] = Some((address, len, shadow.clone()));
-        }
-        found.map(Found::Held)
+        Some(shadow)
     }
 }
 

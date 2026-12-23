@@ -258,7 +258,7 @@ internal sealed partial class Shell {
         if (!FgBaseLow(g.benchFg,g.benchFps,settings.FrameGeneration)) return null;
         string key = TitleKey(g) + "|" + g.benchAt;
         if (fgLowClosed.Contains(key)) return null;
-        string lower = settings.Upscaler == "dlss" || settings.Upscaler == "fsr" ? NotchLower(settings.DlssMode) : null;
+        string lower = GraphicsSettings.Upscales(settings.Upscaler) ? NotchLower(settings.DlssMode) : null;
         return Warning(T("fgBaseLow"),lower == null || settings.ReadOnly || Held(g) ? null : T("fgBaseLower"),delegate {
             var now = GraphicsFor(g);
             if (now.ReadOnly) return;
@@ -269,6 +269,7 @@ internal sealed partial class Shell {
     }
     readonly HashSet<string> heavyClosed = new HashSet<string>();
     static readonly string[] HeavyShots = { "details-heavy" };
+    static string HeavyRow(string key) { return key == "rayTracing" ? "ray_tracing_mode" : CliExtras.SettingKey(key); }
     FrameworkElement HeavyStrip(GameEntry g) {
         var t = Tuned;
         if (t == null) return null;
@@ -286,7 +287,7 @@ internal sealed partial class Shell {
         if (heavyClosed.Contains(closedKey)) return null;
         var output = OutputOf(settings);
         string detail = why == "slow" ? T("heavySlow",lastFps.Value.ToString("0",locale.Culture)) : T("heavyNative",output[0] + " × " + output[1]);
-        return Warning(detail,T("gameSettings"),delegate { if (current == g) OpenTab(g,"settings"); },delegate { heavyClosed.Add(closedKey); RenderPage(false); });
+        return Warning(detail,T("gameSettings"),delegate { if (current == g) ShowSetting(g,HeavyRow(Optimizer.HeavierSettings(t,settings,display).First())); },delegate { heavyClosed.Add(closedKey); RenderPage(false); });
     }
 }
 }

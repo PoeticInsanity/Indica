@@ -18,7 +18,7 @@ internal sealed class SwitchKey {
 }
 
 internal static class SwitchKeys {
-    internal const string CardAmd = "amd", CardNvidia = "nvidia", CardRtx50 = "rtx50";
+    internal const string CardAmd = "amd", CardNvidia = "nvidia", CardRtx40And50 = "rtx40and50";
     internal const string Upscaling = "upscaling", Generation = "generation", Performance = "performance", Memory = "memory", Troubleshooting = "troubleshooting";
     internal const string Intro = "skip_intro";
     internal const string Fsr = "fsr", Lighting = "lighting", DualSense = "dualsense";
@@ -30,7 +30,7 @@ internal static class SwitchKeys {
         return new SwitchKey { Key = key, Env = env, Words = words, Card = card, Page = page, Advanced = advanced, Group = group };
     }
     internal static readonly SwitchKey[] All = {
-        Make("dlss_nr","COROQ_DLSS_NR",new[]{"off","auto","on"},CardRtx50,1,false,Upscaling),
+        Make("dlss_nr","COROQ_DLSS_NR",new[]{"off","auto","on"},CardRtx40And50,1,false,Upscaling),
         Make("render_grid","COROQ_RENDER_GRID",OnOff,null,1,true,Upscaling),
         Make("menu_fg_pause","COROQ_MENU_FG_PAUSE",OnOff,null,1,false,Generation),
         Make("rt_hold_frames","COROQ_RT_HOLD_FRAMES",AutoOff,null,2,true,null),
@@ -72,22 +72,22 @@ internal static class SwitchKeys {
         Make("camera_turn","COROQ_MOUSE_TURN_UNCLAMPED",new[]{"all","mouse","title"},null,5,true,null),
         Make("audio_cores","COROQ_AUDIO_CORES",new[]{"fast","primary","all"},null,7,true,null),
         Make("audio_realtime","COROQ_AUDIO_MMCSS",OffOn,null,7,true,null),
-        Make("dlss_nr_strength","COROQ_DLSS_NR_STRENGTH",new[]{"100","80","60","40","20"},CardRtx50,1,true,Upscaling),
-        Make("dlss_nr_passes","COROQ_DLSS_NR_PASSES",new[]{"1","2","3"},CardRtx50,1,true,Upscaling),
-        Make("dlss_nr_intensity","COROQ_DLSS_NR_INTENSITY",NrStrengths,CardRtx50,1,true,Upscaling),
-        Make("dlss_nr_detail","COROQ_DLSS_NR_STRUCTURE",NrStrengths,CardRtx50,1,true,Upscaling),
-        Make("dlss_nr_tone","COROQ_DLSS_NR_TONE",NrStrengths,CardRtx50,1,true,Upscaling),
-        Make("dlss_nr_faces","COROQ_DLSS_NR_SKIN",NrStrengths,CardRtx50,1,true,Upscaling),
+        Make("dlss_nr_strength","COROQ_DLSS_NR_STRENGTH",new[]{"100","80","60","40","20"},CardRtx40And50,1,true,Upscaling),
+        Make("dlss_nr_passes","COROQ_DLSS_NR_PASSES",new[]{"1","2","3"},CardRtx40And50,1,true,Upscaling),
+        Make("dlss_nr_intensity","COROQ_DLSS_NR_INTENSITY",NrStrengths,CardRtx40And50,1,true,Upscaling),
+        Make("dlss_nr_detail","COROQ_DLSS_NR_STRUCTURE",NrStrengths,CardRtx40And50,1,true,Upscaling),
+        Make("dlss_nr_tone","COROQ_DLSS_NR_TONE",NrStrengths,CardRtx40And50,1,true,Upscaling),
+        Make("dlss_nr_faces","COROQ_DLSS_NR_SKIN",NrStrengths,CardRtx40And50,1,true,Upscaling),
         Make("tree_distance","COROQ_TREE_DISTANCE",new[]{"100%","150%","200%","300%","400%"},null,0,false,World),
         Make("trees_after_world","COROQ_TREES_AFTER_WORLD",OnOff,null,3,true,Troubleshooting),
         Make("dolby_vision","COROQ_DOLBY_VISION",AutoOnOff,null,0,true,Display),
         Make("dolby_vision_hold","COROQ_DOLBY_VISION_HOLD",OffOn,null,0,true,Display),
         Make("resizable_bar","COROQ_REBAR",OnOff,null,0,true,Memory),
-        Make("dlss_nr_scale","COROQ_DLSS_NR_SCALE",new[]{"100","75","50","25"},CardRtx50,1,true,Upscaling),
-        Make("dlss_nr_preset","COROQ_DLSS_NR_PRESET",new[]{"auto","a","b"},CardRtx50,1,true,Upscaling),
-        Make("dlss_nr_style","COROQ_DLSS_NR_MODEL",new[]{"1","0","2"},CardRtx50,1,true,Upscaling),
-        Make("dlss_nr_auto_mask","COROQ_DLSS_NR_AUTOMASK",OnOff,CardRtx50,1,true,Upscaling),
-        Make("fsr_version","COROQ_FSR_VERSION",new[]{"auto","4","3.1"},null,1,false,Fsr),
+        Make("dlss_nr_scale","COROQ_DLSS_NR_SCALE",new[]{"100","75","50","25"},CardRtx40And50,1,true,Upscaling),
+        Make("dlss_nr_preset","COROQ_DLSS_NR_PRESET",new[]{"auto","a","b"},CardRtx40And50,1,true,Upscaling),
+        Make("dlss_nr_style","COROQ_DLSS_NR_MODEL",new[]{"1","0","2"},CardRtx40And50,1,true,Upscaling),
+        Make("dlss_nr_auto_mask","COROQ_DLSS_NR_AUTOMASK",OnOff,CardRtx40And50,1,true,Upscaling),
+        Make("fsr_version","COROQ_FSR_VERSION",new[]{"auto","4","3.1"},CardAmd,1,false,Fsr),
         Make("fsr_sharpener","COROQ_FSR_SHARPENER",new[]{"rcas","nis"},null,1,true,Fsr),
         Make("rr_raw_shadows","COROQ_RAW_SHADOWS",new[]{"off","sun","both"},CardNvidia,1,true,Upscaling),
         Make("xbox_light","COROQ_XBOX_LED",OnOff,null,5,true,Lighting),
@@ -119,6 +119,16 @@ internal static class SwitchKeys {
     }
 }
 
+internal static class Dlss5 {
+    internal const string OnRtx40 = "COROQ_DLSS_NR_RTX40";
+    internal static bool Offered(Gpu gpu) { return gpu != null && (gpu.RtxSeries == 50 || Unofficial(gpu)); }
+    internal static bool Unofficial(Gpu gpu) { return gpu != null && gpu.RtxSeries == 40 && Product.Enabled(OnRtx40); }
+    internal static bool Unlocked(Gpu gpu,Dictionary<string,object> caps) {
+        var seen = caps.Get("neural_rendering") as Dictionary<string,object>;
+        return Unofficial(gpu) && !Equals(seen.Get("unofficial"),false);
+    }
+}
+
 internal sealed partial class GraphicsSettings {
     internal string SwitchWord(string key) { return (string)Setting(key); }
     internal void SetSwitch(string key,string word) {
@@ -129,13 +139,14 @@ internal sealed partial class GraphicsSettings {
 }
 
 internal sealed partial class Shell {
-    bool SwitchShown(SwitchKey s) {
-        if (demo || s.Card == null) return true;
+    bool cardOnly;
+    bool SwitchShown(SwitchKey s) { return demo && !cardOnly || CardHas(s); }
+    bool CardHas(SwitchKey s) {
         var gpu = hardware == null ? null : hardware.Preferred;
         switch (s.Card) {
             case SwitchKeys.CardAmd: return AmdCard();
             case SwitchKeys.CardNvidia: return NvidiaCard();
-            case SwitchKeys.CardRtx50: return NvidiaCard() && gpu != null && gpu.RtxSeries == 50;
+            case SwitchKeys.CardRtx40And50: return NvidiaCard() && Dlss5.Offered(gpu);
             default: return true;
         }
     }

@@ -85,12 +85,48 @@ internal sealed partial class Shell {
             p.stayOpenWhilePlaying = true; shell.playing = true;
             shell.WindowState = WindowState.Minimized; shell.QuietStateChanged();
             need(!shell.quiet,"kept open: never at rest");
+            StillChecks(home,shell,need);
             foreach (var t in new[]{ shell.padTimer, shell.journalTimer, shell.holderTimer, benchWatch, shell.sessionTimer }) t.Stop();
         } finally {
             if (Motion.Held) Motion.Release();
             Motion.Still = still;
         }
-        Console.WriteLine("quietGame: on by default, its switch in every language; at rest the animations, the clock and the pad stop, the journal slows, the game's watch goes on; live again as before");
+        Console.WriteLine("quietGame: on by default, its switch in every language; at rest the animations, the clock and the pad stop, the journal slows, the game's watch goes on; live again as before; no endless animation while a game draws behind an open launcher, nor in a benchmark");
+    }
+
+    static void StillChecks(string home,Shell shell,Action<bool,string> need) {
+        Func<string,JournalSession> at = startup => new JournalSession { Startup = startup };
+        need(StillFor(at("world"),0,false) && StillFor(at("shaders"),1,false),"the world drawn, or a benchmark under way: no endless animation");
+        need(!StillFor(at("shaders"),0,false) && !StillFor(at("loading"),-1,false) && !StillFor(at(null),0,false),"still loading: the animations run");
+        need(!StillFor(at("world"),1,true),"the launcher in use: the animations run");
+        need(!StillFor(new JournalSession { Startup = "world", EngineCode = 0 },1,false) && !StillFor(new JournalSession { Startup = "world", Phase = "stopped" },1,false),
+            "the game over: the animations run");
+        var shift = (TranslateTransform)Motion.Shimmer(shell.pal).RelativeTransform;
+        shell.sessionTimer.Start();
+        shell.StillTick(at("shaders"));
+        need(!Motion.Held && shift.HasAnimatedProperties,"kept open, the game loading: the shimmer runs");
+        shell.StillTick(at("world"));
+        need(Motion.Held && !shift.HasAnimatedProperties && !shell.quiet && shell.sessionTimer.IsEnabled,"kept open, the game drawing: the shimmer stands, the clock goes on");
+        shell.Hush(); shell.Wake();
+        need(Motion.Held,"the window brought back while the game draws: the shimmer stands");
+        shell.playing = false; shell.QuietEnd(false);
+        need(!Motion.Held && shift.HasAnimatedProperties,"kept open, the game over: the shimmer runs again");
+        shell.playing = true; shell.bench = new BenchRun();
+        shell.StillTick(at("shaders"));
+        need(!Motion.Held,"a benchmark loading: the shimmer runs");
+        shell.bench.Events = 1;
+        shell.StillTick(at("shaders"));
+        need(Motion.Held && !shell.quiet,"a benchmark under way: the shimmer stands");
+        shell.playing = false; shell.QuietEnd(false); shell.bench = null;
+        need(!Motion.Held,"the benchmark over: the shimmer runs again");
+        string saved = Environment.GetEnvironmentVariable(StillSwitch);
+        Shell before;
+        Environment.SetEnvironmentVariable(StillSwitch,"0");
+        try { before = new Shell(home,new Preferences { onboarded = true, language = "en" },true); } finally { Environment.SetEnvironmentVariable(StillSwitch,saved); }
+        before.playing = true;
+        before.StillTick(at("world"));
+        need(!Motion.Held,"switched off: the animations run as before");
+        before.playing = false;
     }
 
     internal static void QuietCpu(string home) {

@@ -1,6 +1,7 @@
 use super::fg_reason::fg_route_shown;
 use super::locks::refused;
 use super::{number, tr};
+use crate::framewarp;
 use coroq_game::settings::Target;
 use coroq_gpu::{
     memory::card_budget,
@@ -9,19 +10,33 @@ use coroq_gpu::{
     presentation::{
         antilag,
         framegen::{
+            another_presents,
             dlssfg::{self, Generator},
             offer::{self, Tier},
-            unlocker,
+            swap_maker, unlocker, xefg, xefg_mfg,
         },
         low_latency::{self, Row, Unarmed},
         reflex,
-        upscale::dlss,
+        upscale::{dlss, nr},
     },
 };
 
 #[cfg(any(test, feature = "overlay-shot"))]
 thread_local! {
     static SIMULATED: std::cell::Cell<Option<Tier>> = const { std::cell::Cell::new(None) };
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(in crate::settings::menu) static ANOTHER_PRESENTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub(super) fn warp_waits() -> bool {
+    #[cfg(test)]
+    if ANOTHER_PRESENTS.get() {
+        return true;
+    }
+    another_presents()
 }
 
 pub(in crate::settings::menu) fn tier() -> Option<Tier> {
@@ -86,9 +101,14 @@ pub(super) fn latency_lock(row: Row) -> Option<String> {
     }
 }
 
-pub(super) fn latency_waits(row: Row) -> bool {
+fn xess_generates_next(s: &super::State) -> bool {
+    let generates = super::word(s, "frame_generation").is_some_and(|word| word != "off");
+    super::word(s, "frame_generator").map_or_else(|| generates && own_generator(s) == Some("xess"), |word| word == "xess")
+}
+
+pub(super) fn latency_waits(s: &super::State, row: Row) -> bool {
     if preview() {
-        return false;
+        return row.own_switch().is_some() && !(row == Row::Xell && xess_generates_next(s));
     }
     let why = match row {
         Row::Reflex => None,
@@ -106,15 +126,15 @@ fn switched_note(why: Unarmed) -> String {
     super::locale::format(&tr("menu.status.forced"), &[&low_latency::assignment(why)])
 }
 
-pub(super) fn latency_off(s: &super::State, i: usize) -> bool {
+pub(in crate::settings::menu) fn latency_off(s: &super::State, i: usize) -> bool {
     if s.opts[i].def.target != Target::Reflex {
         return false;
     }
-    latency_row().is_some_and(|row| latency_shows_off(row, latency_waits(row), super::launch(s).vendor_latency, antilag::allowed()))
+    latency_row().is_some_and(|row| latency_shows_off(row, latency_waits(s, row), super::launch(s).vendor_latency, antilag::allowed()))
 }
 
 pub(in crate::settings::menu) fn latency_waiting(s: &super::State, i: usize) -> bool {
-    s.opts[i].def.target == Target::Reflex && latency_row().is_some_and(latency_waits)
+    s.opts[i].def.target == Target::Reflex && latency_row().is_some_and(|row| latency_waits(s, row))
 }
 
 pub(in crate::settings::menu) fn latency_pick(s: &super::State, i: usize, to: super::Pick) -> Option<(bool, bool)> {
@@ -127,8 +147,17 @@ pub(in crate::settings::menu) fn latency_pick(s: &super::State, i: usize, to: su
     Some((level, level && row == Row::AntiLag && !antilag::allowed()))
 }
 
-pub(super) fn frame_warp_visible() -> bool {
-    tier().is_none_or(|t| matches!(t, Tier::Rtx20 | Tier::Rtx30 | Tier::Rtx40 | Tier::Rtx50))
+pub(super) fn xess_warped() -> bool {
+    framewarp::setting() && !xefg::asked()
+}
+
+fn xess_picked(s: &super::State) -> Option<bool> {
+    super::word(s, "frame_generator").map(|word| word == "xess" && !xess_warped())
+}
+
+pub(super) fn reflex_held_on(s: &super::State) -> bool {
+    let xess = || xess_picked(s).unwrap_or_else(xefg::asked);
+    latency_row().is_none() && super::word(s, "frame_generation").is_some_and(|word| word != "off") && !xess()
 }
 
 pub(super) fn preview() -> bool {
@@ -142,6 +171,10 @@ pub(super) fn preview() -> bool {
 #[cfg(any(test, feature = "overlay-shot"))]
 pub(in crate::settings) fn shown_as(card: Option<Tier>) {
     SIMULATED.set(card);
+}
+
+pub(super) fn neural_waits() -> bool {
+    if preview() { tier() == Some(Tier::Rtx40) } else { nr::at_the_next_start() }
 }
 
 pub(super) fn amd() -> bool {
@@ -170,19 +203,55 @@ pub(super) fn generator_lock(s: &super::State) -> Option<String> {
     if !adapter::nvidia(card) {
         return Some(tr("panel.nvidia_only"));
     }
-    let older = matches!(card, Tier::Rtx20 | Tier::Rtx30) && dlss::native_at_start() && !super::launch(s).fg_route;
+    let own_route = preview() || dlss::native_at_start();
+    let older = matches!(card, Tier::Rtx20 | Tier::Rtx30) && own_route && !route_next(s);
+    if older && route_warped(s) {
+        return Some(tr("fg.why.frame_warp"));
+    }
     (older || matches!(card, Tier::OtherNvidia)).then(|| tr("panel.fg_native"))
+}
+
+pub(super) fn route_next(s: &super::State) -> bool {
+    super::launch(s).fg_route && !framewarp::setting()
+}
+
+pub(super) fn route_warped(s: &super::State) -> bool {
+    super::launch(s).fg_route && framewarp::setting()
+}
+
+pub(super) fn own_upscaler() -> Option<&'static str> {
+    if !preview() && !dlss::native_at_start() {
+        return dlss::automatic_now();
+    }
+    Some(match tier().unwrap_or_else(offer::tier) {
+        Tier::Rtx50 | Tier::Rtx40 | Tier::Rtx30 | Tier::Rtx20 => "dlss",
+        Tier::Intel if preview() || dlss::xess_first() => "xess",
+        _ => "fsr",
+    })
 }
 
 pub(super) fn own_generator(s: &super::State) -> Option<&'static str> {
     if !preview() && !dlss::native_at_start() {
-        return dlssfg::engine_choice().map(Generator::word);
+        return xefg::first().or_else(dlssfg::engine_choice).map(Generator::word);
     }
     let scheduled = preview() || platform::hags().is_none_or(|hags| hags.enabled);
-    Some(first_generator(tier().unwrap_or_else(offer::tier), scheduled, super::launch(s).fg_route).word())
+    let card = tier().unwrap_or_else(offer::tier);
+    Some(first_generator(card, scheduled, route_next(s), xess_first(card, framewarp::setting())).word())
 }
 
-fn first_generator(card: Tier, scheduled: bool, route: bool) -> Generator {
+fn xess_first(card: Tier, warped: bool) -> bool {
+    let arc = if preview() { card == Tier::Intel } else { swap_maker::auto_prefers_xess() };
+    arc && !warped
+}
+
+pub(in crate::settings) fn auto_takes_xess() -> bool {
+    swap_maker::auto_takes_xess(xess_first(tier().unwrap_or(Tier::Unknown), false))
+}
+
+fn first_generator(card: Tier, scheduled: bool, route: bool, xess: bool) -> Generator {
+    if xess {
+        return Generator::Xess;
+    }
     let made = match card {
         Tier::Rtx50 | Tier::Rtx40 => true,
         Tier::Rtx30 | Tier::Rtx20 => route,
@@ -193,24 +262,24 @@ fn first_generator(card: Tier, scheduled: bool, route: bool) -> Generator {
 
 pub(super) fn unprobed_multiplier(s: &super::State, generated: u32) -> Option<String> {
     let card = tier()?;
-    use coroq_gpu::presentation::framegen::xefg;
-    let generator = super::word(s, "frame_generator");
-    if generator == Some("fsr") {
+    if super::word(s, "frame_generator") == Some("fsr") {
         return multiplier_limit("FSR", 2, generated);
     }
-    let xess = generator.map_or_else(xefg::asked, |word| word == "xess");
+    let xess = xess_picked(s).unwrap_or_else(|| xefg::asked() || xess_first(card, framewarp::setting()));
     if xess && generated > 0 && xefg::offered().is_some() && !preview() {
         return super::fg_reason::multiplier_reason(generated);
     }
-    unprobed_limit(card, xess, super::launch(s).fg_route, generated)
+    let unlocked = super::fg_reason::mfg_unlocker_env().unwrap_or(!super::launch(s).mfg_unlocker_off);
+    unprobed_limit(card, xess, route_next(s), unlocked, generated)
 }
 
-fn unprobed_limit(card: Tier, xess: bool, route: bool, generated: u32) -> Option<String> {
+fn unprobed_limit(card: Tier, xess: bool, route: bool, unlocked: bool, generated: u32) -> Option<String> {
     let (name, most) = if xess {
-        ("XeSS", 2)
+        ("XeSS", if card == Tier::Intel { xefg_mfg::MOST_GENERATED + 1 } else { 2 })
     } else {
         match card {
-            Tier::Rtx50 => ("DLSS", 4),
+            Tier::Rtx50 => return (generated > 3).then(|| tr("fg.why.not_asked")),
+            Tier::Rtx40 if unlocked => ("DLSS", unlocker::MOST_GENERATED + 1),
             Tier::Rtx40 => ("DLSS", 2),
             Tier::Rtx30 | Tier::Rtx20 if route => ("DLSS", unlocker::route_ceiling() + 1),
             _ => ("FSR", 2),
@@ -270,14 +339,69 @@ mod tests {
             (Tier::Intel, true, true, Fsr),
             (Tier::Unknown, true, true, Fsr),
         ] {
-            assert_eq!(first_generator(card, scheduled, route), first, "{card:?}, {scheduled}, {route}");
+            assert_eq!(first_generator(card, scheduled, route, false), first, "{card:?}, {scheduled}, {route}");
+        }
+        assert_eq!(first_generator(Tier::Intel, true, true, true), Generator::Xess);
+    }
+
+    #[test]
+    fn xess_makes_up_to_three_pictures_on_intel_and_one_on_other_cards() {
+        for (card, most) in [(Tier::Intel, 4), (Tier::Amd, 2), (Tier::Rtx50, 2)] {
+            assert_eq!(unprobed_limit(card, true, false, true, most - 1), None, "{card:?}");
+            assert!(unprobed_limit(card, true, false, true, most).is_some_and(|said| said.contains("XeSS")), "{card:?}");
         }
     }
 
     #[test]
     fn an_older_rtx_card_takes_more_than_one_picture_by_its_own_route_alone() {
-        assert_eq!(unprobed_limit(Tier::Rtx30, false, true, unlocker::route_ceiling()), None);
-        assert!(unprobed_limit(Tier::Rtx30, false, true, unlocker::route_ceiling() + 1).is_some_and(|said| said.contains("DLSS")));
-        assert!(unprobed_limit(Tier::Rtx30, false, false, 2).is_some_and(|said| said.contains("FSR")));
+        assert_eq!(unprobed_limit(Tier::Rtx30, false, true, true, unlocker::route_ceiling()), None);
+        assert!(unprobed_limit(Tier::Rtx30, false, true, true, unlocker::route_ceiling() + 1).is_some_and(|said| said.contains("DLSS")));
+        assert!(unprobed_limit(Tier::Rtx30, false, false, true, 2).is_some_and(|said| said.contains("FSR")));
+    }
+
+    #[test]
+    fn a_newer_rtx_card_is_not_told_a_limit_it_does_not_have() {
+        for unlocked in [false, true] {
+            assert_eq!(unprobed_limit(Tier::Rtx50, false, false, unlocked, 3), None);
+            for beyond in [4, 5, 7] {
+                assert_eq!(unprobed_limit(Tier::Rtx50, false, false, unlocked, beyond), Some(tr("fg.why.not_asked")), "{beyond}");
+            }
+        }
+        assert_eq!(unprobed_limit(Tier::Rtx40, false, false, true, 5), None);
+        assert!(unprobed_limit(Tier::Rtx40, false, false, true, 6).is_some_and(|said| said.contains("×6")));
+        assert_eq!(unprobed_limit(Tier::Rtx40, false, false, false, 1), None);
+        assert!(unprobed_limit(Tier::Rtx40, false, false, false, 2).is_some_and(|said| said.contains("×2")));
+    }
+
+    #[test]
+    fn every_card_finds_in_the_menu_what_the_layer_decides_for_it() {
+        for card in crate::settings::menu::cards::that_start() {
+            let on = &card.word;
+            shown_as(Some(card.tier));
+            assert_eq!(card.upscaler == "dlss", card.rtx(), "{on}");
+            assert_eq!(own_upscaler(), Some(card.upscaler.as_str()), "{on}");
+            let locked = match card.tier {
+                Tier::Amd | Tier::Intel => Some("panel.nvidia_only"),
+                Tier::OtherNvidia => Some("panel.rtx_only"),
+                _ => None,
+            };
+            assert_eq!(dlss_lock(), locked.map(tr), "{on}");
+            let row = latency_row().map_or("reflex", |row| if row == Row::AntiLag { "anti_lag" } else { "xell" });
+            assert_eq!(row, card.latency, "{on}");
+            assert_eq!(reflex_visible(), card.latency == "reflex", "{on}");
+            assert_eq!(route_visible(), matches!(card.tier, Tier::Rtx20 | Tier::Rtx30), "{on}");
+            assert_eq!(mfg_unlocker_visible(), card.tier == Tier::Rtx40, "{on}");
+            let xess = xess_first(card.tier, false);
+            assert!(!xess_first(card.tier, true), "{on}");
+            let most = (1..8).find(|&made| unprobed_limit(card.tier, xess, false, true, made).is_some());
+            let made = match card.tier {
+                Tier::Rtx50 => (Generator::Dlss, Some(4)),
+                Tier::Rtx40 => (Generator::Dlss, Some(6)),
+                Tier::Intel => (Generator::Xess, Some(4)),
+                _ => (Generator::Fsr, Some(2)),
+            };
+            assert_eq!((first_generator(card.tier, true, false, xess), most), made, "{on}");
+        }
+        shown_as(None);
     }
 }

@@ -46,6 +46,7 @@
   "playMods": "{0}, {1} Mods aktiv",
   "playNewDriver": "Der Grafiktreiber ist neu, die Shader werden daher einmal neu erstellt",
   "playNewEngine": "Coroq ist neu, die Shader werden daher einmal neu erstellt",
+  "playNewFolder": "Coroq liegt in einem anderen Ordner, die Shader werden daher einmal neu erstellt",
   "playAfterGame": "Seine Shader kommen nach denen von {0}",
   "playNowSub": "Anfangs mit Ruckeln",
   "playRetryKept": "Ein neuer Versuch behält, was fertig ist",

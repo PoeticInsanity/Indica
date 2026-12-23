@@ -10,6 +10,9 @@ use coroq_shader::emit::HostShader;
 use super::content_cache::retained;
 use super::{KEPT, Shader, Translated, guard, host, shader_cache, translator};
 
+#[cfg(test)]
+mod for_test;
+
 const SWITCH: &str = "COROQ_SHADER_CODE_RELEASE";
 const MOST_RAM_MB: u64 = 24 * 1024 + 512;
 const IDLE_MS: u64 = 30_000;
@@ -174,6 +177,10 @@ impl Translated {
 }
 
 impl Shader {
+    pub(crate) fn title_container(&self) -> &[u8] {
+        &self.container
+    }
+
     fn translated_again(&self, recipe: Recipe) -> Result<HostShader, String> {
         let edited = if recipe.edited { Some(self.edited_copy().ok_or("its edited copy is gone")?) } else { None };
         let source = edited.as_deref().unwrap_or(&self.container);

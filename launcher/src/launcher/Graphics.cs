@@ -139,7 +139,7 @@ internal sealed partial class GraphicsSettings {
     internal string RayTracingMode;
     internal int? RenderScale;
     internal string Language = "en";
-    internal string UpdatedBy;
+    internal string UpdatedBy, UpdatedAt;
     internal string ConsoleRequest;
     internal readonly Dictionary<string,string> Passes = PassFields.ToDictionary(f => f,f => "console");
     Dictionary<string,string> passesSeen = PassFields.ToDictionary(f => f,f => "console");
@@ -220,7 +220,7 @@ internal sealed partial class GraphicsSettings {
         TitleFrameRate = titleRate;
     }
     internal static string RayTracingFor(Tuning t) { return t.RayTracing ? "dxr" : "off"; }
-    internal static string RayTracingInEffect(string written) { return written ?? "dxr"; }
+    internal static string RayTracingInEffect(string written) { return written == null || written == "console" ? "dxr" : written; }
     internal static readonly string[] DisplayModes = {"borderless","fullscreen","windowed"};
     internal static readonly string[] DisplayModeChoices = {"borderless","windowed"};
     internal static string DisplayModeShown(string mode) {
@@ -524,7 +524,7 @@ internal sealed partial class GraphicsSettings {
         return s;
     }
     void Take(Dictionary<string,object> fields) {
-        rateChosen = false;
+        rateChosen = modeChosen = false; modeLeft = null;
         raw = fields; Exists = true;
         object version, value;
         ReadOnly = (fields.TryGetValue("version",out version) && version is int ? (int)version : Version) > Version;
@@ -534,7 +534,7 @@ internal sealed partial class GraphicsSettings {
         if (!fields.ContainsKey("frame_rate_cap") && legacyTitle != null && legacyTitle.ContainsKey("frame_rate")) Cap = 30;
         if (fields.TryGetValue("quality",out value)) Quality = Pick(value,Qualities,Quality);
         Upscaler = (string)Read(fields,"upscaler",Refused);
-        DlssMode = (string)Read(fields,"dlss_mode",Refused);
+        DlssMode = ModeOf(fields,Refused);
         RenderScale = (int?)Read(fields,"render_scale",Refused);
         FrameGeneration = FrameGenerationOf(fields,Refused);
         Reflex = (string)Read(fields,"reflex",Refused);
@@ -551,6 +551,7 @@ internal sealed partial class GraphicsSettings {
         HasLanguage = fields.TryGetValue("language",out value) && value is string;
         if (HasLanguage) Language = Locale.Clean((string)value);
         UpdatedBy = fields.TryGetValue("updated_by",out value) ? value as string : null;
+        UpdatedAt = fields.TryGetValue("updated_at",out value) ? value as string : null;
         seen = Typed();
         passesSeen = new Dictionary<string,string>(Passes);
         titleSeen = new Dictionary<string,object>(TitleSettings);
@@ -606,6 +607,8 @@ internal sealed partial class GraphicsSettings {
             int multiplier = FrameGen.Multiplier(FrameGeneration);
             if (pair.Key == "frame_generation" && multiplier > 0) next["frame_generation_multiplier"] = multiplier;
         }
+        if (modeChosen) next["dlss_mode"] = DlssMode;
+        else if (modeLeft != null && modeLeft == DlssMode) next.Remove("dlss_mode");
         foreach (string field in PassFields)
             if (seen == null || Passes[field] != passesSeen[field] || !next.ContainsKey(field)) next[field] = Passes[field];
         var title = TitleMerged(next.Get("title_settings") as Dictionary<string,object>);
@@ -651,7 +654,7 @@ internal sealed partial class GraphicsSettings {
     internal bool TakeConsoleRequest(GameEntry g,string home) {
         if (ConsoleRequest == null) return false;
         bool changed = g.console != ConsoleRequest;
-        g.console = ConsoleRequest;
+        if (ShaderPrep.PerConsole) g.TakeConsole(ConsoleRequest); else g.console = ConsoleRequest;
         ConsoleRequest = null;
         if (!ReadOnly) Save(home,"launcher");
         return changed;

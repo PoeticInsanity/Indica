@@ -82,7 +82,7 @@ pub(crate) fn footprints(
 
 fn through_for(key: usize, from: &ID3D12Resource, to: &ID3D12Resource) -> Option<Arc<Through>> {
     let host = host()?;
-    let (of_from, of_to) = unsafe { (from.GetDesc(), to.GetDesc()) };
+    let (of_from, of_to) = (crate::host::desc_of(from), crate::host::desc_of(to));
     let mut map = THROUGH.lock().unwrap_or_else(|e| e.into_inner());
     let map = map.get_or_insert_with(HashMap::new);
     match map.get(&key) {
@@ -492,7 +492,7 @@ fn readable(at: usize, len: usize, all: bool) -> (usize, usize) {
         for (i, entry) in info[..n].iter().enumerate() {
             let valid = asked && unsafe { entry.VirtualAttributes.Flags } & 1 != 0;
             let mut byte = [0u8];
-            if valid || crate::host::read_into(((page + i) * KERNEL_PAGE) as *const u8, &mut byte) {
+            if valid || crate::host::read_title(((page + i) * KERNEL_PAGE) as *const u8, &mut byte) {
                 there += 1;
             } else if all {
                 return (there, of);
@@ -542,11 +542,31 @@ pub(crate) fn mapped_bytes(at: *const u8, len: usize) -> u64 {
             let probe = (lo & !(KERNEL_PAGE - 1)) as *const u8;
             let valid = asked && unsafe { entry.VirtualAttributes.Flags } & 1 != 0;
             let mut byte = [0u8];
-            if valid || crate::host::read_into(probe, &mut byte) {
+            if valid || crate::host::read_title(probe, &mut byte) {
                 there += (hi - lo) as u64;
             }
         }
         block += n;
     }
     there
+}
+
+#[cfg(test)]
+mod tests {
+    use windows_sys::Win32::System::Memory::{MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, PAGE_READWRITE, VirtualAlloc, VirtualFree};
+
+    #[test]
+    fn a_page_asked_whether_it_is_readable_is_no_stale_read() {
+        const LEN: usize = 64 << 10;
+        let at = unsafe { VirtualAlloc(std::ptr::null(), 2 * LEN, MEM_RESERVE, PAGE_READWRITE) };
+        assert!(!at.is_null());
+        assert!(!unsafe { VirtualAlloc(at, LEN, MEM_COMMIT, PAGE_READWRITE) }.is_null());
+        assert!(crate::memory::regions::take(at as usize, LEN));
+        assert!(super::committed(at.cast(), LEN));
+        assert!(!super::committed(at.cast(), LEN + 1));
+        let readers = crate::memory::regions::stale_readers();
+        assert!(readers.iter().all(|(reader, ..)| !reader.contains("host_copies.rs")), "{readers:?}");
+        assert!(crate::memory::regions::untake(at as usize));
+        assert_ne!(unsafe { VirtualFree(at, 0, MEM_RELEASE) }, 0);
+    }
 }

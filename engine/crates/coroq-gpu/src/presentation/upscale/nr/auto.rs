@@ -449,6 +449,62 @@ mod tests {
         assert_eq!(run(&mut m, 60.0, light()), [(16.5, 0.5)], "the player's own size comes back by itself");
     }
 
+    fn plays(own_ms: f32, game_ms: f32, wanted_ms: f32) -> (Machine, Vec<(f32, f32)>) {
+        let mut m = Machine::new(1.0);
+        let mut steps = Vec::new();
+        for round in 1..=1200 {
+            let wobble = 1.0 + 0.03 * (round as f32 * 0.7).sin();
+            let own = cost(own_ms, m.at);
+            let load = (game_ms + own) * wobble;
+            let figures = Figures { frame_ms: load.max(wanted_ms), load_ms: load, own_ms: own * wobble, wanted_ms };
+            let running = Some(m.at);
+            steps.extend(m.round(HALF, running, Some(figures), |_| true).map(|to| (round as f32 * HALF, to)));
+        }
+        (m, steps)
+    }
+
+    fn cost(at_full_size: f32, scale: f32) -> f32 {
+        at_full_size * (0.315 + 0.685 * scale * scale)
+    }
+
+    #[test]
+    fn a_smaller_size_costs_what_an_rtx_5080_took() {
+        for (scale, took) in [(1.0, 3.5), (0.75, 2.45), (0.5, 1.7)] {
+            assert!((cost(3.5, scale) - took).abs() < 0.05, "{took} ms for a picture of 1440 lines at {scale}");
+        }
+    }
+
+    #[test]
+    fn from_an_rtx_4060_to_a_4090_it_settles_on_the_largest_size_that_holds() {
+        let cards = [
+            ("4090", [3.3, 6.0]),
+            ("4080", [4.8, 10.2]),
+            ("4070 Ti", [6.3, 12.4]),
+            ("4070", [7.7, 17.0]),
+            ("4060 Ti", [11.5, 22.5]),
+            ("4060", [14.5, 33.0]),
+        ];
+        for (name, in_1440p) in cards.into_iter().flat_map(|(name, both)| both.map(|ms| (name, ms))) {
+            for (lines, pixels) in [(1080, 0.5625), (1440, 1.0), (2160, 2.25)] {
+                for wanted in [1000.0 / 60.0, 1000.0 / 40.0, 1000.0 / 30.0] {
+                    for share in 6..=24 {
+                        let (own, game) = (in_1440p * pixels, wanted * share as f32 * 0.05);
+                        let (m, steps) = plays(own, game, wanted);
+                        let told = format!("RTX {name}, {lines} lines, {game:.1} of {wanted:.1} ms: {steps:?}");
+                        let mut before = 1.0;
+                        for &(at, to) in &steps {
+                            assert!(to < before && game + cost(own, before) > wanted, "{told}, at {at} s");
+                            before = to;
+                        }
+                        let late = |scale: f32| (game + cost(own, scale)) * 1.03 > wanted * LATE;
+                        assert!(m.at == 1.0 || late(SCALES.into_iter().rfind(|&s| s > m.at).unwrap()), "{told}");
+                        assert!(m.at == SMALLEST || game + cost(own, m.at) <= wanted * (LATE + 0.03), "{told}");
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn another_choice_of_the_player_starts_at_that_size() {
         let mut m = Machine::new(1.0);

@@ -180,8 +180,8 @@ internal static class BenchEnvironment {
 
     internal static GpuClocks OpenClocks(Gpu gpu) {
         if (ClocksForTests != null) return ClocksForTests(gpu);
-        if (gpu == null || gpu.vendor != 0x10DE) return null;
-        return NvmlClocks.Open(NvmlClocks.Paths(),gpu.device,gpu.name);
+        if (gpu == null) return null;
+        return (gpu.vendor == 0x10DE ? NvmlClocks.Open(NvmlClocks.Paths(),gpu.device,gpu.name) : null) ?? (GpuClocks)WindowsClocks.Open(gpu);
     }
     internal static GpuClocks Snapshot(string folder,Gpu gpu) {
         GpuClocks clocks = null;

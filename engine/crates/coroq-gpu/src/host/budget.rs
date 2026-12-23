@@ -2,11 +2,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use super::*;
-use super::deferred::Step;
+use super::deferred::{Deferred, Step};
 
 pub(super) static MESH_GROUPS: [std::sync::atomic::AtomicU64; 2] = [const { std::sync::atomic::AtomicU64::new(0) }; 2];
 
 pub(super) static BUDGET_SPENT: [std::sync::atomic::AtomicU64; 2] = [const { std::sync::atomic::AtomicU64::new(0) }; 2];
+
+const WATCHED: std::ops::Range<usize> = 10..64;
+
+pub(super) type Watched = Vec<(String, &'static str)>;
+
+fn place_of(watched: &mut Watched, program: &str, phase: &'static str) -> u32 {
+    let known = watched.iter().position(|(of, within)| of == program && *within == phase);
+    let place = known.unwrap_or(watched.len()).min(WATCHED.len() - 1);
+    if place == watched.len() {
+        let last = place + 1 == WATCHED.len();
+        watched.push(if last { ("others".to_owned(), "the same list") } else { (program.to_owned(), phase) });
+    }
+    (WATCHED.start + place) as u32
+}
 
 pub(super) static CLAMP_NOTES: [std::sync::atomic::AtomicU64; 2] = [const { std::sync::atomic::AtomicU64::new(0) }; 2];
 
@@ -56,6 +70,32 @@ impl HostList {
         Some(unsafe { card.unwrap_or(buffer).GetGPUVirtualAddress() })
     }
 
+    pub(crate) fn watched_place(&self, program: &str, phase: &'static str) -> Option<u32> {
+        self.budget()?;
+        let (_, mapped) = self.budget.get()?.as_ref()?;
+        let mut deferred = self.deferred();
+        if let Some(watched) = &mut deferred.watched {
+            return Some(place_of(watched, program, phase));
+        }
+        let place = place_of(deferred.watched.insert(Watched::new()), program, phase);
+        drop(deferred);
+        if let Some(Some(card)) = self.card_budget.get() {
+            self.zero_words(card, WATCHED, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        } else {
+            unsafe { (*mapped as *mut u32).add(WATCHED.start).write_bytes(0, WATCHED.len()) };
+        }
+        Some(place)
+    }
+
+    pub(super) fn watched_landed(&self) {
+        let Some(watched) = self.deferred().watched.take() else { return };
+        let Some(Some((_, mapped))) = self.budget.get() else { return };
+        for (at, (program, phase)) in WATCHED.zip(&watched) {
+            let empty = unsafe { (*mapped as *const u32).add(at).read_volatile() };
+            crate::submission::indirect::unwritten::ran_empty(program, phase, empty);
+        }
+    }
+
     fn make_card_budget(&self) -> Option<ID3D12Resource> {
         let buffer = host()?.uav_buffer(Pool::Bind, 256)?;
         name(&buffer, || "indirect budget".to_owned());
@@ -63,23 +103,27 @@ impl HostList {
     }
 
     fn zero_card_budget(&self, card: &ID3D12Resource) {
+        self.zero_words(card, 0..WATCHED.start, D3D12_RESOURCE_STATE_COMMON);
+    }
+
+    fn zero_words(&self, card: &ID3D12Resource, words: std::ops::Range<usize>, before: D3D12_RESOURCE_STATES) {
         let at = unsafe { card.GetGPUVirtualAddress() };
-        let zeros = [0u64, 4, 8, 12, 16, 20, 24, 28, 32, 36].map(|offset| D3D12_WRITEBUFFERIMMEDIATE_PARAMETER {
-            Dest: at + offset,
-            Value: 0,
-        });
+        let zeros: Vec<D3D12_WRITEBUFFERIMMEDIATE_PARAMETER> =
+            words.map(|word| D3D12_WRITEBUFFERIMMEDIATE_PARAMETER { Dest: at + word as u64 * 4, Value: 0 }).collect();
         let card = card.clone();
         self.list.call(move |l| unsafe {
-            l.ResourceBarrier(&[transition(&card, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_DEST)]);
+            l.ResourceBarrier(&[transition(&card, before, D3D12_RESOURCE_STATE_COPY_DEST)]);
             l.WriteBufferImmediate(zeros.len() as u32, zeros.as_ptr(), None);
             l.ResourceBarrier(&[transition(&card, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_UNORDERED_ACCESS)]);
         });
     }
 
     pub(super) fn card_budget_out(&self) {
-        if !self.deferred().budget_zeroed {
-            return;
-        }
+        let words = match &*self.deferred() {
+            Deferred { budget_zeroed: false, .. } => return,
+            Deferred { watched: Some(_), .. } => WATCHED.end,
+            _ => WATCHED.start,
+        };
         let (Some(Some(card)), Some(Some((mapped, _)))) =
             (self.card_budget.get(), self.budget.get())
         else {
@@ -88,7 +132,7 @@ impl HostList {
         let (card, mapped) = (card.clone(), mapped.clone());
         self.list.call(move |l| unsafe {
             l.ResourceBarrier(&[transition(&card, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE)]);
-            l.CopyBufferRegion(&mapped, 0, &card, 0, 40);
+            l.CopyBufferRegion(&mapped, 0, &card, 0, words as u64 * 4);
             l.ResourceBarrier(&[transition(&card, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COMMON)]);
         });
     }

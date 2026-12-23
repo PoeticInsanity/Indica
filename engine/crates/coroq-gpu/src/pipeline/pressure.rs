@@ -1,4 +1,5 @@
 use crate::memory::commit::{self, MB_PER_WORKER};
+use crate::submission::indirect::unwritten::Hold;
 use std::cell::Cell;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
@@ -263,6 +264,7 @@ fn measure(fresh: bool) -> usize {
     let (mode, slots) = state.step(sample, now);
     let (for_draws, for_bakes) = (state.for_draws, state.for_bakes);
     let let_go = state.said_let_go(now);
+    NONE_FOR_DRAWS.set(state.paused_draws.is_some());
     drop(state);
     if let Some((let_go, over)) = let_go {
         tracing::info!(
@@ -279,6 +281,14 @@ fn measure(fresh: bool) -> usize {
             "pipeline compilation memory");
     }
     slots
+}
+
+static NONE_FOR_DRAWS: Hold = Hold::new();
+
+pub(super) fn look_again() {
+    if NONE_FOR_DRAWS.held() {
+        measure(false);
+    }
 }
 
 fn recent(now: Instant) -> Option<usize> {

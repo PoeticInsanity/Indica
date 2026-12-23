@@ -157,7 +157,7 @@ pub(super) fn menu_pause_enabled() -> bool {
         tracing::info!(
             target: "coroq_gpu::host",
             on,
-            "frame generation through Streamline: {} while a title menu is open (COROQ_MENU_FG_PAUSE)",
+            "frame generation: {} while a title menu is open (COROQ_MENU_FG_PAUSE)",
             if on { "paused" } else { "kept on" }
         );
         on

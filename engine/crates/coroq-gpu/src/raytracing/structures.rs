@@ -5,7 +5,10 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
+mod arc_updates;
+mod broken_shapes;
 mod build_overlap;
+pub(crate) mod built;
 mod compaction;
 pub(super) mod fast_read;
 mod full_tops;
@@ -1188,7 +1191,7 @@ pub(crate) fn structure(list: &HostList, title: Option<u64>, hash: &str, view: u
     let host = title.and_then(|title| {
         let mut records = lock_records();
         let s = records.as_mut()?.get_mut(&title).filter(|s| s.top)?;
-        let s: &StructureRecord = if top_visibility::visible(&mut s.pending, list.id()) {
+        let s: &StructureRecord = if top_visibility::visible(&mut s.pending, top_visibility::list_of(list)) {
             if s.pending.is_none() {
                 s.earlier = None;
             }
@@ -1201,6 +1204,7 @@ pub(crate) fn structure(list: &HostList, title: Option<u64>, hash: &str, view: u
             return None;
         };
         note_trace(list, s, pool);
+        built::read(s.gpu, built::Through::View);
         list.keep(&s.resource);
         attach_span(list, &s.span);
         if let Some(holds) = &s.holds {
@@ -1562,6 +1566,11 @@ fn create_structure_buffer(size: u64, what: &'static str, backing: Backing) -> O
         }
         aside.push(made);
     }
+}
+
+pub(crate) fn reserves_blocks() -> Option<bool> {
+    ensure_rt_state()?;
+    Some(crate::memory::sparse::reserves(&crate::host::made()?.device, Class::Structures))
 }
 
 pub(crate) fn create_guest_allocation(size: u64, title: impl FnOnce(u64) -> u64) -> u64 {
@@ -1965,6 +1974,7 @@ fn keep_slots_in_three_passes(list: &HostList) -> usize {
         for title in &titles {
             if let Some(s) = m.get(title).filter(|s| s.top) {
                 note_trace(list, s, pool);
+                built::read(s.gpu, built::Through::Heap);
                 list.keep(&s.resource);
                 attach_span(list, &s.span);
                 if let Some(holds) = &s.holds {
@@ -2089,6 +2099,9 @@ pub(crate) fn build_structures(list: usize, count: u32, descs: *const u8) {
     let records = fast_read::Records::read(descs as u64, count);
     let scratches: smallvec::SmallVec<[u64; 16]> = (0..count).map(|i| records.u64(i, 0x28).unwrap_or(0)).collect();
     let mut jobs = Vec::new();
+    let reader = arc_updates::sent_sources()
+        .then(|| crate::submission::list::with_recording(list as crate::device::object::This, |l, _| top_visibility::list_of(l)))
+        .flatten();
     for i in 0..count {
         let d = descs as u64 + i * 80;
         let Some(dest) = records.u64(i, 0).filter(|&a| a != 0) else { continue };
@@ -2101,7 +2114,7 @@ pub(crate) fn build_structures(list: usize, count: u32, descs: *const u8) {
                 .then(|| {
                     let m = lock_records();
                     let s = m.as_ref().and_then(|m| m.get(&dest));
-                    update_of(s, &job).ok().and(s).map(|s| {
+                    update_of(s, &job, reader).ok().and(s).map(|s| {
                         (
                             s.size,
                             s.lease.is_some() && update_inputs::Check::current().checks_source(),
@@ -2137,14 +2150,23 @@ pub(crate) fn build_structures(list: usize, count: u32, descs: *const u8) {
     record_call(list, jobs, false);
 }
 
-fn update_of(standing: Option<&StructureRecord>, job: &BuildPlan) -> Result<u32, update_inputs::NoUpdate> {
-    update_inputs::update_flags(
+fn update_of(
+    standing: Option<&StructureRecord>,
+    job: &BuildPlan,
+    reader: Option<u64>,
+) -> Result<u32, update_inputs::NoUpdate> {
+    let flags = update_inputs::update_flags(
         standing.map(|s| (s.top, s.updatable, s.inputs)),
         job.top,
         job.flags,
         job.layout,
         update_inputs::Check::current(),
-    )
+    )?;
+    if arc_updates::starts_from(standing.and_then(|s| s.pending.as_ref()), reader) {
+        Ok(flags)
+    } else {
+        Err(update_inputs::NoUpdate::NotSent)
+    }
 }
 
 fn slice_guest_scratch(job: &BuildPlan, at: u64, all: &[u64]) -> Option<((Scratch, u64), ID3D12Resource)> {
@@ -2321,6 +2343,8 @@ pub(crate) fn copy_structure(list: usize, dest: u64, source: u64, mode: u32) {
     let done = crate::submission::list::with_recording(list as crate::device::object::This, |l, state| {
         let chain_on = structure_chain::on();
         let _native = if chain_on { l.list.structure_section() } else { l.list.native_section() };
+        #[cfg(feature = "diagnostics")]
+        l.note_op(|| format!("structure copy {source:#x} -> {dest:#x} mode {mode}"));
         if compaction::prebuilt_on() {
             let mut claims = compaction::Claims::default();
             claims.write(dest);
@@ -2461,7 +2485,11 @@ pub(crate) fn copy_structure(list: usize, dest: u64, source: u64, mode: u32) {
         l.keep(&resource);
         attach_span(l, &from_span);
         attach_span(l, &span);
-        let pending = if top { top_visibility::Pending::recorded_on(l) } else { None };
+        let pending = if top {
+            top_visibility::Pending::recorded_on(l)
+        } else {
+            (updatable && arc_updates::sent_sources()).then(|| top_visibility::Pending::on_list(top_visibility::list_of(l)))
+        };
         if let Some(p) = &pending {
             p.submit_with(l);
         }
@@ -3036,6 +3064,7 @@ fn assemble_host_inputs(
     instances: u64,
 ) -> D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS {
     let preferred = trace_preference::host_flags(top, flags, trace_preference::Preference::get());
+    let preferred = arc_updates::host_flags(top, preferred);
     let host = trace_preference::with_memory(top, preferred, trace_preference::minimize());
     trace_preference::note(top, flags, host);
     D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS {
@@ -3311,6 +3340,8 @@ fn record_call(list: usize, jobs: Vec<BuildPlan>, rehydrate: bool) {
             copy.refresh(l, *at, *len, Ask::sized(Who::RtRange, *len));
         }
         let inputs = barrier_inputs(&copies);
+        #[cfg(feature = "diagnostics")]
+        l.note_op(|| describe_builds(&jobs, &copies, rehydrate));
         let passes = record_builds(ready, l, jobs, rehydrate, &inputs);
         if passes {
             state.host_compute_lost();
@@ -3319,6 +3350,28 @@ fn record_call(list: usize, jobs: Vec<BuildPlan>, rehydrate: bool) {
     if done.is_none() {
         EVENTS[EV_NO_LIST].fetch_add(1, Ordering::Relaxed);
     }
+}
+
+#[cfg(feature = "diagnostics")]
+fn describe_builds(jobs: &[BuildPlan], copies: &[(Arc<crate::memory::shadow::Shadow>, u64, u64)], rehydrate: bool) -> String {
+    use std::fmt::Write;
+    let mut text = format!("structures {} {}:", jobs.len(), if rehydrate { "rehydrated" } else { "built" });
+    let mut scratches: Vec<u64> = Vec::new();
+    for job in jobs {
+        let kind = if job.top { "top" } else { "bottom" };
+        let how = if job.flags & update_inputs::PERFORM_UPDATE != 0 { "update" } else { "build" };
+        let _ = write!(text, " {kind} {:#x} {how} of {}", job.dest, job.count);
+        if let Some((Scratch::Guest { at, .. }, range)) = &job.scratch {
+            let _ = write!(text, " scratch {at:#x}+{range:#x}");
+            scratches.push(*at);
+        }
+        text.push(';');
+    }
+    text.push_str(" reads");
+    for (_, at, len) in copies.iter().filter(|c| !scratches.contains(&c.1)) {
+        let _ = write!(text, " {at:#x}+{len:#x}");
+    }
+    text
 }
 
 type TopTable = (usize, ID3D12Resource, Arc<BlasKeepAlive>, Arc<Vec<Arc<Range>>>, Underlying);
@@ -3351,6 +3404,9 @@ fn rewrite_instances(
         let live = snapshot_blases(ready.copies.gpu);
         let holds = live.holds.clone();
         let (ranges, under) = (live.ranges.clone(), live.under.clone());
+        if tables.is_empty() {
+            built::inputs(l);
+        }
         let Some([table_gpu, offsets_gpu]) = live_table::addresses(l, &live, &mut copied) else { continue };
         ready.copies.instances.bind(l);
         l.hold(Box::new(array.clone()));
@@ -3473,6 +3529,7 @@ fn record_builds(
     {
         let base = unsafe { out.GetGPUVirtualAddress() };
         let mut at = 0u64;
+        built::inputs(l);
         if jobs.iter().any(|j| !j.decodes.is_empty()) {
             wait.before_pass(l);
             ready.decode.bind(l);
@@ -3501,9 +3558,10 @@ fn record_builds(
             ready.positions.bind(l);
         }
         let mut positions = LastDecode::default();
+        let broken = broken_shapes::Written::now(safe) as u32;
         for job in &mut jobs {
             for &(g, (source, bias), vertices, stride) in &job.positions {
-                let constants = [vertices, stride, bias as u32, u32::from(safe)];
+                let constants = [vertices, stride, bias as u32, broken];
                 let gpu = positions.output(source, constants, base + at, || {
                     unsafe {
                         l.list.SetComputeRoot32BitConstants(0, 4, constants.as_ptr().cast(), 0);
@@ -3577,6 +3635,11 @@ fn record_builds(
     }
     let mut descs = std::mem::take(&mut kept.descs);
     let mut scratch_len = 0u64;
+    let sent = arc_updates::sent_sources().then(|| top_visibility::Pending::on_list(top_visibility::list_of(l)));
+    if let Some(sent) = &sent {
+        sent.submit_with(l);
+    }
+    let reader = sent.as_ref().map(|_| top_visibility::list_of(l));
     let mut writes = std::mem::take(&mut kept.writes);
     let post = {
         let compactable = jobs.iter().filter(|j| j.flags & ALLOW_COMPACTION != 0).count() as u64;
@@ -3612,7 +3675,7 @@ fn record_builds(
                 let s = m.as_ref().and_then(|m| m.get(&job.dest));
                 (
                     s.map(|s| (s.top, s.size, s.resource.clone(), s.gpu, s.lease.clone())),
-                    (!full_top && job.flags & update_inputs::PERFORM_UPDATE != 0).then(|| update_of(s, job)),
+                    (!full_top && job.flags & update_inputs::PERFORM_UPDATE != 0).then(|| update_of(s, job, reader)),
                 )
             };
             let mut flags = job.flags;
@@ -3624,9 +3687,14 @@ fn record_builds(
                 Some(Ok(update)) => flags = update,
                 Some(Err(why)) => {
                     match why {
-                        update_inputs::NoUpdate::Without => EVENTS[EV_UPDATE_WITHOUT].fetch_add(1, Ordering::Relaxed),
-                        update_inputs::NoUpdate::OtherInputs => update_inputs::OTHER_INPUTS.fetch_add(1, Ordering::Relaxed),
-                    };
+                        update_inputs::NoUpdate::Without => {
+                            EVENTS[EV_UPDATE_WITHOUT].fetch_add(1, Ordering::Relaxed);
+                        }
+                        update_inputs::NoUpdate::OtherInputs => {
+                            update_inputs::OTHER_INPUTS.fetch_add(1, Ordering::Relaxed);
+                        }
+                        update_inputs::NoUpdate::NotSent => arc_updates::rebuilt(),
+                    }
                     flags &= !update_inputs::PERFORM_UPDATE;
                 }
                 None => {}
@@ -3782,8 +3850,10 @@ fn record_builds(
                 updating,
                 m.get(&job.dest).is_some_and(|source| source.gpu == gpu && source.compactable),
             );
-            let pending = if job.top { top_visibility::Pending::recorded_on(l) } else { None };
-            if let Some(p) = &pending {
+            let pending = if job.top { top_visibility::Pending::recorded_on(l) } else { sent.clone() };
+            if job.top
+                && let Some(p) = &pending
+            {
                 p.submit_with(l);
             }
             insert_record_on(
@@ -3954,7 +4024,7 @@ fn record_builds(
             ORDERED_POSITION_COPIES.fetch_add(1, Ordering::Relaxed);
         }
     }
-    crate::diag::card_time::own(l, "layer: ray-tracing structure builds");
+    built::mark(l, &descs, |b| jobs[b.job].geometries.iter().map(|g| u64::from(count_triangles(g))).sum());
     let marker = crate::diag::gpu_markers::enter_in(l, "ray-tracing structure builds");
     unsafe {
         let post_gpu = post
@@ -4525,7 +4595,7 @@ fn dequantise_vertex(header: &[u32; 8], d0: u32, d1: u32) -> [f64; 3] {
 }
 
 const POSITIONS: &str = r"
-cbuffer C : register(b0) { uint vertices; uint stride; uint bias; uint check; };
+cbuffer C : register(b0) { uint vertices; uint stride; uint bias; uint broken; };
 ByteAddressBuffer vb : register(t0);
 RWByteAddressBuffer outb : register(u0);
 [numthreads(64, 1, 1)]
@@ -4541,8 +4611,9 @@ void main(uint3 id : SV_DispatchThreadID) {
     float3 o = head.w == 0u ? p.zyx : (head.w == 1u ? p.yzx : p);
     uint3 bits = asuint(o);
     uint3 size = bits & 0x7FFFFFFFu;
-    if (check != 0u && (size.x > 0x501502F9u || size.y > 0x501502F9u || size.z > 0x501502F9u)) {
-        bits = uint3(0x7FC00000u, 0x7FC00000u, 0x7FC00000u);
+    if (broken != 0u && (size.x > 0x501502F9u || size.y > 0x501502F9u || size.z > 0x501502F9u)) {
+        uint written = broken == 2u ? 0u : 0x7FC00000u;
+        bits = uint3(written, written, written);
     }
     outb.Store3(12u * v, bits);
 }
@@ -5285,9 +5356,6 @@ fn report_positions(frames: f64, delta: &[u32]) {
 static PREVIOUS_COUNTS: Mutex<Vec<u32>> = Mutex::new(Vec::new());
 
 #[cfg(feature = "diagnostics")]
-static PREVIOUS_ALLOC_FAILURES: AtomicU64 = AtomicU64::new(0);
-
-#[cfg(feature = "diagnostics")]
 pub(crate) fn report(frames: f64) {
     let c: Vec<u64> = EVENTS.iter().map(|v| v.swap(0, Ordering::Relaxed)).collect();
     let pc: Vec<Vec<u64>> = PROGRAM_TALLY.iter().map(|p| p.iter().map(|v| v.swap(0, Ordering::Relaxed)).collect()).collect();
@@ -5557,8 +5625,7 @@ pub(crate) fn report(frames: f64) {
     {
         let (arena, arena_bytes, other, other_bytes) = tally_allocations();
         let mb = |b: u64| b as f64 / (1 << 20) as f64;
-        let failed = crate::raytracing::bvh::read_alloc_failures();
-        let failed_delta = failed.map(|n| n.saturating_sub(PREVIOUS_ALLOC_FAILURES.swap(n, Ordering::Relaxed)));
+        let without_room = crate::raytracing::bvh::read_alloc_failures();
         tracing::debug!(
             "  host ray tracing, the title's structure memory (host buffers named by their card address): blocks \
              alive, the arena's {arena} ({:.1} MB), the others' (top levels, cube, quad) {other} ({:.1} MB); per \
@@ -5566,9 +5633,9 @@ pub(crate) fn report(frames: f64) {
              builds and copies refused: the host's size larger than the range the title gave {:.2} (must be 0), at an \
              address in no range the title handed out {:.2}; frees of an address neither a range of the arena nor \
              a block {:.2}; structure buffers kept aside for meeting streamed memory's range {:.2}, met it when it \
-             was reserved {} (must be 0); the title's failed allocations {}; builds refused for their scratch in \
-             the title's buffer: none named {:.2}, not memory the card owns {:.2}, smaller than the host's need \
-             {:.2}, a host address not on 256 bytes {:.2} (all must be 0)",
+             was reserved {} (must be 0); the title's structures without room in its last frame {}; builds refused \
+             for their scratch in the title's buffer: none named {:.2}, not memory the card owns {:.2}, smaller than \
+             the host's need {:.2}, a host address not on 256 bytes {:.2} (all must be 0)",
             mb(arena_bytes),
             mb(other_bytes),
             per(EV_BLOCKS_MADE),
@@ -5579,10 +5646,7 @@ pub(crate) fn report(frames: f64) {
             per(EV_FREED_NEITHER),
             per(EV_ASIDE),
             OVERLAPS_AT_OPEN.load(Ordering::Relaxed),
-            match (failed, failed_delta) {
-                (Some(n), Some(d)) => format!("{:.2} per frame ({n} since the start)", d as f64 / frames),
-                _ => "not known for this build".to_owned(),
-            },
+            without_room.map_or_else(|| "not known for this build".to_owned(), |n| n.to_string()),
             per(EV_SCRATCH_NONE),
             per(EV_SCRATCH_NOT_OWNED),
             per(EV_SCRATCH_SHORT),

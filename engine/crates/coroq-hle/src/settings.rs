@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 pub(crate) mod addons;
+mod advised;
 mod apart;
 pub(crate) mod bindings;
 mod applied;
+mod block_words;
 mod capabilities;
 #[cfg(test)]
 mod contract_tests;
@@ -29,6 +31,7 @@ mod quality_change;
 mod retail_caps;
 pub use retail_caps::hold_async_compute_off;
 mod switches;
+mod title_menu;
 pub mod trees;
 mod world_lod;
 mod write_lock;
@@ -59,9 +62,9 @@ pub use menu::{
 #[cfg(feature = "overlay-shot")]
 pub use coroq_gpu::overlay::menu::cut_texts as cut_now;
 #[cfg(feature = "overlay-shot")]
-pub use menu::{cut_texts, show_card, show_pad, show_row, show_sound, type_text};
+pub use menu::{PANEL_KEYS, cut_texts, show_card, show_pad, show_row, show_sound, type_text};
 pub use quality_change::quality_reset;
-pub use switches::{export as export_switches, report as report_switches};
+pub use switches::export as export_switches;
 
 fn alert_texts() {
     use coroq_gpu::overlay::advisor::{self, Advice};
@@ -160,7 +163,9 @@ impl Opt {
                 TakesEffect::Start("the upscaler was off at the start: frame generation then runs with DLSS Quality, set up at the start")
             }
             _ if self.def.target == Target::FrameGenerator
-                && self.wanted.is_some_and(|k| self.def.choices[k].text == "xess")
+                && self
+                    .wanted
+                    .map_or_else(menu::model::auto_takes_xess, |k| self.def.choices[k].text == "xess")
                     != coroq_gpu::presentation::framegen::xefg::asked() =>
             {
                 TakesEffect::Start("XeSS frame generation owns the swap chain from the start")
@@ -176,13 +181,14 @@ impl Opt {
     }
 
     fn waits_for_launch(&self, live: bool) -> bool {
-        use coroq_gpu::presentation::framegen::{dlssfg, swap_maker, unlocker};
+        use coroq_gpu::presentation::framegen::{dlssfg, swap_maker, unlocker, xefg};
         waits_for_launch_of(self.when(live), self.wanted != self.running, || {
             self.def.target == Target::FrameGenerator
                 && dlssfg::requested()
                 && match self.wanted.map(|k| self.def.choices[k].text) {
                     Some("xess") => swap_maker::waits_for_xess(),
                     Some("dlss") => unlocker::route_on_demand(),
+                    None => menu::model::auto_takes_xess() && !xefg::asked(),
                     _ => false,
                 }
         })
@@ -191,7 +197,7 @@ impl Opt {
     fn text(&self, pick: Pick) -> String {
         match pick {
             Some(i) => self.def.choices[i].text.to_owned(),
-            None if let Some(ours) = self.def.target.describe_engine_default() => format!("default ({ours})"),
+            None if let Some(ours) = advised::left_alone(self.def.target) => format!("default ({ours})"),
             None => match self.title {
                 Some(v) => format!("title ({})", self.number(v)),
                 None => "title".to_owned(),
@@ -249,6 +255,7 @@ struct State {
     live: bool,
     applied: bool,
     lod_put: Option<u32>,
+    title_menu: title_menu::TitleMenu,
 }
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
@@ -371,7 +378,7 @@ fn env(s: &PlayerOption) -> Option<(String, f64)> {
 
 fn unchosen_scale() -> f64 {
     let older = std::env::var("COROQ_UPSCALER_DEFAULT").is_ok_and(|v| v.trim() == "0");
-    if older { 0.5 } else { coroq_gpu::presentation::upscale::dlss::DEFAULT_SCALE }
+    if older { 0.5 } else { advised::scale() }
 }
 
 fn ours(target: Target, value: Option<f64>) {
@@ -424,6 +431,11 @@ fn save(path: &Path, text: &str) -> std::io::Result<()> {
     let new = path.with_extension("ini.new");
     std::fs::write(&new, text)?;
     editor::rename_over(&new, path)
+}
+
+pub fn report_switches() {
+    apart::log_opened();
+    switches::report();
 }
 
 pub fn write_capabilities() {
@@ -572,6 +584,7 @@ pub fn load(path: PathBuf) {
         live: false,
         applied: false,
         lod_put: None,
+        title_menu: title_menu::TitleMenu::default(),
     });
     coroq_gpu::memory::card_budget::observed::observe_settings(editor::path(), vram_choices);
     crate::modules::online::xstore::dlc_at_start();
@@ -1004,6 +1017,12 @@ fn output_starts(v: f64) -> bool {
             && coroq_game::output::plan_ui_pool(series_s(), [w, h]).is_some_and(|l| l.starts()))
 }
 
+pub fn async_compute_refused() -> bool {
+    let guard = state();
+    let written = guard.as_ref().and_then(|s| s.opts.iter().find(|o| o.def.key == retail_caps::ASYNC_COMPUTE)?.written());
+    written == Some(0.0)
+}
+
 pub fn chosen_output() -> Option<[u32; 2]> {
     use coroq_gpu::presentation::display;
     if display::chosen_size().is_some()
@@ -1129,6 +1148,7 @@ unsafe fn legacy_ui(block: *mut u8, first: bool) {
 }
 
 pub unsafe fn applying(block: *mut u8) {
+    unsafe { block_words::given(block) };
     unsafe { crate::modules::input::gameinput::pad_feel::applying(block) };
     let mut guard = state();
     let Some(s) = guard.as_mut() else { return };
@@ -1138,13 +1158,19 @@ pub unsafe fn applying(block: *mut u8) {
     let live = s.live;
     let mut ours = Vec::new();
     let mut own = Vec::new();
-    for o in &mut s.opts {
+    if let Some(m) = s.manager {
+        s.title_menu.peak(unsafe { block.add(m.hdr_peak_chosen_at).read() } == 0);
+        s.title_menu.turn(&s.opts, title_menu::page_open());
+    }
+    for (i, o) in s.opts.iter_mut().enumerate() {
         ask_own_scale(o);
         let Some(was) = (unsafe { get(block, o.def.target) }) else {
             continue;
         };
         if first {
             own.push((o.def.key, o.number(was)));
+        } else if s.title_menu.takes(i, o, was) {
+            continue;
         }
         if o.def.key == hdr_refresh::KEY && o.written().is_none() {
             o.title = Some(hdr_refresh::title_value(was));
@@ -1268,6 +1294,7 @@ pub unsafe fn applying(block: *mut u8) {
             ours.push(format!("{RT_STRUCTURES} 0 (host ray tracing off, nothing builds the structures)"));
         }
     }
+    unsafe { block_words::put(block) };
     if first {
         println!(
             "settings       the title's first settings apply: {}",
@@ -1412,11 +1439,6 @@ pub unsafe fn asking(manager: usize) {
                 continue;
             }
             let v = held_for_upscaler(o.def, v);
-            let v = if o.def.key == "async_compute_enabled" {
-                retail_caps::cap(o.def.key, Some(v), o.title).unwrap_or(v)
-            } else {
-                v
-            };
             unsafe { put(block, o.def.target, v) };
             quality.include(o);
             tell_scale(o.def, v);

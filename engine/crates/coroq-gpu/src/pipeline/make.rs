@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use super::{Shader, pressure};
 use super::host::{GraphicsState, HostPipeline};
+use crate::submission::indirect::unwritten;
 use admission::{Admission, Change, Rule};
 
 pub(super) mod slow;
@@ -39,7 +40,13 @@ mod listed_ahead;
 
 mod world_load;
 
+#[cfg(test)]
+mod for_test;
+
 pub(super) mod quad_prewarm;
+
+#[cfg(test)]
+mod cards;
 
 pub(crate) struct Pending {
     shaders: Vec<Arc<Shader>>,
@@ -68,6 +75,7 @@ pub(crate) struct Pending {
     culls: OnceLock<bool>,
     shadow: OnceLock<bool>,
     casts: OnceLock<bool>,
+    bakes: OnceLock<bool>,
     expired: AtomicBool,
     slow: AtomicBool,
     live: bool,
@@ -107,6 +115,7 @@ impl Pending {
             culls: OnceLock::new(),
             shadow: OnceLock::new(),
             casts: OnceLock::new(),
+            bakes: OnceLock::new(),
             expired: AtomicBool::new(false),
             slow: AtomicBool::new(false),
             live: false,
@@ -141,6 +150,7 @@ impl Pending {
             culls: OnceLock::new(),
             shadow: OnceLock::new(),
             casts: OnceLock::new(),
+            bakes: OnceLock::new(),
             expired: AtomicBool::new(false),
             slow: AtomicBool::new(false),
             live: base.live,
@@ -167,6 +177,12 @@ impl Pending {
         self.catch_make(|| self.make_inner())
     }
 
+    fn note_refused(&self) {
+        if self.feeds_calls() {
+            unwritten::refused(&self.named());
+        }
+    }
+
     fn catch_make(&self, make: impl FnOnce() -> bool) -> bool {
         if let Ok(done) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(make)) {
             return done;
@@ -175,7 +191,10 @@ impl Pending {
         let _held = lock.lock().unwrap_or_else(|e| e.into_inner());
         let unavailable = match self.made.get() {
             Some(made) => made.is_none(),
-            None => self.made.set(None).is_ok(),
+            None => {
+                self.note_refused();
+                self.made.set(None).is_ok()
+            }
         };
         done.notify_all();
         tracing::error!(pipeline = %self.key, unavailable, "pipeline: making panicked, it is left out");
@@ -253,6 +272,9 @@ impl Pending {
             warm_skip::note(&self.key, blob.as_deref());
         }
         let refused = made.is_none();
+        if refused {
+            self.note_refused();
+        }
         let for_memory = retry::refused_for_memory();
         let injected = injection.on();
         drop(injection);
@@ -318,10 +340,12 @@ impl Pending {
         matches!(self.shaders.as_slice(), [only] if only.stage == "compute")
     }
 
+    fn feeds_calls(&self) -> bool {
+        self.computes() && !self.shaders.iter().any(|s| unwritten::writes_none(&s.hash))
+    }
+
     fn lasting(&self) -> bool {
-        self.computes()
-            || self.shaders.iter().any(|s| crate::submission::draw::BAKE_PIXEL_SHADERS.contains(&s.hash.as_str()))
-            || (self.base.is_none() && shadow_wait() && self.draws_shadows())
+        self.computes() || self.bakes() || (self.base.is_none() && shadow_wait() && self.draws_shadows())
     }
 
     fn draws_shadows(&self) -> bool {
@@ -337,7 +361,12 @@ impl Pending {
     }
 
     fn bakes(&self) -> bool {
-        self.shaders.iter().any(|s| crate::submission::draw::BAKE_PIXEL_SHADERS.contains(&s.hash.as_str()))
+        *self.bakes.get_or_init(|| {
+            self.shaders.iter().any(|s| {
+                crate::submission::draw::BAKE_PIXEL_SHADERS.contains(&s.hash.as_str())
+                    || (s.stage == "pixel" && decoration_wait() && decoration_named(&s.container))
+            })
+        })
     }
 
     fn made_for(&self) -> pressure::For {
@@ -363,7 +392,6 @@ impl Pending {
         })
     }
 
-    #[cfg(feature = "diagnostics")]
     fn named(&self) -> String {
         let named: Vec<String> = self
             .shaders
@@ -406,6 +434,23 @@ fn shadow_wait() -> bool {
             on,
             "pipelines: a shadow draw waits for its pipeline instead of being skipped while it is made \
              (COROQ_SHADOW_WAIT=0: skipped, as before)"
+        );
+        on
+    })
+}
+
+fn decoration_named(container: &[u8]) -> bool {
+    entry_name(container).is_some_and(|n| n.contains("PS_BakeDecorations") || n.contains("PS_DecorationBlend"))
+}
+
+fn decoration_wait() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_DECORATION_WAIT").ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            on,
+            "pipelines: every program that draws a character's decorations once is waited for, known by its name \
+             (COROQ_DECORATION_WAIT=0: only the six forms seen in Series X, as before)"
         );
         on
     })
@@ -491,6 +536,12 @@ pub(crate) fn waiting() -> u64 {
     WAITING.load(Ordering::Relaxed)
 }
 
+fn goes_without(p: &Pending) {
+    if p.feeds_calls() {
+        unwritten::left_out(|| p.named());
+    }
+}
+
 pub(crate) fn ready(p: &Arc<Pending>) -> Option<&HostPipeline> {
     let frame = crate::submission::frame::current();
     if !p.noted_recent.load(Ordering::Relaxed)
@@ -518,12 +569,14 @@ pub(crate) fn ready(p: &Arc<Pending>) -> Option<&HostPipeline> {
         }
         placement::lift(p);
     }
+    let _waited = (!p.finished() && p.feeds_calls()).then(unwritten::Hold::begun);
     if !p.finished() {
         if super::prepare::recording_only() && !p.computes() {
             return None;
         }
         start(p, REQUESTED);
         if pressure::expired() && !p.finished() {
+            goes_without(p);
             return None;
         }
         if waits_for_all() {
@@ -545,10 +598,11 @@ pub(crate) fn ready(p: &Arc<Pending>) -> Option<&HostPipeline> {
             }
         }
     }
-    match p.made.get()? {
-        Some(made) => Some(made),
-        None => retry::made_again(p),
+    let made = p.made.get().and_then(|made| made.as_ref().or_else(|| retry::made_again(p)));
+    if made.is_none() {
+        goes_without(p);
     }
+    made
 }
 
 fn waits_for_all() -> bool {
@@ -2316,8 +2370,8 @@ pub(super) fn worker_plan() -> Workers {
                 logical,
                 bound = if workers < card_workers { "memory" } else if workers < n { "card_cap" } else { "forced" },
                 card_cap = card.map_or(0, |c| c.cap),
-                card_vendor = card.map_or("none", |_| super::guard::CardCap::VENDOR),
-                card_arch = card.map_or("none", |c| c.arch.name()),
+                card_vendor = card.map_or("none", |c| c.rule.vendor),
+                card_arch = card.map_or("none", |c| c.arch),
                 card_cap_reason = card.map_or("none", |c| c.reason()),
                 "host pipeline workers: forced (COROQ_PIPELINE_WORKERS), whatever the free memory"
             );
@@ -2361,8 +2415,8 @@ pub(super) fn worker_plan() -> Workers {
                 caps.zip(budget).is_some_and(|(c, (_, mb))| mb < c.room.margin_mb),
             ),
             card_cap = card.map_or(0, |c| c.cap),
-            card_vendor = card.map_or("none", |_| super::guard::CardCap::VENDOR),
-            card_arch = card.map_or("none", |c| c.arch.name()),
+            card_vendor = card.map_or("none", |c| c.rule.vendor),
+            card_arch = card.map_or("none", |c| c.arch),
             card_cap_reason = card.map_or("none", |c| c.reason()),
             commit_margin_mb = caps.map_or(0, |c| c.room.margin_mb),
             commit_cap = budget.map_or(0, |b| b.0),
@@ -2623,26 +2677,14 @@ fn kept_free(total_mb: u64) -> u64 {
     if total_mb > 0 && total_mb <= SMALL_PC_MB { MB_KEPT_FREE_SMALL } else { MB_KEPT_FREE }
 }
 
-pub(super) fn emulated_mb() -> Option<u64> {
-    static N: OnceLock<Option<u64>> = OnceLock::new();
-    *N.get_or_init(|| {
-        let n = std::env::var("COROQ_RAM_EMULATE_MB").ok()?.trim().parse::<u64>().ok()?;
-        (n > 0).then_some(n)
-    })
-}
-
-pub(super) const EMULATED_OTHERS_MB: u64 = 3584;
-
-fn seen_available(real: Option<u64>, emulated: Option<u64>, working_set_mb: u64) -> Option<u64> {
-    let Some(total) = emulated else { return real };
-    let seen = total.saturating_sub(EMULATED_OTHERS_MB).saturating_sub(working_set_mb);
-    Some(real.map_or(seen, |real| real.min(seen)))
-}
+pub(super) use crate::platform::ram::emulated_mb;
 
 fn workers_available_mb() -> Option<u64> {
-    let emulated = emulated_mb();
-    let working_set = if emulated.is_some() { working_set_mb() } else { 0 };
-    seen_available(available_mb(), emulated, working_set)
+    let real = available_mb();
+    match crate::platform::ram::emulated() {
+        Some(pc) => Some(pc.free_mb(real.unwrap_or(u64::MAX >> 20), working_set_mb())),
+        None => real,
+    }
 }
 
 fn workers_kept_mb() -> u64 {
@@ -3780,6 +3822,40 @@ mod recovery_tests {
                 }
             });
         });
+    }
+}
+
+#[cfg(test)]
+mod decoration_tests {
+    use super::*;
+
+    fn drawn_by(stage: &'static str, name: &str) -> Pending {
+        let container = format!("\0{name}_Wrapped\0rest").into_bytes();
+        Pending::new(vec![super::super::containers::shader(stage, &container)], None)
+    }
+
+    #[test]
+    fn every_form_of_a_characters_decorations_is_waited_for() {
+        let mut forms = vec!["PS_BakeDecorations_0656b4af".to_owned(), "PS_DecorationBlend_709f1f6f".to_owned()];
+        for form in 0..16 {
+            forms.push(format!("PS_BakeDecorations_{form:04b}_b1e4d949"));
+            forms.push(format!("PS_BakeDecorations_{form:04b}_583f45fe"));
+            forms.push(format!("PS_DecorationBlend_{form:04b}_ff00f5de"));
+        }
+        for form in &forms {
+            let p = drawn_by("pixel", form);
+            assert!(p.bakes() && p.lasting(), "{form}");
+            assert_eq!(p.made_for(), pressure::For::Bake, "{form}");
+            assert!(Pending::quad_of(&Arc::new(p)).bakes(), "{form}");
+        }
+    }
+
+    #[test]
+    fn a_program_that_draws_every_frame_is_not_a_bake() {
+        for name in ["PS_DeferredTextured_c5fd36bb", "PS_Decal_Dynamic_Forward_0123abcd", "PS_Composite_97148495"] {
+            assert!(!drawn_by("pixel", name).bakes(), "{name}");
+        }
+        assert!(!drawn_by("mesh", "MSNC_VS_BakeDecorations_b1e4d949").bakes());
     }
 }
 

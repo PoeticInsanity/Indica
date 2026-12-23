@@ -10,6 +10,7 @@ use crate::host::{HostList, host};
 
 pub(crate) mod group;
 pub(crate) mod guard;
+pub(crate) mod unwritten;
 
 const CLAMP_HLSL: &str = r#"
 cbuffer Record : register(b0) {
@@ -205,6 +206,14 @@ void main(uint3 id : SV_DispatchThreadID, uint gi : SV_GroupIndex) {
         InterlockedAdd(budget[6], 1u, noted);
         if (changed) {
             InterlockedAdd(budget[5], 1u, noted);
+        }
+        uint watched = has_count >> 16;
+        if (watched != 0) {
+            uint3 given = uint3(src_args[src_at], src_args[src_at + 1u], rkind <= 1 ? 1u : src_args[src_at + 2u]);
+            uint3 kept = rkind <= 1 ? uint3(draw_counts, 1u) : groups;
+            if (all(given != 0u) && (over || any(kept == 0u))) {
+                InterlockedAdd(budget[watched], 1u, noted);
+            }
         }
     }
     if (rkind <= 1) {
@@ -484,9 +493,11 @@ pub(crate) fn clamp_into_parts(
     src: (&ID3D12Resource, u64),
     parts: u32,
     flags: u32,
+    watched: Option<u32>,
     read_by: &dyn Fn(&HostList),
 ) -> Option<(ID3D12Resource, u64)> {
     let spec = (2, 12, 1);
+    let flags = flags | watched.unwrap_or(0) << WATCHED_BIT;
     check_record_layout(spec, src.1, None)?;
     let c = clamp_for(parts)?;
     let bytes = u64::from(parts) * PART_STRIDE;
@@ -495,7 +506,8 @@ pub(crate) fn clamp_into_parts(
         && let Some((dst, at)) = list.indirect_slot(bytes)
     {
         read_by(before);
-        let recorded = encode_clamp(c, before, (&dst, at), budget, src, None, spec, flags);
+        let unwatched = flags & ((1 << WATCHED_BIT) - 1);
+        let recorded = encode_clamp(c, before, (&dst, at), budget, src, None, spec, unwatched);
         if recorded {
             group::clamped(list);
         }
@@ -538,6 +550,7 @@ const FLAG_SPLIT_2D: u32 = 256;
 const FLAG_GUARDED: u32 = 16;
 const FLAG_ONE_D: u32 = 32;
 const FLAG_AS_MADE: u32 = 64;
+const WATCHED_BIT: u32 = 16;
 #[cfg(feature = "diagnostics")]
 const FLAG_RANGE_CHECK: u32 = 8;
 
@@ -619,6 +632,21 @@ const OVER_UHD: &[&str] = &[
     "f41afb810c1e29c6",
 ];
 
+const RAY_FORMS: &[&str] = &[
+    "08e50a381bf0a55d",
+    "0f9382de73901605",
+    "0fa0a1fcb90a8d21",
+    "306e8053bb5c7b83",
+    "381ef16494cc782d",
+    "3adb6fc86da11a5b",
+    "41d9434155880e8a",
+    "8e5d070d8d4793ea",
+    "9ac4b1d124bf5473",
+    "ca91c1392fd098a4",
+    "d5f6125b52723fc9",
+    "f76abe011ea678b3",
+];
+
 const REFLECTIONS: &[&str] = &[
     "049459e0c78e0d50",
     "0ffd3b911e35e7d0",
@@ -659,6 +687,24 @@ fn uhd_split() -> bool {
                  parts, each part given its first group"
             } else {
                 "the lighting, probe and ray budget programs added for 2160p run as the title made them"
+            }
+        );
+        on
+    })
+}
+
+fn ray_forms_split() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = uhd_split_wanted(std::env::var("COROQ_INDIRECT_SPLIT_RAY_FORMS").ok().as_deref());
+        tracing::info!(
+            on,
+            "indirect: {} (COROQ_INDIRECT_SPLIT_RAY_FORMS)",
+            if on {
+                "the other forms of the title's light and reflection rays, unsorted or over one structure, run in parts \
+                 like the two forms Series X traces with"
+            } else {
+                "only the two forms of the title's light and reflection rays seen in Series X run in parts"
             }
         );
         on
@@ -751,6 +797,9 @@ const BOUNDED: &[(&str, Bound)] = &[
 
 pub(crate) fn bounded(hash: &str) -> Option<Bound> {
     if OVER.binary_search(&hash).is_ok() || (OVER_UHD.binary_search(&hash).is_ok() && uhd_split()) {
+        return None;
+    }
+    if RAY_FORMS.binary_search(&hash).is_ok() && ray_forms_split() {
         return None;
     }
     if SPLIT_2D_PROGRAMS.contains(&hash) && split_2d() {
@@ -879,6 +928,7 @@ fn encode_clamp_dispatches(c: &ClampPipeline, list: &HostList, budget: u64, pass
         return;
     }
     let (root, pso) = (c.root.clone(), c.pso.clone());
+    crate::diag::card_time::own(list, crate::diag::card_time::CLAMPS);
     list.list.notes().next_call(crate::submission::barriers::stages::DISPATCHED);
     list.list.call(move |l| unsafe {
         l.SetComputeRootSignature(&root);
@@ -908,6 +958,13 @@ mod tests {
             assert!(OVER.binary_search(&h).is_err(), "{h}");
             assert!(BOUNDED.binary_search_by(|(b, _)| (*b).cmp(h)).is_err(), "{h}");
         }
+        assert!(RAY_FORMS.windows(2).all(|w| w[0] < w[1]));
+        for &h in RAY_FORMS {
+            assert_eq!(h.len(), 16, "{h}");
+            assert!(OVER.binary_search(&h).is_err() && OVER_UHD.binary_search(&h).is_err(), "{h}");
+            assert!(REFLECTIONS.binary_search(&h).is_err(), "{h}");
+            assert!(BOUNDED.binary_search_by(|(b, _)| (*b).cmp(h)).is_err(), "{h}");
+        }
         assert!(REFLECTIONS.windows(2).all(|w| w[0] < w[1]));
         for &h in REFLECTIONS {
             assert_eq!(h.len(), 16, "{h}");
@@ -917,8 +974,35 @@ mod tests {
     }
 
     #[test]
+    fn the_rays_run_in_parts_whichever_form_a_console_traces_with() {
+        const LIGHT: [(&str, &str); 8] = [
+            ("f22a76fcb967ee59", "RayBinning_BVH_Mixed_ShaderBinning_WithFar"),
+            ("9ac4b1d124bf5473", "RayBinning_BVH_Mixed_ShaderBinning"),
+            ("306e8053bb5c7b83", "RayBinning_BVH_Shared_ShaderBinning_WithFar"),
+            ("3adb6fc86da11a5b", "RayBinning_BVH_Shared_ShaderBinning"),
+            ("d5f6125b52723fc9", "BVH_Mixed_ShaderBinning_WithFar"),
+            ("f76abe011ea678b3", "BVH_Mixed_ShaderBinning"),
+            ("ca91c1392fd098a4", "BVH_Shared_ShaderBinning_WithFar"),
+            ("0f9382de73901605", "BVH_Shared_ShaderBinning"),
+        ];
+        const REFLECTED: [(&str, &str); 6] = [
+            ("6d7fe7745ab9c6d8", "RayBinning_ShaderBinning_Mixed_WithFar"),
+            ("41d9434155880e8a", "RayBinning_ShaderBinning_Mixed"),
+            ("8e5d070d8d4793ea", "RayBinning_ShaderBinning_Shared_WithFar"),
+            ("08e50a381bf0a55d", "RayBinning_ShaderBinning_Shared"),
+            ("381ef16494cc782d", "ShaderBinning_WithFar"),
+            ("0fa0a1fcb90a8d21", "ShaderBinning"),
+        ];
+        for (hash, form) in LIGHT.iter().chain(&REFLECTED) {
+            assert_eq!(bounded(hash), None, "{form}");
+            assert_eq!(split_flags(hash), FLAG_IN_PARTS, "{form}");
+        }
+        assert_eq!(RAY_FORMS.len() + 2, LIGHT.len() + REFLECTED.len());
+    }
+
+    #[test]
     fn a_program_runs_in_parts_only_when_its_records_may_pass_the_limit() {
-        for &hash in OVER.iter().chain(OVER_UHD).chain(&SPLIT_2D_PROGRAMS) {
+        for &hash in OVER.iter().chain(OVER_UHD).chain(RAY_FORMS).chain(&SPLIT_2D_PROGRAMS) {
             assert_eq!(bounded(hash), None, "{hash}");
         }
         for &(hash, bound) in BOUNDED {

@@ -15,6 +15,10 @@ fn shares(budget: u64, regeneration: bool) -> bool {
     budget < under(regeneration)
 }
 
+pub(crate) fn apart(rays_off: bool) -> bool {
+    rays_off
+}
+
 static DECIDED_AT: AtomicU64 = AtomicU64::new(0);
 
 pub(super) fn decide(budget: u64) -> bool {
@@ -23,7 +27,7 @@ pub(super) fn decide(budget: u64) -> bool {
         return false;
     }
     let budget_mb = budget >> 20;
-    if crate::raytracing::structures::rays_off() {
+    if apart(crate::raytracing::structures::rays_off()) {
         tracing::info!(
             budget_mb,
             "alias pool: no shared host copies with ray tracing off (COROQ_ALIAS_SHARE=1 still asks for them)"

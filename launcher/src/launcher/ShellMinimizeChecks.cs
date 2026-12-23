@@ -86,7 +86,7 @@ internal sealed partial class Shell {
                 shell.savesCalm.Start();
                 journal.Push("coroq-state startup world");
                 shell.JournalTick();
-                if (benchmark) need(shell.WindowSeen && !shell.quiet,"benchmark minimized");
+                if (benchmark) need(shell.WindowSeen && !shell.quiet && Motion.Held && shell.sessionTimer.IsEnabled,"benchmark minimized, or animated");
                 else {
                     need(shell.IsVisible && shell.ShowInTaskbar && !shell.WindowSeen && shell.quiet,"taskbar");
                     need(Motion.Held && !shell.sessionTimer.IsEnabled && !shell.sharedTimer.IsEnabled && !shell.savesCalm.IsEnabled,"pause");

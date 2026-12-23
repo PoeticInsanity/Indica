@@ -29,6 +29,8 @@ pub(crate) mod grace;
 mod kept_scan;
 mod returns;
 mod spare;
+pub(crate) mod to_card;
+mod unshown;
 pub(crate) use spare::{drop_kept as drop_read_buffers, drop_some as drop_some_read_buffers};
 
 pub const HANDLE: u64 = 1 << 62;
@@ -107,6 +109,7 @@ struct Change {
     given_up: bool,
     issued: bool,
     done: PieceMasks,
+    sent: unshown::Sent,
     name: Option<Name>,
     found: bool,
 }
@@ -623,6 +626,7 @@ fn open_change(store: &mut Store, r: &mut Record, first: u32, new: (u32, u32)) {
         given_up: false,
         issued: false,
         done: PieceMasks::new(),
+        sent: unshown::Sent::default(),
         name,
         found,
     });
@@ -701,7 +705,9 @@ fn free(m: &mut Mips, handle: u64) {
             q.loaded.remove(i);
         }
     }
-    slot.record = None;
+    if let Some(r) = slot.record.take() {
+        unshown::COUNTS.released(r.changes.iter().map(|c| c.sent));
+    }
     slot.generation = slot.generation.wrapping_add(1).max(1);
     m.free.push_back(index);
     crate::textures::events::handle_released(handle);
@@ -1139,8 +1145,10 @@ fn fill(b: Buffer, levels: Levels) {
         });
     }
     let Buffer { memory, parked, .. } = b;
+    let read_bytes = memory.len as u64;
     drop(memory);
-    if (d.upload.is_some() || !d.gpu.is_empty()) && textures_ahead() {
+    let sends = d.upload.is_some() || !d.gpu.is_empty();
+    if sends && textures_ahead() {
         hosted.make_ahead();
     }
     if let Some(refusal) = &parked {
@@ -1161,7 +1169,16 @@ fn fill(b: Buffer, levels: Levels) {
         if r.range.cpu_read && r.cpu_image.is_none() {
             r.cpu_image = cpu_image_of(r, &shape);
         }
-        let Some(pos) = r.changes.iter().position(|c| c.id == id) else { return };
+        let Some(pos) = r.changes.iter().position(|c| c.id == id) else {
+            if sends {
+                unshown::COUNTS.read(&mut unshown::Sent::default(), read_bytes, false, true);
+            }
+            return;
+        };
+        if sends {
+            let c = &mut r.changes[pos];
+            unshown::COUNTS.read(&mut c.sent, read_bytes, c.open > 1 || !c.issued, c.given_up);
+        }
         record_pieces(&mut r.changes[pos], new, volume::groups(shape.layout(), 0), d.done);
         read_over(&mut m.store, handle, r, pos, parked.is_some());
     });
@@ -1664,7 +1681,10 @@ fn cpu_image_of(r: &mut Record, shape: &Shape) -> Option<CpuImage> {
 fn advance(store: &mut Store, handle: u64, r: &mut Record) {
     while r.changes.front().is_some_and(|c| c.issued && c.open == 0) {
         let Some(c) = r.changes.pop_front() else { break };
+        let (sent, made) = (c.sent, c.hosted.clone());
         complete(store, handle, r, c);
+        let shown = r.shown.as_ref().zip(made.as_ref()).is_some_and(|((_, _, shown), made)| Arc::ptr_eq(shown, made));
+        unshown::COUNTS.ended(sent, shown);
     }
 }
 
@@ -2071,11 +2091,12 @@ impl Store {
         let full = crate::memory::card_budget::pressure::shedding();
         let asked = if full { f.kept_asked().max(f.reserve()) } else { f.kept_asked() };
         let recover = crate::memory::card_budget::pressure::recover_bytes();
-        let asked = if recover > 0 { asked.max(f.reserve()) + recover } else { asked };
+        let geometry = crate::memory::sparse::to_card::asks();
+        let asked = if recover > 0 { asked.max(f.reserve()) + recover } else { asked } + geometry;
         let sizing = crate::memory::hybrid::pool_sizing();
         if sizing {
             use std::sync::atomic::Ordering::Relaxed as R;
-            let pressed = f.pressed(SIZING_PRESSED.load(R)) || full || recover > 0;
+            let pressed = f.pressed(SIZING_PRESSED.load(R)) || full || recover > 0 || geometry > 0;
             SIZING_PRESSED.store(pressed, R);
             if !pressed {
                 return;
@@ -2088,7 +2109,7 @@ impl Store {
         let mut free = heaps.saturating_sub(taken) + going;
         let want = WANT_WHOLE.swap(0, std::sync::atomic::Ordering::Relaxed);
         let past_cap = sizing && crate::memory::card_budget::past_cap();
-        if sizing && (crate::memory::hybrid::give_back::active() || want > 0 || past_cap) {
+        if sizing && (crate::memory::hybrid::give_back::active() || want > 0 || past_cap || geometry > 0) {
             free += self.empty_heaps(frame, &f, asked.max(want), want > 0 || past_cap);
         }
         let hold_recent = f.hold_recent() && !crate::memory::card_budget::pressure::over();
@@ -2485,6 +2506,16 @@ pub(crate) fn trim_cold(used: u64, target: u64) {
     }
 }
 
+#[cfg(test)]
+pub(crate) fn kept_most(target: u64) -> u64 {
+    kept_limit::allowance(Some(target), None, false).0
+}
+
+#[cfg(test)]
+pub(crate) use evacuation::{Aside, WIDE_PCT, every_ms as evacuation_every_ms};
+#[cfg(test)]
+pub(crate) use live_first::Room as ReadyRoom;
+
 pub(crate) fn drop_kept_all() -> u64 {
     with_mips(|m| {
         let frame = crate::submission::frame::current();
@@ -2504,7 +2535,7 @@ pub(crate) fn submission() {
     if apart::submission() {
         return;
     }
-    if look_once() && store_look_skips() && !evacuate_due() {
+    if look_once() && store_look_skips() && !pass_due() {
         made_ahead();
         return;
     }
@@ -2529,6 +2560,11 @@ fn look_now(lean: bool, look: fn(&mut Mips)) -> bool {
 fn look(m: &mut Mips) {
     m.store.trim();
     evacuate(m);
+    to_card::run(m);
+}
+
+fn pass_due() -> bool {
+    evacuate_due() || to_card::due()
 }
 
 #[cfg(feature = "diagnostics")]
@@ -2641,7 +2677,7 @@ fn evacuate_due() -> bool {
             || EVACUATED_AT
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
-                .is_none_or(|t| t.elapsed() >= std::time::Duration::from_secs(1)))
+                .is_none_or(|t| t.elapsed() >= evacuation::every()))
 }
 
 fn evacuate(m: &mut Mips) {
@@ -2651,7 +2687,7 @@ fn evacuate(m: &mut Mips) {
     {
         let resumed = evacuation::resume_due(crate::submission::frame::current());
         let mut at = EVACUATED_AT.lock().unwrap_or_else(|e| e.into_inner());
-        if !resumed && at.is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(1)) {
+        if !resumed && at.is_some_and(|t| t.elapsed() < evacuation::every()) {
             return;
         }
         *at = Some(std::time::Instant::now());
@@ -3523,7 +3559,9 @@ pub(crate) fn remade(n: u64) {
 pub(crate) fn line(frames: f64) {
     late::report();
     returns::report();
+    unshown::report();
     live_first::report();
+    to_card::report();
     spare::report();
     #[cfg(feature = "diagnostics")]
     {

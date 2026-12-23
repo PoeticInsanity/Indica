@@ -81,7 +81,7 @@ internal static class Diagnostics {
         }
     }
     const int Limit = 48 * 1024 * 1024;
-    internal const int TailMost = 4 * 1024 * 1024;
+    internal const int StartMost = 1024 * 1024, TailMost = 4 * 1024 * 1024;
     internal static readonly Encoding Utf8 = new UTF8Encoding(false,true);
 
     static readonly string[] Development = {"COROQ_CARD_BUFFERS_MB","COROQ_WIDE_THREADS","COROQ_WAVE64_PAIRED"};
@@ -144,9 +144,26 @@ internal static class Diagnostics {
         string gpu;
         return Write(home,prefs,Product.Base,folder,system,privacy,Limit,parts,checks,WindowsEvents.Read,out gpu,said);
     }
-    internal static byte[] Tail(Stream stream,long length,out bool cut) {
-        cut = length > TailMost;
-        if (!cut) return new BinaryReader(stream).ReadBytes((int)length);
+    internal static bool Cut(long length) { return length > StartMost + TailMost; }
+    internal static string Missing(long bytes) {
+        return "[" + bytes.ToString(CultureInfo.InvariantCulture) + " bytes of this log are left out here: the report keeps its start and its end]\n";
+    }
+    internal static byte[] Kept(Stream stream,long length,DiagnosticPrivacy privacy,int limit,bool session) {
+        if (!Cut(length)) return privacy.Log(new BinaryReader(stream).ReadBytes((int)length),limit,session);
+        byte[] start = Start(stream), end = Tail(stream,length);
+        byte[] first = privacy.Log(start,limit,true), missing = Utf8.GetBytes(Missing(length - start.Length - end.Length)), last = privacy.Log(end,limit,true);
+        if (first == null || last == null || (long)first.Length + missing.Length + last.Length > limit) return null;
+        var kept = new MemoryStream();
+        foreach (var part in new[]{ first,missing,last }) kept.Write(part,0,part.Length);
+        return kept.ToArray();
+    }
+    internal static byte[] Start(Stream stream) {
+        stream.Seek(0,SeekOrigin.Begin);
+        var bytes = new BinaryReader(stream).ReadBytes(StartMost);
+        Array.Resize(ref bytes,Array.LastIndexOf(bytes,(byte)10) + 1);
+        return bytes;
+    }
+    internal static byte[] Tail(Stream stream,long length) {
         stream.Seek(length - TailMost,SeekOrigin.Begin);
         var bytes = new BinaryReader(stream).ReadBytes(TailMost);
         int start = Array.IndexOf(bytes,(byte)10);
@@ -378,9 +395,9 @@ internal static class Diagnostics {
                         Files.NoLinks(item.Path);
                         using (var stream = new FileStream(item.Path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite | FileShare.Delete)) {
                             long length = stream.Length;
-                            if (Math.Min(length,TailMost) > remaining) { inventory.Skips.Add(item.Name + " (size limit)"); continue; }
-                            var bytes = Tail(stream,length,out cut);
-                            clean = privacy.Log(bytes,(int)remaining,cut || item.Name == "logs/session.log" || item.Name == "logs/session-previous.log");
+                            if (Math.Min(length,StartMost + TailMost) > remaining) { inventory.Skips.Add(item.Name + " (size limit)"); continue; }
+                            clean = Kept(stream,length,privacy,(int)remaining,item.Name == "logs/session.log" || item.Name == "logs/session-previous.log");
+                            cut = Cut(length);
                             whole = length;
                         }
                     } catch (Exception e) {
@@ -392,7 +409,7 @@ internal static class Diagnostics {
                     Put(zip,item.Name,clean);
                     remaining -= clean.Length;
                     contents.Add(item.Name + "  (" + item.Modified.ToString("u",CultureInfo.InvariantCulture) + ", " + clean.Length + " bytes"
-                        + (cut ? ", the end of " + whole.ToString(CultureInfo.InvariantCulture) : "") + ")");
+                        + (cut ? ", the start and the end of " + whole.ToString(CultureInfo.InvariantCulture) : "") + ")");
                 }
                 if (inventory.LastPresents != null && (parts == null || parts.Included.Contains("benchmark"))) {
                     try {

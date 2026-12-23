@@ -1,6 +1,8 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod pace;
+
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock, PoisonError};
@@ -64,6 +66,7 @@ fn layer_generates() -> bool {
 }
 
 pub fn at_tick() {
+    pace::wait();
     let finished = crate::host::finished();
     let (lead, target) = {
         let presents = PRESENTS.lock().unwrap_or_else(PoisonError::into_inner);
@@ -93,6 +96,7 @@ pub(crate) fn line() {
     if ticks == 0 {
         return;
     }
+    pace::line(ticks);
     let waited = WAITED.swap(0, Relaxed);
     tracing::debug!(
         "frame lead since the last line: {} game ticks, the title's presented frames still on the card at a tick's \

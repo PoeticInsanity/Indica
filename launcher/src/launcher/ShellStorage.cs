@@ -165,7 +165,7 @@ internal sealed partial class Shell {
         Ask(T("deleteShadersOf",ConsoleName(console)).TrimEnd('\u2026'),T("confirmClearConsole",ConsoleName(console)),T("delete"),delegate {
             if (ShadersHeld) { Toast(T("savesHeld"),null,"info"); return; }
             Work(() => Task.Run(delegate { Files.ClearConsoleCache(cache,console); }),T("busy"),delegate {
-                foreach (var g in prefs.library.Where(x => x.console == console)) { g.shaders = "never"; g.pipelines = 0; g.prepared = 0; }
+                foreach (var g in prefs.library) g.Forget(console);
                 Persist(); SayShaders();
             },null,T("shadersDeleted",ConsoleName(console)));
         },true);

@@ -66,8 +66,25 @@ internal sealed partial class Shell {
             var row = shell.pane.Rows["anisotropic_filtering"];
             need(!row.Now.Free && said.Contains(shell.ForcedBy(AnisotropyVariable)) && NameOf(row.View.Host).Contains(shell.ForcedBy(AnisotropyVariable)),"a variable that decides: shown, held, named (" + String.Join(" | ",said) + ")");
         } finally { Environment.SetEnvironmentVariable(AnisotropyVariable,was); }
+        foreach (string code in Locale.Codes) {
+            var shell = SettingsWindow(home,code);
+            Func<string,string,string,bool> held = (id,word,at) => {
+                shell.demoGraphics.SetTitleChoice(id,word);
+                var said = shell.RowSaid(id);
+                return MenuMap.Held.ContainsKey(id) && said.Count > 0 && (at == null ? !said.Any(t => GameMenu.Find(id).Choices.Any(c => t == GameMenu.Format(shell.M("menu.held_at"),shell.ChoiceWords(c))))
+                    : said.Contains(GameMenu.Format(shell.M("menu.held_at"),shell.ChoiceWords(at))));
+            };
+            need(held("rt_directional_shadows","ultra","low") && held("rt_directional_shadows","low",null) && held("rt_directional_shadows",null,null),code + ": a level the engine holds lower, said");
+            need(held("tree_tessellation_enabled","on","off") && held("tree_tessellation_enabled","off",null),code + ": an option the engine keeps off, said");
+            need(held("rt_local_shadows","ultra","medium") && held("rt_local_shadows","medium",null) && held("rt_local_shadows","low",null) && held("rt_local_shadows",null,null),code + ": never above the game's own, said");
+            string lifted = MenuMap.Held["rt_directional_shadows"]["unless"], before = Environment.GetEnvironmentVariable(lifted);
+            try {
+                Environment.SetEnvironmentVariable(lifted,"1");
+                need(held("rt_directional_shadows","ultra",null),code + ": lifted by its variable, nothing said");
+            } finally { Environment.SetEnvironmentVariable(lifted,before); }
+        }
         Console.WriteLine("settingsPage: the help starts on the first row, follows the pointer, gives each mode's size, what a level sets, what a fold holds, the rates measured; " + texts
-            + " rows read in " + Locale.Codes.Length + " languages, a held one says why");
+            + " rows read in " + Locale.Codes.Length + " languages, a held one says why and one the engine holds lower says where");
     }
 
     internal static void SettingsFindChecks(string home) {
@@ -77,19 +94,22 @@ internal sealed partial class Shell {
         int found = 0;
         foreach (string code in Locale.Codes) {
             var shell = SettingsWindow(home,code);
-            var labels = new List<string[]>();
+            var labels = new List<KeyValuePair<SettingRow,MenuPart>>(); var places = new HashSet<string>();
             foreach (var page in MenuMap.Pages) {
                 shell.RowsShown(page.Id);
                 foreach (var part in shell.pane.Parts.Where(p => p.Part.Shortcuts.Length == 0 || p.Models.Count > 0))
-                    foreach (var row in part.Models.Where(m => MenuMap.HomeOf(m.Id == AntiLagRow ? "reflex" : m.Id) == part.Part)) labels.Add(new[]{row.Id,row.Label,shell.PlaceWords(part.Part)});
+                    foreach (var row in part.Models.Where(m => MenuMap.HomeOf(m.Id == AntiLagRow ? "reflex" : m.Id) == part.Part)) labels.Add(new KeyValuePair<SettingRow,MenuPart>(row,part.Part));
             }
             shell.RowsShown(MenuMap.Quick);
             foreach (var row in labels) {
-                var hits = shell.SearchFor(row[1]);
-                need(hits.Contains(row[0]),code + ": \"" + row[1] + "\" finds " + row[0] + " (" + String.Join(", ",hits.Take(6)) + ")");
-                var shown = shell.pane.Rows[row[0]];
-                need(shown.View.Note != null && shown.View.Note.Text == row[2],code + ": " + row[0] + " says where it stands: " + row[2]);
+                string id = row.Key.Id, name = row.Key.Label, place = shell.PlaceWords(row.Value);
+                need(SearchMatches(name,shell.WordsOf(row.Key,row.Value)),code + ": \"" + name + "\" finds " + id);
                 found++;
+                if (!places.Add(place) && code != "en") continue;
+                var hits = shell.SearchFor(name);
+                need(hits.Contains(id),code + ": \"" + name + "\" shows " + id + " (" + String.Join(", ",hits.Take(6)) + ")");
+                var shown = shell.pane.Rows[id];
+                need(shown.View.Note != null && shown.View.Note.Text == place,code + ": " + id + " says where it stands: " + place);
             }
             foreach (string id in new[]{"prefs.streamBudget","prefs.cardBudget"}) {
                 need(shell.SearchFor(shell.T(id.Substring(6))).First() == id,code + ": " + shell.T(id.Substring(6)) + " comes first");
@@ -105,7 +125,7 @@ internal sealed partial class Shell {
         }
 
         var en = SettingsWindow(home,"en");
-        var first = en.SearchFor("shadow");
+        var first = en.SearchFor("shadow").Where(id => en.pane.Rows[id].Now.HiddenBy == null).ToList();
         int inName = first.TakeWhile(id => SearchMatches("shadow",new[]{en.pane.Rows[id].Now.Label})).Count(), named = first.Count(id => SearchMatches("shadow",new[]{en.pane.Rows[id].Now.Label}));
         need(named > 4 && inName == named && first.Count > named,"those whose name matches first, then the others (" + named + " of " + first.Count + ")");
         var label = en.pane.Rows[first[0]].View.Label;
@@ -116,6 +136,32 @@ internal sealed partial class Shell {
         en.ShowSetting(en.current,"shadow_grass_shadows");
         need(en.settingsQuery.Length == 0 && en.settingPage == "graphics" && en.settingFolds.Contains("shadows") && en.pane.Rows.ContainsKey("shadow_grass_shadows") && en.settingPicked == "shadow_grass_shadows",
             "a result opened: its page, its fold open, its row picked, the search empty");
+        string upscaler = en.demoGraphics.Upscaler, mode = en.demoGraphics.DlssMode;
+        foreach (var set in new[]{ new[]{"off","upscaler"}, new[]{"dlss","upscaler_mode"} }) {
+            en.demoGraphics.Upscaler = set[0]; en.demoGraphics.DlssMode = "quality";
+            var hits = en.SearchFor(GameMenu.Label(GameMenu.Find("render_scale"),"en",false));
+            var by = en.MakeRow(set[1],en.pane.Now);
+            string why = GameMenu.Format(en.M("menu.hidden"),by.Label,by.Value);
+            need(hits.Last() == "render_scale" && en.pane.Rows["render_scale"].View.Note.Text == why,set[1] + ": the row it hides comes last and says so: " + String.Join(", ",hits));
+            en.PickSetting("render_scale");
+            need(LogicalTexts((DependencyObject)en.pane.Help.Content).Contains(why),set[1] + ": the help says it too");
+            ClickOn((Button)en.pane.Rows["render_scale"].Control);
+            need(en.settingsQuery.Length == 0 && en.settingPicked == set[1] && en.pane.Rows.ContainsKey(set[1]),"its button leads to " + set[1]);
+        }
+        en.demoGraphics.Upscaler = upscaler; en.demoGraphics.DlssMode = mode;
+        en.detailsTab = "overview"; en.demoGraphics.Upscaler = "off"; en.demoGraphics.Resolution = "3840x2160";
+        ClickOn(ButtonIn(en.HeavyStrip(en.current),en.T("gameSettings")));
+        need(en.detailsTab == "settings" && en.settingPage == "graphics" && en.settingPicked == "upscaler" && en.pane.Rows.ContainsKey("upscaler"),"the Overview's word on a heavy picture opens the row to change");
+        foreach (string key in new[]{"upscaler","upscalerMode","rayTracing","textureDetail","resolution"}) need(MenuMap.Placed(HeavyRow(key)),"a row for what makes a picture heavy: " + key);
+        en.demoGraphics.RayTracingMode = "off";
+        const int looks = 20;
+        var process = System.Diagnostics.Process.GetCurrentProcess();
+        var before = process.TotalProcessorTime;
+        for (int i = 0; i < looks; i++) en.SearchFor(i % 2 == 0 ? "render" : "shadow");
+        int search = (int)((process.TotalProcessorTime - before).TotalMilliseconds / looks);
+        need(search < 200,"a search takes less than 200 ms of processor with what upscaling and ray tracing hide: " + search + " ms");
+        en.demoGraphics.RayTracingMode = "dxr";
+        en.demoGraphics.Upscaler = "dlss"; en.demoGraphics.Resolution = null;
         en.settingFolds.Clear();
         en.ShowSetting(en.current,"tex_lod_scale_lod");
         need(en.settingFolds.Contains("textures") && en.settingFolds.Contains("texture_distance") && en.pane.Rows.ContainsKey("tex_lod_scale_lod"),"a fold inside a fold: both open");
@@ -124,7 +170,7 @@ internal sealed partial class Shell {
         en.SearchFor("sharpening");
         en.ChooseDrawn(en.pane.Rows["upscaler_sharpening"],3);
         need(en.demoGraphics.Sharpen == GraphicsSettings.Sharpens[3] && en.settingsQuery == "sharpening" && en.pane.Rows.ContainsKey("upscaler_sharpening"),"changed among the results, which stay");
-        Console.WriteLine("settingsPage: search: " + found + " rows found by their name with their place, in " + Locale.Codes.Length + " languages; names first, letters marked; by key, by variable, without accents; a result opens its page and folds");
+        Console.WriteLine("settingsPage: search: " + found + " rows found by their name with their place, in " + Locale.Codes.Length + " languages; names first, letters marked; by key, by variable, without accents; a result opens its page and folds; " + search + " ms a search");
     }
 
     internal static void SettingsBarChecks(string root,string home) {
@@ -306,7 +352,8 @@ internal sealed partial class Shell {
                 name + ": on, the same rows and " + makes + " (" + shell.RowNow(generator).Value + "; " + String.Join(", ",after.Except(before).Concat(before.Except(after))) + ")");
             shell.RowPick(generation,shell.M("off"));
             shell.RowPick(generator,"XeSS");
-            need(shell.demoGraphics.FrameGenerator == "xess" && shell.demoGraphics.FrameGeneration == "off" && shell.RowNow(generator).When == SettingRow.Next,name + ": off, XeSS chosen ahead for the next start");
+            need(shell.demoGraphics.FrameGenerator == (makes == "XeSS" ? null : "xess") && shell.demoGraphics.FrameGeneration == "off" && shell.RowNow(generator).Value == "XeSS" && shell.RowNow(generator).When == SettingRow.Next,
+                name + ": off, XeSS chosen ahead for the next start");
             cards++;
         };
         off(CardOf("NVIDIA GeForce RTX 5080",0x10de,16),null,true,"DLSS","RTX 5080");
@@ -314,7 +361,7 @@ internal sealed partial class Shell {
         off(CardOf("NVIDIA GeForce RTX 3070",0x10de,8),null,true,"DLSS","RTX 3070");
         off(CardOf("NVIDIA GeForce RTX 3070",0x10de,8),null,false,"FSR","RTX 3070 without its DLSS frame generation");
         off(CardOf("AMD Radeon RX 7800 XT",0x1002,16),null,true,"FSR","RX 7800 XT");
-        off(CardOf("Intel Arc B580 Graphics",0x8086,12),null,true,"FSR","Arc B580");
+        off(CardOf("Intel Arc B580 Graphics",0x8086,12),null,true,"XeSS","Arc B580");
         var held = ConfigReasonsChecks.Case("rtx4070-hags");
         off(held.Hardware,held.Caps,true,"FSR","RTX 4070 without Windows' GPU scheduling");
         shell.demoGraphics.FrameGenerator = null;

@@ -83,6 +83,7 @@ static TAKEN: AtomicBool = AtomicBool::new(false);
 
 static HANDED: AtomicU64 = AtomicU64::new(0);
 static NOT_ASKED: AtomicU64 = AtomicU64::new(0);
+static IN_MENU: AtomicU64 = AtomicU64::new(0);
 static READ_NOW: AtomicU64 = AtomicU64::new(0);
 static PLACED: AtomicU64 = AtomicU64::new(0);
 static NO_FRAME: AtomicU64 = AtomicU64::new(0);
@@ -205,6 +206,7 @@ pub(crate) fn before_present(list: &ID3D12GraphicsCommandList, shown: Shown) {
     let Some(r) = route.as_mut() else { return };
     let rect = match rules::plan(
         dlssfg::fsr_asked(),
+        super::title_menu_paused(),
         shown.read_now,
         shown.rect,
         shown.own,
@@ -214,11 +216,15 @@ pub(crate) fn before_present(list: &ID3D12GraphicsCommandList, shown: Shown) {
         Err(why) => {
             match why {
                 rules::Plain::NotAsked => &NOT_ASKED,
+                rules::Plain::Menu => &IN_MENU,
                 rules::Plain::ReadNow => &READ_NOW,
                 rules::Plain::Placed => &PLACED,
             }
             .fetch_add(1, Relaxed);
-            r.off("FSR frame generation not asked for, or this frame not to be generated");
+            r.off(match why {
+                rules::Plain::Menu => "a title menu is open",
+                _ => "FSR frame generation not asked for, or this frame not to be generated",
+            });
             return;
         }
     };
@@ -458,19 +464,20 @@ pub(crate) fn line() {
     }
     let take = |v: &AtomicU64| v.swap(0, Relaxed);
     let handed = take(&HANDED);
-    let (not_asked, read_now, placed, no_frame, failed) = (
+    let (not_asked, in_menu, read_now, placed, no_frame, failed) = (
         take(&NOT_ASKED),
+        take(&IN_MENU),
         take(&READ_NOW),
         take(&PLACED),
         take(&NO_FRAME),
         take(&FAILED),
     );
-    if handed + not_asked + read_now + placed + no_frame + failed == 0 {
+    if handed + not_asked + in_menu + read_now + placed + no_frame + failed == 0 {
         return;
     }
     tracing::debug!(
         "FSR frame generation on AMD's swap chain since the last line: {handed} frames handed over; shown as they are: \
-         {not_asked} not asked for, {read_now} read back at once, {placed} not at their own size in the buffer, {no_frame} \
-         without the upscaler's inputs or camera, {failed} refused by the runtime"
+         {not_asked} not asked for, {in_menu} under a title menu, {read_now} read back at once, {placed} not at their own \
+         size in the buffer, {no_frame} without the upscaler's inputs or camera, {failed} refused by the runtime"
     );
 }

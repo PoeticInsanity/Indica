@@ -168,6 +168,11 @@ impl AtClose {
         self.fills.is_empty()
     }
 
+    #[cfg(test)]
+    pub(crate) fn held_for_test(&self) -> &[(usize, usize, usize)] {
+        &self.fills
+    }
+
     pub(crate) fn reuse(&mut self) {
         use crate::host::Reuse;
         self.fills.reuse();

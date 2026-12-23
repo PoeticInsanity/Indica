@@ -58,7 +58,7 @@ Change the game's settings while you play: open the menu, find a row, and know w
 
 ## Find a setting
 
-Ctrl+F, or View on the controller, searches every page at once, folds included. Type the start of a word, in your language or in English, then select a result to go to its row. With a controller, a keyboard opens on the screen.
+Ctrl+F, or View on the controller, searches every page at once, folds included. Type the start of a word, in your language or in English, then select a result to go to its row. With a controller, a keyboard opens on the screen. A setting that another one hides comes last and says which: select it to go to that one.
 
 ## When a change applies
 
@@ -72,7 +72,7 @@ A dot marks the pages, the folds and the rows where a change waits. With the bar
 
 ## See the game
 
-On [Graphics](f10-graphics.md) and [Display](f10-display.md), hold C, or LT on the controller: the menu fades, the game shows, and the selected row stays at the bottom with its value. ← → still change it. Let go to bring the menu back.
+On [Graphics](f10-graphics.md), [Display](f10-display.md) and [Overlay](f10-overlay.md), hold C, or LT on the controller: the menu fades, the game shows, and the selected row stays at the bottom with its value. ← → still change it. Let go to bring the menu back.
 
 ## Restart or quit
 

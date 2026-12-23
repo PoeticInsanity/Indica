@@ -159,7 +159,8 @@ pub(crate) fn behind(
         to.extend(there);
         from.extend(back);
     }
-    let list = last.record_behind(|list| {
+    let graphics = to.iter().any(crate::submission::barriers::compute_side::moves_graphics_layout);
+    let list = last.record_behind(graphics, |list| {
         crate::submission::barriers::record_textures(list, &to);
         buffers::record(list, &kept);
         crate::submission::barriers::record_textures(list, &from);

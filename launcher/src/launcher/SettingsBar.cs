@@ -40,7 +40,7 @@ internal sealed partial class Shell {
         barSeen = LeavesOf(g);
         var state = g.ReadOnly ? null : PresetStateOf(g);
         if (state != null && !state.Custom) barBefore = barSeen;
-        bool changed = state != null && state.Custom && !pane.Rows.ContainsKey(MenuMap.Preset) && GraphicsPresets.Differing(state.Preset,barBefore,g).Count > 0;
+        bool changed = state != null && state.Custom && !pane.Rows.ContainsKey(MenuMap.Preset) && GraphicsPresets.Differing(state.Preset,barBefore,g,PcFor(g)).Count > 0;
         string waits = String.Join(", ",waitingRows.Select(ModelOfRow).Where(r => r != null).Select(r => r.Label).Distinct());
         pane.Bar.Child = null;
         pane.Bar.Visibility = changed || waits.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -74,7 +74,7 @@ internal sealed partial class Shell {
     HashSet<string> WaitingRows(RowsNow n) {
         var rows = new HashSet<string>();
         if (!playing || playGame != n.Game || launchedNext == null) return rows;
-        foreach (string key in NextLaunch.Changed(launchedNext,NextLaunch.Of(n.G,n.Text))) {
+        foreach (string key in NextLaunch.Changed(launchedNext,NextLaunch.Of(n.G,n.Text),NeuralWaits(n))) {
             rows.Add(MenuMap.RowOf(key));
             if (key == "vendor_latency") rows.Add(AntiLagRow);
         }

@@ -398,6 +398,11 @@ internal static class BenchChecks {
         var same = GraphicsSettings.Defaults(); same.DlssMode = "balanced"; current.ApplyTo(same);
         Need(same.DlssMode == "balanced" && current.Key != fast.Key && current.Key == BenchConfig.Of(mine).Key && fast.Copy().Key == fast.Key
             && BenchConfig.FromJson(Files.Json.Deserialize<Dictionary<string,object>>(Files.Json.Serialize(fast.ToJson()))).Key == fast.Key,"comparison: keys, copies, read back");
+        var arc = GraphicsSettings.Defaults(); arc.Upscaler = GraphicsSettings.Auto; arc.FrameGeneration = "3x"; arc.FrameGenerator = null;
+        var auto = BenchConfig.Of(arc,true,"xess",choice => choice == "3x" ? "xess" : null);
+        Need(auto.Upscaler == "xess" && auto.Generator == "xess" && BenchConfig.Of(arc).Upscaler == "off" && BenchConfig.Of(arc).Generator == null
+            && BenchConfig.FromJson(Files.Json.Deserialize<Dictionary<string,object>>(Files.Json.Serialize(auto.ToJson()))).Key == auto.Key,"comparison: XeSS, and what Auto runs, read back");
+        arc.FrameGenerator = "fsr"; Need(BenchConfig.Of(arc,true,"xess",choice => "xess").Generator == "fsr","comparison: a chosen generator kept");
         var rt = fast.Copy(); rt.RayTracing = "console";
         Need(rt.Key == fast.Key,"comparison: ray tracing compared on or off");
         var plan = BenchConfigs.Plan(BenchConfigs.ShortZones);

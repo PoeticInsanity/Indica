@@ -7,20 +7,18 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use super::trees;
 
 const LOW: f64 = 0.0;
+pub(super) const ASYNC_COMPUTE: &str = "async_compute_enabled";
 
-static ONE_CONTEXT_EACH: AtomicBool = AtomicBool::new(false);
+static ASYNC_COMPUTE_HELD: AtomicBool = AtomicBool::new(false);
 
 pub fn hold_async_compute_off() {
-    if !ONE_CONTEXT_EACH.swap(true, Ordering::AcqRel) {
-        tracing::info!(
-            "settings: asynchronous compute held off while the title has more recording threads, each with one context \
-             of the title's twelve"
-        );
+    if !ASYNC_COMPUTE_HELD.swap(true, Ordering::AcqRel) {
+        tracing::info!("settings: asynchronous compute reads off: the title's queue for it is not used in this run");
     }
 }
 
 fn async_compute_held() -> bool {
-    ONE_CONTEXT_EACH.load(Ordering::Acquire)
+    ASYNC_COMPUTE_HELD.load(Ordering::Acquire)
 }
 
 #[derive(Clone, Copy)]
@@ -67,6 +65,10 @@ pub(super) fn cap(key: &str, written: Option<f64>, title: Option<f64>) -> Option
     cap_with(&caps(), key, written, title)
 }
 
+pub(super) fn in_effect(key: &str, written: Option<f64>, title: Option<f64>) -> Option<f64> {
+    in_effect_with(&caps(), async_compute_held(), key, written, title)
+}
+
 pub(super) fn key_lifted(key: &str) -> bool {
     lifted_with(&caps(), key)
 }
@@ -78,7 +80,6 @@ fn lifted_with(caps: &Caps, key: &str) -> bool {
         "tree_quality" | "imposter_quality" => caps.trees_free,
         "alpha_transmission" => caps.thin_free,
         "tree_tessellation_enabled" => caps.tessellation_free,
-        "async_compute_enabled" => !async_compute_held(),
         _ => true,
     }
 }
@@ -96,9 +97,12 @@ fn cap_with(caps: &Caps, key: &str, written: Option<f64>, title: Option<f64>) ->
         "tree_tessellation_enabled" if !caps.tessellation_free && written.or(title).is_some_and(|v| v != 0.0) => {
             Some(0.0)
         }
-        "async_compute_enabled" => held_off(async_compute_held(), written, title),
         _ => None,
     }
+}
+
+fn in_effect_with(caps: &Caps, held: bool, key: &str, written: Option<f64>, title: Option<f64>) -> Option<f64> {
+    if key == ASYNC_COMPUTE { held_off(held, written, title) } else { cap_with(caps, key, written, title) }
 }
 
 fn held_off(held: bool, written: Option<f64>, title: Option<f64>) -> Option<f64> {
@@ -107,7 +111,7 @@ fn held_off(held: bool, written: Option<f64>, title: Option<f64>) -> Option<f64>
 
 #[cfg(test)]
 mod tests {
-    use super::{Caps, cap_with, lifted_with};
+    use super::{ASYNC_COMPUTE, Caps, cap_with, in_effect_with, lifted_with};
 
     const HELD: Caps =
         Caps { sun_free: false, local_free: false, trees_free: false, thin_free: false, tessellation_free: false };
@@ -142,12 +146,65 @@ mod tests {
     }
 
     #[test]
-    fn async_compute_is_held_off_only_with_more_recording_threads() {
-        use super::held_off;
-        assert_eq!(held_off(true, Some(1.0), Some(0.0)), Some(0.0));
-        assert_eq!(held_off(true, None, Some(1.0)), Some(0.0));
-        assert_eq!(held_off(true, None, Some(0.0)), None);
-        assert_eq!(held_off(false, Some(1.0), Some(1.0)), None);
+    fn async_compute_reads_off_only_with_more_recording_threads() {
+        let shown = |held, written, title| in_effect_with(&HELD, held, ASYNC_COMPUTE, written, title);
+        assert_eq!(shown(true, Some(1.0), Some(0.0)), Some(0.0));
+        assert_eq!(shown(true, None, Some(1.0)), Some(0.0));
+        assert_eq!(shown(true, None, Some(0.0)), None);
+        assert_eq!(shown(false, Some(1.0), Some(1.0)), None);
+    }
+
+    #[test]
+    fn the_titles_saved_file_keeps_its_own_async_compute() {
+        assert!(coroq_game::settings::PLAYER_OPTIONS.iter().any(|o| o.key == ASYNC_COMPUTE));
+        for caps in [&HELD, &FREE] {
+            assert_eq!(cap_with(caps, ASYNC_COMPUTE, None, Some(1.0)), None);
+            assert_eq!(cap_with(caps, ASYNC_COMPUTE, Some(1.0), Some(1.0)), None);
+        }
+    }
+
+    #[test]
+    fn every_other_option_reads_what_the_block_holds() {
+        for option in coroq_game::settings::PLAYER_OPTIONS.iter().filter(|o| o.key != ASYNC_COMPUTE) {
+            for (written, title) in [(Some(3.0), Some(1.0)), (None, Some(2.0)), (Some(0.0), None), (None, None)] {
+                assert_eq!(
+                    in_effect_with(&HELD, true, option.key, written, title),
+                    cap_with(&HELD, option.key, written, title),
+                    "{}",
+                    option.key
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_contract_says_which_options_are_held_and_where() {
+        let contract: serde_json::Value = serde_json::from_str(include_str!("graphics_contract.json")).unwrap();
+        let held = contract["menu"]["held"].as_object().unwrap();
+        let mut found = 0;
+        for option in coroq_game::settings::PLAYER_OPTIONS.iter().filter(|o| !matches!(o.key, "tree_quality" | "imposter_quality")) {
+            for own in option.choices {
+                let most = held.get(option.key).map(|said| match said["at"].as_str().unwrap() {
+                    "own" => own.value,
+                    word => option.choices.iter().find(|choice| choice.text == word).unwrap().value,
+                });
+                for asked in option.choices {
+                    let said = most.filter(|&most| asked.value > most);
+                    let (key, over, asked) = (option.key, own.text, asked.value);
+                    assert_eq!(cap_with(&HELD, key, Some(asked), Some(own.value)), said, "{key} {asked} over {over}");
+                    found += usize::from(said.is_some());
+                }
+            }
+        }
+        assert!(found > 0 && held.keys().all(|key| !lifted_with(&HELD, key)));
+        for (key, variable) in [
+            ("rt_directional_shadows", "COROQ_RT_SUN_ABOVE_LOW"),
+            ("rt_local_shadows", "COROQ_RT_LOCAL_SHADOWS_ABOVE_RETAIL"),
+            ("alpha_transmission", "COROQ_THIN_LIGHT_ABOVE_RETAIL"),
+            ("tree_tessellation_enabled", "COROQ_ALLOW_TREE_TESSELLATION"),
+        ] {
+            assert_eq!(held[key]["unless"], variable, "{key}");
+        }
     }
 
     #[test]

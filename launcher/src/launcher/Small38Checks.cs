@@ -61,6 +61,13 @@ internal sealed partial class Shell {
                 need(Optimizer.Proposals(t,g).Count == 0,"held already: " + keys(Optimizer.Proposals(t,g)));
             });
 
+            part("6gb",() => {
+                var t = tuned(pc("NVIDIA GeForce RTX 2060",6,16));
+                var g = GraphicsSettings.Defaults(); g.Recommend(t);
+                need(t.SixGb && t.TwoX && t.DlssMode == "performance" && t.AdvisedBase < 28.5 && Optimizer.Proposals(t,g).Count == 0,
+                    "6 GB, in Performance from the start, no memory for x2: " + keys(Optimizer.Proposals(t,g)) + " (" + said(t) + ")");
+            });
+
             part("12gb",() => {
                 foreach (var h in new[]{ pc("NVIDIA GeForce RTX 3060",12,16), pc("NVIDIA GeForce RTX 4070",12,32) }) {
                     var t = tuned(h);
@@ -130,7 +137,7 @@ internal sealed partial class Shell {
             });
         } finally { Environment.SetEnvironmentVariable(Optimizer.ProposalsSwitch,was); }
         if (failed.Count > 0) throw new InvalidOperationException("small38: " + String.Join(" | ",failed));
-        Console.WriteLine("small38: Performance and x2 proposed on an 8 GB card under its target, out of what is applied by itself, applied when taken and undone; none on 12 GB, "
+        Console.WriteLine("small38: Performance and x2 proposed on an 8 GB card under its target, out of what is applied by itself, applied when taken and undone; none on 6 GB, on 12 GB, "
             + "on a measured base that holds, or switched off; the first start and the presets Balanced and Performance the same either way");
     }
     static Shell SmallShell(string home,string code,Hardware h) {

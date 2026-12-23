@@ -9,7 +9,8 @@ use std::sync::atomic::AtomicU64;
 
 use coroq_hle::record_lean::{self, Count, Piece};
 
-pub(super) type SlotCells = [AtomicU64; 6];
+pub(super) const ADDED: usize = 5;
+pub(super) type SlotCells = [AtomicU64; 2 * ADDED];
 
 pub(super) type ViewKey = (usize, usize, usize);
 
@@ -51,7 +52,7 @@ struct GuestView([u8; 32]);
 static EXTRA_DEPTH_VIEWS: RwLock<Option<HashMap<ViewKey, usize>>> = RwLock::new(None);
 
 fn new_cells() -> &'static SlotCells {
-    Box::leak(Box::new([const { AtomicU64::new(0) }; 6]))
+    Box::leak(Box::new([const { AtomicU64::new(0) }; 2 * ADDED]))
 }
 
 fn new_view() -> usize {

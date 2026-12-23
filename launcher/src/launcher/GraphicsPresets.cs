@@ -13,13 +13,13 @@ internal sealed class PresetPc {
     internal Hardware Hardware;
     internal int Lines;
     internal bool Dxr = true;
-    internal long CardGiB { get { return Tuned != null ? Tuned.VideoGiB : Card == null ? 0 : Coroq.Hardware.GiB(Card.vram); } }
+    internal long CardGiB { get { return Tuned != null ? Tuned.VideoGiB : Card == null ? 0 : Card.VideoGiB; } }
     internal bool Generates { get { return Tuned != null && Tuned.FrameGenerationOffered && Tuned.TwoX; } }
     internal Gpu Card { get { return Hardware == null ? null : Hardware.Preferred; } }
 }
 
 internal sealed class GraphicsPreset {
-    internal string Id, Label, Line, Plain, Note, Help, Console;
+    internal string Id, Label, Line, Plain, Help, Console;
     internal string Switch;
     internal bool Rest;
     internal Presets.Preset File;
@@ -52,7 +52,7 @@ internal static class GraphicsPresets {
     static List<GraphicsPreset> Read() {
         var list = new List<GraphicsPreset>();
         foreach (Dictionary<string,object> d in (ArrayList)said["list"]) {
-            var p = new GraphicsPreset { Id = (string)d["preset"], Label = (string)d["label"], Line = (string)d["line"], Plain = d.Get("plain") as string, Note = d.Get("note") as string,
+            var p = new GraphicsPreset { Id = (string)d["preset"], Label = (string)d["label"], Line = (string)d["line"], Plain = d.Get("plain") as string,
                 Help = (string)d["help"], Console = d.Get("console") as string, Switch = d.Get("switch") as string, Needs = d.Get("needs") as Dictionary<string,object>,
                 Rest = d.Get("rest") as string == "default", Raises = MenuMap.List(d.Get("raises")) };
             string from = d.Get("from") as string;
@@ -66,7 +66,7 @@ internal static class GraphicsPresets {
     }
     internal static GraphicsPreset Find(string id) { return BuiltIn.FirstOrDefault(p => p.Id == id); }
     internal static GraphicsPreset OwnOf(Presets.Preset file) {
-        return new GraphicsPreset { File = file, Rest = true, Settings = GraphicsSettings.Flat(file.Settings).Where(p => Presets.Portable(p.Key) && p.Key != SwitchKeys.Intro).ToDictionary(p => p.Key,p => p.Value) };
+        return new GraphicsPreset { File = file, Rest = true, Settings = GraphicsSettings.Flat(file.Settings).Where(p => Presets.Portable(p.Key) && !Presets.OfThisScreen(p.Key) && p.Key != SwitchKeys.Intro).ToDictionary(p => p.Key,p => p.Value) };
     }
     internal static bool Offered(GraphicsPreset p,PresetPc pc) {
         if (p.Switch != null && !Product.Enabled(p.Switch)) return false;
@@ -91,8 +91,11 @@ internal static class GraphicsPresets {
     internal static Dictionary<string,object> Kept(GraphicsSettings g) {
         return GraphicsSettings.Nested(Held(OwnOf(new Presets.Preset { Settings = new Dictionary<string,object>() }),g));
     }
+    static readonly string[] offWhenAbsent = {"upscaler","reflex"};
     internal static Dictionary<string,object> Held(GraphicsPreset p,GraphicsSettings g) {
-        return GraphicsSettings.Flat(g.Written()).Where(x => x.Value != null && Holds(p,x.Key)).ToDictionary(x => x.Key,x => x.Value);
+        var held = GraphicsSettings.Flat(g.Written()).Where(x => x.Value != null && Holds(p,x.Key)).ToDictionary(x => x.Key,x => x.Value);
+        foreach (string key in offWhenAbsent) if (!held.ContainsKey(key) && Holds(p,key)) held[key] = g.Held(key);
+        return held;
     }
 
     static bool When(Dictionary<string,object> when,PresetPc pc) {
@@ -108,6 +111,13 @@ internal static class GraphicsPresets {
         }
         return true;
     }
+    static readonly Dictionary<string,object> start = (Dictionary<string,object>)said["first"];
+    internal static string StartsWith(PresetPc pc) {
+        if (Product.Enabled((string)start["switch"]))
+            foreach (Dictionary<string,object> c in (ArrayList)start["cases"]) if (When((Dictionary<string,object>)c["when"],pc)) return (string)c["preset"];
+        return (string)start["preset"];
+    }
+    internal static string NoteOf(GraphicsPreset p,PresetPc pc) { return !p.Own && p.Id == StartsWith(pc) ? (string)start["note"] : null; }
     static object Recommended(GraphicsSettings g,PresetPc pc,string key) {
         if (pc.Tuned != null) return GraphicsSettings.RecommendedBlock(pc.Tuned).Get(key);
         return (g.Field("recommended") as Dictionary<string,object>).Get(key);
@@ -117,7 +127,7 @@ internal static class GraphicsPresets {
         var gpu = pc.Card;
         switch (key) {
             case "upscaler":
-                if (value == null) value = gpu != null && gpu.Rtx ? "dlss" : "fsr";
+                if (value == null) value = Shell.AutoUpscaler(gpu,gpu != null && gpu.Rtx,true,true);
                 return true;
             case "dlss_mode":
                 if (value == null) value = pc.Lines > 1440 ? "performance" : "quality";
@@ -141,7 +151,7 @@ internal static class GraphicsPresets {
         }
     }
     static readonly string[] modes = {"ultra_performance","performance","balanced","quality","dlaa"};
-    static readonly double[] parts = {0.333,0.5,0.58,0.667,1};
+    static readonly double[] parts = {0.33,0.5,0.58,0.67,1};
     static double Rank(string key,object value,GraphicsSettings g) {
         if (key == "dlss_mode") {
             if (Equals(value,"custom")) return (g.RenderScale ?? GraphicsSettings.RenderScaleDefault) / 100.0;
@@ -154,6 +164,17 @@ internal static class GraphicsPresets {
         return s == null ? -1 : Array.IndexOf(s.Choices,value as string);
     }
     static bool Upscaling(GraphicsSettings g) { return GraphicsSettings.Upscales(g.Upscaler); }
+    static object InForce(string key,GraphicsSettings g,PresetPc pc) {
+        object value = g.Held(key), card;
+        if (key == "render_scale") return value ?? GraphicsSettings.RenderScaleDefault;
+        if (key == "ray_tracing_mode") return GraphicsSettings.RayTracingInEffect((string)value);
+        return key == "upscaler" && Equals(value,GraphicsSettings.Auto) && OnThisPc(g,pc,key,out card) ? card : value;
+    }
+    internal static string UpscalerOf(GraphicsSettings g,PresetPc pc) { return InForce("upscaler",g,pc) as string; }
+    static bool Differs(string key,GraphicsSettings was,GraphicsSettings now,PresetPc pc) {
+        if (!Counts(key) || key == "render_scale" && (now.DlssMode != "custom" || !Upscaling(now))) return false;
+        return !GraphicsSettings.SameValue(InForce(key,was,pc),InForce(key,now,pc));
+    }
     internal static Dictionary<string,object> Block(GraphicsPreset p,GraphicsSettings g,PresetPc pc) {
         var block = new Dictionary<string,object>(p.Settings);
         foreach (var c in p.Cases) if (When(c.Key,pc)) foreach (var pair in c.Value) block[pair.Key] = pair.Value;
@@ -172,15 +193,25 @@ internal static class GraphicsPresets {
         return block;
     }
 
-    static void Leave(GraphicsPreset next,GraphicsSettings g,PresetPc pc) {
+    static Dictionary<string,object> Left(GraphicsPreset next,GraphicsSettings g,PresetPc pc) {
         string id = (g.Field(Record) as Dictionary<string,object>).Get("id") as string;
         var left = id == null || next.Own || id == next.Id ? null : Find(id);
-        if (left == null) return;
-        foreach (var pair in Block(left,g,pc)) if (pair.Value != null && GraphicsSettings.SameValue(g.Held(pair.Key),pair.Value)) g.Put(pair.Key,null);
+        if (left == null) return new Dictionary<string,object>();
+        return Block(left,g,pc).Where(x => x.Value != null && GraphicsSettings.SameValue(g.Held(x.Key),x.Value)).ToDictionary(x => x.Key,x => (object)null);
     }
+    static GraphicsSettings With(GraphicsSettings g,Dictionary<string,object> written) {
+        var then = GraphicsSettings.Of(g.Written());
+        foreach (var pair in written) then.Put(pair.Key,pair.Value);
+        return GraphicsSettings.Of(then.Written());
+    }
+    static Dictionary<string,object> Taken(GraphicsPreset p,GraphicsSettings g,PresetPc pc) {
+        var taken = Left(p,g,pc);
+        foreach (var pair in Block(p,taken.Count == 0 ? g : With(g,taken),pc)) taken[pair.Key] = pair.Value;
+        return taken;
+    }
+    internal static GraphicsSettings Then(GraphicsPreset p,GraphicsSettings g,PresetPc pc) { return With(g,Taken(p,g,pc)); }
     internal static void Write(GraphicsPreset p,GraphicsSettings g,PresetPc pc) {
-        Leave(p,g,pc);
-        foreach (var pair in Block(p,g,pc)) g.Put(pair.Key,pair.Value);
+        foreach (var pair in Taken(p,g,pc)) g.Put(pair.Key,pair.Value);
         if (p.Console != null && g.ConsoleRequest != null && g.ConsoleRequest != p.Console) g.ConsoleRequest = null;
         if (pc.Tuned != null) g.SetRecommended(pc.Tuned);
         Keep(p,g);
@@ -195,39 +226,32 @@ internal static class GraphicsPresets {
         if (settings == null) return null;
         return id != null ? list.FirstOrDefault(p => !p.Own && p.Id == id) : name != null ? list.FirstOrDefault(p => p.Own && Presets.SameName(p.Name,name)) : null;
     }
-    internal static List<string> Differing(GraphicsPreset p,Dictionary<string,object> then,GraphicsSettings g) {
-        var was = GraphicsSettings.Of(GraphicsSettings.Nested(then));
+    internal static List<string> Differing(GraphicsPreset p,Dictionary<string,object> then,GraphicsSettings g,PresetPc pc) {
+        var settings = GraphicsSettings.Nested(then);
+        settings["recommended"] = g.Field("recommended");
+        var was = GraphicsSettings.Of(settings);
         var now = GraphicsSettings.Of(g.Written());
-        var differ = new List<string>();
-        foreach (string key in then.Keys.Union(Held(p,g).Keys)) {
-            if (!Holds(p,key) || key == "render_scale" && (now.DlssMode != "custom" || !Upscaling(now))) continue;
-            string row = MenuMap.RowOf(key);
-            if (!differ.Contains(row) && !GraphicsSettings.SameValue(was.Held(key),now.Held(key))) differ.Add(row);
-        }
-        return differ;
+        return then.Keys.Union(Held(p,g).Keys).Where(k => Holds(p,k) && Differs(k,was,now,pc)).Select(MenuMap.RowOf).Distinct().ToList();
     }
-    static List<string> Differing(Dictionary<string,object> block,GraphicsSettings g) {
-        var then = GraphicsSettings.Of(g.Written());
-        foreach (var pair in block) then.Put(pair.Key,pair.Value);
-        then = GraphicsSettings.Of(then.Written());
-        var now = GraphicsSettings.Of(g.Written());
-        return block.Keys.Where(k => Counts(k) && !GraphicsSettings.SameValue(then.Held(k),now.Held(k))).Select(MenuMap.RowOf).Distinct().ToList();
+    static List<string> Differing(Dictionary<string,object> block,GraphicsSettings g,PresetPc pc) {
+        GraphicsSettings then = With(g,block), now = GraphicsSettings.Of(g.Written());
+        return block.Keys.Where(k => Differs(k,then,now,pc)).Select(MenuMap.RowOf).Distinct().ToList();
     }
     internal static PresetState State(GraphicsSettings g,List<GraphicsPreset> list,PresetPc pc) {
         Dictionary<string,object> settings;
         var recorded = Recorded(g,list,out settings);
-        if (recorded != null) return new PresetState { Preset = recorded, Recorded = true, Rows = Differing(recorded,GraphicsSettings.Flat(settings),g) };
-        foreach (var p in list) if (Differing(Block(p,g,pc),g).Count == 0) return new PresetState { Preset = p };
-        var balanced = Find(Balanced);
-        return new PresetState { Preset = balanced, Rows = Differing(Block(balanced,g,pc),g) };
+        if (recorded != null) return new PresetState { Preset = recorded, Recorded = true, Rows = Differing(recorded,GraphicsSettings.Flat(settings),g,pc) };
+        foreach (var p in list) if (Differing(Taken(p,g,pc),g,pc).Count == 0) return new PresetState { Preset = p };
+        var first = Find(StartsWith(pc));
+        return new PresetState { Preset = first, Rows = Differing(Taken(first,g,pc),g,pc) };
     }
     internal static void Revert(GraphicsSettings g,List<GraphicsPreset> list,PresetPc pc) {
         Dictionary<string,object> settings;
         var recorded = Recorded(g,list,out settings);
-        if (recorded == null) { Write(Find(Balanced),g,pc); return; }
+        if (recorded == null) { Write(Find(StartsWith(pc)),g,pc); return; }
         var then = GraphicsSettings.Flat(settings);
-        foreach (string key in Held(recorded,g).Keys) if (!then.ContainsKey(key)) g.Put(key,null);
-        foreach (var pair in then) g.Put(pair.Key,pair.Value);
+        foreach (string key in Held(recorded,g).Keys) if (!then.ContainsKey(key)) g.Put(key,offWhenAbsent.Contains(key) ? "off" : null);
+        foreach (var pair in then.Where(x => Holds(recorded,x.Key) || !Counts(x.Key))) g.Put(pair.Key,pair.Value);
     }
 }
 }

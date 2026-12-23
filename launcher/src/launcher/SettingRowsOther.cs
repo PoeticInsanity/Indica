@@ -138,10 +138,10 @@ internal sealed partial class Shell {
     }
     SettingRow ConsoleLine(RowsNow n) {
         if (n.Game == null) return null;
-        var g = n.G; string next = n.Console;
+        string next = n.Console, session = SessionConsoleOf(n.Game);
+        Func<string,int> at = console => console == null ? -1 : console == "series-s" ? 1 : 0;
         var row = Line(n,"console_request",M("panel.console"),M("panel.help.console"),SettingRow.Next)
-            .Segments(new[]{"Series X","Series S"},next == "series-s" ? 1 : 0,i => { ChooseConsole(n.Game,GameEntry.Consoles[i]); RefreshSection(); });
-        string session = SessionConsoleOf(n.Game);
+            .Segments(new[]{"Series X","Series S"},Math.Max(0,at(next)),i => { ChooseConsole(n.Game,GameEntry.Consoles[i]); RefreshSection(); },at(session));
         if (ConsolesDiffer(session,next)) row.Note(T("consoleThisSession",ConsoleName(session)));
         return Costs(n,row,"console");
     }

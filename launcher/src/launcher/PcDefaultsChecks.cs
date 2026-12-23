@@ -13,6 +13,10 @@ internal static class PcDefaultsChecks {
             root11 = true, upload_heap = rebar, dxr = 11, probed = true, cpu_visible = rebar ? vram * G : 256L << 20, driver = driver };
         return new Hardware { gpus = new[]{ gpu }, physical = 8, logical = 16, ram = ram * G, available_ram = ram * G / 2, Build = "26100" };
     }
+    static Hardware Reserving(Hardware h,long mib) {
+        h.installed_ram = h.ram; h.ram -= mib << 20;
+        return h;
+    }
     static Tuning At(Hardware h,int width,int height,bool xess = true) {
         var t = Tuning.For(h,true,xess);
         if (t != null) t.FitOutput(width,height);
@@ -51,8 +55,14 @@ internal static class PcDefaultsChecks {
         rule("R2",laptop4060.Console == "series-s" && laptop4060.Resolution == "1920x1080" && laptop4060.ResolutionBy == null && laptop4060.DlssMode == "quality",
             "RTX 4060 laptop on its 1080p screen (the screen held it): " + Said(laptop4060));
         var six = At(Pc("NVIDIA GeForce RTX 2060",0x10de,6,16),2560,1440);
-        rule("R2",six.Console == "series-s" && (byCard ? six.Resolution == "1920x1080" && six.ResolutionBy == "vram" : six.Resolution == "2560x1440" && six.ResolutionBy == null),
+        rule("R2",six.Console == "series-s" && six.Resolution == "1920x1080" && six.ResolutionBy == "vram" && six.Upscaler == "dlss" && six.DlssMode == "performance",
             "6 GB on 1440p: " + Said(six));
+        foreach (var card in new[]{ Pc("NVIDIA GeForce GTX 1660 SUPER",0x10de,6,16), Pc("AMD Radeon RX 5600 XT",0x1002,6,16) }) {
+            card.Preferred.dxr = 0;
+            var small = At(card,3840,2160);
+            rule("R2",small.Console == "series-s" && small.Resolution == "1920x1080" && small.Upscaler == "fsr" && small.DlssMode == "performance" && !small.RayTracing,
+                card.Preferred.name + " 6 GB on 4K: " + Said(small));
+        }
         rule("R2",rtx3060x12.Resolution == "2560x1440" && rtx3060x12.ResolutionBy == null,"12 GB keeps its 1440p screen: " + Said(rtx3060x12));
 
         rule("R3",rtx3060x8.TextureDetail == 1 && rx6600.TextureDetail == 1 && laptop4060.TextureDetail == 1,"8 GB: one level down: " + Said(rtx3060x8));
@@ -121,9 +131,26 @@ internal static class PcDefaultsChecks {
         rule("R9",Tuning.Settle(storedX,ram16).Count == 0 && storedX.streamBudget == 5000 && Tuning.StreamFor(ram16,"series-x") == 5000
             && Tuning.StreamFor(ram16,"series-s") == 0,"a stored Series X on 12 GB and 16 GB of memory: 5000 MB kept");
 
+        Func<long,Hardware> shared = mib => Reserving(Pc("NVIDIA GeForce RTX 4060 Laptop GPU",0x10de,8,16),mib);
+        Func<long,Hardware> desktop = mib => Reserving(Pc("NVIDIA GeForce RTX 5080",0x10de,16,32),mib);
+        foreach (long mib in new long[]{ 330, 820, 2355, 3072 })
+            rule("R10",Said(At(shared(mib),1920,1080)) == Said(laptop4060) && laptop4060.StreamBudget == 0
+                && Said(At(desktop(mib),3840,2160)) == Said(rtx5080),"16 and 32 GB with " + mib + " MB kept by the graphics of the processor: "
+                + Said(At(shared(mib),1920,1080)) + " / " + Said(At(desktop(mib),3840,2160)));
+        var half = At(desktop(8192),3840,2160);
+        rule("R10",half.Console == "series-s" && half.ConsoleBy == "ram","32 GB with 8 GB kept is a PC of 24 GB: " + Said(half));
+        var untold = shared(2355); untold.installed_ram = null;
+        rule("R10",Tuning.For(untold,true).StreamBudget == Tuning.SeriesSFloor,"the memory installed not told: the usable one, as before");
+        var asBefore = shared(2355);
+        Environment.SetEnvironmentVariable(Hardware.InstalledMemory,"0");
+        try { rule("R10",Tuning.For(asBefore,true).StreamBudget == Tuning.SeriesSFloor,Hardware.InstalledMemory + "=0: the usable memory, as before"); }
+        finally { Environment.SetEnvironmentVariable(Hardware.InstalledMemory,null); }
+        var lowered = new Preferences { onboarded = true, console = "series-s" }; lowered.TakeStream(Tuning.SeriesSFloor);
+        rule("R10",Tuning.Settle(lowered,shared(2355)).Count == 1 && lowered.streamBudget == 0,"a budget the table lowered on such a laptop: the game's own again");
+
         if (failed.Count > 0) throw new InvalidOperationException("pcDefaults: " + failed.Count + " failed: " + String.Join(" | ",failed));
         Console.WriteLine("pcDefaults: Series S with 16 GB of memory and on RTX 20, laptops, Arc and RX 9000; "
-            + (byCard ? "1080p and Quality on 8 GB" : "the screen's lines on 8 GB (video memory lowers textures only)") + "; textures -1 on 8 GB, -2 on 6 GB;"
+            + (byCard ? "1080p and Quality on 8 GB" : "the screen's lines on 8 GB (video memory lowers textures only)") + "; 1080p and Performance on 6 GB; textures -1 on 8 GB, -2 on 6 GB;"
             + " no frame generation nor DLAA before a measure; RX 6000/7000 on Series X from 16 GB; Optimize applies the output; a stored Series X keeps its budget");
     }
 }

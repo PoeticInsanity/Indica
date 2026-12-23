@@ -298,6 +298,12 @@ pub struct WaterSampleSlots {
 }
 
 #[derive(Debug, Clone, Copy)]
+pub struct StructureSizes {
+    pub choose: GuestFunction,
+    pub arena: usize,
+}
+
+#[derive(Debug, Clone, Copy)]
 pub struct VideoFrameDone {
     pub writeback: GuestFunction,
     pub no_textures_at: usize,
@@ -347,6 +353,7 @@ pub struct GuestSettingsManager {
     pub world_lod_scale: usize,
     pub open_page: usize,
     pub saved_in: &'static str,
+    pub hdr_peak_chosen_at: usize,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -407,6 +414,7 @@ pub struct DescriptorTableSites {
 pub struct FramePhases {
     pub invoke: GuestFunction,
     pub id: usize,
+    pub skinning: u32,
     pub names: &'static [(u32, &'static str)],
 }
 
@@ -814,6 +822,7 @@ pub struct BuildHooks {
     pub bvh_free: Option<GuestFunction>,
     pub bvh_arena: Option<usize>,
     pub bvh_alloc_fail: Option<usize>,
+    pub bvh_sizes: Option<StructureSizes>,
     pub view_pool_free: Option<GuestFunction>,
     pub stream_band: Option<GuestFunction>,
     pub settings: Option<GuestSettingsManager>,
@@ -1013,6 +1022,7 @@ const BUILD_HOOKS: &[BuildHooks] = &[BuildHooks {
     render_phases: Some(FramePhases {
         invoke: GuestFunction { rva: 0x43C_3890, entry: &[0x8B, 0x51, 0x18, 0x48, 0x8B, 0x41, 0x08], rip_relative: &[] },
         id: 0x1C,
+        skinning: 58,
         names: &[
             (1, "lighting"),
             (2, "radar"),
@@ -1047,15 +1057,20 @@ const BUILD_HOOKS: &[BuildHooks] = &[BuildHooks {
             (46, "ray-traced local shadows"),
             (47, "ray-traced directional shadows"),
             (48, "hair cascade shadows"),
+            (58, "skinning"),
             (59, "lens distortion"),
             (62, "begin of the frame's draws"),
             (64, "end of the frame's draws"),
             (65, "g-buffer, depth prepass"),
             (66, "g-buffer, first"),
+            (67, "g-buffer"),
+            (68, "g-buffer"),
             (69, "g-buffer, batch lod"),
             (70, "g-buffer, lod"),
+            (71, "g-buffer"),
             (73, "g-buffer, cutout"),
             (74, "g-buffer, decals"),
+            (75, "g-buffer"),
             (76, "g-buffer, trees"),
             (77, "g-buffer, grass"),
             (79, "g-buffer, hair"),
@@ -1222,6 +1237,14 @@ const BUILD_HOOKS: &[BuildHooks] = &[BuildHooks {
     bvh_free: Some(GuestFunction { rva: 0xBF_AFB0, entry: &[0x56, 0x48, 0x83, 0xEC, 0x20], rip_relative: &[] }),
     bvh_arena: Some(0x842_0808),
     bvh_alloc_fail: Some(0x840_DB20),
+    bvh_sizes: Some(StructureSizes {
+        choose: GuestFunction {
+            rva: 0x325_E740,
+            entry: &[0x48, 0x83, 0xEC, 0x28, 0x83, 0xF9, 0x03],
+            rip_relative: &[],
+        },
+        arena: 0x842_07E0,
+    }),
     view_pool_free: Some(GuestFunction {
         rva: 0x4FB_0580,
         entry: &[0x48, 0x89, 0xC8, 0x48, 0x2B, 0x05, 0x5E, 0x6F, 0x63, 0x02],
@@ -1243,6 +1266,7 @@ const BUILD_HOOKS: &[BuildHooks] = &[BuildHooks {
         world_lod_scale: 0xA15_E200,
         open_page: 0x78A_EF40,
         saved_in: "SettingsProfileSettings",
+        hdr_peak_chosen_at: 0x480,
     }),
     copy_back: Some(CpuReadTextures {
         view_init: GuestFunction { rva: 0x1FE_2E30, entry: &[0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x20], rip_relative: &[] },

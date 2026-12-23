@@ -3,6 +3,7 @@
 
 mod card;
 pub(crate) mod drain;
+pub(crate) mod flicker;
 #[cfg(any(test, feature = "overlay-shot"))]
 pub(super) mod given;
 pub(crate) mod jpeg;
@@ -316,6 +317,7 @@ fn watch() {
             for line in new_lines(&path, &mut offset, &mut partial) {
                 if let Some(e) = run::event(&line) {
                     run.push(&e);
+                    flicker::event(&run, &e);
                     if let Some(watch) = &mut drain {
                         watch.transition(&run);
                     }

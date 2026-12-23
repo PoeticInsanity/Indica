@@ -599,6 +599,7 @@ fn last_state(r: &room::Room, threshold: u64, pressed: bool) {
          held back in the emergency {held_back}, draws and dispatches dropped meanwhile {dropped}\n\
          the driver's background work: {} ({holds} holds since the start; the hold: {})\n\
          the commit reserve: {}\n\
+         the page file: {}\n\
          the D3D runtime's background threads: {}\n\
          the retire of finished lists: {}\n\
          title submissions sent in groups: {}\n\
@@ -613,6 +614,7 @@ fn last_state(r: &room::Room, threshold: u64, pressed: bool) {
         if driver_held { "held" } else { "the driver's" },
         super::driver_work::availability(),
         super::reserve::said(),
+        super::page_file::said(),
         crate::host::background_threads::said(),
         crate::submission::retire::said(),
         crate::host::send_early_said(),

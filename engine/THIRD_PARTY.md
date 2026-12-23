@@ -24,7 +24,7 @@ per component.
 | AMD Radeon Anti-Lag 2 SDK (DirectX 12) | MIT | `licenses/AMD-Anti-Lag-2-MIT.txt` |
 | AMD FidelityFX SDK, FSR (`fsr\`) | MIT | `licenses/FidelityFX-SDK-MIT.txt` |
 | Intel XeSS SDK 3.0.2: super resolution, frame generation and Xe Low Latency (`xess\libxess.dll`, `xess\libxess_fg.dll`, `xess\libxell.dll`, unmodified binaries) | Intel Simplified Software License (October 2022) | `licenses/Intel-XeSS-SDK.txt`, `licenses/Intel-XeSS-SDK-third-party-programs.txt` |
-| NVIDIA DLSS, DLSS Ray Reconstruction, DLSS frame generation, DLSS 5 neural rendering 310.9.16 (experimental, RTX 50) and Reflex Frame Warp (`streamline\`) | NVIDIA RTX SDK | `licenses/NVIDIA-DLSS.txt`, `licenses/NVIDIA-Reflex.txt` |
+| NVIDIA DLSS, DLSS Ray Reconstruction, DLSS frame generation, DLSS 5 neural rendering 310.9.16 (experimental, RTX 50, unofficial on RTX 40) and Reflex Frame Warp (`streamline\`) | NVIDIA RTX SDK | `licenses/NVIDIA-DLSS.txt`, `licenses/NVIDIA-Reflex.txt` |
 | NVIDIA Streamline 2.14.16 (`streamline\sl.*.dll`: DLSS frame generation on RTX 20 and 30, unofficial) | MIT | `licenses/NVIDIA-Streamline-MIT.txt` |
 | Microsoft DirectX 12 Agility SDK (`D3D12\`) | Microsoft (licence terms) | `licenses/D3D12-Agility-SDK-Microsoft.txt` |
 | D3D12 Memory Allocator (in the engine; its TLSF search carries a fix from VulkanMemoryAllocator, also MIT, Advanced Micro Devices) | MIT | `licenses/D3D12MA-MIT.txt`, `licenses/D3D12MA-NOTICES.txt` |

@@ -271,16 +271,16 @@ pub fn engine_choice() -> Option<Generator> {
 
 fn chosen() -> Generator {
     let asked = ASKED_GENERATOR.load(Relaxed);
-    let rtx2030 = asked == 1
+    let without = asked == 1
         && crate::host::host().is_some()
-        && matches!(super::offer::tier().word(), "rtx20" | "rtx30");
-    let chosen = chosen_of(asked, can(Generator::Dlss), can(Generator::Fsr), rtx2030 && fsr_in_place());
+        && matches!(super::offer::tier().word(), "rtx20" | "rtx30" | "nvidia");
+    let chosen = chosen_of(asked, can(Generator::Dlss), can(Generator::Fsr), without && fsr_in_place());
     if asked == 1 && chosen == Generator::Fsr {
         static SAID: std::sync::Once = std::sync::Once::new();
         SAID.call_once(|| {
             tracing::info!(
-                "frame generation: DLSS asked, which NVIDIA offers on no RTX 20 or 30 and the unofficial route does \
-                 not give in this run: FSR generates in its place (COROQ_FG_RTX2030_FSR=0 keeps DLSS's choice)"
+                "frame generation: DLSS asked, which NVIDIA offers on RTX 40 and 50 only and the unofficial route \
+                 does not give in this run: FSR generates in its place (COROQ_FG_RTX2030_FSR=0 keeps DLSS's choice)"
             )
         });
     }
@@ -467,7 +467,7 @@ fn asked_each_of(asked: u32) -> u32 {
     }
 }
 
-pub(super) fn request() -> (&'static str, u32) {
+pub fn request() -> (&'static str, u32) {
     let provider = if super::xefg::asked() {
         "xess"
     } else {
@@ -1082,7 +1082,7 @@ static FEATURES: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
 static COPIES_MADE: AtomicU64 = AtomicU64::new(0);
 
 fn describe(texture: &ID3D12Resource) -> (D3D12_RESOURCE_DESC, (u64, u32, i32)) {
-    let desc = unsafe { texture.GetDesc() };
+    let desc = crate::host::desc_of(texture);
     (desc, (desc.Width, desc.Height, desc.Format.0))
 }
 
@@ -1435,6 +1435,29 @@ pub(crate) fn take_for_nr(epoch: u64) -> Option<NrInputs> {
     })
 }
 
+#[cfg(test)]
+pub(crate) fn submit_for_nr([depth, vectors]: [ID3D12Resource; 2], size: [u32; 2], serial: u64) {
+    let made_for = [&depth, &vectors].map(|texture| describe(texture).1);
+    let inputs = Inputs {
+        copies: Arc::new(InputCopies { id: 0, depth, vectors, made_for, repair: OnceLock::new() }),
+        render: size,
+        vectors_size: size,
+        vectors_scale: [1.0; 2],
+        jitter: [0.0; 2],
+        reset: false,
+        planes: [0.1, 1000.0],
+        fov: 1.0,
+        depth_inverted: true,
+        vectors_jittered: false,
+        vectors_at_output: false,
+        camera: None,
+        warp_input: None,
+        serial,
+        nr_epoch: crate::presentation::upscale::nr::epoch(),
+    };
+    *held(&SUBMITTED_FOR_NR) = Some(Some(inputs));
+}
+
 pub(crate) fn release_nr_inputs() {
     *held(&SUBMITTED_FOR_NR) = None;
     if !takes_inputs() && !crate::presentation::framewarp::input::wanted() && wanted().1 == 0 {
@@ -1627,17 +1650,17 @@ pub(crate) fn lists_in_flight() -> Option<(u64, usize)> {
 impl Drop for NgxFeature {
     fn drop(&mut self) {
         let Some(ngx) = crate::presentation::upscale::dlss::ngx() else { return };
-        let _held = crate::presentation::upscale::dlss::lock();
-        unsafe {
-            let result = (ngx.release)(self.handle as *mut c_void);
+        let (handle, params) = (self.handle, self.params);
+        crate::presentation::upscale::ngx_lock::release(move || unsafe {
+            let result = (ngx.release)(handle as *mut c_void);
             if succeeded(result) || !replacement::enabled() {
                 NGX_FEATURES_ALIVE.fetch_sub(1, Relaxed);
             }
             if !succeeded(result) {
                 tracing::warn!(result = format_args!("{result:#x}"), "DLSS frame generation: the feature could not be released");
             }
-            (ngx.destroy)(self.params as *mut Params);
-        }
+            (ngx.destroy)(params as *mut Params);
+        });
     }
 }
 
@@ -2300,8 +2323,11 @@ fn make_feature(list: &ID3D12GraphicsCommandList, made: Made) -> Option<Feature>
 }
 
 fn make_ngx(list: &ID3D12GraphicsCommandList, picture: (u32, u32, i32), render: [u32; 2]) -> Option<NgxFeature> {
-    let ngx = crate::presentation::upscale::dlss::ngx()?;
-    let _held = crate::presentation::upscale::dlss::lock();
+    use crate::presentation::upscale::{dlss, ngx_lock};
+    let ngx = dlss::ngx()?;
+    let _inside = ngx_lock::enter()?;
+    let told = dlss::makes_ahead().then(ngx_lock::announce);
+    let _held = told.as_ref().map_or_else(dlss::lock, |told| told.lock());
     let mut params = std::ptr::null_mut();
     let result = unsafe { (ngx.allocate)(&mut params) };
     if !succeeded(result) || params.is_null() {
@@ -2564,6 +2590,18 @@ fn switch(
     wanted
 }
 
+fn left_as_it_is(generator: Generator, read_now: bool, title_menu: bool, settings: bool) -> Option<&'static str> {
+    if read_now {
+        Some("readback")
+    } else if title_menu {
+        Some("paused_menu")
+    } else if settings && generator == Generator::Dlss {
+        Some("paused_settings")
+    } else {
+        None
+    }
+}
+
 pub(crate) fn present(
     host: &Host,
     swap_chain: &SwapChain,
@@ -2628,12 +2666,9 @@ pub(crate) fn present(
         crate::presentation::framewarp::presenter_aside();
         false
     };
-    if trace.read_now {
-        trace.note(|d| d.decision = "readback");
-        return aside(p, &STEPPED_ASIDE);
-    }
-    if generator == Generator::Dlss && crate::presentation::framegen::streamline::settings_paused() {
-        trace.note(|d| d.decision = "paused_settings");
+    let settings = crate::presentation::framegen::streamline::settings_paused();
+    if let Some(why) = left_as_it_is(generator, trace.read_now, super::title_menu_paused(), settings) {
+        trace.note(|d| d.decision = why);
         return aside(p, &STEPPED_ASIDE);
     }
     let recover = crate::presentation::upscale::recovery::enabled();
@@ -2736,6 +2771,10 @@ pub(crate) fn present(
                 return aside(p, &MAKING_AHEAD);
             }
         }
+    }
+    if generator == Generator::Dlss && crate::presentation::upscale::dlss::busy() {
+        trace.note(|d| d.decision = "making_feature");
+        return aside(p, &MAKING_AHEAD);
     }
     if let Some(card) = p.card.as_mut() {
         std::mem::swap(&mut p.pictures, &mut card.spare);
@@ -3248,6 +3287,23 @@ mod motion_scale_tests {
         assert_eq!([scale[0] * 640.0, scale[1] * 360.0], [0.25, -0.25]);
         assert_eq!(normalized_mv_scale([3840.0, -2160.0], display), [1.0, -1.0]);
         assert_eq!(normalized_mv_scale([0.0; 2], display), [1.0 / 3840.0, 1.0 / 2160.0]);
+    }
+}
+
+#[cfg(test)]
+mod aside_tests {
+    use super::{Generator, left_as_it_is};
+
+    #[test]
+    fn a_menu_of_the_title_sets_every_generator_aside() {
+        for generator in [Generator::Dlss, Generator::Fsr] {
+            assert_eq!(left_as_it_is(generator, false, false, false), None);
+            assert_eq!(left_as_it_is(generator, false, true, false), Some("paused_menu"));
+            assert_eq!(left_as_it_is(generator, false, true, true), Some("paused_menu"));
+            assert_eq!(left_as_it_is(generator, true, true, true), Some("readback"));
+        }
+        assert_eq!(left_as_it_is(Generator::Dlss, false, false, true), Some("paused_settings"));
+        assert_eq!(left_as_it_is(Generator::Fsr, false, false, true), None);
     }
 }
 

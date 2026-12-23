@@ -115,9 +115,19 @@ internal static class Confined {
         if (beforeOpen != null) beforeOpen();
         return OpenPlain(whole,out reason);
     }
+    internal const string InUse = "in_use";
+    const int SharingViolation = 32;
     static FileStream OpenPlain(string whole,out string reason) {
-        var handle = CreateFileW(whole,GenericRead,ShareRead | ShareWrite,IntPtr.Zero,OpenExisting,OpenReparsePoint,IntPtr.Zero);
-        if (handle.IsInvalid) { handle.Dispose(); reason = "not_found"; return null; }
+        SafeFileHandle handle;
+        for (int attempt = 1; ; attempt++) {
+            handle = CreateFileW(whole,GenericRead,ShareRead | ShareWrite,IntPtr.Zero,OpenExisting,OpenReparsePoint,IntPtr.Zero);
+            if (!handle.IsInvalid) break;
+            bool held = Marshal.GetLastWin32Error() == SharingViolation;
+            handle.Dispose();
+            reason = held ? InUse : "not_found";
+            if (!held || attempt == 5) return null;
+            System.Threading.Thread.Sleep(25);
+        }
         if (!PlainFile(handle) || !Same(whole,Final(handle))) { handle.Dispose(); reason = "outside_root"; return null; }
         reason = null;
         return new FileStream(handle,FileAccess.Read);
@@ -133,8 +143,8 @@ internal static class Confined {
             return GetFileInformationByHandle(first.SafeFileHandle,out a) && GetFileInformationByHandle(second.SafeFileHandle,out b)
                 && a.Links > 1 && a.Volume == b.Volume && a.IndexHigh == b.IndexHigh && a.IndexLow == b.IndexLow;
     }
-    internal static string ReadText(string home,string path,long most) {
-        string reason;
+    internal static string ReadText(string home,string path,long most) { string reason; return ReadText(home,path,most,out reason); }
+    internal static string ReadText(string home,string path,long most,out string reason) {
         using (var stream = OpenRead(home,path,out reason)) {
             if (stream == null) return null;
             return Text(stream,most,Path.GetFileName(path));

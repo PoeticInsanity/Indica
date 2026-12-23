@@ -24,6 +24,7 @@ internal sealed class Gpu {
     public bool? uma { get; set; }
     public bool? sm66 { get; set; }
     public bool? mesh { get; set; }
+    public bool? barycentrics { get; set; }
     public bool? bindless { get; set; }
     public bool? root11 { get; set; }
     public bool? barriers { get; set; }
@@ -44,12 +45,19 @@ internal sealed class Gpu {
         }
     }
     internal bool PreferredCandidate {
-        get { return fl12 && sm66 != false && bindless != false && barriers != false && mesh != false && root11 != false; }
+        get { return fl12 && sm66 != false && bindless != false && barriers != false && mesh != false && root11 != false && !BeforeBarriers; }
     }
-    internal bool Compatible { get { return probed == false || (fl12 && sm66 != false && mesh == true && bindless == true && root11 == true); } }
+    internal bool Compatible {
+        get { return !BeforeBarriers && (probed == false || (fl12 && sm66 != false && barriers != false && mesh == true && bindless == true && root11 == true)); }
+    }
+    internal bool BeforeBarriers { get { return GpuFamily.BeforeBarriers(vendor,device,name); } }
+    internal static bool BarycentricsEmulated { get { return false; } }
+    internal bool SurfacesMissing { get { return fl12 && mesh == true && barycentrics == false && !BarycentricsEmulated; } }
+    internal long VideoGiB { get { return vram <= 0 ? 0 : Math.Max(1,Hardware.GiB(vram)); } }
     internal bool Nvidia { get { return vendor == 0x10de; } }
     internal bool Rtx { get { return Nvidia && (name ?? "").IndexOf("RTX",StringComparison.OrdinalIgnoreCase) >= 0; } }
     internal bool Amd { get { return vendor == 0x1002; } }
+    internal bool Arc { get { return vendor == 0x8086 && (name ?? "").IndexOf("Arc",StringComparison.OrdinalIgnoreCase) >= 0; } }
     internal bool Dxr11 {
         get {
             if (dxr.HasValue) return dxr.Value >= 11;
@@ -71,11 +79,21 @@ internal sealed class Hardware {
     public int physical { get; set; }
     public int logical { get; set; }
     public long? ram { get; set; }
+    public long? installed_ram { get; set; }
     public long? available_ram { get; set; }
     public string Cpu { get; set; }
     public string Build { get; set; }
     public string Release { get; set; }
     internal static bool Enabled { get { return Product.Enabled("COROQ_LAUNCHER_HARDWARE") && !Product.TestHeadless; } }
+
+    internal const string InstalledMemory = "COROQ_INSTALLED_MEMORY";
+    internal const long ReservedMost = 3L << 30;
+    internal long? Memory {
+        get {
+            bool told = ram.HasValue && installed_ram.HasValue && Product.Enabled(InstalledMemory);
+            return told && installed_ram.Value >= ram.Value && installed_ram.Value - ram.Value <= ReservedMost ? installed_ram : ram;
+        }
+    }
 
     internal static Hardware Cached(string home) {
         try {
@@ -141,7 +159,7 @@ internal sealed class Hardware {
 
     internal static Hardware Sample() {
         var gpu = new Gpu { name = "NVIDIA GeForce RTX 5080", vendor = 0x10de, vram = 16L << 30,
-            driver = "32.0.16.2114", driver_date = "2026-10-28", budget = 15947792384L, fl12 = true, uma = false, sm66 = true, mesh = true,
+            driver = "32.0.16.2114", driver_date = "2026-10-28", budget = 15947792384L, fl12 = true, uma = false, sm66 = true, mesh = true, barycentrics = true,
             bindless = true, root11 = true, wave_min = 32, wave_max = 32, barriers = true, upload_heap = true, dxr = 11, cpu_visible = 16L << 30 };
         return new Hardware { gpus = new[]{gpu}, Cpu = "AMD Ryzen 9 7950X", physical = 16, logical = 32,
             ram = 64L << 30, Build = "26100", Release = "24H2" };

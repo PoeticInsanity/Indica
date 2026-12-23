@@ -70,10 +70,45 @@ static AGES: [Bins; 4] = [const { [const { AtomicU64::new(0) }; CLASSES] }; 4];
 static DEMAND: std::sync::LazyLock<[[Demand; CLASSES]; 2]> =
     std::sync::LazyLock::new(Default::default);
 
+struct Sizes([AtomicU64; 5]);
+
+fn sizes_of(useful: u64, taken: u64) -> [u64; 5] {
+    [1, useful, useful.next_multiple_of(256), useful.next_multiple_of(4 << 10), taken]
+}
+
+impl Sizes {
+    fn add(&self, sizes: [u64; 5]) {
+        for (sum, bytes) in self.0.iter().zip(sizes) {
+            sum.fetch_add(bytes, Relaxed);
+        }
+    }
+
+    fn take(&self, sizes: [u64; 5]) {
+        for (sum, bytes) in self.0.iter().zip(sizes) {
+            sum.fetch_sub(bytes, Relaxed);
+        }
+    }
+
+    fn line(&self) -> String {
+        let [copies, useful, on_256, on_4k, taken] = self.0.each_ref().map(|sum| sum.load(Relaxed));
+        let kb = |bytes: u64| bytes >> 10;
+        format!(
+            " under_1m_live copies={copies} useful_kb={} on_256_bytes_kb={} on_4_kib_kb={} taken_kb={}",
+            kb(useful),
+            kb(on_256),
+            kb(on_4k),
+            kb(taken)
+        )
+    }
+}
+
+static SIZES: Sizes = Sizes([const { AtomicU64::new(0) }; 5]);
+
 pub(in crate::memory) struct Life {
     born: u64,
     slot: u8,
     index: u8,
+    sizes: [u64; 5],
 }
 
 impl Life {
@@ -87,12 +122,21 @@ impl Life {
             born,
             slot: slot as u8,
             index: index as u8,
+            sizes: [0; 5],
         })
+    }
+
+    pub(in crate::memory) fn of_copy(source: Source, useful: u64, taken: u64) -> Option<Self> {
+        let mut life = Self::begin(source, taken)?;
+        life.sizes = sizes_of(useful, taken);
+        SIZES.add(life.sizes);
+        Some(life)
     }
 }
 
 impl Drop for Life {
     fn drop(&mut self) {
+        SIZES.take(self.sizes);
         DEMAND[self.slot as usize][self.index as usize].close();
         let bucket = age(frame::current().saturating_sub(self.born));
         AGES[bucket][self.index as usize].fetch_add(1, Relaxed);
@@ -122,5 +166,18 @@ pub(super) fn line() -> String {
         let burst = demand.each_ref().map(|d| d.frame_peak.swap(0, Relaxed));
         let _ = write!(line, " {place}_peak={peak:?} {place}_burst={burst:?}");
     }
-    line
+    line + &SIZES.line()
+}
+
+#[cfg(test)]
+#[test]
+fn the_sizes_of_the_small_copies_say_what_their_alignment_costs() {
+    let sizes = Sizes([const { AtomicU64::new(0) }; 5]);
+    let (small, large) = (sizes_of(700, 64 << 10), sizes_of(70_000, 128 << 10));
+    sizes.add(small);
+    sizes.add(large);
+    let line = " under_1m_live copies=2 useful_kb=69 on_256_bytes_kb=69 on_4_kib_kb=76 taken_kb=192";
+    assert_eq!(sizes.line(), line);
+    sizes.take(large);
+    assert_eq!(sizes.line(), " under_1m_live copies=1 useful_kb=0 on_256_bytes_kb=0 on_4_kib_kb=4 taken_kb=64");
 }

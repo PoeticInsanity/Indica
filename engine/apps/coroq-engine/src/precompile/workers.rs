@@ -23,6 +23,7 @@ const FOLDER: &str = "precompile-workers";
 const AT_WORK: &str = "precompile-at-work";
 const JOBS_PER_WORKER: usize = 16;
 const MOST_PROCS: usize = 16;
+const LITTLE_RAM_GIB: u64 = 24;
 const REPORT_EVERY: Duration = Duration::from_millis(200);
 const SAY_EVERY: Duration = Duration::from_secs(30);
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -36,13 +37,29 @@ pub(super) struct Split {
 pub(super) fn default_split(logical: usize, ram_gib: Option<u64>) -> Split {
     let (procs, threads) = match ram_gib {
         Some(ram) if ram <= 16 => (2, 4),
-        Some(ram) if ram <= 24 => (3, 4),
+        Some(ram) if ram <= LITTLE_RAM_GIB => (3, 4),
         _ => {
             let procs = (logical / 4).clamp(2, 8);
             (procs, (logical / procs).clamp(2, 4))
         }
     };
     Split { procs, threads }
+}
+
+fn whole_processor(default: Split, logical: usize, ram_gib: Option<u64>) -> usize {
+    if ram_gib.is_some_and(|ram| ram <= LITTLE_RAM_GIB) {
+        default.procs * default.threads.max(logical / default.procs)
+    } else {
+        0
+    }
+}
+
+fn each_unbounded(split: Split, procs: usize, whole: usize) -> usize {
+    split.threads.max(whole.div_ceil(procs))
+}
+
+fn within_the_pc(split: Split, most: Option<usize>) -> Split {
+    most.map_or(split, |threads| Split { procs: 1, threads })
 }
 
 fn procs_switch(value: Option<&str>) -> Option<usize> {
@@ -59,17 +76,20 @@ fn shaped(procs: Option<usize>, default: Split, asked: usize) -> Option<Split> {
 }
 
 fn total_ram_gib() -> Option<u64> {
-    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
-    let mut mem: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
-    mem.dwLength = size_of::<MEMORYSTATUSEX>() as u32;
-    (unsafe { GlobalMemoryStatusEx(&mut mem) } != 0 && mem.ullTotalPhys > 0).then_some(mem.ullTotalPhys >> 30)
+    coroq_hle::platform::ram::total_bytes().filter(|&bytes| bytes > 0).map(|bytes| bytes >> 30)
 }
 
 pub(super) fn split(asked: usize) -> Option<Split> {
     let logical = coroq_hle::platform::processors::usable();
+    let asked = asked.min(logical);
     let ram = total_ram_gib();
     let set = std::env::var(PROCS_VAR).ok();
-    let chosen = shaped(procs_switch(set.as_deref()), default_split(logical, ram), asked);
+    let most = offline::most_compiles_on_the_pc();
+    let default = default_split(logical, ram);
+    let whole = if offline::all_cores() && most.is_none() { whole_processor(default, logical, ram) } else { 0 };
+    WHOLE.store(whole, Ordering::Relaxed);
+    let wanted = if asked == 0 { whole } else { asked };
+    let chosen = shaped(procs_switch(set.as_deref()), within_the_pc(default, most), wanted);
     match chosen {
         Some(s) => tracing::info!(
             target: PRECOMPILE,
@@ -78,14 +98,19 @@ pub(super) fn split(asked: usize) -> Option<Split> {
             logical,
             ram_gib = ?ram,
             launcher_threads = asked,
+            whole,
             "precompile: {} worker processes of {} threads make the pipelines, their blobs and translations kept in \
-             shards the end merges (COROQ_PRECOMPILE_PROCS: unset the PC's split, 1 one process)",
+             shards the end merges (COROQ_PRECOMPILE_PROCS: unset the PC's split, 1 one process); with no count from \
+             the launcher, up to {LITTLE_RAM_GIB} GB of memory, every thread of the processor \
+             (COROQ_PRECOMPILE_ALL_CORES=0: 8 up to 16 GB, 12 above)",
             s.procs,
             s.threads
         ),
         None => tracing::info!(
             target: PRECOMPILE,
-            "precompile: one process makes the pipelines (COROQ_PRECOMPILE_PROCS=1, or the launcher's count of one thread)"
+            most_compiles_on_the_pc = most,
+            "precompile: one process makes the pipelines (COROQ_PRECOMPILE_PROCS=1, the launcher's count of one \
+             thread, or a card whose driver leaves this PC's memory room for a few compiles only)"
         ),
     }
     chosen
@@ -214,6 +239,7 @@ fn together<'a>(each: impl IntoIterator<Item = &'a AtWork>) -> Option<AtWork> {
 static INPUTS: Mutex<Vec<ChildStdin>> = Mutex::new(Vec::new());
 static PROCS: AtomicUsize = AtomicUsize::new(0);
 static THREADS: AtomicUsize = AtomicUsize::new(0);
+static WHOLE: AtomicUsize = AtomicUsize::new(0);
 
 fn forward(line: &str) {
     let mut inputs = INPUTS.lock().unwrap_or_else(|e| e.into_inner());
@@ -341,7 +367,7 @@ pub(super) fn run(
         if disable_dxcache { "off" } else { "kept" }
     );
     PROCS.store(procs, Ordering::Relaxed);
-    THREADS.store(split.threads, Ordering::Relaxed);
+    THREADS.store(each_unbounded(split, procs, WHOLE.load(Ordering::Relaxed)), Ordering::Relaxed);
     struct Inputs;
     impl Drop for Inputs {
         fn drop(&mut self) {
@@ -471,6 +497,68 @@ mod tests {
         assert_eq!(default_split(32, Some(63)), Split { procs: 8, threads: 4 });
         assert_eq!(default_split(64, None), Split { procs: 8, threads: 4 });
         assert_eq!(default_split(4, Some(64)), Split { procs: 2, threads: 2 });
+    }
+
+    fn made_at_once(logical: usize, ram: u64, asked: usize, whole: bool) -> usize {
+        let default = default_split(logical, Some(ram));
+        let whole = if whole { whole_processor(default, logical, Some(ram)) } else { 0 };
+        let split = shaped(None, default, if asked == 0 { whole } else { asked }).unwrap();
+        split.procs * split.threads
+    }
+
+    #[test]
+    fn every_thread_of_the_processor_works_where_the_launcher_sets_no_count() {
+        for (logical, ram, before, now) in [
+            (4, 15, 8, 8),
+            (8, 15, 8, 8),
+            (12, 15, 8, 12),
+            (16, 15, 8, 16),
+            (20, 15, 8, 20),
+            (8, 23, 12, 12),
+            (12, 23, 12, 12),
+            (16, 23, 12, 15),
+            (20, 23, 12, 18),
+            (12, 31, 12, 12),
+            (16, 31, 16, 16),
+            (32, 63, 32, 32),
+        ] {
+            assert_eq!(made_at_once(logical, ram, 0, false), before, "{logical} threads, {ram} GB, before");
+            assert_eq!(made_at_once(logical, ram, 0, true), now, "{logical} threads, {ram} GB");
+        }
+        for logical in (8..=32).step_by(2) {
+            for ram in [15, 23] {
+                let usual = made_at_once(logical, ram, (logical - 2).min(24), true);
+                assert!(made_at_once(logical, ram, 0, true) >= usual, "{logical} threads, {ram} GB");
+            }
+        }
+    }
+
+    #[test]
+    fn the_launcher_s_count_lifted_gives_each_process_its_share_of_the_processor() {
+        for (logical, ram, asked, before, now) in
+            [(8, 15, 6, 3, 4), (12, 15, 10, 5, 6), (16, 15, 14, 7, 8), (16, 23, 14, 5, 5), (32, 63, 24, 3, 3), (8, 31, 6, 3, 3)]
+        {
+            let default = default_split(logical, Some(ram));
+            let split = shaped(None, default, asked).unwrap();
+            assert_eq!(split.threads, before);
+            assert_eq!(each_unbounded(split, split.procs, 0), before);
+            assert_eq!(each_unbounded(split, split.procs, whole_processor(default, logical, Some(ram))), now);
+        }
+    }
+
+    #[test]
+    fn one_process_where_the_card_s_driver_bounds_the_compiles_of_the_whole_pc() {
+        for (logical, ram, most) in [(16, 15, 3), (32, 23, 4), (32, 63, 6)] {
+            let default = default_split(logical, Some(ram));
+            assert!(default.procs * default.threads > most, "{default:?}");
+            assert_eq!(within_the_pc(default, None), default);
+            let bound = within_the_pc(default, Some(most));
+            assert_eq!(bound, Split { procs: 1, threads: most });
+            for asked in [0, 1, 8, 24] {
+                assert_eq!(shaped(None, bound, asked), None);
+            }
+            assert_eq!(shaped(Some(2), bound, 0), Some(Split { procs: 2, threads: most }), "a test's count of processes");
+        }
     }
 
     #[test]

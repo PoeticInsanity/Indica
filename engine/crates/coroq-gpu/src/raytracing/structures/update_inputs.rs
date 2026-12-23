@@ -29,6 +29,7 @@ impl Inputs {
 pub(super) enum NoUpdate {
     Without,
     OtherInputs,
+    NotSent,
 }
 
 pub(super) fn layout(

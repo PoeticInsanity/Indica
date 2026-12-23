@@ -20,7 +20,6 @@ pub use sheet::*;
 mod sides;
 
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
 
 use windows::Win32::Graphics::Direct3D12::{ID3D12GraphicsCommandList, ID3D12Resource};
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT;
@@ -162,7 +161,7 @@ pub(super) fn record(
             st.motion = Motion::new(crate::presentation::splash::still());
         }
         let fresh = std::mem::replace(&mut st.seen, (sheet.opening, sheet.view)) != (sheet.opening, sheet.view);
-        st.motion.begin(Instant::now());
+        st.motion.begin(super::now());
         let stand;
         (st.rate.place, stand) = lay_out(out, &font, &mut st.motion, &mut touch, &sheet, fresh);
         st.motion.end();
@@ -248,12 +247,17 @@ fn lay_out(
 }
 
 #[cfg(feature = "overlay-shot")]
-pub(super) fn settled() -> bool {
+pub(super) fn stand() -> Stand {
+    STATE.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|st| st.laid.as_ref()).map_or_else(Stand::default, |laid| laid.stand)
+}
+
+#[cfg(feature = "overlay-shot")]
+pub(super) fn settled(still: bool) -> bool {
     STATE
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .as_ref()
-        .is_some_and(|st| st.laid.is_some() && !st.motion.moving() && st.fonts.idle())
+        .is_some_and(|st| st.laid.is_some() && st.fonts.idle() && !(still && st.motion.moving()))
 }
 
 #[cfg(test)]
@@ -274,7 +278,7 @@ mod tests {
     fn stands(sheet: &Sheet, size: [u32; 2]) -> Stand {
         let font = font::build(scale(size[0], size[1]), crate::presentation::window::Script::Latin, font::Set::Menu).unwrap();
         let (mut out, mut motion, mut touch) = (DrawList::new(), Motion::new(true), Touch { size, ..Touch::default() });
-        motion.begin(Instant::now());
+        motion.begin(std::time::Instant::now());
         lay_out(&mut out, &font, &mut motion, &mut touch, sheet, true).1
     }
 
@@ -309,6 +313,8 @@ mod tests {
             let aside = stands(&Sheet { see_game: true, ..page.clone() }, size);
             let Stand { sheet: None, strip: Some(strip), sample: None, .. } = aside else { panic!("{size:?}: {aside:?}") };
             assert!(strip.y > sheet.y + sheet.h / 2. && strip.bottom() < size[1] as f32, "{size:?}: {strip:?}");
+            let over = stands(&Sheet { see_game: true, strip_high: true, ..page.clone() }, size).strip.unwrap();
+            assert_eq!([over.x, over.y, over.w, over.h], [strip.x, size[1] as f32 - strip.bottom(), strip.w, strip.h], "{size:?}");
         }
     }
 

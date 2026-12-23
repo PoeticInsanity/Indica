@@ -114,6 +114,14 @@ impl State {
         for stage in &p.stages {
             let t = stage.translated();
             let _ = write!(text, " | {}:", stage.shader.hash);
+            for (slot, what) in [
+                (coroq_shader::emit::SLOT_STRIDES, " picks buffers by index"),
+                (coroq_shader::emit::SLOT_MEMORY, " reads memory by address"),
+            ] {
+                if t.host.root_srvs.contains(&slot) {
+                    text.push_str(what);
+                }
+            }
             for u in &t.host.user_data {
                 let v = match u.root {
                     RootType::Other(kind) => self.host_word(compute, kind, u.slot, u.dword, None),
@@ -125,11 +133,13 @@ impl State {
                     let _ = write!(text, " [heap {index}: {slot}]");
                 }
             }
-            for &(slot, _) in stage.root_cbvs.iter().chain(&stage.root_srvs).chain(&stage.root_uavs) {
-                if let Some(Root::View(address, _)) = self.roots_ref(compute).get(usize::from(slot)) {
-                    let host = crate::memory::shadow::find(*address, 1)
-                        .map(|s| (s.gpu(*address), s.left(*address)));
-                    let _ = write!(text, " root{slot}={address:#x} host {host:#x?}");
+            for (views, written) in [(&stage.root_cbvs, false), (&stage.root_srvs, false), (&stage.root_uavs, true)] {
+                for &(slot, _) in views {
+                    if let Some(Root::View(address, _)) = self.roots_ref(compute).get(usize::from(slot)) {
+                        let host = crate::memory::shadow::find(*address, 1)
+                            .map(|s| (s.gpu(*address), s.left(*address)));
+                        let _ = write!(text, " {}root{slot}={address:#x} host {host:#x?}", if written { "written " } else { "" });
+                    }
                 }
             }
         }

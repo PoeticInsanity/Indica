@@ -9,6 +9,8 @@ use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC;
 use windows::core::Interface;
 
+pub(crate) mod to_card;
+
 const TILE: u64 = D3D12_TILED_RESOURCE_TILE_SIZE_IN_BYTES as u64;
 
 const NORMAL_IDLE_US: u64 = 2_000_000;
@@ -51,22 +53,31 @@ pub(crate) enum Class {
     Positions = 0,
     Structures = 1,
     Geometry = 2,
+    DepthTwins = 3,
 }
 
-const CLASSES: usize = 3;
+const CLASSES: usize = 4;
 
 impl Class {
     fn pool(self) -> crate::memory::host_pools::Pool {
         match self {
             Class::Positions | Class::Structures => crate::memory::host_pools::Pool::RayTracing,
             Class::Geometry => crate::memory::host_pools::Pool::Geometry,
+            Class::DepthTwins => crate::memory::host_pools::Pool::Textures,
+        }
+    }
+
+    fn heaps(self) -> crate::memory::heaps::Kind {
+        match self {
+            Class::Positions | Class::Structures | Class::Geometry => crate::memory::heaps::Kind::Card,
+            Class::DepthTwins => crate::memory::heaps::Kind::CardTextureTiles,
         }
     }
 
     fn tier(self) -> i32 {
         match self {
             Class::Positions | Class::Structures => D3D12_TILED_RESOURCES_TIER_1.0,
-            Class::Geometry => D3D12_TILED_RESOURCES_TIER_2.0,
+            Class::Geometry | Class::DepthTwins => D3D12_TILED_RESOURCES_TIER_2.0,
         }
     }
 }
@@ -86,6 +97,7 @@ pub(crate) struct Span {
     sparse: Arc<Sparse>,
     first: u32,
     last: u32,
+    fresh: bool,
 }
 
 struct Chunk {
@@ -129,6 +141,8 @@ static TIER: AtomicI32 = AtomicI32::new(-1);
 static BUFFERS: [AtomicU64; CLASSES] = [const { AtomicU64::new(0) }; CLASSES];
 static RESERVED: [AtomicU64; CLASSES] = [const { AtomicU64::new(0) }; CLASSES];
 static HELD: [AtomicU64; CLASSES] = [const { AtomicU64::new(0) }; CLASSES];
+static MOST: [AtomicU64; CLASSES] = [const { AtomicU64::new(0) }; CLASSES];
+static EVER: [AtomicU64; CLASSES] = [const { AtomicU64::new(0) }; CLASSES];
 static MAPPED: [AtomicU64; CLASSES] = [const { AtomicU64::new(0) }; CLASSES];
 static WHOLE: [AtomicU64; CLASSES] = [const { AtomicU64::new(0) }; CLASSES];
 static REFUSED: [AtomicU64; CLASSES] = [const { AtomicU64::new(0) }; CLASSES];
@@ -173,6 +187,10 @@ pub(crate) fn configure_compat(device: &ID3D12Device, vendor: u32) {
     );
 }
 
+pub(crate) fn host_tier() -> i32 {
+    crate::host::host().map_or(0, |host| tier(&host.device))
+}
+
 fn tier(device: &ID3D12Device) -> i32 {
     let known = TIER.load(Ordering::Relaxed);
     if known >= 0 {
@@ -194,6 +212,10 @@ fn tier(device: &ID3D12Device) -> i32 {
         );
     }
     tier
+}
+
+pub(crate) fn reserves(device: &ID3D12Device, class: Class) -> bool {
+    tier(device) >= class.tier()
 }
 
 fn geometry_on_copy_queue() -> bool {
@@ -266,7 +288,7 @@ impl Sparse {
     pub(crate) fn new(size: u64, chunk: u64, state: D3D12_RESOURCE_STATES, class: Class) -> Option<Arc<Sparse>> {
         let host = crate::host::host()?;
         let (vram, ram) = if class == Class::Geometry && geometry_whole_on() {
-            (crate::memory::ballast::effective_size(), crate::memory::commit::room().total_mb << 20)
+            (crate::memory::ballast::own_size(), crate::memory::commit::room().total_mb << 20)
         } else {
             (0, 0)
         };
@@ -282,7 +304,7 @@ impl Sparse {
             });
             return None;
         }
-        if tier(&host.device) < class.tier() || chunk == 0 || !chunk.is_multiple_of(TILE) {
+        if !reserves(&host.device, class) || chunk == 0 || !chunk.is_multiple_of(TILE) {
             return None;
         }
         let width = round_up_to_chunk(size, chunk)?;
@@ -309,6 +331,28 @@ impl Sparse {
             });
             return None;
         };
+        Some(Self::registered(resource, width, chunk, class))
+    }
+
+    pub(crate) fn texture(desc: &D3D12_RESOURCE_DESC, state: D3D12_RESOURCE_STATES, class: Class) -> Option<Arc<Sparse>> {
+        let host = crate::host::host()?;
+        if !reserves(&host.device, class) {
+            return None;
+        }
+        let desc = crate::memory::alias_pool::tiles::reserved(desc);
+        let mut made: Option<ID3D12Resource> = None;
+        unsafe { host.device.CreateReservedResource(&desc, state, None, &mut made) }.ok()?;
+        let resource = made?;
+        let (mut tiles, mut packed) = (0, D3D12_PACKED_MIP_INFO::default());
+        unsafe {
+            host.device.GetResourceTiling(&resource, Some(&mut tiles), Some(&mut packed), None, None, 0, std::ptr::null_mut());
+        }
+        let width = u64::from(tiles) * TILE;
+        let fits = (1..=crate::memory::heaps::TEXTURE_TILE_HEAP).contains(&width) && packed.NumPackedMips == 0;
+        fits.then(|| Self::registered(resource, width, width, class))
+    }
+
+    fn registered(resource: ID3D12Resource, width: u64, chunk: u64, class: Class) -> Arc<Sparse> {
         let id = {
             let mut r = registry();
             let id = r.next;
@@ -321,7 +365,19 @@ impl Sparse {
         };
         BUFFERS[class as usize].fetch_add(1, Ordering::Relaxed);
         RESERVED[class as usize].fetch_add(width, Ordering::Relaxed);
-        Some(Arc::new(Sparse { id, resource, width, chunk, class }))
+        Arc::new(Sparse { id, resource, width, chunk, class })
+    }
+
+    pub(crate) fn size(&self) -> u64 {
+        self.width
+    }
+
+    pub(crate) fn whole(self: &Arc<Self>) -> Option<Span> {
+        self.span(0, self.width)
+    }
+
+    pub(crate) fn held(&self) -> u64 {
+        registry().buffers.get(&self.id).map_or(0, |entry| entry.chunks.len() as u64 * self.chunk)
     }
 
     pub(crate) fn resource(&self) -> &ID3D12Resource {
@@ -332,9 +388,9 @@ impl Sparse {
         let (first, last) = span_chunks(self.width, self.chunk, at, len)?;
         let host = crate::host::host()?;
         let taken = span_in(self.id, first, last, self.chunk, self.class, || {
-            crate::memory::heaps::tiles(&host.device, crate::memory::heaps::Kind::Card, self.class.pool(), self.chunk)
+            crate::memory::heaps::tiles(&host.device, self.class.heaps(), self.class.pool(), self.chunk)
         });
-        if !taken {
+        let Some(fresh) = taken else {
             static SAID: std::sync::Once = std::sync::Once::new();
             SAID.call_once(|| {
                 tracing::warn!(
@@ -344,8 +400,8 @@ impl Sparse {
                 );
             });
             return None;
-        }
-        Some(Span { sparse: self.clone(), first, last })
+        };
+        Some(Span { sparse: self.clone(), first, last, fresh })
     }
 }
 
@@ -356,9 +412,9 @@ fn span_in(
     chunk: u64,
     class: Class,
     mut alloc: impl FnMut() -> Option<crate::memory::heaps::Tiles>,
-) -> bool {
+) -> Option<bool> {
     enum Step {
-        Done,
+        Done(bool),
         Alloc(Vec<u32>),
         Refused,
     }
@@ -381,6 +437,7 @@ fn span_in(
                     let missing: Vec<u32> =
                         (first..=last).filter(|c| !entry.chunks.contains_key(c) && !allocated.contains_key(c)).collect();
                     if missing.is_empty() {
+                        let mut fresh = false;
                         for c in first..=last {
                             if let Some(k) = entry.chunks.get_mut(&c) {
                                 k.users += 1;
@@ -388,13 +445,15 @@ fn span_in(
                             } else if let Some(tiles) = allocated.remove(&c) {
                                 entry.chunks.insert(c, Chunk { users: 1, tiles, mapped: false, idle_at: None });
                                 to_map.insert((id, c));
-                                HELD[class as usize].fetch_add(chunk, Ordering::Relaxed);
+                                fresh = true;
+                                let held = HELD[class as usize].fetch_add(chunk, Ordering::Relaxed) + chunk;
+                                MOST[class as usize].fetch_max(held, Ordering::Relaxed);
                             }
                         }
                         if !to_map.is_empty() {
                             PENDING.store(true, Ordering::Release);
                         }
-                        Step::Done
+                        Step::Done(fresh)
                     } else if let Some(c) = failed.take() {
                         let progressed = !discard.is_empty() || entry.chunks.contains_key(&c);
                         if progressed && retries < span_len {
@@ -411,11 +470,11 @@ fn span_in(
         };
         discard.clear();
         match step {
-            Step::Done => return true,
+            Step::Done(fresh) => return Some(fresh),
             Step::Refused => {
                 drop(allocated);
                 REFUSED[class as usize].fetch_add(1, Ordering::Relaxed);
-                return false;
+                return None;
             }
             Step::Alloc(missing) => {
                 for c in missing {
@@ -463,6 +522,10 @@ impl Drop for Sparse {
 impl Span {
     pub(crate) fn chunks(&self) -> (u64, u32, u32) {
         (self.sparse.id, self.first, self.last)
+    }
+
+    pub(crate) fn fresh(&self) -> bool {
+        self.fresh
     }
 }
 
@@ -559,6 +622,7 @@ pub(crate) fn send(host: &crate::host::Host) {
             }
             MAPPED[e.class as usize].fetch_add(1, Ordering::Relaxed);
             MAPS[e.class as usize].fetch_add(1, Ordering::Relaxed);
+            EVER[e.class as usize].fetch_add(1, Ordering::Relaxed);
         }
         while let Some(&(at, id, c)) = idle.front() {
             if cutoff.is_none_or(|cutoff| at > cutoff) {
@@ -705,6 +769,10 @@ fn update(queue: &ID3D12CommandQueue, ops: &mut Vec<Op>) {
         }
     }
     crate::host::queue_trail::tiles(queue, unmap, calls, regions, tiles);
+}
+
+pub(crate) fn held(class: Class) -> [u64; 3] {
+    [&HELD, &MOST, &EVER].map(|each| each[class as usize].load(Ordering::Relaxed))
 }
 
 #[cfg(feature = "diagnostics")]

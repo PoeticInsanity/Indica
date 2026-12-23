@@ -10,6 +10,10 @@ use windows::Win32::Graphics::Direct3D12::*;
 
 mod clear;
 
+pub(super) fn placed(device: &ID3D12Device, heap: &ID3D12Heap, at: u64, len: u64) -> Option<ID3D12Resource> {
+    clear::place(device, heap, at, len)
+}
+
 pub(super) const LARGEST: u64 = 1 << 20;
 const ALIGN: u64 = super::STEP;
 const SLACK: u64 = 64 << 20;
@@ -30,6 +34,20 @@ pub(super) fn reuse_on() -> bool {
             on,
             "small copies on the card: {} (COROQ_COPY_SLAB_REUSE unset or =1: reusable heaps per producer, freed \
              ranges cleared after their submissions; =0: fresh pieces that are never reused)",
+            if on { "reusable heaps" } else { "fresh pieces" }
+        );
+        on
+    })
+}
+
+pub(super) fn pc_reuse_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = switch_on(std::env::var("COROQ_PC_COPY_REUSE").ok().as_deref(), true);
+        tracing::info!(
+            on,
+            "small copies in the PC's memory: {} (COROQ_PC_COPY_REUSE unset or =1: reusable heaps of 4 MiB, a freed \
+             range zeroed by the processor after its submissions; =0: fresh pieces of 16 MiB heaps, never reused)",
             if on { "reusable heaps" } else { "fresh pieces" }
         );
         on
@@ -66,6 +84,8 @@ pub(super) fn capacity(requested: Option<&str>) -> u64 {
     }
 }
 
+pub(super) const PC_CAPACITY: u64 = 4 << 20;
+
 fn may_grow(live: u64, kept: u64, size: u64, capacity: u64) -> bool {
     kept.saturating_add(capacity) <= live.saturating_add(size).saturating_mul(2).saturating_add(SLACK)
 }
@@ -101,6 +121,7 @@ struct ReuseHeap<H: 'static> {
     size: u64,
     zeroed_hwm: u64,
     free: BTreeMap<u64, u64>,
+    largest: u64,
     live_bytes: u64,
     free_bytes: u64,
     empty_since: Option<u64>,
@@ -108,6 +129,10 @@ struct ReuseHeap<H: 'static> {
 }
 
 impl<H> ReuseHeap<H> {
+    fn fits(&self, bytes: u64) -> bool {
+        self.largest >= bytes || self.size - self.zeroed_hwm >= bytes
+    }
+
     fn candidate(&self, bytes: u64) -> Option<u64> {
         if self.size - self.zeroed_hwm >= bytes {
             return Some(self.zeroed_hwm);
@@ -121,6 +146,9 @@ impl<H> ReuseHeap<H> {
             let len = self.free.remove(&offset).unwrap_or(bytes);
             if len > bytes {
                 self.free.insert(offset + bytes, len - bytes);
+            }
+            if len == self.largest {
+                self.largest = self.free.values().copied().max().unwrap_or(0);
             }
         } else {
             self.zeroed_hwm += bytes;
@@ -151,6 +179,7 @@ impl<H> ReuseHeap<H> {
             len += next;
         }
         self.free.insert(offset, len);
+        self.largest = self.largest.max(len);
         self.free_bytes += bytes;
     }
 }
@@ -170,16 +199,19 @@ pub(super) struct Slabs<H: 'static> {
     wake: Condvar,
     stopped: AtomicBool,
     over_budget: fn() -> bool,
+    zero: Option<fn(&H, u64, u64)>,
+    grain: fn() -> u64,
 }
 
-pub(super) static SLABS: Slabs<Arc<SlabHeap>> = Slabs::new(tight_over_budget);
+pub(super) static SLABS: Slabs<Arc<SlabHeap>> = Slabs::new(tight_over_budget, None, super::packed::grain);
+pub(super) static PC_SLABS: Slabs<Arc<SlabHeap>> = Slabs::new(|| false, Some(zero_mapped), || ALIGN);
 
 fn tight_over_budget() -> bool {
     crate::memory::card_budget::tight_budget() && crate::memory::card_budget::figures().is_some_and(|f| f.over_budget())
 }
 
 impl<H> Slabs<H> {
-    const fn new(over_budget: fn() -> bool) -> Self {
+    const fn new(over_budget: fn() -> bool, zero: Option<fn(&H, u64, u64)>, grain: fn() -> u64) -> Self {
         Self {
             pools: Mutex::new(([Vec::new(), Vec::new()], 1)),
             counts: Counts {
@@ -194,6 +226,8 @@ impl<H> Slabs<H> {
             wake: Condvar::new(),
             stopped: AtomicBool::new(false),
             over_budget,
+            zero,
+            grain,
         }
     }
 
@@ -248,23 +282,28 @@ impl<H: Clone> Slabs<H> {
         if size == 0 || size > LARGEST {
             return None;
         }
-        let bytes = size.next_multiple_of(ALIGN);
+        let bytes = size.next_multiple_of((self.grain)());
         let counts = &self.counts;
         let place = |heaps: &mut Vec<ReuseHeap<H>>| {
-            let (h, offset) = heaps
-                .iter_mut()
-                .filter(|h| h.free_bytes >= bytes)
-                .filter_map(|h| h.candidate(bytes).map(|at| (h, at)))
-                .min_by_key(|(h, _)| h.free_bytes)?;
-            if h.take(offset, bytes) {
+            let h = heaps.iter_mut().filter(|h| h.fits(bytes)).min_by_key(|h| h.free_bytes)?;
+            let offset = h.candidate(bytes)?;
+            let reused = h.take(offset, bytes);
+            if reused {
                 counts.reused.fetch_add(1, Relaxed);
             }
             counts.live.fetch_add(bytes, Relaxed);
-            Some(Slot { slabs: self, producer, heap: h.heap.clone(), heap_id: h.id, offset, bytes })
+            Some((Slot { slabs: self, producer, heap: h.heap.clone(), heap_id: h.id, offset, bytes }, reused))
+        };
+        let zeroed = |(slot, reused): (Slot<H>, bool)| {
+            if !reused && let Some(zero) = self.zero {
+                zero(&slot.heap, slot.offset, slot.bytes);
+            }
+            slot
         };
         let mut pools = self.pools();
         if let Some(hit) = place(&mut pools.0[producer as usize]) {
-            return Some(hit);
+            drop(pools);
+            return Some(zeroed(hit));
         }
         if !may_grow(counts.live.load(Relaxed), counts.reserved.load(Relaxed), bytes, capacity) || !allow(capacity) {
             return None;
@@ -288,7 +327,7 @@ impl<H: Clone> Slabs<H> {
         if let Some(hit) = place(heaps) {
             drop(pools);
             drop(heap);
-            return Some(hit);
+            return Some(zeroed(hit));
         }
         counts.kept.fetch_add(made, Relaxed);
         book.published = true;
@@ -298,21 +337,30 @@ impl<H: Clone> Slabs<H> {
             size: made,
             zeroed_hwm: 0,
             free: BTreeMap::new(),
+            largest: 0,
             live_bytes: 0,
             free_bytes: made,
             empty_since: None,
             _book: book,
         });
-        place(heaps)
+        let hit = place(heaps);
+        drop(pools);
+        hit.map(zeroed)
     }
 
     fn retired(&self, slot: &Slot<H>) {
         self.counts.live.fetch_sub(slot.bytes, Relaxed);
+        if let Some(zero) = self.zero {
+            zero(&slot.heap, slot.offset, slot.bytes);
+        }
         let mut pools = self.pools();
         let heaps = &mut pools.0[slot.producer as usize];
         let Some(index) = heaps.iter().position(|h| h.id == slot.heap_id) else { return };
         heaps[index].retire(slot.bytes);
-        if !self.stopped.load(Relaxed) {
+        if self.zero.is_some() {
+            heaps[index].give(slot.offset, slot.bytes);
+            self.counts.cleared.fetch_add(slot.bytes, Relaxed);
+        } else if !self.stopped.load(Relaxed) {
             self.counts.dirty.fetch_add(slot.bytes, Relaxed);
             self.dirty.lock().unwrap_or_else(|e| e.into_inner()).push(Dirty {
                 producer: slot.producer,
@@ -364,28 +412,67 @@ impl Slabs<Arc<SlabHeap>> {
     }
 }
 
+struct Mapped {
+    _whole: ID3D12Resource,
+    at: usize,
+}
+
 pub(super) struct SlabHeap {
+    mapped: Option<Mapped>,
+    whole: OnceLock<Option<ID3D12Resource>>,
     pub(super) heap: ID3D12Heap,
     size: u64,
 }
 
 impl SlabHeap {
     pub(super) fn new(heap: ID3D12Heap, size: u64) -> Arc<Self> {
-        Arc::new(Self { heap, size })
+        Arc::new(Self { mapped: None, whole: OnceLock::new(), heap, size })
+    }
+
+    fn cleared_through(&self, device: &ID3D12Device, at: u64, len: u64) -> Option<(ID3D12Resource, u64)> {
+        if (at | len).is_multiple_of(ALIGN) {
+            return clear::place(device, &self.heap, at, len).map(|buffer| (buffer, 0));
+        }
+        self.whole.get_or_init(|| clear::place(device, &self.heap, 0, self.size)).clone().map(|buffer| (buffer, at))
+    }
+
+    pub(super) fn mapped(device: &ID3D12Device, heap: ID3D12Heap, size: u64) -> Option<Arc<Self>> {
+        let whole = clear::place(device, &heap, 0, size)?;
+        let mut at = std::ptr::null_mut();
+        let made = unsafe { whole.Map(0, None, Some(&mut at)) }.is_ok() && !at.is_null();
+        made.then(|| {
+            Arc::new(Self { mapped: Some(Mapped { _whole: whole, at: at as usize }), whole: OnceLock::new(), heap, size })
+        })
+    }
+
+    fn kind(&self) -> super::Kind {
+        if self.mapped.is_some() { super::Kind::Shared } else { super::Kind::Card }
+    }
+}
+
+fn zero_mapped(heap: &Arc<SlabHeap>, offset: u64, bytes: u64) {
+    if let Some(mapped) = &heap.mapped {
+        unsafe { std::ptr::write_bytes((mapped.at as *mut u8).add(offset as usize), 0, bytes as usize) };
     }
 }
 
 impl Drop for SlabHeap {
     fn drop(&mut self) {
-        crate::memory::host_pools::heap_of_pieces_gone(super::Kind::Card.place(), self.size);
-        RELEASED.fetch_add(1, Relaxed);
+        let kind = self.kind();
+        crate::memory::host_pools::heap_of_pieces_gone(kind.place(), self.size);
+        RELEASED[usize::from(kind == super::Kind::Shared)].fetch_add(1, Relaxed);
     }
 }
 
-static RELEASED: AtomicU64 = AtomicU64::new(0);
+static RELEASED: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 
-pub(super) fn released_since() -> u64 {
-    RELEASED.swap(0, Relaxed)
+pub(super) fn released_since(kind: super::Kind) -> u64 {
+    RELEASED[usize::from(kind == super::Kind::Shared)].swap(0, Relaxed)
+}
+
+pub(super) fn pc_owned_by(device: &ID3D12Device) -> bool {
+    static OWNER: OnceLock<ID3D12Device> = OnceLock::new();
+    OWNER.get_or_init(|| device.clone()) == device
 }
 
 pub(super) fn owned_by(device: &ID3D12Device) -> bool {
@@ -430,7 +517,7 @@ fn run(device: &ID3D12Device) {
             continue;
         }
         let Some(q) = queue.as_mut() else { continue };
-        let ranges: Vec<_> = batch.iter().map(|d| (&d.heap.heap, d.offset, d.bytes)).collect();
+        let ranges: Vec<_> = batch.iter().map(|d| (&*d.heap, d.offset, d.bytes)).collect();
         match q.clear(device, &ranges) {
             Some(()) => {
                 for d in batch {
@@ -457,7 +544,7 @@ mod tests {
     use super::*;
 
     fn leaked(over_budget: fn() -> bool) -> &'static Slabs<u32> {
-        Box::leak(Box::new(Slabs::new(over_budget)))
+        Box::leak(Box::new(Slabs::new(over_budget, None, || ALIGN)))
     }
 
     fn never() -> bool {
@@ -606,5 +693,564 @@ mod tests {
         let c = slabs.allocate(Producer::Owned, 1 << 20, 4 << 20, |_| true, |_| None).unwrap();
         assert_eq!(c.offset, 2 << 20, "only the high-water mark is placed");
         drop((b, c));
+    }
+
+    type Zeroed = Arc<Mutex<Vec<(u64, u64)>>>;
+
+    fn note_zeroed(heap: &Zeroed, offset: u64, bytes: u64) {
+        heap.lock().unwrap().push((offset, bytes));
+    }
+
+    fn noted(heap: &Zeroed) -> Vec<(u64, u64)> {
+        std::mem::take(&mut *heap.lock().unwrap())
+    }
+
+    #[test]
+    fn a_range_is_zeroed_once_when_first_placed_and_once_where_it_goes_back() {
+        let slabs: &'static Slabs<Zeroed> = Box::leak(Box::new(Slabs::new(never, Some(note_zeroed), || ALIGN)));
+        let mut slots: Vec<_> = (0..4)
+            .map(|i| {
+                slabs
+                    .allocate(Producer::Uploaded, 1 << 20, PC_CAPACITY, |_| i == 0, |cap| Some((Zeroed::default(), cap)))
+                    .unwrap()
+            })
+            .collect();
+        let heap = slots[0].heap.clone();
+        assert_eq!(noted(&heap), [0, 1, 2, 3].map(|n| (n << 20, 1 << 20)), "a new heap may hold anything");
+        drop(slots.remove(2));
+        assert_eq!(noted(&heap), [(2 << 20, 1 << 20)]);
+        assert!(slabs.take_dirty(usize::MAX).is_empty(), "nothing waits for the card");
+        let again = slabs.allocate(Producer::Uploaded, 64 << 10, PC_CAPACITY, |_| false, |_| None).unwrap();
+        assert_eq!((again.offset, again.bytes), (2 << 20, 64 << 10));
+        assert!(noted(&heap).is_empty(), "it was zeroed as it went back");
+        assert_eq!(slabs.line_counts(), [1, 0, 1, 1 << 20]);
+        drop((slots, again));
+        assert_eq!(slabs.stats(), [0, PC_CAPACITY, PC_CAPACITY], "one empty heap is kept for the next copies");
+    }
+
+    type Memory = Arc<Vec<AtomicU64>>;
+
+    fn words_of(memory: &Memory, offset: u64, bytes: u64) -> &[AtomicU64] {
+        &memory[offset as usize / 8..][..bytes as usize / 8]
+    }
+
+    fn wipe(memory: &Memory, offset: u64, bytes: u64) {
+        words_of(memory, offset, bytes).iter().for_each(|w| w.store(0, Relaxed));
+    }
+
+    #[test]
+    fn a_copy_starts_on_zeros_whatever_its_heap_or_the_copy_before_it_held() {
+        let slabs: &'static Slabs<Memory> = Box::leak(Box::new(Slabs::new(never, Some(wipe), || ALIGN)));
+        let turns = |thread: u64| {
+            let mut held = std::collections::VecDeque::new();
+            for turn in 1..=600u64 {
+                let slot = slabs
+                    .allocate(Producer::Uploaded, 64 << 10, 512 << 10, |_| true, |cap| {
+                        let left = (0..cap / 8).map(|_| AtomicU64::new(u64::MAX)).collect();
+                        Some((Arc::new(left), cap))
+                    })
+                    .expect("a place");
+                let words = words_of(&slot.heap, slot.offset, slot.bytes);
+                assert!(words.iter().all(|w| w.load(Relaxed) == 0), "turn {turn} starts on what another left");
+                let mark = thread << 32 | turn;
+                words.iter().for_each(|w| w.store(mark, Relaxed));
+                held.push_back((slot, mark));
+                if held.len() > 12 {
+                    let (gone, mark) = held.pop_front().unwrap();
+                    let words = words_of(&gone.heap, gone.offset, gone.bytes);
+                    assert!(words.iter().all(|w| w.load(Relaxed) == mark), "written over while in use");
+                }
+            }
+        };
+        std::thread::scope(|s| (0..8).for_each(|thread| drop(s.spawn(move || turns(thread)))));
+        assert!(slabs.line_counts()[2] > 4_000, "the places of those gone are taken again");
+    }
+
+    #[test]
+    fn copies_that_come_and_go_beside_lasting_ones_are_never_refused() {
+        let slabs: &'static Slabs<Zeroed> = Box::leak(Box::new(Slabs::new(never, Some(note_zeroed), || ALIGN)));
+        let (mut passing, mut lasting) = (std::collections::VecDeque::new(), std::collections::VecDeque::new());
+        let (mut heaps, mut most) = (0u64, 0u64);
+        for copy in 0..20_000u64 {
+            let slot = slabs
+                .allocate(Producer::Uploaded, 64 << 10, PC_CAPACITY, |_| true, |cap| {
+                    heaps += 1;
+                    Some((Zeroed::default(), cap))
+                })
+                .expect("a place");
+            if copy % 100 == 0 { lasting.push_back(slot) } else { passing.push_back(slot) }
+            if passing.len() > 180 {
+                passing.pop_front();
+            }
+            if lasting.len() > 60 {
+                lasting.pop_front();
+            }
+            most = most.max(slabs.stats()[1]);
+        }
+        let live = 241 * (64 << 10);
+        assert!(most <= live + 3 * PC_CAPACITY, "held at most {} KiB for {} KiB in use", most >> 10, live >> 10);
+        assert!(heaps <= 8, "{heaps} heaps made for 20,000 copies");
+    }
+
+    fn made_and_unused_under_pressure(small: u64) -> [u64; 2] {
+        const PIECE: u64 = 64 << 10;
+        let slabs = leaked(never);
+        let mut state = 0x2545_F491_4F6C_DD1Du64;
+        let mut below = |n: u64| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state % n
+        };
+        let mut living = std::collections::BTreeMap::new();
+        let (mut made, mut copies, mut unused) = (0u64, 0u64, 0u64);
+        for frame in 0..2_400u64 {
+            living = living.split_off(&(frame, 0));
+            clean_all(slabs);
+            let mut lives = Vec::new();
+            if frame == 0 {
+                lives.resize(3_300, 1 << 20);
+            }
+            for _ in 0..1 + frame % 2 {
+                lives.push(if below(5) == 0 { 800 + below(11_200) } else { 1 + below(20) });
+            }
+            if below(66) == 0 {
+                lives.resize(lives.len() + 30 + below(90) as usize, 140 + below(110));
+            }
+            for life in lives {
+                let slot = slabs.allocate(Producer::Uploaded, PIECE, PC_CAPACITY, |_| true, |whole| {
+                    made += 1;
+                    Some((made as u32, if made <= 50 { whole } else { small }))
+                });
+                copies += 1;
+                living.insert((frame + life, copies), slot.expect("a place"));
+            }
+            let [live, kept, _] = slabs.stats();
+            unused += (kept - live) / 2_400;
+        }
+        [made - 50, unused]
+    }
+
+    #[test]
+    fn small_heaps_of_eight_pieces_are_made_less_than_half_as_often_for_little_more_memory() {
+        let [[four, before], [eight, after]] = [256 << 10, 512 << 10].map(made_and_unused_under_pressure);
+        assert!(eight * 2 < four, "{eight} heaps made, {four} of four pieces");
+        assert!(after < before + (3 << 20), "{} KiB unused on average, {} with four pieces", after >> 10, before >> 10);
+    }
+
+    struct Dice(u64);
+
+    impl Dice {
+        fn below(&mut self, n: u64) -> u64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            self.0 % n
+        }
+
+        fn small_length(&mut self) -> u64 {
+            let up_to = 64 << self.below(11);
+            1 + self.below(up_to)
+        }
+    }
+
+    fn packed_slabs() -> &'static Slabs<u32> {
+        Box::leak(Box::new(Slabs::new(never, None, || 256)))
+    }
+
+    fn check_the_holes(slabs: &Slabs<u32>, held: &[Slot<u32>]) {
+        for h in slabs.pools().0.iter().flatten() {
+            let mut taken: Vec<(u64, u64, bool)> = h.free.iter().map(|(&at, &len)| (at, len, true)).collect();
+            taken.extend(held.iter().filter(|s| s.heap_id == h.id).map(|s| (s.offset, s.bytes, false)));
+            taken.sort_unstable();
+            let mut at = 0;
+            let mut hole_before = false;
+            for (from, len, hole) in taken {
+                assert_eq!(from, at, "a gap or two pieces over one another in heap {}", h.id);
+                assert!(!(hole && hole_before), "two holes side by side stay two");
+                (at, hole_before) = (from + len, hole);
+            }
+            assert_eq!(at, h.zeroed_hwm);
+            assert_eq!(h.largest, h.free.values().copied().max().unwrap_or(0));
+            assert_eq!(h.free_bytes, h.size - h.live_bytes);
+        }
+    }
+
+    #[test]
+    fn packed_pieces_lie_side_by_side_and_their_places_join_again() {
+        let slabs = packed_slabs();
+        let mut dice = Dice(0x9E37_79B9_7F4A_7C15);
+        let mut held: Vec<Slot<u32>> = Vec::new();
+        let mut heaps = 0;
+        for turn in 0..4_000 {
+            let width = super::super::packed::packed(dice.small_length());
+            let slot = slabs
+                .allocate(Producer::Uploaded, width, 1 << 20, |_| true, |cap| {
+                    heaps += 1;
+                    Some((heaps, cap))
+                })
+                .expect("a place");
+            assert_eq!((slot.bytes, slot.offset % 256), (width, 0));
+            held.push(slot);
+            while held.len() > 200 + turn % 90 {
+                held.swap_remove(dice.below(held.len() as u64) as usize);
+            }
+            if turn % 7 == 0 {
+                clean_all(slabs);
+                check_the_holes(slabs, &held);
+            }
+        }
+        assert!(slabs.line_counts()[2] > 1_500, "the places of those gone are taken again");
+        held.truncate(1);
+        clean_all(slabs);
+        check_the_holes(slabs, &held);
+        let pools = slabs.pools();
+        assert!(pools.0[Producer::Uploaded as usize].iter().all(|h| h.free.len() <= 2), "a hole each side of the one left");
+    }
+
+    fn a_city_of_copies(grain: fn() -> u64, width: fn(u64) -> u64) -> [u64; 2] {
+        let slabs: &'static Slabs<u32> = Box::leak(Box::new(Slabs::new(never, None, grain)));
+        let mut dice = Dice(0x2545_F491_4F6C_DD1D);
+        let mut living = std::collections::BTreeMap::new();
+        let (mut heaps, mut copies, mut kept_all, mut unused_all) = (0u32, 0u64, 0u64, 0u64);
+        const FRAMES: u64 = 1_500;
+        for frame in 0..FRAMES {
+            living = living.split_off(&(frame, 0));
+            clean_all(slabs);
+            let mut lives: Vec<u64> = (0..1 + frame % 2).map(|_| 1 + dice.below(20)).collect();
+            lives.extend((0..1 + frame % 3).map(|_| 1_500 + dice.below(4_500)));
+            if frame == 0 {
+                lives.extend((0..4_800).map(|_| 200 + dice.below(4_800)));
+            }
+            if dice.below(66) == 0 {
+                lives.extend((0..30 + dice.below(90)).map(|_| 140 + dice.below(110)));
+            }
+            for life in lives {
+                let len = if dice.below(40) == 0 { (64 << 10) + dice.below(960 << 10) } else { dice.small_length() };
+                let slot = slabs.allocate(Producer::Owned, width(len), PC_CAPACITY, |_| true, |whole| {
+                    heaps += 1;
+                    Some((heaps, if frame == 0 { whole } else { (512 << 10).max(len.next_multiple_of(512 << 10)) }))
+                });
+                copies += 1;
+                living.insert((frame + life, copies), slot.expect("a place"));
+            }
+            let [live, kept, _] = slabs.stats();
+            kept_all += kept / FRAMES;
+            unused_all += (kept - live) / FRAMES;
+        }
+        [kept_all, unused_all]
+    }
+
+    #[test]
+    fn the_copies_of_a_city_take_less_than_half_the_memory_once_packed() {
+        let [apart, _] = a_city_of_copies(|| ALIGN, |len| len.next_multiple_of(ALIGN));
+        let [packed, unused] = a_city_of_copies(|| 256, super::super::packed::packed);
+        assert!(packed * 2 < apart, "{} KiB packed, {} on 64 KiB each", packed >> 10, apart >> 10);
+        assert!(unused * 8 < packed, "{} KiB of the {} KiB held serve nothing", unused >> 10, packed >> 10);
+    }
+
+    struct Copies {
+        queue: ID3D12CommandQueue,
+        allocator: ID3D12CommandAllocator,
+        list: ID3D12GraphicsCommandList,
+        fence: ID3D12Fence,
+        sent: u64,
+    }
+
+    impl Copies {
+        fn new(device: &ID3D12Device) -> Self {
+            let kind = D3D12_COMMAND_LIST_TYPE_COPY;
+            unsafe {
+                let desc = D3D12_COMMAND_QUEUE_DESC { Type: kind, ..Default::default() };
+                let allocator: ID3D12CommandAllocator = device.CreateCommandAllocator(kind).expect("an allocator");
+                let list: ID3D12GraphicsCommandList = device.CreateCommandList(0, kind, &allocator, None).expect("a list");
+                list.Close().expect("closed");
+                Self {
+                    queue: device.CreateCommandQueue(&desc).expect("a queue"),
+                    fence: device.CreateFence(0, D3D12_FENCE_FLAG_NONE).expect("a fence"),
+                    allocator,
+                    list,
+                    sent: 0,
+                }
+            }
+        }
+
+        fn run(&mut self, record: impl FnOnce(&ID3D12GraphicsCommandList)) {
+            use windows::core::Interface;
+            self.sent += 1;
+            unsafe {
+                self.allocator.Reset().expect("reset");
+                self.list.Reset(&self.allocator, None).expect("reset");
+                record(&self.list);
+                self.list.Close().expect("closed");
+                self.queue.ExecuteCommandLists(&[Some(self.list.cast().expect("a list"))]);
+                self.queue.Signal(&self.fence, self.sent).expect("signalled");
+                self.fence.SetEventOnCompletion(self.sent, Default::default()).expect("waited");
+            }
+        }
+    }
+
+    fn seen_by_the_processor(device: &ID3D12Device, kind: D3D12_HEAP_TYPE, words: usize) -> (ID3D12Resource, &'static mut [u32]) {
+        let props = D3D12_HEAP_PROPERTIES { Type: kind, ..Default::default() };
+        let state = if kind == D3D12_HEAP_TYPE_UPLOAD { D3D12_RESOURCE_STATE_GENERIC_READ } else { D3D12_RESOURCE_STATE_COPY_DEST };
+        let (mut made, mut at) = (None::<ID3D12Resource>, std::ptr::null_mut());
+        unsafe {
+            let desc = clear::buffer(words as u64 * 4);
+            device.CreateCommittedResource(&props, D3D12_HEAP_FLAG_NONE, &desc, state, None, &mut made).expect("a buffer");
+            let made = made.expect("a buffer");
+            made.Map(0, None, Some(&mut at)).expect("mapped");
+            (made, std::slice::from_raw_parts_mut(at.cast(), words))
+        }
+    }
+
+    fn heap_on(device: &ID3D12Device, kind: super::super::Kind, properties: D3D12_HEAP_PROPERTIES, size: u64) -> ID3D12Heap {
+        let desc = D3D12_HEAP_DESC {
+            SizeInBytes: size,
+            Properties: properties,
+            Alignment: 0,
+            Flags: D3D12_HEAP_FLAG_ALLOW_ONLY_BUFFERS,
+        };
+        let mut heap: Option<ID3D12Heap> = None;
+        unsafe { device.CreateHeap(&desc, &mut heap) }.expect("a heap");
+        crate::memory::host_pools::heap_of_pieces(kind.place(), size);
+        heap.expect("a heap")
+    }
+
+    type Held = (ID3D12Resource, Slot<Arc<SlabHeap>>, u32);
+
+    fn words_held(copies: &mut Copies, (back, seen): (&ID3D12Resource, &[u32]), held: &[Held]) -> Vec<Vec<u32>> {
+        copies.run(|list| {
+            let mut at = 0;
+            for (buffer, slot, _) in held {
+                unsafe { list.CopyBufferRegion(back, at, buffer, 0, slot.bytes) };
+                at += slot.bytes;
+            }
+        });
+        let mut rest = seen;
+        let mut next = |slot: &Slot<Arc<SlabHeap>>| {
+            let (words, left) = rest.split_at(slot.bytes as usize / 4);
+            rest = left;
+            words.to_vec()
+        };
+        held.iter().map(|(_, slot, _)| next(slot)).collect()
+    }
+
+    fn pattern(mark: u32, word: usize) -> u32 {
+        mark << 12 ^ word as u32 ^ 0x8000_0000
+    }
+
+    #[test]
+    fn packed_copies_keep_their_bytes_while_their_neighbours_come_and_go() {
+        let _one = crate::host::software_device_alone();
+        packed_copies_keep_their_bytes(&super::super::costs::device(false));
+    }
+
+    #[test]
+    #[ignore = "runs on the card of this PC"]
+    fn packed_copies_keep_their_bytes_on_this_pcs_card() {
+        let device = super::super::costs::device(true);
+        assert!(super::super::packed::offered(&device), "each on 64 KiB: this card, its driver or the runtime (COROQ_TEST_RUNTIME)");
+        packed_copies_keep_their_bytes(&device);
+    }
+
+    #[test]
+    #[ignore = "runs on the card of this PC"]
+    fn this_pcs_card_as_one_of_six_gigabytes_lays_its_small_copies_side_by_side() {
+        use super::super::packed::{copy_width, on, packed};
+        const COPIES: u32 = 200;
+        unsafe { std::env::set_var("COROQ_CARD_AS", "rtx2060") };
+        let host = crate::host::host().expect("a Direct3D 12 device");
+        assert!(on(), "each on 64 KiB: this card, its driver or the runtime (COROQ_TEST_RUNTIME)");
+        let mut dice = Dice(0x9E37_79B9_7F4A_7C15);
+        let mut copies = Vec::new();
+        for _ in 0..COPIES {
+            let len = dice.small_length().next_multiple_of(4);
+            let copy = host.owned_copy_buffer(copy_width(len)).expect("a small copy");
+            assert_eq!(unsafe { copy.GetDesc() }.Width, packed(len));
+            copies.push((copy, len as usize / 4, packed(len) as usize / 4));
+        }
+        let taken = copies.iter().map(|copy| copy.2).sum::<usize>();
+        let blocks: std::collections::BTreeSet<u64> =
+            copies.iter().map(|copy| unsafe { copy.0.GetGPUVirtualAddress() } / super::super::STEP).collect();
+        println!("{COPIES} copies in {} KiB, over {} blocks of 64 KiB", taken / 256, blocks.len());
+        assert_eq!(SLABS.stats()[0], taken as u64 * 4);
+        assert!(blocks.len() < copies.len() / 3);
+
+        let (up, sent) = seen_by_the_processor(&host.device, D3D12_HEAP_TYPE_UPLOAD, taken);
+        let (back, seen) = seen_by_the_processor(&host.device, D3D12_HEAP_TYPE_READBACK, taken);
+        let mut queue = Copies::new(&host.device);
+        queue.run(|list| {
+            let mut at = 0;
+            for (mark, (copy, words, _)) in copies.iter().enumerate() {
+                (0..*words).for_each(|word| sent[at + word] = pattern(mark as u32, word));
+                unsafe { list.CopyBufferRegion(copy, 0, &up, at as u64 * 4, *words as u64 * 4) };
+                at += words;
+            }
+        });
+        queue.run(|list| {
+            let mut at = 0;
+            for (copy, _, width) in &copies {
+                unsafe { list.CopyBufferRegion(&back, at, copy, 0, *width as u64 * 4) };
+                at += *width as u64 * 4;
+            }
+        });
+        let mut rest = &seen[..];
+        for (mark, (_, words, width)) in copies.iter().enumerate() {
+            let (held, left) = rest.split_at(*width);
+            rest = left;
+            let (its_own, zeros) = held.split_at(*words);
+            assert!(its_own.iter().enumerate().all(|(at, &word)| word == pattern(mark as u32, at)), "copy {mark}: its bytes");
+            assert!(zeros.iter().all(|&word| word == 0), "copy {mark}: the zeros after it");
+        }
+    }
+
+    fn packed_copies_keep_their_bytes(device: &ID3D12Device) {
+        const WORDS: usize = 1 << 20;
+        let place = |heap: &ID3D12Heap, at: u64, width: u64| {
+            let mut desc = clear::buffer(width);
+            desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS | super::super::packed::USE_TIGHT_ALIGNMENT;
+            let mut made = None::<ID3D12Resource>;
+            unsafe { device.CreatePlacedResource(heap, at, &desc, D3D12_RESOURCE_STATE_COMMON, None, &mut made) }.ok()?;
+            made
+        };
+        let make = |size: u64| {
+            let properties = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() };
+            Some((SlabHeap::new(heap_on(device, super::super::Kind::Card, properties, size), size), size))
+        };
+        let offered = super::super::packed::offered(device);
+        println!("256 bytes offered: {offered}");
+        if !offered {
+            let (heap, _) = make(1 << 20).expect("a heap");
+            assert!(place(&heap.heap, 256, 4_352).is_none(), "a card that says no takes one all the same");
+            return;
+        }
+        let slabs: &'static Slabs<Arc<SlabHeap>> = Box::leak(Box::new(Slabs::new(never, None, || 256)));
+        let (mut copies, mut clears) = (Copies::new(device), clear::Queue::new(device).expect("a clear queue"));
+        let (up, sent) = seen_by_the_processor(device, D3D12_HEAP_TYPE_UPLOAD, WORDS);
+        let (back, seen) = seen_by_the_processor(device, D3D12_HEAP_TYPE_READBACK, WORDS);
+        let kept = |words: &[u32], mark: u32| words.iter().enumerate().all(|(at, &word)| word == pattern(mark, at));
+        let mut dice = Dice(0x9E37_79B9_7F4A_7C15);
+        let mut held: Vec<Held> = Vec::new();
+        for turn in 1..=40u32 {
+            let old = held.len();
+            for n in 0..12 {
+                let width = super::super::packed::packed(dice.small_length());
+                let slot = slabs.allocate(Producer::Owned, width, 1 << 20, |_| true, make).expect("a place");
+                let buffer = place(&slot.heap.heap, slot.offset, width).expect("a packed buffer");
+                held.push((buffer, slot, turn << 8 | n));
+            }
+            for (i, words) in words_held(&mut copies, (&back, seen), &held).iter().enumerate() {
+                let right = if i < old { kept(words, held[i].2) } else { words.iter().all(|&word| word == 0) };
+                assert!(right, "turn {turn}: piece {i}, {old} of them written before, at {} + {}", held[i].1.offset, held[i].1.bytes);
+            }
+            copies.run(|list| {
+                let mut at = 0;
+                for (buffer, slot, mark) in &held[old..] {
+                    let words = slot.bytes as usize / 4;
+                    (0..words).for_each(|word| sent[at + word] = pattern(*mark, word));
+                    unsafe { list.CopyBufferRegion(buffer, 0, &up, at as u64 * 4, slot.bytes) };
+                    at += words;
+                }
+            });
+            for (words, (_, slot, mark)) in words_held(&mut copies, (&back, seen), &held).iter().zip(&held) {
+                assert!(kept(words, *mark), "turn {turn}: a neighbour wrote over {} + {}", slot.offset, slot.bytes);
+            }
+            while held.len() > 24 {
+                let (buffer, slot, _) = held.swap_remove(dice.below(held.len() as u64) as usize);
+                drop(buffer);
+                drop(slot);
+            }
+            let gone = slabs.take_dirty(usize::MAX);
+            for some in gone.chunks(CLEAR_BATCH) {
+                let ranges: Vec<_> = some.iter().map(|d| (&*d.heap, d.offset, d.bytes)).collect();
+                clears.clear(device, &ranges).expect("cleared");
+            }
+            gone.into_iter().for_each(|d| slabs.cleaned(d.producer, d.heap_id, d.offset, d.bytes));
+        }
+        assert!(slabs.line_counts()[2] > 200, "the places of those gone are taken again");
+    }
+
+    fn software_device() -> ID3D12Device {
+        use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_11_0;
+        use windows::Win32::Graphics::Dxgi::*;
+        unsafe {
+            let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("factory");
+            let adapter: IDXGIAdapter = factory.EnumWarpAdapter().expect("WARP");
+            let mut device: Option<ID3D12Device> = None;
+            D3D12CreateDevice(&adapter, D3D_FEATURE_LEVEL_11_0, &mut device).expect("WARP device");
+            device.expect("WARP device")
+        }
+    }
+
+    #[test]
+    fn a_place_used_again_in_the_pcs_memory_reads_as_zeros() {
+        let device = software_device();
+        let slabs: &'static Slabs<Arc<SlabHeap>> = Box::leak(Box::new(Slabs::new(never, Some(zero_mapped), || ALIGN)));
+        let make = |size: u64| {
+            let properties = D3D12_HEAP_PROPERTIES {
+                Type: D3D12_HEAP_TYPE_CUSTOM,
+                CPUPageProperty: D3D12_CPU_PAGE_PROPERTY_WRITE_BACK,
+                MemoryPoolPreference: D3D12_MEMORY_POOL_L0,
+                ..Default::default()
+            };
+            let heap = heap_on(&device, super::super::Kind::Shared, properties, size);
+            Some((SlabHeap::mapped(&device, heap, size).expect("mapped"), size))
+        };
+        let map = |slot: &Slot<Arc<SlabHeap>>| {
+            let buffer = clear::place(&device, &slot.heap.heap, slot.offset, slot.bytes).expect("a buffer");
+            let mut at = std::ptr::null_mut();
+            unsafe { buffer.Map(0, None, Some(&mut at)) }.expect("mapped");
+            (buffer, at.cast::<u8>(), slot.bytes as usize)
+        };
+        let whole = slabs.allocate(Producer::Uploaded, 1 << 20, 1 << 20, |_| true, make).unwrap();
+        let (buffer, at, len) = map(&whole);
+        unsafe { std::ptr::write_bytes(at, 0xA5, len) };
+        drop(buffer);
+        drop(whole);
+        for _ in 0..2 {
+            let again = slabs.allocate(Producer::Uploaded, 1 << 20, 1 << 20, |_| false, |_| None).expect("the same place");
+            assert_eq!(again.offset, 0);
+            let (buffer, at, len) = map(&again);
+            let bytes = unsafe { std::slice::from_raw_parts_mut(at, len) };
+            assert!(bytes.iter().all(|&b| b == 0));
+            bytes.fill(0x5A);
+            drop(buffer);
+        }
+    }
+
+    #[test]
+    fn small_copies_in_the_pcs_memory_take_the_places_of_those_gone() {
+        const LEN: usize = 64 << 10;
+        const HELD: usize = 240;
+        let _one = crate::host::software_device_alone();
+        let device = software_device();
+        let mut held = std::collections::VecDeque::new();
+        for copy in 0..5_000u32 {
+            let buffer = crate::memory::heaps::fresh_buffer(
+                &device,
+                super::super::Kind::Shared,
+                crate::memory::host_pools::Pool::Copies,
+                Producer::Uploaded,
+                LEN as u64,
+                D3D12_RESOURCE_STATE_COMMON,
+                D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
+            )
+            .expect("a place in a reusable heap");
+            let mut at = std::ptr::null_mut();
+            unsafe { buffer.Map(0, None, Some(&mut at)) }.expect("mapped");
+            let words = unsafe { std::slice::from_raw_parts_mut(at.cast::<u32>(), LEN / 4) };
+            assert!(words.iter().all(|&w| w == 0), "copy {copy} starts on what another left");
+            words.fill(!copy);
+            held.push_back((buffer, copy, at as usize));
+            if held.len() > HELD {
+                let (gone, copy, at) = held.pop_front().unwrap();
+                let words = unsafe { std::slice::from_raw_parts(at as *const u32, LEN / 4) };
+                assert!(words.iter().all(|&w| w == !copy), "copy {copy} was written over while in use");
+                drop(gone);
+            }
+        }
+        let [live, kept, _] = PC_SLABS.stats();
+        assert!(live >= (HELD * LEN) as u64);
+        assert!(kept <= live + 3 * PC_CAPACITY, "{} KiB held for {} KiB in use", kept >> 10, live >> 10);
     }
 }

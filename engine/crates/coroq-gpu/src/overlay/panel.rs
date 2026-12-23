@@ -183,6 +183,8 @@ struct Laid {
     quads: usize,
     graph: Option<ui::GraphAt>,
     panes: Vec<super::glass::Pane>,
+    #[cfg(feature = "overlay-shot")]
+    rect: draw::Rect,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -190,6 +192,16 @@ enum Stands {
     Away,
     Place,
     Sample,
+}
+
+impl Stands {
+    fn said(self) -> &'static str {
+        match self {
+            Stands::Away => "gives way to the settings menu",
+            Stands::Place => "at its place",
+            Stands::Sample => "in small on the page that sets it",
+        }
+    }
 }
 
 struct State {
@@ -251,7 +263,7 @@ pub(super) fn record(
         layout: DrawList::new(),
         graph: DrawList::new(),
     });
-    let now = Instant::now();
+    let now = super::now();
     let mut making = PAINTER.lock().unwrap_or_else(|e| e.into_inner());
     let Some(painter) = painter(&mut making, format) else {
         super::BLENDING.store(!matches!(*making, Making::Failed), Relaxed);
@@ -300,6 +312,7 @@ pub(super) fn record(
         }
     }
     if stands != st.stands {
+        tracing::info!("performance panel: {}", stands.said());
         (st.stands, st.moved, st.waits) = (stands, Some(now), true);
     }
     if stands == Stands::Away {
@@ -387,6 +400,8 @@ pub(super) fn record(
             quads,
             graph,
             panes: out.panes.clone(),
+            #[cfg(feature = "overlay-shot")]
+            rect,
         });
         let whole = place.rect([rect.w, rect.h], size, font.scale, 0.0);
         let holds = match (menu, room) {
@@ -428,6 +443,12 @@ pub(super) fn record(
 }
 
 #[cfg(feature = "overlay-shot")]
+pub(super) fn stood() -> Option<draw::Rect> {
+    let held = STATE.lock().unwrap_or_else(|e| e.into_inner());
+    held.as_ref().filter(|st| st.stands != Stands::Away).and_then(|st| st.laid.as_ref()).map(|laid| laid.rect)
+}
+
+#[cfg(feature = "overlay-shot")]
 pub(super) fn settled() -> bool {
     STATE
         .lock()
@@ -439,7 +460,7 @@ pub(super) fn settled() -> bool {
 #[cfg(feature = "overlay-shot")]
 pub(super) fn set_opened(just_now: bool) {
     if let Some(st) = STATE.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
-        st.changed = Instant::now().checked_sub(if just_now { FADE } else { KEY_FOR });
+        st.changed = super::now().checked_sub(if just_now { FADE } else { KEY_FOR });
     }
 }
 

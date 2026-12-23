@@ -143,7 +143,7 @@ impl Problem {
             Problem::VideoMemory => {
                 let (budget, source) = card_budget::panel_figures()
                     .map_or((0, None), |(figures, source)| (figures.shown().1, Some(source)));
-                Advice::for_video_memory(source, budget, crate::host::dedicated_memory())
+                Advice::for_video_memory(source, budget, crate::memory::ballast::effective_size())
             }
             Problem::Memory => Advice::FreeMemory,
         }

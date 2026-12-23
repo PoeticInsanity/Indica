@@ -7,7 +7,7 @@ use super::card_copies::{CardPlan, INFLIGHT_STATS, inflight_fetch};
 use super::clock::{stood, working};
 use super::landing::{LAND_STATS, RELAY_STATS};
 use super::queue_order::Touch;
-use super::submit::SUBMISSION_US;
+use super::submit::{SUBMISSION_US, turn};
 #[cfg(feature = "diagnostics")]
 use super::behind_flights::{
     CARD_ORDER, DROPPED_STEPS, FILL_LATE, FIRST_BLOCKED, blocked_by_steps, copy_late,
@@ -31,7 +31,11 @@ pub(super) fn count_retirable(line: &[Option<(usize, u64)>], completed: [u64; 2]
     line.iter().position(|f| f.is_some_and(|(q, f)| f > completed[q])).unwrap_or(line.len())
 }
 
-pub(super) const LATE_MOST: usize = 256;
+const LATE_MOST: usize = 256;
+
+pub(super) fn late_most() -> usize {
+    LATE_MOST * super::arc::commands::ahead()
+}
 
 pub(super) type Declared = (std::sync::Arc<crate::memory::shadow::Shadow>, Vec<(usize, usize)>);
 
@@ -185,11 +189,13 @@ pub(super) fn line() -> std::sync::MutexGuard<'static, Line> {
 }
 
 pub(super) const WHY_SYNC: usize = 2;
+pub(super) const WHY_ROOM: usize = 3;
 const WHY_VALUE: usize = 4;
 pub(super) const WHY_STALE: usize = 5;
 pub(super) const WHY_READ: usize = 6;
 pub(super) const WHY_RUN: usize = 7;
 pub(super) const WHY_MOST: usize = 8;
+pub(super) const WHY_PRESENT: usize = 9;
 const WHY_FENCE: usize = 10;
 
 pub(super) static LATE_STATS: [std::sync::atomic::AtomicU64; 18] = [const { std::sync::atomic::AtomicU64::new(0) }; 18];
@@ -313,6 +319,7 @@ pub(crate) fn late_signal(fence: crate::device::object::This, value: u64) -> boo
     LATE_STATS[14].fetch_add(1, Ordering::Relaxed);
     drop(line);
     LINE_MOVED.notify_one();
+    crate::diag::frame_chain::wakes(crate::diag::frame_chain::key::RELAYED);
     RELAY_MOVED.notify_one();
     true
 }
@@ -327,18 +334,20 @@ pub(crate) enum SignalSent {
 #[derive(Clone, Copy)]
 enum Lined {
     Run(usize, u64),
-    Write,
+    Write { read: bool },
     Signal(usize, u64),
 }
 
 pub(crate) fn signal_sent(fence: crate::device::object::This, value: u64) -> SignalSent {
     let line = line();
+    let waited = crate::submission::list::waited_places();
+    let read = |at: usize, what: crate::submission::queue::Written, bytes: usize| !what.marks_progress() || waited.meet(at as u64, bytes);
     let items = line.line.iter().map(|item| match item {
         Late::Run(flight) => Lined::Run(flight.queue, flight.fence),
-        Late::Write(..) => Lined::Write,
+        Late::Write(at, what, bytes, _) => Lined::Write { read: read(*at, *what, *bytes) },
         Late::Signal(kept, set) => Lined::Signal(kept.at(), *set),
     });
-    sent_point(!line.in_hand.is_empty(), items, fence as usize, value)
+    sent_point(line.in_hand.iter().any(|&(at, what, bytes)| read(at, what, bytes)), items, fence as usize, value)
 }
 
 fn sent_point(landing_writes: bool, items: impl IntoIterator<Item = Lined>, fence: usize, value: u64) -> SignalSent {
@@ -351,7 +360,7 @@ fn sent_point(landing_writes: bool, items: impl IntoIterator<Item = Lined>, fenc
                     *p = (*p).max(at);
                 }
             }
-            Lined::Write => behind_write = true,
+            Lined::Write { read } => behind_write |= read,
             Lined::Signal(at, set) if at == fence && set >= value => {
                 return if behind_write { SignalSent::BehindWrite } else { SignalSent::At(point) };
             }
@@ -412,9 +421,7 @@ pub(crate) fn settle_now(why: usize) {
     let Some(host) = host() else {
         return;
     };
-    let locking = crate::diag::submit_zones::enter_inner_zone(crate::diag::submit_zones::Kind::Lock);
-    let mut submitted = host.submitted.lock().unwrap_or_else(|e| e.into_inner());
-    drop(locking);
+    let mut submitted = turn::take(&host.submitted);
     host.settle(&mut submitted, why);
 }
 
@@ -426,10 +433,10 @@ pub(crate) fn settle_for_sync() {
     settle_now(WHY_SYNC);
 }
 
-pub(super) fn relay_wait(why: usize, done: impl Fn(&Line) -> bool) {
+pub(super) fn relay_wait(why: usize, done: impl Fn(&Line) -> bool) -> u64 {
     let mut line = line();
     if done(&line) {
-        return;
+        return 0;
     }
     LATE_STATS[1].fetch_add(1, Ordering::Relaxed);
     LATE_STATS[why].fetch_add(1, Ordering::Relaxed);
@@ -439,6 +446,7 @@ pub(super) fn relay_wait(why: usize, done: impl Fn(&Line) -> bool) {
     let was_working = working(false);
     let zone = crate::diag::submit_zones::enter_inner_zone(crate::diag::submit_zones::Kind::Landings);
     let waiting = std::time::Instant::now();
+    let chained = crate::diag::frame_chain::mark();
     let noted = crate::diag::stall::doing(crate::diag::stall::Doing::LineWait, why as u64);
     while !done(&line) {
         if super::fence_state::lost() {
@@ -449,6 +457,8 @@ pub(super) fn relay_wait(why: usize, done: impl Fn(&Line) -> bool) {
     }
     drop(noted);
     drop(line);
+    let named = if why == WHY_MOST { crate::diag::frame_chain::Kind::Full } else { crate::diag::frame_chain::Kind::Rest };
+    crate::diag::frame_chain::waited_by(chained, crate::diag::frame_chain::key::LANDED, named);
     drop(zone);
     stood(waiting);
     working(was_working);
@@ -457,6 +467,7 @@ pub(super) fn relay_wait(why: usize, done: impl Fn(&Line) -> bool) {
     DRAIN_WAIT_US[why.min(10)].fetch_add(us, Ordering::Relaxed);
     SUBMISSION_US[1].fetch_add(us, Ordering::Relaxed);
     crate::presentation::reflex::note_gpu_wait(us);
+    us
 }
 
 pub(super) fn late_line(frames: f64) {
@@ -470,8 +481,8 @@ pub(super) fn late_line(frames: f64) {
         "submissions sent ahead per frame: {:.1} in {:.1} settles, {:.1} ms waiting for the card in them; \
          settled for: a synchronous submission or present {:.1}, a wait for a memory value {:.1}, \
          title memory changed under shader writes {:.1}, title memory read {:.1} (by a buffer copy {:.1}, a fill of upload memory {:.1}, \
-         another copy {:.1}), a step of ours {:.1}, lists in the air {:.1}, \
-         a blocking fence wait {:.1}; \
+         another copy {:.1}), a step of ours {:.1}, lists in the air {:.1}, presents in the air {:.1}, \
+         room for what the card writes {:.1}, a blocking fence wait {:.1}; \
          {:.1} waits for memory values met by a flight's bottom-of-pipe write, {:.1} fence signals set behind flights",
         s[0],
         s[1],
@@ -485,6 +496,8 @@ pub(super) fn late_line(frames: f64) {
         s[17],
         s[WHY_RUN],
         s[WHY_MOST],
+        s[WHY_PRESENT],
+        s[WHY_ROOM],
         s[WHY_FENCE],
         s[13],
         s[14],
@@ -511,13 +524,16 @@ pub(super) fn late_line(frames: f64) {
             target: "coroq_gpu::host",
             "of the waiting for the card in settles, per frame, by what settled: a synchronous submission or present {:.1} ms, \
              a wait for a memory value {:.1}, title memory changed under shader writes {:.1}, \
-             title memory read {:.1}, a step of ours {:.1}, lists in the air {:.1}, a blocking fence wait {:.1}",
+             title memory read {:.1}, a step of ours {:.1}, lists in the air {:.1}, presents in the air {:.1}, \
+             room for what the card writes {:.1}, a blocking fence wait {:.1}",
             w[WHY_SYNC],
             w[WHY_VALUE],
             w[WHY_STALE],
             w[WHY_READ],
             w[WHY_RUN],
             w[WHY_MOST],
+            w[WHY_PRESENT],
+            w[WHY_ROOM],
             w[WHY_FENCE],
         );
     }
@@ -886,10 +902,11 @@ mod tests {
     }
 
     #[test]
-    fn a_write_still_to_land_before_the_signal_keeps_the_wait_held() {
-        let before = [Lined::Run(0, 1), Lined::Write, Lined::Signal(FENCE, 1)];
-        assert_eq!(sent_point(false, before, FENCE, 1), SignalSent::BehindWrite);
-        let after = [Lined::Run(0, 1), Lined::Signal(FENCE, 1), Lined::Write];
+    fn a_write_that_is_read_and_still_to_land_before_the_signal_keeps_the_wait_held() {
+        let write = |read| [Lined::Run(0, 1), Lined::Write { read }, Lined::Signal(FENCE, 1)];
+        assert_eq!(sent_point(false, write(true), FENCE, 1), SignalSent::BehindWrite);
+        assert_eq!(sent_point(false, write(false), FENCE, 1), SignalSent::At([1, 0]), "a marker of progress is for the processor");
+        let after = [Lined::Run(0, 1), Lined::Signal(FENCE, 1), Lined::Write { read: true }];
         assert_eq!(sent_point(false, after, FENCE, 1), SignalSent::At([1, 0]));
         assert_eq!(sent_point(true, after, FENCE, 1), SignalSent::BehindWrite);
         assert_eq!(sent_point(true, [Lined::Run(0, 1)], FENCE, 1), SignalSent::Unsent);

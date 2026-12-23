@@ -1,6 +1,9 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod driver_hold;
+#[cfg(test)]
+mod driver_tests;
 mod rules;
 
 use std::ffi::c_void;
@@ -11,6 +14,8 @@ use std::time::Instant;
 use windows::Win32::Graphics::Dxgi::IDXGIObject;
 use windows::core::Interface;
 
+pub use driver_hold::driver_hold_ms;
+pub(crate) use driver_hold::presented;
 pub use rules::State;
 use rules::{AMD, Session};
 

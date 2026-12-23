@@ -6,6 +6,8 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering}
 use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
+use coroq_hle::diag::frame_chain::{self, key};
+
 use super::{Wait, switches};
 
 struct Light {
@@ -48,7 +50,7 @@ static B_DONE: AtomicBool = AtomicBool::new(true);
 static A1_DONE: AtomicBool = AtomicBool::new(true);
 static A1_UNSTARTED_TIMEOUTS: AtomicU64 = AtomicU64::new(0);
 
-const A1_UNSTARTED_MOST: Duration = Duration::from_millis(100);
+const UNSTARTED_MOST: Duration = Duration::from_millis(100);
 
 static P11: (Mutex<(u64, bool)>, Condvar) = (Mutex::new((0, true)), Condvar::new());
 static P11_EPOCH: AtomicU64 = AtomicU64::new(0);
@@ -56,11 +58,11 @@ static P11_READY: AtomicBool = AtomicBool::new(true);
 pub(super) static P11_EARLIER: Earlier = Earlier::new();
 static P11_EARLIER_TIMEOUTS: AtomicU64 = AtomicU64::new(0);
 
-const P11_EARLIER_MOST: Duration = Duration::from_millis(100);
-
 pub(super) static PROFILE_FRAMES: AtomicU64 = AtomicU64::new(0);
 pub(super) static PROFILE_A_US: AtomicU64 = AtomicU64::new(0);
 pub(super) static PROFILE_A2_US: AtomicU64 = AtomicU64::new(0);
+pub(super) static PROFILE_A_WAIT_US: AtomicU64 = AtomicU64::new(0);
+pub(super) static PROFILE_A2_WAIT_US: AtomicU64 = AtomicU64::new(0);
 pub(super) static PROFILE_B_US: AtomicU64 = AtomicU64::new(0);
 pub(super) static PROFILE_C_US: AtomicU64 = AtomicU64::new(0);
 pub(super) static PROFILE_B_WAIT_US: AtomicU64 = AtomicU64::new(0);
@@ -114,7 +116,7 @@ pub(super) fn past_46() {
         return;
     }
     locked(&LIGHT.0).past_46 = true;
-    LIGHT.1.notify_all();
+    lighting_moved();
 }
 
 pub(super) fn past_47() {
@@ -128,7 +130,7 @@ pub(super) fn past_47() {
     g.past_47 = true;
     drop(g);
     if missed_46 || switches().sync == Wait::Past47 {
-        LIGHT.1.notify_all();
+        lighting_moved();
     }
 }
 
@@ -143,7 +145,7 @@ pub(super) fn a_done() {
     g.past_47 = true;
     g.a_done = true;
     drop(g);
-    LIGHT.1.notify_all();
+    lighting_moved();
 }
 
 pub(super) fn a1_started() {
@@ -158,7 +160,7 @@ pub(super) fn a1_done() {
         return;
     }
     locked(&LIGHT.0).a1_done = true;
-    LIGHT.1.notify_all();
+    lighting_moved();
 }
 
 pub(super) fn b_done() {
@@ -170,22 +172,29 @@ pub(super) fn b_done() {
     let both = g.a_done;
     drop(g);
     if both && switches().sync == Wait::Full {
-        LIGHT.1.notify_all();
+        lighting_moved();
     }
+}
+
+fn lighting_moved() {
+    frame_chain::wakes(key::LIGHTING);
+    LIGHT.1.notify_all();
 }
 
 fn wait_light(ready: impl Fn(&Light) -> bool, profile: &AtomicU64) {
     let start = now_us();
+    let chained = frame_chain::mark();
     let mine = MY_EPOCH.with(Cell::get);
     let mut g = locked(&LIGHT.0);
     while g.epoch == mine && !ready(&g) {
         g = LIGHT.1.wait(g).unwrap_or_else(|e| e.into_inner());
     }
     drop(g);
+    frame_chain::waited(chained, key::LIGHTING);
     blocked(start, profile);
 }
 
-fn blocked(start: u64, profile: &AtomicU64) {
+pub(super) fn blocked(start: u64, profile: &AtomicU64) {
     let waited = now_us().saturating_sub(start);
     BLOCKED_US.with(|b| b.set(b.get().saturating_add(waited)));
     if switches().profile {
@@ -199,8 +208,12 @@ pub(super) fn wait_past_46() {
     }
 }
 
+fn unstarted_most() -> Duration {
+    if switches().fallback { super::order::UNSTARTED_MOST } else { UNSTARTED_MOST }
+}
+
 pub(super) fn wait_for_c() {
-    wait_for_c_within(switches().sync, A1_UNSTARTED_MOST);
+    wait_for_c_within(switches().sync, unstarted_most());
 }
 
 fn wait_for_c_within(mode: Wait, unstarted: Duration) -> bool {
@@ -213,6 +226,7 @@ fn wait_for_c_within(mode: Wait, unstarted: Duration) -> bool {
         return true;
     }
     let start = now_us();
+    let chained = frame_chain::mark();
     let mine = MY_EPOCH.with(Cell::get);
     let mut deadline = None;
     let mut timed_out = false;
@@ -234,14 +248,14 @@ fn wait_for_c_within(mode: Wait, unstarted: Duration) -> bool {
     }
     drop(g);
     if timed_out {
-        let n = A1_UNSTARTED_TIMEOUTS.fetch_add(1, Ordering::Relaxed) + 1;
-        if n == 1 || (n >= 64 && n.is_power_of_two()) {
-            tracing::warn!(
-                "render phases: lighting part C went on after {} ms, no recording thread had started part A1 ({n} so far)",
-                unstarted.as_millis()
-            );
-        }
+        super::order::went_on(
+            &super::order::LIGHTING_WHOLE,
+            &A1_UNSTARTED_TIMEOUTS,
+            "lighting part C went on, no recording thread had started part A1,",
+            unstarted,
+        );
     }
+    frame_chain::waited(chained, key::LIGHTING);
     blocked(start, &PROFILE_C_WAIT_US);
     !timed_out
 }
@@ -287,6 +301,7 @@ pub(super) fn p11_signal() {
         return;
     }
     locked(&P11.0).1 = true;
+    frame_chain::wakes(key::PHASE_11);
     P11.1.notify_all();
 }
 
@@ -295,10 +310,13 @@ pub(super) fn p11_wait() {
         return;
     }
     let mine = P11_EPOCH.load(Ordering::Acquire);
+    let chained = frame_chain::mark();
     let mut g = locked(&P11.0);
     while g.0 == mine && !g.1 {
         g = P11.1.wait(g).unwrap_or_else(|e| e.into_inner());
     }
+    drop(g);
+    frame_chain::waited(chained, key::PHASE_11);
 }
 
 pub(super) struct Earlier {
@@ -355,6 +373,7 @@ impl Earlier {
     pub(super) fn ended(&self, phase: usize) {
         if self.take(&self.running, phase) {
             drop(locked(&self.lock));
+            frame_chain::wakes(key::PHASE_11);
             self.ended.notify_all();
         }
     }
@@ -364,25 +383,26 @@ impl Earlier {
             return true;
         }
         let start = now_us();
+        let chained = frame_chain::mark();
         let limit = self
             .ended
             .wait_timeout_while(locked(&self.lock), most, |()| self.running.load(Ordering::Acquire) != 0)
             .unwrap_or_else(|e| e.into_inner())
             .1;
+        frame_chain::waited(chained, key::PHASE_11);
         blocked(start, &PROFILE_P11_B_WAIT_US);
         !limit.timed_out()
     }
 }
 
 pub(super) fn wait_for_earlier() {
-    if P11_EARLIER.wait_within(P11_EARLIER_MOST) {
-        return;
-    }
-    let n = P11_EARLIER_TIMEOUTS.fetch_add(1, Ordering::Relaxed) + 1;
-    if n == 1 || (n >= 64 && n.is_power_of_two()) {
-        tracing::warn!(
-            "render phases: phase 11 part B went on after {} ms, a phase queued before it had not ended ({n} so far)",
-            P11_EARLIER_MOST.as_millis()
+    let most = unstarted_most();
+    if !P11_EARLIER.wait_within(most) {
+        super::order::went_on(
+            &super::order::P11_WHOLE,
+            &P11_EARLIER_TIMEOUTS,
+            "phase 11 part B went on, a phase queued before it had not ended,",
+            most,
         );
     }
 }

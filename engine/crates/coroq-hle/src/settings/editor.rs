@@ -25,7 +25,9 @@ fn place() -> &'static Place {
         let asked = std::env::var_os("COROQ_GRAPHICS_FILE").filter(|p| !p.is_empty()).map_or_else(
             || {
                 if cfg!(test) {
-                    return std::env::temp_dir().join(format!("coroq-tests/{}/graphics.json", std::process::id()));
+                    let own = std::env::temp_dir().join(format!("coroq-tests/{}", std::process::id()));
+                    let _ = std::fs::remove_dir_all(&own);
+                    return own.join("graphics.json");
                 }
                 std::env::var_os("APPDATA")
                     .map(PathBuf::from)
@@ -76,10 +78,13 @@ pub(super) fn rename_over(from: &Path, to: &Path) -> io::Result<()> {
     patiently(EDIT_RETRIES, || fs::rename(from, to))
 }
 
-pub(super) fn patiently<T>(retries: u32, act: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+pub(super) fn once() -> bool {
     static ONCE: OnceLock<bool> = OnceLock::new();
-    let once = *ONCE.get_or_init(|| std::env::var("COROQ_SETTINGS_RETRY").is_ok_and(|v| v.trim() == "0"));
-    again(if once { 0 } else { retries }, act, std::thread::sleep)
+    *ONCE.get_or_init(|| std::env::var("COROQ_SETTINGS_RETRY").is_ok_and(|v| v.trim() == "0"))
+}
+
+pub(super) fn patiently<T>(retries: u32, act: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    again(if once() { 0 } else { retries }, act, std::thread::sleep)
 }
 
 fn refused(e: &io::Error) -> bool {
@@ -455,11 +460,18 @@ pub(super) struct Launch {
     pub switches: super::switches::Picks,
 }
 pub(super) const CONSOLES: [Option<&str>; 3] = [None, Some("series-x"), Some("series-s")];
+impl Launch {
+    pub fn series_s(&self) -> bool {
+        use coroq_gpu::device::console::{self, Console};
+        let asked = CONSOLES[self.console].filter(|_| !CONSOLE_FIXED.load(std::sync::atomic::Ordering::Relaxed));
+        asked.map_or_else(|| console::current() == Console::SeriesS, |asked| asked == "series-s")
+    }
+}
 pub(super) static CONSOLE_FIXED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static START: OnceLock<Launch> = OnceLock::new();
 pub(super) fn startup() -> Launch {
     let start = START.get().copied().unwrap_or_else(|| launch_of(&Map::new()));
-    Launch { switches: super::switches::in_force(start.switches), ..start }
+    Launch { console: 0, switches: super::switches::in_force(start.switches), ..start }
 }
 pub(super) fn observe(fields: &Map<String, Value>) {
     let _ = START.set(launch_of(fields));

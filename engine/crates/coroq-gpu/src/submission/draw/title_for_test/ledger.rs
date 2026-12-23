@@ -75,7 +75,7 @@ impl End {
     }
 }
 
-fn number(object: *mut c_void) -> u64 {
+pub(super) fn number(object: *mut c_void) -> u64 {
     static NEXT: Mutex<u64> = Mutex::new(1);
     let Some(object) = (unsafe { ID3D12Object::from_raw_borrowed(&object) }) else { return 0 };
     let mut next = NEXT.lock().unwrap();
@@ -90,6 +90,10 @@ fn number(object: *mut c_void) -> u64 {
         }
     }
     held
+}
+
+pub(in crate::submission::draw) fn is_there(object: u64) -> bool {
+    !GONE.lock().unwrap().contains(&object)
 }
 
 pub(in crate::submission::draw) fn ended() -> usize {

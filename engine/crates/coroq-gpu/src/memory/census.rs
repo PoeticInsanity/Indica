@@ -105,6 +105,10 @@ fn pool_counters() {
         crate::memory::pager::committed() >> 20,
         returned >> 20,
     );
+    tracing::info!("memory pools: {}", crate::textures::resource::ages::text());
+    if let Some(contents) = crate::memory::alias_pool::contents::text() {
+        tracing::info!("memory pools: {contents}");
+    }
 }
 
 fn pools() {

@@ -50,6 +50,10 @@ fn half_target(one: &One, ones: &[One]) -> bool {
         })
 }
 
+pub(super) fn alone(ones: &[One]) -> Vec<usize> {
+    (0..ones.len()).filter(|&i| half_target(&ones[i], ones)).collect()
+}
+
 fn apart(ones: &[One], alone: &[usize], most: u64, offsets: &mut [u64], placed: &mut Vec<Block>) -> usize {
     let mut moved = 0;
     for &i in alone {
@@ -75,7 +79,7 @@ fn apart(ones: &[One], alone: &[usize], most: u64, offsets: &mut [u64], placed: 
 }
 
 pub(super) fn keep_apart(ones: &[One], most: u64, offsets: &mut [u64], placed: &mut Vec<Block>) {
-    let alone: Vec<usize> = (0..ones.len()).filter(|&i| half_target(&ones[i], ones)).collect();
+    let alone = alone(ones);
     if alone.is_empty() {
         return;
     }

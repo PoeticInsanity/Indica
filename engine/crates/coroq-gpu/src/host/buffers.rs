@@ -5,6 +5,10 @@ use super::*;
 
 pub(crate) static MADE: [std::sync::atomic::AtomicU64; 6] = [const { std::sync::atomic::AtomicU64::new(0) }; 6];
 
+fn copy_flags(pool: Pool, width: u64) -> D3D12_RESOURCE_FLAGS {
+    if pool == Pool::Copies { crate::memory::heaps::copy_flags(0, width) } else { D3D12_RESOURCE_FLAG_NONE }
+}
+
 impl Host {
     #[track_caller]
     pub(crate) fn read_back_buffer(&self, pool: Pool, size: u64) -> Option<ID3D12Resource> {
@@ -302,7 +306,7 @@ impl Host {
                 Quality: 0,
             },
             Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
-            Flags: D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
+            Flags: D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS | copy_flags(pool, size),
             ..Default::default()
         };
         let mut buffer: Option<ID3D12Resource> = None;
@@ -372,7 +376,7 @@ impl Host {
     }
 
     pub(crate) fn card_mapped_uav_buffer(&self, pool: Pool, size: u64) -> Option<(ID3D12Resource, *mut u8)> {
-        self.card_mapped_buffer_flags(pool, size, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS)
+        self.card_mapped_buffer_flags(pool, size, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS | copy_flags(pool, size))
     }
 
     pub(crate) fn direct_slab_buffer(&self, size: u64) -> Option<(ID3D12Resource, *mut u8)> {

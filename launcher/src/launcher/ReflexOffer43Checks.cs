@@ -68,7 +68,7 @@ internal sealed partial class Shell {
             foreach (string code in new[]{"en","fr"}) {
                 var shell = SettingsWindow(home,code);
                 string reflexName = GameMenu.Label(Setting("reflex"),code,false);
-                string xellNote = shell.M("menu.xell.with_xess"), notOffered = shell.T("fgNotOffered"), keptOn = shell.T("fgReflex");
+                string xellNote = shell.M("menu.xell.with_xess"), notOffered = shell.T("fgNotOffered"), keptOn = shell.M("menu.reflex.with_fg");
                 Func<string,string,GraphicsSettings> generating = (generator,generation) => {
                     var g = GraphicsSettings.Defaults(); g.Upscaler = "dlss"; g.FrameGeneration = generation; g.FrameGenerator = generator; g.Reflex = "on"; return g;
                 };
@@ -97,22 +97,26 @@ internal sealed partial class Shell {
                     build(ReflexOffer43Checks.AfterGame(true),generating(generator,"2x"));
                     need(reflex().Free && !shell.RowSaid("reflex").Contains(xellNote) && shell.RowSaid("reflex").Contains(keptOn),
                         code + ": " + generator + " generates: Reflex kept on with its reason, no word of Xe Low Latency (" + reflexSays() + ")");
-                    shell.RowChoose("reflex",0);
-                    need(shell.demoGraphics.Reflex == "on" && reflex().Value == shell.M("on"),code + ": " + generator + " generates: Off refused");
+                    var levels = reflex().Labels;
+                    need(levels.Length == 2 && levels[0] == shell.M("on") && reflex().At == 0 && reflex().Rest == 0,code + ": " + generator + " generates: Off not offered, " + String.Join(", ",levels));
+                    shell.RowChoose("reflex",1);
+                    need(shell.demoGraphics.Reflex == "boost" && reflex().At == 1,code + ": " + generator + " generates: Boost");
+                    shell.demoGraphics.Reflex = "off";
+                    need(reflex().Labels.Length == 3 && reflex().At == 0 && reflex().Off != null && reflex().Off[0] == keptOn,code + ": " + generator + " generates: Off, chosen before, still said, with its reason");
                 }
                 build(ReflexOffer43Checks.AfterGame(false),settings(null));
                 need(!reflex().Free && reflex().Lock == notOffered && shell.RowSaid("reflex").Contains(notOffered),code + ": the driver's refusal: Reflex not offered (" + reflexSays() + ")");
-                need(warp() != null && !warp().Free && warp().Lock == notOffered && shell.RowSaid("frame_warp").Contains(notOffered),code + ": the driver's refusal: Frame Warp not offered");
+                need(warp() != null && warp().Free && !shell.RowSaid("frame_warp").Contains(notOffered),code + ": the driver's refusal of Reflex: Frame Warp free, it does not use it");
                 build(null,settings("xess"));
                 need(reflex().Free && warp() != null && warp().Free,code + ": before any game: Reflex and Frame Warp free (" + reflexSays() + ")");
                 Environment.SetEnvironmentVariable(ReflexOffer.Variable,"0");
                 build(ReflexOffer43Checks.AfterGame(true),settings(null));
-                need(!reflex().Free && reflex().Lock == notOffered && warp() != null && !warp().Free,code + ": " + ReflexOffer.Variable + "=0: test.42's lock (" + reflexSays() + ")");
+                need(!reflex().Free && reflex().Lock == notOffered && warp() != null && warp().Free,code + ": " + ReflexOffer.Variable + "=0: test.42's lock (" + reflexSays() + ")");
                 Environment.SetEnvironmentVariable(ReflexOffer.Variable,null);
             }
         } finally { foreach (var pair in kept) Environment.SetEnvironmentVariable(pair.Key,pair.Value); }
         Console.WriteLine("reflexOffer43 (window): on an RTX 5070 after a game with XeSS as the generator, Reflex and Frame Warp free, Xe Low Latency named under Reflex while XeSS"
-            + " generates; the driver's refusal locks both; free before any game; " + ReflexOffer.Variable + "=0 test.42's lock; English and French");
+            + " generates; the driver's refusal locks Reflex alone; free before any game; " + ReflexOffer.Variable + "=0 test.42's lock; English and French");
     }
 }
 }

@@ -16,6 +16,11 @@ pub mod refusal;
 pub mod regeneration;
 pub mod reset;
 pub mod rr;
+mod settle;
 pub mod sharpen;
 pub mod spatial;
 pub mod xess;
+
+pub fn stop_making(limit: std::time::Duration) -> (u64, u64) {
+    ngx_lock::close(limit)
+}

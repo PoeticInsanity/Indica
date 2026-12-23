@@ -4,13 +4,13 @@
 
 Ce que le lanceur choisit pour votre PC, comment il le choisit, et comment y revenir.
 
-**Sur cette page :** [Ce que choisit le lanceur](#ce-que-choisit-le-lanceur) · [Sur la page d'un jeu](#sur-la-page-dun-jeu) · [Ce que règle Équilibré](#ce-que-règle-équilibré) · [Console et mémoire de streaming](#console-et-mémoire-de-streaming) · [Mode de mise à l'échelle et génération d'images](#mode-de-mise-à-léchelle-et-génération-dimages)
+**Sur cette page :** [Ce que choisit le lanceur](#ce-que-choisit-le-lanceur) · [Sur la page d'un jeu](#sur-la-page-dun-jeu) · [Ce que règle Équilibré](#ce-que-règle-équilibré) · [Console et mémoire de streaming](#console-et-mémoire-de-streaming) · [Les cartes de 6 Go](#les-cartes-de-6-go) · [Mode de mise à l'échelle et génération d'images](#mode-de-mise-à-léchelle-et-génération-dimages)
 
 ## Ce que choisit le lanceur
 
 D'après la carte graphique, sa mémoire vidéo et la mémoire du PC, le lanceur détermine trois choses pour ce PC : la console, la mémoire de streaming et ce que règle le préréglage **Équilibré**. Rien n'est choisi tant que la carte ou la mémoire est inconnue.
 
-- **Premier démarrage.** À l'étape **Ce PC**, le lanceur règle la console des nouveaux jeux et la mémoire de streaming. L'étape suivante, **Image**, demande de quel préréglage partent les nouveaux jeux : **Console**, **Équilibré**, **Qualité** ou **Performance**, et **Équilibré** si vous la passez. Un jeu déjà lancé garde ses paramètres.
+- **Premier démarrage.** À l'étape **Ce PC**, le lanceur règle la console des nouveaux jeux et la mémoire de streaming. L'étape suivante, **Image**, demande de quel préréglage partent les nouveaux jeux : **Console**, **Équilibré**, **Qualité** ou **Performance**. Si vous la passez, c'est **Équilibré**, ou **Performance** sur une [carte de 6 Go](#les-cartes-de-6-go). Un jeu déjà lancé garde ses paramètres.
 - **Un jeu ajouté plus tard** part de ce même préréglage, fait pour ce PC.
 - **En jeu**, le menu (F10) a les mêmes préréglages, avec les mêmes valeurs. Voir [Paramètres rapides](f10-quick.fr.md).
 
@@ -18,7 +18,7 @@ D'après la carte graphique, sa mémoire vidéo et la mémoire du PC, le lanceur
 
 **Paramètres du jeu** s'ouvre sur **Paramètres rapides**, avec en haut un préréglage pour toute l'image.
 
-- Choisissez **Équilibré**, marqué **pour ce PC**, pour prendre ce que le lanceur conseille. **Annuler** remet ce que vous aviez, jusqu'au changement suivant.
+- Choisissez celui marqué **pour ce PC**, **Équilibré** sur la plupart des cartes, pour prendre ce que le lanceur conseille. **Annuler** remet ce que vous aviez, jusqu'au changement suivant.
 - Changez un paramètre que le préréglage tient et son nom devient **Personnalisé**, avec son point de départ : **Depuis Équilibré, 2 paramètres modifiés**. **Rétablir** revient au préréglage ; **Enregistrer** garde votre mélange comme un préréglage à vous.
 - Votre limite d'images et votre résolution restent les vôtres.
 
@@ -54,17 +54,30 @@ L'**Aperçu** prévient quand les paramètres sont trop lourds pour cette carte 
 - Une Radeon RX 6000 ou 7000 demande 16 Go de mémoire vidéo pour la Series X.
 - Les cartes de PC portable, les GeForce RTX 20, les Radeon RX 9000 et les Intel Arc reçoivent la Series S, qu'elles font tourner avec plus de fluidité.
 - Sans Resizable BAR, la mémoire de streaming et le détail des textures suivent la taille de mémoire vidéo du dessous : 16 Go comptent comme 12, 12 comme 10, 10 comme 8, 8 comme 6. Une carte de 12 Go sans Resizable BAR reçoit 4 000 Mo en Series X.
+- La mémoire est celle installée dans le PC, même quand la puce graphique du processeur en retire jusqu'à 3 Go à Windows, comme sur beaucoup de PC portables. Au-delà de 3 Go, c'est ce que Windows peut utiliser qui compte.
 - Une mémoire de streaming que vous choisissez reste la vôtre. Celle que pose le lanceur suit son choix à chaque démarrage. Les deux se trouvent dans **Paramètres du jeu** › **Graphismes** › **Mémoire**, pour tous vos jeux.
 
 > [!NOTE]
-> Une autre console remet les shaders de ce jeu à préparer : chaque console a son propre cache.
+> Chaque console a ses propres shaders. Ils se préparent la première fois que le jeu passe sur elle ; revenir à l'autre console retrouve les siens prêts.
+
+## Les cartes de 6 Go
+
+GeForce RTX 2060, RTX 3050 6 Go, GTX 1660, Arc A380. Windows laisse au jeu un peu plus de 5 Go d'une telle carte, et moins avec un navigateur ouvert. Un nouveau jeu y démarre avec moins à tenir :
+
+- la **Series S**, et 1080 lignes affichées au plus, quel que soit l'écran ;
+- le préréglage **Performance** : mise à l'échelle en Performance, donc 960 × 540 à dessiner en 1080p, ombres et lancer de rayons allégés, distance d'affichage à 80 %, foule et trafic à 70 % ;
+- des textures deux niveaux en dessous, et pas de génération d'images.
+
+Chacun de ces choix reste à vous. En jeu, quand la carte est pleine, le moteur y garde ce qui se dessine et les structures du lancer de rayons, et déplace d'abord les textures et les tampons du jeu vers la mémoire du PC.
+
+`COROQ_SIX_GB_CARD=0`, posé avant de démarrer le lanceur, donne à une telle carte les réglages et les règles d'une carte de 8 Go.
 
 ## Mode de mise à l'échelle et génération d'images
 
 La base est la cadence sans génération d'images. Le lanceur choisit le mode de mise à l'échelle le plus fin dont la base tient la cible.
 
 1. **Cible.** 45 images par seconde en Series X, où le jeu tourne à 60, et 30 en Series S. Là où la cadence du jeu est de 30, une base de 28,5 compte comme la tenant.
-2. **Modes.** Du plus fin : Qualité, Équilibré, Performance, et DLAA (natif avec FSR) une fois une partie mesurée sur une carte de plus de 8 Go. Seulement les modes qui rendent 720 lignes ou plus : en 1080p, Qualité ou DLAA. Jamais Ultra performance.
+2. **Modes.** Du plus fin : Qualité, Équilibré, Performance, et DLAA (natif avec FSR) une fois une partie mesurée sur une carte de plus de 8 Go. Seulement les modes qui rendent 720 lignes ou plus : en 1080p, Qualité ou DLAA. Une carte de 6 Go descend jusqu'à 540 lignes : en 1080p, Performance aussi. Jamais Ultra performance.
 3. **Choix.** Le mode le plus fin dont la base atteint la cible. Un mode plus fin reste aussi quand sa base fait 30 ou plus et que le mode le plus léger gagnerait moins de 10 %. Sinon, le mode le plus léger permis.
 4. **Génération d'images.** ×2 seulement quand une partie a été mesurée, que la base du mode choisi est entre 40 et 45, et que la carte fait le ×2 et a plus de 8 Go. Sinon désactivée, et jamais en Series S.
 

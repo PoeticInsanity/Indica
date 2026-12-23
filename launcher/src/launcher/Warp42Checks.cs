@@ -34,8 +34,8 @@ internal sealed partial class Shell {
             need(spec.Get("label") as string == "menu." + key,key + ": its label (" + spec.Get("label") + ")");
         }
         var on = (Dictionary<string,object>)keys["frame_warp"];
-        need(on.Get("type") as string == "bool" && Equals(on.Get("default"),false) && !on.ContainsKey("values") && on.Get("card") as string == "NVIDIA RTX",
-            "frame_warp: a switch, off by default, for NVIDIA RTX cards");
+        need(on.Get("type") as string == "bool" && Equals(on.Get("default"),false) && !on.ContainsKey("values") && !on.ContainsKey("card"),
+            "frame_warp: a switch, off by default, for every card");
         var reach = (Dictionary<string,object>)keys["frame_warp_reach"];
         need(reach.Get("type") as string == "integer" && words((ArrayList)reach["values"]) == words(GraphicsSettings.FrameWarpReaches)
             && words(GraphicsSettings.FrameWarpReaches) == "10,15,19,25,30,40" && Convert.ToInt32(reach["default"]) == GraphicsSettings.FrameWarpReachDefault
@@ -131,8 +131,8 @@ internal sealed partial class Shell {
             need(row("frame_warp").At == 1 && shown().SequenceEqual(warp) && row("frame_warp_reach").Free && row("frame_warp_edges").Free,
                 code + ": the three rows in F10's order once it is on, the reach and the edges open (" + String.Join(",",shown()) + ")");
             foreach (string key in warp.Skip(1)) need(row(key).Label == shell.M("menu." + key) && shell.RowSaid(key).Contains(shell.M("menu." + key + ".help")),code + " " + key + ": F10's name and line");
-            string[] degrees = GraphicsSettings.FrameWarpReaches.Select(t => (t / 10.0).ToString("0.0",shell.locale.Culture) + "\u00B0").ToArray();
-            need(row("frame_warp_reach").Labels.SequenceEqual(degrees) && degrees[0] == (code == "fr" ? "1,0\u00B0" : "1.0\u00B0") && degrees[2] == (code == "fr" ? "1,9\u00B0" : "1.9\u00B0"),
+            string[] degrees = GraphicsSettings.FrameWarpReaches.Select(t => (t / 10.0).ToString("0.#",shell.locale.Culture) + "\u00B0").ToArray();
+            need(row("frame_warp_reach").Labels.SequenceEqual(degrees) && degrees[0] == "1\u00B0" && degrees[2] == (code == "fr" ? "1,9\u00B0" : "1.9\u00B0"),
                 code + ": the reach's choices in degrees (" + String.Join(" | ",row("frame_warp_reach").Labels) + ")");
             string mirror = shell.M("menu.frame_warp_edges.mirror"), stretch = shell.M("menu.frame_warp_edges.stretch");
             need(row("frame_warp_edges").Labels.SequenceEqual(new[]{mirror,stretch}),code + ": the edges' two choices");
@@ -146,19 +146,35 @@ internal sealed partial class Shell {
             need(shell.demoGraphics.Field("frame_warp_reach") == null && shell.demoGraphics.Field("frame_warp_edges") == null,code + ": 1.9 and mirror back to no key");
             shell.RowChoose("frame_warp",0);
             need(shell.demoGraphics.Field("frame_warp") == null && shown().SequenceEqual(warp.Take(1)),code + ": off again: no key, the two hidden");
-            build(GraphicsSettings.FromText("{\"format\":\"coroq-graphics\",\"version\":1,\"frame_warp\":true,\"frame_warp_reach\":15,\"frame_warp_edges\":\"stretch\"}"),nvidia,0x10de);
+            foreach (bool another in new[]{true,false}) {
+                build(GraphicsSettings.FromText("{\"format\":\"coroq-graphics\",\"version\":1,\"upscaler\":\"dlss\",\"frame_warp\":true}"),nvidia,0x10de);
+                shell.demoCapabilities = new Dictionary<string,object> { {"frame_warp",new Dictionary<string,object> { {"available",true}, {"reason_id",null}, {"next_start",another} }} };
+                string when = another ? "menu.when.launch" : "menu.when.live";
+                need(shown().SequenceEqual(warp) && warp.All(k => row(k).When == (another ? SettingRow.Next : SettingRow.Live) && shell.RowSaid(k).Contains(shell.M(when))),
+                    code + ": in a game where " + (another ? "another program presents, at the next launch" : "the engine presents, at once"));
+            }
+            build(GraphicsSettings.FromText("{\"format\":\"coroq-graphics\",\"version\":1,\"upscaler\":\"dlss\",\"frame_warp\":true,\"frame_warp_reach\":15,\"frame_warp_edges\":\"stretch\"}"),nvidia,0x10de);
             need(row("frame_warp").At == 1 && row("frame_warp_reach").Value == degrees[1] && row("frame_warp_edges").Value == stretch && row("frame_warp_reach").Free,code + ": the file's values picked");
 
-            foreach (var card in new Dictionary<string,int> { {"AMD Radeon RX 9070 XT",0x1002}, {"Intel Arc B580",0x8086} }) {
-                var file = GraphicsSettings.FromText("{\"format\":\"coroq-graphics\",\"version\":1,\"frame_warp\":true,\"frame_warp_reach\":30}");
+            foreach (var card in new Dictionary<string,int> { {"AMD Radeon RX 9070 XT",0x1002}, {"Intel Arc B580",0x8086}, {"NVIDIA GeForce GTX 1660 SUPER",0x10de} }) {
+                var file = GraphicsSettings.FromText("{\"format\":\"coroq-graphics\",\"version\":1,\"upscaler\":\"auto\",\"frame_warp\":true,\"frame_warp_reach\":30}");
                 build(file,card.Key,card.Value);
-                need(shown().Count == 0 && warp.All(k => shell.RowNow(k) == null),code + " " + card.Key + ": none of the three rows, whatever the file says (" + String.Join(",",shown()) + ")");
+                need(shown().SequenceEqual(warp) && warp.All(k => shell.RowNow(k).Free) && row("frame_warp").At == 1 && row("frame_warp_reach").Value == degrees[4],
+                    code + " " + card.Key + ": the three rows, free, as on a GeForce RTX (" + String.Join(",",shown()) + ")");
+                if (card.Value == 0x8086) {
+                    need(shell.Offered(true,file).Generator("2x",null) == "fsr" && shell.Offered(true,file).Locked("3x",null) != null,code + ": Frame Warp leaves an Arc card to FSR, twice at most");
+                    file.FrameWarp = false;
+                    need(shell.Offered(true,file).Generator("2x",null) == "xess",code + ": XeSS without it");
+                    file.FrameWarp = true;
+                }
+                file.Upscaler = "off"; build(file,card.Key,card.Value);
+                need(shown().Count == 0 && warp.All(k => shell.RowNow(k) == null),code + " " + card.Key + ": none of the three while the upscaler is off (" + String.Join(",",shown()) + ")");
                 need(Equals(file.Field("frame_warp"),true) && Equals(file.Field("frame_warp_reach"),30),code + " " + card.Key + ": the file left as it is");
             }
         }
         Console.WriteLine("warp42Keys: frame_warp, frame_warp_reach and frame_warp_edges as the contract has them (lists, defaults, live, F10's texts in " + Locale.Codes.Length + " languages, its three cases), read and refused as the engine reads them,"
             + " written in their forms with each default as no key and nothing written in passing, presets; the three rows (off by default, the reach and the edges hidden until it is on, degrees and words,"
-            + " each choice written); no row off an NVIDIA card, the file kept; English and French");
+            + " each choice written); the same rows on every card, none while the upscaler is off, the file kept; English and French");
     }
 }
 }

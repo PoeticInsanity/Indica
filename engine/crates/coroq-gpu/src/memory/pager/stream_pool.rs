@@ -84,13 +84,6 @@ fn ram_allowed(total_ram: u64) -> bool {
     total_ram == 0 || total_ram >= STREAM_POOL_12G_MIN_RAM
 }
 
-fn total_physical_ram() -> u64 {
-    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
-    let mut mem: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
-    mem.dwLength = std::mem::size_of::<MEMORYSTATUSEX>() as u32;
-    if unsafe { GlobalMemoryStatusEx(&mut mem) } != 0 { mem.ullTotalPhys } else { 0 }
-}
-
 fn resolve_unlocked_stream_budget(asked: u64, own: u64, reserved_arena: usize, physical: u64, cap_16g: bool) -> Option<u64> {
     if own == 0 || physical < STREAM_POOL_MIN_VRAM {
         return None;
@@ -120,7 +113,7 @@ pub(super) fn unlock(t: &Title, asked: u64, lowered: bool, reserved: usize) -> b
         tracing::info!("streamed memory: the streaming pool stays the title's on the Series S profile (COROQ_STREAM_POOL_12G)");
         return false;
     }
-    let physical = crate::memory::ballast::effective_size();
+    let physical = crate::memory::ballast::own_size();
     if physical < STREAM_POOL_MIN_VRAM {
         return false;
     }
@@ -128,7 +121,7 @@ pub(super) fn unlock(t: &Title, asked: u64, lowered: bool, reserved: usize) -> b
     if lowered || (asked != 0 && asked <= own) {
         return false;
     }
-    let total_ram = total_physical_ram();
+    let total_ram = crate::platform::ram::total_bytes().unwrap_or(0);
     if !ram_allowed(total_ram) {
         tracing::info!(
             total_ram_mib = total_ram >> 20,

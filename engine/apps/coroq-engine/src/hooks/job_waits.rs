@@ -3,6 +3,7 @@ mod worker_events;
 
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 
+use coroq_hle::diag::frame_chain;
 use windows_sys::Win32::System::Threading::{WaitOnAddress, WakeByAddressSingle};
 
 static EVENT_WAIT: AtomicUsize = AtomicUsize::new(0);
@@ -146,7 +147,9 @@ extern "system" fn sysdep_worker_wait(slot: usize) {
             }
             std::hint::spin_loop();
         }
+        let parked = frame_chain::mark();
         if worker_events::park_if_registered(slot, awake) {
+            frame_chain::parked(parked, slot as u64);
             return;
         }
         if policy::linked_recheck_enabled() && policy::linked_job_waiting(slot) {
@@ -161,6 +164,7 @@ extern "system" fn sysdep_worker_wait(slot: usize) {
             4,
             SYSDEP_WAIT_TIMEOUT_MS,
         );
+        frame_chain::parked(parked, slot as u64);
     }
 }
 

@@ -56,6 +56,7 @@ impl State {
     pub(crate) fn clear(&mut self) {
         use crate::host::Reuse;
         let State {
+            bare: _,
             pipeline,
             effects,
             heaps,
@@ -112,6 +113,7 @@ impl State {
             room_counted,
             singles,
             list_views,
+            list_room,
             raw_constants,
             tables_gone,
             upload_blocks,
@@ -186,6 +188,7 @@ impl State {
         singles.0 = 0;
         singles.1.reuse();
         list_views.reuse();
+        list_room.forget();
         raw_constants.clear();
         *tables_gone = false;
         upload_blocks.reuse();
@@ -198,6 +201,31 @@ impl State {
         posed.forget();
         promoted.clear();
         *raw_chains = Default::default();
+    }
+
+    pub(crate) fn is_bare(&self) -> bool {
+        self.bare
+    }
+
+    pub(crate) fn bared(&mut self, bare: bool) {
+        self.bare = bare;
+    }
+
+    pub(crate) fn leaves_to(&mut self, bare: &mut State) {
+        std::mem::swap(&mut self.dynamic, &mut bare.dynamic);
+        std::mem::swap(&mut self.held, &mut bare.held);
+        std::mem::swap(&mut self.live, &mut bare.live);
+        bare.tables_gone = self.tables_gone;
+        (self.bare, bare.bare) = (false, true);
+    }
+
+    pub(crate) fn lets_go(&mut self) {
+        for run in self.dynamic.drain(..) {
+            crate::submission::descriptor::release_dynamic(run);
+        }
+        self.held.clear();
+        self.live.end();
+        self.tables_gone = false;
     }
 
     pub(crate) fn let_list_room_go(&mut self) {
@@ -231,6 +259,7 @@ impl State {
         self.persistent.iter_mut().for_each(Persistent::unmake);
         self.singles.1.clear();
         self.list_views.clear();
+        self.list_room.forget();
         self.raw_constants.clear();
         self.promoted.clear();
         self.tables_gone = true;
@@ -686,7 +715,7 @@ pub(crate) fn depth_bounds(list: &HostList, min: f32, max: f32) {
     if !crate::host::host().is_some_and(|h| h.depth_bounds()) {
         return;
     }
-    if crate::submission::record_lean::on(crate::submission::record_lean::Piece::Mesh) {
+    if list.list.on_compute() || crate::submission::record_lean::on(crate::submission::record_lean::Piece::Mesh) {
         list.list.depth_bounds(min, max);
     } else if let Ok(l1) = list.list.cast::<ID3D12GraphicsCommandList1>() {
         unsafe { l1.OMSetDepthBounds(min, max) };

@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
 use super::{
     LIGHT_PART_TIER, LIGHT_ROLE, P11_B, P11_LIST, P11_ROLE, PART_A2, PART_B, PART_C, ROLE_A, ROLE_A2, ROLE_B,
-    ROLE_C, base, sites, sync, thread_block,
+    ROLE_C, base, left, order, proof, sites, switches, sync, thread_block,
 };
 
 const THREAD_CONTEXT: usize = 0x12A8;
@@ -54,32 +54,35 @@ fn light_role() -> u8 {
     LIGHT_ROLE.with(Cell::get)
 }
 
-fn body(at: usize) -> extern "system" fn(usize, u32) -> u64 {
-    unsafe { std::mem::transmute(base() + at) }
+fn run_body(at: usize, this: usize, argument: u32) -> u64 {
+    let body: extern "system" fn(usize, u32) -> u64 = unsafe { std::mem::transmute(base() + at) };
+    let result = body(this, argument);
+    left::body_ended();
+    result
 }
 
 #[inline(never)]
 pub(super) extern "system" fn lighting_a2(this: usize, argument: u32) -> u64 {
     A2_CALLS.fetch_add(1, Ordering::Relaxed);
-    body(sites::LIGHTING_BODY)(this, argument)
+    run_body(sites::LIGHTING_BODY, this, argument)
 }
 
 #[inline(never)]
 pub(super) extern "system" fn lighting_b(this: usize, argument: u32) -> u64 {
     B_CALLS.fetch_add(1, Ordering::Relaxed);
-    body(sites::LIGHTING_BODY)(this, argument)
+    run_body(sites::LIGHTING_BODY, this, argument)
 }
 
 #[inline(never)]
 pub(super) extern "system" fn lighting_c(this: usize, argument: u32) -> u64 {
     C_CALLS.fetch_add(1, Ordering::Relaxed);
-    body(sites::LIGHTING_BODY)(this, argument)
+    run_body(sites::LIGHTING_BODY, this, argument)
 }
 
 #[inline(never)]
 pub(super) extern "system" fn p11_b(this: usize, argument: u32) -> u64 {
     P11_B_CALLS.fetch_add(1, Ordering::Relaxed);
-    body(sites::P11_BODY)(this, argument)
+    run_body(sites::P11_BODY, this, argument)
 }
 
 pub(super) extern "system" fn release_phase(manager: usize, phase: usize) -> u64 {
@@ -144,6 +147,30 @@ unsafe fn set_thread_state(base: usize) {
     }
 }
 
+const LIGHTING_DRAW_MODE: u32 = 3;
+const SUN_SCALE: f32 = 1.0;
+
+fn scale_at_start(role: u8) -> Option<u32> {
+    (role == ROLE_B).then_some(1)
+}
+
+unsafe fn set_lighting_state(base: usize, role: u8) {
+    unsafe {
+        let mode: extern "system" fn(u32) = std::mem::transmute(base + sites::SET_DRAW_MODE);
+        mode(LIGHTING_DRAW_MODE);
+        let sun: extern "system" fn(f32) = std::mem::transmute(base + sites::SET_SUN_CONSTANTS);
+        sun(SUN_SCALE);
+        if let Some(scale) = scale_at_start(role) {
+            let set: extern "system" fn(u32) = std::mem::transmute(base + sites::SET_SCALE_CONSTANTS);
+            set(scale);
+        }
+        for at in [sites::SET_LIGHT_CONSTANTS, sites::SET_TIMED_CONSTANTS] {
+            let set: extern "system" fn() = std::mem::transmute(base + at);
+            set();
+        }
+    }
+}
+
 const P11_DRAW_MODE: u32 = 3;
 const VIEWPORT_SIZE: usize = 0x730;
 
@@ -174,8 +201,9 @@ pub(super) unsafe fn a2_flag(cell: *const usize) -> Option<bool> {
     }
 }
 
-extern "C" fn on_light_at_3f(this: usize, rdi: *mut usize) -> usize {
+extern "C" fn on_light_at_3f(this: usize, rdi: *mut usize, body: usize) -> usize {
     let role = light_role();
+    proof::body(body);
     if role != ROLE_B && role != ROLE_C && role != ROLE_A2 {
         return 0;
     }
@@ -196,8 +224,12 @@ extern "C" fn on_light_at_3f(this: usize, rdi: *mut usize) -> usize {
         if role != ROLE_A2 {
             bind_lighting_inputs(base);
         }
+        if switches().part_constants {
+            set_lighting_state(base, role);
+        }
         rdi.write(if role == ROLE_A2 { usize::from(A2_FLAG.load(Ordering::Acquire)) } else { this });
     }
+    left::own_code_starts(body);
     base + match role {
         ROLE_A2 => sites::LIGHTING_A2_START,
         ROLE_C => sites::LIGHTING_C_START,
@@ -207,6 +239,8 @@ extern "C" fn on_light_at_3f(this: usize, rdi: *mut usize) -> usize {
 
 extern "C" fn on_light_at_5120() -> usize {
     if LIGHT_PART_TIER.with(Cell::get) == 4 && light_role() == ROLE_A {
+        left::own_code_ends();
+        order::a1_leaves();
         base() + sites::LIGHTING_EPILOG
     } else {
         0
@@ -218,6 +252,7 @@ extern "C" fn on_light_at_49() -> usize {
     if role != ROLE_A && role != ROLE_A2 {
         return 0;
     }
+    left::own_code_ends();
     sync::a_done();
     base() + sites::LIGHTING_EPILOG
 }
@@ -229,6 +264,7 @@ extern "C" fn on_light_at_63b4() -> usize {
     }
     match light_role() {
         ROLE_B => {
+            left::own_code_ends();
             sync::b_done();
             base() + sites::LIGHTING_EPILOG
         }
@@ -317,7 +353,8 @@ extern "C" fn on_p11_list_clear() {
     }
 }
 
-extern "C" fn on_p11_at_58(this: usize) -> usize {
+extern "C" fn on_p11_at_58(this: usize, body: usize) -> usize {
+    proof::body(body);
     if P11_ROLE.with(Cell::get) != 2 {
         return 0;
     }
@@ -342,6 +379,7 @@ extern "C" fn on_p11_at_58(this: usize) -> usize {
             p11_track_scene(context, scene(), limit, track);
         }
     }
+    left::own_code_starts(body);
     base + sites::P11_B_START
 }
 
@@ -349,6 +387,7 @@ extern "C" fn on_p11_at_6d() -> usize {
     if P11_ROLE.with(Cell::get) != 1 {
         return 0;
     }
+    left::own_code_ends();
     unsafe {
         let context = ((thread_block() + THREAD_CONTEXT) as *const usize).read();
         if context != 0 {
@@ -435,6 +474,7 @@ fn marker(context: usize, id: u32) -> u64 {
 pub(super) extern "system" fn light_at_47(context: usize, id: u32) -> u64 {
     if matches!(light_role(), ROLE_A | ROLE_A2) {
         sync::past_46();
+        order::written();
     }
     marker(context, id)
 }
@@ -574,6 +614,7 @@ coroq_light_at_3f:
     mov rcx, rbx
     mov [rsp + 0x60], rdi
     lea rdx, [rsp + 0x60]
+    lea r8, [rsp + 0x90]
     call {on_3f}
     movups xmm0, [rsp + 0x20]
     movups xmm1, [rsp + 0x30]
@@ -689,6 +730,7 @@ coroq_p11_at_58:
     movups [rsp + 0x40], xmm2
     movups [rsp + 0x50], xmm3
     mov rcx, rdi
+    lea rdx, [rsp + 0x80]
     call {on_p11_58}
     movups xmm0, [rsp + 0x20]
     movups xmm1, [rsp + 0x30]
@@ -826,6 +868,37 @@ mod tests {
 
         title_image::assert_holds(BINDS_THE_BLOCK + 0xC, &[0xBA, 0x2F, 0x00, 0x00, 0x00]);
         title_image::assert_holds(sites::LIGHT_REFLECTIONS, &[0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x30, 0x31, 0xC9]);
+        assert_eq!(title_image::BUILD, sites::RETAIL);
+    }
+
+    #[test]
+    fn a_part_starts_with_the_draw_mode_and_the_constants_of_the_whole_phase() {
+        let aims = |check: &sites::ByteCheck, at: usize| title_image::aims_at(check.rva, check.expected, at, 0);
+        for check in sites::LIGHT_STATE_CHECKS {
+            title_image::assert_holds(check.rva, check.expected);
+        }
+        let mode = &sites::LIGHTING_DRAW_MODE_SET;
+        assert_eq!(u32::from_le_bytes(mode.expected[1..5].try_into().unwrap()), LIGHTING_DRAW_MODE);
+        assert_eq!(aims(mode, 6), sites::SET_DRAW_MODE);
+        let mirrors = (0x0329_C0BA, [0xB9, 0x04, 0x00, 0x00, 0x00, 0xE8, 0x7C, 0xBD, 0xC3, 0x01]);
+        title_image::assert_holds(mirrors.0, &mirrors.1);
+        assert_eq!(title_image::aims_at(mirrors.0, &mirrors.1, 6, 0), sites::SET_DRAW_MODE);
+        assert_ne!(u32::from(mirrors.1[1]), LIGHTING_DRAW_MODE, "a thread that drew the mirrors' scene keeps its mode");
+
+        let set = &sites::LIGHTING_CONSTANTS_SET;
+        title_image::assert_holds(aims(set, 4), &SUN_SCALE.to_le_bytes());
+        assert_eq!([aims(set, 9), aims(set, 14)], [sites::SET_SUN_CONSTANTS, sites::SET_LIGHT_CONSTANTS]);
+        assert!((sites::LIGHT_3F.rva..sites::LIGHTING_A2_START).contains(&set.rva));
+
+        let scale = &sites::LIGHTING_SCALE_SET;
+        assert_eq!(aims(scale, 3), sites::SET_SCALE_CONSTANTS);
+        assert_eq!(scale_at_start(ROLE_B), Some(u32::from(scale.expected[1])));
+        assert_eq!([0, ROLE_A, ROLE_A2, ROLE_C].map(scale_at_start), [None; 4]);
+
+        let (pass, timed) = (&sites::LIGHTING_FIRST_PASS, &sites::TIMED_CONSTANTS_SET);
+        assert!((sites::LIGHT_3F.rva..sites::LIGHTING_A2_START).contains(&pass.rva));
+        assert!((aims(pass, 1)..aims(pass, 1) + 0x300).contains(&timed.rva), "part A1 sets them, and no other part does");
+        assert_eq!(aims(timed, 1), sites::SET_TIMED_CONSTANTS);
         assert_eq!(title_image::BUILD, sites::RETAIL);
     }
 

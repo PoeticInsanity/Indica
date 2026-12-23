@@ -27,11 +27,13 @@ pub(crate) enum Kind {
     PcTiles = 4,
     CardTilesFixed = 5,
     CardGeometryTiles = 6,
+    CardTextureTiles = 7,
 }
 
-const KINDS: usize = 7;
+const KINDS: usize = 8;
 
 pub(crate) const FIXED_TILE_HEAP: u64 = 4 << 20;
+pub(crate) const TEXTURE_TILE_HEAP: u64 = 8 << 20;
 
 pub(crate) fn geometry_tight() -> bool {
     if crate::memory::card_budget::figures().is_some() {
@@ -54,6 +56,7 @@ fn fixed_heap_size(kind: Kind) -> Option<u64> {
     match kind {
         Kind::CardTilesFixed => Some(FIXED_TILE_HEAP),
         Kind::CardGeometryTiles => Some(geometry_heap_now()),
+        Kind::CardTextureTiles => Some(TEXTURE_TILE_HEAP),
         _ => None,
     }
 }
@@ -64,11 +67,11 @@ impl Kind {
     }
 
     fn on_card(self) -> bool {
-        matches!(self, Self::Card | Self::CardTilesFixed | Self::CardGeometryTiles)
+        matches!(self, Self::Card | Self::CardTilesFixed | Self::CardGeometryTiles | Self::CardTextureTiles)
     }
 
     fn fixed(self) -> bool {
-        matches!(self, Self::CardTilesFixed | Self::CardGeometryTiles)
+        matches!(self, Self::CardTilesFixed | Self::CardGeometryTiles | Self::CardTextureTiles)
     }
 
     fn place(self) -> crate::memory::host_pools::Place {
@@ -84,6 +87,7 @@ fn place_of_kind(kind: usize) -> crate::memory::host_pools::Place {
     let card = kind == Kind::Card as usize
         || kind == Kind::CardTilesFixed as usize
         || kind == Kind::CardGeometryTiles as usize
+        || kind == Kind::CardTextureTiles as usize
         || (kind == Kind::Upload as usize && crate::host::gpu_upload::chosen());
     if card {
         crate::memory::host_pools::Place::Card
@@ -95,8 +99,11 @@ fn place_of_kind(kind: usize) -> crate::memory::host_pools::Place {
 mod activity;
 mod ahead;
 mod allocation;
+#[cfg(test)]
+mod costs;
 mod demand;
 mod growth;
+mod later;
 mod pool;
 pub(crate) use activity::{dedicated, dedicated_back, tracking};
 use allocation::{take, take_existing};
@@ -385,7 +392,7 @@ pub(crate) fn second() {
     let now = crate::host::now_ms();
     let pressed = spare_pressed(figures);
     let past_cap = crate::memory::card_budget::past_cap();
-    for kind in [Kind::CardTilesFixed, Kind::CardGeometryTiles] {
+    for kind in [Kind::CardTilesFixed, Kind::CardGeometryTiles, Kind::CardTextureTiles] {
         let gone = if past_cap {
             pools()[kind as usize].idle_spares_after(now, pressed, 0)
         } else {
@@ -595,9 +602,13 @@ fn pc_spare_line() {
 
 pub(super) mod census;
 mod fresh;
+mod packed;
 mod slabs;
 use fresh::fresh_back;
 pub(crate) use fresh::{committed_small, copy_slab_kept, copy_slab_reserved, fresh_buffer, fresh_line, slab_sweep};
+pub(crate) use packed::{committed_bytes, copy_width, flags as copy_flags};
+#[cfg(test)]
+pub(crate) use packed::packed as packed_width;
 pub(crate) use slabs::Producer as CopyProducer;
 
 #[repr(C)]
@@ -828,6 +839,14 @@ impl Tiles {
     pub(crate) fn at(&self) -> u64 {
         self.at
     }
+
+    pub(crate) fn in_pc(&self) -> bool {
+        self.kind.place() == crate::memory::host_pools::Place::Pc
+    }
+
+    pub(crate) fn buffer(&self, device: &ID3D12Device) -> Option<ID3D12Resource> {
+        slabs::placed(device, &self.heap, self.at, self.len)
+    }
 }
 
 impl Drop for Tiles {
@@ -846,6 +865,18 @@ pub(crate) fn tiles(device: &ID3D12Device, kind: Kind, pool: crate::memory::host
     let (heap, number, at, kind) = take(device, kind, len, geometry, Wait::Immediate)?;
     crate::memory::host_pools::piece(pool, kind.place(), len);
     Some(Tiles { heap, number, at, len, kind, pool })
+}
+
+pub(crate) fn geometry_on_card(device: &ID3D12Device, len: u64) -> Option<Tiles> {
+    let pool = crate::memory::host_pools::Pool::Geometry;
+    let kind = if fixed_heaps() { fixed_kind(Kind::Card, pool, len) } else { Kind::Card };
+    let (heap, number, at, kind) = allocation::take_on_card(device, kind, len)?;
+    crate::memory::host_pools::piece(pool, kind.place(), len);
+    Some(Tiles { heap, number, at, len, kind, pool })
+}
+
+pub(crate) fn made_of(kind: Kind) -> u64 {
+    pools()[kind as usize].heaps.iter().flatten().map(|heap| heap.size).sum()
 }
 
 pub(crate) fn counts() -> [u64; 5] {
@@ -1006,8 +1037,9 @@ mod fixed_tests {
         assert_eq!(geometry_heap_size(CHUNK_TIGHT, true), 8 << 20);
         assert_eq!(geometry_heap_size(CHUNK_NORMAL, false), 32 << 20);
         assert!(geometry_heap_size(CHUNK_NORMAL, false) <= MOST);
-        for kind in [Kind::CardTilesFixed, Kind::CardGeometryTiles] {
+        for kind in [Kind::CardTilesFixed, Kind::CardGeometryTiles, Kind::CardTextureTiles] {
             assert!(kind.on_card() && kind.fixed() && !kind.mapped());
+            assert_eq!(kind.place(), crate::memory::host_pools::Place::Card);
         }
         assert!(Kind::Card.on_card() && !Kind::Card.fixed());
         assert!(fixed_heaps_for(None) && fixed_heaps_for(Some("1")) && !fixed_heaps_for(Some(" 0 ")));

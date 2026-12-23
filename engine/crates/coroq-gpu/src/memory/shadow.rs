@@ -51,6 +51,7 @@ pub(crate) struct Shadow {
     seen: AtomicU64,
     window: bool,
     skip_taken: bool,
+    by_address: std::sync::atomic::AtomicBool,
     mapped: bool,
     owned: bool,
     taken: bool,
@@ -67,6 +68,7 @@ pub(crate) struct Shadow {
     asked_frame: AtomicU64,
     lowered: std::sync::atomic::AtomicBool,
     newest_upload: AtomicU64,
+    width: Option<u64>,
     direct_slab: Option<(u64, Arc<crate::memory::direct_slab::DirectLease>)>,
 }
 
@@ -1369,7 +1371,8 @@ impl Shadow {
     }
 
     fn copy_width(&self) -> u64 {
-        self.direct_slab.as_ref().map_or_else(|| self.len.next_multiple_of(1 << 16), |s| s.0)
+        let own = || self.width.unwrap_or(self.len.next_multiple_of(1 << 16));
+        self.direct_slab.as_ref().map_or_else(own, |s| s.0)
     }
 
     pub(crate) fn unwatched(&self) -> bool {
@@ -1543,6 +1546,7 @@ impl Shadow {
             seen: AtomicU64::new(u64::MAX),
             window: false,
             skip_taken: false,
+            by_address: std::sync::atomic::AtomicBool::new(false),
             mapped: false,
             owned: false,
             taken: false,
@@ -1559,6 +1563,7 @@ impl Shadow {
             asked_frame: AtomicU64::new(crate::submission::frame::current()),
             lowered: std::sync::atomic::AtomicBool::new(false),
             newest_upload: AtomicU64::new(0),
+            width: None,
             direct_slab: None,
         }
     }
@@ -1604,17 +1609,16 @@ impl Shadow {
         {
             Shadow::direct_copy(start, len, slice)
         } else {
-            let dedicated = pooled.is_none();
+            let width = pooled.is_none().then(|| crate::memory::heaps::copy_width(len));
             let buffer = match pooled {
                 Some(buffer) => buffer,
-                None => host()?.owned_copy_buffer(size)?,
+                None => host()?.owned_copy_buffer(width.unwrap_or(size))?,
             };
             crate::host::name(&buffer, || format!("title memory {start:#x}+{len:#x}, the GPU's"));
             let gpu = unsafe { buffer.GetGPUVirtualAddress() };
             let mut shadow = Shadow::new(buffer, std::ptr::null_mut(), gpu, start, len);
-            if dedicated {
-                shadow._life = Life::begin(Source::Owned, size);
-            }
+            shadow.width = width;
+            shadow._life = width.and_then(|width| Life::of_copy(Source::Owned, len, width));
             shadow
         };
         *shadow.watched.get_mut() = NOT_WATCHED;
@@ -1743,21 +1747,22 @@ impl Shadow {
         {
             Shadow::direct_copy(start, len, slice)
         } else {
-            let size = len.next_multiple_of(1 << 16);
+            let width = crate::memory::heaps::copy_width(len);
             let host = host()?;
             let mapped = if in_place {
-                host.card_mapped_uav_buffer(crate::memory::host_pools::Pool::Copies, size)
+                host.card_mapped_uav_buffer(crate::memory::host_pools::Pool::Copies, width)
             } else {
                 None
             };
             let (buffer, object_direct) = match mapped {
                 Some((buffer, map)) => (buffer, Some(Box::new(object_direct::Direct::new(map)))),
-                None => (host.uav_buffer(crate::memory::host_pools::Pool::Copies, size)?, None),
+                None => (host.uav_buffer(crate::memory::host_pools::Pool::Copies, width)?, None),
             };
             crate::host::name(&buffer, || format!("buffer object {start:#x}+{len:#x}, uploaded"));
             let gpu = unsafe { buffer.GetGPUVirtualAddress() };
             let mut shadow = Shadow::new(buffer, std::ptr::null_mut(), gpu, start, len);
-            shadow._life = Life::begin(Source::Uploaded, size);
+            shadow.width = Some(width);
+            shadow._life = Life::of_copy(Source::Uploaded, len, width);
             shadow.object_direct = object_direct;
             shadow
         };
@@ -2440,9 +2445,17 @@ impl Shadow {
         #[cfg(feature = "diagnostics")]
         crate::memory::regions::read(from, to);
         let at = unsafe { self.data.add(from - start) };
-        crate::host::copy_mapped(at, from as *const u8, to - from, false);
+        if self.window && self.by_address.load(Ordering::Relaxed) {
+            crate::host::copy_title(at, from as *const u8, to - from);
+        } else {
+            crate::host::copy_mapped(at, from as *const u8, to - from, false);
+        }
         self.card_changed(from - start, to - start);
         to - from
+    }
+
+    pub(crate) fn shown_by_address(&self) {
+        self.by_address.store(true, Ordering::Relaxed);
     }
 
     pub(crate) fn take_exact(&self, ranges: &[(usize, usize)]) -> (usize, usize, usize) {
@@ -3375,6 +3388,31 @@ pub(crate) fn let_go_taken(start: u64) -> bool {
     any
 }
 
+pub(crate) fn let_go_owned(start: u64) -> bool {
+    let (mut gone, mut dropped) = (Vec::new(), Vec::new());
+    {
+        let mut table = buffers_mut(Cause::Release);
+        let keys: Vec<(u64, usize)> = table
+            .map()
+            .range((start, 0)..=(start, usize::MAX))
+            .filter(|(_, e)| e.shadow.as_ref().is_some_and(|s| s.owned() && !s.taken && !s.pieces))
+            .map(|(k, _)| *k)
+            .collect();
+        for key in keys {
+            let _edit = answers::changing(table.map(), key, key.0, Cause::Release);
+            let Some(entry_end) = table.map().get(&key).map(|e| e.end) else { continue };
+            let (shadow, old_radix) = table.clear_shadow(key, None);
+            dropped.extend(old_radix);
+            crate::submission::descriptor::stage::changed(key.0, entry_end);
+            gone.extend(shadow);
+        }
+    }
+    drop(dropped);
+    let any = !gone.is_empty();
+    gone.into_iter().for_each(retire_buffer);
+    any
+}
+
 #[derive(Clone, Copy)]
 pub(crate) enum Upload {
     First,
@@ -3638,6 +3676,13 @@ pub(crate) fn extent(address: u64) -> Option<(u64, u64)> {
     let key = holding_radix(map, address, end)?;
     let entry = map.get(&key)?;
     Some((key.0, entry.end - key.0))
+}
+
+pub(crate) fn registered_around(address: u64, len: u64) -> Option<(u64, u64)> {
+    let end = address.checked_add(len.max(1))?;
+    let table = buffers();
+    let key = holding_radix(table.map(), address, end)?;
+    table.map().get(&key).map(|entry| (key.0, entry.end - key.0))
 }
 
 #[track_caller]
@@ -4289,7 +4334,7 @@ fn mirrored(start: u64, len: u64) -> Option<Shadow> {
             crate::host::name(&on_card, || format!("title buffer {start:#x}+{len:#x} on the card"));
             tracing::debug!(start = format_args!("{start:#x}"), len, "host copy: a buffer's is in the card's memory");
             let card = Card {
-                _life: Life::begin(Source::Card, size),
+                _life: Life::of_copy(Source::Card, len, size),
                 hash_life: std::sync::OnceLock::new(),
                 staging: buffer,
                 before: Mutex::default(),
@@ -4517,7 +4562,7 @@ pub(crate) fn near(va: u64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::wide_threads;
+    use super::{Shadow, wide_threads};
 
     #[test]
     fn a_hybrid_processor_keeps_a_quarter_of_its_frame_processors_and_frees_the_other_threads() {
@@ -4545,5 +4590,56 @@ mod tests {
         for hybrid in [None, Some((16, 16))] {
             assert_eq!(wide_threads(Some(3), 32, hybrid), (3, 3));
         }
+    }
+
+    #[test]
+    fn a_window_shown_by_address_copies_over_a_taken_buffer_without_a_stale_read() {
+        use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_11_0;
+        use windows::Win32::Graphics::Direct3D12::*;
+        use windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC;
+        use windows::Win32::Graphics::Dxgi::*;
+
+        const LEN: usize = 64 << 10;
+        let _alone = crate::host::software_device_alone();
+        let buffer = unsafe {
+            let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("factory");
+            let adapter: IDXGIAdapter = factory.EnumWarpAdapter().expect("WARP");
+            let mut device: Option<ID3D12Device> = None;
+            D3D12CreateDevice(&adapter, D3D_FEATURE_LEVEL_11_0, &mut device).expect("WARP device");
+            let heap = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_UPLOAD, ..Default::default() };
+            let desc = D3D12_RESOURCE_DESC {
+                Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
+                Width: LEN as u64,
+                Height: 1,
+                DepthOrArraySize: 1,
+                MipLevels: 1,
+                SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
+                ..Default::default()
+            };
+            let mut buffer: Option<ID3D12Resource> = None;
+            device
+                .expect("WARP device")
+                .CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_GENERIC_READ, None, &mut buffer)
+                .expect("a buffer");
+            buffer.expect("a buffer")
+        };
+        let title: Vec<u8> = (0..LEN).map(|i| (i % 251) as u8).collect();
+        let start = title.as_ptr() as usize;
+        assert!(crate::memory::regions::take(start + 4096, 4096));
+        let said = || {
+            let readers = crate::memory::regions::stale_readers();
+            readers.iter().filter(|r| r.0.contains("shadow.rs")).map(|r| r.1).sum::<u64>()
+        };
+        let mut shown = vec![0u8; LEN];
+        let mut window = Shadow::new(buffer, shown.as_mut_ptr(), 0, start as u64, LEN as u64);
+        window.window = true;
+        assert_eq!(window.copy(start, start + LEN), LEN);
+        assert_eq!((shown == title, said()), (true, 1));
+        shown.fill(0);
+        window.shown_by_address();
+        assert_eq!(window.copy(start, start + LEN), LEN);
+        assert_eq!((shown == title, said()), (true, 1));
+        assert!(crate::memory::regions::untake(start + 4096));
     }
 }

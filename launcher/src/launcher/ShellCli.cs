@@ -121,10 +121,11 @@ internal sealed partial class Shell {
     }
 
     async Task<int> CliPrepare(Cli.Request r) {
-        var g = CliGame(r.Game);
-        if (g == null || CliBusy()) return CliRefuse(g,r.Game);
+        var own = CliGame(r.Game);
+        if (own == null || CliBusy()) return CliRefuse(own,r.Game);
         await CliHardware();
-        string console = r.Console ?? g.console ?? prefs.console ?? "series-x";
+        string console = r.Console ?? own.console ?? prefs.console ?? "series-x";
+        var g = own.For(r.Console);
         warmConsole = r.Console;
         bool reads = ReadsFirst(g,false);
         CliRead reading = null;
@@ -154,7 +155,10 @@ internal sealed partial class Shell {
                 if (g.fullLeft > 0 || warmSkip) return CliPrepEnd(g,r,console,reading,"paused",null,Cli.Interrupted);
             }
             return CliPrepEnd(g,r,console,reading,"done",null,Cli.Ok);
-        } finally { progress.Stop(); if (stops != null) stops.Stop(); warmConsole = null; }
+        } finally {
+            progress.Stop(); if (stops != null) stops.Stop(); warmConsole = null;
+            if (g != own) { own.Keep(g); Guard(Persist); }
+        }
     }
     Task<string> CliWarm(GameEntry g,bool full) {
         var done = new TaskCompletionSource<string>();
@@ -294,7 +298,8 @@ internal sealed partial class Shell {
         if (g == null || CliBusy()) return CliRefuse(g,r.Game);
         await CliHardware();
         string console = r.Console ?? g.console ?? prefs.console ?? "series-x";
-        string refused = CliBenchRefused(g);
+        string refused = null;
+        g.On(r.Console,delegate { refused = CliBenchRefused(g); });
         if (refused != null) return Cli.Fail(Cli.Refused,null,refused);
         var route = Benchmark.Current;
         if (r.Zones != null && r.Zones.Any(z => z > route.Zones.Length)) return Cli.Fail(Cli.Usage,null,"--zones: the route " + route.Name + " has " + route.Zones.Length + " zones");

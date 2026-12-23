@@ -849,20 +849,25 @@ fn null_retired_staged() -> bool {
     *ON.get_or_init(|| std::env::var("COROQ_NULL_RETIRED_STAGED").ok().is_none_or(|v| v.trim() != "0"))
 }
 
+#[repr(C, align(64))]
 pub(crate) struct Kept {
-    staged: Staged,
-    view: View,
     key: u64,
+    staged: Staged,
+    look: Look,
+    copy: usize,
+    used: AtomicU64,
+    met: AtomicBool,
+    resolved: Option<Resolved>,
     range: Option<(u64, u64)>,
     stamp: u64,
     mip_stamp: u64,
-    met: AtomicBool,
-    resolved: Option<Resolved>,
-    _direct_lease: Option<Arc<crate::memory::direct_slab::DirectLease>>,
+    view: View,
     texture: Option<super::host::TextureUse>,
-    look: Look,
-    used: AtomicU64,
+    _direct_lease: Option<Arc<crate::memory::direct_slab::DirectLease>>,
 }
+
+#[cfg(not(feature = "diagnostics"))]
+const _: () = assert!(std::mem::offset_of!(Kept, resolved) == LINE && std::mem::offset_of!(Kept, view) == 2 * LINE);
 
 impl Drop for Kept {
     fn drop(&mut self) {
@@ -878,6 +883,7 @@ impl Drop for Kept {
 }
 
 #[derive(Default)]
+#[repr(align(64))]
 struct Entry {
     key: AtomicU64,
     used: AtomicU64,
@@ -885,6 +891,8 @@ struct Entry {
     view: AtomicPtr<Kept>,
     generation: AtomicU32,
 }
+const _: () = assert!(size_of::<Entry>() == LINE);
+const LINE: usize = 64;
 const PAGE: usize = 1 << 12;
 const PAGES: usize = 1 << 10;
 
@@ -896,7 +904,7 @@ pub(crate) use maintenance::{sweep, sweep_line};
 mod released;
 pub(crate) use released::retire_released;
 mod twin;
-pub(crate) use twin::{has_entry, null_source, shown};
+pub(crate) use twin::{Names, has_entry, null_source, shown};
 #[cfg(test)]
 pub(crate) use twin::TEST_OFF as TWIN_TEST_OFF;
 use twin::{Look, Twin};
@@ -924,6 +932,32 @@ pub(crate) fn table_pages() -> ([usize; 2], usize) {
 
 fn answers(key: u64, generation: u32) -> bool {
     key != 0 && (key >> 32) as u32 & !TEXTURE == generation
+}
+
+const NAMES_SHIFT: u32 = 30;
+const SLOT: u32 = (1 << 28) - 1;
+
+fn key_of(kept: &Kept, generation: u32) -> u64 {
+    let index = kept.staged.index;
+    debug_assert!(index & !SLOT == 0, "a staged slot past what a list's words can name");
+    let flags = if kept.look.texture { TEXTURE } else { 0 };
+    u64::from(generation | flags) << 32 | u64::from(index | (kept.look.names as u32) << NAMES_SHIFT)
+}
+
+fn slot_of(key: u64) -> u32 {
+    key as u32 & SLOT
+}
+
+fn texture_of(key: u64) -> bool {
+    (key >> 32) as u32 & TEXTURE != 0
+}
+
+fn names_of(key: u64) -> Names {
+    match key as u32 >> NAMES_SHIFT {
+        1 => Names::Nothing,
+        2 => Names::Streamed,
+        _ => Names::Memory,
+    }
 }
 
 struct Ranged<K, T> {
@@ -1128,10 +1162,9 @@ pub(crate) fn quick(r: &Record) -> Option<Quick> {
     match r.generation >> KIND_SHIFT {
         0 => {
             let key = entry_made(r.i)?.key.load(Acquire);
-            let flags = (key >> 32) as u32;
             answers(key, r.generation).then_some(Quick {
-                index: key as u32,
-                texture: flags & TEXTURE != 0,
+                index: slot_of(key),
+                texture: texture_of(key),
                 carried: false,
             })
         }
@@ -1143,15 +1176,56 @@ pub(crate) fn quick(r: &Record) -> Option<Quick> {
             }
             let (i, generation) = carried_entry(r)?;
             let key = PLACED_TABLE.made(i)?.key.load(Acquire);
-            let flags = (key >> 32) as u32;
             answers(key, generation).then_some(Quick {
-                index: key as u32,
-                texture: flags & TEXTURE != 0,
+                index: slot_of(key),
+                texture: texture_of(key),
                 carried: false,
             })
         }
         _ => None,
     }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Sight {
+    entry: &'static Entry,
+    key: u64,
+}
+
+impl Sight {
+    #[inline]
+    pub(crate) fn index(self) -> u32 {
+        slot_of(self.key)
+    }
+
+    #[inline]
+    pub(crate) fn texture(self) -> bool {
+        texture_of(self.key)
+    }
+
+    #[inline]
+    pub(crate) fn names(self) -> Names {
+        names_of(self.key)
+    }
+
+    #[inline]
+    pub(crate) fn note_used(self) {
+        touch(&self.entry.used, now());
+    }
+}
+
+#[inline]
+pub(crate) fn sight(r: &Record) -> Option<Sight> {
+    let (entry, generation) = match r.generation >> KIND_SHIFT {
+        0 => (entry_made(r.i)?, r.generation),
+        PLACED | MIP => {
+            let (i, generation) = carried_entry(r)?;
+            (PLACED_TABLE.made(i)?, generation)
+        }
+        _ => return None,
+    };
+    let key = entry.key.load(Acquire);
+    answers(key, generation).then_some(Sight { entry, key })
 }
 
 struct Carried {
@@ -1294,6 +1368,13 @@ impl Taken {
         }
     }
 
+    pub(crate) fn copy(&self) -> Option<usize> {
+        match &self.shows {
+            Shows::Kept(k) => Some(live_ref(*k).copy).filter(|&copy| copy != 0),
+            Shows::Framed(_) => None,
+        }
+    }
+
     #[cfg(feature = "diagnostics")]
     pub(crate) fn why(&self) -> u8 {
         match &self.shows {
@@ -1393,7 +1474,7 @@ fn stamp(looked: u64) -> u64 {
 
 fn kept_answers(k: &Kept, key: u64, generation: u32, words: Option<u64>) -> bool {
     answers(key, generation)
-        && k.staged.index == key as u32
+        && k.staged.index == slot_of(key)
         && match words {
             Some(words) => k.key == words,
             None => (k.key >> 32) as u32 == generation,
@@ -1526,8 +1607,7 @@ fn take_kept(i: u32, generation: u32) -> Got {
         Ok(kept) => kept,
         Err(got) => return got,
     };
-    let flags = if kept.look.texture { TEXTURE } else { 0 };
-    let new = u64::from(generation | flags) << 32 | u64::from(kept.staged.index);
+    let new = key_of(&kept, generation);
     let old = {
         let mut ranged = RANGED.lock().unwrap_or_else(|e| e.into_inner());
         let ranged = ranged.get_or_insert_with(Ranged::default);
@@ -1592,8 +1672,7 @@ fn take_entry(r: &Record, make: bool) -> Got {
         Ok(kept) => kept,
         Err(got) => return got,
     };
-    let flags = if kept.look.texture { TEXTURE } else { 0 };
-    let new = u64::from(generation | flags) << 32 | u64::from(kept.staged.index);
+    let new = key_of(&kept, generation);
     let old = {
         let mut ranged = RANGED_ENTRIES.lock().unwrap_or_else(|e| e.into_inner());
         let ranged = ranged.get_or_insert_with(Ranged::default);
@@ -1708,7 +1787,21 @@ fn take_placed(i: u32, generation: u32, make: bool) -> Got {
     }
 }
 
+#[cfg(test)]
+pub(crate) static LEFT_OUT_ONE_IN: AtomicU64 = AtomicU64::new(0);
+
+#[cfg(test)]
+fn left_out(key: u64) -> bool {
+    let one_in = LEFT_OUT_ONE_IN.load(Relaxed);
+    one_in != 0 && (key.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 40) % one_in == 0
+}
+
 fn make_kept(view: View, key: u64) -> Result<Arc<Kept>, Got> {
+    #[cfg(test)]
+    if left_out(key) {
+        count(N::Direct);
+        return Err(Got::Direct(view));
+    }
     let Some(heap) = heap() else {
         count(N::Direct);
         return Err(Got::Direct(view));
@@ -1785,6 +1878,7 @@ fn make_kept(view: View, key: u64) -> Result<Arc<Kept>, Got> {
             && t.side.copy.as_ref().is_none_or(|c| Some(windows::core::Interface::as_raw(&c.texture)) == shows)
     });
     let look = Look::of(&view, texture.as_ref(), shift);
+    let copy = texture.as_ref().and_then(|t| t.side.copy.as_ref()).map_or(0, |copy| Arc::as_ptr(copy) as usize);
     heap.write_look(slot, look);
     let staged = Staged {
         slot,
@@ -1794,18 +1888,19 @@ fn make_kept(view: View, key: u64) -> Result<Arc<Kept>, Got> {
         why: crate::diag::null_views::last_null_reason(),
     };
     Ok(Arc::new(Kept {
-        staged,
-        view,
         key,
+        staged,
+        look,
+        copy,
+        used: AtomicU64::new(0),
+        met: AtomicBool::new(false),
+        resolved,
         range,
         stamp,
         mip_stamp,
-        met: AtomicBool::new(false),
-        resolved,
-        _direct_lease: direct_lease,
+        view,
         texture,
-        look,
-        used: AtomicU64::new(0),
+        _direct_lease: direct_lease,
     }))
 }
 

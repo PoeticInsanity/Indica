@@ -38,7 +38,7 @@ La durée vient des mesures précédentes de ce PC dès qu'il en a. Une ligne av
 | **Carte à fond** | les mêmes sur chaque PC : 4K native, lancer de rayons là où la carte le permet, ni mise à l'échelle ni limite d'images |
 | **Processeur à fond** | les mêmes sur chaque PC : 1280 × 720, mise à l'échelle en Performance (DLSS sur une carte RTX, FSR sinon), lancer de rayons coupé, sans limite d'images |
 
-**Carte à fond** et **Processeur à fond** tournent en Series X, sans génération d'images, Reflex coupé, sur une copie de vos paramètres : les vôtres reviennent à la partie suivante.
+**Carte à fond** et **Processeur à fond** tournent en Series X, sans génération d'images, Reflex coupé, sur une copie de vos paramètres : les vôtres reviennent à la partie suivante. Si le jeu est en Series S, ses shaders de Series X doivent être prêts aussi : le launcher le dit avant la mesure.
 
 ## Pendant la mesure
 

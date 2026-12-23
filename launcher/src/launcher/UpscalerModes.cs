@@ -29,12 +29,12 @@ internal static class UpscalerModes {
     internal static void Choose(GraphicsSettings g,string mode) {
         if (mode == Ultra) {
             if (!Offered(g)) return;
-            g.DlssMode = "custom";
+            g.ChooseMode("custom");
             g.RenderScale = Percent;
         } else {
             if (mode == "custom" && Offered(g) && g.RenderScale == Percent)
                 g.RenderScale = GraphicsSettings.RenderScaleDefault;
-            g.DlssMode = mode;
+            g.ChooseMode(mode);
         }
     }
 }

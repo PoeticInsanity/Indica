@@ -488,6 +488,11 @@ impl DynamicRun {
             n,
         }
     }
+
+    #[cfg(test)]
+    pub(crate) fn has_for_test(&self, slot: u32) -> bool {
+        (self.first..self.first + self.n).contains(&slot)
+    }
 }
 
 pub(crate) fn release_dynamic(run: DynamicRun) {
@@ -540,6 +545,10 @@ const RTV_TAG: u32 = u32::from_le_bytes(*b"vRTV");
 const _: () = assert!(size_of::<RtvRecord>() <= 112);
 
 impl RtvRecord {
+    pub(crate) fn word(&self) -> u64 {
+        self.desc.iter().fold(u64::from(self.described), |h, &w| crate::submission::split_proof::mix(h, u64::from(w)))
+    }
+
     pub(crate) fn desc(
         &self,
     ) -> Option<windows::Win32::Graphics::Direct3D12::D3D12_RENDER_TARGET_VIEW_DESC> {
@@ -961,11 +970,17 @@ fn constant_words(address: u64, size: u32) -> Option<[u32; 2]> {
     Some(kind_words(CONSTANT, code << CONSTANT_ADDRESS_BITS | address))
 }
 
-fn constant_of(i: u32, generation: u32) -> View {
+#[inline]
+fn constants_of(i: u32, generation: u32) -> (u64, u32) {
     let payload = payload(i, generation);
     let code = (payload >> CONSTANT_ADDRESS_BITS) as u32;
     let size = if code >> 14 == 0 { code } else { (code & 0x3fff) << 8 };
-    View::Constant(payload & ((1 << CONSTANT_ADDRESS_BITS) - 1), size)
+    (payload & ((1 << CONSTANT_ADDRESS_BITS) - 1), size)
+}
+
+fn constant_of(i: u32, generation: u32) -> View {
+    let (address, size) = constants_of(i, generation);
+    View::Constant(address, size)
 }
 
 fn shape_of(unordered: bool, resource: &[u32; 14], desc: &[u32; 16]) -> (Shape, u64) {
@@ -1599,6 +1614,32 @@ pub(crate) fn read_records_batch<T>(entries: &[T], out: &mut [[u64; 4]], handle_
     }
 }
 
+pub(crate) fn read_table(table: u64, count: usize, out: &mut Vec<[u32; 8]>) {
+    use std::sync::atomic::{Ordering, fence};
+    let (park, together) = (record_park(), together());
+    let span = 32 << together;
+    out.reserve(count);
+    let (mut handle, mut left) = (table, count);
+    while left != 0 {
+        let n = left.min((span - handle % span).div_ceil(32) as usize);
+        let stripe = &STRIPE[stripe_index(handle, park, together)].0;
+        let records = (0..n as u64).map(|k| handle + 32 * k);
+        let (read, before) = (out.len(), stripe.load(Ordering::Acquire));
+        let mut stands = before & STRIPE_WRITERS == 0;
+        if stands {
+            out.extend(records.clone().map(read_words::<8>));
+            fence(Ordering::Acquire);
+            stands = stripe.load(Ordering::Relaxed) == before;
+        }
+        if !stands {
+            out.truncate(read);
+            out.extend(records.map(|handle| read_in(stripe, park, || read_words::<8>(handle))));
+        }
+        handle += 32 * n as u64;
+        left -= n;
+    }
+}
+
 #[inline]
 fn read_in<const N: usize>(
     stripe: &std::sync::atomic::AtomicU64,
@@ -1831,12 +1872,39 @@ pub(crate) struct Record {
     pub(crate) carried: [u32; 5],
 }
 
+impl Record {
+    #[inline]
+    pub(crate) fn of(&[_, i, generation, a, b, c, d, e]: &[u32; 8]) -> Self {
+        Record { i, generation, carried: [a, b, c, d, e] }
+    }
+}
+
 pub(crate) fn staged_record(handle: u64) -> Option<Record> {
     staged_words(read_record::<8>(handle))
 }
 
-pub(super) fn staged_words([tag, i, generation, a, b, c, d, e]: [u32; 8]) -> Option<Record> {
-    (tag == VIEW_TAG && generation >> KIND_SHIFT != CONSTANT).then_some(Record { i, generation, carried: [a, b, c, d, e] })
+#[inline]
+pub(super) fn is_view(&[tag, ..]: &[u32; 8]) -> bool {
+    tag == VIEW_TAG
+}
+
+#[inline]
+pub(super) fn constants_in(&[_, i, generation, ..]: &[u32; 8]) -> Option<(u64, u32)> {
+    (generation >> KIND_SHIFT == CONSTANT).then(|| constants_of(i, generation))
+}
+
+#[inline]
+pub(super) fn words_of(record: &[u64; 4]) -> [u32; 8] {
+    unsafe { std::mem::transmute::<[u64; 4], [u32; 8]>(*record) }
+}
+
+#[inline]
+pub(super) fn pairs_of(words: &[u32; 8]) -> [u64; 4] {
+    unsafe { std::mem::transmute::<[u32; 8], [u64; 4]>(*words) }
+}
+
+pub(super) fn staged_words(words: [u32; 8]) -> Option<Record> {
+    (is_view(&words) && words[2] >> KIND_SHIFT != CONSTANT).then(|| Record::of(&words))
 }
 
 fn words<const N: usize>(desc: *const [u32; N]) -> Option<[u32; N]> {

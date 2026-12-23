@@ -346,6 +346,7 @@ pub(crate) struct Hosted {
     refused: Refusal,
     kind: usize,
     ready: AtomicBool,
+    in_pc: AtomicBool,
     sent: AtomicU64,
     queued: std::sync::atomic::AtomicU32,
     left: AtomicBool,
@@ -604,6 +605,7 @@ impl Hosted {
             refused: Refusal::none(Of::Streamed),
             kind,
             ready: AtomicBool::new(false),
+            in_pc: AtomicBool::new(false),
             sent: AtomicU64::new(0),
             queued: Default::default(),
             left: AtomicBool::new(false),
@@ -689,6 +691,7 @@ impl Hosted {
         );
         if won {
             self.refused.met();
+            self.in_pc.store(self.made().is_some_and(crate::textures::heap::is_in_pc), Relaxed);
         }
         if won && let Some(bytes) = self.bytes() {
             Self::count_made(bytes, self.kind, if attempt == Attempt::Ahead { Maker::Thread } else { by });
@@ -746,6 +749,10 @@ impl Hosted {
 
     pub(crate) fn bytes(&self) -> Option<u64> {
         self.made.get()?.as_ref().map(|(_, bytes)| *bytes)
+    }
+
+    pub(crate) fn in_pc(&self) -> bool {
+        self.in_pc.load(Relaxed)
     }
 
     pub(crate) fn unmade(&self) -> bool {
@@ -3240,7 +3247,7 @@ fn fill_mirrors_with_copies(
             })
         };
         let footprints = cached.or_else(|| {
-            let f = Arc::new(footprints(&unsafe { host.texture.GetDesc() }, first, 0)?);
+            let f = Arc::new(footprints(&crate::host::desc_of(&host.texture), first, 0)?);
             with_objects(|o| {
                 if let Some(fed) = o.fed.get_mut(&key).filter(|f| Arc::ptr_eq(&f.layout, &layout)) {
                     fed.footprints.push((first, f.clone()));

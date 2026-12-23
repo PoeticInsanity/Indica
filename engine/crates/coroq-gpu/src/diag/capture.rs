@@ -210,6 +210,7 @@ pub(crate) fn track_present_draws(frame: u64, drawn: u64) {
     crate::overlay::bench::frame();
     crate::memory::card_budget::config_fit::frame();
     timed_choose(frame);
+    flight_choose(frame);
     let first_scene = scene_frame(draws) && !SCENE.swap(true, Relaxed);
     super::dark_entry::guest(frame, draws, first_scene);
     if first_scene {
@@ -238,6 +239,34 @@ fn timed_list() -> &'static [u64] {
     static TIMED_CAPTURE_MS: std::sync::OnceLock<Vec<u64>> = std::sync::OnceLock::new();
     TIMED_CAPTURE_MS
         .get_or_init(|| times_of(&std::env::var("COROQ_CAPTURE_WORLD_MS").unwrap_or_default()))
+}
+
+struct Flight {
+    at: i64,
+    taken: std::sync::atomic::AtomicBool,
+}
+
+impl Flight {
+    fn asked(value: Option<&str>) -> Option<Flight> {
+        let at = value?.trim().parse().ok().filter(|&at| at >= 0)?;
+        Some(Flight { at, taken: std::sync::atomic::AtomicBool::new(false) })
+    }
+
+    fn due(&self, second: Option<i64>) -> bool {
+        let due = second.is_some_and(|second| second >= self.at);
+        !self.taken.swap(due, std::sync::atomic::Ordering::Relaxed) && due
+    }
+}
+
+fn flight_choose(frame: u64) {
+    static FLIGHT: std::sync::OnceLock<Option<Flight>> = std::sync::OnceLock::new();
+    let flight = FLIGHT.get_or_init(|| Flight::asked(std::env::var("COROQ_CAPTURE_FLIGHT").ok().as_deref()));
+    if let Some(flight) = flight
+        && flight.due(crate::overlay::bench::flight_second())
+    {
+        NOW.store(frame + 2, std::sync::atomic::Ordering::Relaxed);
+        tracing::info!(frame = frame + 2, second = flight.at, "capture: this frame of the benchmark's flight (COROQ_CAPTURE_FLIGHT)");
+    }
 }
 
 fn times_of(text: &str) -> Vec<u64> {
@@ -452,8 +481,8 @@ fn record_subresource_readback(
 ) -> Option<(ID3D12Resource, D3D12_PLACED_SUBRESOURCE_FOOTPRINT)> {
     let mut footprint = D3D12_PLACED_SUBRESOURCE_FOOTPRINT::default();
     let mut total = 0;
+    let desc = crate::host::desc_of(texture);
     unsafe {
-        let desc = texture.GetDesc();
         device.GetCopyableFootprints(
             &desc,
             sub,
@@ -573,7 +602,10 @@ pub(crate) fn track_dumped_target(resource: crate::device::object::This) {
 
 #[cfg(feature = "diagnostics")]
 pub(crate) fn dump_render_targets(frame: u64) {
-    let targets = std::mem::take(&mut *DUMPED_TARGETS.lock().unwrap_or_else(|e| e.into_inner()));
+    let mut targets = std::mem::take(&mut *DUMPED_TARGETS.lock().unwrap_or_else(|e| e.into_inner()));
+    if std::env::var("COROQ_CAPTURE_TARGETS").is_ok_and(|v| v.trim() == "0") {
+        targets.clear();
+    }
     let Some(host) = crate::host::host() else { return };
     for (i, (resource, copy)) in targets.iter().enumerate() {
         let texture = &copy.texture;
@@ -1560,4 +1592,19 @@ static PROBE_LEVELS: std::sync::Mutex<std::collections::VecDeque<u8>> =
 pub(crate) fn recent_probe_levels() -> Vec<u8> {
     let levels = PROBE_LEVELS.lock().unwrap_or_else(|e| e.into_inner());
     levels.iter().copied().collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_flight_is_captured_once_when_its_second_comes() {
+        let flight = Flight::asked(Some(" 25 ")).unwrap();
+        let seconds = [None, Some(0), Some(24), Some(25), Some(25), Some(26), None, Some(3), Some(27), Some(28)];
+        let due: Vec<bool> = seconds.into_iter().map(|second| flight.due(second)).collect();
+        assert_eq!(due, [false, false, false, true, false, false, false, false, true, false]);
+        assert!(Flight::asked(None).is_none() && Flight::asked(Some("")).is_none() && Flight::asked(Some("-1")).is_none());
+        assert!(Flight::asked(Some("0")).unwrap().due(Some(0)));
+    }
 }

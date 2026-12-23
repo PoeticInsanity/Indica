@@ -22,6 +22,7 @@ struct Gpu {
     uma: Option<bool>,
     sm66: Option<bool>,
     mesh: Option<bool>,
+    barycentrics: Option<bool>,
     bindless: Option<bool>,
     root11: Option<bool>,
     barriers: Option<bool>,
@@ -87,6 +88,11 @@ impl Gpu {
             D3D12_FEATURE_DATA_D3D12_OPTIONS7::default()
         )
         .map(|v| v.MeshShaderTier.0 > D3D12_MESH_SHADER_TIER_NOT_SUPPORTED.0);
+        gpu.barycentrics = query!(
+            D3D12_FEATURE_D3D12_OPTIONS3,
+            D3D12_FEATURE_DATA_D3D12_OPTIONS3::default()
+        )
+        .map(|v| v.BarycentricsSupported.as_bool());
         gpu.bindless = query!(
             D3D12_FEATURE_D3D12_OPTIONS,
             D3D12_FEATURE_DATA_D3D12_OPTIONS::default()

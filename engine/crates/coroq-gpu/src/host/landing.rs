@@ -44,7 +44,7 @@ fn recycle_retired_lists() {
             }
             LAND_STATS[1].fetch_max(at.elapsed().as_micros() as u64, Ordering::Relaxed);
         }
-        if !reuse || landed.capacity() > super::flights::LATE_MOST {
+        if !reuse || landed.capacity() > super::flights::late_most() {
             landed = Vec::new();
         }
     }
@@ -108,7 +108,9 @@ fn relay_worker() {
                         fence_state::stop("the relay, with nothing in flight");
                     }
                     let _noted = crate::diag::stall::doing(crate::diag::stall::Doing::Idle, 0);
+                    let chained = crate::diag::frame_chain::mark();
                     line = RELAY_MOVED.wait(line).unwrap_or_else(|e| e.into_inner());
+                    crate::diag::frame_chain::waited(chained, crate::diag::frame_chain::key::RELAYED);
                     continue;
                 }
                 let fences: Vec<Option<(usize, u64)>> = line
@@ -230,6 +232,7 @@ pub(super) fn read_backs(list: &HostList) {
     for rows in &list.deferred().backs {
         rows.deliver();
     }
+    list.watched_landed();
 }
 
 pub(super) fn hand_back(back: &[Declared]) {
@@ -269,6 +272,7 @@ pub(super) fn hand_back(back: &[Declared]) {
 impl Host {
     fn relay_land(&self, items: Vec<Late>, fetch: &mut Option<RelayFetch>) {
         let _zone = coroq_telemetry::zone!("relay: land flights");
+        let _chained = crate::diag::frame_chain::span(crate::diag::frame_chain::Kind::Landing);
         let landing = std::time::Instant::now();
         let _phase = crate::diag::vm_calls::enter_phase(crate::diag::vm_calls::SubmissionPhase::RelayLand);
         {
@@ -402,6 +406,7 @@ impl Host {
             *poke = true;
         }
         LINE_MOVED.notify_all();
+        crate::diag::frame_chain::wakes(crate::diag::frame_chain::key::LANDED);
         BATCH_RETIRED.notify_all();
         if last > 0 {
             bury(last);

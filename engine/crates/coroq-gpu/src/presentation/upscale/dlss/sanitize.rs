@@ -206,6 +206,7 @@ unsafe impl Send for Slot {}
 static POOL: Mutex<Vec<Slot>> = Mutex::new(Vec::new());
 
 pub(super) fn clear() {
+    *STEADINESS.lock().unwrap_or_else(|e| e.into_inner()) = Steadiness::new();
     let old = std::mem::take(&mut *POOL.lock().unwrap_or_else(|e| e.into_inner()));
     if !old.is_empty() {
         crate::host::retire(old);
@@ -252,11 +253,77 @@ fn reusable(have: [u32; 2], source: [u32; 2]) -> bool {
     have[0] >= source[0] && have[1] >= source[1] && pixels(have) <= 2 * pixels(source)
 }
 
-fn acquire_output(device: &ID3D12Device, key: Key) -> Option<ID3D12Resource> {
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(in crate::presentation::upscale) enum Fit {
+    Source,
+    Render,
+}
+
+impl Fit {
+    fn size(self, render: [u32; 2], source: [u32; 2]) -> [u32; 2] {
+        match self {
+            Self::Source => source,
+            Self::Render => area(render, source),
+        }
+    }
+
+    fn takes(self, have: [u32; 2], wanted: [u32; 2]) -> bool {
+        match self {
+            Self::Source => reusable(have, wanted),
+            Self::Render => have == wanted,
+        }
+    }
+}
+
+const MOST_MOVES: u32 = 3;
+const STEADY_PICTURES: u32 = 600;
+
+struct Steadiness {
+    render: [u32; 2],
+    same: u32,
+    moves: u32,
+}
+
+static STEADINESS: Mutex<Steadiness> = Mutex::new(Steadiness::new());
+
+impl Steadiness {
+    const fn new() -> Self {
+        Self { render: [0; 2], same: 0, moves: 0 }
+    }
+
+    fn holds(&mut self, render: [u32; 2]) -> bool {
+        if self.render == render {
+            self.same = self.same.saturating_add(1);
+            if self.same >= STEADY_PICTURES {
+                self.moves = 0;
+            }
+        } else {
+            self.moves += u32::from(self.render != [0; 2] && self.moves <= MOST_MOVES);
+            (self.render, self.same) = (render, 0);
+        }
+        self.moves <= MOST_MOVES
+    }
+}
+
+fn fit_now(asked: Fit, render: [u32; 2]) -> Fit {
+    if asked == Fit::Source || STEADINESS.lock().unwrap_or_else(|e| e.into_inner()).holds(render) {
+        return asked;
+    }
+    static SAID: AtomicBool = AtomicBool::new(false);
+    if !SAID.swap(true, Relaxed) {
+        tracing::info!(
+            render = format_args!("{}x{}", render[0], render[1]),
+            "FSR: the title's render size keeps moving: its copies are as large as the title's textures until it holds (said once)"
+        );
+    }
+    Fit::Source
+}
+
+fn acquire_output(device: &ID3D12Device, key: Key, fit: Fit) -> Option<ID3D12Resource> {
     let mut pool = POOL.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(slot) = pool
         .iter_mut()
-        .find(|s| s.key.kind == key.kind && s.key.format == key.format && reusable(s.key.size, key.size))
+        .find(|s| s.key.kind == key.kind && s.key.format == key.format && fit.takes(s.key.size, key.size))
     {
         let texture = slot.textures[slot.next % slot.textures.len()].clone();
         slot.next = slot.next.wrapping_add(1);
@@ -302,8 +369,7 @@ fn passed(desc: &D3D12_RESOURCE_DESC, kind: Kind) {
     }
 }
 
-fn plan<'a>(device: &ID3D12Device, source: Option<&'a ID3D12Resource>, kind: Kind, render: [u32; 2]) -> Option<Job<'a>> {
-    let source = source?;
+fn plan<'a>(device: &ID3D12Device, source: &'a ID3D12Resource, kind: Kind, render: [u32; 2], fit: Fit) -> Option<Job<'a>> {
     if render.contains(&0) {
         return None;
     }
@@ -322,9 +388,10 @@ fn plan<'a>(device: &ID3D12Device, source: Option<&'a ID3D12Resource>, kind: Kin
         passed(&desc, kind);
         return None;
     };
-    let size = [desc.Width as u32, desc.Height];
-    let out = acquire_output(device, Key { kind, format, size })?;
-    let [width, height] = area(render, size);
+    let source_size = [desc.Width as u32, desc.Height];
+    let size = fit.size(render, source_size);
+    let out = acquire_output(device, Key { kind, format, size }, fit)?;
+    let [width, height] = area(render, source_size);
     let words = [width, height, if kind == Kind::Color { NON_NEGATIVE } else { 0 }];
     Some(Job { source, out, format, words })
 }
@@ -354,7 +421,7 @@ pub(super) fn record_pair(
     if !enabled() {
         return (None, None);
     }
-    record_inputs(list, state, color, color_render, vectors, vector_render)
+    record_inputs(list, state, [(color, color_render), (vectors, vector_render)], Fit::Source)
 }
 
 pub(in crate::presentation::upscale) fn fsr_enabled() -> bool {
@@ -366,6 +433,19 @@ pub(in crate::presentation::upscale) fn fsr_enabled() -> bool {
             "FSR: colour and motion vectors cleaned of NaN and infinity before FSR reads them (COROQ_FSR_SANITIZE)"
         );
         on
+    })
+}
+
+pub(in crate::presentation::upscale) fn fsr_fit() -> Fit {
+    static FIT: OnceLock<Fit> = OnceLock::new();
+    *FIT.get_or_init(|| {
+        let exact = enabled_by(std::env::var("COROQ_FSR_EXACT_INPUTS").ok().as_deref());
+        tracing::info!(
+            exact,
+            "FSR: its colour and motion vectors are {} (COROQ_FSR_EXACT_INPUTS)",
+            if exact { "of the render size to the pixel" } else { "as large as the title's textures or a former copy" }
+        );
+        if exact { Fit::Render } else { Fit::Source }
     })
 }
 
@@ -384,17 +464,16 @@ pub(in crate::presentation::upscale) fn xess_enabled() -> bool {
 pub(in crate::presentation::upscale) fn record_inputs(
     list: &HostList,
     state: &mut crate::submission::draw::State,
-    color: &ID3D12Resource,
-    color_render: [u32; 2],
-    vectors: &ID3D12Resource,
-    vector_render: [u32; 2],
+    [(color, color_render), (vectors, vector_render)]: [(&ID3D12Resource, [u32; 2]); 2],
+    fit: Fit,
 ) -> (Option<ID3D12Resource>, Option<ID3D12Resource>) {
     let Some(host) = crate::host::host() else { return (None, None) };
     let device = &host.device;
     let Some(pass) = pass(device) else { return (None, None) };
+    let fit = fit_now(fit, color_render);
     let jobs = [
-        plan(device, Some(color), Kind::Color, color_render),
-        plan(device, Some(vectors), Kind::Vectors, vector_render),
+        plan(device, color, Kind::Color, color_render, fit),
+        plan(device, vectors, Kind::Vectors, vector_render, fit),
     ];
     if jobs.iter().all(Option::is_none) {
         return (None, None);
@@ -502,6 +581,28 @@ mod tests {
         assert!(!reusable([2560, 1440], [3840, 2160]));
         assert!(!reusable([3840, 1440], [3440, 1600]));
         assert!(!reusable([3840, 2160], [1920, 1080]));
+    }
+
+    #[test]
+    fn fsr_never_gets_a_copy_larger_than_the_render() {
+        let source = [2560, 1440];
+        assert_eq!(Fit::Render.size([1506, 847], source), [1506, 847]);
+        assert_eq!(Fit::Source.size([1506, 847], source), source);
+        assert_eq!(Fit::Render.size([4000, 2000], source), source);
+        assert!(Fit::Render.takes([1280, 720], [1280, 720]));
+        assert!(!Fit::Render.takes([1506, 847], [1280, 720]));
+        assert!(Fit::Source.takes([1506, 847], [1280, 720]));
+    }
+
+    #[test]
+    fn a_render_size_that_keeps_moving_does_not_remake_the_copies_each_time() {
+        let mut steadiness = Steadiness::new();
+        let moving: [[u32; 2]; 7] = std::array::from_fn(|i| [1280 - 16 * i as u32, 720 - 9 * i as u32]);
+        assert_eq!(moving.map(|render| steadiness.holds(render)), [true, true, true, true, false, false, false]);
+        let last = moving[6];
+        let exact_again = (1..).find(|_| steadiness.holds(last));
+        assert_eq!(exact_again, Some(STEADY_PICTURES));
+        assert!(steadiness.holds([1280, 720]), "a change after a long hold, as a player's choice, is followed");
     }
 
     #[test]

@@ -318,6 +318,7 @@ pub(crate) fn seen(what: Seen) {
 
 pub(crate) fn second() {
     static SECONDS: AtomicU64 = AtomicU64::new(0);
+    crate::textures::resource::twin_pages::second();
     if SECONDS.fetch_add(1, Relaxed) % 60 != 59 {
         return;
     }
@@ -329,7 +330,7 @@ pub(crate) fn second() {
          access); copies between a depth texture and its twin {} made, {} left out for a \
          discard, {} left out as the list made the pair equal already, {} trimmed to a strip, {} left out as no \
          shader has a view of the twin ({unviewed} such twins, {} MB; the title describes {described} of them, {late} got \
-         a view later)",
+         a view later){}",
         u8::from(on()),
         c[Seen::Global as usize],
         c[Seen::GlobalLeft as usize],
@@ -339,7 +340,9 @@ pub(crate) fn second() {
         c[Seen::Strip as usize],
         c[Seen::LeftUnviewed as usize],
         unviewed_bytes >> 20,
+        crate::textures::resource::twin_pages::text(),
     );
+    super::twin_kinds::line();
 }
 
 #[cfg(test)]

@@ -69,7 +69,9 @@ pub(crate) enum Lever {
     VendorLatency,
     ArcDred,
     ArcExposureWait,
+    ArcDispatchOverlap,
     ArcTableAtomics,
+    ArcRtUpdates,
     RtDropUnbuilt,
     BarrierMerge,
     BarrierSkipReads,
@@ -89,7 +91,9 @@ pub(crate) enum Lever {
     RtOrderPositionCopies,
     RtStagePostBuild,
     RtFullTlas,
+    RtBrokenPoints,
     MeshConservative,
+    MeshOrder,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -152,7 +156,7 @@ const fn by_chip(lever: Lever, switch: &'static str, columns: [Setting; 4], chip
 }
 
 #[rustfmt::skip]
-pub(crate) const TABLE: [Row; 40] = [
+pub(crate) const TABLE: [Row; 44] = [
     row(Lever::AmdHeapFirst, "COROQ_AMD_HEAP_FIRST", [On, On, On, On]),
     row(Lever::AmdKillExit, "COROQ_AMD_KILL_EXIT", [On, On, On, On]),
     row(Lever::AmdUavCoherence, "COROQ_AMD_UAV_COHERENCE", [Off, Off, Off, Off]),
@@ -172,7 +176,9 @@ pub(crate) const TABLE: [Row; 40] = [
     row(Lever::VendorLatency, "COROQ_VENDOR_LATENCY_DEFAULT", [Off, Off, Auto, Auto]),
     row(Lever::ArcDred, "COROQ_ARC_DRED", [Off, On, Off, Off]),
     row(Lever::ArcExposureWait, "COROQ_ARC_EXPOSURE_WAIT", [Off, On, Off, Off]),
+    row(Lever::ArcDispatchOverlap, "COROQ_ARC_DISPATCH_OVERLAP", [Off, On, Off, Off]),
     row(Lever::ArcTableAtomics, "COROQ_ARC_TABLE_ATOMICS", [Off, On, Off, Off]),
+    row(Lever::ArcRtUpdates, "COROQ_ARC_RT_UPDATES", [Off, On, Off, Off]),
     row(Lever::RtDropUnbuilt, "COROQ_RT_DROP_UNBUILT", [On, On, Off, Off]),
     row(Lever::BarrierMerge, "COROQ_BARRIER_MERGE", [On, On, On, On]),
     row(Lever::BarrierSkipReads, "COROQ_BARRIER_SKIP_READS", [On, On, On, On]),
@@ -192,7 +198,9 @@ pub(crate) const TABLE: [Row; 40] = [
     by_chip(Lever::RtOrderPositionCopies, "COROQ_RT_ORDER_POSITION_COPIES", [Off, Off, Off, Off], &[(Chip::Rdna2, On)]),
     by_chip(Lever::RtStagePostBuild, "COROQ_RT_STAGE_POST_BUILD", [Off, Off, Off, Off], &[(Chip::Rdna2, On)]),
     row(Lever::RtFullTlas, "COROQ_RT_FULL_TLAS", [On, Off, Off, Off]),
+    row(Lever::RtBrokenPoints, "COROQ_RT_BROKEN_POINTS", [On, Off, Off, Off]),
     by_chip(Lever::MeshConservative, "COROQ_MESH_CONSERVATIVE", [On, On, On, On], &[(Chip::Rdna3, Off)]),
+    by_chip(Lever::MeshOrder, "COROQ_MESH_ORDER", [Off, Off, Off, Off], &[(Chip::Rdna3, On)]),
 ];
 
 impl Lever {
@@ -494,4 +502,19 @@ fn rdna3_makes_mesh_pipelines_without_conservative_rasterization() {
     assert_eq!(on(Lever::MeshConservative, (AMD, 0x7550)), Some(true));
     assert_eq!(on(Lever::MeshConservative, (NVIDIA, 0x2c02)), Some(true));
     assert_eq!(state_in(Lever::MeshConservative, Some("1"), (AMD, 0x744c), None), Some(true));
+}
+
+#[test]
+fn an_integrated_radeon_takes_the_levers_of_its_generation() {
+    let on = |lever, device| state_in(lever, None, (AMD, device), None);
+    for device in [0x1114, 0x150e, 0x1586, 0x15bf, 0x15c8, 0x1900, 0x1901] {
+        assert_eq!(chip_of(AMD, device), Some(Chip::Rdna3), "{device:#06x}");
+        assert_eq!(on(Lever::MeshConservative, device), Some(false), "{device:#06x}");
+        assert_eq!(rt_gathers(AMD, device), [true, true], "{device:#06x}");
+    }
+    for device in [0x13c0, 0x1435, 0x1506, 0x163f, 0x164e, 0x1681] {
+        assert_eq!(chip_of(AMD, device), Some(Chip::Rdna2), "{device:#06x}");
+        assert_eq!(on(Lever::RtStagePostBuild, device), Some(true), "{device:#06x}");
+        assert_eq!(rt_max_batch(AMD, device), 4, "{device:#06x}");
+    }
 }

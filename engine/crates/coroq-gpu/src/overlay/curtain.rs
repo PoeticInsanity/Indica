@@ -69,6 +69,7 @@ struct State {
     controls: Vec<f32>,
     medians: Vec<f32>,
     said_at: Option<Instant>,
+    makes_features: bool,
     waited_for_pipelines: bool,
     early: bool,
     lit: u32,
@@ -90,6 +91,7 @@ pub(crate) fn frame(draws: u64) {
         return;
     }
     let pending = crate::pipeline::waited_for();
+    s.makes_features = crate::presentation::upscale::dlss::making();
     let previous = s.phase;
     advance(
         s,
@@ -124,6 +126,7 @@ fn initial(now: Instant, rehydrated: u64) -> State {
         controls: Vec::new(),
         medians: Vec::new(),
         said_at: None,
+        makes_features: false,
         waited_for_pipelines: false,
         early: false,
         lit: 0,
@@ -254,7 +257,11 @@ fn advance(s: &mut State, now: Instant, draws: u64, pending: u64, rehydrated: u6
                 && without_tiles
             {
                 s.waited_for_pipelines = true;
-                tracing::info!(pipelines = pending, "world curtain: the picture has settled; it waits for the pipelines the title asked for to be made");
+                tracing::info!(
+                    pipelines = pending,
+                    dlss = s.makes_features,
+                    "world curtain: the picture has settled; it waits for the pipelines the title asked for, or for DLSS's features, to be made"
+                );
             }
             if let Some(why) = why {
                 s.phase = Phase::Down;

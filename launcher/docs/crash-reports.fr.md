@@ -94,7 +94,7 @@ Les codes qui viennent de Windows plutôt que du moteur :
 
 - Après un gel que le chien de garde du jeu a arrêté, la cause indique « le jeu s'est figé, puis s'est arrêté de lui-même. », quel que soit le code.
 - Sur le code 2, le titre devient **Ce PC ne peut pas lancer le jeu**, avec ce qui manque et sans **Rejouer** : cela ne change rien tant que la cause reste.
-- Quand le déblocage de la génération multiple a été coupé après l'arrêt, la fenêtre le dit, avec **Réactiver**.
+- Quand le déblocage de la génération multiple a été coupé après l'arrêt, la fenêtre le dit, avec **Réactiver**. De même pour FSR 4 choisi sur une carte Radeon d'avant les RX 9000 : le lanceur le remet sur Auto.
 
 Que faire selon la cause : [Dépannage](troubleshooting.fr.md).
 
@@ -145,4 +145,4 @@ Les rapports qu'une version antérieure gardait pour les envoyer restent sur ce 
 
 ### Ce qui est masqué
 
-Les chemins privés, les noms d'utilisateur et d'ordinateur et les jetons sont masqués, dans votre texte aussi ; d'un long journal, seule la fin est gardée. Les adresses e-mail deviennent `[e-mail]` ; un lien ne garde que son site ; les adresses IP et les identifiants sont masqués. Les fichiers de jeu et les sauvegardes ne sont jamais inclus.
+Les chemins privés, les noms d'utilisateur et d'ordinateur et les jetons sont masqués, dans votre texte aussi ; d'un long journal, seuls le début et la fin sont gardés, avec une ligne qui dit combien il manque entre les deux. Les adresses e-mail deviennent `[e-mail]` ; un lien ne garde que son site ; les adresses IP et les identifiants sont masqués. Les fichiers de jeu et les sauvegardes ne sont jamais inclus.

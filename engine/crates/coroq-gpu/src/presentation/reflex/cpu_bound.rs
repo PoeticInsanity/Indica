@@ -8,6 +8,8 @@ use std::time::Instant;
 
 use smallvec::SmallVec;
 
+use super::sleep_cost::SleepCost;
+use super::worth::{Rate, WORTH_US};
 use super::{Api, Calls, FRAME_COUNTER, FrameReport, LatencyResult, make_version};
 
 pub(super) const REPORTS: usize = 64;
@@ -65,6 +67,11 @@ pub(crate) struct Load {
     pub(crate) gpu_wait_us: u64,
     pub(crate) present_us: u64,
     pub(crate) paced_us: u64,
+    pub(crate) capped: bool,
+    pub(crate) useful_us: u64,
+    pub(crate) frame_us: u64,
+    pub(crate) limit_us: u64,
+    pub(crate) slept_us: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -213,17 +220,19 @@ pub(super) enum Keeps {
     GpuWait = 3,
     Present = 4,
     Cap = 5,
+    Worth = 6,
 }
 
 impl Keeps {
     const fn card(self) -> bool {
-        !matches!(self, Self::Pacing | Self::Cap)
+        !matches!(self, Self::Pacing | Self::Cap | Self::Worth)
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Change {
     Begins,
+    Rests(u64),
     Ends(Keeps),
 }
 
@@ -231,11 +240,13 @@ pub(super) struct CpuBound {
     presents: [u64; WINDOW],
     at: usize,
     calm: u32,
+    useful_us: u64,
     pub(super) need: u32,
     busy: u32,
     eased: u32,
     pub(super) without: Option<u32>,
-    pub(super) kept: [u32; 6],
+    pub(super) kept: [u32; 7],
+    pub(super) cost: SleepCost,
 }
 
 pub(super) const CALM_FRAMES: u32 = 32;
@@ -250,7 +261,18 @@ const PRESENT_US: [u64; 2] = [2_000, 5_000];
 
 impl CpuBound {
     pub(super) const fn new() -> Self {
-        Self { presents: [0; WINDOW], at: 0, calm: 0, need: CALM_FRAMES, busy: 0, eased: 0, without: None, kept: [0; 6] }
+        Self {
+            presents: [0; WINDOW],
+            at: 0,
+            calm: 0,
+            useful_us: 0,
+            need: CALM_FRAMES,
+            busy: 0,
+            eased: 0,
+            without: None,
+            kept: [0; 7],
+            cost: SleepCost::new(),
+        }
     }
 
     pub(super) fn present_us(&self) -> u64 {
@@ -266,7 +288,7 @@ impl CpuBound {
         let waits = [
             (load.gpu_wait_us >= WAIT_US[level], Keeps::GpuWait),
             (self.present_us() >= PRESENT_US[level], Keeps::Present),
-            (load.paced_us >= WAIT_US[level], Keeps::Cap),
+            (load.capped && load.paced_us >= WAIT_US[level], Keeps::Cap),
         ]
         .into_iter()
         .find_map(|(over, why)| over.then_some(why));
@@ -293,19 +315,42 @@ impl CpuBound {
         self.at = (self.at + 1) % WINDOW;
         let full = busy.is_some_and(|busy| busy >= BUSY_PERCENT[1]);
         self.busy = if full { self.busy.saturating_add(1) } else { 0 };
+        let read = busy.filter(|_| !held);
+        if let Some(frames) = self.without
+            && read.is_some()
+            && self.cost.rests(load)
+        {
+            self.without = Some(frames.saturating_add(1));
+            return None;
+        }
         let keeps = self.keeps(load, busy, held);
         if let Some(why) = keeps {
             self.kept[why as usize] += 1;
         }
         let Some(frames) = self.without else {
-            self.calm = if keeps.is_none() { self.calm + 1 } else { 0 };
+            let cost = match read {
+                Some(busy) => self.cost.asleep(load, busy),
+                None => {
+                    self.cost.restart();
+                    None
+                }
+            };
+            (self.calm, self.useful_us) =
+                if keeps.is_none() { (self.calm + 1, self.useful_us + load.useful_us) } else { (0, 0) };
             self.ease(keeps);
-            if self.calm < self.need {
+            if cost.is_none() && self.calm < self.need {
                 return None;
             }
-            self.calm = 0;
+            let (images, useful_us) = (std::mem::take(&mut self.calm), std::mem::take(&mut self.useful_us));
+            if cost.is_none() && useful_us >= WORTH_US * u64::from(images) {
+                self.kept[Keeps::Worth as usize] += images;
+                return None;
+            }
             self.without = Some(0);
-            return Some(Change::Begins);
+            self.cost.restart();
+            let Some(cost_us) = cost else { return Some(Change::Begins) };
+            self.cost.rest();
+            return Some(Change::Rests(cost_us));
         };
         let Some(why) = keeps else {
             let frames = frames.saturating_add(1);
@@ -320,6 +365,7 @@ impl CpuBound {
         }
         self.eased = 0;
         self.without = None;
+        self.cost.restart();
         Some(Change::Ends(why))
     }
 }
@@ -331,9 +377,29 @@ pub(super) struct Stamp {
     pub(super) presented: u64,
 }
 
+const IN_FLIGHT: u64 = 4;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Course {
+    images: u64,
+    us: u64,
+}
+
+impl Course {
+    const NONE: Self = Self { images: 0, us: 0 };
+
+    pub(super) fn said(self) -> String {
+        match self.images {
+            0 => "none".to_owned(),
+            n => format!("{:.1} ms ({n} images)", self.us as f64 / 1e3 / n as f64),
+        }
+    }
+}
+
 pub(super) struct Watch {
     pub(super) generation: u64,
     pub(super) bound: CpuBound,
+    pub(super) rate: Rate,
     pub(super) reading: Result<Reading, Unread>,
     seen: u64,
     next: usize,
@@ -343,6 +409,8 @@ pub(super) struct Watch {
     pub(super) busy_sum: u64,
     pub(super) read_us: u64,
     pub(super) read_longest_us: u64,
+    changed: u64,
+    pub(super) courses: [Course; 2],
     results: LatencyResult,
 }
 
@@ -351,6 +419,7 @@ impl Watch {
         Self {
             generation: 0,
             bound: CpuBound::new(),
+            rate: Rate::new(),
             reading: Err(Unread::Not),
             seen: 0,
             next: 0,
@@ -360,6 +429,8 @@ impl Watch {
             busy_sum: 0,
             read_us: 0,
             read_longest_us: 0,
+            changed: 0,
+            courses: [Course::NONE; 2],
             results: LatencyResult::ZERO,
         }
     }
@@ -371,6 +442,7 @@ impl Watch {
         self.seen = 0;
         self.next = 0;
         self.since = self.since.max(since);
+        self.changed = self.since;
     }
 
     pub(super) fn frame(&mut self, api: &Api, load: Load, held: bool, stamp: impl Fn() -> Stamp) -> Option<Change> {
@@ -387,7 +459,27 @@ impl Watch {
             }
         }
         self.reading = self.reading.and_then(|r| r.at(now.presented));
-        self.bound.frame(load, self.reading.ok().map(|r| r.busy), held)
+        let change = self.bound.frame(load, self.reading.ok().map(|r| r.busy), held);
+        if change.is_some() {
+            self.changed = now.presented;
+        }
+        change
+    }
+
+    fn follow(&mut self, after: u64) {
+        let without = usize::from(self.bound.without.is_some());
+        for r in &self.results.frames {
+            if r.frame <= after || r.frame > self.seen || r.simulation_start == 0 || r.gpu_end <= r.simulation_start {
+                continue;
+            }
+            let way = match r.frame {
+                n if n > self.changed + IN_FLIGHT => without,
+                n if n <= self.changed => 1 - without,
+                _ => continue,
+            };
+            self.courses[way].images += 1;
+            self.courses[way].us += r.gpu_end - r.simulation_start;
+        }
     }
 
     fn due(&mut self) -> bool {
@@ -419,7 +511,9 @@ impl Watch {
             self.reading = Err(Unread::Frozen(reading.newest));
             return;
         }
+        let after = self.seen.max(self.since);
         self.seen = self.seen.max(reading.newest);
+        self.follow(after);
         self.usable += 1;
         self.busy_sum += reading.busy;
     }
@@ -431,7 +525,16 @@ mod tests {
     use super::*;
     use std::collections::VecDeque;
 
-    const FREE: Load = Load { gpu_wait_us: 0, present_us: 400, paced_us: 0 };
+    const FREE: Load = Load {
+        gpu_wait_us: 0,
+        present_us: 400,
+        paced_us: 0,
+        capped: true,
+        useful_us: 0,
+        frame_us: 0,
+        limit_us: 0,
+        slept_us: 0,
+    };
 
     fn until(state: &mut CpuBound, load: Load, busy: u64, most: u32) -> Option<(u32, Change)> {
         (1..=most).find_map(|n| state.frame(load, Some(busy), false).map(|to| (n, to)))
@@ -809,6 +912,73 @@ mod tests {
         assert_eq!(s.need, 2 * CALM_FRAMES);
     }
 
+    fn played(images: u32, of: impl Fn(u32, bool) -> (Load, u64)) -> (CpuBound, Vec<(u32, Change)>, u32) {
+        let mut s = CpuBound::new();
+        let (mut changes, mut asleep) = (Vec::new(), 0);
+        for n in 0..images {
+            let sleeps = s.without.is_none();
+            asleep += u32::from(sleeps);
+            let (load, busy) = of(n, sleeps);
+            changes.extend(s.frame(load, Some(busy), false).map(|change| (n, change)));
+        }
+        (s, changes, asleep)
+    }
+
+    const TIMED: Load = Load { frame_us: 16_800, slept_us: 7_000, ..FREE };
+
+    #[test]
+    fn a_card_the_sleep_leaves_idle_goes_without_it_most_of_the_time() {
+        let awake = (Load { frame_us: 14_700, ..FREE }, 98);
+        let (s, changes, asleep) = played(20_000, |_, sleeps| if sleeps { (TIMED, 89) } else { awake });
+        assert!(asleep < 800, "{asleep}");
+        assert_eq!(s.cost.rests, 7);
+        assert_eq!(changes.len(), 13, "{changes:?}");
+        for pair in changes.chunks(2) {
+            assert_eq!(pair[0].1, Change::Rests(1_848), "{pair:?}");
+            assert!(pair.get(1).is_none_or(|end| end.1 == Change::Ends(Keeps::GpuBusy)), "{pair:?}");
+        }
+        let uneven = |n: u32, sleeps| if sleeps { (TIMED, if n % 100 < 40 { 85 } else { 92 }) } else { awake };
+        let (s, _, asleep) = played(20_000, uneven);
+        assert!(asleep < 1_000 && s.cost.rests == 7, "{asleep} {}", s.cost.rests);
+    }
+
+    #[test]
+    fn a_card_the_sleep_keeps_busy_or_a_limit_that_is_held_keeps_the_sleep() {
+        assert_eq!(played(20_000, |_, _| (TIMED, 95)).1, []);
+        let (_, changes, _) = played(5_000, |n, sleeps| {
+            let paced_us = if n % 3 == 0 { 2_000 } else { 0 };
+            (Load { frame_us: 16_667, limit_us: 16_667, paced_us, ..TIMED }, if sleeps { 70 } else { 72 })
+        });
+        assert_eq!(changes, []);
+    }
+
+    #[test]
+    fn a_card_idle_for_another_reason_than_the_sleep_keeps_it() {
+        let (_, changes, _) = played(20_000, |_, _| (Load { slept_us: 300, ..TIMED }, 89));
+        assert_eq!(changes, []);
+    }
+
+    #[test]
+    fn a_rest_ends_at_once_for_generation_or_an_unknown_card() {
+        for (busy, held, why) in [(Some(98), true, Keeps::Pacing), (None, false, Keeps::Unread)] {
+            let mut s = CpuBound::new();
+            assert!(matches!(until(&mut s, TIMED, 89, 200), Some((96, Change::Rests(1_848)))));
+            assert_eq!(until(&mut s, TIMED, 99, 300), None);
+            assert_eq!(s.cost.left(), 300);
+            assert_eq!(s.frame(TIMED, busy, held), Some(Change::Ends(why)));
+            assert_eq!(s.cost.left(), 0);
+        }
+    }
+
+    #[test]
+    fn a_screen_the_sleep_was_waiting_for_gets_it_back_and_is_seldom_asked_again() {
+        let (s, _, asleep) = played(30_000, |_, sleeps| {
+            (Load { frame_us: 16_667, present_us: if sleeps { 400 } else { 9_000 }, ..TIMED }, 89)
+        });
+        assert!(s.cost.rests <= 9, "{}", s.cost.rests);
+        assert!(asleep > 29_000, "{asleep}");
+    }
+
     #[test]
     fn reports_are_read_at_every_fourth_frame_and_at_once_after_a_reset() {
         let mut w = Watch::new();
@@ -817,7 +987,7 @@ mod tests {
         w.reading = Ok(Reading { busy: 10, newest: 70, behind: 1 });
         w.reset(3, 77);
         assert!(w.due());
-        assert_eq!((w.generation, w.reading, w.since), (3, Err(Unread::Not), 77));
+        assert_eq!((w.generation, w.reading, w.since, w.changed), (3, Err(Unread::Not), 77, 77));
     }
 
     struct Route {
@@ -876,6 +1046,26 @@ mod tests {
             (_, 0) => (22_000, 18_000),
             _ => (28_000, 22_000),
         }
+    }
+
+    #[test]
+    fn each_image_counts_on_the_side_it_was_made_on() {
+        let mut watch = Watch::new();
+        let report = |frame: u64, us: u64| FrameReport { frame, simulation_start: 1_000, gpu_end: 1_000 + us, ..FrameReport::ZERO };
+        let mut told = |changed: u64, without: Option<u32>, reports: &[FrameReport]| {
+            (watch.changed, watch.bound.without) = (changed, without);
+            watch.results.frames.fill(FrameReport::ZERO);
+            watch.results.frames[..reports.len()].copy_from_slice(reports);
+            let after = std::mem::replace(&mut watch.seen, reports.iter().map(|r| r.frame).filter(|&n| n < 1_000).max().unwrap());
+            watch.follow(after);
+            watch.courses.map(|c| (c.images, c.us))
+        };
+        assert_eq!(told(0, None, &[report(10, 20_000), report(11, 22_000), report(5_000, 90_000)]), [(2, 42_000), (0, 0)]);
+        let across = [report(11, 22_000), report(12, 24_000), report(13, 50_000), report(16, 50_000), report(17, 30_000)];
+        assert_eq!(told(12, Some(5), &across), [(3, 66_000), (1, 30_000)]);
+        assert_eq!(told(12, Some(9), &[report(18, 32_000), FrameReport { simulation_start: 0, ..report(19, 1) }]), [(3, 66_000), (2, 62_000)]);
+        assert_eq!(watch.courses.map(Course::said), ["22.0 ms (3 images)", "31.0 ms (2 images)"]);
+        assert_eq!(Course::NONE.said(), "none");
     }
 
     #[test]

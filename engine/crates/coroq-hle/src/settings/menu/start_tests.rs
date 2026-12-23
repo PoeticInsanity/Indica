@@ -5,19 +5,23 @@ use std::fs::{self, File};
 use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 use serde_json::Value;
 
-use super::super::{graphics, keep_choices_for_next_start, load};
+use super::super::{applying, get, graphics, keep_choices_for_next_start, load, put, title_menu};
+use super::sync_tests::NO_DEVICE;
 use super::tests::{MANAGER, that_waits};
 use super::*;
+use crate::modules::input::gameinput::leave_menu;
+use coroq_game::settings::SETTINGS_BLOCK_LEN;
 
 const HOME: &str = "COROQ_TEST_START_HOME";
 const WAITS: &str = "COROQ_TEST_START_WAITS";
 const PICKS: &str = "COROQ_TEST_START_PICKS";
 const LEAVES: &str = "COROQ_TEST_START_LEAVES";
 const LOCKED: &str = "COROQ_TEST_START_LOCKED";
+const TITLE: &str = "COROQ_TEST_START_TITLE";
 const GAME: &str = "0123456789abcdef";
 const LAUNCHER: &str = r#"{"format":"coroq-graphics","version":1,"language":"fr","upscaler":"fsr","dlss_mode":"performance","frame_rate_cap":40,"display":{"mode":"windowed"},"title_settings":{"motion_blur":"off"}}"#;
 const PANEL: &str = "[overlay]\nopacity = 55\nkey = \"Insert\"\n";
@@ -71,7 +75,7 @@ impl Pc {
             .env("COROQ_DATA_DIR", self.0.join("data"))
             .env("APPDATA", &self.0)
             .env("LOCALAPPDATA", &self.0)
-            .envs(given.iter().copied())
+            .envs(given.iter().copied().chain([NO_DEVICE]))
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
@@ -107,6 +111,14 @@ fn fields(file: &Path) -> Value {
     serde_json::from_str(&fs::read_to_string(file).unwrap()).unwrap()
 }
 
+fn launcher_sets(file: &Path, key: &str, value: &str) {
+    let mut own = fields(file);
+    own["title_settings"][key] = value.into();
+    own["updated_by"] = "launcher".into();
+    std::thread::sleep(Duration::from_millis(50));
+    editor::replace(file, own.to_string()).unwrap();
+}
+
 fn held(file: &Path) -> File {
     File::options().read(true).share_mode(0).open(file).unwrap()
 }
@@ -114,6 +126,51 @@ fn held(file: &Path) -> File {
 fn in_force(s: &State) -> Vec<String> {
     let picks = s.opts.iter().filter(|o| o.wanted.is_some()).map(|o| format!("{}={}", o.def.key, o.text(o.wanted)));
     picks.chain([format!("opacity={}", profile::current().opacity)]).collect()
+}
+
+static PAGE: AtomicUsize = AtomicUsize::new(0);
+
+fn title_plays(steps: &str) -> String {
+    let mut words = vec![0u128; SETTINGS_BLOCK_LEN.div_ceil(16)];
+    let block = words.as_mut_ptr().cast::<u8>();
+    leave_menu::page_at(&raw const PAGE as usize, "");
+    {
+        let mut guard = state();
+        let s = guard.as_mut().unwrap();
+        (s.manager, s.live) = (Some(&MANAGER), true);
+    }
+    let option = |key: &str| state().as_ref().unwrap().opts.iter().position(|o| o.def.key == key).unwrap();
+    let target = |i: usize| state().as_ref().unwrap().opts[i].def.target;
+    for step in steps.split(' ') {
+        match step.split_once('=') {
+            None => PAGE.store(usize::from(step == "opens"), Ordering::Release),
+            Some((key, value)) => {
+                let (from, key) = key.split_once(':').unwrap_or(("title", key));
+                let i = option(key);
+                if from != "title" {
+                    let mut guard = state();
+                    let s = guard.as_mut().unwrap();
+                    let k = s.opts[i].def.choices.iter().position(|c| c.text == value);
+                    if from == "launcher" {
+                        launcher_sets(editor::path(), key, value);
+                        graphics::reread(s, true);
+                    } else {
+                        let change = pick::Change { picks: vec![(i, k)], fields: Vec::new() };
+                        assert!(k.is_some() && pick::write(s, change, ""), "{:?}", s.menu.note);
+                    }
+                    let queued = s.opts[i].take_queued(|_, _| ());
+                    assert_eq!(queued, Some(k), "{step}");
+                }
+                unsafe {
+                    put(block, target(i), value.parse().unwrap());
+                    applying(block);
+                }
+            }
+        }
+        title_menu::look(state().as_mut().unwrap());
+    }
+    let now = |key: &str| unsafe { get(block, target(option(key))) }.unwrap();
+    format!("title gamma={} hdr_black_level={}", now("gamma"), now("hdr_black_level"))
 }
 
 #[test]
@@ -149,6 +206,9 @@ fn a_start() {
         assert!(s.menu.note.as_ref().is_some_and(|note| note.contains("overlay.toml")), "{:?}", s.menu.note);
     }
     let mut left = Vec::new();
+    if let Ok(steps) = std::env::var(TITLE) {
+        left.push(title_plays(&steps));
+    }
     if std::env::var_os(LEAVES).is_some() {
         let mut guard = state();
         let s = guard.as_mut().unwrap();
@@ -178,6 +238,17 @@ fn a_start() {
 }
 
 #[test]
+fn a_test_is_never_in_the_files_of_the_player() {
+    if std::env::var_os("COROQ_GRAPHICS_FILE").is_some() || std::env::var_os("COROQ_SETTINGS").is_some() {
+        return;
+    }
+    let own = std::env::temp_dir().join("coroq-tests");
+    for file in [editor::asked(), editor::path(), profile::path()] {
+        assert!(file.starts_with(&own), "{}", file.display());
+    }
+}
+
+#[test]
 fn a_file_that_can_be_written_is_the_one_in_use() {
     let pc = Pc::new();
     has(&pc.played(&[]), &TAKEN);
@@ -195,6 +266,23 @@ fn a_size_chosen_in_the_launcher_can_be_changed_in_the_game() {
     for size in sizes {
         fs::write(pc.graphics(), format!(r#"{{"format":"coroq-graphics","version":1,{size}}}"#)).unwrap();
         has(&pc.played(&[(LOCKED, "resolution")]), &["resolution: None"]);
+    }
+}
+
+#[test]
+fn the_settings_of_the_game_are_played_and_not_the_shared_ones() {
+    let pc = Pc::new();
+    let shared = [pc.0.join("launcher/graphics.json"), pc.0.join("Coroq/graphics.json")];
+    let others = LAUNCHER.replace("fsr", "xess").replace("performance", "dlaa");
+    for file in &shared {
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, &others).unwrap();
+        fs::write(file.with_file_name("overlay.toml"), "[overlay]\nopacity = 20\n").unwrap();
+    }
+    has(&pc.played(&[(LEAVES, "1")]), &[TAKEN[0], TAKEN[2], TAKEN[3]]);
+    assert_ne!(fs::read_to_string(pc.graphics()).unwrap(), LAUNCHER);
+    for file in &shared {
+        assert_eq!(fs::read_to_string(file).unwrap(), others);
     }
 }
 
@@ -264,6 +352,68 @@ fn the_switch_gives_the_end_with_the_menu_open_back() {
     let pc = Pc::new();
     pc.played(&[(LEAVES, "1"), ("COROQ_F10_KEEP_AT_END", "0")]);
     assert_eq!(fs::read_to_string(pc.graphics()).unwrap(), LAUNCHER);
+}
+
+fn chosen(pc: &Pc, key: &str) -> Option<String> {
+    fields(&pc.graphics())["title_settings"][key].as_str().map(str::to_owned)
+}
+
+#[test]
+fn the_brightness_chosen_in_the_title_menu_is_the_choice_of_the_next_start() {
+    let pc = Pc::new();
+    let said = pc.played(&[(TITLE, "gamma=15 opens gamma=16 gamma=17 closes gamma=17")]);
+    has(&said, &["gamma=17", "title gamma=17 hdr_black_level=0", TAKEN[2]]);
+    assert_eq!(chosen(&pc, "gamma").as_deref(), Some("17"));
+    has(&pc.played(&[(TITLE, "gamma=15")]), &["gamma=17", "title gamma=17 hdr_black_level=0"]);
+}
+
+#[test]
+fn the_last_choice_wins_between_f10_and_the_title_menu() {
+    let pc = Pc::new();
+    let said = pc.played(&[(TITLE, "gamma=15 f10:gamma=20 opens gamma=21 closes")]);
+    has(&said, &["gamma=21", "title gamma=21 hdr_black_level=0"]);
+    let said = pc.played(&[(TITLE, "gamma=21 opens gamma=22 f10:gamma=5 closes gamma=22")]);
+    has(&said, &["gamma=5", "title gamma=5 hdr_black_level=0"]);
+    assert_eq!(chosen(&pc, "gamma").as_deref(), Some("5"));
+}
+
+#[test]
+fn a_brightness_set_in_the_launcher_after_one_of_the_title_menu_is_the_one_played() {
+    let pc = Pc::new();
+    pc.played(&[(TITLE, "gamma=15 gamma=17 opens gamma=18 closes")]);
+    assert_eq!(chosen(&pc, "gamma").as_deref(), Some("18"));
+    launcher_sets(&pc.graphics(), "gamma", "20");
+    has(&pc.played(&[(TITLE, "gamma=15 gamma=18")]), &["gamma=20", "title gamma=20 hdr_black_level=0"]);
+    let said = pc.played(&[(TITLE, "gamma=15 gamma=18 opens gamma=21 gamma=22 closes")]);
+    has(&said, &["gamma=22", "title gamma=22 hdr_black_level=0"]);
+    assert_eq!(chosen(&pc, "gamma").as_deref(), Some("22"));
+}
+
+#[test]
+fn a_brightness_set_in_the_launcher_with_the_title_menu_open_counts_until_the_next_step() {
+    let pc = Pc::new();
+    let said = pc.played(&[(TITLE, "gamma=22 opens gamma=23 launcher:gamma=10")]);
+    has(&said, &["gamma=10", "title gamma=10 hdr_black_level=0"]);
+    let said = pc.played(&[(TITLE, "gamma=23 opens launcher:gamma=12 gamma=13 closes")]);
+    has(&said, &["gamma=13", "title gamma=13 hdr_black_level=0"]);
+    assert_eq!(chosen(&pc, "gamma").as_deref(), Some("13"));
+}
+
+#[test]
+fn a_brightness_given_up_in_the_title_menu_is_the_title_s_own_again() {
+    let pc = Pc::new();
+    let said = pc.played(&[(TITLE, "gamma=15 opens gamma=16 gamma=15 closes")]);
+    assert!(!said.iter().any(|line| line.starts_with("gamma=")), "{said:?}");
+    assert_eq!(chosen(&pc, "gamma").as_deref(), Some("default"));
+    has(&pc.played(&[(TITLE, "gamma=18")]), &["title gamma=18 hdr_black_level=0"]);
+}
+
+#[test]
+fn the_switch_puts_the_choice_of_f10_back_over_the_title_menu() {
+    let pc = Pc::new();
+    let said = pc.played(&[(TITLE, "gamma=15 f10:gamma=20 opens gamma=21 closes"), (title_menu::SWITCH, "0")]);
+    has(&said, &["gamma=20", "title gamma=20 hdr_black_level=0"]);
+    assert_eq!(chosen(&pc, "gamma").as_deref(), Some("20"));
 }
 
 #[test]

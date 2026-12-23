@@ -21,7 +21,7 @@ const NOTCH: f32 = 96.;
 pub(super) fn laid(s: &State) -> Laid {
     match &s.menu.search {
         Some(search) => {
-            let rows: Vec<Item> = search.rows.iter().copied().filter(|&item| model::visible(s, item)).collect();
+            let rows: Vec<Item> = search.rows.iter().copied().filter(|&item| search::shown(s, item)).collect();
             placement::found(&rows)
         }
         None => placement::page(s, s.menu.page),
@@ -238,6 +238,8 @@ fn page(s: &mut State, act: u32) {
         return;
     };
     let slot = laid.slots[at];
+    let fixed = slot.kind == Kind::Found && model::hidden_by(s, slot.item).is_some();
+    let act = if fixed { act & !(LEFT | RIGHT | DEFAULT | CLEAR) } else { act };
     if act & (UP | DOWN) != 0 {
         match next(&laid, at, act & DOWN != 0) {
             Some(to) => focus(s, &laid, to),
@@ -346,7 +348,7 @@ pub(super) fn list_of(s: &State, item: Item) -> Option<Open> {
 fn confirm(s: &mut State, slot: Slot) {
     let item = slot.item;
     if slot.kind == Kind::Found {
-        return go_to(s, item);
+        return go_to(s, model::hidden_by(s, item).unwrap_or(item));
     }
     match item {
         Item::Fold(at) => return toggle(s, usize::from(at)),
@@ -448,7 +450,7 @@ fn in_list(s: &mut State, act: u32) {
 fn take(s: &mut State, at: usize) {
     let Some(item) = s.menu.list.as_ref().filter(|open| at < open.count).map(|open| open.item) else { return };
     let done = if item == Item::Picker {
-        presets::choose(s, at)
+        presets::picker(s).at == Some(at) || presets::choose(s, at)
     } else {
         match pick::own_rate(s, item) {
             Some(i) if at == 0 => pick::own(s, i),

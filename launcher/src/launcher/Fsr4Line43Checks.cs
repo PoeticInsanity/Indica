@@ -37,9 +37,20 @@ internal static class Fsr4Line43Checks {
                 Environment.SetEnvironmentVariable(ConfigReasons.Fsr4LineSwitch,mode == "1" ? null : "0");
                 bool on = mode == "1";
                 string at = " (COROQ_FSR4_LINE=" + mode + ")";
-                Need(ConfigReasons.FsrNoteShown(rx7900,"4.1.2") == !on,"RX 7900 XTX under FSR 4.1.2: the line " + (on ? "left" : "said") + at);
-                Need(ConfigReasons.FsrNoteShown(rx7900,null) && ConfigReasons.FsrNoteShown(rx7900,"3.1.6"),"RX 7900 XTX before any game or under FSR 3.1.6: the line" + at);
-                Need(!ConfigReasons.FsrNoteShown(rtx,null) && !ConfigReasons.FsrNoteShown(rtx,"3.1.6") && !ConfigReasons.FsrNoteShown(null,null),"never off a Radeon" + at);
+                Need(ConfigReasons.FsrNoteShown(rx9070,"4.1.2","auto") == !on,"RX 9070 XT under FSR 4.1.2: the line " + (on ? "left" : "said") + at);
+                Need(ConfigReasons.FsrNoteShown(rx9070,null,"auto") && ConfigReasons.FsrNoteShown(rx9070,"3.1.6","auto"),"RX 9070 XT before any game or under FSR 3.1.6: the line" + at);
+                foreach (var older in new[]{rx7900,rx6600,rx5700}) {
+                    Need(ConfigReasons.FsrNoteShown(older,null,"auto") == !on,older.name + ", Auto: FSR 3.1, the line " + (on ? "left" : "said") + at);
+                    Need(ConfigReasons.FsrNoteShown(older,"3.1.6","4"),older.name + ", FSR 4 asked: the line" + at);
+                }
+                Need(ConfigReasons.FsrNoteShown(rx9070,null,"3.1") == !on,"FSR 3.1 asked: the line " + (on ? "left" : "said") + at);
+                foreach (string asked in new[]{"auto","4","3.1"})
+                    Need(!ConfigReasons.FsrNoteShown(rtx,null,asked) && !ConfigReasons.FsrNoteShown(rtx,"3.1.6",asked) && !ConfigReasons.FsrNoteShown(null,null,asked),"never off a Radeon, " + asked + at);
+                var left = AmdCaps("3.1.6",true,null);
+                Need(ConfigReasons.Fsr4LeftToChoose(rx7900,left,"fsr","auto") == on,"RX 7900 XTX offered FSR 4 under FSR 3.1.6: " + (on ? "said" : "left") + at);
+                Need(!ConfigReasons.Fsr4LeftToChoose(rx7900,left,"fsr","4") && !ConfigReasons.Fsr4LeftToChoose(rx7900,left,"fsr","3.1") && !ConfigReasons.Fsr4LeftToChoose(rx7900,left,"xess","auto"),"a version chosen, another upscaler: nothing" + at);
+                Need(!ConfigReasons.Fsr4LeftToChoose(rx7900,AmdCaps("4.1.2",true,null),"fsr","auto") && !ConfigReasons.Fsr4LeftToChoose(rx7900,AmdCaps("3.1.6",false,"not_offered"),"fsr","auto")
+                    && !ConfigReasons.Fsr4LeftToChoose(rx7900,null,"fsr","auto") && !ConfigReasons.Fsr4LeftToChoose(rtx,Demo.GameCaps("rtx40",12288,"3.1.6"),"fsr","auto"),"FSR 4 running, not offered, no game, a GeForce: nothing" + at);
                 Need(ConfigReasons.FsrNoteShown(rx6600) && !ConfigReasons.FsrNoteShown(rtx),"the line's card, as test.42 had it" + at);
                 Need(ConfigReasons.Fsr4(rx7900,AmdCaps("4.1.2",true,null),"fsr") == null,"RX 7900 XTX offered FSR 4.1.2: nothing" + at);
                 Need(Keys(ConfigReasons.Fsr4(rx7900,AmdCaps("3.1.6",false,"not_offered"),"fsr")) == "fsr4Here","RX 7900 XTX not offered: the configuration" + at);
@@ -79,7 +90,10 @@ internal sealed partial class Shell {
                 var shell = SettingsWindow(home,code);
                 need(shell.locale.Code == code,code + ": the window runs in " + shell.locale.Code);
                 string rule = shell.T("fsr4Rule"), loaded = GameMenu.Choice("fsr",code) + " 4.1.2";
+                string choose = GameMenu.Format(shell.M("upscaler.status.fsr4_to_choose"),shell.M("menu.sw.fsr_version"));
+                need(choose.Contains("FSR 4") && choose.Contains(shell.M("menu.sw.fsr_version")) && choose.IndexOf('{') < 0,code + ": FSR 4 left to choose, its words (" + choose + ")");
                 Func<int> ruled = () => shell.RowSaid("upscaler").Count(t => t == rule);
+                Func<bool> toChoose = () => shell.RowSaid("upscaler").Contains(choose);
                 Func<bool> versioned = () => shell.RowNow("upscaler").Facts.Any(f => f[0] == shell.T("loadedLastSession") && f[1] == loaded) && shell.RowSaid("upscaler").Contains(loaded);
                 Func<string> reasons = () => {
                     var why = ConfigReasons.Fsr4(shell.SettingsGpu,shell.EngineCapabilities(),"fsr");
@@ -94,9 +108,16 @@ internal sealed partial class Shell {
                     shell.CardIs("AMD Radeon RX 7900 XTX",0x1002,24,Fsr4Line43Checks.AmdCaps("4.1.2",true,null,24),fsr());
                     need(versioned(),code + ": RX 7900 XTX, the version line (" + loaded + ")" + at);
                     need(ruled() == (on ? 0 : 1),code + ": RX 7900 XTX under FSR 4.1.2, the fixed line " + (on ? "left" : "said") + at);
-                    need(reasons().Length == 0,code + ": RX 7900 XTX offered FSR 4, no reason (" + reasons() + ")" + at);
+                    need(reasons().Length == 0 && !toChoose(),code + ": RX 7900 XTX under FSR 4, no reason (" + reasons() + ")" + at);
                     shell.CardIs("AMD Radeon RX 7900 XTX",0x1002,24,null,fsr());
-                    need(ruled() == 1,code + ": RX 7900 XTX before any game, the fixed line" + at);
+                    need(ruled() == (on ? 0 : 1) && !toChoose(),code + ": RX 7900 XTX before any game, the fixed line " + (on ? "left" : "said") + at);
+                    var four = fsr(); four.SetSwitch("fsr_version","4");
+                    shell.CardIs("AMD Radeon RX 7900 XTX",0x1002,24,null,four);
+                    need(ruled() == 1,code + ": RX 7900 XTX, FSR 4 asked, the fixed line" + at);
+                    shell.CardIs("AMD Radeon RX 7900 XTX",0x1002,24,Fsr4Line43Checks.AmdCaps("3.1.6",true,null,24),fsr());
+                    need(ruled() == (on ? 0 : 1) && toChoose() == on,code + ": RX 7900 XTX offered FSR 4 under FSR 3.1.6, where to turn it on " + (on ? "said" : "left") + at);
+                    shell.CardIs("AMD Radeon RX 9070 XT",0x1002,16,null,fsr());
+                    need(ruled() == 1,code + ": RX 9070 XT before any game, the fixed line" + at);
                     shell.CardIs("AMD Radeon RX 6600",0x1002,8,Fsr4Line43Checks.AmdCaps("3.1.6",false,"not_offered",8),fsr());
                     need(reasons() == (on ? "fsr4Here" : "fsr4Card") && ruled() == 0,code + ": RX 6600 not offered FSR 4, " + reasons() + at);
                     shell.CardIs("NVIDIA GeForce RTX 4070",0x10de,12,null,fsr());
@@ -104,8 +125,8 @@ internal sealed partial class Shell {
                 }
             }
         } finally { Environment.SetEnvironmentVariable(ConfigReasons.Fsr4LineSwitch,before); }
-        Console.WriteLine("fsr4Line43 (window): RX 7900 XTX under FSR 4.1.2 the version line alone, the fixed line before any game, an RX 6600 not offered"
-            + " the configuration, nothing on an RTX 4070, test.42's lines at 0, in " + Locale.Codes.Length + " languages");
+        Console.WriteLine("fsr4Line43 (window): RX 7900 XTX under FSR 4.1.2 the version line alone, under FSR 3.1.6 where to turn FSR 4 on, the fixed line on an RX 9070 XT"
+            + " or with FSR 4 asked, an RX 6600 not offered the configuration, nothing on an RTX 4070, test.42's lines at 0, in " + Locale.Codes.Length + " languages");
     }
 }
 }

@@ -249,6 +249,7 @@ pub(in crate::settings::menu) fn setting_choice(s: &State, i: usize, index: usiz
     let v = value as u32;
     match o.def.target {
         Target::Reflex if v == 2 && card::latency_row().is_some_and(|row| !row.boost()) => Some(tr("menu.latency.no_boost")),
+        Target::Reflex if v == 0 && card::reflex_held_on(s) => Some(tr("menu.reflex.with_fg")),
         Target::OutputSize { .. } if !output_starts(value) && !card::preview() => Some(not_available()),
         Target::OutputSize { .. } => {
             let (w, h) = unpack_size(value);
@@ -263,7 +264,12 @@ pub(in crate::settings::menu) fn setting_choice(s: &State, i: usize, index: usiz
         Target::RenderScale if value > f64::from(dlss::most_scale()) + 1e-6 => {
             Some(tell("upscaler.scale_held", &[&choices::percent((f64::from(dlss::most_scale()) * 100.0).round())]))
         }
-        Target::FrameGenerator if card::preview() => (v == 1).then(|| card::generator_lock(s)).flatten(),
+        Target::FrameGenerator if v == 3 && card::xess_warped() => Some(tr("fg.why.frame_warp")),
+        Target::FrameGenerator if card::preview() => match v {
+            1 => card::generator_lock(s),
+            2 => (card::route_visible() && card::route_next(s)).then(|| tr("fg.route.fsr_off")),
+            _ => None,
+        },
         Target::FrameGenerator if v == 1 && card::tier().is_some() => card::generator_lock(s).or_else(|| {
             if dlss::native_at_start() { None } else { fg_reason::dlss_locked() }
         }),

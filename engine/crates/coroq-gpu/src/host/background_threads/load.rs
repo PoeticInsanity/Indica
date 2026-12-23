@@ -107,6 +107,10 @@ impl Minute {
         Self { at: now, threads: HashMap::new(), work: crate::pipeline::driver_work(), ticks: 0, began: now }
     }
 
+    pub(super) fn due(&self) -> bool {
+        self.at.elapsed() >= WINDOW
+    }
+
     pub(super) fn pass(&mut self, threads: &[u32], read: impl FnMut(u32) -> Option<Times>, end: bool) {
         let now = Instant::now();
         let window = now.saturating_duration_since(self.at);

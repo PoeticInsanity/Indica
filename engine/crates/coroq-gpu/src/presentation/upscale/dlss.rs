@@ -1,13 +1,17 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod ahead;
+pub(crate) use ahead::{busy, making, used as makes_ahead};
 mod history;
 mod spare;
 pub(super) mod lighting;
 pub(super) mod mask;
 mod road_moire;
 mod sanitize;
-pub(super) use sanitize::{fsr_enabled as fsr_sanitize, record_inputs as sanitize_inputs, xess_enabled as xess_sanitize};
+pub(super) use sanitize::{
+    Fit, fsr_enabled as fsr_sanitize, fsr_fit, record_inputs as sanitize_inputs, xess_enabled as xess_sanitize,
+};
 
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering::Relaxed};
@@ -34,14 +38,16 @@ pub fn wanted() -> bool {
             LAUNCHER_PRESET.get().is_some(),
             ASKED_UPSCALER.load(Relaxed),
             crate::presentation::framegen::dlssfg::requested(),
+            series_s::stands_in(),
         );
         NATIVE_AT_START.store(native, Relaxed);
-        !native && std::env::var("COROQ_UPSCALER").map_or(true, |v| !v.trim().eq_ignore_ascii_case("off"))
+        let off = std::env::var("COROQ_UPSCALER").is_ok_and(|v| v.trim().eq_ignore_ascii_case("off"));
+        !native && (!off || series_s::stands_in())
     })
 }
 
-fn unhooked_native(launcher: bool, asked: u32, frame_generation: bool) -> bool {
-    launcher && asked == OWN && !frame_generation
+fn unhooked_native(launcher: bool, asked: u32, frame_generation: bool, stands_in: bool) -> bool {
+    launcher && asked == OWN && !frame_generation && !stands_in
 }
 
 static NATIVE_AT_START: AtomicBool = AtomicBool::new(false);
@@ -59,6 +65,7 @@ const NIS: u32 = 4;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum SeriesSFallback {
+    Temporal,
     Spatial,
     Taau,
     Console,
@@ -66,17 +73,15 @@ pub enum SeriesSFallback {
 
 pub fn series_s_fallback() -> SeriesSFallback {
     static FALLBACK: OnceLock<SeriesSFallback> = OnceLock::new();
-    *FALLBACK.get_or_init(|| match std::env::var("COROQ_S_FALLBACK") {
-        Ok(v) => match v.trim().to_ascii_lowercase().as_str() {
-            "" | "nis" => SeriesSFallback::Spatial,
-            "taau" => SeriesSFallback::Taau,
-            "console" => SeriesSFallback::Console,
-            other => {
-                tracing::warn!("upscaler: COROQ_S_FALLBACK={other} is none of nis, taau, console: nis is taken");
-                SeriesSFallback::Spatial
-            }
-        },
-        Err(_) => SeriesSFallback::Spatial,
+    *FALLBACK.get_or_init(|| {
+        let asked = std::env::var("COROQ_S_FALLBACK").ok();
+        series_s::fallback_named(asked.as_deref()).unwrap_or_else(|| {
+            tracing::warn!(
+                "upscaler: COROQ_S_FALLBACK={} is none of fsr, nis, taau, console: fsr is taken",
+                asked.as_deref().unwrap_or_default()
+            );
+            SeriesSFallback::Temporal
+        })
     })
 }
 
@@ -168,11 +173,7 @@ fn upscaler_of(taken: u64) -> u32 {
     }
 }
 
-fn arc_of(vendor: u32, name: &str) -> bool {
-    vendor == 0x8086 && name.to_ascii_lowercase().contains("arc")
-}
-
-fn xess_first() -> bool {
+pub fn xess_first() -> bool {
     static ARC: OnceLock<bool> = OnceLock::new();
     if let Some(&arc) = ARC.get() {
         return arc;
@@ -180,7 +181,7 @@ fn xess_first() -> bool {
     let Some((vendor, device, name)) = crate::host::made_adapter() else { return false };
     *ARC.get_or_init(|| {
         let on = std::env::var("COROQ_ARC_XESS_FIRST").ok().is_none_or(|v| v.trim() != "0");
-        let arc = arc_of(vendor, &name) || crate::host::arc::on_discrete_arc();
+        let arc = crate::host::arc::is_arc(vendor, device, &name);
         if arc {
             tracing::info!(
                 on,
@@ -197,30 +198,57 @@ fn chain(arc: bool) -> &'static [u32] {
     if arc { &[DLSS, XESS, FSR] } else { &[DLSS, FSR] }
 }
 
-fn answer(asked: u32, dlss: bool, fsr: bool, xess: bool, generating: bool, arc: bool) -> (u32, bool) {
-    let ready = |u: u32| match u {
-        DLSS => dlss,
-        FSR => fsr,
-        XESS => xess,
-        _ => true,
-    };
-    let first = chain(arc).iter().copied().find(|&u| ready(u));
-    match asked {
-        DEFAULT => (first.unwrap_or(OWN), false),
-        OWN if generating => first.map_or((OWN, false), |u| (u, true)),
-        u if ready(u) => (u, false),
-        _ => (OWN, false),
+#[derive(Clone, Copy)]
+struct Ready {
+    dlss: bool,
+    fsr: bool,
+    xess: bool,
+}
+
+impl Ready {
+    fn now() -> Ready {
+        Ready { dlss: ready(DLSS), fsr: ready(FSR), xess: ready(XESS) }
     }
+
+    fn has(self, upscaler: u32) -> bool {
+        match upscaler {
+            DLSS => self.dlss,
+            FSR => self.fsr,
+            XESS => self.xess,
+            _ => true,
+        }
+    }
+}
+
+fn answer(asked: u32, ready: Ready, generating: bool, arc: bool, stands_in: bool) -> (u32, bool) {
+    let first = chain(arc).iter().copied().find(|&u| ready.has(u));
+    let stand_in = if stands_in { series_s::stand_in(|u| ready.has(u)) } else { None };
+    match (asked, first) {
+        (DEFAULT, _) => (first.or(stand_in).unwrap_or(OWN), false),
+        (OWN, Some(u)) if generating => (u, true),
+        (OWN, _) => stand_in.map_or((OWN, false), |u| (u, true)),
+        (u, _) if ready.has(u) => (u, false),
+        _ => (stand_in.unwrap_or(OWN), false),
+    }
+}
+
+pub fn automatic_now() -> Option<&'static str> {
+    let ready = Ready::now();
+    chain(xess_first()).iter().copied().find(|&u| ready.has(u)).map(word)
+}
+
+#[cfg(test)]
+pub(crate) fn automatic(dlss: bool) -> &'static str {
+    name(answer(DEFAULT, Ready { dlss, fsr: true, xess: true }, false, xess_first(), false).0)
 }
 
 fn answered() -> (u32, bool) {
     let (upscaler, in_place) = answer(
         ASKED_UPSCALER.load(Relaxed),
-        ready(DLSS),
-        ready(FSR),
-        ready(XESS),
+        Ready::now(),
         crate::presentation::framegen::dlssfg::will_generate(),
         xess_first(),
+        series_s::stands_in(),
     );
     if title_aa_keeps(upscaler) {
         return (title_sizes::choice(), false);
@@ -352,11 +380,10 @@ fn title_aa_asked_in_place_of() -> Option<u32> {
     let asked = ASKED_UPSCALER.load(Relaxed);
     let (upscaler, _) = answer(
         asked,
-        ready(DLSS),
-        ready(FSR),
-        ready(XESS),
+        Ready::now(),
         crate::presentation::framegen::dlssfg::will_generate(),
         xess_first(),
+        series_s::stands_in(),
     );
     title_aa_keeps(upscaler).then_some(upscaler)
 }
@@ -625,7 +652,14 @@ fn asked_for() -> u64 {
 }
 
 pub fn for_frame_generation() -> bool {
-    ASKED_UPSCALER.load(Relaxed) == OWN && upscaler() != OWN
+    ASKED_UPSCALER.load(Relaxed) == OWN && upscaler() != OWN && !in_the_consoles_place()
+}
+
+pub fn in_the_consoles_place() -> bool {
+    series_s::stands_in()
+        && ASKED_UPSCALER.load(Relaxed) == OWN
+        && upscaler() != OWN
+        && !crate::presentation::framegen::dlssfg::will_generate()
 }
 
 pub fn asks_for_frame_generation() -> bool {
@@ -682,10 +716,15 @@ pub fn ask_custom(scale: f64) {
 }
 
 pub fn output_size() -> [u32; 2] {
-    last_sizes()
-        .map(|(s, _)| [s[2], s[3]])
-        .or_else(crate::presentation::display::title_output)
-        .unwrap_or([3840, 2160])
+    output_on(
+        crate::device::console::current(),
+        last_sizes().map(|(s, _)| [s[2], s[3]]),
+        crate::presentation::display::title_output(),
+    )
+}
+
+fn output_on(console: Console, drawn: Option<[u32; 2]>, given: Option<[u32; 2]>) -> [u32; 2] {
+    drawn.or(given).unwrap_or(console.output())
 }
 
 pub fn reset_hooked(request: usize) {
@@ -714,6 +753,7 @@ pub fn live() -> bool {
 pub struct Standing {
     pub answers: Option<(u32, Option<String>)>,
     pub for_frame_generation: bool,
+    pub for_console: bool,
     pub waits: Option<bool>,
     pub held: Option<([i32; 2], f32)>,
 }
@@ -726,6 +766,7 @@ impl Standing {
         }
         if let Some((upscaler, version)) = &self.answers {
             said.push(match (*upscaler, self.for_frame_generation) {
+                (u, _) if self.for_console => for_console_words(name(u), version.as_deref()),
                 (DLSS, true) => FOR_FRAME_GENERATION_DLSS.to_owned(),
                 (_, true) => FOR_FRAME_GENERATION_FSR.to_owned(),
                 (DLSS, false) => "DLSS answers.".to_owned(),
@@ -765,13 +806,13 @@ pub fn standing() -> Option<Standing> {
         return None;
     }
     let asked = ASKED_UPSCALER.load(Relaxed);
-    if matches!(asked, DLSS | FSR | XESS) && !ready(asked) {
+    if matches!(asked, DLSS | FSR | XESS) && !ready(asked) && !on() {
         return None;
     }
     if title_aa_in_force() {
         return None;
     }
-    let mut st = Standing { answers: None, for_frame_generation: false, waits: None, held: None };
+    let mut st = Standing { answers: None, for_frame_generation: false, for_console: false, waits: None, held: None };
     match TAKEN.load(Relaxed) {
         taken if taken != NOT_TAKEN && taken != asked_for() => st.waits = Some(live()),
         taken => {
@@ -779,7 +820,8 @@ pub fn standing() -> Option<Standing> {
             if matches!(upscaler, DLSS | FSR | XESS) {
                 let version = version_of(upscaler);
                 st.answers = Some((upscaler, version));
-                st.for_frame_generation = asked == OWN;
+                st.for_console = in_the_consoles_place();
+                st.for_frame_generation = asked == OWN && !st.for_console;
             }
         }
     }
@@ -832,6 +874,7 @@ pub fn status() -> String {
             said.push(if live() { "Waits for the title's frame reset." } else { "Taken at the next start." }.to_owned());
         }
         taken => match upscaler_of(if taken == NOT_TAKEN { asked_for() } else { taken }) {
+            u @ (DLSS | FSR | XESS) if in_the_consoles_place() => said.push(for_console_words(name(u), version_of(u).as_deref())),
             DLSS if asked == OWN => said.push(FOR_FRAME_GENERATION_DLSS.to_owned()),
             FSR if asked == OWN => said.push(FOR_FRAME_GENERATION_FSR.to_owned()),
             DLSS => said.push("DLSS answers.".to_owned()),
@@ -856,6 +899,11 @@ fn version_of(upscaler: u32) -> Option<String> {
 
 fn answers_words(name: &str, version: Option<&str>) -> String {
     version.map_or(format!("{name} answers."), |v| format!("{name} {v} answers."))
+}
+
+fn for_console_words(name: &str, version: Option<&str>) -> String {
+    let named = version.map_or_else(|| name.to_owned(), |v| format!("{name} {v}"));
+    format!("Upscaler off on Series S: {named} answers in the console's FidelityFX upscaler's place, at the title's own render size.")
 }
 
 fn held_words() -> String {
@@ -991,37 +1039,43 @@ pub fn render_frame_begins() {
     let request = RESET_REQUEST.load(Relaxed);
     let taken = TAKEN.load(Relaxed);
     let phases_ready = crate::pipeline::render_phases_ready();
-    if phases_ready
+    let (asked, own_scale) = (asked_for(), OWN_SCALE.load(Relaxed));
+    let own_waits = phases_ready
         && request != 0
         && taken != NOT_TAKEN
-        && taken == asked_for()
-        && own_scale_waits(upscaler_of(taken), OWN_SCALE.load(Relaxed), OWN_TAKEN.load(Relaxed))
-    {
+        && taken == asked
+        && own_scale_waits(upscaler_of(taken), own_scale, OWN_TAKEN.load(Relaxed));
+    let waits = should_raise_reset_request(request, taken, asked, phases_ready);
+    if !(own_waits || waits) {
+        ROOM_AT.store(0, Relaxed);
+        super::settle::idle();
+        return;
+    }
+    if ROOM_AT.load(Relaxed) == 0 && !super::settle::due([asked, own_scale]) {
+        return;
+    }
+    if own_waits {
         ROOM_AT.store(0, Relaxed);
         unsafe { (request as *mut u8).write_volatile(1) };
         return;
     }
-    if should_raise_reset_request(request, taken, asked_for(), phases_ready) {
-        let frame = crate::submission::frame::current();
-        let roomed = ROOM_AT.load(Relaxed);
-        if roomed == 0 {
-            let bytes = crate::textures::mips::drop_kept_all();
-            crate::memory::card_budget::pressure::make_room(ROOM_FOR);
-            ROOM_AT.store(frame.max(1), Relaxed);
-            tracing::info!(
-                kept_let_go_mb = bytes >> 20,
-                "upscaler: a change waits: the kept mip textures let go and none kept for {} s; the title's reset asked in {ROOM_FRAMES} frames",
-                ROOM_FOR.as_secs()
-            );
-            return;
-        }
-        if frame < roomed + ROOM_FRAMES {
-            return;
-        }
-        unsafe { (request as *mut u8).write_volatile(1) };
-    } else {
-        ROOM_AT.store(0, Relaxed);
+    let frame = crate::submission::frame::current();
+    let roomed = ROOM_AT.load(Relaxed);
+    if roomed == 0 {
+        let bytes = crate::textures::mips::drop_kept_all();
+        crate::memory::card_budget::pressure::make_room(ROOM_FOR);
+        ROOM_AT.store(frame.max(1), Relaxed);
+        tracing::info!(
+            kept_let_go_mb = bytes >> 20,
+            "upscaler: a change waits: the kept mip textures let go and none kept for {} s; the title's reset asked in {ROOM_FRAMES} frames",
+            ROOM_FOR.as_secs()
+        );
+        return;
     }
+    if frame < roomed + ROOM_FRAMES {
+        return;
+    }
+    unsafe { (request as *mut u8).write_volatile(1) };
 }
 
 static ROOM_AT: AtomicU64 = AtomicU64::new(0);
@@ -1057,6 +1111,7 @@ pub fn resetting() {
         title_sizes::reset_observation();
     }
     OWN_TAKEN.store(OWN_SCALE.load(Relaxed), Relaxed);
+    super::settle::rebuilt();
     if guard_native_resets() {
         super::reset::begin(false, true);
         return;
@@ -1182,8 +1237,24 @@ pub fn report_start() {
         u8::from(series_s::enabled())
     );
     let active = NOT_USED.get().is_none() && on();
+    let asked = ASKED_UPSCALER.load(Relaxed);
+    if active && matches!(asked, DLSS | FSR | XESS) && !ready(asked) {
+        tracing::warn!(
+            "graphics: upscaler={} not applied: {}; {} answers in its place, as Series S has no other",
+            name(asked),
+            unavailable(asked).unwrap_or("not readied"),
+            name(upscaler())
+        );
+    }
     if !active {
         report_off(status);
+    } else if in_the_consoles_place() {
+        let by = name(upscaler());
+        println!(
+            "dlss           upscaler off on Series S: {by} answers in the console's FidelityFX upscaler's place, at the \
+             title's own render scale (COROQ_S_FALLBACK=nis: NVIDIA Image Scaling, without anti-aliasing)"
+        );
+        tracing::info!("graphics: upscaler=off on Series S: {by} answers in the console's FidelityFX upscaler's place");
     } else if for_frame_generation() {
         let by = if upscaler() == FSR {
             "FSR at the title's own render scale"
@@ -1340,6 +1411,7 @@ pub(crate) struct Layout {
     set_f32: usize,
     set_d3d12: usize,
     set_pointer: usize,
+    get_pointer: usize,
     get_u32: usize,
     get_i32: usize,
     get_f32: usize,
@@ -1353,6 +1425,7 @@ pub(crate) const LAYOUTS: [Layout; 2] = [
         set_f32: 6,
         set_d3d12: 1,
         set_pointer: 0,
+        get_pointer: 8,
         get_u32: 12,
         get_i32: 11,
         get_f32: 14,
@@ -1364,6 +1437,7 @@ pub(crate) const LAYOUTS: [Layout; 2] = [
         set_f32: 1,
         set_d3d12: 6,
         set_pointer: 7,
+        get_pointer: 15,
         get_u32: 11,
         get_i32: 12,
         get_f32: 9,
@@ -1427,6 +1501,10 @@ impl Map {
     pub(crate) fn get_u32(&self, name: &std::ffi::CStr) -> Option<u32> {
         self.get(self.layout.get_u32, name).map(|v| v as u32)
     }
+
+    pub(crate) fn get_pointer(&self, name: &std::ffi::CStr) -> Option<usize> {
+        self.get(self.layout.get_pointer, name).map(|v| v as usize).filter(|&v| v != 0)
+    }
 }
 
 pub(crate) struct Ngx {
@@ -1457,7 +1535,7 @@ fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(Some(0)).collect()
 }
 
-fn core_folders() -> Vec<String> {
+pub(crate) fn core_folders() -> Vec<String> {
     [
         (r"SYSTEM\CurrentControlSet\Services\nvlddmkm\Parameters\NGXCore", "NGXPath"),
         (r"SYSTEM\CurrentControlSet\Services\nvlddmkm\NGXCore", "NGXPath"),
@@ -1787,7 +1865,8 @@ pub fn prepare() -> Result<String, String> {
         tracing::info!(preset = %preset_name(preset), why = %why.said(), "DLSS: the preset asked for every mode");
     }
     let negate_jitter = std::env::var("COROQ_DLSS_JITTER").as_deref() == Ok("negate");
-    tracing::info!("{}", crate::presentation::upscale::rr::probed(&rr_probe));
+    let reconstruction = crate::presentation::upscale::rr::probed(&rr_probe);
+    tracing::info!("{reconstruction}");
     let _ = NGX.set(Ngx {
         capability: get_capability,
         allocate,
@@ -1950,6 +2029,7 @@ struct Feature {
     output: [u32; 2],
     quality: i32,
     auto_exposure: bool,
+    ahead: bool,
     history: history::History,
     lighting: lighting::Filter,
     continuity: super::continuity::Continuity,
@@ -1973,15 +2053,17 @@ impl Kind {
 impl Drop for Feature {
     fn drop(&mut self) {
         let Some(ngx) = NGX.get() else { return };
-        let _held = lock();
-        unsafe {
-            let result = (ngx.release)(self.handle as *mut c_void);
-            if !succeeded(result) {
-                tracing::warn!(result = format_args!("{result:#x}"), "DLSS: a feature could not be released");
+        let (handle, params) = (self.handle, self.params);
+        super::ngx_lock::release(move || {
+            unsafe {
+                let result = (ngx.release)(handle as *mut c_void);
+                if !succeeded(result) {
+                    tracing::warn!(result = format_args!("{result:#x}"), "DLSS: a feature could not be released");
+                }
+                (ngx.destroy)(params as *mut Params);
             }
-            (ngx.destroy)(self.params as *mut Params);
-        }
-        RELEASED.fetch_add(1, Relaxed);
+            RELEASED.fetch_add(1, Relaxed);
+        });
     }
 }
 
@@ -1992,6 +2074,7 @@ struct Context {
     max_upscale: [u32; 2],
     feature: Mutex<Option<Arc<Feature>>>,
     spare: Mutex<Option<Arc<Feature>>>,
+    ahead: ahead::Ahead<Feature>,
     refused: Mutex<Option<([u32; 2], [u32; 2], bool, Kind)>>,
     dispatches: AtomicU64,
     idle: Mutex<spare::Idle>,
@@ -2009,6 +2092,10 @@ impl Context {
             (_, _, Some(_)) => "XeSS",
             _ => "DLSS",
         }
+    }
+
+    fn by_dlss(&self) -> bool {
+        self.fsr.is_none() && self.xess.is_none() && !self.spatial
     }
 }
 
@@ -2229,6 +2316,7 @@ pub extern "system" fn create_context(context: *mut *mut c_void, desc: *const u8
         max_upscale: [read(desc, 0x1C), read(desc, 0x20)],
         feature: Mutex::new(None),
         spare: Mutex::new(None),
+        ahead: ahead::Ahead::default(),
         refused: Mutex::new(None),
         dispatches: AtomicU64::new(0),
         idle: Mutex::new(spare::Idle::default()),
@@ -2255,6 +2343,9 @@ pub extern "system" fn create_context(context: *mut *mut c_void, desc: *const u8
         CONTEXT_UPSCALE.store(both(ctx.max_upscale), Relaxed);
     }
     crate::presentation::upscale::sharpen::prewarm_in_background(upscaler, ctx.flags & FFX_HDR != 0);
+    if ctx.by_dlss() {
+        ahead::begin(&ctx);
+    }
     unsafe { context.write(Box::into_raw(Box::new(ctx)).cast()) };
     code
 }
@@ -2322,7 +2413,7 @@ pub extern "system" fn query(context: *mut *mut c_void, desc: *mut u8) -> u32 {
     if !ctx.is_null() {
         let ctx = unsafe { &*ctx.cast::<Context>() };
         spatial = ctx.spatial;
-        dlss = ctx.fsr.is_none() && ctx.xess.is_none() && !ctx.spatial;
+        dlss = ctx.by_dlss();
         if let Some(fsr) = &ctx.fsr
             && let Some(code) = crate::presentation::upscale::fsr::query(fsr, desc)
         {
@@ -2454,20 +2545,23 @@ fn quality_serves(made: i32, made_render: [u32; 2], render: [u32; 2], exact: boo
     !exact || made != PERF_QUALITY_DLAA || made_render == render
 }
 
-pub fn applied() -> (&'static str, &'static str, Option<[u32; 2]>) {
-    let word = match upscaler() {
+fn word(upscaler: u32) -> &'static str {
+    match upscaler {
         DLSS => "dlss",
         FSR => "fsr",
         XESS => "xess",
         NIS => "nis",
         _ => "off",
-    };
+    }
+}
+
+pub fn applied() -> (&'static str, &'static str, Option<[u32; 2]>) {
     let sizes = last_sizes().map(|(s, _)| s);
     let mode = match sizes {
         Some([rw, _, ow, _]) if ow > 0 => mode_word(perf_quality(rw as f32 / ow as f32)),
         _ => mode_word(perf_quality(f32::from_bits(in_force() as u32))),
     };
-    (word, mode, sizes.map(|[rw, rh, _, _]| [rw, rh]))
+    (word(upscaler()), mode, sizes.map(|[rw, rh, _, _]| [rw, rh]))
 }
 
 static MADE_RENDER: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2];
@@ -2495,17 +2589,19 @@ fn mode_word(quality: i32) -> &'static str {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn make_feature(
-    ngx: &Ngx,
-    ctx: &Context,
-    list: *mut c_void,
+#[derive(Clone, Copy)]
+struct Order {
+    kind: Kind,
+    given: u32,
     render: [u32; 2],
     output: [u32; 2],
     quality: i32,
     auto_exposure: bool,
-    kind: Kind,
-) -> Option<Feature> {
+    ahead: bool,
+}
+
+fn make_feature(ngx: &Ngx, list: *mut c_void, order: Order) -> Option<Feature> {
+    let Order { kind, given, render, output, quality, auto_exposure, ahead } = order;
     let _zone = coroq_telemetry::zone!("upscaler: make the feature");
     let mut params = std::ptr::null_mut();
     let result = unsafe { (ngx.allocate)(&mut params) };
@@ -2515,7 +2611,7 @@ fn make_feature(
     }
     let map = Map { params, layout: ngx.layout };
     let auto_exposure = auto_exposure && (kind == Kind::Super || crate::presentation::upscale::rr::auto_exposure_on());
-    let flags = inputs::feature_flags(ctx.flags, auto_exposure);
+    let flags = inputs::feature_flags(given, auto_exposure);
     map.set_u32(c"CreationNodeMask", 1);
     map.set_u32(c"VisibilityNodeMask", 1);
     map.set_u32(c"Width", render[0]);
@@ -2592,9 +2688,10 @@ fn make_feature(
         },
         flags = format_args!("{flags:#x}"),
         made_ms = format_args!("{made_ms:.0}"),
+        ahead,
         "DLSS: feature made"
     );
-    let history = history::History::new(kind, ctx.flags, ngx.negate_jitter);
+    let history = history::History::new(kind, given, ngx.negate_jitter);
     Some(Feature {
         handle: handle as usize,
         params: params as usize,
@@ -2603,8 +2700,9 @@ fn make_feature(
         output,
         quality,
         auto_exposure,
+        ahead,
         history,
-        lighting: lighting::Filter::new(kind, ctx.flags, ngx.negate_jitter),
+        lighting: lighting::Filter::new(kind, given, ngx.negate_jitter),
         continuity: super::continuity::Continuity::new(),
     })
 }
@@ -2647,6 +2745,11 @@ fn take_feature(
     let mut taken = Taken { feature: None, swapped: false, made_here: false, gone: Vec::new() };
     let mut slot = ctx.feature.lock().unwrap_or_else(|e| e.into_inner());
     let mut spare = ctx.spare.lock().unwrap_or_else(|e| e.into_inner());
+    for made in ctx.ahead.take() {
+        let place = if slot.as_ref().is_none_or(|f| f.kind == made.kind) { &mut *slot } else { &mut *spare };
+        let made = Arc::new(made);
+        taken.gone.extend(if fits(&made, made.kind) { place.replace(made) } else { Some(made) });
+    }
     let now = Instant::now();
     if slot.as_ref().is_some_and(|f| fits(f, kind)) {
         if kind == Kind::Super
@@ -2666,6 +2769,9 @@ fn take_feature(
         std::mem::swap(&mut *slot, &mut *spare);
         SWAPPED.fetch_add(1, Relaxed);
         ctx.idle.lock().unwrap_or_else(|e| e.into_inner()).swapped();
+        taken.gone.extend(spare.take_if(|f| {
+            f.ahead && kind == Kind::Reconstruction && (spare::hands_over_tightly(kind) || !keeps_spare(0))
+        }));
         taken.swapped = true;
         taken.feature = slot.clone();
         return taken;
@@ -2688,10 +2794,11 @@ fn take_feature(
     }
     let tight = spare::hands_over_tightly(kind);
     taken.made_here = true;
-    let made = {
+    let make = |kind| {
         let _held = lock();
-        make_feature(ngx, ctx, list, wanted_render, upscale, quality, auto_exposure, kind)
+        make_feature(ngx, list, Order { kind, given: ctx.flags, render: wanted_render, output: upscale, quality, auto_exposure, ahead: false })
     };
+    let made = make(kind);
     *refused = made.is_none().then_some(asked);
     let Some(made) = made.map(Arc::new) else {
         taken.gone.extend(slot.take());
@@ -2708,15 +2815,10 @@ fn take_feature(
         && !spare.as_ref().is_some_and(|f| fits(f, Kind::Super))
         && !ctx.idle.lock().unwrap_or_else(|e| e.into_inner()).released_within(Kind::Super, now)
         && keeps_spare(super_bytes(upscale))
+        && let Some(beside) = make(Kind::Super)
     {
-        let ahead = {
-            let _held = lock();
-            make_feature(ngx, ctx, list, wanted_render, upscale, quality, auto_exposure, Kind::Super)
-        };
-        if let Some(ahead) = ahead {
-            tracing::info!("DLSS: Super Resolution's feature made beside Ray Reconstruction's, for a hand-over without a hitch");
-            taken.gone.extend(spare.replace(Arc::new(ahead)));
-        }
+        tracing::info!("DLSS: Super Resolution's feature made beside Ray Reconstruction's, for a hand-over without a hitch");
+        taken.gone.extend(spare.replace(Arc::new(beside)));
     }
     taken.feature = Some(made);
     taken
@@ -2835,6 +2937,10 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
         return FFX_PARAMETER;
     }
     let ctx = unsafe { &*ctx.cast::<Context>() };
+    crate::submission::list::direct_part(read::<usize>(desc, 0x10) as This, crate::submission::list::Direct::Upscaler);
+    if ahead::goes_on_without(ctx, desc) {
+        return FFX_OK;
+    }
     ctx.recovery.dispatch(
         super::recovery::enabled(),
         ctx.answered_by(),
@@ -3326,6 +3432,16 @@ mod size_and_preset_tests {
     }
 
     #[test]
+    fn each_console_counts_from_its_own_output_until_a_size_is_known() {
+        for (console, own) in [(Console::SeriesX, [3840, 2160]), (Console::SeriesS, [1920, 1080])] {
+            assert_eq!(output_on(console, None, None), own);
+            assert_eq!(coroq_game::output::console_output(console == Console::SeriesS), own);
+            assert_eq!(output_on(console, None, Some([2560, 1440])), [2560, 1440]);
+            assert_eq!(output_on(console, Some([1280, 720]), Some([2560, 1440])), [1280, 720]);
+        }
+    }
+
+    #[test]
     fn the_default_preset_follows_the_mode() {
         assert_eq!(choose(None, None, || Tier::Rtx40), (0, Why::Engine));
         assert_eq!(choose(None, Some(PRESET_RECOMMENDED), || Tier::Rtx50), (0, Why::Table));
@@ -3366,19 +3482,23 @@ mod exact_dlaa_tests {
 
 #[cfg(test)]
 mod arc_chain_tests {
-    use super::{DEFAULT, DLSS, FSR, OWN, XESS, answer, arc_of};
+    use super::{DEFAULT, DLSS, FSR, OWN, Ready, XESS, answer};
+    use crate::host::arc::is_arc;
 
     #[test]
     fn arc_takes_xess_before_fsr_in_auto() {
-        assert!(arc_of(0x8086, "Intel(R) Arc(TM) B580 Graphics"));
-        assert!(!arc_of(0x8086, "Intel(R) UHD Graphics 770"));
-        assert!(!arc_of(0x1002, "AMD Radeon RX 7800 XT"));
-        assert_eq!(answer(DEFAULT, false, true, true, false, true), (XESS, false));
-        assert_eq!(answer(DEFAULT, false, true, true, false, false), (FSR, false));
-        assert_eq!(answer(DEFAULT, false, true, false, false, true), (FSR, false));
-        assert_eq!(answer(DEFAULT, true, true, true, false, true), (DLSS, false));
-        assert_eq!(answer(OWN, false, true, true, true, true), (XESS, true));
-        assert_eq!(answer(OWN, false, true, true, true, false), (FSR, true));
-        assert_eq!(answer(FSR, false, true, true, false, true), (FSR, false));
+        assert!(is_arc(0x8086, 0xE20B, "Intel(R) Arc(TM) B580 Graphics"));
+        assert!(is_arc(0x8086, 0x64A0, "Intel(R) Arc(TM) 140V GPU (16GB)"));
+        assert!(is_arc(0x8086, 0xE20B, "Intel(R) Graphics"));
+        assert!(!is_arc(0x8086, 0xA780, "Intel(R) UHD Graphics 770"));
+        assert!(!is_arc(0x1002, 0x747E, "AMD Radeon RX 7800 XT"));
+        let both = Ready { dlss: false, fsr: true, xess: true };
+        assert_eq!(answer(DEFAULT, both, false, true, false), (XESS, false));
+        assert_eq!(answer(DEFAULT, both, false, false, false), (FSR, false));
+        assert_eq!(answer(DEFAULT, Ready { xess: false, ..both }, false, true, false), (FSR, false));
+        assert_eq!(answer(DEFAULT, Ready { dlss: true, ..both }, false, true, false), (DLSS, false));
+        assert_eq!(answer(OWN, both, true, true, false), (XESS, true));
+        assert_eq!(answer(OWN, both, true, false, false), (FSR, true));
+        assert_eq!(answer(FSR, both, false, true, false), (FSR, false));
     }
 }

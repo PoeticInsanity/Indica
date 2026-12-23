@@ -660,7 +660,8 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8) -> u32 {
         };
         let vector_area = if ctx_flags & super::dlss::FFX_DISPLAY_RESOLUTION_MV != 0 { inputs.upscale } else { inputs.render };
         let cleaned = if super::dlss::xess_sanitize() {
-            super::dlss::sanitize_inputs(list, state, color, inputs.render, vectors, vector_area)
+            let inputs = [(color, inputs.render), (vectors, vector_area)];
+            super::dlss::sanitize_inputs(list, state, inputs, super::dlss::Fit::Source)
         } else {
             (None, None)
         };

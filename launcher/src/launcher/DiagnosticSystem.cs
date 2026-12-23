@@ -65,18 +65,19 @@ internal static class DiagnosticSystem {
         var product = Int32.TryParse(h.Build,out build) && build >= 22000 ? "Windows 11" : Show(Hardware.ReadName(os,"ProductName"));
         s.AppendLine("Windows: " + product + " " + Show(Hardware.ReadName(os,"DisplayVersion")) + " | build: " + Show(h.Build) + "." + Show(Hardware.ReadName(os,"UBR")));
         s.AppendLine("CPU: " + Show(h.Cpu) + " | physical cores: " + h.physical + " | logical cores: " + h.logical);
-        s.AppendLine("RAM total bytes: " + Show(h.ram) + " | available bytes: " + Show(h.available_ram));
+        s.AppendLine("RAM total bytes: " + Show(h.ram) + " | installed bytes: " + Show(h.installed_ram) + " | available bytes: " + Show(h.available_ram));
         if (h.gpus == null || h.gpus.Length == 0) s.AppendLine("GPU: unknown");
         foreach (var g in h.gpus ?? new Gpu[0]) {
             s.AppendLine("GPU: " + g.VendorName + " | " + Show(g.name) + " | dedicated VRAM bytes: " + g.vram);
             string release = Requirements.DriverVersion(g);
             s.AppendLine("Driver: " + Show(g.driver) + (release != null && g.vendor == 0x10de && release != g.driver ? " (NVIDIA " + release + ")" : "")
                 + " | date: " + Show(DriverDate(g)));
-            s.AppendLine("FL 12.0: " + g.fl12 + " | SM 6.6: " + Show(g.sm66) + " | mesh shaders: " + Show(g.mesh) +
+            s.AppendLine("FL 12.0: " + g.fl12 + " | SM 6.6: " + Show(g.sm66) + " | mesh shaders: " + Show(g.mesh) + " | barycentrics: " + Show(g.barycentrics) +
                 " | binding tier 3: " + Show(g.bindless) + " | root signature 1.1: " + Show(g.root11) +
                 " | enhanced barriers: " + Show(g.barriers) + " | GPU upload heap: " + Show(g.upload_heap) +
                     " | CPU-visible video memory: " + (g.cpu_visible.HasValue ? (g.cpu_visible.Value >> 20) + " MiB (Resizable BAR " + (g.Rebar == true ? "on" : "off") + ")" : "unknown") +
                 " | UMA: " + Show(g.uma) + " | wave lanes: " + g.wave_min + "-" + g.wave_max);
+            if (g.SurfacesMissing) s.AppendLine("Known on this card: wire fences, foliage and some surfaces are missing (no barycentrics)");
         }
         foreach (var monitor in Screen.AllScreens)
             s.AppendLine("Monitor: " + monitor.Bounds.Width + "x" + monitor.Bounds.Height + (monitor.Primary ? " (primary)" : ""));

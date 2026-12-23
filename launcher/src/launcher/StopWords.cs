@@ -28,6 +28,7 @@ internal static class StopWords {
         new Known("stopWindowsOld",@"^(?<a>Windows.*?) build (?<b>\d+(\.\d+)?) is below (?<c>\d+(\.\d+)?)"),
         new Known("stopRuntime",@"Direct3D 12 runtime .*does not load"),
         new Known("stopBarriersUnread",@"cannot check support for enhanced barriers"),
+        new Known("stopCardLacks",@"has no D3D12 enhanced barriers, .*no driver adds them","D3D12 enhanced barriers"),
         new Known("stopDriverLacks",@"does not offer D3D12 enhanced barriers","D3D12 enhanced barriers"),
         new Known("stopDriverLacks",@"does not offer shader model 6\.6","shader model 6.6"),
         new Known("stopDriverLacks",@"does not offer D3D12 resource binding tier 3","D3D12 resource binding tier 3"),

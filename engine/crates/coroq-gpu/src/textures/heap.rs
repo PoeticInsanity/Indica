@@ -95,7 +95,7 @@ fn tight_alignment(host: &crate::host::Host) -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
         let asked = fast_search_for(std::env::var("COROQ_TIGHT_ALIGNMENT").ok().as_deref());
-        let tier = tight_tier(host);
+        let tier = tight_tier(&host.device);
         let on = asked && tier >= 1;
         tracing::info!(
             on,
@@ -113,12 +113,12 @@ fn tight_alignment(host: &crate::host::Host) -> bool {
     })
 }
 
-fn tight_tier(host: &crate::host::Host) -> u32 {
+pub(crate) fn tight_tier(device: &windows::Win32::Graphics::Direct3D12::ID3D12Device) -> u32 {
     use windows::Win32::Graphics::Direct3D12::D3D12_FEATURE;
     const TIGHT_ALIGNMENT: D3D12_FEATURE = D3D12_FEATURE(54);
     let mut tier = 0u32;
     let asked = unsafe {
-        host.device.CheckFeatureSupport(TIGHT_ALIGNMENT, (&raw mut tier).cast(), size_of::<u32>() as u32)
+        device.CheckFeatureSupport(TIGHT_ALIGNMENT, (&raw mut tier).cast(), size_of::<u32>() as u32)
     };
     if asked.is_ok() { tier } else { 0 }
 }
@@ -312,6 +312,10 @@ pub(crate) fn texture(
         crate::memory::card_budget::world_targets::target_made();
     }
     let moving = is_moving();
+    #[cfg(test)]
+    if FOR_PC.get() {
+        return in_pc_memory(host, desc, state, E_OUTOFMEMORY).ok_or(E_OUTOFMEMORY);
+    }
     let held_back = !required && !moving && crate::memory::card_budget::world_targets::holds_back(room);
     let hold = if gate && !held_back && !moving { crate::memory::card_budget::gate_hold(room) } else { None };
     let past_cap = !moving && ((gate && hold.is_none()) || held_back);
@@ -632,6 +636,19 @@ pub(crate) fn moving<T>(place: impl FnOnce() -> T) -> T {
     }
     let _before = Before(MOVING.replace(true));
     place()
+}
+
+#[cfg(test)]
+thread_local! {
+    static FOR_PC: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+pub(crate) fn in_pc_for_test<T>(make: impl FnOnce() -> T) -> T {
+    FOR_PC.set(true);
+    let made = make();
+    FOR_PC.set(false);
+    made
 }
 
 pub(crate) fn is_moving() -> bool {

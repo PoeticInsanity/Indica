@@ -35,6 +35,9 @@ internal sealed partial class Shell {
                 need(fill == at + 1,where + ": the picture's fit right under it (" + String.Join(" | ",ids) + ")");
                 var choices = shell.RowNow("display.shape").Labels;
                 need(choices.Contains(shape("21_9")) && !choices.Contains(shape("32_9")),where + ": 21:9 available, untested 32:9 left out (" + String.Join(" | ",choices) + ")");
+                var said = shell.RowNow("display.shape").Facts;
+                need(said.Count == 2 && size().Value.Contains(said[1][1]) && said[0].SequenceEqual(size().Facts[0]) && said.All(f => shell.RowSaid("display.shape").Contains(f[1])),
+                    where + ": the sizes this shape gives, as Resolution has them (" + String.Join(" | ",said.Select(f => f[0] + " " + f[1])) + ", " + size().Value + ")");
             };
 
             need(shell.GameMonitor(g).Width == 3440 && shell.GameMonitor(g).Height == 1440,"wide sample monitor");
@@ -84,6 +87,11 @@ internal sealed partial class Shell {
             layout("back on the wide monitor");
             string why = GameMenu.Format(shell.M("resolution.untested"),shell.ConsoleName("series-s"));
             need(shell.RowSaid("display.shape").Any(t => t.Contains(why)),"untested 32:9 names the console in the shape's help (" + String.Join(" | ",shell.RowSaid("display.shape")) + ")");
+            g.SetDisplay("shape",null); g.SetDisplay("aspect",null);
+            shell.RowChoose("display.monitor",1);
+            shell.RowChoose("display.monitor",0);
+            need(shell.GameMonitor(g).Wide && g.DisplayValue("shape") == null,"another monitor chosen: no shape written");
+            rests("screen",false);
         } finally {
             if (verified) OutputShapes.Verified.Add(untested);
             Environment.SetEnvironmentVariable(lines,savedLines);

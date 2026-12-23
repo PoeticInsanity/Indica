@@ -13,6 +13,12 @@ internal sealed partial class Shell {
     Dictionary<string,object> LatencyCapabilities() {
         return CapabilitiesStale() ? null : EngineCapabilities();
     }
+    static bool LatencyByXess(string maker,GraphicsSettings g,FrameGen made) {
+        return maker == LowLatency.Xell && (ReflexOffer.XessNext(g.FrameGenerator) || XessGenerates(g,made));
+    }
+    int LatencyAt(string maker,GraphicsSettings g,FrameGen made) {
+        return LowLatency.Shown(maker,g.Reflex,g.AntiLag,g.VendorLatency || LatencyByXess(maker,g,made),Environment.GetEnvironmentVariable);
+    }
     string LatencyLock(string maker) {
         return LowLatency.Lock(maker,LatencyCapabilities(),AntiLagReporting,Environment.GetEnvironmentVariable,M,k => T(k));
     }

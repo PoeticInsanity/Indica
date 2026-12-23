@@ -1,12 +1,17 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use windows::Win32::Foundation::{HWND, LUID};
+use windows::Win32::Foundation::LUID;
 use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_12_0;
 use windows::Win32::Graphics::Direct3D12::{D3D12CreateDevice, ID3D12Device};
 use windows::Win32::Graphics::Dxgi::*;
-use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromWindow};
 use windows::core::Interface;
+
+use super::asked_device::{self, Asked};
+
+pub(crate) mod screen;
+
+pub(crate) use screen::{display_elsewhere, display_line};
 
 fn describe(desc: &DXGI_ADAPTER_DESC1) -> String {
     let len = desc
@@ -36,7 +41,7 @@ fn software_of(flags: u32, id: (u32, u32), name: &[u16]) -> bool {
         || name.eq("Microsoft Basic Render Driver".encode_utf16())
 }
 
-fn software(desc: &DXGI_ADAPTER_DESC1) -> bool {
+pub(super) fn software(desc: &DXGI_ADAPTER_DESC1) -> bool {
     software_of(desc.Flags, (desc.VendorId, desc.DeviceId), &desc.Description)
 }
 
@@ -68,10 +73,19 @@ fn pci_id(value: &str) -> Option<Pci> {
 }
 
 fn preferred() -> Option<Pci> {
-    if windows_default() || std::env::var("COROQ_DEDICATED_GPU").is_ok_and(|v| v.trim() == "0") {
+    preferred_of(|name| std::env::var(name).ok())
+}
+
+fn preferred_of(value: impl Fn(&str) -> Option<String>) -> Option<Pci> {
+    let asked = value("COROQ_ADAPTER");
+    if let Some(card) = asked.as_deref().and_then(|card| pci_id(card.trim())) {
+        return Some(card);
+    }
+    let windows_choice = asked.is_some_and(|v| v.eq_ignore_ascii_case("default"));
+    if windows_choice || value("COROQ_DEDICATED_GPU").is_some_and(|v| v.trim() == "0") {
         return None;
     }
-    pci_id(&std::env::var("COROQ_PREFERRED_PCI").ok()?)
+    pci_id(&value("COROQ_PREFERRED_PCI")?)
 }
 
 fn probe_features(wanted: Option<Pci>, automatic: bool) -> bool {
@@ -120,8 +134,12 @@ fn probe_candidates(
     preferred.chain(others).map(|(i, _)| i).find(|&i| usable(i))
 }
 
+fn not_taken(wanted: Option<Pci>, actual: Option<Pci>, simulated: bool) -> Option<Pci> {
+    wanted.filter(|&card| !simulated && actual != Some(card))
+}
+
 pub(super) fn confirm(actual: Option<&DXGI_ADAPTER_DESC1>) {
-    if let Some(desc) = actual.filter(|d| software(d)) {
+    if let Some(desc) = actual.filter(|d| software(d) && asked_device::asked() != Asked::Software) {
         tracing::error!(
             target: "coroq_gpu::host",
             "host adapter: the D3D12 device runs on Microsoft's software renderer, {}: no compatible graphics card \
@@ -129,12 +147,11 @@ pub(super) fn confirm(actual: Option<&DXGI_ADAPTER_DESC1>) {
             describe(desc)
         );
     }
-    if let Some(wanted) = preferred()
-        && actual.map(|d| (d.VendorId, d.DeviceId)) != Some(wanted)
-    {
+    let actual = actual.map(|d| (d.VendorId, d.DeviceId));
+    if let Some(wanted) = not_taken(preferred(), actual, super::card_as::sheet().is_some()) {
         tracing::warn!(
             ?wanted,
-            "host adapter: the dedicated GPU could not be selected"
+            "host adapter: the card asked for could not be selected"
         );
         crate::presentation::splash::launcher_state("adapter", "fallback");
     }
@@ -157,7 +174,17 @@ pub(super) fn choose() -> Option<IDXGIAdapter1> {
 
 static CHOSEN: std::sync::OnceLock<Option<LUID>> = std::sync::OnceLock::new();
 
+#[cfg(test)]
+pub(super) fn cards_tried() -> bool {
+    CHOSEN.get().is_some()
+}
+
 pub(crate) fn device_luid() -> Option<LUID> {
+    match asked_device::asked() {
+        Asked::Card => {}
+        Asked::Software => return asked_device::software_luid(),
+        Asked::Nothing => return None,
+    }
     if let Some(luid) = *CHOSEN.get_or_init(pick) {
         return Some(luid);
     }
@@ -172,13 +199,63 @@ pub(crate) fn device_vendor() -> u32 {
 }
 
 pub(crate) fn device_card() -> (u32, u32) {
-    let Some(luid) = device_luid() else { return (0, 0) };
+    device_description().map_or((0, 0), |d| (d.VendorId, d.DeviceId))
+}
+
+pub(crate) fn device_is_arc() -> bool {
+    if let Some(sheet) = super::card_as::sheet() {
+        return super::arc::is_arc(sheet.vendor, sheet.device, sheet.name);
+    }
+    device_description().is_some_and(|d| {
+        let end = d.Description.iter().position(|&c| c == 0).unwrap_or(d.Description.len());
+        super::arc::is_arc(d.VendorId, d.DeviceId, &String::from_utf16_lossy(&d.Description[..end]))
+    })
+}
+
+pub(super) fn device_description() -> Option<DXGI_ADAPTER_DESC1> {
+    let luid = device_luid()?;
     unsafe {
         CreateDXGIFactory2::<IDXGIFactory4>(DXGI_CREATE_FACTORY_FLAGS(0))
             .and_then(|f| f.EnumAdapterByLuid::<IDXGIAdapter1>(luid))
             .and_then(|a| a.GetDesc1())
-            .map_or((0, 0), |d| (d.VendorId, d.DeviceId))
+            .ok()
     }
+}
+
+pub(crate) const NO_DRIVER_ADDS: &str = "no driver adds them to this card";
+
+pub(crate) fn without_barriers(error: windows::core::Error, card: Option<&DXGI_ADAPTER_DESC1>) -> windows::core::Error {
+    let Some(card) = card else { return error };
+    let never = if older_than_barriers(card) { format!(", and {NO_DRIVER_ADDS}") } else { String::new() };
+    windows::core::Error::new(error.code(), format!("{}{never}: {}", error.message(), describe(card)))
+}
+
+fn older_than_barriers(card: &DXGI_ADAPTER_DESC1) -> bool {
+    match card.VendorId {
+        super::vendor_profile::AMD => before_rdna(card.DeviceId),
+        super::vendor_profile::INTEL => {
+            let name = String::from_utf16_lossy(&card.Description);
+            name.contains("HD Graphics") || name.contains("Iris")
+        }
+        _ => false,
+    }
+}
+
+fn before_rdna(device: u32) -> bool {
+    matches!(
+        device,
+        0x1304..=0x131D
+            | 0x15D8
+            | 0x15DD
+            | 0x15E7
+            | 0x15FF
+            | 0x1636
+            | 0x1638
+            | 0x164C
+            | 0x6600..=0x6FFF
+            | 0x7300..=0x730F
+            | 0x9830..=0x98FF
+    )
 }
 
 fn pick() -> Option<LUID> {
@@ -236,6 +313,7 @@ fn pick() -> Option<LUID> {
             let mut probe: Option<ID3D12Device> = None;
             D3D12CreateDevice(a, D3D_FEATURE_LEVEL_12_0, &mut probe).is_ok()
                 && probe.is_some_and(|device| {
+                    let _ = super::card_as::device(&device);
                     required_features(
                         crate::platform::shader_model_6_6(&device),
                         crate::platform::binding_tier_3(&device),
@@ -254,66 +332,12 @@ fn pick() -> Option<LUID> {
             ranked,
             probes,
             features = probe_all,
-            "host adapter: {} (high-performance order, index {at}{}; COROQ_ADAPTER=default takes Windows' default)",
+            "host adapter: {} (high-performance order, index {at}{}; COROQ_ADAPTER: default for Windows' own, or a card by its \
+             number, as 1002:73ff)",
             describe(desc),
             if is_default { ", Windows' default too" } else { ", NOT Windows' default: its primary display or this program's graphics preference names another" }
         );
         Some(desc.AdapterLuid)
-    }
-}
-
-pub(crate) fn display_elsewhere(hwnd: HWND, device: LUID) -> Option<bool> {
-    unsafe {
-        let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
-        let factory = CreateDXGIFactory2::<IDXGIFactory1>(DXGI_CREATE_FACTORY_FLAGS(0)).ok()?;
-        for i in 0.. {
-            let Ok(a) = factory.EnumAdapters1(i) else {
-                break;
-            };
-            for j in 0.. {
-                let Ok(o) = a.EnumOutputs(j) else { break };
-                let Ok(od) = o.GetDesc() else { continue };
-                if od.Monitor != monitor {
-                    continue;
-                }
-                return a.GetDesc1().ok().map(|d| !same(d.AdapterLuid, device));
-            }
-        }
-        None
-    }
-}
-
-pub(crate) fn display_line(hwnd: HWND, device: LUID) -> String {
-    unsafe {
-        let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
-        let Ok(factory) = CreateDXGIFactory2::<IDXGIFactory1>(DXGI_CREATE_FACTORY_FLAGS(0)) else {
-            return "the display's card not known (no DXGI factory)".to_owned();
-        };
-        for i in 0.. {
-            let Ok(a) = factory.EnumAdapters1(i) else {
-                break;
-            };
-            for j in 0.. {
-                let Ok(o) = a.EnumOutputs(j) else { break };
-                let Ok(od) = o.GetDesc() else { continue };
-                if od.Monitor != monitor {
-                    continue;
-                }
-                let Ok(d) = a.GetDesc1() else { break };
-                return if same(d.AdapterLuid, device) {
-                    format!(
-                        "the window's display is on the device's card ({})",
-                        describe(&d)
-                    )
-                } else {
-                    format!(
-                        "the window's display is on ANOTHER card, {}: Windows copies every picture there from the device's card (a display plugged into the processor's graphics, or a hybrid PC)",
-                        describe(&d)
-                    )
-                };
-            }
-        }
-        "the window's display found on no adapter's outputs".to_owned()
     }
 }
 
@@ -338,5 +362,36 @@ mod software_tests {
         assert!(!software_of(0, (0x1002, 0x73DF), &named("AMD Radeon RX 6700 XT")));
         assert!(!software_of(0, (0x8086, 0x008C), &named("Integrated graphics")));
         assert!(!software_of(0, (0x1414, 0x1234), &named("Other adapter")));
+    }
+}
+
+#[cfg(test)]
+mod preferred_tests {
+    use super::*;
+
+    fn of(set: &[(&str, &str)]) -> Option<Pci> {
+        preferred_of(|name| set.iter().find(|(of, _)| *of == name).map(|(_, value)| (*value).to_owned()))
+    }
+
+    #[test]
+    fn a_card_named_by_the_player_goes_before_the_one_the_launcher_prefers() {
+        let launcher = ("COROQ_PREFERRED_PCI", "10de:2c02");
+        assert_eq!(of(&[]), None);
+        assert_eq!(of(&[launcher]), Some((0x10DE, 0x2C02)));
+        assert_eq!(of(&[launcher, ("COROQ_ADAPTER", "1002:13c0")]), Some((0x1002, 0x13C0)));
+        assert_eq!(of(&[launcher, ("COROQ_ADAPTER", " 1002:13C0 "), ("COROQ_DEDICATED_GPU", "0")]), Some((0x1002, 0x13C0)));
+        assert_eq!(of(&[launcher, ("COROQ_ADAPTER", "Default")]), None);
+        assert_eq!(of(&[launcher, ("COROQ_DEDICATED_GPU", "0")]), None);
+        assert_eq!(of(&[launcher, ("COROQ_ADAPTER", "a card")]), Some((0x10DE, 0x2C02)), "no card's number");
+    }
+
+    #[test]
+    fn a_simulated_card_is_not_said_to_have_been_passed_over() {
+        let (asked, other) = (Some((0x10DE, 0x2C02)), Some((0x10DE, 0x1C03)));
+        assert_eq!(not_taken(asked, asked, false), None);
+        assert_eq!(not_taken(asked, other, false), asked);
+        assert_eq!(not_taken(asked, None, false), asked);
+        assert_eq!(not_taken(asked, other, true), None, "the card is the one asked for, under another name");
+        assert_eq!(not_taken(None, other, false), None);
     }
 }

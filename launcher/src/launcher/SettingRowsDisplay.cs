@@ -29,8 +29,8 @@ internal sealed partial class Shell {
                 .Turn(M("off"),M("on"),held ? forced == "1" : n.G.TearingAllowed,on => { n.G.AllowTearing(on); SaveGraphics(n.G); },true);
         };
         all["display.monitor"] = MonitorLine;
-        all["display.hdr"] = n => KeyedLine(n,"display.hdr","menu.hdr").Segments(GraphicsSettings.HdrModes.Select(x => M("menu.hdr." + x)).ToArray(),
-            Array.IndexOf(GraphicsSettings.HdrModes,n.G.DisplayHdr),i => { n.G.SetHdr(GraphicsSettings.HdrModes[i]); SaveGraphics(n.G); },Array.IndexOf(GraphicsSettings.HdrModes,"off")).First(M("menu.hdr.off"),M("menu.hdr.on"));
+        all["display.hdr"] = n => KeyedLine(n,"display.hdr","menu.hdr").Segments(GraphicsSettings.HdrModes.Select(x => M(x == "auto" ? "menu.hdr.auto" : x)).ToArray(),
+            Array.IndexOf(GraphicsSettings.HdrModes,n.G.DisplayHdr),i => { n.G.SetHdr(GraphicsSettings.HdrModes[i]); SaveGraphics(n.G); },Array.IndexOf(GraphicsSettings.HdrModes,"off")).First(M("off"),M("on"));
         all["display.hdr_peak"] = n => !n.Hdr ? null : KeyedLine(n,"display.hdr_peak","menu.hdr_peak").Turns(GraphicsSettings.HdrPeaks.Select(x => x == 0 ? M("menu.hdr_peak.screen") : Nits(x.ToString(locale.Culture))).ToArray(),
             Array.IndexOf(GraphicsSettings.HdrPeaks,n.G.DisplayHdrPeak),i => { n.G.SetHdrPeak(GraphicsSettings.HdrPeaks[i]); SaveGraphics(n.G); },Array.IndexOf(GraphicsSettings.HdrPeaks,0));
         all["display.hdr_paper_white"] = n => !n.Hdr ? null : KeyedLine(n,"display.hdr_paper_white","menu.hdr_paper_white").Steps(GraphicsSettings.HdrPaperWhites.Select(x => Nits(x.ToString(locale.Culture))).ToArray(),
@@ -39,7 +39,7 @@ internal sealed partial class Shell {
             Array.IndexOf(GraphicsSettings.HdrBlacks,n.G.DisplayHdrBlack),i => { n.G.SetHdrBlack(GraphicsSettings.HdrBlacks[i]); SaveGraphics(n.G); },Array.IndexOf(GraphicsSettings.HdrBlacks,0));
         foreach (string key in HdrTitleKeys) { var s = Setting(key); all[key] = n => n.Hdr ? CatalogueLine(n,s) : null; }
     }
-    string Nits(string value) { return GameMenu.Format(M("menu.hdr_peak.nits"),value); }
+    string Nits(string value) { return GameMenu.Format(M("menu.hdr.nits"),value); }
 
     SettingRow ResolutionLine(RowsNow n) {
         var g = n.G; var s = Setting("resolution"); string console = n.Console; int mw = n.Width, mh = n.Height;
@@ -74,7 +74,7 @@ internal sealed partial class Shell {
         row.Clear = delegate { OutputShapes.ChooseNone(g); SaveGraphics(g); };
         row.Fact(M("panel.large_figure.rendered"),SizeText(OutputShapes.RenderOf(plan.Scene,g,console)),true).Fact(M("panel.large_figure.displayed"),SizeText(now));
         if (n.Screen != null) row.Note(T("displayDetails",n.Screen.Refresh,n.Screen.Dpi * 100 / 96,n.Screen.Aspect));
-        if (OutputShapes.ScreenHelp(console,n.Shape,mw,mh,plan)) row.Note(T("screenShapeHelp",mw + " × " + mh));
+        if (OutputShapes.ScreenHelp(console,n.Shape,mw,mh,plan)) row.Note(T("screenShapeHelp",mw + " × " + mh,M("menu.shape.screen"),M("menu.shape")));
         return Costs(n,row,"resolution");
     }
     SettingRow ShapeLine(RowsNow n) {
@@ -86,6 +86,7 @@ internal sealed partial class Shell {
             i => { OutputShapes.SetShape(g,shapes[i]); SaveGraphics(g); },Array.IndexOf(shapes,OutputShapes.ShapeDefault(g)))
             .Locked(n.Console == "series-s" && !Product.Enabled("COROQ_SHAPES_SERIES_S") ? ForcedBy("COROQ_SHAPES_SERIES_S") : null);
         row.Clear = delegate { OutputShapes.ShapeAgain(g); SaveGraphics(g); };
+        foreach (var size in ResolutionLine(n).Facts.Take(2)) row.Fact(size[0],size[1],size[2] != null);
         foreach (string x in OutputShapes.Shapes.Except(shapes)) row.Note(T("pair",name(x),GameMenu.Format(M("resolution.untested"),ConsoleName(OutputShapes.Untested(n.Console,x)))));
         return row;
     }
@@ -101,7 +102,6 @@ internal sealed partial class Shell {
         row.Drops(monitors.Select((m,i) => (i + 1).ToString(locale.Culture) + ". " + m.Name + (m.Primary ? " (" + T("primaryMonitor") + ")" : "")).ToArray(),monitors.IndexOf(n.Screen),i => {
             g.SetDisplay("monitor",monitors[i].Primary ? null : monitors[i].Device);
             g.SetDisplay("width",null); g.SetDisplay("height",null); g.SetDisplay("refresh",null);
-            if (monitors[i].Wide && g.DisplayValue("aspect") == null && g.DisplayValue("shape") == null) OutputShapes.SetShape(g,"16:9");
             SaveGraphics(g);
         },monitors.FindIndex(m => m.Primary));
         foreach (var m in monitors) row.Fact(m.Name,m.Width + " × " + m.Height,m == n.Screen);

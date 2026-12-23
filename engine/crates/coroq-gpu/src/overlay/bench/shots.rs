@@ -1,6 +1,8 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod burst;
+
 use std::collections::HashSet;
 use std::fs::File;
 use std::io::{Read as _, Seek as _, SeekFrom};
@@ -15,6 +17,7 @@ use windows::Win32::Graphics::Dxgi::Common::*;
 
 use super::jpeg;
 use super::run;
+use burst::BURSTS;
 
 pub(crate) const MOST: usize = 12;
 const WIDEST: u32 = 1920;
@@ -75,6 +78,10 @@ impl Wanted {
     fn name(&self) -> String {
         format!("zone{}-{:02}h-q{}", self.zone, self.hour.clamp(0, 23), self.mark)
     }
+
+    fn place(&self) -> String {
+        self.position.map_or_else(|| "null".to_owned(), |[x, y, z]| format!("[{x:.2},{y:.2},{z:.2}]"))
+    }
 }
 
 static ARMED: AtomicBool = AtomicBool::new(false);
@@ -116,6 +123,76 @@ fn bytes_for(width: u32, height: u32, layout: jpeg::Layout) -> u64 {
 
 fn pitch_for(width: u32, layout: jpeg::Layout) -> u32 {
     (width * layout.bytes() as u32).next_multiple_of(D3D12_TEXTURE_DATA_PITCH_ALIGNMENT)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Area {
+    format: DXGI_FORMAT,
+    layout: jpeg::Layout,
+    left: u32,
+    top: u32,
+    width: u32,
+    height: u32,
+}
+
+impl Area {
+    fn of(back: &ID3D12Resource, picture: [u32; 4]) -> Option<Area> {
+        let desc = unsafe { back.GetDesc() };
+        let layout = layout_of(desc.Format)?;
+        let (bw, bh) = (desc.Width as u32, desc.Height);
+        let left = picture[0].min(bw.saturating_sub(1));
+        let top = picture[1].min(bh.saturating_sub(1));
+        let width = picture[2].clamp(1, bw - left);
+        let height = picture[3].clamp(1, bh - top);
+        Some(Area { format: desc.Format, layout, left, top, width, height })
+    }
+
+    fn bytes(&self) -> u64 {
+        bytes_for(self.width, self.height, self.layout)
+    }
+
+    fn footprint(&self, offset: u64) -> D3D12_PLACED_SUBRESOURCE_FOOTPRINT {
+        D3D12_PLACED_SUBRESOURCE_FOOTPRINT {
+            Offset: offset,
+            Footprint: D3D12_SUBRESOURCE_FOOTPRINT {
+                Format: self.format,
+                Width: self.width,
+                Height: self.height,
+                Depth: 1,
+                RowPitch: pitch_for(self.width, self.layout),
+            },
+        }
+    }
+
+    fn copy(
+        &self,
+        list: &ID3D12GraphicsCommandList,
+        back: &ID3D12Resource,
+        buffer: &ID3D12Resource,
+        footprint: D3D12_PLACED_SUBRESOURCE_FOOTPRINT,
+    ) {
+        unsafe {
+            let to = D3D12_TEXTURE_COPY_LOCATION {
+                pResource: std::mem::transmute_copy(buffer),
+                Type: D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
+                Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { PlacedFootprint: footprint },
+            };
+            let from = D3D12_TEXTURE_COPY_LOCATION {
+                pResource: std::mem::transmute_copy(back),
+                Type: D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
+                Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { SubresourceIndex: 0 },
+            };
+            let area = D3D12_BOX {
+                left: self.left,
+                top: self.top,
+                front: 0,
+                right: self.left + self.width,
+                bottom: self.top + self.height,
+                back: 1,
+            };
+            list.CopyTextureRegion(&to, 0, 0, 0, &from, Some(&area));
+        }
+    }
 }
 
 fn make_buffer(device: &ID3D12Device, bytes: u64) -> Option<ID3D12Resource> {
@@ -187,7 +264,12 @@ fn free_buffer(index: usize) {
     }
 }
 
-pub(crate) struct Shot {
+pub(crate) enum Shot {
+    Alone(Alone),
+    InARow(burst::Picture),
+}
+
+pub(crate) struct Alone {
     bench: Option<super::drain::Ticket>,
     index: usize,
     buffer: ID3D12Resource,
@@ -201,51 +283,40 @@ pub(crate) struct Shot {
 
 pub(crate) fn record(device: &ID3D12Device, list: &ID3D12GraphicsCommandList, back: &ID3D12Resource, picture: [u32; 4]) -> Option<Shot> {
     ARMED.store(false, Relaxed);
-    let wanted = WANTED.lock().unwrap_or_else(|e| e.into_inner()).take()?;
-    copy(device, list, back, picture, wanted)
+    let wanted = WANTED.lock().unwrap_or_else(|e| e.into_inner()).take();
+    let shot = match wanted {
+        Some(wanted) => {
+            BURSTS.begin(&wanted, burst::asked());
+            copy(device, list, back, picture, wanted).map(Shot::Alone)
+        }
+        None => BURSTS.copy(device, list, back, picture, crate::submission::queue::presented()).map(Shot::InARow),
+    };
+    if BURSTS.running() {
+        ARMED.store(true, Relaxed);
+    }
+    shot
 }
 
-fn copy(device: &ID3D12Device, list: &ID3D12GraphicsCommandList, back: &ID3D12Resource, picture: [u32; 4], wanted: Wanted) -> Option<Shot> {
+fn copy(device: &ID3D12Device, list: &ID3D12GraphicsCommandList, back: &ID3D12Resource, picture: [u32; 4], wanted: Wanted) -> Option<Alone> {
     let began = Instant::now();
-    let desc = unsafe { back.GetDesc() };
-    let Some(layout) = layout_of(desc.Format) else {
-        tracing::warn!(format = desc.Format.0, "benchmark shots: the output's format is not read; no picture of {}", wanted.name());
+    let Some(area) = Area::of(back, picture) else {
+        let format = unsafe { back.GetDesc() }.Format;
+        tracing::warn!(format = format.0, "benchmark shots: the output's format is not read; no picture of {}", wanted.name());
         return None;
     };
-    let (bw, bh) = (desc.Width as u32, desc.Height);
-    let left = picture[0].min(bw.saturating_sub(1));
-    let top = picture[1].min(bh.saturating_sub(1));
-    let width = picture[2].clamp(1, bw - left);
-    let height = picture[3].clamp(1, bh - top);
-    let Some((index, buffer)) = take_buffer(device, bytes_for(width, height, layout)) else {
+    let Some((index, buffer)) = take_buffer(device, area.bytes()) else {
         tracing::warn!("benchmark shots: no read-back buffer free; no picture of {}", wanted.name());
         return None;
     };
-    let footprint = D3D12_PLACED_SUBRESOURCE_FOOTPRINT {
-        Offset: 0,
-        Footprint: D3D12_SUBRESOURCE_FOOTPRINT { Format: desc.Format, Width: width, Height: height, Depth: 1, RowPitch: pitch_for(width, layout) },
-    };
-    unsafe {
-        let to = D3D12_TEXTURE_COPY_LOCATION {
-            pResource: std::mem::transmute_copy(&buffer),
-            Type: D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
-            Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { PlacedFootprint: footprint },
-        };
-        let from = D3D12_TEXTURE_COPY_LOCATION {
-            pResource: std::mem::transmute_copy(back),
-            Type: D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
-            Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { SubresourceIndex: 0 },
-        };
-        let area = D3D12_BOX { left, top, front: 0, right: left + width, bottom: top + height, back: 1 };
-        list.CopyTextureRegion(&to, 0, 0, 0, &from, Some(&area));
-    }
-    let pq_white = crate::diag::capture::pq_white(desc.Format);
-    Some(Shot {
+    let footprint = area.footprint(0);
+    area.copy(list, back, &buffer, footprint);
+    let pq_white = crate::diag::capture::pq_white(area.format);
+    Some(Alone {
         bench: super::drain::capture(),
         index,
         buffer,
         footprint,
-        layout,
+        layout: area.layout,
         pq_white,
         wanted,
         copied_ns: super::now_ns(),
@@ -254,13 +325,26 @@ fn copy(device: &ID3D12Device, list: &ID3D12GraphicsCommandList, back: &ID3D12Re
 }
 
 pub(crate) fn sent(host: &crate::host::Host, shot: Shot) {
-    match writer() {
-        Some(w) => w.send(host, shot),
-        None => free_buffer(shot.index),
+    match (shot, writer()) {
+        (Shot::Alone(shot), Some(w)) => w.send(host, shot),
+        (Shot::Alone(shot), None) => free_buffer(shot.index),
+        (Shot::InARow(picture), w) => match (BURSTS.sent(&picture), w) {
+            (Some(burst), Some(w)) => w.keep(host, burst),
+            (Some(burst), None) => BURSTS.leave(burst),
+            (None, _) => {}
+        },
     }
 }
 
 pub(crate) fn not_sent(shot: Shot) {
+    let shot = match shot {
+        Shot::Alone(shot) => shot,
+        Shot::InARow(_) => {
+            BURSTS.not_sent();
+            ARMED.store(true, Relaxed);
+            return;
+        }
+    };
     free_buffer(shot.index);
     if let Some(ticket) = shot.bench {
         ticket.confirm();
@@ -272,10 +356,17 @@ pub(crate) fn not_sent(shot: Shot) {
     }
 }
 
+enum Job {
+    Shot(Alone, u64, Duration),
+    Burst(burst::Burst, u64),
+    WriteBursts { last: bool },
+    PrepareBursts { picture: u64, count: usize },
+}
+
 struct Writer {
     fence: ID3D12Fence,
     signalled: AtomicU64,
-    send: Mutex<Sender<(Shot, u64, Duration)>>,
+    send: Mutex<Sender<Job>>,
 }
 
 impl Writer {
@@ -287,16 +378,33 @@ impl Writer {
         Some(Writer { fence, signalled: AtomicU64::new(0), send: Mutex::new(send) })
     }
 
-    fn send(&self, host: &crate::host::Host, shot: Shot) {
+    fn send(&self, host: &crate::host::Host, shot: Alone) {
         let began = Instant::now();
-        let value = self.signalled.fetch_add(1, Relaxed) + 1;
-        if let Err(e) = host.signal_own(&self.fence, value) {
-            tracing::warn!(error = %e, "benchmark shots: our fence not signalled; no picture of {}", shot.wanted.name());
+        let Some(value) = self.signal(host, &shot.wanted.name()) else {
             free_buffer(shot.index);
             return;
+        };
+        self.job(Job::Shot(shot, value, began.elapsed()));
+    }
+
+    fn keep(&self, host: &crate::host::Host, burst: burst::Burst) {
+        match self.signal(host, &burst.name()) {
+            Some(value) => self.job(Job::Burst(burst, value)),
+            None => BURSTS.leave(burst),
         }
-        let signal = began.elapsed();
-        let _ = self.send.lock().unwrap_or_else(|e| e.into_inner()).send((shot, value, signal));
+    }
+
+    fn signal(&self, host: &crate::host::Host, name: &str) -> Option<u64> {
+        let value = self.signalled.fetch_add(1, Relaxed) + 1;
+        if let Err(e) = host.signal_own(&self.fence, value) {
+            tracing::warn!(error = %e, "benchmark shots: our fence not signalled; no picture of {name}");
+            return None;
+        }
+        Some(value)
+    }
+
+    fn job(&self, job: Job) {
+        let _ = self.send.lock().unwrap_or_else(|e| e.into_inner()).send(job);
     }
 }
 
@@ -338,19 +446,51 @@ struct Entry {
     late_ms: f64,
 }
 
-fn write(receive: &Receiver<(Shot, u64, Duration)>, fence: &ID3D12Fence, folder: &Path) {
-    {
-        use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL};
-        unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) };
+fn below_normal() {
+    use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL};
+    unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) };
+}
+
+fn wait_for(fence: &ID3D12Fence, value: u64) -> u64 {
+    let until = Instant::now() + Duration::from_secs(10);
+    while unsafe { fence.GetCompletedValue() } < value && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(1));
     }
+    unsafe { fence.GetCompletedValue() }
+}
+
+fn write(receive: &Receiver<Job>, fence: &ID3D12Fence, folder: &Path) {
+    below_normal();
     let mut entries: Vec<Entry> = Vec::new();
-    for (shot, value, signal) in receive {
+    let mut bursts: Vec<burst::Burst> = Vec::new();
+    for job in receive {
+        let (shot, value, signal) = match job {
+            Job::Shot(shot, value, signal) => (shot, value, signal),
+            Job::Burst(burst, value) => {
+                if wait_for(fence, value) < value {
+                    tracing::warn!("benchmark burst: the copies not run after 10 s; no picture of {}", burst.name());
+                    BURSTS.leave(burst);
+                } else {
+                    bursts.push(burst);
+                }
+                continue;
+            }
+            Job::WriteBursts { last } => {
+                bursts.drain(..).for_each(|burst| BURSTS.write(burst, folder));
+                if last {
+                    BURSTS.let_go();
+                }
+                continue;
+            }
+            Job::PrepareBursts { picture, count } => {
+                if let Some(host) = crate::host::host() {
+                    BURSTS.prepare(&host.device, picture, burst::asked(), count);
+                }
+                continue;
+            }
+        };
         let waited = Instant::now();
-        let until = waited + Duration::from_secs(10);
-        while unsafe { fence.GetCompletedValue() } < value && Instant::now() < until {
-            std::thread::sleep(Duration::from_millis(1));
-        }
-        let completed = unsafe { fence.GetCompletedValue() };
+        let completed = wait_for(fence, value);
         if completed < value {
             tracing::warn!("benchmark shots: the copy not run after 10 s; no picture of {}", shot.wanted.name());
             continue;
@@ -442,7 +582,7 @@ fn rgb(layout: jpeg::Layout, pq_white: Option<f32>, width: u32, height: u32, pit
     }
 }
 
-fn put(folder: &Path, name: &str, bytes: &[u8]) -> std::io::Result<()> {
+pub(super) fn put(folder: &Path, name: &str, bytes: &[u8]) -> std::io::Result<()> {
     std::fs::create_dir_all(folder)?;
     let part = folder.join(format!("{name}.part"));
     std::fs::write(&part, bytes)?;
@@ -453,15 +593,15 @@ fn listing(entries: &[Entry]) -> String {
     let shots: Vec<String> = entries
         .iter()
         .map(|e| {
-            let position = e.wanted.position.map_or_else(|| "null".to_owned(), |[x, y, z]| format!("[{x:.2},{y:.2},{z:.2}]"));
             format!(
-                "{{\"file\":\"{}\",\"zone\":{},\"pass\":{},\"checkpoint\":\"{}\",\"hour\":{},\"position\":{position},\
+                "{{\"file\":\"{}\",\"zone\":{},\"pass\":{},\"checkpoint\":\"{}\",\"hour\":{},\"position\":{},\
                  \"width\":{},\"height\":{},\"source\":[{},{}],\"bytes\":{},\"late_ms\":{:.1}}}",
                 e.file,
                 e.wanted.zone,
                 e.wanted.pass,
                 CHECKPOINTS[e.wanted.mark - 1],
                 e.wanted.hour,
+                e.wanted.place(),
                 e.size[0],
                 e.size[1],
                 e.source[0],
@@ -487,6 +627,9 @@ pub(super) fn start() {
             quality = QUALITY,
             "benchmark shots: a picture of the output at the same places of each zone's flight, into shots/ of the run folder"
         );
+        if burst::asked() > 0 {
+            tracing::info!(pictures = burst::asked(), "benchmark burst: after each of them, the rendered pictures that follow in a row");
+        }
         if let Err(e) = std::thread::Builder::new().name("coroq-bench-shots-events".into()).spawn(move || watch(setup)) {
             tracing::warn!(error = %e, "benchmark shots: no thread, no pictures");
         }
@@ -559,14 +702,21 @@ struct Follow {
 #[derive(Debug, PartialEq)]
 enum Step {
     Nothing,
+    Warmup,
     Flight,
     Take(Wanted),
+    Landed,
     End,
 }
 
 impl Follow {
     fn new(passes: Vec<run::Pass>, at: [bool; 3]) -> Follow {
         Follow { passes, at, pass: 0, zone: 0, warmup: false, flying: false, taken: HashSet::new() }
+    }
+
+    fn to_take(&self) -> usize {
+        let left = (0..CHECKPOINTS.len()).filter(|&i| self.at[i] && !self.taken.contains(&(self.zone, i + 1))).count();
+        left.min(MOST.saturating_sub(self.taken.len()))
     }
 
     fn complete(&self) -> bool {
@@ -587,6 +737,7 @@ impl Follow {
                 }
                 Step::Nothing
             }
+            ("phase", "warmup") if !self.warmup => Step::Warmup,
             ("phase", "flight") => {
                 self.flying = true;
                 if self.warmup { Step::Nothing } else { Step::Flight }
@@ -607,7 +758,7 @@ impl Follow {
             }
             ("finish", "flyover") => {
                 self.flying = false;
-                Step::Nothing
+                Step::Landed
             }
             ("finish", "session") | ("error", _) => Step::End,
             _ => Step::Nothing,
@@ -615,11 +766,22 @@ impl Follow {
     }
 }
 
-fn watch(setup: &'static Setup) {
+fn for_bursts(job: Job) {
+    if burst::asked() > 0
+        && let Some(w) = writer()
     {
-        use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL};
-        unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) };
+        w.job(job);
     }
+}
+
+fn output_bytes() -> Option<u64> {
+    let output = OUTPUT.load(Relaxed);
+    let layout = layout_of(DXGI_FORMAT(FORMAT.load(Relaxed) as i32))?;
+    Some(bytes_for((output >> 32) as u32, output as u32, layout))
+}
+
+fn watch(setup: &'static Setup) {
+    below_normal();
     let mut follow = Follow::new(super::plan(&setup.dir).0, setup.at);
     let mut tail = Tail { path: setup.dir.join("scenario.jsonl"), file: None, offset: 0, partial: String::new(), retry: None };
     let mut taken_all: Option<Instant> = None;
@@ -637,15 +799,19 @@ fn watch(setup: &'static Setup) {
         for line in tail.lines() {
             match follow.step(&line) {
                 Step::Nothing => {}
+                Step::Warmup => {
+                    if let Some(picture) = output_bytes() {
+                        for_bursts(Job::PrepareBursts { picture, count: follow.to_take() });
+                    }
+                }
                 Step::Flight if taken_all.is_some() => {}
                 Step::Flight => {
-                    let output = OUTPUT.load(Relaxed);
-                    let layout = layout_of(DXGI_FORMAT(FORMAT.load(Relaxed) as i32));
-                    if let (Some(host), Some(layout)) = (crate::host::host(), layout) {
-                        prepare(&host.device, bytes_for((output >> 32) as u32, output as u32, layout));
+                    if let (Some(host), Some(bytes)) = (crate::host::host(), output_bytes()) {
+                        prepare(&host.device, bytes);
                     }
                     let _ = writer();
                 }
+                Step::Landed => for_bursts(Job::WriteBursts { last: taken_all.is_some() }),
                 Step::Take(wanted) => {
                     let mut slot = WANTED.lock().unwrap_or_else(|e| e.into_inner());
                     if let Some(old) = slot.replace(wanted) {
@@ -657,6 +823,7 @@ fn watch(setup: &'static Setup) {
                     }
                 }
                 Step::End => {
+                    for_bursts(Job::WriteBursts { last: true });
                     std::thread::sleep(Duration::from_secs(3));
                     ARMED.store(false, Relaxed);
                     let mut pool = READBACK.lock().unwrap_or_else(|e| e.into_inner());

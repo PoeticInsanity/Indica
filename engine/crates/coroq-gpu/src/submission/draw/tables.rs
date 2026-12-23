@@ -4,13 +4,16 @@
 #[cfg(feature = "diagnostics")]
 use std::sync::atomic::Ordering;
 
+use coroq_shader::emit::HostShader;
 use coroq_shader::{ResourceType, RootType, UsedResource};
 use windows::Win32::Graphics::Direct3D12::D3D12_GPU_DESCRIPTOR_HANDLE;
 use windows::core::Interface;
 
 use crate::device::object::This;
 use crate::host::HostList;
+use crate::pipeline::host::TablePlan;
 use crate::submission::descriptor::View;
+use crate::submission::descriptor::words_of;
 use crate::submission::tablefill::Described;
 
 use super::census::{self, C};
@@ -27,12 +30,18 @@ mod fills;
 pub(super) mod kept;
 mod packed_shifts;
 mod pending;
+mod room;
 mod stage_words;
 mod standing;
+mod straight;
 
+use packed_shifts::Shifts;
 use pending::Pending;
+use room::Place;
+pub(super) use room::Room;
 pub(super) use stage_words::StageWords;
 use standing::Ground;
+pub(super) use straight::OfItsOwn;
 
 #[derive(Default)]
 pub(super) struct Built {
@@ -44,6 +53,7 @@ pub(super) struct Built {
     writes: u64,
     counts: Counts,
     count: u32,
+    shifts: Shifts,
     entries: Vec<u32>,
     owed: u32,
     owing: Vec<u64>,
@@ -54,12 +64,14 @@ pub(super) struct Built {
     offset: u64,
     pub(super) prior: bool,
     layout: u64,
-    records: Vec<Option<[u64; 4]>>,
+    records: Vec<[u64; 4]>,
     before: Vec<u32>,
     before_bytes: Vec<u32>,
     found: Vec<u64>,
     shaped: u64,
     fills: fills::Fills,
+    asked: Vec<u64>,
+    own: Vec<OfItsOwn>,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -205,6 +217,15 @@ impl Entry {
 }
 
 #[derive(Clone, Copy)]
+struct Program<'a> {
+    host: &'a HostShader,
+    tables: &'a [TablePlan],
+    direct_rows: bool,
+    #[cfg(feature = "diagnostics")]
+    translated: Option<&'a crate::pipeline::Translated>,
+}
+
+#[derive(Clone, Copy)]
 enum At {
     Slot(u8),
     Persistent(u32),
@@ -297,6 +318,23 @@ impl State {
         compute: bool,
         made: &mut Vec<(u8, u32)>,
     ) -> Option<D3D12_GPU_DESCRIPTOR_HANDLE> {
+        let program = Program {
+            host: &t.host,
+            tables: &plan.tables,
+            direct_rows: plan.direct_rows,
+            #[cfg(feature = "diagnostics")]
+            translated: Some(t),
+        };
+        self.program_lists(list, program, compute, made)
+    }
+
+    fn program_lists(
+        &mut self,
+        list: &HostList,
+        program: Program<'_>,
+        compute: bool,
+        made: &mut Vec<(u8, u32)>,
+    ) -> Option<D3D12_GPU_DESCRIPTOR_HANDLE> {
         #[cfg(feature = "diagnostics")]
         use crate::submission::descriptor::host::drawstat;
         #[cfg(feature = "diagnostics")]
@@ -307,12 +345,12 @@ impl State {
         let mut starts = std::mem::take(&mut self.scratch.starts);
         let mut selected = std::mem::take(&mut self.scratch.selected);
         self.scratch.direct.clear();
-        self.scratch.direct.resize(t.host.direct_cbvs.len(), 0);
+        self.scratch.direct.resize(program.host.direct_cbvs.len(), 0);
         self.scratch.direct_rows = 0;
         words.begin();
         starts.clear();
         let lists = (&mut words, &mut starts, &mut selected);
-        let handle = self.stage_lists(list, t, plan, compute, made, lists);
+        let handle = self.stage_lists(list, program, compute, made, lists);
         self.scratch.words = words;
         self.scratch.starts = starts;
         self.scratch.selected = selected;
@@ -327,8 +365,7 @@ impl State {
     fn stage_lists(
         &mut self,
         list: &HostList,
-        t: &crate::pipeline::Translated,
-        plan: &crate::pipeline::host::Plan,
+        program: Program<'_>,
         compute: bool,
         made: &mut Vec<(u8, u32)>,
         (private, starts, selected): (&mut StageWords, &mut Vec<Placed>, &mut Vec<u32>),
@@ -363,12 +400,14 @@ impl State {
         let scope = super::entries::staged_memo::StagedScope::now(heap_key, list.id(), self.live.serial());
         self.staged_memo.sync_in(scope, region);
         self.staged_memo.observe_move(now.moved);
-        if !t.host.half_views.is_empty() {
+        if !program.host.half_views.is_empty() {
             crate::textures::views::halves::add(crate::textures::views::halves::N::Binds, 1);
         }
         let quick = standing::quick_path();
         let retain = super::stand_enabled();
-        for table_plan in &plan.tables {
+        let packed = program.host.packed_shifts;
+        let packs = packed_shifts::kept().then_some(packed);
+        for table_plan in program.tables {
             let slot = table_plan.slot;
             let Some(&Root::Table(table)) = self.roots_ref(compute).get(usize::from(slot)) else {
                 continue;
@@ -437,11 +476,11 @@ impl State {
                 self.scratch.starved = false;
                 let stood = if pending::direct() {
                     self.stand::<true>(
-                        list, host, heap, heap_key, staged_here, source, now, reads, &mut built,
+                        list, host, heap, heap_key, staged_here, source, now, reads, packs, &mut built,
                     )
                 } else {
                     self.stand::<false>(
-                        list, host, heap, heap_key, staged_here, source, now, reads, &mut built,
+                        list, host, heap, heap_key, staged_here, source, now, reads, packs, &mut built,
                     )
                 };
                 if std::mem::take(&mut self.scratch.starved) {
@@ -453,6 +492,9 @@ impl State {
                 stood?
             };
             table_time.end(if standing { Cause::Standing } else { Cause::Build });
+            if crate::submission::tablefill::counting() {
+                self.built_mut(compute, at).note_reads(reads);
+            }
             let replacement_time = Timer::start();
             let reach = (table_plan.named.len() as u32).max(picks.last().map_or(0, |&k| k + 1));
             if !table_plan.direct.is_empty() {
@@ -461,21 +503,30 @@ impl State {
                     host,
                     (compute, at),
                     &table_plan.direct,
-                    plan.direct_rows,
+                    program.direct_rows,
                 );
             }
             let built = self.built_ref(compute, at);
-            let pack = t.host.packed_shifts && packed_shifts::any(host, &built.words);
+            #[cfg(feature = "diagnostics")]
+            if packs.is_some() && (built.shifts != Shifts::None) != packed_shifts::any(host, &built.words) {
+                once!(slot, shifts = ?built.shifts, "table lists: a list's slots are shifted other than when it was written");
+            }
+            let shifts = match packs {
+                Some(_) => built.shifts,
+                None if packed && packed_shifts::any(host, &built.words) => Shifts::Apart,
+                None => Shifts::None,
+            };
+            let apart = !shifts.suit(packed);
             #[cfg(feature = "diagnostics")]
             let checked = !table_plan.constant_reads.is_empty() || crate::diag::view_targets::any_stale_descriptor();
             #[cfg(not(feature = "diagnostics"))]
             let checked = false;
-            if retain && !checked && !pack && stage_words::plain(
+            if retain && !checked && !apart && stage_words::plain(
                 built, reach as usize, &table_plan.half_dwords,
                 table_plan.every_slot, &table_plan.slot_bits, reads,
             ) {
                 replacement_time.replacements(false, false, false);
-                if plan.tables.len() == 1
+                if program.tables.len() == 1
                     && let Some(&view) = self.list_views.get(&(heap_key, built.chunk))
                 {
                     made.push((slot, (built.offset * 8) as u32));
@@ -496,7 +547,7 @@ impl State {
             let viewed = slot_viewed(built, table_plan.every_slot, &table_plan.slot_bits, reads, !bytes_slots_skipped());
             let has_bytes = !viewed.is_empty();
             let mut reused = false;
-            if twins.is_empty() && viewed.is_empty() && reach as usize <= len && !pack {
+            if twins.is_empty() && viewed.is_empty() && reach as usize <= len && !apart {
                 starts.push(Placed { slot, source: Source::Table(at), len, chunk: built.chunk, offset: built.offset });
             } else {
                 if reach > built.count {
@@ -509,9 +560,15 @@ impl State {
                     );
                 }
                 let (start, hit) = private.append(
-                    built, reach as usize, host.title_null(), retain && twins.is_empty() && !has_bytes && !pack,
+                    built,
+                    reach as usize,
+                    host.title_null(),
+                    retain && twins.is_empty() && !has_bytes && shifts == Shifts::None,
                 );
                 reused = hit;
+                crate::submission::tablefill::add(crate::submission::tablefill::N::ShiftedApart, u64::from(apart));
+                let whole = packed && (packs.is_none() || shifts != Shifts::None);
+                let word_of = |word: u32| if packed && !whole { word | packed_shifts::packed(host, word) } else { word };
                 let words = &mut private.words;
                 let kinds: Vec<Option<ResourceType>> = twins
                     .iter()
@@ -526,7 +583,7 @@ impl State {
                     };
                     let word = self.twin_entry(list, host, heap_key, view, twin, kind)?;
                     if let Some(w) = words.get_mut(start + *k as usize) {
-                        *w = word;
+                        *w = word_of(word);
                     }
                 }
                 if table_plan.every_slot {
@@ -535,10 +592,10 @@ impl State {
                 for (k, kind) in viewed {
                     let word = self.view_entry(list, host, heap_key, table + u64::from(k) * 32, kind)?;
                     if let Some(w) = words.get_mut(start + k as usize) {
-                        *w = word;
+                        *w = word_of(word);
                     }
                 }
-                if t.host.packed_shifts {
+                if whole {
                     packed_shifts::pack(host, &mut words[start..]);
                 }
                 starts.push(Placed { slot, source: Source::Own(start), len: words.len() - start, chunk: 0, offset: 0 });
@@ -559,8 +616,10 @@ impl State {
                     if word.is_some_and(|w| w & coroq_shader::emit::CONSTANTS_IN_HEAP != 0)
                         && let Some(View::Constant(address, size)) = crate::submission::descriptor::view(table + k as u64 * 32)
                     {
-                        let place = (std::ptr::from_ref(t) as usize, slot, dword);
-                        crate::diag::heap_constants::record_constant_reads(place, address, size, end, computed, || program_of(self.pipeline, t));
+                        let place = (std::ptr::from_ref(program.host) as usize, slot, dword);
+                        crate::diag::heap_constants::record_constant_reads(place, address, size, end, computed, || {
+                            program.translated.map_or_else(String::new, |t| program_of(self.pipeline, t))
+                        });
                     }
                 }
             }
@@ -591,7 +650,7 @@ impl State {
             }
         }
         let mut target = starts.iter().find(|p| matches!(p.source, Source::Own(_))).unwrap_or(&starts[0]).chunk;
-        for _ in 0..3 {
+        for _ in 0..4 {
             let away: usize = starts.iter().filter(|p| p.chunk != target).map(|p| p.len).sum();
             if away == 0 {
                 break;
@@ -600,11 +659,14 @@ impl State {
             let mut at = 0;
             for p in starts.iter_mut().filter(|p| p.chunk != target) {
                 {
-                    let from: &[u32] = match p.source {
-                        Source::Table(table) => &self.built_ref(compute, table).words,
-                        Source::Own(start) => &words[start..start + p.len],
+                    let (from, shifts): (&[u32], Shifts) = match p.source {
+                        Source::Table(table) => {
+                            let built = self.built_ref(compute, table);
+                            (&built.words, built.shifts)
+                        }
+                        Source::Own(start) => (&words[start..start + p.len], Shifts::None),
                     };
-                    unsafe { std::ptr::copy_nonoverlapping(from.as_ptr(), to.add(at), p.len) };
+                    unsafe { packed_shifts::write(host, from, to.add(at), shifts) };
                 }
                 (p.chunk, p.offset) = (chunk, offset + at as u64 * 4);
                 if let Source::Table(table) = p.source {
@@ -623,7 +685,9 @@ impl State {
                     Source::Table(table) => &self.built_ref(compute, table).words,
                     Source::Own(start) => &words[start..start + p.len],
                 };
-                crate::diag::view_targets::check_slot_list(list_words, |slot| host.cpu(slot).ptr, || program_of(self.pipeline, t));
+                crate::diag::view_targets::check_slot_list(list_words, |slot| host.cpu(slot).ptr, || {
+                    program.translated.map_or_else(String::new, |t| program_of(self.pipeline, t))
+                });
             }
         }
         let view = match self.list_views.get(&(heap_key, target)) {
@@ -665,6 +729,7 @@ impl State {
         (table, first, described): (u64, u32, Described),
         now: Counts,
         reads: Reads<'_>,
+        packs: Option<bool>,
         built: &mut Built,
     ) -> Option<bool> {
         use crate::submission::tablefill::{self, N};
@@ -685,7 +750,14 @@ impl State {
         let title = |k: u32| (k < in_heap).then_some(first + k);
         let handle = |k: u32| table + u64::from(k) * 32;
         if !stands {
+            if tablefill::counting() && (built.made || built.prior) {
+                built.count_left();
+            }
             built.shaped = built.shaped.wrapping_add(1);
+            if let Some((layout, once)) = self.goes_straight(host, staged_here, in_heap, described) {
+                self.straight(list, host, ground, (table, first, layout), once, now, reads, packs, built)?;
+                return Some(false);
+            }
             let layout = match described {
                 Described::Transient(layout) => layout,
                 _ => 0,
@@ -700,6 +772,7 @@ impl State {
                 && built.counts.moved == now.moved;
             built.made = false;
             built.fills.clear();
+            built.own.clear();
             self.scratch.fills.clear();
             std::mem::swap(&mut built.entries, &mut built.before);
             std::mem::swap(&mut built.bytes, &mut built.before_bytes);
@@ -748,8 +821,6 @@ impl State {
                     built.words.resize(count.max(1) as usize, host.title_null());
                     built.at.clear();
                     built.at.resize(built.words.len(), 0);
-                    built.records.clear();
-                    built.records.resize(built.entries.len(), None);
                 }
                 let emptied =
                     (built.counts.buffers, built.counts.textures) != (now.buffers, now.textures);
@@ -767,25 +838,25 @@ impl State {
                 }
                 let mut pending =
                     Pending::<DIRECT>::begin(&mut built.owing, &mut built.shaped, built.words.len());
-                let mut snapshot = std::mem::take(&mut self.scratch.records);
-                snapshot.clear();
-                if !captured {
-                    snapshot.resize(built.entries.len(), [0; 4]);
-                    crate::submission::descriptor::read_records_batch(&built.entries, &mut snapshot, |&e| {
+                let mut records = if captured {
+                    self.kept_lists.lend_records()
+                } else {
+                    let mut records = std::mem::take(&mut self.scratch.records);
+                    records.clear();
+                    records.resize(built.entries.len(), [0; 4]);
+                    crate::submission::descriptor::read_records_batch(&built.entries, &mut records, |&e| {
                         let k = e & tablefill::INDEX;
                         title(k).map_or(0, |_| handle(k))
                     });
-                }
+                    records
+                };
+                let mut once = if by_record && immutable { self.at_once(host) } else { None };
                 for i in 0..built.entries.len() {
                     let e = built.entries[i];
                     let k = e & tablefill::INDEX;
-                    let record = if captured {
-                        Some(self.kept_lists.current_record(i))
-                    } else {
-                        title(k).map(|_| snapshot[i])
-                    };
-                    counted.entry(e & SHAPE, record.as_ref());
-                    let before = (from_before && record.is_some() && built.records[i] == record)
+                    let record = (captured || k < in_heap).then(|| &records[i]);
+                    counted.entry(e & SHAPE, record);
+                    let before = (from_before && record.is_some_and(|record| built.records[i] == *record))
                         .then(|| built.before[i]);
                     let was_bytes = from_before && built.before_bytes.get(next_bytes) == Some(&k);
                     next_bytes += usize::from(was_bytes);
@@ -823,10 +894,19 @@ impl State {
                     if from_before {
                         built.found[k as usize / 64] |= 1 << (k % 64);
                     }
-                    counted.not_carried(list.id(), record.as_ref(), e);
-                    let (kind, read) = (entry_kind(e), reads.has(k));
-                    let (entry, named_bytes) = if by_record && kept.is_none() {
-                        let snapshot = if immutable { record.as_ref() } else { None };
+                    counted.not_carried(list.id(), record, e);
+                    let kind = entry_kind(e);
+                    let words = record.map(words_of);
+                    let at_once = once.as_mut().filter(|_| kept.is_none()).zip(words.as_ref()).and_then(|(once, words)| {
+                        self.entry_at_once(list, once, words, kind, || reads.has(k))
+                    });
+                    let read = at_once.is_none() && reads.has(k);
+                    let (entry, named_bytes) = if let Some(found) = at_once {
+                        #[cfg(feature = "diagnostics")]
+                        self.check_at_once(list, (title(k), handle(k)), host, heap_key, kind, reads.has(k), words.as_ref(), &found);
+                        found
+                    } else if by_record && kept.is_none() {
+                        let snapshot = words.as_ref().filter(|_| immutable);
                         self.entry_by_record(list, title(k), host, heap_key, handle(k), kind, read, snapshot)?
                     } else {
                         match title(k).and_then(|_| bytes_word(list, host, handle(k))) {
@@ -855,15 +935,22 @@ impl State {
                     changed |= entry.word != built.words[k as usize];
                     built.words[k as usize] = entry.word;
                     built.at[k as usize] = i as u16 + 1;
-                    built.records[i] = record;
                     built.entries[i] = walked(e, &entry);
                     pending.entry(built.entries[i]);
                 }
-                self.scratch.records = snapshot;
+                std::mem::swap(&mut built.records, &mut records);
+                if captured {
+                    self.kept_lists.give_back(records);
+                } else {
+                    self.scratch.records = records;
+                }
+                if let Some(once) = once {
+                    once.settle(list);
+                }
                 counted.built(list.id(), described, from_before, carried);
                 built.owed = pending.finish(&built.entries);
                 if changed {
-                    (built.chunk, built.offset) = self.put(list, heap_key, host, &built.words)?;
+                    self.put_built(list, heap_key, host, packs, built)?;
                 }
                 (built.part, built.list, built.live, built.heap, built.writes) =
                     (self.part, list.id(), self.live.serial(), heap_key, writes);
@@ -922,12 +1009,9 @@ impl State {
             }
             built.owed = pending.finish(&built.entries);
             built.fills.added(list, &self.scratch.fills);
-            if changed {
-                let Some(place) = self.put(list, heap_key, host, &built.words) else {
-                    built.made = false;
-                    return None;
-                };
-                (built.chunk, built.offset) = place;
+            if changed && self.put_built(list, heap_key, host, packs, built).is_none() {
+                built.made = false;
+                return None;
             }
             built.counts = now;
             return Some(false);
@@ -1027,7 +1111,14 @@ impl State {
         host: &crate::submission::descriptor::host::HostHeap,
         n: usize,
     ) -> Option<(usize, u64, *mut u32)> {
-        let Some((buffer, offset, _, to)) = list.scratch_view_words(n as u64 * 4) else {
+        let bytes = n as u64 * 4;
+        let under = (self.part, list.id(), heap_key);
+        if let Some(Place { chunk, offset, to }) = self.list_room.take(under, bytes) {
+            return Some((chunk, offset, to as *mut u32));
+        }
+        let asked = Room::asked(bytes);
+        crate::submission::tablefill::add(crate::submission::tablefill::N::RoomAsked, 1);
+        let Some((buffer, offset, _, to)) = list.scratch_view_words(asked) else {
             once!("draw: dropped, no scratch memory for a stage's table lists");
             return None;
         };
@@ -1035,12 +1126,13 @@ impl State {
         if !self.list_views.contains_key(&(heap_key, chunk)) {
             let view = self.single(heap_key, host)?;
             let width = unsafe { buffer.GetDesc() }.Width;
-            if self.raw_at_list(host, view, &buffer, None, 0, width).is_none() {
+            if self.raw_by_register(host, view, &buffer, None, 0, width).is_none() {
                 self.singles.1.push(view);
                 return None;
             }
             self.list_views.insert((heap_key, chunk), view);
         }
+        self.list_room.keep(under, Place { chunk, offset, to: to as usize }, bytes, asked);
         Some((chunk, offset, to.cast()))
     }
 
@@ -1054,6 +1146,21 @@ impl State {
         let (chunk, offset, to) = self.place(list, heap_key, host, words.len())?;
         unsafe { std::ptr::copy_nonoverlapping(words.as_ptr(), to, words.len()) };
         Some((chunk, offset))
+    }
+
+    fn put_built(
+        &mut self,
+        list: &HostList,
+        heap_key: usize,
+        host: &crate::submission::descriptor::host::HostHeap,
+        packs: Option<bool>,
+        built: &mut Built,
+    ) -> Option<()> {
+        let (chunk, offset, to) = self.place(list, heap_key, host, built.words.len())?;
+        built.shifts = packed_shifts::of(host, &built.entries, &built.words, packs);
+        unsafe { packed_shifts::write(host, &built.words, to, built.shifts) };
+        (built.chunk, built.offset) = (chunk, offset);
+        Some(())
     }
 }
 
@@ -1254,7 +1361,7 @@ fn slot_viewed(built: &Built, every_slot: bool, slot_bits: &[u64], reads: Reads<
             let slot = slot_bits.get(k as usize / 64).is_some_and(|w| w & 1 << (k % 64) != 0);
             (every_slot || slot) && reads.has(k)
         })
-        .filter_map(|&k| Some((k, entry_kind(*built.entries.get(usize::from(*built.at.get(k as usize)?).checked_sub(1)?)?))))
+        .filter_map(|&k| Some((k, entry_kind(*built.entries.get(built.at(k)?)?))))
         .collect()
 }
 
@@ -1281,6 +1388,7 @@ impl Built {
             + of(&self.before)
             + of(&self.before_bytes)
             + of(&self.found)
+            + of(&self.own)
             + self.fills.room()
     }
 
@@ -1297,11 +1405,39 @@ impl Built {
         self.before = Vec::new();
         self.before_bytes = Vec::new();
         self.found = Vec::new();
+        self.own = Vec::new();
+        self.asked = Vec::new();
         self.fills.let_room_go();
+    }
+
+    fn at(&self, k: u32) -> Option<usize> {
+        if self.at.is_empty() {
+            return self.entries.iter().rposition(|e| e & crate::submission::tablefill::INDEX == k);
+        }
+        usize::from(*self.at.get(k as usize)?).checked_sub(1)
     }
 
     fn owes(&self, k: u32) -> bool {
         self.owing.get(k as usize / 64).is_some_and(|w| w & 1 << (k % 64) != 0)
+    }
+
+    fn note_reads(&mut self, reads: Reads<'_>) {
+        self.asked.resize(self.words.len().div_ceil(64), 0);
+        self.asked.iter_mut().zip(reads.bits).for_each(|(asked, named)| *asked |= named);
+        for &k in reads.picks {
+            if let Some(asked) = self.asked.get_mut(k as usize / 64) {
+                *asked |= 1 << (k % 64);
+            }
+        }
+    }
+
+    fn count_left(&mut self) {
+        use crate::submission::tablefill::{INDEX, N, add};
+        let read = |e: &&u32| self.asked.get((*e & INDEX) as usize / 64).is_some_and(|w| w & 1 << (*e & INDEX) % 64 != 0);
+        let unread = self.entries.len() - self.entries.iter().filter(read).count();
+        add(N::LeftEntries, self.entries.len() as u64);
+        add(N::LeftUnread, unread as u64);
+        self.asked.clear();
     }
 }
 

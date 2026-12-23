@@ -1,6 +1,9 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#[cfg(test)]
+mod driver_tests;
+
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -293,6 +296,9 @@ pub(crate) fn create(desc: *const u8) -> (Context, u32) {
         from_driver = running.as_ref().is_some_and(ffx::Offered::from_driver),
         "FSR: the title's upscaler context made"
     );
+    if running.as_ref().is_some_and(ffx::Offered::is_fsr4) && !fsr4_by_default() {
+        crate::presentation::splash::launcher_state("fsr4", "early");
+    }
     *LAST_PROVIDER.lock().unwrap_or_else(|e| e.into_inner()) = running;
     let live = Live { handle: context, regeneration: Default::default() };
     let runtime = SharedContext {
@@ -453,7 +459,8 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
                 let vector_area = if ctx_flags & DISPLAY_RESOLUTION_MV != 0 { title.upscale } else { title.render };
                 let cleaned = match (super::dlss::fsr_sanitize(), host[0], host[2]) {
                     (true, Some(color), Some(vectors)) => {
-                        super::dlss::sanitize_inputs(list, state, color, title.render, vectors, vector_area)
+                        let inputs = [(color, title.render), (vectors, vector_area)];
+                        super::dlss::sanitize_inputs(list, state, inputs, super::dlss::fsr_fit())
                     }
                     _ => (None, None),
                 };

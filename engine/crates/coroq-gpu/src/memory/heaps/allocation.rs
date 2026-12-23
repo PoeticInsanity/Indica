@@ -77,6 +77,28 @@ pub(super) fn take_existing(kind: Kind, len: u64) -> Option<(ID3D12Heap, usize, 
     }
 }
 
+pub(super) fn take_on_card(device: &ID3D12Device, kind: Kind, len: u64) -> Option<(ID3D12Heap, usize, u64, Kind)> {
+    use crate::memory::card_budget::{ceiling_hold, gate_take, past_target, ungrow};
+    match pools()[kind as usize].probe(0, len, ahead::give_back()) {
+        Probe::Cut((heap, number, at)) => return Some((heap, number, at, kind)),
+        Probe::Refused => return None,
+        Probe::Full => {}
+    }
+    let size = heap_size(kind);
+    let under_target = gate_take(size);
+    let held = if under_target { None } else { Some(ceiling_hold(size)?) };
+    let made = make_heap(device, kind, size, None, "a heap of placed buffers");
+    match made {
+        Ok(_) if !under_target => past_target(size),
+        Err(_) if under_target => ungrow(size),
+        _ => {}
+    }
+    drop(held);
+    let heap = made.ok()?;
+    let number = pools()[kind as usize].install_for(0, heap.clone(), size, len);
+    Some((heap, number, 0, kind))
+}
+
 #[track_caller]
 fn take_in_turn(
     device: &ID3D12Device,
@@ -260,7 +282,7 @@ pub(super) fn make_heap(
     let desc = D3D12_HEAP_DESC {
         SizeInBytes: size,
         Properties: match kind {
-            Kind::Card | Kind::CardTilesFixed | Kind::CardGeometryTiles => D3D12_HEAP_PROPERTIES {
+            Kind::Card | Kind::CardTilesFixed | Kind::CardGeometryTiles | Kind::CardTextureTiles => D3D12_HEAP_PROPERTIES {
                 Type: D3D12_HEAP_TYPE_DEFAULT,
                 ..Default::default()
             },
@@ -278,11 +300,18 @@ pub(super) fn make_heap(
             Kind::PcTiles => pc_tiles_heap(),
         },
         Alignment: 0,
-        Flags: D3D12_HEAP_FLAG_ALLOW_ONLY_BUFFERS,
+        Flags: if kind == Kind::CardTextureTiles {
+            D3D12_HEAP_FLAG_ALLOW_ONLY_NON_RT_DS_TEXTURES
+        } else {
+            D3D12_HEAP_FLAG_ALLOW_ONLY_BUFFERS
+        },
     };
     let mut heap: Option<ID3D12Heap> = None;
     let started = crate::host::create_times::start();
-    let made = activity::creation(activity, || unsafe { device.CreateHeap(&desc, &mut heap) });
+    let made = activity::creation(activity, || {
+        heap = if kind == Kind::Card { super::later::heap(device, &desc) } else { None };
+        if heap.is_some() { Ok(()) } else { unsafe { device.CreateHeap(&desc, &mut heap) } }
+    });
     crate::host::create_times::end(crate::host::create_times::Kind::CopiesHeap, started);
     let heap = match (made, heap) {
         (Ok(()), Some(heap)) => heap,
@@ -296,11 +325,15 @@ pub(super) fn make_heap(
     if activity.is_some() {
         activity::made(kind, size);
     }
-    crate::memory::host_pools::prioritize(&heap, kind.place());
+    if kind == Kind::CardTilesFixed {
+        crate::memory::host_pools::prioritize_structures(&heap, kind.place());
+    } else {
+        crate::memory::host_pools::prioritize(&heap, kind.place());
+    }
     crate::host::name(&heap, || name.into());
     match kind {
         Kind::Card => card_heap_made(),
-        Kind::CardTilesFixed | Kind::CardGeometryTiles => {}
+        Kind::CardTilesFixed | Kind::CardGeometryTiles | Kind::CardTextureTiles => {}
         _ => pc_heap_made(),
     }
     if kind == Kind::PcTiles {

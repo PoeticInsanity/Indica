@@ -105,7 +105,7 @@ internal sealed partial class Shell {
             case ShaderPhase.World: return T("shaderPaneWorld",Grouped(s.World));
             case ShaderPhase.Partial: return T("shaderPaneFailed",Grouped(Math.Max(1,s.Failed)));
             case ShaderPhase.Rest: return T("shaderPaneRest",Grouped(s.Rest > 0 ? s.Rest : ShaderPace.RestOf(s.Game)));
-            case ShaderPhase.Rebuild: return T(s.Cause == "driver" ? "playNewDriver" : "playNewEngine");
+            case ShaderPhase.Rebuild: return T(s.Cause == "driver" ? "playNewDriver" : s.Cause == "folder" ? "playNewFolder" : "playNewEngine");
             case ShaderPhase.Queued: return warmGame != null && warmGame != s.Game ? T("playAfterGame",warmGame.Title) : T("shaderPaneFirst");
             default: return count.Length > 0 && s.Done > 0 ? count : T("shaderPaneFirst");
         }

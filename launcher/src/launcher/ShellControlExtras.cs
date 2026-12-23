@@ -73,7 +73,7 @@ internal sealed partial class Shell {
     internal static readonly string[][] CameraKinds = { new[]{"car","bike"}, new[]{"boat"}, new[]{"plane","helicopter"} };
     internal const int KeyRamp = 120;
     internal static int CameraAt(string text,string vehicle) {
-        string word = GameMenu.SectionField(text,"mouse",vehicle + "_camera") ?? GameMenu.SectionField(text,"mouse","vehicle_camera") ?? "auto";
+        string word = (vehicle == null ? null : GameMenu.SectionField(text,"mouse",vehicle + "_camera")) ?? GameMenu.SectionField(text,"mouse","vehicle_camera") ?? "auto";
         int at = Array.IndexOf(CameraModes,word.Trim().Trim('"').ToLowerInvariant());
         return at < 0 ? 0 : at;
     }

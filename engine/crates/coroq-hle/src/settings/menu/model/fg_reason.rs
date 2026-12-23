@@ -20,6 +20,7 @@ fn no_streamline() -> bool {
 pub(super) fn dlss_missing(own: String) -> String {
     match unlocker::route_state() {
         RouteState::Failed => route_text(no_streamline()),
+        RouteState::Off if unlocker::route_waits_for_warp() => Some(tr("fg.why.frame_warp")),
         RouteState::Off if no_streamline() => route_text(true),
         _ => generator_reason(dlssfg::Generator::Dlss),
     }

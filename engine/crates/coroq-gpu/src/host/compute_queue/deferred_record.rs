@@ -1,5 +1,6 @@
 use super::folded::{FoldLog, Folded};
 use super::recording::Recording;
+use super::root_arguments::{self, RootArguments};
 use super::*;
 use crate::host::lists::{KeptByList, Lent};
 use crate::host::vendor_profile::{self, Lever};
@@ -15,6 +16,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Condvar, MutexGuard};
 use windows::core::Interface;
 
+pub(super) mod draw_runs;
 pub(super) mod first_bind;
 mod spares;
 
@@ -48,6 +50,7 @@ pub(super) enum Command {
     OwnPipeline(ID3D12PipelineState),
     View(Pipe, Arg, u32, u64),
     Constants(Pipe, u32, Span, u32),
+    Arguments(Pipe, Span),
     Word(Pipe, u32, u32, u32),
     Dispatch(u32, u32, u32),
     Draw(u32, u32, u32, u32),
@@ -67,6 +70,7 @@ pub(super) enum Command {
     Copy(ID3D12Resource, u64, ID3D12Resource, u64, u64),
     Transition(ID3D12Resource, D3D12_RESOURCE_STATES, D3D12_RESOURCE_STATES),
     Indirect(&'static ID3D12CommandSignature, ID3D12Resource, Option<ID3D12Resource>, Span),
+    IndirectKept(&'static ID3D12CommandSignature, Lent<ID3D12Resource>, Option<Lent<ID3D12Resource>>, Span),
     Call(Call),
 }
 
@@ -93,6 +97,7 @@ impl Command {
             | Command::OwnPipeline(_)
             | Command::View(..)
             | Command::Constants(..)
+            | Command::Arguments(..)
             | Command::Word(..)
             | Command::Topology(_)
             | Command::VertexBuffers(..)
@@ -106,7 +111,7 @@ impl Command {
             Command::Dispatch(..) | Command::Draw(..) | Command::DrawIndexed(..) | Command::Mesh(..) => work::DRAW,
             Command::Copy(..) => work::COPY,
             Command::Global(_) | Command::Barriers(_) | Command::Transition(..) => work::BARRIER,
-            Command::Indirect(..) | Command::Call(_) => work::OTHER,
+            Command::Indirect(..) | Command::IndirectKept(..) | Command::Call(_) => work::OTHER,
         }
     }
 }
@@ -115,17 +120,27 @@ impl Command {
 pub(super) struct Chunk {
     commands: Vec<Command>,
     data: Vec<u64>,
+    together: usize,
 }
 
 impl Chunk {
     fn fresh(lean: bool) -> Self {
         spares::take().unwrap_or_else(|| {
             if lean {
-                Chunk { commands: Vec::with_capacity(record_workers::chunk()), data: Vec::new() }
+                Chunk { commands: Vec::with_capacity(record_workers::chunk()), ..Chunk::default() }
             } else {
                 Chunk::default()
             }
         })
+    }
+
+    fn calls(&self) -> usize {
+        self.commands.len() + self.together
+    }
+
+    fn arguments(&mut self, pipe: Pipe, arguments: &RootArguments) -> Command {
+        self.together += arguments.count() - 1;
+        Command::Arguments(pipe, self.stash(arguments.words()))
     }
 
     pub(super) fn stash<T: Copy>(&mut self, items: &[T]) -> Span {
@@ -144,6 +159,9 @@ impl Chunk {
     }
 
     fn issue(&self, list: &ID3D12GraphicsCommandList7) {
+        if draw_runs::on() {
+            draw_runs::count(self);
+        }
         for command in &self.commands {
             self.issue_one(command, list);
         }
@@ -180,6 +198,7 @@ impl Chunk {
                         Pipe::Graphics => l.SetGraphicsRoot32BitConstants(*p, words.len() as u32, words.as_ptr().cast(), *at),
                     }
                 }
+                Arguments(pipe, span) => root_arguments::issue(self.items(*span), *pipe, l),
                 Word(Pipe::Compute, p, v, at) => l.SetComputeRoot32BitConstant(*p, *v, *at),
                 Word(Pipe::Graphics, p, v, at) => l.SetGraphicsRoot32BitConstant(*p, *v, *at),
                 Dispatch(x, y, z) => l.Dispatch(*x, *y, *z),
@@ -208,6 +227,11 @@ impl Chunk {
                         run.record(l, signature, records, count.as_ref());
                     }
                 }
+                IndirectKept(signature, records, count, run) => {
+                    for run in self.items::<Execution>(*run) {
+                        run.record(l, signature, records, count.as_deref());
+                    }
+                }
                 Call(call) => call(l),
             }
         }
@@ -216,6 +240,7 @@ impl Chunk {
     fn clear(&mut self) {
         self.commands.clear();
         self.data.clear();
+        self.together = 0;
     }
 
     fn merge_barriers(&mut self, globals: &[GlobalBarrier], textures: &[TextureBarrier]) -> bool {
@@ -508,7 +533,7 @@ impl Stream {
     pub(super) fn waiting_commands(&self) -> usize {
         let back = self.back();
         if back.owner.busy && !back.owner.draining {
-            back.queued.iter().map(|c| c.commands.len()).sum::<usize>().max(1)
+            back.queued.iter().map(Chunk::calls).sum::<usize>().max(1)
         } else {
             0
         }
@@ -578,7 +603,7 @@ impl Stream {
         note_fold(&mut front.fold, &command);
         front.open.commands.push(command);
         front.captured += 1;
-        if front.open.commands.len() >= record_workers::chunk() {
+        if front.open.calls() >= record_workers::chunk() {
             self.hand(front, false);
         }
     }
@@ -622,9 +647,9 @@ impl Stream {
                 let started = std::time::Instant::now();
                 chunk.issue(&self.list);
                 if on_worker {
-                    record_workers::issued(chunk.commands.len(), started);
+                    record_workers::issued(chunk.calls(), started);
                 } else {
-                    record_workers::inline(chunk.commands.len());
+                    record_workers::inline(chunk.calls());
                 }
                 back = self.back();
                 Self::keep(&mut back, chunk);
@@ -673,7 +698,7 @@ impl Stream {
         let chunk = std::mem::replace(&mut front.open, next);
         if !chunk.commands.is_empty() {
             chunk.issue(&self.list);
-            record_workers::inline(chunk.commands.len());
+            record_workers::inline(chunk.calls());
         }
         Self::keep(&mut self.back(), chunk);
         record_workers::synced(started);
@@ -900,6 +925,24 @@ impl Recording<ID3D12GraphicsCommandList> {
     }
 
     #[track_caller]
+    pub(crate) fn root_arguments(&self, compute: bool, arguments: &RootArguments) {
+        let pipe = if compute { Pipe::Compute } else { Pipe::Graphics };
+        let hold = |chunk: &mut Chunk| chunk.arguments(pipe, arguments);
+        let issue = |l: &ID3D12GraphicsCommandList| root_arguments::issue(arguments.words(), pipe, l);
+        if !compute {
+            if !self.capture_wide(hold) {
+                issue(self.raw_kept(Location::caller()));
+            }
+        } else if arguments.tables() {
+            if !self.capture(hold) {
+                issue(self.here());
+            }
+        } else {
+            self.mirror(false, hold, issue);
+        }
+    }
+
+    #[track_caller]
     pub(crate) fn dispatch_groups(&self, x: u32, y: u32, z: u32) {
         self.notes().work(stages::DISPATCHED, false);
         self.park_mesh();
@@ -995,6 +1038,9 @@ impl Recording<ID3D12GraphicsCommandList> {
 
     #[track_caller]
     pub(crate) fn topology(&self, topology: i32) {
+        if self.on_compute() {
+            return;
+        }
         if !self.capture_wide(|_| Command::Topology(topology)) {
             unsafe {
                 self.raw_kept(Location::caller())
@@ -1019,6 +1065,9 @@ impl Recording<ID3D12GraphicsCommandList> {
 
     #[track_caller]
     pub(crate) fn viewports(&self, viewports: &[D3D12_VIEWPORT]) {
+        if self.on_compute() {
+            return;
+        }
         if !self.capture_wide(|c| Command::Viewports(c.stash(viewports))) {
             unsafe { self.raw_kept(Location::caller()).RSSetViewports(viewports) };
         }
@@ -1026,6 +1075,9 @@ impl Recording<ID3D12GraphicsCommandList> {
 
     #[track_caller]
     pub(crate) fn scissors(&self, rects: &[windows::Win32::Foundation::RECT]) {
+        if self.on_compute() {
+            return;
+        }
         if !self.capture_wide(|c| Command::Scissors(c.stash(rects))) {
             unsafe { self.raw_kept(Location::caller()).RSSetScissorRects(rects) };
         }
@@ -1033,6 +1085,9 @@ impl Recording<ID3D12GraphicsCommandList> {
 
     #[track_caller]
     pub(crate) fn blend_factor(&self, factor: Option<&[f32; 4]>) {
+        if self.on_compute() {
+            return;
+        }
         if !self.capture_wide(|_| Command::BlendFactor(factor.copied())) {
             unsafe { self.raw_kept(Location::caller()).OMSetBlendFactor(factor) };
         }
@@ -1040,6 +1095,9 @@ impl Recording<ID3D12GraphicsCommandList> {
 
     #[track_caller]
     pub(crate) fn stencil_ref(&self, reference: u32) {
+        if self.on_compute() {
+            return;
+        }
         if !self.capture_wide(|_| Command::StencilRef(reference)) {
             unsafe { self.raw_kept(Location::caller()).OMSetStencilRef(reference) };
         }
@@ -1047,6 +1105,9 @@ impl Recording<ID3D12GraphicsCommandList> {
 
     #[track_caller]
     pub(crate) fn depth_bounds(&self, min: f32, max: f32) {
+        if self.on_compute() {
+            return;
+        }
         if !self.capture_wide(|_| Command::DepthBounds(min, max)) {
             unsafe { self.seven(Location::caller()).OMSetDepthBounds(min, max) };
         }
@@ -1081,6 +1142,9 @@ impl Recording<ID3D12GraphicsCommandList> {
 
     #[track_caller]
     pub(crate) fn targets(&self, set: TargetSet) -> bool {
+        if self.on_compute() {
+            return false;
+        }
         self.guard_sensitive(
             set.colours.iter().filter_map(|(r, _)| r.as_ref()).chain(set.depth.as_ref().map(|(r, _)| r)).map(Interface::as_raw),
         );
@@ -1197,15 +1261,37 @@ impl Recording<ID3D12GraphicsCommandList> {
         count: Option<&ID3D12Resource>,
         run: Execution,
     ) {
+        self.before_indirect(mesh);
+        if !self.capture_wide(|c| Command::Indirect(signature, records.clone(), count.cloned(), c.stash(&[run]))) {
+            run.record(self.seven(Location::caller()), signature, records, count);
+        }
+    }
+
+    #[track_caller]
+    pub(crate) fn execute_indirect_kept(
+        &self,
+        mesh: bool,
+        signature: &'static ID3D12CommandSignature,
+        records: KeptByList<ID3D12Resource>,
+        count: Option<KeptByList<ID3D12Resource>>,
+        run: Execution,
+    ) {
+        self.before_indirect(mesh);
+        let lent = |c: &mut Chunk| {
+            Command::IndirectKept(signature, records.lent(), count.map(KeptByList::lent), c.stash(&[run]))
+        };
+        if !self.capture_wide(lent) {
+            run.record(self.seven(Location::caller()), signature, records.object(), count.map(KeptByList::object));
+        }
+    }
+
+    fn before_indirect(&self, mesh: bool) {
         if mesh {
             self.mesh_ready();
         } else {
             self.park_mesh();
         }
         self.notes().call();
-        if !self.capture_wide(|c| Command::Indirect(signature, records.clone(), count.cloned(), c.stash(&[run]))) {
-            run.record(self.seven(Location::caller()), signature, records, count);
-        }
     }
 
     #[track_caller]

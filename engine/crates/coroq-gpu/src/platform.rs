@@ -8,9 +8,11 @@ use std::sync::{Mutex, OnceLock};
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::core::Interface;
 
+pub(crate) mod card_state;
 pub(crate) mod compat;
 pub(crate) mod priority_slot;
 pub mod processors;
+pub mod ram;
 pub mod thread_policy;
 
 pub(crate) fn sha256(bytes: &[u8]) -> Option<String> {
@@ -119,23 +121,15 @@ fn too_old(w: &Windows) -> String {
 }
 
 fn graphics() -> Result<(), Unsupported> {
+    let started = crate::host::host().is_some();
+    graphics_on(started || agility().loaded)
+}
+
+pub(crate) fn graphics_on(runtime: bool) -> Result<(), Unsupported> {
     let Some(host) = crate::host::host() else {
         let (code, text) = crate::host::host_error().cloned().unwrap_or_else(|| (0, "not made".to_owned()));
-        let agility = agility();
-        let detail = format!("host device: none ({text}; HRESULT {:#010x}); {}", code as u32, agility.said());
-        let summary = if code == INVALID_REDIST || !agility.loaded {
-            "The engine's Direct3D 12 runtime (the D3D12 folder beside the engine) does not load. Reinstall \
-             Coroq, then install the latest Windows updates."
-        } else if text.contains(crate::host::BARRIER_QUERY_FAILED) {
-            "Direct3D 12 cannot check support for enhanced barriers. Update the graphics driver, then try again."
-        } else if text.contains("enhanced barriers") {
-            "The graphics driver does not offer D3D12 enhanced barriers, which the engine requires. Update the \
-             graphics driver; an older graphics card may not have them."
-        } else {
-            "Direct3D 12 (feature level 12_0) does not start on this graphics card. Update the graphics driver; \
-             an older graphics card may not support it."
-        };
-        return Err(Unsupported { summary: summary.to_owned(), detail });
+        let detail = format!("host device: none ({text}; HRESULT {:#010x}); {}", code as u32, agility().said());
+        return Err(Unsupported { summary: no_device(code, &text, runtime).to_owned(), detail });
     };
     let device = &host.device;
     if !shader_model_6_6(device) {
@@ -155,6 +149,24 @@ fn graphics() -> Result<(), Unsupported> {
         });
     }
     Ok(())
+}
+
+fn no_device(code: i32, text: &str, runtime: bool) -> &'static str {
+    if code == INVALID_REDIST || !runtime {
+        "The engine's Direct3D 12 runtime (the D3D12 folder beside the engine) does not load. Reinstall Coroq, then \
+         install the latest Windows updates."
+    } else if text.contains(crate::host::BARRIER_QUERY_FAILED) {
+        "Direct3D 12 cannot check support for enhanced barriers. Update the graphics driver, then try again."
+    } else if text.contains(crate::host::adapter::NO_DRIVER_ADDS) {
+        "This graphics card has no D3D12 enhanced barriers, which the engine requires, and no driver adds them. A newer \
+         graphics card is needed."
+    } else if text.contains("enhanced barriers") {
+        "The graphics driver does not offer D3D12 enhanced barriers, which the engine requires. Update the graphics \
+         driver; an older graphics card may not have them."
+    } else {
+        "Direct3D 12 (feature level 12_0) does not start on this graphics card. Update the graphics driver; an older \
+         graphics card may not support it."
+    }
 }
 
 pub(crate) fn shader_model_6_6(device: &ID3D12Device) -> bool {
@@ -517,43 +529,62 @@ pub fn hags() -> Option<Hags> {
 }
 
 fn query_hags(low: u32, high: i32) -> Option<Hags> {
-    #[repr(C)]
-    struct OpenFromLuid {
-        low: u32,
-        high: i32,
-        adapter: u32,
-    }
-    #[repr(C)]
-    struct QueryInfo {
-        adapter: u32,
-        kind: i32,
-        data: *mut c_void,
-        size: u32,
-    }
-    type Open = unsafe extern "system" fn(*mut OpenFromLuid) -> i32;
-    type Query = unsafe extern "system" fn(*const QueryInfo) -> i32;
-    type Close = unsafe extern "system" fn(*const u32) -> i32;
     const WDDM_2_7_CAPS: i32 = 70;
-    let (open, query, close) = unsafe {
-        (
-            std::mem::transmute::<*const c_void, Open>(proc_address("gdi32.dll", c"D3DKMTOpenAdapterFromLuid")?),
-            std::mem::transmute::<*const c_void, Query>(proc_address("gdi32.dll", c"D3DKMTQueryAdapterInfo")?),
-            std::mem::transmute::<*const c_void, Close>(proc_address("gdi32.dll", c"D3DKMTCloseAdapter")?),
-        )
-    };
-    let mut opened = OpenFromLuid { low, high, adapter: 0 };
-    if unsafe { open(&mut opened) } < 0 {
-        return None;
-    }
+    let adapter = KernelAdapter::open(low, high)?;
     let mut caps = 0u32;
-    let info = QueryInfo { adapter: opened.adapter, kind: WDDM_2_7_CAPS, data: (&raw mut caps).cast(), size: size_of::<u32>() as u32 };
-    let asked = unsafe { query(&info) };
-    unsafe { close(&opened.adapter) };
-    Some(if asked < 0 {
-        Hags { supported: false, enabled: false }
-    } else {
+    Some(if adapter.query(WDDM_2_7_CAPS, &mut caps) {
         Hags { supported: caps & 1 != 0, enabled: caps & 2 != 0 }
+    } else {
+        Hags { supported: false, enabled: false }
     })
+}
+
+pub(crate) struct KernelAdapter {
+    adapter: u32,
+    query: unsafe extern "system" fn(*const QueryInfo) -> i32,
+    close: unsafe extern "system" fn(*const u32) -> i32,
+}
+
+#[repr(C)]
+struct QueryInfo {
+    adapter: u32,
+    kind: i32,
+    data: *mut c_void,
+    size: u32,
+}
+
+impl KernelAdapter {
+    pub(crate) fn open(low: u32, high: i32) -> Option<Self> {
+        #[repr(C)]
+        struct OpenFromLuid {
+            low: u32,
+            high: i32,
+            adapter: u32,
+        }
+        type Open = unsafe extern "system" fn(*mut OpenFromLuid) -> i32;
+        type Query = unsafe extern "system" fn(*const QueryInfo) -> i32;
+        type Close = unsafe extern "system" fn(*const u32) -> i32;
+        let (open, query, close) = unsafe {
+            (
+                std::mem::transmute::<*const c_void, Open>(proc_address("gdi32.dll", c"D3DKMTOpenAdapterFromLuid")?),
+                std::mem::transmute::<*const c_void, Query>(proc_address("gdi32.dll", c"D3DKMTQueryAdapterInfo")?),
+                std::mem::transmute::<*const c_void, Close>(proc_address("gdi32.dll", c"D3DKMTCloseAdapter")?),
+            )
+        };
+        let mut opened = OpenFromLuid { low, high, adapter: 0 };
+        (unsafe { open(&mut opened) } >= 0).then_some(Self { adapter: opened.adapter, query, close })
+    }
+
+    pub(crate) fn query<T: Copy>(&self, kind: i32, data: &mut T) -> bool {
+        let info = QueryInfo { adapter: self.adapter, kind, data: std::ptr::from_mut(data).cast(), size: size_of::<T>() as u32 };
+        unsafe { (self.query)(&info) >= 0 }
+    }
+}
+
+impl Drop for KernelAdapter {
+    fn drop(&mut self) {
+        unsafe { (self.close)(&self.adapter) };
+    }
 }
 
 pub(crate) unsafe fn proc_address(library: &str, name: &std::ffi::CStr) -> Option<*const c_void> {
@@ -607,5 +638,57 @@ fn registry(key: &str, value: &str, text: bool) -> Option<RegValue> {
             get(HKEY_LOCAL_MACHINE, key.as_ptr(), value.as_ptr(), 0x10, std::ptr::null_mut(), (&raw mut number).cast(), &mut size)
         };
         (status == 0).then_some(RegValue::Number(number))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use windows::Win32::Graphics::Dxgi::{DXGI_ADAPTER_DESC1, DXGI_ERROR_UNSUPPORTED};
+
+    use super::no_device;
+    use crate::host::adapter::without_barriers;
+
+    fn said((vendor, device): (u32, u32), name: &str) -> (&'static str, String) {
+        let mut card = DXGI_ADAPTER_DESC1 { VendorId: vendor, DeviceId: device, ..Default::default() };
+        for (slot, unit) in card.Description.iter_mut().zip(name.encode_utf16()) {
+            *slot = unit;
+        }
+        let why = windows::core::Error::new(DXGI_ERROR_UNSUPPORTED, "the host device has no D3D12 enhanced barriers");
+        let text = without_barriers(why, Some(&card)).message();
+        (no_device(DXGI_ERROR_UNSUPPORTED.0, &text, true), text)
+    }
+
+    #[test]
+    fn only_a_card_a_driver_can_help_is_told_to_update_it() {
+        let never = [
+            ((0x1002, 0x67DF), "Radeon RX 580 Series"),
+            ((0x1002, 0x6FDF), "AMD Radeon RX 580 2048SP"),
+            ((0x1002, 0x67FF), "Radeon RX 560 Series"),
+            ((0x1002, 0x699F), "Radeon RX 550"),
+            ((0x1002, 0x687F), "Radeon RX Vega"),
+            ((0x1002, 0x15D8), "AMD Radeon(TM) Vega 8 Graphics"),
+            ((0x1002, 0x1638), "AMD Radeon(TM) Graphics"),
+            ((0x8086, 0xA780), "Intel(R) UHD Graphics 770"),
+            ((0x8086, 0x46A6), "Intel(R) Iris(R) Xe Graphics"),
+        ];
+        for (card, name) in never {
+            let (summary, text) = said(card, name);
+            assert!(summary.contains("no driver adds them") && !summary.contains("Update"), "{name}: {summary}");
+            assert!(text.contains(name), "{text}");
+        }
+        let driver = [
+            ((0x1002, 0x731F), "AMD Radeon RX 5700 XT"),
+            ((0x1002, 0x7340), "Radeon RX 5500 XT"),
+            ((0x1002, 0x73FF), "AMD Radeon RX 6600"),
+            ((0x1002, 0x164E), "AMD Radeon(TM) Graphics"),
+            ((0x10DE, 0x1C03), "NVIDIA GeForce GTX 1060 6GB"),
+            ((0x8086, 0x56A5), "Intel(R) Arc(TM) A380 Graphics"),
+            ((0x8086, 0x7D45), "Intel(R) Graphics"),
+        ];
+        for (card, name) in driver {
+            let (summary, text) = said(card, name);
+            assert!(summary.contains("Update the graphics driver"), "{name}: {summary}");
+            assert!(text.contains(name), "{text}");
+        }
     }
 }

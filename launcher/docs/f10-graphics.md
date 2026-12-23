@@ -14,10 +14,10 @@ Upscaling, frame rate, light and detail stand on the page. Everything after them
 
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
-| **Upscaling** | Draws a smaller picture and rebuilds the full one. Off: the game does its own upscaling, from its render scale. Only what this card takes is listed; on an RTX card, the help says why DLSS is missing. | Off, DLSS, FSR, XeSS | DLSS where the card has it, else FSR | short pause |
-| **Upscaling mode** | How much smaller. Lower: faster, softer picture. DLAA is named Native AA without DLSS. A size that breaks up the picture at this resolution is grayed. | Ultra performance, Performance, Balanced, Quality, Ultra Quality, DLAA (native), Custom | Quality | short pause |
+| **Upscaling** | Draws a smaller picture and rebuilds the full one. Off: the game does its own upscaling, from its render scale; on Series S, FSR does it in the console's place. Only what this card takes is listed; on an RTX card, the help says why DLSS is missing. | Off, DLSS, FSR, XeSS | DLSS where the card has it, XeSS on Intel Arc, else FSR | short pause |
+| **Upscaling mode** | How much smaller. Lower: faster, softer picture. DLAA is named Native AA without DLSS. A size that breaks up the picture at this resolution is grayed. | Ultra performance, Performance, Balanced, Quality, Ultra Quality, DLAA (native), Custom | The one advised for the card | short pause |
 | **Internal resolution** | The share of the output resolution, for each side. Shown with **Ultra Quality** and **Custom**. | 33% to 100% | 75% | short pause |
-| **Sharpening** | Sharpens the upscaled picture. With DLSS: NIS or CAS, CAS being gentler on hard edges, with fewer halos. With FSR: RCAS or NIS; changing between the two waits for the next launch. | Off, then 1 to 10 for each filter | Off | at once |
+| **Sharpening** | Sharpens the upscaled picture. With DLSS: NIS or CAS, CAS being gentler on hard edges, with fewer halos. With FSR: RCAS or NIS; changing between the two waits for the next launch. With XeSS: NIS. | Off, then 1 to 10 for each filter | Off | at once |
 | **Render scale (game's)** | The game's own scaling. Shown while **Upscaling** is off. | 1/2 to 1/1 | the game's | short pause |
 | **Temporal anti-aliasing** | The game's own smoothing. Shown while **Upscaling** is off: DLSS, FSR and XeSS bring theirs. | 0, 1, 2 | 1, as on the console | short pause |
 
@@ -25,21 +25,22 @@ Upscaling, frame rate, light and detail stand on the page. Everything after them
 
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
-| **Frame rate limit** | The most frames shown per second, generated ones included. The game sets 30 FPS, as on the console. | As the game sets it, 30, 40, 60, 120 FPS, Unlocked | Unlocked | at once |
+| **Frame rate limit** | The most frames shown per second, generated ones included. The game sets 30 FPS, as on the console. | As the game sets it, 20, 30, 40, 60, 120 FPS, Unlocked | Unlocked | at once |
 | **Limit counts** | What the limit counts while frames are generated. Displayed: generated frames stay under it. Rendered: it sets the base rate and generation adds frames on top. | Displayed, Rendered | Displayed | at once |
-| **Frame generation** | Adds frames between those the game draws, and turns Reflex on. Dynamic follows the screen's refresh rate. | Off, ×2, ×3, ×4, ×5, ×6, ×8, Dynamic | Off | short pause |
-| **Frame generator** | What makes those frames. Shown when this card has the choice. | DLSS, FSR, XeSS | DLSS where the card makes it, else FSR | short pause; to or from XeSS, next launch |
+| **Frame generation** | Adds frames between those the game draws. On a GeForce card, turns Reflex on. Dynamic follows the screen's refresh rate. | Off, ×2, ×3, ×4, ×5, ×6, ×8, Dynamic | Off | short pause |
+| **Frame generator** | What makes those frames. Shown when this card has the choice. | DLSS, FSR, XeSS | DLSS where the card makes it, XeSS on Intel Arc, else FSR | short pause; to or from XeSS, next launch |
 | **Automatic generation** | Suspends generation when the game drops below 30 FPS and resumes at 40, if video memory allows. | Off, On | Off | at once |
-| **NVIDIA Reflex**, **AMD Anti-Lag 2** or **Intel XeLL** | Shortens the delay between your input and the picture. The row is the one your card has; while XeSS generates frames, Intel XeLL does the work on every card. Boost, with Reflex, keeps the card's clocks high. | Off, On, Boost | On with Reflex, Off with the other two | at once; turning on Anti-Lag 2 or XeLL the first time waits for the next launch |
+| **NVIDIA Reflex**, **AMD Anti-Lag 2** or **Intel XeLL** | Shortens the delay between your input and the picture. The row is the one your card has; while XeSS generates frames, Intel XeLL does the work on every card. Reflex steps aside when it would only cost frames, and its Boost keeps the card's clocks high. | Off, On, Boost | On with Reflex, Off with the other two | at once; turning on Anti-Lag 2 or XeLL the first time waits for the next launch |
 
 What each card can add (the two rows named here are in [Advanced frame generation](#advanced-frame-generation)):
 
 | Card | Frame generation |
 | --- | --- |
 | RTX 50 | DLSS from ×2 to the most its driver allows, and Dynamic |
-| RTX 40 | DLSS ×2, then ×3 and ×4 with **Unlock multiple frame generation** |
+| RTX 40 | DLSS ×2, then ×3 to ×6 with **Unlock multiple frame generation** |
 | RTX 20 and 30 | DLSS up to ×4 with **DLSS frame generation** |
-| Any card | FSR ×2, and XeSS ×2 or more where its version offers it |
+| Intel Arc | XeSS from ×2 to ×4, as far as its driver allows |
+| Any card | FSR ×2, and XeSS ×2 |
 
 - Expect more latency and artifacts when the game draws under 40 FPS by itself, at ×6 or more on an RTX 20, 30 or 40, and on a card with 8 GB of memory. The menu warns you when one of these applies.
 - With **Upscaling** off, DLSS frame generation draws the game at the size of DLSS Quality.
@@ -76,15 +77,15 @@ The defaults of the first three rows suit nearly every card. DLSS 5 is yours to 
 | **DLSS model** | Shown with DLSS. Default: K on RTX 20 and 30; on RTX 40 and 50, K in DLAA, Quality and Balanced, M in Performance, L in Ultra performance. Recommended: that table on every card. | Default, Recommended, J, K, L, M | Default | next launch |
 | **FSR version** | Shown with FSR. Auto: FSR 4 on Radeon RX 9000, FSR 3.1 on other cards. | Auto, FSR 4, FSR 3.1 | Auto | next launch |
 | **Render size on a 16-pixel grid** | Rounds the drawn size to whole 16-pixel tiles. Off keeps the exact size. | Off, On | On | next launch |
-| **DLSS 5** | Experimental, RTX 50. Neural rendering over the finished picture, before frame generation. Auto lowers its working size when the card cannot keep up, never below 50%. Needs NVIDIA's signed DLSS 5 file. | Off, Auto, On | Off | at once |
+| **DLSS 5** | Experimental, RTX 40 and 50. Neural rendering over the finished picture, before frame generation. Auto lowers its working size when the card cannot keep up, never below 50%. Needs NVIDIA's signed DLSS 5 file. Unofficial on RTX 40: NVIDIA does not offer it on these cards yet, and turning it on takes effect at the next launch. | Off, Auto, On | Off | at once |
 
 While **DLSS 5** is on Auto or On, its own rows follow:
 
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
-| **DLSS 5 working size** | The share of each side the model works at, and most of the cost: 50% is a quarter of the pixels. With Auto, the largest size used. | 100, 75, 50, 25% | 100% | at once |
+| **DLSS 5 working size** | The share of each side the model works at, and most of the cost: 50% is a quarter of the pixels. With Auto, the largest size used. | 25, 50, 75, 100% | 100% | at once |
 | **DLSS 5 passes** | How many times the model works on each picture. Every pass costs about as much as the first. A card with 8 GB runs one. | 1, 2, 3 | 1 | at once |
-| **DLSS 5 strength** | How much of the neural picture is mixed in. Lower keeps more of the original light, at the same cost. | 100, 80, 60, 40, 20% | 100% | at once |
+| **DLSS 5 strength** | How much of the neural picture is mixed in. Lower keeps more of the original light, at the same cost. | 20, 40, 60, 80, 100% | 100% | at once |
 | **DLSS 5 style** | Natural stays closest to the game's own light and shadows. | Natural, Standard, Cinematic | Natural | at once |
 | **DLSS 5 local detail** | Its strength on fine structures. | Default, 0 to 200% | Default | at once |
 | **DLSS 5 local tone** | Its strength on local brightness and contrast. | Default, 0 to 200% | Default | at once |
@@ -97,13 +98,12 @@ While **DLSS 5** is on Auto or On, its own rows follow:
 
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
-| **Pause in game menus** | Stops DLSS frame generation while one of the game's menus is open. | Off, On | On | next launch |
-| **Frame Warp** | Experimental, NVIDIA RTX, without frame generation. Turns the picture to the latest camera movement just before it is shown. | Off, On | Off | at once |
+| **Pause in game menus** | Stops frame generation while one of the game's menus is open. | Off, On | On | next launch |
+| **Frame Warp** | Experimental. Turns the picture to the latest camera movement just before it is shown. On RTX 20 and 30 and Intel Arc cards, frame generation then goes through FSR, at ×2. | Off, On | Off | at once |
 | **Maximum rotation** | Shown with **Frame Warp**. Higher follows fast turns further; the edges show more. | 1°, 1.5°, 1.9°, 2.5°, 3°, 4° | 1.9° | at once |
 | **Edges** | Shown with **Frame Warp**. What fills the strip a turn uncovers at the sides of the screen. | Mirror, Stretched | Mirror | at once |
-| **Unlock multiple frame generation** | Unofficial, RTX 40. DLSS at ×3 and ×4, without Dynamic. | Off, On | On | next launch |
+| **Unlock multiple frame generation** | Unofficial, RTX 40. DLSS from ×3 to ×6, without Dynamic. | Off, On | On | next launch |
 | **DLSS frame generation** | Unofficial, RTX 20 and 30. DLSS up to ×4; the files come with Coroq. While it is on, FSR does not generate frames. Turns itself off if a game does not start with it. | Off, On | On | next launch |
-| **XeSS FG ×3 and ×4** | Unofficial, NVIDIA and AMD cards with XeSS as the generator. Stays at ×2 if the XeSS version is not recognized. | Off, On | On | next launch |
 
 > [!NOTE]
 > An unofficial row may stop working after a graphics driver update.

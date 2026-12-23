@@ -20,6 +20,13 @@ impl Console {
         }
     }
 
+    pub const fn output(self) -> [u32; 2] {
+        match self {
+            Console::SeriesX => [3840, 2160],
+            Console::SeriesS => [1920, 1080],
+        }
+    }
+
     pub const fn name(self) -> &'static str {
         match self {
             Console::SeriesX => "Xbox Series X",

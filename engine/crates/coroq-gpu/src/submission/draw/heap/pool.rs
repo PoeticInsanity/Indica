@@ -24,7 +24,7 @@ pub(super) fn wanted() -> bool {
 }
 
 fn available() -> usize {
-    std::thread::available_parallelism().map_or(4, std::num::NonZeroUsize::get)
+    crate::platform::processors::on_this_pc().unwrap_or(4)
 }
 
 fn workers_for(processors: usize) -> usize {

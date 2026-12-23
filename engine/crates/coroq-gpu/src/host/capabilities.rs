@@ -33,6 +33,11 @@ fn ask<T: Default>(device: &ID3D12Device, feature: D3D12_FEATURE) -> Option<T> {
         .then_some(data)
 }
 
+pub(super) fn writes_on_compute_lists(device: &ID3D12Device) -> bool {
+    ask::<D3D12_FEATURE_DATA_D3D12_OPTIONS3>(device, D3D12_FEATURE_D3D12_OPTIONS3)
+        .is_some_and(|o| o.WriteBufferImmediateSupportFlags.contains(D3D12_COMMAND_LIST_SUPPORT_FLAG_COMPUTE))
+}
+
 fn format_support(device: &ID3D12Device, format: DXGI_FORMAT) -> (i32, i32) {
     let mut data = D3D12_FEATURE_DATA_FORMAT_SUPPORT { Format: format, ..Default::default() };
     let asked = unsafe {
@@ -97,6 +102,8 @@ fn gather(host: &Host) -> line::Caps {
     c.native_16 = ask::<D3D12_FEATURE_DATA_D3D12_OPTIONS4>(device, D3D12_FEATURE_D3D12_OPTIONS4)
         .is_some_and(|o| o.Native16BitShaderOpsSupported.as_bool());
     c.ray_tracing_tier = crate::raytracing::absent::device_tier(device).max(0) as u32;
+    let traces = crate::raytracing::structures::requested() && c.ray_tracing_tier >= D3D12_RAYTRACING_TIER_1_1.0 as u32;
+    c.apart = crate::memory::card_budget::pool_sharing::apart(!traces);
     c.mesh_shader_tier = ask::<D3D12_FEATURE_DATA_D3D12_OPTIONS7>(device, D3D12_FEATURE_D3D12_OPTIONS7)
         .map_or(0, |o| o.MeshShaderTier.0 as u32);
     c.unaligned_block = ask::<D3D12_FEATURE_DATA_D3D12_OPTIONS8>(device, D3D12_FEATURE_D3D12_OPTIONS8)
@@ -153,15 +160,14 @@ fn gather(host: &Host) -> line::Caps {
     c
 }
 
+pub(crate) fn said(host: &Host) -> String {
+    format!("host capabilities: {}; {}", line::line(&gather(host)), host.batch_copies)
+}
+
 pub(crate) fn log() {
     static SAID: std::sync::Once = std::sync::Once::new();
     SAID.call_once(|| {
         let Some(host) = super::made() else { return };
-        tracing::info!(
-            target: "coroq_gpu::host",
-            "host capabilities: {}; {}",
-            line::line(&gather(host)),
-            host.batch_copies
-        );
+        tracing::info!(target: "coroq_gpu::host", "{}", said(host));
     });
 }

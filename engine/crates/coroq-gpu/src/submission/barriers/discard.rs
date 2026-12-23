@@ -222,7 +222,7 @@ pub(super) fn pick(
     if layout[0] != LAYOUT_UNDEFINED || layout[1] == LAYOUT_UNDEFINED || !copy.shared() || !enabled() {
         return None;
     }
-    let desc = unsafe { copy.texture.GetDesc() };
+    let desc = crate::host::desc_of(&copy.texture);
     let textured = matches!(
         desc.Dimension,
         D3D12_RESOURCE_DIMENSION_TEXTURE1D | D3D12_RESOURCE_DIMENSION_TEXTURE2D | D3D12_RESOURCE_DIMENSION_TEXTURE3D
@@ -481,8 +481,8 @@ pub(super) fn record(list: &HostList, read: &mut DecodedCall) {
             continue;
         }
         let zeros = match zeros {
-            Zeros::Clear(desc) => Plan::Clear(desc),
-            Zeros::Copy(desc) => match zero_texels() {
+            Zeros::Clear(desc) if !list.list.on_compute() => Plan::Clear(desc),
+            Zeros::Clear(desc) | Zeros::Copy(desc) => match zero_texels() {
                 Some(buffer) => Plan::Copy(desc, buffer),
                 None => continue,
             },

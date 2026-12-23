@@ -34,11 +34,19 @@ internal sealed class FrameGen {
     internal bool RouteOn;
     internal string RouteBound;
     internal bool RouteOff;
+    internal bool RouteWarped;
     internal XefgReport XefgReport;
     internal string Xefg;
     internal bool? Intel;
+    internal bool XessFirst;
+    internal bool XessWarped;
     internal bool Dlss { get { return Available["dlss"]; } }
     internal bool Fsr { get { return Available["fsr"]; } }
+
+    internal const string WarpKey = "fgWhyFrameWarp";
+    internal const string ArcXess = "COROQ_ARC_XESS_GENERATION";
+    internal const int MostOnIntel = 4;
+    internal static bool ArcTakesXess(Gpu g) { return g != null && g.Arc && Product.Enabled(ArcXess); }
 
     internal static readonly string[] ByRuntime = {"5x","6x"};
     internal int? RuntimeMost;
@@ -55,7 +63,7 @@ internal sealed class FrameGen {
         var f = new FrameGen();
         if (fsrPackaged) { f.Available["fsr"] = true; f.Accepts["fsr"].Add("2x"); }
         if (g == null) return f;
-        f.RtxSeries = g.RtxSeries; f.VideoMemoryGiB = Hardware.GiB(g.vram); f.Intel = g.vendor == 0x8086;
+        f.RtxSeries = g.RtxSeries; f.VideoMemoryGiB = g.VideoGiB; f.Intel = g.vendor == 0x8086; f.XessFirst = ArcTakesXess(g);
         if (g.Rtx && g.RtxSeries >= 50) {
             f.Available["dlss"] = true;
             foreach (var c in new[]{"2x","3x","4x"}) f.Accepts["dlss"].Add(c);
@@ -76,7 +84,7 @@ internal sealed class FrameGen {
             string tier = card == null ? null : card.Get("tier") as string;
             f.Tier = tier;
             f.RtxSeries = GpuFamily.OfTier(tier);
-            if (card != null && card.Get("video_memory_mb") != null) f.VideoMemoryGiB = (long)(Convert.ToDouble(card.Get("video_memory_mb")) / 1024 + 0.5);
+            if (card != null && card.Get("video_memory_mb") != null) f.VideoMemoryGiB = new Gpu { vram = Convert.ToInt64(card.Get("video_memory_mb")) << 20 }.VideoGiB;
             var fps = root.Get("base_fps") as Dictionary<string,object>;
             if (fps != null) {
                 object v = fps.Get("stable_minute") ?? fps.Get("judged");
@@ -145,7 +153,7 @@ internal sealed class FrameGen {
         RouteNext(on,fsrPackaged,false,DlssFgRtx2030.OfferEarly,DlssFgRtx2030.Bound(Environment.GetEnvironmentVariable(DlssFgRtx2030.MfgVariable)));
     }
     internal void RouteNext(bool on,bool fsrPackaged,bool thirdParty,bool early,string bound) {
-        RouteOn = false; RouteOff = false; RouteBound = null;
+        RouteOn = false; RouteOff = false; RouteWarped = false; RouteBound = null;
         if (RtxSeries != 20 && RtxSeries != 30) return;
         if (early && !thirdParty && RouteEarly(on,fsrPackaged,bound)) return;
         if (Route == null || Route.State != "on") return;
@@ -165,7 +173,7 @@ internal sealed class FrameGen {
         if (fsrPackaged) Accepts["fsr"].Add("2x");
     }
     static readonly string[] EarlyOff = {"off_by_player","off_after_failed_start","not_asked"};
-    static readonly string[] NotWanted = {"fg_off_at_start","fsr_chosen","xess_chosen"};
+    static readonly string[] NotWanted = {"fg_off_at_start","fsr_chosen","xess_chosen","frame_warp"};
     bool RouteEarly(bool on,bool fsrPackaged,string bound) {
         bool notWanted = Route != null && Route.State == "off" && NotWanted.Contains(Route.ReasonId);
         if (Route != null && Route.State != "on" && !notWanted && !(Route.State == "off" && (Route.ReasonId == null || EarlyOff.Contains(Route.ReasonId)))) return false;
@@ -175,6 +183,12 @@ internal sealed class FrameGen {
         if (!notWanted) { Available["fsr"] = false; Accepts["fsr"].Clear(); EngineReason.Remove("fsr"); ReasonId.Remove("fsr"); }
         RouteOn = true; RouteBound = bound;
         return true;
+    }
+    internal void WarpNext(bool routeOn) {
+        XessFirst = false;
+        if (routeOn && RouteOff) { RouteOff = false; RouteWarped = true; }
+        if (!Available["xess"]) return;
+        XessWarped = true; Available["xess"] = false; Accepts["xess"].Clear();
     }
     void RouteUpTo(string most) {
         int top = Multiplier(most);
@@ -186,7 +200,7 @@ internal sealed class FrameGen {
         Available["xess"] = packaged && XessOffer.Available != false;
         if (packaged && XessOffer.Available == false && XessOffer.Reason != null) EngineReason["xess"] = XessOffer.Reason;
         if (!Available["xess"]) return;
-        int most = Choices.Contains(XessOffer.Most) ? Math.Max(2,Multiplier(XessOffer.Most)) : 2;
+        int most = Choices.Contains(XessOffer.Most) ? Math.Max(2,Multiplier(XessOffer.Most)) : Intel == true ? MostOnIntel : 2;
         foreach (var c in Choices) { int m = Multiplier(c); if (m >= 2 && m <= most) Accepts["xess"].Add(c); }
     }
     internal void XefgNext(string variable) {
@@ -200,7 +214,7 @@ internal sealed class FrameGen {
         if (Available["xess"] && (family || !XessOffer.Known))
             foreach (var c in XefgMfg.Multipliers) Accepts["xess"].Add(c);
     }
-    internal string NoXessKey { get { return EngineReason.ContainsKey("xess") ? "fgNotOffered" : "xessNotPackaged"; } }
+    internal string NoXessKey { get { return XessWarped ? WarpKey : EngineReason.ContainsKey("xess") ? "fgNotOffered" : "xessNotPackaged"; } }
     internal bool ExperimentalOn(string choice,string asked) {
         return Experimental(choice) || (RouteOn && Dlss && Multiplier(choice) == 2 && Generator(choice,asked) == "dlss");
     }
@@ -214,25 +228,24 @@ internal sealed class FrameGen {
             throw;
         }
     }
-    IEnumerable<string> AutoOrder { get { return new[]{"dlss","fsr"}; } }
+    IEnumerable<string> AutoOrder { get { return XessFirst && Available["xess"] ? new[]{"xess","dlss","fsr"} : new[]{"dlss","fsr"}; } }
+    bool Runs(string asked) { return asked != null && Asked.Contains(asked) && !(XessWarped && asked == "xess"); }
     internal string Generator(string choice,string asked) {
-        if (asked != null && Asked.Contains(asked)) return asked;
+        if (Runs(asked)) return asked;
         foreach (var g in AutoOrder) if (Usable(g) && Accepts[g].Contains(choice)) return g;
-        return Dlss ? "dlss" : "fsr";
+        return Dlss ? "dlss" : XessFirst && Available["xess"] ? "xess" : "fsr";
     }
     internal string Locked(string choice,string asked) {
         if (choice == "off") return null;
-        if (asked != null && Asked.Contains(asked)) return Reason(asked,choice);
-        var reasons = AutoOrder.Select(g => Reason(g,choice)).ToList();
-        if (reasons.Any(r => r == null)) return null;
-        return Dlss ? reasons[0] : reasons[1];
+        if (Runs(asked)) return Reason(asked,choice);
+        return AutoOrder.Any(g => Reason(g,choice) == null) ? null : Reason(Generator(choice,null),choice);
     }
     internal static string NativeUpscaler(string choice,string upscaler,bool dlss,bool fsr) {
         if (choice == null || choice == "off" || upscaler == "dlss" || upscaler == "fsr" || upscaler == "xess" || upscaler == "auto") return null;
         return dlss ? "fgNativeDlss" : fsr ? "fgNativeFsr" : null;
     }
     bool Usable(string generator) { return Available[generator] && !(generator == "dlss" && DlssNeedsHags); }
-    internal string NoDlssKey { get { return RouteOff ? "fgRouteOff" : RtxSeries == 20 || RtxSeries == 30 ? "fgNoDlssStreamline" : RtxSeries >= 40 && FromEngine ? "fgNotOffered" : "fgNoDlss"; } }
+    internal string NoDlssKey { get { return RouteWarped ? WarpKey : RouteOff ? "fgRouteOff" : RtxSeries == 20 || RtxSeries == 30 ? "fgNoDlssStreamline" : RtxSeries >= 40 && FromEngine ? "fgNotOffered" : "fgNoDlss"; } }
     internal string MissingKey(string generator) {
         string id;
         if (FromEngine && generator != "xess" && ReasonId.TryGetValue(generator,out id) && id != "not_asked" && !(generator == "dlss" && RtxSeries < 40)) {

@@ -102,6 +102,30 @@ mod tests {
     }
 
     #[test]
+    fn it_is_told_from_a_slower_card_down_to_an_rtx_4060() {
+        const LEFT_AN_RTX_5080: f32 = 74.4 - 4.1;
+        let (half_its_bus, a_quarter) = (2.0, 4.0);
+        let cards = [
+            ("4090", [3.3, 6.0], half_its_bus),
+            ("4080", [4.8, 10.2], half_its_bus),
+            ("4070 Ti", [6.3, 12.4], half_its_bus),
+            ("4070", [7.7, 17.0], half_its_bus),
+            ("4060 Ti", [11.5, 22.5], a_quarter),
+            ("4060", [14.5, 33.0], a_quarter),
+        ];
+        for (name, usual, slower_bus) in cards.into_iter().flat_map(|(name, both, bus)| both.map(|ms| (name, ms, bus))) {
+            for (size, pixels) in [([1920, 1080], 0.5625), ([2560, 1440], 1.0), ([3840, 2160], 2.25)] {
+                let mut card = Card::new();
+                let usual = usual * pixels;
+                assert_eq!(card.draws(Some((size, 1)), &[usual, usual * 1.3, usual * 0.9].repeat(20)), [], "{name}");
+                assert_eq!(card.draws(Some((size, 1)), &[usual * 3.0; 40]), [], "{name}: the card's clock went down");
+                let away = usual + LEFT_AN_RTX_5080 * pixels * slower_bus;
+                assert!(!card.draws(Some((size, 1)), &[away; 16]).is_empty(), "{name} {size:?}: {usual} then {away} ms");
+            }
+        }
+    }
+
+    #[test]
     fn each_size_and_number_of_passes_has_its_own_usual_time() {
         let mut card = Card::new();
         assert_eq!(card.draws(Some(([1280, 720], 1)), &[1.1; 40]), []);

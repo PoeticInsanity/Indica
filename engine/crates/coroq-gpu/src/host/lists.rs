@@ -3,6 +3,7 @@
 
 use super::*;
 use super::deferred::Deferred;
+use super::depth_twins::HeldTwin;
 use super::scratch::{ListScratch, recycle_blocks};
 use super::states::TEXTURE_WRITE_MASK;
 #[cfg(feature = "diagnostics")]
@@ -45,13 +46,14 @@ pub(crate) struct HostList {
     entries: Mutex<Vec<(std::sync::Arc<crate::textures::resource::HostTexture>, [u32; 6], u32)>>,
     starts: Mutex<Vec<(std::sync::Arc<crate::textures::resource::HostTexture>, [u32; 6], u32, u32)>>,
     away: Mutex<Vec<(std::sync::Arc<crate::textures::resource::HostTexture>, u32)>>,
-    pub(super) twins: Mutex<FastMap<usize, std::sync::Arc<crate::textures::resource::Twin>>>,
+    pub(super) twins: Mutex<FastMap<usize, HeldTwin>>,
+    pub(super) twin_entries: Mutex<Vec<super::depth_twins::TwinEntry>>,
     pub(super) twin_proofs: Mutex<crate::submission::barriers::twin_scope::Proofs>,
     pub(super) pass_state: std::sync::atomic::AtomicBool,
     close_failed: std::sync::atomic::AtomicBool,
     uses_changed: std::sync::atomic::AtomicU64,
     texture_writes: std::sync::atomic::AtomicU64,
-    behind: OnceLock<Option<ID3D12GraphicsCommandList>>,
+    behind: [OnceLock<Option<ID3D12GraphicsCommandList>>; 2],
     leases: Mutex<[Option<crate::submission::allocators::Lease>; 2]>,
     pub(super) pipelines: Mutex<PipelineNames>,
     pipelines_lately: kept_lately::KeptLately,
@@ -66,6 +68,7 @@ pub(crate) struct HostList {
     pub(super) card_declared: Mutex<Vec<(std::sync::Arc<crate::memory::shadow::Shadow>, usize, usize)>>,
     pub(super) card_closed: Mutex<Vec<(std::sync::Arc<crate::memory::shadow::Shadow>, usize, usize, std::sync::Arc<crate::memory::shadow::Shadow>)>>,
     id: std::sync::atomic::AtomicU64,
+    recording: std::sync::atomic::AtomicU64,
     fixed_key: std::sync::atomic::AtomicU64,
     pub(super) refresh_epoch: std::sync::atomic::AtomicU64,
     pub(super) title_writes: std::sync::atomic::AtomicU64,
@@ -247,22 +250,28 @@ impl<K, S: Default> Reuse for std::collections::HashSet<K, S> {
 impl Host {
     #[track_caller]
     pub(crate) fn new_list(&self) -> windows::core::Result<HostList> {
-        self.create_host_list(true)
+        self.create_host_list(true, false)
     }
 
+    #[cfg(feature = "diagnostics")]
     #[track_caller]
     pub(crate) fn new_closed_list(&self) -> windows::core::Result<HostList> {
-        self.create_host_list(false)
+        self.create_host_list(false, false)
     }
 
     #[track_caller]
-    fn create_host_list(&self, open: bool) -> windows::core::Result<HostList> {
+    pub(crate) fn new_title_list(&self, open: bool, compute: bool) -> windows::core::Result<HostList> {
+        self.create_host_list(open, compute)
+    }
+
+    #[track_caller]
+    fn create_host_list(&self, open: bool, compute: bool) -> windows::core::Result<HostList> {
         crate::diag::objects_made::at("host list", 0);
         #[cfg(feature = "diagnostics")]
         let started = std::time::Instant::now();
         #[cfg(feature = "diagnostics")]
         let before = private_bytes();
-        let list = self.build_host_list(open);
+        let list = self.build_host_list(open, compute);
         LISTS[0].fetch_add(1, Ordering::Relaxed);
         #[cfg(feature = "diagnostics")]
         LISTS[2].fetch_add(private_bytes().wrapping_sub(before), Ordering::Relaxed);
@@ -277,14 +286,16 @@ impl Host {
 
     #[track_caller]
     pub(super) fn own_pair(&self) -> Option<Prelude> {
+        self.own_pair_of(D3D12_COMMAND_LIST_TYPE_DIRECT)
+    }
+
+    #[track_caller]
+    pub(super) fn own_pair_of(&self, kind: D3D12_COMMAND_LIST_TYPE) -> Option<Prelude> {
         crate::diag::objects_made::at("allocator and list", 0);
         let made: windows::core::Result<Prelude> = crate::submission::allocators::oom::again_on_oom(|| unsafe {
             (|| {
-                let allocator: ID3D12CommandAllocator =
-                    self.device.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT)?;
-                let list: ID3D12GraphicsCommandList =
-                    self.device
-                        .CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, &allocator, None)?;
+                let allocator: ID3D12CommandAllocator = self.device.CreateCommandAllocator(kind)?;
+                let list: ID3D12GraphicsCommandList = self.device.CreateCommandList(0, kind, &allocator, None)?;
                 list.Close()?;
                 Ok((allocator, list))
             })()
@@ -311,24 +322,27 @@ impl Host {
     }
 
     #[track_caller]
-    pub(super) fn behind_list(&self) -> Option<ID3D12GraphicsCommandList> {
+    pub(super) fn behind_list(&self, compute: bool) -> Option<ID3D12GraphicsCommandList> {
         LISTS[1].fetch_add(1, Ordering::Relaxed);
-        self.closed_list(crate::submission::allocators::DIRECT)
+        self.closed_list(crate::submission::allocators::kind_for(compute))
     }
 
-    fn build_host_list(&self, open: bool) -> windows::core::Result<HostList> {
+    fn build_host_list(&self, open: bool, compute: bool) -> windows::core::Result<HostList> {
         let _zone = coroq_telemetry::zone!("host list made");
+        let id = issue_id();
+        let kind = crate::submission::allocators::kind_for(compute);
         let (lease, list) = if open {
-            let (lease, list) = crate::submission::allocators::create(crate::submission::allocators::DIRECT, &self.device)?;
+            let (lease, list) = crate::submission::allocators::create(kind, &self.device)?;
             (Some(lease), list)
         } else {
-            (None, crate::submission::allocators::closed_list(crate::submission::allocators::DIRECT, &self.device)?)
+            (None, crate::submission::allocators::closed_list(kind, &self.device)?)
         };
         {
             #[cfg(feature = "diagnostics")]
             crate::passes::watch(&list);
             let list7 = list.cast::<ID3D12GraphicsCommandList7>()?;
-            let (list, list7) = super::compute_queue::Recording::pair(list, list7, self.compute_queue.as_ref().map(|_| &self.device));
+            let twice = self.compute_queue.as_ref().filter(|_| !super::compute_queue::asynchronous());
+            let (list, list7) = super::compute_queue::Recording::pair(list, list7, twice.map(|_| &self.device));
             let built = HostList {
                 hair_trace: Default::default(),
                 list,
@@ -342,12 +356,13 @@ impl Host {
                 starts: Mutex::default(),
                 away: Mutex::default(),
                 twins: Mutex::default(),
+                twin_entries: Mutex::default(),
                 twin_proofs: Mutex::default(),
                 pass_state: std::sync::atomic::AtomicBool::new(false),
                 close_failed: std::sync::atomic::AtomicBool::new(false),
                 uses_changed: std::sync::atomic::AtomicU64::new(0),
                 texture_writes: std::sync::atomic::AtomicU64::new(0),
-                behind: OnceLock::new(),
+                behind: Default::default(),
                 leases: Mutex::new([lease, None]),
                 pipelines: Mutex::default(),
                 pipelines_lately: kept_lately::KeptLately::default(),
@@ -361,7 +376,8 @@ impl Host {
                 repeat: std::sync::atomic::AtomicU8::new(0),
                 card_declared: Mutex::default(),
                 card_closed: Mutex::default(),
-                id: std::sync::atomic::AtomicU64::new(issue_id()),
+                id: std::sync::atomic::AtomicU64::new(id),
+                recording: std::sync::atomic::AtomicU64::new(id),
                 fixed_key: std::sync::atomic::AtomicU64::new(issue_id()),
                 refresh_epoch: std::sync::atomic::AtomicU64::new(0),
                 title_writes: std::sync::atomic::AtomicU64::new(0),
@@ -588,7 +604,8 @@ impl HostList {
     pub(super) fn open_side(&self, side: usize, list: &ID3D12GraphicsCommandList) -> windows::core::Result<()> {
         let mut leases = self.leases.lock().unwrap_or_else(|e| e.into_inner());
         leases[side] = None;
-        let lease = crate::diag::submit_zones::time_engine_call(|| crate::submission::allocators::open(crate::submission::allocators::DIRECT, list))?;
+        let kind = crate::submission::allocators::kind_of(list);
+        let lease = crate::diag::submit_zones::time_engine_call(|| crate::submission::allocators::open(kind, list))?;
         leases[side] = Some(lease);
         Ok(())
     }
@@ -627,7 +644,9 @@ impl HostList {
         self.list.clear();
         self.close_failed.store(false, Ordering::Relaxed);
         self._alive.used();
-        self.id.store(issue_id(), Ordering::Relaxed);
+        let id = issue_id();
+        self.id.store(id, Ordering::Relaxed);
+        self.recording.store(id, Ordering::Relaxed);
         self.hair_trace.reset();
         self.heap_pass_due.store(0, Ordering::Relaxed);
         self.heap_pass_relied.store(0, Ordering::Relaxed);
@@ -670,6 +689,7 @@ impl HostList {
         }
         if empty & touched::TWINS != 0 {
             touched::lock(&self.twins).clear();
+            touched::lock(&self.twin_entries).clear();
         }
         self.pass_state.store(false, Ordering::Relaxed);
         if empty & touched::PIPELINES != 0 {
@@ -711,6 +731,7 @@ impl HostList {
         if cacheable && self.used_lately.holds(address, wanted) {
             return false;
         }
+        crate::diag::card_time::unread::used(self, copy, wanted);
         if copy.rest().is_some() {
             self.own_use(copy, wanted);
         }
@@ -905,19 +926,35 @@ impl HostList {
         self.starts.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
-    pub(super) fn layouts_submitted(&self) {
+    pub(super) fn twins_submitted(&self) {
+        if !self.may_hold(touched::TWINS) {
+            return;
+        }
+        for (pages, sub, entry) in touched::lock(&self.twin_entries).iter() {
+            pages.moves(*sub, *entry);
+        }
+    }
+
+    pub(super) fn layouts_submitted(&self, submission: u64) {
         if !self.may_hold(touched::ENTRIES) {
             return;
         }
         for (copy, sub, layout) in self.entries.lock().unwrap_or_else(|e| e.into_inner()).iter() {
             copy.stated(*sub, *layout);
+            copy.note_named(submission);
         }
     }
 
     pub(super) fn own_use(&self, copy: &std::sync::Arc<crate::textures::resource::HostTexture>, wanted: u32) {
         let Some(rest) = copy.rest() else { return };
         let wanted = legal_for(copy.flags(), wanted);
-        let to = if wanted & !rest == 0 { rest } else { wanted };
+        let to = if wanted & !rest == 0 {
+            rest
+        } else if self.list.on_compute() {
+            compute_state(wanted)
+        } else {
+            wanted
+        };
         let from = {
             self.touch(touched::AWAY);
             let mut away = self.away.lock().unwrap_or_else(|e| e.into_inner());
@@ -1036,8 +1073,9 @@ impl HostList {
         self.deferred().cut_readbacks.clone()
     }
 
-    pub(crate) fn record_behind(&self, record: impl FnOnce(&ID3D12GraphicsCommandList)) -> Option<ID3D12CommandList> {
-        let list = self.behind.get_or_init(|| host().and_then(|h| h.behind_list())).as_ref()?;
+    pub(crate) fn record_behind(&self, graphics: bool, record: impl FnOnce(&ID3D12GraphicsCommandList)) -> Option<ID3D12CommandList> {
+        let compute = !graphics && self.list.on_compute();
+        let list = self.behind[usize::from(compute)].get_or_init(|| host().and_then(|h| h.behind_list(compute))).as_ref()?;
         let recorded = unsafe {
             self.open_side(LEASE_READBACK, list).and_then(|()| {
                 crate::diag::card_time::open_engine_list_timing(list, false, "layer: copies back behind the lists");
@@ -1162,7 +1200,7 @@ impl HostList {
         first
     }
 
-    #[cfg(feature = "diagnostics")]
+    #[cfg(any(test, feature = "diagnostics"))]
     pub(crate) fn holds_copy(&self, shadow: &std::sync::Arc<crate::memory::shadow::Shadow>) -> bool {
         self.deferred().holds_copy(std::sync::Arc::as_ptr(shadow) as usize)
     }
@@ -1190,6 +1228,14 @@ impl HostList {
 
     pub(crate) fn id(&self) -> u64 {
         self.id.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn recording(&self) -> u64 {
+        self.recording.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn goes_on_from(&self, before: &HostList) {
+        self.recording.store(before.recording(), Ordering::Relaxed);
     }
 
     pub(crate) fn fixed_key(&self) -> u64 {

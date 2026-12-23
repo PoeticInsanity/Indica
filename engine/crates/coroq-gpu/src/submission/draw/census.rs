@@ -6,7 +6,10 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 use crate::host::FastSet;
+use crate::submission::descriptor::pairs_of;
 use crate::submission::tablefill::{self, Described};
+
+pub(super) mod again;
 
 #[derive(Clone, Copy)]
 #[repr(usize)]
@@ -226,6 +229,7 @@ fn content(list: u64, key: u64) {
 pub(super) struct Build {
     on: bool,
     content: u64,
+    fixed: again::Fixed,
     looked: u64,
     bytes: u64,
     others: u64,
@@ -238,6 +242,7 @@ impl Build {
         Build {
             on,
             content,
+            fixed: again::Fixed::start(content),
             looked: 0,
             bytes: 0,
             others: 0,
@@ -248,6 +253,7 @@ impl Build {
         if self.on {
             self.looked += 1;
             self.content = content_word(self.content, shape, record);
+            self.fixed.entry(shape, record);
         }
     }
 
@@ -292,7 +298,9 @@ impl Build {
         add(C::Bytes, self.bytes);
         add(C::Redone, self.others);
         if !persistent {
-            content(list, content_key(self.content));
+            let key = content_key(self.content);
+            content(list, key);
+            self.fixed.built(list, key);
         }
     }
 
@@ -302,6 +310,22 @@ impl Build {
             content(list, content_key(self.content));
         }
     }
+}
+
+pub(super) fn built_straight<'a>(
+    list: u64,
+    (layout, count): (u64, u32),
+    (entries, places): (&[u32], usize),
+    record: impl Fn(usize, u32) -> &'a [u32; 8],
+) {
+    let mut build = Build::start(layout, count);
+    for (i, &entry) in entries.iter().enumerate() {
+        let record = pairs_of(record(i, entry));
+        build.entry(entry & (tablefill::INDEX | 3 << tablefill::CLASS_SHIFT), Some(&record));
+        build.not_carried(list, Some(&record), entry);
+        build.found(i < places);
+    }
+    build.built(list, Described::Transient(layout), false, 0);
 }
 
 pub(super) fn called(entry: Option<&super::tables::Entry>, null: u32) {
@@ -337,6 +361,9 @@ pub(crate) fn line() {
         return;
     }
     if let Some(text) = format_line(&counts, frame - was[0], moved.wrapping_sub(was[1])) {
+        tracing::info!("{text}");
+    }
+    if let Some(text) = again::line(frame - was[0]) {
         tracing::info!("{text}");
     }
 }

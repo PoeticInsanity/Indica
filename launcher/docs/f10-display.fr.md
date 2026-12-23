@@ -23,7 +23,7 @@ Pour dessiner moins de pixels sans changer ce que reçoit l'écran, passez par *
 
 | Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
-| **Luminosité (SDR)** | Le gamma du jeu : 15 est celui de la console (2,4). | 0 à 30 | 15 | tout de suite |
+| **Luminosité (SDR)** | Le gamma du jeu : 15 est celui de la console (2,4). C'est aussi la luminosité de la page Paramètres du jeu : le dernier changement est gardé. | 0 à 30 | 15 | tout de suite |
 | **HDR** | Auto suit le HDR de Windows sur l'écran du jeu. Le jeu montre alors ses propres paramètres HDR. | Désactivé, Activé, Auto | Désactivé | prochain lancement |
 
 Les lignes suivantes apparaissent quand **HDR** n'est pas désactivé :
@@ -38,7 +38,8 @@ Les lignes suivantes apparaissent quand **HDR** n'est pas désactivé :
 
 ## Rendu HDR du jeu
 
-Un volet avec les paramètres HDR du jeu lui-même, affiché quand **HDR** n'est pas désactivé.
+Un volet avec les paramètres HDR du jeu lui-même, affiché quand **HDR** n'est pas désactivé. Ce sont aussi les curseurs de la page
+Paramètres du jeu : le dernier changement est gardé.
 
 | Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |

@@ -3,6 +3,7 @@
 
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 
+mod calls;
 mod failure;
 mod held;
 mod snapshots;
@@ -609,6 +610,14 @@ fn read(c: &Container, names: Option<Vec<String>>) -> Result<Vec<(String, Vec<u8
     }
 }
 
+fn read_said(c: &Container, names: Option<Vec<String>>) -> Result<Vec<(String, Vec<u8>)>, HRESULT> {
+    let read = read(c, names);
+    calls::say("read blobs", &c.name, read.as_ref().err().copied().unwrap_or(S_OK), || {
+        read.iter().flatten().map(|(name, data)| (name.clone(), data.len())).collect()
+    });
+    read
+}
+
 const BLOB: usize = 24;
 
 fn layout(blobs: &[(String, Vec<u8>)], base: usize) -> Result<Vec<u8>, HRESULT> {
@@ -734,6 +743,7 @@ extern "system" fn initialize_provider_async(
         snapshots::start(&saves);
         Provider::open(&saves, text(config).as_deref()).map(|p| xasync::bytes(give(p)))
     };
+    calls::say("initialize provider", "", result.as_ref().err().copied().unwrap_or(S_OK), Vec::new);
     xasync::finished_with(block, (&raw const INIT_CALL).cast(), result)
 }
 extern "system" fn initialize_provider_result(
@@ -776,6 +786,7 @@ extern "system" fn delete_container_async(
         (Some(_), Some(_)) => E_GS_INVALID_CONTAINER_NAME,
         _ => E_INVALIDARG,
     };
+    calls::say("delete container", &text(name).unwrap_or_default(), hr, Vec::new);
     xasync::finished(block, (&raw const DELETE_CALL).cast(), hr)
 }
 extern "system" fn delete_container_result(_: This, block: *mut AsyncBlock) -> HRESULT {
@@ -796,6 +807,7 @@ extern "system" fn get_container_info(
     if !follows_name_rules(&name) {
         return E_GS_INVALID_CONTAINER_NAME;
     }
+    calls::say("container info", &name, S_OK, Vec::new);
     report(&p.root, |n| n == name, context, callback);
     S_OK
 }
@@ -809,6 +821,7 @@ extern "system" fn enumerate_container_info(
     let (Some(p), Some(callback)) = (get(provider), callback) else {
         return E_INVALIDARG;
     };
+    calls::say("every container's info", "", S_OK, Vec::new);
     report(&p.root, |_| true, context, callback);
     S_OK
 }
@@ -823,8 +836,10 @@ extern "system" fn create_container(
         return E_INVALIDARG;
     };
     if !follows_name_rules(&name) {
+        calls::say("open container", &name, E_GS_INVALID_CONTAINER_NAME, Vec::new);
         return E_GS_INVALID_CONTAINER_NAME;
     }
+    calls::say("open container", &name, S_OK, Vec::new);
     put(out, give(p.container(&name)))
 }
 extern "system" fn close_container(_: This, container: *mut Container) {
@@ -858,6 +873,7 @@ extern "system" fn enumerate_blob_info_by_name(
         Ok(blobs) => blobs,
         Err(hr) => return hr,
     };
+    calls::say("blob info", &c.name, S_OK, || blobs.iter().map(|(n, s)| (n.clone(), *s as usize)).collect());
     for (name, size) in blobs {
         let name = make_cstring(&name);
         let info = XGameSaveBlobInfo {
@@ -883,7 +899,7 @@ extern "system" fn read_blob_data(
         return E_INVALIDARG;
     };
     let wanted = unsafe { count.as_ref() }.copied().unwrap_or(0);
-    let blobs = match read(c, names(blob_names, wanted)) {
+    let blobs = match read_said(c, names(blob_names, wanted)) {
         Ok(blobs) => blobs,
         Err(hr) => return hr,
     };
@@ -906,7 +922,7 @@ extern "system" fn read_blob_data_async(
     block: *mut AsyncBlock,
 ) -> HRESULT {
     let result = match get(container) {
-        Some(c) => read(c, names(blob_names, count)).and_then(|blobs| layout(&blobs, 0)),
+        Some(c) => read_said(c, names(blob_names, count)).and_then(|blobs| layout(&blobs, 0)),
         None => Err(E_INVALIDARG),
     };
     xasync::finished_with(block, (&raw const READ).cast(), result)

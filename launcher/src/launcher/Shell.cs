@@ -182,8 +182,20 @@ internal sealed partial class Shell : Window {
             var shared = GraphicsSettings.LanguageIn(home);
             if (shared != null && shared != prefs.language) { prefs.language = shared; locale = new Locale(prefs.language); Persist(); }
             else if (shared == null) GraphicsSettings.Ensure(home,prefs.language,Tuned);
+            string picked = LanguagePickedInGame();
+            if (picked != null && picked != prefs.language) AdoptLanguage(picked);
         } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
         sharedSeen = Snapshot(GraphicsSettings.PathIn(SettingsHome)); keySeen = Snapshot(OverlayKey.PathIn(SettingsHome));
+    }
+    string LanguagePickedInGame() {
+        string last = GraphicsSettings.Load(home).UpdatedAt ?? "", picked = null;
+        foreach (string where in AllSettingsHomes().Where(h => h != home)) {
+            GraphicsSettings g;
+            try { g = GraphicsSettings.Load(where); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; continue; }
+            if (!g.HasLanguage || g.UpdatedBy != "overlay" || String.CompareOrdinal(g.UpdatedAt ?? "",last) < 0) continue;
+            last = g.UpdatedAt; picked = g.Language;
+        }
+        return picked;
     }
     static string Snapshot(string path) {
         try {
@@ -234,7 +246,8 @@ internal sealed partial class Shell : Window {
         SettingsChangedOutside();
         sharedSeen = graphics; keySeen = key;
         if (image && Adopted(LanguageAt(SettingsHome))) return;
-        if (!Locked && bindAction < 0 && (SettingsShown || page == "settings" && section == "general")) RefreshSection();
+        bool said = SettingsShown || page == "settings" && section == "general" || image && page == "details" && detailsTab == "overview";
+        if (!Locked && bindAction < 0 && said) RefreshSection();
     }
     bool Adopted(string language) {
         if (language == null || language == prefs.language) return false;
@@ -594,8 +607,7 @@ internal sealed partial class Shell : Window {
         prefs.console = t.Console; prefs.TakeStream(t.StreamBudget); prefs.cardBudget = t.CardBudget;
         foreach (var game in prefs.library) {
             if (!allGames && game.lastPlayed != 0) continue;
-            if (game.console != t.Console) { game.shaders = "never"; game.prepared = 0; }
-            game.console = t.Console;
+            MoveTo(game,t.Console);
         }
         Persist(); UpdateStatus();
         var primary = Monitors().FirstOrDefault(m => m.Primary);
@@ -1093,6 +1105,7 @@ internal sealed partial class Shell : Window {
         }
         bench = null; benchSaid = null;
         launchBegan = false;
+        if (run == null) TakeAskedConsole(g);
         if (launchAfterWarmRun != null && launchAfterWarmRun != run) { StaleBench("a run waiting for the preparation to give way",run); launchAfterWarmRun = null; launchAfterWarm = null; }
         if (warmGame != null) {
             if (playNow || run != null || !PlayGate(g)) GiveWay(g,playNow,run);
@@ -1114,11 +1127,12 @@ internal sealed partial class Shell : Window {
         try { graphics = GraphicsSettings.ForLaunch(titleHome,prefs.language); }
         catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; graphicsProblem = locale.Error(e); graphics = GraphicsSettings.Load(titleHome); }
         string preparedConsole = g.shaders == "ready" && g.essentialTotal > 0 ? g.console : null;
-        try { if (graphics.TakeConsoleRequest(g,titleHome)) Persist(); }
+        try { if (graphics.TakeConsoleRequest(g,titleHome)) { ConsoleMoved(g); Persist(); } }
         catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; if (graphicsProblem == null) graphicsProblem = locale.Error(e); }
         SharedWritten();
         var effective = prefs.For(g);
         string launchConsole = run != null && run.Console != null ? run.Console : cliConsole ?? g.console;
+        if (ShaderPrep.PerConsole) g.On(launchConsole,delegate { preparedConsole = g.shaders == "ready" && g.essentialTotal > 0 ? launchConsole : null; });
         var command = Product.Command(game,effective,locale,dark,CurrentHardware(),launchConsole);
         bool noMods = run == null && WithoutModsNow(g);
         if (noMods) {
@@ -1145,6 +1159,7 @@ internal sealed partial class Shell : Window {
         catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"MFG Unlocker settings not written: " + e.Message); }
         if (!mfgForced && MfgUnlocker.ByDefault(graphics) && Diagnostics.Enabled) Diagnostics.LauncherLog(home,MfgUnlocker.DefaultOnLine);
         bool routeOn = DlssFgRtx2030.On(graphics), routeForced = MfgUnlocker.Forced(command.EnvironmentVariables[DlssFgRtx2030.Env]) != null;
+        bool fsr4On = Fsr4Fallback.On(graphics);
         var routeMark = DlssFgRtx2030.Prepare(command,g,graphics);
         if (routeMark != null && Diagnostics.Enabled)
             Diagnostics.LauncherLog(home,"DLSS frame generation on an RTX 20 or 30 kept off by the launcher's guard: " + DlssFgRtx2030.FallbackVariable + "=" + routeMark.cause);
@@ -1240,7 +1255,7 @@ internal sealed partial class Shell : Window {
             if (!again) PresenceIdle();
             if (playTimer != null) playTimer.Stop();
             g.playSeconds += played.Take();
-            if (effective.preload && Product.PreloadAllowed) Preloaded(g,started);
+            if (effective.preload && Product.PreloadAllowed) g.On(launchConsole,delegate { Preloaded(g,started); });
             if (nvResult != null) { prefs.nvProfileApplied = nvResult; nvStatus = null; }
             Persist();
         },delegate {
@@ -1248,7 +1263,7 @@ internal sealed partial class Shell : Window {
             SaySettingsApart(apart);
             var outdated = Outdated(hardware);
             if (outdated.Count > 0) { Persist(); RenderPage(false); RefreshRail(); Guard(delegate { PrepareOutdated(outdated,true); }); }
-            if (journal != null && journal.WorldAt > 0) { g.worldAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); Guard(Persist); }
+            if (journal != null && journal.WorldAt > 0) { g.On(launchConsole,delegate { g.worldAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); }); Guard(Persist); }
             JournalStopped(journal,ExitStatus,sessionError,end == SessionEnd.Kind.Restart ? "journalEnd_restart" : SessionEndedBy());
             sessionChild = null;
             if (end == SessionEnd.Kind.Restart) {
@@ -1273,11 +1288,12 @@ internal sealed partial class Shell : Window {
                 if (crash.Frozen && run != null) crash.BenchTeleport = Crash.AtTeleport(Benchmark.Events(run.Folder));
                 MfgFallBack(crash,titleHome,mfgOn,mfgForced,journal,started);
                 RouteFallBack(crash,titleHome,routeOn,routeForced,journal,started);
+                Fsr4FallBack(crash,titleHome,fsr4On,journal,started);
                 lastCrash = crash; RenderPage(false); if (CliRun == null) ShowReport(crash);
             }
             if (run == null) Guard(delegate { RecordSession(g,shown,crash != null,ExitStatus,journal != null && journal.WorldAt > 0,launchConsole,graphics); });
             ReadFactsAgain(g);
-            Guard(delegate { CountGame(g); });
+            Guard(delegate { CountGame(g,launchConsole); });
             if (CliSessionEnded != null) { var ended = CliSessionEnded; CliSessionEnded = null; ended(g,crash,started); }
             LogFiles.Prune(home);
         },null,true);

@@ -37,6 +37,10 @@ pub fn thread_cap() -> usize {
     THREAD_CAP.load(Ordering::Relaxed)
 }
 
+pub fn most_compiles_on_the_pc() -> Option<usize> {
+    super::guard::card_cap().filter(|c| c.rule.by_pc).map(|c| c.cap)
+}
+
 pub fn set_quiet(on: bool) {
     crate::host::background_threads::set_quiet(on);
 }
@@ -152,11 +156,14 @@ pub fn tidy_caches() -> Option<String> {
     (!said.is_empty()).then(|| said.join("; "))
 }
 
+pub fn all_cores() -> bool {
+    floor_switch(std::env::var("COROQ_PRECOMPILE_ALL_CORES").ok().as_deref())
+}
+
 pub fn for_preparation() {
     super::make::for_preparation();
-    let switch = |name: &str| floor_switch(std::env::var(name).ok().as_deref());
-    let all_cores = switch("COROQ_PRECOMPILE_ALL_CORES");
-    let driver_free = switch("COROQ_PRECOMPILE_DRIVER_BG_FREE");
+    let all_cores = all_cores();
+    let driver_free = floor_switch(std::env::var("COROQ_PRECOMPILE_DRIVER_BG_FREE").ok().as_deref());
     let compiles = if all_cores {
         pressure::for_preparation();
         "under the memory guard alone, no ceiling of eight"
@@ -390,8 +397,8 @@ impl AtWork {
         AtWork {
             bound,
             card_cap: card.cap,
-            card_vendor: Some(super::guard::CardCap::VENDOR),
-            card_arch: Some(card.arch.name()),
+            card_vendor: Some(card.rule.vendor),
+            card_arch: Some(card.arch),
             card_cap_reason: Some(card.reason()),
             ..self
         }
@@ -523,12 +530,7 @@ fn private_mb() -> u64 {
 }
 
 fn emulated_others_mb() -> u64 {
-    static N: OnceLock<u64> = OnceLock::new();
-    *N.get_or_init(|| others_of(std::env::var("COROQ_RAM_EMULATE_OTHERS_MB").ok().as_deref()))
-}
-
-fn others_of(value: Option<&str>) -> u64 {
-    value.and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(super::make::EMULATED_OTHERS_MB)
+    crate::platform::ram::emulated().map_or(0, |pc| pc.others_mb)
 }
 
 fn seen_free(real: u64, emulated: Option<u64>, others: u64, private_mb: u64) -> u64 {
@@ -1161,7 +1163,7 @@ fn thread_limit() -> usize {
         let bound = if n < by_card {
             "the physical memory size"
         } else if n < by_cores.min(by_memory) {
-            "the card (at most eight on an AMD card)"
+            "the card's driver"
         } else if by_memory < by_cores {
             "the memory free"
         } else {

@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::device::object::{HRESULT, S_FALSE, S_OK, This};
+use crate::diag::frame_chain::Kind;
 
 mod deadline;
 mod displayed;
@@ -190,6 +191,10 @@ static INTERVAL_US: AtomicU32 = AtomicU32::new(0);
 
 pub(crate) fn interval_us() -> u32 {
     INTERVAL_US.load(Ordering::Relaxed)
+}
+
+pub(crate) fn limit_us() -> u32 {
+    flip_pace::limit_us(Duration::from_micros(u64::from(interval_us())))
 }
 
 fn test_interval() -> Option<Duration> {
@@ -475,6 +480,11 @@ pub fn current() -> u64 {
     FRAMES_BEGUN.load(Ordering::Relaxed)
 }
 
+#[cfg(test)]
+pub(crate) fn pass_for_test(frames: u64) {
+    FRAMES_BEGUN.fetch_add(frames, Ordering::Relaxed);
+}
+
 static LAST_TICK: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
 
 fn index_of(kind: u32) -> usize {
@@ -615,7 +625,11 @@ pub(crate) extern "system" fn wait(
         if kind != EVENT_ORIGIN && !poll {
             crate::presentation::reflex::submit_end_before_pace();
         }
-        deadline::wait_until(deadline)
+        let paced = crate::diag::frame_chain::mark();
+        let waited = deadline::wait_until(deadline);
+        let evened = plan.extra > planned / 2;
+        crate::diag::frame_chain::passed(paced, if evened { Kind::Evened } else { Kind::Pace });
+        waited
     } else {
         hr = WAIT_EXPIRED;
         (Duration::ZERO, Duration::ZERO)

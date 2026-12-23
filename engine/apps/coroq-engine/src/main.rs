@@ -46,6 +46,7 @@ use std::process::ExitCode;
 use anyhow::Result;
 use clap::{Parser, Subcommand, ValueEnum};
 use coroq_hle::diag::exit_origin;
+use coroq_hle::platform::processors::cpu_as;
 use coroq_hle::platform::processors::power::{self, Phase};
 
 #[derive(Parser)]
@@ -497,8 +498,10 @@ fn main() -> ExitCode {
     };
     let session = cli.command.runs_title();
     let preparing = matches!(cli.command, Command::Prepare { .. });
+    let mut simulated = Ok(());
     if session || preparing || matches!(cli.command, Command::Precompile { .. }) {
         coroq_hle::settings::export_switches();
+        simulated = cpu_as::pose();
     }
     if session {
         start_session(preparing);
@@ -513,6 +516,13 @@ fn main() -> ExitCode {
         aslr::report();
     }
     coroq_hle::settings::report_switches();
+    if let Err(why) = simulated {
+        tracing::error!("{why}");
+        problem("usage.bad-argument", &why, CPU_AS_FIX, 1);
+        return ExitCode::from(1);
+    }
+    cpu_as::report();
+    coroq_hle::platform::ram::report();
     coroq_telemetry::thread_name("coroq-main");
     coroq_telemetry::wait_for_profiler();
     let (code, fix) = cli.command.text_code();
@@ -542,6 +552,7 @@ fn start_session(prepare: bool) {
     aslr::report();
     if !prepare {
         exit_origin::start();
+        coroq_hle::memory::commit::page_file_for_session();
     }
     coroq_hle::diag::start_memory::start();
     coroq_hle::memory::census::begin();
@@ -658,6 +669,8 @@ fn command(command: Command) -> Result<()> {
 const USAGE_FIX: &str = "Run coroq-engine --help for the commands and their options.";
 
 const SIGNAL_FIX: &str = "Check that the engine still runs with that process number, then try again.";
+
+const CPU_AS_FIX: &str = "Give COROQ_CPU_AS a processor no larger than this PC's, 4c8t for one, or remove it.";
 
 fn problem(code: &str, said: &str, fix: &str, exit: u32) {
     coroq_base::problem::Problem { code, said, place: None, fix, exit }.say();

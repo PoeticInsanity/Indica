@@ -3,7 +3,9 @@
 
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 
+pub(crate) mod ages;
 mod target_heap;
+pub(crate) mod twin_pages;
 
 use std::alloc::{Layout, dealloc};
 use std::ffi::c_void;
@@ -406,6 +408,8 @@ pub(crate) struct Twin {
     plane: std::sync::OnceLock<Option<std::sync::Arc<HostTexture>>>,
     plane_desc: Option<ResourceDesc>,
     views: TwinViews,
+    used: std::sync::atomic::AtomicU64,
+    pages: Option<std::sync::Arc<twin_pages::Pages>>,
 }
 
 #[derive(Default)]
@@ -501,6 +505,18 @@ impl Twin {
         self.plane_desc.is_some()
     }
 
+    pub(crate) fn note_used(&self) {
+        crate::host::note_used(&self.used);
+    }
+
+    pub(crate) fn pages(&self) -> Option<&std::sync::Arc<twin_pages::Pages>> {
+        self.pages.as_ref()
+    }
+
+    fn held(&self) -> u64 {
+        self.pages.as_ref().map_or_else(|| self.bytes(), |pages| pages.held())
+    }
+
     pub(crate) fn plane_if_made(&self) -> Option<&std::sync::Arc<HostTexture>> {
         self.plane.get().and_then(Option::as_ref)
     }
@@ -591,6 +607,7 @@ fn twin_plane_format(format: u32) -> Option<u32> {
 fn twin_texture(
     desc: &ResourceDesc,
     depth: &windows::Win32::Graphics::Direct3D12::ID3D12Resource,
+    open: bool,
 ) -> Option<std::sync::Arc<Twin>> {
     use std::sync::atomic::Ordering::Relaxed;
     use windows::Win32::Graphics::Direct3D12::*;
@@ -615,29 +632,41 @@ fn twin_texture(
     d.alignment = 0;
     d.flags = UNORDERED;
     d.format = if stencil { R8_TYPELESS } else { typeless };
-    let heap = D3D12_HEAP_PROPERTIES {
-        Type: D3D12_HEAP_TYPE_DEFAULT,
-        ..Default::default()
+    let state = D3D12_RESOURCE_STATES(UNORDERED_ACCESS as i32);
+    let paged = if stencil {
+        None
+    } else {
+        twin_pages::Pages::make(unsafe { &*(&raw const d).cast::<D3D12_RESOURCE_DESC>() }, state, open)
     };
-    let mut texture: Option<ID3D12Resource> = None;
-    let made = unsafe {
-        host.device.CreateCommittedResource(
-            &heap,
-            D3D12_HEAP_FLAG_NONE,
-            (&raw const d).cast(),
-            D3D12_RESOURCE_STATES(UNORDERED_ACCESS as i32),
-            None,
-            &mut texture,
-        )
+    let (texture, pages) = match paged {
+        Some((texture, pages)) => (texture, Some(pages)),
+        None => {
+            let heap = D3D12_HEAP_PROPERTIES {
+                Type: D3D12_HEAP_TYPE_DEFAULT,
+                ..Default::default()
+            };
+            let mut texture: Option<ID3D12Resource> = None;
+            let made = unsafe {
+                host.device.CreateCommittedResource(
+                    &heap,
+                    D3D12_HEAP_FLAG_NONE,
+                    (&raw const d).cast(),
+                    state,
+                    None,
+                    &mut texture,
+                )
+            };
+            if let Err(e) = made {
+                tracing::warn!(error = %e, desc = ?d, "no colour twin for a depth texture");
+            }
+            let Some(texture) = texture else {
+                TWINS[1].fetch_add(1, Relaxed);
+                return None;
+            };
+            crate::memory::host_pools::committed(crate::memory::host_pools::Pool::Textures, &heap, &texture);
+            (texture, None)
+        }
     };
-    if let Err(e) = made {
-        tracing::warn!(error = %e, desc = ?d, "no colour twin for a depth texture");
-    }
-    let Some(texture) = texture else {
-        TWINS[1].fetch_add(1, Relaxed);
-        return None;
-    };
-    crate::memory::host_pools::committed(crate::memory::host_pools::Pool::Textures, &heap, &texture);
     crate::host::name(&texture, || {
         format!("depth twin {}x{} f{}", d.width, d.height, d.format)
     });
@@ -667,12 +696,15 @@ fn twin_texture(
         None
     };
     TWINS[0].fetch_add(1, Relaxed);
+    let made = if pages.is_some() { HostTexture::at_handle } else { HostTexture::own };
     Some(std::sync::Arc::new(Twin {
-        colour: std::sync::Arc::new(HostTexture::own(texture, UNORDERED_ACCESS)),
+        colour: std::sync::Arc::new(made(texture, UNORDERED_ACCESS)),
         through,
         plane: std::sync::OnceLock::new(),
         plane_desc: plane_format.map(|format| ResourceDesc { format, ..d }),
         views: TwinViews::default(),
+        used: std::sync::atomic::AtomicU64::new(0),
+        pages,
     }))
 }
 
@@ -1250,19 +1282,28 @@ pub(crate) struct HostTexture {
     lowered: std::sync::atomic::AtomicBool,
     shown: std::sync::atomic::AtomicU64,
     reads_through: std::sync::atomic::AtomicBool,
+    named_in: std::sync::atomic::AtomicU64,
 }
 
-struct Layouts {
+pub(crate) struct Layouts {
     all: u32,
     each: Vec<u32>,
 }
 
 impl Layouts {
-    fn one(&self) -> Option<u32> {
+    pub(crate) fn all_in(layout: u32) -> Layouts {
+        Layouts { all: layout, each: Vec::new() }
+    }
+
+    pub(crate) fn one(&self) -> Option<u32> {
         self.each.is_empty().then_some(self.all)
     }
 
-    fn state(&mut self, shape: [u32; 3], sub: [u32; 6], layout: u32) {
+    pub(crate) fn at(&self, index: u32) -> Option<u32> {
+        self.one().or_else(|| self.each.get(index as usize).copied())
+    }
+
+    pub(crate) fn state(&mut self, shape: [u32; 3], sub: [u32; 6], layout: u32) {
         let [mips, slices, planes] = shape;
         if sub[1] == 0 && sub[0] == u32::MAX {
             self.all = layout;
@@ -1964,6 +2005,7 @@ fn hosted(this: This, make: bool) -> Option<Made> {
             .clear
             .as_ref()
             .map_or(std::ptr::null(), |c| std::ptr::from_ref(c).cast::<c_void>());
+        let open = crate::submission::barriers::unordered_layout(layout);
         let layout = crate::submission::barriers::made_in(layout, r.desc.flags & 6 == 6);
         let at = match r.backing {
             Backing::Address(at) if !r.host.placed.load(Relaxed) => at as usize,
@@ -1996,7 +2038,7 @@ fn hosted(this: This, make: bool) -> Option<Made> {
                 crate::device::object::title_name(this).map(|n| format!(" \"{n}\"")).unwrap_or_default()
             )
         });
-        let twin = twin_texture(&r.desc, &texture);
+        let twin = twin_texture(&r.desc, &texture, open);
         if r.desc.flags & 6 == 6 {
             tracing::debug!(
                 resource = ?this,
@@ -2299,7 +2341,7 @@ fn host_bytes(desc: windows::Win32::Graphics::Direct3D12::D3D12_RESOURCE_DESC) -
 
 impl HostTexture {
     fn new(texture: windows::Win32::Graphics::Direct3D12::ID3D12Resource, layout: u32) -> HostTexture {
-        let desc = unsafe { texture.GetDesc() };
+        let desc = crate::host::desc_of(&texture);
         let bytes = host_bytes(desc);
         HostTexture::of_bytes(texture, desc, layout, bytes)
     }
@@ -2335,6 +2377,7 @@ impl HostTexture {
             lowered: std::sync::atomic::AtomicBool::new(false),
             shown: std::sync::atomic::AtomicU64::new(0),
             reads_through: std::sync::atomic::AtomicBool::new(false),
+            named_in: std::sync::atomic::AtomicU64::new(0),
         }
     }
 
@@ -2388,6 +2431,14 @@ impl HostTexture {
     pub(crate) fn stated(&self, sub: [u32; 6], layout: u32) {
         let mut layouts = self.layouts.lock().unwrap_or_else(|e| e.into_inner());
         layouts.state(self.shape, sub, layout);
+    }
+
+    pub(crate) fn named_in(&self) -> u64 {
+        self.named_in.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    pub(crate) fn note_named(&self, submission: u64) {
+        self.named_in.store(submission, std::sync::atomic::Ordering::Relaxed);
     }
 
     pub(crate) fn shape(&self) -> [u32; 3] {
@@ -2687,21 +2738,34 @@ fn host_texture(
         let formats: Vec<windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT> =
             casts.iter().map(|&f| windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT(f as i32)).collect();
         let mut texture: Option<ID3D12Resource> = None;
-        if let Some((pool_heap, offset)) = &in_pool {
-            let _zone = coroq_telemetry::zone!("host texture: CreatePlacedResource2");
-            let made = unsafe {
-                device.CreatePlacedResource2(
-                    pool_heap,
-                    *offset,
-                    &pool_desc1,
-                    D3D12_BARRIER_LAYOUT(state as i32),
-                    pool_clear.as_ref().map(|v| std::ptr::from_ref(v).cast()),
-                    (!formats.is_empty()).then_some(formats.as_slice()),
-                    &mut texture,
-                )
+        if let Some(place) = &in_pool {
+            let layout = D3D12_BARRIER_LAYOUT(state as i32);
+            let clear = pool_clear.as_ref().map(|v| std::ptr::from_ref(v).cast());
+            let castable = (!formats.is_empty()).then_some(formats.as_slice());
+            let made = match place {
+                crate::memory::alias_pool::Where::Placed(pool_heap, offset) => {
+                    let _zone = coroq_telemetry::zone!("host texture: CreatePlacedResource2");
+                    unsafe {
+                        device.CreatePlacedResource2(pool_heap, *offset, &pool_desc1, layout, clear, castable, &mut texture)
+                    }
+                }
+                crate::memory::alias_pool::Where::Mapped(_) => {
+                    let _zone = coroq_telemetry::zone!("host texture: CreateReservedResource2");
+                    let desc = crate::memory::alias_pool::tiles::reserved(&pool_plain);
+                    unsafe {
+                        device.CreateReservedResource2(
+                            &desc,
+                            layout,
+                            clear,
+                            None::<&ID3D12ProtectedResourceSession>,
+                            castable,
+                            &mut texture,
+                        )
+                    }
+                }
             };
             match (made, texture.take()) {
-                (Ok(()), Some(t)) if crate::memory::alias_pool::hold(&t, pool_heap) => {
+                (Ok(()), Some(t)) if place.hold(&t) => {
                     pooled.set(true);
                     return Ok(Some(t));
                 }
@@ -2712,7 +2776,7 @@ fn host_texture(
                         tracing::warn!(
                             error = ?made.err(),
                             desc = ?d,
-                            offset,
+                            in_tiles = matches!(place, crate::memory::alias_pool::Where::Mapped(_)),
                             "a texture of the alias pool could not be placed in the pool's heap: committed instead (said \
                              once; counted)"
                         );
@@ -3177,13 +3241,14 @@ pub(crate) extern "system" fn create_at_address(
         let object = unsafe { out.read() } as usize;
         if desc.dimension == BUFFER {
             let size = desc.width.next_multiple_of(1 << 16);
-            crate::memory::alias_pool::member(
+            let member = crate::memory::alias_pool::Member {
                 object,
-                address as usize,
-                (address + desc.width) as usize,
-                crate::memory::alias_pool::buffer_desc(size),
-                Box::default(),
-            );
+                end: (address + desc.width) as usize,
+                desc: crate::memory::alias_pool::buffer_desc(size),
+                casts: Box::default(),
+                title: None,
+            };
+            crate::memory::alias_pool::member(address as usize, member);
         } else if let Some(title) = footprint(&desc) {
             let d = clearable_desc(host_desc(&desc));
             let plain = unsafe { std::ptr::from_ref(&d).cast::<windows::Win32::Graphics::Direct3D12::D3D12_RESOURCE_DESC>().read() };
@@ -3192,7 +3257,14 @@ pub(crate) extern "system" fn create_at_address(
             } else {
                 Vec::new()
             };
-            crate::memory::alias_pool::member(object, address as usize, (address + title.size) as usize, plain, casts.into_boxed_slice());
+            let member = crate::memory::alias_pool::Member {
+                object,
+                end: (address + title.size) as usize,
+                desc: plain,
+                casts: casts.into_boxed_slice(),
+                title: shared_texture_layout(&desc),
+            };
+            crate::memory::alias_pool::member(address as usize, member);
         }
     }
     if made == S_OK && !this.is_null() && desc.dimension != BUFFER {

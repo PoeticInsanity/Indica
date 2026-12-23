@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use coroq_shader::ResourceType;
@@ -8,27 +9,31 @@ use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
 use windows_sys::Win32::System::Memory::{MEM_COMMIT, MEM_RESERVE, PAGE_READWRITE, VirtualAlloc};
 
+use super::State;
 use crate::device::object::This;
 use crate::pipeline::host::BundlePlan;
+use crate::submission::descriptor::host::HostHeap;
 use crate::submission::descriptor::host::promoted::{RAW_BUFFER, TYPED_BUFFER, view_shape};
 use crate::submission::descriptor::{self as title, View, stage};
 use crate::textures::resource::{PAGEABLE_IIDS, placed_desc_key};
 use crate::textures::{events, mips};
 
+pub(super) mod calls;
 pub(super) mod ledger;
+pub(super) mod rooms;
 
-pub(super) const CHILD: &str = "COROQ_TEST_FROM_STAGED_CHILD";
+pub(crate) const CHILD: &str = "COROQ_TEST_FROM_STAGED_CHILD";
 
 pub(super) fn on_warp() {
     crate::host::install_warp();
     ledger::keep();
 }
 
-pub(super) fn is_the_child() -> bool {
+pub(crate) fn is_the_child() -> bool {
     std::env::var_os(CHILD).is_some()
 }
 
-pub(super) fn in_a_process_of_its_own(module: &str, name: &str, warp: bool) {
+pub(crate) fn in_a_process_of_its_own(module: &str, name: &str, warp: bool) {
     let mut test = std::process::Command::new(std::env::current_exe().expect("test executable"));
     test.args(["--exact", &format!("{}::{name}", module.split_once("::").expect("a module").1)])
         .args(["--nocapture", "--test-threads=1", "--include-ignored"])
@@ -45,6 +50,23 @@ pub(super) fn in_a_process_of_its_own(module: &str, name: &str, warp: bool) {
         String::from_utf8_lossy(&output.stderr)
     );
     print!("{stdout}");
+}
+
+#[derive(Default)]
+pub(super) struct Differences(BTreeMap<String, (u64, String)>);
+
+impl Differences {
+    pub(super) fn note(&mut self, what: String, example: impl FnOnce() -> String) {
+        self.0.entry(what).or_insert_with(|| (0, example())).0 += 1;
+    }
+
+    pub(super) fn none(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub(super) fn told(&self, of: &str) {
+        self.0.iter().for_each(|(what, (count, example))| println!("{of}: {what}, {count} times, first {example}\n"));
+    }
 }
 
 pub(super) struct Dice(pub(super) u64);
@@ -270,9 +292,42 @@ pub(super) fn placed_buffer(dice: &mut Dice, from: u64, bytes: u64, at: u64) {
     }
 }
 
-type Streamed = (u64, D3D12_RESOURCE_DESC);
+fn fed_buffer(dice: &mut Dice, memory: u64, at: u64) {
+    const MOST: u32 = 32;
+    let bytes = 256 * u64::from(1 + dice.below(MOST));
+    let from = memory + 256 * u64::from(dice.below(GRAPHICS_BYTES as u32 / 256 - MOST));
+    let stride = dice.of(&[0, 12, 16]);
+    let (format, flags) = match stride {
+        0 => (DXGI_FORMAT_R32_TYPELESS, D3D12_BUFFER_SRV_FLAG_RAW),
+        _ => (DXGI_FORMAT_UNKNOWN, D3D12_BUFFER_SRV_FLAG_NONE),
+    };
+    let view = D3D12_SHADER_RESOURCE_VIEW_DESC {
+        Format: format,
+        ViewDimension: D3D12_SRV_DIMENSION_BUFFER,
+        Shader4ComponentMapping: D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING,
+        Anonymous: D3D12_SHADER_RESOURCE_VIEW_DESC_0 {
+            Buffer: D3D12_BUFFER_SRV {
+                FirstElement: 0,
+                NumElements: bytes as u32 / stride.max(4),
+                StructureByteStride: stride,
+                Flags: flags,
+            },
+        },
+    };
+    let mut desc = [0; 16];
+    desc[..10].copy_from_slice(&words::<_, 10>(&view));
+    (desc[10], desc[11]) = (from as u32, (from >> 32) as u32);
+    title::create_placed_srv(NOTHING, &words(&buffer(bytes)), &desc, at);
+}
 
-fn stream(dice: &mut Dice, memory: u64) -> Streamed {
+fn constants(dice: &mut Dice, memory: u64, bytes: usize, at: u64) {
+    let from = memory + 256 * u64::from(dice.below(bytes as u32 / 256 - 4));
+    title::create_cbv(NOTHING, &[from as u32, (from >> 32) as u32, 256 * (1 + dice.below(4)), 0], at);
+}
+
+pub(super) type Streamed = (u64, D3D12_RESOURCE_DESC);
+
+pub(super) fn stream(dice: &mut Dice, memory: u64) -> Streamed {
     let desc = texture(PLANE, 64, 1, 1 + dice.below(4) as u16);
     let handle = mips::hand_out_loaded(&mips::Loaded {
         texture: memory as usize,
@@ -314,6 +369,12 @@ pub(super) struct Title {
     pub(super) memory: u64,
 }
 
+impl State {
+    pub(super) fn names_its_own_for_test(&self, host: &HostHeap, slot: u32) -> bool {
+        !host.in_the_ring_for_test(slot) || self.dynamic.iter().any(|run| run.has_for_test(slot))
+    }
+}
+
 pub(super) fn shown_as(view: Option<&View>) -> ResourceType {
     match view {
         Some(View::Unordered(..) | View::Placed(true, ..)) => ResourceType::Uav,
@@ -327,6 +388,14 @@ pub(super) fn is_streamed(view: Option<&View>) -> bool {
 
 impl Title {
     pub(super) fn new(seed: u64, slots: u32, objects: usize) -> (Self, Objects) {
+        Self::with(seed, slots, objects, false)
+    }
+
+    pub(super) fn fed(seed: u64, slots: u32, objects: usize) -> (Self, Objects) {
+        Self::with(seed, slots, objects, true)
+    }
+
+    fn with(seed: u64, slots: u32, objects: usize, fed: bool) -> (Self, Objects) {
         let mut dice = Dice(seed | 1);
         let (heap, spare) = (view_heap(slots, true), view_heap(slots, false));
         let start = |heap: This| title::heap(heap).end() - u64::from(slots) * 32;
@@ -335,6 +404,13 @@ impl Title {
         assert_ne!(memory, 0);
         let heap_of_graphics = crate::memory::regions::GRAPHICS_HEAP;
         crate::memory::regions::reserved(memory as usize, GRAPHICS_BYTES, MEM_RESERVE, heap_of_graphics, PAGE_READWRITE, false);
+        if fed {
+            use crate::memory::shadow;
+            crate::memory::fed_heap::hooked();
+            crate::textures::views::title_pages::title_memory_view(memory as usize, MEMORY as usize, 1, 0);
+            shadow::register(memory as usize, memory, GRAPHICS_BYTES as u64);
+            assert!(shadow::find(memory, GRAPHICS_BYTES as u64).is_some_and(|copy| copy.fed()));
+        }
         let all = (0..objects)
             .map(|_| {
                 let desc = some_object(&mut dice);
@@ -395,6 +471,31 @@ impl Title {
                     }
                     (false, false) => title::create_srv(NOTHING, object, &words(&texture_srv(dice, &desc)), at),
                 }
+            }
+        }
+    }
+
+    pub(super) fn describe_as_a_town(&self, objects: &mut Objects, lists: u32, textures: u32) {
+        assert!(lists * textures <= self.slots);
+        let shown = |k: u32| self.spare + u64::from(k) * 32;
+        for k in 0..lists * textures {
+            loop {
+                self.describe(objects, shown(k));
+                match title::view(shown(k)) {
+                    None | Some(View::Constant(..)) => {}
+                    Some(View::Placed(_, resource, _)) if resource[0] == D3D12_RESOURCE_DIMENSION_BUFFER.0 as u32 => {}
+                    Some(_) => break,
+                }
+            }
+        }
+        for slot in 0..self.slots {
+            let (dice, at) = (&mut objects.dice, self.at(slot));
+            let list = (slot / (self.slots / lists)).min(lists - 1);
+            match dice.below(100) {
+                0..=39 => fed_buffer(dice, self.memory, at),
+                40..=57 => constants(dice, self.memory, GRAPHICS_BYTES, at),
+                58..=60 => constants(dice, self.memory + GRAPHICS_BYTES as u64, GRAPHICS_BYTES, at),
+                _ => title::copy_simple(NOTHING, 1, at, shown(list * textures + dice.below(textures)), 0),
             }
         }
     }

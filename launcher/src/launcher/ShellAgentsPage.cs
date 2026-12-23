@@ -229,11 +229,13 @@ internal sealed partial class Shell {
         try { cache = CacheKeeper.Recorded(prefs.ActiveCache); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
         return Product.Version + "|" + EngineVersion + "|" + (gpu != null ? gpu.driver : "") + "|" + cache;
     }
-    void CountGame(GameEntry g) {
+    void CountGame(GameEntry g,string console) {
         if (demo || g == null) return;
         string key = GamesKey();
-        if (g.gamesKey != key) { g.gamesKey = key; g.gamesSincePrep = 0; }
-        g.gamesSincePrep++;
+        g.On(console,delegate {
+            if (g.gamesKey != key) { g.gamesKey = key; g.gamesSincePrep = 0; }
+            g.gamesSincePrep++;
+        });
         Persist();
     }
     internal bool FirstAfterPrep(GameEntry g) { return g != null && (g.gamesSincePrep == 0 || g.gamesKey != GamesKey()); }

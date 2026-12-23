@@ -27,7 +27,7 @@ fn game(key: &str) -> Option<&'static PlayerOption> {
     PLAYER_OPTIONS.iter().find(|option| option.key == key)
 }
 
-fn offers(key: &str, word: &str) -> bool {
+pub(super) fn offers(key: &str, word: &str) -> bool {
     game(key).is_some_and(|option| option.choices.iter().any(|choice| choice.text == word))
 }
 
@@ -144,6 +144,24 @@ fn rows_that_set_several_give_values_the_game_has() {
 }
 
 #[test]
+fn a_row_hidden_by_another_setting_names_a_value_that_shows_it() {
+    let contract = contract();
+    let rows: BTreeSet<&str> = groups(&contract).into_iter().flat_map(|(_, group)| words(&group["rows"]).into_iter().chain(words(&group["launcher"]))).collect();
+    for (row, needs) in object(&contract["menu"]["needs"]) {
+        assert!(rows.contains(row.as_str()), "{row} has no row");
+        let keys: Vec<&String> = object(needs).keys().collect();
+        assert!(!keys.is_empty() && keys.is_sorted(), "{row}: {keys:?}");
+        for (key, value) in object(needs) {
+            let taken = match key.strip_prefix("title_settings.") {
+                Some(setting) => offers(setting, value.as_str().unwrap()),
+                None => accepts(&contract, key, value) || contract["keys"][key]["default"] == *value,
+            };
+            assert!(taken, "{row}: {key} takes no {value}");
+        }
+    }
+}
+
+#[test]
 fn every_name_of_the_table_is_written_in_every_language() {
     let contract = contract();
     let menu = &contract["menu"];
@@ -167,7 +185,7 @@ fn every_name_of_the_table_is_written_in_every_language() {
     labelled("menu.mixed");
 }
 
-fn accepts(contract: &Value, key: &str, value: &Value) -> bool {
+pub(super) fn accepts(contract: &Value, key: &str, value: &Value) -> bool {
     if value.is_null() || value == "card" && contract["presets"]["card"].get(key).is_some() {
         return true;
     }
@@ -175,6 +193,7 @@ fn accepts(contract: &Value, key: &str, value: &Value) -> bool {
     match rule["type"].as_str() {
         Some("word") => words(&rule["values"]).contains(&value.as_str().unwrap_or_default()),
         Some("bool") => value.is_boolean(),
+        Some("text") => value.is_string(),
         Some("integer" | "number") => {
             let Some(number) = value.as_f64() else { return false };
             match rule["values"].as_array() {
@@ -206,6 +225,8 @@ fn check_block(contract: &Value, preset: &str, block: &Value) {
     }
 }
 
+const CONDITIONS: [&str; 4] = ["output_lines_up_to", "card_gib_under", "card_gib_over", "generates"];
+
 #[test]
 fn presets_write_values_the_settings_take() {
     let contract = contract();
@@ -222,10 +243,7 @@ fn presets_write_values_the_settings_take() {
         for case in preset["cases"].as_array().into_iter().flatten() {
             check_block(&contract, id, &case["settings"]);
             for condition in object(&case["when"]).keys() {
-                assert!(
-                    ["output_lines_up_to", "card_gib_under", "card_gib_over", "generates"].contains(&condition.as_str()),
-                    "{id}: {condition} is no condition"
-                );
+                assert!(CONDITIONS.contains(&condition.as_str()), "{id}: {condition} is no condition");
             }
         }
         for key in words(&preset["raises"]) {
@@ -269,10 +287,26 @@ fn presets_hold_rows_of_the_table() {
 }
 
 #[test]
+fn the_preset_a_game_starts_with_is_one_of_the_list() {
+    let contract = contract();
+    let first = &contract["presets"]["first"];
+    let list = contract["presets"]["list"].as_array().unwrap();
+    let listed = |one: &Value| list.iter().any(|preset| preset["preset"] == one["preset"]);
+    assert!(listed(first), "no preset is called {}", first["preset"]);
+    for case in first["cases"].as_array().unwrap() {
+        assert!(listed(case), "no preset is called {}", case["preset"]);
+        for condition in object(&case["when"]).keys() {
+            assert!(CONDITIONS.contains(&condition.as_str()), "{condition} is no condition");
+        }
+    }
+    labelled(first["note"].as_str().unwrap());
+}
+
+#[test]
 fn every_text_of_a_preset_is_written_in_every_language() {
     let contract = contract();
     for preset in contract["presets"]["list"].as_array().unwrap() {
-        for part in ["label", "note", "line", "plain", "help"] {
+        for part in ["label", "line", "plain", "help"] {
             if let Some(key) = preset[part].as_str() {
                 labelled(key);
                 for hole in ["{0}", "{1}"] {
@@ -349,4 +383,33 @@ fn every_setting_acts_when_the_contract_says() {
 fn an_upscaling_mode_left_alone_renders_at_quality() {
     let quality = game("upscaler_mode").unwrap().choices.iter().find(|choice| choice.text == "quality").unwrap();
     assert!((super::unchosen_scale() - quality.value).abs() < 1e-3, "{} and {}", super::unchosen_scale(), quality.value);
+}
+
+macro_rules! texts {
+    ($($lang:literal),*) => {
+        [$((
+            $lang,
+            include_str!(concat!("locales/", $lang, ".json")),
+            include_str!(concat!("../../../../../launcher/src/launcher/menu/menu-", $lang, ".json")),
+        )),*]
+    };
+}
+
+#[test]
+fn a_text_both_programs_have_is_the_same_in_both() {
+    let of = |text: &str| serde_json::from_str::<Map<String, Value>>(text).unwrap();
+    let mut wrong = Vec::new();
+    let mut shared = 0;
+    for (lang, ours, launcher) in texts!["en", "fr", "es", "de", "it", "pt-BR", "ru", "pl", "zh-CN"] {
+        let (ours, launcher) = (of(ours), of(launcher));
+        for (key, text) in &ours {
+            let Some(other) = launcher.get(key) else { continue };
+            shared += 1;
+            if other != text {
+                wrong.push(format!("{lang} {key}: {text} in the game, {other} in the launcher"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(shared > 9 * 1000, "only {shared} texts compared");
 }

@@ -5,13 +5,13 @@ use coroq_shader::ResourceType;
 
 use crate::host::{FastMap, HostList, Reuse};
 use crate::submission::descriptor::host::HostHeap;
-use crate::submission::descriptor::{Record, stage, staged_record};
+use crate::submission::descriptor::{Record, stage, staged_record, staged_words};
 
 use super::super::State;
 use super::super::census::{self, C};
 use super::super::record_census::{Cause, Timer};
 use super::super::tables::{Entry, Own};
-use super::bytes_word_of;
+use super::{at_once, bytes_word_of};
 
 #[derive(Default)]
 pub(in crate::submission::draw) struct RecordWords {
@@ -124,11 +124,11 @@ impl State {
         handle: u64,
         kind: ResourceType,
         read: bool,
-        snapshot: Option<&[u64; 4]>,
+        snapshot: Option<&[u32; 8]>,
     ) -> Option<(Entry, bool)> {
         let time = Timer::start();
         let record = title.and_then(|_| match snapshot {
-            Some(words) => from_fill(*words),
+            Some(record) => staged_words(*record),
             None => staged_record(handle),
         });
         let Some(record) = record else {
@@ -140,9 +140,12 @@ impl State {
             return entry.map(|e| (e, false));
         };
         let moved = stage::moved();
-        self.record_words
-            .under((list.id(), self.live.serial(), heap_key, moved));
-        if let Some(value) = self.record_words.find(&record) {
+        let remembers = !at_once::on();
+        if remembers {
+            self.record_words
+                .under((list.id(), self.live.serial(), heap_key, moved));
+        }
+        if remembers && let Some(value) = self.record_words.find(&record) {
             let word = value as u32;
             if value & WORD_BYTES != 0 {
                 census::add(C::WordsFound, 1);
@@ -163,7 +166,9 @@ impl State {
         }
         census::add(C::WordsAnew, 1);
         if let Some(word) = bytes_word_of(list, host, &record) {
-            self.record_words.put(&record, u64::from(word) | WORD_BYTES);
+            if remembers {
+                self.record_words.put(&record, u64::from(word) | WORD_BYTES);
+            }
             time.end(Cause::Translate);
             return Some((Entry::lasting(word, Own::Place), true));
         }
@@ -181,7 +186,8 @@ impl State {
         );
         census::called(entry.as_ref(), host.title_null());
         let entry = entry?;
-        if entry.own == Own::None
+        if remembers
+            && entry.own == Own::None
             && entry.word != host.title_null()
             && stage::numbered(entry.word).is_some_and(|n| self.seen.named.test(n))
             && stage::moved() == moved
@@ -195,7 +201,3 @@ impl State {
     }
 }
 
-fn from_fill(words: [u64; 4]) -> Option<Record> {
-    let [[a, b], [c, d], [e, f], [g, h]] = words.map(|w| [w as u32, (w >> 32) as u32]);
-    crate::submission::descriptor::staged_words([a, b, c, d, e, f, g, h])
-}

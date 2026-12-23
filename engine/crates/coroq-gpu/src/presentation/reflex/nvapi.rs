@@ -63,6 +63,10 @@ pub(super) fn load(host: &crate::host::Host) -> Result<Api, String> {
     if vendor != 0 && vendor != crate::host::vendor_profile::NVIDIA {
         return Err(format!("Reflex needs an NVIDIA card (this adapter is vendor {vendor:#06x})"));
     }
+    Ok(Api { device: host.device.as_raw() as usize, calls: calls()? })
+}
+
+pub(super) fn calls() -> Result<Calls, String> {
     let query = interface()?;
     let entry = |id, name: &str| {
         let address = unsafe { query(id) };
@@ -102,8 +106,5 @@ pub(super) fn load(host: &crate::host::Host) -> Result<Api, String> {
     if status != 0 {
         return Err(format!("NvAPI_Initialize: status {status}"));
     }
-    Ok(Api {
-        device: host.device.as_raw() as usize,
-        calls,
-    })
+    Ok(calls)
 }

@@ -3,12 +3,14 @@
 
 pub(crate) mod adapter;
 pub(crate) mod arc;
+mod asked_device;
 pub(crate) mod batch_lifetime;
 mod behind_flights;
 mod bind_trim;
 mod budget;
 mod buffers;
 mod capabilities;
+pub(crate) mod card_as;
 mod card_constants;
 mod card_copies;
 mod clock;
@@ -35,6 +37,7 @@ mod lists;
 mod list_census;
 pub(crate) mod list_fence;
 pub(crate) mod mesh_lifetime;
+pub(crate) mod mesh_order;
 pub(crate) mod mesh_park;
 pub(crate) mod mesh_trail;
 mod meter;
@@ -51,10 +54,12 @@ mod removal;
 pub(crate) mod background_threads;
 mod removal_watch;
 mod retirement;
+#[cfg(test)]
+pub(crate) mod runtime_for_test;
 mod scatter;
 mod scratch;
 mod sends;
-pub(crate) use sends::texture_send_lean;
+pub(crate) use sends::{ChunkCopy, texture_send_lean};
 mod shaders;
 mod states;
 pub(crate) mod structure_access;
@@ -79,6 +84,8 @@ use windows::Win32::System::Threading::{CreateEventW, INFINITE, WaitForSingleObj
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{Interface, PCWSTR, w};
 
+use asked_device::Asked;
+
 use crate::diag::refresh_asks::{Ask, Who};
 use crate::memory::host_pools::Pool;
 
@@ -95,8 +102,8 @@ pub(crate) use flights::{
     signal_sent,
 };
 pub(crate) use lists::touched::minute_line as list_resets_line;
-pub(crate) use lists::{ALIVE, FastMap, FastSet, HostList, REUSE_CAP_BYTES, Repeat, Reuse, range_names};
-pub(crate) use objects::{name, names_on, note_buffer, note_texture, references, retire, retired_waiting};
+pub(crate) use lists::{ALIVE, FastMap, FastSet, HostList, KeptByList, REUSE_CAP_BYTES, Repeat, Reuse, range_names};
+pub(crate) use objects::{desc_of, name, names_on, note_buffer, note_texture, references, retire, retired_waiting};
 pub(crate) use present::{
     SwapChain, exclusive_window_event, match_display_format as display_format, presented,
     screen_interval, shown_client, shown_dpi, shown_how, shown_window,
@@ -111,17 +118,22 @@ pub(crate) use removal::submitting_for_test;
 pub(crate) use shaders::{
     compile, root_param_constants, root_param_descriptor, root_signature_from_params,
 };
-pub(crate) use states::{legal_for, texture_state, transition, use_class};
+pub(crate) use states::{compute_state, legal_for, texture_state, transition, use_class};
+pub(crate) use submit::turn::call_over as submission_call_over;
 pub(crate) use submit::{finished, send_early_said, started, submissions};
 pub(crate) use submit_check::early_slot;
-pub(crate) use title_memory::{copy_mapped, read_into, read_title, write_mapped};
-pub(crate) use video_memory::{available_physical_ram, card_budget_answered, private_resident, ram_idle_ms};
+pub(crate) use title_memory::{copy_mapped, copy_title, read_into, read_title, write_mapped};
+pub(crate) use video_memory::{
+    available_physical_ram, card_budget_answered, private_resident, ram_idle_ms, whole_memory,
+};
 pub(crate) use buffers::upload_heap;
 pub(crate) use buffers::{FILL_ON_CPU, FILL_WAITED, fill_line, fill_way};
 #[cfg(feature = "diagnostics")]
 pub(crate) use buffers::MADE;
 #[cfg(test)]
 pub(crate) use lists::AskedOfList;
+#[cfg(test)]
+pub(crate) use scratch::InScratch;
 #[cfg(feature = "diagnostics")]
 pub(crate) use lists::{LISTS, STAMPS};
 #[cfg(feature = "diagnostics")]
@@ -445,31 +457,45 @@ pub(crate) fn software_device_alone() -> std::sync::MutexGuard<'static, ()> {
 }
 
 #[cfg(any(test, feature = "menu-captures", feature = "overlay-shot"))]
-pub(crate) fn install_warp() {
+fn on_warp() -> windows::core::Result<Host> {
     assert_eq!(std::env::var("COROQ_D3D12_WARP").as_deref(), Ok("1"));
     assert!(HOST.get().is_none());
-    let adapter = unsafe {
-        let factory: IDXGIFactory4 =
-            CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("DXGI");
-        factory.EnumWarpAdapter::<IDXGIAdapter1>().expect("WARP")
-    };
-    let warp = create(|| Some(adapter)).expect("WARP device");
+    let adapter = asked_device::software().expect("WARP");
+    create(|| Some(adapter))
+}
+
+#[cfg(any(test, feature = "menu-captures", feature = "overlay-shot"))]
+pub(crate) fn install_warp() {
+    let warp = on_warp().expect("WARP device");
     assert!(HOST.set(Some(warp)).is_ok());
+}
+
+#[cfg(test)]
+pub(crate) fn install_warp_or_say_why() {
+    let made = on_warp().inspect_err(|e| HOST_ERROR.set((e.code().0, e.message())).expect("one error"));
+    assert!(HOST.set(made.ok()).is_ok());
 }
 
 static HOST_ERROR: OnceLock<(i32, String)> = OnceLock::new();
 
 pub(crate) fn host() -> Option<&'static Host> {
     let host = HOST
-        .get_or_init(|| match create(adapter::choose) {
-            Ok(host) => {
-                crate::overlay::panel::system::log_settings();
-                Some(host)
-            }
-            Err(e) => {
-                tracing::error!(error = %e, "host device: no D3D12 device; command lists will not run");
-                let _ = HOST_ERROR.set((e.code().0, e.message()));
-                None
+        .get_or_init(|| {
+            let made = match asked_device::asked() {
+                Asked::Card => create(adapter::choose),
+                Asked::Software => asked_device::software().and_then(|warp| create(|| Some(warp))),
+                Asked::Nothing => return None,
+            };
+            match made {
+                Ok(host) => {
+                    crate::overlay::panel::system::log_settings();
+                    Some(host)
+                }
+                Err(e) => {
+                    tracing::error!(error = %e, "host device: no D3D12 device; command lists will not run");
+                    let _ = HOST_ERROR.set((e.code().0, e.message()));
+                    None
+                }
             }
         })
         .as_ref();
@@ -631,12 +657,9 @@ fn create(choose: impl FnOnce() -> Option<IDXGIAdapter1>) -> windows::core::Resu
         crate::diag::unclean_end::before();
         let mut device: Option<ID3D12Device> = None;
         let chosen = choose();
-        vendor_profile::settle(
-            chosen
-                .as_ref()
-                .and_then(|a| a.GetDesc1().ok())
-                .map_or_else(adapter::device_card, |d| (d.VendorId, d.DeviceId)),
-        );
+        card_as::adapter(chosen.as_ref())?;
+        let card = chosen.as_ref().and_then(|a| a.GetDesc1().ok()).or_else(adapter::device_description);
+        vendor_profile::settle(card.map_or((0, 0), |d| (d.VendorId, d.DeviceId)));
         igdext::before_host_device(chosen.as_ref());
         if dred_on() || page_faults_on() {
             dred::enable(dred_on(), page_faults_on());
@@ -646,18 +669,24 @@ fn create(choose: impl FnOnce() -> Option<IDXGIAdapter1>) -> windows::core::Resu
             crate::diag::start_memory::Made::Own,
             || "the D3D12 device".to_owned(),
             || match &chosen {
+                #[cfg(test)]
+                Some(a) if runtime_for_test::named() => {
+                    device = Some(runtime_for_test::device(a));
+                    Ok(())
+                }
                 Some(a) => D3D12CreateDevice(a, D3D_FEATURE_LEVEL_12_0, &mut device),
                 None => D3D12CreateDevice(None, D3D_FEATURE_LEVEL_12_0, &mut device),
             },
         )?;
         let device = device.ok_or_else(windows::core::Error::empty)?;
+        card_as::device(&device)?;
         crate::diag::tdr::log();
         dred::say(&device, dred_on(), page_faults_on());
         dred::remove_after(&device);
         let static_samplers = crate::pipeline::sampler_order::make_first(&device);
         #[cfg(feature = "aftermath")]
         crate::diag::aftermath::enable_device_features(&device);
-        enhanced_barriers(&device)?;
+        enhanced_barriers(&device).map_err(|error| adapter::without_barriers(error, card.as_ref()))?;
         let mut o1 = D3D12_FEATURE_DATA_D3D12_OPTIONS1::default();
         if device
             .CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS1, (&raw mut o1).cast(), size_of_val(&o1) as u32)
@@ -778,23 +807,7 @@ fn create(choose: impl FnOnce() -> Option<IDXGIAdapter1>) -> windows::core::Resu
             let _ = CARD.set(format!("{name}, driver {driver}"));
         }
         gpu_upload::report(&device);
-        let compute_queue = if compute_queue::enabled() {
-            match compute_queue::ComputeQueue::new(&device) {
-                Ok(mut queue) => {
-                    if compute_queue::asynchronous() {
-                        queue.own_timeline(&mut compute);
-                        tracing::info!("guest compute timeline on COMPUTE, DIRECT fallback");
-                    }
-                    Some(queue)
-                }
-                Err(e) => {
-                    tracing::warn!(error = %e, "native compute queue unavailable");
-                    None
-                }
-            }
-        } else {
-            None
-        };
+        let compute_queue = compute_queue::made(&device, &mut compute);
         Ok(Host {
             compute_queue,
             batch_copies: copy_queue::batch::Policy::query(&device),
@@ -879,6 +892,15 @@ fn enhanced_barriers(device: &ID3D12Device) -> windows::core::Result<()> {
 }
 
 impl Host {
+    pub(crate) fn wait_for_memory(&self, fence: &ID3D12Fence, value: u64) -> bool {
+        let queues = self.queues.iter().chain([&self.copy_queue]).chain(copy_queue::scatter_made());
+        queues.fold(true, |all, queue| {
+            let waits = unsafe { queue.Wait(fence, value) }.is_ok();
+            queue_trail::wait(self, queue, fence, value);
+            all && waits
+        })
+    }
+
     pub(crate) fn mesh_shaders(&self) -> bool {
         static MESH: OnceLock<bool> = OnceLock::new();
         *MESH.get_or_init(|| {

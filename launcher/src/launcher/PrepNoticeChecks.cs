@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
+using System.Collections.Generic;
 using System.IO;
 
 namespace Coroq {
@@ -36,8 +37,37 @@ internal sealed partial class Shell {
             need(cause(g) == null,code + ": partly made: no longer said");
             h.shaders = "ready"; h.prepared = 1000;
             need(cause(h) == null,code + ": made: nothing said");
+            FolderChecks(shell,h,machine,cause,code,need);
         }
-        Console.WriteLine("prepNotice: a new engine or a new driver named as the cause of a preparation to make again, until it has begun, nine languages");
+        Console.WriteLine("prepNotice: a new engine or a new driver named as the cause of a preparation to make again, until it has begun, nine languages; the engine run from another folder on an NVIDIA card too, never on the others");
+    }
+    static void FolderChecks(Shell shell,GameEntry g,Func<string,Hardware> machine,Func<GameEntry,string> cause,string code,Action<bool,string> need) {
+        const string Off = "COROQ_PREP_PER_FOLDER";
+        string kept = Environment.GetEnvironmentVariable(Off);
+        var here = machine("572.16");
+        var other = new Hardware { gpus = new[]{ new Gpu { name = "AMD Radeon RX 7600", vendor = 0x1002, fl12 = true, driver = "572.16" } } };
+        g.staleBy = null; g.shaderPlace = null; g.shaderDriver = "572.16";
+        try {
+            EngineFolderProbe = @"D:\one\native";
+            need(shell.Outdated(null).Count == 0 && g.shaderPlace == null,code + ": the folder kept before the card is known");
+            need(shell.Outdated(here).Count == 0 && g.shaders == "ready" && g.shaderPlace != null,code + ": ready by a version that kept no folder: takes this one");
+            string first = g.shaderPlace;
+            EngineFolderProbe = @"d:\ONE\Native";
+            need(shell.Outdated(here).Count == 0 && g.shaderPlace == first,code + ": the same folder in other letters");
+            EngineFolderProbe = @"D:\two\native";
+            need(shell.Outdated(other).Count == 0 && g.shaders == "ready",code + ": another folder without an NVIDIA card: nothing to prepare again");
+            Environment.SetEnvironmentVariable(Off,"0");
+            need(shell.Outdated(here).Count == 0 && g.shaders == "ready",code + ": " + Off + "=0: the folder still looked at");
+            Environment.SetEnvironmentVariable(Off,null);
+            var stale = shell.Outdated(here);
+            need(stale.Count == 1 && stale[0] == g && cause(g) == "folder",code + ": another folder: to prepare again, and why");
+            var again = Files.Json.Deserialize<GameEntry>(Files.Json.Serialize(g)); again.Validate();
+            need(again.staleBy == "folder" && again.shaderPlace == first,code + ": lost by a restart of the launcher");
+            shell.ReportOutdated(new List<GameEntry>(),true,stale);
+            need(shell.outdatedTitle == shell.T("folderChangedTitle") && shell.T("playNewFolder") != shell.T("playNewEngine"),code + ": the title of the notice: " + shell.outdatedTitle);
+            shell.Stamp(g,here); g.shaders = "ready"; g.staleBy = null;
+            need(g.shaderPlace != first && shell.Outdated(here).Count == 0,code + ": prepared in the new folder, and still to prepare");
+        } finally { EngineFolderProbe = null; Environment.SetEnvironmentVariable(Off,kept); }
     }
 }
 }

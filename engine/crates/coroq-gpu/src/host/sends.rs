@@ -10,6 +10,13 @@ mod mip_plan;
 mod mip_slots;
 mod read_now;
 
+pub(crate) struct ChunkCopy {
+    pub(crate) from: ID3D12Resource,
+    pub(crate) at: u64,
+    pub(crate) into: ID3D12Resource,
+    pub(crate) len: u64,
+}
+
 fn tiles_after_copies() -> bool {
     use vendor_profile::Lever;
     static ON: OnceLock<bool> = OnceLock::new();
@@ -197,11 +204,12 @@ type PooledPrologue = (
     ID3D12GraphicsCommandList,
     Vec<std::sync::Arc<crate::memory::shadow::Shadow>>,
 );
-static PROLOGUE_POOL: Mutex<Vec<PooledPrologue>> = Mutex::new(Vec::new());
+static PROLOGUE_POOL: Mutex<[Vec<PooledPrologue>; 2]> = Mutex::new([Vec::new(), Vec::new()]);
 
 pub(super) fn park_prologue(number: u64, (lease, list): Small, held: Vec<std::sync::Arc<crate::memory::shadow::Shadow>>) {
     lease.closed();
-    PROLOGUE_POOL.lock().unwrap_or_else(|e| e.into_inner()).push((number, Some(lease), list, held));
+    let compute = crate::submission::allocators::kind_of(&list) == crate::submission::allocators::COMPUTE;
+    PROLOGUE_POOL.lock().unwrap_or_else(|e| e.into_inner())[usize::from(compute)].push((number, Some(lease), list, held));
 }
 
 impl mip_plan::MipTexture for std::sync::Arc<crate::textures::events::Hosted> {
@@ -348,9 +356,15 @@ impl mip_plan::MipRecord<crate::textures::mips::Op> for MipList<'_> {
 
 impl Host {
     pub(super) fn open_prologue_list(&self) -> Option<Small> {
+        self.open_small_list(false)
+    }
+
+    pub(super) fn open_small_list(&self, compute: bool) -> Option<Small> {
+        let kind = crate::submission::allocators::kind_for(compute);
         let finished = FINISHED.load(Ordering::Acquire);
         let (kept, ended) = {
-            let mut pool = PROLOGUE_POOL.lock().unwrap_or_else(|e| e.into_inner());
+            let mut pools = PROLOGUE_POOL.lock().unwrap_or_else(|e| e.into_inner());
+            let pool = &mut pools[usize::from(compute)];
             let leases = crate::submission::retire::finished_leases(&mut pool[..], finished, |(n, lease, ..)| (*n, lease));
             match pool.iter().position(|(n, ..)| *n <= finished).map(|i| pool.swap_remove(i)) {
                 Some((_, _, list, held)) => (Some(list), (leases, held)),
@@ -362,9 +376,9 @@ impl Host {
         }
         let list = match kept {
             Some(list) => list,
-            None => self.closed_list(crate::submission::allocators::DIRECT)?,
+            None => self.closed_list(kind)?,
         };
-        match crate::diag::submit_zones::time_engine_call(|| crate::submission::allocators::open(crate::submission::allocators::DIRECT, &list)) {
+        match crate::diag::submit_zones::time_engine_call(|| crate::submission::allocators::open(kind, &list)) {
             Ok(lease) => Some((lease, list)),
             Err(e) => {
                 tracing::warn!(target: "coroq_gpu::host", error = %e, "submissions: a list sent ahead of one did not open");
@@ -373,8 +387,8 @@ impl Host {
         }
     }
 
-    pub(super) fn record_waits_again(&self, number: u64) -> Option<ID3D12CommandList> {
-        let (lease, list) = self.open_prologue_list()?;
+    pub(super) fn record_waits_again(&self, number: u64, compute: bool) -> Option<ID3D12CommandList> {
+        let (lease, list) = self.open_small_list(compute)?;
         crate::diag::card_time::open_engine_list_timing(&list, false, "layer: title's waits for earlier work, recorded again");
         let recorded = crate::submission::barriers::sync_on(&list).is_ok();
         if recorded {
@@ -405,15 +419,16 @@ impl Host {
         if starts.is_empty() {
             return None;
         }
-        let barriers = crate::submission::keep_contents::ahead(&starts);
-        if barriers.is_empty() {
+        let (wait, barriers) = crate::submission::keep_contents::ahead(&starts, number);
+        if wait.is_none() && barriers.is_empty() {
             return None;
         }
-        let Some((lease, small)) = self.open_prologue_list() else {
+        let compute = list.list.on_compute() && !barriers.iter().any(crate::submission::barriers::compute_side::moves_graphics_layout);
+        let Some((lease, small)) = self.open_small_list(compute) else {
             fail(format_args!("no host list to take kept ranges to their layouts ahead of a title list"));
         };
         crate::diag::card_time::open_engine_list_timing(&small, false, "layer: kept ranges to their layouts ahead of a title list");
-        crate::submission::barriers::record_textures(&small, &barriers);
+        crate::submission::barriers::record_on(&small, wait.as_slice(), &barriers);
         crate::diag::card_time::close_engine_list_timing(&small);
         let closed = unsafe { small.Close() };
         let out = closed.ok().and_then(|()| small.cast::<ID3D12CommandList>().ok());
@@ -923,6 +938,57 @@ impl Host {
             self.sends_made.store(true, Ordering::Relaxed);
         }
         super::issue::put(self, super::issue::Call::Tiles(send));
+    }
+
+    pub(crate) fn geometry_back(
+        &self,
+        number: u64,
+        copies: &[ChunkCopy],
+        maps: impl FnOnce() -> Box<dyn FnOnce(&ID3D12CommandQueue) + Send>,
+    ) -> bool {
+        let Some((lease, list)) = self.open_prologue_list() else { return false };
+        crate::diag::card_time::open_engine_list_timing(&list, true, "layer: streamed geometry back on the card");
+        let into: Vec<&ID3D12Resource> = copies.iter().map(|c| &c.into).collect();
+        let closed = unsafe {
+            card_writes::finish(&list, card_writes::Before::Copies);
+            for c in copies {
+                list.CopyBufferRegion(&c.into, 0, &c.from, c.at, c.len);
+            }
+            end_of_call(&list, &into);
+            crate::diag::card_time::close_engine_list_timing(&list);
+            list.Close().and_then(|()| list.cast::<ID3D12CommandList>())
+        };
+        let closed = match closed {
+            Ok(closed) => closed,
+            Err(e) => fail_hr(e.code(), format_args!("streamed geometry could not be copied back to the card ({e})")),
+        };
+        let graphics = crate::submission::queue::host_queues::GRAPHICS;
+        self.graphics_send(crate::submission::queue::host_queues::SEND_TILES, |_| true);
+        self.behind_copies(graphics);
+        unsafe { self.execute_lists_from(super::frame_time::Origin::Small, graphics, &[Some(closed)]) };
+        park_prologue(number, (lease, list), Vec::new());
+        self.tiles_send(false, maps());
+        self.geometry_tiles_sent();
+        true
+    }
+
+    pub(crate) fn pool_tiles_send(&self, fence: &ID3D12Fence, value: u64, send: impl FnOnce(&ID3D12CommandQueue)) {
+        let graphics = &self.queues[crate::submission::queue::host_queues::GRAPHICS];
+        crate::diag::submit_zones::time_engine_call(|| send(graphics));
+        if let Err(e) = unsafe { graphics.Signal(fence, value) } {
+            fail_hr(e.code(), format_args!("the alias pool's tile mappings could not be followed by a signal ({e})"));
+        }
+    }
+
+    pub(crate) fn compute_behind_pool_tiles(&self, fence: &ID3D12Fence, value: u64) {
+        match self.reach(fence, value) {
+            super::fence_state::Reach::Reached => return,
+            super::fence_state::Reach::Running => {}
+            super::fence_state::Reach::Lost => super::fence_state::stop("the compute queue's order after the alias pool's tile mappings"),
+        }
+        let compute = &self.queues[crate::submission::queue::host_queues::COMPUTE];
+        let failed = "the compute queue could not be told to wait for the alias pool's tile mappings";
+        super::issue::wait(self, compute, fence, value, failed);
     }
 
     pub(crate) fn geometry_tiles_sent(&self) {

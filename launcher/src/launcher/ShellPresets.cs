@@ -54,28 +54,34 @@ internal sealed partial class Shell {
     }
 
     string PresetTitle(GraphicsPreset p) { return p.Own ? p.Name : M(p.Label); }
-    string PresetNote(GraphicsPreset p) { return p.Note == null ? null : M(p.Note); }
+    string PresetNote(GraphicsPreset p,PresetPc pc) {
+        string note = GraphicsPresets.NoteOf(p,pc);
+        return note == null ? null : M(note);
+    }
     string PresetLineOf(GraphicsPreset p,GraphicsSettings g,PresetPc pc) {
-        var then = GraphicsSettings.Of(g.Written());
-        foreach (var pair in GraphicsPresets.Block(p,then,pc)) then.Put(pair.Key,pair.Value);
-        string upscaling = UpscalingWords(then), latency = LatencyWords(then), generation = GenerationWords(then);
-        if (p.Own) return String.Join(", ",new[]{upscaling,OutputWords(then),generation}.Where(x => x != null));
+        var then = GraphicsPresets.Then(p,g,pc);
+        string upscaling = UpscalingWords(then,pc), latency = LatencyWords(then), generation = GenerationWords(then);
+        if (p.Own) {
+            string own = String.Join(", ",new[]{upscaling,OutputWords(then),generation}.Where(x => x != null));
+            return own == p.Name ? null : own;
+        }
         string line = M(p.Line);
         if (latency == null && line.Contains("{1}")) return upscaling;
-        if (p.Plain != null && (p.Id == GraphicsPresets.Performance ? generation == null : then.RayTracingMode == "off")) line = M(p.Plain);
+        if (p.Plain != null && (p.Id == GraphicsPresets.Performance ? generation == null : !pc.Dxr || then.RayTracingMode == "off")) line = M(p.Plain);
         return GameMenu.Format(line,upscaling,latency);
     }
-    string UpscalingWords(GraphicsSettings g) {
-        if (!GraphicsSettings.Upscales(g.Upscaler)) return M("preset.none");
-        bool dlss = GraphicsSettings.DlssChosen(g.Upscaler);
-        string maker = dlss ? "DLSS" : GameMenu.Choice(g.Upscaler,locale.Code), mode = UpscalerModes.Selected(g);
-        if (mode == "dlaa") return dlss ? M("choice.dlaa") : maker + " " + M("choice.native_aa");
+    string UpscalingWords(GraphicsSettings g,PresetPc pc) {
+        string upscaler = GraphicsPresets.UpscalerOf(g,pc);
+        if (!GraphicsSettings.Upscales(upscaler)) return M("preset.none");
+        bool dlss = upscaler == "dlss";
+        string maker = dlss ? "DLSS" : GameMenu.Choice(upscaler,locale.Code), mode = UpscalerModes.Selected(g);
+        if (mode == "dlaa") return dlss ? "DLAA" : maker + " " + M("choice.native_aa");
         if (mode == UpscalerModes.Ultra) return maker + " " + M("choice.ultra_quality");
         return maker + " " + (mode == "custom" ? Percent(g.RenderScale ?? GraphicsSettings.RenderScaleDefault) : DlssName(mode));
     }
     string LatencyWords(GraphicsSettings g) {
         string maker = LatencyMaker();
-        if (g.Reflex == "off" || maker == null && !NvidiaCard()) return null;
+        if (maker == null ? g.Reflex == "off" || !NvidiaCard() : LatencyAt(maker,g,Offered(demo || Engine.HasFsr(Engine.Folder),g)) == 0) return null;
         return maker == null ? GameMenu.Label(Setting("reflex"),locale.Code,false) : M(LowLatency.NameKey(maker));
     }
     string Percent(double value) { return T("percent",Math.Round(value).ToString("0",locale.Culture)); }
@@ -88,9 +94,8 @@ internal sealed partial class Shell {
         return size == null ? null : size[1] >= 2160 && size[0] == 3840 ? "4K" : size[1].ToString(CultureInfo.InvariantCulture) + "p";
     }
     string PresetSuggestion(GraphicsSettings g,List<Presets.Preset> files) {
-        string name = Presets.Clean(String.Join(", ",new[]{UpscalingWords(g),OutputWords(g)}.Where(x => x != null)));
-        for (int n = 2; Presets.Find(files,name) != null; n++)
-            name = Presets.Clean(String.Join(", ",new[]{UpscalingWords(g),OutputWords(g)}.Where(x => x != null))) + " " + n.ToString(CultureInfo.InvariantCulture);
+        string said = Presets.Clean(String.Join(", ",new[]{UpscalingWords(g,PcFor(g)),OutputWords(g)}.Where(x => x != null))), name = said;
+        for (int n = 2; Presets.Find(files,name) != null; n++) name = said + " " + n.ToString(CultureInfo.InvariantCulture);
         return name;
     }
     string ChangedWords(PresetState state) {
@@ -120,6 +125,7 @@ internal sealed partial class Shell {
         presetBack = back.Before == null || back.Before == back.After ? null : back;
         if (!demo) Persist();
         LogImage(said,demo ? now : GraphicsFor(game));
+        if (game.console != back.Console) AfterConsole();
         UpdateStatus(); RenderPage(false);
     }
     bool PresetUndoOffered(GameEntry game) {
@@ -134,22 +140,24 @@ internal sealed partial class Shell {
             try { using (SettingsWriteLock.Hold(GraphicsSettings.FileName)) Files.WriteAtomic(GraphicsSettings.PathIn(TitleHome(game)),back.Before); }
             finally { SharedWritten(); }
         }
-        game.console = back.Console; game.shaders = back.Shaders; game.prepared = back.Prepared;
+        bool moved = game.console != back.Console;
+        game.BackTo(back.Console,back.Shaders,back.Prepared);
+        if (moved) ConsoleMoved(game);
         var now = GraphicsFor(game);
         MfgConfigWrittenIn(TitleHome(game),now);
         if (!demo) Persist();
         LogImage("preset undone",now);
+        if (moved) AfterConsole();
         UpdateStatus(); RenderPage(false);
     }
     void PickPreset(GameEntry game,GraphicsPreset p) {
         Action write = delegate {
             ChangePreset(game,"preset \"" + (p.Own ? p.Name : p.Id) + "\" picked",g => {
                 GraphicsPresets.Write(p,g,PcFor(g));
-                if (p.Console == null || game.console == p.Console) return;
-                game.console = p.Console; game.shaders = "never"; game.prepared = 0;
+                if (p.Console != null) { MoveTo(game,p.Console); g.ConsoleRequest = AskedFor(game,p.Console); }
             });
         };
-        if (p.Console != null && game.console != p.Console && game.shaders != "never" && !demo)
+        if (p.Console != null && game.console != p.Console && game.shaders != "never" && !game.ReadyOn(p.Console) && !demo)
             Ask(T("goalConsoleAsk",PresetTitle(p)),T("goalConsoleBody",ConsoleName(p.Console)),T("goalApply"),write);
         else write();
     }
@@ -258,15 +266,22 @@ internal sealed partial class Shell {
     }
 
     string PlayerNow { get { return PlayerProfiles.IdOf(PlayerProfiles.InUse(prefs)); } }
-    string FirstPreset { get { return GraphicsPresets.First.Contains(prefs.firstPreset) ? prefs.firstPreset : GraphicsPresets.Balanced; } }
+    string FirstPreset {
+        get { return GraphicsPresets.First.Contains(prefs.firstPreset) ? prefs.firstPreset : GraphicsPresets.StartsWith(new PresetPc { Tuned = Tuned, Hardware = hardware }); }
+    }
     List<PresetChoice> FirstPresets() {
         var g = demo ? demoGraphics ?? GraphicsSettings.Defaults() : GraphicsSettings.Load(home);
         var pc = PcFor(g);
-        return GraphicsPresets.First.Select(GraphicsPresets.Find).Select(p => new PresetChoice { Id = p.Id, Name = PresetTitle(p), Line = PresetLineOf(p,g,pc), Note = PresetNote(p) }).ToList();
+        return GraphicsPresets.First.Select(GraphicsPresets.Find).Select(p => new PresetChoice { Id = p.Id, Name = PresetTitle(p), Line = PresetLineOf(p,g,pc), Note = PresetNote(p,pc) }).ToList();
     }
     void ChooseFirstPreset(string id) {
         if (!GraphicsPresets.First.Contains(id)) throw new ArgumentException("preset " + id);
         prefs.firstPreset = id;
+        WriteFirstPreset(id);
+        Persist();
+        if (!demo) PresetSaid("\"" + id + "\" picked for new games");
+    }
+    void WriteFirstPreset(string id) {
         var p = GraphicsPresets.Find(id);
         if (demo) GraphicsPresets.Write(p,demoGraphics ?? (demoGraphics = GraphicsSettings.Defaults()),PcFor(demoGraphics));
         else foreach (string where in AllSettingsHomes().ToList()) {
@@ -277,8 +292,6 @@ internal sealed partial class Shell {
             GraphicsPresets.Write(p,g,PcFor(g));
             try { g.Save(where,"launcher"); } finally { SharedWritten(); }
         }
-        Persist();
-        if (!demo) PresetSaid("\"" + id + "\" picked for new games");
     }
     GameEntry GameOfHome(string dir) {
         if (dir == null || Files.Names.Equals(dir,home)) return null;

@@ -158,6 +158,7 @@ fn signal(r: &Record, a: &AtomicU32, set: impl FnOnce(HANDLE) -> i32) -> bool {
 }
 
 pub(super) fn notify_claim(slot: usize, a: &AtomicU32) -> bool {
+    coroq_hle::diag::frame_chain::wakes(slot as u64);
     if active()
         && let Some(r) = lookup(&RECORDS, slot, false)
     {

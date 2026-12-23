@@ -137,7 +137,7 @@ fn look_has_nothing() -> bool {
 }
 
 pub(super) fn submission() -> bool {
-    match APART.route(on(), super::evacuate_due, wake) {
+    match APART.route(on(), super::pass_due, wake) {
         Route::Inline => false,
         Route::Woken => {
             super::made_ahead();

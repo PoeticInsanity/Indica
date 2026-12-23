@@ -62,6 +62,7 @@ impl Drop for KeepContents<'_> {
 pub(crate) struct Recording<T> {
     native: T,
     seven: ID3D12GraphicsCommandList7,
+    compute: bool,
     shared: Option<Arc<Candidate>>,
     stream: Option<Arc<Stream>>,
     work: Arc<AtomicU8>,
@@ -240,6 +241,11 @@ impl<T> Recording<T> {
 
     pub(crate) fn notes(&self) -> &Notes {
         &self.notes
+    }
+
+    #[inline]
+    pub(crate) fn on_compute(&self) -> bool {
+        self.compute
     }
 
     #[track_caller]
@@ -556,6 +562,7 @@ impl Recording<ID3D12GraphicsCommandList> {
         device: Option<&ID3D12Device>,
         enabled: bool,
     ) -> (Self, Recording<ID3D12GraphicsCommandList7>) {
+        let compute = unsafe { native.GetType() } == D3D12_COMMAND_LIST_TYPE_COMPUTE;
         let stream = enabled.then(|| Stream::new(extended.clone()));
         let pending = Arc::new(PendingBarriers::default());
         let work = Arc::new(AtomicU8::new(0));
@@ -564,7 +571,7 @@ impl Recording<ID3D12GraphicsCommandList> {
         let mesh = Arc::new(MeshSlot::default());
         let rate = Arc::new(HostRate::default());
         let notes = Arc::new(Notes::default());
-        let shared = device.map(|d| {
+        let shared = device.filter(|_| !compute).map(|d| {
             Arc::new(Candidate {
                 device: d.clone(),
                 valid: AtomicBool::new(false),
@@ -576,6 +583,7 @@ impl Recording<ID3D12GraphicsCommandList> {
             Self {
                 native,
                 seven: extended.clone(),
+                compute,
                 shared: shared.clone(),
                 stream: stream.clone(),
                 work: work.clone(),
@@ -589,6 +597,7 @@ impl Recording<ID3D12GraphicsCommandList> {
             Recording {
                 native: extended.clone(),
                 seven: extended,
+                compute,
                 shared,
                 stream,
                 work,
@@ -844,6 +853,10 @@ impl Recording<ID3D12GraphicsCommandList> {
         self.native.cast().expect("direct command list")
     }
 
+    pub(in crate::host) fn has_counterpart(&self) -> bool {
+        self.shared.as_ref().is_some_and(|c| c.valid.load(Ordering::Relaxed))
+    }
+
     pub(in crate::host) fn compute_list(&self) -> Option<ID3D12CommandList> {
         let c = self.shared.as_ref()?;
         if !c.valid.load(Ordering::Relaxed) {
@@ -853,6 +866,12 @@ impl Recording<ID3D12GraphicsCommandList> {
         let cmd = commands.as_ref()?;
         (cmd.dispatched && cmd.phase == Phase::Closed)
             .then(|| cmd.list.cast().expect("compute command list"))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn lists_for_test(&self) -> [Option<usize>; 2] {
+        let list = |list: ID3D12CommandList| list.cast::<ID3D12GraphicsCommandList7>().expect("a command list").as_raw() as usize;
+        [Some(list(self.direct_list())), self.compute_list().map(list)]
     }
 }
 

@@ -11,7 +11,7 @@ use coroq_gpu::presentation::framegen::offer::Tier;
 use coroq_gpu::presentation::upscale::dlss;
 use serde_json::{Map, Value, json};
 
-use super::super::{Pick, State, editor, graphics, graphics_live};
+use super::super::{Pick, State, advised, editor, graphics, graphics_live};
 use super::model::sizes::output_of;
 use super::model::{self, Item, card, choices, tell, tr};
 use super::pick::{self, put_field};
@@ -21,8 +21,9 @@ type Fields = graphics_live::Flat<Value>;
 
 const LEFT: [&str; 8] =
     ["format", "version", "updated_by", "updated_at", "language", "console_request", "recommended", "preset"];
-const ELSEWHERE: [&str; 13] = [
+const ELSEWHERE: [&str; 14] = [
     "vram_limit_mb",
+    "skip_intro",
     "display.monitor",
     "display.hdr",
     "display.hdr_peak",
@@ -51,6 +52,7 @@ pub(super) struct Machine {
     pub card: Option<Tier>,
     pub name: String,
     pub gib: f64,
+    pub screen: Option<[u32; 2]>,
     pub lines: u32,
     pub generates: bool,
     pub traces: bool,
@@ -60,23 +62,32 @@ pub(super) struct Machine {
     pub recommended: Map<String, Value>,
 }
 
+fn recommended(now: &Fields) -> Map<String, Value> {
+    now.get("recommended").and_then(Value::as_object).cloned().unwrap_or_default()
+}
+
 fn machine(s: &State, now: &Fields) -> Machine {
     use coroq_gpu::raytracing::structures::{Standing, standing};
     let (name, mib) = adapter::card().unwrap_or_default();
-    let latency = model::option(s, "reflex").map(|i| Item::Setting(i)).filter(|&item| model::visible(s, item));
-    let series_s = model::sizes::series_s(s);
+    let latency = model::option(s, "reflex").filter(|&i| !card::latency_off(s, i)).map(Item::Setting).filter(|&item| model::visible(s, item));
+    let (screen, series_s) = (display::next_monitor(), model::launch(s).series_s());
     Machine {
         card: card::tier(),
         name,
-        gib: mib as f64 / 1024.,
-        lines: output_of(now, display::next_monitor(), series_s).pixels[1],
+        gib: whole_gib(mib),
+        screen,
+        lines: output_of(now, screen, series_s).pixels[1],
         generates: model::option(s, "frame_generation").is_some_and(|i| model::reason(s, Item::Setting(i)).is_none()),
         traces: !matches!(standing(), Standing::BelowTier11(_)),
         xess: dlss::not_offered(3).is_none(),
         console: if series_s { "series-s" } else { "series-x" },
         latency: latency.map(|item| model::label(s, item)),
-        recommended: now.get("recommended").and_then(Value::as_object).cloned().unwrap_or_default(),
+        recommended: recommended(now),
     }
+}
+
+pub(super) fn whole_gib(mib: u64) -> f64 {
+    if mib == 0 { 0. } else { ((mib + 512) >> 10).max(1) as f64 }
 }
 
 impl Machine {
@@ -107,7 +118,7 @@ impl Machine {
             "ray_tracing_mode" if !self.traces => return None,
             "ray_tracing_mode" => recommended.unwrap_or_else(|| json!("dxr")),
             "texture_detail" => {
-                let by_memory = if self.gib >= 12. { 0 } else if self.gib >= 8. { 1 } else { 2 };
+                let by_memory = if self.gib <= 0. || self.gib >= 12. { 0 } else if self.gib >= 8. { 1 } else { 2 };
                 recommended.unwrap_or_else(|| json!(by_memory))
             }
             _ => Value::Null,
@@ -117,7 +128,7 @@ impl Machine {
     fn meets(&self, when: &Value) -> bool {
         when.as_object().into_iter().flatten().all(|(rule, v)| match rule.as_str() {
             "output_lines_up_to" => v.as_u64().is_some_and(|most| u64::from(self.lines) <= most),
-            "card_gib_under" => v.as_f64().is_some_and(|least| self.gib < least),
+            "card_gib_under" => v.as_f64().is_some_and(|least| self.gib > 0. && self.gib < least),
             "card_gib_over" => v.as_f64().is_some_and(|most| self.gib > most),
             "generates" => v.as_bool() == Some(self.generates),
             _ => false,
@@ -128,6 +139,17 @@ impl Machine {
         let named = |key: &str| needs[key].as_str().is_some_and(|word| self.name.contains(word));
         (needs["card"].is_null() || named("card")) && !named("not") && needs["gib_from"].as_f64().is_none_or(|least| self.gib >= least)
     }
+}
+
+fn first_of(pc: &Machine, cases: bool) -> &'static str {
+    let first = &rules()["first"];
+    let case = first["cases"].as_array().into_iter().flatten().find(|case| cases && pc.meets(&case["when"]));
+    case.unwrap_or(first)["preset"].as_str().unwrap_or("balanced")
+}
+
+fn first(pc: &Machine) -> &'static str {
+    let switch = rules()["first"]["switch"].as_str().unwrap_or_default();
+    first_of(pc, std::env::var(switch).as_deref().map(str::trim) != Ok("0"))
 }
 
 #[derive(Clone, Copy)]
@@ -146,9 +168,12 @@ impl Built {
         self.0[key].as_str()
     }
 
+    fn known(self, pc: &Machine) -> bool {
+        self.text("switch").is_none_or(|name| std::env::var(name).as_deref().map(str::trim) != Ok("0")) && pc.has(&self.0["needs"])
+    }
+
     fn offered(self, pc: &Machine) -> bool {
-        let shown = self.text("switch").is_none_or(|name| std::env::var(name).as_deref().map(str::trim) != Ok("0"));
-        shown && self.text("console").is_none_or(|console| console == pc.console) && pc.has(&self.0["needs"])
+        self.known(pc) && self.text("console").is_none_or(|console| console == pc.console)
     }
 
     fn settings(self, pc: &Machine) -> Fields {
@@ -205,7 +230,7 @@ fn scope<'a>(named: impl Iterator<Item = &'a String>, own: bool) -> Vec<Vec<Stri
         .groups
         .iter()
         .filter(|group| groups.contains(&group.name))
-        .flat_map(|group| group.rows.iter().copied())
+        .flat_map(|group| group.rows.iter().chain(&group.launcher).copied())
         .filter(|row| !outside.contains(row))
         .map(str::to_owned)
         .collect();
@@ -222,16 +247,29 @@ fn scope<'a>(named: impl Iterator<Item = &'a String>, own: bool) -> Vec<Vec<Stri
 
 fn effective(fields: &Fields, path: &str, pc: &Machine) -> Value {
     let key = &contract()["keys"][path];
-    let usual = || if path.starts_with("title_settings.") { json!("default") } else { key["default"].clone() };
+    let usual = || match path {
+        "dlss_mode" => json!(advised::in_file(Some(&pc.recommended))),
+        _ if path.starts_with("title_settings.") => json!("default"),
+        _ => key["default"].clone(),
+    };
     let value = match fields.get(path) {
         None => key.get("absent").cloned().unwrap_or_else(usual),
         Some(Value::Null) => usual(),
-        Some(value) => value.clone(),
+        Some(value) => today(path, value, fields),
     };
     match (path, value) {
         ("upscaler", Value::String(word)) if word == "auto" => json!(pc.upscaler()),
-        ("render_scale", _) if fields.get("dlss_mode").and_then(Value::as_str) != Some("custom") => Value::Null,
         (_, value) => value.as_f64().map_or(value, |n| json!(n)),
+    }
+}
+
+fn today(path: &str, value: &Value, fields: &Fields) -> Value {
+    match value.as_str().and_then(|word| contract()["keys"][path]["older"].get(word)) {
+        Some(Value::String(key)) if contract()["keys"].get(key).is_some() => {
+            json!(format!("{}x", fields.get(key).and_then(Value::as_u64).unwrap_or(2)))
+        }
+        Some(word) => word.clone(),
+        None => value.clone(),
     }
 }
 
@@ -248,8 +286,15 @@ fn counted(path: &str) -> bool {
     key["effect"].as_str() != Some("kept") && key.get("companion").is_none()
 }
 
-fn differences(rows: &[Vec<String>], one: &Fields, other: &Fields, pc: &Machine) -> usize {
-    let differs = |path: &String| counted(path) && effective(one, path, pc) != effective(other, path, pc);
+fn upscaling(fields: &Fields, pc: &Machine) -> bool {
+    effective(fields, "upscaler", pc) != json!("off")
+}
+
+fn differences(rows: &[Vec<String>], then: &Fields, now: &Fields, pc: &Machine) -> usize {
+    let custom = effective(now, "dlss_mode", pc) == json!("custom") && upscaling(now, pc);
+    let differs = |path: &String| {
+        counted(path) && (custom || path != "render_scale") && effective(then, path, pc) != effective(now, path, pc)
+    };
     rows.iter().filter(|paths| paths.iter().any(differs)).count()
 }
 
@@ -319,6 +364,7 @@ fn written(built: Built, now: &Fields, pc: &Machine) -> Fields {
         let path = [key.to_owned(), format!("title_settings.{key}")].into_iter().find(|path| fields.contains_key(path));
         if let Some(path) = path
             && now.contains_key(&path)
+            && (path != "dlss_mode" || upscaling(now, pc))
             && let (Some(theirs), Some(ours)) = (rank(&path, now, pc), rank(&path, &fields, pc))
             && theirs > ours
         {
@@ -390,6 +436,15 @@ fn recorded(now: &Fields) -> Option<(Name, Fields)> {
     Some((name, flat(&record["settings"])))
 }
 
+fn standing(now: &Fields, pc: &Machine, mine: &[Own]) -> Option<(Name, Fields)> {
+    let (name, settings) = recorded(now).filter(|_| now.get(RECORD).is_some_and(|record| record["settings"].is_object()))?;
+    let name = match name {
+        Name::Built(id) => Built::all().find(|built| built.id() == id && built.known(pc)).map(|built| Name::Built(built.id())),
+        Name::Own(name) => mine.iter().find(|own| own.name.to_lowercase() == name.to_lowercase()).map(|own| Name::Own(own.name.clone())),
+    }?;
+    Some((name, settings))
+}
+
 fn scope_of(name: &Name, settings: &Fields, pc: &Machine) -> Vec<Vec<String>> {
     match name {
         Name::Built(id) => {
@@ -400,23 +455,23 @@ fn scope_of(name: &Name, settings: &Fields, pc: &Machine) -> Vec<Vec<String>> {
     }
 }
 
-fn in_use_of(now: &Fields, pc: &Machine) -> InUse {
-    if let Some((from, settings)) = recorded(now) {
+fn in_use_of(now: &Fields, pc: &Machine, mine: &[Own]) -> InUse {
+    if let Some((from, settings)) = standing(now, pc, mine) {
         let changed = differences(&scope_of(&from, &settings, pc), &settings, now, pc);
         return InUse { from, changed };
     }
-    let changed = |built: Built| {
-        let written = written(built, now, pc);
-        let rows = scope(written.keys(), false);
-        differences(&rows, &overlaid(now, &written), now, pc)
-    };
-    let all: Vec<Built> = Built::all().filter(|built| built.offered(pc)).collect();
-    let exact = all.iter().find(|&&built| changed(built) == 0);
-    let from = exact.or_else(|| all.iter().find(|built| built.id() == "balanced")).copied();
-    from.map_or(InUse { from: Name::Built("balanced"), changed: 0 }, |built| InUse {
-        from: Name::Built(built.id()),
-        changed: if exact.is_some() { 0 } else { changed(built) },
-    })
+    let changed = |written: &Fields, own: bool| differences(&scope(written.keys(), own), &overlaid(now, written), now, pc);
+    let built = Built::all().filter(|built| built.known(pc)).map(|built| (Name::Built(built.id()), written(built, now, pc)));
+    let exact = built
+        .chain(mine.iter().map(|own| (Name::Own(own.name.clone()), written_own(own))))
+        .find(|(name, written)| changed(written, matches!(name, Name::Own(_))) == 0);
+    if let Some((from, _)) = exact {
+        return InUse { from, changed: 0 };
+    }
+    let first = first(pc);
+    let start = Built::all().find(|built| built.id() == first);
+    let changed = start.map_or(0, |built| changed(&written(built, now, pc), false));
+    InUse { from: Name::Built(first), changed }
 }
 
 fn known() -> Fields {
@@ -443,30 +498,47 @@ fn described(fields: &Fields, pc: &Machine) -> String {
     match mode.as_str().unwrap_or("quality") {
         "dlaa" if upscaler == "dlss" => "DLAA".into(),
         "dlaa" => format!("{maker} {}", tr("choice.native_aa")),
-        "custom" => format!("{maker} {}", choices::percent(effective(fields, "render_scale", pc).as_f64().unwrap_or(75.))),
+        "custom" => {
+            let share = choices::percent(effective(fields, "render_scale", pc).as_f64().unwrap_or(75.));
+            let ultra = choices::ultra_quality_offered() && share == choices::percent(choices::ULTRA_QUALITY.trim_end_matches('%'));
+            format!("{maker} {}", if ultra { tr("choice.ultra_quality") } else { share })
+        }
         mode => format!("{maker} {}", tr(&format!("choice.{mode}"))),
     }
 }
 
-fn lines_of(fields: &Fields, pc: &Machine) -> u32 {
-    let chosen = fields.get("title_settings.resolution").and_then(Value::as_str);
-    chosen.and_then(|size| size.split_once('x')?.1.parse().ok()).unwrap_or(pc.lines)
+fn picture(fields: &Fields, pc: &Machine) -> Vec<String> {
+    let output = output_of(fields, pc.screen, pc.console == "series-s");
+    let [width, lines] = output.pixels;
+    let size = output.chosen.then(|| if width == 3840 && lines >= 2160 { "4K".into() } else { format!("{lines}p") });
+    std::iter::once(described(fields, pc)).chain(size).collect()
+}
+
+fn line_of(own: &Own, now: &Fields, pc: &Machine) -> String {
+    let after = overlaid(now, &written_own(own));
+    let mut parts = picture(&after, pc);
+    let generation = effective(&after, "frame_generation", pc);
+    parts.extend(generation.as_str().filter(|word| !matches!(*word, "off" | "dynamic")).map(choices::word_of));
+    let line = parts.join(", ");
+    if line == own.name { String::new() } else { line }
 }
 
 fn line(built: Built, now: &Fields, pc: &Machine) -> String {
     let Some(key) = built.text("line") else { return String::new() };
     let after = overlaid(now, &written(built, now, pc));
     let scaling = described(&after, pc);
+    let off = |path: &str| effective(&after, path, pc) == json!("off");
+    let latency = pc.latency.as_deref().filter(|_| !off("reflex"));
     let there = match built.id() {
-        "quality" => pc.traces,
-        "performance" => after.get("frame_generation").and_then(Value::as_str).is_some_and(|word| word != "off"),
-        "balanced" => pc.latency.is_some(),
+        "quality" => pc.traces && !off("ray_tracing_mode"),
+        "performance" => !off("frame_generation"),
+        "balanced" => latency.is_some(),
         _ => true,
     };
     match built.text("plain") {
         Some(plain) if !there => tell(plain, &[&scaling]),
         None if !there => scaling,
-        _ => tell(key, &[&scaling, pc.latency.as_deref().unwrap_or_default()]),
+        _ => tell(key, &[&scaling, latency.unwrap_or_default()]),
     }
 }
 
@@ -529,33 +601,35 @@ pub(super) struct Picker {
     pub list: Vec<Shown>,
 }
 
+fn shown(built: Built, now: &Fields, pc: &Machine) -> Shown {
+    Shown {
+        name: built.text("label").map(tr).unwrap_or_default(),
+        note: rules()["first"]["note"].as_str().filter(|_| built.id() == first(pc)).map(tr).unwrap_or_default(),
+        line: line(built, now, pc),
+        short: None,
+        help: built.text("help").map(tr).unwrap_or_default(),
+    }
+}
+
 pub(super) fn picker(s: &State) -> Picker {
     let now = fields_now(s);
     let pc = machine(s, &now);
-    let in_use = in_use_of(&now, &pc);
+    let mine = &s.menu.shelf.own;
+    let in_use = in_use_of(&now, &pc, mine);
     let built: Vec<Built> = Built::all().filter(|built| built.offered(&pc)).collect();
     let steps = built.len();
-    let mut list: Vec<Shown> = built
-        .iter()
-        .map(|&one| Shown {
-            name: one.text("label").map(tr).unwrap_or_default(),
-            note: one.text("note").map(tr).unwrap_or_default(),
-            line: line(one, &now, &pc),
-            short: None,
-            help: one.text("help").map(tr).unwrap_or_default(),
-        })
-        .collect();
-    list.extend(s.menu.shelf.own.iter().map(|own| {
-        let after = overlaid(&now, &written_own(own));
-        let line = format!("{}, {}p", described(&after, &pc), lines_of(&after, &pc));
-        Shown { line: if line == own.name { String::new() } else { line }, name: own.name.clone(), ..Shown::default() }
-    }));
+    let mut list: Vec<Shown> = built.iter().map(|&one| shown(one, &now, &pc)).collect();
+    list.extend(mine.iter().map(|own| Shown { name: own.name.clone(), line: line_of(own, &now, &pc), ..Shown::default() }));
     let at = match &in_use.from {
         Name::Built(id) => built.iter().position(|one| one.id() == *id),
-        Name::Own(name) => s.menu.shelf.own.iter().position(|own| own.name == *name).map(|at| steps + at),
+        Name::Own(name) => mine.iter().position(|own| own.name == *name).map(|at| steps + at),
     };
     let custom = in_use.changed > 0;
     let from = in_use.from.words();
+    let elsewhere = match &in_use.from {
+        Name::Built(id) if at.is_none() => Built::all().find(|one| one.id() == *id).map(|one| shown(one, &now, &pc)),
+        _ => None,
+    };
     let now = if custom {
         let count = in_use.changed.to_string();
         let (line, short) = if in_use.changed == 1 {
@@ -565,23 +639,33 @@ pub(super) fn picker(s: &State) -> Picker {
         };
         Shown { name: tr("preset.custom"), line, short: Some(short), help: tr("preset.custom.help"), ..Shown::default() }
     } else {
-        at.and_then(|at| list.get(at)).cloned().unwrap_or_else(|| Shown { name: from, ..Shown::default() })
+        at.and_then(|at| list.get(at)).cloned().or(elsewhere).unwrap_or_else(|| Shown { name: from, ..Shown::default() })
     };
     Picker { now, custom, at: at.filter(|_| !custom), near: at.unwrap_or(0), steps, list }
 }
 
-fn record_of(name: &Name, written: &Fields, after: &Fields) -> Value {
-    let rows = scope(written.keys(), matches!(name, Name::Own(_)));
-    let holds: Fields =
-        rows.into_iter().flatten().filter_map(|path| after.get(&path).map(|value| (path, value.clone()))).collect();
-    let settings = nested(holds.iter());
+fn held(rows: Vec<Vec<String>>, fields: &Fields) -> Fields {
+    let value = |path: &String| {
+        let key = &contract()["keys"][path];
+        let absent = key.get("absent").filter(|absent| **absent != key["default"]);
+        match fields.get(path) {
+            Some(Value::Null) => absent.map(|_| key["default"].clone()),
+            Some(value) => Some(value.clone()),
+            None => absent.cloned(),
+        }
+    };
+    rows.into_iter().flatten().filter_map(|path| value(&path).map(|value| (path, value))).collect()
+}
+
+fn record_of(name: &Name, written: &Fields, after: &Fields, pc: &Machine) -> Value {
+    let settings = nested(held(scope_of(name, written, pc), after).iter());
     match name {
         Name::Built(id) => json!({ "id": id, "settings": settings }),
         Name::Own(name) => json!({ "name": name, "settings": settings }),
     }
 }
 
-fn give(s: &mut State, written: Fields, name: Option<Name>, why: &str) -> bool {
+fn give(s: &mut State, pc: &Machine, written: Fields, name: Option<Name>, why: &str) -> bool {
     let before = fields_now(s);
     let after = overlaid(&before, &written);
     let wanted = graphics::picks_of(&s.opts, &nested(after.iter()));
@@ -604,7 +688,7 @@ fn give(s: &mut State, written: Fields, name: Option<Name>, why: &str) -> bool {
         .map(|(path, value)| (path.clone(), Some(value.clone()).filter(|v| !v.is_null())))
         .collect();
     if let Some(name) = name {
-        fields.push((RECORD.into(), Some(record_of(&name, &written, &after))));
+        fields.push((RECORD.into(), Some(record_of(&name, &written, &after, pc))));
     }
     let undo = Undo {
         fields: fields.iter().map(|(path, _)| (path.clone(), file.get(path).cloned())).collect(),
@@ -632,26 +716,26 @@ pub(super) fn choose(s: &mut State, at: usize) -> bool {
     let pc = machine(s, &now);
     let built: Vec<Built> = Built::all().filter(|built| built.offered(&pc)).collect();
     if let Some(&one) = built.get(at) {
-        return give(s, written(one, &now, &pc), Some(Name::Built(one.id())), &format!("the {} preset", one.id()));
+        return give(s, &pc, written(one, &now, &pc), Some(Name::Built(one.id())), &format!("the {} preset", one.id()));
     }
     let Some(own) = s.menu.shelf.own.get(at - built.len()).cloned() else { return false };
-    give(s, written_own(&own), Some(Name::Own(own.name)), "a preset of the player")
+    give(s, &pc, written_own(&own), Some(Name::Own(own.name)), "a preset of the player")
+}
+
+fn back_of(now: &Fields, pc: &Machine, mine: &[Own]) -> Option<Fields> {
+    let (name, settings) = standing(now, pc, mine)?;
+    let rows = scope_of(&name, &settings, pc).into_iter().flatten();
+    Some(rows.map(|path| (path.clone(), settings.get(&path).cloned().unwrap_or_default())).collect())
 }
 
 pub(super) fn revert(s: &mut State) -> bool {
     let now = fields_now(s);
     let pc = machine(s, &now);
-    let Some((name, settings)) = recorded(&now) else {
-        let from = in_use_of(&now, &pc).from;
-        let at = Built::all().filter(|built| built.offered(&pc)).position(|built| Name::Built(built.id()) == from);
-        return at.is_some_and(|at| choose(s, at));
-    };
-    let mut back = Fields::new();
-    for path in scope_of(&name, &settings, &pc).into_iter().flatten() {
-        let value = settings.get(&path).cloned().unwrap_or_default();
-        back.insert(path, value);
+    if let Some(back) = back_of(&now, &pc, &s.menu.shelf.own) {
+        return give(s, &pc, back, None, "back to the preset");
     }
-    give(s, back, None, "back to the preset")
+    let at = Built::all().filter(|built| built.offered(&pc)).position(|built| built.id() == first(&pc));
+    at.is_some_and(|at| choose(s, at))
 }
 
 pub(super) fn undo(s: &mut State) -> bool {
@@ -685,12 +769,8 @@ pub(super) fn save(s: &mut State) -> bool {
         let theirs = s.menu.shelf.own.iter().any(|own| own.name.to_lowercase() == name.to_lowercase());
         theirs || folder.join(format!("{}.json", stem_of(name))).exists()
     };
-    let name = free_name(&format!("{}, {}p", described(&now, &pc), lines_of(&now, &pc)), taken);
-    let kept: Fields = scope(std::iter::empty(), true)
-        .into_iter()
-        .flatten()
-        .filter_map(|path| now.get(&path).filter(|v| !v.is_null()).map(|value| (path, value.clone())))
-        .collect();
+    let name = free_name(&picture(&now, &pc).join(", "), taken);
+    let kept = held(scope(std::iter::empty(), true), &now);
     let file = json!({
         "format": FORMAT,
         "version": 1,
@@ -720,6 +800,9 @@ pub(super) fn help(s: &State) -> String {
 }
 
 #[cfg(test)]
+mod sync_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -728,6 +811,7 @@ mod tests {
             card: Some(card),
             name: "Card".into(),
             gib,
+            screen: None,
             lines,
             generates: true,
             traces: true,
@@ -759,7 +843,7 @@ mod tests {
     fn picked(id: &str, now: &Fields, pc: &Machine) -> Fields {
         let written = written(built(id), now, pc);
         let mut after = overlaid(now, &written);
-        after.insert(RECORD.into(), record_of(&Name::Built(built(id).id()), &written, &after));
+        after.insert(RECORD.into(), record_of(&Name::Built(built(id).id()), &written, &after, pc));
         after
     }
 
@@ -768,7 +852,7 @@ mod tests {
         for pc in machines() {
             for one in Built::all().filter(|one| one.offered(&pc)) {
                 let after = picked(one.id(), &fields(json!({ "upscaler": "off", "texture_detail": 2 })), &pc);
-                assert_eq!(in_use_of(&after, &pc), InUse { from: Name::Built(one.id()), changed: 0 });
+                assert_eq!(in_use_of(&after, &pc, &[]), InUse { from: Name::Built(one.id()), changed: 0 });
             }
         }
     }
@@ -777,16 +861,16 @@ mod tests {
     fn a_new_player_is_on_balanced_when_the_launcher_has_written_what_the_card_gets() {
         let pc = pc(Tier::Rtx40, 16., 1440);
         let mut now = overlaid(&Fields::new(), &written(built("balanced"), &Fields::new(), &pc));
-        assert_eq!(in_use_of(&now, &pc), InUse { from: Name::Built("balanced"), changed: 0 });
+        assert_eq!(in_use_of(&now, &pc, &[]), InUse { from: Name::Built("balanced"), changed: 0 });
         now.insert("dlss_mode".into(), json!("ultra_performance"));
-        assert_eq!(in_use_of(&now, &pc), InUse { from: Name::Built("balanced"), changed: 1 });
+        assert_eq!(in_use_of(&now, &pc, &[]), InUse { from: Name::Built("balanced"), changed: 1 });
     }
 
     #[test]
     fn each_row_changed_counts_once_and_a_value_put_back_no_more() {
         let pc = pc(Tier::Rtx40, 16., 1440);
         let start = picked("quality", &Fields::new(), &pc);
-        let changed = |change: Value| in_use_of(&overlaid(&start, &fields(change)), &pc).changed;
+        let changed = |change: Value| in_use_of(&overlaid(&start, &fields(change)), &pc, &[]).changed;
         assert_eq!(changed(json!({ "upscaler": "fsr" })), 1);
         assert_eq!(changed(json!({ "upscaler": "fsr", "title_settings": { "water_quality": "ultra" } })), 2);
         assert_eq!(changed(json!({ "frame_generation": "4x", "frame_generation_multiplier": 4 })), 1);
@@ -820,6 +904,7 @@ mod tests {
     fn quality_never_lowers_what_the_player_had_higher() {
         let pc = pc(Tier::Rtx40, 8., 1440);
         let now = fields(json!({
+            "upscaler": "dlss",
             "dlss_mode": "dlaa",
             "texture_detail": 0,
             "draw_distance": 200,
@@ -843,6 +928,55 @@ mod tests {
     }
 
     #[test]
+    fn every_card_gets_from_a_preset_what_the_layer_decides_for_it() {
+        for card in super::super::cards::that_start() {
+            let pc = Machine { name: card.name.clone(), traces: card.rays, ..pc(card.tier, card.gib, 1440) };
+            for id in ["balanced", "quality", "performance"] {
+                let on = format!("{}, {id}", card.word);
+                let after = picked(id, &Fields::new(), &pc);
+                assert_eq!(after.get("upscaler"), Some(&json!(card.upscaler)), "{on}");
+                assert_eq!(after.get("ray_tracing_mode"), (card.rays && id != "performance").then(|| json!("dxr")).as_ref(), "{on}");
+                let whole = if id == "quality" { 10. } else { 12. };
+                let detail = if card.gib >= whole { 0 } else if card.gib >= 8. { 1 } else { 2 };
+                assert_eq!(after.get("texture_detail"), Some(&json!(detail)), "{on}");
+                let said = if card.rays { "preset.quality.line" } else { "preset.quality.line.plain" };
+                if id == "quality" {
+                    assert_eq!(line(built(id), &Fields::new(), &pc), tell(said, &[&described(&after, &pc), "NVIDIA Reflex"]), "{on}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_memory_a_card_reports_counts_as_the_gigabytes_it_is_sold_with() {
+        let sold = [(0, 0.), (128, 1.), (421, 1.), (6052, 6.), (7957, 8.), (8151, 8.), (10077, 10.), (12118, 12.), (12242, 12.), (16303, 16.), (32607, 32.)];
+        for (mib, gib) in sold {
+            assert_eq!(whole_gib(mib), gib, "{mib} MB");
+        }
+        let textures = |id: &str, mib: u64| picked(id, &Fields::new(), &pc(Tier::Amd, whole_gib(mib), 1440)).get("texture_detail").cloned();
+        assert_eq!([6052, 8151, 12118].map(|mib| textures("balanced", mib)), [2, 1, 0].map(|detail| Some(json!(detail))));
+        assert_eq!([8151, 10077].map(|mib| textures("quality", mib)), [1, 0].map(|detail| Some(json!(detail))));
+    }
+
+    #[test]
+    fn a_card_under_seven_gigabytes_starts_with_performance_and_the_others_with_balanced() {
+        let start = |mib: u64, cases: bool| first_of(&pc(Tier::Rtx20, whole_gib(mib), 1080), cases);
+        for mib in [4042, 5955, 6052] {
+            assert_eq!((start(mib, true), start(mib, false)), ("performance", "balanced"), "{mib} MB");
+        }
+        for mib in [7168, 7957, 8151, 12118, 16303] {
+            assert_eq!(start(mib, true), "balanced", "{mib} MB");
+        }
+        let small = pc(Tier::Rtx20, 6., 1080);
+        let mut now = picked("performance", &Fields::new(), &small);
+        now.remove(RECORD);
+        assert_eq!(in_use_of(&now, &small, &[]), InUse { from: Name::Built("performance"), changed: 0 });
+        assert_eq!((now.get("dlss_mode"), now.get("texture_detail")), (Some(&json!("performance")), Some(&json!(2))));
+        now.insert("title_settings.reflection_quality".into(), json!("ultra"));
+        assert_eq!(in_use_of(&now, &small, &[]), InUse { from: Name::Built("performance"), changed: 1 });
+    }
+
+    #[test]
     fn performance_generates_images_only_where_the_card_offers_it() {
         let [rtx, _, _, amd, small] = machines();
         let generates = |pc: &Machine| picked("performance", &Fields::new(), pc).get("frame_generation").cloned();
@@ -861,9 +995,9 @@ mod tests {
             assert_eq!(picked(id, &now, &pc).get("full_reflections"), Some(&json!("on")), "{id}");
         }
         let mut after = picked("performance", &now, &pc);
-        assert_eq!(in_use_of(&after, &pc).changed, 0);
+        assert_eq!(in_use_of(&after, &pc, &[]).changed, 0);
         after.insert("full_reflections".into(), json!("on"));
-        assert_eq!(in_use_of(&after, &pc), InUse { from: Name::Built("performance"), changed: 1 });
+        assert_eq!(in_use_of(&after, &pc, &[]), InUse { from: Name::Built("performance"), changed: 1 });
     }
 
     #[test]
@@ -891,7 +1025,7 @@ mod tests {
         for id in ["quality", "performance"] {
             let after = picked(id, &balanced, &pc);
             assert_eq!(after.get("reflex"), Some(&json!("on")), "{id}");
-            assert_eq!(in_use_of(&after, &pc).changed, 0, "{id}");
+            assert_eq!(in_use_of(&after, &pc, &[]).changed, 0, "{id}");
             let boosted = picked(id, &overlaid(&balanced, &fields(json!({ "reflex": "boost" }))), &pc);
             assert_eq!(boosted.get("reflex"), Some(&json!("boost")), "{id}");
         }
@@ -908,11 +1042,60 @@ mod tests {
         let written = written_own(&own);
         assert!(!written.contains_key("language"));
         let mut after = overlaid(&fields(json!({ "vram_limit_mb": 8192, "draw_distance": 200 })), &written);
-        after.insert(RECORD.into(), record_of(&Name::Own(own.name.clone()), &written, &after));
-        assert_eq!(in_use_of(&after, &pc), InUse { from: Name::Own("Mine".into()), changed: 0 });
+        after.insert(RECORD.into(), record_of(&Name::Own(own.name.clone()), &written, &after, &pc));
+        let mine = [own];
+        assert_eq!(in_use_of(&after, &pc, &mine), InUse { from: Name::Own("Mine".into()), changed: 0 });
         assert_eq!((after.get("vram_limit_mb"), after.get("draw_distance")), (Some(&json!(8192)), None));
         after.insert("frame_rate_cap".into(), json!(120));
-        assert_eq!(in_use_of(&after, &pc).changed, 1);
+        assert_eq!(in_use_of(&after, &pc, &mine), InUse { from: Name::Own("Mine".into()), changed: 1 });
+        assert_eq!(in_use_of(&after, &pc, &[]).from, Name::Built("balanced"));
+        after.remove(RECORD);
+        after.remove("frame_rate_cap");
+        assert_eq!(in_use_of(&after, &pc, &mine), InUse { from: Name::Own("Mine".into()), changed: 0 });
+        assert_eq!(back_of(&after, &pc, &mine), None);
+    }
+
+    #[test]
+    fn a_preset_holds_the_rows_that_only_the_launcher_shows() {
+        let pc = pc(Tier::Rtx40, 16., 1440);
+        let start = picked("console", &fields(json!({ "rr_model": "e", "rt_probes": "8", "fg_motion_repair": "off" })), &pc);
+        assert!(["rr_model", "rt_probes", "fg_motion_repair"].iter().all(|key| !start.contains_key(*key)));
+        let changed = overlaid(&start, &fields(json!({ "rr_model": "e", "rt_probes": "8" })));
+        assert_eq!(in_use_of(&changed, &pc, &[]), InUse { from: Name::Built("console"), changed: 2 });
+    }
+
+    #[test]
+    fn quality_takes_its_own_mode_when_nothing_was_upscaled() {
+        let pc = pc(Tier::Rtx40, 16., 1440);
+        let mode = |upscaler: &str| picked("quality", &fields(json!({ "upscaler": upscaler, "dlss_mode": "dlaa" })), &pc).get("dlss_mode").cloned();
+        assert_eq!((mode("off"), mode("dlss")), (Some(json!("quality")), Some(json!("dlaa"))));
+    }
+
+    #[test]
+    fn a_preset_of_the_player_leaves_this_screen_and_the_opening_films_alone() {
+        let own = Own {
+            name: "Mine".into(),
+            settings: fields(json!({ "dlss_mode": "quality", "skip_intro": "off", "display": { "hdr": "on" }, "title_settings": { "gamma": "20" } })),
+        };
+        let written = written_own(&own);
+        assert!(["skip_intro", "display.hdr", "title_settings.gamma"].iter().all(|path| !written.contains_key(*path)));
+    }
+
+    #[test]
+    fn a_preset_saved_without_an_upscaler_says_that_it_is_off() {
+        let kept = held(scope(std::iter::empty(), true), &fields(json!({ "dlss_mode": "quality" })));
+        assert_eq!((kept.get("upscaler"), kept.get("reflex")), (Some(&json!("off")), Some(&json!("off"))));
+    }
+
+    #[test]
+    fn a_word_of_an_older_version_counts_as_the_one_of_today() {
+        let pc = pc(Tier::Rtx40, 16., 1440);
+        let read = |path: &str, settings: Value| effective(&fields(settings), path, &pc);
+        assert_eq!(read("upscaler", json!({ "upscaler": "native" })), json!("off"));
+        assert_eq!(read("texture_detail", json!({ "texture_detail": "1 level down" })), json!(1.));
+        assert_eq!(read("ray_tracing_mode", json!({ "ray_tracing_mode": "console" })), json!("dxr"));
+        assert_eq!(read("frame_generation", json!({ "frame_generation": "on", "frame_generation_multiplier": 3 })), json!("3x"));
+        assert_eq!(read("frame_generation", json!({ "frame_generation": "on" })), json!("2x"));
     }
 
     #[test]
@@ -922,7 +1105,13 @@ mod tests {
         assert_eq!(name(json!({ "upscaler": "dlss", "dlss_mode": "dlaa" })), "DLAA");
         assert_eq!(name(json!({ "upscaler": "xess", "dlss_mode": "performance" })), format!("XeSS {}", tr("choice.performance")));
         assert_eq!(name(json!({ "upscaler": "off" })), tr("preset.none"));
-        assert_eq!(lines_of(&fields(json!({ "title_settings": { "resolution": "3840x2160" } })), &pc), 2160);
+        assert_eq!(name(json!({ "upscaler": "fsr", "dlss_mode": "custom", "render_scale": 77 })), format!("FSR {}", tr("choice.ultra_quality")));
+        let sized = |file: Value| picture(&fields(file), &pc).pop();
+        assert_eq!(sized(json!({ "upscaler": "off", "title_settings": { "resolution": "3840x2160" } })), Some("4K".into()));
+        let wide = json!({ "shape": "screen", "width": 3440, "height": 1440 });
+        let game = json!({ "resolution": "3840x2160" });
+        assert_eq!(sized(json!({ "upscaler": "off", "display": wide, "title_settings": game })), Some("1440p".into()));
+        assert_eq!(picture(&fields(json!({ "upscaler": "off" })), &pc), [tr("preset.none")]);
         assert_eq!(free_name("DLSS Quality, 1440p", |name| name == "DLSS Quality, 1440p"), "DLSS Quality, 1440p 2");
         assert_eq!(stem_of("DLSS 67%, 1440p"), "DLSS 67__ 1440p");
     }

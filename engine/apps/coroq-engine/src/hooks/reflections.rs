@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use coroq_game::hooks::{ReflectionSites, find_build_hooks};
-use coroq_hle::device::console;
 use coroq_hle::reflections::{Direct, Grid, detach_borrowed};
 use coroq_loader::DetourError;
 use coroq_loader::callhook::{self, Regs};
@@ -60,7 +59,6 @@ unsafe fn detach_at_teardown(base: usize, sites: &ReflectionSites) -> Result<(),
 unsafe fn place(
     base: usize,
     sites: &ReflectionSites,
-    model: console::Console,
     mode: Direct,
 ) -> Result<(), &'static str> {
     let shifts = sites.shifts.map(|rva| (base + rva) as *mut [u32; 3]);
@@ -71,9 +69,7 @@ unsafe fn place(
             upscale: upscale.read(),
         }
     };
-    let grid = current
-        .direct(model, mode)
-        .ok_or("unsupported console or grid")?;
+    let grid = current.direct(mode).ok_or("not the title's own grid")?;
     let (at, old) = sites.update;
     let new = selector(sites, grid.upscale).ok_or("unknown selector store")?;
     if unsafe { ((base + at) as *const [u8; 7]).read() } != old {
@@ -184,7 +180,7 @@ pub(crate) fn install(blake3_hex: &str, base: usize) {
         let result = sites
             .ok_or("unsupported build")
             .and_then(|sites| if detached { Ok(sites) } else { Err("tile list teardown unavailable") })
-            .and_then(|sites| unsafe { place(base, sites, console::current(), mode) });
+            .and_then(|sites| unsafe { place(base, sites, mode) });
         match result {
             Ok(()) => Some(mode),
             Err(why) => {

@@ -61,7 +61,7 @@ impl Place {
         matches!(self, Place::TopCentre | Place::BottomCentre)
     }
 
-    fn low(self) -> bool {
+    pub(in crate::overlay) fn low(self) -> bool {
         match self {
             Place::Corner(n) => n & 2 != 0,
             Place::TopCentre => false,

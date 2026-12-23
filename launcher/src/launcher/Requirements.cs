@@ -56,8 +56,8 @@ internal static class Requirements {
         var g = h == null ? null : h.Preferred;
         if (g == null || !g.Compatible) return null;
         if (g.uma == true) return "low";
-        if (g.uma == null || g.vram <= 0 || !h.ram.HasValue) return null;
-        long video = Hardware.GiB(g.vram), system = Hardware.GiB(h.ram.Value);
+        if (g.uma == null || g.vram <= 0 || !h.Memory.HasValue) return null;
+        long video = Hardware.GiB(g.vram), system = Hardware.GiB(h.Memory.Value);
         if (video >= 16 && system >= 32) return "high";
         if (video >= 12 && system >= 16) return "medium";
         return "low";
@@ -114,6 +114,7 @@ internal static class Requirements {
                                                IDictionary<string,bool> engineChecks = null,GpuPref gpuChoice = null) {
         var list = new List<HardwareCheck>();
         if (h == null) return list;
+        if (Engine(engineChecks,"d3d12_device") == false) engineChecks = null;
         var g = h.Preferred;
         string unknown = l.T("unknown"), unverifiable = l.T("notVerifiable");
         int build;
@@ -122,6 +123,8 @@ internal static class Requirements {
         if (g == null) Row(list,"gpu","\uE7F4",l.T("checkGpu"),unknown,CheckState.Fail,l.T("noGpu"));
         else {
             var missing = new List<string>(); var unverified = new List<string>();
+            bool never = g.BeforeBarriers, barriers = !never && (Engine(engineChecks,"enhanced_barriers") ?? g.barriers) != false;
+            if (!barriers) missing.Add(l.T("os_enhanced_barriers"));
             if (!g.fl12) missing.Add("Direct3D 12 FL 12.0");
             else foreach (var item in new Dictionary<string,bool?> {
                 {"Shader Model 6.6",Engine(engineChecks,"shader_model_6_6") ?? g.sm66}, {l.T("meshShaders"),Engine(engineChecks,"mesh_shaders") ?? g.mesh},
@@ -131,13 +134,18 @@ internal static class Requirements {
             }
             string value = g.name ?? unknown;
             HardwareCheck card;
-            if (missing.Count > 0) card = Row(list,"gpu","\uE7F4",l.T("checkGpu"),value,CheckState.Fail,l.T("missingHardware",String.Join(", ",missing)) + " " + l.T("adviceGpu"));
+            if (missing.Count > 0) card = Row(list,"gpu","\uE7F4",l.T("checkGpu"),value,CheckState.Fail,!barriers && !never && missing.Count == 1 ? l.T("stopDriverLacks",missing[0])
+                : l.T("missingHardware",String.Join(", ",missing)) + " " + (never ? l.T("adviceNoDriver") + " " : "") + l.T("adviceGpu"));
             else if (unverified.Count > 0) card = Row(list,"gpu","\uE7F4",l.T("checkGpu"),value,CheckState.Unknown,
                 l.T(knownBuild && build < Windows11Build && engineChecks == null ? "unverifiedEngine" : "unverifiedHardware",String.Join(", ",unverified)));
             else if (h.Multiple && gpuChoice != null && gpuChoice.Chosen) card = Row(list,"gpu","\uE7F4",l.T("checkGpu"),l.T("gpuFeatures"),CheckState.Ok);
             else if (h.Multiple && h.OneDiscrete) card = Row(list,"gpu","\uE7F4",l.T("checkGpu"),value,CheckState.Ok,l.T("gpuEngineUses",value));
             else if (h.Multiple) { card = Row(list,"gpu","\uE7F4",l.T("checkGpu"),value,CheckState.Ok,l.T("gpuEnginePicks",value)); card.Copy = engine; }
             else card = Row(list,"gpu","\uE7F4",l.T("checkGpu"),l.T("gpuFeatures"),CheckState.Ok);
+            if (g.SurfacesMissing && card.State == CheckState.Ok) {
+                card.State = CheckState.Warn;
+                card.Advice = ((card.Advice ?? "") + " " + l.T("adviceSurfacesMissing")).Trim();
+            }
             if (h.Multiple && Product.Enabled("COROQ_DEDICATED_GPU")
                 && (g.uma != false || !g.fl12 || (h.OneDiscrete && GpuPreference.Dedicated(h) == null))) {
                 if (card.State == CheckState.Ok) {
@@ -199,9 +207,10 @@ internal static class Requirements {
         }
         Mark(system,BrandMarks.OsBrand(product,BrandMarks.OnLinux),system.Value);
 
-        if (!h.ram.HasValue) Row(list,"ram","\uE964",l.T("checkRam"),unknown,CheckState.Unknown);
-        else Row(list,"ram","\uE964",l.T("checkRam"),size(h.ram.Value),Hardware.GiB(h.ram.Value) < RecommendedRamGiB ? CheckState.Warn : CheckState.Ok,
-            Hardware.GiB(h.ram.Value) < RecommendedRamGiB ? l.T("lowRam") : null);
+        long? memory = h.Memory;
+        if (!memory.HasValue) Row(list,"ram","\uE964",l.T("checkRam"),unknown,CheckState.Unknown);
+        else Row(list,"ram","\uE964",l.T("checkRam"),size(memory.Value),Hardware.GiB(memory.Value) < RecommendedRamGiB ? CheckState.Warn : CheckState.Ok,
+            Hardware.GiB(memory.Value) < RecommendedRamGiB ? l.T("lowRam") : null);
         string cpu = String.IsNullOrWhiteSpace(h.Cpu) ? unknown : h.Cpu.Trim();
         string cpuMaker = String.IsNullOrWhiteSpace(h.Cpu) ? null : BrandMarks.HardwareBrand(cpu), cpuShown = BrandMarks.Shown(cpu,cpuMaker);
         if (h.physical <= 0) Mark(Row(list,"cpu","\uE9F5",l.T("checkCpu"),cpu,CheckState.Unknown),cpuMaker,cpuShown);

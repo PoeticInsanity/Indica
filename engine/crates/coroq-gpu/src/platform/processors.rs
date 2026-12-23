@@ -3,14 +3,20 @@
 
 use std::sync::OnceLock;
 
+pub mod cpu_as;
 pub mod power;
 mod diagnostic;
+pub(crate) mod speed;
 pub use diagnostic::report_cpu_sets;
+
+pub fn on_this_pc() -> Option<usize> {
+    cpu_as::processors().or_else(|| std::thread::available_parallelism().ok().map(usize::from))
+}
 
 pub fn usable() -> usize {
     static N: OnceLock<usize> = OnceLock::new();
     *N.get_or_init(|| {
-        let all = std::thread::available_parallelism().map_or(4, |n| n.get());
+        let all = on_this_pc().unwrap_or(4);
         let held = held_counts(std::env::var("COROQ_PROCESSORS_HELD").ok().as_deref());
         let (mask, sets) = if held { (affinity(), default_cpu_sets()) } else { (None, None) };
         let n = usable_of(all, mask, sets);
@@ -358,7 +364,7 @@ fn system_cpu_sets() -> Vec<CpuSet> {
         }
         at += entry.Size as usize;
     }
-    sets
+    cpu_as::sets(sets)
 }
 
 fn default_cpu_set_ids() -> Option<Vec<u32>> {

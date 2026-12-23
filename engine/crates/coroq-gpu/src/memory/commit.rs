@@ -102,11 +102,13 @@ const HEAP_PAUSE: Duration = Duration::from_millis(50);
 
 mod caps;
 pub(crate) mod compact;
+mod driver_training;
 mod driver_work;
 pub(crate) mod host_part;
 pub mod low_ram;
 mod reserve;
 pub(crate) mod margin;
+mod page_file;
 #[cfg(test)]
 pub(crate) mod pcs;
 mod room;
@@ -120,6 +122,7 @@ pub(crate) use caps::physical_budgets_on;
 pub(crate) use room::{Instead, Room};
 pub(crate) use driver_work::state as driver_background_state;
 pub use driver_work::report_line as driver_background_report;
+pub use page_file::for_session as page_file_for_session;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(usize)]
@@ -223,6 +226,7 @@ pub fn start() {
         give_back_on();
         title_retry_on();
         page_file_check();
+        page_file::start();
         crate::heap::log_choice();
         let made = std::thread::Builder::new().name("coroq-commit".to_owned()).spawn(|| {
             loop {
@@ -568,6 +572,9 @@ fn say_now() -> bool {
 }
 
 fn give_back() {
+    if page_file::let_go() {
+        return;
+    }
     let (before, [pool, kept, copies], after) = give_back_parts(true);
     GIVE_BACKS.fetch_add(1, Relaxed);
     for (i, b) in [pool, kept, copies, before.saturating_sub(after)].into_iter().enumerate() {

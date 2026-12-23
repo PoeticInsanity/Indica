@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{MutexGuard, OnceLock};
 
 use super::{
-    HeapSlotTable, HostList, SlotTarget, attach_keep_alive, attach_span, lock_heap_slots,
+    HeapSlotTable, HostList, SlotTarget, attach_keep_alive, attach_span, built, lock_heap_slots,
     lock_records, note_trace, peek_rt_state,
 };
 use crate::submission::descriptor::{self, host::By};
@@ -158,6 +158,7 @@ fn keep_titles(list: &HostList, titles: &Few<u64, 8>) {
         .filter(|record| record.top)
     {
         note_trace(list, top, pool);
+        built::read(top.gpu, built::Through::Heap);
         list.keep(&top.resource);
         attach_span(list, &top.span);
         if let Some(holds) = &top.holds {

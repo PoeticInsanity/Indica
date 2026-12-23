@@ -37,8 +37,13 @@ internal sealed partial class Shell {
             var l = new Locale(code,code);
             need(l.T("mfgNative2x") != "mfgNative2x" && l.T("mfgNative2x").Contains("×2"),code + ": mfgNative2x");
         }
-        need(FsrSelected("fsr",true,true) && FsrSelected("auto",false,true) && !FsrSelected("auto",true,true) && !FsrSelected("dlss",false,true) && !FsrSelected("off",false,true),
-            "FSR chosen, or the default where DLSS is not offered");
+        need(FsrSelected("fsr","dlss") && FsrSelected("auto","fsr") && !FsrSelected("auto","dlss") && !FsrSelected("auto","xess") && !FsrSelected("dlss","fsr") && !FsrSelected("off","fsr"),
+            "FSR chosen, or Auto's own");
+        var arc = new Gpu { name = "Intel(R) Arc(TM) B580 Graphics", vendor = 0x8086 };
+        var amd = new Gpu { name = "AMD Radeon RX 9070 XT", vendor = 0x1002 };
+        need(AutoUpscaler(arc,false,true,true) == "xess" && AutoUpscaler(arc,false,true,false) == "fsr" && AutoUpscaler(amd,false,true,true) == "fsr"
+            && AutoUpscaler(null,false,true,true) == "fsr" && AutoUpscaler(amd,true,true,true) == "dlss" && AutoUpscaler(arc,false,false,false) == "off",
+            "Auto: DLSS, then XeSS on an Intel Arc, then FSR");
 
         string dir = Path.Combine(root,"player-switches"); Directory.CreateDirectory(dir);
         var g = GraphicsSettings.Defaults();
@@ -76,6 +81,7 @@ internal sealed partial class Shell {
                 need(version.Label == shell.M("menu.sw.fsr_version") && version.Labels.SequenceEqual(new[]{shell.M("menu.sw.auto"),"FSR 4","FSR 3.1"}) && version.Value == shell.M("menu.sw.auto"),
                     code + " FSR: Auto, FSR 4, FSR 3.1, Auto chosen (" + labels("fsr_version") + ")");
                 need(shell.RowSaid("fsr_version").Contains(shell.M("menu.sw.fsr_version.help")),code + " FSR: its help line");
+                need(shell.RowSaid("frame_generation").Contains(shell.M("ui.help.fg_other")) && !shell.RowSaid("frame_generation").Contains(shell.M("ui.help.fg")),code + " a Radeon: frame generation, not a word of Reflex");
                 shell.RowPick("fsr_version","FSR 3.1");
                 need(shell.demoGraphics.SwitchWord("fsr_version") == "3.1",code + " FSR: FSR 3.1 picked (" + shell.demoGraphics.SwitchWord("fsr_version") + ")");
                 var sharpening = shell.RowNow("upscaler_sharpening");
@@ -88,6 +94,13 @@ internal sealed partial class Shell {
                 Environment.SetEnvironmentVariable("COROQ_FSR_VERSION","4");
                 need(!shell.RowNow("fsr_version").Free && shell.RowSaid("fsr_version").Contains(GameMenu.Format(shell.M("menu.status.forced"),"COROQ_FSR_VERSION")),code + " FSR: set by COROQ_FSR_VERSION, said for the row");
                 Environment.SetEnvironmentVariable("COROQ_FSR_VERSION",null);
+                Func<string,bool> cardHas = key => shell.CardHas(SwitchKeys.Find(key));
+                need(cardHas("fsr_version") && cardHas("fsr_sharpener"),code + " a Radeon: the FSR version to choose");
+                build("Intel(R) Arc(TM) B580 Graphics",0x8086,"fsr");
+                need(!cardHas("fsr_version") && cardHas("fsr_sharpener"),code + " FSR on an Arc: FSR 3.1 only, no version to choose");
+                build(geforce,0x10de,"fsr");
+                need(!cardHas("fsr_version") && cardHas("fsr_sharpener"),code + " FSR on a GeForce: FSR 3.1 only, no version to choose");
+                need(shell.RowSaid("frame_generation").Contains(shell.M("ui.help.fg")),code + " a GeForce: frame generation turns Reflex on");
                 build(geforce,0x10de,"dlss");
                 need(hidden("fsr_version") && !shell.RowNow("upscaler_sharpening").Labels.Any(l => l.StartsWith("RCAS",StringComparison.Ordinal)) && MenuMap.HomeOf("rr_raw_shadows").Id == "advanced_ray_tracing",
                     code + " DLSS on a GeForce: no FSR rows (" + labels("upscaler_sharpening") + ")");
@@ -97,23 +110,29 @@ internal sealed partial class Shell {
                     shell.demoGraphics.ConsoleRequest = console; shell.demoGraphics.RayTracingMode = mode;
                     build(geforce,0x10de,"dlss"); shell.RowsShown("graphics");
                 };
-                traced("series-x","dxr");
-                var reflections = shell.RowNow("full_reflections");
-                need(reflections != null && reflections.Labels.SequenceEqual(new[]{shell.M("off"),shell.M("on")}) && reflections.At == 0 && reflections.When == SettingRow.Next
-                    && MenuMap.HomeOf("full_reflections").Id == "advanced_ray_tracing" && shell.RowSaid("full_reflections").Contains(shell.M("menu.sw.full_reflections.help")),
-                    code + " Series X: the full-resolution reflections, off, at the next start, with their cost");
-                shell.RowPick("full_reflections",shell.M("on"));
-                need(shell.demoGraphics.SwitchWord("full_reflections") == "on",code + " Series X: turned on");
-                shell.RowPick("full_reflections",shell.M("off"));
-                traced("series-x","off");
-                need(hidden("full_reflections"),code + " without ray tracing: no full-resolution reflections");
-                traced("series-s","dxr");
-                need(hidden("full_reflections") && shell.RowNow("gi_ultra") != null,code + " Series S: no full-resolution reflections");
+                foreach (string console in new[]{"series-x","series-s"}) {
+                    traced(console,"dxr");
+                    var reflections = shell.RowNow("full_reflections");
+                    need(reflections != null && reflections.Labels.SequenceEqual(new[]{shell.M("off"),shell.M("on")}) && reflections.At == 0 && reflections.When == SettingRow.Next
+                        && MenuMap.HomeOf("full_reflections").Id == "advanced_ray_tracing" && shell.RowSaid("full_reflections").Contains(shell.M("menu.sw.full_reflections.help")),
+                        code + " " + console + ": the full-resolution reflections, off, at the next start, with their cost");
+                    shell.RowPick("full_reflections",shell.M("on"));
+                    need(shell.demoGraphics.SwitchWord("full_reflections") == "on",code + " " + console + ": turned on");
+                    shell.RowPick("full_reflections",shell.M("off"));
+                    traced(console,"off");
+                    need(hidden("full_reflections"),code + " " + console + " without ray tracing: no full-resolution reflections");
+                }
                 shell.demoGraphics.ConsoleRequest = null;
                 build(geforce,0x10de,"auto");
                 need(hidden("fsr_version"),code + " the default on a GeForce: DLSS, no FSR version");
                 build(radeon,0x1002,"off");
                 need(hidden("fsr_version"),code + " the title's own: no FSR version");
+                foreach (var other in new Dictionary<string,int> { {radeon,0x1002}, {geforce,0x10de}, {"Intel(R) Arc(TM) B580 Graphics",0x8086} }) {
+                    build(other.Key,other.Value,"auto");
+                    need(shell.RowNow("menu_fg_pause") != null && hidden("fg_motion_repair"),code + " " + other.Key + ": the pause in game menus, without the motion repair, which acts through Streamline alone");
+                }
+                build("NVIDIA GeForce RTX 3070",0x10de,"dlss");
+                need(shell.RowNow("menu_fg_pause") != null && shell.RowNow("fg_motion_repair") != null,code + " an RTX 30 through Streamline: both");
                 build(geforce,0x10de,"dlss");
                 var lights = new[]{"xbox_light","rumble_glow","player_light"};
                 shell.settingFolds.Clear(); shell.settingPage = "controls"; shell.RenderPage(false);
@@ -124,7 +143,7 @@ internal sealed partial class Shell {
                     code + " controls: the PS5 haptics, Off, Auto or On, Off by default (" + labels("ps5_feel") + ")");
             }
         } finally { Environment.SetEnvironmentVariable("COROQ_FSR_VERSION",forcedBefore); }
-        Console.WriteLine("playerSwitches: FSR version (Auto, FSR 4, FSR 3.1) with FSR alone, its sharpener with its strength, Ray Reconstruction shadows with DLSS, full-resolution reflections on Series X, the controller lights,"
+        Console.WriteLine("playerSwitches: FSR version (Auto, FSR 4, FSR 3.1) with FSR alone, its sharpener with its strength, Ray Reconstruction shadows with DLSS, full-resolution reflections with ray tracing on both consoles, the controller lights,"
             + " written to graphics.json and set aside by COROQ_FSR_VERSION, the RTX 40 started at x2, in " + Locale.Codes.Length + " languages");
     }
 }

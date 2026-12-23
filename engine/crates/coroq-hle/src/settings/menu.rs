@@ -1,7 +1,11 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#[cfg(test)]
+mod cards;
 mod changes;
+#[cfg(test)]
+mod hard_tests;
 mod list;
 pub(super) mod model;
 mod nav;
@@ -16,7 +20,11 @@ mod sizes_tests;
 #[cfg(test)]
 mod start_tests;
 #[cfg(test)]
+mod sync_tests;
+#[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod values_tests;
 mod view;
 
 use super::{
@@ -285,6 +293,12 @@ pub(super) fn keep_for_next_start(s: &mut State) {
     pick::keep_for_next_start(s);
 }
 
+pub(super) fn keep_title_picks(s: &mut State, picks: Vec<(usize, Pick)>) {
+    if !pick::write(s, pick::Change { picks, fields: Vec::new() }, "chosen in the game's own menu") {
+        tracing::warn!("settings menu: a choice of the game's own menu is not kept: {} not written", editor::path().display());
+    }
+}
+
 fn turn(s: &mut State) {
     s.menu.view = s.menu.view.wrapping_add(1);
     s.menu.scroll = 0.;
@@ -520,6 +534,14 @@ fn refused(file: &std::path::Path, e: &std::io::Error) -> String {
     tell("menu.file_refused", &[&file.display().to_string()])
 }
 
+pub(super) fn mode_not_kept(s: Option<&mut State>, e: &std::io::Error) {
+    let why = refused(editor::path(), e);
+    if let Some(s) = s {
+        s.menu.note = Some(why);
+        show(s);
+    }
+}
+
 fn waiting_for_a_key(s: &mut State, pressed: u32, new_key: Option<u8>, pad_pressed: u32) -> bool {
     if s.menu.pad_capture.is_some() {
         if matches!(new_key, Some(0x1b | 2)) {
@@ -608,6 +630,7 @@ pub(crate) fn poll(held: u32, anything: bool, keys: &[u8], pointer: Option<(f32,
     let Some(s) = guard.as_mut() else {
         return false;
     };
+    super::title_menu::look(s);
     super::graphics::reread(s, false);
     super::applied::look_once_a_second(&s.opts);
     super::measured::look(&s.opts);
@@ -772,8 +795,21 @@ pub fn cut_texts(size: [u32; 2]) -> Vec<String> {
         check(s, "a question");
         s.menu.question = None;
     }
+    let hidden: Vec<Item> = placement::all(s).filter(|&item| model::hidden(s, item).is_some()).collect();
+    search::open(s, false);
+    for item in hidden {
+        let query = model::label(s, item);
+        if let Some(search) = s.menu.search.as_mut() {
+            (search.query, search.rows) = (query, vec![item]);
+        }
+        check(s, "a search");
+    }
+    search::leave(s);
     said
 }
+
+#[cfg(feature = "overlay-shot")]
+pub const PANEL_KEYS: [u32; 2] = [PANEL, CYCLE];
 
 #[cfg(feature = "overlay-shot")]
 pub fn show_row(row: &str) -> bool {

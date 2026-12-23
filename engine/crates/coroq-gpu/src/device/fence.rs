@@ -66,6 +66,7 @@ pub(crate) extern "system" fn create(
 }
 
 fn set_event(event: usize) {
+    crate::diag::frame_chain::wakes(event as u64);
     unsafe { windows_sys::Win32::System::Threading::SetEvent(event as *mut c_void) };
 }
 
@@ -137,6 +138,7 @@ impl Fence {
             return S_OK;
         }
         let _timed = crate::diag::hitch::timed(crate::diag::hitch::Activity::FenceWaits);
+        let chained = crate::diag::frame_chain::mark();
         let mut settle = Some(settle);
         let mut settle_unless_coming = || {
             if !self.signal_coming(value)
@@ -163,6 +165,7 @@ impl Fence {
             }
         }
         drop(waiters);
+        crate::diag::frame_chain::waited(chained, self as *const Self as u64);
         S_OK
     }
 }
@@ -200,6 +203,7 @@ extern "system" fn set_event_on_completion(this: This, value: u64, event: *mut c
 pub(crate) fn set(this: This, value: u64) {
     let fence = fence(this);
     let mut waiters = fence.waiters.lock().unwrap_or_else(|e| e.into_inner());
+    crate::diag::frame_chain::wakes(fence as *const _ as u64);
     let before = fence.value.swap(value, Ordering::AcqRel);
     if value < before {
         fence.asked.fetch_min(value, Ordering::AcqRel);

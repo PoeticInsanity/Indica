@@ -3,6 +3,7 @@
 
 use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::GENERIC_READ;
@@ -114,6 +115,16 @@ pub fn splash(
         }
     }
     Ok(Splash { png: crate::diag::capture::png(size[0], size[1], &raw), size, adapter })
+}
+
+static CLOCK: Mutex<Option<Instant>> = Mutex::new(None);
+
+pub(super) fn clock() -> Option<Instant> {
+    *CLOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn set_clock(at: Option<Instant>) {
+    *CLOCK.lock().unwrap_or_else(|e| e.into_inner()) = at;
 }
 
 pub fn hide_menu() {
@@ -304,8 +315,8 @@ fn texture(host: &Host, output: Output, [w, h]: [u32; 2], target: bool) -> Resul
 struct Runner<'a> {
     host: &'a Host,
     queue: ID3D12CommandQueue,
-    alloc: ID3D12CommandAllocator,
-    list: ID3D12GraphicsCommandList,
+    turns: Vec<Turn>,
+    late: u64,
     fence: ID3D12Fence,
     value: u64,
     stamps: ID3D12QueryHeap,
@@ -317,34 +328,141 @@ struct Runner<'a> {
     size: [u32; 2],
 }
 
-impl Runner<'_> {
-    fn run(&mut self, timed: bool, read: Option<(&ID3D12Resource, D3D12_PLACED_SUBRESOURCE_FOOTPRINT)>) -> Result<(bool, Option<f64>), String> {
-        unsafe {
-            self.alloc.Reset().map_err(|e| e.to_string())?;
-            self.list.Reset(&self.alloc, None).map_err(|e| e.to_string())?;
-            self.list.CopyResource(&self.target, &self.background);
-            if timed {
-                self.list.EndQuery(&self.stamps, D3D12_QUERY_TYPE_TIMESTAMP, 0);
+struct Turn {
+    alloc: ID3D12CommandAllocator,
+    list: ID3D12GraphicsCommandList,
+    value: u64,
+    kept: Option<super::Kept>,
+}
+
+impl<'a> Runner<'a> {
+    fn new(host: &'a Host, output: Output, size: [u32; 2], background: &Path) -> Result<Runner<'a>, String> {
+        let device = &host.device;
+        let rgba = picture(background, size)?;
+        let pitch = (size[0] * output.bytes()).next_multiple_of(D3D12_TEXTURE_DATA_PITCH_ALIGNMENT) as usize;
+        let data = texels(&rgba, output, size, pitch);
+        let target = texture(host, output, size, true)?;
+        let picture = texture(host, output, size, false)?;
+        let (upload, mapped) = host.upload_buffer(crate::memory::host_pools::Pool::Upload, data.len() as u64).ok_or("no upload buffer")?;
+        unsafe { std::ptr::copy_nonoverlapping(data.as_ptr(), mapped, data.len()) };
+        let direct = D3D12_COMMAND_LIST_TYPE_DIRECT;
+        let (queue, alloc, list, fence, stamps, frequency) = unsafe {
+            let queue: ID3D12CommandQueue = device.CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC::default()).map_err(|e| e.to_string())?;
+            let alloc: ID3D12CommandAllocator = device.CreateCommandAllocator(direct).map_err(|e| e.to_string())?;
+            let list: ID3D12GraphicsCommandList = device.CreateCommandList(0, direct, &alloc, None).map_err(|e| e.to_string())?;
+            let fence: ID3D12Fence = device.CreateFence(0, D3D12_FENCE_FLAG_NONE).map_err(|e| e.to_string())?;
+            let mut stamps: Option<ID3D12QueryHeap> = None;
+            device
+                .CreateQueryHeap(&D3D12_QUERY_HEAP_DESC { Type: D3D12_QUERY_HEAP_TYPE_TIMESTAMP, Count: 2, NodeMask: 0 }, &mut stamps)
+                .map_err(|e| e.to_string())?;
+            let frequency = queue.GetTimestampFrequency().map_err(|e| e.to_string())? as f64;
+            let to = D3D12_TEXTURE_COPY_LOCATION {
+                pResource: std::mem::transmute_copy(&picture),
+                Type: D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
+                Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { SubresourceIndex: 0 },
+            };
+            let from = D3D12_TEXTURE_COPY_LOCATION {
+                pResource: std::mem::transmute_copy(&upload),
+                Type: D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
+                Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 {
+                    PlacedFootprint: D3D12_PLACED_SUBRESOURCE_FOOTPRINT {
+                        Offset: 0,
+                        Footprint: D3D12_SUBRESOURCE_FOOTPRINT { Format: output.format(), Width: size[0], Height: size[1], Depth: 1, RowPitch: pitch as u32 },
+                    },
+                },
+            };
+            list.CopyTextureRegion(&to, 0, 0, 0, &from, None);
+            list.ResourceBarrier(&[transition(&picture, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COPY_SOURCE)]);
+            list.Close().map_err(|e| e.to_string())?;
+            queue.ExecuteCommandLists(&[Some(list.cast().map_err(|e| e.to_string())?)]);
+            queue.Signal(&fence, 1).map_err(|e| e.to_string())?;
+            if !snaps::passed(&fence, 1) {
+                return Err("the picture did not reach the card".into());
             }
-            let kept = super::record(self.host, &self.list, &self.target, self.output.format(), self.size[0], self.size[1]);
+            (queue, alloc, list, fence, stamps.ok_or("no timestamps")?, frequency)
+        };
+        let stamp_back = unsafe {
+            let heap = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_READBACK, ..Default::default() };
+            let desc = D3D12_RESOURCE_DESC {
+                Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
+                Width: 256,
+                Height: 1,
+                DepthOrArraySize: 1,
+                MipLevels: 1,
+                SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
+                ..Default::default()
+            };
+            let mut made: Option<ID3D12Resource> = None;
+            device
+                .CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_COPY_DEST, None, &mut made)
+                .map_err(|e| e.to_string())?;
+            made.ok_or("no read-back buffer for the timestamps")?
+        };
+        Ok(Runner {
+            host,
+            queue,
+            turns: vec![Turn { alloc, list, value: 1, kept: None }],
+            late: 0,
+            fence,
+            value: 1,
+            stamps,
+            stamp_back,
+            frequency,
+            target,
+            background: picture,
+            output,
+            size,
+        })
+    }
+
+    fn turn(&mut self) -> Result<usize, String> {
+        let (done, value, late) = (unsafe { self.fence.GetCompletedValue() }, self.value, self.late);
+        let over = |turn: &Turn| turn.value <= done && value - turn.value >= late;
+        self.turns.iter_mut().filter(|turn| over(turn)).for_each(|turn| turn.kept = None);
+        if let Some(at) = self.turns.iter().position(over) {
+            return Ok(at);
+        }
+        let (device, direct) = (&self.host.device, D3D12_COMMAND_LIST_TYPE_DIRECT);
+        let turn = unsafe {
+            let alloc: ID3D12CommandAllocator = device.CreateCommandAllocator(direct).map_err(|e| e.to_string())?;
+            let list: ID3D12GraphicsCommandList = device.CreateCommandList(0, direct, &alloc, None).map_err(|e| e.to_string())?;
+            list.Close().map_err(|e| e.to_string())?;
+            Turn { alloc, list, value: 0, kept: None }
+        };
+        self.turns.push(turn);
+        Ok(self.turns.len() - 1)
+    }
+
+    fn run(&mut self, timed: bool, read: Option<(&ID3D12Resource, D3D12_PLACED_SUBRESOURCE_FOOTPRINT)>) -> Result<(bool, Option<f64>), String> {
+        let at = self.turn()?;
+        let list = self.turns[at].list.clone();
+        unsafe {
+            self.turns[at].alloc.Reset().map_err(|e| e.to_string())?;
+            list.Reset(&self.turns[at].alloc, None).map_err(|e| e.to_string())?;
+            list.CopyResource(&self.target, &self.background);
             if timed {
-                self.list.EndQuery(&self.stamps, D3D12_QUERY_TYPE_TIMESTAMP, 1);
-                self.list.ResolveQueryData(&self.stamps, D3D12_QUERY_TYPE_TIMESTAMP, 0, 2, &self.stamp_back, 0);
+                list.EndQuery(&self.stamps, D3D12_QUERY_TYPE_TIMESTAMP, 0);
+            }
+            let kept = super::record(self.host, &list, &self.target, self.output.format(), self.size[0], self.size[1]);
+            if timed {
+                list.EndQuery(&self.stamps, D3D12_QUERY_TYPE_TIMESTAMP, 1);
+                list.ResolveQueryData(&self.stamps, D3D12_QUERY_TYPE_TIMESTAMP, 0, 2, &self.stamp_back, 0);
             }
             if let Some((buffer, footprint)) = read {
-                self.list.ResourceBarrier(&[transition(&self.target, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COPY_SOURCE)]);
-                snaps::record_copy(&self.list, &self.target, buffer, footprint);
-                self.list.ResourceBarrier(&[transition(&self.target, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COPY_DEST)]);
+                list.ResourceBarrier(&[transition(&self.target, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COPY_SOURCE)]);
+                snaps::record_copy(&list, &self.target, buffer, footprint);
+                list.ResourceBarrier(&[transition(&self.target, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COPY_DEST)]);
             }
-            self.list.Close().map_err(|e| e.to_string())?;
-            self.queue.ExecuteCommandLists(&[Some(self.list.cast().map_err(|e| e.to_string())?)]);
+            list.Close().map_err(|e| e.to_string())?;
+            self.queue.ExecuteCommandLists(&[Some(list.cast().map_err(|e| e.to_string())?)]);
             self.value += 1;
             self.queue.Signal(&self.fence, self.value).map_err(|e| e.to_string())?;
-            if !snaps::passed(&self.fence, self.value) {
+            let drew = kept.is_some();
+            (self.turns[at].value, self.turns[at].kept) = (self.value, kept);
+            if (self.late == 0 || timed || read.is_some()) && !snaps::passed(&self.fence, self.value) {
                 return Err("the card did not finish the frame".into());
             }
-            let drew = kept.is_some();
-            drop(kept);
             if !timed {
                 return Ok((drew, None));
             }
@@ -358,16 +476,20 @@ impl Runner<'_> {
     }
 
     fn settle(&mut self) -> Result<(), String> {
+        self.settled(true, 6)
+    }
+
+    fn settled(&mut self, still: bool, times: u32) -> Result<(), String> {
         let until = Instant::now() + Duration::from_secs(30);
         let mut steady = 0;
         while Instant::now() < until {
             self.run(false, None)?;
-            let menu = !super::menu_visible() || super::menu::settled();
+            let menu = !super::menu_visible() || super::menu::settled(still);
             let panel = !super::corner_shown() || super::panel::settled();
             let bench = !super::SHOWN[super::Place::Bench as usize].load(std::sync::atomic::Ordering::Acquire) || super::bench::settled();
             let signs = super::signs::settled() && super::curtain::whole();
             steady = if menu && panel && bench && signs { steady + 1 } else { 0 };
-            if steady >= 6 {
+            if steady >= times {
                 return Ok(());
             }
             std::thread::sleep(Duration::from_millis(40));
@@ -386,10 +508,14 @@ impl Runner<'_> {
     }
 }
 
+fn figures(state: State, view: View, dpi: (u32, u32)) {
+    let sample = given::sample(state, super::panel::words::Words::load());
+    super::perf::capture_frames(given::frames(state, view), sample.timing);
+    system::capture_sample(system::Sample { dpi: Some(dpi), ..sample }, given::info(state));
+}
+
 fn show(panel: &Panel, dpi: (u32, u32)) {
-    let sample = given::sample(panel.state, super::panel::words::Words::load());
-    super::perf::capture_frames(given::frames(panel.state, panel.view), sample.timing);
-    system::capture_sample(system::Sample { dpi: Some(dpi), ..sample }, given::info(panel.state));
+    figures(panel.state, panel.view, dpi);
     super::perf::configure(panel.view == View::Advanced, super::perf::hidden());
     if let Some(corner) = panel.corner {
         super::set_corner(corner);
@@ -398,13 +524,119 @@ fn show(panel: &Panel, dpi: (u32, u32)) {
     super::show_corner();
 }
 
-pub fn take(shot: &Shot, background: &Path) -> Result<Taken, String> {
-    let host = crate::host::host().ok_or("no D3D12 device")?;
-    let device = &host.device;
+fn setup(shot: &Shot) -> (u32, u32) {
     super::design::set_theme(shot.light);
     crate::presentation::hdr::shot_output_pq(shot.output == Output::Hdr10);
     let dpi = (shot.dpi, shot.size[1]);
     super::panel::scale::give(dpi);
+    dpi
+}
+
+pub struct Frame {
+    pub ms: u32,
+    pub sheet: Option<[i32; 4]>,
+    pub strip: Option<[i32; 4]>,
+    pub sample: Option<[i32; 4]>,
+    pub panel: Option<[i32; 4]>,
+    pub menu: u64,
+    pub zones: u64,
+    pub glasses: Vec<[u64; 3]>,
+    pub held: u64,
+    pub png: Option<Vec<u8>>,
+}
+
+const FRAME_MS: u32 = 16;
+const FIGURES_EVERY: u32 = 5;
+
+fn whole(r: super::panel::draw::Rect) -> [i32; 4] {
+    [r.x, r.y, r.right(), r.bottom()].map(|side| side.round() as i32)
+}
+
+fn hashed(from: u64, bytes: &[u8]) -> u64 {
+    bytes.iter().fold(from, |h, &b| (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3))
+}
+
+pub struct Film<'a> {
+    pub steps: usize,
+    pub frames: u32,
+    pub keep: &'a [u32],
+    pub panel: bool,
+    pub late: &'a [[u32; 2]],
+}
+
+pub fn film(
+    shot: &Shot,
+    background: &Path,
+    film: &Film,
+    mut step: impl FnMut(usize),
+    mut seen: impl FnMut(u32, Frame),
+) -> Result<(), String> {
+    let host = crate::host::host().ok_or("no D3D12 device")?;
+    let dpi = setup(shot);
+    let (size, output) = (shot.size, shot.output);
+    let mut runner = Runner::new(host, output, size, background)?;
+    let desc = unsafe { runner.target.GetDesc() };
+    let (buffer, footprint) = snaps::read_back_buffer(&host.device, &desc).ok_or("no read-back buffer")?;
+    let (pitch, bytes) = (footprint.Footprint.RowPitch as usize, output.bytes() as usize);
+    let start = Instant::now();
+    for at in 0..film.steps as u32 * film.frames {
+        set_clock(Some(start + Duration::from_millis(u64::from(at * FRAME_MS))));
+        if at % FIGURES_EVERY == 0 {
+            figures([State::Generation, State::Processor][(at / FIGURES_EVERY % 2) as usize], View::Advanced, dpi);
+        }
+        if let Some(&[late, _]) = film.late.iter().rev().find(|[_, from]| *from <= at) {
+            runner.late = u64::from(late);
+        }
+        if at % film.frames == 0 {
+            step((at / film.frames) as usize);
+            if !film.panel {
+                super::hide_corner();
+            }
+        }
+        runner.settled(false, 1)?;
+        super::glass::taken();
+        runner.run(false, Some((&buffer, footprint)))?;
+        let (glasses, held) = (super::glass::taken(), super::glass::held());
+        let stand = if super::menu_visible() { super::menu::stand() } else { Default::default() };
+        let [sheet, strip, sample] = [stand.sheet, stand.strip, stand.sample].map(|r| r.map(whole));
+        let panel = super::corner_shown().then(super::panel::stood).flatten().map(whole);
+        let (mut menu, mut png) = (0xcbf2_9ce4_8422_2325, None);
+        unsafe {
+            let mut ptr = std::ptr::null_mut();
+            buffer.Map(0, None, Some(&mut ptr)).map_err(|e| e.to_string())?;
+            let all = std::slice::from_raw_parts(ptr.cast::<u8>(), pitch * size[1] as usize);
+            for [left, top, right, bottom] in [sheet, strip].into_iter().flatten() {
+                for y in top.max(0)..bottom.min(size[1] as i32) {
+                    let [from, to] = [left.max(0), right.min(size[0] as i32)];
+                    let row = |from: i32, to: i32| &all[y as usize * pitch + from as usize * bytes..][..(to - from).max(0) as usize * bytes];
+                    menu = match sample.filter(|room| (room[1]..room[3]).contains(&y)) {
+                        Some(room) => hashed(hashed(menu, row(from, room[0])), row(room[2], to)),
+                        None => hashed(menu, row(from, to)),
+                    };
+                }
+            }
+            if film.keep.contains(&at) {
+                png = Some(crate::diag::capture::png(size[0], size[1], &rgb_rows(all, output, size, pitch)));
+            }
+            buffer.Unmap(0, None);
+        }
+        let mut zones = 0xcbf2_9ce4_8422_2325;
+        if super::menu_visible() {
+            for (y, x) in (0..90).flat_map(|y| (0..160).map(move |x| (y, x))) {
+                let hit = super::menu::hit((x as f32 + 0.5) / 160.0, (y as f32 + 0.5) / 90.0);
+                zones = hashed(zones, format!("{hit:?}").as_bytes());
+            }
+        }
+        seen(at, Frame { ms: at * FRAME_MS, sheet, strip, sample, panel, menu, zones, glasses, held, png });
+    }
+    set_clock(None);
+    Ok(())
+}
+
+pub fn take(shot: &Shot, background: &Path) -> Result<Taken, String> {
+    let host = crate::host::host().ok_or("no D3D12 device")?;
+    let device = &host.device;
+    let dpi = setup(shot);
     if let Some(panel) = &shot.panel {
         show(panel, dpi);
     } else {
@@ -417,84 +649,8 @@ pub fn take(shot: &Shot, background: &Path) -> Result<Taken, String> {
     }
     crate::presentation::splash::set_clock(shot.at);
     super::signs::capture::show(&shot.signs, shot.notice.clone());
-    let size = shot.size;
-    let output = shot.output;
-    let rgba = picture(background, size)?;
-    let pitch = (size[0] * output.bytes()).next_multiple_of(D3D12_TEXTURE_DATA_PITCH_ALIGNMENT) as usize;
-    let data = texels(&rgba, output, size, pitch);
-    let target = texture(host, output, size, true)?;
-    let picture = texture(host, output, size, false)?;
-    let (upload, mapped) = host.upload_buffer(crate::memory::host_pools::Pool::Upload, data.len() as u64).ok_or("no upload buffer")?;
-    unsafe { std::ptr::copy_nonoverlapping(data.as_ptr(), mapped, data.len()) };
-    let direct = D3D12_COMMAND_LIST_TYPE_DIRECT;
-    let (queue, alloc, list, fence, stamps, frequency) = unsafe {
-        let queue: ID3D12CommandQueue = device.CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC::default()).map_err(|e| e.to_string())?;
-        let alloc: ID3D12CommandAllocator = device.CreateCommandAllocator(direct).map_err(|e| e.to_string())?;
-        let list: ID3D12GraphicsCommandList = device.CreateCommandList(0, direct, &alloc, None).map_err(|e| e.to_string())?;
-        let fence: ID3D12Fence = device.CreateFence(0, D3D12_FENCE_FLAG_NONE).map_err(|e| e.to_string())?;
-        let mut stamps: Option<ID3D12QueryHeap> = None;
-        device
-            .CreateQueryHeap(&D3D12_QUERY_HEAP_DESC { Type: D3D12_QUERY_HEAP_TYPE_TIMESTAMP, Count: 2, NodeMask: 0 }, &mut stamps)
-            .map_err(|e| e.to_string())?;
-        let frequency = queue.GetTimestampFrequency().map_err(|e| e.to_string())? as f64;
-        let to = D3D12_TEXTURE_COPY_LOCATION {
-            pResource: std::mem::transmute_copy(&picture),
-            Type: D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
-            Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { SubresourceIndex: 0 },
-        };
-        let from = D3D12_TEXTURE_COPY_LOCATION {
-            pResource: std::mem::transmute_copy(&upload),
-            Type: D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
-            Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 {
-                PlacedFootprint: D3D12_PLACED_SUBRESOURCE_FOOTPRINT {
-                    Offset: 0,
-                    Footprint: D3D12_SUBRESOURCE_FOOTPRINT { Format: output.format(), Width: size[0], Height: size[1], Depth: 1, RowPitch: pitch as u32 },
-                },
-            },
-        };
-        list.CopyTextureRegion(&to, 0, 0, 0, &from, None);
-        list.ResourceBarrier(&[transition(&picture, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COPY_SOURCE)]);
-        list.Close().map_err(|e| e.to_string())?;
-        queue.ExecuteCommandLists(&[Some(list.cast().map_err(|e| e.to_string())?)]);
-        queue.Signal(&fence, 1).map_err(|e| e.to_string())?;
-        if !snaps::passed(&fence, 1) {
-            return Err("the picture did not reach the card".into());
-        }
-        (queue, alloc, list, fence, stamps.ok_or("no timestamps")?, frequency)
-    };
-    let stamp_back = unsafe {
-        let heap = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_READBACK, ..Default::default() };
-        let desc = D3D12_RESOURCE_DESC {
-            Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
-            Width: 256,
-            Height: 1,
-            DepthOrArraySize: 1,
-            MipLevels: 1,
-            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
-            Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
-            ..Default::default()
-        };
-        let mut made: Option<ID3D12Resource> = None;
-        device
-            .CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_COPY_DEST, None, &mut made)
-            .map_err(|e| e.to_string())?;
-        made.ok_or("no read-back buffer for the timestamps")?
-    };
-    let mut runner = Runner {
-        host,
-        queue,
-        alloc,
-        list,
-        fence,
-        value: 1,
-        stamps,
-        stamp_back,
-        frequency,
-        target,
-        background: picture,
-        output,
-        size,
-    };
+    let (size, output) = (shot.size, shot.output);
+    let mut runner = Runner::new(host, output, size, background)?;
     let mut flat_ms = Vec::new();
     if !shot.reduced && shot.repeat > 0 {
         super::design::set_reduced(Some(true));
@@ -520,7 +676,6 @@ pub fn take(shot: &Shot, background: &Path) -> Result<Taken, String> {
         buffer.Unmap(0, None);
         raw
     };
-    drop(upload);
     Ok(Taken {
         png: crate::diag::capture::png(size[0], size[1], &raw),
         glass_ms,

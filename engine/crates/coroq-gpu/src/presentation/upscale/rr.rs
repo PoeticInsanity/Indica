@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #[cfg(test)]
-mod bench;
+pub(super) mod bench;
 mod camera;
 pub(crate) mod denoise;
 mod guides;
@@ -332,6 +332,20 @@ pub(crate) fn has_room(figures: Option<(u64, u64)>, need: u64) -> bool {
 
 fn card_figures() -> Option<(u64, u64)> {
     crate::memory::card_budget::figures().map(|f| (f.budget, f.used))
+}
+
+fn figures_without_the_one_made() -> Option<(u64, u64)> {
+    use crate::memory::card_budget::features;
+    let made = if crate::presentation::upscale::dlss::makes_ahead() { features::held(features::Feature::Reconstruction) } else { 0 };
+    card_figures().map(|(budget, used)| (budget, used.saturating_sub(made)))
+}
+
+pub(super) fn asked_ahead(hdr: bool) -> bool {
+    decide(&conditions(true, hdr, false)).is_ok()
+}
+
+pub(super) fn can_be_made(render: [u32; 2], output: [u32; 2]) -> bool {
+    support().is_ok() && has_room(card_figures(), footprint(render, output))
 }
 
 pub(crate) fn keeps_spare(bytes: u64) -> bool {
@@ -1068,7 +1082,7 @@ fn ready_now(
         count_line();
         return Err(follow.cause.unwrap_or(Reason::GuidesMissing));
     }
-    if !d.running && !has_room(card_figures(), footprint(d.render, d.output)) {
+    if !d.running && !has_room(figures_without_the_one_made(), footprint(d.render, d.output)) {
         if SHORT_AT.swap(now.max(1), Relaxed) == 0 {
             tracing::info!(
                 need_mb = footprint(d.render, d.output) >> 20,

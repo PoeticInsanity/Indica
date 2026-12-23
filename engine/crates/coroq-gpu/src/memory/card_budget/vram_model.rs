@@ -247,7 +247,7 @@ impl Model {
             let at = if imported_dlss { 0 } else { (multiplier as usize - 2).min(2) };
             c.fg = self.fg[at] + extra + if alternate { self.alternate_generator } else { 0 };
         }
-        if nvidia && enabled && s.frame_warp && (c.fg == 0 || !alternate) {
+        if enabled && s.frame_warp {
             c.warp = if c.fg > 0 { self.warp_with_fg } else { self.warp };
             c.warp += (delta * self.warp_rate).round().max(0.0) as i64;
         }
@@ -314,6 +314,22 @@ mod tests {
         warp.frame_generation = "4x".into();
         warp.frame_warp = true;
         assert_eq!(m.costs(&warp, budget, card).total(), 11456);
+    }
+
+    #[test]
+    fn frame_warp_takes_the_same_room_on_every_card() {
+        let m = model();
+        let extra = ((3840.0 * 2160.0 - m.output_pixels) / 1e6 * m.warp_rate).round() as i64;
+        for (generation, generator, room) in [("off", "auto", m.warp), ("2x", "auto", m.warp_with_fg), ("2x", "fsr", m.warp_with_fg)] {
+            for nvidia in [false, true] {
+                let mut s = plain(true, [3840, 2160]);
+                s.frame_generation = generation.into();
+                s.frame_generator = generator.into();
+                let without = m.costs(&s, 14_784, adapter(nvidia)).total();
+                s.frame_warp = true;
+                assert_eq!(m.costs(&s, 14_784, adapter(nvidia)).total() - without, room + extra, "{generation} {generator} {nvidia}");
+            }
+        }
     }
 
     #[test]

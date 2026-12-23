@@ -43,7 +43,7 @@ internal static class AdapterSettings {
     }
 
     internal static void Restrict(FrameGen f,Gpu gpu,bool packaged) {
-        if (gpu != null) f.Intel = gpu.vendor == 0x8086;
+        if (gpu != null) { f.Intel = gpu.vendor == 0x8086; f.XessFirst = FrameGen.ArcTakesXess(gpu); }
         if (packaged && gpu != null && gpu.Nvidia && (f.RtxSeries >= 40 || f.RouteOn)) return;
         f.Available["dlss"] = false;
         f.Accepts["dlss"].Clear();

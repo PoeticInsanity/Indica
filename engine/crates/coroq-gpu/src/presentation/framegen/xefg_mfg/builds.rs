@@ -1,45 +1,24 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#[derive(Debug)]
-pub(super) struct Site {
-    pub(super) role: &'static str,
-    pub(super) rva: u32,
-    pub(super) original: &'static [u8],
-    pub(super) patched: &'static [u8],
-}
-
-impl Site {
-    pub(super) fn span(&self) -> std::ops::Range<usize> {
-        let differs = |i: &usize| self.original[*i] != self.patched[*i];
-        let first = (0..self.original.len()).find(differs).unwrap_or(0);
-        let last = (0..self.original.len())
-            .rev()
-            .find(differs)
-            .map_or(first, |i| i + 1);
-        first..last
-    }
-}
+use crate::presentation::library::{Identity, Site, version_text};
 
 #[derive(Debug)]
 pub(super) struct Build {
-    pub(super) version: [u16; 4],
-    pub(super) file_size: u64,
-    pub(super) sha256: &'static str,
-    pub(super) timestamp: u32,
-    pub(super) size_of_image: u32,
-    pub(super) text: (u32, u32),
+    pub(super) identity: Identity,
     pub(super) sites: &'static [Site],
     pub(super) ring: Site,
 }
 
 const SDK_3_0_2: Build = Build {
-    version: [1, 3, 1, 78],
-    file_size: 22_957_432,
-    sha256: "ec5e0c65e075570c6ede72618bb666d0be0c2e10b2ea9762c0fe8cb8e375ab27",
-    timestamp: 0x69CB_0F4D,
-    size_of_image: 0x015E_D000,
-    text: (0x1000, 0x0025_5CB0),
+    identity: Identity {
+        version: [1, 3, 1, 78],
+        file_size: 22_957_432,
+        sha256: "ec5e0c65e075570c6ede72618bb666d0be0c2e10b2ea9762c0fe8cb8e375ab27",
+        timestamp: 0x69CB_0F4D,
+        size_of_image: 0x015E_D000,
+        text: (0x1000, 0x0025_5CB0),
+    },
     sites: &[
         Site {
             role: "forced ceiling",
@@ -101,17 +80,13 @@ const SDK_3_0_2: Build = Build {
 pub(super) static BUILDS: [Build; 1] = [SDK_3_0_2];
 
 pub(super) fn known(version: [u16; 4]) -> Option<&'static Build> {
-    BUILDS.iter().find(|b| b.version == version)
+    BUILDS.iter().find(|b| b.identity.version == version)
 }
 
 pub(super) fn listed() -> String {
     BUILDS
         .iter()
-        .map(|b| version_text(b.version))
+        .map(|b| version_text(b.identity.version))
         .collect::<Vec<_>>()
         .join(", ")
-}
-
-pub(super) fn version_text(v: [u16; 4]) -> String {
-    format!("{}.{}.{}.{}", v[0], v[1], v[2], v[3])
 }

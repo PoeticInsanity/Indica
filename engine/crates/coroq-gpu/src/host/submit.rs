@@ -10,8 +10,8 @@ use super::card_copies::QUEUE_ORDER;
 use super::clock::{stood, working};
 use super::deferred::{Batch, Step};
 use super::flights::{
-    Flight, LATE_MOST, LATE_STATS, LINE_MOVED, Late, Line, RELAY_MOVED, SWEEP_SETTLE_MS, Sent,
-    WHY_MOST, WHY_READ, WHY_STALE, closed_in_line, closed_ranges, flying, in_air_changed, line,
+    Flight, LATE_STATS, LINE_MOVED, Late, Line, RELAY_MOVED, SWEEP_SETTLE_MS, Sent,
+    WHY_READ, WHY_ROOM, WHY_STALE, closed_in_line, closed_ranges, flying, in_air_changed, late_most, line,
     relay_wait,
 };
 use super::landing::{declarations, hand_back, late_threads, read_backs};
@@ -56,7 +56,9 @@ impl Host {
 
 mod fold;
 mod preparation;
+pub(super) mod turn;
 use preparation::Preparation;
+use turn::Turn;
 
 struct HeapCut<S: FnMut(u64)> {
     send: S,
@@ -253,7 +255,7 @@ fn open_uses(runs: &[&HostList], check: bool) {
 }
 
 struct GroupPlan<'a> {
-    submitted: std::sync::MutexGuard<'a, [u64; 2]>,
+    submitted: Turn<'a>,
     bounds: Vec<usize>,
     scratch: Box<early::Scratch>,
     limited: bool,
@@ -268,6 +270,7 @@ impl Host {
     pub(super) fn signal(&self, submitted: &mut [u64; 2], queue: usize) -> windows::core::Result<u64> {
         submitted[queue] += 1;
         let value = submitted[queue];
+        super::compute_queue::tally::signalled(queue);
         super::issue::signal(&self.queues[queue], &self.fences[queue], value, "a host queue's fence could not be signalled")?;
         self.signalled[queue].store(value, Ordering::Release);
         Ok(value)
@@ -338,9 +341,9 @@ impl Host {
         order: Vec<usize>,
         queue: usize,
         after: [u64; 2],
-        held: Option<std::sync::MutexGuard<'a, [u64; 2]>>,
+        held: Option<Turn<'a>>,
         seen: Option<&mut early::Seen>,
-    ) -> Option<std::sync::MutexGuard<'a, [u64; 2]>> {
+    ) -> Option<Turn<'a>> {
         if order.is_empty() {
             crate::submission::list::recycle(lists, &order);
             return held;
@@ -395,6 +398,7 @@ impl Host {
             );
             in_air_changed(written, by_copy);
             *flying += order.len();
+            turn::in_the_air(*flying);
             super::submit_check::sent(sent.number, sent.queue, sent.fence, order.len());
             items.push(Late::Run(Flight {
                 bench: drain::batch(),
@@ -412,14 +416,15 @@ impl Host {
                 sent_at: sent.sent_at,
             }));
             items.extend(sent.writes.into_iter().map(|(at, what, bytes, mark)| Late::Write(at, what, bytes, mark)));
-            *flying >= LATE_MOST
+            *flying >= late_most()
         };
         LATE_STATS[0].fetch_add(1, Ordering::Relaxed);
+        crate::diag::frame_chain::wakes(crate::diag::frame_chain::key::RELAYED);
         RELAY_MOVED.notify_one();
         crate::diag::submit_zones::to(crate::diag::submit_zones::SubmitZone::Most);
-        if most {
+        if most && !turn::stands_last() {
             early::waited();
-            relay_wait(WHY_MOST, |line| line.lists < LATE_MOST);
+            turn::stand();
         } else {
             LINE_MOVED.notify_one();
         }
@@ -477,7 +482,7 @@ impl Host {
         }
         let all: Vec<&HostList> = hosts.iter().flatten().copied().collect();
         Preparation::start(&all);
-        let submitted = self.submitted.lock().unwrap_or_else(|e| e.into_inner());
+        let submitted = turn::take(&self.submitted);
         let started = std::time::Instant::now();
         let mut scratch = early::Scratch::take();
         {
@@ -556,10 +561,8 @@ impl Host {
         self.run_for_present(list, fence, value)
     }
 
-    fn picture_finished(&self) -> std::sync::MutexGuard<'_, [u64; 2]> {
-        let locking = crate::diag::submit_zones::enter_inner_zone(crate::diag::submit_zones::Kind::Lock);
-        let submitted = self.submitted.lock().unwrap_or_else(|e| e.into_inner());
-        drop(locking);
+    fn picture_finished(&self) -> Turn<'_> {
+        let submitted = turn::take(&self.submitted);
         self.graphics_send(crate::submission::queue::host_queues::SEND_LAYER_PASSES, |_| false);
         submitted
     }
@@ -585,6 +588,7 @@ impl Host {
         value: u64,
     ) -> windows::core::Result<super::queue_lock::graphics::Turn> {
         use super::queue_lock::graphics;
+        crate::memory::alias_pool::tiles::ahead_of(self, false);
         super::issue::drain(super::issue::Why::Own);
         super::fence_state::send_gate("a list of the layer's own");
         let at = crate::submission::queue::host_queues::GRAPHICS;
@@ -680,6 +684,7 @@ impl Host {
         }
         LATE_STATS[0].fetch_add(1, Ordering::Relaxed);
         LINE_MOVED.notify_one();
+        crate::diag::frame_chain::wakes(crate::diag::frame_chain::key::RELAYED);
         RELAY_MOVED.notify_one();
         drop(submitted);
         (number, behind)
@@ -688,6 +693,7 @@ impl Host {
     fn flush_folded(
         &self,
         number: u64,
+        compute: bool,
         runs: &[&HostList],
         work: &mut Vec<fold::Work>,
         lists: &mut Vec<Option<ID3D12CommandList>>,
@@ -696,7 +702,11 @@ impl Host {
             return;
         }
         let work = std::mem::take(work);
-        if let Some(list) = self.record_folded(number, &work) {
+        let of_compute = |w: &fold::Work| match w {
+            fold::Work::Sync => true,
+            fold::Work::Folded { at, .. } => runs[*at].list.on_compute(),
+        };
+        if let Some(list) = self.record_folded(number, &work, compute && work.iter().all(of_compute)) {
             lists.push(Some(list));
             fold::tally::recorded(&work);
             super::objects::retire(work);
@@ -706,7 +716,7 @@ impl Host {
         for w in &work {
             match w {
                 fold::Work::Sync => {
-                    if let Some(sync) = self.record_waits_again(number) {
+                    if let Some(sync) = self.record_waits_again(number, compute) {
                         lists.push(Some(sync));
                     }
                 }
@@ -715,8 +725,8 @@ impl Host {
         }
     }
 
-    fn record_folded(&self, number: u64, work: &[fold::Work]) -> Option<ID3D12CommandList> {
-        let (lease, small) = self.open_prologue_list()?;
+    fn record_folded(&self, number: u64, work: &[fold::Work], compute: bool) -> Option<ID3D12CommandList> {
+        let (lease, small) = self.open_small_list(compute)?;
         let name = if work.iter().all(|w| matches!(w, fold::Work::Sync)) {
             "layer: title's waits for earlier work, recorded again"
         } else {
@@ -740,8 +750,8 @@ impl Host {
         own: bool,
         queue: usize,
         after: [u64; 2],
-        held: Option<std::sync::MutexGuard<'a, [u64; 2]>>,
-    ) -> Option<(std::sync::MutexGuard<'a, [u64; 2]>, Sent)> {
+        held: Option<Turn<'a>>,
+    ) -> Option<(Turn<'a>, Sent)> {
         let queue = if late { queue } else { crate::submission::queue::host_queues::GRAPHICS };
         let mut preparation = Preparation::start(runs);
         empty_list(&self.device);
@@ -753,7 +763,7 @@ impl Host {
         let _phase = crate::diag::vm_calls::enter_phase(crate::diag::vm_calls::SubmissionPhase::Begin);
         let mut submitted = match held {
             Some(held) => held,
-            None => self.submitted.lock().unwrap_or_else(|e| e.into_inner()),
+            None => turn::take(&self.submitted),
         };
         crate::submission::draw::heap_refresh_ahead(runs);
         let _calls = super::issue::Section::enter(
@@ -819,6 +829,10 @@ impl Host {
         let floor = self.title_ordered(queue, after);
         crate::submission::queue::host_queues::submitted(queue);
         super::compute_queue::submitted(queue);
+        if !own && queue == crate::submission::queue::host_queues::COMPUTE {
+            super::frame_time::overlap::sent(runs.len());
+        }
+        let compute = super::compute_queue::takes_compute_lists(queue);
         let setup = runs.iter().any(|r| r.repeat().syncs);
         for r in runs {
             let repeat = r.repeat();
@@ -960,7 +974,7 @@ impl Host {
             if repeat.again && repeat.syncs {
                 if folding {
                     folded.push(fold::Work::Sync);
-                } else if let Some(sync) = self.record_waits_again(this_submission) {
+                } else if let Some(sync) = self.record_waits_again(this_submission, compute) {
                     lists.push(Some(sync));
                 }
             }
@@ -1001,7 +1015,7 @@ impl Host {
                     None
                 };
                 if items.is_none() && (made.is_some() || ahead.is_some() || !idle) {
-                    self.flush_folded(this_submission, runs, &mut folded, &mut lists);
+                    self.flush_folded(this_submission, compute, runs, &mut folded, &mut lists);
                 }
                 if let Some(made) = made {
                     lists.push(Some(made));
@@ -1009,7 +1023,11 @@ impl Host {
                 if let Some(ahead) = ahead {
                     lists.push(Some(ahead));
                 }
-                list.layouts_submitted();
+                list.layouts_submitted(this_submission);
+                list.twins_submitted();
+                if crate::memory::alias_pool::contents::watched() {
+                    crate::memory::alias_pool::contents::submitted(list.id());
+                }
                 crate::diag::gpu_markers::submitted(list.markers.list.load(Ordering::Relaxed), queue, this_submission);
                 if let Some(items) = items {
                     list.join_recording();
@@ -1034,11 +1052,11 @@ impl Host {
             }
             groups_of.push(ends.len());
             if late && list.ends_at_write() {
-                self.flush_folded(this_submission, runs, &mut folded, &mut lists);
+                self.flush_folded(this_submission, compute, runs, &mut folded, &mut lists);
                 ends.push(lists.len());
             }
         }
-        self.flush_folded(this_submission, runs, &mut folded, &mut lists);
+        self.flush_folded(this_submission, compute, runs, &mut folded, &mut lists);
         list_census::record(census, left_out);
         let declarations = declarations::prepare(runs);
         if !own {
@@ -1063,7 +1081,7 @@ impl Host {
         if flown && self.card_results_low() {
             early::waited();
             let settling = std::time::Instant::now();
-            self.settle(&mut submitted, WHY_MOST);
+            self.settle(&mut submitted, WHY_ROOM);
             settled += settling.elapsed();
         }
         let gate_from = std::time::Instant::now();
@@ -1112,8 +1130,9 @@ impl Host {
         self.copies_flush();
         let early_cut = if cut_at_the_send() { None } else { cut_heap(self, this_submission) };
         crate::memory::sparse::send(self);
+        crate::memory::sparse::to_card::send(self, this_submission);
         crate::diag::submit_zones::to(crate::diag::submit_zones::SubmitZone::CardBefore);
-        let card = self.card_before(runs, flown);
+        let card = self.card_before(runs, flown, compute);
         if let Some(check) = card.as_ref().and_then(|c| c.check.clone()) {
             lists.push(Some(check));
         }
@@ -1301,6 +1320,7 @@ impl Host {
                 working(false);
                 #[cfg(feature = "diagnostics")]
                 let _waiting = crate::diag::submit_zones::enter_inner_zone(crate::diag::submit_zones::Kind::Landings);
+                let chained = crate::diag::frame_chain::mark();
                 let soon = card_set_soon(self.event);
                 #[cfg(feature = "diagnostics")]
                 if !soon && WaitForSingleObject(self.event, 5000) == windows::Win32::Foundation::WAIT_TIMEOUT {
@@ -1325,6 +1345,7 @@ impl Host {
                     let _waiting = crate::diag::submit_zones::enter_inner_zone(crate::diag::submit_zones::Kind::Landings);
                     WaitForSingleObject(self.event, INFINITE);
                 }
+                crate::diag::frame_chain::waited(chained, crate::diag::frame_chain::key::CARD);
                 stood(started);
                 working(true);
             }
@@ -1456,7 +1477,9 @@ fn finish_slow_wait(event: HANDLE, what: &str) {
 
 pub(super) fn wait_card(event: HANDLE, what: &'static str) {
     let started = std::time::Instant::now();
+    let chained = crate::diag::frame_chain::mark();
     wait_card_for(event, what);
+    crate::diag::frame_chain::waited(chained, crate::diag::frame_chain::key::CARD);
     crate::presentation::framegen::dlssfg::card_waited(started.elapsed());
 }
 

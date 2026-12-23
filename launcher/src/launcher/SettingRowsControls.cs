@@ -22,9 +22,14 @@ internal sealed partial class Shell {
                 bindAction = -1; bindNote = null; SaveLayout(i); RefreshSection();
             },1).Else(M("menu.keys.layout.custom"));
         };
-        all["keys.context"] = n => !GameMenu.ContextsOn ? null : PanelKeyed(n,"keys.context","menu.keys.context").Locked(KeysHeld).Drops(GameMenu.Contexts.Select(c => M("menu.keys.context." + c)).ToArray(),n.Context,i => {
-            keyContext = i; bindAction = -1; bindNote = null; RefreshSection();
-        });
+        all["keys.context"] = n => {
+            if (!GameMenu.ContextsOn) return null;
+            var row = PanelKeyed(n,"keys.context","menu.keys.context").Locked(KeysHeld).Drops(GameMenu.Contexts.Select(c => M("menu.keys.context." + c)).ToArray(),n.Context,i => {
+                keyContext = i; bindAction = -1; bindNote = null; RefreshSection();
+            });
+            row.When = null;
+            return row;
+        };
         all["keys.reset"] = n => PanelKeyed(n,"keys.reset","menu.keys.reset").Locked(KeysHeld).Acts(M("menu.action.reset"),delegate { bindAction = -1; ResetContextKeys(); RefreshSection(); });
         all["keys.files"] = n => PanelLine(n,"keys.files",T("keysFile"),M("menu.keys.export.help") + "\n" + M("menu.keys.import.help")).Draws("files",() => Beside(
             RowButton(T("presetExport"),delegate { ExportKeys(); }),RowButton(T("presetImport"),delegate { ImportKeys(); })));
@@ -122,8 +127,13 @@ internal sealed partial class Shell {
                 Nearest(SteerSpeeds,Number(GameMenu.SectionField(n.Text,"steering",kind + "_speed"),0.5) * 100),i => PickOverlay("steering",kind + "_speed",Plain(SteerSpeeds[i] / 100)),Nearest(SteerSpeeds,50));
             foreach (string vehicle in CameraKinds[k]) {
                 string field = vehicle + "_camera", key = "menu.steer.camera." + vehicle, car = vehicle;
-                all["mouse." + field] = n => PanelLine(n,"mouse." + field,M(key),M("menu.steer.camera.help")).Turns(CameraModes.Select(m => M("menu.mouse.vehicle_camera." + m)).ToArray(),
-                    CameraAt(n.Text,car),i => PickOverlay("mouse",field,Quoted(CameraModes[i])),0);
+                all["mouse." + field] = n => {
+                    var row = PanelLine(n,"mouse." + field,M(key),M("menu.steer.camera.help")).Turns(CameraModes.Select(m => M("menu.mouse.vehicle_camera." + m)).ToArray(),
+                        CameraAt(n.Text,car),i => PickOverlay("mouse",field,Quoted(CameraModes[i])),CameraAt(n.Text,null));
+                    row.Set = GameMenu.SectionField(n.Text,"mouse",field) != null;
+                    row.Clear = delegate { DropOverlay("mouse",field); };
+                    return row;
+                };
             }
         }
         all["steering.bike_lean"] = n => PanelSwitch(n,PanelKeyed(n,"steering.bike_lean","menu.steer.lean"),"steering","bike_lean",true);
@@ -159,7 +169,7 @@ internal sealed partial class Shell {
             all["sticks." + curve] = n => PanelLine(n,"sticks." + curve,M("menu.sticks." + curve),M("menu.sticks.curve.help")).Segments(new[]{M("menu.sticks.linear"),M("menu.sticks.quadratic")},
                 OverlayField(n,"sticks",curve) == "quadratic" ? 1 : 0,i => PickOverlay("sticks",curve,Quoted(i == 1 ? "quadratic" : "linear")),0);
         }
-        all["dualsense.adaptive_triggers"] = n => PanelSwitch(n,PanelLine(n,"dualsense.adaptive_triggers",M("menu.dualsense.triggers"),M("menu.dualsense.triggers.help")).Locked(LockOf("COROQ_PAD_EFFECTS")),"dualsense","adaptive_triggers",true);
+        all["dualsense.adaptive_triggers"] = n => PanelSwitch(n,PanelLine(n,"dualsense.adaptive_triggers",M("menu.dualsense.triggers"),M("menu.dualsense.help")).Locked(LockOf("COROQ_PAD_EFFECTS")),"dualsense","adaptive_triggers",true);
         all["dualsense.light_bar"] = n => PanelSwitch(n,PanelLine(n,"dualsense.light_bar",M("menu.dualsense.light"),M("menu.dualsense.light.help")).Locked(LockOf("COROQ_PAD_EFFECTS")),"dualsense","light_bar",true);
         all["dualsense.haptics"] = n => PanelSwitch(n,PanelLine(n,"dualsense.haptics",M("menu.dualsense.haptics"),M("menu.dualsense.haptics.help")).Locked(LockOf("COROQ_DUALSENSE_HAPTICS")),"dualsense",HapticsField,true);
         foreach (var said in new[]{new[]{"trigger_intensity","menu.dualsense.intensity"},new[]{VibrationField,"menu.dualsense.vibration"}}) {
@@ -185,7 +195,7 @@ internal sealed partial class Shell {
         if (console < 0) throw new ArgumentException("no button " + button);
         var map = PadMap(); bool playstation = PadNamesPlayStation();
         int at = Array.IndexOf(map,console); if (at < 0) at = console;
-        return PanelLine(n,MenuMap.PadRows + button,M("bind." + GameMenu.Actions[console]),GameMenu.Text(locale.Code,"menu.pad.choose")).Locked(PadHeld)
+        return PanelLine(n,MenuMap.PadRows + button,M("bind." + GameMenu.Actions[console]),M("menu.pad.help")).Locked(PadHeld)
             .Drops(Enumerable.Range(0,GameMenu.PadButtons.Length).Select(i => PadName(i,playstation)).ToArray(),at,q => {
                 if (q == at) return;
                 var m = PadMap();

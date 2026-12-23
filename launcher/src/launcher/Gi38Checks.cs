@@ -65,7 +65,7 @@ internal sealed partial class Shell {
                 }
             } finally { Environment.SetEnvironmentVariable(OutputShapes.PrecedenceVariable,precedence); }
             off.SetTitleChoice("scaling_mode","5/6");
-            need(text(OutputShapes.RenderOf(big,off,"series-x")) == "3200x1800","a scale the file names wins");
+            need(text(OutputShapes.RenderOf(big,off,"series-x")) == (OutputShapes.Precedence() ? "3200x1808" : "3200x1800"),"a scale the file names wins");
 
             foreach (string code in Locale.Codes) {
                 var shell = SettingsWindow(Path.Combine(root,"gi38-" + code),code);

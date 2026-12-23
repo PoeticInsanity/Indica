@@ -141,7 +141,7 @@
         "coroq-engine": 2
       },
       "about": "The graphics card or its driver lacks a Direct3D 12 feature the engine needs: shader model 6.6, enhanced barriers or resource binding tier 3.",
-      "fix": "Update the graphics driver, then start again."
+      "fix": "Update the graphics driver, then start again. If the message says that no driver adds the feature, a newer graphics card is needed."
     },
     "host.cpu-unsupported": {
       "exit": {

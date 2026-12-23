@@ -11,6 +11,7 @@ internal sealed partial class Shell {
         new[]{ "stopWindowsOld","Windows 10 build 18363.1556 is below 19041, the first build the engine runs on: install the latest Windows updates.","18363.1556","19041" },
         new[]{ "stopRuntime","The engine's Direct3D 12 runtime (the D3D12 folder beside the engine) does not load. Reinstall Coroq, then install the latest Windows updates." },
         new[]{ "stopBarriersUnread","Direct3D 12 cannot check support for enhanced barriers. Update the graphics driver, then try again." },
+        new[]{ "stopCardLacks","This graphics card has no D3D12 enhanced barriers, which the engine requires, and no driver adds them. A newer graphics card is needed.","D3D12 enhanced barriers" },
         new[]{ "stopDriverLacks","The graphics driver does not offer D3D12 enhanced barriers, which the engine requires. Update the graphics driver; an older graphics card may not have them.","D3D12 enhanced barriers" },
         new[]{ "stopDriverLacks","The graphics driver does not offer shader model 6.6, which the engine requires. Update the graphics driver.","shader model 6.6" },
         new[]{ "stopDriverLacks","The graphics card does not offer D3D12 resource binding tier 3, which the engine requires. Update the graphics driver; an older graphics card may not have it.","D3D12 resource binding tier 3" },

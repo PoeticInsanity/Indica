@@ -174,7 +174,7 @@ internal sealed partial class Shell {
             rows.Children.Add(size);
         }
         string made = settings.FrameGeneration;
-        rows.Children.Add(ValueLine(T("frameGen"),made == null || made == "off" ? T("off") : made == "dynamic" ? T("fgDynamic") : "×" + FrameGen.Multiplier(made)));
+        rows.Children.Add(ValueLine(T("frameGen"),made == null || made == "off" ? T("off") : made == "dynamic" ? M("fg.dynamic") : "×" + FrameGen.Multiplier(made)));
         rows.Children.Add(ValueLine(T("rayTracing"),T(GraphicsSettings.RayTracingInEffect(settings.RayTracingMode) == "off" ? "off" : "on")));
         LastLine(rows);
     }

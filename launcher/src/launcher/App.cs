@@ -377,11 +377,13 @@ internal static class App {
             cliArgs = args.Skip(1).ToArray();
             args = new string[0];
         }
+        bool demo = args.Length > 0 && args[0] == "--ui-demo";
+        bool test = args.Length == 2 && args[0] == "--self-test";
+        string testProfile = test && Product.ProfileDir == null ? Files.Unique(Path.GetTempPath()) : null;
+        if (testProfile != null) Environment.SetEnvironmentVariable("COROQ_PROFILE_DIR",testProfile);
         if (Product.TestHeadless) System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
         GlassWindow.Headless = Product.TestHeadless;
         var locale = new Locale("en");
-        bool demo = args.Length > 0 && args[0] == "--ui-demo";
-        bool test = args.Length == 2 && args[0] == "--self-test";
         bool dump = args.Length > 0 && args[0] == "--dump-logs" && Diagnostics.Enabled;
         string steamPlay = args.Length == 2 && args[0] == "--play" ? args[1] : null;
         int launcher;
@@ -553,7 +555,10 @@ internal static class App {
             else if (ex is Problem) GlassDialog.Show(null,Shell.SystemDark(),GlassDialog.Tone.Error,GlassDialog.Words.Of(locale.Error(ex),locale.T("ok")));
             else OfferCrash(ex,"start",locale);
             return 1;
-        } finally { if (demo || test) Files.RemoveTree(home); }
+        } finally {
+            if (demo || test) Files.RemoveTree(home);
+            if (testProfile != null) try { Files.RemoveTree(testProfile); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
+        }
     }
     static int AtWork() {
         Cli.Error("busy: an update is being installed; run the command again in a minute","window_busy");
@@ -645,7 +650,7 @@ internal static class App {
     }
     internal static readonly string ConsentHome = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData,Environment.SpecialFolderOption.DoNotVerify),"Coroq");
-    internal static readonly string RoamingHome = Product.ProfileDir == null ? ConsentHome : Path.Combine(Product.Roaming,"Coroq");
+    internal static string RoamingHome { get { return Product.ProfileDir == null ? ConsentHome : Path.Combine(Product.Roaming,"Coroq"); } }
     static string ProbeHome(string folder) {
         if (FolderPath.Enabled) {
             try {

@@ -109,7 +109,11 @@ internal static class Fg42Checks {
                     need(f.Locked(c,generator) != "xefgNoMfgModel",gpu.name + ": " + c + " under " + (generator ?? "Automatique") + ", not XeSS's reason");
         }
         var arc = FrameGen.For(card("Intel Arc B580",0x8086),true,null); arc.XessNext(true); arc.XefgNext(null);
-        need(arc.Intel == true && arc.Locked("3x","xess") == "fgNotOffered","Intel's card: the runtime's own, not this reason");
+        need(arc.Intel == true && arc.Locked("4x","xess") == null && arc.Locked("5x","xess") == "fgNotOffered","Intel's card: up to x4 before a game, not this reason");
+        need(arc.Generator("2x",null) == "xess" && arc.Generator("4x",null) == "xess" && arc.Locked("4x",null) == null && arc.Locked("8x",null) == "fgNotOffered"
+            && arc.Generator("2x","fsr") == "fsr" && arc.Locked("3x","fsr") == "fgFsrOne","Auto on an Intel Arc: XeSS, FSR where it is chosen");
+        arc.XessNext(false);
+        need(arc.Generator("2x",null) == "fsr" && arc.Locked("2x",null) == null && arc.Locked("4x",null) == "fgFsrOne","an Intel Arc without XeSS's files: FSR");
         var en = new Locale("en");
         foreach (string code in Locale.Codes) {
             var l = new Locale(code);
@@ -273,7 +277,7 @@ internal sealed partial class Shell {
         try {
             foreach (string code in new[]{"fr","en","ru"}) {
                 var shell = SettingsWindow(home,code);
-                string option = WithoutAside(shell.T("mfgOption")), line = shell.T("mfgRtx2030Route",shell.M(DlssFgRtx2030.MenuKey));
+                string option = WithoutAside(shell.M("menu.mfg_unlocker")), line = shell.T("mfgRtx2030Route",shell.M(DlssFgRtx2030.MenuKey));
                 Func<bool> said = () => { var texts = shell.RowSaid(MfgUnlocker.Field); return texts.Contains(option) && texts.Count(t => t == line) == 1; };
                 Func<GraphicsSettings> settings = () => { var g = GraphicsSettings.Defaults(); g.Upscaler = "dlss"; g.FrameGeneration = "2x"; return g; };
                 Environment.SetEnvironmentVariable(MfgUnlocker.Env,null);

@@ -581,8 +581,9 @@ internal static class Checks {
                 var tuned = Tuning.For(new Hardware { gpus = new[]{ card("NVIDIA GeForce RTX 3060",null,v) }, physical = 6, logical = 12, ram = r * G, available_ram = r * G / 2 },false);
                 var own = OutputShapes.ConsoleOutput(tuned == null ? null : tuned.Console);
                 need(tuned != null && ScalingAdvice.Order.Contains(tuned.DlssMode)
-                    && GraphicsSettings.RenderSizeAt(own[0],own[1],OutputShapes.ModePart(tuned.DlssMode,null))[1] >= 720,
-                    "DLSS Performance at most and 720 lines at least, " + v + " GB of video memory and " + r + " GB: " + said(tuned));
+                    && GraphicsSettings.RenderSizeAt(own[0],own[1],OutputShapes.ModePart(tuned.DlssMode,null))[1]
+                        >= (v < 7 ? ScalingAdvice.LeastLinesSixGb : ScalingAdvice.LeastLines),
+                    "DLSS Performance at most and 720 lines at least (540 under 7 GB), " + v + " GB of video memory and " + r + " GB: " + said(tuned));
             }
         foreach (var blind in new[]{ new Hardware(), new Hardware { gpus = new[]{ card("NVIDIA GeForce RTX 5060",null,0) }, physical = 6, logical = 12, ram = 16 * G },
                 new Hardware { gpus = new[]{ card("NVIDIA GeForce RTX 5060",null,8) }, physical = 6, logical = 12 } })
@@ -611,6 +612,14 @@ internal static class Checks {
         machine.physical = 8; machine.logical = 16; machine.ram = (16L << 30) - (128L << 20);
         Check(Requirements.Verdict(checks()) == CheckState.Ok && Requirements.Tier(machine) == "medium");
         gpu.vram = 0; Check(Requirements.Tier(machine) == null); gpu.vram = 12L << 30;
+        machine.ram = (16L << 30) - (2355L << 20);
+        Check(state("ram") == CheckState.Warn && advice("ram") == locale.T("lowRam") && Requirements.Tier(machine) == "low");
+        machine.installed_ram = 16L << 30;
+        Check(state("ram") == CheckState.Ok && advice("ram") == null && Requirements.Tier(machine) == "medium"
+            && checks().Single(c => c.Key == "ram").Value == (16L << 30).ToString());
+        machine.installed_ram = null; machine.ram = (16L << 30) - (128L << 20);
+        var probed = new Hardware { physical = 1, logical = 1 }; HardwareProbe.Fill(probed);
+        Check(probed.ram > 0 && (!probed.installed_ram.HasValue || probed.installed_ram >= probed.ram) && probed.Memory >= probed.ram);
 
         gpu.driver_date = "2025-12-01"; Check(state("driver") == CheckState.Ok);
         gpu.driver_date = "2025-10-01"; Check(state("driver") == CheckState.Warn && advice("driver").Contains("2025"));
@@ -1252,7 +1261,7 @@ internal static class Checks {
         r.SetTitleChoice("scaling_mode","1/1");
         Check(eq(OutputShapes.RenderOf(new[]{2560,1440},r),2560,1440));
         r.SetTitleChoice("scaling_mode","5/6");
-        Check(eq(OutputShapes.RenderOf(new[]{2560,1440},r),2133,1200));
+        Check(eq(OutputShapes.RenderOf(new[]{2560,1440},r),OutputShapes.Precedence() ? 2144 : 2133,1200));
         r.SetTitleChoice("scaling_mode",null);
         Check(eq(OutputShapes.Scaled(new[]{2560,1440},"5/6"),2133,1200) && eq(OutputShapes.Scaled(new[]{3840,2160},null),2560,1440)
             && OutputShapes.Percent(new[]{2133,1200},new[]{2560,1440}) == 83 && OutputShapes.ModePart("dlaa",null) == 1f && OutputShapes.ModePart("custom",83) == 0.83f);
@@ -1271,7 +1280,18 @@ internal static class Checks {
             r.Upscaler = "off"; r.DlssMode = "quality"; r.FrameGeneration = "2x";
             Check(eq(OutputShapes.RenderOf(new[]{3440,1440},r,"series-x"),2288,960));
             r.FrameGeneration = "off";
-            Check(eq(OutputShapes.RenderOf(new[]{3440,1440},r,"series-x"),2293,960));
+            Check(eq(OutputShapes.RenderOf(new[]{3440,1440},r,"series-x"),2304,960) && eq(OutputShapes.RenderOf(new[]{3440,1440},r,"series-s"),2288,960));
+            Check(eq(OutputShapes.RenderOf(new[]{2560,1440},r,"series-x"),1712,960) && eq(OutputShapes.RenderOf(new[]{2560,1440},r,"series-s"),1712,960));
+            Check(eq(OutputShapes.RenderOf(new[]{3840,2160},r,"series-x"),2560,1440) && eq(OutputShapes.RenderOf(new[]{1920,1080},r,"series-s"),1280,720));
+            string fallback = Environment.GetEnvironmentVariable(OutputShapes.SeriesSFallbackVariable), ownGrid = Environment.GetEnvironmentVariable(OutputShapes.OwnGridVariable);
+            try {
+                Environment.SetEnvironmentVariable(OutputShapes.SeriesSFallbackVariable,"nis");
+                Check(!OutputShapes.StandsIn("series-s") && eq(OutputShapes.RenderOf(new[]{3440,1440},r,"series-s"),2293,960));
+                Environment.SetEnvironmentVariable(OutputShapes.SeriesSFallbackVariable,"FSR");
+                Check(OutputShapes.StandsIn("series-s") && !OutputShapes.StandsIn("series-x") && !OutputShapes.StandsIn(null));
+                Environment.SetEnvironmentVariable(OutputShapes.OwnGridVariable,"0");
+                Check(eq(OutputShapes.RenderOf(new[]{3440,1440},r,"series-x"),2293,960) && eq(OutputShapes.RenderOf(new[]{3440,1440},r,"series-s"),2288,960));
+            } finally { Environment.SetEnvironmentVariable(OutputShapes.SeriesSFallbackVariable,fallback); Environment.SetEnvironmentVariable(OutputShapes.OwnGridVariable,ownGrid); }
             string precedence = Environment.GetEnvironmentVariable(OutputShapes.PrecedenceVariable);
             try {
                 Environment.SetEnvironmentVariable(OutputShapes.PrecedenceVariable,"0");
@@ -1362,7 +1382,7 @@ internal static class Checks {
         Check(Shell.TriggerStep(GameMenu.SectionField(text,"dualsense","trigger_intensity")) == 50 && !GameMenu.Truthy(GameMenu.SectionField(text,"dualsense","light_bar"),true));
         Check(text.Split((char)10).Count(l => l.Trim() == "[dualsense]") == 1);
         foreach (string code in Locale.Codes)
-            foreach (string key in new[]{"menu.dualsense","menu.dualsense.triggers","menu.dualsense.triggers.help",
+            foreach (string key in new[]{"menu.dualsense","menu.dualsense.triggers","menu.dualsense.help",
                     "menu.dualsense.intensity","menu.dualsense.intensity.help","menu.dualsense.light","menu.dualsense.light.help"}) {
                 string said = GameMenu.Text(code,key);
                 Check(!String.IsNullOrEmpty(said) && (code == "en" || key == "menu.dualsense" || said != GameMenu.Text("en",key)));
@@ -1565,15 +1585,34 @@ internal static class Checks {
     }
     static void ReportFilesChecks(string home) {
         var lines = new StringBuilder();
-        for (int i = 0; lines.Length < Diagnostics.TailMost + 200000; i++) lines.Append("line ").Append(i.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append(" of the log\n");
+        for (int i = 0; lines.Length < Diagnostics.StartMost + Diagnostics.TailMost + 200000; i++)
+            lines.Append("line ").Append(i.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append(" of the log\n");
         byte[] all = Encoding.UTF8.GetBytes(lines.ToString());
-        bool cut;
-        byte[] end = Diagnostics.Tail(new MemoryStream(all),all.Length,out cut);
-        string tail = Encoding.UTF8.GetString(end);
-        Check(cut && end.Length <= Diagnostics.TailMost && end.Length > Diagnostics.TailMost - 100 && tail.StartsWith("line ") && tail.EndsWith(" of the log\n"));
-        byte[] small = Encoding.UTF8.GetBytes("one\ntwo\n");
-        Check(Encoding.UTF8.GetString(Diagnostics.Tail(new MemoryStream(small),small.Length,out cut)) == "one\ntwo\n" && !cut);
+        byte[] first = Diagnostics.Start(new MemoryStream(all)), end = Diagnostics.Tail(new MemoryStream(all),all.Length);
+        string start = Encoding.UTF8.GetString(first), tail = Encoding.UTF8.GetString(end);
+        Check(first.Length <= Diagnostics.StartMost && first.Length > Diagnostics.StartMost - 100 && start.StartsWith("line 0 of the log\n") && start.EndsWith(" of the log\n"));
+        Check(end.Length <= Diagnostics.TailMost && end.Length > Diagnostics.TailMost - 100 && tail.StartsWith("line ") && tail.EndsWith(" of the log\n"));
+        Check(Diagnostics.Start(new MemoryStream(Encoding.UTF8.GetBytes(new string('a',Diagnostics.StartMost + 1) + "\nb\n"))).Length == 0);
         string user = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var privacy = new DiagnosticPrivacy(user,Environment.UserName,Environment.MachineName);
+        Func<string,string> keep = log => {
+            byte[] bytes = Encoding.UTF8.GetBytes(log);
+            return Encoding.UTF8.GetString(Diagnostics.Kept(new MemoryStream(bytes),bytes.Length,privacy,48 * 1024 * 1024,false));
+        };
+        Check(keep("one\ntwo\n") == "one\ntwo\n");
+        string gap = Diagnostics.Missing(all.Length - first.Length - end.Length);
+        Check(gap.StartsWith("[" + (all.Length - first.Length - end.Length) + " bytes of this log are left out here") && keep(lines.ToString()) == start + gap + tail);
+        string whole = lines.ToString(0,Diagnostics.StartMost + Diagnostics.TailMost - 1) + "\n";
+        Check(keep(whole) == whole && Diagnostics.Kept(new MemoryStream(all),all.Length,privacy,Diagnostics.TailMost,false) == null);
+        string secrets = "folder " + user + "\\Saved Games of " + Environment.UserName + " on " + Environment.MachineName + ", mail sample.person@example.org, from 192.0.2.17 and 2001:db8::17, "
+            + "id 0a1b2c3d-1111-2222-3333-444455556666, token: sample-secret-word, D:\\Private Shelf\\Title\\save.dat\n";
+        var hidden = new[]{ user,"sample.person","192.0.2.17","2001:db8","0a1b2c3d","sample-secret-word","Private Shelf" }
+            .Concat(new[]{ Environment.UserName,Environment.MachineName }.Where(DiagnosticPrivacy.IsName)).ToList();
+        Check(hidden.All(secrets.Contains));
+        string beforeTheCut = secrets + lines.ToString(0,Diagnostics.StartMost - 2 * secrets.Length);
+        string masked = keep(beforeTheCut.Substring(0,beforeTheCut.LastIndexOf('\n') + 1) + secrets + secrets + secrets + lines + secrets);
+        Check(!hidden.Any(s => masked.IndexOf(s,StringComparison.OrdinalIgnoreCase) >= 0));
+        Check(masked.Split('\n').Count(l => l.StartsWith("folder ") && l.EndsWith("save.dat")) == 3 && masked.Contains(" bytes of this log are left out here"));
         string where = Path.Combine(home,"report-files"); Directory.CreateDirectory(where);
         string logs = Path.Combine(where,"home"); Directory.CreateDirectory(logs);
         File.WriteAllBytes(Path.Combine(logs,"launcher.log"),all);
@@ -1581,7 +1620,6 @@ internal static class Checks {
         string game = Path.Combine(logs,"games","abc"); Directory.CreateDirectory(game);
         File.WriteAllText(Path.Combine(game,"graphics.json"),"{\"format\":\"coroq-graphics\"}");
         File.WriteAllText(Path.Combine(game,OverlayKey.FileName),"[mouse]\nenabled = true\n");
-        var privacy = new DiagnosticPrivacy(user,Environment.UserName,Environment.MachineName);
         string zip = Diagnostics.Write(logs,new Preferences(),Path.Combine(where,"app"),Path.Combine(where,"out"),"system",privacy,48 * 1024 * 1024,null,
             "Warn  Virtual memory: Up to 24 GiB  · page file in " + user + "\n");
         using (var archive = new System.IO.Compression.ZipArchive(File.OpenRead(zip),System.IO.Compression.ZipArchiveMode.Read)) {
@@ -1589,11 +1627,12 @@ internal static class Checks {
             Check(names.Contains("config/pc-check.txt") && names.Contains("config/games/abc/" + OverlayKey.FileName) && names.Contains("logs/launcher.log") && names.Contains("logs/precompile-engine.log"));
             string checks; using (var r = new StreamReader(archive.GetEntry("config/pc-check.txt").Open())) checks = r.ReadToEnd();
             Check(!String.IsNullOrEmpty(user) && checks.IndexOf(user,StringComparison.OrdinalIgnoreCase) < 0 && checks.Contains("Virtual memory"));
-            Check(archive.GetEntry("logs/launcher.log").Length <= Diagnostics.TailMost);
+            string log; using (var r = new StreamReader(archive.GetEntry("logs/launcher.log").Open())) log = r.ReadToEnd();
+            Check(log == start + gap + tail);
             string readme; using (var r = new StreamReader(archive.GetEntry("README.txt").Open())) readme = r.ReadToEnd();
-            Check(readme.Contains("the end of " + all.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            Check(readme.Contains("the start and the end of " + all.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         }
-        Console.WriteLine("reportFiles: a long log's end, the PC check and the game's overlay.toml in the report, names masked");
+        Console.WriteLine("reportFiles: a long log's start and end with what is missing between them, the PC check and the game's overlay.toml in the report, names masked");
     }
     static void ScreenOfferChecks() {
         var g = GraphicsSettings.Defaults(); g.Resolution = null; OutputShapes.SetShape(g,"16:9");
@@ -2212,13 +2251,13 @@ internal static class Checks {
         g.SetTitleChoice("taa","0");
         Check(GraphicsSettings.TaaGiven(g.TitleChoice("taa",taa),g.TaaHeld) == "1" && g.TitleChoice("taa",taa) == "0");
         Check(GraphicsSettings.TaaGiven(null,true) == null && GraphicsSettings.TaaGiven("2",true) == "2" && GraphicsSettings.TaaGiven("1",true) == "1");
-        g.Upscaler = "fsr"; Check(g.TaaHeld);
+        foreach (string up in new[]{"fsr","xess"}) { g.Upscaler = up; Check(g.TaaHeld); }
         g.Upscaler = "off"; Check(!g.TaaHeld && GraphicsSettings.TaaGiven(g.TitleChoice("taa",taa),g.TaaHeld) == "0");
         foreach (string code in Locale.Codes) {
             string said = GameMenu.Text(code,"menu.taa.required");
-            Check(!String.IsNullOrEmpty(said) && said.Contains("DLSS") && said.Contains("FSR") && (code == "en" || said != GameMenu.Text("en","menu.taa.required")));
+            Check(!String.IsNullOrEmpty(said) && new[]{"DLSS","FSR","XeSS"}.All(said.Contains) && (code == "en" || said != GameMenu.Text("en","menu.taa.required")));
         }
-        Console.WriteLine("taaRequired: the title's TAA held with DLSS or FSR, free without, the reason in every language");
+        Console.WriteLine("taaRequired: the title's TAA held with DLSS, FSR or XeSS, free without, the reason in every language");
     }
     static void PrivacyWordsChecks() {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("privacyAbout: " + what); };
@@ -2365,6 +2404,21 @@ internal static class Checks {
 
         Check(NvmlClocks.Open(new[]{ Path.Combine(root,"no-driver","nvml.dll"), "nvml.dll", null },0x2C02,"NVIDIA GeForce RTX 5080") == null);
         Check(BenchEnvironment.OpenClocks(new Gpu { name = "AMD Radeon RX 9070 XT", vendor = 0x1002 }) == null && BenchEnvironment.OpenClocks(null) == null);
+        var driver = new Dictionary<int,ulong> { {WindowsClocks.EngineState,2409600000}, {WindowsClocks.CardState,2518000000} };
+        int coreMhz, memoryMhz, closed = 0;
+        var windows = new WindowsClocks(7,(adapter,kind,state) => {
+            ulong hz;
+            if (adapter != 7 || !driver.TryGetValue(kind,out hz)) return false;
+            BitConverter.GetBytes(hz).CopyTo(state,8);
+            return true;
+        },adapter => closed++);
+        Check(windows.Read(out coreMhz,out memoryMhz) && coreMhz == 2410 && memoryMhz == 2518);
+        driver.Remove(WindowsClocks.EngineState);
+        Check(windows.Read(out coreMhz,out memoryMhz) && coreMhz == 0 && memoryMhz == 2518);
+        driver[WindowsClocks.CardState] = 0;
+        Check(!windows.Read(out coreMhz,out memoryMhz));
+        driver[WindowsClocks.CardState] = 2518000000; windows.Dispose(); windows.Dispose();
+        Check(closed == 1 && !windows.Read(out coreMhz,out memoryMhz) && WindowsClocks.Open(new Gpu { name = "None", vendor = 0x1002, device = 0xFFFF }) == null);
         Check(NvmlClocks.SameName("NVIDIA  GeForce RTX 5080 ","nvidia geforce rtx 5080") && !NvmlClocks.SameName("","") && !NvmlClocks.SameName("RTX 5080","RTX 5070"));
         string bare = Path.Combine(runs,"20261209-233000"); Directory.CreateDirectory(bare);
         BenchEnvironment.ClocksForTests = g => null;
@@ -2586,7 +2640,7 @@ internal static class Checks {
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             File.WriteAllText(path,"a stand-in, never started");
         }
-        if (inside == "playPreloadInside" || inside == "completeWaitInside" || inside == "shaderActsInside" || inside == "playUpdateInside") {
+        if (inside == "playPreloadInside" || inside == "completeWaitInside" || inside == "shaderActsInside" || inside == "playUpdateInside" || inside == "consolePrepInside") {
             Directory.CreateDirectory(Path.Combine(package,"native","manifest"));
             File.WriteAllText(Path.Combine(package,"native","manifest","pipelines-series-s.cqm"),"stand-in");
             File.WriteAllText(Path.Combine(package,"native","build.json"),"{\"patched_tree\":\"" + Updater.HashFile(Path.Combine(package,"native","coroq-engine.exe")) + "\",\"cache_digest\":\"cache-b\"}");
@@ -3366,9 +3420,12 @@ internal static class Checks {
 
         need(ScalingAdvice.ModesAt(1920,1080).SequenceEqual(new[]{"dlaa","quality"}) && ScalingAdvice.ModesAt(2560,1440).SequenceEqual(ScalingAdvice.Order)
             && ScalingAdvice.ModesAt(3840,2160).SequenceEqual(ScalingAdvice.Order) && ScalingAdvice.ModesAt(1280,720).SequenceEqual(new[]{"dlaa"}),"720 lines at least");
+        need(ScalingAdvice.ModesAt(1920,1080,ScalingAdvice.LeastLinesSixGb).SequenceEqual(ScalingAdvice.Order),"540 lines at least on a card of 6 GB");
         Func<string,string> family = name => ScalingAdvice.FamilyOf(new Gpu { name = name },"high").Name;
         need(family("NVIDIA GeForce RTX 4060 Ti") == "RTX 4060 Ti" && family("NVIDIA GeForce RTX 4060") == "RTX 4060" && family("NVIDIA GeForce RTX 5070 Ti") == "RTX 5070 Ti"
             && family("AMD Radeon RX 7800 XT") == "RX 7800" && family("Intel(R) Arc(TM) A770 Graphics") == "Arc A770" && family("NVIDIA RTX PRO 6000 Blackwell") == "unknown","families by name");
+        need(family("NVIDIA GeForce GTX 1660 SUPER") == "GTX 1660" && family("NVIDIA GeForce GTX 1060 6GB") == "GTX 1060" && family("AMD Radeon RX 5600 XT") == "RX 5600"
+            && family("Intel(R) Arc(TM) A380 Graphics") == "Arc A380" && family("AMD Radeon RX 560 Series") == "unknown","the families of the 6 GB cards");
         need(ScalingAdvice.FamilyOf(new Gpu { name = "NVIDIA GeForce RTX 4070 Laptop GPU" },"medium").Base < ScalingAdvice.FamilyOf(new Gpu { name = "NVIDIA GeForce RTX 4070" },"medium").Base,
             "a laptop's card under its desktop family");
 
@@ -3465,7 +3522,7 @@ internal static class Checks {
             var l = new Locale(code);
             string measured = l.T("fgLowBase"), card = l.T("fgLowBaseVram");
             need(measured.Length > 0 && measured.Contains("30") && !measured.Contains("24"),"fgLowBase in " + code + ": " + measured);
-            need(card.Contains("8") && !card.Contains("24") && card.Contains(l.T("qPerformance")),"fgLowBaseVram in " + code + ": " + card);
+            need(card.Contains("8") && !card.Contains("24") && card.Contains(GameMenu.Choice("performance",code)),"fgLowBaseVram in " + code + ": " + card);
         }
         Console.WriteLine("fgLowBase: with frame generation on, one line when the last measure's base is under 30 or it paused, or without a measure on a card of 8 GB or less;"
             + " none with it off; the words in 7 languages");
@@ -3495,7 +3552,7 @@ internal static class Checks {
             intel = card("Intel Arc A770",0x8086,16), gtx = card("NVIDIA GeForce GTX 1660",0x10de,6);
         Func<Gpu,bool,bool,FrameGen> before = (gpu,option,packaged) => { var x = FrameGen.For(gpu,true,null); x.MfgNext(option,packaged); return x; };
         var f = before(rtx40,true,true);
-        Check(f.Mfg == "on" && new[]{"2x","3x","4x","6x"}.All(c => f.Accepts["dlss"].Contains(c)) && !f.Accepts["dlss"].Contains("8x") && !f.Accepts["dlss"].Contains("dynamic"));
+        Check(f.Mfg == "on" && new[]{"2x","3x","4x","5x","6x"}.All(c => f.Accepts["dlss"].Contains(c)) && !f.Accepts["dlss"].Contains("8x") && !f.Accepts["dlss"].Contains("dynamic"));
         Check(f.Locked("3x",null) == null && f.Locked("6x","dlss") == null && f.Generator("4x",null) == "dlss");
         Check(f.Locked("8x","dlss") == "fgBeyondMfg" && f.Locked("dynamic","dlss") == "fgBeyondMfg" && f.Locked("8x",null) == "fgBeyondMfg");
         Check(f.Warnings("6x",null).Any(w => w[0] == "fgWarnCard" && w[2] == "40") && !f.Warnings("6x",null).Any(w => w[0] == "fgWarnMemory"));
@@ -3526,7 +3583,7 @@ internal static class Checks {
             "\"fsr\":{\"available\":true,\"multipliers\":{\"2x\":{\"accepted\":true}}}}}" + (block == null ? "" : ",\"mfg_unlocker\":" + block) + "}");
         Func<string,string,string,string> mfgBlock = (id,loaded,most) => "{\"setting\":" + (id == "off_by_player" ? "false" : "true") + ",\"loaded\":" + loaded + ",\"version\":" + (loaded == "true" ? "\"1.7.3\"" : "null") +
             ",\"reason_id\":\"" + id + "\",\"reason\":\"the engine's words for " + id + ".\",\"most\":" + (most == null ? "null" : "\"" + most + "\"") + "}";
-        var six = new[]{"2x","3x","4x","6x"};
+        var six = new[]{"2x","3x","4x","5x","6x"};
         write("rtx40",mfgBlock("loaded","true","6x"),six);
         f = FrameGen.FromFile(caps); f.MfgNext(true,true);
         Check(f.MfgReport.Loaded && f.MfgReport.Version == "1.7.3" && f.MfgReport.ReasonId == "loaded" && f.MfgReport.Setting == true && f.MfgReport.Most == "6x");
@@ -3564,7 +3621,7 @@ internal static class Checks {
         Check(MfgUnlocker.Status(new MfgReport { ReasonId = "unknown_card" },rtx40,true,true)[0] == "mfgUnknownCard" && MfgUnlocker.Status(null,null,true,true) == null);
         foreach (string code in Locale.Codes) {
             var l = new Locale(code);
-            foreach (var key in new[]{"mfgOption","mfgHint","mfgLoaded","mfgLoadedForced","mfgNext","mfgOffNext","mfgNotPackaged","mfgNotLoaded","mfgWhyFilesMissing","mfgWhyFilesChanged",
+            foreach (var key in new[]{"mfgHint","mfgLoaded","mfgLoadedForced","mfgNext","mfgOffNext","mfgNotPackaged","mfgNotLoaded","mfgWhyFilesMissing","mfgWhyFilesChanged",
                 "mfgWhySettingsChanged","mfgWhyLoadFailed","mfgRtx50","mfgRtx2030Route","mfgNoTarget","mfgUnknownCard","mfgFallbackBefore","mfgFallbackEntering","mfgReactivate","mfgReactivated",
                 "fgBeyondMfg","fgMfgOff","fgMfgNotLoaded"}) {
                 Check(l.Strings.ContainsKey(key) && l.T(key,"×6").Length > 0);
@@ -4061,6 +4118,7 @@ internal static class Checks {
         finally { Environment.SetEnvironmentVariable(key,previous); }
     }
     internal static void Run(string suite,string root) {
+        if (Files.Names.Equals(App.RoamingHome,App.ConsentHome)) throw new InvalidOperationException("self-test: a profile of its own is needed, never the player's");
         if (suite.StartsWith("cli",StringComparison.Ordinal)) {
             Environment.SetEnvironmentVariable("COROQ_CLI_CREATE_DIRS",null);
             Environment.SetEnvironmentVariable("COROQ_CLI_PROFILE_CHANGES",null);
@@ -4649,7 +4707,7 @@ internal static class Checks {
             case "cliAgentsLocal46":
                 AgentsLocal46Checks.Run();
                 break;
-            case "agentsOnByDefault": case "cliFamilies": case "cliMoreReads": case "cliMoreChanges": case "cliFormat":
+            case "agentsOnByDefault": case "cliFamilies": case "cliMoreReads": case "cliMoreChanges": case "cliSettings": case "cliFormat":
                 AgentsMcpChecks.Run(suite,root,home);
                 break;
             case "agentSta": case "agentStaDialog": case "agentStaBanner": case "agentStaLegacy":
@@ -5239,6 +5297,8 @@ internal static class Checks {
             case "fsr4Line43":
                 Fsr4Line43Checks.Run();
                 Shell.Fsr4Line43WindowChecks(home);
+                Fsr4FallbackChecks.Run(root);
+                Shell.Fsr4FallbackWindowChecks(root,home);
                 break;
             case "recoRule":
                 WithFeatureOff(OutputShapes.DefaultLinesVariable,RecoRuleChecks);
@@ -5371,6 +5431,9 @@ internal static class Checks {
             case "prepFewFailed":
                 PrepFewFailed(root);
                 break;
+            case "cardMatrix":
+                CardMatrixChecks.Run();
+                break;
             case "rtxSeries":
                 RtxSeries();
                 break;
@@ -5449,6 +5512,10 @@ internal static class Checks {
                 break;
             case "consoleMoments":
                 OutdatedNotice(root,"consoleMomentsInside");
+                PlayPackage(Path.Combine(root,"prep"),"consolePrepInside");
+                break;
+            case "consolePrepInside":
+                Shell.ConsolePrepChecks(root,home);
                 break;
             case "consoleMomentsInside":
                 Shell.ConsoleMomentsChecks(root,home);

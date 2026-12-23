@@ -143,6 +143,16 @@ internal static class LowLatency44Checks {
         Need(LowLatency.WaitNote(AntiLag,amdOn,true,en) == null && LowLatency.WaitNote(AntiLag,null,true,en) == null && LowLatency.WaitNote(Xell,NotAsked(AntiLag),true,en) == null
             && LowLatency.WaitNote(Xell,Caps(Xell,false,"COROQ_XELL=0",false,null,null),true,en) == null,"no note where the mode runs, without a word, another row's, or a switch at 0");
 
+        foreach (string maker in new[]{AntiLag,Xell}) {
+            string sw = maker == AntiLag ? LowLatency.AntiLagSwitch : LowLatency.XellSwitch;
+            Need(LowLatency.Waits(maker,null,false,Env()) && LowLatency.Waits(maker,NotAsked(maker == AntiLag ? Xell : AntiLag),false,Env()) && LowLatency.Waits(maker,NotAsked(maker),true,Env()),
+                maker + ": a choice waits for the next launch before any game, after another card's, and in a game that did not ask for it");
+            Need(!LowLatency.Waits(maker,Caps(maker,true,null,null,null,null),false,Env()) && !LowLatency.Waits(maker,null,true,Env()) && !LowLatency.Waits(maker,null,false,Env(sw,"1"))
+                && !LowLatency.Waits(maker,null,false,Env(sw,"0")) && !LowLatency.Waits(maker,null,false,Env(LowLatency.ProfileSwitch,"1")),
+                maker + ": at once where the mode runs, where the frames bring it and where a variable sets it");
+        }
+        Need(!LowLatency.Waits(Reflex,null,false,Env()) && !LowLatency.Waits(null,null,false,Env()),"Reflex: at once");
+
         Need(LowLatency.Shown(AntiLag,"on",true,false,Env()) == 0 && LowLatency.Shown(AntiLag,"on",true,true,Env()) == 1 && LowLatency.Shown(AntiLag,"boost",true,true,Env()) == 1
             && LowLatency.Shown(AntiLag,"on",false,true,Env()) == 0 && LowLatency.Shown(AntiLag,"off",true,true,Env()) == 0,"AMD: Off until asked and while anti_lag is false, Boost as On");
         Need(LowLatency.Shown(AntiLag,"on",true,false,Env(LowLatency.AntiLagSwitch,"1")) == 1 && LowLatency.Shown(AntiLag,"on",true,false,Env(LowLatency.ProfileSwitch,"1")) == 1,
@@ -274,13 +284,16 @@ internal sealed partial class Shell {
                 need(says(shell.M("menu.antilag.help")) && row().Labels.SequenceEqual(new[]{off,on}) && row().At == 0 && row().Free,
                     code + ": AMD before any game: its help, free, Off until asked (" + row().Value + ")");
                 need(says(noBoost),code + ": AMD: Boost left out, its reason in the help (" + String.Join(" | ",shell.RowSaid(id)) + ")");
+                need(row().When == SettingRow.Next && says(shell.M("menu.when.launch")),code + ": AMD before any game: at the next launch, as in F10 (" + String.Join(" | ",shell.RowSaid(id)) + ")");
                 shell.RowPick(id,on);
                 need(shell.demoGraphics.Reflex == "on" && shell.demoGraphics.VendorLatency && Equals(shell.demoGraphics.Field("vendor_latency"),true)
                     && shell.demoGraphics.AntiLag && Equals(shell.demoGraphics.Field("anti_lag"),true),code + ": AMD: On picked writes reflex, vendor_latency and anti_lag");
                 need(row().At == 1 && row().Free,code + ": AMD: On shown once asked");
+                need(shell.LatencyWords(shell.demoGraphics) == amdName,code + ": AMD: the presets name Anti-Lag 2 once asked");
                 shell.RowPick(id,off);
                 need(shell.demoGraphics.Reflex == "off" && !shell.demoGraphics.VendorLatency && shell.demoGraphics.Field("vendor_latency") == null,
                     code + ": AMD: Off picked writes reflex off and vendor_latency off");
+                need(shell.LatencyWords(shell.demoGraphics) == null && shell.LatencyWords(settings("on",true)) == null,code + ": AMD: no preset names a low latency that is off");
                 Environment.SetEnvironmentVariable(LowLatency.AntiLagSwitch,"1");
                 amd(null,settings("on",true));
                 need(row().Free && row().At == 1,code + ": AMD, COROQ_ANTILAG2=1: the file's On");
@@ -320,7 +333,19 @@ internal sealed partial class Shell {
                 sweep = shell.CliSweepLock(GameMenu.Find(id),GraphicsSettings.Defaults(),"series-x");
                 need(sweep("on") == null && sweep("boost") == LowLatency.XellNoBoostRefusal,code + ": Intel: the CLI's sweep takes Off and On, not Boost");
                 intel(null,xess);
-                need(row().Label == intelName && !says(xellNote),code + ": Intel while XeSS generates: its own row, no note");
+                need(row().Label == intelName && row().At == 1 && !says(xellNote),code + ": Intel while XeSS generates: its own row, On as in the game, no note");
+                shell.demoGraphics.FrameGeneration = "off";
+                need(row().At == 1 && !says(xellNote),code + ": Intel, XeSS chosen and generation off: On, as in the game");
+                shell.demoGraphics.FrameGenerator = null;
+                need(row().At == 0 && !says(xellNote),code + ": Intel, generation off, its generator on Auto: Off until asked");
+                shell.demoGraphics.FrameGeneration = "2x";
+                need(row().At == 1 && !says(xellNote),code + ": Intel, Auto generates with XeSS: On");
+                shell.RowPick(id,off);
+                need(row().At == 0 && shell.demoGraphics.Reflex == "off" && says(xellNote),code + ": Intel, Off picked while XeSS generates: XeLL named, the game keeps it on");
+                Environment.SetEnvironmentVariable(FrameGen.ArcXess,"0");
+                intel(null,settings("on",true)); shell.demoGraphics.FrameGeneration = "2x";
+                need(row().At == 0 && !says(xellNote),code + ": Intel, " + FrameGen.ArcXess + "=0: FSR generates, Off until asked");
+                Environment.SetEnvironmentVariable(FrameGen.ArcXess,null);
                 intel(LowLatency44Checks.Caps(LowLatency.Xell,true,null,null,"no runtime",null),settings("on",true));
                 string noRuntime = shell.T("fgNotOffered") + " (no runtime)";
                 need(!row().Free && row().Lock == noRuntime && says(noRuntime),code + ": Intel after a game that refused XeLL: locked with the engine's reason");

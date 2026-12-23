@@ -940,6 +940,7 @@ pub(super) fn flush_packs(timeout: Duration) -> bool {
 pub(crate) fn request_list_save() {
     driver::say_soon();
     super::make::retry::say_soon();
+    super::pressure::look_again();
     static LAST: AtomicU64 = AtomicU64::new(0);
     static WRITTEN: AtomicU64 = AtomicU64::new(0);
     let now = crate::host::now_ms();

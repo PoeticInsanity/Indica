@@ -415,6 +415,7 @@ fn null_sampler(at: D3D12_CPU_DESCRIPTOR_HANDLE) {
     unsafe { host.device.CreateSampler(&desc, at) };
 }
 
+pub(crate) mod by_register;
 mod kept_slots;
 pub(crate) use kept_slots::KeptResource;
 mod made_keys;
@@ -778,6 +779,13 @@ impl HostHeap {
         range[0].store(from, Release);
         range[1].store(from + len, Release);
         within(from, from + len)
+    }
+
+    pub(crate) fn heap_view_range(&self) -> Option<(u64, u64)> {
+        use std::sync::atomic::Ordering::Acquire;
+        let (range, _) = &self.heap_view;
+        let end = range[1].load(Acquire);
+        (end != 0).then(|| (range[0].load(Acquire), end))
     }
 
     pub(crate) fn heap_view_place(&self, units: u32) -> Option<(u64, u64, u64)> {
@@ -1193,7 +1201,7 @@ impl HostHeap {
     }
 
     pub(crate) fn raw_at(&self, index: u32, buffer: &ID3D12Resource, offset: u64, len: u64) -> Option<()> {
-        self.raw_at_kept(index, buffer, None, offset, len, true)
+        self.raw_at_kept(index, buffer, None, offset, len, (true, true))
     }
 
     pub(crate) fn raw_at_with(
@@ -1204,11 +1212,15 @@ impl HostHeap {
         offset: u64,
         len: u64,
     ) -> Option<()> {
-        self.raw_at_kept(index, buffer, lease, offset, len, true)
+        self.raw_at_kept(index, buffer, lease, offset, len, (true, true))
     }
 
     pub(crate) fn raw_at_held(&self, index: u32, buffer: &ID3D12Resource, offset: u64, len: u64) -> Option<()> {
-        self.raw_at_kept(index, buffer, None, offset, len, false)
+        self.raw_at_kept(index, buffer, None, offset, len, (false, true))
+    }
+
+    pub(crate) fn raw_by_register(&self, index: u32, buffer: &ID3D12Resource, offset: u64, len: u64) -> Option<()> {
+        self.raw_at_kept(index, buffer, None, offset, len, (false, by_register::noted()))
     }
 
     fn raw_at_kept(
@@ -1218,10 +1230,12 @@ impl HostHeap {
         lease: Option<&std::sync::Arc<crate::memory::direct_slab::DirectLease>>,
         offset: u64,
         len: u64,
-        keep_in_slot: bool,
+        (keep_in_slot, noted): (bool, bool),
     ) -> Option<()> {
-        self.set_shift(index, 0);
-        self.set_address(index, 0);
+        if noted {
+            self.set_shift(index, 0);
+            self.set_address(index, 0);
+        }
         let Some(host) = host() else {
             self.keep(index, None);
             return None;
@@ -1262,7 +1276,7 @@ impl HostHeap {
     }
 
     pub(crate) fn raw_uav_at(&self, index: u32, buffer: &ID3D12Resource, offset: u64, len: u64) {
-        self.raw_uav_at_kept(index, buffer, None, offset, len, true);
+        self.raw_uav_at_kept(index, buffer, None, offset, len, (true, true));
     }
 
     pub(crate) fn raw_uav_at_with(
@@ -1273,11 +1287,11 @@ impl HostHeap {
         offset: u64,
         len: u64,
     ) {
-        self.raw_uav_at_kept(index, buffer, lease, offset, len, true);
+        self.raw_uav_at_kept(index, buffer, lease, offset, len, (true, true));
     }
 
-    pub(crate) fn raw_uav_at_held(&self, index: u32, buffer: &ID3D12Resource, offset: u64, len: u64) {
-        self.raw_uav_at_kept(index, buffer, None, offset, len, false);
+    pub(crate) fn raw_uav_by_register(&self, index: u32, buffer: &ID3D12Resource, offset: u64, len: u64) {
+        self.raw_uav_at_kept(index, buffer, None, offset, len, (false, by_register::noted()));
     }
 
     fn raw_uav_at_kept(
@@ -1287,7 +1301,7 @@ impl HostHeap {
         lease: Option<&std::sync::Arc<crate::memory::direct_slab::DirectLease>>,
         offset: u64,
         len: u64,
-        keep_in_slot: bool,
+        (keep_in_slot, noted): (bool, bool),
     ) {
         let Some(host) = host() else { return };
         let elements = (len / 4).clamp(1, u64::from(u32::MAX)) as u32;
@@ -1313,8 +1327,10 @@ impl HostHeap {
             );
             crate::diag::view_targets::record_descriptor_write(self.cpu(index), Some(buffer), "as a root view's raw buffer view")
         };
-        self.set_shift(index, 0);
-        self.set_address(index, 0);
+        if noted {
+            self.set_shift(index, 0);
+            self.set_address(index, 0);
+        }
         if keep_in_slot {
             self.keep_shown(index, buffer, lease);
         } else {
@@ -2902,6 +2918,7 @@ fn make_twin_uav(
     desc: Option<&D3D12_UNORDERED_ACCESS_VIEW_DESC>,
 ) -> Option<D3D12_UNORDERED_ACCESS_VIEW_DESC> {
     let d = unsafe { twin.GetDesc() };
+    crate::submission::barriers::twin_kinds::viewed(d.Format.0, desc.map_or(0, |v| v.Format.0));
     let mut desc = desc.cloned().unwrap_or_else(|| {
         let mut all = D3D12_UNORDERED_ACCESS_VIEW_DESC {
             ViewDimension: D3D12_UAV_DIMENSION_TEXTURE2D,
@@ -3242,9 +3259,10 @@ fn resolve_placed(view: &View, making: bool) -> Option<View> {
     Some(View::Shader(texture as usize, words))
 }
 
+#[repr(C)]
 pub(crate) struct TextureUse {
-    pub(crate) placed: Option<View>,
     pub(crate) side: TextureSide,
+    pub(crate) placed: Option<View>,
 }
 
 #[derive(Default)]
@@ -3633,4 +3651,19 @@ fn typed_views_reach_past_their_last_element_within_their_copy() {
     assert_eq!(clamp_elements(0, count, 4, 1 << 16), count);
     assert_eq!(clamp_elements(0, count, 4, 28800), 7200);
     assert_eq!(with_slack(0, 4), 0);
+}
+
+#[test]
+fn a_view_of_a_packed_copy_reaches_as_far_as_on_64_kib() {
+    for len in (4..200_000u64).step_by(1_236) {
+        for element in [1, 2, 4, 8, 12, 16, 28, 64, 96] {
+            let all = len / element;
+            for (first, count) in [(0, all), (0, 1), (all / 2, all - all / 2), (all.saturating_sub(1), 1)] {
+                let count = with_slack(count as u32, element);
+                let on = |width: u64| clamp_elements(first, count, element, width);
+                let (packed, apart) = (crate::memory::heaps::packed_width(len), len.next_multiple_of(1 << 16));
+                assert_eq!(on(packed), on(apart), "{count} elements of {element} bytes from {first}, in {len} bytes");
+            }
+        }
+    }
 }

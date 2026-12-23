@@ -56,6 +56,10 @@ pub(crate) fn unfilled(table: u64) -> Described {
     load_persistent().and_then(|p| p.at(table)).map_or(Described::None, Described::Persistent)
 }
 
+pub(super) fn size_of(layout: u64) -> u32 {
+    u32::from(unsafe { ((layout + 8) as *const u16).read_unaligned() })
+}
+
 pub(crate) fn entries(described: Described, out: &mut Vec<u32>) -> Option<u32> {
     entries_with(described, out, plan::enabled())
 }
@@ -70,7 +74,7 @@ pub(super) fn entries_with(described: Described, out: &mut Vec<u32>, planned: bo
         return None;
     }
     let byte = |at: u64| -> u32 { u32::from(unsafe { ((layout + at) as *const u8).read() }) };
-    let count = u32::from(unsafe { ((layout + 8) as *const u16).read_unaligned() });
+    let count = size_of(layout);
     let runs = if persistent {
         [(SRV, byte(10) + byte(11)), (UAV, byte(12) + byte(13)), (CBV, byte(15))]
     } else {
@@ -102,6 +106,31 @@ pub(super) fn entries_with(described: Described, out: &mut Vec<u32>, planned: bo
         }
     }
     Some(count)
+}
+
+pub(crate) fn names(described: Described, mut each: impl FnMut(u32, u32, u32)) {
+    const NAME: u32 = 0x7FF;
+    let (layout, first_runs) = match described {
+        Described::None => return,
+        Described::Transient(layout) => (layout, false),
+        Described::Persistent(i) => match load_persistent().and_then(|p| p.layouts.get(i as usize)) {
+            Some(&layout) => (layout, true),
+            None => return,
+        },
+    };
+    if layout == 0 {
+        return;
+    }
+    let byte = |at: u64| -> u32 { u32::from(unsafe { ((layout + at) as *const u8).read() }) };
+    let first = |at: u64| if first_runs { byte(at) } else { 0 };
+    let mut at = layout + 24;
+    for (class, n) in [(SRV, first(10) + byte(11)), (UAV, first(12) + byte(13)), (CBV, byte(15))] {
+        for _ in 0..n {
+            let word = unsafe { (at as *const u32).read_unaligned() };
+            at += 4;
+            each(word >> 16 & 0x3FF, class, word & NAME);
+        }
+    }
 }
 
 static OBJECT_LOCATION: [AtomicUsize; 5] = [const { AtomicUsize::new(0) }; 5];
@@ -230,6 +259,10 @@ pub(crate) enum N {
     CarryDifferent,
     #[cfg(feature = "diagnostics")]
     CarrySetEnded,
+    #[cfg(feature = "diagnostics")]
+    OnceCompared,
+    #[cfg(feature = "diagnostics")]
+    OnceDifferent,
     RootTables,
     RootTablesSame,
     RootViews,
@@ -252,9 +285,19 @@ pub(crate) enum N {
     BundlesAsked,
     StagesKept,
     StagesFound,
+    Shifted,
+    ShiftedApart,
+    RoomAsked,
+    LeftEntries,
+    LeftUnread,
+    OnceConstants,
+    OncePlaces,
+    OnceNamed,
+    OnceFirst,
+    Straight,
 }
 
-const COUNTER_COUNT: usize = N::StagesFound as usize + 1;
+const COUNTER_COUNT: usize = N::Straight as usize + 1;
 
 static GLOBAL_COUNTS: [AtomicU64; COUNTER_COUNT] = [const { AtomicU64::new(0) }; COUNTER_COUNT];
 
@@ -269,12 +312,17 @@ thread_local! {
 
 const FLUSH_EVERY: u32 = 256;
 
+#[inline]
+pub(crate) fn counting() -> bool {
+    cfg!(feature = "diagnostics") || crate::diag::card_time::times()
+}
+
 pub(crate) fn add(n: N, by: u64) {
     if matches!(n, N::Dropped | N::OddLayouts | N::Reshaped) {
         GLOBAL_COUNTS[n as usize].fetch_add(by, Relaxed);
         return;
     }
-    if !(cfg!(feature = "diagnostics") || crate::diag::card_time::times()) {
+    if !counting() {
         return;
     }
     THREAD_COUNTS.with(|l| {
@@ -323,9 +371,14 @@ fn format_counts(v: &[f64; COUNTER_COUNT]) -> String {
          set; {:.0} transient lists built from the list of the fill before at their root slot, {:.0} entries carried \
          from it, {:.0} of those lists in its place (no word changed); root arguments at a bind, sent and not sent as \
          the host list had them: tables {:.0} and {:.0}, views {:.0} and {:.0}, blocks of constants {:.0} and {:.0}; \
-         {:.1} lists built afresh for kept vectors of another length; {:.0} binds of a standing list read in place by \
+         {:.1} lists built afresh for kept vectors of another length; {:.0} transient lists made in one pass over their \
+         records (COROQ_TABLE_LISTS_STRAIGHT); {:.0} binds of a standing list read in place by \
          the quick path (COROQ_TABLES_FAST_PATH); {:.1} standing lists built again, their \
-         filled constants written since{}{}",
+         filled constants written since; {:.0} lists written with a shifted raw view among theirs, {:.0} copied at a \
+         bind for it (COROQ_TABLE_SHIFTS_KEPT); scratch memory asked of the host list {:.0} times for them \
+         (COROQ_TABLE_LISTS_ROOM); {:.0} entries of lists given up for another, {:.0} of them read by no stage; \
+         entries named from their record alone: {:.0} constants and {:.0} raw views in the fed heap, {:.0} shared views \
+         the list had named, {:.0} it had not (COROQ_ENTRIES_AT_ONCE){}{}",
         at(N::Fills),
         at(N::BuiltTransient),
         at(N::BuiltPersistent),
@@ -353,8 +406,18 @@ fn format_counts(v: &[f64; COUNTER_COUNT]) -> String {
         at(N::RootConstants),
         at(N::RootConstantsSame),
         at(N::Reshaped),
+        at(N::Straight),
         at(N::Quick),
         at(N::Touched),
+        at(N::Shifted),
+        at(N::ShiftedApart),
+        at(N::RoomAsked),
+        at(N::LeftEntries),
+        at(N::LeftUnread),
+        at(N::OnceConstants),
+        at(N::OncePlaces),
+        at(N::OnceNamed),
+        at(N::OnceFirst),
         format_promoted(v),
         format_carry_check(v),
     )
@@ -387,10 +450,13 @@ fn format_carry_check(_v: &[f64; COUNTER_COUNT]) -> String {
     #[cfg(feature = "diagnostics")]
     return format!(
         "; check: {:.0} carried words compared with the word a build finds, {:.3} different, {:.3} more a slot of \
-         an ended set of views of per-frame memory",
+         an ended set of views of per-frame memory; {:.0} entries named from their record alone compared with what \
+         their steps find, {:.3} different",
         _v[N::CarryCompared as usize],
         _v[N::CarryDifferent as usize],
         _v[N::CarrySetEnded as usize],
+        _v[N::OnceCompared as usize],
+        _v[N::OnceDifferent as usize],
     );
     #[cfg(not(feature = "diagnostics"))]
     String::new()
@@ -400,6 +466,12 @@ fn format_carry_check(_v: &[f64; COUNTER_COUNT]) -> String {
 pub(crate) fn line(frames: f64) {
     static SEEN: Mutex<[u64; COUNTER_COUNT]> = Mutex::new([0; COUNTER_COUNT]);
     tracing::debug!("  descriptor tables from the title's fills per frame: {}", format_counts(&per_frame_counts(&SEEN, frames)));
+}
+
+#[cfg(test)]
+pub(crate) fn text_for_test(frames: f64) -> String {
+    static SEEN: Mutex<[u64; COUNTER_COUNT]> = Mutex::new([0; COUNTER_COUNT]);
+    format_counts(&per_frame_counts(&SEEN, frames))
 }
 
 pub(crate) fn report(frames: f64) {

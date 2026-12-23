@@ -46,6 +46,7 @@
   "playMods": "{0}, {1} mods on",
   "playNewDriver": "The graphics driver changed, so the shaders are rebuilt once",
   "playNewEngine": "Coroq changed, so the shaders are rebuilt once",
+  "playNewFolder": "Coroq is in another folder, so the shaders are rebuilt once",
   "playAfterGame": "Its shaders come after those of {0}",
   "playNowSub": "Some stutter at first",
   "playRetryKept": "Trying again keeps what is ready",

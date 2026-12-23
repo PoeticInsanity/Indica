@@ -17,7 +17,7 @@ internal static class MfgUnlocker {
     internal const string Folder = "mfg-unlocker";
     internal const string ConfigName = "RTXMFG-Universal.json", StatusName = "RTXMFG-Universal.status.json";
     internal static readonly TimeSpan AfterScene = TimeSpan.FromSeconds(60);
-    internal static readonly string[] Multipliers = {"3x","4x","6x"};
+    internal static readonly string[] Multipliers = {"3x","4x","5x","6x"};
     internal static readonly string[] Causes = {"before_world","entering_world"};
 
     internal static bool On(GraphicsSettings g) { object v = g.Field(Field); return !(v is bool) || (bool)v; }

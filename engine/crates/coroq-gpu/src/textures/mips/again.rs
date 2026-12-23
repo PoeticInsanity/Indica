@@ -146,6 +146,7 @@ mod tests {
             given_up: false,
             issued: true,
             done: PieceMasks::new(),
+            sent: Default::default(),
             name: None,
             found: false,
         }

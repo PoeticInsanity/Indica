@@ -97,7 +97,7 @@ internal static class VramFit {
         internal static Choice Of(GraphicsSettings g,Gpu gpu) {
             return new Choice { Upscaler = g.Upscaler, DlssMode = g.DlssMode, DlssPreset = g.DlssPreset, FrameGeneration = g.FrameGeneration,
                 FrameGenerator = g.FrameGenerator, RayReconstruction = g.RayReconstruction, FrameWarp = g.FrameWarp,
-                NeuralRendering = g.SwitchWord("dlss_nr") != "off" && gpu != null && gpu.RtxSeries == 50, TextureDetail = g.TextureDetail,
+                NeuralRendering = g.SwitchWord("dlss_nr") != "off" && Dlss5.Offered(gpu), TextureDetail = g.TextureDetail,
                 NeuralScale = Int32.Parse(g.SwitchWord("dlss_nr_scale"),CultureInfo.InvariantCulture) / 100.0,
                 NeuralPasses = Int32.Parse(g.SwitchWord("dlss_nr_passes"),CultureInfo.InvariantCulture),
                 ProDetail = Ultra(g,"bvh_quality") && Ultra(g,"vehicle_max_texture_quality") };
@@ -237,7 +237,7 @@ internal static class VramFit {
         bool imported = !nvidia && g.FrameGenerator == "dlss", alternate = imported || g.FrameGenerator == "fsr" || g.FrameGenerator == "xess";
         long fg = enabled && multiplier >= 2 ? m.Fg[imported ? 0 : Math.Min(multiplier - 2,2)] + extra + (alternate ? m.AlternateGenerator : 0) : 0;
         add("frame_generation",fg);
-        if (nvidia && enabled && g.FrameWarp && (fg == 0 || !alternate)) add("frame_warp",(fg > 0 ? m.WarpWithFg : m.Warp) + Math.Max(0,Round(delta * m.WarpRate)));
+        if (enabled && g.FrameWarp) add("frame_warp",(fg > 0 ? m.WarpWithFg : m.Warp) + Math.Max(0,Round(delta * m.WarpRate)));
         bool over = r.Budget > 0 && r.Estimate >= r.Budget + m.Over;
         r.Tight = r.Budget > 0 && r.Estimate + m.Margin(r.Budget) >= r.Budget;
         if (r.Tight) {

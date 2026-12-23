@@ -331,7 +331,7 @@ internal sealed partial class Shell {
     Dictionary<string,Dictionary<string,string>> DemoConsoleValues() {
         var values = new Dictionary<string,Dictionary<string,string>> {
             {"series-x",new Dictionary<string,string> { {"resolution","3840x2160"}, {"frame_rate","30"}, {"directional_shadow_quality","high"},
-                {"local_shadow_quality","high"}, {"volumetrics_quality","high"}, {"reflection_quality","high"}, {"taa","1"} }},
+                {"local_shadow_quality","high"}, {"volumetrics_quality","high"}, {"reflection_quality","high"}, {"rt_local_shadows","medium"}, {"taa","1"} }},
             {"series-s",new Dictionary<string,string> { {"resolution","1920x1080"}, {"frame_rate","30"}, {"directional_shadow_quality","medium"},
                 {"local_shadow_quality","low"}, {"volumetrics_quality","medium"}, {"reflection_quality","medium"}, {"taa","1"} }},
         };
@@ -479,7 +479,7 @@ internal sealed partial class Shell {
                 if (shot.StartsWith("tour-empty-")) prefs.library.Clear();
                 setupStep = 0; setupError = null; setupPicked = null; setupGame = null; demoGraphics = null; demoCapabilities = null;
                 if (HeavyShots.Contains(shot)) { demoGraphics = GraphicsSettings.Defaults(); demoGraphics.Upscaler = "off"; demoGraphics.Resolution = "3840x2160"; demoGraphics.RayTracingMode = "dxr"; }
-                foreach (var entry in prefs.library) { entry.mfgFallback = null; entry.routeFallback = null; }
+                foreach (var entry in prefs.library) { entry.mfgFallback = null; entry.routeFallback = null; entry.fsr4Fallback = null; }
                 playing = false; playGame = null; sessionConsole = shot == "session-console" ? "series-s" : null;
                 current = prefs.library.Count > 0 ? prefs.library[shot == "details-custom" ? 1 : 0] : null;
                 if (shot == "session-console" && current != null) { current.console = "series-s"; demoGraphics = GraphicsSettings.Defaults(); demoGraphics.ConsoleRequest = "series-x"; }

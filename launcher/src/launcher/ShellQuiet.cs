@@ -7,8 +7,10 @@ using System.Windows.Interop;
 
 namespace Coroq {
 internal sealed partial class Shell {
-    const string MinimizeSwitch = "COROQ_LAUNCHER_MINIMIZE";
+    const string MinimizeSwitch = "COROQ_LAUNCHER_MINIMIZE", StillSwitch = "COROQ_LAUNCHER_STILL";
     readonly bool minimizeInGame = Environment.GetEnvironmentVariable(MinimizeSwitch) != "0" && !EngineSwitches.OffForLauncher(MinimizeSwitch,Engine.Folder);
+    readonly bool stillInGame = Environment.GetEnvironmentVariable(StillSwitch) != "0" && !EngineSwitches.OffForLauncher(StillSwitch,Engine.Folder);
+    bool stilled;
     enum GameWindow { Idle, Waiting, Automatic, Manual }
     GameWindow gameWindow;
     bool manualRestart, deferShared, quietJournal;
@@ -16,6 +18,9 @@ internal sealed partial class Shell {
     WindowState restoreTo = WindowState.Normal;
     internal static readonly TimeSpan JournalEvery = TimeSpan.FromMilliseconds(200), JournalQuiet = TimeSpan.FromSeconds(1);
     internal static bool QuietFor(Preferences p) { return p != null && !p.stayOpenWhilePlaying; }
+    internal static bool StillFor(JournalSession journal,int benchEvents,bool inUse) {
+        return !inUse && !journal.Ended && !journal.EngineCode.HasValue && (journal.Startup == "world" || journal.WorldAt != 0 || benchEvents > 0);
+    }
 
     void QuietStart(bool continuing = false) {
         quietJournal = false;
@@ -46,6 +51,11 @@ internal sealed partial class Shell {
         }
         if (WindowState == WindowState.Minimized) { quietJournal = true; Hush(); }
     }
+    void StillTick(JournalSession journal) {
+        stilled = stillInGame && playing && StillFor(journal,bench == null ? 0 : bench.Events,IsActive);
+        SettleMotion();
+    }
+    void SettleMotion() { if (quiet || stilled) Motion.Hold(); else Motion.Release(); }
 
     void QuietStateChanged() {
         if (minimizeInGame) {
@@ -66,6 +76,8 @@ internal sealed partial class Shell {
     }
 
     void QuietEnd(bool again) {
+        stilled = false;
+        SettleMotion();
         if (minimizeInGame) {
             bool restore = gameWindow == GameWindow.Automatic;
             manualRestart = again && gameWindow == GameWindow.Manual;
@@ -100,7 +112,7 @@ internal sealed partial class Shell {
     internal void Hush() {
         if (quiet) return;
         quiet = true;
-        Motion.Hold();
+        SettleMotion();
         sessionTimer.Stop();
         if (padTimer != null) padTimer.Stop();
         if (minimizeInGame) {
@@ -113,7 +125,7 @@ internal sealed partial class Shell {
     internal void Wake() {
         if (!quiet) return;
         quiet = false;
-        Motion.Release();
+        SettleMotion();
         if (padTimer != null) padTimer.Start();
         if (minimizeInGame) {
             if (savesCalm != null && (savesDirty || historyDirty || shotsDirty)) savesCalm.Start();

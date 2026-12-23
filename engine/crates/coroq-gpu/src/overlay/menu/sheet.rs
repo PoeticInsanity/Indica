@@ -214,6 +214,7 @@ pub struct Sheet {
     pub list: Option<List>,
     pub see_game: bool,
     pub sets_panel: bool,
+    pub strip_high: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

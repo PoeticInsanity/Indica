@@ -11,6 +11,8 @@ pub(crate) mod again;
 mod ahead;
 pub(crate) use ahead::{ahead_hold, ahead_pressed};
 mod cap_source;
+#[cfg(test)]
+mod city;
 pub(crate) mod config_fit;
 pub(crate) use cap_source::Source;
 mod drain;
@@ -28,6 +30,7 @@ pub(crate) mod pressure;
 mod reservation;
 mod reset_grace;
 mod rules;
+pub(crate) mod six_gb;
 pub mod small_profile;
 pub(crate) mod trim;
 pub(crate) mod vram_model;
@@ -461,6 +464,11 @@ pub(crate) fn upscaler_changed() {
     if let Some(f) = figures_now() {
         reset_grace::changed(f.used, f.mapped_target());
     }
+}
+
+pub(crate) fn room_for_new_targets() -> bool {
+    let targets = crate::textures::resource::HOST_TEXTURES[1].load(Relaxed);
+    figures().is_none_or(|f| f.used.saturating_add(targets) <= f.target())
 }
 
 pub(crate) fn room_short(bytes: u64) -> bool {

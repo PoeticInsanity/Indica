@@ -134,8 +134,8 @@ internal static class CliBenchChecks {
         try { Need(Cli.Settings() == Cli.Ok,"settings ends done"); }
         finally { Cli.Sink = null; Cli.AsJson = false; }
         var docs = lines.Select(l => Files.Json.Deserialize<Dictionary<string,object>>(l)).ToList();
-        Need(docs.Count == GameMenu.Settings.Length + 1 && docs.Take(GameMenu.Settings.Length).All(d => d.Keys.SequenceEqual(Cli.SettingKeys))
-            && docs.Last()["event"] as string == "result" && (int)docs.Last()["settings"] == GameMenu.Settings.Length && docs[0]["key"] as string == GameMenu.Settings[0].Key,
+        Need(docs.Count == CliSettings.All.Length + 1 && docs.Take(CliSettings.All.Length).All(d => d.Keys.SequenceEqual(Cli.SettingKeys))
+            && docs.Last()["event"] as string == "result" && (int)docs.Last()["settings"] == CliSettings.All.Length && docs[0]["key"] as string == GameMenu.Settings[0].Key,
             "the settings' lines");
         Console.WriteLine("cliSweep: " + GameMenu.Settings.Length + " settings by their words through graphics.json, a sweep's values and refusals, its steps, the noise from the reference's runs, the verdicts, the JSON's fields");
     }

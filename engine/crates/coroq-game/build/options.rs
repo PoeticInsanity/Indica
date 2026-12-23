@@ -122,7 +122,7 @@ const PLAYER_OPTION: Record = Record {
     ],
 };
 
-const DLSS_ELSE_FSR: &str = "DLSS where the card has it, else FSR";
+const BY_CARD: &str = "DLSS where the card has it, XeSS on Intel Arc, else FSR";
 
 pub const ENGINE_DEFAULTS: VariantTexts = VariantTexts {
     choice: &TARGET,
@@ -131,10 +131,10 @@ pub const ENGINE_DEFAULTS: VariantTexts = VariantTexts {
         ("upscaler_scale", "quality"),
         ("render_scale", "75%"),
         ("reflex", "on"),
-        ("upscaler", DLSS_ELSE_FSR),
+        ("upscaler", BY_CARD),
         ("sharpening", "off"),
         ("frame_generation", "off"),
-        ("frame_generator", DLSS_ELSE_FSR),
+        ("frame_generator", BY_CARD),
         ("texture_detail", "full"),
         ("draw_distance", "100%"),
         ("crowd_density", "100%"),

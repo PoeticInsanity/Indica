@@ -24,6 +24,11 @@ internal static class Presets {
         string[] here;
         return name != OfThisPc && !Left.Contains(name) && !(dot > 0 && Machine.TryGetValue(name,out here) && here.Contains(key.Substring(dot + 1)));
     }
+    internal static bool OfThisScreen(string key) {
+        int dot = key.IndexOf('.');
+        string[] here;
+        return dot > 0 && ThisScreen.TryGetValue(key.Substring(0,dot),out here) && here.Contains(key.Substring(dot + 1));
+    }
     internal static bool SameName(string a,string b) { return a != null && b != null && String.Equals(a,b,StringComparison.CurrentCultureIgnoreCase); }
 
     internal const int MostBytes = 64 * 1024;

@@ -40,7 +40,7 @@ fn switch_on(value: Option<&str>) -> bool {
 }
 
 #[derive(Default)]
-pub(super) struct Room {
+pub(crate) struct Room {
     ready: [u64; SIZES],
     ease_ms: [u64; SIZES],
     next: u64,
@@ -51,7 +51,7 @@ impl Room {
         self.ready == [0; SIZES]
     }
 
-    fn asked(&mut self, refused: [u64; SIZES], free: [u64; SIZES], now_ms: u64) -> [u64; SIZES] {
+    pub(crate) fn asked(&mut self, refused: [u64; SIZES], free: [u64; SIZES], now_ms: u64) -> [u64; SIZES] {
         std::array::from_fn(|i| {
             let refused = refused[i].min(READY_MOST);
             if refused > 0 {

@@ -8,13 +8,16 @@ use windows::core::Interface;
 
 use crate::host::HostList;
 use crate::host::vendor_profile::{self, Lever};
+use crate::textures::resource::twin_pages::{self, Entry};
 
 pub(crate) mod card_copy;
 pub(crate) mod card_writes;
 pub(crate) mod coalesce;
+pub(crate) mod compute_side;
 pub(crate) mod discard;
 pub(crate) mod stages;
 pub(crate) mod structure_chain;
+pub(crate) mod twin_kinds;
 pub(crate) mod twin_scope;
 
 pub(crate) const SYNC_NONE: u32 = 0;
@@ -261,7 +264,7 @@ fn twin_written_before(before: (u32, u32, u32)) -> (u32, u32, u32) {
 }
 
 pub(crate) fn made_in(layout: u32, depth_unordered: bool) -> u32 {
-    match translate_side(layout, ACCESS_COMMON, SYNC_ALL, depth_unordered).0 {
+    match translate_side(compute_side::shared_layout(layout), ACCESS_COMMON, SYNC_ALL, depth_unordered).0 {
         LAYOUT_UNDEFINED => LAYOUT_COMMON,
         layout => layout,
     }
@@ -370,11 +373,15 @@ pub(crate) fn read_first(texture: &ID3D12Resource, last: u32, depth: bool) -> Op
 }
 
 pub(crate) fn record_textures(list: &ID3D12GraphicsCommandList, barriers: &[TextureBarrier]) {
-    if barriers.is_empty() {
+    record_on(list, &[], barriers);
+}
+
+pub(crate) fn record_on(list: &ID3D12GraphicsCommandList, globals: &[GlobalBarrier], textures: &[TextureBarrier]) {
+    if globals.is_empty() && textures.is_empty() {
         return;
     }
     match list.cast::<ID3D12GraphicsCommandList7>() {
-        Ok(list7) => issue_barriers(&list7, &[], barriers),
+        Ok(list7) => issue_barriers(&list7, globals, textures),
         Err(e) => crate::host::fail_hr(e.code(), format_args!("a host list is no ID3D12GraphicsCommandList7 ({e})")),
     }
 }
@@ -549,12 +556,46 @@ pub(crate) struct DecodedCall {
     zeros: Vec<(usize, discard::Zeros)>,
     candidates: Vec<crate::submission::keep_contents::Candidate>,
     twins: Vec<(bool, usize, std::sync::Arc<crate::textures::resource::Twin>, [u32; 6])>,
+    twin_moves: Vec<(std::sync::Arc<crate::textures::resource::Twin>, [u32; 6], Entry, Option<crate::memory::sparse::Span>)>,
     discards: bool,
     refused: u32,
+    pool_touched: Vec<crate::memory::alias_pool::contents::Touched>,
     #[cfg(feature = "diagnostics")]
     told: Vec<(usize, u32)>,
     #[cfg(feature = "diagnostics")]
     ranged_named: Vec<usize>,
+}
+
+pub(crate) fn title_barriers(count: u32, groups: *const u8, mut each: impl FnMut(usize, [u32; 6], [u32; 2])) {
+    if groups.is_null() || count > GROUP_LIMIT {
+        return;
+    }
+    let groups = unsafe { std::slice::from_raw_parts(groups.cast::<GuestGroup>(), count as usize) };
+    let waits = |sync: [u32; 2], access: [u32; 2]| {
+        [sync[0], sync[1], access[0], access[1]].iter().fold(0x811C_9DC5, |h: u32, &w| (h ^ w).wrapping_mul(0x0100_0193).rotate_left(7))
+    };
+    for group in groups.iter().filter(|g| !g.records.is_null() && g.count <= ENTRY_LIMIT) {
+        let count = group.count as usize;
+        match group.kind {
+            KIND_TEXTURE => {
+                for r in unsafe { std::slice::from_raw_parts(group.records.cast::<GuestTextureBarrier>(), count) } {
+                    if r.resource != 0 {
+                        each(r.resource, r.sub, r.layout);
+                    }
+                }
+            }
+            KIND_BUFFER => {
+                for r in unsafe { std::slice::from_raw_parts(group.records.cast::<GuestBufferBarrier>(), count) } {
+                    each(0, WHOLE, [waits(r.sync, r.access), 0]);
+                }
+            }
+            _ => {
+                for r in unsafe { std::slice::from_raw_parts(group.records.cast::<GlobalBarrier>(), count) } {
+                    each(0, WHOLE, [waits(r.sync, r.access), 1]);
+                }
+            }
+        }
+    }
 }
 
 pub(crate) fn undefined_entries(count: u32, groups: *const u8, out: &mut Vec<usize>) {
@@ -588,8 +629,10 @@ pub(crate) fn decode_call(count: u32, groups: *const u8, read: &mut DecodedCall)
     read.zeros.clear();
     read.candidates.clear();
     read.twins.clear();
+    read.twin_moves.clear();
     read.discards = false;
     read.refused = 0;
+    read.pool_touched.clear();
     #[cfg(feature = "diagnostics")]
     {
         read.told.clear();
@@ -706,6 +749,8 @@ impl DecodedCall {
 
     fn convert_texture_entry(&mut self, r: &GuestTextureBarrier) {
         use windows::core::Interface;
+        let shared = compute_side::shared_with_graphics(r);
+        let r = shared.as_ref().unwrap_or(r);
         let resource = r.resource as crate::device::object::This;
         let touch = crate::memory::alias_pool::rules::Touch::of_barrier(r.layout, r.flags);
         let Some((copy, twin)) = (!resource.is_null())
@@ -719,10 +764,22 @@ impl DecodedCall {
         if copy.rest().is_some() {
             return;
         }
+        if crate::memory::alias_pool::contents::watched() {
+            let writes = is_write_layout(r.layout[1])
+                || (r.layout[1] == LAYOUT_COMMON && r.access[1] & ACCESS_UNORDERED_ACCESS != 0);
+            let address = crate::textures::resource::address_of(resource);
+            self.pool_touched.extend(crate::memory::alias_pool::contents::Touched::at(
+                address,
+                !copy.shared(),
+                r.layout,
+                r.flags,
+                writes,
+            ));
+        }
         discard::note_written(&copy, r.layout[1]);
         let depth_unordered = crate::textures::resource::depth_and_unordered(resource);
         let [mut before, mut after] = [0, 1].map(|i| translate_side(r.layout[i], r.access[i], r.sync[i], depth_unordered));
-        let actions = twin.as_ref().map(|_| twin_scope::decide(r.layout, r.flags));
+        let mut actions = twin.as_ref().map(|_| twin_scope::decide(r.layout, r.flags));
         let transfer = actions.is_some_and(|a| a.global || a.copy.is_some());
         if coalesce::skips_read_after_read(before.0, after.0, r.flags, transfer) {
             return;
@@ -731,9 +788,22 @@ impl DecodedCall {
             self.copies.push(copy.clone());
         }
         let at = self.copies.len() - 1;
-        let twin_held = twin.is_some();
+        let mut brought_back = false;
+        if let Some(twin) = &twin
+            && let Some(pages) = twin.pages()
+            && let Some(entry) = twin_pages::entry(r.layout, r.flags)
+        {
+            let held;
+            (held, brought_back) = pages.recorded(r.sub, entry, !copy.shared() && crate::submission::keep_contents::on());
+            self.twin_moves.push((twin.clone(), r.sub, entry, held));
+        }
+        if brought_back {
+            actions = actions.map(|actions| twin_scope::Actions { copy: Some(true), ..actions });
+        }
+        let twin_held = twin.is_some() && !brought_back;
         if let Some((twin, actions)) = twin.zip(actions) {
             if actions.global {
+                twin.note_used();
                 self.take(GlobalBarrier {
                     sync: r.sync,
                     access: r.access,
@@ -790,7 +860,12 @@ impl DecodedCall {
                     r.layout[1]
                 )
             });
-        self.candidates.push(crate::submission::keep_contents::candidate([before.0, after.0], twin_held, copy.shared(), kept));
+        self.candidates.push(crate::submission::keep_contents::candidate(
+            [before.0, after.0],
+            twin_held,
+            copy.shared(),
+            kept || brought_back,
+        ));
     }
 
     fn append_kept(&mut self, g: GlobalBarrier) {
@@ -959,6 +1034,10 @@ pub(crate) fn wait(list: &HostList, wait: Wait) {
     }
     #[cfg(feature = "diagnostics")]
     crate::passes::by(wait.counter_slot());
+    crate::diag::card_time::barriers(list, || match wait {
+        Wait::ClampAfter => crate::diag::card_time::CLAMP_WAITS,
+        _ => crate::diag::card_time::COPY_WAITS,
+    });
     list.list7.global_barrier(wait.as_barrier());
 }
 
@@ -973,7 +1052,8 @@ pub(crate) fn record_groups(list: &ID3D12GraphicsCommandList7, globals: &[Global
 }
 
 fn issue_barriers(list7: &ID3D12GraphicsCommandList7, globals: &[GlobalBarrier], textures: &[TextureBarrier]) {
-    coalesce::record_ordered(globals, textures, 0, |groups| unsafe { list7.Barrier(groups) });
+    crate::diag::card_time::waited(list7, || stages::waits(globals, textures));
+    coalesce::record_ordered(list7, globals, textures, 0);
 }
 
 fn layout_runs() -> bool {
@@ -1027,9 +1107,12 @@ pub(crate) fn title_groups(list: &HostList, count: u32, groups: *const u8) -> bo
         read.extend_for_clamp();
         read.relax_access();
         coalesce::dedup_globals(&mut read.kept);
+        let asked = stages::waits(&read.kept, &read.textures);
         if crate::submission::keep_contents::on() {
             crate::submission::keep_contents::entries(list, &mut read.textures, &read.says, &read.copies, &read.candidates);
         }
+        let ours = !asked && stages::waits(&read.kept, &read.textures);
+        coalesce::tally::add(coalesce::tally::KEPT_WAITS, u64::from(ours));
         #[cfg(feature = "diagnostics")]
         list.note_op(|| {
             let recorded = if read.kept.is_empty() && read.textures.is_empty() {
@@ -1049,6 +1132,10 @@ pub(crate) fn title_groups(list: &HostList, count: u32, groups: *const u8) -> bo
         #[cfg(feature = "diagnostics")]
         note_declared(list, read);
         publish_layouts(read, |at, sub, layout, written| list.stated(&read.copies[at], sub, layout, written));
+        crate::memory::alias_pool::contents::note(list.id(), &mut read.pool_touched);
+        if read.zeros.is_empty() && crate::submission::keep_contents::title_scope() {
+            crate::submission::keep_contents::drop_idle(&mut read.textures);
+        }
         let forget = read.discards && twin_scope::on();
         if forget {
             list.list.contents_may_change();
@@ -1064,6 +1151,9 @@ pub(crate) fn title_groups(list: &HostList, count: u32, groups: *const u8) -> bo
             }
             #[cfg(feature = "diagnostics")]
             crate::passes::by(stats::SITE_TITLE);
+            crate::diag::card_time::barriers(list, || {
+                if ours { crate::diag::card_time::TITLE_KEPT } else { measured_as(&read.kept, &read.textures) }
+            });
             discard::record(list, read);
             #[cfg(feature = "diagnostics")]
             count_call_at(list, stats::SITE_TITLE);
@@ -1080,8 +1170,27 @@ pub(crate) fn title_groups(list: &HostList, count: u32, groups: *const u8) -> bo
         read.textures.clear();
         read.copies.clear();
         read.twins.clear();
+        for (twin, sub, entry, _held) in read.twin_moves.drain(..) {
+            list.twin_moves(&twin, sub, entry);
+        }
         read.orders_indirect
     })
+}
+
+fn measured_as(globals: &[GlobalBarrier], textures: &[TextureBarrier]) -> &'static str {
+    use crate::diag::card_time::{
+        TITLE_BEHIND_READS, TITLE_BEHIND_WRITES, TITLE_LAYOUTS, TITLE_LET_GO, TITLE_NO_WAIT, TITLE_TRANSITIONS,
+    };
+    if stages::only_lets_go(globals, textures) {
+        return TITLE_LET_GO;
+    }
+    match (textures.iter().any(|t| t.layout[0] != t.layout[1]), stages::behind(globals, textures)) {
+        (true, stages::Behind::Nothing) => TITLE_LAYOUTS,
+        (true, _) => TITLE_TRANSITIONS,
+        (false, stages::Behind::Writes) => TITLE_BEHIND_WRITES,
+        (false, stages::Behind::Reads) => TITLE_BEHIND_READS,
+        (false, stages::Behind::Nothing) => TITLE_NO_WAIT,
+    }
 }
 
 pub(crate) fn title_transition(list: &HostList, resource: usize, subresource: u32, before: u32, after: u32) {
@@ -1102,6 +1211,7 @@ pub(crate) fn sync_wait(list: &HostList) {
     coalesce::tally::add(coalesce::tally::TITLE_CALLS, 1);
     #[cfg(feature = "diagnostics")]
     crate::passes::by(stats::SITE_SYNC);
+    crate::diag::card_time::barriers(list, || crate::diag::card_time::TITLE_WAITS);
     list.list7.global_barrier(ORDER_ALL);
     if stages::on() {
         list.list.notes().stages.drained(&[ORDER_ALL]);

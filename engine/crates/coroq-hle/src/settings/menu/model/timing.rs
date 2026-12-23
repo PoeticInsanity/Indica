@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use super::{Item, card, launch, sharpening, sizes, word};
-use crate::settings::{State, editor, effects, profile, switches};
+use crate::framewarp;
+use crate::settings::{State, editor, effects, frame_warp_at_start, profile, switches};
 use coroq_game::settings::{TakesEffect, Target};
 use coroq_gpu::overlay::menu::Timing;
 use coroq_gpu::presentation::{
@@ -21,7 +22,7 @@ pub(in crate::settings::menu) fn heavy(s: &State, i: usize) -> bool {
 
 fn setting(s: &State, i: usize) -> Timing {
     let o = &s.opts[i];
-    if o.def.target == Target::Reflex && card::latency_row().is_some_and(card::latency_waits) {
+    if card::latency_waiting(s, i) {
         return Timing::Launch;
     }
     match o.when(s.live) {
@@ -31,7 +32,12 @@ fn setting(s: &State, i: usize) -> Timing {
     }
 }
 
-fn members(at: u8) -> impl Iterator<Item = usize> {
+fn switch(at: u8, neural_next: bool) -> Timing {
+    let live = switches::live(switches::SWITCHES[usize::from(at)].key) && !neural_next;
+    if live { Timing::Live } else { Timing::Launch }
+}
+
+pub(super) fn members(at: u8) -> impl Iterator<Item = usize> {
     super::placement::table().together[usize::from(at)].levels.iter().take(1).flat_map(|level| level.values.iter().map(|&(i, _)| i))
 }
 
@@ -51,11 +57,11 @@ pub(in crate::settings::menu) fn timing(s: &State, item: Item) -> Timing {
             Timing::None
         }
         Item::Setting(i) => setting(s, i),
+        Item::FrameWarp | Item::FrameWarpReach | Item::FrameWarpEdges if card::warp_waits() => Timing::Launch,
         Item::Together(at) => latest(members(at).map(|i| setting(s, i))),
         Item::ScreenEffect(at) if effects::live_row(usize::from(at)) => Timing::Live,
-        Item::Switch(at) if switches::live(switches::SWITCHES[usize::from(at)].key) => Timing::Live,
+        Item::Switch(at) => switch(at, card::neural_waits()),
         Item::ScreenEffect(_)
-        | Item::Switch(_)
         | Item::Tearing
         | Item::Shape
         | Item::WideUi
@@ -96,7 +102,7 @@ fn for_launch(s: &State, item: Item) -> bool {
     match item {
         Item::Setting(i) => {
             let o = &s.opts[i];
-            if o.def.target == Target::Reflex && card::latency_row().is_some_and(card::latency_waits) {
+            if card::latency_waiting(s, i) {
                 return l.vendor_latency != start.vendor_latency;
             }
             o.waits_for_launch(s.live) || matches!(o.def.target, Target::OutputSize { .. }) && sizes::waits()
@@ -110,6 +116,7 @@ fn for_launch(s: &State, item: Item) -> bool {
         Item::AliasShare => l.alias_share != start.alias_share,
         Item::DlssFgRoute => l.fg_route != start.fg_route,
         Item::XefgMfg => l.xefg_mfg_off != start.xefg_mfg_off,
+        Item::FrameWarp => card::warp_waits() && framewarp::setting() != frame_warp_at_start(),
         Item::RayTracing => l.rt_off != start.rt_off,
         Item::RtOffLight => l.light_off != start.light_off,
         Item::ScreenEffect(at) => {
@@ -122,10 +129,9 @@ fn for_launch(s: &State, item: Item) -> bool {
         Item::PipelineWorkers => l.workers != start.workers,
         Item::KeepAwake => l.keep_awake_off != start.keep_awake_off,
         Item::Switch(at) => {
-            let at = usize::from(at);
-            l.switches[at] != start.switches[at] && !switches::live(switches::SWITCHES[at].key)
+            l.switches[usize::from(at)] != start.switches[usize::from(at)] && timing(s, item) == Timing::Launch
         }
-        Item::Console => l.console != start.console,
+        Item::Console => l.series_s() != start.series_s(),
         Item::Tearing => tearing::next() != tearing::current(),
         Item::Shape => display::next_shape() != display::shape(),
         Item::WideUi => display::next_wide_ui() != display::wide_ui(),
@@ -158,5 +164,13 @@ mod tests {
         ours.sort_unstable();
         said.sort_unstable();
         assert_eq!(ours, said);
+    }
+
+    #[test]
+    fn dlss_5_applies_at_once_unless_the_card_needs_it_from_the_start() {
+        let at = |key: &str| switches::SWITCHES.iter().position(|sw| sw.key == key).unwrap() as u8;
+        assert_eq!([false, true].map(|next| switch(at("dlss_nr"), next)), [Timing::Live, Timing::Launch]);
+        assert_eq!([false, true].map(|next| switch(at("dlss_nr_scale"), next)), [Timing::Live, Timing::Launch]);
+        assert_eq!([false, true].map(|next| switch(at("render_grid"), next)), [Timing::Launch; 2]);
     }
 }

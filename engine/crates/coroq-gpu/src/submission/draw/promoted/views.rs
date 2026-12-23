@@ -17,7 +17,7 @@ use crate::submission::tablefill::{self, N};
 #[cfg(feature = "diagnostics")]
 use super::super::memo::{Asker, resolved_check};
 use super::super::readable::{Readiness, readable, readable_again, still_ready};
-use super::super::{Root, State};
+use super::super::{Root, State, census};
 use super::roots::ConstantSource;
 use super::sources::{PromotedNull, hold_fed};
 use super::{Promoted, ViewCtx, shift_bits, switch_on};
@@ -420,6 +420,21 @@ pub(super) struct BundleRecordCache {
     sets: Option<Box<[BundleRecordSet]>>,
 }
 
+#[derive(Clone, Copy)]
+struct MadeBundle<'a> {
+    scope: BundleScope,
+    idx: usize,
+    proofs: BundleProofs,
+    records: &'a [[u32; 8]],
+}
+
+impl MadeBundle<'_> {
+    fn since(&self) -> [u64; census::again::PROOFS] {
+        let (BundleScope { stage_seq, published, .. }, proofs) = (self.scope, self.proofs);
+        [stage_seq, published, proofs.refresh_epoch, proofs.texture_writes, proofs.objects_emptied]
+    }
+}
+
 enum BundleHit {
     Whole(u32, u32),
     Views(u32, u32),
@@ -782,7 +797,7 @@ impl State {
                         Target::Slot(slot) => slot,
                         Target::Single => self.single_slot(ctx)?,
                     };
-                    self.raw_at_list(ctx.host, slot, &copy.buffer, copy.direct_lease(), offset - u64::from(bias), avail + u64::from(bias));
+                    self.raw_by_register(ctx.host, slot, &copy.buffer, copy.direct_lease(), offset - u64::from(bias), avail + u64::from(bias));
                     if into == Target::Single {
                         self.promoted.fed_table_srv_cache.insert(fed_key, slot, bias);
                     }
@@ -1048,7 +1063,7 @@ impl State {
             let bias = offset & 15;
             let avail = len.min(block_left);
             if avail >= 4 {
-                self.raw_at_list(ctx.host, slot, &buffer, None, offset - bias, avail + bias);
+                self.raw_by_register(ctx.host, slot, &buffer, None, offset - bias, avail + bias);
                 return Some((bias as u32, Some(Readiness::Read)));
             }
         }
@@ -1070,7 +1085,7 @@ impl State {
         let offset = shadow.offset(address);
         let bias = offset & 15;
         let steady = if uav {
-            self.raw_uav_at_list(ctx.host, slot, &shadow.buffer, shadow.direct_lease(), offset - bias, refresh_len + bias);
+            self.raw_uav_by_register(ctx.host, slot, &shadow.buffer, shadow.direct_lease(), offset - bias, refresh_len + bias);
             readable(list, kind, view, staged)
         } else {
             if shadow.only_held() {
@@ -1078,7 +1093,7 @@ impl State {
             } else {
                 shadow.refresh(list, address, refresh_len, Ask::sized(Who::TableSrv, refresh_len));
             }
-            self.raw_at_list(ctx.host, slot, &shadow.buffer, shadow.direct_lease(), offset - bias, refresh_len + bias);
+            self.raw_by_register(ctx.host, slot, &shadow.buffer, shadow.direct_lease(), offset - bias, refresh_len + bias);
             Some(if shadow.uploaded() { Readiness::Object } else { Readiness::Read })
         };
         Some((bias as u32, steady))
@@ -1111,7 +1126,7 @@ impl State {
                     Target::Slot(slot) => slot,
                     Target::Single => self.single_slot(ctx)?,
                 };
-                self.raw_at_list(ctx.host, slot, &buffer, None, at, len);
+                self.raw_by_register(ctx.host, slot, &buffer, None, at, len);
                 Some((slot, 0))
             }
             ConstantSource::Missing => {
@@ -1134,7 +1149,7 @@ impl State {
                     Target::Slot(slot) => slot,
                     Target::Single => self.single_slot(ctx)?,
                 };
-                self.raw_at_list(ctx.host, slot, &buffer, None, offset, len);
+                self.raw_by_register(ctx.host, slot, &buffer, None, offset, len);
                 if into == Target::Single {
                     self.promoted.const_raw_srv.insert(key, slot);
                 }
@@ -1272,7 +1287,7 @@ impl State {
                     *shifts_out |= shifts;
                     return Some(first);
                 }
-                None => pending = Some((scope, idx, proofs, records)),
+                None => pending = Some(MadeBundle { scope, idx, proofs, records }),
             }
         }
         self.promoted.bundle_reads.clear();
@@ -1317,6 +1332,10 @@ impl State {
         for (n, by) in [N::BundleStaged, N::BundleRaw, N::BundleMade].into_iter().zip(counts) {
             tablefill::add(n, by);
         }
+        if let Some(records) = records {
+            let since = pending.as_ref().map_or([0; census::again::PROOFS], MadeBundle::since);
+            census::again::bundle(bundle, records, list.id(), since);
+        }
         if staged.is_some() {
             ctx.host.copy_run(first, &mut self.promoted.run);
         } else {
@@ -1334,7 +1353,7 @@ impl State {
         if !steady || uav {
             *steady_out = false;
         }
-        if let Some((scope, idx, proofs, records)) = pending
+        if let Some(MadeBundle { scope, idx, proofs, records }) = pending
             && !made.missed
             && let (scope_now, proofs_now) = self.bundle_scope(list, ctx.heap_key)
             && (scope_now, BundleProofs { texture_writes: proofs.texture_writes, ..proofs_now }) == (scope, proofs)

@@ -20,7 +20,17 @@ internal sealed partial class Shell {
         all["fsr_rr"] = RegenerationLine;
         all["ray_tracing_mode"] = RayTracingLine;
         all["rt_off_light"] = OffLightLine;
-        all["dlss_nr"] = n => Costs(n,SwitchLine(n,SwitchKeys.Find("dlss_nr")),"neural_rendering");
+        all["dlss_nr"] = NeuralLine;
+    }
+
+    SettingRow NeuralLine(RowsNow n) {
+        var row = SwitchLine(n,SwitchKeys.Find("dlss_nr"));
+        if (row != null && Dlss5.Unlocked(SettingsGpu,n.Caps)) row.Note(M("menu.sw.dlss_nr.rtx40"));
+        return Costs(n,row,"neural_rendering");
+    }
+    bool NeuralWaits(RowsNow n) {
+        bool started = playing && playGame == n.Game && launchedNext != null && NextLaunch.Said(launchedNext,NextLaunch.Neural);
+        return !started && Dlss5.Unlocked(SettingsGpu,n.Caps);
     }
 
     SettingRow Costs(RowsNow n,SettingRow row,string part) {
@@ -31,16 +41,22 @@ internal sealed partial class Shell {
         return row;
     }
 
+    bool NotRtx(Dictionary<string,object> caps) { return AdapterSettings.Enabled && !AdapterSettings.Rtx(SettingsGpu,caps); }
+    Dictionary<string,string> UpscalerLocks(Dictionary<string,object> caps) {
+        bool nvidia = NvidiaCard();
+        return new Dictionary<string,string> { {"off",null},
+            {"dlss",NotRtx(caps) ? M(nvidia ? "panel.rtx_only" : "panel.nvidia_only")
+                : UpscalerLock(caps,"dlss",(AdapterSettings.Enabled || nvidia) && (demo || Engine.HasDlss(Engine.Folder)),T("upscalerMenuNoDlss"))},
+            {"fsr",UpscalerLock(caps,"fsr",demo || Engine.HasFsr(Engine.Folder),T("fgNoFsr"))},
+            {"xess",UpscalerLock(caps,"xess",demo || Engine.HasXess(Engine.Folder),T("xessNotPackaged"))} };
+    }
+    string AutoTakes(Dictionary<string,string> why) { return AutoUpscaler(SettingsGpu,why["dlss"] == null,why["fsr"] == null,why["xess"] == null); }
     SettingRow UpscalerLine(RowsNow n) {
         var g = n.G; var caps = n.Caps;
         var s = Setting("upscaler");
-        bool plain = AdapterSettings.Enabled && !AdapterSettings.Rtx(SettingsGpu,caps);
-        var why = new Dictionary<string,string> { {"off",null},
-            {"dlss",plain ? M(n.Nvidia ? "panel.rtx_only" : "panel.nvidia_only") : UpscalerLock(caps,"dlss",n.Dlss,T("upscalerMenuNoDlss"))},
-            {"fsr",UpscalerLock(caps,"fsr",n.Fsr,T("fgNoFsr"))},
-            {"xess",UpscalerLock(caps,"xess",demo || Engine.HasXess(Engine.Folder),T("xessNotPackaged"))} };
-        string engine = why["dlss"] == null ? "dlss" : why["fsr"] == null ? "fsr" : "off";
-        string running = g.Upscaler == GraphicsSettings.Auto || g.Upscaler == null ? engine : g.Upscaler;
+        bool plain = NotRtx(caps);
+        var why = n.UpscalerLocks;
+        string engine = n.Automatic, running = n.Running;
         var words = GraphicsSettings.Upscalers.Where(u => why[u] == null || u == running).ToArray();
         var row = Line(n,"upscaler",GameMenu.Label(s,locale.Code,false),CatalogueHelp(s),EffectOf("upscaler")).Locked(MenuLock(s))
             .Segments(words.Select(u => GameMenu.Choice(u,locale.Code)).ToArray(),Array.IndexOf(words,running),i => { g.ChooseUpscaler(words[i]); SaveGraphics(g); });
@@ -52,8 +68,12 @@ internal sealed partial class Shell {
         if (noFsr4 != null) row.Note(noFsr4.Text(locale));
         else {
             if (!String.IsNullOrWhiteSpace(version)) row.Fact(T("loadedLastSession"),GameMenu.Choice(running,locale.Code) + " " + version.Trim());
-            if (running == "fsr" && ConfigReasons.FsrNoteShown(SettingsGpu,version)) row.Note(T("fsr4Rule"));
+            string asked = SwitchKeys.Forced(SwitchKeys.Find("fsr_version")) ?? g.SwitchWord("fsr_version");
+            if (running == "fsr" && ConfigReasons.FsrNoteShown(SettingsGpu,version,asked)) row.Note(T("fsr4Rule"));
+            if (ConfigReasons.Fsr4LeftToChoose(SettingsGpu,caps,running,asked)) row.Note(GameMenu.Format(M("upscaler.status.fsr4_to_choose"),M("menu.sw.fsr_version")));
         }
+        string standIn = running == "off" && !n.Generates && OutputShapes.StandsIn(n.Console) ? OutputShapes.StandIns.FirstOrDefault(u => why[u] == null) : null;
+        if (standIn != null) row.Note(GameMenu.Format(M("upscaler.status.for_console"),GameMenu.Choice(standIn,locale.Code)));
         foreach (string u in why.Keys.Where(u => u != running && (u != "dlss" || !plain))) row.Note(why[u]);
         return row;
     }
@@ -74,8 +94,9 @@ internal sealed partial class Shell {
         var names = words.Select(m => UpscalerModeName(n,m)).ToArray();
         var sizes = words.Select((m,i) => m == "custom" || off[i] != null ? null : SizeText(OutputShapes.ModeRender(output,g,m))).ToArray();
         var row = Line(n,"upscaler_mode",GameMenu.Label(s,locale.Code,false),CatalogueHelp(s),EffectOf("upscaler_mode")).Locked(MenuLock(s))
-            .Named(names,Array.IndexOf(words,now),i => { UpscalerModes.Choose(g,words[i]); SaveGraphics(g); },Array.IndexOf(words,"quality")).Without(off).Sized(sizes);
+            .Named(names,Array.IndexOf(words,now),i => { UpscalerModes.Choose(g,words[i]); SaveGraphics(g); },Array.IndexOf(words,g.ModeAtRest())).Without(off).Sized(sizes);
         row.Levels = row.Kind == RowKind.Step;
+        row.Clear = delegate { UpscalerModes.Choose(g,null); SaveGraphics(g); };
         for (int i = 0; i < words.Length; i++) if (sizes[i] != null) row.Fact(names[i],sizes[i],words[i] == now);
         var named = words.Where(m => m != "custom").ToArray();
         row.Lit = words.Select(m => m != "custom" ? Array.IndexOf(named,m) + 1 : named.Count(w => ModeShare(w) <= OutputShapes.ModePart(m,g.RenderScale) + 0.001f)).ToArray();
@@ -112,7 +133,8 @@ internal sealed partial class Shell {
         foreach (string word in filters)
             for (int i = 1; i <= most; i++) labels.Add((word == null ? "" : SharpenerName(key,word) + " ") + i.ToString(locale.Culture));
         int at = step == 0 ? 0 : Math.Max(0,Array.IndexOf(filters,filter)) * most + step;
-        var row = Line(n,"upscaler_sharpening",GameMenu.Label(s,locale.Code,false),CatalogueHelp(s),SettingRow.Live).Locked(MenuLock(s))
+        string help = M("menu.row.sharpening." + (n.DlssPicked ? "dlss" : n.FsrPicked ? "fsr" : "help"));
+        var row = Line(n,"upscaler_sharpening",GameMenu.Label(s,locale.Code,false),help,SettingRow.Live).Locked(MenuLock(s))
             .Turns(labels.ToArray(),at,i => {
                 g.Sharpen = GraphicsSettings.Sharpens[i == 0 ? 0 : (i - 1) % most + 1];
                 if (i > 0 && filters.Length > 1) {
@@ -121,9 +143,12 @@ internal sealed partial class Shell {
                 }
                 SaveGraphics(g);
             },0);
+        row.Clear = delegate {
+            g.Sharpen = 0;
+            if (n.DlssPicked) g.SetField("dlss_sharpener",null); else if (n.FsrPicked) g.SetSwitch("fsr_sharpener",null);
+            SaveGraphics(g);
+        };
         if (forced != null) row.Note(ForcedBy(SharpenModeVariable));
-        if (n.DlssPicked && filters.Length > 1) row.Note(M("menu.dlss_sharpener.help"));
-        if (n.FsrPicked) row.Note(M("menu.sw.fsr_sharpener.help"));
         return row;
     }
     string SharpenerName(string key,string word) { return word == "cas" ? "CAS" : M(key + word); }
@@ -132,11 +157,12 @@ internal sealed partial class Shell {
         var g = n.G; var s = Setting("scaling_mode");
         int[] output = n.Plan.Scene;
         string own = OutputShapes.TitleScaleFor(n.Console), now = g.TitleChoice(s.Key,s.Choices) ?? own;
+        var scales = s.Choices.OrderBy(OutputShapes.Part).ToArray();
         var row = Line(n,s.Key,GameMenu.Label(s,locale.Code,false),CatalogueHelp(s),CatalogueWhen(s)).Locked(MenuLock(s))
-            .Steps(s.Choices.Select(ChoiceWords).ToArray(),Array.IndexOf(s.Choices,now),i => { g.SetTitleChoice(s.Key,s.Choices[i]); SaveGraphics(g); });
+            .Steps(scales.Select(ChoiceWords).ToArray(),Array.IndexOf(scales,now),i => { g.SetTitleChoice(s.Key,scales[i]); SaveGraphics(g); });
         row.Set = g.TitleSettings.ContainsKey(s.Key);
         row.Clear = delegate { g.SetTitleChoice(s.Key,null); SaveGraphics(g); };
-        foreach (string c in s.Choices) row.Fact(ChoiceWords(c),SizeText(OutputShapes.Scaled(output,c)),c == now);
+        foreach (string c in scales) row.Fact(ChoiceWords(c),SizeText(OutputShapes.Scaled(output,c)),c == now);
         return row;
     }
     SettingRow DlssPresetLine(RowsNow n) {
@@ -176,7 +202,7 @@ internal sealed partial class Shell {
     }
     SettingRow RayTracingLine(RowsNow n) {
         var g = n.G; var gpu = hardware == null ? null : hardware.Preferred;
-        var row = Line(n,"ray_tracing_mode",M("menu.rt"),M("menu.rt.help"),EffectOf("ray_tracing_mode")).Locked(Traces ? null : T("rtNoDxr"))
+        var row = Line(n,"ray_tracing_mode",M("menu.rt"),M("menu.rt.help"),EffectOf("ray_tracing_mode")).Locked(Traces ? null : M("menu.rt.no_dxr"))
             .Turn(M("off"),M("on"),n.Traced,on => { g.RayTracingMode = on ? "dxr" : "off"; SaveGraphics(g); },Traces && !ArcRt.OffByDefault(gpu));
         var noDxr = ConfigReasons.Dxr(gpu,n.Caps);
         if (noDxr != null) row.Warns(noDxr.Text(locale));
@@ -201,10 +227,10 @@ internal sealed partial class Shell {
         all["frame_generation_auto"] = AutoLine;
         all["reflex"] = ReflexLine;
         all["frame_warp"] = WarpLine;
-        all["frame_warp_reach"] = n => !WarpOn(n) ? null : KeyedLine(n,"frame_warp_reach","menu.frame_warp_reach").Steps(GraphicsSettings.FrameWarpReaches.Select(FrameWarpReachText).ToArray(),
+        all["frame_warp_reach"] = n => !WarpOn(n) ? null : WarpRow(n,"frame_warp_reach").Steps(GraphicsSettings.FrameWarpReaches.Select(FrameWarpReachText).ToArray(),
             Math.Max(0,Array.IndexOf(GraphicsSettings.FrameWarpReaches,n.G.FrameWarpReach)),i => { n.G.FrameWarpReach = GraphicsSettings.FrameWarpReaches[i]; SaveGraphics(n.G); },
             Array.IndexOf(GraphicsSettings.FrameWarpReaches,GraphicsSettings.FrameWarpReachDefault));
-        all["frame_warp_edges"] = n => !WarpOn(n) ? null : KeyedLine(n,"frame_warp_edges","menu.frame_warp_edges").Segments(FrameWarpEdgeChoices(),
+        all["frame_warp_edges"] = n => !WarpOn(n) ? null : WarpRow(n,"frame_warp_edges").Segments(FrameWarpEdgeChoices(),
             Math.Max(0,Array.IndexOf(GraphicsSettings.FrameWarpEdgeFills,n.G.FrameWarpEdges)),i => { n.G.FrameWarpEdges = GraphicsSettings.FrameWarpEdgeFills[i]; SaveGraphics(n.G); },
             Array.IndexOf(GraphicsSettings.FrameWarpEdgeFills,"mirror"));
         all["mfg_unlocker"] = UnlockerLine;
@@ -249,16 +275,17 @@ internal sealed partial class Shell {
         var reasons = keys.Select(key => key == null ? null
             : (key == "fgNoDlss" || key == "fgNotOffered" && !f.Dlss && generator == "dlss") && engineSays != null ? T(key) + " (" + engineSays + ")"
             : key == "xefgNoMfgModel" && route ? T(key) + " " + T("xefgTryRoute") : T(key)).ToArray();
-        var labels = words.Select(c => c == "off" ? M("off") : c == "dynamic" ? T("fgDynamic") : "\u00D7" + FrameGen.Multiplier(c)).ToArray();
+        var labels = words.Select(c => c == "off" ? M("off") : c == "dynamic" ? M("fg.dynamic") : "\u00D7" + FrameGen.Multiplier(c)).ToArray();
         var kept = Enumerable.Range(0,words.Length).Where(i => reasons[i] == null || words[i] == chosen).ToArray();
-        var row = Line(n,"frame_generation",GameMenu.Label(s,locale.Code,false),CatalogueHelp(s),EffectOf("frame_generation")).Locked(MenuLock(s))
+        string help = LatencyMaker() == null ? CatalogueHelp(s) : M("ui.help.fg_other");
+        var row = Line(n,"frame_generation",GameMenu.Label(s,locale.Code,false),help,EffectOf("frame_generation")).Locked(MenuLock(s))
             .Steps(kept.Select(i => labels[i]).ToArray(),Array.FindIndex(kept,i => words[i] == chosen),i => {
                 g.FrameGeneration = words[kept[i]]; SaveGraphics(g); MfgConfigWritten(g);
             },0);
         if (kept.Length < 2) row.Locked(reasons.FirstOrDefault(r => r != null));
         var suspended = ConfigReasons.AutoSuspended(n.Caps,SettingsGpu);
         foreach (var w in f.Warnings(chosen,generator).Where(w => suspended == null || !BaseWarnings.Contains(w[0])))
-            row.Warns(w[0] == "fgWarnCard" ? T("fgWarnCard",w[1] == "dyn" ? T("fgDynamic") : w[1],w[2]) : T(w[0]));
+            row.Warns(w[0] == "fgWarnCard" ? T("fgWarnCard",w[1] == "dyn" ? M("fg.dynamic") : w[1],w[2]) : T(w[0]));
         if (suspended != null) row.Note(suspended.Text(locale));
         string native = FrameGen.NativeUpscaler(chosen,g.Upscaler,n.Dlss,n.Fsr);
         if (native != null) row.Note(T(native));
@@ -268,7 +295,7 @@ internal sealed partial class Shell {
         foreach (var refused in Enumerable.Range(0,words.Length).Where(i => reasons[i] != null && !(f.NoDlssOnRtx && keys[i] == f.NoDlssKey) && !(hags != null && keys[i] == "fgNeedsHags")).GroupBy(i => reasons[i]))
             row.Note(T("pair",String.Join(", ",refused.Select(i => labels[i])),refused.Key));
         if (f.NoDlssOnRtx) {
-            row.Note(T(f.RouteOff ? "fgRouteOff" : "fgNoDlssStreamline"));
+            row.Note(f.RouteWarped ? T("pair","DLSS",T(f.NoDlssKey)) : T(f.NoDlssKey));
             if (f.Fsr && !f.RunsFsr2(chosen,generator)) row.Fixes(T("fgUseFsr"),delegate {
                 g.FrameGeneration = "2x";
                 if (g.FrameGenerator == "dlss") g.FrameGenerator = null;
@@ -284,15 +311,15 @@ internal sealed partial class Shell {
         string asked = g.FrameGenerator, chosen = g.FrameGeneration;
         string dlssWhy = !f.Dlss ? T(f.MissingKey("dlss")) : f.DlssNeedsHags ? T("fgNeedsHags") : null;
         if (AdapterSettings.Enabled && !n.Nvidia) dlssWhy = M("panel.nvidia_only");
-        else if (AdapterSettings.Enabled && f.RouteOff) dlssWhy = T("fgRouteOff");
+        else if (AdapterSettings.Enabled && (f.RouteOff || f.RouteWarped)) dlssWhy = T(f.NoDlssKey);
         else if (AdapterSettings.Enabled && f.RtxSeries < 40 && !f.RouteOn && !f.Dlss) dlssWhy = M("panel.fg_native");
         var why = new Dictionary<string,string> { {"dlss",dlssWhy}, {"fsr",f.Fsr ? null : T(f.MissingKey("fsr"))},
             {"xess",f.Available["xess"] ? null : f.EngineReason.ContainsKey("xess") ? EngineOffer.Why(f.XessOffer.ReasonId,f.EngineReason["xess"],k => T(k)) : T(f.NoXessKey)} };
         string running = asked ?? f.Generator(n.Generates ? chosen : "2x",null);
         var words = FrameGen.Asked.Where(w => why[w] == null || w == running).ToArray();
-        if (words.Length < 2 && asked == null) return null;
+        if (words.Length < 2 && asked == null && !f.XessWarped) return null;
         var row = Line(n,"frame_generator",GameMenu.Label(s,locale.Code,false),CatalogueHelp(s),EffectOf("frame_generator")).Locked(MenuLock(s))
-            .Segments(words.Select(w => GameMenu.Choice(w,locale.Code)).ToArray(),Array.IndexOf(words,running),i => { g.FrameGenerator = words[i]; SaveGraphics(g); });
+            .Segments(words.Select(w => GameMenu.Choice(w,locale.Code)).ToArray(),Array.IndexOf(words,running),i => { g.FrameGenerator = words[i]; SaveGraphics(g); }).Without(words.Select(w => why[w]).ToArray());
         string[] waits;
         if (GraphicsSettings.NextStartValues.TryGetValue("frame_generator",out waits) && waits.Contains(running)) row.When = SettingRow.Next;
         row.Set = asked != null;
@@ -300,7 +327,7 @@ internal sealed partial class Shell {
         var missing = ConfigReasons.FsrMissing(f,chosen,asked,demo || Engine.HasFsr(Engine.Folder));
         if (asked != null) row.Warns(missing == null ? why[asked] : missing.Text(locale));
         else if (missing != null) row.Note(missing.Text(locale));
-        foreach (var said in new[]{ConfigReasons.Unchecked(f,chosen,asked),ConfigReasons.XessNext(chosen,asked,n.Caps)}) if (said != null) row.Note(said.Text(locale));
+        foreach (var said in new[]{ConfigReasons.Unchecked(f,chosen,asked),ConfigReasons.XessNext(chosen,f.Generator(chosen,asked),n.Caps)}) if (said != null) row.Note(said.Text(locale));
         foreach (string w in FrameGen.Asked.Where(w => !words.Contains(w) && (w == "dlss" ? f.RtxSeries > 0 : w != "fsr" || missing == null))) row.Note(T("pair",GameMenu.Choice(w,locale.Code),why[w]));
         return row;
     }
@@ -322,25 +349,28 @@ internal sealed partial class Shell {
             var caps = LatencyCapabilities();
             bool boost = LowLatency.HasBoost(maker);
             var said = Line(n,"reflex",M(LowLatency.NameKey(maker)),M(LowLatency.HelpKey(maker)),EffectOf("reflex")).Locked(LatencyLock(maker)).Locked(MenuLock(s));
-            int at = LowLatency.Shown(maker,g.Reflex,g.AntiLag,g.VendorLatency,Environment.GetEnvironmentVariable);
+            int at = LatencyAt(maker,g,n.Made);
             if (boost) said.Segments(levels,at,i => { LowLatency.Choose(g,maker,i); SaveGraphics(g); },1);
             else said.Turn(levels[0],levels[1],at > 0,on => { LowLatency.Choose(g,maker,on ? 1 : 0); SaveGraphics(g); },true);
-            string waits = LowLatency.WaitNote(maker,caps,g.VendorLatency,M);
-            if (waits != null) said.When = SettingRow.Next;
+            string waits = LowLatency.WaitNote(maker,caps,at > 0,M);
+            if (LowLatency.Waits(maker,caps,LatencyByXess(maker,g,n.Made),Environment.GetEnvironmentVariable)) said.When = SettingRow.Next;
             string sample = LowLatency.Sample(maker,caps,AntiLagReporting,M);
             if (sample != null) said.Fact(M("menu.antilag.sample"),sample);
             if (said.Lock != null) return said;
             if (!boost) said.Note(M("menu.latency.no_boost"));
-            if (maker != LowLatency.Xell && XessGenerates(g)) said.Note(M("menu.xell.with_xess"));
+            if ((maker != LowLatency.Xell || at == 0) && XessGenerates(g,n.Made)) said.Note(M("menu.xell.with_xess"));
             return said.Note(playing ? waits : null);
         }
         string whyNot = ReflexWhyNot(n.Nvidia,n.Caps);
         if (!n.Nvidia) return null;
         bool shown = whyNot == null;
-        string held = shown && n.Generates && !XessGenerates(g) ? T("fgReflex") : null;
+        bool xess = XessGenerates(g,n.Made);
+        string held = shown && n.Generates && !xess ? M("menu.reflex.with_fg") : null;
+        int shownAt = ReflexShown(g.Reflex,shown), from = held != null && shownAt > 0 ? 1 : 0;
         return Line(n,"reflex",GameMenu.Label(s,locale.Code,false),CatalogueHelp(s),EffectOf("reflex")).Locked(MenuLock(s)).Locked(whyNot)
-            .Segments(levels,ReflexShown(g.Reflex,shown),i => { g.Reflex = GraphicsSettings.Reflexes[i]; SaveGraphics(g); },1).Without(new[]{held,null,null}).Note(held)
-            .Note(shown && XessGenerates(g) ? M("menu.xell.with_xess") : null);
+            .Segments(levels.Skip(from).ToArray(),shownAt - from,i => { g.Reflex = GraphicsSettings.Reflexes[i + from]; SaveGraphics(g); },1 - from)
+            .Without(from > 0 ? null : new[]{held,null,null}).Note(held)
+            .Note(shown && xess ? M("menu.xell.with_xess") : null);
     }
     SettingRow AntiLagLine(RowsNow n) {
         antiLagSeen = AntiLagSample(n.Caps);
@@ -356,18 +386,17 @@ internal sealed partial class Shell {
         if (Product.Enabled("COROQ_ANTILAG_WARNING") && !locked && g.AntiLag) row.Warns(T("antiLagAdvice"));
         return row.Turn(M("off"),M("on"),g.AntiLag && !locked,on => { g.AntiLag = on; SaveGraphics(g); },true);
     }
-    bool WarpOn(RowsNow n) { return n.G.FrameWarp && WarpHeld(n) == null; }
-    string WarpHeld(RowsNow n) { return FrameWarpWhyNot(n.Nvidia,n.Caps) ?? NvidiaFileWhyNot(NvidiaFiles.FrameWarp); }
+    static bool WarpOn(RowsNow n) { return n.G.FrameWarp && n.Upscaled; }
+    SettingRow WarpRow(RowsNow n,string id) {
+        var row = KeyedLine(n,id,"menu." + id);
+        if (ConfigReasons.WarpAtNextStart(n.Caps)) row.When = SettingRow.Next;
+        return row;
+    }
     SettingRow WarpLine(RowsNow n) {
-        if (AdapterSettings.Enabled && SettingsGpu == null || !n.Nvidia) return null;
+        if (!n.Upscaled) return null;
         var g = n.G;
-        string locked = FrameWarpWhyNot(n.Nvidia,n.Caps);
-        if (locked != null && AdapterSettings.Enabled && !AdapterSettings.Rtx(SettingsGpu,n.Caps)) return null;
-        string file = locked == null ? NvidiaFileWhyNot(NvidiaFiles.FrameWarp) : null;
-        var row = KeyedLine(n,"frame_warp","menu.frame_warp").Locked(locked).Locked(file)
-            .Turn(M("off"),M("on"),g.FrameWarp && locked == null && file == null,on => { g.FrameWarp = on; SaveGraphics(g); },false);
-        if (file != null) return row.Fixes(T("repair"),RepairEngine);
-        if (locked == null && NvidiaFiles.Enabled && g.FrameWarp && n.Caps != null && !CapabilitiesStale()) {
+        var row = WarpRow(n,"frame_warp").Turn(M("off"),M("on"),g.FrameWarp,on => { g.FrameWarp = on; SaveGraphics(g); },false);
+        if (NvidiaFiles.Enabled && g.FrameWarp && n.Caps != null && !CapabilitiesStale()) {
             bool repair; var said = ConfigReasons.FrameWarp(n.Caps,out repair);
             if (said != null && !(repair && NvidiaState(NvidiaFiles.FrameWarp) == NvidiaFiles.State.Verified)) { row.Warns(said.Text(locale)); if (repair) row.Fixes(T("repair"),RepairEngine); }
         }
@@ -380,7 +409,7 @@ internal sealed partial class Shell {
         bool on = MfgUnlocker.Effective(g,variable);
         var said = MfgUnlocker.Status(f.MfgReport,SettingsGpu,on,packaged);
         if (forced == null && (said != null && said[0] == "mfgRtx2030Route" || DlssFgRtx2030.Card(f.Tier,f.RtxSeries))) return null;
-        var row = Line(n,"mfg_unlocker",T("mfgOption"),T("mfgHint"),EffectOf("mfg_unlocker")).Locked(forced).Note(MfgStatusText(said));
+        var row = KeyedLine(n,"mfg_unlocker","menu.mfg_unlocker").Locked(forced).Note(T("mfgHint")).Note(MfgStatusText(said));
         var mark = MfgUnlocker.Shown(current,g);
         if (mark != null) { row.Warns(T(MfgFallbackKey(mark.cause))); if (forced == null) row.Fixes(T("mfgReactivate"),delegate { MfgReactivate(current); RefreshSection(); }); }
         return row.Turn(M("off"),M("on"),on,v => {
@@ -402,6 +431,7 @@ internal sealed partial class Shell {
         var row = Line(n,"dlss_fg_rtx2030",M(DlssFgRtx2030.MenuKey),M(DlssFgRtx2030.MenuKey + ".help"),EffectOf("dlss_fg_rtx2030")).Locked(forced).Turn(M("off"),M("on"),DlssFgRtx2030.On(g),turn,true);
         var refused = ConfigReasons.RouteRefused(f.Route,SettingsGpu,ConfigReasons.EngineTakesFsr2(n.Caps));
         if (refused != null) row.Note(refused.Text(locale)); else if (why != null) row.Note(T("dlssFg2030Failed",T(why)));
+        if (f.RouteWarped) row.Note(T(FrameGen.WarpKey));
         if (DlssFgRtx2030.ThirdParty(f.Route,demo ? null : Engine.Folder)) row.Warns(T("dlssFg2030ThirdParty"));
         var mark = DlssFgRtx2030.Shown(current,g);
         if (mark != null) { row.Warns(T(RouteFallbackKey(mark.cause))); if (forced == null) row.Fixes(T("mfgReactivate"),delegate { turn(true); }); }
@@ -465,10 +495,10 @@ internal sealed partial class Shell {
         };
         all["vram_limit_mb"] = LimitLine;
         all["prefs.streamBudget"] = n => {
-            int[] steps = Tuning.StreamBudgetsFor(prefs.console).OrderBy(v => v).ToArray();
+            int[] steps = Tuning.StreamBudgetsFor(n.Console).OrderBy(v => v).ToArray();
             var row = Line(n,"prefs.streamBudget",T("streamBudget"),T("streamBudgetHint"),SettingRow.Next);
             row.Held = false;
-            row.Turns(steps.Select(v => v == 0 ? T("budgetGame") : BudgetText(v)).ToArray(),Array.IndexOf(steps,prefs.streamBudget),i => { prefs.PickStream(steps[i]); Persist(); RefreshSection(); },Array.IndexOf(steps,0));
+            row.Turns(steps.Select(v => v == 0 ? T("budgetGame") : BudgetText(v)).ToArray(),Array.IndexOf(steps,Tuning.Floored(prefs.streamBudget,n.Console)),i => { prefs.PickStream(steps[i]); Persist(); RefreshSection(); },Array.IndexOf(steps,0));
             var rebar = ConfigReasons.Rebar(hardware,"streamBudget");
             return rebar == null ? row : row.Note(rebar.Text(locale));
         };

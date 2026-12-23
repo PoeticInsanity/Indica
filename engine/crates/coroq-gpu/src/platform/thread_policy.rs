@@ -6,6 +6,9 @@ use std::sync::OnceLock;
 #[cfg(windows)]
 use std::sync::atomic::{AtomicBool, Ordering};
 
+#[cfg(windows)]
+use super::processors::cpu_as;
+
 pub const MIN_PHYSICAL_CORES: usize = 6;
 
 const LPI_HEADER_SIZE: usize = 8;
@@ -494,7 +497,7 @@ pub fn log_startup_cpu_topology(placement_mode: &str, subrender_workers: usize) 
     static LOGGED: OnceLock<()> = OnceLock::new();
     LOGGED.get_or_init(|| {
         let vendor = cpu_vendor().as_str();
-        let logical_processors = std::thread::available_parallelism().map_or(0, |n| n.get());
+        let logical_processors = super::processors::on_this_pc().unwrap_or(0);
         let topo = hybrid_topology();
         let hybrid = topo.is_some_and(|t| t.is_hybrid);
         let p_cores = topo.map_or(0, |t| t.p_phys_cores);
@@ -1638,7 +1641,7 @@ fn discover_canonical_policy() -> DiscoverResult {
         return DiscoverResult::TransientError;
     };
     let Some(core_entries) =
-        parse_lpi_core_records(words_as_bytes(&core_words, core_len), primary_group)
+        parse_lpi_core_records(words_as_bytes(&core_words, core_len), primary_group).map(cpu_as::cores)
     else {
         return DiscoverResult::Unsupported;
     };
@@ -1649,7 +1652,7 @@ fn discover_canonical_policy() -> DiscoverResult {
         return DiscoverResult::TransientError;
     };
     let Some(l3_caches) =
-        parse_lpi_l3_cache_records(words_as_bytes(&cache_words, cache_len), primary_group)
+        parse_lpi_l3_cache_records(words_as_bytes(&cache_words, cache_len), primary_group).map(cpu_as::caches)
     else {
         return DiscoverResult::Unsupported;
     };
@@ -1665,6 +1668,20 @@ fn discover_canonical_policy() -> DiscoverResult {
         hybrid: HybridTopology::from_cores(&cores, process_mask),
         plan: SmtPlan::from_cores(&cores, process_mask),
     })
+}
+
+#[cfg(windows)]
+pub(crate) fn machine_cores() -> Option<Vec<(u8, u64)>> {
+    use windows_sys::Win32::System::SystemInformation::{GetLogicalProcessorInformationEx, RelationProcessorCore};
+    let (words, len) = query_lpi_ex(RelationProcessorCore, GetLogicalProcessorInformationEx)?;
+    parse_lpi_core_records(words_as_bytes(&words, len), 0)
+}
+
+#[cfg(windows)]
+pub(crate) fn machine_caches() -> Option<Vec<(u64, u64)>> {
+    use windows_sys::Win32::System::SystemInformation::{GetLogicalProcessorInformationEx, RelationCache};
+    let (words, len) = query_lpi_ex(RelationCache, GetLogicalProcessorInformationEx)?;
+    parse_lpi_l3_cache_records(words_as_bytes(&words, len), 0)
 }
 
 #[cfg(windows)]

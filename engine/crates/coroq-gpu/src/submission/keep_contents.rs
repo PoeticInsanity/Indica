@@ -5,7 +5,8 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 use crate::submission::barriers::{
-    ACCESS_COMMON, ACCESS_NO_ACCESS, LAYOUT_COMMON, LAYOUT_UNDEFINED, SYNC_ALL, SYNC_NONE, TextureBarrier, WHOLE,
+    ACCESS_COMMON, ACCESS_NO_ACCESS, GlobalBarrier, LAYOUT_COMMON, LAYOUT_UNDEFINED, ORDER_ALL, SYNC_ALL, SYNC_NONE,
+    TextureBarrier, WHOLE,
 };
 
 pub(crate) const FLAG_DISCARD: u32 = 0x1;
@@ -35,6 +36,28 @@ pub(crate) fn on() -> bool {
         ),
     });
     on
+}
+
+pub(crate) fn title_scope() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = scoped_of(std::env::var("COROQ_KEEP_TITLE_SCOPE").ok().as_deref());
+        tracing::info!(
+            on,
+            "contents kept at the title's barriers: a texture taken into use {} (COROQ_KEEP_TITLE_SCOPE: off by default, \
+             1 on)",
+            if on {
+                "waits for what the title asks, and for all earlier work where it was let go in the same submission"
+            } else {
+                "waits for all earlier work"
+            }
+        );
+        on
+    })
+}
+
+fn scoped_of(value: Option<&str>) -> bool {
+    matches!(value.map(str::trim), Some("1" | "on" | "true"))
 }
 
 pub(crate) fn everyone() -> bool {
@@ -207,16 +230,28 @@ pub(crate) fn decide(known: Known, used: bool, start: impl FnOnce() -> u32) -> K
     }
 }
 
-pub(crate) fn apply(barrier: &mut TextureBarrier, from: u32) {
+pub(crate) fn apply(barrier: &mut TextureBarrier, from: u32, scoped: bool) {
     barrier.layout[0] = from;
-    barrier.sync[0] = SYNC_ALL;
-    barrier.access[0] = ACCESS_COMMON;
     barrier.flags &= !FLAG_DISCARD;
+    if !scoped || barrier.access[0] != ACCESS_NO_ACCESS {
+        barrier.sync[0] = SYNC_ALL;
+        barrier.access[0] = ACCESS_COMMON;
+    }
 }
 
 pub(crate) fn hold(barrier: &mut TextureBarrier) {
     barrier.layout[1] = barrier.layout[0];
     barrier.flags &= !FLAG_DISCARD;
+}
+
+pub(crate) fn drop_idle(textures: &mut Vec<TextureBarrier>) {
+    let before = textures.len();
+    textures.retain(|t| !idle(t));
+    COUNT[DROPPED].fetch_add((before - textures.len()) as u64, Relaxed);
+}
+
+fn idle(t: &TextureBarrier) -> bool {
+    t.sync.contains(&SYNC_NONE) && t.layout[0] == t.layout[1] && t.flags == 0
 }
 
 pub(crate) fn entries(
@@ -257,12 +292,13 @@ pub(crate) fn entries(
         let used = known == Known::Nothing && list.used(copy);
         match decide(known, used, || at_start(shape, sub, &copy.layouts())) {
             Keep::Earlier(from) => {
-                apply(&mut textures[i], from);
+                apply(&mut textures[i], from, false);
                 COUNT[EARLIER].fetch_add(1, Relaxed);
             }
             Keep::Start(from) => {
+                let from = crate::submission::barriers::compute_side::starts_in(list, from);
                 list.kept_from_start(copy, sub, from, textures[i].flags);
-                apply(&mut textures[i], from);
+                apply(&mut textures[i], from, title_scope());
                 COUNT[START].fetch_add(1, Relaxed);
             }
             Keep::Left(why) => count_left(why),
@@ -272,9 +308,14 @@ pub(crate) fn entries(
 
 pub(crate) fn ahead(
     starts: &[(std::sync::Arc<crate::textures::resource::HostTexture>, [u32; 6], u32, u32)],
-) -> Vec<TextureBarrier> {
+    submission: u64,
+) -> (Option<GlobalBarrier>, Vec<TextureBarrier>) {
     use windows::core::Interface;
     let mut barriers = Vec::new();
+    let named = title_scope() && starts.iter().any(|(copy, ..)| copy.named_in() == submission);
+    if named {
+        COUNT[WAITED_AHEAD].fetch_add(1, Relaxed);
+    }
     for (copy, sub, to, flags) in starts {
         for (range, from) in moves(copy.shape(), *sub, &copy.layouts(), *to) {
             barriers.push(onto(copy.texture.as_raw(), range, from, *to, *flags));
@@ -285,7 +326,7 @@ pub(crate) fn ahead(
         }
         copy.stated(*sub, *to);
     }
-    barriers
+    (named.then_some(ORDER_ALL), barriers)
 }
 
 pub(crate) fn onto(resource: *mut core::ffi::c_void, sub: [u32; 6], from: u32, to: u32, flags: u32) -> TextureBarrier {
@@ -305,7 +346,9 @@ const LEFT_UNDEFINED: usize = 7;
 const LEFT_MIXED: usize = 8;
 const LEFT_USED: usize = 9;
 const LEFT_UNKEPT: usize = 10;
-static COUNT: [AtomicU64; 11] = [const { AtomicU64::new(0) }; 11];
+const DROPPED: usize = 11;
+const WAITED_AHEAD: usize = 12;
+static COUNT: [AtomicU64; 13] = [const { AtomicU64::new(0) }; 13];
 
 fn count_left(why: Left) {
     let at = match why {
@@ -324,13 +367,15 @@ pub(crate) fn second() {
     if !on() || SECONDS.fetch_add(1, Relaxed) % 60 != 59 {
         return;
     }
-    let c: [u64; 11] = std::array::from_fn(|i| COUNT[i].load(Relaxed));
+    let c: [u64; 13] = std::array::from_fn(|i| COUNT[i].load(Relaxed));
     tracing::info!(
         "contents kept at the title's barriers (COROQ_KEEP_CONTENTS), since the start: out of UNDEFINED {} from an \
          earlier entry's layout and {} from the list's start, {} into UNDEFINED kept in their layout; {} ranges taken \
          to their layout ahead of a list ({} from UNDEFINED: let go in an earlier list); left as the title wrote them: \
          {} on the alias pool's shared memory, {} depth textures with a twin, {} left UNDEFINED earlier in the list, {} \
-         partly named or in several layouts, {} used earlier in the list, {} on a shared pool not read first; {}",
+         partly named or in several layouts, {} used earlier in the list, {} on a shared pool not read first; with the \
+         title's own waits (COROQ_KEEP_TITLE_SCOPE) {} entries left out that neither wait nor change a layout, {} lists \
+         behind a wait ahead of them for a texture an earlier list of their submission named; {}",
         c[EARLIER],
         c[START],
         c[HELD],
@@ -342,6 +387,209 @@ pub(crate) fn second() {
         c[LEFT_MIXED],
         c[LEFT_USED],
         c[LEFT_UNKEPT],
+        c[DROPPED],
+        c[WAITED_AHEAD],
         crate::memory::alias_pool::rules::line(),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_12_0;
+    use windows::Win32::Graphics::Direct3D12::*;
+    use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_R32_UINT, DXGI_FORMAT_UNKNOWN, DXGI_SAMPLE_DESC};
+    use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory2, DXGI_CREATE_FACTORY_FLAGS, IDXGIAdapter1, IDXGIFactory4};
+    use windows::core::Interface;
+
+    use super::*;
+    use crate::submission::barriers::{
+        ACCESS_COPY_DEST, ACCESS_COPY_SOURCE, ACCESS_SHADER_RESOURCE, ACCESS_UNORDERED_ACCESS, LAYOUT_COPY_DEST, LAYOUT_COPY_SOURCE,
+        LAYOUT_UNORDERED_ACCESS, SYNC_ALL_SHADING, SYNC_COPY, record_groups,
+    };
+
+    const READ: u32 = 1;
+
+    fn entry(sync: [u32; 2], access: [u32; 2], layout: [u32; 2], flags: u32) -> TextureBarrier {
+        TextureBarrier { sync, access, layout, resource: std::ptr::null_mut(), sub: WHOLE, flags }
+    }
+
+    fn taken() -> TextureBarrier {
+        entry(
+            [SYNC_NONE, SYNC_ALL_SHADING],
+            [ACCESS_NO_ACCESS, ACCESS_UNORDERED_ACCESS],
+            [LAYOUT_UNDEFINED, LAYOUT_UNORDERED_ACCESS],
+            FLAG_DISCARD,
+        )
+    }
+
+    fn let_go() -> TextureBarrier {
+        entry([SYNC_ALL_SHADING, SYNC_NONE], [ACCESS_SHADER_RESOURCE, ACCESS_NO_ACCESS], [READ, LAYOUT_UNDEFINED], 0)
+    }
+
+    fn scopes(t: &TextureBarrier) -> ([u32; 2], [u32; 2], [u32; 2], u32) {
+        (t.sync, t.access, t.layout, t.flags)
+    }
+
+    #[test]
+    fn a_kept_texture_waits_for_everything_unless_the_titles_scope_is_asked_for() {
+        assert!(!scoped_of(None) && !scoped_of(Some("0")) && scoped_of(Some(" 1 ")));
+        let after = |scoped| {
+            let mut t = taken();
+            apply(&mut t, READ, scoped);
+            scopes(&t)
+        };
+        let to = [READ, LAYOUT_UNORDERED_ACCESS];
+        assert_eq!(
+            after(false),
+            ([SYNC_ALL, SYNC_ALL_SHADING], [ACCESS_COMMON, ACCESS_UNORDERED_ACCESS], to, 0)
+        );
+        assert_eq!(
+            after(true),
+            ([SYNC_NONE, SYNC_ALL_SHADING], [ACCESS_NO_ACCESS, ACCESS_UNORDERED_ACCESS], to, 0)
+        );
+    }
+
+    #[test]
+    fn a_wait_the_title_asks_for_stays() {
+        let mut shading = TextureBarrier { sync: [SYNC_ALL_SHADING; 2], ..taken() };
+        apply(&mut shading, READ, true);
+        assert_eq!((shading.sync[0], shading.access[0]), (SYNC_ALL_SHADING, ACCESS_NO_ACCESS));
+        let mut written = TextureBarrier { access: [ACCESS_UNORDERED_ACCESS; 2], ..shading };
+        apply(&mut written, READ, true);
+        assert_eq!((written.sync[0], written.access[0]), (SYNC_ALL, ACCESS_COMMON));
+    }
+
+    #[test]
+    fn only_entries_that_neither_wait_nor_change_a_layout_are_left_out() {
+        let mut held = let_go();
+        hold(&mut held);
+        let mut again = taken();
+        apply(&mut again, LAYOUT_UNORDERED_ACCESS, true);
+        let mut changed = taken();
+        apply(&mut changed, READ, true);
+        let split = TextureBarrier { sync: [SYNC_ALL_SHADING, 0x8000_0000], ..held };
+        let ordered = entry([SYNC_ALL_SHADING; 2], [ACCESS_UNORDERED_ACCESS; 2], [LAYOUT_UNORDERED_ACCESS; 2], 0);
+        let mut textures = vec![held, changed, again, let_go(), taken(), split, ordered];
+        drop_idle(&mut textures);
+        let kept: Vec<_> = textures.iter().map(scopes).collect();
+        assert_eq!(kept, [changed, let_go(), taken(), split, ordered].map(|t| scopes(&t)));
+    }
+
+    fn buffer(device: &ID3D12Device, kind: D3D12_HEAP_TYPE, state: D3D12_RESOURCE_STATES) -> ID3D12Resource {
+        let desc = D3D12_RESOURCE_DESC {
+            Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
+            Width: 256,
+            Height: 1,
+            DepthOrArraySize: 1,
+            MipLevels: 1,
+            Format: DXGI_FORMAT_UNKNOWN,
+            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+            Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
+            Flags: D3D12_RESOURCE_FLAG_NONE,
+            ..Default::default()
+        };
+        let heap = D3D12_HEAP_PROPERTIES { Type: kind, ..Default::default() };
+        let mut made: Option<ID3D12Resource> = None;
+        unsafe { device.CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, state, None, &mut made) }.expect("a buffer");
+        made.expect("a buffer")
+    }
+
+    fn mapped<const N: usize>(buffer: &ID3D12Resource, with: impl FnOnce(&mut [u32; N])) {
+        unsafe {
+            let mut at = std::ptr::null_mut();
+            buffer.Map(0, None, Some(&mut at)).expect("mapped");
+            with(&mut *at.cast());
+            buffer.Unmap(0, None);
+        }
+    }
+
+    #[test]
+    fn a_texture_kept_from_an_earlier_submission_holds_its_contents_with_no_wait() {
+        const TEXELS: [u32; 4] = [7, 11, 13, 17];
+        let _alone = crate::host::software_device_alone();
+        unsafe {
+            let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("DXGI");
+            let adapter: IDXGIAdapter1 = factory.EnumWarpAdapter().expect("WARP");
+            let mut device: Option<ID3D12Device> = None;
+            D3D12CreateDevice(&adapter, D3D_FEATURE_LEVEL_12_0, &mut device).expect("a device");
+            let device = device.expect("a device");
+            let given = buffer(&device, D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_STATE_GENERIC_READ);
+            let read = buffer(&device, D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_STATE_COPY_DEST);
+            mapped(&given, |words| *words = TEXELS);
+            let mut texture: Option<ID3D12Resource> = None;
+            device
+                .CreateCommittedResource(
+                    &D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() },
+                    D3D12_HEAP_FLAG_NONE,
+                    &D3D12_RESOURCE_DESC {
+                        Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
+                        Width: TEXELS.len() as u64,
+                        Height: 1,
+                        DepthOrArraySize: 1,
+                        MipLevels: 1,
+                        Format: DXGI_FORMAT_R32_UINT,
+                        SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                        ..Default::default()
+                    },
+                    D3D12_RESOURCE_STATE_COMMON,
+                    None,
+                    &mut texture,
+                )
+                .expect("a texture");
+            let texture = texture.expect("a texture");
+            let footprint = |buffer: &ID3D12Resource| D3D12_TEXTURE_COPY_LOCATION {
+                pResource: std::mem::transmute_copy(buffer),
+                Type: D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
+                Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 {
+                    PlacedFootprint: D3D12_PLACED_SUBRESOURCE_FOOTPRINT {
+                        Offset: 0,
+                        Footprint: D3D12_SUBRESOURCE_FOOTPRINT {
+                            Format: DXGI_FORMAT_R32_UINT,
+                            Width: TEXELS.len() as u32,
+                            Height: 1,
+                            Depth: 1,
+                            RowPitch: 256,
+                        },
+                    },
+                },
+            };
+            let place = D3D12_TEXTURE_COPY_LOCATION {
+                pResource: std::mem::transmute_copy(&texture),
+                Type: D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
+                Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { SubresourceIndex: 0 },
+            };
+            let on = |t: TextureBarrier| TextureBarrier { resource: texture.as_raw(), ..t };
+            let there = on(entry(
+                [SYNC_NONE, SYNC_COPY],
+                [ACCESS_NO_ACCESS, ACCESS_COPY_DEST],
+                [LAYOUT_COMMON, LAYOUT_COPY_DEST],
+                0,
+            ));
+            let mut again = on(entry(
+                [SYNC_NONE, SYNC_COPY],
+                [ACCESS_NO_ACCESS, ACCESS_COPY_SOURCE],
+                [LAYOUT_UNDEFINED, LAYOUT_COPY_SOURCE],
+                FLAG_DISCARD,
+            ));
+            apply(&mut again, LAYOUT_COPY_DEST, true);
+            let queue: ID3D12CommandQueue = device.CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC::default()).expect("a queue");
+            let kind = D3D12_COMMAND_LIST_TYPE_DIRECT;
+            let mut held = Vec::new();
+            for (barrier, to, from) in [(there, place.clone(), footprint(&given)), (again, footprint(&read), place)] {
+                let allocator: ID3D12CommandAllocator = device.CreateCommandAllocator(kind).expect("an allocator");
+                let list: ID3D12GraphicsCommandList7 = device.CreateCommandList(0, kind, &allocator, None).expect("a list");
+                record_groups(&list, &[], &[barrier]);
+                list.CopyTextureRegion(&to, 0, 0, 0, &from, None);
+                list.Close().expect("the barrier is legal");
+                queue.ExecuteCommandLists(&[Some(list.cast().expect("a list"))]);
+                held.push((allocator, list));
+            }
+            let fence: ID3D12Fence = device.CreateFence(0, D3D12_FENCE_FLAG_NONE).expect("a fence");
+            queue.Signal(&fence, 1).expect("signalled");
+            fence.SetEventOnCompletion(1, HANDLE::default()).expect("landed");
+            device.GetDeviceRemovedReason().expect("the device is there");
+            mapped(&read, |words| assert_eq!(*words, TEXELS));
+        }
+    }
 }

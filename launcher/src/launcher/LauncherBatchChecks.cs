@@ -397,7 +397,7 @@ internal static class LauncherBatchChecks {
             new object[]{"RTX 5060 Series X 4K native, FG 4x","NVIDIA GeForce RTX 5060",8.0,"series-x",3840,2160,"auto","dlaa",false,"4x",null,false,false,"default",0,false,0,0,9340L,7209L,"over","frame_generation"},
             new object[]{"RTX 4070 Series X 4K, RR, FG 2x, model M","NVIDIA GeForce RTX 4070",12.0,"series-x",3840,2160,"auto","quality",true,"2x",null,false,false,"m",0,false,0,0,9912L,10814L,"fits",""},
             new object[]{"RTX 5080 Series X 4K with every frame feature","NVIDIA GeForce RTX 5080",16.0,"series-x",3840,2160,"auto","dlaa",true,"4x",null,true,false,"l",0,false,0,0,11456L,14784L,"fits",""},
-            new object[]{"Radeon ultrawide ignores NVIDIA features","AMD Radeon RX 9070 XT",16.0,"series-x",3440,1440,"auto","dlaa",true,"2x",null,true,true,"m",0,false,0,0,9090L,14784L,"fits",""},
+            new object[]{"Radeon ultrawide: Frame Warp counts, NVIDIA's features do not","AMD Radeon RX 9070 XT",16.0,"series-x",3440,1440,"auto","dlaa",true,"2x",null,true,true,"m",0,false,0,0,9252L,14784L,"fits",""},
             new object[]{"workstation Ampere model L at 16 GB","NVIDIA RTX A4000",16.0,"series-s",1920,1080,"auto","quality",false,"off",null,false,false,"l",0,false,0,0,6150L,14784L,"tight","dlss_preset"},
             new object[]{"trim stops at tight","NVIDIA GeForce RTX 3070",8.0,"series-x",2560,1440,"auto","performance",true,"2x",null,true,false,"default",0,false,0,0,7145L,7209L,"tight",""},
         };
@@ -447,6 +447,18 @@ internal static class LauncherBatchChecks {
         nrSettings.SetSwitch("dlss_nr","auto"); nrSettings.SetSwitch("dlss_nr_scale","75"); nrSettings.SetSwitch("dlss_nr_passes","2");
         var nrChoice = VramFit.Choice.Of(nrSettings,rtx50);
         need(nrChoice.NeuralRendering && nrChoice.NeuralScale == 0.75 && nrChoice.NeuralPasses == 2,"DLSS 5 on Auto counts, at the size and passes chosen");
+        var rtx40 = new Gpu { name = "NVIDIA GeForce RTX 4070", vendor = 0x10de };
+        var rtx30 = new Gpu { name = "NVIDIA GeForce RTX 3090", vendor = 0x10de };
+        string rtx40Rule = Environment.GetEnvironmentVariable(Dlss5.OnRtx40);
+        try {
+            Environment.SetEnvironmentVariable(Dlss5.OnRtx40,null);
+            need(VramFit.Choice.Of(nrSettings,rtx40).NeuralRendering && !VramFit.Choice.Of(nrSettings,rtx30).NeuralRendering,"DLSS 5 from an RTX 40 on");
+            need(Dlss5.Unlocked(rtx40,null) && !Dlss5.Unlocked(rtx50,null) && !Dlss5.Unlocked(rtx30,null),"DLSS 5 unlocked on an RTX 40 alone");
+            Func<object,Dictionary<string,object>> told = unofficial => new Dictionary<string,object> { {"neural_rendering",new Dictionary<string,object> { {"unofficial",unofficial} }} };
+            need(Dlss5.Unlocked(rtx40,told(null)) && Dlss5.Unlocked(rtx40,told(true)) && !Dlss5.Unlocked(rtx40,told(false)),"no longer where NVIDIA's own runs");
+            Environment.SetEnvironmentVariable(Dlss5.OnRtx40,"0");
+            need(!VramFit.Choice.Of(nrSettings,rtx40).NeuralRendering && !Dlss5.Unlocked(rtx40,null) && VramFit.Choice.Of(nrSettings,rtx50).NeuralRendering,"DLSS 5 on RTX 50 alone by the old rule");
+        } finally { Environment.SetEnvironmentVariable(Dlss5.OnRtx40,rtx40Rule); }
         need(VramFit.Reduce(calibrated(card("NVIDIA GeForce RTX 4090",24,"series-x",3840,2160)),quality).Count == 0,"nothing trimmed when it fits");
         var gs = GraphicsSettings.Defaults();
         gs.Upscaler = "dlss"; gs.FrameGeneration = "4x"; gs.FrameWarp = true; gs.DlssPreset = "m"; gs.SetSwitch("dlss_nr","on");

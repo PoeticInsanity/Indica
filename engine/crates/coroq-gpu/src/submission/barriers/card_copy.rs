@@ -155,6 +155,7 @@ pub(crate) fn record(list: &ID3D12GraphicsCommandList7, barriers: &CopyBarriers)
             pBufferBarriers: entries.as_ptr().cast(),
         },
     };
+    crate::diag::card_time::waited(list, || true);
     unsafe { list.Barrier(&[group]) };
 }
 
