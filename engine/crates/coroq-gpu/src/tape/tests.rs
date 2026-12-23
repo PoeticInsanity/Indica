@@ -168,6 +168,7 @@ fn play(folder: &Path, has: Has, frames: u64, alike: bool, noted: std::ops::Rang
     let mut noted_before = begun();
     let mut player = Player::open(folder, None).expect("a recording");
     player.compare_reads(true);
+    player.count_calls(true);
     assert_eq!(player.frames() as u64, frames);
     player.prepare().expect("ready");
     let rays = (has == Has::Rays).then(rays::Again::new);
@@ -177,6 +178,7 @@ fn play(folder: &Path, has: Has, frames: u64, alike: bool, noted: std::ops::Rang
     let mut unlike = Vec::new();
     let mut rows = std::collections::BTreeMap::new();
     let mut held = Vec::new();
+    let mut called = 0;
     let mut tables = |player: &Player, when: &str, frame: usize| {
         for table in player.compared(frame).expect("the recorded tables") {
             println!("{when}, tables of frame {frame}: {table:?}");
@@ -194,6 +196,7 @@ fn play(folder: &Path, has: Has, frames: u64, alike: bool, noted: std::ops::Rang
         tables(&player, "at the start", 0);
         for frame in 0..player.frames() {
             let played = player.frame(frame).expect("played");
+            called += played.calls;
             tables(&player, "played", frame + 1);
             let now = player.on_the_card().expect("all the card holds");
             assert_eq!(super::OnTheCard::from_text(&now.text()).as_ref(), Some(&now));
@@ -229,6 +232,11 @@ fn play(folder: &Path, has: Has, frames: u64, alike: bool, noted: std::ops::Rang
     }
     crate::host::host().expect("a card").log_messages();
     assert!(player.skipped().is_empty(), "{:?}", player.skipped());
+    let [by_call, by_phase] = [player.costs(), player.costs_by_phase()];
+    println!("{by_phase:?}");
+    let [calls, again] = [&by_call, &by_phase].map(|costs| costs.iter().map(|cost| cost.calls).sum::<u64>());
+    assert!(calls == again && (1..=called).contains(&calls), "{calls} calls by name, {again} by phase, {called} steps");
+    assert_eq!(has == Has::Streams, by_phase.iter().any(|cost| cost.name == "phase 1: sums"));
     if alike {
         assert!(unlike.is_empty() && apart.is_empty(), "{unlike:#?} {apart:#?}");
         let empty: Vec<&str> = rows.iter().filter(|(_, same)| **same == 0).map(|(&name, _)| name).collect();

@@ -108,6 +108,8 @@ pub struct Cost {
     pub time: Duration,
 }
 
+type OfCall = (Option<&'static str>, &'static str);
+
 #[derive(Clone, Copy, Default)]
 struct Doing {
     phase: Option<&'static str>,
@@ -116,7 +118,7 @@ struct Doing {
 }
 
 pub struct Player {
-    costs: Option<HashMap<&'static str, (u64, Duration)>>,
+    costs: Option<HashMap<OfCall, (u64, Duration)>>,
     compares_reads: bool,
     reader: Reader,
     program: Program,
@@ -264,8 +266,20 @@ impl Player {
     }
 
     pub fn costs(&self) -> Vec<Cost> {
-        let costs = self.costs.iter().flatten().map(|(&name, &(calls, time))| Cost { name, calls, time });
-        let mut costs: Vec<Cost> = costs.collect();
+        self.costs_by(|(_, call)| call)
+    }
+
+    pub fn costs_by_phase(&self) -> Vec<Cost> {
+        self.costs_by(|(phase, _)| phase.unwrap_or("no phase named"))
+    }
+
+    fn costs_by(&self, name: fn(OfCall) -> &'static str) -> Vec<Cost> {
+        let mut sums: HashMap<&'static str, (u64, Duration)> = HashMap::new();
+        for (&of, &(calls, time)) in self.costs.iter().flatten() {
+            let sum = sums.entry(name(of)).or_default();
+            *sum = (sum.0 + calls, sum.1 + time);
+        }
+        let mut costs: Vec<Cost> = sums.into_iter().map(|(name, (calls, time))| Cost { name, calls, time }).collect();
         costs.sort_by_key(|cost| std::cmp::Reverse(cost.time));
         costs
     }
@@ -273,8 +287,10 @@ impl Player {
     pub fn prepare(&mut self) -> Result<()> {
         REPLAYING.store(true, Relaxed);
         crate::pipeline::feed_watchdog_at(&raw const WATCHDOG as usize);
+        let costs = self.costs.take();
         self.stand()?;
         self.begun_again()?;
+        self.costs = costs;
         memory::still_enough()
     }
 
@@ -369,8 +385,10 @@ impl Player {
         let began = self.costs.is_some().then(Instant::now);
         let hr = unsafe { taps::call(function, method, &words) };
         if let (Some(began), Some(costs)) = (began, &mut self.costs) {
-            let cost = costs.entry(method.name).or_default();
-            *cost = (cost.0 + 1, cost.1 + began.elapsed());
+            let took = began.elapsed();
+            let phase = self.doing.get(&thread).and_then(|doing| doing.phase);
+            let cost = costs.entry((phase, method.name)).or_default();
+            *cost = (cost.0 + 1, cost.1 + took);
         }
         recorded::give(None);
         if method.made().is_some() {

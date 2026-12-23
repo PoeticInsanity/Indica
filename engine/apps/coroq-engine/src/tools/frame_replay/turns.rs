@@ -9,14 +9,15 @@ use std::time::Instant;
 use anyhow::{Context, Result, ensure};
 use coroq_hle::tape::{self, OnTheCard, Picture, Player};
 
-use super::{Asked, TIMES, said, table, times_of};
+use super::{Asked, TIMES, milliseconds, said, table, times_of};
 
 pub(super) const VARIABLE: &str = "COROQ_TURNS";
 const MOST_SWITCHES: usize = 4;
 const ROUNDS: usize = 10;
 const CHANCE: f64 = 0.025;
 const LEAST_MS: f64 = 0.01;
-const PASSES: usize = 30;
+const TOLD: usize = 30;
+const LONGEST: usize = 12;
 
 pub(super) fn all_named(switches: &[String]) -> String {
     let each: Vec<String> = switches.iter().enumerate().map(|(n, switch)| format!("{switch}:{}f", 1 << n)).collect();
@@ -103,16 +104,28 @@ impl fmt::Display for Gap {
     }
 }
 
-fn by_pass(passes: &HashMap<String, Vec<f64>>, switches: usize, switch: usize) {
-    let gaps = passes.iter().map(|(name, loops)| (name, Gap::of(&loops[round(switches)..], switches, switch)));
-    let (mut told, others): (Vec<_>, Vec<_>) = gaps.partition(|(_, gap)| gap.one_way && gap.gap.abs() >= LEAST_MS);
+type Parts = HashMap<String, Vec<f64>>;
+
+fn part_took(parts: &mut Parts, turn: usize, name: String, ms: f64) {
+    let loops = parts.entry(name).or_default();
+    loops.resize(turn, 0.0);
+    loops.push(ms);
+}
+
+fn by_part(what: &str, parts: &Parts, switches: usize, switch: usize) {
+    let gaps = parts.iter().map(|(name, loops)| (name, Gap::of(&loops[round(switches)..], switches, switch)));
+    let (mut told, mut others): (Vec<_>, Vec<_>) = gaps.partition(|(_, gap)| gap.one_way && gap.gap.abs() >= LEAST_MS);
     told.sort_by(|(_, a), (_, b)| b.gap.abs().total_cmp(&a.gap.abs()));
-    println!("  by pass, where every round says the same way and by {LEAST_MS} ms a frame at least:");
-    for (name, gap) in told.iter().take(PASSES) {
+    others.sort_by(|(_, a), (_, b)| b.off.total_cmp(&a.off));
+    println!("  {what}, where every round says the same way and by {LEAST_MS} ms a frame at least:");
+    for (name, gap) in told.iter().take(TOLD) {
         println!("    {:.3} ms off; on, {:+.3} ms: {name}", gap.off, gap.gap);
     }
     let [sure, rest] = [&told, &others].map(|these| (these.len(), these.iter().map(|(_, gap)| gap.gap).sum::<f64>()));
-    println!("    {} passes, {:+.3} ms in all; the {} others: {:+.3} ms in all", sure.0, sure.1, rest.0, rest.1);
+    println!("    {} of them, {:+.3} ms in all; the {} others: {:+.3} ms in all, the longest", sure.0, sure.1, rest.0, rest.1);
+    for (name, gap) in others.iter().take(LONGEST) {
+        println!("    {:.3} ms off, nothing sure: {name}", gap.off);
+    }
 }
 
 pub(super) fn taken(asked: &Asked, player: &mut Player) -> Result<()> {
@@ -129,7 +142,7 @@ pub(super) fn taken(asked: &Asked, player: &mut Player) -> Result<()> {
     player.compare_reads(false);
     player.count_calls(false);
     let mut times: [Vec<f64>; TIMES.len()] = Default::default();
-    let mut passes: HashMap<String, Vec<f64>> = HashMap::new();
+    let (mut passes, mut phases) = (Parts::new(), Parts::new());
     let mut rows = match asked.out.as_ref().map(|folder| folder.join("turns.tsv")) {
         Some(path) => Some(std::fs::File::create(&path).with_context(|| path.display().to_string())?),
         None => None,
@@ -147,6 +160,7 @@ pub(super) fn taken(asked: &Asked, player: &mut Player) -> Result<()> {
         tape::turn(off);
         player.again(asked.whole)?;
         tape::passes_taken();
+        player.count_calls(asked.calls);
         let mut all = [0.0; TIMES.len()];
         for n in 0..frames {
             let of = times_of(&player.frame(n)?);
@@ -155,12 +169,14 @@ pub(super) fn taken(asked: &Asked, player: &mut Player) -> Result<()> {
         }
         times.iter_mut().zip(all).for_each(|(times, time)| times.push(time));
         for (name, ms) in tape::passes_taken() {
-            let loops = passes.entry(name).or_default();
-            loops.resize(turn, 0.0);
-            loops.push(ms / frames as f64);
+            part_took(&mut passes, turn, name, ms / frames as f64);
+        }
+        for cost in player.costs_by_phase() {
+            part_took(&mut phases, turn, cost.name.to_owned(), milliseconds(cost.time) / frames as f64);
         }
     }
-    passes.values_mut().for_each(|loops| loops.resize(turns, 0.0));
+    player.count_calls(false);
+    [&mut passes, &mut phases].into_iter().flat_map(Parts::values_mut).for_each(|loops| loops.resize(turns, 0.0));
     match turns / size {
         0 => println!("turns: none, the pictures alone are compared"),
         1 => println!("turns: one round of {size} loops, each switch on and off: nothing is measured"),
@@ -171,8 +187,11 @@ pub(super) fn taken(asked: &Asked, player: &mut Player) -> Result<()> {
         for (name, loops) in TIMES.iter().zip(&times) {
             println!("  {name}: {}", Gap::of(&loops[size..], switches, n));
         }
+        if asked.calls {
+            by_part("the processor, by phase of the game", &phases, switches, n);
+        }
         if asked.passes {
-            by_pass(&passes, switches, n);
+            by_part("the card, by pass", &passes, switches, n);
         }
     }
     alike(asked, player)
@@ -268,6 +287,15 @@ mod tests {
         assert!(!other.sure() && other.gap.abs() < 0.05, "{other}");
         assert!(!Gap::of(&loops[..5 * round(2)], 2, 0).sure(), "five rounds are too few");
         assert!(!one.to_string().contains("nothing sure") && other.to_string().ends_with("nothing sure"), "{one}; {other}");
+    }
+
+    #[test]
+    fn a_part_that_a_loop_lacks_took_no_time_there() {
+        let mut parts = Parts::new();
+        for (turn, name, ms) in [(0, "one", 1.0), (2, "one", 3.0), (2, "late", 5.0)] {
+            part_took(&mut parts, turn, name.to_owned(), ms);
+        }
+        assert_eq!((&parts["one"][..], &parts["late"][..]), (&[1.0, 0.0, 3.0][..], &[0.0, 0.0, 5.0][..]));
     }
 
     #[test]

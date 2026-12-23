@@ -64,7 +64,9 @@ impl Player {
 
     pub fn again(&mut self, whole: bool) -> Result<Again> {
         self.on_no_thread(Some(BACK));
+        let costs = self.costs.take();
         let done = self.back_at_the_start(whole);
+        self.costs = costs;
         self.on_no_thread(None);
         done
     }

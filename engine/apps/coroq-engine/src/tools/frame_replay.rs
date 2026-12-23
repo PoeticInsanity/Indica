@@ -58,7 +58,7 @@ pub(crate) struct Asked {
     #[arg(help = "Tell the card's time by pass (COROQ_GPU_PROFILE=pass)")]
     #[arg(long)]
     passes: bool,
-    #[arg(help = "Tell the processor's time by call")]
+    #[arg(help = "Tell the processor's time by call and by phase of the game; with --turns, by phase")]
     #[arg(long)]
     calls: bool,
     #[arg(help = "Compare the title's memory, the layer's own tables and what the card holds with the recording, after each frame")]
@@ -493,9 +493,14 @@ pub(crate) fn run(asked: &Asked) -> Result<()> {
         looped(asked, &mut player)?;
     }
     asked.proved(&work, times.len())?;
-    for cost in player.costs().iter().take(40) {
-        let of = player.frames() as f64 * f64::from(asked.loops.max(1));
-        println!("  {:>9.3} ms a frame, {:>8.1} calls: {}", milliseconds(cost.time) / of, cost.calls as f64 / of, cost.name);
+    for (by, costs) in [("call", player.costs()), ("phase of the game", player.costs_by_phase())] {
+        if !costs.is_empty() {
+            println!("the processor's time by {by}:");
+        }
+        for cost in costs.iter().take(40) {
+            let of = player.frames() as f64 * f64::from(asked.loops.max(1));
+            println!("  {:>9.3} ms a frame, {:>8.1} calls: {}", milliseconds(cost.time) / of, cost.calls as f64 / of, cost.name);
+        }
     }
     left_out(&player);
     if asked.passes && asked.turns.is_empty() {
