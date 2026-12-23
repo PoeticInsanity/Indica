@@ -47,7 +47,7 @@ internal sealed partial class Shell {
                 "the file is stale only when written before the last launch");
             need(ConfigReasons.FsrNoteShown(new Gpu { name = "AMD Radeon RX 6600", vendor = 0x1002 }) && !ConfigReasons.FsrNoteShown(new Gpu { name = "NVIDIA GeForce RTX 4060", vendor = 0x10de })
                 && !ConfigReasons.FsrNoteShown(null),"the line is for a Radeon only");
-            need(new Locale("en").T("fsr4Rule") == "FSR 4: if AMD offers it for this card. Otherwise FSR 3.1.","the fixed words");
+            need(new Locale("en").T("fsr4Rule") == "FSR 4: if this card and its driver support it. Otherwise FSR 3.1.","the fixed words");
         });
 
         part("B08",() => {

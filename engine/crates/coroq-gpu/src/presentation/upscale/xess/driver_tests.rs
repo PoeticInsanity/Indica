@@ -39,10 +39,10 @@ fn play(card: &Card, made: &Made, case: &Case, name: &str) -> Result<Seen, Strin
             output: none,
             jitter: frame.jitter,
             vectors_scale: [1.0; 2],
-            render: RENDER,
+            render: frame.render,
             upscale: OUTPUT,
             pre_exposure: 1.0,
-            reset: frame.first,
+            reset: frame.reset,
             planes: [0.1, 10_000.0],
             fov: 1.0,
         };

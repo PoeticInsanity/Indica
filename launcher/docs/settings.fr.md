@@ -53,6 +53,7 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | Clé | Paramètre | Valeurs | Défaut | Prise en compte |
 | --- | --- | --- | --- | --- |
 | `upscaler` | Mise à l’échelle | `off`, `dlss`, `fsr`, `xess` | `auto` | En direct |
+| `fsr_version` | Version de FSR | `auto`, `4`, `4-light`, `3.1` | `auto` | Prochain lancement |
 | `dlss_mode` | Mode de mise à l’échelle | `dlaa`, `quality`, `balanced`, `performance`, `ultra_performance`, `custom` | Celui conseillé pour la carte, `quality` sans conseil | En direct |
 | `render_scale` | Résolution interne | 33 – 100 | `75` | En direct |
 | `sharpen` | Netteté | 0 – 1 (pas 0.1) | `0` | En direct |
@@ -82,7 +83,6 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | `traffic_density` | Densité du trafic | `20`, `30`, `40`, `50`, `60`, `70`, `80`, `90`, `100` ou `null` | `100` | En direct |
 | `rain_fix` | Pluie hors mission | `true`, `false` | `true` | En direct |
 | `dlss_preset` | Modèle DLSS | `default`, `recommended`, `j`, `k`, `l`, `m` | `default` | Prochain lancement |
-| `fsr_version` | Version de FSR | `auto`, `4`, `3.1` | `auto` | Prochain lancement |
 | `render_grid` | Taille de rendu sur une grille de 16 pixels | `on`, `off` | `on` | Prochain lancement |
 | `dlss_nr` | DLSS 5 (expérimental) | `off`, `auto`, `on` | `off` | En direct |
 | `dlss_nr_scale` | Résolution de DLSS 5 | `100`, `75`, `50`, `25` | `100` | En direct |

@@ -13,11 +13,11 @@
         {"group": "quick", "rows": ["preset"], "shortcuts": ["display.mode", "resolution", "frame_rate", "frame_rate_cap_frames", "upscaler", "upscaler_mode", "frame_generation", "ray_tracing_mode", "texture_detail", "display.hdr"]}
       ]},
       {"page": "graphics", "label": "menu.tab.graphics", "icon": "image", "groups": [
-        {"group": "rendering", "rows": ["upscaler", "upscaler_mode", "render_scale", "upscaler_sharpening", "scaling_mode", "taa"]},
+        {"group": "rendering", "rows": ["upscaler", "fsr_version", "upscaler_mode", "render_scale", "upscaler_sharpening", "scaling_mode", "taa"]},
         {"group": "frame_rate", "label": "menu.part.frame_rate", "rows": ["frame_rate", "frame_rate_cap_frames", "frame_generation", "frame_generator", "frame_generation_auto", "reflex"]},
         {"group": "ray_tracing", "label": "menu.part.light", "rows": ["ray_tracing_mode", "ray_tracing_quality", "dlss_rr", "fsr_rr", "rt_off_light"]},
         {"group": "detail", "label": "menu.part.detail", "rows": ["texture_detail", "anisotropic_filtering", "texture_sharpness", "shadow_quality", "draw_distance", "crowd_density", "traffic_density", "rain_fix"]},
-        {"group": "advanced_upscaling", "label": "menu.part.advanced_upscaling", "fold": true, "rows": ["dlss_preset", "fsr_version", "render_grid", "dlss_nr", "dlss_nr_scale", "dlss_nr_passes", "dlss_nr_strength", "dlss_nr_style", "dlss_nr_detail", "dlss_nr_tone", "dlss_nr_faces", "dlss_nr_intensity", "dlss_nr_preset", "dlss_nr_auto_mask"]},
+        {"group": "advanced_upscaling", "label": "menu.part.advanced_upscaling", "fold": true, "rows": ["dlss_preset", "render_grid", "dlss_nr", "dlss_nr_scale", "dlss_nr_passes", "dlss_nr_strength", "dlss_nr_style", "dlss_nr_detail", "dlss_nr_tone", "dlss_nr_faces", "dlss_nr_intensity", "dlss_nr_preset", "dlss_nr_auto_mask"]},
         {"group": "advanced_frame_generation", "label": "menu.part.advanced_frame_generation", "fold": true, "rows": ["menu_fg_pause", "frame_warp", "frame_warp_reach", "frame_warp_edges", "mfg_unlocker", "dlss_fg_rtx2030", "xefg_mfg"], "launcher": ["fg_motion_repair"]},
         {"group": "advanced_ray_tracing", "label": "menu.part.advanced_ray_tracing", "fold": true, "rows": ["reflection_quality", "bvh_quality", "rt_directional_shadows", "rt_local_shadows", "rt_lod_light_shadows", "rt_dynamic_shadows", "rr_raw_shadows", "rt_hold_frames", "rt_tuning", "gi_ultra", "full_reflections"], "launcher": ["rr_reflections", "rr_model", "rt_compact_prebuilt", "rt_experimental", "rt_probes", "hair_shadows"]},
         {"group": "shadows", "label": "menu.part.shadows", "fold": true, "rows": ["directional_shadow_quality", "local_shadow_quality", "directional_screen_space_shadow_quality", "shadow_alpha_shadow_quality", "shadow_alpha_tinted_shadows", "shadow_grass_shadows", "shadow_long_shadows", "shadow_particle_shadows", "shadow_soft_shadows", "world_height_shadow_quality"]},
@@ -368,7 +368,7 @@
     "dlss_nr_preset": {"type": "word", "values": ["auto", "a", "b"], "default": "auto", "absent": "auto", "effect": "live", "label": "menu.sw.dlss_nr_preset", "switch": true, "card": "RTX 40 and 50"},
     "dlss_nr_style": {"type": "word", "values": ["1", "0", "2"], "default": "1", "absent": "1", "effect": "live", "label": "menu.sw.dlss_nr_style", "switch": true, "card": "RTX 40 and 50"},
     "dlss_nr_auto_mask": {"type": "word", "values": ["on", "off"], "default": "on", "absent": "on", "effect": "live", "label": "menu.sw.dlss_nr_auto_mask", "switch": true, "card": "RTX 40 and 50"},
-    "fsr_version": {"type": "word", "values": ["auto", "4", "3.1"], "default": "auto", "absent": "auto", "effect": "next_start", "label": "menu.sw.fsr_version", "switch": true, "card": "AMD"},
+    "fsr_version": {"type": "word", "values": ["auto", "4", "4-light", "3.1"], "default": "auto", "absent": "auto", "effect": "next_start", "label": "menu.sw.fsr_version", "switch": true, "card": "AMD"},
     "fsr_sharpener": {"type": "word", "values": ["rcas", "nis"], "default": "rcas", "absent": "rcas", "effect": "next_start", "label": "menu.sw.fsr_sharpener", "switch": true},
     "rr_raw_shadows": {"type": "word", "values": ["off", "sun", "both"], "default": "off", "absent": "off", "effect": "next_start", "label": "menu.sw.rr_raw_shadows", "switch": true, "card": "NVIDIA"},
     "xbox_light": {"type": "word", "values": ["on", "off"], "default": "on", "absent": "on", "effect": "next_start", "label": "menu.sw.xbox_light", "switch": true},

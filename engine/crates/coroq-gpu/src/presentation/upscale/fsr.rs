@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use windows::core::Interface;
 
+use crate::presentation::upscale::ffx::models::{self, Model};
 use crate::presentation::upscale::ffx::{self, Header};
 use crate::device::object::This;
 
@@ -94,19 +95,30 @@ pub fn ready() -> bool {
     PREPARE_OUTCOME.get().is_some_and(Result::is_ok)
 }
 
-static LAST_PROVIDER: Mutex<Option<ffx::Offered>> = Mutex::new(None);
+#[derive(Clone)]
+struct Running {
+    provider: ffx::Offered,
+    light: bool,
+}
 
-fn asked_version() -> Option<&'static str> {
-    static ASKED: OnceLock<Option<String>> = OnceLock::new();
+static LAST_PROVIDER: Mutex<Option<Running>> = Mutex::new(None);
+static FSR4_REFUSED: AtomicBool = AtomicBool::new(false);
+
+fn last_provider() -> std::sync::MutexGuard<'static, Option<Running>> {
+    LAST_PROVIDER.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+pub(super) fn asked_version() -> Option<&'static ffx::Asked> {
+    static ASKED: OnceLock<Option<ffx::Asked>> = OnceLock::new();
     ASKED
         .get_or_init(|| {
             let asked = ffx::asked_version(std::env::var("COROQ_FSR_VERSION").ok().as_deref());
             if let Some(version) = &asked {
-                tracing::info!(version, "FSR: upscaler version asked for (COROQ_FSR_VERSION)");
+                tracing::info!(?version, "FSR: upscaler version asked for (COROQ_FSR_VERSION)");
             }
             asked
         })
-        .as_deref()
+        .as_ref()
 }
 
 fn fsr4_by_default() -> bool {
@@ -114,13 +126,15 @@ fn fsr4_by_default() -> bool {
 }
 
 pub(crate) fn preferred(offered: &[ffx::Offered]) -> Option<&ffx::Offered> {
+    if FSR4_REFUSED.load(Relaxed) {
+        return ffx::preferred(offered, false, None);
+    }
     ffx::preferred(offered, fsr4_by_default(), asked_version())
 }
 
 pub fn served() -> Option<ffx::Served> {
-    let running = LAST_PROVIDER.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    match running {
-        Some(offered) => Some(offered.served(true)),
+    match last_provider().clone() {
+        Some(Running { provider, light }) => Some(ffx::Served { light, ..provider.served(true) }),
         None if ready() => preferred(&ffx::versions(ffx::CREATE_UPSCALE)).map(|offered| offered.served(false)),
         None => None,
     }
@@ -138,9 +152,10 @@ pub fn fsr4() -> ffx::Fsr4 {
             let _ = OFFERED.set(asked);
         }
     }
-    let running = LAST_PROVIDER.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let running = last_provider().clone().map(|running| running.provider);
     let offered = OFFERED.get().map(Vec::as_slice).unwrap_or_default();
-    ffx::fsr4(offered, running.as_ref(), preferred(offered))
+    let card = if offered.is_empty() { ffx::OnCard::default() } else { models::on_this_card() };
+    ffx::fsr4(offered, running.as_ref(), preferred(offered), card, FSR4_REFUSED.load(Relaxed))
 }
 
 struct SharedContext {
@@ -150,18 +165,34 @@ struct SharedContext {
 }
 
 struct Live {
-    handle: ffx::Context,
+    handle: Handle,
+    terms: Terms,
     regeneration: Option<super::regeneration::Stage>,
 }
 
 unsafe impl Send for SharedContext {}
 unsafe impl Sync for SharedContext {}
 
-impl Drop for SharedContext {
+#[derive(Clone, Copy)]
+struct Terms {
+    flags: u32,
+    max_render: [u32; 2],
+    max_upscale: [u32; 2],
+    headers: Option<u32>,
+}
+
+struct Handle(ffx::Context);
+
+unsafe impl Send for Handle {}
+
+impl Handle {
+    const NONE: Handle = Handle(std::ptr::null_mut());
+}
+
+impl Drop for Handle {
     fn drop(&mut self) {
-        let Some(api) = ffx::api() else { return };
-        let context = self.context.get_mut().unwrap_or_else(|e| e.into_inner());
-        let result = unsafe { (api.destroy)(&mut context.handle, std::ptr::null()) };
+        let Some(api) = ffx::api().filter(|_| !self.0.is_null()) else { return };
+        let result = unsafe { (api.destroy)(&mut self.0, std::ptr::null()) };
         if result != ffx::OK {
             tracing::warn!(result, "FSR: a context could not be destroyed");
         }
@@ -217,6 +248,73 @@ fn read_header_version(desc: *const u8) -> Option<u32> {
     None
 }
 
+fn make(api: &ffx::Api, terms: &Terms, offered: &[ffx::Offered], attempts: Vec<Option<u64>>) -> Result<Handle, u32> {
+    let mut backend = ffx::backend().ok_or(ffx::ERROR)?;
+    let mut version_desc =
+        UpscaleVersion { header: Header::new(ffx::CREATE_UPSCALE_VERSION), version: terms.headers.unwrap_or(0) };
+    let mut result = ffx::ERROR;
+    for attempt in attempts {
+        let mut over = OverrideVersion { header: Header::new(ffx::OVERRIDE_VERSION), version_id: attempt.unwrap_or(0) };
+        let mut after: *mut Header = if attempt.is_some() { &mut over.header } else { std::ptr::null_mut() };
+        if terms.headers.is_some() {
+            version_desc.header.next = after;
+            after = &mut version_desc.header;
+        }
+        backend.header.next = after;
+        let mut create = CreateUpscale {
+            header: Header { kind: ffx::CREATE_UPSCALE, next: &mut backend.header },
+            flags: terms.flags,
+            max_render: terms.max_render,
+            max_upscale: terms.max_upscale,
+            message: Some(log_runtime_message as Message),
+        };
+        let mut context: ffx::Context = std::ptr::null_mut();
+        result = unsafe { (api.create)(&mut context, &mut create.header, std::ptr::null()) };
+        if result == ffx::OK && !context.is_null() {
+            CONTEXTS_MADE.fetch_add(1, Relaxed);
+            return Ok(Handle(context));
+        }
+        let named = attempt
+            .and_then(|id| offered.iter().find(|o| o.id == id))
+            .map_or_else(|| "the runtime's own".to_owned(), ffx::Offered::label);
+        tracing::warn!(result, version = %named, "FSR: the runtime refused this upscaler version");
+    }
+    Err(result)
+}
+
+fn runs(handle: &mut Handle) -> Option<Running> {
+    let provider = ffx::provider(&mut handle.0)?;
+    let watched = provider.is_fsr4() && !fsr4_by_default();
+    let light = watched && models::watch(handle.0) == Some(Model::Light);
+    Some(Running { provider, light })
+}
+
+fn record(api: &ffx::Api, handle: &mut Handle, terms: &Terms, d: &mut DispatchUpscale) -> (u32, Option<Handle>) {
+    if handle.0.is_null() {
+        return (ffx::ERROR, None);
+    }
+    let (result, refused) = models::watched(|| unsafe { (api.dispatch)(&mut handle.0, &d.header) });
+    let Some(code) = refused else { return (result, None) };
+    FSR4_REFUSED.store(true, Relaxed);
+    crate::presentation::splash::launcher_state("fsr4", "refused");
+    let offered = ffx::versions(ffx::CREATE_UPSCALE);
+    let mut next = make(api, terms, &offered, ffx::before_fsr4(&offered)).unwrap_or(Handle::NONE);
+    let running = if next.0.is_null() { None } else { runs(&mut next) };
+    tracing::warn!(
+        code = format_args!("{code:#x}"),
+        runs = running.as_ref().map_or_else(|| "nothing".to_owned(), |r| r.provider.label()),
+        "FSR 4: the driver refused one of its programs; nothing of it was sent to the card, this version takes over in the \
+         same picture and until the end of the session. A newer driver may accept it"
+    );
+    *last_provider() = running;
+    let refused = std::mem::replace(handle, next);
+    if handle.0.is_null() {
+        return (ffx::ERROR, Some(refused));
+    }
+    d.reset = 1;
+    (unsafe { (api.dispatch)(&mut handle.0, &d.header) }, Some(refused))
+}
+
 pub(crate) fn create(desc: *const u8) -> (Context, u32) {
     let _zone = coroq_telemetry::zone!("upscaler: FSR context");
     let title = unsafe { desc.cast::<CreateUpscale>().read_unaligned() };
@@ -229,9 +327,15 @@ pub(crate) fn create(desc: *const u8) -> (Context, u32) {
     if ffx::device_removed() {
         return refused("the host device is removed", ffx::ERROR);
     }
-    let Some(mut backend) = ffx::backend() else { return refused("no host device", ffx::ERROR) };
-    let version = read_header_version(desc);
-    let mut version_desc = UpscaleVersion { header: Header::new(ffx::CREATE_UPSCALE_VERSION), version: version.unwrap_or(0) };
+    if crate::host::host().is_none() {
+        return refused("no host device", ffx::ERROR);
+    }
+    let terms = Terms {
+        flags: title.flags,
+        max_render: title.max_render,
+        max_upscale: title.max_upscale,
+        headers: read_header_version(desc),
+    };
     let offered = ffx::versions(ffx::CREATE_UPSCALE);
     let pick = preferred(&offered);
     let runtime_pick = ffx::selected(&offered);
@@ -240,7 +344,8 @@ pub(crate) fn create(desc: *const u8) -> (Context, u32) {
     } else {
         pick.map(|o| o.id)
     };
-    let mut context: ffx::Context = std::ptr::null_mut();
+    let refused_before = FSR4_REFUSED.load(Relaxed);
+    let attempts = if refused_before { ffx::before_fsr4(&offered) } else { ffx::attempts(&offered, first) };
     let memory = |when| {
         if let Some(host) = crate::host::host() {
             host.log_video_memory(when);
@@ -248,62 +353,40 @@ pub(crate) fn create(desc: *const u8) -> (Context, u32) {
     };
     memory("right before the FSR context is made");
     let began = std::time::Instant::now();
-    let mut result = ffx::ERROR;
-    for attempt in ffx::attempts(&offered, first) {
-        let mut over = OverrideVersion { header: Header::new(ffx::OVERRIDE_VERSION), version_id: attempt.unwrap_or(0) };
-        let mut after: *mut Header = if attempt.is_some() { &mut over.header } else { std::ptr::null_mut() };
-        if version.is_some() {
-            version_desc.header.next = after;
-            after = &mut version_desc.header;
-        }
-        backend.header.next = after;
-        let mut create = CreateUpscale {
-            header: Header { kind: ffx::CREATE_UPSCALE, next: &mut backend.header },
-            flags: title.flags,
-            max_render: title.max_render,
-            max_upscale: title.max_upscale,
-            message: Some(log_runtime_message as Message),
-        };
-        context = std::ptr::null_mut();
-        result = unsafe { (api.create)(&mut context, &mut create.header, std::ptr::null()) };
-        if result == ffx::OK && !context.is_null() {
-            break;
-        }
-        let named = attempt
-            .and_then(|id| offered.iter().find(|o| o.id == id))
-            .map_or_else(|| "the runtime's own".to_owned(), ffx::Offered::label);
-        tracing::warn!(result, version = %named, "FSR: the runtime refused this upscaler version");
-    }
+    let made = make(api, &terms, &offered, attempts);
     let made_ms = began.elapsed().as_secs_f64() * 1e3;
     memory("right after the FSR context is made");
-    if result != ffx::OK || context.is_null() {
-        return refused("the runtime refused it", result);
-    }
-    CONTEXTS_MADE.fetch_add(1, Relaxed);
-    let running = ffx::provider(&mut context);
+    let mut handle = match made {
+        Ok(handle) => handle,
+        Err(result) => return refused("the runtime refused it", result),
+    };
+    let running = runs(&mut handle);
     tracing::info!(
         flags = format_args!("{:#x}", title.flags),
         max_render = format_args!("{}x{}", title.max_render[0], title.max_render[1]),
         max_upscale = format_args!("{}x{}", title.max_upscale[0], title.max_upscale[1]),
-        headers = version.map_or("none".to_owned(), |v| format!("{}.{}.{}", v >> 22, (v >> 12) & 0x3FF, v & 0xFFF)),
-        runs = running.as_ref().map_or_else(|| "?".to_owned(), ffx::Offered::label),
+        headers = terms.headers.map_or("none".to_owned(), |v| format!("{}.{}.{}", v >> 22, (v >> 12) & 0x3FF, v & 0xFFF)),
+        runs = running.as_ref().map_or_else(|| "?".to_owned(), |r| r.provider.label()),
+        light = running.as_ref().is_some_and(|r| r.light),
         preferred = pick.map_or_else(|| "the runtime's own".to_owned(), ffx::Offered::label),
-        by = if asked_version().is_some() {
+        by = if refused_before {
+            "the driver refused FSR 4 earlier in this session"
+        } else if asked_version().is_some() {
             "COROQ_FSR_VERSION"
         } else if fsr4_by_default() {
             "the runtime, on RDNA 4"
         } else {
-            "FSR 3.1 off RDNA 4 (COROQ_FSR_VERSION=4 asks for FSR 4)"
+            "FSR 3.1 off RDNA 4 (COROQ_FSR_VERSION=4 asks for FSR 4, 4-light for its light model)"
         },
-        from_driver = running.as_ref().is_some_and(ffx::Offered::from_driver),
+        from_driver = running.as_ref().is_some_and(|r| r.provider.from_driver()),
         made_ms = format_args!("{made_ms:.0}"),
         "FSR: the title's upscaler context made"
     );
-    if running.as_ref().is_some_and(ffx::Offered::is_fsr4) && !fsr4_by_default() {
+    if running.as_ref().is_some_and(|r| r.provider.is_fsr4()) && !fsr4_by_default() {
         crate::presentation::splash::launcher_state("fsr4", "early");
     }
-    *LAST_PROVIDER.lock().unwrap_or_else(|e| e.into_inner()) = running;
-    let live = Live { handle: context, regeneration: Default::default() };
+    *last_provider() = running;
+    let live = Live { handle, terms, regeneration: Default::default() };
     let runtime = SharedContext {
         context: Mutex::new(live),
         dispatches: AtomicU64::new(0),
@@ -326,7 +409,10 @@ pub(crate) fn query(ctx: &Context, desc: *mut u8) -> Option<u32> {
     unsafe { std::ptr::copy_nonoverlapping(desc.cast_const(), copy.as_mut_ptr().cast::<u8>(), size) };
     copy[1] = 0;
     let mut context = runtime.context.lock().unwrap_or_else(|e| e.into_inner());
-    Some(unsafe { (api.query)(&mut context.handle, copy.as_mut_ptr().cast()) })
+    if context.handle.0.is_null() {
+        return None;
+    }
+    Some(unsafe { (api.query)(&mut context.handle.0, copy.as_mut_ptr().cast()) })
 }
 
 fn to_legacy_state(state: u32) -> u32 {
@@ -419,6 +505,7 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
     let dispatch = runtime.dispatches.fetch_add(1, Relaxed) + 1;
     let mut code = ffx::ERROR;
     let mut ran = false;
+    let mut replaced = None;
     crate::submission::list::with_state(title_list, |list, state| {
         ran = true;
         let _external = list.list.external_section();
@@ -485,7 +572,7 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
                 d.pre_exposure = guarded_exposure(d.pre_exposure, exposure_guard());
                 d.reset = u8::from(reset);
                 let mut context = runtime.context.lock().unwrap_or_else(|e| e.into_inner());
-                let Live { handle, regeneration } = &mut *context;
+                let Live { handle, terms, regeneration } = &mut *context;
                 let mut stage =
                     super::regeneration::Stage::select(regeneration, super::regeneration::watching());
                 let mut applied = false;
@@ -516,7 +603,8 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
                 } else if let Some(stage) = stage.as_deref_mut() {
                     stage.skip();
                 }
-                let result = unsafe { (api.dispatch)(handle, &d.header) };
+                let result;
+                (result, replaced) = record(api, handle, terms, &mut d);
                 if let Some(stage) = stage {
                     stage.complete(result == ffx::OK, applied);
                 }
@@ -534,6 +622,9 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
         runtime.continuity.evaluated(dispatch, now, result == ffx::OK);
         state.after_foreign(list);
         list.hold(Box::new(runtime.clone()));
+        if let Some(refused) = replaced.take() {
+            list.hold(Box::new(refused));
+        }
         if result != ffx::OK {
             count_failure("dispatching", result);
             return;

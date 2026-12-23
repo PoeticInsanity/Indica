@@ -35,6 +35,8 @@ fn with_fsr4(mut fsr: Value, fsr4: Option<&Fsr4>) -> Value {
             "fsr4".into(),
             json!({
                 "offered": fsr4.is_some_and(|f| f.offered),
+                "light": fsr4.is_some_and(|f| f.light),
+                "advised": fsr4.and_then(|f| f.advised),
                 "served": fsr4.and_then(|f| f.served.clone()),
                 "reason_id": fsr4.and_then(|f| f.reason_id),
             }),

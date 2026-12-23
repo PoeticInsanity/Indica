@@ -53,6 +53,7 @@ Keys written `group.name` are inside the object `group` (`display`, `audio`). A 
 | Key | Setting | Values | Default | Applied |
 | --- | --- | --- | --- | --- |
 | `upscaler` | Upscaling | `off`, `dlss`, `fsr`, `xess` | `auto` | Live |
+| `fsr_version` | FSR version | `auto`, `4`, `4-light`, `3.1` | `auto` | Next launch |
 | `dlss_mode` | Upscaling mode | `dlaa`, `quality`, `balanced`, `performance`, `ultra_performance`, `custom` | The one advised for the card, `quality` without advice | Live |
 | `render_scale` | Internal resolution | 33 – 100 | `75` | Live |
 | `sharpen` | Sharpening | 0 – 1 (step 0.1) | `0` | Live |
@@ -82,7 +83,6 @@ Keys written `group.name` are inside the object `group` (`display`, `audio`). A 
 | `traffic_density` | Traffic density | `20`, `30`, `40`, `50`, `60`, `70`, `80`, `90`, `100` or `null` | `100` | Live |
 | `rain_fix` | Free-roam rain | `true`, `false` | `true` | Live |
 | `dlss_preset` | DLSS model | `default`, `recommended`, `j`, `k`, `l`, `m` | `default` | Next launch |
-| `fsr_version` | FSR version | `auto`, `4`, `3.1` | `auto` | Next launch |
 | `render_grid` | Render size on a 16-pixel grid | `on`, `off` | `on` | Next launch |
 | `dlss_nr` | DLSS 5 (experimental) | `off`, `auto`, `on` | `off` | Live |
 | `dlss_nr_scale` | DLSS 5 resolution | `100`, `75`, `50`, `25` | `100` | Live |

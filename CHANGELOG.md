@@ -57,6 +57,16 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Upscaling and frame generation:** On a Radeon RX 9000 where FSR generates, the frame generation row of both menus
   says when the AMD driver can handle frame pacing itself: version 26.10.1 or later, in full screen, with VRR and
   "Allow tearing" on. Not tried on such a card yet.
+- **Upscaling and frame generation:** "FSR version" also offers "FSR 4 Light", AMD's lighter FSR 4 model: cleaner edges
+  than FSR 3.1, for a smaller cost in FPS than full FSR 4. Both can now be chosen on every card whose driver can run
+  them: Radeon RX 6000 and 7000, the integrated graphics of the same generations, GeForce GTX 16 and newer, and Arc.
+  AMD's signed library contains them all and only hides them from the cards AMD does not list. Coroq makes the chosen
+  one available in its own memory, and changes neither the file nor the driver. "Auto" stays the same: FSR 4 on Radeon
+  RX 9000, FSR 3.1 on the others. Not tested in game yet on a card older than the RX 9000 (`COROQ_FSR_VERSION=4` or
+  `4-light`).
+- **Launcher and in-game menu:** "FSR version" now comes right after Upscaling and names the version recommended for
+  this card, with the AMD driver it needs: 26.10.1 or newer. In the launcher, one click turns it on. What the card
+  cannot run is grayed out. After a crash, "Turn back on" restores the version you had chosen.
 - **Diagnostics:** The log says how many draws were left out of the picture since its last line, however few, and why. It
   gave the average of one second in five, rounded, so that a thing missing from a single picture read as zero.
 - **Engine and performance:** `COROQ_DEFERRED_WAKE=1024`, off by default and still being measured: the game's draws reach
@@ -649,6 +659,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   Windows had stopped the game: the calls were in `crashes.log` alone (`COROQ_CRASH_HEAP=0`: as before).
 - **Command line:** `crash list` and `crash show` give the faulting module, its offset, the exception and the known fix,
   as their help says. These fields stayed empty.
+- **Upscaling and frame generation:** The game no longer crashes when the driver refuses one of FSR 4's shaders. AMD's
+  library went on without it, and the game crashed at the first frame or at a change of mode. Coroq now sends nothing
+  more of FSR 4 to the card: FSR 3.1 takes over from that same frame until you close the game, and F10 and the launcher
+  say so (`COROQ_FSR4_GUARD=0`: as before; `COROQ_FSR4_BREAK=1` breaks its first shader on purpose, to try it).
 - **Installation:** The game starts on a PC without Microsoft's Visual C++ runtime, or with an old one. The three files
   it needs come with Coroq, beside the engine. With the ZIP, or if you refused the administrator prompt of Setup, the
   engine stopped at once with the code `0xC0000135`.

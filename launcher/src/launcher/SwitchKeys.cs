@@ -88,7 +88,7 @@ internal static class SwitchKeys {
         Make("dlss_nr_preset","COROQ_DLSS_NR_PRESET",new[]{"auto","a","b"},CardRtx40And50,1,true,Upscaling),
         Make("dlss_nr_style","COROQ_DLSS_NR_MODEL",new[]{"1","0","2"},CardRtx40And50,1,true,Upscaling),
         Make("dlss_nr_auto_mask","COROQ_DLSS_NR_AUTOMASK",OnOff,CardRtx40And50,1,true,Upscaling),
-        Make("fsr_version","COROQ_FSR_VERSION",new[]{"auto","4","3.1"},CardAmd,1,false,Fsr),
+        Make("fsr_version","COROQ_FSR_VERSION",new[]{"auto",Fsr4Fallback.Four,Fsr4Fallback.Light,"3.1"},CardAmd,1,false,Fsr),
         Make("fsr_sharpener","COROQ_FSR_SHARPENER",new[]{"rcas","nis"},null,1,true,Fsr),
         Make("rr_raw_shadows","COROQ_RAW_SHADOWS",new[]{"off","sun","both"},CardNvidia,1,true,Upscaling),
         Make("xbox_light","COROQ_XBOX_LED",OnOff,null,5,true,Lighting),

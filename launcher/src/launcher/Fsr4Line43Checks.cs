@@ -3,6 +3,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
 
 namespace Coroq {
 internal static class Fsr4Line43Checks {
@@ -11,6 +13,11 @@ internal static class Fsr4Line43Checks {
     internal static Dictionary<string,object> AmdCaps(string served,bool offered,string reasonId,int gib = 16) {
         var caps = Demo.GameCaps("amd",gib * 1024,served);
         Demo.SetFsr4(caps,offered,served,reasonId);
+        return caps;
+    }
+    internal static Dictionary<string,object> Models(string tier,bool offered,bool light,string advised,string served,string reasonId,int gib = 16) {
+        var caps = Demo.GameCaps(tier,gib * 1024,served);
+        Demo.SetFsr4(caps,offered,light,advised,served,reasonId);
         return caps;
     }
     static string Keys(Reason r) { return r == null ? "nothing" : String.Join(",",r.Keys); }
@@ -62,14 +69,44 @@ internal static class Fsr4Line43Checks {
                 Need(Keys(ConfigReasons.Fsr4(rx9070,AmdCaps("3.1.6",false,"not_offered"),"fsr")) == "fsr4Driver","RX 9070 XT: the driver" + at);
             }
 
+            Environment.SetEnvironmentVariable(ConfigReasons.Fsr4LineSwitch,null);
+            string[] models = {Fsr4Fallback.Four,Fsr4Fallback.Light};
+            Func<Dictionary<string,object>,string> runs = caps => String.Join(",",models.Select(w => { bool? can = ConfigReasons.Fsr4Runs(caps,w); return can == null ? "unknown" : can.Value ? "yes" : "no"; }));
+            var small = Card("AMD Radeon(TM) Graphics",0x1002); small.uma = true;
+            var mobile = Card("AMD Radeon RX 7600M XT",0x1002);
+            Need(ConfigReasons.Fsr4Runs(Models("amd",true,true,"4","3.1.6",null),"auto") == null && ConfigReasons.Fsr4Runs(Models("amd",true,true,"4","3.1.6",null),"3.1") == null,"Auto and FSR 3.1 are for every card");
+            foreach (var told in new[]{
+                new { What = "no game yet", Gpu = rx7900, Caps = (Dictionary<string,object>)null, Runs = "unknown,unknown", Advised = "4", Untried = false },
+                new { What = "no game yet, an RX 7000 of a laptop", Gpu = mobile, Caps = (Dictionary<string,object>)null, Runs = "unknown,unknown", Advised = "4", Untried = false },
+                new { What = "no game yet, FSR 4 from the start", Gpu = rx9070, Caps = (Dictionary<string,object>)null, Runs = "unknown,unknown", Advised = (string)null, Untried = false },
+                new { What = "no game yet, not a card of AMD's list", Gpu = rx5700, Caps = (Dictionary<string,object>)null, Runs = "unknown,unknown", Advised = (string)null, Untried = false },
+                new { What = "no game yet, a GeForce", Gpu = rtx, Caps = (Dictionary<string,object>)null, Runs = "unknown,unknown", Advised = (string)null, Untried = false },
+                new { What = "a game with an engine before the light model", Gpu = rx6600, Caps = AmdCaps("3.1.6",true,null), Runs = "unknown,unknown", Advised = "4", Untried = false },
+                new { What = "both models, the full one advised", Gpu = rx7900, Caps = Models("amd",true,true,"4","3.1.6",null), Runs = "yes,yes", Advised = "4", Untried = false },
+                new { What = "both models, the light one advised", Gpu = small, Caps = Models("amd",true,true,"4-light","3.1.6",null), Runs = "yes,yes", Advised = "4-light", Untried = false },
+                new { What = "both models, a card AMD does not list", Gpu = rtx, Caps = Models("rtx40",true,true,null,"3.1.6",null), Runs = "yes,yes", Advised = (string)null, Untried = true },
+                new { What = "AMD's own on an RX 9000", Gpu = rx9070, Caps = Models("amd",true,false,null,"4.1.2",null), Runs = "yes,no", Advised = (string)null, Untried = false },
+                new { What = "neither model", Gpu = rx5700, Caps = Models("amd",false,false,null,"3.1.6","not_offered"), Runs = "no,no", Advised = (string)null, Untried = false },
+                new { What = "refused by the driver", Gpu = rx6600, Caps = Models("amd",false,false,null,"3.1.6","refused"), Runs = "unknown,unknown", Advised = "4", Untried = false },
+                new { What = "FSR never read", Gpu = rx6600, Caps = Models("amd",false,false,null,null,null), Runs = "unknown,unknown", Advised = "4", Untried = false },
+            }) {
+                Need(runs(told.Caps) == told.Runs,told.What + ": what runs (" + runs(told.Caps) + ")");
+                Need(ConfigReasons.Fsr4Advised(told.Gpu,told.Caps) == told.Advised,told.What + ": the model advised (" + ConfigReasons.Fsr4Advised(told.Gpu,told.Caps) + ")");
+                Need(ConfigReasons.Fsr4Untried(told.Caps) == told.Untried,told.What + ": what AMD does not offer " + (told.Untried ? "said" : "left"));
+            }
+            foreach (string asked in models) {
+                Need(!ConfigReasons.Fsr4LeftToChoose(rx7900,Models("amd",true,true,"4","3.1.6",null),"fsr",asked),"nothing left to choose with " + asked);
+                Need(ConfigReasons.FsrNoteShown(rx7900,"3.1.6",asked) && !ConfigReasons.FsrNoteShown(rx7900,"4.1.2",asked),"the line with " + asked + " until FSR 4 runs");
+            }
+
             string english = new Locale("en","en").T("fsr4Rule");
-            Need(english == "FSR 4: if AMD offers it for this card. Otherwise FSR 3.1.","the English words: " + english);
+            Need(english == "FSR 4: if this card and its driver support it. Otherwise FSR 3.1.","the English words: " + english);
             foreach (string code in Locale.Codes) {
                 var l = new Locale(code,code);
                 Need(l.Code == code,code + ": the locale runs in " + l.Code);
                 string rule = l.T("fsr4Rule");
                 Need(rule != "fsr4Rule" && rule.Length > 0 && (code == "en" || rule != english),code + ": the line translated");
-                Need(rule.StartsWith("FSR 4",StringComparison.Ordinal) && rule.Contains("AMD") && rule.Contains("FSR 3.1"),code + ": FSR 4 first, AMD, FSR 3.1 (" + rule + ")");
+                Need(rule.StartsWith("FSR 4",StringComparison.Ordinal) && !rule.Contains("AMD") && rule.Contains("FSR 3.1"),code + ": FSR 4 first, no maker, FSR 3.1 (" + rule + ")");
                 Need(rule.IndexOf('{') < 0 && rule.IndexOf('\n') < 0 && rule.IndexOf("  ",StringComparison.Ordinal) < 0,code + ": one plain line (" + rule + ")");
                 foreach (var pair in l.Strings.Where(p => p.Key.StartsWith("fsr4",StringComparison.Ordinal)))
                     Need(pair.Value.IndexOf("9000",StringComparison.Ordinal) < 0 && pair.Value.IndexOf("RDNA",StringComparison.OrdinalIgnoreCase) < 0,code + ": " + pair.Key + " names a series (" + pair.Value + ")");
@@ -123,10 +160,49 @@ internal sealed partial class Shell {
                     shell.CardIs("NVIDIA GeForce RTX 4070",0x10de,12,null,fsr());
                     need(ruled() == 0,code + ": RTX 4070, no line" + at);
                 }
+                Environment.SetEnvironmentVariable(ConfigReasons.Fsr4LineSwitch,null);
+                shell.Fsr4ModelsShown(need,fsr,choose);
             }
         } finally { Environment.SetEnvironmentVariable(ConfigReasons.Fsr4LineSwitch,before); }
         Console.WriteLine("fsr4Line43 (window): RX 7900 XTX under FSR 4.1.2 the version line alone, under FSR 3.1.6 where to turn FSR 4 on, the fixed line on an RX 9070 XT"
-            + " or with FSR 4 asked, an RX 6600 not offered the configuration, nothing on an RTX 4070, test.42's lines at 0, in " + Locale.Codes.Length + " languages");
+            + " or with FSR 4 asked, an RX 6600 not offered the configuration, nothing on an RTX 4070, test.42's lines at 0, the model advised and turned on in one press,"
+            + " the models a card cannot run greyed, in " + Locale.Codes.Length + " languages");
+    }
+    void Fsr4ModelsShown(Action<bool,string> need,Func<GraphicsSettings> fsr,string choose) {
+        const string field = Fsr4Fallback.Field;
+        string code = locale.Code, light = M("menu.sw.fsr_version.4-light"), untried = M("menu.sw.fsr_version.untried"), missing = M("menu.dlss_rr.why.not_available");
+        Func<string,string> advice = name => GameMenu.Format(M("menu.sw.fsr_version.advice"),name);
+        Func<string,Button> use = name => LogicalAll<Button>(pane.Help).FirstOrDefault(b => NameOf(b) == T("fsr4Use",name));
+        need(!cardOnly && light.Contains("FSR 4") && light != "FSR 4",code + ": the light model's name (" + light + ")");
+        cardOnly = true;
+        try {
+            foreach (string model in new[]{Fsr4Fallback.Four,Fsr4Fallback.Light}) {
+                string name = model == Fsr4Fallback.Light ? light : "FSR 4";
+                CardIs("AMD Radeon RX 6750 XT",0x1002,12,Fsr4Line43Checks.Models("amd",true,true,model,"3.1.6",null,12),fsr());
+                need(RowSaid(field).Contains(advice(name)) && !RowSaid(field).Contains(untried) && RowNow(field).Off == null,code + ": RX 6750 XT, " + name + " advised (" + String.Join(" | ",RowSaid(field)) + ")");
+                need(RowSaid("upscaler").Contains(choose) && use(name) != null && use(name).IsEnabled,code + ": RX 6750 XT, one press for " + name + " beside the upscaler (" + String.Join(" | ",RowSaid("upscaler")) + ")");
+                use(name).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                need(demoGraphics.SwitchWord(field) == model && RowNow(field).Value == name && !RowSaid("upscaler").Contains(choose) && use(name) == null,code + ": RX 6750 XT, " + name + " turned on (" + demoGraphics.SwitchWord(field) + ")");
+            }
+            CardIs("AMD Radeon RX 6750 XT",0x1002,12,null,fsr());
+            need(RowSaid(field).Contains(advice("FSR 4")) && RowNow(field).Off == null && RowNow("upscaler").FixLabel == null,code + ": RX 6750 XT before any game, FSR 4 advised, nothing greyed");
+            CardIs("AMD Radeon RX 5700 XT",0x1002,8,Fsr4Line43Checks.Models("amd",false,false,null,"3.1.6","not_offered",8),fsr());
+            var none = RowNow(field);
+            need(none.Off != null && none.Off.SequenceEqual(new[]{null,missing,missing,null}) && none.Notes.Count == 0,code + ": RX 5700 XT, neither model to choose");
+            CardIs("AMD Radeon RX 9070 XT",0x1002,16,Fsr4Line43Checks.Models("amd",true,false,null,"4.1.2",null),fsr());
+            need(RowNow(field).Off.SequenceEqual(new[]{null,null,missing,null}) && RowNow(field).Notes.Count == 0,code + ": RX 9070 XT, no light model");
+            foreach (var other in new[]{ Tuple.Create("NVIDIA GeForce GTX 1660",0x10de,"nvidia"), Tuple.Create("Intel(R) Arc(TM) B580 Graphics",0x8086,"intel") }) {
+                CardIs(other.Item1,other.Item2,12,null,fsr());
+                need(RowNow(field) == null,code + ": " + other.Item1 + " before any game, no version to choose");
+                CardIs(other.Item1,other.Item2,12,Fsr4Line43Checks.Models(other.Item3,false,false,null,"3.1.6","not_offered",12),fsr());
+                need(RowNow(field) == null,code + ": " + other.Item1 + " without FSR 4, no version to choose");
+                CardIs(other.Item1,other.Item2,12,Fsr4Line43Checks.Models(other.Item3,true,true,null,"3.1.6",null,12),fsr());
+                need(RowNow(field) != null && RowSaid(field).Contains(untried) && RowNow("upscaler").FixLabel == null,code + ": " + other.Item1 + " that runs FSR 4, to choose, never advised");
+                var chosen = fsr(); chosen.SetSwitch(field,Fsr4Fallback.Light);
+                CardIs(other.Item1,other.Item2,12,Fsr4Line43Checks.Models(other.Item3,false,false,null,"3.1.6","refused",12),chosen);
+                need(RowNow(field) != null && RowSaid("upscaler").Contains(T("fsr4Refused","3.1.6")),code + ": " + other.Item1 + " refused by its driver, said, the version still to change");
+            }
+        } finally { cardOnly = false; }
     }
 }
 }

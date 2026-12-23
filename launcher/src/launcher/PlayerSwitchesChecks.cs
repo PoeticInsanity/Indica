@@ -8,7 +8,7 @@ using System.Linq;
 namespace Coroq {
 internal sealed partial class Shell {
     internal static readonly string[][] PlayerSwitches = {
-        new[]{"fsr_version","COROQ_FSR_VERSION","auto","4","3.1"},
+        new[]{"fsr_version","COROQ_FSR_VERSION","auto","4","4-light","3.1"},
         new[]{"fsr_sharpener","COROQ_FSR_SHARPENER","rcas","nis"},
         new[]{"rr_raw_shadows","COROQ_RAW_SHADOWS","off","sun","both"},
         new[]{"full_reflections","COROQ_RT_SPECULAR_FULL","off","on"},
@@ -75,11 +75,13 @@ internal sealed partial class Shell {
                 Environment.SetEnvironmentVariable("COROQ_FSR_VERSION",null);
                 build(radeon,0x1002,"fsr");
                 var ids = shell.RowsShown("graphics");
-                need(ids.Count(i => i == "fsr_version") == 1 && ids.IndexOf("fsr_version") > ids.IndexOf("upscaler_sharpening") && MenuMap.HomeOf("fsr_version").Id == "advanced_upscaling",
-                    code + " FSR: its version once, under Advanced upscaling (" + String.Join(" | ",ids) + ")");
+                need(ids.Count(i => i == "fsr_version") == 1 && ids.IndexOf("fsr_version") == ids.IndexOf("upscaler") + 1 && MenuMap.HomeOf("fsr_version") == MenuMap.HomeOf("upscaler"),
+                    code + " FSR: its version once, right under the upscaler (" + String.Join(" | ",ids) + ")");
                 var version = shell.RowNow("fsr_version");
-                need(version.Label == shell.M("menu.sw.fsr_version") && version.Labels.SequenceEqual(new[]{shell.M("menu.sw.auto"),"FSR 4","FSR 3.1"}) && version.Value == shell.M("menu.sw.auto"),
-                    code + " FSR: Auto, FSR 4, FSR 3.1, Auto chosen (" + labels("fsr_version") + ")");
+                need(version.Label == shell.M("menu.sw.fsr_version") && version.Labels.SequenceEqual(new[]{shell.M("menu.sw.auto"),"FSR 4",shell.M("menu.sw.fsr_version.4-light"),"FSR 3.1"}) && version.Value == shell.M("menu.sw.auto"),
+                    code + " FSR: Auto, FSR 4, the light FSR 4, FSR 3.1, Auto chosen (" + labels("fsr_version") + ")");
+                shell.RowPick("fsr_version",shell.M("menu.sw.fsr_version.4-light"));
+                need(shell.demoGraphics.SwitchWord("fsr_version") == "4-light",code + " FSR: the light FSR 4 picked (" + shell.demoGraphics.SwitchWord("fsr_version") + ")");
                 need(shell.RowSaid("fsr_version").Contains(shell.M("menu.sw.fsr_version.help")),code + " FSR: its help line");
                 need(shell.RowSaid("frame_generation").Contains(shell.M("ui.help.fg_other")) && !shell.RowSaid("frame_generation").Contains(shell.M("ui.help.fg")),code + " a Radeon: frame generation, not a word of Reflex");
                 shell.RowPick("fsr_version","FSR 3.1");
@@ -97,9 +99,9 @@ internal sealed partial class Shell {
                 Func<string,bool> cardHas = key => shell.CardHas(SwitchKeys.Find(key));
                 need(cardHas("fsr_version") && cardHas("fsr_sharpener"),code + " a Radeon: the FSR version to choose");
                 build("Intel(R) Arc(TM) B580 Graphics",0x8086,"fsr");
-                need(!cardHas("fsr_version") && cardHas("fsr_sharpener"),code + " FSR on an Arc: FSR 3.1 only, no version to choose");
+                need(!cardHas("fsr_version") && cardHas("fsr_sharpener"),code + " FSR on an Arc: a version to choose only once its driver runs FSR 4");
                 build(geforce,0x10de,"fsr");
-                need(!cardHas("fsr_version") && cardHas("fsr_sharpener"),code + " FSR on a GeForce: FSR 3.1 only, no version to choose");
+                need(!cardHas("fsr_version") && cardHas("fsr_sharpener"),code + " FSR on a GeForce: a version to choose only once its driver runs FSR 4");
                 need(shell.RowSaid("frame_generation").Contains(shell.M("ui.help.fg")),code + " a GeForce: frame generation turns Reflex on");
                 build(geforce,0x10de,"dlss");
                 need(hidden("fsr_version") && !shell.RowNow("upscaler_sharpening").Labels.Any(l => l.StartsWith("RCAS",StringComparison.Ordinal)) && MenuMap.HomeOf("rr_raw_shadows").Id == "advanced_ray_tracing",
@@ -143,7 +145,7 @@ internal sealed partial class Shell {
                     code + " controls: the PS5 haptics, Off, Auto or On, Off by default (" + labels("ps5_feel") + ")");
             }
         } finally { Environment.SetEnvironmentVariable("COROQ_FSR_VERSION",forcedBefore); }
-        Console.WriteLine("playerSwitches: FSR version (Auto, FSR 4, FSR 3.1) with FSR alone, its sharpener with its strength, Ray Reconstruction shadows with DLSS, full-resolution reflections with ray tracing on both consoles, the controller lights,"
+        Console.WriteLine("playerSwitches: FSR version (Auto, FSR 4, the light FSR 4, FSR 3.1) with FSR alone, its sharpener with its strength, Ray Reconstruction shadows with DLSS, full-resolution reflections with ray tracing on both consoles, the controller lights,"
             + " written to graphics.json and set aside by COROQ_FSR_VERSION, the RTX 40 started at x2, in " + Locale.Codes.Length + " languages");
     }
 }

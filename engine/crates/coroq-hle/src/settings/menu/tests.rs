@@ -828,7 +828,7 @@ fn choices_between_names_open_as_a_list_and_no_figures_do() {
     items.sort_by_key(|item| item.key());
     items.dedup();
     let keys = ["resolution", "upscaler_mode"].map(|key| setting(&s, key));
-    let switches = ["rr_model", "rt_tuning"].map(|key| Item::Switch(SWITCHES.iter().position(|sw| sw.key == key).unwrap() as u8));
+    let switches = ["fsr_version", "rr_model", "rt_tuning"].map(|key| Item::Switch(SWITCHES.iter().position(|sw| sw.key == key).unwrap() as u8));
     let inputs = [InputRow::SprintMode, InputRow::Touchpad].into_iter().chain(VehicleKind::ALL.map(InputRow::Camera)).map(Item::Input);
     let system = [Item::DlssModel, Item::Cores, Item::Ecores, Item::Corner, Item::BenchPlace, Item::SoundDevice, Item::Language];
     let pads = [Item::KeyContext, Item::PadContext, Item::IgnoreKbm, Item::VehicleCamera, Item::PadMenu, Item::Prompts];

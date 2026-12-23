@@ -145,6 +145,9 @@ internal static partial class Demo {
     internal static void SetFsr4(Dictionary<string,object> caps,bool offered,string served,string reasonId) {
         ((Dictionary<string,object>)Block(caps,"upscalers")["fsr"])["fsr4"] = new Dictionary<string,object> { {"offered",offered}, {"served",served}, {"reason_id",reasonId} };
     }
+    internal static void SetFsr4(Dictionary<string,object> caps,bool offered,bool light,string advised,string served,string reasonId) {
+        ((Dictionary<string,object>)Block(caps,"upscalers")["fsr"])["fsr4"] = new Dictionary<string,object> { {"offered",offered}, {"light",light}, {"advised",advised}, {"served",served}, {"reason_id",reasonId} };
+    }
     internal static void SetAuto(Dictionary<string,object> caps,string state,string reasonId,double? baseFps) {
         Block(caps,"frame_generation")["auto"] = new Dictionary<string,object> { {"setting",true}, {"state",state}, {"reason_id",reasonId},
             {"base_fps",baseFps}, {"suspended_s",state == "suspended" ? 42 : 0} };

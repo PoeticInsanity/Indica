@@ -119,6 +119,11 @@ internal static class ConfigReasonsChecks {
         var said = Case("rx7800xt-fsr3"); Demo.SetFsr4(said.Caps,false,"3.1.6","driver");
         var named = of(said);
         Need(Keys(named,"fsr4Driver") && named.Parts[0].Args[1] as string == "3.1.6","fsr4","RX 7800 XT, the driver named by the engine: the driver");
+        foreach (string card in new[]{"rx7800xt-fsr3","rtx4070-hags"}) {
+            var refused = Case(card); Demo.SetFsr4(refused.Caps,false,false,null,"3.1.6","refused");
+            var why = R(ConfigReasons.Fsr4(GpuOf(refused),refused.Caps,"fsr"));
+            Need(Keys(why,"fsr4Refused") && why.Parts[0].Args[0] as string == "3.1.6","fsr4",card + ", refused during the game: the driver, and the version that ran");
+        }
         var here = Case("rx7800xt-fsr3"); Demo.SetFsr4(here.Caps,false,"3.1.6","not_offered");
         Need(Keys(of(here),"fsr4Here"),"fsr4","RX 7800 XT, not_offered: the configuration, never the card");
         var nine = Case("rx9070xt-fsr3"); Demo.SetFsr4(nine.Caps,false,null,"not_offered");

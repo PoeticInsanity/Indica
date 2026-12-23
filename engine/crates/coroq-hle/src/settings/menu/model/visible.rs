@@ -18,7 +18,7 @@ use coroq_gpu::presentation::{
     },
     hdr, low_latency,
     upscale::{
-        dlss, nr, regeneration,
+        dlss, fsr, nr, regeneration,
         rr::{self, Reason as RrReason},
     },
 };
@@ -188,7 +188,11 @@ fn switch(s: &State, at: usize) -> bool {
         key if shapes_the_rays(key) => traced(false, structures::device_tier()),
         _ => true,
     };
-    applies && on_the_card(sw.card)
+    applies && (on_the_card(sw.card) || (sw.key == "fsr_version" && fsr4_beyond_amd(launch(s).switches[at] != 0)))
+}
+
+fn fsr4_beyond_amd(chosen: bool) -> bool {
+    !card::preview() && (chosen || fsr::fsr4().offered)
 }
 
 fn on_the_card(card: Card) -> bool {

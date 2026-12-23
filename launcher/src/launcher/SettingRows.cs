@@ -189,7 +189,7 @@ internal sealed partial class Shell {
     }
 
     SettingRow SwitchLine(RowsNow n,SwitchKey s) {
-        if (!SwitchShown(s) || !SwitchFits(n,s.Key)) return null;
+        if (!SwitchShown(s) && !Fsr4Elsewhere(n,s.Key) || !SwitchFits(n,s.Key)) return null;
         var g = n.G;
         var row = KeyedLine(n,s.Key,s.Label).Locked(SwitchLock(s,M));
         if (s.Card == SwitchKeys.CardRtx40And50 && NeuralWaits(n)) row.When = SettingRow.Next;
@@ -198,11 +198,11 @@ internal sealed partial class Shell {
         var order = Rising(s);
         var labels = order.Select(w => SwitchChoice(s,w)).ToArray();
         bool version = s.Key == Fsr4Fallback.Field;
-        if (version) Fsr4Kept(row,g);
+        if (version) { Fsr4Kept(row,g); Fsr4Models(n,row,s,order); }
         Action<int> pick = i => { g.SetSwitch(s.Key,order[i]); if (version) Fsr4Chosen(); SaveGraphics(g); };
         int now = Array.IndexOf(order,s.Words[at]), rest = Array.IndexOf(order,s.Words[0]);
         if (s.Key == "tree_distance") return row.Steps(labels,now,pick,rest);
-        return labels.Length <= 3 ? row.Segments(labels,now,pick,rest) : order.All(w => Figure(w) == null) ? row.Named(labels,now,pick,rest) : row.Turns(labels,now,pick,rest);
+        return labels.Length <= 3 ? row.Segments(labels,now,pick,rest) : version || order.All(w => Figure(w) == null) ? row.Named(labels,now,pick,rest) : row.Turns(labels,now,pick,rest);
     }
     static string[] Rising(SwitchKey s) {
         if (s.Words.All(w => Figure(w) != null && String.IsNullOrEmpty(GameMenu.Text("en",s.Label + "." + w)))) return s.Words.OrderBy(w => Figure(w).Value).ToArray();

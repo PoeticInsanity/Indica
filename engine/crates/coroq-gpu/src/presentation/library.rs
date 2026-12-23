@@ -134,6 +134,24 @@ impl Loaded {
         Loaded { base: module }
     }
 
+    pub(crate) fn repoint(&self, rva: u32, from: usize, to: usize) -> Result<(), String> {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use windows_sys::Win32::System::Memory::{MEM_COMMIT, PAGE_READWRITE, PAGE_WRITECOPY};
+        let data = self.query(rva).is_some_and(|info| {
+            info.AllocationBase as usize == self.base
+                && info.State == MEM_COMMIT
+                && matches!(info.Protect, PAGE_READWRITE | PAGE_WRITECOPY)
+        });
+        if !data || !(rva as usize).is_multiple_of(align_of::<AtomicUsize>()) {
+            return Err(format!("no pointer can be written at {rva:#x}"));
+        }
+        let place = unsafe { AtomicUsize::from_ptr((self.base + rva as usize) as *mut usize) };
+        match place.compare_exchange(from, to, Ordering::AcqRel, Ordering::Acquire) {
+            Ok(_) => Ok(()),
+            Err(_) => Err(format!("the pointer at {rva:#x} is not the expected one")),
+        }
+    }
+
     fn query(
         &self,
         rva: u32,
@@ -529,6 +547,19 @@ mod tests {
         let mut memory = Memory::holding(&sites());
         memory.page.execute_read = false;
         assert_eq!(check_sites(&memory, &sites()).unwrap_err().0, "page_refused");
+    }
+
+    #[test]
+    fn a_pointer_of_the_data_is_changed_only_from_the_expected_one() {
+        static POINTER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(3);
+        let base = unsafe { windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(std::ptr::null()) } as usize;
+        let loaded = Loaded::new(base);
+        let rva = (POINTER.as_ptr() as usize - base) as u32;
+        assert!(loaded.repoint(rva, 4, 5).is_err());
+        assert_eq!(loaded.repoint(rva, 3, 5), Ok(()));
+        assert_eq!(POINTER.load(std::sync::atomic::Ordering::Relaxed), 5);
+        let (code, _) = loaded.read(0, HEADER_BYTES).as_deref().and_then(header).unwrap().text.unwrap();
+        assert!(loaded.repoint(code, 0, 5).is_err() && loaded.repoint(rva + 4, 0, 5).is_err());
     }
 
     #[test]

@@ -70,6 +70,23 @@ fn shader_model(device: &ID3D12Device) -> u32 {
     0
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Compute {
+    pub(crate) shader_model: u32,
+    pub(crate) native_16: bool,
+    pub(crate) wave_ops: bool,
+}
+
+pub(crate) fn compute_features(device: &ID3D12Device) -> Compute {
+    Compute {
+        shader_model: shader_model(device),
+        native_16: ask::<D3D12_FEATURE_DATA_D3D12_OPTIONS4>(device, D3D12_FEATURE_D3D12_OPTIONS4)
+            .is_some_and(|o| o.Native16BitShaderOpsSupported.as_bool()),
+        wave_ops: ask::<D3D12_FEATURE_DATA_D3D12_OPTIONS1>(device, D3D12_FEATURE_D3D12_OPTIONS1)
+            .is_some_and(|o| o.WaveOps.as_bool()),
+    }
+}
+
 fn gather(host: &Host) -> line::Caps {
     let device = &host.device;
     let mut c = line::Caps::default();

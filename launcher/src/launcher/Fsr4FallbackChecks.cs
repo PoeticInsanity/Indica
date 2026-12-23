@@ -16,6 +16,8 @@ internal static class Fsr4FallbackChecks {
         need(!journal.Fsr4Early,"other words of the engine");
         journal.Push("coroq-state fsr4 early");
         need(journal.Fsr4Early && journal.AntiLagActive,"FSR 4 on a card before its own, as the engine says it");
+        journal.Push("coroq-state fsr4 refused");
+        need(!journal.Fsr4Early,"refused by the driver: FSR 3.1 runs, a stop is not FSR 4's");
 
         var at = new DateTime(2026,12,23,10,0,0,DateTimeKind.Utc);
         string game = Path.Combine(root,"fsr4-game"), file = GraphicsSettings.PathIn(game), report = Path.Combine(root,"crash-20261223-100020.txt");
@@ -45,6 +47,15 @@ internal static class Fsr4FallbackChecks {
         need(Fsr4Fallback.On(again) && entry.fsr4Fallback == null,"turned on again: FSR 4, the mark gone");
         entry.fsr4Fallback = new MfgFallback { at = "2026-12-23T10:00:30Z", code = 3, cause = "before_world" };
         need(Fsr4Fallback.Shown(entry,again) == null,"FSR 4 picked again elsewhere: the mark no longer counts");
+        need(Fsr4Fallback.TurnOff(game,entry,3,"3","before_world",null,root,at) && entry.fsr4Fallback.choice == "4","the model noted");
+        Fsr4Fallback.Reactivate(game,entry);
+        var light = GraphicsSettings.Load(game); light.SetSwitch(Fsr4Fallback.Field,Fsr4Fallback.Light); light.Save(game,"launcher");
+        need(Fsr4Fallback.On(light) && Fsr4Fallback.TurnOff(game,entry,3,"3","before_world",null,root,at) && GraphicsSettings.Load(game).SwitchWord(Fsr4Fallback.Field) == "auto","the light FSR 4 turned off as well");
+        p.Write(prefsHome); entry = Preferences.Load(prefsHome).library.Single();
+        need(entry.fsr4Fallback != null && entry.fsr4Fallback.choice == "4-light","the light model kept in the settings");
+        Fsr4Fallback.Reactivate(game,entry);
+        need(GraphicsSettings.Load(game).SwitchWord(Fsr4Fallback.Field) == "4-light" && entry.fsr4Fallback == null,"turned on again: the light FSR 4");
+        need(!new MfgFallback { at = "2026-12-23T10:00:30Z", code = 3, cause = "before_world", choice = "3.1" }.Valid,"a choice that is not FSR 4 dropped");
         entry.fsr4Fallback = null;
         var raw = Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(file)); raw["version"] = 99; File.WriteAllText(file,Files.Json.Serialize(raw));
         need(!Fsr4Fallback.TurnOff(game,entry,3,"3","before_world",null,root,at) && entry.fsr4Fallback == null,"a newer graphics.json: left as it is");
@@ -85,7 +96,7 @@ internal sealed partial class Shell {
                 var journal = new JournalSession();
                 foreach (string line in lines) journal.Push(line);
                 var stopped = new Crash { Game = entry, Code = 1, EngineCode = unchecked((int)0x887A0005), Duration = lasted };
-                window.Fsr4FallBack(stopped,title,picked == Fsr4Fallback.Four,journal,DateTime.UtcNow - ago);
+                window.Fsr4FallBack(stopped,title,Fsr4Fallback.Asks(picked),journal,DateTime.UtcNow - ago);
                 return stopped;
             };
             Func<string> version = () => GraphicsSettings.Load(title).SwitchWord(Fsr4Fallback.Field);
@@ -94,6 +105,10 @@ internal sealed partial class Shell {
             need(crash.Fsr4Fallback == "before_world" && version() == "auto" && entry.fsr4Fallback != null && entry.fsr4Fallback.cause == "before_world","a lost card before the world: back to Auto, the game marked");
             crash = session("4",soon,soon,new[]{early,scene});
             need(crash.Fsr4Fallback == "entering_world" && version() == "auto" && entry.fsr4Fallback.cause == "entering_world","a stop as it entered the world: back to Auto");
+            crash = session("4-light",soon,soon,new[]{early});
+            need(crash.Fsr4Fallback == "before_world" && version() == "auto" && entry.fsr4Fallback.choice == "4-light","the light FSR 4 the same way");
+            crash = session("4",soon,soon,new[]{early,"coroq-state fsr4 refused"});
+            need(crash.Fsr4Fallback == null && version() == "4" && entry.fsr4Fallback == null,"refused, then a stop under FSR 3.1: kept");
             crash = session("4",TimeSpan.FromMinutes(10),TimeSpan.FromMinutes(8),new[]{early,scene});
             need(crash.Fsr4Fallback == null && version() == "4" && entry.fsr4Fallback == null,"a session that reached the world keeps FSR 4");
             crash = session("4",soon,soon,new string[0]);
@@ -116,6 +131,8 @@ internal sealed partial class Shell {
                 game.fsr4Fallback = new MfgFallback { at = "2026-12-23T10:00:00Z", code = 3, cause = "before_world" };
                 show("auto");
                 need(said().Contains(before) && again() != null && again().IsEnabled && shell.RowNow(Fsr4Fallback.Field).Free,code + ": the row's line and Turn back on (" + String.Join(" | ",said()) + ")");
+                string advice = shell.M("menu.sw.fsr_version.advice").Replace("{0}","FSR 4");
+                need(!said().Contains(advice) && shell.RowNow("upscaler").FixLabel == null,code + ": FSR 4 not advised after its stop");
                 again().RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
                 need(Fsr4Fallback.On(shell.demoGraphics) && game.fsr4Fallback == null && !said().Contains(before) && again() == null,code + ": turned back on, the line gone");
                 game.fsr4Fallback = new MfgFallback { at = "2026-12-23T10:00:00Z", code = 3, cause = "entering_world" };
@@ -124,7 +141,7 @@ internal sealed partial class Shell {
                 shell.RowPick(Fsr4Fallback.Field,"FSR 3.1");
                 need(shell.demoGraphics.SwitchWord(Fsr4Fallback.Field) == "3.1" && game.fsr4Fallback == null,code + ": a version picked by the player: the mark gone");
                 show("auto");
-                need(!said().Contains(before) && !said().Contains(entering) && again() == null,code + ": Auto by the player: no line");
+                need(!said().Contains(before) && !said().Contains(entering) && again() == null && said().Contains(advice),code + ": Auto by the player: no line, FSR 4 advised (" + String.Join(" | ",said()) + ")");
                 game.fsr4Fallback = new MfgFallback { at = "2026-12-23T10:00:00Z", code = 3, cause = "before_world" };
                 shell.demoGraphics = settings("auto");
                 var stopped = new Crash { Game = game, Code = 1, Fsr4Fallback = "before_world" };

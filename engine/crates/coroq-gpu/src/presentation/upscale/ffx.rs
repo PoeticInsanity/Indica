@@ -6,8 +6,12 @@ use std::sync::OnceLock;
 
 use windows::core::Interface;
 
+pub(super) mod models;
 mod version;
-pub use version::{FSR4_NOT_OFFERED, Fsr4, Offered, Served, asked_version, attempts, fsr4, preferred, selected};
+pub use version::{
+    Asked, FSR4_NOT_OFFERED, FSR4_REFUSED, Fsr4, Offered, OnCard, Served, asked_version, attempts, before_fsr4, fsr4,
+    preferred, selected,
+};
 
 pub const OK: u32 = 0;
 pub const ERROR: u32 = 1;
@@ -329,6 +333,7 @@ fn load() -> Result<String, String> {
         }
     };
     let _ = API.set(api);
+    models::prepare(module, super::fsr::asked_version(), &versions(CREATE_UPSCALE));
     let names = |kind| {
         let offered = versions(kind);
         if offered.is_empty() {

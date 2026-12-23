@@ -1,9 +1,13 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use super::models::Model;
+
 const DRIVER_ID_BIT: u64 = 1 << 31;
 
 const DRIVER_MARK: char = '*';
+
+const LIGHT: &str = "-light";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Offered {
@@ -16,6 +20,7 @@ pub struct Served {
     pub version: String,
     pub from_driver: bool,
     pub running: bool,
+    pub light: bool,
 }
 
 impl Offered {
@@ -64,6 +69,7 @@ impl Offered {
             version: self.label(),
             from_driver: self.from_driver(),
             running,
+            light: false,
         }
     }
 }
@@ -82,23 +88,39 @@ pub fn selected(offered: &[Offered]) -> Option<&Offered> {
     }
 }
 
-pub fn asked_version(value: Option<&str>) -> Option<String> {
-    let value = value?.trim();
-    (!value.is_empty() && !value.eq_ignore_ascii_case("auto") && !value.eq_ignore_ascii_case("default"))
-        .then(|| value.to_owned())
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Asked {
+    version: String,
+    light: bool,
 }
 
-fn named(offered: &Offered, asked: &str) -> bool {
-    let label = offered.label();
-    let asked = asked.trim();
-    let asked = asked.strip_prefix(['v', 'V']).unwrap_or(asked);
-    label == asked || label.starts_with(&format!("{asked}."))
+impl Asked {
+    fn names(&self, offered: &Offered) -> bool {
+        let label = offered.label();
+        label == self.version || label.starts_with(&format!("{}.", self.version))
+    }
+
+    pub(in crate::presentation::upscale) fn model(&self) -> Option<Model> {
+        let major: u32 = self.version.split('.').next()?.parse().ok()?;
+        (major >= 4).then_some(if self.light { Model::Light } else { Model::Full })
+    }
 }
 
-pub fn preferred<'a>(offered: &'a [Offered], fsr4_by_default: bool, asked: Option<&str>) -> Option<&'a Offered> {
+pub fn asked_version(value: Option<&str>) -> Option<Asked> {
+    let value = value?.trim().to_ascii_lowercase();
+    if matches!(value.as_str(), "" | "auto" | "default") {
+        return None;
+    }
+    let (version, light) = value.strip_suffix(LIGHT).map_or((value.as_str(), false), |version| (version, true));
+    Some(Asked { version: version.strip_prefix('v').unwrap_or(version).to_owned(), light })
+}
+
+pub fn preferred<'a>(offered: &'a [Offered], fsr4_by_default: bool, asked: Option<&Asked>) -> Option<&'a Offered> {
     if let Some(asked) = asked {
-        let matching: Vec<Offered> = offered.iter().filter(|o| named(o, asked)).cloned().collect();
-        if let Some(pick) = selected(&matching) {
+        let matching = |shipped: bool| -> Vec<Offered> {
+            offered.iter().filter(|o| asked.names(o) && !(shipped && o.from_driver())).cloned().collect()
+        };
+        if let Some(pick) = selected(&matching(asked.light)).or(selected(&matching(false))) {
             return offered.iter().find(|o| *o == pick);
         }
     }
@@ -126,11 +148,20 @@ pub fn attempts(offered: &[Offered], first: Option<u64>) -> Vec<Option<u64>> {
     order
 }
 
+pub fn before_fsr4(offered: &[Offered]) -> Vec<Option<u64>> {
+    let mut older: Vec<&Offered> = offered.iter().filter(|o| !o.is_fsr4()).collect();
+    older.sort_by_key(|o| std::cmp::Reverse(o.rank()));
+    older.into_iter().map(|o| Some(o.id)).collect()
+}
+
 pub const FSR4_NOT_OFFERED: &str = "not_offered";
+pub const FSR4_REFUSED: &str = "refused";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Fsr4 {
     pub offered: bool,
+    pub light: bool,
+    pub advised: Option<&'static str>,
     pub served: Option<String>,
     pub reason_id: Option<&'static str>,
 }
@@ -142,16 +173,36 @@ impl Fsr4 {
     }
 }
 
-pub fn fsr4(offered: &[Offered], running: Option<&Offered>, pick: Option<&Offered>) -> Fsr4 {
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct OnCard {
+    pub full: bool,
+    pub light: bool,
+    pub advised: Option<Model>,
+}
+
+pub fn fsr4(
+    offered: &[Offered],
+    running: Option<&Offered>,
+    pick: Option<&Offered>,
+    card: OnCard,
+    refused: bool,
+) -> Fsr4 {
     let served = running.or(pick).or_else(|| selected(offered));
-    let is_offered = offered.iter().any(Offered::is_fsr4) || served.is_some_and(Offered::is_fsr4);
+    let listed = offered.iter().any(Offered::is_fsr4) || served.is_some_and(Offered::is_fsr4);
+    let is_offered = !refused && (listed || card.full);
     Fsr4 {
         offered: is_offered,
+        light: !refused && card.light,
+        advised: card.advised.filter(|_| !refused).map(Model::word),
         served: served.map(|o| {
             o.number()
                 .map_or_else(|| o.label(), |[a, b, c]| format!("{a}.{b}.{c}"))
         }),
-        reason_id: (served.is_some() && !is_offered).then_some(FSR4_NOT_OFFERED),
+        reason_id: match served {
+            Some(_) if refused => Some(FSR4_REFUSED),
+            Some(_) if !is_offered => Some(FSR4_NOT_OFFERED),
+            _ => None,
+        },
     }
 }
 
@@ -185,14 +236,37 @@ mod tests {
     #[test]
     fn an_asked_version_wins_and_an_unknown_one_falls_back_to_the_default() {
         let offered = offered();
-        assert_eq!(preferred(&offered, false, Some("4")).map(|o| o.id), Some(0x412));
-        assert_eq!(preferred(&offered, true, Some("3.1")).map(|o| o.id), Some(0x316));
-        assert_eq!(preferred(&offered, true, Some("3.1.5")).map(|o| o.id), Some(0x315));
-        assert_eq!(preferred(&offered, false, Some("2")).map(|o| o.id), Some(0x234));
-        assert_eq!(preferred(&offered, false, Some("5")).map(|o| o.id), Some(0x316));
+        let pick = |asked: &str, by_default| preferred(&offered, by_default, asked_version(Some(asked)).as_ref()).map(|o| o.id);
+        assert_eq!(pick("4", false), Some(0x412));
+        assert_eq!(pick("4-light", false), Some(0x412));
+        assert_eq!(pick("3.1", true), Some(0x316));
+        assert_eq!(pick("v3.1.5", true), Some(0x315));
+        assert_eq!(pick("2", false), Some(0x234));
+        assert_eq!(pick("5", false), Some(0x316));
         assert_eq!(asked_version(Some(" auto ")), None);
         assert_eq!(asked_version(Some("")), None);
-        assert_eq!(asked_version(Some(" 4 ")).as_deref(), Some("4"));
+        assert_eq!(asked_version(Some(" 4 ")), Some(Asked { version: "4".to_owned(), light: false }));
+    }
+
+    #[test]
+    fn the_light_model_is_asked_by_its_own_word_and_is_only_in_the_file_of_the_package() {
+        let model = |asked: &str| asked_version(Some(asked)).and_then(|asked| asked.model());
+        assert_eq!(model("4"), Some(Model::Full));
+        assert_eq!(model("4.1.2"), Some(Model::Full));
+        assert_eq!(model(" 4-Light "), Some(Model::Light));
+        assert_eq!([model("3.1"), model("3.1-light"), model("auto"), model("light")], [None; 4]);
+        let newer = Offered { id: DRIVER_ID_BIT | 0x413, name: "4.1.3 *".to_owned() };
+        let with_driver: Vec<Offered> = [newer.clone()].into_iter().chain(offered()).collect();
+        let pick = |offered: &[Offered], asked: &str| preferred(offered, false, asked_version(Some(asked)).as_ref()).map(|o| o.id);
+        assert_eq!(pick(&with_driver, "4"), Some(newer.id));
+        assert_eq!(pick(&with_driver, "4-light"), Some(0x412));
+        assert_eq!(pick(&[newer.clone()], "4-light"), Some(newer.id), "the driver's rather than none");
+    }
+
+    #[test]
+    fn after_a_refusal_only_the_older_versions_are_tried() {
+        assert_eq!(before_fsr4(&offered()), vec![Some(0x316), Some(0x315), Some(0x234)]);
+        assert_eq!(before_fsr4(&offered()[..1]), vec![]);
     }
 
     #[test]
@@ -207,13 +281,31 @@ mod tests {
     fn the_status_names_the_preferred_version_before_a_context_runs() {
         let offered = offered();
         let pick = preferred(&offered, false, None);
+        let fsr4 = |offered: &[Offered], running, pick| fsr4(offered, running, pick, OnCard::default(), false);
         let status = fsr4(&offered, None, pick);
         assert!(status.offered);
         assert_eq!(status.served.as_deref(), Some("3.1.6"));
         assert_eq!(status.reason_id, None);
         assert!(status.left_to_choose(), "the card has FSR 4, the game runs another");
         assert!(!fsr4(&offered, offered.first(), pick).left_to_choose(), "FSR 4 runs");
-        assert!(!fsr4(&offered[1..], None, pick).left_to_choose(), "FSR 4 is not there");
+        let missing = fsr4(&offered[1..], None, pick);
+        assert!(!missing.left_to_choose(), "FSR 4 is not there");
+        assert_eq!(missing.reason_id, Some(FSR4_NOT_OFFERED));
         assert!(!fsr4(&[], None, None).left_to_choose());
+    }
+
+    #[test]
+    fn a_card_that_can_be_unlocked_has_fsr4_until_its_driver_refuses_it() {
+        let offered = &offered()[1..];
+        let pick = preferred(offered, false, None);
+        let both = OnCard { full: true, light: true, advised: None };
+        let status = fsr4(offered, None, pick, both, false);
+        assert!(status.offered && status.light && status.left_to_choose() && status.reason_id.is_none());
+        assert_eq!(status.advised, None, "AMD does not list it for this card");
+        let listed = OnCard { advised: Some(Model::Light), ..both };
+        assert_eq!(fsr4(offered, None, pick, listed, false).advised, Some("4-light"));
+        let refused = fsr4(offered, pick, pick, listed, true);
+        assert!(!refused.offered && !refused.light && refused.advised.is_none() && !refused.left_to_choose());
+        assert_eq!((refused.reason_id, refused.served.as_deref()), (Some(FSR4_REFUSED), Some("3.1.6")));
     }
 }

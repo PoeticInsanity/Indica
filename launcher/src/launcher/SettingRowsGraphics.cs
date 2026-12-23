@@ -75,7 +75,7 @@ internal sealed partial class Shell {
             if (!String.IsNullOrWhiteSpace(version)) row.Fact(T("loadedLastSession"),GameMenu.Choice(running,locale.Code) + " " + version.Trim());
             string asked = SwitchKeys.Forced(SwitchKeys.Find("fsr_version")) ?? g.SwitchWord("fsr_version");
             if (running == "fsr" && ConfigReasons.FsrNoteShown(SettingsGpu,version,asked)) row.Note(T("fsr4Rule"));
-            if (ConfigReasons.Fsr4LeftToChoose(SettingsGpu,caps,running,asked)) row.Note(GameMenu.Format(M("upscaler.status.fsr4_to_choose"),M("menu.sw.fsr_version")));
+            if (ConfigReasons.Fsr4LeftToChoose(SettingsGpu,caps,running,asked) && Fsr4Fallback.Shown(current,g) == null) Fsr4ToChoose(n,row);
         }
         string standIn = running == "off" && !n.Generates && OutputShapes.StandsIn(n.Console) ? OutputShapes.StandIns.FirstOrDefault(u => why[u] == null) : null;
         if (standIn != null) row.Note(GameMenu.Format(M("upscaler.status.for_console"),GameMenu.Choice(standIn,locale.Code)));

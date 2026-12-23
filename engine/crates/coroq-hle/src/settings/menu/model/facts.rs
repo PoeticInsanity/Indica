@@ -27,7 +27,7 @@ use coroq_gpu::presentation::{
     reflex,
     upscale::{
         dlss,
-        ffx::{FSR4_NOT_OFFERED, Fsr4},
+        ffx::{FSR4_NOT_OFFERED, FSR4_REFUSED, Fsr4},
         fsr, nr,
         regeneration::{self, KeptOut},
         rr::{self, Reason as RrReason},
@@ -109,6 +109,7 @@ pub(in crate::settings::menu) fn facts(s: &State, item: Item) -> Vec<String> {
             let unofficial = nr::unofficial().unwrap_or_else(|| card::tier() == Some(Tier::Rtx40));
             said.extend(unofficial.then(|| tr("menu.sw.dlss_nr.rtx40")));
         }
+        Item::Switch(at) if SWITCHES[usize::from(at)].key == "fsr_version" => said.extend(fsr4_advice(&fsr::fsr4())),
         _ => {}
     }
     said
@@ -146,15 +147,15 @@ fn upscaler(s: &State, said: &mut Vec<String>) {
         said.push(tr("upscaler.status.waits"));
     }
     let Some((upscaler, version)) = &now.answers else { return };
+    let served = (*upscaler == dlss::FSR).then(fsr::served).flatten();
     let base = match *upscaler {
-        dlss::DLSS => "DLSS",
-        dlss::XESS => "XeSS",
-        _ => "FSR",
+        dlss::DLSS => "DLSS".to_owned(),
+        dlss::XESS => "XeSS".to_owned(),
+        _ if served.as_ref().is_some_and(|s| s.light) => format!("{},", tr("menu.sw.fsr_version.4-light")),
+        _ => "FSR".to_owned(),
     };
-    let mut name = version.as_ref().map_or_else(|| base.to_owned(), |v| format!("{base} {v}"));
-    if *upscaler == dlss::FSR
-        && let Some(served) = fsr::served()
-    {
+    let mut name = version.as_ref().map_or_else(|| base.clone(), |v| format!("{base} {v}"));
+    if let Some(served) = served {
         let from = tr(if served.from_driver { "upscaler.status.driver" } else { "upscaler.status.package" });
         name = format!("{name} ({from})");
     }
@@ -186,11 +187,22 @@ fn dlss_absent(card: Tier, why: Option<String>) -> Option<String> {
 }
 
 fn fsr4(fsr4: &Fsr4, amd: bool, auto: bool) -> Option<String> {
-    let served = fsr4.served.as_ref().filter(|_| amd)?;
-    if fsr4.reason_id == Some(FSR4_NOT_OFFERED) {
-        return Some(tell("upscaler.status.fsr4_not_offered", &[&format!("FSR {served}")]));
+    let served = format!("FSR {}", fsr4.served.as_ref()?);
+    if fsr4.reason_id == Some(FSR4_REFUSED) {
+        return Some(tell("upscaler.status.fsr4_refused", &[&served]));
     }
-    (auto && fsr4.left_to_choose()).then(|| tell("upscaler.status.fsr4_to_choose", &[&tr("menu.sw.fsr_version")]))
+    if fsr4.reason_id == Some(FSR4_NOT_OFFERED) {
+        return amd.then(|| tell("upscaler.status.fsr4_not_offered", &[&served]));
+    }
+    (amd && auto && fsr4.left_to_choose())
+        .then(|| tell("upscaler.status.fsr4_to_choose", &[&tr("menu.sw.fsr_version")]))
+}
+
+fn fsr4_advice(fsr4: &Fsr4) -> Option<String> {
+    match fsr4.advised {
+        Some(word) => Some(tell("menu.sw.fsr_version.advice", &[&tr(&format!("menu.sw.fsr_version.{word}"))])),
+        None => (fsr4.offered && fsr4.light).then(|| tr("menu.sw.fsr_version.untried")),
+    }
 }
 
 pub(super) fn title_aa(replaced: u32) -> String {
@@ -602,13 +614,35 @@ mod tests {
 
     #[test]
     fn a_radeon_says_that_fsr_4_is_missing_or_left_to_choose() {
-        let refused = Fsr4 { offered: false, served: Some("3.1.5".into()), reason_id: Some(FSR4_NOT_OFFERED) };
-        assert!(fsr4(&refused, true, true).is_some_and(|said| said.contains("FSR 3.1.5")));
-        assert_eq!(fsr4(&refused, false, true), None);
-        let offered = |served: &str| Fsr4 { offered: true, served: Some(served.into()), reason_id: None };
-        assert!(fsr4(&offered("3.1.6"), true, true).is_some_and(|said| said.contains(&tr("menu.sw.fsr_version"))));
-        assert_eq!(fsr4(&offered("3.1.6"), true, false), None, "a version was chosen");
-        assert_eq!(fsr4(&offered("3.1.6"), false, true), None);
-        assert_eq!(fsr4(&offered("4.1.2"), true, true), None);
+        let missing = Fsr4 { offered: false, light: false, reason_id: Some(FSR4_NOT_OFFERED), ..available("3.1.5") };
+        assert!(fsr4(&missing, true, true).is_some_and(|said| said.contains("FSR 3.1.5")));
+        assert_eq!(fsr4(&missing, false, true), None);
+        assert!(fsr4(&available("3.1.6"), true, true).is_some_and(|said| said.contains(&tr("menu.sw.fsr_version"))));
+        assert_eq!(fsr4(&available("3.1.6"), true, false), None, "a version was chosen");
+        assert_eq!(fsr4(&available("3.1.6"), false, true), None);
+        assert_eq!(fsr4(&available("4.1.2"), true, true), None);
+    }
+
+    fn available(served: &str) -> Fsr4 {
+        Fsr4 { offered: true, light: true, advised: None, served: Some(served.into()), reason_id: None }
+    }
+
+    #[test]
+    fn a_refusal_of_the_driver_is_said_on_any_card() {
+        let refused = Fsr4 { offered: false, light: false, reason_id: Some(FSR4_REFUSED), ..available("3.1.6") };
+        for (amd, auto) in [(true, false), (true, true), (false, false)] {
+            assert!(fsr4(&refused, amd, auto).is_some_and(|said| said.contains("FSR 3.1.6") && said.contains("FSR 4")));
+        }
+        assert_eq!(fsr4_advice(&refused), None);
+    }
+
+    #[test]
+    fn the_version_to_choose_is_advised_where_amd_offers_it_and_only_tried_elsewhere() {
+        for (word, named) in [("4", "FSR 4"), ("4-light", &tr("menu.sw.fsr_version.4-light"))] {
+            let advice = fsr4_advice(&Fsr4 { advised: Some(word), ..available("3.1.6") }).expect("an advice");
+            assert!(advice.contains(named) && advice.contains("26.10.1"), "{advice}");
+        }
+        assert_eq!(fsr4_advice(&available("3.1.6")), Some(tr("menu.sw.fsr_version.untried")));
+        assert_eq!(fsr4_advice(&Fsr4 { light: false, ..available("4.1.2") }), None, "RX 9000");
     }
 }

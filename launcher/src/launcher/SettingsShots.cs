@@ -11,10 +11,10 @@ using System.Windows.Media;
 namespace Coroq {
 internal sealed partial class Shell {
     static readonly string[] SettingStates = { "game-settings-open","game-settings-shadows","game-settings-memory","game-settings-keys","game-settings-steering","game-settings-presets","game-settings-custom",
-        "game-settings-undo","game-settings-changed","game-settings-waiting","game-settings-search","game-settings-search-none","game-settings-search-hidden","game-settings-amd","game-settings-intel","game-settings-rtx30","game-settings-small",
+        "game-settings-undo","game-settings-changed","game-settings-waiting","game-settings-search","game-settings-search-none","game-settings-search-hidden","game-settings-amd","game-settings-fsr4","game-settings-fsr4-version","game-settings-intel","game-settings-rtx30","game-settings-small",
         "game-settings-nodxr","game-settings-newer","game-settings-warned","game-settings-binding","game-settings-save","game-settings-help","game-settings-size","game-settings-list",
         "game-settings-dlss5","game-settings-dlss5-missing","game-settings-dlss5-rtx40","game-settings-dlss5-version" };
-    const string SettingShotPrefix = "game-settings-", NeuralShot = "dlss5";
+    const string SettingShotPrefix = "game-settings-", NeuralShot = "dlss5", Fsr4Shot = "fsr4";
 
     partial void SettingShots(List<string> names) {
         names.AddRange(MenuMap.Pages.Select(p => SettingShotPrefix + p.Id));
@@ -41,6 +41,10 @@ internal sealed partial class Shell {
         if (which == "nodxr") { DemoCard("AMD Radeon RX 5700 XT",0x1002,8); hardware.gpus[0].dxr = 0; }
         DemoPreset(which == "custom" ? GraphicsPresets.Quality : GraphicsPresets.Balanced);
         if (which == "nodxr") demoGraphics.RayTracingMode = "off";
+        if (which.StartsWith(Fsr4Shot,StringComparison.Ordinal)) {
+            DemoCard("AMD Radeon RX 6700 XT",0x1002,12); demoGraphics.Upscaler = "fsr";
+            demoCapabilities = Demo.GameCaps("amd",12288,"3.1.6"); Demo.SetFsr4(demoCapabilities,true,true,Fsr4Fallback.Four,"3.1.6",null);
+        }
         if (which == "search-hidden") demoGraphics.Upscaler = "off";
         if (which == "custom") { demoGraphics.CrowdDensity = 60; demoGraphics.Sharpen = GraphicsSettings.Sharpens[4]; }
         if (which == "newer") demoGraphics = GraphicsSettings.FromText("{\"format\":\"coroq-graphics\",\"version\":99}");
@@ -79,6 +83,8 @@ internal sealed partial class Shell {
             case "size": OpenSettingPage("display"); PickSetting("resolution"); break;
             case "list": PickSetting("upscaler_mode"); ShowList(pane.Rows["upscaler_mode"].Control as ComboBox); break;
             case "small": OpenSettingPage("graphics"); break;
+            case Fsr4Shot: OpenSettingPage("graphics"); PickSetting("upscaler"); break;
+            case Fsr4Shot + "-version": OpenSettingPage("graphics"); PickSetting(Fsr4Fallback.Field); break;
             case NeuralShot: case "dlss5-missing": case "dlss5-rtx40": case "dlss5-version": PickSetting("dlss_nr"); ScrollToShow(pane.Rows["dlss_nr"].View.Host); break;
         }
         root.Measure(view); root.Arrange(new Rect(view)); root.UpdateLayout();

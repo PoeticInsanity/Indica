@@ -15,6 +15,7 @@ Upscaling, frame rate, light and detail stand on the page. Everything after them
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
 | **Upscaling** | Renders at a lower resolution, then upscales: higher FPS. Off: the game does its own upscaling, from its render scale; on Series S, FSR does it in the console's place. Only what this card supports is listed; on an RTX card, the help says why DLSS is missing. | Off, DLSS, FSR, XeSS | DLSS where the card has it, XeSS on Intel Arc, else FSR | short pause |
+| **FSR version** | Shown with FSR. Auto: FSR 4 on Radeon RX 9000, FSR 3.1 on other cards. FSR 4 is sharper but costs more FPS, FSR 4 Light costs less. The help names the version recommended for the card. A version the card cannot run is grayed out. If the driver refuses FSR 4, the game uses FSR 3.1 until you close it. | Auto, FSR 4, FSR 4 Light, FSR 3.1 | Auto | next launch |
 | **Upscaling mode** | Sets the render resolution. Lower: higher FPS, softer image. DLAA is named Native AA without DLSS. A mode that breaks the image at this resolution is grayed out. | Ultra performance, Performance, Balanced, Quality, Ultra quality, DLAA (native), Custom | The one advised for the card | short pause |
 | **Internal resolution** | Percentage of the output resolution, on each side. Shown with **Ultra quality** and **Custom**. | 33% to 100% | 75% | short pause |
 | **Sharpening** | Sharpens the upscaled image. With DLSS: NIS or CAS, CAS being gentler on hard edges, with fewer halos. With FSR: RCAS or NIS; changing between the two waits for the next launch. With XeSS: NIS. | Off, then 1 to 10 for each filter | Off | at once |
@@ -71,12 +72,11 @@ What each card can add (the two rows named here are in [Advanced frame generatio
 
 ## Advanced upscaling
 
-The defaults of the first three rows suit nearly every card. DLSS 5 is yours to try.
+The defaults of the first two rows suit nearly every card. DLSS 5 is yours to try.
 
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
 | **DLSS model** | Shown with DLSS. Default: K on RTX 20 and 30; on RTX 40 and 50, K in DLAA, Quality and Balanced, M in Performance, L in Ultra performance. Recommended: that table on every card. | Default, Recommended, J, K, L, M | Default | next launch |
-| **FSR version** | Shown with FSR. Auto: FSR 4 on Radeon RX 9000, FSR 3.1 on other cards. | Auto, FSR 4, FSR 3.1 | Auto | next launch |
 | **Render size on a 16-pixel grid** | Rounds scaled render sizes to whole 16-pixel tiles. Off keeps the exact size. | Off, On | On | next launch |
 | **DLSS 5** | Experimental, RTX 40 and 50. Neural rendering on the final image, before frame generation. Auto lowers its resolution when the GPU cannot keep up, never below 50%. Its file comes with Coroq: nothing to download. Unofficial on RTX 40: NVIDIA does not offer it on these cards yet, and turning it on takes effect at the next launch. | Off, Auto, On | Off | at once |
 

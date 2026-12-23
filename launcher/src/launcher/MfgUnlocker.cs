@@ -172,7 +172,8 @@ internal sealed class MfgFallback {
     public string at { get; set; }
     public int code { get; set; }
     public string cause { get; set; }
-    internal bool Valid { get { return MfgUnlocker.Causes.Contains(cause) && at != null && at.Length <= 40; } }
+    public string choice { get; set; }
+    internal bool Valid { get { return MfgUnlocker.Causes.Contains(cause) && at != null && at.Length <= 40 && (choice == null || Fsr4Fallback.Asks(choice)); } }
 }
 
 internal static class DlssFgRtx2030 {

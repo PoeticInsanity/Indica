@@ -95,6 +95,7 @@ internal sealed class JournalSession {
         if (raw == "coroq-state anti-lag on") AntiLagActive = true;
         else if (raw == "coroq-state anti-lag off") AntiLagActive = false;
         else if (raw == Fsr4Fallback.Line) Fsr4Early = true;
+        else if (raw == Fsr4Fallback.Refused) Fsr4Early = false;
         if (worldAt == 0 && raw.IndexOf("world curtain: ",StringComparison.Ordinal) >= 0 &&
             (raw.IndexOf("first frame came",StringComparison.Ordinal) >= 0 || raw.IndexOf("world curtain: down",StringComparison.Ordinal) >= 0))
             System.Threading.Interlocked.CompareExchange(ref worldAt,DateTime.UtcNow.Ticks,0);

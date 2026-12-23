@@ -9,6 +9,7 @@ use crate::modules::media::{audio, audio_endpoint};
 use crate::modules::online::xstore;
 use crate::modules::system::{lifecycle::awake, placement as cores, priority};
 use crate::population;
+use crate::settings::switches::SWITCHES;
 use crate::settings::{
     Opt, State, draw_distance_live, editor, output_starts, pool_can_be_sized, profile, quality_held,
 };
@@ -22,7 +23,9 @@ use coroq_gpu::presentation::{
     framegen::{automatic, dlssfg, xefg},
     hdr, reflex,
     upscale::{
-        dlss, refusal, regeneration,
+        dlss,
+        ffx::{FSR4_REFUSED, Fsr4},
+        fsr, refusal, regeneration,
         rr::{self, Reason as RrReason},
     },
 };
@@ -227,8 +230,21 @@ pub(in crate::settings::menu) fn choice_reason(s: &State, item: Item, k: usize) 
             level.values.iter().find_map(|&(i, k)| setting_choice(s, i, k))
         }
         Item::Shape => Shape::ALL.get(k).is_some_and(|shape| !shape.verified()).then(untested),
+        Item::Switch(at) if SWITCHES[usize::from(at)].key == "fsr_version" => {
+            let word = SWITCHES[usize::from(at)].words.get(choices::stored(item, k))?;
+            fsr4_missing(&fsr::fsr4(), word).then(|| tr("menu.dlss_rr.why.not_available"))
+        }
         _ => None,
     }
+}
+
+fn fsr4_missing(now: &Fsr4, word: &str) -> bool {
+    let here = match word {
+        "4" => now.offered,
+        "4-light" => now.light,
+        _ => return false,
+    };
+    now.served.is_some() && now.reason_id != Some(FSR4_REFUSED) && !here
 }
 
 pub(in crate::settings::menu) fn entry_reason(s: &State, i: usize, entry: Entry) -> Option<String> {
@@ -298,6 +314,23 @@ mod tests {
             assert!(!one.is_empty() && !one.contains("0x") && !one.contains("import"), "{one}");
             assert!(said[..at].iter().all(|other| other != one), "{one}");
         }
+    }
+
+    #[test]
+    fn a_model_of_fsr_4_the_card_cannot_run_is_not_offered() {
+        let here = |offered, light, served: Option<&str>, reason_id| Fsr4 {
+            offered,
+            light,
+            advised: None,
+            served: served.map(str::to_owned),
+            reason_id,
+        };
+        let missing = |now: &Fsr4| ["auto", "4", "4-light", "3.1"].map(|word| fsr4_missing(now, word));
+        assert_eq!(missing(&here(true, true, Some("3.1.6"), None)), [false; 4], "RX 6000 and 7000");
+        assert_eq!(missing(&here(true, false, Some("4.1.2"), None)), [false, false, true, false], "RX 9000");
+        assert_eq!(missing(&here(false, false, Some("3.1.6"), Some("not_offered"))), [false, true, true, false], "RX 5000");
+        assert_eq!(missing(&here(false, false, Some("3.1.6"), Some(FSR4_REFUSED))), [false; 4], "a newer driver may take it");
+        assert_eq!(missing(&here(false, false, None, None)), [false; 4], "FSR has not run yet");
     }
 
     #[test]

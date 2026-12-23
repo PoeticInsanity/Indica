@@ -1,6 +1,8 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::hash::Hasher as _;
+
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
 use windows::core::Interface;
@@ -11,7 +13,7 @@ pub(super) const TITLE_FLAGS: u32 = 0x29;
 pub(super) const COLOR: usize = 0;
 pub(super) const DEPTH: usize = 1;
 pub(super) const VECTORS: usize = 2;
-const FRAMES: u32 = 16;
+pub(super) const FRAMES: u32 = 16;
 const EVERY: [bool; 3] = [true; 3];
 
 #[derive(Clone, Copy, Debug)]
@@ -26,19 +28,26 @@ pub(super) struct Case {
     larger: [bool; 3],
     by: [u32; 2],
     beyond: Beyond,
+    halfway: [u32; 2],
+    cut: bool,
 }
 
-pub(super) const EXACT: Case = Case { name: "exact", larger: [false; 3], by: [0; 2], beyond: Beyond::Bright };
+pub(super) const EXACT: Case =
+    Case { name: "exact", larger: [false; 3], by: [0; 2], beyond: Beyond::Bright, halfway: RENDER, cut: false };
+pub(super) const SMALLER: Case =
+    Case { name: "smaller-halfway", beyond: Beyond::Broken, halfway: [OUTPUT[0] / 2, OUTPUT[1] / 2], ..EXACT };
 
-pub(super) const CASES: [Case; 8] = [
+pub(super) const CASES: [Case; 10] = [
     EXACT,
-    Case { name: "all-2x1-broken", larger: EVERY, by: [2, 1], beyond: Beyond::Broken },
-    Case { name: "all-160x90-broken", larger: EVERY, by: [160, 90], beyond: Beyond::Broken },
-    Case { name: "all-160x90-bright", larger: EVERY, by: [160, 90], beyond: Beyond::Bright },
-    Case { name: "color-160x90-broken", larger: [true, false, false], by: [160, 90], beyond: Beyond::Broken },
-    Case { name: "depth-160x90-broken", larger: [false, true, false], by: [160, 90], beyond: Beyond::Broken },
-    Case { name: "depth-160x90-bright", larger: [false, true, false], by: [160, 90], beyond: Beyond::Bright },
-    Case { name: "vectors-160x90-broken", larger: [false, false, true], by: [160, 90], beyond: Beyond::Broken },
+    SMALLER,
+    Case { name: "cut-halfway", cut: true, ..EXACT },
+    Case { name: "all-2x1-broken", larger: EVERY, by: [2, 1], beyond: Beyond::Broken, ..EXACT },
+    Case { name: "all-160x90-broken", larger: EVERY, by: [160, 90], beyond: Beyond::Broken, ..EXACT },
+    Case { name: "all-160x90-bright", larger: EVERY, by: [160, 90], beyond: Beyond::Bright, ..EXACT },
+    Case { name: "color-160x90-broken", larger: [true, false, false], by: [160, 90], beyond: Beyond::Broken, ..EXACT },
+    Case { name: "depth-160x90-broken", larger: [false, true, false], by: [160, 90], beyond: Beyond::Broken, ..EXACT },
+    Case { name: "depth-160x90-bright", larger: [false, true, false], by: [160, 90], beyond: Beyond::Bright, ..EXACT },
+    Case { name: "vectors-160x90-broken", larger: [false, false, true], by: [160, 90], beyond: Beyond::Broken, ..EXACT },
 ];
 
 #[derive(Debug)]
@@ -47,11 +56,12 @@ pub(super) struct Seen {
     pub(super) wrong: f64,
     pub(super) not_numbers: u64,
     pub(super) card_ms: f64,
+    pub(super) picture: u64,
 }
 
 impl std::fmt::Display for Seen {
     fn fmt(&self, to: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let Seen { mean, wrong, not_numbers, card_ms } = self;
+        let Seen { mean, wrong, not_numbers, card_ms, .. } = self;
         write!(
             to,
             "mean {mean:.3} of the scene's, {wrong:5.2} % of the pixels off, {not_numbers} not numbers, {card_ms:.2} ms of the card"
@@ -261,8 +271,8 @@ impl Card {
     }
 }
 
-fn beyond(case: &Case, x: u32, y: u32) -> Option<f32> {
-    (x >= RENDER[0] || y >= RENDER[1]).then_some(match case.beyond {
+fn beyond(case: &Case, render: [u32; 2], x: u32, y: u32) -> Option<f32> {
+    (x >= render[0] || y >= render[1]).then_some(match case.beyond {
         Beyond::Broken if (x + y) % 2 == 0 => f32::NAN,
         Beyond::Broken => f32::INFINITY,
         Beyond::Bright => 40.0,
@@ -273,42 +283,53 @@ pub(super) struct Frame<'a> {
     pub(super) list: &'a ID3D12GraphicsCommandList,
     pub(super) inputs: &'a [Texture; 3],
     pub(super) output: &'a Texture,
+    pub(super) render: [u32; 2],
     pub(super) jitter: [f32; 2],
-    pub(super) first: bool,
+    pub(super) reset: bool,
 }
 
 pub(super) fn play<E>(card: &Card, case: &Case, name: &str, mut upscale: impl FnMut(&Frame) -> Result<(), E>) -> Result<Seen, E> {
-    let size = |slot: usize| std::array::from_fn(|i| RENDER[i] + if case.larger[slot] { case.by[i] } else { 0 });
-    let input = |slot: usize, format, texel| Texture::new(&card.device, size(slot), format, texel, false);
-    let inputs = [
-        input(COLOR, DXGI_FORMAT_R16G16B16A16_FLOAT, 8),
-        input(DEPTH, DXGI_FORMAT_R32_FLOAT, 4),
-        input(VECTORS, DXGI_FORMAT_R16G16_FLOAT, 4),
-    ];
+    let inputs = |render: [u32; 2]| {
+        let input = |slot: usize, format, texel| {
+            let size = std::array::from_fn(|i| render[i] + if case.larger[slot] { case.by[i] } else { 0 });
+            Texture::new(&card.device, size, format, texel, false)
+        };
+        [
+            input(COLOR, DXGI_FORMAT_R16G16B16A16_FLOAT, 8),
+            input(DEPTH, DXGI_FORMAT_R32_FLOAT, 4),
+            input(VECTORS, DXGI_FORMAT_R16G16_FLOAT, 4),
+        ]
+    };
+    let [first, halfway] = [RENDER, case.halfway].map(|render| (render, inputs(render)));
     let output = Texture::new(&card.device, OUTPUT, DXGI_FORMAT_R16G16B16A16_FLOAT, 8, true);
     let mut card_ms = Vec::new();
     for frame in 0..FRAMES {
+        let later = frame >= FRAMES / 2;
+        let (render, inputs) = if later { &halfway } else { &first };
+        let render = *render;
         let jitter = [halton(frame % 18 + 1, 2) - 0.5, halton(frame % 18 + 1, 3) - 0.5];
         let at = |x: u32, y: u32| {
             let place = [x, y].map(|p| p as f32 + 0.5);
-            scene((place[0] - jitter[0]) / RENDER[0] as f32, (place[1] - jitter[1]) / RENDER[1] as f32)
+            let [u, v] = std::array::from_fn(|i| (place[i] - jitter[i]) / render[i] as f32);
+            scene(if case.cut && !later { 1.0 - u } else { u }, v)
         };
         inputs[COLOR].fill(|x, y, to| {
-            let rgb = beyond(case, x, y).map_or_else(|| at(x, y), |v| [v; 3]);
+            let rgb = beyond(case, render, x, y).map_or_else(|| at(x, y), |v| [v; 3]);
             for (to, v) in to.chunks_exact_mut(2).zip([rgb[0], rgb[1], rgb[2], 1.0]) {
                 to.copy_from_slice(&half(v).to_le_bytes());
             }
         });
-        inputs[DEPTH].fill(|x, y, to| to.copy_from_slice(&beyond(case, x, y).unwrap_or(0.01).to_le_bytes()));
+        inputs[DEPTH].fill(|x, y, to| to.copy_from_slice(&beyond(case, render, x, y).unwrap_or(0.01).to_le_bytes()));
         inputs[VECTORS].fill(|x, y, to| {
-            let v = half(beyond(case, x, y).unwrap_or(0.0)).to_le_bytes();
+            let v = half(beyond(case, render, x, y).unwrap_or(0.0)).to_le_bytes();
             to.copy_from_slice(&[v[0], v[1], v[0], v[1]]);
         });
         let mut done = Ok(());
         let ms = card.run(|list| {
             inputs.iter().for_each(|t| t.copy(list, false));
             card.stamp(list, 0);
-            done = upscale(&Frame { list, inputs: &inputs, output: &output, jitter, first: frame == 0 });
+            let reset = frame == 0 || case.cut && frame == FRAMES / 2;
+            done = upscale(&Frame { list, inputs, output: &output, render, jitter, reset });
             card.stamp(list, 1);
             if frame + 1 == FRAMES {
                 output.copy(list, true);
@@ -326,11 +347,13 @@ pub(super) fn play<E>(card: &Card, case: &Case, name: &str, mut upscale: impl Fn
 fn judged(output: &Texture, card_ms: f64, name: &str) -> Seen {
     let (mut sum, mut expected, mut wrong, mut not_numbers) = (0.0, 0.0, 0u64, 0u64);
     let mut picture = format!("P6 {} {} 255\n", OUTPUT[0], OUTPUT[1]).into_bytes();
+    let mut texels = std::hash::DefaultHasher::new();
     unsafe {
         let mut from = std::ptr::null_mut();
         output.near.Map(0, None, Some(&mut from)).expect("mapped");
         let all = std::slice::from_raw_parts(from.cast::<u8>(), output.pitch * OUTPUT[1] as usize);
         for (y, row) in all.chunks_exact(output.pitch).enumerate() {
+            texels.write(&row[..OUTPUT[0] as usize * 8]);
             for (x, texel) in row.chunks_exact(8).take(OUTPUT[0] as usize).enumerate() {
                 let should = scene((x as f32 + 0.5) / OUTPUT[0] as f32, (y as f32 + 0.5) / OUTPUT[1] as f32);
                 let mut off = false;
@@ -352,7 +375,8 @@ fn judged(output: &Texture, card_ms: f64, name: &str) -> Seen {
         let path = std::path::Path::new(&folder).join(format!("{name}.ppm"));
         std::fs::write(path, picture).expect("the picture");
     }
-    Seen { mean: sum / expected, wrong: wrong as f64 * 100.0 / f64::from(OUTPUT[0] * OUTPUT[1]), not_numbers, card_ms }
+    let wrong = wrong as f64 * 100.0 / f64::from(OUTPUT[0] * OUTPUT[1]);
+    Seen { mean: sum / expected, wrong, not_numbers, card_ms, picture: texels.finish() }
 }
 
 #[test]

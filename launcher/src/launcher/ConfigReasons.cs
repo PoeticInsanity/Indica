@@ -74,12 +74,13 @@ internal static class ConfigReasons {
         }
         string version = (served ?? offer.Version ?? "").Trim();
         if (version.Length == 0) return null;
-        bool known = word == "not_offered" || word == "driver";
+        bool known = word == "not_offered" || word == "driver" || word == "refused";
         if (!known) {
             var major = Regex.Match(version,@"^(\d{1,3})(\.|$)");
             int at;
             if (!major.Success || !Int32.TryParse(major.Groups[1].Value,NumberStyles.None,CultureInfo.InvariantCulture,out at) || at >= 4) return null;
         }
+        if (word == "refused") return new Reason().Add("fsr4Refused",version);
         bool amdCard = gpu != null && gpu.Amd;
         if (!OnRadeon(gpu,caps)) return null;
         int series = amdCard ? gpu.RadeonSeries : 0;
@@ -94,9 +95,28 @@ internal static class ConfigReasons {
         bool engineSays = !String.IsNullOrEmpty(tier) && tier != "unknown" && tier != "not_checked";
         return engineSays ? tier == "amd" : gpu != null && gpu.Amd;
     }
+    static Dictionary<string,object> Fsr4Of(Dictionary<string,object> caps) {
+        return ((caps.Get("upscalers") as Dictionary<string,object>).Get("fsr") as Dictionary<string,object>).Get("fsr4") as Dictionary<string,object>;
+    }
+    static bool Fsr4Known(Dictionary<string,object> four) {
+        return !String.IsNullOrWhiteSpace(four.Get("served") as string) && four.Get("light") is bool && four.Get("reason_id") as string != "refused";
+    }
+    internal static bool? Fsr4Runs(Dictionary<string,object> caps,string word) {
+        var four = Fsr4Of(caps);
+        if (!Fsr4Fallback.Asks(word) || !Fsr4Known(four)) return null;
+        return Equals(four.Get(word == Fsr4Fallback.Light ? "light" : "offered"),true);
+    }
+    internal static string Fsr4Advised(Gpu gpu,Dictionary<string,object> caps) {
+        var four = Fsr4Of(caps);
+        if (Fsr4Known(four)) return four.Get("advised") as string;
+        return gpu != null && gpu.uma != true && (gpu.RadeonSeries == 6000 || gpu.RadeonSeries == 7000) ? Fsr4Fallback.Four : null;
+    }
+    internal static bool Fsr4Untried(Dictionary<string,object> caps) {
+        return Fsr4Runs(caps,Fsr4Fallback.Four) == true && Fsr4Runs(caps,Fsr4Fallback.Light) == true && Fsr4Of(caps).Get("advised") == null;
+    }
     internal static bool Fsr4LeftToChoose(Gpu gpu,Dictionary<string,object> caps,string running,string asked) {
-        if (!Fsr4LineOn || running != "fsr" || asked == "4" || asked == "3.1" || !OnRadeon(gpu,caps)) return false;
-        var four = ((caps.Get("upscalers") as Dictionary<string,object>).Get("fsr") as Dictionary<string,object>).Get("fsr4") as Dictionary<string,object>;
+        if (!Fsr4LineOn || running != "fsr" || Fsr4Fallback.Asks(asked) || asked == "3.1" || !OnRadeon(gpu,caps)) return false;
+        var four = Fsr4Of(caps);
         string served = four.Get("served") as string;
         return four.Get("offered") is bool && (bool)four.Get("offered") && !String.IsNullOrWhiteSpace(served) && !ServesFsr4(served);
     }
@@ -104,7 +124,7 @@ internal static class ConfigReasons {
     internal static bool FsrNoteShown(Gpu gpu) { return gpu != null && gpu.Amd; }
     internal static bool FsrNoteShown(Gpu gpu,string loaded,string asked) {
         if (!FsrNoteShown(gpu)) return false;
-        return !Fsr4LineOn || (!ServesFsr4(loaded) && (asked == "4" || (asked != "3.1" && gpu.RadeonSeries == 9000)));
+        return !Fsr4LineOn || (!ServesFsr4(loaded) && (Fsr4Fallback.Asks(asked) || (asked != "3.1" && gpu.RadeonSeries == 9000)));
     }
     internal static bool ServesFsr4(string version) {
         var major = Regex.Match((version ?? "").Trim(),@"^(\d{1,3})(\.|$)");
