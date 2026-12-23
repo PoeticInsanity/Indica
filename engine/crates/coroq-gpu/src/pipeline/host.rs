@@ -1175,7 +1175,7 @@ impl HostPipeline {
             return None;
         }
         if made.is_err() && rect_gs.is_some() && !super::guard::stopped() {
-            tracing::warn!(?shaders, "host pipeline: refused with the rectangle geometry stage, made again without it");
+            tracing::warn!(?shaders, "host pipeline: refused with the geometry stage given to it, made again without it");
             host.log_messages();
             desc.GS = D3D12_SHADER_BYTECODE::default();
             rect_gs = None;
@@ -1213,7 +1213,7 @@ impl HostPipeline {
             name: format!("{shaders:?}"),
             slots: g.slots(),
             inputs: g.elements(),
-            rects: rect_gs.is_some(),
+            rects: g.topology.0 == RECTANGLES && rect_gs.is_some(),
             samples: g.samples.Count.max(1),
             sample_mask: g.sample_mask,
             quad_stage: quad_stage.is_some(),

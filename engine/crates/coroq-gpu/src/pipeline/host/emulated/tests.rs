@@ -199,6 +199,7 @@ impl Programs {
     }
 
     fn checked(&self, lacks: Lacks, made: HostPipeline) -> HostPipeline {
+        assert!(!made.rects, "a pipeline of triangles is not one of rectangles, whatever its geometry stage gives");
         let corners = made.emulated;
         match self.asked.geometry {
             Geometry::Groups(mesh) if lacks.meshes || self.asked.pixel.wants_corners() => {
