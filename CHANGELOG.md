@@ -221,6 +221,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **In-game menu:** On a row left to the game ("Default"), the left arrow is gray and does nothing, as in the
   launcher. One press jumped to the highest value, such as "Ultra" shadows. An arrow is also gray when your card
   offers nothing more on its side, as at ×2 with FSR on an AMD card.
+- **Engine and performance:** While it loads, the game could stand still for a shader the engine had noted as slow to
+  make: where every compile the PC's memory allows was taken, the shader kept its rank behind hundreds the game had not
+  asked for yet. One the game waits for is now made next, in play too. In a replay of the start, the game waits 0 to 1.5
+  seconds less on a common PC of 32 GB, the slower its processor the more, and several seconds less where the memory
+  is nearly full (`COROQ_SLOW_ASKED_FIRST=0`: at its rank, as before).
 - **Launcher and in-game menu:** The choices of "Limit applies to" say what they count: the displayed FPS or the
   rendered FPS. They said only "Displayed" and "Rendered". In French, they and the word beside the FPS in the
   performance panel now agree with FPS, as the choices of the large figure do.
@@ -233,10 +238,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Diagnostics:** A simulated card (`COROQ_CARD_EMULATE_MB`) had 250 to 500 MB less for the game than its size.
   Windows keeps 768 MB of any card, and the simulation counted 512 and rounded the rest up. It now counts what Windows
   keeps (`COROQ_CARD_EMULATE_KEPT_MB=512`: the former calculation).
-- **Engine and performance:** While it loads, the game could stand still for a shader the engine had noted as slow to
-  make: where every compile the PC's memory allows was taken, the shader kept its rank behind thousands the game had not
-  asked for yet, 8 seconds in all on a simulated PC of 16 GB. One the game waits for is now made next, in play too
-  (`COROQ_SLOW_ASKED_FIRST=0`: at its rank, as before).
 - **Performance panel:** The last line, which the launcher's Live view shows too, says "low latency" when Coroq's own
   is at work, as it is with generated frames. It said "Coroq" a second time. A processor with a built-in card is named
   without that card, which the line names already.
