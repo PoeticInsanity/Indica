@@ -378,7 +378,34 @@ fn present_drains_all() -> bool {
     })
 }
 
-pub(crate) fn release_held(presenting: Option<usize>, by: Releaser) {
+#[derive(Clone, Copy)]
+pub(crate) struct Presenting {
+    queue: usize,
+    heaps_sent: bool,
+}
+
+fn passed_unmet(queue: usize, wait: &crate::submission::list::ValueWait, heaps_sent: bool) {
+    static SEEN: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+    let times = SEEN[usize::from(heaps_sent)].fetch_add(1, Ordering::Relaxed) + 1;
+    if heaps_sent && times.is_power_of_two() {
+        tracing::info!(
+            times,
+            queue = format_args!("{queue:#x}"),
+            ?wait,
+            "queues: a wait for a memory value was not met at a present, which had sent the frame's heaps itself; the \
+             queue runs on"
+        );
+    } else if !heaps_sent && (times <= 16 || times.is_power_of_two()) {
+        tracing::warn!(
+            times,
+            queue = format_args!("{queue:#x}"),
+            ?wait,
+            "queues: a wait for a memory value was not met at a present; the queue runs on"
+        );
+    }
+}
+
+pub(crate) fn release_held(presenting: Option<Presenting>, by: Releaser) {
     if HOLDING_QUEUES.is_empty() {
         return;
     }
@@ -390,7 +417,9 @@ pub(crate) fn release_held(presenting: Option<usize>, by: Releaser) {
         let queues = smallvec::SmallVec::<[usize; 4]>::from_slice(&HOLDING_QUEUES.lock());
         let mut moved = false;
         for q in queues {
-            let all = presenting.is_some_and(|p| p == q || present_drains_all());
+            let all = presenting.is_some_and(|p| p.queue == q || present_drains_all());
+            let heaps_sent = presenting.is_some_and(|p| p.queue == q && p.heaps_sent);
+            let mut unanswered = false;
             let queue = unsafe { &*(q as *const Queue) };
             let mut held = lock(&queue.held);
             loop {
@@ -418,8 +447,9 @@ pub(crate) fn release_held(presenting: Option<usize>, by: Releaser) {
                 match held.remove(0) {
                     Held::Wait(fence, value) => {
                         queue.blocked_head.released(load_stall::Gate::Fence, all && met.is_none());
+                        let passed = all && met.is_none() && crate::device::fence::value(fence.this()) < value;
+                        unanswered |= passed;
                         if gpu_waits() {
-                            let passed = all && met.is_none() && crate::device::fence::value(fence.this()) < value;
                             given_to_card(queue, &mut held, met, passed);
                         }
                     }
@@ -433,16 +463,8 @@ pub(crate) fn release_held(presenting: Option<usize>, by: Releaser) {
                             }
                         }
                         if all && met.is_none() {
-                            static SEEN: AtomicU64 = AtomicU64::new(0);
-                            let seen = SEEN.fetch_add(1, Ordering::Relaxed) + 1;
-                            if seen <= 16 || seen.is_power_of_two() {
-                                tracing::warn!(
-                                    times = seen,
-                                    queue = format_args!("{q:#x}"),
-                                    ?wait,
-                                    "queues: a wait for a memory value was not met at a present; the queue runs on"
-                                );
-                            }
+                            unanswered |= !heaps_sent;
+                            passed_unmet(q, &wait, heaps_sent);
                         }
                     }
                     Held::Run(mut lists, mut order, mut after) => {
@@ -535,7 +557,7 @@ pub(crate) fn release_held(presenting: Option<usize>, by: Releaser) {
                             #[cfg(feature = "diagnostics")]
                             crate::diag::copy_counts::add(crate::diag::copy_counts::C::Forced, 1);
                             static ONCE: AtomicBool = AtomicBool::new(false);
-                            if !ONCE.swap(true, Ordering::Relaxed) {
+                            if unanswered && !ONCE.swap(true, Ordering::Relaxed) {
                                 tracing::warn!(
                                     "queues: a queue still held a submission at a present; its fence was not reached"
                                 );
@@ -1052,8 +1074,8 @@ extern "system" fn present(
         if crate::host::late() {
             release_held(None, Releaser::Present);
         }
-        present_wait::seal_late_heaps(this);
-        release_held(Some(this as usize), Releaser::Present);
+        let heaps_sent = present_wait::seal_late_heaps(this);
+        release_held(Some(Presenting { queue: this as usize, heaps_sent }), Releaser::Present);
     }
     load_stall::releasing_at_present(releasing);
     let frame = PRESENT_COUNT.fetch_add(1, Ordering::Relaxed) + 1;

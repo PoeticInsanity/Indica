@@ -29,12 +29,12 @@ fn behind_a_value(held: &[Held], met: impl Fn(&ValueWait) -> bool) -> bool {
     held.iter().any(|h| matches!(h, Held::Value(wait) if !met(wait)))
 }
 
-pub(super) fn seal_late_heaps(this: This) {
+pub(super) fn seal_late_heaps(this: This) -> bool {
     if this.is_null() || HOLDING_QUEUES.is_empty() || !behind_a_value(&lock(&queue(this).held), |w| value_met(w).is_some()) {
-        return;
+        return false;
     }
     let start = Instant::now();
-    let Some(job) = fed_heap::seal_late() else { return };
+    let Some(job) = fed_heap::seal_late() else { return false };
     static TIMES: LateTimes = LateTimes([const { AtomicU64::new(0) }; 4]);
     let [not_begun, midway, heaps_done, next_frame_open] = TIMES.count(job);
     let times = not_begun + midway + heaps_done;
@@ -51,6 +51,7 @@ pub(super) fn seal_late_heaps(this: This) {
              heaps done, read at the flip when the next frame's heaps were already open)"
         );
     }
+    true
 }
 
 struct LateTimes([AtomicU64; 4]);
