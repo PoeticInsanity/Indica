@@ -1124,7 +1124,7 @@
   "menu.cap_frames": "La limite porte sur",
   "menu.cap_frames.displayed": "FPS affichés",
   "menu.cap_frames.rendered": "FPS rendus",
-  "menu.cap_frames.help": "FPS affichés : les images générées restent sous la limite. FPS rendus : la limite compte les images rendues, la génération s’y ajoute.",
+  "menu.cap_frames.help": "FPS affichés : les images générées restent sous la limite. FPS rendus : la limite compte les images rendues, la génération s’y ajoute.",
   "menu.cap_frames.series": "{0} FPS affichés = {1} rendus en ×{2}",
   "search.menu.cap_frames": "limite, images affichées, images rendues, base, génération d’images, i/s, fps",
   "menu.dlss_rr": "DLSS Ray Reconstruction",
