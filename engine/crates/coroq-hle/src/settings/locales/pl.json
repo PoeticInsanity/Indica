@@ -327,6 +327,7 @@
   "panel.path.screen": "ekran",
   "panel.driver": "sterownik {0}",
   "panel.rays_off": "śledzenie promieni wył.",
+  "panel.low_latency": "niskie opóźnienie",
   "panel.played": "{0} w grze",
   "panel.note.vram": "Pamięć wideo jest prawie pełna. Obniż {0}.",
   "panel.note.vram_full": "Pamięć wideo jest pełna. Obniż {0}.",

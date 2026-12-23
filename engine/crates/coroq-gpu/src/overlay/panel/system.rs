@@ -15,7 +15,7 @@ use crate::host::vendor_profile as vendor;
 use crate::memory::card_budget::{self, Source};
 use crate::memory::host_pools::{Place, Pool};
 use crate::presentation::framegen::{automatic, dlssfg};
-use crate::presentation::low_latency;
+use crate::presentation::low_latency::{self, InUse};
 use crate::presentation::upscale::{dlss, fsr, nr};
 use crate::raytracing::structures;
 
@@ -66,7 +66,7 @@ pub(crate) struct Sample {
     pub fg_suspended: Option<automatic::Reason>,
     pub refresh_hz: Option<u32>,
     pub hdr10: bool,
-    pub low_latency: Option<&'static str>,
+    pub low_latency: Option<InUse>,
     pub ray_tracing: bool,
     pub rt_unavailable: bool,
     pub warning: Option<card_budget::pressure::Warning>,
@@ -349,7 +349,7 @@ impl Sampler {
         s.dlss5 = neural.active.then_some(neural.scale);
         s.refresh_hz = refresh_rate();
         s.hdr10 = crate::presentation::hdr::output_pq();
-        s.low_latency = low_latency::in_use().map(low_latency::InUse::name);
+        s.low_latency = low_latency::in_use();
         s.ray_tracing = !(s.rt_unavailable || structures::title_shadows_off());
         s.played = played();
         s
@@ -438,7 +438,8 @@ fn clean_name(raw: &str) -> String {
 }
 
 fn short_name(name: &str) -> String {
-    let mut words: Vec<&str> = name.split(" with ").next().unwrap_or(name).split(' ').collect();
+    let alone = name.split_once(" with ").or_else(|| name.split_once(" w/ ")).map_or(name, |(alone, _)| alone);
+    let mut words: Vec<&str> = alone.split(' ').collect();
     if let Some(at) = words.iter().position(|&w| w == "Gen") {
         words.drain(..=at);
     }
@@ -631,7 +632,8 @@ mod tests {
     fn a_part_is_named_without_its_maker_or_its_core_count() {
         for (raw, name) in [
             ("AMD Ryzen 9 9950X3D 16-Core Processor", "Ryzen 9 9950X3D"),
-            ("AMD Ryzen 7 8845HS w/ Radeon 780M Graphics", "Ryzen 7 8845HS w/ Radeon 780M Graphics"),
+            ("AMD Ryzen 7 8845HS w/ Radeon 780M Graphics", "Ryzen 7 8845HS"),
+            ("AMD Ryzen 5 5600G with Radeon Graphics", "Ryzen 5 5600G"),
             ("13th Gen Intel(R) Core(TM) i7-13700K", "Core i7-13700K"),
             ("Intel(R) Core(TM) Ultra 9 285K", "Core Ultra 9 285K"),
             ("Intel(R) Core(TM) i5-10400F CPU @ 2.90GHz", "Core i5-10400F"),

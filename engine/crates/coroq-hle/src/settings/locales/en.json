@@ -327,6 +327,7 @@
   "panel.path.screen": "screen",
   "panel.driver": "driver {0}",
   "panel.rays_off": "ray tracing off",
+  "panel.low_latency": "low latency",
   "panel.played": "{0} played",
   "panel.note.vram": "Video memory is almost full. Lower {0}.",
   "panel.note.vram_full": "Video memory is full. Lower {0}.",

@@ -162,7 +162,7 @@ mod tests {
                 "{\"value\":\"144 Hz\",\"name\":\"screen\",\"cost\":null}],",
                 "\"foot\":[\"Coroq ",
                 env!("CARGO_PKG_VERSION"),
-                "\",\"Series X\",\"Ryzen 7 7800X3D\",\"GeForce RTX 5070 Ti\",\"driver 621.14\"],",
+                "\",\"Series X\",\"Ryzen 7 7800X3D\",\"GeForce RTX 5070 Ti\",\"driver 621.14\",\"low latency\"],",
                 "\"frames_end\":5120,\"frames_ms\":[23.1,22.95,31.4]}"
             )
         );

@@ -11,6 +11,7 @@ use crate::memory::card_budget::pressure::Warning;
 use crate::memory::card_budget::{Source, taken_by_others};
 use crate::memory::host_pools::Pool;
 use crate::presentation::framegen::automatic::{Reason, SUSPEND_UNDER_FPS};
+use crate::presentation::low_latency::By;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Beside {
@@ -311,6 +312,10 @@ fn model(card: &str) -> &str {
     ranged("GeForce ").or_else(|| ranged("Radeon ")).unwrap_or(card)
 }
 
+fn low_latency(s: &Sample) -> Option<String> {
+    s.low_latency.map(|now| if now.by == By::Coroq { s.words.low_latency.clone() } else { now.name().to_owned() })
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Foot {
     pub release: String,
@@ -322,7 +327,7 @@ impl Foot {
     pub fn of(s: &Sample, info: Option<&Info>, release: &str) -> Foot {
         let w = &s.words;
         let mut about = vec![w.consoles[usize::from(s.console == Console::SeriesS)].clone()];
-        about.extend(s.low_latency.map(str::to_owned));
+        about.extend(low_latency(s));
         if !s.ray_tracing {
             about.push(w.rays_off.clone());
         }
@@ -342,7 +347,7 @@ pub(crate) fn foot(s: &Sample, info: Option<&Info>, release: &str) -> Vec<String
         }
         parts.push(info.os.clone());
     }
-    parts.extend(s.low_latency.map(str::to_owned));
+    parts.extend(low_latency(s));
     if !s.ray_tracing {
         parts.push(w.rays_off.clone());
     }
@@ -362,6 +367,7 @@ mod tests {
     use super::*;
     use crate::memory::host_pools::Pool;
     use crate::presentation::framegen::dlssfg::Generator;
+    use crate::presentation::low_latency::{InUse, Row};
 
     fn sample(state: State) -> Sample {
         given::sample(state, Words::in_language("en"))
@@ -570,13 +576,15 @@ mod tests {
         assert_eq!(value(Upscaler::Xess, 4, None, None), "XeSS Ultra performance");
     }
 
+    const REFLEX: InUse = InUse { by: By::Maker(Row::Reflex), boost: false };
+
     #[test]
     fn the_foot_drops_what_it_does_not_know() {
         let mut s = sample(State::Generation);
         let full = foot(&s, Some(&given::info(State::Generation)), "1.3.0");
-        assert_eq!(full, ["Coroq 1.3.0", "Series X", "Ryzen 7 7800X3D", "GeForce RTX 5070 Ti", "driver 621.14"]);
+        assert_eq!(full, ["Coroq 1.3.0", "Series X", "Ryzen 7 7800X3D", "GeForce RTX 5070 Ti", "driver 621.14", "low latency"]);
         s.ray_tracing = false;
-        s.low_latency = Some("Reflex");
+        s.low_latency = Some(REFLEX);
         assert_eq!(foot(&s, None, "1.3.0"), ["Coroq 1.3.0", "Series X", "Reflex", "ray tracing off"]);
         assert_eq!(played(&s), "0:42 played");
     }
@@ -585,10 +593,10 @@ mod tests {
     fn the_last_line_keeps_what_a_player_looks_for() {
         let mut s = sample(State::Generation);
         let full = Foot::of(&s, Some(&given::info(State::Generation)), "1.3.0");
-        assert_eq!((full.release.as_str(), full.about), ("1.3.0", vec!["Series X".to_owned()]));
+        assert_eq!((full.release.as_str(), full.about), ("1.3.0", ["Series X", "low latency"].map(str::to_owned).to_vec()));
         assert_eq!(full.machine, ["Ryzen 7 7800X3D", "RTX 5070 Ti"]);
         s.ray_tracing = false;
-        s.low_latency = Some("Reflex");
+        s.low_latency = Some(REFLEX);
         let bare = Foot::of(&s, None, "1.3.0");
         assert_eq!(bare.about, ["Series X", "Reflex", "ray tracing off"]);
         assert!(bare.machine.is_empty());
@@ -600,6 +608,43 @@ mod tests {
             ("GeForce MX550", "GeForce MX550"),
         ] {
             assert_eq!(model(card), said);
+        }
+    }
+
+    fn said_twice(parts: &[String]) -> Option<String> {
+        let mut words: Vec<String> = parts.iter().flat_map(|part| part.split_whitespace()).map(str::to_lowercase).collect();
+        words.retain(|word| word.chars().count() > 2);
+        words.sort();
+        words.windows(2).find(|pair| pair[0] == pair[1]).map(|pair| pair[0].clone())
+    }
+
+    #[test]
+    fn no_word_comes_twice_on_the_last_line() {
+        assert_eq!(said_twice(&["Coroq 1.4.2", "Series X", "Coroq"].map(str::to_owned)).as_deref(), Some("coroq"));
+        let maker = |row, boost| Some(InUse { by: By::Maker(row), boost });
+        let waits = [
+            None,
+            Some(InUse { by: By::Coroq, boost: false }),
+            maker(Row::Reflex, false),
+            maker(Row::Reflex, true),
+            maker(Row::AntiLag, false),
+            maker(Row::Xell, false),
+        ];
+        for (code, _) in LOCALES {
+            for state in State::ALL {
+                let (given, info) = (given::sample(state, Words::in_language(code)), given::info(state));
+                for low_latency in waits {
+                    for (console, ray_tracing) in [(Console::SeriesX, true), (Console::SeriesS, true), (Console::SeriesX, false)] {
+                        let s = Sample { low_latency, console, ray_tracing, ..given.clone() };
+                        let line = Foot::of(&s, Some(&info), "1.4.2");
+                        let drawn = [vec![format!("Coroq {}", line.release)], line.about, line.machine].concat();
+                        for mut parts in [drawn, foot(&s, Some(&info), "1.4.2")] {
+                            parts.push(played(&s));
+                            assert_eq!(said_twice(&parts), None, "{code}: {parts:?}");
+                        }
+                    }
+                }
+            }
         }
     }
 

@@ -327,6 +327,7 @@
   "panel.path.screen": "屏幕",
   "panel.driver": "驱动 {0}",
   "panel.rays_off": "光线追踪已关闭",
+  "panel.low_latency": "低延迟",
   "panel.played": "已玩 {0}",
   "panel.note.vram": "显存即将占满。请降低{0}。",
   "panel.note.vram_full": "显存已满。请降低{0}。",

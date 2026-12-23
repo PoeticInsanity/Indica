@@ -327,6 +327,7 @@
   "panel.path.screen": "tela",
   "panel.driver": "driver {0}",
   "panel.rays_off": "ray tracing desligado",
+  "panel.low_latency": "baixa latência",
   "panel.played": "{0} de jogo",
   "panel.note.vram": "A memória de vídeo está quase cheia. Reduza {0}.",
   "panel.note.vram_full": "A memória de vídeo está cheia. Reduza {0}.",

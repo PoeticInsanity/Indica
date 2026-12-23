@@ -327,6 +327,7 @@
   "panel.path.screen": "Bildschirm",
   "panel.driver": "Treiber {0}",
   "panel.rays_off": "Raytracing aus",
+  "panel.low_latency": "niedrige Latenz",
   "panel.played": "{0} gespielt",
   "panel.note.vram": "Der Videospeicher ist fast voll. {0} senken.",
   "panel.note.vram_full": "Der Videospeicher ist voll. {0} senken.",

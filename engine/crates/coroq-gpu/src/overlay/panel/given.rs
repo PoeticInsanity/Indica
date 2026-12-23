@@ -17,6 +17,7 @@ use crate::memory::card_budget::pressure::Warning;
 use crate::memory::host_pools::Pool;
 use crate::presentation::framegen::automatic::Reason;
 use crate::presentation::framegen::dlssfg::Generator;
+use crate::presentation::low_latency::{By, InUse, Row};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum State {
@@ -112,6 +113,7 @@ fn large_card(words: Words) -> Sample {
         output: Some([2560, 1440]),
         generating: Some((Generator::Dlss, 2)),
         refresh_hz: Some(144),
+        low_latency: Some(InUse { by: By::Coroq, boost: false }),
         ray_tracing: true,
         scene: true,
         played: Duration::from_secs(42 * 60),
@@ -144,6 +146,7 @@ fn small_card(words: Words) -> Sample {
         output: Some([1920, 1080]),
         generating: None,
         refresh_hz: Some(60),
+        low_latency: None,
         console: Console::SeriesS,
         played: Duration::from_secs(67 * 60),
         ..large_card(words)
@@ -226,7 +229,7 @@ pub(crate) fn sample(state: State, words: Words) -> Sample {
             generating: Some((Generator::Dlss, 1)),
             refresh_hz: Some(240),
             hdr10: true,
-            low_latency: Some("Reflex Boost"),
+            low_latency: Some(InUse { by: By::Maker(Row::Reflex), boost: true }),
             ray_tracing: false,
             played: Duration::from_secs((12 * 60 + 34) * 60),
             ..s

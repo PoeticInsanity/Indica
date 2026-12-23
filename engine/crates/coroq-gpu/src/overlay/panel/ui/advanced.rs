@@ -397,6 +397,22 @@ mod tests {
     }
 
     #[test]
+    fn the_last_line_names_the_pc_beside_coroq_s_own_low_latency() {
+        let mut said = Vec::new();
+        each_language(|pen, code, state, i| {
+            if state != State::Generation {
+                return;
+            }
+            let foot = Foot::of(i.sample, Some(&given::info(state)), "1.4.2");
+            let mark = pen.font.mark(Mark::Small).advance + 9.0 + 5.0;
+            let words = ["Coroq", "1.4.2", &facts::played(i.sample)].map(|text| pen.width(Style::Fine, text)).iter().sum::<f32>();
+            let parts = foot.about.iter().chain(&foot.machine).map(|part| FOOT_GAP + pen.width(Style::Fine, part)).sum::<f32>();
+            said.push((code.to_owned(), mark + words + parts + FOOT_GAP));
+        });
+        assert!(said.len() == 9 && said.iter().all(|(_, taken)| *taken <= WIDTH - 2.0 * SIDE), "{said:?}");
+    }
+
+    #[test]
     fn every_figure_has_room_in_every_language() {
         each_language(|pen, code, state, i| {
             let rate = Rate::of(i.sample, false);

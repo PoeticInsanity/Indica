@@ -233,6 +233,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   make: where every compile the PC's memory allows was taken, the shader kept its rank behind thousands the game had not
   asked for yet, 8 seconds in all on a simulated PC of 16 GB. One the game waits for is now made next, in play too
   (`COROQ_SLOW_ASKED_FIRST=0`: at its rank, as before).
+- **Performance panel:** The last line, which the launcher's Live view shows too, says "low latency" when Coroq's own
+  is at work, as it is with generated frames. It said "Coroq" a second time. A processor with a built-in card is named
+  without that card, which the line names already.
 - **Launcher and in-game menu:** On a quality that is "Mixed", as Ray tracing quality is until you choose a level, the
   right arrow takes the lowest level that lowers nothing, and the left arrow the highest one that raises nothing. The
   right arrow took "Low".

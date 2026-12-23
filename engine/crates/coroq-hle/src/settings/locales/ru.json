@@ -327,6 +327,7 @@
   "panel.path.screen": "экран",
   "panel.driver": "драйвер {0}",
   "panel.rays_off": "трассировка лучей выкл.",
+  "panel.low_latency": "низкая задержка",
   "panel.played": "{0} в игре",
   "panel.note.vram": "Видеопамять почти заполнена. Понизьте «{0}».",
   "panel.note.vram_full": "Видеопамять заполнена. Понизьте «{0}».",

@@ -31,6 +31,7 @@ pub(crate) struct Words {
     pub consoles: [String; 2],
     pub driver: String,
     pub rays_off: String,
+    pub low_latency: String,
     pub played: String,
     pub notes: Notes,
 }
@@ -130,6 +131,7 @@ impl Words {
             consoles: [t("panel.consoles.0"), t("panel.consoles.1")],
             driver: t("panel.driver"),
             rays_off: t("panel.rays_off"),
+            low_latency: t("panel.low_latency"),
             played: t("panel.played"),
             notes: Notes {
                 vram: t("panel.note.vram").replace("{0}", &t("ui.texture")),

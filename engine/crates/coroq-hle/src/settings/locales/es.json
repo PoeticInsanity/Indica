@@ -327,6 +327,7 @@
   "panel.path.screen": "pantalla",
   "panel.driver": "controlador {0}",
   "panel.rays_off": "trazado de rayos desactivado",
+  "panel.low_latency": "baja latencia",
   "panel.played": "{0} de juego",
   "panel.note.vram": "La memoria de vídeo está casi llena. Baja {0}.",
   "panel.note.vram_full": "La memoria de vídeo está llena. Baja {0}.",
