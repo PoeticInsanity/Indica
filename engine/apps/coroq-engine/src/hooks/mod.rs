@@ -3,6 +3,7 @@
 
 pub(crate) mod asset_pass;
 pub(crate) mod audio_start;
+pub(crate) mod bench_menu;
 pub(crate) mod camera_fov;
 pub(crate) mod content_reload;
 pub(crate) mod copy_back;

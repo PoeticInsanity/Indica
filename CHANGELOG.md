@@ -48,6 +48,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   earlier runs drew are made during the last three seconds of the menu's wait, once every other one is made, by three
   quarters of the engine's workers at most and after the game's own work. They were all made at the end of that wait,
   where the world's start waits for them.
+- **Diagnostics:** `COROQ_BENCH_MENU_S=<seconds>`, for tests, keeps the benchmark at the game's menu until that many
+  seconds after the engine gives it back its input, as a player who clicks would, so that a run measures the start of
+  the world a player sees. Unset, the benchmark leaves the menu at once, as before.
 
 ### Changed
 

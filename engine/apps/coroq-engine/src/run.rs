@@ -331,6 +331,7 @@ pub fn run(
     }));
     crate::mods::load();
     crate::host_dlls::load(&image, exe);
+    crate::hooks::bench_menu::install(&hash, image.base());
     coroq_hle::modules::system::lifecycle::loading();
     crate::crash_test::arm();
     let main = unsafe { Arc::new(image).spawn_main(dlls, title_thread)? };

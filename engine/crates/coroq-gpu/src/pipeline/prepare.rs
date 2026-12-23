@@ -24,6 +24,10 @@ pub(crate) fn recording_only() -> bool {
     RECORD_ONLY.load(Ordering::Relaxed)
 }
 
+pub fn menu_hold_over() -> bool {
+    super::make::menu::hold_over()
+}
+
 fn epoch() -> Instant {
     static EPOCH: OnceLock<Instant> = OnceLock::new();
     *EPOCH.get_or_init(Instant::now)

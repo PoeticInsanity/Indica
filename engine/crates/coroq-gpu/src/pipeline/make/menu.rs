@@ -26,6 +26,10 @@ pub(super) fn blocked(covered: bool) -> bool {
     )
 }
 
+pub(in crate::pipeline) fn hold_over() -> bool {
+    super::LISTED_QUEUED.load(Ordering::Acquire) && !super::HOLD.load(Ordering::Relaxed)
+}
+
 pub fn hold_menu_devices() -> bool {
     blocked(crate::presentation::splash::is_holding())
 }
