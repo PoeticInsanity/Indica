@@ -410,8 +410,13 @@ fn bytes_per_pixel(format: DXGI_FORMAT) -> u32 {
     if format == DXGI_FORMAT_R16G16B16A16_FLOAT { 8 } else { 4 }
 }
 
-fn snap(device: &ID3D12Device, list: &ID3D12GraphicsCommandList, back: &ID3D12Resource) -> Option<crate::diag::shown_snaps::Snap> {
-    if !crate::diag::shown_snaps::due() {
+fn snap(
+    device: &ID3D12Device,
+    list: &ID3D12GraphicsCommandList,
+    back: &ID3D12Resource,
+    by_title: bool,
+) -> Option<crate::diag::shown_snaps::Snap> {
+    if !crate::diag::shown_snaps::due(by_title) {
         return None;
     }
     unsafe { list.ResourceBarrier(&[transition(back, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COPY_SOURCE)]) };
@@ -832,7 +837,7 @@ impl Host {
             #[cfg(feature = "diagnostics")]
             let rows = crate::diag::pass_recorder::rows(list, texture, frame);
             crate::submission::barriers::record_textures(list, &unread);
-            let snap = snap(&self.device, list, target);
+            let snap = snap(&self.device, list, target, true);
             list.ResourceBarrier(&[transition(target, D3D12_RESOURCE_STATE_COPY_DEST, rest)]);
             if crate::presentation::framegen::fsrswap::taken() {
                 let hudless = (crate::presentation::framegen::hudless::looking() && !lit)
@@ -1110,7 +1115,7 @@ impl Host {
                 {
                     panels.push(kept);
                 }
-                snapped = snap(&self.device, list, &back);
+                snapped = snap(&self.device, list, &back, false);
                 list.ResourceBarrier(&[transition(&back, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PRESENT)]);
                 list.Close()?;
                 let fence = p.keep.fence.as_ref().ok_or_else(windows::core::Error::empty)?;

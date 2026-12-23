@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
 const FOLLOWED: Duration = Duration::from_secs(10);
 const AT_ONCE: Duration = Duration::from_secs(1);
 const FELT: Duration = Duration::from_millis(50);
+const FIRST_PICTURES: u32 = 12;
 
 struct Change {
     begun: Instant,
@@ -21,6 +22,7 @@ struct Change {
 
 static CHANGE: Mutex<Option<Change>> = Mutex::new(None);
 static FOLLOWS: AtomicBool = AtomicBool::new(false);
+static FIRST: AtomicU32 = AtomicU32::new(0);
 
 impl Change {
     fn new(begun: Instant) -> Change {
@@ -70,9 +72,14 @@ fn change() -> std::sync::MutexGuard<'static, Option<Change>> {
 pub(super) fn begins() {
     let before = change().replace(Change::new(Instant::now()));
     FOLLOWS.store(true, Relaxed);
+    FIRST.store(FIRST_PICTURES, Relaxed);
     if let Some(before) = before {
         before.say();
     }
+}
+
+pub(crate) fn one_of_the_first() -> bool {
+    FIRST.fetch_update(Relaxed, Relaxed, |left| left.checked_sub(1)).is_ok()
 }
 
 pub(crate) fn presented(gap_us: Option<u32>, now: Instant) {

@@ -2062,7 +2062,7 @@ impl Presenting {
                     to(&mut state, D3D12_RESOURCE_STATE_COPY_DEST);
                     panel = crate::overlay::record(host, list, &back, format, size[0], size[1]);
                 }
-                if crate::diag::shown_snaps::due() {
+                if crate::diag::shown_snaps::due(title) {
                     to(&mut state, D3D12_RESOURCE_STATE_COPY_SOURCE);
                     snapped = crate::diag::shown_snaps::record(&host.device, list, &back);
                 }

@@ -16,7 +16,7 @@ use crate::diag::capture::Texels;
 use crate::diag::snaps::{self, Writer};
 use crate::presentation::keep_alive::By;
 
-const POOL: usize = 4;
+const POOL: usize = 8;
 const RING: usize = 40;
 
 struct Setup {
@@ -44,7 +44,8 @@ fn setup() -> Option<&'static Setup> {
                 folder = %folder.display(),
                 every_ms = every.as_millis() as u64,
                 after_s = after.as_secs(),
-                "shown snapshots: the pictures as they go to the swap chain, saved around the world entry (COROQ_SHOWN_SNAPS)"
+                "shown snapshots: the pictures as they go to the swap chain, saved around the world entry, each of the first \
+                 after a change of mode among them (COROQ_SHOWN_SNAPS)"
             );
             Some(Setup { folder, every, after })
         })
@@ -60,7 +61,7 @@ static LAST: AtomicU64 = AtomicU64::new(0);
 static WORLD_AT: AtomicU64 = AtomicU64::new(0);
 static STOPPED: AtomicBool = AtomicBool::new(false);
 
-pub(crate) fn due() -> bool {
+pub(crate) fn due(by_title: bool) -> bool {
     let Some(setup) = setup() else { return false };
     if STOPPED.load(Relaxed) {
         return false;
@@ -78,7 +79,8 @@ pub(crate) fn due() -> bool {
         }
     }
     let last = LAST.load(Relaxed);
-    last == 0 || now.saturating_sub(last) >= setup.every.as_nanos() as u64
+    let first = by_title && crate::presentation::upscale::change::one_of_the_first();
+    first || last == 0 || now.saturating_sub(last) >= setup.every.as_nanos() as u64
 }
 
 struct Slot {
