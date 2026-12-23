@@ -2512,6 +2512,8 @@ pub(crate) fn kept_most(target: u64) -> u64 {
 }
 
 #[cfg(test)]
+pub(crate) use evacuation::{Aside, WIDE_PCT, every_ms as evacuation_every_ms};
+#[cfg(test)]
 pub(crate) use live_first::Room as ReadyRoom;
 
 pub(crate) fn drop_kept_all() -> u64 {
@@ -2675,7 +2677,7 @@ fn evacuate_due() -> bool {
             || EVACUATED_AT
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
-                .is_none_or(|t| t.elapsed() >= std::time::Duration::from_secs(1)))
+                .is_none_or(|t| t.elapsed() >= evacuation::every()))
 }
 
 fn evacuate(m: &mut Mips) {
@@ -2685,7 +2687,7 @@ fn evacuate(m: &mut Mips) {
     {
         let resumed = evacuation::resume_due(crate::submission::frame::current());
         let mut at = EVACUATED_AT.lock().unwrap_or_else(|e| e.into_inner());
-        if !resumed && at.is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(1)) {
+        if !resumed && at.is_some_and(|t| t.elapsed() < evacuation::every()) {
             return;
         }
         *at = Some(std::time::Instant::now());

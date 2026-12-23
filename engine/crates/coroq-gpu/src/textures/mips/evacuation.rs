@@ -427,6 +427,34 @@ pub(super) fn resume_due(frame: u64) -> bool {
     at != 0 && frame >= at
 }
 
+const EVERY_MS: u64 = 1_000;
+const EVERY_SHORT_MS: u64 = 250;
+
+pub(crate) fn every_ms(asked: Option<u64>, six_gb: bool, waits: bool) -> u64 {
+    match asked {
+        _ if !waits => EVERY_MS,
+        Some(ms) => ms,
+        None if six_gb => EVERY_SHORT_MS,
+        None => EVERY_MS,
+    }
+}
+
+pub(super) fn every() -> std::time::Duration {
+    static ASKED: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+    let asked = *ASKED.get_or_init(|| {
+        let asked = std::env::var("COROQ_EVACUATION_EVERY_MS").ok().and_then(|v| v.trim().parse().ok());
+        tracing::info!(
+            asked,
+            "mip evacuation: a pass every {EVERY_MS} ms at most, and while streamed textures or geometry wait in the PC's \
+             memory for room on the card, every {EVERY_SHORT_MS} ms on a card under 7 GB (COROQ_EVACUATION_EVERY_MS: \
+             another time while some wait, on every card)"
+        );
+        asked
+    });
+    let waits = crate::memory::host_pools::geometry_in_pc() + crate::memory::host_pools::streamed_in_pc() > 0;
+    std::time::Duration::from_millis(every_ms(asked, card_budget::six_gb::on(), waits))
+}
+
 fn slice() -> Option<std::time::Duration> {
     static SLICE: std::sync::OnceLock<Option<std::time::Duration>> = std::sync::OnceLock::new();
     *SLICE.get_or_init(|| {
@@ -450,3 +478,25 @@ fn slice_of(value: Option<&str>) -> Option<std::time::Duration> {
 }
 
 mod aside;
+#[cfg(test)]
+pub(crate) use aside::{Aside, WIDE_PCT};
+
+#[cfg(test)]
+mod every_tests {
+    use super::*;
+
+    #[test]
+    fn heaps_are_emptied_faster_only_while_something_waits_for_the_card_and_only_under_7_gb() {
+        for (asked, six_gb, waits, ms) in [
+            (None, false, false, 1_000),
+            (None, false, true, 1_000),
+            (None, true, false, 1_000),
+            (None, true, true, 250),
+            (Some(1_000), true, true, 1_000),
+            (Some(100), false, true, 100),
+            (Some(100), true, false, 1_000),
+        ] {
+            assert_eq!(every_ms(asked, six_gb, waits), ms, "{asked:?} {six_gb} {waits}");
+        }
+    }
+}

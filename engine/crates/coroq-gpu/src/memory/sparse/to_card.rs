@@ -15,6 +15,8 @@ const EVERY_MS: u64 = 50;
 const FULL_MS: u64 = 250;
 const MOST: u64 = 4 << 20;
 pub(crate) const ASKS: u64 = 64 << 20;
+#[cfg(test)]
+pub(crate) const A_SECOND: u64 = MOST * (1000 / EVERY_MS);
 
 fn on() -> bool {
     static ASKED: OnceLock<Option<bool>> = OnceLock::new();
