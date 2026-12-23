@@ -4,7 +4,9 @@
 use std::arch::x86_64::_rdtsc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
-use coroq_shader::emit::{HostShader, SLOT_SHIFTS, SLOT_TABLES, USER_GROUP_BASE, USER_PROMOTED_SRV_SHIFTS, UserData};
+use coroq_shader::emit::{
+    HostShader, SLOT_SHIFTS, SLOT_STRIDES, SLOT_TABLES, USER_GROUP_BASE, USER_PROMOTED_SRV_SHIFTS, UserData,
+};
 use coroq_shader::{HwStage, ResourceType, RootType, UsedResource};
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
@@ -35,9 +37,15 @@ const RING_BYTES: u64 = 16 << 20;
 const ROWS_AT: u64 = 12 << 20;
 const RECORD: u64 = 32;
 const SAME_FOR: u32 = 6;
+const OTHERS: usize = 5;
+const ROOTS: usize = 5;
+const NEW_TABLE: u32 = 3;
+const NEW_ENTRY: u32 = 3;
+const SOME: u32 = 16;
 
 const FLAT: u8 = 2;
 const DEEP: u8 = 4;
+const LAYERED: u8 = 7;
 const NUMBERS: u8 = 10;
 const BYTES: u8 = 11;
 
@@ -55,6 +63,8 @@ enum Is {
     Deep,
     Layers,
     Numbers,
+    SomeObject,
+    SomeNumbers,
     Stored(u16),
     StoredNumbers,
     OnStack(u32),
@@ -62,13 +72,14 @@ enum Is {
     New(u32),
     Row(u32),
     Rule(u32),
+    Nothing,
 }
 
 impl Is {
     fn kind(self) -> ResourceType {
         match self {
             Is::Stored(_) | Is::StoredNumbers => ResourceType::Uav,
-            Is::OnStack(_) | Is::Shared(_) | Is::New(_) | Is::Row(_) | Is::Rule(_) => ResourceType::Cbv,
+            Is::OnStack(_) | Is::Shared(_) | Is::New(_) | Is::Row(_) | Is::Rule(_) | Is::Nothing => ResourceType::Cbv,
             _ => ResourceType::Srv,
         }
     }
@@ -85,13 +96,16 @@ struct Program {
     views: &'static [(u8, u8, u32, u8)],
     bytes: u8,
     stores: &'static [(u8, u8, u32, u8)],
+    bundled: u8,
     roots: &'static [u8],
     picked: &'static [(u8, u32)],
     listed: &'static [u32],
+    unread: &'static [u32],
     packed: bool,
+    alike: usize,
 }
 
-const PROGRAMS: [Program; 4] = [
+const PROGRAMS: [Program; 5] = [
     Program {
         name: "moved",
         number: 0x6000_0000_0000_0001,
@@ -137,10 +151,13 @@ const PROGRAMS: [Program; 4] = [
         ],
         bytes: 5,
         stores: &[(0, OWN, 9, BYTES), (1, OWN, 7, BYTES), (2, OWN, 8, BYTES), (3, OWN, 10, BYTES)],
+        bundled: 0,
         roots: &[128, SLOT_TABLES],
         picked: &[(STANDING, 147)],
         listed: &[147],
+        unread: &[],
         packed: true,
+        alike: 1,
     },
     Program {
         name: "drawn",
@@ -178,10 +195,13 @@ const PROGRAMS: [Program; 4] = [
         ],
         bytes: 6,
         stores: &[(0, OWN, 10, BYTES), (1, OWN, 9, BYTES), (2, OWN, 12, BYTES), (3, OWN, 11, BYTES)],
+        bundled: 0,
         roots: &[128],
         picked: &[],
         listed: &[],
+        unread: &[],
         packed: false,
+        alike: 1,
     },
     Program {
         name: "prepared",
@@ -226,10 +246,13 @@ const PROGRAMS: [Program; 4] = [
             (4, OWN, 11, BYTES),
             (5, STANDING, 238, NUMBERS),
         ],
+        bundled: 0,
         roots: &[SLOT_TABLES, 128, 130, 129],
         picked: &[],
         listed: &[],
+        unread: &[],
         packed: true,
+        alike: 1,
     },
     Program {
         name: "lit, guarded",
@@ -264,24 +287,148 @@ const PROGRAMS: [Program; 4] = [
         views: &[],
         bytes: 0,
         stores: &[],
+        bundled: 0,
         roots: &[SLOT_TABLES, SLOT_SHIFTS],
         picked: &[],
         listed: &[
             0, 15, 18, 38, 48, 53, 60, 61, 63, 78, 100, 108, 109, 119, 129, 157, 162, 171, 172, 186, 197, 212, 217,
             253, 257,
         ],
+        unread: &[],
         packed: false,
+        alike: 1,
+    },
+    Program {
+        name: "resolved",
+        number: 0x6000_0000_0001_0000,
+        own: &[
+            Is::Object(1),
+            Is::Lasting(3),
+            Is::Lasting(4),
+            Is::SomeNumbers,
+            Is::SomeObject,
+            Is::SomeObject,
+            Is::SomeNumbers,
+            Is::SomeNumbers,
+            Is::SomeObject,
+            Is::SomeNumbers,
+            Is::Ring(2),
+            Is::SomeNumbers,
+            Is::SomeNumbers,
+            Is::Ring(3),
+            Is::Picture,
+            Is::Layers,
+            Is::Picture,
+            Is::Stored(9),
+            Is::Stored(9),
+            Is::Stored(9),
+            Is::Stored(9),
+            Is::Stored(8),
+            Is::Stored(1),
+            Is::New(656),
+            Is::New(208),
+            Is::New(96),
+            Is::Nothing,
+        ],
+        given: true,
+        user: &[
+            (4, TABLE, STANDING),
+            (5, TABLE, OWN),
+            (6, RootType::Constants, WORDS),
+            (7, RootType::Constants, WORDS),
+            (12, SHIFTS, 0),
+        ],
+        blocks: &[
+            (128, STANDING, 185),
+            (129, OWN, 23),
+            (130, STANDING, 178),
+            (131, OWN, 25),
+            (132, STANDING, 184),
+            (133, OWN, 24),
+        ],
+        raw: &[(128, STANDING, 52, 1812), (129, STANDING, 42, 16), (130, OWN, 2, 344), (131, STANDING, 60, 244)],
+        views: &[
+            (0, STANDING, 57, BYTES),
+            (1, STANDING, 0, BYTES),
+            (2, STANDING, 49, BYTES),
+            (3, STANDING, 8, BYTES),
+            (4, STANDING, 61, BYTES),
+            (5, STANDING, 20, BYTES),
+            (6, STANDING, 36, BYTES),
+            (7, STANDING, 37, BYTES),
+            (8, STANDING, 2, BYTES),
+            (9, STANDING, 9, BYTES),
+            (10, OWN, 4, BYTES),
+            (11, OWN, 8, BYTES),
+            (12, STANDING, 35, NUMBERS),
+            (13, STANDING, 128, FLAT),
+            (14, STANDING, 51, NUMBERS),
+            (16, STANDING, 79, NUMBERS),
+            (17, STANDING, 139, FLAT),
+            (18, STANDING, 135, FLAT),
+            (19, STANDING, 107, FLAT),
+            (20, STANDING, 108, LAYERED),
+            (21, STANDING, 73, NUMBERS),
+            (22, STANDING, 137, FLAT),
+            (23, STANDING, 138, FLAT),
+            (24, STANDING, 163, FLAT),
+            (25, STANDING, 97, FLAT),
+            (26, STANDING, 103, LAYERED),
+            (27, STANDING, 105, FLAT),
+            (28, STANDING, 144, FLAT),
+            (29, STANDING, 161, FLAT),
+            (30, STANDING, 92, FLAT),
+            (31, STANDING, 93, FLAT),
+            (32, STANDING, 101, FLAT),
+            (33, STANDING, 136, FLAT),
+            (34, STANDING, 166, FLAT),
+            (35, OWN, 6, NUMBERS),
+            (36, STANDING, 90, FLAT),
+            (37, STANDING, 177, FLAT),
+            (38, STANDING, 86, FLAT),
+            (39, STANDING, 113, FLAT),
+            (40, STANDING, 118, FLAT),
+            (41, STANDING, 119, FLAT),
+            (42, STANDING, 122, FLAT),
+            (43, STANDING, 140, FLAT),
+            (44, STANDING, 146, FLAT),
+            (45, STANDING, 149, LAYERED),
+            (46, STANDING, 150, FLAT),
+            (47, STANDING, 157, FLAT),
+            (48, STANDING, 174, FLAT),
+            (49, OWN, 3, NUMBERS),
+            (50, OWN, 7, NUMBERS),
+            (51, OWN, 9, NUMBERS),
+            (52, OWN, 11, NUMBERS),
+            (53, OWN, 12, NUMBERS),
+            (54, OWN, 14, FLAT),
+            (55, OWN, 15, LAYERED),
+            (56, OWN, 16, FLAT),
+        ],
+        bytes: 12,
+        stores: &[],
+        bundled: 35,
+        roots: &[SLOT_TABLES, SLOT_SHIFTS, 128, SLOT_STRIDES, 129, 131, 130],
+        picked: &[(STANDING, 131), (OWN, 22)],
+        listed: &[7, 22, 41, 68, 70, 72, 80, 81, 83, 131, 179, 180],
+        unread: &[0, 1, 5, 13, 17, 18, 19, 20, 21, 26],
+        packed: true,
+        alike: 240,
     },
 ];
 
 fn standing(entry: u32) -> Is {
     match entry {
-        0 | 15 | 28 | 32 | 38 | 44 | 47 | 48 | 53 | 60 | 61 | 63 | 83 => Is::Object(2 * entry as u16),
-        18 | 78 => Is::Numbers,
+        0 | 2 | 7..=9 | 15 | 20 | 22 | 28 | 32 | 36..=38 | 41 | 42 | 44 | 47..=49 | 52 | 53 | 57 | 60 | 61 | 63 => {
+            Is::Object(2 * entry as u16)
+        }
+        68 | 70 | 72 | 80 | 81 | 83 => Is::Object(2 * entry as u16),
+        18 | 35 | 51 | 73 | 78 | 79 => Is::Numbers,
         100 | 123 | 155 | 197 => Is::Deep,
-        129 | 147 => Is::Layers,
+        103 | 108 | 129 | 131 | 147 | 149 => Is::Layers,
+        178 => Is::Shared(23_296),
         238 => Is::StoredNumbers,
-        253 | 257 => Is::Shared(256),
+        179 | 180 | 184 | 185 | 253 | 257 => Is::Shared(256),
         _ => Is::Any(entry as u16),
     }
 }
@@ -298,10 +445,32 @@ fn layout(all: &[Is]) -> u64 {
     words.leak().as_ptr() as u64
 }
 
-fn stage(of: &Program) -> (HostShader, Vec<UsedResource>) {
+fn views(of: &Program, nth: usize) -> Vec<(u8, u8, u32, u8)> {
+    let mut views = of.views.to_vec();
+    let mut dice = Dice((nth as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+    let taken = |views: &[(u8, u8, u32, u8)], entry: u32| views.iter().any(|v| (v.1, v.2) == (STANDING, entry));
+    for _ in 0..if of.alike > 1 { OTHERS } else { 0 } {
+        let k = of.views.len() - 1 - dice.below(of.bundled.into()) as usize;
+        let entry = 86 + dice.below(90);
+        if (views[k].1, views[k].3) == (STANDING, FLAT)
+            && matches!(standing(entry), Is::Any(_))
+            && !taken(&views, entry)
+        {
+            views[k].2 = entry;
+        }
+        let (a, b) = (k, of.views.len() - 1 - dice.below(of.bundled.into()) as usize);
+        let (first, second) = (views[a], views[b]);
+        (views[a], views[b]) = ((first.0, second.1, second.2, second.3), (second.0, first.1, first.2, first.3));
+    }
+    views
+}
+
+fn stage(of: &Program, nth: usize) -> (HostShader, Vec<UsedResource>) {
+    let views = views(of, nth);
     let named = of.blocks.iter().map(|b| (b.1, b.2)).chain(of.raw.iter().map(|r| (r.1, r.2)));
-    let named = named.chain(of.views.iter().chain(of.stores).map(|v| (v.1, v.2)));
-    let mut used: Vec<(u8, u32, ResourceType)> = (0..).zip(of.own).map(|(k, is)| (OWN, k, is.kind())).collect();
+    let named = named.chain(views.iter().chain(of.stores).map(|v| (v.1, v.2)));
+    let own = (0..).zip(of.own).filter(|(k, _)| !of.unread.contains(k));
+    let mut used: Vec<(u8, u32, ResourceType)> = own.map(|(k, is)| (OWN, k, is.kind())).collect();
     let wide = named.filter(|n| n.0 == STANDING).map(|n| n.1).chain(of.listed.iter().copied());
     used.extend(wide.map(|entry| (STANDING, entry, standing(entry).kind())));
     used.sort_unstable_by_key(|u| (u.0, u.1));
@@ -319,7 +488,15 @@ fn stage(of: &Program) -> (HostShader, Vec<UsedResource>) {
     let host = HostShader {
         stage: HwStage::Cs,
         dxil: b"a program of the bench".to_vec(),
-        user_data: of.user.iter().map(|&(index, root, slot)| UserData { index, slot, root, dword: 0 }).collect(),
+        user_data: of
+            .user
+            .iter()
+            .enumerate()
+            .map(|(k, &(index, root, slot))| {
+                let before = of.user[..k].iter().filter(|u| (u.1, u.2) == (root, slot)).count();
+                UserData { index, slot, root, dword: before as u32 }
+            })
+            .collect(),
         samplers: Vec::new(),
         static_samplers: Vec::new(),
         root_cbvs: of.blocks.iter().map(|b| b.0).collect(),
@@ -334,8 +511,8 @@ fn stage(of: &Program) -> (HostShader, Vec<UsedResource>) {
         direct_cbvs: Vec::new(),
         promoted_cbvs: of.blocks.to_vec(),
         promoted_srvs: of.raw.to_vec(),
-        promoted_table_srvs: of.views.to_vec(),
-        promoted_bundle: 0,
+        promoted_table_srvs: views,
+        promoted_bundle: of.bundled + if of.alike > 1 { (nth % ROOTS) as u8 } else { 0 },
         promoted_samplers: Vec::new(),
         promoted_table_uavs: of.stores.to_vec(),
         raw_uav_shift_base: of.bytes,
@@ -345,7 +522,7 @@ fn stage(of: &Program) -> (HostShader, Vec<UsedResource>) {
 }
 
 struct Made {
-    this: usize,
+    these: Vec<usize>,
     layout: u64,
 }
 
@@ -356,7 +533,7 @@ struct Particles<'a> {
     pictures: Vec<Record>,
     deep: Record,
     layers: Record,
-    numbers: Record,
+    numbers: Vec<Record>,
     stored_numbers: Record,
     plain: u64,
     list: usize,
@@ -390,8 +567,8 @@ impl<'a> Particles<'a> {
     fn new(world: &'a World, script: &'a Script) -> Particles<'a> {
         let mut dice = Dice(0x2545_F491_4F6C_DD1D);
         let texels = world::reserve(PICTURES_AT, PICTURE_BYTES);
-        let heap = view_heap(PICTURES as u32 + 8, false);
-        let mut free = title::heap(heap).end() - (PICTURES as u64 + 8) * RECORD;
+        let heap = view_heap(PICTURES as u32 + SOME + 8, false);
+        let mut free = title::heap(heap).end() - (PICTURES as u64 + u64::from(SOME) + 8) * RECORD;
         let mut view = |make: &dyn Fn(u64)| -> Record {
             make(free);
             free += RECORD;
@@ -422,13 +599,14 @@ impl<'a> Particles<'a> {
         let desc =
             shown(D3D12_SRV_DIMENSION_TEXTURE2DARRAY, D3D12_SHADER_RESOURCE_VIEW_DESC_0 { Texture2DArray: array });
         let layers = view(&|at| title::create_srv(NOTHING, whole, &words(&desc), at));
-        let (whole, _, _) = world.owned[11];
         let buffer = D3D12_BUFFER_SRV { NumElements: 1024, ..Default::default() };
         let desc = D3D12_SHADER_RESOURCE_VIEW_DESC {
             Format: DXGI_FORMAT_R32_UINT,
             ..shown(D3D12_SRV_DIMENSION_BUFFER, D3D12_SHADER_RESOURCE_VIEW_DESC_0 { Buffer: buffer })
         };
-        let numbers = view(&|at| title::create_srv(NOTHING, whole as This, &words(&desc), at));
+        let numbers = (0..SOME as usize)
+            .map(|k| view(&|at| title::create_srv(NOTHING, world.owned[11 + 3 * k].0 as This, &words(&desc), at)))
+            .collect();
         let (whole, _, _) = world.owned[13];
         let desc = D3D12_UNORDERED_ACCESS_VIEW_DESC {
             Format: DXGI_FORMAT_R32_UINT,
@@ -442,11 +620,13 @@ impl<'a> Particles<'a> {
         let programs = PROGRAMS
             .iter()
             .map(|of| {
-                let (host, used) = stage(of);
-                let shader = Shader::of_host_for_test("compute", of.number, host, used, true);
-                let this =
-                    Shader::pipeline_for_test(vec![shader], None).unwrap_or_else(|| panic!("no pipeline: {}", of.name));
-                Made { this: this as usize, layout: layout(of.own) }
+                let pipeline = |nth: usize| {
+                    let (host, used) = stage(of, nth);
+                    let shader = Shader::of_host_for_test("compute", of.number + nth as u64, host, used, true);
+                    let this = Shader::pipeline_for_test(vec![shader], None);
+                    this.unwrap_or_else(|| panic!("no pipeline: {}", of.name)) as usize
+                };
+                Made { these: (0..of.alike).map(pipeline).collect(), layout: layout(of.own) }
             })
             .collect();
         let list =
@@ -481,7 +661,7 @@ impl<'a> Particles<'a> {
 
     fn ring(&self, frame: u64, effects: usize) -> Ring {
         let turn = frame % FRAMES_AHEAD;
-        let whole = (effects as u64 + 1) * 32;
+        let whole = (effects as u64 + 2) * 32;
         let bytes = self.world.fed + turn * RING_BYTES;
         Ring {
             slots: self.world.shown + (u64::from(BINDLESS) + turn * whole) * RECORD,
@@ -507,7 +687,10 @@ impl<'a> Particles<'a> {
             }
             Is::Deep => put(&self.deep),
             Is::Layers => put(&self.layers),
-            Is::Numbers => put(&self.numbers),
+            Is::Numbers => put(&self.numbers[0]),
+            Is::SomeNumbers => put(&self.numbers[ring.dice.below(SOME) as usize]),
+            Is::SomeObject => put(&world.buffers[ring.dice.below(SOME) as usize]),
+            Is::Nothing => put(&block(0, 0)),
             Is::Stored(k) => put(&world.stores[usize::from(k)]),
             Is::StoredNumbers => put(&self.stored_numbers),
             Is::Ring(k) => {
@@ -524,7 +707,30 @@ impl<'a> Particles<'a> {
         }
     }
 
-    fn effects(&self, which: usize, frame: u64, effects: usize, spent: &mut [u64; 4]) {
+    fn tables(&self, ring: &mut Ring, of: &Program, effects: usize) -> (Vec<Vec<Record>>, Vec<usize>) {
+        let at = Ring::taken(&mut ring.slots, RECORD, RECORD);
+        let mut tables: Vec<Vec<Record>> = Vec::new();
+        let mut order = Vec::with_capacity(effects);
+        for _ in 0..effects {
+            let new = tables.is_empty() || ring.dice.one_in(NEW_TABLE);
+            if new {
+                let mut table = tables.last().cloned().unwrap_or_default();
+                for (k, &is) in of.own.iter().enumerate() {
+                    if table.len() > k && !ring.dice.one_in(NEW_ENTRY) {
+                        continue;
+                    }
+                    self.shows(ring, is, at);
+                    let record = unsafe { (at as *const Record).read() };
+                    if table.len() > k { table[k] = record } else { table.push(record) }
+                }
+                tables.push(table);
+            }
+            order.push(if new { tables.len() - 1 } else { ring.dice.below(tables.len() as u32) as usize });
+        }
+        (tables, order)
+    }
+
+    fn effects(&self, which: usize, frame: u64, effects: usize, spent: &mut [u64; 5]) {
         let (world, this) = (self.world, self.list as This);
         let (of, made) = (&PROGRAMS[which], &self.programs[which]);
         let mut ring = self.ring(frame, effects);
@@ -532,7 +738,7 @@ impl<'a> Particles<'a> {
         call!(this, slot::RESET, extern "system" fn(This, This, This) -> i32, self.script.allocator as This, NOTHING);
         let heaps = [world.heap as This, world.samplers as This];
         call!(this, slot::HEAPS, extern "system" fn(This, u32, *const This), 2, heaps.as_ptr());
-        call!(this, slot::PIPELINE, extern "system" fn(This, This), made.this as This);
+        call!(this, slot::PIPELINE, extern "system" fn(This, This), made.these[0] as This);
         call!(this, slot::TABLE[1], extern "system" fn(This, u32, u64), u32::from(STANDING), self.standing());
         let mut shared: Vec<(u64, Record)> = Vec::with_capacity(of.own.len());
         let first = ring.slots;
@@ -544,19 +750,30 @@ impl<'a> Particles<'a> {
         }
         ring.bytes = base;
         ring.slots += 32 * RECORD;
+        let several = (of.alike > 1).then(|| self.tables(&mut ring, of, effects));
         let (arguments, _, len) = world.owned[3];
         for k in 0..effects {
             let from = unsafe { _rdtsc() };
             let table = Ring::taken(&mut ring.slots, of.own.len() as u64 * RECORD, RECORD);
-            let mut same = shared.iter().peekable();
-            for (entry, &is) in (0..).zip(of.own) {
-                let to = table + entry * RECORD;
-                match same.next_if(|s| s.0 == entry) {
-                    Some((_, record)) => unsafe { (to as *mut Record).write(*record) },
-                    None => self.shows(&mut ring, is, to),
+            if let Some((tables, order)) = &several {
+                let records = &tables[order[k]];
+                unsafe { std::ptr::copy_nonoverlapping(records.as_ptr(), table as *mut Record, records.len()) };
+            } else {
+                let mut same = shared.iter().peekable();
+                for (entry, &is) in (0..).zip(of.own) {
+                    let to = table + entry * RECORD;
+                    match same.next_if(|s| s.0 == entry) {
+                        Some((_, record)) => unsafe { (to as *mut Record).write(*record) },
+                        None => self.shows(&mut ring, is, to),
+                    }
                 }
             }
             let shown = unsafe { _rdtsc() };
+            if several.is_some() {
+                let next = made.these[(k + frame as usize * 7) % made.these.len()];
+                call!(this, slot::PIPELINE, extern "system" fn(This, This), next as This);
+                call!(this, slot::TABLE[1], extern "system" fn(This, u32, u64), u32::from(STANDING), self.standing());
+            }
             tablefill::filled(table, made.layout);
             call!(this, slot::TABLE[1], extern "system" fn(This, u32, u64), u32::from(OWN), table);
             if of.given {
@@ -593,19 +810,19 @@ impl<'a> Particles<'a> {
         spent[3] += unsafe { _rdtsc() } - from;
     }
 
-    fn frame(&self, which: usize, frame: u64, effects: usize) -> [u64; 4] {
+    fn frame(&self, which: usize, frame: u64, effects: usize) -> [u64; 5] {
         crate::submission::frame::begun_for_test(1);
         crate::host::tick();
         crate::textures::resource::reap_evicted_held();
         self.world.begun(frame);
-        let mut spent = [0; 4];
+        let mut spent = [0; 5];
         let noted = notes::phase(1);
         self.effects(which, frame, effects, &mut spent);
         drop(noted);
         let lists = [self.list as This];
         let from = unsafe { _rdtsc() };
         call!(self.script.queue as This, slot::EXECUTE, extern "system" fn(This, u32, *const This), 1, lists.as_ptr());
-        spent[3] += unsafe { _rdtsc() } - from;
+        spent[4] += unsafe { _rdtsc() } - from;
         spent
     }
 }
@@ -661,18 +878,19 @@ fn what_an_effect_costs() {
             }
             let all = run(frame + warm as u64, kept);
             frame += (warm + kept) as u64;
-            let of = |part: &dyn Fn(&[u64; 4]) -> u64| {
+            let of = |part: &dyn Fn(&[u64; 5]) -> u64| {
                 middle(all.iter().map(|spent| part(spent) as f64 / rate / effects as f64).collect())
             };
             println!(
-                "particles: {}: {:.2} us an effect: its views {:.2}, its table {:.2}, its call {:.2}; the end of its \
-                 list, for each, {:.2}; {} warnings",
+                "particles: {}: {:.2} us an effect: its views {:.2}, its table {:.2}, its call {:.2}; for each, the \
+                 close of the list {:.2}, its sending {:.2}; {} warnings",
                 PROGRAMS[which].name,
                 of(&|spent| spent[..3].iter().sum()),
                 of(&|spent| spent[0]),
                 of(&|spent| spent[1]),
                 of(&|spent| spent[2]),
                 of(&|spent| spent[3]),
+                of(&|spent| spent[4]),
                 Said::warnings() - warned
             );
             if counting {
@@ -706,7 +924,7 @@ fn every_effect_reaches_the_card() {
     let said = String::from_utf8_lossy(&run.stdout);
     let asked: Vec<&str> =
         said.lines().filter_map(|line| line.split_once("indirect draws ")?.1.split(',').next()).collect();
-    let whole = run.status.success() && asked == ["100", "100", "100", "400"];
+    let whole = run.status.success() && asked == ["100", "100", "100", "400", "100"];
     assert!(whole, "{said}{}", String::from_utf8_lossy(&run.stderr));
     assert_eq!(said.matches("; 0 warnings").count(), PROGRAMS.len(), "{said}");
 }
