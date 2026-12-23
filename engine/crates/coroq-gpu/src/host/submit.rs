@@ -547,9 +547,15 @@ impl Host {
         self.send_own(None, list, fence, value).map(drop)
     }
 
-    pub(crate) fn run_neural(&self, list: &ID3D12GraphicsCommandList, fence: &ID3D12Fence, value: u64) -> windows::core::Result<()> {
+    pub(crate) fn run_over_picture(
+        &self,
+        origin: super::frame_time::Origin,
+        list: &ID3D12GraphicsCommandList,
+        fence: &ID3D12Fence,
+        value: u64,
+    ) -> windows::core::Result<()> {
         let _submitted = self.picture_finished();
-        self.send_own(Some(super::frame_time::Origin::Neural), list, fence, value).map(drop)
+        self.send_own(Some(origin), list, fence, value).map(drop)
     }
 
     pub(crate) fn run_for_present_over_picture(

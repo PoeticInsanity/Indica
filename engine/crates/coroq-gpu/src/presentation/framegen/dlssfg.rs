@@ -24,6 +24,7 @@ use crate::presentation::keep_alive::By;
 use crate::presentation::reflex::apart;
 use crate::presentation::upscale::dlss::{Map, Params, succeeded};
 use crate::host::{Host, HostList, SwapChain, transition};
+use crate::host::own_queue::{Lane, Mark};
 use crate::host::queue_lock::graphics::Turn;
 use crate::device::object::This;
 use crate::presentation::framegen::absence::{self, GiveUp, Refused, Why, refused};
@@ -33,6 +34,7 @@ mod camera;
 mod card_pace;
 mod frame_hold;
 mod fsr_compute;
+mod late;
 mod motion_repair;
 mod pacer_timer;
 mod pairs;
@@ -1802,6 +1804,7 @@ struct Presenting {
     dynamic_held: u32,
     card: Option<card_pace::Card<'static>>,
     side: fsr_compute::Side,
+    late: Lane,
     warps: Vec<(usize, Arc<crate::presentation::framewarp::Batch>)>,
     was_bare: bool,
 }
@@ -1851,6 +1854,7 @@ impl Presenting {
             dynamic_held: 0,
             card: crate::host::swap_chain_queue().map(card_pace::Card::new),
             side: fsr_compute::Side::default(),
+            late: Lane::new("DLSS frame generation"),
             warps: Vec::new(),
             was_bare: false,
         })
@@ -2658,10 +2662,38 @@ fn left_as_it_is(generator: Generator, read_now: bool, title_menu: bool, setting
     }
 }
 
+fn copy_in(list: &ID3D12GraphicsCommandList, shown: Option<&crate::textures::resource::HostTexture>, pictures: &Pictures, over: &[Over]) {
+    use crate::submission::barriers::{ACCESS_COPY_SOURCE, bracket_into, record_textures};
+    let (mut read, mut unread) = (Vec::new(), Vec::new());
+    for picture in shown.into_iter().chain(over.iter().map(|plane| &**plane.0)) {
+        bracket_into(picture, ACCESS_COPY_SOURCE, &mut read, &mut unread);
+    }
+    record_textures(list, &read);
+    unsafe {
+        if let Some(shown) = shown {
+            list.ResourceBarrier(&[transition(&pictures.kept, PICTURE_REST, D3D12_RESOURCE_STATE_COPY_DEST)]);
+            list.CopyResource(&pictures.kept, &shown.texture);
+        }
+        for ((ours, _), plane) in pictures.over.iter().zip(over) {
+            list.ResourceBarrier(&[transition(ours, OVER_REST, D3D12_RESOURCE_STATE_COPY_DEST)]);
+            list.CopyResource(ours, &plane.0.texture);
+            list.ResourceBarrier(&[transition(ours, D3D12_RESOURCE_STATE_COPY_DEST, OVER_REST)]);
+        }
+        record_textures(list, &unread);
+        if shown.is_some() {
+            list.ResourceBarrier(&[transition(
+                &pictures.kept,
+                D3D12_RESOURCE_STATE_COPY_DEST,
+                D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+            )]);
+        }
+    }
+}
+
 pub(crate) fn present(
     host: &Host,
     swap_chain: &SwapChain,
-    shown: &Arc<crate::textures::resource::HostTexture>,
+    (shown, answer): (&Arc<crate::textures::resource::HostTexture>, Option<&Mark>),
     over: &[Over],
     size: [u32; 2],
     window: Layout,
@@ -2878,7 +2910,12 @@ pub(crate) fn present(
     let swap_chain = p.swap_chain.raw.as_raw();
     let frame_ms = p.step.as_secs_f32() * 1000.0;
     let mut pair = None;
-    if let Err(e) = p.graphics_waits(&pictures, warp_ready.is_some()) {
+    let plain = warp_ready.is_none() && !(hudless.is_some() && crate::diag::hudless_snaps::due());
+    let of = feature.as_ref().map(|feature| &feature.of);
+    let late = answer.and_then(|answer| p.late_queue(host, answer, plain && matches!(of, Some(Of::Ngx(_)))));
+    if (late.is_none() || !over.is_empty())
+        && let Err(e) = p.graphics_waits(&pictures, warp_ready.is_some())
+    {
         trace.note(|d| d.decision = "queue_wait_failed");
         static SAID: AtomicBool = AtomicBool::new(false);
         if !SAID.swap(true, Relaxed) {
@@ -2886,49 +2923,12 @@ pub(crate) fn present(
         }
         return aside(p, failed);
     }
-    let fits = matches!(feature.as_ref().map(|f| &f.of), Some(Of::Fsr(_)))
-        && warp_ready.is_none()
-        && !(hudless.is_some() && crate::diag::hudless_snaps::due());
-    let compute = p.compute_queue(host, fits);
+    let compute = p.compute_queue(host, plain && matches!(of, Some(Of::Fsr(_))));
     let mut for_compute = None;
-    let ran = p.run_over_picture(host, |list| {
+    let record = |list: &ID3D12GraphicsCommandList| {
         pictures.bring_to_rest(list);
+        copy_in(list, Some(shown), &pictures, if late.is_some() { &[] } else { over });
         unsafe {
-            let (mut read, mut unread) = crate::submission::barriers::bracket(shown, crate::submission::barriers::ACCESS_COPY_SOURCE);
-            for plane in over {
-                crate::submission::barriers::bracket_into(
-                    plane.0,
-                    crate::submission::barriers::ACCESS_COPY_SOURCE,
-                    &mut read,
-                    &mut unread,
-                );
-            }
-            crate::submission::barriers::record_textures(list, &read);
-            list.ResourceBarrier(&[transition(
-                &pictures.kept,
-                PICTURE_REST,
-                D3D12_RESOURCE_STATE_COPY_DEST,
-            )]);
-            list.CopyResource(&pictures.kept, &shown.texture);
-            for ((ours, _), plane) in pictures.over.iter().zip(over) {
-                list.ResourceBarrier(&[transition(
-                    ours,
-                    OVER_REST,
-                    D3D12_RESOURCE_STATE_COPY_DEST,
-                )]);
-                list.CopyResource(ours, &plane.0.texture);
-                list.ResourceBarrier(&[transition(
-                    ours,
-                    D3D12_RESOURCE_STATE_COPY_DEST,
-                    OVER_REST,
-                )]);
-            }
-            crate::submission::barriers::record_textures(list, &unread);
-            list.ResourceBarrier(&[transition(
-                &pictures.kept,
-                D3D12_RESOURCE_STATE_COPY_DEST,
-                D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
-            )]);
             if let Some(ready) = &warp_ready {
                 let (captured, captured_rest) = match &hudless {
                     Some(h) => (&h.texture, crate::presentation::framegen::hudless::REST),
@@ -3043,7 +3043,14 @@ pub(crate) fn present(
                 );
             }
         }
-    }).is_some();
+    };
+    let ran = match late {
+        Some(late) => p.run_late(host, late, (&pictures, over, &inputs.copies), record),
+        None => p.run_over_picture(host, record).is_some(),
+    };
+    if late.is_some() && (!ran || failure.is_some()) {
+        late::refused(failure.as_deref().unwrap_or("a list did not run"));
+    }
     if ran {
         pictures.left(for_compute.is_some());
         if let Some((queue, context, frame, prepared)) = for_compute {
@@ -3076,6 +3083,10 @@ pub(crate) fn present(
     );
     p.was_bare = ran && warp_batch.is_some();
     p.set_warp(&pictures, warp_batch.filter(|_| ran));
+    if !ran && late.is_some() {
+        trace.note(|d| d.decision = "list_failed");
+        return aside(p, failed);
+    }
     if !ran {
         trace.note(|d| d.decision = "list_failed");
         give_up(

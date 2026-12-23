@@ -97,6 +97,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   at the priority of the other queues). The pictures are the same. The card is expected to spend less time on each image,
   on Radeon cards above all. The log gives the time these pictures take there, and `COROQ_TURNS=COROQ_FSR_FG_ASYNC:7`
   compares both in one run. Not on an RX 9000, whose generated pictures AMD's own swap chain makes.
+- **Upscaling and frame generation:** `COROQ_NR_ASYNC=1`, for trials on the cards that offer DLSS 5's neural rendering:
+  its model runs on a compute queue of its own, beside the game's next image instead of ahead of it, and DLSS frame
+  generation makes its picture right behind it, on a graphics queue of its own. The pictures are the same. More images
+  per second are expected, and each one some milliseconds later on the screen. It asks for hardware-accelerated GPU
+  scheduling; where Windows or the driver refuses, everything stays on the game's queue and the log says why.
+  `COROQ_TURNS=COROQ_NR_ASYNC:8f` compares both in one run. Off for everyone.
 - **Upscaling and frame generation:** `COROQ_FG_WAIT_BY_PICTURES=1`, for trials with generated pictures: the game's next
   image waits only until the screen has taken the two pictures it writes over, and no longer until it has taken the last
   one sent. When Windows holds a picture back, the game keeps one image of margin more. Off for everyone.

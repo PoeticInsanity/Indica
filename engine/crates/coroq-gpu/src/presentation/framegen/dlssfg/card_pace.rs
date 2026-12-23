@@ -157,11 +157,14 @@ fn waits_by_pictures() -> bool {
 }
 
 impl Card<'_> {
-    pub(super) fn before_drawing(&self, pictures: &Pictures, turned_late: bool) -> windows::core::Result<()> {
+    pub(super) fn read_until(&self, pictures: &Pictures, turned_late: bool) -> u64 {
         static TURNS: Turns = Turns::of(WAIT_SWITCH);
-        let read_at = pictures.uses.read_at.load(Relaxed);
         let by_pictures = waits_by_pictures() && !turned_late && TURNS.on();
-        self.queue.graphics_after_pictures(if by_pictures { read_at } else { self.shown_at }, read_at)
+        if by_pictures { pictures.uses.read_at.load(Relaxed) } else { self.shown_at }
+    }
+
+    pub(super) fn before_drawing(&self, pictures: &Pictures, turned_late: bool) -> windows::core::Result<()> {
+        self.queue.graphics_after_pictures(self.read_until(pictures, turned_late), pictures.uses.read_at.load(Relaxed))
     }
 }
 

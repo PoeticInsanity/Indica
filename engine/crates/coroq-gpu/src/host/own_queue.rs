@@ -25,6 +25,8 @@ impl Priority {
     }
 }
 
+pub(crate) type Mark = (ID3D12Fence, u64);
+
 pub(crate) struct OwnQueue {
     queue: ID3D12CommandQueue,
     kind: D3D12_COMMAND_LIST_TYPE,
@@ -36,9 +38,14 @@ unsafe impl Send for OwnQueue {}
 unsafe impl Sync for OwnQueue {}
 
 static COMPUTE: OnceLock<Option<OwnQueue>> = OnceLock::new();
+static GRAPHICS: OnceLock<Option<OwnQueue>> = OnceLock::new();
 
 pub(crate) fn own_compute(host: &Host, priority: Priority) -> Option<&'static OwnQueue> {
     COMPUTE.get_or_init(|| OwnQueue::made(host, D3D12_COMMAND_LIST_TYPE_COMPUTE, priority)).as_ref()
+}
+
+pub(crate) fn own_graphics(host: &Host) -> Option<&'static OwnQueue> {
+    GRAPHICS.get_or_init(|| OwnQueue::made(host, D3D12_COMMAND_LIST_TYPE_DIRECT, Priority::High)).as_ref()
 }
 
 #[cfg(test)]
@@ -47,7 +54,7 @@ pub(crate) fn compute_made() -> Option<&'static OwnQueue> {
 }
 
 pub(super) fn drained() -> bool {
-    COMPUTE.get().and_then(Option::as_ref).is_none_or(OwnQueue::drained)
+    [&COMPUTE, &GRAPHICS].into_iter().filter_map(|own| own.get()?.as_ref()).all(OwnQueue::drained)
 }
 
 impl Host {
@@ -126,7 +133,8 @@ impl OwnQueue {
             }
             queue_trail::signal(&self.queue, fence, then);
         }
-        drain::signalled(drain::Queue::Compute, fence, then);
+        let queue = if self.kind == D3D12_COMMAND_LIST_TYPE_COMPUTE { drain::Queue::Compute } else { drain::Queue::Graphics };
+        drain::signalled(queue, fence, then);
         Ok(())
     }
 

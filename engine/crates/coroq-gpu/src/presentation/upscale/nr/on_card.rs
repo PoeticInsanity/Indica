@@ -194,7 +194,7 @@ fn draw(folder: &Path) {
 
 fn measured(host: &'static Host, size: [u32; 2], preset: u32, taken: u32) -> Vec<u8> {
     let tuning = Tuning { preset, ..Tuning::DEFAULT };
-    let made = Made { size, work: size, scale: 1.0, preset, structure: tuning.local_structure };
+    let made = Made { size, work: size, scale: 1.0, preset, structure: tuning.local_structure, side: Side::Graphics };
     let making = maker::start(Order { made, tuning, part: Part::Set, shader: false });
     while !making.ended() {
         std::thread::sleep(Duration::from_millis(5));
@@ -263,7 +263,8 @@ fn played(host: &'static Host) -> Vec<Vec<u8>> {
 fn step(host: &'static Host, serial: &mut u64, name: &str, shown: &Shown, choices: Choices) -> Option<Vec<u8>> {
     let work = work_size(shown.size, choices.scale);
     let (preset, structure) = (choices.tuning.preset, choices.tuning.local_structure);
-    let wanted = Made { size: shown.size, work, scale: choices.scale, preset, structure };
+    let side = beside::side(host, choices.mode);
+    let wanted = Made { size: shown.size, work, scale: choices.scale, preset, structure, side };
     choose(choices);
     let began = Instant::now();
     let mut with_it = 0;
@@ -293,7 +294,7 @@ fn step(host: &'static Host, serial: &mut u64, name: &str, shown: &Shown, choice
     println!("{name}: {} ms, {}", began.elapsed().as_millis(), status());
     assert_eq!(standing(), Standing::Active);
     checked(9);
-    last.map(|picture| read(host, &picture.texture, D3D12_RESOURCE_STATE_COMMON))
+    last.map(|shown| read(host, &shown.picture.texture, D3D12_RESOURCE_STATE_COMMON))
 }
 
 fn in_a_process_of_its_own(root: &Path, part: &str, as_rtx40: &str) -> Vec<Vec<u8>> {

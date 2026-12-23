@@ -10,6 +10,8 @@ mod counts;
 pub mod ffx;
 pub(crate) mod first_picture;
 pub mod fsr;
+#[cfg(test)]
+pub(crate) mod ngx_for_test;
 pub(crate) mod ngx_lock;
 pub(crate) mod ngx_memory;
 pub mod nr;

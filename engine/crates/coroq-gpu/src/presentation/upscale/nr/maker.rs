@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use windows::Win32::Graphics::Direct3D12::*;
 
+use super::beside::{self, Side};
 use super::choices::Tuning;
 use super::pressure::on_unless_off;
 use super::{CardFeature, Feature, Made, OUTPUT_REST, PROXY_FORMAT, Pass, STATE, Set};
@@ -114,7 +115,7 @@ impl Order {
         let (mut result, mut made) = (0, Duration::ZERO);
         let (before, own) = (commit::private_and_peak(), own_pools());
         let (ran, model) =
-            features::grown_by(host, || on_a_list(host, |list| (result, made) = inner.create(list, settle)));
+            features::grown_by(host, || on_a_list(host, self.made.side, |list| (result, made) = inner.create(list, settle)));
         let (model, own) = (passes::plausible(self.made.work, model), [own, own_pools()]);
         let committed = room::grown(before, commit::private_and_peak(), own);
         let committed = passes::plausible(self.made.work, committed).max(model);
@@ -151,10 +152,10 @@ enum Ran {
     Lost,
 }
 
-fn on_a_list(host: &Host, record: impl FnOnce(&ID3D12GraphicsCommandList)) -> Ran {
+fn on_a_list(host: &Host, side: Side, record: impl FnOnce(&ID3D12GraphicsCommandList)) -> Ran {
     let own = unsafe {
         (|| -> windows::core::Result<_> {
-            let kind = D3D12_COMMAND_LIST_TYPE_DIRECT;
+            let kind = side.lists();
             let allocator: ID3D12CommandAllocator = host.device.CreateCommandAllocator(kind)?;
             let list: ID3D12GraphicsCommandList = host.device.CreateCommandList(0, kind, &allocator, None)?;
             let fence: ID3D12Fence = host.device.CreateFence(0, D3D12_FENCE_FLAG_NONE)?;
@@ -171,7 +172,11 @@ fn on_a_list(host: &Host, record: impl FnOnce(&ID3D12GraphicsCommandList)) -> Ra
         }
     };
     let (_, list, fence) = &own;
-    if let Err(error) = host.run_own(list, fence, 1) {
+    let sent = match beside::queue(host, side) {
+        Some(queue) => queue.run(list, &[], (fence, 1)),
+        None => host.run_own(list, fence, 1),
+    };
+    if let Err(error) = sent {
         crate::host::fail_hr(error.code(), format_args!(
             "DLSS 5 neural rendering: the list that makes its model could not be tracked ({error})"
         ));

@@ -61,7 +61,19 @@ static INCOMING: Mutex<Vec<(i64, usize, bool)>> = Mutex::new(Vec::new());
 static HZ: AtomicI64 = AtomicI64::new(0);
 static FLIGHT_NS: AtomicI64 = AtomicI64::new(0);
 
+#[cfg(test)]
+static A_FLIGHT: AtomicBool = AtomicBool::new(false);
+
+#[cfg(test)]
+pub(crate) fn a_flight_for_test() {
+    A_FLIGHT.store(true, Ordering::Relaxed);
+}
+
 pub(crate) fn flight_second() -> Option<i64> {
+    #[cfg(test)]
+    if A_FLIGHT.load(Ordering::Relaxed) {
+        return Some(0);
+    }
     let start = FLIGHT_NS.load(Ordering::Relaxed);
     if start == 0 || !ACTIVE.load(Ordering::Relaxed) {
         return None;

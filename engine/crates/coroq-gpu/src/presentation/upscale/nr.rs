@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 mod auto;
+mod beside;
 mod chain;
 mod choices;
 mod lights;
@@ -35,14 +36,22 @@ use windows::Win32::Graphics::Dxgi::Common::{
 };
 use windows::core::Interface;
 
+use crate::host::frame_time::Origin;
+use crate::host::own_queue::Mark;
 use crate::host::{Host, transition};
 use crate::memory::card_budget::features::{self, Feature as CardFeature};
 use crate::presentation::framegen::dlssfg::NrInputs;
 use crate::presentation::upscale::dlss::{self, Map, succeeded};
 use crate::presentation::upscale::ngx_lock;
 use crate::textures::resource::HostTexture;
+use beside::Side;
+pub(crate) use beside::answer_read_by;
+#[cfg(test)]
+pub(crate) use beside::serves;
 use maker::{Order, Part, Piece};
 use room::{Lack, Short};
+#[cfg(test)]
+pub(crate) use runtime::offered_for_test;
 use unlock::Way;
 
 const NGX_FEATURE_NEURAL_RENDERING: i32 = 18;
@@ -678,7 +687,8 @@ fn report_of(now: &Now, runtime: Option<bool>, gpu_ms: Option<f32>) -> Report {
 }
 
 pub fn report() -> Report {
-    let gpu_ms = crate::host::frame_time::recent::mean().map(|ms| ms.neural).filter(|&ms| ms > 0.0);
+    let on_graphics = crate::host::frame_time::recent::mean().map(|ms| ms.neural).filter(|&ms| ms > 0.0);
+    let gpu_ms = on_graphics.or_else(beside::card_ms);
     latest(|now| report_of(now, runtime::checked(), gpu_ms))
 }
 
@@ -866,6 +876,7 @@ struct Made {
     scale: f32,
     preset: u32,
     structure: f32,
+    side: Side,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1196,6 +1207,7 @@ struct State {
     fence: ID3D12Fence,
     sent: u64,
     lists: Vec<OwnList>,
+    beside: beside::Own,
     pass: Option<Pass>,
     picture: Option<Picture>,
     resolved: Option<Resolved>,
@@ -1278,6 +1290,7 @@ impl State {
             fence,
             sent: 0,
             lists: Vec::new(),
+            beside: beside::Own::default(),
             pass: None,
             picture: None,
             resolved: None,
@@ -1371,6 +1384,7 @@ impl State {
         if let Some(resolved) = self.resolved.take() {
             self.retire(Box::new(resolved));
         }
+        self.leave_taken();
         (self.refused, self.gone) = (None, None);
         self.gap = true;
         self.abandon();
@@ -1393,9 +1407,9 @@ impl State {
         self.making.as_ref().is_some_and(|making| making.wanted)
     }
 
-    fn asked(&mut self, size: [u32; 2], mode: Mode, ask: Ask) -> (Made, u32) {
-        let scale = self.scale(mode, ask.scale);
-        let made = Made { size, work: work_size(size, scale), scale, preset: ask.preset, structure: ask.structure };
+    fn asked(&mut self, host: &Host, size: [u32; 2], mode: Mode, ask: Ask) -> (Made, u32) {
+        let (scale, side) = (self.scale(mode, ask.scale), beside::side(host, mode));
+        let made = Made { size, work: work_size(size, scale), scale, preset: ask.preset, structure: ask.structure, side };
         (made, passes::most_on_card(crate::memory::ballast::effective_size(), ask.passes))
     }
 
@@ -1765,6 +1779,9 @@ impl State {
     fn refuse(&mut self, made: Made, why: String, ahead: bool) {
         let next = self.next.take();
         self.let_go(next);
+        if why != runtime::UPDATE && beside::refused(made.side, &why) {
+            return;
+        }
         let running = self.live.as_ref().map(|live| live.made.scale);
         let Some(ran) = running.or(self.gone.take().map(|gone| gone.scale)).filter(|_| why != runtime::UPDATE) else {
             if ahead && why != runtime::UPDATE {
@@ -1838,6 +1855,12 @@ impl State {
     }
 
     fn run(&mut self, host: &Host, record: impl FnOnce(&ID3D12GraphicsCommandList)) -> bool {
+        beside::graphics_after_readers(host);
+        self.run_as(host, Origin::Neural, record)
+    }
+
+    fn run_as(&mut self, host: &Host, origin: Origin, record: impl FnOnce(&ID3D12GraphicsCommandList)) -> bool {
+        self.graphics_after_compute(host);
         let finished = self.reap();
         let index = match self.lists.iter().position(|l| l.sent <= finished) {
             Some(i) => i,
@@ -1886,7 +1909,7 @@ impl State {
             tracing::warn!(%error, "DLSS 5 neural rendering: a list of ours did not record");
             return false;
         }
-        if let Err(error) = host.run_neural(&own.list, &self.fence, self.sent + 1) {
+        if let Err(error) = host.run_over_picture(origin, &own.list, &self.fence, self.sent + 1) {
             crate::host::fail_hr(error.code(), format_args!(
                 "DLSS 5 neural rendering: a submitted list could not be tracked ({error})"
             ));
@@ -2058,12 +2081,12 @@ fn release(state: &mut Option<State>) {
     }
 }
 
-pub(crate) fn present(
-    host: &Host,
-    shown: &HostTexture,
-    size: [u32; 2],
-    format: DXGI_FORMAT,
-) -> Option<Arc<HostTexture>> {
+pub(crate) struct Enhanced {
+    pub(crate) picture: Arc<HostTexture>,
+    pub(crate) after: Option<Mark>,
+}
+
+pub(crate) fn present(host: &Host, shown: &HostTexture, size: [u32; 2], format: DXGI_FORMAT) -> Option<Enhanced> {
     start();
     if !asked() || GIVEN_UP.get().is_some() || CLOSED.load(Relaxed) || !upscaling() {
         if epoch() != 0 {
@@ -2118,7 +2141,8 @@ pub(crate) fn present(
             );
         }
     }
-    enhanced
+    let after = guard.as_mut().and_then(State::comes_after);
+    enhanced.map(|picture| Enhanced { picture, after })
 }
 
 fn evaluate(
@@ -2167,7 +2191,7 @@ fn evaluate(
     let Some(inputs) = inputs.filter(|i| fresh_dispatch(i.serial, s.last_serial)) else {
         let now = Instant::now();
         if ahead && s.quiet.looks(now) && s.read(host, shown, size, format).is_some() {
-            let (made, asked) = s.asked(size, chosen.mode, ask);
+            let (made, asked) = s.asked(host, size, chosen.mode, ask);
             s.load_ahead(now, made, asked, &chosen.tuning);
         }
         return aside(s, &NO_INPUTS);
@@ -2192,24 +2216,33 @@ fn evaluate(
         s.let_unused_go();
         return aside(s, &NOT_THIS_PICTURE);
     };
-    let (made, asked) = s.asked(size, chosen.mode, ask);
+    let (made, asked) = s.asked(host, size, chosen.mode, ask);
     if s.short_of_memory(&made, asked) {
         return aside(s, &SHORT);
     }
     let passes = s.budget.allowed(asked);
     s.make(made, passes, asked, &chosen.tuning);
     let finished = s.reap();
-    let next = s.sent + 1;
-    if GIVEN_UP.get().is_some() || s.live.is_none() {
+    let side = s.live.as_ref().map(|live| live.made.side).filter(|_| GIVEN_UP.get().is_none());
+    let Some(side) = side else {
         s.gap = true;
         return;
-    }
+    };
+    let queue = beside::queue(host, side);
+    let next = s.sent + if queue.is_some() { 2 } else { 1 };
     let held_up = if dlss::upscaler() == dlss::DLSS { dlss::busy() } else { ngx_lock::making() };
     if held_up || !slot_available(next, finished) {
         return aside(s, &BUSY);
     }
     let resolved = match s.resolved(host, size, kind.store) {
         Ok(resolved) => resolved,
+        Err(why) => return give_up(why),
+    };
+    if queue.is_none() {
+        s.leave_taken();
+    }
+    let taken = match queue.map(|_| s.taken(host, shown, size)).transpose() {
+        Ok(taken) => taken,
         Err(why) => return give_up(why),
     };
     let (Some(live), Some(pass)) = (s.live.as_ref(), s.pass.clone()) else {
@@ -2245,22 +2278,25 @@ fn evaluate(
         ping: textures.ping.as_ref(),
     };
     let (proxy, shown_as) = (surfaces.proxy, &resolved.texture);
-    let picture_view = Some((&shown.texture, kind.view));
+    let picture_view = Some((taken.as_ref().unwrap_or(&shown.texture), kind.view));
     let mut result = None;
     let mut done = 0;
     let mut timer = s.timer.take();
     let sample = timer
         .as_ref()
-        .filter(|t| t.idle() && EVALUATED.load(Relaxed).is_multiple_of(timing::one_in()));
-    let ran = s.run(host, |list| {
+        .filter(|t| queue.is_none() && t.idle() && EVALUATED.load(Relaxed).is_multiple_of(timing::one_in()));
+    let record = |list: &ID3D12GraphicsCommandList| {
         if let Some(t) = sample {
             t.mark(list, 0);
         }
-        let (read, unread) = crate::submission::barriers::bracket(
-            shown,
-            crate::submission::barriers::ACCESS_SHADER_RESOURCE,
-        );
-        crate::submission::barriers::record_textures(list, &read);
+        let unread = queue.is_none().then(|| {
+            let (read, unread) = crate::submission::barriers::bracket(
+                shown,
+                crate::submission::barriers::ACCESS_SHADER_RESOURCE,
+            );
+            crate::submission::barriers::record_textures(list, &read);
+            unread
+        });
         unsafe {
             list.ResourceBarrier(&[transition(
                 proxy,
@@ -2336,11 +2372,17 @@ fn evaluate(
             }
         }
         surfaces.change(list, order.rest());
-        crate::submission::barriers::record_textures(list, &unread);
+        if let Some(unread) = unread {
+            crate::submission::barriers::record_textures(list, &unread);
+        }
         if let Some(t) = sample {
             t.mark(list, 3);
         }
-    });
+    };
+    let ran = match (queue, &taken) {
+        (Some(queue), Some(taken)) => s.run_beside(host, queue, (shown, taken), &inputs, record),
+        _ => s.run(host, record),
+    };
     if ran
         && sample.is_some()
         && let Some(t) = &mut timer
@@ -2380,8 +2422,13 @@ fn evaluate(
                     "DLSS 5 neural rendering: NGX refused an evaluation; the frame is shown as it is"
                 );
             }
+            let said = || refused.map_or_else(|| "a list did not run".to_owned(), |code| format!("NGX answered {code:#x}"));
             if refused == Some(runtime::OUT_OF_DATE) {
                 give_up(runtime::UPDATE.into());
+            } else if beside::refused(side, &said()) {
+                s.failures = 0;
+                let live = s.live.take();
+                s.let_go(live);
             } else if ran && done > 0 {
                 s.keep_passes(1);
                 s.budget.limit(asked, 1);
@@ -2670,7 +2717,7 @@ mod tests {
 
     fn made(scale: f32) -> Made {
         let size = [2560, 1440];
-        Made { size, work: work_size(size, scale), scale, preset: 0, structure: 1.0 }
+        Made { size, work: work_size(size, scale), scale, preset: 0, structure: 1.0, side: Side::Graphics }
     }
 
     #[test]

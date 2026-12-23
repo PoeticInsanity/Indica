@@ -507,8 +507,14 @@ pub struct Hags {
     pub enabled: bool,
 }
 
+static FOUND: OnceLock<Option<Hags>> = OnceLock::new();
+
+#[cfg(test)]
+pub(crate) fn scheduled_for_test() {
+    let _ = FOUND.set(Some(Hags { supported: true, enabled: true }));
+}
+
 pub fn hags() -> Option<Hags> {
-    static FOUND: OnceLock<Option<Hags>> = OnceLock::new();
     if let Some(found) = FOUND.get() {
         return *found;
     }

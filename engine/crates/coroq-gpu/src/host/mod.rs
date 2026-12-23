@@ -616,8 +616,9 @@ impl Host {
             self.signal(submitted, q).and_then(|value| unsafe {
                 self.fences[q].SetEventOnCompletion(value, HANDLE::default())
             }).is_ok()
-        }) && unsafe {
-            self.copy_fence.SetEventOnCompletion(self.copy_sent.load(Ordering::Acquire), HANDLE::default()).is_ok()
+        }) && {
+            let copies = self.copy_sent.load(Ordering::Acquire);
+            copies == 0 || unsafe { self.copy_fence.SetEventOnCompletion(copies, HANDLE::default()) }.is_ok()
         } && copy_queue::scatter_drain()
     }
 }

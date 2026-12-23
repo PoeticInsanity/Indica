@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 
 use windows::Win32::Graphics::Direct3D12::ID3D12Fence;
 
-use super::{InputCopies, PENDING, PENDING_ANY, held};
+use super::{InputCopies, NrInputs, PENDING, PENDING_ANY, held};
 use crate::device::object::This;
 use crate::host::Host;
 
@@ -34,7 +34,6 @@ impl Pairs {
 }
 
 impl InputCopies {
-    #[cfg_attr(not(test), expect(dead_code))]
     pub(super) fn read_beside(&self, fence: &ID3D12Fence, value: u64) {
         *held(&self.read_by) = Some((fence.clone(), value));
         if !READ_BESIDE.swap(true, Relaxed) {
@@ -54,6 +53,14 @@ impl InputCopies {
                 "frame generation: the title's list that writes a frame's depth and motion vectors waits for the compute queue, \
                  which still reads the earlier ones in the same copies"
             );
+        }
+    }
+}
+
+impl NrInputs {
+    pub(crate) fn read_beside(&self, fence: &ID3D12Fence, value: u64) {
+        if let Some(copies) = &self.hold {
+            copies.read_beside(fence, value);
         }
     }
 }

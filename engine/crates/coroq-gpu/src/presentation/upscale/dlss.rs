@@ -1642,6 +1642,30 @@ pub(crate) fn ngx() -> Option<&'static Ngx> {
     NGX.get()
 }
 
+#[cfg(test)]
+impl Ngx {
+    pub(crate) fn for_test(
+        [capability, allocate]: [GetParams; 2],
+        destroy: DestroyParams,
+        create: CreateFeature,
+        evaluate: EvaluateFeature,
+        release: ReleaseFeature,
+    ) -> &'static Ngx {
+        NGX.get_or_init(|| Ngx {
+            capability,
+            allocate,
+            destroy,
+            create,
+            evaluate,
+            release,
+            layout: LAYOUTS[0],
+            searched: Vec::new(),
+            preset: 0,
+            negate_jitter: false,
+        })
+    }
+}
+
 pub(crate) use super::ngx_lock::lock;
 
 fn wide(s: &str) -> Vec<u16> {

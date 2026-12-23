@@ -600,7 +600,8 @@ impl Host {
                 "none: neural rendering shows a picture of its own, this one is let go of",
             ));
         }
-        let shown = enhanced.as_ref().unwrap_or(shown);
+        let answer = enhanced.as_ref().and_then(|enhanced| enhanced.after.as_ref());
+        let shown = enhanced.as_ref().map_or(shown, |enhanced| &enhanced.picture);
         let texture = &shown.texture;
         crate::presentation::upscale::sharpen::trim_disabled();
         crate::presentation::framewarp::trim_disabled();
@@ -613,7 +614,7 @@ impl Host {
             && crate::presentation::framegen::dlssfg::present(
                 self,
                 &p.swap_chain,
-                shown,
+                (shown, answer),
                 &laid,
                 [own.0, own.1],
                 layout,
@@ -635,6 +636,9 @@ impl Host {
             p.meter.frame(timed);
             dark_entry::input(frame, || source(Route::Paced), None);
             return Some(false);
+        }
+        if let Some((fence, value)) = answer {
+            self.queue_after(crate::submission::queue::host_queues::GRAPHICS, fence, *value);
         }
         let own_queue = super::present_queue::swap_chain_queue();
         let stand_in = own_queue.and_then(|queue| p.stand_ins.take(&self.device, queue, layout.buffers, format));
@@ -672,7 +676,7 @@ impl Host {
             let copy = slot.map_or(&p.copy, |i| &p.ahead[i].0);
             copy.reset();
             if let Some(scene) = enhanced.as_ref() {
-                copy.hold(Box::new(scene.clone()));
+                copy.hold(Box::new(scene.picture.clone()));
             }
             crate::diag::gpu_markers::name(copy.markers.list.load(Ordering::Relaxed), "the present's copy");
             let list = &copy.list;

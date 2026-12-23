@@ -26,7 +26,7 @@ pub(crate) fn rounds() -> u64 {
     ROUNDS.load(Relaxed)
 }
 
-pub(super) fn neural(ms: f32) {
+pub(crate) fn neural(ms: f32) {
     if ms > 0.0 {
         let (count, _) = last_neural();
         NEURAL.store(u64::from(count.wrapping_add(1)) << 32 | u64::from(ms.to_bits()), Relaxed);

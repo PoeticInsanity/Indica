@@ -501,6 +501,11 @@ fn look(adapter: &DXGI_ADAPTER_DESC1) -> Result<Selection, &'static str> {
 
 static CHECK: OnceLock<Result<Selection, &'static str>> = OnceLock::new();
 
+#[cfg(test)]
+pub(crate) fn offered_for_test(ngx: &'static Ngx) {
+    let _ = CHECK.set(Ok(Selection { _signed: Vec::new(), ngx }));
+}
+
 pub(super) fn check(host: &Host) -> Option<Result<(), &'static str>> {
     static STARTED: Once = Once::new();
     STARTED.call_once(|| {

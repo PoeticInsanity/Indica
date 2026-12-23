@@ -65,7 +65,7 @@ impl Subscriber for Aloud {
         let mut line = Line::default();
         event.record(&mut line);
         let level = event.metadata().level();
-        if *level <= Level::WARN || line.0.contains("frame generation") {
+        if *level <= Level::WARN || ["frame generation", "neural"].iter().any(|of| line.0.contains(of)) {
             println!("said: {level}{}", line.0);
         }
     }

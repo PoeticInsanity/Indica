@@ -17,6 +17,7 @@ use crate::memory::host_pools::Pool;
 use crate::presentation::framegen::{hudless, trace};
 use crate::textures::resource::HostTexture;
 
+mod neural;
 mod said;
 mod speed;
 mod waits;
@@ -248,7 +249,7 @@ impl Title {
     fn presents(&self, n: u32) -> bool {
         let (shown, size) = (&self.shown[n as usize % 2], self.size);
         let mut trace = trace::Frame::begin(n.into(), size, FORMAT.0, 0);
-        present(self.host, &self.chain, shown, &[], size, Layout::whole(size), (FORMAT, FORMAT), &mut trace)
+        present(self.host, &self.chain, (shown, None), &[], size, Layout::whole(size), (FORMAT, FORMAT), &mut trace)
     }
 
     fn frame(&mut self, n: u32, title_goes_on: bool) -> bool {
