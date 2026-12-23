@@ -1,7 +1,7 @@
 # Security policy
 
 **On this page:** [Supported versions](#supported-versions) · [Reporting a vulnerability](#reporting-a-vulnerability) ·
-[Response targets](#response-targets) · [Scope](#scope) · [Disclosure](#disclosure)
+[What happens next](#what-happens-next) · [Scope](#scope) · [Disclosure](#disclosure)
 
 ## Supported versions
 
@@ -17,28 +17,24 @@ release.
 ## Reporting a vulnerability
 
 > [!IMPORTANT]
-> Do not report a vulnerability in a public issue, on the Fluxer server or in any other public place.
+> Do not describe a vulnerability in an issue, in a pull request or in a channel of the Fluxer server: anyone can read
+> them. The forge has no private reports.
 
-Open a confidential report to the maintainers on the forge. Give it a title that starts with `Security:` and include:
-
-- the Coroq version (`coroq-cli version`) and the component affected;
-- what an attacker can do, and what they need first (a local account, a file the player opens, a crafted package…);
-- the steps to reproduce, with a proof of concept if you have one;
-- whether the issue is already known to anyone else.
+1. Join the [Coroq Fluxer server](https://fluxer.gg/ofsm2vQL) and send a **direct message to a moderator**. Say only that
+   you have a security report for Coroq, without its details.
+2. The moderator puts you in touch with a maintainer, in private. Give them:
+   - the Coroq version (`coroq-cli version`) and the component affected;
+   - what an attacker can do, and what they need first (a local account, a file the player opens, a crafted package…);
+   - the steps to reproduce, with a proof of concept if you have one;
+   - whether anyone else already knows about it.
 
 Never include game files or anything extracted from a game, and leave out personal data that the report does not need.
 Reports may be written in English or French.
 
-## Response targets
+## What happens next
 
-| Step | Target |
-| --- | --- |
-| Acknowledgement of the report | 3 working days |
-| First assessment: confirmed or not, severity | 10 working days |
-| Fix released, critical and high severity | 30 days |
-| Fix released, medium and low severity | the next planned release |
-
-The maintainers keep the reporter informed at each step, and agree with them on the date of disclosure.
+A maintainer tells you whether the problem is confirmed and how serious it is, then which version fixes it. A serious
+problem does not wait for the next planned release. You agree together on the date of disclosure.
 
 ## Scope
 
