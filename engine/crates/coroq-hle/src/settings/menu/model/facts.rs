@@ -201,7 +201,7 @@ fn fsr4(fsr4: &Fsr4, amd: bool, auto: bool) -> Option<String> {
 fn fsr4_advice(fsr4: &Fsr4) -> Option<String> {
     match fsr4.advised {
         Some(word) => Some(tell("menu.sw.fsr_version.advice", &[&tr(&format!("menu.sw.fsr_version.{word}"))])),
-        None => (fsr4.offered && fsr4.light).then(|| tr("menu.sw.fsr_version.untried")),
+        None => fsr4.light.then(|| tr("menu.sw.fsr_version.untried")),
     }
 }
 
@@ -643,6 +643,7 @@ mod tests {
             assert!(advice.contains(named) && advice.contains("26.10.1"), "{advice}");
         }
         assert_eq!(fsr4_advice(&available("3.1.6")), Some(tr("menu.sw.fsr_version.untried")));
+        assert_eq!(fsr4_advice(&Fsr4 { offered: false, ..available("3.1.6") }), Some(tr("menu.sw.fsr_version.untried")), "GeForce, Arc");
         assert_eq!(fsr4_advice(&Fsr4 { light: false, ..available("4.1.2") }), None, "RX 9000");
     }
 }

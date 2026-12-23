@@ -58,12 +58,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   says when the AMD driver can handle frame pacing itself: version 26.10.1 or later, in full screen, with VRR and
   "Allow tearing" on. Not tried on such a card yet.
 - **Upscaling and frame generation:** "FSR version" also offers "FSR 4 Light", AMD's lighter FSR 4 model: cleaner edges
-  than FSR 3.1, for a smaller cost in FPS than full FSR 4. Both can now be chosen on every card whose driver can run
-  them: Radeon RX 6000 and 7000, the integrated graphics of the same generations, GeForce GTX 16 and newer, and Arc.
-  AMD's signed library contains them all and only hides them from the cards AMD does not list. Coroq makes the chosen
-  one available in its own memory, and changes neither the file nor the driver. "Auto" stays the same: FSR 4 on Radeon
-  RX 9000, FSR 3.1 on the others. Not tested in game yet on a card older than the RX 9000 (`COROQ_FSR_VERSION=4` or
-  `4-light`).
+  than FSR 3.1, for a smaller cost in FPS than full FSR 4. Both can now be chosen on Radeon RX 6000 and 7000 and on the
+  integrated graphics of the same generations. GeForce GTX 16 and newer and Arc cards get FSR 4 Light only: the first
+  time, the driver of an RTX 5080 needed 48 seconds to prepare full FSR 4. AMD's signed library contains them all and
+  only hides them from the cards AMD does not list. Coroq makes the chosen one available in its own memory, and changes
+  neither the file nor the driver. "Auto" stays the same: FSR 4 on Radeon RX 9000, FSR 3.1 on the others. Not tested in
+  game yet on a card older than the RX 9000 (`COROQ_FSR_VERSION=4` or `4-light`).
 - **Launcher and in-game menu:** "FSR version" now comes right after Upscaling and names the version recommended for
   this card, with the AMD driver it needs: 26.10.1 or newer. In the launcher, one click turns it on. What the card
   cannot run is grayed out. After a crash, "Turn back on" restores the version you had chosen.

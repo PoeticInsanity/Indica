@@ -192,7 +192,7 @@ fn switch(s: &State, at: usize) -> bool {
 }
 
 fn fsr4_beyond_amd(chosen: bool) -> bool {
-    !card::preview() && (chosen || fsr::fsr4().offered)
+    !card::preview() && (chosen || fsr::fsr4().light)
 }
 
 fn on_the_card(card: Card) -> bool {

@@ -189,7 +189,7 @@ pub fn fsr4(
 ) -> Fsr4 {
     let served = running.or(pick).or_else(|| selected(offered));
     let listed = offered.iter().any(Offered::is_fsr4) || served.is_some_and(Offered::is_fsr4);
-    let is_offered = !refused && (listed || card.full);
+    let is_offered = !refused && (card.full || (listed && !card.light));
     Fsr4 {
         offered: is_offered,
         light: !refused && card.light,
@@ -200,7 +200,7 @@ pub fn fsr4(
         }),
         reason_id: match served {
             Some(_) if refused => Some(FSR4_REFUSED),
-            Some(_) if !is_offered => Some(FSR4_NOT_OFFERED),
+            Some(served) if !is_offered && !served.is_fsr4() => Some(FSR4_NOT_OFFERED),
             _ => None,
         },
     }
@@ -307,5 +307,19 @@ mod tests {
         let refused = fsr4(offered, pick, pick, listed, true);
         assert!(!refused.offered && !refused.light && refused.advised.is_none() && !refused.left_to_choose());
         assert_eq!((refused.reason_id, refused.served.as_deref()), (Some(FSR4_REFUSED), Some("3.1.6")));
+    }
+
+    #[test]
+    fn a_card_with_the_light_model_alone_never_says_it_has_the_full_one() {
+        let light = OnCard { full: false, light: true, advised: None };
+        let offered = offered();
+        let before = fsr4(&offered[1..], offered.get(1), None, light, false);
+        assert!(!before.offered && before.light);
+        assert_eq!((before.reason_id, before.served.as_deref()), (Some(FSR4_NOT_OFFERED), Some("3.1.6")));
+        let runs = fsr4(&offered, offered.first(), None, light, false);
+        assert!(!runs.offered && runs.light, "what is listed is the light one, unlocked");
+        assert_eq!((runs.reason_id, runs.served.as_deref()), (None, Some("4.1.2")));
+        let by_amd = fsr4(&offered, offered.first(), None, OnCard::default(), false);
+        assert!(by_amd.offered && !by_amd.light, "RX 9000");
     }
 }

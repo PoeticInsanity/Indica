@@ -112,7 +112,7 @@ internal static class ConfigReasons {
         return gpu != null && gpu.uma != true && (gpu.RadeonSeries == 6000 || gpu.RadeonSeries == 7000) ? Fsr4Fallback.Four : null;
     }
     internal static bool Fsr4Untried(Dictionary<string,object> caps) {
-        return Fsr4Runs(caps,Fsr4Fallback.Four) == true && Fsr4Runs(caps,Fsr4Fallback.Light) == true && Fsr4Of(caps).Get("advised") == null;
+        return Fsr4Runs(caps,Fsr4Fallback.Light) == true && Fsr4Of(caps).Get("advised") == null;
     }
     internal static bool Fsr4LeftToChoose(Gpu gpu,Dictionary<string,object> caps,string running,string asked) {
         if (!Fsr4LineOn || running != "fsr" || Fsr4Fallback.Asks(asked) || asked == "3.1" || !OnRadeon(gpu,caps)) return false;

@@ -60,14 +60,12 @@ impl Card {
             return None;
         }
         let arch = (self.vendor == AMD).then(|| amd_arch(self.device));
-        if matches!(arch, Some(AmdArch::Gcn | AmdArch::Rdna1 | AmdArch::Rdna4 | AmdArch::Unknown)) {
-            return None;
+        match (model, arch) {
+            (_, Some(AmdArch::Gcn | AmdArch::Rdna1 | AmdArch::Rdna4 | AmdArch::Unknown)) | (Model::Full, None) => None,
+            (Model::Light, _) => Some(Programs::Light),
+            (Model::Full, Some(arch)) if arch == AmdArch::Rdna2 || shader_model < RDNA3_SHADER_MODEL => Some(Programs::Rdna2),
+            (Model::Full, Some(_)) => Some(Programs::Rdna3),
         }
-        Some(match model {
-            Model::Light => Programs::Light,
-            Model::Full if arch == Some(AmdArch::Rdna2) || shader_model < RDNA3_SHADER_MODEL => Programs::Rdna2,
-            Model::Full => Programs::Rdna3,
-        })
     }
 }
 
@@ -173,7 +171,12 @@ pub(super) fn prepare(loader: usize, asked: Option<&Asked>, listed: &[Offered]) 
         return;
     }
     let Some(wanted) = card.programs(model) else {
-        tracing::warn!(?card, "FSR 4: this card has not what its programs need, or shows a black picture with them: nothing is unlocked");
+        tracing::warn!(
+            ?card,
+            ?model,
+            "FSR 4: this model is not for this card, which has not what its programs need, shows a black picture with them \
+             or, outside AMD's cards, whose driver takes too long to make the full one's: nothing is unlocked"
+        );
         return;
     };
     match offer_only(pinned.upscaler, wanted) {
@@ -226,10 +229,11 @@ mod tests {
         assert_eq!(picks(AMD, 0x13C0, ANY), both(Programs::Rdna2), "a chip of a Ryzen");
         assert_eq!(picks(AMD, 0x747E, ANY), both(Programs::Rdna3), "RX 7800 XT");
         assert_eq!(picks(AMD, 0x15BF, ANY), both(Programs::Rdna3), "a chip of a laptop");
-        assert_eq!(picks(0x10DE, 0x2182, ANY), both(Programs::Rdna3), "GTX 1660 Ti");
-        assert_eq!(picks(0x8086, 0xE20B, ANY), both(Programs::Rdna3), "Arc B580");
         let older = Compute { shader_model: 0x65, ..ANY };
-        assert_eq!(picks(0x10DE, 0x2182, older), both(Programs::Rdna2), "a driver without shader model 6.6");
+        assert_eq!(picks(AMD, 0x747E, older), both(Programs::Rdna2), "a driver without shader model 6.6");
+        for (vendor, device, card) in [(0x10DE, 0x2182, "GTX 1660 Ti"), (0x10DE, 0x2C02, "RTX 5080"), (0x8086, 0xE20B, "Arc B580")] {
+            assert_eq!(picks(vendor, device, ANY), [None, Some(Programs::Light)], "{card}");
+        }
     }
 
     #[test]

@@ -328,6 +328,7 @@ mod tests {
         let missing = |now: &Fsr4| ["auto", "4", "4-light", "3.1"].map(|word| fsr4_missing(now, word));
         assert_eq!(missing(&here(true, true, Some("3.1.6"), None)), [false; 4], "RX 6000 and 7000");
         assert_eq!(missing(&here(true, false, Some("4.1.2"), None)), [false, false, true, false], "RX 9000");
+        assert_eq!(missing(&here(false, true, Some("3.1.6"), Some("not_offered"))), [false, true, false, false], "GeForce, Arc");
         assert_eq!(missing(&here(false, false, Some("3.1.6"), Some("not_offered"))), [false, true, true, false], "RX 5000");
         assert_eq!(missing(&here(false, false, Some("3.1.6"), Some(FSR4_REFUSED))), [false; 4], "a newer driver may take it");
         assert_eq!(missing(&here(false, false, None, None)), [false; 4], "FSR has not run yet");

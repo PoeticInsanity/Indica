@@ -73,7 +73,7 @@ internal sealed partial class Shell {
         current.fsr4Fallback = null; Persist();
     }
     bool Fsr4Elsewhere(RowsNow n,string key) {
-        return key == Fsr4Fallback.Field && (n.G.SwitchWord(key) != "auto" || ConfigReasons.Fsr4Runs(n.Caps,Fsr4Fallback.Four) == true);
+        return key == Fsr4Fallback.Field && (n.G.SwitchWord(key) != "auto" || ConfigReasons.Fsr4Runs(n.Caps,Fsr4Fallback.Light) == true);
     }
     void Fsr4Models(RowsNow n,SettingRow row,SwitchKey s,string[] order) {
         string advised = ConfigReasons.Fsr4Advised(SettingsGpu,n.Caps);

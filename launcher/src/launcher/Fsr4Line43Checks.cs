@@ -84,7 +84,8 @@ internal static class Fsr4Line43Checks {
                 new { What = "a game with an engine before the light model", Gpu = rx6600, Caps = AmdCaps("3.1.6",true,null), Runs = "unknown,unknown", Advised = "4", Untried = false },
                 new { What = "both models, the full one advised", Gpu = rx7900, Caps = Models("amd",true,true,"4","3.1.6",null), Runs = "yes,yes", Advised = "4", Untried = false },
                 new { What = "both models, the light one advised", Gpu = small, Caps = Models("amd",true,true,"4-light","3.1.6",null), Runs = "yes,yes", Advised = "4-light", Untried = false },
-                new { What = "both models, a card AMD does not list", Gpu = rtx, Caps = Models("rtx40",true,true,null,"3.1.6",null), Runs = "yes,yes", Advised = (string)null, Untried = true },
+                new { What = "both models, a card AMD does not list", Gpu = small, Caps = Models("amd",true,true,null,"3.1.6",null), Runs = "yes,yes", Advised = (string)null, Untried = true },
+                new { What = "the light model alone, a GeForce", Gpu = rtx, Caps = Models("rtx40",false,true,null,"3.1.6","not_offered"), Runs = "no,yes", Advised = (string)null, Untried = true },
                 new { What = "AMD's own on an RX 9000", Gpu = rx9070, Caps = Models("amd",true,false,null,"4.1.2",null), Runs = "yes,no", Advised = (string)null, Untried = false },
                 new { What = "neither model", Gpu = rx5700, Caps = Models("amd",false,false,null,"3.1.6","not_offered"), Runs = "no,no", Advised = (string)null, Untried = false },
                 new { What = "refused by the driver", Gpu = rx6600, Caps = Models("amd",false,false,null,"3.1.6","refused"), Runs = "unknown,unknown", Advised = "4", Untried = false },
@@ -196,8 +197,9 @@ internal sealed partial class Shell {
                 need(RowNow(field) == null,code + ": " + other.Item1 + " before any game, no version to choose");
                 CardIs(other.Item1,other.Item2,12,Fsr4Line43Checks.Models(other.Item3,false,false,null,"3.1.6","not_offered",12),fsr());
                 need(RowNow(field) == null,code + ": " + other.Item1 + " without FSR 4, no version to choose");
-                CardIs(other.Item1,other.Item2,12,Fsr4Line43Checks.Models(other.Item3,true,true,null,"3.1.6",null,12),fsr());
-                need(RowNow(field) != null && RowSaid(field).Contains(untried) && RowNow("upscaler").FixLabel == null,code + ": " + other.Item1 + " that runs FSR 4, to choose, never advised");
+                CardIs(other.Item1,other.Item2,12,Fsr4Line43Checks.Models(other.Item3,false,true,null,"3.1.6","not_offered",12),fsr());
+                need(RowNow(field) != null && RowSaid(field).Contains(untried) && RowNow("upscaler").FixLabel == null && RowNow(field).Off.SequenceEqual(new[]{null,missing,null,null}),
+                    code + ": " + other.Item1 + " that runs FSR 4 Light alone, to choose, never advised");
                 var chosen = fsr(); chosen.SetSwitch(field,Fsr4Fallback.Light);
                 CardIs(other.Item1,other.Item2,12,Fsr4Line43Checks.Models(other.Item3,false,false,null,"3.1.6","refused",12),chosen);
                 need(RowNow(field) != null && RowSaid("upscaler").Contains(T("fsr4Refused","3.1.6")),code + ": " + other.Item1 + " refused by its driver, said, the version still to change");
