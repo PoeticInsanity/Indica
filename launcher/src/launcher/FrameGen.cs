@@ -240,9 +240,9 @@ internal sealed class FrameGen {
         if (Runs(asked)) return Reason(asked,choice);
         return AutoOrder.Any(g => Reason(g,choice) == null) ? null : Reason(Generator(choice,null),choice);
     }
-    internal static string NativeUpscaler(string choice,string upscaler,bool dlss,bool fsr) {
+    internal static string NativeUpscaler(string choice,string upscaler,string automatic) {
         if (choice == null || choice == "off" || upscaler == "dlss" || upscaler == "fsr" || upscaler == "xess" || upscaler == "auto") return null;
-        return dlss ? "fgNativeDlss" : fsr ? "fgNativeFsr" : null;
+        return automatic == "off" ? null : automatic;
     }
     bool Usable(string generator) { return Available[generator] && !(generator == "dlss" && DlssNeedsHags); }
     internal string NoDlssKey { get { return RouteWarped ? WarpKey : RouteOff ? "fgRouteOff" : RtxSeries == 20 || RtxSeries == 30 ? "fgNoDlssStreamline" : RtxSeries >= 40 && FromEngine ? "fgNotOffered" : "fgNoDlss"; } }

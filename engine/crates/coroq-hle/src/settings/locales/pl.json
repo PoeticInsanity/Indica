@@ -697,7 +697,7 @@
   "fg.dynamic_needs": "Tryb dynamiczny wymaga generatora z obsługą co najmniej ×3 na tej karcie.",
   "fg.dynamic_unlocker": "Tryb dynamiczny nie działa z odblokowanym generowaniem wielu klatek.",
   "fg.unlocker": "Odblokowano generowanie wielu klatek",
-  "fg.native_quality": "Bez skalowania generator używa trybu DLSS Jakość (2/3).",
+  "fg.native_quality": "Bez skalowania generator używa trybu {0} Jakość (2/3).",
   "upscaler.dlaa_held": "Niedostępne w tej rozdzielczości. Powyżej {0} obraz się rozpada.",
   "upscaler.scale_held": "W tej rozdzielczości wartości powyżej {0} powodują rozpad obrazu.",
   "fg.warning.because": "Możliwe opóźnienia i artefakty: {0}",

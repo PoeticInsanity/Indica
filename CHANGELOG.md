@@ -184,6 +184,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** While a change of mode has the game make its render targets again, the game gives each its
   memory 64 KB at a time, in sixteen to twenty thousand calls. It is given in one call for each target now, with the
   same pages (`COROQ_TARGET_LAYOUT=0`: as before).
+- **Launcher and in-game menu:** With upscaling off and frame generation on, an upscaler still runs at the game's own
+  render size. F10 called it DLSS on every card, and the launcher FSR on an Intel Arc that runs XeSS. Both name the one
+  that runs.
 - **Engine and performance:** When one of the game's scripts read through an empty pointer, its whole call ended there:
   the game went on, but the mission it ran could stay where it was. The read now gives 0, what the game's own scripts
   get past the end of a list, and the script goes on. When the same read comes back without a pause, or for a second

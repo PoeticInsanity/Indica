@@ -697,7 +697,7 @@
   "fg.dynamic_needs": "Dynamic needs a generator that makes ×3 or more on this card.",
   "fg.dynamic_unlocker": "Dynamic is not offered with the unlocked multiple frame generation.",
   "fg.unlocker": "Multiple frame generation unlocked",
-  "fg.native_quality": "Upscaling off: frame generation uses DLSS Quality (2/3).",
+  "fg.native_quality": "Upscaling off: frame generation uses {0} Quality (2/3).",
   "upscaler.dlaa_held": "Unavailable at this resolution: above {0} the image breaks up.",
   "upscaler.scale_held": "Unavailable above {0} at this resolution: the image breaks up.",
   "fg.warning.because": "Latency and artifacts possible: {0}",

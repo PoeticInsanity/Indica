@@ -306,7 +306,12 @@ fn generation(s: &State, i: usize, said: &mut Vec<String>) {
     said.extend(route.or_else(|| option(s, "frame_generator").and_then(|i| without_dlss(s, i))));
     let picked = wanted(s, i).and_then(|k| o.def.choices.get(k)).is_some_and(|c| c.value > 0.);
     if picked && dlss::own_asked() && (dlss::for_frame_generation() || dlss::asks_for_frame_generation() || dlss::native_at_start()) {
-        said.push(tr("fg.native_quality"));
+        let name = match dlss::automatic_now() {
+            Some("fsr") => "FSR",
+            Some("xess") => "XeSS",
+            _ => "DLSS",
+        };
+        said.push(tell("fg.native_quality", &[name]));
     }
 }
 

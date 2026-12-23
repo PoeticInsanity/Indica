@@ -287,8 +287,8 @@ internal sealed partial class Shell {
         foreach (var w in f.Warnings(chosen,generator).Where(w => suspended == null || !BaseWarnings.Contains(w[0])))
             row.Warns(w[0] == "fgWarnCard" ? T("fgWarnCard",w[1] == "dyn" ? M("fg.dynamic") : w[1],w[2]) : T(w[0]));
         if (suspended != null) row.Note(suspended.Text(locale));
-        string native = FrameGen.NativeUpscaler(chosen,g.Upscaler,n.Dlss,n.Fsr);
-        if (native != null) row.Note(T(native));
+        string native = FrameGen.NativeUpscaler(chosen,g.Upscaler,n.Automatic);
+        if (native != null) row.Note(T("fgNative",GameMenu.Choice(native,locale.Code)));
         if (f.RouteOn && f.RouteBound != null && FrameGen.Multiplier(chosen) >= 3 && f.Generator(chosen,generator) == "dlss" && f.Locked(chosen,generator) == null) row.Note(T("fgRouteStepDown"));
         var hags = ConfigReasons.Hags(f,chosen,generator);
         if (hags != null) row.Warns(hags.Text(locale));

@@ -697,7 +697,7 @@
   "fg.dynamic_needs": "Dinâmico precisa de um gerador que faça ×3 ou mais nesta placa.",
   "fg.dynamic_unlocker": "Dinâmico não é oferecido com a geração múltipla desbloqueada.",
   "fg.unlocker": "Geração múltipla desbloqueada",
-  "fg.native_quality": "Upscaling desativado: a geração de quadros usa DLSS Qualidade (2/3).",
+  "fg.native_quality": "Upscaling desativado: a geração de quadros usa {0} Qualidade (2/3).",
   "upscaler.dlaa_held": "Indisponível nesta resolução: acima de {0} a imagem se quebra.",
   "upscaler.scale_held": "Indisponível acima de {0} nesta resolução: a imagem se quebra.",
   "fg.warning.because": "Possível latência e artefatos: {0}",

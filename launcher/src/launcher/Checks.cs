@@ -3251,10 +3251,9 @@ internal static class Checks {
         f.Available["dlss"] = true; foreach (var c in new[]{"2x","3x","4x"}) f.Accepts["dlss"].Add(c);
         foreach (var c in new[]{"off","2x","3x","4x"}) Check(f.Locked(c,null) == null && f.Locked(c,"dlss") == null);
         Check(f.Locked("8x",null) != null && f.Locked("2x","fsr") == "fgFsrSoon");
-        Check(FrameGen.NativeUpscaler("2x","off",true,true) == "fgNativeDlss" && FrameGen.NativeUpscaler("dynamic","off",true,false) == "fgNativeDlss");
-        Check(FrameGen.NativeUpscaler("2x","off",false,true) == "fgNativeFsr" && FrameGen.NativeUpscaler("2x","off",false,false) == null);
-        foreach (var up in new[]{"dlss","fsr","xess","auto"}) Check(FrameGen.NativeUpscaler("4x",up,true,true) == null);
-        Check(FrameGen.NativeUpscaler("off","off",true,true) == null && FrameGen.NativeUpscaler(null,"off",true,true) == null);
+        foreach (var up in new[]{"dlss","fsr","xess"}) Check(FrameGen.NativeUpscaler("2x","off",up) == up && FrameGen.NativeUpscaler("dynamic","off",up) == up);
+        foreach (var up in new[]{"dlss","fsr","xess","auto"}) Check(FrameGen.NativeUpscaler("4x",up,"dlss") == null);
+        Check(FrameGen.NativeUpscaler("off","off","dlss") == null && FrameGen.NativeUpscaler(null,"off","dlss") == null && FrameGen.NativeUpscaler("2x","off","off") == null);
         string file = Path.Combine(root,"capabilities.json");
         Func<string,string,string> entry = (reason,id) => "{\"available\":false,\"reason\":" + (reason == null ? "null" : "\"" + reason + "\"") +
             ",\"reason_id\":" + (id == null ? "null" : "\"" + id + "\"") + ",\"multipliers\":{}}";

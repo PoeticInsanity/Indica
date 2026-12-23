@@ -697,7 +697,7 @@
   "fg.dynamic_needs": "Dynamique demande un générateur qui fait ×3 ou plus sur cette carte.",
   "fg.dynamic_unlocker": "Dynamique n’est pas proposé avec la génération multiple débloquée.",
   "fg.unlocker": "Génération multiple débloquée",
-  "fg.native_quality": "Mise à l’échelle désactivée : la génération d’images utilise DLSS Qualité (2/3).",
+  "fg.native_quality": "Mise à l’échelle désactivée : la génération d’images utilise {0} Qualité (2/3).",
   "upscaler.dlaa_held": "Indisponible à cette résolution : au-delà de {0}, l’image se dégrade.",
   "upscaler.scale_held": "Indisponible au-delà de {0} à cette résolution : l’image se dégrade.",
   "fg.warning.because": "Latence et artefacts possibles : {0}",

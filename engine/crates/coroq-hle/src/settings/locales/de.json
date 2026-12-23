@@ -697,7 +697,7 @@
   "fg.dynamic_needs": "Dynamisch braucht einen Generator, der auf dieser Karte ×3 oder mehr schafft.",
   "fg.dynamic_unlocker": "Dynamisch wird mit der freigeschalteten Mehrfach-Bildgenerierung nicht angeboten.",
   "fg.unlocker": "Mehrfach-Bildgenerierung freigeschaltet",
-  "fg.native_quality": "Hochskalierung aus: Die Bildgenerierung nutzt DLSS Qualität (2/3).",
+  "fg.native_quality": "Hochskalierung aus: Die Bildgenerierung nutzt {0} Qualität (2/3).",
   "upscaler.dlaa_held": "Bei dieser Auflösung nicht verfügbar: Über {0} zerfällt das Bild.",
   "upscaler.scale_held": "Über {0} bei dieser Auflösung nicht verfügbar: Das Bild zerfällt.",
   "fg.warning.because": "Latenz und Artefakte möglich: {0}",
