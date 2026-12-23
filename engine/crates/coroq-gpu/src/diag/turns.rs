@@ -38,6 +38,10 @@ pub(crate) fn taken(switch: &str) -> bool {
     TAKEN.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|taken| *taken == switch)
 }
 
+pub fn zone_in_flight() -> Option<usize> {
+    crate::overlay::bench::zone_in_flight()
+}
+
 fn second() -> Option<i64> {
     if IN_A_REPLAY.load(Relaxed) { Some(0) } else { crate::overlay::bench::flight_second() }
 }

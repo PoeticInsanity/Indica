@@ -85,6 +85,11 @@ pub(crate) fn second_over(zone: u32) -> Option<i64> {
     (over == zone as usize).then(|| (now_ns() - flight).div_euclid(1_000_000_000))
 }
 
+pub(crate) fn zone_in_flight() -> Option<usize> {
+    let (zone, flight) = (*MEASURED.lock().unwrap_or_else(|e| e.into_inner()))?;
+    (now_ns() >= flight).then_some(zone)
+}
+
 static LOOK: Mutex<Option<Arc<Look>>> = Mutex::new(None);
 static REVISION: AtomicU64 = AtomicU64::new(0);
 static OUTPUT: AtomicU64 = AtomicU64::new(0);
@@ -486,4 +491,21 @@ fn watch() {
 pub(in crate::overlay) fn clock(seconds: f64) -> String {
     let s = seconds.max(0.0).round() as u64;
     format!("{}:{:02}", s / 60, s % 60)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MEASURED, now_ns, zone_in_flight};
+
+    #[test]
+    fn a_zone_is_in_flight_from_the_start_of_its_flight_to_the_next_event() {
+        let known = |flight| {
+            *MEASURED.lock().unwrap_or_else(|e| e.into_inner()) = flight;
+            zone_in_flight()
+        };
+        let (second, now) = (1_000_000_000, now_ns());
+        assert_eq!(known(Some((3, now + 60 * second))), None, "still in its warm-up");
+        assert_eq!(known(Some((3, now - second))), Some(3));
+        assert_eq!(known(None), None);
+    }
 }

@@ -284,6 +284,7 @@ pub fn run(
     crate::hooks::settings(&hash, image.base());
     crate::hooks::reflections::install(&hash, image.base());
     crate::hooks::world_light::install(&hash, image.base());
+    crate::hooks::sun_shadows::install(&hash, image.base());
     if crate::hooks::first_person::install(&hash, image.base()) {
         coroq_hle::first_person::set_hooked();
     }
