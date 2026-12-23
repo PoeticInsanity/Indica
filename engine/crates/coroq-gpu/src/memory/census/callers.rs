@@ -9,6 +9,8 @@ use std::sync::{Mutex, OnceLock};
 use windows_sys::Win32::Foundation::HANDLE;
 use windows_sys::Win32::System::Memory::{MEM_PRIVATE, MEM_RELEASE, MEM_RESERVE, PAGE_WRITECOMBINE};
 
+use super::heap_callers;
+
 const LARGE: usize = 1 << 20;
 
 const SAMPLE: usize = 256 << 10;
@@ -31,6 +33,7 @@ struct System {
     nt_allocate_ex: usize,
     nt_free: usize,
     slots: Vec<(&'static [u8], Vec<usize>, usize)>,
+    heap: Vec<usize>,
 }
 
 fn system() -> Option<&'static System> {
@@ -88,6 +91,12 @@ fn resolve() -> Option<System> {
                 nt_free as *const () as usize,
             ),
         ],
+        heap: [b"HeapAlloc\0".as_slice(), b"HeapReAlloc\0", b"HeapFree\0"]
+            .into_iter()
+            .flat_map(both)
+            .chain([b"RtlAllocateHeap\0".as_slice(), b"RtlReAllocateHeap\0", b"RtlFreeHeap\0"].map(|s| find(ntdll, s)))
+            .filter(|&at| at != 0)
+            .collect(),
     };
     let all = [
         system.virtual_alloc,
@@ -216,6 +225,8 @@ fn patch(base: usize) {
         if rva == 0 || len == 0 || rva + len > size {
             return;
         }
+        let title = TITLE_IMAGES.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|&(at, _)| at == base);
+        let path = if title { "the title".to_owned() } else { module_path(base) };
         let mut descriptor = base + rva;
         while descriptor + 20 <= base + rva + len {
             let field = |o: usize| ((descriptor + o) as *const u32).read_unaligned() as usize;
@@ -236,6 +247,8 @@ fn patch(base: usize) {
                         let slot = base + slots + i * 8;
                         if let Some((_, bound, hook)) = system.slots.iter().find(|(symbol, _, _)| *symbol == name) {
                             replace(slot, bound, *hook);
+                        } else if let Some(hook) = heap_callers::hook(base, name, &path) {
+                            replace(slot, &system.heap, hook);
                         }
                     }
                     i += 1;
@@ -248,7 +261,9 @@ fn patch(base: usize) {
 
 unsafe fn wanted_library(at: usize, end: usize) -> bool {
     let name = unsafe { c_name(at, end) }.to_ascii_lowercase();
-    name.starts_with(b"kernel") || name.starts_with(b"api-ms-win-core-memory") || name.starts_with(b"ntdll")
+    [b"kernel".as_slice(), b"api-ms-win-core-memory", b"api-ms-win-core-heap", b"ntdll"]
+        .iter()
+        .any(|&start| name.starts_with(start))
 }
 
 unsafe fn c_name<'a>(at: usize, end: usize) -> &'a [u8] {
@@ -415,12 +430,15 @@ unsafe extern "system" fn nt_free(process: HANDLE, at: *mut *mut c_void, size: *
     status
 }
 
-fn module_name(base: usize) -> String {
+fn module_path(base: usize) -> String {
     use windows_sys::Win32::System::LibraryLoader::GetModuleFileNameW;
     let mut name = [0u16; 260];
     let n = unsafe { GetModuleFileNameW(base as *mut c_void, name.as_mut_ptr(), name.len() as u32) } as usize;
-    let path = String::from_utf16_lossy(&name[..n.min(name.len())]);
-    path.rsplit(['\\', '/']).next().unwrap_or_default().to_owned()
+    String::from_utf16_lossy(&name[..n.min(name.len())])
+}
+
+fn module_name(base: usize) -> String {
+    module_path(base).rsplit(['\\', '/']).next().unwrap_or_default().to_owned()
 }
 
 fn owner_of(asker: usize, titles: &[(usize, usize)]) -> String {

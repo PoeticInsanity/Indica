@@ -4,7 +4,11 @@
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
+mod blocks;
 mod callers;
+mod heap_callers;
+
+pub use blocks::{Use, used};
 
 const EVERY: Duration = Duration::from_secs(10);
 
@@ -32,7 +36,7 @@ fn mode() -> Mode {
     *MODE.get_or_init(|| requested(std::env::var("COROQ_MEMORY_CENSUS").ok().as_deref()))
 }
 
-pub(crate) fn on() -> bool {
+pub fn on() -> bool {
     mode() != Mode::Off
 }
 
@@ -500,6 +504,8 @@ fn owners() {
     );
     other_private_line(&split, &heaps, tally.committed[Owner::Private as usize], pc_pools);
     callers::line(tally.committed[Owner::Private as usize]);
+    heap_callers::line();
+    blocks::line();
 }
 
 fn process_memory() -> (u64, u64) {

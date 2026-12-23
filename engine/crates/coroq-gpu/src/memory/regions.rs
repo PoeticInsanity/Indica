@@ -436,6 +436,11 @@ pub(crate) fn reservations() -> Vec<(usize, usize)> {
     regions.iter().map(|r| (r.base, r.len)).collect()
 }
 
+pub(crate) fn told_reservations() -> Vec<(usize, usize, [u64; 3])> {
+    let regions = REGIONS.read().unwrap_or_else(|e| e.into_inner());
+    regions.iter().map(|r| (r.base, r.len, [r.kind.into(), r.flags, r.protect.into()])).collect()
+}
+
 pub(crate) fn pool_ranges() -> Vec<(usize, usize)> {
     owned_map().iter().filter(|(_, v)| v.1 == Owner::Pool).map(|(&s, v)| (s, v.0)).collect()
 }

@@ -8,7 +8,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+- **Diagnostics:** `COROQ_MEMORY_CENSUS=1` also tells what each library holds of the system's heaps, such as the
+  graphics driver, Direct3D or the game, and how much of the game's largest blocks and of the sound memory holds
+  anything at all. It shows where memory is asked for and never used.
 
 ## [1.4.1] - 2026-12-23
 

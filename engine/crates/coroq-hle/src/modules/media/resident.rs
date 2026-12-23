@@ -212,7 +212,11 @@ fn resident_words(ranges: &[Vec<(usize, usize)>; 3]) -> String {
             _ if pages.is_empty() => "none".into(),
             _ => "unknown".into(),
         };
-        parts.push(format!("{name} {share}"));
+        let written = coroq_gpu::memory::census::on()
+            .then(|| coroq_gpu::memory::census::used(&pages, true))
+            .filter(|used| used.looked > 0)
+            .map(|used| format!(" ({:.1}% not all zeros)", used.percent(used.written)));
+        parts.push(format!("{name} {share}{}", written.unwrap_or_default()));
     }
     format!("{} ({looked} pages looked at)", parts.join(", "))
 }
