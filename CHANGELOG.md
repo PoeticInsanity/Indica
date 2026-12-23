@@ -91,6 +91,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   them, 0.8 to 1.9 seconds after the change (`COROQ_RESET_HOLD_FRAMES=120`: held as before; `COROQ_QUICK_RESET=0`: every
   step of the change as before). With this and the fixes below, eight changes in a row on an RTX 5080 at 1440p stopped
   the picture for 0.6 to 1.2 seconds each, with six jolts at worst in the ten seconds after.
+- **Engine and performance:** A shader pipeline made while the world loads, then drawn for the first time, is
+  remembered like any other, and is ready before its first draw at the next start. It was forgotten, and could be made
+  at that draw instead.
 
 ## [1.4.1] - 2026-12-23
 

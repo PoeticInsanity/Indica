@@ -560,6 +560,10 @@ pub(crate) fn ready(p: &Arc<Pending>) -> Option<&HostPipeline> {
         && !p.live
     {
         recent::noted(p);
+        if p.world.load(Ordering::Relaxed) {
+            drawn::note(p);
+            super::manifest::session::asked(&p.key, None);
+        }
         if let Some(base) = &p.base
             && super::created::note_quad_at_first_draw()
         {
@@ -3084,6 +3088,11 @@ mod drawn {
         known().mine.contains(key)
     }
 
+    #[cfg(test)]
+    pub(super) fn noted_now(key: &str) -> bool {
+        SEEN.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|seen| seen.contains(key))
+    }
+
     struct Later {
         waiting: Option<HashMap<String, Arc<Pending>>>,
         queued: bool,
@@ -3777,6 +3786,28 @@ mod owner_tests {
         })
         .join()
         .unwrap();
+    }
+}
+
+#[cfg(test)]
+mod world_drawn_tests {
+    use super::*;
+
+    #[test]
+    fn a_pipeline_of_the_worlds_load_is_remembered_at_its_first_draw() {
+        for (key, world, asked, noted) in [
+            ("world load, drawn", true, 0, true),
+            ("kept from earlier runs, drawn", false, 0, false),
+            ("left to its first draw", false, u64::MAX, true),
+        ] {
+            let p = Arc::new(Pending { key: key.to_owned(), ..Pending::new(Vec::new(), None) });
+            p.world.store(world, Ordering::Relaxed);
+            p.asked.store(asked, Ordering::Relaxed);
+            assert!(p.made.set(None).is_ok());
+            assert!(!drawn::noted_now(key));
+            assert!(ready(&p).is_none());
+            assert_eq!(drawn::noted_now(key), noted, "{key}");
+        }
     }
 }
 
