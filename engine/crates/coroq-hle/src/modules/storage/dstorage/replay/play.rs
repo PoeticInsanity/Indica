@@ -23,12 +23,13 @@ const LONGEST_US: u64 = 600_000_000;
 pub(super) struct Crew {
     pub(super) primary: usize,
     pub(super) burst: usize,
+    pub(super) helpers: usize,
 }
 
 impl Crew {
     pub(super) fn of(processor: Processor, ram_gib: u64, helped: bool) -> Crew {
-        let (primary, burst) = crew_for(Some(ram_gib), processor.threads, 0, helped);
-        Crew { primary, burst }
+        let [(primary, alone), (_, burst)] = [false, helped].map(|h| crew_for(Some(ram_gib), processor.threads, 0, h));
+        Crew { primary, burst, helpers: burst - alone }
     }
 }
 
@@ -152,7 +153,7 @@ impl<'a> Play<'a> {
         let threads = pc.processor.threads;
         lanes.staging = staging_for(STAGING, true, Some(pc.ram_gib));
         (lanes.large_plain, lanes.barrier_first, lanes.allow_bypass) = (true, true, true);
-        lanes.limit = DecodeLimit::of(None, None, pc.processor.cores, false, crew.primary + crew.burst);
+        lanes.limit = DecodeLimit::of(None, None, pc.processor.cores, false, crew.primary + crew.burst - crew.helpers);
         lanes.primary_workers = crew.primary;
         lanes.burst_threshold = (crew.burst > 0).then_some((2 * crew.primary).max(4));
         for &(id, priority, capacity) in &load.queues {

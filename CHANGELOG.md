@@ -37,6 +37,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Diagnostics:** More switches can take turns in a measured run (`COROQ_TURNS`): `COROQ_RECORDER_PLACE`,
   `COROQ_JOB_DOOR`, `COROQ_JOB_PLACE`, `COROQ_SOUND_PLACE`, `COROQ_LISTS_NOTED` (the lists of named phases, not `all`),
   `COROQ_LIST_TRANSLATORS_ON`, `COROQ_LIGHTING_CORE`, `COROQ_PRESENT_QUEUE_FIRST` and `COROQ_DLSS_NR_LIGHTS`.
+- **Engine and performance:** `COROQ_STORAGE_HELPERS=1`, for trials, also reaches a processor of nine to twelve threads,
+  such as six cores, whatever its memory. When many of the game's file reads wait, up to four workers of low priority
+  join the two that serve them, instead of two. `COROQ_TURNS=COROQ_STORAGE_HELPERS:10` compares both in one run. Off for
+  everyone.
 - **Diagnostics:** `COROQ_TURNS=<switch>:4w` makes a switch take its turns all the time, four seconds on, four seconds
   off, in a measured flight or not: pictures with and without it can then be taken where the player stands.
 - **Upscaling and frame generation:** On a Radeon RX 9000 where FSR generates, the frame generation row of both menus

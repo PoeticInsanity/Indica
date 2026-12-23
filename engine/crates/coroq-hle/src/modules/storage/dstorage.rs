@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 
 use coroq_formats::bcpack::{self, Tables};
+use coroq_gpu::diag::turns::Turns;
 use coroq_gpu::textures::mips::Destination;
 
 mod inflate_cache;
@@ -812,20 +813,20 @@ fn scheduler() -> Option<&'static WorkerPool> {
         let efficient = efficient_for(Worker::Storage);
         let burst_enabled = burst_on(std::env::var("COROQ_STORAGE_BURST").ok().as_deref());
         let tiered = std::env::var("COROQ_STORAGE_TIERED").as_deref() != Ok("0");
-        let (workers, burst) = if workers_asked(asked.as_deref()) {
-            (workers, 0)
+        let (workers, burst, helpers) = if workers_asked(asked.as_deref()) {
+            (workers, 0, 0)
         } else if !tiered {
             let extra = if burst_enabled && efficient.is_none() && every <= 12 {
                 every.saturating_sub(workers).min(2)
             } else {
                 0
             };
-            (workers, extra)
+            (workers, extra, 0)
         } else {
             let ecores = efficient.map_or(0, |sets| sets.len());
-            let helped = helpers_on(std::env::var(HELPERS).ok().as_deref());
-            let (primary, extra) = crew_for(physical_gib(), every, ecores, helped);
-            (primary, if burst_enabled { extra } else { 0 })
+            let helped = burst_enabled && helpers_on(std::env::var(HELPERS).ok().as_deref());
+            let [(primary, alone), (_, extra)] = [false, helped].map(|h| crew_for(physical_gib(), every, ecores, h));
+            (primary, if burst_enabled { extra } else { 0 }, extra - alone)
         };
         let (boost, by_hand) = (boost_on(), priority_by_hand(asked_priority.as_deref()));
         let many_threads = every > ABOVE_NORMAL_PAST;
@@ -845,6 +846,7 @@ fn scheduler() -> Option<&'static WorkerPool> {
                 many_threads,
                 guard: guard && guard_reader(overflow, slot, workers),
             };
+            let helper = is_helper(slot, workers + burst, helpers);
             let name = if overflow {
                 format!("dstorage burst {i}")
             } else {
@@ -859,7 +861,7 @@ fn scheduler() -> Option<&'static WorkerPool> {
                     if let Some(sets) = efficient {
                         select_for_current_thread(Some(sets));
                     }
-                    work(scheduler, pace)
+                    work(scheduler, pace, helper)
                 })
                 .is_ok();
             slot += usize::from(spawned);
@@ -868,7 +870,7 @@ fn scheduler() -> Option<&'static WorkerPool> {
             }
             spawned
         });
-        let limit = decode_limit(started + extra);
+        let limit = decode_limit((started + extra).saturating_sub(helpers));
         {
             let mut lanes = scheduler.lock();
             lanes.limit = limit;
@@ -885,6 +887,7 @@ fn scheduler() -> Option<&'static WorkerPool> {
             workers = started,
             tiered,
             burst = extra,
+            helpers,
             host_threads = every,
             cores = cores.unwrap_or(0),
             priority = if priority == 0 {
@@ -943,6 +946,18 @@ impl WorkerPool {
         for _ in 0..burst {
             self.burst_work.notify_one();
         }
+    }
+
+    fn rest<'a>(&'a self, lanes: MutexGuard<'a, Lanes>, turn: impl Fn() -> bool) -> MutexGuard<'a, Lanes> {
+        if turn() {
+            return lanes;
+        }
+        drop(lanes);
+        self.burst_work.notify_one();
+        while !turn() {
+            std::thread::sleep(HELPER_RESTS);
+        }
+        self.lock()
     }
 }
 
@@ -1073,17 +1088,18 @@ fn burst_workers_for(base: usize, primary: usize, ecores: usize) -> usize {
 
 const HELPERS: &str = "COROQ_STORAGE_HELPERS";
 const HELPERS_MOST: usize = 4;
+const HELPER_RESTS: std::time::Duration = std::time::Duration::from_millis(20);
 
 fn helpers_on(value: Option<&str>) -> bool {
     value.is_some_and(|v| v.trim() == "1")
 }
 
 fn helpers_for(primary: usize, parallelism: usize, ecores: usize) -> usize {
-    if ecores >= 4 || parallelism <= 12 {
-        0
-    } else {
-        (parallelism / 2).saturating_sub(primary).min(HELPERS_MOST)
-    }
+    if ecores >= 4 { 0 } else { (parallelism / 2).saturating_sub(primary).min(HELPERS_MOST) }
+}
+
+fn is_helper(slot: usize, crew: usize, helpers: usize) -> bool {
+    slot + helpers >= crew
 }
 
 fn crew_for(ram_gib: Option<u64>, parallelism: usize, ecores: usize, helped: bool) -> (usize, usize) {
@@ -1485,7 +1501,8 @@ pub fn simulation_ended() {
     }
 }
 
-fn work(scheduler: &'static WorkerPool, pace: Pace) {
+fn work(scheduler: &'static WorkerPool, pace: Pace, helper: bool) {
+    static TURNS: Turns = Turns::of(HELPERS);
     let guarded = panic_guard();
     if guarded {
         coroq_loader::report::catch_panics_here();
@@ -1496,6 +1513,9 @@ fn work(scheduler: &'static WorkerPool, pace: Pace) {
     let (mut current, mut refused) = (pace.base, false);
     let mut lanes = scheduler.lock();
     loop {
+        if helper {
+            lanes = scheduler.rest(lanes, || TURNS.on());
+        }
         if !burst && inflate_cache::take_release_request() {
             drop(lanes);
             inflate_cache::release_under_pressure();
@@ -3104,19 +3124,76 @@ mod scheduling_tests {
     }
 
     #[test]
-    fn helpers_only_fill_a_crew_that_memory_keeps_under_half_of_the_threads() {
+    fn helpers_bring_a_crew_to_half_of_the_threads_and_four_at_most() {
         let crew = |ram, threads, ecores| crew_for(Some(ram), threads, ecores, true);
+        assert_eq!([16, 32, 64].map(|ram| crew(ram, 12, 0)), [(2, 4); 3]);
+        assert_eq!(crew(16, 10, 0), (2, 3));
         assert_eq!([15, 16].map(|ram| crew(ram, 16, 0)), [(4, 4); 2]);
         assert_eq!([23, 24].map(|ram| crew(ram, 16, 0)), [(6, 2); 2]);
         assert_eq!(crew(16, 13, 0), (4, 2));
         assert_eq!(crew(16, 32, 0), (4, 4));
         assert_eq!(crew(24, 32, 0), (6, 4));
         assert_eq!(crew_for(None, 16, 0, true), (8, 0));
-        for (ram, threads, ecores) in [(16, 8, 0), (16, 12, 0), (32, 12, 0), (32, 16, 0), (64, 32, 0), (16, 20, 8), (32, 24, 8)] {
+        for (ram, threads, ecores) in [(16, 4, 0), (16, 6, 0), (16, 8, 0), (32, 16, 0), (64, 32, 0), (16, 20, 8), (32, 24, 8)] {
             assert_eq!(crew(ram, threads, ecores), crew_for(Some(ram), threads, ecores, false));
         }
         assert_eq!(["1", " 1 ", "0", "", "on"].map(|v| helpers_on(Some(v))), [true, true, false, false, false]);
         assert!(!helpers_on(None));
+    }
+
+    #[test]
+    fn only_the_workers_the_switch_adds_rest_in_its_off_turns() {
+        let rest = |crew, helpers| (0..crew).filter(|&slot| is_helper(slot, crew, helpers)).collect::<Vec<_>>();
+        assert_eq!(rest(6, 2), [4, 5]);
+        assert_eq!(rest(8, 4), [4, 5, 6, 7]);
+        assert!(rest(4, 0).is_empty() && rest(16, 0).is_empty());
+    }
+
+    #[test]
+    fn a_helper_whose_turn_is_over_passes_its_call_on() {
+        let pool = WorkerPool {
+            lanes: Mutex::new(Lanes::new(true)),
+            work: Condvar::new(),
+            burst_work: Condvar::new(),
+            finished: Condvar::new(),
+        };
+        let [turn, called, back] = [const { AtomicBool::new(false) }; 3];
+        let waiting = AtomicU32::new(0);
+        let waits = || {
+            let lanes = pool.lock();
+            waiting.fetch_add(1, Ordering::Relaxed);
+            pool.burst_work.wait(lanes).unwrap()
+        };
+        let until = |done: &dyn Fn() -> bool| {
+            let start = std::time::Instant::now();
+            while !done() && start.elapsed() < std::time::Duration::from_secs(20) {
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            done()
+        };
+        let wait = |count| {
+            let _lanes = pool.lock();
+            waiting.load(Ordering::Relaxed) == count
+        };
+        let (passed, stayed) = std::thread::scope(|scope| {
+            scope.spawn(|| {
+                drop(pool.rest(waits(), || turn.load(Ordering::Relaxed)));
+                back.store(true, Ordering::Relaxed);
+            });
+            until(&|| wait(1));
+            scope.spawn(|| {
+                drop(waits());
+                called.store(true, Ordering::Relaxed);
+            });
+            until(&|| wait(2));
+            pool.burst_work.notify_one();
+            let passed = until(&|| called.load(Ordering::Relaxed));
+            let stayed = !back.load(Ordering::Relaxed);
+            turn.store(true, Ordering::Relaxed);
+            pool.wake_all();
+            (passed, stayed)
+        });
+        assert!(passed && stayed && back.load(Ordering::Relaxed));
     }
 
     fn read(options: u64, size: u32, at: usize) -> Command {
