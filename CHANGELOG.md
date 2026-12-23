@@ -62,6 +62,14 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   whole frames it has and says so in the log; the game goes on. A recording holds the game's data and stays on the PC that
   made it. Nothing of it runs without the variable. A replay has other threads carry out the lists that
   `COROQ_LISTS_NOTED` names, phase by phase, as the game does.
+- **Diagnostics:** `coroq-engine frame-replay` can play the frames on one graphics card of the PC and no other
+  (`--card 1002:73ff`), play only the first ones (`--frames`), and send the card short pieces, one at a time, stopping at
+  the first that runs longer than a limit (`--short <ms>`). A true card plays the frames freely only once the same
+  engine, with the same settings and the same driver, has played them that way on it. `--pipelines` only makes the
+  pipelines the frames need and keeps them for the next replay. Pictures of two cards are compared with a tolerance too.
+  Windows' own software card stops at the first mesh drawn without a pixel program: `COROQ_D3D12_WARP_DLL=<file>` takes
+  a newer one. `COROQ_GEOMETRY_WHOLE=all` keeps the streamed geometry in whole buffers there too, as on a card with
+  plenty of memory.
 - **Diagnostics:** `coroq-engine frame-replay --turns <SWITCH>` tells in one launch what a switch of the engine is worth.
   The recorded frames are played 44 times, the switch on and off by turns, in an order that a slow drift of the card
   cannot tilt. It gives the time of the processor and of the card with the switch off, what the switch takes away or adds

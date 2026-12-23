@@ -279,27 +279,47 @@ fn geometry_whole_fits(vram: u64, ram: u64) -> bool {
     vram >= GEOMETRY_WHOLE_VRAM && ram >= GEOMETRY_WHOLE_RAM
 }
 
-fn geometry_whole_on() -> bool {
-    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var("COROQ_GEOMETRY_WHOLE").ok().is_none_or(|v| v.trim() != "0"))
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Whole {
+    Nowhere,
+    WhereItFits,
+    Everywhere,
+}
+
+impl Whole {
+    fn asked(value: Option<&str>) -> Whole {
+        match value.map(str::trim) {
+            Some("0") => Whole::Nowhere,
+            Some("all") => Whole::Everywhere,
+            _ => Whole::WhereItFits,
+        }
+    }
+
+    fn of(class: Class) -> Whole {
+        static GEOMETRY: std::sync::OnceLock<Whole> = std::sync::OnceLock::new();
+        match class {
+            Class::Geometry => *GEOMETRY.get_or_init(|| Whole::asked(std::env::var("COROQ_GEOMETRY_WHOLE").ok().as_deref())),
+            _ => Whole::Nowhere,
+        }
+    }
 }
 
 impl Sparse {
     pub(crate) fn new(size: u64, chunk: u64, state: D3D12_RESOURCE_STATES, class: Class) -> Option<Arc<Sparse>> {
         let host = crate::host::host()?;
-        let (vram, ram) = if class == Class::Geometry && geometry_whole_on() {
-            (crate::memory::ballast::own_size(), crate::memory::commit::room().total_mb << 20)
-        } else {
-            (0, 0)
+        let whole = Whole::of(class);
+        let (vram, ram) = match whole {
+            Whole::Nowhere => (0, 0),
+            _ => (crate::memory::ballast::own_size(), crate::memory::commit::room().total_mb << 20),
         };
-        if geometry_whole_fits(vram, ram) {
+        if whole == Whole::Everywhere || geometry_whole_fits(vram, ram) {
             static SAID: std::sync::Once = std::sync::Once::new();
             SAID.call_once(|| {
                 tracing::info!(
                     vram_mb = vram >> 20,
                     ram_mb = ram >> 20,
-                    "streamed geometry: buffers committed whole, not tile-mapped (dedicated VRAM 14 GiB or more and \
-                     physical RAM 20 GiB or more; COROQ_GEOMETRY_WHOLE=0 tile-maps them)"
+                    "streamed geometry: buffers committed whole, not tile-mapped (COROQ_GEOMETRY_WHOLE: unset with 14 GiB \
+                     of dedicated VRAM and 20 GiB of physical RAM or more, =all on any card, =0 on none)"
                 );
             });
             return None;
@@ -807,7 +827,14 @@ pub(crate) fn counts(class: Class) -> Counts {
 
 #[cfg(test)]
 mod geometry_whole_tests {
-    use super::geometry_whole_fits;
+    use super::{Class, Whole, geometry_whole_fits};
+
+    #[test]
+    fn the_switch_keeps_the_geometry_whole_on_no_card_or_on_any() {
+        assert_eq!([None, Some("1"), Some("")].map(Whole::asked), [const { Whole::WhereItFits }; 3]);
+        assert_eq!([Some("0"), Some(" all ")].map(Whole::asked), [Whole::Nowhere, Whole::Everywhere]);
+        assert_eq!([Class::Positions, Class::Structures, Class::DepthTwins].map(Whole::of), [Whole::Nowhere; 3]);
+    }
 
     #[test]
     fn sixteen_gb_cards_in_24_gb_pcs_commit_whole() {
