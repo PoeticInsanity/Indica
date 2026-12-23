@@ -26,6 +26,7 @@ mod min_queue;
 mod nvapi;
 pub(crate) use nvapi::load_nvapi;
 mod refusals;
+pub(crate) mod screen_sync;
 mod sl_policy;
 mod sleep_cost;
 mod sleep_guard;

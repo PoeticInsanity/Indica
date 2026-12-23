@@ -277,13 +277,17 @@ pub(crate) fn held_by_the_screen() -> bool {
     vsynced() && !crate::submission::frame::under_the_screen()
 }
 
-fn note_vsync(swap_chain: &SwapChain) {
-    let synced = swap_chain.vsync() && !swap_chain.tearing();
-    let refresh = if synced { shown_window().and_then(vblanks::exact_refresh) } else { None };
+fn note_vsync(host: &Host, swap_chain: &SwapChain) {
+    use crate::presentation::{framegen::dlssfg, reflex::screen_sync};
+    let own = swap_chain.vsync() && !swap_chain.tearing();
+    let forced = screen_sync::forced(host).filter(|_| !own);
+    let refresh = if own || forced.is_some() { shown_window().and_then(vblanks::exact_refresh) } else { None };
     let ns = refresh.and_then(refresh_ns).unwrap_or(SYNCED_TO_AN_UNKNOWN);
+    let synced = own || forced.is_some() && dlssfg::set_to_generate();
     SYNCED_NS.store(if synced { ns } else { 0 }, Ordering::Relaxed);
-    crate::submission::frame::screen_waited_for(refresh.map(|refresh| (refresh.num, refresh.den)));
-    crate::submission::frame::note_vsync(vsync_period(synced));
+    let follows = forced == Some(screen_sync::Forced::Follows);
+    crate::submission::frame::screen_waited_for(refresh.map(|refresh| (refresh.num, refresh.den)), follows);
+    crate::submission::frame::note_vsync(vsync_period(own));
 }
 
 mod exclusive;
@@ -656,7 +660,7 @@ impl Host {
                 p.stand_ins.release_unused(queue);
             }
             vblanks::release();
-            note_vsync(&p.swap_chain);
+            note_vsync(self, &p.swap_chain);
             p.keep.presented(false);
             crate::presentation::keep_alive::title_presented();
             let timed = self.frame_time_end(frame, true);
@@ -991,7 +995,7 @@ impl Host {
                     crate::presentation::framegen::xefg::before_present(crate::presentation::reflex::presenting(), &mut trace, picture);
                 }
                 crate::presentation::framegen::fsrswap::submitted();
-                note_vsync(&p.swap_chain);
+                note_vsync(self, &p.swap_chain);
                 let vsync = p.swap_chain.vsync();
                 let generating = streamline && crate::presentation::framegen::streamline::on()
                     || xefg && crate::presentation::framegen::xefg::on()

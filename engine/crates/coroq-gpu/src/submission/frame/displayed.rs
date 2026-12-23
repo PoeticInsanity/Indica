@@ -108,7 +108,10 @@ pub(super) fn keeps_under_the_screen() -> bool {
     *ON && TURNS.on()
 }
 
-pub(super) fn screen_limit(num: u32, den: u32) -> Option<Limit> {
+pub(super) fn screen_limit(num: u32, den: u32, follows: bool) -> Option<Limit> {
+    if follows {
+        return vrr_limit(num, den).map(Limit);
+    }
     let millihertz = u128::from(num) * SCREEN_PER_MILLE / u128::from(den.max(1));
     u32::try_from(millihertz).ok().filter(|&m| m >= 20_000).map(Limit)
 }
@@ -233,16 +236,16 @@ mod tests {
         assert_eq!(Limit::fps(60).interval(1, true), Duration::from_nanos(16_666_667));
         assert_eq!(Limit(138_240).refresh(144), 138);
         assert_eq!(Limit::fps(60).refresh(144), 60);
-        assert_eq!(screen_limit(144, 1).map(|limit| limit.refresh(144)), Some(144));
+        assert_eq!(screen_limit(144, 1, false).map(|limit| limit.refresh(144)), Some(144));
     }
 
     #[test]
     fn the_limit_of_a_synced_screen_sits_a_hair_under_its_refresh() {
-        assert_eq!(screen_limit(144, 1), Some(Limit(143_712)));
-        assert_eq!(screen_limit(60, 1), Some(Limit(59_880)));
-        assert_eq!(screen_limit(60_000, 1001), Some(Limit(59_820)));
-        assert_eq!(screen_limit(10, 1), None);
-        let twice = screen_limit(60, 1).map(|limit| limit.interval(1, false));
+        assert_eq!(screen_limit(144, 1, false), Some(Limit(143_712)));
+        assert_eq!(screen_limit(60, 1, false), Some(Limit(59_880)));
+        assert_eq!(screen_limit(60_000, 1001, false), Some(Limit(59_820)));
+        assert_eq!([false, true].map(|follows| screen_limit(10, 1, follows)), [None; 2]);
+        let twice = screen_limit(60, 1, false).map(|limit| limit.interval(1, false));
         assert_eq!(twice, Some(Duration::from_nanos(33_400_134)));
     }
 }

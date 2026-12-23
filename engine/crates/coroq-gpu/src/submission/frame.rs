@@ -405,9 +405,9 @@ pub(crate) fn vrr_refresh(refresh: Option<(u32, u32)>) {
     c.reselect(enabled);
 }
 
-pub(crate) fn screen_waited_for(refresh: Option<(u32, u32)>) {
+pub(crate) fn screen_waited_for(refresh: Option<(u32, u32)>, follows: bool) {
     let kept = refresh.filter(|_| displayed::keeps_under_the_screen());
-    let screen = kept.and_then(|(num, den)| displayed::screen_limit(num, den));
+    let screen = kept.and_then(|(num, den)| displayed::screen_limit(num, den, follows));
     let mut c = lock_pacer();
     c.screen = screen;
     c.refresh_generation();
@@ -919,7 +919,7 @@ mod tests {
         assert_eq!(allowed(&c), [Some(40); 3]);
         c.select_rate(Some(1000.0), false, true, true);
         assert_eq!(allowed(&c), [None; 3]);
-        c.screen = displayed::screen_limit(60, 1);
+        c.screen = displayed::screen_limit(60, 1, false);
         assert_eq!(allowed(&c), [Some(60), Some(30), Some(20)]);
     }
 
@@ -927,12 +927,18 @@ mod tests {
     fn a_synced_screen_only_slows_the_title_that_generates_more_than_it_shows() {
         let mut c = pacer_at(Instant::now(), Duration::from_micros(16_667));
         let paced = |c: &Pacer| (1e10 / c.paced().as_nanos().max(1) as f64).round() / 10.0;
-        c.screen = displayed::screen_limit(144, 1);
+        c.screen = displayed::screen_limit(144, 1, false);
         c.select_rate(Some(1000.0), false, true, true);
         for (generated, rate) in [(1, 71.9), (2, 47.9), (3, 35.9)] {
             c.keep_under_the_screen(generated);
             assert_eq!((c.synced.is_some(), paced(&c)), (true, rate), "{generated}");
         }
+        c.screen = displayed::screen_limit(144, 1, true);
+        for (generated, rate) in [(1, 69.1), (2, 46.1), (3, 34.6)] {
+            c.keep_under_the_screen(generated);
+            assert_eq!(paced(&c), rate, "a screen that follows the game, {generated}");
+        }
+        c.screen = displayed::screen_limit(144, 1, false);
         c.keep_under_the_screen(0);
         assert_eq!((c.synced, c.paced()), (None, Duration::ZERO));
         c.select_rate(Some(60.0), false, true, false);

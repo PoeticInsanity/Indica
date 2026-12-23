@@ -710,6 +710,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   tearing allowed (`COROQ_FG_SYNC_LIMIT=0`: as before), and a picture that does not leave the card is looked after there
   too, one refresh later (`COROQ_PRESENT_QUEUE_WAKE=0`: not). These times are calculated, not measured on a screen yet:
   `COROQ_TURNS=COROQ_FG_SYNC_LIMIT:7` compares both in one run.
+- **Upscaling and frame generation:** The same queue is kept away when vertical sync is forced in NVIDIA's own settings,
+  which is often advised with G-SYNC. The engine did not know of it with generated pictures. It now asks the driver
+  (`NvAPI_D3D_GetSleepStatus`) and holds them just under what the screen can show: at 144 Hz, 138 pictures a second with
+  G-SYNC, and 143.7 without. A lower limit you chose stays. The log says what the driver answers, G-SYNC included.
+  `COROQ_DRIVER_VSYNC=0`: the driver is not asked, as before. Not measured on a screen yet.
 - **Upscaling and frame generation:** With Frame Warp and generated pictures together, generated pictures could go
   missing, and the game's own come too early. Each time the game gave an image, the pictures of the one before that had
   not been shown yet were let go at once. On a GeForce RTX 5080 that makes 40 images a second, nearly every generated
