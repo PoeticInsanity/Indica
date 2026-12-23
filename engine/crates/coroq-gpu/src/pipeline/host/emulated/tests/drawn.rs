@@ -50,6 +50,9 @@ fn adapter() -> (IDXGIAdapter1, ID3D12Device, String) {
         };
         let desc = adapter.GetDesc1().expect("its name");
         let name = String::from_utf16_lossy(&desc.Description).trim_end_matches('\0').to_owned();
+        if std::env::var("COROQ_D3D12_DRED").as_deref() == Ok("1") {
+            crate::host::keep_a_trail();
+        }
         let mut device: Option<ID3D12Device> = None;
         D3D12CreateDevice(&adapter, D3D_FEATURE_LEVEL_12_0, &mut device).expect("a device");
         (adapter, device.expect("a device"), name)
@@ -392,6 +395,7 @@ fn every_pixel_program_of_a_file_draws_alike_without_the_cards_weights() {
             let Some(container) = programs.lock().expect("the programs").next() else { return };
             let name = crate::pipeline::containers::short_hash(blake3::hash(&container)).to_string();
             let said = compared(&mut board, &container, seeds);
+            crate::host::stop_if_lost(&device, &format!("{name}\t{:?}", said.as_ref().err()));
             let mut sums = sums.lock().expect("sums");
             match said {
                 Ok(None) => {}
@@ -451,10 +455,10 @@ fn compared(board: &mut Board, container: &[u8], seeds: u32) -> Result<Option<(b
         for ((way, _), sum) in WAYS.into_iter().zip(&mut ways) {
             let most = if board.warp && way != Corners::InDepth { 0.0 } else { ROUNDED };
             let mut drawn = Vec::new();
-            for pixel in [&native, &without] {
+            for (pixel, which) in [(&native, "with its weights"), (&without, "without them")] {
                 let ahead = drawable::ahead_of(&native, pixel, seed, way)?;
                 let pipeline = board.pipeline(&ahead, pixel).map_err(|e| format!("no pipeline: {e}"))?;
-                drawn.push(board.drawn(Drawn::Triangles(&pipeline), pixel)?);
+                drawn.push(board.drawn(Drawn::Triangles(&pipeline), pixel).map_err(|e| format!("{which}, {e}"))?);
             }
             sum.add(unlike(&drawn[0], &drawn[1], most));
         }
@@ -493,8 +497,8 @@ fn drawn_as_vertices(board: &mut Board, container: &[u8]) -> Result<Unlike, Stri
     }
     let [own, vertices] = made.map(|made| made.map_err(reason));
     let words = Drawable { dxil: Vec::new(), targets: vec![(0, Written::Words)], depth: false, ends: true };
-    let own = board.drawn(Drawn::Groups(&own?), &words)?;
-    let vertices = board.drawn(Drawn::Groups(&vertices?), &words)?;
+    let own = board.drawn(Drawn::Groups(&own?), &words).map_err(|e| format!("as it is, {e}"))?;
+    let vertices = board.drawn(Drawn::Groups(&vertices?), &words).map_err(|e| format!("as vertices, {e}"))?;
     Ok(unlike(&own, &vertices, 0.0))
 }
 
@@ -516,6 +520,7 @@ fn every_mesh_program_of_a_file_draws_alike_as_vertices() {
             }
             let name = crate::pipeline::containers::short_hash(blake3::hash(&container));
             let said = drawn_as_vertices(&mut board, &container);
+            crate::host::stop_if_lost(device, &format!("{name}\t{:?}", said.as_ref().err()));
             let (programs, all) = &mut *sums.lock().expect("sums");
             match said {
                 Ok(u) => {

@@ -128,6 +128,7 @@ fn a_driver_makes_every_form_of_a_file_it_makes_the_program_of() {
             Ok(Some(tried)) => tried.both(),
             Err(why) => [Err(why.clone()), Err(why)],
         };
+        crate::host::stop_if_lost(&crate::host::host().expect("a device").device, &name);
         let mut sums = sums.lock().expect("sums");
         match said {
             [Ok(own), Ok(form)] => {

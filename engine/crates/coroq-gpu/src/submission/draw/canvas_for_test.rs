@@ -188,8 +188,8 @@ impl Canvas {
             self.sent += 1;
             self.queue.Signal(&self.fence, self.sent).expect("signal");
             self.fence.SetEventOnCompletion(self.sent, HANDLE::default()).expect("done");
-            device().GetDeviceRemovedReason().expect("the device is still there");
         }
+        crate::host::stop_if_lost(device(), "a list of the tests");
     }
 
     pub(super) fn drawn(&mut self, draws: &[Draw]) -> Picture {
