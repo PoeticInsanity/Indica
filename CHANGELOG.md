@@ -122,12 +122,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   the screen, takes the shadows of the second one, about five times coarser. The number, from 1 to 3, makes that room
   as many times wider, and its points with it: 1.5 with a map of 3072 points keeps them as fine as they are today. A
   room that the game's scripts choose is kept. `COROQ_TURNS=COROQ_SUN_SHADOW_EDGES:7` compares both in one run.
-- **Picture:** `COROQ_RR_SHARP_REFLECTIONS=1`, off by default and still being measured, for DLSS Ray Reconstruction. The
-  game blurs its ray-traced reflections a last time before Ray Reconstruction cleans them in its turn: what is glossy
-  without being a mirror, such as car paint, a wet road or a polished floor, loses its sharpness twice. With the switch,
-  the game leaves that to Ray Reconstruction while it is at work. Where "RT denoiser tuning" is not Off, as in the
-  RTX 5090 presets, bright lights in the reflections also get back the strength the game gives them, which that setting
-  lowers. Its rays and its lighting stay. `COROQ_TURNS=COROQ_RR_SHARP_REFLECTIONS:4` compares both in one run.
 - **Launcher:** When DLSS 5's file, `nvngx_dlssnr.dll`, is missing, changed or not signed by NVIDIA, its row now also
   offers "Choose the file…", for a PC where Repair cannot download it. The file you choose is checked first: on an
   RTX 50, any version of the model signed by NVIDIA is taken; on an RTX 40, only the one that comes with Coroq. A
@@ -351,6 +345,14 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   of seventeen on an 8 GB one, 200 milliseconds at the most. Letting 2,300 go only gave some 100 MB of the card back.
   They are now let go only when the PC itself is short of memory: under 4 GB left of what Windows can promise
   (`COROQ_KEPT_PAST_CEILING=0`: from six tenths on, as before).
+- **Picture:** With DLSS Ray Reconstruction, full-resolution reflections are sharper and brighter on polished floors
+  where "RT denoiser tuning" is not Off, as in the RTX 5090 presets. The game blurred them a last time before Ray
+  Reconstruction cleaned them in its turn, and that setting lowered the bright lights in them. In our tests, the windows
+  of a house show 1.8 to 2.5 times the detail in its tiled floors, and 1.2 to 1.5 times in its wooden one. Streets at
+  night, cars and water look the same, we saw no new flicker, and the card takes no longer. We played it on an RTX 5080
+  with that setting on Max, not with the presets themselves, which need more memory. `COROQ_RR_SHARP_REFLECTIONS=0`: as
+  before. `=1`: at half resolution and with that setting Off too, where we saw little gain.
+  `COROQ_TURNS=COROQ_RR_SHARP_REFLECTIONS:4` compares both in one run.
 - **Launcher:** Play no longer checks the prepared shaders again when nothing that check reads has changed since the last
   one, which the launcher makes after each game: the lists of pipelines, the shader cache, the engine, the game, the
   graphics settings, the card and its driver. After any change they are checked as before.

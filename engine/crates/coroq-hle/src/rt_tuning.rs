@@ -29,7 +29,6 @@ const SSR_STEPS: i32 = 32;
 const ATLAS: i32 = 16;
 
 const SHARP_SWITCH: &str = "COROQ_RR_SHARP_REFLECTIONS";
-const SHARP_BY_DEFAULT: bool = false;
 const TITLE_BLURS_FROM: f32 = 0.0;
 const BLUR_NOTHING: f32 = 1.0e9;
 
@@ -158,22 +157,44 @@ fn rr_denoiser() -> RrDenoiser {
     *ASKED.get_or_init(|| parse_rr_denoiser(std::env::var("COROQ_RR_DENOISER").ok().as_deref()))
 }
 
-fn parse_sharp(value: Option<&str>) -> bool {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Sharp {
+    Always,
+    WithLookAtFullSize,
+    Never,
+}
+
+fn parse_sharp(value: Option<&str>) -> Sharp {
     match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
-        Some("1" | "on" | "true") => true,
-        Some("0" | "off" | "false") => false,
-        _ => SHARP_BY_DEFAULT,
+        Some("1" | "on" | "true") => Sharp::Always,
+        Some("0" | "off" | "false") => Sharp::Never,
+        _ => Sharp::WithLookAtFullSize,
     }
 }
 
-fn sharp_asked() -> bool {
-    static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| parse_sharp(std::env::var(SHARP_SWITCH).ok().as_deref()))
+fn sharp_asked() -> Sharp {
+    static ASKED: OnceLock<Sharp> = OnceLock::new();
+    *ASKED.get_or_init(|| parse_sharp(std::env::var(SHARP_SWITCH).ok().as_deref()))
 }
 
-fn sharp_now() -> bool {
+fn sharp_wanted(asked: Sharp, look: bool, full_size: bool) -> bool {
+    match asked {
+        Sharp::Always => true,
+        Sharp::WithLookAtFullSize => look && full_size,
+        Sharp::Never => false,
+    }
+}
+
+unsafe fn full_size(s: &Sites) -> bool {
+    unsafe { read::<u8>(s.upscale) == FULL_SIZE }
+}
+
+fn sharp_now(s: &Sites) -> bool {
     static TURNS: Turns = Turns::of(SHARP_SWITCH);
-    SHARP_READY.load(Relaxed) && coroq_gpu::presentation::upscale::rr::denoising() && TURNS.on()
+    SHARP_READY.load(Relaxed)
+        && sharp_wanted(sharp_asked(), TUNING.load(Relaxed), unsafe { full_size(s) })
+        && coroq_gpu::presentation::upscale::rr::denoising()
+        && TURNS.on()
 }
 
 fn sharp(t: Tune) -> Tune {
@@ -262,6 +283,7 @@ fn upscale_for_tier(tier: i32, ultra_ready: bool) -> u8 {
 
 const FULL_TIER: i32 = 3;
 const RETAIL_UPSCALE: u8 = 1;
+const FULL_SIZE: u8 = 0;
 
 #[derive(Clone, Copy, Debug)]
 struct Sites {
@@ -540,8 +562,8 @@ unsafe fn hold_blur(s: &Sites, off: bool) {
 }
 
 fn place_sharp(s: &Sites) {
-    let on = sharp_asked();
-    if on {
+    let asked = sharp_asked();
+    if sharp_wanted(asked, mode().0 != OFF, true) {
         let from: f32 = unsafe { read(s.blur_from) };
         if from != TITLE_BLURS_FROM {
             tracing::warn!(from, "ray tracing look: the title's own blur does not begin where it was expected; it is left as it is");
@@ -550,7 +572,11 @@ fn place_sharp(s: &Sites) {
         SHARP_READY.store(true, Relaxed);
     }
     tracing::info!(
-        on,
+        when = match asked {
+            Sharp::Always => "always",
+            Sharp::WithLookAtFullSize => "with a look, for reflections of full size",
+            Sharp::Never => "never",
+        },
         "ray tracing look: while Ray Reconstruction denoises, no blur of the title's own on the reflections, and its own \
          weight for their bright light ({SHARP_SWITCH})"
     );
@@ -895,7 +921,7 @@ pub fn frame() {
     let Some(s) = SITES.get() else { return };
     watch_spacing(s);
     unsafe { sync_upscale(s) };
-    let for_rr = sharp_now();
+    let for_rr = sharp_now(s);
     if SHARP_READY.load(Relaxed) {
         unsafe { hold_blur(s, for_rr) };
     }
@@ -997,8 +1023,21 @@ mod tests {
             assert_eq!(Tune { cap: t.cap, ramp: t.ramp, bright_weight: t.bright_weight, reach_scale: t.reach_scale, ..s }, t);
             assert_eq!(s.denoise, s.spatial > 0, "the title's denoiser lists the blur's tiles in a buffer it binds only for a blur");
         }
-        assert!(!parse_sharp(None) && !parse_sharp(Some("0")) && !parse_sharp(Some(" OFF ")));
-        assert!(parse_sharp(Some("1")) && parse_sharp(Some(" On ")));
+    }
+
+    #[test]
+    fn ray_reconstruction_gets_sharp_reflections_with_a_look_at_full_size_or_when_asked() {
+        for value in [None, Some(""), Some("auto")] {
+            assert_eq!(parse_sharp(value), Sharp::WithLookAtFullSize);
+        }
+        assert_eq!([Some("0"), Some(" OFF ")].map(parse_sharp), [Sharp::Never; 2]);
+        assert_eq!([Some("1"), Some(" On ")].map(parse_sharp), [Sharp::Always; 2]);
+        for (look, full_size) in [(false, false), (false, true), (true, false), (true, true)] {
+            assert!(sharp_wanted(Sharp::Always, look, full_size) && !sharp_wanted(Sharp::Never, look, full_size));
+            assert_eq!(sharp_wanted(Sharp::WithLookAtFullSize, look, full_size), look && full_size);
+        }
+        assert_eq!(upscale_for_tier(FULL_TIER, true), FULL_SIZE);
+        assert_eq!(upscale_for_tier(FULL_TIER - 1, true), RETAIL_UPSCALE);
     }
 
     #[test]
