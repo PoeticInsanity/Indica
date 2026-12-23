@@ -134,6 +134,7 @@ fn alone(name: &str) -> bool {
     let output = std::process::Command::new(std::env::current_exe().expect("test executable"))
         .args(["--exact", &filter, "--nocapture", "--test-threads=1"])
         .envs([(CHILD, "1"), ("COROQ_D3D12_WARP", "1"), ("COROQ_PC_HEAP_GRAIN", "1"), ("COROQ_GPU_UPLOAD_HEAPS", "none")])
+        .env_remove("COROQ_CARD_AS")
         .output()
         .expect("the test in a process of its own");
     let said = String::from_utf8_lossy(&output.stdout);
