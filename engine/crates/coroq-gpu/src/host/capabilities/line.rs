@@ -107,7 +107,7 @@ pub(crate) fn line(c: &Caps) -> String {
     if missing.is_empty() {
         s.push_str(" -> no pipeline refused for one");
     } else {
-        let _ = write!(s, " -> pipelines that use {} REFUSED (draws dropped)", missing.join(", "));
+        let _ = write!(s, " -> a program that still asks for {} once translated REFUSED (its draws dropped)", missing.join(" or "));
     }
     let _ = write!(s, "; typed UAV loads of additional formats {}", yn(c.typed_loads_additional));
     if !c.typed.is_empty() {
@@ -166,7 +166,7 @@ pub(crate) fn line(c: &Caps) -> String {
         s,
         "; mesh shaders tier {} -> {}",
         dotted(c.mesh_shader_tier, 10),
-        if c.mesh_shader_tier > 0 && c.shader_model >= 0x66 { "translated" } else { "their pipelines REFUSED" }
+        if c.mesh_shader_tier > 0 && c.shader_model >= 0x66 { "translated" } else { "see the line \"mesh programs\"" }
     );
     let _ = write!(
         s,
@@ -204,5 +204,18 @@ mod tests {
             let said = said(apart, setting);
             assert!(said.contains(&format!("alias pool host copies {pool}")), "{said}");
         }
+    }
+
+    #[test]
+    fn a_card_without_mesh_shaders_is_not_said_to_refuse_what_is_drawn_in_another_form() {
+        let said = |weights, tier| {
+            let features = vec![("int64", true), ("barycentrics", weights), ("ROVs", weights)];
+            line(&Caps { features, mesh_shader_tier: tier, shader_model: 0x66, ..Caps::default() })
+        };
+        let without = said(false, 0);
+        assert!(without.contains("-> a program that still asks for barycentrics or ROVs once translated REFUSED"), "{without}");
+        assert!(without.contains("; mesh shaders tier 0.0 -> see the line \"mesh programs\""), "{without}");
+        let with = said(true, 10);
+        assert!(with.contains("-> no pipeline refused for one") && with.contains("; mesh shaders tier 1.0 -> translated"), "{with}");
     }
 }
