@@ -378,7 +378,7 @@
   "adviceDriverOld": "驱动日期为 {0}。建议安装显卡厂商提供的最新驱动以提高兼容性。",
   "adviceMfgDriver": "RTX 50 系列的 DLSS ×3/×4 需要 NVIDIA {0} 或更高版本的驱动程序。请通过 NVIDIA 应用或官网更新。",
   "adviceDriverUnknown": "无法从驱动读取此信息。请更新显卡驱动后重新打开 Coroq。",
-  "adviceVram": "建议至少 {0} GB。低于此容量时，纹理更简单，城市更慢。",
+  "adviceVram": "建议至少 {0} GB。低于此容量时，纹理更简单，城市中的 FPS 更低。",
   "adviceIntegrated": "集成显卡与系统共用内存，速度慢得多。强烈建议使用独立显卡。",
   "adviceRebar": "为提升性能，请在 BIOS（UEFI）中依次开启“Above 4G Decoding”和“Resizable BAR”（AMD 主板上为“Smart Access Memory”），保存并重启。",
   "adviceRebarUnknown": "Coroq 无法读取此项。可在显卡控制面板（NVIDIA、AMD）查看 Resizable BAR 是否开启。",

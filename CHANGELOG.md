@@ -196,9 +196,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher and in-game menu:** The help under a setting no longer repeats the name of that setting. It goes straight
   to what the setting changes, in the nine languages.
 - **Launcher:** A Radeon RX 9070 or 9070 XT, on a PC with 32 GB of memory, is advised Series X, not Series S. In the
-  benchmarks of 16 players' PCs, its heaviest area runs at 31 images per second on Series X, where a GeForce RTX 5070,
-  advised Series X too, gives 28. Series S adds almost nothing: 33, on 9 PCs. The other RX 9000 cards keep Series S,
-  for want of as many results. A game already set keeps its console, and Optimize offers the change.
+  benchmarks of 16 players' PCs, its heaviest area runs at 31 FPS on Series X, where a GeForce RTX 5070, advised Series
+  X too, gives 28. Series S adds almost nothing: 33, on 9 PCs. The other RX 9000 cards keep Series S, for want of as
+  many results. A game already set keeps its console, and Optimize offers the change.
 - **Memory and streaming:** The memory of the game's sound is kept at hand as the game fills it, by a thread of Coroq's.
   All of it was taken as soon as the game asked for it, filled or not, 255 to 404 MB, and the thread of the game that
   starts its sound waited while Windows cleared it: 0.6 to 1.6 seconds at each start (`COROQ_AUDIO_RESIDENT_USED=0`: as
@@ -280,33 +280,33 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   than the faster RX 9070. The launcher did not know that card, nor the Arc A580, and took them for any card with as
   much memory. Both now have a figure of their own. Your first benchmark replaces it, as before.
 - **Launcher:** Before the first benchmark, the estimate of the smaller cards no longer promises twice what they can do.
-  A card the launcher did not know was given the figure of its memory: at 1080p, 23 images per second for a GeForce GTX
-  1650, a Radeon 780M or an Arc A310, more than for a GTX 1660. Laptop cards named with an M or an S were not known
-  either, and an Arc A770M was advised a sharper mode than an Arc A770. They now have a figure of their own, as do the
-  GTX 1070 and 1080, the RTX 2050, 4050 and 5050, the Radeon RX 5500, 6400 and 6500, and every chip that shares the
-  PC's memory; the GTX 1060, GTX 1660 and RX 5700 had one that was too high. All come from public rankings beside cards
-  that players measured. Your first benchmark replaces them, as before.
+  A card the launcher did not know was given the figure of its memory: at 1080p, 23 FPS for a GeForce GTX 1650, a Radeon
+  780M or an Arc A310, more than for a GTX 1660. Laptop cards named with an M or an S were not known either, and an Arc
+  A770M was advised a sharper mode than an Arc A770. They now have a figure of their own, as do the GTX 1070 and 1080,
+  the RTX 2050, 4050 and 5050, the Radeon RX 5500, 6400 and 6500, and all integrated graphics; the GTX 1060, GTX 1660
+  and RX 5700 had one that was too high. All come from public rankings beside cards that players measured. Your first
+  benchmark replaces them, as before.
 - **Launcher:** Before the first benchmark, the advice follows what players measured on the same card. At 1440p, a
-  Radeon RX 9070 or 7800 XT and a GeForce RTX 5070 are advised Quality: they hold 30 images per second with it, and
-  gained nothing in Performance, which they were given. A GeForce RTX 3090, 3070 or 2060 is no longer promised far
-  more images per second than players get.
-- **Launcher:** A chip that shares the PC's memory, such as a Radeon 780M or 8060S, is always advised Series S. On a PC
-  that keeps 12 GB or more of its memory for the chip, it was advised Series X and 60 images per second, like a card
-  of its own with as much memory. `coroq-cli recommend` now gives "integrated graphics" as the reason, not "0 GB card".
+  Radeon RX 9070 or 7800 XT and a GeForce RTX 5070 are advised Quality: they hold 30 FPS with it, and gained nothing in
+  Performance, which they were given. A GeForce RTX 3090, 3070 or 2060 is no longer promised far more FPS than players
+  get.
+- **Launcher:** Integrated graphics, such as a Radeon 780M or 8060S, are always advised Series S. On a PC that keeps 12
+  GB or more of its memory for them, they were advised Series X and 60 FPS, like a graphics card with as much memory.
+  `coroq-cli recommend` now gives "integrated graphics" as the reason, not "0 GB card".
 - **Launcher:** Before the first benchmark, the line under Frame generation about too few rendered frames goes by the
   card. It went by its memory: with 16 GB there was none, even for a Radeon RX 9060 XT or an Arc A770, which are
-  estimated under 30 images per second without it.
+  estimated under 30 FPS without it.
 - **Launcher:** Windows' GPU scheduler is asked for on a GeForce RTX only, the cards whose DLSS makes frames. While it
   was off, a GeForce GTX, a Radeon or an Arc was told to turn it on and to restart the PC, for a frame generation
   these cards do not have.
 - **Launcher:** Without Resizable BAR, the advice names only what the launcher lowers for that card: streaming memory,
   texture detail or both. It named both on every card, even where it lowers nothing: with 4 to 6 GB, and in Series S
   with 16 GB.
-- **Launcher:** On the first start, the page about your PC names no console version nor preset for a graphics card
-  that cannot start the games. They stood right under the reason it cannot. On a chip that shares the PC's memory,
-  such as a Radeon 780M, it says integrated graphics instead of 1 GiB of video memory.
+- **Launcher:** On the first start, the page about your PC names no console version nor preset for a graphics card that
+  cannot start the games. They stood right under the reason it cannot. For a chip such as the Radeon 780M, it says
+  integrated graphics instead of 1 GiB of video memory.
 - **Launcher and in-game menu:** The warnings about video memory under Frame generation speak of 8 GB or less. On a
-  card of 4 or 6 GB, or a chip that shares the PC's memory, they read as if it had 8 GB.
+  card of 4 or 6 GB, or on integrated graphics, they read as if it had 8 GB.
 - **Launcher:** In English, an agent's request says how many runs it asks for. It said "Games: 3" under the name of one
   game.
 - **Launcher and Setup:** The notes shown on hover are written in the same letters as the rest. They had those of
@@ -411,10 +411,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   of threads if memory falls short: all of them work while 2 GB stay free, half of them while 1.5 GB do. "Normal" and
   "Discreet" follow the same measure, keep their own limit of threads and leave more memory free
   (`COROQ_PRECOMPILE_MEASURED=0`: as before).
-- **Launcher:** With less than 8 GB of video memory, the check of the PC says what to expect: simpler textures and
-  slower cities. It asked to choose the Performance preset, above a line that says games start with it. Where the
-  settings need more memory than such a card has, the launcher names those that need the least, and no longer says
-  that nothing is left to reduce.
+- **Launcher:** With less than 8 GB of video memory, the check of the PC says what to expect: simpler textures and lower
+  FPS in cities. It asked to choose the Performance preset, above a line that says games start with it. Where the
+  settings need more memory than such a card has, the launcher names those that need the least, and no longer says that
+  nothing is left to reduce.
 - **Launcher:** The check of the PC names an Arc A card, such as an A380 or an A750, above the surfaces it still misses.
   A list of Direct3D features stood in the place of its name.
 - **Crash reports:** When a damaged block of memory ends the game (code `0xC0000374`), the crash file names the module

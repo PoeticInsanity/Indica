@@ -378,7 +378,7 @@
   "adviceDriverOld": "Data sterownika: {0}. Dla najlepszej zgodności zainstaluj najnowszy sterownik producenta karty.",
   "adviceMfgDriver": "DLSS ×3/×4 na kartach RTX 50 wymaga sterownika NVIDIA {0} lub nowszego. Zaktualizuj go w aplikacji NVIDIA lub na stronie.",
   "adviceDriverUnknown": "Sterownik nie podał tych danych. Zaktualizuj go i ponownie otwórz Coroq.",
-  "adviceVram": "Zalecane co najmniej {0} GB. Przy mniejszej ilości tekstury są prostsze, a miasta wolniejsze.",
+  "adviceVram": "Zalecane co najmniej {0} GB. Przy mniejszej ilości tekstury są prostsze, a w miastach jest mniej FPS.",
   "adviceIntegrated": "Grafika zintegrowana korzysta z pamięci RAM i jest znacznie wolniejsza. Zdecydowanie zalecamy dedykowaną kartę graficzną.",
   "adviceRebar": "Dla lepszej wydajności włącz w BIOS (UEFI) najpierw „Above 4G Decoding”, potem „Resizable BAR” („Smart Access Memory” na płytach AMD). Zapisz zmiany i uruchom komputer ponownie.",
   "adviceRebarUnknown": "Coroq nie odczytał tego ustawienia. Sprawdź stan Resizable BAR w panelu karty graficznej (NVIDIA, AMD).",

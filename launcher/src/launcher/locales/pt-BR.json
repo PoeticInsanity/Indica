@@ -378,7 +378,7 @@
   "adviceDriverOld": "Este driver é de {0}. Instale o driver mais recente do fabricante da sua GPU para melhor compatibilidade.",
   "adviceMfgDriver": "Na RTX 50, o DLSS ×3/×4 exige o driver NVIDIA {0} ou mais recente. Atualize pelo app da NVIDIA ou pelo site.",
   "adviceDriverUnknown": "O driver não conseguiu informar isso. Atualize o driver de vídeo e abra o Coroq de novo.",
-  "adviceVram": "Recomenda-se {0} GB ou mais. Com menos, espere texturas mais simples e cidades mais lentas.",
+  "adviceVram": "Recomenda-se {0} GB ou mais. Com menos, espere texturas mais simples e menos FPS nas cidades.",
   "adviceIntegrated": "Gráficos integrados usam a memória RAM do PC e são muito mais lentos. Uma placa de vídeo dedicada é altamente recomendada.",
   "adviceRebar": "Ative-o na BIOS para um desempenho melhor. Como fazer: nas configurações da BIOS (UEFI), ative “Above 4G Decoding” e depois “Resizable BAR” (“Smart Access Memory” em placas-mãe AMD), salve e reinicie.",
   "adviceRebarUnknown": "O Coroq não conseguiu ler isso aqui: o painel da sua placa de vídeo (NVIDIA, AMD) mostra se o Resizable BAR está ativo.",

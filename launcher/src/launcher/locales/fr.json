@@ -378,7 +378,7 @@
   "adviceDriverOld": "Ce pilote date de {0}. Installez le dernier pilote du fabricant de votre carte graphique pour une meilleure compatibilité.",
   "adviceMfgDriver": "Sur RTX 50, DLSS ×3/×4 nécessite le pilote NVIDIA {0} ou plus récent. Mettez-le à jour depuis l’app NVIDIA ou sur le site.",
   "adviceDriverUnknown": "Le pilote n’a pas pu le fournir. Mettez à jour le pilote graphique, puis rouvrez Coroq.",
-  "adviceVram": "{0} Go ou plus sont recommandés. En dessous, attendez-vous à des textures plus simples et à des villes plus lentes.",
+  "adviceVram": "{0} Go ou plus sont recommandés. En dessous, attendez-vous à des textures plus simples et à moins de FPS en ville.",
   "adviceIntegrated": "Une puce graphique intégrée utilise la mémoire vive (RAM) du PC et reste bien plus lente. Une carte graphique dédiée est fortement recommandée.",
   "adviceRebar": "Activez-le dans le BIOS pour de meilleures performances. Comment faire : dans les paramètres du BIOS (UEFI), activez « Above 4G Decoding », puis « Resizable BAR » (« Smart Access Memory » sur les cartes mères AMD), enregistrez et redémarrez.",
   "adviceRebarUnknown": "Coroq n’a pas pu le lire ici : le panneau de votre carte graphique (NVIDIA, AMD) indique si Resizable BAR est activé.",
