@@ -67,6 +67,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher and in-game menu:** In Chinese, two sentences in a row follow each other without a gap, as Chinese is
   written: the notices about updates, repairs, disk space and memory, the advice on the graphics card and what is
   said about frame generation.
+- **Launcher and in-game menu:** In Russian and in Polish, the full texture detail agrees with the name of its row.
 
 ## [1.4.2] - 2026-12-23
 
