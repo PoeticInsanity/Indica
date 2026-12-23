@@ -130,9 +130,12 @@ static TURNS: Turns = Turns::of(FILL);
 static FILLS: AtomicBool = AtomicBool::new(false);
 static FRAME: AtomicU32 = AtomicU32::new(0);
 
+const RECORDER_SEAT: &str = "COROQ_RECORDER_PRIORITY";
+static SEAT_TURNS: Turns = Turns::of(RECORDER_SEAT);
+
 thread_local! {
     static RUNS_AHEAD: Cell<bool> = const { Cell::new(false) };
-    static SEATED: Cell<bool> = const { Cell::new(false) };
+    static SEATED: Cell<Option<Raise>> = const { Cell::new(None) };
 }
 
 static SEATS: AtomicU64 = AtomicU64::new(0);
@@ -177,9 +180,9 @@ extern "system" fn run_task(task: usize, context: usize, async_context: usize) -
         unsafe { schedule::phase_of(task, &b.layout) }
     };
     if let Some(seat) = b.seat
-        && !SEATED.replace(true)
+        && SEATED.get().is_some() != SEAT_TURNS.on()
     {
-        seat_thread(seat);
+        change_seat(seat);
     }
     let of = phase.filter(|_| frame_chain::on()).map(|p| (p.id, split::part_of(p.at)));
     let chained = of.map(|(id, part)| frame_chain::phase(id, part.map_or(0, split::Part::number)));
@@ -219,11 +222,17 @@ extern "system" fn run_task(task: usize, context: usize, async_context: usize) -
 }
 
 #[cold]
-fn seat_thread(seat: i32) {
-    let error = unsafe { GetLastError() };
-    if let Raise::From(_) = schedule::raise(&mut CurrentThread, seat) {
-        SEATS.fetch_add(1, Ordering::Relaxed);
+fn change_seat(seat: i32) {
+    let higher = |raised| u64::from(matches!(raised, Raise::From(_)));
+    if let Some(raised) = SEATED.take() {
+        SEATS.fetch_sub(higher(raised), Ordering::Relaxed);
+        put_back(raised);
+        return;
     }
+    let error = unsafe { GetLastError() };
+    let raised = schedule::raise(&mut CurrentThread, seat);
+    SEATS.fetch_add(higher(raised), Ordering::Relaxed);
+    SEATED.set(Some(raised));
     unsafe { SetLastError(error) };
 }
 
@@ -628,7 +637,7 @@ pub(super) fn install(
     let mut processors = None;
     let boost = std::env::var("COROQ_PHASE_BOOST").ok();
     let raise_every_part = schedule::raise_every_part(boost.as_deref());
-    let seat_asked = std::env::var("COROQ_RECORDER_PRIORITY").ok();
+    let seat_asked = std::env::var(RECORDER_SEAT).ok();
     let raise = schedule::raise_on(
         boost.as_deref(),
         || {
@@ -891,6 +900,21 @@ mod tests {
             (picked..PICKED.load(Ordering::Relaxed)).for_each(|_| AHEAD.finished());
             taken
         }
+    }
+
+    #[test]
+    fn a_recording_thread_leaves_its_seat_and_takes_it_again() {
+        std::thread::spawn(|| {
+            let own = CurrentThread.get();
+            let seen = [(); 4].map(|()| {
+                change_seat(schedule::SEAT);
+                (CurrentThread.get(), SEATED.get())
+            });
+            let seated = (schedule::SEAT, Some(Raise::From(own)));
+            assert_eq!(seen, [seated, (own, None), seated, (own, None)]);
+        })
+        .join()
+        .unwrap();
     }
 
     #[test]

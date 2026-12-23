@@ -29,7 +29,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   too.
 - **Diagnostics:** `COROQ_TURNS=<switch>:7` turns a switch on for seven seconds of a measured flight, then off for seven,
   and so on, so that one run of the benchmark compares both. Only switches that can change while the game runs take part:
-  `COROQ_PHASE_FILL`, `COROQ_LIGHTING_SPLIT`, `COROQ_TICK_PACE` and `COROQ_SEND_EARLY` do.
+  `COROQ_PHASE_FILL`, `COROQ_LIGHTING_SPLIT`, `COROQ_RECORDER_PRIORITY`, `COROQ_TICK_PACE` and `COROQ_SEND_EARLY` do.
 
 ## [1.4.0] - 2026-12-23
 
