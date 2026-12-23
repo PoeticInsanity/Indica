@@ -3,6 +3,9 @@ use crate::pipeline::translator::shadow_tiles;
 use std::path::Path;
 use std::sync::OnceLock;
 
+#[cfg(test)]
+mod on_warp;
+
 const FULL: &str = "07c93bfb77fecebb";
 const FULLRES: &str = "4e816e1ef600ddcf";
 

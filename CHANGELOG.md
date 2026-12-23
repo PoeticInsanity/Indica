@@ -539,6 +539,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   at a low angle, the grooves of the concrete break up there, in the relief that the light falls on. The relief of this
   concrete is now read at its own level. Its color, its stains and every other texture keep the sharpness chosen in the
   settings (`COROQ_ROAD_RELIEF=0`: as before).
+- **Picture:** Ray-traced shadows of lamps are drawn by tiles of 8 by 8 pixels, and each tile keeps a few marks from one
+  image to the next. Part of a tile could erase them while the rest had yet to read them. The two parts then drew the
+  shadow in two ways, and squares could flicker at its edge. The marks are now written once, after the whole tile has
+  read them. On Intel cards, each quarter of a tile also took one decision alone; the whole tile now takes it together.
 
 ## [1.4.2] - 2026-12-23
 
