@@ -49,9 +49,12 @@ pub(crate) fn configure(vendor: u32, device: u32) {
     let _ = OPTIONS.set(options);
 }
 
+fn own_card(device: u32) -> bool {
+    (0x7300..=0x75FF).contains(&device)
+}
+
 fn generation(vendor: u32, device: u32, integrated: Option<&str>) -> Option<Generation> {
-    let own_card = (0x7300..=0x75FF).contains(&device);
-    let known = own_card || vendor_profile::state(Lever::AmdIntegrated, integrated, vendor) == Some(true);
+    let known = own_card(device) || vendor_profile::state(Lever::AmdIntegrated, integrated, vendor) == Some(true);
     if vendor != vendor_profile::AMD || !known {
         return None;
     }
@@ -81,13 +84,14 @@ fn select(
     };
     let fades =
         vendor_profile::state_on(Lever::AmdFadeMask, value(Lever::AmdFadeMask.switch()).as_deref(), (vendor, device));
-    let profile = AmdProfile::select(
-        generation,
-        enabled(Lever::AmdHeapFirst),
-        enabled(Lever::AmdKillExit),
-        enabled(Lever::AmdUavCoherence),
-    )
-    .with_fades(fades == Some(true));
+    let leaves = if own_card(device) {
+        enabled(Lever::AmdKillExit)
+    } else {
+        vendor_profile::asked(value(Lever::AmdKillExit.switch()).as_deref()) == Some(true)
+    };
+    let profile =
+        AmdProfile::select(generation, enabled(Lever::AmdHeapFirst), leaves, enabled(Lever::AmdUavCoherence))
+            .with_fades(fades == Some(true));
     let options = Options {
         roots: enabled(Lever::AmdRoots),
         guard: enabled(Lever::AmdCompilerGuard),
@@ -198,9 +202,10 @@ fn rdna_hosts_are_amd_cards_with_waves_of_32_and_64() {
 #[test]
 fn an_integrated_radeon_takes_the_forms_of_its_generation() {
     use vendor_profile::AMD;
-    let of = |id, integrated: Option<&str>| {
-        select(AMD, id, |name| integrated.filter(|_| name == Lever::AmdIntegrated.switch()).map(str::to_owned))
+    let of = |id, switch: Option<(Lever, &str)>| {
+        select(AMD, id, |name| switch.filter(|(lever, _)| name == lever.switch()).map(|(_, value)| value.to_owned()))
     };
+    let kills = |value| Some((Lever::AmdKillExit, value));
     for id in 0..=0xFFFF {
         let card = match super::amd_arch(id) {
             AmdArch::Rdna1 | AmdArch::Rdna2 => 0x73DF,
@@ -208,13 +213,15 @@ fn an_integrated_radeon_takes_the_forms_of_its_generation() {
             AmdArch::Rdna4 => 0x7550,
             _ => 0,
         };
-        assert_eq!(of(id, None), of(card, None), "{id:#06x}");
-        let own_card = (0x7300..=0x75FF).contains(&id);
-        assert_eq!(of(id, Some("0")), if own_card { of(id, None) } else { Default::default() }, "{id:#06x}");
+        for value in ["0", "1"] {
+            assert_eq!(of(id, kills(value)), of(card, kills(value)), "{id:#06x}");
+        }
+        let alone = if own_card(id) { of(id, None) } else { Default::default() };
+        assert_eq!(of(id, Some((Lever::AmdIntegrated, "0"))), alone, "{id:#06x}");
+        assert_eq!(of(id, None), of(card, if own_card(id) { None } else { kills("0") }), "{id:#06x}");
     }
-    for (id, card) in [(0x163F, 0x73DF), (0x164E, 0x73DF), (0x1681, 0x73DF), (0x15BF, 0x744C), (0x1900, 0x744C), (0x1586, 0x744C)] {
+    for id in [0x163F, 0x164E, 0x1681, 0x13C0, 0x15BF, 0x1900, 0x1586] {
         let (profile, options) = of(id, None);
-        assert_eq!((profile, options), of(card, None), "{id:#06x}");
         assert!(profile.key() != 0 && options.roots && options.guard && options.skip_walk, "{id:#06x}");
     }
     assert_eq!(of(0, None).0.key(), 0);
@@ -282,6 +289,10 @@ fn rx_6000_pixels_leave_at_their_kills_unless_a_switch_says_otherwise() {
         assert_eq!(goes_on & LEAVES, 0, "{id:#06x}");
         let left = if rdna2 { goes_on | LEAVES } else { goes_on };
         assert_eq!([key(id, None), key(id, Some("1"))], [left; 2], "{id:#06x}");
+    }
+    for id in [0x163f, 0x164e, 0x1681, 0x13c0] {
+        let goes_on = key(id, Some("0"));
+        assert_eq!([key(id, None), key(id, Some("1"))], [goes_on, goes_on | LEAVES], "{id:#06x}: an integrated chip");
     }
 }
 

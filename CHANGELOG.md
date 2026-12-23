@@ -467,9 +467,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   the other in a pixel shader, and looked at again after the write in a compute shader (`COROQ_ARC_TEXEL_MAX=0`: refused
   as before; `1`: on any card).
 - **AMD:** The Radeon chips inside Ryzen processors and handhelds get the shader forms and the pipeline guards written for
-  AMD's driver, like the Radeon cards of their generation. They ran without them, and prepared their shaders again at
-  each version where a card keeps them. The breakable glass is drawn before the rest on those of the RX 7000 generation
-  too (`COROQ_AMD_INTEGRATED=0`: as before).
+  AMD's driver, like the Radeon cards of their generation. They ran without them. Those of the RX 7000 generation also
+  keep their prepared shaders across updates, and the breakable glass is drawn before the rest on them. Those of the
+  RX 6000 generation still draw the pixels a shader leaves out to the end, so the texture beside them stays exact, and
+  prepare their shaders again at each version (`COROQ_AMD_INTEGRATED=0`: as before).
 - **Intel and NVIDIA:** An Arc B card, the graphics of a Core Ultra 200V and a GeForce GTX no longer translate every shader
   again after an update: the engine knows which translations an update leaves as they were on these cards too, as it did
   on the others (`COROQ_TRANSLATION_TABLES=0`: every shader again, on any card).
