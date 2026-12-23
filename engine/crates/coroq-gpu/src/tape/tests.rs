@@ -440,7 +440,7 @@ fn sent_nothing(folder: &Path) {
         for frame in 0..player.frames() {
             let played = player.frame(frame).expect("played");
             println!("pass {pass}, frame {frame}: {} calls, {:?} of {:?}", played.calls, played.cpu, played.whole);
-            assert!(played.card.is_none() && played.planes.iter().all(|plane| plane.played.is_none()), "something was sent");
+            assert!(played.card.is_none() && played.planes.is_empty(), "something was sent");
             calls.push(played.calls);
         }
         let (lists, expected) = (begun() - before, if pass == TURNED_OFF { 0..=0 } else { NO_LIST_SENT.in_a_pass });

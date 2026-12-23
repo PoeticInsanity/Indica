@@ -451,7 +451,7 @@ impl Player {
         let reads = self.compares_reads.then(reads::ended).flatten();
         self.turns.at_the_end();
         let (mut played, mut planes) = (pictures(), BTreeMap::new());
-        for chunk in self.reader.of(Kind::Shown).filter(|chunk| chunk.b == frame) {
+        for chunk in self.reader.of(Kind::Shown).filter(|chunk| chunk.b == frame && WANTED.load(Relaxed)) {
             let recorded = Picture::read(&self.reader.bytes(chunk)?).context("a picture is damaged")?;
             planes.insert(chunk.a, Plane { number: chunk.a, recorded, played: played.remove(&chunk.a) });
         }
