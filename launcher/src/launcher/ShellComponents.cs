@@ -59,8 +59,8 @@ internal sealed partial class Shell {
             bool on = part.Visibility != Visibility.Visible;
             if (toggled != null) toggled(on);
             set(on);
-            Motion.To(turn,RotateTransform.AngleProperty,on ? 180 : 0,220);
-            if (on) Motion.Come(part,-8,570,0.3);
+            Motion.To(turn,RotateTransform.AngleProperty,on ? 180 : 0,Motion.Ms("arrow"));
+            if (on) Motion.Come(part,-8,Motion.Ms("fold"),0.3);
         };
         return button;
     }
