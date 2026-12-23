@@ -15,8 +15,10 @@ internal sealed partial class Shell {
             var l = new Locale(code);
             var hits = l.Strings.Where(p => HiddenInTexts.IsMatch(p.Value)).Select(p => p.Key).ToList();
             need(hits.Count == 0,code + ": " + String.Join(",",hits));
-            string credit = l.T("benchCredit");
-            need(credit.Contains("enzo_frnt") && credit.Contains("GPL-3.0") && !credit.Contains("MIT") && credit.Contains("Coroq") && (code == "en" || credit != new Locale("en").T("benchCredit")),code + ": the credit " + credit);
+            foreach (string key in new[]{"benchCredit","benchAuthors"}) {
+                string credit = l.T(key);
+                need(credit.Contains("enzo_frnt") && credit.Contains("GPL-3.0") && !credit.Contains("MIT") && credit.Contains("Coroq") && (code == "en" || credit != new Locale("en").T(key)),code + ": the credit " + credit);
+            }
             foreach (string key in new[]{"benchByCamera","benchByRoute","benchByBuiltin","benchByVaried","benchBy_atlantic","benchBy_atlantic_day_night"})
                 need(l.T(key,3).Length > 0 && !l.T(key,3).Contains("enzo_frnt"),code + ": " + key + " leaves the credit to its own line");
             need(!l.Strings.ContainsKey("benchViragePage"),code + ": no page of the tool");
@@ -27,7 +29,7 @@ internal sealed partial class Shell {
         var shell = new Shell(Path.Combine(root,"toolname38"),p2,true);
         shell.page = "settings"; shell.section = "about"; shell.RenderPage(false);
         var texts = LogicalTexts(shell.stage).ToList();
-        need(texts.Contains(shell.T("benchCredit")),"the credit on the About page");
+        need(texts.Contains(shell.T("benchAuthors")),"the credit on the About page");
         need(!texts.Any(t => HiddenInTexts.IsMatch(t)),"nothing of the tool's name or of github on the About page");
         string head = shell.SummaryHead(shell.DemoRuns()[0]);
         need(head.StartsWith("Coroq ") && !HiddenInTexts.IsMatch(head),"the copied summary's first line: " + head);

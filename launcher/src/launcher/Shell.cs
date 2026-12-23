@@ -1075,19 +1075,6 @@ internal sealed partial class Shell : Window {
         if (OpenProbe != null) { OpenProbe(url); return; }
         if (!demo) Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
     }
-    Button IconBtn(string caption,Action act,string style,Geometry mark) {
-        var button = new Button { Style = S(style), ToolTip = caption };
-        var row = new StackPanel { Orientation = Orientation.Horizontal };
-        var shape = new System.Windows.Shapes.Path { Data = mark, Width = 15, Height = 15, Stretch = Stretch.Uniform,
-            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0,0,9,0) };
-        shape.SetBinding(System.Windows.Shapes.Shape.FillProperty,new System.Windows.Data.Binding("Foreground") { Source = button });
-        row.Children.Add(shape);
-        row.Children.Add(new TextBlock { Text = caption, VerticalAlignment = VerticalAlignment.Center });
-        button.Content = row;
-        AutomationProperties.SetName(button,caption);
-        if (act != null) button.Click += delegate { Guard(act); };
-        return button;
-    }
     internal static string GlyphOf(int code) { return ((char)code).ToString(); }
 
     void Launch(GameEntry g,bool playNow = false,BenchRun run = null) {

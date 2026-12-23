@@ -1,49 +1,80 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
-using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Media;
 
 namespace Coroq {
 internal sealed partial class Shell {
     internal static readonly string[] LicenceFiles = { "LICENSE.txt", "NOTICE", "THIRD_PARTY.md" };
     internal static Action<string> LicenceProbe;
+    const double LabelEnd = 12;
 
     void AboutSection(Panel panel) {
-        var brand = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(16,2,10,20) };
-        brand.Children.Add(Theme.Logo(34,P("Copper")));
-        var name = Theme.Logotype(24,P("Ink"),Cyrillic ? Theme.DisplayPlain : null);
-        name.Margin = new Thickness(14,0,0,0); name.VerticalAlignment = VerticalAlignment.Center;
-        brand.Children.Add(name);
-        AutomationProperties.SetName(brand,"Coroq");
-        panel.Children.Add(brand);
+        var title = Headline(T("section_about"),PageTitleSize,32,P("Ink"),true); title.Margin = new Thickness(0,5,0,24);
+        panel.Children.Add(title);
+        panel.Children.Add(AboutBanner());
 
-        var facts = new StackPanel();
-        panel.Children.Add(facts);
-        FactLine(facts,T("aboutLauncher"),Product.Version);
-        FactLine(facts,T("aboutEngine"),EngineLine());
+        var version = Labeled(panel,T("aboutVersion"),0);
+        ValueRow(version,T("aboutLauncher"),Product.Version);
+        ValueRow(version,T("aboutEngine"),EngineLine());
         ComponentRows(panel);
 
-        var more = RowGroup(panel);
-        SettingLine(more,T("firstStart"),RowButton(T("firstStartAgain"),OpenSetup));
-        var fluxer = Small(IconBtn("Fluxer",delegate { Open(Brand.Fluxer); },"Button",Brand.FluxerMark));
-        SettingLine(more,T("aboutLinks"),Beside(fluxer,RowButton("coroq.app",delegate { Open(Brand.Site); },"Button","globe")));
+        var rights = Labeled(panel,T("openSourceLicences"));
+        SettingLine(rights,"Coroq",LicenceButton("LICENSE.txt"),T("licenceCoroq",T("trademarkNotice")));
+        SettingLine(rights,T("playBench"),null,T("benchAuthors"));
+        SettingLine(rights,T("aboutUpstream"),LicenceButton("NOTICE"),T("aboutUpstreamHint"));
+        SettingLine(rights,T("aboutThirdParties"),LicenceButton("THIRD_PARTY.md"),T("licencesFolder"));
 
-        var rights = RowGroup(panel,T("openSourceLicences"));
-        PlainLine(rights,T("licencesStatement"));
-        PlainLine(rights,T("benchCredit"));
-        PlainLine(rights,T("trademarkNotice"));
-        PlainLine(rights,T("licencesFolder"));
-        var files = new List<UIElement>();
-        foreach (string file in LicenceFiles) {
-            string path = Path.Combine(Product.Base,file);
-            if (demo || File.Exists(path)) files.Add(RowButton(Path.GetFileNameWithoutExtension(file) == "LICENSE" ? "LICENSE" : file,delegate { OpenLicenceFile(path); },"Button","file-text"));
-        }
-        if (files.Count > 0) rights.Children.Add(new Flow(files) { Margin = new Thickness(16,8,10,0) });
+        var people = Labeled(panel,T("aboutCommunity"));
+        LinkRow(people,T("fluxerCommunity"),Brand.Fluxer);
+        LinkRow(people,"coroq.app",Brand.Site);
+        SettingLine(people,T("aboutTour"),RowButton(T("aboutTourStart"),delegate { StartTour(0); },"Button","compass"),T("aboutTourHint"));
+        SettingLine(people,T("firstStart"),RowButton(T("firstStartAgain"),OpenSetup));
+    }
+    FrameworkElement AboutBanner() {
+        var brand = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left };
+        brand.Children.Add(Theme.Logo(33,BannerArt ? OnPoster("copper") : P("Copper")));
+        var name = Theme.Logotype(24,P(BannerArt ? "OnArt" : "Ink"),Cyrillic ? Theme.DisplayPlain : null);
+        name.Margin = new Thickness(11,0,0,0);
+        brand.Children.Add(name);
+        AutomationProperties.SetName(brand,"Coroq");
+        var line = Words(T("tagline"),14,20,BannerArt ? OnPoster("muted") : P("Muted"),400,true); line.Margin = new Thickness(0,8,0,0);
+        var banner = Banner(170,new StackPanel { Children = { brand,line } });
+        banner.Margin = new Thickness(0,0,0,24);
+        return banner;
+    }
+    StackPanel Labeled(Panel panel,string label,double above = 26) {
+        var list = new StackPanel { Margin = new Thickness(0,above,0,0) };
+        var said = Words(label,12.5,18,P("Faint"),500); said.Margin = new Thickness(16,0,10,6);
+        list.Children.Add(said);
+        panel.Children.Add(list);
+        return list;
+    }
+    void ValueRow(Panel list,string label,string value) {
+        var said = Words(value,13.5,20,P("Muted")); said.FontFamily = Mono;
+        said.Margin = new Thickness(0,0,LabelEnd - Math.Max(0,Blank(said) - 1),0);
+        var row = Entry(list,label,said);
+        AutomationProperties.SetName(row.Host,label + ", " + value);
+        RegisterSearchRow(list,row.Host,label,value,row.Label);
+    }
+    static double Blank(TextBlock text) {
+        var face = new Typeface(text.FontFamily,text.FontStyle,text.FontWeight,text.FontStretch);
+        return new FormattedText(text.Text,CultureInfo.InvariantCulture,FlowDirection.LeftToRight,face,text.FontSize,Brushes.Black,1.0).OverhangTrailing;
+    }
+    void LinkRow(Panel list,string label,string address) {
+        var open = RowButton(T("open"),delegate { Open(address); },"Ghost","external-link");
+        AutomationProperties.SetName(open,T("open") + ", " + label);
+        SettingLine(list,label,open);
+    }
+    Button LicenceButton(string file) {
+        string path = Path.Combine(Product.Base,file);
+        return demo || File.Exists(path) ? RowButton(file == "LICENSE.txt" ? "LICENSE" : file,delegate { OpenLicenceFile(path); },"Ghost","file-text") : null;
     }
     string EngineLine() {
         string number = demo ? Product.Version : ComponentFiles.VersionOf(EnginePath);

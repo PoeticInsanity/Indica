@@ -50,8 +50,11 @@ internal sealed partial class Shell {
             need(l.Code == code,code + ": loaded as " + l.Code);
             string notice = l.Strings.ContainsKey("trademarkNotice") ? l.Strings["trademarkNotice"] : "";
             need(notice.Contains("Coroq") && notice.Contains("GPL-3.0") && notice.Contains("7(e)") && (code == "en" || notice != en),code + ": the notice " + notice);
-            string statement = l.T("licencesStatement");
-            need(statement.Contains("NOTICE") && statement.Contains("THIRD_PARTY.md"),code + ": the licenses' line " + statement);
+            string own = l.T("licenceCoroq",notice);
+            need(own.StartsWith("GPL-3.0-or-later",StringComparison.Ordinal) && own.Contains("\u00A9") && own.EndsWith(notice,StringComparison.Ordinal),code + ": the license's line " + own);
+            foreach (string key in new[]{ "aboutUpstream","aboutUpstreamHint","aboutThirdParties","licencesFolder" })
+                need(l.T(key).Length > 0 && (code == "en" || l.T(key) != new Locale("en","en").T(key)),code + ": " + key + " " + l.T(key));
+            need(l.T("licencesFolder").Contains("licenses"),code + ": the folder of the license texts named " + l.T("licencesFolder"));
             foreach (var pair in l.Strings) need(FormerNameIn(pair.Value) == null,code + ": " + pair.Key + " names " + FormerNameIn(pair.Value));
             foreach (var pair in GameMenu.Texts(code)) need(FormerNameIn(pair.Value) == null,code + ": menu " + pair.Key + " names " + FormerNameIn(pair.Value));
         }
@@ -69,7 +72,7 @@ internal sealed partial class Shell {
         string program = assembly.Location;
         string named = File.Exists(program) ? FormerNameInFile(program) : "nothing, the file is missing";
         need(named == null,"the executable " + program + " names " + named);
-        Console.WriteLine("aboutClean46: the trademark notice in " + Locale.Codes.Length + " languages (English word for word), the licenses' line naming NOTICE and THIRD_PARTY.md, no former maker in any text, Brand's " + kept.Count + " addresses on coroq.app or Fluxer, no former maker in the executable (ASCII or UTF-16)");
+        Console.WriteLine("aboutClean46: the trademark notice in " + Locale.Codes.Length + " languages (English word for word), the license and its holders, the upstream projects and the third parties, no former maker in any text, Brand's " + kept.Count + " addresses on coroq.app or Fluxer, no former maker in the executable (ASCII or UTF-16)");
     }
 
     internal static void AboutClean46WindowChecks(string home) {
@@ -93,8 +96,9 @@ internal sealed partial class Shell {
                 shell.BuildSection("about",about);
                 need(shell.lastPageFailure == null && about.Children.Count > 0,code + ": About built" + (shell.lastPageFailure == null ? "" : ": " + shell.lastPageFailure.Message));
                 var words = LogicalTexts(about).Where(t => t != null).ToList();
-                need(words.Contains(Tied(shell.T("trademarkNotice"))),code + ": the trademark notice shown");
-                need(code != "en" || words.Contains(TrademarkNoticeEn),"en: the notice shown word for word");
+                need(words.Contains(Tied(shell.T("licenceCoroq",shell.T("trademarkNotice")))),code + ": the license and the trademark notice shown");
+                need(code != "en" || words.Any(w => w.EndsWith(TrademarkNoticeEn,StringComparison.Ordinal)),"en: the notice shown word for word");
+                foreach (string key in new[]{ "aboutUpstreamHint","licencesFolder","benchAuthors","tagline" }) need(words.Contains(Tied(shell.T(key))),code + ": " + key + " shown");
                 foreach (string said in words) need(FormerNameIn(said) == null,code + ": About says " + said);
                 var buttons = LogicalAll<Button>(about).ToList();
                 foreach (var b in buttons) {
@@ -116,12 +120,12 @@ internal sealed partial class Shell {
                     b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                     need(opened.Count == 1 && opened[0] == Path.Combine(Product.Base,file),code + ": " + label + " opens " + String.Join(",",opened));
                 }
-                foreach (string community in new[]{ "Fluxer", "coroq.app" }) {
-                    var b = buttons.FirstOrDefault(x => NameOf(x) == community);
+                foreach (string community in new[]{ shell.T("fluxerCommunity"), "coroq.app" }) {
+                    var b = buttons.FirstOrDefault(x => NameOf(x) == shell.T("open") + ", " + community);
                     need(b != null,code + ": the " + community + " button");
                     opened.Clear();
                     b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-                    need(opened.Count == 1 && (opened[0] == Brand.Fluxer || opened[0] == Brand.Site),code + ": " + community + " opens " + String.Join(",",opened));
+                    need(opened.Count == 1 && opened[0] == (community == "coroq.app" ? Brand.Site : Brand.Fluxer),code + ": " + community + " opens " + String.Join(",",opened));
                 }
             }
         } finally {
