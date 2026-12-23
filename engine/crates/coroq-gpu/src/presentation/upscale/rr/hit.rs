@@ -35,7 +35,6 @@ const WATER_RESOLVES: [(&str, [u64; 2]); 5] = [
     ("a1e398046e064c21", [2, 4]),
 ];
 pub(crate) const SIZE_VIEW: (usize, u64) = (0, 129);
-pub(crate) const WATER_SIZE_AT: u64 = 32;
 pub(crate) const ENTRY_BYTES: u64 = 32;
 
 const SOURCE: &str = include_str!("hit.hlsl");
@@ -411,12 +410,13 @@ fn newest(of: Surface, render: [u32; 2]) -> Option<Snapshot> {
     Some(Snapshot { texture: slot.texture.clone(), size: ring.size, lease: Arc::clone(&slot.lease) })
 }
 
-pub(crate) fn read_size(at: u64, len: u32, from: u64) -> Option<[f32; 2]> {
-    if at == 0 || u64::from(len) < from + 8 {
-        return None;
-    }
-    let at = at.checked_add(from)?;
-    if crate::memory::regions::touches_taken(at as usize, 8) {
+#[cfg(test)]
+pub(crate) fn water_kept_for(render: [u32; 2]) -> Option<[u32; 2]> {
+    newest(Surface::Water, render).map(|kept| kept.size)
+}
+
+pub(crate) fn read_size(at: u64, len: u32) -> Option<[f32; 2]> {
+    if at == 0 || len < 8 || crate::memory::regions::touches_taken(at as usize, 8) {
         return None;
     }
     let mut bytes = [0u8; 8];
@@ -522,23 +522,22 @@ struct OfTheWater {
     active: [u32; 2],
 }
 
-fn of_the_water(distance: &D3D12_RESOURCE_DESC, rays: &D3D12_RESOURCE_DESC, size: [f32; 2]) -> Option<OfTheWater> {
+fn of_the_water(distance: &D3D12_RESOURCE_DESC, rays: &D3D12_RESOURCE_DESC) -> Option<OfTheWater> {
     if ![distance, rays].into_iter().all(super::guides::one_picture)
         || !matches!(rays.Format, DXGI_FORMAT_R32_UINT | DXGI_FORMAT_R32_TYPELESS)
     {
         return None;
     }
-    let side = |d: &D3D12_RESOURCE_DESC| Some([u32::try_from(d.Width).ok()?, d.Height]);
-    let active = active_size(side(distance)?, Some(size), false)?;
-    let within = side(rays)?;
+    let size = |d: &D3D12_RESOURCE_DESC| Some([u32::try_from(d.Width).ok()?, d.Height]);
+    let (active, within) = (size(rays)?, size(distance)?);
     (active[0] <= within[0] && active[1] <= within[1])
         .then_some(OfTheWater { distance: water_distance_format(distance.Format)?, rays: DXGI_FORMAT_R32_UINT, active })
 }
 
-pub(crate) fn snapshot_of_the_water(list: &HostList, read: [Option<This>; 2], size: Option<[f32; 2]>) -> bool {
+pub(crate) fn snapshot_of_the_water(list: &HostList, read: [Option<This>; 2]) -> bool {
     static REFUSED: AtomicU32 = AtomicU32::new(0);
     static SAID: AtomicBool = AtomicBool::new(false);
-    let Err(why) = keep_of_the_water(list, read, size) else {
+    let Err(why) = keep_of_the_water(list, read) else {
         REFUSED.store(0, Relaxed);
         return true;
     };
@@ -552,22 +551,23 @@ pub(crate) fn snapshot_of_the_water(list: &HostList, read: [Option<This>; 2], si
     false
 }
 
-fn keep_of_the_water(list: &HostList, read: [Option<This>; 2], size: Option<[f32; 2]>) -> Result<(), String> {
-    let ([Some(distance), Some(rays)], Some(size)) = (read, size) else {
+fn keep_of_the_water(list: &HostList, read: [Option<This>; 2]) -> Result<(), String> {
+    let [Some(distance), Some(rays)] = read else {
         let [distance, rays] = read.map(|texture| texture.is_some());
-        return Err(format!("not all found: distance {distance}, rays {rays}, size {}", size.is_some()));
+        return Err(format!("not all found: distance {distance}, rays {rays}"));
     };
     let pass = pass().ok_or("its passes are not made")?;
     let made = |texture| crate::textures::resource::host_copy_made(texture).ok_or("a texture is not made");
     let (distance_copy, rays_copy) = (made(distance)?, made(rays)?);
     let [distance_desc, rays_desc] = [&distance_copy, &rays_copy].map(|copy| unsafe { copy.texture.GetDesc() });
-    let shape = |desc: &D3D12_RESOURCE_DESC| format!("{}x{} {}", desc.Width, desc.Height, desc.Format.0);
-    let kept = of_the_water(&distance_desc, &rays_desc, size).ok_or_else(|| {
-        let [distance, rays] = [&distance_desc, &rays_desc].map(shape);
-        format!("sizes or formats: distance {distance}, rays {rays}, traced {}x{}", size[0], size[1])
-    })?;
+    let shapes = || {
+        let shape = |desc: &D3D12_RESOURCE_DESC| format!("{}x{} {}", desc.Width, desc.Height, desc.Format.0);
+        format!("distance {}, rays {}", shape(&distance_desc), shape(&rays_desc))
+    };
+    let kept = of_the_water(&distance_desc, &rays_desc).ok_or_else(|| format!("sizes or formats: {}", shapes()))?;
     if ![&distance_copy, &rays_copy].into_iter().all(|copy| super::readable(list, copy)) {
-        return Err("a texture is not in a layout to read".to_owned());
+        let [distance, rays] = [&distance_copy, &rays_copy].map(|copy| super::at_dispatch(list, copy));
+        return Err(format!("not in a layout to read: distance {distance:?}, rays {rays:?}"));
     }
     let from = [
         Source { title: distance, copy: distance_copy, format: kept.distance },
@@ -580,7 +580,7 @@ fn keep_of_the_water(list: &HostList, read: [Option<This>; 2], size: Option<[f32
     if !SAID.swap(true, Relaxed) {
         tracing::info!(
             active = format_args!("{}x{}", kept.active[0], kept.active[1]),
-            source = shape(&distance_desc),
+            read = shapes(),
             "DLSS Ray Reconstruction: the hit distance of the water's reflections is taken at their temporal resolve"
         );
     }
@@ -888,15 +888,13 @@ mod tests {
     fn a_size_is_read_from_its_place_in_the_constants_or_not_at_all() {
         let constants: [f32; 12] = std::array::from_fn(|i| 100.0 + i as f32);
         let (at, len) = (constants.as_ptr() as u64, size_of_val(&constants) as u32);
-        assert_eq!(read_size(at, len, 0), Some([100.0, 101.0]));
-        assert_eq!(read_size(at, len, WATER_SIZE_AT), Some([108.0, 109.0]));
-        assert_eq!(read_size(at, 39, WATER_SIZE_AT), None);
-        assert_eq!(read_size(0, len, WATER_SIZE_AT), None);
-        assert_eq!(read_size(u64::MAX - 8, u32::MAX, WATER_SIZE_AT), None);
+        assert_eq!(read_size(at, len), Some([100.0, 101.0]));
+        assert_eq!(read_size(at, 7), None);
+        assert_eq!(read_size(0, len), None);
     }
 
     #[test]
-    fn the_water_is_read_only_where_its_size_and_formats_fit() {
+    fn the_water_is_read_at_the_size_of_its_rays_where_the_formats_fit() {
         let picture = |format, width, height| D3D12_RESOURCE_DESC {
             Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
             Width: width,
@@ -907,15 +905,16 @@ mod tests {
             SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
             ..Default::default()
         };
-        let distance = picture(DXGI_FORMAT_R16G16_TYPELESS, 1712, 960);
         let rays = picture(DXGI_FORMAT_R32_TYPELESS, 856, 480);
-        let kept = of_the_water(&distance, &rays, [856.0, 480.0]).expect("it fits");
-        assert_eq!((kept.active, kept.distance, kept.rays), ([856, 480], DXGI_FORMAT_R16G16_FLOAT, DXGI_FORMAT_R32_UINT));
-        assert!(of_the_water(&distance, &rays, [1712.0, 960.0]).is_none(), "more rays than their texture holds");
-        assert!(of_the_water(&distance, &rays, [0.0, 0.0]).is_none() && of_the_water(&distance, &rays, [f32::NAN, 480.0]).is_none());
-        assert!(of_the_water(&distance, &picture(DXGI_FORMAT_R32_FLOAT, 856, 480), [856.0, 480.0]).is_none());
-        assert!(of_the_water(&picture(DXGI_FORMAT_R8G8B8A8_UNORM, 1712, 960), &rays, [856.0, 480.0]).is_none());
-        assert!(of_the_water(&D3D12_RESOURCE_DESC { DepthOrArraySize: 2, ..distance }, &rays, [856.0, 480.0]).is_none());
+        for (width, height) in [(856, 480), (1712, 960)] {
+            let kept = of_the_water(&picture(DXGI_FORMAT_R32_FLOAT, width, height), &rays).expect("it fits");
+            assert_eq!((kept.active, kept.distance, kept.rays), ([856, 480], DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_R32_UINT));
+        }
+        let distance = picture(DXGI_FORMAT_R32_FLOAT, 856, 480);
+        assert!(of_the_water(&distance, &picture(DXGI_FORMAT_R32_UINT, 1712, 960)).is_none(), "more rays than distances");
+        assert!(of_the_water(&distance, &picture(DXGI_FORMAT_R32_FLOAT, 856, 480)).is_none());
+        assert!(of_the_water(&picture(DXGI_FORMAT_R8G8B8A8_UNORM, 856, 480), &rays).is_none());
+        assert!(of_the_water(&D3D12_RESOURCE_DESC { DepthOrArraySize: 2, ..distance }, &rays).is_none());
         for (made, read) in [
             (DXGI_FORMAT_R16G16B16A16_TYPELESS, DXGI_FORMAT_R16G16B16A16_FLOAT),
             (DXGI_FORMAT_R16_FLOAT, DXGI_FORMAT_R16_FLOAT),
@@ -1025,8 +1024,8 @@ mod tests {
             .iter()
             .map(|(distance, format)| {
                 let [traced, sent] = [distance, &rays].map(|picture| unsafe { picture.GetDesc() });
-                let fit = of_the_water(&traced, &sent, active.map(|side| side as f32)).expect("it fits");
-                assert_eq!((fit.distance, fit.active), (*format, active));
+                let fit = of_the_water(&traced, &sent).expect("it fits");
+                assert_eq!((fit.distance, fit.active), (*format, size));
                 let kept = b.picture(HIT_FORMAT, size, |_, _| 0x3C00u16);
                 let from = [Some((distance, fit.distance)), Some((&rays, fit.rays)), None, None, None];
                 run(&b.list, &pass, &pass.snapshots[Surface::Water as usize], from, &kept, &words, active);

@@ -35,24 +35,21 @@ impl State {
         let Some(View::Shader(texture, _)) = self.view_read(distance) else {
             return false;
         };
-        hit::snapshot(list, texture as This, self.size_read(0))
+        let size = match self.view_read(hit::SIZE_VIEW) {
+            Some(View::Constant(at, len)) => hit::read_size(at, len),
+            _ => None,
+        };
+        hit::snapshot(list, texture as This, size)
     }
 
     fn water_hits(&self, list: &HostList, views: [(usize, u64); 2]) -> bool {
-        hit::snapshot_of_the_water(list, views.map(|at| self.texture_read(at)), self.size_read(hit::WATER_SIZE_AT))
+        hit::snapshot_of_the_water(list, views.map(|at| self.texture_read(at)))
     }
 
     fn water_surface(&self, list: &HostList) -> bool {
         self.texture_read(water::SURFACE_VIEW)
             .zip(self.texture_read(water::DEPTH_VIEW))
             .is_some_and(|(surface, depth)| water::keep(list, surface, depth))
-    }
-
-    fn size_read(&self, from: u64) -> Option<[f32; 2]> {
-        match self.view_read(hit::SIZE_VIEW)? {
-            View::Constant(at, len) => hit::read_size(at, len, from),
-            _ => None,
-        }
     }
 
     fn texture_read(&self, at: (usize, u64)) -> Option<This> {
@@ -96,14 +93,15 @@ mod tests {
     const WATER: u64 = 0x9a33_a94e_2820_9a2f;
     const TRACE: u64 = 0x0494_59e0_c78e_0d50;
     const ANOTHER: u64 = 0x0123_4567_89ab_cdef;
-    const TRACED: [u32; 2] = [40, 24];
-    const KEEPS: [u64; 3] = [5, 3, 1];
+    const WRITTEN: [u32; 2] = [1712, 960];
+    const TRACED: [u32; 2] = [856, 480];
+    const KEEPS: [u64; 3] = [107, 60, 1];
     const RESOLVES: [u64; 3] = [7, 6, 2];
 
-    fn picture(format: DXGI_FORMAT) -> This {
+    fn picture(format: DXGI_FORMAT, [width, height]: [u32; 2]) -> This {
         let made = object(&D3D12_RESOURCE_DESC {
-            Width: TRACED[0].into(),
-            Height: TRACED[1],
+            Width: width.into(),
+            Height: height,
             Format: format,
             Flags: D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
             ..texture(PLANE, 64, 1, 1)
@@ -121,6 +119,12 @@ mod tests {
         })
     }
 
+    fn constants_the_card_fills() -> u64 {
+        let (start, len) = crate::textures::resource::buffer_bytes(object(&buffer(BUFFER_BYTES))).expect("a buffer's bytes");
+        assert!(crate::memory::regions::take(start as usize, len as usize));
+        start as u64
+    }
+
     struct Reflections {
         heap: This,
         tables: [u64; 2],
@@ -128,23 +132,23 @@ mod tests {
     }
 
     impl Reflections {
-        fn new() -> Self {
+        fn of_the_ground_and_of_the_water() -> [Self; 2] {
             unsafe { std::env::set_var("COROQ_DEFERRED_RECORD", "0") };
             on_warp();
             calls::keep();
+            [(DXGI_FORMAT_R16G16B16A16_FLOAT, WRITTEN), (DXGI_FORMAT_R32_FLOAT, TRACED)].map(Self::with)
+        }
+
+        fn with(distance: (DXGI_FORMAT, [u32; 2])) -> Self {
             let heap = view_heap(192, true);
             let tables = [0, 160].map(|slot| descriptor::heap(heap).handle(slot).expect("a place of the heap"));
             let entry = |(slot, entry): (usize, u64)| tables[slot] + entry * hit::ENTRY_BYTES;
-            let sizes = Box::leak(Box::new([0.0f32; 64]));
-            for at in [0, hit::WATER_SIZE_AT as usize / 4] {
-                sizes[at..at + 2].copy_from_slice(&TRACED.map(|side| side as f32));
-            }
-            let from = sizes.as_ptr() as u64;
+            let from = constants_the_card_fills();
             let nothing = std::ptr::null();
-            descriptor::create_cbv(nothing, &[from as u32, (from >> 32) as u32, 256, 0], entry(hit::SIZE_VIEW));
+            descriptor::create_cbv(nothing, &[from as u32, (from >> 32) as u32, 1024, 0], entry(hit::SIZE_VIEW));
             let views = hit::water_views(&format!("{WATER:016x}")).expect("the views of the water");
-            for (at, format) in views.into_iter().zip([DXGI_FORMAT_R16G16B16A16_FLOAT, DXGI_FORMAT_R32_UINT]) {
-                descriptor::create_srv(nothing, picture(format), &read_as(format), entry(at));
+            for (at, (format, size)) in views.into_iter().zip([distance, (DXGI_FORMAT_R32_UINT, TRACED)]) {
+                descriptor::create_srv(nothing, picture(format, size), &read_as(format), entry(at));
             }
             let pipelines = [GROUND, WATER, TRACE, ANOTHER]
                 .map(|number| (number, Shader::pipeline_for_test(vec![program(number)], None).expect("a pipeline")));
@@ -219,23 +223,24 @@ mod tests {
             );
         }
         unsafe { std::env::set_var("COROQ_RR_HIT_WATER", "1") };
-        let title = Reflections::new();
+        let titles = Reflections::of_the_ground_and_of_the_water();
         if !the_card_traces() {
             return;
         }
-        let plain = title.run(ANOTHER);
-        assert_eq!(dispatches(&plain), [RESOLVES]);
-        let off = [GROUND, WATER, TRACE].map(|number| title.run(number));
-        for calls in &off {
-            assert_eq!(of_any_program(calls.clone()), of_any_program(plain.clone()));
-        }
+        let without = titles.each_ref().map(|title| {
+            let all = [ANOTHER, GROUND, WATER, TRACE].map(|number| title.run(number));
+            assert_eq!(dispatches(&all[0]), [RESOLVES]);
+            assert!(all.iter().all(|calls| of_any_program(calls.clone()) == of_any_program(all[0].clone())));
+            all
+        });
         reconstruction_on();
-        for (number, off) in [GROUND, WATER].into_iter().zip(&off) {
+        for ((title, off), (at, number)) in titles.iter().zip(&without).zip([(1, GROUND), (2, WATER)]) {
             let on = title.run_once_made(number);
             assert_eq!(dispatches(&on), [KEEPS, RESOLVES], "{number:016x}");
-            assert_eq!(resolve(&on), resolve(off), "{number:016x}: the title's own program, tables and words");
+            assert_eq!(resolve(&on), resolve(&off[at]), "{number:016x}: the title's own program, tables and words");
+            assert_eq!(title.run(ANOTHER), off[0]);
         }
-        assert_eq!(title.run(ANOTHER), plain);
+        assert_eq!(hit::water_kept_for(WRITTEN), Some(TRACED));
     }
 
     #[test]
@@ -248,13 +253,13 @@ mod tests {
             );
         }
         unsafe { std::env::remove_var("COROQ_RR_HIT_WATER") };
-        let title = Reflections::new();
+        let [ground, water] = Reflections::of_the_ground_and_of_the_water();
         if !the_card_traces() {
             return;
         }
-        let off = title.run(WATER);
+        let off = water.run(WATER);
         reconstruction_on();
-        assert_eq!(dispatches(&title.run_once_made(GROUND)), [KEEPS, RESOLVES]);
-        assert_eq!(title.run(WATER), off);
+        assert_eq!(dispatches(&ground.run_once_made(GROUND)), [KEEPS, RESOLVES]);
+        assert_eq!(water.run(WATER), off);
     }
 }

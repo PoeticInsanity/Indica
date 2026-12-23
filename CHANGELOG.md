@@ -272,6 +272,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   game made as many images. Off on AMD and Intel cards until it is measured there (`COROQ_PRESENT_QUEUE_WAKE=0`: as
   before, `1`: on every card). The log gives the time these pictures stay, and `COROQ_TURNS=COROQ_PRESENT_QUEUE_WAKE:10`
   compares both in one run, without `COROQ_CARD_HELD`, whose own small works do the same.
+- **Upscaling and frame generation:** With DLSS Ray Reconstruction, `COROQ_RR_HIT_WATER=1` now gives the water the
+  distance of what its reflections show. In the game it had no effect: it waited for the size of these reflections,
+  which the card itself writes where Coroq cannot read it back. That size is now the one of the picture that holds
+  their rays. It stays off by default until it has been looked at in the game.
 
 ## [1.4.2] - 2026-12-23
 
