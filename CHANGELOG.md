@@ -93,6 +93,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** Once Windows takes long to free the memory the game lets go of, as on a card that is full,
   small batches are freed on a thread of their own too, for 10 seconds. They used to hold up the thread that follows the
   card's work, for 70 to 90 ms at the worst (`COROQ_SLOW_DROPS_APART=0`: only batches of 256 objects or more).
+- **Memory and streaming:** When the game has to wait for more upload memory, the piece made for it is 32 MB instead of
+  128 MB, and past 1 GB of it more is still made ahead, where the game then waited for every one: 75 to 120 ms each on a
+  full card (`COROQ_UPLOAD_HEAPS_SMALL=0`: as before).
 - **Upscaling and frame generation:** With DLSS Ray Reconstruction, the picture's colour is cleaned of what is not a
   number once, by the pass that also limits it, instead of by two passes one after the other. What Ray Reconstruction
   reads is the same to the bit (`COROQ_RR_CLEAN_ONCE=0`: as before).

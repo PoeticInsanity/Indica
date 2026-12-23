@@ -80,8 +80,35 @@ fn copies_for(on: bool, in_pc: bool, pressed: bool, size: u64) -> u64 {
 }
 
 pub(super) fn copies(kind: Kind, size: u64) -> u64 {
+    if uploads_small(kind) {
+        return size.min(MOST);
+    }
     let in_pc = kind.mapped() && !kind.in_card_upload();
     copies_for(in_pc && on(), in_pc, in_pc && crate::memory::commit::room().pressed(), size)
+}
+
+fn small_uploads() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = switch_on(std::env::var("COROQ_UPLOAD_HEAPS_SMALL").ok().as_deref());
+        tracing::info!(
+            on,
+            heap_mb = MOST >> 20,
+            bound_mb = super::ahead::UPLOAD_BOUND >> 20,
+            "upload heaps in the PC's memory: one made while the game waits for it is {} (COROQ_UPLOAD_HEAPS_SMALL=0: \
+             128 MB, and none made ahead past the bound)",
+            if on {
+                "small, and past the bound small ones are still made ahead"
+            } else {
+                "as large as one made ahead, and past the bound the game waits for each"
+            }
+        );
+        on
+    })
+}
+
+pub(super) fn uploads_small(kind: Kind) -> bool {
+    kind == Kind::Upload && !kind.in_card_upload() && small_uploads()
 }
 
 fn spares_for(on: bool, tiles: bool) -> usize {

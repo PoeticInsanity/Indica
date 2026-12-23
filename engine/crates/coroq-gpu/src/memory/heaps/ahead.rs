@@ -10,7 +10,8 @@ use windows::core::Interface;
 
 use super::allocation::{heap_size, make_heap};
 use super::pool::Pool;
-use super::{HEAP, KINDS, Kind, activity, join_uploads, pools, retire, spare_let_go, spare_pressed};
+use super::demand::uploads_small;
+use super::{HEAP, KINDS, Kind, MOST, activity, join_uploads, pools, retire, spare_let_go, spare_pressed};
 use crate::memory::card_budget::Hold;
 use crate::memory::host_pools::Place;
 
@@ -63,7 +64,7 @@ fn switch_on(value: Option<&str>) -> bool {
 const AHEAD_LOW: u64 = 48 << 20;
 const LEAD_MS: u64 = 1_000;
 const GREW_TWICE_MS: u64 = 60_000;
-const UPLOAD_BOUND: u64 = 1 << 30;
+pub(super) const UPLOAD_BOUND: u64 = 1 << 30;
 const UPLOAD_STOCK: usize = 4;
 const TURN_WAIT: Duration = Duration::from_secs(1);
 const LOOK_EVERY: Duration = Duration::from_millis(100);
@@ -122,6 +123,7 @@ fn now_ms() -> u64 {
 }
 
 pub(super) fn made(kind: Kind, size: u64) {
+    let size = if uploads_small(kind) { heap_size(kind) } else { size };
     SIZE[kind as usize].store(size, Relaxed);
 }
 
@@ -480,6 +482,10 @@ fn install(kind: Kind, key: usize, heap: windows::Win32::Graphics::Direct3D12::I
     }
 }
 
+fn uploads_ahead(held: u64, size: u64, small: bool) -> Option<u64> {
+    if held.saturating_add(size) <= UPLOAD_BOUND { Some(size) } else { small.then(|| size.min(MOST)) }
+}
+
 fn make_ahead(kind: Kind) -> bool {
     let Some(host) = crate::host::made() else { return false };
     let device = &host.device;
@@ -487,15 +493,16 @@ fn make_ahead(kind: Kind) -> bool {
         crate::host::gpu_upload::on(device);
     }
     let key = key_of(kind, device);
-    let size = heap_size(kind);
+    let mut size = heap_size(kind);
     {
         let mut pools = pools();
         let pool = &mut pools[kind as usize];
         if pool.creation(key).refused(Instant::now) || !short_of_room(pool, kind) {
             return false;
         }
-        if kind == Kind::Upload && pool.held().1.saturating_add(size) > UPLOAD_BOUND {
-            return false;
+        if kind == Kind::Upload {
+            let Some(fits) = uploads_ahead(pool.held().1, size, uploads_small(kind)) else { return false };
+            size = fits;
         }
     }
     let Some(_hold) = room_for(kind, size) else { return false };
@@ -621,6 +628,19 @@ mod tests {
         assert_eq!(line_of(100 << 20, HEAP), 100 << 20);
         assert_eq!(line_of(u64::MAX, HEAP), 2 * HEAP);
         assert_eq!(line_of(u64::MAX, 16 << 20), AHEAD_LOW, "two small heaps under the floor");
+    }
+
+    #[test]
+    fn past_the_bound_the_upload_heaps_made_ahead_are_small() {
+        let under = UPLOAD_BOUND - HEAP;
+        for small in [true, false] {
+            assert_eq!([uploads_ahead(0, HEAP, small), uploads_ahead(under, HEAP, small)], [Some(HEAP); 2]);
+        }
+        for held in [under + 1, UPLOAD_BOUND, 4 * UPLOAD_BOUND, u64::MAX] {
+            assert_eq!(uploads_ahead(held, HEAP, true), Some(MOST));
+            assert_eq!(uploads_ahead(held, HEAP, false), None, "the game waits for each");
+        }
+        assert_eq!(uploads_ahead(UPLOAD_BOUND, 16 << 20, true), Some(16 << 20));
     }
 
     #[test]
