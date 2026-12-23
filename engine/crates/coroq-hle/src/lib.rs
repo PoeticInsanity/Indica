@@ -39,7 +39,7 @@ pub mod settings;
 pub use host::HostPolicy;
 pub use registry::{HleExport, HleModule, registry};
 pub use coroq_gpu::raytracing::{absent, bvh, reflections};
-pub use coroq_gpu::{device, diag, dispatch_overlap, memory, platform, textures};
+pub use coroq_gpu::{device, diag, dispatch_overlap, memory, platform, tape, textures};
 pub use coroq_gpu::presentation::upscale::{dlss, nr, refusal};
 pub use coroq_gpu::presentation::framegen::dlssfg;
 pub use coroq_gpu::presentation::framewarp;
@@ -98,7 +98,12 @@ impl ImportResolver for HleResolver {
         }
         match self.host.resolve(dll, symbol) {
             Some(address) => Resolution::Found {
-                address: modules::system::waits::spin_floor::enter_override(dll, symbol).unwrap_or(address),
+                address: modules::system::waits::spin_floor::enter_override(dll, symbol)
+                    .or_else(|| match symbol {
+                        ImportSymbol::Name { name, .. } => tape::counter_for(name),
+                        ImportSymbol::Ordinal(_) => None,
+                    })
+                    .unwrap_or(address),
                 provenance: Provenance::Host,
             },
             None => Resolution::Missing,

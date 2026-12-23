@@ -57,6 +57,24 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   phases, not `all`), `COROQ_LIST_TRANSLATORS_ON` and `COROQ_SEND_EARLY` do, and `COROQ_TICK_PACE`,
   `COROQ_RR_HIT_WATER` and `COROQ_REFLEX_CPU_SLEEP` (back to `auto` between its turns) by seconds only. The file of
   `COROQ_FRAME_CHAIN` gives the number of each frame, from which the turns follow.
+- **Diagnostics:** `COROQ_FRAME_RECORD=<folder>`, for tests only: the engine writes a few real frames of the benchmark to
+  that folder, with their ray tracing, checks what it wrote against the memory and says in the log when it has finished.
+  `COROQ_FRAME_RECORD_AT` is when (`2:-4`, four seconds before the flight over zone 2; `@<frame>`),
+  `COROQ_FRAME_RECORD_FRAMES` how many (4). `coroq-engine frame-replay <folder>` then plays them again without the game, on
+  the graphics card or on Windows' software one, in a few seconds. It compares each picture with the recorded one, or with
+  an earlier replay's, and gives the processor's time, the time the card works and the time to its end, by call and by
+  pass, over as many loops as asked (`--loops`). `--tables`, `--deep` and `--reads` look for the first difference in the
+  game's memory, in what only the card holds and in what the engine reads. The upscalers' own passes are not recorded:
+  record with `COROQ_UPSCALER=off`. When the PC has little memory left the engine stops recording, keeps the whole frames
+  it has and says so in the log; the game goes on. A recording holds the game's data and stays on the PC that made it.
+  Nothing of it runs without the variable.
+- **Diagnostics:** `coroq-engine frame-replay` can play the frames on one graphics card of the PC and no other
+  (`--card 1002:73ff`), play only the first ones (`--frames`), and send the card short pieces, one at a time, stopping at
+  the first that runs longer than a limit (`--short <ms>`). A true card plays the frames freely only once the same
+  engine, with the same settings and the same driver, has played them that way on it. `--pipelines` only makes the
+  pipelines the frames need and keeps them for the next replay. Pictures of two cards are compared with a tolerance too.
+  Windows' own software card stops at the first mesh drawn without a pixel program: `COROQ_D3D12_WARP_DLL=<file>` takes
+  a newer one.
 
 ### Changed
 

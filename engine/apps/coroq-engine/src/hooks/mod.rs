@@ -623,7 +623,8 @@ extern "system" fn phase_invoke(phase: usize) -> u64 {
 pub fn render_phases(blake3_hex: &str, base: usize) {
     let named = coroq_telemetry::ON || coroq_hle::diag::card_time::profile_on() || coroq_hle::diag::gpu_markers::on();
     let chosen = coroq_hle::dispatch_overlap::follows_skinning() || coroq_hle::lists_noted::by_phase();
-    if !chosen && !named && !coroq_hle::diag::frame_chain::on() {
+    let followed = coroq_hle::diag::frame_chain::on() || coroq_hle::tape::on();
+    if !chosen && !named && !followed {
         return;
     }
     const WITHOUT: &str = "the zones of the card's time are not grouped by the title's phases, an Intel card runs the \

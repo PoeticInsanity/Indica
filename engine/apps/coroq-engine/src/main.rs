@@ -320,6 +320,10 @@ enum Command {
         #[arg(long)]
         out: PathBuf,
     },
+    #[command(about = "Play again, without the title, the frames a run recorded (`COROQ_FRAME_RECORD=<folder>`): the \
+        title's calls go through the layer once more, then each frame's times are told and its picture is \
+        compared with the recording's (a development tool)")]
+    FrameReplay(tools::frame_replay::Asked),
     #[command(about = "For the measurement harness: the library line of a run, from its words as given (each \
         switch counts in the pipeline cache's identity)")]
     LibraryLine {
@@ -499,6 +503,12 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
     };
+    if let Command::FrameReplay(asked) = &cli.command
+        && let Err(e) = asked.surround()
+    {
+        problem("failed.command", &format!("{e:#}"), "Check the recording's folder, then try again.", 1);
+        return ExitCode::from(1);
+    }
     let session = cli.command.runs_title();
     let preparing = matches!(cli.command, Command::Prepare { .. });
     let mut simulated = Ok(());
@@ -662,6 +672,7 @@ fn command(command: Command) -> Result<()> {
             family.as_deref(),
             &out,
         ),
+        Command::FrameReplay(asked) => tools::frame_replay::run(&asked),
         Command::LibraryLine { line } => {
             println!("{}", line.join(" "));
             Ok(())

@@ -92,7 +92,10 @@ fn load_mod(path: &Path) {
         load_library(path, |wide| unsafe { LoadLibraryW(wide) })
     };
     match loaded {
-        Ok(_) => println!("mod            {path:?} loaded"),
+        Ok(module) => {
+            coroq_hle::tape::give_counter(module.cast::<u8>().cast_const());
+            println!("mod            {path:?} loaded");
+        }
         Err(error) => println!("mod            {path:?} refused: {error}"),
     }
 }

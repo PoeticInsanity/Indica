@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 pub(crate) mod census;
+pub(crate) mod frame_replay;
 pub(crate) mod inspect;
 pub(crate) mod manifest;
 #[cfg(feature = "overlay-shot")]

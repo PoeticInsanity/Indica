@@ -44,6 +44,7 @@ pub fn run(
         coroq_hle::modules::system::xmem::hold_low_memory_before_device();
         crate::mfg_unlocker::before_device();
         crate::preflight::check(crate::preflight::For::Run);
+        coroq_hle::tape::start();
     }
     for (name, reason) in [
         ("COROQ_DESKTOP_LOG", "the desktop launcher owns the log window"),
@@ -175,10 +176,10 @@ pub fn run(
     }
     let exe_name = exe.file_name().unwrap_or_default().to_string_lossy();
     show(&exe_name, image.bind_imports(&with_dlls, policy)?);
-    for (_, dll) in &dlls {
-        coroq_hle::memory::census::title_image(dll.base());
+    for title in dlls.iter().map(|(_, dll)| dll).chain([&image]) {
+        coroq_hle::memory::census::title_image(title.base());
+        coroq_hle::tape::title_image(title.base(), title.info().size_of_image as usize);
     }
-    coroq_hle::memory::census::title_image(image.base());
     if !execute {
         println!("not executing (pass --execute to start the title)");
         return Ok(());
@@ -187,7 +188,10 @@ pub fn run(
     coroq_hle::settings::read_start_settings();
     coroq_hle::modules::system::placement::start();
     coroq_hle::platform::thread_policy::init();
-    coroq_hle::settings::load(coroq_hle::runtime::title().settings_file());
+    let settings = coroq_hle::runtime::title().settings_file();
+    coroq_hle::tape::attach("settings.ini", &settings);
+    coroq_hle::tape::attach("graphics.json", coroq_hle::settings::graphics_file());
+    coroq_hle::settings::load(settings);
     coroq_loader::log_crashes_to(temp.with_file_name("crashes.log"));
     coroq_hle::nr::begin_run(temp.with_file_name("nr-session.lock"), env!("CARGO_PKG_VERSION"));
     coroq_loader::report_crashes();

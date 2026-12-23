@@ -49,6 +49,7 @@ use coroq_game::settings::{
     TakesEffect, Target, pack_size, unpack_size,
 };
 
+pub use editor::path as graphics_file;
 pub use effects::{arm_camera_vignette, camera_vignette_off, effects_live};
 pub use ffx_gi::fixed_ultra_gi;
 pub use graphics::{
