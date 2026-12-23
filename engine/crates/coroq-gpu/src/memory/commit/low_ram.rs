@@ -114,6 +114,7 @@ fn say_pressed(room: &Room) {
 
 pub(crate) fn second() {
     say_pressed(&super::room());
+    crate::textures::mips::drop_unused_read_buffers();
     if step(judge(), &LOW_RAM, crate::platform::ram::headroom()) {
         crate::textures::mips::drop_some_read_buffers();
         notify(&ON_LOW_RAM);

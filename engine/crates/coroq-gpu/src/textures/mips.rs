@@ -40,7 +40,10 @@ mod spare;
 mod stress;
 pub(crate) mod to_card;
 mod unshown;
-pub(crate) use spare::{drop_kept as drop_read_buffers, drop_some as drop_some_read_buffers};
+pub(crate) use spare::{
+    drop_kept as drop_read_buffers, drop_some as drop_some_read_buffers, drop_unused as drop_unused_read_buffers,
+    kept_and_let_go as read_buffers_kept,
+};
 
 pub const HANDLE: u64 = 1 << 62;
 

@@ -51,6 +51,11 @@ pub(crate) fn heap_after_loading() -> bool {
     *ON.get_or_init(|| read("COROQ_HEAP_BACK_AFTER_LOADING"))
 }
 
+pub(crate) fn read_buffers_back() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| read("COROQ_MIP_STAGING_BACK"))
+}
+
 pub(crate) fn trim_textures() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| read("COROQ_TRIM_PLACED_TEXTURES"))

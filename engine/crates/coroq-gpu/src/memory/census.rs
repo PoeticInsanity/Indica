@@ -123,7 +123,14 @@ fn pool_counters() {
     static FAULTS: AtomicU32 = AtomicU32::new(0);
     let (in_ram, faults) = crate::platform::ram::in_ram_and_faults();
     let since = faults.wrapping_sub(FAULTS.swap(faults, Relaxed));
-    tracing::info!("memory pools: {} MB of the game in RAM, {since} page faults since the last line", in_ram >> 20);
+    let [kept, gone] = crate::textures::mips::read_buffers_kept();
+    tracing::info!(
+        "memory pools: {} MB of the game in RAM, {since} page faults since the last line; textures' read buffers waiting \
+         for a read {} MB, let go since the start {} MB",
+        in_ram >> 20,
+        kept >> 20,
+        gone >> 20,
+    );
     tracing::info!("memory pools: {}", crate::textures::resource::ages::text());
     if let Some(contents) = crate::memory::alias_pool::contents::text() {
         tracing::info!("memory pools: {contents}");

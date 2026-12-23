@@ -8,6 +8,7 @@ pub(super) const SMALLEST: usize = 4 << 10;
 pub(super) const LARGEST: usize = 16 << 20;
 pub(super) const KEPT_BYTES: usize = 256 << 20;
 const BACK_AT_ONCE: usize = 32 << 20;
+const LOOKS: u32 = 10;
 const CLASSES: usize = (LARGEST / SMALLEST).trailing_zeros() as usize + 1;
 const ALIGN: usize = 16;
 
@@ -36,6 +37,8 @@ fn on_of(value: Option<&str>) -> bool {
 
 struct Classes {
     free: [VecDeque<usize>; CLASSES],
+    least: [usize; CLASSES],
+    looks: u32,
     bytes: usize,
 }
 
@@ -45,6 +48,7 @@ struct Store {
     taken: AtomicU64,
     kept_n: AtomicU64,
     freed: AtomicU64,
+    unused: AtomicU64,
     limit: usize,
 }
 
@@ -96,6 +100,16 @@ pub(crate) fn drop_some() {
     STORE.drop_kept(BACK_AT_ONCE);
 }
 
+pub(crate) fn drop_unused() {
+    if on() && crate::memory::commit::compact::read_buffers_back() {
+        STORE.drop_unused();
+    }
+}
+
+pub(crate) fn kept_and_let_go() -> [u64; 2] {
+    [STORE.lock().bytes as u64, STORE.unused.load(Relaxed)]
+}
+
 pub(super) fn report() {
     static LAST: Mutex<Counts> = Mutex::new(Counts { made: 0, taken: 0, kept: 0, freed: 0, kept_bytes: 0 });
     if !on() {
@@ -120,11 +134,17 @@ pub(super) fn report() {
 impl Store {
     const fn new(limit: usize) -> Self {
         Self {
-            classes: Mutex::new(Classes { free: [const { VecDeque::new() }; CLASSES], bytes: 0 }),
+            classes: Mutex::new(Classes {
+                free: [const { VecDeque::new() }; CLASSES],
+                least: [0; CLASSES],
+                looks: 0,
+                bytes: 0,
+            }),
             made: AtomicU64::new(0),
             taken: AtomicU64::new(0),
             kept_n: AtomicU64::new(0),
             freed: AtomicU64::new(0),
+            unused: AtomicU64::new(0),
             limit,
         }
     }
@@ -148,6 +168,7 @@ impl Store {
         let at = {
             let mut k = self.lock();
             let at = k.free[c].pop_front()?;
+            k.least[c] = k.least[c].min(k.free[c].len());
             k.bytes -= cap;
             at
         };
@@ -198,25 +219,59 @@ impl Store {
     }
 
     fn drop_kept(&self, most: usize) -> usize {
-        let mut blocks = Vec::new();
+        let blocks = self.lock().remove([usize::MAX; CLASSES], most);
+        self.free(blocks)
+    }
+
+    fn drop_unused(&self) -> usize {
+        let blocks = self.lock().unused();
+        let bytes = self.free(blocks);
+        self.unused.fetch_add(bytes as u64, Relaxed);
+        bytes
+    }
+
+    fn free(&self, blocks: Vec<(usize, usize)>) -> usize {
         let mut bytes = 0;
-        {
-            let mut k = self.lock();
-            for (c, free) in k.free.iter_mut().enumerate().rev() {
-                while bytes < most
-                    && let Some(at) = free.pop_front()
-                {
-                    blocks.push((at, SMALLEST << c));
-                    bytes += SMALLEST << c;
-                }
-            }
-            k.bytes -= bytes;
-        }
         for (at, cap) in blocks {
             self.freed.fetch_add(1, Relaxed);
+            bytes += cap;
             unsafe { std::alloc::dealloc(at as *mut u8, layout(cap)) };
         }
         bytes
+    }
+}
+
+impl Classes {
+    fn remove(&mut self, counts: [usize; CLASSES], most: usize) -> Vec<(usize, usize)> {
+        let mut blocks = Vec::new();
+        let mut bytes = 0;
+        for c in (0..CLASSES).rev() {
+            let mut gone = 0;
+            while bytes < most
+                && gone < counts[c]
+                && let Some(at) = self.free[c].pop_front()
+            {
+                blocks.push((at, SMALLEST << c));
+                bytes += SMALLEST << c;
+                gone += 1;
+            }
+            self.least[c] = self.least[c].saturating_sub(gone);
+        }
+        self.bytes -= bytes;
+        blocks
+    }
+
+    fn unused(&mut self) -> Vec<(usize, usize)> {
+        self.looks += 1;
+        if self.looks < LOOKS {
+            return Vec::new();
+        }
+        let blocks = self.remove(self.least, BACK_AT_ONCE);
+        if self.least == [0; CLASSES] {
+            self.looks = 0;
+            self.least = std::array::from_fn(|c| self.free[c].len());
+        }
+        blocks
     }
 }
 
@@ -274,6 +329,52 @@ mod spare_tests {
         assert_eq!(store.drop_kept(LARGEST), 2 * SMALLEST);
         assert_eq!(store.drop_kept(LARGEST), 0);
         assert_eq!((store.counts().kept_bytes, store.counts().freed), (0, 5));
+    }
+
+    #[test]
+    fn what_no_read_took_for_ten_seconds_goes_back_and_what_served_stays() {
+        const MB: usize = 1 << 20;
+        let store = Store::new(KEPT_BYTES);
+        let serve = |count: usize| {
+            let blocks: Vec<_> = (0..count).map(|_| store.take(MB, "a test", None).unwrap()).collect();
+            blocks.into_iter().for_each(|at| store.give(at, MB, false));
+        };
+        serve(6);
+        for _ in 0..2 * LOOKS - 1 {
+            assert_eq!(store.drop_unused(), 0);
+            serve(2);
+        }
+        assert_eq!(store.drop_unused(), 4 * MB);
+        for _ in 0..LOOKS {
+            serve(2);
+            assert_eq!(store.drop_unused(), 0);
+        }
+        assert_eq!((store.counts().kept_bytes, store.counts().made), (2 * MB as u64, 6));
+        let gone: usize = (0..2 * LOOKS).map(|_| store.drop_unused()).sum();
+        assert_eq!((gone, store.counts().kept_bytes), (2 * MB, 0));
+        assert_eq!(store.unused.load(Relaxed), 6 * MB as u64);
+    }
+
+    #[test]
+    fn a_large_return_is_spread_over_the_seconds_and_a_shortage_in_between_is_counted() {
+        let store = Store::new(KEPT_BYTES);
+        let blocks: Vec<_> = (0..10).map(|_| store.take(LARGEST, "a test", None).unwrap()).collect();
+        blocks.into_iter().for_each(|at| store.give(at, LARGEST, false));
+        for _ in 0..2 * LOOKS - 1 {
+            assert_eq!(store.drop_unused(), 0);
+        }
+        assert_eq!(store.drop_unused(), BACK_AT_ONCE);
+        assert_eq!(store.drop_kept(BACK_AT_ONCE), BACK_AT_ONCE);
+        let at = store.take(LARGEST, "a test", None).unwrap();
+        assert_eq!(store.drop_unused(), BACK_AT_ONCE);
+        store.give(at, LARGEST, false);
+        assert_eq!(store.drop_unused(), BACK_AT_ONCE);
+        assert_eq!(store.drop_unused(), LARGEST);
+        assert_eq!((store.counts().made, store.counts().freed), (10, 9));
+        for _ in 0..LOOKS - 1 {
+            assert_eq!(store.drop_unused(), 0);
+        }
+        assert_eq!((store.drop_unused(), store.counts().kept_bytes), (LARGEST, 0));
     }
 
     #[test]
