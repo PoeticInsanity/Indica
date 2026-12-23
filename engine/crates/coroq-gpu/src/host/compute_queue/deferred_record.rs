@@ -19,6 +19,8 @@ use windows::core::Interface;
 pub(super) mod draw_runs;
 pub(super) mod first_bind;
 mod spares;
+#[cfg(test)]
+mod tests;
 
 type Call = Box<dyn Fn(&ID3D12GraphicsCommandList7) + Send>;
 
@@ -136,6 +138,11 @@ impl Chunk {
 
     fn calls(&self) -> usize {
         self.commands.len() + self.together
+    }
+
+    fn ends(&self) -> bool {
+        self.calls() >= record_workers::chunk()
+            && !matches!(self.commands.last(), Some(Command::Global(_) | Command::Barriers(_)))
     }
 
     fn arguments(&mut self, pipe: Pipe, arguments: &RootArguments) -> Command {
@@ -622,7 +629,7 @@ impl Stream {
         note_fold(&mut front.fold, &command);
         front.open.commands.push(command);
         front.captured += 1;
-        if front.open.calls() >= record_workers::chunk() {
+        if front.open.ends() {
             self.hand(front, false);
         }
     }

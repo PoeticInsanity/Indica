@@ -326,6 +326,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   menu was closed. It is now made as soon as the choice is applied, while the menu is still open, and along with the new
   mode when both change at once. Closing the menu without `Apply` gives the choice then, so the wait still comes there.
   `COROQ_FG_UNDER_MENU=0` goes back.
+- **Engine and performance:** Barriers that follow each other are recorded in one call wherever they fall. Lists are
+  recorded by packets of 256 commands, and two barriers on either side of the end of a packet stayed two: the card
+  waited twice there.
 - **Performance panel and in-game menu:** The memory that F9, F10 and the signs no longer use goes back to the card on a
   thread of its own, not on the one that shows the picture (`COROQ_OVERLAY_MEMORY_BACK=0`: as before). When one of their
   drawings holds the picture for 20 milliseconds or more, the log now says at which step.
