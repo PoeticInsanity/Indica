@@ -26,6 +26,7 @@ fn pulse_on(value: Option<&str>) -> bool {
 pub(crate) const GRACE: Duration = Duration::from_secs(3);
 const STEP: u64 = 512 << 20;
 const INTERVAL: Duration = Duration::from_secs(1);
+const SAID_FROM: u64 = 128 << 20;
 
 pub(super) static DXGI_GUARD: LazyLock<bool> =
     LazyLock::new(|| guard_on(std::env::var("COROQ_VRAM_DXGI_GUARD").ok().as_deref()));
@@ -99,13 +100,7 @@ impl History {
     }
 
     pub(super) fn record(&mut self, source: Source, groups: [u64; 4], raw: u64, f: Figures) {
-        let changed = self.logged.is_none_or(|(last, bound, effective)| {
-            last != source
-                || (raw == f.budget) != (bound == effective)
-                || raw.abs_diff(bound) >= 128 << 20
-                || f.budget.abs_diff(effective) >= 128 << 20
-        });
-        if !changed {
+        if !worth_a_line(self.logged, source, raw, f.budget) {
             return;
         }
         self.logged = Some((source, raw, f.budget));
@@ -128,6 +123,12 @@ impl History {
             "card memory: budget stages (MiB)"
         );
     }
+}
+
+fn worth_a_line(last: Option<(Source, u64, u64)>, source: Source, raw: u64, effective: u64) -> bool {
+    last.is_none_or(|(was, bound, held)| {
+        was != source || raw.abs_diff(bound) >= SAID_FROM || effective.abs_diff(held) >= SAID_FROM
+    })
 }
 
 pub(super) fn sample_time(
@@ -153,5 +154,26 @@ impl LowMargin {
         }
         let since = *self.0.get_or_insert(now);
         emergency || now.duration_since(since) >= GRACE
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_budget_that_trembles_by_a_few_megabytes_is_said_once() {
+        let mib = |n: u64| n << 20;
+        let mut last = None;
+        let mut said = 0;
+        for raw in [14639, 14632, 14639, 14637, 14618, 14639, 14635, 14500, 14639, 14400, 14380, 14639] {
+            if worth_a_line(last, Source::Dxgi, mib(raw), mib(14639)) {
+                last = Some((Source::Dxgi, mib(raw), mib(14639)));
+                said += 1;
+            }
+        }
+        assert_eq!(said, 5, "the first, 14500 and 14400, and the return after each");
+        assert!(worth_a_line(last, Source::Dxgi, mib(14639), mib(14500)));
+        assert!(!worth_a_line(last, Source::Dxgi, mib(14639), mib(14600)));
     }
 }
