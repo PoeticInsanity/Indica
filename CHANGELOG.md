@@ -162,8 +162,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   before).
 - **Engine and performance:** The name of each shader pipeline of earlier runs is worked out once at the start, where it
   was two or three times, a second each. The pipelines the world waits for are made after that work, so they are ready
-  sooner. The launcher's look at what is left to prepare, before each start, reads its two lists the same way. Coroq's
-  launch window still stays up to three seconds after them for a menu that is not on the screen yet.
+  sooner. The launcher's look at what is left to prepare, before each start, reads its two lists the same way.
 - **Upscaling and frame generation:** On NVIDIA cards, with Reflex on On or Boost, Coroq's own low latency now stands in
   for the driver's sleep without generated frames too. That sleep leaves the card without work. On a GeForce RTX 5080 at
   2560x1440, the game draws 62.0 frames per second instead of 56.7 in the city and 53.5 instead of 50.5 on a fast road at
@@ -295,6 +294,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** Where the card or the PC runs short of memory, a shader pipeline made ahead is no longer
   thrown away at the very moment the game draws with it. That draw was missing for one picture, and for good if the game
   makes it only once, as it does the decorations of a character.
+- **Launch window:** Coroq's launch window left as soon as the shader pipelines were made, even with the game's picture
+  still black: in a benchmark started from the launcher, a dark screen of a second or two could follow. It now stays
+  while that picture is black, 25 seconds at most after the pipelines, and leaves when the menu or the world shows. As
+  it leaves, it no longer covers another program's window or an error message, and it does not come back once the game
+  quits.
 - **Picture:** After a change of mode, the parts of the picture in the shade were almost black for one to two seconds. The
   indirect light the game keeps around the camera has the same size in every mode, yet the game emptied it at each
   change and then took it for good, so it filled up again from nothing. It stays now, and so does the light

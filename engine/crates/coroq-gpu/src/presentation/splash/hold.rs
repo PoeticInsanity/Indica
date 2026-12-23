@@ -7,16 +7,42 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetForegroundWindow, GetWindowThreadProcessId, SW_SHOW, SW_SHOWNOACTIVATE, SetForegroundWindow, ShowWindow,
+    GetClassNameW, GetForegroundWindow, GetWindowThreadProcessId, SW_SHOW, SW_SHOWNOACTIVATE, SetForegroundWindow, ShowWindow,
 };
 use windows::core::BOOL;
 
 struct HoldState {
     holding: bool,
+    ending: bool,
     window: usize,
 }
 
-static HOLD_STATE: Mutex<HoldState> = Mutex::new(HoldState { holding: false, window: 0 });
+impl HoldState {
+    const fn new() -> Self {
+        HoldState { holding: false, ending: false, window: 0 }
+    }
+
+    fn adopts(&mut self, window: usize, cloak: impl FnOnce() -> bool) -> bool {
+        if !self.holding || (self.window != 0 && self.window != window) {
+            return false;
+        }
+        let cloaked = cloak();
+        if cloaked {
+            self.window = window;
+        }
+        cloaked
+    }
+
+    fn lets_go(&mut self) -> Option<usize> {
+        if self.ending {
+            return None;
+        }
+        self.holding = false;
+        Some(std::mem::take(&mut self.window))
+    }
+}
+
+static HOLD_STATE: Mutex<HoldState> = Mutex::new(HoldState::new());
 static HOLD_ACTIVE: AtomicBool = AtomicBool::new(false);
 
 fn lock_hold() -> std::sync::MutexGuard<'static, HoldState> {
@@ -35,23 +61,19 @@ pub fn is_holding() -> bool {
     HOLD_ACTIVE.load(Ordering::Acquire)
 }
 
-fn adopting(window: usize, cloak: impl FnOnce() -> bool) -> bool {
+fn take_held_window() -> Option<usize> {
     let mut h = lock_hold();
-    if !h.holding || (h.window != 0 && h.window != window) {
-        return false;
-    }
-    let cloaked = cloak();
-    if cloaked {
-        h.window = window;
-    }
-    cloaked
+    let window = h.lets_go()?;
+    HOLD_ACTIVE.store(false, Ordering::Release);
+    Some(window)
 }
 
-fn take_held_window() -> usize {
-    let mut h = lock_hold();
-    h.holding = false;
-    HOLD_ACTIVE.store(false, Ordering::Release);
-    std::mem::take(&mut h.window)
+pub(super) fn engine_ends() {
+    lock_hold().ending = true;
+}
+
+pub(super) fn is_ending() -> bool {
+    lock_hold().ending
 }
 
 pub(crate) fn destroyed(hwnd: usize) {
@@ -60,7 +82,7 @@ pub(crate) fn destroyed(hwnd: usize) {
 }
 
 pub(crate) fn adopt(hwnd: HWND, shown: bool) {
-    let held = adopting(hwnd.0 as usize, || cloak(hwnd, true));
+    let held = lock_hold().adopts(hwnd.0 as usize, || cloak(hwnd, true));
     if held {
         tracing::info!("launch: the game's window made, held behind the launch window");
     }
@@ -81,12 +103,12 @@ pub(crate) fn cloak_for_good(hwnd: HWND) -> bool {
 }
 
 pub fn end_hold() {
-    let window = take_held_window();
+    let Some(window) = take_held_window() else { return };
     crate::submission::frame::behind_launch_window(false);
     if window != 0 && !crate::presentation::window::hidden() {
         let hwnd = HWND(window as *mut _);
         cloak(hwnd, false);
-        let focused = is_own_window(foreground());
+        let focused = is_in_front();
         if focused {
             unsafe {
                 let _ = SetForegroundWindow(hwnd);
@@ -98,6 +120,20 @@ pub fn end_hold() {
 
 fn foreground() -> HWND {
     unsafe { GetForegroundWindow() }
+}
+
+pub(super) fn is_in_front() -> bool {
+    leads(foreground())
+}
+
+fn leads(front: HWND) -> bool {
+    is_own_window(front) && !is_message_box(front)
+}
+
+fn is_message_box(hwnd: HWND) -> bool {
+    let mut class = [0u16; 8];
+    let length = unsafe { GetClassNameW(hwnd, &mut class) };
+    String::from_utf16_lossy(&class[..length.max(0) as usize]) == "#32770"
 }
 
 pub(crate) fn is_own_window(hwnd: HWND) -> bool {
@@ -112,4 +148,48 @@ pub(crate) fn is_own_window(hwnd: HWND) -> bool {
 fn cloak(hwnd: HWND, on: bool) -> bool {
     let value = BOOL::from(on);
     unsafe { DwmSetWindowAttribute(hwnd, DWMWA_CLOAK, (&raw const value).cast(), size_of::<BOOL>() as u32).is_ok() }
+}
+
+#[cfg(test)]
+mod tests {
+    use windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DestroyWindow, GetDesktopWindow, WINDOW_EX_STYLE, WS_POPUP};
+    use windows::core::{PCWSTR, w};
+
+    use super::*;
+
+    #[test]
+    fn the_game_s_window_stays_cloaked_once_the_engine_ends() {
+        let mut h = HoldState::new();
+        assert!(!h.adopts(7, || true), "nothing is held before the launch window");
+        h.holding = true;
+        assert!(h.adopts(7, || true));
+        assert!(!h.adopts(8, || true), "one window at a time");
+        h.ending = true;
+        assert_eq!(h.lets_go(), None);
+        assert_eq!((h.holding, h.window), (true, 7));
+    }
+
+    #[test]
+    fn the_game_s_window_shows_as_the_launch_window_leaves() {
+        let mut h = HoldState { holding: true, ..HoldState::new() };
+        assert!(h.adopts(7, || true));
+        assert_eq!(h.lets_go(), Some(7));
+        assert_eq!((h.holding, h.window), (false, 0));
+        assert!(!h.adopts(9, || true));
+    }
+
+    #[test]
+    fn a_message_box_or_another_program_in_front_keeps_its_place() {
+        let never_shown = |class: PCWSTR| unsafe {
+            CreateWindowExW(WINDOW_EX_STYLE(0), class, w!("Coroq"), WS_POPUP, 0, 0, 8, 8, None, None, None, None).expect("a window")
+        };
+        let [window, message_box] = [never_shown(w!("Static")), never_shown(w!("#32770"))];
+        assert!(leads(window));
+        assert!(is_own_window(message_box) && !leads(message_box));
+        assert!(!leads(unsafe { GetDesktopWindow() }));
+        assert!(!leads(HWND::default()));
+        for made in [window, message_box] {
+            unsafe { DestroyWindow(made) }.expect("destroyed");
+        }
+    }
 }

@@ -118,6 +118,7 @@ pub fn open() {
             RENDER_FAILED.store(true, Ordering::Release);
         }
         end_hold();
+        look::let_go();
         WINDOW_UP.store(false, Ordering::Release);
         if crate::pipeline::holding_input() { open(); }
     });
@@ -183,6 +184,7 @@ pub(crate) fn is_window(hwnd: HWND) -> bool {
 }
 
 pub(crate) fn hide() {
+    hold::engine_ends();
     let w = LAUNCH_HWND.load(Ordering::Acquire);
     if w != 0 {
         unsafe {
@@ -298,6 +300,35 @@ fn stays_for_driver_cache(step: WarmStep, free_for: Duration) -> bool {
     }
 }
 
+struct Moment {
+    free_for: Option<Duration>,
+    prepared_for: Option<Duration>,
+    menu_was_held: bool,
+    picture: look::Picture,
+    scene: bool,
+    cache: WarmStep,
+}
+
+impl Moment {
+    fn leaves(&self) -> Option<&'static str> {
+        let free_for = self.free_for?;
+        let menu_may_show = self.menu_was_held && self.picture != look::Picture::Black;
+        if self.picture == look::Picture::Lit {
+            Some("the title's picture is not black")
+        } else if self.scene {
+            Some("the title shows a scene")
+        } else if stays_for_driver_cache(self.cache, free_for) {
+            None
+        } else if let Some(why) = self.prepared_for.and_then(|since| pipelines_made(menu_may_show, since)) {
+            Some(why)
+        } else if free_for >= MAX_FREE_WAIT {
+            Some("the longest wait")
+        } else {
+            None
+        }
+    }
+}
+
 fn run() -> Result<()> {
     let opened = Instant::now();
     let (work, dpi) = crate::presentation::window::home().unwrap_or((RECT { left: 0, top: 0, right: 1920, bottom: 1080 }, 96));
@@ -366,30 +397,31 @@ fn run() -> Result<()> {
             Stage::Starting
         };
         let free = GUEST_PRESENTED.load(Ordering::Acquire) && !held;
-        let free_for = if free { free_since.get_or_insert_with(Instant::now).elapsed() } else { Duration::ZERO };
         let prepared = free && crate::pipeline::launch_prepared();
-        let prepared_for = if prepared { prepared_since.get_or_insert_with(Instant::now).elapsed() } else { Duration::ZERO };
-        let why = if !free {
-            None
-        } else if look::is_picture_lit() {
-            Some("the title's picture is not black")
-        } else if crate::diag::capture::scene_shown() {
-            Some("the title shows a scene")
-        } else if stays_for_driver_cache(cache, free_for) {
-            None
-        } else if prepared && let Some(why) = pipelines_made(crate::pipeline::held_once(), prepared_for) {
-            Some(why)
-        } else if free_for >= MAX_FREE_WAIT {
-            Some("the longest wait")
-        } else {
-            None
+        let moment = Moment {
+            free_for: free.then(|| free_since.get_or_insert_with(Instant::now).elapsed()),
+            prepared_for: prepared.then(|| prepared_since.get_or_insert_with(Instant::now).elapsed()),
+            menu_was_held: crate::pipeline::held_once(),
+            picture: look::picture(),
+            scene: crate::diag::capture::scene_shown(),
+            cache,
         };
-        if closing.is_none() && let Some(why) = why {
-            unsafe {
-                let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        if closing.is_none() && !hold::is_ending() && let Some(why) = moment.leaves() {
+            if hold::is_in_front() {
+                unsafe {
+                    let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                }
             }
             end_hold();
-            tracing::info!(seconds = opened.elapsed().as_secs_f32(), frames, why, done, total, "launch window: fading out");
+            tracing::info!(
+                seconds = opened.elapsed().as_secs_f32(),
+                frames,
+                why,
+                done,
+                total,
+                picture = ?moment.picture,
+                "launch window: fading out"
+            );
             closing = Some(Instant::now());
         }
         if let Some((dpi, w, h)) = RESCALED.take() {
@@ -415,7 +447,7 @@ fn run() -> Result<()> {
         let done = (stage == Stage::Shaders && total > 0).then(|| done as f32 / total as f32);
         renderer.draw(&gpu::What { t: clock(), still, stage, done, left: &left, language })?;
         renderer.present(interval)?;
-        if frames == 0 {
+        if frames == 0 && !hold::is_ending() {
             unsafe {
                 let _ = ShowWindow(hwnd, SW_SHOW);
             }
@@ -441,8 +473,8 @@ fn run() -> Result<()> {
     Ok(())
 }
 
-fn pipelines_made(menu_was_held: bool, since: Duration) -> Option<&'static str> {
-    if menu_was_held && since >= MENU_GRACE {
+fn pipelines_made(menu_may_show: bool, since: Duration) -> Option<&'static str> {
+    if menu_may_show && since >= MENU_GRACE {
         Some("the pipelines are made, the menu shows")
     } else if since >= LOADING_GRACE {
         Some("the pipelines are made, the title loads")
@@ -453,23 +485,59 @@ fn pipelines_made(menu_was_held: bool, since: Duration) -> Option<&'static str> 
 
 #[cfg(test)]
 mod tests {
+    use super::look::Picture;
     use super::*;
 
+    const START: Moment = Moment {
+        free_for: Some(Duration::ZERO),
+        prepared_for: None,
+        menu_was_held: true,
+        picture: Picture::Unknown,
+        scene: false,
+        cache: WarmStep::Over,
+    };
+
+    const LIT: Option<&str> = Some("the title's picture is not black");
+    const MENU: Option<&str> = Some("the pipelines are made, the menu shows");
+    const LOADS: Option<&str> = Some("the pipelines are made, the title loads");
+
     #[test]
-    fn the_window_gives_the_menu_time_to_show_once_the_pipelines_are_made() {
-        let after = Duration::from_secs;
-        let menu = Some("the pipelines are made, the menu shows");
-        let loads = Some("the pipelines are made, the title loads");
-        for (menu_was_held, since, why) in [
-            (true, after(0), None),
-            (true, after(2), None),
-            (true, MENU_GRACE, menu),
-            (true, after(60), menu),
-            (false, MENU_GRACE, None),
-            (false, LOADING_GRACE, loads),
+    fn the_window_stays_while_the_title_s_picture_is_black() {
+        let made_for = |seconds| Some(Duration::from_secs(seconds));
+        for (picture, prepared_for, why) in [
+            (Picture::Black, None, None),
+            (Picture::Black, made_for(3), None),
+            (Picture::Black, made_for(24), None),
+            (Picture::Black, Some(LOADING_GRACE), LOADS),
+            (Picture::Unknown, made_for(2), None),
+            (Picture::Unknown, Some(MENU_GRACE), MENU),
+            (Picture::Shows, None, None),
+            (Picture::Shows, made_for(2), None),
+            (Picture::Shows, Some(MENU_GRACE), MENU),
+            (Picture::Lit, None, LIT),
+            (Picture::Lit, made_for(0), LIT),
         ] {
-            assert_eq!(pipelines_made(menu_was_held, since), why, "{menu_was_held} {since:?}");
+            let moment = Moment { picture, prepared_for, ..START };
+            assert_eq!(moment.leaves(), why, "{picture:?} {prepared_for:?}");
         }
+    }
+
+    #[test]
+    fn the_window_waits_for_the_title_and_never_past_its_limits() {
+        let nothing_presented = Moment { free_for: None, picture: Picture::Lit, scene: true, ..START };
+        assert_eq!(nothing_presented.leaves(), None);
+        let world = Moment { picture: Picture::Black, scene: true, ..START };
+        assert_eq!(world.leaves(), Some("the title shows a scene"));
+        let driver = Moment { cache: WarmStep::Running, prepared_for: Some(LOADING_GRACE), free_for: Some(MAX_FREE_WAIT), ..START };
+        assert_eq!(driver.leaves(), None);
+        assert_eq!(Moment { picture: Picture::Lit, ..driver }.leaves(), LIT);
+        for menu_was_held in [false, true] {
+            let loads = |seconds| Moment { menu_was_held, picture: Picture::Black, prepared_for: Some(Duration::from_secs(seconds)), ..START };
+            assert_eq!(loads(24).leaves(), None, "{menu_was_held}");
+            assert_eq!(loads(25).leaves(), LOADS, "{menu_was_held}");
+        }
+        let never_made = Moment { picture: Picture::Black, free_for: Some(MAX_FREE_WAIT), ..START };
+        assert_eq!(never_made.leaves(), Some("the longest wait"));
     }
 
     #[test]
