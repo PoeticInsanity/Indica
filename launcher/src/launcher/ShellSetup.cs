@@ -61,11 +61,15 @@ internal sealed partial class Shell {
         RenderPage(true,content => stage.Turn(content,Rise(setupStep - before))); RefreshRail();
         if (setupMain != null) FocusLater(setupMain);
     }
+    static bool AtWork(ShaderState s) { return s.Running || s.Phase == ShaderPhase.Queued || s.Phase == ShaderPhase.Paused || s.Phase == ShaderPhase.Stopped; }
+    bool SetupReady { get { var s = SetupShaderGame == null ? null : ShadersOf(SetupShaderGame); return s != null && s.EssentialReady && !AtWork(s); } }
+    bool setupTicked;
     partial void SetupRail(Panel steps,Panel foot) {
+        setupTicked = SetupReady;
         for (int i = 0; i < SetupOrder.Length; i++) {
             int index = i;
             string name = SetupName(SetupOrder[i]);
-            bool done = i < setupReached && i != setupStep;
+            bool done = i < setupReached && i != setupStep || SetupOrder[i] == "shaders" && i <= setupReached && setupTicked;
             var row = new DockPanel();
             var mark = done ? Icons.Draw("check",16,P("Ok")) : Words((i + 1).ToString(locale.Culture),14,20,P("Faint"),500);
             mark.Width = 18; mark.Margin = new Thickness(0,0,12,0); mark.VerticalAlignment = VerticalAlignment.Center;
@@ -375,8 +379,8 @@ internal sealed partial class Shell {
     void SetupShaders(Panel body,DockPanel foot) {
         var g = SetupShaderGame;
         var state = g == null ? null : ShadersOf(g);
-        if (state != null && (state.Running || state.Phase == ShaderPhase.Queued || state.Phase == ShaderPhase.Paused || state.Phase == ShaderPhase.Stopped)) { SetupRunning(body,foot,state); return; }
-        if (state != null && state.EssentialReady) {
+        if (state != null && AtWork(state)) { SetupRunning(body,foot,state); return; }
+        if (SetupReady) {
             SetupHead(body,T("setupReadyTitle"),T("setupReadyText"));
             SetupFoot(foot,true,SetupLeaveButton("Ghost"),Btn(T("play"),delegate { SetupLeave(); Launch(g); },"Primary",Icons.Of("play")));
             return;
@@ -483,7 +487,7 @@ internal sealed partial class Shell {
     }
     void SetupMoved(ShaderState s) {
         if (!SetupShowsShaders || Locked) return;
-        if (setupBar == null || SetupShaderGame != setupBar.Game || s.Game == setupBar.Game && SetupKey(s) != setupBar.Key) DrawAgain(() => setupMain);
+        if (setupBar == null || SetupShaderGame != setupBar.Game || s.Game == setupBar.Game && SetupKey(s) != setupBar.Key) { DrawAgain(() => setupMain); if (SetupReady != setupTicked) RefreshRail(); }
         else if (s.Game == setupBar.Game) SetupSay(s);
     }
 

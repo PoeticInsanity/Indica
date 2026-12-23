@@ -50,6 +50,12 @@ internal sealed partial class Shell {
         view("at work","setupRunningTitle","setupToGame","pause");
         g.shaders = "ready"; shell.warmFull = true;
         view("Essential ready, Complete at work","setupRunningTitle","play","pause");
+        Func<int> ticks = () => Below<RadioButton>(shell.layout).Count(b => b.GroupName == "setup" && !Below<TextBlock>(b).Any(t => t.Text.All(Char.IsDigit)));
+        int working = ticks();
+        shell.warmGame = null;
+        view("ready","setupReadyTitle","play",null);
+        need(ticks() == working + 1 && ticks() == SetupOrder.Length,"a step without its tick once all is ready: " + working + ", then " + ticks() + " of " + SetupOrder.Length);
+        shell.warmGame = g;
         g.shaders = "needed"; shell.warmFull = false; shell.warmStart = shell.warmStart.AddSeconds(-200);
         view("no change for 200 s","setupRunningTitle","setupToGame","shadersRetry");
         shell.warmGame = null; g.prepPaused = true;
