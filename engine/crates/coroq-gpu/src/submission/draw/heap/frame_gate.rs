@@ -192,6 +192,7 @@ pub(super) fn passed(elapsed: Duration, slots: usize) {
     let (micros, slots) = (elapsed.as_micros() as u64, slots as u64);
     hitch::note_timed(Activity::HeapPasses, micros, slots);
     LONGEST.fetch_max(timed(micros, slots), Ordering::Relaxed);
+    crate::memory::buffer_ahead::passed(slots as usize);
 }
 
 pub(super) fn helpers_waited(elapsed: Duration) {

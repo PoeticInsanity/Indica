@@ -16,6 +16,27 @@ pub(crate) fn on() -> bool {
     })
 }
 
+fn loading_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = on() && std::env::var("COROQ_BUFFER_AHEAD_LOADING").is_ok_and(|v| v.trim() == "1");
+        tracing::info!(
+            on,
+            "buffer view copies made ahead while the title loads: {} (COROQ_BUFFER_AHEAD_LOADING=1 turns it on)",
+            if on {
+                format!(
+                    "all of them, {LOADING_COPIES} every {} ms at most, up to {} MB before the first pass over the heap",
+                    LOADING_TURN.as_millis(),
+                    LOADING_BYTES_MOST >> 20
+                )
+            } else {
+                format!("{FRAME_COPIES} a frame, the pass over the heap makes the others")
+            }
+        );
+        on
+    })
+}
+
 const REHAND_MS: u128 = 2_000;
 const MOST_NOTED: usize = 32_768;
 const MOST_QUEUED: usize = 16_384;
@@ -25,6 +46,11 @@ const FRAME_COPIES: u64 = 128;
 const IDLE_BYTES_MOST: u64 = 128 << 20;
 const AGE_FRAMES: u64 = 300;
 const SLOW_NS: u64 = 1_000_000;
+const LOADING_AFTER: u64 = 30;
+const LOADING_TURN: Duration = Duration::from_millis(16);
+const LOADING_COPIES: u64 = 64;
+const LOADING_BYTES: u64 = 16 << 20;
+const LOADING_BYTES_MOST: u64 = 256 << 20;
 
 #[derive(Clone, Copy)]
 enum C {
@@ -153,6 +179,75 @@ fn start_worker() {
     });
 }
 
+static LAST_PASS: AtomicU64 = AtomicU64::new(0);
+static LOADED_BYTES: AtomicU64 = AtomicU64::new(0);
+static LOADED: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+
+fn loads(frame: u64, last_pass: u64) -> bool {
+    last_pass == 0 || frame >= last_pass + LOADING_AFTER
+}
+
+fn turn_over(copies: u64, bytes: u64, len: u64) -> bool {
+    copies >= LOADING_COPIES || bytes + len > LOADING_BYTES
+}
+
+fn fits(ahead: u64, len: u64) -> bool {
+    ahead + len <= LOADING_BYTES_MOST
+}
+
+fn room() -> bool {
+    use crate::memory::card_budget::{figures, pressure};
+    !pressure::shedding() && figures().is_none_or(|f| f.budget == 0 || f.used + LOADING_BYTES <= f.optional_target())
+}
+
+struct Beat {
+    began: Option<Instant>,
+    copies: u64,
+    bytes: u64,
+    room: bool,
+}
+
+impl Beat {
+    fn admits(&mut self, len: u64) -> bool {
+        let spent = self.began.map_or(LOADING_TURN, |began| began.elapsed());
+        if spent < LOADING_TURN && turn_over(self.copies, self.bytes, len) {
+            std::thread::sleep(LOADING_TURN - spent);
+        }
+        if self.began.is_none_or(|began| began.elapsed() >= LOADING_TURN) {
+            *self = Beat { began: Some(Instant::now()), copies: 0, bytes: 0, room: room() };
+        }
+        let admitted = self.room && fits(LOADED_BYTES.load(Relaxed), len);
+        if admitted {
+            self.copies += 1;
+            self.bytes += len;
+        }
+        admitted
+    }
+}
+
+pub(crate) fn passed(slots: usize) {
+    if !loading_on() {
+        return;
+    }
+    let frame = crate::submission::frame::current();
+    if !loads(frame, LAST_PASS.swap(frame + 1, Relaxed)) {
+        return;
+    }
+    let [copies, ns, left] = LOADED.each_ref().map(|c| c.swap(0, Relaxed));
+    let bytes = LOADED_BYTES.swap(0, Relaxed);
+    let queued = QUEUE.lock().unwrap_or_else(|e| e.into_inner()).len();
+    tracing::info!(
+        slots,
+        copies,
+        mb = bytes >> 20,
+        ms = ns as f64 / 1e6,
+        left,
+        queued,
+        "buffer view copies made ahead while the title loaded, before the end of the first pass over its heap; left to \
+         the pass for want of room; still in line (COROQ_BUFFER_AHEAD_LOADING)"
+    );
+}
+
 fn worker() {
     #[cfg(windows)]
     unsafe {
@@ -162,6 +257,7 @@ fn worker() {
     let mut frame = 0u64;
     let (mut frame_bytes, mut frame_count) = (0u64, 0u64);
     let mut batch: VecDeque<(u64, u64)> = VecDeque::with_capacity(WORKER_BATCH);
+    let mut beat = Beat { began: None, copies: 0, bytes: 0, room: false };
     loop {
         let (address, len) = if let Some(item) = batch.pop_front() {
             item
@@ -181,11 +277,16 @@ fn worker() {
             (frame, frame_bytes, frame_count) = (now_frame, 0, 0);
         }
         age(now_frame);
-        if frame_bytes + len > FRAME_BYTES || frame_count >= FRAME_COPIES {
+        let loading = loading_on() && loads(now_frame, LAST_PASS.load(Relaxed));
+        if loading {
+            if !beat.admits(len) {
+                LOADED[2].fetch_add(1, Relaxed);
+                continue;
+            }
+        } else if frame_bytes + len > FRAME_BYTES || frame_count >= FRAME_COPIES {
             add(C::SkipFrame, 1);
             continue;
-        }
-        if IDLE_BYTES.load(Relaxed) > IDLE_BYTES_MOST {
+        } else if IDLE_BYTES.load(Relaxed) > IDLE_BYTES_MOST {
             add(C::SkipIdle, 1);
             continue;
         }
@@ -207,6 +308,12 @@ fn worker() {
         add(C::MadeBytes, len);
         add(C::MadeNs, ns);
         MADE_LONGEST.fetch_max(ns, Relaxed);
+        if loading {
+            LOADED[0].fetch_add(1, Relaxed);
+            LOADED[1].fetch_add(ns, Relaxed);
+            LOADED_BYTES.fetch_add(len, Relaxed);
+            continue;
+        }
         frame_bytes += len;
         frame_count += 1;
         let mut g = AHEAD.lock().unwrap_or_else(|e| e.into_inner());
@@ -311,7 +418,7 @@ pub(crate) fn line() {
 
 #[cfg(test)]
 mod tests {
-    use super::{Note, REHAND_MS};
+    use super::{LOADING_AFTER, LOADING_BYTES, LOADING_BYTES_MOST, LOADING_COPIES, Note, REHAND_MS, fits, loads, turn_over};
     use std::sync::Weak;
     use std::time::{Duration, Instant};
 
@@ -325,5 +432,28 @@ mod tests {
         assert!(note(now, None).alive(now), "handed lately");
         assert!(note(now, Some(Weak::new())).alive(now), "handed lately, its copy let go");
         assert!(!note(old, None).lately(now));
+    }
+
+    #[test]
+    fn the_title_loads_until_its_first_pass_over_the_heap_and_again_once_they_stop() {
+        assert!(loads(0, 0));
+        assert!(loads(5_000, 0), "no pass since the start");
+        let pass = 5_000 + 1;
+        assert!(!loads(5_000, pass));
+        assert!(!loads(5_001, pass));
+        assert!(!loads(pass + LOADING_AFTER - 1, pass), "a few frames without a pass are not a loading");
+        assert!(loads(pass + LOADING_AFTER, pass));
+    }
+
+    #[test]
+    fn copies_made_while_the_title_loads_go_a_few_at_a_time_and_never_past_what_a_world_takes() {
+        assert!(!turn_over(0, 0, 64 << 10));
+        assert!(!turn_over(LOADING_COPIES - 1, 0, 64 << 10));
+        assert!(turn_over(LOADING_COPIES, 0, 64 << 10));
+        assert!(!turn_over(1, LOADING_BYTES - 1, 1));
+        assert!(turn_over(1, LOADING_BYTES, 1));
+        assert!(fits(0, LOADING_BYTES_MOST));
+        assert!(fits(LOADING_BYTES_MOST - 1, 1));
+        assert!(!fits(LOADING_BYTES_MOST, 1));
     }
 }

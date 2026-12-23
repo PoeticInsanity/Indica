@@ -46,6 +46,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Memory and streaming:** `COROQ_COPY_SLAB_SPARES=1`, off by default and still being measured: the heaps of small
   copies that several threads make on the card at the same moment all serve the next copies. All but the first go back
   to the card at once, nearly half of those made while a world loads.
+- **Memory and streaming:** `COROQ_BUFFER_AHEAD_LOADING=1`, off by default and still being measured, for the start of
+  the world: the copies the card needs of the game's buffers are made while the game loads them, 64 every 16 ms at most
+  on a thread of low priority. They stay under 256 MB, about what the first picture of a world takes, and stop on a card
+  or a PC short of memory. That picture had to make nearly all of them at once, and waited for them.
 - **Engine and performance:** `COROQ_DRAWN_IN_HOLD=1`, off by default and still being measured: the shader pipelines
   earlier runs drew are made during the last three seconds of the menu's wait, once every other one is made, by three
   quarters of the engine's workers at most and after the game's own work. They were all made at the end of that wait,
