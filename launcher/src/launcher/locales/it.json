@@ -1750,6 +1750,7 @@
   "photoUnreadable": "Non leggibile",
   "photoExported": "Foto esportata",
   "photosExported": "Foto esportate",
+  "photosUnread": "Foto non leggibili: {0}. Le altre sono state esportate.",
   "saveProgress": "{0}%",
   "saveComplete": "{0}% completato",
   "snapshotPin": "Conserva sempre",

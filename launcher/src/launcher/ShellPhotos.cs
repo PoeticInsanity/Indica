@@ -70,17 +70,7 @@ internal sealed partial class Shell {
         string folder = FolderPicker.Show(this,T("photoExportAll").TrimEnd('…'),null);
         if (folder == null) return;
         string data = prefs.ActiveData;
-        Work(() => Task.Run(delegate {
-            var photos = PhonePhotos.List(data);
-            var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var photo in photos) {
-                string name = PhonePhotos.ExportName(photo,0);
-                for (int n = 1; used.Contains(name) || File.Exists(Path.Combine(folder,name)); n++) name = PhonePhotos.ExportName(photo,n);
-                used.Add(name);
-                try { PhonePhotos.ExportPng(PhonePhotos.Read(photo,0),Path.Combine(folder,name)); }
-                catch (InvalidDataException) {}
-            }
-        }),T("busy"),null,null,T("photosExported"),duringGame: true);
+        Work(() => Task.Run(() => PhonePhotos.ExportAll(data,folder)),T("busy"),null,null,T("photosExported"),duringGame: true);
     }
 }
 }

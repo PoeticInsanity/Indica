@@ -1750,6 +1750,7 @@
   "photoUnreadable": "Cannot be read",
   "photoExported": "Photo exported",
   "photosExported": "Photos exported",
+  "photosUnread": "Photos that could not be read: {0}. The others are exported.",
   "saveProgress": "{0}%",
   "saveComplete": "{0}% complete",
   "snapshotPin": "Always keep",

@@ -1750,6 +1750,7 @@
   "photoUnreadable": "无法读取",
   "photoExported": "已导出照片",
   "photosExported": "已导出照片",
+  "photosUnread": "无法读取的照片：{0}。其余照片已导出。",
   "saveProgress": "{0}%",
   "saveComplete": "完成 {0}%",
   "snapshotPin": "始终保留",

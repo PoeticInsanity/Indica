@@ -293,6 +293,16 @@ internal static class LauncherBatchChecks {
         need(refused && File.Exists(png) && File.ReadAllText(png) == "former" && Directory.GetFiles(root,".coroq-*").Length == 0,"an export that fails leaves the file it would replace");
         PhonePhotos.Export(full,png);
         need(File.ReadAllBytes(png)[1] == (byte)'P' && Directory.GetFiles(root,".coroq-*").Length == 0,"an export takes the place of the file chosen");
+        string all = Path.Combine(root,"all"); Directory.CreateDirectory(all);
+        File.WriteAllBytes(Path.Combine(storage,"GA411_4"),File.ReadAllBytes(Path.Combine(storage,"GA411_3")));
+        File.SetLastWriteTimeUtc(Path.Combine(storage,"GA411_4"),File.GetLastWriteTimeUtc(Path.Combine(storage,"GA411_3")));
+        Problem left = null;
+        try { PhonePhotos.ExportAll(data,all); } catch (Problem e) { left = e; }
+        need(left != null && left.Message == "photosUnread" && (int)left.Args[0] == 1,"an unreadable photo left out of the export without a word");
+        need(Directory.GetFiles(all).Length == 2 && Directory.GetFiles(all).All(f => File.ReadAllBytes(f)[1] == (byte)'P'),"the other photos exported, two of the same second included");
+        File.Delete(Path.Combine(storage,"GA412_1"));
+        PhonePhotos.ExportAll(data,all);
+        need(Directory.GetFiles(all).Length == 4,"a second export beside the first");
         Console.WriteLine("photos: the phone's slots read behind their header, as thumbnails and PNG exports");
     }
     internal static void Saves(string root) {

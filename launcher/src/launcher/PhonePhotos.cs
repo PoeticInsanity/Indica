@@ -134,6 +134,19 @@ internal static class PhonePhotos {
         finally { File.Delete(made); }
     }
 
+    internal static void ExportAll(string data,string folder) {
+        int unread = 0;
+        foreach (var photo in List(data)) {
+            BitmapSource picture;
+            try { picture = Read(photo,0); }
+            catch (InvalidDataException) { unread++; continue; }
+            string name = ExportName(photo,0);
+            for (int n = 1; File.Exists(Path.Combine(folder,name)); n++) name = ExportName(photo,n);
+            Export(picture,Path.Combine(folder,name));
+        }
+        if (unread > 0) throw new Problem("photosUnread",unread);
+    }
+
     internal static string ExportName(Photo photo,int index) {
         return "photo-" + photo.Time.ToLocalTime().ToString("yyyyMMdd-HHmmss",System.Globalization.CultureInfo.InvariantCulture)
             + (index > 0 ? "-" + index.ToString(System.Globalization.CultureInfo.InvariantCulture) : "") + ".png";

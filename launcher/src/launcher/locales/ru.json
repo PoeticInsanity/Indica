@@ -1750,6 +1750,7 @@
   "photoUnreadable": "Не читается",
   "photoExported": "Фото экспортировано",
   "photosExported": "Фото экспортированы",
+  "photosUnread": "Фото, которые не удалось прочитать: {0}. Остальные экспортированы.",
   "saveProgress": "{0} %",
   "saveComplete": "пройдено {0} %",
   "snapshotPin": "Хранить всегда",
