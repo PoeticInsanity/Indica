@@ -8,7 +8,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+- **Diagnostics:** `COROQ_HOST_DEVICE=0` and `COROQ_D3D12_WARP=1`, for tests only: the engine opens no graphics card, or
+  Windows' software one and no other. The log says at the start which of the two is set.
+  `COROQ_D3D12_WARP_DLL=<file>` takes the software card from that file, such as the newer one Microsoft publishes apart
+  from Windows.
 
 ## [1.4.0] - 2026-12-23
 
