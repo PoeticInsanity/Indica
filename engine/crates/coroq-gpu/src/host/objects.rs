@@ -291,9 +291,17 @@ impl<T: 'static> Drop for Later<T> {
     }
 }
 
+fn off_this_thread<T: 'static>(object: T) {
+    let one = vec![(0, DeferredDrop(Box::new(object), now_ms()))];
+    drop(if drops_apart() { handed_over(one) } else { Err(one) });
+}
+
+pub(crate) fn let_go_apart<T: 'static>(object: T) {
+    if super::fence_state::lost() { let_go_of_a_lost_card(object) } else { off_this_thread(object) }
+}
+
 pub(crate) fn retire_apart<T: 'static>(object: T) {
-    let later = vec![(0, DeferredDrop(Box::new(Later(Some(object))), now_ms()))];
-    drop(if drops_apart() { handed_over(later) } else { Err(later) });
+    off_this_thread(Later(Some(object)));
 }
 
 pub(crate) fn retire_aside<T: 'static>(object: T) {

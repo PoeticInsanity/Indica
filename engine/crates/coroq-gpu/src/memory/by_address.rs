@@ -316,6 +316,14 @@ fn memory() -> std::sync::MutexGuard<'static, Option<Memory>> {
     MEMORY.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+pub(crate) fn gone(copy: &Arc<Shadow>) {
+    if let Some(m) = memory().as_mut()
+        && let Some(&n) = m.by_shadow.get(&(Arc::as_ptr(copy) as usize, 0))
+    {
+        m.give_back(n as usize);
+    }
+}
+
 pub(crate) fn heap_gone(key: usize) -> bool {
     memory().as_mut().is_some_and(|m| m.heaps.remove(&key).is_some())
 }

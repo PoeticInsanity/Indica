@@ -9,6 +9,7 @@ use windows::Win32::Graphics::Direct3D12::ID3D12Resource;
 
 use crate::memory::shadow::Shadow;
 
+pub(crate) mod in_place;
 pub(crate) mod recorded;
 
 pub(crate) const LARGE: u64 = 256 << 20;
@@ -106,7 +107,7 @@ pub fn open(base: usize, len: usize) {
     let slots = len as u64 / LARGE;
     RANGE[0].store(base as u64, Relaxed);
     RANGE[1].store(slots * LARGE, Relaxed);
-    *SHADOWS.write().unwrap_or_else(|e| e.into_inner()) = vec![None; slots as usize];
+    *SHADOWS.write().unwrap_or_else(|e| e.into_inner()) = (0..slots).map(|_| None).collect();
     tracing::debug!(
         base = format_args!("{base:#x}"),
         len = format_args!("{:#x}", slots * LARGE),
@@ -175,11 +176,16 @@ struct Piece {
     lately: std::cell::Cell<bool>,
     aside: std::cell::Cell<bool>,
     span: Option<crate::memory::sparse::Span>,
+    in_place: Option<in_place::Name>,
     #[cfg(feature = "diagnostics")]
     bound: bool,
 }
 
 impl Piece {
+    fn can_be_read(&self) -> bool {
+        self.sent || self.in_place.is_some()
+    }
+
     fn meets(&self, a: usize, b: usize) -> bool {
         self.system < b && a < self.system + self.used.max(1)
     }
@@ -188,6 +194,11 @@ impl Piece {
         self.read.set(true);
         self.lately.set(true);
     }
+}
+
+fn units(offset: u64, len: u64) -> (u32, u32) {
+    let first = offset / UNIT;
+    (first as u32, ((offset + len).div_ceil(UNIT) - first) as u32)
 }
 
 struct Buffer {
@@ -259,6 +270,7 @@ impl Space {
 enum Rest {
     Units(u32, u32, u32, Option<crate::memory::sparse::Span>),
     Own(u32),
+    InPlace(in_place::Name),
 }
 
 struct Upload {
@@ -270,6 +282,8 @@ struct Upload {
 #[derive(Default)]
 struct State {
     buffers: BTreeMap<u32, Buffer>,
+    names: in_place::Names,
+    closing: Vec<Arc<Shadow>>,
     taken: Vec<bool>,
     pieces: BTreeMap<u64, Piece>,
     by_system: HashMap<usize, Vec<u64>>,
@@ -389,7 +403,24 @@ pub(super) fn at_rest(from: u64, old: u64, most: usize, mut each: impl FnMut(usi
     0
 }
 
-static SHADOWS: RwLock<Vec<Option<Arc<Shadow>>>> = RwLock::new(Vec::new());
+enum Copies {
+    Buffer(Arc<Shadow>),
+    InPlace(Box<[Option<Arc<Shadow>>]>),
+}
+
+impl Copies {
+    fn of(&self, address: u64) -> Option<&Arc<Shadow>> {
+        match self {
+            Copies::Buffer(copy) => Some(copy),
+            Copies::InPlace(named) => {
+                let at = (address - RANGE[0].load(Relaxed)) % LARGE;
+                named.get((at / in_place::GRAIN) as usize)?.as_ref()
+            }
+        }
+    }
+}
+
+static SHADOWS: RwLock<Vec<Option<Copies>>> = RwLock::new(Vec::new());
 
 fn slot_of(address: u64) -> u32 {
     ((address - RANGE[0].load(Relaxed)) / LARGE) as u32
@@ -455,6 +486,7 @@ impl State {
                         drop(b);
                     }
                 }
+                Rest::InPlace(name) => self.unname(name),
             }
         }
     }
@@ -470,10 +502,14 @@ impl State {
         None
     }
 
-    fn new_buffer(&mut self, at: Option<u32>, slots: u32, size: u64, large: bool) -> Option<u32> {
+    fn know_slots(&mut self) {
         if self.taken.is_empty() {
             self.taken = vec![false; (RANGE[1].load(Relaxed) / LARGE) as usize];
         }
+    }
+
+    fn new_buffer(&mut self, at: Option<u32>, slots: u32, size: u64, large: bool) -> Option<u32> {
+        self.know_slots();
         let Some(slot) = at.or_else(|| self.free_slots(slots)) else {
             add(NO_SLOT, 1);
             said_once(&SAID_SLOTS, "pieces: their address range is full; buffers made from now on are served from title memory (said once; counted)");
@@ -517,7 +553,7 @@ impl State {
             for s in slot..slot + slots {
                 self.taken[s as usize] = true;
                 if let Some(e) = shadows.get_mut(s as usize) {
-                    *e = Some(shadow.clone());
+                    *e = Some(Copies::Buffer(shadow.clone()));
                 }
             }
             crate::submission::descriptor::stage::changed(start, start + u64::from(slots) * LARGE);
@@ -572,6 +608,17 @@ impl State {
         Some((slot, offset, span))
     }
 
+    fn room_off_the_pc(&mut self, len: u64) -> Option<(u32, u64, Option<crate::memory::sparse::Span>)> {
+        let (slot, offset, span) = self.room(len)?;
+        if !span.as_ref().is_some_and(crate::memory::sparse::Span::in_pc) {
+            return Some((slot, offset, span));
+        }
+        if let Some(space) = self.buffers.get_mut(&slot).and_then(|b| b.space.as_mut()) {
+            space.release((offset / UNIT) as u32, (len / UNIT) as u32, 0);
+        }
+        None
+    }
+
     fn still_holds(&self, address: u64, id: u64) -> bool {
         self.pieces.get(&address).is_some_and(|p| p.id == id)
     }
@@ -593,7 +640,12 @@ impl State {
         }
         let started = crate::host::submissions().0;
         let own = self.buffers.get(&p.slot).is_some_and(|b| b.space.is_none());
-        let rest = if own { Rest::Own(p.slot) } else { Rest::Units(p.slot, (p.offset / UNIT) as u32, (p.len / UNIT) as u32, p.span) };
+        let (first, n) = units(p.offset, p.len);
+        let rest = match p.in_place {
+            Some(name) => Rest::InPlace(name),
+            None if own => Rest::Own(p.slot),
+            None => Rest::Units(p.slot, first, n, p.span),
+        };
         self.resting.push_back((started, rest));
     }
 
@@ -810,6 +862,21 @@ fn not_up(new: bool, len: usize) {
     }
 }
 
+enum Stands {
+    At { address: u64, id: u64, in_place: bool },
+    InThePc,
+    Nowhere,
+}
+
+struct Asked {
+    object: usize,
+    vtable: usize,
+    kind: Kind,
+    system: usize,
+    len: usize,
+    bind: u16,
+}
+
 pub fn make(object: usize, vtable: usize, system: usize, len: usize, bind: u16) -> Option<u64> {
     if RANGE[1].load(Relaxed) == 0 {
         return None;
@@ -827,8 +894,40 @@ pub fn make(object: usize, vtable: usize, system: usize, len: usize, bind: u16) 
     #[cfg(feature = "diagnostics")]
     let began = std::time::Instant::now();
     let kind = kind_of(vtable);
-    let plen = (len as u64).max(1).next_multiple_of(UNIT);
-    let (address, id) = {
+    let asked = Asked { object, vtable, kind, system, len, bind };
+    let place = in_place::first(len).then(|| in_place::Place::open(system, len)).flatten();
+    let mut stands = asked.stand(place, in_place::rather_than_the_pc(len));
+    if let Stands::InThePc = stands {
+        stands = asked.stand(in_place::Place::open(system, len), false);
+    }
+    let Stands::At { address, id, in_place } = stands else {
+        add(REFUSED, 1);
+        return None;
+    };
+    let words = [address, object as u64, vtable as u64, system as u64, len as u64, bind.into(), id];
+    crate::tape::note(crate::tape::Hook::PieceMade, &words, &[]);
+    if !in_place && !go_up(address, id, system, len, 0) {
+        if state().as_mut().filter(|s| s.still_holds(address, id)).map(|s| s.release(address)).is_some() {
+            not_up(true, len);
+        }
+        add(REFUSED, 1);
+        return None;
+    }
+    add(MADE + kind as usize, 1);
+    #[cfg(feature = "diagnostics")]
+    made_bind(bind, kind, vtable);
+    add(MADE_BYTES, len as u64);
+    #[cfg(feature = "diagnostics")]
+    add(MADE_US, began.elapsed().as_micros() as u64);
+    Some(address)
+}
+
+impl Asked {
+    fn stand(&self, place: Option<in_place::Place>, off_the_pc: bool) -> Stands {
+        let Asked { object, vtable, kind, system, len, bind } = *self;
+        #[cfg(not(feature = "diagnostics"))]
+        let _ = vtable;
+        let plen = (len as u64).max(1).next_multiple_of(UNIT);
         let mut g = state();
         let s = g.get_or_insert_with(State::default);
         s.settle();
@@ -854,9 +953,13 @@ pub fn make(object: usize, vtable: usize, system: usize, len: usize, bind: u16) 
                 }
             }
         }
-        let Some((slot, offset, span)) = s.room(plen) else {
-            add(REFUSED, 1);
-            return None;
+        let in_place = place.and_then(|place| s.name(place));
+        let (slot, offset, span) = match in_place {
+            Some(name) => (name.slot, name.offset, None),
+            None => match if off_the_pc { s.room_off_the_pc(plen) } else { s.room(plen) } {
+                Some(room) => room,
+                None => return if off_the_pc { Stands::InThePc } else { Stands::Nowhere },
+            },
         };
         let address = slot_address(slot) + offset;
         s.next_id += 1;
@@ -879,6 +982,7 @@ pub fn make(object: usize, vtable: usize, system: usize, len: usize, bind: u16) 
                 lately: Default::default(),
                 aside: Default::default(),
                 span,
+                in_place,
                 #[cfg(feature = "diagnostics")]
                 bound: false,
             },
@@ -887,24 +991,8 @@ pub fn make(object: usize, vtable: usize, system: usize, len: usize, bind: u16) 
             s.by_system.entry(part).or_default().push(address);
         }
         s.by_object.insert(object, address);
-        (address, id)
-    };
-    let words = [address, object as u64, vtable as u64, system as u64, len as u64, bind.into(), id];
-    crate::tape::note(crate::tape::Hook::PieceMade, &words, &[]);
-    if !go_up(address, id, system, len, 0) {
-        if state().as_mut().filter(|s| s.still_holds(address, id)).map(|s| s.release(address)).is_some() {
-            not_up(true, len);
-        }
-        add(REFUSED, 1);
-        return None;
+        Stands::At { address, id, in_place: in_place.is_some() }
     }
-    add(MADE + kind as usize, 1);
-    #[cfg(feature = "diagnostics")]
-    made_bind(bind, kind, vtable);
-    add(MADE_BYTES, len as u64);
-    #[cfg(feature = "diagnostics")]
-    add(MADE_US, began.elapsed().as_micros() as u64);
-    Some(address)
 }
 
 pub fn unmade(address: u64) {
@@ -930,12 +1018,16 @@ pub fn ended(object: usize, system: usize) {
     }
 }
 
+fn note_filled(address: u64, id: u64, system: usize, len: usize, at: u64) {
+    crate::tape::note_memory(crate::tape::Hook::PieceFilled, &[address + at, id, system as u64, len as u64], system, len);
+}
+
 fn go_up(address: u64, id: u64, system: usize, len: usize, at: u64) -> bool {
     if len == 0 {
         return true;
     }
     bytes_up(address, id, len, at, |into| {
-        crate::tape::note_memory(crate::tape::Hook::PieceFilled, &[address + at, id, system as u64, len as u64], system, len);
+        note_filled(address, id, system, len, at);
         let (read, how) = read_system(system, into);
         match how {
             SystemRead::InPlace => add(IN_PLACE, 1),
@@ -1065,11 +1157,14 @@ fn reserve<'a>(
 }
 
 pub(crate) fn take() -> Vec<crate::host::CopyUp> {
-    if let Ok(mut g) = STATE.try_lock()
-        && let Some(s) = g.as_mut()
-    {
-        s.settle();
-    }
+    let closing = match STATE.try_lock().as_deref_mut() {
+        Ok(Some(s)) => {
+            s.settle();
+            std::mem::take(&mut s.closing)
+        }
+        _ => Vec::new(),
+    };
+    in_place::close(closing);
     let (copies, drained) = pending().drain_uploads();
     if drained != 0 {
         DRAINED.notify_all();
@@ -1091,7 +1186,7 @@ pub(crate) fn filled(system: usize, len: usize) {
     if RANGE[1].load(Relaxed) == 0 || len == 0 {
         return;
     }
-    let found: Vec<(u64, u64, usize, usize, u64)> = {
+    let found: Vec<(u64, u64, usize, usize, u64, bool)> = {
         let mut g = state();
         let Some(s) = g.as_mut() else { return };
         let (a, b) = (system, system + len);
@@ -1108,15 +1203,17 @@ pub(crate) fn filled(system: usize, len: usize) {
                 }
                 let from = a.max(p.system);
                 let to = b.min(p.system + p.used);
-                (to > from).then(|| (address, p.id, from, to - from, (from - p.system) as u64))
+                (to > from).then(|| (address, p.id, from, to - from, (from - p.system) as u64, p.in_place.is_some()))
             })
             .collect()
     };
     if found.is_empty() {
         add(FILLS_NO_PIECE, 1);
     }
-    for (address, id, from, n, at) in found {
-        if !go_up(address, id, from, n, at) && state().as_ref().is_some_and(|s| s.still_holds(address, id)) {
+    for (address, id, from, n, at, in_place) in found {
+        if in_place {
+            note_filled(address, id, from, n, at);
+        } else if !go_up(address, id, from, n, at) && state().as_ref().is_some_and(|s| s.still_holds(address, id)) {
             not_up(false, n);
         }
         add(FILLS, 1);
@@ -1144,7 +1241,7 @@ pub(crate) fn answer(address: u64) -> Option<Arc<Shadow>> {
     if !holds(address, 1) {
         return None;
     }
-    let shadow = SHADOWS.read().unwrap_or_else(|e| e.into_inner()).get(slot_of(address) as usize)?.clone();
+    let shadow = SHADOWS.read().unwrap_or_else(|e| e.into_inner()).get(slot_of(address) as usize)?.as_ref()?.of(address).cloned();
     #[cfg(feature = "diagnostics")]
     {
         ANSWERED.note(std::panic::Location::caller(), 1);
@@ -1293,7 +1390,7 @@ pub fn alias_source(object: usize, size: u64) -> Option<u64> {
     }
     let g = state();
     let s = g.as_ref()?;
-    let Some(address) = s.by_object.get(&object).copied().filter(|a| s.pieces.get(a).is_some_and(|p| p.sent)) else {
+    let Some(address) = s.by_object.get(&object).copied().filter(|a| s.pieces.get(a).is_some_and(Piece::can_be_read)) else {
         add(ALIAS_NO_PIECE, 1);
         return None;
     };

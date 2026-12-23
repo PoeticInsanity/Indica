@@ -21,19 +21,18 @@ pub(crate) fn rows() -> (Vec<u64>, Vec<Run>) {
     let Some(state) = held.as_ref() else { return (words, runs) };
     let shadows = SHADOWS.read().unwrap_or_else(|e| e.into_inner());
     for (&address, piece) in &state.pieces {
-        let what = u64::from(piece.bind) | (piece.kind as u64) << 16 | u64::from(piece.written) << 24 | u64::from(!piece.sent) << NOT_SENT;
+        let what = u64::from(piece.bind) | (piece.kind as u64) << 16 | u64::from(piece.written) << 24 | u64::from(!piece.can_be_read()) << NOT_SENT;
         let [system, used, object] = [piece.system, piece.used, piece.object].map(|n| n as u64);
         words.extend([address, piece.id, piece.len, system, used, object, what]);
-        let slot = shadows.get(piece.slot as usize).and_then(Option::as_ref);
-        let (Some(buffer), Some(shadow)) = (state.buffers.get(&piece.slot), slot) else { continue };
+        let Some(shadow) = shadows.get(piece.slot as usize).and_then(|slot| slot.as_ref()?.of(address)) else { continue };
         runs.push(Run {
             owner: piece.id as u32,
             class: PIECE,
             flags: u32::from(piece.written),
             at: address,
             len: piece.used as u64,
-            buffer: buffer.resource.clone(),
-            offset: piece.offset,
+            buffer: shadow.buffer.clone(),
+            offset: shadow.offset(address),
             unlike: false,
             kept: shadow.clone(),
         });
@@ -59,7 +58,7 @@ impl State {
         }
         let buffer = self.buffers.get_mut(&slot)?;
         let Some(space) = buffer.space.as_mut() else { return own.then_some((slot, 0, None)) };
-        let (first, n) = ((offset / UNIT) as u32, (len / UNIT) as u32);
+        let (first, n) = units(offset, len);
         if !space.free.range(..=first).next_back().is_some_and(|(&at, &free)| first + n <= at + free) {
             return None;
         }
@@ -105,6 +104,7 @@ fn put(address: u64, [id, len, system, used, object, what]: [u64; 6]) -> bool {
         lately: Default::default(),
         aside: Default::default(),
         span,
+        in_place: None,
         #[cfg(feature = "diagnostics")]
         bound: false,
     };

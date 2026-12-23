@@ -547,6 +547,12 @@ impl Span {
     pub(crate) fn fresh(&self) -> bool {
         self.fresh
     }
+
+    pub(crate) fn in_pc(&self) -> bool {
+        let registry = registry();
+        let Some(entry) = registry.buffers.get(&self.sparse.id) else { return false };
+        entry.chunks.range(self.first..=self.last).any(|(_, chunk)| chunk.tiles.in_pc())
+    }
 }
 
 impl Drop for Span {

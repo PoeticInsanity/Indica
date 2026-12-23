@@ -715,6 +715,9 @@ impl State {
     }
 
     fn written_range(at: usize, len: usize) -> bool {
+        if crate::memory::streamed::card_pieces::in_place::meets(at, len) {
+            return true;
+        }
         let Some(f) = IN_FLIGHT.get() else { return false };
         let started = std::time::Instant::now();
         let written = f(at, len);
@@ -1568,6 +1571,16 @@ pub(crate) fn a_block(bytes: u64) -> usize {
         Got::At { at, .. } => at,
         _ => panic!("no block of {bytes} bytes"),
     }
+}
+
+#[cfg(test)]
+pub(crate) fn a_block_back(at: usize, bytes: u64) {
+    assert!(state().as_mut().expect("an arena").unblock(at, bytes, Kind::Gpu, "a test").is_some());
+}
+
+pub(crate) fn one_block_whole(at: usize, len: usize) -> bool {
+    let held = state();
+    held.as_ref().is_some_and(|arena| arena.live(at, at + len)) && recommit_given(at, len)
 }
 
 fn recommit_given(at: usize, len: usize) -> bool {

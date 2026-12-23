@@ -109,6 +109,7 @@ pub(crate) fn start() {
                     crate::memory::heaps::spare_line();
                     crate::memory::buffer_objects::send_once_line();
                     crate::memory::shadow::object_pages_line();
+                    crate::memory::streamed::card_pieces::in_place::line();
                 }
             }
         });

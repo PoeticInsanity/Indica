@@ -71,6 +71,7 @@ pub(crate) struct Shadow {
     newest_upload: AtomicU64,
     width: Option<u64>,
     direct_slab: Option<(u64, Arc<crate::memory::direct_slab::DirectLease>)>,
+    _in_place: Option<Box<crate::memory::streamed::card_pieces::in_place::Place>>,
 }
 
 struct Lines {
@@ -1582,6 +1583,7 @@ impl Shadow {
             newest_upload: AtomicU64::new(0),
             width: None,
             direct_slab: None,
+            _in_place: None,
         }
     }
 
@@ -1600,6 +1602,12 @@ impl Shadow {
         *shadow.watched.get_mut() = NOT_WATCHED;
         shadow.owned = true;
         shadow.pieces = true;
+        shadow
+    }
+
+    pub(crate) fn piece_in_place(place: crate::memory::streamed::card_pieces::in_place::Place, start: u64) -> Shadow {
+        let mut shadow = Shadow::pieces(place.buffer().clone(), start, place.len());
+        shadow._in_place = Some(Box::new(place));
         shadow
     }
 
