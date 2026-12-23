@@ -29,7 +29,7 @@ pub mod spatial;
 pub mod xess;
 
 pub(crate) fn makes_features() -> bool {
-    dlss::making() || xess::making()
+    dlss::making() || xess::making() || fsr::makes_fsr4_ready()
 }
 
 pub fn stop_making(limit: std::time::Duration) -> (u64, u64) {

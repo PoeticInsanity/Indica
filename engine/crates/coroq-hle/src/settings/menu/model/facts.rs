@@ -143,7 +143,8 @@ fn upscaler(s: &State, said: &mut Vec<String>) {
         return;
     }
     let Some(now) = dlss::standing() else { return };
-    if now.waits == Some(true) {
+    let makes_fsr4_ready = matches!(&now.answers, Some((dlss::FSR, _))) && fsr::makes_fsr4_ready();
+    if now.waits == Some(true) || makes_fsr4_ready {
         said.push(tr("upscaler.status.waits"));
     }
     let Some((upscaler, version)) = &now.answers else { return };

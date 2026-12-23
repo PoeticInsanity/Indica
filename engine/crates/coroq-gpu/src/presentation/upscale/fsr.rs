@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod ahead;
 #[cfg(test)]
 mod driver_tests;
 
@@ -10,7 +11,9 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use windows::core::Interface;
 
-use crate::presentation::upscale::ffx::models::{self, Model};
+use ahead::{Coming, Ready};
+
+use crate::presentation::upscale::ffx::models::{self, Model, Refusal};
 use crate::presentation::upscale::ffx::{self, Header};
 use crate::device::object::This;
 
@@ -144,6 +147,10 @@ pub fn version() -> Option<String> {
     served().map(|s| s.version)
 }
 
+pub fn makes_fsr4_ready() -> bool {
+    ahead::making()
+}
+
 pub fn fsr4() -> ffx::Fsr4 {
     static OFFERED: OnceLock<Vec<ffx::Offered>> = OnceLock::new();
     if OFFERED.get().is_none() && ffx::api().is_some() {
@@ -165,15 +172,20 @@ struct SharedContext {
 }
 
 struct Live {
+    drawing: Drawing,
+    regeneration: Option<super::regeneration::Stage>,
+}
+
+struct Drawing {
     handle: Handle,
     terms: Terms,
-    regeneration: Option<super::regeneration::Stage>,
+    coming: Coming,
 }
 
 unsafe impl Send for SharedContext {}
 unsafe impl Sync for SharedContext {}
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Terms {
     flags: u32,
     max_render: [u32; 2],
@@ -289,30 +301,59 @@ fn runs(handle: &mut Handle) -> Option<Running> {
     Some(Running { provider, light })
 }
 
-fn record(api: &ffx::Api, handle: &mut Handle, terms: &Terms, d: &mut DispatchUpscale) -> (u32, Option<Handle>) {
-    if handle.0.is_null() {
-        return (ffx::ERROR, None);
-    }
-    let (result, refused) = models::watched(|| unsafe { (api.dispatch)(&mut handle.0, &d.header) });
-    let Some(code) = refused else { return (result, None) };
+fn refused_by_the_driver(code: i32) {
     FSR4_REFUSED.store(true, Relaxed);
     crate::presentation::splash::launcher_state("fsr4", "refused");
-    let offered = ffx::versions(ffx::CREATE_UPSCALE);
-    let mut next = make(api, terms, &offered, ffx::before_fsr4(&offered)).unwrap_or(Handle::NONE);
-    let running = if next.0.is_null() { None } else { runs(&mut next) };
     tracing::warn!(
         code = format_args!("{code:#x}"),
-        runs = running.as_ref().map_or_else(|| "nothing".to_owned(), |r| r.provider.label()),
-        "FSR 4: the driver refused one of its programs; nothing of it was sent to the card, this version takes over in the \
-         same picture and until the end of the session. A newer driver may accept it"
+        "FSR 4: the driver refused one of its programs; nothing of it was sent to the card, FSR 3.1 draws until the end of \
+         the session. A newer driver may accept it"
     );
-    *last_provider() = running;
-    let refused = std::mem::replace(handle, next);
-    if handle.0.is_null() {
-        return (ffx::ERROR, Some(refused));
+}
+
+fn before_fsr4(api: &ffx::Api, terms: &Terms) -> Ready {
+    let offered = ffx::versions(ffx::CREATE_UPSCALE);
+    let mut handle = make(api, terms, &offered, ffx::before_fsr4(&offered)).unwrap_or(Handle::NONE);
+    let running = if handle.0.is_null() { None } else { runs(&mut handle) };
+    Ready { handle, running }
+}
+
+impl Drawing {
+    fn goes_to(&mut self, Ready { handle, running }: Ready) -> Ready {
+        let running = std::mem::replace(&mut *last_provider(), running);
+        Ready { handle: std::mem::replace(&mut self.handle, handle), running }
     }
-    d.reset = 1;
-    (unsafe { (api.dispatch)(&mut handle.0, &d.header) }, Some(refused))
+
+    fn record(&mut self, api: &ffx::Api, d: &mut DispatchUpscale) -> (u32, Vec<Handle>) {
+        if self.handle.0.is_null() {
+            return (ffx::ERROR, Vec::new());
+        }
+        let given = d.reset;
+        let former = self.coming.taken().map(|ready| self.goes_to(ready));
+        if former.is_some() {
+            d.reset = 1;
+        }
+        let dispatch = |handle: &mut Handle, d: &DispatchUpscale| unsafe { (api.dispatch)(&mut handle.0, &d.header) };
+        let (result, refused) = models::watched(self.coming.turn(), || dispatch(&mut self.handle, d));
+        let Some(why) = refused else { return (result, former.map(|former| former.handle).into_iter().collect()) };
+        if let Refusal::ByDriver(code) = why {
+            refused_by_the_driver(code);
+        }
+        d.reset = if former.is_some() { given } else { 1 };
+        let instead = former.unwrap_or_else(|| before_fsr4(api, &self.terms));
+        let refused = self.goes_to(instead).handle;
+        if why == Refusal::NotReady {
+            tracing::info!(
+                render = format_args!("{}x{}", d.render[0], d.render[1]),
+                upscale = format_args!("{}x{}", d.upscale[0], d.upscale[1]),
+                runs = last_provider().as_ref().map_or_else(|| "nothing".to_owned(), |r| r.provider.label()),
+                "FSR 4: this mode needs programs that are not made yet; this version draws until they are"
+            );
+            self.coming.begin(&self.terms, Some(d));
+        }
+        let result = if self.handle.0.is_null() { ffx::ERROR } else { dispatch(&mut self.handle, d) };
+        (result, vec![refused])
+    }
 }
 
 pub(crate) fn create(desc: *const u8) -> (Context, u32) {
@@ -345,7 +386,13 @@ pub(crate) fn create(desc: *const u8) -> (Context, u32) {
         pick.map(|o| o.id)
     };
     let refused_before = FSR4_REFUSED.load(Relaxed);
-    let attempts = if refused_before { ffx::before_fsr4(&offered) } else { ffx::attempts(&offered, first) };
+    let older = ffx::before_fsr4(&offered);
+    let made_apart = |pick: &&ffx::Offered| {
+        pick.is_fsr4() && !older.is_empty() && !refused_before && !fsr4_by_default() && ahead::used()
+    };
+    let wanted = pick.filter(made_apart).map(|pick| pick.id);
+    let waits = wanted.is_some_and(|wanted| !Coming::is_ready_for(wanted, &terms));
+    let attempts = if refused_before || waits { older } else { ffx::attempts(&offered, first) };
     let memory = |when| {
         if let Some(host) = crate::host::host() {
             host.log_video_memory(when);
@@ -371,6 +418,8 @@ pub(crate) fn create(desc: *const u8) -> (Context, u32) {
         preferred = pick.map_or_else(|| "the runtime's own".to_owned(), ffx::Offered::label),
         by = if refused_before {
             "the driver refused FSR 4 earlier in this session"
+        } else if waits {
+            "COROQ_FSR_VERSION, until FSR 4 is ready (COROQ_FSR4_AHEAD)"
         } else if asked_version().is_some() {
             "COROQ_FSR_VERSION"
         } else if fsr4_by_default() {
@@ -386,7 +435,11 @@ pub(crate) fn create(desc: *const u8) -> (Context, u32) {
         crate::presentation::splash::launcher_state("fsr4", "early");
     }
     *last_provider() = running;
-    let live = Live { handle, terms, regeneration: Default::default() };
+    let mut coming = Coming::of(wanted);
+    if waits {
+        coming.begin(&terms, None);
+    }
+    let live = Live { drawing: Drawing { handle, terms, coming }, regeneration: Default::default() };
     let runtime = SharedContext {
         context: Mutex::new(live),
         dispatches: AtomicU64::new(0),
@@ -409,10 +462,11 @@ pub(crate) fn query(ctx: &Context, desc: *mut u8) -> Option<u32> {
     unsafe { std::ptr::copy_nonoverlapping(desc.cast_const(), copy.as_mut_ptr().cast::<u8>(), size) };
     copy[1] = 0;
     let mut context = runtime.context.lock().unwrap_or_else(|e| e.into_inner());
-    if context.handle.0.is_null() {
+    let handle = &mut context.drawing.handle;
+    if handle.0.is_null() {
         return None;
     }
-    Some(unsafe { (api.query)(&mut context.handle.0, copy.as_mut_ptr().cast()) })
+    Some(unsafe { (api.query)(&mut handle.0, copy.as_mut_ptr().cast()) })
 }
 
 fn to_legacy_state(state: u32) -> u32 {
@@ -505,7 +559,7 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
     let dispatch = runtime.dispatches.fetch_add(1, Relaxed) + 1;
     let mut code = ffx::ERROR;
     let mut ran = false;
-    let mut replaced = None;
+    let mut let_go = Vec::new();
     crate::submission::list::with_state(title_list, |list, state| {
         ran = true;
         let _external = list.list.external_section();
@@ -572,7 +626,7 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
                 d.pre_exposure = guarded_exposure(d.pre_exposure, exposure_guard());
                 d.reset = u8::from(reset);
                 let mut context = runtime.context.lock().unwrap_or_else(|e| e.into_inner());
-                let Live { handle, terms, regeneration } = &mut *context;
+                let Live { drawing, regeneration } = &mut *context;
                 let mut stage =
                     super::regeneration::Stage::select(regeneration, super::regeneration::watching());
                 let mut applied = false;
@@ -604,7 +658,7 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
                     stage.skip();
                 }
                 let result;
-                (result, replaced) = record(api, handle, terms, &mut d);
+                (result, let_go) = drawing.record(api, &mut d);
                 if let Some(stage) = stage {
                     stage.complete(result == ffx::OK, applied);
                 }
@@ -622,8 +676,8 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
         runtime.continuity.evaluated(dispatch, now, result == ffx::OK);
         state.after_foreign(list);
         list.hold(Box::new(runtime.clone()));
-        if let Some(refused) = replaced.take() {
-            list.hold(Box::new(refused));
+        for former in std::mem::take(&mut let_go) {
+            list.hold(Box::new(former));
         }
         if result != ffx::OK {
             count_failure("dispatching", result);

@@ -3,14 +3,18 @@
 
 mod builds;
 mod guard;
+mod kept;
 
 use std::ffi::c_void;
 use std::sync::OnceLock;
 
 use builds::{FITS_CARD, FUNCTIONS, LOADER, Programs, UPSCALER, Upscaler};
-pub(in crate::presentation::upscale) use guard::{watch, watched};
+pub(in crate::presentation::upscale) use guard::{Refusal, Turn, watch, watched};
 #[cfg(test)]
-pub(in crate::presentation::upscale) use guard::{break_program, sent};
+pub(in crate::presentation::upscale) use guard::{break_program, made_here, sent};
+#[cfg(test)]
+pub(in crate::presentation::upscale) use kept::forget_programs;
+pub(in crate::presentation::upscale) use kept::programs_kept;
 
 use super::version::Asked;
 use super::{Offered, OnCard};

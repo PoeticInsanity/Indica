@@ -62,8 +62,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   "Allow tearing" on. Not tried on such a card yet.
 - **Upscaling and frame generation:** "FSR version" also offers "FSR 4 Light", AMD's lighter FSR 4 model: cleaner edges
   than FSR 3.1, for a smaller cost in FPS than full FSR 4. Both can now be chosen on Radeon RX 6000 and 7000 and on the
-  integrated graphics of the same generations. GeForce GTX 16 and newer and Arc cards get FSR 4 Light only: the first
-  time, the driver of an RTX 5080 needed 48 seconds to prepare full FSR 4. AMD's signed library contains them all and
+  integrated graphics of the same generations. GeForce GTX 16 and newer and Arc cards get FSR 4 Light only: on an RTX
+  5080, the driver needed 48 seconds to prepare full FSR 4 the first time. AMD's signed library contains them all and
   only hides them from the cards AMD does not list. Coroq makes the chosen one available in its own memory, and changes
   neither the file nor the driver. "Auto" stays the same: FSR 4 on Radeon RX 9000, FSR 3.1 on the others. Not tested in
   game yet on a card older than the RX 9000 (`COROQ_FSR_VERSION=4` or `4-light`).
@@ -763,6 +763,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   library went on without it, and the game crashed at the first frame or at a change of mode. Coroq now sends nothing
   more of FSR 4 to the card: FSR 3.1 takes over from that same frame until you close the game, and F10 and the launcher
   say so (`COROQ_FSR4_GUARD=0`: as before; `COROQ_FSR4_BREAK=1` breaks its first shader on purpose, to try it).
+- **Upscaling and frame generation:** The game no longer freezes while the driver prepares FSR 4's shaders, which can
+  take several seconds the first time. It uses FSR 3.1 in the meantime, then switches to FSR 4. The same goes for a
+  change of mode. On a Radeon RX 9000, FSR 4 starts as before (`COROQ_FSR4_AHEAD=0`: as before on every card).
 - **Installation:** The game starts on a PC without Microsoft's Visual C++ runtime, or with an old one. The three files
   it needs come with Coroq, beside the engine. With the ZIP, or if you refused the administrator prompt of Setup, the
   engine stopped at once with the code `0xC0000135`.

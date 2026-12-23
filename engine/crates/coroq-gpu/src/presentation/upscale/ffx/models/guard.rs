@@ -8,24 +8,34 @@ use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering::Relaxed};
 
 use super::super::Context;
 use super::builds::{LOADER, Programs, UPSCALER};
+use super::kept::{self, Blob};
 use super::{Model, PINNED, Pinned};
 
 const INTERFACE: usize = 0x08;
 const MAKE_PROGRAM: usize = 0x70;
 const DROP_PROGRAM: usize = 0x78;
 const SEND_JOBS: usize = 0x88;
-
-#[repr(C)]
-struct Blob {
-    data: *const u8,
-    size: u32,
-}
+const NOT_MADE: i32 = 0x8000_000D_u32 as i32;
 
 type MakeProgram = unsafe extern "C" fn(*mut c_void, *mut Blob, *const c_void, u32, *mut c_void) -> i32;
 type SendJobs = unsafe extern "C" fn(*mut c_void, *mut c_void, u32) -> i32;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::presentation::upscale) enum Refusal {
+    ByDriver(i32),
+    NotReady,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::presentation::upscale) enum Turn {
+    Draws,
+    DrawsWhatIsReady,
+    MakesReady,
+}
+
 thread_local! {
-    static REFUSED: Cell<Option<i32>> = const { Cell::new(None) };
+    static REFUSED: Cell<Option<Refusal>> = const { Cell::new(None) };
+    static TURN: Cell<Turn> = const { Cell::new(Turn::Draws) };
 }
 
 static BASE: AtomicUsize = AtomicUsize::new(0);
@@ -42,6 +52,15 @@ unsafe extern "C" fn make_program(
     effect: u32,
     made: *mut c_void,
 ) -> i32 {
+    if unsafe { kept::give(blob, description, made) } {
+        return 0;
+    }
+    if TURN.get() == Turn::DrawsWhatIsReady {
+        unsafe { refuse(interface, Refusal::NotReady) };
+        return NOT_MADE;
+    }
+    #[cfg(test)]
+    MADE_HERE.set(MADE_HERE.get() + 1);
     let shipped: MakeProgram = unsafe { std::mem::transmute(BASE.load(Relaxed) + UPSCALER.make_program as usize) };
     let result = if breaks_this_one() {
         let program = unsafe { (*blob).data };
@@ -54,10 +73,16 @@ unsafe extern "C" fn make_program(
         unsafe { shipped(interface, blob, description, effect, made) }
     };
     if result != 0 {
-        REFUSED.set(REFUSED.get().or(Some(result)));
-        unsafe { interface.byte_add(DROP_PROGRAM).cast::<usize>().write(keep_program as *const () as usize) };
+        unsafe { refuse(interface, Refusal::ByDriver(result)) };
+    } else if TURN.get() == Turn::MakesReady {
+        unsafe { kept::keep(blob, description, made) };
     }
     result
+}
+
+unsafe fn refuse(interface: *mut c_void, why: Refusal) {
+    REFUSED.set(REFUSED.get().or(Some(why)));
+    unsafe { interface.byte_add(DROP_PROGRAM).cast::<usize>().write(keep_program as *const () as usize) };
 }
 
 unsafe extern "C" fn keep_program(_interface: *mut c_void, _program: *mut c_void, _effect: u32) -> i32 {
@@ -65,7 +90,7 @@ unsafe extern "C" fn keep_program(_interface: *mut c_void, _program: *mut c_void
 }
 
 unsafe extern "C" fn send_jobs(interface: *mut c_void, list: *mut c_void, effect: u32) -> i32 {
-    if REFUSED.get().is_some() {
+    if REFUSED.get().is_some() || TURN.get() == Turn::MakesReady {
         return 0;
     }
     #[cfg(test)]
@@ -129,14 +154,26 @@ pub(in crate::presentation::upscale) fn watch(context: Context) -> Option<Model>
     Some(model)
 }
 
-pub(in crate::presentation::upscale) fn watched<R>(call: impl FnOnce() -> R) -> (R, Option<i32>) {
+pub(in crate::presentation::upscale) fn watched<R>(turn: Turn, call: impl FnOnce() -> R) -> (R, Option<Refusal>) {
     REFUSED.set(None);
+    TURN.set(turn);
     let result = call();
+    TURN.set(Turn::Draws);
     (result, REFUSED.take())
 }
 
 #[cfg(test)]
 static SENT: AtomicU32 = AtomicU32::new(0);
+
+#[cfg(test)]
+thread_local! {
+    static MADE_HERE: Cell<u32> = const { Cell::new(0) };
+}
+
+#[cfg(test)]
+pub(in crate::presentation::upscale) fn made_here() -> u32 {
+    MADE_HERE.get()
+}
 
 #[cfg(test)]
 pub(in crate::presentation::upscale) fn sent() -> u32 {
@@ -155,17 +192,36 @@ mod tests {
 
     #[test]
     fn a_refusal_is_kept_for_its_own_call_only() {
-        let refuses = || REFUSED.set(Some(7));
-        assert_eq!(watched(refuses).1, Some(7));
-        assert_eq!(watched(|| 3), (3, None), "the call before is forgotten");
-        assert_eq!(REFUSED.get(), None);
-        assert_eq!(unsafe { send_once_refused() }, 0, "nothing is sent once a program was refused");
+        let refuses = || REFUSED.set(Some(Refusal::ByDriver(7)));
+        assert_eq!(watched(Turn::Draws, refuses).1, Some(Refusal::ByDriver(7)));
+        assert_eq!(watched(Turn::MakesReady, || (3, TURN.get())), ((3, Turn::MakesReady), None), "the call before is forgotten");
+        assert_eq!((REFUSED.get(), TURN.get()), (None, Turn::Draws));
     }
 
-    unsafe fn send_once_refused() -> i32 {
-        REFUSED.set(Some(7));
-        let sent = unsafe { send_jobs(std::ptr::null_mut(), std::ptr::null_mut(), 0) };
-        REFUSED.set(None);
-        sent
+    #[test]
+    fn nothing_is_sent_once_a_program_was_refused_nor_while_they_are_made_ready() {
+        let sends = || unsafe { send_jobs(std::ptr::null_mut(), std::ptr::null_mut(), 0) };
+        let refused = || {
+            REFUSED.set(Some(Refusal::NotReady));
+            sends()
+        };
+        let before = sent();
+        assert_eq!(watched(Turn::Draws, refused), (0, Some(Refusal::NotReady)));
+        assert_eq!(watched(Turn::MakesReady, sends), (0, None));
+        assert_eq!(sent(), before);
+    }
+
+    #[test]
+    fn a_program_nobody_made_is_not_made_while_the_title_draws() {
+        let (code, description, mut made) = ([7u8; 32], [0usize; 0xB8 / 8], [0usize; 16]);
+        let mut blob = Blob { data: code.as_ptr(), size: code.len() as u32 };
+        let mut interface = [0usize; SEND_JOBS / 8 + 1];
+        let made_before = made_here();
+        let make = || unsafe {
+            make_program(interface.as_mut_ptr().cast(), &mut blob, description.as_ptr().cast(), 1, made.as_mut_ptr().cast())
+        };
+        assert_eq!(watched(Turn::DrawsWhatIsReady, make), (NOT_MADE, Some(Refusal::NotReady)));
+        assert_eq!(interface[DROP_PROGRAM / 8], keep_program as *const () as usize, "its context lets go of none twice");
+        assert_eq!((made, made_here()), ([0; 16], made_before));
     }
 }

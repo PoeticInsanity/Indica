@@ -50,13 +50,40 @@ pub(super) const CASES: [Case; 10] = [
     Case { name: "vectors-160x90-broken", larger: [false, false, true], by: [160, 90], beyond: Beyond::Broken, ..EXACT },
 ];
 
-#[derive(Debug)]
 pub(super) struct Seen {
     pub(super) mean: f64,
     pub(super) wrong: f64,
     pub(super) not_numbers: u64,
     pub(super) card_ms: f64,
     pub(super) picture: u64,
+    colors: Vec<[f32; 3]>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) struct Apart {
+    pixels: f64,
+    most: f32,
+}
+
+impl Seen {
+    pub(super) fn apart(&self, other: &Seen) -> Apart {
+        let off = |(a, b): (&[f32; 3], &[f32; 3])| a.iter().zip(b).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
+        let apart: Vec<f32> = self.colors.iter().zip(&other.colors).map(off).filter(|&off| off > 0.0).collect();
+        let pixels = apart.len() as f64 * 100.0 / self.colors.len() as f64;
+        Apart { pixels, most: apart.into_iter().fold(0.0, f32::max) }
+    }
+}
+
+impl Apart {
+    pub(super) fn within(&self, usual: &Apart) -> bool {
+        self.pixels <= usual.pixels * 1.25 && self.most <= usual.most * 2.0
+    }
+}
+
+impl std::fmt::Display for Apart {
+    fn fmt(&self, to: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(to, "{:.2} % of the pixels apart, by {:.4} at most", self.pixels, self.most)
+    }
 }
 
 impl std::fmt::Display for Seen {
@@ -347,6 +374,7 @@ pub(super) fn play<E>(card: &Card, case: &Case, name: &str, mut upscale: impl Fn
 fn judged(output: &Texture, card_ms: f64, name: &str) -> Seen {
     let (mut sum, mut expected, mut wrong, mut not_numbers) = (0.0, 0.0, 0u64, 0u64);
     let mut picture = format!("P6 {} {} 255\n", OUTPUT[0], OUTPUT[1]).into_bytes();
+    let mut colors = Vec::with_capacity((OUTPUT[0] * OUTPUT[1]) as usize);
     let mut texels = std::hash::DefaultHasher::new();
     unsafe {
         let mut from = std::ptr::null_mut();
@@ -357,6 +385,7 @@ fn judged(output: &Texture, card_ms: f64, name: &str) -> Seen {
             for (x, texel) in row.chunks_exact(8).take(OUTPUT[0] as usize).enumerate() {
                 let should = scene((x as f32 + 0.5) / OUTPUT[0] as f32, (y as f32 + 0.5) / OUTPUT[1] as f32);
                 let mut off = false;
+                colors.push(std::array::from_fn(|i| number(u16::from_le_bytes([texel[2 * i], texel[2 * i + 1]]))));
                 for (bytes, should) in texel.chunks_exact(2).zip(should) {
                     let v = number(u16::from_le_bytes([bytes[0], bytes[1]]));
                     not_numbers += u64::from(!v.is_finite());
@@ -376,7 +405,7 @@ fn judged(output: &Texture, card_ms: f64, name: &str) -> Seen {
         std::fs::write(path, picture).expect("the picture");
     }
     let wrong = wrong as f64 * 100.0 / f64::from(OUTPUT[0] * OUTPUT[1]);
-    Seen { mean: sum / expected, wrong, not_numbers, card_ms, picture: texels.finish() }
+    Seen { mean: sum / expected, wrong, not_numbers, card_ms, picture: texels.finish(), colors }
 }
 
 #[test]
