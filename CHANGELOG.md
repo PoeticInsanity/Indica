@@ -471,6 +471,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Intel and NVIDIA:** An Arc B card, the graphics of a Core Ultra 200V and a GeForce GTX no longer translate every shader
   again after an update: the engine knows which translations an update leaves as they were on these cards too, as it did
   on the others (`COROQ_TRANSLATION_TABLES=0`: every shader again, on any card).
+- **AMD:** Radeon RX 5000 cards get the shader forms and the pipeline guards of the RX 6000, written for AMD's driver.
+  Both generations go through the same part of its compiler, and the RX 5000 had none of them. Each keeps its own switch.
 
 ## [1.4.2] - 2026-12-23
 

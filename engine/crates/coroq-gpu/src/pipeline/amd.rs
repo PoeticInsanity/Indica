@@ -56,10 +56,10 @@ fn generation(vendor: u32, device: u32, integrated: Option<&str>) -> Option<Gene
         return None;
     }
     match super::amd_arch(device) {
-        AmdArch::Rdna2 => Some(Generation::Rdna2),
+        AmdArch::Rdna1 | AmdArch::Rdna2 => Some(Generation::Rdna2),
         AmdArch::Rdna3 => Some(Generation::Rdna3),
         AmdArch::Rdna4 => Some(Generation::Rdna4),
-        AmdArch::Gcn | AmdArch::Rdna1 | AmdArch::Unknown => None,
+        AmdArch::Gcn | AmdArch::Unknown => None,
     }
 }
 
@@ -203,7 +203,7 @@ fn an_integrated_radeon_takes_the_forms_of_its_generation() {
     };
     for id in 0..=0xFFFF {
         let card = match super::amd_arch(id) {
-            AmdArch::Rdna2 => 0x73DF,
+            AmdArch::Rdna1 | AmdArch::Rdna2 => 0x73DF,
             AmdArch::Rdna3 => 0x744C,
             AmdArch::Rdna4 => 0x7550,
             _ => 0,
@@ -218,6 +218,23 @@ fn an_integrated_radeon_takes_the_forms_of_its_generation() {
         assert!(profile.key() != 0 && options.roots && options.guard && options.skip_walk, "{id:#06x}");
     }
     assert_eq!(of(0, None).0.key(), 0);
+}
+
+#[test]
+fn an_rx_5000_takes_the_forms_and_the_guards_of_an_rx_6000() {
+    use vendor_profile::AMD;
+    let of = |id, value: Option<&str>| select(AMD, id, |_| value.map(str::to_owned));
+    for id in [0x7310, 0x731f, 0x7340, 0x7360] {
+        assert_eq!(super::amd_arch(id), AmdArch::Rdna1, "{id:#06x}");
+        for value in [None, Some("0"), Some("1")] {
+            assert_eq!(of(id, value), of(0x73df, value), "{id:#06x}: {value:?}");
+        }
+        let (profile, options) = of(id, None);
+        assert!(profile.key() != 0 && options.roots && options.guard && options.skip_walk, "{id:#06x}");
+    }
+    for id in [0x67df, 0x687f] {
+        assert_eq!(of(id, None), Default::default(), "{id:#06x}: a card before them, which the engine refuses");
+    }
 }
 
 #[test]
