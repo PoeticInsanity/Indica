@@ -258,11 +258,11 @@ internal sealed partial class Shell {
 
     internal MemoryRoom RoomForSession() {
         if (demo) return new MemoryRoom { Need = CommitAdvice.SessionBytes, Free = 52L << 30 };
-        long ram, limit, available;
-        if (!HardwareProbe.CommitLimit(out ram,out limit,out available)) return null;
-        long? pinned = CommitAdvice.FixedBytes(Requirements.PagingFiles());
-        bool isFixed = pinned.HasValue && pinned.Value > 0;
-        return new MemoryRoom { Need = CommitAdvice.SessionBytes, Free = available, PageFileFixed = isFixed, Short = isFixed && CommitAdvice.Short(available) };
+        var entries = Requirements.PagingFiles();
+        long? room = CommitAdvice.RoomNow(entries);
+        if (!room.HasValue) return null;
+        bool chosen = CommitAdvice.Chosen(entries);
+        return new MemoryRoom { Need = CommitAdvice.SessionBytes, Free = room.Value, PageFileFixed = chosen, Short = chosen && CommitAdvice.Short(room) };
     }
 }
 }

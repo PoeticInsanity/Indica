@@ -17,7 +17,7 @@ internal static class PageFileRestoreChecks {
         var files = new[]{@"C:\pagefile.sys 4096 4096",@"D:\pagefile.sys 1024 1024"};
         var managed = new[]{@"?:\pagefile.sys"};
         var mixed = new[]{@"C:\pagefile.sys 0 0",files[1]};
-        Func<long?> low = () => 12L << 30;
+        Func<string[],long?> low = entries => 12L << 30;
         int calls = 0;
         Func<string,string,int> succeed = (program,args) => {
             calls++;
@@ -29,7 +29,7 @@ internal static class PageFileRestoreChecks {
                 && command.Contains("Get-CimInstance -ClassName Win32_ComputerSystem")
                 && command.Contains("Set-CimInstance -InputObject $pc -Property @{AutomaticManagedPagefile = $true}")
                 && command.Contains("Get-CimInstance -ClassName Win32_PageFileSetting")
-                && command.Contains("$file.InitialSize -gt 0 -and $file.InitialSize -eq $file.MaximumSize")
+                && command.Contains("if ($file.InitialSize -gt 0) {") && !command.Contains("$files.Count")
                 && command.Contains("@{InitialSize = [uint32]0; MaximumSize = [uint32]0}")
                 && command.Contains("$file.InitialSize -ne 0 -or $file.MaximumSize -ne 0")
                 && command.Contains("$true -ne (Get-CimInstance -ClassName Win32_ComputerSystem).AutomaticManagedPagefile")
@@ -39,22 +39,29 @@ internal static class PageFileRestoreChecks {
         var ample = new[]{@"C:\pagefile.sys 32768 32768"};
         foreach (long? margin in new long?[]{null,-1,CommitAdvice.SessionBytes,51L << 30}) {
             Need(PageFileRestore.Notice(ample,false,margin) == PageFileNotice.None,"no warning with enough or unknown headroom");
-            Need(PageFileRestore.Restore(() => ample,succeed,() => margin) == PageFileResult.Unchanged && calls == 0,
+            Need(PageFileRestore.Restore(() => ample,succeed,entries => margin) == PageFileResult.Unchanged && calls == 0,
                 "recheck margin before elevation");
         }
         Need(PageFileRestore.Notice(ample,false,CommitAdvice.SessionBytes - 1) == PageFileNotice.Fixed,"one byte short");
-        Need(PageFileRestore.Notice(new[]{files[0]},false,low()) == PageFileNotice.Fixed,"small fixed file under pressure");
-        Need(PageFileRestore.Notice(files,true,low()) == PageFileNotice.Fixed,"fixed again after a restore");
-        foreach (var entries in new[]{null,new string[0],managed,mixed,new[]{@"C:\pagefile.sys 0 0"},
-            new[]{@"D:\pagefile.sys"},new[]{@"D:\pagefile.sys 16 32"},new[]{"bad"}}) {
-            Need(PageFileRestore.Notice(entries,false,low()) == PageFileNotice.None,"no fixed configuration");
+        Need(PageFileRestore.Notice(new[]{files[0]},false,low(null)) == PageFileNotice.Fixed,"small fixed file under pressure");
+        Need(PageFileRestore.Notice(files,true,low(null)) == PageFileNotice.Fixed,"fixed again after a restore");
+        foreach (var entries in new[]{null,managed,mixed,new[]{@"C:\pagefile.sys 0 0"},
+            new[]{@"D:\pagefile.sys"},new[]{@"D:\pagefile.sys 0 4096"},new[]{"bad"}}) {
+            Need(PageFileRestore.Notice(entries,false,low(entries)) == PageFileNotice.None,"no size chosen by the player");
             Need(PageFileRestore.Restore(() => entries,succeed,low) == PageFileResult.Unchanged,"stale button");
         }
         Need(calls == 0,"no implicit elevation");
         int reads = 0;
+        foreach (var entries in new[]{new string[0],new[]{""},new[]{@"D:\pagefile.sys 16 32"}}) {
+            Need(PageFileRestore.Notice(entries,false,low(entries)) == PageFileNotice.Fixed
+                && PageFileRestore.Notice(entries,false,CommitAdvice.SessionBytes) == PageFileNotice.None,"no paging file, or a range: said when memory is short");
+            reads = calls = 0;
+            Need(PageFileRestore.Restore(() => ++reads == 1 ? entries : managed,succeed,low) == PageFileResult.Verified && calls == 1,"given back to Windows");
+        }
+        reads = 0;
         Need(PageFileRestore.Restore(() => { reads++; return files; },delegate {
             throw new Win32Exception(1223);
-        },low) == PageFileResult.Refused && reads == 1 && PageFileRestore.Notice(files,false,low()) == PageFileNotice.Fixed,"UAC refused");
+        },low) == PageFileResult.Refused && reads == 1 && PageFileRestore.Notice(files,false,low(null)) == PageFileNotice.Fixed,"UAC refused");
         Need(PageFileRestore.Restore(() => files,delegate { throw new Win32Exception(5); },low) == PageFileResult.Failed,"access denied");
         foreach (int code in new[]{-1,1,2,3})
             Need(PageFileRestore.Restore(() => files,delegate { return code; },low) == PageFileResult.Failed,"command failed " + code);
@@ -76,7 +83,7 @@ internal static class PageFileRestoreChecks {
         foreach (string key in new[]{PageFileRestore.Switch,CommitAdvice.Switch}) {
             Environment.SetEnvironmentVariable(key,"0");
             calls = 0;
-            Need(PageFileRestore.Notice(files,false,low()) == PageFileNotice.None && PageFileRestore.Notice(managed,true,null) == PageFileNotice.None
+            Need(PageFileRestore.Notice(files,false,low(null)) == PageFileNotice.None && PageFileRestore.Notice(managed,true,null) == PageFileNotice.None
                 && PageFileRestore.Restore(() => files,succeed,low) == PageFileResult.Unchanged && calls == 0,"disabled " + key);
             Environment.SetEnvironmentVariable(key,null);
         }

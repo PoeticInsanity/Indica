@@ -36,7 +36,8 @@ internal sealed partial class Shell {
         if (!PageFileRestore.Enabled || SessionUsesCommit) return PageFileNotice.None;
         if (demo) return demoPageFile;
         if (Product.TestHeadless || CliRun != null) return PageFileNotice.None;
-        return PageFileRestore.Notice(Requirements.PagingFiles(),pageFilePending,CommitAdvice.AvailableNow());
+        var entries = Requirements.PagingFiles();
+        return PageFileRestore.Notice(entries,pageFilePending,CommitAdvice.RoomNow(entries));
     }
 
     void RefreshPageFileNotice() {
@@ -60,7 +61,7 @@ internal sealed partial class Shell {
         var result = PageFileResult.Unchanged;
         Work(() => Task.Run(delegate {
             result = PageFileRestoreProbe != null ? PageFileRestoreProbe()
-                : PageFileRestore.Restore(Requirements.PagingFiles,WindowsPowerShell.Elevated,CommitAdvice.AvailableNow);
+                : PageFileRestore.Restore(Requirements.PagingFiles,WindowsPowerShell.Elevated,CommitAdvice.RoomNow);
         }),null,delegate {
             pageFilePending = result == PageFileResult.Verified;
         },delegate {

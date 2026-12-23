@@ -23,21 +23,16 @@ internal static class MemoryHeadroom {
         if (commit > 0) freeCommit = commit;
         return Of(freeRam,freeCommit);
     }
-
-    internal static bool FixedPageFile(string[] entries) {
-        long? bytes = CommitAdvice.FixedBytes(entries);
-        return bytes.HasValue && bytes.Value > 0;
-    }
 }
 
 internal sealed partial class Shell {
     Headroom memorySaid = Headroom.Fine;
 
-    internal string LowMemoryText(Headroom level,long? freeRam,long? freeCommit,bool fixedPageFile) {
+    internal string LowMemoryText(Headroom level,long? freeRam,long? freeCommit,bool chosenPageFile) {
         string value = freeRam.HasValue && freeCommit.HasValue ? T("lowMemoryValue",Size(freeRam.Value),Size(freeCommit.Value))
             : freeRam.HasValue ? T("lowMemoryRam",Size(freeRam.Value)) : T("lowMemoryCommit",Size(freeCommit ?? 0));
         string body = value + Period + T(level == Headroom.Critical ? "lowMemoryCritical" : "lowMemoryAdvice");
-        return fixedPageFile ? Follow(body,T("commitShortAdvice")) : body;
+        return chosenPageFile ? Follow(body,T("commitShortAdvice")) : body;
     }
 
     void WarnLowMemory() {
@@ -47,8 +42,7 @@ internal sealed partial class Shell {
         if (level == Headroom.Fine) { memorySaid = Headroom.Fine; return; }
         if (level <= memorySaid) return;
         memorySaid = level;
-        bool fixedPageFile = MemoryHeadroom.FixedPageFile(Requirements.PagingFiles());
-        Toast(T("lowMemoryTitle"),LowMemoryText(level,freeRam,freeCommit,fixedPageFile),level == Headroom.Critical ? "error" : "info");
+        Toast(T("lowMemoryTitle"),LowMemoryText(level,freeRam,freeCommit,CommitAdvice.Chosen(Requirements.PagingFiles())),level == Headroom.Critical ? "error" : "info");
         if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Low free memory before preparing shaders: " + (freeRam.HasValue ? (freeRam.Value >> 20) + " MB" : "unknown")
             + " of RAM, " + (freeCommit.HasValue ? (freeCommit.Value >> 20) + " MB" : "unknown") + " of commit free (" + (level == Headroom.Critical ? "critical" : "low") + ")");
     }

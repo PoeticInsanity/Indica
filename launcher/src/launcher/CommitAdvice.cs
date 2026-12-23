@@ -5,6 +5,8 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace Coroq {
+internal enum PageFileKind { Unknown, Managed, Chosen }
+
 internal static class CommitAdvice {
     internal const string Switch = "COROQ_PAGEFILE_MARGIN";
     internal const string HeadroomSwitch = "COROQ_PAGEFILE_HEADROOM";
@@ -22,10 +24,14 @@ internal static class CommitAdvice {
         return ram > 0 && limit > 0 && available >= 0 && available <= limit;
     }
 
-    internal static long? AvailableNow() {
-        long ram, limit, available;
+    static long Room(long ram,long limit,long available,long most) {
+        return available + (most > Int64.MaxValue - ram ? 0 : Math.Max(0,ram + most - limit));
+    }
+
+    internal static long? RoomNow(string[] entries) {
+        long ram, limit, available, most;
         if (!HardwareProbe.CommitLimit(out ram,out limit,out available) || !Valid(ram,limit,available)) return null;
-        return available;
+        return Kind(entries,out most) == PageFileKind.Chosen ? Room(ram,limit,available,most) : available;
     }
 
     internal static bool Short(long? available) {
@@ -37,23 +43,30 @@ internal static class CommitAdvice {
             : locale.T("crashHint_pagefile");
     }
 
-    internal static long? FixedBytes(string[] entries) {
-        if (entries == null) return null;
+    internal static bool Chosen(string[] entries) {
+        long most;
+        return Kind(entries,out most) == PageFileKind.Chosen;
+    }
+
+    internal static PageFileKind Kind(string[] entries,out long most) {
+        most = 0;
+        if (entries == null) return PageFileKind.Unknown;
         long total = 0;
         foreach (string entry in entries) {
             if (String.IsNullOrWhiteSpace(entry)) continue;
             var m = Regex.Match(entry.Trim(),@"^([a-z?]):\\pagefile\.sys(?:\s+([0-9]+)\s+([0-9]+))?$",
                 RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-            if (!m.Success) return null;
-            if (m.Groups[1].Value == "?" || !m.Groups[2].Success) return 0;
+            if (!m.Success) return PageFileKind.Unknown;
+            if (m.Groups[1].Value == "?" || !m.Groups[2].Success) return PageFileKind.Managed;
             long min, max;
             if (!Int64.TryParse(m.Groups[2].Value,NumberStyles.None,CultureInfo.InvariantCulture,out min)
                 || !Int64.TryParse(m.Groups[3].Value,NumberStyles.None,CultureInfo.InvariantCulture,out max)
-                || min != max || max > ((Int64.MaxValue - total) >> 20)) return null;
-            if (max == 0) return 0;
+                || min > max || max > ((Int64.MaxValue - total) >> 20)) return PageFileKind.Unknown;
+            if (min == 0) return max == 0 ? PageFileKind.Managed : PageFileKind.Unknown;
             total += max << 20;
         }
-        return total == 0 ? (long?)null : total;
+        most = total;
+        return PageFileKind.Chosen;
     }
 
     internal static HardwareCheck Now(Locale locale) {
@@ -67,22 +80,24 @@ internal static class CommitAdvice {
 
     internal static HardwareCheck Check(long ram,long limit,long available,string[] entries,Locale locale) {
         if (!Product.Enabled(Switch)) return null;
-        long? fixedBytes = FixedBytes(entries);
-        if (!fixedBytes.HasValue) return null;
+        long most;
+        var kind = Kind(entries,out most);
+        if (kind == PageFileKind.Unknown) return null;
         var row = new HardwareCheck { Key = "commit", Glyph = "\uE964", Label = locale.T("checkCommit"), State = CheckState.Ok };
-        if (fixedBytes == 0) {
+        if (kind == PageFileKind.Managed) {
             row.Value = locale.T("commitManaged",SessionGiB);
             return row;
         }
         if (!Valid(ram,limit,available)) return null;
-        row.Value = locale.T("commitRoom",SessionGiB,available >> 30);
+        long room = Room(ram,limit,available,most);
+        row.Value = locale.T("commitRoom",SessionGiB,room >> 30);
         if (HeadroomOnly) {
-            if (!Short(available)) return row;
+            if (!Short(room)) return row;
         } else {
             if (ram > Int64.MaxValue - MaxPageBytes || limit > Int64.MaxValue - SessionBytes) return null;
             long need = Math.Min(limit - available + SessionBytes,ram + MaxPageBytes);
             if (limit >= need) {
-                if (fixedBytes.Value - Math.Max(0,need - ram) < ExcessBytes) return row;
+                if (most - Math.Max(0,need - ram) < ExcessBytes) return row;
                 row.Key = LargeFile;
                 row.Value = locale.T("commitLarge");
             }

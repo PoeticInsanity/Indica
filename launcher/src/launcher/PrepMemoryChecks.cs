@@ -14,8 +14,9 @@ internal sealed partial class Shell {
         need(MemoryHeadroom.Of(2559 * M,12 * G) == Headroom.Low && MemoryHeadroom.Of(8 * G,4 * G - 1) == Headroom.Low,"under 2.5 GiB of RAM or 4 GiB of commit: low");
         need(MemoryHeadroom.Of(G - 1,12 * G) == Headroom.Critical && MemoryHeadroom.Of(8 * G,2 * G - 1) == Headroom.Critical,"under 1 GiB of RAM or 2 GiB of commit: critical");
         need(MemoryHeadroom.Of(2 * G,null) == Headroom.Low && MemoryHeadroom.Of(null,G) == Headroom.Critical,"one figure known is enough");
-        need(MemoryHeadroom.FixedPageFile(new[]{@"C:\pagefile.sys 4096 4096"}) && !MemoryHeadroom.FixedPageFile(new[]{@"?:\pagefile.sys"})
-            && !MemoryHeadroom.FixedPageFile(new[]{@"C:\pagefile.sys 0 0"}) && !MemoryHeadroom.FixedPageFile(null),"a fixed paging file told apart from a managed one");
+        need(CommitAdvice.Chosen(new[]{@"C:\pagefile.sys 4096 4096"}) && CommitAdvice.Chosen(new[]{@"C:\pagefile.sys 1024 4096"}) && CommitAdvice.Chosen(new string[0])
+            && !CommitAdvice.Chosen(new[]{@"?:\pagefile.sys"}) && !CommitAdvice.Chosen(new[]{@"C:\pagefile.sys 0 0"}) && !CommitAdvice.Chosen(null),
+            "a size chosen by the player, or no paging file, told apart from a managed one");
         foreach (string language in Locale.Codes) {
             var shell = new Shell(home,new Preferences { onboarded = true, language = language },true);
             foreach (var key in new[]{"lowMemoryTitle","lowMemoryValue","lowMemoryRam","lowMemoryCommit","lowMemoryAdvice","lowMemoryCritical","commitShortAdvice"})

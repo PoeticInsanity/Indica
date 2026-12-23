@@ -548,6 +548,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   engine stopped at once with the code `0xC0000135`.
 - **Setup:** On a PC without a recent Visual C++ runtime, Windows no longer asks for administrator rights in the middle
   of the installation. Coroq Setup is 18 MB smaller.
+- **Launcher:** When the Windows paging file is turned off or limited and memory may run out, the launcher now says so
+  before the game starts, with a button that restores the system managed size. It only did so for a paging file with a
+  fixed size.
 - **Memory and streaming:** On a card of 12 GB or more with Resizable BAR, the picture could stop for 40 to 100
   milliseconds while driving, when what the processor writes for the card needed another heap of 128 MB: Windows held the
   whole card while it gave it. The engine takes seven of these heaps at the start instead of four, as many as a few
