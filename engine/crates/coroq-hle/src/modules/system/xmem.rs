@@ -31,6 +31,7 @@ use windows_sys::core::BOOL;
 use crate::{HleModule, hle_export};
 
 mod low_hold;
+mod map_calls;
 pub use low_hold::{before_device as hold_low_memory_before_device, hold as hold_low_memory};
 
 const MIB: usize = 1 << 20;
@@ -398,6 +399,7 @@ pub(crate) fn alias_pool_line(when: &str) {
         high * 100 / len,
         ALIAS_POOL_FAULTS.load(Relaxed)
     );
+    map_calls::line();
 }
 
 #[derive(Default)]
@@ -703,9 +705,25 @@ pub extern "system" fn XMemMapPhysicalPages(
     pages: *const usize,
 ) -> *mut c_void {
     lift_thread();
-    let base = address as usize;
     #[cfg(feature = "diagnostics")]
     count_mapping_call(n, !pages.is_null());
+    map_calls::timed(call_of(n, pages), n, || map_pages(address, n, pages))
+}
+
+fn call_of(n: usize, pages: *const usize) -> map_calls::Call {
+    if pages.is_null() {
+        return map_calls::Call::TakesAway;
+    }
+    let (first, len) = (POOL_FIRST.load(Ordering::Relaxed), ALIAS_POOL_LEN.load(Ordering::Relaxed));
+    if n != 0 && pool_index(unsafe { *pages }, first, len).is_some() {
+        map_calls::Call::MapsTargets
+    } else {
+        map_calls::Call::MapsOthers
+    }
+}
+
+fn map_pages(address: *mut c_void, n: usize, pages: *const usize) -> *mut c_void {
+    let base = address as usize;
     let mut physical = physical();
     if pages.is_null() && skip_empty_clear() && empty_clear(&physical.views, base, n) {
         return address;
@@ -861,6 +879,10 @@ pub extern "system" fn XMemMapPhysicalPagesScatter(
         return 0;
     }
     lift_thread();
+    map_calls::timed(map_calls::Call::Scatters, n, || map_scattered(addresses, n, pages))
+}
+
+fn map_scattered(addresses: *const *mut c_void, n: usize, pages: *const usize) -> BOOL {
     #[cfg(feature = "diagnostics")]
     {
         let (addresses, pages) = unsafe {
@@ -911,7 +933,9 @@ pub extern "system" fn XMemMapPhysicalPagesScatter(
             run += 1;
         }
         let page = if clear(i) { std::ptr::null() } else { unsafe { pages.add(i) } };
-        if XMemMapPhysicalPages(address(i), run, page).is_null() {
+        #[cfg(feature = "diagnostics")]
+        count_mapping_call(run, !page.is_null());
+        if map_pages(address(i), run, page).is_null() {
             return 0;
         }
         i += run;
