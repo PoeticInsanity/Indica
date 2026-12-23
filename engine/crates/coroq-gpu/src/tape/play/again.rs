@@ -130,7 +130,7 @@ impl Player {
         let rows = if whole { rows } else { [copies::meeting(&rows, &changed), lost].concat() };
         done.copies = self.copies_made(&rows, true)?.copies;
         if !geometry.is_empty() {
-            self.pieces_filled(|address, id| geometry.contains(&(address, id)))?;
+            self.pieces_filled(Some(&geometry))?;
         }
         sent()?;
         crate::pipeline::wait_until_all_made();

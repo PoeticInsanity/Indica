@@ -76,7 +76,7 @@ impl Player {
         let card = self.contents(0, |_| true)?;
         let buffers = self.copies_made(&self.rows(COPIES, 0)?, false)?;
         crate::tape::contents_dropped();
-        let geometry = self.pieces_filled(|_, _| true)?;
+        let geometry = self.pieces_filled(None)?;
         sent()?;
         crate::tape::contents_dropped();
         crate::pipeline::wait_until_all_made();
@@ -336,13 +336,14 @@ impl Player {
         Ok(built)
     }
 
-    pub(super) fn pieces_filled(&self, wanted: impl Fn(u64, u32) -> bool) -> Result<BTreeMap<&'static str, u64>> {
+    pub(super) fn pieces_filled(&self, only: Option<&BTreeSet<(u64, u32)>>) -> Result<BTreeMap<&'static str, u64>> {
         let mut filled = BTreeMap::new();
         let mut waiting = 0;
-        let chunks: Vec<Chunk> = self.reader.of(Kind::Pieces).copied().collect();
+        let there = |address: u64| only.is_none_or(|these| these.range((address, 0)..=(address, u32::MAX)).next().is_some());
+        let chunks: Vec<Chunk> = self.reader.of(Kind::Pieces).filter(|chunk| there(chunk.a)).copied().collect();
         self.reader.in_order(&chunks, |chunk, bytes| {
             let (part, data) = Part::read(&bytes).context("a content is damaged")?;
-            if !wanted(chunk.a, part.owner) {
+            if only.is_some_and(|these| !these.contains(&(chunk.a, part.owner))) {
                 return Ok(());
             }
             if waiting + data.len() > WAITING_MOST {
