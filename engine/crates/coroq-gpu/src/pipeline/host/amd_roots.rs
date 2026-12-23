@@ -27,7 +27,8 @@ pub(super) fn prepare(
 ) -> D3D12_ROOT_SIGNATURE_FLAGS {
     prioritize(params, stages);
     let rectangles = graphics.is_some_and(|s| s.topology.0 == super::RECTANGLES);
-    deny_absent(compute, mesh, stages.len() > 1, rectangles)
+    let meshes = crate::host::made().is_none_or(crate::host::Host::mesh_shaders);
+    deny_absent(compute, mesh, stages.len() > 1, rectangles, meshes)
 }
 
 fn prioritize(params: &mut [D3D12_ROOT_PARAMETER1], stages: &mut [Stage]) {
@@ -74,14 +75,17 @@ pub(super) fn deny_absent(
     mesh: bool,
     pixel: bool,
     rectangles: bool,
+    meshes: bool,
 ) -> D3D12_ROOT_SIGNATURE_FLAGS {
     let mut flags = D3D12_ROOT_SIGNATURE_FLAG_DENY_HULL_SHADER_ROOT_ACCESS
-        | D3D12_ROOT_SIGNATURE_FLAG_DENY_DOMAIN_SHADER_ROOT_ACCESS
-        | D3D12_ROOT_SIGNATURE_FLAG_DENY_AMPLIFICATION_SHADER_ROOT_ACCESS;
+        | D3D12_ROOT_SIGNATURE_FLAG_DENY_DOMAIN_SHADER_ROOT_ACCESS;
+    if meshes {
+        flags |= D3D12_ROOT_SIGNATURE_FLAG_DENY_AMPLIFICATION_SHADER_ROOT_ACCESS;
+    }
     if compute || mesh {
         flags |= D3D12_ROOT_SIGNATURE_FLAG_DENY_VERTEX_SHADER_ROOT_ACCESS;
     }
-    if !mesh {
+    if meshes && !mesh {
         flags |= D3D12_ROOT_SIGNATURE_FLAG_DENY_MESH_SHADER_ROOT_ACCESS;
     }
     if !pixel {
@@ -103,11 +107,21 @@ mod tests {
         let ps = D3D12_ROOT_SIGNATURE_FLAG_DENY_PIXEL_SHADER_ROOT_ACCESS;
         let ms = D3D12_ROOT_SIGNATURE_FLAG_DENY_MESH_SHADER_ROOT_ACCESS;
         let gs = D3D12_ROOT_SIGNATURE_FLAG_DENY_GEOMETRY_SHADER_ROOT_ACCESS;
-        let rectangles = deny_absent(false, false, true, true);
+        let rectangles = deny_absent(false, false, true, true, true);
         assert_eq!(rectangles & (vs | ps | ms | gs), ms);
-        let mesh = deny_absent(false, true, false, false);
+        let mesh = deny_absent(false, true, false, false, true);
         assert_eq!(mesh & (vs | ps | ms | gs), vs | ps | gs);
-        let cs = deny_absent(true, false, false, false);
+        let cs = deny_absent(true, false, false, false, true);
         assert_eq!(cs & (vs | ps | ms | gs), vs | ps | ms | gs);
+    }
+
+    #[test]
+    fn a_card_without_mesh_shaders_hears_of_none() {
+        let of_meshes = D3D12_ROOT_SIGNATURE_FLAG_DENY_AMPLIFICATION_SHADER_ROOT_ACCESS | D3D12_ROOT_SIGNATURE_FLAG_DENY_MESH_SHADER_ROOT_ACCESS;
+        for (compute, pixel, rectangles) in [(false, true, false), (false, false, false), (false, true, true), (true, false, false)] {
+            let [with, without] = [true, false].map(|meshes| deny_absent(compute, false, pixel, rectangles, meshes));
+            assert_eq!(without & of_meshes, D3D12_ROOT_SIGNATURE_FLAG_NONE);
+            assert_eq!(with, without | of_meshes);
+        }
     }
 }
