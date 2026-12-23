@@ -125,7 +125,7 @@ internal sealed class FolderConflict {
         if (redirected && Product.ProfileDir != null) options.Add("COROQ_PROFILE_DIR");
         if (!Product.Enabled("COROQ_LAUNCHER_STORAGE")) options.Add("COROQ_LAUNCHER_STORAGE");
         if (!Product.Enabled(Shell.CacheChoiceVariable)) options.Add(Shell.CacheChoiceVariable);
-        string advice = "folderConflictManual";
+        string advice = first == "data" && second == "folderConflictInstall" ? "folderConflictInside" : "folderConflictManual";
         if (options.Count != 0) advice = "folderConflictOptions";
         else if (!redirected && first == "cache" && second != "folderConflictProfile" &&
             p.schema_version == 2 && raw != null && p.library != null && !p.library.Contains(null) && Shell.CacheChoiceOffered(p) &&

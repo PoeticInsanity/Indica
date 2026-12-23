@@ -107,6 +107,7 @@
   "folderConflictInstall": "Installazione del launcher",
   "folderConflictChoose": "Scegli per gli shader una cartella vuota, fuori da entrambe",
   "folderConflictManual": "Chiudi il launcher e ripristina i percorsi originali distinti di «data» e «cache» nel file «settings» del profilo. Tieni l’installazione e il profilo al di fuori di entrambe le cartelle. Non eliminare alcun file.",
+  "folderConflictInside": "Coroq è stato installato o estratto nella cartella dei tuoi salvataggi. Mettilo in un’altra cartella, per esempio D:\\Giochi\\Coroq, e aprilo da lì: li ritroverà. Non eliminare questa cartella: contiene i tuoi salvataggi.",
   "folderConflictOptions": "Controlla queste opzioni di avvio: {0}. Ripristina percorsi distinti o rimuovi le impostazioni forzate prima di riaprire il launcher. Nessuna impostazione è cambiata.",
   "folderConflictPick": "Scegli la cartella degli shader…",
   "folderConflictUse": "Usa questa cartella",

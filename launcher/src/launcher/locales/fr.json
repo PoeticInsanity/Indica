@@ -107,6 +107,7 @@
   "folderConflictInstall": "Installation du lanceur",
   "folderConflictChoose": "Choisissez pour les shaders un dossier vide, en dehors des deux",
   "folderConflictManual": "Fermez le lanceur et rétablissez les chemins d’origine distincts de « data » et « cache » dans le fichier « settings » du profil. Gardez l’installation et le profil en dehors de ces dossiers. Ne supprimez aucun fichier.",
+  "folderConflictInside": "Coroq a été installé ou extrait dans le dossier de vos sauvegardes. Mettez le programme dans un autre dossier, par exemple D:\\Jeux\\Coroq, et ouvrez-le depuis là : il les retrouvera. Ne supprimez pas ce dossier-ci : vos sauvegardes sont dedans.",
   "folderConflictOptions": "Vérifiez les options de démarrage suivantes : {0}. Rétablissez des chemins distincts ou retirez les options imposées avant de rouvrir le lanceur. Aucun paramètre n’a changé.",
   "folderConflictPick": "Choisir le dossier des shaders…",
   "folderConflictUse": "Utiliser ce dossier",

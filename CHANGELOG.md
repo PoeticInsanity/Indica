@@ -584,6 +584,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   to open when the shaders are on it too. Saves in the launcher's own folder, as after unzipping it there, no longer
   need a file edited by hand. In both cases another folder is suggested, and the saves of the former one are offered for
   import as soon as it can be read.
+- **Launcher:** Extracted in `%LOCALAPPDATA%\Coroq`, the folder that holds the saves, the launcher does not open. It now
+  says to put the program in another folder, from where it finds them again. It asked to edit a file by hand.
 - **Launcher:** Where the game has not saved yet, the page now says when no saves were found elsewhere on the PC, with a
   button to choose their folder. A folder without any now says which one to choose.
 - **Launcher:** Updating, or going back to an earlier version, no longer fails when an antivirus or a backup program

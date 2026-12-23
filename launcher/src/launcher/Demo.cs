@@ -407,7 +407,7 @@ internal sealed partial class Shell {
         shots = shots.Concat(pageShots.Keys).Distinct().ToArray();
         var only = (Environment.GetEnvironmentVariable("COROQ_CAPTURE_SHOTS") ?? "").Split(new[]{','},StringSplitOptions.RemoveEmptyEntries).Select(ShotNamed).ToArray();
         if (FolderPath.Enabled) shots = shots.Concat(new[]{"folder-refusal","folder-away"}.Where(only.Contains)).ToArray();
-        if (FolderConflict.Enabled && only.Contains("folder-conflict")) shots = shots.Concat(new[]{"folder-conflict"}).ToArray();
+        if (FolderConflict.Enabled) shots = shots.Concat(new[]{"folder-conflict","folder-inside"}.Where(only.Contains)).ToArray();
         shots = shots.Concat(WindowShots.Where(name => only.Contains(name))).ToArray();
         if (only.Length > 0) shots = shots.Where(s => only.Contains(s)).ToArray();
         bool quick = Environment.GetEnvironmentVariable("COROQ_CAPTURE_QUICK") == "1";
@@ -441,9 +441,11 @@ internal sealed partial class Shell {
                     RenderElement(frame,Path.Combine(dest,shot + ".png"),size);
                     continue;
                 }
-                if (shot == "folder-conflict") {
-                    var sample = new Preferences { data = @"D:\Coroq\data", cache = @"D:\Coroq\data\cache" };
+                if (shot == "folder-conflict" || shot == "folder-inside") {
+                    bool inside = shot == "folder-inside";
+                    var sample = new Preferences { data = inside ? Path.Combine(Product.Base,"data") : @"D:\Coroq\data", cache = @"D:\Coroq\data\cache" };
                     var issue = FolderConflict.Diagnose(sample,Path.Combine(home,"settings"),Files.Json.Serialize(sample),false);
+                    if (inside) { issue.FirstPath = @"%LOCALAPPDATA%\Coroq\data"; issue.SecondPath = @"%LOCALAPPDATA%\Coroq"; }
                     var frame = new Border { Background = new Palette(night).Brush("Base"), Child = new GlassWindow(night,"Coroq") { Content = ConflictPanel(issue,locale,night,delegate {}) }.Picture(530) };
                     RenderElement(frame,Path.Combine(dest,shot + ".png"),size);
                     continue;

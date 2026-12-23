@@ -107,6 +107,7 @@
   "folderConflictInstall": "Folder instalacji programu",
   "folderConflictChoose": "Wybierz dla shaderów pusty folder poza oboma",
   "folderConflictManual": "Zamknij program i przywróć osobne ścieżki „data” i „cache” w pliku „settings” profilu. Instalacja i profil muszą być poza tymi folderami. Nie usuwaj plików.",
+  "folderConflictInside": "Coroq został zainstalowany lub rozpakowany w folderze twoich zapisów. Umieść go w innym folderze, na przykład D:\\Gry\\Coroq, i otwórz stamtąd: znajdzie je. Nie usuwaj tego folderu: są w nim twoje zapisy.",
   "folderConflictOptions": "Sprawdź opcje uruchamiania {0}. Przywróć osobne ścieżki lub usuń te opcje przed ponownym uruchomieniem programu. Ustawienia nie zmieniły się.",
   "folderConflictPick": "Wybierz folder shaderów…",
   "folderConflictUse": "Użyj tego folderu",

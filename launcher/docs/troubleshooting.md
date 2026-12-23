@@ -115,6 +115,7 @@ Coroq keeps your saves in `%LOCALAPPDATA%\Coroq\data`, or in the folder set in S
 
 - "Windows finds no drive …": the drive that holds your saves is not connected. Connect it and open Coroq again. If you use another folder instead, your saves stay on that drive, and Coroq offers to import them once it can read it.
 - "Another program is using one of these files": close that program, then try again.
+- "These folders overlap", as Coroq opens: it was installed or extracted in the folder of your saves. Put the program in another folder, such as `D:\Games\Coroq`, and open it from there. Do not delete the folder of your saves.
 
 ## A file of Coroq is missing or damaged
 

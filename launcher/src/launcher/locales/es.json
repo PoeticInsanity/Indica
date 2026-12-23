@@ -107,6 +107,7 @@
   "folderConflictInstall": "Instalación del lanzador",
   "folderConflictChoose": "Elige para los shaders una carpeta vacía, fuera de las dos",
   "folderConflictManual": "Cierra el lanzador y restaura las rutas originales y distintas de «data» y «cache» en el archivo «settings» del perfil. Mantén la instalación y el perfil fuera de ambas carpetas. No borres ningún archivo.",
+  "folderConflictInside": "Coroq se instaló o se extrajo en la carpeta de tus partidas guardadas. Ponlo en otra carpeta, por ejemplo D:\\Juegos\\Coroq, y ábrelo desde allí: las encontrará. No borres esta carpeta: tus partidas están dentro.",
   "folderConflictOptions": "Revisa estas opciones de inicio: {0}. Restablece rutas distintas o quita las opciones que las imponen antes de volver a abrir el lanzador. No se ha cambiado ningún ajuste.",
   "folderConflictPick": "Elegir la carpeta de shaders…",
   "folderConflictUse": "Usar esta carpeta",

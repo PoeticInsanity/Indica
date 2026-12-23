@@ -107,6 +107,7 @@
   "folderConflictInstall": "Launcher installation",
   "folderConflictChoose": "Choose an empty folder for the shaders, outside both",
   "folderConflictManual": "Close the launcher and restore the original, separate “data” and “cache” paths in the profile’s “settings” file. Keep the installation and profile outside both folders. Do not delete any files.",
+  "folderConflictInside": "Coroq was installed or extracted in the folder of your saves. Put it in another folder, such as D:\\Games\\Coroq, and open it from there: it will find them. Do not delete this folder: your saves are in it.",
   "folderConflictOptions": "Check these startup options: {0}. Restore separate paths or remove the overrides before reopening the launcher. No settings have changed.",
   "folderConflictPick": "Choose the shader folder…",
   "folderConflictUse": "Use this folder",

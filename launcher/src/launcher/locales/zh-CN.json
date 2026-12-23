@@ -107,6 +107,7 @@
   "folderConflictInstall": "启动器安装目录",
   "folderConflictChoose": "请为着色器选择一个空文件夹，且不在这两个文件夹内",
   "folderConflictManual": "请关闭启动器，在配置文件夹的“settings”文件中恢复原来分开的“data”和“cache”路径。安装目录和配置目录应位于这两个文件夹之外。请勿删除文件。",
+  "folderConflictInside": "Coroq 被安装或解压到了存放你存档的文件夹中。请把它放到另一个文件夹，例如 D:\\Games\\Coroq，再从那里打开：它会找到你的存档。请勿删除此文件夹：你的存档就在里面。",
   "folderConflictOptions": "请检查启动选项 {0}。重新打开启动器前，请恢复独立路径或移除覆盖设置。设置未更改。",
   "folderConflictPick": "选择着色器文件夹…",
   "folderConflictUse": "使用此文件夹",

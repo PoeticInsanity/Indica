@@ -60,7 +60,7 @@ internal static class FolderConflictChecks {
             if (suite == "folderConflictShowsNestedCache") { Nested(root,home,p); return; }
             var english = new Locale("en");
             var keysToShow = english.Strings.Keys.Where(k => k.StartsWith("folderConflict",StringComparison.Ordinal)).ToArray();
-            Need(keysToShow.Length == 12,"missing text");
+            Need(keysToShow.Length == 13,"missing text");
             foreach (string code in Locale.Codes) {
                 var words = new Locale(code);
                 foreach (string key in keysToShow)
@@ -119,6 +119,7 @@ internal static class FolderConflictChecks {
             Need(Load(home,issue => {
                 Need(!issue.CanChoose && issue.First == "data" && issue.Second ==
                     (other == home ? "folderConflictProfile" : "folderConflictInstall"),"blocking pair");
+                Need(issue.Advice == (other == home ? "folderConflictManual" : "folderConflictInside"),"the program in the folder of the saves: what to do");
                 return null;
             }) == null && Snapshot(root) == before,"data conflict wrote files");
             p.data = data; p.cache = Path.Combine(other,"cache");

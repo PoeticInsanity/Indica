@@ -107,6 +107,7 @@
   "folderConflictInstall": "Instalação do inicializador",
   "folderConflictChoose": "Escolha para os shaders uma pasta vazia, fora das duas",
   "folderConflictManual": "Feche o inicializador e restaure os caminhos originais e distintos de “data” e “cache” no arquivo “settings” do perfil. Mantenha a instalação e o perfil fora dessas pastas. Não exclua nenhum arquivo.",
+  "folderConflictInside": "O Coroq foi instalado ou extraído na pasta dos seus saves. Coloque-o em outra pasta, por exemplo D:\\Jogos\\Coroq, e abra-o de lá: ele vai encontrá-los. Não exclua esta pasta: seus saves estão nela.",
   "folderConflictOptions": "Verifique estas opções de inicialização: {0}. Restaure caminhos distintos ou remova as opções que os impõem antes de reabrir o inicializador. Nenhuma configuração foi alterada.",
   "folderConflictPick": "Escolher a pasta de shaders…",
   "folderConflictUse": "Usar esta pasta",

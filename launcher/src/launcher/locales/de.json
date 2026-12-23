@@ -107,6 +107,7 @@
   "folderConflictInstall": "Installation des Launchers",
   "folderConflictChoose": "Wählen Sie für die Shader einen leeren Ordner außerhalb der beiden",
   "folderConflictManual": "Schließen Sie den Launcher und stellen Sie in der Profildatei „settings“ die ursprünglichen getrennten Pfade für „data“ und „cache“ wieder her. Installation und Profil müssen außerhalb beider Ordner liegen. Löschen Sie keine Dateien.",
+  "folderConflictInside": "Coroq wurde im Ordner Ihrer Spielstände installiert oder entpackt. Legen Sie es in einen anderen Ordner, zum Beispiel D:\\Spiele\\Coroq, und öffnen Sie es dort: Es findet sie wieder. Löschen Sie diesen Ordner nicht: Ihre Spielstände liegen darin.",
   "folderConflictOptions": "Prüfen Sie diese Startoptionen: {0}. Stellen Sie getrennte Pfade wieder her oder entfernen Sie die Vorgaben vor dem nächsten Start. Es wurden keine Einstellungen geändert.",
   "folderConflictPick": "Shader-Ordner wählen…",
   "folderConflictUse": "Diesen Ordner verwenden",
