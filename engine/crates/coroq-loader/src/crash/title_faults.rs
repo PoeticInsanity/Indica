@@ -85,7 +85,7 @@ pub(super) struct NullRead {
     times: AtomicU64,
 }
 
-static NULL_READS: [NullRead; 4] = [
+static NULL_READS: [NullRead; 6] = [
     NullRead {
         at: 0x4aad563,
         holder: Holder::R14,
@@ -172,6 +172,70 @@ static NULL_READS: [NullRead; 4] = [
         ],
         what: "search for the ground under a character read a list of contacts that is gone while its count is not",
         then: "it answers no ground, as with no contact,",
+        times: AtomicU64::new(0),
+    },
+    NullRead {
+        at: 0x33ae356,
+        holder: Holder::Rcx,
+        field: 0x8,
+        resume: 0x33ae309,
+        answer: Some(0),
+        code: &[
+            (0x33ae260, &[0x41, 0x57, 0x41, 0x56, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x83, 0xec, 0x78]),
+            (
+                0x33ae2bb,
+                &[
+                    0x83, 0x7e, 0x20, 0x04, 0x8a, 0x84, 0x24, 0xe8, 0x00, 0x00, 0x00, 0x75, 0x0f, 0x66, 0x83, 0x7e, 0x1e,
+                    0x00, 0x74, 0x08, 0x84, 0xc0, 0x74, 0x3a, 0x31, 0xc0, 0xeb, 0x78,
+                ],
+            ),
+            (0x33ae304, &[0xe8, 0xe7, 0x05, 0x00, 0x00, 0x89, 0xc7, 0xeb, 0x7f]),
+            (0x33ae34f, &[0x48, 0x8b, 0x0e, 0x48, 0xc1, 0xe0, 0x06, 0xc5, 0xfa, 0x10, 0x44, 0x01, 0x08]),
+            (
+                0x33ae38c,
+                &[
+                    0x8b, 0x4e, 0x18, 0xe8, 0x9c, 0x2d, 0xac, 0x01, 0x66, 0xc7, 0x46, 0x1e, 0x00, 0x00, 0xc7, 0x46, 0x20,
+                    0x00, 0x00, 0x00, 0x00,
+                ],
+            ),
+        ],
+        what: "answer about the ground under a character read a list of contacts that is gone while its count is not",
+        then: "it answers no ground, as with no contact,",
+        times: AtomicU64::new(0),
+    },
+    NullRead {
+        at: 0x33adb05,
+        holder: Holder::Rax,
+        field: 0x30,
+        resume: 0x33adee9,
+        answer: None,
+        code: &[
+            (
+                0x33ad9b0,
+                &[
+                    0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53, 0x48, 0x81, 0xec, 0x38, 0x01,
+                    0x00, 0x00,
+                ],
+            ),
+            (0x33ada3f, &[0x66, 0x83, 0x7e, 0x1e, 0x00, 0x0f, 0x84, 0x9f, 0x04, 0x00, 0x00]),
+            (
+                0x33adaf5,
+                &[
+                    0x48, 0x8b, 0x06, 0xc4, 0xc1, 0x78, 0x28, 0x06, 0x80, 0xbc, 0x24, 0xa8, 0x01, 0x00, 0x00, 0x00, 0xc5,
+                    0xf8, 0x59, 0x44, 0x38, 0x10,
+                ],
+            ),
+            (0x33adee9, &[0x31, 0xed, 0xc5, 0xf8, 0x28, 0xb4, 0x24, 0x90, 0x00, 0x00, 0x00]),
+            (
+                0x33adf45,
+                &[
+                    0x89, 0xe8, 0x48, 0x81, 0xc4, 0x38, 0x01, 0x00, 0x00, 0x5b, 0x5d, 0x5f, 0x5e, 0x41, 0x5c, 0x41, 0x5d,
+                    0x41, 0x5e, 0x41, 0x5f, 0xc3,
+                ],
+            ),
+        ],
+        what: "choice of the closest contact read a list of contacts that is gone while its count is not",
+        then: "it answers the first one, as for an empty list,",
         times: AtomicU64::new(0),
     },
 ];
@@ -502,6 +566,8 @@ pub(super) mod tests {
                 (0x56edab, 0xe, 0x56edae, Some(0xff)),
                 (0x4bebb60, 0x650, 0x4bebbb1, None),
                 (0x33ae9a0, 0x8, 0x33ae9d9, Some(0)),
+                (0x33ae356, 0x8, 0x33ae309, Some(0)),
+                (0x33adb05, 0x30, 0x33adee9, None),
             ]) {
                 assert_eq!(resumes(case, &code_at(case, base), base, at, 0, 0, field), Some(base + resume), "{at:#x}");
                 assert_eq!(case.answer, answer, "{at:#x}");
@@ -532,13 +598,13 @@ pub(super) mod tests {
     fn a_null_read_is_told_from_the_register_that_held_the_pointer() {
         let mut context: CONTEXT = unsafe { std::mem::zeroed() };
         context.R14 = 1;
-        assert_eq!(NULL_READS.each_ref().map(|case| case.held(&context)), [1, 0, 0, 0]);
+        assert_eq!(NULL_READS.each_ref().map(|case| case.held(&context)), [1, 0, 0, 0, 0, 0]);
         context.Rax = 2;
         context.R14 = 0;
-        assert_eq!(NULL_READS.each_ref().map(|case| case.held(&context)), [0, 2, 2, 0]);
+        assert_eq!(NULL_READS.each_ref().map(|case| case.held(&context)), [0, 2, 2, 0, 0, 2]);
         context.Rax = 0;
         context.Rcx = 3;
-        assert_eq!(NULL_READS.each_ref().map(|case| case.held(&context)), [0, 0, 0, 3]);
+        assert_eq!(NULL_READS.each_ref().map(|case| case.held(&context)), [0, 0, 0, 3, 3, 0]);
     }
 
     #[test]

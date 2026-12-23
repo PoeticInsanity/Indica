@@ -57,6 +57,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Performance panel and in-game menu:** While the card was busy, one drawing of F9 or F10 took up to 160 ms and held
   the picture as long. The memory of their text, shapes and glass was made as they were drawn. It is now made ahead, and
   kept while they show (`COROQ_OVERLAY_MEMORY_AHEAD=0`: as before).
+- **Engine and performance:** Two more searches for the ground under a character could end the game when the list of
+  contacts was gone while its count was not. They now answer as for an empty list (`COROQ_ENTITY_FAULT=1`: as before).
 
 ## [1.4.1] - 2026-12-23
 
