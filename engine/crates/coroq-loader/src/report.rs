@@ -385,6 +385,15 @@ pub fn out_of_memory(bytes: u64) -> ! {
     stop_with(Cause::OutOfMemory, 0, "", "", bytes, commit_exhausted())
 }
 
+pub fn graphics_out_of_memory(code: u32, detail: &str) -> ! {
+    let commit = commit_left().is_some_and(|(left, limit)| commit_short_for_graphics(left, limit));
+    stop_with(Cause::OutOfMemory, code, graphics_memory_summary(commit), detail, 0, commit)
+}
+
+fn graphics_memory_summary(commit: bool) -> &'static str {
+    if commit { "The game ran out of memory." } else { "The graphics card ran out of memory." }
+}
+
 fn stop_with(cause: Cause, code: u32, summary: &str, detail: &str, bytes: u64, commit: bool) -> ! {
     let mut frames = [0u64; BACKTRACE];
     let mut raw = [null_mut::<c_void>(); BACKTRACE];
@@ -955,10 +964,20 @@ fn watchdog_kill(record: &EXCEPTION_RECORD, context: &CONTEXT) -> bool {
 }
 
 fn commit_exhausted() -> bool {
+    commit_left().is_some_and(|(left, limit)| left < (64u64 << 20).max(limit / 100))
+}
+
+const GRAPHICS_ASKS_AT_ONCE: u64 = 1 << 30;
+
+fn commit_short_for_graphics(left: u64, limit: u64) -> bool {
+    left < GRAPHICS_ASKS_AT_ONCE.max(limit / 100)
+}
+
+fn commit_left() -> Option<(u64, u64)> {
     let mut m: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
     m.dwLength = size_of::<MEMORYSTATUSEX>() as u32;
     let known = unsafe { GlobalMemoryStatusEx(&mut m) } != 0;
-    known && m.ullAvailPageFile < (64u64 << 20).max(m.ullTotalPageFile / 100)
+    known.then_some((m.ullAvailPageFile, m.ullTotalPageFile))
 }
 
 fn detail(request: &Request, b: &mut Buffers, file: &mut File) {
@@ -2225,5 +2244,37 @@ mod tests {
             assert_eq!(kind(other), Some(Foreign::Other), "{other}");
         }
         assert_eq!(kind("ReShade64.dll"), Some(Foreign::Overlay));
+    }
+
+    const GB: u64 = 1 << 30;
+
+    fn header_of_a_graphics_call_refused(commit: bool) -> String {
+        let request = Request {
+            cause: Cause::OutOfMemory,
+            code: 0x8007_000E,
+            summary: graphics_memory_summary(commit),
+            detail: "",
+            exception: null(),
+            context: null(),
+            thread: 0,
+            stack: (0, 0),
+            frames: &[],
+            bytes: 0,
+            commit,
+            keep: false,
+            said: false,
+        };
+        let mut out = String::new();
+        write_header(&request, &Utc { year: 2026, month: 12, day: 24, hour: 0, minute: 0, second: 0 }, &[], &[], &mut out);
+        out
+    }
+
+    #[test]
+    fn memory_refused_to_a_graphics_call_is_the_pcs_where_the_pc_has_none_left() {
+        assert!(commit_short_for_graphics(700 << 20, 24 * GB) && commit_short_for_graphics(GB, 128 * GB));
+        assert!(!commit_short_for_graphics(6 * GB, 24 * GB) && !commit_short_for_graphics(2 * GB, 24 * GB));
+        let [pc, card] = [true, false].map(header_of_a_graphics_call_refused);
+        assert!(pc.contains("summary: The game ran out of memory.\n") && pc.contains("hint: pagefile"), "{pc}");
+        assert!(card.contains("summary: The graphics card ran out of memory.\n") && !card.contains("hint: pagefile"), "{card}");
     }
 }

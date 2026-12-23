@@ -41,7 +41,7 @@ pub fn frame_file() {
 
 fn stop_on_gpu_failure(failure: &coroq_gpu::HostFailure) -> ! {
     use coroq_gpu::FailureKind;
-    use coroq_loader::report::{Cause, stop};
+    use coroq_loader::report::{Cause, graphics_out_of_memory, stop};
     crate::modules::storage::xgamesave::drain_on_exit("the graphics card's failure");
     coroq_loader::log_crash(&format!("Coroq: host GPU failure: {}", failure.text));
     let mut detail = format!("host GPU failure: {}", failure.text);
@@ -50,7 +50,7 @@ fn stop_on_gpu_failure(failure: &coroq_gpu::HostFailure) -> ! {
     }
     match failure.kind {
         FailureKind::Removed => stop(Cause::DeviceRemoved, failure.code, removal_summary(failure.code), &detail),
-        FailureKind::OutOfMemory => stop(Cause::OutOfMemory, failure.code, "The graphics card ran out of memory.", &detail),
+        FailureKind::OutOfMemory => graphics_out_of_memory(failure.code, &detail),
         FailureKind::Other => stop(Cause::Other, failure.code, "A graphics call failed and the engine could not go on.", &detail),
     }
 }
