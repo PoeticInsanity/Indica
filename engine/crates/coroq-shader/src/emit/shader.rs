@@ -1434,6 +1434,11 @@ impl Shader {
         if join_edges() && self.m.join_edges() > 0 {
             super::fired("MV-JOIN-EDGES");
         }
+        if let Some(wide) = super::amd::nests_joins(self.threads.is_some() && self.mesh.is_none())
+            && self.m.nest_joins(wide) > 0
+        {
+            super::fired("MV-NEST-JOINS");
+        }
         if loop_tails() && self.m.duplicate_loop_tails() > 0 {
             super::fired("MV-LOOP-TAILS");
         }

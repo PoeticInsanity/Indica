@@ -33,6 +33,7 @@ mod licm;
 #[cfg(test)]
 mod licm_tests;
 mod more;
+mod nests;
 mod place;
 mod ranges;
 #[cfg(test)]

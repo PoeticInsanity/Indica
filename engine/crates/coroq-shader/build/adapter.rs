@@ -24,6 +24,7 @@ const HOOKS: &[(&str, &str)] = &[
     }",
     ),
     ("emit/mod.rs", " || amd::asks_at_entry(hash)"),
+    ("emit/bitcode/opt.rs", "mod nests;"),
     ("emit/bitcode/opt.rs", "mod place;"),
     ("emit/bitcode/opt.rs", "Within(usize, Box<Key>),"),
     ("emit/bitcode/opt.rs", "let bits_stay = crate::emit::lane_bits_stay();"),
@@ -42,6 +43,14 @@ const HOOKS: &[(&str, &str)] = &[
         "if self.threads.is_some() && self.mesh.is_none() && super::places_values() {
                 self.m.place_values(passes);
             }",
+    ),
+    (
+        "emit/shader.rs",
+        "if let Some(wide) = super::amd::nests_joins(self.threads.is_some() && self.mesh.is_none())
+            && self.m.nest_joins(wide) > 0
+        {
+            super::fired(\"MV-NEST-JOINS\");
+        }",
     ),
     (
         "emit/shader.rs",
@@ -222,7 +231,9 @@ pub fn common(files: &mut BTreeMap<String, String>) -> bool {
 }
 
 pub fn without_amd(files: &mut BTreeMap<String, String>) -> bool {
-    strip(files, HOOKS, &["emit/amd.rs", "emit/bitcode/amd.rs", "emit/bitcode/opt/place.rs", "emit/rdna.rs"])
+    let modules =
+        ["emit/amd.rs", "emit/bitcode/amd.rs", "emit/bitcode/opt/nests.rs", "emit/bitcode/opt/place.rs", "emit/rdna.rs"];
+    strip(files, HOOKS, &modules)
 }
 
 pub fn without_intel(files: &mut BTreeMap<String, String>) -> bool {

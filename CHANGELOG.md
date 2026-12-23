@@ -260,6 +260,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   of in four waves. What the whole group shares is worked out once instead of four times, and a small group ends sooner.
   The picture is the same. A card that works in waves of 64 lanes, as those of AMD do, keeps its shaders as they were. If
   the driver refuses a pipeline made this way, it is made again as before (`COROQ_MESH_FOLD=0`: four waves, as before).
+- **AMD:** Four compute shaders of the game, among them the one that picks the rays of its light probes, reach AMD's
+  compiler with their branches inside one another. In places, up to 211 branches of several depths met at a single point,
+  and the compiler copied what follows for each of them. For the light probes, it now makes a program about three times
+  shorter on RX 6000, RX 7000 and RX 9000 cards, in 3 to 5 seconds instead of 37 to 106. The picture is the same. What a
+  card gains was not measured in the game (`COROQ_NEST_JOINS=0`: as before).
 
 ### Fixed
 

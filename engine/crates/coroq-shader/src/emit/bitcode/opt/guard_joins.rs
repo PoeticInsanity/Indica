@@ -367,7 +367,7 @@ impl Module {
         true
     }
 
-    fn post_dominators_without(&self, tree: &Tree, cut: &HashSet<(usize, usize)>) -> Vec<usize> {
+    pub(super) fn post_dominators_without(&self, tree: &Tree, cut: &HashSet<(usize, usize)>) -> Vec<usize> {
         let exit = self.blocks.len();
         let mut reverse = vec![Vec::new(); exit + 1];
         let mut forward = vec![Vec::new(); exit + 1];

@@ -91,6 +91,22 @@ pub fn check_flow(
     )
 }
 
+pub fn check_nested_joins(
+    c: &Container,
+    native: &NativeProgram,
+    p: &ir::Program,
+    st: &structure::Structured,
+    io: &io::Io,
+    res: &resource::Resources,
+    seeds: u32,
+) -> Verdict {
+    compare(
+        || super::amd::without_nested_joins(|| super::emit(c, native, p, st, io, res)),
+        || super::emit(c, native, p, st, io, res),
+        seeds,
+    )
+}
+
 pub fn check_zero_order(
     c: &Container,
     native: &NativeProgram,

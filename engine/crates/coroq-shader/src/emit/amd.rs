@@ -362,6 +362,26 @@ pub fn places_values() -> bool {
     rdna2_lever(asked.as_deref(), amd_profile().rdna2())
 }
 
+const WIDE_JOIN: usize = 16;
+
+thread_local! {
+    static NESTS_OFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub(super) fn without_nested_joins<T>(f: impl FnOnce() -> T) -> T {
+    let was = NESTS_OFF.replace(true);
+    let made = f();
+    NESTS_OFF.set(was);
+    made
+}
+
+pub(super) fn nests_joins(compute: bool) -> Option<usize> {
+    static ASKED: std::sync::OnceLock<Option<usize>> = std::sync::OnceLock::new();
+    let asked = *ASKED.get_or_init(|| std::env::var("COROQ_NEST_JOINS").ok().and_then(|v| v.trim().parse().ok()));
+    let wide = asked.unwrap_or(if super::host_vendor() == super::Vendor::Amd { WIDE_JOIN } else { 0 });
+    (compute && wide > 0 && !NESTS_OFF.get()).then_some(wide)
+}
+
 #[cfg(test)]
 pub(super) fn an_rdna2_card() -> AmdProfile {
     AmdProfile::select(Generation::Rdna2, true, true, true)
