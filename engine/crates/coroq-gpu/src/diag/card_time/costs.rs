@@ -1132,6 +1132,57 @@ fn a_wait_is_counted_on_its_list_and_taken_once() {
     assert_eq!(super::take_waits(&list), 0);
 }
 
+fn counted_draws(bench: &Bench) {
+    let list: ID3D12GraphicsCommandList = bench.list.cast().expect("a list");
+    let mut counted = super::drawn::Queries::new(&bench.device).expect("queries");
+    let mut around: Option<ID3D12QueryHeap> = None;
+    let desc = D3D12_QUERY_HEAP_DESC { Type: D3D12_QUERY_HEAP_TYPE_OCCLUSION, Count: 1, NodeMask: 0 };
+    unsafe { bench.device.CreateQueryHeap(&desc, &mut around) }.expect("a query heap");
+    let around = around.expect("a query heap");
+    let all = u64::from(SIDE * SIDE);
+    for _ in 0..2 {
+        counted.clear();
+        bench.run(|l| unsafe {
+            bench.state(l);
+            l.SetPipelineState(&bench.draws);
+            counted.turn(&list, Some(3));
+            (0..4).for_each(|_| l.DrawIndexedInstanced(3, 1, 0, 0, 0));
+            counted.turn(&list, None);
+            l.SetPipelineState(&bench.pixels);
+            l.BeginQuery(&around, D3D12_QUERY_TYPE_OCCLUSION, 0);
+            l.DrawInstanced(3, 1, 0, 0);
+            counted.turn(&list, Some(5));
+            l.DrawInstanced(3, 1, 0, 0);
+            l.EndQuery(&around, D3D12_QUERY_TYPE_OCCLUSION, 0);
+            l.DrawInstanced(3, 1, 0, 0);
+            counted.resolve(&list);
+            l.ResolveQueryData(&around, D3D12_QUERY_TYPE_OCCLUSION, 0, 1, &bench.read, 0);
+        });
+        let made: Vec<_> = counted.read().collect();
+        let [(3, small), (5, wide)] = made[..] else { panic!("{made:?}") };
+        assert_eq!((small.vertices, small.triangles, small.left), (12, 4, 4));
+        assert_eq!((wide.triangles, wide.kept), (2, 2 * all));
+        assert!((2 * all..3 * all).contains(&wide.pixels), "{} pixel programs run for {} pixels", wide.pixels, 2 * all);
+        assert_eq!(bench.answer(), [2 * all], "the title's own query, open across a mark");
+    }
+}
+
+#[test]
+fn what_draws_make_is_counted_with_their_mark() {
+    let _alone = crate::host::software_device_alone();
+    counted_draws(&Bench::new(device(None), Size { items: 1, lists: 1, runs: 1, warm: Duration::ZERO }));
+}
+
+#[test]
+#[ignore = "the same with Direct3D's control layer, run alone with --ignored"]
+fn the_control_layer_says_nothing_of_the_counts_of_draws() {
+    let _alone = crate::host::software_device_alone();
+    let (bench, messages) = checked();
+    counted_draws(&bench);
+    let errors = errors(&messages);
+    assert!(errors.is_empty(), "{errors:#?}");
+}
+
 #[test]
 #[ignore = "times the card for a few seconds, run alone with --ignored --nocapture"]
 fn what_each_thing_costs_the_card() {

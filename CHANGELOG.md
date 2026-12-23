@@ -17,6 +17,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   the pictures. After four of them, or two seconds with nothing left on the graphics card, no picture waits for the
   compute queue any more until the game ends, and the log says what each queue stood at (`COROQ_QUEUE_LOST_WAITS=0`:
   they stay there; `=1`: the same without the compute queue).
+- **Diagnostics:** `COROQ_GPU_PROFILE_COUNTS=<one frame in N>`, with `COROQ_GPU_PROFILE`, also says what the draws of
+  each part of a frame make: how many vertices and triangles, how many pixel programs run and how many pixels are kept.
+  It tells a part that costs time through its geometry from one that works out pixels that something else then hides.
+  Only one frame in N is counted, so that the others are timed as before.
 
 ## [1.4.2] - 2026-12-23
 

@@ -17,6 +17,7 @@ use windows::core::{IUnknown, Interface};
 
 #[cfg(test)]
 mod costs;
+mod drawn;
 mod families;
 mod frequencies;
 mod pixels;
@@ -144,6 +145,7 @@ pub(crate) fn count_timed_frame() {
     }
     if read_profile_mode().is_some() {
         FRAMES_SINCE_PROFILE_REPORT.fetch_add(1, Ordering::Relaxed);
+        drawn::next_frame();
     }
 }
 
@@ -184,8 +186,10 @@ impl TimingMark {
 #[derive(Default)]
 struct TimingRecord {
     stamps: Option<TimestampHeap>,
+    drawn: Option<drawn::Queries>,
     marks: Vec<TimingMark>,
     on: bool,
+    counts: bool,
     closed: usize,
     probed: bool,
 }
@@ -198,6 +202,20 @@ impl TimingRecord {
         if let Some(last) = self.marks.last_mut() {
             (last.calls, last.waits) = (calls, waits);
         }
+    }
+
+    fn start_counts(&mut self) {
+        self.counts = self.on && read_profile_mode().is_some() && drawn::now();
+        if self.counts && self.drawn.is_none() {
+            self.drawn = crate::host::host().and_then(|host| drawn::Queries::new(&host.device));
+        }
+        if let Some(drawn) = &mut self.drawn {
+            drawn.clear();
+        }
+    }
+
+    fn counting(&mut self) -> Option<&mut drawn::Queries> {
+        self.drawn.as_mut().filter(|_| self.counts)
     }
 }
 
@@ -418,7 +436,7 @@ fn open_run(
         return;
     }
     let pass = pass_name(targets, targets_name);
-    let name = if pixels::timed(pass, program) { program } else { pixels::SHORT };
+    let name = if pixels::timed(pass, program) || zones.marks().counts { program } else { pixels::SHORT };
     if zones.open.load(Ordering::Relaxed) == of(name) {
         return;
     }
@@ -467,6 +485,7 @@ fn record_mark(
             m.stamps = stamps(max_marks_per_list() as u32 + 2);
             m.on = m.stamps.is_some();
         }
+        m.start_counts();
     }
     if !m.on {
         return;
@@ -479,6 +498,9 @@ fn record_mark(
     let at = m.marks.len() as u32;
     if let Some(stamps) = &m.stamps {
         unsafe { list.EndQuery(&stamps.heap, D3D12_QUERY_TYPE_TIMESTAMP, at) };
+    }
+    if let Some(drawn) = m.counting() {
+        drawn.turn(list, pass.filter(|&pass| pass != DISPATCH_PASS).map(|_| at as usize));
     }
     m.end_counts(zones, take_waits(list));
     m.marks.push(TimingMark { scope, name, pass, calls: 0, waits: 0 });
@@ -498,6 +520,9 @@ fn resolve_list_stamps(list: &ID3D12GraphicsCommandList, zones: &ListTiming) {
         return;
     }
     m.end_counts(zones, take_waits(list));
+    if let Some(drawn) = m.counting() {
+        drawn.resolve(list);
+    }
     let Some(stamps) = &m.stamps else {
         return;
     };
@@ -737,6 +762,9 @@ fn read_list_stamps(queue: usize, zones: &ListTiming, sent: SendRecord) {
     let t = unsafe { std::slice::from_raw_parts(stamps.at, m.closed + usize::from(m.probed)) };
     if read_profile_mode().is_some() {
         profiled(queue, &m.marks, t);
+        if let Some(drawn) = m.drawn.as_ref().filter(|_| m.counts) {
+            drawn::add(&m.marks, drawn);
+        }
     }
     if times() {
         sum(queue, &m.marks, t);
@@ -1003,6 +1031,12 @@ pub(crate) fn profile_report() {
          name, as ms a frame (stretches a frame, draws, dispatches, copies and clears in them, barriers that wait in them) => {}",
         table.families()
     );
+    if let Some(made) = drawn::line() {
+        tracing::info!(
+            "what the draws make (COROQ_GPU_PROFILE_COUNTS), by {mode}, to qpc {qpc}, {made}; vertices: runs of the vertex or mesh \
+             programs, left: triangles behind the clipping, kept: samples that pass every test"
+        );
+    }
     tracing::info!(
         "the ray tracing structures the card builds (COROQ_GPU_PROFILE), per frame over {frames:.0} frames to qpc {qpc}: {}",
         crate::raytracing::structures::built::line(frames)
