@@ -38,6 +38,57 @@ const UNWIND: [u8; 24] = [
 const IMAGE_END: usize = 0x3dea000;
 const PAGES: [std::ops::Range<usize>; 3] = [0x51000..0x52000, 0x671000..0x672000, 0x3de1000..IMAGE_END];
 
+pub(super) struct Division {
+    pub(super) number: u16,
+    at: usize,
+    pub(super) bytes: usize,
+    divides: &'static [u8],
+    then: &'static [u8],
+    pub(super) gives: u32,
+}
+
+impl Division {
+    pub(super) fn divides_at(&self) -> usize {
+        self.at + self.divides.len() - if self.bytes == 8 { 4 } else { 3 }
+    }
+}
+
+const SIGNED_32: &[u8] = &[
+    0x49, 0x8b, 0x4d, 0x00, 0x48, 0x8d, 0x41, 0xf8, 0x49, 0x89, 0x45, 0x00, 0x8b, 0x41, 0xf0, 0x99, 0xf7, 0x79, 0xf8,
+];
+const UNSIGNED_32: &[u8] = &[
+    0x49, 0x8b, 0x4d, 0x00, 0x31, 0xd2, 0x48, 0x8d, 0x41, 0xf8, 0x49, 0x89, 0x45, 0x00, 0x8b, 0x41, 0xf0, 0xf7, 0x71,
+    0xf8,
+];
+const SIGNED_64: &[u8] = &[
+    0x49, 0x8b, 0x4d, 0x00, 0x48, 0x8d, 0x41, 0xf8, 0x49, 0x89, 0x45, 0x00, 0x48, 0x8b, 0x41, 0xf0, 0x48, 0x99, 0x48,
+    0xf7, 0x79, 0xf8,
+];
+const UNSIGNED_64: &[u8] = &[
+    0x49, 0x8b, 0x4d, 0x00, 0x31, 0xd2, 0x48, 0x8d, 0x41, 0xf8, 0x49, 0x89, 0x45, 0x00, 0x48, 0x8b, 0x41, 0xf0, 0x48,
+    0xf7, 0x71, 0xf8,
+];
+const QUOTIENT_32: &[u8] = &[0x89, 0x41, 0xf0, 0xe9, 0x58, 0x18, 0x00, 0x00];
+const QUOTIENT_64: &[u8] = &[0x48, 0x89, 0x41, 0xf0, 0xe9, 0x66, 0x1c, 0x00, 0x00];
+const REMAINDER_32: &[u8] = &[0x89, 0x51, 0xf0, 0xe9, 0x83, 0x13, 0x00, 0x00];
+const REMAINDER_64: &[u8] = &[0x48, 0x89, 0x51, 0xf0, 0xe9, 0xb2, 0x12, 0x00, 0x00];
+const REMAINDER_64_AT: usize = 0x3de836a;
+const fn division(number: u16, at: usize, bytes: usize, divides: &'static [u8], then: &'static [u8]) -> Division {
+    Division { number, at, bytes, divides, then, gives: if number < 282 { 1 } else { 3 } }
+}
+pub(super) const DIVISIONS: [Division; 8] = [
+    division(276, 0x3de7db2, 4, SIGNED_32, QUOTIENT_32),
+    division(277, 0x3de4f1a, 4, UNSIGNED_32, &[0xe9, 0x92, 0x2e, 0x00, 0x00]),
+    division(278, 0x3de79a0, 8, SIGNED_64, QUOTIENT_64),
+    division(279, 0x3de4ec6, 8, UNSIGNED_64, &[0xe9, 0xd5, 0x2a, 0x00, 0x00]),
+    division(282, 0x3de8287, 4, SIGNED_32, REMAINDER_32),
+    division(283, 0x3de573a, 4, UNSIGNED_32, &[0xe9, 0x47, 0x2b, 0x00, 0x00]),
+    division(284, 0x3de36a1, 8, SIGNED_64, &[0xe9, 0xae, 0x4c, 0x00, 0x00]),
+    division(285, 0x3de6609, 8, UNSIGNED_64, &[0xe9, 0x46, 0x1d, 0x00, 0x00]),
+];
+pub(super) const CHOSEN: &str = "COROQ_TEST_DIVISION";
+const DIVIDED_ELSEWHERE: usize = 0x51960;
+
 const PROGRAM: u32 = 0x1234_abcd;
 const INSTRUCTION: usize = 0x10;
 const CALLED_FROM: usize = 0x18;
@@ -288,6 +339,12 @@ impl Image {
         let distance = CALL_LEAVES as i32 - (LEAVE_CALL as i32 + 5);
         image.write(LEAVE_CALL + 1, &distance.to_le_bytes());
         image.write(ELSEWHERE, &[0x8b, 0x01, 0xc3]);
+        for division in &DIVISIONS {
+            image.write(division.at, division.divides);
+            image.write(division.at + division.divides.len(), division.then);
+        }
+        image.write(REMAINDER_64_AT, REMAINDER_64);
+        image.write(DIVIDED_ELSEWHERE, &[0x89, 0xc8, 0x41, 0x89, 0xd0, 0x99, 0x41, 0xf7, 0xf8, 0xc3]);
         image.write(UNWINDS, &UNWIND);
         let function = Box::leak(Box::new(IMAGE_RUNTIME_FUNCTION_ENTRY {
             BeginAddress: SCRIPT_VM.body.start as u32,
@@ -473,22 +530,105 @@ fn a_call_that_ends_gives_back_its_frames_and_answers_zero() {
     assert!(told.log.contains(&line) && told.log.contains(CALL_ENDED), "{}", told.log);
 }
 
+fn dividing_by(number: usize) -> Script {
+    let mut script = Script::reading(number);
+    script.stack[0] = 7;
+    script
+}
+
 #[test]
-fn calls_that_end_for_ever_end_the_run_with_a_report() {
+fn a_script_that_divides_by_zero_ends_its_call() {
     with_an_image(|image| {
-        let base = image.base;
-        let _ = std::thread::spawn(move || {
-            unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL) };
-            for _ in 0..1_000_000 {
-                Image { base }.run(&mut Script::reading(OBJECT_FIELD), ANOTHER_READ, 0);
+        let mut kept = Vec::new();
+        for division in &DIVISIONS {
+            let mut divide = |by: usize| {
+                let mut script = Box::new(dividing_by(by));
+                let out = image.run(&mut script, division.at, 0);
+                let left = (out, script.at(), script.stack[0]);
+                kept.push(script);
+                left
+            };
+            assert_eq!(divide(4), (Out::WentOn, [7, 3, 1], division.gives as usize), "{}", division.number);
+            assert_eq!(divide(1 << 32).0 == Out::WentOn, division.bytes == 8, "{}", division.number);
+            for _ in 0..3 {
+                assert_eq!(divide(0), (Out::Ended, [-7, 1, 1], 0), "{}", division.number);
             }
-        })
-        .join();
+        }
+        assert!(kept.iter().all(|script| (script.state() & 0xff) as u8 != 0));
     });
+    let told = told_by_a_child(&[]);
+    ended_well(&told);
+    for division in &DIVISIONS {
+        let at = format!("at title+{:#x}, in a script call the game made", division.divides_at());
+        assert!(told.log.contains(&format!("{NAMED}, divided by zero {at}: {CALL_ENDED}")), "{at}\n{}", told.log);
+    }
+}
+
+fn divided_by_zero_ends_the_run(variables: &[(&str, &str)]) {
+    let told = told_by_a_child(variables);
+    assert_eq!((told.child.code, told.reports.len()), (CRASHED, 1), "{}\n{}", told.child.stderr, told.log);
+    let report = &told.reports[0];
+    assert!(report.contains("cause: crash") && report.contains("exception: 0xC0000094 "), "{report}");
+    assert!(!told.log.contains("title fault"), "{}", told.log);
+}
+
+pub(super) fn chosen() -> usize {
+    std::env::var(CHOSEN).unwrap().parse().unwrap()
+}
+
+#[test]
+fn without_the_switch_a_division_by_zero_ends_the_run_with_its_report() {
+    with_an_image(|image| {
+        let (base, at) = (image.base, DIVISIONS[chosen()].at);
+        let _ = std::thread::spawn(move || Image { base }.run(&mut dividing_by(0), at, 0)).join();
+    });
+    for i in 0..DIVISIONS.len() {
+        divided_by_zero_ends_the_run(&[(SWITCH, "0"), (CHOSEN, &i.to_string())]);
+    }
+    divided_by_zero_ends_the_run(&[("COROQ_SCRIPT_FAULT", "1"), (CHOSEN, "0")]);
+}
+
+#[test]
+fn a_division_by_zero_that_no_script_made_is_a_crash_with_its_report() {
+    with_an_image(|image| {
+        let divide: extern "C" fn(i32, i32) -> i32 = unsafe { std::mem::transmute(image.base + DIVIDED_ELSEWHERE) };
+        assert_eq!(divide(7, 4), 1);
+        let _ = std::thread::spawn(move || divide(7, 0)).join();
+    });
+    divided_by_zero_ends_the_run(&[]);
+}
+
+fn asked_for_ever(image: &Image, at: usize, script: fn() -> Script) {
+    let base = image.base;
+    let _ = std::thread::spawn(move || {
+        unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL) };
+        for _ in 0..1_000_000 {
+            Image { base }.run(&mut script(), at, 0);
+        }
+    })
+    .join();
+}
+
+fn ended_for_ever(at: usize) -> String {
     let told = told_by_a_child(&[]);
     assert_eq!((told.child.code, told.reports.len()), (CRASHED, 1), "{}\n{}", told.child.stderr, told.log);
     assert!(told.reports[0].contains(&format!("\nscript: {NAMED}")), "{}", told.reports[0]);
-    assert!(told.log.contains("again and again, at title+0x3de5ce8: the run ends there"), "{}", told.log);
+    let line = format!("again and again, at title+{at:#x}: the run ends there");
+    assert!(told.log.contains(&line), "{}", told.log);
+    told.reports[0].clone()
+}
+
+#[test]
+fn calls_that_end_for_ever_end_the_run_with_a_report() {
+    with_an_image(|image| asked_for_ever(image, ANOTHER_READ, || Script::reading(OBJECT_FIELD)));
+    ended_for_ever(0x3de5ce8);
+}
+
+#[test]
+fn a_division_by_zero_asked_for_ever_ends_the_run_with_a_report() {
+    with_an_image(|image| asked_for_ever(image, DIVISIONS[0].at, || dividing_by(0)));
+    let report = ended_for_ever(DIVISIONS[0].divides_at());
+    assert!(report.contains("exception: 0xC0000094 "), "{report}");
 }
 
 #[test]

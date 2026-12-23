@@ -1,9 +1,10 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::fmt;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 
-use windows_sys::Win32::Foundation::{EXCEPTION_ACCESS_VIOLATION, HMODULE};
+use windows_sys::Win32::Foundation::{EXCEPTION_ACCESS_VIOLATION, EXCEPTION_INT_DIVIDE_BY_ZERO, HMODULE};
 use windows_sys::Win32::System::Diagnostics::Debug::{CONTEXT, EXCEPTION_POINTERS};
 use windows_sys::Win32::System::LibraryLoader::{
     GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, GetModuleFileNameW,
@@ -324,12 +325,25 @@ pub(super) fn script_call_end(
     address: usize,
     read: impl Fn(usize, &mut [u8]) -> bool,
 ) -> Option<ScriptCallEnd> {
-    if !matches!(kind, 0 | 1) || address >= NULL_PAGE_END || !vm.body.contains(&rip.checked_sub(base)?) {
+    if !matches!(kind, 0 | 1) || address >= NULL_PAGE_END {
         return None;
     }
-    let thread = running_thread(vm, base, rsp, &read)?;
-    let called = word(rsp.checked_add(vm.return_slot)?, &read)? == base.checked_add(vm.called_from)?
-        && word(rsp.checked_add(vm.wrapper_slot)?, &read)? == base.checked_add(vm.wrapper_return)?;
+    end_from(vm, base, rip, rsp, &read)
+}
+
+fn end_from(
+    vm: &ScriptVm,
+    base: usize,
+    rip: usize,
+    rsp: usize,
+    read: &impl Fn(usize, &mut [u8]) -> bool,
+) -> Option<ScriptCallEnd> {
+    if !vm.body.contains(&rip.checked_sub(base)?) {
+        return None;
+    }
+    let thread = running_thread(vm, base, rsp, read)?;
+    let called = word(rsp.checked_add(vm.return_slot)?, read)? == base.checked_add(vm.called_from)?
+        && word(rsp.checked_add(vm.wrapper_slot)?, read)? == base.checked_add(vm.wrapper_return)?;
     called.then_some(ScriptCallEnd { thread, resume: base.checked_add(vm.exit)? })
 }
 
@@ -374,13 +388,26 @@ unsafe fn past_script_null_pointer(info: *mut EXCEPTION_POINTERS) -> bool {
     }
     let rip = context.Rip as usize;
     let Some(base) = script_vm::image_of(rip).or_else(|| known_image_at(rip)) else { return false };
-    if kind == 0 && script_vm::skip(base, address, context) {
-        return true;
-    }
-    let Some(end) = script_call_end(&SCRIPT_VM, base, rip, context.Rsp as usize, kind, address, diagnostic_read)
-    else {
-        return false;
-    };
+    kind == 0 && script_vm::skip(base, address, context) || past_the_script_call(base, kind, address, context)
+}
+
+fn past_the_script_call(base: usize, kind: usize, address: usize, context: &mut CONTEXT) -> bool {
+    let (rip, rsp) = (context.Rip as usize, context.Rsp as usize);
+    let end = script_call_end(&SCRIPT_VM, base, rip, rsp, kind, address, diagnostic_read);
+    let what = if kind == 1 { "wrote" } else { "read" };
+    end.is_some_and(|end| {
+        ends_there(base, &end, format_args!("{what} through an empty pointer (address {address:#x})"), context)
+    })
+}
+
+fn past_a_script_s_division(context: &mut CONTEXT) -> bool {
+    let Some(base) = script_vm::inside(context).filter(|_| !SCRIPT_FAULT_ENDS.load(Relaxed)) else { return false };
+    let end = end_from(&SCRIPT_VM, base, context.Rip as usize, context.Rsp as usize, &diagnostic_read);
+    end.is_some_and(|end| ends_there(base, &end, format_args!("divided by zero"), context))
+}
+
+fn ends_there(base: usize, end: &ScriptCallEnd, what: fmt::Arguments, context: &mut CONTEXT) -> bool {
+    let rip = context.Rip as usize;
     let state = end.thread + SCRIPT_VM.state_field;
     if !writable(state) {
         return false;
@@ -404,10 +431,8 @@ unsafe fn past_script_null_pointer(info: *mut EXCEPTION_POINTERS) -> bool {
     if let Some((count, script)) = told {
         tracing::warn!(
             count,
-            "title fault: a script of the title's, program {script}, {} through an empty pointer (address {address:#x}) \
-             at title+{:#x}, in a script call the game made: that call ended there and the game goes on \
-             (COROQ_SCRIPT_FAULT=1 ends the run there instead)",
-            if kind == 1 { "wrote" } else { "read" },
+            "title fault: a script of the title's, program {script}, {what} at title+{:#x}, in a script call the game \
+             made: that call ended there and the game goes on (COROQ_SCRIPT_FAULT=1 ends the run there instead)",
             rip - base
         );
     }
@@ -448,10 +473,16 @@ unsafe fn past_null_read(info: *mut EXCEPTION_POINTERS) -> bool {
 
 pub(super) unsafe fn recover(info: *mut EXCEPTION_POINTERS) -> bool {
     let record = unsafe { &*(*info).ExceptionRecord };
-    if record.ExceptionCode != EXCEPTION_ACCESS_VIOLATION || record.ExceptionFlags != 0 || record.NumberParameters < 2 {
+    if record.ExceptionFlags != 0 {
         return false;
     }
-    unsafe { past_script_null_pointer(info) || past_null_read(info) }
+    match record.ExceptionCode {
+        EXCEPTION_ACCESS_VIOLATION if record.NumberParameters >= 2 => unsafe {
+            past_script_null_pointer(info) || past_null_read(info)
+        },
+        EXCEPTION_INT_DIVIDE_BY_ZERO => past_a_script_s_division(unsafe { &mut *(*info).ContextRecord }),
+        _ => false,
+    }
 }
 
 #[cfg(test)]

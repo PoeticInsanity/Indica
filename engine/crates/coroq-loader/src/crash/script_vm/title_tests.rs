@@ -16,7 +16,9 @@ use windows_sys::Win32::System::Memory::{
 use super::super::child::{Told, end};
 use super::loads::{Holder, LOADS};
 use super::running;
-use super::tests::{CALL_ENDED, CRASHED, GOES_ON, ROUND_AND_ROUND, ended_well, in_a_child, told_by_a_child};
+use super::tests::{
+    CALL_ENDED, CHOSEN, CRASHED, DIVISIONS, GOES_ON, ROUND_AND_ROUND, chosen, ended_well, in_a_child, told_by_a_child,
+};
 use crate::report::assertions::BUILD;
 
 const CALL_FROM_THE_GAME: usize = 0x51860;
@@ -200,6 +202,11 @@ impl Program {
                 program.add(&[(ARGUMENT, &[]), (number, &[]), (slot, &[]), (GIVE_ONE, &[])]);
             }
         }
+        for division in &DIVISIONS {
+            let read = if division.bytes == 8 { READ_AN_OBJECT } else { READ_A_FIELD };
+            let divides = [(NUMBER + 7, &[][..]), (ARGUMENT, &[]), (read, &[0x24]), (division.number, &[])];
+            program.add(&[&divides[..], &[(GIVE_ONE, &[])]].concat());
+        }
         program.code.extend([0; 16]);
         program
     }
@@ -239,6 +246,7 @@ const ASKS_FOR_A_CALL: usize = 8;
 const READS_ITS_CHILD: usize = 9;
 const FIRST_LOAD: usize = 10;
 const FIRST_LIST: usize = FIRST_LOAD + LOADS.len();
+const FIRST_DIVISION: usize = FIRST_LIST + 2 * LISTS.len();
 const READ_IN_THE_FIRST: u32 = 8;
 const WRITES_A_FIELD: usize = 0x3de5f4f;
 const ASKED_AT: u32 = 7;
@@ -458,6 +466,50 @@ fn each_load_of_the_title_s_interpreter_gives_nothing_for_an_object_that_is_not_
         assert_eq!(told.log.matches(line).count(), 1, "{line}\n{}", told.log);
     }
     assert!(!told.log.contains(CALL_ENDED) && !told.log.contains(ROUND_AND_ROUND), "{}", told.log);
+}
+
+fn divisor(number: u32) -> [u32; 16] {
+    let mut object = [0; 16];
+    object[0x2c / 4] = number;
+    object
+}
+
+#[test]
+#[ignore = "runs the title's own script interpreter, from the cached image"]
+fn a_division_by_what_was_read_from_nothing_ends_the_call_in_the_title_s_interpreter() {
+    let told = told_by_the_title(&[], |machine| {
+        let (four, zero) = (divisor(4), divisor(0));
+        let [four, zero] = [&four, &zero].map(|object| object.as_ptr() as usize);
+        let before = machine.at_rest();
+        for (i, division) in DIVISIONS.iter().enumerate() {
+            assert_eq!(machine.call(FIRST_DIVISION + i, &[four]), division.gives, "{}", division.number);
+            for by in [zero, EMPTY] {
+                assert_eq!(machine.call(FIRST_DIVISION + i, &[by]), 0, "{}", division.number);
+                assert_eq!(machine.at_rest(), before);
+            }
+        }
+    });
+    let Some(told) = told else { return };
+    ended_well(&told);
+    for division in &DIVISIONS {
+        let at = format!("at title+{:#x}, in a script call the game made", division.divides_at());
+        assert!(told.log.contains(&format!(", divided by zero {at}: {CALL_ENDED}")), "{at}\n{}", told.log);
+    }
+    assert!(told.log.contains(GOES_ON), "{}", told.log);
+}
+
+#[test]
+#[ignore = "runs the title's own script interpreter, from the cached image"]
+fn without_the_switch_a_division_by_zero_ends_the_run_of_the_title() {
+    for i in 0..DIVISIONS.len() {
+        let told = told_by_the_title(&[("COROQ_SCRIPT_SKIP", "0"), (CHOSEN, &i.to_string())], |machine| {
+            machine.call(FIRST_DIVISION + chosen(), &[divisor(0).as_ptr() as usize]);
+        });
+        let Some(told) = told else { return };
+        assert_eq!((told.child.code, told.reports.len()), (CRASHED, 1), "{}\n{}", told.child.stderr, told.log);
+        let report = &told.reports[0];
+        assert!(report.contains("exception: 0xC0000094 ") && !told.log.contains("title fault"), "{report}");
+    }
 }
 
 #[test]

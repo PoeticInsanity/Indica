@@ -102,7 +102,9 @@ pub(super) unsafe extern "system" fn first_pass(info: *mut EXCEPTION_POINTERS) -
     {
         return EXCEPTION_CONTINUE_EXECUTION;
     }
-    if code == EXCEPTION_ACCESS_VIOLATION && unsafe { super::title_faults::recover(info) } {
+    if matches!(code, EXCEPTION_ACCESS_VIOLATION | EXCEPTION_INT_DIVIDE_BY_ZERO)
+        && unsafe { super::title_faults::recover(info) }
+    {
         return EXCEPTION_CONTINUE_EXECUTION;
     }
     if code == EXCEPTION_ACCESS_VIOLATION && crate::stale_job::recover(record, context) {

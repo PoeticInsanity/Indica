@@ -60,6 +60,10 @@ pub(super) fn image_of(rip: usize) -> Option<usize> {
     (base != 0 && SCRIPT_VM.body.contains(&rip.checked_sub(base)?)).then_some(base)
 }
 
+pub(super) fn inside(context: &CONTEXT) -> Option<usize> {
+    image_of(context.Rip as usize).filter(|_| SKIPS.load(Ordering::Relaxed))
+}
+
 fn past_a_load(
     base: usize,
     address: usize,
