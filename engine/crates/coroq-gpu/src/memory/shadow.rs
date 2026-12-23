@@ -1776,6 +1776,9 @@ impl Shadow {
     }
 
     fn direct_object(object: &Arc<crate::memory::buffer_objects::Object>) -> Option<Shadow> {
+        if !crate::memory::hybrid::direct_reads::on() {
+            return None;
+        }
         let (start, len) = (object.start as u64, object.len as u64);
         let base = start & !((64 << 10) - 1);
         let bytes = (start + len).next_multiple_of(64 << 10) - base;

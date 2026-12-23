@@ -91,6 +91,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Setup:** In Russian, the installer writes sizes in Russian units, as the launcher does.
 - **Launcher:** Two lines of the mods page are written in full: the question that leads to a start without mods, in
   five languages, and, in French, where a script goes.
+- **Engine and performance:** Past four fifths of the card's memory, some of the game's data left the card, to come back
+  all at once a moment later: two frames of about 70 ms in a row, on small cards above all. It saved some 10 MB, and
+  that data now stays on the card (`COROQ_DIRECT_READS=1`: as before).
 - **Game (saves):** While another program, such as an antivirus or a backup, held the older version of a save, the game
   did not see that save at all, and its next one was refused. The current version is now read whatever is left beside it.
   A save that cannot be read is said in the log.
