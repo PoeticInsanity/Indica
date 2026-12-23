@@ -421,6 +421,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   Ray-traced local shadows, Light through thin surfaces, Tree tessellation. A higher level could be picked and did
   nothing, without a word.
 - **Launcher:** Aspect ratio gives the size the game draws and the size shown, as Resolution does.
+- **Engine and performance:** The log says when `graphics.json` is held or refused as the game starts. The file is read
+  before the log opens, and that line was lost.
 
 ## [1.3.2] - 2026-12-23
 

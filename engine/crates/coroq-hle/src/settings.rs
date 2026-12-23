@@ -64,7 +64,7 @@ pub use coroq_gpu::overlay::menu::cut_texts as cut_now;
 #[cfg(feature = "overlay-shot")]
 pub use menu::{PANEL_KEYS, cut_texts, show_card, show_pad, show_row, show_sound, type_text};
 pub use quality_change::quality_reset;
-pub use switches::{export as export_switches, report as report_switches};
+pub use switches::export as export_switches;
 
 fn alert_texts() {
     use coroq_gpu::overlay::advisor::{self, Advice};
@@ -431,6 +431,11 @@ fn save(path: &Path, text: &str) -> std::io::Result<()> {
     let new = path.with_extension("ini.new");
     std::fs::write(&new, text)?;
     editor::rename_over(&new, path)
+}
+
+pub fn report_switches() {
+    apart::log_opened();
+    switches::report();
 }
 
 pub fn write_capabilities() {

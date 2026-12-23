@@ -5,13 +5,39 @@ use super::editor::{EDIT_RETRIES, START_RETRIES, patiently, replace};
 use std::{
     fs, io,
     path::{Path, PathBuf},
-    sync::LazyLock,
+    sync::{LazyLock, Mutex},
 };
 
 const FOLDER: &str = "settings-apart";
 
 static CARRIED: LazyLock<bool> =
     LazyLock::new(|| std::env::var("COROQ_SETTINGS_CARRIED").map_or(true, |v| v.trim() != "0"));
+
+struct Lines(Mutex<Option<Vec<String>>>);
+
+static BEFORE_THE_LOG: Lines = Lines(Mutex::new(Some(Vec::new())));
+
+impl Lines {
+    fn say(&self, line: String, log: impl Fn(&str)) {
+        match self.0.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+            Some(kept) => kept.push(line),
+            None => log(&line),
+        }
+    }
+
+    fn open(&self, log: impl Fn(&str)) {
+        let kept = self.0.lock().unwrap_or_else(|e| e.into_inner()).take();
+        kept.into_iter().flatten().for_each(|line| log(&line));
+    }
+}
+
+fn warn(line: String) {
+    BEFORE_THE_LOG.say(line, |line| tracing::warn!("{line}"));
+}
+
+pub(super) fn log_opened() {
+    BEFORE_THE_LOG.open(|line| tracing::warn!("{line}"));
+}
 
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Place {
@@ -32,10 +58,10 @@ impl Place {
             return Place::same(used);
         }
         if held(&why) {
-            tracing::warn!(
+            warn(format!(
                 "settings: {} is held by another program ({why}): it is read again once it is free, and each choice is tried again",
                 asked.display()
-            );
+            ));
             return Place::same(asked);
         }
         let used = match game_of(&asked) {
@@ -54,11 +80,11 @@ impl Place {
             Ok(true) => said(&asked, &used, &why, ", which starts as a copy of that file"),
             Ok(false) => said(&asked, &used, &why, ", with the choices already kept there for that file"),
             Err(e) => {
-                tracing::warn!(
+                warn(format!(
                     "settings: {} cannot be changed ({why}) and {} neither ({e}): the settings are read, no choice is kept",
                     asked.display(),
                     used.display()
-                );
+                ));
                 return Place::same(asked);
             }
         }
@@ -75,7 +101,7 @@ impl Place {
 }
 
 fn said(asked: &Path, used: &Path, why: &io::Error, start: &str) {
-    tracing::warn!("settings: {} cannot be used ({why}); the choices are kept in {} instead{start}", asked.display(), used.display());
+    warn(format!("settings: {} cannot be used ({why}); the choices are kept in {} instead{start}", asked.display(), used.display()));
 }
 
 fn data() -> PathBuf {
@@ -133,4 +159,22 @@ fn carry(text: Option<&[u8]>, used: &Path) -> io::Result<bool> {
     }
     replace(&start, now)?;
     Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::RefCell;
+
+    #[test]
+    fn a_line_said_before_the_log_opens_is_written_once_it_is_open() {
+        let (lines, written) = (Lines(Mutex::new(Some(Vec::new()))), RefCell::new(Vec::new()));
+        let log = |line: &str| written.borrow_mut().push(line.to_owned());
+        lines.say("held".into(), log);
+        assert!(written.borrow().is_empty());
+        lines.open(log);
+        lines.open(log);
+        lines.say("free".into(), log);
+        assert_eq!(*written.borrow(), ["held", "free"]);
+    }
 }
