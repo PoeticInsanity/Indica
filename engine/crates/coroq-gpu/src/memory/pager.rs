@@ -1560,6 +1560,14 @@ fn given_cleared(at: usize, len: usize) -> u64 {
     bytes
 }
 
+#[cfg(test)]
+pub(crate) fn a_block(bytes: u64) -> usize {
+    match state().as_mut().expect("an arena").block(bytes, Kind::Gpu, false, false) {
+        Got::At { at, .. } => at,
+        _ => panic!("no block of {bytes} bytes"),
+    }
+}
+
 fn recommit_given(at: usize, len: usize) -> bool {
     use windows_sys::Win32::System::Memory::{MEM_COMMIT, PAGE_READWRITE, VirtualAlloc};
     if GIVEN[NOW].load(Relaxed) == 0 {
@@ -1658,6 +1666,13 @@ fn decommit_where(
     (decommitted, refused)
 }
 
+fn there(at: usize) -> bool {
+    use windows_sys::Win32::System::Memory::{MEM_COMMIT, MEMORY_BASIC_INFORMATION, PAGE_READWRITE, VirtualQuery};
+    let mut m = MEMORY_BASIC_INFORMATION::default();
+    let told = unsafe { VirtualQuery(at as *const _, &mut m, size_of::<MEMORY_BASIC_INFORMATION>()) } != 0;
+    told && m.State == MEM_COMMIT && m.Protect == PAGE_READWRITE
+}
+
 fn install_handler() {
     use windows_sys::Win32::Foundation::{EXCEPTION_ACCESS_VIOLATION, NTSTATUS};
     use windows_sys::Win32::System::Diagnostics::Debug::{
@@ -1675,7 +1690,7 @@ fn install_handler() {
         }
         let Some((word, bit)) = mark(at) else { return EXCEPTION_CONTINUE_SEARCH };
         if word.load(Relaxed) & bit == 0 {
-            return EXCEPTION_CONTINUE_SEARCH;
+            return if there(at) { EXCEPTION_CONTINUE_EXECUTION } else { EXCEPTION_CONTINUE_SEARCH };
         }
         let page = at & !(SMALL - 1);
         for tries in 0..50 {
@@ -1913,6 +1928,35 @@ mod kept_tests {
         assert_eq!(arena.take(7), at);
         assert_eq!([5, 6, 7].map(|page| arena.is_committed(page)), [true, true, false]);
         unsafe { ((at + 7 * PAGE - 1) as *mut u8).write_volatile(1) };
+    }
+
+    #[test]
+    fn a_page_given_back_comes_back_for_every_thread_that_reads_it_at_once() {
+        use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
+        use windows_sys::Win32::System::Memory::{MEM_RESERVE, PAGE_READWRITE, VirtualAlloc};
+        const NAME: &str = "a_page_given_back_comes_back_for_every_thread_that_reads_it_at_once";
+        const RESERVED: usize = 64 << 20;
+        const LEN: usize = 16 * PAGE;
+        if !is_the_child() {
+            return in_a_process_of_its_own(module_path!(), NAME, false);
+        }
+        unsafe { std::env::set_var("COROQ_PAGER_PREPARE", "0") };
+        let base = unsafe { VirtualAlloc(std::ptr::null(), RESERVED, MEM_RESERVE, PAGE_READWRITE) } as usize;
+        super::open(base, RESERVED);
+        let at = super::a_block(LEN as u64);
+        for _ in 0..200 {
+            assert_eq!(super::give_up(&[(at, at + LEN)]), (LEN as u64, Vec::new()));
+            let start = std::sync::Barrier::new(4);
+            std::thread::scope(|scope| {
+                for _ in 0..4 {
+                    scope.spawn(|| {
+                        start.wait();
+                        let read = |page: usize| unsafe { (page as *const u8).read_volatile() };
+                        assert!((at..at + LEN).step_by(super::SMALL).all(|page| read(page) == 0));
+                    });
+                }
+            });
+        }
     }
 
     #[test]
