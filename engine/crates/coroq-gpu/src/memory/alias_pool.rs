@@ -642,15 +642,27 @@ fn heaps_for(
     Ok((heaps, held))
 }
 
-fn try_layout(
-    there: &Gathered,
-    range: (usize, usize),
-    placement: u64,
-    aside: &mut Vec<ID3D12Heap>,
-    released: &mut Released,
-    policy: &formats::Policy,
-) -> Result<Layout, Why> {
-    let host = crate::host::host().ok_or(Why::NoHeap)?;
+struct InBlocks {
+    shares: Vec<Vec<bool>>,
+    kept_apart: u64,
+    room: Option<Vec<Vec<u64>>>,
+    offsets: Vec<u64>,
+    placed: Vec<Block>,
+    cut: u64,
+    uncut: u64,
+}
+
+fn bytes_of(ones: &[One], placed: &[Block]) -> u64 {
+    placed.iter().map(|b| heap_bytes(ones, &b.there).0).sum()
+}
+
+fn sizes_of(ones: &[One]) -> Vec<packing::Packed> {
+    ones.iter()
+        .map(|o| packing::Packed { size: o.size, alignment: o.alignment, heap: o.heap, address: o.address })
+        .collect()
+}
+
+fn in_blocks(there: &Gathered, policy: &formats::Policy) -> InBlocks {
     let Gathered { ones, all: all_pages, console, table, .. } = there;
     let mut shares = table.shares.clone();
     let formats: Vec<i32> = ones.iter().map(|o| o.desc.Format.0).collect();
@@ -660,13 +672,9 @@ fn try_layout(
     let room = (bound || shore).then(|| overlap_rooms(ones, console, bound, shore));
     let most = blocks::most();
     let (offsets, placed) = pack_within(ones, &shares, room.as_deref(), most);
-    let bytes_of = |placed: &[Block]| placed.iter().map(|b| heap_bytes(ones, &b.there).0).sum::<u64>();
-    let cut = bytes_of(&placed);
-    let uncut = if most == u64::MAX { cut } else { bytes_of(&pack_within(ones, &shares, room.as_deref(), u64::MAX).1) };
-    let packed: Vec<packing::Packed> = ones
-        .iter()
-        .map(|o| packing::Packed { size: o.size, alignment: o.alignment, heap: o.heap, address: o.address })
-        .collect();
+    let cut = bytes_of(ones, &placed);
+    let uncut =
+        if most == u64::MAX { cut } else { bytes_of(ones, &pack_within(ones, &shares, room.as_deref(), u64::MAX).1) };
     let (offsets, placed) = match (room.as_deref(), packing::wanted(ones.len())) {
         (Some(room), Some(large)) => {
             let mut order: Vec<usize> = (0..ones.len()).collect();
@@ -688,7 +696,7 @@ fn try_layout(
                 .collect();
             let expanded: Vec<bool> = ones.iter().zip(console).map(|(o, c)| o.size > c.bytes).collect();
             packing::multi_order_pack(
-                &packed,
+                &sizes_of(ones),
                 most,
                 &order,
                 &phys_hint,
@@ -714,8 +722,23 @@ fn try_layout(
     if half_targets::enabled() {
         half_targets::keep_apart(ones, most, &mut offsets, &mut placed);
     }
+    InBlocks { shares, kept_apart, room, offsets, placed, cut, uncut }
+}
+
+fn try_layout(
+    there: &Gathered,
+    range: (usize, usize),
+    placement: u64,
+    aside: &mut Vec<ID3D12Heap>,
+    released: &mut Released,
+    policy: &formats::Policy,
+) -> Result<Layout, Why> {
+    let host = crate::host::host().ok_or(Why::NoHeap)?;
+    let Gathered { ones, all: all_pages, table, .. } = there;
+    let InBlocks { shares, kept_apart, room, offsets, placed, cut, uncut } = in_blocks(there, policy);
+    let most = blocks::most();
     let allowed = |i: usize, j: usize| room.as_deref().map_or(u64::MAX, |room| room[i][j]);
-    if !packing::layout_respects(&packed, &offsets, &placed, &shares, allowed, most) {
+    if !packing::layout_respects(&sizes_of(ones), &offsets, &placed, &shares, allowed, most) {
         tracing::error!(
             members = ones.len(),
             blocks = placed.len(),
@@ -725,9 +748,9 @@ fn try_layout(
         );
         return Err(Why::NoHeap);
     }
-    let every = bytes_of(&pack(ones, &table.any).1);
+    let every = bytes_of(ones, &pack(ones, &table.any).1);
     let (unbounded, held_pairs) = match &room {
-        Some(room) => (bytes_of(&pack(ones, &shares).1), bounded_pairs(ones, &shares, room)),
+        Some(room) => (bytes_of(ones, &pack(ones, &shares).1), bounded_pairs(ones, &shares, room)),
         None => (0, 0),
     };
     RULES_LAST[0].store(table.refused.iter().sum(), Relaxed);
@@ -825,8 +848,10 @@ fn try_layout(
         partnered_bytes >> 20,
         if room.is_some() {
             format!(
-                "overlap limits (common bytes {bound}, shore {shore}): {held_pairs} pairs held to less than the \
+                "overlap limits (common bytes {}, shore {}): {held_pairs} pairs held to less than the \
                  smaller, {} MB in its heaps without limits",
+                rules::common_bytes_bound(),
+                rules::isolate_shore(),
                 unbounded >> 20
             )
         } else {

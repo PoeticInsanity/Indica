@@ -23,8 +23,8 @@ use windows::Win32::Graphics::Dxgi::Common::{
 
 use super::blocks::{self, Shape};
 use super::{
-    COUNT, Console, Facts, Gathered, LAID_OUT, LAST, Layout, One, PAGE, Place, Released, Spot, common_bytes, facts_with,
-    formats, half_targets, heap_flags, heaps_for, overlap_rooms, pack_within, read_sources, rules,
+    COUNT, Console, Facts, Gathered, LAID_OUT, LAST, Layout, One, PAGE, Place, Released, Spot, bytes_of, common_bytes,
+    facts_with, formats, half_targets, heap_flags, heaps_for, in_blocks, read_sources, rules,
 };
 use layout::{Asked, Laid, Part};
 
@@ -324,8 +324,9 @@ pub(super) fn lay_out(
     let Gathered { ones, all, console, table, .. } = there;
     let mut shares = table.shares.clone();
     let short = policy.automatic.then(|| policy.short_of_room(formats::alike_when_short()).swap_remove(0).0);
+    let policy = short.as_ref().unwrap_or(policy);
     let formats: Vec<i32> = ones.iter().map(|one| one.desc.Format.0).collect();
-    let by_format = short.as_ref().unwrap_or(policy).restrict(&formats, all, &mut shares);
+    let by_format = policy.restrict(&formats, all, &mut shares);
     let [half, torn] = keep_apart(ones, console, &mut shares);
     let most = blocks::most();
     let Plan { asked, laid, kinds } = plan(host.device10()?, there, &shares, most);
@@ -339,15 +340,9 @@ pub(super) fn lay_out(
         return None;
     }
     let bytes = laid.tiles() as u64 * TILE;
-    let (bound, shore) = (rules::common_bytes_bound(), rules::isolate_shore());
-    let room = (bound || shore).then(|| overlap_rooms(ones, console, bound, shore));
-    let blocks: u64 = pack_within(ones, &shares, room.as_deref(), most)
-        .1
-        .iter()
-        .map(|block| super::heap_bytes(ones, &block.there).0)
-        .sum();
     let title = all.iter().flatten().collect::<HashSet<_>>().len() as u64 * TILE;
     let buffers = laid.heaps.iter().filter(|heap| heap.class == BUFFERS).map(|heap| heap.tiles() as u64 * TILE).sum::<u64>();
+    let blocks = bytes_of(ones, &in_blocks(there, policy).placed);
     let smaller = bytes <= blocks;
     tracing::info!(
         "alias pool tiles: {:#x}+{:#x}, {} members: {} mapped on the title's own pages, {} page after page, {} in one \

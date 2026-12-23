@@ -144,6 +144,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   memory advised for the PC: only the page about this PC wrote them. They are now written when the setup is skipped, or
   as soon as the graphics card is read, once, as long as nothing was picked in between. A launcher already installed
   keeps its settings (`COROQ_SKIPPED_ADVICE=0`: as before).
+- **Memory and streaming:** `COROQ_ALIAS_TILES=1`, for trials, turned its memory pages down where they would have taken
+  less than blocks: the buffers that blocks keep apart were left out of the comparison. At 960x540, blocks were said to
+  take 543 MB, took 838 MB, and 702 MB of pages were not used.
 - **Upscaling and frame generation:** XeSS, the upscaler Auto takes on Intel Arc, had its programs built at the first
   picture of the world, and the game stood still until Intel's runtime was done. They are now built during the loading,
   off the game's threads. If the world comes first, the loading picture stays up until they are ready, and no picture

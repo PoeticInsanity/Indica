@@ -123,7 +123,10 @@ pub(super) fn set_aside<H>(aside: &mut Vec<H>, retired: Vec<H>, shape: impl Fn(&
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Console, One, PAGE, buffer_desc, buffer_pages, facts_of, pack_within, packing, read_sources};
+    use super::super::{
+        Console, Gathered, One, PAGE, RuleTable, buffer_desc, buffer_pages, bytes_of, facts_of, formats, in_blocks,
+        pack_within, packing, read_sources,
+    };
     use super::*;
 
     const MB: u64 = 1 << 20;
@@ -351,6 +354,27 @@ mod tests {
             assert!(respects(&ones, &laid, &same(&[], 2), most));
             assert_eq!((block_of(&laid.1, 2).as_slice(), laid.0[1]), (blocks.as_slice(), offset));
         }
+    }
+
+    #[test]
+    fn what_the_blocks_take_counts_the_buffers_moved_off_the_textures() {
+        let ones = vec![One { desc: Default::default(), ..one(0, 40 * MB) }, one(1, 30 * MB)];
+        let shares = same(&[(0, 1)], 2);
+        let table = RuleTable {
+            any: shares.clone(),
+            shares,
+            refused: [0; 3],
+            same_layout_sharing: 0,
+            reads: Vec::new(),
+            read_through_left: 0,
+        };
+        let console = ones.iter().map(|o| Console { on_pages: Vec::new(), bytes: o.size }).collect();
+        let all = vec![vec![[0, 0]]; 2];
+        let there = Gathered { members: 2, one_heap: true, under: Vec::new(), ones, all, console, table };
+        let packed = pack_within(&there.ones, &there.table.shares, None, super::most()).1;
+        let laid = in_blocks(&there, &formats::Policy::current().without_own());
+        assert_eq!([bytes_of(&there.ones, &packed), bytes_of(&there.ones, &laid.placed)], [40 * MB, 70 * MB]);
+        assert_eq!(laid.cut, 40 * MB);
     }
 
     #[test]
