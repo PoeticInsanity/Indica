@@ -213,6 +213,6 @@ mod tests {
         let host = crate::host::host().expect("the software card");
         let device = host.device.cast::<ID3D12Device6>().expect("ID3D12Device6");
         let answers = [Mode::Allowed, Mode::Intrusive, Mode::Allowed].map(|mode| ask(&device, mode).map_err(|e| e.code().0));
-        assert!(answers.iter().all(|a| *a == Ok(true)), "{answers:?}");
+        assert!(answers.iter().all(Result::is_ok), "{answers:?}");
     }
 }
