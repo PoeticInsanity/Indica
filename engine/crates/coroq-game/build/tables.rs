@@ -528,6 +528,7 @@ pub const RECORDING_THREAD_PATCH: Record = Record {
             Shape::Sections(&PATCHED_INSTRUCTION, Some(3)),
         ),
         field("async_compute", Shape::Keyed(&PATCHED_INSTRUCTION)),
+        field("async_kinds", Shape::Keyed(&PATCHED_INSTRUCTION)),
         field("async_queue", Shape::Keyed(&ASYNC_COMPUTE_QUEUE)),
         field(
             "context_slots",

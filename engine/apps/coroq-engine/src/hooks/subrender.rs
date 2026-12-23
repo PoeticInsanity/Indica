@@ -591,8 +591,46 @@ fn turn_async_compute_off(s: &RecordingThreadPatch, base: usize) -> Result<(), S
         .map_err(|e| format!("async compute's switch at title+{:#x} not patched: {e}", site.rva))
 }
 
+const ASYNC_KINDS: &str = "COROQ_ASYNC_KINDS";
+
+fn kinds_asked(text: &str) -> Option<u32> {
+    let text = text.trim();
+    u32::from_str_radix(text.strip_prefix("0x").unwrap_or(text), 16).ok().filter(|&kinds| kinds != 0)
+}
+
+fn with_kinds(old: &[u8], asked: u32) -> Option<(u32, Vec<u8>)> {
+    let &[0x80, 0x0D, a, b, c, d, built, 0xC3, 0xCC, 0xCC, 0xCC] = old else {
+        return None;
+    };
+    let kinds = u32::from(built) | asked;
+    let nearer = i32::from_le_bytes([a, b, c, d]).checked_sub(3)?;
+    Some((kinds, [&[0x81, 0x0D][..], &nearer.to_le_bytes(), &kinds.to_le_bytes(), &[0xC3]].concat()))
+}
+
+fn allow_async_kinds(s: &RecordingThreadPatch, base: usize, asked: u32) -> Result<u32, String> {
+    let site = &s.async_kinds;
+    let (kinds, new) = with_kinds(site.old, asked).ok_or("the kinds of asynchronous work start in another way in this build")?;
+    unsafe { coroq_loader::patch(base + site.rva, site.old, &new) }
+        .map_err(|e| format!("the kinds of asynchronous work at title+{:#x} not patched: {e}", site.rva))?;
+    Ok(kinds)
+}
+
+fn follow_the_kinds_asked(s: &RecordingThreadPatch, base: usize) {
+    let Ok(text) = std::env::var(ASYNC_KINDS) else {
+        return;
+    };
+    let allowed = kinds_asked(&text)
+        .ok_or_else(|| format!("{ASYNC_KINDS}={text} is no mask in hexadecimal"))
+        .and_then(|asked| allow_async_kinds(s, base, asked));
+    match allowed {
+        Ok(kinds) => tracing::info!("recording threads: the title may put the kinds of work {kinds:#x} on its asynchronous queue ({ASYNC_KINDS})"),
+        Err(e) => tracing::warn!("recording threads: {e}; the title keeps its own kinds"),
+    }
+}
+
 fn follow_the_async_setting(s: &RecordingThreadPatch, base: usize) {
     if !coroq_hle::settings::async_compute_refused() {
+        follow_the_kinds_asked(s, base);
         return;
     }
     match turn_async_compute_off(s, base) {
@@ -785,6 +823,29 @@ mod tests {
         let last = site.old.len() - 1;
         assert_eq!((site.old[last], off[last]), (1, 0));
         assert_eq!(off[..last], site.old[..last]);
+    }
+
+    #[test]
+    fn the_kinds_of_asynchronous_work_grow_in_place() {
+        const KINDS: usize = 0x76B_8FE0;
+        let s = table();
+        let site = &s.async_kinds;
+        title_image::assert_holds(site.rva, site.old);
+        assert_eq!(title_image::aims_at(site.rva, site.old, 2, 1), KINDS);
+        let (kinds, new) = with_kinds(site.old, 0xFF00).unwrap();
+        assert_eq!((kinds, new.len()), (0xFF42, site.old.len()));
+        assert_eq!(title_image::aims_at(site.rva, &new, 2, 4), KINDS);
+        assert_eq!((&new[..2], &new[6..]), (&[0x81, 0x0D][..], &[0x42, 0xFF, 0, 0, 0xC3][..]));
+        assert_eq!(with_kinds(s.async_compute.old, 0xFF00), None);
+        let asked = ["0x1", " ff40 ", "0", "", "kinds", "100000000"].map(kinds_asked);
+        assert_eq!(asked, [Some(1), Some(0xFF40), None, None, None, None]);
+        let page = site.rva & !0xFFF;
+        let base = title_image::with_pages(page + 0x2000, &[page..page + 0x2000]);
+        assert!(allow_async_kinds(s, base, 1).is_err());
+        title_image::write(base + site.rva, site.old);
+        assert_eq!(allow_async_kinds(s, base, 0xFF00), Ok(0xFF42));
+        assert_eq!(unsafe { std::slice::from_raw_parts((base + site.rva) as *const u8, new.len()) }, new);
+        assert!(allow_async_kinds(s, base, 0xFF00).is_err());
     }
 
     #[test]
