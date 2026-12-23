@@ -18,8 +18,30 @@ internal sealed partial class Shell {
     static bool Shown(Control item,string part) { return Marks.Part(item,part).Visibility == Visibility.Visible; }
     static bool Near(Rect a,Rect b) { return Math.Abs(a.X - b.X) < 1.5 && Math.Abs(a.Y - b.Y) < 1.5 && Math.Abs(a.Width - b.Width) < 1.5 && Math.Abs(a.Height - b.Height) < 1.5; }
     static bool AtRest(FrameworkElement e) { return e.Opacity == 1 && e.RenderTransform.Value.IsIdentity; }
+    List<string> StillMoving() {
+        var moving = new List<string>();
+        foreach (var place in new[]{ stage, perfHost, sectionHost, pane == null ? null : pane.Turned })
+            if (place != null && place.IsVisible && place.Children.Count > 1) moving.Add(place.Children.Count + " pages in one place");
+        Action<string,FrameworkElement> look = (name,e) => {
+            if (e == null || !e.IsVisible || AtRest(e)) return;
+            var at = e.RenderTransform.Value;
+            moving.Add(String.Format(CultureInfo.InvariantCulture,"{0}: opacity {1:0.###}, moved by {2:0.##}, {3:0.##}, scale {4:0.###}, {5:0.###}",name,e.Opacity,at.OffsetX,at.OffsetY,at.M11,at.M22));
+        };
+        look("the page",stage.Child); look("the tab",tabBody); look("the tabs",detailsSwitch);
+        if (sectionHost != null) look("the section",sectionHost.Child);
+        if (pane != null) look("the settings",pane.List);
+        if (perfBody != null && perfBody.IsVisible && perfBody.Children.OfType<FrameworkElement>().Any(e => !e.RenderTransform.Value.IsIdentity)) moving.Add("the view of the performance");
+        var top = detailsHead;
+        if (top != null && top.Whole.IsVisible) {
+            look("the head",top.Whole); look("the cover",top.Cover); look("the title",top.Title); look("Play",top.Play);
+            if (top.Picture.ActualHeight != top.Whole.ActualHeight) moving.Add(String.Format(CultureInfo.InvariantCulture,"the picture: {0:0.##} high in {1:0.##}",top.Picture.ActualHeight,top.Whole.ActualHeight));
+        }
+        int marks = Below<FrameworkElement>(root).Count(Marks.Slides);
+        if (marks > 0) moving.Add(marks + " mark(s) on the way");
+        return moving;
+    }
 
-    const double Slower = 10;
+    const double Slower = 10, RestWithin = 2000;
     static void SlowMotion(double by) {
         var motion = Tokens.Map("motion");
         foreach (string name in new[]{"leave","wait","arrive"}) motion[name] = Tokens.Number("motion." + name) * by;
@@ -50,10 +72,17 @@ internal sealed partial class Shell {
         string frames = Environment.GetEnvironmentVariable("COROQ_PASSING_FRAMES");
         if (frames != null) { Directory.CreateDirectory(frames); SlowMotion(Slower); }
         var since = Stopwatch.StartNew();
-        Action rest = delegate { Pump(TimeSpan.FromMilliseconds(Math.Max(Spring.Length("soft") + 150,Spring.Length("soft") + 330 - since.Elapsed.TotalMilliseconds))); };
-        int seen = 0;
+        int seen = 0, waited = 0; double longest = 0;
         Action<bool,string> need = (ok,what) => { seen++; if (!ok) throw new InvalidOperationException("kitPassing: " + what); };
         var shell = KitWindow(home,"en");
+        Action rest = delegate {
+            Pump(TimeSpan.FromMilliseconds(Math.Max(Spring.Length("soft") + 150,Spring.Length("soft") + 330 - since.Elapsed.TotalMilliseconds)));
+            var late = Stopwatch.StartNew(); var moving = shell.StillMoving();
+            if (moving.Count > 0) waited++;
+            while (moving.Count > 0 && late.Elapsed.TotalMilliseconds < RestWithin) { Pump(TimeSpan.FromMilliseconds(15)); moving = shell.StillMoving(); }
+            if (moving.Count > 0) throw new InvalidOperationException("kitPassing: not at rest " + Math.Round(since.Elapsed.TotalMilliseconds) + " ms after the click: " + String.Join("; ",moving));
+            longest = Math.Max(longest,since.Elapsed.TotalMilliseconds);
+        };
         try {
             Motion.Still = true;
             bool keys = false;
@@ -223,7 +252,8 @@ internal sealed partial class Shell {
                 rest();
                 need(shell.sectionHost.Children.Count == 1 && AtRest(shell.sectionHost.Child),"a section is not at rest");
             }
-            Console.WriteLine("kitPassing: " + seen + " checks: an outline only for the keyboard, inside its entry; names said only when cut; pages, tabs, views and sections pass into one another" + "; built in ms: " + String.Join(", ",spent));
+            Console.WriteLine("kitPassing: " + seen + " checks: an outline only for the keyboard, inside its entry; names said only when cut; pages, tabs, views and sections pass into one another; seen at rest at most " + Math.Round(longest) + " ms after the click, "
+                + waited + " time(s) later than the movement needs; built in ms: " + String.Join(", ",spent));
         } finally { Kit.ByKeys = byKeys; shell.Close(); Motion.Still = still; }
     }
 }

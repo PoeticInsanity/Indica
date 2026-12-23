@@ -75,6 +75,7 @@ internal static class Marks {
         Motion.After(Spring.Length("soft"),delegate { to.ClearValue(Panel.ZIndexProperty); });
     }
     static readonly DependencyProperty OwnProperty = DependencyProperty.RegisterAttached("Own",typeof(Transform),typeof(Marks));
+    internal static bool Slides(FrameworkElement part) { return part.GetValue(OwnProperty) != null; }
     internal static void Slide(FrameworkElement part,Func<FrameworkElement,Rect> place,bool whole = false) {
         if (part == null || part.ActualWidth <= 0 || part.ActualHeight <= 0) return;
         var own = (Transform)part.GetValue(OwnProperty) ?? part.RenderTransform;
