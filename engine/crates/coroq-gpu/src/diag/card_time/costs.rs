@@ -554,6 +554,77 @@ impl Bench {
         .collect()
     }
 
+    fn link(&self, l: &ID3D12GraphicsCommandList7) {
+        self.ready(l, true);
+        unsafe {
+            l.SetComputeRoot32BitConstant(0, STEPS, 1);
+            l.SetPipelineState(&self.long);
+            l.Dispatch(FREE_GROUPS, 1, 1);
+        }
+    }
+
+    fn screen(&self, l: &ID3D12GraphicsCommandList7) {
+        self.ready(l, false);
+        unsafe {
+            l.SetComputeRoot32BitConstant(0, 64, 1);
+            l.SetPipelineState(&self.long);
+            l.Dispatch(SCREEN.min(8 * self.size.items), 1, 1);
+        }
+    }
+
+    fn some_draws(&self, l: &ID3D12GraphicsCommandList7) {
+        self.state(l);
+        unsafe {
+            l.SetPipelineState(&self.draws);
+            (0..self.size.items.div_ceil(PASSES)).for_each(|_| l.DrawIndexedInstanced(3, TRIANGLES, 0, 0, 0));
+        }
+    }
+
+    fn woven(&self) -> Vec<(&'static str, f64)> {
+        type Record<'a> = &'a dyn Fn(&ID3D12GraphicsCommandList7);
+        let (draws, screen) = (|l: &_| self.some_draws(l), |l: &_| self.screen(l));
+        let kinds: [(&str, Record<'_>); 2] = [("passes of draws", &draws), ("compute passes", &screen)];
+        let wait = |l: &_| record_global(l, EVERYTHING);
+        kinds
+            .into_iter()
+            .flat_map(|(kind, pass)| {
+                let alone = |l: &_, _: u32| {
+                    pass(l);
+                    wait(l);
+                };
+                let after = |l: &_, i: u32| {
+                    alone(l, i);
+                    if i + 1 == PASSES {
+                        (0..PASSES).for_each(|_| {
+                            self.link(l);
+                            wait(l);
+                        });
+                    }
+                };
+                let behind = |l: &_, _: u32| {
+                    pass(l);
+                    self.link(l);
+                    wait(l);
+                };
+                let ahead = |l: &_, _: u32| {
+                    self.link(l);
+                    pass(l);
+                    wait(l);
+                };
+                let ways: [(&str, &dyn Fn(&ID3D12GraphicsCommandList7, u32)); 4] = [
+                    ("a wait after each", &alone),
+                    ("then as many small dispatches that wait for each other", &after),
+                    ("each such dispatch behind a pass, in front of its wait", &behind),
+                    ("each such dispatch in front of a pass, behind the wait", &ahead),
+                ];
+                ways.map(|(how, each)| {
+                    self.warm();
+                    (&*format!("{kind}: {how}").leak(), self.cost(&self.groups, PASSES, each))
+                })
+            })
+            .collect()
+    }
+
     fn triangles(&self, l: &ID3D12GraphicsCommandList7) {
         self.state(l);
         unsafe {
@@ -913,6 +984,7 @@ fn costs(bench: &Bench) -> Vec<(&'static str, f64)> {
     costs.extend(bench.queues());
     costs.extend(bench.one_queue());
     costs.extend(bench.passes());
+    costs.extend(bench.woven());
     costs
 }
 
@@ -927,7 +999,7 @@ fn every_case_draws_what_it_says() {
     let _alone = crate::host::software_device_alone();
     let bench = Bench::new(device(None), Size { items: 16, lists: 4, runs: 1, warm: Duration::ZERO });
     let table = table(&bench);
-    assert_eq!(table.lines().count(), 68, "{table}");
+    assert_eq!(table.lines().count(), 76, "{table}");
 }
 
 #[test]
