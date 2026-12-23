@@ -495,7 +495,7 @@ fn slab_buffer(
     let len = size.max(1).next_multiple_of(STEP);
     let taken = slabs.allocate(
         producer,
-        len,
+        size.max(1),
         capacity,
         |cap| !card || !super::slabs::budget_gate_on() || crate::memory::card_budget::may_grow_optional(cap),
         |cap| {
@@ -516,7 +516,7 @@ fn slab_buffer(
         MipLevels: 1,
         SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
         Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
-        Flags: flags,
+        Flags: if card { flags | super::packed::flags(taken.offset, size) } else { flags },
         ..Default::default()
     };
     let mut made: Option<ID3D12Resource> = None;

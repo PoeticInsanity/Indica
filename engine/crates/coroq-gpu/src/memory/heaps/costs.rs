@@ -38,6 +38,9 @@ pub(super) fn device(card: bool) -> ID3D12Device3 {
         } else {
             factory.EnumWarpAdapter().expect("WARP")
         };
+        if crate::host::runtime_for_test::named() {
+            return crate::host::runtime_for_test::device(&adapter).cast().expect("ID3D12Device3");
+        }
         let mut device: Option<ID3D12Device> = None;
         D3D12CreateDevice(&adapter, D3D_FEATURE_LEVEL_12_0, &mut device).expect("a device");
         device.expect("a device").cast().expect("ID3D12Device3")

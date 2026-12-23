@@ -54,6 +54,8 @@ mod removal;
 pub(crate) mod background_threads;
 mod removal_watch;
 mod retirement;
+#[cfg(test)]
+pub(crate) mod runtime_for_test;
 mod scatter;
 mod scratch;
 mod sends;
@@ -667,6 +669,11 @@ fn create(choose: impl FnOnce() -> Option<IDXGIAdapter1>) -> windows::core::Resu
             crate::diag::start_memory::Made::Own,
             || "the D3D12 device".to_owned(),
             || match &chosen {
+                #[cfg(test)]
+                Some(a) if runtime_for_test::named() => {
+                    device = Some(runtime_for_test::device(a));
+                    Ok(())
+                }
                 Some(a) => D3D12CreateDevice(a, D3D_FEATURE_LEVEL_12_0, &mut device),
                 None => D3D12CreateDevice(None, D3D_FEATURE_LEVEL_12_0, &mut device),
             },

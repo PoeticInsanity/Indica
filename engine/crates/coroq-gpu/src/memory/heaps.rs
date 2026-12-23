@@ -602,9 +602,13 @@ fn pc_spare_line() {
 
 pub(super) mod census;
 mod fresh;
+mod packed;
 mod slabs;
 use fresh::fresh_back;
 pub(crate) use fresh::{committed_small, copy_slab_kept, copy_slab_reserved, fresh_buffer, fresh_line, slab_sweep};
+pub(crate) use packed::{committed_bytes, copy_width, flags as copy_flags};
+#[cfg(test)]
+pub(crate) use packed::packed as packed_width;
 pub(crate) use slabs::Producer as CopyProducer;
 
 #[repr(C)]

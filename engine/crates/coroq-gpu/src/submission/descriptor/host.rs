@@ -3652,3 +3652,18 @@ fn typed_views_reach_past_their_last_element_within_their_copy() {
     assert_eq!(clamp_elements(0, count, 4, 28800), 7200);
     assert_eq!(with_slack(0, 4), 0);
 }
+
+#[test]
+fn a_view_of_a_packed_copy_reaches_as_far_as_on_64_kib() {
+    for len in (4..200_000u64).step_by(1_236) {
+        for element in [1, 2, 4, 8, 12, 16, 28, 64, 96] {
+            let all = len / element;
+            for (first, count) in [(0, all), (0, 1), (all / 2, all - all / 2), (all.saturating_sub(1), 1)] {
+                let count = with_slack(count as u32, element);
+                let on = |width: u64| clamp_elements(first, count, element, width);
+                let (packed, apart) = (crate::memory::heaps::packed_width(len), len.next_multiple_of(1 << 16));
+                assert_eq!(on(packed), on(apart), "{count} elements of {element} bytes from {first}, in {len} bytes");
+            }
+        }
+    }
+}

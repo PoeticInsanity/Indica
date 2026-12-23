@@ -8,11 +8,11 @@ use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC;
 use windows::core::Interface;
 
-use super::LARGEST;
+use super::{LARGEST, SlabHeap};
 use crate::host::create_times;
 use crate::memory::{card_budget, host_pools};
 
-fn buffer(bytes: u64) -> D3D12_RESOURCE_DESC {
+pub(super) fn buffer(bytes: u64) -> D3D12_RESOURCE_DESC {
     D3D12_RESOURCE_DESC {
         Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
         Width: bytes,
@@ -86,7 +86,7 @@ impl Queue {
         }
     }
 
-    pub(super) fn clear(&mut self, device: &ID3D12Device, ranges: &[(&ID3D12Heap, u64, u64)]) -> Option<()> {
+    pub(super) fn clear(&mut self, device: &ID3D12Device, ranges: &[(&SlabHeap, u64, u64)]) -> Option<()> {
         self.sent = self.sent.checked_add(1)?;
         let mut targets = Vec::with_capacity(ranges.len());
         unsafe {
@@ -94,8 +94,8 @@ impl Queue {
             self.list.Reset(&self.allocator, None).ok()?;
             for &(heap, at, len) in ranges {
                 let len = len.min(LARGEST);
-                let target = place(device, heap, at, len)?;
-                self.list.CopyBufferRegion(&target, 0, &self.zeros, 0, len);
+                let (target, at) = heap.cleared_through(device, at, len)?;
+                self.list.CopyBufferRegion(&target, at, &self.zeros, 0, len);
                 targets.push(target);
             }
             self.list.Close().ok()?;

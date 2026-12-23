@@ -68,6 +68,7 @@ pub(crate) struct Shadow {
     asked_frame: AtomicU64,
     lowered: std::sync::atomic::AtomicBool,
     newest_upload: AtomicU64,
+    width: Option<u64>,
     direct_slab: Option<(u64, Arc<crate::memory::direct_slab::DirectLease>)>,
 }
 
@@ -1370,7 +1371,8 @@ impl Shadow {
     }
 
     fn copy_width(&self) -> u64 {
-        self.direct_slab.as_ref().map_or_else(|| self.len.next_multiple_of(1 << 16), |s| s.0)
+        let own = || self.width.unwrap_or(self.len.next_multiple_of(1 << 16));
+        self.direct_slab.as_ref().map_or_else(own, |s| s.0)
     }
 
     pub(crate) fn unwatched(&self) -> bool {
@@ -1561,6 +1563,7 @@ impl Shadow {
             asked_frame: AtomicU64::new(crate::submission::frame::current()),
             lowered: std::sync::atomic::AtomicBool::new(false),
             newest_upload: AtomicU64::new(0),
+            width: None,
             direct_slab: None,
         }
     }
@@ -1606,17 +1609,16 @@ impl Shadow {
         {
             Shadow::direct_copy(start, len, slice)
         } else {
-            let dedicated = pooled.is_none();
+            let width = pooled.is_none().then(|| crate::memory::heaps::copy_width(len));
             let buffer = match pooled {
                 Some(buffer) => buffer,
-                None => host()?.owned_copy_buffer(size)?,
+                None => host()?.owned_copy_buffer(width.unwrap_or(size))?,
             };
             crate::host::name(&buffer, || format!("title memory {start:#x}+{len:#x}, the GPU's"));
             let gpu = unsafe { buffer.GetGPUVirtualAddress() };
             let mut shadow = Shadow::new(buffer, std::ptr::null_mut(), gpu, start, len);
-            if dedicated {
-                shadow._life = Life::of_copy(Source::Owned, len, size);
-            }
+            shadow.width = width;
+            shadow._life = width.and_then(|width| Life::of_copy(Source::Owned, len, width));
             shadow
         };
         *shadow.watched.get_mut() = NOT_WATCHED;
@@ -1745,21 +1747,22 @@ impl Shadow {
         {
             Shadow::direct_copy(start, len, slice)
         } else {
-            let size = len.next_multiple_of(1 << 16);
+            let width = crate::memory::heaps::copy_width(len);
             let host = host()?;
             let mapped = if in_place {
-                host.card_mapped_uav_buffer(crate::memory::host_pools::Pool::Copies, size)
+                host.card_mapped_uav_buffer(crate::memory::host_pools::Pool::Copies, width)
             } else {
                 None
             };
             let (buffer, object_direct) = match mapped {
                 Some((buffer, map)) => (buffer, Some(Box::new(object_direct::Direct::new(map)))),
-                None => (host.uav_buffer(crate::memory::host_pools::Pool::Copies, size)?, None),
+                None => (host.uav_buffer(crate::memory::host_pools::Pool::Copies, width)?, None),
             };
             crate::host::name(&buffer, || format!("buffer object {start:#x}+{len:#x}, uploaded"));
             let gpu = unsafe { buffer.GetGPUVirtualAddress() };
             let mut shadow = Shadow::new(buffer, std::ptr::null_mut(), gpu, start, len);
-            shadow._life = Life::of_copy(Source::Uploaded, len, size);
+            shadow.width = Some(width);
+            shadow._life = Life::of_copy(Source::Uploaded, len, width);
             shadow.object_direct = object_direct;
             shadow
         };

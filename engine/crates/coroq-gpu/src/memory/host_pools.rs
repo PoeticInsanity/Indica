@@ -100,7 +100,7 @@ fn sub(pool: usize, place: usize, bytes: u64) {
 pub(crate) fn committed(pool: Pool, heap: &D3D12_HEAP_PROPERTIES, resource: &ID3D12Resource) {
     let desc = unsafe { resource.GetDesc() };
     let bytes = if desc.Dimension == D3D12_RESOURCE_DIMENSION_BUFFER {
-        desc.Width.next_multiple_of(64 << 10)
+        crate::memory::heaps::committed_bytes(&desc)
     } else {
         let Some(host) = crate::host::host() else { return };
         unsafe { host.device.GetResourceAllocationInfo(0, &[desc]).SizeInBytes }

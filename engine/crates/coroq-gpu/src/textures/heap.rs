@@ -95,7 +95,7 @@ fn tight_alignment(host: &crate::host::Host) -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
         let asked = fast_search_for(std::env::var("COROQ_TIGHT_ALIGNMENT").ok().as_deref());
-        let tier = tight_tier(host);
+        let tier = tight_tier(&host.device);
         let on = asked && tier >= 1;
         tracing::info!(
             on,
@@ -113,12 +113,12 @@ fn tight_alignment(host: &crate::host::Host) -> bool {
     })
 }
 
-fn tight_tier(host: &crate::host::Host) -> u32 {
+pub(crate) fn tight_tier(device: &windows::Win32::Graphics::Direct3D12::ID3D12Device) -> u32 {
     use windows::Win32::Graphics::Direct3D12::D3D12_FEATURE;
     const TIGHT_ALIGNMENT: D3D12_FEATURE = D3D12_FEATURE(54);
     let mut tier = 0u32;
     let asked = unsafe {
-        host.device.CheckFeatureSupport(TIGHT_ALIGNMENT, (&raw mut tier).cast(), size_of::<u32>() as u32)
+        device.CheckFeatureSupport(TIGHT_ALIGNMENT, (&raw mut tier).cast(), size_of::<u32>() as u32)
     };
     if asked.is_ok() { tier } else { 0 }
 }
