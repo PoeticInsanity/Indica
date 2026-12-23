@@ -22,9 +22,14 @@ internal sealed partial class Shell {
                 bindAction = -1; bindNote = null; SaveLayout(i); RefreshSection();
             },1).Else(M("menu.keys.layout.custom"));
         };
-        all["keys.context"] = n => !GameMenu.ContextsOn ? null : PanelKeyed(n,"keys.context","menu.keys.context").Locked(KeysHeld).Drops(GameMenu.Contexts.Select(c => M("menu.keys.context." + c)).ToArray(),n.Context,i => {
-            keyContext = i; bindAction = -1; bindNote = null; RefreshSection();
-        });
+        all["keys.context"] = n => {
+            if (!GameMenu.ContextsOn) return null;
+            var row = PanelKeyed(n,"keys.context","menu.keys.context").Locked(KeysHeld).Drops(GameMenu.Contexts.Select(c => M("menu.keys.context." + c)).ToArray(),n.Context,i => {
+                keyContext = i; bindAction = -1; bindNote = null; RefreshSection();
+            });
+            row.When = null;
+            return row;
+        };
         all["keys.reset"] = n => PanelKeyed(n,"keys.reset","menu.keys.reset").Locked(KeysHeld).Acts(M("menu.action.reset"),delegate { bindAction = -1; ResetContextKeys(); RefreshSection(); });
         all["keys.files"] = n => PanelLine(n,"keys.files",T("keysFile"),M("menu.keys.export.help") + "\n" + M("menu.keys.import.help")).Draws("files",() => Beside(
             RowButton(T("presetExport"),delegate { ExportKeys(); }),RowButton(T("presetImport"),delegate { ImportKeys(); })));

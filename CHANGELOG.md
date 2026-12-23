@@ -404,6 +404,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   launcher does: frame generation keeps it on.
 - **Launcher:** Put back, the camera of one kind of vehicle follows Vehicle camera again, as in F10, instead of going to
   Auto.
+- **Launcher:** The help of Preset no longer says that it applies at once: some of its settings wait for the next
+  launch.
 
 ## [1.3.2] - 2026-12-23
 

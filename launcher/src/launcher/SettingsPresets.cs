@@ -17,7 +17,7 @@ internal sealed partial class Shell {
     SettingRow PresetRow(RowsNow n) {
         var state = PresetStateOf(n.G);
         string name = state.Custom ? M("preset.custom") : PresetTitle(state.Preset), line = state.Custom ? ChangedWords(state) : PresetLineOf(state.Preset,n.G,PcFor(n.G));
-        var row = Line(n,MenuMap.Preset,M("preset.name"),PresetHelp(state),SettingRow.Live).Else(name);
+        var row = Line(n,MenuMap.Preset,M("preset.name"),PresetHelp(state),null).Else(name);
         row.Draws(name + "\n" + line + (PresetUndoOffered(n.Game) ? "\nundo" : ""),() => {
             Button open = null;
             open = Picker(name,null,delegate { OpenPresets(open,n.Game); },38);
