@@ -265,6 +265,7 @@ enum Mode {
     Direct,
     Capturing,
     Closing,
+    Unopened,
 }
 
 #[derive(Default)]
@@ -449,6 +450,7 @@ pub(crate) fn work_first(waiting: &[(usize, bool, usize)]) -> Vec<usize> {
 
 #[derive(Default)]
 struct Back {
+    opening: Option<Box<dyn FnOnce() + Send>>,
     queued: VecDeque<Chunk>,
     owner: Owner,
     drainer: Option<usize>,
@@ -547,14 +549,31 @@ impl Stream {
         }
     }
 
-    pub(super) fn begin(&self) {
+    pub(super) fn open_late(&self, opening: Box<dyn FnOnce() + Send>) {
         let mut front = self.front();
-        self.settle(&mut front);
+        self.start(&mut front);
+        self.back().opening = Some(opening);
+    }
+
+    fn open_now(&self) {
+        let opening = self.back().opening.take();
+        if let Some(opening) = opening {
+            opening();
+        }
+    }
+
+    fn start(&self, front: &mut Front) {
+        self.settle(front);
         front.mode = Mode::Capturing;
         front.captured = 0;
         front.native = 0;
         front.open.clear();
         front.fold.begin();
+    }
+
+    pub(super) fn begin(&self) {
+        let mut front = self.front();
+        self.start(&mut front);
         self.sensitive.store(false, std::sync::atomic::Ordering::Relaxed);
         record_workers::begun();
     }
@@ -641,6 +660,11 @@ impl Stream {
     fn drain_taken<'a>(&'a self, mut back: MutexGuard<'a, Back>) {
         let on_worker = record_workers::on_stream_worker();
         back.drainer = if on_worker { record_workers::worker_slot() } else { None };
+        if let Some(opening) = back.opening.take() {
+            drop(back);
+            opening();
+            back = self.back();
+        }
         loop {
             if let Some(chunk) = back.queued.pop_front() {
                 drop(back);
@@ -695,6 +719,7 @@ impl Stream {
         let mut back = self.wait_idle(self.back());
         let next = back.spare.pop().unwrap_or_else(|| Chunk::fresh(self.front.lean));
         drop(back);
+        self.open_now();
         let chunk = std::mem::replace(&mut front.open, next);
         if !chunk.commands.is_empty() {
             chunk.issue(&self.list);
@@ -740,7 +765,7 @@ impl Stream {
                 self.settle(&mut front);
                 false
             }
-            Mode::Direct => false,
+            Mode::Direct | Mode::Unopened => false,
         }
     }
 
@@ -755,8 +780,14 @@ impl Stream {
             return false;
         }
         if front.captured == 0 {
-            front.mode = Mode::Direct;
-            return false;
+            let mut back = self.back();
+            if back.opening.is_none() {
+                front.mode = Mode::Direct;
+                return false;
+            }
+            back.closed = closed;
+            front.mode = Mode::Unopened;
+            return true;
         }
         self.back().closed = closed;
         self.hand(&mut front, true);
@@ -772,11 +803,22 @@ impl Stream {
                 let closed = std::mem::take(&mut self.wait_idle(self.back()).close);
                 front.mode = Mode::Direct;
                 if let Close::Done(Err(e)) = closed {
-                    if !crate::host::close_refused(&e, "a deferred command list") {
-                        crate::host::fail_hr(e.code(), format_args!("a deferred command list did not close ({e})"));
-                    }
-                    self.failed.store(true, std::sync::atomic::Ordering::Relaxed);
+                    self.did_not_close(&e);
                 }
+                true
+            }
+            Mode::Unopened => {
+                self.open_now();
+                match unsafe { self.list.Close() } {
+                    Ok(()) => {
+                        let closed = self.back().closed.take();
+                        if let Some(closed) = closed {
+                            closed();
+                        }
+                    }
+                    Err(e) => self.did_not_close(&e),
+                }
+                front.mode = Mode::Direct;
                 true
             }
             Mode::Capturing if front.native == 0 => {
@@ -785,6 +827,28 @@ impl Stream {
                 false
             }
             _ => false,
+        }
+    }
+
+    pub(super) fn unopened(&self) -> bool {
+        self.front().mode == Mode::Unopened
+    }
+
+    fn did_not_close(&self, e: &windows::core::Error) {
+        if !crate::host::close_refused(e, "a deferred command list") {
+            crate::host::fail_hr(e.code(), format_args!("a deferred command list did not close ({e})"));
+        }
+        self.failed.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    fn stays_unopened(&self) {
+        let mut front = self.front();
+        if front.mode == Mode::Unopened {
+            front.mode = Mode::Direct;
+            let mut back = self.back();
+            back.opening = None;
+            back.closed = None;
+            crate::host::lists::late_open::never_opened();
         }
     }
 
@@ -801,6 +865,7 @@ impl Stream {
     }
 
     pub(super) fn clear(&self) {
+        self.stays_unopened();
         self.join();
         self.front().fold.lose();
         self.failed.store(false, std::sync::atomic::Ordering::Relaxed);

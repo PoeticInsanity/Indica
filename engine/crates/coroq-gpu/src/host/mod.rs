@@ -140,7 +140,7 @@ pub(crate) use buffers::{FILL_ON_CPU, FILL_WAITED, fill_line, fill_way};
 #[cfg(feature = "diagnostics")]
 pub(crate) use buffers::MADE;
 #[cfg(test)]
-pub(crate) use lists::AskedOfList;
+pub(crate) use lists::{AskedOfList, late_open};
 #[cfg(test)]
 pub(crate) use scratch::InScratch;
 #[cfg(feature = "diagnostics")]

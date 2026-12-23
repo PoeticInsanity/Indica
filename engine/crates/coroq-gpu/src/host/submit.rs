@@ -1035,7 +1035,7 @@ impl Host {
                     list.join_recording();
                     folded.push(fold::Work::Folded { at: i, items });
                 } else if idle {
-                    list.join_recording();
+                    list.join_left_out();
                     left_out += 1;
                 } else {
                     list.hair_trace.submitted(list, queue, this_submission, i);

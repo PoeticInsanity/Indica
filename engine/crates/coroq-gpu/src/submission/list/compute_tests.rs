@@ -354,6 +354,108 @@ fn the_parts_of_a_cut_list_are_one_recording() {
     assert_ne!(recordings[0], recordings[1], "a list begun again is another recording");
 }
 
+#[test]
+fn a_list_opened_late_is_opened_once_and_sent_like_one_opened_at_its_reset() {
+    use crate::host::late_open;
+    const NAME: &str = "a_list_opened_late_is_opened_once_and_sent_like_one_opened_at_its_reset";
+    const FRAMES: u32 = 150;
+    const THREADS: usize = 4;
+    const LISTS: usize = 9;
+    static MARKS: [[std::sync::atomic::AtomicU32; LISTS]; THREADS] =
+        [const { [const { std::sync::atomic::AtomicU32::new(0) }; LISTS] }; THREADS];
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), NAME, true);
+    }
+    unsafe { std::env::remove_var("COROQ_CARD_TIMES") };
+    let told = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |why| {
+        told(why);
+        std::process::exit(101);
+    }));
+    let host = host_that_says_what_is_wrong(&["COROQ_D3D12_DEBUG"]);
+    let queue = TitleQueue::new(0);
+    let shared = texture(R32_UINT, UNORDERED, 0) as usize;
+    let mut base = 0;
+    for late in [false, true] {
+        let before = late_open::opened_for_test();
+        let step = std::sync::Barrier::new(THREADS + 1);
+        let frames: [Mutex<Vec<usize>>; THREADS] = std::array::from_fn(|_| Mutex::default());
+        std::thread::scope(|scope| {
+            for (marks, frames) in MARKS.iter().zip(&frames) {
+                let step = &step;
+                scope.spawn(move || {
+                    late_open::FORCED.set(Some(late));
+                    let shared = shared as This;
+                    let mut lists = Frames::new(0, 3 * (LISTS + 1));
+                    for frame in base + 1..=base + FRAMES {
+                        let mut recorded = vec![lists.record(|_| ()) as usize];
+                        for (n, mark) in marks.iter().enumerate() {
+                            let list = lists.record(|list| {
+                                let marks = |value| write32(list, mark.as_ptr() as u64, value, 0, 0);
+                                if n % 3 == 1 {
+                                    let _in_place = host_list(list).expect("a host list").list.structure_native();
+                                }
+                                if n % 3 == 2 {
+                                    (0..300).for_each(|_| marks(0));
+                                }
+                                marks(0);
+                                moves(list, &[entry(shared, [0, 3], [ACCESS_COMMON, ACCESS_UAV])]);
+                                moves(list, &[entry(shared, [3, 0], [ACCESS_UAV, ACCESS_COMMON])]);
+                                marks(frame);
+                            });
+                            recorded.push(list as usize);
+                        }
+                        *frames.lock().unwrap() = recorded;
+                        step.wait();
+                        step.wait();
+                    }
+                });
+            }
+            for frame in base + 1..=base + FRAMES {
+                step.wait();
+                let lists: Vec<This> = frames.iter().flat_map(|frame| std::mem::take(&mut *frame.lock().unwrap())).map(|l| l as This).collect();
+                assert_eq!(lists.len(), THREADS * (LISTS + 1));
+                queue.execute(&lists);
+                step.wait();
+                if frame % 3 == 0 {
+                    landed(crate::host::started(), "a frame of lists");
+                    let marks = MARKS.each_ref().map(|marks| marks.each_ref().map(|mark| mark.load(std::sync::atomic::Ordering::Acquire)));
+                    assert!(marks.iter().flatten().all(|&mark| mark >= frame), "frame {frame}, opened late {late}: {marks:?}");
+                }
+            }
+        });
+        base += FRAMES;
+        let after = late_open::opened_for_test();
+        let [by_worker, in_place, never] = [0, 1, 2].map(|n| after[n] - before[n]);
+        let alive = crate::submission::allocators::alive_for_test();
+        println!("late {late}: opened by the workers {by_worker}, in place {in_place}, never {never}; {alive} allocators alive");
+        let empty = u64::from(FRAMES) * THREADS as u64;
+        let written = if late { empty * LISTS as u64 } else { 0 };
+        assert_eq!(by_worker + in_place, written, "each list that holds a command is opened once");
+        assert!(in_place >= written / 3 && by_worker >= written / 2, "by the workers {by_worker}, in place {in_place}");
+        assert!(never <= empty && (never > empty / 2) == late, "{never} of {empty} empty lists never opened");
+        assert!(alive < 150, "{alive} allocators: they are taken again when their list closes");
+    }
+    late_open::FORCED.set(Some(true));
+    let mut lists = Frames::new(0, 1);
+    let empty = lists.record(|_| ());
+    let before = late_open::opened_for_test();
+    let own = host_list(empty).expect("a host list").list.lists_for_test()[0].expect("a list") as *mut core::ffi::c_void;
+    assert_eq!(late_open::opened_for_test()[1] - before[1], 1, "an empty list asked for after all is opened, and closed");
+    unsafe {
+        let desc = D3D12_COMMAND_QUEUE_DESC { Type: D3D12_COMMAND_LIST_TYPE_DIRECT, ..Default::default() };
+        let queue: ID3D12CommandQueue = host.device.CreateCommandQueue(&desc).expect("a queue");
+        let fence: ID3D12Fence = host.device.CreateFence(0, D3D12_FENCE_FLAG_NONE).expect("a fence");
+        let own = ID3D12GraphicsCommandList7::from_raw_borrowed(&own).expect("a list");
+        queue.ExecuteCommandLists(&[Some(own.cast().expect("a list"))]);
+        queue.Signal(&fence, 1).expect("a signal");
+        while fence.GetCompletedValue() < 1 {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+    landed(0, "an empty list sent after all");
+}
+
 fn host_that_says_what_is_wrong(switches: &[&str]) -> &'static crate::host::Host {
     for name in switches {
         unsafe { std::env::set_var(name, "1") };

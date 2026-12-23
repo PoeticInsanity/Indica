@@ -13,6 +13,7 @@ use super::video_memory::private_bytes;
 
 pub(in crate::host) mod finish;
 mod kept_lately;
+pub(crate) mod late_open;
 mod markers;
 mod pipeline_names;
 pub(in crate::host) mod touched;
@@ -56,7 +57,7 @@ pub(crate) struct HostList {
     uses_changed: std::sync::atomic::AtomicU64,
     texture_writes: std::sync::atomic::AtomicU64,
     behind: [OnceLock<Option<ID3D12GraphicsCommandList>>; 2],
-    leases: Mutex<[Option<crate::submission::allocators::Lease>; 2]>,
+    leases: late_open::Shared,
     pub(super) pipelines: Mutex<PipelineNames>,
     pipelines_lately: kept_lately::KeptLately,
     pub(super) budget: OnceLock<Option<(ID3D12Resource, usize)>>,
@@ -366,7 +367,7 @@ impl Host {
                 uses_changed: std::sync::atomic::AtomicU64::new(0),
                 texture_writes: std::sync::atomic::AtomicU64::new(0),
                 behind: Default::default(),
-                leases: Mutex::new([lease, None]),
+                leases: late_open::shared(lease),
                 pipelines: Mutex::default(),
                 pipelines_lately: kept_lately::KeptLately::default(),
                 budget: OnceLock::new(),
@@ -525,10 +526,7 @@ impl HostList {
         if crate::diag::gpu_markers::on() {
             self.markers.closing(&self.list7);
         }
-        let closer = self.leases.lock().unwrap_or_else(|e| e.into_inner())[LEASE_OWN]
-            .as_ref()
-            .map(|lease| Box::new(lease.closer()) as Box<dyn FnOnce() + Send>);
-        if self.list.close_deferred(closer) {
+        if self.list.close_deferred(late_open::closer(&self.leases)) {
             return Ok(());
         }
         if let Err(e) = close() {
@@ -561,12 +559,20 @@ impl HostList {
         if self.list.join() { self.closed_side(LEASE_OWN); }
     }
 
+    pub(super) fn join_left_out(&self) {
+        if !self.list.unopened() {
+            self.join_recording();
+        }
+    }
+
     pub(crate) fn reset(&self) {
         #[cfg(feature = "diagnostics")]
         let started = std::time::Instant::now();
         let _releases = super::objects::release::ReleaseScope::enter();
         self.clear(false);
-        self.open();
+        if !(late_open::on() && self.open_late()) {
+            self.open();
+        }
         #[cfg(feature = "diagnostics")]
         crate::diag::copy_counts::add(crate::diag::copy_counts::C::ResetNs, started.elapsed().as_nanos() as u64);
     }
@@ -581,6 +587,20 @@ impl HostList {
         self.markers_opened();
     }
 
+    fn open_late(&self) -> bool {
+        if crate::diag::gpu_markers::on() || !self.list.deferred() {
+            return false;
+        }
+        self.list.settle();
+        self.arc_units.store(0, Ordering::Relaxed);
+        self.fixed_state_lost();
+        let list = self.list.lifecycle().clone();
+        late_open::lock(&self.leases).owe();
+        self.list.open_late(late_open::opening(std::sync::Arc::clone(&self.leases), list));
+        self.markers_opened();
+        true
+    }
+
     pub(crate) fn add_arc_units(&self, units: u64) -> u64 {
         self.arc_units.fetch_add(units, Ordering::Relaxed) + units
     }
@@ -593,7 +613,7 @@ impl HostList {
         super::list_fence::title_list_discarded(self);
         let _releases = super::objects::release::ReleaseScope::enter();
         self.clear(true);
-        *self.leases.lock().unwrap_or_else(|e| e.into_inner()) = [None, None];
+        *late_open::lock(&self.leases) = Default::default();
     }
 
     pub(crate) fn fence_number(&self) -> &super::list_fence::FenceNumber {
@@ -601,16 +621,11 @@ impl HostList {
     }
 
     pub(crate) fn released(&self) -> bool {
-        self.leases.lock().unwrap_or_else(|e| e.into_inner())[LEASE_OWN].is_none()
+        late_open::lock(&self.leases).none()
     }
 
     pub(super) fn open_side(&self, side: usize, list: &ID3D12GraphicsCommandList) -> windows::core::Result<()> {
-        let mut leases = self.leases.lock().unwrap_or_else(|e| e.into_inner());
-        leases[side] = None;
-        let kind = crate::submission::allocators::kind_of(list);
-        let lease = crate::diag::submit_zones::time_engine_call(|| crate::submission::allocators::open(kind, list))?;
-        leases[side] = Some(lease);
-        Ok(())
+        crate::diag::submit_zones::time_engine_call(|| late_open::lock(&self.leases).open(side, list))
     }
 
     fn markers_opened(&self) {
@@ -622,9 +637,7 @@ impl HostList {
     }
 
     pub(super) fn closed_side(&self, side: usize) {
-        if let Some(lease) = &self.leases.lock().unwrap_or_else(|e| e.into_inner())[side] {
-            lease.closed();
-        }
+        late_open::lock(&self.leases).closed(side);
     }
 
     pub(in crate::host) fn touch(&self, bits: u16) {

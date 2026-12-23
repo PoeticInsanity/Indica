@@ -498,6 +498,11 @@ static BY_KIND: [[AtomicU64; 12]; KINDS] = [const { [const { AtomicU64::new(0) }
 
 static SAID_MS: AtomicU64 = AtomicU64::new(0);
 
+#[cfg(test)]
+pub(crate) fn alive_for_test() -> u64 {
+    BY_KIND[DIRECT][LIVE].load(Relaxed)
+}
+
 pub(crate) fn skipped() {
     POOL_COUNTERS[LEFT_OUT].fetch_add(1, Relaxed);
 }

@@ -628,6 +628,17 @@ impl Recording<ID3D12GraphicsCommandList> {
         }
     }
 
+    pub(in crate::host) fn deferred(&self) -> bool {
+        self.stream.is_some()
+    }
+
+    pub(in crate::host) fn open_late(&self, opening: Box<dyn FnOnce() + Send>) {
+        match &self.stream {
+            Some(stream) => stream.open_late(opening),
+            None => opening(),
+        }
+    }
+
     pub(in crate::host) fn close_deferred(&self, closed: Option<Box<dyn FnOnce() + Send>>) -> bool {
         self.park_mesh();
         self.pending_into_stream();
@@ -651,6 +662,10 @@ impl Recording<ID3D12GraphicsCommandList> {
 
     pub(in crate::host) fn join(&self) -> bool {
         self.stream.as_ref().is_some_and(|s| s.join())
+    }
+
+    pub(in crate::host) fn unopened(&self) -> bool {
+        self.stream.as_ref().is_some_and(|s| s.unopened())
     }
 
     pub(in crate::host) fn folded(&self) -> Option<Vec<super::Folded>> {
