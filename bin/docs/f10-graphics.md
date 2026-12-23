@@ -19,7 +19,7 @@ Upscaling, frame rate, light and detail stand on the page. Everything after them
 | **Internal resolution** | The share of the output resolution, for each side. Shown with **Ultra Quality** and **Custom**. | 33% to 100% | 75% | short pause |
 | **Sharpening** | Sharpens the upscaled picture. With DLSS: NIS or CAS, CAS being gentler on hard edges, with fewer halos. With FSR: RCAS or NIS; changing between the two waits for the next launch. With XeSS: NIS. | Off, then 1 to 10 for each filter | Off | at once |
 | **Render scale (game's)** | The game's own scaling. Shown while **Upscaling** is off. | 1/2 to 1/1 | the game's | short pause |
-| **Temporal anti-aliasing** | The game's own smoothing. Shown while **Upscaling** is off: DLSS, FSR and XeSS bring theirs. | 0, 1, 2 | 1, as on the console | short pause |
+| **Temporal anti-aliasing** | The game's own smoothing; 0 turns it off. Shown while **Upscaling** is off: DLSS, FSR and XeSS bring theirs. | 0, 1, 2 | 1, as on the console | short pause |
 
 ## Frame rate and latency
 
@@ -27,10 +27,10 @@ Upscaling, frame rate, light and detail stand on the page. Everything after them
 | --- | --- | --- | --- | --- |
 | **Frame rate limit** | The most frames shown per second, generated ones included. The game sets 30 FPS, as on the console. | As the game sets it, 20, 30, 40, 60, 120 FPS, Unlocked | Unlocked | at once |
 | **Limit counts** | What the limit counts while frames are generated. Displayed: generated frames stay under it. Rendered: it sets the base rate and generation adds frames on top. | Displayed, Rendered | Displayed | at once |
-| **Frame generation** | Adds frames between those the game draws. On a GeForce card, turns Reflex on. Dynamic follows the screen's refresh rate. | Off, ×2, ×3, ×4, ×5, ×6, ×8, Dynamic | Off | short pause |
+| **Frame generation** | Adds frames between those the game draws. Keeps low latency on: Reflex on a GeForce card, Coroq's own on the others. Dynamic follows the screen's refresh rate. | Off, ×2, ×3, ×4, ×5, ×6, ×8, Dynamic | Off | short pause |
 | **Frame generator** | What makes those frames. Shown when this card has the choice. | DLSS, FSR, XeSS | DLSS where the card makes it, XeSS on Intel Arc, else FSR | short pause; to or from XeSS, next launch |
 | **Automatic generation** | Suspends generation when the game drops below 30 FPS and resumes at 40, if video memory allows. | Off, On | Off | at once |
-| **NVIDIA Reflex**, **AMD Anti-Lag 2** or **Intel XeLL** | Shortens the delay between your input and the picture. The row is the one your card has; while XeSS generates frames, Intel XeLL does the work on every card. Reflex steps aside when it would only cost frames, and its Boost keeps the card's clocks high. | Off, On, Boost | On with Reflex, Off with the other two | at once; turning on Anti-Lag 2 or XeLL the first time waits for the next launch |
+| **NVIDIA Reflex**, **AMD Anti-Lag 2** or **Intel XeLL** | Shortens the delay between your input and the picture. The row is the one your card has. While XeSS generates frames, Intel XeLL does the work on every card; while FSR does, or DLSS on RTX 40 and 50, Coroq's own low latency works, even when the row is off, unless Anti-Lag 2 or XeLL is at work. It was measured on a GeForce card alone so far: there is no figure for AMD or Intel. Reflex steps aside when it would only cost frames, and its Boost keeps the card's clocks high. | Off, On, Boost | On with Reflex, Off with the other two | at once; turning on Anti-Lag 2 or XeLL the first time waits for the next launch |
 
 What each card can add (the two rows named here are in [Advanced frame generation](#advanced-frame-generation)):
 
@@ -99,8 +99,8 @@ While **DLSS 5** is on Auto or On, its own rows follow:
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
 | **Pause in game menus** | Stops frame generation while one of the game's menus is open. | Off, On | On | next launch |
-| **Frame Warp** | Experimental. Turns the picture to the latest camera movement just before it is shown. On RTX 20 and 30 and Intel Arc cards, frame generation then goes through FSR, at ×2. | Off, On | Off | at once |
-| **Maximum rotation** | Shown with **Frame Warp**. Higher follows fast turns further; the edges show more. | 1°, 1.5°, 1.9°, 2.5°, 3°, 4° | 1.9° | at once |
+| **Frame Warp** | Experimental. Makes the camera feel quicker: each picture is turned to your latest movement just before it is shown. On RTX 20 and 30 and Intel Arc cards, frame generation then uses FSR, at ×2. | Off, On | Off | at once |
+| **Maximum rotation** | Shown with **Frame Warp**. Higher keeps up with faster turns, but the edges show more. | 1°, 1.5°, 1.9°, 2.5°, 3°, 4° | 1.9° | at once |
 | **Edges** | Shown with **Frame Warp**. What fills the strip a turn uncovers at the sides of the screen. | Mirror, Stretched | Mirror | at once |
 | **Unlock multiple frame generation** | Unofficial, RTX 40. DLSS from ×3 to ×6, without Dynamic. | Off, On | On | next launch |
 | **DLSS frame generation** | Unofficial, RTX 20 and 30. DLSS up to ×4; the files come with Coroq. While it is on, FSR does not generate frames. Turns itself off if a game does not start with it. | Off, On | On | next launch |

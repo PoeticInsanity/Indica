@@ -3,8 +3,521 @@
  "version": 1,
  "product": "coroq",
  "channel": "stable",
- "generated": "2026-12-23T06:00:00Z",
+ "generated": "2026-12-23T13:43:00Z",
  "releases": [
+  {
+   "version": "1.4.1",
+   "date": "2026-12-23",
+   "channel": "stable",
+   "highlights": {
+    "en": {
+     "title": "Less delay with generated frames",
+     "items": [
+      "Less delay with generated frames (DLSS or FSR): the game now computes each picture just before the graphics card needs it. On a GeForce RTX 5080 with DLSS Quality, Ray Reconstruction, DLSS 5 and one picture out of two generated, the time from computing a picture to showing it went from 92 to about 70 ms in the city, and from 98 to about 80 ms on the fast road.",
+      "Changing the DLSS, FSR or XeSS mode while playing froze the picture for 0.9 to 2.5 seconds on a GeForce RTX 5080, then made it stutter. The stop now lasts 0.6 to 1.2 seconds there, and DLSS 5 keeps its model loaded. A few jolts can remain in the seconds that follow.",
+      "After a fault in one of the game's scripts, the game went on but the mission could stay stuck. The script can now go on too.",
+      "With a nearly full graphics card, the game should wait less at speed: the PC memory that carries data to the card is given back sooner and made in smaller pieces.",
+      "XeSS, which Auto takes on an Intel Arc, now gets ready during the loading. It did so at the first picture of the world, and the game stood still meanwhile.",
+      "While Windows enlarges the page file, more memory now stays free for the game and your other programs. Coroq then holds what the game gives back, so that Windows does not shrink the file and start again.",
+      "The render size written in F10 and in the launcher could be a few pixels off. It is now the one the game uses, for every upscaling mode and every percentage.",
+      "RTX 40: F10 names its own setting that unlocks ×3 and more, instead of sending you to the launcher.",
+      "The shaders prepared with 1.4.0 stay ready: this update does not prepare them again."
+     ]
+    },
+    "fr": {
+     "title": "Moins de délai avec les images générées",
+     "items": [
+      "Moins de délai avec les images générées (DLSS ou FSR) : le jeu calcule maintenant chaque image juste avant que la carte graphique en ait besoin. Sur une GeForce RTX 5080 avec DLSS Qualité, Ray Reconstruction, DLSS 5 et une image générée sur deux, le délai entre le calcul d’une image et son affichage est passé de 92 à environ 70 ms en ville, et de 98 à environ 80 ms sur route rapide.",
+      "Changer de mode DLSS, FSR ou XeSS en jeu figeait l’image 0,9 à 2,5 secondes sur une GeForce RTX 5080, puis la faisait saccader. L’arrêt y dure maintenant 0,6 à 1,2 seconde, et DLSS 5 garde son modèle chargé. Quelques à-coups peuvent rester dans les secondes qui suivent.",
+      "Après une faute dans un script du jeu, le jeu continuait mais la mission pouvait rester bloquée. Le script peut maintenant continuer lui aussi.",
+      "Quand la carte graphique est presque pleine, le jeu devrait moins attendre à grande vitesse : la mémoire du PC qui lui apporte les données est rendue plus tôt et créée en plus petits morceaux.",
+      "XeSS, qu’Auto choisit sur une Intel Arc, se prépare maintenant pendant le chargement. Il le faisait à la première image du monde, et le jeu se figeait en attendant.",
+      "Pendant que Windows agrandit le fichier d’échange, plus de mémoire reste libre pour le jeu et vos autres programmes. Coroq garde ensuite celle que le jeu rend, pour que Windows ne réduise pas le fichier avant de recommencer.",
+      "La taille de rendu écrite dans F10 et dans le lanceur pouvait être fausse de quelques pixels. C’est maintenant celle que le jeu utilise, pour chaque mode de mise à l’échelle et chaque pourcentage.",
+      "RTX 40 : F10 nomme son propre paramètre qui débloque ×3 et plus, au lieu de vous envoyer dans le lanceur.",
+      "Les shaders préparés avec la 1.4.0 restent prêts : cette mise à jour ne les prépare pas de nouveau."
+     ]
+    },
+    "es": {
+     "title": "Menos retraso con los fotogramas generados",
+     "items": [
+      "Menos retraso con los fotogramas generados (DLSS o FSR): el juego calcula ahora cada imagen justo antes de que la tarjeta gráfica la necesite. En una GeForce RTX 5080 con DLSS Calidad, Ray Reconstruction, DLSS 5 y una imagen generada de cada dos, el tiempo entre calcular una imagen y mostrarla pasó de 92 a unos 70 ms en la ciudad, y de 98 a unos 80 ms en la vía rápida.",
+      "Cambiar el modo de DLSS, FSR o XeSS durante el juego congelaba la imagen entre 0,9 y 2,5 segundos en una GeForce RTX 5080, y luego daba tirones. Ahora la pausa dura allí entre 0,6 y 1,2 segundos, y DLSS 5 mantiene su modelo cargado. Pueden quedar algunos tirones en los segundos siguientes.",
+      "Tras un fallo en un script del juego, el juego seguía, pero la misión podía quedarse atascada. Ahora el script también puede seguir.",
+      "Con la tarjeta gráfica casi llena, el juego debería esperar menos a gran velocidad: la memoria del PC que le lleva los datos se libera antes y se crea en bloques más pequeños.",
+      "XeSS, que Auto elige en una Intel Arc, se prepara ahora durante la carga. Antes lo hacía en la primera imagen del mundo, y el juego se quedaba parado mientras tanto.",
+      "Mientras Windows amplía el archivo de paginación, queda más memoria libre para el juego y tus otros programas. Después, Coroq retiene la que el juego devuelve, para que Windows no reduzca el archivo y luego vuelva a ampliarlo.",
+      "El tamaño de renderizado que indican F10 y el lanzador podía diferir del real en unos píxeles. Ahora es el que usa el juego, con cualquier modo de escalado y cualquier porcentaje.",
+      "RTX 40: F10 indica su propio ajuste para desbloquear ×3 o más, en lugar de enviarte al lanzador.",
+      "Los shaders preparados con la 1.4.0 siguen listos: esta actualización no los prepara de nuevo."
+     ]
+    },
+    "de": {
+     "title": "Weniger Verzögerung mit generierten Bildern",
+     "items": [
+      "Weniger Verzögerung mit generierten Bildern (DLSS oder FSR): Das Spiel berechnet jedes Bild jetzt erst, kurz bevor die Grafikkarte es braucht. Auf einer GeForce RTX 5080 mit DLSS Qualität, Ray Reconstruction, DLSS 5 und einem generierten Bild je berechnetem Bild sank die Zeit von der Berechnung bis zur Anzeige in der Stadt von 92 auf etwa 70 ms und auf der Schnellstraße von 98 auf etwa 80 ms.",
+      "Ein Wechsel des Modus von DLSS, FSR oder XeSS im Spiel hielt das Bild auf einer GeForce RTX 5080 für 0,9 bis 2,5 Sekunden an, danach ruckelte es. Der Halt dauert dort jetzt 0,6 bis 1,2 Sekunden, und DLSS 5 behält sein Modell im Speicher. In den Sekunden danach kann es noch vereinzelt ruckeln.",
+      "Nach einem Fehler in einem Skript des Spiels lief das Spiel weiter, die Mission konnte aber hängen bleiben. Jetzt kann auch das Skript weiterlaufen.",
+      "Ist die Grafikkarte fast voll, sollte das Spiel bei hohem Tempo weniger warten: Der Speicher des PCs, der ihr die Daten bringt, wird früher freigegeben und in kleineren Blöcken angelegt.",
+      "XeSS, das Auto auf einer Intel Arc wählt, wird jetzt beim Laden vorbereitet. Bisher geschah das beim ersten Bild der Welt, und das Spiel stand so lange still.",
+      "Während Windows die Auslagerungsdatei vergrößert, bleibt mehr Speicher für das Spiel und Ihre anderen Programme frei. Danach hält Coroq fest, was das Spiel zurückgibt, damit Windows die Datei nicht verkleinert und von vorn beginnt.",
+      "Die Rendergröße in F10 und im Launcher konnte um einige Pixel danebenliegen. Jetzt ist es die, die das Spiel verwendet, bei jedem Hochskalierungsmodus und jedem Prozentwert.",
+      "RTX 40: F10 nennt die eigene Einstellung, die ×3 und mehr freischaltet, statt Sie zum Launcher zu schicken.",
+      "Die mit 1.4.0 vorbereiteten Shader bleiben bereit: Dieses Update bereitet sie nicht erneut vor."
+     ]
+    },
+    "it": {
+     "title": "Meno ritardo con i fotogrammi generati",
+     "items": [
+      "Meno ritardo con i fotogrammi generati (DLSS o FSR): ora il gioco calcola ogni immagine appena prima che serva alla scheda grafica. Su una GeForce RTX 5080 con DLSS Qualità, Ray Reconstruction, DLSS 5 e un’immagine generata su due, il tempo tra il calcolo di un’immagine e la sua comparsa sullo schermo è passato da 92 a circa 70 ms in città, e da 98 a circa 80 ms sulla superstrada.",
+      "Cambiare la modalità di DLSS, FSR o XeSS durante il gioco bloccava l’immagine per 0,9-2,5 secondi su una GeForce RTX 5080, poi andava a scatti. Ora la pausa lì dura da 0,6 a 1,2 secondi, e DLSS 5 tiene caricato il suo modello. Può restare qualche scatto nei secondi successivi.",
+      "Dopo un errore in uno script del gioco, il gioco andava avanti ma la missione poteva restare bloccata. Ora anche lo script può andare avanti.",
+      "Con la scheda grafica quasi piena, il gioco dovrebbe aspettare meno ad alta velocità: la memoria del PC che le porta i dati viene liberata prima e creata in blocchi più piccoli.",
+      "XeSS, che Auto sceglie su una Intel Arc, ora si prepara durante il caricamento. Prima lo faceva alla prima immagine del mondo, e nel frattempo il gioco restava fermo.",
+      "Mentre Windows ingrandisce il file di paging, resta più memoria libera per il gioco e per gli altri programmi. Coroq trattiene poi quella che il gioco restituisce, così Windows non riduce il file per poi ricominciare.",
+      "La dimensione di rendering scritta in F10 e nel launcher poteva essere sbagliata di qualche pixel. Ora è quella che il gioco usa, per ogni modalità di upscaling e ogni percentuale.",
+      "RTX 40: F10 indica la propria impostazione che sblocca ×3 e oltre, invece di mandarti nel launcher.",
+      "Gli shader preparati con la 1.4.0 restano pronti: questo aggiornamento non li prepara di nuovo."
+     ]
+    },
+    "pt-BR": {
+     "title": "Menos atraso com os quadros gerados",
+     "items": [
+      "Menos atraso com os quadros gerados (DLSS ou FSR): o jogo agora calcula cada imagem pouco antes de a placa de vídeo precisar dela. Em uma GeForce RTX 5080 com DLSS Qualidade, Ray Reconstruction, DLSS 5 e uma imagem gerada a cada duas, o tempo entre calcular uma imagem e mostrá-la passou de 92 para cerca de 70 ms na cidade, e de 98 para cerca de 80 ms na via expressa.",
+      "Trocar o modo de DLSS, FSR ou XeSS durante o jogo congelava a imagem por 0,9 a 2,5 segundos em uma GeForce RTX 5080, e depois ela engasgava. Agora a parada dura de 0,6 a 1,2 segundo nessa placa, e o DLSS 5 mantém o modelo carregado. Ainda pode haver alguns engasgos nos segundos seguintes.",
+      "Depois de uma falha em um script do jogo, o jogo continuava, mas a missão podia ficar travada. Agora o script também pode continuar.",
+      "Com a placa de vídeo quase cheia, o jogo deve esperar menos em alta velocidade: a memória do PC que leva os dados até ela é liberada antes e criada em blocos menores.",
+      "O XeSS, que o Auto escolhe em uma Intel Arc, agora se prepara durante o carregamento. Antes isso acontecia na primeira imagem do mundo, e o jogo ficava parado enquanto isso.",
+      "Enquanto o Windows aumenta o arquivo de paginação, sobra mais memória livre para o jogo e para os seus outros programas. Depois, o Coroq retém a que o jogo devolve, para que o Windows não reduza o arquivo e tenha de recomeçar.",
+      "O tamanho de renderização mostrado no F10 e no inicializador podia estar errado por alguns pixels. Agora é o que o jogo usa, em todos os modos de upscaling e em todas as porcentagens.",
+      "RTX 40: o F10 indica a própria configuração que desbloqueia ×3 ou mais, em vez de mandar você para o inicializador.",
+      "Os shaders preparados com a 1.4.0 continuam prontos: esta atualização não os prepara de novo."
+     ]
+    },
+    "ru": {
+     "title": "Меньше задержки со сгенерированными кадрами",
+     "items": [
+      "Меньше задержки со сгенерированными кадрами (DLSS или FSR): игра теперь рассчитывает каждый кадр прямо перед тем, как он понадобится видеокарте. На GeForce RTX 5080 с DLSS «Качество», Ray Reconstruction, DLSS 5 и одним сгенерированным кадром из двух время от расчёта кадра до его показа сократилось с 92 примерно до 70 мс в городе и с 98 примерно до 80 мс на скоростной дороге.",
+      "Смена режима DLSS, FSR или XeSS во время игры останавливала изображение на 0,9–2,5 секунды на GeForce RTX 5080, а потом оно дёргалось. Теперь остановка там длится 0,6–1,2 секунды, а DLSS 5 сохраняет свою модель загруженной. В следующие секунды возможны отдельные рывки.",
+      "После ошибки в скрипте игры сама игра продолжалась, но миссия могла застрять. Теперь может продолжиться и скрипт.",
+      "Когда видеокарта почти заполнена, игра должна меньше ждать на большой скорости: память ПК, через которую к карте идут данные, освобождается раньше и выделяется меньшими блоками.",
+      "XeSS, который режим «Авто» выбирает на Intel Arc, теперь готовится во время загрузки. Раньше это происходило на первом кадре мира, и игра в это время замирала.",
+      "Пока Windows увеличивает файл подкачки, для игры и других программ остаётся больше свободной памяти. Затем Coroq удерживает ту, что освобождает игра, чтобы Windows не уменьшала файл и не начинала всё заново.",
+      "Размер рендера в F10 и в лаунчере мог отличаться от настоящего на несколько пикселей. Теперь это размер, который использует игра, для любого режима масштабирования и любого процента.",
+      "RTX 40: F10 называет собственную настройку, которая открывает ×3 и больше, а не отправляет в лаунчер.",
+      "Шейдеры, подготовленные в 1.4.0, остаются готовыми: это обновление не готовит их заново."
+     ]
+    },
+    "pl": {
+     "title": "Mniejsze opóźnienie z generowanymi klatkami",
+     "items": [
+      "Mniejsze opóźnienie z generowanymi klatkami (DLSS lub FSR): gra oblicza teraz każdy obraz, tuż zanim karta graficzna będzie go potrzebować. Na karcie GeForce RTX 5080 z DLSS Jakość, Ray Reconstruction, DLSS 5 i jedną wygenerowaną klatką na dwie czas od obliczenia obrazu do jego wyświetlenia skrócił się z 92 do około 70 ms w mieście i z 98 do około 80 ms na drodze szybkiego ruchu.",
+      "Zmiana trybu DLSS, FSR lub XeSS w trakcie gry zatrzymywała obraz na 0,9 do 2,5 sekundy na karcie GeForce RTX 5080, a potem gra się zacinała. Teraz postój trwa tam od 0,6 do 1,2 sekundy, a DLSS 5 zachowuje wczytany model. W następnych sekundach może zostać kilka szarpnięć.",
+      "Po błędzie w skrypcie gry sama gra działała dalej, ale misja mogła utknąć. Teraz skrypt także może działać dalej.",
+      "Gdy karta graficzna jest prawie pełna, gra powinna mniej czekać przy dużej prędkości: pamięć komputera, która dostarcza jej dane, jest zwalniana wcześniej i tworzona w mniejszych blokach.",
+      "XeSS, który tryb Auto wybiera na karcie Intel Arc, przygotowuje się teraz podczas wczytywania. Wcześniej działo się to przy pierwszym obrazie świata i gra w tym czasie stała.",
+      "Gdy Windows powiększa plik stronicowania, więcej pamięci pozostaje wolne dla gry i innych programów. Potem Coroq zatrzymuje tę, którą gra zwalnia, żeby Windows nie zmniejszał pliku i nie zaczynał od nowa.",
+      "Rozmiar renderowania podany w F10 i w programie uruchamiającym mógł różnić się od prawdziwego o kilka pikseli. Teraz jest to rozmiar, którego używa gra, przy każdym trybie skalowania i każdej wartości procentowej.",
+      "RTX 40: F10 wskazuje własne ustawienie, które odblokowuje ×3 i więcej, zamiast odsyłać do programu uruchamiającego.",
+      "Shadery przygotowane w 1.4.0 pozostają gotowe: ta aktualizacja nie przygotowuje ich ponownie."
+     ]
+    },
+    "zh-CN": {
+     "title": "使用生成帧时延迟更低",
+     "items": [
+      "使用生成帧（DLSS 或 FSR）时延迟更低：游戏现在会在显卡即将需要时才计算每一帧。在 GeForce RTX 5080 上使用 DLSS 质量模式、Ray Reconstruction、DLSS 5，且每两帧中有一帧为生成帧时，一帧从计算到显示的时间在城市中从 92 毫秒降到约 70 毫秒，在快速路上从 98 毫秒降到约 80 毫秒。",
+      "以前在游戏中更改 DLSS、FSR 或 XeSS 模式，GeForce RTX 5080 上的画面会停顿 0.9 到 2.5 秒，随后还会卡顿。现在停顿为 0.6 到 1.2 秒，DLSS 5 的模型也保持加载。随后几秒内仍可能有少许卡顿。",
+      "游戏脚本出错后，游戏虽能继续，但任务可能会卡住。现在脚本也可以继续运行。",
+      "显存几乎占满时，高速行驶中游戏的等待应会减少：向显卡传送数据的内存会更早释放，并以更小的块创建。",
+      "在 Intel Arc 上，“自动”选用的 XeSS 现在会在加载期间做好准备。以前要到游戏世界的第一帧才开始准备，游戏会因此停顿。",
+      "Windows 扩大分页文件时，现在会为游戏和其他程序留出更多可用内存。之后 Coroq 会保留游戏释放的内存，避免 Windows 缩小该文件后又重新扩大。",
+      "F10 和启动器中标出的渲染尺寸可能相差几个像素。现在无论选择哪种超分辨率模式或哪个百分比，标出的都是游戏实际使用的尺寸。",
+      "RTX 40：F10 会直接指出自身菜单中解锁 ×3 及更高倍率的设置，不再让你去启动器。",
+      "用 1.4.0 准备好的着色器依然可用：此次更新不会重新准备。"
+     ]
+    }
+   },
+   "notes": {
+    "en": {
+     "new": [],
+     "improved": [
+      "Less delay with generated frames (DLSS or FSR): the game now computes each picture just before the graphics card needs it. On a GeForce RTX 5080 with DLSS Quality, Ray Reconstruction, DLSS 5 and one picture out of two generated, the time from computing a picture to showing it went from 92 to about 70 ms in the city, and from 98 to about 80 ms on the fast road.",
+      "Nothing to turn on: Coroq does this as soon as it generates pictures, on GeForce, Radeon and Arc cards, even with low latency set to Off. It only stands aside while Anti-Lag 2 or XeLL is at work.",
+      "That shorter delay costs about half a computed picture per second, out of about 40.",
+      "While Coroq shortens the delay this way, the advanced view of F9 shows its name where it showed Reflex. Reflex stays on.",
+      "On AMD and Intel cards, F10 and the launcher say when Coroq's own low latency is at work, beside Anti-Lag 2 or XeLL.",
+      "Changing the DLSS, FSR or XeSS mode while playing froze the picture for 0.9 to 2.5 seconds on a GeForce RTX 5080, then made it stutter. The stop now lasts 0.6 to 1.2 seconds there, and DLSS 5 keeps its model loaded. A few jolts can remain in the seconds that follow.",
+      "The game should start a little sooner: the launcher takes less time to check the prepared shaders, and the engine to read the game's code.",
+      "XeSS, which Auto takes on an Intel Arc, now gets ready during the loading. It did so at the first picture of the world, and the game stood still meanwhile.",
+      "While Windows enlarges the page file, more memory now stays free for the game and your other programs. Coroq then holds what the game gives back, so that Windows does not shrink the file and start again.",
+      "With a nearly full graphics card, the game should wait less at speed: the PC memory that carries data to the card is given back sooner and made in smaller pieces.",
+      "DLSS Ray Reconstruction takes a little less of the graphics card's memory: copies of the picture that are no longer needed are given back.",
+      "DLSS 5 now counts on the memory it really takes, about 150 MB less than before, so it fits a little more often on a nearly full card. The launcher shows the right figure.",
+      "With upscaling off, F10 writes the size of each of the game's render scales beside it, as the launcher does.",
+      "The help of Frame Warp says what it changes for you, and that of the game's anti-aliasing says that 0 turns it off.",
+      "The shaders prepared with 1.4.0 stay ready: this update does not prepare them again."
+     ],
+     "fixed": [
+      "After a fault in one of the game's scripts, the game went on but the mission could stay stuck. The script can now go on too.",
+      "A script fault also left behind what the script had taken: after many of them, the game could stop by itself. It is now given back.",
+      "The render size written in F10 and in the launcher could be a few pixels off. It is now the one the game uses, for every upscaling mode and every percentage.",
+      "With upscaling off and frame generation on, F10 said DLSS on every card, and the launcher FSR on an Intel Arc. Both now name the upscaler that really runs.",
+      "Frame Warp stops while F10 is open, so F10 always said that it was paused. It now says whether it works in the game.",
+      "When DLSS 5 pauses, F10 names the right cause. It blamed the card's full memory even when other programs held it, or when the card was slowed down.",
+      "RTX 40: F10 names its own setting that unlocks ×3 and more, instead of sending you to the launcher.",
+      "Series S: the PS5 Pro preset left the list without a word. It stays there, dimmed, and says to choose Series X first.",
+      "F10: the end of a long search stays in view while you type, and a long value is no longer cut.",
+      "Launcher: after a choice in a list, turning the wheel or typing a letter could change that choice without a word. The wheel now moves the page, and a letter only opens the list.",
+      "Launcher: a search in the settings that finds nothing now says so in the middle of the page. In the log window, the dot of a game in progress is green, no longer a red that looked like an error in the light theme.",
+      "A language chosen in F10 also changes the launcher once the game ends, even when its window shows another game. It could wait until the launcher's next start.",
+      "Skipping the setup at the first start left the game without the settings advised for your PC. It now gets them, as when you go through it. A launcher already installed keeps its settings.",
+      "When an antivirus blocked an update while it was being prepared, the launcher started over every ten minutes. It now tries twice, then waits until you choose Check now.",
+      "F10 with RR reflection denoisers on Strip: when Ray Reconstruction missed a few pictures, the reflections stayed noisy for a moment. The game's denoisers now come back sooner."
+     ],
+     "known": [
+      "The shorter delay with generated frames has been measured on a GeForce RTX only. The method does not depend on the maker of the card, but its effect on AMD and Intel cards is not known yet.",
+      "The shorter delay does not act with DLSS frame generation on an RTX 20 or 30: Reflex keeps its role there.",
+      "DLSS 5 has still not been tried on a real RTX 40, only on an RTX 50 standing in for one. If you have an RTX 40, tell us what F10 says under DLSS 5."
+     ]
+    },
+    "fr": {
+     "new": [],
+     "improved": [
+      "Moins de délai avec les images générées (DLSS ou FSR) : le jeu calcule maintenant chaque image juste avant que la carte graphique en ait besoin. Sur une GeForce RTX 5080 avec DLSS Qualité, Ray Reconstruction, DLSS 5 et une image générée sur deux, le délai entre le calcul d’une image et son affichage est passé de 92 à environ 70 ms en ville, et de 98 à environ 80 ms sur route rapide.",
+      "Rien à activer : Coroq le fait dès qu’il génère des images, sur les cartes GeForce, Radeon et Arc, même avec la faible latence désactivée. Il ne s’efface que si Anti-Lag 2 ou XeLL agit.",
+      "Ce délai plus court coûte environ une demi-image calculée par seconde, sur 40 environ.",
+      "Tant que Coroq réduit ainsi le délai, la vue avancée de F9 affiche son nom à la place de Reflex. Reflex reste activé.",
+      "Sur les cartes AMD et Intel, F10 et le lanceur disent quand la faible latence de Coroq agit, à côté d’Anti-Lag 2 ou de XeLL.",
+      "Changer de mode DLSS, FSR ou XeSS en jeu figeait l’image 0,9 à 2,5 secondes sur une GeForce RTX 5080, puis la faisait saccader. L’arrêt y dure maintenant 0,6 à 1,2 seconde, et DLSS 5 garde son modèle chargé. Quelques à-coups peuvent rester dans les secondes qui suivent.",
+      "Le jeu devrait démarrer un peu plus vite : le lanceur met moins de temps à vérifier les shaders préparés, et le moteur à lire le code du jeu.",
+      "XeSS, qu’Auto choisit sur une Intel Arc, se prépare maintenant pendant le chargement. Il le faisait à la première image du monde, et le jeu se figeait en attendant.",
+      "Pendant que Windows agrandit le fichier d’échange, plus de mémoire reste libre pour le jeu et vos autres programmes. Coroq garde ensuite celle que le jeu rend, pour que Windows ne réduise pas le fichier avant de recommencer.",
+      "Quand la carte graphique est presque pleine, le jeu devrait moins attendre à grande vitesse : la mémoire du PC qui lui apporte les données est rendue plus tôt et créée en plus petits morceaux.",
+      "DLSS Ray Reconstruction prend un peu moins de mémoire de la carte graphique : des copies de l’image devenues inutiles sont rendues.",
+      "DLSS 5 compte maintenant sur la mémoire qu’il prend vraiment, environ 150 Mo de moins qu’avant : il tient un peu plus souvent sur une carte presque pleine. Le lanceur affiche le bon chiffre.",
+      "Sans mise à l’échelle, F10 écrit à côté de chaque échelle de rendu du jeu la taille qu’elle donne, comme le lanceur.",
+      "L’aide de Frame Warp dit ce qu’il change pour vous, et celle de l’anticrénelage du jeu dit que 0 le désactive.",
+      "Les shaders préparés avec la 1.4.0 restent prêts : cette mise à jour ne les prépare pas de nouveau."
+     ],
+     "fixed": [
+      "Après une faute dans un script du jeu, le jeu continuait mais la mission pouvait rester bloquée. Le script peut maintenant continuer lui aussi.",
+      "Une faute de script laissait aussi occupé ce que le script avait pris : après beaucoup de fautes, le jeu pouvait s’arrêter de lui-même. C’est maintenant rendu.",
+      "La taille de rendu écrite dans F10 et dans le lanceur pouvait être fausse de quelques pixels. C’est maintenant celle que le jeu utilise, pour chaque mode de mise à l’échelle et chaque pourcentage.",
+      "Sans mise à l’échelle mais avec la génération d’images, F10 disait DLSS sur toutes les cartes, et le lanceur FSR sur une Intel Arc. Les deux nomment maintenant la mise à l’échelle qui tourne vraiment.",
+      "Frame Warp s’arrête quand F10 est ouvert, et F10 le disait donc toujours en pause. F10 dit maintenant s’il agit en jeu.",
+      "Quand DLSS 5 se met en pause, F10 en donne la vraie cause. Avant, F10 accusait la mémoire pleine de la carte même quand d’autres programmes l’occupaient, ou quand la carte était ralentie.",
+      "RTX 40 : F10 nomme son propre paramètre qui débloque ×3 et plus, au lieu de vous envoyer dans le lanceur.",
+      "Series S : le préréglage PS5 Pro disparaissait de la liste sans un mot. Il y reste, grisé, et dit de choisir d’abord Series X.",
+      "F10 : la fin d’une longue recherche reste visible pendant que vous tapez, et une valeur longue n’est plus coupée.",
+      "Lanceur : après un choix dans une liste, tourner la molette ou taper une lettre pouvait changer ce choix sans rien dire. La molette fait maintenant défiler la page, et une lettre ouvre seulement la liste.",
+      "Lanceur : une recherche sans résultat dans les paramètres le dit maintenant au milieu de la page. Dans la fenêtre du journal, le point d’une partie en cours est vert, et non plus d’un rouge qui ressemblait à une erreur dans le thème clair.",
+      "Une langue choisie dans F10 passe aussi dans le lanceur à la fin de la partie, même si sa fenêtre montre un autre jeu. Elle pouvait attendre le prochain démarrage du lanceur.",
+      "Passer les étapes du premier démarrage laissait le jeu sans les paramètres conseillés pour votre PC. Il les reçoit maintenant, comme quand vous allez jusqu’au bout. Un lanceur déjà installé garde ses paramètres.",
+      "Quand un antivirus bloquait une mise à jour pendant sa préparation, le lanceur recommençait toutes les dix minutes. Il essaie maintenant deux fois, puis attend que vous choisissiez Vérifier maintenant.",
+      "F10 avec Débruiteurs des reflets (RR) sur Retirés : quand Ray Reconstruction manquait quelques images, les reflets restaient bruités un instant. Les débruiteurs du jeu reviennent maintenant plus tôt."
+     ],
+     "known": [
+      "Le délai plus court avec les images générées n’a été mesuré que sur une GeForce RTX. La méthode ne dépend pas de la marque de la carte, mais son effet sur les cartes AMD et Intel n’est pas encore connu.",
+      "Ce délai plus court n’agit pas avec la génération d’images DLSS sur une RTX 20 ou 30 : Reflex y garde son rôle.",
+      "DLSS 5 n’a toujours pas été essayé sur une vraie RTX 40, seulement sur une RTX 50 qui se fait passer pour l’une d’elles. Si vous avez une RTX 40, dites-nous ce que F10 écrit sous DLSS 5."
+     ]
+    },
+    "es": {
+     "new": [],
+     "improved": [
+      "Menos retraso con los fotogramas generados (DLSS o FSR): el juego calcula ahora cada imagen justo antes de que la tarjeta gráfica la necesite. En una GeForce RTX 5080 con DLSS Calidad, Ray Reconstruction, DLSS 5 y una imagen generada de cada dos, el tiempo entre calcular una imagen y mostrarla pasó de 92 a unos 70 ms en la ciudad, y de 98 a unos 80 ms en la vía rápida.",
+      "No hay que activar nada: Coroq lo hace en cuanto genera imágenes, en tarjetas GeForce, Radeon y Arc, incluso con la baja latencia desactivada. Solo se aparta cuando Anti-Lag 2 o XeLL están en marcha.",
+      "Ese menor retraso cuesta alrededor de media imagen calculada por segundo, de unas 40.",
+      "Mientras Coroq reduce así el retraso, la vista avanzada de F9 muestra su nombre en lugar de Reflex. Reflex sigue activado.",
+      "En las tarjetas AMD e Intel, F10 y el lanzador indican cuándo actúa la baja latencia de Coroq, junto a Anti-Lag 2 o XeLL.",
+      "Cambiar el modo de DLSS, FSR o XeSS durante el juego congelaba la imagen entre 0,9 y 2,5 segundos en una GeForce RTX 5080, y luego daba tirones. Ahora la pausa dura allí entre 0,6 y 1,2 segundos, y DLSS 5 mantiene su modelo cargado. Pueden quedar algunos tirones en los segundos siguientes.",
+      "El juego debería arrancar un poco antes: el lanzador tarda menos en comprobar los shaders preparados, y el motor en leer el código del juego.",
+      "XeSS, que Auto elige en una Intel Arc, se prepara ahora durante la carga. Antes lo hacía en la primera imagen del mundo, y el juego se quedaba parado mientras tanto.",
+      "Mientras Windows amplía el archivo de paginación, queda más memoria libre para el juego y tus otros programas. Después, Coroq retiene la que el juego devuelve, para que Windows no reduzca el archivo y luego vuelva a ampliarlo.",
+      "Con la tarjeta gráfica casi llena, el juego debería esperar menos a gran velocidad: la memoria del PC que le lleva los datos se libera antes y se crea en bloques más pequeños.",
+      "DLSS Ray Reconstruction ocupa un poco menos de memoria de la tarjeta gráfica: se liberan copias de la imagen que ya no hacen falta.",
+      "DLSS 5 cuenta ahora con la memoria que ocupa de verdad, unos 150 MB menos que antes, así que cabe un poco más a menudo en una tarjeta casi llena. El lanzador muestra la cifra correcta.",
+      "Con el escalado desactivado, F10 escribe junto a cada escala de renderizado del juego el tamaño que da, como el lanzador.",
+      "La descripción de Frame Warp dice qué cambia para ti, y la del antialiasing del juego indica que 0 lo desactiva.",
+      "Los shaders preparados con la 1.4.0 siguen listos: esta actualización no los prepara de nuevo."
+     ],
+     "fixed": [
+      "Tras un fallo en un script del juego, el juego seguía, pero la misión podía quedarse atascada. Ahora el script también puede seguir.",
+      "Un fallo de script también dejaba ocupado lo que el script había tomado: tras muchos fallos, el juego podía cerrarse solo. Ahora se libera.",
+      "El tamaño de renderizado que indican F10 y el lanzador podía diferir del real en unos píxeles. Ahora es el que usa el juego, con cualquier modo de escalado y cualquier porcentaje.",
+      "Con el escalado desactivado y la generación de fotogramas activada, F10 decía DLSS en todas las tarjetas, y el lanzador FSR en una Intel Arc. Ahora ambos nombran el escalador que funciona de verdad.",
+      "Frame Warp se detiene mientras F10 está abierto, así que F10 siempre decía que estaba en pausa. Ahora dice si funciona en el juego.",
+      "Cuando DLSS 5 se pausa, F10 indica la causa correcta. Antes culpaba a la memoria llena de la tarjeta aunque la ocuparan otros programas o la tarjeta estuviera ralentizada.",
+      "RTX 40: F10 indica su propio ajuste para desbloquear ×3 o más, en lugar de enviarte al lanzador.",
+      "Series S: el preajuste PS5 Pro desaparecía de la lista sin explicación. Ahora sigue ahí, atenuado, e indica que primero hay que elegir Series X.",
+      "F10: el final de una búsqueda larga sigue a la vista mientras escribes, y un valor largo ya no se corta.",
+      "Lanzador: tras elegir en una lista, girar la rueda o pulsar una letra podía cambiar esa elección sin avisar. Ahora la rueda desplaza la página, y una letra solo abre la lista.",
+      "Lanzador: una búsqueda sin resultados en los ajustes ahora lo dice en el centro de la página. En la ventana del registro, el punto de una partida en curso es verde, y ya no de un rojo que en el tema claro parecía un error.",
+      "El idioma elegido en F10 pasa también al lanzador al terminar la partida, aunque su ventana muestre otro juego. Antes podía esperar al siguiente inicio del lanzador.",
+      "Omitir los pasos del primer inicio dejaba el juego sin los ajustes recomendados para tu PC. Ahora los recibe, como cuando los completas. Un lanzador ya instalado conserva sus ajustes.",
+      "Cuando un antivirus bloqueaba una actualización mientras se preparaba, el lanzador volvía a empezar cada diez minutos. Ahora lo intenta dos veces y luego espera a que elijas Buscar ahora.",
+      "F10 con Eliminadores de ruido de reflejos (RR) en Quitar: cuando Ray Reconstruction perdía algunas imágenes, los reflejos se veían con ruido un instante. Ahora los eliminadores del juego vuelven antes."
+     ],
+     "known": [
+      "El menor retraso con los fotogramas generados solo se ha medido en una GeForce RTX. El método no depende de la marca de la tarjeta, pero su efecto en las tarjetas AMD e Intel aún no se conoce.",
+      "Este menor retraso no actúa con la generación de fotogramas DLSS en una RTX 20 o 30: allí Reflex conserva su función.",
+      "DLSS 5 sigue sin probarse en una RTX 40 real, solo en una RTX 50 que se hace pasar por una. Si tienes una RTX 40, cuéntanos qué dice F10 debajo de DLSS 5."
+     ]
+    },
+    "de": {
+     "new": [],
+     "improved": [
+      "Weniger Verzögerung mit generierten Bildern (DLSS oder FSR): Das Spiel berechnet jedes Bild jetzt erst, kurz bevor die Grafikkarte es braucht. Auf einer GeForce RTX 5080 mit DLSS Qualität, Ray Reconstruction, DLSS 5 und einem generierten Bild je berechnetem Bild sank die Zeit von der Berechnung bis zur Anzeige in der Stadt von 92 auf etwa 70 ms und auf der Schnellstraße von 98 auf etwa 80 ms.",
+      "Sie müssen nichts einschalten: Coroq macht das, sobald es Bilder generiert, auf GeForce-, Radeon- und Arc-Karten, auch bei ausgeschalteter niedriger Latenz. Nur wenn Anti-Lag 2 oder XeLL arbeitet, überlässt es ihnen die Aufgabe.",
+      "Die kürzere Verzögerung kostet etwa ein halbes berechnetes Bild pro Sekunde, bei etwa 40.",
+      "Solange Coroq die Verzögerung so verkürzt, zeigt die erweiterte Ansicht von F9 seinen Namen statt Reflex. Reflex bleibt eingeschaltet.",
+      "Auf Karten von AMD und Intel zeigen F10 und der Launcher neben Anti-Lag 2 oder XeLL, wann die niedrige Latenz von Coroq arbeitet.",
+      "Ein Wechsel des Modus von DLSS, FSR oder XeSS im Spiel hielt das Bild auf einer GeForce RTX 5080 für 0,9 bis 2,5 Sekunden an, danach ruckelte es. Der Halt dauert dort jetzt 0,6 bis 1,2 Sekunden, und DLSS 5 behält sein Modell im Speicher. In den Sekunden danach kann es noch vereinzelt ruckeln.",
+      "Das Spiel sollte etwas schneller starten: Der Launcher prüft die vorbereiteten Shader schneller, und die Engine liest den Code des Spiels schneller.",
+      "XeSS, das Auto auf einer Intel Arc wählt, wird jetzt beim Laden vorbereitet. Bisher geschah das beim ersten Bild der Welt, und das Spiel stand so lange still.",
+      "Während Windows die Auslagerungsdatei vergrößert, bleibt mehr Speicher für das Spiel und Ihre anderen Programme frei. Danach hält Coroq fest, was das Spiel zurückgibt, damit Windows die Datei nicht verkleinert und von vorn beginnt.",
+      "Ist die Grafikkarte fast voll, sollte das Spiel bei hohem Tempo weniger warten: Der Speicher des PCs, der ihr die Daten bringt, wird früher freigegeben und in kleineren Blöcken angelegt.",
+      "DLSS Ray Reconstruction belegt etwas weniger Speicher der Grafikkarte: Nicht mehr benötigte Kopien des Bildes werden freigegeben.",
+      "DLSS 5 rechnet jetzt mit dem Speicher, den es wirklich belegt, etwa 150 MB weniger als bisher. So passt es etwas öfter auf eine fast volle Karte. Der Launcher zeigt den richtigen Wert.",
+      "Bei ausgeschalteter Hochskalierung steht in F10 neben jeder Renderskalierung des Spiels die Größe, die sie ergibt, wie im Launcher.",
+      "Der Hilfetext zu Frame Warp sagt, was sich für Sie ändert, und der zum Anti-Aliasing des Spiels, dass 0 es ausschaltet.",
+      "Die mit 1.4.0 vorbereiteten Shader bleiben bereit: Dieses Update bereitet sie nicht erneut vor."
+     ],
+     "fixed": [
+      "Nach einem Fehler in einem Skript des Spiels lief das Spiel weiter, die Mission konnte aber hängen bleiben. Jetzt kann auch das Skript weiterlaufen.",
+      "Ein Skriptfehler ließ auch belegt, was das Skript genommen hatte: Nach vielen Fehlern konnte sich das Spiel von selbst beenden. Jetzt wird es wieder freigegeben.",
+      "Die Rendergröße in F10 und im Launcher konnte um einige Pixel danebenliegen. Jetzt ist es die, die das Spiel verwendet, bei jedem Hochskalierungsmodus und jedem Prozentwert.",
+      "Bei ausgeschalteter Hochskalierung und eingeschalteter Bildgenerierung nannte F10 auf jeder Karte DLSS und der Launcher auf einer Intel Arc FSR. Jetzt nennen beide das Verfahren, das wirklich läuft.",
+      "Frame Warp hält an, solange F10 offen ist, daher zeigte F10 es immer als pausiert an. Jetzt zeigt F10, ob es im Spiel arbeitet.",
+      "Wenn DLSS 5 pausiert, nennt F10 die richtige Ursache. Bisher hieß es, der Speicher der Karte sei voll, auch wenn andere Programme ihn belegten oder die Karte ausgebremst war.",
+      "RTX 40: F10 nennt die eigene Einstellung, die ×3 und mehr freischaltet, statt Sie zum Launcher zu schicken.",
+      "Series S: Die Voreinstellung PS5 Pro verschwand ohne Hinweis aus der Liste. Sie bleibt jetzt dort, ausgegraut, mit dem Hinweis, zuerst Series X zu wählen.",
+      "F10: Das Ende einer langen Suche bleibt beim Tippen sichtbar, und ein langer Wert wird nicht mehr abgeschnitten.",
+      "Launcher: Nach einer Auswahl in einer Liste konnten das Mausrad oder ein getippter Buchstabe sie unbemerkt wieder ändern. Das Mausrad bewegt jetzt die Seite, und ein Buchstabe öffnet nur die Liste.",
+      "Launcher: Findet eine Suche in den Einstellungen nichts, steht das jetzt in der Mitte der Seite. Im Protokollfenster ist der Punkt eines laufenden Spiels grün und nicht mehr in einem Rot, das im hellen Design wie ein Fehler aussah.",
+      "Eine in F10 gewählte Sprache übernimmt der Launcher am Ende des Spiels, auch wenn sein Fenster ein anderes Spiel zeigt. Bisher geschah das manchmal erst beim nächsten Start des Launchers.",
+      "Wer die Schritte beim ersten Start übersprang, bekam die für den PC empfohlenen Einstellungen nicht. Das Spiel erhält sie jetzt auch dann. Ein bereits installierter Launcher behält seine Einstellungen.",
+      "Wenn ein Virenscanner ein Update während der Vorbereitung blockierte, begann der Launcher alle zehn Minuten von vorn. Jetzt versucht er es zweimal und wartet dann, bis Sie „Jetzt suchen“ wählen.",
+      "F10 mit Reflexions-Entrauscher (RR) auf Entfernen: Wenn Ray Reconstruction einige Bilder ausließ, blieben die Spiegelungen einen Moment verrauscht. Die Entrauscher des Spiels kehren jetzt früher zurück."
+     ],
+     "known": [
+      "Die kürzere Verzögerung mit generierten Bildern wurde bisher nur auf einer GeForce RTX gemessen. Die Methode hängt nicht vom Hersteller der Karte ab, doch ihre Wirkung auf Karten von AMD und Intel ist noch nicht bekannt.",
+      "Die kürzere Verzögerung wirkt nicht bei der Bildgenerierung mit DLSS auf einer RTX 20 oder 30: Dort behält Reflex seine Aufgabe.",
+      "DLSS 5 wurde noch immer nicht auf einer echten RTX 40 erprobt, nur auf einer RTX 50, die sich als eine ausgibt. Wenn Sie eine RTX 40 haben, sagen Sie uns, was F10 unter DLSS 5 anzeigt."
+     ]
+    },
+    "it": {
+     "new": [],
+     "improved": [
+      "Meno ritardo con i fotogrammi generati (DLSS o FSR): ora il gioco calcola ogni immagine appena prima che serva alla scheda grafica. Su una GeForce RTX 5080 con DLSS Qualità, Ray Reconstruction, DLSS 5 e un’immagine generata su due, il tempo tra il calcolo di un’immagine e la sua comparsa sullo schermo è passato da 92 a circa 70 ms in città, e da 98 a circa 80 ms sulla superstrada.",
+      "Non c’è nulla da attivare: Coroq lo fa non appena genera immagini, sulle schede GeForce, Radeon e Arc, anche con la bassa latenza disattivata. Si fa da parte solo quando è in funzione Anti-Lag 2 o XeLL.",
+      "Il ritardo minore costa circa mezza immagine calcolata al secondo, su circa 40.",
+      "Mentre Coroq riduce così il ritardo, la vista avanzata di F9 mostra il suo nome al posto di Reflex. Reflex resta attivo.",
+      "Sulle schede AMD e Intel, F10 e il launcher dicono quando agisce la bassa latenza di Coroq, accanto ad Anti-Lag 2 o XeLL.",
+      "Cambiare la modalità di DLSS, FSR o XeSS durante il gioco bloccava l’immagine per 0,9-2,5 secondi su una GeForce RTX 5080, poi andava a scatti. Ora la pausa lì dura da 0,6 a 1,2 secondi, e DLSS 5 tiene caricato il suo modello. Può restare qualche scatto nei secondi successivi.",
+      "Il gioco dovrebbe avviarsi un po’ prima: il launcher impiega meno tempo a controllare gli shader preparati, e il motore a leggere il codice del gioco.",
+      "XeSS, che Auto sceglie su una Intel Arc, ora si prepara durante il caricamento. Prima lo faceva alla prima immagine del mondo, e nel frattempo il gioco restava fermo.",
+      "Mentre Windows ingrandisce il file di paging, resta più memoria libera per il gioco e per gli altri programmi. Coroq trattiene poi quella che il gioco restituisce, così Windows non riduce il file per poi ricominciare.",
+      "Con la scheda grafica quasi piena, il gioco dovrebbe aspettare meno ad alta velocità: la memoria del PC che le porta i dati viene liberata prima e creata in blocchi più piccoli.",
+      "DLSS Ray Reconstruction occupa un po’ meno memoria della scheda grafica: le copie dell’immagine che non servono più vengono liberate.",
+      "DLSS 5 ora conta sulla memoria che occupa davvero, circa 150 MB in meno di prima, quindi trova posto un po’ più spesso su una scheda quasi piena. Il launcher mostra il valore giusto.",
+      "Con l’upscaling disattivato, F10 scrive accanto a ogni scala di rendering del gioco la dimensione che ne risulta, come il launcher.",
+      "La descrizione di Frame Warp dice che cosa cambia per te, e quella dell’antialiasing del gioco che 0 lo disattiva.",
+      "Gli shader preparati con la 1.4.0 restano pronti: questo aggiornamento non li prepara di nuovo."
+     ],
+     "fixed": [
+      "Dopo un errore in uno script del gioco, il gioco andava avanti ma la missione poteva restare bloccata. Ora anche lo script può andare avanti.",
+      "Un errore di script lasciava occupato anche ciò che lo script aveva preso: dopo molti errori, il gioco poteva chiudersi da solo. Ora viene liberato.",
+      "La dimensione di rendering scritta in F10 e nel launcher poteva essere sbagliata di qualche pixel. Ora è quella che il gioco usa, per ogni modalità di upscaling e ogni percentuale.",
+      "Con l’upscaling disattivato e la generazione di fotogrammi attiva, F10 diceva DLSS su ogni scheda, e il launcher FSR su una Intel Arc. Ora entrambi indicano l’upscaler davvero in funzione.",
+      "Frame Warp si ferma mentre F10 è aperto, quindi F10 lo dava sempre in pausa. Ora dice se è in funzione nel gioco.",
+      "Quando DLSS 5 va in pausa, F10 ne indica la vera causa. Prima dava la colpa alla memoria piena della scheda anche se la occupavano altri programmi o se la scheda era rallentata.",
+      "RTX 40: F10 indica la propria impostazione che sblocca ×3 e oltre, invece di mandarti nel launcher.",
+      "Series S: il preset PS5 Pro spariva dall’elenco senza spiegazioni. Ora resta, in grigio, e dice di scegliere prima Series X.",
+      "F10: la fine di una ricerca lunga resta visibile mentre scrivi, e un valore lungo non viene più tagliato.",
+      "Launcher: dopo una scelta in un elenco, girare la rotellina o digitare una lettera poteva cambiarla senza avvisare. Ora la rotellina scorre la pagina, e una lettera apre soltanto l’elenco.",
+      "Launcher: una ricerca senza risultati nelle impostazioni ora lo dice al centro della pagina. Nella finestra del registro, il punto di una partita in corso è verde, non più di un rosso che nel tema chiaro sembrava un errore.",
+      "La lingua scelta in F10 passa al launcher alla fine della partita, anche se la sua finestra mostra un altro gioco. Prima poteva aspettare il successivo avvio del launcher.",
+      "Saltare i passaggi del primo avvio lasciava il gioco senza le impostazioni consigliate per il tuo PC. Ora le riceve, come quando li completi. Un launcher già installato mantiene le sue impostazioni.",
+      "Quando un antivirus bloccava un aggiornamento durante la preparazione, il launcher ricominciava ogni dieci minuti. Ora prova due volte, poi aspetta che tu scelga Controlla ora.",
+      "F10 con Denoiser dei riflessi (RR) su Togli: quando Ray Reconstruction saltava qualche immagine, i riflessi restavano rumorosi per un istante. Ora i denoiser del gioco tornano prima."
+     ],
+     "known": [
+      "Il ritardo minore con i fotogrammi generati è stato misurato solo su una GeForce RTX. Il metodo non dipende dalla marca della scheda, ma il suo effetto sulle schede AMD e Intel non è ancora noto.",
+      "Il ritardo minore non agisce con la generazione di fotogrammi DLSS su una RTX 20 o 30: lì Reflex mantiene il suo ruolo.",
+      "DLSS 5 non è ancora stato provato su una vera RTX 40, ma solo su una RTX 50 che si finge tale. Se hai una RTX 40, dicci cosa scrive F10 sotto DLSS 5."
+     ]
+    },
+    "pt-BR": {
+     "new": [],
+     "improved": [
+      "Menos atraso com os quadros gerados (DLSS ou FSR): o jogo agora calcula cada imagem pouco antes de a placa de vídeo precisar dela. Em uma GeForce RTX 5080 com DLSS Qualidade, Ray Reconstruction, DLSS 5 e uma imagem gerada a cada duas, o tempo entre calcular uma imagem e mostrá-la passou de 92 para cerca de 70 ms na cidade, e de 98 para cerca de 80 ms na via expressa.",
+      "Não é preciso ativar nada: o Coroq faz isso assim que gera quadros, em placas GeForce, Radeon e Arc, mesmo com a baixa latência desativada. Ele só sai de cena quando o Anti-Lag 2 ou o XeLL está atuando.",
+      "Esse atraso menor custa cerca de meia imagem calculada por segundo, em cerca de 40.",
+      "Enquanto o Coroq reduz o atraso dessa forma, a visão avançada do F9 mostra o nome dele no lugar de Reflex. O Reflex continua ativado.",
+      "Nas placas AMD e Intel, o F10 e o inicializador dizem quando a baixa latência do Coroq está atuando, ao lado do Anti-Lag 2 ou do XeLL.",
+      "Trocar o modo de DLSS, FSR ou XeSS durante o jogo congelava a imagem por 0,9 a 2,5 segundos em uma GeForce RTX 5080, e depois ela engasgava. Agora a parada dura de 0,6 a 1,2 segundo nessa placa, e o DLSS 5 mantém o modelo carregado. Ainda pode haver alguns engasgos nos segundos seguintes.",
+      "O jogo deve iniciar um pouco mais rápido: o inicializador leva menos tempo para verificar os shaders preparados, e o motor para ler o código do jogo.",
+      "O XeSS, que o Auto escolhe em uma Intel Arc, agora se prepara durante o carregamento. Antes isso acontecia na primeira imagem do mundo, e o jogo ficava parado enquanto isso.",
+      "Enquanto o Windows aumenta o arquivo de paginação, sobra mais memória livre para o jogo e para os seus outros programas. Depois, o Coroq retém a que o jogo devolve, para que o Windows não reduza o arquivo e tenha de recomeçar.",
+      "Com a placa de vídeo quase cheia, o jogo deve esperar menos em alta velocidade: a memória do PC que leva os dados até ela é liberada antes e criada em blocos menores.",
+      "O DLSS Ray Reconstruction ocupa um pouco menos de memória da placa de vídeo: cópias da imagem que não são mais necessárias são liberadas.",
+      "O DLSS 5 agora conta com a memória que ocupa de verdade, cerca de 150 MB a menos que antes, então cabe um pouco mais vezes em uma placa quase cheia. O inicializador mostra o valor certo.",
+      "Com o upscaling desativado, o F10 mostra ao lado de cada escala de renderização do jogo o tamanho que ela dá, como o inicializador.",
+      "A descrição do Frame Warp diz o que ele muda para você, e a do antisserrilhamento do jogo diz que 0 o desativa.",
+      "Os shaders preparados com a 1.4.0 continuam prontos: esta atualização não os prepara de novo."
+     ],
+     "fixed": [
+      "Depois de uma falha em um script do jogo, o jogo continuava, mas a missão podia ficar travada. Agora o script também pode continuar.",
+      "Uma falha de script também deixava ocupado o que o script tinha usado: depois de muitas falhas, o jogo podia fechar sozinho. Agora isso é liberado.",
+      "O tamanho de renderização mostrado no F10 e no inicializador podia estar errado por alguns pixels. Agora é o que o jogo usa, em todos os modos de upscaling e em todas as porcentagens.",
+      "Com o upscaling desativado e a geração de quadros ativada, o F10 dizia DLSS em todas as placas, e o inicializador dizia FSR em uma Intel Arc. Agora os dois mostram o upscaler que está mesmo em uso.",
+      "O Frame Warp para enquanto o F10 está aberto, então o F10 sempre dizia que ele estava em pausa. Agora diz se ele funciona no jogo.",
+      "Quando o DLSS 5 entra em pausa, o F10 mostra a causa certa. Antes ele culpava a memória cheia da placa mesmo quando outros programas a ocupavam ou quando a placa estava mais lenta.",
+      "RTX 40: o F10 indica a própria configuração que desbloqueia ×3 ou mais, em vez de mandar você para o inicializador.",
+      "Series S: a predefinição PS5 Pro sumia da lista sem explicação. Agora ela continua lá, esmaecida, e diz para escolher antes o Series X.",
+      "F10: o fim de uma busca longa continua visível enquanto você digita, e um valor longo não é mais cortado.",
+      "Inicializador: depois de uma escolha em uma lista, girar a roda do mouse ou digitar uma letra podia mudar essa escolha sem avisar. Agora a roda move a página, e uma letra só abre a lista.",
+      "Inicializador: uma busca sem resultados nas configurações agora avisa no meio da página. Na janela do registro, o ponto de um jogo em andamento é verde, e não mais de um vermelho que no tema claro parecia um erro.",
+      "O idioma escolhido no F10 também passa para o inicializador no fim da partida, mesmo que a janela dele mostre outro jogo. Antes podia esperar a próxima abertura do inicializador.",
+      "Pular as etapas da primeira inicialização deixava o jogo sem as configurações recomendadas para o seu PC. Agora ele as recebe, como quando você vai até o fim. Um inicializador já instalado mantém as configurações.",
+      "Quando um antivírus bloqueava uma atualização durante a preparação, o inicializador recomeçava a cada dez minutos. Agora ele tenta duas vezes e depois espera você escolher Verificar agora.",
+      "F10 com Redutores de ruído dos reflexos (RR) em Remover: quando o Ray Reconstruction perdia algumas imagens, os reflexos ficavam com ruído por um instante. Agora os redutores do jogo voltam antes."
+     ],
+     "known": [
+      "O atraso menor com os quadros gerados só foi medido em uma GeForce RTX. O método não depende da marca da placa, mas o efeito nas placas AMD e Intel ainda não é conhecido.",
+      "Esse atraso menor não atua com a geração de quadros DLSS em uma RTX 20 ou 30: ali o Reflex mantém o seu papel.",
+      "O DLSS 5 ainda não foi testado em uma RTX 40 real, só em uma RTX 50 se passando por uma. Se você tem uma RTX 40, conte para a gente o que o F10 diz abaixo de DLSS 5."
+     ]
+    },
+    "ru": {
+     "new": [],
+     "improved": [
+      "Меньше задержки со сгенерированными кадрами (DLSS или FSR): игра теперь рассчитывает каждый кадр прямо перед тем, как он понадобится видеокарте. На GeForce RTX 5080 с DLSS «Качество», Ray Reconstruction, DLSS 5 и одним сгенерированным кадром из двух время от расчёта кадра до его показа сократилось с 92 примерно до 70 мс в городе и с 98 примерно до 80 мс на скоростной дороге.",
+      "Включать ничего не нужно: Coroq делает это, как только начинает генерировать кадры, на картах GeForce, Radeon и Arc, даже если низкая задержка выключена. Он уступает место, только когда работает Anti-Lag 2 или XeLL.",
+      "Меньшая задержка обходится примерно в половину рассчитанного кадра в секунду при частоте около 40.",
+      "Пока Coroq снижает задержку таким способом, подробный вид F9 показывает его название вместо Reflex. Reflex остаётся включён.",
+      "На картах AMD и Intel F10 и лаунчер рядом с Anti-Lag 2 или XeLL показывают, когда работает низкая задержка Coroq.",
+      "Смена режима DLSS, FSR или XeSS во время игры останавливала изображение на 0,9–2,5 секунды на GeForce RTX 5080, а потом оно дёргалось. Теперь остановка там длится 0,6–1,2 секунды, а DLSS 5 сохраняет свою модель загруженной. В следующие секунды возможны отдельные рывки.",
+      "Игра должна запускаться немного быстрее: лаунчер быстрее проверяет подготовленные шейдеры, а движок быстрее читает код игры.",
+      "XeSS, который режим «Авто» выбирает на Intel Arc, теперь готовится во время загрузки. Раньше это происходило на первом кадре мира, и игра в это время замирала.",
+      "Пока Windows увеличивает файл подкачки, для игры и других программ остаётся больше свободной памяти. Затем Coroq удерживает ту, что освобождает игра, чтобы Windows не уменьшала файл и не начинала всё заново.",
+      "Когда видеокарта почти заполнена, игра должна меньше ждать на большой скорости: память ПК, через которую к карте идут данные, освобождается раньше и выделяется меньшими блоками.",
+      "DLSS Ray Reconstruction занимает чуть меньше памяти видеокарты: копии изображения, которые больше не нужны, освобождаются.",
+      "DLSS 5 теперь рассчитывает на память, которую действительно занимает, примерно на 150 МБ меньше прежнего, поэтому чуть чаще помещается на почти заполненной карте. Лаунчер показывает верную цифру.",
+      "Когда масштабирование выключено, F10 пишет рядом с каждым масштабом рендера игры размер, который он даёт, как и лаунчер.",
+      "Подсказка к Frame Warp говорит, что он меняет для вас, а подсказка к сглаживанию игры — что 0 его выключает.",
+      "Шейдеры, подготовленные в 1.4.0, остаются готовыми: это обновление не готовит их заново."
+     ],
+     "fixed": [
+      "После ошибки в скрипте игры сама игра продолжалась, но миссия могла застрять. Теперь может продолжиться и скрипт.",
+      "После ошибки скрипта занятое им не освобождалось: после множества ошибок игра могла закрыться сама. Теперь оно освобождается.",
+      "Размер рендера в F10 и в лаунчере мог отличаться от настоящего на несколько пикселей. Теперь это размер, который использует игра, для любого режима масштабирования и любого процента.",
+      "При выключенном масштабировании и включённой генерации кадров F10 на любой карте писал DLSS, а лаунчер на Intel Arc — FSR. Теперь оба называют тот метод, который действительно работает.",
+      "Frame Warp останавливается, пока открыт F10, поэтому F10 всегда показывал паузу. Теперь он показывает, работает ли Frame Warp в игре.",
+      "Когда DLSS 5 приостанавливается, F10 называет настоящую причину. Раньше он писал о заполненной памяти карты, даже если её занимали другие программы или карта была замедлена.",
+      "RTX 40: F10 называет собственную настройку, которая открывает ×3 и больше, а не отправляет в лаунчер.",
+      "Series S: пресет PS5 Pro без объяснений пропадал из списка. Теперь он остаётся, но неактивен, и подсказывает сначала выбрать Series X.",
+      "F10: конец длинного поискового запроса остаётся виден при вводе, а длинное значение больше не обрезается.",
+      "Лаунчер: после выбора в списке поворот колёсика или нажатие буквы могли незаметно изменить этот выбор. Теперь колёсико прокручивает страницу, а буква только открывает список.",
+      "Лаунчер: если поиск по настройкам ничего не нашёл, об этом теперь написано посередине страницы. В окне журнала точка запущенной игры теперь зелёная, а не красная: в светлой теме она была похожа на ошибку.",
+      "Язык, выбранный в F10, лаунчер принимает по окончании игры, даже если в его окне открыта другая игра. Раньше это могло произойти только при следующем запуске лаунчера.",
+      "Если при первом запуске пропустить шаги настройки, игра оставалась без параметров, рекомендованных для вашего ПК. Теперь она получает их и в этом случае. Уже установленный лаунчер сохраняет свои настройки.",
+      "Если антивирус блокировал обновление во время подготовки, лаунчер начинал заново каждые десять минут. Теперь он пробует дважды, а затем ждёт, пока вы не нажмёте «Проверить сейчас».",
+      "F10, «Шумоподавление отражений (RR)» в положении «Убрать»: когда Ray Reconstruction пропускал несколько кадров, отражения на мгновение оставались шумными. Теперь шумоподавление игры возвращается раньше."
+     ],
+     "known": [
+      "Меньшая задержка со сгенерированными кадрами измерена только на GeForce RTX. Способ не зависит от производителя карты, но его эффект на картах AMD и Intel пока неизвестен.",
+      "Меньшая задержка не действует с генерацией кадров DLSS на RTX 20 и 30: там свою роль сохраняет Reflex.",
+      "DLSS 5 всё ещё не проверен на настоящей RTX 40, только на RTX 50, которая выдавала себя за такую карту. Если у вас RTX 40, напишите нам, что F10 показывает под DLSS 5."
+     ]
+    },
+    "pl": {
+     "new": [],
+     "improved": [
+      "Mniejsze opóźnienie z generowanymi klatkami (DLSS lub FSR): gra oblicza teraz każdy obraz, tuż zanim karta graficzna będzie go potrzebować. Na karcie GeForce RTX 5080 z DLSS Jakość, Ray Reconstruction, DLSS 5 i jedną wygenerowaną klatką na dwie czas od obliczenia obrazu do jego wyświetlenia skrócił się z 92 do około 70 ms w mieście i z 98 do około 80 ms na drodze szybkiego ruchu.",
+      "Nic nie trzeba włączać: Coroq robi to, gdy tylko generuje klatki, na kartach GeForce, Radeon i Arc, nawet przy wyłączonym niskim opóźnieniu. Ustępuje miejsca tylko wtedy, gdy działa Anti-Lag 2 lub XeLL.",
+      "Mniejsze opóźnienie kosztuje około pół obliczanej klatki na sekundę, przy około 40.",
+      "Gdy Coroq skraca w ten sposób opóźnienie, widok zaawansowany F9 pokazuje jego nazwę zamiast Reflex. Reflex pozostaje włączony.",
+      "Na kartach AMD i Intel F10 i program uruchamiający pokazują obok Anti-Lag 2 lub XeLL, kiedy działa niskie opóźnienie Coroq.",
+      "Zmiana trybu DLSS, FSR lub XeSS w trakcie gry zatrzymywała obraz na 0,9 do 2,5 sekundy na karcie GeForce RTX 5080, a potem gra się zacinała. Teraz postój trwa tam od 0,6 do 1,2 sekundy, a DLSS 5 zachowuje wczytany model. W następnych sekundach może zostać kilka szarpnięć.",
+      "Gra powinna uruchamiać się nieco szybciej: program uruchamiający krócej sprawdza przygotowane shadery, a silnik krócej czyta kod gry.",
+      "XeSS, który tryb Auto wybiera na karcie Intel Arc, przygotowuje się teraz podczas wczytywania. Wcześniej działo się to przy pierwszym obrazie świata i gra w tym czasie stała.",
+      "Gdy Windows powiększa plik stronicowania, więcej pamięci pozostaje wolne dla gry i innych programów. Potem Coroq zatrzymuje tę, którą gra zwalnia, żeby Windows nie zmniejszał pliku i nie zaczynał od nowa.",
+      "Gdy karta graficzna jest prawie pełna, gra powinna mniej czekać przy dużej prędkości: pamięć komputera, która dostarcza jej dane, jest zwalniana wcześniej i tworzona w mniejszych blokach.",
+      "DLSS Ray Reconstruction zajmuje nieco mniej pamięci karty graficznej: niepotrzebne już kopie obrazu są zwalniane.",
+      "DLSS 5 liczy teraz na tyle pamięci, ile naprawdę zajmuje, około 150 MB mniej niż dotąd, więc nieco częściej mieści się na prawie pełnej karcie. Program uruchamiający podaje właściwą wartość.",
+      "Przy wyłączonym skalowaniu F10 podaje obok każdej skali renderowania gry rozmiar, jaki ona daje, tak jak program uruchamiający.",
+      "Opis Frame Warp mówi, co zmienia dla ciebie, a opis wygładzania gry, że 0 je wyłącza.",
+      "Shadery przygotowane w 1.4.0 pozostają gotowe: ta aktualizacja nie przygotowuje ich ponownie."
+     ],
+     "fixed": [
+      "Po błędzie w skrypcie gry sama gra działała dalej, ale misja mogła utknąć. Teraz skrypt także może działać dalej.",
+      "Błąd skryptu zostawiał też zajęte to, co skrypt pobrał: po wielu błędach gra mogła sama się zamknąć. Teraz jest to zwalniane.",
+      "Rozmiar renderowania podany w F10 i w programie uruchamiającym mógł różnić się od prawdziwego o kilka pikseli. Teraz jest to rozmiar, którego używa gra, przy każdym trybie skalowania i każdej wartości procentowej.",
+      "Przy wyłączonym skalowaniu i włączonym generowaniu klatek F10 na każdej karcie podawało DLSS, a program uruchamiający na karcie Intel Arc podawał FSR. Teraz oba podają metodę, która naprawdę działa.",
+      "Frame Warp zatrzymuje się, gdy F10 jest otwarte, więc F10 zawsze podawało, że jest wstrzymane. Teraz podaje, czy działa w grze.",
+      "Gdy DLSS 5 się wstrzymuje, F10 podaje właściwą przyczynę. Wcześniej wskazywało pełną pamięć karty także wtedy, gdy zajmowały ją inne programy albo karta była spowolniona.",
+      "RTX 40: F10 wskazuje własne ustawienie, które odblokowuje ×3 i więcej, zamiast odsyłać do programu uruchamiającego.",
+      "Series S: profil PS5 Pro znikał z listy bez słowa. Teraz zostaje, wyszarzony, i podpowiada, żeby najpierw wybrać Series X.",
+      "F10: koniec długiego wyszukiwania pozostaje widoczny podczas pisania, a długa wartość nie jest już obcinana.",
+      "Program uruchamiający: po wyborze z listy obrót kółka myszy lub wpisanie litery mogły po cichu zmienić ten wybór. Teraz kółko przewija stronę, a litera tylko otwiera listę.",
+      "Program uruchamiający: gdy wyszukiwanie w ustawieniach nic nie znajdzie, informacja pojawia się teraz na środku strony. W oknie dziennika kropka trwającej gry jest zielona, a nie czerwona, która w jasnym motywie wyglądała jak błąd.",
+      "Język wybrany w F10 przechodzi też do programu uruchamiającego po zakończeniu gry, nawet gdy jego okno pokazuje inną grę. Wcześniej mogło to nastąpić dopiero przy następnym uruchomieniu programu.",
+      "Pominięcie kroków przy pierwszym uruchomieniu zostawiało grę bez ustawień zalecanych dla twojego komputera. Teraz dostaje je także wtedy. Zainstalowany już program uruchamiający zachowuje swoje ustawienia.",
+      "Gdy antywirus blokował aktualizację podczas jej przygotowywania, program uruchamiający zaczynał od nowa co dziesięć minut. Teraz próbuje dwa razy, a potem czeka, aż wybierzesz Sprawdź teraz.",
+      "F10 z ustawieniem Odszumianie odbić (RR) na Usuń: gdy Ray Reconstruction gubiło kilka klatek, odbicia przez chwilę były zaszumione. Odszumianie gry wraca teraz wcześniej."
+     ],
+     "known": [
+      "Mniejsze opóźnienie z generowanymi klatkami zmierzono tylko na karcie GeForce RTX. Metoda nie zależy od producenta karty, ale jej efekt na kartach AMD i Intel nie jest jeszcze znany.",
+      "Mniejsze opóźnienie nie działa z generowaniem klatek DLSS na karcie RTX 20 lub 30: tam swoją rolę zachowuje Reflex.",
+      "DLSS 5 nadal nie sprawdzono na prawdziwej RTX 40, a jedynie na karcie RTX 50, która ją udaje. Jeśli masz RTX 40, napisz nam, co F10 pokazuje pod DLSS 5."
+     ]
+    },
+    "zh-CN": {
+     "new": [],
+     "improved": [
+      "使用生成帧（DLSS 或 FSR）时延迟更低：游戏现在会在显卡即将需要时才计算每一帧。在 GeForce RTX 5080 上使用 DLSS 质量模式、Ray Reconstruction、DLSS 5，且每两帧中有一帧为生成帧时，一帧从计算到显示的时间在城市中从 92 毫秒降到约 70 毫秒，在快速路上从 98 毫秒降到约 80 毫秒。",
+      "无需开启任何设置：只要 Coroq 在生成帧，它就会这样做，GeForce、Radeon 和 Arc 显卡均适用，即使低延迟已关闭。只有当 Anti-Lag 2 或 XeLL 正在工作时，它才会让位。",
+      "降低延迟的代价是每秒少计算约半帧，总数约为 40 帧。",
+      "Coroq 以这种方式降低延迟时，F9 的高级视图会显示 Coroq，而不是 Reflex。Reflex 保持开启。",
+      "在 AMD 和 Intel 显卡上，F10 和启动器会在 Anti-Lag 2 或 XeLL 旁显示 Coroq 的低延迟何时生效。",
+      "以前在游戏中更改 DLSS、FSR 或 XeSS 模式，GeForce RTX 5080 上的画面会停顿 0.9 到 2.5 秒，随后还会卡顿。现在停顿为 0.6 到 1.2 秒，DLSS 5 的模型也保持加载。随后几秒内仍可能有少许卡顿。",
+      "游戏启动应会稍快一些：启动器检查已准备着色器所需的时间更短，引擎读取游戏代码也更快。",
+      "在 Intel Arc 上，“自动”选用的 XeSS 现在会在加载期间做好准备。以前要到游戏世界的第一帧才开始准备，游戏会因此停顿。",
+      "Windows 扩大分页文件时，现在会为游戏和其他程序留出更多可用内存。之后 Coroq 会保留游戏释放的内存，避免 Windows 缩小该文件后又重新扩大。",
+      "显存几乎占满时，高速行驶中游戏的等待应会减少：向显卡传送数据的内存会更早释放，并以更小的块创建。",
+      "DLSS Ray Reconstruction 占用的显存略有减少：不再需要的画面副本会被释放。",
+      "DLSS 5 现在按实际占用的显存来计算，比以前少约 150 MB，因此在几乎占满的显卡上能启用的机会略多。启动器也会显示正确的数值。",
+      "关闭超分辨率时，F10 会像启动器一样，在游戏的每个渲染比例旁标出对应的渲染尺寸。",
+      "Frame Warp 的说明现在会讲清它给你带来的变化，游戏抗锯齿的说明则注明 0 为关闭。",
+      "用 1.4.0 准备好的着色器依然可用：此次更新不会重新准备。"
+     ],
+     "fixed": [
+      "游戏脚本出错后，游戏虽能继续，但任务可能会卡住。现在脚本也可以继续运行。",
+      "脚本出错后，它占用的资源也没有释放：多次出错后，游戏可能会自行停止。现在这些资源会被释放。",
+      "F10 和启动器中标出的渲染尺寸可能相差几个像素。现在无论选择哪种超分辨率模式或哪个百分比，标出的都是游戏实际使用的尺寸。",
+      "关闭超分辨率但开启帧生成时，F10 在所有显卡上都显示 DLSS，启动器在 Intel Arc 上显示 FSR。现在两者都会显示实际运行的超分辨率技术。",
+      "打开 F10 时 Frame Warp 会暂停，因此 F10 总是显示它已暂停。现在会显示它在游戏中是否生效。",
+      "DLSS 5 暂停时，F10 会显示真正的原因。以前即使显存是被其他程序占用，或显卡被降速，也会说显存已满。",
+      "RTX 40：F10 会直接指出自身菜单中解锁 ×3 及更高倍率的设置，不再让你去启动器。",
+      "Series S：PS5 Pro 预设以前会直接从列表中消失。现在它会保留并变灰，并提示先选择 Series X。",
+      "F10：输入较长的搜索内容时，末尾始终可见；较长的数值也不再被截断。",
+      "启动器：在列表中选择后，滚动滚轮或键入字母可能会悄悄改变该选择。现在滚轮只滚动页面，字母只会打开列表。",
+      "启动器：在设置中搜索不到结果时，现在会在页面中央显示提示。在日志窗口中，正在运行的游戏的圆点为绿色，不再是浅色主题下看起来像错误的红色。",
+      "在 F10 中选择的语言会在游戏结束后应用到启动器，即使启动器窗口显示的是另一款游戏。以前可能要等到启动器下次启动时才生效。",
+      "首次启动时跳过设置步骤，游戏就得不到为你的电脑推荐的设置。现在即使跳过，也会应用这些设置。已安装的启动器保留原有设置。",
+      "更新在准备过程中被杀毒软件拦截时，启动器以前每十分钟就会重新开始一次。现在它只尝试两次，然后等你点击“立即检查”。",
+      "在 F10 中将“光线重建反射降噪”设为“去除”时，若 Ray Reconstruction 漏掉几帧，反射会短暂出现噪点。现在游戏自带的降噪会更早恢复。"
+     ],
+     "known": [
+      "使用生成帧时的延迟降低目前只在 GeForce RTX 上测量过。该方法不依赖显卡品牌，但在 AMD 和 Intel 显卡上的效果尚不清楚。",
+      "在 RTX 20 或 30 上使用 DLSS 帧生成时，此延迟降低不起作用：仍由 Reflex 负责。",
+      "DLSS 5 仍未在真正的 RTX 40 上测试过，只在一张模拟 RTX 40 的 RTX 50 上测试过。如果你有 RTX 40，请告诉我们 F10 的 DLSS 5 下方显示了什么。"
+     ]
+    }
+   }
+  },
   {
    "version": "1.4.0",
    "date": "2026-12-23",

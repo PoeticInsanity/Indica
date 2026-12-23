@@ -1,3 +1,49 @@
+# Coroq 1.4.1
+
+Stable channel · 23 December 2026
+
+## Changed
+
+- Less delay with generated frames (DLSS or FSR): the game now computes each picture just before the graphics card needs it. On a GeForce RTX 5080 with DLSS Quality, Ray Reconstruction, DLSS 5 and one picture out of two generated, the time from computing a picture to showing it went from 92 to about 70 ms in the city, and from 98 to about 80 ms on the fast road.
+- Nothing to turn on: Coroq does this as soon as it generates pictures, on GeForce, Radeon and Arc cards, even with low latency set to Off. It only stands aside while Anti-Lag 2 or XeLL is at work.
+- That shorter delay costs about half a computed picture per second, out of about 40.
+- While Coroq shortens the delay this way, the advanced view of F9 shows its name where it showed Reflex. Reflex stays on.
+- On AMD and Intel cards, F10 and the launcher say when Coroq's own low latency is at work, beside Anti-Lag 2 or XeLL.
+- Changing the DLSS, FSR or XeSS mode while playing froze the picture for 0.9 to 2.5 seconds on a GeForce RTX 5080, then made it stutter. The stop now lasts 0.6 to 1.2 seconds there, and DLSS 5 keeps its model loaded. A few jolts can remain in the seconds that follow.
+- The game should start a little sooner: the launcher takes less time to check the prepared shaders, and the engine to read the game's code.
+- XeSS, which Auto takes on an Intel Arc, now gets ready during the loading. It did so at the first picture of the world, and the game stood still meanwhile.
+- While Windows enlarges the page file, more memory now stays free for the game and your other programs. Coroq then holds what the game gives back, so that Windows does not shrink the file and start again.
+- With a nearly full graphics card, the game should wait less at speed: the PC memory that carries data to the card is given back sooner and made in smaller pieces.
+- DLSS Ray Reconstruction takes a little less of the graphics card's memory: copies of the picture that are no longer needed are given back.
+- DLSS 5 now counts on the memory it really takes, about 150 MB less than before, so it fits a little more often on a nearly full card. The launcher shows the right figure.
+- With upscaling off, F10 writes the size of each of the game's render scales beside it, as the launcher does.
+- The help of Frame Warp says what it changes for you, and that of the game's anti-aliasing says that 0 turns it off.
+- The shaders prepared with 1.4.0 stay ready: this update does not prepare them again.
+
+## Fixed
+
+- After a fault in one of the game's scripts, the game went on but the mission could stay stuck. The script can now go on too.
+- A script fault also left behind what the script had taken: after many of them, the game could stop by itself. It is now given back.
+- The render size written in F10 and in the launcher could be a few pixels off. It is now the one the game uses, for every upscaling mode and every percentage.
+- With upscaling off and frame generation on, F10 said DLSS on every card, and the launcher FSR on an Intel Arc. Both now name the upscaler that really runs.
+- Frame Warp stops while F10 is open, so F10 always said that it was paused. It now says whether it works in the game.
+- When DLSS 5 pauses, F10 names the right cause. It blamed the card's full memory even when other programs held it, or when the card was slowed down.
+- RTX 40: F10 names its own setting that unlocks ×3 and more, instead of sending you to the launcher.
+- Series S: the PS5 Pro preset left the list without a word. It stays there, dimmed, and says to choose Series X first.
+- F10: the end of a long search stays in view while you type, and a long value is no longer cut.
+- Launcher: after a choice in a list, turning the wheel or typing a letter could change that choice without a word. The wheel now moves the page, and a letter only opens the list.
+- Launcher: a search in the settings that finds nothing now says so in the middle of the page. In the log window, the dot of a game in progress is green, no longer a red that looked like an error in the light theme.
+- A language chosen in F10 also changes the launcher once the game ends, even when its window shows another game. It could wait until the launcher's next start.
+- Skipping the setup at the first start left the game without the settings advised for your PC. It now gets them, as when you go through it. A launcher already installed keeps its settings.
+- When an antivirus blocked an update while it was being prepared, the launcher started over every ten minutes. It now tries twice, then waits until you choose Check now.
+- F10 with RR reflection denoisers on Strip: when Ray Reconstruction missed a few pictures, the reflections stayed noisy for a moment. The game's denoisers now come back sooner.
+
+## Known issues
+
+- The shorter delay with generated frames has been measured on a GeForce RTX only. The method does not depend on the maker of the card, but its effect on AMD and Intel cards is not known yet.
+- The shorter delay does not act with DLSS frame generation on an RTX 20 or 30: Reflex keeps its role there.
+- DLSS 5 has still not been tried on a real RTX 40, only on an RTX 50 standing in for one. If you have an RTX 40, tell us what F10 says under DLSS 5.
+
 # Coroq 1.4.0
 
 Stable channel · 23 December 2026
