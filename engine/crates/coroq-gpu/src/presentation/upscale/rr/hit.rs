@@ -11,6 +11,7 @@ use windows::core::Interface;
 
 use super::water::REFUSED_BEFORE_SAID;
 use crate::device::object::This;
+use crate::diag::turns::Turns;
 use crate::host::HostList;
 use crate::submission::barriers::{
     ACCESS_SHADER_RESOURCE, ACCESS_UNORDERED_ACCESS, LAYOUT_UNORDERED_ACCESS, SYNC_ALL, TextureBarrier,
@@ -729,7 +730,8 @@ pub(crate) fn decode(list: &HostList, normals: *mut c_void, f: &Frame, water: Op
     let host = crate::host::host()?;
     let normals = unsafe { ID3D12Resource::from_raw_borrowed(&normals) }?;
     let out = output(&host.device, f.render)?;
-    let on_water = water.filter(|_| given_on_the_water()).and_then(|_| newest(Surface::Water, f.render));
+    static TURNS: Turns = Turns::of("COROQ_RR_HIT_WATER");
+    let on_water = water.filter(|_| given_on_the_water() && TURNS.on()).and_then(|_| newest(Surface::Water, f.render));
     let desc = unsafe { f.depth.GetDesc() };
     let depth_format = (desc.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE2D
         && desc.DepthOrArraySize == 1
