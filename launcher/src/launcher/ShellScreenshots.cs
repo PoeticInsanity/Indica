@@ -33,6 +33,14 @@ internal sealed partial class Shell {
         } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException || e is System.Security.SecurityException)) throw; }
         return list.OrderByDescending(s => s.Time).ToList();
     }
+    internal static List<Screenshot> Screenshots(string folder,string kept) {
+        return Screenshots(folder).Concat(Files.Names.Equals(folder,kept) ? new List<Screenshot>() : Screenshots(kept)).OrderByDescending(s => s.Time).ToList();
+    }
+    internal static string KeptScreenshots(string home) { return Path.Combine(home,"screenshots"); }
+    internal static string LastScreenshots(string home) {
+        var last = Screenshots(ScreenshotsFolder(),KeptScreenshots(home)).FirstOrDefault();
+        return last == null ? ScreenshotsFolder() : Path.GetDirectoryName(last.Path);
+    }
     static BitmapSource Thumbnail(string path,int width) {
         using (var input = new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite | FileShare.Delete)) {
             var image = new BitmapImage();
@@ -110,15 +118,16 @@ internal sealed partial class Shell {
     }
     void OpenScreenshots() {
         if (demo) return;
-        Directory.CreateDirectory(ScreenshotsFolder());
-        Reveal(ScreenshotsFolder());
+        string folder = LastScreenshots(home);
+        Files.Into(folder,() => Directory.CreateDirectory(folder));
+        Reveal(folder);
     }
     async void FillScreenshots() {
         if (shotGrid == null) return;
         int generation = ++shotGeneration;
-        string folder = ScreenshotsFolder();
+        string folder = ScreenshotsFolder(), kept = KeptScreenshots(home);
         List<Screenshot> shots;
-        try { shots = demo ? demoSavesEmpty ? new List<Screenshot>() : DemoScreenshots() : await Task.Run(() => Screenshots(folder)); }
+        try { shots = demo ? demoSavesEmpty ? new List<Screenshot>() : DemoScreenshots() : await Task.Run(() => Screenshots(folder,kept)); }
         catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException)) throw; shots = new List<Screenshot>(); }
         if (generation != shotGeneration || shotGrid == null) return;
         shotGrid.Children.Clear();

@@ -40,7 +40,9 @@ internal sealed partial class Shell {
             string icon = null;
             try { icon = GameShortcut.Icon(package,Path.Combine(home,"shortcuts"),GameShortcut.Key(g.path)); }
             catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
-            if (!GameShortcut.Write(where,title,program,g.path,icon)) { Toast(T("shortcutTaken",GameShortcut.FileName(title)),null,"error"); return; }
+            bool written = false;
+            Files.Into(GameShortcut.Folder(where),() => { written = GameShortcut.Write(where,title,program,g.path,icon); });
+            if (!written) { Toast(T("shortcutTaken",GameShortcut.FileName(title)),null,"error"); return; }
             if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Shortcut: " + (desktop ? "desktop" : "Start menu") + " shortcut written for " + title);
             Toast(T(desktop ? "shortcutDesktopAdded" : "shortcutStartAdded"),null,"success");
         } else {

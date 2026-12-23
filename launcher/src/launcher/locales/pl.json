@@ -575,6 +575,7 @@
   "homeFallbackTitle": "Ustawienia w innym miejscu",
   "homeFallback": "Windows odmówił dostępu do {0} ({1}). Do czasu przywrócenia zapisu Coroq trzyma ustawienia, dzienniki i graphics.json w {2}.",
   "cacheUnwritable": "Nie można zapisać shaderów w {0} ({1}). Zmień folder w Ustawienia › Shadery i dysk lub zezwól na dostęp Coroq w kontrolowanym dostępie do folderów w Zabezpieczeniach Windows.",
+  "folderRefused": "Coroq nie może zapisywać w folderze {0} ({1}). Zezwól mu na to w kontrolowanym dostępie do folderów w Zabezpieczeniach Windows lub użyj innego folderu.",
   "dataUnwritable": "Gra nie zapisze postępów w {0} ({1}). Zmień folder w Ustawienia › Shadery i dysk lub zezwól na dostęp Coroq w kontrolowanym dostępie do folderów w Zabezpieczeniach Windows.",
   "destinationUnwritable": "Nie można pisać w folderze {0} ({1}). Wybierz inny.",
   "graphicsUnwritable": "Nie można zapisać ustawień grafiki w {0} ({1}). Gra użyje dotychczasowych ustawień pliku.",

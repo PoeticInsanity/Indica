@@ -63,14 +63,14 @@ internal sealed partial class Shell {
         var save = new SaveFileDialog { Filter = "PNG (*.png)|*.png", DefaultExt = ".png", Title = T("photoExport").TrimEnd('…'), FileName = PhonePhotos.ExportName(photo,0) };
         if (save.ShowDialog(this) != true) return;
         string target = save.FileName;
-        Work(() => Task.Run(() => PhonePhotos.Export(PhonePhotos.Read(photo,0),target)),T("busy"),null,null,T("photoExported"),duringGame: true);
+        Work(() => Task.Run(() => Files.Into(System.IO.Path.GetDirectoryName(target),() => PhonePhotos.Export(PhonePhotos.Read(photo,0),target))),T("busy"),null,null,T("photoExported"),duringGame: true);
     }
     void ExportPhotos() {
         if (demo) return;
         string folder = FolderPicker.Show(this,T("photoExportAll").TrimEnd('…'),null);
         if (folder == null) return;
         string data = prefs.ActiveData;
-        Work(() => Task.Run(() => PhonePhotos.ExportAll(data,folder)),T("busy"),null,null,T("photosExported"),duringGame: true);
+        Work(() => Task.Run(() => Files.Into(folder,() => PhonePhotos.ExportAll(data,folder))),T("busy"),null,null,T("photosExported"),duringGame: true);
     }
 }
 }

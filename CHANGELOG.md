@@ -641,6 +641,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher:** With the regional format of Windows set to Turkish, a crash is now explained even when the file that
   caused it has a capital I in its name, such as `XINPUT1_4.DLL`. With the Arabic or Thai format, copied and exported
   saves now have the usual year in their file names.
+- **Game:** Screenshots taken with F12 are no longer lost when Windows or an antivirus blocks the Pictures folder. They
+  are saved in Coroq's own folder, and the launcher shows them with the others (`COROQ_SCREENSHOTS_KEPT=0`: as before).
+- **Launcher:** When Windows does not let Coroq write to a folder, such as a protected Desktop, the message now names
+  the folder and says what to do. This covers reports, shortcuts and exported files.
 - **Engine and performance:** At the end of a loading, while Coroq's loading screen waits for the world to be ready to
   show, its animation no longer jerks. It looks at one image in eight of the game behind it, and the engine then stood
   still until the card had finished everything: that image took 42 to 56 milliseconds instead of 24, for up to 12

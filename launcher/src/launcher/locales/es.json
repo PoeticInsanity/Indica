@@ -575,6 +575,7 @@
   "homeFallbackTitle": "Ajustes guardados en otro lugar",
   "homeFallback": "Windows denegó el acceso a {0} ({1}). Coroq guarda sus ajustes, sus registros y graphics.json en {2} hasta que se pueda volver a escribir en esa carpeta.",
   "cacheUnwritable": "No se puede escribir en la carpeta de la caché de shaders {0} ({1}). Elige otra carpeta en Configuración › Shaders y disco o permite Coroq en el acceso controlado a carpetas de Seguridad de Windows.",
+  "folderRefused": "Coroq no puede escribir en {0} ({1}). Permítelo en el acceso controlado a carpetas de Seguridad de Windows o usa otra carpeta.",
   "dataUnwritable": "No se puede escribir en la carpeta de partidas guardadas {0} ({1}), así que el juego no podría guardar. Elige otra carpeta en Configuración › Shaders y disco o permite Coroq en el acceso controlado a carpetas de Seguridad de Windows.",
   "destinationUnwritable": "No se puede escribir en la carpeta {0} ({1}). Elige otra.",
   "graphicsUnwritable": "No se pudieron guardar los ajustes gráficos en {0} ({1}). El juego se inicia con los ajustes que ya tiene ese archivo.",

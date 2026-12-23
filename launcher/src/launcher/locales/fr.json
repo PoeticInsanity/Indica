@@ -575,6 +575,7 @@
   "homeFallbackTitle": "Paramètres gardés ailleurs",
   "homeFallback": "Windows a refusé l’accès à {0} ({1}). Coroq garde ses paramètres, ses journaux et graphics.json dans {2} tant que ce dossier n’accepte pas l’écriture.",
   "cacheUnwritable": "Le dossier du cache de shaders {0} n’accepte pas l’écriture ({1}). Choisissez un autre dossier dans Paramètres › Shaders et stockage, ou autorisez Coroq dans l’accès contrôlé aux dossiers de la Sécurité Windows.",
+  "folderRefused": "Coroq ne peut pas écrire dans {0} ({1}). Autorisez-le dans l’accès contrôlé aux dossiers de la Sécurité Windows, ou utilisez un autre dossier.",
   "dataUnwritable": "Le dossier des sauvegardes {0} n’accepte pas l’écriture ({1}) : le jeu ne pourrait pas sauvegarder. Choisissez un autre dossier dans Paramètres › Shaders et stockage, ou autorisez Coroq dans l’accès contrôlé aux dossiers de la Sécurité Windows.",
   "destinationUnwritable": "Le dossier {0} n’accepte pas l’écriture ({1}). Choisissez-en un autre.",
   "graphicsUnwritable": "Les paramètres graphiques n’ont pas pu être enregistrés dans {0} ({1}). Le jeu démarre avec ceux qui sont déjà dans ce fichier.",

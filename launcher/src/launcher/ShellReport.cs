@@ -410,7 +410,11 @@ internal sealed partial class Shell {
             string checks = PcCheckText();
             var chosen = new Diagnostics.Parts(); chosen.Included.IntersectWith(parts.Included);
             parts = chosen;
-            path = await Task.Run(() => Diagnostics.Export(home,p,folder,loc,night,chosen,hw,checks,said));
+            path = await Task.Run(() => {
+                string made = null;
+                Files.Into(folder,() => { made = Diagnostics.Export(home,p,folder,loc,night,chosen,hw,checks,said); });
+                return made;
+            });
         } catch (Exception ex) {
             ReportSays(result,locale.Error(ex),"Danger");
             save.IsEnabled = true;

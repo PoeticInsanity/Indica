@@ -348,7 +348,7 @@ internal sealed partial class Shell {
             Filter = T("journalFileType") + " (*.txt)|*.txt", DefaultExt = ".txt", AddExtension = true,
             InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory) };
         if (dialog.ShowDialog(journalWindow) != true) return;
-        File.WriteAllLines(dialog.FileName,journalSession.Saved(),new UTF8Encoding(false));
+        Files.Into(Path.GetDirectoryName(dialog.FileName),() => File.WriteAllLines(dialog.FileName,journalSession.Saved(),new UTF8Encoding(false)));
         JournalCount(T("journalSaved",Path.GetFileName(dialog.FileName)));
     }
 }

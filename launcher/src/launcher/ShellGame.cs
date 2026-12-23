@@ -148,7 +148,7 @@ internal sealed partial class Shell {
             FileName = "coroq-keys.toml" };
         if (save.ShowDialog(this) != true) return;
         try {
-            Files.WriteAtomic(save.FileName,GameMenu.ExportKeys(OverlayText(),Product.Version));
+            Files.Into(System.IO.Path.GetDirectoryName(save.FileName),() => Files.WriteAtomic(save.FileName,GameMenu.ExportKeys(OverlayText(),Product.Version)));
             if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Game settings: the keys exported");
             Toast(M("menu.keys.exported"),System.IO.Path.GetFileName(save.FileName),"success");
         } catch (Exception e) { if (!(e is Problem || Diagnostics.Unavailable(e))) throw; Toast(T("failedTitle"),locale.Error(e),"error"); }

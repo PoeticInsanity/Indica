@@ -575,6 +575,7 @@
   "homeFallbackTitle": "Impostazioni salvate altrove",
   "homeFallback": "Windows ha negato l’accesso a {0} ({1}). Coroq salva impostazioni, log e graphics.json in {2} finché quella cartella non sarà di nuovo scrivibile.",
   "cacheUnwritable": "Impossibile scrivere nella cartella della cache degli shader {0} ({1}). Scegli un’altra cartella in Impostazioni › Shader e disco o consenti Coroq nell’accesso controllato alle cartelle di Sicurezza di Windows.",
+  "folderRefused": "Coroq non può scrivere in {0} ({1}). Consentilo nell’accesso controllato alle cartelle di Sicurezza di Windows o usa un’altra cartella.",
   "dataUnwritable": "Impossibile scrivere nella cartella dei salvataggi {0} ({1}): il gioco non potrebbe salvare. Scegli un’altra cartella in Impostazioni › Shader e disco o consenti Coroq nell’accesso controllato alle cartelle di Sicurezza di Windows.",
   "destinationUnwritable": "Impossibile scrivere nella cartella {0} ({1}). Scegline un’altra.",
   "graphicsUnwritable": "Impossibile salvare le impostazioni grafiche in {0} ({1}). Il gioco parte con le impostazioni già presenti nel file.",

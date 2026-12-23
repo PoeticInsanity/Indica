@@ -56,10 +56,10 @@ internal sealed partial class Shell {
         if (demo) return homeFacts[g.path] = DemoFacts(g);
         if (facts == null) homeFacts[g.path] = facts = new HomeFacts { Sessions = SessionsOf(g) };
         facts.Reading = true;
-        string path = g.path, data = prefs.ActiveData, runs = Benchmark.Supports(g) ? Benchmark.Runs(home) : null, played = TitleFolder(g), shots = ScreenshotsFolder();
+        string path = g.path, data = prefs.ActiveData, runs = Benchmark.Supports(g) ? Benchmark.Runs(home) : null, played = TitleFolder(g), shots = ScreenshotsFolder(), kept = KeptScreenshots(home);
         bool only = prefs.library.Count == 1;
         var since = playing && playGame == g ? playStarted : DateTime.MaxValue;
-        Task.Run(() => ReadFacts(path,data,runs,played,shots,only,since)).ContinueWith(t => Dispatcher.BeginInvoke(new Action(delegate {
+        Task.Run(() => ReadFacts(path,data,runs,played,shots,kept,only,since)).ContinueWith(t => Dispatcher.BeginInvoke(new Action(delegate {
             facts.Reading = false;
             if (t.IsFaulted) { facts.Read = DateTime.UtcNow; return; }
             homeFacts[path] = t.Result;
@@ -77,7 +77,7 @@ internal sealed partial class Shell {
         try { return path == null ? null : GamePackage.Read(Path.GetDirectoryName(path)).Id; }
         catch (Exception e) { if (!(e is Problem || Diagnostics.Unavailable(e))) throw; return null; }
     }
-    static HomeFacts ReadFacts(string path,string data,string runs,string played,string shots,bool only,DateTime since) {
+    static HomeFacts ReadFacts(string path,string data,string runs,string played,string shots,string kept,bool only,DateTime since) {
         var facts = new HomeFacts { Read = DateTime.UtcNow };
         try {
             string title = TitleId(path);
@@ -88,7 +88,7 @@ internal sealed partial class Shell {
         try { facts.Bench = runs == null ? null : BenchHistory.Load(runs,12).FirstOrDefault(r => r.Complete); }
         catch (Exception e) { if (!(e is Problem || Diagnostics.Unavailable(e))) throw; }
         if (SessionHistory.Enabled) facts.Sessions = SessionHistory.Read(played);
-        facts.Shots = Screenshots(shots).Where(s => s.Time >= since || facts.Sessions.Any(p => s.Time >= p.Started.Value && s.Time <= p.Started.Value.AddSeconds(p.seconds + PictureAfter))).Take(ShotStrip.Most).ToList();
+        facts.Shots = Screenshots(shots,kept).Where(s => s.Time >= since || facts.Sessions.Any(p => s.Time >= p.Started.Value && s.Time <= p.Started.Value.AddSeconds(p.seconds + PictureAfter))).Take(ShotStrip.Most).ToList();
         return facts;
     }
     static bool StorySave(SaveSlot s) { return s.Progress.HasValue || (s.Name ?? "").StartsWith("SLOT",StringComparison.OrdinalIgnoreCase); }

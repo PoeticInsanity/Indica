@@ -58,7 +58,7 @@ internal sealed partial class Shell {
     ListBox saveFilesList, historyList;
     TextBlock saveFilesEmpty, historyEmpty;
     StackPanel saveFilesElsewhere;
-    FileSystemWatcher savesWatch, historyWatch, shotsWatch;
+    FileSystemWatcher savesWatch, historyWatch, shotsWatch, keptShotsWatch;
     DispatcherTimer savesCalm;
     DateTime savesStirred;
     bool savesDirty, historyDirty, shotsDirty;
@@ -246,7 +246,7 @@ internal sealed partial class Shell {
         string data = prefs.ActiveData, stamp = SaveFiles.DayStamp(DateTime.Today);
         string target = AskZip(T("export"),(slots.Count == 1 ? Path.GetFileName(slots[0].Name) : "Coroq") + "-" + stamp);
         if (target == null) return;
-        Work(() => Task.Run(() => SaveFiles.Export(slots,data,target)),T("busy"),null,null,slots.Count == 1 ? T("saveExportedOne",slots[0].Label) : T("saveExportedMany",slots.Count),duringGame: true);
+        Work(() => Task.Run(() => Files.Into(Path.GetDirectoryName(target),() => SaveFiles.Export(slots,data,target))),T("busy"),null,null,slots.Count == 1 ? T("saveExportedOne",slots[0].Label) : T("saveExportedMany",slots.Count),duringGame: true);
     }
 
     void ImportSaves(bool folder) {
@@ -392,7 +392,7 @@ internal sealed partial class Shell {
     void ExportCopy(Snapshot snap) {
         if (demo) return;
         string target = AskZip(T("export"),"Coroq-" + SaveFiles.MinuteStamp(snap.Time.ToLocalTime()));
-        if (target != null) Work(() => Task.Run(() => Archives.Export(snap.Path,target)),T("busy"),null,null,T("snapshotExported"),duringGame: true);
+        if (target != null) Work(() => Task.Run(() => Files.Into(Path.GetDirectoryName(target),() => Archives.Export(snap.Path,target))),T("busy"),null,null,T("snapshotExported"),duringGame: true);
     }
     void RestoreCopy(Snapshot snap) {
         string held = SnapshotSave(snap.Info), when = Dated(snap.Time);
@@ -424,7 +424,7 @@ internal sealed partial class Shell {
                 if (working) { savesCalm.Start(); return; }
                 Guard(delegate { RefreshSaves(savesDirty,historyDirty); });
             };
-            Closed += delegate { savesCalm.Stop(); Unwatch(ref savesWatch); Unwatch(ref historyWatch); Unwatch(ref shotsWatch); };
+            Closed += delegate { savesCalm.Stop(); Unwatch(ref savesWatch); Unwatch(ref historyWatch); Unwatch(ref shotsWatch); Unwatch(ref keptShotsWatch); };
         }
         savesWatch = Watch(savesWatch,prefs.ActiveData,"*",true,path => {
             if (path != null && path.IndexOf(@"\saves",StringComparison.OrdinalIgnoreCase) < 0 && path.IndexOf(@"\storage\GA",StringComparison.OrdinalIgnoreCase) < 0) return;
@@ -432,6 +432,7 @@ internal sealed partial class Shell {
         });
         historyWatch = Watch(historyWatch,history,"*.zip",false,path => { historyDirty = true; Stirred(); });
         shotsWatch = Watch(shotsWatch,ScreenshotsFolder(),"*.png",false,path => { shotsDirty = true; Stirred(); });
+        keptShotsWatch = Watch(keptShotsWatch,KeptScreenshots(home),"*.png",false,path => { shotsDirty = true; Stirred(); });
     }
     static void Unwatch(ref FileSystemWatcher watch) { if (watch != null) { watch.Dispose(); watch = null; } }
     FileSystemWatcher Watch(FileSystemWatcher old,string folder,string filter,bool deep,Action<string> stirred) {

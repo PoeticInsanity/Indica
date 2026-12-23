@@ -566,7 +566,7 @@ internal static class CliExtras {
     internal static string FolderOf(string target,string home,Preferences prefs) {
         switch (target) {
             case "data": case "logs": return home;
-            case "captures": return Shell.ScreenshotsFolder();
+            case "captures": return Shell.LastScreenshots(home);
             case "saves": return prefs.ActiveData;
             default: return prefs.ActiveCache;
         }

@@ -32,9 +32,13 @@ internal static class Files {
             } finally { if (File.Exists(probe)) File.Delete(probe); }
         } catch (Exception e) {
             if (e is IOException || e is UnauthorizedAccessException || e is System.Security.SecurityException || e is NotSupportedException || e is ArgumentException)
-                throw new Problem(key,folder,Reason(e));
+                throw new Problem(key,folder,Refusal(e,folder));
             throw;
         }
+    }
+    internal static string Refusal(Exception e,string folder) {
+        bool hidden = (e is FileNotFoundException || e is DirectoryNotFoundException) && Directory.Exists(folder);
+        return hidden || e is UnauthorizedAccessException ? new System.ComponentModel.Win32Exception(5).Message.Trim().TrimEnd('.') : Reason(e);
     }
     internal static readonly StringComparer Names = StringComparer.OrdinalIgnoreCase;
     internal static JavaScriptSerializer Json { get { return new JavaScriptSerializer { MaxJsonLength = 8 * 1024 * 1024 }; } }
@@ -79,6 +83,15 @@ internal static class Files {
                 System.Threading.Interlocked.Increment(ref Fallbacks);
                 return;
             }
+        }
+    }
+    internal static void Into(string folder,Action write) {
+        try { write(); }
+        catch (Exception e) {
+            if (e is Problem || Busy(e) || DiskFull(e) || !(e is IOException || e is UnauthorizedAccessException || e is System.Security.SecurityException || e is System.Runtime.InteropServices.COMException)) throw;
+            try { Probe(folder,"folderRefused"); }
+            catch (Problem refused) { throw new Problem(refused.Message,Product.Shown(folder),refused.Args[1]); }
+            throw;
         }
     }
     internal static bool Busy(Exception e) { int code = e.HResult & 0xFFFF; return e is IOException && (code == 0x20 || code == 0x21); }

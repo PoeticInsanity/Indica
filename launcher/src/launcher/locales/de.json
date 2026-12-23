@@ -575,6 +575,7 @@
   "homeFallbackTitle": "Einstellungen an anderem Ort",
   "homeFallback": "Windows hat den Zugriff auf {0} verweigert ({1}). Coroq speichert Einstellungen, Protokolle und graphics.json in {2}, bis der Ordner wieder beschreibbar ist.",
   "cacheUnwritable": "Der Shader-Cache-Ordner {0} ist nicht beschreibbar ({1}). Wählen Sie unter Einstellungen › Shader und Speicher einen anderen Ordner oder erlauben Sie Coroq im überwachten Ordnerzugriff der Windows-Sicherheit.",
+  "folderRefused": "Coroq kann nicht in {0} schreiben ({1}). Erlauben Sie Coroq im überwachten Ordnerzugriff der Windows-Sicherheit oder verwenden Sie einen anderen Ordner.",
   "dataUnwritable": "Der Spielstandordner {0} ist nicht beschreibbar ({1}), das Spiel könnte also nicht speichern. Wählen Sie unter Einstellungen › Shader und Speicher einen anderen Ordner oder erlauben Sie Coroq im überwachten Ordnerzugriff der Windows-Sicherheit.",
   "destinationUnwritable": "Der Ordner {0} ist nicht beschreibbar ({1}). Wählen Sie einen anderen.",
   "graphicsUnwritable": "Die Grafikeinstellungen konnten nicht in {0} gespeichert werden ({1}). Das Spiel startet mit den Einstellungen, die bereits in der Datei stehen.",

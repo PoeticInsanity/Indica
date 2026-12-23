@@ -159,6 +159,17 @@ internal static class LauncherToolsChecks {
         var list = Shell.Screenshots(folder);
         Need(list.Count == 3 && list[0].Time > list[1].Time && list[1].Time > list[2].Time,"PNGs only, newest first, empty ones left out");
         Need(Shell.Screenshots(Path.Combine(root,"missing")).Count == 0,"no folder, no screenshot");
+        string home = Path.Combine(root,"home"), kept = Directory.CreateDirectory(Shell.KeptScreenshots(home)).FullName, asked = Environment.GetEnvironmentVariable("COROQ_SCREENSHOTS");
+        Environment.SetEnvironmentVariable("COROQ_SCREENSHOTS",folder);
+        try {
+            Need(Shell.Screenshots(folder,kept).Count == 3 && Shell.LastScreenshots(home) == folder,"none kept beside the logs: the pictures folder");
+            string late = Path.Combine(kept,"Coroq 2026-12-11 22.00.00.png");
+            File.WriteAllBytes(late,png); File.SetLastWriteTimeUtc(late,new DateTime(2026,12,11,22,0,0,DateTimeKind.Utc));
+            var both = Shell.Screenshots(folder,kept);
+            Need(both.Count == 4 && both[1].Path == late && Shell.LastScreenshots(home) == folder,"the ones kept beside the logs take their place among the others");
+            File.SetLastWriteTimeUtc(late,new DateTime(2026,12,13,0,0,0,DateTimeKind.Utc));
+            Need(Shell.LastScreenshots(home) == kept && Shell.Screenshots(kept,kept).Count == 1,"the folder opened is the one of the last picture");
+        } finally { Environment.SetEnvironmentVariable("COROQ_SCREENSHOTS",asked); }
         Console.WriteLine("launcherTools screenshots: PNGs of the folder, newest first");
     }
 }

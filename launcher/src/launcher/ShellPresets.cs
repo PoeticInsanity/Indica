@@ -243,7 +243,7 @@ internal sealed partial class Shell {
         try {
             string target = Files.Full(save.FileName);
             if (Files.Names.Equals(Path.GetFileName(target),GraphicsSettings.FileName) || Files.Within(target,Files.Full(Presets.Folder(home)))) throw new Problem("presetExportOwnFile");
-            Files.WriteAtomic(save.FileName,Presets.Export(p.File));
+            Files.Into(Path.GetDirectoryName(target),() => Files.WriteAtomic(save.FileName,Presets.Export(p.File)));
             PresetSaid("\"" + p.Name + "\" exported");
             Toast(T("presetExported"),p.Name,"success");
         } catch (Exception e) { PresetFailed(e); }

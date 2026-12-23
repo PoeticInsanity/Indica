@@ -575,6 +575,7 @@
   "homeFallbackTitle": "Configurações salvas em outro lugar",
   "homeFallback": "O Windows negou o acesso a {0} ({1}). O Coroq guarda as configurações, os registros e o graphics.json em {2} até que essa pasta volte a aceitar gravação.",
   "cacheUnwritable": "Não é possível gravar na pasta do cache de shaders {0} ({1}). Escolha outra pasta em Configurações › Shaders e disco ou permita o Coroq no acesso controlado a pastas da Segurança do Windows.",
+  "folderRefused": "O Coroq não consegue gravar em {0} ({1}). Autorize-o no acesso controlado a pastas da Segurança do Windows ou use outra pasta.",
   "dataUnwritable": "Não é possível gravar na pasta de saves {0} ({1}), então o jogo não conseguiria salvar. Escolha outra pasta em Configurações › Shaders e disco ou permita o Coroq no acesso controlado a pastas da Segurança do Windows.",
   "destinationUnwritable": "Não é possível gravar na pasta {0} ({1}). Escolha outra.",
   "graphicsUnwritable": "Não foi possível salvar as configurações gráficas em {0} ({1}). O jogo começa com as configurações que já estão nesse arquivo.",

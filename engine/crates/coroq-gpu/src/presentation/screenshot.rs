@@ -86,6 +86,15 @@ pub fn folder() -> Option<&'static Path> {
         .as_deref()
 }
 
+fn beside_the_logs() -> Option<PathBuf> {
+    if std::env::var_os("COROQ_SCREENSHOTS_KEPT").is_some_and(|v| v == "0") {
+        return None;
+    }
+    let named = std::env::var_os("COROQ_LOG_DIR").filter(|named| !named.is_empty()).map(PathBuf::from);
+    let home = named.or_else(|| std::env::var_os("APPDATA").map(|base| PathBuf::from(base).join("Coroq")))?;
+    Some(home.join("screenshots"))
+}
+
 fn pictures() -> Option<PathBuf> {
     use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_SZ, RegGetValueW};
     use windows::core::w;
@@ -273,9 +282,8 @@ fn write(receive: &Receiver<(Shot, u64)>, fence: &ID3D12Fence) {
             continue;
         };
         let bytes = crate::diag::capture::png(picture.width, picture.height, &filtered(&picture));
-        let name = free_name(folder, &stamp());
-        match put(folder, &name, &bytes) {
-            Ok(()) => {
+        match keep(folder, beside_the_logs().as_deref(), &stamp(), &bytes) {
+            Ok((folder, name)) => {
                 tracing::info!(
                     file = %folder.join(&name).display(),
                     width = picture.width,
@@ -310,11 +318,30 @@ fn free_name(folder: &Path, stamp: &str) -> String {
     (2..100).map(|n| format!("Coroq {stamp} ({n}).png")).find(|name| !folder.join(name).exists()).unwrap_or(first)
 }
 
+fn keep<'a>(folder: &'a Path, otherwise: Option<&'a Path>, stamp: &str, bytes: &[u8]) -> std::io::Result<(&'a Path, String)> {
+    let name = free_name(folder, stamp);
+    let refused = match put(folder, &name, bytes) {
+        Ok(()) => return Ok((folder, name)),
+        Err(e) => e,
+    };
+    let Some(other) = otherwise.filter(|other| *other != folder) else {
+        return Err(refused);
+    };
+    tracing::warn!(
+        error = %refused,
+        folder = %folder.display(),
+        "screenshot: this folder cannot be written; kept beside the logs (COROQ_SCREENSHOTS_KEPT=0: not kept)"
+    );
+    let name = free_name(other, stamp);
+    put(other, &name, bytes).map(|()| (other, name))
+}
+
 fn put(folder: &Path, name: &str, bytes: &[u8]) -> std::io::Result<()> {
     std::fs::create_dir_all(folder)?;
     let part = folder.join(format!("{name}.part"));
-    std::fs::write(&part, bytes)?;
-    std::fs::rename(&part, folder.join(name))
+    std::fs::write(&part, bytes).and_then(|()| std::fs::rename(&part, folder.join(name))).inspect_err(|_| {
+        let _ = std::fs::remove_file(&part);
+    })
 }
 
 fn stamp() -> String {
@@ -326,6 +353,25 @@ fn stamp() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_picture_is_kept_beside_the_logs_when_its_folder_refuses_it() {
+        let home = std::env::temp_dir().join(format!("coroq-screenshot-{}", std::process::id()));
+        let (closed, other) = (home.join("Pictures"), home.join("screenshots"));
+        std::fs::create_dir_all(&home).unwrap();
+        std::fs::write(&closed, "a file stands where the folder should be").unwrap();
+        let inside = closed.join("Coroq");
+        assert!(keep(&inside, None, "2026-12-24 03.00.00", b"png").is_err());
+        for expected in ["Coroq 2026-12-24 03.00.00.png", "Coroq 2026-12-24 03.00.00 (2).png"] {
+            let (folder, name) = keep(&inside, Some(&other), "2026-12-24 03.00.00", b"png").unwrap();
+            assert_eq!((folder, name.as_str()), (other.as_path(), expected));
+            assert_eq!(std::fs::read(other.join(expected)).unwrap(), b"png");
+        }
+        let open = home.join("open");
+        let (folder, name) = keep(&open, Some(&other), "2026-12-24 03.00.00", b"png").unwrap();
+        assert_eq!((folder, name.as_str()), (open.as_path(), "Coroq 2026-12-24 03.00.00.png"));
+        std::fs::remove_dir_all(&home).unwrap();
+    }
 
     #[test]
     fn png_rows_start_with_their_filter_byte() {

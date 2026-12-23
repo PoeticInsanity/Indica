@@ -39,7 +39,9 @@ internal static class GameShortcut {
     internal const string Desktop = "desktop", Start = "start";
     internal const long LinkLimit = 1L << 20;
 
+    internal static Func<string,string> FolderProbe;
     internal static string Folder(string where) {
+        if (FolderProbe != null) return FolderProbe(where);
         return Environment.GetFolderPath(where == Desktop ? Environment.SpecialFolder.DesktopDirectory : Environment.SpecialFolder.Programs);
     }
     internal static string FileName(string title) {

@@ -448,7 +448,8 @@ internal static class App {
                 var settings = Preferences.LoadForReport(home);
                 locale = new Locale(settings.language);
                 if (args.Length > 2) throw new Problem("diagnosticUsage");
-                var path = Diagnostics.Export(home,settings,args.Length == 2 ? args[1] : Diagnostics.Desktop,locale,Shell.SystemDark());
+                string into = args.Length == 2 ? args[1] : Diagnostics.Desktop, path = null;
+                Files.Into(into,() => { path = Diagnostics.Export(home,settings,into,locale,Shell.SystemDark()); });
                 Diagnostics.Reveal(path,locale,true);
                 return 0;
             }
