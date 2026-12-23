@@ -172,7 +172,7 @@ internal static class LowLatency44Checks {
         Need(LowLatency.Lock(AntiLag,Caps(AntiLag,true,null,null,null,"failed"),false,Env(),en,page) == null
             && LowLatency.Sample(AntiLag,amdOn,false,en) == null,"COROQ_ANTILAG2_STATUS=0: no sample");
         var noXell = Caps(Xell,true,null,null," no runtime ",null);
-        Need(LowLatency.Lock(Xell,noXell,true,Env(),en,page) == "Not offered by this card. (no runtime)"
+        Need(LowLatency.Lock(Xell,noXell,true,Env(),en,page) == "Not available on this card. (no runtime)"
             && LowLatency.Lock(Xell,Caps(AntiLag,true,null,null,"no runtime",null),true,Env(),en,page) == null,"Intel after a game that refused XeLL: the engine's reason, its own row's only");
         ((Dictionary<string,object>)noXell["low_latency"])["reason_id"] = "failed";
         Need(LowLatency.Lock(Xell,noXell,true,Env(),en,page) == "Unavailable in the last session: see the log.","Intel, the reason named by the engine: the page's words, not the log's");

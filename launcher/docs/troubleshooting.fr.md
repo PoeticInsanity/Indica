@@ -62,7 +62,7 @@ Textures en retard, saccades et images de plus de 100 ms, avec la ligne VRAM de 
 - Sous 12 Go de mémoire vidéo, le lanceur conseille le profil Series S. Sur une carte de 8 Go, il tient le détail des textures entier : 5,6 à 6,2 Go mesurés, 6,5 Go au pic. Voir [Console et mémoire de streaming](recommendations.fr.md#console-et-mémoire-de-streaming).
 - **Détail des textures** (F10 › Paramètres rapides, ou Graphismes) : un ou deux niveaux en moins libèrent de la mémoire vidéo tout de suite.
 - **Mémoire de streaming** (Paramètres du jeu › Graphismes › Mémoire) : à baisser si la carte se remplit ; elle s'applique au prochain lancement. En Series S, elle ne descend jamais sous 3 500 Mo.
-- **Mémoire de la carte**, à côté : à baisser pour une carte partagée avec d'autres programmes.
+- **Mémoire vidéo**, à côté : à baisser si d'autres programmes utilisent aussi la carte graphique.
 - Sans Resizable BAR, la recommandation du lanceur baisse d'un cran le budget de streaming et le détail des textures : activez-le dans le BIOS (la vérification du PC dit comment).
 - Laissez **Mémoire partagée des surfaces** sur **Auto**, sauf si des points orange apparaissent.
 

@@ -346,10 +346,10 @@ internal static class ConfigReasonsChecks {
         Need(reads("FSR 4 n\u2019est pas proposé sur cette configuration. Le jeu utilise FSR 3.1.4.",ConfigReasons.Fsr4(GpuOf(rx),rx.Caps,"fsr")),"texts","FSR 4, RX 6600");
         Need(reads("Cette carte ne prend pas en charge FSR 4. Le jeu utilise FSR 3.1.4.",ConfigReasons.Fsr4(GpuOf(Case("rx5700xt-nodxr")),rx.Caps,"fsr")),"texts","FSR 4, RX 5700 XT");
         var sl = Case("rtx3060-sl4");
-        Need(reads("La génération DLSS a été refusée sur cet adaptateur. La mise à l\u2019échelle DLSS reste active. Cause : planification GPU à accélération matérielle désactivée dans Windows. FSR ×2 est disponible.",
+        Need(reads("La génération DLSS a été refusée sur cette carte. La mise à l\u2019échelle DLSS reste active. Cause : planification GPU à accélération matérielle désactivée dans Windows. FSR ×2 est disponible.",
             ConfigReasons.RouteRefused(DlssFgRtx2030Report.From(sl.Caps),GpuOf(sl),ConfigReasons.EngineTakesFsr2(sl.Caps))),"texts","the RTX 3060's refusal, code 4");
         var lap = Case("rtx4060-laptop-lowbase");
-        Need(reads("Sur ce portable, le jeu mesure 22 FPS avant génération. La génération est suspendue pour garder les commandes réactives.",ConfigReasons.AutoSuspended(lap.Caps,GpuOf(lap))),
+        Need(reads("Sur ce portable, le jeu tourne à 22 FPS avant la génération d\u2019images. La génération est suspendue pour garder les commandes réactives.",ConfigReasons.AutoSuspended(lap.Caps,GpuOf(lap))),
             "texts","the laptop's suspension");
         Need(reads("ReBAR est désactivé. Le jeu réserve moins de mémoire aux textures.",ConfigReasons.Rebar(Case(Demo.RebarCase).Hardware,"textureDetail")),"texts","ReBAR");
         Need(reads("Sera vérifié au prochain lancement. Générateur actif : FSR ×2.",ConfigReasons.XessNext("2x","xess",Case("arc-b580-xess").Caps)),"texts","XeSS at the next start");

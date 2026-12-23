@@ -34,11 +34,11 @@ internal sealed partial class Shell {
             var refused = no("driver_too_old","DLSS needs a newer driver");
             need(EngineOffer.Refusal(refused,false,t) == "Graphics driver too old.","a fresh refusal greys the upscaler, in the player's language");
             need(EngineOffer.Refusal(refused,true,t) == null,"a refusal older than the last launch no longer greys it");
-            need(EngineOffer.Refusal(no("not_on_this_card","the card does not run XeSS"),false,t) == "Not offered by this card.","a card that cannot run it");
+            need(EngineOffer.Refusal(no("not_on_this_card","the card does not run XeSS"),false,t) == "Not available on this card.","a card that cannot run it");
             need(EngineOffer.Refusal(no("game_build","no import ffxQuery"),false,t) == "Not available with this version of the game.","another version of the game");
             need(EngineOffer.Refusal(no("failed","NGX init refused (0xbad00001; core 1)"),false,t) == "Unavailable in the last session: see the log.","a start that failed: no code on the page");
-            need(EngineOffer.Refusal(no(null," an older engine's words "),false,t) == "Not offered by this card. (an older engine's words)","a file without the reason's name: the words it has");
-            need(EngineOffer.Refusal(no(null,null),false,t) == "Not offered by this card.","a refusal without words still greys");
+            need(EngineOffer.Refusal(no(null," an older engine's words "),false,t) == "Not available on this card. (an older engine's words)","a file without the reason's name: the words it has");
+            need(EngineOffer.Refusal(no(null,null),false,t) == "Not available on this card.","a refusal without words still greys");
             need(EngineOffer.Refusal(EngineOffer.Of(new Dictionary<string,object> { {"available",true} }),false,t) == null,"an offer greys nothing");
             need(EngineOffer.Refusal(no("not_asked",null),false,t) == null,"not asked: no word");
             need(EngineOffer.Refusal(EngineOffer.Of(null),false,t) == null,"no block: no word");

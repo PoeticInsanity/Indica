@@ -62,7 +62,7 @@ Late textures, stutter and frames over 100 ms, with the VRAM row of F9 close to 
 - Under 12 GB of video memory, the launcher recommends the Series S profile. On an 8 GB card it holds full texture detail: 5.6 to 6.2 GB measured, 6.5 GB at its peak. See [Console and streaming memory](recommendations.md#console-and-streaming-memory).
 - **Texture detail** (F10 › Quick settings, or Graphics): one or two levels down free video memory at once.
 - **Streaming memory** (Game settings › Graphics › Memory): lower it if the card fills up; it applies at the next launch. In Series S it never goes under 3,500 MB.
-- **Card memory**, beside it: lower it for a card shared with other programs.
+- **Video memory**, beside it: lower it if other programs also use the graphics card.
 - Without Resizable BAR, the launcher's recommendation sets the streaming budget and texture detail one notch lower: turn it on in the BIOS (the PC check says how).
 - Leave **Shared surface memory** on **Auto** unless orange dots appear.
 
