@@ -44,6 +44,6 @@ Ce sont des lignes des autres pages, montrées une deuxième fois : un changemen
 | **Mise à l'échelle** | Moins de pixels à dessiner, puis une image reconstruite : le plus gros gain de FPS | [Graphismes](f10-graphics.fr.md#mise-à-léchelle) |
 | **Mode de mise à l'échelle** | Plus bas : plus rapide, image plus douce | [Graphismes](f10-graphics.fr.md#mise-à-léchelle) |
 | **Génération d'images** | Ajoute des images entre celles que dessine le jeu | [Graphismes](f10-graphics.fr.md#fps-et-latence) |
-| **Lancer de rayons** | Ombres, reflets et lumière indirecte par rayons | [Graphismes](f10-graphics.fr.md#lumière) |
+| **Lancer de rayons** | Ombres, reflets et lumière indirecte par rayons | [Graphismes](f10-graphics.fr.md#éclairage) |
 | **Détail des textures** | Un ou deux niveaux en moins quand la mémoire vidéo manque | [Graphismes](f10-graphics.fr.md#détails) |
 | **HDR** | Pour un écran dont le HDR est activé dans Windows | [Affichage](f10-display.fr.md#luminosité-et-couleurs) |

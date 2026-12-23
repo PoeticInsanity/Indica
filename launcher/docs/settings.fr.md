@@ -147,7 +147,7 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | `display.monitor` | Écran | texte ou `null` | absent | Prochain lancement |
 | `display.hdr` | HDR | `auto`, `on`, `off` | `off` | Prochain lancement |
 | `display.hdr_peak` | Pic de luminosité | `0`, `400`, `600`, `800`, `1000`, `1500`, `2000`, `4000` | `0` | Prochain lancement |
-| `display.hdr_paper_white` | Blanc de l’interface | `80`, `100`, `120`, `150`, `180`, `200`, `250`, `300`, `400`, `500` | `200` | En direct |
+| `display.hdr_paper_white` | Luminosité de l’interface | `80`, `100`, `120`, `150`, `180`, `200`, `250`, `300`, `400`, `500` | `200` | En direct |
 | `display.hdr_black` | Niveau de noir | `0`, `1`, `10`, `50`, `100`, `500`, `1000` | `0` | Prochain lancement |
 | `dolby_vision` | Dolby Vision | `auto`, `on`, `off` | `auto` | Prochain lancement |
 | `dolby_vision_hold` | Maintien Dolby Vision (expérimental) | `off`, `on` | `off` | Prochain lancement |
@@ -171,7 +171,7 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | Clé | Paramètre | Valeurs | Défaut | Prise en compte |
 | --- | --- | --- | --- | --- |
 | `camera_turn` | Vitesse de rotation de la caméra | `all`, `mouse`, `title` | `all` | Prochain lancement |
-| `mouse_raw_reclaim` | Souris rendue après les overlays | `on`, `off` | `on` | Prochain lancement |
+| `mouse_raw_reclaim` | Récupérer la souris après un overlay | `on`, `off` | `on` | Prochain lancement |
 | `vehicle_right_click` | Clic droit libre en véhicule | `on`, `off` | `on` | Prochain lancement |
 | `ps5_feel` | Retour haptique PS5 (expérimental) | `off`, `auto`, `on` | `off` | Prochain lancement |
 | `xbox_light` | Lumière du bouton Xbox | `on`, `off` | `on` | Prochain lancement |
@@ -200,9 +200,9 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | `skip_intro` | Passer les vidéos d’intro | `on`, `off` | `on` | Prochain lancement |
 | `process_priority` | Priorité du jeu | `normal`, `above_normal` | `normal` | En direct |
 | `cpu_placement` | Cœurs du processeur | `fast`, `title`, `free`, `auto`, `no-lpe` | `fast` | Prochain lancement |
-| `efficient_cores` | Cœurs efficaces | `pipelines`, `all`, `off` | `pipelines` | Prochain lancement |
+| `efficient_cores` | Cœurs efficients (E-cores) | `pipelines`, `all`, `off` | `pipelines` | Prochain lancement |
 | `ccd_placement` | Répartition sur les CCD | `ccd`, `split`, `off` | `ccd` | Prochain lancement |
-| `pipeline_workers` | Compilateurs de shaders en jeu | `0`, `1`, `2`, `4` | `0` | Prochain lancement |
+| `pipeline_workers` | Threads de compilation des shaders | `0`, `1`, `2`, `4` | `0` | Prochain lancement |
 | `keep_awake` | Garder l’écran allumé | `true`, `false` | `true` | Prochain lancement |
 | `indirect_guard` | Garde des tracés indirects | `off`, `on` | `off` | Prochain lancement |
 | `amd_glass_prepass` | Prépasse du verre cassable | `auto`, `on`, `off` | `auto` | Prochain lancement |
@@ -212,10 +212,10 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | `window_lights_fix` | Correctif des fenêtres éclairées au loin | `on`, `off` | `on` | Prochain lancement |
 | `water_order` | Remous d’eau stables | `on`, `off` | `on` | Prochain lancement |
 | `trees_after_world` | Paramètres des arbres après le chargement du monde | `on`, `off` | `on` | Prochain lancement |
-| `lod_yield` | Distance qui recule pour le streaming | `on`, `off` | `on` | Prochain lancement |
+| `lod_yield` | Réduire la distance si le streaming est saturé | `on`, `off` | `on` | Prochain lancement |
 | `fg_motion_blur` | Flou de mouvement avec la génération d’images | `on`, `off` | `on` | Prochain lancement |
 | `save_background` | Sauvegarde en arrière-plan | `on`, `off` | `on` | Prochain lancement |
-| `xma_lead_wait` | Repos des décodeurs audio | `on`, `off` | `on` | Prochain lancement |
+| `xma_lead_wait` | Mise en veille des décodeurs audio | `on`, `off` | `on` | Prochain lancement |
 | `file_cache` | Cache de fichiers Windows | `on`, `off` | `on` | Prochain lancement |
 | `zlib_decoder` | Décodeur zlib | `libdeflate`, `zlib-rs` | `libdeflate` | Prochain lancement |
 | `pool_loan` | Mémoire de streaming en plus | `on`, `off` | `on` | Prochain lancement |

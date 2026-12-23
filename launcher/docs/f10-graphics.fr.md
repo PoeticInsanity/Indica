@@ -4,11 +4,11 @@
 
 La façon dont le jeu est dessiné : quoi changer pour plus de fluidité, pour une image plus fine, ou quand la mémoire vidéo manque.
 
-**Sur cette page :** [Mise à l'échelle](#mise-à-léchelle) · [FPS et latence](#fps-et-latence) · [Lumière](#lumière) · [Détails](#détails) · [Mise à l'échelle avancée](#mise-à-léchelle-avancée) · [Génération d'images avancée](#génération-dimages-avancée) · [Lancer de rayons avancé](#lancer-de-rayons-avancé) · [Les paramètres du jeu lui-même](#les-paramètres-du-jeu-lui-même) · [Régularité des images](#régularité-des-images) · [Mémoire](#mémoire) · [Autres paramètres du jeu](#autres-paramètres-du-jeu)
+**Sur cette page :** [Mise à l'échelle](#mise-à-léchelle) · [FPS et latence](#fps-et-latence) · [Éclairage](#éclairage) · [Détails](#détails) · [Mise à l'échelle avancée](#mise-à-léchelle-avancée) · [Génération d'images avancée](#génération-dimages-avancée) · [Lancer de rayons avancé](#lancer-de-rayons-avancé) · [Les paramètres du jeu lui-même](#les-paramètres-du-jeu-lui-même) · [Régularité des images](#régularité-des-images) · [Mémoire](#mémoire) · [Autres paramètres du jeu](#autres-paramètres-du-jeu)
 
 À droite du titre, deux tailles : ce que le jeu dessine, puis ce qui arrive à l'écran, par exemple 1707 × 960 → 2560 × 1440.
 
-La mise à l'échelle, les FPS, la lumière et les détails sont sur la page. Tout ce qui suit est dans des volets.
+La mise à l'échelle, les FPS, l'éclairage et les détails sont sur la page. Tout ce qui suit est dans des volets.
 
 ## Mise à l'échelle
 
@@ -25,7 +25,7 @@ La mise à l'échelle, les FPS, la lumière et les détails sont sur la page. To
 
 | Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
-| **Limite de FPS** | Les FPS affichés à ne pas dépasser, images générées comprises. Le jeu fixe 30 FPS, comme sur console. | Comme le jeu, 20, 30, 40, 60, 120 FPS, Illimité | Illimité | tout de suite |
+| **Limite de FPS** | Les FPS affichés à ne pas dépasser, images générées comprises. Le jeu fixe 30 FPS, comme sur console. | Celle du jeu, 20, 30, 40, 60, 120 FPS, Illimité | Illimité | tout de suite |
 | **La limite porte sur** | Ce que compte la limite pendant la génération. Affichées : les images générées restent sous la limite. Rendues : la limite compte les images rendues, la génération s'y ajoute. | Affichées, Rendues | Affichées | tout de suite |
 | **Génération d'images** | Ajoute des images entre celles que dessine le jeu. Garde la faible latence activée : Reflex sur une carte GeForce, celle de Coroq sur les autres. Dynamique suit la fréquence de l'écran. | Désactivé, ×2, ×3, ×4, ×5, ×6, ×8, Dynamique | Désactivé | courte pause |
 | **Générateur d'images** | Ce qui fabrique ces images. Affiché quand la carte laisse le choix. | DLSS, FSR, XeSS | DLSS si la carte le fait, XeSS sur Intel Arc, sinon FSR | courte pause ; vers XeSS ou depuis XeSS, prochain lancement |
@@ -45,7 +45,7 @@ Ce que chaque carte peut ajouter (les deux lignes nommées ici sont dans [Géné
 - Attendez-vous à plus de latence et de défauts d'image quand le jeu dessine de lui-même moins de 40 FPS, à ×6 ou plus sur une RTX 20, 30 ou 40, et sur une carte de 8 Go. Le menu prévient quand c'est le cas.
 - Quand **Mise à l'échelle** est désactivée, la génération d'images DLSS fait dessiner le jeu à la taille de DLSS Qualité.
 
-## Lumière
+## Éclairage
 
 | Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |

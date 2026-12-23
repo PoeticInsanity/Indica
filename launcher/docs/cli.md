@@ -65,7 +65,7 @@ For the tools available to AI agents through the local MCP server (`coroq-cli mc
 | `coroq-cli changelog [version] [--lang CODE] [--json]` | Read one release's notes, shipped with the launcher or kept from an update check. |
 | `coroq-cli profile list \| show <name> \| save <name> (--from - \| --set k=v...) \| delete <name>` | The agents' profiles, in `agent\profiles\`, apart from the player's presets. `list` also names the files there that cannot be used, and why (`unusable`). Saving over another profile and deleting ask first; a new profile asks only when an agent saves it. |
 | `coroq-cli results list [--limit N] \| show <id> [--detail full] \| compare <a> <b> \| frames <id> [--zone Z] [--step-ms 100] [--offset N --limit N]` | The benchmarks' results (see [Results](#results)). |
-| `coroq-cli sessions list [--limit N] \| show <id>` | The measured sessions ("Measure this game"). |
+| `coroq-cli sessions list [--limit N] \| show <id>` | The measured sessions ("Measure this session"). |
 | `coroq-cli shots list <id> \| get <id> <name> [--max-width 1280] [--crop x,y,w,h] \| pair <a> <b>` | A run's captures (see [Captures](#captures)). |
 | `coroq-cli stop [--json]` | Stops the AI agent's job under way: it ends with code 5. |
 | `coroq-cli results csv <id> [--offset N] [--limit M] [--json]` | A page of the run's `frames.csv` (1000 lines at most), and where the next starts. |

@@ -4,7 +4,7 @@
 
 What reaches your screen: the window, the resolution, brightness and HDR, the camera and the screen effects.
 
-**On this page:** [Screen](#screen) · [Brightness and color](#brightness-and-color) · [Game's HDR tone](#games-hdr-tone) · [Camera](#camera) · [Screen effects](#screen-effects)
+**On this page:** [Screen](#screen) · [Brightness and color](#brightness-and-color) · [Game HDR calibration](#game-hdr-calibration) · [Camera](#camera) · [Screen effects](#screen-effects)
 
 ## Screen
 
@@ -14,7 +14,7 @@ What reaches your screen: the window, the resolution, brightness and HDR, the ca
 | **Resolution** | The size of the picture sent to the screen. The choices follow **Aspect ratio** and add your screen's own sizes. A size the game cannot start with on this console is grayed. | in 16:9: 3840 × 2160, 2560 × 1440, 1920 × 1080, 1664 × 936, 1280 × 720 | the screen's size, 1440 lines at most; 1920 × 1080 on Series S in 16:9 | next launch |
 | **Aspect ratio** | The shape of the game's picture. Wider shows more at the sides, Screen takes your monitor's shape. | 16:9, Screen (auto), 21:9, 32:9 | Screen (auto); 16:9 in a window | next launch |
 | **Picture fit** | When the screen and the picture have different shapes. Stretched distorts the picture. | Black bars, Stretched | Black bars | at once |
-| **Wide interface** | Where the HUD and the menus sit. Shown with an aspect ratio other than 16:9. | Screen edges, Centered 16:9 | Screen edges | next launch |
+| **Ultrawide interface** | Where the HUD and the menus sit. Shown with an aspect ratio other than 16:9. | Screen edges, Centered 16:9 | Screen edges | next launch |
 | **Allow tearing** | On: variable refresh rate (VRR) can work. Off: frames wait for the screen, generated ones included. | Off, On | On | next launch |
 
 To draw fewer pixels without changing what the screen receives, use **Upscaling**, on [Graphics](f10-graphics.md#upscaling).
@@ -31,12 +31,12 @@ The next rows are shown once **HDR** is not off:
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
 | **Peak brightness** | The peak the game is told; it then sets its brightness in its own HDR menu. Screen: the peak Windows reports. | Screen, 400, 600, 800, 1000, 1500, 2000, 4000 nits | Screen | next launch |
-| **Interface white** | How bright the HUD and the menus are. | 80 to 500 nits | 200 nits, as on the console | at once |
+| **Interface brightness** | How bright the HUD and the menus are. | 80 to 500 nits | 200 nits, as on the console | at once |
 | **Black level** | The black the game is told. Screen: the one Windows reports. | Screen, 0.0001 to 0.1 nits | Screen | next launch |
 | **Dolby Vision** | Needs Windows' "Use Dolby Vision mode". Auto leaves out the game's HDR10 metadata while Windows sends Dolby Vision. | Off, On, Auto | Auto | next launch |
 | **Dolby Vision hold** | Experimental. Keeps Windows composing the screen during a Dolby Vision session, with a one-pixel window. May add a little latency. | Off, On | Off | next launch |
 
-## Game's HDR tone
+## Game HDR calibration
 
 A fold of the game's own HDR controls, shown once **HDR** is not off. They are also the sliders of the game's own Settings page: the
 last change is kept.

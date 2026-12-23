@@ -44,6 +44,6 @@ They are the rows of the other pages, shown here again: a change made on one sid
 | **Upscaling** | Draws fewer pixels and rebuilds the picture: the largest gain in frame rate | [Graphics](f10-graphics.md#upscaling) |
 | **Upscaling mode** | Lower is faster, with a softer picture | [Graphics](f10-graphics.md#upscaling) |
 | **Frame generation** | Adds frames between those the game draws | [Graphics](f10-graphics.md#frame-rate-and-latency) |
-| **Ray tracing** | Shadows, reflections and indirect light by rays | [Graphics](f10-graphics.md#light) |
+| **Ray tracing** | Shadows, reflections and indirect light by rays | [Graphics](f10-graphics.md#lighting) |
 | **Texture detail** | One or two levels down when video memory runs short | [Graphics](f10-graphics.md#detail) |
 | **HDR** | For a screen with HDR on in Windows | [Display](f10-display.md#brightness-and-color) |

@@ -4,7 +4,7 @@
 
 Ce qui arrive à votre écran : la fenêtre, la résolution, la luminosité et le HDR, la caméra et les effets d'écran.
 
-**Sur cette page :** [Écran](#écran) · [Luminosité et couleurs](#luminosité-et-couleurs) · [Rendu HDR du jeu](#rendu-hdr-du-jeu) · [Caméra](#caméra) · [Effets d'écran](#effets-décran)
+**Sur cette page :** [Écran](#écran) · [Luminosité et couleurs](#luminosité-et-couleurs) · [Calibrage HDR du jeu](#calibrage-hdr-du-jeu) · [Caméra](#caméra) · [Effets d'écran](#effets-décran)
 
 ## Écran
 
@@ -31,12 +31,12 @@ Les lignes suivantes apparaissent quand **HDR** n'est pas désactivé :
 | Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Pic de luminosité** | Le pic annoncé au jeu, qui règle ensuite sa luminosité dans son propre menu HDR. Écran : le pic que donne Windows. | Écran, 400, 600, 800, 1000, 1500, 2000, 4000 nits | Écran | prochain lancement |
-| **Blanc de l'interface** | La luminosité du HUD et des menus. | 80 à 500 nits | 200 nits, comme sur la console | tout de suite |
+| **Luminosité de l'interface** | La luminosité du HUD et des menus. | 80 à 500 nits | 200 nits, comme sur la console | tout de suite |
 | **Niveau de noir** | Le noir annoncé au jeu. Écran : celui que donne Windows. | Écran, 0,0001 à 0,1 nit | Écran | prochain lancement |
 | **Dolby Vision** | Demande l'option « Utiliser le mode Dolby Vision » de Windows. Auto retire les métadonnées HDR10 du jeu tant que Windows envoie du Dolby Vision. | Désactivé, Activé, Auto | Auto | prochain lancement |
 | **Maintien Dolby Vision** | Expérimental. Garde Windows aux commandes de l'affichage pendant une partie en Dolby Vision, grâce à une fenêtre d'un pixel. Peut ajouter un peu de latence. | Désactivé, Activé | Désactivé | prochain lancement |
 
-## Rendu HDR du jeu
+## Calibrage HDR du jeu
 
 Un volet avec les paramètres HDR du jeu lui-même, affiché quand **HDR** n'est pas désactivé. Ce sont aussi les curseurs de la page
 Paramètres du jeu : le dernier changement est gardé.

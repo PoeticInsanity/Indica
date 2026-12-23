@@ -4,7 +4,7 @@
 
 How the game is drawn: what to change for speed, for a finer picture, or when video memory runs short.
 
-**On this page:** [Upscaling](#upscaling) · [Frame rate and latency](#frame-rate-and-latency) · [Light](#light) · [Detail](#detail) · [Advanced upscaling](#advanced-upscaling) · [Advanced frame generation](#advanced-frame-generation) · [Advanced ray tracing](#advanced-ray-tracing) · [The game's own settings](#the-games-own-settings) · [Frame pacing](#frame-pacing) · [Memory](#memory) · [Other game settings](#other-game-settings)
+**On this page:** [Upscaling](#upscaling) · [Frame rate and latency](#frame-rate-and-latency) · [Lighting](#lighting) · [Detail](#detail) · [Advanced upscaling](#advanced-upscaling) · [Advanced frame generation](#advanced-frame-generation) · [Advanced ray tracing](#advanced-ray-tracing) · [The game's own settings](#the-games-own-settings) · [Frame pacing](#frame-pacing) · [Memory](#memory) · [Other game settings](#other-game-settings)
 
 At the right of the title, two sizes: what the game draws, then what reaches the screen, for example 1707 × 960 → 2560 × 1440.
 
@@ -25,7 +25,7 @@ Upscaling, frame rate, light and detail stand on the page. Everything after them
 
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
-| **Frame rate limit** | The most frames shown per second, generated ones included. The game sets 30 FPS, as on the console. | As the game sets it, 20, 30, 40, 60, 120 FPS, Unlocked | Unlocked | at once |
+| **Frame rate limit** | The most frames shown per second, generated ones included. The game sets 30 FPS, as on the console. | Set by the game, 20, 30, 40, 60, 120 FPS, Unlocked | Unlocked | at once |
 | **Limit applies to** | What the limit counts while frames are generated. Displayed: generated frames stay under it. Rendered: it sets the base rate and generation adds frames on top. | Displayed, Rendered | Displayed | at once |
 | **Frame generation** | Adds frames between those the game draws. Keeps low latency on: Reflex on a GeForce card, Coroq's own on the others. Dynamic follows the screen's refresh rate. | Off, ×2, ×3, ×4, ×5, ×6, ×8, Dynamic | Off | short pause |
 | **Frame generator** | What makes those frames. Shown when this card has the choice. | DLSS, FSR, XeSS | DLSS where the card makes it, XeSS on Intel Arc, else FSR | short pause; to or from XeSS, next launch |
@@ -45,7 +45,7 @@ What each card can add (the two rows named here are in [Advanced frame generatio
 - Expect more latency and artifacts when the game draws under 40 FPS by itself, at ×6 or more on an RTX 20, 30 or 40, and on a card with 8 GB of memory. The menu warns you when one of these applies.
 - With **Upscaling** off, DLSS frame generation draws the game at the size of DLSS Quality.
 
-## Light
+## Lighting
 
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |

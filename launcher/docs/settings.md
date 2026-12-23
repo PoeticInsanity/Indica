@@ -142,12 +142,12 @@ Keys written `group.name` are inside the object `group` (`display`, `audio`). A 
 | `display.refresh` | Resolution | 1 – 1000 or `null` | absent | Next launch |
 | `display.shape` | Aspect ratio | `16:9`, `screen`, `21:9`, `32:9` | `screen` | Next launch |
 | `display.aspect` | Picture fit | `wide`, `pillarbox`, `stretch`, `screen` | `screen` | Live |
-| `display.wide_ui` | Wide interface | `edges`, `centered` or `null` | absent | Next launch |
+| `display.wide_ui` | Ultrawide interface | `edges`, `centered` or `null` | absent | Next launch |
 | `display.tearing` | Allow tearing | `true`, `false` | `true` | Next launch |
 | `display.monitor` | Display | text or `null` | absent | Next launch |
 | `display.hdr` | HDR | `auto`, `on`, `off` | `off` | Next launch |
 | `display.hdr_peak` | Peak brightness | `0`, `400`, `600`, `800`, `1000`, `1500`, `2000`, `4000` | `0` | Next launch |
-| `display.hdr_paper_white` | Interface white | `80`, `100`, `120`, `150`, `180`, `200`, `250`, `300`, `400`, `500` | `200` | Live |
+| `display.hdr_paper_white` | Interface brightness | `80`, `100`, `120`, `150`, `180`, `200`, `250`, `300`, `400`, `500` | `200` | Live |
 | `display.hdr_black` | Black level | `0`, `1`, `10`, `50`, `100`, `500`, `1000` | `0` | Next launch |
 | `dolby_vision` | Dolby Vision | `auto`, `on`, `off` | `auto` | Next launch |
 | `dolby_vision_hold` | Dolby Vision hold (experimental) | `off`, `on` | `off` | Next launch |
@@ -171,7 +171,7 @@ Keys written `group.name` are inside the object `group` (`display`, `audio`). A 
 | Key | Setting | Values | Default | Applied |
 | --- | --- | --- | --- | --- |
 | `camera_turn` | Camera turn speed | `all`, `mouse`, `title` | `all` | Next launch |
-| `mouse_raw_reclaim` | Mouse back after overlays | `on`, `off` | `on` | Next launch |
+| `mouse_raw_reclaim` | Recover the mouse after overlays | `on`, `off` | `on` | Next launch |
 | `vehicle_right_click` | Right click free in vehicles | `on`, `off` | `on` | Next launch |
 | `ps5_feel` | PS5 haptics (experimental) | `off`, `auto`, `on` | `off` | Next launch |
 | `xbox_light` | Xbox button light | `on`, `off` | `on` | Next launch |
@@ -200,9 +200,9 @@ Keys written `group.name` are inside the object `group` (`display`, `audio`). A 
 | `skip_intro` | Skip intro movies | `on`, `off` | `on` | Next launch |
 | `process_priority` | Game priority | `normal`, `above_normal` | `normal` | Live |
 | `cpu_placement` | Processor cores | `fast`, `title`, `free`, `auto`, `no-lpe` | `fast` | Next launch |
-| `efficient_cores` | Efficient cores | `pipelines`, `all`, `off` | `pipelines` | Next launch |
+| `efficient_cores` | Efficiency cores (E-cores) | `pipelines`, `all`, `off` | `pipelines` | Next launch |
 | `ccd_placement` | CCD placement | `ccd`, `split`, `off` | `ccd` | Next launch |
-| `pipeline_workers` | Shader compilers in game | `0`, `1`, `2`, `4` | `0` | Next launch |
+| `pipeline_workers` | Shader compiler threads | `0`, `1`, `2`, `4` | `0` | Next launch |
 | `keep_awake` | Keep the screen on | `true`, `false` | `true` | Next launch |
 | `indirect_guard` | Indirect draw guard | `off`, `on` | `off` | Next launch |
 | `amd_glass_prepass` | Breakable glass prepass | `auto`, `on`, `off` | `auto` | Next launch |
@@ -212,10 +212,10 @@ Keys written `group.name` are inside the object `group` (`display`, `audio`). A 
 | `window_lights_fix` | Distant window lights fix | `on`, `off` | `on` | Next launch |
 | `water_order` | Steady water ripples | `on`, `off` | `on` | Next launch |
 | `trees_after_world` | Tree settings after the world loads | `on`, `off` | `on` | Next launch |
-| `lod_yield` | Distance steps back for streaming | `on`, `off` | `on` | Next launch |
+| `lod_yield` | Lower draw distance when streaming is full | `on`, `off` | `on` | Next launch |
 | `fg_motion_blur` | Motion blur with frame generation | `on`, `off` | `on` | Next launch |
 | `save_background` | Background saving | `on`, `off` | `on` | Next launch |
-| `xma_lead_wait` | Audio decoder rest | `on`, `off` | `on` | Next launch |
+| `xma_lead_wait` | Audio decoder idle time | `on`, `off` | `on` | Next launch |
 | `file_cache` | Windows file cache | `on`, `off` | `on` | Next launch |
 | `zlib_decoder` | zlib decoder | `libdeflate`, `zlib-rs` | `libdeflate` | Next launch |
 | `pool_loan` | Extra streaming memory | `on`, `off` | `on` | Next launch |

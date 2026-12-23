@@ -4,7 +4,7 @@
 
 What shows over the game while you play: the performance panel (F9), the alerts and the shader preparation sign.
 
-**On this page:** [The panel and its keys](#the-panel-and-its-keys) · [What the panel tells](#what-the-panel-tells) · [Look](#look) · [Advanced panel sections](#advanced-panel-sections) · [Benchmark and measuring](#benchmark-and-measuring)
+**On this page:** [The panel and its keys](#the-panel-and-its-keys) · [What the panel tells](#what-the-panel-tells) · [Appearance](#appearance) · [Advanced panel sections](#advanced-panel-sections) · [Benchmark and measuring](#benchmark-and-measuring)
 
 ## The panel and its keys
 
@@ -46,7 +46,7 @@ The advanced view adds:
 
 A figure Coroq does not know is left out.
 
-## Look
+## Appearance
 
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
@@ -67,5 +67,5 @@ One switch for each part of the advanced view, all on by default and in force at
 | --- | --- | --- | --- | --- |
 | **Benchmark panel size** | During a benchmark, its panel takes the place of this one. Compact leaves only the time left on screen while it measures; Full shows the advanced view. The panel key switches between them, then hides the panel. | Compact, Full | Compact | at once |
 | **Benchmark panel position** | Where it stands. | the four corners, Top center, Bottom center | Top left | at once |
-| **Measure this game** | Writes frame times, shaders compiled and memory, minute by minute, in `%APPDATA%\Coroq\sessions`. Nothing leaves your PC. Shown in a game started from the launcher. | Off, On | Off | at once |
+| **Measure this session** | Writes frame times, shaders compiled and memory, minute by minute, in `%APPDATA%\Coroq\sessions`. Nothing leaves your PC. Shown in a game started from the launcher. | Off, On | Off | at once |
 | **Limited by** | A reading, not a setting: what has held the frame rate back over the last 2 seconds (graphics card, processor, video memory, system memory, frame limit or shader preparation). | | | |

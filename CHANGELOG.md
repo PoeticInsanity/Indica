@@ -180,7 +180,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   The performance panel (F9) names the one at work. Off stays off, and nothing changes on AMD and Intel cards
   (`COROQ_TICK_PACE=frames`: only while Coroq generates frames, as in 1.4.1; `0`: never).
   `COROQ_TURNS=COROQ_TICK_PACE:8` compares both in one run.
-- **Launcher and in-game menu:** The texts of the game page and of the graphics settings, in the launcher and in F10, use
+- **Launcher and in-game menu:** The texts of the game page and of the settings, in the launcher and in F10, use
   the words PC players use, such as crash, VRAM, GPU, FPS, frame, render resolution or recompiling the shaders, instead
   of describing them, in the nine languages. The frame rate limit has one name everywhere, with FPS in it in every
   language but English and Chinese.
