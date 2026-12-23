@@ -368,6 +368,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   for two seconds.
 - **Launcher:** Started a second time while it was still opening, the launcher said that it was already open. The first
   one now comes to the front, and one that was closing is waited for.
+- **Launcher:** The import from Kelvaroq left every save out as soon as Coroq had one of its own, and said that the saves
+  were copied. Each save is now copied on its own. One that Coroq already has under the same name stays as it is, and
+  the launcher says how many were left out.
 - **Launcher and Setup:** After a repair or an update that did not go through, the text and its button lead to the
   release page of the repository, where Coroq is downloaded. They led to coroq.app, which has no download.
 - **Performance panel:** "Hitches" counts only the frames twice as long as the ones around them, at least 8 ms longer.

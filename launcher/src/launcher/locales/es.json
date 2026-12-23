@@ -174,6 +174,8 @@
   "formerFailed": "Carpeta antigua no movida: {0}",
   "kelvaroqImportTitle": "Importación desde Kelvaroq",
   "kelvaroqImport": "Ajustes, biblioteca y partidas guardadas copiados.",
+  "kelvaroqImportKeptOne": "Una partida no se ha copiado: Coroq ya tiene una con el mismo nombre.",
+  "kelvaroqImportKeptMany": "{0} partidas no se han copiado: Coroq ya tiene otras con el mismo nombre.",
   "kelvaroqImportCopying": "Copiando tus juegos, partidas guardadas y ajustes: {0} de {1} MB",
   "kelvaroqImportOpen": "Kelvaroq está abierto, así que no se copió nada. Ciérralo y vuelve a iniciar Coroq para recuperar tus juegos, partidas guardadas y ajustes.",
   "kelvaroqImportPartly": "Archivos no copiados: {0}; el primero es {1}. Coroq lo intenta de nuevo en el próximo inicio.",

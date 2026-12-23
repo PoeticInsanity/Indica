@@ -1,13 +1,15 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Windows.Controls;
 
 namespace Coroq {
 internal static class KelvaroqImportChecks {
-    const string Suite = "kelvaroqImport", SaveFolder = @"data\7952987A\saves\0009000000000001\SAVE_1~00ff", Slot = SaveFolder + @"\v57\0", Theirs = "{\"schema_version\":2,\"library\":[{\"title\":\"theirs\"}]}",
+    const string Suite = "kelvaroqImport", Saves = @"data\7952987A\saves\0009000000000001\00000000-0000-0000-0000-00007952987a\", SaveFolder = Saves + "SAVE_1~00ff", Slot = SaveFolder + @"\v57\0", Theirs = "{\"schema_version\":2,\"library\":[{\"title\":\"theirs\"}]}",
         Empty = "{\"schema_version\":2,\"library\":[]}", Used = "{\"schema_version\":2,\"library\":[{\"title\":\"ours\"}]}";
     static void Need(bool ok,string what) { if (!ok) throw new InvalidOperationException(Suite + ": " + what); }
     static void Put(string path,string text) { Directory.CreateDirectory(Path.GetDirectoryName(path)); File.WriteAllText(path,text); }
@@ -28,7 +30,7 @@ internal static class KelvaroqImportChecks {
             Put(Path.Combine(FromLocal,"data","7952987A","storage","settings","s"),"theirs");
         }
         internal void Run(Action<long,long> progress = null,int wait = 0) {
-            KelvaroqImport.Imported = KelvaroqImport.Library = KelvaroqImport.Elsewhere = KelvaroqImport.Stopped = false; KelvaroqImport.Trouble = null; KelvaroqImport.Said.Clear();
+            KelvaroqImport.Imported = KelvaroqImport.Library = KelvaroqImport.Elsewhere = KelvaroqImport.Stopped = false; KelvaroqImport.SavesKept = 0; KelvaroqImport.Trouble = null; KelvaroqImport.Said.Clear();
             KelvaroqImport.Run(Roaming,Local,progress,wait);
         }
         internal bool Whole {
@@ -52,6 +54,7 @@ internal static class KelvaroqImportChecks {
             Cuts(Path.Combine(root,"cut"));
             Waiting(Path.Combine(root,"open"));
             Kept(Path.Combine(root,"kept"));
+            Beside(Path.Combine(root,"beside"));
             Unread(Path.Combine(root,"unread"));
             Room(Path.Combine(root,"room"));
             Linked(Path.Combine(root,"linked"));
@@ -64,7 +67,7 @@ internal static class KelvaroqImportChecks {
             }
         } finally {
             KelvaroqImport.FreeSpace = free; KelvaroqImport.Playing = playing; KelvaroqImport.Step = null;
-            KelvaroqImport.Imported = KelvaroqImport.Library = KelvaroqImport.Elsewhere = KelvaroqImport.Stopped = false; KelvaroqImport.Trouble = null; KelvaroqImport.Said.Clear();
+            KelvaroqImport.Imported = KelvaroqImport.Library = KelvaroqImport.Elsewhere = KelvaroqImport.Stopped = false; KelvaroqImport.SavesKept = 0; KelvaroqImport.Trouble = null; KelvaroqImport.Said.Clear();
         }
     }
 
@@ -120,12 +123,27 @@ internal static class KelvaroqImportChecks {
         Put(Path.Combine(pc.To,"settings"),Used);
         string own = Path.Combine(pc.ToLocal,SaveFolder,"v3","0");
         Put(own,"played in Coroq");
-        Put(Path.Combine(pc.FromLocal,@"data\7952987A\saves\0009000000000001\SAVE_2~00ee\v4\0"),"second");
+        Put(Path.Combine(pc.FromLocal,Saves + @"SAVE_2~00ee\v4\0"),"second");
         pc.Run();
         Need(File.ReadAllText(own) == "played in Coroq" && Directory.GetDirectories(Path.Combine(pc.ToLocal,SaveFolder)).Length == 1,"a version of Kelvaroq's put beside the save played in Coroq");
-        Need(File.ReadAllText(Path.Combine(pc.ToLocal,@"data\7952987A\saves\0009000000000001\SAVE_2~00ee\v4\0")) == "second","a save Coroq does not have left out");
+        string second = Path.Combine(pc.ToLocal,Saves + @"SAVE_2~00ee\v4\0");
+        Need(File.Exists(second) && File.ReadAllText(second) == "second","a save Coroq does not have left out, because it has another one: " + pc.Heard);
         Need(File.ReadAllText(Path.Combine(pc.To,"settings")) == Used && KelvaroqImport.Imported && !KelvaroqImport.Library,"the library of Coroq replaced: " + pc.Heard);
         Console.WriteLine(Suite + ": a save already played in Coroq keeps its folder to itself, its library too");
+    }
+
+    static void Beside(string root) {
+        var pc = new Pc(root);
+        string theirs = Path.Combine(pc.FromLocal,Saves), ours = Path.Combine(pc.ToLocal,Saves);
+        foreach (string name in new[]{ "SARC0000","SARC0001","SARC0002","SARC0015" }) SaveChecks.Save(theirs,name,"In Kelvaroq",57,4096,1);
+        foreach (string name in new[]{ "SARC0000","SARC0001" }) SaveChecks.Save(ours,name,"In Coroq",3,4096,7);
+        SaveChecks.Save(ours,"SARC0002","In Kelvaroq",2,4096,1);
+        pc.Run();
+        var here = SaveFiles.List(Path.Combine(pc.ToLocal,"data")).Where(s => !s.Damaged).OrderBy(s => s.Name,StringComparer.Ordinal).Select(s => s.Name + " " + s.Caption).ToArray();
+        Need(here.SequenceEqual(new[]{ "SARC0000 In Coroq","SARC0001 In Coroq","SARC0002 In Kelvaroq","SARC0015 In Kelvaroq" }),"saves beside saves: " + String.Join(", ",here));
+        Need(KelvaroqImport.SavesKept == 2,"saves of the same name and not the same, to say: " + KelvaroqImport.SavesKept);
+        Shell.ImportSaidChecks(Path.Combine(root,"said"));
+        Console.WriteLine(Suite + ": one save in Coroq keeps out only the one of its name, which is said with a way to the saves");
     }
 
     static void Unread(string root) {
@@ -204,6 +222,29 @@ internal static class KelvaroqImportChecks {
             Need(heard == "cut","an error of the import lost on its thread");
         } finally { ImportWindow.DelayMs = delay; }
         Console.WriteLine(Suite + ": the window says how much is copied in " + Locale.Codes.Length + " languages, and only for an import that lasts");
+    }
+}
+internal sealed partial class Shell {
+    internal static void ImportSaidChecks(string root) {
+        bool still = Motion.Still, library = KelvaroqImport.Library; int before = KelvaroqImport.SavesKept;
+        UiContext(); Motion.Still = true;
+        try {
+            foreach (string code in Locale.Codes) foreach (int kept in new[]{ 0,1,2 }) foreach (bool all in new[]{ true,false }) {
+                string place = Path.Combine(root,code + kept + all), home = Directory.CreateDirectory(Path.Combine(place,"home")).FullName, said = code + ", " + kept + " kept" + (all ? ", the library too" : "");
+                var shell = new Shell(home,new Preferences { onboarded = true, language = code, data = Path.Combine(place,"data"), cache = Path.Combine(place,"cache"), lastVersion = Product.Version, whatsNewSeen = Product.Version,
+                    library = new List<GameEntry> { new GameEntry { path = Path.Combine(place,"game","game.exe"), title = "Game" } } },false);
+                KelvaroqImport.Library = all; KelvaroqImport.SavesKept = kept;
+                shell.ImportSaid();
+                if (kept == 0 && !all) { if (shell.toastHost.Children.Count > 0) throw new InvalidOperationException("kelvaroqImport: " + said + ": something said"); continue; }
+                string text = String.Join(" | ",LogicalTexts(shell.toastHost));
+                var go = LogicalAll<Button>(shell.toastHost).SingleOrDefault(b => System.Windows.Automation.AutomationProperties.GetName(b) == shell.T("gameTabSaves"));
+                if (text.Contains(shell.T("kelvaroqImport")) != all || text.Contains("{") || (go != null) != (kept > 0) || (kept > 0) != text.Contains(kept == 1 ? shell.T("kelvaroqImportKeptOne") : shell.T("kelvaroqImportKeptMany",kept)))
+                    throw new InvalidOperationException("kelvaroqImport: " + said + ": " + text);
+                if (go == null) continue;
+                go.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                if (shell.page != "details" || shell.detailsTab != "saves") throw new InvalidOperationException("kelvaroqImport: " + said + ": the button leads to " + shell.page + ", " + shell.detailsTab);
+            }
+        } finally { Motion.Still = still; KelvaroqImport.Library = library; KelvaroqImport.SavesKept = before; }
     }
 }
 }

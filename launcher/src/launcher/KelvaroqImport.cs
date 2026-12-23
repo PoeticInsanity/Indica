@@ -22,6 +22,7 @@ internal static class KelvaroqImport {
     static readonly string[] LeftHeads = {"crash-","launcher-crash-","exit-origin"};
     internal static readonly List<string> Said = new List<string>();
     internal static bool Imported, Library, Elsewhere;
+    internal static int SavesKept;
     internal static volatile bool Stopped;
     internal static Problem Trouble;
     internal static Func<string,long> FreeSpace = FormerFolders.Free;
@@ -111,9 +112,10 @@ internal static class KelvaroqImport {
         foreach (var root in due) {
             root.Fresh = root.Missing == null && Unused(root);
             root.Units = Units(root,failed);
-            int all = root.Units.Count;
-            root.Units = root.Units.Where(u => !root.There(u.Rel) || (root.Fresh && OwnFiles.Contains(u.Rel,Files.Names))).ToList();
-            root.Kept = all - root.Units.Count;
+            var there = root.Units.Where(u => root.There(u.Rel) && !(root.Fresh && OwnFiles.Contains(u.Rel,Files.Names))).ToList();
+            root.Units = root.Units.Except(there).ToList();
+            root.Kept = there.Count;
+            SavesKept += there.Count(u => u.Folder && SaveFiles.Differs(Path.Combine(root.From,u.Rel),Path.Combine(root.To,u.Rel)));
         }
         if (!Room(due)) return;
         long total = due.Sum(r => r.Units.Sum(u => u.Bytes)), done = 0;
@@ -180,7 +182,7 @@ internal static class KelvaroqImport {
     static bool Container(string rel) {
         var parts = rel.Split('\\');
         int n = parts.Length;
-        return n >= 4 && Files.Names.Equals(parts[n - 3],"saves") && Hex(parts[n - 4]);
+        return n >= 5 && Files.Names.Equals(parts[n - 4],"saves") && Hex(parts[n - 5]);
     }
     static long Weight(string folder) {
         try {

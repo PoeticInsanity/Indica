@@ -1452,7 +1452,15 @@ internal sealed partial class Shell : Window {
         if (trouble != null && page == "setup") return;
         bool open = trouble != null && trouble.Message == "kelvaroqImportOpen";
         if (trouble != null && (!open || prefs.library.Count == 0)) Toast(T("kelvaroqImportTitle"),locale.Error(trouble),open ? "info" : "error",null,true);
-        else if (trouble == null && KelvaroqImport.Library) Toast(T("kelvaroqImportTitle"),T("kelvaroqImport"),"success");
+        else if (trouble == null) {
+            string said = KelvaroqImport.Library ? T("kelvaroqImport") : null;
+            int kept = KelvaroqImport.SavesKept;
+            if (kept == 0) { if (said != null) Toast(T("kelvaroqImportTitle"),said,"success"); return; }
+            Border holder = null;
+            var g = page == "setup" ? null : current ?? prefs.library.FirstOrDefault();
+            var see = g == null ? null : Btn(T("gameTabSaves"),delegate { Dismiss(holder); OpenTab(g,"saves"); });
+            holder = Toast(T("kelvaroqImportTitle"),locale.Follow(said,kept == 1 ? T("kelvaroqImportKeptOne") : T("kelvaroqImportKeptMany",kept)),"info",see,true);
+        }
     }
     void UpdateOnStart() {
         if (demo) return;

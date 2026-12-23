@@ -489,6 +489,12 @@ internal static class SaveFiles {
             return true;
         } catch (Exception e) { if (e is Problem || e is IOException || e is UnauthorizedAccessException) return false; throw; }
     }
+    internal static bool Differs(string there,string here) {
+        try {
+            var slot = Scan(there,false,false).FirstOrDefault();
+            return slot != null && !slot.Damaged && !SameSlot(slot,here);
+        } catch (Exception e) { if (e is Problem || e is IOException || e is UnauthorizedAccessException) return false; throw; }
+    }
     internal static List<string> Providers(string data) {
         var found = new List<KeyValuePair<DateTime,string>>();
         if (!Directory.Exists(data)) return new List<string>();
