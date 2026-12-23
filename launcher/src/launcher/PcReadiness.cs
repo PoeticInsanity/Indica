@@ -496,12 +496,12 @@ internal static class PcReadiness {
         }
         return rows;
     }
-    internal static void Hags(List<HardwareCheck> checks,int live,int? mode,Locale l,bool nvidia = false) {
+    internal static void Hags(List<HardwareCheck> checks,int live,int? mode,Locale l) {
         if (live == PcFacts.HagsOn || live == PcFacts.HagsUnsupported) { checks.RemoveAll(c => c.Key == "hags"); return; }
         if (live == PcFacts.HagsOff && mode == 2) {
             checks.RemoveAll(c => c.Key == "hags");
             checks.Add(Warn("hags","\uE7F4",l.T("checkHags"),l.T("hagsRestart"),l.T("adviceHagsRestart")));
-        } else if (live == PcFacts.HagsOff && nvidia && !checks.Any(c => c.Key == "hags"))
+        } else if (live == PcFacts.HagsOff && !checks.Any(c => c.Key == "hags"))
             checks.Add(Warn("hags","\uE7F4",l.T("checkHags"),l.T("hagsOff"),l.T("adviceHags")));
     }
     internal static string Report(PcFacts f,string gameFolder,string cacheFolder) {

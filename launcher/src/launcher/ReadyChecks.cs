@@ -95,15 +95,17 @@ internal static class ReadyChecks {
         if (system != null && !said) rows.Add(system);
         if (f.Unmeasured && !f.SystemFree.HasValue) rows.Add(Row("systemDisk","\uEDA2",l.T("checkSystemDisk"),l.T("unknown"),CheckState.Unknown));
         if (f.DriverCache != null) rows.Add(f.DriverCache);
+        bool dlss = GeneratesWithDlss(f);
         if (f.Os == null) {
-            if (f.Scheduling == false) rows.Add(Row("hags",Shell.GlyphOf(0xE7F4),l.T("checkHags"),l.T("hagsOffSetting"),CheckState.Warn,l.T("adviceHags")));
-        } else Engine(rows,f.Os,l);
-        ThisPc(rows,f);
+            if (dlss && f.Scheduling == false) rows.Add(Row("hags",Shell.GlyphOf(0xE7F4),l.T("checkHags"),l.T("hagsOffSetting"),CheckState.Warn,l.T("adviceHags")));
+        } else Engine(rows,f.Os,l,dlss);
+        ThisPc(rows,f,dlss);
         var antivirus = Antivirus(f);
         if (antivirus != null) rows.Add(antivirus);
         return rows;
     }
-    static void Engine(List<HardwareCheck> rows,EngineOs os,Locale l) {
+    static bool GeneratesWithDlss(ReadyFacts f) { var card = f.Pc == null ? null : f.Pc.Preferred; return card != null && card.Rtx; }
+    static void Engine(List<HardwareCheck> rows,EngineOs os,Locale l,bool dlss) {
         string imports = os.MissingImports.Count == 0 ? null
             : l.T("missingImports",l.Series(os.MissingImports.Take(ShownImports).Concat(os.MissingImports.Skip(ShownImports).Take(1).Select(more => "…"))));
         if (os.Supported == false || os.Unsupported)
@@ -111,14 +113,14 @@ internal static class ReadyChecks {
                 (StopWords.Why(l,os.UnsupportedReason) ?? os.UnsupportedReason ?? l.T("adviceWindowsOld")) + (imports == null ? "" : "\n" + imports)));
         else if (imports != null)
             rows.Add(Row("preflight",Shell.GlyphOf(0xE7BA),l.T("checkPreflight"),l.T("importsMissing",os.MissingImports.Count),CheckState.Warn,imports));
-        if (os.Hags == false && os.HagsSupported != false) rows.Add(Row("hags",Shell.GlyphOf(0xE7F4),l.T("checkHags"),l.T("hagsOff"),CheckState.Warn,l.T("adviceHags")));
+        if (dlss && os.Hags == false && os.HagsSupported != false) rows.Add(Row("hags",Shell.GlyphOf(0xE7F4),l.T("checkHags"),l.T("hagsOff"),CheckState.Warn,l.T("adviceHags")));
         bool windows10 = os.Windows11 == false || (os.Build > 0 && os.Build < Requirements.Windows11Build);
         if (!windows10 || os.Missing.Count == 0) return;
         var names = os.Missing.Select(m => Feature(l,m.Key) + (m.Value > 0 ? " (build " + m.Value + ")" : ""));
         rows.Add(Row("windows11",Shell.GlyphOf(0xE770),l.T("checkWindows11"),l.T("windows11Missing",os.Missing.Count),CheckState.Warn,l.T("adviceWindows11",l.Series(names))));
     }
     static string Feature(Locale l,string id) { return l.Strings.ContainsKey("os_" + id) ? l.T("os_" + id) : id; }
-    static void ThisPc(List<HardwareCheck> rows,ReadyFacts f) {
+    static void ThisPc(List<HardwareCheck> rows,ReadyFacts f,bool dlss) {
         if (f.Facts == null) return;
         var l = f.Words;
         var card = f.Pc == null ? null : f.Pc.Preferred;
@@ -129,7 +131,7 @@ internal static class ReadyChecks {
             int at = Anchors.TryGetValue(row.Key,out anchor) ? rows.FindLastIndex(c => c.Key == anchor) : -1;
             if (at >= 0) rows.Insert(at + 1,row); else rows.Add(row);
         }
-        PcReadiness.Hags(rows,f.Facts.Hags,f.SchedulingMode,l,card != null && card.vendor == 0x10de);
+        if (dlss) PcReadiness.Hags(rows,f.Facts.Hags,f.SchedulingMode,l);
     }
     static HardwareCheck Antivirus(ReadyFacts f) {
         if (!f.Antivirus.HasValue) return null;

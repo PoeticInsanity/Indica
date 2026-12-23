@@ -129,13 +129,11 @@ internal static class PcReadinessChecks {
             need(hags.Count == 1 && hags[0].Value == l.T("hagsRestart"),"asked for but not live: a restart in " + code);
             var silent = new List<HardwareCheck>();
             PcReadiness.Hags(silent,PcFacts.HagsOff,null,l);
-            need(silent.Count == 0,"off on another card while the settings say nothing: no row in " + code);
-            PcReadiness.Hags(silent,PcFacts.HagsOff,null,l,true);
-            need(silent.Count == 1 && silent[0].Value == l.T("hagsOff") && silent[0].State == CheckState.Warn,"off on an NVIDIA card while the settings say nothing: off in " + code);
-            PcReadiness.Hags(silent,PcFacts.HagsOff,1,l,true);
+            need(silent.Count == 1 && silent[0].Value == l.T("hagsOff") && silent[0].State == CheckState.Warn,"off while the settings say nothing: off in " + code);
+            PcReadiness.Hags(silent,PcFacts.HagsOff,1,l);
             need(silent.Count == 1,"off: one row in " + code);
             var unknown = new List<HardwareCheck>();
-            PcReadiness.Hags(unknown,PcFacts.HagsUnknown,null,l,true);
+            PcReadiness.Hags(unknown,PcFacts.HagsUnknown,null,l);
             need(unknown.Count == 0,"a state not read: no row in " + code);
         }
         need(PcReadiness.Found(PcReadiness.Remappers,new[]{"rewasd","rewasdengine"}).Count == 1,"one name per program");

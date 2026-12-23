@@ -57,6 +57,7 @@ internal static class CardMatrixChecks {
         Need(cards.Count >= 24 && cards.Select(c => c.Word).Distinct().Count() == cards.Count,"the engine's table: " + cards.Count + " cards");
         foreach (var card in cards) {
             Offers(card);
+            Scheduler(card);
             foreach (string code in Locale.Codes) Words(card,new Locale(code,code));
         }
         int ranked = Ranks();
@@ -75,6 +76,21 @@ internal static class CardMatrixChecks {
             for (int i = 1; i < rank.Length; i++)
                 Need(Estimate(rank[i - 1]) <= Estimate(rank[i]),rank[i - 1] + " is estimated at " + Estimate(rank[i - 1]) + ", the stronger " + rank[i] + " at " + Estimate(rank[i]));
         return SlowestFirst.SelectMany(rank => rank).Distinct().Count();
+    }
+
+    static void Scheduler(Card card) {
+        var l = new Locale("en","en");
+        bool asks = GpuFamily.OfTier(card.Said("tier")) > 0;
+        Action<string,Action<ReadyFacts>> off = (how,change) => {
+            var f = ReadyFacts.Sample(card.Pc(32),l,n => n.ToString(),@"D:\cache","coroq-engine.exe");
+            f.Facts.Hags = PcFacts.HagsUnknown;
+            change(f);
+            Same(ReadyChecks.Rows(f).Any(r => r.Key == "hags"),asks,card.Word + ": Windows' GPU scheduler asked for, " + how);
+        };
+        off("off in its settings",f => f.Scheduling = false);
+        off("off in the engine's report",f => f.Os = new EngineOs { Hags = false, HagsSupported = true });
+        off("off on the card",f => f.Facts.Hags = PcFacts.HagsOff);
+        off("on after a restart",f => { f.Facts.Hags = PcFacts.HagsOff; f.SchedulingMode = 2; });
     }
 
     static void Offers(Card card) {

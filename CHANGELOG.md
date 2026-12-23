@@ -276,6 +276,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher:** Before the first benchmark, the line under Frame generation about too few rendered frames goes by the
   card. It went by its memory: with 16 GB there was none, even for a Radeon RX 9060 XT or an Arc A770, which are
   estimated under 30 images per second without it.
+- **Launcher:** Windows' GPU scheduler is asked for on a GeForce RTX only, the cards whose DLSS makes frames. While it
+  was off, a GeForce GTX, a Radeon or an Arc was told to turn it on and to restart the PC, for a frame generation
+  these cards do not have.
 - **Launcher:** In English, an agent's request says how many runs it asks for. It said "Games: 3" under the name of one
   game.
 - **Launcher and Setup:** The notes shown on hover are written in the same letters as the rest. They had those of
