@@ -980,7 +980,8 @@ const LASTING_BANK: Duration = Duration::from_secs(8);
 
 fn bump(p: &Arc<Pending>) {
     let mut queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
-    if p.queue_state.load(Ordering::Relaxed) == REQUESTED {
+    if matches!(p.queue_state.load(Ordering::Relaxed), NOTED_SLOW | REQUESTED) {
+        p.queue_state.store(REQUESTED, Ordering::Relaxed);
         queue.requested.push_front(p.clone());
     }
 }
@@ -990,7 +991,7 @@ fn claim(p: &Pending) -> Option<pressure::Permit<'static>> {
     let limit = pressure::limit_for(asked);
     let _queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
     let state = p.queue_state.load(Ordering::Relaxed);
-    if p.scheduled() || (state != QUEUED && state != REQUESTED) {
+    if p.scheduled() || !(QUEUED..=REQUESTED).contains(&state) {
         return None;
     }
     let (_, permit) = pressure::take_for(asked, limit, || {
@@ -1935,7 +1936,7 @@ pub(crate) fn start_time_left() -> Option<Duration> {
         queue
             .slow
             .iter()
-            .filter(|(_, p)| p.queue_state.load(Ordering::Relaxed) == REQUESTED)
+            .filter(|(_, p)| matches!(p.queue_state.load(Ordering::Relaxed), NOTED_SLOW | REQUESTED))
             .fold((0u64, 0usize), |(ms, n), ((std::cmp::Reverse(cost), _), _)| (ms + cost, n + 1))
     };
     let waiting = usize::try_from(WAITING.load(Ordering::Relaxed)).unwrap_or(usize::MAX);
@@ -2077,8 +2078,9 @@ fn one_budget() -> bool {
 const NOT_QUEUED: u8 = 0;
 const AHEAD: u8 = 1;
 const QUEUED: u8 = 2;
-const REQUESTED: u8 = 3;
-const MAKING: u8 = 4;
+const NOTED_SLOW: u8 = 3;
+const REQUESTED: u8 = 4;
+const MAKING: u8 = 5;
 
 struct Queue {
     queued: VecDeque<Arc<Pending>>,
@@ -2178,7 +2180,7 @@ impl Queue {
 
     fn push(&mut self, p: &Arc<Pending>, priority: u8) -> Option<bool> {
         let prev = p.queue_state.load(Ordering::Relaxed);
-        if prev >= priority {
+        if prev >= priority || (prev == NOTED_SLOW && !slow::asked_first()) {
             return None;
         }
         p.queue_state.store(priority, Ordering::Relaxed);
@@ -2192,10 +2194,10 @@ impl Queue {
 
     fn push_slow(&mut self, p: &Arc<Pending>, ms: u64) -> Option<bool> {
         let prev = p.queue_state.load(Ordering::Relaxed);
-        if prev >= REQUESTED {
+        if prev >= NOTED_SLOW {
             return None;
         }
-        p.queue_state.store(REQUESTED, Ordering::Relaxed);
+        p.queue_state.store(NOTED_SLOW, Ordering::Relaxed);
         self.slow_seq += 1;
         self.slow.insert((std::cmp::Reverse(ms), self.slow_seq), p.clone());
         Some(prev == NOT_QUEUED || prev == AHEAD)
@@ -2254,14 +2256,7 @@ impl Queue {
         background: impl FnOnce() -> usize,
         behind: impl FnOnce() -> usize,
     ) -> Option<(Arc<Pending>, bool)> {
-        let requested = std::iter::from_fn(|| self.requested.pop_front())
-            .find(|p| p.queue_state.load(Ordering::Relaxed) == REQUESTED)
-            .or_else(|| {
-                std::iter::from_fn(|| self.slow.pop_first().map(|(_, p)| p))
-                    .find(|p| p.queue_state.load(Ordering::Relaxed) == REQUESTED)
-            });
-        let p = requested.or_else(|| self.take_queued());
-        if let Some(p) = p {
+        if let Some(p) = self.take_requested().or_else(|| self.take_queued()) {
             p.queue_state.store(MAKING, Ordering::Relaxed);
             return Some((p, false));
         }
@@ -2295,14 +2290,18 @@ impl Queue {
     }
 
     fn pop_requested(&mut self) -> Option<Arc<Pending>> {
-        let p = std::iter::from_fn(|| self.requested.pop_front())
+        let p = self.take_requested()?;
+        p.queue_state.store(MAKING, Ordering::Relaxed);
+        Some(p)
+    }
+
+    fn take_requested(&mut self) -> Option<Arc<Pending>> {
+        std::iter::from_fn(|| self.requested.pop_front())
             .find(|p| p.queue_state.load(Ordering::Relaxed) == REQUESTED)
             .or_else(|| {
                 std::iter::from_fn(|| self.slow.pop_first().map(|(_, p)| p))
-                    .find(|p| p.queue_state.load(Ordering::Relaxed) == REQUESTED)
-            })?;
-        p.queue_state.store(MAKING, Ordering::Relaxed);
-        Some(p)
+                    .find(|p| p.queue_state.load(Ordering::Relaxed) == NOTED_SLOW)
+            })
     }
 }
 
@@ -4225,6 +4224,57 @@ mod behind_tests {
         assert_eq!(taken(&mut queue, 1, 2), Some(("third".to_owned(), false)));
         assert_eq!(taken(&mut queue, 1, 2), Some(("second".to_owned(), true)));
         assert!(taken(&mut queue, 9, 9).is_none() && !queue.has_work());
+    }
+}
+
+#[cfg(test)]
+mod noted_slow_tests {
+    use super::*;
+
+    fn named(key: &str) -> Arc<Pending> {
+        Arc::new(Pending { key: key.to_owned(), ..Pending::new(Vec::new(), None) })
+    }
+
+    fn taken(queue: &mut Queue, for_draws_alone: bool) -> Option<String> {
+        let p = if for_draws_alone { queue.pop_requested() } else { queue.pop_within(|| 1, || 1).map(|(p, _)| p) };
+        p.map(|p| p.key.clone())
+    }
+
+    #[test]
+    fn one_that_a_draw_waits_for_is_made_before_the_slower_ones_nothing_waits_for() {
+        for for_draws_alone in [false, true] {
+            let mut queue = Queue::new();
+            let [slowest, slower, slow, listed] = ["slowest", "slower", "slow", "listed"].map(named);
+            assert_eq!(queue.push(&listed, QUEUED), Some(true));
+            for (p, ms) in [(&slow, 3_793), (&slowest, 10_499), (&slower, 9_177)] {
+                assert_eq!(queue.push_slow(p, ms), Some(true));
+                assert_eq!(queue.push_slow(p, ms), None);
+                assert_eq!(queue.push(p, QUEUED), None);
+            }
+            assert_eq!(queue.push(&slow, REQUESTED), Some(false), "it is counted among those to make already");
+            assert_eq!(queue.push(&slow, REQUESTED), None, "each draw asks for it");
+            assert_eq!(queue.push_slow(&slow, 3_793), None);
+            for key in ["slow", "slowest", "slower"] {
+                assert_eq!(taken(&mut queue, for_draws_alone).as_deref(), Some(key));
+            }
+            assert_eq!(taken(&mut queue, false).as_deref(), Some("listed"));
+            assert!(!queue.has_work());
+        }
+    }
+
+    #[test]
+    fn its_old_place_among_the_slow_ones_gives_nothing_more() {
+        let mut queue = Queue::new();
+        let [slowest, asked] = ["slowest", "asked"].map(named);
+        assert_eq!([queue.push_slow(&slowest, 9_177), queue.push_slow(&asked, 3_793)], [Some(true); 2]);
+        assert_eq!(queue.push(&asked, REQUESTED), Some(false));
+        assert_eq!(taken(&mut queue, false).as_deref(), Some("asked"));
+        asked.slow.store(true, Ordering::Relaxed);
+        assert!(!queue.restore(&asked, false));
+        assert_eq!(taken(&mut queue, false).as_deref(), Some("asked"));
+        assert_eq!(taken(&mut queue, false).as_deref(), Some("slowest"));
+        assert_eq!(taken(&mut queue, false), None);
+        assert!(!queue.has_work());
     }
 }
 

@@ -263,6 +263,19 @@ pub(in crate::pipeline) fn on() -> bool {
     })
 }
 
+pub(super) fn asked_first() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var_os("COROQ_SLOW_ASKED_FIRST").is_none_or(|v| v.to_str().map(str::trim) != Some("0"));
+        tracing::info!(
+            on,
+            "pipelines: one noted slow that a draw or a dispatch waits for is made before the slower ones nothing waits \
+             for (COROQ_SLOW_ASKED_FIRST=0: at its rank among them, as before)"
+        );
+        on
+    })
+}
+
 static FIRST: AtomicU64 = AtomicU64::new(0);
 
 pub(in crate::pipeline) fn first(p: &Arc<Pending>) {

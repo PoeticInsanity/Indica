@@ -185,6 +185,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Diagnostics:** A simulated card (`COROQ_CARD_EMULATE_MB`) had 250 to 500 MB less for the game than its size.
   Windows keeps 768 MB of any card, and the simulation counted 512 and rounded the rest up. It now counts what Windows
   keeps (`COROQ_CARD_EMULATE_KEPT_MB=512`: the former calculation).
+- **Engine and performance:** While it loads, the game could stand still for a shader the engine had noted as slow to
+  make: where every compile the PC's memory allows was taken, the shader kept its rank behind thousands the game had not
+  asked for yet, 8 seconds in all on a simulated PC of 16 GB. One the game waits for is now made next, in play too
+  (`COROQ_SLOW_ASKED_FIRST=0`: at its rank, as before).
 
 ## [1.4.2] - 2026-12-23
 
