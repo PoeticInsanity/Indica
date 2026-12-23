@@ -34,6 +34,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   made within that many seconds, and the engine makes them while the world loads. In 20 of our benchmarks the world
   already started with 1,300 to 3,600 of them left, and no draw waited for one afterwards. A pipeline asked for, or
   noted as slow to make, is still waited for.
+- **Diagnostics:** Once a minute, the log says how many handles, window objects and drawing objects of Windows the game
+  holds: a leak shows there in a session of hours. In runs of 5 minutes with an RTX 5080: 4,277 to 4,607 handles, about
+  10 more a minute, and 140 objects of both other kinds.
 - **Diagnostics:** Once a minute, the log sets the time that went by in the game beside the real one, with the shortest
   and the longest frame and how many were shorter than a 60th of a second. It shows whether the game keeps the right
   speed at a high frame rate (`COROQ_CLOCK_TOLD=0`: not said).

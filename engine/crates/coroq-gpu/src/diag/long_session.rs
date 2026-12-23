@@ -119,10 +119,23 @@ fn process_memory() -> [u64; 2] {
     [c.PagefileUsage as u64, c.WorkingSetSize as u64]
 }
 
+fn held_of_windows() -> [u32; 3] {
+    use windows_sys::Win32::System::Threading::{
+        GR_GDIOBJECTS, GR_USEROBJECTS, GetCurrentProcess, GetGuiResources, GetProcessHandleCount,
+    };
+    let mut handles = 0;
+    unsafe {
+        let process = GetCurrentProcess();
+        GetProcessHandleCount(process, &mut handles);
+        [handles, GetGuiResources(process, GR_USEROBJECTS), GetGuiResources(process, GR_GDIOBJECTS)]
+    }
+}
+
 fn line(minute: u64, hours: f64, heaps_minute: [u64; 2], [frames, seconds, slowest]: [f64; 3]) {
     let mb = |b: u64| b >> 20;
     let frame_ms = if frames > 0.0 { seconds * 1e3 / frames } else { 0.0 };
     let [private, working] = process_memory();
+    let [handles, windows, drawing] = held_of_windows();
     let v = crate::submission::descriptor::view_census();
     let alive: u64 = v.by_kind.iter().sum();
     let kinds = ["of resources", "placed", "constant", "samplers", "of nothing"];
@@ -166,7 +179,8 @@ fn line(minute: u64, hours: f64, heaps_minute: [u64; 2], [frames, seconds, slowe
          their table lists' room {} MB, {lists_let_go} lists let theirs go ({} MB) since the start; caches by heap: \
          {runs} runs of the memory by address, {picks}, {} forgotten with their heap since the start; the heaps' \
          published lists kept {} ({} KB); the streamed textures' heaps: {textures}; in the minute {} heaps of their \
-         own, {} made past the target",
+         own, {} made past the target; held of Windows: {handles} handles, {windows} window objects, {drawing} drawing \
+         objects",
         slowest * 1e3,
         mb(private),
         mb(working),
@@ -196,7 +210,7 @@ fn line(minute: u64, hours: f64, heaps_minute: [u64; 2], [frames, seconds, slowe
 
 #[cfg(test)]
 mod tests {
-    use super::{PACE_BUCKETS, pace_of};
+    use super::{PACE_BUCKETS, held_of_windows, pace_of};
 
     #[test]
     fn pacing_counts_long_frames_and_the_99th_percentile() {
@@ -208,5 +222,18 @@ mod tests {
         pace[120] = 3;
         pace[PACE_BUCKETS - 1] = 1;
         assert_eq!(pace_of(&pace), Some((1000, 10, 4, 33)));
+    }
+
+    #[test]
+    fn a_handle_left_open_is_counted_and_a_closed_one_is_not() {
+        use windows_sys::Win32::Foundation::CloseHandle;
+        use windows_sys::Win32::System::Threading::CreateEventW;
+        const LEFT: i64 = 1_000;
+        let now = || i64::from(held_of_windows()[0]);
+        let before = now();
+        let left: Vec<_> = (0..LEFT).map(|_| unsafe { CreateEventW(std::ptr::null(), 0, 0, std::ptr::null()) }).collect();
+        assert!(now() - before > LEFT * 9 / 10);
+        left.into_iter().for_each(|event| assert_ne!(unsafe { CloseHandle(event) }, 0));
+        assert!((now() - before).abs() < LEFT / 10);
     }
 }
