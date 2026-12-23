@@ -18,7 +18,7 @@ pub use displayed::{
     choice_offered as cap_frames_offered, forced as cap_frames_forced, pictures_now,
     set_setting as set_cap_frames, setting as cap_frames_setting,
 };
-pub(crate) use displayed::displayed_cap;
+pub(crate) use displayed::{displayed_cap, title_rate_allowed};
 pub(crate) use flip_pace::note_vsync;
 
 const WAIT_EXPIRED: HRESULT = S_FALSE;
@@ -884,6 +884,19 @@ mod tests {
         c.clocks = [Clock { start, first: 12 }; 3];
         c.take_title_interval(Duration::from_micros(33_333), false);
         assert!(c.clocks.iter().all(|k| k.start > start));
+    }
+
+    #[test]
+    fn the_rate_a_limit_leaves_the_title_counts_its_generated_pictures() {
+        let mut c = pacer_at(Instant::now(), Duration::from_micros(33_333));
+        let allowed = |c: &Pacer| [0, 1, 2].map(|generated| c.allows(generated).map(|rate| rate.round() as u32));
+        assert_eq!(allowed(&c), [Some(30); 3]);
+        c.select_rate(Some(60.0), false, true, true);
+        assert_eq!(allowed(&c), [Some(60), Some(30), Some(20)]);
+        c.select_rate(Some(40.0), false, true, false);
+        assert_eq!(allowed(&c), [Some(40); 3]);
+        c.select_rate(Some(1000.0), false, true, true);
+        assert_eq!(allowed(&c), [None; 3]);
     }
 
     #[test]

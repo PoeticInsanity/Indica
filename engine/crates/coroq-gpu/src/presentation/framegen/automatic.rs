@@ -12,6 +12,8 @@ pub const SUSPEND_UNDER_FPS: f64 = 30.0;
 pub const SUSPEND_AFTER: u32 = 3;
 pub const REARM_FROM_FPS: f64 = 40.0;
 pub const REARM_AFTER: u32 = 2;
+const HELD_SHARE: f64 = 0.95;
+const LEAST_ALLOWED: f64 = SUSPEND_UNDER_FPS * HELD_SHARE;
 
 const FOOTPRINT_4K_MB: u64 = 630;
 
@@ -137,6 +139,7 @@ impl Machine {
         &mut self,
         active: bool,
         (fps, seconds, world): (f64, f64, bool),
+        allowed: Option<f64>,
         room: impl FnOnce() -> Option<Room>,
         footprint_mb: u64,
     ) -> Option<Change> {
@@ -159,7 +162,7 @@ impl Machine {
         self.length = 0.0;
         self.base = Some(base);
         if !self.suspended {
-            self.low = if base < SUSPEND_UNDER_FPS {
+            self.low = if base < suspends_under(allowed) {
                 self.low + 1
             } else {
                 0
@@ -171,7 +174,9 @@ impl Machine {
                 (true, Some(Reason::LowBase), 0, 0);
             return Some(Change::Suspended { base });
         }
-        if base < REARM_FROM_FPS {
+        let too_little = allowed.filter(|&rate| rate < LEAST_ALLOWED);
+        if base < REARM_FROM_FPS || too_little.is_some() {
+            self.base = Some(too_little.map_or(base, |rate| rate.min(base)));
             self.high = 0;
             self.reason = Some(Reason::LowBase);
             return None;
@@ -190,6 +195,11 @@ impl Machine {
         self.reason = Some(Reason::VramShort);
         first.then_some(Change::Short { base, room })
     }
+}
+
+fn suspends_under(allowed: Option<f64>) -> f64 {
+    let held = allowed.filter(|&rate| rate >= LEAST_ALLOWED);
+    held.map_or(SUSPEND_UNDER_FPS, |rate| (rate * HELD_SHARE).min(SUSPEND_UNDER_FPS))
 }
 
 fn median(rates: &mut [f32]) -> f64 {
@@ -276,11 +286,27 @@ fn room_now() -> Option<Room> {
     crate::memory::card_budget::figures().map(|f| Room::of(&f))
 }
 
+fn knows_the_limit() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = forced_of(std::env::var("COROQ_FG_AUTO_LIMIT").ok().as_deref()).unwrap_or(true);
+        tracing::info!(
+            on,
+            "frame generation: the automatic mode {} a rate that the frame limit itself holds (COROQ_FG_AUTO_LIMIT)",
+            if on { "knows" } else { "takes for a slow PC" }
+        );
+        on
+    })
+}
+
 pub(crate) fn second(fps: f64, seconds: f64, world: bool) {
     let active = on() && dlssfg::requested();
     let footprint = footprint_mb(crate::presentation::upscale::dlss::output_size());
+    let allowed = (active && knows_the_limit())
+        .then(|| crate::submission::frame::title_rate_allowed(dlssfg::each_once_asked()))
+        .flatten();
     let mut m = machine();
-    let change = m.second(active, (fps, seconds, world), room_now, footprint);
+    let change = m.second(active, (fps, seconds, world), allowed, room_now, footprint);
     HOLDING.store(m.suspended(), Relaxed);
     drop(m);
     let room = |r: Option<Room>| {
@@ -345,4 +371,68 @@ pub fn report_of(on: bool, asked: bool, m: &Machine) -> Report {
 
 pub fn report() -> Report {
     report_of(on(), dlssfg::requested(), &machine())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Title {
+        alone: f64,
+        limit: Option<f64>,
+        each: u32,
+    }
+
+    impl Title {
+        fn allowed(&self) -> Option<f64> {
+            self.limit.map(|limit| limit / f64::from(1 + self.each))
+        }
+
+        fn rate(&self, generating: bool) -> f64 {
+            let most = if generating { self.allowed() } else { self.limit };
+            most.map_or(self.alone, |most| self.alone.min(most * 0.9995))
+        }
+
+        fn minutes(&self, m: &mut Machine, minutes: u32, told: bool) -> Vec<Change> {
+            let allowed = self.allowed().filter(|_| told);
+            let mut changes = Vec::new();
+            for _ in 0..minutes * 60 {
+                let rate = self.rate(!m.suspended());
+                changes.extend(m.second(true, (rate, 1.0, true), allowed, || None, 200));
+            }
+            changes
+        }
+    }
+
+    #[test]
+    fn a_limit_that_holds_the_title_at_thirty_does_not_stop_the_generation() {
+        let sixty = Title { alone: 47.0, limit: Some(60.0), each: 1 };
+        assert_eq!(sixty.minutes(&mut Machine::new(), 10, true), []);
+        assert_eq!(sixty.minutes(&mut Machine::new(), 10, false).len(), 24);
+        let a_television = Title { alone: 47.0, limit: Some(59.0), each: 1 };
+        assert_eq!(a_television.minutes(&mut Machine::new(), 10, true), []);
+    }
+
+    #[test]
+    fn a_limit_that_leaves_the_title_under_thirty_stops_the_generation_once() {
+        let mut m = Machine::new();
+        let three = Title { alone: 47.0, limit: Some(60.0), each: 2 };
+        let changes = three.minutes(&mut m, 10, true);
+        assert!(matches!(changes[..], [Change::Suspended { base }] if base < 20.0), "{changes:?}");
+        assert_eq!(m.base(), Some(20.0));
+        let raised = Title { limit: Some(120.0), ..three };
+        assert!(matches!(raised.minutes(&mut m, 1, true)[..], [Change::Rearmed { .. }]));
+    }
+
+    #[test]
+    fn a_title_too_slow_for_its_limit_still_stops_the_generation() {
+        for limit in [None, Some(60.0), Some(120.0)] {
+            let slow = Title { alone: 27.0, limit, each: 1 };
+            let mut m = Machine::new();
+            assert_eq!(slow.minutes(&mut m, 10, true), [Change::Suspended { base: 27.0 }], "{limit:?}");
+            assert_eq!(m.base(), Some(27.0));
+        }
+        let close = Title { alone: 29.0, limit: Some(120.0), each: 1 };
+        assert_eq!(close.minutes(&mut Machine::new(), 1, true), [Change::Suspended { base: 29.0 }]);
+    }
 }

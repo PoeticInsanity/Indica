@@ -481,6 +481,11 @@ fn asked_each_of(asked: u32) -> u32 {
     }
 }
 
+pub(crate) fn each_once_asked() -> u32 {
+    let each = asked_each();
+    offered().map_or(each, |(_, most)| each.min(most.max(1)))
+}
+
 pub fn request() -> (&'static str, u32) {
     let provider = if super::xefg::asked() {
         "xess"

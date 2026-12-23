@@ -513,6 +513,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   game made as many images. Off on AMD and Intel cards until it is measured there (`COROQ_PRESENT_QUEUE_WAKE=0`: as
   before, `1`: on every card). The log gives the time these pictures stay, and `COROQ_TURNS=COROQ_PRESENT_QUEUE_WAKE:10`
   compares both in one run, without `COROQ_CARD_HELD`, whose own small works do the same.
+- **Upscaling and frame generation:** With a limit of 60 FPS, ×2 and the automatic mode, frame generation no longer goes
+  on and off without end. The limit then holds the game at 30 images calculated a second, and the automatic mode took
+  that for a PC too slow: it stopped the generation after 30 seconds, and brought it back 20 seconds after the game had
+  gone above 40. A rate that the limit itself holds at 30 is now enough. Where the limit leaves the game under 30, such
+  as 60 FPS at ×3, the generation stops once and comes back when the limit or the multiplier allows it
+  (`COROQ_FG_AUTO_LIMIT=0`: as before).
 - **Upscaling and frame generation:** With Frame Warp and generated pictures together, generated pictures could go
   missing, and the game's own come too early. Each time the game gave an image, the pictures of the one before that had
   not been shown yet were let go at once. On a GeForce RTX 5080 that makes 40 images a second, nearly every generated

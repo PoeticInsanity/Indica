@@ -103,6 +103,10 @@ pub(crate) fn displayed_cap() -> Option<Limit> {
     lock_pacer().displayed
 }
 
+pub(crate) fn title_rate_allowed(generated: u32) -> Option<f64> {
+    lock_pacer().allows(generated)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Asked {
     rate: Option<f64>,
@@ -147,6 +151,11 @@ impl Pacer {
         if self.displayed.is_some() {
             self.series(dlssfg::pacing_extras(), automatic::holding());
         }
+    }
+
+    pub(super) fn allows(&self, generated: u32) -> Option<f64> {
+        let interval = self.displayed.map_or_else(|| self.paced(), |limit| limit.interval(generated, false));
+        (!interval.is_zero()).then(|| 1.0 / interval.as_secs_f64())
     }
 
     fn series(&mut self, generated: u32, suspended: bool) {
