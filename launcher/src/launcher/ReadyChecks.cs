@@ -123,9 +123,8 @@ internal static class ReadyChecks {
     static void ThisPc(List<HardwareCheck> rows,ReadyFacts f,bool dlss) {
         if (f.Facts == null) return;
         var l = f.Words;
-        var card = f.Pc == null ? null : f.Pc.Preferred;
         var rebar = rows.FirstOrDefault(c => c.Key == "rebar" && c.State == CheckState.Warn && c.Value == l.T("rebarOff"));
-        if (rebar != null) rebar.Advice = PcReadiness.RebarAdvice(card,f.Pc.Cpu,f.Facts,l);
+        if (rebar != null) rebar.Advice = PcReadiness.RebarAdvice(f.Pc,f.Facts,l);
         foreach (var row in PcReadiness.Rows(f.Facts,l,f.Folder,f.Cache,f.Running)) {
             string anchor;
             int at = Anchors.TryGetValue(row.Key,out anchor) ? rows.FindLastIndex(c => c.Key == anchor) : -1;

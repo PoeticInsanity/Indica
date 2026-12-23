@@ -417,14 +417,20 @@ internal static class PcReadiness {
         }
         return null;
     }
-    internal static string RebarAdvice(Gpu g,string cpu,PcFacts f,Locale l) {
+    internal static string RebarWhy(Hardware h) {
+        bool stream = Tuning.LoweredByRebar(h,"streamBudget"), textures = Tuning.LoweredByRebar(h,"textureDetail");
+        return stream && textures ? "rebarOffWhy" : stream ? "rebarOffWhyStream" : textures ? "rebarOffWhyTextures" : "rebarOffWhyCopy";
+    }
+    internal static string RebarAdvice(Hardware h,PcFacts f,Locale l) {
+        var g = h.Preferred;
+        string cpu = h.Cpu, why = l.T(RebarWhy(h));
         var gpu = GpuSupport(g);
         var processor = CpuSupport(cpu);
         var reasons = new List<string>();
         if (gpu == Possible.No) reasons.Add(l.T("rebarGpuOld"));
         if (processor == Possible.No) reasons.Add(l.T("rebarCpuOld"));
         else if (processor == Possible.Likely) reasons.Add(l.T("rebarCpuBoard"));
-        if (gpu == Possible.No || processor == Possible.No) return reasons.Aggregate(l.T("rebarOffWhy"),l.Follow);
+        if (gpu == Possible.No || processor == Possible.No) return reasons.Aggregate(why,l.Follow);
         string vendor = f == null ? "generic" : BoardVendor(f.BoardMaker,f.SystemMaker);
         bool legacy = f != null && f.Firmware == "legacy";
         int? year = f == null ? null : BiosYear(f.BiosDate);
@@ -436,7 +442,7 @@ internal static class PcReadiness {
         steps.Add(l.T("rebarStep_" + vendor));
         if (g != null && g.Nvidia && Regex.IsMatch((g.name ?? "").ToUpperInvariant(),@"\bRTX\s*30[0-9]{2}\b")) steps.Add(l.T("rebarStepVbios"));
         steps.Add(l.T("rebarStepSave"));
-        var text = new List<string> { l.T("rebarOffWhy") };
+        var text = new List<string> { why };
         text.AddRange(reasons);
         string head = l.Sentences(text);
         return head + "\n" + String.Join("\n",steps.Select((s,i) => (i + 1).ToString(CultureInfo.InvariantCulture) + ". " + s));

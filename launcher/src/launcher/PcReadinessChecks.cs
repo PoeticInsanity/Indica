@@ -88,14 +88,29 @@ internal static class PcReadinessChecks {
         need(PcReadiness.Clean("To be filled by O.E.M.") == null && PcReadiness.Clean("  ROG   STRIX ") == "ROG STRIX","OEM placeholders are left empty");
         need(PcReadiness.BiosYear("05/17/2019") == 2019 && PcReadiness.BiosYear("2023-05-17") == 2023 && !PcReadiness.BiosYear("n/a").HasValue,"the BIOS year");
 
+        Func<string,int,long,Hardware> pc = (name,vendor,gib) => {
+            var card = gpu(name,vendor); card.vram = gib << 30; card.cpu_visible = 256L << 20;
+            return new Hardware { gpus = new[]{ card }, Cpu = "AMD Ryzen 7 5800X3D 8-Core Processor", ram = 32L << 30 };
+        };
+        foreach (var said in new[]{ new object[]{"NVIDIA GeForce RTX 3080",0x10de,8L,"rebarOffWhy"}, new object[]{"NVIDIA GeForce RTX 5070",0x10de,12L,"rebarOffWhy"}, new object[]{"NVIDIA GeForce RTX 5080",0x10de,16L,"rebarOffWhyStream"},
+            new object[]{"AMD Radeon RX 6700 XT",0x1002,12L,"rebarOffWhyTextures"}, new object[]{"AMD Radeon RX 9070 XT",0x1002,16L,"rebarOffWhyCopy"}, new object[]{"NVIDIA GeForce GTX 1660",0x10de,6L,"rebarOffWhyCopy"} }) {
+            var h = pc((string)said[0],(int)said[1],(long)said[2]);
+            var off = Tuning.For(h,true); h.Preferred.cpu_visible = h.Preferred.vram; var on = Tuning.For(h,true); h.Preferred.cpu_visible = 256L << 20;
+            string word = off.StreamBudget != on.StreamBudget && off.TextureDetail != on.TextureDetail ? "rebarOffWhy" : off.StreamBudget != on.StreamBudget ? "rebarOffWhyStream"
+                : off.TextureDetail != on.TextureDetail ? "rebarOffWhyTextures" : "rebarOffWhyCopy";
+            need(word == (string)said[3] && PcReadiness.RebarWhy(h) == word,said[0] + " without Resizable BAR: " + PcReadiness.RebarWhy(h) + ", the settings say " + word);
+        }
+
         foreach (string code in Locale.Codes) {
             var l = new Locale(code,code);
             var legacy = new PcFacts { BoardMaker = "Micro-Star International Co., Ltd.", Firmware = "legacy", BiosDate = "03/01/2020" };
-            string steps = PcReadiness.RebarAdvice(gpu("NVIDIA GeForce RTX 3080",0x10de),"AMD Ryzen 7 5800X3D 8-Core Processor",legacy,l);
+            string steps = PcReadiness.RebarAdvice(pc("NVIDIA GeForce RTX 3080",0x10de,8),legacy,l);
             need(steps.Contains(l.T("rebarStep_msi")) && steps.Contains(l.T("rebarStepMbr")) && steps.Contains(l.T("rebarStepVbios"))
                 && steps.Contains(l.T("rebarBiosOld")) && steps.Contains("\n1. "),"the BIOS steps in " + code);
-            string none = PcReadiness.RebarAdvice(gpu("NVIDIA GeForce GTX 1070",0x10de),"AMD Ryzen 7 5800X3D",legacy,l);
+            string none = PcReadiness.RebarAdvice(pc("NVIDIA GeForce GTX 1070",0x10de,8),legacy,l);
             need(none.Contains(l.T("rebarGpuOld")) && !none.Contains("\n1. "),"no steps for a card without it in " + code);
+            need(steps.StartsWith(l.T("rebarOffWhy"),StringComparison.Ordinal) && none.StartsWith(l.T("rebarOffWhy"),StringComparison.Ordinal)
+                && PcReadiness.RebarAdvice(pc("NVIDIA GeForce GTX 1660",0x10de,6),legacy,l).StartsWith(l.Follow(l.T("rebarOffWhyCopy"),l.T("rebarGpuOld")),StringComparison.Ordinal),"what goes down without it, and only that, in " + code);
             var facts = new PcFacts { TdrDelay = 1, RamConfigured = 2133, RamRated = 3600, CpuFeatures = PcReadiness.AllFeatures & ~1, GameMode = false,
                 PowerScheme = PcReadiness.PowerSaver, RuntimeMissing = new[]{"msvcp140.dll"}, Hvci = true, Vbs = true };
             facts.Seek["D:"] = true; facts.Seek["C:"] = false;

@@ -63,7 +63,7 @@ Late textures, stutter and frames over 100 ms, with the VRAM row of F9 close to 
 - **Texture detail** (F10 › Quick settings, or Graphics): one or two levels down free video memory at once.
 - **Streaming memory** (Game settings › Graphics › Memory): lower it if the card fills up; it applies at the next launch. In Series S it never goes under 3,500 MB.
 - **VRAM for the game**, beside it: lower it if other programs also use the graphics card.
-- Without Resizable BAR, the launcher's recommendation lowers streaming memory and texture detail by one level: turn it on in the BIOS (the PC check says how).
+- Without Resizable BAR, the launcher's recommendation lowers streaming memory, texture detail or both by one level on some cards (the PC check says which): turn it on in the BIOS (it says how).
 - Leave **Shared surface memory** on **Auto** unless orange dots appear.
 
 The values the launcher picks for each card: [Recommended settings](recommendations.md).

@@ -279,6 +279,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher:** Windows' GPU scheduler is asked for on a GeForce RTX only, the cards whose DLSS makes frames. While it
   was off, a GeForce GTX, a Radeon or an Arc was told to turn it on and to restart the PC, for a frame generation
   these cards do not have.
+- **Launcher:** Without Resizable BAR, the advice names only what the launcher lowers for that card: streaming memory,
+  texture detail or both. It named both on every card, even where it lowers nothing: with 4 to 6 GB, and in Series S
+  with 16 GB.
 - **Launcher:** In English, an agent's request says how many runs it asks for. It said "Games: 3" under the name of one
   game.
 - **Launcher and Setup:** The notes shown on hover are written in the same letters as the rest. They had those of
