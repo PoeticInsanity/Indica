@@ -673,7 +673,7 @@ fn build_empty_tlas(host: &'static crate::host::Host, device: &ID3D12Device5) ->
             SourceAccelerationStructureData: 0,
             ScratchAccelerationStructureData: scratch.GetGPUVirtualAddress(),
         };
-        l4.BuildRaytracingAccelerationStructure(&desc, None);
+        first_builds::recorded(&desc.Inputs, || l4.BuildRaytracingAccelerationStructure(&desc, None));
         l4.ResourceBarrier(&[uav_barrier()]);
     }
     list.keep(&scratch);

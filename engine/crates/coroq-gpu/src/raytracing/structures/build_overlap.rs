@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::sync::LazyLock;
 use windows::Win32::Graphics::Direct3D12::*;
 
-use super::{barriers_before, bottom_then_top_barrier, note_bottom_then_top};
+use super::{barriers_before, bottom_then_top_barrier, first_builds, note_bottom_then_top};
 use crate::host::vendor_profile::{self, Lever};
 
 pub(super) fn enabled() -> bool {
@@ -191,10 +191,9 @@ pub(super) unsafe fn record(
                     count += 1;
                 }
             }
-            list.BuildRaytracingAccelerationStructure(
-                &build.desc,
-                info.as_ref().map(std::slice::from_ref),
-            );
+            first_builds::recorded(&build.desc.Inputs, || {
+                list.BuildRaytracingAccelerationStructure(&build.desc, info.as_ref().map(std::slice::from_ref))
+            });
         }
         run.next(wait || extra || full);
     }

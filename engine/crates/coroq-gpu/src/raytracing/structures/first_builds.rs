@@ -67,6 +67,28 @@ fn wanted_by(value: Option<&str>, vendor: u32, kept: bool) -> bool {
         && (!kept || vendor_profile::asked(value) == Some(true))
 }
 
+static RECORDED: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+
+pub(super) fn recorded(inputs: &D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS, record: impl FnOnce()) {
+    let top = inputs.Type == D3D12_RAYTRACING_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL;
+    let flags = inputs.Flags.0 as u32;
+    if !first_of(&RECORDED[usize::from(top)], flags) {
+        return record();
+    }
+    let began = Instant::now();
+    record();
+    tracing::info!(
+        "host ray tracing: the driver took {:.1} ms to record the first {} level with flags {flags:#04x}",
+        began.elapsed().as_secs_f64() * 1000.0,
+        if top { "top" } else { "bottom" }
+    );
+}
+
+fn first_of(seen: &AtomicU64, flags: u32) -> bool {
+    let bit = 1u64 << (flags & 63);
+    seen.load(Ordering::Relaxed) & bit == 0 && seen.fetch_or(bit, Ordering::Relaxed) & bit == 0
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 enum Work {
     Bottom,
@@ -549,6 +571,14 @@ mod tests {
         assert!(quick.contains("(0 of them took 20 ms or more; the longest: an update of a bottom level of 24, "), "{quick}");
         let many = of((0..40).map(|n| call(Work::Bottom, n, 30.0)).collect());
         assert_eq!(many.matches("a bottom level").count(), MOST_SAID, "{many}");
+    }
+
+    #[test]
+    fn each_kind_of_flags_is_first_once() {
+        let seen = AtomicU64::new(0);
+        assert!([0, 1, 0x29, 0x3f].into_iter().all(|flags| first_of(&seen, flags)));
+        assert!([0, 1, 0x29, 0x3f].into_iter().all(|flags| !first_of(&seen, flags)));
+        assert!(first_of(&seen, 2));
     }
 
     #[test]
