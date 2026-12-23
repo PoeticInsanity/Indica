@@ -253,7 +253,7 @@ internal sealed partial class Shell {
             string slot = put(Path.Combine(data,"7952987A","saves","SARC0000~0","slot"),64), identity = put(Path.Combine(home,"kvsig1-identity"),32);
             EnginePidsProbe = () => new int[0];
             var first = ShellIn(home,new Preferences { onboarded = true, language = "en", cache = cache, data = data });
-            Pump(() => !File.Exists(stale) && said().Contains("Shader cache: old shaders deleted"),30000);
+            Pump(() => !File.Exists(stale) && said().Contains("Storage: update download ") && said().Contains("Shader cache: old shaders deleted"),30000);
             need(!File.Exists(stale) && !File.Exists(oldBlob) && File.Exists(slot) && File.Exists(identity),"the start: the download and the shaders set aside before removed, the saves and the identity kept");
             need(said().Contains("Storage: update download ") && said().Contains("Shader cache: old shaders deleted (2 MB)"),"the start says what it removed:\n" + said());
             put(stale,3 << 20); put(oldBlob,2 << 20);
