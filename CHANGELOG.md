@@ -188,6 +188,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   waits for them for more than half a second (`COROQ_XESS_AHEAD=0`: built at the first picture that needs them).
 - **Launcher:** In the windows that open over a page, a row under the pointer and an open fold keep their rounded
   corners on both sides. They were cut straight at the edge of the part that scrolls.
+- **Launcher:** In the log window, the dot of a game in progress is green, as in the list of games, and the one of a
+  game being prepared is orange. In the light theme, the first one looked like an error.
 - **Engine and performance:** The log said what the engine was doing during a stop only when the stop lasted less than
   two seconds. The longest ones, such as a change of DLSS mode that took 2.5 seconds, had no such line. They have it
   now.

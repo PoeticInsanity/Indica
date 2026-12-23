@@ -299,11 +299,11 @@ internal sealed partial class Shell {
         Brush tone; string state, reason = null;
         switch (s.Phase) {
             case "preparing":
-                tone = P("Amber");
+                tone = P("Accent");
                 state = T("journalPreparing",s.Done.ToString("N0",locale.Culture),s.Total.ToString("N0",locale.Culture),
                     s.Total > 0 ? (100L * s.Done / s.Total).ToString(locale.Culture) : "0");
                 break;
-            case "running": tone = P("AccentLine"); state = s.InGame ? T("journalRunning") : T("phaseStarting"); break;
+            case "running": tone = P("Teal"); state = s.InGame ? T("journalRunning") : T("phaseStarting"); break;
             case "stopped":
                 if (s.EndedBy != null) { tone = P("Never"); state = T(s.EndedBy); break; }
                 int code = s.Code;
