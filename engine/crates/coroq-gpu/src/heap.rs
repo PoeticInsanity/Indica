@@ -9,20 +9,16 @@ unsafe extern "C" {
     fn mi_is_in_heap_region(p: *const c_void) -> bool;
     fn mi_collect(force: bool);
     fn mi_option_set_default(option: i32, value: c_long);
-    fn mi_process_info(
-        elapsed_msecs: *mut usize,
-        user_msecs: *mut usize,
-        system_msecs: *mut usize,
-        current_rss: *mut usize,
-        peak_rss: *mut usize,
-        current_commit: *mut usize,
-        peak_commit: *mut usize,
-        page_faults: *mut usize,
-    );
+    fn mi_stats_get(stats: *mut c_void) -> bool;
 }
 
 const MI_OPTION_PURGE_DELAY: i32 = 15;
 const MI_OPTION_PAGE_COMMIT_ON_DEMAND: i32 = 40;
+
+const MI_STATS_VERSION: i64 = 5;
+const MI_STATS_WORDS: usize = 546;
+const MI_STATS_COMMITTED_PEAK: usize = 9;
+const MI_STATS_COMMITTED_NOW: usize = 10;
 
 pub(crate) const PURGE_DELAY_MS: c_long = 200;
 
@@ -132,10 +128,16 @@ pub(crate) fn mimalloc_commit() -> Option<(u64, u64)> {
     if CHOICE.load(Relaxed) != MIMALLOC {
         return None;
     }
-    let mut v = [0usize; 8];
-    let [a, b, c, d, e, f, g, h] = &mut v;
-    unsafe { mi_process_info(a, b, c, d, e, f, g, h) };
-    Some((v[5] as u64, v[6] as u64))
+    arenas_commit()
+}
+
+fn arenas_commit() -> Option<(u64, u64)> {
+    let mut stats = [0i64; MI_STATS_WORDS];
+    stats[0] = size_of_val(&stats) as i64;
+    stats[1] = MI_STATS_VERSION;
+    let bytes = |stat: i64| stat.max(0) as u64;
+    unsafe { mi_stats_get(stats.as_mut_ptr().cast()) }
+        .then(|| (bytes(stats[MI_STATS_COMMITTED_NOW]), bytes(stats[MI_STATS_COMMITTED_PEAK])))
 }
 
 pub(crate) fn mimalloc_tuned() -> bool {
@@ -327,5 +329,38 @@ fn job_limit() -> Option<u64> {
     match (process, job) {
         (Some(p), Some(j)) => Some(p.min(j)),
         (p, j) => p.or(j),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_commit_told_is_mimallocs_own_and_not_the_process_s() {
+        const BLOCK: usize = 96 << 20;
+        const SLACK: u64 = 48 << 20;
+        let (before, _) = arenas_commit().expect("the library's figures, in the layout this file expects");
+        let at = unsafe { libmimalloc_sys::mi_malloc(BLOCK) }.cast::<u8>();
+        assert!(!at.is_null());
+        unsafe { at.write_bytes(1, BLOCK) };
+        let (with, peak) = arenas_commit().expect("the library's figures");
+        assert!(with + SLACK >= before + BLOCK as u64, "{before} then {with}: the block is not in it");
+        assert!(peak >= with, "{peak} at the most, {with} now");
+        let outside = unsafe {
+            windows_sys::Win32::System::Memory::VirtualAlloc(
+                std::ptr::null(),
+                4 * BLOCK,
+                windows_sys::Win32::System::Memory::MEM_COMMIT | windows_sys::Win32::System::Memory::MEM_RESERVE,
+                windows_sys::Win32::System::Memory::PAGE_READWRITE,
+            )
+        };
+        assert!(!outside.is_null());
+        let (beside, _) = arenas_commit().expect("the library's figures");
+        unsafe {
+            windows_sys::Win32::System::Memory::VirtualFree(outside, 0, windows_sys::Win32::System::Memory::MEM_RELEASE);
+            libmimalloc_sys::mi_free(at.cast());
+        }
+        assert!(beside < with + 4 * BLOCK as u64 - SLACK, "{with} then {beside}: memory of others is in it");
     }
 }

@@ -200,6 +200,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   few pictures showed four or five of them with unfiltered reflections. The game's denoisers now come back at the third
   picture in a row made from older guides, before Super Resolution takes over, or at its first picture
   (`COROQ_RR_DENOISERS_EARLY=0`: after its first four, as before).
+- **Diagnostics:** The log gave the memory of the whole program as that of the engine's own heap. It now gives what the
+  heap itself takes from Windows.
 
 ## [1.4.0] - 2026-12-23
 
