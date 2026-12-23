@@ -115,6 +115,7 @@ struct AtReset {
     gone: [u64; 2],
     gone_early: u64,
     gone_after: Duration,
+    ready_after: Duration,
 }
 
 impl AtReset {
@@ -129,6 +130,7 @@ impl AtReset {
             gone: [0; 2],
             gone_early: 0,
             gone_after: Duration::ZERO,
+            ready_after: Duration::ZERO,
         }
     }
 
@@ -157,6 +159,12 @@ impl AtReset {
         }
     }
 
+    fn still_asked(&mut self, now: Instant) {
+        if let Some(since) = self.since {
+            self.ready_after = now.duration_since(since);
+        }
+    }
+
     fn over(&self, still: usize, now: Instant) -> bool {
         self.since.is_some_and(|since| {
             let past = now.duration_since(since);
@@ -178,11 +186,14 @@ impl AtReset {
             title_lists_open = self.title_lists_open,
             behind_lists = self.behind_lists[0],
             behind_lists_mb = self.behind_lists[1] >> 20,
+            ready_later = crate::memory::heaps::later::targets_since(),
+            ready_after_ms = self.ready_after.as_millis() as u64,
             "upscaler: what the title let go at its reset goes once the card is done with it, off the title's threads \
              (gone: the textures nothing holds any more, the last of them this long after the first was let go; early: \
              in the first {} ms, before the title makes the new ones; behind_lists: let go while a list of the title was \
-             open, which they wait for; slots: descriptor slots cleared of them; COROQ_RESET_HOLD_FRAMES=120 holds them \
-             all for as many frames)",
+             open, which they wait for; slots: descriptor slots cleared of them; ready_later: the new targets whose memory \
+             the card's queues wait for, all of it there this long after; COROQ_RESET_HOLD_FRAMES=120 holds the old ones \
+             for as many frames)",
             BEFORE_THE_NEW_ONES.as_millis()
         );
     }
@@ -326,9 +337,13 @@ fn run() {
             look(&due);
         }
         let slots = if due_at_reset.is_empty() { 0 } else { crate::submission::descriptor::let_go_now(&due_at_reset) };
+        let still_asked = crate::memory::heaps::later::still_asked();
         w = watched();
         if w.reset.since.is_some() {
             w.reset.slots += slots;
+        }
+        if still_asked {
+            w.reset.still_asked(now);
         }
         let still = w.copies.iter().filter(|left| left.place.is_none()).count();
         if w.reset.over(still, now) {
@@ -407,15 +422,19 @@ mod tests {
         let at = |ms: u64| start + Duration::from_millis(ms);
         let mut reset = AtReset::none();
         assert!(!reset.over(0, at(60_000)));
+        reset.still_asked(at(50));
         reset.since = Some(start);
         reset.texture_let_go(3 << 20, false);
         reset.texture_let_go(5 << 20, true);
         reset.texture_gone(3 << 20, at(40));
         reset.texture_gone(5 << 20, at(201));
+        assert!(reset.ready_after.is_zero(), "no new target was asked for since");
+        reset.still_asked(at(90));
         assert!(!reset.over(0, at(999)) && reset.over(0, at(1_000)));
         assert!(!reset.over(1, at(1_999)) && reset.over(1, at(2_000)));
         assert_eq!((reset.textures, reset.behind_lists), ([2, 8 << 20], [1, 5 << 20]));
-        assert_eq!((reset.gone, reset.gone_early, reset.gone_after), ([2, 8 << 20], 3 << 20, Duration::from_millis(201)));
+        assert_eq!((reset.gone, reset.gone_early), ([2, 8 << 20], 3 << 20));
+        assert_eq!([reset.gone_after, reset.ready_after], [201, 90].map(Duration::from_millis));
     }
 
     #[test]

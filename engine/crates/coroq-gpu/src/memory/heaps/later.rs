@@ -91,14 +91,23 @@ impl Line {
         self.ask(object).is_some_and(|value| queues_wait(&self.fence, value) || self.here(value))
     }
 
+    fn sent(&self) -> u64 {
+        *self.sent.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn behind(&self) -> bool {
+        unsafe { self.fence.GetCompletedValue() < self.sent() }
+    }
+
     pub(super) fn wait(&self, queue: &ID3D12CommandQueue) -> bool {
-        let sent = *self.sent.lock().unwrap_or_else(|e| e.into_inner());
+        let sent = self.sent();
         unsafe { self.fence.GetCompletedValue() >= sent || queue.Wait(&self.fence, sent).is_ok() }
     }
 }
 
 static LINE: OnceLock<Option<Line>> = OnceLock::new();
 static MADE: AtomicU64 = AtomicU64::new(0);
+static TARGETS: AtomicU64 = AtomicU64::new(0);
 
 fn line(device: &ID3D12Device) -> Option<&'static Line> {
     LINE.get_or_init(|| Line::new(device)).as_ref()
@@ -123,7 +132,17 @@ pub(crate) fn target(
     }
     let line = line(&host.device)?;
     let made = make(D3D12_HEAP_FLAG_CREATE_NOT_RESIDENT)?;
-    line.ready(made.cast().ok()?, |fence, value| host.wait_for_memory(fence, value)).then_some(made)
+    let ready = line.ready(made.cast().ok()?, |fence, value| host.wait_for_memory(fence, value));
+    TARGETS.fetch_add(u64::from(ready), Relaxed);
+    ready.then_some(made)
+}
+
+pub(crate) fn targets_since() -> u64 {
+    TARGETS.swap(0, Relaxed)
+}
+
+pub(crate) fn still_asked() -> bool {
+    LINE.get().and_then(Option::as_ref).is_some_and(Line::behind)
 }
 
 thread_local! {
@@ -361,8 +380,10 @@ mod tests {
         for word in 1..=8 {
             holds_what_the_card_writes(host, &card, &made().expect("a target ready later"), word);
         }
+        assert!(!still_asked(), "the card used them all");
         begun_for_test(8);
         assert!(made().is_none(), "the change is over");
+        assert_eq!([targets_since(), targets_since()], [8, 0]);
     }
 
     #[test]
@@ -376,8 +397,7 @@ mod tests {
         assert!(one().is_none(), "its maker does not say when it ends");
         let made = parts(|| (1..=6).map(|asked| (asked, one().expect("a piece"), PARTS.get())).collect::<Vec<_>>());
         assert!(made.iter().all(|(asked, _, last)| *last == Some(*asked)) && one().is_none());
-        let line = line(&host.device).expect("a line");
-        assert!(unsafe { line.fence.GetCompletedValue() } >= 6, "all of it is there");
+        assert!(line(&host.device).is_some_and(|line| line.sent() == 6) && !still_asked(), "all of it is there");
         let card = Card::new(host);
         made.iter().for_each(|(word, piece, _)| holds_what_the_card_writes(host, &card, piece, *word as u32));
     }
