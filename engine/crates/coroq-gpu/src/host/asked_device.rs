@@ -91,6 +91,7 @@ mod tests {
     use super::*;
 
     const CHILD: &str = "COROQ_TEST_ASKED_DEVICE";
+    const DRED: &str = "COROQ_D3D12_DRED";
 
     fn alone(name: &str, set: &[(&str, &str)]) -> bool {
         if std::env::var_os(CHILD).is_some() {
@@ -156,7 +157,7 @@ mod tests {
 
     #[test]
     fn the_host_takes_the_device_opened_to_choose_its_card() {
-        if !alone("the_host_takes_the_device_opened_to_choose_its_card", &[(WARP, "1")]) {
+        if !alone("the_host_takes_the_device_opened_to_choose_its_card", &[(WARP, "1"), (DRED, "0")]) {
             return;
         }
         let first = opened(&software().expect("Windows' software card"));
