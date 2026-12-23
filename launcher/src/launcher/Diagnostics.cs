@@ -180,7 +180,10 @@ internal static class Diagnostics {
             Console.WriteLine(message);
             return;
         }
-        GlassDialog.Show(null,Shell.SystemDark(),GlassDialog.Tone.Info,GlassDialog.Words.Of(message,locale.T("ok")));
+        GlassDialog.Show(null,Shell.SystemDark(),GlassDialog.Tone.Info,Saved(path,locale));
+    }
+    internal static GlassDialog.Words Saved(string path,Locale locale) {
+        return GlassDialog.Words.Of(locale.T("reportSaved") + "\n" + path + "\n\n" + locale.T("reportNothingSent"),locale.T("ok"));
     }
 
     sealed class Source {

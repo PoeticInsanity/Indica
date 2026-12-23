@@ -592,7 +592,7 @@ internal sealed partial class Shell {
                 words.SafeDefault = true;
             } else if (shot == "dialog-info") {
                 tone = GlassDialog.Tone.Info;
-                words = GlassDialog.Words.Of(T("diagnosticReady",@"D:\Reports\coroq-diagnostics-20261220-101500.zip") + "\n" + T("reportNothingSent"),T("ok"));
+                words = Diagnostics.Saved(@"D:\Reports\coroq-diagnostics-20261220-101500.zip",locale);
             } else {
                 tone = GlassDialog.Tone.Warning;
                 words = GlassDialog.Words.Of(T("drawingLostBusy"),T("ok"));

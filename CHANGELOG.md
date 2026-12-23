@@ -110,6 +110,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** A shader pipeline made while the world loads, then drawn for the first time, is
   remembered like any other, and is ready before its first draw at the next start. It was forgotten, and could be made
   at that draw instead.
+- **Launcher:** The window that opens once a report is saved from the shortcut says so in its title, with the file
+  under it. The title was the path of the file, cut in two.
 
 ## [1.4.1] - 2026-12-23
 
