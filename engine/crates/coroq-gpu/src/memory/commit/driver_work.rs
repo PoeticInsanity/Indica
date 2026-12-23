@@ -89,9 +89,11 @@ fn report_words(held: bool, holds: u64, availability: &str) -> String {
     format!("{now} at the stop, held {holds} times since the start; {availability}")
 }
 
+const ONLY_IN_DEVELOPER_MODE: u32 = 0x887A_002D;
+
 pub(super) fn answer_name(code: i32) -> String {
     let name = match code as u32 {
-        0x887A_002D => "DXGI_ERROR_SDK_COMPONENT_MISSING: Windows takes the hold only in developer mode",
+        ONLY_IN_DEVELOPER_MODE => "DXGI_ERROR_SDK_COMPONENT_MISSING: Windows takes the hold only in developer mode",
         0x887A_0004 => "DXGI_ERROR_UNSUPPORTED",
         0x8000_4001 => "E_NOTIMPL",
         0x8007_0057 => "E_INVALIDARG",
@@ -204,12 +206,17 @@ fn refused_at_probe(code: i32) {
     ANSWER.store(code, Relaxed);
     AVAILABLE.store(REFUSED_BY, Relaxed);
     REFUSED.store(true, Relaxed);
-    tracing::warn!(
+    let text = format!(
         "driver background work: the device refuses its hold ({}): the runtime's background threads keep compiling \
          for the driver during play; the driver work line measures them (COROQ_DRIVER_BACKGROUND_IN_WORLD, \
          COROQ_DRIVER_BACKGROUND_HOLD, COROQ_DRIVER_WORK_LOG)",
         answer_name(code)
     );
+    if code as u32 == ONLY_IN_DEVELOPER_MODE {
+        tracing::info!("{text}");
+    } else {
+        tracing::warn!("{text}");
+    }
 }
 
 const SETTLE: Duration = Duration::from_secs(5);

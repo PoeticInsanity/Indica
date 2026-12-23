@@ -322,7 +322,7 @@ fn made_past_budget(kind: Kind) {
         return;
     }
     let (held, _, _, free) = pools()[kind as usize].held();
-    tracing::warn!(
+    tracing::info!(
         kind = kind as usize,
         "card memory near its budget: the card's use {} of a budget of {} MB, and a {} MiB card heap of placed buffers \
          was made on demand: no free piece long enough in the {held} held ({} MB free in them); a take needs it, so it \

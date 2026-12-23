@@ -81,6 +81,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   contacts was gone while its count was not. They now answer as for an empty list (`COROQ_ENTITY_FAULT=1`: as before).
 - **Diagnostics:** With a `settings.ini` first written by 1.3.0 or an older version, the log warned at every start of a
   setting that is gone. It no longer does.
+- **Diagnostics:** Lines of the log that came back as warnings in every normal game, or on every full card, are plain
+  lines now: a warning is worth a look again.
 - **Upscaling and frame generation:** A change of DLSS, FSR or XeSS mode while playing stopped the picture for 1.5 to 2.5
   seconds, then shook it for ten more. The old render targets, over 1 GB of them, stayed on the card for 120 images
   beside the new ones, and a full card then moved some of its memory to the PC's. They now go once the card is done with

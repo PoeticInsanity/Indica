@@ -242,7 +242,7 @@ impl HostHeap {
             let size = null + 1;
             let end = title_end(size);
             if count > end {
-                tracing::warn!(count, end, "host view heap: title slots past {end} read a null slot");
+                tracing::info!(count, end, "host view heap: title slots past {end} read a null slot");
             }
             let fitted = count.min(end);
             match make(size) {
@@ -2558,15 +2558,17 @@ fn make_buffer_srv_over(
         let why = null_code(desc.Format, first, count, raw, unit, width);
         left_null(why, false, address, len, element, first);
         null_buffer(why);
-        once!(
-            format = desc.Format.0,
-            first,
-            count,
-            stride,
-            raw,
-            width,
-            "buffer view: the host would refuse it, left null"
-        );
+        if why != w::NO_ELEMENTS {
+            once!(
+                format = desc.Format.0,
+                first,
+                count,
+                stride,
+                raw,
+                width,
+                "buffer view: the host would refuse it, left null"
+            );
+        }
         return None;
     }
     if !raw && stride == 0 && buffer_formats_checked() {
@@ -2684,15 +2686,17 @@ fn buffer_uav(
         let why = null_code(desc.Format, first, count, raw, unit, width);
         left_null(why, true, address, len, element, first);
         null_buffer(why);
-        once!(
-            format = desc.Format.0,
-            first,
-            count,
-            stride,
-            raw,
-            width,
-            "unordered buffer view: the host would refuse it, left null"
-        );
+        if why != w::NO_ELEMENTS {
+            once!(
+                format = desc.Format.0,
+                first,
+                count,
+                stride,
+                raw,
+                width,
+                "unordered buffer view: the host would refuse it, left null"
+            );
+        }
         return None;
     }
     let host = host()?;

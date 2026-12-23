@@ -212,7 +212,7 @@ pub(super) fn submitted(runs: &[&HostList], this: u64) {
     if let Some((list, submissions, waiting)) = long {
         static SAID: AtomicBool = AtomicBool::new(false);
         if !SAID.swap(true, Ordering::Relaxed) {
-            tracing::warn!(
+            tracing::info!(
                 target: "coroq_gpu::host",
                 list,
                 submissions,
@@ -438,9 +438,9 @@ fn parse_early(raw: Option<&str>, alarm_mb: Option<&str>, pressure: Option<&str>
 
 fn give_up_early_in(fence: &ListFence, started: u64, pressure: u32, early: ledger::Early) -> u64 {
     let mut gave = 0;
+    let mut first = None;
     loop {
         let oldest = fence.lists.oldest();
-        let moved_on = oldest.map_or(0, |o| o.moved_on());
         let bytes = fence.waiting_bytes.load(Ordering::Acquire);
         let Some(token) = ledger::give_up_early(oldest, started, fence.any_waiting(), bytes, pressure, early) else {
             break;
@@ -455,27 +455,29 @@ fn give_up_early_in(fence: &ListFence, started: u64, pressure: u32, early: ledge
             }
         }
         gave += 1;
+        first = first.or(oldest.map(|o| (o, bytes >> 20)));
         crate::diag::hitch::once(crate::diag::hitch::Activity::ListGiveUps);
-        let n = fence.given_up_early.fetch_add(1, Ordering::Relaxed) + 1;
-        if n <= 8 {
-            let age = oldest.map_or(0, |o| o.age(started));
-            tracing::warn!(
-                target: "coroq_gpu::host",
-                list = token,
-                age,
-                moved_on,
-                pressure,
-                waiting = fence.waiting_n.load(Ordering::Acquire),
-                waiting_mb = bytes >> 20,
-                "list fence: title list {token} looks abandoned - open, unsent, for {age} submissions while its thread opened \
-                 {moved_on} lists since, {} MB waiting for it, card memory pressure {pressure}: given up early, what waited \
-                 only for it goes (COROQ_LIST_FENCE_EARLY=0 turns this off; said for the first 8)",
-                bytes >> 20
-            );
-        }
         if gave >= ledger::SHARDS as u64 * 64 {
             break;
         }
+    }
+    if let Some((first, waiting_mb)) = first
+        && fence.given_up_early.fetch_add(gave, Ordering::Relaxed) < 8
+    {
+        let (list, age, moved_on) = (first.token(), first.age(started), first.moved_on());
+        tracing::info!(
+            target: "coroq_gpu::host",
+            lists = gave,
+            list,
+            age,
+            moved_on,
+            pressure,
+            waiting = fence.waiting_n.load(Ordering::Acquire),
+            waiting_mb,
+            "list fence: {gave} title lists look abandoned, the oldest, {list}, open, unsent, for {age} submissions while its \
+             thread opened {moved_on} lists since; {waiting_mb} MB waiting for them, card memory pressure {pressure}: given up \
+             early, what waited only for them goes (COROQ_LIST_FENCE_EARLY=0 turns this off; said until 8 were)"
+        );
     }
     gave
 }

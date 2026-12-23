@@ -134,6 +134,14 @@ fn gap_is_said(gap: std::time::Duration, since: Option<std::time::Duration>) -> 
     gap > LONG_GAP && since.is_none_or(|since| since >= GAP_SAID_EVERY)
 }
 
+fn say_gap(text: &str) {
+    if crate::presentation::splash::is_holding() {
+        tracing::info!(target: "coroq_gpu::host", "{text}, behind the launch window");
+    } else {
+        tracing::warn!(target: "coroq_gpu::host", "{text}");
+    }
+}
+
 static FRAME_THREADS: std::sync::Mutex<Vec<usize>> = std::sync::Mutex::new(Vec::new());
 
 pub(super) fn note_frame_thread() {
@@ -238,19 +246,17 @@ impl Meter {
         }
         self.gap_said = Some(now);
         let Some(before) = self.reading else {
-            tracing::warn!(
-                target: "coroq_gpu::host",
+            say_gap(&format!(
                 "present gap: {:.2} s between two of the title's presents (said at most every 5 s)",
                 gap.as_secs_f64()
-            );
+            ));
             return;
         };
         let after = CpuReading::now();
         let over = after.at.duration_since(before.at).as_secs_f64().max(1e-3);
         let ms = |a: u64, b: u64| a.saturating_sub(b) as f64 / 1e4;
         let process_ms = ms(after.process, before.process);
-        tracing::warn!(
-            target: "coroq_gpu::host",
+        say_gap(&format!(
             "present gap: {:.2} s between two of the title's presents; over the {over:.2} s from a reading just before it, \
              the layer's {} frame threads ran {:.0} ms on the processors, the whole process {process_ms:.0} ms \
              ({:.1} processors busy on average) (said at most every 5 s)",
@@ -258,7 +264,7 @@ impl Meter {
             after.threads,
             ms(after.frame_threads, before.frame_threads),
             process_ms / 1e3 / over,
-        );
+        ));
     }
 
     fn intervals_line(&mut self) {

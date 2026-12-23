@@ -505,14 +505,15 @@ fn in_pc_memory(
     let _ = unsafe { texture.SetPrivateData(&IN_PC_KEY, 1, Some((&raw const IN_PC_MARK).cast())) };
     let n = IN_PC[0].fetch_add(1, Relaxed) + 1;
     let all = IN_PC[1].fetch_add(bytes, Relaxed) + bytes;
-    if n.is_power_of_two() {
+    if n == 1 {
         tracing::warn!(
             refused = %windows::core::Error::from(refused),
             mb = bytes >> 20,
             "placed textures: no heap on the card for a host texture: made in the PC's memory, which the card reads over \
-             the bus ({n} so since the start, {} MB; said at each power of two)",
-            all >> 20
+             the bus (the next ones are counted at 16, 256 and so on)"
         );
+    } else if n.is_power_of_two() && n.trailing_zeros().is_multiple_of(4) {
+        tracing::info!("placed textures: {n} host textures made in the PC's memory since the start, {} MB", all >> 20);
     }
     Some(texture)
 }
