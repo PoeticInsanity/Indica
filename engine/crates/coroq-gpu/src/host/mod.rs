@@ -20,6 +20,7 @@ pub(crate) mod compute_queue;
 mod copy_plan;
 mod copy_queue;
 pub(crate) mod create_times;
+mod debug_layer;
 mod deferred;
 mod depth_twins;
 mod dred;
@@ -1032,7 +1033,9 @@ impl Host {
                     let text = std::slice::from_raw_parts(m.pDescription, m.DescriptionByteLength);
                     let text = String::from_utf8_lossy(text);
                     let text = text.trim_end_matches('\0');
-                    tracing::warn!(id = m.ID.0, severity = m.Severity.0, "D3D12 debug layer: {text}");
+                    if let Some(times) = debug_layer::worth_a_line(m.ID.0, text) {
+                        tracing::warn!(id = m.ID.0, severity = m.Severity.0, times, "D3D12 debug layer: {text}");
+                    }
                     if m.Severity.0 <= D3D12_MESSAGE_SEVERITY_ERROR.0 && first_error.is_none() {
                         first_error = Some(text.to_owned());
                     }
