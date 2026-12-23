@@ -180,8 +180,11 @@ impl Frames {
         }
     }
 
-    pub(super) fn present_handed_on(&mut self, frame: u64) {
-        if self.active && frame != 0 && self.presenting == Some(frame) {
+    pub(super) fn present_handed_on(&mut self, frame: u64, marked: bool, mark: &mut impl FnMut(u64, Kind)) {
+        if marked {
+            self.present_call_begin(frame, mark);
+            self.present_call_end(frame, mark);
+        } else if self.active && frame != 0 && self.presenting == Some(frame) {
             self.stamp.presented = self.stamp.presented.max(frame);
         }
     }
@@ -238,7 +241,8 @@ mod tests {
                 "present_prepare" => self.presenting = self.f.present_prepare(false, &mut number, |frame| frame, &mut mark),
                 "present_call_begin" => self.f.present_call_begin(self.presenting, &mut mark),
                 "present_call_end" => self.f.present_call_end(self.presenting, &mut mark),
-                "present_handed_on" => self.f.present_handed_on(self.presenting),
+                "present_handed_on" => self.f.present_handed_on(self.presenting, false, &mut mark),
+                "present_handed_on_marked" => self.f.present_handed_on(self.presenting, true, &mut mark),
                 "present_finish" => self.f.present_finish(self.presenting, &mut mark),
                 "off" => self.f.change(false),
                 "on" => self.f.change(true),
@@ -331,6 +335,26 @@ mod tests {
         s.step("off");
         s.step("present_handed_on");
         assert_eq!(s.f.stamp.presented, 2);
+    }
+
+    #[test]
+    fn a_marked_hand_over_is_one_present_of_its_frame() {
+        let handed = ["present_prepare", "present_handed_on_marked", "present_handed_on_marked", "present_finish"];
+        let mut s = Script::run(&["tick", "flip", "end", "post", "submit"]);
+        for step in handed.into_iter().chain(["present_handed_on_marked"]) {
+            s.step(step);
+        }
+        let kinds: Vec<Kind> = s.marks.iter().map(|m| m.2).collect();
+        assert_eq!(
+            kinds,
+            [Kind::SimulationStart, Kind::SimulationEnd, Kind::SubmitStart, Kind::SubmitEnd, Kind::PresentStart, Kind::PresentEnd]
+        );
+        assert_eq!(s.f.stamp.presented, 1);
+        consistent(&s.marks);
+        for step in ["submit", "off"].into_iter().chain(handed) {
+            s.step(step);
+        }
+        assert_eq!((s.marks.len(), s.f.stamp.presented), (7, 1));
     }
 
     #[test]

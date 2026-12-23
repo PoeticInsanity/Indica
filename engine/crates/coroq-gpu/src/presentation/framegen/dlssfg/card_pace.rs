@@ -12,7 +12,7 @@ use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
 
 use super::cadence::{self, Cadence};
 use super::{
-    DROPPED, GenerationNames, LATE, OwnList, PRESENTING, Pictures, Presenting, Shown, Turn, WAITING,
+    DROPPED, GenerationNames, LATE, Marks, OwnList, PRESENTING, Pictures, Presenting, Shown, Turn, WAITING,
     frame_hold, held,
 };
 use crate::host::{Host, PresentQueue};
@@ -26,6 +26,7 @@ pub(super) struct Card<'queue> {
     pub(super) waiting: VecDeque<Pending>,
     pub(super) spare: Option<Arc<Pictures>>,
     pub(super) frame: u64,
+    pub(super) reflex_frame: u64,
     start: Option<Start>,
 }
 
@@ -36,6 +37,7 @@ pub(super) struct Pending {
     pub(super) hold: Option<Arc<GenerationNames>>,
     pub(super) written: u64,
     pub(super) frame: u64,
+    reflex_frame: u64,
     pub(super) nth: u32,
     pub(super) last: u32,
     pub(super) step: Duration,
@@ -66,6 +68,7 @@ impl<'queue> Card<'queue> {
             waiting: VecDeque::new(),
             spare: None,
             frame: 0,
+            reflex_frame: 0,
             start: None,
         }
     }
@@ -90,7 +93,7 @@ impl<'queue> Card<'queue> {
         now: Instant,
         hold: Option<Arc<GenerationNames>>,
     ) {
-        let frame = self.frame;
+        let (frame, reflex_frame) = (self.frame, self.reflex_frame);
         let by = cadence::reuse_by(now, interval, step);
         let pending = |due: Due, shown: Shown, nth: u32| Pending {
             due,
@@ -99,6 +102,7 @@ impl<'queue> Card<'queue> {
             hold: hold.clone(),
             written,
             frame,
+            reflex_frame,
             nth,
             last: each,
             step,
@@ -238,7 +242,7 @@ impl Presenting {
             pending.shown,
             false,
             probe,
-            false,
+            Marks::Apart(pending.reflex_frame),
         );
         if shown
             && matches!(pending.due, Due::First)

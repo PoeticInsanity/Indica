@@ -37,6 +37,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Diagnostics:** `COROQ_CPU_SAMPLER_TIMES=<file>`, with `COROQ_CPU_SAMPLER=1`, writes every look at a thread there,
   with its time and its thread. Laid over the file of `COROQ_FRAME_CHAIN`, which now names the threads, it tells what
   the game runs while a frame waits for it, and no longer only what it runs in all.
+- **Upscaling and frame generation:** `COROQ_FG_REFLEX_MARKERS=1`, for trials on NVIDIA cards: while the engine shows
+  generated pictures from a thread of its own, Reflex is told that a frame is presented when it is handed to that thread,
+  and that the presents made there are out of band, as NVIDIA's documentation asks of frame generation. The driver saw two
+  presents for one update of the game before, and held the update back for less than a millisecond: less delay is
+  expected, and fewer images. Off for everyone.
 - **Engine and performance:** `COROQ_FRAME_CHAIN=1` also tells the waits for a lock another thread holds.
 - **Engine and performance:** `COROQ_PHASE_FILL=1`, off by default and still being measured, keeps the recording threads
   at work. One of them follows the game's order instead of two, a phase whose objects are still being listed is left for

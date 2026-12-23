@@ -8,7 +8,7 @@ use windows_sys::Win32::System::LibraryLoader::{
     GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW, LoadLibraryW,
 };
 
-type Query = unsafe extern "C" fn(u32) -> *mut c_void;
+pub(super) type Query = unsafe extern "C" fn(u32) -> *mut c_void;
 type Initialize = unsafe extern "C" fn() -> i32;
 type Configure = unsafe extern "C" fn(*mut c_void, *mut SleepMode) -> i32;
 type Sleep = unsafe extern "C" fn(*mut c_void) -> i32;
@@ -43,7 +43,7 @@ pub(crate) fn load_nvapi() -> windows_sys::Win32::Foundation::HMODULE {
     }
 }
 
-fn interface() -> Result<Query, String> {
+pub(super) fn interface() -> Result<Query, String> {
     unsafe {
         let library = load_nvapi();
         if library.is_null() {
@@ -58,6 +58,11 @@ fn interface() -> Result<Query, String> {
     }
 }
 
+pub(super) fn function(query: Query, id: u32, name: &str) -> Result<*mut c_void, String> {
+    let address = unsafe { query(id) };
+    if address.is_null() { Err(format!("NVAPI has no {name}")) } else { Ok(address) }
+}
+
 pub(super) fn load(host: &crate::host::Host) -> Result<Api, String> {
     let vendor = crate::host::vendor();
     if vendor != 0 && vendor != crate::host::vendor_profile::NVIDIA {
@@ -68,14 +73,7 @@ pub(super) fn load(host: &crate::host::Host) -> Result<Api, String> {
 
 pub(super) fn calls() -> Result<Calls, String> {
     let query = interface()?;
-    let entry = |id, name: &str| {
-        let address = unsafe { query(id) };
-        if address.is_null() {
-            Err(format!("NVAPI has no {name}"))
-        } else {
-            Ok(address)
-        }
-    };
+    let entry = |id, name: &str| function(query, id, name);
     let (initialize, calls) = unsafe {
         let initialize =
             std::mem::transmute::<*mut c_void, Initialize>(entry(0x0150_E828, "NvAPI_Initialize")?);

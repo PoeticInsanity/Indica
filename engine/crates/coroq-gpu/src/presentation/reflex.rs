@@ -8,8 +8,10 @@ use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering::Re
 use std::sync::{Mutex, Once, OnceLock, PoisonError};
 use std::time::Instant;
 
+use windows::Win32::Graphics::Direct3D12::ID3D12CommandQueue;
 use windows::core::Interface;
 
+pub(crate) mod apart;
 mod choice;
 mod cpu_bound;
 #[cfg(test)]
@@ -783,10 +785,15 @@ pub(crate) fn present_call_end(frame: u64) {
     }
 }
 
-pub(crate) fn present_handed_on(frame: u64) {
-    if frame != 0 && Paths::given().any() {
-        frames().present_handed_on(frame);
+pub(crate) fn present_handed_on(queue: Option<&ID3D12CommandQueue>) -> u64 {
+    let (frame, paths) = (presenting(), Paths::given());
+    if frame == 0 || !paths.any() {
+        return 0;
     }
+    let by_nvapi = paths.driver.is_some_and(|api| matches!(api.calls, Calls::Nvapi { .. }));
+    let declared = by_nvapi && queue.is_some_and(apart::declared);
+    frames().present_handed_on(frame, declared, &mut marker(paths));
+    if declared { frame } else { 0 }
 }
 
 pub(crate) fn present_finish(frame: u64) {
@@ -1058,6 +1065,7 @@ pub(crate) fn line() {
             None => "none on this way".to_owned(),
         },
     );
+    apart::line();
     auto_line(unslept);
 }
 

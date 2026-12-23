@@ -21,6 +21,7 @@ use windows::core::Interface;
 use crate::presentation::display::Layout;
 use crate::overlay::bench::drain::{self, Work};
 use crate::presentation::keep_alive::By;
+use crate::presentation::reflex::apart;
 use crate::presentation::upscale::dlss::{Map, Params, succeeded};
 use crate::host::{Host, HostList, SwapChain, transition};
 use crate::host::queue_lock::graphics::Turn;
@@ -1675,6 +1676,13 @@ enum Shown {
     Kept,
 }
 
+#[derive(Clone, Copy)]
+enum Marks {
+    None,
+    Frame,
+    Apart(u64),
+}
+
 struct Waiting {
     at: Instant,
     shown: Shown,
@@ -1949,12 +1957,12 @@ impl Presenting {
 
     fn show_title(&mut self, host: &Host, shown: Shown) {
         let Some(pictures) = self.pictures.clone() else { return };
-        self.show_from(host, &pictures, self.sent, shown, false, None, true);
+        self.show_from(host, &pictures, self.sent, shown, false, None, Marks::Frame);
     }
 
     fn show_as(&mut self, host: &Host, shown: Shown, again: bool) -> bool {
         let Some(pictures) = self.pictures.clone() else { return false };
-        self.show_from(host, &pictures, self.sent, shown, again, None, false)
+        self.show_from(host, &pictures, self.sent, shown, again, None, Marks::None)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1966,7 +1974,7 @@ impl Presenting {
         shown: Shown,
         again: bool,
         probe: Option<frame_hold::Probe<'_>>,
-        mark: bool,
+        marks: Marks,
     ) -> bool {
         let source = match shown {
             Shown::Kept => &pictures.kept,
@@ -2099,16 +2107,16 @@ impl Presenting {
         };
         let generated = matches!(shown, Shown::Generated(_));
         if let Some(turn) = turn.filter(Turn::held) {
-            let shown = self.present(generated, again, probe, Some(turn), mark);
+            let shown = self.present(generated, again, probe, Some(turn), marks);
             finish(self);
             shown
         } else {
             finish(self);
-            ran && self.present(generated, again, probe, None, mark)
+            ran && self.present(generated, again, probe, None, marks)
         }
     }
 
-    fn present(&self, generated: bool, again: bool, probe: Option<frame_hold::Probe<'_>>, turn: Option<Turn>, mark: bool) -> bool {
+    fn present(&self, generated: bool, again: bool, probe: Option<frame_hold::Probe<'_>>, turn: Option<Turn>, marks: Marks) -> bool {
         if again {
             let result = crate::host::queue_lock::serial_apart(self.card.is_some(), || unsafe {
                 crate::presentation::antilag::frame_type(false);
@@ -2125,8 +2133,13 @@ impl Presenting {
         }
         let called = crate::diag::present_times::stamp();
         let present_start = crate::diag::load_stall::stamp();
-        let reflex_frame = if mark { crate::presentation::reflex::presenting() } else { 0 };
+        let reflex_frame = if let Marks::Frame = marks { crate::presentation::reflex::presenting() } else { 0 };
+        let told = match (marks, &self.card) {
+            (Marks::Apart(frame), Some(card)) if frame != 0 => Some((&card.queue.queue, frame)),
+            _ => None,
+        };
         crate::presentation::reflex::present_call_begin(reflex_frame);
+        apart::present(told, apart::Edge::Start);
         let result = crate::host::queue_lock::serial_apart(self.card.is_some(), || {
             let present = || {
                 crate::presentation::antilag::frame_type(generated);
@@ -2137,6 +2150,7 @@ impl Presenting {
                 _ => present(),
             }
         });
+        apart::present(told, apart::Edge::End);
         crate::presentation::reflex::present_call_end(reflex_frame);
         drop(turn);
         let shown = crate::host::presented(result);
@@ -2171,7 +2185,7 @@ impl Presenting {
                     if cadence::on() {
                         cadence::hold_until(cadence::forced_at(self.cadence, Instant::now()));
                     }
-                    self.show_from(host, &w.pictures, w.written, Shown::Kept, false, None, false);
+                    self.show_from(host, &w.pictures, w.written, Shown::Kept, false, None, Marks::None);
                     if cadence::on() {
                         self.cadence = cadence::Cadence::now();
                     }
@@ -3075,8 +3089,8 @@ pub(crate) fn present(
     let step = crate::submission::frame::displayed_cap().map_or(step, |cap| cap.step(step));
     crate::presentation::antilag::frame_rendered();
     if let Some(card) = p.card.as_mut() {
+        card.reflex_frame = crate::presentation::reflex::present_handed_on(Some(&card.queue.queue));
         card.queue_frame(&pictures, p.sent, each, step, p.interval, now, hold);
-        crate::presentation::reflex::present_handed_on(crate::presentation::reflex::presenting());
         p.again = true;
         drop(presenting);
         pacer_timer::wake();
@@ -3100,7 +3114,7 @@ pub(crate) fn present(
         for nth in 0..=each {
             p.waiting.push_back(queued(now, nth, by));
         }
-        crate::presentation::reflex::present_handed_on(crate::presentation::reflex::presenting());
+        crate::presentation::reflex::present_handed_on(None);
     } else {
         let start = if made_on() { made_start(&p.fence, p.sent, now, step) } else { now };
         p.show_title(host, Shown::Generated(0));
@@ -3226,7 +3240,7 @@ fn pacer() {
                         DROPPED.fetch_add(1, Relaxed);
                     } else {
                         let _zone = coroq_telemetry::zone!("frame generation: show a waiting picture");
-                        p.show_from(host, &w.pictures, w.written, w.shown, false, None, false);
+                        p.show_from(host, &w.pictures, w.written, w.shown, false, None, Marks::None);
                         if cadence::on() {
                             p.cadence = cadence::Cadence::shown_at(at, Instant::now());
                         }
