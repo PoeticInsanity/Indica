@@ -400,6 +400,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Ray tracing:** Where the engine cuts a long list of the game into parts, as it does on Intel Arc B cards, rays asked for
   in one part could see the moving objects where they were one picture before, although they had been placed anew earlier
   in the same list. The parts now count as one list, on every card (`COROQ_RT_LIST_PARTS=0`: as before).
+- **Launcher and in-game menu:** While frames are generated, NVIDIA Reflex no longer offers Off, and F10 says why as the
+  launcher does: frame generation keeps it on.
 
 ## [1.3.2] - 2026-12-23
 

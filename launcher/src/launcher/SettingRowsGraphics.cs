@@ -360,9 +360,11 @@ internal sealed partial class Shell {
         if (!n.Nvidia) return null;
         bool shown = whyNot == null;
         bool xess = XessGenerates(g,n.Made);
-        string held = shown && n.Generates && !xess ? T("fgReflex") : null;
+        string held = shown && n.Generates && !xess ? M("menu.reflex.with_fg") : null;
+        int shownAt = ReflexShown(g.Reflex,shown), from = held != null && shownAt > 0 ? 1 : 0;
         return Line(n,"reflex",GameMenu.Label(s,locale.Code,false),CatalogueHelp(s),EffectOf("reflex")).Locked(MenuLock(s)).Locked(whyNot)
-            .Segments(levels,ReflexShown(g.Reflex,shown),i => { g.Reflex = GraphicsSettings.Reflexes[i]; SaveGraphics(g); },1).Without(new[]{held,null,null}).Note(held)
+            .Segments(levels.Skip(from).ToArray(),shownAt - from,i => { g.Reflex = GraphicsSettings.Reflexes[i + from]; SaveGraphics(g); },1 - from)
+            .Without(from > 0 ? null : new[]{held,null,null}).Note(held)
             .Note(shown && xess ? M("menu.xell.with_xess") : null);
     }
     SettingRow AntiLagLine(RowsNow n) {

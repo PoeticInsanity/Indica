@@ -1004,7 +1004,6 @@
   "xefgNoMfgModel": "Wieloklatkowy model XeSS istnieje tylko na kartach Intel.",
   "xefgTryRoute": "Dla ×3 i ×4 wypróbuj nieoficjalne generowanie klatek DLSS.",
   "fgFsrRoute": "Niedostępne z nieoficjalnym generowaniem DLSS. Klatki wyświetla Streamline.",
-  "fgReflex": "Generowanie klatek wymaga włączonego Reflex.",
   "fgFsrSoon": "Brak składnika AMD FidelityFX.",
   "aspectUseShape": "Aby wypełnić ekran, wybierz „{0}” w „{1}”.",
   "screenShapeHelp": "Na liście nie ma {0}. Wybierz proporcje Ekran, by dopasować obraz do monitora.",

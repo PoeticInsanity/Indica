@@ -1004,7 +1004,6 @@
   "xefgNoMfgModel": "Das Mehrbildmodell von XeSS gibt es nur auf Intel-Karten.",
   "xefgTryRoute": "Für ×3 und ×4 probieren Sie die inoffizielle DLSS-Bildgenerierung.",
   "fgFsrRoute": "Nicht bei eingeschalteter inoffizieller DLSS-Bildgenerierung: Streamline gibt die Bilder aus.",
-  "fgReflex": "Die Bildgenerierung hält Reflex eingeschaltet.",
   "fgFsrSoon": "Die Komponente AMD FidelityFX fehlt.",
   "aspectUseShape": "Um diesen Bildschirm zu füllen, wählen Sie unter „{1}“ die Option „{0}“.",
   "screenShapeHelp": "{0} steht nicht in der Liste. Wählen Sie das Ausgabeformat Bildschirm, um der Form Ihres Monitors zu folgen.",

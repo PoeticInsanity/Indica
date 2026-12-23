@@ -861,6 +861,7 @@
   "menu.xell.help": "Снижает задержку между вводом и изображением на картах Intel.",
   "menu.xell.with_xess": "Intel XeLL, пока XeSS генерирует кадры",
   "menu.latency.no_boost": "Режима Boost на этой карте нет.",
+  "menu.reflex.with_fg": "Генерация кадров держит Reflex включённым.",
   "search.menu.antilag": "anti-lag, задержка, латентность, amd, radeon",
   "menu.frame_warp": "Frame Warp (экспериментально)",
   "menu.frame_warp.help": "Изображение поворачивается по последнему движению камеры прямо перед выводом; видеокарты NVIDIA RTX, без генерации кадров.",

@@ -861,6 +861,7 @@
   "menu.xell.help": "Réduit le délai entre l’action et l’image sur les cartes Intel.",
   "menu.xell.with_xess": "Intel XeLL tant que XeSS génère des images",
   "menu.latency.no_boost": "Pas de Boost sur cette carte.",
+  "menu.reflex.with_fg": "La génération d’images garde Reflex activé.",
   "search.menu.antilag": "anti-lag, latence, délai, amd, radeon",
   "menu.frame_warp": "Frame Warp (expérimental)",
   "menu.frame_warp.help": "L’image est tournée selon le dernier mouvement de caméra juste avant l’affichage ; cartes NVIDIA RTX, sans génération d’images.",

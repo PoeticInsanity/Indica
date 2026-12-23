@@ -861,6 +861,7 @@
   "menu.xell.help": "Lowers the delay between input and picture on Intel cards.",
   "menu.xell.with_xess": "Intel XeLL while XeSS generates frames",
   "menu.latency.no_boost": "No Boost on this card.",
+  "menu.reflex.with_fg": "Frame generation keeps Reflex on.",
   "search.menu.antilag": "anti-lag, latency, input lag, amd, radeon",
   "menu.frame_warp": "Frame Warp (experimental)",
   "menu.frame_warp.help": "The picture is turned to the latest camera movement just before it is shown; NVIDIA RTX cards, without frame generation.",

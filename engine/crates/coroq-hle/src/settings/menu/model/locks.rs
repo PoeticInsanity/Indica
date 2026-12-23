@@ -249,6 +249,7 @@ pub(in crate::settings::menu) fn setting_choice(s: &State, i: usize, index: usiz
     let v = value as u32;
     match o.def.target {
         Target::Reflex if v == 2 && card::latency_row().is_some_and(|row| !row.boost()) => Some(tr("menu.latency.no_boost")),
+        Target::Reflex if v == 0 && card::reflex_held_on(s) => Some(tr("menu.reflex.with_fg")),
         Target::OutputSize { .. } if !output_starts(value) && !card::preview() => Some(not_available()),
         Target::OutputSize { .. } => {
             let (w, h) = unpack_size(value);

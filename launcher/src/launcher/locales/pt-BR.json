@@ -1004,7 +1004,6 @@
   "xefgNoMfgModel": "O modelo multiquadro do XeSS só existe nas placas Intel.",
   "xefgTryRoute": "Para ×3 e ×4, experimente a geração DLSS não oficial.",
   "fgFsrRoute": "Não com a geração DLSS não oficial ativada: o Streamline apresenta os quadros.",
-  "fgReflex": "A geração de quadros mantém o Reflex ativado.",
   "fgFsrSoon": "O componente AMD FidelityFX está ausente.",
   "aspectUseShape": "Para preencher esta tela, escolha “{0}” em “{1}”.",
   "screenShapeHelp": "{0} não está na lista. Escolha o formato de saída Tela para seguir a forma do seu monitor.",

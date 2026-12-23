@@ -1083,6 +1083,7 @@
   "menu.xell.help": "Zmniejsza opóźnienie sterowania na kartach Intel.",
   "menu.xell.with_xess": "Intel XeLL, gdy XeSS generuje klatki",
   "menu.latency.no_boost": "Brak trybu Boost na tej karcie.",
+  "menu.reflex.with_fg": "Generowanie klatek wymaga włączonego Reflex.",
   "search.menu.antilag": "anti-lag, opóźnienie, lag, amd, radeon",
   "menu.frame_warp": "Frame Warp (eksperymentalne)",
   "menu.frame_warp.help": "Obraz jest obracany zgodnie z ostatnim ruchem kamery tuż przed wyświetleniem; karty NVIDIA RTX, bez generowania klatek.",

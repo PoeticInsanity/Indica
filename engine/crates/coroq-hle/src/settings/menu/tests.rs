@@ -763,6 +763,22 @@ fn without_a_generator_the_row_of_frame_generation_says_why() {
 }
 
 #[test]
+fn generated_frames_keep_reflex_on_and_its_row_says_so() {
+    let _card = Shown::on(Tier::Rtx50);
+    let mut s = menu();
+    let reflex = setting(&s, "reflex");
+    for (generation, generator, held) in
+        [("off", Some("dlss"), false), ("2x", Some("dlss"), true), ("2x", Some("fsr"), true), ("2x", None, true), ("2x", Some("xess"), false)]
+    {
+        put(&mut s, "frame_generation", Some(generation));
+        put(&mut s, "frame_generator", generator);
+        let offers_off = model::choices(&s, reflex).unwrap().names.contains(&model::tr("off"));
+        let says_so = model::facts(&s, reflex).contains(&model::tr("menu.reflex.with_fg"));
+        assert_eq!((offers_off, says_so), (!held, held), "{generation}, {generator:?}");
+    }
+}
+
+#[test]
 fn ray_reconstruction_stays_in_sight_without_ray_tracing_and_says_what_it_needs() {
     let _card = Shown::on(Tier::Rtx40);
     let mut s = menu();

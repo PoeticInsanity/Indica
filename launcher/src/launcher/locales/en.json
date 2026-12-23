@@ -1004,7 +1004,6 @@
   "xefgNoMfgModel": "XeSS’s multi-frame model exists only on Intel cards.",
   "xefgTryRoute": "For ×3 and ×4, try the unofficial DLSS frame generation.",
   "fgFsrRoute": "Not with the unofficial DLSS frame generation on: Streamline presents the frames.",
-  "fgReflex": "Frame generation keeps Reflex on.",
   "fgFsrSoon": "The AMD FidelityFX component is missing.",
   "aspectUseShape": "To fill this screen, choose “{0}” in “{1}”.",
   "screenShapeHelp": "{0} is not in the list. Choose the output shape Screen to follow your monitor’s shape.",

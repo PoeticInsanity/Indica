@@ -68,7 +68,7 @@ internal sealed partial class Shell {
             foreach (string code in new[]{"en","fr"}) {
                 var shell = SettingsWindow(home,code);
                 string reflexName = GameMenu.Label(Setting("reflex"),code,false);
-                string xellNote = shell.M("menu.xell.with_xess"), notOffered = shell.T("fgNotOffered"), keptOn = shell.T("fgReflex");
+                string xellNote = shell.M("menu.xell.with_xess"), notOffered = shell.T("fgNotOffered"), keptOn = shell.M("menu.reflex.with_fg");
                 Func<string,string,GraphicsSettings> generating = (generator,generation) => {
                     var g = GraphicsSettings.Defaults(); g.Upscaler = "dlss"; g.FrameGeneration = generation; g.FrameGenerator = generator; g.Reflex = "on"; return g;
                 };
@@ -97,8 +97,12 @@ internal sealed partial class Shell {
                     build(ReflexOffer43Checks.AfterGame(true),generating(generator,"2x"));
                     need(reflex().Free && !shell.RowSaid("reflex").Contains(xellNote) && shell.RowSaid("reflex").Contains(keptOn),
                         code + ": " + generator + " generates: Reflex kept on with its reason, no word of Xe Low Latency (" + reflexSays() + ")");
-                    shell.RowChoose("reflex",0);
-                    need(shell.demoGraphics.Reflex == "on" && reflex().Value == shell.M("on"),code + ": " + generator + " generates: Off refused");
+                    var levels = reflex().Labels;
+                    need(levels.Length == 2 && levels[0] == shell.M("on") && reflex().At == 0 && reflex().Rest == 0,code + ": " + generator + " generates: Off not offered, " + String.Join(", ",levels));
+                    shell.RowChoose("reflex",1);
+                    need(shell.demoGraphics.Reflex == "boost" && reflex().At == 1,code + ": " + generator + " generates: Boost");
+                    shell.demoGraphics.Reflex = "off";
+                    need(reflex().Labels.Length == 3 && reflex().At == 0 && reflex().Off != null && reflex().Off[0] == keptOn,code + ": " + generator + " generates: Off, chosen before, still said, with its reason");
                 }
                 build(ReflexOffer43Checks.AfterGame(false),settings(null));
                 need(!reflex().Free && reflex().Lock == notOffered && shell.RowSaid("reflex").Contains(notOffered),code + ": the driver's refusal: Reflex not offered (" + reflexSays() + ")");

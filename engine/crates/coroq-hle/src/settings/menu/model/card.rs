@@ -127,6 +127,11 @@ pub(in crate::settings::menu) fn latency_pick(s: &super::State, i: usize, to: su
     Some((level, level && row == Row::AntiLag && !antilag::allowed()))
 }
 
+pub(super) fn reflex_held_on(s: &super::State) -> bool {
+    let xess = || super::word(s, "frame_generator").map_or_else(xefg::asked, |word| word == "xess");
+    latency_row().is_none() && super::word(s, "frame_generation").is_some_and(|word| word != "off") && !xess()
+}
+
 pub(super) fn frame_warp_visible() -> bool {
     tier().is_none_or(|t| matches!(t, Tier::Rtx20 | Tier::Rtx30 | Tier::Rtx40 | Tier::Rtx50))
 }

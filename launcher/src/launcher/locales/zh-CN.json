@@ -1004,7 +1004,6 @@
   "xefgNoMfgModel": "XeSS 的多帧模型仅在 Intel 显卡上提供。",
   "xefgTryRoute": "如需 ×3 和 ×4，请尝试非官方的 DLSS 帧生成。",
   "fgFsrRoute": "非官方 DLSS 帧生成开启时由 Streamline 呈现帧，此项不可用。",
-  "fgReflex": "帧生成会保持 Reflex 开启。",
   "fgFsrSoon": "缺少 AMD FidelityFX 组件。",
   "aspectUseShape": "要铺满屏幕，请在“{1}”中选择“{0}”。",
   "screenShapeHelp": "列表中没有 {0}。将输出宽高比设为“屏幕”可跟随显示器比例。",

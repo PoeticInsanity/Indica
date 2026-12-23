@@ -1004,7 +1004,6 @@
   "xefgNoMfgModel": "Le modèle multi-images de XeSS n’existe que sur les cartes Intel.",
   "xefgTryRoute": "Pour ×3 et ×4, essayez la génération DLSS non officielle.",
   "fgFsrRoute": "Pas avec la génération DLSS non officielle : Streamline présente les images.",
-  "fgReflex": "La génération d’images garde Reflex activé.",
   "fgFsrSoon": "Le composant AMD FidelityFX manque.",
   "aspectUseShape": "Pour remplir cet écran, choisissez « {0} » dans « {1} ».",
   "screenShapeHelp": "{0} n’est pas dans la liste. Choisissez le format de sortie Écran pour suivre la forme de votre moniteur.",
