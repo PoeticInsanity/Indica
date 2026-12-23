@@ -515,7 +515,7 @@ extern "system" fn release(this: This) -> u32 {
         && let Some(notes) = of(this)
     {
         notes.finish();
-        notes.over();
+        notes.end();
     }
     list::list_release(this)
 }

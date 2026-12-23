@@ -354,6 +354,7 @@ impl Notes {
     }
 
     fn begin(self: &Arc<Self>) {
+        self.hold();
         self.over();
         self.tape.begin();
         live::begin(self);
@@ -361,6 +362,7 @@ impl Notes {
         self.player.closed.set(false);
         self.player.looks.borrow_mut().clear();
         self.player.around.set(Around::default());
+        self.let_go();
         self.title.around.set(None);
         self.title.works.set(0);
         self.title.owed.set(true);
@@ -370,13 +372,36 @@ impl Notes {
 
     fn leave(&self) {
         self.title.open.set(false);
+        self.end();
+    }
+
+    fn end(&self) {
+        self.hold();
         self.over();
+        self.let_go();
     }
 
     fn over(&self) {
         if self.player.live.replace(false) {
             self.tape.end();
             live::end(self);
+        }
+    }
+
+    fn hold(&self) {
+        loop {
+            match self.turn.now.load(Acquire) {
+                TAKEN => self.while_taken(u64::MAX),
+                now if self.take(now) => return,
+                _ => {}
+            }
+        }
+    }
+
+    fn let_go(&self) {
+        self.turn.now.swap(FREE, SeqCst);
+        if self.turn.waited.load(SeqCst) != 0 {
+            self.turn.ring();
         }
     }
 
@@ -424,10 +449,7 @@ impl Notes {
         if self.player.closed.get() {
             self.over();
         }
-        self.turn.now.swap(FREE, SeqCst);
-        if self.turn.waited.load(SeqCst) != 0 {
-            self.turn.ring();
-        }
+        self.let_go();
         self.owes()
     }
 
@@ -498,7 +520,7 @@ impl Notes {
     fn go_on_at_once(&self) {
         self.go_on();
         if self.title.open.replace(false) {
-            self.over();
+            self.end();
             add(N::AtOnce, 1);
         }
     }
@@ -586,6 +608,44 @@ mod tests {
         assert!(ENDED.compare_exchange(0, 1, SeqCst, SeqCst).is_ok(), "it waited for the calls noted after it too");
         assert!(other.join().unwrap() && !notes.owes());
         notes.finish();
+    }
+
+    #[test]
+    fn a_list_is_begun_again_only_while_no_other_thread_has_its_turn() {
+        const LISTS: u64 = 20_000;
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        unsafe fn play(_: This, at: *const u8) -> usize {
+            let number: u64 = unsafe { tape::read(at) };
+            NEXT.compare_exchange(number, number + 1, SeqCst, SeqCst).expect("each call once, in the order of the title");
+            tape::one::<u64>()
+        }
+        unsafe fn last(this: This, at: *const u8) -> usize {
+            playing().player.closed.set(true);
+            unsafe { play(this, at) }
+        }
+        let (notes, over, mut number) = (Arc::new(Notes::new()), AtomicU32::new(0), 0);
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                while over.load(SeqCst) == 0 {
+                    if notes.take(FREE) {
+                        notes.play_until(u64::MAX);
+                    }
+                }
+            });
+            for list in 0..LISTS {
+                notes.begin();
+                for _ in 0..list % 4 {
+                    notes.tape.write(play, number);
+                    number += 1;
+                }
+                notes.tape.write(last, number);
+                number += 1;
+                notes.finish();
+                assert_eq!(NEXT.load(SeqCst), number);
+            }
+            over.store(1, SeqCst);
+        });
+        assert!(!notes.owes() && notes.turn.now.load(SeqCst) == FREE);
     }
 
     #[test]
