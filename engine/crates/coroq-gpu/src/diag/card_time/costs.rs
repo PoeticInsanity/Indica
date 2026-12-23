@@ -18,6 +18,8 @@ use crate::submission::barriers::{
 };
 use crate::submission::keep_contents::FLAG_DISCARD;
 
+mod programs;
+
 const SIDE: u32 = 256;
 const PICTURE: [u32; 3] = [1712, 960, 1];
 const WORDS: u32 = 8;
@@ -98,11 +100,11 @@ const WRITTEN: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
 
 const EVERYTHING: GlobalBarrier = GlobalBarrier { sync: [SYNC_ALL, SYNC_ALL], access: [ACCESS_COMMON, ACCESS_COMMON] };
 
-fn device(card: bool) -> ID3D12Device {
+fn device(card: Option<u32>) -> ID3D12Device {
     unsafe {
         let factory: IDXGIFactory6 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("DXGI");
-        let adapter: IDXGIAdapter1 = if card {
-            factory.EnumAdapterByGpuPreference(0, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE).expect("a card")
+        let adapter: IDXGIAdapter1 = if let Some(place) = card {
+            factory.EnumAdapterByGpuPreference(place, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE).expect("a card")
         } else {
             factory.EnumWarpAdapter().expect("WARP")
         };
@@ -844,7 +846,7 @@ fn table(bench: &Bench) -> String {
 #[test]
 fn every_case_draws_what_it_says() {
     let _alone = crate::host::software_device_alone();
-    let bench = Bench::new(device(false), Size { items: 16, lists: 4, runs: 1, warm: Duration::ZERO });
+    let bench = Bench::new(device(None), Size { items: 16, lists: 4, runs: 1, warm: Duration::ZERO });
     let table = table(&bench);
     assert_eq!(table.lines().count(), 47, "{table}");
 }
@@ -852,7 +854,7 @@ fn every_case_draws_what_it_says() {
 #[test]
 fn a_wait_is_counted_on_its_list_and_taken_once() {
     let _alone = crate::host::software_device_alone();
-    let bench = Bench::new(device(false), Size { items: 1, lists: 1, runs: 1, warm: Duration::ZERO });
+    let bench = Bench::new(device(None), Size { items: 1, lists: 1, runs: 1, warm: Duration::ZERO });
     let list: ID3D12GraphicsCommandList = bench.list.cast().expect("a list");
     super::count_wait(&bench.list);
     super::count_wait(&bench.list);
@@ -863,7 +865,7 @@ fn a_wait_is_counted_on_its_list_and_taken_once() {
 #[test]
 #[ignore = "times the card for a few seconds, run alone with --ignored --nocapture"]
 fn what_each_thing_costs_the_card() {
-    let bench = Bench::new(device(true), Size { items: 4096, lists: 256, runs: 9, warm: Duration::from_millis(150) });
+    let bench = Bench::new(device(Some(0)), Size { items: 4096, lists: 256, runs: 9, warm: Duration::from_millis(150) });
     let table = table(&bench);
     let card = super::frequencies::now(unsafe { bench.device.GetAdapterLuid() });
     println!("{table}right after: {}", card.as_deref().unwrap_or("the card's frequencies were not read"));
