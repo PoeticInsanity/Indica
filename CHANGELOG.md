@@ -49,6 +49,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   gives 0, what the game's own scripts get past the end of a list, and the script goes on. When the same read comes back
   without a pause, or for a second without a new picture, it is a loop and the call ends as before
   (`COROQ_SCRIPT_SKIP=0`: it ends at the first read).
+- **Game (saves):** Four rare cases of a save of the first layout that another program holds: a new save could fail as
+  that program let go, a save deleted in the game could come back, what was left of the old folder stayed on the disk,
+  and each held folder made the list of saves wait 1.5 s more.
 
 ## [1.4.1] - 2026-12-23
 

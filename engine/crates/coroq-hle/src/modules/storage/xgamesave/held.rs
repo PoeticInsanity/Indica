@@ -23,7 +23,7 @@ fn enabled() -> bool {
     *ON
 }
 
-fn held(e: &io::Error) -> bool {
+pub(super) fn held(e: &io::Error) -> bool {
     e.raw_os_error().is_some_and(|code| HELD.contains(&(code as u32)))
 }
 
@@ -31,7 +31,13 @@ pub(super) fn retry<T>(operation: &'static str, mut f: impl FnMut() -> io::Resul
     if !enabled() {
         return f();
     }
-    retry_with(operation, std::thread::sleep, &mut f)
+    retry_with(operation, wait, &mut f)
+}
+
+fn wait(time: Duration) {
+    #[cfg(test)]
+    held_tests::WAITED.with_borrow_mut(|waited| waited.push(time.as_millis() as u64));
+    std::thread::sleep(time);
 }
 
 fn retry_with<T>(
@@ -65,9 +71,20 @@ fn retry_with<T>(
 }
 
 #[cfg(test)]
-mod held_tests {
+pub(super) mod held_tests {
     use super::*;
+    use std::cell::RefCell;
     use std::io::{Error, ErrorKind};
+
+    thread_local! {
+        pub(super) static WAITED: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
+    }
+
+    pub(in super::super) fn waits_since_last_time() -> usize {
+        WAITED.take().len()
+    }
+
+    pub(in super::super) const EVERY_WAIT: usize = WAITS_MS.len();
 
     #[test]
     fn a_held_file_is_tried_again_and_other_errors_are_not() {

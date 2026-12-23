@@ -19,6 +19,8 @@ use super::{Failure, failure, failure::Phase as FailurePhase};
 mod order;
 pub(super) mod background;
 #[cfg(test)]
+mod late_tests;
+#[cfg(test)]
 mod space_tests;
 
 use order::{Attempt, Phase, Watch};
