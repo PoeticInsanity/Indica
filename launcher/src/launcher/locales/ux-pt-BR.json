@@ -48,7 +48,7 @@
   "playNewEngine": "O Coroq mudou de versão: os shaders são recompilados uma vez",
   "playNewFolder": "O Coroq mudou de pasta: os shaders são recompilados uma vez",
   "playAfterGame": "Os shaders dele vêm depois dos de {0}",
-  "playNowSub": "Travamentos no início",
+  "playNowSub": "Travadas no início",
   "playRetryKept": "Os shaders já prontos são mantidos",
   "playHeld": "O motor parou duas vezes e espera por você",
   "playTime": "Há {0}",

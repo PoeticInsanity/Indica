@@ -146,7 +146,7 @@ internal sealed partial class Shell {
                 render(DefenderState.Active);
                 need(texts().Contains(caption) && texts().Contains(shell.T("defenderHint")) && buttons().Trim() == "apply",code + ": the row with Apply (" + buttons() + ")");
                 if (code == "fr")
-                    need(caption == "Exclure le cache des shaders de l\u2019antivirus" && shell.T("defenderApply") == "Exclure" && shell.T("defenderRemove") == "Retirer" && shell.T("defenderOn") == "Exclusion active"
+                    need(caption == "Exclure le cache de shaders de l\u2019antivirus" && shell.T("defenderApply") == "Exclure" && shell.T("defenderRemove") == "Retirer" && shell.T("defenderOn") == "Exclusion active"
                         && shell.T("defenderHint") == "Compilation plus rapide. Windows demandera l\u2019autorisation administrateur." && shell.T("defenderOff") == "Windows Defender n\u2019est pas l\u2019antivirus actif","the French words");
                 need(!shell.T("defenderHint").Contains(caption) && !shell.T("defenderOn").Contains(caption),code + ": the line does not say the title again");
                 render(DefenderState.Inactive);

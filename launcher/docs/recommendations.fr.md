@@ -10,7 +10,7 @@ Ce que le lanceur choisit pour votre PC, comment il le choisit, et comment y rev
 
 D'après la carte graphique, sa mémoire vidéo et la mémoire du PC, le lanceur détermine trois choses pour ce PC : la console, la mémoire de streaming et ce que règle le préréglage **Équilibré**. Rien n'est choisi tant que la carte ou la mémoire est inconnue.
 
-- **Premier démarrage.** À l'étape **Ce PC**, le lanceur règle la console des nouveaux jeux et la mémoire de streaming. L'étape suivante, **Image**, demande de quel préréglage partent les nouveaux jeux : **Console**, **Équilibré**, **Qualité** ou **Performance**. Si vous la passez, c'est **Équilibré**, ou **Performance** sur une [carte de 6 Go](#les-cartes-de-6-go). Un jeu déjà lancé garde ses paramètres.
+- **Premier démarrage.** À l'étape **Ce PC**, le lanceur règle la console des nouveaux jeux et la mémoire de streaming. L'étape suivante, **Graphismes**, demande de quel préréglage partent les nouveaux jeux : **Console**, **Équilibré**, **Qualité** ou **Performance**. Si vous la passez, c'est **Équilibré**, ou **Performance** sur une [carte de 6 Go](#les-cartes-de-6-go). Un jeu déjà lancé garde ses paramètres.
 - **Un jeu ajouté plus tard** part de ce même préréglage, fait pour ce PC.
 - **En jeu**, le menu (F10) a les mêmes préréglages, avec les mêmes valeurs. Voir [Paramètres rapides](f10-quick.fr.md).
 

@@ -18,7 +18,7 @@ Pour les joueurs. Version anglaise : `settings.md`.
 
 | Quoi | Où |
 | --- | --- |
-| Image, son et langue d'un jeu | `%APPDATA%\Coroq\games\<clé>\graphics.json` |
+| Graphismes, son et langue d'un jeu | `%APPDATA%\Coroq\games\<clé>\graphics.json` |
 | Panneau de performances et touches d'un jeu | `%APPDATA%\Coroq\games\<clé>\overlay.toml` |
 | Préréglages enregistrés | `%APPDATA%\Coroq\presets\<nom>.json` |
 | Fichiers du lanceur, point de départ d'un nouveau jeu | `%APPDATA%\Coroq\graphics.json`, `%APPDATA%\Coroq\overlay.toml` |

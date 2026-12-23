@@ -63,7 +63,7 @@ Late textures, stutter and frames over 100 ms, with the VRAM row of F9 close to 
 - **Texture detail** (F10 › Quick settings, or Graphics): one or two levels down free video memory at once.
 - **Streaming memory** (Game settings › Graphics › Memory): lower it if the card fills up; it applies at the next launch. In Series S it never goes under 3,500 MB.
 - **VRAM for the game**, beside it: lower it if other programs also use the graphics card.
-- Without Resizable BAR, the launcher's recommendation sets the streaming budget and texture detail one notch lower: turn it on in the BIOS (the PC check says how).
+- Without Resizable BAR, the launcher's recommendation lowers streaming memory and texture detail by one level: turn it on in the BIOS (the PC check says how).
 - Leave **Shared surface memory** on **Auto** unless orange dots appear.
 
 The values the launcher picks for each card: [Recommended settings](recommendations.md).
@@ -72,7 +72,7 @@ The values the launcher picks for each card: [Recommended settings](recommendati
 
 The checks of this PC (Settings › This PC, and Help) have two rows for them.
 
-- **System memory**: under 16 GB, "Low memory. 16 GB of RAM is recommended."
+- **RAM**: under 16 GB, "Low memory. 16 GB of RAM is recommended."
 - **Memory for the game**: "34 GB needed, managed by Windows", or how much is free when the paging file has a fixed size. The figure counts RAM and paging file together. It comes from the largest sessions measured with a 16 GB card.
 
 When Windows has no more memory to give, the game stops, often while loading (exit code 6). Close the apps you do not use, and let Windows manage the paging file: the row has a button for it when the size is fixed. By hand: Start › type "View advanced system settings" › Performance: Settings › Advanced › Virtual memory: Change › "Automatically manage paging file size for all drives", then restart the PC.

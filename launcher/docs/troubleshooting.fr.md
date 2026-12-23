@@ -63,7 +63,7 @@ Textures en retard, saccades et images de plus de 100 ms, avec la ligne VRAM de 
 - **Détail des textures** (F10 › Paramètres rapides, ou Graphismes) : un ou deux niveaux en moins libèrent de la mémoire vidéo tout de suite.
 - **Mémoire de streaming** (Paramètres du jeu › Graphismes › Mémoire) : à baisser si la carte se remplit ; elle s'applique au prochain lancement. En Series S, elle ne descend jamais sous 3 500 Mo.
 - **VRAM pour le jeu**, à côté : à baisser si d'autres programmes utilisent aussi la carte graphique.
-- Sans Resizable BAR, la recommandation du lanceur baisse d'un cran le budget de streaming et le détail des textures : activez-le dans le BIOS (la vérification du PC dit comment).
+- Sans Resizable BAR, la recommandation du lanceur baisse d'un niveau la mémoire de streaming et le détail des textures : activez-le dans le BIOS (la vérification du PC dit comment).
 - Laissez **Mémoire partagée des surfaces** sur **Auto**, sauf si des points orange apparaissent.
 
 Les valeurs que le lanceur choisit pour chaque carte : [Paramètres conseillés](recommendations.fr.md).
@@ -72,7 +72,7 @@ Les valeurs que le lanceur choisit pour chaque carte : [Paramètres conseillés]
 
 Les vérifications de ce PC (Paramètres › Ce PC, et Aide) ont deux lignes pour eux.
 
-- **Mémoire système** : sous 16 Go, « Peu de mémoire. 16 Go de RAM sont recommandés. »
+- **Mémoire vive (RAM)** : sous 16 Go, « Peu de mémoire. 16 Go de RAM sont recommandés. »
 - **Mémoire pour le jeu** : « 34 Go nécessaires, gérés par Windows », ou ce qui est libre quand le fichier d'échange a une taille fixe. Le chiffre compte la RAM et le fichier d'échange ensemble. Il vient des plus grosses parties mesurées avec une carte de 16 Go.
 
 Quand Windows n'a plus de mémoire à donner, le jeu s'arrête, souvent pendant un chargement (code de sortie 6). Fermez les applications inutilisées et laissez Windows gérer le fichier d'échange : la ligne a un bouton pour cela quand la taille est fixe. À la main : Démarrer › tapez « Afficher les paramètres avancés du système » › Performances : Paramètres › Avancé › Mémoire virtuelle : Modifier › « Gestion automatique du fichier d'échange pour les lecteurs », puis redémarrez le PC.

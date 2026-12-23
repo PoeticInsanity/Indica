@@ -10,7 +10,7 @@ What the launcher chooses for your PC, how it chooses, and how to come back to i
 
 From the graphics card, its video memory and the PC's memory, the launcher works out three things for this PC: the console, the streaming memory, and what the preset **Balanced** sets. Nothing is chosen while the card or the memory is unknown.
 
-- **First start.** At the step **This PC**, the launcher sets the console of new games and the streaming memory. The next step, **Look**, asks which preset new games start with: **Console**, **Balanced**, **Quality** or **Performance**. If you skip it, that is **Balanced**, or **Performance** on a [card with 6 GB](#cards-with-6-gb). A game you have already played keeps its settings.
+- **First start.** At the step **This PC**, the launcher sets the console of new games and the streaming memory. The next step, **Graphics**, asks which preset new games start with: **Console**, **Balanced**, **Quality** or **Performance**. If you skip it, that is **Balanced**, or **Performance** on a [card with 6 GB](#cards-with-6-gb). A game you have already played keeps its settings.
 - **A game added later** starts with that same preset, made for this PC.
 - **In the game**, the menu (F10) has the same presets, with the same values. See [Quick settings](f10-quick.md).
 
