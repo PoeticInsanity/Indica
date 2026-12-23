@@ -59,13 +59,29 @@ fn loaded(world_for: Option<Duration>, pipelines: u64) -> bool {
     pipelines == 0 && world_for.is_some_and(|drawn| drawn >= WORLD_FOR)
 }
 
+const STARTED_WITH_MB: u64 = 4 * 1024;
+
+fn started(pipelines: u64, in_ram_mb: u64) -> bool {
+    pipelines == 0 && in_ram_mb >= STARTED_WITH_MB
+}
+
 pub(crate) fn second() {
+    static STARTED: AtomicBool = AtomicBool::new(false);
     static GIVEN: AtomicBool = AtomicBool::new(false);
     let (heap, ram) = (super::compact::heap_after_loading(), super::compact::ram_after_loading());
-    if GIVEN.load(Relaxed) {
-        return tell_what_came_back();
+    let early = super::compact::ram_while_loading() && !STARTED.load(Relaxed);
+    tell_what_came_back(TOLD_AFTER);
+    if GIVEN.load(Relaxed) || !(heap || ram || early) {
+        return;
     }
-    if !(heap || ram) || !loaded(crate::diag::capture::world_drawn_for(), crate::pipeline::waited_for()) {
+    let (world_for, pipelines) = (crate::diag::capture::world_drawn_for(), crate::pipeline::waited_for());
+    if early && world_for.is_some() {
+        STARTED.store(true, Relaxed);
+    } else if early && started(pipelines, in_ram_mb()) {
+        STARTED.store(true, Relaxed);
+        return leave_ram("the game has started and waits for no pipeline", "COROQ_RAM_BACK_WHILE_LOADING");
+    }
+    if !(heap || ram) || !loaded(world_for, pipelines) {
         return;
     }
     GIVEN.store(true, Relaxed);
@@ -76,7 +92,7 @@ pub(crate) fn second() {
         );
     }
     if ram {
-        *LEFT.lock().unwrap_or_else(PoisonError::into_inner) = Some(leave_ram());
+        leave_ram("the world is drawn and its pipelines are made", "COROQ_RAM_BACK_AFTER_LOADING");
     }
 }
 
@@ -109,25 +125,26 @@ fn in_page_files_mb() -> u64 {
     pages as u64 * 4096 >> 20
 }
 
-fn leave_ram() -> Left {
+fn leave_ram(why: &str, switch: &str) {
     use windows_sys::Win32::System::ProcessStatus::K32EmptyWorkingSet;
     use windows_sys::Win32::System::Threading::GetCurrentProcess;
+    tell_what_came_back(Duration::ZERO);
     let left = Left { at: Instant::now(), had_mb: in_ram_mb(), in_file_mb: in_page_files_mb() };
     let done = unsafe { K32EmptyWorkingSet(GetCurrentProcess()) } != 0;
     tracing::info!(
         ms = left.at.elapsed().as_millis() as u64,
         done,
-        "commit: the world is drawn and its pipelines are made; the game left the RAM once, {} MB of it, and what it \
-         uses again comes back by itself; {} MB are in the PC's page files (COROQ_RAM_BACK_AFTER_LOADING)",
+        "commit: {why}; the game left the RAM once, {} MB of it, and what it uses again comes back by itself; {} MB are \
+         in the PC's page files ({switch})",
         left.had_mb,
         left.in_file_mb
     );
-    left
+    *LEFT.lock().unwrap_or_else(PoisonError::into_inner) = Some(left);
 }
 
-fn tell_what_came_back() {
+fn tell_what_came_back(after: Duration) {
     let mut left = LEFT.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some(then) = left.take_if(|then| then.at.elapsed() >= TOLD_AFTER) {
+    if let Some(then) = left.take_if(|then| then.at.elapsed() >= after) {
         tracing::info!(
             "commit: {} s after the game left the RAM, {} MB of it are there again out of {} MB; {} MB are in the PC's \
              page files, for {} MB just before",
@@ -182,7 +199,8 @@ mod tests {
         }
         let mut held = vec![0u8; 64 << 20];
         held.chunks_mut(PAGE).enumerate().for_each(|(n, page)| page.fill(n as u8));
-        let left = leave_ram();
+        leave_ram("this test asks for it", "no switch");
+        let left = LEFT.lock().unwrap().take().expect("what it had is kept to be told later");
         assert!(left.had_mb >= 64 && in_ram_mb() < 32, "{} MB before, {} MB after", left.had_mb, in_ram_mb());
         assert!(held.chunks(PAGE).enumerate().all(|(n, page)| page.iter().all(|&b| b == n as u8)));
         assert!(in_ram_mb() >= 64, "what is used comes back");
@@ -194,6 +212,13 @@ mod tests {
         let drawn = |seconds| Some(Duration::from_secs(seconds));
         assert!(!loaded(None, 0) && !loaded(drawn(1), 0) && !loaded(drawn(60), 1));
         assert!(loaded(drawn(2), 0));
+    }
+
+    #[test]
+    fn the_start_is_over_once_the_game_holds_4_gb_and_waits_for_no_pipeline() {
+        assert!(started(0, 4096) && started(0, 9000));
+        assert!(!started(0, 4095), "nothing much to leave yet");
+        assert!(!started(1, 9000), "a pipeline is waited for");
     }
 
     #[test]
