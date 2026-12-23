@@ -88,7 +88,8 @@ unsafe impl Sync for Pending {}
 
 impl Pending {
     pub(crate) fn new(shaders: Vec<Arc<Shader>>, graphics: Option<Arc<GraphicsState>>) -> Pending {
-        let key = key_of(shaders.iter().map(|s| (s.stage, s.hash.as_str())), graphics.as_deref());
+        let described = graphics.as_ref().map(super::shared_state::described);
+        let key = key_with(shaders.iter().map(|s| (s.stage, s.hash.as_str())), described.as_deref().unwrap_or_default());
         let family = if ahead::on() { family_of(shaders.iter().map(|s| (s.stage, s.hash.as_str()))) } else { 0 };
         Pending {
             shaders,
@@ -454,12 +455,16 @@ impl Pending {
 }
 
 pub(crate) fn key_of<'a>(shaders: impl Iterator<Item = (&'a str, &'a str)>, graphics: Option<&GraphicsState>) -> String {
+    key_with(shaders, &graphics.map(|g| g.describe()).unwrap_or_default())
+}
+
+pub(super) fn key_with<'a>(shaders: impl Iterator<Item = (&'a str, &'a str)>, described: &str) -> String {
     let mut key = blake3::Hasher::new();
     for (stage, hash) in shaders {
         key.update(stage.as_bytes());
         key.update(hash.as_bytes());
     }
-    key.update(graphics.map(|g| g.describe()).unwrap_or_default().as_bytes());
+    key.update(described.as_bytes());
     key.finalize().to_hex()[..32].to_owned()
 }
 

@@ -139,6 +139,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** While the game starts, the engine goes through the shader pipelines of earlier runs, whose
   list names 19,000 programs 170,000 times. The bytes of a program were checked again at each name, and are now once at
   each start: about 0.6 second less for the thread that does it (`COROQ_REPLAY_SHADER_RESOLVE=0`: as before).
+- **Engine and performance:** At the start the game asks for 58,000 shader pipelines in a row, and the engine goes
+  through 86,000 of earlier runs. Only 1,700 states of the card come back in them all, and the engine wrote each of
+  them out in full 144,000 times to name the pipelines. It now does once for each (`COROQ_PIPELINE_STATE_SHARE=0`: as
+  before).
 
 ### Fixed
 
