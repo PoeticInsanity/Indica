@@ -52,7 +52,7 @@ From the graphics card, its video memory and the PC's memory, the launcher works
 | Less | Series S | 3,500 MB |
 
 - A Radeon RX 6000 or 7000 needs 16 GB of video memory for Series X.
-- Laptop cards, chips that share the PC's memory, the GeForce RTX 20, the Radeon RX 9000 and Intel Arc cards get Series S: they run it more smoothly.
+- Laptop cards, chips that share the PC's memory, the GeForce RTX 20, the Radeon RX 9060 and RX 9070 GRE, and Intel Arc cards get Series S: they run it more smoothly.
 - Without Resizable BAR, the streaming memory and the texture detail follow the next lower size of video memory: 16 GB counts as 12, 12 as 10, 10 as 8, 8 as 6. A 12 GB card without it gets 4,000 MB on Series X.
 - The memory is the one installed in the PC, even when the processor's own graphics keeps up to 3 GB of it from Windows, as on many laptops. Beyond 3 GB, what Windows can use counts.
 - A streaming memory you choose stays yours. The one the launcher sets follows its choice at each start. Both are in **Game settings** › **Graphics** › **Memory**, for all your games.

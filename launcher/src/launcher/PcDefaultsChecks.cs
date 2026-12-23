@@ -101,7 +101,12 @@ internal static class PcDefaultsChecks {
         var arcNoXess = At(Pc("Intel(R) Arc(TM) B580 Graphics",0x8086,12,32),2560,1440,false);
         rule("R6",arcNoXess.Upscaler == "fsr","Arc B580 without XeSS in the package: FSR: " + Said(arcNoXess));
         var rx9070 = At(Pc("AMD Radeon RX 9070 XT",0x1002,16,32),2560,1440);
-        rule("R6",rx9070.Console == "series-s" && rx9070.ConsoleBy == "family" && rx9070.ConsoleFamily == "RX 9000" && rx9070.Upscaler == "fsr","RX 9070 XT, 32 GB: " + Said(rx9070));
+        rule("R6",rx9070.Console == "series-x" && rx9070.ConsoleBy == "vram" && rx9070.ConsoleFamily == null && rx9070.Upscaler == "fsr" && rx9070.DlssMode == "quality","RX 9070 XT, 32 GB: " + Said(rx9070));
+        rule("R6",At(Pc("AMD Radeon RX 9070",0x1002,16,32),2560,1440).Console == "series-x" && At(Pc("AMD Radeon RX 9070 XT",0x1002,16,16),2560,1440).ConsoleBy == "ram","RX 9070, 32 GB; RX 9070 XT, 16 GB");
+        foreach (var other in new[]{ Pc("AMD Radeon RX 9060 XT",0x1002,16,32), Pc("AMD Radeon RX 9070 GRE",0x1002,12,32) }) {
+            var kept = At(other,2560,1440);
+            rule("R6",kept.Console == "series-s" && kept.ConsoleBy == "family" && kept.ConsoleFamily == "RX 9000",other.Preferred.name + ", 32 GB: " + Said(kept));
+        }
 
         var rx7700 = At(Pc("AMD Radeon RX 7700 XT",0x1002,12,32),2560,1440);
         rule("R7",rx7700.Console == "series-s" && rx7700.ConsoleBy == "vram","RX 7700 XT 12 GB, 32 GB: " + Said(rx7700));
@@ -157,7 +162,7 @@ internal static class PcDefaultsChecks {
         rule("R10",Tuning.Settle(lowered,shared(2355)).Count == 1 && lowered.streamBudget == 0,"a budget the table lowered on such a laptop: the game's own again");
 
         if (failed.Count > 0) throw new InvalidOperationException("pcDefaults: " + failed.Count + " failed: " + String.Join(" | ",failed));
-        Console.WriteLine("pcDefaults: Series S with 16 GB of memory and on RTX 20, laptops, Arc and RX 9000; "
+        Console.WriteLine("pcDefaults: Series S with 16 GB of memory and on RTX 20, laptops, Arc and the RX 9000 but the RX 9070 and 9070 XT; "
             + (byCard ? "1080p and Quality on 8 GB" : "the screen's lines on 8 GB (video memory lowers textures only)") + "; 1080p and Performance on 6 GB; textures -1 on 8 GB, -2 on 6 GB;"
             + " no frame generation nor DLAA before a measure; RX 6000/7000 on Series X from 16 GB; Optimize applies the output; a stored Series X keeps its budget");
     }

@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text.RegularExpressions;
 
 namespace Coroq {
 internal sealed class Tuning {
@@ -41,15 +42,15 @@ internal sealed class Tuning {
     internal bool SixGb { get { return VideoGiB > 0 && VideoGiB < 7 && Product.Enabled(SixGbSwitch); } }
     internal const int SmallCardLines = 1080;
     internal const long SeriesXRam = 32;
-    internal const double Rx9000HeavyZoneX = 18.8;
 
     internal static long SeriesXVideo(Gpu g) { return g.Amd && (g.RadeonSeries == 6000 || g.RadeonSeries == 7000) ? 16 : 12; }
+    static bool MeasuredOnSeriesX(Gpu g) { return Regex.IsMatch(g.name ?? "",@"\bRX\s*9070\b(?!\s*GRE\b)",RegexOptions.IgnoreCase | RegexOptions.CultureInvariant); }
     internal static string SeriesSFamily(Gpu g) {
         if (ScalingAdvice.IsLaptop(g)) return "laptop";
         if (g.uma == true) return "integrated";
         if (g.RtxSeries == 20) return "RTX 20";
         if (g.vendor == 0x8086) return "Arc";
-        if (g.Amd && g.RadeonSeries == 9000 && Rx9000HeavyZoneX < ScalingAdvice.ConsoleTarget) return "RX 9000";
+        if (g.Amd && g.RadeonSeries == 9000 && !MeasuredOnSeriesX(g)) return "RX 9000";
         return null;
     }
 

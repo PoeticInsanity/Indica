@@ -182,6 +182,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   word for word. The search still finds the old words.
 - **Launcher and in-game menu:** The help under a setting no longer repeats the name of that setting. It goes straight
   to what the setting changes, in the nine languages.
+- **Launcher:** A Radeon RX 9070 or 9070 XT, on a PC with 32 GB of memory, is advised Series X, not Series S. In the
+  benchmarks of 16 players' PCs, its heaviest area runs at 31 images per second on Series X, where a GeForce RTX 5070,
+  advised Series X too, gives 28. Series S adds almost nothing: 33, on 9 PCs. The other RX 9000 cards keep Series S,
+  for want of as many results. A game already set keeps its console, and Optimize offers the change.
 - **Memory and streaming:** The memory of the game's sound is kept at hand as the game fills it, by a thread of Coroq's.
   All of it was taken as soon as the game asked for it, filled or not, 255 to 404 MB, and the thread of the game that
   starts its sound waited while Windows cleared it: 0.6 to 1.6 seconds at each start (`COROQ_AUDIO_RESIDENT_USED=0`: as
