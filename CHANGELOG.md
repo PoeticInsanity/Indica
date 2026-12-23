@@ -37,6 +37,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Diagnostics:** More switches can take turns in a measured run (`COROQ_TURNS`): `COROQ_RECORDER_PLACE`,
   `COROQ_JOB_DOOR`, `COROQ_JOB_PLACE`, `COROQ_SOUND_PLACE`, `COROQ_LISTS_NOTED` (the lists of named phases, not `all`),
   `COROQ_LIST_TRANSLATORS_ON`, `COROQ_LIGHTING_CORE`, `COROQ_PRESENT_QUEUE_FIRST` and `COROQ_DLSS_NR_LIGHTS`.
+- **Engine and performance:** `COROQ_DSTORAGE_SHARE=1`, for trials: beside the game's real-time file reads, a queue of
+  normal priority gets a tenth of the bytes, as the console's documentation has it, instead of a hundredth. The game
+  reads its textures in real time and its models at normal priority. On a PC with few storage workers the models then no
+  longer wait for the end of each burst of textures, which arrive a little later. `COROQ_TURNS=COROQ_DSTORAGE_SHARE:10`
+  compares both in one run. Off for everyone.
 - **Engine and performance:** `COROQ_STORAGE_HELPERS=1`, for trials, also reaches a processor of nine to twelve threads,
   such as six cores, whatever its memory. When many of the game's file reads wait, up to four workers of low priority
   join the two that serve them, instead of two. `COROQ_TURNS=COROQ_STORAGE_HELPERS:10` compares both in one run. Off for

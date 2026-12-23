@@ -569,6 +569,8 @@ enum Wake {
 
 const BYTE_WEIGHT: [u64; 3] = [100, 10, 1];
 const BYTE_WEIGHT_REALTIME: [u64; 4] = [1000, 100, 10, 1];
+const BYTE_WEIGHT_SHARED: [u64; 4] = [100, 10, 1, 1];
+const SHARE: &str = "COROQ_DSTORAGE_SHARE";
 
 fn direct_mip_reads() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -723,6 +725,7 @@ struct Lanes {
     now: u64,
     lane_now: [u64; 4],
     realtime: bool,
+    shared: bool,
     busy_primaries: usize,
     primary_workers: usize,
     burst_threshold: Option<usize>,
@@ -774,6 +777,13 @@ fn scheduler() -> Option<&'static WorkerPool> {
             lanes.staging = staging_for(STAGING, floor, physical_gib());
             lanes.large_plain = floor;
             lanes.barrier_first = barrier_first();
+            lanes.shared = asked_for(std::env::var(SHARE).ok().as_deref());
+            if lanes.shared {
+                tracing::info!(
+                    "dstorage: real-time reads weigh as much as high-priority ones; beside them a queue of normal priority \
+                     gets a tenth of the bytes instead of a hundredth (COROQ_DSTORAGE_SHARE)"
+                );
+            }
             lanes.allow_bypass = std::env::var("COROQ_STORAGE_BYPASS").as_deref() != Ok("0");
             tracing::info!(
                 on = lanes.allow_bypass,
@@ -824,7 +834,7 @@ fn scheduler() -> Option<&'static WorkerPool> {
             (workers, extra, 0)
         } else {
             let ecores = efficient.map_or(0, |sets| sets.len());
-            let helped = burst_enabled && helpers_on(std::env::var(HELPERS).ok().as_deref());
+            let helped = burst_enabled && asked_for(std::env::var(HELPERS).ok().as_deref());
             let [(primary, alone), (_, extra)] = [false, helped].map(|h| crew_for(physical_gib(), every, ecores, h));
             (primary, if burst_enabled { extra } else { 0 }, extra - alone)
         };
@@ -1090,7 +1100,7 @@ const HELPERS: &str = "COROQ_STORAGE_HELPERS";
 const HELPERS_MOST: usize = 4;
 const HELPER_RESTS: std::time::Duration = std::time::Duration::from_millis(20);
 
-fn helpers_on(value: Option<&str>) -> bool {
+fn asked_for(value: Option<&str>) -> bool {
     value.is_some_and(|v| v.trim() == "1")
 }
 
@@ -1604,6 +1614,7 @@ impl Lanes {
             now: 0,
             lane_now: [0; 4],
             realtime,
+            shared: false,
             busy_primaries: 0,
             primary_workers: 0,
             burst_threshold: None,
@@ -1614,7 +1625,14 @@ impl Lanes {
     }
 
     fn weight(&self, class: usize) -> u64 {
-        if self.realtime { BYTE_WEIGHT_REALTIME[class] } else { BYTE_WEIGHT[class] }
+        static TURNS: Turns = Turns::of(SHARE);
+        if !self.realtime {
+            BYTE_WEIGHT[class]
+        } else if self.shared && TURNS.on() {
+            BYTE_WEIGHT_SHARED[class]
+        } else {
+            BYTE_WEIGHT_REALTIME[class]
+        }
     }
 
     #[cfg(test)]
@@ -3137,8 +3155,8 @@ mod scheduling_tests {
         for (ram, threads, ecores) in [(16, 4, 0), (16, 6, 0), (16, 8, 0), (32, 16, 0), (64, 32, 0), (16, 20, 8), (32, 24, 8)] {
             assert_eq!(crew(ram, threads, ecores), crew_for(Some(ram), threads, ecores, false));
         }
-        assert_eq!(["1", " 1 ", "0", "", "on"].map(|v| helpers_on(Some(v))), [true, true, false, false, false]);
-        assert!(!helpers_on(None));
+        assert_eq!(["1", " 1 ", "0", "", "on"].map(|v| asked_for(Some(v))), [true, true, false, false, false]);
+        assert!(!asked_for(None));
     }
 
     #[test]
@@ -3569,6 +3587,23 @@ mod scheduling_tests {
                 assert_eq!(job.lane, expected);
                 lanes.finish(job.lane, job.seq, job.staging, Ok(()));
             }
+        }
+    }
+
+    #[test]
+    fn a_normal_queue_gets_a_tenth_beside_a_real_time_one_where_asked_and_a_hundredth_otherwise() {
+        for (shared, expected) in [(false, 1), (true, 10)] {
+            let mut lanes = Lanes { shared, ..Lanes::new(true) };
+            for (id, priority) in [(1, 2), (2, 0)] {
+                lanes.lanes.insert(id, Lane::new(priority, 256, true));
+                (0..110).for_each(|_| push(&mut lanes, id, 1 << 10));
+            }
+            let normal = (0..101).filter(|_| {
+                let job = lanes.start().unwrap();
+                lanes.finish(job.lane, job.seq, job.staging, Ok(()));
+                job.lane == 2
+            });
+            assert_eq!(normal.count(), expected);
         }
     }
 

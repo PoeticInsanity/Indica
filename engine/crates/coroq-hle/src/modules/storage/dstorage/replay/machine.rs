@@ -13,6 +13,7 @@ pub(super) struct Disk {
 pub(super) const NVME: Disk = Disk { name: "nvme", answers_us: 90, bytes_per_us: 3_000 };
 pub(super) const SATA: Disk = Disk { name: "sata", answers_us: 160, bytes_per_us: 480 };
 pub(super) const SLOW: Disk = Disk { name: "slow", answers_us: 400, bytes_per_us: 200 };
+pub(super) const HELD: Disk = Disk { name: "held", answers_us: 10, bytes_per_us: 20_000 };
 pub(super) const RECORDED: Disk = Disk { name: "own ", answers_us: 0, bytes_per_us: 0 };
 
 pub(super) struct Drive {

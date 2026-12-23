@@ -50,6 +50,14 @@ pub(super) struct Load {
 }
 
 pub(super) const RING: usize = 16;
+const FRAME_US: u64 = 20_000;
+
+struct Ring {
+    in_flight: usize,
+    first_look: u64,
+    then_every: u64,
+    jobs: Vec<usize>,
+}
 
 pub(super) struct Dice(pub(super) u64);
 
@@ -84,30 +92,66 @@ impl Load {
         self.asks.len() - 1
     }
 
+    fn job(&mut self, dice: &mut Dice, ring: &mut Ring, due: u64, reads: Range<u64>) {
+        let lane = (ring.jobs.len() % RING) as u64 + 1;
+        let (reads, into) = (dice.from(reads), dice.below(3_000));
+        let ask = self.ask(dice, Part::Ring, lane, due + into, reads);
+        self.asks[ask].after = ring.jobs.len().checked_sub(ring.in_flight).map(|slot| (ring.jobs[slot], 500));
+        self.asks[ask].looks =
+            Some(Looks { first: ring.first_look, every: ring.then_every, behind: ring.jobs.last().copied() });
+        ring.jobs.push(ask);
+    }
+
+    fn on_the_spot(&mut self, dice: &mut Dice, lane: u64, due: u64) {
+        if dice.below(16) == 0 {
+            let reads = dice.from(1..4);
+            let ask = self.ask(dice, Part::Spot, lane, due + 4_000, reads);
+            self.asks[ask].looks = Some(Looks { first: 10, every: 0, behind: None });
+        }
+    }
+
+    pub(super) fn road(seed: u64, seconds: u64) -> Load {
+        const CROSSING: u64 = 18;
+        const MODEL_QUEUES: usize = 8;
+        let first_model = RING as u64 + 2;
+        let mut load = Load::default();
+        load.queues.extend((1..first_model).map(|id| (id, 2, 4159)));
+        load.queues.extend((first_model..).take(MODEL_QUEUES).map(|id| (id, 0, 319)));
+        let mut dice = Dice(seed);
+        let mut ring = Ring { in_flight: 40, first_look: 4_000, then_every: 16_000, jobs: Vec::new() };
+        let mut models: Vec<usize> = Vec::new();
+        for frame in 0..seconds * 1_000_000 / FRAME_US {
+            let (due, crossing) = (frame * FRAME_US, frame % 150 < CROSSING);
+            for _ in 0..if crossing { 20 } else { dice.below(3) } {
+                load.job(&mut dice, &mut ring, due, 15..46);
+            }
+            load.on_the_spot(&mut dice, first_model - 1, due);
+            for _ in 0..if crossing { 7 } else { dice.below(4) } {
+                let lane = first_model + (models.len() % MODEL_QUEUES) as u64;
+                let ask = load.ask(&mut dice, Part::Unwatched, lane, due + 6_000, 8);
+                load.asks[ask].after = models.len().checked_sub(MODEL_QUEUES * 32).map(|slot| (models[slot], 200));
+                let reads = load.asks[ask].reads.clone();
+                load.reads[reads].iter_mut().for_each(|read| read.texture = false);
+                models.push(ask);
+            }
+        }
+        load
+    }
+
     pub(super) fn made_up(seed: u64, seconds: u64) -> Load {
-        const FRAME_US: u64 = 20_000;
         let (spot, high, normal, low) = (RING as u64 + 1, RING as u64 + 2, RING as u64 + 3, RING as u64 + 4);
         let mut load = Load::default();
         load.queues.extend((1..=spot).map(|id| (id, 2, 2048)));
         load.queues.extend([(high, 1, 2048), (normal, 0, 2048), (low, -1, 2048)]);
         let mut dice = Dice(seed);
-        let mut ring: Vec<usize> = Vec::new();
+        let mut ring = Ring { in_flight: RING, first_look: 2_000, then_every: 5_000, jobs: Vec::new() };
         for frame in 0..seconds * 1_000_000 / FRAME_US {
             let due = frame * FRAME_US;
             let asks = if dice.below(40) == 0 { dice.from(12..20) } else { dice.below(3) };
             for _ in 0..asks {
-                let lane = (ring.len() % RING) as u64 + 1;
-                let (reads, into) = (dice.from(8..72), dice.below(3_000));
-                let ask = load.ask(&mut dice, Part::Ring, lane, due + into, reads);
-                load.asks[ask].after = ring.len().checked_sub(RING).map(|slot| (ring[slot], 500));
-                load.asks[ask].looks = Some(Looks { first: 2_000, every: 5_000, behind: ring.last().copied() });
-                ring.push(ask);
+                load.job(&mut dice, &mut ring, due, 8..72);
             }
-            if dice.below(16) == 0 {
-                let reads = dice.from(1..4);
-                let ask = load.ask(&mut dice, Part::Spot, spot, due + 4_000, reads);
-                load.asks[ask].looks = Some(Looks { first: 10, every: 0, behind: None });
-            }
+            load.on_the_spot(&mut dice, spot, due);
             for (lane, one_in, most) in [(high, 6, 12), (normal, 3, 24), (low, 8, 16)] {
                 if dice.below(one_in) == 0 {
                     let reads = dice.from(1..most);

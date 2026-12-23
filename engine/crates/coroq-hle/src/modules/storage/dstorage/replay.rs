@@ -10,7 +10,7 @@ pub(super) use play::NOW;
 
 use super::REALTIME_CLASS;
 use load::{Load, Part};
-use machine::{NVME, Processor, RECORDED, SATA, SLOW};
+use machine::{HELD, NVME, Processor, RECORDED, SATA, SLOW};
 use play::{Crew, Frames, Outcome, Pc, Play, Progress};
 use recorded::Record;
 
@@ -39,22 +39,27 @@ struct Remedy {
     name: &'static str,
     more_low: usize,
     more: usize,
+    shared: bool,
 }
 
-const TODAY: Remedy = Remedy { name: "today", more_low: 0, more: 0 };
-const REMEDIES: [Remedy; 5] = [
+const TODAY: Remedy = Remedy { name: "today", more_low: 0, more: 0, shared: false };
+const REMEDIES: [Remedy; 7] = [
     TODAY,
     Remedy { name: "+2 low", more_low: 2, ..TODAY },
     Remedy { name: "+4 low", more_low: 4, ..TODAY },
     Remedy { name: "+8 low", more_low: 8, ..TODAY },
     Remedy { name: "+4", more: 4, ..TODAY },
+    Remedy { name: "share", shared: true, ..TODAY },
+    Remedy { name: "share +4 low", more_low: 4, shared: true, ..TODAY },
 ];
 
 fn play(load: &Load, pc: Pc, remedy: Remedy) -> (Crew, Outcome) {
     let today = Crew::of(pc.processor, pc.ram_gib, false);
     let helpers = remedy.more_low;
     let crew = Crew { primary: today.primary + remedy.more, burst: today.burst + helpers, helpers };
-    (crew, Play::new(load, pc, crew).run())
+    let mut play = Play::new(load, pc, crew);
+    play.lanes.shared = remedy.shared;
+    (crew, play.run())
 }
 
 fn at(sorted: &[u64], share: f64) -> f64 {
@@ -65,6 +70,11 @@ fn at(sorted: &[u64], share: f64) -> f64 {
 fn spread(mut times: Vec<u64>) -> String {
     times.sort_unstable();
     format!("{:6.1} {:6.1} {:6.1} {:7.1}", at(&times, 0.5), at(&times, 0.95), at(&times, 0.99), at(&times, 1.0))
+}
+
+fn longest_to_start(played: &Outcome, realtime: bool) -> f64 {
+    let of = played.served.iter().filter(|served| (served.class == REALTIME_CLASS) == realtime);
+    of.map(|served| served.started.saturating_sub(served.sent)).max().unwrap_or(0) as f64 / 1e3
 }
 
 fn tell(load: &Load, played: &Outcome) -> String {
@@ -81,10 +91,6 @@ fn tell(load: &Load, played: &Outcome) -> String {
         }
         100.0 * late as f64 / all.max(1) as f64
     };
-    let longest = |realtime: bool| {
-        let of = played.served.iter().filter(|served| (served.class == REALTIME_CLASS) == realtime);
-        of.map(|served| served.started.saturating_sub(served.sent)).max().unwrap_or(0) as f64 / 1e3
-    };
     let mut lengths = played.frames.clone();
     lengths.sort_unstable();
     let frames = lengths.len().max(1) as f64;
@@ -97,12 +103,12 @@ fn tell(load: &Load, played: &Outcome) -> String {
         late(Part::Ring, 50),
         late(Part::Ring, 100),
         late(Part::Ring, 250),
-        longest(true),
+        longest_to_start(played, true),
         spread(spot),
         stood,
         late(Part::Unwatched, 100),
         late(Part::Unwatched, 250),
-        longest(false),
+        longest_to_start(played, false),
         lengths.iter().sum::<u64>() as f64 / 1e3 / frames,
         at(&lengths, 0.99),
         per_frame(played.taken.held_off_ns),
@@ -171,6 +177,37 @@ fn helpers_shorten_a_burst_on_six_and_eight_cores_and_hold_the_title_off_less() 
         let mean = |played: &Outcome| played.frames.iter().sum::<u64>() as f64 / played.frames.len() as f64;
         assert!(mean(&helped) < 1.01 * mean(&alone));
     }
+}
+
+#[test]
+fn the_made_up_road_waits_as_the_two_drives_it_was_measured_on() {
+    let load = Load::road(1, 4);
+    for (ram, workers, most, longest) in [(16, 4, 1_700..2_300, 400.0..730.0), (64, 16, 300..1_400, 3.0..30.0)] {
+        let (crew, played) = play(&load, Pc { disk: HELD, ..pc("", 16, 1.0, ram) }, TODAY);
+        let waited = longest_to_start(&played, true).max(longest_to_start(&played, false));
+        assert_eq!(crew.primary, workers);
+        assert!(most.contains(&played.waiting_most) && longest.contains(&waited), "{workers}: {} {waited}", played.waiting_most);
+    }
+}
+
+#[test]
+fn models_wait_less_behind_textures_where_real_time_weighs_as_much_as_high() {
+    let load = Load::road(1, 4);
+    for cores in [4, 8] {
+        let [today, shared] = [false, true].map(|shared| play(&load, pc("", cores, 1.0, 16), Remedy { shared, ..TODAY }).1);
+        let [textures, models] = [true, false].map(|realtime| [&today, &shared].map(|played| longest_to_start(played, realtime)));
+        assert!(models[1] < 0.8 * models[0] && textures[1] < 1.2 * textures[0], "{cores}: {models:?} {textures:?}");
+    }
+}
+
+#[test]
+#[ignore = "a table to read, no check: --ignored --nocapture"]
+fn remedies_on_a_made_up_road() {
+    let load = Load::road(1, 20);
+    let measured = [16, 64].map(|ram| Pc { disk: HELD, ..pc("16 cores", 16, 1.0, ram) });
+    let small = [4, 6, 8].map(|cores| pc(["4 cores", "6 cores", "8 cores"][cores / 2 - 2], cores, 1.0, 16));
+    compare(&load, &measured, &REMEDIES);
+    compare(&load, &small, &REMEDIES);
 }
 
 #[test]

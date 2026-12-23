@@ -130,7 +130,7 @@ pub(super) struct Play<'a> {
     now: u64,
     order: u64,
     events: BinaryHeap<Reverse<(u64, u64, Event)>>,
-    lanes: Lanes,
+    pub(super) lanes: Lanes,
     processors: Processors,
     drive: Drive,
     roles: Vec<Role>,
