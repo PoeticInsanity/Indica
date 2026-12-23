@@ -154,6 +154,9 @@ prepared with 1.3 stay ready.
 - **Memory and streaming:** `COROQ_ALIAS_TILES=1` lets the pictures the game draws in turn in the same memory share the
   card's memory page by page (64 KB), as on the console, instead of block by block, wherever that takes less. Off by
   default until it has been played on a real card.
+- **Memory and streaming:** `COROQ_PC_GEOMETRY_BACK=1` lets streamed geometry that went to the PC's memory because the
+  card was full come back once there is room for it, the most used first, and textures kept for later give way to it. Off
+  by default.
 
 ### Changed
 
@@ -222,10 +225,6 @@ prepared with 1.3 stay ready.
 - **Memory and streaming:** On cards under 7 GB, a texture that went to the PC's memory because the card was full comes
   back once there is room for it. It used to stay there, read over the bus, until the game changed its detail
   (`COROQ_PC_TEXTURES_BACK`: 1 on every card, 0 on none).
-- **Memory and streaming:** On cards under 7 GB, streamed geometry that went to the PC's memory because the card was
-  full comes back too, the most used first, and textures kept for later give way to it. On a simulated 8 GB card, 124 to
-  228 MB of it stayed there for a minute in the city, read over the bus for every picture, while the card held textures
-  no longer shown (`COROQ_PC_GEOMETRY_BACK`: 1 on every card, 0 on none).
 - **Memory and streaming:** On cards under 7 GB, the nearly empty blocks of streamed textures are emptied four times a
   second instead of once, while something waits in the PC's memory for room on the card. At the entry of the city on a
   simulated 8 GB card, 256 MB lay unused in them and took 50 seconds to come back (`COROQ_EVACUATION_EVERY_MS`: the time

@@ -19,25 +19,20 @@ pub(crate) const ASKS: u64 = 64 << 20;
 pub(crate) const A_SECOND: u64 = MOST * (1000 / EVERY_MS);
 
 fn on() -> bool {
-    static ASKED: OnceLock<Option<bool>> = OnceLock::new();
-    ASKED
-        .get_or_init(|| {
-            let asked = six_gb::asked(std::env::var("COROQ_PC_GEOMETRY_BACK").ok().as_deref());
-            tracing::info!(
-                "reserved buffers: streamed geometry the card had no room for {} (COROQ_PC_GEOMETRY_BACK: 1 on every \
-                 card, 0 on none, unset on a card under 7 GB): {} MB at most every {EVERY_MS} ms, the most used first, \
-                 up to the budget less its margin; while some waits, up to {} MB of the kept mip textures give way to it",
-                match asked {
-                    Some(true) => "comes back from the PC's memory",
-                    Some(false) => "stays in the PC's memory until the title lets it go",
-                    None => "comes back from the PC's memory on a card under 7 GB, and stays there on the others",
-                },
-                MOST >> 20,
-                ASKS >> 20
-            );
-            asked
-        })
-        .unwrap_or_else(six_gb::on)
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = six_gb::asked(std::env::var("COROQ_PC_GEOMETRY_BACK").ok().as_deref()) == Some(true);
+        tracing::info!(
+            on,
+            "reserved buffers: streamed geometry the card had no room for {} (COROQ_PC_GEOMETRY_BACK: 1 on every card, 0 \
+             or unset on none): {} MB at most every {EVERY_MS} ms, the most used first, up to the budget less its margin; \
+             while some waits, up to {} MB of the kept mip textures give way to it",
+            if on { "comes back from the PC's memory" } else { "stays in the PC's memory until the title lets it go" },
+            MOST >> 20,
+            ASKS >> 20
+        );
+        on
+    })
 }
 
 pub(crate) fn asks() -> u64 {
