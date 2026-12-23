@@ -186,7 +186,7 @@ fn a_few_frames(with: &[(&str, &str)]) -> std::process::Output {
 
 #[test]
 fn every_command_of_the_city_reaches_the_card() {
-    let run = a_few_frames(&[("COROQ_CARD_TIMES", "1")]);
+    let run = a_few_frames(&[("COROQ_CARD_TIMES", "1"), ("COROQ_INDIRECT_MISSING_GUARD", "0")]);
     let said = String::from_utf8_lossy(&run.stdout);
     let counted = |of: &str, what: &str| -> usize {
         let count = said.split(&format!("{of}, a frame: ")).nth(1).and_then(|all| {
@@ -197,7 +197,8 @@ fn every_command_of_the_city_reaches_the_card() {
     let asked = |what: &str| counted("the card was asked", what);
     let commands: usize = CITY.iter().flat_map(|phase| phase.works).map(|work| work.1).sum();
     let passes = counted("the records of groups", "passes");
-    assert_eq!(["draws", "dispatches", "indirect draws", "mesh draws"].map(asked).iter().sum::<usize>(), commands + passes);
+    let reached: usize = ["draws", "dispatches", "indirect draws", "mesh draws"].map(asked).iter().sum();
+    assert_eq!(reached, commands + passes, "{said}");
     assert_eq!(asked("copies of a buffer"), 0);
     let looked: Option<usize> = said.split(" passes, ").nth(1).and_then(|pass| pass.split(' ').next()?.parse().ok());
     assert!(cfg!(feature = "diagnostics") || looked.is_some_and(|views| views <= 2 * CHANGED), "{said}");
