@@ -233,7 +233,10 @@ pub fn starting_weight(
         .map_or(0, |&(_, us)| us)
 }
 
-pub fn weight(measured: u32, starting: impl FnOnce() -> u32) -> u32 {
+pub fn weight(measured: u32, starting: impl Fn() -> u32, handed_over: bool) -> u32 {
+    if handed_over {
+        return measured.max(starting());
+    }
     if measured > 0 { measured } else { starting() }
 }
 
@@ -576,6 +579,25 @@ mod tests {
         assert!(shift_matters(PICK_US, PICK_US - 1, PICK_US));
         assert!(!shift_matters(PICK_US, PICK_US - 1, 2_000));
         assert!(shift_matters(2_000, 1_999, 2_000));
+    }
+
+    #[test]
+    fn a_phase_whose_lists_others_carry_out_keeps_its_place_in_the_wave() {
+        let starting = || 23_000;
+        let told = [(3_300, true), (0, true), (30_000, true), (3_300, false), (0, false)];
+        let weights = told.map(|(measured, handed_over)| weight(measured, starting, handed_over));
+        assert_eq!(weights, [23_000, 23_000, 30_000, 3_300, 23_000]);
+        assert_eq!(weight(3_300, || 0, true), 3_300, "a build whose table does not name it");
+
+        let first = |handed_over| {
+            let others = [9_200, 7_000, 5_600, 5_300, 3_400, 3_350].map(|us| Queued::new(true, us));
+            let mut wave = vec![Queued::new(true, 100), Queued::new(true, weight(3_300, starting, handed_over))];
+            wave.extend(others);
+            let mut order = [0; MOST_SLOTS];
+            assert_eq!(order_wave(&wave, 6, &mut order), 6);
+            order[..6].iter().position(|&i| i == 1)
+        };
+        assert_eq!([true, false].map(first), [Some(0), None]);
     }
 
     #[test]

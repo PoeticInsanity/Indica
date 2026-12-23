@@ -408,6 +408,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   with that setting on Max, not with the presets themselves, which need more memory. `COROQ_RR_SHARP_REFLECTIONS=0`: as
   before. `=1`: at half resolution and with that setting Off too, where we saw little gain.
   `COROQ_TURNS=COROQ_RR_SHARP_REFLECTIONS:4` compares both in one run.
+- **Engine and performance:** With `COROQ_LISTS_NOTED=1`, the lighting begins first in every image, as it does without
+  it. The engine starts with the work that took longest in the images before. The game's thread now spends 3 to 4
+  milliseconds on the lighting instead of 14, so it would have been left for later, and what the card waits for with it.
+  `COROQ_LIGHTING_FIRST=0` gives it the place of its own time. Beside the switch,
+  `COROQ_TURNS=COROQ_LIGHTING_FIRST:2f` compares both in one run.
 - **Engine and performance:** With `COROQ_LISTS_NOTED`, no thread of the game waits any more when it lets an object go
   while calls noted before still have to be carried out. The object stays where it is and ends right after them. The
   threads that record the image waited there for 1 millisecond per frame on the fast road, and up to 12.

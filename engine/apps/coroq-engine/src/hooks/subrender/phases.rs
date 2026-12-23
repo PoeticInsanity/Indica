@@ -60,6 +60,7 @@ struct Bound {
     fill_from: u32,
     raise: bool,
     raise_every_part: bool,
+    lighting_first: bool,
     seat: Option<i32>,
     own_core: OwnCore,
     place: usize,
@@ -114,7 +115,12 @@ impl Bound {
                 schedule::starting_weight(rva, p.id, self.weights_by_id, self.weights)
             })
         };
-        schedule::weight(measured, starting)
+        let handed_over = self.lighting_first
+            && rva == self.lighting
+            && part.is_none()
+            && coroq_hle::lists_noted::noted_now(p.id)
+            && LIGHTING_FIRST_TURNS.on();
+        schedule::weight(measured, starting, handed_over)
     }
 }
 
@@ -139,6 +145,9 @@ static DURATION_KEYS: [AtomicU64; DURATION_SLOTS] = [const { AtomicU64::new(0) }
 static DURATIONS: [AtomicU32; DURATION_SLOTS] = [const { AtomicU32::new(0) }; DURATION_SLOTS];
 
 static AHEAD: Ahead = Ahead::new();
+
+const LIGHTING_FIRST: &str = "COROQ_LIGHTING_FIRST";
+static LIGHTING_FIRST_TURNS: Turns = Turns::of(LIGHTING_FIRST);
 
 const FILL: &str = "COROQ_PHASE_FILL";
 static TURNS: Turns = Turns::of(FILL);
@@ -675,6 +684,7 @@ pub(super) fn install(
     if fill == Fill::TwoInFour || std::env::var_os("COROQ_TURNS").is_some() {
         spans::ask();
     }
+    let lighting_first = std::env::var(LIGHTING_FIRST).ok().is_none_or(|v| v.trim() != "0");
     let mut processors = None;
     let boost = std::env::var(BOOST).ok();
     let raise_every_part = schedule::raise_every_part(boost.as_deref());
@@ -774,6 +784,7 @@ pub(super) fn install(
         fill_from,
         raise,
         raise_every_part,
+        lighting_first,
         seat: schedule::recorder_seat(seat_asked.as_deref(), raise),
         own_core: OwnCore::asked(),
         place: stand::asked(),
@@ -833,6 +844,12 @@ pub(super) fn install(
          2 by default where critical phases are raised, 1, or 0 to leave them as the title sets them)",
         BOUND.get().and_then(|b| b.seat).map_or_else(|| "as the title sets it".to_owned(), |p| format!("{p:+}"))
     );
+    if coroq_hle::lists_noted::by_phase() {
+        tracing::info!(
+            "render phases: the lighting begins {} once other threads carry out its lists ({LIGHTING_FIRST})",
+            if lighting_first { "first, as before," } else { "in the place its own time gives it" }
+        );
+    }
     tracing::info!(
         "render phases: the task runner's call redirected for {threads} recording threads (critical \
          phases raised: {raise}, durations measured); waves ordered: {ordering} (phases of {} ms or \
@@ -923,6 +940,7 @@ mod tests {
                 fill_from: HEAVY_US,
                 raise: false,
                 raise_every_part: false,
+                lighting_first: true,
                 seat: None,
                 own_core: OwnCore::Never,
                 place: 0,
