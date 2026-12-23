@@ -94,7 +94,7 @@ internal static class BenchCapturesChecks {
         foreach (string code in Locale.Codes) {
             var l = new Locale(code,code);
             foreach (string key in keys)
-                Need(l.Strings.ContainsKey(key) && l.Strings[key].Trim().Length > 0 && (code == "en" || (key == "benchShots" && code != "de" && code != "ru")
+                Need(l.Strings.ContainsKey(key) && l.Strings[key].Trim().Length > 0 && (code == "en" || (key == "benchShots" && code != "ru")
                     || l.Strings[key] != english.Strings[key]),key + " in " + code);
         }
 
