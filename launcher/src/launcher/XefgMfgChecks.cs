@@ -257,7 +257,7 @@ internal sealed partial class Shell {
                 build("NVIDIA GeForce RTX 4070",0x10de,XefgMfgChecks.Capabilities("intel","4x","native","intel_native","intel",null),xess());
                 need(!shown() && (AdapterSettings.Enabled ? refused("×3","xefgNoMfgModel") : offered("×3")),code + ": RTX with an Intel report (" + said() + ")");
                 build("Intel Arc B580",0x8086,XefgMfgChecks.Capabilities("amd","2x","off","off_by_player","amd","2x"),xess());
-                need(!shown() && (AdapterSettings.Enabled ? refused("×3","fgNotOffered") : refused("×3","xefgNoMfgModel")),code + ": Intel with an AMD report (" + said() + ")");
+                need(!shown() && (AdapterSettings.Enabled ? offered("×3") && offered("×4") : refused("×3","xefgNoMfgModel")),code + ": Intel with an AMD report, its own ×2 to ×4 (" + said() + ")");
                 build("NVIDIA GeForce RTX 4070",0x10de,null,xess());
                 need(!shell.SearchFor("xess").Contains(XefgMfg.Field),code + ": not found without the variable");
 
