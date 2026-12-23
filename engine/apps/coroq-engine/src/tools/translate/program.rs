@@ -24,6 +24,7 @@ pub(super) enum Comparison {
     Execz,
     WideTiles,
     Meetings,
+    Halves,
 }
 
 type Compare =
@@ -39,6 +40,7 @@ pub(super) fn comparison() -> Comparison {
             "execz" => Comparison::Execz,
             "wide_tiles" => Comparison::WideTiles,
             "meetings" => Comparison::Meetings,
+            "halves" => Comparison::Halves,
             _ => Comparison::ExactLot,
         }
     })
@@ -316,6 +318,7 @@ fn compare_exact(s: &Subject<'_>, a: &Analysed<'_>, seeds: u32, translated: bool
         Comparison::ExactLot | Comparison::Execz => exact_check::check,
         Comparison::WideTiles => check_wide_tiles,
         Comparison::Meetings => exact_check::check_meetings,
+        Comparison::Halves => exact_check::check_halves,
     };
     let (structured, io, resources) = (&a.structured, &a.io, &a.resources);
     let verdict = compare(

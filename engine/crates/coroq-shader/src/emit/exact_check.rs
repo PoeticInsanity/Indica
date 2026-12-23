@@ -7,7 +7,7 @@ use super::HostShader;
 use super::bitcode::Module;
 use super::bitcode::interp::{self, End};
 use crate::dxbc::Container;
-use crate::native::NativeProgram;
+use crate::native::{NativeProgram, StageIo};
 use crate::{ShaderError, io, ir, resource, structure};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -146,6 +146,38 @@ pub fn check_meetings(
             a.from
         )),
     }
+}
+
+pub fn check_halves(
+    c: &Container,
+    native: &NativeProgram,
+    p: &ir::Program,
+    st: &structure::Structured,
+    io: &io::Io,
+    res: &resource::Resources,
+    _: u32,
+) -> Verdict {
+    let (made, kept) = capture(|| super::emit(c, native, p, st, io, res));
+    let Ok(shader) = made else { return Verdict::Same };
+    let Some(m) = module_of(kept, &shader.dxil) else {
+        return Verdict::Failed("the module of the translation was not kept".into());
+    };
+    let Some((threads, wave)) = interp::lanes_of(&m) else { return Verdict::Same };
+    let one_wave = wave.is_some_and(|w| threads <= w);
+    let lds = match &native.io {
+        StageIo::Cs(cs) => super::by_hash::lds_bytes(&native.code, cs) / 4,
+        _ => 0,
+    };
+    let found = m.halves(one_wave, lds);
+    let group = if one_wave { format!("{threads} threads in one wave") } else { format!("{threads} threads") };
+    let two = match found.two_views {
+        0 => String::new(),
+        n => format!("; two views, one of them written, {n} times"),
+    };
+    if found.told.is_empty() {
+        return Verdict::Proven(format!("{group}: nothing is written that another lane reads or writes in the same view{two}"));
+    }
+    Verdict::Failed(format!("{group}: {}{two}", found.told.join("; ")))
 }
 
 pub fn check_wide_tiles(raw: &[u8], native: &NativeProgram) -> Verdict {

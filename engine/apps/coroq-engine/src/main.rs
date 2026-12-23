@@ -146,7 +146,8 @@ enum Command {
             at its export (`COROQ_MESH_EARLY_OUTPUTS`); with `COROQ_EXACT_OF=wide_tiles`, translated whole \
             without the widened tile word (`COROQ_WIDE_TILES`), and a change proven on the program's patched \
             ranges; with `COROQ_EXACT_OF=meetings`, nothing is run: each sync of a group is proven to be met by \
-            every wave of the group")]
+            every wave of the group; with `COROQ_EXACT_OF=halves`, nothing is run either: each place that may be \
+            read and written, or written twice, with no barrier between the two is listed")]
         #[arg(long)]
         exact: bool,
         #[arg(help = "How many threads work (by default, one per logical core)")]
