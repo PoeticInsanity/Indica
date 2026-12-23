@@ -33,6 +33,7 @@ internal static class MenuMap {
     internal static readonly Dictionary<string,string> Names = Words(menu.Get("names")), Beside = Words(menu.Get("beside")), Flags = Words(menu.Get("flags"));
     internal static readonly string[] Unread = List(menu.Get("unread")), Pauses = List(menu.Get("pause")), Retired = List(Contract.Get("retired"));
     internal static readonly Dictionary<string,List<KeyValuePair<string,Dictionary<string,string>>>> Together = ReadTogether();
+    internal static readonly Dictionary<string,Dictionary<string,string>> Held = ((Dictionary<string,object>)menu["held"]).ToDictionary(p => p.Key,p => Words(p.Value));
     internal static readonly HashSet<string> Keys = new HashSet<string>(((Dictionary<string,object>)Contract["keys"]).Keys);
     static readonly Dictionary<string,MenuPart> homes = ReadHomes();
 

@@ -178,6 +178,36 @@ mod tests {
     }
 
     #[test]
+    fn the_contract_says_which_options_are_held_and_where() {
+        let contract: serde_json::Value = serde_json::from_str(include_str!("graphics_contract.json")).unwrap();
+        let held = contract["menu"]["held"].as_object().unwrap();
+        let mut found = 0;
+        for option in coroq_game::settings::PLAYER_OPTIONS.iter().filter(|o| !matches!(o.key, "tree_quality" | "imposter_quality")) {
+            for own in option.choices {
+                let most = held.get(option.key).map(|said| match said["at"].as_str().unwrap() {
+                    "own" => own.value,
+                    word => option.choices.iter().find(|choice| choice.text == word).unwrap().value,
+                });
+                for asked in option.choices {
+                    let said = most.filter(|&most| asked.value > most);
+                    let (key, over, asked) = (option.key, own.text, asked.value);
+                    assert_eq!(cap_with(&HELD, key, Some(asked), Some(own.value)), said, "{key} {asked} over {over}");
+                    found += usize::from(said.is_some());
+                }
+            }
+        }
+        assert!(found > 0 && held.keys().all(|key| !lifted_with(&HELD, key)));
+        for (key, variable) in [
+            ("rt_directional_shadows", "COROQ_RT_SUN_ABOVE_LOW"),
+            ("rt_local_shadows", "COROQ_RT_LOCAL_SHADOWS_ABOVE_RETAIL"),
+            ("alpha_transmission", "COROQ_THIN_LIGHT_ABOVE_RETAIL"),
+            ("tree_tessellation_enabled", "COROQ_ALLOW_TREE_TESSELLATION"),
+        ] {
+            assert_eq!(held[key]["unless"], variable, "{key}");
+        }
+    }
+
+    #[test]
     fn a_key_is_lifted_with_its_cap() {
         for key in ["tree_quality", "tree_tessellation_enabled", "rt_local_shadows", "rt_directional_shadows"] {
             assert!(!lifted_with(&HELD, key), "{key}");

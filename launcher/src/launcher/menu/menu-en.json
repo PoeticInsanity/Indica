@@ -84,6 +84,7 @@
   "menu.row.sharpening.dlss": "Two filters, each from 1 to 10. CAS is gentler on edges that are already sharp and leaves fewer halos than NIS.",
   "menu.row.sharpening.fsr": "Two filters, each from 1 to 10. RCAS is FSR’s own; NIS takes its place, never both. Changing filter applies at the next launch.",
   "menu.mixed": "Mixed",
+  "menu.held_at": "Coroq holds it at {0}, whatever the choice.",
   "menu.flag.experimental": "Experimental",
   "menu.flag.unofficial": "Unofficial",
   "menu.flag.support": "For support",

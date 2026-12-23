@@ -417,6 +417,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   no longer exists.
 - **Launcher:** When the game's Overview warns of a picture too heavy for the card, its button opens the setting to
   lower: Upscaling, its mode, Ray tracing or Texture detail. It opened the page and left you to look for it.
+- **Launcher:** Options of the game that Coroq holds at a lower level say so, as in F10: Ray-traced sun shadows,
+  Ray-traced local shadows, Light through thin surfaces, Tree tessellation. A higher level could be picked and did
+  nothing, without a word.
 
 ## [1.3.2] - 2026-12-23
 

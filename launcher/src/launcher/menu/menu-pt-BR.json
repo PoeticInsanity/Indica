@@ -84,6 +84,7 @@
   "menu.row.sharpening.dlss": "Dois filtros, cada um de 1 a 10. O CAS é mais suave nas bordas já nítidas e deixa menos halos que o NIS.",
   "menu.row.sharpening.fsr": "Dois filtros, cada um de 1 a 10. O RCAS é o do próprio FSR; o NIS toma o lugar dele, nunca os dois. A troca de filtro vale na próxima inicialização.",
   "menu.mixed": "Misto",
+  "menu.held_at": "O Coroq mantém em {0}, seja qual for a escolha.",
   "menu.flag.experimental": "Experimental",
   "menu.flag.unofficial": "Não oficial",
   "menu.flag.support": "Para o suporte",

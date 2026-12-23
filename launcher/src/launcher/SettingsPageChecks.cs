@@ -66,8 +66,25 @@ internal sealed partial class Shell {
             var row = shell.pane.Rows["anisotropic_filtering"];
             need(!row.Now.Free && said.Contains(shell.ForcedBy(AnisotropyVariable)) && NameOf(row.View.Host).Contains(shell.ForcedBy(AnisotropyVariable)),"a variable that decides: shown, held, named (" + String.Join(" | ",said) + ")");
         } finally { Environment.SetEnvironmentVariable(AnisotropyVariable,was); }
+        foreach (string code in Locale.Codes) {
+            var shell = SettingsWindow(home,code);
+            Func<string,string,string,bool> held = (id,word,at) => {
+                shell.demoGraphics.SetTitleChoice(id,word);
+                var said = shell.RowSaid(id);
+                return MenuMap.Held.ContainsKey(id) && said.Count > 0 && (at == null ? !said.Any(t => GameMenu.Find(id).Choices.Any(c => t == GameMenu.Format(shell.M("menu.held_at"),shell.ChoiceWords(c))))
+                    : said.Contains(GameMenu.Format(shell.M("menu.held_at"),shell.ChoiceWords(at))));
+            };
+            need(held("rt_directional_shadows","ultra","low") && held("rt_directional_shadows","low",null) && held("rt_directional_shadows",null,null),code + ": a level the engine holds lower, said");
+            need(held("tree_tessellation_enabled","on","off") && held("tree_tessellation_enabled","off",null),code + ": an option the engine keeps off, said");
+            need(held("rt_local_shadows","ultra","medium") && held("rt_local_shadows","medium",null) && held("rt_local_shadows","low",null) && held("rt_local_shadows",null,null),code + ": never above the game's own, said");
+            string lifted = MenuMap.Held["rt_directional_shadows"]["unless"], before = Environment.GetEnvironmentVariable(lifted);
+            try {
+                Environment.SetEnvironmentVariable(lifted,"1");
+                need(held("rt_directional_shadows","ultra",null),code + ": lifted by its variable, nothing said");
+            } finally { Environment.SetEnvironmentVariable(lifted,before); }
+        }
         Console.WriteLine("settingsPage: the help starts on the first row, follows the pointer, gives each mode's size, what a level sets, what a fold holds, the rates measured; " + texts
-            + " rows read in " + Locale.Codes.Length + " languages, a held one says why");
+            + " rows read in " + Locale.Codes.Length + " languages, a held one says why and one the engine holds lower says where");
     }
 
     internal static void SettingsFindChecks(string home) {

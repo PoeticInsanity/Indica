@@ -124,6 +124,13 @@ internal sealed partial class Shell {
         string said = GameMenu.Choice(choice,locale.Code);
         return Figure(said) != null && said.IndexOf('.') > 0 ? said.Replace(".",locale.Culture.NumberFormat.NumberDecimalSeparator) : said;
     }
+    string HeldWords(MenuSetting s,string chosen,string own) {
+        Dictionary<string,string> held;
+        if (!MenuMap.Held.TryGetValue(s.Key,out held) || (Environment.GetEnvironmentVariable(held["unless"]) ?? "").Trim() == "1") return null;
+        string most = held["at"] == "own" ? own : held["at"];
+        int at = Closest(s.Choices,most);
+        return at >= 0 && Closest(s.Choices,chosen ?? own) > at ? GameMenu.Format(M("menu.held_at"),ChoiceWords(s.Choices[at])) : null;
+    }
     SettingRow CatalogueLine(RowsNow n,MenuSetting s) {
         if (s.NoReader) return null;
         var g = n.G;
@@ -134,7 +141,8 @@ internal sealed partial class Shell {
         }
         string own = SliderDefault(s.Key) ?? OwnValue(n,s.Key), word = chosen ?? own;
         var choices = s.Choices;
-        var row = Line(n,s.Key,GameMenu.Label(s,locale.Code,false),CatalogueHelp(s),CatalogueWhen(s)).Note(GameMenu.RtHeld(s.Key) ? T("rtHeldNote") : null).Locked(MenuLock(s)).Locked(held);
+        var row = Line(n,s.Key,GameMenu.Label(s,locale.Code,false),CatalogueHelp(s),CatalogueWhen(s)).Note(GameMenu.RtHeld(s.Key) ? T("rtHeldNote") : null)
+            .Note(HeldWords(s,chosen,own)).Locked(MenuLock(s)).Locked(held);
         Action<int> pick = i => { GameMenu.Choose(g,s,choices[i]); SaveGraphics(g); };
         int rest = SliderDefault(s.Key) == null ? -1 : Array.IndexOf(choices,SliderDefault(s.Key));
         if (choices.Length == 2 && choices.Contains("on") && choices.Contains("off")) {
