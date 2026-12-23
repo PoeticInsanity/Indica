@@ -265,7 +265,10 @@ pub(crate) fn run(
         ],
         0,
     )
-        .with_context(|| tf("cliStartEngine", &[&engine.display()]))?;
+    .map_err(|e| {
+        journal_state(&format!("refused {}", e.raw_os_error().unwrap_or(0)));
+        anyhow::anyhow!(crate::preload::visual::start_refused(engine, &e))
+    })?;
     drop(redirect);
     drop(game);
     let _ = unsafe { AllowSetForegroundWindow(child.id()) };

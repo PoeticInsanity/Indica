@@ -1226,7 +1226,7 @@ internal sealed partial class Shell : Window {
                 Product.HandForeground();
                 Process engineProcess;
                 try { engineProcess = Process.Start(command); sessionChild = engineProcess; }
-                catch (System.ComponentModel.Win32Exception e) { throw new Problem("engineStartFailed",Product.Shown(command.FileName),e.Message); }
+                catch (System.ComponentModel.Win32Exception e) { throw StartRefusal.Of(command.FileName,e); }
                 if (PresenceConfig.GameEnabled) Dispatcher.BeginInvoke(new Action(delegate {
                     if (playing && playGame == g && sessionChild == engineProcess) PresencePlaying(game.DisplayName);
                 }));
@@ -1240,6 +1240,7 @@ internal sealed partial class Shell : Window {
                     child.BeginOutputReadLine();
                     error = child.StandardError.ReadToEnd(); child.WaitForExit();
                     new EngineErrors().Flush(home,error);
+                    StartRefusal.Of(journal,Product.EngineIn(Engine.Folder));
                     if (run == null) Stability.Read(home,child.Id,started,error);
                     if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Session exit code " + child.ExitCode);
                     return child.ExitCode;

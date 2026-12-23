@@ -727,6 +727,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher:** Excluding the shader cache from the antivirus now works when the folder's path contains an apostrophe or
   an `&`, such as `D:\L'été & co`. The launcher said that Windows Defender did not accept the exclusion, without ever
   asking for it.
+- **Launcher:** When Windows refuses to start one of Coroq's programs, the message now says why and what to do: Smart
+  App Control, which refuses programs that are not signed, an antivirus, or a file set to run as administrator. When
+  only the engine was refused, the launcher said that the game had stopped unexpectedly.
+- **Launcher and command line:** The messages shown before the launcher opens, such as the one about a missing
+  `coroq-desktop.exe`, and those of `coroq-cli play` are now in your language. They were in French on every PC.
 - **Engine and performance:** At the end of a loading, while Coroq's loading screen waits for the world to be ready to
   show, its animation no longer jerks. It looks at one image in eight of the game behind it, and the engine then stood
   still until the card had finished everything: that image took 42 to 56 milliseconds instead of 24, for up to 12

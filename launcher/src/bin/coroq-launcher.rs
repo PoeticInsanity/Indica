@@ -46,7 +46,7 @@ fn main() -> std::process::ExitCode {
 
 #[cfg(windows)]
 mod launcher {
-    use anyhow::{Context, Result, bail};
+    use anyhow::{Context, Result, anyhow, bail};
     use std::{
         ffi::{OsStr, OsString},
         os::windows::{ffi::OsStringExt, process::CommandExt},
@@ -103,11 +103,13 @@ mod launcher {
             || workspace_enabled(std::env::var_os("COROQ_LAUNCHER_V2").as_deref())
         {
             let launcher = std::env::current_exe()?;
+            let desktop = desktop(&launcher)?;
             let args: Vec<_> = args.collect();
-            let status = Command::new(desktop(&launcher)?)
+            let status = Command::new(&desktop)
                 .env("COROQ_LAUNCHER_EXE", &launcher)
                 .args(&args)
-                .status()?;
+                .status()
+                .map_err(|e| anyhow!(crate::preload::visual::start_refused(&desktop, &e)))?;
             if status.success()
                 && args.len() == 3
                 && args[0] == "--ui-demo"
@@ -151,7 +153,7 @@ mod launcher {
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
             .output()
-            .with_context(|| format!("Cannot start {}", cli.display()))?;
+            .map_err(|e| anyhow!(crate::preload::visual::start_refused(&cli, &e)))?;
         match result.status.code() {
             Some(0) => Ok(ExitCode::SUCCESS),
             Some(2) => Ok(ExitCode::from(2)),

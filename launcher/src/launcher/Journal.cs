@@ -46,6 +46,7 @@ internal sealed class JournalSession {
     internal string Phase = "starting";
     internal int Done, Total;
     internal int? EngineCode, ExitCode;
+    internal volatile int Refused;
     internal string Detail, Title;
     internal bool ErrorSeen, ErrorShown;
     internal string EndedBy;
@@ -96,6 +97,10 @@ internal sealed class JournalSession {
         else if (raw == "coroq-state anti-lag off") AntiLagActive = false;
         else if (raw == Fsr4Fallback.Line) Fsr4Early = true;
         else if (raw == Fsr4Fallback.Refused) Fsr4Early = false;
+        else if (raw.StartsWith(Journal.StartRefused,StringComparison.Ordinal)) {
+            int code;
+            if (Int32.TryParse(raw.Substring(Journal.StartRefused.Length),NumberStyles.None,CultureInfo.InvariantCulture,out code)) Refused = code;
+        }
         if (worldAt == 0 && raw.IndexOf("world curtain: ",StringComparison.Ordinal) >= 0 &&
             (raw.IndexOf("first frame came",StringComparison.Ordinal) >= 0 || raw.IndexOf("world curtain: down",StringComparison.Ordinal) >= 0))
             System.Threading.Interlocked.CompareExchange(ref worldAt,DateTime.UtcNow.Ticks,0);
@@ -146,6 +151,7 @@ internal static class Journal {
     static readonly Regex Warning = new Regex(@"\bwarn(ing)?\b|\bavertissement\b",RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     static readonly string[] Table = {"settings","resolution","console","dlss","fsr","xess","mod","mods","hook","hooks","language"};
 
+    internal const string StartRefused = "coroq-state refused ";
     internal static string Clean(string raw) { return Ansi.Replace(raw ?? "","").TrimEnd(); }
     internal static string LevelOf(string message) {
         message = message ?? "";

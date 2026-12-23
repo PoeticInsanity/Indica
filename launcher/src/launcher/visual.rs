@@ -1,6 +1,6 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
-use std::{collections::HashMap, sync::LazyLock};
+use std::{collections::HashMap, ffi::OsString, path::{Path, PathBuf}, sync::LazyLock};
 use windows::{
     Win32::{Globalization::GetUserDefaultUILanguage, System::Registry::*},
     core::w,
@@ -60,17 +60,12 @@ fn code_of(tag: &str) -> Option<&'static str> {
         })
         .copied()
 }
-fn shared_language() -> Option<&'static str> {
-    let path = std::env::var_os("COROQ_GRAPHICS_FILE")
+type Variables<'a> = &'a dyn Fn(&str) -> Option<OsString>;
+fn shared_language(variable: Variables) -> Option<&'static str> {
+    let path = variable("COROQ_GRAPHICS_FILE")
         .filter(|p| !p.is_empty())
-        .map(std::path::PathBuf::from)
-        .or_else(|| {
-            Some(
-                std::path::PathBuf::from(std::env::var_os("APPDATA")?)
-                    .join("Coroq")
-                    .join("graphics.json"),
-            )
-        })?;
+        .map(PathBuf::from)
+        .or_else(|| Some(PathBuf::from(variable("APPDATA")?).join("Coroq").join("graphics.json")))?;
     let value: serde_json::Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
     if value.get("format")?.as_str()? != "coroq-graphics" {
         return None;
@@ -98,24 +93,20 @@ fn windows_language() -> &'static str {
         _ => "en",
     }
 }
-fn resolve() -> &'static str {
-    if !*MODERN || std::env::var_os("COROQ_LAUNCHER_I18N").is_some_and(|v| v == "0") {
+fn resolve(variable: Variables) -> &'static str {
+    if variable("COROQ_LAUNCHER_I18N").is_some_and(|v| v == "0") {
         return "fr";
     }
-    if let Ok(code) = std::env::var("COROQ_LANGUAGE")
-        && let Some(code) = code_of(&code)
-    {
+    if let Some(code) = variable("COROQ_LANGUAGE").and_then(|code| code_of(code.to_str()?)) {
         return code;
     }
     let stored = || -> Option<&'static str> {
-        let path = std::path::PathBuf::from(std::env::var_os("APPDATA")?)
-            .join("Coroq")
-            .join("settings");
+        let path = PathBuf::from(variable("APPDATA")?).join("Coroq").join("settings");
         let value: serde_json::Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
         let code = value.get("language")?.as_str()?;
         codes().iter().find(|c| **c == code).copied()
     };
-    shared_language().or_else(stored).unwrap_or("en")
+    shared_language(variable).or_else(stored).unwrap_or_else(windows_language)
 }
 fn language() -> &'static str {
     use std::time::{Duration, Instant};
@@ -126,7 +117,7 @@ fn language() -> &'static str {
     {
         return code;
     }
-    let code = resolve();
+    let code = resolve(&|name| std::env::var_os(name));
     *current = Some((Instant::now(), code));
     code
 }
@@ -173,6 +164,24 @@ fn fill(text: &str, args: &[&dyn std::fmt::Display]) -> String {
         text = text.replace(&format!("{{{i}}}"), &arg.to_string());
     }
     text
+}
+const APP_CONTROL: [i32; 5] = [4551, 4556, 4557, 4558, 4559];
+const VIRUS: [i32; 2] = [225, 226];
+const ELEVATION: i32 = 740;
+
+fn refusal(code: Option<i32>) -> &'static str {
+    match code {
+        Some(code) if APP_CONTROL.contains(&code) => "startUnsigned",
+        Some(code) if VIRUS.contains(&code) => "startThreat",
+        Some(ELEVATION) => "startElevated",
+        _ => "engineStartFailed",
+    }
+}
+#[allow(dead_code)]
+pub(crate) fn start_refused(program: &Path, error: &std::io::Error) -> String {
+    let said = error.to_string();
+    let reason = said.split(" (os error ").next().unwrap_or_default().trim_end_matches('.');
+    tf(refusal(error.raw_os_error()), &[&program.display(), &reason])
 }
 pub(crate) fn english() -> bool {
     language() == "en"
@@ -232,6 +241,34 @@ mod tests {
             }
         }
         assert!(seen > 25, "{seen} texts found in the sources");
+    }
+
+    #[test]
+    fn a_window_without_the_launcher_speaks_the_language_of_the_player() {
+        let root = std::env::temp_dir().join(format!("coroq-language-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("Coroq")).unwrap();
+        let alone = |name: &str| (name == "APPDATA").then(|| root.clone().into_os_string());
+        assert_eq!(resolve(&alone), windows_language());
+        std::fs::write(root.join("Coroq").join("settings"), r#"{"language":"de"}"#).unwrap();
+        assert_eq!(resolve(&alone), "de");
+        std::fs::write(root.join("Coroq").join("graphics.json"), r#"{"format":"coroq-graphics","language":"pl"}"#).unwrap();
+        assert_eq!(resolve(&alone), "pl");
+        assert_eq!(resolve(&|name| if name == "COROQ_LANGUAGE" { Some("es".into()) } else { alone(name) }), "es");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_program_windows_refuses_is_named_with_what_to_do() {
+        let program = Path::new("coroq-engine.exe");
+        for (code, key) in [(4551, "startUnsigned"), (4556, "startUnsigned"), (225, "startThreat"), (740, "startElevated"), (5, "engineStartFailed")] {
+            let error = std::io::Error::from_raw_os_error(code);
+            assert_eq!(refusal(error.raw_os_error()), key);
+            let said = start_refused(program, &error);
+            assert!(said.contains("coroq-engine.exe") && !said.contains(['{', '}']) && !said.contains("os error"), "{code}: {said}");
+            for language in CODES {
+                assert!(TABLES[language].get(key).is_some_and(|text| text.contains("{0}")), "{key} in {language}");
+            }
+        }
     }
 
     #[test]

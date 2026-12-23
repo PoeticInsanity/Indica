@@ -44,7 +44,7 @@ internal sealed partial class Shell {
         Product.Isolate(start);
         Process p;
         try { p = Process.Start(start); }
-        catch (System.ComponentModel.Win32Exception e) { throw new Problem("nvToolFailed",Product.Shown(NvTool),e.Message); }
+        catch (System.ComponentModel.Win32Exception e) { throw StartRefusal.Of(NvTool,e,"nvToolFailed"); }
         using (p) {
             var error = p.StandardError.ReadToEndAsync();
             var output = p.StandardOutput.ReadToEndAsync();

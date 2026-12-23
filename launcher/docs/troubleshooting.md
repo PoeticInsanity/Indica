@@ -126,6 +126,12 @@ An antivirus, a full drive or a copy cut short can leave Coroq without one of it
 - If the server does not respond, or no longer offers this version, download the latest Coroq Setup from the Releases page of Coroq's repository and run it. A portable copy: download the latest package there and extract it over its folder.
 - If the same file goes missing again, your antivirus removes it: restore it and allow Coroq there (Windows Security › Protection history).
 
+**Windows or an antivirus refuses to start one of these files.** They are not code-signed. The message names the file and the reason:
+
+- "Smart App Control refuses programs that are not signed": this protection, on some Windows 11 PCs, allows no exception for a single program, so Coroq only runs with it turned off (Windows Security › App & browser control › Smart App Control settings). It protects the whole PC, so the choice is yours. Recent Windows updates usually let you turn it on again later.
+- "Your antivirus flagged … as a threat": allow the file in your antivirus, then start Coroq again.
+- "… is set to run as administrator": right-click the file › **Properties** › **Compatibility**, and uncheck **Run this program as an administrator**. Coroq does not need administrator rights.
+
 ## The launcher window turns black or grey
 
 After a game that ran out of VRAM, or a driver reset, the launcher's window can stop refreshing. It reopens by itself on the same page: at once if nothing runs, otherwise when the game, the benchmark, the shaders or the task in progress is over.

@@ -425,7 +425,7 @@ internal static class Precompile {
     static EngineChild StartRegisteredEngine(ProcessStartInfo start) {
         EngineChild child;
         try { child = EngineChild.Start(start); }
-        catch (System.ComponentModel.Win32Exception e) { throw new Problem("engineStartFailed",Product.Shown(start.FileName),e.Message); }
+        catch (System.ComponentModel.Win32Exception e) { throw StartRefusal.Of(start.FileName,e); }
         if (child != null) {
             RegisterRoot(child.Worker);
             int id = child.Id;
