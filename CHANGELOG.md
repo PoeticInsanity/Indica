@@ -233,6 +233,13 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   which way the card takes and why (`COROQ_MESH_EMULATION`: 0 for none, as before; `force` on any card, to compare; the
   16-digit names of a few programs, to draw only these so, on any card), and names each program that has no such form. No
   real card without mesh shaders has run it yet: neither the picture nor the speed is known there.
+- **Engine and performance:** `COROQ_DRIVER_TRAINING=forget`, off by default and still being measured. A graphics driver
+  watches the game's shaders while they run and compiles some of them again on the processor. With DLSS, Ray
+  Reconstruction, DLSS 5 and frame generation on together, NVIDIA's never came to an end on our PC: in twelve runs of
+  our benchmark in one day, an hour of play in all, it spent 3 to 4 processor cores on it from start to end, nearly
+  always on shaders it had already compiled again before. With the switch, Direct3D tells the driver every second to
+  forget what it measured, while the world is drawn. The log's line "driver work" says how much of the processor the
+  driver still takes.
 
 ### Changed
 

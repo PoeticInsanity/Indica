@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use windows::Win32::Graphics::Direct3D12::{
     D3D12_BACKGROUND_PROCESSING_MODE_ALLOW_INTRUSIVE_MEASUREMENTS, D3D12_BACKGROUND_PROCESSING_MODE_ALLOWED,
-    D3D12_MEASUREMENTS_ACTION_KEEP_ALL, ID3D12Device6,
+    D3D12_MEASUREMENTS_ACTION_DISCARD_PREVIOUS, D3D12_MEASUREMENTS_ACTION_KEEP_ALL, ID3D12Device6,
 };
 use windows::core::BOOL;
 
@@ -15,6 +15,7 @@ use super::driver_work;
 use super::room::Room;
 
 const LOOK: Duration = Duration::from_secs(2);
+const FORGET: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Training {
@@ -22,6 +23,7 @@ pub(super) enum Training {
     Asked,
     OutOfWorld,
     Kept,
+    Forgotten,
 }
 
 pub(super) fn training() -> Training {
@@ -34,6 +36,7 @@ fn training_of(value: Option<&str>) -> Training {
         Some("1") => Training::Kept,
         Some(v) if v.eq_ignore_ascii_case("ask") => Training::Asked,
         Some(v) if v.eq_ignore_ascii_case("menus") => Training::OutOfWorld,
+        Some(v) if v.eq_ignore_ascii_case("forget") => Training::Forgotten,
         _ => Training::Driver,
     }
 }
@@ -42,11 +45,19 @@ fn training_of(value: Option<&str>) -> Training {
 enum Mode {
     Allowed,
     Intrusive,
+    Forgetful,
+}
+
+impl Mode {
+    fn every(self) -> Duration {
+        if self == Mode::Forgetful { FORGET } else { LOOK }
+    }
 }
 
 fn mode_for(training: Training, pressed: bool, world: bool) -> Option<Mode> {
     let kept = match training {
         Training::Driver => return None,
+        Training::Forgotten => return Some(if world { Mode::Forgetful } else { Mode::Allowed }),
         Training::Asked => false,
         Training::OutOfWorld => !world,
         Training::Kept => true,
@@ -55,30 +66,41 @@ fn mode_for(training: Training, pressed: bool, world: bool) -> Option<Mode> {
 }
 
 fn ask(device: &ID3D12Device6, mode: Mode) -> windows::core::Result<bool> {
-    let mode = match mode {
-        Mode::Allowed => D3D12_BACKGROUND_PROCESSING_MODE_ALLOWED,
-        Mode::Intrusive => D3D12_BACKGROUND_PROCESSING_MODE_ALLOW_INTRUSIVE_MEASUREMENTS,
+    let (mode, action) = match mode {
+        Mode::Allowed => (D3D12_BACKGROUND_PROCESSING_MODE_ALLOWED, D3D12_MEASUREMENTS_ACTION_KEEP_ALL),
+        Mode::Intrusive => {
+            (D3D12_BACKGROUND_PROCESSING_MODE_ALLOW_INTRUSIVE_MEASUREMENTS, D3D12_MEASUREMENTS_ACTION_KEEP_ALL)
+        }
+        Mode::Forgetful => (D3D12_BACKGROUND_PROCESSING_MODE_ALLOWED, D3D12_MEASUREMENTS_ACTION_DISCARD_PREVIOUS),
     };
     let mut more = BOOL(0);
-    unsafe { device.SetBackgroundProcessingMode(mode, D3D12_MEASUREMENTS_ACTION_KEEP_ALL, None, Some(&mut more)) }?;
+    let asked = Instant::now();
+    unsafe { device.SetBackgroundProcessingMode(mode, action, None, Some(&mut more)) }?;
+    LONGEST_US.fetch_max(asked.elapsed().as_micros() as u64, Relaxed);
     Ok(more.as_bool())
 }
 
 static LOOKS: AtomicU64 = AtomicU64::new(0);
 static WANTING: AtomicU64 = AtomicU64::new(0);
+static LONGEST_US: AtomicU64 = AtomicU64::new(0);
 
 pub(super) fn report_words() -> Option<String> {
-    words(training(), WANTING.load(Relaxed), LOOKS.load(Relaxed))
+    words(training(), WANTING.load(Relaxed), LOOKS.load(Relaxed), LONGEST_US.load(Relaxed))
 }
 
-fn words(training: Training, wanting: u64, looks: u64) -> Option<String> {
+fn words(training: Training, wanting: u64, looks: u64, longest_us: u64) -> Option<String> {
     let way = match training {
         Training::Driver => return None,
         Training::Asked => "left to the driver",
         Training::OutOfWorld => "kept on out of the world",
         Training::Kept => "kept on",
+        Training::Forgotten => "forgotten while the world is drawn",
     };
-    Some(format!("its tuning of the shaders in use {way}, it wanted more frames at {wanting} of {looks} looks"))
+    Some(format!(
+        "its tuning of the shaders in use {way}, it wanted more frames at {wanting} of {looks} looks, the longest look \
+         {:.2} ms",
+        longest_us as f64 / 1e3
+    ))
 }
 
 #[derive(Default)]
@@ -96,7 +118,8 @@ impl Watch {
             return;
         }
         let now = Instant::now();
-        if self.looked.is_some_and(|at| now.saturating_duration_since(at) < LOOK) {
+        let every = self.mode.map_or(LOOK, Mode::every);
+        if self.looked.is_some_and(|at| now.saturating_duration_since(at) < every) {
             return;
         }
         self.pressed = driver_work::held(room, self.pressed);
@@ -129,8 +152,9 @@ impl Watch {
                 match mode {
                     Mode::Allowed => "tunes the shaders in use when it chooses to",
                     Mode::Intrusive => "keeps tuning the shaders in use, even where the frame rate would make it stop",
+                    Mode::Forgetful => "is told each time to forget what it measured of the shaders in use",
                 },
-                LOOK.as_secs()
+                mode.every().as_secs()
             );
         }
         if let Some(line) = self.turned(more, now) {
@@ -156,7 +180,7 @@ impl Watch {
 
 #[cfg(test)]
 mod tests {
-    use super::{Mode, Training, Watch, ask, mode_for, training_of, words};
+    use super::{FORGET, LOOK, Mode, Training, Watch, ask, mode_for, training_of, words};
     use std::time::{Duration, Instant};
     use windows::Win32::Graphics::Direct3D12::ID3D12Device6;
     use windows::core::Interface;
@@ -169,8 +193,27 @@ mod tests {
         assert_eq!(training_of(Some(" 1 ")), Training::Kept);
         assert_eq!(training_of(Some("Ask")), Training::Asked);
         assert_eq!(training_of(Some("menus")), Training::OutOfWorld);
+        assert_eq!(training_of(Some(" Forget ")), Training::Forgotten);
         assert_eq!(mode_for(Training::Driver, false, false), None);
-        assert!(words(Training::Driver, 0, 0).is_none());
+        assert!(words(Training::Driver, 0, 0, 0).is_none());
+    }
+
+    #[test]
+    fn the_driver_forgets_only_while_the_world_is_drawn() {
+        for pressed in [false, true] {
+            assert_eq!(mode_for(Training::Forgotten, pressed, true), Some(Mode::Forgetful));
+            assert_eq!(mode_for(Training::Forgotten, pressed, false), Some(Mode::Allowed));
+        }
+        assert_eq!(Mode::Forgetful.every(), FORGET);
+        assert_eq!([Mode::Allowed.every(), Mode::Intrusive.every()], [LOOK, LOOK]);
+        assert!(FORGET < LOOK);
+        assert_eq!(
+            words(Training::Forgotten, 3, 40, 1_250).as_deref(),
+            Some(
+                "its tuning of the shaders in use forgotten while the world is drawn, it wanted more frames at 3 of 40 \
+                 looks, the longest look 1.25 ms"
+            )
+        );
     }
 
     #[test]
@@ -208,11 +251,12 @@ mod tests {
     }
 
     #[test]
-    fn the_software_card_answers_both_ways() {
+    fn the_software_card_takes_every_question() {
         let _alone = crate::host::software_device_alone();
         let host = crate::host::host().expect("the software card");
         let device = host.device.cast::<ID3D12Device6>().expect("ID3D12Device6");
-        let answers = [Mode::Allowed, Mode::Intrusive, Mode::Allowed].map(|mode| ask(&device, mode).map_err(|e| e.code().0));
+        let answers = [Mode::Allowed, Mode::Intrusive, Mode::Forgetful, Mode::Forgetful, Mode::Allowed]
+            .map(|mode| ask(&device, mode).map_err(|e| e.code().0));
         assert!(answers.iter().all(Result::is_ok), "{answers:?}");
     }
 }
