@@ -406,6 +406,7 @@
   "setupPcFix": "Fix this before playing",
   "setupSeriesS": "The lighter Series S version is chosen for this PC",
   "setupSixGb": "With {0} of video memory, games start with the {1} preset",
+  "setupIntegrated": "With integrated graphics, games start with the {0} preset",
   "setupLookTitle": "Choose the graphics quality",
   "setupLookText": "You can change it any time on the game’s page, or in game with F10",
   "setupLookPlayed": "For games you have not played yet. The others keep their settings.",

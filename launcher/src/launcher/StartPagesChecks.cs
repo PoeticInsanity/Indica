@@ -46,6 +46,28 @@ internal sealed partial class Shell {
             small.Close();
         }
     }
+    static void SetupChosenChecks(string home,Action<bool,string> need) {
+        const long M = 1L << 20;
+        foreach (string code in Locale.Codes) {
+            var l = new Locale(code,code);
+            string preset = GameMenu.Choice("performance",code), series = l.T("setupSeriesS"), six = l.T("setupSixGb","6 " + l.T("gib"),preset), shared = l.T("setupIntegrated",preset);
+            Action<string,int,long,bool,string[]> card = (name,vendor,vram,meshes,want) => {
+                var shell = new Shell(home,new Preferences { language = code, adviceOwed = true },true) { view = PageSizes[0], displays = new List<Display>(), demoGraphics = GraphicsSettings.Defaults() };
+                shell.hardware = new Hardware { physical = 8, logical = 16, ram = 32L << 30, Cpu = "AMD Ryzen 7 5800X3D 8-Core Processor", Build = "26100", Release = "24H2", gpus = new[]{ new Gpu { name = name, vendor = vendor, vram = vram * M, uma = vram < 1024,
+                    fl12 = true, sm66 = true, mesh = meshes, barycentrics = true, bindless = true, root11 = true, barriers = true, probed = true, dxr = 11, driver = "32.0.15.9649" } } };
+                shell.OpenSetup(); shell.Step(SetupIndex("pc")); shell.Lay();
+                var texts = LogicalTexts(shell.stage).ToList();
+                var said = new[]{ series,six,shared }.Where(texts.Contains).ToList();
+                need(said.SequenceEqual(want),"the first start on " + name + " in " + code + " says: " + String.Join(" | ",said));
+                shell.Close();
+            };
+            card("NVIDIA GeForce GTX 1060 6GB",0x10de,6052,false,new string[0]);
+            card("NVIDIA GeForce RTX 3050 6GB",0x10de,5996,true,new[]{ series,six });
+            card("AMD Radeon 780M Graphics",0x1002,512,true,new[]{ series,shared });
+            card("NVIDIA GeForce RTX 4060",0x10de,8043,true,new[]{ series });
+            card("NVIDIA GeForce RTX 5080",0x10de,16050,true,new string[0]);
+        }
+    }
     static void SetupWorkChecks(string home,Action<bool,string> need) {
         var shell = new Shell(home,new Preferences { onboarded = true, language = "en" },true) { view = PageSizes[0] };
         shell.RestateStart("setup-running");
@@ -155,7 +177,7 @@ internal sealed partial class Shell {
                 }
             }
         Action<bool,string> also = (ok,what) => { seen++; if (!ok) problems.Add(what); };
-        SetupGameChecks(home,also); SetupWorkChecks(home,also);
+        SetupGameChecks(home,also); SetupChosenChecks(home,also); SetupWorkChecks(home,also);
         if (problems.Count > 0) throw new InvalidOperationException("startPages: " + problems.Count + " problem(s): " + String.Join(" | ",problems.Take(40)));
         Console.WriteLine("startPages: " + seen + " checks: the first start, Saves, Mods and their dialogs in nine languages, one main button at a time, every button named; nothing cut from 960 x 520 to 3440 x 1440");
     }

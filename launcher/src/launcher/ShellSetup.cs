@@ -283,10 +283,16 @@ internal sealed partial class Shell {
             AutomationProperties.SetName(fact,row.Label + ", " + value);
             list.Children.Add(fact);
         }
-        if (prefs.console == "series-s" && !prefs.onboarded) list.Children.Add(Words(T("setupSeriesS"),13.5,19,P("Muted"),400,true));
-        var small = prefs.onboarded || prefs.firstPreset != null ? null : Tuned;
-        if (small != null && small.SixGb) list.Children.Add(Words(T("setupSixGb",small.VideoGiB + " " + T("gib"),M("choice.performance")),13.5,19,P("Muted"),400,true));
+        foreach (string line in SetupChosen(rows)) list.Children.Add(Words(line,13.5,19,P("Muted"),400,true));
         SetupFoot(foot,true,SetupNext());
+    }
+    internal IEnumerable<string> SetupChosen(List<HardwareCheck> rows) {
+        if (prefs.onboarded || rows.Any(r => r.Key == "gpu" && r.State == CheckState.Fail)) yield break;
+        if (prefs.console == "series-s") yield return T("setupSeriesS");
+        var small = prefs.firstPreset != null ? null : Tuned;
+        if (small == null || !small.SixGb) yield break;
+        string preset = M("choice.performance");
+        yield return hardware.Preferred.uma == true ? T("setupIntegrated",preset) : T("setupSixGb",small.VideoGiB + " " + T("gib"),preset);
     }
     string SetupFact(HardwareCheck row) {
         var card = row.Key == "gpu" ? hardware.Preferred : null;

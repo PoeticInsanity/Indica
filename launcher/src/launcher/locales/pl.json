@@ -406,6 +406,7 @@
   "setupPcFix": "Napraw to przed grą",
   "setupSeriesS": "Dla tego komputera wybrano lżejszą wersję Series S",
   "setupSixGb": "Przy {0} pamięci wideo gry startują z profilem {1}",
+  "setupIntegrated": "Przy grafice zintegrowanej gry startują z profilem {0}",
   "setupLookTitle": "Wybierz jakość grafiki",
   "setupLookText": "Można to zmienić w każdej chwili na stronie gry albo w grze klawiszem F10",
   "setupLookPlayed": "Dla gier, które nie były jeszcze uruchamiane. Pozostałe zachowują swoje ustawienia.",

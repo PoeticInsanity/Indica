@@ -282,6 +282,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher:** Without Resizable BAR, the advice names only what the launcher lowers for that card: streaming memory,
   texture detail or both. It named both on every card, even where it lowers nothing: with 4 to 6 GB, and in Series S
   with 16 GB.
+- **Launcher:** On the first start, the page about your PC names no console version nor preset for a graphics card
+  that cannot start the games. They stood right under the reason it cannot. On a chip that shares the PC's memory,
+  such as a Radeon 780M, it says integrated graphics instead of 1 GiB of video memory.
 - **Launcher:** In English, an agent's request says how many runs it asks for. It said "Games: 3" under the name of one
   game.
 - **Launcher and Setup:** The notes shown on hover are written in the same letters as the rest. They had those of
