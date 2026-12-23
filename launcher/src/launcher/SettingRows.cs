@@ -181,7 +181,8 @@ internal sealed partial class Shell {
             case "rr_raw_shadows": case "rr_reflections": case "rr_model": return n.DlssPicked && n.Traced;
             case "dolby_vision": case "dolby_vision_hold": case "hdr_refresh": return n.Hdr;
             case "rt_hold_frames": case "rt_tuning": case "gi_ultra": case "rt_compact_prebuilt": case "rt_experimental": case "rt_probes": case "hair_shadows": case "full_reflections": return n.Traced;
-            case "fg_motion_repair": case "menu_fg_pause": return n.Made.Dlss || n.Made.Fsr || n.Made.Available["xess"];
+            case "fg_motion_repair": return n.Made.RouteOn;
+            case "menu_fg_pause": return n.Made.Dlss || n.Made.Fsr || n.Made.Available["xess"];
             default: return true;
         }
     }

@@ -225,6 +225,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Upscaling and frame generation:** Pause in game menus works on every card. Only the unofficial DLSS frame generation of
   RTX 20 and 30 cards stopped while a menu of the game was open; DLSS on RTX 40 and 50, FSR and XeSS went on and made
   frames of the menu, though the option was shown for them too (`COROQ_MENU_FG_PAUSE=0`: they go on).
+- **Launcher:** Motion repair is shown only with the unofficial DLSS frame generation of RTX 20 and 30 cards, the one it
+  acts on. Every card had the option, and it did nothing on the others.
 - **Launcher:** An integrated chip with less than 512 MB of its own was taken for a card whose memory is not known. The
   Quality preset asked for full textures, and the notes for small cards did not show. It now counts as a small card, as
   in F10.

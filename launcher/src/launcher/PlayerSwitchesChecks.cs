@@ -127,6 +127,12 @@ internal sealed partial class Shell {
                 need(hidden("fsr_version"),code + " the default on a GeForce: DLSS, no FSR version");
                 build(radeon,0x1002,"off");
                 need(hidden("fsr_version"),code + " the title's own: no FSR version");
+                foreach (var other in new Dictionary<string,int> { {radeon,0x1002}, {geforce,0x10de}, {"Intel(R) Arc(TM) B580 Graphics",0x8086} }) {
+                    build(other.Key,other.Value,"auto");
+                    need(shell.RowNow("menu_fg_pause") != null && hidden("fg_motion_repair"),code + " " + other.Key + ": the pause in game menus, without the motion repair, which acts through Streamline alone");
+                }
+                build("NVIDIA GeForce RTX 3070",0x10de,"dlss");
+                need(shell.RowNow("menu_fg_pause") != null && shell.RowNow("fg_motion_repair") != null,code + " an RTX 30 through Streamline: both");
                 build(geforce,0x10de,"dlss");
                 var lights = new[]{"xbox_light","rumble_glow","player_light"};
                 shell.settingFolds.Clear(); shell.settingPage = "controls"; shell.RenderPage(false);
