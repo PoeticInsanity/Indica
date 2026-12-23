@@ -79,8 +79,8 @@ fn uploads(card: bool, count: usize, bytes: u64, rounds: usize) {
         );
         there
     });
-    assert!(card || !beside, "the software card shares the PC's memory");
-    assert!(card || !by_driver, "the software card shares the PC's memory");
+    let shares_memory = !card && crate::host::card_as::sheet().is_none_or(|sheet| sheet.offer.shared_memory);
+    assert!(!shares_memory || !(beside || by_driver), "the software card shares the PC's memory");
     let speed = |rounds: usize, seconds: f64| (bytes * count as u64 * rounds as u64) as f64 / seconds / f64::from(1 << 30);
     for (name, cached) in [("as the driver likes", false), ("cached, in the PC", true)] {
         let before = counted(&device);
