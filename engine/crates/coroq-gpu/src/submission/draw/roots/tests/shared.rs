@@ -121,6 +121,7 @@ impl Reader {
             }
             Read::Store { at, param, compute, writes } => assert!(state.root_uav(list, at, param, compute, writes)),
             Read::Records { at, count, most, mesh, own } => {
+                let mesh = mesh && crate::host::made().is_some_and(crate::host::Host::mesh_shaders);
                 state.sent.record_held(list, false);
                 state.sent.record_held(list, true);
                 let signature = find_signature(if mesh { 10 } else { 0 }, if mesh { MESH_BYTES } else { DRAW_BYTES });
