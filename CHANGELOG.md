@@ -40,6 +40,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   BAR: the small buffers the game writes itself, which the engine keeps in the card's memory, lie side by side in heaps
   of 4 MB. Windows made each of them on its own, about 3,300 for the first picture of a world, which waited for them.
   `auto` does it on cards of 12 GB or more only.
+- **Engine and performance:** `COROQ_VIEW_HEAP_STRIPES=4096`, for trials: the threads that look at every buffer the game
+  shows the card, before the first picture of a world, share 4,096 locks instead of 64. While one of them waits for
+  memory of the card, the others no longer come to a stop behind it within 64 buffers. 64 for everyone else.
 - **Engine and performance:** `COROQ_DRAWN_IN_HOLD=1`, off by default and still being measured: the shader pipelines
   earlier runs drew are made during the last three seconds of the menu's wait, once every other one is made, by three
   quarters of the engine's workers at most and after the game's own work. They were all made at the end of that wait,

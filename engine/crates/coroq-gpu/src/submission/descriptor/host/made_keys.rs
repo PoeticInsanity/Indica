@@ -4,7 +4,8 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock, TryLockError};
 
-pub(super) const STRIPES: usize = 64;
+const STRIPES: usize = 64;
+const MOST_STRIPES: usize = 1 << 16;
 
 pub(super) struct MadeKeys {
     keys: Box<[AtomicU64]>,
@@ -25,7 +26,7 @@ impl MadeKeys {
     pub(super) fn new(count: usize, stale: u64) -> Self {
         let stripes = stripe_count(
             count,
-            stripes_on(),
+            asked(),
             crate::submission::draw::stand_enabled(),
         );
         Self::with_stripes(count, stale, stripes)
@@ -162,24 +163,81 @@ fn on() -> bool {
     })
 }
 
-fn stripe_count(count: usize, striped: bool, independent: bool) -> usize {
-    match (striped, independent) {
-        (false, _) => 1,
-        (true, false) => STRIPES,
-        (true, true) => count.max(1),
+fn stripe_count(count: usize, asked: usize, independent: bool) -> usize {
+    match (asked, independent) {
+        (0 | 1, _) => 1,
+        (_, true) => count.max(1),
+        (n, false) => n.min(count.max(1)),
     }
 }
 
-fn stripes_on() -> bool {
-    static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| {
-        let on = std::env::var_os("COROQ_VIEW_HEAP_STRIPES").is_none_or(|v| v != "0");
+fn stripes_for(value: Option<&str>) -> usize {
+    match value.map(str::trim).and_then(|v| v.parse().ok()) {
+        Some(0) => 1,
+        None | Some(1) => STRIPES,
+        Some(n) => MOST_STRIPES.min(n),
+    }
+}
+
+fn asked() -> usize {
+    static ASKED: OnceLock<usize> = OnceLock::new();
+    *ASKED.get_or_init(|| {
+        let stripes = stripes_for(std::env::var("COROQ_VIEW_HEAP_STRIPES").ok().as_deref());
         tracing::info!(
             target: "coroq_gpu::host",
-            on,
-            "view heaps: builds of a slot wait for {} (COROQ_VIEW_HEAP_STRIPES)",
-            if on { "those of the slots of its stripe alone" } else { "those of every slot of the heap" }
+            stripes,
+            "view heaps: builds of a slot wait for {} (COROQ_VIEW_HEAP_STRIPES: the number of stripes, {STRIPES} unless \
+             set, 0 for one lock)",
+            if stripes > 1 { "those of the slots of its stripe alone" } else { "those of every slot of the heap" }
         );
-        on
+        stripes
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MOST_STRIPES, MadeKeys, STRIPES, stripe_count, stripes_for};
+
+    const MANY: usize = 4096;
+
+    fn held_back(stripes: usize, slot: usize, others: std::ops::Range<usize>) -> usize {
+        let keys = MadeKeys::with_stripes(others.end, u64::MAX, stripes);
+        let _making = keys.lock(slot);
+        others.filter(|&index| index != slot && keys.try_lock(index).is_err()).count()
+    }
+
+    #[test]
+    fn a_slot_whose_copy_is_being_made_holds_back_those_of_its_stripe_alone() {
+        assert_eq!(held_back(stripes_for(None), 5, 0..MANY), MANY / STRIPES - 1);
+        assert_eq!(held_back(MANY, 5, 0..MANY), 0);
+        assert_eq!(held_back(MANY, 5, 0..MANY * 4), 3, "the same stripe comes back every {MANY} slots");
+    }
+
+    #[test]
+    fn a_slot_is_made_by_one_thread_at_a_time_whatever_the_number_of_stripes() {
+        for stripes in [1, STRIPES, MANY] {
+            let keys = MadeKeys::with_stripes(MANY * 2, u64::MAX, stripes);
+            for slot in [0, 63, 64, MANY - 1, MANY, MANY + 1] {
+                let making = keys.lock(slot);
+                assert!(keys.try_lock(slot).is_err(), "slot {slot} of {stripes} stripes");
+                drop(making);
+                assert!(keys.try_lock(slot).is_ok(), "slot {slot} of {stripes} stripes");
+            }
+        }
+    }
+
+    #[test]
+    fn the_number_of_stripes_can_be_asked_for() {
+        assert_eq!(stripes_for(None), STRIPES);
+        assert_eq!(stripes_for(Some("0")), 1);
+        assert_eq!(stripes_for(Some("1")), STRIPES);
+        assert_eq!(stripes_for(Some("on")), STRIPES);
+        assert_eq!(stripes_for(Some(" 4096 ")), MANY);
+        assert_eq!(stripes_for(Some("99999999")), MOST_STRIPES);
+        assert_eq!(stripe_count(1 << 20, MANY, false), MANY);
+        assert_eq!(stripe_count(2048, MANY, false), 2048, "never more than the heap has slots");
+        assert_eq!(stripe_count(0, MANY, false), 1);
+        assert_eq!(stripe_count(1 << 20, 1, true), 1);
+        assert_eq!(stripe_count(1 << 20, STRIPES, true), 1 << 20);
+    }
 }
