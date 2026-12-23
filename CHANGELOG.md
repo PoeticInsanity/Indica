@@ -156,6 +156,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** The check, at every start, that no branch of the game lands inside code the engine
   replaces now reads only the functions that could hold one, instead of all of the game's 299,257: 0.14 second instead
   of 0.47 in a trial on the game's own code.
+- **Launcher:** The look at the prepared shaders before each start reads its two lists on up to eight threads instead
+  of one. They took 1.9 seconds of the 3 it lasts on a Ryzen with 16 cores; in a trial there, eight threads read them
+  in 0.4 (`COROQ_PRECOMPILE_READ_THREADS=1`: as before).
 - **Upscaling and frame generation:** DLSS 5 plans the memory that its model was measured to take on a GeForce RTX 5080:
   270 MB at 1080p, 387 at 1440p, 720 at 4K, about 150 less than before at each size. It fits a little more often on a
   card that is nearly full, and the launcher shows the right figure (`COROQ_DLSS_NR_SPARE_MB=150`: about as before).

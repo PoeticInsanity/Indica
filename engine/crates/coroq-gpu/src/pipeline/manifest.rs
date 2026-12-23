@@ -88,7 +88,11 @@ pub fn write(path: &Path, m: &Manifest) -> Result<usize> {
 
 impl Manifest {
     pub(crate) fn listed(&self) -> Vec<created::Listed> {
-        (0..self.records.len()).filter_map(|i| created::listed(&self.body(i))).collect()
+        (0..self.records.len()).filter_map(|i| self.listed_at(i)).collect()
+    }
+
+    pub(crate) fn listed_at(&self, record: usize) -> Option<created::Listed> {
+        created::listed(&self.body(record))
     }
 
     pub fn quad_keys(&self) -> HashSet<String> {

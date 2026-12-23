@@ -6,6 +6,7 @@ mod compact;
 mod disk_cache;
 mod drain;
 mod program;
+mod reading;
 mod sources;
 #[cfg(test)]
 mod waiting_tests;
@@ -1241,12 +1242,6 @@ fn say_floor(started: usize) {
     });
 }
 
-fn key_and_targets(item: &created::Listed) -> (String, Option<String>) {
-    let graphics = item.graphics();
-    let key = make::key_of(item.shaders.iter().map(|(stage, hash)| (*stage, hash.as_str())), graphics.as_deref());
-    (key, graphics.map(|g| g.target_set()))
-}
-
 fn estimated_cost(item: &created::Listed, containers: &created::Containers) -> u32 {
     estimated_cost_of(
         item.shaders
@@ -1301,7 +1296,7 @@ impl Plan {
             );
         }
         let own = list.len();
-        let mut read: Vec<(String, Option<String>)> = list.iter().map(key_and_targets).collect();
+        let mut read = reading::keys(&list);
         let mut quads = created::read_quads(&source)?;
         if make::slow::precompile_quads() {
             let slow = make::slow::quad_bases_in(dir);
@@ -1325,8 +1320,8 @@ impl Plan {
             quads.extend(known.quads.iter().cloned());
         }
         if let Taken::Used { manifest, .. } = taken {
-            let records = manifest.listed();
-            let theirs: Vec<(String, Option<String>)> = records.iter().map(key_and_targets).collect();
+            let records = reading::listed(manifest);
+            let theirs = reading::keys(&records);
             let added = sources::new_by_key(
                 read.iter().map(|(key, _)| key.as_str()),
                 theirs.iter().map(|(key, _)| key.as_str()),
