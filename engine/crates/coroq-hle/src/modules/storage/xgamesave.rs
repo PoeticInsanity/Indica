@@ -22,7 +22,7 @@ use std::collections::BTreeSet;
 use std::ffi::{CString, c_char, c_void};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use super::local;
 use crate::modules::online::xuser;
@@ -361,6 +361,10 @@ fn beside(old: &Path) -> PathBuf {
     aside
 }
 
+fn set_date(file: &Path, at: SystemTime) -> std::io::Result<()> {
+    std::fs::File::options().write(true).open(file)?.set_modified(at)
+}
+
 fn migrate(root: &Path, name: &str, old: &Path, patient: &Cell<bool>) -> Option<PathBuf> {
     static UNLISTED: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
     let unlisted = || UNLISTED.lock().unwrap_or_else(|e| e.into_inner());
@@ -429,6 +433,7 @@ fn convert(root: &Path, name: &str, old: &Path, late: bool, patient: &Cell<bool>
         Err(e) => return not_yet(&old.join(OLD_DISPLAY), e),
     };
     let mut blobs: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut saved_at = None;
     let mut foreign = false;
     let entries = match std::fs::read_dir(old) {
         Ok(entries) => entries,
@@ -448,7 +453,10 @@ fn convert(root: &Path, name: &str, old: &Path, late: bool, patient: &Cell<bool>
             continue;
         };
         match read(&entry.path()) {
-            Ok(data) => blobs.push((blob, data)),
+            Ok(data) => {
+                saved_at = saved_at.max(entry.metadata().and_then(|m| m.modified()).ok());
+                blobs.push((blob, data));
+            }
             Err(e) => return not_yet(&entry.path(), e),
         }
     }
@@ -475,6 +483,9 @@ fn convert(root: &Path, name: &str, old: &Path, late: bool, patient: &Cell<bool>
                 .collect();
             if let Err(e) = commit(&dir, 1, name, &display, &sources) {
                 return not_yet(&dir, e);
+            }
+            if let Some(Err(e)) = saved_at.map(|at| set_date(&dir.join("v1").join(MANIFEST), at)) {
+                tracing::info!(container = name, "game save: moved to the versioned layout without its date: {e}");
             }
         }
     }
@@ -1229,6 +1240,24 @@ mod container_tests {
         let version = current(&locate_container(&root, "SARC 0001")).unwrap().unwrap();
         assert_eq!((version.display.as_str(), &version.blobs[..]), ("Chapter 2", &["slot 1".to_owned()][..]));
         assert_eq!(fs::read(version.blob(0)).unwrap(), b"old save");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn an_old_container_converted_keeps_the_date_of_its_save() {
+        extern "system" fn note(info: *const XGameSaveContainerInfo, told: *mut c_void) -> bool {
+            unsafe { (*told.cast::<Vec<i64>>()).push((*info).last_modified) };
+            true
+        }
+        let root = fresh_root("old-date");
+        let dates = [1_795_000_000, 1_792_000_000];
+        for (name, at) in ["SARC0000", "SARC0015"].into_iter().zip(dates) {
+            put_files(&root, &[(&format!("{name}/.display"), name), (&format!("{name}/slot"), name)]);
+            set_date(&root.join(name).join("slot"), std::time::UNIX_EPOCH + Duration::from_secs(at)).unwrap();
+        }
+        let mut told: Vec<i64> = Vec::new();
+        report(&root, |_| true, (&raw mut told).cast(), note);
+        assert_eq!(told, dates.map(|at| at as i64));
         fs::remove_dir_all(root).unwrap();
     }
 
