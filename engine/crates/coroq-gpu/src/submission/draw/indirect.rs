@@ -14,6 +14,7 @@ use crate::diag::hair_trace::{Call, Dispatch};
 use crate::diag::refresh_asks::{Ask, Who};
 use crate::host::HostList;
 use crate::pipeline::host::Named;
+use crate::submission::indirect::emulated::DRAW_STRIDE;
 use crate::submission::indirect::{Bound, unwritten};
 
 use super::memo::{Asker, ReadCopy};
@@ -194,8 +195,9 @@ impl State {
             None
         };
         let arguments = water.as_ref().map_or(arguments, |r| r.address);
+        let (host_kind, host_stride) = if p.emulated.is_some() { (DRAW, DRAW_STRIDE) } else { (kind, stride) };
         let Some(signature) = matches!(kind, DRAW | INDEXED | DISPATCH | MESH)
-            .then(|| find_signature(kind, stride))
+            .then(|| find_signature(host_kind, host_stride))
             .flatten()
         else {
             return numbers("no host signature");
