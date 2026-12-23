@@ -866,7 +866,7 @@
   "menu.reflex.with_fg": "帧生成会保持 Reflex 开启。",
   "search.menu.antilag": "anti-lag, 延迟, 输入延迟, amd, radeon",
   "menu.frame_warp": "Frame Warp（实验性）",
-  "menu.frame_warp.help": "画面在显示前会根据最新的镜头移动进行旋转。在 RTX 20、30 和 Intel Arc 显卡上，帧生成此时改用 FSR（×2）。",
+  "menu.frame_warp.help": "镜头响应更快：每帧画面在显示前都会按最新的镜头移动旋转。在 RTX 20、30 和 Intel Arc 显卡上，帧生成此时改用 FSR（×2）。",
   "menu.frame_warp.state.ready": "就绪",
   "menu.frame_warp.state.warping": "已启用",
   "menu.frame_warp.state.generation": "已暂停：帧生成",

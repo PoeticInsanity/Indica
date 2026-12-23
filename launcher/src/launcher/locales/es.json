@@ -1612,7 +1612,7 @@
   "fgWhyGaveUpListNotRun": "Detenida durante la última partida (una lista de comandos de GPU no se ejecutó).",
   "fgWhyGaveUpFailures": "Detenida durante la última partida (fallos repetidos).",
   "fgWhyGaveUpNgxRefused": "Detenida durante la última partida: NVIDIA la rechazó en esta tarjeta.",
-  "fgWhyFrameWarp": "No con Frame Warp activado.",
+  "fgWhyFrameWarp": "No disponible con Frame Warp activado.",
   "goalConsoleAsk": "¿Cambiar a {0}?",
   "goalConsoleBody": "La consola pasa a ser la {0}: habrá que preparar de nuevo los shaders de este juego.",
   "goalApply": "Aplicar",
