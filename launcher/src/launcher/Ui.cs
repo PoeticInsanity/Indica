@@ -56,10 +56,11 @@ internal sealed class Palette {
         target["AccentRing"] = Solid(Glass("amber.edge"));
         target["PillSheen"] = Gradient("shine");
         target["KnobOn"] = Brush(Materials.Contrast ? "AccentInk" : "Knob");
-        target["DangerPaint"] = DangerPaint; target["DangerInk"] = Materials.Contrast ? Brush("Page") : Solid(Dark ? colors["AccentInk"] : Colors.White);
+        target["DangerPaint"] = DangerPaint; target["DangerInk"] = DangerInk;
         target["Dim"] = Materials.Contrast ? 0.7 : Dark ? 0.5 : 0.62;
     }
-    Brush DangerPaint {
+    internal Brush DangerInk { get { return Materials.Contrast ? Brush("Page") : Solid(Dark ? colors["AccentInk"] : Colors.White); } }
+    internal Brush DangerPaint {
         get {
             var c = colors["Danger"];
             if (Materials.Contrast) return Brush("Danger");

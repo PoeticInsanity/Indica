@@ -677,7 +677,7 @@ internal sealed partial class SetupWindow : GlassWindow {
         lines.AddRange(found.Left.Take(4).Select(kept => text.T("removeDataStays",SetupPlaces.Shown(kept.Path))));
         if (found.Left.Count > 4) lines.Add("…");
         var words = GlassDialog.Words.Of(String.Join("\n",lines),text.T("removeDataYes"),text.T("cancel"));
-        words.SafeDefault = true;
+        words.SafeDefault = words.Danger = true;
         return words;
     }
     void RemoveProfile() {

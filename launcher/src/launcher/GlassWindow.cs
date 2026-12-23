@@ -431,7 +431,7 @@ internal static class GlassDialog {
     internal enum Tone { Error, Warning, Info, Question }
     internal sealed class Words {
         internal string Title = "", Message = "", Confirm = "OK", Cancel;
-        internal bool SafeDefault;
+        internal bool SafeDefault, Danger = false;
         internal static Words Of(string text,string confirm,string cancel = null) {
             text = (text ?? "").Replace("\r\n","\n").Trim();
             int at = text.IndexOf('\n');
@@ -526,7 +526,7 @@ internal static class GlassDialog {
             window.Cancel.Click += delegate { window.Answer = false; window.Close(); };
             row.Children.Add(window.Cancel);
         }
-        window.Confirm = Pill(words.Confirm,true,pal);
+        window.Confirm = Pill(words.Confirm,true,pal,words.Danger);
         window.Confirm.IsDefault = true;
         if (words.Cancel == null) window.Confirm.IsCancel = true;
         window.Confirm.Margin = new Thickness(words.Cancel != null ? 8 : 0,0,0,0);
@@ -537,7 +537,7 @@ internal static class GlassDialog {
         return body;
     }
 
-    internal static Button Pill(string caption,bool primary,Palette pal) {
+    internal static Button Pill(string caption,bool primary,Palette pal,bool danger = false) {
         Func<string,FrameworkElementFactory> plate = name => {
             var f = new FrameworkElementFactory(typeof(Plate),name);
             f.SetValue(Plate.RoleProperty,"button");
@@ -552,7 +552,7 @@ internal static class GlassDialog {
         face.SetValue(Plate.StrokeProperty,new TemplateBindingExtension(Control.BorderBrushProperty));
         face.SetValue(Plate.StrokeThicknessProperty,Tokens.Number("shape.edgeWidth"));
         root.AppendChild(face);
-        if (primary) {
+        if (primary && !danger) {
             var sheen = plate("Sheen");
             sheen.SetValue(Plate.FillProperty,pal.Gradient("shine"));
             sheen.SetValue(UIElement.IsHitTestVisibleProperty,false);
@@ -608,8 +608,8 @@ internal static class GlassDialog {
         template.Triggers.Add(hover); template.Triggers.Add(pressed); template.Triggers.Add(focus); template.Triggers.Add(off);
         var b = new Button { Content = caption, MinWidth = 112, MinHeight = Tokens.Number("control.button"), Padding = new Thickness(18,0,18,0), FontFamily = Theme.Text,
             FontSize = Tokens.Number("type.label.size"), FontWeight = FontWeights.SemiBold, Cursor = Cursors.Hand, FocusVisualStyle = null, Template = template,
-            Background = primary ? pal.AccentFill : pal.Brush("Hollow"), Foreground = primary ? pal.Brush("AccentInk") : pal.Brush("Ink"),
-            BorderBrush = primary ? (Brush)Palette.Solid(pal.Glass("amber.edge")) : pal.Brush("EdgeStrong") };
+            Background = danger ? pal.DangerPaint : primary ? pal.AccentFill : pal.Brush("Hollow"), Foreground = danger ? pal.DangerInk : pal.Brush(primary ? "AccentInk" : "Ink"),
+            BorderBrush = danger ? null : primary ? (Brush)Palette.Solid(pal.Glass("amber.edge")) : pal.Brush("EdgeStrong") };
         AutomationProperties.SetName(b,caption);
         return b;
     }
