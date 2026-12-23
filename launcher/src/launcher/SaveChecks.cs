@@ -104,7 +104,7 @@ internal static class SaveChecks {
         string active = Provider(p.ActiveData);
         switch (suite) {
             case "saveImportFiles": ImportFiles(root,p,history,active); break;
-            case "saveImportFolder": ImportFolder(root,p,history,active); Partly(root); break;
+            case "saveImportFolder": ImportFolder(root,p,history,active); Partly(root); Synced(root); break;
             case "saveDelete": Delete(root,p,history,active); break;
             case "saveRefuse": Refuse(root,p,history,active); break;
             case "saveZeroId": ZeroId(root,p,history); ZeroIdImport(root); break;
@@ -319,6 +319,40 @@ internal static class SaveChecks {
         SaveFiles.Apply(plan,here,Path.Combine(root,"partly-history"),"abc",prefs,Free);
         Need(SaveFiles.List(here).Select(s => s.Caption).OrderBy(s => s,StringComparer.Ordinal).SequenceEqual(new[]{"Coastal road","Harbor"}),"the good saves imported, a version cut short left for the one before it");
         Console.WriteLine("saveImportFolder: a folder with an unreadable save gives its good ones, and says which is left out; a version cut short gives the one before it");
+    }
+    static void Links(string folder,string store) {
+        foreach (string dir in Directory.GetDirectories(folder,"*",SearchOption.AllDirectories).OrderByDescending(d => d.Length).ToList()) {
+            string real = Path.Combine(Directory.CreateDirectory(store).FullName,Guid.NewGuid().ToString("N").Substring(0,8));
+            Directory.Move(dir,real);
+            Need(CliPromiseChecks.Junction(dir,real),"a folder staged as a synchronised one");
+        }
+    }
+    static void Unlink(string folder) {
+        foreach (string dir in Directory.GetDirectories(folder))
+            if ((File.GetAttributes(dir) & FileAttributes.ReparsePoint) != 0) Directory.Delete(dir); else Unlink(dir);
+    }
+    static void Synced(string root) {
+        string place = Path.Combine(root,"synced"), desk = Path.Combine(place,"Desktop"), other = Path.Combine(desk,"Program","data"), here = Path.Combine(place,"Documents","Coroq-data");
+        Save(Provider(other),"SARC0000","Harbor",12,4096,1); Save(Provider(here),"SARC0002","Coastal road",3,4096,4); Save(Provider(here),"SARC0003","To delete",3,4096,5);
+        Links(desk,Path.Combine(place,"real-desktop")); Links(here,Path.Combine(place,"real-here"));
+        var prefs = new Preferences { data = here, cache = Path.Combine(place,"cache"), recent = 50 };
+        string history = Path.Combine(place,"history");
+        try {
+            FolderPath.CloudProbe = path => false;
+            Need(ForeignSaves.Candidates(new string[0],new[]{desk}).Count == 0 && Refused(() => SaveFiles.Plan(new[]{ Path.GetDirectoryName(other) },true,Path.Combine(place,"none","data"))) != null && SaveFiles.List(here).Count == 0,"true links are not followed");
+            FolderPath.CloudProbe = path => Files.Within(path,desk) || Files.Within(path,here);
+            Need(ForeignSaves.Candidates(new string[0],new[]{desk}).SequenceEqual(new[]{other},Files.Names),"a program on a synchronised desktop is not found");
+            Need(SaveFiles.List(here).Select(s => s.Name).OrderBy(n => n,StringComparer.Ordinal).SequenceEqual(new[]{"SARC0002","SARC0003"}),"the saves of a synchronised folder are not listed");
+            var plan = SaveFiles.Plan(new[]{ Path.GetDirectoryName(other) },true,here);
+            SaveFiles.Apply(plan,here,history,"abc",prefs,Free);
+            Need(SaveFiles.List(here).Count == 3 && Archives.History(history).Count == 1,"an import from a synchronised folder into another, with its copy first");
+            SaveFiles.Delete(SaveFiles.List(here).Where(s => s.Name == "SARC0003").ToList(),here,history,"abc",prefs,Free);
+            Need(SaveFiles.List(here).Select(s => s.Name).OrderBy(n => n,StringComparer.Ordinal).SequenceEqual(new[]{"SARC0000","SARC0002"}),"a save of a synchronised folder is not deleted");
+            Need(!Directory.GetFileSystemEntries(Path.GetDirectoryName(here)).Any(e => e != here),"left beside the saves: " + String.Join(", ",Directory.GetFileSystemEntries(Path.GetDirectoryName(here)).Select(Path.GetFileName)));
+        } finally { FolderPath.CloudProbe = null; Unlink(place); }
+        Need(FolderPath.CloudItem(0x420,0x9000601a) && FolderPath.CloudItem(0x400420,0x9000101a) && !FolderPath.CloudItem(0x20,0x9000601a) && !FolderPath.CloudItem(0x420,0xa000000c) && !FolderPath.CloudItem(0x410,0xa0000003),"which files are synchronised ones and which are links");
+        Need(ForeignSaves.OnlineOnly((FileAttributes)0x400420) && ForeignSaves.OnlineOnly((FileAttributes)0x1020) && !ForeignSaves.OnlineOnly((FileAttributes)0x80420),"which files are only online");
+        Console.WriteLine("saveImportFolder: a synchronised folder found, listed, imported from and into, copied, and emptied of a save; true links still not followed");
     }
     static void Delete(string root,Preferences p,string history,string active) {
         Save(active,"SARC0000","Harbor",2,4096,1);

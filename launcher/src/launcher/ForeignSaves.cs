@@ -26,7 +26,7 @@ internal static class ForeignSaves {
 
     static bool Hex(string name,int length) { return name != null && name.Length == length && name.All(Uri.IsHexDigit); }
     static bool Hidden(DirectoryInfo d) {
-        try { return (d.Attributes & (FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint)) != 0; }
+        try { return (d.Attributes & (FileAttributes.Hidden | FileAttributes.System)) != 0 || FolderPath.Linked(d.FullName,d.Attributes); }
         catch (Exception e) { if (e is IOException || e is UnauthorizedAccessException) return true; throw; }
     }
     static IEnumerable<string> Children(string folder,ref int visits,int most = VisitLimit) {
@@ -42,11 +42,14 @@ internal static class ForeignSaves {
         } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException || e is System.Security.SecurityException)) throw; }
         return list;
     }
+    internal static bool OnlineOnly(FileAttributes attributes) { return ((int)attributes & 0x441000) != 0; }
     internal static bool Looks(string data) {
         try {
             if (!Directory.Exists(data)) return false;
-            foreach (var title in Directory.EnumerateDirectories(data))
-                if (Hex(Path.GetFileName(title),8) && Directory.Exists(Path.Combine(title,"saves"))) return true;
+            foreach (var title in Directory.EnumerateDirectories(data)) {
+                var saves = new DirectoryInfo(Path.Combine(title,"saves"));
+                if (Hex(Path.GetFileName(title),8) && saves.Exists && !saves.EnumerateFiles("*",SearchOption.AllDirectories).Any(f => OnlineOnly(f.Attributes))) return true;
+            }
         } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException || e is System.Security.SecurityException)) throw; }
         return false;
     }

@@ -68,19 +68,21 @@ internal static class FolderPath {
         throw Refused("folderLocal");
     }
 
-    internal static bool CloudDirectory(uint attributes,uint tag) {
-        return (attributes & 0x410) == 0x410 && (tag & 0xffff0fff) == 0x9000001a;
-    }
+    internal static bool CloudItem(uint attributes,uint tag) { return (attributes & 0x400) != 0 && (tag & 0xffff0fff) == 0x9000001a; }
+    internal static bool CloudDirectory(uint attributes,uint tag) { return (attributes & 0x10) != 0 && CloudItem(attributes,tag); }
     static SafeFileHandle Inspect(string path) {
         const uint attributes = 0x80, shareAll = 7, existing = 3, directory = 0x02000000, reparse = 0x00200000;
         return CreateFileW(path,attributes,shareAll,IntPtr.Zero,existing,directory | reparse,IntPtr.Zero);
     }
-    internal static bool Cloud(string path) {
+    internal static Func<string,bool> CloudProbe;
+    static bool Cloud(string path) {
+        if (CloudProbe != null) return CloudProbe(path);
         using (var h = Inspect(path)) {
             AttributeTag info;
-            return !h.IsInvalid && GetFileInformationByHandleEx(h,9,out info,8) && CloudDirectory(info.Attributes,info.Tag);
+            return !h.IsInvalid && GetFileInformationByHandleEx(h,9,out info,8) && CloudItem(info.Attributes,info.Tag);
         }
     }
+    internal static bool Linked(string path,FileAttributes attributes) { return (attributes & FileAttributes.ReparsePoint) != 0 && !(Enabled && Cloud(path)); }
 
     internal static bool WineMount(uint attributes,uint tag,int stored) {
         const uint mountPoint = 0xa0000003;

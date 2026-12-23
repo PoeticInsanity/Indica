@@ -250,7 +250,7 @@ internal static class SaveFiles {
             if (blob.Key.Length == 0 || blob.Key.Length > 256 || !seen.Add(blob.Key)) throw new Problem("saveManifest",label);
             var file = new FileInfo(blob.Value);
             if (!file.Exists) throw new Problem("saveMissing",label);
-            if ((file.Attributes & FileAttributes.ReparsePoint) != 0) throw new Problem("saveLinked");
+            if (FolderPath.Linked(file.FullName,file.Attributes)) throw new Problem("saveLinked");
             if (file.Length > BlobLimit || (total += file.Length) > SlotLimit) throw new Problem("saveTooLarge",label);
             if (blob.Key == DataBlob) { data = blob.Value; dataLength = file.Length; }
             if (blob.Key == HeaderBlob) header = blob.Value;
@@ -293,7 +293,7 @@ internal static class SaveFiles {
             string[] files = Directory.GetFiles(dir), dirs = Directory.GetDirectories(dir);
             if ((entries += files.Length + dirs.Length) > EntryLimit) { if (strict) throw new Problem("saveTooMany"); break; }
             bool linked = false;
-            foreach (var path in files.Concat(dirs)) if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) linked = true;
+            foreach (var path in files.Concat(dirs)) if (FolderPath.Linked(path,File.GetAttributes(path))) linked = true;
             if (linked) { if (strict) throw new Problem("saveLinked"); continue; }
             string name = Path.GetFileName(dir);
             long number;
@@ -364,7 +364,7 @@ internal static class SaveFiles {
         foreach (var title in Directory.GetDirectories(data)) {
             string saves = Path.Combine(title,"saves");
             if (!Hex(Path.GetFileName(title),8) || !Directory.Exists(saves) || Superseded(title)) continue;
-            if ((File.GetAttributes(saves) & FileAttributes.ReparsePoint) != 0) continue;
+            if (FolderPath.Linked(saves,File.GetAttributes(saves))) continue;
             list.AddRange(Scan(saves,false,false,!foreign));
         }
         return list.OrderByDescending(s => s.Time).ThenBy(s => s.Name,StringComparer.Ordinal).ToList();
@@ -389,7 +389,7 @@ internal static class SaveFiles {
                 if (!Directory.Exists(root)) throw new Problem("saveNone");
                 string active = Files.Full(data);
                 if (Files.Within(root,active) || Files.Within(active,root)) throw new Problem("saveSameFolder");
-                Files.NoLinks(root);
+                Files.NoLinks(root,true);
             } else {
                 plan.Stage = Files.Unique(Path.GetTempPath()) + ".saves";
                 Directory.CreateDirectory(plan.Stage);
@@ -423,12 +423,12 @@ internal static class SaveFiles {
             if (Files.Names.Equals(name,"saves") && parent != null && Hex(Path.GetFileName(parent),8)) { if (Superseded(parent)) hidden = true; else found.Add(top.Key); continue; }
             if (Hex(name,8) && Directory.Exists(saves)) {
                 if (Superseded(top.Key)) { hidden = true; continue; }
-                if ((File.GetAttributes(saves) & FileAttributes.ReparsePoint) != 0) throw new Problem("saveLinked");
+                if (FolderPath.Linked(saves,File.GetAttributes(saves))) throw new Problem("saveLinked");
                 found.Add(saves); continue;
             }
             if (top.Value >= 4) continue;
             foreach (var sub in Directory.GetDirectories(top.Key)) {
-                if ((File.GetAttributes(sub) & FileAttributes.ReparsePoint) != 0) throw new Problem("saveLinked");
+                if (FolderPath.Linked(sub,File.GetAttributes(sub))) throw new Problem("saveLinked");
                 pending.Push(new KeyValuePair<string,int>(sub,top.Value + 1));
             }
         }
@@ -439,7 +439,7 @@ internal static class SaveFiles {
         foreach (string path in picked) {
             var info = new FileInfo(Files.Full(path));
             if (!info.Exists) throw new Problem("saveNone");
-            if ((info.Attributes & FileAttributes.ReparsePoint) != 0) throw new Problem("saveLinked");
+            if (FolderPath.Linked(info.FullName,info.Attributes)) throw new Problem("saveLinked");
             if (IsZip(info.FullName)) { Extract(info.FullName,Path.Combine(stage,"archive-" + (index++).ToString(CultureInfo.InvariantCulture)),ref total); continue; }
             string parent = info.DirectoryName, into = Path.Combine(stage,"files");
             long number;

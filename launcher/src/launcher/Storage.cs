@@ -137,8 +137,7 @@ internal static class Files {
             try { flags = File.GetAttributes(p.FullName); }
             catch (FileNotFoundException) { continue; }
             catch (DirectoryNotFoundException) { continue; }
-            if ((flags & FileAttributes.ReparsePoint) != 0 && !(cloudParents && FolderPath.Enabled && FolderPath.Cloud(p.FullName)))
-                throw new Problem("unsafePath");
+            if (cloudParents ? FolderPath.Linked(p.FullName,flags) : (flags & FileAttributes.ReparsePoint) != 0) throw new Problem("unsafePath");
         }
     }
     internal static void CopyNoLinks(string path) {
@@ -174,7 +173,7 @@ internal static class Files {
         while (pending.Count > 0) {
             foreach (string path in Directory.EnumerateFileSystemEntries(pending.Pop())) {
                 var flags = File.GetAttributes(path);
-                if ((flags & FileAttributes.ReparsePoint) != 0) throw new Problem("unsafePath");
+                if (FolderPath.Linked(path,flags)) throw new Problem("unsafePath");
                 if ((flags & FileAttributes.Directory) != 0) pending.Push(path);
                 yield return path;
             }
@@ -213,9 +212,14 @@ internal static class Files {
         foreach (string unused in Tree(path)) {}
         try { Directory.Delete(path,true); }
         catch (Exception e) {
-            if (!(e is IOException || e is UnauthorizedAccessException) || !Unprotected(path)) throw;
-            Directory.Delete(path,true);
+            if (!(e is IOException || e is UnauthorizedAccessException)) throw;
+            bool changed = Unprotected(path), cloud = new[]{path}.Concat(Tree(path)).Any(p => (File.GetAttributes(p) & FileAttributes.ReparsePoint) != 0);
+            if (cloud) RemoveEach(path); else if (changed) Directory.Delete(path,true); else throw;
         }
+    }
+    static void RemoveEach(string path) {
+        foreach (string entry in Tree(path).OrderByDescending(p => p.Length).ToList()) if (Directory.Exists(entry)) Directory.Delete(entry); else File.Delete(entry);
+        Directory.Delete(path);
     }
     static bool Unprotected(string path) {
         bool changed = false;
