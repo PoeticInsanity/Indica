@@ -120,6 +120,21 @@ internal sealed partial class Shell {
             + " languages; more than four names open as a list, figures do not; the keyboard and the controller open it, move in it, take a choice or leave it");
     }
 
+    static void Wheel(UIElement over,int delta) {
+        var turned = new MouseWheelEventArgs(Mouse.PrimaryDevice,Environment.TickCount,delta) { RoutedEvent = UIElement.PreviewMouseWheelEvent };
+        over.RaiseEvent(turned);
+        if (!turned.Handled) over.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice,Environment.TickCount,delta) { RoutedEvent = UIElement.MouseWheelEvent });
+        Settle();
+    }
+    static void Letters(string typed) {
+        foreach (char c in typed) TextCompositionManager.StartComposition(new TextComposition(InputManager.Current,Keyboard.FocusedElement,c.ToString()));
+        Settle();
+    }
+    static void LettersForgotten() {
+        var until = DateTime.UtcNow.AddMilliseconds(2 * System.Windows.Forms.SystemInformation.DoubleClickTime + 300);
+        PumpUntil(() => DateTime.UtcNow > until,10000,"the letters typed before are forgotten");
+    }
+
     static void SettingListKeyChecks(string home,Action<bool,string> need) {
         string pictures = Environment.GetEnvironmentVariable("COROQ_LIST_PICTURES");
         if (pictures != null) Directory.CreateDirectory(pictures);
@@ -152,6 +167,33 @@ internal sealed partial class Shell {
             PressKey(shell,Key.Right);
             need(mode() == "quality" && !box().IsDropDownOpen && box().IsKeyboardFocused,"Right changes the choice without opening the list (" + mode() + ")");
 
+            double tall = shell.Height;
+            foreach (double height in new[]{tall,460.0}) {
+                shell.Height = height; Settle();
+                focus();
+                shell.pane.Scroll.ScrollToTop(); Settle();
+                bool moves = shell.pane.Scroll.ScrollableHeight > 0;
+                need(moves || height == tall,"the page is longer than a short window");
+                foreach (int turn in new[]{-120,120,120,-120}) {
+                    Wheel(box(),turn);
+                    need(mode() == "quality" && !box().IsDropDownOpen,"the wheel over a list that is closed leaves its choice alone (" + mode() + ", " + height + ", " + turn + ")");
+                    if (turn == -120 && moves) need(shell.pane.Scroll.VerticalOffset > 0,"the wheel over a list that is closed moves the page");
+                }
+            }
+            shell.Height = tall; Settle();
+            focus();
+            Letters("z");
+            need(mode() == "quality" && !box().IsDropDownOpen,"a letter that begins no choice does nothing (" + mode() + ")");
+            Letters("d");
+            need(mode() == "quality" && box().IsDropDownOpen && on() == Array.IndexOf(ModeOrder,"dlaa"),"a letter opens the list on the choice it begins, and takes nothing (" + mode() + ", " + on() + ")");
+            LettersForgotten(); Letters("p");
+            need(mode() == "quality" && box().IsDropDownOpen && on() == Array.IndexOf(ModeOrder,"performance"),"a letter goes on in the list (" + mode() + ", " + on() + ")");
+            PressKey(shell,Key.Escape);
+            need(mode() == "quality" && !box().IsDropDownOpen && box().IsKeyboardFocused,"Escape leaves the list a letter opened, nothing changed (" + mode() + ")");
+            LettersForgotten(); Letters("b"); PressKey(shell,Key.Enter);
+            need(mode() == "balanced" && !box().IsDropDownOpen,"Enter takes the choice a letter found (" + mode() + ")");
+            PressKey(shell,Key.Right);
+
             shell.Press(Focused); Settle();
             need(box().IsDropDownOpen && on() == quality,"the controller's button opens the list");
             shell.Move(Focused,FocusNavigationDirection.Down); Settle();
@@ -174,6 +216,14 @@ internal sealed partial class Shell {
                 for (int i = quality; i < first; i++) PressKey(shell,Key.Down);
                 need(on() == next,"the arrows pass over a choice out of reach (" + on() + ", not " + next + ")");
                 PressKey(shell,Key.Escape);
+                string held = (string)Entries(box())[first].Content, was = mode();
+                foreach (bool open in new[]{false,true}) {
+                    if (open && !box().IsDropDownOpen) PressKey(shell,Key.Enter);
+                    LettersForgotten(); Letters(held);
+                    need(mode() == was && on() != first,"letters find no choice out of reach in a list " + (open ? "open" : "closed") + " (" + held + ", " + mode() + ", " + on() + ")");
+                }
+                PressKey(shell,Key.Enter);
+                need(mode() != ModeOrder[first] && !box().IsDropDownOpen,"letters and Enter take no choice out of reach (" + held + ", " + mode() + ")");
             });
         } finally { shell.Close(); }
     }

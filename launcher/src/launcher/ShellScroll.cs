@@ -79,7 +79,7 @@ internal sealed partial class Shell {
             var inner = node as ScrollViewer;
             if (inner != null && inner.ScrollableHeight > 0 && (up ? inner.VerticalOffset > 0 : inner.VerticalOffset < inner.ScrollableHeight - 0.5)) return true;
             var combo = node as ComboBox;
-            if (combo != null && (combo.IsDropDownOpen || combo.IsKeyboardFocusWithin)) return true;
+            if (combo != null && combo.IsDropDownOpen) return true;
         }
         return false;
     }

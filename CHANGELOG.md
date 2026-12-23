@@ -199,6 +199,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   tries once more, then waits for Check now. It used to start over at every check, every ten minutes.
 - **Launcher:** A language chosen in the game's menu is taken at the end of the game even when the launcher's window
   shows another game. It was taken at the next start of the launcher only.
+- **Launcher:** Turning the wheel to read on after a choice in a list could change that choice again without a word, and
+  so could a letter typed. The wheel now moves the page, and a letter opens the list on the choice it begins, for Enter.
 - **Memory and streaming:** `COROQ_ALIAS_TILES=1`, for trials, turned its memory pages down where they would have taken
   less than blocks: the buffers that blocks keep apart were left out of the comparison. At 960x540, blocks were said to
   take 543 MB, took 838 MB, and 702 MB of pages were not used.

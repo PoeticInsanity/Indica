@@ -297,13 +297,32 @@ internal sealed partial class Shell {
             var item = new ComboBoxItem { Content = labels[i] };
             string more = WhyNot(beside,i), reason = i == selected ? null : WhyNot(off,i);
             if (more != null) { Kit.SetBeside(item,more); AutomationProperties.SetName(item,labels[i] + ", " + more); }
-            if (reason != null) { item.IsEnabled = false; Kit.SetReason(item,reason); AutomationProperties.SetHelpText(item,reason); }
+            if (reason != null) { item.IsEnabled = false; TextSearch.SetText(item,"\uE000"); Kit.SetReason(item,reason); AutomationProperties.SetHelpText(item,reason); }
             box.Items.Add(item);
         }
         box.SelectedIndex = selected;
         AutomationProperties.SetName(box,name);
         box.SelectionChanged += delegate { int at = box.SelectedIndex; if (at >= 0) Guard(delegate { changed(at); }); };
+        box.PreviewMouseWheel += (s,e) => {
+            var above = Above(box) as UIElement;
+            if (box.IsDropDownOpen || above == null) return;
+            e.Handled = true;
+            above.RaiseEvent(new MouseWheelEventArgs(e.MouseDevice,e.Timestamp,e.Delta) { RoutedEvent = UIElement.MouseWheelEvent });
+        };
+        box.PreviewTextInput += (s,e) => {
+            if (box.IsDropDownOpen) return;
+            e.Handled = true;
+            string typed = e.Text;
+            if (String.IsNullOrEmpty(typed) || !Begins(box,typed)) return;
+            box.IsDropDownOpen = true;
+            Dispatcher.BeginInvoke(new Action(delegate {
+                if (box.IsDropDownOpen) TextCompositionManager.StartComposition(new TextComposition(InputManager.Current,box,typed));
+            }),System.Windows.Threading.DispatcherPriority.Input);
+        };
         return box;
+    }
+    static bool Begins(ComboBox box,string typed) {
+        return box.Items.Cast<ComboBoxItem>().Any(i => i.IsEnabled && ((string)i.Content).StartsWith(typed,StringComparison.CurrentCultureIgnoreCase));
     }
     void Unavailable(FrameworkElement choice,string[] off,int at) { string reason = WhyNot(off,at); if (reason != null) Unavailable(choice,reason); }
     FrameworkElement Slider(string name,string[] labels,int selected,Action<int> changed,bool enabled = true,string[] off = null) {
