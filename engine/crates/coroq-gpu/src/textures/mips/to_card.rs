@@ -183,7 +183,7 @@ pub(super) fn report() {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::super::{Kind, Mips, OPS, Op, Range, Record};
     use super::*;
     use std::collections::{BTreeMap, VecDeque};
@@ -233,7 +233,7 @@ mod tests {
         assert_eq!(pass.asks(), [0, EVACUATE_BYTES, 0, 0]);
     }
 
-    fn shown(width: u32) -> Slot {
+    pub(in super::super) fn shown(width: u32) -> Slot {
         let key = [3, 0, 0, 0, width, 0, width, 0x10001, 28, 1, 0, 1, 0, 0];
         let shape = crate::textures::events::handle_shape(&key, 0).expect("a shape");
         let hosted = Hosted::for_handle(&shape).expect("a texture");
@@ -265,7 +265,7 @@ mod tests {
         }
     }
 
-    fn texture_of(slot: &Slot) -> &Arc<Hosted> {
+    pub(in super::super) fn texture_of(slot: &Slot) -> &Arc<Hosted> {
         &slot.record.as_ref().unwrap().shown.as_ref().unwrap().2
     }
 

@@ -611,8 +611,8 @@ pub(crate) fn pieces_of(textures: &[usize]) -> Vec<Option<(usize, u64)>> {
     }
 }
 
-pub(crate) fn textures_in(heap: usize) -> std::collections::HashSet<usize> {
-    pieces().as_ref().map_or_else(std::collections::HashSet::new, |p| {
+pub(crate) fn textures_in(heap: usize) -> crate::host::FastSet<usize> {
+    pieces().as_ref().map_or_else(Default::default, |p| {
         p.by_texture.iter().filter(|(_, (h, _))| *h == heap).map(|(&t, _)| t).collect()
     })
 }

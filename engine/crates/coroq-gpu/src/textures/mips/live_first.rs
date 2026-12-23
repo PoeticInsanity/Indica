@@ -112,8 +112,8 @@ impl Store {
         let kept: Vec<Kept> = self
             .kept
             .iter()
-            .filter_map(|(&since, name)| Some((since, self.by_name.get(name)?)))
-            .take_while(|(_, s)| now.saturating_duration_since(s.kept_at) >= LEAST_AGE)
+            .take_while(|(_, k)| now.saturating_duration_since(k.at) >= LEAST_AGE)
+            .filter_map(|(&since, k)| Some((since, self.by_name.get(&k.name)?)))
             .map(|(since, s)| Kept { since, bytes: s.bytes, returned: s.returns > 0 })
             .collect();
         for since in chosen(&kept, asked) {
@@ -228,8 +228,9 @@ mod tests {
         let hosted = Hosted::unallocated_handle();
         assert!(store.enter(name, [0; 14], &hosted));
         store.release_with(name, &hosted, || Some(bytes), |_| {}, false);
-        let s = store.by_name.get_mut(&name).unwrap();
-        s.kept_at = s.kept_at.checked_sub(Duration::from_secs(age_s)).unwrap();
+        let mut kept = store.kept.last_entry().unwrap();
+        let at = &mut kept.get_mut().at;
+        *at = at.checked_sub(Duration::from_secs(age_s)).unwrap();
         name
     }
 

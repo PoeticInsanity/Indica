@@ -61,10 +61,10 @@ impl Store {
             return None;
         }
         let mixed = crate::textures::heap::mixed_pieces();
-        let newest = self.kept.iter().rev().map(|(&since, name)| {
-            let s = self.by_name.get(name)?;
+        let newest = self.kept.iter().rev().map(|(&since, k)| {
+            let s = self.by_name.get(&k.name)?;
             let bytes = mixed(s.hosted.made()?)?;
-            Some((since, s.kept_at.elapsed(), bytes.max(s.bytes)))
+            Some((since, k.at.elapsed(), bytes.max(s.bytes)))
         });
         suffix(newest, room)
     }

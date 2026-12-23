@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use windows::Win32::Graphics::Direct3D12::*;
 
+use crate::host::FastMap;
 use crate::memory::ask_again::{self, Of, Refusal};
 use crate::submission::descriptor::View;
 use crate::textures::events::{Hosted, Maker, Shape};
@@ -27,6 +28,7 @@ mod apart;
 pub(in crate::textures) mod evacuation;
 pub(crate) mod grace;
 mod kept_scan;
+use kept_scan::Kept;
 pub(crate) mod recorded;
 mod returns;
 mod spare;
@@ -1850,8 +1852,6 @@ struct Stored {
     users: u32,
     since: u64,
     bytes: u64,
-    kept_at: std::time::Instant,
-    kept_moment: u64,
     returns: u32,
     chance: bool,
 }
@@ -1871,7 +1871,7 @@ pub(crate) fn want_whole_heaps(bytes: u64) {
 #[derive(Default)]
 struct Store {
     by_name: HashMap<Name, Stored>,
-    kept: BTreeMap<u64, Name>,
+    kept: BTreeMap<u64, Kept>,
     tick: u64,
     kept_bytes: u64,
     kept_target: Option<u64>,
@@ -1945,11 +1945,13 @@ impl Store {
             if self.spared.is_some_and(|(first, last)| (first..=last).contains(&s.since)) {
                 grace::reused();
             }
-            self.kept.remove(&s.since);
+            let kept = self.kept.remove(&s.since);
             self.kept_bytes = self.kept_bytes.saturating_sub(s.bytes);
             add(FROM_KEPT, 1);
             returns::found();
-            live_first::returned_after(s.kept_at.elapsed());
+            if let Some(kept) = kept {
+                live_first::returned_after(kept.at.elapsed());
+            }
             s.returns = s.returns.saturating_add(1);
             s.chance = returns::enabled();
             if let Some(made) = s.hosted.made() {
@@ -1981,8 +1983,6 @@ impl Store {
                 users: 1,
                 since: 0,
                 bytes: 0,
-                kept_at: std::time::Instant::now(),
-                kept_moment: crate::host::moment(),
                 returns: 0,
                 chance: false,
             },
@@ -2031,13 +2031,8 @@ impl Store {
             return;
         }
         self.tick += 1;
-        (s.since, s.bytes, s.kept_at, s.kept_moment) = (
-            self.tick,
-            bytes,
-            std::time::Instant::now(),
-            crate::host::moment(),
-        );
-        self.kept.insert(self.tick, name);
+        (s.since, s.bytes) = (self.tick, bytes);
+        self.kept.insert(self.tick, Kept::now(name, s.hosted.made()));
         self.kept_bytes += bytes;
         add(KEPT_ENTERED, 1);
         if let Some(made) = s.hosted.made() {
@@ -2134,7 +2129,7 @@ impl Store {
         while free < asked {
             if cutoff.is_none() && returns::enabled() {
                 let by_name = &mut self.by_name;
-                returns::spare_oldest(&mut self.kept, &mut self.tick, |name, since| match by_name.get_mut(name) {
+                returns::spare_oldest(&mut self.kept, &mut self.tick, |k, since| match by_name.get_mut(&k.name) {
                     Some(s) if s.chance => {
                         s.chance = false;
                         s.since = since;
@@ -2150,12 +2145,7 @@ impl Store {
                 grace::spared(self.kept.len());
                 break;
             }
-            let recent = sizing
-                && self
-                    .kept
-                    .first_key_value()
-                    .and_then(|(_, name)| self.by_name.get(name))
-                    .is_some_and(|s| s.kept_at.elapsed() < KEPT_RECENT);
+            let recent = sizing && self.kept.first_key_value().is_some_and(|(_, k)| k.at.elapsed() < KEPT_RECENT);
             if recent && hold_recent {
                 SIZING_HELD_BACK.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 break;
@@ -2174,24 +2164,13 @@ impl Store {
         }
         self.emptied_at = Some(std::time::Instant::now());
         let hold_recent = f.hold_recent() && !crate::memory::card_budget::pressure::over();
-        let mut by_heap: HashMap<usize, (u64, Vec<u64>, bool)> = HashMap::new();
-        if kept_scan::on() {
-            for k in self.kept_pieces() {
-                let Some((heap, bytes)) = k.piece else { continue };
-                let e = by_heap.entry(heap).or_default();
-                e.0 += bytes;
-                e.1.push(k.since);
-                e.2 |= k.recent;
-            }
-        } else {
-            for (&since, name) in &self.kept {
-                let Some(s) = self.by_name.get(name) else { continue };
-                let Some((heap, bytes)) = s.hosted.made().and_then(crate::textures::heap::piece_of) else { continue };
-                let e = by_heap.entry(heap).or_default();
-                e.0 += bytes;
-                e.1.push(since);
-                e.2 |= s.kept_at.elapsed() < KEPT_RECENT;
-            }
+        let mut by_heap: FastMap<usize, (u64, Vec<u64>, bool)> = FastMap::default();
+        for k in self.kept_pieces() {
+            let Some((heap, bytes)) = k.piece else { continue };
+            let e = by_heap.entry(heap).or_default();
+            e.0 += bytes;
+            e.1.push(k.since);
+            e.2 |= k.recent;
         }
         let heaps: Vec<usize> = by_heap.keys().copied().collect();
         let taken = crate::textures::heap::taken_in(&heaps);
@@ -2235,19 +2214,9 @@ impl Store {
             }
             *said = Some(std::time::Instant::now());
         }
-        let mut kept: HashMap<usize, u64> = HashMap::new();
-        if kept_scan::on() {
-            for (heap, bytes) in self.kept_pieces().into_iter().filter_map(|k| k.piece) {
-                *kept.entry(heap).or_default() += bytes;
-            }
-        } else {
-            for name in self.kept.values() {
-                if let Some((heap, bytes)) =
-                    self.by_name.get(name).and_then(|s| s.hosted.made()).and_then(crate::textures::heap::piece_of)
-                {
-                    *kept.entry(heap).or_default() += bytes;
-                }
-            }
+        let mut kept: FastMap<usize, u64> = FastMap::default();
+        for (heap, bytes) in self.kept_pieces().into_iter().filter_map(|k| k.piece) {
+            *kept.entry(heap).or_default() += bytes;
         }
         let heaps = crate::textures::heap::heaps_filled();
         let [mut n, mut live, mut kept_bytes, mut in_sparse, mut all] = [0u64; 5];
@@ -2287,25 +2256,13 @@ impl Store {
             return;
         }
         let hold_recent = f.hold_recent() && !crate::memory::card_budget::pressure::over();
-        let mut by_heap: std::collections::HashMap<usize, Vec<u64>> = std::collections::HashMap::new();
-        if kept_scan::on() {
-            for k in self.kept_pieces() {
-                if hold_recent && k.recent {
-                    continue;
-                }
-                if let Some((heap, _)) = k.piece {
-                    by_heap.entry(heap).or_default().push(k.since);
-                }
+        let mut by_heap: FastMap<usize, Vec<u64>> = FastMap::default();
+        for k in self.kept_pieces() {
+            if hold_recent && k.recent {
+                continue;
             }
-        } else {
-            for (&since, name) in &self.kept {
-                let Some(s) = self.by_name.get(name) else { continue };
-                if hold_recent && s.kept_at.elapsed() < KEPT_RECENT {
-                    continue;
-                }
-                if let Some((heap, _)) = s.hosted.made().and_then(crate::textures::heap::piece_of) {
-                    by_heap.entry(heap).or_default().push(since);
-                }
+            if let Some((heap, _)) = k.piece {
+                by_heap.entry(heap).or_default().push(k.since);
             }
         }
         let mut victims: Vec<u64> = order.iter().take(k).filter_map(|h| by_heap.remove(h)).flatten().collect();
@@ -2324,22 +2281,12 @@ impl Store {
     }
 
     fn trim_offer(&self, ms: u64, frames: u64, out: &mut Vec<crate::memory::card_budget::trim::Candidate>) {
-        let mut by_heap: HashMap<usize, (u64, u64)> = HashMap::new();
-        if kept_scan::on() {
-            for k in self.kept_pieces() {
-                let Some((heap, bytes)) = k.piece else { continue };
-                let e = by_heap.entry(heap).or_default();
-                e.0 += bytes;
-                e.1 = e.1.max(k.moment);
-            }
-        } else {
-            for name in self.kept.values() {
-                let Some(s) = self.by_name.get(name) else { continue };
-                let Some((heap, bytes)) = s.hosted.made().and_then(crate::textures::heap::piece_of) else { continue };
-                let e = by_heap.entry(heap).or_default();
-                e.0 += bytes;
-                e.1 = e.1.max(s.kept_moment);
-            }
+        let mut by_heap: FastMap<usize, (u64, u64)> = FastMap::default();
+        for k in self.kept_pieces() {
+            let Some((heap, bytes)) = k.piece else { continue };
+            let e = by_heap.entry(heap).or_default();
+            e.0 += bytes;
+            e.1 = e.1.max(k.moment);
         }
         let heaps: Vec<usize> = by_heap.keys().copied().collect();
         for (heap, taken) in heaps.iter().zip(crate::textures::heap::taken_in(&heaps)) {
@@ -2358,29 +2305,15 @@ impl Store {
     }
 
     fn trim_let_go(&mut self, chosen: &[crate::memory::card_budget::trim::Candidate], frame: u64) -> [u64; 2] {
-        let mut by_heap: HashMap<usize, (u64, Vec<u64>)> = HashMap::new();
-        if kept_scan::on() {
-            for k in self.kept_pieces() {
-                let Some((heap, bytes)) = k.piece else { continue };
-                if let Some(c) = chosen.iter().find(|c| c.key[0] == heap as u64)
-                    && k.moment <= c.used
-                {
-                    let e = by_heap.entry(heap).or_default();
-                    e.0 += bytes;
-                    e.1.push(k.since);
-                }
-            }
-        } else {
-            for (&since, name) in &self.kept {
-                let Some(s) = self.by_name.get(name) else { continue };
-                let Some((heap, bytes)) = s.hosted.made().and_then(crate::textures::heap::piece_of) else { continue };
-                if let Some(c) = chosen.iter().find(|c| c.key[0] == heap as u64)
-                    && s.kept_moment <= c.used
-                {
-                    let e = by_heap.entry(heap).or_default();
-                    e.0 += bytes;
-                    e.1.push(since);
-                }
+        let mut by_heap: FastMap<usize, (u64, Vec<u64>)> = FastMap::default();
+        for k in self.kept_pieces() {
+            let Some((heap, bytes)) = k.piece else { continue };
+            if let Some(c) = chosen.iter().find(|c| c.key[0] == heap as u64)
+                && k.moment <= c.used
+            {
+                let e = by_heap.entry(heap).or_default();
+                e.0 += bytes;
+                e.1.push(k.since);
             }
         }
         let heaps: Vec<usize> = by_heap.keys().copied().collect();
@@ -2410,11 +2343,11 @@ impl Store {
         self.cold_frame = Some(frame);
         let mut bytes = 0;
         for _ in 0..COLD_TEXTURES {
-            let Some((&since, name)) = self.kept.first_key_value() else { break };
-            let Some(s) = self.by_name.get(name) else { break };
+            let Some((&since, k)) = self.kept.first_key_value() else { break };
+            let Some(s) = self.by_name.get(&k.name) else { break };
             if s.users != 0
                 || s.since != since
-                || !idle(s.kept_moment)
+                || !idle(k.moment)
                 || self.kept_bytes.saturating_sub(s.bytes) < floor
                 || (bytes != 0 && bytes + s.bytes > COLD_BYTES)
             {
@@ -2430,7 +2363,7 @@ impl Store {
     }
 
     fn drop_kept_from(&mut self, since: u64, frame: u64, from_trim: bool) -> Option<u64> {
-        let name = self.kept.remove(&since)?;
+        let name = self.kept.remove(&since)?.name;
         let s = self.by_name.remove(&name)?;
         late::evicted(name, &s.key, from_trim);
         if s.returns > 0 {
@@ -3751,7 +3684,7 @@ mod submission_tests {
         let mut store = Store { looked: 10, sample: 3, ..Store::default() };
         assert_eq!(store.look(10, 3), Look::Undrain);
         assert!(look_skips(store.seen(), 11, 4, false) && !look_skips(store.seen(), 10, 3, true));
-        store.kept.insert(1, Name { path: 1, index: 0, first: 0 });
+        store.kept.insert(1, Kept::now(Name { path: 1, index: 0, first: 0 }, None));
         for (frame, sample, same) in [(10, 3, true), (10, 4, false), (11, 3, false), (11, 4, false)] {
             assert_eq!(store.look(frame, sample), if same { Look::Looked } else { Look::Now });
             for draining in [true, false] {

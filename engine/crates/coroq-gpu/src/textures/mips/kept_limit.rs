@@ -145,8 +145,8 @@ impl Store {
             HIGH.store(high, Relaxed);
         }
         while self.kept_bytes > cap {
-            let oldest = self.kept.first_key_value().and_then(|(_, name)| self.by_name.get(name));
-            if oldest.is_some_and(|s| recent_held(s.kept_at.elapsed(), self.kept_under)) {
+            let oldest = self.kept.first_key_value();
+            if oldest.is_some_and(|(_, k)| recent_held(k.at.elapsed(), self.kept_under)) {
                 break;
             }
             if self.drop_oldest(self.looked).is_none() {

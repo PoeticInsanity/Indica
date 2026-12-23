@@ -55,6 +55,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   `COROQ_INPUT_USED_KEYS=0` goes back to asking for every key. The thread that makes that reading also goes before the
   game's tasks, and the update stays up while it is made instead of being woken after it (`COROQ_INPUT_AT_ONCE=0`: as
   before).
+- **Memory and streaming:** Once a second the engine looks through the textures it keeps for later, up to 18,000 of
+  them, and the game's threads that want a texture wait meanwhile. What it needs to know of each is now written beside
+  it: 1 ms in a test with as many, where it took 7 to 12. With upscaling off, the image after one look in four lasted 5
+  ms longer than its neighbours. `COROQ_MIP_SCAN_LEAN=1` looks each one up, as before.
 
 ### Fixed
 

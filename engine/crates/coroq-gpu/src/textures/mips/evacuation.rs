@@ -7,6 +7,7 @@ use std::time::Instant;
 use windows::core::Interface;
 
 use super::{EVACUATED, Hosted, Mips, Op, Slot, Store, exchange, handle_of, say_evacuated, subresource};
+use crate::host::FastMap;
 use crate::memory::card_budget;
 use crate::textures::{events::Maker, heap};
 
@@ -151,33 +152,15 @@ pub(super) fn run(m: &mut Mips) {
         ..
     } = m;
     let frame = crate::submission::frame::current();
-    let mut kept: HashMap<usize, (u64, Vec<u64>)> = HashMap::new();
-    if lean {
-        for k in store.kept_pieces() {
-            if let Some((heap, bytes)) = k.piece {
-                let e = kept.entry(heap).or_default();
-                e.0 += bytes;
-                e.1.push(k.since);
-            }
-        }
-    } else {
-        for (&since, name) in &store.kept {
-            if let Some((heap, bytes)) = store
-                .by_name
-                .get(name)
-                .and_then(|s| s.hosted.made())
-                .and_then(heap::piece_of)
-            {
-                let k = kept.entry(heap).or_default();
-                k.0 += bytes;
-                k.1.push(since);
-            }
-        }
+    let pieces = store.kept_pieces();
+    let mut kept: FastMap<usize, u64> = FastMap::default();
+    for (heap, bytes) in pieces.iter().filter_map(|k| k.piece) {
+        *kept.entry(heap).or_default() += bytes;
     }
     let heaps: Vec<_> = heap::heaps_filled()
         .into_iter()
         .map(|(heap, taken, size)| {
-            let bytes = kept.get(&heap).map_or(0, |k| k.0);
+            let bytes = kept.get(&heap).copied().unwrap_or(0);
             (
                 (heap, cached_only(mode, taken, bytes)),
                 taken.saturating_sub(bytes),
@@ -199,8 +182,8 @@ pub(super) fn run(m: &mut Mips) {
     let all = heap::bytes().map_or(0, |[all, _]| all);
     EVACUATED[5].fetch_max(all, Relaxed);
     let mut dropped = 0u64;
-    for since in kept.remove(&target).map(|k| k.1).unwrap_or_default() {
-        if store.drop_kept(since, frame).is_some() {
+    for k in pieces.iter().filter(|k| k.piece.is_some_and(|(heap, _)| heap == target)) {
+        if store.drop_kept(k.since, frame).is_some() {
             EVACUATED[3].fetch_add(1, Relaxed);
             dropped += 1;
         }
@@ -485,5 +468,84 @@ mod every_tests {
         {
             assert_eq!(every_ms(asked, waits), ms, "{asked:?} {waits}");
         }
+    }
+}
+
+#[cfg(test)]
+mod pass_tests {
+    use super::super::to_card::tests::{shown, texture_of};
+    use super::super::{Name, OPS};
+    use super::*;
+
+    const PLAYED: &str = "COROQ_TEST_EVACUATION_PLAYED";
+
+    const QUARTER_OF_A_HEAP: u32 = 2_048;
+    const MORE_THAN_A_QUARTER: u32 = 2_304;
+    const SMALL: u32 = 1_152;
+
+    fn play(scan: &str) {
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", std::thread::current().name().unwrap()])
+            .env("COROQ_MIP_SCAN_LEAN", scan)
+            .env("COROQ_EVACUATION_SLICE_US", "0")
+            .env("COROQ_CARD_SMALL_GRAIN", "0")
+            .env("COROQ_D3D12_WARP", "1")
+            .env(PLAYED, "1")
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&child.stdout);
+        assert!(child.status.success() && said.contains("1 passed;"), "{scan:?}: {said}{}", String::from_utf8_lossy(&child.stderr));
+    }
+
+    #[test]
+    fn a_sparse_heap_gives_its_live_texture_to_another_and_drops_its_kept_ones() {
+        if std::env::var_os(PLAYED).is_none() {
+            return ["", "1", "0"].into_iter().for_each(play);
+        }
+        crate::host::install_warp_or_say_why();
+        crate::host::host().expect("a device");
+        let heap_of = |slot: &Slot| {
+            let texture = texture_of(slot).texture(Maker::Thread).expect("a texture").clone();
+            heap::piece_of(&texture).expect("a texture in a heap that is followed").0
+        };
+        let mut m = Mips { slots: [QUARTER_OF_A_HEAP; 3].map(shown).into(), ..Default::default() };
+        let full = heap_of(&m.slots[0]);
+        assert!(m.slots.iter().all(|slot| heap_of(slot) == full));
+        let first = shown(MORE_THAN_A_QUARTER);
+        let sparse = heap_of(&first);
+        assert_ne!(sparse, full);
+        heap::drain(&[full]);
+        m.slots.extend([SMALL; 2].map(shown));
+        let kept = [first, shown(SMALL)];
+        assert!(m.slots[3..].iter().chain(&kept).all(|slot| heap_of(slot) == sparse));
+        heap::drain(&[]);
+        for slot in &m.slots {
+            texture_of(slot).drained();
+            texture_of(slot).set_sent(1);
+        }
+        for (path, slot) in (0..).zip(&kept) {
+            let (name, hosted) = (Name { path, index: 0, first: 0 }, texture_of(slot));
+            assert!(m.store.enter(name, [0; 14], hosted));
+            m.store.release_with(name, hosted, || hosted.bytes(), |_| {}, false);
+        }
+        let before: Vec<Arc<Hosted>> = m.slots.iter().map(|slot| texture_of(slot).clone()).collect();
+        OPS.lock().unwrap().ops.clear();
+
+        run(&mut m);
+        let same: Vec<bool> = m.slots.iter().zip(&before).map(|(slot, old)| Arc::ptr_eq(texture_of(slot), old)).collect();
+        assert_eq!(same, [true, true, true, false, false]);
+        assert!(m.slots.iter().all(|slot| heap_of(slot) == full));
+        assert_eq!((m.store.kept.len(), m.store.kept_bytes), (0, 0));
+        let ops = std::mem::take(&mut OPS.lock().unwrap().ops);
+        let copied: Vec<bool> = ops
+            .iter()
+            .filter_map(|op| match op {
+                Op::Copy { from, into, .. } => Some((from, into)),
+                _ => None,
+            })
+            .zip([3, 4])
+            .map(|((from, into), slot)| Arc::ptr_eq(from, &before[slot]) && Arc::ptr_eq(into, texture_of(&m.slots[slot])))
+            .collect();
+        assert_eq!(copied, [true; 2]);
     }
 }
