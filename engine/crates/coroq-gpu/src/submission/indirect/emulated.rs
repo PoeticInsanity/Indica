@@ -171,7 +171,7 @@ fn opened(list: &HostList, source: u64, most: u32, watched: bool) -> Option<Batc
     let told = if watched { list.budget()? } else { told };
     let (asked, table) = list.scratch((1 + 2 * u64::from(most)) * 4)?;
     let (draws, at) = list.indirect_slot(u64::from(most) * u64::from(DRAW_STRIDE))?;
-    unsafe { table.cast::<u32>().write(0) };
+    unsafe { table.cast::<[u32; 4]>().write([0; 4]) };
     let target = unsafe { draws.GetGPUVirtualAddress() } + at;
     if guard::mesh_decided() {
         guard::order_mesh(list);
