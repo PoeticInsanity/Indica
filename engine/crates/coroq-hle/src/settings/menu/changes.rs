@@ -9,7 +9,7 @@ use coroq_gpu::presentation::{
 };
 use serde_json::{Value, json};
 
-use super::super::{State, editor};
+use super::super::{State, editor, frame_warp_at_start};
 use super::model::{self, Item, card, choices, sharpening, tell, tr};
 use super::pick::{self, Change};
 use super::{Question, placement};
@@ -183,6 +183,7 @@ fn running(s: &State, item: Item) -> Option<Change> {
         Item::AliasShare => start.alias_share,
         Item::DlssFgRoute => usize::from(start.fg_route),
         Item::XefgMfg => usize::from(!start.xefg_mfg_off),
+        Item::FrameWarp => usize::from(frame_warp_at_start()),
         Item::RayTracing => usize::from(!start.rt_off),
         Item::RtOffLight => usize::from(!start.light_off),
         Item::ScreenEffect(at) => usize::from(!start.effects_off[usize::from(at)]),

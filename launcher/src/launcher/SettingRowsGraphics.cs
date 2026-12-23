@@ -227,10 +227,10 @@ internal sealed partial class Shell {
         all["frame_generation_auto"] = AutoLine;
         all["reflex"] = ReflexLine;
         all["frame_warp"] = WarpLine;
-        all["frame_warp_reach"] = n => !WarpOn(n) ? null : KeyedLine(n,"frame_warp_reach","menu.frame_warp_reach").Steps(GraphicsSettings.FrameWarpReaches.Select(FrameWarpReachText).ToArray(),
+        all["frame_warp_reach"] = n => !WarpOn(n) ? null : WarpRow(n,"frame_warp_reach").Steps(GraphicsSettings.FrameWarpReaches.Select(FrameWarpReachText).ToArray(),
             Math.Max(0,Array.IndexOf(GraphicsSettings.FrameWarpReaches,n.G.FrameWarpReach)),i => { n.G.FrameWarpReach = GraphicsSettings.FrameWarpReaches[i]; SaveGraphics(n.G); },
             Array.IndexOf(GraphicsSettings.FrameWarpReaches,GraphicsSettings.FrameWarpReachDefault));
-        all["frame_warp_edges"] = n => !WarpOn(n) ? null : KeyedLine(n,"frame_warp_edges","menu.frame_warp_edges").Segments(FrameWarpEdgeChoices(),
+        all["frame_warp_edges"] = n => !WarpOn(n) ? null : WarpRow(n,"frame_warp_edges").Segments(FrameWarpEdgeChoices(),
             Math.Max(0,Array.IndexOf(GraphicsSettings.FrameWarpEdgeFills,n.G.FrameWarpEdges)),i => { n.G.FrameWarpEdges = GraphicsSettings.FrameWarpEdgeFills[i]; SaveGraphics(n.G); },
             Array.IndexOf(GraphicsSettings.FrameWarpEdgeFills,"mirror"));
         all["mfg_unlocker"] = UnlockerLine;
@@ -387,10 +387,15 @@ internal sealed partial class Shell {
         return row.Turn(M("off"),M("on"),g.AntiLag && !locked,on => { g.AntiLag = on; SaveGraphics(g); },true);
     }
     static bool WarpOn(RowsNow n) { return n.G.FrameWarp && n.Upscaled; }
+    SettingRow WarpRow(RowsNow n,string id) {
+        var row = KeyedLine(n,id,"menu." + id);
+        if (ConfigReasons.WarpAtNextStart(n.Caps)) row.When = SettingRow.Next;
+        return row;
+    }
     SettingRow WarpLine(RowsNow n) {
         if (!n.Upscaled) return null;
         var g = n.G;
-        var row = KeyedLine(n,"frame_warp","menu.frame_warp").Turn(M("off"),M("on"),g.FrameWarp,on => { g.FrameWarp = on; SaveGraphics(g); },false);
+        var row = WarpRow(n,"frame_warp").Turn(M("off"),M("on"),g.FrameWarp,on => { g.FrameWarp = on; SaveGraphics(g); },false);
         if (NvidiaFiles.Enabled && g.FrameWarp && n.Caps != null && !CapabilitiesStale()) {
             bool repair; var said = ConfigReasons.FrameWarp(n.Caps,out repair);
             if (said != null && !(repair && NvidiaState(NvidiaFiles.FrameWarp) == NvidiaFiles.State.Verified)) { row.Warns(said.Text(locale)); if (repair) row.Fixes(T("repair"),RepairEngine); }

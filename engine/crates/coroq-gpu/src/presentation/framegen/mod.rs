@@ -19,6 +19,10 @@ pub mod unlocker;
 pub mod xefg;
 pub mod xefg_mfg;
 
+pub fn another_presents() -> bool {
+    streamline::live() || xefg::live() || fsrswap::taken()
+}
+
 pub fn title_menu_open(open: bool) {
     streamline::set_menu_fg_pause(open);
 }

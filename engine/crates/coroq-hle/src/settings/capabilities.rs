@@ -206,7 +206,7 @@ fn document_for(card: bool) -> Value {
         document["card"]["budget_mib"] = json!(adapter::budget_mib());
     }
     if *FRAME_WARP_CAPS {
-        document["frame_warp"] = frame_warp(&coroq_gpu::presentation::framewarp::report());
+        document["frame_warp"] = frame_warp(&coroq_gpu::presentation::framewarp::report(), coroq_gpu::presentation::framegen::another_presents());
     }
 
     if let Some(o) = document.as_object_mut() {
@@ -255,9 +255,10 @@ static FRAME_WARP_CAPS: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| 
     std::env::var_os("COROQ_FRAME_WARP_CAPS").is_none_or(|v| v != "0")
 });
 
-fn frame_warp(report: &coroq_gpu::presentation::framewarp::Report) -> Value {
+fn frame_warp(report: &coroq_gpu::presentation::framewarp::Report, next_start: bool) -> Value {
     json!({
         "available": report.unavailable.is_none(),
+        "next_start": next_start,
         "reason_id": report.unavailable.map(|why| why.word()),
         "version": report.version,
     })

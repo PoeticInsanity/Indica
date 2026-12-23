@@ -336,6 +336,53 @@ fn the_console_of_a_game_can_be_changed_when_the_launcher_starts_it() {
     let _ = fs::remove_dir_all(alone("hard_tests::on_the_console_of_the_launcher", &[("COROQ_LAUNCHER", "1")]));
 }
 
+fn warp_row(bench: &Bench) -> (Option<usize>, Timing, Timing, bool) {
+    let (s, row) = (&bench.s, Item::FrameWarp);
+    (model::choices(s, row).unwrap().now, model::timing(s, row), model::waits(s, row), changes::shown(s))
+}
+
+#[test]
+#[ignore = "alone in its process"]
+fn frame_warp_by_who_presents() {
+    if home().is_none() {
+        return;
+    }
+    let warped = GAME.replace("\"version\":1", "\"version\":1,\"frame_warp\":true");
+    let mut bench = Bench::new();
+    for another in [false, true] {
+        model::card::ANOTHER_PRESENTS.set(another);
+        bench.start(GAME, PANEL);
+        let (when, waits) = if another { (Timing::Launch, Timing::Launch) } else { (Timing::Live, Timing::None) };
+        let (off, on) = ((Some(0), when, Timing::None, false), (Some(1), when, waits, another));
+        assert_eq!(warp_row(&bench), off, "{another}: as the game started");
+
+        assert!(pick::choose(&mut bench.s, Item::FrameWarp, 1), "{another}: {:?}", bench.s.menu.note);
+        assert_eq!(fields()["frame_warp"], true);
+        assert_eq!(warp_row(&bench), on, "{another}: turned on in the game");
+        assert_eq!(model::facts(&bench.s, Item::FrameWarp).is_empty(), another, "{another}: its state only where it can work");
+        for row in [Item::FrameWarpReach, Item::FrameWarpEdges] {
+            assert_eq!((model::timing(&bench.s, row), model::waits(&bench.s, row)), (when, Timing::None), "{another}: {row:?}");
+        }
+        assert!(pick::choose(&mut bench.s, Item::FrameWarp, 0), "{another}: {:?}", bench.s.menu.note);
+        assert_eq!(warp_row(&bench), off, "{another}: turned off again");
+
+        bench.given(&warped, PANEL);
+        assert_eq!(warp_row(&bench), on, "{another}: turned on in the launcher");
+        if another {
+            changes::run(&mut bench.s, changes::Act::Discard);
+            assert_ne!(fields().get("frame_warp"), Some(&json!(true)));
+        } else {
+            bench.given(GAME, PANEL);
+        }
+        assert_eq!(warp_row(&bench), off, "{another}: given up");
+    }
+}
+
+#[test]
+fn frame_warp_waits_for_the_next_launch_where_another_program_presents() {
+    child("frame_warp_by_who_presents");
+}
+
 #[test]
 #[ignore = "alone in its process"]
 fn on_a_console_given_by_hand() {

@@ -146,6 +146,13 @@ internal sealed partial class Shell {
             need(shell.demoGraphics.Field("frame_warp_reach") == null && shell.demoGraphics.Field("frame_warp_edges") == null,code + ": 1.9 and mirror back to no key");
             shell.RowChoose("frame_warp",0);
             need(shell.demoGraphics.Field("frame_warp") == null && shown().SequenceEqual(warp.Take(1)),code + ": off again: no key, the two hidden");
+            foreach (bool another in new[]{true,false}) {
+                build(GraphicsSettings.FromText("{\"format\":\"coroq-graphics\",\"version\":1,\"upscaler\":\"dlss\",\"frame_warp\":true}"),nvidia,0x10de);
+                shell.demoCapabilities = new Dictionary<string,object> { {"frame_warp",new Dictionary<string,object> { {"available",true}, {"reason_id",null}, {"next_start",another} }} };
+                string when = another ? "menu.when.launch" : "menu.when.live";
+                need(shown().SequenceEqual(warp) && warp.All(k => row(k).When == (another ? SettingRow.Next : SettingRow.Live) && shell.RowSaid(k).Contains(shell.M(when))),
+                    code + ": in a game where " + (another ? "another program presents, at the next launch" : "the engine presents, at once"));
+            }
             build(GraphicsSettings.FromText("{\"format\":\"coroq-graphics\",\"version\":1,\"upscaler\":\"dlss\",\"frame_warp\":true,\"frame_warp_reach\":15,\"frame_warp_edges\":\"stretch\"}"),nvidia,0x10de);
             need(row("frame_warp").At == 1 && row("frame_warp_reach").Value == degrees[1] && row("frame_warp_edges").Value == stretch && row("frame_warp_reach").Free,code + ": the file's values picked");
 

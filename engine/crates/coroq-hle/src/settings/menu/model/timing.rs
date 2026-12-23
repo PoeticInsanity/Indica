@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use super::{Item, card, launch, sharpening, sizes, word};
-use crate::settings::{State, editor, effects, profile, switches};
+use crate::framewarp;
+use crate::settings::{State, editor, effects, frame_warp_at_start, profile, switches};
 use coroq_game::settings::{TakesEffect, Target};
 use coroq_gpu::overlay::menu::Timing;
 use coroq_gpu::presentation::{
@@ -56,6 +57,7 @@ pub(in crate::settings::menu) fn timing(s: &State, item: Item) -> Timing {
             Timing::None
         }
         Item::Setting(i) => setting(s, i),
+        Item::FrameWarp | Item::FrameWarpReach | Item::FrameWarpEdges if card::warp_waits() => Timing::Launch,
         Item::Together(at) => latest(members(at).map(|i| setting(s, i))),
         Item::ScreenEffect(at) if effects::live_row(usize::from(at)) => Timing::Live,
         Item::Switch(at) => switch(at, card::neural_waits()),
@@ -114,6 +116,7 @@ fn for_launch(s: &State, item: Item) -> bool {
         Item::AliasShare => l.alias_share != start.alias_share,
         Item::DlssFgRoute => l.fg_route != start.fg_route,
         Item::XefgMfg => l.xefg_mfg_off != start.xefg_mfg_off,
+        Item::FrameWarp => card::warp_waits() && framewarp::setting() != frame_warp_at_start(),
         Item::RayTracing => l.rt_off != start.rt_off,
         Item::RtOffLight => l.light_off != start.light_off,
         Item::ScreenEffect(at) => {

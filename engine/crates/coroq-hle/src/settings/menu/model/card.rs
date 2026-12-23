@@ -10,6 +10,7 @@ use coroq_gpu::{
     presentation::{
         antilag,
         framegen::{
+            another_presents,
             dlssfg::{self, Generator},
             offer::{self, Tier},
             swap_maker, unlocker, xefg, xefg_mfg,
@@ -23,6 +24,19 @@ use coroq_gpu::{
 #[cfg(any(test, feature = "overlay-shot"))]
 thread_local! {
     static SIMULATED: std::cell::Cell<Option<Tier>> = const { std::cell::Cell::new(None) };
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(in crate::settings::menu) static ANOTHER_PRESENTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub(super) fn warp_waits() -> bool {
+    #[cfg(test)]
+    if ANOTHER_PRESENTS.get() {
+        return true;
+    }
+    another_presents()
 }
 
 pub(in crate::settings::menu) fn tier() -> Option<Tier> {
