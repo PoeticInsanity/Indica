@@ -22,7 +22,7 @@ pub fn quick() -> bool {
     *ON.get_or_init(|| {
         let on = std::env::var("COROQ_QUICK_RESET").ok().is_none_or(|v| v.trim() != "0");
         if !on {
-            tracing::warn!("upscaler: a change of mode is made as it was before Coroq 1.5.0 (COROQ_QUICK_RESET=0)");
+            tracing::warn!("upscaler: a change of mode is made as it was before Coroq 1.4.1 (COROQ_QUICK_RESET=0)");
         }
         on
     })

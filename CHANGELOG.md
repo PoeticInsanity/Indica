@@ -191,7 +191,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   seconds, then shook it for ten more. The old render targets, over 1 GB of them, stayed on the card for 120 images
   beside the new ones, and a full card then moved some of its memory to the PC's. They now go as soon as the card is done
   with them, before the new ones are made (`COROQ_RESET_HOLD_FRAMES=120`: held as before; `COROQ_QUICK_RESET=0`: every
-  step of the change as before).
+  step of the change as before). With this and the fixes below, eight changes in a row on an RTX 5080 at 1440p stopped
+  the picture for 0.6 to 1.2 seconds each, with six jolts at worst in the ten seconds after.
 - **Upscaling and frame generation:** With little room left on the card, a change of mode waited 1.2 seconds, let go of
   the textures kept in case they come back, then read them again over the next seconds. It counted all the new render
   targets on top of the old ones. It counts what the new ones add to them now, and when that fits it begins at once and
@@ -205,8 +206,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Upscaling and frame generation:** Eleven seconds after a change of mode, the log says in one line how long the
   picture stood still and how many jolts of more than 50 ms followed.
 - **Engine and performance:** While a change of mode has the game make its render targets again, the game gives each its
-  memory 64 KB at a time, in sixteen to twenty thousand calls. It is given in one call for each target now, with the
-  same pages (`COROQ_TARGET_LAYOUT=0`: as before).
+  memory 64 KB at a time: 30,000 to 54,000 calls at 1440p, depending on the mode. It is given in one call for each
+  target now, 640 in all, with the same pages (`COROQ_TARGET_LAYOUT=0`: as before).
 - **Launcher and in-game menu:** With upscaling off and frame generation on, an upscaler still runs at the game's own
   render size. F10 called it DLSS on every card, and the launcher FSR on an Intel Arc that runs XeSS. Both name the one
   that runs.
