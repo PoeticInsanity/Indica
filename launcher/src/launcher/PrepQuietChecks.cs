@@ -60,7 +60,7 @@ internal sealed partial class Shell {
             Precompile.Calm();
             Precompile.SetQuiet(false); Precompile.SetClock(Precompile.FullClock("quiet"));
             run.Line("quiet 0");
-            run.Profile(ProcessPriorityClass.BelowNormal,5,1,0,"Normal chosen while it runs");
+            run.Profile(ProcessPriorityClass.BelowNormal,2,1,0,"Normal chosen while it runs");
             Precompile.SetQuiet(true); Precompile.SetClock(false);
             run.Line("quiet 1");
             run.Profile(ProcessPriorityClass.Idle,1,1,1,"Discreet chosen again");

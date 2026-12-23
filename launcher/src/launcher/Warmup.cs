@@ -604,6 +604,7 @@ internal static class Precompile {
     internal static bool CompleteCores { get { return Product.Enabled("COROQ_PREP_COMPLETE_CORES"); } }
     internal static bool FullClockOn { get { return Product.Enabled("COROQ_PREP_FULL_CLOCK"); } }
     internal static bool FullClock(string mode) { return mode != "gentle" && FullClockOn; }
+    internal static bool Behind { get { return Product.Enabled("COROQ_PREP_BEHIND"); } }
     internal const string QuietSwitch = "COROQ_PREP_QUIET";
     internal static string QuietForced {
         get {
@@ -631,8 +632,8 @@ internal static class Precompile {
         if (child == null) return;
         try {
             if (child.HasExited) return;
-            child.PriorityClass = discreet ? ProcessPriorityClass.Idle : quiet ? ProcessPriorityClass.BelowNormal : ProcessPriorityClass.Normal;
-            bool low = quiet && !fullClock;
+            bool behind = Behind, low = behind || quiet && !fullClock;
+            child.PriorityClass = discreet ? ProcessPriorityClass.Idle : behind || quiet ? ProcessPriorityClass.BelowNormal : ProcessPriorityClass.Normal;
             int memory = discreet ? 1 : low ? 2 : 5, io = discreet ? 0 : low ? 1 : 2;
             SetProcessInformation(child.Handle,0,ref memory,4);
             NtSetInformationProcess(child.Handle,33,ref io,4);
@@ -716,7 +717,7 @@ internal static class Precompile {
         int displayed = 0;
         DateTime snapshotRead = DateTime.MinValue;
         using (var child = StartEngine(start)) {
-            if (quiet || fullClock || discreet) Priority(child.Worker,quiet,fullClock,discreet);
+            if (quiet || fullClock || discreet || Behind) Priority(child.Worker,quiet,fullClock,discreet);
             lock (inputLock) { running = child; runningWorkers = quiet || capped ? workers : 0; runningQuiet = quiet; runningFullClock = fullClock; runningDiscreet = discreet; inputClosed = false; }
             var tally = new PrecompileReport();
             child.ReadErrors(line => {

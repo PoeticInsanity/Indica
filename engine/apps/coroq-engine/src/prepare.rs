@@ -16,6 +16,7 @@ use coroq_hle::modules::graphics::d3d12x::{manifest, prepare};
 use progress::{Phase, Progress};
 
 use crate::engine_process::{self, Child};
+use crate::precompile::place;
 
 const CHILD: &str = "COROQ_PREPARE_CHILD";
 const BEGAN: &str = "COROQ_PREPARE_BEGAN";
@@ -123,6 +124,7 @@ fn command(args: &Args) -> Result<()> {
         manifest_records = expected,
         "prepare: the title runs hidden in a copy of the engine, with a throwaway profile and the player's cache"
     );
+    tracing::info!("prepare: {}", place::behind_the_others());
     if steps.is_none() && args.stop == Stop::World {
         tracing::warn!("prepare: no route: no key is pressed, the title stays at its first screen");
     }
@@ -331,6 +333,9 @@ pub(crate) fn child(args: Args, start: impl FnOnce() -> Result<()>) -> Result<()
     let parent = std::env::var(CHILD).ok().and_then(|v| v.parse::<u32>().ok());
     prepare::record_only(args.mode == Mode::RecordOnly);
     coroq_hle::modules::system::lifecycle::keep_window_hidden();
+    if place::on() {
+        coroq_hle::modules::system::priority::keep_as_started();
+    }
     let steps = args.route.as_deref().map(route::read).transpose()?;
     let manifest = args.manifest.as_deref().map(manifest::read).transpose()?;
     let cache = coroq_base::Config::load()?.cache_dir;

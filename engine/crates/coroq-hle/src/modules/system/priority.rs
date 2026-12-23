@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering::Relaxed};
 
 use windows_sys::Win32::System::Threading::{
     ABOVE_NORMAL_PRIORITY_CLASS, GetCurrentProcess, GetPriorityClass, NORMAL_PRIORITY_CLASS, SetPriorityClass,
@@ -96,12 +96,22 @@ pub fn set(p: Priority) {
     give(p, "graphics.json process_priority");
 }
 
+static AS_STARTED: AtomicBool = AtomicBool::new(false);
+
+pub fn keep_as_started() {
+    AS_STARTED.store(true, Relaxed);
+}
+
 fn class_now() -> u32 {
     unsafe { GetPriorityClass(GetCurrentProcess()) }
 }
 
 fn give(p: Priority, by: &str) -> bool {
     if cfg!(test) {
+        return true;
+    }
+    if AS_STARTED.load(Relaxed) {
+        tracing::info!("process priority: as Windows started this run, not {} ({by}): it stays behind the PC's other programs", p.word());
         return true;
     }
     if class_now() == p.class() {

@@ -158,8 +158,12 @@ fn below(on: bool, background: bool) -> String {
             )
         } else {
             let mode = background || SetPriorityClass(me, PROCESS_MODE_BACKGROUND_END) != 0;
+            let behind = super::place::back_behind_the_others();
             let eco = throttle(false);
-            format!("Windows' background mode ended {mode}, power throttling left to Windows {eco}")
+            format!(
+                "Windows' background mode ended {mode}, behind the PC's other programs {behind}, power throttling \
+                 left to Windows {eco}"
+            )
         }
     }
 }

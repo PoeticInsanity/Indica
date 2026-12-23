@@ -275,6 +275,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   All of it was taken as soon as the game asked for it, filled or not, 255 to 404 MB, and the thread of the game that
   starts its sound waited while Windows cleared it: 0.6 to 1.6 seconds at each start (`COROQ_AUDIO_RESIDENT_USED=0`: as
   before).
+- **Shaders:** The PC's other programs go before Shader Preparation, whatever its intensity: its processes have a low
+  priority for the processor, the memory and the disk. So does the hidden start of the game that reads its shaders before
+  a first preparation. That start, and a preparation the game waits for, had the priority of any other program
+  (`COROQ_PREP_BEHIND=0`: as before).
 - **Memory and streaming:** On a graphics chip that shares the PC's memory (Radeon 780M, 890M and 8060S, Intel Arc 140V,
   handhelds), the game's graphics heap and the buffers the processor writes are now written once, where the chip reads
   them. They went to one place of that memory, and the chip then copied them to another, about 30 megabytes in each

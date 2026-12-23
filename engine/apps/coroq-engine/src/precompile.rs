@@ -4,6 +4,7 @@
 mod first_builds;
 mod kept_answer;
 mod progress;
+pub(super) mod place;
 pub(super) mod quiet;
 mod shipped;
 mod workers;
@@ -262,6 +263,10 @@ impl Chosen {
         };
         format!("precompile: pipeline manifest {}: {found}{taken}", path.display())
     }
+}
+
+pub(super) fn behind_the_others() {
+    tracing::info!(target: PRECOMPILE, "precompile: {}", place::behind_the_others());
 }
 
 pub(super) fn lower(threads: Option<usize>, background: bool) -> bool {
