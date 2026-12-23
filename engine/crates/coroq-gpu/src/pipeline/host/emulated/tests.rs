@@ -199,12 +199,12 @@ impl Programs {
 
 pub(crate) fn this_cards_lines() -> [String; 2] {
     let host = host().expect("a device");
-    said(&crate::host::adapter_name().expect("a card"), [host.mesh_shaders(), host.barycentrics()], lacks(host))
+    said(&crate::host::adapter_name().expect("a card"), [host.mesh_shaders(), host.barycentrics()], lacks(host), 0)
 }
 
 #[test]
 fn the_journal_says_the_card_and_what_stands_in_for_what_it_lacks() {
-    let of = |has: [bool; 2], meshes, weights| said("GTX 1080 Ti", has, Lacks { meshes, weights });
+    let of = |has: [bool; 2], meshes, weights| said("GTX 1080 Ti", has, Lacks { meshes, weights }, 0);
     let [meshes, weights] = of([false; 2], true, true);
     assert!(meshes.starts_with("mesh programs: card GTX 1080 Ti, mesh shaders no, emulation yes ("), "{meshes}");
     assert!(weights.starts_with("barycentric weights: card GTX 1080 Ti, weights in pixel programs no, fallback yes ("));
@@ -213,6 +213,33 @@ fn the_journal_says_the_card_and_what_stands_in_for_what_it_lacks() {
     assert!(meshes.contains("mesh shaders yes, emulation no") && weights.contains("programs no, fallback yes"));
     assert!(!meshes.contains("NOTHING"));
     assert!(of([false; 2], false, false).iter().all(|line| line.ends_with("NOTHING DRAWS THEM ON THIS CARD")));
+    let [meshes, _] = said("RX 9070", [true; 2], Lacks { meshes: false, weights: false }, 2);
+    assert!(meshes.starts_with("mesh programs: card RX 9070, mesh shaders yes, emulation of the 2 programs named ("), "{meshes}");
+}
+
+#[test]
+fn a_mesh_program_named_is_drawn_as_vertices_on_any_card() {
+    for (value, said) in [
+        ("", &[][..]),
+        ("0", &[]),
+        ("force", &[]),
+        ("0123456789abcdef", &["0123456789abcdef"]),
+        (" 0123456789ABCDEF , fedcba9876543210,123,0123456789abcdeg", &["0123456789abcdef", "fedcba9876543210"]),
+    ] {
+        assert_eq!(names(value), said, "{value:?}");
+        assert_eq!([wanted(Some(value), false), wanted(Some(value), true)], [value == "force", value != "0"], "{value:?}");
+    }
+    let of = |stage, name: &str| shader(stage, name.to_owned(), samples::strip());
+    let asked = names("0123456789abcdef");
+    for (stage, name, taken) in [
+        ("mesh", "0123456789abcdef", true),
+        ("mesh", "0123456789abcdef.rows", true),
+        ("mesh", "fedcba9876543210", false),
+        ("pixel", "0123456789abcdef", false),
+    ] {
+        assert_eq!(among(&asked, &of(stage, name)), taken, "{stage} {name}");
+        assert!(!among(&[], &of(stage, name)));
+    }
 }
 
 #[test]

@@ -36,15 +36,32 @@ fn wanted(value: Option<&str>, lacks: bool) -> bool {
     }
 }
 
-fn said(card: &str, [meshes, weights]: [bool; 2], lacks: Lacks) -> [String; 2] {
+fn names(value: &str) -> Vec<String> {
+    let names = value.split(',').map(|name| name.trim().to_ascii_lowercase());
+    names.filter(|name| name.len() == 16 && name.bytes().all(|b| b.is_ascii_hexdigit())).collect()
+}
+
+fn named() -> &'static [String] {
+    static NAMES: OnceLock<Vec<String>> = OnceLock::new();
+    NAMES.get_or_init(|| names(&std::env::var(MESH_SWITCH).unwrap_or_default()))
+}
+
+fn among(names: &[String], s: &Shader) -> bool {
+    s.stage == "mesh" && names.iter().any(|name| s.hash.split('.').next() == Some(name))
+}
+
+fn said(card: &str, [meshes, weights]: [bool; 2], lacks: Lacks, named: usize) -> [String; 2] {
     let yes = |on: bool| if on { "yes" } else { "no" };
     let dropped = |has: bool, made: bool| if has || made { "" } else { "; NOTHING DRAWS THEM ON THIS CARD" };
+    let emulated = match named {
+        1.. if !lacks.meshes => format!("of the {named} programs named"),
+        _ => yes(lacks.meshes).to_owned(),
+    };
     [
         format!(
-            "mesh programs: card {card}, mesh shaders {}, emulation {} ({MESH_SWITCH}: auto on cards without mesh shaders, \
-             0 off, force on any card){}",
+            "mesh programs: card {card}, mesh shaders {}, emulation {emulated} ({MESH_SWITCH}: auto on cards without mesh \
+             shaders, 0 off, force on any card, or the programs' names, on any card too){}",
             yes(meshes),
-            yes(lacks.meshes),
             dropped(meshes, lacks.meshes)
         ),
         format!(
@@ -64,7 +81,7 @@ pub(crate) fn lacks(host: &Host) -> Lacks {
         let has = [host.mesh_shaders(), host.barycentrics()];
         let lacks = Lacks { meshes: asked(MESH_SWITCH, has[0]), weights: asked(WEIGHTS_SWITCH, has[1]) };
         let card = host.card_name().unwrap_or_else(|| "unknown".to_owned());
-        for line in said(&card, has, lacks) {
+        for line in said(&card, has, lacks, named().len()) {
             tracing::info!("{line}");
         }
         lacks
@@ -168,7 +185,8 @@ type Created = Result<HostPipeline, Option<Refusal>>;
 
 pub(in crate::pipeline) fn pipeline(shaders: &[Arc<Shader>], g: Option<&GraphicsState>, quad: bool) -> Option<Created> {
     let g = g?;
-    let lacks = lacks(host()?);
+    let mut lacks = lacks(host()?);
+    lacks.meshes |= shaders.iter().any(|s| among(named(), s));
     if lacks.any() { pipeline_without(lacks, shaders, g, quad) } else { None }
 }
 

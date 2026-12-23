@@ -159,8 +159,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** A graphics card without mesh shaders, such as a GeForce GTX 10 or a Radeon RX 5000, draws
   what the game draws with them, five drawing pipelines in six, which Direct3D 12 refused there. Each mesh program runs
   as a vertex program that finds its triangle again, and the groups are drawn as instances. The log says at the start
-  which way the card takes and why (`COROQ_MESH_EMULATION`: 0 for none, as before; `force` on any card, to compare), and
-  names each program that has no such form. The speed is not measured on such a card yet.
+  which way the card takes and why (`COROQ_MESH_EMULATION`: 0 for none, as before; `force` on any card, to compare; the
+  16-digit names of a few programs, to draw only these so, on any card), and names each program that has no such form. The
+  speed is not measured on such a card yet.
 
 ### Changed
 
