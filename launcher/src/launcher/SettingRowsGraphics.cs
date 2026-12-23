@@ -162,7 +162,7 @@ internal sealed partial class Shell {
             .Steps(scales.Select(ChoiceWords).ToArray(),Array.IndexOf(scales,now),i => { g.SetTitleChoice(s.Key,scales[i]); SaveGraphics(g); });
         row.Set = g.TitleSettings.ContainsKey(s.Key);
         row.Clear = delegate { g.SetTitleChoice(s.Key,null); SaveGraphics(g); };
-        foreach (string c in scales) row.Fact(ChoiceWords(c),SizeText(OutputShapes.Scaled(output,c)),c == now);
+        foreach (string c in scales) row.Fact(ChoiceWords(c),SizeText(OutputShapes.TitleRender(output,g,n.Console,c)),c == now);
         return row;
     }
     SettingRow DlssPresetLine(RowsNow n) {

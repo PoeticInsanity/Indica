@@ -475,19 +475,23 @@ pub(in crate::settings::menu) fn parts(s: &State, item: Item) -> Vec<Part> {
 
 fn entry_size(s: &State, i: usize, entry: Entry) -> Option<String> {
     let o = &s.opts[i];
-    let share = match (entry, o.def.target) {
-        (Entry::UltraQuality, _) => 0.77,
-        (Entry::Choice(k), Target::UpscalerScale | Target::RenderScale) => o.def.choices[k].value,
+    let (share, own) = match (entry, o.def.target) {
+        (Entry::UltraQuality, _) => (0.77, None),
+        (Entry::Choice(k), Target::UpscalerScale | Target::RenderScale) => (o.def.choices[k].value, None),
         (Entry::Choice(k), _) if o.def.key == "scaling_mode" => {
             let (a, b) = o.def.choices[k].text.split_once('/')?;
-            a.parse::<f64>().ok()? / b.parse::<f64>().ok()?
+            let (a, b) = (a.parse::<u32>().ok()?, b.parse::<u32>().ok()?);
+            (f64::from(a) / f64::from(b), Some((a, b)))
         }
         _ => return None,
     };
     if !(0.01..=1.).contains(&share) || super::locks::entry_reason(s, i, entry).is_some() {
         return None;
     }
-    let size = render_size(share as f32);
+    let size = match own.filter(|_| !dlss::in_the_titles_place()) {
+        Some(ratio) => dlss::own_render_of(dlss::output_size(), ratio),
+        None => render_size(share as f32),
+    };
     (size[0] != 0).then(|| size_words(size))
 }
 

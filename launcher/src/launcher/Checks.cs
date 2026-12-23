@@ -1298,7 +1298,7 @@ internal static class Checks {
                 r.Upscaler = "dlss"; r.DlssMode = "performance";
                 Check(eq(OutputShapes.RenderOf(new[]{3840,2160},r),1920,1080));
                 r.DlssMode = "quality";
-                Check(eq(OutputShapes.RenderOf(new[]{2560,1440},r),1707,960));
+                Check(eq(OutputShapes.RenderOf(new[]{2560,1440},r),1706,960));
             } finally { Environment.SetEnvironmentVariable(OutputShapes.PrecedenceVariable,precedence); }
         }
         r.Upscaler = "dlss"; r.DlssMode = "performance";

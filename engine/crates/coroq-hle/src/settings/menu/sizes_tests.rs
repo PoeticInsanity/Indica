@@ -1,8 +1,9 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use coroq_game::settings::{PLAYER_OPTIONS, Target};
+use coroq_game::settings::{PLAYER_OPTIONS, PlayerOption, Target};
 use coroq_gpu::presentation::display::{Config, planned};
+use coroq_gpu::presentation::upscale::dlss;
 use serde_json::{Map, Value, json};
 
 use super::super::{editor, first, graphics};
@@ -26,6 +27,11 @@ const SCREENS: [(&str, &str); 11] = [
     ("7680x2160", "7680x2160 5120x1440 3840x2160"),
 ];
 
+const OUTPUTS: [&str; 18] = [
+    "1280x720", "1366x768", "1664x936", "1680x720", "1920x1080", "1920x1200", "2520x1080", "2560x1080", "2560x1440", "2560x1600", "3360x1440",
+    "3440x1440", "3840x1080", "3840x1600", "3840x2160", "5040x2160", "5120x1440", "7680x2160",
+];
+
 fn files() -> Vec<Value> {
     vec![
         json!({}),
@@ -43,6 +49,11 @@ fn files() -> Vec<Value> {
 fn pixels(text: &str) -> [u32; 2] {
     let (width, height) = text.split_once('x').unwrap();
     [width.parse().unwrap(), height.parse().unwrap()]
+}
+
+fn ratio(text: &str) -> (u32, u32) {
+    let (part, whole) = text.split_once('/').unwrap();
+    (part.parse().unwrap(), whole.parse().unwrap())
 }
 
 fn text([width, height]: [u32; 2]) -> String {
@@ -101,9 +112,35 @@ fn row(name: &str, modes: &str, console: &str, file: &Value) -> Value {
     })
 }
 
+fn drawn(name: &str) -> Value {
+    let output = pixels(name);
+    let [w, h] = output.map(|side| side as i32);
+    let part = |upscaler: u32, share: f64| {
+        let (w, h) = dlss::render_size_by(upscaler, w, h, share as f32);
+        json!(text([w as u32, h as u32]))
+    };
+    let choices = |found: &dyn Fn(&&PlayerOption) -> bool| PLAYER_OPTIONS.iter().find(found).unwrap().choices.iter();
+    let modes = choices(&|o| o.target == Target::UpscalerScale).filter(|mode| mode.value > 0.);
+    let percents = |by: u32| {
+        let shares = choices(&|o| o.target == Target::RenderScale).filter(|share| share.value > 0.);
+        shares.map(|share| (share.text.replace('%', ""), part(by, share.value))).collect::<Map<_, _>>()
+    };
+    let scales: Vec<(&str, (u32, u32))> = choices(&|o| o.key == "scaling_mode").map(|scale| (scale.text, ratio(scale.text))).collect();
+    let stood_in = |(a, b): (u32, u32)| part(dlss::DLSS, f64::from(a) / f64::from(b));
+    let ultra = [("ultra_quality".to_owned(), part(dlss::DLSS, 0.77))];
+    json!({
+        "output": name,
+        "modes": modes.map(|mode| (mode.text.replace(' ', "_"), part(dlss::DLSS, mode.value))).chain(ultra).collect::<Map<_, _>>(),
+        "percents": percents(dlss::DLSS),
+        "xess": percents(dlss::XESS),
+        "own": scales.iter().map(|&(name, ratio)| (name.to_owned(), json!(text(dlss::own_render_of(output, ratio))))).collect::<Map<_, _>>(),
+        "stood_in": scales.iter().map(|&(name, ratio)| (name.to_owned(), stood_in(ratio))).collect::<Map<_, _>>(),
+    })
+}
+
 #[test]
 fn a_screen_offers_the_same_sizes_in_both_programs() {
-    let mut rows = Vec::new();
+    let mut rows: Vec<String> = OUTPUTS.iter().map(|name| drawn(name).to_string()).collect();
     for (name, modes) in SCREENS {
         for (at, file) in files().iter().enumerate() {
             for console in if at < 2 { &["series-x", "series-s"][..] } else { &["series-x"] } {

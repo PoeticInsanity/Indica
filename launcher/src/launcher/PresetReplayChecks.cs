@@ -21,11 +21,28 @@ internal sealed partial class Shell {
         return (g.Resolution ?? "-") + " " + (width.HasValue && height.HasValue ? width.Value + "x" + height.Value : "-") + " " + (lines.HasValue ? lines.Value.ToString(CultureInfo.InvariantCulture) : "-");
     }
 
+    static void SyncRendered(Dictionary<string,object> said,Replayed told) {
+        string name = (string)said["output"]; var output = OutputShapes.Parse(name);
+        var g = GraphicsSettings.Defaults();
+        Action<string,Func<string,int[]>> same = (of,drawn) => {
+            foreach (var pair in (Dictionary<string,object>)said[of]) { var size = drawn(pair.Key); told.Same(name,of,pair.Key,(string)pair.Value,size[0] + "x" + size[1]); }
+        };
+        g.Upscaler = "dlss";
+        same("modes",m => OutputShapes.ModeRender(output,g,m));
+        same("percents",p => OutputShapes.PercentRender(output,g,Int32.Parse(p,CultureInfo.InvariantCulture)));
+        g.Upscaler = "xess";
+        same("xess",p => OutputShapes.PercentRender(output,g,Int32.Parse(p,CultureInfo.InvariantCulture)));
+        g.Upscaler = "off";
+        same("own",s => OutputShapes.TitleRender(output,g,"series-x",s));
+        g.FrameGeneration = "2x";
+        same("stood_in",s => OutputShapes.TitleRender(output,g,"series-x",s));
+    }
     static void SyncSizesChecks(string home) {
         var told = new Replayed(new Dictionary<string,string>());
         var shell = SettingsWindow(home,"en");
         var read = SyncCase<List<Dictionary<string,object>>>("case-output-sizes.json");
-        foreach (var said in read) {
+        foreach (var said in read.Where(r => r.ContainsKey("output"))) SyncRendered(said,told);
+        foreach (var said in read.Where(r => r.ContainsKey("screen"))) {
             string screen = (string)said["screen"], console = (string)said["console"];
             var file = (Dictionary<string,object>)said["file"];
             string where = screen + ", " + console + ", " + Files.Json.Serialize(file);
@@ -43,7 +60,7 @@ internal sealed partial class Shell {
             }
         }
         told.End("sizes");
-        Console.WriteLine(SyncSuite + ": " + read.Count + " screens and files, " + told.Count + " comparisons of the sizes offered");
+        Console.WriteLine(SyncSuite + ": " + read.Count + " outputs, screens and files, " + told.Count + " comparisons of the sizes offered and drawn");
     }
 
     void SyncPcIs(Dictionary<string,object> said) {

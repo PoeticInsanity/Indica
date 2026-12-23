@@ -124,14 +124,18 @@ internal static partial class OutputShapes {
         return size != null && (long)size[0] * size[1] < (long)own[0] * own[1] ? size : own;
     }
     internal static int[] RenderOf(int[] output,GraphicsSettings g,string console = null) {
-        if (g.Upscaler == null || g.Upscaler == "off") {
-            string scale = g.TitleChoice("scaling_mode",TitleScales) ?? TitleScaleFor(console);
-            if (!Precedence()) return Scaled(output,scale);
-            if (InPlaceForFrameGeneration(g) || StandsIn(console)) return GraphicsSettings.RenderSizeShown(output[0],output[1],Part(scale),GraphicsSettings.GridOf(g));
-            return console == "series-s" ? Scaled(output,scale) : OnOwnGrid(Scaled(output,scale),output,GraphicsSettings.GridOf(g));
-        }
+        if (g.Upscaler == null || g.Upscaler == "off") return TitleRender(output,g,console,g.TitleChoice("scaling_mode",TitleScales) ?? TitleScaleFor(console));
         if (!Precedence()) return GraphicsSettings.RenderSizeAt(output[0],output[1],ModePart(g.DlssMode,g.RenderScale));
-        return GraphicsSettings.RenderSizeShown(output[0],output[1],ModePart(g.DlssMode,g.RenderScale),GraphicsSettings.GridOf(g));
+        return Drawn(output,g,ModePart(g.DlssMode,g.RenderScale));
+    }
+    const float XessLeast = 0.334f;
+    static int[] Drawn(int[] output,GraphicsSettings g,float part) {
+        return GraphicsSettings.RenderSizeShown(output[0],output[1],g.Upscaler == "xess" ? Math.Max(part,XessLeast) : part,GraphicsSettings.GridOf(g));
+    }
+    internal static int[] TitleRender(int[] output,GraphicsSettings g,string console,string scale) {
+        if (!Precedence()) return Scaled(output,scale);
+        if (InPlaceForFrameGeneration(g) || StandsIn(console)) return GraphicsSettings.RenderSizeShown(output[0],output[1],Part(scale),GraphicsSettings.GridOf(g));
+        return console == "series-s" ? Scaled(output,scale) : OnOwnGrid(Scaled(output,scale),output,GraphicsSettings.GridOf(g));
     }
     internal const string PrecedenceVariable = "COROQ_SCALING_PRECEDENCE";
     internal static bool Precedence() {
@@ -141,11 +145,11 @@ internal static partial class OutputShapes {
     internal static int[] ModeRender(int[] output,GraphicsSettings g,string mode) {
         float part = mode == UpscalerModes.Ultra ? UpscalerModes.Percent / 100f : ModePart(mode,g.RenderScale);
         if (!Precedence()) return GraphicsSettings.RenderSizeAt(output[0],output[1],part);
-        return GraphicsSettings.RenderSizeShown(output[0],output[1],part,GraphicsSettings.GridOf(g));
+        return Drawn(output,g,part);
     }
     internal static int[] PercentRender(int[] output,GraphicsSettings g,int percent) {
         if (!Precedence()) return GraphicsSettings.RenderSize(output[0],output[1],percent);
-        return GraphicsSettings.RenderSizeShown(output[0],output[1],percent,g);
+        return Drawn(output,g,(float)(percent / 100.0));
     }
     internal const string SeriesSFallbackVariable = "COROQ_S_FALLBACK";
     internal static bool StandsIn(string console) {
@@ -190,9 +194,9 @@ internal static partial class OutputShapes {
             case "dlaa": return 1f;
             case "balanced": return 0.58f;
             case "performance": return 0.5f;
-            case "ultra_performance": return 0.333f;
+            case "ultra_performance": return 1f / 3;
             case "custom": return (renderScale ?? GraphicsSettings.RenderScaleDefault) / 100f;
-            default: return 0.667f;
+            default: return 2f / 3;
         }
     }
     internal static int Percent(int[] render,int[] output) { return output[1] > 0 ? (int)Math.Round(render[1] * 100.0 / output[1]) : 100; }

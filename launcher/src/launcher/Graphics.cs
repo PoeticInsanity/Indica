@@ -92,9 +92,6 @@ internal sealed partial class GraphicsSettings {
         scale = Math.Min(scale,MostScale(width,height));
         return new[]{GridSide(width,scale,grid),GridSide(height,scale,grid)};
     }
-    internal static int[] RenderSizeShown(int width,int height,int percent,GraphicsSettings g) {
-        return RenderSizeShown(width,height,(float)(percent / 100.0),GridOf(g));
-    }
     static int GridSide(int output,float scale,int grid) {
         if (grid <= 1 || scale >= 1f) return Side(output,scale);
         int lines = (int)Math.Floor((double)output * scale / grid + 0.5);

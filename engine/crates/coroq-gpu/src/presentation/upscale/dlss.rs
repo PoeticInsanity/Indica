@@ -513,6 +513,10 @@ pub(crate) fn own_render_for(output: [u32; 2]) -> [u32; 2] {
     own_render_at(output, own_ratio(), if OWN_PLACED.load(Relaxed) { own_grid() } else { 1 })
 }
 
+pub fn own_render_of(output: [u32; 2], ratio: (u32, u32)) -> [u32; 2] {
+    own_render_at(output, Some(ratio), if precedence() { own_grid() } else { 1 })
+}
+
 fn own_render_at(output: [u32; 2], ratio: Option<(u32, u32)>, grid: i32) -> [u32; 2] {
     output.map(|side| {
         let asked = match ratio {
@@ -663,6 +667,10 @@ pub fn in_the_consoles_place() -> bool {
         && ASKED_UPSCALER.load(Relaxed) == OWN
         && upscaler() != OWN
         && !crate::presentation::framegen::dlssfg::will_generate()
+}
+
+pub fn in_the_titles_place() -> bool {
+    own_asked() && upscaler() != OWN
 }
 
 pub fn asks_for_frame_generation() -> bool {
@@ -1343,7 +1351,11 @@ pub fn render_size_after_reset() -> [u32; 2] {
 }
 
 pub fn render_size_for(width: i32, height: i32, scale: f32) -> (i32, i32) {
-    sized(width, height, held(scale, width, height, upscaler()), grid())
+    render_size_by(upscaler(), width, height, scale)
+}
+
+pub fn render_size_by(upscaler: u32, width: i32, height: i32, scale: f32) -> (i32, i32) {
+    sized(width, height, held(scale, width, height, upscaler), grid())
 }
 
 fn held(scale: f32, width: i32, height: i32, upscaler: u32) -> f32 {
