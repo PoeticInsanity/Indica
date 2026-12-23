@@ -66,6 +66,8 @@ pub(crate) fn beside_the_title() -> bool {
 
 #[cfg(test)]
 mod tests {
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetProcessAffinityMask};
+
     use super::{apart_of, move_to, settle_on};
 
     #[test]
@@ -77,8 +79,8 @@ mod tests {
     #[test]
     fn a_thread_goes_apart_and_comes_back_where_it_was() {
         std::thread::spawn(|| {
-            let whole = move_to(1);
-            move_to(whole);
+            let (mut whole, mut pc) = (0, 0);
+            assert_ne!(unsafe { GetProcessAffinityMask(GetCurrentProcess(), &mut whole, &mut pc) }, 0);
             let apart = 1 << whole.trailing_zeros();
             let now = || {
                 let mask = move_to(whole);
