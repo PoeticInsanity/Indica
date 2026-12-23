@@ -35,6 +35,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   gave the average of one second in five, rounded, so that a thing missing from a single picture read as zero.
 - **Diagnostics:** Twice a minute, the log says how many textures the game brought or gave back in its texture jobs, how
   long that took on the thread that makes the picture, and what the longest of these jobs held.
+- **Engine and performance:** `COROQ_CARD_ROOM_BY_COUNTERS=1`, off by default and still being measured, reads what the
+  other programs hold on the graphics card from Windows' own counters, which every make of card has. Only NVIDIA's cards
+  had that figure: on the others, the engine counted on memory that a browser may hold.
 
 ### Changed
 

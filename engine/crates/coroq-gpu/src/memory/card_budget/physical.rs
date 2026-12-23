@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use super::rules;
 
 pub(crate) const MARGIN_MOST: u64 = 1024 << 20;
+const SYSTEM_KEEPS: u64 = 768 << 20;
 pub(crate) const OTHERS_WINDOW: Duration = Duration::from_secs(10);
 
 pub(crate) fn default_margin(total: u64) -> u64 {
@@ -16,16 +17,29 @@ pub(crate) fn default_margin(total: u64) -> u64 {
 }
 
 pub(crate) fn margin_of(value: Option<&str>, total: u64) -> Option<u64> {
+    margin_or(value, default_margin(total))
+}
+
+fn margin_or(value: Option<&str>, unset: u64) -> Option<u64> {
     match value.map(str::trim) {
         Some("0") => None,
-        Some(v) => Some(
-            v.parse::<u64>()
-                .ok()
-                .filter(|&mb| mb > 0)
-                .map_or_else(|| default_margin(total), |mb| mb << 20),
-        ),
-        None => Some(default_margin(total)),
+        Some(v) => Some(v.parse::<u64>().ok().filter(|&mb| mb > 0).map_or(unset, |mb| mb << 20)),
+        None => Some(unset),
     }
+}
+
+fn counters_for(value: Option<&str>, uma: Option<bool>) -> bool {
+    uma == Some(false) && value.map(str::trim) == Some("1")
+}
+
+pub(crate) fn by_counters() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if let Some(&on) = ON.get() {
+        return on;
+    }
+    let Some(host) = crate::host::made() else { return false };
+    let asked = std::env::var("COROQ_CARD_ROOM_BY_COUNTERS").ok();
+    *ON.get_or_init(|| counters_for(asked.as_deref(), host.uma()))
 }
 
 pub(crate) fn same_card(nvml_total: u64, dedicated: u64) -> bool {
@@ -178,15 +192,46 @@ fn window_seconds() -> u64 {
     if *super::hysteresis::ENABLED { 1 } else { OTHERS_WINDOW.as_secs() }
 }
 
+struct Told {
+    total: u64,
+    used: u64,
+    others: u64,
+    margin: u64,
+}
+
+fn told_by_counters(ours: u64) -> Option<Told> {
+    static MARGIN: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+    let total = crate::host::card_as::real_memory(crate::host::dedicated_memory());
+    let others = crate::memory::resident::others()?;
+    let margin = (*MARGIN.get_or_init(|| {
+        let margin = margin_or(std::env::var("COROQ_CARD_PHYSICAL_ROOM").ok().as_deref(), SYSTEM_KEEPS);
+        tracing::info!(
+            "card memory: the physical room {} (COROQ_CARD_PHYSICAL_ROOM), what the other programs hold on the card read \
+             from the system's own counters, which every make of card has (COROQ_CARD_ROOM_BY_COUNTERS=1)",
+            margin.map_or("off (=0)".to_owned(), |margin| format!("on, {} MB left free on the card", margin >> 20))
+        );
+        margin
+    }))?;
+    (total > 0).then(|| Told { total, used: others.saturating_add(ours), others, margin })
+}
+
+fn told_by_nvidia(ours: u64) -> Option<Told> {
+    let margin = margin()?;
+    let (total, used) = crate::memory::ballast::card_memory()?;
+    Some(Told { total, used, others: others(used, ours), margin })
+}
+
+fn teller() -> &'static str {
+    if by_counters() { "the system's counters" } else { "NVML" }
+}
+
 pub(crate) fn second() {
     static STATE: Mutex<Option<(Instant, Others)>> = Mutex::new(None);
-    let Some(margin) = margin() else { return };
-    let Some((total, nvml_used)) = crate::memory::ballast::card_memory() else {
-        return;
-    };
     let Some([_, ours, ..]) = crate::host::host().and_then(|h| h.video_memory()) else {
         return;
     };
+    let told = if by_counters() { told_by_counters(ours) } else { told_by_nvidia(ours) };
+    let Some(Told { total, used: every, others: current, margin }) = told else { return };
     let ballast = crate::memory::ballast::bytes();
     let held = {
         let mut state = STATE
@@ -194,7 +239,6 @@ pub(crate) fn second() {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let (start, others_window) =
             state.get_or_insert_with(|| (Instant::now(), Others::default()));
-        let current = others(nvml_used, ours);
         if *super::hysteresis::ENABLED {
             current
         } else {
@@ -207,7 +251,7 @@ pub(crate) fn second() {
     let now = tense(used, target, margin, was);
     TARGET.store(target, Relaxed);
     TENSE.store(now, Relaxed);
-    for (i, v) in [margin, held, nvml_used, total].into_iter().enumerate() {
+    for (i, v) in [margin, held, every, total].into_iter().enumerate() {
         SEEN[i].store(v, Relaxed);
     }
     if now {
@@ -219,10 +263,11 @@ pub(crate) fn second() {
         }
         let mb = |b: u64| b >> 20;
         tracing::info!(
-            "card memory: physically {}: NVML {} of {} MB for every program, the others {} MB (their highest of {} s), \
+            "card memory: physically {}: {} {} of {} MB for every program, the others {} MB (their highest of {} s), \
              this process {} MB; the physical target {} MB ({} MB left free); the layer's budget {} (COROQ_CARD_PHYSICAL_ROOM)",
             if now { "tense" } else { "with room again" },
-            mb(nvml_used),
+            teller(),
+            mb(every),
             mb(total),
             mb(held),
             window_seconds(),
@@ -275,10 +320,11 @@ pub(crate) fn line() -> String {
     if target == 0 {
         return "; the physical room (COROQ_CARD_PHYSICAL_ROOM) not in effect".to_owned();
     }
-    let [margin, others, nvml_used, total] = std::array::from_fn(|i| SEEN[i].load(Relaxed) >> 20);
+    let [margin, others, every, total] = std::array::from_fn(|i| SEEN[i].load(Relaxed) >> 20);
     format!(
-        "; the physical room (COROQ_CARD_PHYSICAL_ROOM) {margin} MB: NVML {nvml_used} of {total} MB, the others {others} \
+        "; the physical room (COROQ_CARD_PHYSICAL_ROOM) {margin} MB: {} {every} of {total} MB, the others {others} \
          MB, the physical target {} MB, {}; tense {} times since the start, {} s in all",
+        teller(),
         target >> 20,
         if TENSE.load(Relaxed) {
             "tense"
@@ -288,4 +334,35 @@ pub(crate) fn line() -> String {
         TENSES[0].load(Relaxed),
         TENSES[1].load(Relaxed)
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MB: u64 = 1 << 20;
+
+    #[test]
+    fn a_small_card_of_any_make_leaves_the_others_and_the_system_their_share() {
+        assert_eq!([Some(" 1 "), Some("0"), None].map(|v| counters_for(v, Some(false))), [true, false, false]);
+        assert!(!counters_for(Some("1"), Some(true)) && !counters_for(Some("1"), None), "a chip shares the PC's memory");
+        assert_eq!([None, Some("x"), Some("300"), Some("0")].map(|v| margin_or(v, SYSTEM_KEEPS)), [
+            Some(768 * MB),
+            Some(768 * MB),
+            Some(300 * MB),
+            None
+        ]);
+        for dedicated in [5_955, 5_978, 6_029, 6_128].map(|mb| mb * MB) {
+            let system = dedicated - 768 * MB;
+            for others in [0, 664, 1_500].map(|mb| mb * MB) {
+                let room = target(dedicated, others, 0, SYSTEM_KEEPS);
+                assert_eq!(room, system - others);
+                let own = rules::target(system);
+                let tense = tense(own, room, SYSTEM_KEEPS, false);
+                assert_eq!(tense, others > 512 * MB, "{} MB of others", others / MB);
+                let held = rules::target(bound_of(system, system, room, tense));
+                assert_eq!(held, own.min(room), "{} MB of others", others / MB);
+            }
+        }
+    }
 }

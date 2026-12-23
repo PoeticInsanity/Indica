@@ -3,14 +3,24 @@
 
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering::Relaxed};
 
+use super::card_budget::physical;
+
 mod kernel;
+
+const OUT_LEAST: u64 = 128 << 20;
 
 static FIRST: AtomicI64 = AtomicI64::new(i64::MIN);
 
 static MOVED: AtomicU64 = AtomicU64::new(0);
 
+static OTHERS: AtomicU64 = AtomicU64::new(u64::MAX);
+
 pub(crate) fn moved_out() -> u64 {
     MOVED.load(Relaxed)
+}
+
+pub(crate) fn others() -> Option<u64> {
+    Some(OTHERS.load(Relaxed)).filter(|&bytes| bytes != u64::MAX)
 }
 
 pub(crate) fn missing_now() -> Option<u64> {
@@ -23,13 +33,22 @@ pub(crate) fn line() {
     let Some([own, shared]) = host.video_memory_groups() else { return };
     let mb = |b: i64| b / (1 << 20);
     let (budget, ours, pc) = (own[0] as i64, own[1] as i64, shared[1] as i64);
-    let Some((total, used)) = crate::memory::ballast::card_memory() else {
+    let card = crate::memory::ballast::card_memory();
+    let by_kernel = if card.is_some() || physical::by_counters() { kernel::read() } else { None };
+    if let Some(k) = &by_kernel {
+        OTHERS.store(k.every_card.saturating_sub(k.ours_card), Relaxed);
+    }
+    let Some((total, used)) = card else {
+        let missing = by_kernel.map_or(0, |k| kernel::moved(ours.max(0) as u64, &k));
+        MOVED.store(missing, Relaxed);
         tracing::info!(
             "card memory: this process {} MB on the card by the system's count (budget {} MB), {} MB of the PC's for the \
-             card; what lies on the card not known (no NVML)",
+             card{}{}",
             mb(ours),
             mb(budget),
-            mb(pc)
+            mb(pc),
+            if by_kernel.is_some() { kernel_text(by_kernel, ours) } else { "; what lies on the card not known (no NVML)".to_owned() },
+            if missing >= OUT_LEAST { ": MOVED OUT, frames may be slow" } else { "" }
         );
         return;
     };
@@ -40,7 +59,6 @@ pub(crate) fn line() {
         Err(first) => first,
     };
     let guessed = (first - others).max(0);
-    let by_kernel = kernel::read();
     let missing = by_kernel.map_or(guessed, |k| kernel::moved(ours.max(0) as u64, &k) as i64);
     MOVED.store(missing as u64, Relaxed);
     tracing::info!(
@@ -56,7 +74,7 @@ pub(crate) fn line() {
         mb(first),
         mb(guessed),
         kernel_text(by_kernel, ours),
-        if missing >= 128 << 20 { ": MOVED OUT, frames may be slow" } else { "" },
+        if missing as u64 >= OUT_LEAST { ": MOVED OUT, frames may be slow" } else { "" },
         ngx()
     );
 }
