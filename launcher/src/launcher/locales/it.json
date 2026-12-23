@@ -614,7 +614,7 @@
   "crashLog": "Fine del log del motore",
   "crashNoLog": "Il log del motore è vuoto o disattivato",
   "lastSessionUnfinished": "L’ultima partita non è terminata normalmente: un rapporto aiuta a capire perché.",
-  "reportPrivacy": "Percorsi privati, nomi di utente e computer e token vengono mascherati; di un registro lungo, solo la fine. File di gioco e salvataggi non sono mai inclusi.",
+  "reportPrivacy": "Percorsi privati, nomi di utente e computer e token vengono mascherati; di un registro lungo, solo l’inizio e la fine. File di gioco e salvataggi non sono mai inclusi.",
   "part_engine": "Log del motore",
   "partHint_engine": "I log dell’ultima sessione e della precedente",
   "part_benchmark": "Ultima misura del benchmark",

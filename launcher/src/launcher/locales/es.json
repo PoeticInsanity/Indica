@@ -614,7 +614,7 @@
   "crashLog": "Final del registro del motor",
   "crashNoLog": "El registro del motor está vacío o desactivado",
   "lastSessionUnfinished": "La última partida no terminó con normalidad: un informe ayuda a entender por qué.",
-  "reportPrivacy": "Las rutas privadas, los nombres de usuario y de equipo y los tokens se ocultan; de un registro largo, solo el final. Nunca se incluyen archivos del juego ni partidas guardadas.",
+  "reportPrivacy": "Las rutas privadas, los nombres de usuario y de equipo y los tokens se ocultan; de un registro largo, solo el principio y el final. Nunca se incluyen archivos del juego ni partidas guardadas.",
   "part_engine": "Registro del motor",
   "partHint_engine": "Los registros de la última sesión y de la anterior",
   "part_benchmark": "Última medición del benchmark",

@@ -614,7 +614,7 @@
   "crashLog": "引擎日志末尾",
   "crashNoLog": "引擎日志为空或已关闭",
   "lastSessionUnfinished": "上次游戏异常结束，报告有助于查明原因。",
-  "reportPrivacy": "私人路径、用户名、计算机名和令牌会被遮盖。长日志只保留末尾。绝不包含游戏文件和存档。",
+  "reportPrivacy": "私人路径、用户名、计算机名和令牌会被遮盖。长日志只保留开头和末尾。绝不包含游戏文件和存档。",
   "part_engine": "引擎日志",
   "partHint_engine": "本次和上次的会话日志",
   "part_benchmark": "上次基准测试",

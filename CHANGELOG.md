@@ -186,6 +186,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** On a card short of memory, the small copies the game makes each frame go in heaps of
   512 KB instead of 256 KB. Windows then makes these heaps less than half as often, on the game's own threads, for 1 to
   2 MB more held (`COROQ_SMALL_COPY_HEAP_KIB=256`).
+- **Diagnostics:** The report (a ZIP) keeps the start of a long log too: its first megabyte, with the settings, the card,
+  the driver, the preparation and the upscalers. Only its last 4 MB were kept before. A line between the two says how
+  many bytes are left out. What is masked at the end of a log is masked at its start.
 
 ### Fixed
 

@@ -145,4 +145,4 @@ Reports that an earlier version kept for sending stay on this PC and are never s
 
 ### What is masked
 
-Private paths, user and computer names and tokens are masked, in your own words too; of a long log, only its end is kept. E-mail addresses become `[e-mail]`; a link keeps only its site; IP addresses and identifiers are masked. Game files and saves are never included.
+Private paths, user and computer names and tokens are masked, in your own words too; of a long log, only its start and its end are kept, with a line that says how much is missing between them. E-mail addresses become `[e-mail]`; a link keeps only its site; IP addresses and identifiers are masked. Game files and saves are never included.

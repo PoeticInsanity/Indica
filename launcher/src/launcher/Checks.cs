@@ -1585,15 +1585,34 @@ internal static class Checks {
     }
     static void ReportFilesChecks(string home) {
         var lines = new StringBuilder();
-        for (int i = 0; lines.Length < Diagnostics.TailMost + 200000; i++) lines.Append("line ").Append(i.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append(" of the log\n");
+        for (int i = 0; lines.Length < Diagnostics.StartMost + Diagnostics.TailMost + 200000; i++)
+            lines.Append("line ").Append(i.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append(" of the log\n");
         byte[] all = Encoding.UTF8.GetBytes(lines.ToString());
-        bool cut;
-        byte[] end = Diagnostics.Tail(new MemoryStream(all),all.Length,out cut);
-        string tail = Encoding.UTF8.GetString(end);
-        Check(cut && end.Length <= Diagnostics.TailMost && end.Length > Diagnostics.TailMost - 100 && tail.StartsWith("line ") && tail.EndsWith(" of the log\n"));
-        byte[] small = Encoding.UTF8.GetBytes("one\ntwo\n");
-        Check(Encoding.UTF8.GetString(Diagnostics.Tail(new MemoryStream(small),small.Length,out cut)) == "one\ntwo\n" && !cut);
+        byte[] first = Diagnostics.Start(new MemoryStream(all)), end = Diagnostics.Tail(new MemoryStream(all),all.Length);
+        string start = Encoding.UTF8.GetString(first), tail = Encoding.UTF8.GetString(end);
+        Check(first.Length <= Diagnostics.StartMost && first.Length > Diagnostics.StartMost - 100 && start.StartsWith("line 0 of the log\n") && start.EndsWith(" of the log\n"));
+        Check(end.Length <= Diagnostics.TailMost && end.Length > Diagnostics.TailMost - 100 && tail.StartsWith("line ") && tail.EndsWith(" of the log\n"));
+        Check(Diagnostics.Start(new MemoryStream(Encoding.UTF8.GetBytes(new string('a',Diagnostics.StartMost + 1) + "\nb\n"))).Length == 0);
         string user = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var privacy = new DiagnosticPrivacy(user,Environment.UserName,Environment.MachineName);
+        Func<string,string> keep = log => {
+            byte[] bytes = Encoding.UTF8.GetBytes(log);
+            return Encoding.UTF8.GetString(Diagnostics.Kept(new MemoryStream(bytes),bytes.Length,privacy,48 * 1024 * 1024,false));
+        };
+        Check(keep("one\ntwo\n") == "one\ntwo\n");
+        string gap = Diagnostics.Missing(all.Length - first.Length - end.Length);
+        Check(gap.StartsWith("[" + (all.Length - first.Length - end.Length) + " bytes of this log are left out here") && keep(lines.ToString()) == start + gap + tail);
+        string whole = lines.ToString(0,Diagnostics.StartMost + Diagnostics.TailMost - 1) + "\n";
+        Check(keep(whole) == whole && Diagnostics.Kept(new MemoryStream(all),all.Length,privacy,Diagnostics.TailMost,false) == null);
+        string secrets = "folder " + user + "\\Saved Games of " + Environment.UserName + " on " + Environment.MachineName + ", mail sample.person@example.org, from 192.0.2.17 and 2001:db8::17, "
+            + "id 0a1b2c3d-1111-2222-3333-444455556666, token: sample-secret-word, D:\\Private Shelf\\Title\\save.dat\n";
+        var hidden = new[]{ user,"sample.person","192.0.2.17","2001:db8","0a1b2c3d","sample-secret-word","Private Shelf" }
+            .Concat(new[]{ Environment.UserName,Environment.MachineName }.Where(DiagnosticPrivacy.IsName)).ToList();
+        Check(hidden.All(secrets.Contains));
+        string beforeTheCut = secrets + lines.ToString(0,Diagnostics.StartMost - 2 * secrets.Length);
+        string masked = keep(beforeTheCut.Substring(0,beforeTheCut.LastIndexOf('\n') + 1) + secrets + secrets + secrets + lines + secrets);
+        Check(!hidden.Any(s => masked.IndexOf(s,StringComparison.OrdinalIgnoreCase) >= 0));
+        Check(masked.Split('\n').Count(l => l.StartsWith("folder ") && l.EndsWith("save.dat")) == 3 && masked.Contains(" bytes of this log are left out here"));
         string where = Path.Combine(home,"report-files"); Directory.CreateDirectory(where);
         string logs = Path.Combine(where,"home"); Directory.CreateDirectory(logs);
         File.WriteAllBytes(Path.Combine(logs,"launcher.log"),all);
@@ -1601,7 +1620,6 @@ internal static class Checks {
         string game = Path.Combine(logs,"games","abc"); Directory.CreateDirectory(game);
         File.WriteAllText(Path.Combine(game,"graphics.json"),"{\"format\":\"coroq-graphics\"}");
         File.WriteAllText(Path.Combine(game,OverlayKey.FileName),"[mouse]\nenabled = true\n");
-        var privacy = new DiagnosticPrivacy(user,Environment.UserName,Environment.MachineName);
         string zip = Diagnostics.Write(logs,new Preferences(),Path.Combine(where,"app"),Path.Combine(where,"out"),"system",privacy,48 * 1024 * 1024,null,
             "Warn  Virtual memory: Up to 24 GiB  · page file in " + user + "\n");
         using (var archive = new System.IO.Compression.ZipArchive(File.OpenRead(zip),System.IO.Compression.ZipArchiveMode.Read)) {
@@ -1609,11 +1627,12 @@ internal static class Checks {
             Check(names.Contains("config/pc-check.txt") && names.Contains("config/games/abc/" + OverlayKey.FileName) && names.Contains("logs/launcher.log") && names.Contains("logs/precompile-engine.log"));
             string checks; using (var r = new StreamReader(archive.GetEntry("config/pc-check.txt").Open())) checks = r.ReadToEnd();
             Check(!String.IsNullOrEmpty(user) && checks.IndexOf(user,StringComparison.OrdinalIgnoreCase) < 0 && checks.Contains("Virtual memory"));
-            Check(archive.GetEntry("logs/launcher.log").Length <= Diagnostics.TailMost);
+            string log; using (var r = new StreamReader(archive.GetEntry("logs/launcher.log").Open())) log = r.ReadToEnd();
+            Check(log == start + gap + tail);
             string readme; using (var r = new StreamReader(archive.GetEntry("README.txt").Open())) readme = r.ReadToEnd();
-            Check(readme.Contains("the end of " + all.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            Check(readme.Contains("the start and the end of " + all.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         }
-        Console.WriteLine("reportFiles: a long log's end, the PC check and the game's overlay.toml in the report, names masked");
+        Console.WriteLine("reportFiles: a long log's start and end with what is missing between them, the PC check and the game's overlay.toml in the report, names masked");
     }
     static void ScreenOfferChecks() {
         var g = GraphicsSettings.Defaults(); g.Resolution = null; OutputShapes.SetShape(g,"16:9");

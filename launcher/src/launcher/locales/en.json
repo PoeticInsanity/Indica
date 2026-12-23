@@ -614,7 +614,7 @@
   "crashLog": "End of the engine log",
   "crashNoLog": "The engine’s log is empty or turned off",
   "lastSessionUnfinished": "The last game did not end normally: a report helps to understand why.",
-  "reportPrivacy": "Private paths, user and computer names and tokens are masked; of a long log, only its end. Game files and saves are never included.",
+  "reportPrivacy": "Private paths, user and computer names and tokens are masked; of a long log, only its start and its end. Game files and saves are never included.",
   "part_engine": "Engine log",
   "partHint_engine": "The current and previous session logs",
   "part_benchmark": "Last benchmark run",

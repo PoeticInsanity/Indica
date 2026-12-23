@@ -614,7 +614,7 @@
   "crashLog": "Fin du journal du moteur",
   "crashNoLog": "Le journal du moteur est vide ou désactivé",
   "lastSessionUnfinished": "La dernière partie ne s’est pas terminée normalement : un rapport aide à comprendre pourquoi.",
-  "reportPrivacy": "Les chemins privés, les noms d’utilisateur et d’ordinateur et les jetons sont masqués ; d’un long journal, seule la fin. Les fichiers de jeu et les sauvegardes ne sont jamais inclus.",
+  "reportPrivacy": "Les chemins privés, les noms d’utilisateur et d’ordinateur et les jetons sont masqués ; d’un long journal, seuls le début et la fin. Les fichiers de jeu et les sauvegardes ne sont jamais inclus.",
   "part_engine": "Journal du moteur",
   "partHint_engine": "Les journaux de la dernière partie et de la précédente",
   "part_benchmark": "Dernière mesure du benchmark",

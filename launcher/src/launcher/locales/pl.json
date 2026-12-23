@@ -614,7 +614,7 @@
   "crashLog": "Końcówka dziennika silnika",
   "crashNoLog": "Dziennik silnika jest pusty lub wyłączony",
   "lastSessionUnfinished": "Ostatnia gra zakończyła się nieprawidłowo. Raport pomoże ustalić przyczynę.",
-  "reportPrivacy": "Prywatne ścieżki, nazwy użytkownika i komputera oraz tokeny są ukryte. Z długich dzienników trafia tu tylko końcówka. Pliki gry i zapisy są zawsze pomijane.",
+  "reportPrivacy": "Prywatne ścieżki, nazwy użytkownika i komputera oraz tokeny są ukryte. Z długich dzienników trafiają tu tylko początek i koniec. Pliki gry i zapisy są zawsze pomijane.",
   "part_engine": "Dziennik silnika",
   "partHint_engine": "Dzienniki bieżącej i poprzedniej sesji",
   "part_benchmark": "Ostatni test wydajności",

@@ -145,4 +145,4 @@ Les rapports qu'une version antérieure gardait pour les envoyer restent sur ce 
 
 ### Ce qui est masqué
 
-Les chemins privés, les noms d'utilisateur et d'ordinateur et les jetons sont masqués, dans votre texte aussi ; d'un long journal, seule la fin est gardée. Les adresses e-mail deviennent `[e-mail]` ; un lien ne garde que son site ; les adresses IP et les identifiants sont masqués. Les fichiers de jeu et les sauvegardes ne sont jamais inclus.
+Les chemins privés, les noms d'utilisateur et d'ordinateur et les jetons sont masqués, dans votre texte aussi ; d'un long journal, seuls le début et la fin sont gardés, avec une ligne qui dit combien il manque entre les deux. Les adresses e-mail deviennent `[e-mail]` ; un lien ne garde que son site ; les adresses IP et les identifiants sont masqués. Les fichiers de jeu et les sauvegardes ne sont jamais inclus.

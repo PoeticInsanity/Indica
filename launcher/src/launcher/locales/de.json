@@ -614,7 +614,7 @@
   "crashLog": "Ende des Engine-Protokolls",
   "crashNoLog": "Das Protokoll der Engine ist leer oder ausgeschaltet",
   "lastSessionUnfinished": "Die letzte Sitzung wurde nicht normal beendet: Ein Bericht hilft, die Ursache zu finden.",
-  "reportPrivacy": "Private Pfade, Benutzer- und Computernamen und Tokens werden maskiert; von einem langen Protokoll nur das Ende. Spieldateien und Spielstände sind nie enthalten.",
+  "reportPrivacy": "Private Pfade, Benutzer- und Computernamen und Tokens werden maskiert; von einem langen Protokoll nur Anfang und Ende. Spieldateien und Spielstände sind nie enthalten.",
   "part_engine": "Engine-Protokoll",
   "partHint_engine": "Die Protokolle der letzten und der vorherigen Sitzung",
   "part_benchmark": "Letzte Benchmark-Messung",
