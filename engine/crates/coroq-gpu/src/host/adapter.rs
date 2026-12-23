@@ -326,7 +326,7 @@ fn pick() -> Option<LUID> {
         let wanted = preferred();
         let automatic = !std::env::var("COROQ_ADAPTER_FEATURES").is_ok_and(|v| v.trim() == "0");
         let probe_all = probe_features(wanted, automatic);
-        let ranked = std::env::var("COROQ_RANKED_PROBES").is_ok_and(|v| v.trim() == "1");
+        let ranked = !std::env::var("COROQ_RANKED_PROBES").is_ok_and(|v| v.trim() == "0");
         let cards = order.iter().map(|(_, d)| ((d.VendorId, d.DeviceId), software(d)));
         let mut probes = 0usize;
         let at = probe_candidates(cards, wanted, ranked, |i| {
@@ -363,7 +363,7 @@ fn pick() -> Option<LUID> {
             probes,
             features = probe_all,
             "host adapter: {} (high-performance order, index {at}{}; COROQ_ADAPTER: default for Windows' own, or a card by its \
-             number, as 1002:73ff)",
+             number, as 1002:73ff; COROQ_RANKED_PROBES=0: every card is opened before one is taken)",
             describe(desc),
             if is_default { ", Windows' default too" } else { ", NOT Windows' default: its primary display or this program's graphics preference names another" }
         );
@@ -423,5 +423,38 @@ mod preferred_tests {
         assert_eq!(not_taken(asked, None, false), asked);
         assert_eq!(not_taken(asked, other, true), None, "the card is the one asked for, under another name");
         assert_eq!(not_taken(None, other, false), None);
+    }
+}
+
+#[cfg(test)]
+mod probe_tests {
+    use super::*;
+
+    #[test]
+    fn opening_no_more_cards_than_it_takes_gives_the_card_opening_them_all_gives() {
+        const IDS: [Pci; 3] = [(0x10DE, 0x2C02), (0x1002, 0x13C0), (0x8086, 0x56A0)];
+        let shapes = IDS.len() * 4;
+        for wanted in [None, Some(IDS[0]), Some(IDS[1]), Some(IDS[2])] {
+            for count in 0..=3 {
+                for shape in 0..shapes.pow(count) {
+                    let cards: Vec<(Pci, bool, bool)> = (0..count)
+                        .map(|at| shape / shapes.pow(at) % shapes)
+                        .map(|shape| (IDS[shape % IDS.len()], shape / IDS.len() % 2 == 1, shape / IDS.len() / 2 == 1))
+                        .collect();
+                    let tried = |ranked| {
+                        let mut opened = Vec::new();
+                        let listed = cards.iter().map(|&(id, software, _)| (id, software));
+                        let taken = probe_candidates(listed, wanted, ranked, |at| {
+                            opened.push(at);
+                            cards[at].2
+                        });
+                        (taken, opened)
+                    };
+                    let ((every, _), (first, opened)) = (tried(false), tried(true));
+                    assert_eq!(first, every, "{cards:?}, {wanted:?} asked for");
+                    assert_eq!(opened.iter().position(|&at| cards[at].2), first.map(|_| opened.len() - 1), "{cards:?}");
+                }
+            }
+        }
     }
 }
