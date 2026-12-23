@@ -3846,7 +3846,7 @@ internal static class Checks {
             foreach (var key in new[]{DlssFgRtx2030.MenuKey,DlssFgRtx2030.MenuKey + ".help","search." + DlssFgRtx2030.MenuKey})
                 Check(menu.ContainsKey(key) && menu[key].Length > 0 && menu[key].IndexOf("http") < 0 && menu[key].IndexOf("://") < 0);
             string label = menu[DlssFgRtx2030.MenuKey], hint = menu[DlssFgRtx2030.MenuKey + ".help"], keywords = menu["search." + DlssFgRtx2030.MenuKey];
-            Check(label.Contains("DLSS") && label.EndsWith(")") && label.Length <= 50 && label.IndexOf("dashdogy") < 0);
+            Check(label.Contains("DLSS") && (label.EndsWith(")") || label.EndsWith("）")) && label.Length <= 50 && label.IndexOf("dashdogy") < 0);
             Check(hint.Contains("×4") && hint.Contains("Streamline") && hint.IndexOf(label,StringComparison.OrdinalIgnoreCase) < 0);
             Check(keywords.Contains("rtx 20") && keywords.Contains("rtx 30") && keywords.Contains("dlss"));
             var l = new Locale(code);
