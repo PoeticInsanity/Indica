@@ -1022,13 +1022,18 @@ pub fn key_label(vk: u8) -> String {
     locale::text(lang::current(), word).to_owned()
 }
 
+fn capital(c: char) -> char {
+    let mut capital = c.to_uppercase();
+    capital.next().filter(|_| capital.next().is_none()).unwrap_or(c)
+}
+
 pub(crate) fn printed(vk: u8) -> Option<String> {
     #[cfg(all(windows, not(test)))]
     {
         use windows_sys::Win32::UI::Input::KeyboardAndMouse::{MAPVK_VK_TO_CHAR, MapVirtualKeyW};
         let c = unsafe { MapVirtualKeyW(u32::from(vk), MAPVK_VK_TO_CHAR) } & 0xFFFF;
         if let Some(c) = char::from_u32(c).filter(|c| !c.is_control() && !c.is_whitespace()) {
-            return Some(c.to_uppercase().collect());
+            return Some(capital(c).to_string());
         }
     }
     let c = match vk {
@@ -1186,6 +1191,11 @@ mod key_text_tests {
                 assert_eq!(names.len(), all, "{}", spoken.code());
             });
         }
+    }
+
+    #[test]
+    fn a_key_is_named_by_the_letter_printed_on_it() {
+        assert_eq!(['\u{e9}', '\u{df}', '\u{11f}', '\u{457}'].map(capital), ['\u{c9}', '\u{df}', '\u{11e}', '\u{407}']);
     }
 
     #[test]

@@ -1,6 +1,9 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::collections::BTreeSet;
+use std::sync::{Arc, Mutex, MutexGuard};
+
 use windows::Win32::Graphics::DirectWrite::*;
 use windows::core::{Interface, PCWSTR, w};
 
@@ -147,6 +150,23 @@ fn slot(c: char) -> Option<usize> {
 
 const SLOTS: usize = BEFORE_EXTRA + EXTRA.len();
 
+const GUESTS: usize = 256;
+
+static ASKED: Mutex<BTreeSet<char>> = Mutex::new(BTreeSet::new());
+
+fn asked_letters() -> MutexGuard<'static, BTreeSet<char>> {
+    ASKED.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+pub(crate) fn ask(text: &str) -> bool {
+    let mut asked = asked_letters();
+    text.chars().filter(|&c| slot(c).is_none()).all(|c| asked.contains(&c) || asked.len() < GUESTS && asked.insert(c))
+}
+
+pub(crate) fn asked() -> usize {
+    asked_letters().len()
+}
+
 fn char_of(slot: usize) -> char {
     match slot {
         0..95 => char::from(0x20 + slot as u8),
@@ -174,23 +194,32 @@ pub(crate) struct Face {
     pub cap: f32,
     glyphs: Vec<Option<Glyph>>,
     extra: &'static [char],
+    guests: Arc<[char]>,
 }
 
 impl Face {
     pub fn glyph(&self, c: char) -> Option<&Glyph> {
-        self.own(c).or_else(|| self.glyphs[slot('?')?].as_ref())
+        self.own(c).or_else(|| {
+            let coming = self.place(c).is_none() && ask(c.encode_utf8(&mut [0; 4]));
+            self.glyphs[slot(if coming { ' ' } else { '?' })?].as_ref()
+        })
     }
 
     pub fn own(&self, c: char) -> Option<&Glyph> {
-        slot(c)
-            .or_else(|| self.extra.binary_search(&c).ok().map(|n| SLOTS + n))
-            .and_then(|s| self.glyphs[s].as_ref())
+        self.glyphs[self.place(c)?].as_ref()
+    }
+
+    fn place(&self, c: char) -> Option<usize> {
+        let extra = || self.extra.binary_search(&c).ok().map(|n| SLOTS + n);
+        let guest = || self.guests.binary_search(&c).ok().map(|n| SLOTS + self.extra.len() + n);
+        slot(c).or_else(extra).or_else(guest)
     }
 }
 
 pub(crate) struct Font {
     pub scale: f32,
     pub script: Script,
+    pub asked: usize,
     pub faces: Vec<Face>,
     pub marks: Vec<Glyph>,
     pub width: u32,
@@ -347,7 +376,18 @@ fn wanted(style: usize, slot: usize) -> bool {
     !among(&[Style::Word]) || slot < 95
 }
 
-fn lend_chinese(faces: &mut [Face], set: Set) {
+const WORLD: [PCWSTR; 8] = [
+    w!("Segoe UI"),
+    w!("Microsoft YaHei UI"),
+    w!("Yu Gothic UI"),
+    w!("Malgun Gothic"),
+    w!("Leelawadee UI"),
+    w!("Nirmala UI"),
+    w!("Segoe UI Symbol"),
+    w!("Segoe UI Emoji"),
+];
+
+fn lend_letters(faces: &mut [Face], set: Set) {
     for to in FIGURES.map(|style| style as usize) {
         let apart = |from: usize| (STYLES[from].0 - STYLES[to].0).abs();
         let from = (0..STYLES.len())
@@ -415,7 +455,14 @@ pub(crate) fn build(scale: f32, script: Script, set: Set) -> windows::core::Resu
     let (text_family, _) = family(&collection, &text_names).ok_or_else(windows::core::Error::empty)?;
     let display_family = family(&collection, &display_names).map_or_else(|| text_family.clone(), |(f, _)| f);
     let mono_family = family(&collection, &mono_names).map_or_else(|| text_family.clone(), |(f, _)| f);
-    let codepoints: Vec<u32> = (0..SLOTS).map(|s| char_of(s) as u32).collect();
+    let guests: Arc<[char]> = asked_letters().iter().copied().collect();
+    let guest_codes: Vec<u32> = guests.iter().copied().map(u32::from).collect();
+    let world: Vec<Loaded> = WORLD
+        .iter()
+        .filter(|_| !guests.is_empty())
+        .filter_map(|&name| load(system_face(&family(&collection, &[name])?.0, 400).ok()?, &guest_codes).ok())
+        .collect();
+    let codepoints: Vec<u32> = (0..SLOTS).map(|s| char_of(s) as u32).chain(guest_codes).collect();
     let chinese = chinese
         .map(|(plain, strong)| {
             let codes: Vec<u32> = extra.iter().copied().map(u32::from).collect();
@@ -427,7 +474,8 @@ pub(crate) fn build(scale: f32, script: Script, set: Set) -> windows::core::Resu
     let mut faces = Vec::new();
     for (style, &(size, weight, kind)) in STYLES.iter().enumerate() {
         if !set.holds(style) {
-            faces.push(Face { ascent: 0.0, descent: 0.0, cap: 0.0, glyphs: vec![None; SLOTS + extra.len()], extra });
+            let glyphs = vec![None; SLOTS + extra.len() + guests.len()];
+            faces.push(Face { ascent: 0.0, descent: 0.0, cap: 0.0, glyphs, extra, guests: guests.clone() });
             continue;
         }
         let px = (size * scale * 2.0).round() / 2.0;
@@ -451,29 +499,25 @@ pub(crate) fn build(scale: f32, script: Script, set: Set) -> windows::core::Resu
         };
         let fallback = load(second.map_or_else(|| system_face(&text_family, weight), Ok)?, &codepoints)?;
         let em = |l: &Loaded| px / f32::from(l.metrics.designUnitsPerEm.max(1));
-        let mut glyphs = Vec::with_capacity(SLOTS + extra.len());
-        let fixed = (0..SLOTS).map(|s| {
-            (
-                if primary.indices[s] != 0 {
-                    &primary
-                } else {
-                    &fallback
-                },
-                s,
-            )
-        });
+        let mut glyphs = Vec::with_capacity(SLOTS + extra.len() + guests.len());
+        let latin = |s: usize| [&primary, &fallback].into_iter().find(|face| face.indices[s] != 0);
+        let fixed = (0..SLOTS).map(|s| (latin(s), s));
         let more = chinese.iter().flat_map(|(plain, strong)| {
             (0..extra.len()).map(move |s| {
                 let heavy = weight >= chinese::STRONG && strong.indices[s] != 0;
-                (if heavy { strong } else { plain }, s)
+                (Some(if heavy { strong } else { plain }), s)
             })
         });
-        for (slot, (from, index_in_face)) in fixed.chain(more).enumerate() {
-            let index = from.indices[index_in_face];
-            if index == 0 || !wanted(style, slot) {
+        let named = (0..guests.len()).map(|n| match latin(SLOTS + n) {
+            Some(face) => (Some(face), SLOTS + n),
+            None => (world.iter().find(|face| face.indices[n] != 0), n),
+        });
+        for (slot, (from, index_in_face)) in fixed.chain(more).chain(named).enumerate() {
+            let Some(from) = from.filter(|from| from.indices[index_in_face] != 0 && wanted(style, slot)) else {
                 glyphs.push(None);
                 continue;
-            }
+            };
+            let index = from.indices[index_in_face];
             let advance = from.designs[index_in_face].advanceWidth as f32 * em(from);
             let Some((bounds, pixels)) = rasterize(&factory, &from.face, px, index) else {
                 glyphs.push(Some(Glyph {
@@ -525,10 +569,11 @@ pub(crate) fn build(scale: f32, script: Script, set: Set) -> windows::core::Resu
             cap: f32::from(primary.metrics.capHeight) * e,
             glyphs,
             extra,
+            guests: guests.clone(),
         });
     }
     drop(embedded);
-    lend_chinese(&mut faces, set);
+    lend_letters(&mut faces, set);
     let mut marks = Vec::with_capacity(MARKS.len());
     let mut colour_shelf = Shelf::new(COLOUR_WIDTH);
     let mut colour_maps = Vec::new();
@@ -571,6 +616,7 @@ pub(crate) fn build(scale: f32, script: Script, set: Set) -> windows::core::Resu
     Ok(Font {
         scale,
         script,
+        asked: guests.len(),
         faces,
         marks,
         width,
@@ -578,4 +624,25 @@ pub(crate) fn build(scale: f32, script: Script, set: Set) -> windows::core::Resu
         colours,
         colour_width: COLOUR_WIDTH,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_in_another_alphabet_is_drawn_once_asked_for() {
+        let name = "Динаміки, スピーカー, 스피커, Ηχεία, fülhallgató ők, Ğ";
+        let guests: BTreeSet<char> = name.chars().filter(|&c| slot(c).is_none()).collect();
+        assert!(guests.len() > 12 && ask(name));
+        for set in [Set::Menu, Set::Panel] {
+            let font = build(1., Script::Latin, set).unwrap();
+            assert!(font.asked >= guests.len());
+            for style in [Style::Label, Style::Step, Style::Count, Style::Detail] {
+                for c in name.chars() {
+                    assert!(font.face(style).own(c).is_some_and(|glyph| glyph.advance > 0.), "{set:?} {style:?} {c}");
+                }
+            }
+        }
+    }
 }

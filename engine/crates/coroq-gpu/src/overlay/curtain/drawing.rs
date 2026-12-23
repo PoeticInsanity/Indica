@@ -177,7 +177,7 @@ fn sheet(masks: &[Mask]) -> Font {
             pixels.resize(pixels.len().next_multiple_of(width as usize), 0);
         }
     }
-    Font { scale: 1.0, script: Script::Latin, faces: Vec::new(), marks, width, pixels, colours: Vec::new(), colour_width: 1 }
+    Font { scale: 1.0, script: Script::Latin, asked: 0, faces: Vec::new(), marks, width, pixels, colours: Vec::new(), colour_width: 1 }
 }
 
 fn stamp(out: &mut DrawList, sheet: &Font, tones: &[Rgba]) {

@@ -85,9 +85,11 @@ pub(super) type Glyphs = (Arc<Font>, Arc<Buffer>);
 pub(super) struct Fonts {
     set: font::Set,
     have: Vec<Glyphs>,
-    building: Option<((f32, Script), Receiver<Result<Glyphs, String>>)>,
-    refused: Option<(f32, Script)>,
+    building: Option<(Wanted, Receiver<Result<Glyphs, String>>)>,
+    refused: Option<Wanted>,
 }
+
+type Wanted = (f32, Script, usize);
 
 fn glyphs(scale: f32, script: Script, set: font::Set) -> Result<Glyphs, String> {
     let font = font::build(scale, script, set).map_err(|e| e.to_string())?;
@@ -109,11 +111,12 @@ impl Fonts {
 
     #[cfg(feature = "overlay-shot")]
     pub(super) fn idle(&self) -> bool {
-        self.building.is_none() && !self.have.is_empty()
+        self.building.is_none() && self.have.last().is_some_and(|(f, _)| f.asked == font::asked())
     }
 
     pub(super) fn at(&mut self, scale: f32) -> Option<Glyphs> {
         let script = crate::presentation::window::script();
+        let want = (scale, script, font::asked());
         if let Some((at, receive)) = &self.building {
             match receive.try_recv() {
                 Ok(Ok(glyphs)) => {
@@ -136,11 +139,11 @@ impl Fonts {
             .have
             .iter()
             .rev()
-            .find(|(f, _)| f.scale == scale && f.script == script)
+            .find(|(f, _)| (f.scale, f.script, f.asked) == want)
         {
             return Some(found.clone());
         }
-        if self.building.is_none() && self.refused != Some((scale, script)) {
+        if self.building.is_none() && self.refused != Some(want) {
             let (send, receive) = std::sync::mpsc::channel();
             let set = self.set;
             let started = std::thread::Builder::new()
@@ -149,7 +152,7 @@ impl Fonts {
                     let _ = send.send(glyphs(scale, script, set));
                 });
             if started.is_ok() {
-                self.building = Some(((scale, script), receive));
+                self.building = Some((want, receive));
             }
         }
         self.have

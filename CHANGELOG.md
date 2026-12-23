@@ -100,6 +100,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   Select all. It had the words and the look of Windows, and Escape closed the dialog behind it as well.
 - **In-game menu:** In Chinese, the controls page shows the names of the keys and of the controller's buttons, and a
   figure shows its unit, as in 1000 nits. Question marks stood in their place.
+- **In-game menu:** Names in any alphabet are drawn: a sound output, a preset you saved, a key of your keyboard such as
+  Ğ. Question marks stood in place of the letters the menu did not have, and the ß key was named SS.
 
 ## [1.4.2] - 2026-12-23
 
