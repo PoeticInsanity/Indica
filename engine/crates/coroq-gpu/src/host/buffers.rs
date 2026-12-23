@@ -386,6 +386,10 @@ impl Host {
     }
 
     pub(crate) fn card_mapped_uav_buffer(&self, pool: Pool, size: u64) -> Option<(ID3D12Resource, *mut u8)> {
+        if let Some((buffer, data)) = crate::memory::heaps::card_mapped_piece(&self.device, pool, size) {
+            note_buffer("mapped in the card's memory, a piece of a shared heap", &buffer, size);
+            return Some((buffer, data));
+        }
         self.card_mapped_buffer_flags(pool, size, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS | copy_flags(pool, size))
     }
 

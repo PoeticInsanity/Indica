@@ -205,6 +205,11 @@ pub(super) struct Slabs<H: 'static> {
 
 pub(super) static SLABS: Slabs<Arc<SlabHeap>> = Slabs::new(tight_over_budget, None, super::packed::grain);
 pub(super) static PC_SLABS: Slabs<Arc<SlabHeap>> = Slabs::new(|| false, Some(zero_mapped), || ALIGN);
+pub(super) static MAPPED_SLABS: Slabs<Arc<SlabHeap>> = mapped_slabs();
+
+pub(super) const fn mapped_slabs() -> Slabs<Arc<SlabHeap>> {
+    Slabs::new(tight_over_budget, Some(zero_mapped), super::packed::grain)
+}
 
 fn tight_over_budget() -> bool {
     crate::memory::card_budget::tight_budget() && crate::memory::card_budget::figures().is_some_and(|f| f.over_budget())
@@ -417,16 +422,31 @@ struct Mapped {
     at: usize,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(usize)]
+pub(super) enum Where {
+    Card = 0,
+    Pc = 1,
+    CardMapped = 2,
+}
+
+impl Where {
+    fn place(self) -> crate::memory::host_pools::Place {
+        if self == Where::Pc { super::Kind::Shared.place() } else { super::Kind::Card.place() }
+    }
+}
+
 pub(super) struct SlabHeap {
     mapped: Option<Mapped>,
     whole: OnceLock<Option<ID3D12Resource>>,
     pub(super) heap: ID3D12Heap,
     size: u64,
+    lies: Where,
 }
 
 impl SlabHeap {
     pub(super) fn new(heap: ID3D12Heap, size: u64) -> Arc<Self> {
-        Arc::new(Self { mapped: None, whole: OnceLock::new(), heap, size })
+        Arc::new(Self { mapped: None, whole: OnceLock::new(), heap, size, lies: Where::Card })
     }
 
     fn cleared_through(&self, device: &ID3D12Device, at: u64, len: u64) -> Option<(ID3D12Resource, u64)> {
@@ -436,41 +456,48 @@ impl SlabHeap {
         self.whole.get_or_init(|| clear::place(device, &self.heap, 0, self.size)).clone().map(|buffer| (buffer, at))
     }
 
-    pub(super) fn mapped(device: &ID3D12Device, heap: ID3D12Heap, size: u64) -> Option<Arc<Self>> {
+    pub(super) fn mapped(device: &ID3D12Device, heap: ID3D12Heap, size: u64, lies: Where) -> Option<Arc<Self>> {
         let whole = clear::place(device, &heap, 0, size)?;
         let mut at = std::ptr::null_mut();
         let made = unsafe { whole.Map(0, None, Some(&mut at)) }.is_ok() && !at.is_null();
         made.then(|| {
-            Arc::new(Self { mapped: Some(Mapped { _whole: whole, at: at as usize }), whole: OnceLock::new(), heap, size })
+            let mapped = Some(Mapped { _whole: whole, at: at as usize });
+            Arc::new(Self { mapped, whole: OnceLock::new(), heap, size, lies })
         })
-    }
-
-    fn kind(&self) -> super::Kind {
-        if self.mapped.is_some() { super::Kind::Shared } else { super::Kind::Card }
     }
 }
 
 fn zero_mapped(heap: &Arc<SlabHeap>, offset: u64, bytes: u64) {
     if let Some(mapped) = &heap.mapped {
         unsafe { std::ptr::write_bytes((mapped.at as *mut u8).add(offset as usize), 0, bytes as usize) };
+        if heap.lies == Where::CardMapped {
+            std::sync::atomic::fence(std::sync::atomic::Ordering::SeqCst);
+        }
     }
 }
 
 impl Drop for SlabHeap {
     fn drop(&mut self) {
-        let kind = self.kind();
-        crate::memory::host_pools::heap_of_pieces_gone(kind.place(), self.size);
-        RELEASED[usize::from(kind == super::Kind::Shared)].fetch_add(1, Relaxed);
+        crate::memory::host_pools::heap_of_pieces_gone(self.lies.place(), self.size);
+        if self.lies == Where::CardMapped {
+            crate::memory::host_pools::gpu_upload(self.size, false);
+        }
+        RELEASED[self.lies as usize].fetch_add(1, Relaxed);
     }
 }
 
-static RELEASED: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+static RELEASED: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
 
-pub(super) fn released_since(kind: super::Kind) -> u64 {
-    RELEASED[usize::from(kind == super::Kind::Shared)].swap(0, Relaxed)
+pub(super) fn released_since(lies: Where) -> u64 {
+    RELEASED[lies as usize].swap(0, Relaxed)
 }
 
 pub(super) fn pc_owned_by(device: &ID3D12Device) -> bool {
+    static OWNER: OnceLock<ID3D12Device> = OnceLock::new();
+    OWNER.get_or_init(|| device.clone()) == device
+}
+
+pub(super) fn mapped_owned_by(device: &ID3D12Device) -> bool {
     static OWNER: OnceLock<ID3D12Device> = OnceLock::new();
     OWNER.get_or_init(|| device.clone()) == device
 }
@@ -1194,7 +1221,7 @@ mod tests {
                 ..Default::default()
             };
             let heap = heap_on(&device, super::super::Kind::Shared, properties, size);
-            Some((SlabHeap::mapped(&device, heap, size).expect("mapped"), size))
+            Some((SlabHeap::mapped(&device, heap, size, Where::Pc).expect("mapped"), size))
         };
         let map = |slot: &Slot<Arc<SlabHeap>>| {
             let buffer = clear::place(&device, &slot.heap.heap, slot.offset, slot.bytes).expect("a buffer");

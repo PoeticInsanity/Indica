@@ -444,7 +444,7 @@ fn heap_make(device: &ID3D12Device, kind: Kind, slot: usize, size: u64, made_as:
     Some(heap)
 }
 
-fn slab_capacity() -> u64 {
+pub(super) fn slab_capacity() -> u64 {
     super::slabs::capacity(requested_heap_mib())
 }
 
@@ -455,13 +455,13 @@ fn slab_heap(
     size: u64,
     made_as: Make,
 ) -> Option<std::sync::Arc<super::slabs::SlabHeap>> {
-    use super::slabs::SlabHeap;
+    use super::slabs::{SlabHeap, Where};
     if kind == Kind::Card {
         let heap = heap_make(device, kind, slot, size, made_as, "a reusable heap of small card copies")?;
         return Some(SlabHeap::new(heap, size));
     }
     let heap = heap_make(device, kind, slot, size, made_as, "a reusable heap of small copies in the PC's memory")?;
-    let mapped = SlabHeap::mapped(device, heap, size);
+    let mapped = SlabHeap::mapped(device, heap, size, Where::Pc);
     if mapped.is_none() {
         crate::memory::host_pools::heap_of_pieces_gone(kind.place(), size);
         static SAID: std::sync::Once = std::sync::Once::new();
@@ -507,7 +507,21 @@ fn slab_buffer(
             Some((slab_heap(device, kind, slot, size, made_as)?, size))
         },
     );
-    let taken = taken?;
+    let flags = if card { flags | super::packed::flags(taken.as_ref()?.offset, size) } else { flags };
+    let buffer = slab_piece(device, kind, taken?, pool, size, state, flags)?;
+    FRESH_COUNTS[slot][0].fetch_add(1, Ordering::Relaxed);
+    Some(buffer)
+}
+
+pub(super) fn slab_piece(
+    device: &ID3D12Device,
+    kind: Kind,
+    taken: super::slabs::Slot<std::sync::Arc<super::slabs::SlabHeap>>,
+    pool: crate::memory::host_pools::Pool,
+    size: u64,
+    state: D3D12_RESOURCE_STATES,
+    flags: D3D12_RESOURCE_FLAGS,
+) -> Option<ID3D12Resource> {
     let desc = D3D12_RESOURCE_DESC {
         Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
         Width: size.max(1),
@@ -516,7 +530,7 @@ fn slab_buffer(
         MipLevels: 1,
         SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
         Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
-        Flags: if card { flags | super::packed::flags(taken.offset, size) } else { flags },
+        Flags: flags,
         ..Default::default()
     };
     let mut made: Option<ID3D12Resource> = None;
@@ -530,7 +544,7 @@ fn slab_buffer(
         return None;
     };
     let (at, bytes) = (taken.offset, taken.bytes);
-    let buffer = Piece {
+    Piece {
         methods: &METHODS,
         refs: AtomicU32::new(1),
         pool,
@@ -540,9 +554,7 @@ fn slab_buffer(
         len: bytes,
         origin: super::Origin::Slab(taken),
     }
-    .attach(buffer)?;
-    FRESH_COUNTS[slot][0].fetch_add(1, Ordering::Relaxed);
-    Some(buffer)
+    .attach(buffer)
 }
 
 pub(crate) fn slab_sweep() {
@@ -558,15 +570,17 @@ pub(crate) fn slab_sweep() {
         return;
     };
     let over = f.over_budget();
-    super::slabs::SLABS.sweep(|stamp| over || crate::host::long_ago(stamp, ms, frames));
+    for slabs in [&super::slabs::SLABS, &super::slabs::MAPPED_SLABS] {
+        slabs.sweep(|stamp| over || crate::host::long_ago(stamp, ms, frames));
+    }
 }
 
 pub(crate) fn copy_slab_kept() -> u64 {
-    super::slabs::SLABS.stats()[1]
+    super::slabs::SLABS.stats()[1] + super::slabs::MAPPED_SLABS.stats()[1]
 }
 
 pub(crate) fn copy_slab_reserved() -> u64 {
-    super::slabs::SLABS.stats()[2]
+    super::slabs::SLABS.stats()[2] + super::slabs::MAPPED_SLABS.stats()[2]
 }
 
 fn lock_fresh() -> std::sync::MutexGuard<'static, [FreshPool; 2]> {
@@ -667,10 +681,10 @@ pub(crate) fn fresh_line() {
 }
 
 fn slab_line() -> String {
-    use super::slabs::{PC_SLABS, SLABS, pc_reuse_on, released_since, reuse_on};
+    use super::slabs::{PC_SLABS, SLABS, Where, pc_reuse_on, released_since, reuse_on};
     let mut line = format!("; card heaps for buffers made ready later={}", super::later::made_since());
-    for (on, name, slabs, kind) in
-        [(reuse_on(), "", &SLABS, Kind::Card), (pc_reuse_on(), "in the PC's memory, ", &PC_SLABS, Kind::Shared)]
+    for (on, name, slabs, lies) in
+        [(reuse_on(), "", &SLABS, Where::Card), (pc_reuse_on(), "in the PC's memory, ", &PC_SLABS, Where::Pc)]
     {
         if !on {
             continue;
@@ -685,8 +699,8 @@ fn slab_line() -> String {
             reserved >> 20,
             dirty >> 10,
             cleared >> 10,
-            released_since(kind),
+            released_since(lies),
         );
     }
-    line
+    line + &super::mapped::line()
 }

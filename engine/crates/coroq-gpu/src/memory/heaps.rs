@@ -137,6 +137,7 @@ pub(crate) fn living(all: &mut crate::memory::host_pools::Living) {
     }
     fresh::living(all);
     slabs::SLABS.living(all);
+    slabs::MAPPED_SLABS.living(all);
 }
 
 pub(crate) fn card_free_mb() -> Option<[u64; 3]> {
@@ -611,6 +612,7 @@ fn pc_spare_line() {
 
 pub(super) mod census;
 mod fresh;
+mod mapped;
 mod packed;
 mod slabs;
 use fresh::fresh_back;
@@ -618,6 +620,7 @@ pub(crate) use fresh::{committed_small, copy_slab_kept, copy_slab_reserved, fres
 pub(crate) use packed::{committed_bytes, copy_width, flags as copy_flags};
 #[cfg(test)]
 pub(crate) use packed::packed as packed_width;
+pub(crate) use mapped::buffer as card_mapped_piece;
 pub(crate) use slabs::Producer as CopyProducer;
 
 #[repr(C)]
