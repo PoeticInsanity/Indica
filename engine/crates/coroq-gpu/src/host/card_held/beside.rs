@@ -44,7 +44,7 @@ impl Beside {
         self.0.iter_mut().filter_map(|one| Some((one.kind, one.done(now)?))).map(|(kind, us)| said(kind, us)).collect()
     }
 
-    pub(super) fn any(&self) -> bool {
+    pub(in crate::host) fn any(&self) -> bool {
         self.0.iter().any(|one| one.at.is_some())
     }
 

@@ -155,7 +155,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Upscaling and frame generation:** `COROQ_PRESENT_QUEUE_WAKE=1`, still off by default, now acts when a picture has
   not left 5 milliseconds after it was sent, instead of 2.5. In a run that took turns, a picture that left by itself did
   so within 4.7. By calculation, the longer time ends the same stops with some ten small works a minute instead of
-  almost 400.
+  almost 400. Every 200 milliseconds that the picture still stays, the two other queues are given one more; after a
+  second, none until the game is started again.
 
 ### Fixed
 

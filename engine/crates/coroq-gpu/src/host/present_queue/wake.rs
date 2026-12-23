@@ -19,7 +19,8 @@ use crate::presentation::framegen::dlssfg;
 
 const AFTER: Duration = Duration::from_millis(5);
 const LONG: Duration = Duration::from_millis(10);
-const LOOK_AGAIN: Duration = Duration::from_millis(200);
+const AGAIN: Duration = Duration::from_millis(200);
+const NO_LONGER: Duration = Duration::from_secs(1);
 
 fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -31,8 +32,11 @@ fn on() -> bool {
             tracing::info!(
                 target: "coroq_gpu::host",
                 "present queue: when a picture of frame generation has not left {:.1} ms after it was sent, two other queues of the \
-                 same priority are given one small work, which wakes the card's scheduler ({}, 0 off)",
-                millis(AFTER.as_nanos() as u64),
+                 same priority are given one small work, which wakes the card's scheduler, and one more every {} ms while it \
+                 stays; once a picture stayed {} ms, none is given any more ({}, 0 off)",
+                millis(AFTER),
+                AGAIN.as_millis(),
+                NO_LONGER.as_millis(),
                 lever.switch()
             );
         }
@@ -53,6 +57,7 @@ pub(super) struct Wake {
     after: Duration,
     told: HANDLE,
     leaves: HANDLE,
+    given_up: AtomicBool,
     over: AtomicBool,
 }
 
@@ -66,16 +71,17 @@ struct Side {
     longest_ns: AtomicU64,
     long: AtomicU64,
     woken: AtomicU64,
+    again: AtomicU64,
 }
 
 impl Side {
     const fn new() -> Side {
         const NONE: AtomicU64 = AtomicU64::new(0);
-        Side { pictures: NONE, late: NONE, late_ns: NONE, longest_ns: NONE, long: NONE, woken: NONE }
+        Side { pictures: NONE, late: NONE, late_ns: NONE, longest_ns: NONE, long: NONE, woken: NONE, again: NONE }
     }
 
-    fn all(&self) -> [&AtomicU64; 6] {
-        [&self.pictures, &self.late, &self.late_ns, &self.longest_ns, &self.long, &self.woken]
+    fn all(&self) -> [&AtomicU64; 7] {
+        [&self.pictures, &self.late, &self.late_ns, &self.longest_ns, &self.long, &self.woken, &self.again]
     }
 
     fn note(&self, pictures: u64, stood: Duration, after: Duration) {
@@ -101,7 +107,8 @@ impl Wake {
         };
         let device = device.ok_or_else(windows::core::Error::empty)?;
         let fence = queue.fence.clone();
-        let wake = Arc::new(Wake { fence, sent: AtomicU64::new(0), after, told, leaves, over: AtomicBool::new(false) });
+        let [given_up, over] = [const { AtomicBool::new(false) }; 2];
+        let wake = Arc::new(Wake { fence, sent: AtomicU64::new(0), after, told, leaves, given_up, over });
         let watching = Arc::clone(&wake);
         std::thread::Builder::new().name("coroq-present-wake".into()).spawn(move || {
             if let Err(e) = works(&device).and_then(|mut works| watching.watch(&mut works)) {
@@ -136,7 +143,7 @@ impl Wake {
             let picture = self.sent.load(Relaxed);
             let pictures = seen.map_or(1, |seen| picture - seen);
             if pictures > 0 {
-                let wakes = wakes();
+                let wakes = wakes() && !self.given_up.load(Relaxed);
                 let stood = self.follow(picture, wakes, &timer, works)?;
                 SIDES[usize::from(wakes)].note(pictures, stood, self.after);
                 seen = Some(picture);
@@ -144,28 +151,39 @@ impl Wake {
         }
     }
 
-    fn follow(&self, picture: u64, wakes: bool, timer: &Timer, works: &mut Beside) -> windows::core::Result<Duration> {
+    fn follow(&self, picture: u64, mut wakes: bool, timer: &Timer, works: &mut Beside) -> windows::core::Result<Duration> {
         let started = Instant::now();
         if self.left(picture) {
             return Ok(Duration::ZERO);
         }
         unsafe { self.fence.SetEventOnCompletion(picture, self.leaves)? };
-        let mut looked = false;
+        let (mut look, mut given, mut last) = (self.after, 0, Duration::ZERO);
         loop {
             let stood = started.elapsed();
             if self.left(picture) {
+                if given > 1 {
+                    tracing::info!(target: "coroq_gpu::host", "{}", left_at_last(stood, given, stood - last));
+                }
                 return Ok(stood);
             }
-            if stood < self.after {
-                timer.wait(self.leaves, self.after - stood);
+            if stood < look {
+                timer.wait(self.leaves, look - stood);
                 continue;
             }
-            if !looked && wakes {
-                works.pass(now_us());
-                SIDES[1].woken.fetch_add(u64::from(works.send(now_us())), Relaxed);
+            look = stood + AGAIN;
+            if !wakes {
+                continue;
             }
-            looked = true;
-            timer.wait(self.leaves, LOOK_AGAIN);
+            works.pass(now_us());
+            if given > 0 && stood >= NO_LONGER {
+                wakes = false;
+                self.given_up.store(true, Relaxed);
+                tracing::warn!(target: "coroq_gpu::host", "{}", no_more(stood, given, !works.any()));
+            } else if works.send(now_us()) {
+                (given, last) = (given + 1, stood);
+                let side = &SIDES[1];
+                if given == 1 { &side.woken } else { &side.again }.fetch_add(1, Relaxed);
+            }
         }
     }
 }
@@ -193,6 +211,24 @@ impl Timer {
     }
 }
 
+fn left_at_last(stood: Duration, given: u64, since: Duration) -> String {
+    format!(
+        "present queue: a picture left {:.1} ms after it was sent, {:.1} ms after the last of {given} small works given beside \
+         (COROQ_PRESENT_QUEUE_WAKE)",
+        millis(stood),
+        millis(since)
+    )
+}
+
+fn no_more(stood: Duration, given: u64, done: bool) -> String {
+    format!(
+        "present queue: a picture has not left {:.1} ms after it was sent; small works given beside meanwhile: {given}, the last \
+         {}; no more are given until the game is started again (COROQ_PRESENT_QUEUE_WAKE)",
+        millis(stood),
+        if done { "done" } else { "not done either" }
+    )
+}
+
 fn not_woken(e: &windows::core::Error) {
     static SAID: AtomicBool = AtomicBool::new(false);
     if !SAID.swap(true, Relaxed) {
@@ -215,13 +251,13 @@ impl PresentQueue {
     }
 }
 
-fn millis(ns: u64) -> f64 {
-    ns as f64 / 1e6
+fn millis(time: Duration) -> f64 {
+    time.as_secs_f64() * 1e3
 }
 
 pub(super) fn line() {
     for (side, given) in SIDES.iter().zip([false, true]) {
-        let [pictures, late, late_ns, longest_ns, long, woken] = side.all().map(|n| n.swap(0, Relaxed));
+        let [pictures, late, late_ns, longest_ns, long, woken, again] = side.all().map(|n| n.swap(0, Relaxed));
         if pictures == 0 {
             continue;
         }
@@ -229,12 +265,13 @@ pub(super) fn line() {
             target: "coroq_gpu::host",
             "present queue, {} (COROQ_PRESENT_QUEUE_WAKE): {pictures} pictures sent while frames are generated, {late} still there \
              after {:.1} ms; those left after {:.1} ms on average, {:.1} at most, {long} of them after {} ms or more; {woken} given a \
-             small work beside",
+             small work beside, and {again} more works to those that stayed {} ms longer",
             if given { "woken" } else { "left to itself" },
-            millis(AFTER.as_nanos() as u64),
-            millis(late_ns) / late.max(1) as f64,
-            millis(longest_ns),
-            LONG.as_millis()
+            millis(AFTER),
+            millis(Duration::from_nanos(late_ns)) / late.max(1) as f64,
+            millis(Duration::from_nanos(longest_ns)),
+            LONG.as_millis(),
+            AGAIN.as_millis()
         );
     }
 }
