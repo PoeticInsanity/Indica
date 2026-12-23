@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
 using System.Diagnostics;
+using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -36,6 +37,8 @@ internal sealed partial class Shell {
         }
         foreach (string hint in crash.Hints)
             if (hint != "pagefile" || CommitAdvice.Warns(CommitRow())) StopLine(sheet.Body,hint == "pagefile" ? CommitAdvice.Hint(locale) : T("crashHint_" + hint),"Ink",12);
+        if (!never && Requirements.OldMicrocode(hardware) && (crash.Rule == null || crash.Rule.Steps.Contains("crashStepDriver") || crash.Rule.Steps.Contains("crashStepHardware")))
+            StopLine(sheet.Body,T("adviceMicrocode",Requirements.MicrocodeName(hardware)),"Ink",12);
         if (crash.MfgFallback != null && (demo || crash.Game == null || crash.Game.mfgFallback != null))
             sheet.Body.Children.Add(MfgFallbackNote(crash));
         if (crash.RouteFallback != null && (demo || crash.Game == null || crash.Game.routeFallback != null))

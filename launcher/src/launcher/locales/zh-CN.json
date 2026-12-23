@@ -393,6 +393,7 @@
   "adviceWindowsOld": "Coroq 需要 Windows 10 21H2/22H2 或 LTSC 2021（版本 19044 起），或 Windows 11。请通过 Windows 更新安装最新功能更新。",
   "adviceWindows": "当前 Direct3D 12 运行库建议使用 Windows 11 22H2 或更新版本。请通过 Windows 更新安装最新功能更新。",
   "adviceCpu": "建议使用至少 8 核的处理器，主机为 8 核。",
+  "adviceMicrocode": "请安装主板或电脑厂商提供的最新 BIOS。不更新的话，你的 Intel 处理器可能导致游戏崩溃（尤其是在准备着色器时），自身也可能永久受损。当前微代码：{0}；自 0x12B 起已修复。",
   "adviceDisk": "着色器缓存需要数 GB 空间，请至少留出 {0} GB。可清理磁盘或在设置中移动缓存。",
   "lowDiskTitle": "磁盘空间不足",
   "lowMemoryTitle": "可用内存不足",

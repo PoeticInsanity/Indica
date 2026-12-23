@@ -85,6 +85,7 @@ internal sealed class Hardware {
     public long? installed_ram { get; set; }
     public long? available_ram { get; set; }
     public string Cpu { get; set; }
+    public long Microcode { get; set; }
     public string Build { get; set; }
     public string Release { get; set; }
     internal static bool Enabled { get { return Product.Enabled("COROQ_LAUNCHER_HARDWARE") && !Product.TestHeadless; } }
@@ -132,6 +133,15 @@ internal sealed class Hardware {
         catch (UnauthorizedAccessException) { return null; }
         catch (System.IO.IOException) { return null; }
     }
+    internal static long Revision(byte[] update) {
+        return update == null || (update.Length != 4 && update.Length != 8) ? 0 : BitConverter.ToUInt32(update,update.Length - 4);
+    }
+    static long ReadMicrocode() {
+        try { return Revision(Registry.GetValue(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0","Update Revision",null) as byte[]); }
+        catch (System.Security.SecurityException) { return 0; }
+        catch (UnauthorizedAccessException) { return 0; }
+        catch (System.IO.IOException) { return 0; }
+    }
     internal static Hardware Detect() {
         var machine = new Hardware();
         try {
@@ -146,6 +156,7 @@ internal sealed class Hardware {
         HardwareProbe.Fill(machine);
         RebarProbe.Fill(machine.gpus);
         machine.Cpu = ReadName(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0","ProcessorNameString");
+        machine.Microcode = ReadMicrocode();
         machine.Build = ReadName(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion","CurrentBuildNumber");
         machine.Release = ReadName(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion","DisplayVersion");
         foreach (var gpu in machine.gpus ?? new Gpu[0]) gpu.driver_date = Requirements.ReadDriverDate(gpu);

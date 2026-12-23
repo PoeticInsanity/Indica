@@ -163,6 +163,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   This also works for earlier stops, and with an earlier engine (`COROQ_CRASH_LOG_READ=0`: as before).
 - **Launcher:** "Copy a summary", in the window shown after a stop, also gives the last calls before it, as module names
   and offsets: a pasted message is now enough to know where the game stopped.
+- **Launcher:** Settings › This PC and the message after a crash now say when a 13th or 14th generation Intel Core
+  desktop processor still runs an old microcode, and to install the latest BIOS. Without that update, these processors
+  can crash games, especially while preparing shaders, and the launcher could only suggest a new graphics driver
+  (`COROQ_MICROCODE_ADVICE=0`: not said).
 - **Diagnostics:** `COROQ_HEAP_GUARD=1`, for tests only, looks for what damages the memory that Windows keeps for the
   graphics driver, Direct3D, the sound and the other libraries. The engine puts a mark after each block they ask for,
   looks at it when the block is given back, and keeps the last blocks given back for a while. A library that writes past

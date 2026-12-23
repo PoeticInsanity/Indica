@@ -393,6 +393,7 @@
   "adviceWindowsOld": "Coroq demande Windows 10 21H2/22H2 ou LTSC 2021 (build 19044 ou plus), ou Windows 11. Installez la dernière mise à jour de fonctionnalités avec Windows Update.",
   "adviceWindows": "Windows 11 22H2 ou plus récent est recommandé pour le runtime Direct3D 12 actuel. Installez la dernière mise à jour de fonctionnalités avec Windows Update.",
   "adviceCpu": "Un processeur de 8 cœurs ou plus est recommandé ; la console en a 8.",
+  "adviceMicrocode": "Installez le dernier BIOS du fabricant de votre carte mère ou de votre PC. Sans cette mise à jour, votre processeur Intel peut faire planter les jeux, surtout pendant la préparation des shaders, et s’abîmer définitivement. Microcode actuel : {0} ; corrigé à partir du 0x12B.",
   "adviceDisk": "Le cache de shaders occupe plusieurs Go ; gardez au moins {0} Go libres. Libérez de l’espace ou déplacez le cache dans Paramètres.",
   "lowDiskTitle": "Peu d’espace disque",
   "lowMemoryTitle": "Peu de mémoire libre",
