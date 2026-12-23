@@ -39,7 +39,7 @@ internal static class GameFilesChecks {
         foreach (string code in Locale.Codes) {
             var l = new Locale(code,code);
             var rows = GameFolder.Rows(c,l);
-            need(rows.Count == 1 && rows[0].Key == "gameFiles" && rows[0].State == CheckState.Fail && rows[0].Value.Contains("XboxBvhBuilder.dll, amd_fidelityfx_loader_xbox.dll")
+            need(rows.Count == 1 && rows[0].Key == "gameFiles" && rows[0].State == CheckState.Fail && rows[0].Value.Contains("XboxBvhBuilder.dll" + (code == "zh-CN" ? "\u3001" : ", ") + "amd_fidelityfx_loader_xbox.dll")
                 && !rows[0].Value.Contains("Bink2Scarlett") && rows[0].Label == l.T("checkGameFiles") && rows[0].Advice == l.T("adviceGameFiles"),"the missing files: one row that stops the game in " + code);
         }
         need(GameFolder.Report(c).Contains("missing XboxBvhBuilder.dll, amd_fidelityfx_loader_xbox.dll"),"the log line names the missing files");
