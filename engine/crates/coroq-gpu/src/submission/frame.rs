@@ -301,7 +301,8 @@ static BACKGROUND_NS: AtomicU64 = AtomicU64::new(0);
 static FOCUSED: AtomicBool = AtomicBool::new(true);
 
 fn in_background(interval: Duration) -> Duration {
-    background_interval(interval, FOCUSED.load(Ordering::Acquire), BACKGROUND_NS.load(Ordering::Acquire))
+    let interval = background_interval(interval, FOCUSED.load(Ordering::Acquire), BACKGROUND_NS.load(Ordering::Acquire));
+    background_interval(interval, false, UNSEEN_NS.load(Ordering::Acquire))
 }
 
 fn background_interval(interval: Duration, focused: bool, limit_ns: u64) -> Duration {
@@ -315,6 +316,32 @@ pub fn set_background_cap(fps: Option<u32>) {
     }
     tracing::info!(fps = fps.unwrap_or(0), "frame interval: the limit while the window is in the background (0: none)");
     if !FOCUSED.load(Ordering::Acquire) {
+        lock_pacer().rebase_ticks();
+    }
+}
+
+const UNSEEN_FPS: u64 = 120;
+static UNSEEN_NS: AtomicU64 = AtomicU64::new(0);
+
+fn unseen_ns(unseen: bool, on: bool) -> u64 {
+    if unseen && on { 1_000_000_000_u64.div_ceil(UNSEEN_FPS) } else { 0 }
+}
+
+pub(crate) fn behind_launch_window(behind: bool) {
+    static ON: OnceLock<bool> = OnceLock::new();
+    let on = *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_LAUNCH_PACE").ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            on,
+            fps = UNSEEN_FPS,
+            "frame interval: the title's pictures behind the launch window, which nobody sees, {} (COROQ_LAUNCH_PACE{})",
+            if on { "are held to this rate" } else { "come as fast as they can" },
+            if on { "=0: as fast as they can" } else { "=0" }
+        );
+        on
+    });
+    let ns = unseen_ns(behind, on);
+    if UNSEEN_NS.swap(ns, Ordering::AcqRel) != ns {
         lock_pacer().rebase_ticks();
     }
 }
@@ -862,6 +889,18 @@ mod tests {
         assert_eq!(background_interval(sixtieth, false, thirtieth_ns), Duration::from_nanos(thirtieth_ns));
         assert_eq!(background_interval(Duration::ZERO, false, thirtieth_ns), Duration::from_nanos(thirtieth_ns));
         assert_eq!(background_interval(Duration::from_millis(50), false, thirtieth_ns), Duration::from_millis(50));
+    }
+
+    #[test]
+    fn pictures_nobody_sees_are_held_to_a_rate_and_to_no_other_once_seen() {
+        let held = |interval, ns| background_interval(interval, false, ns);
+        let unseen = unseen_ns(true, true);
+        assert_eq!(unseen, 8_333_334, "120 pictures a second at most");
+        assert_eq!(held(Duration::ZERO, unseen), Duration::from_nanos(unseen), "no limit asked for");
+        assert_eq!(held(BASE_INTERVAL, unseen), BASE_INTERVAL, "a slower limit stays");
+        for ns in [unseen_ns(false, true), unseen_ns(true, false), unseen_ns(false, false)] {
+            assert_eq!(held(Duration::ZERO, ns), Duration::ZERO);
+        }
     }
 
     #[test]

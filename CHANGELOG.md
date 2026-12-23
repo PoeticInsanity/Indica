@@ -14,6 +14,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   graphics driver, Direct3D or the game, and how much of the game's largest blocks and of the sound memory holds
   anything at all. It shows where memory is asked for and never used.
 
+### Changed
+
+- **Engine and performance:** While the launch picture stays up, the game's own pictures behind it, which nobody sees
+  yet, are held to 120 a second. They are empty, and went by at 600 to 1,000 a second for several seconds, for nothing
+  (`COROQ_LAUNCH_PACE=0`: as before).
+
 ## [1.4.1] - 2026-12-23
 
 Less delay with generated frames, shorter stops when the upscaling mode changes while playing, game scripts that can go

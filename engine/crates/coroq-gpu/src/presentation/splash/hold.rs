@@ -27,6 +27,8 @@ pub(crate) fn begin_hold() {
     let mut h = lock_hold();
     h.holding = true;
     HOLD_ACTIVE.store(true, Ordering::Release);
+    drop(h);
+    crate::submission::frame::behind_launch_window(true);
 }
 
 pub fn is_holding() -> bool {
@@ -80,6 +82,7 @@ pub(crate) fn cloak_for_good(hwnd: HWND) -> bool {
 
 pub fn end_hold() {
     let window = take_held_window();
+    crate::submission::frame::behind_launch_window(false);
     if window != 0 && !crate::presentation::window::hidden() {
         let hwnd = HWND(window as *mut _);
         cloak(hwnd, false);
