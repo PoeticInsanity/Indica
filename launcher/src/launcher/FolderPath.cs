@@ -18,8 +18,6 @@ internal static class FolderPath {
     static extern uint GetDriveTypeW(string root);
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
     static extern SafeFileHandle CreateFileW(string path,uint access,uint share,IntPtr security,uint disposition,uint flags,IntPtr template);
-    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
-    static extern uint GetFinalPathNameByHandleW(SafeFileHandle h,StringBuilder name,uint size,uint flags);
     [StructLayout(LayoutKind.Sequential)]
     struct AttributeTag { internal uint Attributes, Tag; }
     [DllImport("kernel32.dll",SetLastError=true)]
@@ -83,7 +81,15 @@ internal static class FolderPath {
             return !h.IsInvalid && GetFileInformationByHandleEx(h,9,out info,8) && CloudItem(info.Attributes,info.Tag);
         }
     }
-    internal static bool Linked(string path,FileAttributes attributes) { return (attributes & FileAttributes.ReparsePoint) != 0 && !(Enabled && Cloud(path)); }
+    internal static string Install = Product.Base;
+    static bool Settled(string path) {
+        foreach (string own in new[]{ Install, Product.Local, Product.Roaming, Path.GetTempPath() })
+            if (!String.IsNullOrEmpty(own) && Files.Within(own.TrimEnd('\\'),path)) return true;
+        return false;
+    }
+    internal static bool Linked(string path,FileAttributes attributes) {
+        return (attributes & FileAttributes.ReparsePoint) != 0 && !(Enabled && (Cloud(path) || Settled(path)));
+    }
 
     internal static bool WineMount(uint attributes,uint tag,int stored) {
         const uint mountPoint = 0xa0000003;
@@ -117,44 +123,23 @@ internal static class FolderPath {
     };
     static bool ProfileAncestor(string path,string requested,string profile) {
         if (profile != null && Files.Within(profile,path) && Files.Within(requested,profile)) return true;
-        foreach (var key in Personal) {
-            var folder = Environment.GetFolderPath(key,Environment.SpecialFolderOption.DoNotVerify);
-            if (Files.Within(folder,path) && Files.Within(requested,folder)) return true;
-        }
-        return false;
+        return Personal.Select(key => Environment.GetFolderPath(key,Environment.SpecialFolderOption.DoNotVerify)).Concat(new[]{ Product.Local, Product.Roaming })
+            .Any(folder => Files.Within(folder,path) && Files.Within(requested,folder));
     }
 
     internal static string Resolve(string raw,string profile = null) {
         return Walk(Local(Plain(raw),Device,GetDriveTypeW),profile,true);
     }
-    static string Volume(SafeFileHandle handle) {
-        const uint volumeGuid = 1;
-        var name = new StringBuilder(1024);
-        uint count = GetFinalPathNameByHandleW(handle,name,(uint)name.Capacity,volumeGuid);
-        if (count == 0 || count >= name.Capacity) return null;
-        string path = name.ToString();
-        int end = path.IndexOf('}');
-        if (end < 0 || !path.StartsWith(@"\\?\Volume{",StringComparison.OrdinalIgnoreCase)) return null;
-        return path.Substring(0,end + 1);
-    }
-    static string FollowProfile(string path,string child,SafeFileHandle link) {
-        const uint attributes = 0x80, shareAll = 7, existing = 3, directory = 0x02000000;
-        using (var h = CreateFileW(child,attributes,shareAll,IntPtr.Zero,existing,directory,IntPtr.Zero)) {
-            string source = Volume(link);
-            if (h.IsInvalid || source == null || !Files.Names.Equals(source,Volume(h))) throw Refused("folderVolume");
-            return ProfileTarget(path,Confined.Final(h));
-        }
-    }
-    internal static string ProfileTarget(string path,string target) {
-        if (target == null || !target.StartsWith(path.Substring(0,3),StringComparison.OrdinalIgnoreCase))
-            throw Refused("folderVolume");
-        return Walk(Plain(target),null,false);
+    internal static string ProfileTarget(string target,Func<string,string> query,Func<string,uint> driveType) {
+        if (target == null || target.StartsWith(@"\\",StringComparison.Ordinal)) throw Refused("folderVolume");
+        return Walk(Local(Plain(target),query,driveType),null,false);
     }
     static string Walk(string path,string profile,bool allowProfile) {
-        string current = path.Substring(0,3);
+        string current = path.Substring(0,3), asked = current;
         foreach (string part in path.Substring(3).Split('\\')) {
             if (part.Length == 0) continue;
             string child = Path.Combine(current,part);
+            asked = Path.Combine(asked,part);
             using (var h = Inspect(child)) {
                 if (h.IsInvalid) {
                     int error = Marshal.GetLastWin32Error();
@@ -167,9 +152,13 @@ internal static class FolderPath {
                 if (!GetFileInformationByHandleEx(h,9,out info,8)) throw Refused("folderAccess");
                 if ((info.Attributes & 0x10) == 0) throw Refused("folderFile");
                 if ((info.Attributes & 0x400) != 0 && !CloudDirectory(info.Attributes,info.Tag)) {
-                    if (!allowProfile || (info.Tag != 0xa0000003 && info.Tag != 0xa000000c) || !ProfileAncestor(child,path,profile))
-                        throw Refused("folderLink");
-                    current = FollowProfile(path,child,h);
+                    string target = Confined.FinalFolder(child);
+                    if (!Files.Names.Equals(target,child)) {
+                        if (!allowProfile || (info.Tag != 0xa0000003 && info.Tag != 0xa000000c) || !ProfileAncestor(asked,path,profile))
+                            throw Refused("folderLink");
+                        target = ProfileTarget(target,Device,GetDriveTypeW);
+                    }
+                    current = target;
                     continue;
                 }
                 string final = Confined.Final(h);

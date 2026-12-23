@@ -123,7 +123,7 @@
   "folderAccess": "O Windows não conseguiu abrir a pasta. Verifique a unidade e as permissões de acesso.",
   "folderFile": "Este caminho leva a um arquivo, não a uma pasta. Escolha outra pasta.",
   "folderLink": "O caminho contém um link ou redirecionamento desconhecido. Selecione a pasta de destino diretamente.",
-  "folderVolume": "O link do perfil não aponta para uma pasta verificável nesta unidade.",
+  "folderVolume": "Um link do seu perfil do Windows leva a uma pasta de rede ou a uma que o Windows não consegue abrir.",
   "folderRoot": "É a raiz da unidade ou contém uma pasta do perfil do Windows. Escolha uma subpasta exclusiva.",
   "folderEntry": "O caminho no arquivo contém um separador incorreto ou um nome inválido para o Windows.",
   "folderSuggest": "Pasta sugerida: {0}",

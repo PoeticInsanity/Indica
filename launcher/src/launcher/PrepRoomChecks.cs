@@ -25,7 +25,7 @@ internal sealed partial class Shell {
             Precompile.CheckProbe = (console,scope) => { counted++; return 1000; };
             var p = new Preferences { onboarded = true, language = "en", prepLevel = "essential", data = Path.Combine(root,"data"), cache = Path.Combine(root,"cache") };
             FreeProbe = where => Files.Names.Equals(where,p.ActiveCache) ? cacheFree : driverFree;
-            string drive = Path.GetPathRoot(Path.GetFullPath(p.ActiveCache)).TrimEnd('\\'), driverDrive = Path.GetPathRoot(DriverCache.Folder).TrimEnd('\\');
+            string drive = FormerFolders.Drive(p.ActiveCache), driverDrive = FormerFolders.Drive(DriverCache.Folder);
             Func<bool,Shell> prepared = fills => {
                 counted = ran = 0;
                 var made = new Shell(home,p,false) { view = new Size(1280,800) };

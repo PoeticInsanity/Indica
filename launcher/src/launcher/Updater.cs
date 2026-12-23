@@ -82,7 +82,7 @@ internal static class Updater {
     }
     internal static Func<string,long> FreeSpace = FormerFolders.Free;
     internal static Problem NoRoom(string folder,long need) {
-        return new Problem("updateNoRoom",Path.GetPathRoot(Files.Full(folder)).TrimEnd('\\'),(need + (1 << 20) - 1) >> 20,Math.Max(0,FreeSpace(folder)) >> 20);
+        return new Problem("updateNoRoom",FormerFolders.Drive(folder),(need + (1 << 20) - 1) >> 20,Math.Max(0,FreeSpace(folder)) >> 20);
     }
     internal static void Room(string folder,long bytes) {
         long need = bytes + FormerFolders.Margin, have = FreeSpace(folder);
@@ -338,6 +338,7 @@ internal static class Updater {
     internal static int Helper(string expected,int launcher,string tag) {
         var store = new UpdateStore(Root,expected);
         if (!Files.Names.Equals(store.Helper,Product.Base.TrimEnd('\\'))) return 2;
+        FolderPath.Install = store.Install;
         string outcome = Run(store,tag,launcher,install => Process.Start(new ProcessStartInfo(ProductNames.LauncherIn(install)) { UseShellExecute = false, WorkingDirectory = install }),
             TimeSpan.FromSeconds(ConfirmSeconds));
         return outcome == "confirmed" ? 0 : 2;
@@ -465,6 +466,12 @@ internal static class ProcessTree {
         var name = new StringBuilder(1024); int size = name.Capacity;
         return QueryFullProcessImageNameW(handle,0,name,ref size) ? name.ToString(0,size) : null;
     }
+    static bool Runs(IntPtr handle,string path) {
+        string image = Image(handle);
+        if (image == null || Files.Names.Equals(image,path)) return image != null;
+        string folder = Confined.FinalFolder(Path.GetDirectoryName(path));
+        return folder != null && Files.Names.Equals(image,Path.Combine(folder,Path.GetFileName(path)));
+    }
     static string Ask(int id) {
         try {
             System.Threading.EventWaitHandle quit;
@@ -523,7 +530,7 @@ internal static class ProcessTree {
                 if (id == self) continue;
                 IntPtr h = OpenProcess(Terminate | QueryLimited | Synchronize,false,id);
                 if (h == IntPtr.Zero) continue;
-                if (Files.Names.Equals(Image(h),path) && WaitForSingleObject(h,0) == WaitTimeout) held.Add(new Held { Id = id, Handle = h });
+                if (Runs(h,path) && WaitForSingleObject(h,0) == WaitTimeout) held.Add(new Held { Id = id, Handle = h });
                 else CloseHandle(h);
             }
             return Quit(held,wait,say);
@@ -539,8 +546,7 @@ internal static class ProcessTree {
             IntPtr h = OpenProcess(Terminate | QueryLimited | Synchronize,false,id);
             if (h == IntPtr.Zero) continue;
             try {
-                var name = new StringBuilder(1024); int size = name.Capacity;
-                if (QueryFullProcessImageNameW(h,0,name,ref size) && Files.Names.Equals(name.ToString(0,size),path)) {
+                if (Runs(h,path)) {
                     TerminateProcess(h,1);
                     WaitForSingleObject(h,(uint)Math.Max(0,wait));
                 }

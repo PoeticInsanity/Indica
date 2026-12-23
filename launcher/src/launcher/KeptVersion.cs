@@ -294,6 +294,7 @@ internal static class VersionSwitch {
     internal static int Helper(string expected,int launcher,string target) {
         var store = new UpdateStore(Updater.Root,expected);
         if (!Files.Names.Equals(store.Helper,Product.Base.TrimEnd('\\'))) return 2;
+        FolderPath.Install = store.Install;
         string outcome = Run(store,target,launcher,install => Process.Start(new ProcessStartInfo(ProductNames.LauncherIn(install)) { UseShellExecute = false, WorkingDirectory = install }),
             TimeSpan.FromSeconds(Updater.ConfirmSeconds));
         return outcome == "done" ? 0 : 2;

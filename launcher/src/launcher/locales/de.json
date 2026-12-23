@@ -123,7 +123,7 @@
   "folderAccess": "Windows kann diesen Ordner nicht öffnen. Prüfen Sie Laufwerk und Zugriffsrechte.",
   "folderFile": "Dieser Pfad führt zu einer Datei, nicht zu einem Ordner. Wählen Sie einen anderen Ordner.",
   "folderLink": "Der Pfad enthält einen Link oder eine unbekannte Umleitung. Wählen Sie den Zielordner direkt.",
-  "folderVolume": "Das Profil verweist auf keinen überprüfbaren Ordner auf diesem Laufwerk.",
+  "folderVolume": "Ein Link in Ihrem Windows-Profil führt zu einem Netzwerkordner oder zu einem Ordner, den Windows nicht öffnen kann.",
   "folderRoot": "Dies ist das Stammverzeichnis oder es enthält einen Windows-Profilordner. Wählen Sie einen eigenen Unterordner.",
   "folderEntry": "Der Archivpfad enthält ein ungültiges Trennzeichen oder einen für Windows unzulässigen Namen.",
   "folderSuggest": "Vorgeschlagener Ordner: {0}",

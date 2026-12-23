@@ -687,7 +687,7 @@ internal static class App {
             try {
                 string profile = Files.Names.Equals(Path.GetFileName(folder),"Coroq") ? Path.GetDirectoryName(folder) : null;
                 folder = FolderPath.Root(folder,profile);
-                Files.NoLinks(Path.Combine(folder,"session.lock"),true);
+                Files.NoLinks(Path.Combine(folder,"session.lock"));
             } catch (Exception e) {
                 if (!FolderPath.Expected(e)) throw;
                 var issue = FolderIssue.Describe(e,"settings",folder).Folder;

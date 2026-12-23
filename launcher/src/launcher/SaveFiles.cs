@@ -391,7 +391,7 @@ internal static class SaveFiles {
                 if (!Directory.Exists(root)) throw new Problem("saveNoneFolder");
                 string active = Files.Full(data);
                 if (Files.Within(root,active) || Files.Within(active,root)) throw new Problem("saveSameFolder");
-                Files.NoLinks(root,true);
+                Files.NoLinks(root);
             } else {
                 plan.Stage = Files.Unique(Path.GetTempPath()) + ".saves";
                 Directory.CreateDirectory(plan.Stage);
@@ -617,8 +617,8 @@ internal static class SaveFiles {
             try {
                 for (int i = 0; i < plan.Slots.Count; i++) {
                     var slot = plan.Slots[i].Key; string target = plan.Slots[i].Value, root = Path.GetDirectoryName(target);
-                    if (FolderPath.Enabled) Files.NoLinks(root,true);
-                    Directory.CreateDirectory(root); Files.NoLinks(root,true);
+                    if (FolderPath.Enabled) Files.NoLinks(root);
+                    Directory.CreateDirectory(root); Files.NoLinks(root);
                     foreach (var old in new[]{target,Path.Combine(root,FileName(slot.Name))}) {
                         if (!Directory.Exists(old) || old != target && !IsOlder(old)) continue;
                         string away = Path.Combine(aside,moves.Count.ToString(CultureInfo.InvariantCulture));
@@ -636,8 +636,8 @@ internal static class SaveFiles {
             }
             foreach (var file in plan.Storage) {
                 string folder = Path.GetDirectoryName(file.Value);
-                if (FolderPath.Enabled) Files.NoLinks(folder,true);
-                Directory.CreateDirectory(folder); Files.NoLinks(folder,true);
+                if (FolderPath.Enabled) Files.NoLinks(folder);
+                Directory.CreateDirectory(folder); Files.NoLinks(folder);
                 string temp = Files.Unique(folder);
                 try { Copy(file.Key,temp,ImportLimit); Files.Publish(temp,file.Value); }
                 finally { if (File.Exists(temp)) File.Delete(temp); }
@@ -657,7 +657,7 @@ internal static class SaveFiles {
                     foreach (string file in slot.Blobs.Select(b => b.Value).Concat(Sidecars(slot))) {
                         string full = Files.Full(file);
                         if (!Files.Within(full,active)) throw new Problem("unsafePath");
-                        Files.NoLinks(full,true);
+                        Files.NoLinks(full);
                         var entry = zip.CreateEntry(full.Substring(active.TrimEnd('\\').Length + 1).Replace('\\','/'),CompressionLevel.Optimal);
                         using (var input = new FileStream(full,FileMode.Open,FileAccess.Read,FileShare.ReadWrite | FileShare.Delete))
                         using (var output = entry.Open()) input.CopyTo(output);
@@ -679,7 +679,7 @@ internal static class SaveFiles {
         foreach (var slot in slots) {
             string folder = Files.Full(slot.Folder);
             if (!Files.Within(folder,active) || !OfGame(folder)) throw new Problem("unsafePath");
-            Files.NoLinks(folder,true);
+            Files.NoLinks(folder);
         }
         Archives.Write(data,history,build,"beforeDelete",null);
         foreach (var slot in slots) Files.RemoveTree(slot.Folder);

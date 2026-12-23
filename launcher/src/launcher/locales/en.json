@@ -123,7 +123,7 @@
   "folderAccess": "Windows could not open this folder. Check the drive and access permissions.",
   "folderFile": "This path leads to a file, not a folder. Choose a different folder.",
   "folderLink": "This path contains a link or an unknown redirection. Choose the destination folder directly.",
-  "folderVolume": "The profile link does not lead to a folder that can be checked on this drive.",
+  "folderVolume": "A link in your Windows profile leads to a network folder, or to one Windows can’t open.",
   "folderRoot": "This is a drive root or contains a Windows profile folder. Choose a dedicated subfolder.",
   "folderEntry": "This archive path has an invalid separator or a name Windows cannot use.",
   "folderSuggest": "Suggested folder: {0}",

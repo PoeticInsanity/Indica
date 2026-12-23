@@ -123,7 +123,7 @@
   "folderAccess": "Windows nie może otworzyć tego folderu. Sprawdź dysk i uprawnienia dostępu.",
   "folderFile": "Ta ścieżka prowadzi do pliku, a nie do folderu. Wybierz inny folder.",
   "folderLink": "Ta ścieżka zawiera łącze lub nieznane przekierowanie. Wybierz bezpośrednio folder docelowy.",
-  "folderVolume": "Łącze profilu nie prowadzi do sprawdzonego folderu na tym dysku.",
+  "folderVolume": "Łącze w Twoim profilu Windows prowadzi do folderu sieciowego albo do folderu, którego Windows nie może otworzyć.",
   "folderRoot": "To katalog główny dysku lub ścieżka zawierająca folder profilu Windows. Wybierz osobny podfolder.",
   "folderEntry": "Ta ścieżka w archiwum ma nieprawidłowy separator lub nazwę, której Windows nie może użyć.",
   "folderSuggest": "Proponowany folder: {0}",

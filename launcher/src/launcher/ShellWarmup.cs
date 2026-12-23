@@ -293,14 +293,10 @@ internal sealed partial class Shell {
     readonly HashSet<string> lowDiskSaid = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     void WarnLowDisk() {
         if (demo) return;
-        string cacheRoot = null, driverRoot = null;
-        try { driverRoot = (System.IO.Path.GetPathRoot(DriverCache.Folder) ?? "").TrimEnd(System.IO.Path.DirectorySeparatorChar); }
-        catch (Exception e) { if (!(e is ArgumentException || e is NotSupportedException || e is System.IO.PathTooLongException)) throw; }
+        string cacheRoot = null, driverRoot = FormerFolders.Drive(DriverCache.Folder);
         foreach (var where in new[]{prefs.ActiveCache,Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)}) {
-            if (String.IsNullOrEmpty(where)) continue;
-            string root;
-            try { root = (System.IO.Path.GetPathRoot(System.IO.Path.GetFullPath(where)) ?? "").TrimEnd(System.IO.Path.DirectorySeparatorChar); }
-            catch (Exception e) { if (e is ArgumentException || e is NotSupportedException || e is System.IO.PathTooLongException || e is System.Security.SecurityException) continue; throw; }
+            string root = FormerFolders.Drive(where);
+            if (root.Length == 0) continue;
             bool cache = cacheRoot == null;
             if (cache) cacheRoot = root;
             else if (String.Equals(root,cacheRoot,StringComparison.OrdinalIgnoreCase)) continue;
@@ -323,7 +319,7 @@ internal sealed partial class Shell {
         foreach (string where in new[]{prefs.ActiveCache,DriverCache.Folder}) {
             long? free = (FreeProbe ?? Requirements.FreeBytes)(where);
             if (free.HasValue && free.Value < PrepRoom)
-                return new Problem("prepNoRoom",System.IO.Path.GetPathRoot(System.IO.Path.GetFullPath(where)).TrimEnd(System.IO.Path.DirectorySeparatorChar),Size(free.Value));
+                return new Problem("prepNoRoom",FormerFolders.Drive(where),Size(free.Value));
         }
         return null;
     }

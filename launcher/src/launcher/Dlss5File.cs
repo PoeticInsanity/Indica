@@ -72,7 +72,7 @@ internal static class Dlss5File {
         }
     }
     static Problem NoRoom(string folder,long size) {
-        return new Problem("repairNoRoom",Path.GetPathRoot(Files.Full(folder)).TrimEnd('\\'),(size + Margin + (1 << 20) - 1) >> 20,Math.Max(0,Free(folder)) >> 20);
+        return new Problem("repairNoRoom",FormerFolders.Drive(folder),(size + Margin + (1 << 20) - 1) >> 20,Math.Max(0,Free(folder)) >> 20);
     }
 }
 

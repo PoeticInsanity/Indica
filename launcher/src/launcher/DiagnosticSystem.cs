@@ -26,7 +26,8 @@ internal static class DiagnosticSystem {
         string size = "unknown", free = "unknown";
         try {
             if (!Diagnostics.InInstallation(path)) size = Files.Size(path).ToString(CultureInfo.InvariantCulture);
-            free = new DriveInfo(Path.GetPathRoot(path)).AvailableFreeSpace.ToString(CultureInfo.InvariantCulture);
+            long bytes = FormerFolders.Free(path);
+            if (bytes >= 0) free = bytes.ToString(CultureInfo.InvariantCulture);
         } catch (Exception e) { if (!Diagnostics.Unavailable(e) && !(e is ArgumentException)) throw; }
         s.AppendLine(label + " bytes: " + size + " | free disk bytes: " + free);
     }

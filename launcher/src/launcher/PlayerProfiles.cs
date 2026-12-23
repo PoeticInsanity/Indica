@@ -195,7 +195,7 @@ internal static class PlayerProfiles {
         if (p.profile == id) throw new Problem("profileBusy");
         if (held()) throw new Problem("savesHeld");
         string data = DataIn(x), copy = null;
-        Files.NoLinks(x.folder,true);
+        Files.NoLinks(x.folder);
         if (Directory.Exists(data) && Directory.EnumerateFileSystemEntries(data).Any()) copy = Archives.Write(data,Removed(p),build,"profileRemoved",x.name);
         p.profiles.Remove(x);
         try { p.Write(home); } catch { p.profiles.Add(x); throw; }
@@ -216,7 +216,7 @@ internal static class PlayerProfiles {
             Archives.Prune(history,p);
         }
         if (to != null) {
-            Files.NoLinks(to.folder,true);
+            Files.NoLinks(to.folder);
             if (FolderPath.Enabled) Files.SafeRoot(DataIn(to));
             Directory.CreateDirectory(DataIn(to));
         }

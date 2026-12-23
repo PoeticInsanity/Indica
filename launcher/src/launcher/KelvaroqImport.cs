@@ -149,10 +149,10 @@ internal static class KelvaroqImport {
         Trouble = new Problem("kelvaroqImportPartly",failed.Count,first.Shown(first.Lost[0]));
     }
     static bool Room(List<Root> due) {
-        foreach (var disk in due.GroupBy(r => Path.GetPathRoot(r.To),Files.Names)) {
+        foreach (var disk in due.GroupBy(r => FormerFolders.Drive(r.To),Files.Names)) {
             long need = disk.Sum(r => r.Units.Sum(u => u.Bytes)) + FormerFolders.Margin, free = FreeSpace(disk.First().To);
             if (need == FormerFolders.Margin || free < 0 || free >= need) continue;
-            Trouble = new Problem("kelvaroqImportNoRoom",disk.Key.TrimEnd('\\'),need >> 20,free >> 20);
+            Trouble = new Problem("kelvaroqImportNoRoom",disk.Key,need >> 20,free >> 20);
             Say("not enough room on " + disk.Key + ": " + (need >> 20) + " MB needed, " + (free >> 20) + " MB free; the import is tried again at the next start");
             return false;
         }

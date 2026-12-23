@@ -145,13 +145,13 @@ internal static class Files {
     internal static void Separate(string a, string b) {
         if (Overlap(a,b)) throw new Problem("overlap");
     }
-    internal static void NoLinks(string path,bool cloudParents = false) {
+    internal static void NoLinks(string path) {
         for (var p = new DirectoryInfo(path); p != null; p = p.Parent) {
             FileAttributes flags;
             try { flags = File.GetAttributes(p.FullName); }
             catch (FileNotFoundException) { continue; }
             catch (DirectoryNotFoundException) { continue; }
-            if (cloudParents ? FolderPath.Linked(p.FullName,flags) : (flags & FileAttributes.ReparsePoint) != 0) throw new Problem("unsafePath");
+            if (FolderPath.Linked(p.FullName,flags)) throw new Problem("unsafePath");
         }
     }
     internal static void CopyNoLinks(string path) {
@@ -177,7 +177,7 @@ internal static class Files {
         }
     }
     internal static IEnumerable<string> Tree(string root) {
-        NoLinks(root,true);
+        NoLinks(root);
         FileAttributes rootFlags;
         try { rootFlags = File.GetAttributes(root); }
         catch (FileNotFoundException) { yield break; }
@@ -697,9 +697,27 @@ internal static class FormerFolders {
         } catch (Exception e) { if (Expected(e)) return false; throw; }
     }
     static bool Title(string name) { return name != null && name.Length == 8 && name.All(Uri.IsHexDigit); }
-    internal static bool SameDisk(string a,string b) { return Files.Names.Equals(Path.GetPathRoot(Files.Full(a)),Path.GetPathRoot(Files.Full(b))); }
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
+    static extern bool GetDiskFreeSpaceExW(string folder,out long free,IntPtr total,IntPtr whole);
+    static string Nearest(string path) {
+        string at = Files.Full(path);
+        while (at != null && !Directory.Exists(at)) at = Path.GetDirectoryName(at);
+        return at;
+    }
+    internal static string Drive(string path) {
+        try {
+            string at = Nearest(path), final = at == null ? null : Confined.FinalFolder(at);
+            return Path.GetPathRoot(Confined.Plain(final) ? final : Files.Full(path)).TrimEnd('\\');
+        } catch (Exception e) { if (FolderPath.Expected(e)) return ""; throw; }
+    }
+    internal static bool SameDisk(string a,string b) { return Files.Names.Equals(Drive(a),Drive(b)); }
     internal static long Free(string path) {
-        try { return new DriveInfo(Path.GetPathRoot(Files.Full(path))).AvailableFreeSpace; }
+        try {
+            long free;
+            foreach (string at in new[]{ Nearest(path),Path.GetPathRoot(Files.Full(path)) })
+                if (at != null && GetDiskFreeSpaceExW(at,out free,IntPtr.Zero,IntPtr.Zero)) return free;
+            return -1;
+        }
         catch (Exception e) { if (e is ArgumentException || e is IOException || e is UnauthorizedAccessException || e is Problem) return -1; throw; }
     }
     internal static List<Outcome> Run(Preferences prefs,string home,string local,Func<bool> busy,Func<string,string,bool> sameDisk,Func<string,long> free,DateTime now) {

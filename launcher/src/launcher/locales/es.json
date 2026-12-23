@@ -123,7 +123,7 @@
   "folderAccess": "Windows no puede abrir esta carpeta. Comprueba la unidad y los permisos.",
   "folderFile": "Esta ruta lleva a un archivo, no a una carpeta. Elige otra carpeta.",
   "folderLink": "La ruta contiene un enlace o una redirección desconocida. Elige directamente la carpeta de destino.",
-  "folderVolume": "El enlace del perfil no apunta a una carpeta verificable en esta unidad.",
+  "folderVolume": "Un enlace de tu perfil de Windows lleva a una carpeta de red o a una que Windows no puede abrir.",
   "folderRoot": "Es la raíz de la unidad o contiene una carpeta del perfil de Windows. Elige una subcarpeta exclusiva.",
   "folderEntry": "La ruta del archivo contiene un separador incorrecto o un nombre no válido para Windows.",
   "folderSuggest": "Carpeta sugerida: {0}",

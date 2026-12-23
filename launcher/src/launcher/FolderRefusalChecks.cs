@@ -56,8 +56,11 @@ internal sealed partial class Shell {
         FolderCheck(FolderPath.Local(@"Q:\cache",device,d => 3) == @"C:\Storage\cache","local substitution");
         RefusesFolder(() => FolderPath.Local(@"Q:\cache",device,d => 4),"folderLocal");
         RefusesFolder(() => FolderPath.Local(@"Q:\cache",d => @"\??\Q:\loop",d => 3),"folderLocal");
-        RefusesFolder(() => FolderPath.ProfileTarget(@"C:\Profile",@"D:\Profile"),"folderVolume");
-        RefusesFolder(() => FolderPath.ProfileTarget(@"C:\Profile",@"\\host\share"),"folderVolume");
+        Func<string,string> volume = d => @"\Device\HarddiskVolume2";
+        FolderCheck(FolderPath.ProfileTarget(@"Q:\Profile",volume,d => 3) == @"Q:\Profile","a profile moved to another drive");
+        RefusesFolder(() => FolderPath.ProfileTarget(@"Q:\Profile",volume,d => 4),"folderLocal");
+        RefusesFolder(() => FolderPath.ProfileTarget(@"\\host\share",volume,d => 3),"folderVolume");
+        RefusesFolder(() => FolderPath.ProfileTarget(null,volume,d => 3),"folderVolume");
 
         string longName = Directory.CreateDirectory(Path.Combine(root,"Local storage example")).FullName;
         var shortName = new StringBuilder(512);

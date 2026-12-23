@@ -123,7 +123,7 @@
   "folderAccess": "Windows ne peut pas ouvrir ce dossier. Vérifiez le lecteur et les droits d’accès.",
   "folderFile": "Ce chemin mène à un fichier, pas à un dossier. Choisissez un autre dossier.",
   "folderLink": "Ce chemin contient un lien ou une redirection inconnue. Sélectionnez directement le dossier de destination.",
-  "folderVolume": "Le lien du profil ne mène pas à un dossier vérifiable sur ce lecteur.",
+  "folderVolume": "Un lien de votre profil Windows mène à un dossier réseau, ou à un dossier que Windows ne peut pas ouvrir.",
   "folderRoot": "Ce dossier est la racine du lecteur ou contient un dossier du profil Windows. Choisissez un sous-dossier dédié.",
   "folderEntry": "Ce chemin d’archive contient un séparateur incorrect ou un nom interdit par Windows.",
   "folderSuggest": "Dossier proposé : {0}",

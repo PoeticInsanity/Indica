@@ -764,6 +764,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher:** When the AMD Software overlay crashes the game, the message now names it and says to turn it off. It
   used to blame the graphics driver. Crashes in the overlays of Nahimic, Epic Games, the EA app, ASUS GPU Tweak III,
   Special K, Bandicam, Fraps and Dxtory, which had no explanation, are named the same way.
+- **Launcher:** Coroq now opens on a PC whose Windows user folder was moved to another drive with a junction or a
+  symbolic link. It used to stop at a message about its settings folder. Updates now also install when such a link
+  leads to the user folder or to Coroq's own folder. They used to be refused, and still are with
+  `COROQ_FOLDER_REFUSAL_FIX=0`.
 - **Engine and performance:** At the end of a loading, while Coroq's loading screen waits for the world to be ready to
   show, its animation no longer jerks. It looks at one image in eight of the game behind it, and the engine then stood
   still until the card had finished everything: that image took 42 to 56 milliseconds instead of 24, for up to 12

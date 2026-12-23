@@ -291,7 +291,7 @@ internal sealed class FileRepair {
         if (free >= 0 && free < bytes + Margin) throw NoRoom(folder,bytes);
     }
     Problem NoRoom(string folder,long bytes) {
-        return new Problem("repairNoRoom",Path.GetPathRoot(Files.Full(folder)).TrimEnd('\\'),(bytes + Margin + (1 << 20) - 1) >> 20,Math.Max(0,Free(folder)) >> 20);
+        return new Problem("repairNoRoom",FormerFolders.Drive(folder),(bytes + Margin + (1 << 20) - 1) >> 20,Math.Max(0,Free(folder)) >> 20);
     }
 
     List<Fresh> Bring(string zip) {

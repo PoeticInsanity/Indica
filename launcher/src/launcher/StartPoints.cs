@@ -126,7 +126,7 @@ internal static class StartPoints {
         if (held()) throw new Problem("savesHeld");
         if (into.kind != PlayerProfiles.Start) throw new Problem("unsafePath");
         string data = PlayerProfiles.DataIn(into), history = PlayerProfiles.HistoryIn(into);
-        Files.NoLinks(into.folder,true);
+        Files.NoLinks(into.folder);
         Directory.CreateDirectory(into.folder);
         string stage = Files.Unique(into.folder), staged = Path.Combine(stage,"data");
         Directory.CreateDirectory(staged);

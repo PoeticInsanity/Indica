@@ -230,7 +230,7 @@ internal static class Archives {
     internal const string MarkerFile = "replacement.json", LeftFiles = "replacement-*.json";
     static string LeftFile(string history,Replacement r) { return Path.Combine(history,LeftFiles.Replace("*",r.token)); }
     static Replacement Noted(string file) {
-        if (FolderPath.Enabled) Files.NoLinks(file,true);
+        if (FolderPath.Enabled) Files.NoLinks(file);
         var noted = Files.Json.Deserialize<Replacement>(File.ReadAllText(file));
         Guid token;
         if (noted == null || !Guid.TryParseExact(noted.token,"N",out token)) throw new Problem("badSettings");
@@ -253,7 +253,7 @@ internal static class Archives {
         if (File.Exists(marker)) {
             var pending = Noted(marker);
             if (!Files.Names.Equals(Files.Full(dest),pending.destination)) throw new Problem("badSettings");
-            Files.NoLinks(dest,true); Files.NoLinks(pending.Previous,true); Files.NoLinks(pending.Incoming,true);
+            Files.NoLinks(dest); Files.NoLinks(pending.Previous); Files.NoLinks(pending.Incoming);
             if (!Directory.Exists(dest) && Directory.Exists(pending.Previous)) Updater.Retry(dest,() => Directory.Move(pending.Previous,dest));
             Spare(() => File.Move(marker,LeftFile(history,pending)));
         }

@@ -123,7 +123,7 @@
   "folderAccess": "Windows non può aprire la cartella. Verifica l’unità e i permessi di accesso.",
   "folderFile": "Questo percorso porta a un file, non a una cartella. Scegli un’altra cartella.",
   "folderLink": "Il percorso contiene un collegamento o un reindirizzamento sconosciuto. Seleziona direttamente la cartella di destinazione.",
-  "folderVolume": "Il collegamento del profilo non porta a una cartella verificabile su questa unità.",
+  "folderVolume": "Un collegamento del tuo profilo Windows porta a una cartella di rete o a una che Windows non può aprire.",
   "folderRoot": "La cartella è la radice dell’unità o contiene una cartella del profilo Windows. Scegli una sottocartella dedicata.",
   "folderEntry": "Il percorso nell’archivio contiene un separatore errato o un nome non valido per Windows.",
   "folderSuggest": "Cartella suggerita: {0}",
