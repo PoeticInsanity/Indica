@@ -25,6 +25,7 @@ use crate::submission::{descriptor as title, list, queue, tablefill};
 use crate::textures::resource::PAGEABLE_IIDS;
 
 const BEHIND: usize = 5;
+const MAIN_PHASE_THREAD: usize = 0;
 const FRAMES_AHEAD: u64 = 3;
 const MOVES: u64 = 16;
 const CHANGED_IN: u64 = 8;
@@ -527,9 +528,13 @@ fn settle(processor: usize) {
     }
 }
 
-pub(super) fn kept_on() -> Option<usize> {
-    let word = std::env::var("COROQ_TEST_CITY_ON").ok()?;
+fn processors_of(switch: &str) -> Option<usize> {
+    let word = std::env::var(switch).ok()?;
     word.trim().strip_prefix("0x").and_then(|hex| usize::from_str_radix(hex, 16).ok())
+}
+
+pub(super) fn kept_on() -> Option<usize> {
+    processors_of("COROQ_TEST_CITY_ON")
 }
 
 pub(super) fn runs_at(switch: &str) {
@@ -575,6 +580,9 @@ impl<'a> Bench<'a> {
 
     fn records(&self, thread: usize) {
         settle(2 * thread);
+        if let Some(mask) = processors_of("COROQ_TEST_CITY_RECORDERS_ON").filter(|_| thread != MAIN_PHASE_THREAD) {
+            unsafe { SetThreadAffinityMask(GetCurrentThread(), mask) };
+        }
         runs_at("COROQ_TEST_CITY_RECORDERS_AT");
         let mut title = Title::new();
         loop {
