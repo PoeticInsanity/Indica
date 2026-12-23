@@ -5,6 +5,7 @@ mod checks;
 mod counts;
 pub(crate) mod digests;
 mod execz;
+mod offline;
 mod program;
 mod psv;
 mod summary;
@@ -125,6 +126,7 @@ pub fn run(
     if pipelines {
         Host::new().map_err(anyhow::Error::msg)?;
     }
+    let maker = offline::open()?;
     let seeds = exact.then(exact_seeds);
     let threads = jobs.unwrap_or_else(every_core);
     let workers = Workers {
@@ -134,6 +136,7 @@ pub fn run(
         dll,
         pipelines,
         threads,
+        maker,
     };
     let seen = Mutex::new(HashSet::new());
     let total = Mutex::new(Tally::default());
@@ -155,6 +158,9 @@ pub fn run(
     let failures: usize = total.failed.values().map(|(count, _)| count).sum();
     let programs = total.programs;
     summary::print(total, seeds);
+    if let Some(maker) = &workers.maker {
+        maker.print();
+    }
     if validate || pipelines {
         anyhow::ensure!(programs > 0, "no shader programs checked");
         anyhow::ensure!(failures == 0, "shader probe failed: {failures} checks failed");
@@ -197,6 +203,7 @@ struct Workers {
     dll: Option<PathBuf>,
     pipelines: bool,
     threads: usize,
+    maker: Option<offline::Maker>,
 }
 
 impl Workers {
@@ -223,7 +230,7 @@ impl Workers {
                     };
                     let mut checks = self.checks();
                     while let Some(source) = found.get(next.fetch_add(1, Ordering::Relaxed)) {
-                        translate(source, path, seen, &mut tally, &mut checks);
+                        translate(source, path, seen, &mut tally, &mut checks, self.maker.as_ref());
                     }
                     lock(total).merge(tally);
                 });
@@ -252,6 +259,7 @@ fn translate(
     seen: &Mutex<HashSet<blake3::Hash>>,
     t: &mut Tally,
     checks: &mut Checks,
+    maker: Option<&offline::Maker>,
 ) {
     let place = || format!("{}{}", path.display(), source.label());
     let Some(bytes) = source.bytes() else {
@@ -281,6 +289,10 @@ fn translate(
             t.lines.push(format!("{}  duplicate", site()));
         }
         return;
+    }
+    if let Some(maker) = maker {
+        t.programs += 1;
+        return maker.check(&bytes, hash, &site, t);
     }
     let programs = match native_programs(dxil.data) {
         Ok(programs) => programs,

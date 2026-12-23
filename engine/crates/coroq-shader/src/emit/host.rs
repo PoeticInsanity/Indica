@@ -1,6 +1,8 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+pub mod offline;
+
 use std::ffi::CString;
 
 use windows::Win32::Graphics::Direct3D::*;
@@ -12,6 +14,8 @@ use windows::core::{Interface, PCSTR};
 use super::HostShader;
 use super::container::SigElement;
 use crate::dxbc::{Container, FourCC};
+
+const TITLE_SLOTS: u8 = 64;
 
 pub struct Host {
     pub device: ID3D12Device,
@@ -59,6 +63,58 @@ fn target_format(e: &SigElement) -> DXGI_FORMAT {
 
 fn err(e: windows::core::Error) -> String {
     e.message().to_string()
+}
+
+fn input_layout(vs: &[u8]) -> Result<(Vec<CString>, Vec<D3D12_INPUT_ELEMENT_DESC>), String> {
+    let inputs = sig(vs, FourCC::ISG1)?;
+    let names: Vec<CString> = inputs
+        .iter()
+        .map(|e| CString::new(e.name.clone()).unwrap())
+        .collect();
+    let layout = inputs
+        .iter()
+        .zip(&names)
+        .filter(|(e, _)| e.kind == 0)
+        .map(|(e, n)| D3D12_INPUT_ELEMENT_DESC {
+            SemanticName: PCSTR(n.as_ptr().cast()),
+            SemanticIndex: e.index,
+            Format: format(e),
+            InputSlot: 0,
+            AlignedByteOffset: D3D12_APPEND_ALIGNED_ELEMENT,
+            InputSlotClass: D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA,
+            InstanceDataStepRate: 0,
+        })
+        .collect();
+    Ok((names, layout))
+}
+
+type OutputStates = (D3D12_BLEND_DESC, D3D12_RT_FORMAT_ARRAY, D3D12_DEPTH_STENCIL_DESC, DXGI_FORMAT);
+
+fn output_states(ps: &[u8]) -> Result<OutputStates, String> {
+    let outputs = sig(ps, FourCC::OSG1)?;
+    let mut blend = D3D12_BLEND_DESC::default();
+    for rt in &mut blend.RenderTarget {
+        rt.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL.0 as u8;
+    }
+    let mut targets = D3D12_RT_FORMAT_ARRAY::default();
+    for o in outputs.iter().filter(|o| o.kind == 16) {
+        let n = o.row.unwrap_or(0) as usize;
+        targets.RTFormats[n] = target_format(o);
+        targets.NumRenderTargets = targets.NumRenderTargets.max(n as u32 + 1);
+    }
+    let mut depth = D3D12_DEPTH_STENCIL_DESC::default();
+    let mut dsv = DXGI_FORMAT_UNKNOWN;
+    if outputs.iter().any(|o| matches!(o.kind, 17..=19)) {
+        dsv = DXGI_FORMAT_D32_FLOAT;
+        depth.DepthEnable = true.into();
+        depth.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ALL;
+        depth.DepthFunc = D3D12_COMPARISON_FUNC_ALWAYS;
+    }
+    if outputs.iter().any(|o| o.kind == 20) {
+        dsv = DXGI_FORMAT_D32_FLOAT_S8X24_UINT;
+        depth.StencilEnable = true.into();
+    }
+    Ok((blend, targets, depth, dsv))
 }
 
 impl Host {
@@ -131,6 +187,11 @@ impl Host {
         &self,
         stages: &[(&HostShader, D3D12_SHADER_VISIBILITY)],
     ) -> Result<ID3D12RootSignature, String> {
+        let bytes = Self::serialized_root(stages, false)?;
+        unsafe { self.device.CreateRootSignature(0, &bytes) }.map_err(err)
+    }
+
+    fn serialized_root(stages: &[(&HostShader, D3D12_SHADER_VISIBILITY)], tabled: bool) -> Result<Vec<u8>, String> {
         let graphics = stages.iter().any(|&(_, vis)| vis != D3D12_SHADER_VISIBILITY_ALL);
         let zero = (graphics && super::user_data_dynamic_row()).then_some(D3D12_ROOT_PARAMETER1 {
             ParameterType: D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS,
@@ -167,7 +228,31 @@ impl Host {
             .collect();
         views.sort_unstable();
         views.dedup();
+        let mut table_ranges: Vec<Box<D3D12_DESCRIPTOR_RANGE1>> = Vec::new();
+        let mut table = |params: &mut Vec<D3D12_ROOT_PARAMETER1>, range: D3D12_DESCRIPTOR_RANGE1, vis| {
+            table_ranges.push(Box::new(range));
+            let range: *const D3D12_DESCRIPTOR_RANGE1 = &**table_ranges.last().expect("pushed");
+            params.push(D3D12_ROOT_PARAMETER1 {
+                ParameterType: D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
+                Anonymous: D3D12_ROOT_PARAMETER1_0 {
+                    DescriptorTable: D3D12_ROOT_DESCRIPTOR_TABLE1 { NumDescriptorRanges: 1, pDescriptorRanges: range },
+                },
+                ShaderVisibility: vis,
+            });
+        };
         for (slot, kind) in views {
+            if tabled && kind != 0 && (slot < TITLE_SLOTS || slot == super::SLOT_TABLES) {
+                let range = D3D12_DESCRIPTOR_RANGE1 {
+                    RangeType: if kind == 1 { D3D12_DESCRIPTOR_RANGE_TYPE_SRV } else { D3D12_DESCRIPTOR_RANGE_TYPE_UAV },
+                    NumDescriptors: 1,
+                    BaseShaderRegister: u32::from(slot),
+                    RegisterSpace: super::ROOT_CBV_SPACE,
+                    Flags: D3D12_DESCRIPTOR_RANGE_FLAG_DESCRIPTORS_VOLATILE | D3D12_DESCRIPTOR_RANGE_FLAG_DATA_VOLATILE,
+                    OffsetInDescriptorsFromTableStart: 0,
+                };
+                table(&mut params, range, D3D12_SHADER_VISIBILITY_ALL);
+                continue;
+            }
             params.push(D3D12_ROOT_PARAMETER1 {
                 ParameterType: match kind {
                     1 => D3D12_ROOT_PARAMETER_TYPE_SRV,
@@ -199,18 +284,6 @@ impl Host {
                 });
             }
         }
-        let mut table_ranges: Vec<Box<D3D12_DESCRIPTOR_RANGE1>> = Vec::new();
-        let mut table = |params: &mut Vec<D3D12_ROOT_PARAMETER1>, range: D3D12_DESCRIPTOR_RANGE1, vis| {
-            table_ranges.push(Box::new(range));
-            let range: *const D3D12_DESCRIPTOR_RANGE1 = &**table_ranges.last().expect("pushed");
-            params.push(D3D12_ROOT_PARAMETER1 {
-                ParameterType: D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
-                Anonymous: D3D12_ROOT_PARAMETER1_0 {
-                    DescriptorTable: D3D12_ROOT_DESCRIPTOR_TABLE1 { NumDescriptorRanges: 1, pDescriptorRanges: range },
-                },
-                ShaderVisibility: vis,
-            });
-        };
         let buffer_flags = |buffers: bool| {
             if buffers {
                 D3D12_DESCRIPTOR_RANGE_FLAG_DATA_VOLATILE
@@ -309,12 +382,7 @@ impl Host {
             D3D12SerializeVersionedRootSignature(&desc, &mut blob, Some(&mut error))
                 .map_err(err)?;
             let blob: ID3DBlob = blob.ok_or("no root signature blob")?;
-            let bytes = std::slice::from_raw_parts(
-                blob.GetBufferPointer().cast::<u8>(),
-                blob.GetBufferSize(),
-            );
-            let root: ID3D12RootSignature = self.device.CreateRootSignature(0, bytes).map_err(err)?;
-            Ok(root)
+            Ok(std::slice::from_raw_parts(blob.GetBufferPointer().cast::<u8>(), blob.GetBufferSize()).to_vec())
         }
     }
 
@@ -383,25 +451,7 @@ impl Host {
         vs: &[u8],
         ps: &[u8],
     ) -> Result<ID3D12PipelineState, String> {
-        let inputs = sig(vs, FourCC::ISG1)?;
-        let names: Vec<CString> = inputs
-            .iter()
-            .map(|e| CString::new(e.name.clone()).unwrap())
-            .collect();
-        let layout: Vec<D3D12_INPUT_ELEMENT_DESC> = inputs
-            .iter()
-            .zip(&names)
-            .filter(|(e, _)| e.kind == 0)
-            .map(|(e, n)| D3D12_INPUT_ELEMENT_DESC {
-                SemanticName: PCSTR(n.as_ptr().cast()),
-                SemanticIndex: e.index,
-                Format: format(e),
-                InputSlot: 0,
-                AlignedByteOffset: D3D12_APPEND_ALIGNED_ELEMENT,
-                InputSlotClass: D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA,
-                InstanceDataStepRate: 0,
-            })
-            .collect();
+        let (_names, layout) = input_layout(vs)?;
         let outputs = sig(ps, FourCC::OSG1)?;
         let mut desc = D3D12_GRAPHICS_PIPELINE_STATE_DESC {
             pRootSignature: unsafe { std::mem::transmute_copy(root) },
@@ -488,29 +538,7 @@ impl Host {
             dsv: Sub<DXGI_FORMAT>,
             samples: Sub<DXGI_SAMPLE_DESC>,
         }
-        let outputs = sig(ps, FourCC::OSG1)?;
-        let mut blend = D3D12_BLEND_DESC::default();
-        for rt in &mut blend.RenderTarget {
-            rt.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL.0 as u8;
-        }
-        let mut targets = D3D12_RT_FORMAT_ARRAY::default();
-        for o in outputs.iter().filter(|o| o.kind == 16) {
-            let n = o.row.unwrap_or(0) as usize;
-            targets.RTFormats[n] = target_format(o);
-            targets.NumRenderTargets = targets.NumRenderTargets.max(n as u32 + 1);
-        }
-        let mut depth = D3D12_DEPTH_STENCIL_DESC::default();
-        let mut dsv = DXGI_FORMAT_UNKNOWN;
-        if outputs.iter().any(|o| matches!(o.kind, 17..=19)) {
-            dsv = DXGI_FORMAT_D32_FLOAT;
-            depth.DepthEnable = true.into();
-            depth.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ALL;
-            depth.DepthFunc = D3D12_COMPARISON_FUNC_ALWAYS;
-        }
-        if outputs.iter().any(|o| o.kind == 20) {
-            dsv = DXGI_FORMAT_D32_FLOAT_S8X24_UINT;
-            depth.StencilEnable = true.into();
-        }
+        let (blend, targets, depth, dsv) = output_states(ps)?;
         let code = |b: &[u8]| D3D12_SHADER_BYTECODE {
             pShaderBytecode: b.as_ptr().cast(),
             BytecodeLength: b.len(),

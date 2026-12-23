@@ -105,7 +105,13 @@ enum Command {
         disasm: bool,
     },
     #[command(about = "Pass each shader found (containers, SGD5 files) to the translator and tell what it does \
-        not handle yet")]
+        not handle yet. With `COROQ_OFFLINE_PLUGIN` (the compiler NVIDIA, AMD or Intel gives out for shaders made \
+        ahead) and `COROQ_OFFLINE_COMPILER` (`D3D12StateObjectCompiler.dll` of the Agility SDK), each translation \
+        goes through that compiler instead, on the CPU and without the card: `COROQ_OFFLINE_FAMILY` names the chip \
+        (left out, the chips are listed), `COROQ_OFFLINE_PROFILE` the release profile it is translated for, \
+        `COROQ_OFFLINE_NO_RAYS=1` a card without ray queries, and `COROQ_OFFLINE_OUT` the folder of the table: \
+        program, stage, milliseconds, bytes in and out, made or why not. A program in the table is not done again, \
+        and `COROQ_OFFLINE_SECONDS` ends the run early")]
     Translate {
         paths: Vec<PathBuf>,
         #[arg(help = "Measure the plain translations of one release profile (`--profile`) into this file, \
