@@ -181,6 +181,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Upscaling and frame generation:** With F10 open, only the first change of mode made frame generation's part ready for
   the new size. After a second one, that part was made once the menu had closed, and the picture stopped again for a
   quarter of a second. Each change makes it now, whether the menu is open or not.
+- **Upscaling and frame generation:** On an RTX 50 whose memory had no room for DLSS Ray Reconstruction at the first
+  start, NVIDIA's driver compiled it in play, the first time it was used. A small one is now made once during the
+  loading, so that the driver compiles it there (`COROQ_DLSS_AHEAD_SMALL=0`: as before).
 
 ## [1.4.1] - 2026-12-23
 

@@ -7,11 +7,11 @@ use std::process::Command;
 use std::ptr::{null, null_mut};
 use std::time::{Duration, Instant};
 
-use super::{COMPILED_WITHIN, Context, Kind, PATIENCE};
+use super::{COMPILED_WITHIN, Context, Kind, PATIENCE, SMALL_LINES};
 use crate::presentation::upscale::dlss::{self, FFX_AUTO_EXPOSURE, FFX_DEPTH_INVERTED, FFX_HDR, FFX_OK};
 
-const NAME: &str = "no_picture_waits_for_what_the_driver_compiles_at_the_first_start";
 const PART: &str = "COROQ_TEST_DLSS_START";
+const FULL: &str = "first, the card full";
 const PROGRAM: &str = "coroq-dlss-start.exe";
 const OUTPUT: [u32; 2] = [2560, 1440];
 const QUALITY: [u32; 2] = [1712, 960];
@@ -40,8 +40,13 @@ fn context([width, height]: [u32; 2]) -> *mut c_void {
     context
 }
 
-fn start(first: bool) {
-    crate::host::host().expect("a Direct3D 12 device");
+pub(super) fn card_is_full() -> bool {
+    std::env::var(PART).is_ok_and(|part| part == FULL)
+}
+
+fn start(part: &str) {
+    let first = part != "second";
+    let host = crate::host::host().expect("a Direct3D 12 device");
     let began = Instant::now();
     dlss::prepare().expect("NGX");
     println!("NGX started in {} ms", began.elapsed().as_millis());
@@ -60,18 +65,31 @@ fn start(first: bool) {
     let whole = began.elapsed();
     let made = ctx.ahead.take();
     println!("the features of the other in {} ms, without holding any", whole.as_millis());
-    assert_eq!(made.iter().map(|f| (f.kind, f.render)).collect::<Vec<_>>(), [(Kind::Super, OUTPUT), (Kind::Reconstruction, OUTPUT)]);
+    let both = [(Kind::Super, OUTPUT), (Kind::Reconstruction, OUTPUT)];
+    assert_eq!(made.iter().map(|f| (f.kind, f.render)).collect::<Vec<_>>(), both[..if card_is_full() { 1 } else { 2 }]);
     assert!(let_go < AT_ONCE && held < PATIENCE + AT_ONCE);
     assert_eq!(whole >= COMPILED_WITHIN, first);
     drop(made);
     dlss::destroy_context(&mut kept, null());
+    unsafe { host.device.GetDeviceRemovedReason() }.expect("the card is still there");
 }
 
 #[test]
 #[ignore = "makes DLSS's features on this machine's RTX 50 with an empty and then a kept cache of the driver, one minute"]
 fn no_picture_waits_for_what_the_driver_compiles_at_the_first_start() {
+    starts("no_picture_waits_for_what_the_driver_compiles_at_the_first_start", ["first", "second"]);
+}
+
+#[test]
+#[ignore = "makes DLSS's features on this machine's RTX 50 with an empty and then a kept cache of the driver, one minute"]
+fn a_full_card_has_the_driver_compile_at_the_first_start_too() {
+    assert!(SMALL_LINES < OUTPUT[1]);
+    starts("a_full_card_has_the_driver_compile_at_the_first_start_too", [FULL, "second"]);
+}
+
+fn starts(name: &str, parts: [&str; 2]) {
     if let Ok(part) = std::env::var(PART) {
-        return start(part == "first");
+        return start(&part);
     }
     let root = std::env::temp_dir().join(format!("coroq-dlss-start-{}", std::process::id()));
     let folders = [("APPDATA", root.join("Roaming")), ("LOCALAPPDATA", root.join("Local"))];
@@ -79,9 +97,9 @@ fn no_picture_waits_for_what_the_driver_compiles_at_the_first_start() {
         std::fs::create_dir_all(folder).expect("a folder");
     }
     std::fs::copy(std::env::current_exe().expect("this program"), root.join(PROGRAM)).expect("its copy");
-    let failed = ["first", "second"].into_iter().find_map(|part| {
+    let failed = parts.into_iter().find_map(|part| {
         let output = Command::new(root.join(PROGRAM))
-            .args(["--exact", &format!("{}::{NAME}", module_path!().split_once("::").expect("a module").1)])
+            .args(["--exact", &format!("{}::{name}", module_path!().split_once("::").expect("a module").1)])
             .args(["--nocapture", "--test-threads=1", "--include-ignored"])
             .envs(folders.clone())
             .env(PART, part)

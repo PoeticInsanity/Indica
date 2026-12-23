@@ -20,6 +20,7 @@ mod on_card;
 
 const COMPILED_WITHIN: Duration = Duration::from_secs(2);
 const CARD_WAIT: Duration = Duration::from_secs(20);
+const SMALL_LINES: u32 = 720;
 
 static DRIVER_COMPILES: AtomicBool = AtomicBool::new(false);
 
@@ -67,6 +68,7 @@ pub(super) fn begin(ctx: &Context) -> bool {
         quality: feature_quality(render, output),
         auto_exposure: ctx.flags & FFX_AUTO_EXPOSURE != 0,
         ahead: true,
+        compiled_only: false,
     };
     let told = ngx_lock::announce();
     ctx.ahead.begin(move |context| {
@@ -83,36 +85,84 @@ pub(super) fn begin(ctx: &Context) -> bool {
 fn make(ngx: &Ngx, order: Order, told: &ngx_lock::Told, context: &Weak<AtomicU64>) -> Vec<Feature> {
     let Some(host) = crate::host::host() else { return Vec::new() };
     let took = Cell::new(Duration::ZERO);
-    let one = |kind: Kind| {
+    let one = |order: Order| {
         let _inside = ngx_lock::enter().filter(|_| context.strong_count() > 0)?;
         let made = on_own_list(host, |list| {
             let _held = told.lock();
             let began = Instant::now();
-            let made = make_feature(ngx, list.as_raw(), Order { kind, ..order });
+            let made = make_feature(ngx, list.as_raw(), order);
             took.set(began.elapsed());
             made
         });
         made.unwrap_or_else(|why| {
-            tracing::warn!(kind = kind.name(), "DLSS: a feature is not made ahead: {why}");
+            tracing::warn!(kind = order.kind.name(), "DLSS: a feature is not made ahead: {why}");
             None
         })
     };
-    let Some(super_resolution) = one(Kind::Super) else { return Vec::new() };
+    let Some(super_resolution) = one(order) else { return Vec::new() };
     DRIVER_COMPILES.fetch_or(took.get() >= COMPILED_WITHIN, Relaxed);
     let mut made = vec![super_resolution];
     let asked = || rr::asked_ahead(order.given & FFX_HDR != 0);
-    if (asked() || DRIVER_COMPILES.load(Relaxed))
-        && rr::can_be_made(order.render, order.output)
-        && let Some(reconstruction) = one(Kind::Reconstruction)
-    {
-        DRIVER_COMPILES.store(false, Relaxed);
-        if asked() {
-            made.push(reconstruction);
-        } else {
-            tracing::info!("DLSS: Ray Reconstruction is off; it was made once for the driver to compile it now and not in play");
+    let reconstruction = Order { kind: Kind::Reconstruction, ..order };
+    let small = small(reconstruction);
+    let then = then(asked(), DRIVER_COMPILES.load(Relaxed), has_room(&order), || {
+        small_ones() && rr::can_be_compiled(small.output)
+    });
+    match then {
+        Then::Whole => {
+            let Some(reconstruction) = one(reconstruction) else { return made };
+            if asked() {
+                made.push(reconstruction);
+            } else {
+                tracing::info!("DLSS: Ray Reconstruction is off; it was made once for the driver to compile it now and not in play");
+            }
         }
+        Then::Small => {
+            if one(small).is_none() {
+                return made;
+            }
+            tracing::info!(
+                "DLSS: the card has no room for Ray Reconstruction; a small one was made once for the driver to compile it \
+                 now and not in play (COROQ_DLSS_AHEAD_SMALL=0: left to the picture that needs it)"
+            );
+        }
+        Then::Nothing => return made,
     }
+    DRIVER_COMPILES.store(false, Relaxed);
     made
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Then {
+    Whole,
+    Small,
+    Nothing,
+}
+
+fn then(asked: bool, compiles: bool, room: bool, small_ones: impl FnOnce() -> bool) -> Then {
+    match room {
+        true if asked || compiles => Then::Whole,
+        false if compiles && small_ones() => Then::Small,
+        _ => Then::Nothing,
+    }
+}
+
+fn small_ones() -> bool {
+    on_of(std::env::var("COROQ_DLSS_AHEAD_SMALL").ok().as_deref())
+}
+
+fn has_room(order: &Order) -> bool {
+    #[cfg(test)]
+    if on_card::card_is_full() {
+        return false;
+    }
+    rr::can_be_made(order.render, order.output)
+}
+
+fn small(order: Order) -> Order {
+    let lines = order.output[1].max(1);
+    let side = |side: u32| (u64::from(side) * u64::from(lines.min(SMALL_LINES)) / u64::from(lines)) as u32;
+    Order { render: order.render.map(side), output: order.output.map(side), compiled_only: true, ..order }
 }
 
 pub(super) fn goes_on_without(ctx: &Context, desc: *const u8) -> bool {
@@ -161,11 +211,52 @@ fn on_own_list<T>(host: &Host, make: impl FnOnce(&ID3D12GraphicsCommandList) -> 
 
 #[cfg(test)]
 mod tests {
-    use super::on_of;
+    use super::*;
 
     #[test]
     fn features_are_made_ahead_unless_turned_off() {
         assert!(on_of(None) && on_of(Some("1")) && on_of(Some("")));
         assert!(!on_of(Some("0")) && !on_of(Some(" 0 ")));
+    }
+
+    #[test]
+    fn a_card_without_room_for_ray_reconstruction_has_the_driver_compile_a_small_one() {
+        for (asked, compiles, room, small_ones, expected) in [
+            (true, true, true, true, Then::Whole),
+            (true, false, true, true, Then::Whole),
+            (false, true, true, true, Then::Whole),
+            (false, false, true, true, Then::Nothing),
+            (true, true, false, true, Then::Small),
+            (false, true, false, true, Then::Small),
+            (false, true, false, false, Then::Nothing),
+            (true, false, false, true, Then::Nothing),
+        ] {
+            assert_eq!(then(asked, compiles, room, || small_ones), expected, "{asked} {compiles} {room} {small_ones}");
+        }
+    }
+
+    #[test]
+    fn what_is_made_for_the_driver_alone_is_small_and_of_the_same_mode() {
+        let order = |render, output| Order {
+            kind: Kind::Reconstruction,
+            given: 0,
+            render,
+            output,
+            quality: feature_quality(render, output),
+            auto_exposure: false,
+            ahead: true,
+            compiled_only: false,
+        };
+        for (render, output, less) in [
+            ([1712, 960], [2560, 1440], ([856, 480], [1280, 720])),
+            ([1920, 1080], [3840, 2160], ([640, 360], [1280, 720])),
+            ([3440, 1440], [3440, 1440], ([1720, 720], [1720, 720])),
+            ([1280, 720], [1280, 720], ([1280, 720], [1280, 720])),
+        ] {
+            let small = small(order(render, output));
+            assert_eq!((small.render, small.output), less);
+            assert_eq!(small.quality, feature_quality(small.render, small.output), "{output:?}: the same preset");
+            assert!(small.compiled_only);
+        }
     }
 }

@@ -348,6 +348,10 @@ pub(super) fn can_be_made(render: [u32; 2], output: [u32; 2]) -> bool {
     support().is_ok() && has_room(card_figures(), footprint(render, output))
 }
 
+pub(super) fn can_be_compiled(output: [u32; 2]) -> bool {
+    support().is_ok() && card_figures().is_none_or(|(budget, used)| budget.saturating_sub(used) >= footprint(output, output))
+}
+
 pub(crate) fn keeps_spare(bytes: u64) -> bool {
     has_room(card_figures(), bytes)
 }

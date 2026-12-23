@@ -2710,10 +2710,11 @@ struct Order {
     quality: i32,
     auto_exposure: bool,
     ahead: bool,
+    compiled_only: bool,
 }
 
 fn make_feature(ngx: &Ngx, list: *mut c_void, order: Order) -> Option<Feature> {
-    let Order { kind, given, render, output, quality, auto_exposure, ahead } = order;
+    let Order { kind, given, render, output, quality, auto_exposure, ahead, compiled_only } = order;
     let _zone = coroq_telemetry::zone!("upscaler: make the feature");
     let mut params = std::ptr::null_mut();
     let result = unsafe { (ngx.allocate)(&mut params) };
@@ -2780,6 +2781,11 @@ fn make_feature(ngx: &Ngx, list: *mut c_void, order: Order) -> Option<Feature> {
     if !succeeded(result) || handle.is_null() {
         unsafe { (ngx.destroy)(params) };
         match kind {
+            _ if compiled_only => tracing::info!(
+                kind = kind.name(),
+                result = format_args!("{result:#x}"),
+                "DLSS: a feature the driver was to compile ahead was not made"
+            ),
             Kind::Super => once_failed("creating the feature", result),
             Kind::Reconstruction => crate::presentation::upscale::rr::refused(result),
         }
@@ -2787,8 +2793,10 @@ fn make_feature(ngx: &Ngx, list: *mut c_void, order: Order) -> Option<Feature> {
     }
     CREATED.fetch_add(1, Relaxed);
     crate::diag::hitch::note_us(crate::diag::hitch::Activity::DlssFeatures, (made_ms * 1e3) as u64);
-    MADE_RENDER[0].store(render[0], Relaxed);
-    MADE_RENDER[1].store(render[1], Relaxed);
+    if !compiled_only {
+        MADE_RENDER[0].store(render[0], Relaxed);
+        MADE_RENDER[1].store(render[1], Relaxed);
+    }
     tracing::info!(
         kind = kind.name(),
         render = format_args!("{}x{}", render[0], render[1]),
@@ -2908,7 +2916,9 @@ fn take_feature(
     taken.made_here = true;
     let make = |kind| {
         let _held = lock();
-        make_feature(ngx, list, Order { kind, given: ctx.flags, render: wanted_render, output: upscale, quality, auto_exposure, ahead: false })
+        let (given, render, output) = (ctx.flags, wanted_render, upscale);
+        let order = Order { kind, given, render, output, quality, auto_exposure, ahead: false, compiled_only: false };
+        make_feature(ngx, list, order)
     };
     let made = make(kind);
     *refused = made.is_none().then_some(asked);
