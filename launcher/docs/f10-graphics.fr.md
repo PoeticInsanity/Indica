@@ -83,9 +83,9 @@ Tant que **DLSS 5** est sur Auto ou Activé, ses propres lignes suivent :
 
 | Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
-| **Taille de travail de DLSS 5** | La part de chaque côté à laquelle le modèle travaille, et l'essentiel du coût : 50 % fait un quart des pixels. En Auto, la plus grande taille utilisée. | 100, 75, 50, 25 % | 100 % | tout de suite |
+| **Taille de travail de DLSS 5** | La part de chaque côté à laquelle le modèle travaille, et l'essentiel du coût : 50 % fait un quart des pixels. En Auto, la plus grande taille utilisée. | 25, 50, 75, 100 % | 100 % | tout de suite |
 | **Passes de DLSS 5** | Nombre de fois où le modèle travaille chaque image. Chaque passe coûte à peu près autant que la première. Une carte de 8 Go n'en fait qu'une. | 1, 2, 3 | 1 | tout de suite |
-| **Force de DLSS 5** | La part de l'image neuronale dans le mélange. Plus bas garde davantage la lumière d'origine, au même coût. | 100, 80, 60, 40, 20 % | 100 % | tout de suite |
+| **Force de DLSS 5** | La part de l'image neuronale dans le mélange. Plus bas garde davantage la lumière d'origine, au même coût. | 20, 40, 60, 80, 100 % | 100 % | tout de suite |
 | **Style de DLSS 5** | Naturel reste le plus proche de la lumière et des ombres du jeu. | Naturel, Standard, Cinématique | Naturel | tout de suite |
 | **Détail local de DLSS 5** | Sa force sur les structures fines. | Par défaut, 0 à 200 % | Par défaut | tout de suite |
 | **Tonalité locale de DLSS 5** | Sa force sur la luminosité et le contraste locaux. | Par défaut, 0 à 200 % | Par défaut | tout de suite |

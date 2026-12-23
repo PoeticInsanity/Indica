@@ -195,7 +195,7 @@ fn running(s: &State, item: Item) -> Option<Change> {
             let word = usize::from(start.switches[usize::from(at)]);
             choices::on_word(usize::from(at)).map_or(word, |on| usize::from(word == on))
         }
-        Item::Console => start.console,
+        Item::Console => usize::from(start.series_s()),
         Item::Tearing => usize::from(tearing::current()),
         Item::Shape => display::shape().index(),
         Item::WideUi => display::wide_ui().index(),

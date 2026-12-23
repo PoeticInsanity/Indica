@@ -474,9 +474,20 @@ fn words_of(item: Item) -> Vec<&'static str> {
     }
 }
 
-fn off_first(words: &[&str]) -> Vec<usize> {
+fn figure(item: Item, word: &str) -> Option<f64> {
+    let figure = word.trim_end_matches('%').parse().ok()?;
+    let has_a_name = |at: u8| !tr(&format!("menu.sw.{}.{word}", SWITCHES[usize::from(at)].key)).is_empty();
+    (!matches!(item, Item::Switch(at) if has_a_name(at))).then_some(figure)
+}
+
+fn rising(item: Item) -> Vec<usize> {
+    let words = words_of(item);
     let mut order: Vec<usize> = (0..words.len()).collect();
     if words.first() == Some(&"off") {
+        return order;
+    }
+    if let Some(figures) = words.iter().map(|word| figure(item, word)).collect::<Option<Vec<f64>>>() {
+        order.sort_by(|&a, &b| figures[a].total_cmp(&figures[b]));
         return order;
     }
     let plain = words.len() == 3 && ["off", "on", "auto"].iter().all(|word| words.contains(word));
@@ -489,12 +500,12 @@ fn off_first(words: &[&str]) -> Vec<usize> {
 }
 
 pub(in crate::settings::menu) fn stored(item: Item, k: usize) -> usize {
-    off_first(&words_of(item)).get(k).copied().unwrap_or(k)
+    rising(item).get(k).copied().unwrap_or(k)
 }
 
 pub(in crate::settings::menu) fn choices_in(s: &State, p: &profile::Profile, item: Item) -> Option<Choices> {
     let own = as_stored(s, p, item)?;
-    let order = off_first(&words_of(item));
+    let order = rising(item);
     if order.len() != own.names.len() {
         return Some(own);
     }
@@ -532,7 +543,7 @@ fn as_stored(s: &State, p: &profile::Profile, item: Item) -> Option<Choices> {
         Item::HdrPeak => hdr_peak(hdr::screen_hdr()),
         Item::HdrPaper => hdr_paper(),
         Item::HdrBlack => hdr_black(),
-        Item::Console => keyed(["menu.hint.default", "panel.consoles.0", "panel.consoles.1"], l.console, Look::Segments),
+        Item::Console => keyed(["panel.consoles.0", "panel.consoles.1"], usize::from(l.series_s()), Look::Segments),
         Item::DlssModel => {
             let names = editor::PRESETS
                 .iter()

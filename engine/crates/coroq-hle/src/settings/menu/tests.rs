@@ -461,6 +461,19 @@ fn a_row_stored_with_off_first_keeps_the_order_of_the_contract() {
 }
 
 #[test]
+fn figures_rise_whatever_the_default_is_and_names_keep_their_order() {
+    let shown = |key: &str| {
+        let at = SWITCHES.iter().position(|switch| switch.key == key).expect("a switch of that name");
+        (0..SWITCHES[at].words.len()).map(|k| SWITCHES[at].words[stored(Item::Switch(at as u8), k)]).collect::<Vec<_>>()
+    };
+    assert_eq!(shown("dlss_nr_strength"), ["20", "40", "60", "80", "100"]);
+    assert_eq!(shown("dlss_nr_scale"), ["25", "50", "75", "100"]);
+    assert_eq!(shown("rt_probes"), ["8", "16", "32"]);
+    assert_eq!(shown("tree_distance"), ["100%", "150%", "200%", "300%", "400%"]);
+    assert_eq!(shown("dlss_nr_style"), ["1", "0", "2"], "Natural, Standard, Cinematic");
+}
+
+#[test]
 fn a_gauge_lights_nothing_at_the_first_value_that_means_none() {
     let s = menu();
     for item in all_items(&s) {

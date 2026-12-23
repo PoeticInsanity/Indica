@@ -388,6 +388,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   The buttons said nothing.
 - **Launcher:** Values are written as in the game's menu: decimals in Chinese, On and Off for HDR, nits for Highlights,
   whole degrees for Frame Warp. Render scale goes from low to high.
+- **Launcher and in-game menu:** The choices of a setting come in the same order in both. DLSS 5 strength and working
+  size go from low to high in F10 too, and DLSS 5 style from Natural to Cinematic in the launcher. Console offers
+  Series X and Series S: F10 had a third choice that meant Series X.
 - **In-game menu and launcher:** On a Radeon RX 5000 to RX 7000, the launcher said that FSR 4 runs where AMD offers it, but
   Auto keeps FSR 3.1 on these cards. Both menus now say when FSR 4 is available and where to turn it on, and the FSR
   version is asked only on a Radeon: every other card runs FSR 3.1. Frame generation no longer claims to turn Reflex on

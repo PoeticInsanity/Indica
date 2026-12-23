@@ -460,6 +460,11 @@ pub(super) struct Launch {
     pub switches: super::switches::Picks,
 }
 pub(super) const CONSOLES: [Option<&str>; 3] = [None, Some("series-x"), Some("series-s")];
+impl Launch {
+    pub fn series_s(&self) -> bool {
+        CONSOLES[self.console] == Some("series-s")
+    }
+}
 pub(super) static CONSOLE_FIXED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static START: OnceLock<Launch> = OnceLock::new();
 pub(super) fn startup() -> Launch {

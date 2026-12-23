@@ -176,7 +176,7 @@ pub(super) fn of(s: &State, item: Item, k: usize) -> Option<Change> {
         Item::HdrPeak => Some(Change::display(editor::hdr_peak_field(*hdr::PEAKS.get(k)?))),
         Item::HdrPaper => Some(Change::display(editor::hdr_paper_white_field(*hdr::PAPER_WHITES.get(k)?))),
         Item::HdrBlack => Some(Change::display(editor::hdr_black_field(*hdr::BLACKS.get(k)?))),
-        Item::Console => file("console_request", json!(editor::CONSOLES.get(k)?)),
+        Item::Console => file("console_request", json!(editor::CONSOLES.get(k + 1)?)),
         Item::DlssModel => file("dlss_preset", json!(editor::PRESETS.get(k)?)),
         Item::Vram => file("vram_limit_mb", json!(choices::vram_limits(model::launch(s).limit).get(k)?)),
         Item::AliasShare => file("alias_share", json!(editor::ALIAS_SHARES.get(k)?)),

@@ -83,9 +83,9 @@ While **DLSS 5** is on Auto or On, its own rows follow:
 
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
-| **DLSS 5 working size** | The share of each side the model works at, and most of the cost: 50% is a quarter of the pixels. With Auto, the largest size used. | 100, 75, 50, 25% | 100% | at once |
+| **DLSS 5 working size** | The share of each side the model works at, and most of the cost: 50% is a quarter of the pixels. With Auto, the largest size used. | 25, 50, 75, 100% | 100% | at once |
 | **DLSS 5 passes** | How many times the model works on each picture. Every pass costs about as much as the first. A card with 8 GB runs one. | 1, 2, 3 | 1 | at once |
-| **DLSS 5 strength** | How much of the neural picture is mixed in. Lower keeps more of the original light, at the same cost. | 100, 80, 60, 40, 20% | 100% | at once |
+| **DLSS 5 strength** | How much of the neural picture is mixed in. Lower keeps more of the original light, at the same cost. | 20, 40, 60, 80, 100% | 100% | at once |
 | **DLSS 5 style** | Natural stays closest to the game's own light and shadows. | Natural, Standard, Cinematic | Natural | at once |
 | **DLSS 5 local detail** | Its strength on fine structures. | Default, 0 to 200% | Default | at once |
 | **DLSS 5 local tone** | Its strength on local brightness and contrast. | Default, 0 to 200% | Default | at once |

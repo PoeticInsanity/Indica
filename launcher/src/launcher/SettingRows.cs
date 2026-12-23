@@ -167,7 +167,7 @@ internal sealed partial class Shell {
         return labels.Length <= 3 ? row.Segments(labels,now,pick,rest) : labels.Length > 4 && order.All(w => Figure(w) == null) ? row.Named(labels,now,pick,rest) : row.Turns(labels,now,pick,rest);
     }
     static string[] Rising(SwitchKey s) {
-        if (s.Words.All(w => Figure(w) != null)) return s.Words.OrderBy(w => Figure(w).Value).ToArray();
+        if (s.Words.All(w => Figure(w) != null && String.IsNullOrEmpty(GameMenu.Text("en",s.Label + "." + w)))) return s.Words.OrderBy(w => Figure(w).Value).ToArray();
         if (s.Words[0] == "off") return s.Words;
         bool plain = s.Words.Length == 3 && new[]{"off","on","auto"}.All(s.Words.Contains);
         return s.Words.OrderBy(w => w == "off" ? 0 : plain && w == "auto" ? 2 : 1).ToArray();

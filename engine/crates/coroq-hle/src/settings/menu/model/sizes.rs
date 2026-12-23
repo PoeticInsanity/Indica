@@ -35,12 +35,8 @@ pub(in crate::settings::menu) struct Screen {
 }
 
 pub(in crate::settings::menu) fn series_s(s: &State) -> bool {
-    let next = launch(s).console;
-    if next == editor::startup().console {
-        console::current() == Console::SeriesS
-    } else {
-        editor::CONSOLES.get(next) == Some(&Some("series-s"))
-    }
+    let next = launch(s).series_s();
+    if next == editor::startup().series_s() { console::current() == Console::SeriesS } else { next }
 }
 
 pub(in crate::settings::menu) fn planned() -> Planned {

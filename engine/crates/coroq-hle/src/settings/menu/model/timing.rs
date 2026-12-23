@@ -129,7 +129,7 @@ fn for_launch(s: &State, item: Item) -> bool {
         Item::Switch(at) => {
             l.switches[usize::from(at)] != start.switches[usize::from(at)] && timing(s, item) == Timing::Launch
         }
-        Item::Console => l.console != start.console,
+        Item::Console => l.series_s() != start.series_s(),
         Item::Tearing => tearing::next() != tearing::current(),
         Item::Shape => display::next_shape() != display::shape(),
         Item::WideUi => display::next_wide_ui() != display::wide_ui(),
