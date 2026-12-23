@@ -159,7 +159,7 @@
   "modsRemove": "Убрать…",
   "modsRemoveTitle": "Убрать {0}?",
   "modsRemoveBody": "Ничего не удаляется: его можно вернуть из убранных модов",
-  "modsHookRemoveBody": "Он убирается из списка; его файл остаётся на месте",
+  "modsHookRemoveBody": "Только из списка; файл остаётся на месте",
   "modsGoneRemoveBody": "Файла уже нет: из списка удалится только запись",
   "modsRemovedTitle": "Убранные моды",
   "modsRestore": "Вернуть",

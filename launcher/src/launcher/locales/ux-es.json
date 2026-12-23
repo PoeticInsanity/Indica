@@ -159,7 +159,7 @@
   "modsRemove": "Retirar…",
   "modsRemoveTitle": "¿Retirar {0}?",
   "modsRemoveBody": "No se elimina nada: podrás devolverlo desde los mods retirados",
-  "modsHookRemoveBody": "Solo se quita de la lista; el archivo no se mueve",
+  "modsHookRemoveBody": "Solo de la lista; el archivo no se mueve",
   "modsGoneRemoveBody": "Su archivo ya no existe: solo se quita la entrada de la lista",
   "modsRemovedTitle": "Mods retirados",
   "modsRestore": "Devolver",

@@ -159,7 +159,7 @@
   "modsRemove": "Remove…",
   "modsRemoveTitle": "Remove {0}?",
   "modsRemoveBody": "Nothing is deleted: you can put it back from the removed mods",
-  "modsHookRemoveBody": "Removed from the list only; the file stays where it is",
+  "modsHookRemoveBody": "From the list only; the file stays where it is",
   "modsGoneRemoveBody": "Its file is already gone: only the entry is removed from the list",
   "modsRemovedTitle": "Removed mods",
   "modsRestore": "Put back",

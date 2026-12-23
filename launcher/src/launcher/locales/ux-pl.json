@@ -159,7 +159,7 @@
   "modsRemove": "Usuń…",
   "modsRemoveTitle": "Usunąć {0} z listy?",
   "modsRemoveBody": "Nic nie zostanie skasowane: można go przywrócić z usuniętych modów",
-  "modsHookRemoveBody": "Zniknie z listy; plik pozostanie na miejscu",
+  "modsHookRemoveBody": "Plik pozostanie na miejscu",
   "modsGoneRemoveBody": "Jego pliku już nie ma: zniknie tylko wpis z listy",
   "modsRemovedTitle": "Usunięte mody",
   "modsRestore": "Przywróć",

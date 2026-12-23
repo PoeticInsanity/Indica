@@ -156,6 +156,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   graphics card that stopped responding.
 - **Launcher and in-game menu:** In French and in Polish, ray tracing has the name players use, instead of a translation
   word for word. The search still finds the old words.
+- **Launcher and in-game menu:** The help under a setting no longer repeats the name of that setting. It goes straight
+  to what the setting changes, in the nine languages.
 - **Memory and streaming:** The memory of the game's sound is kept at hand as the game fills it, by a thread of Coroq's.
   All of it was taken as soon as the game asked for it, filled or not, 255 to 404 MB, and the thread of the game that
   starts its sound waited while Windows cleared it: 0.6 to 1.6 seconds at each start (`COROQ_AUDIO_RESIDENT_USED=0`: as

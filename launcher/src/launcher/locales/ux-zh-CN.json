@@ -159,7 +159,7 @@
   "modsRemove": "移除…",
   "modsRemoveTitle": "移除 {0} 吗？",
   "modsRemoveBody": "文件不会被删除，可从已移除的模组中放回",
-  "modsHookRemoveBody": "将从列表移除，文件留在原处",
+  "modsHookRemoveBody": "仅从列表中移除，文件留在原处",
   "modsGoneRemoveBody": "文件已不存在，仅从列表中移除此项",
   "modsRemovedTitle": "已移除的模组",
   "modsRestore": "放回",

@@ -159,7 +159,7 @@
   "modsRemove": "Remover…",
   "modsRemoveTitle": "Remover {0}?",
   "modsRemoveBody": "Nada é excluído: você pode recolocá-lo a partir dos mods removidos",
-  "modsHookRemoveBody": "Sai apenas da lista; o arquivo continua onde está",
+  "modsHookRemoveBody": "Só da lista; o arquivo continua onde está",
   "modsGoneRemoveBody": "O arquivo já não existe: só a entrada é removida da lista",
   "modsRemovedTitle": "Mods removidos",
   "modsRestore": "Recolocar",

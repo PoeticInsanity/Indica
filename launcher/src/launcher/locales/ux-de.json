@@ -159,7 +159,7 @@
   "modsRemove": "Entfernen…",
   "modsRemoveTitle": "{0} entfernen?",
   "modsRemoveBody": "Nichts wird gelöscht: Sie können ihn aus den entfernten Mods zurücklegen",
-  "modsHookRemoveBody": "Wird nur aus der Liste entfernt; die Datei bleibt erhalten",
+  "modsHookRemoveBody": "Nur aus der Liste; die Datei bleibt erhalten",
   "modsGoneRemoveBody": "Die Datei fehlt bereits: Nur der Eintrag wird aus der Liste entfernt",
   "modsRemovedTitle": "Entfernte Mods",
   "modsRestore": "Zurücklegen",

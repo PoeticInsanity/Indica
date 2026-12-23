@@ -159,7 +159,7 @@
   "modsRemove": "Rimuovi…",
   "modsRemoveTitle": "Rimuovere {0}?",
   "modsRemoveBody": "Non viene eliminato nulla: potrai rimetterla dalle mod rimosse",
-  "modsHookRemoveBody": "Viene tolta solo dall’elenco; il file resta al suo posto",
+  "modsHookRemoveBody": "Solo dall’elenco; il file resta al suo posto",
   "modsGoneRemoveBody": "Il file non c’è già più: viene tolta solo la voce dall’elenco",
   "modsRemovedTitle": "Mod rimosse",
   "modsRestore": "Rimetti",
