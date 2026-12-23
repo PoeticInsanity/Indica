@@ -72,6 +72,19 @@ update for a build. The links that always give the latest release are
 `https://git.gtahub.st/InternalEXE/coroq/releases/download/latest/CoroqSetup.exe` and
 `https://git.gtahub.st/InternalEXE/coroq/releases/download/latest/Coroq-windows-x64.zip`: every release must have both.
 
+## The copy on GitHub
+
+[github.com/EternalEXE/coroq](https://github.com/EternalEXE/coroq) is a copy of this repository, brought up to date with each publication: `main`,
+the version tags, the release notes and the files of the latest releases. Issues and pull requests are welcome in both
+places. It differs on three points:
+
+- GitHub refuses files over 100 MB in a repository: `nvngx_dlssnr.dll` is attached to the release instead, and the files
+  of the releases are not on a branch.
+- The issue forms are in `.github/`, and the links of the README lead to GitHub.
+- The commits have other identifiers, for these two reasons.
+
+The forge stays the reference: the versions and the SHA-256 the launcher trusts come from it alone.
+
 ## How the launcher updates
 
 Updates are trusted through the forge's own permissions: only the owner's account can push the `downloads` branch and

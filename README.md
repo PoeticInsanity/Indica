@@ -19,7 +19,8 @@
   <a href="https://github.com/EternalEXE/coroq/releases/latest">Download</a> ·
   <a href="launcher/docs/overview.md">Documentation</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
-  <a href="https://fluxer.gg/ofsm2vQL">Community</a>
+  <a href="https://fluxer.gg/ofsm2vQL">Community</a> ·
+  <a href="https://git.gtahub.st/InternalEXE/coroq">GTAHub</a>
 </p>
 
 > [!NOTE]
@@ -104,6 +105,8 @@ you have one, [tell us how it runs](#help-and-community).
 2. Run it. Coroq's programs are not code-signed, so Windows SmartScreen may ask for confirmation: **More info › Run
    anyway**.
 3. In the launcher, add the folder of your game, apply the recommended settings and press **Play**.
+
+**Slow download?** The same files are on [GTAHub](https://git.gtahub.st/InternalEXE/coroq/releases/latest).
 
 **Without an installer:** the same version is in
 [`Coroq-windows-x64.zip`](https://github.com/EternalEXE/coroq/releases/latest/download/Coroq-windows-x64.zip).
