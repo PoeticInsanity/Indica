@@ -37,7 +37,7 @@ Ce que chaque carte peut ajouter (les deux lignes nommées ici sont dans [Géné
 | Carte | Génération d'images |
 | --- | --- |
 | RTX 50 | DLSS de ×2 au maximum que permet son pilote, et Dynamique |
-| RTX 40 | DLSS ×2, puis ×3 et ×4 avec **Débloquer la génération multiple** |
+| RTX 40 | DLSS ×2, puis ×3 à ×6 avec **Débloquer la génération multiple** |
 | RTX 20 et 30 | DLSS jusqu'à ×4 avec **Génération d'images DLSS** |
 | Intel Arc | XeSS de ×2 à ×4, selon ce que permet son pilote |
 | Toutes les cartes | FSR ×2, et XeSS ×2 |

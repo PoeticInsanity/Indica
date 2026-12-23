@@ -37,7 +37,7 @@ What each card can add (the two rows named here are in [Advanced frame generatio
 | Card | Frame generation |
 | --- | --- |
 | RTX 50 | DLSS from ×2 to the most its driver allows, and Dynamic |
-| RTX 40 | DLSS ×2, then ×3 and ×4 with **Unlock multiple frame generation** |
+| RTX 40 | DLSS ×2, then ×3 to ×6 with **Unlock multiple frame generation** |
 | RTX 20 and 30 | DLSS up to ×4 with **DLSS frame generation** |
 | Intel Arc | XeSS from ×2 to ×4, as far as its driver allows |
 | Any card | FSR ×2, and XeSS ×2 |
