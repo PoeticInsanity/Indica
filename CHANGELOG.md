@@ -39,6 +39,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   stop from the launcher lost them. The page is now left first, as you would with B, and the exit waits for the save:
   a quarter of a second as a rule, under a second at most. With that page closed, nothing waits
   (`COROQ_EXIT_LEAVES_MENU=0`).
+- **Launcher:** With a controller, the stick and the directional pad move in an open list, and B closes it. The list
+  stayed on its choice, and B went back to the library.
 
 ## [1.3.2] - 2026-12-23
 
