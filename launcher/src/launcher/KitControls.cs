@@ -157,6 +157,15 @@ internal sealed class StepControl : ContentControl {
     }
 }
 
+internal sealed class SwitchBox : CheckBox {
+    internal bool FromUnset { get; private set; }
+    protected override void OnToggle() {
+        FromUnset = !IsChecked.HasValue;
+        if (FromUnset) SetCurrentValue(IsCheckedProperty,true);
+        else base.OnToggle();
+    }
+}
+
 internal sealed class RowView {
     internal Border Host;
     internal TextBlock Label, Note;
@@ -372,6 +381,8 @@ internal sealed partial class Shell {
         var knob = check.Template == null ? null : check.Template.FindName("Knob",check) as FrameworkElement;
         if (knob == null) return;
         double way = Tokens.Number("shape.switch.width") - Tokens.Number("shape.switch.knob") - 8;
+        var pressed = check as SwitchBox;
+        if (pressed != null && pressed.FromUnset) way /= 2;
         var shift = new TranslateTransform(check.IsChecked == true ? -way : way,0);
         knob.RenderTransform = shift;
         Motion.To(shift,TranslateTransform.XProperty,0,Motion.Ms("knob"));

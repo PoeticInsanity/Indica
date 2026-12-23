@@ -505,8 +505,8 @@ internal sealed partial class Shell : Window {
         row.Children.Add(words); row.Children.Add(faint);
         return row;
     }
-    CheckBox Switch(string name,bool on,bool enabled,Action<bool> changed) {
-        var check = new CheckBox { Style = S("Switch"), IsChecked = on, IsEnabled = enabled };
+    CheckBox Switch(string name,bool? on,bool enabled,Action<bool> changed) {
+        var check = new SwitchBox { Style = S("Switch"), IsChecked = on, IsEnabled = enabled };
         AutomationProperties.SetName(check,name);
         check.Click += delegate { SlideKnob(check); Guard(delegate { changed(check.IsChecked == true); }); };
         return check;

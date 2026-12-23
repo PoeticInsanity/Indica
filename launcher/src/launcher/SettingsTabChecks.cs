@@ -164,6 +164,7 @@ internal sealed partial class Shell {
                         var at = host.TransformToAncestor(shell.root).TransformBounds(new Rect(host.RenderSize));
                         if (at.Left < left - 0.5 || at.Right > right + 0.5) problems.Add(where + ": " + row.Id + " out of the list");
                         if (row.Control == null || row.Control.ActualWidth <= 0) continue;
+                        if (row.Now.Kind == RowKind.Switch && LogicalAll<CheckBox>(row.Control).Single().IsChecked.HasValue != row.Now.At >= 0) problems.Add(where + ": " + row.Id + " looks turned while it is left to the game");
                         var control = row.Control.TransformToAncestor(shell.root).TransformBounds(new Rect(row.Control.RenderSize));
                         if (control.Left < at.Left - 0.5 || control.Right > at.Right + 0.5 || control.Top < at.Top - 0.5 || control.Bottom > at.Bottom + 0.5) problems.Add(where + ": the control of " + row.Id + " out of its row");
                         if (row.Now.Kind == RowKind.Segment && Math.Abs(control.Width - ControlColumn) > 0.5) problems.Add(where + ": the choices of " + row.Id + " are " + control.Width + " wide, not " + ControlColumn);

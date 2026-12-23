@@ -42,6 +42,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   touchpad. The launcher showed one name at a time between two arrows. In F10 a list did open, but the row showed only
   the arrows. Names too long to stand side by side become a list too. Left and Right still change a row without opening
   it (`COROQ_F10_LISTS=0` in the game, `COROQ_LAUNCHER_LISTS=0` in the launcher: arrows, as before).
+- **Launcher and in-game menu:** A switch you have not set, which stays as the game has it, rests in the middle. It
+  stood on the side of Off, whatever the game did. A click turns it on first, and Left or Right turns it off or on.
 
 ### Fixed
 

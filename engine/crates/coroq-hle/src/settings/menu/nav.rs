@@ -325,6 +325,7 @@ fn step(s: &mut State, item: Item, up: bool) {
         Some(k) if choices.look == Look::Switch => Some(1 - k.min(1)),
         Some(k) if up => (k + 1..count).find(free),
         Some(k) => (0..k).rev().find(free),
+        None if choices.look == Look::Switch => Some(usize::from(up)),
         None if up => (0..count).find(free),
         None => (0..count).rev().find(free),
     };

@@ -824,6 +824,25 @@ fn choices_between_names_open_as_a_list_and_no_figures_do() {
 }
 
 #[test]
+fn a_switch_left_to_the_title_rests_in_the_middle_and_turns_either_way() {
+    let mut s = menu();
+    let item = setting(&s, "vrs_enabled");
+    let i = model::option(&s, "vrs_enabled").unwrap();
+    let turned = |s: &State| {
+        let row = view::sheet(s).rows.into_iter().find(|row| row.key == item.key()).expect("its row");
+        let Control::Switch { on, .. } = row.control else { panic!("{:?}", row.control) };
+        on
+    };
+    for (act, to) in [(LEFT, false), (RIGHT, true), (CONFIRM, true)] {
+        s.opts[i] = Opt { def: s.opts[i].def, wanted: None, running: None, queued: None, title: None, env: None };
+        nav::go_to(&mut s, item);
+        assert_eq!(turned(&s), None);
+        press(&mut s, act);
+        assert_eq!(turned(&s), Some(to));
+    }
+}
+
+#[test]
 fn the_left_column_shows_what_the_pointer_is_over_and_what_it_presses() {
     let mut s = menu();
     let shown = |s: &State| {

@@ -308,7 +308,7 @@ internal sealed partial class Shell {
         Action<int> pick = i => ChooseSetting(row,blank ? i - 1 : i,!blank);
         switch (now.Kind) {
             case RowKind.Switch: {
-                var turn = Switch(name,now.At == 1,now.Free,on => ChooseSetting(row,on ? 1 : 0,now.At >= 0));
+                var turn = Switch(name,now.At < 0 ? (bool?)null : now.At == 1,now.Free,on => ChooseSetting(row,on ? 1 : 0,now.At >= 0));
                 if (now.At >= 0) return turn;
                 return Beside(Words(now.Other ?? "",13.5,18,P("Faint")),turn);
             }

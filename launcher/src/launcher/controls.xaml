@@ -509,6 +509,10 @@
             </Border>
           </Grid>
           <ControlTemplate.Triggers>
+            <Trigger Property="IsChecked" Value="{x:Null}">
+              <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Center"/>
+              <Setter TargetName="Knob" Property="Margin" Value="0"/>
+            </Trigger>
             <Trigger Property="IsChecked" Value="True">
               <Setter TargetName="Track" Property="Background" Value="{DynamicResource AccentFill}"/>
               <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource AccentRing}"/>

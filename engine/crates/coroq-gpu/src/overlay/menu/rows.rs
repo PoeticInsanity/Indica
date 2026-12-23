@@ -298,10 +298,11 @@ fn closed_list(p: &mut Paint, row: &Row, text: &str, figures: bool, mid: f32, in
     p.hit(r, Hit::Value(row.at));
 }
 
-fn switch(p: &mut Paint, key: u64, on: bool, word: &str, mid: f32, ink: Rgba) {
+fn switch(p: &mut Paint, key: u64, on: Option<bool>, word: &str, mid: f32, ink: Rgba) {
     let pal = pal();
     let track = Rect::new(CONTROL_END - 44., mid - 12., 44., 24.);
-    let [share] = p.motion.glide(Part::Knob(key), [f32::from(on)], motion::KNOB);
+    let asked = [on.map_or(0.5, f32::from), f32::from(on == Some(true))];
+    let [place, share] = p.motion.glide(Part::Knob(key), asked, motion::KNOB);
     p.round(track, RADIUS_CONTROL, c(pal.edge_strong, 1.));
     if share > 0. {
         let box_ = p.at(track);
@@ -311,7 +312,7 @@ fn switch(p: &mut Paint, key: u64, on: bool, word: &str, mid: f32, ink: Rgba) {
             p.edge(track, RADIUS_CONTROL, c(pal.accent_line, 0.34 * share));
         }
     }
-    let knob = Rect::new(track.x + 4. + 20. * share, mid - 8., 16., 16.);
+    let knob = Rect::new(track.x + 4. + 20. * place, mid - 8., 16., 16.);
     p.round(knob, RADIUS_TINY, c(pal.knob, 1.));
     p.right(Style::Text, word, track.x - 12., mid, WIDE - 60., ink);
 }

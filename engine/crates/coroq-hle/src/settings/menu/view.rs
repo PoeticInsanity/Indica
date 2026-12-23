@@ -125,7 +125,7 @@ fn of_choices(choices: choices::Choices) -> Control {
     let value = choices.value().to_owned();
     let figures = figures(&value);
     match choices.look {
-        Look::Switch => Control::Switch { on: at == Some(1), word: value },
+        Look::Switch => Control::Switch { on: at.map(|k| k == 1), word: value },
         Look::Segments if at.is_some() => {
             Control::Segments { names: choices.names, picked: at, lists: choices::listed_when_squeezed() }
         }
