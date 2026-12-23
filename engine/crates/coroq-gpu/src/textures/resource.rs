@@ -1277,6 +1277,9 @@ pub(crate) struct HostTexture {
     rest: Option<u32>,
     own_priority: bool,
     shared: bool,
+    seat: Option<crate::memory::alias_pool::seats::Seat>,
+    keeps_on_shared_pages: bool,
+    stated_before: std::sync::atomic::AtomicBool,
     keeper: std::sync::atomic::AtomicBool,
     history_on_card: bool,
     touch: crate::memory::alias_pool::rules::Touch,
@@ -2013,8 +2016,15 @@ fn hosted(this: This, make: bool) -> Option<Made> {
             _ => 0,
         };
         let touch = crate::memory::alias_pool::rules::now();
-        let kept_out = crate::memory::alias_pool::rules::at_making(at, pool_key_of(at, &r.desc));
-        let (texture, casts, on_card, shared) =
+        let mut kept_out = crate::memory::alias_pool::rules::at_making(at, pool_key_of(at, &r.desc));
+        let keeps = kept_out.is_some();
+        if keeps
+            && crate::memory::alias_pool::seats::lets_a_keeper_in(at, r.desc.flags)
+            && let Some(kept) = kept_out.take()
+        {
+            kept.let_go();
+        }
+        let (texture, casts, on_card, shared, seat) =
             match host_texture(&r.desc, layout, clear, Some(&r.host.casts), if kept_out.is_some() { 0 } else { at }) {
                 Ok(made) => made,
                 Err(code) => {
@@ -2052,7 +2062,12 @@ fn hosted(this: This, make: bool) -> Option<Made> {
         host.filled = fills(&r.desc);
         host.own_priority = on_card;
         host.shared = shared;
-        host.keeper = std::sync::atomic::AtomicBool::new(kept_out.is_some());
+        host.keeper = std::sync::atomic::AtomicBool::new(keeps);
+        host.keeps_on_shared_pages = keeps && seat.is_some();
+        host.seat = seat;
+        if host.keeps_on_shared_pages {
+            host.stated(crate::submission::barriers::WHOLE, crate::submission::barriers::LAYOUT_UNDEFINED);
+        }
         host.touch = touch;
         host.reads_through = std::sync::atomic::AtomicBool::new(
             at != 0 && crate::memory::alias_pool::rules::copy_other_layout() && crate::memory::alias_pool::read_source(at),
@@ -2084,6 +2099,11 @@ fn hosted(this: This, make: bool) -> Option<Made> {
             crate::memory::card_budget::trim::made_again(crate::memory::card_budget::trim::Kind::Texture, trimmed);
         }
         let host = std::sync::Arc::new(host);
+        if host.keeps_on_shared_pages()
+            && let Some(seat) = host.seat()
+        {
+            seat.taken_by(&host, host.bytes);
+        }
         if r.host.evented.load(Relaxed) || r.host.locked.load(Relaxed) {
             crate::textures::events::object_made(this, &host);
         }
@@ -2372,6 +2392,9 @@ impl HostTexture {
             rest: None,
             own_priority: false,
             shared: false,
+            seat: None,
+            keeps_on_shared_pages: false,
+            stated_before: std::sync::atomic::AtomicBool::new(false),
             keeper: std::sync::atomic::AtomicBool::new(false),
             history_on_card: false,
             touch: crate::memory::alias_pool::rules::Touch::Unknown,
@@ -2416,6 +2439,14 @@ impl HostTexture {
         self.reads_through.load(std::sync::atomic::Ordering::Relaxed)
     }
 
+    pub(crate) fn seat(&self) -> Option<&crate::memory::alias_pool::seats::Seat> {
+        self.seat.as_ref()
+    }
+
+    pub(crate) fn keeps_on_shared_pages(&self) -> bool {
+        self.keeps_on_shared_pages
+    }
+
     pub(crate) fn mark_keeper(&self) -> bool {
         !self.keeper.swap(true, std::sync::atomic::Ordering::Relaxed)
     }
@@ -2432,6 +2463,26 @@ impl HostTexture {
     pub(crate) fn stated(&self, sub: [u32; 6], layout: u32) {
         let mut layouts = self.layouts.lock().unwrap_or_else(|e| e.into_inner());
         layouts.state(self.shape, sub, layout);
+    }
+
+    pub(crate) fn stated_for_the_first_time(&self) -> bool {
+        !self.stated_before.swap(true, std::sync::atomic::Ordering::Relaxed)
+    }
+
+    pub(crate) fn stated_where_held(&self, sub: [u32; 6], layout: u32) {
+        use crate::submission::barriers::LAYOUT_UNDEFINED;
+        let mut layouts = self.layouts.lock().unwrap_or_else(|e| e.into_inner());
+        match layouts.one() {
+            Some(LAYOUT_UNDEFINED) => {}
+            Some(_) => layouts.state(self.shape, sub, layout),
+            None => {
+                for index in crate::submission::keep_contents::subresources(self.shape, sub) {
+                    if layouts.at(index) != Some(LAYOUT_UNDEFINED) {
+                        layouts.state(self.shape, [index, 0, 0, 0, 0, 0], layout);
+                    }
+                }
+            }
+        }
     }
 
     pub(crate) fn named_in(&self) -> u64 {
@@ -2655,13 +2706,21 @@ fn pool_clear_value(title: Option<[u32; 5]>, d: &ResourceDesc) -> Option<[u32; 5
     })
 }
 
+type HostMade = (
+    windows::Win32::Graphics::Direct3D12::ID3D12Resource,
+    Box<[u32]>,
+    bool,
+    bool,
+    Option<crate::memory::alias_pool::seats::Seat>,
+);
+
 fn host_texture(
     desc: &ResourceDesc,
     state: u32,
     clear: *const c_void,
     title: Option<&[u32]>,
     at: usize,
-) -> Result<(windows::Win32::Graphics::Direct3D12::ID3D12Resource, Box<[u32]>, bool, bool), windows::core::HRESULT> {
+) -> Result<HostMade, windows::core::HRESULT> {
     use windows::Win32::Foundation::E_FAIL;
     use windows::Win32::Graphics::Direct3D12::*;
     if desc.dimension == BUFFER {
@@ -2706,7 +2765,7 @@ fn host_texture(
         let texture = crate::textures::heap::texture(host, (&raw const d).cast(), state)?;
         name(&texture, false);
         crate::host::note_texture(what, &texture);
-        return Ok((texture, Box::default(), false, false));
+        return Ok((texture, Box::default(), false, false, None));
     };
     let device = host.device10().ok_or(E_FAIL)?;
     let mut casts = crate::textures::views::format::casts_for(d.format, d.flags, d.sample_count, title);
@@ -2739,7 +2798,7 @@ fn host_texture(
         let formats: Vec<windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT> =
             casts.iter().map(|&f| windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT(f as i32)).collect();
         let mut texture: Option<ID3D12Resource> = None;
-        if let Some(place) = &in_pool {
+        if let Some((place, _)) = &in_pool {
             let layout = D3D12_BARRIER_LAYOUT(state as i32);
             let clear = pool_clear.as_ref().map(|v| std::ptr::from_ref(v).cast());
             let castable = (!formats.is_empty()).then_some(formats.as_slice());
@@ -2876,7 +2935,8 @@ fn host_texture(
             name(&t, !casts.is_empty());
             crate::host::note_texture(what, &t);
             let on_card = !pooled.get() && !private_heap.get() && in_pc.is_none();
-            Ok((t, casts.into_boxed_slice(), on_card, pooled.get()))
+            let seat = in_pool.filter(|_| pooled.get()).and_then(|(_, seat)| seat);
+            Ok((t, casts.into_boxed_slice(), on_card, pooled.get(), seat))
         }
         made => {
             static REFUSED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);

@@ -786,7 +786,7 @@ pub(crate) fn line() -> String {
     format!(
         "alias pool rules: kept out of the shared heap: {}{partner}; pairs sharing a page kept \
          apart: {}; {} copies of their own found later, {} members missed ({learnt} of them kept \
-         out from their next making); {} copies into members read under another layout{}",
+         out from their next making); {} copies into members read under another layout{}{}",
         if kept.is_empty() {
             "none".to_owned()
         } else {
@@ -801,5 +801,6 @@ pub(crate) fn line() -> String {
         MISSED.load(Relaxed),
         crate::textures::host_copies::READ_THROUGH.load(Relaxed),
         history::CARD.line(),
+        super::seats::text(),
     )
 }

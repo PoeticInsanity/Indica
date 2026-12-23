@@ -10,6 +10,7 @@ pub(crate) mod left;
 mod packing;
 pub(crate) mod readback;
 pub(crate) mod rules;
+pub(crate) mod seats;
 pub(crate) mod tiles;
 pub(crate) mod unwritten;
 
@@ -46,6 +47,7 @@ struct Place {
     spot: Spot,
     desc: D3D12_RESOURCE_DESC,
     facts: Facts,
+    seat: Option<seats::Seat>,
 }
 
 pub(crate) enum Where {
@@ -252,7 +254,7 @@ mod member_tests {
     }
 }
 
-pub(crate) fn texture(address: usize, desc: &D3D12_RESOURCE_DESC) -> Option<Where> {
+pub(crate) fn texture(address: usize, desc: &D3D12_RESOURCE_DESC) -> Option<(Where, Option<seats::Seat>)> {
     let found = place(address, desc);
     if found.is_some() {
         COUNT[PLACED_TEXTURES].fetch_add(1, Relaxed);
@@ -264,7 +266,7 @@ pub(crate) fn buffer(address: usize, size: u64) -> Option<(ID3D12Heap, u64)> {
     if unwritten::has(address) {
         return None;
     }
-    let Where::Placed(heap, offset) = place(address, &buffer_desc(size))? else { return None };
+    let (Where::Placed(heap, offset), _) = place(address, &buffer_desc(size))? else { return None };
     COUNT[PLACED_BUFFERS].fetch_add(1, Relaxed);
     Some((heap, offset))
 }
@@ -323,6 +325,18 @@ pub(crate) fn facts(address: usize) -> Option<Facts> {
     layout_of(s, range, placement, &mut released)?.places.get(&address).map(|p| p.facts)
 }
 
+fn seat(address: usize) -> Option<seats::Seat> {
+    let range = crate::memory::regions::pool_range_of(address)?;
+    if !crate::memory::card_budget::share_pool() {
+        return None;
+    }
+    let placement = crate::memory::regions::pool_placements();
+    let mut released = Released::new();
+    let mut g = state();
+    let s = g.as_mut()?;
+    layout_of(s, range, placement, &mut released)?.places.get(&address)?.seat.clone()
+}
+
 pub(crate) fn read_source(address: usize) -> bool {
     let Some(range) = crate::memory::regions::pool_range_of(address) else { return false };
     if !crate::memory::card_budget::share_pool() {
@@ -347,7 +361,7 @@ pub(crate) fn written_through(object: usize, address: usize) -> Option<usize> {
     alive(from).map(|m| m.object)
 }
 
-fn place(address: usize, desc: &D3D12_RESOURCE_DESC) -> Option<Where> {
+fn place(address: usize, desc: &D3D12_RESOURCE_DESC) -> Option<(Where, Option<seats::Seat>)> {
     let range = crate::memory::regions::pool_range_of(address)?;
     if !crate::memory::card_budget::share_pool() {
         return None;
@@ -365,10 +379,11 @@ fn place(address: usize, desc: &D3D12_RESOURCE_DESC) -> Option<Where> {
         COUNT[UNLIKE].fetch_add(1, Relaxed);
         return None;
     }
-    Some(match &place.spot {
+    let at = match &place.spot {
         Spot::At { heap, offset } => Where::Placed(layout.heaps[*heap].clone(), *offset),
         Spot::Tiles(runs) => Where::Mapped(tiles::Map::new(&layout.heaps, runs)),
-    })
+    };
+    Some((at, place.seat.clone()))
 }
 
 fn layout_of<'s>(
@@ -863,7 +878,7 @@ fn try_layout(
         .enumerate()
         .map(|(i, o)| {
             let spot = Spot::At { heap: block_of[i], offset: offsets[i] };
-            (o.address, Place { spot, desc: o.desc, facts: facts[i] })
+            (o.address, Place { spot, desc: o.desc, facts: facts[i], seat: None })
         })
         .collect();
     let reads = read_sources(ones, &table.reads);

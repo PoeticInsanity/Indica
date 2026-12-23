@@ -8,6 +8,7 @@ use windows::core::Interface;
 
 use crate::host::HostList;
 use crate::host::vendor_profile::{self, Lever};
+use crate::memory::alias_pool::seats::Said;
 use crate::textures::resource::twin_pages::{self, Entry};
 
 pub(crate) mod card_copy;
@@ -108,6 +109,12 @@ pub(crate) struct TextureBarrier {
     pub(crate) resource: *mut core::ffi::c_void,
     pub(crate) sub: [u32; 6],
     pub(crate) flags: u32,
+}
+
+impl TextureBarrier {
+    pub(crate) fn discards(&self) -> bool {
+        self.flags & crate::submission::keep_contents::FLAG_DISCARD != 0
+    }
 }
 
 pub(crate) const WHOLE: [u32; 6] = [ALL_SUBRESOURCES, 0, 0, 0, 0, 0];
@@ -764,9 +771,9 @@ impl DecodedCall {
         if copy.rest().is_some() {
             return;
         }
+        let writes = is_write_layout(r.layout[1])
+            || (r.layout[1] == LAYOUT_COMMON && r.access[1] & ACCESS_UNORDERED_ACCESS != 0);
         if crate::memory::alias_pool::contents::watched() {
-            let writes = is_write_layout(r.layout[1])
-                || (r.layout[1] == LAYOUT_COMMON && r.access[1] & ACCESS_UNORDERED_ACCESS != 0);
             let address = crate::textures::resource::address_of(resource);
             self.pool_touched.extend(crate::memory::alias_pool::contents::Touched::at(
                 address,
@@ -848,7 +855,8 @@ impl DecodedCall {
             Some(discard::Pick::Zeros(zeros)) => Some(zeros),
             _ => None,
         };
-        self.says.push((at, zeros.is_some() || is_write_layout(r.layout[1])));
+        let says = if copy.seat().is_some() { writes } else { zeros.is_some() || is_write_layout(r.layout[1]) };
+        self.says.push((at, says));
         if let Some(zeros) = zeros {
             self.zeros.push((self.textures.len() - 1, zeros));
         }
@@ -863,9 +871,14 @@ impl DecodedCall {
         self.candidates.push(crate::submission::keep_contents::candidate(
             [before.0, after.0],
             twin_held,
-            copy.shared(),
+            copy.shared() && !copy.keeps_on_shared_pages(),
             kept || brought_back,
         ));
+    }
+
+    fn no_zeros_over_what_is_kept(&mut self) {
+        let Self { zeros, textures, .. } = self;
+        zeros.retain(|&(at, _)| textures[at].discards());
     }
 
     fn append_kept(&mut self, g: GlobalBarrier) {
@@ -1072,29 +1085,33 @@ fn layout_runs() -> bool {
     })
 }
 
-fn publish_layouts(read: &DecodedCall, mut publish: impl FnMut(usize, [u32; 6], u32, bool)) {
-    let mut entries = read.textures.iter().zip(&read.says).map(|(texture, &(at, says))| (at, texture.sub, texture.layout[1], says));
+fn publish_layouts(read: &DecodedCall, mut publish: impl FnMut(usize, [u32; 6], u32, Said)) {
+    let mut entries = read.textures.iter().zip(&read.says).enumerate().map(|(i, (texture, &(at, written)))| {
+        let taken = read.candidates.get(i) == Some(&crate::submission::keep_contents::Candidate::Out);
+        let written = written || (texture.discards() && read.copies[at].seat().is_some());
+        (at, texture.sub, texture.layout[1], Said { taken, written })
+    });
     if !layout_runs() {
         entries.for_each(|(at, sub, layout, says)| publish(at, sub, layout, says));
         return;
     }
-    let Some((mut at, mut sub, mut layout, mut written)) = entries.next() else { return };
-    for (next_at, next_sub, next_layout, next_written) in entries {
+    let Some((mut at, mut sub, mut layout, mut said)) = entries.next() else { return };
+    for (next_at, next_sub, next_layout, next_said) in entries {
         if at == next_at && layout == next_layout {
+            let both = Said { taken: said.taken | next_said.taken, written: said.written | next_said.written };
             if sub == next_sub {
-                written |= next_written;
+                said = both;
                 continue;
             }
             if let Some(joined) = coalesce::adjacent_range(sub, next_sub) {
-                sub = joined;
-                written |= next_written;
+                (sub, said) = (joined, both);
                 continue;
             }
         }
-        publish(at, sub, layout, written);
-        (at, sub, layout, written) = (next_at, next_sub, next_layout, next_written);
+        publish(at, sub, layout, said);
+        (at, sub, layout, said) = (next_at, next_sub, next_layout, next_said);
     }
-    publish(at, sub, layout, written);
+    publish(at, sub, layout, said);
 }
 
 pub(crate) fn title_groups(list: &HostList, count: u32, groups: *const u8) -> bool {
@@ -1110,6 +1127,7 @@ pub(crate) fn title_groups(list: &HostList, count: u32, groups: *const u8) -> bo
         let asked = stages::waits(&read.kept, &read.textures);
         if crate::submission::keep_contents::on() {
             crate::submission::keep_contents::entries(list, &mut read.textures, &read.says, &read.copies, &read.candidates);
+            read.no_zeros_over_what_is_kept();
         }
         let ours = !asked && stages::waits(&read.kept, &read.textures);
         coalesce::tally::add(coalesce::tally::KEPT_WAITS, u64::from(ours));
@@ -1131,7 +1149,7 @@ pub(crate) fn title_groups(list: &HostList, count: u32, groups: *const u8) -> bo
         });
         #[cfg(feature = "diagnostics")]
         note_declared(list, read);
-        publish_layouts(read, |at, sub, layout, written| list.stated(&read.copies[at], sub, layout, written));
+        publish_layouts(read, |at, sub, layout, said| list.stated(&read.copies[at], sub, layout, said));
         crate::memory::alias_pool::contents::note(list.id(), &mut read.pool_touched);
         if read.zeros.is_empty() && crate::submission::keep_contents::title_scope() {
             crate::submission::keep_contents::drop_idle(&mut read.textures);

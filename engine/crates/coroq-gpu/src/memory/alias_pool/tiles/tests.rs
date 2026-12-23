@@ -243,12 +243,30 @@ fn what_never_shared_well_in_blocks_does_not_share_in_tiles() {
     assert_eq!(torn, 3);
 }
 
-const HALF: usize = 64 << 20;
+pub(crate) const HALF: usize = 64 << 20;
 
 fn physical(from: usize, to: usize, out: &mut Vec<(usize, [usize; 2])>) -> bool {
     let first = from & !(PAGE - 1);
     out.extend((first..to).step_by(PAGE).map(|at| (at, [1, at % HALF / PAGE])));
     true
+}
+
+pub(crate) fn one_memory_at_two_addresses() -> usize {
+    let base = unsafe { VirtualAlloc(std::ptr::null(), 2 * HALF, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE) } as usize;
+    assert_ne!(base, 0);
+    let base = base.next_multiple_of(PAGE);
+    crate::memory::regions::mapped_pages_from(physical);
+    crate::memory::regions::reserved(base, 2 * HALF - PAGE, 0x2040_2000, 0x23, 0x2404, false);
+    assert_eq!(crate::memory::regions::pool_ranges().len(), 1);
+    base
+}
+
+pub(crate) fn colour_at(at: usize, width: u64, height: u32) -> This {
+    title_object(at, &picture(width, height, 1, DXGI_FORMAT_R8G8B8A8_UNORM, TARGET | UNORDERED), RENDERED)
+}
+
+pub(crate) fn target_at(at: usize, width: u64, height: u32) -> This {
+    title_object(at, &picture(width, height, 1, DXGI_FORMAT_R8G8B8A8_UNORM, TARGET), RENDERED)
 }
 
 fn title_object(at: usize, desc: &D3D12_RESOURCE_DESC, swizzle: Swizzle) -> This {
@@ -288,6 +306,69 @@ fn turned(texture: &ID3D12Resource, before: D3D12_RESOURCE_STATES, after: D3D12_
             }),
         },
         ..Default::default()
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum LeftIn {
+    State(D3D12_RESOURCE_STATES),
+    Layout(D3D12_BARRIER_LAYOUT),
+}
+
+impl From<D3D12_RESOURCE_STATES> for LeftIn {
+    fn from(state: D3D12_RESOURCE_STATES) -> Self {
+        Self::State(state)
+    }
+}
+
+impl From<D3D12_BARRIER_LAYOUT> for LeftIn {
+    fn from(layout: D3D12_BARRIER_LAYOUT) -> Self {
+        Self::Layout(layout)
+    }
+}
+
+type Laid = (D3D12_BARRIER_LAYOUT, D3D12_BARRIER_ACCESS);
+
+fn laid_out(list: &ID3D12GraphicsCommandList, texture: &ID3D12Resource, before: Laid, after: Laid) {
+    let barrier = D3D12_TEXTURE_BARRIER {
+        SyncBefore: D3D12_BARRIER_SYNC_ALL,
+        SyncAfter: D3D12_BARRIER_SYNC_ALL,
+        AccessBefore: before.1,
+        AccessAfter: after.1,
+        LayoutBefore: before.0,
+        LayoutAfter: after.0,
+        pResource: unsafe { std::mem::transmute_copy(texture) },
+        Subresources: D3D12_BARRIER_SUBRESOURCE_RANGE { IndexOrFirstMipLevel: u32::MAX, ..Default::default() },
+        Flags: D3D12_TEXTURE_BARRIER_FLAG_NONE,
+    };
+    let group = D3D12_BARRIER_GROUP {
+        Type: D3D12_BARRIER_TYPE_TEXTURE,
+        NumBarriers: 1,
+        Anonymous: D3D12_BARRIER_GROUP_0 { pTextureBarriers: &barrier },
+    };
+    unsafe { list.cast::<ID3D12GraphicsCommandList7>().expect("a list with layouts").Barrier(&[group]) };
+}
+
+impl LeftIn {
+    fn around(self, list: &ID3D12GraphicsCommandList, texture: &ID3D12Resource, read: bool, copy: impl FnOnce()) {
+        let (state, laid) = if read {
+            (D3D12_RESOURCE_STATE_COPY_SOURCE, (D3D12_BARRIER_LAYOUT_COPY_SOURCE, D3D12_BARRIER_ACCESS_COPY_SOURCE))
+        } else {
+            (D3D12_RESOURCE_STATE_COPY_DEST, (D3D12_BARRIER_LAYOUT_COPY_DEST, D3D12_BARRIER_ACCESS_COPY_DEST))
+        };
+        match self {
+            Self::State(own) => unsafe {
+                list.ResourceBarrier(&[turned(texture, own, state)]);
+                copy();
+                list.ResourceBarrier(&[turned(texture, state, own)]);
+            },
+            Self::Layout(own) => {
+                let own = (own, D3D12_BARRIER_ACCESS_COMMON);
+                laid_out(list, texture, own, laid);
+                copy();
+                laid_out(list, texture, laid, own);
+            }
+        }
     }
 }
 
@@ -342,13 +423,13 @@ impl Card {
         &self,
         host: &crate::host::Host,
         (texture, part): (&ID3D12Resource, u32),
-        state: D3D12_RESOURCE_STATES,
+        left_in: impl Into<LeftIn>,
     ) -> Vec<Vec<u32>> {
         let picture = Beside::new(host, (texture, part), D3D12_HEAP_TYPE_READBACK);
-        self.run(host, |list| unsafe {
-            list.ResourceBarrier(&[turned(texture, state, D3D12_RESOURCE_STATE_COPY_SOURCE)]);
-            list.CopyTextureRegion(&picture.in_the_buffer(), 0, 0, 0, &part_of(texture, part), None);
-            list.ResourceBarrier(&[turned(texture, D3D12_RESOURCE_STATE_COPY_SOURCE, state)]);
+        self.run(host, |list| {
+            left_in.into().around(list, texture, true, || unsafe {
+                list.CopyTextureRegion(&picture.in_the_buffer(), 0, 0, 0, &part_of(texture, part), None);
+            });
         });
         picture.rows().map(|row| row.to_vec()).collect()
     }
@@ -357,15 +438,15 @@ impl Card {
         &self,
         host: &crate::host::Host,
         (texture, part): (&ID3D12Resource, u32),
-        state: D3D12_RESOURCE_STATES,
+        left_in: impl Into<LeftIn>,
         word: u32,
     ) {
         let picture = Beside::new(host, (texture, part), D3D12_HEAP_TYPE_UPLOAD);
         picture.rows().for_each(|row| row.fill(word));
-        self.run(host, |list| unsafe {
-            list.ResourceBarrier(&[turned(texture, state, D3D12_RESOURCE_STATE_COPY_DEST)]);
-            list.CopyTextureRegion(&part_of(texture, part), 0, 0, 0, &picture.in_the_buffer(), None);
-            list.ResourceBarrier(&[turned(texture, D3D12_RESOURCE_STATE_COPY_DEST, state)]);
+        self.run(host, |list| {
+            left_in.into().around(list, texture, false, || unsafe {
+                list.CopyTextureRegion(&part_of(texture, part), 0, 0, 0, &picture.in_the_buffer(), None);
+            });
         });
     }
 }
@@ -513,12 +594,7 @@ fn pictures_kept(host: &crate::host::Host, [first, again, wide, small, ..]: &[ID
 }
 
 fn in_one_pool() -> ([ID3D12Resource; 6], ID3D12Resource, usize) {
-    let base = unsafe { VirtualAlloc(std::ptr::null(), 2 * HALF, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE) } as usize;
-    assert_ne!(base, 0);
-    let base = base.next_multiple_of(PAGE);
-    crate::memory::regions::mapped_pages_from(physical);
-    crate::memory::regions::reserved(base, 2 * HALF - PAGE, 0x2040_2000, 0x23, 0x2404, false);
-    assert_eq!(crate::memory::regions::pool_ranges().len(), 1);
+    let base = one_memory_at_two_addresses();
 
     let colour = picture(2048, 1024, 1, DXGI_FORMAT_R8G8B8A8_UNORM, TARGET | UNORDERED);
     let wide = picture(1024, 1024, 1, DXGI_FORMAT_R16G16B16A16_FLOAT, TARGET);

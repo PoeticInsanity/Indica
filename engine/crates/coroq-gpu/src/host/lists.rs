@@ -18,6 +18,8 @@ mod pipeline_names;
 pub(in crate::host) mod touched;
 mod used_lately;
 
+use crate::memory::alias_pool::seats::Said;
+use crate::submission::keep_contents::Earlier;
 use kept_lately::keep_lately;
 pub(crate) use kept_lately::KeptByList;
 pub(super) use kept_lately::Lent;
@@ -43,7 +45,7 @@ pub(crate) struct HostList {
     pub(super) scratch: Mutex<ListScratch>,
     pub(super) named: Mutex<FastMap<usize, ListTexture>>,
     used_lately: used_lately::UsedLately,
-    entries: Mutex<Vec<(std::sync::Arc<crate::textures::resource::HostTexture>, [u32; 6], u32)>>,
+    entries: Mutex<Vec<(std::sync::Arc<crate::textures::resource::HostTexture>, [u32; 6], u32, Said)>>,
     starts: Mutex<Vec<(std::sync::Arc<crate::textures::resource::HostTexture>, [u32; 6], u32, u32)>>,
     away: Mutex<Vec<(std::sync::Arc<crate::textures::resource::HostTexture>, u32)>>,
     pub(super) twins: Mutex<FastMap<usize, HeldTwin>>,
@@ -805,17 +807,17 @@ impl HostList {
         (self.id(), self.uses_changed.load(Ordering::Relaxed))
     }
 
-    pub(crate) fn stated(&self, copy: &std::sync::Arc<crate::textures::resource::HostTexture>, sub: [u32; 6], layout: u32, written: bool) {
+    pub(crate) fn stated(&self, copy: &std::sync::Arc<crate::textures::resource::HostTexture>, sub: [u32; 6], layout: u32, said: Said) {
         self.touch(touched::NAMED | touched::ENTRIES);
         {
             let mut named = self.named.lock().unwrap_or_else(|e| e.into_inner());
             let n = named.entry(std::sync::Arc::as_ptr(copy) as usize).or_insert_with(|| ListTexture::of(copy));
-            n.write |= written;
-            if written {
+            n.write |= said.written;
+            if said.written {
                 n.writes = n.writes.wrapping_add(1);
             }
         }
-        self.entries.lock().unwrap_or_else(|e| e.into_inner()).push((copy.clone(), sub, layout));
+        self.entries.lock().unwrap_or_else(|e| e.into_inner()).push((copy.clone(), sub, layout, said));
     }
 
     pub(crate) fn layout_here(&self, copy: &std::sync::Arc<crate::textures::resource::HostTexture>, index: u32) -> u32 {
@@ -829,7 +831,7 @@ impl HostList {
             return submitted;
         }
         let entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
-        let own = entries.iter().filter(|(c, _, _)| std::sync::Arc::ptr_eq(c, copy)).map(|&(_, sub, layout)| (sub, layout));
+        let own = entries.iter().filter(|(c, ..)| std::sync::Arc::ptr_eq(c, copy)).map(|&(_, sub, layout, _)| (sub, layout));
         layout_after(submitted, own, shape, index)
     }
 
@@ -842,7 +844,7 @@ impl HostList {
         let shape = copy.shape();
         if self.may_hold(touched::ENTRIES) {
             let entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
-            let own = entries.iter().filter(|(c, _, _)| std::sync::Arc::ptr_eq(c, copy)).map(|&(_, sub, layout)| (sub, layout));
+            let own = entries.iter().filter(|(c, ..)| std::sync::Arc::ptr_eq(c, copy)).map(|&(_, sub, layout, _)| (sub, layout));
             let resolved = layout_after(UNTOUCHED, own, shape, index);
             if resolved != UNTOUCHED {
                 return resolved;
@@ -864,12 +866,18 @@ impl HostList {
         })
     }
 
-    pub(crate) fn stated_of(&self, copy: &std::sync::Arc<crate::textures::resource::HostTexture>) -> Vec<([u32; 6], u32)> {
-        if !self.may_hold(touched::ENTRIES) {
-            return Vec::new();
+    pub(crate) fn earlier<'a>(&self, copy: &'a std::sync::Arc<crate::textures::resource::HostTexture>) -> Earlier<'a> {
+        let mut earlier = Earlier::of(copy);
+        if self.may_hold(touched::ENTRIES) {
+            for (other, sub, layout, said) in self.entries.lock().unwrap_or_else(|e| e.into_inner()).iter() {
+                earlier.add(other, *sub, *layout, *said);
+            }
         }
-        let entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
-        entries.iter().filter(|(c, _, _)| std::sync::Arc::ptr_eq(c, copy)).map(|&(_, sub, layout)| (sub, layout)).collect()
+        earlier
+    }
+
+    pub(crate) fn stated_of(&self, copy: &std::sync::Arc<crate::textures::resource::HostTexture>) -> Vec<([u32; 6], u32)> {
+        self.earlier(copy).stated()
     }
 
     pub(crate) fn used(&self, copy: &std::sync::Arc<crate::textures::resource::HostTexture>) -> bool {
@@ -939,8 +947,11 @@ impl HostList {
         if !self.may_hold(touched::ENTRIES) {
             return;
         }
-        for (copy, sub, layout) in self.entries.lock().unwrap_or_else(|e| e.into_inner()).iter() {
-            copy.stated(*sub, *layout);
+        for (copy, sub, layout, said) in self.entries.lock().unwrap_or_else(|e| e.into_inner()).iter() {
+            match copy.seat() {
+                Some(seat) => seat.submitted(copy, *sub, *layout, *said),
+                None => copy.stated(*sub, *layout),
+            }
             copy.note_named(submission);
         }
     }

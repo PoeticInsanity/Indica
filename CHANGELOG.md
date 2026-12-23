@@ -73,6 +73,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   MB at most. Off for everyone.
 - **Diagnostics:** `COROQ_GPU_UPLOAD_HEAPS=none`, for tests, plays as on a Windows before 11 24H2, where programs have
   no memory of the card that the processor writes in place.
+- **Memory and streaming:** `COROQ_ALIAS_KEEPERS_SHARE=1`, off by default and still being measured: where the pictures
+  the game draws in turn share the card's memory page by page, those it goes on with later share it too. Each keeps what
+  it holds until a picture that covers it whole is drawn over it, as on the console. Without it, each has memory of its
+  own, 831 MB in all on a simulated 8 GB card. `2` lets in those that another picture covers in part as well. The log
+  counts how often the game finds them as it left them.
 - **Diagnostics:** `COROQ_DSTORAGE_RECORD=<file>`, for tests only: every request of the game's file reader goes to this
   file, with its queue, its class and its sizes, when it was sent, read and done, when the game first asked whether it
   was ready, and the processor time it took. 48 bytes a line, about 1 MB per second on a fast road. Nothing is written

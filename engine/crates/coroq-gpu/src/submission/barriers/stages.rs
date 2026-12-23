@@ -189,7 +189,7 @@ fn access_covers(earlier: u32, later: u32) -> bool {
         || (earlier != ACCESS_NO_ACCESS && later != ACCESS_COMMON && later != ACCESS_NO_ACCESS && earlier & later == later)
 }
 
-fn writes(access: u32) -> bool {
+pub(crate) fn writes(access: u32) -> bool {
     access == ACCESS_COMMON || (access != ACCESS_NO_ACCESS && access & WRITES != 0)
 }
 

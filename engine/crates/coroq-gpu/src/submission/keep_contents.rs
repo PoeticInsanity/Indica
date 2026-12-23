@@ -4,6 +4,7 @@
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
+use crate::memory::alias_pool::seats::{self, Said, Seat};
 use crate::submission::barriers::{
     ACCESS_COMMON, ACCESS_NO_ACCESS, GlobalBarrier, LAYOUT_COMMON, LAYOUT_UNDEFINED, ORDER_ALL, SYNC_ALL, SYNC_NONE,
     TextureBarrier, WHOLE,
@@ -160,6 +161,41 @@ pub(crate) fn subresources(shape: [u32; 3], sub: [u32; 6]) -> Vec<u32> {
     named
 }
 
+pub(crate) struct Earlier<'a> {
+    copy: &'a std::sync::Arc<crate::textures::resource::HostTexture>,
+    seat: Option<&'a Seat>,
+    stated: Vec<([u32; 6], u32)>,
+    lost: bool,
+}
+
+impl<'a> Earlier<'a> {
+    pub(crate) fn of(copy: &'a std::sync::Arc<crate::textures::resource::HostTexture>) -> Self {
+        Self { copy, seat: copy.seat().filter(|_| copy.keeps_on_shared_pages()), stated: Vec::new(), lost: false }
+    }
+
+    pub(crate) fn add(
+        &mut self,
+        other: &std::sync::Arc<crate::textures::resource::HostTexture>,
+        sub: [u32; 6],
+        layout: u32,
+        said: Said,
+    ) {
+        if std::sync::Arc::ptr_eq(other, self.copy) {
+            self.lost &= !said.taken;
+            if !self.lost {
+                self.stated.push((sub, layout));
+            }
+        } else if said.written && other.seat().zip(self.seat).is_some_and(|(other, seat)| other.covers(seat)) {
+            self.stated.push((WHOLE, LAYOUT_UNDEFINED));
+            self.lost = true;
+        }
+    }
+
+    pub(crate) fn stated(self) -> Vec<([u32; 6], u32)> {
+        self.stated
+    }
+}
+
 pub(crate) fn known(shape: [u32; 3], sub: [u32; 6], earlier: &[([u32; 6], u32)]) -> Known {
     if earlier.is_empty() {
         return Known::Nothing;
@@ -244,6 +280,22 @@ pub(crate) fn hold(barrier: &mut TextureBarrier) {
     barrier.flags &= !FLAG_DISCARD;
 }
 
+fn hold_for_others(barrier: &mut TextureBarrier) {
+    hold(barrier);
+    if crate::submission::barriers::stages::writes(barrier.access[0]) {
+        barrier.access[1] = ACCESS_COMMON;
+        if barrier.sync[1] == SYNC_NONE {
+            barrier.sync[1] = SYNC_ALL;
+        }
+    }
+}
+
+fn waits_for_the_others(barrier: &mut TextureBarrier) {
+    if barrier.sync[0] == SYNC_NONE {
+        barrier.sync[0] = SYNC_ALL;
+    }
+}
+
 pub(crate) fn drop_idle(textures: &mut Vec<TextureBarrier>) {
     let before = textures.len();
     textures.retain(|t| !idle(t));
@@ -271,7 +323,11 @@ pub(crate) fn entries(
                 continue;
             }
             Candidate::Into => {
-                hold(&mut textures[i]);
+                if copies[at].keeps_on_shared_pages() {
+                    hold_for_others(&mut textures[i]);
+                } else {
+                    hold(&mut textures[i]);
+                }
                 COUNT[HELD].fetch_add(1, Relaxed);
                 continue;
             }
@@ -280,20 +336,21 @@ pub(crate) fn entries(
         let copy = &copies[at];
         let shape = copy.shape();
         let sub = textures[i].sub;
-        let mut earlier = list.stated_of(copy);
-        earlier.extend(
-            textures[..i]
-                .iter()
-                .zip(&says[..i])
-                .filter(|(_, s)| s.0 == at || std::sync::Arc::ptr_eq(&copies[s.0], copy))
-                .map(|(t, _)| (t.sub, t.layout[1])),
-        );
-        let known = known(shape, sub, &earlier);
+        let on_shared_pages = copy.keeps_on_shared_pages();
+        let mut earlier = list.earlier(copy);
+        for ((t, &(other, written)), candidate) in textures[..i].iter().zip(&says[..i]).zip(candidates) {
+            let said = Said { taken: *candidate == Candidate::Out, written: written || t.discards() };
+            earlier.add(&copies[other], t.sub, t.layout[1], said);
+        }
+        let known = known(shape, sub, &earlier.stated());
         let used = known == Known::Nothing && list.used(copy);
         match decide(known, used, || at_start(shape, sub, &copy.layouts())) {
             Keep::Earlier(from) => {
                 apply(&mut textures[i], from, false);
                 COUNT[EARLIER].fetch_add(1, Relaxed);
+                if on_shared_pages {
+                    seats::taken_in_the_list(true);
+                }
             }
             Keep::Start(from) => {
                 let from = crate::submission::barriers::compute_side::starts_in(list, from);
@@ -301,7 +358,13 @@ pub(crate) fn entries(
                 apply(&mut textures[i], from, title_scope());
                 COUNT[START].fetch_add(1, Relaxed);
             }
-            Keep::Left(why) => count_left(why),
+            Keep::Left(why) => {
+                count_left(why);
+                if on_shared_pages && why == Left::Undefined {
+                    seats::taken_in_the_list(false);
+                    waits_for_the_others(&mut textures[i]);
+                }
+            }
         }
     }
 }
@@ -313,20 +376,31 @@ pub(crate) fn ahead(
     use windows::core::Interface;
     let mut barriers = Vec::new();
     let named = title_scope() && starts.iter().any(|(copy, ..)| copy.named_in() == submission);
+    let mut written_over = false;
     if named {
         COUNT[WAITED_AHEAD].fetch_add(1, Relaxed);
     }
     for (copy, sub, to, flags) in starts {
+        let mut gone = false;
         for (range, from) in moves(copy.shape(), *sub, &copy.layouts(), *to) {
-            barriers.push(onto(copy.texture.as_raw(), range, from, *to, *flags));
+            let mut barrier = onto(copy.texture.as_raw(), range, from, *to, *flags);
             COUNT[MOVED].fetch_add(1, Relaxed);
             if from == LAYOUT_UNDEFINED {
                 COUNT[MOVED_UNDEFINED].fetch_add(1, Relaxed);
+                if copy.keeps_on_shared_pages() {
+                    barrier.sync[0] = SYNC_ALL;
+                    gone = true;
+                }
             }
+            barriers.push(barrier);
         }
+        if copy.keeps_on_shared_pages() {
+            seats::taken_at_the_start(!gone, *flags & FLAG_DISCARD != 0);
+        }
+        written_over |= gone;
         copy.stated(*sub, *to);
     }
-    (named.then_some(ORDER_ALL), barriers)
+    ((named || written_over).then_some(ORDER_ALL), barriers)
 }
 
 pub(crate) fn onto(resource: *mut core::ffi::c_void, sub: [u32; 6], from: u32, to: u32, flags: u32) -> TextureBarrier {
@@ -458,6 +532,22 @@ mod tests {
         let mut written = TextureBarrier { access: [ACCESS_UNORDERED_ACCESS; 2], ..shading };
         apply(&mut written, READ, true);
         assert_eq!((written.sync[0], written.access[0]), (SYNC_ALL, ACCESS_COMMON));
+    }
+
+    #[test]
+    fn what_a_texture_on_shared_pages_wrote_reaches_them_when_the_title_lets_go_of_it() {
+        let mut held = let_go();
+        hold(&mut held);
+        let mut read = let_go();
+        hold_for_others(&mut read);
+        assert_eq!(scopes(&read), scopes(&held), "nothing written since the last wait");
+        let layout = [LAYOUT_UNORDERED_ACCESS, LAYOUT_UNDEFINED];
+        let mut written = TextureBarrier { access: [ACCESS_UNORDERED_ACCESS, ACCESS_NO_ACCESS], layout, ..let_go() };
+        let mut waited = TextureBarrier { sync: [SYNC_ALL_SHADING, SYNC_COPY], ..written };
+        hold_for_others(&mut written);
+        hold_for_others(&mut waited);
+        let after = |sync| ([SYNC_ALL_SHADING, sync], [ACCESS_UNORDERED_ACCESS, ACCESS_COMMON], [LAYOUT_UNORDERED_ACCESS; 2], 0);
+        assert_eq!([scopes(&written), scopes(&waited)], [after(SYNC_ALL), after(SYNC_COPY)]);
     }
 
     #[test]

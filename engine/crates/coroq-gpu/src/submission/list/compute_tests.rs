@@ -10,7 +10,7 @@ use windows::Win32::Graphics::Direct3D12::*;
 use windows::core::{Interface, PCSTR};
 
 use super::*;
-use crate::memory::alias_pool::tiles::tests::{Card, every_word};
+use crate::memory::alias_pool::tiles::tests::{Card, HALF, colour_at, every_word, one_memory_at_two_addresses, target_at};
 use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
 use crate::submission::queue::host_queues::{COMPUTE, GRAPHICS};
 use crate::submission::queue::waits_given_to_the_card;
@@ -25,6 +25,7 @@ const R32_TYPELESS: u32 = 39;
 const R32G8X24_TYPELESS: u32 = 19;
 const R16_TYPELESS: u32 = 53;
 
+const SYNC_ALL: u32 = 1;
 const SYNC_COMPUTE: u32 = 0x80;
 const SYNC_PIXEL: u32 = 0x10;
 const SYNC_COPY: u32 = 0x200;
@@ -533,6 +534,207 @@ fn a_twin_holds_pages_only_around_the_title_writing_through_it() {
         assert!(every_word(&card.read_in(host, (&lamp_depth, n), D3D12_RESOURCE_STATE_COMMON), value), "side {n}");
     }
     println!("{}", crate::textures::resource::twin_pages::text());
+}
+
+const SHARED_PAGES: [&str; 6] = [
+    "COROQ_D3D12_DEBUG",
+    "COROQ_ASYNC_COMPUTE",
+    "COROQ_ALIAS_SHARE",
+    "COROQ_ALIAS_TILES",
+    "COROQ_ALIAS_COMMON_BYTES",
+    "COROQ_ALIAS_KEEPERS_SHARE",
+];
+const READ: u32 = 6;
+const WRITTEN: u32 = 3;
+const DRAWN: u32 = 2;
+
+fn of_the_pool(resource: This, layout: [u32; 2], discarded: bool) -> TextureEntry {
+    let access = layout.map(|layout| match layout {
+        WRITTEN => ACCESS_UAV,
+        DRAWN => 0x8,
+        READ => ACCESS_READ,
+        _ => ACCESS_NONE,
+    });
+    let mut entry = TextureEntry { flags: u32::from(discarded), ..entry(resource, layout, access) };
+    for side in [0, 1].into_iter().filter(|&side| layout[side] == UNDEFINED) {
+        entry.sync[side] = SYNC_ALL;
+    }
+    entry
+}
+
+fn at_the_ends(mut entry: TextureEntry, [first, last]: [bool; 2]) -> TextureEntry {
+    for (side, _) in [first, last].into_iter().enumerate().filter(|&(side, end)| end && entry.layout[side] == UNDEFINED) {
+        entry.sync[side] = 0;
+    }
+    entry
+}
+
+#[test]
+fn a_texture_the_title_goes_on_with_keeps_its_contents_on_shared_pages_until_another_is_written_over_it() {
+    const NAME: &str = "a_texture_the_title_goes_on_with_keeps_its_contents_on_shared_pages_until_another_is_written_over_it";
+    const MB: usize = 1 << 20;
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), NAME, true);
+    }
+    let host = host_that_says_what_is_wrong(&SHARED_PAGES);
+    let card = Card::new(host);
+    let base = one_memory_at_two_addresses();
+    let kept = colour_at(base, 1024, 1024);
+    let over = target_at(base + HALF, 2048, 1024);
+    let beside = target_at(base + 8 * MB, 1024, 512);
+    let torn = colour_at(base + 16 * MB, 1024, 1024);
+    let across = colour_at(base + HALF + 18 * MB, 1024, 1024);
+    let used = |resource: This| if [over, beside].contains(&resource) { DRAWN } else { WRITTEN };
+    let from_undefined = |resource: This, layout: u32| of_the_pool(resource, [UNDEFINED, layout], false);
+    let discarded = |resource: This| of_the_pool(resource, [UNDEFINED, used(resource)], true);
+    let let_go = |resource: This| of_the_pool(resource, [used(resource), UNDEFINED], false);
+    let said = |entries: &[TextureEntry], what: &str| {
+        let drawn = entries.iter().any(|entry| entry.layout.contains(&DRAWN));
+        let (kind, queue) = if drawn { (0, GRAPHICS) } else { (COMPUTE_KIND, COMPUTE) };
+        let list = list_of(kind);
+        for (at, entry) in entries.iter().enumerate() {
+            let alone = |others: &[TextureEntry]| others.iter().all(|other| other.resource != entry.resource);
+            moves(list, &[at_the_ends(*entry, [alone(&entries[..at]), alone(&entries[at + 1..])])]);
+        }
+        landed(sent(list, queue, what), what);
+    };
+    let copy = |resource: This| resource::host_side(resource).expect("a host texture").0;
+    let layout = |resource: This| {
+        if used(resource) == DRAWN { D3D12_BARRIER_LAYOUT_RENDER_TARGET } else { D3D12_BARRIER_LAYOUT_UNORDERED_ACCESS }
+    };
+    let holds =
+        |resource: This, word: u32| every_word(&card.read_in(host, (&copy(resource).texture, 0), layout(resource)), word);
+    let filled = |resource: This, word: u32| card.filled_in(host, (&copy(resource).texture, 0), layout(resource), word);
+    let lost = |resource: This| copy(resource).layouts() == [(crate::submission::barriers::WHOLE, UNDEFINED)];
+
+    said(&[from_undefined(kept, READ), from_undefined(torn, READ)], "two textures read before they are written");
+    said(&[discarded(over), discarded(beside), discarded(across)], "three others written");
+    assert!([over, beside].map(copy).iter().all(|other| other.shared() && other.seat().is_some() && !other.keeper()));
+    assert!(copy(kept).keeps_on_shared_pages() && copy(kept).shared());
+    let of_their_own = |resource: This| copy(resource).keeper() && !copy(resource).shared();
+    assert!([torn, across].into_iter().all(of_their_own), "two that lie over each other in part");
+
+    said(&[let_go(over)], "the one over it let go of");
+    said(&[of_the_pool(kept, [READ, WRITTEN], false), let_go(kept)], "let go of, though written over while in use");
+    assert!(lost(kept));
+    said(&[from_undefined(kept, WRITTEN)], "gone on with");
+    filled(kept, 0x1111_1111);
+    said(&[let_go(kept)], "let go of");
+    filled(beside, 0x3333_3333);
+    said(&[let_go(beside), discarded(beside)], "one beside it written again");
+    assert!(!lost(kept));
+    said(&[from_undefined(kept, WRITTEN)], "gone on with again");
+    assert!(holds(kept, 0x1111_1111), "what it held");
+    said(&[let_go(kept), discarded(kept)], "gone on with though discarded");
+    assert!(holds(kept, 0x1111_1111), "what it held, as a texture with memory of its own");
+
+    said(&[let_go(kept)], "let go of again");
+    said(&[discarded(over)], "the one over it written");
+    assert!(lost(kept));
+    filled(over, 0x2222_2222);
+    said(&[let_go(over)], "the one over it let go of again");
+    said(&[from_undefined(kept, WRITTEN)], "gone on with once lost");
+    assert!(!lost(kept) && holds(kept, 0x2222_2222), "the same pages");
+
+    filled(kept, 0x1111_1111);
+    said(&[let_go(kept), discarded(over), let_go(over), discarded(kept)], "lost and gone on with in one list");
+    assert!(holds(kept, 0), "given zeros as the others that share are");
+    let line = crate::memory::alias_pool::rules::line();
+    let ours = line.split("; ").find(|part| part.contains("COROQ_ALIAS_KEEPERS_SHARE")).unwrap_or_else(|| panic!("{line}"));
+    assert_eq!(
+        ours,
+        "1 more on the shared pages and not kept out (4 MB, COROQ_ALIAS_KEEPERS_SHARE), which the title took from UNDEFINED \
+         2 times with what they held, 1 times once another was written over them in the same list and 3 times in an earlier \
+         one (0 of these with the discard)"
+    );
+}
+
+#[test]
+fn a_texture_the_title_goes_on_with_is_followed_in_the_order_the_lists_are_sent_in() {
+    const NAME: &str = "a_texture_the_title_goes_on_with_is_followed_in_the_order_the_lists_are_sent_in";
+    const MB: usize = 1 << 20;
+    const ROUNDS: usize = 40;
+    const COVERED: [&[usize]; 5] = [&[], &[], &[0, 1], &[4], &[3]];
+    const KEPT: [usize; 4] = [0, 1, 3, 4];
+    const TARGET_OVER_TWO: usize = 2;
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), NAME, true);
+    }
+    host_that_says_what_is_wrong(&SHARED_PAGES);
+    let base = one_memory_at_two_addresses();
+    let members = [
+        colour_at(base, 1024, 1024),
+        colour_at(base + 4 * MB, 1024, 1024),
+        target_at(base + HALF, 2048, 1024),
+        colour_at(base + 8 * MB, 1024, 1024),
+        colour_at(base + HALF + 8 * MB, 1024, 1024),
+    ];
+    let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+    let mut roll = |n: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed >> 33) as usize % n
+    };
+    let mut alive = [false; 5];
+    let mut replay = |said: &[(usize, bool, bool)]| {
+        let mut took = [0u64; 2];
+        for &(member, taken, written) in said {
+            if taken && member != TARGET_OVER_TWO {
+                took[usize::from(!alive[member])] += 1;
+                alive[member] = true;
+            }
+            if written {
+                COVERED[member].iter().for_each(|&under| alive[under] = false);
+            }
+        }
+        took
+    };
+    let first = compute_list();
+    for member in KEPT.map(|at| members[at]) {
+        let both = [[UNDEFINED, READ], [READ, UNDEFINED]].map(|layout| at_the_ends(of_the_pool(member, layout, false), [true; 2]));
+        moves(first, &both);
+    }
+    run(first, "the kept ones made");
+    assert!(KEPT.iter().all(|&at| resource::host_side(members[at]).is_some_and(|(copy, _)| copy.keeps_on_shared_pages())));
+    let mut wanted = replay(&KEPT.map(|at| (at, true, false)));
+    for round in 0..ROUNDS {
+        let mut lists: Vec<(This, usize, Vec<(usize, bool, bool)>, [u32; 5])> = (0..1 + roll(4))
+            .map(|_| if roll(2) == 0 { (compute_list(), COMPUTE) } else { (list_of(0), GRAPHICS) })
+            .map(|(list, queue)| (list, queue, Vec::new(), [UNDEFINED; 5]))
+            .collect();
+        for _ in 0..4 + roll(24) {
+            let at = roll(lists.len());
+            let (list, queue, said, now) = &mut lists[at];
+            let member = if *queue == GRAPHICS { roll(5) } else { KEPT[roll(4)] };
+            let before = now[member];
+            let after = match (before, roll(3)) {
+                (UNDEFINED, _) if member == TARGET_OVER_TWO => DRAWN,
+                (UNDEFINED | WRITTEN, 0) => READ,
+                (UNDEFINED | READ, _) => WRITTEN,
+                _ => UNDEFINED,
+            };
+            let discarded = before == UNDEFINED && (after == DRAWN || (after == WRITTEN && roll(4) == 0));
+            let first = said.iter().all(|other| other.0 != member);
+            moves(*list, &[at_the_ends(of_the_pool(members[member], [before, after], discarded), [first, false])]);
+            said.push((member, before == UNDEFINED, matches!(after, WRITTEN | DRAWN)));
+            now[member] = after;
+        }
+        for (list, _, _, now) in &lists {
+            for (member, &layout) in members.iter().zip(now).filter(|(_, layout)| **layout != UNDEFINED) {
+                moves(*list, &[at_the_ends(of_the_pool(*member, [layout, UNDEFINED], false), [false, true])]);
+            }
+        }
+        while !lists.is_empty() {
+            let (list, queue, said, _) = lists.swap_remove(roll(lists.len()));
+            let what = format!("round {round}");
+            landed(sent(list, queue, &what), &what);
+            let took = replay(&said);
+            wanted = [0, 1].map(|n| wanted[n] + took[n]);
+        }
+        assert_eq!(crate::memory::alias_pool::seats::taken(), wanted, "round {round}: with what they held, and without");
+    }
+    assert!(wanted.iter().all(|&n| n > 50), "{wanted:?}");
 }
 
 #[test]

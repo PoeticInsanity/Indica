@@ -24,7 +24,7 @@ use windows::Win32::Graphics::Dxgi::Common::{
 use super::blocks::{self, Shape};
 use super::{
     COUNT, Console, Facts, Gathered, LAID_OUT, LAST, Layout, One, PAGE, Place, Released, Spot, bytes_of, common_bytes,
-    facts_with, formats, half_targets, heap_flags, heaps_for, in_blocks, read_sources, rules,
+    facts_with, formats, half_targets, heap_flags, heaps_for, in_blocks, read_sources, rules, seats,
 };
 use layout::{Asked, Laid, Part};
 
@@ -389,19 +389,33 @@ pub(super) fn lay_out(
     LAST[2].store(held, Ordering::Relaxed);
     let together = laid.together();
     let facts: Vec<Facts> = facts_with(all, &table.any, |i| laid.spots[i].len() as u64 * TILE, |i, j| together[i][j]);
+    let seats = seats::on().then(|| seats_of(ones, console, &together));
     let places = ones
         .iter()
         .zip(&asked)
         .zip(laid.spots.iter().zip(&facts))
-        .map(|((one, asked), (spots, &facts))| {
+        .enumerate()
+        .map(|(at, ((one, asked), (spots, &facts)))| {
             let spot = match (asked.whole, spots.first()) {
                 (Some(_), Some(first)) => Spot::At { heap: first.heap as usize, offset: u64::from(first.tile) * TILE },
                 _ => Spot::Tiles(runs(spots).into()),
             };
-            (one.address, Place { spot, desc: one.desc, facts })
+            let seat = seats.as_ref().map(|seats| seats::Seat::new(seats, at));
+            (one.address, Place { spot, desc: one.desc, facts, seat })
         })
         .collect();
     Some(Layout { range, placement, heaps, places, reads: read_sources(ones, &table.reads) })
+}
+
+fn seats_of(ones: &[One], console: &[Console], together: &[Vec<bool>]) -> Arc<seats::Seats> {
+    let taken_to_be_written = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET
+        | D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL
+        | D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+    let common = common_bytes(console);
+    let whole: Vec<u64> =
+        console.iter().map(|c| c.on_pages.iter().map(|&(_, from, to)| (to - from) as u64).sum()).collect();
+    let covers = |over: usize, under: usize| common[under][over] >= whole[under];
+    seats::Seats::of(together, covers, |i| (ones[i].desc.Flags & taken_to_be_written).0 == 0)
 }
 
 #[derive(Clone)]
