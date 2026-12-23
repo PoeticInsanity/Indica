@@ -54,8 +54,8 @@ pub use editor::path as graphics_file;
 pub use effects::{arm_camera_vignette, camera_vignette_off, effects_live};
 pub use ffx_gi::fixed_ultra_gi;
 pub use graphics::{
-    DlssFgAtStart, configure_display, dlss_fg_at_start, frame_warp_at_start, more_than_2x_at_start, read_route_setting,
-    read_start_settings, select_console, xess_at_start,
+    DlssFgAtStart, configure_display, dlss_fg_at_start, frame_warp_at_start, more_than_2x_at_start, ray_tracing_ahead,
+    read_route_setting, read_start_settings, select_console, xess_at_start,
 };
 pub(crate) use menu::{CYCLE, PANEL, poll, search_typing};
 pub use menu::{

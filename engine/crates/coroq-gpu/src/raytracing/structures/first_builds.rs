@@ -45,8 +45,7 @@ impl Ahead {
             .map(|(card, program)| (folder.join(NOTE), note(&card, engine, &program)));
         let kept = note.as_ref().is_some_and(|(path, said)| std::fs::read_to_string(path).is_ok_and(|text| text == *said));
         let on = wanted_by(value.as_deref(), vendor_profile::vendor(), kept);
-        let rays = device_tier().is_none_or(|tier| tier >= D3D12_RAYTRACING_TIER_1_1.0);
-        (on && rays).then_some(Self { switch, note })
+        (on && built_by_the_game(requested(), device_tier())).then_some(Self { switch, note })
     }
 
     pub fn done(&self) -> io::Result<()> {
@@ -60,6 +59,10 @@ fn note(card: &str, engine: &str, program: &Path) -> String {
     rest.update(program.as_os_str().as_encoded_bytes());
     rest.update(format!("{:x?} {GRIDS:?} {INSTANCES:?}", flags_of_the_game()).as_bytes());
     format!("{card} {}\n", &rest.finalize().to_hex()[..32])
+}
+
+fn built_by_the_game(requested: bool, tier: Option<i32>) -> bool {
+    requested && tier.is_none_or(|tier| tier >= D3D12_RAYTRACING_TIER_1_1.0)
 }
 
 fn wanted_by(value: Option<&str>, vendor: u32, kept: bool) -> bool {
@@ -528,6 +531,13 @@ mod tests {
             assert!(!wanted_by(None, vendor, true) && !wanted_by(Some("0"), vendor, false), "{vendor:#x}");
             assert!(wanted_by(Some("1"), vendor, true) && wanted_by(Some("1"), vendor, false), "{vendor:#x}");
         }
+    }
+
+    #[test]
+    fn none_is_built_ahead_where_the_game_builds_none() {
+        assert!(built_by_the_game(true, None) && built_by_the_game(true, Some(D3D12_RAYTRACING_TIER_1_1.0)));
+        assert!(!built_by_the_game(true, Some(D3D12_RAYTRACING_TIER_1_0.0)) && !built_by_the_game(true, Some(0)));
+        assert!(!built_by_the_game(false, None) && !built_by_the_game(false, Some(D3D12_RAYTRACING_TIER_1_1.0)));
     }
 
     #[test]

@@ -340,6 +340,31 @@ pub fn read_start_settings() {
     );
 }
 
+const PREP_RAYS: &str = "COROQ_PREP_RAY_SETTING";
+
+fn rays_and_light(fields: Option<&Map<String, Value>>) -> [bool; 2] {
+    fields.map_or([true; 2], |fields| {
+        let l = editor::launch_of(fields);
+        [!l.rt_off, !l.light_off]
+    })
+}
+
+pub fn ray_tracing_ahead() {
+    if std::env::var_os(PREP_RAYS).is_some_and(|v| v == "0") {
+        return;
+    }
+    let [rays, light] = rays_and_light(read_fields().as_ref());
+    coroq_gpu::raytracing::structures::configure(rays);
+    coroq_gpu::raytracing::absent::configure_light(light);
+    if !rays {
+        tracing::info!(
+            target: coroq_base::logging::PRECOMPILE,
+            "precompile: ray tracing is off in the settings: the title's ray programs are made as the game asks for them then, \
+             with node tests that miss ({PREP_RAYS}=0: with the card's ray queries, as before)"
+        );
+    }
+}
+
 pub(super) fn read_fields() -> Option<Map<String, Value>> {
     let explicit = std::env::var_os("COROQ_GRAPHICS_FILE").filter(|p| !p.is_empty());
     let path = super::editor::path();
@@ -1415,7 +1440,7 @@ fn apply(opts: &mut [Opt], mut fields: Map<String, Value>, launch: bool) {
 
 #[cfg(test)]
 mod start_tests {
-    use super::{DlssFgAtStart, dlss_fg_of, more_than_2x_of};
+    use super::{DlssFgAtStart, dlss_fg_of, more_than_2x_of, rays_and_light};
     use serde_json::{Map, Value, json};
 
     fn file(generation: Option<&str>, generator: Option<&str>) -> Map<String, Value> {
@@ -1427,6 +1452,17 @@ mod start_tests {
             fields.insert("frame_generator".into(), json!(g));
         }
         fields
+    }
+
+    #[test]
+    fn the_preparation_takes_the_rays_and_the_light_of_the_settings() {
+        let of = |text: &str| rays_and_light(Some(&serde_json::from_str(text).unwrap()));
+        assert_eq!(rays_and_light(None), [true; 2]);
+        assert_eq!(of("{}"), [true; 2]);
+        assert_eq!(of(r#"{"ray_tracing_mode":"dxr","rt_off_light":"uniform"}"#), [true; 2]);
+        assert_eq!(of(r#"{"ray_tracing_mode":null,"rt_off_light":null}"#), [true; 2]);
+        assert_eq!(of(r#"{"ray_tracing_mode":" Off "}"#), [false, true]);
+        assert_eq!(of(r#"{"ray_tracing_mode":"off","rt_off_light":"off"}"#), [false, false]);
     }
 
     #[test]
