@@ -127,7 +127,7 @@ pub(crate) fn read() -> Option<Figures> {
         *query = Query::open();
         if query.is_none() {
             FAILED.store(true, Relaxed);
-            tracing::info!("card memory: the system's counters of the card's memory by process cannot be read; NVML's figure is used");
+            tracing::info!("card memory: the system's counters of the card's memory by process cannot be read; NVML's figure is used where there is one");
             return None;
         }
     }
@@ -159,7 +159,11 @@ fn figures(q: &mut Query) -> Option<Figures> {
             }
         });
     }
-    (seen.iter().all(|&s| s) && f.every_card > 0).then_some(f)
+    believed(seen, f)
+}
+
+fn believed(seen: [bool; 3], f: Figures) -> Option<Figures> {
+    (seen.iter().all(|&s| s) && f.every_card > 0 && f.ours_card > 0).then_some(f)
 }
 
 pub(crate) fn moved(ours_by_system: u64, f: &Figures) -> u64 {
@@ -178,4 +182,8 @@ fn the_counters_names_are_matched_to_this_process_and_card() {
     let f = Figures { ours_card: 9000 << 20, ours_pc: 700 << 20, every_card: 12000 << 20 };
     assert_eq!(moved(9100 << 20, &f), 100 << 20);
     assert_eq!(moved(8000 << 20, &f), 0);
+    assert_eq!(believed([true; 3], f), Some(f));
+    assert_eq!(believed([true, false, true], f), None);
+    assert_eq!(believed([true; 3], Figures { every_card: 0, ..f }), None, "no program on the card");
+    assert_eq!(believed([true; 3], Figures { ours_card: 0, ..f }), None, "this process not among them");
 }

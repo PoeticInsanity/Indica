@@ -221,8 +221,27 @@ fn told_by_nvidia(ours: u64) -> Option<Told> {
     Some(Told { total, used, others: others(used, ours), margin })
 }
 
+fn counters_answer() -> bool {
+    by_counters() && !crate::memory::resident::others_lost()
+}
+
 fn teller() -> &'static str {
-    if by_counters() { "the system's counters" } else { "NVML" }
+    if counters_answer() { "the system's counters" } else { "NVML" }
+}
+
+fn let_go() {
+    static SAID: AtomicBool = AtomicBool::new(false);
+    if TARGET.swap(0, Relaxed) == 0 {
+        return;
+    }
+    TENSE.store(false, Relaxed);
+    SEEN[3].store(0, Relaxed);
+    if !SAID.swap(true, Relaxed) {
+        tracing::info!(
+            "card memory: the system's counters do not answer any more, so what the other programs hold is not known: \
+             the system's budget alone counts, as with COROQ_CARD_ROOM_BY_COUNTERS=0"
+        );
+    }
 }
 
 pub(crate) fn second() {
@@ -230,8 +249,13 @@ pub(crate) fn second() {
     let Some([_, ours, ..]) = crate::host::host().and_then(|h| h.video_memory()) else {
         return;
     };
-    let told = if by_counters() { told_by_counters(ours) } else { told_by_nvidia(ours) };
-    let Some(Told { total, used: every, others: current, margin }) = told else { return };
+    let told = if counters_answer() { told_by_counters(ours) } else { told_by_nvidia(ours) };
+    let Some(Told { total, used: every, others: current, margin }) = told else {
+        if by_counters() {
+            let_go();
+        }
+        return;
+    };
     let ballast = crate::memory::ballast::bytes();
     let held = {
         let mut state = STATE

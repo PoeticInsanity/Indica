@@ -1,26 +1,60 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::sync::atomic::{AtomicI64, AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicI64, AtomicU32, AtomicU64, Ordering::Relaxed};
+use std::time::Instant;
 
 use super::card_budget::physical;
 
 mod kernel;
 
 const OUT_LEAST: u64 = 128 << 20;
+const LOST_AFTER: u32 = 3;
 
 static FIRST: AtomicI64 = AtomicI64::new(i64::MIN);
 
 static MOVED: AtomicU64 = AtomicU64::new(0);
 
-static OTHERS: AtomicU64 = AtomicU64::new(u64::MAX);
+struct Others {
+    bytes: AtomicU64,
+    unread: AtomicU32,
+}
+
+impl Others {
+    const fn new() -> Self {
+        Self { bytes: AtomicU64::new(u64::MAX), unread: AtomicU32::new(0) }
+    }
+
+    fn told(&self, read: Option<&kernel::Figures>) {
+        if let Some(k) = read {
+            self.bytes.store(k.every_card.saturating_sub(k.ours_card), Relaxed);
+            self.unread.store(0, Relaxed);
+        } else if self.unread.fetch_add(1, Relaxed) + 1 >= LOST_AFTER {
+            self.bytes.store(u64::MAX, Relaxed);
+        }
+    }
+
+    fn known(&self) -> Option<u64> {
+        Some(self.bytes.load(Relaxed)).filter(|&bytes| bytes != u64::MAX)
+    }
+
+    fn lost(&self) -> bool {
+        self.unread.load(Relaxed) >= LOST_AFTER
+    }
+}
+
+static OTHERS: Others = Others::new();
 
 pub(crate) fn moved_out() -> u64 {
     MOVED.load(Relaxed)
 }
 
 pub(crate) fn others() -> Option<u64> {
-    Some(OTHERS.load(Relaxed)).filter(|&bytes| bytes != u64::MAX)
+    OTHERS.known()
+}
+
+pub(crate) fn others_lost() -> bool {
+    OTHERS.lost()
 }
 
 pub(crate) fn missing_now() -> Option<u64> {
@@ -34,21 +68,24 @@ pub(crate) fn line() {
     let mb = |b: i64| b / (1 << 20);
     let (budget, ours, pc) = (own[0] as i64, own[1] as i64, shared[1] as i64);
     let card = crate::memory::ballast::card_memory();
+    let start = Instant::now();
     let by_kernel = if card.is_some() || physical::by_counters() { kernel::read() } else { None };
-    if let Some(k) = &by_kernel {
-        OTHERS.store(k.every_card.saturating_sub(k.ours_card), Relaxed);
+    let took = start.elapsed().as_secs_f64() * 1e3;
+    if physical::by_counters() {
+        OTHERS.told(by_kernel.as_ref());
     }
     let Some((total, used)) = card else {
         let missing = by_kernel.map_or(0, |k| kernel::moved(ours.max(0) as u64, &k));
         MOVED.store(missing, Relaxed);
         tracing::info!(
             "card memory: this process {} MB on the card by the system's count (budget {} MB), {} MB of the PC's for the \
-             card{}{}",
+             card{}{}{}",
             mb(ours),
             mb(budget),
             mb(pc),
             if by_kernel.is_some() { kernel_text(by_kernel, ours) } else { "; what lies on the card not known (no NVML)".to_owned() },
-            if missing >= OUT_LEAST { ": MOVED OUT, frames may be slow" } else { "" }
+            if missing >= OUT_LEAST { ": MOVED OUT, frames may be slow" } else { "" },
+            read_text(by_kernel, took)
         );
         return;
     };
@@ -64,7 +101,7 @@ pub(crate) fn line() {
     tracing::info!(
         "card memory: on the card by NVML {} of {} MB for every program; this process {} MB by the system's count \
          (budget {} MB), {} MB of the PC's for the card; NVML's less the process's {} MB, {} MB at the first line: about \
-         {} MB of this process counted on the card and not there (if the other programs hold what they held){}{}{}",
+         {} MB of this process counted on the card and not there (if the other programs hold what they held){}{}{}{}",
         mb(used),
         mb(total),
         mb(ours),
@@ -75,8 +112,13 @@ pub(crate) fn line() {
         mb(guessed),
         kernel_text(by_kernel, ours),
         if missing as u64 >= OUT_LEAST { ": MOVED OUT, frames may be slow" } else { "" },
-        ngx()
+        ngx(),
+        read_text(by_kernel, took)
     );
+}
+
+fn read_text(by_kernel: Option<kernel::Figures>, took_ms: f64) -> String {
+    by_kernel.map_or(String::new(), |_| format!("; the system's counters read in {took_ms:.1} ms"))
 }
 
 fn kernel_text(by_kernel: Option<kernel::Figures>, ours: i64) -> String {
@@ -105,4 +147,24 @@ fn ngx() -> String {
         bytes >> 20,
         alive_bytes >> 20
     )
+}
+
+#[test]
+fn counters_that_stop_answering_are_forgotten_until_they_answer_again() {
+    let read = kernel::Figures { ours_card: 3000 << 20, ours_pc: 0, every_card: 4500 << 20 };
+    let others = Others::new();
+    others.told(None);
+    others.told(None);
+    assert_eq!((others.known(), others.lost()), (None, false), "not read yet");
+    others.told(Some(&read));
+    assert_eq!((others.known(), others.lost()), (Some(1500 << 20), false));
+    others.told(None);
+    others.told(None);
+    assert_eq!((others.known(), others.lost()), (Some(1500 << 20), false), "two reads missed: the last figure holds");
+    others.told(None);
+    assert_eq!((others.known(), others.lost()), (None, true));
+    others.told(None);
+    assert_eq!((others.known(), others.lost()), (None, true));
+    others.told(Some(&read));
+    assert_eq!((others.known(), others.lost()), (Some(1500 << 20), false));
 }
