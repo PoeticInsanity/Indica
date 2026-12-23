@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 mod residency;
+mod unnamed;
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock};
@@ -153,9 +154,13 @@ pub(crate) fn watch<T>(kind: Made, what: impl FnOnce() -> String, make: impl FnO
     made
 }
 
+fn own(active: &[Active]) -> Vec<String> {
+    active.iter().filter(|a| a.own).map(|a| format!("{} (since {:.2} s)", a.what, a.at_s)).collect()
+}
+
 fn under_way() -> Vec<String> {
     let active = lock(&ACTIVE);
-    let mut out: Vec<String> = active.iter().filter(|a| a.own).map(|a| format!("{} (since {:.2} s)", a.what, a.at_s)).collect();
+    let mut out = own(&active);
     let title: Vec<&Active> = active.iter().filter(|a| !a.own).collect();
     if let Some(oldest) = title.iter().min_by(|a, b| a.at_s.total_cmp(&b.at_s)) {
         out.push(format!("{} title pipelines, the oldest {} (since {:.2} s)", title.len(), oldest.what, oldest.at_s));
@@ -262,6 +267,7 @@ pub fn start() {
     }
     STARTED.get_or_init(|| {
         let _ = created();
+        unnamed::start();
         let spawned = std::thread::Builder::new().name("coroq-start-memory".into()).spawn(sample);
         if let Err(e) = spawned {
             tracing::warn!(error = %e, "start-up memory: no sampler thread");

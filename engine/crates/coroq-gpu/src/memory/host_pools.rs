@@ -631,6 +631,15 @@ pub(crate) fn second() {
     }
 }
 
+fn unnamed(own: [u64; 4], named: u64) -> i64 {
+    own[1] as i64 - named as i64 - crate::memory::ballast::bytes() as i64
+}
+
+pub(crate) fn unnamed_on_card() -> Option<i64> {
+    let [own, _] = crate::host::made()?.video_memory_groups()?;
+    Some(unnamed(own, now().total(Place::Card)))
+}
+
 pub(crate) fn census_text() -> String {
     text(crate::host::host().and_then(|h| h.video_memory_groups()), false)
 }
@@ -665,7 +674,7 @@ fn text(groups: Option<[[u64; 4]; 2]>, passed: bool) -> String {
                 mb(own[0]),
                 mb(shared[1]),
                 mb(shared[0]),
-                (own[1] as i64 - card as i64 - ballast as i64) / (1 << 20),
+                unnamed(own, card) / (1 << 20),
                 outside_text(),
                 if ballast > 0 { format!("; the test ballast on the card {} (left out of the line)", mb(ballast)) } else { String::new() }
             )
