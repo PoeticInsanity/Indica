@@ -38,7 +38,7 @@ pub(crate) fn last_neural() -> (u32, f32) {
     ((both >> 32) as u32, f32::from_bits(both as u32))
 }
 
-pub(super) fn paced(us: Pace) {
+pub(crate) fn paced(us: Pace) {
     let mut paces = PACES_US.lock().unwrap_or_else(|e| e.into_inner());
     if paces.len() == PACES {
         paces.pop_front();
