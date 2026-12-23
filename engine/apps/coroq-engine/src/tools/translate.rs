@@ -186,6 +186,7 @@ fn take_host_profile() -> Result<()> {
         bail!("COROQ_HOST_VENDOR={maker}: not a maker (nvidia, amd, intel, other, or a hex id)");
     };
     emit::set_host_vendor(vendor);
+    emit::set_host_zeros_ordered(vendor == Vendor::Nvidia);
     Ok(())
 }
 

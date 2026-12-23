@@ -73,6 +73,7 @@ pub struct EffectiveSettings {
     pub intel: u8,
     pub doubles: bool,
     pub native_half: bool,
+    pub zeros_ordered: bool,
     pub view_heap: u32,
     pub view_title: u32,
     pub loop_limit: u32,
@@ -100,6 +101,7 @@ pub fn effective_settings() -> EffectiveSettings {
         intel: super::intel_profile().key(),
         doubles: super::host_doubles(),
         native_half: super::host_native_half(),
+        zeros_ordered: super::host_zeros_ordered(),
         view_heap: super::view_heap_limit(),
         view_title: super::view_title_limit(),
         loop_limit: super::loop_limit(),
@@ -141,6 +143,7 @@ impl EffectiveSettings {
             intel,
             doubles,
             native_half,
+            zeros_ordered,
             view_heap,
             view_title,
             loop_limit,
@@ -160,7 +163,7 @@ impl EffectiveSettings {
         out.extend(max_wave.to_le_bytes());
         out.push(u8::from(*wave32));
         out.extend([*vendor as u8, *amd, *intel]);
-        out.extend([doubles, native_half].map(|v| u8::from(*v)));
+        out.extend([doubles, native_half, zeros_ordered].map(|v| u8::from(*v)));
         for n in [view_heap, view_title, loop_limit, shader_opt] {
             out.extend(n.to_le_bytes());
         }

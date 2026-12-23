@@ -125,6 +125,7 @@ mod simt_tests;
 #[cfg(test)]
 mod slot_address_tests;
 mod threading;
+mod zero_order;
 #[cfg(test)]
 mod lane_slots_tests;
 #[cfg(test)]
@@ -169,6 +170,9 @@ pub use mesh_prune::{
 };
 pub use sampler::StaticSampler;
 pub use half_native::probe as half_probe;
+pub use zero_order::{
+    WORDS as ZERO_PROBE_WORDS, apart as zeros_apart, host_zeros_ordered, probe as zero_probe, set_host_zeros_ordered,
+};
 pub use lower::{
     d16_integer_views, host_doubles, host_native_half, host_uses_wave32, reciprocal_census, set_host_doubles, set_host_max_wave,
     set_host_native_half, with_fp16_exports, with_host_wave,
@@ -2902,6 +2906,34 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_card_that_orders_the_zeros_is_left_a_maximum_and_a_minimum_as_they_are() {
+        const WORDS: [u32; 16] = [
+            0xD8D8_0000, 0x0100_0000, 0xD8D8_0004, 0x0200_0000, 0x2006_0501, 0x1E08_0501, 0x200A_0280, 0x1E0C_0280,
+            0xD834_0008, 0x0000_0300, 0xD834_000C, 0x0000_0400, 0xD834_0010, 0x0000_0500, 0xD834_0014, 0x0000_0600,
+        ];
+        let translated = |ordered| {
+            move || {
+                let io = StageIo::Cs(ComputeIo { rsrc2: 1 << 15, threads: [32, 1, 1] });
+                Ok(zero_order::with(ordered, || bare(HwStage::Cs, io, false, &WORDS)))
+            }
+        };
+        let was = profile::TEST_VENDOR.get();
+        for vendor in Vendor::ALL {
+            profile::TEST_VENDOR.set(Some(vendor));
+            exact_check::take_shapes();
+            let verdict = exact_check::compare(translated(false), translated(true), 256);
+            let [[_, _, helped], [_, _, alone]] = exact_check::take_shapes();
+            if vendor == Vendor::Nvidia {
+                assert!(matches!(verdict, exact_check::Verdict::Equal { .. }), "{verdict:?}");
+                assert!(alone < helped, "{alone} and {helped} operations");
+            } else {
+                assert!(matches!(verdict, exact_check::Verdict::Same), "{vendor:?}: {verdict:?}");
+            }
+        }
+        profile::TEST_VENDOR.set(was);
     }
 
     #[test]

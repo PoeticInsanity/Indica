@@ -55,6 +55,10 @@ pub(crate) fn set_host_native_half(on: bool) {
     current::emit::set_host_native_half(on);
 }
 
+pub(crate) fn set_host_zeros_ordered(on: bool) {
+    current::emit::set_host_zeros_ordered(on);
+}
+
 pub(crate) fn set_host_vendor(vendor: Vendor) {
     current::emit::set_host_vendor(vendor);
     next::emit::set_host_vendor(convert::next_vendor(vendor));
@@ -133,6 +137,13 @@ impl Translator {
     pub(crate) fn native_half(self) -> bool {
         match self {
             Translator::Current => current::emit::host_native_half(),
+            Translator::Next => false,
+        }
+    }
+
+    pub(crate) fn zeros_ordered(self) -> bool {
+        match self {
+            Translator::Current => current::emit::host_zeros_ordered(),
             Translator::Next => false,
         }
     }

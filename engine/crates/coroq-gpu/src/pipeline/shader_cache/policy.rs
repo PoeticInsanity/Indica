@@ -16,6 +16,7 @@ pub struct TranslatorPolicy {
     pub doubles: bool,
     pub typed_atomics64: bool,
     pub native_half: bool,
+    pub zeros_ordered: bool,
     pub queries: bool,
 }
 
@@ -29,6 +30,7 @@ impl TranslatorPolicy {
         amd::configure(self.vendor_id, self.device_id);
         intel::configure(self.vendor_id, self.typed_atomics64);
         translator::set_host_native_half(self.native_half);
+        translator::set_host_zeros_ordered(self.zeros_ordered);
         translator::set_host_queries(self.queries);
     }
 }
@@ -55,6 +57,7 @@ pub fn host_switches() -> Vec<&'static str> {
         "COROQ_GI_RESOLVE_LDS",
         "COROQ_WAVE64_EXACT",
         "COROQ_NATIVE_HALF",
+        crate::host::ZERO_ORDER,
         vendor_profile::TRIAL_SWITCH,
     ];
     names.extend(
@@ -107,7 +110,8 @@ impl TranslationProfile {
             Self::IntelXe2 => (vendor_profile::INTEL, 0xe20b, (16, 32), true, false),
         };
         let typed_atomics64 = self != Self::Intel;
-        TranslatorPolicy { vendor_id, device_id, wave_lanes, doubles, typed_atomics64, native_half, queries: true }
+        let zeros_ordered = self == Self::Nvidia;
+        TranslatorPolicy { vendor_id, device_id, wave_lanes, doubles, typed_atomics64, native_half, zeros_ordered, queries: true }
     }
 }
 
@@ -170,6 +174,7 @@ mod tests {
                 doubles: sheet.offer.features.has(Feature::Doubles),
                 typed_atomics64: sheet.offer.features.has(Feature::TypedAtomics),
                 native_half: false,
+                zeros_ordered: sheet.vendor == vendor_profile::NVIDIA,
                 queries: true,
             };
             let own = TranslationProfile::ALL.into_iter().find(|p| taken(p.fixture()) == taken(card));
@@ -187,5 +192,13 @@ mod tests {
             assert_eq!(TranslationProfile::parse(profile.name()), Some(profile));
         }
         assert_eq!(TranslationProfile::ALL.len(), key::PROFILES.len());
+    }
+
+    #[test]
+    fn only_the_table_of_nvidia_expects_a_card_that_was_asked_how_it_orders_the_zeros() {
+        for profile in TranslationProfile::ALL {
+            assert_eq!(profile.fixture().zeros_ordered, profile == TranslationProfile::Nvidia, "{}", profile.name());
+        }
+        assert!(host_switches().contains(&"COROQ_NATIVE_ZERO_ORDER"));
     }
 }

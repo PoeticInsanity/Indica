@@ -23,7 +23,7 @@ pub(crate) fn matches(device: &ID3D12Device, queue: &ID3D12CommandQueue) -> Resu
         return Ok(false);
     }
     let (shader, expected) = coroq_shader::emit::half_probe();
-    let actual = match run(device, queue, &shader, expected.len()) {
+    let actual = match written(device, queue, &shader, expected.len()) {
         Ok(actual) => actual,
         Err(e) => {
             tracing::info!(matched = false, error = %e, "half-float probe: did not run");
@@ -48,8 +48,13 @@ pub(crate) fn matches(device: &ID3D12Device, queue: &ID3D12CommandQueue) -> Resu
     Ok(matched)
 }
 
-fn run(device: &ID3D12Device, queue: &ID3D12CommandQueue, shader: &[u8], count: usize) -> Result<Vec<[u32; 2]>> {
-    let size = (count * size_of::<[u32; 2]>()) as u64;
+pub(super) fn written<const WORDS: usize>(
+    device: &ID3D12Device,
+    queue: &ID3D12CommandQueue,
+    shader: &[u8],
+    count: usize,
+) -> Result<Vec<[u32; WORDS]>> {
+    let size = (count * size_of::<[u32; WORDS]>()) as u64;
     let output = D3D12_ROOT_PARAMETER {
         ParameterType: D3D12_ROOT_PARAMETER_TYPE_UAV,
         Anonymous: D3D12_ROOT_PARAMETER_0 {
@@ -117,7 +122,7 @@ fn run(device: &ID3D12Device, queue: &ID3D12CommandQueue, shader: &[u8], count: 
             readback.Unmap(0, Some(&D3D12_RANGE::default()));
             return Err(Error::empty());
         }
-        let words = std::slice::from_raw_parts(mapped.cast::<[u32; 2]>(), count).to_vec();
+        let words = std::slice::from_raw_parts(mapped.cast::<[u32; WORDS]>(), count).to_vec();
         readback.Unmap(0, Some(&D3D12_RANGE::default()));
         Ok(words)
     }

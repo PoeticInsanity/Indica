@@ -116,6 +116,9 @@ fn build_for(translator: Translator) -> [u8; 32] {
     if translator.native_half() {
         hash.update(b"native f16 narrowing");
     }
+    if translator.zeros_ordered() {
+        hash.update(b"maximum and minimum that order the zeros");
+    }
     hash.update(&super::code_digest::SHADER_CACHE);
     hash.update(&translator.loop_limit().to_le_bytes());
     hash.update(&translator.view_heap_limit().to_le_bytes());

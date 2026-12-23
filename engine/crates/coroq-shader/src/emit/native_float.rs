@@ -37,6 +37,7 @@ pub(super) fn parse(value: Option<&str>) -> bool {
 pub(super) fn exact_zeros() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| parse(std::env::var("COROQ_NATIVE_MAX_MIN_EXACT").ok().as_deref()))
+        && !super::super::host_zeros_ordered()
 }
 
 pub(super) fn takes() -> bool {

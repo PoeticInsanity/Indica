@@ -236,6 +236,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   branches by the wave on NVIDIA cards, as the console does and as the other two already did. The picture is the same,
   the programs are half as long, and they keep fewer values at once. What it saves on a card is not measured
   (`COROQ_HAIR_SHADOWS_WIDE=0`).
+- **Engine and performance:** On an NVIDIA card, a small program asks the card at the start how it orders the two zeros
+  in a maximum and a minimum. When it does as the console, the shaders leave these operations alone; each carried three
+  to six more to put the zeros in order. The picture is the same. A card that answers otherwise, or not at all, keeps
+  them (`COROQ_NATIVE_ZERO_ORDER=0`: kept on every card; `1`: any card is asked).
 
 ### Fixed
 

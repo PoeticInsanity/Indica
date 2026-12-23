@@ -91,6 +91,19 @@ pub fn check_flow(
     )
 }
 
+pub fn check_zero_order(
+    c: &Container,
+    native: &NativeProgram,
+    p: &ir::Program,
+    st: &structure::Structured,
+    io: &io::Io,
+    res: &resource::Resources,
+    seeds: u32,
+) -> Verdict {
+    let translated = |ordered| move || super::zero_order::with(ordered, || super::emit(c, native, p, st, io, res));
+    compare(translated(false), translated(true), seeds)
+}
+
 pub fn check_mesh_outputs(
     c: &Container,
     native: &NativeProgram,

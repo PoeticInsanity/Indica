@@ -23,8 +23,10 @@ pub(super) enum Comparison {
     MeshOutputs,
     Execz,
     WideTiles,
+    NestedJoins,
     Meetings,
     Halves,
+    ZeroOrder,
 }
 
 type Compare =
@@ -39,8 +41,10 @@ pub(super) fn comparison() -> Comparison {
             "mesh" => Comparison::MeshOutputs,
             "execz" => Comparison::Execz,
             "wide_tiles" => Comparison::WideTiles,
+            "nests" => Comparison::NestedJoins,
             "meetings" => Comparison::Meetings,
             "halves" => Comparison::Halves,
+            "zeros" => Comparison::ZeroOrder,
             _ => Comparison::ExactLot,
         }
     })
@@ -317,8 +321,10 @@ fn compare_exact(s: &Subject<'_>, a: &Analysed<'_>, seeds: u32, translated: bool
         Comparison::MeshOutputs => exact_check::check_mesh_outputs,
         Comparison::ExactLot | Comparison::Execz => exact_check::check,
         Comparison::WideTiles => check_wide_tiles,
+        Comparison::NestedJoins => exact_check::check_nested_joins,
         Comparison::Meetings => exact_check::check_meetings,
         Comparison::Halves => exact_check::check_halves,
+        Comparison::ZeroOrder => exact_check::check_zero_order,
     };
     let (structured, io, resources) = (&a.structured, &a.io, &a.resources);
     let verdict = compare(

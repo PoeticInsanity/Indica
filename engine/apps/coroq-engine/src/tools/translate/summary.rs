@@ -238,8 +238,10 @@ fn write_exact(out: &mut Summary, t: &Tally, seeds: u32, compared: Comparison) {
         }
         Comparison::ExactLot | Comparison::Execz => "the exact lot",
         Comparison::WideTiles => "the widened tile word (COROQ_WIDE_TILES)",
+        Comparison::NestedJoins => "the joins that no branch ends (COROQ_NEST_JOINS)",
         Comparison::Meetings => "the meetings of the waves of a group",
         Comparison::Halves => "what the lanes of a group share",
+        Comparison::ZeroOrder => "a card that orders the zeros of a maximum and a minimum",
     };
     let changed_into = match compared {
         Comparison::WideTiles => "programs proven over every input".to_owned(),

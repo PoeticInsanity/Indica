@@ -199,6 +199,7 @@ fn every_program_of_a_file_runs_on_the_card_asked_for_and_its_like_or_is_named()
     amd::configure(asked.vendor, asked.device);
     intel::configure(asked.vendor, has_typed_atomics(asked));
     translator::set_host_native_half(asked.vendor == vendor_profile::AMD);
+    translator::set_host_zeros_ordered(asked.vendor == vendor_profile::NVIDIA);
     translator::set_host_queries(traces(asked.offer.ray_tracing));
     let views = view_heap_size();
     translator::set_view_heap_limit(views - 1);

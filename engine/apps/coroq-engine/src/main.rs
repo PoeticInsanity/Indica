@@ -147,7 +147,10 @@ enum Command {
             without the widened tile word (`COROQ_WIDE_TILES`), and a change proven on the program's patched \
             ranges; with `COROQ_EXACT_OF=meetings`, nothing is run: each sync of a group is proven to be met by \
             every wave of the group; with `COROQ_EXACT_OF=halves`, nothing is run either: each place that may be \
-            read and written, or written twice, with no barrier between the two is listed")]
+            read and written, or written twice, with no barrier between the two is listed; \
+            with `COROQ_EXACT_OF=nests`, again without the joins put inside one another (`COROQ_NEST_JOINS`); \
+            with `COROQ_EXACT_OF=zeros` and `COROQ_HOST_VENDOR=nvidia`, for a card that orders the zeros of \
+            a maximum and a minimum and for one that does not")]
         #[arg(long)]
         exact: bool,
         #[arg(help = "How many threads work (by default, one per logical core)")]
@@ -540,7 +543,13 @@ fn main() -> ExitCode {
     if !session && matches!(cli.command, Command::Prepare { .. } | Command::Precompile { .. }) {
         aslr::report();
     }
+    if !session && matches!(cli.command, Command::Precompile { check: false, .. } | Command::FrameReplay(_)) {
+        coroq_hle::memory::census::begin(Some(std::process::id()));
+    }
     coroq_hle::settings::report_switches();
+    if matches!(cli.command, Command::Precompile { .. }) {
+        coroq_hle::settings::ray_tracing_ahead();
+    }
     if let Err(why) = simulated {
         tracing::error!("{why}");
         problem("usage.bad-argument", &why, CPU_AS_FIX, 1);
@@ -580,7 +589,7 @@ fn start_session(prepare: bool) {
         coroq_hle::memory::commit::page_file_for_session();
     }
     coroq_hle::diag::start_memory::start();
-    coroq_hle::memory::census::begin();
+    coroq_hle::memory::census::begin(None);
     coroq_hle::settings::watch_driver_cache(if prepare { prepare::player_capabilities() } else { None }, false);
     let engine = format!("coroq {} {}", env!("CARGO_PKG_VERSION"), env!("COROQ_COMMIT"));
     match &log {
@@ -659,6 +668,7 @@ fn command(command: Command) -> Result<()> {
                 });
                 prepare::child(args, || launch.start(true, &title_args))
             } else {
+                coroq_hle::modules::system::lifecycle::stay_awake_to_prepare();
                 prepare::run(&args)
             }
         }
@@ -666,6 +676,7 @@ fn command(command: Command) -> Result<()> {
         Command::Precompile { cache, check, console, manifest, threads, background } => {
             let background_requested = precompile::lower(threads, background);
             if !check {
+                precompile::behind_the_others();
                 let quiet = precompile::quiet::start(background_requested);
                 power::record(Phase::Precompile {
                     background_requested: background_requested || quiet,
