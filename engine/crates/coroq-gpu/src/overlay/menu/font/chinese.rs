@@ -63,9 +63,11 @@ pub fn chinese_family() -> Option<PCWSTR> {
     select().map(|at| FAMILIES[at])
 }
 
-pub(super) fn face(collection: &IDWriteFontCollection) -> Option<IDWriteFontFace> {
+pub(super) const STRONG: i32 = 600;
+
+pub(super) fn faces(collection: &IDWriteFontCollection) -> Option<(IDWriteFontFace, IDWriteFontFace)> {
     let (family, _) = family(collection, &[chinese_family()?])?;
-    system_face(&family, 400).ok()
+    Some((system_face(&family, 400).ok()?, system_face(&family, 700).ok()?))
 }
 
 impl Font {
@@ -124,6 +126,23 @@ mod tests {
             for c in OUTPUTS.iter().flat_map(|name| name.chars()) {
                 assert!(face.own(c).is_some_and(|glyph| glyph.width > 0), "{style:?} {c}");
             }
+        }
+    }
+
+    #[test]
+    fn a_heading_is_heavier_than_a_row() {
+        let font = build(1., Script::Chinese, Set::Menu).unwrap();
+        let ink = |style: Style, c: char| {
+            let glyph = font.face(style).own(c).unwrap();
+            let across = glyph.x as usize..(glyph.x + glyph.width) as usize;
+            (glyph.y..glyph.y + glyph.height)
+                .flat_map(|y| &font.pixels[(y * font.width) as usize..][across.clone()])
+                .map(|&p| f64::from(p) / 255.)
+                .sum::<f64>()
+        };
+        for c in "图形阴影质量显示操控".chars() {
+            let (row, heading) = (ink(Style::Nav, c), ink(Style::Head, c));
+            assert!(heading > row * 1.15, "{c}: {row:.1} in a row, {heading:.1} in a heading");
         }
     }
 }

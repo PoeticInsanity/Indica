@@ -385,8 +385,8 @@ pub(crate) fn build(scale: f32, script: Script, set: Set) -> windows::core::Resu
     let scale = scale.clamp(0.25, 4.0);
     let (factory, collection) = system_fonts()?;
     let (extra, chinese) = if script == Script::Chinese {
-        let face = chinese::face(&collection).ok_or_else(windows::core::Error::empty)?;
-        (chinese::characters(), Some(face))
+        let faces = chinese::faces(&collection).ok_or_else(windows::core::Error::empty)?;
+        (chinese::characters(), Some(faces))
     } else {
         (&[][..], None)
     };
@@ -401,9 +401,9 @@ pub(crate) fn build(scale: f32, script: Script, set: Set) -> windows::core::Resu
     let mono_family = family(&collection, &mono_names).map_or_else(|| text_family.clone(), |(f, _)| f);
     let codepoints: Vec<u32> = (0..SLOTS).map(|s| char_of(s) as u32).collect();
     let chinese = chinese
-        .map(|face| {
+        .map(|(plain, strong)| {
             let codes: Vec<u32> = extra.iter().copied().map(u32::from).collect();
-            load(face, &codes)
+            Ok::<_, windows::core::Error>((load(plain, &codes)?, load(strong, &codes)?))
         })
         .transpose()?;
     let mut shelf = Shelf::new(1024);
@@ -446,9 +446,12 @@ pub(crate) fn build(scale: f32, script: Script, set: Set) -> windows::core::Resu
                 s,
             )
         });
-        let more = chinese
-            .iter()
-            .flat_map(|face| (0..extra.len()).map(move |s| (face, s)));
+        let more = chinese.iter().flat_map(|(plain, strong)| {
+            (0..extra.len()).map(move |s| {
+                let heavy = weight >= chinese::STRONG && strong.indices[s] != 0;
+                (if heavy { strong } else { plain }, s)
+            })
+        });
         for (slot, (from, index_in_face)) in fixed.chain(more).enumerate() {
             let index = from.indices[index_in_face];
             if index == 0 || !wanted(style, slot) {
