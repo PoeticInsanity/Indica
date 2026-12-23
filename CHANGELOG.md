@@ -44,6 +44,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   it (`COROQ_F10_LISTS=0` in the game, `COROQ_LAUNCHER_LISTS=0` in the launcher: arrows, as before).
 - **Launcher and in-game menu:** A switch you have not set, which stays as the game has it, rests in the middle. It
   stood on the side of Off, whatever the game did. A click turns it on first, and Left or Right turns it off or on.
+- **Launcher and in-game menu:** The help of Upscaling says what it does: render at a lower resolution, then upscale,
+  for higher FPS. It only told what Off does.
 
 ### Fixed
 

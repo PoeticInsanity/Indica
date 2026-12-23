@@ -683,7 +683,7 @@
   "ui.generator": "Generador de fotogramas",
   "ui.texture": "Detalle de texturas",
   "texture.status.small_profile": "Perfil de poca VRAM activo, nivel {0}: falta memoria en la tarjeta gráfica. Elige «{1}» para desactivarlo.",
-  "ui.help.upscaler": "Desactivado: el juego hace su propio escalado, a partir de su escala de renderizado.",
+  "ui.help.upscaler": "Renderiza a menor resolución y luego reescala: más FPS. Desactivado: el juego hace su propio escalado, a partir de su escala de renderizado.",
   "ui.help.scale": "Más bajo: más FPS, imagen menos nítida.",
   "ui.render_scale": "Resolución interna",
   "ui.help.render_scale": "Porcentaje de la resolución de salida.",

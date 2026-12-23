@@ -659,7 +659,7 @@
   "ui.scale": "Tryb skalowania",
   "ui.generator": "Generator klatek",
   "ui.texture": "Szczegóły tekstur",
-  "ui.help.upscaler": "Wył.: gra sama skaluje obraz, zaczynając od swojej skali renderowania.",
+  "ui.help.upscaler": "Renderuje w niższej rozdzielczości, a potem skaluje obraz: więcej FPS. Wył.: gra sama skaluje obraz, zaczynając od swojej skali renderowania.",
   "ui.help.scale": "Niższa wartość daje więcej FPS, ale mniej ostry obraz.",
   "ui.render_scale": "Rozdzielczość wewnętrzna",
   "ui.help.render_scale": "Procent rozdzielczości wyjściowej.",

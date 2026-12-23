@@ -683,7 +683,7 @@
   "ui.generator": "Bildgenerator",
   "ui.texture": "Texturdetails",
   "texture.status.small_profile": "Profil für wenig VRAM aktiv, Stufe {0}: Der Grafikkarte fehlt Speicher. „{1}“ wählen, um es abzuschalten.",
-  "ui.help.upscaler": "Aus: Das Spiel skaliert selbst hoch, ausgehend von seiner Render-Skalierung.",
+  "ui.help.upscaler": "Rendert in niedrigerer Auflösung und skaliert dann hoch: mehr FPS. Aus: Das Spiel skaliert selbst hoch, ausgehend von seiner Render-Skalierung.",
   "ui.help.scale": "Niedriger: mehr FPS, weniger scharfes Bild.",
   "ui.render_scale": "Interne Auflösung",
   "ui.help.render_scale": "Prozent der Ausgabeauflösung.",

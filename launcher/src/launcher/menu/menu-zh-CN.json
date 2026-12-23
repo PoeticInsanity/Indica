@@ -659,7 +659,7 @@
   "ui.scale": "超分辨率模式",
   "ui.generator": "帧生成器",
   "ui.texture": "纹理细节",
-  "ui.help.upscaler": "关：由游戏自行放大画面，以其渲染比例为起点。",
+  "ui.help.upscaler": "先以较低分辨率渲染，再进行超分：帧率更高。关：由游戏自行放大画面，以其渲染比例为起点。",
   "ui.help.scale": "调低可提升帧率，画面会变柔和。",
   "ui.render_scale": "内部分辨率",
   "ui.help.render_scale": "相对于输出分辨率的百分比。",

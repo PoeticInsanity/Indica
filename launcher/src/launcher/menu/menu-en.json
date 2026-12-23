@@ -659,7 +659,7 @@
   "ui.scale": "Upscaling mode",
   "ui.generator": "Frame generator",
   "ui.texture": "Texture detail",
-  "ui.help.upscaler": "Off: the game does its own upscaling, from its render scale.",
+  "ui.help.upscaler": "Renders at a lower resolution, then upscales: higher FPS. Off: the game does its own upscaling, from its render scale.",
   "ui.help.scale": "Lower: higher FPS, softer image.",
   "ui.render_scale": "Internal resolution",
   "ui.help.render_scale": "Percentage of the output resolution.",

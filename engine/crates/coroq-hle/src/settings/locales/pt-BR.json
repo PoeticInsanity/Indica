@@ -683,7 +683,7 @@
   "ui.generator": "Gerador de quadros",
   "ui.texture": "Detalhe das texturas",
   "texture.status.small_profile": "Perfil de pouca VRAM ativo, nível {0}: falta memória na placa de vídeo. Escolha “{1}” para desativá-lo.",
-  "ui.help.upscaler": "Desativado: o jogo faz o próprio upscaling, a partir da sua escala de renderização.",
+  "ui.help.upscaler": "Renderiza em resolução menor e depois faz o upscaling: mais FPS. Desativado: o jogo faz o próprio upscaling, a partir da sua escala de renderização.",
   "ui.help.scale": "Mais baixo: mais FPS, imagem menos nítida.",
   "ui.render_scale": "Resolução interna",
   "ui.help.render_scale": "Porcentagem da resolução de saída.",

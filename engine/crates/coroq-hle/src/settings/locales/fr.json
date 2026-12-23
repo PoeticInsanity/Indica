@@ -683,7 +683,7 @@
   "ui.generator": "Générateur d’images",
   "ui.texture": "Détail des textures",
   "texture.status.small_profile": "Profil faible VRAM actif, palier {0} : la carte graphique manque de mémoire. Choisissez « {1} » pour le désactiver.",
-  "ui.help.upscaler": "Désactivé : le jeu fait sa propre mise à l’échelle, à partir de son échelle de rendu.",
+  "ui.help.upscaler": "Calcule l’image en résolution plus basse, puis l’agrandit : plus de FPS. Désactivé : le jeu fait sa propre mise à l’échelle, à partir de son échelle de rendu.",
   "ui.help.scale": "Plus bas : plus de FPS, image moins nette.",
   "ui.render_scale": "Résolution interne",
   "ui.help.render_scale": "En pourcentage de la résolution de sortie.",

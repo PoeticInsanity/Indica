@@ -683,7 +683,7 @@
   "ui.generator": "Frame generator",
   "ui.texture": "Texture detail",
   "texture.status.small_profile": "Low-VRAM profile on, step {0}: the graphics card is short of memory. Choose {1} to turn it off.",
-  "ui.help.upscaler": "Off: the game does its own upscaling, from its render scale.",
+  "ui.help.upscaler": "Renders at a lower resolution, then upscales: higher FPS. Off: the game does its own upscaling, from its render scale.",
   "ui.help.scale": "Lower: higher FPS, softer image.",
   "ui.render_scale": "Internal resolution",
   "ui.help.render_scale": "Percentage of the output resolution.",

@@ -683,7 +683,7 @@
   "ui.generator": "Generator klatek",
   "ui.texture": "Szczegóły tekstur",
   "texture.status.small_profile": "Profil małej VRAM aktywny, poziom {0}: karcie graficznej brakuje pamięci. Wybierz „{1}”, aby go wyłączyć.",
-  "ui.help.upscaler": "Wył.: gra sama skaluje obraz, zaczynając od swojej skali renderowania.",
+  "ui.help.upscaler": "Renderuje w niższej rozdzielczości, a potem skaluje obraz: więcej FPS. Wył.: gra sama skaluje obraz, zaczynając od swojej skali renderowania.",
   "ui.help.scale": "Niższa wartość daje więcej FPS, ale mniej ostry obraz.",
   "ui.render_scale": "Rozdzielczość wewnętrzna",
   "ui.help.render_scale": "Procent rozdzielczości wyjściowej.",

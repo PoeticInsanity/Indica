@@ -659,7 +659,7 @@
   "ui.scale": "Modalità di upscaling",
   "ui.generator": "Generatore di fotogrammi",
   "ui.texture": "Dettaglio texture",
-  "ui.help.upscaler": "Disattivo: il gioco esegue il proprio upscaling, a partire dalla sua scala di rendering.",
+  "ui.help.upscaler": "Renderizza a una risoluzione più bassa, poi esegue l’upscaling: più FPS. Disattivo: il gioco esegue il proprio upscaling, a partire dalla sua scala di rendering.",
   "ui.help.scale": "Più basso: più FPS, immagine meno nitida.",
   "ui.render_scale": "Risoluzione interna",
   "ui.help.render_scale": "Percentuale della risoluzione di uscita.",
