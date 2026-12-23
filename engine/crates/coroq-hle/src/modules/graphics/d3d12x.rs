@@ -23,6 +23,7 @@ pub fn report_failures() {
     coroq_gpu::on_failure(stop_on_gpu_failure);
     coroq_gpu::on_hang(hung);
     coroq_gpu::on_out_of_memory(report::out_of_memory);
+    coroq_loader::count_pictures_with(coroq_gpu::submission::queue::presented);
     report::add_section("graphics card", coroq_gpu::crash_details);
     report::add_section("stall watch", coroq_gpu::last_stall_report);
     report::add_section("xefg mfg", coroq_gpu::presentation::framegen::xefg_mfg::report_line);

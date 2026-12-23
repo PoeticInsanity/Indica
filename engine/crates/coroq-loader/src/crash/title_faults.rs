@@ -13,6 +13,7 @@ use windows_sys::Win32::System::Memory::{
     MEM_COMMIT, MEMORY_BASIC_INFORMATION, PAGE_EXECUTE_READWRITE, PAGE_GUARD, PAGE_READWRITE, VirtualQuery,
 };
 
+use super::script_vm;
 use super::unwind::diagnostic_read;
 
 const KNOWN_IMAGE: &str = "coroq-image-b99f876b74d4a77f.dll";
@@ -38,7 +39,7 @@ pub(super) struct ScriptVm {
     pub(super) code: &'static [(usize, &'static [u8])],
 }
 
-const SCRIPT_VM: ScriptVm = ScriptVm {
+pub(super) const SCRIPT_VM: ScriptVm = ScriptVm {
     body: 0x3de256c..0x3de9bab,
     thread_slot: 0x58,
     stack_slot: 0x70,
@@ -182,6 +183,7 @@ fn ends(value: Option<&str>) -> bool {
 pub(super) fn read_switches() {
     SCRIPT_FAULT_ENDS.store(ends(std::env::var("COROQ_SCRIPT_FAULT").ok().as_deref()), Relaxed);
     ENTITY_FAULT_ENDS.store(ends(std::env::var("COROQ_ENTITY_FAULT").ok().as_deref()), Relaxed);
+    script_vm::read_switch();
 }
 
 fn same_name(name: &[u16], known: &str) -> bool {
@@ -211,12 +213,36 @@ fn writable(address: usize) -> bool {
         && matches!(info.Protect & 0xff, PAGE_READWRITE | PAGE_EXECUTE_READWRITE)
 }
 
-fn code_holds(base: usize, code: &[(usize, &[u8])], read: &impl Fn(usize, &mut [u8]) -> bool) -> bool {
+pub(super) fn code_holds(base: usize, code: &[(usize, &[u8])], read: &impl Fn(usize, &mut [u8]) -> bool) -> bool {
     let mut found = [0u8; 32];
     code.iter().all(|&(rva, want)| {
         let Some(found) = found.get_mut(..want.len()) else { return false };
         base.checked_add(rva).is_some_and(|at| read(at, found)) && found == want
     })
+}
+
+pub(super) fn word(at: usize, read: &impl Fn(usize, &mut [u8]) -> bool) -> Option<usize> {
+    let mut bytes = [0u8; 8];
+    read(at, &mut bytes).then(|| usize::from_le_bytes(bytes))
+}
+
+pub(super) fn running_thread(
+    vm: &ScriptVm,
+    base: usize,
+    rsp: usize,
+    read: &impl Fn(usize, &mut [u8]) -> bool,
+) -> Option<usize> {
+    if !code_holds(base, vm.code, read) {
+        return None;
+    }
+    let thread = word(rsp.checked_add(vm.thread_slot)?, read)?;
+    let stack = word(rsp.checked_add(vm.stack_slot)?, read)?;
+    let mut state = [0u8];
+    let runs = thread >= NULL_PAGE_END
+        && stack == thread.checked_add(vm.stack_field)?
+        && read(thread.checked_add(vm.state_field)?, &mut state)
+        && state[0] == vm.running;
+    runs.then_some(thread)
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -237,26 +263,10 @@ pub(super) fn script_call_end(
     if !matches!(kind, 0 | 1) || address >= NULL_PAGE_END || !vm.body.contains(&rip.checked_sub(base)?) {
         return None;
     }
-    let word = |at: usize| {
-        let mut b = [0u8; 8];
-        read(at, &mut b).then(|| usize::from_le_bytes(b))
-    };
-    if !code_holds(base, vm.code, &read) {
-        return None;
-    }
-    let thread = word(rsp.checked_add(vm.thread_slot)?)?;
-    let stack = word(rsp.checked_add(vm.stack_slot)?)?;
-    let mut state = [0u8];
-    if thread < NULL_PAGE_END
-        || stack != thread.checked_add(vm.stack_field)?
-        || !read(thread.checked_add(vm.state_field)?, &mut state)
-        || state[0] != vm.running
-        || word(rsp.checked_add(vm.return_slot)?)? != base.checked_add(vm.called_from)?
-        || word(rsp.checked_add(vm.wrapper_slot)?)? != base.checked_add(vm.wrapper_return)?
-    {
-        return None;
-    }
-    Some(ScriptCallEnd { thread, resume: base.checked_add(vm.exit)? })
+    let thread = running_thread(vm, base, rsp, &read)?;
+    let called = word(rsp.checked_add(vm.return_slot)?, &read)? == base.checked_add(vm.called_from)?
+        && word(rsp.checked_add(vm.wrapper_slot)?, &read)? == base.checked_add(vm.wrapper_return)?;
+    called.then_some(ScriptCallEnd { thread, resume: base.checked_add(vm.exit)? })
 }
 
 impl NullRead {
@@ -300,7 +310,10 @@ unsafe fn past_script_null_pointer(info: *mut EXCEPTION_POINTERS) -> bool {
         return false;
     }
     let rip = context.Rip as usize;
-    let Some(base) = known_image_at(rip) else { return false };
+    let Some(base) = script_vm::image_of(rip).or_else(|| known_image_at(rip)) else { return false };
+    if kind == 0 && script_vm::skip(base, address, context) {
+        return true;
+    }
     let Some(end) = script_call_end(&SCRIPT_VM, base, rip, context.Rsp as usize, kind, address, diagnostic_read)
     else {
         return false;
@@ -363,13 +376,13 @@ pub(super) unsafe fn recover(info: *mut EXCEPTION_POINTERS) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
 
-    struct Memory(Vec<(usize, Vec<u8>)>);
+    pub(in crate::crash) struct Memory(Vec<(usize, Vec<u8>)>);
 
     impl Memory {
-        fn of_a_script_call(base: usize, rsp: usize, thread: usize) -> Memory {
+        pub(in crate::crash) fn of_a_script_call(base: usize, rsp: usize, thread: usize) -> Memory {
             let mut regions: Vec<(usize, Vec<u8>)> =
                 SCRIPT_VM.code.iter().map(|&(rva, bytes)| (base + rva, bytes.to_vec())).collect();
             let mut word = |at: usize, value: usize| regions.push((at, value.to_le_bytes().to_vec()));
@@ -381,12 +394,12 @@ mod tests {
             Memory(regions)
         }
 
-        fn set(&mut self, at: usize, bytes: &[u8]) {
+        pub(in crate::crash) fn set(&mut self, at: usize, bytes: &[u8]) {
             self.0.retain(|(start, b)| at + bytes.len() <= *start || *start + b.len() <= at);
             self.0.push((at, bytes.to_vec()));
         }
 
-        fn read(&self, at: usize, buf: &mut [u8]) -> bool {
+        pub(in crate::crash) fn read(&self, at: usize, buf: &mut [u8]) -> bool {
             let Some((start, bytes)) =
                 self.0.iter().find(|(start, b)| at >= *start && at + buf.len() <= start + b.len())
             else {

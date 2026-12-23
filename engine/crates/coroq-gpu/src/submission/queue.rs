@@ -1019,7 +1019,7 @@ pub fn on_present(hook: fn()) {
     let _ = PRESENT_HOOK.set(hook);
 }
 
-pub(crate) fn presented() -> u64 {
+pub fn presented() -> u64 {
     PRESENT_COUNT.load(Ordering::Relaxed)
 }
 

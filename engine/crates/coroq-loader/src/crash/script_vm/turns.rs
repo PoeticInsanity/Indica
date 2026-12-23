@@ -1,0 +1,214 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+const PLACES: usize = 64;
+const PAUSE_US: u64 = 2_000;
+const LONGEST_US: u64 = 250_000;
+const MOST: u64 = 4_096;
+const ROOM_FOR_ALL: u64 = 8;
+const BEAT_US: u64 = 100_000;
+const BEATS: u32 = 10;
+const QUIET_US: u64 = 60_000_000;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Where {
+    pub(super) thread: usize,
+    pub(super) instruction: usize,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Turn {
+    Skip { times: u64 },
+    Loop { reads: u64, us: u64 },
+    End,
+}
+
+#[derive(Clone, Copy)]
+struct Series {
+    first: u64,
+    last: u64,
+    count: u64,
+}
+
+impl Series {
+    const NONE: Series = Series { first: 0, last: 0, count: 0 };
+
+    fn step(&mut self, now: u64, room: u64) -> bool {
+        if self.count == 0 || now.saturating_sub(self.last) >= PAUSE_US {
+            (self.first, self.count) = (now, 0);
+        }
+        self.last = now;
+        self.count += 1;
+        self.count > MOST * room || self.lasted() >= LONGEST_US * room
+    }
+
+    fn lasted(&self) -> u64 {
+        self.last.saturating_sub(self.first)
+    }
+}
+
+struct Still {
+    pictures: u64,
+    last: u64,
+    beats: u32,
+}
+
+impl Still {
+    fn step(&mut self, pictures: Option<u64>, now: u64) -> bool {
+        let Some(pictures) = pictures else { return false };
+        if pictures != self.pictures {
+            *self = Still { pictures, last: now, beats: 0 };
+        } else if now.saturating_sub(self.last) >= BEAT_US {
+            (self.last, self.beats) = (now, self.beats + 1);
+        }
+        self.beats >= BEATS
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Place {
+    at: Option<Where>,
+    series: Series,
+    times: u64,
+    loops: bool,
+}
+
+impl Place {
+    const FREE: Place = Place { at: None, series: Series::NONE, times: 0, loops: false };
+}
+
+pub(super) struct Turns {
+    all: Series,
+    still: Still,
+    places: [Place; PLACES],
+}
+
+impl Turns {
+    pub(super) const fn new() -> Turns {
+        Turns { all: Series::NONE, still: Still { pictures: 0, last: 0, beats: 0 }, places: [Place::FREE; PLACES] }
+    }
+
+    fn place(&mut self, at: Where) -> usize {
+        let known = self.places.iter().position(|place| place.at == Some(at));
+        known.unwrap_or_else(|| {
+            let longest_quiet = |&i: &usize| (self.places[i].at.is_some(), self.places[i].series.last);
+            let i = (0..PLACES).min_by_key(longest_quiet).unwrap_or_default();
+            self.places[i] = Place { at: Some(at), ..Place::FREE };
+            i
+        })
+    }
+
+    pub(super) fn take(&mut self, at: Where, pictures: Option<u64>, now: u64) -> Turn {
+        let i = self.place(at);
+        let place = &mut self.places[i];
+        if place.loops && now.saturating_sub(place.series.last) < QUIET_US {
+            place.series.last = now;
+            return Turn::End;
+        }
+        let here = place.series.step(now, 1);
+        let anywhere = self.all.step(now, ROOM_FOR_ALL);
+        let still = self.still.step(pictures, now);
+        place.loops = here || anywhere || still;
+        if place.loops {
+            let (reads, us) = (place.series.count, place.series.lasted());
+            (place.series.count, self.all.count, self.still.beats) = (0, 0, 0);
+            return Turn::Loop { reads, us };
+        }
+        place.times += 1;
+        Turn::Skip { times: place.times }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const A: Where = Where { thread: 0x1000, instruction: 0x2000 };
+
+    fn after(turns: &mut Turns, picture: impl Fn(u64) -> Option<u64>, every_us: u64, most: u64) -> Option<(u64, u64)> {
+        (0..most).find_map(|i| match turns.take(A, picture(i * every_us), i * every_us) {
+            Turn::Skip { times } => {
+                assert_eq!(times, i + 1);
+                None
+            }
+            Turn::Loop { .. } => Some((i + 1, i * every_us)),
+            Turn::End => panic!("ended before a loop was told"),
+        })
+    }
+
+    #[test]
+    fn a_script_that_meets_the_same_empty_pointer_at_every_picture_goes_on() {
+        let mut turns = Turns::new();
+        for picture in 0..10_000u64 {
+            for read in 0..40 {
+                let now = picture * 8_333 + read * 20;
+                assert_eq!(turns.take(A, Some(picture), now), Turn::Skip { times: picture * 40 + read + 1 });
+            }
+        }
+    }
+
+    #[test]
+    fn reads_without_a_pause_are_a_loop_by_their_number_or_by_their_time() {
+        assert_eq!(after(&mut Turns::new(), |_| None, 10, 10_000), Some((4_097, 40_960)));
+        assert_eq!(after(&mut Turns::new(), |_| None, 1_000, 10_000), Some((251, 250_000)));
+        assert_eq!(after(&mut Turns::new(), |_| None, 1_999, 10_000).map(|(reads, _)| reads), Some(127));
+        assert_eq!(after(&mut Turns::new(), |_| None, 2_000, 100_000), None);
+    }
+
+    #[test]
+    fn slower_reads_are_a_loop_when_the_game_shows_no_picture_for_a_second() {
+        let frozen = |_| Some(7);
+        assert_eq!(after(&mut Turns::new(), frozen, 5_000, 10_000).map(|(_, us)| us), Some(1_000_000));
+        assert_eq!(after(&mut Turns::new(), frozen, 700_000, 10_000).map(|(_, us)| us), Some(7_000_000));
+        let shown = |us: u64| Some(us / 900_000);
+        assert_eq!(after(&mut Turns::new(), shown, 5_000, 10_000), None);
+    }
+
+    #[test]
+    fn one_long_picture_between_two_reads_is_no_loop() {
+        let mut turns = Turns::new();
+        for i in 0..100 {
+            assert!(matches!(turns.take(A, Some(7), i * 20), Turn::Skip { .. }));
+        }
+        assert!(matches!(turns.take(A, Some(7), 9_000_000), Turn::Skip { .. }));
+        assert!(matches!(turns.take(A, Some(8), 9_020_000), Turn::Skip { .. }));
+    }
+
+    #[test]
+    fn a_loop_through_many_places_is_a_loop_too() {
+        let mut turns = Turns::new();
+        let at = |i: u64| Where { thread: 0x1000, instruction: 0x2000 + (i % 200) as usize };
+        let found = (0..100_000).find(|&i| matches!(turns.take(at(i), None, i * 10), Turn::Loop { .. }));
+        assert_eq!(found, Some(MOST * ROOM_FOR_ALL));
+    }
+
+    #[test]
+    fn a_place_that_loops_ends_its_script_until_a_minute_passes_without_it() {
+        let mut turns = Turns::new();
+        let (_, from) = after(&mut turns, |_| None, 10, 10_000).unwrap();
+        let other = Where { thread: 0x3000, ..A };
+        for i in 1..1_000 {
+            assert_eq!(turns.take(A, None, from + i * 16_667), Turn::End);
+            assert_eq!(turns.take(other, None, from + i * 16_667 + 8_000), Turn::Skip { times: i });
+        }
+        let last = from + 999 * 16_667;
+        assert_eq!(turns.take(A, None, last + QUIET_US - 1), Turn::End);
+        let later = last + QUIET_US - 1 + QUIET_US;
+        assert!(matches!(turns.take(A, None, later), Turn::Skip { .. }));
+    }
+
+    #[test]
+    fn a_full_table_gives_the_place_of_the_one_quiet_for_the_longest() {
+        let mut turns = Turns::new();
+        let at = |i: usize| Where { thread: 0x1000, instruction: i };
+        for i in 0..PLACES {
+            assert_eq!(turns.take(at(i), None, 10_000 * (i as u64 + 1)), Turn::Skip { times: 1 });
+        }
+        let now = 10_000 * (PLACES as u64 + 1);
+        assert_eq!(turns.take(at(0), None, now), Turn::Skip { times: 2 });
+        assert_eq!(turns.take(at(PLACES), None, now + 10_000), Turn::Skip { times: 1 });
+        assert_eq!(turns.take(at(0), None, now + 20_000), Turn::Skip { times: 3 });
+        assert_eq!(turns.take(at(2), None, now + 30_000), Turn::Skip { times: 2 });
+        assert_eq!(turns.take(at(1), None, now + 40_000), Turn::Skip { times: 1 });
+    }
+}

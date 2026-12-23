@@ -14,6 +14,7 @@ mod journal;
 mod last_words;
 pub(crate) mod pool_wait;
 pub(crate) mod registry_release;
+pub(crate) mod script_vm;
 mod title_faults;
 mod unwind;
 
@@ -26,6 +27,7 @@ use windows_sys::Win32::System::Diagnostics::Debug::EXCEPTION_POINTERS;
 
 pub use describe::locate;
 pub use registry_release::refused_releases;
+pub use script_vm::count_pictures_with;
 pub(crate) use describe::{
     describe_memory, describe_throw, dump_instruction_bytes, format_module_offset, jumped_to_data, module_of,
 };

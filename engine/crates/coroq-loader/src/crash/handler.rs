@@ -278,7 +278,7 @@ fn watch_line() -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::child::{Ended, end, end_without_a_window, run_this_test};
+    use super::super::child::{Ended, end, end_without_a_window, told_by_this_test};
     use super::*;
     use std::arch::asm;
     use windows_sys::Win32::Foundation::EXCEPTION_STACK_OVERFLOW;
@@ -326,26 +326,9 @@ mod tests {
     }
 
     fn told_by_a_child() -> Told {
-        let name = std::thread::current().name().unwrap().replace("::", "-");
-        let dir = std::env::temp_dir().join(format!("coroq-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let child = run_this_test(&[
-            (CHILD, "1".as_ref()),
-            ("COROQ_LOG_DIR", dir.as_os_str()),
-            ("COROQ_CRASH_PARACHUTE_MB", "0".as_ref()),
-        ]);
-        let reports: Vec<_> = std::fs::read_dir(&dir)
-            .unwrap()
-            .flatten()
-            .map(|entry| entry.path())
-            .filter(|path| path.extension().is_some_and(|extension| extension == "txt"))
-            .collect();
-        let report = reports.first().map(|path| std::fs::read_to_string(path).unwrap()).unwrap_or_default();
-        let _ = std::fs::remove_dir_all(&dir);
-        assert!(child.in_time, "the report never ended:\n{}\n{report}", child.stderr);
-        assert_eq!(reports.len(), 1, "{}", child.stderr);
-        Told { child, report }
+        let mut told = told_by_this_test(&[(CHILD, "1".as_ref())]);
+        assert_eq!(told.reports.len(), 1, "{}", told.child.stderr);
+        Told { report: told.reports.remove(0), child: told.child }
     }
 
     fn in_order(text: &str, parts: &[&str]) {

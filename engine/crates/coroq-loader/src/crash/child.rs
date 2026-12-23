@@ -19,6 +19,7 @@ pub(super) fn run_this_test(variables: &[(&str, &OsStr)]) -> Ended {
         .args([
             "--exact",
             std::thread::current().name().unwrap(),
+            "--include-ignored",
             "--nocapture",
             "--test-threads=1",
         ])
@@ -51,6 +52,31 @@ pub(super) fn run_this_test(variables: &[(&str, &OsStr)]) -> Ended {
     let _ = stdout.join();
     let stderr = String::from_utf8_lossy(&stderr.join().unwrap()).into_owned();
     Ended { in_time, code: status.code(), stderr }
+}
+
+pub(super) struct Told {
+    pub(super) child: Ended,
+    pub(super) log: String,
+    pub(super) reports: Vec<String>,
+}
+
+pub(super) fn told_by_this_test(variables: &[(&str, &OsStr)]) -> Told {
+    let name = std::thread::current().name().unwrap().replace("::", "-");
+    let dir = std::env::temp_dir().join(format!("coroq-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut variables = variables.to_vec();
+    variables.extend([("COROQ_LOG_DIR", dir.as_os_str()), ("COROQ_CRASH_PARACHUTE_MB", "0".as_ref())]);
+    let child = run_this_test(&variables);
+    let written = |extension: &str| -> Vec<String> {
+        let files = std::fs::read_dir(&dir).unwrap().flatten().map(|entry| entry.path());
+        let named = files.filter(|path| path.extension().is_some_and(|e| e == extension));
+        named.map(|path| std::fs::read_to_string(path).unwrap()).collect()
+    };
+    let told = Told { log: written("log").concat(), reports: written("txt"), child };
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(told.child.in_time, "the child never ended:\n{}\n{}", told.child.stderr, told.log);
+    told
 }
 
 pub(super) fn end_without_a_window() {
