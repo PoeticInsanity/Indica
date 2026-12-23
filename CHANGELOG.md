@@ -31,6 +31,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   (`COROQ_ANTILAG2_STATUS=0`: nothing in the menu).
 - **In-game menu:** The performance panel (F9) shows the temperature and the clock of AMD and Intel cards too, as their
   driver gives them to Windows. Only GeForce cards had them (`COROQ_GPU_LOAD_WINDOWS=0`: nothing from Windows).
+- **Launcher:** The benchmark notes the clocks of AMD and Intel cards too, in the conditions of a run and in
+  `gpu-clocks.csv`. It did so for GeForce cards only (the same switch).
 - **Engine and performance:** `COROQ_TICK_PACE=1`, for trials: the engine's own low latency wait, the same on every card.
   Reflex waits for the start of an image's first list, and the card then runs out of work before the long ones come. This
   one counts all the lists of an image, holds the game's next update back by what was waiting for nothing, and gives time

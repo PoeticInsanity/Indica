@@ -2385,6 +2385,21 @@ internal static class Checks {
 
         Check(NvmlClocks.Open(new[]{ Path.Combine(root,"no-driver","nvml.dll"), "nvml.dll", null },0x2C02,"NVIDIA GeForce RTX 5080") == null);
         Check(BenchEnvironment.OpenClocks(new Gpu { name = "AMD Radeon RX 9070 XT", vendor = 0x1002 }) == null && BenchEnvironment.OpenClocks(null) == null);
+        var driver = new Dictionary<int,ulong> { {WindowsClocks.EngineState,2409600000}, {WindowsClocks.CardState,2518000000} };
+        int coreMhz, memoryMhz, closed = 0;
+        var windows = new WindowsClocks(7,(adapter,kind,state) => {
+            ulong hz;
+            if (adapter != 7 || !driver.TryGetValue(kind,out hz)) return false;
+            BitConverter.GetBytes(hz).CopyTo(state,8);
+            return true;
+        },adapter => closed++);
+        Check(windows.Read(out coreMhz,out memoryMhz) && coreMhz == 2410 && memoryMhz == 2518);
+        driver.Remove(WindowsClocks.EngineState);
+        Check(windows.Read(out coreMhz,out memoryMhz) && coreMhz == 0 && memoryMhz == 2518);
+        driver[WindowsClocks.CardState] = 0;
+        Check(!windows.Read(out coreMhz,out memoryMhz));
+        driver[WindowsClocks.CardState] = 2518000000; windows.Dispose(); windows.Dispose();
+        Check(closed == 1 && !windows.Read(out coreMhz,out memoryMhz) && WindowsClocks.Open(new Gpu { name = "None", vendor = 0x1002, device = 0xFFFF }) == null);
         Check(NvmlClocks.SameName("NVIDIA  GeForce RTX 5080 ","nvidia geforce rtx 5080") && !NvmlClocks.SameName("","") && !NvmlClocks.SameName("RTX 5080","RTX 5070"));
         string bare = Path.Combine(runs,"20261209-233000"); Directory.CreateDirectory(bare);
         BenchEnvironment.ClocksForTests = g => null;
