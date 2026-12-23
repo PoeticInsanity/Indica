@@ -900,6 +900,7 @@ impl Hub {
         std::thread::spawn(move || {
             coroq_telemetry::thread_name("gameinput: poll");
             crate::modules::system::placement::title_thread();
+            fresh::go_first();
             fresh::POLLING.store(true, Ordering::Relaxed);
             loop {
                 let turn = fresh::FRESH.next_turn(POLL);

@@ -35,7 +35,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   keyboard. That reading asked Windows for 244 keys one after the other, and the update waited 0.3 ms for it at each
   image in the city, 0.4 on the road. It now asks only for the keys pressed at least once since the start. A thread of
   its own looks for the others, right after something was pressed or moved. `COROQ_INPUT_USED_KEYS=0` goes back to asking
-  for every key.
+  for every key. The thread that makes that reading also goes before the game's tasks, and the update stays up while it is
+  made instead of being woken after it (`COROQ_INPUT_AT_ONCE=0`: as before).
 
 ## [1.4.2] - 2026-12-23
 
