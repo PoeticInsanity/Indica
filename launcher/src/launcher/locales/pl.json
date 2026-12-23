@@ -1006,7 +1006,7 @@
   "fgFsrRoute": "Niedostępne z nieoficjalnym generowaniem DLSS. Klatki wyświetla Streamline.",
   "fgFsrSoon": "Brak składnika AMD FidelityFX.",
   "aspectUseShape": "Aby wypełnić ekran, wybierz „{0}” w „{1}”.",
-  "screenShapeHelp": "Na liście nie ma {0}. Wybierz proporcje Ekran, by dopasować obraz do monitora.",
+  "screenShapeHelp": "Na liście nie ma {0}. Aby dopasować obraz do ekranu, wybierz „{1}” w „{2}”.",
   "rtNoDxrWarning": "Brak DXR 1.1 na tej karcie: gra działa bez śledzenia promieni. Cienie słońca pochodzą z map cieni, oświetlenie pośrednie staje się jednolitym światłem otoczenia, a odbicia tracą przesłanianie.",
   "arcRtOff": "Intel Arc: śledzenie promieni domyślnie wyłączone.",
   "rtEmulatedDxrWarning": "Ta karta liczy DXR na rdzeniach shaderów, bez jednostek śledzenia promieni: śledzenie promieni startuje wyłączone, jak na karcie bez DXR.",

@@ -1006,7 +1006,7 @@
   "fgFsrRoute": "Non con la generazione DLSS non ufficiale attiva: Streamline presenta i fotogrammi.",
   "fgFsrSoon": "Manca il componente AMD FidelityFX.",
   "aspectUseShape": "Per riempire questo schermo, scegli «{0}» in «{1}».",
-  "screenShapeHelp": "{0} non è nell’elenco. Scegli il formato di uscita Schermo per seguire la forma del tuo monitor.",
+  "screenShapeHelp": "{0} non è nell’elenco. Per seguire la forma del tuo schermo, scegli «{1}» in «{2}».",
   "rtNoDxrWarning": "Questa scheda non ha DXR 1.1: il gioco funziona senza ray tracing. Le ombre del sole vengono dalle shadow map, la luce indiretta diventa una luce ambientale uniforme e i riflessi perdono l’occlusione.",
   "arcRtOff": "Intel Arc: ray tracing disattivato per impostazione predefinita.",
   "rtEmulatedDxrWarning": "Questa scheda esegue DXR sui core shader, senza unità di ray tracing: il ray tracing parte disattivato, come su una scheda senza DXR.",

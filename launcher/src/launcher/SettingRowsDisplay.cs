@@ -74,7 +74,7 @@ internal sealed partial class Shell {
         row.Clear = delegate { OutputShapes.ChooseNone(g); SaveGraphics(g); };
         row.Fact(M("panel.large_figure.rendered"),SizeText(OutputShapes.RenderOf(plan.Scene,g,console)),true).Fact(M("panel.large_figure.displayed"),SizeText(now));
         if (n.Screen != null) row.Note(T("displayDetails",n.Screen.Refresh,n.Screen.Dpi * 100 / 96,n.Screen.Aspect));
-        if (OutputShapes.ScreenHelp(console,n.Shape,mw,mh,plan)) row.Note(T("screenShapeHelp",mw + " × " + mh));
+        if (OutputShapes.ScreenHelp(console,n.Shape,mw,mh,plan)) row.Note(T("screenShapeHelp",mw + " × " + mh,M("menu.shape.screen"),M("menu.shape")));
         return Costs(n,row,"resolution");
     }
     SettingRow ShapeLine(RowsNow n) {

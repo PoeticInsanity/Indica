@@ -413,6 +413,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **In-game menu:** A panel position written in capitals in `overlay.toml` is read, as in the launcher.
 - **Launcher:** A language chosen in F10 while the launcher was closed is taken at its next start. It put its own back
   in the game.
+- **Launcher:** The help of Resolution names the row and the choice that follow your screen's shape. It named one that
+  no longer exists.
 
 ## [1.3.2] - 2026-12-23
 

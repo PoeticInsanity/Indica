@@ -1006,7 +1006,7 @@
   "fgFsrRoute": "非官方 DLSS 帧生成开启时由 Streamline 呈现帧，此项不可用。",
   "fgFsrSoon": "缺少 AMD FidelityFX 组件。",
   "aspectUseShape": "要铺满屏幕，请在“{1}”中选择“{0}”。",
-  "screenShapeHelp": "列表中没有 {0}。将输出宽高比设为“屏幕”可跟随显示器比例。",
+  "screenShapeHelp": "列表中没有 {0}。要跟随屏幕的形状，请在“{2}”中选择“{1}”。",
   "rtNoDxrWarning": "此显卡不支持 DXR 1.1：游戏在不使用光线追踪的情况下运行。阳光阴影来自阴影贴图，间接光照变为均匀的环境光，反射失去遮蔽。",
   "arcRtOff": "Intel Arc：光线追踪默认关闭。",
   "rtEmulatedDxrWarning": "此显卡在着色器核心上计算 DXR，没有光线追踪单元：光线追踪默认关闭，与不支持 DXR 的显卡相同。",
