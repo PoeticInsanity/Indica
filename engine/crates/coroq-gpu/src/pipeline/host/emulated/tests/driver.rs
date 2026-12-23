@@ -117,6 +117,7 @@ struct Sums {
 fn a_driver_makes_every_form_of_a_file_it_makes_the_program_of() {
     let file = File::open(std::env::var_os(PROGRAMS).expect(PROGRAMS)).expect("the programs");
     install_the_card();
+    crate::pipeline::shader_replace::open().expect("the replacements");
     println!("made by {}", crate::host::adapter_name().expect("a card"));
     let programs = Mutex::new(title::Programs { file: BufReader::new(file), next: 0, slice: slice_asked_for() });
     let sums = Mutex::new(Sums::default());
