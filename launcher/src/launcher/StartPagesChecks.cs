@@ -142,7 +142,7 @@ internal sealed partial class Shell {
             shell.working = true; delete(named,"Before the bridge"); shell.working = false;
             need(whole(named),"a copy deleted while another action, such as a restore, is at work");
             using (File.Open(named,FileMode.Open,FileAccess.Read,FileShare.Read)) delete(named,"Before the bridge");
-            need(whole(named) && told(shell.T("failed")),"a copy Windows holds: the copy, its pin or the reason is missing");
+            need(whole(named) && told(shell.T("fileBusy")),"a copy Windows holds: the copy, its pin or the reason is missing");
             delete(named,"Before the bridge");
             need(!File.Exists(named) && Archives.Pinned(copies).SetEquals(new[]{ Path.GetFileName(other) }) && whole(other) && told(shell.T("snapshotDeleted")),"deleted: the copy, its pin, and nothing else");
             string pinned = Path.Combine(copies,Archives.PinsFile);
