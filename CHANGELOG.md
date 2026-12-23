@@ -269,7 +269,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   languages. They had the weight of the rows, so a group did not stand out from its settings.
 - **Launcher:** The message shown once a game is added to Steam no longer ends with "(1 account(s))". It gives the
   number of accounts only when there are several.
-- **Launcher:** In English, the help of "Lap first" no longer repeats its name.
+- **Launcher:** In English, the help of "Warm-up lap", which was "Lap first", no longer repeats its name.
 - **Setup:** During the installation and on the last page, the logo lines up with its panel and its text.
 - **Launcher and Setup:** The filled part of a progress bar ends round, as its left end does and as the bars of the F9
   panel do. It was cut straight.
@@ -382,9 +382,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   save made of loose files can also be imported before the first start of the game.
 - **Launcher and Setup:** After a repair or an update that did not go through, the text and its button lead to the
   release page of the repository, where Coroq is downloaded. They led to coroq.app, which has no download.
-- **Performance panel:** "Hitches" counts only the frames twice as long as the ones around them, at least 8 ms longer.
-  After a loading screen, which runs far faster than the game, the panel counted every frame of the game as one for up
-  to half a minute, 300 to 500 of them beside a flat graph.
+- **Performance panel:** "Stutters", which was "Hitches", counts only the frames twice as long as the ones around them,
+  at least 8 ms longer. After a loading screen, which runs far faster than the game, the panel counted every frame of
+  the game as one for up to half a minute, 300 to 500 of them beside a flat graph.
 - **Settings:** Water quality and Volumetrics quality say "Default" when the game itself picks a level above the ones
   they list, as it does on Series X. The in-game menu showed a bare "4", and the launcher nothing.
 - **Upscaling and frame generation:** The game no longer stands still just after the settings menu (F10) closes when DLSS
@@ -404,12 +404,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   it loads: in one session 5 GB had piled up when the world appeared. All of it was then given back at once, two seconds
   after the menu was closed, which froze the picture for half a second. The panels now take the memory of a few
   pictures, whatever the game does (`COROQ_OVERLAY_RING=0`: as before).
-- **Shaders:** On a PC with 16 GB of memory, Shader Preparation in "Maximum" uses nearly every thread of the processor as
-  long as memory holds. With 3 to 5 GB free it worked with 2 to 6 threads out of 16: each of its two processes set 512 MB
-  aside for a compile, beside 3 GB for Windows, and counted all the free memory as its own. The engine now measures what
-  a compile takes while it works and shares the free memory between the processes. Every two seconds it lowers the number
-  of threads if memory falls short: all of them work while 2 GB stay free, half of them while 1.5 GB do. "Normal" and
-  "Discreet" follow the same measure, keep their own limit of threads and leave more memory free
+- **Shaders:** On a PC with 16 GB of memory, Shader Preparation in "Maximum" uses nearly every thread of the processor
+  as long as memory holds. With 3 to 5 GB free it worked with 2 to 6 threads out of 16: each of its two processes set
+  512 MB aside for a compile, beside 3 GB for Windows, and counted all the free memory as its own. The engine now
+  measures what a compile takes while it works and shares the free memory between the processes. Every two seconds it
+  lowers the number of threads if memory falls short: all of them work while 2 GB stay free, half of them while 1.5 GB
+  do. "Normal" and "Low" follow the same measure, keep their own limit of threads and leave more memory free
   (`COROQ_PRECOMPILE_MEASURED=0`: as before).
 - **Launcher:** With less than 8 GB of video memory, the check of the PC says what to expect: simpler textures and lower
   FPS in cities. It asked to choose the Performance preset, above a line that says games start with it. Where the
