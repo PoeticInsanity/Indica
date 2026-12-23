@@ -321,11 +321,14 @@ internal static class CliExtras {
             if (CrashName.IsMatch(Path.GetFileName(file))) found.Add(file);
         return found.OrderByDescending(f => Path.GetFileName(f),StringComparer.OrdinalIgnoreCase).ToList();
     }
-    internal static Shell.Crash ReadCrash(string home,string file) {
+    internal static Shell.Crash ReadCrash(string home,Preferences prefs,string file) {
         var crash = new Shell.Crash { ReportPath = file };
         string text = Confined.ReadRootFile(home,Path.GetFileName(file),1L << 20);
         if (text == null) return null;
         using (var reader = new StringReader(text)) Shell.ReadReport(crash,reader);
+        crash.EngineCode = crash.ReportCode;
+        crash.FindRule();
+        CrashLog.Complete(crash,prefs.ActiveData);
         return crash;
     }
     static string GameOfCrash(string home,Preferences prefs,DateTime? at) {
@@ -353,7 +356,7 @@ internal static class CliExtras {
     static int CrashList(Cli.Request r,string home,Preferences prefs) {
         int most = r.Limit > 0 ? Math.Min(r.Limit,200) : 20, n = 0;
         foreach (string file in CrashFiles(home).Take(most)) {
-            var c = ReadCrash(home,file);
+            var c = ReadCrash(home,prefs,file);
             if (c == null) continue;
             var d = CrashJson(home,prefs,file,c);
             n++;
@@ -368,7 +371,7 @@ internal static class CliExtras {
         string name = "crash-" + id.Substring(6) + ".txt";
         string file = Confined.RootEntries(home,"crash-*.txt").FirstOrDefault(f => String.Equals(Path.GetFileName(f),name,StringComparison.OrdinalIgnoreCase));
         if (file == null) return Cli.Fail(Cli.NoGame,"not_found","no crash report " + id + " (see \"crash list\")","missing.crash");
-        var c = ReadCrash(home,file);
+        var c = ReadCrash(home,prefs,file);
         if (c == null) return Cli.Fail(Cli.NoGame,"not_found","no crash report " + id,"missing.crash");
         var d = CrashJson(home,prefs,file,c);
         var fault = c.Named;

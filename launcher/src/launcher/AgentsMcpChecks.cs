@@ -253,11 +253,12 @@ internal static partial class AgentsMcpChecks {
         CliExtras.SideBySideProbe = what => false;
         Need(CliExtras.CommonControls().State == CheckState.Warn && CliExtras.CommonControls().Advice != null,"Common Controls missing: a fix");
 
-        File.WriteAllText(Path.Combine(home,"crash-20261210-180000.txt"),"cause: gpu\nsummary: the card stopped\nengine: test\ntime: 2026-12-10T18:00:00Z\n\nexception: 0xC0000005 at nvwgf2umx.dll+0x1234\n"
+        File.WriteAllText(Path.Combine(home,"crash-20261210-180000.txt"),"cause: gpu\ncode: 0xC0000005\nsummary: the card stopped\nengine: test\ntime: 2026-12-10T18:00:00Z\n\nexception: 0xC0000005 at nvwgf2umx.dll+0x1234\n"
             + "path: " + home + "\\games\\x\n");
         Need(Run(AgentReq("crash","list"),home) == Cli.Ok && Events("crash").Count == 1 && Events("crash")[0]["id"] as string == "crash:20261210-180000"
-            && Events("crash")[0]["cause"] as string == "gpu","crash list");
+            && Events("crash")[0]["cause"] as string == "gpu" && Events("crash")[0]["module"] as string == "nvwgf2umx.dll" && Events("crash")[0]["rule"] as string == "frame-generation","crash list");
         Need(Run(AgentReq("crash","show","crash:20261210-180000"),home) == Cli.Ok && ((ArrayList)Result()["report"]).Cast<string>().Any(l => l.Contains("%COROQ%"))
+            && Result()["exit"] as string == "0xC0000005" && Convert.ToInt32(Result()["offset"]) == 0x1234 && ((ArrayList)Result()["steps"]).Count == 2
             && !Files.Json.Serialize(Result()).Contains(home.Replace("\\","\\\\")),"crash show: the report, the Coroq folder masked");
         Need(Run(AgentReq("crash","show","crash:20991231-000000"),home) == Cli.NoGame && Cli.LastReason == "not_found","crash show: not found");
         Need(Run(AgentReq("crash","show","crash:..x"),home) == Cli.Usage,"crash show: a bad id");

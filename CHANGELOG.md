@@ -406,6 +406,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Crash reports:** When a damaged block of memory ends the game (code `0xC0000374`), the crash file names the module
   that found the damage, its thread, the calls that led there, and what Windows says of the block. It only said that
   Windows had stopped the game: the calls were in `crashes.log` alone (`COROQ_CRASH_HEAP=0`: as before).
+- **Command line:** `crash list` and `crash show` give the faulting module, its offset, the exception and the known fix,
+  as their help says. These fields stayed empty.
 - **Memory and streaming:** On a card of 12 GB or more with Resizable BAR, the picture could stop for 40 to 100
   milliseconds while driving, when what the processor writes for the card needed another heap of 128 MB: Windows held the
   whole card while it gave it. The engine takes seven of these heaps at the start instead of four, as many as a few
