@@ -17,6 +17,8 @@ pub mod refusal;
 pub mod regeneration;
 pub mod reset;
 pub mod rr;
+#[cfg(test)]
+mod scene;
 mod settle;
 pub mod sharpen;
 pub mod spatial;
