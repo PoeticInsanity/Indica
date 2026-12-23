@@ -134,10 +134,11 @@ when `SHA256SUMS.txt` names both `Coroq-X.Y.Z-from-A.B.C.zip`, A.B.C being the v
 
 What is staged, the file list and the journal are then the same as from the whole update, and the rest of the update does
 not know which one was used. A small update that was cut goes on where it stopped. When the server is in trouble or
-does not answer, the check ends there and the launcher says so, as for the whole update; the next one asks for the small
-update again, and a second miss leaves it aside. HTTP 429 and 503 never do: the whole update would only ask more of a
-forge in high demand. In every other case the launcher takes the whole update, in the same check and without a word to
-the player; its log says why, and a small update that was refused is not downloaded again.
+does not answer, the check ends there and the launcher says so, as for the whole update; the next ones ask for the small
+update again. It is left aside at the sixth check in a row that brings nothing of it, about an hour later, and what is
+already here of it is kept. HTTP 429 and 503 never do that: the whole update would only ask more of a forge in high
+demand. In every other case the launcher takes the whole update, in the same check and without a word to the player; its
+log says why, and a small update that was refused is not downloaded again.
 `COROQ_SMALL_UPDATES=0` always takes the whole update, as launchers up to 1.3.0 do.
 
 ## Repair

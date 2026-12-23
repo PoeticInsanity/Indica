@@ -386,7 +386,8 @@ internal static class UpdateFeed {
     const string HeldMark = ".held";
     internal const int ApiLimit = 1 << 20, SumsLimit = 64 * 1024;
     internal const long MostPackage = 4L << 30;
-    internal static readonly TimeSpan Every = TimeSpan.FromMinutes(10), Refocus = TimeSpan.FromMinutes(1);
+    internal static readonly TimeSpan Every = TimeSpan.FromMinutes(10), Refocus = TimeSpan.FromMinutes(1), MissesApart = TimeSpan.FromMinutes(5);
+    internal const int MostMisses = 6;
     internal static bool Enabled { get { return Product.Enabled(Switch); } }
     internal static string PackageName(string version) { return "Coroq-" + version + "-update.zip"; }
     internal static string SmallName(string version,string from) { return "Coroq-" + version + "-from-" + from + ".zip"; }
@@ -519,7 +520,7 @@ internal static class UpdateFeed {
 
         if (!UpdateStore.Enabled) throw new Problem("updatesUnavailable");
         if (!(o.Fetch == null ? o.Manual || aside == null : o.Fetch(version,aside != null))) {
-            result.Have = Begun(small) > 0 ? Begun(small) : Begun(full.Zip); result.Cause = aside;
+            result.Have = Math.Max(Begun(small),Begun(full.Zip)); result.Cause = aside;
             return Done(result,Available,version,"Coroq " + version + (aside == Undone ? " was undone after it started" : aside == Left ? " was left for " + o.Current : " is out") +
                 "; its download waits for the player");
         }
@@ -541,7 +542,7 @@ internal static class UpdateFeed {
             }
         }
         if (taken == null) {
-            Drop(small); Drop(small + ".part");
+            Drop(small);
             taken = Take(o,result,best,full);
             if (result.Whole != null) result.Line += "; " + Path.GetFileName(small) + " was left aside (" + result.Whole + ")";
         }
@@ -556,9 +557,14 @@ internal static class UpdateFeed {
         if (!UpdateHttp.Passing(e)) return false;
         string mark = zip + ".missed";
         if (moved) { Drop(mark); return true; }
-        if (File.Exists(mark)) return false;
-        try { File.WriteAllBytes(mark,new byte[0]); return true; }
-        catch (Exception kept) { if (!Diagnostics.Unavailable(kept)) throw; return false; }
+        try {
+            var last = new FileInfo(mark);
+            long missed = last.Exists ? last.Length : 0;
+            if (missed > 0 && (DateTime.UtcNow - last.LastWriteTimeUtc).Duration() < MissesApart) return true;
+            if (missed + 1 >= MostMisses) return false;
+            File.WriteAllBytes(mark,new byte[missed + 1]);
+            return true;
+        } catch (Exception kept) { if (!Diagnostics.Unavailable(kept)) throw; return false; }
     }
     static bool HeldBefore(string zip) {
         string mark = zip + HeldMark;

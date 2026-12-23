@@ -277,6 +277,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   takes the whole update because the small one was refused that way.
 - **Launcher:** On a slow or unstable connection, an update that was cut goes on by itself a few seconds later. It waited
   for the next check, up to ten minutes, and one you had asked for yourself stopped there.
+- **Launcher:** When the release server does not answer, the small update is asked for again for about an hour before
+  the whole one is, and what was already received is kept. Two failures in a row were enough to download everything.
 - **Launcher and in-game menu:** A name and its value are written as the language does in the message of a repair, of
   a configuration kept from the benchmark, in a copied benchmark and in the note of a suspended frame generation:
   French kept no space before the colon, and Chinese had the English one.

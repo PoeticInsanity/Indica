@@ -85,7 +85,14 @@ internal static class UpdateSmallChecks {
         }
         internal void Missed(Place p,string what,string cause) {
             var r = Check(p);
-            Need(r.Outcome == UpdateFeed.Unreachable && r.Cause == cause && r.Error == null && r.Version == Newer && !Asked.Contains(Full) && p.Store.Load() == null,what + ": the full archive asked at the first miss: " + Said(r));
+            Need(r.Outcome == UpdateFeed.Unreachable && r.Cause == cause && r.Error == null && r.Version == Newer && !Asked.Contains(Full) && p.Store.Load() == null,what + ": the full archive asked too early: " + Said(r));
+        }
+        internal void Tired(Place p,string what,string cause) {
+            for (int i = 1; i < UpdateFeed.MostMisses; i++) {
+                Missed(p,what,cause);
+                Missed(p,what + ", asked again at once",cause);
+                File.SetLastWriteTimeUtc(Zip(p,Small) + ".missed",DateTime.UtcNow.AddMinutes(-10));
+            }
         }
         public void Dispose() { Server.Dispose(); }
     }
@@ -96,8 +103,8 @@ internal static class UpdateSmallChecks {
         }
         Console.WriteLine("updateFeed: a small archive gives the staged files, the list and the journal of the full one, asked only when " + Sums + " names one for the installed version and every file it leaves out is at home; " +
             "one with another SHA-256, one that lies about its content, a list that is missing or wrong, a file missing or damaged at home and an archive that is nowhere each end with the full archive in the same check, without an error, and a refused one is not asked again; " +
-            "a server that is in trouble or silent is asked again at the next check, and the full archive only follows a second miss, never a server in high demand; a file held or taken away on this PC ends with the full archive too, and an archive taken away twice is no longer downloaded by itself; " +
-            "one cut halfway goes on where it stopped, a check cut at any moment leaves the installation as it was");
+            "a server that is in trouble or silent is asked again at the next check, and the full archive only follows an hour of misses, never a server in high demand; a file held or taken away on this PC ends with the full archive too, and an archive taken away twice is no longer downloaded by itself; " +
+            "one cut halfway goes on where it stopped, even after the full archive was tried, a check cut at any moment leaves the installation as it was");
     }
 
     static void Right(Bench b) {
@@ -247,16 +254,27 @@ internal static class UpdateSmallChecks {
         Need(r.Outcome == UpdateFeed.Staged && r.Whole == null && !b.Asked.Contains(b.Full) && b.Server.Seen.Last().Range != null,"a small archive that moves again: " + b.Said(r));
         p = b.Lay();
         b.Own = cut(half); b.Check(p);
+        have = new FileInfo(b.Zip(p,b.Small) + ".part").Length;
         b.Own = cut(0);
-        b.Missed(p,"a small archive that no longer moves",UpdateFeed.Offline);
-        b.Fallen(p,b.Check(p),"a small archive that no longer moves, twice",true);
+        b.Tired(p,"a small archive that no longer moves",UpdateFeed.Offline);
+        b.Own = (rel,path) => path.EndsWith("/" + b.Full,StringComparison.Ordinal) ? new Answer { Status = 503, Body = new byte[0] } : cut(0)(rel,path);
+        r = b.Check(p);
+        Need(r.Outcome == UpdateFeed.Unreachable && r.Cause == UpdateFeed.Crowded && b.Asked.Contains(b.Small) && b.Asked.Last() == b.Full,"neither archive moves: " + b.Said(r));
+        b.Own = null;
+        r = b.Check(p);
+        Need(r.Outcome == UpdateFeed.Staged && r.Whole == null && b.Asked.SequenceEqual(b.Lightly) && b.Server.Seen.Last().Range == "bytes=" + have.ToString(CultureInfo.InvariantCulture) + "-","a small archive that moves again after the full one was tried: " + b.Said(r));
         p = b.Lay();
-        b.Missed(p,"a small archive that gives nothing",UpdateFeed.Offline);
-        b.Fallen(p,b.Check(p),"a small archive that gives nothing, twice",true);
+        b.Own = cut(half); b.Check(p);
+        b.Own = cut(0);
+        b.Tired(p,"a small archive that no longer moves",UpdateFeed.Offline);
+        b.Fallen(p,b.Check(p),"a small archive that no longer moves, for an hour",true);
+        p = b.Lay();
+        b.Tired(p,"a small archive that gives nothing",UpdateFeed.Offline);
+        b.Fallen(p,b.Check(p),"a small archive that gives nothing, for an hour",true);
         foreach (int status in new[]{ 403,404,500 }) {
             b.Own = (rel,path) => path.EndsWith("/" + b.Small,StringComparison.Ordinal) ? new Answer { Status = status, Body = new byte[0] } : null;
             p = b.Lay();
-            if (status >= 500) b.Missed(p,"a small archive answered by HTTP " + status,UpdateFeed.Server);
+            if (status >= 500) b.Tired(p,"a small archive answered by HTTP " + status,UpdateFeed.Server);
             b.Fallen(p,b.Check(p),"a small archive answered by HTTP " + status,true);
         }
         foreach (int status in new[]{ 429,503 }) {
@@ -308,7 +326,7 @@ internal static class UpdateSmallChecks {
         foreach (var pair in answers) {
             b.Own = (rel,path) => path.EndsWith("/" + List,StringComparison.Ordinal) ? pair.Value : null;
             var p = b.Lay();
-            if (pair.Key == "in trouble" || pair.Key == "cut") b.Missed(p,"a list of the release " + pair.Key,pair.Key == "cut" ? UpdateFeed.Offline : UpdateFeed.Server);
+            if (pair.Key == "in trouble" || pair.Key == "cut") b.Tired(p,"a list of the release " + pair.Key,pair.Key == "cut" ? UpdateFeed.Offline : UpdateFeed.Server);
             b.Fallen(p,b.Check(p),"a list of the release " + pair.Key,false);
         }
         b.Own = null;
