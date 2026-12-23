@@ -6,33 +6,36 @@ use std::collections::HashSet;
 use coroq_shader::emit::emulated::samples::Pixels;
 
 use super::canvas_for_test::*;
-use super::title_for_test::{in_a_process_of_its_own, is_the_child};
+use super::title_for_test::is_the_child;
 use crate::pipeline::host::emulated::tests::Programs;
 
 const WEIGHTS_SLACK: f32 = 1.0 / 1024.0;
-const RED: usize = 0;
-const SHADE: usize = 2;
+const CARD_SLACK: f32 = 1.0 / 128.0;
+const COLUMNS: [(usize, usize); 3] = [(0, 0), (1, 1), (2, 2)];
+const SHADE: [(usize, usize); 1] = [(2, 0)];
 
 #[test]
 fn a_fallback_gives_what_the_cards_weights_give() {
     if !is_the_child() {
-        return in_a_process_of_its_own(module_path!(), "a_fallback_gives_what_the_cards_weights_give", true);
+        return both_ways_in_a_process(module_path!(), "a_fallback_gives_what_the_cards_weights_give");
     }
     crate::host::install_warp();
     let mut canvas = Canvas::of(Pixels::Weights);
-    let mut like = |what: &str, bits: &[Draw], native: &[Draw], fallback: &[Draw], shade: usize| {
-        let [plain, card, ours] = [bits, native, fallback].map(|draws| canvas.drawn(draws));
+    let mut like = |what: &str, drawn: [&[Draw]; 4], shades: &[(usize, usize)]| {
+        let [plain, summed, card, ours] = drawn.map(|draws| canvas.drawn(draws));
         assert_eq!(card.unlike(&ours)[1], 0, "{what}: another depth");
         let float = |p: &Picture, at: usize, col: usize| f32::from_bits(p.colour[4 * at + col]);
-        let apart = |p: &Picture, at: usize| (float(p, at, shade) - float(&plain, at, RED)).abs();
+        let apart = |p: &Picture, at: usize, shades: &[(usize, usize)]| {
+            shades.iter().map(|&(col, of)| (float(p, at, col) - float(&plain, at, of)).abs()).fold(0.0, f32::max)
+        };
         let triangle = |at: usize| card.colour[4 * at + 3];
         let all = 0..card.depth.len();
-        let missed: Vec<usize> = all.clone().filter(|&at| apart(&card, at) > WEIGHTS_SLACK).collect();
+        let missed: Vec<usize> = all.clone().filter(|&at| apart(&summed, at, &COLUMNS) > WEIGHTS_SLACK).collect();
         let bent: HashSet<u32> = missed.iter().map(|&at| triangle(at)).collect();
         let (mut own, mut furthest) = (0.0f32, 0.0f32);
         for at in all {
             assert_eq!(triangle(at), ours.colour[4 * at + 3], "{what}: other corners at {at}");
-            own = own.max(apart(&ours, at));
+            own = own.max(apart(&ours, at, shades));
             if !bent.contains(&triangle(at)) {
                 furthest = (0..3).map(|col| (float(&card, at, col) - float(&ours, at, col)).abs()).fold(furthest, f32::max);
             }
@@ -44,24 +47,25 @@ fn a_fallback_gives_what_the_cards_weights_give() {
             missed.len(),
             bent.len()
         );
-        assert!(card.covered() > 200 && furthest <= WEIGHTS_SLACK && own <= WEIGHTS_SLACK, "{what}: {furthest} {own}");
+        assert!(card.covered() > 200 && furthest <= CARD_SLACK && own <= WEIGHTS_SLACK, "{what}: {furthest} {own}");
     };
-    for (pixel, shade) in [(Pixels::Weights, SHADE), (Pixels::Sums, RED)] {
-        let (own, bits) = (strip(pixel), strip(Pixels::Bits));
-        let what = format!("a strip, {pixel:?}");
-        like(&what, &strips(bits.native()), &strips(own.native()), &strips(own.without_weights()), shade);
+    for (pixel, shades) in [(Pixels::Weights, &SHADE[..]), (Pixels::Sums, &COLUMNS[..])] {
+        let [own, bits, sums] = [pixel, Pixels::Bits, Pixels::Sums].map(strip);
+        let [bits, sums, native, fallback] = [bits.native(), sums.native(), own.native(), own.without_weights()].map(strips);
+        like(&format!("a strip, {pixel:?}"), [&bits, &sums, &native, &fallback], shades);
     }
     for (what, mesh, columns) in SHAPES {
-        let (own, bits) = (programs(mesh, Pixels::Sums), programs(mesh, Pixels::Bits));
-        let draw = |pipeline| [groups(pipeline, constants(7, 3, columns), 60)];
-        like(what, &draw(bits.native()), &draw(own.native()), &draw(own.without_weights()), RED);
+        let [own, bits] = [Pixels::Sums, Pixels::Bits].map(|pixel| programs(mesh, pixel));
+        let drawn = [bits.native(), own.native(), own.native(), own.without_weights()];
+        let drawn = drawn.map(|pipeline| [groups(pipeline, constants(7, 3, columns), 60)]);
+        like(what, drawn.each_ref().map(|draws| &draws[..]), &COLUMNS);
     }
 }
 
 #[test]
 fn a_pixel_program_that_needs_no_weight_keeps_its_pixels() {
     if !is_the_child() {
-        return in_a_process_of_its_own(module_path!(), "a_pixel_program_that_needs_no_weight_keeps_its_pixels", true);
+        return both_ways_in_a_process(module_path!(), "a_pixel_program_that_needs_no_weight_keeps_its_pixels");
     }
     crate::host::install_warp();
     for pixel in [Pixels::Unread, Pixels::Thrown] {

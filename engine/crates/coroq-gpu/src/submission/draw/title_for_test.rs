@@ -3,10 +3,12 @@
 
 use std::collections::BTreeMap;
 use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 
 use coroq_shader::ResourceType;
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
+use windows::core::Interface;
 use windows_sys::Win32::System::Memory::{MEM_COMMIT, MEM_RESERVE, PAGE_READWRITE, VirtualAlloc};
 
 use super::State;
@@ -45,7 +47,12 @@ pub(crate) fn a_process_for(module: &str, name: &str, warp: bool) -> std::proces
 }
 
 pub(crate) fn in_a_process_of_its_own(module: &str, name: &str, warp: bool) {
-    let output = a_process_for(module, name, warp).output().expect("run the test in a process of its own");
+    in_a_process_with(module, name, warp, &[]);
+}
+
+pub(super) fn in_a_process_with(module: &str, name: &str, warp: bool, more: &[(&str, &str)]) {
+    let mut test = a_process_for(module, name, warp);
+    let output = test.envs(more.iter().copied()).output().expect("run the test in a process of its own");
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(
         output.status.success() && stdout.contains("1 passed"),
@@ -344,12 +351,35 @@ pub(super) fn stream(dice: &mut Dice, memory: u64) -> Streamed {
     (handle, desc)
 }
 
-fn stream_again((handle, desc): Streamed) {
+fn show(dice: &mut Dice, (from, of): Streamed, at: u64) {
+    let mut desc = [0; 16];
+    desc[..10].copy_from_slice(&words::<_, 10>(&texture_srv(dice, &of)));
+    (desc[10], desc[11]) = (from as u32, (from >> 32) as u32);
+    title::create_placed_srv(NOTHING, &words(&of), &desc, at);
+}
+
+static SHOWN_BY: Mutex<BTreeMap<u64, Vec<u64>>> = Mutex::new(BTreeMap::new());
+
+fn handle_of(desc: &[u32; 16]) -> u64 {
+    u64::from(desc[10]) | u64::from(desc[11]) << 32
+}
+
+fn note_shown(handle: u64, texture: &ID3D12Resource) {
+    let number = ledger::number(texture.as_raw());
+    let mut shown = SHOWN_BY.lock().unwrap();
+    let textures = shown.entry(handle).or_default();
+    if !textures.contains(&number) {
+        textures.push(number);
+    }
+}
+
+fn stream_again((handle, desc): Streamed) -> Arc<events::Hosted> {
     let key = placed_desc_key(&words(&desc));
     let shape = events::handle_shape(&key, 0).expect("a layout");
     let hosted = events::Hosted::for_loaded(&shape).expect("a texture");
     events::handle_shows(handle, key, 0, shape, hosted.clone());
-    events::handles_sent(&[(handle, None, hosted)]);
+    events::handles_sent(&[(handle, None, hosted.clone())]);
+    hosted
 }
 
 pub(super) const TABLES: u32 = 8;
@@ -452,14 +482,11 @@ impl Title {
                 placed_buffer(dice, from, bytes, at);
             }
             7..=11 => {
-                let (from, of) = match dice.below(5) {
+                let texture = match dice.below(5) {
                     0 => (self.memory + (MEMORY / 2) + u64::from(dice.below(16)) * (64 << 10), texture(PLANE, 64, 1, 1)),
                     _ => dice.of(streamed),
                 };
-                let mut desc = [0; 16];
-                desc[..10].copy_from_slice(&words::<_, 10>(&texture_srv(dice, &of)));
-                (desc[10], desc[11]) = (from as u32, (from >> 32) as u32);
-                title::create_placed_srv(NOTHING, &words(&of), &desc, at);
+                show(dice, texture, at);
             }
             _ => {
                 let (object, desc) = dice.of(all);
@@ -516,6 +543,13 @@ impl Title {
         }
     }
 
+    pub(super) fn show_some_elsewhere(&self, dice: &mut Dice) {
+        let n = 1 + dice.below(4);
+        let [from, to] = [0; 2].map(|_: u32| dice.below(self.slots / 2 - n));
+        let (from, to) = if dice.one_in(2) { (from, to + self.slots / 2) } else { (from + self.slots / 2, to) };
+        title::copy_simple(NOTHING, n, self.at(to), self.at(from), 0);
+    }
+
     pub(super) fn describe_placed_again(&self) {
         for slot in 0..self.slots {
             match self.view(slot) {
@@ -540,8 +574,34 @@ impl Title {
             mips::field_names(streamed[k].0, false);
             streamed[k] = stream(dice, self.memory);
         } else {
-            stream_again(streamed[k]);
+            drop(stream_again(streamed[k]));
         }
+    }
+
+    pub(super) fn stream_some_then_show_it(&self, objects: &mut Objects) -> bool {
+        let Objects { dice, streamed, .. } = objects;
+        let k = dice.below(streamed.len() as u32) as usize;
+        if !dice.one_in(4) {
+            let (handle, desc) = streamed[k];
+            let mut view = [0; 16];
+            (view[10], view[11]) = (handle as u32, (handle >> 32) as u32);
+            let until_now = events::lookup(&View::Placed(false, words(&desc), view)).ok();
+            if let Some(texture) = until_now.as_ref().and_then(|(hosted, _)| hosted.made()) {
+                note_shown(handle, texture);
+            }
+            note_shown(handle, stream_again(streamed[k]).texture(events::Maker::Thread).expect("a texture"));
+            return false;
+        }
+        let old = std::mem::replace(&mut streamed[k], stream(dice, self.memory)).0;
+        for slot in 0..self.slots {
+            if let Some(View::Placed(false, _, desc)) = self.view(slot)
+                && handle_of(&desc) == old
+            {
+                show(dice, streamed[k], self.at(slot));
+            }
+        }
+        mips::field_names(old, false);
+        true
     }
 
     pub(super) fn tell_a_change(&self, objects: &mut Objects) {
@@ -597,11 +657,32 @@ impl Title {
         Rc::new(BundlePlan::new(0, count, entries))
     }
 
+    pub(super) fn copied_as_they_are(&self, tables: [u32; 2]) -> Vec<(u8, u32, u8)> {
+        let shown = |slot: u32| {
+            let view = self.view(slot).filter(|view| !matches!(view, View::Constant(..)))?;
+            let shape = view_shape(&view);
+            (shown_as(Some(&view)) == ResourceType::Srv && shape != 0 && shape != RAW_BUFFER).then_some(shape)
+        };
+        (0u8..)
+            .zip(tables)
+            .flat_map(|(table, first)| (0..self.slots - TABLES).map(move |entry| (table, first, entry)))
+            .filter_map(|(table, first, entry)| Some((table, entry, shown(first + entry)?)))
+            .collect()
+    }
+
     pub(super) fn streamed_now(&self, slot: u32) -> Option<(ledger::Written, u32, u64)> {
         let record = title::staged_record(self.at(slot)).filter(|_| is_streamed(self.view(slot).as_ref()))?;
         let host = title::heap(self.heap as This).host()?;
         let (at, shift, address) = host.slot_for_test(stage::quick(&record)?.index);
         Some((ledger::written(at)?, shift, address))
+    }
+
+    pub(super) fn shows_a_newer(&self, slot: u32, was: u64, is: u64) -> bool {
+        let Some(View::Placed(false, _, desc)) = self.view(slot) else { return false };
+        let shown = SHOWN_BY.lock().unwrap();
+        let Some(textures) = shown.get(&handle_of(&desc)) else { return false };
+        let place = |of: u64| textures.iter().position(|&texture| texture == of);
+        place(was).zip(place(is)).is_some_and(|(was, is)| was < is)
     }
 
     pub(super) fn carries_a_slot(&self, slot: u32) -> bool {
