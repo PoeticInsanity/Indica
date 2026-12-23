@@ -524,7 +524,7 @@ impl<'a> Particles<'a> {
         }
     }
 
-    fn effects(&self, which: usize, frame: u64, effects: usize, spent: &mut [u64; 3]) {
+    fn effects(&self, which: usize, frame: u64, effects: usize, spent: &mut [u64; 4]) {
         let (world, this) = (self.world, self.list as This);
         let (of, made) = (&PROGRAMS[which], &self.programs[which]);
         let mut ring = self.ring(frame, effects);
@@ -588,20 +588,24 @@ impl<'a> Particles<'a> {
                 *spent += took;
             }
         }
+        let from = unsafe { _rdtsc() };
         call!(this, slot::CLOSE, extern "system" fn(This) -> i32);
+        spent[3] += unsafe { _rdtsc() } - from;
     }
 
-    fn frame(&self, which: usize, frame: u64, effects: usize) -> [u64; 3] {
+    fn frame(&self, which: usize, frame: u64, effects: usize) -> [u64; 4] {
         crate::submission::frame::begun_for_test(1);
         crate::host::tick();
         crate::textures::resource::reap_evicted_held();
         self.world.begun(frame);
-        let mut spent = [0; 3];
+        let mut spent = [0; 4];
         let noted = notes::phase(1);
         self.effects(which, frame, effects, &mut spent);
         drop(noted);
         let lists = [self.list as This];
+        let from = unsafe { _rdtsc() };
         call!(self.script.queue as This, slot::EXECUTE, extern "system" fn(This, u32, *const This), 1, lists.as_ptr());
+        spent[3] += unsafe { _rdtsc() } - from;
         spent
     }
 }
@@ -657,16 +661,18 @@ fn what_an_effect_costs() {
             }
             let all = run(frame + warm as u64, kept);
             frame += (warm + kept) as u64;
-            let of = |part: &dyn Fn(&[u64; 3]) -> u64| {
+            let of = |part: &dyn Fn(&[u64; 4]) -> u64| {
                 middle(all.iter().map(|spent| part(spent) as f64 / rate / effects as f64).collect())
             };
             println!(
-                "particles: {}: {:.2} us an effect: its views {:.2}, its table {:.2}, its call {:.2}; {} warnings",
+                "particles: {}: {:.2} us an effect: its views {:.2}, its table {:.2}, its call {:.2}; the end of its \
+                 list, for each, {:.2}; {} warnings",
                 PROGRAMS[which].name,
-                of(&|spent| spent.iter().sum()),
+                of(&|spent| spent[..3].iter().sum()),
                 of(&|spent| spent[0]),
                 of(&|spent| spent[1]),
                 of(&|spent| spent[2]),
+                of(&|spent| spent[3]),
                 Said::warnings() - warned
             );
             if counting {
