@@ -13,7 +13,8 @@ internal sealed class RowsNow {
     internal Dictionary<string,object> Caps;
     internal FrameGen Made;
     internal bool Edit, Nvidia, Dlss, Fsr, Upscaled, DlssPicked, FsrPicked, Generates, Traced;
-    internal string Console, Text, Shape;
+    internal string Console, Text, Shape, Automatic, Running;
+    internal Dictionary<string,string> UpscalerLocks;
     internal Display Screen;
     internal int Width, Height, Context;
     internal OutputShapes.OutputPlan Plan;
@@ -44,8 +45,11 @@ internal sealed partial class Shell {
         n.Fsr = demo || Engine.HasFsr(folder);
         n.Upscaled = GraphicsSettings.Upscales(g.Upscaler);
         bool offered = n.Dlss && (!AdapterSettings.Enabled || EngineOffer.Upscaler(n.Caps,"dlss").Available != false);
-        n.DlssPicked = GraphicsSettings.DlssChosen(g.Upscaler) && (!AdapterSettings.Enabled || offered);
-        n.FsrPicked = FsrSelected(g.Upscaler,AutoUpscaler(SettingsGpu,n.Dlss,n.Fsr,UpscalerLock(n.Caps,"xess",demo || Engine.HasXess(folder),"") == null));
+        n.UpscalerLocks = UpscalerLocks(n.Caps);
+        n.Automatic = AutoTakes(n.UpscalerLocks);
+        n.Running = g.Upscaler == GraphicsSettings.Auto || g.Upscaler == null ? n.Automatic : g.Upscaler;
+        n.DlssPicked = n.Running == "dlss" && (!AdapterSettings.Enabled || offered);
+        n.FsrPicked = FsrSelected(g.Upscaler,n.Automatic);
         n.Made = Offered(n.Fsr,g);
         n.Generates = g.FrameGeneration != "off";
         n.Traced = g.RayTracingMode != "off" && Traces;

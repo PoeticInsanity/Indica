@@ -55,9 +55,8 @@ internal sealed partial class Shell {
         var g = n.G; var caps = n.Caps;
         var s = Setting("upscaler");
         bool plain = NotRtx(caps);
-        var why = UpscalerLocks(caps);
-        string engine = AutoTakes(why);
-        string running = g.Upscaler == GraphicsSettings.Auto || g.Upscaler == null ? engine : g.Upscaler;
+        var why = n.UpscalerLocks;
+        string engine = n.Automatic, running = n.Running;
         var words = GraphicsSettings.Upscalers.Where(u => why[u] == null || u == running).ToArray();
         var row = Line(n,"upscaler",GameMenu.Label(s,locale.Code,false),CatalogueHelp(s),EffectOf("upscaler")).Locked(MenuLock(s))
             .Segments(words.Select(u => GameMenu.Choice(u,locale.Code)).ToArray(),Array.IndexOf(words,running),i => { g.ChooseUpscaler(words[i]); SaveGraphics(g); });

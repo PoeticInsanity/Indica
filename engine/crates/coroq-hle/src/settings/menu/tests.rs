@@ -569,6 +569,18 @@ fn setting(s: &State, key: &str) -> Item {
 }
 
 #[test]
+fn an_upscaler_left_alone_is_the_one_the_card_takes() {
+    let mut s = menu();
+    put(&mut s, "upscaler", None);
+    let row = setting(&s, "upscaler");
+    for (card, own) in [(Tier::Rtx50, "DLSS"), (Tier::Rtx20, "DLSS"), (Tier::OtherNvidia, "FSR"), (Tier::Amd, "FSR"), (Tier::Intel, "XeSS")] {
+        let _card = Shown::on(card);
+        let choices = model::choices(&s, row).unwrap();
+        assert_eq!(choices.now.map(|k| choices.names[k].as_str()), Some(own), "{card:?}");
+    }
+}
+
+#[test]
 fn the_generator_and_its_automatic_mode_stay_in_sight_with_generation_off() {
     for (card, own) in [(Tier::Rtx50, "DLSS"), (Tier::Rtx40, "DLSS"), (Tier::Rtx30, "DLSS"), (Tier::Amd, "FSR"), (Tier::Intel, "XeSS")] {
         let _card = Shown::on(card);

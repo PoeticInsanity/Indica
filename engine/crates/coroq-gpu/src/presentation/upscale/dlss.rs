@@ -173,7 +173,7 @@ fn upscaler_of(taken: u64) -> u32 {
     }
 }
 
-fn xess_first() -> bool {
+pub fn xess_first() -> bool {
     static ARC: OnceLock<bool> = OnceLock::new();
     if let Some(&arc) = ARC.get() {
         return arc;
@@ -230,6 +230,11 @@ fn answer(asked: u32, ready: Ready, generating: bool, arc: bool, stands_in: bool
         (u, _) if ready.has(u) => (u, false),
         _ => (stand_in.unwrap_or(OWN), false),
     }
+}
+
+pub fn automatic_now() -> Option<&'static str> {
+    let ready = Ready::now();
+    chain(xess_first()).iter().copied().find(|&u| ready.has(u)).map(word)
 }
 
 #[cfg(test)]
@@ -2540,20 +2545,23 @@ fn quality_serves(made: i32, made_render: [u32; 2], render: [u32; 2], exact: boo
     !exact || made != PERF_QUALITY_DLAA || made_render == render
 }
 
-pub fn applied() -> (&'static str, &'static str, Option<[u32; 2]>) {
-    let word = match upscaler() {
+fn word(upscaler: u32) -> &'static str {
+    match upscaler {
         DLSS => "dlss",
         FSR => "fsr",
         XESS => "xess",
         NIS => "nis",
         _ => "off",
-    };
+    }
+}
+
+pub fn applied() -> (&'static str, &'static str, Option<[u32; 2]>) {
     let sizes = last_sizes().map(|(s, _)| s);
     let mode = match sizes {
         Some([rw, _, ow, _]) if ow > 0 => mode_word(perf_quality(rw as f32 / ow as f32)),
         _ => mode_word(perf_quality(f32::from_bits(in_force() as u32))),
     };
-    (word, mode, sizes.map(|[rw, rh, _, _]| [rw, rh]))
+    (word(upscaler()), mode, sizes.map(|[rw, rh, _, _]| [rw, rh]))
 }
 
 static MADE_RENDER: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2];

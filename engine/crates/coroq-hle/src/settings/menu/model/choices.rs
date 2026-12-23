@@ -190,7 +190,11 @@ pub(in crate::settings::menu) fn in_force(s: &State, i: usize) -> Option<usize> 
 }
 
 pub(in crate::settings::menu) fn own(o: &Opt) -> Option<usize> {
-    if let Some(word) = crate::settings::advised::left_alone(o.def.target) {
+    let word = match o.def.target {
+        Target::Upscaler => card::own_upscaler(),
+        target => crate::settings::advised::left_alone(target),
+    };
+    if let Some(word) = word {
         return o.def.choices.iter().position(|c| c.text == word);
     }
     let own = o.title?;

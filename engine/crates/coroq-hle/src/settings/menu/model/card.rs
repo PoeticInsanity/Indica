@@ -174,6 +174,17 @@ pub(super) fn generator_lock(s: &super::State) -> Option<String> {
     (older || matches!(card, Tier::OtherNvidia)).then(|| tr("panel.fg_native"))
 }
 
+pub(super) fn own_upscaler() -> Option<&'static str> {
+    if !preview() && !dlss::native_at_start() {
+        return dlss::automatic_now();
+    }
+    Some(match tier().unwrap_or_else(offer::tier) {
+        Tier::Rtx50 | Tier::Rtx40 | Tier::Rtx30 | Tier::Rtx20 => "dlss",
+        Tier::Intel if preview() || dlss::xess_first() => "xess",
+        _ => "fsr",
+    })
+}
+
 pub(super) fn own_generator(s: &super::State) -> Option<&'static str> {
     if !preview() && !dlss::native_at_start() {
         return xefg::first().or_else(dlssfg::engine_choice).map(Generator::word);
@@ -303,6 +314,7 @@ mod tests {
             let on = &card.word;
             shown_as(Some(card.tier));
             assert_eq!(card.upscaler == "dlss", card.rtx(), "{on}");
+            assert_eq!(own_upscaler(), Some(card.upscaler.as_str()), "{on}");
             let locked = match card.tier {
                 Tier::Amd | Tier::Intel => Some("panel.nvidia_only"),
                 Tier::OtherNvidia => Some("panel.rtx_only"),
