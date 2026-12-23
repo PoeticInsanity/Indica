@@ -1084,7 +1084,7 @@
   "journalEnd_player": "Stopped by you",
   "journalEnd_restart": "Restarted from the in-game menu",
   "benchWarm": "Lap first",
-  "benchWarmHint": "One unmeasured lap first: steadier results",
+  "benchWarmHint": "One lap without measuring: steadier results",
   "benchRuns": "Runs",
   "benchModeHead": "Settings",
   "benchMode_player": "Yours",

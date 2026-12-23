@@ -76,6 +76,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   languages. They had the weight of the rows, so a group did not stand out from its settings.
 - **Launcher:** The message shown once a game is added to Steam no longer ends with "(1 account(s))". It gives the
   number of accounts only when there are several.
+- **Launcher:** In English, the help of "Lap first" no longer repeats its name.
 
 ## [1.4.2] - 2026-12-23
 
