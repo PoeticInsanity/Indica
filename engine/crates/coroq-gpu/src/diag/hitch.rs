@@ -3,6 +3,7 @@
 
 pub(crate) mod lately;
 pub(crate) mod long_calls;
+mod paging;
 
 use std::fmt::Write as _;
 use std::sync::OnceLock;
@@ -332,6 +333,7 @@ pub(crate) struct Spikes {
     amount: [u64; ACTIVITIES],
     host: [u64; HOST_FIGURES],
     stages: Option<StageTotals>,
+    paging: Option<paging::Paging>,
     limit: Limit,
     minute: Minute,
 }
@@ -345,6 +347,7 @@ impl Spikes {
             amount: [0; ACTIVITIES],
             host: [0; HOST_FIGURES],
             stages: None,
+            paging: None,
             limit: Limit::default(),
             minute: Minute::default(),
         }
@@ -373,6 +376,8 @@ impl Spikes {
         self.host = host;
         let stages = stage_totals();
         let stages_before = std::mem::replace(&mut self.stages, stages);
+        let paging = paging::Paging::now();
+        let paging_before = std::mem::replace(&mut self.paging, paging);
         let minute_since = *self.minute.since.get_or_insert(now);
         if let Some(us) = interval_us {
             let median = self.median.value;
@@ -385,7 +390,11 @@ impl Spikes {
                 if self.limit.allow(now) {
                     self.minute.said += 1;
                     let stages = stages.zip(stages_before).map(|(now, before)| now.since(&before));
-                    let text = spike_line(us, median, crate::submission::frame::current(), &deltas, &host_deltas, stages);
+                    let mut text =
+                        spike_line(us, median, crate::submission::frame::current(), &deltas, &host_deltas, stages);
+                    if let Some((now, before)) = paging.zip(paging_before) {
+                        let _ = write!(text, "; {}", now.since(&before));
+                    }
                     tracing::info!(target: "coroq_gpu::host", "{text}");
                 }
             }

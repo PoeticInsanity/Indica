@@ -267,6 +267,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   always on shaders it had already compiled again before. With the switch, Direct3D tells the driver every second to
   forget what it measured, while the world is drawn. The log's line "driver work" says how much of the processor the
   driver still takes.
+- **Diagnostics:** The line of a long image says how many pages of memory Windows brought back meanwhile, from the page
+  file or from another file, what the game holds in RAM and what is left on the PC. Once a minute, a line says how many of
+  those pages were the game's. On a PC of 16 GB, it tells a stutter that comes from a lack of RAM from all the others.
+  `COROQ_PAGING_LOG=0` leaves both out.
 - **Engine and performance:** `COROQ_ASYNC_LENT=1`, off by default and still being measured. The game can give the card
   part of an image as calculations of their own, beside the drawing: the structures of the ray tracing, the particles, the
   ocean, some of the lighting. That was off with the 6 to 8 recording threads of Coroq: the game has room for twelve
