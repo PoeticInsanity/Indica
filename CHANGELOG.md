@@ -90,10 +90,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   launch. The game waits for it only once it makes its upscaler, with frame generation on as well. The first launch
   after an update of Coroq, of the driver or of the DLSS files waits as before, as does one with MFG Unlocker loaded or
   with frame generation on and the upscaler off, and any launch once two of them stopped while the library started.
-- **Upscaling and frame generation:** `COROQ_DLSS_NR_LIGHTS=1`, off by default until it has been seen in the game: with
-  DLSS 5, a light keeps at least 95 % of its brightness, color by color. NVIDIA's model turns the lamps, the lit signs
-  and the red beacons of a night grey: a white street lamp comes back at 160 out of 255. What the model does not darken,
-  and everything that is not bright in the game's picture, stays as the model made it.
 - **Diagnostics:** `COROQ_NR_TIMING=1` says every minute, in the log, what the card spends on DLSS 5's model and on the
   engine's own two passes around it, with the lights given back and without.
 - **Upscaling and frame generation:** `COROQ_FSR_FG_ASYNC=1`, off by default and still being measured, has the card make
@@ -206,6 +202,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** Past four fifths of the card's memory, some of the game's data left the card, to come back
   all at once a moment later: two frames of about 70 ms in a row, on small cards above all. It saved some 10 MB, and
   that data now stays on the card (`COROQ_DIRECT_READS=1`: as before).
+- **Upscaling and frame generation:** With DLSS 5, the street lamps, the lit signs and the red beacons of a night were
+  grey: NVIDIA's model gave a white lamp back at 160 out of 255. A light now keeps at least 95 % of its brightness,
+  color by color. What the model does not darken, and all that is not bright in the game's picture, stays as the model
+  made it (`COROQ_DLSS_NR_LIGHTS=0`: its answer as it is).
 - **Diagnostics:** Each time Windows' figure of the card's memory trembled by a few megabytes, the log said the whole
   budget again, over ten times in some seconds and for up to two fifths of its lines. It says it when it really changes.
 - **Game (saves):** While another program, such as an antivirus or a backup, held the older version of a save, the game

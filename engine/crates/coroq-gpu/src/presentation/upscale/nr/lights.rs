@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 use super::pressure::on_unless_off;
 use crate::diag::turns::Turns;
 
-const ON_BY_DEFAULT: bool = false;
+const ON_BY_DEFAULT: bool = true;
 const LEAST_KEPT: f32 = 0.95;
 
 static TURNS: Turns = Turns::of("COROQ_DLSS_NR_LIGHTS");
@@ -125,9 +125,9 @@ mod tests {
     }
 
     #[test]
-    fn off_unless_asked_for() {
-        assert!([None, Some(""), Some("0"), Some("off")].into_iter().all(|v| !asked(v)));
-        assert!([Some("1"), Some("on")].into_iter().all(asked));
+    fn on_unless_switched_off() {
+        assert!([None, Some(""), Some("1"), Some("on")].into_iter().all(asked));
+        assert!([Some("0"), Some("off")].into_iter().all(|v| !asked(v)));
     }
 
     #[test]
