@@ -680,7 +680,7 @@
   "fg.warning.because": "Latenz und Artefakte möglich: {0}",
   "fg.warning.low_base": "das Spiel läuft mit {0} FPS, unter 40",
   "fg.warning.tier": "×6 oder mehr auf einer RTX 20, 30 oder 40",
-  "fg.warning.vram": "eine Karte mit 8 GB VRAM",
+  "fg.warning.vram": "eine Karte mit 8 GB VRAM oder weniger",
   "ui.help.texture": "Jede Stufe weniger spart Grafikspeicher.",
   "ui.blend_missing": "Diese Ausgabe unterstützt nur deckende Anzeigen.",
   "ui.show_perf": "Leistungsanzeige",

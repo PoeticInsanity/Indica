@@ -155,7 +155,7 @@ internal static class CardMatrixChecks {
         var g = card.Gpu;
         string at = card.Word + " (" + l.Code + ")";
         if (g.VideoGiB < FrameGen.OverMemoryGiB)
-            foreach (string said in new[]{ l.T("fgLowBaseVram"), l.T("fgWarnMemory"), l.T("fgWarnVram8") })
+            foreach (string said in new[]{ l.T("fgLowBaseVram"), l.T("fgWarnMemory"), l.T("fgWarnVram8"), GameMenu.Tr(l.Code,"fg.warning.vram") })
                 Need(said.Contains("8") && said.Contains(OrLess[l.Code]),at + ", " + g.VideoGiB + " GB: the line speaks of a card of 8 GB: " + said);
         var rows = Requirements.Checks(card.Pc(32),l,new DateTime(2026,12,22),100 * G,@"D:\cache",n => n.ToString(),"coroq-engine.exe").ToDictionary(r => r.Key);
 

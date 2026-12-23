@@ -680,7 +680,7 @@
   "fg.warning.because": "可能有延迟和伪影：{0}",
   "fg.warning.low_base": "游戏帧率为 {0} FPS，低于 40",
   "fg.warning.tier": "RTX 20、30 或 40 上使用 ×6 或更高倍率",
-  "fg.warning.vram": "显存为 8 GB 的显卡",
+  "fg.warning.vram": "显存为 8 GB 或更少的显卡",
   "ui.help.texture": "每降低一级都能节省显存。",
   "ui.blend_missing": "此输出仅支持不透明面板。",
   "ui.show_perf": "性能面板",

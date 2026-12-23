@@ -709,7 +709,7 @@
   "fg.warning.because": "Possibili latenza e artefatti: {0}",
   "fg.warning.low_base": "il gioco gira a {0} FPS, sotto i 40",
   "fg.warning.tier": "×6 o più su una RTX 20, 30 o 40",
-  "fg.warning.vram": "una scheda con 8 GB di VRAM",
+  "fg.warning.vram": "una scheda con 8 GB di VRAM o meno",
   "ui.help.texture": "Ogni livello in meno risparmia memoria video.",
   "ui.blend_missing": "Questa uscita supporta solo un pannello opaco.",
   "ui.show_perf": "Pannello prestazioni",

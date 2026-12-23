@@ -709,7 +709,7 @@
   "fg.warning.because": "Latency and artifacts possible: {0}",
   "fg.warning.low_base": "the game runs at {0} FPS, under 40",
   "fg.warning.tier": "×6 or more on an RTX 20, 30 or 40",
-  "fg.warning.vram": "a card with 8 GB of VRAM",
+  "fg.warning.vram": "a card with 8 GB of VRAM or less",
   "ui.help.texture": "Each level down saves video memory.",
   "ui.blend_missing": "This output only supports an opaque panel.",
   "ui.show_perf": "Performance panel",

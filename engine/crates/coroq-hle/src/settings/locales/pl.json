@@ -709,7 +709,7 @@
   "fg.warning.because": "Możliwe opóźnienia i artefakty: {0}",
   "fg.warning.low_base": "gra działa w {0} FPS, poniżej 40",
   "fg.warning.tier": "×6 lub więcej na RTX 20, 30 lub 40",
-  "fg.warning.vram": "karta z 8 GB VRAM",
+  "fg.warning.vram": "karta z 8 GB VRAM lub mniej",
   "ui.help.texture": "Każdy poziom niżej oszczędza VRAM.",
   "ui.blend_missing": "To wyjście obsługuje tylko nieprzezroczysty panel.",
   "ui.show_perf": "Panel wydajności",
