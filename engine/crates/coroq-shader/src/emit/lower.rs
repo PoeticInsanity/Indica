@@ -6691,9 +6691,11 @@ impl<'a> Lower<'a> {
     fn in_local_wave_body(&self, offset: usize) -> bool {
         self.exchange.is_some()
             && !self.local
-            && super::by_hash::current_lowering()
-                .local_wave_body
-                .is_some_and(|(from, to)| (from..to).contains(&offset))
+            && {
+                let l = super::by_hash::current_lowering();
+                let holds = |parts: &[(usize, usize)]| parts.iter().any(|&(from, to)| (from..to).contains(&offset));
+                holds(l.local_wave_body) && !holds(l.light_words)
+            }
     }
 
     fn mask_dword(&mut self, v: Value) -> Result<V, Why> {

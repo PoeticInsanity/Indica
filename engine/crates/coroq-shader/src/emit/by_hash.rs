@@ -498,7 +498,11 @@ fn fma_split_of(h: u64) -> bool {
 
 const CUBE_ARRAYS: &[(u64, usize)] = include!("by_hash/cube_arrays.rs");
 
-const LOCAL_WAVE_BODY: &[(u64, usize, usize)] = include!("by_hash/local_wave_body.rs");
+type Ranges = &'static [(usize, usize)];
+
+const LOCAL_WAVE_BODY: &[(u64, Ranges)] = include!("by_hash/local_wave_body.rs");
+
+const LIGHT_WORDS: &[(u64, Ranges)] = include!("by_hash/light_words.rs");
 
 const SUBMERGED_VOLUME_COLUMNS: u64 = 0x926c_46ba_b3b8_6bd6;
 
@@ -516,6 +520,11 @@ fn local_wave_body_on() -> bool {
     *ON.get_or_init(|| switch_from(std::env::var("COROQ_LOCAL_WAVE_BODY").ok().as_deref()))
 }
 
+fn light_words_shared() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| switch_from(std::env::var("COROQ_LIGHT_WORDS_SHARED").ok().as_deref()))
+}
+
 fn submerged_volume_columns_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| switch_from(std::env::var("COROQ_SUBMERGED_VOLUME_COLUMNS").ok().as_deref()))
@@ -525,11 +534,18 @@ fn cube_array_sample_of(h: u64) -> Option<usize> {
     CUBE_ARRAYS.iter().find(|e| e.0 == h && cube_arrays_on()).map(|e| e.1)
 }
 
-fn local_wave_body_of(h: u64) -> Option<(usize, usize)> {
+fn local_wave_body_of(h: u64) -> Ranges {
     LOCAL_WAVE_BODY
         .iter()
         .find(|e| e.0 == h && super::host_uses_wave32() && local_wave_body_on())
-        .map(|e| (e.1, e.2))
+        .map_or(&[], |e| e.1)
+}
+
+fn light_words_of(h: u64) -> Ranges {
+    if local_wave_body_of(h).is_empty() || !light_words_shared() {
+        return &[];
+    }
+    LIGHT_WORDS.iter().find(|e| e.0 == h).map_or(&[], |e| e.1)
 }
 
 fn submerged_volume_columns_of(h: u64) -> bool {
@@ -582,7 +598,8 @@ pub(super) struct Lowering {
     pub uint_buffer: Option<(u8, u32)>,
     pub fma_split: bool,
     pub cube_array_sample: Option<usize>,
-    pub local_wave_body: Option<(usize, usize)>,
+    pub local_wave_body: Ranges,
+    pub light_words: Ranges,
     pub submerged_volume_columns: bool,
     pub cull_floor: bool,
     pub lds_fence: bool,
@@ -631,6 +648,7 @@ fn lowering_of(h: u64) -> Lowering {
         fma_split: fma_split_of(h),
         cube_array_sample: cube_array_sample_of(h),
         local_wave_body: local_wave_body_of(h),
+        light_words: light_words_of(h),
         submerged_volume_columns: submerged_volume_columns_of(h),
         cull_floor: cull_floor_of(h),
         lds_fence: lds_fence_of(h),
@@ -653,7 +671,8 @@ thread_local! {
             uint_buffer: None,
             fma_split: false,
             cube_array_sample: None,
-            local_wave_body: None,
+            local_wave_body: &[],
+            light_words: &[],
             submerged_volume_columns: false,
             cull_floor: false,
             lds_fence: false,
@@ -829,7 +848,8 @@ pub fn rules_for(container: &[u8]) -> [u8; 32] {
         uint_buffer: None,
         fma_split: false,
         cube_array_sample: None,
-        local_wave_body: None,
+        local_wave_body: &[],
+        light_words: &[],
         submerged_volume_columns: false,
         cull_floor: false,
         lds_fence: false,
@@ -851,6 +871,7 @@ pub fn rules_for(container: &[u8]) -> [u8; 32] {
             fma_split: _,
             cube_array_sample: _,
             local_wave_body: _,
+            light_words: _,
             submerged_volume_columns: _,
             cull_floor: _,
             lds_fence: _,
@@ -897,7 +918,7 @@ pub fn rules_for(container: &[u8]) -> [u8; 32] {
         f.usize(offset);
         any = true;
     }
-    if let Some((from, to)) = l.local_wave_body {
+    for &(from, to) in l.local_wave_body {
         f.u64(17);
         f.usize(from);
         f.usize(to);
@@ -911,6 +932,12 @@ pub fn rules_for(container: &[u8]) -> [u8; 32] {
         f.u64(19);
         f.u32(CULL_VIEW_DWORD);
         f.u32(CULL_FLOOR);
+        any = true;
+    }
+    for &(from, to) in l.light_words {
+        f.u64(21);
+        f.usize(from);
+        f.usize(to);
         any = true;
     }
     if l.lds_fence {
@@ -1228,11 +1255,25 @@ mod tests {
     #[test]
     fn the_local_wave_bodies_name_the_shadow_mask_programs() {
         assert_eq!(super::LOCAL_WAVE_BODY.len(), 3);
-        for &(h, from, to) in super::LOCAL_WAVE_BODY {
-            assert!(from < to, "{h:016x}");
+        for &(h, parts) in super::LOCAL_WAVE_BODY {
+            assert!(parts.iter().all(|&(from, to)| from < to) && parts.is_sorted_by(|a, b| a.1 < b.0), "{h:016x}");
             assert_eq!(rule_of(h), Some(Rule::WaveWide), "{h:016x}");
         }
-        assert_eq!(lowering_of(0).local_wave_body, None);
+        assert!(lowering_of(0).local_wave_body.is_empty());
+    }
+
+    #[test]
+    fn the_light_words_lie_in_the_local_wave_bodies() {
+        assert_eq!(super::LIGHT_WORDS.len(), 2);
+        for &(h, words) in super::LIGHT_WORDS {
+            let body = super::LOCAL_WAVE_BODY.iter().find(|e| e.0 == h).expect("a program with a local wave body").1;
+            for &(from, to) in words {
+                assert!(from < to && body.iter().any(|&(a, b)| a <= from && to <= b), "{h:016x} {from:#x}");
+            }
+            let l = lowering_of(h);
+            assert_eq!(l.light_words, if l.local_wave_body.is_empty() || !super::light_words_shared() { &[] } else { words });
+        }
+        assert!(lowering_of(0).light_words.is_empty());
     }
 
     #[test]
@@ -1248,6 +1289,7 @@ mod tests {
             "COROQ_CUBE_ARRAYS",
             "COROQ_GI_LOW_HISTORY",
             "COROQ_LAMP_SHADOW_FENCE",
+            "COROQ_LIGHT_WORDS_SHARED",
             "COROQ_LOCAL_WAVE_BODY",
             "COROQ_SUBMERGED_VOLUME_COLUMNS",
             "COROQ_SUN_TILE_PACK",

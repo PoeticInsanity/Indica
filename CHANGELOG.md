@@ -483,6 +483,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   it back with nothing between the two. On NVIDIA and AMD cards the driver may move the read before the write, and the
   shadow of a lamp could then come out as hard squares that flicker. The write now comes first on every card, as it
   already did on Intel ones (`COROQ_LAMP_SHADOW_FENCE=0`).
+- **Picture:** The shadows of the lamps that are not ray traced are drawn by tiles of 8 by 8 pixels, and on NVIDIA cards
+  the two halves of a tile wait for each other. Where the picture ends inside a tile, the half wholly outside it went
+  through an old list of lamps, and the two no longer met, which Direct3D leaves undefined. They now share the list.
+  This touched pictures whose height is 1 to 4 lines past a multiple of 8, such as 1600x900 and 1680x1050; no wrong
+  picture was ever seen (`COROQ_LIGHT_WORDS_SHARED=0`).
 
 ## [1.4.2] - 2026-12-23
 
