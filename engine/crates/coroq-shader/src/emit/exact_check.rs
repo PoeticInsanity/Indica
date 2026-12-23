@@ -170,10 +170,12 @@ pub fn check_halves(
     };
     let found = m.halves(one_wave, lds);
     let group = if one_wave { format!("{threads} threads in one wave") } else { format!("{threads} threads") };
-    let two = match found.two_views {
-        0 => String::new(),
-        n => format!("; two views, one of them written, {n} times"),
-    };
+    let mut two = String::new();
+    for (n, what) in [(found.listed, "one place memory names for both"), (found.two_views, "two views, one of them written")] {
+        if n != 0 {
+            two += &format!("; {what}, {n} times");
+        }
+    }
     if found.told.is_empty() {
         return Verdict::Proven(format!("{group}: nothing is written that another lane reads or writes in the same view{two}"));
     }

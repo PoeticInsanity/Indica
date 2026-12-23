@@ -375,7 +375,7 @@ pub(crate) fn lanes_of(m: &Module) -> Option<(u32, Option<u32>)> {
     group(m).map(|g| (g.iter().product(), wave(m)))
 }
 
-fn group(m: &Module) -> Option<[u32; 3]> {
+pub(super) fn group(m: &Module) -> Option<[u32; 3]> {
     let t = match property(m, 4) {
         Some(t) => md_ops(m, t),
         None => md_ops(m, md_ops(m, property(m, 9)?).first().copied().flatten()),
@@ -500,6 +500,57 @@ fn bfi(bits: u32, width: u64, offset: u64, v: u64, base: u64) -> u64 {
     let (width, offset) = (width & (w - 1), offset & (w - 1));
     let field = (((1u64 << width) - 1) << offset) & all;
     ((v << offset) & field) | (base & !field & all)
+}
+
+pub(super) fn arithmetic(code: i64) -> bool {
+    matches!(code, 6..=13 | 22 | 26..=43 | 46 | 48 | 49 | 51..=53)
+}
+
+pub(super) fn drawn(h: u64, bits: u32) -> u64 {
+    mix(h) & mask(bits)
+}
+
+fn filled(m: &Module, ty: Ty, at: &mut u64, word: &mut impl FnMut(u64, bool) -> u64) -> Val {
+    match kind(m, ty) {
+        TypeDef::Struct(_, fields) => Val::A(fields.iter().map(|&f| filled(m, f, at, word)).collect()),
+        TypeDef::Array(n, e) => Val::A((0..*n).map(|_| filled(m, *e, at, word)).collect()),
+        ty => {
+            *at += 1;
+            let bits = if let TypeDef::Int(b) = ty { *b } else { 32 };
+            Val::S(word(*at - 1, matches!(ty, TypeDef::Float)) & mask(bits))
+        }
+    }
+}
+
+pub(super) struct Worker<'a>(Run<'a>);
+
+impl<'a> Worker<'a> {
+    pub(super) fn new(m: &'a Module) -> Self {
+        Self(Run::new(m, 0))
+    }
+
+    pub(super) fn constant(&self, v: V) -> Option<Val> {
+        self.0.get(v).ok()
+    }
+
+    pub(super) fn leaves(&self, i: u32) -> u64 {
+        leaves(self.0.m, self.0.m.insts[i as usize].ty)
+    }
+
+    pub(super) fn filled(&self, i: u32, mut word: impl FnMut(u64, bool) -> u64) -> Val {
+        filled(self.0.m, self.0.m.insts[i as usize].ty, &mut 0, &mut word)
+    }
+
+    pub(super) fn work(&mut self, i: u32, operands: impl Iterator<Item = (u32, Option<Val>)>) -> Option<Val> {
+        let m = self.0.m;
+        let inst = &m.insts[i as usize];
+        for (x, value) in operands {
+            self.0.vals[x as usize] = value;
+        }
+        let Op::Call(_, args) = &inst.op else { return self.0.exec(i).ok().flatten() };
+        let known: Vec<Val> = args.iter().map(|&v| self.0.get(v).ok()).collect::<Option<_>>()?;
+        self.0.dx_op(m.int_value(*args.first()?)?, inst.ty, args, &known)
+    }
 }
 
 struct Run<'a> {

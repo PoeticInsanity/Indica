@@ -156,14 +156,24 @@ impl Module {
 
     fn group(&self, threads: u32) -> Option<Group<'_>> {
         let (rpo, preds, _) = self.analyze();
-        let (n, count) = (self.blocks.len(), self.insts.len());
-        let mut of = vec![0usize; n];
+        let mut of = vec![0usize; self.blocks.len()];
         for &b in &rpo {
             of[b] = self.blocks[b].body.iter().filter(|&&i| self.group_sync(i)).count();
         }
         if of.iter().all(|&k| k == 0) {
             return None;
         }
+        let next = self.blocks.iter().map(|b| successors(b.term).to_vec()).collect();
+        Some(Group { of, next, spread: self.spread(threads, rpo, preds) })
+    }
+
+    pub(super) fn varying(&self, threads: u32) -> Vec<bool> {
+        let (rpo, preds, _) = self.analyze();
+        self.spread(threads, rpo, preds).why.iter().map(Option::is_some).collect()
+    }
+
+    fn spread(&self, threads: u32, rpo: Vec<usize>, preds: Vec<Vec<usize>>) -> Spread<'_> {
+        let (n, count) = (self.blocks.len(), self.insts.len());
         let next: Vec<Vec<usize>> = self.blocks.iter().map(|b| successors(b.term).to_vec()).collect();
         let back = backward(&next, &rpo, |b| next[b].is_empty());
         let mut s = Spread {
@@ -222,7 +232,7 @@ impl Module {
                 s.part(b, i);
             }
         }
-        Some(Group { of, next, spread: s })
+        s
     }
 
     fn halves_traded(&self, body: &[u32], load: u32) -> Option<V> {
@@ -250,7 +260,7 @@ impl Module {
         (is(is(half, Bin::LShr, 5)?, Bin::And, 63)? == lane).then_some(value)
     }
 
-    fn place_of(&self, ptr: V) -> Option<V> {
+    pub(super) fn place_of(&self, ptr: V) -> Option<V> {
         let V::Inst(i) = ptr else { return None };
         match &self.insts[i as usize].op {
             Op::Gep(_, _, at) if self.space_of(ptr) == Some(GROUP_SPACE) => at.last().copied(),

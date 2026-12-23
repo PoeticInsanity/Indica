@@ -49,7 +49,7 @@ impl Module {
         false
     }
 
-    fn properties(&self, handle: V) -> Option<(i64, V)> {
+    pub(super) fn properties(&self, handle: V) -> Option<(i64, V)> {
         let (216, [_, V::Const(p)]) = self.intrinsic(handle)? else {
             return None;
         };

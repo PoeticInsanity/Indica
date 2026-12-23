@@ -1,11 +1,14 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
+use super::interp;
 use super::pairs::{BARRIER, GROUP_SPACE};
-use super::{Module, Op, Rmw, V, for_each_operand, successors};
+use super::{Bin, Module, Op, Rmw, Term, Ty, TypeDef, V, for_each_operand, successors};
+use cells::{Group, Lanes, Sure};
 
+mod cells;
 #[cfg(test)]
 #[path = "halves_tests.rs"]
 mod tests;
@@ -13,9 +16,18 @@ mod tests;
 const LANE: u8 = 1;
 const GROUP: u8 = 2;
 const MEMORY: u8 = 4;
+const HANDED: u8 = 8;
+const SHARED: u8 = 16;
+const TURNS: u8 = 32;
+const WAVE: u8 = 64;
+const UAV_FENCES: i64 = 2 | 4;
+const GROUP_FENCE: i64 = 8;
 const EXCHANGE: i64 = 8;
 const GROUP_ATOMICS: i64 = 100;
 const COUNTERS: i64 = 200;
+const RAW_BUFFER: i64 = 11;
+const STRUCTURED_BUFFER: i64 = 12;
+const SUM_DEPTH: usize = 6;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Use {
@@ -24,7 +36,17 @@ enum Use {
     Both,
 }
 
-type Sum = (Vec<u32>, i64);
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Unit {
+    Cells,
+    Bytes(u32),
+}
+
+impl Unit {
+    fn spans(self) -> bool {
+        matches!(self, Unit::Bytes(_))
+    }
+}
 
 struct Access {
     block: usize,
@@ -32,19 +54,54 @@ struct Access {
     name: &'static str,
     what: Use,
     joins: Option<i64>,
+    fence: i64,
     view: u32,
-    place: Vec<Sum>,
+    place: Vec<V>,
+    chosen: Vec<u32>,
+    unit: Unit,
+    values: Vec<V>,
+    when: Vec<(V, bool)>,
     from: u8,
+}
+
+impl Access {
+    fn fence_index(&self) -> usize {
+        usize::from(self.fence == GROUP_FENCE)
+    }
 }
 
 struct Numbers<'m> {
     m: &'m Module,
+    turning: HashSet<u32>,
     of: HashMap<u32, u32>,
     known: HashMap<Vec<u64>, u32>,
     from: Vec<u8>,
 }
 
-impl Numbers<'_> {
+impl<'m> Numbers<'m> {
+    fn new(m: &'m Module, rpo: &[usize]) -> Self {
+        let turns = |&&b: &&usize| m.comes_back(b, &[]);
+        let turning = rpo.iter().filter(turns).flat_map(|&b| m.blocks[b].phis.iter().copied()).collect();
+        let mut all = Self { m, turning, of: HashMap::new(), known: HashMap::new(), from: Vec::new() };
+        let mut steps: Vec<(u32, u32)> = Vec::new();
+        for &i in rpo.iter().flat_map(|&b| m.blocks[b].phis.iter().chain(&m.blocks[b].body)) {
+            let n = all.number(V::Inst(i));
+            for_each_operand(&m.insts[i as usize].op, |v| steps.extend(matches!(v, V::Inst(_)).then(|| (n, inst_of(v)))));
+        }
+        let steps: Vec<(usize, usize)> =
+            steps.into_iter().filter_map(|(n, i)| all.of.get(&i).map(|&k| (n as usize, k as usize))).collect();
+        let mut grows = true;
+        while grows {
+            grows = false;
+            for &(n, k) in &steps {
+                let more = all.from[n] | all.from[k];
+                grows |= more != all.from[n];
+                all.from[n] = more;
+            }
+        }
+        all
+    }
+
     fn fresh(&mut self, key: Vec<u64>, from: u8) -> u32 {
         let next = self.from.len() as u32;
         match self.known.entry(key) {
@@ -73,7 +130,9 @@ impl Numbers<'_> {
             Some(93 | 95 | 96) => LANE,
             Some(94) => GROUP,
             Some(110 | 111 | 121 | 136) => LANE,
-            Some(66 | 68 | 139 | 70 | 78 | 79) => MEMORY,
+            Some(113..=120 | 122 | 123 | 135) => WAVE,
+            Some(66 | 68 | 139) => MEMORY,
+            Some(70 | 78 | 79) => MEMORY | HANDED,
             _ => 0,
         };
         let alone = match op {
@@ -87,16 +146,9 @@ impl Numbers<'_> {
             _ => false,
         };
         if matches!(op, Op::Phi(_)) {
-            let n = self.fresh(vec![3, u64::from(i)], 0);
+            let turns = if self.turning.contains(&i) { TURNS } else { 0 };
+            let n = self.fresh(vec![3, u64::from(i)], turns);
             self.of.insert(i, n);
-            let mut from = 0;
-            let mut values = Vec::new();
-            for_each_operand(op, |v| values.push(v));
-            for v in values {
-                let k = self.number(v);
-                from |= self.from[k as usize];
-            }
-            self.from[n as usize] |= from;
             return n;
         }
         let mut key = vec![4, std::mem::discriminant(op).hash_of(), code.unwrap_or(-1) as u64];
@@ -113,37 +165,25 @@ impl Numbers<'_> {
         }
         let mut values = Vec::new();
         for_each_operand(op, |v| values.push(v));
-        let mut from = own;
+        let mut from = own | if alone { SHARED } else { 0 };
         for v in values {
             let k = self.number(v);
             from |= self.from[k as usize];
             key.push(u64::from(k));
         }
-        if matches!(op, Op::Load(_) | Op::AtomicRmw(..) | Op::CmpXchg(..)) {
-            from |= MEMORY;
-        }
+        from |= match op {
+            Op::Load(_) => MEMORY,
+            Op::AtomicRmw(..) | Op::CmpXchg(..) => MEMORY | HANDED,
+            _ => 0,
+        };
         let n = self.fresh(key, from);
         self.of.insert(i, n);
         n
     }
+}
 
-    fn split(&mut self, v: V) -> Sum {
-        if let Some(k) = self.m.int_value(v) {
-            return (Vec::new(), k);
-        }
-        if let V::Inst(i) = v
-            && let Op::Bin(op, a, b) = self.m.insts[i as usize].op
-        {
-            let known = self.m.int_value(a).is_some() || self.m.int_value(b).is_some();
-            if matches!(op, super::Bin::Add) || matches!(op, super::Bin::Or) && known {
-                let ((mut parts, j), (more, k)) = (self.split(a), self.split(b));
-                parts.extend(more);
-                parts.sort_unstable();
-                return (parts, j.wrapping_add(k));
-            }
-        }
-        (vec![self.number(v)], 0)
-    }
+fn inst_of(v: V) -> u32 {
+    if let V::Inst(i) = v { i } else { u32::MAX }
 }
 
 trait HashOf {
@@ -162,6 +202,7 @@ impl<T: std::hash::Hash> HashOf for T {
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Halves {
     pub told: Vec<String>,
+    pub listed: usize,
     pub two_views: usize,
 }
 
@@ -180,117 +221,291 @@ impl Reach {
 
 impl Module {
     pub(crate) fn halves(&self, one_wave: bool, lds: u32) -> Halves {
-        let (rpo, _, _) = self.analyze();
-        let mut numbers = Numbers { m: self, of: HashMap::new(), known: HashMap::new(), from: Vec::new() };
+        let size = interp::group(self).unwrap_or([64, 1, 1]);
+        let (rpo, preds, idom) = self.analyze();
+        let mut numbers = Numbers::new(self, &rpo);
         let mut found: Vec<Access> = Vec::new();
         for &b in &rpo {
+            let when = self.ways_to(b, &preds, &idom);
             for (at, &i) in self.blocks[b].body.iter().enumerate() {
-                let group = |p: V| match p {
-                    V::Inst(g) if self.space_of(p) == Some(GROUP_SPACE) => match &self.insts[g as usize].op {
-                        Op::Gep(_, base, to) => Some((*base, &to[..])),
-                        _ => None,
-                    },
-                    _ => None,
-                };
-                let (name, what, view, place) = match (self.dx_code(i), &self.insts[i as usize].op) {
-                    (Some(66), Op::Call(_, args)) => ("texture read", Use::Read, args[1], &args[3..6]),
-                    (Some(68), Op::Call(_, args)) => ("buffer read", Use::Read, args[1], &args[2..4]),
-                    (Some(139), Op::Call(_, args)) => ("raw read", Use::Read, args[1], &args[2..4]),
-                    (Some(67), Op::Call(_, args)) => ("texture write", Use::Write, args[1], &args[2..5]),
-                    (Some(69), Op::Call(_, args)) => ("buffer write", Use::Write, args[1], &args[2..4]),
-                    (Some(140), Op::Call(_, args)) => ("raw write", Use::Write, args[1], &args[2..4]),
-                    (Some(78), Op::Call(_, args)) => ("atomic", Use::Both, args[1], &args[3..6]),
-                    (Some(79), Op::Call(_, args)) => ("exchange", Use::Both, args[1], &args[2..5]),
-                    (Some(70), Op::Call(_, args)) => ("counter", Use::Both, args[1], &args[0..0]),
-                    (None, op) => {
-                        let (name, what, p) = match *op {
-                            Op::Load(p) => ("group read", Use::Read, p),
-                            Op::Store(p, _) => ("group write", Use::Write, p),
-                            Op::AtomicRmw(_, p, _) | Op::CmpXchg(p, ..) => ("group atomic", Use::Both, p),
-                            _ => continue,
-                        };
-                        let Some((base, to)) = group(p) else { continue };
-                        (name, what, base, to)
-                    }
-                    _ => continue,
-                };
-                if name.ends_with("read") && !name.starts_with("group") && self.read_only(view) {
+                let Some(mut a) = self.access(i, &mut numbers) else { continue };
+                if a.name.starts_with("group") && a.place.last().is_some_and(|&p| self.least(p, SUM_DEPTH) >= i64::from(lds)) {
                     continue;
                 }
-                let view = match view {
-                    V::Inst(h) => match &self.insts[h as usize].op {
-                        Op::Call(_, a) if self.dx_code(h) == Some(216) => numbers.number(a[1]),
-                        _ => numbers.number(view),
-                    },
-                    v => numbers.number(v),
-                };
-                let place: Vec<Sum> = place.iter().map(|&v| numbers.split(v)).collect();
-                if name.starts_with("group") && place.last().is_some_and(|p| p.1 >= i64::from(lds)) {
-                    continue;
-                }
-                let from = place.iter().flat_map(|p| &p.0).fold(0, |f, &p| f | numbers.from[p as usize]);
-                let joins = match (self.dx_code(i), &self.insts[i as usize].op) {
-                    (Some(78), Op::Call(_, args)) => self.int_value(args[2]).filter(|&k| k != EXCHANGE),
-                    (Some(70), _) => Some(COUNTERS),
-                    (None, Op::AtomicRmw(op, ..)) if *op != Rmw::Xchg => Some(GROUP_ATOMICS + *op as i64),
-                    _ => None,
-                };
-                found.push(Access { block: b, at, name, what, joins, view, place, from });
+                a.chosen = a.place.iter().map(|&p| numbers.number(p)).collect();
+                a.from = a.chosen.iter().fold(0, |f, &n| f | numbers.from[n as usize]);
+                (a.block, a.at) = (b, at);
+                a.when.clone_from(&when);
+                found.push(a);
             }
         }
-        let first: Vec<usize> = (0..self.blocks.len()).map(|b| self.sync_after(b, 0, one_wave)).collect();
-        let reach: Vec<Reach> = found.iter().map(|a| self.unsynced(a, &first, one_wave)).collect();
-        let mut lines: BTreeMap<String, usize> = BTreeMap::new();
-        let mut two_views = 0;
-        for (i, a) in found.iter().zip(&reach).enumerate() {
-            for b in found.iter().zip(&reach).skip(i) {
-                let ((r, from_r), (w, from_w)) = if b.0.what == Use::Read { (b, a) } else { (a, b) };
-                if w.what == Use::Read || r.joins.is_some() && r.joins == w.joins {
+        let first = [UAV_FENCES, GROUP_FENCE].map(|fence| {
+            let first = |b| self.sync_after(b, 0, one_wave, fence);
+            (0..self.blocks.len()).map(first).collect::<Vec<usize>>()
+        });
+        let heads: Vec<usize> = rpo.iter().copied().filter(|&b| self.comes_back(b, &[])).collect();
+        let apart = first.each_ref().map(|first| heads.iter().copied().filter(|&b| self.comes_back(b, first)).collect());
+        let first = |a: &Access| &first[a.fence_index()][..];
+        let reach: Vec<Reach> = found.iter().map(|a| self.unsynced(a, first(a), one_wave)).collect();
+        let (mut two_views, mut listed) = (0, 0);
+        let mut pairs: Vec<(usize, usize, bool, bool)> = Vec::new();
+        for i in 0..found.len() {
+            for j in i..found.len() {
+                let (r, w) = if found[j].what == Use::Read { (j, i) } else { (i, j) };
+                let (a, b) = (&found[r], &found[w]);
+                if b.what == Use::Read || a.fence != b.fence || a.joins.is_some() && a.joins == b.joins {
                     continue;
                 }
-                let (after, before) = (from_w.has(r, &first), from_r.has(w, &first));
-                if !after && !before {
+                let (after, before) = (reach[w].has(a, first(a)), reach[r].has(b, first(b)));
+                if !after && !before && i != j {
                     continue;
                 }
-                if r.view != w.view {
+                if a.view != b.view {
                     two_views += 1;
                     continue;
                 }
-                let same = r.place == w.place;
-                let near = !same && r.place.iter().zip(&w.place).all(|(x, y)| x.0 == y.0);
-                let from = |f: u8| {
-                    let all = [(LANE, "lane"), (GROUP, "group"), (MEMORY, "memory")];
-                    let parts: Vec<&str> = all.iter().filter(|p| f & p.0 != 0).map(|p| p.1).collect();
-                    if parts.is_empty() { "one place".to_owned() } else { parts.join("+") }
-                };
-                let line = format!(
-                    "{}, {} {} {} ({} / {})",
-                    match (r.what, after, before) {
-                        (Use::Read, true, true) => "read after write and before",
-                        (Use::Read, true, _) => "read after write",
-                        (Use::Read, ..) => "write after read",
-                        _ => "write after write",
-                    },
-                    r.name,
-                    w.name,
-                    if same { "same place" } else if near { "a constant apart" } else { "elsewhere" },
-                    from(r.from),
-                    from(w.from),
-                );
-                *lines.entry(line).or_default() += 1;
+                pairs.push((r, w, after, before));
             }
         }
-        Halves { told: lines.into_iter().map(|(l, n)| format!("{n} x {l}")).collect(), two_views }
+        let mut used: Vec<usize> = pairs.iter().flat_map(|p| [p.0, p.1]).collect();
+        used.sort_unstable();
+        used.dedup();
+        let asked: Vec<&Access> = used.iter().map(|&k| &found[k]).collect();
+        let mut lanes = Lanes::new(self, Group { size, one_wave }, apart, i64::from(lds), &mut numbers);
+        let (cells, group) = (lanes.cells(&asked), lanes.group());
+        let names = lanes.names();
+        let mut lines: BTreeMap<String, (usize, String)> = BTreeMap::new();
+        for (i, j, after, before) in pairs {
+            let [x, y] = [i, j].map(|k| &cells[used.binary_search(&k).expect("a cell of each")]);
+            let (r, w) = (&found[i], &found[j]);
+            let lost = x.lost().or(y.lost()).and_then(|n| names.get(&n));
+            let known = x.known() && y.known();
+            let Some(meeting) = group.meet((r, x), (w, y)) else { continue };
+            if meeting.sure == Sure::ListedTwice {
+                listed += usize::from(i != j);
+                continue;
+            }
+            let order = match (r.what, after, before) {
+                _ if i == j => "several lanes at once",
+                (Use::Read, true, true) => "read after write and before",
+                (Use::Read, true, _) => "read after write",
+                (Use::Read, ..) => "write after read",
+                _ => "write after write",
+            };
+            let line = format!(
+                "{order}, {} {}, {}{} ({} / {}",
+                r.name,
+                w.name,
+                if meeting.halves { "two waves" } else { "one wave" },
+                match (meeting.sure, lost) {
+                    (Sure::Always, _) => String::new(),
+                    (Sure::AtTimes, _) => " at times".to_owned(),
+                    (_, _) if !known => " perhaps, not worked out".to_owned(),
+                    (_, None) => " perhaps".to_owned(),
+                    (_, Some(by)) => format!(" perhaps by {by}"),
+                },
+                origin(r.from),
+                origin(w.from),
+            );
+            lines.entry(line).or_insert_with(|| (0, meeting.to_string())).0 += 1;
+        }
+        Halves { told: lines.into_iter().map(|(l, (n, eg))| format!("{n} x {l}; {eg})")).collect(), listed, two_views }
     }
 
-    fn sync_after(&self, b: usize, start: usize, any: bool) -> usize {
-        let body = self.blocks[b].body.iter().enumerate().skip(start);
-        let mut syncs = body.filter(|&(_, &i)| self.dx_code(i) == Some(BARRIER) && (any || self.barrier_waits(i)));
-        syncs.next().map_or(usize::MAX, |(at, _)| at)
+    fn access(&self, i: u32, numbers: &mut Numbers<'_>) -> Option<Access> {
+        let group = |p: V| match p {
+            V::Inst(g) if self.space_of(p) == Some(GROUP_SPACE) => match &self.insts[g as usize].op {
+                Op::Gep(_, base, to) => match &to[..] {
+                    [first, rest @ ..] if !rest.is_empty() && self.int_value(*first) == Some(0) => Some((*base, rest.to_vec())),
+                    _ => Some((*base, to.clone())),
+                },
+                _ => None,
+            },
+            _ => None,
+        };
+        let code = self.dx_code(i);
+        let (name, what, view, place, values) = match (code, &self.insts[i as usize].op) {
+            (Some(66), Op::Call(_, a)) => ("texture read", Use::Read, a[1], a[3..6].to_vec(), vec![]),
+            (Some(68), Op::Call(_, a)) => ("buffer read", Use::Read, a[1], a[2..4].to_vec(), vec![]),
+            (Some(139), Op::Call(_, a)) => ("raw read", Use::Read, a[1], a[2..4].to_vec(), vec![]),
+            (Some(67), Op::Call(_, a)) => ("texture write", Use::Write, a[1], a[2..5].to_vec(), self.kept(&a[5..10])),
+            (Some(69), Op::Call(_, a)) => ("buffer write", Use::Write, a[1], a[2..4].to_vec(), self.kept(&a[4..9])),
+            (Some(140), Op::Call(_, a)) => ("raw write", Use::Write, a[1], a[2..4].to_vec(), self.kept(&a[4..9])),
+            (Some(78), Op::Call(_, a)) => ("atomic", Use::Both, a[1], a[3..6].to_vec(), vec![a[6]]),
+            (Some(79), Op::Call(_, a)) => ("exchange", Use::Both, a[1], a[2..5].to_vec(), vec![a[5], a[6]]),
+            (Some(70), Op::Call(_, a)) => ("counter", Use::Both, a[1], vec![], vec![]),
+            (None, op) => {
+                let (name, what, p, values) = match *op {
+                    Op::Load(p) => ("group read", Use::Read, p, vec![]),
+                    Op::Store(p, v) => ("group write", Use::Write, p, vec![v]),
+                    Op::AtomicRmw(_, p, v) => ("group atomic", Use::Both, p, vec![v]),
+                    Op::CmpXchg(p, c, v) => ("group atomic", Use::Both, p, vec![c, v]),
+                    _ => return None,
+                };
+                let (base, to) = group(p)?;
+                (name, what, base, to, values)
+            }
+            _ => return None,
+        };
+        let joins = match (code, &self.insts[i as usize].op) {
+            (Some(78), Op::Call(_, args)) => self.int_value(args[2]).filter(|&k| k != EXCHANGE),
+            (Some(70), _) => Some(COUNTERS),
+            (None, Op::AtomicRmw(op, ..)) if *op != Rmw::Xchg => Some(GROUP_ATOMICS + *op as i64),
+            _ => None,
+        };
+        let mut a = Access {
+            block: 0,
+            at: 0,
+            name,
+            what,
+            joins,
+            fence: if code.is_none() { GROUP_FENCE } else { UAV_FENCES },
+            view: 0,
+            place,
+            chosen: Vec::new(),
+            unit: Unit::Cells,
+            values,
+            when: Vec::new(),
+            from: 0,
+        };
+        if code.is_none() {
+            a.view = numbers.number(view);
+            return Some(a);
+        }
+        let kind = self.properties(view).map(|p| p.0);
+        if what == Use::Read && self.read_only(view) {
+            return None;
+        }
+        if name.starts_with("texture") {
+            a.view = self.number_of_view(view, numbers);
+            return Some(a);
+        }
+        match kind.map(|k| k & 0xff) {
+            Some(RAW_BUFFER) => a.place.truncate(1),
+            Some(STRUCTURED_BUFFER) => a.place.truncate(2),
+            _ if name == "buffer read" || name == "buffer write" => a.place.truncate(1),
+            _ => {}
+        }
+        if matches!(kind.map(|k| k & 0xff), Some(RAW_BUFFER | STRUCTURED_BUFFER)) {
+            a.unit = Unit::Bytes(self.bytes_of(i, &a));
+        } else if kind.is_some_and(|k| k & 0xff == 10) {
+            a.place.truncate(1);
+        }
+        a.view = self.number_of_view(view, numbers);
+        Some(a)
     }
 
-    fn unsynced(&self, a: &Access, first: &[usize], any: bool) -> Reach {
-        let until = self.sync_after(a.block, a.at + 1, any);
+    fn number_of_view(&self, view: V, numbers: &mut Numbers<'_>) -> u32 {
+        match view {
+            V::Inst(h) => match &self.insts[h as usize].op {
+                Op::Call(_, a) if self.dx_code(h) == Some(216) => numbers.number(a[1]),
+                _ => numbers.number(view),
+            },
+            v => numbers.number(v),
+        }
+    }
+
+    fn kept(&self, values_and_mask: &[V]) -> Vec<V> {
+        let (mask, values) = values_and_mask.split_last().expect("a mask after the values");
+        let mask = self.int_value(*mask).unwrap_or(15);
+        values.iter().enumerate().filter(|(k, _)| mask >> k & 1 != 0).map(|(_, &v)| v).collect()
+    }
+
+    fn bytes_of(&self, i: u32, a: &Access) -> u32 {
+        let wide = |t: Ty| matches!(self.types[t.0 as usize], TypeDef::Int(64) | TypeDef::Double);
+        let one = |t: Ty| if wide(t) { 8 } else { 4 };
+        let Op::Call(_, args) = &self.insts[i as usize].op else { return 4 };
+        let mask = match self.dx_code(i) {
+            Some(139) => args.get(4),
+            Some(140) => args.get(8),
+            _ => None,
+        };
+        let count = mask.and_then(|&m| self.int_value(m)).map_or(1, |m| 32 - (m as u32 & 15).leading_zeros());
+        let field = match &self.types[self.insts[i as usize].ty.0 as usize] {
+            TypeDef::Struct(_, fields) => fields.first().copied(),
+            _ => a.values.first().map(|&v| self.type_of(v)),
+        };
+        count.max(1) * field.map_or(4, one)
+    }
+
+    fn least(&self, v: V, deep: usize) -> i64 {
+        if let Some(k) = self.int_value(v) {
+            return k;
+        }
+        let (V::Inst(i), 1..) = (v, deep) else { return 0 };
+        match self.insts[i as usize].op {
+            Op::Bin(Bin::Add, a, b) => self.least(a, deep - 1).wrapping_add(self.least(b, deep - 1)),
+            Op::Bin(Bin::Or, a, b) if self.int_value(a).is_some() || self.int_value(b).is_some() => {
+                self.least(a, deep - 1).wrapping_add(self.least(b, deep - 1))
+            }
+            _ => 0,
+        }
+    }
+
+    fn ways_to(&self, b: usize, preds: &[Vec<usize>], idom: &[usize]) -> Vec<(V, bool)> {
+        let mut work = Vec::new();
+        let mut at = b;
+        while idom[at] != at && idom[at] != usize::MAX {
+            let above = idom[at];
+            if let Some(Term::CondBr(c, t, f)) = self.blocks[above].term
+                && t != f
+                && preds[at] == [above]
+            {
+                work.push((c, at == t));
+            }
+            at = above;
+        }
+        let mut found: Vec<(V, bool)> = Vec::new();
+        while let Some((c, so)) = work.pop() {
+            if found.contains(&(c, so)) {
+                continue;
+            }
+            found.push((c, so));
+            let V::Inst(i) = c else { continue };
+            match self.insts[i as usize].op {
+                Op::Bin(Bin::And, a, b) if so => work.extend([(a, true), (b, true)]),
+                Op::Bin(Bin::Or, a, b) if !so => work.extend([(a, false), (b, false)]),
+                Op::Bin(Bin::Xor, a, b) => match (self.int_value(a), self.int_value(b)) {
+                    (_, Some(k)) => work.push((a, so != (k & 1 != 0))),
+                    (Some(k), _) => work.push((b, so != (k & 1 != 0))),
+                    _ => {}
+                },
+                _ => {}
+            }
+        }
+        found
+    }
+
+    fn comes_back(&self, b: usize, first: &[usize]) -> bool {
+        let ordered = |x: usize| first.get(x).is_some_and(|&at| at != usize::MAX);
+        let mut seen = vec![false; self.blocks.len()];
+        let mut work = if ordered(b) { Vec::new() } else { vec![b] };
+        while let Some(x) = work.pop() {
+            for &t in successors(self.blocks[x].term).iter() {
+                if t == b {
+                    return true;
+                }
+                if !std::mem::replace(&mut seen[t], true) && !ordered(t) {
+                    work.push(t);
+                }
+            }
+        }
+        false
+    }
+
+    fn sync_after(&self, b: usize, start: usize, one_wave: bool, fence: i64) -> usize {
+        let orders = |i: u32| match &self.insts[i as usize].op {
+            Op::Call(_, args) if self.dx_code(i) == Some(BARRIER) => {
+                let mode = args.get(1).and_then(|&m| self.int_value(m)).unwrap_or(0);
+                mode & fence != 0 && (one_wave || self.barrier_waits(i))
+            }
+            _ => false,
+        };
+        self.blocks[b].body.iter().skip(start).position(|&i| orders(i)).map_or(usize::MAX, |k| start + k)
+    }
+
+    fn unsynced(&self, a: &Access, first: &[usize], one_wave: bool) -> Reach {
+        let until = self.sync_after(a.block, a.at + 1, one_wave, a.fence);
         let mut heads = vec![false; self.blocks.len()];
         let mut work = if until == usize::MAX { vec![a.block] } else { Vec::new() };
         while let Some(b) = work.pop() {
@@ -302,4 +517,10 @@ impl Module {
         }
         Reach { from: (a.block, a.at), until, heads }
     }
+}
+
+fn origin(from: u8) -> String {
+    let all = [(LANE, "lane"), (GROUP, "group"), (MEMORY, "memory"), (HANDED, "atomic"), (WAVE, "wave"), (TURNS, "loop")];
+    let parts: Vec<&str> = all.iter().filter(|p| from & p.0 != 0).map(|p| p.1).collect();
+    if parts.is_empty() { "one place".to_owned() } else { parts.join("+") }
 }
