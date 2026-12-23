@@ -148,6 +148,7 @@
   "checksum": "Un file non ha superato il controllo integrità",
   "archiveVersion": "Questo formato di archivio non è supportato",
   "failed": "Impossibile completare l’operazione.",
+  "fileBusy": "Un altro programma sta usando uno di questi file. Chiudilo e riprova.",
   "alreadyOpen": "Coroq è già aperto.",
   "engineMissing": "Manca il motore. Ripara o reinstalla Coroq.",
   "chooseDestination": "Scegli dove creare la nuova cartella di archiviazione",

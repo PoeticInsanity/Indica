@@ -62,7 +62,7 @@ internal sealed class Locale {
         var problem = ex as Problem;
         if (problem != null && problem.Folder != null) return problem.Folder.Text(this);
         if (problem != null && Strings.ContainsKey(problem.Message)) return T(problem.Message,problem.Args);
-        return T("failed") + "\n" + ex.Message;
+        return T(Files.Busy(ex) ? "fileBusy" : "failed") + "\n" + ex.Message;
     }
 }
 internal enum EngineState { None, Ending, Live }

@@ -148,6 +148,7 @@
   "checksum": "Un archivo no superó la verificación",
   "archiveVersion": "Este formato no es compatible",
   "failed": "No se pudo completar la operación.",
+  "fileBusy": "Otro programa está usando uno de estos archivos. Ciérralo y vuelve a intentarlo.",
   "alreadyOpen": "Coroq ya está abierto.",
   "engineMissing": "Falta el motor. Repara o reinstala Coroq.",
   "chooseDestination": "Elige dónde crear la nueva carpeta de almacenamiento",

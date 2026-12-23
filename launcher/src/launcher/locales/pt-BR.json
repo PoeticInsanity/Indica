@@ -148,6 +148,7 @@
   "checksum": "Um arquivo falhou na verificação de integridade",
   "archiveVersion": "Este formato de arquivo é incompatível",
   "failed": "Não foi possível concluir a operação.",
+  "fileBusy": "Outro programa está usando um destes arquivos. Feche-o e tente de novo.",
   "alreadyOpen": "Coroq já está aberto.",
   "engineMissing": "O motor não foi encontrado. Repare ou reinstale o Coroq.",
   "chooseDestination": "Escolha onde criar a nova pasta de armazenamento",

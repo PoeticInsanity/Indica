@@ -106,7 +106,7 @@ internal static class SaveChecks {
             case "saveImportFiles": ImportFiles(root,p,history,active); break;
             case "saveImportFolder": ImportFolder(root,p,history,active); Partly(root); Synced(root); break;
             case "saveDelete": Delete(root,p,history,active); break;
-            case "saveRefuse": Refuse(root,p,history,active); break;
+            case "saveRefuse": Refuse(root,p,history,active); Busy(root); break;
             case "saveZeroId": ZeroId(root,p,history); ZeroIdImport(root); break;
             default: throw new ArgumentException(suite);
         }
@@ -386,6 +386,27 @@ internal static class SaveChecks {
         Archives.Restore(Archives.History(history).First().Path,p,history,"abc");
         Need(SaveFiles.List(p.ActiveData).Count == 2 && byHand.All(f => Contents(f.Key) == f.Value),"both back from the snapshot, those folders too");
         Console.WriteLine("saveDelete: held and outside refused, a snapshot first holding the deleted save, restored from it; a damaged save listed and deleted; folders made by hand beside the saves never listed nor deleted");
+    }
+    static void Busy(string root) {
+        string place = Path.Combine(root,"busy"), other = Path.Combine(place,"other","data"), here = Path.Combine(place,"data"), history = Path.Combine(place,"history");
+        string theirs = Save(Provider(other),"SARC0000","Theirs",12,4096,1), mine = Save(Provider(here),"SARC0000","Mine",3,4096,4);
+        var prefs = new Preferences { data = here, cache = Path.Combine(place,"cache"), recent = 50 };
+        Func<Exception> tried = () => {
+            SaveImport plan = null;
+            try { plan = SaveFiles.Plan(new[]{other},true,here); SaveFiles.Apply(plan,here,history,"abc",prefs,Free); return null; }
+            catch (Exception e) { return e; }
+            finally { if (plan != null) plan.Discard(); }
+        };
+        foreach (string held in new[]{ "elsewhere, alone","elsewhere, written","here, alone","here, written","here, read" }) {
+            string container = held.StartsWith("here",StringComparison.Ordinal) ? mine : theirs, file = Path.Combine(Directory.GetDirectories(container).Single(),"0"), what = held;
+            Exception failure;
+            using (new FileStream(file,FileMode.Open,held.EndsWith("read",StringComparison.Ordinal) ? FileAccess.Read : FileAccess.ReadWrite,held.EndsWith("alone",StringComparison.Ordinal) ? FileShare.None : FileShare.ReadWrite)) failure = tried();
+            Need(failure != null && Files.Busy(failure) && failure.Message.Contains("SARC0000~"),"a save held by another program " + what + ": " + failure);
+            foreach (string code in Locale.Codes) { var words = new Locale(code); Need(words.Error(failure).StartsWith(words.T("fileBusy") + "\n",StringComparison.Ordinal),code + ": what to do is said"); }
+            Need(SaveFiles.List(here).Single().Caption == "Mine" && Directory.GetFileSystemEntries(place).Length == (Directory.Exists(history) ? 3 : 2),"the save here kept, nothing left beside, " + what);
+        }
+        Need(tried() == null && SaveFiles.List(here).Single().Caption == "Theirs","imported once the other program let go");
+        Console.WriteLine("saveRefuse: a save held by another program, here or elsewhere: the player is told to close it, the save here stays as it was");
     }
     static void Refuse(string root,Preferences p,string history,string active) {
         Save(active,"SARC0000","Harbor",2,4096,1);

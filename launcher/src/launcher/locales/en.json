@@ -148,6 +148,7 @@
   "checksum": "A file failed its integrity check",
   "archiveVersion": "This save archive format is unsupported",
   "failed": "The operation could not be completed.",
+  "fileBusy": "Another program is using one of these files. Close it, then try again.",
   "alreadyOpen": "Coroq is already open.",
   "engineMissing": "The engine is missing. Repair or reinstall Coroq.",
   "chooseDestination": "Choose where to create the new storage folder",

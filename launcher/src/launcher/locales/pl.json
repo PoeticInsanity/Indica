@@ -148,6 +148,7 @@
   "checksum": "Plik nie przeszedł kontroli spójności",
   "archiveVersion": "Nieobsługiwany format archiwum zapisów",
   "failed": "Nie udało się dokończyć operacji.",
+  "fileBusy": "Inny program używa jednego z tych plików. Zamknij go i spróbuj ponownie.",
   "alreadyOpen": "Coroq jest już otwarty.",
   "engineMissing": "Brak silnika. Napraw lub zainstaluj ponownie Coroq.",
   "chooseDestination": "Wybierz, gdzie utworzyć nowy folder danych",

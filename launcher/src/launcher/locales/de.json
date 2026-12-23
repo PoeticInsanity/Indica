@@ -148,6 +148,7 @@
   "checksum": "Die Integritätsprüfung einer Datei ist fehlgeschlagen",
   "archiveVersion": "Dieses Archivformat wird nicht unterstützt",
   "failed": "Der Vorgang konnte nicht abgeschlossen werden.",
+  "fileBusy": "Ein anderes Programm verwendet eine dieser Dateien. Schließen Sie es und versuchen Sie es erneut.",
   "alreadyOpen": "Coroq ist bereits geöffnet.",
   "engineMissing": "Die Engine fehlt. Reparieren Sie Coroq oder installieren Sie es neu.",
   "chooseDestination": "Wählen Sie, wo der neue Speicherordner angelegt wird",

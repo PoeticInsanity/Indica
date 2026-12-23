@@ -583,6 +583,13 @@ internal static class SaveFiles {
             }
         }
     }
+    static void MoveAside(string old,string away) {
+        try { Directory.Move(old,away); }
+        catch (IOException) {
+            foreach (string file in Directory.GetFiles(old,"*",SearchOption.AllDirectories)) using (new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.None)) {}
+            throw;
+        }
+    }
     internal static void Apply(SaveImport plan,string data,string history,string build,Preferences prefs,Func<bool> held) {
         if (held()) throw new Problem("savesHeld");
         Files.SafeRoot(data);
@@ -613,7 +620,7 @@ internal static class SaveFiles {
                     foreach (var old in new[]{target,Path.Combine(root,FileName(slot.Name))}) {
                         if (!Directory.Exists(old) || old != target && !IsOlder(old)) continue;
                         string away = Path.Combine(aside,moves.Count.ToString(CultureInfo.InvariantCulture));
-                        Directory.Move(old,away); moves.Add(new KeyValuePair<string,string>(old,away));
+                        MoveAside(old,away); moves.Add(new KeyValuePair<string,string>(old,away));
                     }
                     Directory.Move(Path.Combine(stage,i.ToString(CultureInfo.InvariantCulture)),target);
                     moves.Add(new KeyValuePair<string,string>(Path.Combine(stage,i.ToString(CultureInfo.InvariantCulture)),target));

@@ -148,6 +148,7 @@
   "checksum": "文件完整性验证失败",
   "archiveVersion": "不支持此存档归档格式",
   "failed": "无法完成操作。",
+  "fileBusy": "其他程序正在使用其中一个文件。请关闭该程序，然后重试。",
   "alreadyOpen": "Coroq 已打开。",
   "engineMissing": "缺少引擎。请修复或重新安装 Coroq。",
   "chooseDestination": "请选择新存储文件夹的创建位置",

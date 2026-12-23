@@ -148,6 +148,7 @@
   "checksum": "Un fichier a échoué au contrôle d’intégrité",
   "archiveVersion": "Le format de cette archive est incompatible",
   "failed": "L’opération n’a pas pu aboutir.",
+  "fileBusy": "Un autre programme utilise un de ces fichiers. Fermez-le, puis réessayez.",
   "alreadyOpen": "Coroq est déjà ouvert.",
   "engineMissing": "Le moteur est introuvable. Réparez ou réinstallez Coroq.",
   "chooseDestination": "Choisissez où créer le nouveau dossier de stockage",

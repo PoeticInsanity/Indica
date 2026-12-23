@@ -456,6 +456,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   import as soon as it can be read.
 - **Launcher:** Where the game has not saved yet, the page now says when no saves were found elsewhere on the PC, with a
   button to choose their folder. A folder without any now says which one to choose.
+- **Launcher:** When another program holds a file, the launcher now says to close it and try again, such as for saves to
+  import. It only gave the message of Windows.
 - **Launcher and Setup:** After a repair or an update that did not go through, the text and its button lead to the
   release page of the repository, where Coroq is downloaded. They led to coroq.app, which has no download.
 - **Performance panel:** "Stutters", which was "Hitches", counts only the frames twice as long as the ones around them,
