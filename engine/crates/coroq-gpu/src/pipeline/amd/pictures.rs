@@ -260,6 +260,7 @@ impl Pictures {
             queue.Signal(&fence, 1).expect("a signal");
             fence.SetEventOnCompletion(1, HANDLE::default()).expect("done");
         }
+        crate::host::adapter::stop_when_lost(&self.device);
         copies.map(|Copied { read, pitch, row }| {
             let mut at = std::ptr::null_mut();
             let bytes: Vec<u8> = unsafe {

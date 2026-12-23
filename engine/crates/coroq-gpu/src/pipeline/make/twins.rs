@@ -1,8 +1,10 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -18,11 +20,18 @@ const FORMS: &str = "COROQ_TEST_FORMS";
 const CARDS: &str = "COROQ_TEST_CARDS";
 const GROUPS: &str = "COROQ_TEST_GROUPS";
 const ONLY: &str = "COROQ_TEST_ONLY";
+const REFERENCE: &str = "COROQ_TEST_REFERENCE";
 const ROUNDS: u32 = 24;
 const HEAP: u32 = 1_000_000;
 const TABLE: u32 = 700_000;
 const NO_MEMORY: u32 = 606_783;
 const SIDE: u32 = 256;
+const TILE: u64 = 65_536;
+const REACH: u64 = (1 << 32) + TILE;
+const FEW: u32 = 16;
+const BRIEF_MS: u128 = 125;
+const LOST: i32 = 77;
+const WAY: u32 = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 struct View {
@@ -52,24 +61,26 @@ struct Plan {
     bound: Vec<Bound>,
     heap: Vec<(u32, View)>,
     rest: View,
+    loose: Option<String>,
 }
 
-fn seen(write: &str, shape: &str, kind: &str) -> View {
+fn seen(write: &str, shape: &str, kind: &str) -> Option<View> {
     let shapes = ["1d", "2d", "3d", "cube", "1darray", "2darray", "cubearray", "buf", "byte"];
-    let shape = shapes.into_iter().find(|&s| s == shape).unwrap_or_else(|| panic!("a view of shape {shape}"));
-    View { write: write == "uav", shape, whole: matches!(kind, "u32" | "i32") }
+    let shape = shapes.into_iter().find(|&s| s == shape)?;
+    Some(View { write: write == "uav", shape, whole: matches!(kind, "u32" | "i32") })
 }
 
-fn plan(path: &Path) -> Plan {
+fn plan(path: &Path) -> Result<Plan, String> {
     let folder = path.parent().expect("a folder");
     let text = std::fs::read_to_string(path).expect("a plan");
     let name = path.file_stem().expect("a name").to_string_lossy().into_owned();
     let rest = View { write: false, shape: "2d", whole: false };
-    let mut plan = Plan { name, threads: 0, user: Vec::new(), bound: Vec::new(), heap: Vec::new(), rest };
+    let mut plan = Plan { name, threads: 0, user: Vec::new(), bound: Vec::new(), heap: Vec::new(), rest, loose: None };
     for line in text.lines() {
         let words: Vec<&str> = line.split_whitespace().collect();
         let number = |at: usize| words[at].parse::<u32>().expect("a number");
         let data = || std::fs::read(folder.join(words[3])).expect("its data");
+        let view = |at: usize| seen(words[at], words[at + 1], words[at + 2]).ok_or_else(|| format!("no view of this shape: {line}"));
         let mut bind = |what| plan.bound.push(Bound { register: number(1), space: number(2), what });
         match words[0] {
             "threads" => plan.threads = (1..4).map(number).product(),
@@ -77,14 +88,29 @@ fn plan(path: &Path) -> Plan {
             "cbv" => bind(What::Constants(data())),
             "view" => bind(What::Memory(data())),
             "raw" => bind(What::Words(data())),
-            "srv" | "uav" => bind(What::Seen(seen(words[0], words[3], words[4]))),
+            "srv" | "uav" => {
+                let view = seen(words[0], words[3], words[4]).ok_or_else(|| format!("no view of this shape: {line}"))?;
+                bind(What::Seen(view));
+            }
             "sampler" => bind(What::Sampler(words[3] == "1")),
-            "heap" => plan.heap.push((number(1), seen(words[2], words[3], words[4]))),
-            "rest" => plan.rest = seen(words[1], words[2], words[3]),
-            other => panic!("{other}"),
+            "heap" => plan.heap.push((number(1), view(2)?)),
+            "rest" => plan.rest = view(1)?,
+            "loose" => plan.loose = Some(words[1..].join(" ")),
+            other => return Err(format!("no line of this kind: {other}")),
         }
     }
-    plan
+    Ok(plan)
+}
+
+fn work(path: &Path, code: &[u8], groups: u32) -> String {
+    let folder = path.parent().expect("a folder");
+    let text = std::fs::read_to_string(path).expect("a plan");
+    let mut all = DefaultHasher::new();
+    (WAY, groups, code, &text).hash(&mut all);
+    for file in text.split_whitespace().filter(|word| word.ends_with(".data")) {
+        std::fs::read(folder.join(file)).expect("its data").hash(&mut all);
+    }
+    format!("{:016x}", all.finish())
 }
 
 struct Card {
@@ -96,6 +122,8 @@ struct Card {
     name: String,
     lanes: [u32; 2],
     software: bool,
+    bound: RefCell<Vec<(String, u64)>>,
+    lost: PathBuf,
 }
 
 fn buffer_of(bytes: u64, flags: D3D12_RESOURCE_FLAGS) -> D3D12_RESOURCE_DESC {
@@ -113,9 +141,15 @@ fn buffer_of(bytes: u64, flags: D3D12_RESOURCE_FLAGS) -> D3D12_RESOURCE_DESC {
 }
 
 impl Card {
-    fn named(word: &str) -> Card {
+    fn named(word: &str, references: &Path) -> Card {
         let mut device: Option<ID3D12Device> = None;
         let mut o1 = D3D12_FEATURE_DATA_D3D12_OPTIONS1::default();
+        let mut o = D3D12_FEATURE_DATA_D3D12_OPTIONS::default();
+        let lost = references.join("card-lost.txt");
+        if word != "warp" {
+            let said = std::fs::read_to_string(&lost).unwrap_or_default();
+            assert!(said.is_empty(), "a card was lost here, tell the maintainer before another try: {said}({})", lost.display());
+        }
         unsafe {
             let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("a factory");
             let adapter = crate::host::adapter::named_for_the_tests(&factory, (word != "warp").then_some(word));
@@ -123,6 +157,8 @@ impl Card {
             D3D12CreateDevice(&adapter, D3D_FEATURE_LEVEL_12_0, &mut device).expect("a device");
             let device = device.expect("a device");
             device.CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS1, (&raw mut o1).cast(), size_of_val(&o1) as u32).expect("its waves");
+            device.CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS, (&raw mut o).cast(), size_of_val(&o) as u32).expect("its tiles");
+            assert!(o.TiledResourcesTier.0 >= D3D12_TILED_RESOURCES_TIER_2.0, "a read past a buffer would lose this card");
             let end = desc.Description.iter().position(|&c| c == 0).unwrap_or(desc.Description.len());
             Card {
                 queue: device.CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC::default()).expect("a queue"),
@@ -133,7 +169,70 @@ impl Card {
                 name: String::from_utf16_lossy(&desc.Description[..end]),
                 lanes: [o1.WaveLaneCountMin, o1.WaveLaneCountMax],
                 software: word == "warp",
+                bound: RefCell::new(Vec::new()),
+                lost,
             }
+        }
+    }
+
+    fn lose(&self, error: &windows::core::Error) -> ! {
+        let mut said = format!("{} {:#010x} {}\n", self.name, error.code().0, error.message());
+        if let Ok(dred) = self.device.cast::<ID3D12DeviceRemovedExtendedData>()
+            && let Ok(fault) = unsafe { dred.GetPageFaultAllocationOutput() }
+        {
+            said += &format!("address {:#x}\n", fault.PageFaultVA);
+            for (what, at) in self.bound.borrow().iter().filter(|(_, at)| (*at..at + REACH).contains(&fault.PageFaultVA)) {
+                said += &format!("in {what}, byte {}\n", fault.PageFaultVA - at);
+            }
+        }
+        print!("the card is lost\t{said}");
+        let _ = std::fs::write(&self.lost, said);
+        let _ = std::io::stdout().flush();
+        std::process::exit(LOST)
+    }
+
+    fn wide(&self, data: &[u8]) -> (ID3D12Resource, ID3D12Heap) {
+        let tiles = (data.len() as u64).div_ceil(TILE) as u32;
+        let every = (REACH / TILE) as u32;
+        let (mut made, mut heap): (Option<ID3D12Resource>, Option<ID3D12Heap>) = (None, None);
+        let desc = D3D12_HEAP_DESC {
+            SizeInBytes: u64::from(tiles) * TILE,
+            Properties: D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() },
+            Flags: D3D12_HEAP_FLAG_ALLOW_ONLY_BUFFERS,
+            ..Default::default()
+        };
+        let from = self.resource(
+            D3D12_HEAP_TYPE_UPLOAD,
+            &buffer_of(data.len() as u64, D3D12_RESOURCE_FLAG_NONE),
+            D3D12_RESOURCE_STATE_GENERIC_READ,
+        );
+        unsafe {
+            self.device
+                .CreateReservedResource(&buffer_of(REACH, D3D12_RESOURCE_FLAG_NONE), D3D12_RESOURCE_STATE_COMMON, None, &mut made)
+                .expect("addresses");
+            self.device.CreateHeap(&desc, &mut heap).expect("a heap of tiles");
+            let (made, heap) = (made.expect("addresses"), heap.expect("a heap of tiles"));
+            let size = D3D12_TILE_REGION_SIZE { NumTiles: every, ..Default::default() };
+            let flags = [D3D12_TILE_RANGE_FLAG_NONE, D3D12_TILE_RANGE_FLAG_NULL];
+            let (at, counts) = ([0, 0], [tiles, every - tiles]);
+            self.queue.UpdateTileMappings(
+                &made,
+                1,
+                Some(&D3D12_TILED_RESOURCE_COORDINATE::default()),
+                Some(&size),
+                &heap,
+                2,
+                Some(flags.as_ptr()),
+                Some(at.as_ptr()),
+                Some(counts.as_ptr()),
+                D3D12_TILE_MAPPING_FLAG_NONE,
+            );
+            let mut to = std::ptr::null_mut();
+            from.Map(0, None, Some(&mut to)).expect("mapped");
+            std::ptr::copy_nonoverlapping(data.as_ptr(), to.cast(), data.len());
+            from.Unmap(0, None);
+            self.run(None, |list| list.CopyBufferRegion(&made, 0, &from, 0, data.len() as u64));
+            (made, heap)
         }
     }
 
@@ -165,7 +264,9 @@ impl Card {
             self.sent.set(self.sent.get() + 1);
             self.queue.Signal(&self.fence, self.sent.get()).expect("a signal");
             self.fence.SetEventOnCompletion(self.sent.get(), HANDLE::default()).expect("done");
-            assert_eq!(self.device.GetDeviceRemovedReason(), Ok(()));
+            if let Err(error) = self.device.GetDeviceRemovedReason() {
+                self.lose(&error);
+            }
         }
     }
 
@@ -347,10 +448,11 @@ struct Bench<'a> {
     plan: &'a Plan,
     root: ID3D12RootSignature,
     heap: ID3D12DescriptorHeap,
-    views: Vec<(u32, u64, D3D12_ROOT_PARAMETER_TYPE)>,
+    views: Vec<(u32, u64)>,
     table: Option<u32>,
     writes: Vec<(u32, String, View)>,
     _kept: Vec<ID3D12Resource>,
+    _tiles: Vec<ID3D12Heap>,
 }
 
 impl<'a> Bench<'a> {
@@ -387,8 +489,8 @@ impl<'a> Bench<'a> {
                 card.describe(place(slot), view, &texture(view), 1 << 20);
             }
         }
-        let constant = |register: u32, space: u32, kind| D3D12_ROOT_PARAMETER1 {
-            ParameterType: kind,
+        let address = |register: u32, space: u32| D3D12_ROOT_PARAMETER1 {
+            ParameterType: D3D12_ROOT_PARAMETER_TYPE_SRV,
             Anonymous: D3D12_ROOT_PARAMETER1_0 {
                 Descriptor: D3D12_ROOT_DESCRIPTOR1 {
                     ShaderRegister: register,
@@ -409,7 +511,8 @@ impl<'a> Bench<'a> {
             },
             ShaderVisibility: D3D12_SHADER_VISIBILITY_ALL,
         }];
-        let (mut views, mut ranges, mut samplers) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut views, mut ranges, mut samplers, mut tiles) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        card.bound.borrow_mut().clear();
         for bound in &plan.bound {
             let whole = |data: &Vec<u8>| card.uploaded(&buffer_of(data.len() as u64, D3D12_RESOURCE_FLAG_NONE), |_| data.clone());
             let slot = TABLE + ranges.len() as u32;
@@ -424,15 +527,24 @@ impl<'a> Bench<'a> {
                 });
             };
             match &bound.what {
-                What::Constants(data) | What::Memory(data) => {
-                    let kind = match bound.what {
-                        What::Constants(_) => D3D12_ROOT_PARAMETER_TYPE_CBV,
-                        _ => D3D12_ROOT_PARAMETER_TYPE_SRV,
-                    };
+                What::Constants(data) => {
                     let resource = whole(data);
-                    views.push((params.len() as u32, unsafe { resource.GetGPUVirtualAddress() }, kind));
-                    params.push(constant(bound.register, bound.space, kind));
+                    let seen = D3D12_CONSTANT_BUFFER_VIEW_DESC {
+                        BufferLocation: unsafe { resource.GetGPUVirtualAddress() },
+                        SizeInBytes: (data.len() as u32).min(65_536) & !255,
+                    };
+                    range(D3D12_DESCRIPTOR_RANGE_TYPE_CBV);
+                    unsafe { device.CreateConstantBufferView(Some(&seen), place(slot)) };
                     kept.push(resource);
+                }
+                What::Memory(data) => {
+                    let (resource, heap) = card.wide(data);
+                    let at = unsafe { resource.GetGPUVirtualAddress() };
+                    card.bound.borrow_mut().push((format!("t{} of space {}", bound.register, bound.space), at));
+                    views.push((params.len() as u32, at));
+                    params.push(address(bound.register, bound.space));
+                    kept.push(resource);
+                    tiles.push(heap);
                 }
                 What::Words(data) => {
                     let resource = whole(data);
@@ -495,7 +607,7 @@ impl<'a> Bench<'a> {
             device.CreateRootSignature(0, bytes).expect("a root signature")
         };
         kept.extend(textures.into_values());
-        Bench { card, plan, root, heap, views, table, writes, _kept: kept }
+        Bench { card, plan, root, heap, views, table, writes, _kept: kept, _tiles: tiles }
     }
 
     fn pipeline(&self, code: &[u8]) -> windows::core::Result<ID3D12PipelineState> {
@@ -527,12 +639,8 @@ impl<'a> Bench<'a> {
             if !self.plan.user.is_empty() {
                 list.SetComputeRoot32BitConstants(0, self.plan.user.len() as u32, self.plan.user.as_ptr().cast(), 0);
             }
-            for &(param, at, kind) in &self.views {
-                if kind == D3D12_ROOT_PARAMETER_TYPE_CBV {
-                    list.SetComputeRootConstantBufferView(param, at);
-                } else {
-                    list.SetComputeRootShaderResourceView(param, at);
-                }
+            for &(param, at) in &self.views {
+                list.SetComputeRootShaderResourceView(param, at);
             }
             if let Some(table) = self.table {
                 let step = self.card.device.GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
@@ -603,9 +711,12 @@ impl<'a> Bench<'a> {
             for round in 0..rounds {
                 self.card.run(None, |list| {
                     self.bind(list);
-                    for (n, pipeline) in pipelines.iter().enumerate() {
+                    list.SetPipelineState(pipelines[round as usize % pipelines.len()]);
+                    list.Dispatch(groups, 1, 1);
+                    for turn in 0..pipelines.len() {
+                        let n = (round as usize + turn) % pipelines.len();
                         let at = 2 * (round * pipelines.len() as u32 + n as u32);
-                        list.SetPipelineState(*pipeline);
+                        list.SetPipelineState(pipelines[n]);
                         list.ResourceBarrier(std::slice::from_ref(&all));
                         list.EndQuery(&heap, D3D12_QUERY_TYPE_TIMESTAMP, at);
                         list.Dispatch(groups, 1, 1);
@@ -663,6 +774,39 @@ fn apart(a: &[Written], b: &[Written]) -> (usize, usize, usize, String) {
     (all, exactly, nearly, first)
 }
 
+fn keep(path: &Path, written: &[Written]) {
+    let mut bytes = Vec::new();
+    for one in written {
+        for number in [one.what.len(), usize::from(one.half), one.words.len()] {
+            bytes.extend((number as u32).to_le_bytes());
+        }
+        bytes.extend(one.what.as_bytes());
+        bytes.extend(one.words.iter().flat_map(|word| word.to_le_bytes()));
+    }
+    std::fs::write(path, bytes).expect("the words of the software card, kept");
+}
+
+fn kept(path: &Path) -> Option<Vec<Written>> {
+    fn cut<'a>(rest: &mut &'a [u8], bytes: usize) -> &'a [u8] {
+        let (first, others) = rest.split_at(bytes);
+        *rest = others;
+        first
+    }
+    fn number(rest: &mut &[u8]) -> usize {
+        u32::from_le_bytes(cut(rest, 4).try_into().expect("four bytes")) as usize
+    }
+    let bytes = std::fs::read(path).ok()?;
+    let mut rest = &bytes[..];
+    let mut written = Vec::new();
+    while !rest.is_empty() {
+        let [named, half, words] = [number(&mut rest), number(&mut rest), number(&mut rest)];
+        let what = String::from_utf8_lossy(cut(&mut rest, named)).into_owned();
+        let words = cut(&mut rest, 4 * words).chunks_exact(4).map(|word| u32::from_le_bytes(word.try_into().expect("a word"))).collect();
+        written.push(Written { what, half: half != 0, words });
+    }
+    Some(written)
+}
+
 fn middle(times: &[f64]) -> f64 {
     let mut sorted = times.to_vec();
     sorted.sort_by(f64::total_cmp);
@@ -682,8 +826,10 @@ fn the_forms_of_a_compute_program_write_the_same() {
     let forms = asked(FORMS).expect("COROQ_TEST_FORMS");
     let forms: Vec<(&str, PathBuf)> =
         forms.split(';').map(|form| form.split_once('=').expect("name=folder")).map(|(name, at)| (name, PathBuf::from(at))).collect();
+    let references = PathBuf::from(asked(REFERENCE).expect("COROQ_TEST_REFERENCE: a folder for what the software card writes"));
+    std::fs::create_dir_all(&references).expect("a folder for what the software card writes");
     let cards = asked(CARDS).unwrap_or_else(|| "warp".to_owned());
-    let cards: Vec<Card> = cards.split(';').map(Card::named).collect();
+    let cards: Vec<Card> = cards.split(';').map(|word| Card::named(word, &references)).collect();
     let threads = asked(GROUPS).map_or(32_768, |v| v.parse().expect("a number of threads"));
     let only = asked(ONLY).unwrap_or_default();
     for card in &cards {
@@ -697,8 +843,14 @@ fn the_forms_of_a_compute_program_write_the_same() {
         .collect();
     plans.sort();
     for path in plans {
-        let plan = plan(&path);
-        let groups = (threads / plan.threads).max(1);
+        let plan = match plan(&path) {
+            Ok(plan) => plan,
+            Err(why) => {
+                println!("{}\tleft\t{why}", path.display());
+                continue;
+            }
+        };
+        let most = (threads / plan.threads).max(1);
         let codes: Vec<(&str, Vec<u8>)> = forms
             .iter()
             .filter_map(|(form, at)| {
@@ -708,13 +860,29 @@ fn the_forms_of_a_compute_program_write_the_same() {
                 Some((*form, std::fs::read(file).expect("its code")))
             })
             .collect();
+        let words = |groups: u32| references.join(format!("{}-{groups}.words", plan.name));
+        let done = references.join(format!("{}.done", plan.name));
         let mut reference: Option<Vec<Written>> = None;
         for card in &cards {
+            let ended = std::fs::read_to_string(&done).unwrap_or_default();
+            let proven = |code: &[u8]| [most, most.min(FEW)].into_iter().find(|&groups| ended.contains(&work(&path, code, groups)));
+            let groups = if card.software { most } else { codes.iter().filter_map(|(_, code)| proven(code)).min().unwrap_or(0) };
+            if !card.software && reference.is_none() {
+                reference = kept(&words(groups));
+            }
+            if !card.software && plan.loose.is_some() {
+                println!("{}\tleft\t{}\ta place in the heap that nothing bounds: {}", plan.name, card.name, plan.loose.as_deref().unwrap_or_default());
+                continue;
+            }
             card.dice.set(0x9E37_79B9_7F4A_7C15);
             let bench = Bench::new(card, &plan);
             let mut own: Option<Vec<Written>> = None;
             let mut made = Vec::new();
             for (form, code) in &codes {
+                if !card.software && proven(code).is_none() {
+                    println!("{}\t{form}\t{}\tleft: not to the end on the software card yet", plan.name, card.name);
+                    continue;
+                }
                 println!("{}\t{form}\t{}\tstarted", plan.name, card.name);
                 let at = Instant::now();
                 let pipeline = match bench.pipeline(code) {
@@ -725,10 +893,29 @@ fn the_forms_of_a_compute_program_write_the_same() {
                     }
                 };
                 let compiled = at.elapsed().as_millis();
-                let at = Instant::now();
-                let written = bench.written(&pipeline, groups.min(16));
-                let short = at.elapsed().as_millis();
-                let written = if short < 1_500 { bench.written(&pipeline, groups) } else { written };
+                let (mut sent, mut took) = (0, 0);
+                let mut written = Vec::new();
+                while sent < groups && took < if card.software { 1_500 } else { BRIEF_MS } {
+                    sent = match sent {
+                        0 => groups.min(FEW),
+                        _ if card.software => groups,
+                        _ => groups.min(8 * sent),
+                    };
+                    let at = Instant::now();
+                    written = bench.written(&pipeline, sent);
+                    took = at.elapsed().as_millis();
+                }
+                if card.software {
+                    let mut file = std::fs::OpenOptions::new().create(true).append(true).open(&done).expect("the work done");
+                    writeln!(file, "{} {form}, {sent} groups", work(&path, code, sent)).expect("the work done");
+                } else if sent < groups {
+                    println!("{}\t{form}\t{}\tleft: too long for this card, {took} ms for {sent} groups", plan.name, card.name);
+                    continue;
+                }
+                let empty = written.iter().all(|one| one.words.iter().all(|&word| word == 0));
+                if empty {
+                    println!("{}\t{form}\t{}\twrites nothing with these inputs: neither its words nor its time say anything", plan.name, card.name);
+                }
                 let told = |other: &Option<Vec<Written>>| {
                     other.as_ref().map_or("-".to_owned(), |other| {
                         let (all, exactly, nearly, first) = apart(other, &written);
@@ -736,14 +923,17 @@ fn the_forms_of_a_compute_program_write_the_same() {
                     })
                 };
                 println!(
-                    "{}\t{form}\t{}\tcompiled in {compiled} ms, ran in {short} ms\tagainst the first form here: {}\tagainst the first card: {}",
+                    "{}\t{form}\t{}\tcompiled in {compiled} ms, {sent} groups in {took} ms\tagainst the first form here: {}\tagainst the first card: {}",
                     plan.name,
                     card.name,
                     told(&own),
                     told(&reference)
                 );
-                if short < 1_500 {
+                if took < BRIEF_MS && !empty {
                     made.push((*form, pipeline));
+                }
+                if card.software && own.is_none() {
+                    keep(&words(sent), &written);
                 }
                 own.get_or_insert(written);
             }
