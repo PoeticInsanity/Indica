@@ -76,7 +76,7 @@ internal sealed partial class Shell {
             };
             need(held("rt_directional_shadows","ultra","low") && held("rt_directional_shadows","low",null) && held("rt_directional_shadows",null,null),code + ": a level the engine holds lower, said");
             need(held("tree_tessellation_enabled","on","off") && held("tree_tessellation_enabled","off",null),code + ": an option the engine keeps off, said");
-            need(held("rt_local_shadows","ultra","medium") && held("rt_local_shadows","medium",null) && held("rt_local_shadows","low",null) && held("rt_local_shadows",null,null),code + ": never above the game's own, said");
+            need(held("rt_local_shadows","ultra","low") && held("rt_local_shadows","medium","low") && held("rt_local_shadows","low",null) && held("rt_local_shadows",null,null),code + ": never above the game's own, said");
             string lifted = MenuMap.Held["rt_directional_shadows"]["unless"], before = Environment.GetEnvironmentVariable(lifted);
             try {
                 Environment.SetEnvironmentVariable(lifted,"1");
