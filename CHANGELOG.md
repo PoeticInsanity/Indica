@@ -80,6 +80,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Diagnostics:** The line of the memory the game waited for, and the line of a frame spike, count the buffers made one
   by one in the card's memory that the processor writes: on a card with Resizable BAR, each object the game writes has
   one. `COROQ_LOCK_WAITS=1` counts the waits to send up what a new copy holds.
+- **Diagnostics:** The log tells how long the game takes to ask for its shader pipelines at the start, about 60,000 in a
+  row, on how many of its threads, and how much of that time the engine takes.
 - **Engine and performance:** `COROQ_DLSS_START_AHEAD=1`, off by default and still being measured, for NVIDIA cards:
   NVIDIA's DLSS library starts beside the game, where the game waited for it to be ready, about three seconds at every
   launch. The game waits for it only once it makes its upscaler, with frame generation on as well. The first launch

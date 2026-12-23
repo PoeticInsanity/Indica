@@ -286,7 +286,46 @@ extern "system" fn refuse_library_pipeline<const SLOT: usize>(
     E_NOTIMPL
 }
 
+extern "system" fn create_graphics(
+    this: This,
+    desc: *const pipeline::GraphicsPipelineStateDesc,
+    iid: *const Iid,
+    out: *mut This,
+) -> HRESULT {
+    library_tries::creating(|| pipeline::create_graphics_pipeline_state(this, desc, iid, out))
+}
+
+extern "system" fn create_compute(
+    this: This,
+    desc: *const pipeline::ComputePipelineStateDesc,
+    iid: *const Iid,
+    out: *mut This,
+) -> HRESULT {
+    library_tries::creating(|| pipeline::create_compute_pipeline_state(this, desc, iid, out))
+}
+
+extern "system" fn create_compute_x(
+    this: This,
+    desc: *const pipeline::ComputePipelineStateDesc,
+    extensions: u32,
+    extended: *const u8,
+    iid: *const Iid,
+    out: *mut This,
+) -> HRESULT {
+    library_tries::creating(|| pipeline::create_compute_pipeline_state_x(this, desc, extensions, extended, iid, out))
+}
+
+extern "system" fn create_stream(
+    this: This,
+    desc: *const pipeline::StreamDesc,
+    iid: *const Iid,
+    out: *mut This,
+) -> HRESULT {
+    library_tries::creating(|| pipeline::create_stream(this, desc, iid, out))
+}
+
 mod library_tries {
+    use std::cell::Cell;
     use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
     use std::sync::{Mutex, OnceLock};
     use std::time::{Duration, Instant};
@@ -294,7 +333,37 @@ mod library_tries {
     static TRIES: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
     static LAST_MS: AtomicU64 = AtomicU64::new(0);
     static ACTIVE: AtomicBool = AtomicBool::new(false);
-    static BEGAN: Mutex<([u64; 2], (u64, u64))> = Mutex::new(([0; 2], (0, 0)));
+    static BEGAN: Mutex<Began> = Mutex::new(Began { tries: [0; 2], created: (0, 0), at_ms: 0, inside_ns: 0, threads: 0 });
+    static INSIDE_NS: AtomicU64 = AtomicU64::new(0);
+    static THREADS: AtomicU64 = AtomicU64::new(0);
+    static BURST: AtomicU64 = AtomicU64::new(0);
+
+    struct Began {
+        tries: [u64; 2],
+        created: (u64, u64),
+        at_ms: u64,
+        inside_ns: u64,
+        threads: u64,
+    }
+
+    thread_local! {
+        static LAST_BURST: Cell<u64> = const { Cell::new(0) };
+    }
+
+    pub(super) fn creating<T>(create: impl FnOnce() -> T) -> T {
+        if !ACTIVE.load(Ordering::Relaxed) {
+            return create();
+        }
+        let burst = BURST.load(Ordering::Relaxed);
+        if LAST_BURST.replace(burst) != burst {
+            THREADS.fetch_add(1, Ordering::Relaxed);
+        }
+        let began = Instant::now();
+        let made = create();
+        INSIDE_NS.fetch_add(began.elapsed().as_nanos() as u64, Ordering::Relaxed);
+        LAST_MS.store(now_ms(), Ordering::Relaxed);
+        made
+    }
 
     fn now_ms() -> u64 {
         static START: OnceLock<Instant> = OnceLock::new();
@@ -303,9 +372,16 @@ mod library_tries {
 
     pub(super) fn tried(which: usize) {
         if !ACTIVE.swap(true, Ordering::AcqRel) {
-            let tries = [TRIES[0].load(Ordering::Relaxed), TRIES[1].load(Ordering::Relaxed)];
-            *BEGAN.lock().unwrap_or_else(|e| e.into_inner()) = (tries, crate::pipeline::created_counts());
-            LAST_MS.store(now_ms(), Ordering::Relaxed);
+            BURST.fetch_add(1, Ordering::Relaxed);
+            let at_ms = now_ms();
+            *BEGAN.lock().unwrap_or_else(|e| e.into_inner()) = Began {
+                tries: [TRIES[0].load(Ordering::Relaxed), TRIES[1].load(Ordering::Relaxed)],
+                created: crate::pipeline::created_counts(),
+                at_ms,
+                inside_ns: INSIDE_NS.load(Ordering::Relaxed),
+                threads: THREADS.load(Ordering::Relaxed),
+            };
+            LAST_MS.store(at_ms, Ordering::Relaxed);
             let watch = std::thread::Builder::new().name("coroq-library-tries".into()).spawn(|| loop {
                 std::thread::sleep(Duration::from_millis(500));
                 if now_ms().saturating_sub(LAST_MS.load(Ordering::Relaxed)) >= 2_000 {
@@ -323,11 +399,11 @@ mod library_tries {
     }
 
     fn said() {
-        let (tries0, created0) = *BEGAN.lock().unwrap_or_else(|e| e.into_inner());
+        let began = BEGAN.lock().unwrap_or_else(|e| e.into_inner());
         let now = [TRIES[0].load(Ordering::Relaxed), TRIES[1].load(Ordering::Relaxed)];
         let created = crate::pipeline::created_counts();
-        let (a, b) = (now[0] - tries0[0], now[1] - tries0[1]);
-        let (g, c) = (created.0 - created0.0, created.1 - created0.1);
+        let (a, b) = (now[0] - began.tries[0], now[1] - began.tries[1]);
+        let (g, c) = (created.0 - began.created.0, created.1 - began.created.1);
         let tries = a + b;
         let creations = g + c;
         tracing::info!(
@@ -340,9 +416,12 @@ mod library_tries {
             more_tries_than_creations = tries.saturating_sub(creations),
             tries_in_all = now[0] + now[1],
             creations_in_all = created.0 + created.1,
+            ms = LAST_MS.load(Ordering::Relaxed).saturating_sub(began.at_ms),
+            threads = THREADS.load(Ordering::Relaxed) - began.threads,
+            ms_inside_creations = (INSIDE_NS.load(Ordering::Relaxed) - began.inside_ns) / 1_000_000,
             "pipelines: the title's fast path into its precompiled library, refused, and the creations of the same \
              burst (each try should be followed by a creation: more tries than creations would be library entries the \
-             title does not create)"
+             title does not create; ms: from the first to the last, of which its threads spent inside our creations)"
         );
     }
 }
@@ -354,8 +433,8 @@ static FUNCTIONS: Table<160> = {
     f[8] = queue::create as *const ();
     f[9] = list::create_allocator as *const ();
     f[12] = list::create_list as *const ();
-    f[10] = pipeline::create_graphics_pipeline_state as *const ();
-    f[11] = pipeline::create_compute_pipeline_state as *const ();
+    f[10] = create_graphics as *const ();
+    f[11] = create_compute as *const ();
     f[13] = check_feature_support as *const ();
     f[14] = descriptor::create_heap as *const ();
     f[15] = descriptor::increment_size as *const ();
@@ -380,7 +459,7 @@ static FUNCTIONS: Table<160> = {
     f[48] = queue::create_x as *const ();
     f[57] = refuse_library_pipeline::<0x1c8> as *const ();
     f[61] = descriptor::create_sampler_x as *const ();
-    f[62] = pipeline::create_compute_pipeline_state_x as *const ();
+    f[62] = create_compute_x as *const ();
     f[67] = refuse_library_pipeline::<0x218> as *const ();
     f[69] = object::ignore as *const ();
     f[70] = descriptor::create_placed_srv as *const ();
@@ -391,7 +470,7 @@ static FUNCTIONS: Table<160> = {
     f[79] = frame::schedule as *const ();
     f[80] = frame::wait as *const ();
     f[81] = frame::statistics as *const ();
-    f[86] = pipeline::create_stream as *const ();
+    f[86] = create_stream as *const ();
     f[108] = resource::allocation_info2 as *const ();
     f[127] = resource::create_committed3 as *const ();
     f[133] = resource::create_at_address as *const ();
