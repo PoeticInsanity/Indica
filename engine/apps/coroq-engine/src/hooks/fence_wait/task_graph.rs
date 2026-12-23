@@ -236,6 +236,7 @@ unsafe extern "system" fn finish(graph: usize, caller: usize) -> usize {
     unsafe { SetLastError(saved) };
     let (joining, from) = (frame_chain::span(frame_chain::Kind::Join), frame_chain::mark());
     let result = run();
+    crate::hooks::update_lead::joined();
     frame_chain::job_ran(from, caller.wrapping_sub(binding.title) as u32);
     drop(joining);
     if watched {

@@ -21,6 +21,13 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   each part of a frame make: how many vertices and triangles, how many pixel programs run and how many pixels are kept.
   It tells a part that costs time through its geometry from one that works out pixels that something else then hides.
   Only one frame in N is counted, so that the others are timed as before.
+- **Engine and performance:** `COROQ_LIGHTING_CORE=auto`, off by default and still being measured, gives the lighting a
+  processor core for itself only while the game's update is ready well before the rest of the image: from 0.7
+  milliseconds on, and until that falls under 0.2. The core is taken from the update's threads, so nothing changes on a
+  PC where the image waits for the update. The log says how long before the rest the update is ready.
+- **Diagnostics:** More switches can take turns in a measured run (`COROQ_TURNS`): `COROQ_RECORDER_PLACE`,
+  `COROQ_JOB_DOOR`, `COROQ_JOB_PLACE`, `COROQ_SOUND_PLACE`, `COROQ_LISTS_NOTED` (the lists of named phases, not `all`),
+  `COROQ_LIST_TRANSLATORS_ON`, `COROQ_LIGHTING_CORE`, `COROQ_PRESENT_QUEUE_FIRST` and `COROQ_DLSS_NR_LIGHTS`.
 
 ## [1.4.2] - 2026-12-23
 

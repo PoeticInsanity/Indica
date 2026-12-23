@@ -51,6 +51,7 @@ mod title_image;
 pub(crate) mod title_release;
 pub(crate) mod tree_detail;
 pub(crate) mod trees;
+mod update_lead;
 mod upscaler_masks;
 pub(crate) mod view_entry;
 mod view_probe;

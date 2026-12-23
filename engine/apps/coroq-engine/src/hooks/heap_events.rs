@@ -255,6 +255,7 @@ extern "system" fn seal_on_flip() -> u64 {
     let original: extern "system" fn() -> u64 = unsafe { fetch_trampoline(ROW_FLIP) };
     coroq_hle::reflex::frame_built();
     coroq_hle::diag::frame_chain::built();
+    super::update_lead::handed_over();
     if !fed_heap::on() {
         return original();
     }
