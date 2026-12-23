@@ -148,7 +148,7 @@ fn but_what_is_shown_already(events: &mut Vec<(u64, Event)>) {
     let mut now = 0;
     events.retain(|(_, event)| {
         now += 1;
-        let mut touch = |at: usize, len: usize| parts(at, len).for_each(|(page, _)| drop(touched.insert(page, now)));
+        let mut touch = |at: usize, len: usize| parts(at, len).for_each(|(page, _)| _ = touched.insert(page, now));
         match event {
             Event::Read(seen) => touch(seen.at, seen.bytes.len()),
             Event::Landed(runs) => runs.iter().for_each(|(at, bytes)| touch(*at, bytes.len())),
