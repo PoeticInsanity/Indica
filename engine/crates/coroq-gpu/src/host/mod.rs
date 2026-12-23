@@ -738,6 +738,9 @@ fn create(choose: impl FnOnce() -> Option<IDXGIAdapter1>) -> windows::core::Resu
              (COROQ_OPENED_CARD_HELD=0: let go first, and made anew)"
         );
         card_as::device(&device)?;
+        if asked_device::asked() == Asked::Software {
+            crate::tape::software_device_made(&device);
+        }
         crate::diag::tdr::log();
         dred::say(&device, dred_on(), page_faults_on());
         dred::remove_after(&device);

@@ -75,8 +75,10 @@ impl Player {
         sent()?;
         let card = self.contents(0, |_| true)?;
         let buffers = self.copies_made(&self.rows(COPIES, 0)?, false)?;
+        crate::tape::contents_dropped();
         let geometry = self.pieces_filled(|_, _| true)?;
         sent()?;
+        crate::tape::contents_dropped();
         crate::pipeline::wait_until_all_made();
         tracing::info!(
             objects_made = made,

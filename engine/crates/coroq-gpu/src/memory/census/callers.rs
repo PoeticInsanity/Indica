@@ -274,7 +274,7 @@ unsafe fn c_name<'a>(at: usize, end: usize) -> &'a [u8] {
     unsafe { std::slice::from_raw_parts(at as *const u8, n) }
 }
 
-unsafe fn replace(slot: usize, bound: &[usize], hook: usize) {
+pub(crate) unsafe fn replace(slot: usize, bound: &[usize], hook: usize) {
     use windows_sys::Win32::System::Memory::{
         MEMORY_BASIC_INFORMATION, PAGE_EXECUTE_READWRITE, PAGE_READWRITE, VirtualProtect, VirtualQuery,
     };

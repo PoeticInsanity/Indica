@@ -13,6 +13,7 @@ pub(crate) mod made;
 
 pub use blocks::{Use, used};
 pub(crate) use blocks::{in_ram, out_of_ram};
+pub(crate) use callers::replace as replace_import;
 
 const EVERY: Duration = Duration::from_secs(10);
 const LOOKS_BETWEEN_EMPTYINGS: u32 = 12;

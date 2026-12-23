@@ -9,6 +9,7 @@ mod memory;
 mod reads;
 mod standing;
 mod steps;
+pub(crate) mod touched;
 mod turns;
 mod waits;
 
@@ -291,6 +292,10 @@ impl Player {
         self.stand()?;
         self.begun_again()?;
         self.costs = costs;
+        if super::nothing_sent() {
+            let [offered_mb, taken_mb] = touched::offered_and_taken_mb();
+            tracing::info!(offered_mb, taken_mb, "frame replay: the title's memory and the software card's, taken only where they are touched");
+        }
         memory::still_enough()
     }
 

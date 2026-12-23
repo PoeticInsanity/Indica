@@ -196,6 +196,25 @@ pub(crate) fn nothing_sent() -> bool {
     NOTHING_SENT.load(Relaxed)
 }
 
+pub(crate) fn software_device_made(device: &windows::Win32::Graphics::Direct3D12::ID3D12Device) {
+    if nothing_sent() {
+        play::touched::by_the_software_card(device);
+    }
+}
+
+pub(crate) fn contents_dropped() {
+    if nothing_sent() {
+        play::touched::emptied();
+    }
+}
+
+#[inline]
+pub(crate) fn copied_by_windows(ends: [*const u8; 2], len: usize) {
+    if nothing_sent() {
+        ends.into_iter().for_each(|at| play::touched::whole(at as usize, len));
+    }
+}
+
 static WITHOUT: AtomicU64 = AtomicU64::new(0);
 
 pub(crate) fn went_without_its_program() {

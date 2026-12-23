@@ -397,11 +397,14 @@ fn made(folder: &Path) {
 
 fn sent_nothing(folder: &Path) {
     use crate::submission::list::notes::for_test::begun;
-    a_card();
     super::send_nothing(true);
+    a_card();
     Player::read_pictures(false);
     let mut player = Player::open(folder, None).expect("a recording");
     player.prepare().expect("ready");
+    let [offered, taken] = super::play::touched::offered_and_taken_mb();
+    println!("{taken} MB touched of {offered}");
+    assert!(taken < offered, "nothing was spared");
     let mut calls = Vec::new();
     for pass in 0..PASSES {
         if pass > 0 {

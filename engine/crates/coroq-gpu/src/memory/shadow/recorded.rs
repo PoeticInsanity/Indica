@@ -245,6 +245,9 @@ impl Making {
         {
             host.execute(&[]);
             crate::host::idle();
+            if !self.again {
+                crate::tape::contents_dropped();
+            }
             self.waiting = 0;
         }
     }
@@ -275,6 +278,8 @@ impl Making {
         if let Some(copy) = copy.filter(|copy| copy.start == start && whole) {
             owned_upload_locked(&copy, Upload::First);
             self.sent_by_parts(copy.len);
+        } else if crate::tape::nothing_sent() {
+            self.sent_by_parts(end - start);
         }
         if self.again && found == Some(FED) {
             crate::memory::fed_heap::recorded::sent_again(parts.iter().map(|(at, bytes)| (*at as usize, bytes.len())));

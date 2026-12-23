@@ -7,8 +7,10 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, bail, ensure};
 
+use super::super::nothing_sent;
 use super::super::pack::{Chunk, Kind, Reader};
 use super::super::pages::{self, BLOCK, PAGE};
+use super::touched;
 use crate::memory::commit::{page_file, room_now};
 use crate::submission::descriptor::recorded::uncarried;
 
@@ -61,6 +63,7 @@ pub(super) fn committed((start, end): Range) -> bool {
 
 const LEAST_MB: u64 = 512;
 const SPARE_MB: u64 = 14 << 10;
+const SPARE_UNSENT_MB: u64 = 8 << 10;
 const PIECE: usize = 256 << 20;
 const ASKED_MOST: u32 = 8;
 const ASKED_AGAIN_AFTER: Duration = Duration::from_secs(1);
@@ -103,20 +106,23 @@ fn given_as_it_is_taken() -> Result<()> {
 fn enough(reader: &Reader, ranges: &[Range]) -> Result<()> {
     let title: u64 = ranges.iter().map(|&(start, end)| (end - start) as u64).sum();
     let raw = |kinds: &[Kind]| kinds.iter().flat_map(|&kind| reader.of(kind)).map(|chunk| chunk.raw as u64).sum::<u64>() >> 20;
-    let [title_mb, card_mb] = [title >> 20, raw(&[Kind::Card, Kind::Held, Kind::Pieces, Kind::Positions])];
+    let when_touched = nothing_sent();
+    let textures_mb = if when_touched { 0 } else { raw(&[Kind::Card]) };
+    let [title_mb, card_mb] = [title >> 20, textures_mb + raw(&[Kind::Held, Kind::Pieces, Kind::Positions])];
     let calls_mb = 2 * raw(&[Kind::Events]);
-    let needed_mb = LEAST_MB + 2 * (title_mb + card_mb) + calls_mb;
-    let spare_mb = needed_mb.min(SPARE_MB);
+    let recorded_mb = raw(&[Kind::Memory, Kind::Changed]) + card_mb + calls_mb;
+    let needed_mb = LEAST_MB + if when_touched { recorded_mb * 3 / 2 } else { 2 * (title_mb + card_mb) + calls_mb };
+    let spare_mb = needed_mb.min(if when_touched { SPARE_UNSENT_MB } else { SPARE_MB });
     let before_mb = room_now().margin_mb;
     let mut asked = 1;
-    let given = loop {
+    let given = when_touched || loop {
         match asked_of_windows(needed_mb + spare_mb) {
             false if asked < ASKED_MOST => std::thread::sleep(ASKED_AGAIN_AFTER),
             given => break given,
         }
         asked += 1;
     };
-    let held_mb = if given { page_file::hold(needed_mb) } else { 0 };
+    let held_mb = if given && !when_touched { page_file::hold(needed_mb) } else { 0 };
     let left_mb = room_now().margin_mb;
     SPARE.store(spare_mb, Relaxed);
     tracing::info!(
@@ -177,7 +183,12 @@ pub(super) fn kept(reader: &Reader, areas: &[u64]) -> Result<Vec<Range>> {
             if area.is_none() {
                 reserved(grained((at, upto - at)));
             }
-            given((at, upto))?;
+            if nothing_sent() {
+                given((at, upto.min(at + PAGE)))?;
+                touched::offered(at, upto);
+            } else {
+                given((at, upto))?;
+            }
             at = upto;
         }
     }
