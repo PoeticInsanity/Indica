@@ -403,10 +403,16 @@ impl Pending {
         }
     }
 
+    fn unmet(&self) -> bool {
+        self.asked.load(Ordering::SeqCst) == 0 && !self.wanted_now()
+    }
+
+    fn goes_with_the_title(&self, requested: bool, behind_the_load: bool) -> bool {
+        requested && !(behind_the_load && self.unmet())
+    }
+
     fn kept_unseen(&self) -> bool {
-        self.asked.load(Ordering::SeqCst) == 0
-            && !self.slow.load(Ordering::Relaxed)
-            && !self.wanted_now()
+        self.unmet() && !self.slow.load(Ordering::Relaxed)
     }
 
     fn feeds_calls(&self) -> bool {
@@ -2908,10 +2914,10 @@ fn workers() -> bool {
                     super::blobs::on_compiler_thread();
                     let _registration = slots[i].register_current_thread();
                     let mut current_bulk = None;
-                    sync_worker_priority(bulk_building(), &mut current_bulk);
+                    sync_worker_priority(at_the_loads_priority(), &mut current_bulk);
                     let mut asked = None;
                     loop {
-                        sync_worker_priority(bulk_building(), &mut current_bulk);
+                        sync_worker_priority(at_the_loads_priority(), &mut current_bulk);
                         if leaving(i) {
                             worker_ends(i);
                             return;
@@ -2941,9 +2947,11 @@ fn workers() -> bool {
                         let class = busy::class_of(made_ahead, p.slow.load(Ordering::Relaxed), asked_for) as usize;
                         BUSY.fetch_add(1, Ordering::Relaxed);
                         let requested = !made_ahead && p.asked.load(Ordering::Relaxed) != u64::MAX;
-                        let bulk = bulk_building() && !(made_ahead && drawn::in_hold());
+                        let behind = behind_the_load();
+                        let with_the_title = p.goes_with_the_title(requested, behind);
+                        let bulk = bulk_building() && !behind && !(made_ahead && drawn::in_hold());
                         let mut owner =
-                            PipelineOwnerGuard::begin(p.clone(), &slots[i], i, requested, bulk, &mut current_bulk);
+                            PipelineOwnerGuard::begin(p.clone(), &slots[i], i, with_the_title, bulk, &mut current_bulk);
                         owner.prepare();
                         placement::worker_takes(&p, asked_for && !(made_ahead && p.kept_unseen()));
                         DEMAND_WORKER.set(requested);
@@ -3879,6 +3887,29 @@ fn bulk_building() -> bool {
     HOLD.load(Ordering::Relaxed) || AT_PHASES.load(Ordering::Relaxed)
 }
 
+fn before_the_phases(hold: bool, at_phases: bool) -> bool {
+    hold && !at_phases
+}
+
+fn behind_the_load() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    before_the_phases(HOLD.load(Ordering::Relaxed), AT_PHASES.load(Ordering::Relaxed))
+        && *ON.get_or_init(|| {
+            let on = std::env::var("COROQ_PIPELINES_GIVE_WAY").is_ok_and(|v| v.trim() == "1");
+            tracing::info!(
+                on,
+                "pipelines: until the menu's hold ends or the render phases wait for them, the workers run below the \
+                 title's threads, save for the one a draw or a dispatch waits for (COROQ_PIPELINES_GIVE_WAY=1; unset, as \
+                 before: at the same priority)"
+            );
+            on
+        })
+}
+
+fn at_the_loads_priority() -> bool {
+    bulk_building() && !behind_the_load()
+}
+
 pub(super) fn trims_go_first() -> bool {
     recovery_on() && bulk_building()
 }
@@ -4005,6 +4036,37 @@ mod owner_tests {
         })
         .join()
         .unwrap();
+    }
+
+    #[test]
+    fn while_the_title_loads_only_the_pipeline_it_waits_for_is_made_at_its_priority() {
+        std::thread::spawn(|| {
+            let slots = [WorkerSlot::new()];
+            let _registered = slots[0].register_current_thread();
+            let noted = || {
+                let p = Pending::new(Vec::new(), None);
+                p.asked.store(0, Ordering::Relaxed);
+                p.slow.store(true, Ordering::Relaxed);
+                Arc::new(p)
+            };
+            let priority_of = |p: &Arc<Pending>, behind: bool| {
+                let mut current = Some(false);
+                assert!(set_compile_priority(-1));
+                let with_the_title = p.goes_with_the_title(true, behind);
+                let mut job = PipelineOwnerGuard::begin(p.clone(), &slots[0], 0, with_the_title, false, &mut current);
+                job.prepare();
+                priority()
+            };
+            let (nobody, a_draw) = (noted(), noted());
+            assert_eq!(a_draw.met_by_a_draw(7), [true, false]);
+            assert_eq!([priority_of(&nobody, true), priority_of(&a_draw, true)], [-1, 0]);
+            assert_eq!([priority_of(&nobody, false), priority_of(&a_draw, false)], [0, 0]);
+            assert!(!a_draw.goes_with_the_title(false, false));
+        })
+        .join()
+        .unwrap();
+        assert!(before_the_phases(true, false));
+        assert!(!before_the_phases(true, true) && !before_the_phases(false, false) && !before_the_phases(false, true));
     }
 
     #[test]

@@ -25,6 +25,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   processor core for itself only while the game's update is ready well before the rest of the image: from 0.7
   milliseconds on, and until that falls under 0.2. The core is taken from the update's threads, so nothing changes on a
   PC where the image waits for the update. The log says how long before the rest the update is ready.
+- **Engine and performance:** `COROQ_PIPELINES_GIVE_WAY=1`, off by default and still being measured: while the game
+  loads, the threads that make its shaders ahead of time run below its own, save for a shader it waits for. They fill
+  the processor at that moment, at the same priority as the game. Its load is expected to end sooner, most of all on a
+  processor of 4 to 8 cores.
 - **Diagnostics:** More switches can take turns in a measured run (`COROQ_TURNS`): `COROQ_RECORDER_PLACE`,
   `COROQ_JOB_DOOR`, `COROQ_JOB_PLACE`, `COROQ_SOUND_PLACE`, `COROQ_LISTS_NOTED` (the lists of named phases, not `all`),
   `COROQ_LIST_TRANSLATORS_ON`, `COROQ_LIGHTING_CORE`, `COROQ_PRESENT_QUEUE_FIRST` and `COROQ_DLSS_NR_LIGHTS`.
