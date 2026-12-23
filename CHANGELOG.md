@@ -237,6 +237,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Upscaling and frame generation:** After a change of mode, a card that was behind the game kept the old render targets
   longer than it needed them: each time Coroq looked at one, its wait started over, for all that had been sent to the
   card by then. A target now waits for the card once (`COROQ_ENDED_SLOT_WAITS_ONCE=0`: as before).
+- **Memory:** When the PC runs out of memory to promise, Coroq gives back what it may do without, but Windows' heap kept
+  nearly all the pages it no longer used. It now lets them go: 72 of 116 MB in a trial, none before
+  (`COROQ_HEAP_FREE_PAGES=0`: as before).
 
 ## [1.4.2] - 2026-12-23
 

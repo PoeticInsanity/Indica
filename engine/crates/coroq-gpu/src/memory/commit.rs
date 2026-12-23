@@ -104,6 +104,7 @@ mod caps;
 pub(crate) mod compact;
 mod driver_training;
 mod driver_work;
+mod free_pages;
 pub(crate) mod host_part;
 pub mod low_ram;
 mod reserve;
@@ -225,6 +226,7 @@ pub fn start() {
     ONCE.call_once(|| {
         give_back_on();
         title_retry_on();
+        free_pages::caches_too();
         page_file_check();
         page_file::start();
         crate::heap::log_choice();
@@ -606,7 +608,6 @@ fn give_back() {
 }
 
 fn give_back_parts(drop_kept: bool) -> (u64, [u64; 3], u64) {
-    use windows_sys::Win32::System::Memory::{GetProcessHeap, HeapCompact};
     let _zone = coroq_telemetry::zone!("commit: the give-back");
     let before = private();
     let pool = crate::memory::shadow::trim_pool();
@@ -614,7 +615,7 @@ fn give_back_parts(drop_kept: bool) -> (u64, [u64; 3], u64) {
     let kept = if drop_kept { crate::textures::mips::drop_kept_all() } else { 0 };
     crate::textures::mips::drop_read_buffers();
     let [_, copies, ..] = crate::textures::resource::give_back_pass(COPIES_GOAL);
-    unsafe { HeapCompact(GetProcessHeap(), 0) };
+    free_pages::give_back(drop_kept);
     crate::heap::trim();
     (before, [pool, kept, copies], private())
 }

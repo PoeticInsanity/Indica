@@ -1,0 +1,141 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use std::sync::{Mutex, OnceLock, PoisonError};
+use std::time::{Duration, Instant};
+
+use windows_sys::Win32::Foundation::HANDLE;
+use windows_sys::Win32::System::Memory::{GetProcessHeap, HeapCompact, HeapOptimizeResources, HeapSetInformation};
+
+#[repr(C)]
+struct OptimizeResources {
+    version: u32,
+    flags: u32,
+}
+
+pub(super) fn caches_too() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var_os("COROQ_HEAP_FREE_PAGES").is_none_or(|v| v != "0");
+        tracing::info!(
+            on,
+            "commit: when Windows refuses memory, or is about to, its heap {} (COROQ_HEAP_FREE_PAGES)",
+            if on {
+                "first lets go of the blocks it keeps ready, then of its free pages, once in ten seconds at most"
+            } else {
+                "lets go of its free pages alone, as before"
+            }
+        );
+        on
+    })
+}
+
+const AGAIN_AFTER: Duration = Duration::from_secs(10);
+
+fn due(last: &mut Option<Instant>, now: Instant) -> bool {
+    let due = last.is_none_or(|at| now.saturating_duration_since(at) >= AGAIN_AFTER);
+    if due {
+        *last = Some(now);
+    }
+    due
+}
+
+pub(super) fn give_back(refused_or_about_to_be: bool) {
+    static LAST: Mutex<Option<Instant>> = Mutex::new(None);
+    let due_now = || due(&mut LAST.lock().unwrap_or_else(PoisonError::into_inner), Instant::now());
+    if refused_or_about_to_be && caches_too() && due_now() {
+        give_back_all("Windows' heap let go of the blocks it kept ready and of its free pages (COROQ_HEAP_FREE_PAGES)");
+    } else {
+        give_back_of(unsafe { GetProcessHeap() }, false);
+    }
+}
+
+fn give_back_all(said: &str) {
+    let (before, started) = (super::private(), Instant::now());
+    give_back_of(unsafe { GetProcessHeap() }, true);
+    let ms = started.elapsed().as_secs_f64() * 1000.0;
+    let after = super::private();
+    tracing::info!(ms = format_args!("{ms:.1}"), private_mb = before >> 20, after_mb = after >> 20, "commit: {said}");
+}
+
+fn give_back_of(heap: HANDLE, caches_too: bool) {
+    if caches_too {
+        let asked = OptimizeResources { version: 1, flags: 0 };
+        let len = size_of::<OptimizeResources>();
+        unsafe { HeapSetInformation(heap, HeapOptimizeResources, (&raw const asked).cast(), len) };
+    }
+    unsafe { HeapCompact(heap, 0) };
+}
+
+#[cfg(test)]
+mod tests {
+    use windows_sys::Win32::System::Memory::{HEAP_SUMMARY, HeapAlloc, HeapCreate, HeapDestroy, HeapFree, HeapSummary};
+
+    use super::*;
+
+    fn held(heap: HANDLE) -> [usize; 2] {
+        let mut sum = HEAP_SUMMARY { cb: size_of::<HEAP_SUMMARY>() as u32, ..Default::default() };
+        assert_ne!(unsafe { HeapSummary(heap, 0, &mut sum) }, 0);
+        [sum.cbAllocated, sum.cbCommitted]
+    }
+
+    #[test]
+    fn the_blocks_kept_ready_are_asked_for_once_in_ten_seconds_at_most() {
+        let (start, mut last) = (Instant::now(), None);
+        let asked = [0, 1, 9, 10, 19, 20].map(|s| due(&mut last, start + Duration::from_secs(s)));
+        assert_eq!(asked, [true, false, false, true, false, true]);
+    }
+
+    #[test]
+    fn what_was_freed_all_over_a_heap_goes_back_to_windows_and_the_rest_keeps_its_bytes() {
+        let mut state = 0x9e37_79b9_7f4a_7c15u64;
+        let mut below = |most: u64| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state % most
+        };
+        let heap = unsafe { HeapCreate(0, 0, 0) };
+        let mut kept = Vec::new();
+        for _ in 0..4 {
+            let mut blocks: Vec<(*mut u8, usize)> = (0..30_000)
+                .map(|_| {
+                    let len = match below(100) {
+                        0..80 => 16 + below(496),
+                        80..97 => 512 + below(7_680),
+                        _ => 8_192 + below(122_880),
+                    } as usize;
+                    let at = unsafe { HeapAlloc(heap, 0, len) }.cast::<u8>();
+                    assert!(!at.is_null());
+                    unsafe { at.write_bytes(len as u8, len) };
+                    (at, len)
+                })
+                .collect();
+            for i in (1..blocks.len()).rev() {
+                blocks.swap(i, below(i as u64 + 1) as usize);
+            }
+            for (at, _) in blocks.drain(3_000..) {
+                assert_ne!(unsafe { HeapFree(heap, 0, at.cast()) }, 0);
+            }
+            kept.append(&mut blocks);
+        }
+        let [used, before] = held(heap);
+        give_back_of(heap, false);
+        let [_, alone] = held(heap);
+        give_back_of(heap, true);
+        let [still_used, after] = held(heap);
+        println!(
+            "{} MB used of {} MB; its free pages alone let go: {} MB, the blocks kept ready too: {} MB",
+            used >> 20,
+            before >> 20,
+            alone >> 20,
+            after >> 20
+        );
+        assert_eq!(still_used, used);
+        assert!(alone - after >= (alone - used) / 4, "{used} used, {alone} bytes held then {after}");
+        for &(at, len) in &kept {
+            assert!(unsafe { std::slice::from_raw_parts(at, len) }.iter().all(|&b| b == len as u8));
+        }
+        unsafe { HeapDestroy(heap) };
+    }
+}
