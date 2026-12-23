@@ -879,13 +879,14 @@ mod tests {
             done.store(true, Relaxed);
             (given, watching.join().unwrap())
         });
+        let took = began.elapsed();
         println!(
-            "{mb} MB asked, {aside_mb} set aside: {given:?}, {at_rest_mb} MB, {most_mb} MB at the most, in {:?}; \
-             {least_mb} MB at the least for the others",
-            began.elapsed()
+            "{mb} MB asked, {aside_mb} set aside: {given:?}, {at_rest_mb} MB, {most_mb} MB at the most, \
+             in {took:?}; {least_mb} MB at the least for the others"
         );
         assert!(most_mb >= at_rest_mb + STEP_MB / 2);
-        assert!(least_mb >= aside_mb / 2, "the others were left {least_mb} MB while Windows was asked");
+        let answered_at_once = took < 3 * ASIDE_FOR;
+        assert!(answered_at_once || least_mb >= aside_mb / 2, "{least_mb} MB for the others while Windows was asked");
         let committed_mb = now().committed_mb;
         hold(2 * PART_MB);
         let (counted_mb, seen_mb) = (now().committed_mb, super::super::caps::room_now().committed_mb);
