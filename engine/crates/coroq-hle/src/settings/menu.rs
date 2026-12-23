@@ -4,6 +4,8 @@
 #[cfg(test)]
 mod cards;
 mod changes;
+#[cfg(test)]
+mod hard_tests;
 mod list;
 pub(super) mod model;
 mod nav;

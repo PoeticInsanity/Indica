@@ -1,0 +1,198 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use std::fs;
+use std::path::PathBuf;
+
+use serde_json::{Map, Value, json};
+
+use super::super::{profile_text, write_lock};
+use super::sync_tests::{Bench, alone, home};
+use super::*;
+
+const GAME: &str = r#"{"format":"coroq-graphics","version":1,"upscaler":"fsr","dlss_mode":"performance","frame_rate_cap":40,"a_newer_field":{"kept":[1,2]},"title_settings":{"motion_blur":"off","a_newer_option":"high"}}"#;
+const PANEL: &str = "# written by the player\n[overlay]\nopacity = 55\na_newer_line = 3\nkey = \"Insert\"\n";
+const LAUNCHER_LOCK: &str = include_str!("../../../../../../launcher/src/launcher/SettingsWriteLock.cs");
+
+fn fields() -> Map<String, Value> {
+    serde_json::from_str(&fs::read_to_string(editor::path()).unwrap()).unwrap()
+}
+
+fn texts() -> [String; 2] {
+    [editor::path(), profile::path()].map(|file| fs::read_to_string(file).unwrap())
+}
+
+fn in_force(bench: &Bench) -> Vec<String> {
+    let opts = &bench.s.opts;
+    let picks = opts.iter().filter(|o| o.wanted.is_some()).map(|o| format!("{}={}", o.def.key, o.text(o.wanted)));
+    let panel = profile::current();
+    picks.chain([format!("opacity={}", panel.opacity), format!("corner={}", panel.corner)]).collect()
+}
+
+fn picked(bench: &mut Bench, key: &str, word: &str) -> bool {
+    let i = model::option(&bench.s, key).unwrap();
+    let k = bench.s.opts[i].def.choices.iter().position(|choice| choice.text == word).unwrap();
+    bench.s.menu.note = None;
+    pick::write(&mut bench.s, pick::Change { picks: vec![(i, Some(k))], fields: Vec::new() }, "")
+}
+
+fn told(bench: &Bench, file: &str) {
+    assert!(bench.s.menu.note.as_ref().is_some_and(|note| note.contains(file)), "{:?}", bench.s.menu.note);
+}
+
+fn child(name: &str) {
+    let _ = fs::remove_dir_all(alone(&format!("hard_tests::{name}"), &[]));
+}
+
+#[test]
+#[ignore = "alone in its process"]
+fn damaged_while_playing() {
+    if home().is_none() {
+        return;
+    }
+    let mut bench = Bench::new();
+    bench.start(GAME, PANEL);
+    let taken = in_force(&bench);
+    assert!(["upscaler=fsr", "opacity=55"].iter().all(|line| taken.iter().any(|l| l == line)), "{taken:?}");
+    for damaged in [&GAME[..60], "", "\0\0\0\0", "null", "[1,2]", "{}", r#"{"format":"another","upscaler":"xess"}"#] {
+        bench.given(damaged, PANEL);
+        assert_eq!(in_force(&bench), taken, "{damaged:?}");
+        assert!(!picked(&mut bench, "upscaler", "xess"), "{damaged:?}");
+        told(&bench, "graphics.json");
+        assert_eq!(texts(), [damaged, PANEL]);
+        assert_eq!(in_force(&bench), taken, "{damaged:?}: not written, not in force");
+
+        bench.given(GAME, PANEL);
+        assert_eq!(in_force(&bench), taken, "{damaged:?}, then whole again");
+        assert!(picked(&mut bench, "upscaler", "xess"), "{:?}", bench.s.menu.note);
+        let now = fields();
+        assert_eq!(now["upscaler"], "xess");
+        assert_eq!(now["a_newer_field"], json!({ "kept": [1, 2] }));
+        assert_eq!(now["title_settings"]["a_newer_option"], "high");
+        bench.given(GAME, PANEL);
+    }
+}
+
+#[test]
+fn a_file_damaged_while_playing_changes_nothing() {
+    child("damaged_while_playing");
+}
+
+#[test]
+#[ignore = "alone in its process"]
+fn two_writers() {
+    if home().is_none() {
+        return;
+    }
+    const TIMES: usize = 60;
+    let mut bench = Bench::new();
+    bench.start(GAME, PANEL);
+    let (graphics, panel) = (editor::path(), profile::path());
+    std::thread::scope(|threads| {
+        threads.spawn(|| {
+            for n in 1..=TIMES {
+                let writing = write_lock::hold(graphics);
+                let mut now = fields();
+                assert_eq!(now.get("the_launchers").and_then(Value::as_u64), (n > 1).then_some(n as u64 - 1));
+                now.insert("the_launchers".into(), json!(n));
+                editor::replace(graphics, serde_json::to_string(&now).unwrap()).unwrap();
+                drop(writing);
+                let writing = write_lock::hold(panel);
+                let now = fs::read_to_string(panel).unwrap();
+                let line = |n: usize| format!("a_newer_line = {}\n", n + 2);
+                assert!(now.contains(&line(n)), "{n}: {now}");
+                editor::replace(panel, now.replace(&line(n), &line(n + 1))).unwrap();
+                drop(writing);
+            }
+        });
+        for n in 0..TIMES {
+            let word = |n: usize| ["dlss", "fsr", "xess"][n % 3];
+            assert!(picked(&mut bench, "upscaler", word(n)), "{:?}", bench.s.menu.note);
+            assert!(pick::edit_profile(&mut bench.s, |p| p.corner = n % 4), "{:?}", bench.s.menu.note);
+            assert_eq!(fields()["upscaler"], word(n));
+            assert_eq!(profile_text::parse(&texts()[1]).corner, n % 4);
+        }
+    });
+    let now = fields();
+    assert_eq!((now["the_launchers"].as_u64(), now["upscaler"].as_str()), (Some(TIMES as u64), Some("xess")));
+    assert_eq!(now["a_newer_field"], json!({ "kept": [1, 2] }));
+    let text = &texts()[1];
+    for line in ["# written by the player", "opacity = 55", "a_newer_line = 63", "corner = \"bottom-right\"", "key = \"Insert\""] {
+        assert!(text.contains(line), "{line} in {text}");
+    }
+    let left: Vec<_> = fs::read_dir(graphics.parent().unwrap()).unwrap().map(|f| f.unwrap().file_name()).collect();
+    assert!(left.iter().all(|name| !name.to_string_lossy().ends_with(".tmp")), "{left:?}");
+}
+
+#[test]
+fn two_programs_that_write_at_once_lose_nothing() {
+    assert!(LAUNCHER_LOCK.contains(write_lock::NAME), "the launcher takes the same lock");
+    child("two_writers");
+}
+
+#[test]
+#[ignore = "alone in its process"]
+fn no_room_for_a_new_file() {
+    if home().is_none() {
+        return;
+    }
+    let mut bench = Bench::new();
+    bench.start(GAME, PANEL);
+    let taken = in_force(&bench);
+    let files = [editor::path(), profile::path()];
+    let in_the_way: Vec<PathBuf> =
+        files.iter().flat_map(|file| (0..200).map(|n| file.with_extension(format!("{}.{n}.tmp", std::process::id())))).collect();
+    for file in &in_the_way {
+        fs::write(file, "").unwrap();
+    }
+    assert!(!picked(&mut bench, "upscaler", "xess"));
+    told(&bench, "graphics.json");
+    assert!(!pick::edit_profile(&mut bench.s, |p| p.corner = 3));
+    told(&bench, "overlay.toml");
+    assert_eq!(texts(), [GAME, PANEL]);
+    assert_eq!(in_force(&bench), taken);
+
+    for file in &in_the_way {
+        fs::remove_file(file).unwrap();
+    }
+    assert!(picked(&mut bench, "upscaler", "xess"), "{:?}", bench.s.menu.note);
+    assert!(pick::edit_profile(&mut bench.s, |p| p.corner = 3), "{:?}", bench.s.menu.note);
+    assert_eq!(fields()["upscaler"], "xess");
+    assert!(texts()[1].contains("corner = \"bottom-right\""));
+}
+
+#[test]
+fn a_file_that_cannot_be_written_stays_as_it_was() {
+    child("no_room_for_a_new_file");
+}
+
+#[test]
+#[ignore = "alone in its process"]
+fn from_another_version() {
+    if home().is_none() {
+        return;
+    }
+    let mut bench = Bench::new();
+    bench.start(GAME, PANEL);
+    let taken = in_force(&bench);
+    let newer = GAME.replace("\"version\":1", "\"version\":2");
+    bench.start(&newer, PANEL);
+    assert_eq!(in_force(&bench), taken);
+    assert!(!picked(&mut bench, "upscaler", "xess"));
+    told(&bench, "graphics.json");
+    assert_eq!(texts(), [newer.as_str(), PANEL]);
+
+    let unknown = GAME.replace("\"fsr\"", "\"a newer upscaler\"").replace("\"motion_blur\":\"off\"", "\"motion_blur\":\"a newer word\"");
+    bench.start(&unknown, PANEL);
+    let now = in_force(&bench);
+    assert!(now.contains(&"upscaler=off".to_owned()) && !now.iter().any(|line| line.starts_with("motion_blur=")), "{now:?}");
+    assert!(picked(&mut bench, "upscaler_mode", "quality"), "{:?}", bench.s.menu.note);
+    let now = fields();
+    assert_eq!((now["upscaler"].as_str(), now["dlss_mode"].as_str()), (Some("a newer upscaler"), Some("quality")));
+    assert_eq!(now["title_settings"], json!({ "motion_blur": "a newer word", "a_newer_option": "high" }));
+}
+
+#[test]
+fn a_file_of_another_version_is_read_and_never_spoiled() {
+    child("from_another_version");
+}
