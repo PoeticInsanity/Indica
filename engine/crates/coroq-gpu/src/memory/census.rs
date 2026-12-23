@@ -134,6 +134,7 @@ fn pool_counters() {
         kept >> 20,
         gone >> 20,
     );
+    tracing::info!("memory pools: {}", crate::memory::forget::text());
     tracing::info!("memory pools: {}", crate::textures::resource::ages::text());
     if let Some(contents) = crate::memory::alias_pool::contents::text() {
         tracing::info!("memory pools: {contents}");

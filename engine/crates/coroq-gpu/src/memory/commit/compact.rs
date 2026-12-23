@@ -56,6 +56,11 @@ pub(crate) fn read_buffers_back() -> bool {
     *ON.get_or_init(|| read("COROQ_MIP_STAGING_BACK"))
 }
 
+pub(crate) fn reads_forget_old() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| read("COROQ_READS_FORGET_OLD"))
+}
+
 pub(crate) fn trim_textures() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| read("COROQ_TRIM_PLACED_TEXTURES"))

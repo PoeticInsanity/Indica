@@ -16,6 +16,7 @@ pub(crate) mod direct_slab;
 pub mod fed_heap;
 pub(crate) mod hybrid;
 pub(crate) mod finals;
+pub mod forget;
 pub(crate) mod heaps;
 pub(crate) mod host_pools;
 pub mod pager;

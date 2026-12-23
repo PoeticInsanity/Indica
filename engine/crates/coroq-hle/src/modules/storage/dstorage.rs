@@ -2902,6 +2902,7 @@ fn into_destination(
         Some(Destination::Refused) | None => return Err(E_INVALIDARG),
     }
     coroq_gpu::kernel_write_begins(request.destination as usize, len);
+    coroq_gpu::memory::forget::before_a_read_over(request.destination as usize, len);
     let out = unsafe { std::slice::from_raw_parts_mut(request.destination.cast::<u8>(), len) };
     let done = fill(out);
     coroq_gpu::kernel_wrote(request.destination as usize, len);
