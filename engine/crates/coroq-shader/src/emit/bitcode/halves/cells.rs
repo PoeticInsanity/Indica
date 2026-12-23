@@ -539,6 +539,10 @@ impl<'m, 'n> Lanes<'m, 'n> {
     }
 
     fn slice(&mut self, asked: &[V], when: &[(V, bool)]) -> Vec<(u32, How)> {
+        self.slice_under(asked, when, true)
+    }
+
+    fn slice_under(&mut self, asked: &[V], when: &[(V, bool)], tests_hold: bool) -> Vec<(u32, How)> {
         let mut made: HashMap<u32, How> = HashMap::new();
         let mut work: Vec<V> = asked.to_vec();
         while let Some(v) = work.pop() {
@@ -547,7 +551,7 @@ impl<'m, 'n> Lanes<'m, 'n> {
                 continue;
             }
             let known = |v: V| when.iter().find(|w| w.0 == v).map(|w| w.1);
-            let how = match known(v).map_or_else(|| self.how_made(i), How::Is) {
+            let how = match known(v).filter(|_| tests_hold).map_or_else(|| self.how_made(i), How::Is) {
                 How::Choice(c, a, b) => known(c).map_or(How::Choice(c, a, b), |so| How::Same(if so { a } else { b })),
                 how @ (How::Worked | How::Pick) => match &self.m.insts[i as usize].op {
                     &Op::Select(c, a, b) => known(c).map_or(how, |so| How::Same(if so { a } else { b })),
@@ -593,11 +597,11 @@ impl<'m, 'n> Lanes<'m, 'n> {
         left.all(|edge| edge.0 == first).then_some(first)
     }
 
-    fn changed(&mut self, asked: &[V], when: &[(V, bool)]) -> Vec<(u32, How)> {
-        let mut order = self.slice(asked, when);
+    fn changed(&mut self, asked: &[V], when: &[(V, bool)], tests_hold: bool) -> Vec<(u32, How)> {
+        let mut order = self.slice_under(asked, when, tests_hold);
         let mut moved: HashSet<u32> = HashSet::new();
         order.retain(|&(i, how)| {
-            let by = |v: &V| matches!(v, V::Inst(x) if moved.contains(x));
+            let by = |v: &V| matches!(v, V::Inst(x) if moved.contains(x)) || !tests_hold && when.iter().any(|w| w.0 == *v);
             let moves = matches!(how, How::Is(_) | How::Same(_)) || self.operands(i, how).iter().any(by);
             if moves {
                 moved.insert(i);
@@ -642,7 +646,7 @@ impl<'m, 'n> Lanes<'m, 'n> {
     }
 
     fn same(&mut self, asked: Vec<V>, when: &[(V, bool)], from: &HashMap<u32, Sources>, once: &mut Once, rank: usize) -> Same {
-        let order = self.changed(&asked, when);
+        let order = self.changed(&asked, when, true);
         let mut made: HashMap<u32, u32> = HashMap::with_capacity(order.len());
         for &(i, how) in &order {
             let numbered = |v: V| made.get(&super::inst_of(v)).map_or(u32::MAX - super::inst_of(v), |&n| n);
@@ -669,7 +673,7 @@ impl<'m, 'n> Lanes<'m, 'n> {
         if let Some(known) = self.active.get(&block) {
             return known.clone();
         }
-        let when = &self.ways[block];
+        let when = &self.ways[block][..];
         let tests: Vec<V> = when.iter().map(|w| w.0).collect();
         for (i, how) in self.slice(&tests, &[]) {
             if !self.undrawn.contains_key(&i) {
@@ -678,12 +682,22 @@ impl<'m, 'n> Lanes<'m, 'n> {
                 self.undrawn.insert(i, made);
             }
         }
-        let known = |v: V, l: usize| match v {
-            V::Inst(i) => self.undrawn[&i][l].as_ref().and_then(Val::bits),
-            _ => self.worker.borrow().constant(v).as_ref().and_then(Val::bits),
+        let held = |&(v, so): &(V, bool)| (super::inst_of(v), vec![Some(Val::S(u64::from(so))); self.group.lanes()]);
+        let held: Vals = when.iter().map(held).collect();
+        let mut under = Vals::new();
+        for (i, how) in self.changed(&tests, when, false) {
+            let on = self.waves_at(i, how);
+            let look = |x: u32| held.get(&x).or_else(|| under.get(&x)).or_else(|| self.undrawn.get(&x));
+            let made = self.all_lanes((i, how), !self.varies[i as usize], None, &on, &look);
+            under.insert(i, made);
+        }
+        let fits = |of: Option<&Val>, so: bool| of.and_then(Val::bits).is_none_or(|x| (x & 1 != 0) == so);
+        let holds = |v: V, so: bool, l: usize| match v {
+            V::Inst(i) => [&self.undrawn, &under].iter().filter_map(|all| all.get(&i)).all(|all| fits(all[l].as_ref(), so)),
+            _ => fits(self.worker.borrow().constant(v).as_ref(), so),
         };
         let there = |l: usize| self.group.real(l) < self.group.threads();
-        let runs = |l: usize| there(l) && when.iter().all(|&(v, so)| known(v, l).is_none_or(|x| (x & 1 != 0) == so));
+        let runs = |l: usize| there(l) && when.iter().all(|&(v, so)| holds(v, so, l));
         let runs: Vec<bool> = (0..self.group.lanes()).map(runs).collect();
         self.active.insert(block, runs.clone());
         runs

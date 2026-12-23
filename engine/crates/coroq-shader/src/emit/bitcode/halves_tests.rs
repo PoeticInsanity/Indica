@@ -526,6 +526,34 @@ fn a_constant_the_program_reads_as_a_float_is_drawn_as_one() {
 }
 
 #[test]
+fn a_lane_a_test_leaves_out_under_the_others_stays_out() {
+    for (kept, lines) in [(true, 0), (false, 1)] {
+        let mut m = Module::default();
+        let i32t = m.int(32);
+        let arr = m.array(64, i32t);
+        let lds = m.global("lds", arr, GROUP_SPACE);
+        let [entry, under, join] = [0; 3].map(|_| m.new_block());
+        let [k0, k9] = [0, 9].map(|k| m.i32(k));
+        let yes = m.bool(true);
+        let lane = op(&mut m, entry, "flattenedThreadIdInGroup.i32", 96, i32t, &[]);
+        let group = id(&mut m, entry, true);
+        let within = m.cmp(entry, pred::ULT, group, k9);
+        let without = m.bin(entry, Bin::Xor, within, yes);
+        let again = m.bin(entry, Bin::Xor, without, yes);
+        let mine = m.select(entry, again, if kept { lane } else { k0 }, k9);
+        let first = m.cmp(entry, pred::EQ, mine, k0);
+        let both = m.bin(entry, Bin::And, first, within);
+        m.terminate(entry, Term::CondBr(both, under, join));
+        let cell = m.element(under, lds, k0);
+        m.store(under, cell, lane);
+        m.terminate(under, Term::Br(join));
+        m.terminate(join, Term::Ret);
+        let found = told(&m, false, 64);
+        assert_eq!(found.len(), lines, "{found:?}");
+    }
+}
+
+#[test]
 fn a_test_only_one_lane_of_the_dispatch_passes_lets_no_two_in() {
     for (own, lines) in [(true, 0), (false, 1)] {
         let mut m = Module::default();
