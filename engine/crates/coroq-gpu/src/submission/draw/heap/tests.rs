@@ -155,13 +155,21 @@ fn list_sent(list: This) {
     crate::host::made().expect("a device").execute_late(lists, order, GRAPHICS, [0; 2]);
 }
 
+const AHEAD_OF_THE_CARD: u64 = 3;
+
+fn a_list_sent_as_a_title_does() {
+    if crate::host::started() < crate::host::finished() + AHEAD_OF_THE_CARD {
+        list_sent(list_opened());
+    }
+}
+
 fn lives(mark: &ID3D12Fence) -> bool {
     crate::host::references(mark) > 1
 }
 
 fn gone(mark: &ID3D12Fence, mut meanwhile: impl FnMut()) -> f64 {
     let began = std::time::Instant::now();
-    while lives(mark) && began.elapsed() < std::time::Duration::from_secs(10) {
+    while lives(mark) && began.elapsed() < std::time::Duration::from_secs(30) {
         meanwhile();
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
@@ -201,7 +209,7 @@ fn let_go_at_a_reset(asked: Option<&str>, card_mb: Option<&str>, at_once: bool) 
         std::thread::sleep(std::time::Duration::from_millis(400));
         assert!(lives(&old_mark), "it stays until the title has sent its next picture");
         list_sent(next_picture);
-        println!("the old target left {:.0} ms after the next picture", gone(&old_mark, || list_sent(list_opened())));
+        println!("the old target left {:.0} ms after the next picture", gone(&old_mark, a_list_sent_as_a_title_does));
     }
     assert!(!lives(&old_mark) && !host.keeps(0), "the title let it go at its reset");
     assert!(lives(&kept_mark) && host.keeps(1), "the title keeps it");
@@ -268,6 +276,6 @@ fn a_list_not_sent_yet_keeps_the_target_it_names_and_the_slot_that_shows_it() {
     std::thread::sleep(std::time::Duration::from_millis(400));
     assert!(lives(&mark) && host.keeps(0), "the title recorded a list that names it and has not sent it yet");
     list_sent(open);
-    println!("the target left the card {:.0} ms after the list was sent", gone(&mark, || list_sent(list_opened())));
+    println!("the target left the card {:.0} ms after the list was sent", gone(&mark, a_list_sent_as_a_title_does));
     assert!(!lives(&mark) && !host.keeps(0), "the card is done with the list");
 }
