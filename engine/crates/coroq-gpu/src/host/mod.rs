@@ -34,6 +34,8 @@ pub(crate) mod frame_time;
 pub(crate) mod gpu_upload;
 mod half_probe;
 mod igdext;
+#[cfg(test)]
+mod in_turn;
 mod kill_exits;
 mod landing;
 mod lists;
@@ -474,6 +476,8 @@ pub(crate) fn software_device_alone() -> std::sync::MutexGuard<'static, ()> {
 fn on_warp() -> windows::core::Result<Host> {
     assert_eq!(std::env::var("COROQ_D3D12_WARP").as_deref(), Ok("1"));
     assert!(HOST.get().is_none());
+    #[cfg(test)]
+    in_turn::wait_for_the_software_card();
     let adapter = asked_device::software().expect("WARP");
     create(|| Some(adapter))
 }
