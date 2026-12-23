@@ -118,6 +118,7 @@ impl Pool {
         full_speed();
         let mut seen = 0u64;
         loop {
+            let idle = frame_chain::mark();
             let (epoch, job) = {
                 let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
                 while state.epoch == seen || state.job.is_none() {
@@ -125,6 +126,7 @@ impl Pool {
                 }
                 (state.epoch, state.job.expect("a job was seen"))
             };
+            frame_chain::waited(idle, frame_chain::key::HEAP_WORK);
             seen = epoch;
             if id >= job.workers {
                 continue;
@@ -192,6 +194,7 @@ impl Pool {
                 state.job = None;
             }
         }
+        frame_chain::wakes(frame_chain::key::HEAP_WORK);
         let joined = {
             let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
             state.panicked = None;
@@ -219,7 +222,11 @@ impl Pool {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::AtomicBool;
+    use std::time::Duration;
+
     use super::*;
+    use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
 
     #[test]
     fn every_index_is_made_once_and_lands_in_its_place() {
@@ -234,6 +241,33 @@ mod tests {
             assert_eq!(seen.load(Ordering::Relaxed), len);
             assert!(out.iter().enumerate().all(|(i, &v)| v == i * 3));
         }
+    }
+
+    #[test]
+    fn the_chain_goes_back_from_a_helper_to_the_thread_that_gave_it_work() {
+        if !is_the_child() {
+            return in_a_process_of_its_own(module_path!(), "the_chain_goes_back_from_a_helper_to_the_thread_that_gave_it_work", false);
+        }
+        unsafe { std::env::set_var("COROQ_FRAME_CHAIN", "1") };
+        let (pool, caller) = (Pool::start(1), std::thread::current().id());
+        let scene = || {
+            let helped = AtomicBool::new(false);
+            let phase = frame_chain::phase(65, 0);
+            std::thread::sleep(Duration::from_millis(30));
+            let pass = frame_chain::span(frame_chain::Kind::HeapPass);
+            pool.map(&mut [0; 2 * CHUNK], |_| {
+                if std::thread::current().id() == caller {
+                    while !helped.load(Ordering::Relaxed) {
+                        std::thread::yield_now();
+                    }
+                } else if !helped.swap(true, Ordering::Relaxed) {
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                0
+            });
+            drop((pass, phase));
+        };
+        frame_chain::chain_for_test(scene, &[("phase 65", 29.0), ("the heap pass", 19.0)]);
     }
 
     #[test]

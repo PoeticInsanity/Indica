@@ -170,19 +170,24 @@ fn a_submission_behind_the_heap_pass_leads_to_the_helper_that_came_last() {
     film.ran(records, Name::phase(1, 0), [0, 9000]);
     film.ran(records, of(Kind::HeapPass), [1000, 5000]);
     film.waited(records, [2000, 4030], key::HEAP_HELPERS);
-    film.ran(helps, of(Kind::HeapPass), [3500, 4000]);
+    film.woke(records, 2000, key::HEAP_WORK);
+    film.waited(helps, [-9000, 2100], key::HEAP_WORK);
+    film.ran(helps, of(Kind::HeapPass), [2100, 4000]);
     film.woke(helps, 4000, key::HEAP_HELPERS);
     film.woke(records, 4990, key::HEAP_PASS);
     film.ran(submits, of(Kind::Submission), [2500, 6000]);
     film.waited(submits, [3000, 5010], key::HEAP_PASS);
     assert_eq!(
-        told(&film.chain(submits, 3500, 6000)),
+        told(&film.chain(submits, 0, 6000)),
         [
             (of(Kind::Submission), 990),
             (by(Kind::WakeUp, Role::Submitting), 20),
             (of(Kind::HeapPass), 960),
             (by(Kind::WakeUp, Role::Recording), 30),
-            (of(Kind::HeapPass), 500),
+            (of(Kind::HeapPass), 1900),
+            (by(Kind::WakeUp, Role::Other), 100),
+            (of(Kind::HeapPass), 1000),
+            (Name::phase(1, 0), 1000),
         ]
     );
 }

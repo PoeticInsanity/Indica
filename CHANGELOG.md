@@ -116,6 +116,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   performance panel now agree with FPS, as the choices of the large figure do.
 - **Launcher:** The help of Resolution names its two sizes "Internal resolution" and "Output resolution". It borrowed
   the words of the FPS: in Chinese, it said "rendered frame rate" of 1280 × 720.
+- **Diagnostics:** The lines of `COROQ_FRAME_CHAIN` follow a thread that helps with the pass over the game's descriptor
+  heap back to the thread that gave it work. They stayed on it, and gave most of the image to "another thread".
 
 ## [1.4.2] - 2026-12-23
 

@@ -34,6 +34,7 @@ pub mod key {
     pub const TURN: u64 = 17;
     pub const HEAP_PASS: u64 = 19;
     pub const HEAP_HELPERS: u64 = 21;
+    pub const HEAP_WORK: u64 = 23;
 }
 
 const READ_EVERY: Duration = Duration::from_millis(50);
@@ -409,6 +410,9 @@ pub(crate) fn card(queue: usize, origin: Origin, sent: i64, from: i64, to: i64) 
 }
 
 fn started() {
+    if cfg!(test) {
+        return;
+    }
     static STARTED: std::sync::Once = std::sync::Once::new();
     STARTED.call_once(|| {
         let file = file_asked().and_then(|path| Rows::create(path.as_ref()));
@@ -553,6 +557,30 @@ fn say(links: &[Link], shape: &Shape, edges: &[i64], hz: i64, lost: u64) {
     if let Some(line) = shape_line(shape, edges, hz) {
         tracing::info!("{line}");
     }
+}
+
+#[cfg(test)]
+pub(crate) fn chain_for_test(scene: impl Fn(), least: &[(&str, f64)]) {
+    const TRIES: u32 = 60;
+    let ms = |ticks: i64| ticks as f64 * 1e3 / frequency() as f64;
+    let mut told: Vec<(String, f64)> = Vec::new();
+    for _ in 0..TRIES {
+        let from = counter();
+        scene();
+        let to = counter();
+        let mut threads = Vec::new();
+        read_tracks(&mut threads, &mut None);
+        let Some(own) = threads.iter().position(|t: &Read| TRACK.get().is_some_and(|own| std::ptr::eq(own, t.track))) else {
+            continue;
+        };
+        let record = Record::of(Reach::of(frequency()), threads.iter().map(|t| (t.track.role(), t.events.as_slice())));
+        told = record.chain(own, from, to).iter().map(|p| (p.name.said(&[]), ms(p.to - p.from))).collect();
+        let of = |name: &str| -> f64 { told.iter().filter(|(said, _)| said == name).map(|(_, ms)| ms).sum() };
+        if least.iter().all(|&(name, ms)| of(name) >= ms) {
+            return;
+        }
+    }
+    panic!("in {TRIES} tries never {least:?}, the last was {told:?}");
 }
 
 #[cfg(test)]
