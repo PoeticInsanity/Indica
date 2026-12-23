@@ -20,7 +20,7 @@ pub(crate) struct Place {
 }
 
 impl Place {
-    const WRITTEN: Place = Place { from: 0, shift: 0, address: 0 };
+    pub(crate) const WRITTEN: Place = Place { from: 0, shift: 0, address: 0 };
 
     #[inline]
     pub(crate) fn copy(from: D3D12_CPU_DESCRIPTOR_HANDLE, shift: u32, address: u64) -> Self {

@@ -910,21 +910,24 @@ fn what_an_effect_costs() {
 #[test]
 fn every_effect_reaches_the_card() {
     let own = module_path!().split_once("::").expect("a module").1;
-    let run = std::process::Command::new(std::env::current_exe().expect("the tests' program"))
-        .args([
-            "--exact",
-            &format!("{own}::what_an_effect_costs"),
-            "--nocapture",
-            "--test-threads=1",
-            "--include-ignored",
-        ])
-        .envs([("COROQ_TEST_CITY_WARM", "4"), ("COROQ_TEST_CITY_FRAMES", "4"), ("COROQ_CARD_TIMES", "1")])
-        .output()
-        .expect("the bench");
-    let said = String::from_utf8_lossy(&run.stdout);
-    let asked: Vec<&str> =
-        said.lines().filter_map(|line| line.split_once("indirect draws ")?.1.split(',').next()).collect();
-    let whole = run.status.success() && asked == ["100", "100", "100", "400", "100"];
-    assert!(whole, "{said}{}", String::from_utf8_lossy(&run.stderr));
-    assert_eq!(said.matches("; 0 warnings").count(), PROGRAMS.len(), "{said}");
+    for by_place in ["0", "1"] {
+        let run = std::process::Command::new(std::env::current_exe().expect("the tests' program"))
+            .args([
+                "--exact",
+                &format!("{own}::what_an_effect_costs"),
+                "--nocapture",
+                "--test-threads=1",
+                "--include-ignored",
+            ])
+            .envs([("COROQ_TEST_CITY_WARM", "4"), ("COROQ_TEST_CITY_FRAMES", "4"), ("COROQ_CARD_TIMES", "1")])
+            .env("COROQ_VIEWS_BY_PLACE", by_place)
+            .output()
+            .expect("the bench");
+        let said = String::from_utf8_lossy(&run.stdout);
+        let asked: Vec<&str> =
+            said.lines().filter_map(|line| line.split_once("indirect draws ")?.1.split(',').next()).collect();
+        let whole = run.status.success() && asked == ["100", "100", "100", "400", "100"];
+        assert!(whole, "views by place {by_place}: {said}{}", String::from_utf8_lossy(&run.stderr));
+        assert_eq!(said.matches("; 0 warnings").count(), PROGRAMS.len(), "views by place {by_place}: {said}");
+    }
 }

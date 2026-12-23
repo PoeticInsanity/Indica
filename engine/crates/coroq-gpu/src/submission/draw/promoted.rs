@@ -13,6 +13,7 @@ use crate::submission::tablefill::{self, N};
 use super::State;
 use super::roots::Arg;
 
+mod by_place;
 mod from_staged;
 mod roots;
 mod sources;
@@ -21,6 +22,7 @@ mod stage_cache;
 mod tests;
 mod views;
 
+use by_place::ByPlace;
 use stage_cache::{
     PROMOTED_STAGE_MAX_ARGS, PendingStage, PromotedStageArg, PromotedStageCache,
     PromotedStageEpoch, snapshot_promoted_slots,
@@ -99,6 +101,7 @@ pub(super) struct Promoted {
     bundle_reads: BundleReads,
     bundle_views: BundleViews,
     bundle_slots: (usize, std::ops::Range<u32>),
+    by_place: ByPlace,
     run: crate::submission::descriptor::host::promoted::Run,
     written: super::readable::WrittenViews,
     static_epoch: StaticEpoch,
@@ -136,6 +139,7 @@ impl Promoted {
         }
         self.bundle_records.clear();
         self.bundle_slots = (0, 0..0);
+        self.by_place.clear();
         self.written.reuse();
         self.static_epoch = Default::default();
         self.static_set.iter_mut().for_each(Reuse::reuse);
@@ -273,6 +277,9 @@ impl State {
         }
         tablefill::add(if replayed { N::StagesKept } else { N::StagesFound }, 1);
         if !replayed {
+            if let Some(ctx) = ctx {
+                self.places_now(list, ctx, compute, stage.promoted_slots());
+            }
             let Some(resolved) = self.resolve_promoted(list, stage, compute, ctx, (refresh_key, stage_seq), &mut pending)
             else {
                 return false;

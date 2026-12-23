@@ -11,6 +11,7 @@ use crate::submission::descriptor::stage::{self, Got, Taken};
 use super::super::State;
 use super::super::readable::Readiness;
 use super::ViewCtx;
+use super::by_place::{Shown, Spec};
 use super::views::{Fit, fit};
 
 #[cfg(test)]
@@ -49,6 +50,7 @@ impl Asks {
 
 pub(super) struct Entry {
     pub(super) place: Option<Place>,
+    pub(super) index: u32,
     pub(super) bias: u32,
     pub(super) steady: Option<Readiness>,
 }
@@ -88,7 +90,7 @@ impl State {
         let (taken, fit) = self.staged_for(&r, words, asks)?;
         if raw_srv || fit == Fit::RawOver {
             match self.raw_view_over(list, ctx, slot, taken.view(), kind, Some(&taken)) {
-                Some((bias, steady)) => return Some(Entry { place: None, bias, steady }),
+                Some((bias, steady)) => return Some(Entry { place: None, index: slot, bias, steady }),
                 None if fit == Fit::RawOver => return None,
                 None => {}
             }
@@ -97,7 +99,7 @@ impl State {
         let place = Place::copy(taken.source()?, look.shift, look.address);
         let bias = if asks.raw { u32::from(ctx.host.slot_shift(taken.index())) } else { 0 };
         let steady = self.staged_readable(list, kind, &r, &taken);
-        Some(Entry { place: Some(place), bias, steady })
+        Some(Entry { place: Some(place), index: taken.index(), bias, steady })
     }
 
     pub(super) fn single_from_staged(
@@ -105,18 +107,26 @@ impl State {
         list: &HostList,
         ctx: ViewCtx,
         r: &Record,
-        (encoded_shape, kind): (u8, ResourceType),
+        (spec, kind): (Spec, ResourceType),
         steady_out: &mut bool,
     ) -> Option<(u32, u32)> {
-        let asks = Asks::of(encoded_shape, kind);
+        let asks = Asks::of(spec.2, kind);
         let taken = stage::shown(r, &self.live)?;
         if asks.shown_by(&taken)? != Fit::As {
             return None;
         }
         let slot = taken.index();
         let bias = if asks.raw { u32::from(ctx.host.slot_shift(slot)) } else { 0 };
-        if self.staged_readable(list, kind, r, &taken).is_none() || asks.uav() {
-            *steady_out = false;
+        let now = self.asked_now(list);
+        match self.staged_readable(list, kind, r, &taken) {
+            Some(ready) if !asks.uav() => {
+                if let Some(from) = taken.source() {
+                    let look = taken.look();
+                    let shown = Shown { place: Place::copy(from, look.shift, look.address), slot, bias };
+                    self.promoted.by_place.learn(spec, r.words(), shown, ready, now);
+                }
+            }
+            _ => *steady_out = false,
         }
         Some((slot, bias))
     }

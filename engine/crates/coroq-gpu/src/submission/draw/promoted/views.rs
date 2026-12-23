@@ -738,6 +738,11 @@ impl State {
         steady_out: &mut bool,
     ) -> Option<(u32, u32)> {
         tablefill::add(N::Singles, 1);
+        if kind == ResourceType::Srv
+            && let Some(answer) = self.single_by_place(list, spec)
+        {
+            return Some(answer);
+        }
         self.table_view(list, ctx, compute, spec, kind, Target::Single, steady_out, &mut Made::default())
     }
 
@@ -810,7 +815,8 @@ impl State {
             && ctx.staged_here
             && stage::null_source(uav).is_some()
             && self.promoted.placeholder_slots.is_empty()
-            && let Some(answer) = self.single_from_staged(list, ctx, &r, (encoded_shape, kind), steady_out)
+            && let Some(answer) =
+                self.single_from_staged(list, ctx, &r, ((table_slot, entry, encoded_shape), kind), steady_out)
         {
             tablefill::add(N::SingleStaged, 1);
             return Some(answer);
@@ -1158,7 +1164,7 @@ impl State {
         }
     }
 
-    fn bundle_run(&mut self, ctx: ViewCtx, n: u32) -> Option<u32> {
+    pub(super) fn bundle_run(&mut self, ctx: ViewCtx, n: u32) -> Option<u32> {
         if n == 0 {
             return None;
         }
@@ -1192,7 +1198,8 @@ impl State {
         }
     }
 
-    fn asked_now(&self, list: &HostList) -> Asked {
+    #[inline]
+    pub(super) fn asked_now(&self, list: &HostList) -> Asked {
         Asked { textures: list.texture_writes(), objects: self.seen.objects_emptied }
     }
 
@@ -1262,6 +1269,9 @@ impl State {
         steady_out: &mut bool,
     ) -> Option<u32> {
         let uav = kind == ResourceType::Uav;
+        if !uav && let Some(first) = self.bundle_by_place(list, ctx, bundle, steady_out) {
+            return Some(first);
+        }
         let mut records = [const { std::mem::MaybeUninit::uninit() }; BUNDLE_RECORDS];
         let records =
             if bundle_record_cache_enabled() { self.read_bundle_records(compute, ctx.heap, bundle, &mut records) } else { None };

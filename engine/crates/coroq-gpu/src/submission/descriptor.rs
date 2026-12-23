@@ -1909,6 +1909,12 @@ impl Record {
     pub(crate) fn of(&[_, i, generation, a, b, c, d, e]: &[u32; 8]) -> Self {
         Record { i, generation, carried: [a, b, c, d, e] }
     }
+
+    #[inline]
+    pub(crate) fn words(&self) -> [u32; 8] {
+        let [a, b, c, d, e] = self.carried;
+        [VIEW_TAG, self.i, self.generation, a, b, c, d, e]
+    }
 }
 
 pub(crate) fn staged_record(handle: u64) -> Option<Record> {

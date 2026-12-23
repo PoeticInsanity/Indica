@@ -295,6 +295,8 @@ pub(crate) enum N {
     BundlesAsked,
     StagesKept,
     StagesFound,
+    ByPlace,
+    BundlesAlike,
     Shifted,
     ShiftedApart,
     RoomAsked,
@@ -441,7 +443,8 @@ fn format_promoted(v: &[f64; COUNTER_COUNT]) -> String {
          staged slot without the list's maps; {:.0} of these staged views asked to be readable, the others still were \
          (COROQ_BUNDLE_FROM_STAGED); bundles the list had already made: {:.0} with nothing to ask of their views, {:.0} \
          whose views were asked for again; promoted bindings of a stage: {:.0} times bound again as the list had kept \
-         them, {:.0} times found afresh (COROQ_STREAMED_READY)",
+         them, {:.0} times found afresh (COROQ_STREAMED_READY); {:.0} views shown again as the list had found them at \
+         their place, {:.0} bundles bound where one of the same views stood (COROQ_VIEWS_BY_PLACE)",
         at(N::Bundles),
         at(N::BundleStaged),
         at(N::BundleRaw),
@@ -453,6 +456,8 @@ fn format_promoted(v: &[f64; COUNTER_COUNT]) -> String {
         at(N::BundlesAsked),
         at(N::StagesKept),
         at(N::StagesFound),
+        at(N::ByPlace),
+        at(N::BundlesAlike),
     )
 }
 

@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use windows::Win32::Graphics::Direct3D12::D3D12_RESOURCE_DIMENSION_BUFFER;
 
+use super::super::by_place::OF_THIS_TEST;
 use super::super::stage_cache::{PendingStage, PromotedStageArg, PromotedStageEpoch, snapshot_promoted_slots};
 use super::*;
 use crate::device::object::This;
@@ -24,7 +25,8 @@ use crate::submission::draw::title_for_test::*;
 use crate::submission::draw::{CAST_USE, CastUse, STORES, tables};
 use crate::submission::tablefill::{N, counted_for_test, filled};
 
-const COUNTED: [N; 5] = [N::BundleStaged, N::BundleRaw, N::BundleMade, N::Singles, N::SingleStaged];
+const COUNTED: [N; 7] =
+    [N::BundleStaged, N::BundleRaw, N::BundleMade, N::Singles, N::SingleStaged, N::ByPlace, N::BundlesAlike];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Way {
@@ -32,15 +34,19 @@ struct Way {
     asks_again: bool,
     in_a_room: bool,
     noted: bool,
+    by_place: bool,
 }
 
-const OLD: Way = Way { from_staged: false, asks_again: true, in_a_room: false, noted: true };
+const OLD: Way = Way { from_staged: false, asks_again: true, in_a_room: false, noted: true, by_place: false };
 const STAGED: Way = Way { from_staged: true, ..OLD };
 const NEW: Way = Way { asks_again: false, ..STAGED };
 const READY: Way = Way { asks_again: false, ..OLD };
 const ROOM: Way = Way { in_a_room: true, ..NEW };
 const UNNOTED: Way = Way { noted: false, ..NEW };
 const ALL: Way = Way { in_a_room: true, ..UNNOTED };
+const PLACED: Way = Way { by_place: true, ..NEW };
+const PLACED_UNNOTED: Way = Way { by_place: true, ..UNNOTED };
+const PLACED_ALL: Way = Way { by_place: true, ..ALL };
 
 struct Side {
     state: State,
@@ -80,6 +86,7 @@ impl Side {
         stage::TWIN_TEST_OFF.set(!self.way.from_staged);
         STREAMED_ASKED_AGAIN.set(self.way.asks_again);
         by_register::NOTED.set(self.way.noted);
+        OF_THIS_TEST.set(Some(self.way.by_place));
         CAST_USE.with_borrow_mut(CastUse::clear);
         let Side { state, list, .. } = self;
         state.promoted.begin_list(list.id());
@@ -89,6 +96,7 @@ impl Side {
         let ctx = state.view_ctx(list).expect("a view heap");
         assert!(ctx.staged_here);
         state.prepare_table_srv_cache(list.refresh_key(), stage::seq(), stage::moved());
+        state.places_now(list, ctx, false, Some(&[0, 1]));
         ctx
     }
 
@@ -226,7 +234,23 @@ fn make_copies(title: &Title) {
     stage::changed(0, u64::MAX);
 }
 
-const KINDS: [ResourceType; 4] = [ResourceType::Srv, ResourceType::Uav, ResourceType::Srv, ResourceType::Srv];
+const SRV: ResourceType = ResourceType::Srv;
+const KINDS: [ResourceType; 4] = [SRV, ResourceType::Uav, SRV, SRV];
+
+type Views = Vec<(u8, u32, u8)>;
+
+fn plan_of(dice: &mut Dice, views: &Views) -> Rc<BundlePlan> {
+    let (from, count) = (4 * dice.below(4), dice.of(&[4, 9, 14]));
+    let raw = dice.one_in(4);
+    let shown = (0..count).filter(|_| !views.is_empty()).map(|k| (k as u8, views[(from + k) as usize % views.len()]));
+    let shown = shown.filter(|(_, (.., shape))| raw || shape & 0x3F != RAW_BUFFER);
+    let mut raws = 0..;
+    let entries = shown.map(|(at, (table, entry, shape))| {
+        let shift = if shape & 0x3F == RAW_BUFFER { raws.next().unwrap_or(0xFF) } else { 0xFF };
+        (at, shift, table, entry, shape)
+    });
+    Rc::new(BundlePlan::new(0, count as u8, entries.collect()))
+}
 
 #[derive(Clone, Copy)]
 struct Ways {
@@ -316,13 +340,17 @@ impl Pair {
             }
         }
         let (kind, plan) = (KINDS[k], self.plans[k].clone());
+        self.compare_bundle(title, dice, kind, &plan, what);
+    }
+
+    fn compare_bundle(&mut self, title: &Title, dice: &mut Dice, kind: ResourceType, plan: &BundlePlan, what: &str) {
         let mut own = vec![false; usize::from(plan.count)];
         for &(at, _, table, entry, shape) in &plan.entries {
             let slot = self.tables[usize::from(table)] + entry;
             own[usize::from(at)] = title.makes_its_own(slot, shape);
             self.seen.carried += u64::from(title.carries_a_slot(slot));
         }
-        let [old, mut new] = self.both(dice, |side| side.bundle(&plan, kind, &own)).map(|shown| self.compared(shown));
+        let [old, mut new] = self.both(dice, |side| side.bundle(plan, kind, &own)).map(|shown| self.compared(shown));
         let streams = plan.entries.iter().any(|e| is_streamed(title.view(self.tables[usize::from(e.2)] + e.3).as_ref()));
         new.steady &= old.steady || !streams || !self.asks_differ();
         self.seen.replayed += u64::from(streams && self.sides[1].replayed);
@@ -349,10 +377,26 @@ impl Pair {
 
     fn bind_alone(&mut self, title: &Title, dice: &mut Dice, what: &str) {
         let kind = dice.of(&KINDS);
+        let spec = self.a_view(title, dice, kind);
+        self.compare_alone(title, dice, kind, spec, what);
+    }
+
+    fn a_view(&self, title: &Title, dice: &mut Dice, kind: ResourceType) -> (u8, u32, u8) {
         let table = dice.below(2) as u8;
         let first = self.tables[usize::from(table)];
         let entry = title.entry_for(dice, first, kind);
-        let shape = title.asked_shape(dice, first + entry, kind);
+        (table, entry, title.asked_shape(dice, first + entry, kind))
+    }
+
+    fn compare_alone(
+        &mut self,
+        title: &Title,
+        dice: &mut Dice,
+        kind: ResourceType,
+        (table, entry, shape): (u8, u32, u8),
+        what: &str,
+    ) {
+        let first = self.tables[usize::from(table)];
         let own = title.makes_its_own(first + entry, shape);
         let [old, mut new] =
             self.both(dice, |side| side.alone((table, entry, shape), kind, own)).map(|shown| self.compared(shown));
@@ -513,6 +557,48 @@ fn any_step(title: &Title, objects: &mut Objects, pairs: &mut [Pair], dice: &mut
     }
 }
 
+fn programs_of_the_same_views(title: &Title, objects: &mut Objects, pairs: &mut [Pair], dice: &mut Dice, what: &str) {
+    const VIEWS: usize = 24;
+    let at = dice.below(pairs.len() as u32) as usize;
+    if dice.one_in(3) {
+        pairs[at].end(title, dice, what);
+    }
+    let shown = title.copied_as_they_are(pairs[at].tables);
+    let views: Views = (0..VIEWS)
+        .map(|_| if shown.is_empty() || dice.one_in(60) { pairs[at].a_view(title, dice, SRV) } else { dice.of(&shown) })
+        .collect();
+    for _ in 0..16 {
+        let pair = &mut pairs[at];
+        match dice.below(48) {
+            0 | 1 => {
+                title.show_some_elsewhere(dice);
+                pairs.iter_mut().for_each(|pair| pair.fill(title));
+            }
+            2 => title.stream_some(objects),
+            3 => pair.set_tables(title, dice),
+            4 => pair.sides.iter().for_each(|side| side.list.defer(|| {})),
+            5 => pair.sides.iter().for_each(|side| side.list.bump_indirect_epoch()),
+            6..=8 => {
+                let (object, desc) = dice.of(&objects.all);
+                if desc.Dimension != D3D12_RESOURCE_DIMENSION_BUFFER {
+                    let state = dice.of(&[0x4, 0x400, 0x800]);
+                    pair.sides.iter().for_each(|side| crate::submission::list::uses(&side.list, object as This, state));
+                }
+            }
+            9..=20 => pair.fill(title),
+            21..=30 => {
+                let spec = dice.of(&views);
+                pair.compare_alone(title, dice, SRV, spec, what);
+            }
+            _ => {}
+        }
+        let (plan, pair) = (plan_of(dice, &views), &mut pairs[at]);
+        if !pair.ways.fitting || pair.shows_all(title, &plan, SRV) {
+            pair.compare_bundle(title, dice, SRV, &plan, what);
+        }
+    }
+}
+
 #[test]
 fn a_bundle_from_staged_views_shows_what_its_list_would_have_made() {
     if !is_the_child() {
@@ -617,6 +703,48 @@ fn a_list_recorded_where_the_one_before_was_shows_what_it_would_have_in_a_room_o
 }
 
 #[test]
+fn a_view_shown_again_by_its_place_is_what_the_list_would_have_found() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(
+            module_path!(),
+            "a_view_shown_again_by_its_place_is_what_the_list_would_have_found",
+            true,
+        );
+    }
+    on_warp();
+    let (title, mut objects) = Title::new(0x6A09_E667_F3BC_C909, 96, 24);
+    make_copies(&title);
+    let mut dice = Dice(0xBB67_AE85_84CA_A73B);
+    let ways = [
+        ([NEW, PLACED], true),
+        ([OLD, PLACED], true),
+        ([NEW, PLACED], false),
+        ([UNNOTED, PLACED_UNNOTED], false),
+        ([ROOM, PLACED_ALL], true),
+        ([STAGED, PLACED], false),
+    ];
+    let mut pairs = ways.map(|(sides, fitting)| Pair::new(&title, &mut dice, Ways { sides, fitting }));
+    for step in 0..30_000 {
+        let what = format!("step {step}");
+        any_step(&title, &mut objects, &mut pairs, &mut dice, &what);
+        if dice.one_in(2) {
+            programs_of_the_same_views(&title, &mut objects, &mut pairs, &mut dice, &what);
+        }
+    }
+    pairs.iter().for_each(|pair| pair.compare("the end"));
+    let [_, _, _, _, _, by_place, alike] = pairs.iter().fold([0; COUNTED.len()], |mut sums, pair| {
+        sums.iter_mut().zip(pair.counted[1]).for_each(|(sum, counted)| *sum += counted);
+        sums
+    });
+    println!(
+        "{by_place} views shown again as the list had found them at their place, {alike} bundles bound where one of the \
+         same views stood; {} host objects ended",
+        ledger::ended()
+    );
+    assert!(by_place > 100_000 && alike > 10_000 && ledger::ended() > 0);
+}
+
+#[test]
 fn a_texture_that_only_shared_views_show_counts_as_used_in_every_list() {
     if !is_the_child() {
         return in_a_process_of_its_own(
@@ -639,7 +767,7 @@ fn a_texture_that_only_shared_views_show_counts_as_used_in_every_list() {
         .collect();
     assert!(textures.len() > 8);
     let used = |object| crate::textures::resource::last_used_for_test(object).expect("a texture made");
-    for way in [OLD, STAGED, NEW] {
+    for way in [OLD, STAGED, NEW, PLACED] {
         for shown_in in ["a table", "a bundle", "alone"] {
             for list in 0..2 {
                 crate::submission::frame::begun_for_test(40);
@@ -669,8 +797,8 @@ fn bind_until(over: &AtomicBool, title: &Title, still: &RwLock<()>, seed: u64) -
     let mut dice = Dice(seed);
     let mut bound = [0; 2];
     while !over.load(Relaxed) {
-        let mut side = Side::new(title, dice.of(&[OLD, STAGED, NEW, ALL, ALL]));
-        let (mut tables, mut plans) = ([0; 2], Vec::new());
+        let mut side = Side::new(title, dice.of(&[OLD, STAGED, NEW, ALL, PLACED, PLACED_ALL, PLACED_ALL]));
+        let (mut tables, mut plans, mut views) = ([0; 2], Vec::new(), Views::new());
         for _ in 0..40 + dice.below(80) {
             let _still = still.read().unwrap();
             if plans.is_empty() || dice.one_in(12) {
@@ -679,6 +807,12 @@ fn bind_until(over: &AtomicBool, title: &Title, still: &RwLock<()>, seed: u64) -
                     side.state.set_table(false, k as u32, title.at(first));
                 }
                 plans = KINDS.map(|kind| title.plan(&mut dice, tables, kind)).into();
+                views = title.copied_as_they_are(tables);
+                views.truncate(24);
+            }
+            if dice.one_in(2) {
+                let plan = plan_of(&mut dice, &views);
+                side.bundle(&plan, SRV, &vec![true; usize::from(plan.count)]);
             }
             let k = dice.below(KINDS.len() as u32) as usize;
             if dice.one_in(4) {
@@ -761,7 +895,7 @@ fn what_a_bundle_costs_each_way() {
     const BUNDLES: usize = 21;
     const DISTINCT: usize = 104;
     const ENTRIES: u8 = 25;
-    const WAYS: [Way; 4] = [OLD, STAGED, NEW, UNNOTED];
+    const WAYS: [Way; 5] = [OLD, STAGED, NEW, UNNOTED, PLACED_UNNOTED];
     let host = crate::host::host().expect("a device");
     let (title, objects) = Title::new(0x5EED_0000_1111_2222, 4096, 400);
     make_copies(&title);
@@ -801,10 +935,10 @@ fn what_a_bundle_costs_each_way() {
         }
         crate::submission::frame::begun_for_test(1);
     }
-    let [old, staged, new, unnoted] = times.map(|times| middle(times[200..].to_vec()));
+    let [old, staged, new, unnoted, placed] = times.map(|times| middle(times[200..].to_vec()));
     println!(
         "a bundle of {ENTRIES} views, {BUNDLES} to a list that names {DISTINCT}: {old:.0} ns made by the list, {staged:.0} ns \
          from the staged views, {new:.0} ns with the streamed textures asked for once by the list, {unnoted:.0} ns with \
-         nothing noted of the slots"
+         nothing noted of the slots, {placed:.0} ns with the views the list showed last at each place"
     );
 }

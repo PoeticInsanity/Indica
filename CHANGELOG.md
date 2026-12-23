@@ -56,6 +56,13 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   "Allow tearing" on. Not tried on such a card yet.
 - **Diagnostics:** The log says how many draws were left out of the picture since its last line, however few, and why. It
   gave the average of one second in five, rounded, so that a thing missing from a single picture read as zero.
+- **Engine and performance:** `COROQ_VIEWS_BY_PLACE=1`, off by default and still being measured. The lighting gives the
+  card some 40,000 views of textures and buffers in a frame of the city, one program after another, and nearly always the
+  same ones at the same places of the game's tables. The engine looks for each of them every time. With the switch it
+  shows a view again as it was found, for as long as nothing changed at its place, and a set of the same views is made
+  once for all the programs of a list. In our tests, a calculation that puts the traced light together takes 8.2
+  microseconds of the processor instead of 9.8, and the card is asked the same things.
+  `COROQ_TURNS=COROQ_VIEWS_BY_PLACE:2f` compares both in one run.
 - **Diagnostics:** Twice a minute, the log says how many textures the game brought or gave back in its texture jobs, how
   long that took on the thread that makes the picture, and what the longest of these jobs held.
 - **Engine and performance:** `COROQ_CARD_ROOM_BY_COUNTERS=1`, off by default and still being measured, reads what the
