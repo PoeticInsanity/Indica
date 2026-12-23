@@ -341,13 +341,16 @@ fn the_texture_sharpness_reads_the_cases_of_the_contract() {
 
 #[test]
 fn the_settings_that_are_gone_are_those_of_the_contract() {
-    use super::graphics_live::{Key, RETIRED, key};
+    use super::graphics_live::{Key, RETIRED, key, retired_option};
     let contract = contract();
     assert_eq!(words(&contract["retired"]), RETIRED);
     for path in RETIRED {
         assert_eq!(key(path), Key::Meta, "{path}");
-        assert!(game(path.trim_start_matches("title_settings.")).is_none(), "{path} still has a row");
+        let option = path.trim_start_matches("title_settings.");
+        assert!(game(option).is_none(), "{path} still has a row");
+        assert!(retired_option(option), "a settings.ini that still holds {option} is read without a warning");
     }
+    assert!(!PLAYER_OPTIONS.iter().any(|def| retired_option(def.key)) && !retired_option("no_such_setting"));
 }
 
 #[test]

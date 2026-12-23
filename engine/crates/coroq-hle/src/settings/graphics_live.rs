@@ -10,6 +10,10 @@ pub const OBJECTS: [&str; 3] = ["audio", "display", "title_settings"];
 
 pub const RETIRED: [&str; 2] = ["frame_generation_pause", "title_settings.manual_mip_bias"];
 
+pub(super) fn retired_option(key: &str) -> bool {
+    RETIRED.iter().any(|path| path.trim_start_matches("title_settings.") == key)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Key<'a> {
     Meta,
