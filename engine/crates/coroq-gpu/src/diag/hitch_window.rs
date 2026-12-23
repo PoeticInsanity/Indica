@@ -4,7 +4,7 @@
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use crate::overlay::panel::pacing::{HISTORY, Summary};
+use crate::overlay::panel::pacing::{self, HISTORY, Summary};
 
 const PERIOD: Duration = Duration::from_secs(5);
 const MAX_REPORTS: usize = 60;
@@ -153,25 +153,22 @@ impl Groups {
 }
 
 impl Window<'_> {
-    fn groups(&self, median_ms: f32) -> Groups {
+    fn groups(&self) -> Groups {
         let mut groups = Groups::default();
-        let mut run = 0;
-        for (i, &ms) in self.ordered.iter().enumerate() {
-            if ms > 2.0 * median_ms {
-                run += 1;
-                groups.longest_run = groups.longest_run.max(run);
-                let back = (self.ordered.len() - 1 - i) as u64;
-                let frame = self.end.and_then(|end| end.checked_sub(back));
-                groups.include(frame.and_then(|frame| self.costs.get(frame)));
-            } else {
-                run = 0;
-            }
+        let (mut run, mut last) = (0, None);
+        for i in pacing::hitches(self.ordered) {
+            run = if last.is_some_and(|last| last + 1 == i) { run + 1 } else { 1 };
+            last = Some(i);
+            groups.longest_run = groups.longest_run.max(run);
+            let back = (self.ordered.len() - 1 - i) as u64;
+            let frame = self.end.and_then(|end| end.checked_sub(back));
+            groups.include(frame.and_then(|frame| self.costs.get(frame)));
         }
         groups
     }
 
     pub(crate) fn report(self, panel: Summary) {
-        let g = self.groups(panel.median_ms);
+        let g = self.groups();
         let [unsent_us, sent_us, busy_us] = g.totals_us;
         tracing::info!(
             target: "coroq_gpu::diag::hitch_window",

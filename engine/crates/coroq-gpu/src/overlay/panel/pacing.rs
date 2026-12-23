@@ -9,6 +9,9 @@ const WINDOW_MS: f32 = 10_000.0;
 const WINDOW_FRAMES: usize = 1_000;
 pub(crate) const TARGETS: [u32; 2] = [30, 60];
 
+const AROUND: usize = 15;
+const HITCH_OVER_MS: f32 = 8.0;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Summary {
     pub frames: u32,
@@ -51,6 +54,14 @@ pub(crate) fn window(times: &VecDeque<f32>, window: &mut Vec<f32>) {
     }
 }
 
+pub(crate) fn hitches(times: &[f32]) -> impl Iterator<Item = usize> + '_ {
+    times.windows(2 * AROUND + 1).enumerate().filter_map(|(first, near)| {
+        let ms = near[AROUND];
+        let shorter = near.iter().filter(|&&other| ms > (2.0 * other).max(other + HITCH_OVER_MS)).count();
+        (shorter > AROUND).then_some(first + AROUND)
+    })
+}
+
 pub(crate) fn summary(window: &mut [f32], nearest_rank: bool) -> Option<Summary> {
     let n = window.len();
     let total: f64 = window.iter().map(|&ms| f64::from(ms)).sum();
@@ -63,6 +74,7 @@ pub(crate) fn summary(window: &mut [f32], nearest_rank: bool) -> Option<Summary>
         window.iter().filter(|&&ms| f64::from(ms) <= period).count() as f32 / n as f32
     });
     let average_fps = (n as f64 * 1000.0 / total) as f32;
+    let hitches = hitches(window).count() as u32;
     let k1 = slowest(n, 10);
     let k01 = slowest(n, 1);
     let low1 = low(window, k1);
@@ -70,7 +82,6 @@ pub(crate) fn summary(window: &mut [f32], nearest_rank: bool) -> Option<Summary>
     let mid = if nearest_rank { (n - 1) / 2 } else { n / 2 };
     window.select_nth_unstable_by(mid, f32::total_cmp);
     let median_ms = window[mid];
-    let hitches = window.iter().filter(|&&ms| ms > 2.0 * median_ms).count() as u32;
     Some(Summary {
         frames: n as u32,
         seconds: (total / 1000.0) as f32,
@@ -83,4 +94,60 @@ pub(crate) fn summary(window: &mut [f32], nearest_rank: bool) -> Option<Summary>
         hitches,
         held,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn counted(times: &[f32]) -> u32 {
+        let mut newest_first: Vec<f32> = times.iter().rev().copied().collect();
+        summary(&mut newest_first, true).unwrap().hitches
+    }
+
+    fn loading(frames: usize) -> Vec<f32> {
+        (0..frames).map(|n| if n % 3 == 0 { 2.6 } else { 1.0 }).collect()
+    }
+
+    fn play(frames: usize, ms: f32) -> Vec<f32> {
+        (0..frames).map(|n| ms * [0.95, 1.0, 1.06, 1.0][n % 4]).collect()
+    }
+
+    #[test]
+    fn a_hitch_is_a_frame_twice_as_long_as_the_ones_around_it() {
+        let mut times = play(1_000, 21.5);
+        assert_eq!(counted(&times), 0);
+        for at in [200, 201, 500, 731] {
+            times[at] = 60.0;
+        }
+        times[900] = 40.0;
+        assert_eq!(counted(&times), 4);
+        assert_eq!(hitches(&times).collect::<Vec<_>>(), [200, 201, 500, 731]);
+    }
+
+    #[test]
+    fn a_change_of_rate_is_no_hitch() {
+        assert_eq!(counted(&loading(1_000)), 0);
+        for (from, to) in [(1.0, 21.5), (8.3, 35.0), (35.0, 8.3), (16.7, 40.0)] {
+            for after in [1, 5, 14, 15, 16, 40, 485, 515, 999] {
+                let times = [play(1_000 - after, from), play(after, to)].concat();
+                assert_eq!(counted(&times), 0, "{after} frames of {to} ms after {from} ms");
+            }
+        }
+        let mut times = [loading(515), play(485, 21.5)].concat();
+        assert_eq!(counted(&times), 0);
+        times[514] = 915.6;
+        times[700] = 105.6;
+        assert_eq!(counted(&times), 2);
+    }
+
+    #[test]
+    fn a_long_frame_counts_once_the_ones_after_it_are_known() {
+        let mut times = play(400, 21.5);
+        times.push(80.0);
+        assert_eq!(counted(&times), 0);
+        times.extend(play(AROUND, 21.5));
+        assert_eq!(counted(&times), 1);
+        assert_eq!(counted(&play(2 * AROUND, 21.5)), 0);
+    }
 }

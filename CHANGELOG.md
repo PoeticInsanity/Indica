@@ -251,6 +251,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   right arrow took "Low".
 - **Game:** Closed while it was loading, the game could stay in memory for up to 20 seconds with its window gone. It now
   ends at once.
+- **Performance panel:** "Hitches" counts only the frames twice as long as the ones around them, at least 8 ms longer.
+  After a loading screen, which runs far faster than the game, the panel counted every frame of the game as one for up
+  to half a minute, 300 to 500 of them beside a flat graph.
 - **Settings:** Water quality and Volumetrics quality say "Default" when the game itself picks a level above the ones
   they list, as it does on Series X. The in-game menu showed a bare "4", and the launcher nothing.
 - **Memory and streaming:** On a card of 12 GB or more with Resizable BAR, the picture could stop for 40 to 100
