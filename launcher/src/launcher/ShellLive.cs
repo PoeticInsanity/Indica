@@ -75,13 +75,14 @@ internal sealed partial class Shell {
     internal static readonly string[] StartOptions = {"--minimized","--tray"};
     internal static string StartAs;
     internal const string ShowRequest = "show.request";
-    internal static bool AskShow(string home) {
+    internal static bool AskShow(string home,Func<bool> closed = null) {
         string request = Path.Combine(home,ShowRequest);
         try {
             File.WriteAllText(request,"show");
-            for (int i = 0; i < 30; i++) {
+            for (int i = 0; i < (closed == null ? 30 : 100); i++) {
                 System.Threading.Thread.Sleep(100);
                 if (!File.Exists(request)) return true;
+                if (closed != null && closed()) break;
             }
             File.Delete(request);
         } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }

@@ -292,6 +292,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   named Reflex every time, and two runs compared side by side did not say that it had changed.
 - **Launcher:** The launcher did not open when another program held its settings at that very moment. It now tries again
   for two seconds.
+- **Launcher:** Started a second time while it was still opening, the launcher said that it was already open. The first
+  one now comes to the front, and one that was closing is waited for.
 - **Performance panel:** "Hitches" counts only the frames twice as long as the ones around them, at least 8 ms longer.
   After a loading screen, which runs far faster than the game, the panel counted every frame of the game as one for up
   to half a minute, 300 to 500 of them beside a flat graph.

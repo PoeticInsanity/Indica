@@ -476,7 +476,12 @@ internal static class App {
                 try { File.WriteAllText(Path.Combine(home,AgentStore.OpenRequest),"open"); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
                 return 0;
             }
-            if (session == null) { if (BringBack() || Shell.AskShow(home)) return 0; throw new Problem("alreadyOpen"); }
+            if (session == null) {
+                Product.HandForeground();
+                if (BringBack() || Shell.AskShow(home,() => (session = takeLock()) != null)) return 0;
+                if (session == null) throw new Problem("alreadyOpen");
+                if (Updater.AtWork(UpdateStore.Current,Product.Version)) { session.Dispose(); return 0; }
+            }
             using (session) {
                 if (!demo && cliRun == null) EarlyCode.Start(home);
                 bool primaryLauncher = Shell.PrimaryLauncher;
