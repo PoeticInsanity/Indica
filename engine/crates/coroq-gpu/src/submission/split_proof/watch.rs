@@ -115,11 +115,15 @@ impl Watch {
     }
 
     pub(super) fn settle(&self, recorded: &mut Recorded) {
+        self.settle_within(recorded, LATE_WITHIN);
+    }
+
+    pub(super) fn settle_within(&self, recorded: &mut Recorded, most: Duration) {
         let mut g = self.lock();
         let Watching { filled, handed, before, ranges, words, scratch, .. } = &mut *g;
         recorded.before = std::mem::take(before);
         recorded.late.clear();
-        if handed.is_some_and(|at| at.elapsed() <= LATE_WITHIN) {
+        if handed.is_some_and(|at| at.elapsed() < most) {
             recorded.late.extend(ranges.iter().map(|w| w.late(words, scratch)));
         }
         recorded.words = std::mem::take(words);
@@ -145,11 +149,12 @@ mod tests {
             watch.fill(vec![Watched::new(1, address, 128, copy), Watched::new(2, address + 128, 128, None)], vec![0; 32], 3);
             watch
         };
-        let late = |watch: &Watch| {
+        let late_within = |watch: &Watch, most: Duration| {
             let mut made = Recorded::default();
-            watch.settle(&mut made);
+            watch.settle_within(&mut made, most);
             made.late
         };
+        let late = |watch: &Watch| late_within(watch, Duration::MAX);
         let watch = watching();
         write(40, 1);
         assert_eq!(late(&watch), [], "never handed over: nothing to say");
@@ -171,8 +176,7 @@ mod tests {
         watch.handed(1, Vec::new());
         watch.handed(2, Vec::new());
         write(9, 3);
-        std::thread::sleep(LATE_WITHIN + Duration::from_millis(5));
-        assert_eq!(late(&watch), [], "looked at so long after it, the memory may serve another frame");
+        assert_eq!(late_within(&watch, Duration::ZERO), [], "looked at so long after it, the memory may serve another frame");
     }
 
     #[test]
@@ -205,7 +209,7 @@ mod tests {
                     k @ (1 | 2) => watch.handed(k as usize - 1, Vec::new()),
                     _ => {
                         let mut made = Recorded::default();
-                        watch.settle(&mut made);
+                        watch.settle_within(&mut made, Duration::MAX);
                         judged += usize::from(!made.late.is_empty());
                         late += made.late.iter().filter(|&l| *l != Late::No).count();
                     }

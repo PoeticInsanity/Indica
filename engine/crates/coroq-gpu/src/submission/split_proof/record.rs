@@ -458,6 +458,8 @@ pub(crate) fn table_names(described: crate::submission::tablefill::Described, ou
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::super::tally::Late;
     use super::*;
 
@@ -521,7 +523,7 @@ mod tests {
         write(2, 7, &mut memory);
         watch.handed(0, Vec::new());
         write(3, 5, &mut memory);
-        watch.settle(&mut made);
+        watch.settle_within(&mut made, Duration::MAX);
         assert_eq!(made.words, [1, 9, 7, 4], "with all that was written until they were handed over");
         assert_eq!(made.reads[0].words, Span { at: 0, len: 4 });
         assert_eq!(made.reads[1], made.reads[0]);
