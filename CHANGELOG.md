@@ -51,6 +51,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   of draws one by one and one in sixteen of the short ones, so that it slows the card little (`COROQ_GPU_PROFILE_US`:
   from how many microseconds a run is long, 10 by default). The measure of the card's work also says how many of the
   ray tracing structures the game's files hold ready made, and how many calls build behind a wait of their own.
+- **Engine and performance:** `COROQ_STORAGE_HELPERS=1`, for trials, on a PC with more than twelve threads and 24 GB of
+  memory or less, such as eight cores with 16 GB: when many of the game's file reads wait, up to four more workers of
+  low priority join the four that serve them today. The number was held back by the memory alone, and four more keep
+  32 MB at most. Off for everyone.
 - **Diagnostics:** `COROQ_D3D12_WARP_DLL=<file>`, for tests only, takes the software card of `COROQ_D3D12_WARP=1` from
   that file, such as the newer one Microsoft publishes apart from Windows.
 - **Launcher and in-game menu:** `COROQ_TICK_PACE=1`, for trials, now also offers the engine's own low latency on AMD and

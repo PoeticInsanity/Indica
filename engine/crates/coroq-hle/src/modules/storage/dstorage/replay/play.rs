@@ -26,10 +26,9 @@ pub(super) struct Crew {
 }
 
 impl Crew {
-    pub(super) fn of_today(processor: Processor, ram_gib: u64) -> Crew {
-        let base = dstorage_workers_for(Some(ram_gib), processor.threads);
-        let primary = streaming_workers(base, processor.threads, 0);
-        Crew { primary, burst: burst_workers_for(base, primary, 0) }
+    pub(super) fn of(processor: Processor, ram_gib: u64, helped: bool) -> Crew {
+        let (primary, burst) = crew_for(Some(ram_gib), processor.threads, 0, helped);
+        Crew { primary, burst }
     }
 }
 

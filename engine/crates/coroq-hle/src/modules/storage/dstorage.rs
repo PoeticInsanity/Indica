@@ -821,15 +821,10 @@ fn scheduler() -> Option<&'static WorkerPool> {
             };
             (workers, extra)
         } else {
-            let base = dstorage_workers_for(physical_gib(), every);
             let ecores = efficient.map_or(0, |sets| sets.len());
-            let primary = streaming_workers(base, every, ecores);
-            let extra = if burst_enabled {
-                burst_workers_for(base, primary, ecores)
-            } else {
-                0
-            };
-            (primary, extra)
+            let helped = helpers_on(std::env::var(HELPERS).ok().as_deref());
+            let (primary, extra) = crew_for(physical_gib(), every, ecores, helped);
+            (primary, if burst_enabled { extra } else { 0 })
         };
         let (boost, by_hand) = (boost_on(), priority_by_hand(asked_priority.as_deref()));
         let many_threads = every > ABOVE_NORMAL_PAST;
@@ -900,7 +895,7 @@ fn scheduler() -> Option<&'static WorkerPool> {
             above_normal = boost && !by_hand && many_threads,
             starvation_guard = guard && boost && !by_hand,
             "storage: workers started (COROQ_STORAGE_WORKERS, COROQ_STORAGE_PRIORITY, \
-             COROQ_STORAGE_BURST, COROQ_STORAGE_BOOST, COROQ_STORAGE_TIERED, \
+             COROQ_STORAGE_BURST, COROQ_STORAGE_HELPERS, COROQ_STORAGE_BOOST, COROQ_STORAGE_TIERED, \
              COROQ_DSTORAGE_STARVATION_GUARD)"
         );
         coroq_gpu::diag::teleport::set_storage_source(gauge);
@@ -1073,6 +1068,28 @@ fn burst_workers_for(base: usize, primary: usize, ecores: usize) -> usize {
     } else {
         base.saturating_sub(primary).min(2)
     }
+}
+
+const HELPERS: &str = "COROQ_STORAGE_HELPERS";
+const HELPERS_MOST: usize = 4;
+
+fn helpers_on(value: Option<&str>) -> bool {
+    value.is_some_and(|v| v.trim() == "1")
+}
+
+fn helpers_for(primary: usize, parallelism: usize, ecores: usize) -> usize {
+    if ecores >= 4 || parallelism <= 12 {
+        0
+    } else {
+        (parallelism / 2).saturating_sub(primary).min(HELPERS_MOST)
+    }
+}
+
+fn crew_for(ram_gib: Option<u64>, parallelism: usize, ecores: usize, helped: bool) -> (usize, usize) {
+    let base = dstorage_workers_for(ram_gib, parallelism);
+    let primary = streaming_workers(base, parallelism, ecores);
+    let helpers = if helped { helpers_for(primary, parallelism, ecores) } else { 0 };
+    (primary, burst_workers_for(base, primary, ecores).max(helpers))
 }
 
 fn workers_for(asked: Option<&str>, every: usize, cores: Option<usize>) -> Result<usize, &'static str> {
@@ -3072,11 +3089,7 @@ mod scheduling_tests {
 
     #[test]
     fn streaming_keeps_the_full_ram_tier_above_twelve_threads() {
-        let pool = |ram, threads, ecores| {
-            let base = dstorage_workers_for(Some(ram), threads);
-            let primary = streaming_workers(base, threads, ecores);
-            (primary, burst_workers_for(base, primary, ecores))
-        };
+        let pool = |ram, threads, ecores| crew_for(Some(ram), threads, ecores, false);
         assert_eq!(pool(32, 12, 0), (2, 2));
         assert_eq!(pool(32, 13, 0), (12, 0));
         assert_eq!(pool(32, 15, 0), (12, 0));
@@ -3085,6 +3098,22 @@ mod scheduling_tests {
         assert_eq!(pool(16, 16, 0), (4, 0));
         assert_eq!(pool(32, 16, 6), (6, 0));
         assert_eq!(pool(32, 17, 0), (12, 0));
+    }
+
+    #[test]
+    fn helpers_only_fill_a_crew_that_memory_keeps_under_half_of_the_threads() {
+        let crew = |ram, threads, ecores| crew_for(Some(ram), threads, ecores, true);
+        assert_eq!([15, 16].map(|ram| crew(ram, 16, 0)), [(4, 4); 2]);
+        assert_eq!([23, 24].map(|ram| crew(ram, 16, 0)), [(6, 2); 2]);
+        assert_eq!(crew(16, 13, 0), (4, 2));
+        assert_eq!(crew(16, 32, 0), (4, 4));
+        assert_eq!(crew(24, 32, 0), (6, 4));
+        assert_eq!(crew_for(None, 16, 0, true), (8, 0));
+        for (ram, threads, ecores) in [(16, 8, 0), (16, 12, 0), (32, 12, 0), (32, 16, 0), (64, 32, 0), (16, 20, 8), (32, 24, 8)] {
+            assert_eq!(crew(ram, threads, ecores), crew_for(Some(ram), threads, ecores, false));
+        }
+        assert_eq!(["1", " 1 ", "0", "", "on"].map(|v| helpers_on(Some(v))), [true, true, false, false, false]);
+        assert!(!helpers_on(None));
     }
 
     fn read(options: u64, size: u32, at: usize) -> Command {

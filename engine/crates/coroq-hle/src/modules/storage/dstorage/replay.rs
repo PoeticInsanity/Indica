@@ -49,7 +49,7 @@ const REMEDIES: [Remedy; 5] = [
 ];
 
 fn play(load: &Load, pc: Pc, remedy: Remedy) -> (Crew, Outcome) {
-    let today = Crew::of_today(pc.processor, pc.ram_gib);
+    let today = Crew::of(pc.processor, pc.ram_gib, false);
     let crew = Crew { primary: today.primary + remedy.more, burst: today.burst + remedy.more_low };
     (crew, Play::new(load, pc, crew).run())
 }
@@ -137,15 +137,30 @@ fn a_made_up_drive_is_served_to_the_end_on_every_pc() {
     }
 }
 
+fn longest_wait(played: &Outcome) -> u64 {
+    played.served.iter().map(|served| served.started - served.sent).max().unwrap()
+}
+
 #[test]
 fn a_burst_waits_much_longer_for_four_workers_than_for_twelve() {
     let load = Load::made_up(1, 3);
     let [few, many] = [16, 32].map(|ram| {
         let (crew, played) = play(&load, pc("", 8, 1.0, ram), TODAY);
-        (crew.primary, played.served.iter().map(|served| served.started - served.sent).max().unwrap())
+        (crew.primary, longest_wait(&played))
     });
     assert_eq!((few.0, many.0), (4, 12));
     assert!(few.1 > 2 * many.1, "{few:?} {many:?}");
+}
+
+#[test]
+fn helpers_shorten_a_burst_on_eight_cores_and_hold_the_title_off_less() {
+    let load = Load::made_up(1, 3);
+    let pc = pc("", 8, 1.0, 16);
+    let [alone, helped] = [false, true].map(|helped| Play::new(&load, pc, Crew::of(pc.processor, pc.ram_gib, helped)).run());
+    assert!(5 * longest_wait(&helped) < 3 * longest_wait(&alone));
+    assert!(helped.taken.held_off_ns < alone.taken.held_off_ns);
+    let mean = |played: &Outcome| played.frames.iter().sum::<u64>() as f64 / played.frames.len() as f64;
+    assert!(mean(&helped) < 1.01 * mean(&alone));
 }
 
 #[test]
