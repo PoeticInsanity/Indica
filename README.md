@@ -131,7 +131,7 @@ cd coroq
 git sparse-checkout set .github benchmarks docs engine launcher
 ```
 
-To have everything, `bin/` and its history included, more than 800 MB:
+To have everything, `bin/` and its history included, several hundred megabytes:
 
 ```bash
 git clone --single-branch --branch main https://github.com/EternalEXE/coroq.git
