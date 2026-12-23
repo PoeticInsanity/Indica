@@ -675,6 +675,42 @@ fn more_than_four_names_open_as_a_list_and_no_figures_do() {
 }
 
 #[test]
+fn the_left_column_shows_what_the_pointer_is_over_and_what_it_presses() {
+    let mut s = menu();
+    let shown = |s: &State| {
+        let sheet = view::sheet(s);
+        (sheet.over, sheet.pressed)
+    };
+    let (first, second) = (Hit::Tab(1), Hit::Tab(2));
+    assert_eq!(shown(&s), (None, false));
+    assert!(over_column(&mut s, Some(first), false, false));
+    assert_eq!(shown(&s), (Some(first), false));
+    assert!(!over_column(&mut s, None, false, false));
+    assert!(!over_column(&mut s, Some(first), false, false));
+    assert!(over_column(&mut s, Some(first), true, true));
+    nav::click(&mut s, first);
+    assert_eq!((shown(&s), view::sheet(&s).page), ((Some(first), true), 1));
+    assert!(over_column(&mut s, Some(second), false, true));
+    assert_eq!(shown(&s), (None, false));
+    over_column(&mut s, Some(first), false, true);
+    assert_eq!(shown(&s), (Some(first), true));
+    assert!(over_column(&mut s, None, false, false));
+    assert_eq!(shown(&s), (Some(first), false));
+    over_column(&mut s, Some(Hit::Row(0)), true, true);
+    assert_eq!(shown(&s), (None, false));
+    over_column(&mut s, Some(second), false, true);
+    assert_eq!(shown(&s), (None, false));
+    over_column(&mut s, Some(second), false, false);
+    assert_eq!(shown(&s), (Some(second), false));
+    nav::go_to(&mut s, Item::Language);
+    press(&mut s, CONFIRM);
+    assert!(s.menu.list.is_some());
+    assert_eq!(shown(&s), (None, false));
+    close(&mut s);
+    assert_eq!((s.menu.over, s.menu.press), (None, None));
+}
+
+#[test]
 fn without_a_generator_the_row_of_frame_generation_says_why() {
     let mut s = menu();
     turned_to(&mut s, placement::GRAPHICS);

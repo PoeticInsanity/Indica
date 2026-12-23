@@ -197,6 +197,8 @@ pub struct Sheet {
     pub view: u32,
     pub tabs: Vec<Tab>,
     pub page: usize,
+    pub over: Option<Hit>,
+    pub pressed: bool,
     pub rail: Option<Spot>,
     pub foot: Foot,
     pub title: String,
