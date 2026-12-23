@@ -215,14 +215,14 @@ fn route_refusal(generator: Generator) -> Option<String> {
     use crate::presentation::framegen::unlocker::{self, RouteState};
     match (generator, unlocker::route_state()) {
         (Generator::Dlss, RouteState::Failed) => Some(format!(
-            "DLSS frame generation on an RTX 20 or 30 was let go for this run: {}",
+            "DLSS frame generation through Streamline was let go for this run: {}",
             unlocker::route().map_or_else(String::new, |r| r.reason)
         )),
         (Generator::Fsr, RouteState::Taken)
             if crate::presentation::framegen::streamline::handed() || crate::presentation::framegen::streamline::live() =>
         {
             Some(
-                "FSR frame generation does not run in this start: DLSS frame generation on an RTX 20 or 30 was asked \
+                "FSR frame generation does not run in this start: DLSS frame generation through Streamline was asked \
                  for at the start and Streamline presents the pictures; choose FSR (or turn frame generation off) and \
                  restart"
                     .to_owned(),
@@ -712,6 +712,12 @@ pub fn prepare() -> Vec<String> {
                  the menu's multipliers it takes: {}",
                 most + 1,
                 match generator {
+                    Generator::Dlss if through_streamline_natively() => format!(
+                        "; through Streamline, up to {}x as it says of the card (it said {})",
+                        crate::presentation::framegen::unlocker::route_ceiling() + 1,
+                        crate::presentation::framegen::unlocker::route_said()
+                            .map_or_else(|| "nothing yet".to_owned(), |n| n.to_string())
+                    ),
                     Generator::Dlss if crate::presentation::framegen::streamline::handed() => format!(
                         "; through Streamline on an RTX 20 or 30 with MFG Unlocker {} (unofficial, experimental), up \
                          to {}x as Streamline says of the card (it said {}; COROQ_DLSS_ROUTE_MFG)",
@@ -754,6 +760,10 @@ pub fn prepare() -> Vec<String> {
     lines
 }
 
+fn through_streamline_natively() -> bool {
+    crate::presentation::framegen::streamline::handed() && crate::presentation::framegen::unlocker::route_native()
+}
+
 fn available_dlss() -> Result<u32, Refused> {
     let ngx = crate::presentation::upscale::dlss::ngx().ok_or_else(ngx_not_ready)?;
     if CAMERA_SOURCE.get().is_none() {
@@ -763,9 +773,14 @@ fn available_dlss() -> Result<u32, Refused> {
         HAGS_OFF.store(true, Relaxed);
         return Err(refused);
     }
-    if crate::presentation::framegen::streamline::handed() {
-        return Ok(crate::presentation::framegen::streamline::route_offer());
+    if !crate::presentation::framegen::streamline::handed() {
+        return offered_by_ngx(ngx);
     }
+    let through = crate::presentation::framegen::streamline::route_offer();
+    if through_streamline_natively() { offered_by_ngx(ngx).or(Ok(through)) } else { Ok(through) }
+}
+
+fn offered_by_ngx(ngx: &crate::presentation::upscale::dlss::Ngx) -> Result<u32, Refused> {
     let _held = crate::presentation::upscale::dlss::lock();
     let mut caps = std::ptr::null_mut();
     let result = unsafe { (ngx.capability)(&mut caps) };

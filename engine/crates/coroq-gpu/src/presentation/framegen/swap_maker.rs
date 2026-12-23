@@ -69,7 +69,7 @@ impl Start {
 
     fn reasoned(self) -> (Maker, &'static str) {
         if self.streamline {
-            return (Maker::Streamline, "DLSS frame generation on an RTX 20 or 30 holds it from the start");
+            return (Maker::Streamline, "DLSS frame generation through Streamline holds it from the start");
         }
         let first_on_arc = self.arc && self.picked == Picked::Auto;
         if self.picked == Picked::Xess || first_on_arc {

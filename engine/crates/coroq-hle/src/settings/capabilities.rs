@@ -392,7 +392,8 @@ fn mfg_unlocker() -> Value {
 
 fn dlss_fg_rtx2030() -> Value {
     use coroq_gpu::presentation::framegen::unlocker;
-    let mut entry = route_entry(unlocker::route().as_ref(), unlocker::route_setting());
+    let route = unlocker::route().filter(|r| !r.native);
+    let mut entry = route_entry(route.as_ref(), unlocker::route_setting());
     put_display_elsewhere(&mut entry, unlocker::display_elsewhere());
     entry
 }

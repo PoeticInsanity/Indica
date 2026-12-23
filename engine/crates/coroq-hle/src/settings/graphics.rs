@@ -206,6 +206,24 @@ pub fn dlss_fg_at_start() -> Option<DlssFgAtStart> {
     }
 }
 
+static MORE_THAN_2X_AT_START: AtomicBool = AtomicBool::new(false);
+
+pub fn more_than_2x_at_start() -> bool {
+    MORE_THAN_2X_AT_START.load(Ordering::Relaxed)
+}
+
+fn more_than_2x_of(fields: Option<&Map<String, Value>>, generation: Option<&str>) -> bool {
+    if let Some(word) = generation.filter(|w| generation_env_word(w).is_some()) {
+        return !matches!(word.trim().to_ascii_lowercase().as_str(), "0" | "off" | "1" | "2x");
+    }
+    let Some(fields) = fields else { return false };
+    let Some(word) = fields.get("frame_generation").and_then(Value::as_str) else { return false };
+    if word.trim().eq_ignore_ascii_case("on") {
+        return fields.get("frame_generation_multiplier").and_then(Value::as_u64).is_some_and(|n| n > 2);
+    }
+    generation_field_word(word) && !matches!(word.trim(), "1" | "2x")
+}
+
 fn generation_env_word(word: &str) -> Option<bool> {
     match word.trim().to_ascii_lowercase().as_str() {
         "0" | "off" => Some(false),
@@ -260,6 +278,10 @@ pub fn read_route_setting() {
             Some(DlssFgAtStart::OtherGenerator) => 3,
             None => 0,
         },
+        Ordering::Relaxed,
+    );
+    MORE_THAN_2X_AT_START.store(
+        more_than_2x_of(fields.as_ref(), std::env::var("COROQ_FRAME_GENERATION").ok().as_deref()),
         Ordering::Relaxed,
     );
     let on = fields.as_mut().and_then(|fields| fields.remove("dlss_fg_rtx2030")).and_then(|v| v.as_bool());
@@ -1387,7 +1409,7 @@ fn apply(opts: &mut [Opt], mut fields: Map<String, Value>, launch: bool) {
 
 #[cfg(test)]
 mod start_tests {
-    use super::{DlssFgAtStart, dlss_fg_of};
+    use super::{DlssFgAtStart, dlss_fg_of, more_than_2x_of};
     use serde_json::{Map, Value, json};
 
     fn file(generation: Option<&str>, generator: Option<&str>) -> Map<String, Value> {
@@ -1423,6 +1445,24 @@ mod start_tests {
         assert_eq!(dlss_fg_of(None, Some("off"), None), Some(Off));
         assert_eq!(dlss_fg_of(None, Some("7"), None), None);
         assert_eq!(dlss_fg_of(Some(&file(Some("3x"), None)), Some("bad"), Some("auto")), Some(Asked));
+    }
+
+    #[test]
+    fn a_start_beyond_2x_is_told_from_the_file_or_the_environment() {
+        let more = |word: &str| more_than_2x_of(Some(&file(Some(word), None)), None);
+        for word in ["3x", "4x", "8x", "dynamic"] {
+            assert!(more(word), "{word}");
+        }
+        for word in ["off", "2x", "on", "bad"] {
+            assert!(!more(word), "{word}");
+        }
+        let mut older = file(Some("on"), None);
+        older.insert("frame_generation_multiplier".into(), json!(3));
+        assert!(more_than_2x_of(Some(&older), None));
+        assert!(more_than_2x_of(Some(&file(Some("2x"), None)), Some("2")));
+        assert!(!more_than_2x_of(Some(&file(Some("4x"), None)), Some("2x")));
+        assert!(more_than_2x_of(Some(&file(Some("4x"), None)), Some("bad")));
+        assert!(!more_than_2x_of(None, None));
     }
 }
 

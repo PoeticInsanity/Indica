@@ -144,8 +144,22 @@ fn route_mfg_by(value: Option<&str>) -> bool {
     value.is_none_or(|v| v.trim() != "0")
 }
 
+static NATIVE_MOST: AtomicU32 = AtomicU32::new(0);
+
+pub fn route_native() -> bool {
+    NATIVE_MOST.load(Relaxed) != 0
+}
+
 pub fn route_ceiling() -> u32 {
-    if route_mfg() { ROUTE_MOST } else { ROUTE_MOST_BEFORE }
+    ceiling_of(NATIVE_MOST.load(Relaxed), route_mfg())
+}
+
+fn ceiling_of(native_most: u32, mfg: bool) -> u32 {
+    match native_most {
+        0 if mfg => ROUTE_MOST,
+        0 => ROUTE_MOST_BEFORE,
+        most => most,
+    }
 }
 
 static ROUTE_SAID: AtomicU32 = AtomicU32::new(0);
@@ -179,6 +193,7 @@ pub struct Route {
     pub reason_id: &'static str,
     pub reason: String,
     pub tier: &'static str,
+    pub native: bool,
     pub sl_result: Option<i32>,
     pub step: Option<Step>,
 }
@@ -274,8 +289,26 @@ fn streamline_code(reason_id: &str, code: Option<i32>) -> Option<i32> {
 }
 
 impl Route {
+    fn native_most(&self) -> u32 {
+        match self.tier {
+            _ if !self.native => 0,
+            "rtx50" => MOST_GENERATED,
+            _ => 1,
+        }
+    }
+
+    fn fail(&mut self, reason_id: &'static str, reason: String, sl_result: Option<i32>, step: Option<Step>) {
+        self.state = if self.native && step.is_some() { RouteState::Off } else { RouteState::Failed };
+        self.reason_id = reason_id;
+        self.reason = reason;
+        self.sl_result = streamline_code(reason_id, sl_result);
+        self.step = step;
+    }
+
     pub fn on_demand(&self) -> bool {
-        self.state == RouteState::Off && matches!(self.reason_id, "fg_off_at_start" | "fsr_chosen" | "frame_warp")
+        self.state == RouteState::Off
+            && !self.native
+            && matches!(self.reason_id, "fg_off_at_start" | "fsr_chosen" | "frame_warp")
     }
 
     pub fn streamline_code(&self) -> Option<i32> {
@@ -293,7 +326,28 @@ impl Route {
         self.step.filter(|_| self.state == RouteState::Failed && self.reason_id == "streamline_refused")
     }
 
+    fn native_line(&self) -> String {
+        let (tier, reason_id, reason) = (self.tier, self.reason_id, &self.reason);
+        match self.state {
+            RouteState::Taken => format!(
+                "DLSS frame generation through Streamline on this {tier}: taken, up to {}x as Streamline says of the card: \
+                 {reason}",
+                self.native_most() + 1
+            ),
+            RouteState::Off => format!(
+                "DLSS frame generation through Streamline on this {tier}: not taken ({reason_id}), the engine presents the \
+                 generated pictures itself: {reason}"
+            ),
+            RouteState::Failed => format!(
+                "DLSS frame generation through Streamline on this {tier}: given up for this run ({reason_id}): {reason}"
+            ),
+        }
+    }
+
     pub fn line(&self) -> String {
+        if self.native {
+            return self.native_line();
+        }
         match self.state {
             RouteState::Off => format!("DLSS frame generation on an RTX 20 or 30: off ({}): {}", self.reason_id, self.reason),
             RouteState::Taken => format!(
@@ -334,6 +388,7 @@ fn route_held() -> std::sync::MutexGuard<'static, Option<Route>> {
 
 pub fn set_route(route: Route) {
     tracing::info!("{}", route.line());
+    NATIVE_MOST.store(route.native_most(), Relaxed);
     ROUTE_STATE.store(state_number(route.state), Relaxed);
     *route_held() = Some(route);
 }
@@ -373,13 +428,13 @@ pub fn route_refused(step: Step, reason: String, sl_result: Option<i32>) {
 fn fail(reason_id: &'static str, reason: String, sl_result: Option<i32>, step: Option<Step>) {
     let mut held = route_held();
     let Some(route) = held.as_mut().filter(|r| r.state == RouteState::Taken) else { return };
-    route.state = RouteState::Failed;
-    route.reason_id = reason_id;
-    route.reason = reason;
-    route.sl_result = streamline_code(reason_id, sl_result);
-    route.step = step;
-    ROUTE_STATE.store(state_number(RouteState::Failed), Relaxed);
-    tracing::warn!("{}; FSR frame generation stays offered", route.line());
+    route.fail(reason_id, reason, sl_result, step);
+    ROUTE_STATE.store(state_number(route.state), Relaxed);
+    if route.state == RouteState::Off {
+        tracing::warn!("{}", route.line());
+    } else {
+        tracing::warn!("{}; FSR frame generation stays offered", route.line());
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -416,7 +471,9 @@ pub fn opened_card_let_go() {
 
 #[cfg(test)]
 mod tests {
-    use super::{Route, RouteState, count_wired, drives_no_display};
+    use super::{
+        MOST_GENERATED, ROUTE_MOST, ROUTE_MOST_BEFORE, Route, RouteState, Step, ceiling_of, count_wired, drives_no_display,
+    };
 
     #[test]
     fn a_hybrid_pcs_display_counts_on_the_card_it_is_wired_to() {
@@ -438,7 +495,11 @@ mod tests {
     }
 
     fn route(state: RouteState, reason_id: &'static str) -> Route {
-        Route { state, reason_id, reason: String::new(), tier: "rtx30", sl_result: None, step: None }
+        Route { state, reason_id, reason: String::new(), tier: "rtx30", native: false, sl_result: None, step: None }
+    }
+
+    fn native(tier: &'static str) -> Route {
+        Route { tier, native: true, ..route(RouteState::Taken, "on") }
     }
 
     #[test]
@@ -458,6 +519,42 @@ mod tests {
             "third_party_ngx",
         ] {
             assert!(!route(RouteState::Off, reason_id).on_demand(), "{reason_id}");
+        }
+    }
+
+    #[test]
+    fn a_native_route_goes_as_far_as_its_card() {
+        assert_eq!(native("rtx50").native_most(), MOST_GENERATED);
+        assert_eq!(native("rtx40").native_most(), 1);
+        assert_eq!(route(RouteState::Taken, "on").native_most(), 0);
+        assert_eq!(ceiling_of(MOST_GENERATED, false), MOST_GENERATED);
+        assert_eq!(ceiling_of(1, true), 1);
+        assert_eq!(ceiling_of(0, true), ROUTE_MOST);
+        assert_eq!(ceiling_of(0, false), ROUTE_MOST_BEFORE);
+    }
+
+    #[test]
+    fn a_native_route_refused_at_the_start_leaves_dlss_to_the_engine() {
+        let mut refused = native("rtx50");
+        refused.fail("streamline_refused", "no swap chain".into(), Some(2), Some(Step::SwapChain));
+        assert_eq!((refused.state, refused.on_demand()), (RouteState::Off, false));
+        assert!(refused.line().contains("the engine presents") && refused.line().contains("no swap chain"));
+
+        let mut given_up = native("rtx50");
+        given_up.fail("streamline_gave_up", "three strikes".into(), None, None);
+        assert_eq!(given_up.state, RouteState::Failed);
+        assert!(given_up.line().contains("given up for this run"));
+
+        let mut unlocked = route(RouteState::Taken, "on");
+        unlocked.fail("streamline_refused", String::new(), Some(2), Some(Step::SwapChain));
+        assert_eq!((unlocked.state, unlocked.streamline_code()), (RouteState::Failed, Some(2)));
+        assert_eq!(unlocked.refused_at(), Some(Step::SwapChain));
+    }
+
+    #[test]
+    fn a_native_route_is_never_left_to_the_next_start() {
+        for reason_id in ["fg_off_at_start", "fsr_chosen", "frame_warp"] {
+            assert!(!Route { state: RouteState::Off, reason_id, ..native("rtx50") }.on_demand(), "{reason_id}");
         }
     }
 }

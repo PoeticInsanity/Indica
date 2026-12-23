@@ -107,6 +107,8 @@ static LET_GO: AtomicBool = AtomicBool::new(false);
 
 static GAVE_UP: AtomicBool = AtomicBool::new(false);
 
+static CHAIN_REFUSED: AtomicBool = AtomicBool::new(false);
+
 static MISSED: AtomicU64 = AtomicU64::new(0);
 
 static WHY_NOT: Mutex<Option<String>> = Mutex::new(None);
@@ -145,7 +147,7 @@ pub(crate) fn live() -> bool {
 }
 
 pub(crate) fn handed() -> bool {
-    HANDED.load(Acquire) && !LET_GO.load(Acquire)
+    HANDED.load(Acquire) && !LET_GO.load(Acquire) && !CHAIN_REFUSED.load(Acquire)
 }
 
 pub(crate) fn bare_wanted() -> bool {
@@ -809,6 +811,7 @@ pub(crate) fn swap_chain_made(made: Result<(), String>) {
 fn swap_chain_refused(refused: Refused) {
     PROXIED.store(false, Release);
     ON.store(false, Relaxed);
+    CHAIN_REFUSED.store(super::unlocker::route_native(), Release);
     not_taken(Refused {
         step: RouteStep::SwapChain,
         why: format!(
@@ -1021,7 +1024,7 @@ fn asked_count() -> u32 {
             if !SAID.swap(true, Relaxed) {
                 tracing::warn!(
                     "frame generation: FSR's frame generation is not run on Streamline's swap chain (DLSS frame \
-                     generation on an RTX 20 or 30 is on): the title's frames are presented as they are"
+                     generation through Streamline is on): the title's frames are presented as they are"
                 );
             }
             0

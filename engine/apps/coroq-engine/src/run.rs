@@ -433,7 +433,7 @@ fn dlss_ahead(hash: &str, cache_dir: &Path) {
         return;
     }
     crate::mfg_unlocker::load();
-    if coroq_hle::mfg_unlocker::loaded() {
+    if coroq_hle::mfg_unlocker::loaded() || coroq_hle::mfg_unlocker::route_taken() {
         return;
     }
     start::begin(cache_dir.join("ngx-starts.txt"), coroq_hle::dlssfg::requested() && dlss::own_asked());

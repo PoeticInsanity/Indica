@@ -84,6 +84,12 @@ fn decide(tier: &'static str) -> Result<bool, Outcome> {
         println!("mfg unlocker: on by default (unofficial)");
     }
     match tier {
+        "rtx40" if unlocker::route_native() && unlocker::route_taken() => no(
+            "rtx40_streamline",
+            "Streamline presents what DLSS generates in this start, at the 2x an RTX 40 makes without it \
+             (COROQ_FG_STREAMLINE=1)"
+                .into(),
+        ),
         "rtx40" if native_2x() && !coroq_hle::dlssfg::starts_dlss_beyond(1) => no(
             "rtx40_native_2x",
             "the game starts without DLSS frame generation above 2x, which an RTX 40 runs natively: loaded only at a \
@@ -183,13 +189,88 @@ pub(super) fn before_device() {
     unlocker::set_route(route);
 }
 
+struct Start {
+    too_late: bool,
+    frame_warp: bool,
+    xess: bool,
+    generation: Option<DlssFgAtStart>,
+    more_than_2x: bool,
+    missing: Option<PathBuf>,
+}
+
+impl Start {
+    fn now() -> Start {
+        Start {
+            too_late: unlocker::host_device_made(),
+            frame_warp: coroq_hle::settings::frame_warp_at_start(),
+            xess: coroq_hle::settings::xess_at_start(),
+            generation: coroq_hle::settings::dlss_fg_at_start(),
+            more_than_2x: coroq_hle::settings::more_than_2x_at_start(),
+            missing: streamline_missing(),
+        }
+    }
+
+    fn keeps_streamline_out(&self, tier: &str) -> Option<(&'static str, String)> {
+        let why = |reason_id: &'static str, reason: &str| Some((reason_id, reason.to_owned()));
+        if self.too_late {
+            return why("too_late", "the host device was made before the route was decided: Streamline must start before it");
+        }
+        if self.frame_warp {
+            return why("frame_warp", "Frame Warp is on, and warps only what the engine presents");
+        }
+        if self.xess {
+            return why("xess_chosen", "XeSS frame generation was chosen for this start, with its own swap chain");
+        }
+        match self.generation {
+            Some(DlssFgAtStart::Asked) => {}
+            Some(DlssFgAtStart::OtherGenerator) => {
+                return why("fsr_chosen", "FSR frame generation was chosen for this start");
+            }
+            Some(DlssFgAtStart::Off) | None => return why("fg_off_at_start", "frame generation is off at this start"),
+        }
+        if tier == "rtx40" && self.more_than_2x {
+            return why("rtx40_beyond_2x", "more than 2x is asked, which an RTX 40 makes with MFG Unlocker only");
+        }
+        let folder = self.missing.as_ref()?;
+        Some(("no_interposer", format!("no sl.interposer.dll in {}", folder.display())))
+    }
+}
+
+fn streamline_asked_by(value: Option<&str>) -> bool {
+    value.is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true" | "yes"))
+}
+
+fn native_route(tier: &'static str, start: &Start) -> Option<unlocker::Route> {
+    if !matches!(tier, "rtx50" | "rtx40") {
+        return None;
+    }
+    let (state, (reason_id, reason)) = match start.keeps_streamline_out(tier) {
+        Some(why) => (unlocker::RouteState::Off, why),
+        None => (unlocker::RouteState::Taken, ("on", "COROQ_FG_STREAMLINE=1; without MFG Unlocker".to_owned())),
+    };
+    Some(unlocker::Route { state, reason_id, reason, tier, native: true, sl_result: None, step: None })
+}
+
 fn decide_route() -> unlocker::Route {
+    if streamline_asked_by(std::env::var("COROQ_FG_STREAMLINE").ok().as_deref()) {
+        let start = Start::now();
+        let route = native_route(unlocker::family_before_device(), &start);
+        unlocker::opened_card_let_go();
+        if let Some(route) = route {
+            return route;
+        }
+    }
+    decide_unlocked_route()
+}
+
+fn decide_unlocked_route() -> unlocker::Route {
     use unlocker::{Route, RouteState};
     let off = |reason_id: &'static str, reason: String, tier: &'static str| Route {
         state: RouteState::Off,
         reason_id,
         reason,
         tier,
+        native: false,
         sl_result: None,
         step: None,
     };
@@ -287,6 +368,7 @@ fn decide_route() -> unlocker::Route {
                     folder.display()
                 ),
                 tier,
+                native: false,
                 sl_result: None,
                 step: Some(unlocker::Step::NoInterposer),
             };
@@ -311,6 +393,7 @@ fn decide_route() -> unlocker::Route {
             reason_id: unlocker_reason(outcome.reason_id),
             reason: format!("MFG Unlocker not loaded: {}", outcome.reason),
             tier,
+            native: false,
             sl_result: None,
             step: None,
         };
@@ -334,6 +417,7 @@ fn decide_route() -> unlocker::Route {
             if forced { " (COROQ_DLSS_FG_RTX2030=force)" } else { "" }
         ),
         tier,
+        native: false,
         sl_result: None,
         step: None,
     }
@@ -563,7 +647,60 @@ fn drain() {
 
 #[cfg(test)]
 mod route_tests {
-    use super::preload_by;
+    use super::{Start, native_route, preload_by, streamline_asked_by};
+    use coroq_hle::mfg_unlocker::RouteState;
+    use coroq_hle::settings::DlssFgAtStart;
+
+    fn generating() -> Start {
+        Start {
+            too_late: false,
+            frame_warp: false,
+            xess: false,
+            generation: Some(DlssFgAtStart::Asked),
+            more_than_2x: false,
+            missing: None,
+        }
+    }
+
+    #[test]
+    fn streamline_presents_on_the_cards_that_generate_without_an_unlocker() {
+        for tier in ["rtx50", "rtx40"] {
+            let route = native_route(tier, &generating()).unwrap();
+            assert_eq!((route.state, route.native, route.tier), (RouteState::Taken, true, tier));
+        }
+        for tier in ["rtx30", "rtx20", "nvidia", "amd", "intel", "unknown"] {
+            assert!(native_route(tier, &generating()).is_none(), "{tier}");
+        }
+    }
+
+    #[test]
+    fn whatever_streamline_cannot_share_keeps_the_engines_own_presenter() {
+        let off = |tier, start: Start| {
+            let route = native_route(tier, &start).unwrap();
+            assert_eq!((route.state, route.native), (RouteState::Off, true));
+            route.reason_id
+        };
+        assert_eq!(off("rtx50", Start { too_late: true, ..generating() }), "too_late");
+        assert_eq!(off("rtx50", Start { frame_warp: true, ..generating() }), "frame_warp");
+        assert_eq!(off("rtx50", Start { xess: true, ..generating() }), "xess_chosen");
+        assert_eq!(off("rtx50", Start { generation: Some(DlssFgAtStart::OtherGenerator), ..generating() }), "fsr_chosen");
+        assert_eq!(off("rtx50", Start { generation: Some(DlssFgAtStart::Off), ..generating() }), "fg_off_at_start");
+        assert_eq!(off("rtx50", Start { generation: None, ..generating() }), "fg_off_at_start");
+        assert_eq!(off("rtx50", Start { missing: Some("streamline".into()), ..generating() }), "no_interposer");
+    }
+
+    #[test]
+    fn an_rtx_40_keeps_the_unlocker_for_more_than_2x() {
+        let more = Start { more_than_2x: true, ..generating() };
+        assert_eq!(native_route("rtx40", &more).unwrap().state, RouteState::Off);
+        assert_eq!(native_route("rtx50", &more).unwrap().state, RouteState::Taken);
+    }
+
+    #[test]
+    fn streamline_is_asked_for_by_name_only() {
+        assert!(["1", " on ", "TRUE", "yes"].into_iter().all(|v| streamline_asked_by(Some(v))));
+        assert!([None, Some(""), Some("0"), Some("off"), Some("2")].into_iter().all(|v| !streamline_asked_by(v)));
+    }
 
     #[test]
     fn only_a_one_preloads_streamline() {
