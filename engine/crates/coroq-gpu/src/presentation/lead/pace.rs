@@ -9,6 +9,7 @@ use super::limit::{self, Limit};
 use crate::diag::turns::Turns;
 use crate::host::frame_time::{Pace, recent};
 use crate::presentation::low_latency::{self, By, InUse, OwnWait, Row};
+use crate::presentation::reflex;
 
 const WORKS: usize = 4;
 const IDLE_US: i64 = 150;
@@ -24,13 +25,14 @@ const LEAST_WAIT: Duration = Duration::from_micros(200);
 const MOST_WAIT: Duration = Duration::from_millis(50);
 
 static TICKS: LazyLock<Mutex<Ticks>> =
-    LazyLock::new(|| Mutex::new(Ticks { law: Law::new(idle_us()), limit: Limit::new(), last: None }));
+    LazyLock::new(|| Mutex::new(Ticks { law: Law::new(idle_us()), limit: Limit::new(), last: None, alone: false }));
 static SUMS: Mutex<[Sum; 2]> = Mutex::new([Sum::NONE; 2]);
 
 struct Ticks {
     law: Law,
     limit: Limit,
     last: Option<Instant>,
+    alone: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -220,7 +222,10 @@ pub(super) fn wait() {
     }
     let paces = recent::take_paces();
     let mut ticks = TICKS.lock().unwrap_or_else(PoisonError::into_inner);
-    let Ticks { law, limit, last } = &mut *ticks;
+    let Ticks { law, limit, last, alone } = &mut *ticks;
+    if std::mem::replace(alone, reflex::resting()) != *alone {
+        *law = Law::new(idle_us());
+    }
     let limited = limit.period_now(low_latency::may_hold_a_tick());
     if limited.is_none() && !low_latency::own_at_work() {
         sums()[0].add(paces);
@@ -302,12 +307,26 @@ mod tests {
         render: f64,
         uneven: f64,
         ahead: usize,
+        kept: usize,
     }
 
-    const LOAD: Load =
-        Load { update: 8.0, lists: [(1.0, 0.1), (2.0, 0.1), (3.0, 0.1), (11.0, 0.7)], render: 13.0, uneven: 0.0, ahead: AHEAD };
-    const GENERATED: Load =
-        Load { update: 12.5, lists: [(2.0, 0.1), (5.0, 0.15), (13.0, 0.6), (16.0, 0.15)], render: 17.0, uneven: 0.0, ahead: 3 };
+    const LOAD: Load = Load {
+        update: 8.0,
+        lists: [(1.0, 0.1), (2.0, 0.1), (3.0, 0.1), (11.0, 0.7)],
+        render: 13.0,
+        uneven: 0.0,
+        ahead: AHEAD,
+        kept: 0,
+    };
+    const GENERATED: Load = Load {
+        update: 12.5,
+        lists: [(2.0, 0.1), (5.0, 0.15), (13.0, 0.6), (16.0, 0.15)],
+        render: 17.0,
+        uneven: 0.0,
+        ahead: 3,
+        kept: 0,
+    };
+    const KEPT_MS: f64 = 30.48;
 
     #[derive(Default, Debug)]
     struct Course {
@@ -343,7 +362,8 @@ mod tests {
             }
             ends.push(end);
             paces.push(Pace { work: (card(image) * 1e3) as i64, idle: (hole * 1e3) as i64, spare: (spare * 1e3) as i64 });
-            let soonest = taken.max(ends[(image + 2).saturating_sub(load.ahead + 1)]);
+            let kept = if image < load.kept { KEPT_MS } else { 0.0 };
+            let soonest = taken.max(ends[(image + 2).saturating_sub(load.ahead + 1)]).max(began + kept);
             let known = image.checked_sub(LATE).map(|k| paces[k]).filter(|_| waits);
             let wait = law.wait(known, Some(Duration::from_secs_f64((soonest - began).max(0.0) / 1e3))).as_secs_f64() * 1e3;
             if image == images.start {
@@ -461,6 +481,17 @@ mod tests {
         let mut law = Law { wanted: SPARE_US[0], ..grown(true) };
         law.period([pace(16_000, 0, 9_000)]);
         assert_eq!(law.wanted, SPARE_US[0], "it only comes down");
+    }
+
+    #[test]
+    fn only_a_pause_of_the_driver_s_sleep_gives_the_images_it_kept_back() {
+        for wanted in [FIRST_SPARE_US, SPARE_US[1]] {
+            let law = || Some(Law { wanted, comes_back: true, ..Law::new(IDLE_US) });
+            let course = |kept| course_by(Load { kept, ..GENERATED }, |_| 22.3, law(), 600..1_200);
+            let [stays, pauses] = [1_200, 132].map(course);
+            assert!(stays.image_ms > 30.4 && stays.idle_ms > 8.0 && stays.wait_ms == 0.0, "{stays:?}");
+            assert!(pauses.image_ms < 22.5 && pauses.idle_ms < 0.3 && pauses.wait_ms > 1.0, "{pauses:?}");
+        }
     }
 
     #[test]

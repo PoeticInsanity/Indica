@@ -5,6 +5,7 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering::Relaxed};
 
 use super::reflex::{self, Mode};
+use crate::diag::turns::Turns;
 use crate::host::vendor_profile::{self, AMD, INTEL, Lever, NVIDIA};
 
 pub const ONE_ROW: &str = "COROQ_LATENCY_ONE_ROW";
@@ -213,6 +214,27 @@ fn own_waits(own: OwnWait, asked: bool, generating: bool, maker: bool) -> bool {
 
 pub(super) fn own_takes_over() -> bool {
     own_wait() == OwnWait::Always && super::lead::own_turn() && !crate::host::held_by_the_screen()
+}
+
+const ALONE: &str = "COROQ_FG_WAIT_ALONE";
+
+fn alone_by(value: Option<&str>) -> bool {
+    value.is_none_or(|v| v.trim() != "0")
+}
+
+pub(super) fn own_alone_with_frames() -> bool {
+    static ASKED: OnceLock<bool> = OnceLock::new();
+    static TURNS: Turns = Turns::of(ALONE);
+    let asked = *ASKED.get_or_init(|| {
+        let on = alone_by(std::env::var(ALONE).ok().as_deref());
+        tracing::info!(
+            on,
+            "low latency: while the layer generates frames, the engine's own wait takes the place of the driver's sleep \
+             too (COROQ_FG_WAIT_ALONE=0: both, as before)"
+        );
+        on
+    });
+    asked && TURNS.on() && own_takes_over()
 }
 
 pub(super) fn own_at_work() -> bool {

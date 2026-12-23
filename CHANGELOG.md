@@ -976,6 +976,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   barrier. That barrier waited for nothing and changed nothing, some 250 times an image, and Direct3D's control layer
   reported an error each time such a texture was taken again in the same submission. The picture is the same
   (`COROQ_DROP_IDLE_BARRIERS=0`: as before).
+- **Upscaling and frame generation:** With generated pictures on NVIDIA cards, the game no longer stays at 30 images a
+  second where the card can make 40. In a run of ours, the driver's low latency held each update of the game back for 15
+  to 24 milliseconds, and the card went without work for 6 to 10 milliseconds an image, from the loading to the end.
+  Coroq's own wait now takes the driver's place here too, as it does without generated pictures since 1.4.2. The driver
+  keeps its wait with a frame limit that holds the images, with vertical sync, and through Streamline or XeSS.
+  `COROQ_FG_WAIT_ALONE=0` keeps both waits, as before, and `COROQ_TURNS=COROQ_FG_WAIT_ALONE:7` compares them in one run.
 - **Engine and performance:** With the game's second queue on a compute queue of Direct3D (`COROQ_ASYNC_COMPUTE=1`, off
   by default), a texture is where the game says it is. The game lends some of them to that queue, the depth of every image
   first, by noting that they are ready for it, without a barrier: on the console, a texture that a drawing reads and one

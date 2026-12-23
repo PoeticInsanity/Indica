@@ -171,9 +171,13 @@ fn resolved(asked: u8, tripped: bool, generating: impl FnOnce() -> bool) -> u8 {
 }
 
 fn generating() -> bool {
-    use crate::presentation::framegen::{dlssfg, fsrswap, streamline};
+    generating_beside(crate::presentation::framegen::dlssfg::generated_each())
+}
+
+fn generating_beside(layer_each: u32) -> bool {
+    use crate::presentation::framegen::{fsrswap, streamline};
     generating_of(
-        dlssfg::generated_each(),
+        layer_each,
         streamline::generates(),
         choice::xess_wants_low_latency(),
         fsr_swap_chain_counts() && fsrswap::generates(),
@@ -208,7 +212,9 @@ pub fn held_by_frame_generation() -> bool {
 }
 
 fn sleep_held() -> bool {
-    GIVEN_LIMIT.load(Relaxed) != 0 || generating() || crate::presentation::framegen::dlssfg::will_generate()
+    use crate::presentation::framegen::dlssfg;
+    let layer = dlssfg::generated_each() > 0 || dlssfg::will_generate();
+    GIVEN_LIMIT.load(Relaxed) != 0 || generating_beside(0) || layer && !low_latency::own_alone_with_frames()
 }
 
 pub fn offered_on(nvidia: bool) -> bool {
@@ -480,6 +486,10 @@ static WATCH: Mutex<Watch> = Mutex::new(Watch::new());
 static CPU_BOUND: AtomicU64 = AtomicU64::new(0);
 static RESTING: AtomicBool = AtomicBool::new(false);
 
+pub(super) fn resting() -> bool {
+    RESTING.load(Relaxed)
+}
+
 pub(super) fn leaves_the_wait() -> bool {
     Paths::given().driver.is_none() || reads_the_screen()
 }
@@ -594,7 +604,7 @@ fn frame_load(load: Load) {
             ?reading,
             present_us,
             "Reflex: no frame limit holds the images; low latency mode paused, the engine's own wait takes the place of the \
-             driver's sleep (COROQ_TICK_PACE=frames: only while frames are generated)"
+             driver's sleep (COROQ_TICK_PACE=frames: only while frames are generated; COROQ_FG_WAIT_ALONE=0: both then)"
         ),
         (Change::Begins, false) => tracing::info!(
             ?reading,
