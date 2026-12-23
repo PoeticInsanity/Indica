@@ -192,15 +192,34 @@ impl Told {
     }
 }
 
+fn slots(ring: impl Iterator<Item = (u64, u64)> + Clone) -> usize {
+    let mut under_way = ring.clone();
+    let mut oldest = under_way.next();
+    let (mut finished, mut most) = (0, 0);
+    for (number, (sent, _)) in ring.enumerate() {
+        while oldest.is_some_and(|(_, seen)| seen <= sent) && finished < number {
+            (oldest, finished) = (under_way.next(), finished + 1);
+        }
+        most = most.max(number + 1 - finished);
+    }
+    most
+}
+
 impl From<Record> for Load {
     fn from(record: Record) -> Load {
         let (begins, parts) = (record.begins(), record.parts());
         let Record { queues, reads, asks, .. } = record;
         let mut load = Load { queues, ..Load::default() };
-        let (mut last_on, mut last_in_ring) = (HashMap::new(), None::<usize>);
+        let part_of = |told: &Told| parts.get(&told.lane).copied().filter(|_| told.seen.is_some()).unwrap_or(Part::Unwatched);
+        let slots = slots(asks.iter().filter(|told| part_of(told) == Part::Ring).filter_map(|told| Some((told.sent, told.seen?))));
+        let (mut last_on, mut ring) = (HashMap::new(), Vec::<usize>::new());
         for (number, told) in asks.iter().enumerate() {
-            let part = parts.get(&told.lane).copied().filter(|_| told.seen.is_some()).unwrap_or(Part::Unwatched);
-            let before = last_on.insert(told.lane, number);
+            let (part, last_in_ring) = (part_of(told), ring.last().copied());
+            let on_the_queue = last_on.insert(told.lane, number);
+            let before = match part {
+                Part::Ring => ring.len().checked_sub(slots).map(|slot| ring[slot]),
+                Part::Spot | Part::Unwatched => on_the_queue,
+            };
             let after = before.and_then(|other| Some((other, told.sent.checked_sub(asks[other].seen?)?)));
             let since = if part == Part::Ring { last_in_ring } else { before };
             let waited = after.is_some_and(|(_, gap)| gap < AT_ONCE_US);
@@ -222,7 +241,7 @@ impl From<Record> for Load {
                 part,
             });
             if part == Part::Ring {
-                last_in_ring = Some(number);
+                ring.push(number);
             }
         }
         load
@@ -276,6 +295,14 @@ mod tests {
         }
         rows.sort_by_key(|row| row[1]);
         rows
+    }
+
+    #[test]
+    fn a_ring_has_as_many_slots_as_it_ever_held_at_once() {
+        let sent_and_seen = [(0, 10), (1, 12), (2, 20), (10, 25), (12, 30), (40, 50)];
+        assert_eq!(slots(sent_and_seen.into_iter()), 3);
+        assert_eq!(slots([(0, 1), (1, 2), (5, 9)].into_iter()), 1);
+        assert_eq!(slots(std::iter::empty()), 0);
     }
 
     #[test]
