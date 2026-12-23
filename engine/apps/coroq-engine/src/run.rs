@@ -106,10 +106,11 @@ pub fn run(
     }
     let images = cfg.cache_subdir(IMAGES)?;
     coroq_hle::modules::graphics::d3d12x::use_shader_cache(cfg.store_subdir(coroq_base::store::TRANSLATIONS)?);
-    coroq_hle::modules::graphics::d3d12x::shader_replace::open().map_err(anyhow::Error::msg)?;
+    let replacements = beside("shader replacements", coroq_hle::modules::graphics::d3d12x::shader_replace::open);
     coroq_hle::textures::mips::init_stream_diagnostics();
     coroq_hle::modules::storage::dstorage::use_cache(cfg.cache_subdir("dstorage")?);
     let image = coroq_loader::load(stored)?;
+    replacements().map_err(anyhow::Error::msg)?;
     if let Some(heartbeat) = coroq_loader::watchdog_heartbeat(image.base(), &original_hash) {
         coroq_hle::modules::graphics::d3d12x::feed_watchdog_at(heartbeat);
     }

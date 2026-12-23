@@ -101,6 +101,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** The game's program is read, made ready and compared with the copy Windows loads while the
   graphics card is being opened, about a tenth of a second of work that waited for it. What comes out of it and what it
   refuses are the same.
+- **Engine and performance:** The folder of the replacement shaders is read while the game's program is being loaded, where
+  the game waited for the one, then for the other.
 
 ### Fixed
 
