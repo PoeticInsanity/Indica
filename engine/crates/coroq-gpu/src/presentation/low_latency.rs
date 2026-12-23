@@ -189,8 +189,9 @@ pub(super) fn own_wait() -> OwnWait {
     *OWN.get_or_init(|| own_wait_on(vendor_profile::vendor()))
 }
 
-fn own_waits(own: OwnWait, asked: bool, generating: bool) -> bool {
+fn own_waits(own: OwnWait, asked: bool, generating: bool, maker: bool) -> bool {
     asked
+        && !maker
         && match own {
             OwnWait::Never => false,
             OwnWait::Generating => generating,
@@ -199,7 +200,7 @@ fn own_waits(own: OwnWait, asked: bool, generating: bool) -> bool {
 }
 
 pub(super) fn own_at_work() -> bool {
-    own_waits(own_wait(), asked(), super::lead::layer_generates()) && !maker_at_work()
+    own_waits(own_wait(), asked(), super::lead::layer_generates(), maker_at_work())
 }
 
 pub fn maker_switched(row: Row) -> Option<(&'static str, bool)> {
@@ -251,14 +252,12 @@ impl InUse {
 }
 
 pub fn in_use() -> Option<InUse> {
-    let generating = super::lead::layer_generates();
-    let own = own_waits(own_wait(), asked(), generating);
     in_use_of(
         reflex::xell_in_effect(),
         super::antilag::last_accepted() == Some(true),
         reflex::in_effect(),
-        own,
-        generating,
+        own_at_work(),
+        super::lead::layer_generates(),
     )
 }
 
@@ -328,10 +327,12 @@ mod tests {
 
     #[test]
     fn the_engines_own_wait_follows_the_level_and_the_generated_frames() {
-        let waits = |own| [(false, false), (false, true), (true, false), (true, true)].map(|(asked, generating)| own_waits(own, asked, generating));
+        let waits = |own| [(false, false), (false, true), (true, false), (true, true)].map(|(asked, generating)| own_waits(own, asked, generating, false));
         assert_eq!(waits(OwnWait::Never), [false; 4]);
         assert_eq!(waits(OwnWait::Generating), [false, false, false, true]);
         assert_eq!(waits(OwnWait::Always), [false, false, true, true]);
+        let beside_the_makers = [OwnWait::Never, OwnWait::Generating, OwnWait::Always].map(|own| own_waits(own, true, true, true));
+        assert_eq!(beside_the_makers, [false; 3]);
     }
 
     const CHOSEN: &str = "COROQ_TEST_LATENCY_CHOSEN";
@@ -345,7 +346,8 @@ mod tests {
                 assert_eq!(asked(), level != Mode::Off);
                 reflex::requested()
             });
-            println!("low latency: own {:?}, given to the maker {given:?}", own_wait());
+            let beside = [Row::Reflex, Row::AntiLag, Row::Xell].into_iter().filter(|&row| own_wait_beside(row)).count();
+            println!("low latency: own {:?}, in {beside} menus, given to the maker {given:?}", own_wait());
             return;
         }
         let after = |card: &str, chosen: &str, set: &[(&str, &str)]| {
@@ -361,9 +363,10 @@ mod tests {
             said.lines().find_map(|line| Some(line.split_once("low latency: ")?.1.to_owned())).expect("what was given")
         };
         let own = ("COROQ_TICK_PACE", "1");
-        let (alone, follows) = ("own Always, given to the maker [Off, Off, Off]", "own Always, given to the maker [Off, On, Boost]");
-        let generating = "own Generating, given to the maker [Off, On, Boost]";
-        let never = "own Never, given to the maker [Off, On, Boost]";
+        let alone = "own Always, in 3 menus, given to the maker [Off, Off, Off]";
+        let follows = "own Always, in 3 menus, given to the maker [Off, On, Boost]";
+        let generating = "own Generating, in 0 menus, given to the maker [Off, On, Boost]";
+        let never = "own Never, in 0 menus, given to the maker [Off, On, Boost]";
         for (card, switch) in [("amd", ANTI_LAG), ("intel", XELL)] {
             assert_eq!(after(card, "maker", &[]), generating, "{card}");
             assert_eq!(after(card, "", &[]), generating, "{card}");
