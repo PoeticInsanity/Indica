@@ -95,6 +95,12 @@ pub(crate) fn in_arena(at: usize, len: usize) -> bool {
     size != 0 && at >= base && at.checked_add(len).is_some_and(|end| end <= base + size)
 }
 
+#[cfg(test)]
+pub(crate) fn arena_for_test(base: usize, len: usize) {
+    ARENA[0].store(base, Relaxed);
+    ARENA[1].store(len, Relaxed);
+}
+
 pub fn install(title: Title, in_flight: fn(usize, usize) -> bool, budget: Option<u64>) {
     let _ = TITLE.set(title);
     let _ = IN_FLIGHT.set(in_flight);

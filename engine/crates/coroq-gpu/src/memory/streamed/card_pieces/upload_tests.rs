@@ -2,8 +2,137 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use super::*;
+use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
+use std::cell::RefCell;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
+use windows_sys::Win32::System::Memory::{MEM_COMMIT, MEM_RESERVE, PAGE_READWRITE, VirtualAlloc};
+
+const OBJECT: usize = 0x1000;
+const LEN: usize = 70_000;
+
+type Asked = Box<dyn FnMut() -> bool>;
+
+thread_local! {
+    static AT_UPLOAD: RefCell<Option<Asked>> = const { RefCell::new(None) };
+}
+
+pub(super) fn memory_left() -> bool {
+    AT_UPLOAD.with_borrow_mut(|asked| asked.as_mut().is_none_or(|asked| asked()))
+}
+
+fn at_upload(asked: impl FnMut() -> bool + 'static) {
+    AT_UPLOAD.set(Some(Box::new(asked)));
+}
+
+fn title_memory() -> usize {
+    let reserved = |len: usize, how: u32| {
+        let at = unsafe { VirtualAlloc(std::ptr::null(), len, how, PAGE_READWRITE) } as usize;
+        assert_ne!(at, 0);
+        at
+    };
+    let system = reserved(1 << 20, MEM_RESERVE | MEM_COMMIT);
+    unsafe { std::slice::from_raw_parts_mut(system as *mut u8, LEN) }.copy_from_slice(&pattern(LEN));
+    crate::memory::pager::arena_for_test(system, 1 << 20);
+    open(reserved(2 * LARGE as usize, MEM_RESERVE), 2 * LARGE as usize);
+    system
+}
+
+fn in_line() -> (usize, usize) {
+    let (pieces, _, copies) = session_counts().expect("no other thread");
+    (pieces, copies)
+}
+
+#[test]
+fn a_buffer_whose_bytes_cannot_go_up_is_read_from_the_title_s_memory() {
+    const NAME: &str = "a_buffer_whose_bytes_cannot_go_up_is_read_from_the_title_s_memory";
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), NAME, true);
+    }
+    let system = title_memory();
+    at_upload(|| false);
+    for _ in 0..3 {
+        assert_eq!(make(OBJECT, 0, system, LEN, 1), None, "nothing went up: the title's own memory is read");
+        assert_eq!(alias_source(OBJECT, 64), None);
+        assert_eq!(in_line(), (0, 0));
+    }
+    assert!(take().is_empty());
+    let whole = state().as_ref().is_some_and(|s| {
+        s.resting.is_empty() && s.buffers.values().all(|b| b.space.as_ref().is_some_and(|s| s.free == BTreeMap::from([(0, UNITS)])))
+    });
+    assert!(whole, "every place taken for them is free again");
+
+    at_upload(|| true);
+    let address = make(OBJECT, 0, system, LEN, 1).expect("a piece, now that there is memory");
+    assert!(holds(address, LEN as u64));
+    assert_eq!(alias_source(OBJECT, 64), Some(address));
+    assert_eq!(in_line(), (1, 1));
+    let copies = take();
+    let [copy] = &copies[..] else { panic!("{} copies", copies.len()) };
+    assert_eq!((copy.at, copy.len), (address - slot_address(slot_of(address)), LEN as u64));
+    let mut data = std::ptr::null_mut();
+    unsafe { copy.from.Map(0, None, Some(&mut data)) }.expect("the upload memory");
+    let up = unsafe { std::slice::from_raw_parts(data.cast::<u8>().add(copy.offset as usize), LEN) };
+    assert!(up == pattern(LEN), "the title's bytes go up");
+}
+
+#[test]
+fn a_piece_is_named_once_its_bytes_are_in_line_and_not_before() {
+    const NAME: &str = "a_piece_is_named_once_its_bytes_are_in_line_and_not_before";
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), NAME, true);
+    }
+    let system = title_memory();
+    at_upload(|| {
+        assert_eq!(in_line(), (1, 0));
+        assert_eq!(alias_source(OBJECT, 64), None, "named before its bytes are in line");
+        true
+    });
+    let address = make(OBJECT, 0, system, LEN, 1).expect("a piece");
+    assert_eq!(in_line(), (1, 1));
+    assert_eq!(alias_source(OBJECT, 64), Some(address));
+}
+
+#[test]
+fn a_piece_keeps_its_place_until_its_copy_is_in_line() {
+    const NAME: &str = "a_piece_keeps_its_place_until_its_copy_is_in_line";
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), NAME, true);
+    }
+    let system = title_memory();
+    let (asks, asked) = mpsc::channel();
+    let (goes, go) = mpsc::channel::<()>();
+    std::thread::scope(|scope| {
+        let making = scope.spawn(move || {
+            at_upload(move || {
+                asks.send(()).expect("the test goes on");
+                go.recv().is_ok()
+            });
+            make(OBJECT, 0, system, LEN, 1)
+        });
+        asked.recv_timeout(Duration::from_secs(20)).expect("the bytes about to go up");
+        let address = state().as_ref().expect("a piece").by_object[&OBJECT];
+        let line = pending();
+        goes.send(()).expect("the piece is still being made");
+        let (began, mut since) = (Instant::now(), None);
+        loop {
+            match STATE.try_lock() {
+                Ok(_) => since = None,
+                Err(_) if since.get_or_insert_with(Instant::now).elapsed() > Duration::from_millis(100) => break,
+                Err(_) => {}
+            }
+            assert!(began.elapsed() < Duration::from_secs(3), "checked, then let go of before its copy is in line");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let letting_go = scope.spawn(move || unmade(address));
+        std::thread::sleep(Duration::from_millis(50));
+        assert!(!letting_go.is_finished() && line.copies.is_empty());
+        drop(line);
+        letting_go.join().expect("let go");
+        assert_eq!(making.join().expect("made"), Some(address));
+    });
+    assert_eq!(in_line(), (0, 1), "its copy went in line before its place was let go");
+}
 
 #[test]
 fn submission_only_releases_queued_bytes_while_producer_prepares() {

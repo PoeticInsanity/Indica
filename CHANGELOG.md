@@ -66,6 +66,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 - **Engine and performance:** What Coroq clears on the card, small copies and textures the game takes into use again,
   gets zeros that Coroq wrote itself. They came from new memory of the card, which is clean almost always, not always.
+- **Memory and streaming:** When the memory that sends a new piece of geometry to the card runs out, the game draws it
+  from its own memory. It used to draw what the piece's place on the card held before, another piece as a rule.
 - **Launcher and in-game menu:** Both menus tell the render size the game takes, for every mode, percentage and scale.
   On a screen of 1080 lines, the launcher gave 640x352 for Ultra Performance, where the game draws 640x368. With
   upscaling off, F10 gave 1706x960 for an output of 2560x1440, where it draws 1712x960.

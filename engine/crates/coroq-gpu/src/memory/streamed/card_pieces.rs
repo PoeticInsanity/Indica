@@ -166,6 +166,7 @@ struct Piece {
     bind: u16,
     #[cfg_attr(not(feature = "diagnostics"), allow(dead_code))]
     kind: Kind,
+    sent: bool,
     written: bool,
     span: Option<crate::memory::sparse::Span>,
     #[cfg(feature = "diagnostics")]
@@ -594,6 +595,10 @@ fn make_upload(want: Want) -> Option<Made> {
 }
 
 fn upload(len: u64) -> Option<Cut> {
+    #[cfg(test)]
+    if !upload_tests::memory_left() {
+        return None;
+    }
     let want = {
         let mut g = state();
         match g.get_or_insert_with(State::default).cut(len, None) {
@@ -798,6 +803,7 @@ pub fn make(object: usize, vtable: usize, system: usize, len: usize, bind: u16) 
                 object,
                 bind,
                 kind,
+                sent: len == 0,
                 written: false,
                 span,
                 #[cfg(feature = "diagnostics")]
@@ -810,10 +816,18 @@ pub fn make(object: usize, vtable: usize, system: usize, len: usize, bind: u16) 
         s.by_object.insert(object, address);
         (address, id)
     };
+    if !go_up(address, id, system, len, 0) {
+        if let Some(s) = state().as_mut()
+            && s.pieces.get(&address).is_some_and(|p| p.id == id)
+        {
+            s.release(address);
+        }
+        add(REFUSED, 1);
+        return None;
+    }
     add(MADE + kind as usize, 1);
     #[cfg(feature = "diagnostics")]
     made_bind(bind, kind, vtable);
-    go_up(address, id, system, len, 0);
     add(MADE_BYTES, len as u64);
     #[cfg(feature = "diagnostics")]
     add(MADE_US, began.elapsed().as_micros() as u64);
@@ -843,16 +857,16 @@ pub fn ended(object: usize, system: usize) {
     }
 }
 
-fn go_up(address: u64, id: u64, system: usize, len: usize, at: u64) {
+fn go_up(address: u64, id: u64, system: usize, len: usize, at: u64) -> bool {
     if len == 0 {
-        return;
+        return true;
     }
     let mut reservation = wait_for_room(len as u64);
     let upload = upload(len as u64);
     let Some((buffer, offset, data)) = upload else {
         add(NO_UPLOAD, 1);
         said_once(&SAID_UPLOAD, "pieces: no upload memory; a piece's bytes did not go up (said once; counted)");
-        return;
+        return false;
     };
     let into = unsafe { std::slice::from_raw_parts_mut(data, len) };
     let (read, how) = read_system(system, into);
@@ -864,22 +878,23 @@ fn go_up(address: u64, id: u64, system: usize, len: usize, at: u64) {
     if !read {
         add(UNREADABLE, 1);
     }
-    let target = {
-        let mut g = state();
-        let s = g.get_or_insert_with(State::default);
-        s.pieces.get(&address).filter(|p| p.id == id).and_then(|p| Some((s.buffers.get(&p.slot)?.resource.clone(), p.offset)))
-    };
-    let Some((to, offset_in)) = target else { return };
-    let mut q = pending();
-    q.copies.push(crate::host::CopyUp {
+    let mut g = state();
+    let Some(s) = g.as_mut() else { return false };
+    let Some(p) = s.pieces.get_mut(&address).filter(|p| p.id == id) else { return false };
+    let Some(b) = s.buffers.get(&p.slot) else { return false };
+    p.sent |= at == 0 && len == p.used;
+    let copy = crate::host::CopyUp {
         class: crate::host::CopyClass::Pieces,
-        to,
+        to: b.resource.clone(),
         from: buffer,
         offset,
-        at: offset_in + at,
+        at: p.offset + at,
         len: len as u64,
-    });
+    };
+    let mut q = pending();
+    q.copies.push(copy);
     reservation.commit(&mut q);
+    true
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1192,7 +1207,7 @@ pub fn alias_source(object: usize, size: u64) -> Option<u64> {
     }
     let g = state();
     let s = g.as_ref()?;
-    let Some(&address) = s.by_object.get(&object) else {
+    let Some(address) = s.by_object.get(&object).copied().filter(|a| s.pieces.get(a).is_some_and(|p| p.sent)) else {
         add(ALIAS_NO_PIECE, 1);
         return None;
     };
