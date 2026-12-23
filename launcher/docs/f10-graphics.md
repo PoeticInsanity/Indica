@@ -19,7 +19,7 @@ Upscaling, frame rate, light and detail stand on the page. Everything after them
 | **Internal resolution** | The share of the output resolution, for each side. Shown with **Ultra Quality** and **Custom**. | 33% to 100% | 75% | short pause |
 | **Sharpening** | Sharpens the upscaled picture. With DLSS: NIS or CAS, CAS being gentler on hard edges, with fewer halos. With FSR: RCAS or NIS; changing between the two waits for the next launch. With XeSS: NIS. | Off, then 1 to 10 for each filter | Off | at once |
 | **Render scale (game's)** | The game's own scaling. Shown while **Upscaling** is off. | 1/2 to 1/1 | the game's | short pause |
-| **Temporal anti-aliasing** | The game's own smoothing. Shown while **Upscaling** is off: DLSS, FSR and XeSS bring theirs. | 0, 1, 2 | 1, as on the console | short pause |
+| **Temporal anti-aliasing** | The game's own smoothing; 0 turns it off. Shown while **Upscaling** is off: DLSS, FSR and XeSS bring theirs. | 0, 1, 2 | 1, as on the console | short pause |
 
 ## Frame rate and latency
 

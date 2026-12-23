@@ -418,7 +418,7 @@
   "panel.help.title.1": "Inclui os quadros gerados.",
   "panel.help.base_rate": "Os quadros gerados se somam a este limite.",
   "panel.help.title.2": "",
-  "panel.help.title.3": "1 no console.",
+  "panel.help.title.3": "0 desativa. 1 no console.",
   "panel.help.title.4": "",
   "panel.help.title.5": "16 no console.",
   "panel.help.title.6": "1 no console.",

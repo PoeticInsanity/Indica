@@ -395,7 +395,7 @@
   "panel.help.title.1": "包含生成的帧。",
   "panel.help.base_rate": "生成的帧不计入此上限，另外叠加。",
   "panel.help.title.2": "",
-  "panel.help.title.3": "主机为 1。",
+  "panel.help.title.3": "0 为关闭。主机为 1。",
   "panel.help.title.4": "",
   "panel.help.title.5": "主机为 16。",
   "panel.help.title.6": "主机为 1。",

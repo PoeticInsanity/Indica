@@ -395,7 +395,7 @@
   "panel.help.title.1": "Incluye los fotogramas generados.",
   "panel.help.base_rate": "Los fotogramas generados se suman a este límite.",
   "panel.help.title.2": "",
-  "panel.help.title.3": "1 en consola.",
+  "panel.help.title.3": "0 lo desactiva. 1 en consola.",
   "panel.help.title.4": "",
   "panel.help.title.5": "16 en consola.",
   "panel.help.title.6": "1 en consola.",

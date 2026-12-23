@@ -395,7 +395,7 @@
   "panel.help.title.1": "Images par seconde, génération comprise.",
   "panel.help.base_rate": "Images rendues par seconde. Les images générées s’y ajoutent.",
   "panel.help.title.2": "",
-  "panel.help.title.3": "1 sur console.",
+  "panel.help.title.3": "0 le désactive. 1 sur console.",
   "panel.help.title.4": "",
   "panel.help.title.5": "16 sur console.",
   "panel.help.title.6": "1 sur console.",
