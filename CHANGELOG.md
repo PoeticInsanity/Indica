@@ -137,6 +137,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **In-game menu:** A double click on the left half of "Quit game", or on "Restart", closed the game before its question
   could be read: the answer had come up under the mouse. One in a list could change the row under it. The second press of
   a double click is now lost when something else has come under the mouse (`COROQ_F10_SECOND_PRESS=0`: as before).
+- **AMD:** On a Radeon RX 9000 that generates frames with FSR, the picture no longer stops while FSR gets its generator
+  ready, when the world appears and after a change of mode. The generator is made beside the pictures, which are shown
+  as the game draws them until it is there. The log says how long it took, a time no such card has measured for us yet
+  (`COROQ_FSR_CONTEXT_APART=0`: made between two pictures, as before).
 
 ## [1.4.1] - 2026-12-23
 

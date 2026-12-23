@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod apart;
 mod rules;
 
 use std::any::Any;
@@ -8,7 +9,7 @@ use std::collections::VecDeque;
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use windows::Win32::Graphics::Direct3D12::{ID3D12CommandQueue, ID3D12GraphicsCommandList};
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT;
@@ -69,6 +70,7 @@ struct Made {
 struct Route {
     proxy: IDXGISwapChain4,
     context: Option<(fsrfg::Context, Made)>,
+    apart: apart::Apart<Made, Making>,
     refused: Option<Made>,
     on: bool,
     held: VecDeque<Arc<dyn Any + Send + Sync>>,
@@ -173,6 +175,7 @@ fn wrapped(
     *held(&ROUTE) = Some(Route {
         proxy,
         context: None,
+        apart: apart::Apart::default(),
         refused: None,
         on: false,
         held: VecDeque::new(),
@@ -387,6 +390,22 @@ pub(crate) fn present_plain() {
     }
 }
 
+fn off_the_presenting_thread() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var("COROQ_FSR_CONTEXT_APART").ok().is_none_or(|v| v.trim() != "0"))
+}
+
+struct Making {
+    context: Result<fsrfg::Context, String>,
+    took: Duration,
+}
+
+fn make(made: Made) -> Making {
+    let began = Instant::now();
+    let context = fsrfg::Context::make(made.buffers, DXGI_FORMAT(made.format), made.render, made.flags, None);
+    Making { context, took: began.elapsed() }
+}
+
 impl Route {
     fn context_for(&mut self, made: Made) -> bool {
         if self.context.as_ref().is_some_and(|(_, m)| *m == made) {
@@ -399,8 +418,16 @@ impl Route {
         if let Some((old, _)) = self.context.take() {
             crate::host::retire(old);
         }
-        let format = DXGI_FORMAT(made.format);
-        match fsrfg::Context::make(made.buffers, format, made.render, made.flags, None) {
+        let Making { context, took } = if off_the_presenting_thread() {
+            let unfit = |old: Making| drop(old.context.map(crate::host::retire));
+            match self.apart.take("coroq-fsr-swap", made, move || make(made), unfit) {
+                Some(making) => making,
+                None => return false,
+            }
+        } else {
+            make(made)
+        };
+        match context {
             Ok(context) => {
                 tracing::info!(
                     buffers = format_args!("{}x{} format {}", made.buffers[0], made.buffers[1], made.format),
@@ -409,6 +436,7 @@ impl Route {
                     version = %context.provider.label(),
                     from_driver = context.provider.from_driver(),
                     card_memory_mb = context.memory / (1 << 20),
+                    made_ms = took.as_millis(),
                     "FSR frame generation on AMD's swap chain: context made"
                 );
                 self.context = Some((context, made));
@@ -480,4 +508,44 @@ pub(crate) fn line() {
          {not_asked} not asked for, {in_menu} under a title menu, {read_now} read back at once, {placed} not at their own \
          size in the buffer, {no_frame} without the upscaler's inputs or camera, {failed} refused by the runtime"
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_R10G10B10A2_UNORM;
+
+    use super::*;
+
+    #[test]
+    #[ignore = "makes FSR's generator on a card of this PC, seconds"]
+    fn no_picture_waits_for_the_generator() {
+        crate::host::host().expect("a Direct3D 12 device");
+        ffx::prepare().expect("FSR");
+        let mut apart = apart::Apart::default();
+        for render in [[1712, 960], [2560, 1440], [1712, 960]] {
+            let format = DXGI_FORMAT_R10G10B10A2_UNORM;
+            let made = Made { buffers: [2560, 1440], format: format.0, render, flags: fsrfg::flags(true, false, false, format) };
+            let (mut pictures, mut longest) = (0, Duration::ZERO);
+            let making = loop {
+                let asked = Instant::now();
+                let there = apart.take("coroq-fsr-swap", made, move || make(made), |_| {});
+                longest = longest.max(asked.elapsed());
+                match there {
+                    Some(making) => break making,
+                    None => pictures += 1,
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            };
+            let context = making.context.expect("FSR's generator");
+            println!(
+                "{}x{}: {} made in {:.1} ms, {pictures} pictures without it, held {:.2} ms at most",
+                render[0],
+                render[1],
+                context.provider.label(),
+                making.took.as_secs_f64() * 1e3,
+                longest.as_secs_f64() * 1e3
+            );
+            assert!(pictures > 0 && longest < making.took);
+        }
+    }
 }
