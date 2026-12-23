@@ -222,7 +222,6 @@ const WINDOW: usize = 120;
 const MEDIAN_EVERY: u32 = 30;
 const LEAST_SAMPLES: usize = 30;
 const IN_PLAY_US: u32 = 100_000;
-const LONGEST_US: u32 = 2_000_000;
 const LEAST_US: u32 = 25_000;
 const OVER_MEDIAN_US: u32 = 8_000;
 const LINES_A_SECOND: u32 = 4;
@@ -250,7 +249,7 @@ fn wanted(value: Option<&std::ffi::OsStr>) -> bool {
 
 fn is_spike(interval_us: u32, median_us: u32) -> bool {
     median_us < IN_PLAY_US
-        && (LEAST_US..=LONGEST_US).contains(&interval_us)
+        && interval_us >= LEAST_US
         && interval_us > median_us.saturating_mul(2).max(median_us + OVER_MEDIAN_US)
 }
 
@@ -493,8 +492,9 @@ mod tests {
         assert!(!is_spike(60_000, 33_000));
         assert!(is_spike(67_000, 33_000));
         assert!(!is_spike(300_000, 120_000));
-        assert!(!is_spike(2_500_000, 16_000));
-        assert!(is_spike(2_000_000, 16_000));
+        assert!(is_spike(2_522_900, 27_700));
+        assert!(is_spike(u32::MAX, 16_000));
+        assert!(!is_spike(2_522_900, 120_000));
     }
 
     #[test]

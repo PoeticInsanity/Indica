@@ -161,6 +161,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   picture of the world, and the game stood still until Intel's runtime was done. They are now built during the loading,
   off the game's threads. If the world comes first, the loading picture stays up until they are ready, and no picture
   waits for them for more than half a second (`COROQ_XESS_AHEAD=0`: built at the first picture that needs them).
+- **Engine and performance:** The log said what the engine was doing during a stop only when the stop lasted less than
+  two seconds. The longest ones, such as a change of DLSS mode that took 2.5 seconds, had no such line. They have it
+  now.
 - **Engine and performance:** When one of the game's scripts read through an empty pointer, its whole call ended there:
   the game went on, but the mission it ran could stay where it was. The read now gives 0, what the game's own scripts
   get past the end of a list, and the script goes on. When the same read comes back without a pause, or for a second
