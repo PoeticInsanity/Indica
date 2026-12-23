@@ -9,8 +9,12 @@ use windows::core::Interface;
 
 use super::asked_device::{self, Asked};
 
+mod held;
 pub(crate) mod screen;
 
+pub(crate) use held::let_go;
+#[cfg(test)]
+pub(super) use held::hold;
 pub(crate) use screen::{display_elsewhere, display_line};
 
 fn describe(desc: &DXGI_ADAPTER_DESC1) -> String {
@@ -328,6 +332,8 @@ fn pick() -> Option<LUID> {
         let probe_all = probe_features(wanted, automatic);
         let ranked = !std::env::var("COROQ_RANKED_PROBES").is_ok_and(|v| v.trim() == "0");
         let cards = order.iter().map(|(_, d)| ((d.VendorId, d.DeviceId), software(d)));
+        let holds = ranked && held::asked();
+        let mut opened: Option<ID3D12Device> = None;
         let mut probes = 0usize;
         let at = probe_candidates(cards, wanted, ranked, |i| {
             probes += 1;
@@ -341,20 +347,27 @@ fn pick() -> Option<LUID> {
                 .is_ok();
             }
             let mut probe: Option<ID3D12Device> = None;
-            D3D12CreateDevice(a, D3D_FEATURE_LEVEL_12_0, &mut probe).is_ok()
-                && probe.is_some_and(|device| {
-                    let _ = super::card_as::device(&device);
+            let usable = D3D12CreateDevice(a, D3D_FEATURE_LEVEL_12_0, &mut probe).is_ok()
+                && probe.as_ref().is_some_and(|device| {
+                    let _ = super::card_as::device(device);
                     required_features(
-                        crate::platform::shader_model_6_6(&device),
-                        crate::platform::binding_tier_3(&device),
-                        super::enhanced_barriers(&device).is_ok(),
+                        crate::platform::shader_model_6_6(device),
+                        crate::platform::binding_tier_3(device),
+                        super::enhanced_barriers(device).is_ok(),
                     )
-                })
+                });
+            if usable && holds {
+                opened = probe;
+            }
+            usable
         });
         let Some(at) = at else {
             tracing::warn!(target: "coroq_gpu::host", "host adapter: no compatible adapter in high-performance order; Windows' default taken");
             return None;
         };
+        if let Some(device) = opened {
+            held::hold(device);
+        }
         let (_, desc) = &order[at];
         let is_default = default_luid.is_some_and(|l| same(l, desc.AdapterLuid));
         tracing::info!(

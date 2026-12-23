@@ -697,30 +697,38 @@ fn create(choose: impl FnOnce() -> Option<IDXGIAdapter1>) -> windows::core::Resu
             }
         }
         crate::diag::unclean_end::before();
-        let mut device: Option<ID3D12Device> = None;
         let chosen = choose();
         card_as::adapter(chosen.as_ref())?;
         let card = chosen.as_ref().and_then(|a| a.GetDesc1().ok()).or_else(adapter::device_description);
         vendor_profile::settle(card.map_or((0, 0), |d| (d.VendorId, d.DeviceId)));
         igdext::before_host_device(chosen.as_ref());
         if dred_on() || page_faults_on() {
+            adapter::let_go();
             dred::enable(dred_on(), page_faults_on());
         }
         crate::presentation::framegen::streamline::start();
-        crate::diag::start_memory::watch(
-            crate::diag::start_memory::Made::Own,
-            || "the D3D12 device".to_owned(),
-            || match &chosen {
+        let make = || {
+            let mut device: Option<ID3D12Device> = None;
+            match &chosen {
                 #[cfg(test)]
-                Some(a) if runtime_for_test::named() => {
-                    device = Some(runtime_for_test::device(a));
-                    Ok(())
-                }
-                Some(a) => D3D12CreateDevice(a, D3D_FEATURE_LEVEL_12_0, &mut device),
-                None => D3D12CreateDevice(None, D3D_FEATURE_LEVEL_12_0, &mut device),
-            },
-        )?;
-        let device = device.ok_or_else(windows::core::Error::empty)?;
+                Some(a) if runtime_for_test::named() => return Ok(runtime_for_test::device(a)),
+                Some(a) => D3D12CreateDevice(a, D3D_FEATURE_LEVEL_12_0, &mut device)?,
+                None => D3D12CreateDevice(None, D3D_FEATURE_LEVEL_12_0, &mut device)?,
+            }
+            device.ok_or_else(windows::core::Error::empty)
+        };
+        let mut made = crate::diag::start_memory::watch(crate::diag::start_memory::Made::Own, || "the D3D12 device".to_owned(), make);
+        let held = adapter::let_go();
+        if held && !made.as_ref().is_ok_and(|device| device.GetDeviceRemovedReason().is_ok()) {
+            drop(made);
+            made = make();
+        }
+        let device = made?;
+        tracing::info!(
+            held,
+            "host device: made while the card opened to choose it is still open: Windows gives the same device again \
+             (COROQ_OPENED_CARD_HELD=1 turns it on; let go first otherwise, and made anew)"
+        );
         card_as::device(&device)?;
         crate::diag::tdr::log();
         dred::say(&device, dred_on(), page_faults_on());

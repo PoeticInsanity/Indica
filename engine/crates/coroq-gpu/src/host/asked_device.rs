@@ -83,6 +83,10 @@ static BEFORE_THE_TESTS: extern "C" fn() = {
 mod tests {
     use std::process::Command;
 
+    use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_12_0;
+    use windows::Win32::Graphics::Direct3D12::{D3D12CreateDevice, ID3D12Device, ID3D12Device5};
+    use windows::core::Interface;
+
     use super::super::adapter;
     use super::*;
 
@@ -144,6 +148,39 @@ mod tests {
         assert_eq!(adapter::device_luid(), Some(made));
         assert!(!adapter::cards_tried());
     }
+    fn opened(card: &IDXGIAdapter1) -> ID3D12Device {
+        let mut device: Option<ID3D12Device> = None;
+        unsafe { D3D12CreateDevice(card, D3D_FEATURE_LEVEL_12_0, &mut device) }.expect("a device");
+        device.expect("a device")
+    }
+
+    #[test]
+    fn the_host_takes_the_device_opened_to_choose_its_card() {
+        if !alone("the_host_takes_the_device_opened_to_choose_its_card", &[(WARP, "1")]) {
+            return;
+        }
+        let first = opened(&software().expect("Windows' software card"));
+        let same = first.as_raw();
+        adapter::hold(first);
+        let host = crate::host::host().expect("the host device");
+        assert_eq!(host.device.as_raw(), same, "one device a card, whoever asks for it");
+        assert!(!adapter::let_go(), "the host alone keeps it");
+    }
+
+    #[test]
+    fn a_card_lost_before_the_host_has_it_is_opened_again() {
+        if !alone("a_card_lost_before_the_host_has_it_is_opened_again", &[(WARP, "1")]) {
+            return;
+        }
+        let first = opened(&software().expect("Windows' software card"));
+        unsafe { first.cast::<ID3D12Device5>().expect("a device that can be removed").RemoveDevice() };
+        unsafe { first.GetDeviceRemovedReason() }.expect_err("lost");
+        adapter::hold(first);
+        let host = crate::host::host().expect("the host device");
+        unsafe { host.device.GetDeviceRemovedReason() }.expect("a device that works");
+        assert!(!adapter::let_go());
+    }
+
     fn loaded_from() -> String {
         use windows::Win32::System::LibraryLoader::{GetModuleFileNameW, GetModuleHandleW};
         let mut name = [0; 260];

@@ -143,7 +143,7 @@ fn asked_of(value: Option<&str>) -> bool {
     value.is_some_and(|v| matches!(v.trim(), "1" | "on" | "true"))
 }
 
-fn asked() -> bool {
+pub(super) fn asked() -> bool {
     asked_of(std::env::var("COROQ_TYPED_ATOMIC64").ok().as_deref())
 }
 

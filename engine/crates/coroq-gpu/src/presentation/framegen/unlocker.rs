@@ -410,6 +410,10 @@ pub fn family_before_device() -> &'static str {
     super::offer::tier_before_device().word()
 }
 
+pub fn opened_card_let_go() {
+    crate::host::adapter::let_go();
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Route, RouteState, count_wired, drives_no_display};

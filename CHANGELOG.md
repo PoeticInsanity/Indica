@@ -47,6 +47,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Diagnostics:** The file of `COROQ_FRAME_CHAIN` has a line `step` for each system of the game, and each piece of one of
   its loops, that lasts 10 microseconds or more: its thread, its function, its start and its end. The lines of the jobs
   stay as they were, and name only the function that starts them.
+- **Engine and performance:** `COROQ_OPENED_CARD_HELD=1`, off by default and still being measured: the graphics card
+  opened at the start to see whether it can run the game stays open until the game's device is made on it, where it was
+  closed and opened again. The start is expected to be about 0.15 s shorter.
 
 ### Changed
 

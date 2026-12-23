@@ -246,6 +246,7 @@ fn decide_route() -> unlocker::Route {
     if !forced && !matches!(tier, "rtx30" | "rtx20") {
         return off("no_target", format!("an RTX 20 or 30 takes it; this card is {tier}"), tier);
     }
+    unlocker::opened_card_let_go();
     if !forced && coroq_hle::settings::xess_at_start() {
         return off(
             "xess_chosen",
