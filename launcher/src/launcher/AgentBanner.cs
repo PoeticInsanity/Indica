@@ -109,6 +109,7 @@ internal static class AgentBanner {
                 Topmost = true, ShowInTaskbar = true, WindowStartupLocation = WindowStartupLocation.CenterScreen };
             var body = new StackPanel { Margin = new Thickness(28,8,28,24) };
             var heading = Line(words.T(Title(ask.Kind)),Tokens.Number("type.sectionTitle.size"),Ink,FontWeights.SemiBold);
+            heading.LineHeight = Tokens.Number("type.sectionTitle.line"); heading.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
             Theme.Face(heading,"title");
             body.Children.Add(heading);
             if (ask.Game != null) body.Children.Add(Line(words.T("agentConsentGame",ask.Game),14,Ink,FontWeights.Normal));

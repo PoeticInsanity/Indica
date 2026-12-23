@@ -190,6 +190,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   corners on both sides. They were cut straight at the edge of the part that scrolls.
 - **Launcher:** In the log window, the dot of a game in progress is green, as in the list of games, and the one of a
   game being prepared is orange. In the light theme, the first one looked like an error.
+- **Launcher:** The two lines of the title of an agent's request no longer touch each other.
 - **Engine and performance:** The log said what the engine was doing during a stop only when the stop lasted less than
   two seconds. The longest ones, such as a change of DLSS mode that took 2.5 seconds, had no such line. They have it
   now.
