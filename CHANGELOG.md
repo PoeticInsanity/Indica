@@ -56,6 +56,23 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 - **Engine and performance:** What Coroq clears on the card, small copies and textures the game takes into use again,
   gets zeros that Coroq wrote itself. They came from new memory of the card, which is clean almost always, not always.
+- **Launcher and in-game menu:** Both menus tell the render size the game takes, for every mode, percentage and scale.
+  On a screen of 1080 lines, the launcher gave 640x352 for Ultra Performance, where the game draws 640x368. With
+  upscaling off, F10 gave 1706x960 for an output of 2560x1440, where it draws 1712x960.
+- **Launcher and in-game menu:** Frame Warp is told by what it changes for the player, the last session and the next
+  launch are named the same way everywhere, and the help of the game's anti-aliasing says that 0 turns it off, in the
+  nine languages.
+- **In-game menu:** F10 shows whether Frame Warp works in the game. It stops while the menu is open, so the menu always
+  said that it was paused.
+- **In-game menu:** PS5 Pro stays in the presets of a Series S, dimmed, and says to choose Series X under Console first.
+  It used to leave the list without a word.
+- **In-game menu:** On an RTX 40, F10 names its own row to go past two pictures, and sends to the launcher only when the
+  unlock was not loaded.
+- **In-game menu:** With upscaling off, the size of each of the game's scales is written beside it, as in the launcher.
+- **In-game menu:** A long search keeps its end in sight while it is typed, a number of megabytes stays on one line with
+  its unit, and a long value is no longer cut beside a short name.
+- **Command line and MCP:** Frame Warp is among what waits for the next start when another program presents the game,
+  and a sweep of the generators leaves XeSS out with Frame Warp on, and says why.
 
 ## [1.4.0] - 2026-12-23
 
