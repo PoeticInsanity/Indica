@@ -66,12 +66,14 @@ impl Look {
             _ => &said.warmup,
         };
         let mut rest = Vec::new();
-        let place = match (self.zone_name, self.phase) {
-            (Some(zone), Phase::Flight) if measured => said.day.replace("{0}", zone),
-            (Some(zone), Phase::Night) if measured => said.night.replace("{0}", zone),
-            (Some(zone), _) => {
+        let place = match (&self.place, self.phase) {
+            (Some(place), Phase::Flight | Phase::Night) if measured => {
+                let of_hour = if self.phase == Phase::Night { &said.night } else { &said.day };
+                if place.day_then_night { of_hour.replace("{0}", &place.name) } else { place.name.clone() }
+            }
+            (Some(place), _) => {
                 rest.push(phase.clone());
-                zone.to_owned()
+                place.name.clone()
             }
             (None, _) => phase.clone(),
         };
@@ -224,9 +226,10 @@ mod tests {
     use crate::overlay::bench::given::{Stage, look};
     use crate::overlay::bench::said_with;
     use crate::overlay::panel::words::{LOCALES, text};
+    use std::sync::Arc;
 
     fn given(stage: Stage, code: &str) -> Look {
-        look(stage, said_with(|key| text(code, key)))
+        look(stage, said_with(|key| text(code, key)), "Downtown")
     }
 
     #[test]
@@ -274,6 +277,8 @@ mod tests {
             assert!(day.0.starts_with("Downtown") && night.0.starts_with("Downtown") && day.0 != night.0, "{code}");
             assert_eq!(warm_up.words(), ("Downtown".to_owned(), vec![warm_up.said.warmup.clone(), day.1[0].clone()]));
             assert!(!day.1[0].contains(['/', '{']), "{code}: {}", day.1[0]);
+            measured.place = Some(Arc::new(bench::Place { name: "Atlantic, 22:00".to_owned(), day_then_night: false }));
+            assert_eq!(measured.words(), ("Atlantic, 22:00".to_owned(), night.1.clone()), "{code}: the hour that does not change");
         }
     }
 

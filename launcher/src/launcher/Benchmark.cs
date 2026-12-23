@@ -224,12 +224,13 @@ internal static class Benchmark {
     internal static readonly int[] RunChoices = { 1, 2, 3, 4, 5, 10 };
     internal static int Rounds(List<BenchPass> plan) { return Math.Max(1,plan.Where(p => !p.Warmup).Select(p => p.Round).DefaultIfEmpty(1).Max()); }
     internal static int RoundOf(List<BenchPass> plan,int pass) { var p = PassOf(plan,pass); return p == null || p.Warmup ? 0 : Math.Max(1,p.Round); }
-    internal static void SavePlan(string run,List<BenchPass> plan,int config = 0,int configs = 0,BenchRoute route = null) {
+    internal static void SavePlan(string run,List<BenchPass> plan,int config = 0,int configs = 0,BenchRoute route = null,Func<int,string> place = null) {
         route = route ?? Current;
         var doc = new Dictionary<string,object> { {"format","coroq-virage-plan"}, {"version",1}, {"rounds",Rounds(plan)} };
         if (configs >= BenchConfigs.Least && config >= 1 && config <= configs) { doc["config"] = config; doc["configs"] = configs; }
         doc["passes"] = plan.Select(p => (object)new Dictionary<string,object> { {"zone",p.Zone}, {"warmup",p.Warmup}, {"round",p.Warmup ? 0 : Math.Max(1,p.Round)} }).ToList();
         var said = new Dictionary<string,object> { {"name",route.Name} };
+        if (place != null) said["places"] = route.Zones.Select((z,i) => (object)new Dictionary<string,object> { {"place",place(i + 1)}, {"day_then_night",DayThenNight(z)} }).ToList();
         if (!route.Builtin) {
             said["track"] = route.Track; said["virage_commit"] = route.Commit; said["track_sha256"] = route.Sha256;
             said["parts"] = route.Zones.Select(z => (object)new Dictionary<string,object> { {"part",z.Part}, {"seconds",z.Seconds}, {"start",z.Start}, {"motion",z.Motion} }).ToList();
@@ -381,6 +382,11 @@ internal static class Benchmark {
             {"FLIGHT_TRACE","0"}, {"FLIGHT_STATIONARY","0"}, {"FLIGHT_FROM_SPAWN","0"}, {"FLIGHT_INPUT","0"}, {"FLIGHT_INPUT_REPOSITION","0"},
             {"FLIGHT_SMOOTH","1"}, {"FLIGHT_ACTOR","0"}, {"FLIGHT_CAMERA","1"}, {"FLIGHT_HOUR","12"}, {"FLIGHT_HOUR_AFTER_HALF","22"},
             {"FLIGHT_WEATHER",Sunny.ToString(CultureInfo.InvariantCulture)}, {"FLIGHT_WEATHER_AFTER_HALF","0"}, {"FLIGHT_STEP_MS","50"} };
+    }
+    internal static bool DayThenNight(BenchZone z) {
+        var set = z.Settings ?? ZoneSettings(z);
+        string from, after;
+        return !set.ContainsKey("FLIGHT_HOUR_CHANGES") && set.TryGetValue("FLIGHT_HOUR",out from) && from == "12" && set.TryGetValue("FLIGHT_HOUR_AFTER_HALF",out after) && after == "22";
     }
     internal static string PathFile(string run,int pass) { return Path.Combine(run,"p" + pass.ToString(CultureInfo.InvariantCulture) + "-path.csv"); }
     internal static int WritePaths(string run,List<BenchPass> plan,BenchRoute route) {

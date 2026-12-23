@@ -10,7 +10,7 @@ use coroq_hle::settings;
 const USAGE: &str = "coroq-engine overlay-shot --background <picture> --out <png> [--size 1920x1080] [--title-size 2560x1440] [--theme dark|light] \
 [--reduce-transparency] [--menu <page>] [--row <key>] [--keys down,right,...] [--type <text>] [--sound [<output that plays>][;<output that refuses>]] [--pad xbox|playstation|nintendo] [--card <family>] [--settings <graphics.json>] \
 [--panel simple|band|advanced] [--state generation|limit|processor|shaders|suspended|full|unknown|wide] [--corner 0-3] [--opened] [--dpi <n>] \
-[--bench loading|warm-up|asked|measure|ended|generated|incomplete] [--notice <text>] [--sign <name>[,<name>...]] [--at <seconds>] \
+[--bench loading|warm-up|asked|measure|ended|generated|incomplete] [--place <name>] [--notice <text>] [--sign <name>[,<name>...]] [--at <seconds>] \
 [--overlay <line;line>] [--output sdr|scrgb|hdr10] [--repeat <n>] [--language <code>] [--warp]
        coroq-engine overlay-shot --cut [--size 1920x1080] [--card <family>] [--settings <graphics.json>] [--sound [<output that plays>][;<output that refuses>]] [--language <code>]
        coroq-engine overlay-shot --background <picture> --film wait,f9,f9,f10,next,down,right,see,f10,... [--frames <n>] [--without-panel] [--late <frames>@<from frame>,...] [--keep <frame>,...] [--out <folder>] [--size 1920x1080] [--corner 0-3] [--dpi <n>] [--overlay <line;line>] [--warp]
@@ -39,6 +39,7 @@ struct Asked {
     opened: bool,
     dpi: u32,
     bench: Option<Stage>,
+    place: String,
     notice: Option<String>,
     signs: Vec<Sign>,
     overlay: String,
@@ -111,6 +112,7 @@ fn parse() -> Result<Asked, String> {
         opened: false,
         dpi: 96,
         bench: None,
+        place: "Downtown".to_owned(),
         notice: None,
         signs: Vec::new(),
         overlay: String::new(),
@@ -177,6 +179,7 @@ fn parse() -> Result<Asked, String> {
                 let word = value()?;
                 asked.bench = Some(Stage::of_word(&word).ok_or_else(|| format!("unknown stage `{word}`"))?);
             }
+            "--place" => asked.place = value()?,
             "--notice" => asked.notice = Some(value()?.replace("\\n", "\n")),
             "--sign" => {
                 let sign = |word: &str| Sign::of_word(word).ok_or_else(|| format!("unknown sign `{word}`; the signs are {}", Sign::words()));
@@ -381,6 +384,7 @@ pub(crate) fn main() -> ExitCode {
         reduced: asked.reduced,
         panel: asked.panel.map(|view| Panel { view, state: asked.state, corner: asked.corner, opened: asked.opened }),
         bench: asked.bench,
+        place: asked.place.clone(),
         signs: asked.signs.clone(),
         notice: asked.notice.clone(),
         at: asked.at,

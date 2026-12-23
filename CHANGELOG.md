@@ -102,6 +102,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   figure shows its unit, as in 1000 nits. Question marks stood in their place.
 - **In-game menu:** Names in any alphabet are drawn: a sound output, a preset you saved, a key of your keyboard such as
   Ğ. Question marks stood in place of the letters the menu did not have, and the ß key was named SS.
+- **Performance panel:** During a benchmark, the panel names each place in your language, as the results do. It gave
+  the names of the default route, in English, for every route.
 
 ## [1.4.2] - 2026-12-23
 

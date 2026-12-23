@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 pub const NS: i64 = 1_000_000_000;
 
@@ -58,7 +59,14 @@ fn string_field(line: &str, key: &str) -> Option<String> {
     while let Some(c) = chars.next() {
         match c {
             '"' => return Some(out),
-            '\\' => out.push(chars.next()?),
+            '\\' => out.push(match chars.next()? {
+                'u' => {
+                    let code = u32::from_str_radix(chars.as_str().get(..4)?, 16).ok()?;
+                    chars.nth(3);
+                    char::from_u32(code)?
+                }
+                c => c,
+            }),
             c => out.push(c),
         }
     }
@@ -133,6 +141,25 @@ pub fn compare(text: &str) -> Option<(usize, usize)> {
     let configs = usize::try_from(int_field(text, "configs")?).ok().filter(|n| (2..=4).contains(n))?;
     let config = usize::try_from(int_field(text, "config")?).ok().filter(|&k| (1..=configs).contains(&k))?;
     Some((config, configs))
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Place {
+    pub name: String,
+    pub day_then_night: bool,
+}
+
+pub fn places(text: &str) -> Vec<Arc<Place>> {
+    let mut out = Vec::new();
+    let mut rest = text;
+    while let Some(at) = rest.find("\"place\"") {
+        let object = &rest[at..];
+        let one = &object[..object.find('}').unwrap_or(object.len())];
+        let Some(name) = string_field(one, "place").filter(|name| !name.is_empty()) else { return Vec::new() };
+        out.push(Arc::new(Place { name, day_then_night: bool_field(one, "day_then_night").unwrap_or(false) }));
+        rest = &object[one.len()..];
+    }
+    out
 }
 
 fn float_field(line: &str, key: &str) -> Option<f64> {
@@ -495,6 +522,19 @@ mod tests {
     use super::*;
 
     const HZ: i64 = 10_000_000;
+
+    #[test]
+    fn the_places_of_a_route_come_from_its_plan() {
+        let text = r#"{"format":"coroq-virage-plan","rounds":1,"passes":[{"zone":2,"warmup":false,"round":1}],"route":{"name":"virage-reference",
+            "places":[{"place":"Route des îles","day_then_night":true},{"place":"L\u0027île \"nord\"","day_then_night":false}],
+            "parts":[{"part":"island-road","seconds":60}]}}"#;
+        let named = |name: &str, day_then_night: bool| Arc::new(Place { name: name.to_owned(), day_then_night });
+        assert_eq!(places(text), [named("Route des îles", true), named("L'île \"nord\"", false)]);
+        assert_eq!(plan(text), Some(vec![(2, false, 1)]));
+        assert!(places(r#"{"route":{"name":"virage-reference-1"}}"#).is_empty());
+        assert!(places(r#"{"places":[{"place":"Côte"},{"place":""}]}"#).is_empty());
+        assert!(places(r#"{"places":[{"place":"Côte"},{"place":"\u00"}]}"#).is_empty());
+    }
 
     fn flown() -> Run {
         let mut run = Run::new(vec![Pass { zone: 1, warmup: false, round: 1, seconds: 60.0 }], None);

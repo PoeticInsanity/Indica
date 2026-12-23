@@ -1,8 +1,9 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use super::run::{Phase, Results, Stats};
-use super::{Ask, Look, Said, zone_name};
+use super::run::{Phase, Place, Results, Stats};
+use super::{Ask, Look, Said};
+use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stage {
@@ -60,12 +61,12 @@ impl Stage {
     }
 }
 
-pub(in crate::overlay) fn look(stage: Stage, said: Said) -> Look {
-    let (phase, zone) = match stage {
-        Stage::Loading | Stage::Asked => (Phase::Loading, 0),
-        Stage::WarmUp => (Phase::Warmup, 2),
-        Stage::Measure => (Phase::Flight, 2),
-        _ => (Phase::Done, 6),
+pub(in crate::overlay) fn look(stage: Stage, said: Said, place: &str) -> Look {
+    let (phase, started) = match stage {
+        Stage::Loading | Stage::Asked => (Phase::Loading, false),
+        Stage::WarmUp => (Phase::Warmup, true),
+        Stage::Measure => (Phase::Flight, true),
+        _ => (Phase::Done, true),
     };
     let left = match stage {
         Stage::Loading | Stage::Asked => 764.0,
@@ -74,7 +75,7 @@ pub(in crate::overlay) fn look(stage: Stage, said: Said) -> Look {
         _ => 0.0,
     };
     Look {
-        zone_name: zone_name(zone),
+        place: started.then(|| Arc::new(Place { name: place.to_owned(), day_then_night: true })),
         round: 2,
         rounds: 3,
         config: 1,

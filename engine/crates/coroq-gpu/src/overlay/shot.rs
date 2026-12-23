@@ -61,6 +61,7 @@ pub struct Shot {
     pub reduced: bool,
     pub panel: Option<Panel>,
     pub bench: Option<Stage>,
+    pub place: String,
     pub signs: Vec<Sign>,
     pub notice: Option<String>,
     pub at: Option<f32>,
@@ -645,7 +646,7 @@ pub fn take(shot: &Shot, background: &Path) -> Result<Taken, String> {
         super::hide_corner();
     }
     if let Some(stage) = shot.bench {
-        super::bench::capture(stage);
+        super::bench::capture(stage, &shot.place);
     }
     crate::presentation::splash::set_clock(shot.at);
     super::signs::capture::show(&shot.signs, shot.notice.clone());

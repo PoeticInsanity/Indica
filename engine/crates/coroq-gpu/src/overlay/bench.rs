@@ -21,6 +21,7 @@ use std::time::{Duration, Instant};
 
 use super::panel::draw::DrawList;
 pub(in crate::overlay) use run::Phase;
+pub(in crate::overlay) use run::Place;
 pub(in crate::overlay) use run::Results;
 use run::{Frame, Run};
 
@@ -31,11 +32,6 @@ const RISE: Duration = Duration::from_millis(160);
 const FALL: Duration = Duration::from_millis(220);
 const STEP: Duration = Duration::from_millis(16);
 const ZONES: [f64; 6] = [60.0, 60.0, 60.0, 51.0, 46.0, 172.0];
-const ZONE_NAMES: [&str; 6] = ["Abismo Key Road", "Downtown", "Atlantic Coast", "Port Gellhorn Road", "Jason's House", "Fast Drive"];
-
-fn zone_name(zone: usize) -> Option<&'static str> {
-    ZONE_NAMES.get(zone.wrapping_sub(1)).copied()
-}
 
 pub(super) fn run_dir() -> Option<PathBuf> {
     std::env::var_os("BENCHMARK_RUN_DIR").filter(|v| !v.is_empty()).map(PathBuf::from)
@@ -203,7 +199,7 @@ pub(in crate::overlay) fn said_with(t: impl Fn(&str) -> String) -> Said {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(in crate::overlay) struct Look {
-    pub zone_name: Option<&'static str>,
+    pub place: Option<Arc<Place>>,
     pub round: usize,
     pub rounds: usize,
     pub config: usize,
@@ -219,8 +215,8 @@ pub(in crate::overlay) struct Look {
 }
 
 #[cfg(feature = "overlay-shot")]
-pub(super) fn capture(stage: given::Stage) {
-    *LOOK.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(given::look(stage, said())));
+pub(super) fn capture(stage: given::Stage, place: &str) {
+    *LOOK.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(given::look(stage, said(), place)));
     REVISION.fetch_add(1, Ordering::Release);
     super::set_shown(super::Place::Bench, apart());
 }
@@ -230,10 +226,14 @@ pub(super) fn settled() -> bool {
     card::settled()
 }
 
-fn plan(dir: &std::path::Path) -> (Vec<run::Pass>, Option<run::Times>, Option<(usize, usize)>) {
+fn plan(dir: &std::path::Path) -> (Vec<run::Pass>, Vec<Arc<Place>>, Option<run::Times>, Option<(usize, usize)>) {
     let read = |name: &str| std::fs::read_to_string(dir.join(name)).ok();
     let text = read("bench-plan.json");
     let compare = text.as_deref().and_then(run::compare);
+    let places = text.as_deref().map_or_else(Vec::new, run::places);
+    for place in &places {
+        super::menu::font::ask(&place.name);
+    }
     let times = read("bench-time.json").and_then(|t| run::times(&t));
     let seconds = |i: usize, zone: usize| {
         std::env::var(format!("BENCHMARK_P{i}_SCENARIO_SECONDS"))
@@ -261,12 +261,13 @@ fn plan(dir: &std::path::Path) -> (Vec<run::Pass>, Option<run::Times>, Option<(u
         passes = passes.len(),
         warm_up = passes.iter().filter(|p| p.warmup).count(),
         runs = passes.iter().map(|p| p.round).max().unwrap_or(1),
+        places = places.len(),
         clock = times.is_some(),
         config = compare.map_or(0, |c| c.0),
         configs = compare.map_or(0, |c| c.1),
         "benchmark overlay: the run's plan"
     );
-    (passes, times, compare)
+    (passes, places, times, compare)
 }
 
 fn now_ns() -> i64 {
@@ -308,7 +309,7 @@ fn asked(dir: &std::path::Path) -> Option<Ask> {
 fn watch() {
     let Some(dir) = run_dir() else { return };
     let path = dir.join("scenario.jsonl");
-    let (passes, times, compare) = plan(&dir);
+    let (passes, places, times, compare) = plan(&dir);
     let mut run = Run::new(passes, times);
     let mut drain = drain::Watch::start(&run);
     let (mut offset, mut partial) = (0u64, String::new());
@@ -440,7 +441,7 @@ fn watch() {
         let total = run.total().max(1.0);
         let left = run.seconds_left(now_ns()).map(f64::round);
         let look = Look {
-            zone_name: zone_name(run.zone),
+            place: run.zone.checked_sub(1).and_then(|at| places.get(at)).cloned(),
             round: run.round,
             rounds: run.rounds,
             config: compare.map_or(0, |c| c.0),

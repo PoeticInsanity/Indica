@@ -698,6 +698,10 @@ internal static class BenchChecks {
         var back = Benchmark.RouteOf(run);
         Need(back.Name == "virage-reference" && !back.Builtin && back.Camera && back.Commit == cam.Commit && back.Zones.Select(z => z.Seconds).SequenceEqual(cam.Zones.Select(z => z.Seconds))
             && Benchmark.ReadPlan(run).Count == 6 && System.Text.RegularExpressions.Regex.Matches(planText,"\"zone\"").Count == 6 && !planText.Contains("\"config"),"camera: the plan says its route");
+        Benchmark.SavePlan(run,plan,0,0,cam,z => "Place " + z);
+        var places = ((System.Collections.ArrayList)((Dictionary<string,object>)Benchmark.ReadJson(Path.Combine(run,Benchmark.PlanFile))["route"])["places"]).Cast<Dictionary<string,object>>().ToList();
+        Need(places.Select(p => (string)p["place"]).SequenceEqual(Enumerable.Range(1,6).Select(z => "Place " + z)) && places.Select(p => (bool)p["day_then_night"]).SequenceEqual(new[]{ true,true,true,true,true,false })
+            && !planText.Contains("\"place\"") && Benchmark.RouteOf(run).Zones.Length == 6 && Benchmark.ReadPlan(run).Count == 6,"camera: the plan names the places for the panel in the game");
         string plain = Path.Combine(root,"builtin-plan"); Directory.CreateDirectory(plain);
         Benchmark.SavePlan(plain,Benchmark.Plan(false,1,Benchmark.Builtin),0,0,Benchmark.Builtin);
         Need(Benchmark.RouteOf(plain).Builtin && Benchmark.RouteOf(Path.Combine(root,"no-plan-here")).Builtin,"camera: the built-in route read back, and for a plan of an earlier launcher");
@@ -733,6 +737,8 @@ internal static class BenchChecks {
             Environment.SetEnvironmentVariable(Benchmark.RouteVariable,null);
             Need(Benchmark.Routes().Select(r => r.Name).SequenceEqual(new[]{ Benchmark.BuiltinRoute, "virage-reference", "atlantic", "atlantic-day-night" }) && Benchmark.Current.Name == Benchmark.DefaultRoute,
                 "camera: the routes read, the default one");
+            Need(Benchmark.Builtin.Zones.All(Benchmark.DayThenNight) && !Benchmark.Route("atlantic").Zones.Concat(Benchmark.Route("atlantic-day-night").Zones).Any(Benchmark.DayThenNight),
+                "camera: the routes flown at one hour, never said by day then by night");
             Need(!Benchmark.RoutePicker || Benchmark.Offered().Select(r => r.Name).SequenceEqual(new[]{ "virage-reference", "atlantic", "atlantic-day-night", Benchmark.WeatherRouteName }),
                 "camera: the routes offered, the built-in one only when there is no other");
             Environment.SetEnvironmentVariable(Benchmark.RouteVariable,"virage-reference");

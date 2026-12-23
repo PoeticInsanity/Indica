@@ -103,7 +103,7 @@ internal sealed partial class Shell {
             var route = selectedRoute ?? Benchmark.Current;
             string asked = (Environment.GetEnvironmentVariable(Benchmark.RouteVariable) ?? "").Trim();
             var plan = passes ?? Benchmark.WindowPlan(warm,runs,route,zone);
-            Benchmark.SavePlan(run,plan,config,configs,route);
+            Benchmark.SavePlan(run,plan,config,configs,route,z => ZoneName(route,z));
             int paths = Benchmark.WritePaths(run,plan,route);
             if (Diagnostics.Enabled)
                 Diagnostics.LauncherLog(home,"Benchmark run: route " + route.Name + " (" + route.Zones.Length + " zones" + (route.Camera ? ", flown by the camera" : "") +
