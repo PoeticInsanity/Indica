@@ -3016,6 +3016,7 @@ internal static class Checks {
         try { act(); } catch (T) { return true; }
         return false;
     }
+    static readonly System.Text.RegularExpressions.Regex LooseMark = new System.Text.RegularExpressions.Regex(@" [:;?!\u00BB%]|(?<![\s?!.\u2026])[:;?!\u00BB%](?=\s|$)|\u00AB(?![\u00A0\u202F])");
     static IEnumerable<string> ArgumentsIn(string text) {
         return System.Text.RegularExpressions.Regex.Matches(text,@"\{[0-9]+[^}]*\}")
             .Cast<System.Text.RegularExpressions.Match>().Select(m => m.Value).Distinct().OrderBy(v => v);
@@ -4197,6 +4198,8 @@ internal static class Checks {
                     Check(GameMenu.Texts("pl")["panel.frame_generation"] == "Generowanie klatek");
                 }
                 var english = new Locale("en").Strings;
+                Check(new[]{"FPS : 60","FPS: 60","50 %","Prêt ?","\u00AB jeu\u00A0\u00BB","\u00ABjeu\u00A0\u00BB","\u00AB\u00A0jeu \u00BB"}.All(t => LooseMark.IsMatch(t))
+                    && !LooseMark.IsMatch("\u00AB\u00A0FPS\u00A0\u00BB\u00A0: 60, 50\u00A0%\u00A0; prêt\u00A0?! 21:30, 16:9, https://coroq.app, C:\\Jeux"));
                 foreach (string code in Locale.Codes) {
                     var spoken = new Locale(code); var table = spoken.Strings; bool chinese = code == "zh-CN";
                     Check(spoken.Sentences(new string[0]) == "" && spoken.Sentences(new[]{ "1.","2." }) == (chinese ? "1.2." : "1. 2.") && spoken.Series(new[]{ "1","2" }) == (chinese ? "1\u30012" : "1, 2"));
@@ -4204,6 +4207,8 @@ internal static class Checks {
                     Check(table.Count == english.Count && english.Keys.All(k => table.ContainsKey(k) && !String.IsNullOrWhiteSpace(table[k])));
                     foreach (var key in english.Keys)
                         Check(ArgumentsIn(english[key]).SequenceEqual(ArgumentsIn(table[key])));
+                    if (code == "fr") foreach (var text in table.Concat(GameMenu.Texts(code)))
+                        if (LooseMark.IsMatch(text.Value)) throw new InvalidOperationException("language: fr/" + text.Key + " needs a no-break space beside its mark: " + text.Value);
                     if (code == "pl" || code == "zh-CN") {
                         var menu = GameMenu.Texts(code);
                         var reference = GameMenu.Texts("en");
