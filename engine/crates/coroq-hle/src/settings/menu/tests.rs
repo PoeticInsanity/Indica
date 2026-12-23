@@ -873,6 +873,66 @@ fn a_switch_left_to_the_title_rests_in_the_middle_and_turns_either_way() {
     }
 }
 
+fn arrows(s: &State, item: Item) -> [bool; 2] {
+    let row = view::sheet(s).rows.into_iter().find(|row| row.key == item.key()).expect("its row");
+    let Control::Stepper { less, more, .. } = row.control else { panic!("{:?}", row.control) };
+    [less, more]
+}
+
+#[test]
+fn nothing_is_on_the_left_of_a_value_left_to_the_game() {
+    let mut s = menu();
+    let now = |s: &State, item: Item| model::choices(s, item).unwrap().now;
+    let shadows = table().together.iter().position(|together| together.name == "shadow_quality").unwrap();
+    let members: Vec<usize> = table().together[shadows].levels[0].values.iter().map(|&(i, _)| i).collect();
+    let alone = ["gamma", "directional_shadow_quality", "directional_screen_space_shadow_quality"];
+    let mut rows = vec![(Item::Together(shadows as u8), members)];
+    rows.extend(alone.map(|key| (setting(&s, key), vec![model::option(&s, key).unwrap()])));
+    for (item, members) in rows {
+        let label = model::label(&s, item);
+        for i in members {
+            s.opts[i] = Opt { def: s.opts[i].def, wanted: None, running: None, queued: None, title: None, env: None };
+        }
+        nav::go_to(&mut s, item);
+        let at = nav::laid(&s).position(item).unwrap_or_else(|| panic!("{label}: no row"));
+        if model::choices(&s, item).unwrap().look != Look::Segments {
+            assert_eq!(arrows(&s, item), [false, true], "{label}");
+        }
+        for pad in [false, true] {
+            s.menu.pad = pad;
+            press(&mut s, LEFT);
+            assert_eq!(now(&s, item), None, "{label}, controller: {pad}");
+        }
+        nav::click(&mut s, Hit::Less(at));
+        assert_eq!(now(&s, item), None, "{label}: the pointer");
+        for notches in [1, -1] {
+            nav::wheel(&mut s, notches);
+            assert_eq!(now(&s, item), None, "{label}: the wheel");
+        }
+        press(&mut s, RIGHT);
+        assert_eq!(now(&s, item), Some(0), "{label}");
+        press(&mut s, LEFT);
+        nav::wheel(&mut s, -1);
+        assert_eq!(now(&s, item), Some(0), "{label}");
+        pick::discard(&mut s);
+    }
+}
+
+#[test]
+fn an_arrow_is_gray_where_the_card_offers_nothing_more() {
+    let _card = Shown::on(Tier::Amd);
+    let mut s = menu();
+    let item = setting(&s, "frame_generation");
+    put(&mut s, "frame_generator", Some("fsr"));
+    put(&mut s, "frame_generation", Some("2x"));
+    let twice = model::choices(&s, item).unwrap();
+    assert!(twice.now.unwrap() + 1 < twice.names.len());
+    nav::go_to(&mut s, item);
+    assert_eq!(arrows(&s, item), [true, false]);
+    press(&mut s, RIGHT);
+    assert_eq!(model::choices(&s, item).unwrap().now, twice.now);
+}
+
 #[test]
 fn the_left_column_shows_what_the_pointer_is_over_and_what_it_presses() {
     let mut s = menu();

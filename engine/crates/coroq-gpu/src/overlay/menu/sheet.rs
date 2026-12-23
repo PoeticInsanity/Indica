@@ -70,7 +70,7 @@ pub enum Control {
     Info { text: String, figures: bool },
     Switch { on: Option<bool>, word: String },
     Segments { names: Vec<String>, picked: Option<usize>, lists: bool },
-    Stepper { value: String, figures: bool, at: Option<usize>, count: usize, gauge: Option<(usize, usize)> },
+    Stepper { value: String, figures: bool, less: bool, more: bool, gauge: Option<(usize, usize)> },
     Slider { value: String, figures: bool, at: usize, last: usize },
     List { value: String, figures: bool },
     Keys { keys: Vec<String>, at: Option<usize>, waiting: bool },

@@ -116,12 +116,13 @@ fn control(s: &State, item: Item, names: &Names, focused: bool) -> Control {
         }
         Item::ResetKeys | Item::ResetPad => Control::Action { word: tr("menu.action.reset") },
         Item::Restart => Control::Action { word: tr("menu.changes.restart") },
-        _ => model::choices(s, item).map_or(Control::None, of_choices),
+        _ => model::choices(s, item).map_or(Control::None, |choices| of_choices(s, item, choices)),
     }
 }
 
-fn of_choices(choices: choices::Choices) -> Control {
+fn of_choices(s: &State, item: Item, choices: choices::Choices) -> Control {
     let (count, at) = (choices.names.len(), choices.now);
+    let leads = |up| nav::beside(s, item, &choices, up).is_some();
     let value = choices.value().to_owned();
     let figures = figures(&value);
     match choices.look {
@@ -130,10 +131,12 @@ fn of_choices(choices: choices::Choices) -> Control {
             Control::Segments { names: choices.names, picked: at, lists: choices::listed_when_squeezed() }
         }
         Look::Segments if choices::listed_when_squeezed() => Control::List { value, figures },
-        Look::Segments | Look::Steps | Look::Levels => Control::Stepper { value, figures, at, count, gauge: choices.gauge },
+        Look::Segments | Look::Steps | Look::Levels => {
+            Control::Stepper { value, figures, less: leads(false), more: leads(true), gauge: choices.gauge }
+        }
         Look::Slider => match at {
             Some(at) => Control::Slider { value, figures, at, last: count.saturating_sub(1) },
-            None => Control::Stepper { value, figures, at, count, gauge: None },
+            None => Control::Stepper { value, figures, less: leads(false), more: leads(true), gauge: None },
         },
         Look::List => Control::List { value, figures },
     }

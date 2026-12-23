@@ -139,6 +139,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher and in-game menu:** A name and its value are written as the language does in the message of a repair, of
   a configuration kept from the benchmark, in a copied benchmark and in the note of a suspended frame generation:
   French kept no space before the colon, and Chinese had the English one.
+- **In-game menu:** On a row left to the game ("Default"), the left arrow is gray and does nothing, as in the
+  launcher. One press jumped to the highest value, such as "Ultra" shadows. An arrow is also gray when your card
+  offers nothing more on its side, as at ×2 with FSR on an AMD card.
 - **Launcher and in-game menu:** The choices of "Limit applies to" say what they count: the displayed FPS or the
   rendered FPS. They said only "Displayed" and "Rendered". In French, they and the word beside the FPS in the
   performance panel now agree with FPS, as the choices of the large figure do.

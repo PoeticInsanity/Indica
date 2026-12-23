@@ -251,12 +251,13 @@ pub(super) fn control(p: &mut Paint, row: &Row, mid: f32, share: f32, open: bool
                 if *lists {
                     closed_list(p, row, name, false, mid, value, open);
                 } else {
-                    stepper(p, at, name, false, *picked, names.len(), None, mid, value);
+                    let leads = [picked.is_some_and(|k| k > 0), picked.is_none_or(|k| k + 1 < names.len())];
+                    stepper(p, at, name, false, leads, None, mid, value);
                 }
             }
         },
-        Control::Stepper { value: text, figures, at: k, count, gauge } => {
-            stepper(p, at, text, *figures, *k, *count, *gauge, mid, value);
+        Control::Stepper { value: text, figures, less, more, gauge } => {
+            stepper(p, at, text, *figures, [*less, *more], *gauge, mid, value);
         }
         Control::Slider { value: text, figures, at: k, last } => slider(p, at, text, *figures, *k, *last, mid, value),
         Control::List { value: text, figures } => closed_list(p, row, text, *figures, mid, value, open),
@@ -345,14 +346,11 @@ fn stepper(
     row: usize,
     text: &str,
     figures: bool,
-    at: Option<usize>,
-    count: usize,
+    [less, more]: [bool; 2],
     gauge: Option<(usize, usize)>,
     mid: f32,
     ink: Rgba,
 ) {
-    let less = at.is_none_or(|k| k > 0);
-    let more = at.is_none_or(|k| k + 1 < count);
     for (icon, x, live) in [(Icon::Previous, CONTROL + 6., less), (Icon::Next, CONTROL_END - 24., more)] {
         p.icon(icon, x, mid, 18., ink.fade(if live { 1. } else { 0.3 }));
     }

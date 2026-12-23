@@ -129,9 +129,33 @@ internal sealed partial class Shell {
                 foreach (string id in NamedLists) { var row = all.RowNow(id); need(row.Kind == RowKind.Step && row.Levels == (id == "upscaler_mode"),id + ": the arrows come back with COROQ_LAUNCHER_LISTS=0"); }
             } finally { Environment.SetEnvironmentVariable("COROQ_LAUNCHER_LISTS",before); }
             SettingListKeyChecks(home,need);
+            SettingArrowChecks(home,need);
         } finally { Motion.Still = still; }
         Console.WriteLine("settingLists: " + seen + " checks: the upscaling mode is a list on every page and in the search, with the size of each mode and the reason of the ones out of reach, in " + Locale.Codes.Length
-            + " languages; names open as a list, figures do not; segments too wide for their row close into a list (" + String.Join(", ",closedUp) + "); the keyboard and the controller open it, move in it, take a choice or leave it");
+            + " languages; names open as a list, figures do not; segments too wide for their row close into a list (" + String.Join(", ",closedUp) + "); the keyboard and the controller open it, move in it, take a choice or leave it; nothing is on the left of a value left to the game, for the keys, the controller and the wheel");
+    }
+
+    static void SettingArrowChecks(string home,Action<bool,string> need) {
+        var shell = KitWindow(home,"en");
+        try {
+            shell.demoGraphics = GraphicsSettings.Defaults();
+            shell.OpenTab(shell.prefs.library[0],"settings"); Settle();
+            foreach (string id in new[]{"ray_tracing_quality","gamma"}) {
+                need(shell.RowDrawn(id) != null,id + " has a row"); Settle();
+                Func<StepControl> step = () => shell.pane.Rows[id].Control as StepControl;
+                Func<string> value = () => shell.RowNow(id).Value;
+                need(step() != null && value() == shell.M("menu.hint.default"),id + " starts left to the game (" + value() + ")");
+                var lit = Below<Button>(step()).Select(b => b.IsEnabled).ToArray();
+                need(lit.SequenceEqual(new[]{false,true}),id + ": nothing on the left of a value left to the game (" + String.Join(", ",lit) + ")");
+                FocusStop(shell.pane.Rows[id].View.Host); Settle();
+                need(step().IsKeyboardFocused,id + " takes the focus");
+                PressKey(shell,Key.Left); need(value() == shell.M("menu.hint.default"),id + ": the left arrow (" + value() + ")");
+                shell.Move(Focused,FocusNavigationDirection.Left); Settle(); need(value() == shell.M("menu.hint.default"),id + ": the controller (" + value() + ")");
+                foreach (int turn in new[]{120,-120}) { Wheel(step(),turn); need(value() == shell.M("menu.hint.default"),id + ": the wheel (" + value() + ")"); }
+                shell.Move(Focused,FocusNavigationDirection.Right); Settle();
+                need(value() == shell.RowNow(id).Labels[0],id + ": right takes the first value (" + value() + ")");
+            }
+        } finally { shell.Close(); }
     }
 
     static void Wheel(UIElement over,int delta) {

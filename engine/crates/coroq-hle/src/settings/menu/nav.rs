@@ -330,18 +330,22 @@ fn step(s: &mut State, item: Item, up: bool) {
         s.menu.note = Some(why);
         return;
     }
-    let count = choices.names.len();
-    let free = |&k: &usize| model::choice_reason(s, item, k).is_none();
     let to = match choices.now {
-        Some(k) if choices.look == Look::Switch => Some(1 - k.min(1)),
-        Some(k) if up => (k + 1..count).find(free),
-        Some(k) => (0..k).rev().find(free),
-        None if choices.look == Look::Switch => Some(usize::from(up)),
-        None if up => (0..count).find(free),
-        None => (0..count).rev().find(free),
+        _ if choices.look != Look::Switch => beside(s, item, &choices, up),
+        Some(k) => Some(1 - k.min(1)),
+        None => Some(usize::from(up)),
     };
     if let Some(to) = to {
         pick::choose(s, item, to);
+    }
+}
+
+pub(super) fn beside(s: &State, item: Item, choices: &choices::Choices, up: bool) -> Option<usize> {
+    let free = |&k: &usize| model::choice_reason(s, item, k).is_none();
+    match choices.now {
+        Some(k) if !up => (0..k).rev().find(free),
+        None if !up => None,
+        now => (now.map_or(0, |k| k + 1)..choices.names.len()).find(free),
     }
 }
 
