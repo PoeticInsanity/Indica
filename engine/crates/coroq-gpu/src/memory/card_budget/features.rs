@@ -368,8 +368,9 @@ mod tests {
 
     #[test]
     fn only_what_costs_no_pc_memory_gives_way_to_frame_generation_on_a_tight_card() {
-        use crate::memory::card_budget::Figures;
+        use crate::memory::card_budget::{Figures, limits::ACardOf};
         let stops = |budget_mb: u64| {
+            let _card = ACardOf::mib(budget_mb);
             let budget = budget_mb * MB;
             let f = Figures { budget, system: budget, used: 0, shared: 0 };
             [0, 2].map(|each| {

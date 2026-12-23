@@ -175,7 +175,8 @@ mod kept_high_tests {
 
     #[test]
     fn frame_generation_s_margin_costs_an_8_gb_card_at_3x_none_of_its_kept_mips() {
-        use crate::memory::card_budget::{Figures, features::with_generated};
+        use crate::memory::card_budget::{Figures, features::with_generated, limits::ACardOf};
+        let _card = ACardOf::mib(8192);
         let budget = 7_209 * MIB;
         let kept_by = |each, used| {
             with_generated(each, || {

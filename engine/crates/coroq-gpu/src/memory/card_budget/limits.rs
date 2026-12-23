@@ -36,7 +36,33 @@ thread_local! {
     pub static CAPTURE: std::cell::Cell<Option<(u64, u64)>> = const { std::cell::Cell::new(None) };
 }
 
+#[cfg(test)]
+thread_local! {
+    static CARD: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
+}
+
+#[cfg(test)]
+pub(crate) struct ACardOf(Option<u64>);
+
+#[cfg(test)]
+impl ACardOf {
+    pub(crate) fn mib(mib: u64) -> Self {
+        Self(CARD.replace(Some(mib << 20)))
+    }
+}
+
+#[cfg(test)]
+impl Drop for ACardOf {
+    fn drop(&mut self) {
+        CARD.set(self.0);
+    }
+}
+
 fn capacity() -> u64 {
+    #[cfg(test)]
+    if let Some(bytes) = CARD.get() {
+        return bytes;
+    }
     #[cfg(feature = "menu-captures")]
     if let Some((bytes, _)) = CAPTURE.get() {
         return bytes;

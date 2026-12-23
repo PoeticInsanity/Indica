@@ -311,9 +311,11 @@ fn save(path: &Path, text: &str) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::memory::card_budget::limits::ACardOf;
 
     #[test]
     fn world_windows_keep_peaks_and_reset_on_a_live_change() {
+        let _card = ACardOf::mib(8192);
         let mut s = Session::default();
         let mut w = Window::default();
         let f = Figures { system: 7200 << 20, budget: 6800 << 20, used: 3400 << 20, shared: 0 };

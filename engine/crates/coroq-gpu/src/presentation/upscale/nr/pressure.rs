@@ -268,6 +268,7 @@ impl Pressure {
 mod tests {
     use super::super::texture_bytes;
     use super::*;
+    use crate::memory::card_budget::limits::ACardOf;
     use crate::memory::card_budget::pressure::{CALM, LOWER};
 
     fn figures(budget: u64, used: u64) -> Option<Figures> {
@@ -389,6 +390,7 @@ mod tests {
     #[test]
     fn a_full_card_of_8_gb_waits_for_room_the_model_can_stay_in() {
         const MB: u64 = 1 << 20;
+        let _card = ACardOf::mib(8192);
         let r = &RIDE_OUT;
         let sizes = [[2560, 1440], [2560, 1440]];
         let at = |used: u64| figures(8192 * MB, used * MB);
@@ -527,6 +529,7 @@ mod tests {
 
     #[test]
     fn a_clean_pause_resumes_quickly_and_a_severe_or_repeated_one_waits_longest() {
+        let _card = ACardOf::mib(16_384);
         let r = &RIDE_OUT;
         let sizes = [[2560, 1440], [2560, 1440]];
         let budget = 13_100 << 20;
