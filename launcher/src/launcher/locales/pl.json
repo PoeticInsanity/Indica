@@ -1409,7 +1409,7 @@
   "pageFileFixed": "Plik stronicowania ma stały rozmiar",
   "pageFileConsent": "Windows poprosi o uprawnienia administratora. Zmiana zacznie działać po ponownym uruchomieniu komputera.",
   "pageFileRestore": "Przywróć rozmiar zarządzany przez system",
-  "pageFileRestart": "Uruchom komputer ponownie, aby zastosować zmianę",
+  "pageFileRestart": "Uruchom komputer ponownie, aby zastosować zmianę pliku stronicowania",
   "pageFileFailed": "Nie udało się potwierdzić automatycznego zarządzania. Sprawdź ustawienia pamięci wirtualnej w Windows.",
   "commitLarge": "Stały plik stronicowania jest znacznie większy niż potrzeba i może obniżyć wydajność",
   "commitWhere": "Gdzie: {0}.",

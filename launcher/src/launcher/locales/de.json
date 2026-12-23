@@ -1409,7 +1409,7 @@
   "pageFileFixed": "Die Auslagerungsdatei hat eine feste Größe",
   "pageFileConsent": "Windows fordert Administratorrechte an. Die Änderung wird nach dem Neustart des PCs wirksam.",
   "pageFileRestore": "Vom System verwaltete Größe wiederherstellen",
-  "pageFileRestart": "Starten Sie den PC neu, um die Änderung anzuwenden",
+  "pageFileRestart": "Starten Sie den PC neu, um die Änderung der Auslagerungsdatei anzuwenden",
   "pageFileFailed": "Die automatische Verwaltung konnte nicht bestätigt werden. Prüfen Sie die Einstellungen für den virtuellen Speicher in Windows.",
   "commitLarge": "Die feste Größe der Auslagerungsdatei liegt weit über dem geschätzten Bedarf und kann die Leistung beeinträchtigen",
   "commitWhere": "Wo: {0}.",

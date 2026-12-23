@@ -1409,7 +1409,7 @@
   "pageFileFixed": "The paging file has a fixed size",
   "pageFileConsent": "Windows will ask for administrator approval. The change takes effect when you restart your PC.",
   "pageFileRestore": "Restore system managed size",
-  "pageFileRestart": "Restart your PC to apply the change",
+  "pageFileRestart": "Restart your PC to apply the paging file change",
   "pageFileFailed": "Couldn’t confirm automatic management. Check the virtual memory settings in Windows.",
   "commitLarge": "The fixed paging file size is much larger than needed and may reduce performance",
   "commitWhere": "Where: {0}.",

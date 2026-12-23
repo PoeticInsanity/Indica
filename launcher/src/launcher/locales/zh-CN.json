@@ -1409,7 +1409,7 @@
   "pageFileFixed": "分页文件大小固定",
   "pageFileConsent": "Windows 将请求管理员权限。重启电脑后更改生效。",
   "pageFileRestore": "恢复系统管理的大小",
-  "pageFileRestart": "重启电脑以应用更改",
+  "pageFileRestart": "重启电脑以应用分页文件的更改",
   "pageFileFailed": "无法确认是否已启用自动管理。请检查 Windows 虚拟内存设置。",
   "commitLarge": "固定的分页文件过大，可能会降低性能",
   "commitWhere": "位置：{0}。",

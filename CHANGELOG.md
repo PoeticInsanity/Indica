@@ -193,6 +193,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher:** The two lines of the title of an agent's request no longer touch each other.
 - **Launcher:** A search in the settings that finds nothing says so in the middle of the page, as the one in a game's
   settings does. The words were small, in a corner of an empty page.
+- **Launcher:** Once the page file is back in the hands of Windows, the notice says what the restart is for: the
+  change of the page file.
 - **Engine and performance:** The log said what the engine was doing during a stop only when the stop lasted less than
   two seconds. The longest ones, such as a change of DLSS mode that took 2.5 seconds, had no such line. They have it
   now.

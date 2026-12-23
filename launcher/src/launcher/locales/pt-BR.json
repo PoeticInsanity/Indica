@@ -1409,7 +1409,7 @@
   "pageFileFixed": "O arquivo de paginação tem tamanho fixo",
   "pageFileConsent": "O Windows solicitará permissão de administrador. A alteração entrará em vigor quando você reiniciar o PC.",
   "pageFileRestore": "Restaurar o tamanho gerenciado pelo sistema",
-  "pageFileRestart": "Reinicie o PC para aplicar a alteração",
+  "pageFileRestart": "Reinicie o PC para aplicar a alteração do arquivo de paginação",
   "pageFileFailed": "Não foi possível confirmar o gerenciamento automático. Verifique as configurações de memória virtual do Windows.",
   "commitLarge": "O tamanho fixo do arquivo de paginação é muito maior que o necessário e pode reduzir o desempenho",
   "commitWhere": "Onde: {0}.",

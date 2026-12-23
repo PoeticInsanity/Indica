@@ -1409,7 +1409,7 @@
   "pageFileFixed": "Il file di paging ha dimensioni fisse",
   "pageFileConsent": "Windows chiederà l’autorizzazione di un amministratore. La modifica avrà effetto al riavvio del PC.",
   "pageFileRestore": "Ripristina le dimensioni gestite dal sistema",
-  "pageFileRestart": "Riavvia il PC per applicare la modifica",
+  "pageFileRestart": "Riavvia il PC per applicare la modifica del file di paging",
   "pageFileFailed": "Impossibile confermare la gestione automatica. Controlla le impostazioni della memoria virtuale di Windows.",
   "commitLarge": "Le dimensioni fisse del file di paging superano di molto il necessario e possono ridurre le prestazioni",
   "commitWhere": "Dove: {0}.",

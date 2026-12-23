@@ -1409,7 +1409,7 @@
   "pageFileFixed": "Le fichier d’échange a une taille fixe",
   "pageFileConsent": "Windows demandera votre autorisation d’administrateur. La modification prendra effet au redémarrage du PC.",
   "pageFileRestore": "Rétablir la taille gérée par le système",
-  "pageFileRestart": "Redémarrez le PC pour appliquer",
+  "pageFileRestart": "Redémarrez le PC pour appliquer le changement du fichier d’échange",
   "pageFileFailed": "Impossible de confirmer la gestion automatique. Vérifiez les paramètres de mémoire virtuelle de Windows.",
   "commitLarge": "La taille fixe du fichier d’échange dépasse largement le besoin estimé et peut réduire les performances",
   "commitWhere": "Où : {0}.",
