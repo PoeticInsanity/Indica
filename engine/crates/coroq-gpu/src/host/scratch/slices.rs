@@ -159,6 +159,18 @@ pub(crate) fn copy_sources() -> String {
             "COROQ_UPLOAD_SLICES=0"
         },
     ) + &in_card()
+        + &idle(alive[3], alive[4])
+}
+
+fn idle(chunks: u64, bytes: u64) -> String {
+    let [times, gone] = super::COLD_GONE.each_ref().map(|c| c.load(Ordering::Relaxed));
+    format!(
+        "; {chunks} scratch chunks idle ({:.1} MB), let go in the PC's memory after ten seconds unused {:.1} MB in {times} \
+         times since the start (COROQ_PC_SCRATCH_BACK {})",
+        bytes as f64 / 1e6,
+        gone as f64 / 1e6,
+        if crate::memory::commit::compact::scratch_back() { "on" } else { "off" }
+    )
 }
 
 fn in_card() -> String {

@@ -3,6 +3,7 @@
 
 use super::*;
 
+mod cold;
 mod slices;
 pub(super) mod surplus;
 
@@ -85,6 +86,7 @@ pub(super) struct Spare<T> {
     last_alloc_frame: [u64; 2],
     cap: u64,
     card_cap: u64,
+    cold: cold::Cold,
 }
 
 impl<T> Spare<T> {
@@ -108,6 +110,7 @@ impl<T> Spare<T> {
             last_alloc_frame: [0; 2],
             cap,
             card_cap: card_cap(tight),
+            cold: cold::Cold::default(),
         }
     }
 
@@ -123,6 +126,8 @@ impl<T> Spare<T> {
             let bin = usize::from(size == BLOCK_BYTES);
             self.unused[bin] -= 1;
             self.min_unused[bin] = self.min_unused[bin].min(self.unused[bin]);
+        } else {
+            self.cold.taken(size);
         }
         Some(chunk)
     }
@@ -146,6 +151,8 @@ impl<T> Spare<T> {
         for (chunk, size) in kept {
             if (self.is_card)(&chunk) {
                 self.unused[usize::from(size == BLOCK_BYTES)] += 1;
+            } else {
+                self.cold.given(size);
             }
             if size == FIRST_BLOCK_BYTES {
                 self.first.push(chunk);
@@ -187,11 +194,24 @@ impl<T> Spare<T> {
 
 impl<T> Spare<T> {
     fn shed_pc(&mut self) -> Vec<T> {
+        self.cold.emptied();
+        self.remove_pc([usize::MAX; 2])
+    }
+
+    fn let_go_cold(&mut self) -> Vec<T> {
+        let go = self.cold.look();
+        self.remove_pc(go)
+    }
+
+    fn remove_pc(&mut self, [first, full]: [usize; 2]) -> Vec<T> {
         let is_card = self.is_card;
         let mut removed = Vec::new();
-        for (bin, size) in [(&mut self.full, BLOCK_BYTES), (&mut self.first, FIRST_BLOCK_BYTES)] {
+        for (bin, most, size) in [(&mut self.full, full, BLOCK_BYTES), (&mut self.first, first, FIRST_BLOCK_BYTES)] {
+            if most == 0 {
+                continue;
+            }
             let before = removed.len();
-            removed.extend(bin.extract_if(.., |c| !is_card(c)));
+            removed.extend(bin.extract_if(.., |c| !is_card(c)).take(most));
             self.bytes -= (removed.len() - before) as u64 * size;
         }
         removed
@@ -199,13 +219,25 @@ impl<T> Spare<T> {
 }
 
 pub(super) fn shed_pc_spares() -> u64 {
-    if !crate::memory::card_budget::shared_pressed() {
-        return 0;
+    if crate::memory::card_budget::shared_pressed() { let_go_of(Spare::shed_pc) } else { 0 }
+}
+
+pub(super) static COLD_GONE: [std::sync::atomic::AtomicU64; 2] = [const { std::sync::atomic::AtomicU64::new(0) }; 2];
+
+pub(super) fn let_go_cold_spares() {
+    if !crate::memory::commit::compact::scratch_back() {
+        return;
     }
+    let bytes = let_go_of(Spare::let_go_cold);
+    COLD_GONE[0].fetch_add(u64::from(bytes != 0), Ordering::Relaxed);
+    COLD_GONE[1].fetch_add(bytes, Ordering::Relaxed);
+}
+
+fn let_go_of(which: impl FnOnce(&mut Spare<ScratchBlock>) -> Vec<ScratchBlock>) -> u64 {
     let (removed, bytes) = {
         let mut pool = IDLE_BLOCKS.lock().unwrap_or_else(|e| e.into_inner());
         let before = pool.bytes;
-        let removed = pool.shed_pc();
+        let removed = which(&mut pool);
         (removed, before - pool.bytes)
     };
     if !removed.is_empty() {

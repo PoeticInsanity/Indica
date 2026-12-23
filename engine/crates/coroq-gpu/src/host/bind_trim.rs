@@ -122,6 +122,7 @@ fn trim_within_caps(frame: u64, pressure: TrimPressure) {
     if shed != 0 {
         tracing::debug!(target: "coroq_gpu::host", shed, "idle list scratch in the PC's memory let go (shared memory pressed)");
     }
+    super::scratch::let_go_cold_spares();
     if pressure != TrimPressure::Calm {
         let removed = {
             use super::card_constants::{CARD_CONST_SPARE, CARD_CONST_SPARE_BYTES};

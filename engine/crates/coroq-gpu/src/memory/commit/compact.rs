@@ -36,6 +36,11 @@ pub(crate) fn tails_back() -> bool {
     *ON.get_or_init(|| read("COROQ_PAGER_TAILS_BACK"))
 }
 
+pub(crate) fn scratch_back() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| read("COROQ_PC_SCRATCH_BACK"))
+}
+
 pub(crate) fn geometry_aside() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| read("COROQ_GEOMETRY_ASIDE"))
