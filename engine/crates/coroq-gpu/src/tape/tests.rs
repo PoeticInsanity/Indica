@@ -1,0 +1,422 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+mod calls;
+mod cards;
+mod held;
+mod mesh;
+mod prepass;
+mod program;
+mod rays;
+mod shade;
+mod stock;
+mod threads;
+mod title;
+mod told;
+
+use std::path::{Path, PathBuf};
+
+use super::event::Event;
+use super::methods::METHODS;
+use super::pack::{Kind, Reader, Writer};
+use super::record::{Asked, FILE, LEAST_MB, PHOTOGRAPHED, PRESENTED, Start, begin};
+use super::{Hook, Player, on_card, on_software_card};
+use crate::device::object::This;
+use crate::raytracing::structures::recorded::Row;
+use title::*;
+
+const ROLE: &str = "COROQ_TEST_TAPE_ROLE";
+const FOLDER: &str = "COROQ_TEST_TAPE_FOLDER";
+const CARD: &str = "COROQ_TEST_TAPE_CARD";
+
+fn role() -> Option<(String, PathBuf)> {
+    Some((std::env::var(ROLE).ok()?, std::env::var_os(FOLDER)?.into()))
+}
+
+fn played_by_a_process_of_its_own(test: &str, role: &str, folder: &Path) -> String {
+    let replacements = folder.join("no-replacement");
+    std::fs::create_dir_all(&replacements).expect("an empty folder of replacements");
+    let mut child = std::process::Command::new(std::env::current_exe().expect("test executable"));
+    child.args(["--exact", &format!("tape::tests::{test}"), "--nocapture", "--test-threads=1"]);
+    child.env(ROLE, role).env(FOLDER, folder).env("COROQ_D3D12_DEBUG", "1").env("COROQ_SHADER_REPLACE", &replacements);
+    match std::env::var(CARD) {
+        Ok(card) => child.env("COROQ_PREFERRED_PCI", card).env("COROQ_RANKED_PROBES", "1"),
+        Err(_) => child.env("COROQ_D3D12_WARP", "1"),
+    };
+    let output = child.output().expect("run the test in a process of its own");
+    let text = format!("{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+    println!("{role}: {text}");
+    assert!(output.status.success() && text.contains("1 passed"), "{role}: {}", output.status);
+    text
+}
+
+const ANOTHER_SOFTWARE_CARD: &str = "COROQ_D3D12_WARP_DLL";
+
+fn on_windows_own_software_card() -> bool {
+    [CARD, ANOTHER_SOFTWARE_CARD].into_iter().all(|other| std::env::var_os(other).is_none())
+}
+
+const ASTRAY: &str = "the card itself built one structure astray";
+const TRIES_WHERE_THE_CARD_ITSELF_BUILDS_ASTRAY: u32 = 6;
+
+fn tries(has: Has) -> u32 {
+    if has == Has::Rays && on_windows_own_software_card() { TRIES_WHERE_THE_CARD_ITSELF_BUILDS_ASTRAY } else { 1 }
+}
+
+fn without_a_fault(text: &str) {
+    let faults: Vec<&str> = text.lines().filter(|line| line.contains("D3D12 debug layer") && line.contains("severity=1")).collect();
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+fn a_card() {
+    told::on_stderr();
+    std::env::var(CARD).map_or_else(|_| on_software_card(), |card| on_card(&card)).expect("the card");
+    crate::pipeline::shader_replace::open().expect("no replacement");
+}
+
+fn texels(resource: This) -> Vec<u8> {
+    let read = std::sync::Mutex::new(Vec::new());
+    let keep = |_: &super::card::Part, _: u64, bytes: &[u8]| {
+        let (_, data) = super::card::Part::read(bytes).expect("a texture");
+        read.lock().expect("the texels").extend_from_slice(data);
+    };
+    let copy = crate::textures::resource::host_copy(resource).expect("a texture on the card");
+    let taker = super::card::Taker::new(crate::host::host().expect("a card"), 0, &keep).expect("room");
+    taker.pictures([&copy].into_iter()).expect("read back");
+    read.into_inner().expect("the texels")
+}
+
+const PASSES: usize = 3;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Has {
+    Nothing,
+    Streams,
+    Rays,
+}
+
+fn frames(has: Has) -> u64 {
+    if has == Has::Nothing { 4 } else { 8 }
+}
+
+fn record(folder: &Path, has: Has, least_mb: [u64; 2]) {
+    a_card();
+    let frames = frames(has);
+    begin(folder, Asked { start: Start::Frame(2), frames, least_mb }).expect("a recording");
+    if has != Has::Nothing {
+        rooms_of_its_own();
+    }
+    let scene = Scene::new(has);
+    scene.filled();
+    assert!(crate::host::idle());
+    crate::pipeline::wait_until_all_made();
+    scene.recorded(1);
+    let before = std::cell::RefCell::new(Vec::new());
+    let checked = |frame: u64| {
+        let picture = texels(scene.picture);
+        let another = picture != *before.borrow() && picture.chunks_exact(4).any(|t| t != &picture[..4]);
+        assert!(another, "frame {frame} shows the same again");
+        before.replace(picture);
+        if let Some(rays) = &scene.rays {
+            rays.kept(folder, frame);
+        }
+    };
+    if has == Has::Nothing {
+        for frame in 1..=frames + 8 {
+            scene.recorded(frame + 1);
+            scene.sent(frame);
+            scene.presented();
+            checked(frame);
+        }
+    } else {
+        threads::side_by_side(&scene, frames + 8, checked);
+    }
+    crate::host::host().expect("a card").log_messages();
+}
+
+fn photographed(folder: &Path) -> [u64; 4] {
+    let reader = Reader::open(&folder.join(FILE)).expect("the recording");
+    let fact = reader.of(Kind::Facts).find(|chunk| chunk.a == PHOTOGRAPHED).expect("when the photograph was taken");
+    let bytes = reader.bytes(fact).expect("a fact");
+    std::array::from_fn(|n| u64::from_le_bytes(bytes[n * 8..n * 8 + 8].try_into().expect("a word")))
+}
+
+const STRUCTURES: &str = "ray tracing structures";
+
+fn play(folder: &Path, has: Has, frames: u64, alike: bool) -> Vec<bool> {
+    a_card();
+    let mut player = Player::open(folder, None).expect("a recording");
+    player.compare_reads(true);
+    assert_eq!(player.frames() as u64, frames);
+    player.prepare().expect("ready");
+    let rays = (has == Has::Rays).then(rays::Again::new);
+    let [.., presented] = photographed(folder);
+    let mut same = Vec::new();
+    let mut apart = Vec::new();
+    let mut unlike = Vec::new();
+    let mut rows = std::collections::BTreeMap::new();
+    let mut held = Vec::new();
+    let mut tables = |player: &Player, when: &str, frame: usize| {
+        for table in player.compared(frame).expect("the recorded tables") {
+            println!("{when}, tables of frame {frame}: {table:?}");
+            *rows.entry(table.table).or_insert(0) += table.same;
+            if !table.all_the_same() {
+                unlike.push(format!("{when}, frame {frame}: {table:?}"));
+            }
+        }
+    };
+    for pass in 0..PASSES {
+        if pass > 0 {
+            println!("again: {:?}", player.again(true).expect("back at the start"));
+        }
+        tables(&player, "at the start", 0);
+        for frame in 0..player.frames() {
+            let played = player.frame(frame).expect("played");
+            tables(&player, "played", frame + 1);
+            let now = player.on_the_card().expect("all the card holds");
+            assert_eq!(super::OnTheCard::from_text(&now.text()).as_ref(), Some(&now));
+            match held.get(frame) {
+                Some(first) => {
+                    let table = now.against(first);
+                    println!("pass {pass}, frame {frame}, against the first pass: {table:?}");
+                    if table.same == 0 || table.different + table.missing > 0 {
+                        apart.push(format!("pass {pass}, frame {frame}, against the first pass: {table:?}"));
+                    }
+                }
+                None => held.push(now),
+            }
+            assert_eq!(played.planes.len(), 1);
+            assert!(played.card.is_some_and(|card| card.busy.as_nanos() > 0 && card.busy <= card.span), "{:?}", played.card);
+            let difference = played.planes[0].difference();
+            println!("pass {pass}, frame {frame}: {difference:?}, {} calls, slots {:?}, {:?}", played.calls, played.slots, played.card);
+            let reads = played.reads.expect("the reads are compared");
+            println!("pass {pass}, frame {frame}: {reads:?}");
+            reads.first.iter().for_each(|read| println!("    {read:x?} at {}", player.name_of(read.step)));
+            if reads.same == 0 || (reads.other, reads.by_the_card) != (0, 0) {
+                apart.push(format!("pass {pass}, frame {frame}: {reads:?}"));
+            }
+            let ends = rays.as_ref().map(|rays| rays.ends(folder, presented + frame as u64 + 1));
+            if ends == Some(rays::Ends::OneStructureAstray) {
+                println!("pass {pass}, frame {frame}: {ASTRAY}");
+            }
+            same.push(difference.different == 0 && ends != Some(rays::Ends::Elsewhere));
+        }
+    }
+    crate::host::host().expect("a card").log_messages();
+    assert!(player.skipped().is_empty(), "{:?}", player.skipped());
+    if alike {
+        assert!(unlike.is_empty() && apart.is_empty(), "{unlike:#?} {apart:#?}");
+        let empty: Vec<&str> = rows.iter().filter(|(_, same)| **same == 0).map(|(&name, _)| name).collect();
+        assert!(has != Has::Streams || empty == [STRUCTURES], "{empty:?}");
+        assert!(has != Has::Rays || !empty.contains(&STRUCTURES), "{empty:?}");
+    }
+    same
+}
+
+const OF_RAYS: [Hook; 3] = [Hook::StructuresBuilt, Hook::StructureCopied, Hook::StructuresEnded];
+
+fn told_while_photographed(folder: &Path) -> Vec<Hook> {
+    let [order, ..] = photographed(folder);
+    let reader = Reader::open(&folder.join(FILE)).expect("the recording");
+    let mut told: std::collections::BTreeMap<u16, Hook> = std::collections::BTreeMap::new();
+    for chunk in reader.of(Kind::Events) {
+        let events = Event::all(&reader.bytes(chunk).expect("a chunk")).expect("events");
+        told.extend(events.iter().filter(|event| event.order > order).filter_map(|event| Some((event.id, Hook::of(event.id)?))));
+    }
+    told.into_values().collect()
+}
+
+fn structures_told(folder: &Path) -> Vec<Vec<u64>> {
+    let reader = Reader::open(&folder.join(FILE)).expect("the recording");
+    let tables = reader.of(Kind::Tables).filter(|chunk| chunk.a == super::record::STRUCTURES);
+    let rows = tables.map(|chunk| {
+        let bytes = reader.bytes(chunk).expect("a table");
+        let words: Vec<u64> = bytes.as_chunks::<8>().0.iter().map(|word| u64::from_le_bytes(*word)).collect();
+        Row::all(&words).expect("whole").iter().map(|row| row.told()[0]).collect()
+    });
+    rows.collect()
+}
+
+const NOT_IN_THIS_SCENE: [&str; 22] = [
+    "create queue",
+    "create graphics pipeline",
+    "create list",
+    "create committed resource 1",
+    "unordered access view",
+    "copy descriptors",
+    "sampler x",
+    "fence signal",
+    "wait",
+    "signal x",
+    "copy texture region",
+    "copy resource",
+    "resolve",
+    "compute constant",
+    "graphics constant",
+    "graphics unordered access",
+    "copy memory",
+    "wait for 32 bits",
+    "dispatch x",
+    "dispatch mesh x",
+    "sync cache",
+    "sync wait",
+];
+
+fn never_called(folder: &Path) -> Vec<&'static str> {
+    let reader = Reader::open(&folder.join(FILE)).expect("the recording");
+    let mut called = std::collections::BTreeSet::new();
+    for chunk in reader.of(Kind::Events) {
+        called.extend(Event::all(&reader.bytes(chunk).expect("a chunk")).expect("events").iter().map(|event| event.id));
+    }
+    METHODS.iter().filter(|method| !called.contains(&method.id())).map(|method| method.name).collect()
+}
+
+fn altered(folder: &Path, name: &str, change: impl Fn(Kind, Vec<u8>) -> Option<Vec<u8>>) -> PathBuf {
+    let to = folder.join(name);
+    std::fs::create_dir_all(&to).expect("a folder for the altered recording");
+    let reader = Reader::open(&folder.join(FILE)).expect("the recording");
+    let writer = Writer::create(&to.join(FILE)).expect("an altered recording");
+    for chunk in &reader.chunks {
+        if let Some(bytes) = change(chunk.kind, reader.bytes(chunk).expect("a chunk")) {
+            writer.put(chunk.kind, chunk.a, chunk.b, &bytes);
+        }
+    }
+    writer.flush().expect("written");
+    rays::kept_too(folder, &to);
+    to
+}
+
+const NO_TRIANGLES: &str = "refuse without the structures' triangles";
+
+fn refused(folder: &Path) {
+    a_card();
+    let mut player = Player::open(folder, None).expect("a recording");
+    let why = player.prepare().expect_err("structures without their triangles").to_string();
+    println!("refused: {why}");
+    assert!(why.contains("triangles"), "{why}");
+}
+
+const PIPELINES: &str = "make the pipelines and nothing else";
+
+fn made(folder: &Path) {
+    a_card();
+    let mut player = Player::for_the_pipelines(folder, None).expect("a recording");
+    let [pipelines, signatures] = player.pipelines_only().expect("made");
+    println!("{pipelines} pipelines and {signatures} signatures made");
+    assert!(pipelines > 0 && signatures > 0);
+}
+
+const SHORT_OF_MEMORY: [(&str, [u64; 2]); 2] =
+    [("record with no memory for the photograph", [u64::MAX, 0]), ("record with no memory for a frame", [0, u64::MAX])];
+const CUT_SHORT: &str = "play what was cut short";
+const CUT_AFTER: u64 = 2;
+
+fn cut_short(folder: &Path) -> PathBuf {
+    let to = folder.join("cut-short");
+    std::fs::create_dir_all(&to).expect("a folder for the recording cut short");
+    std::fs::copy(folder.join(FILE), to.join(FILE)).expect("a copy of the recording");
+    let reader = Reader::open(&to.join(FILE)).expect("the recording");
+    let last = reader.of(Kind::Facts).find(|fact| (fact.a, fact.b) == (PRESENTED, CUT_AFTER)).expect("a frame");
+    let file = std::fs::File::options().write(true).open(to.join(FILE)).expect("the copy");
+    file.set_len(last.end() + 57).expect("cut inside the next frame");
+    to
+}
+
+fn without(folder: &Path, name: &str, gone: impl Fn(&Event) -> bool) -> PathBuf {
+    altered(folder, name, |kind, bytes| {
+        if kind != Kind::Events {
+            return Some(bytes);
+        }
+        let mut kept = Vec::new();
+        let events = Event::all(&bytes).expect("events");
+        events.iter().filter(|event| !gone(event)).for_each(|event| event.write(&mut kept));
+        Some(kept)
+    })
+}
+
+fn recorded_and_played(test: &str, has: Has, but: impl FnOnce(&Path)) {
+    match role() {
+        Some((role, folder)) if role == "record" => record(&folder, has, LEAST_MB),
+        Some((role, folder)) if role.starts_with("record") => {
+            let (_, least_mb) = SHORT_OF_MEMORY.into_iter().find(|(name, _)| *name == role).expect("a known way to be short");
+            record(&folder, has, least_mb);
+        }
+        Some((role, folder)) if role == NO_TRIANGLES => refused(&folder),
+        Some((role, folder)) if role == PIPELINES => made(&folder),
+        Some((role, folder)) => {
+            let alike = role.starts_with("play");
+            let same = play(&folder, has, if role == CUT_SHORT { CUT_AFTER } else { frames(has) }, alike);
+            assert_eq!(same.iter().all(|&same| same), alike, "{role}: {same:?}");
+        }
+        None => {
+            let folder = std::env::temp_dir().join(format!("coroq-tape-{}-{has:?}", std::process::id()));
+            let alike = (1..=tries(has)).any(|n| {
+                assert!(!folder.exists() || std::fs::remove_dir_all(&folder).is_ok(), "the recording before is still there");
+                std::fs::create_dir_all(&folder).expect("a folder for the recording");
+                let told = played_by_a_process_of_its_own(test, "record", &folder);
+                assert!(told.contains("everything is there") && told.contains("DONE"), "the recorder's own check");
+                without_a_fault(&told);
+                let told = played_by_a_process_of_its_own(test, "play", &folder);
+                without_a_fault(&told);
+                let astray = told.contains(ASTRAY);
+                println!("try {n}: {}", if astray { ASTRAY } else { "alike" });
+                !astray
+            });
+            assert!(alike, "in none of {} tries", tries(has));
+            but(&folder);
+            std::fs::remove_dir_all(&folder).expect("the recording's folder");
+        }
+    }
+}
+
+#[test]
+fn recorded_frames_are_played_again_to_the_pixel() {
+    const TEST: &str = "recorded_frames_are_played_again_to_the_pixel";
+    recorded_and_played(TEST, Has::Nothing, |folder| {
+        let no_card = altered(folder, "without-the-card", |kind, bytes| (kind != Kind::Card).then_some(bytes));
+        played_by_a_process_of_its_own(TEST, "without what the card held", &no_card);
+        let not_seen = without(folder, "without-reads", |event| event.id == Hook::Seen as u16);
+        played_by_a_process_of_its_own(TEST, "without what was read of memory used twice", &not_seen);
+        played_by_a_process_of_its_own(TEST, CUT_SHORT, &cut_short(folder));
+        for (role, _) in SHORT_OF_MEMORY {
+            let given_up = folder.join(role);
+            let told = played_by_a_process_of_its_own(TEST, role, &given_up);
+            assert!(told.contains("NOT TAKEN") && !told.contains("DONE"), "{role}");
+            assert_eq!(std::fs::metadata(given_up.join(FILE)).expect("the file").len(), 0, "{role}");
+        }
+    });
+}
+
+#[test]
+fn what_the_title_streams_is_played_again_to_the_pixel() {
+    const TEST: &str = "what_the_title_streams_is_played_again_to_the_pixel";
+    recorded_and_played(TEST, Has::Streams, |folder| {
+        let told = told_while_photographed(folder);
+        let not_told: Vec<Hook> = Hook::ALL.into_iter().filter(|hook| !told.contains(hook) && !OF_RAYS.contains(hook)).collect();
+        assert_eq!(not_told, [Hook::Reserved], "what the recorder is told is not all in the scene");
+        assert_eq!(never_called(folder), NOT_IN_THIS_SCENE, "what the title calls is not all in the scene");
+        played_by_a_process_of_its_own(TEST, PIPELINES, folder);
+        for (kind, name) in [(Kind::Held, "buffers"), (Kind::Pieces, "geometry"), (Kind::Card, "textures")] {
+            let without = altered(folder, name, |of, bytes| (of != kind).then_some(bytes));
+            played_by_a_process_of_its_own(TEST, &format!("without the card's {name}"), &without);
+        }
+        let direct = without(folder, "direct", |event| event.id == mesh::DIRECT);
+        played_by_a_process_of_its_own(TEST, "without the direct mesh draws", &direct);
+        let indirect = without(folder, "indirect", |event| event.id == mesh::INDIRECT && event.words[4] == MESHES);
+        played_by_a_process_of_its_own(TEST, "without the indirect mesh draws", &indirect);
+    });
+}
+
+#[test]
+fn what_the_title_traces_is_traced_again() {
+    const TEST: &str = "what_the_title_traces_is_traced_again";
+    recorded_and_played(TEST, Has::Rays, |folder| {
+        let told = told_while_photographed(folder);
+        assert!(OF_RAYS.iter().all(|hook| told.contains(hook)), "{told:?}");
+        let (structures, top) = (structures_told(folder), rays::top_of(folder, photographed(folder)[3] + 1));
+        assert_eq!(structures.len() as u64, 1 + frames(Has::Rays));
+        assert!(structures.iter().all(|names| names.len() >= rays::STANDING && names.contains(&top)), "{top:x} of {structures:x?}");
+        let without = altered(folder, "triangles", |of, bytes| (of != Kind::Positions).then_some(bytes));
+        played_by_a_process_of_its_own(TEST, NO_TRIANGLES, &without);
+    });
+}

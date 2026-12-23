@@ -569,6 +569,11 @@ pub(crate) fn ready() -> bool {
 }
 
 #[cfg(test)]
+pub(crate) fn place_of(name: u64) -> Option<u64> {
+    lock_records().as_ref()?.get(&name).map(|s| s.gpu)
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

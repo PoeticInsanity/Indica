@@ -212,3 +212,6 @@ fn areas() -> Vec<(usize, usize)> {
     areas.extend(room::used());
     areas
 }
+
+#[cfg(test)]
+mod tests;
