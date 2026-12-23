@@ -35,6 +35,8 @@ const FREE_GROUPS: u32 = 64;
 const LAYOUT_READ: u32 = 1;
 const STEPS: u32 = 512;
 const DRAWS_A_LONG_ONE: u32 = 128;
+const PASSES: u32 = 16;
+const SCREEN: u32 = PICTURE[0] * PICTURE[1] / 64;
 const CARD: &str = "COROQ_COST_CARD";
 
 const SOURCE: &str = "
@@ -53,9 +55,10 @@ void cs(uint id : SV_DispatchThreadID) { written.Store((id & 1023u) * 4u, id + w
 [numthreads(64, 1, 1)]
 void other(uint id : SV_DispatchThreadID) { written.Store((id & 1023u) * 4u, id ^ words[1].y); }
 [numthreads(64, 1, 1)]
-void lengthy(uint id : SV_DispatchThreadID) {
+void lengthy(uint id : SV_DispatchThreadID, uint group : SV_GroupID) {
     float4 v = float4(id & 255u, (id >> 8) & 255u, 1.0f, 2.0f) * 0.01f;
-    [loop] for (uint i = 0; i < words[0].y; i++) { v = mad(v.yzwx, 0.7f, v.wxyz * 0.3f); }
+    uint steps = words[0].y * ((group * 2654435761u) >> 28 < words[0].z ? 8 : 1);
+    [loop] for (uint i = 0; i < steps; i++) { v = mad(v.yzwx, 0.7f, v.wxyz * 0.3f); }
     written.Store((id & 1023u) * 4u, asuint(v.x + v.y + v.z + v.w));
 }
 ";
@@ -510,6 +513,47 @@ impl Bench {
         }
     }
 
+    fn passes(&self) -> Vec<(&'static str, f64)> {
+        let screen = SCREEN.min(8 * self.size.items);
+        let wait = waits(SYNC_COMPUTE_SHADING, SYNC_COMPUTE_SHADING, ACCESS_UNORDERED_ACCESS, ACCESS_UNORDERED_ACCESS);
+        [
+            ("a sixteenth of the screen, 64 steps", [screen.div_ceil(16), 64, 0]),
+            ("the screen, 16 steps", [screen, 16, 0]),
+            ("the screen, 64 steps", [screen, 64, 0]),
+            ("the screen, 256 steps", [screen, 256, 0]),
+            ("a sixteenth of the screen, 64 steps, one group of 16 eight times longer", [screen.div_ceil(16), 64, 1]),
+            ("the screen, 16 steps, one group of 16 eight times longer", [screen, 16, 1]),
+            ("the screen, 64 steps, one group of 16 eight times longer", [screen, 64, 1]),
+            ("the screen, 256 steps, one group of 16 eight times longer", [screen, 256, 1]),
+        ]
+        .into_iter()
+        .flat_map(|(name, [groups, steps, uneven])| {
+            [("passes with a wait after each", true), ("passes with no wait", false)].map(|(how, waiting)| {
+                self.warm();
+                let took = self.median(|| {
+                    self.run(|l| {
+                        self.ready(l, true);
+                        unsafe {
+                            l.SetComputeRoot32BitConstants(0, 2, [steps, uneven].as_ptr().cast(), 1);
+                            l.SetPipelineState(&self.long);
+                        }
+                        self.mark(l, 0);
+                        for _ in 0..PASSES {
+                            unsafe { l.Dispatch(groups, 1, 1) };
+                            if waiting {
+                                record_global(l, wait);
+                            }
+                        }
+                        self.mark(l, 1);
+                    });
+                    self.ns()
+                });
+                (&*format!("{how}: {name}").leak(), took / f64::from(PASSES))
+            })
+        })
+        .collect()
+    }
+
     fn triangles(&self, l: &ID3D12GraphicsCommandList7) {
         self.state(l);
         unsafe {
@@ -868,6 +912,7 @@ fn costs(bench: &Bench) -> Vec<(&'static str, f64)> {
     }
     costs.extend(bench.queues());
     costs.extend(bench.one_queue());
+    costs.extend(bench.passes());
     costs
 }
 
@@ -882,7 +927,7 @@ fn every_case_draws_what_it_says() {
     let _alone = crate::host::software_device_alone();
     let bench = Bench::new(device(None), Size { items: 16, lists: 4, runs: 1, warm: Duration::ZERO });
     let table = table(&bench);
-    assert_eq!(table.lines().count(), 52, "{table}");
+    assert_eq!(table.lines().count(), 68, "{table}");
 }
 
 #[test]
