@@ -69,7 +69,7 @@ pub(crate) use self::listing::take_frame;
 pub(crate) use self::quad::{quad_variant_made, quad_variant_translated};
 #[cfg(feature = "diagnostics")]
 pub(crate) use self::record::input_report;
-pub(crate) use self::state::{blend_factor, depth_bounds, scissors, stencil_ref, viewports};
+pub(crate) use self::state::{blend_factor, depth_bounds, scissors, stencil_ref, views_of, viewports};
 
 use self::entries::Seen;
 use self::memo::Memo;

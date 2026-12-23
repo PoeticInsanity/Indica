@@ -1243,7 +1243,7 @@ enum Backing {
 impl Drop for Backing {
     fn drop(&mut self) {
         if let Backing::Placed { heap, .. } = *self {
-            heap_release(heap);
+            object::release_boxed_held::<Heap, ()>(heap, || ());
         }
     }
 }
@@ -3695,7 +3695,7 @@ unsafe impl Send for HeldResource {}
 
 impl Drop for HeldResource {
     fn drop(&mut self) {
-        resource_release(self.0);
+        object::release_boxed_held::<Resource, ()>(self.0, || ());
     }
 }
 

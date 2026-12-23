@@ -12,6 +12,7 @@ use windows::core::Interface;
 
 use crate::device::object::This;
 use crate::host::HostList;
+use crate::submission::descriptor::RtvRecord;
 use crate::submission::tablefill::Described;
 
 #[cfg(feature = "diagnostics")]
@@ -32,6 +33,21 @@ impl Drop for State {
         }
         super::tables::room_counted(self.room_counted, 0);
     }
+}
+
+pub(crate) fn views_of(handles: &[u64], depth: u64, views: &mut smallvec::SmallVec<[RtvRecord; 8]>) -> Option<RtvRecord> {
+    for &h in handles {
+        match crate::submission::descriptor::rtv_record(h) {
+            Some(record) => views.push(record),
+            None => once!(
+                handle = format_args!("{h:#x}"),
+                "render target: no recorded view"
+            ),
+        }
+    }
+    let depth = crate::submission::descriptor::dsv_record(depth);
+    crate::presentation::upscale::rr::targets_set(views, depth.as_ref());
+    depth
 }
 
 impl State {
@@ -416,25 +432,32 @@ impl State {
         if crate::host::host().is_none() {
             return;
         }
+        let mut views = smallvec::SmallVec::new();
+        let depth_view = views_of(handles, depth, &mut views);
+        self.take_targets(list, handles, depth, &views, depth_view);
+    }
+
+    pub(crate) fn take_targets(
+        &mut self,
+        list: &HostList,
+        handles: &[u64],
+        depth: u64,
+        views: &[RtvRecord],
+        depth_view: Option<RtvRecord>,
+    ) {
+        if crate::host::host().is_none() {
+            return;
+        }
         self.target_handles.clear();
         self.target_handles.extend_from_slice(handles);
         self.depth_handle = depth;
         self.targets_set = true;
         self.target_views.clear();
-        for &h in handles {
-            match crate::submission::descriptor::rtv_record(h) {
-                Some(record) => self.target_views.push(record),
-                None => once!(
-                    handle = format_args!("{h:#x}"),
-                    "render target: no recorded view"
-                ),
-            }
-        }
-        self.depth_view = crate::submission::descriptor::dsv_record(depth);
+        self.target_views.extend_from_slice(views);
+        self.depth_view = depth_view;
         if self.depth_view.is_some_and(|record| crate::textures::resource::depth_and_unordered(record.resource)) {
             crate::textures::resource::DEPTH_UNORDERED[1].fetch_add(1, Ordering::Relaxed);
         }
-        crate::presentation::upscale::rr::targets_set(&self.target_views, self.depth_view.as_ref());
         self.targets_viewed(list);
     }
 

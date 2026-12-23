@@ -18,7 +18,7 @@ use windows_sys::Win32::System::Memory::{PAGE_READWRITE, VirtualProtect};
 const CALLS: usize = 160;
 
 #[repr(transparent)]
-struct Calls([*const (); CALLS]);
+pub(super) struct Calls(pub(super) [*const (); CALLS]);
 
 unsafe impl Sync for Calls {}
 
@@ -28,7 +28,7 @@ struct Blank {
     held: AtomicU32,
 }
 
-const fn blank() -> [*const (); CALLS] {
+pub(super) const fn blank() -> [*const (); CALLS] {
     let mut calls = [nothing as *const (); CALLS];
     calls[0] = Blank::query as *const ();
     calls[1] = Blank::add as *const ();
@@ -305,7 +305,11 @@ unsafe extern "system" fn stream(
     unsafe { Blank::hand_out(out) }
 }
 
-unsafe extern "system" fn run(_: *mut c_void, _: u32, _: *const *mut c_void) {}
+unsafe extern "system" fn run(this: *mut c_void, count: u32, lists: *const *mut c_void) {
+    if std::ptr::eq(*SHOWN.get().expect("the lists' calls"), &super::heard::HEARD) {
+        super::heard::ran(this, unsafe { std::slice::from_raw_parts(lists, count as usize) });
+    }
+}
 
 unsafe extern "system" fn signal(this: *mut c_void, fence: *mut c_void, value: u64) -> HRESULT {
     let queue = unsafe { ID3D12CommandQueue::from_raw_borrowed(&this) }.expect("a queue");
@@ -408,7 +412,7 @@ unsafe extern "system" fn feature(this: *mut c_void, what: D3D12_FEATURE, data: 
     answer
 }
 
-unsafe fn change<T>(object: *mut c_void, with: impl FnOnce(&mut T)) {
+pub(super) unsafe fn change<T>(object: *mut c_void, with: impl FnOnce(&mut T)) {
     unsafe {
         let calls = *object.cast::<*mut T>();
         let mut was = 0;
@@ -421,7 +425,10 @@ unsafe fn change<T>(object: *mut c_void, with: impl FnOnce(&mut T)) {
 pub(super) fn empty(counting: bool) {
     let nanos = super::number("COROQ_TEST_CITY_DRIVER", 0) as f64;
     DRIVER_TICKS.store((nanos * super::record::cycles_per_ms() / 1e6) as u64, Relaxed);
-    let shown = if counting { &COUNTING } else if nanos > 0.0 { &WORKED } else { &BLANK };
+    empty_of(if counting { &COUNTING } else if nanos > 0.0 { &WORKED } else { &BLANK }, counting);
+}
+
+pub(super) fn empty_of(shown: &'static Calls, counting: bool) {
     assert!(SHOWN.set(shown).is_ok());
     unsafe {
         let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("DXGI");

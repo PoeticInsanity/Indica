@@ -611,7 +611,9 @@ extern "system" fn phase_invoke(phase: usize) -> u64 {
     let _chained = coroq_hle::diag::frame_chain::phase(id, 0);
     let before = coroq_hle::diag::card_time::name_guest_phase(names.map(|n| n.0));
     let around = coroq_hle::dispatch_overlap::in_skinning(id == SKINNING_PHASE.load(Ordering::Relaxed));
+    let noted = coroq_hle::lists_noted::phase(id);
     let result = original(phase);
+    drop(noted);
     coroq_hle::dispatch_overlap::in_skinning(around);
     coroq_hle::diag::card_time::name_guest_phase(before);
     result
@@ -619,11 +621,12 @@ extern "system" fn phase_invoke(phase: usize) -> u64 {
 
 pub fn render_phases(blake3_hex: &str, base: usize) {
     let named = coroq_telemetry::ON || coroq_hle::diag::card_time::profile_on() || coroq_hle::diag::gpu_markers::on();
-    if !coroq_hle::dispatch_overlap::follows_skinning() && !named && !coroq_hle::diag::frame_chain::on() {
+    let chosen = coroq_hle::dispatch_overlap::follows_skinning() || coroq_hle::lists_noted::by_phase();
+    if !chosen && !named && !coroq_hle::diag::frame_chain::on() {
         return;
     }
-    const WITHOUT: &str = "the zones of the card's time are not grouped by the title's phases, and an Intel card runs \
-                           the skinning's dispatches one by one";
+    const WITHOUT: &str = "the zones of the card's time are not grouped by the title's phases, an Intel card runs the \
+                           skinning's dispatches one by one, and no list is noted for other threads";
     let Some(phases) = coroq_game::hooks::find_build_hooks(blake3_hex).and_then(|h| h.render_phases) else {
         tracing::warn!("hook: none for this build (render phases): {WITHOUT}");
         return;

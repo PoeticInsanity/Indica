@@ -102,19 +102,26 @@ pub(super) struct World {
     pub(super) scene: u64,
 }
 
-fn reserve(at: usize, bytes: usize) -> u64 {
-    let start = unsafe { VirtualAlloc(at as *const _, bytes, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE) as u64 };
+pub(super) fn taken_as(at: usize, bytes: usize, how: u32) -> u64 {
+    let start = unsafe { VirtualAlloc(at as *const _, bytes, how, PAGE_READWRITE) as u64 };
     assert_eq!(start, at as u64);
     start
 }
 
-fn buffer_at(at: u64, bytes: u64) -> This {
+pub(super) fn reserve(at: usize, bytes: usize) -> u64 {
+    taken_as(at, bytes, MEM_RESERVE | MEM_COMMIT)
+}
+
+pub(super) fn buffer_at(at: u64, bytes: u64) -> This {
+    object_at(at, &buffer(bytes))
+}
+
+pub(super) fn object_at(at: u64, desc: &D3D12_RESOURCE_DESC) -> This {
     made(|out| {
-        let desc = buffer(bytes);
         crate::textures::resource::create_at_address(
             NOTHING,
             at,
-            std::ptr::from_ref(&desc).cast(),
+            std::ptr::from_ref(desc).cast(),
             0,
             std::ptr::null(),
             &PAGEABLE_IIDS[0],
@@ -150,7 +157,7 @@ fn writes(bytes: u64) -> D3D12_UNORDERED_ACCESS_VIEW_DESC {
     }
 }
 
-fn flat(of: &D3D12_RESOURCE_DESC, first: u32) -> D3D12_SHADER_RESOURCE_VIEW_DESC {
+pub(super) fn flat(of: &D3D12_RESOURCE_DESC, first: u32) -> D3D12_SHADER_RESOURCE_VIEW_DESC {
     let mips = u32::from(of.MipLevels);
     let first = first % mips;
     D3D12_SHADER_RESOURCE_VIEW_DESC {

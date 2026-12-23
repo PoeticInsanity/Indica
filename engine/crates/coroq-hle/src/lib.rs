@@ -51,6 +51,7 @@ pub use coroq_gpu::presentation::upscale::sharpen;
 pub use coroq_gpu::presentation::upscale::xess;
 pub use coroq_gpu::submission::descriptor::translate_as_host;
 pub use coroq_gpu::presentation::antilag;
+pub use coroq_gpu::submission::list::notes as lists_noted;
 pub use coroq_gpu::submission::record_lean;
 pub use coroq_gpu::presentation::reflex;
 pub use coroq_gpu::presentation::lead as frame_lead;

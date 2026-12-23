@@ -571,6 +571,10 @@ pub(crate) fn record_ahead(l: &windows::Win32::Graphics::Direct3D12::ID3D12Graph
     made.is_ok()
 }
 
+pub(crate) fn reads_what_lists_keep() -> bool {
+    hit::asked() || water::asked()
+}
+
 pub(crate) fn early_armed() -> bool {
     WATCH.load(Relaxed) && early_guides_on() && crate::memory::card_budget::share_pool()
 }

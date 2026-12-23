@@ -16,6 +16,7 @@ use crate::textures::resource::PAGEABLE_IIDS;
 mod compute_tests;
 #[cfg(test)]
 pub(crate) mod missing_tests;
+pub mod notes;
 mod readback_order;
 pub(crate) mod rooms;
 
@@ -100,6 +101,7 @@ struct List {
     compute_root_headers: [u32; 128],
     pipeline_shadow: [u32; 8],
     newer: [u32; 256],
+    notes: Option<std::sync::Arc<notes::Notes>>,
     uploads: std::sync::Mutex<Vec<Vec<u8>>>,
     host: Option<Box<crate::host::HostList>>,
     state: std::sync::Mutex<Box<crate::submission::draw::State>>,
@@ -120,6 +122,7 @@ const _: () = assert!(offset_of!(List, put) == 0x18);
 const _: () = assert!(offset_of!(List, pipeline_shadow) + 32 == 0x560);
 
 pub(crate) fn with_state(this: This, f: impl FnOnce(&crate::host::HostList, &mut crate::submission::draw::State)) {
+    notes::done(this);
     let Some(list) = host_list(this) else { return };
     if crate::host::arc::commands::units() > 0 {
         list.add_arc_units(1);
@@ -190,6 +193,8 @@ pub(crate) fn host_list<'a>(this: This) -> Option<&'a crate::host::HostList> {
     if this.is_null() {
         return None;
     }
+    #[cfg(any(test, feature = "diagnostics"))]
+    notes::check(this);
     unsafe { (*this.cast::<List>()).host.as_deref() }
 }
 
@@ -209,9 +214,11 @@ pub(crate) fn with_recording<R>(
         return None;
     }
     let table = unsafe { this.cast::<*const ()>().read() };
-    if table != LIST_FUNCTIONS.0.as_ptr().cast() && table != NEWER_LIST_FUNCTIONS.0.as_ptr().cast() {
+    let ours = [&LIST_FUNCTIONS, &NEWER_LIST_FUNCTIONS, &notes::LIST_FUNCTIONS, &notes::NEWER_LIST_FUNCTIONS];
+    if ours.iter().all(|functions| table != functions.0.as_ptr().cast()) {
         return None;
     }
+    notes::done(this);
     let list = unsafe { &*this.cast::<List>() };
     let host = list.host.as_deref()?;
     list.pristine.store(false, std::sync::atomic::Ordering::Release);
@@ -596,6 +603,8 @@ fn end_at_write(this: This, address: u64, what: Written, bytes: usize) {
     write(WRITE_ENDED);
 }
 
+pub(crate) use notes::{all_done, before_an_end, done_all};
+
 pub(crate) fn cut_when_long(this: This, units: u64) {
     let limit = crate::host::arc::commands::units();
     if limit == 0 || this.is_null() {
@@ -687,6 +696,7 @@ fn on_compute(this: This) -> bool {
 }
 
 pub(crate) fn direct_part(this: This, why: Direct) -> bool {
+    notes::done(this);
     if !on_compute(this) {
         return true;
     }
@@ -922,12 +932,14 @@ fn new_list(
     tracing::debug!(kind, "command lists: made");
     let host = crate::host::host();
     let compute = kind == 2 && crate::host::compute_queue::asynchronous();
+    let notes = notes::made();
     let list = Box::new(List {
-        object: if crate::device::title_device::newer() {
-            Object::new(&NEWER_LIST_FUNCTIONS)
-        } else {
-            Object::new(&LIST_FUNCTIONS)
-        },
+        object: Object::new(match (crate::device::title_device::newer(), notes.is_some()) {
+            (true, false) => &NEWER_LIST_FUNCTIONS,
+            (false, false) => &LIST_FUNCTIONS,
+            (true, true) => &notes::NEWER_LIST_FUNCTIONS,
+            (false, true) => &notes::LIST_FUNCTIONS,
+        }),
         kind,
         put: [0; 5],
         reserved: [0; 64],
@@ -935,6 +947,7 @@ fn new_list(
         compute_root_headers: [0; 128],
         pipeline_shadow: [0; 8],
         newer: [0; 256],
+        notes,
         uploads: Default::default(),
         host: host.and_then(|h| match h.new_title_list(true, compute) {
             Ok(list) => {
@@ -965,6 +978,7 @@ fn new_list(
         pristine: std::sync::atomic::AtomicBool::new(false),
         compute,
     });
+    notes::belongs(&list);
     object::hand_out(LIST, list, iid, &LIST_IIDS, out)
 }
 
@@ -983,7 +997,7 @@ extern "system" fn list_query(this: This, iid: *const Iid, out: *mut This) -> HR
     object::answer(LIST, iid, object::is(iid, &LIST_IIDS).then_some(this), out)
 }
 extern "system" fn list_release(this: This) -> u32 {
-    object::release_boxed::<List>(this)
+    object::release_boxed_held::<List, _>(this, || ())
 }
 extern "system" fn list_type(this: This) -> u32 {
     unsafe { (*this.cast::<List>()).kind }
@@ -1001,24 +1015,36 @@ extern "system" fn reset(this: This, allocator: This, pipeline: This) -> HRESULT
     if allocator.is_null() {
         return E_INVALIDARG;
     }
+    emptied(this);
+    opened(this, pipeline, true);
+    S_OK
+}
+
+fn emptied(this: This) {
     coroq_telemetry::title_thread_name("title: records lists");
     let _zone = coroq_telemetry::zone!("list: reset");
     crate::presentation::framegen::dlssfg::discard_recording(this);
-    let uploads = unsafe { &(*this.cast::<List>()).uploads };
-    uploads.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    let list = unsafe { &mut *this.cast_mut().cast::<List>() };
+    list.uploads.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    list.earlier.clear();
+    list.gate.clear();
+    list.taken.store(false, std::sync::atomic::Ordering::Relaxed);
+    list.worked.store(false, std::sync::atomic::Ordering::Relaxed);
+    list.syncs.store(0, std::sync::atomic::Ordering::Relaxed);
+}
+
+fn opened(this: This, pipeline: This, fenced: bool) {
+    let _zone = coroq_telemetry::zone!("list: open");
     let pristine = {
-        let list = unsafe { &mut *this.cast_mut().cast::<List>() };
-        list.earlier.clear();
-        list.gate.clear();
-        list.taken.store(false, std::sync::atomic::Ordering::Relaxed);
-        list.worked.store(false, std::sync::atomic::Ordering::Relaxed);
-        list.syncs.store(0, std::sync::atomic::Ordering::Relaxed);
+        let list = unsafe { &*this.cast::<List>() };
         let fresh = list.pristine.swap(false, std::sync::atomic::Ordering::AcqRel);
         (rooms::opened(&list.state) || fresh) && pristine_reset()
     };
     with_state(this, |host, state| {
         host.reset();
-        crate::host::list_fence::title_list_opened(host, false);
+        if fenced {
+            crate::host::list_fence::title_list_opened(host, false);
+        }
         if list_type(this) == 2 {
             host.list.begin(crate::diag::gpu_markers::on());
         } else {
@@ -1032,7 +1058,6 @@ extern "system" fn reset(this: This, allocator: This, pipeline: This) -> HRESULT
             state.reset(pipeline);
         }
     });
-    S_OK
 }
 
 #[repr(C)]
@@ -1403,6 +1428,14 @@ fn same_subresource_copy_conflicts(
     overlaps(left, right, x) && overlaps(top, bottom, y) && overlaps(front, back, z)
 }
 
+fn rows_read_now(dst: *const CopyLocation, src: *const CopyLocation) -> bool {
+    const FOOTPRINT: u32 = 1;
+    let (Some(dst), Some(src)) = (unsafe { (dst.as_ref(), src.as_ref()) }) else {
+        return false;
+    };
+    src.kind == FOOTPRINT && crate::textures::hair_tables::read_at_recording(dst.kind == FOOTPRINT, dst.resource as usize)
+}
+
 extern "system" fn copy_texture_region(
     this: This,
     dst: *const CopyLocation,
@@ -1747,6 +1780,7 @@ pub(crate) fn copy_into_block(
     pending: Option<crate::memory::copy_back::item::Pending>,
 ) -> bool {
     use windows::Win32::Graphics::Direct3D12::*;
+    notes::done(this);
     let Some(list) = host_list(this) else { return false };
     let Some((resource, copy)) = source.resolve() else {
         if source.aliased() {
@@ -2060,6 +2094,7 @@ extern "system" fn resolve(
 }
 
 #[repr(C)]
+#[derive(Clone, Copy)]
 pub(crate) struct Rect {
     left: i32,
     top: i32,
@@ -2359,6 +2394,18 @@ extern "system" fn reset_x(this: This, allocator: This, pipeline: This, _flags: 
 }
 
 extern "system" fn allocate_upload(this: This, size: u32, alignment: u32) -> *mut u8 {
+    let at = upload_block(this, size, alignment);
+    if !at.is_null() {
+        upload_allocated(this, at as u64, size.into());
+    }
+    at
+}
+
+fn upload_allocated(this: This, at: u64, size: u64) {
+    with_state(this, |_, s| s.upload_block(at, size));
+}
+
+fn upload_block(this: This, size: u32, alignment: u32) -> *mut u8 {
     let _zone = coroq_telemetry::zone_fine!("list: allocate upload");
     let (size, align) = (u64::from(size), (alignment as usize).max(16));
     let Some(len) = usize::try_from(size).ok().and_then(|s| s.checked_add(align)) else {
@@ -2372,7 +2419,6 @@ extern "system" fn allocate_upload(this: This, size: u32, alignment: u32) -> *mu
     let at = unsafe { start.add(start.align_offset(align)) };
     let uploads = unsafe { &(*this.cast::<List>()).uploads };
     uploads.lock().unwrap_or_else(|e| e.into_inner()).push(block);
-    with_state(this, |_, s| s.upload_block(at as u64, size));
     at
 }
 
@@ -2481,7 +2527,7 @@ mod state {
         crate::diag::title_writers::record_root_view_bind(false, slot, address, false);
         with_state(this, |_, s| s.set_view(false, slot, address, 0));
     }
-    fn root_size(compute: bool, uav: bool, slot: u32, address: u64) -> u64 {
+    pub(super) fn root_size(compute: bool, uav: bool, slot: u32, address: u64) -> u64 {
         let size = crate::device::root_size::bound(compute, uav, slot, address);
         #[cfg(feature = "diagnostics")]
         {
@@ -2490,25 +2536,23 @@ mod state {
         }
         size.unwrap_or(0)
     }
-    pub(super) extern "system" fn compute_srv(this: This, slot: u32, address: u64) {
+    pub(super) fn sized_view(this: This, compute: bool, slot: u32, address: u64, size: u64) {
         let _zone = coroq_telemetry::zone_fine!("list: root view");
-        let size = root_size(true, false, slot, address);
-        with_state(this, |_, s| s.set_view(true, slot, address, size));
+        #[cfg(test)]
+        super::notes::for_test::sized(this, slot, size);
+        with_state(this, |_, s| s.set_view(compute, slot, address, size));
+    }
+    pub(super) extern "system" fn compute_srv(this: This, slot: u32, address: u64) {
+        sized_view(this, true, slot, address, root_size(true, false, slot, address));
     }
     pub(super) extern "system" fn graphics_srv(this: This, slot: u32, address: u64) {
-        let _zone = coroq_telemetry::zone_fine!("list: root view");
-        let size = root_size(false, false, slot, address);
-        with_state(this, |_, s| s.set_view(false, slot, address, size));
+        sized_view(this, false, slot, address, root_size(false, false, slot, address));
     }
     pub(super) extern "system" fn compute_uav(this: This, slot: u32, address: u64) {
-        let _zone = coroq_telemetry::zone_fine!("list: root view");
-        let size = root_size(true, true, slot, address);
-        with_state(this, |_, s| s.set_view(true, slot, address, size));
+        sized_view(this, true, slot, address, root_size(true, true, slot, address));
     }
     pub(super) extern "system" fn graphics_uav(this: This, slot: u32, address: u64) {
-        let _zone = coroq_telemetry::zone_fine!("list: root view");
-        let size = root_size(false, true, slot, address);
-        with_state(this, |_, s| s.set_view(false, slot, address, size));
+        sized_view(this, false, slot, address, root_size(false, true, slot, address));
     }
     pub(super) extern "system" fn index_buffer(this: This, view: *const IndexView) {
         let _zone = coroq_telemetry::zone_fine!("list: index buffer");
@@ -2537,9 +2581,30 @@ mod state {
         depth: *const u64,
     ) {
         let _zone = coroq_telemetry::zone_fine!("list: targets");
+        each_target(count, handles, one_range, depth, |handles, depth| {
+            with_state(this, |list, s| s.set_targets(list, handles, depth));
+        });
+    }
+    pub(super) fn named_targets(
+        this: This,
+        handles: &[u64],
+        depth: u64,
+        views: &[crate::submission::descriptor::RtvRecord],
+        depth_view: Option<crate::submission::descriptor::RtvRecord>,
+    ) {
+        let _zone = coroq_telemetry::zone_fine!("list: targets");
+        with_state(this, |list, s| s.take_targets(list, handles, depth, views, depth_view));
+    }
+    pub(super) fn each_target<R>(
+        count: u32,
+        handles: *const u64,
+        one_range: i32,
+        depth: *const u64,
+        then: impl FnOnce(&[u64], u64) -> R,
+    ) -> R {
         let mut fixed = [0u64; 8];
         let more: Vec<u64>;
-        let handles: &[u64] = if one_range != 0 && !handles.is_null() {
+        let handles: &[u64] = if one_range != 0 && count != 0 && !handles.is_null() {
             let first = unsafe { *handles };
             match fixed.get_mut(..count as usize) {
                 Some(fixed) => {
@@ -2566,8 +2631,7 @@ mod state {
                 }
             }
         };
-        let depth = unsafe { depth.as_ref() }.copied().unwrap_or(0);
-        with_state(this, |list, s| s.set_targets(list, &handles, depth));
+        then(handles, unsafe { depth.as_ref() }.copied().unwrap_or(0))
     }
     pub(super) extern "system" fn draw(
         this: This,

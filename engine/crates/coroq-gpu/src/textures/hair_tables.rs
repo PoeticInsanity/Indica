@@ -115,6 +115,11 @@ pub(crate) fn read_at_recording(footprint: bool, resource: usize) -> bool {
 }
 
 #[cfg(test)]
+pub(crate) fn named_for_test(resource: usize) {
+    TABLES.note(|| [Some(View::Shader(resource, None)), None]);
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::cell::Cell;

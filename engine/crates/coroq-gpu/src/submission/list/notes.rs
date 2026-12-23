@@ -1,0 +1,611 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+mod again;
+mod calls;
+pub(crate) mod counts;
+#[cfg(test)]
+pub(crate) mod for_test;
+mod live;
+mod tape;
+mod translators;
+
+use std::cell::{Cell, RefCell};
+use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering::Acquire, Ordering::Relaxed, Ordering::SeqCst};
+use std::sync::{Arc, OnceLock};
+use std::time::Instant;
+
+use super::List;
+use crate::device::object::This;
+use crate::diag::turns::Turns;
+use counts::{N, add};
+use tape::Tape;
+
+pub(super) use calls::{LIST_FUNCTIONS, NEWER_LIST_FUNCTIONS};
+
+const FREE: u32 = 0;
+const ASKED: u32 = 1;
+const TAKEN: u32 = 2;
+const SPINS: u32 = 2000;
+const NO_FLAGS: u32 = !0x3F;
+
+#[derive(Debug, PartialEq, Eq)]
+enum Which {
+    None,
+    Phases(Vec<u32>),
+    Every,
+}
+
+impl Which {
+    fn asked(value: &str) -> Which {
+        match value.trim() {
+            "" | "0" => Which::None,
+            "all" => Which::Every,
+            phases => phases.split(',').map(|phase| phase.trim().parse()).collect::<Result<_, _>>().map_or(Which::None, Which::Phases),
+        }
+    }
+}
+
+fn which() -> &'static Which {
+    static WHICH: OnceLock<Which> = OnceLock::new();
+    WHICH.get_or_init(|| {
+        let which = Which::asked(&std::env::var("COROQ_LISTS_NOTED").unwrap_or_default());
+        let on = which != Which::None;
+        tracing::info!(
+            on,
+            ?which,
+            translators = if on { translators::count_for(which == Which::Every) } else { 0 },
+            each = translators::each(),
+            few = translators::few(),
+            "command lists: the title's calls are {} (COROQ_LISTS_NOTED: 0 none noted, 1 those of the lighting, which is phase 1, \
+             1,11 those of these phases, all every list)",
+            if on { "noted by the thread that makes them and carried out by others" } else { "carried out by the thread that makes them" }
+        );
+        which
+    })
+}
+
+pub(crate) fn on() -> bool {
+    *which() != Which::None
+}
+
+pub fn by_phase() -> bool {
+    matches!(which(), Which::Phases(_))
+}
+
+static INSIDE: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2];
+
+pub struct Phase {
+    before: bool,
+    timed: Option<(bool, Instant)>,
+}
+
+pub fn phase(id: u32) -> Phase {
+    static TURNS: Turns = Turns::of("COROQ_LISTS_NOTED");
+    let asked = matches!(which(), Which::Phases(phases) if phases.contains(&id));
+    Phase::of(asked.then(|| TURNS.on()))
+}
+
+impl Phase {
+    fn of(noted: Option<bool>) -> Phase {
+        if let Some(noted) = noted {
+            INSIDE[usize::from(noted)].fetch_add(1, Relaxed);
+            INSIDE_HERE.set(true);
+        }
+        Phase { before: HERE.replace(noted == Some(true)), timed: noted.map(|noted| (noted, Instant::now())) }
+    }
+}
+
+impl Drop for Phase {
+    fn drop(&mut self) {
+        HERE.set(self.before);
+        if let Some((noted, from)) = self.timed {
+            INSIDE[usize::from(noted)].fetch_sub(1, Relaxed);
+            INSIDE_HERE.set(false);
+            counts::phase(noted, from.elapsed());
+        }
+    }
+}
+
+fn noted_here() -> bool {
+    HERE.get() || *which() == Which::Every
+}
+
+#[cfg(not(test))]
+pub(super) fn wanted() -> bool {
+    on() && !crate::submission::split_proof::on()
+}
+
+#[cfg(test)]
+pub(super) fn wanted() -> bool {
+    for_test::asked().unwrap_or_else(on)
+}
+
+#[derive(Clone, Copy, Default)]
+struct Around {
+    phase: Option<&'static str>,
+    skinning: bool,
+}
+
+impl Around {
+    fn now() -> Around {
+        Around { phase: crate::diag::card_time::guest_phase(), skinning: crate::host::arc::overlap::within_skinning() }
+    }
+
+    fn is(&self, other: &Around) -> bool {
+        self.skinning == other.skinning && self.phase.map(str::as_ptr) == other.phase.map(str::as_ptr)
+    }
+
+    fn set(self) {
+        crate::diag::card_time::name_guest_phase(self.phase);
+        crate::host::arc::overlap::in_skinning(self.skinning);
+    }
+}
+
+fn float_mode() -> u32 {
+    let mut csr = 0u32;
+    unsafe { std::arch::asm!("stmxcsr [{}]", in(reg) &raw mut csr, options(nostack, preserves_flags)) };
+    csr & NO_FLAGS
+}
+
+fn set_float_mode(csr: u32) {
+    unsafe { std::arch::asm!("ldmxcsr [{}]", in(reg) &raw const csr, options(nostack, readonly, preserves_flags)) };
+}
+
+#[repr(align(64))]
+struct Title {
+    open: Cell<bool>,
+    owed: Cell<bool>,
+    works: Cell<u32>,
+    around: Cell<Option<Around>>,
+}
+
+#[repr(align(64))]
+struct Turn {
+    now: AtomicU32,
+    waited: AtomicU32,
+    bell: AtomicU32,
+    wanted: AtomicU64,
+}
+
+#[repr(align(64))]
+struct Player {
+    live: Cell<bool>,
+    around: Cell<Around>,
+    float: Cell<u32>,
+    closed: Cell<bool>,
+    looks: RefCell<Vec<again::Look>>,
+}
+
+pub(super) struct Notes {
+    tape: Tape,
+    title: Title,
+    turn: Turn,
+    player: Player,
+    list: AtomicUsize,
+}
+
+unsafe impl Send for Notes {}
+unsafe impl Sync for Notes {}
+
+thread_local! {
+    static PLAYED: Cell<*const Notes> = const { Cell::new(std::ptr::null()) };
+    static HERE: Cell<bool> = const { Cell::new(false) };
+    static INSIDE_HERE: Cell<bool> = const { Cell::new(false) };
+}
+
+struct Playing {
+    before: *const Notes,
+    around: Around,
+    fill: (u64, u64),
+    float: u32,
+}
+
+impl Playing {
+    fn enter(notes: &Notes) -> Playing {
+        let was = Playing {
+            before: PLAYED.replace(notes),
+            around: Around::now(),
+            fill: crate::submission::tablefill::last(),
+            float: float_mode(),
+        };
+        notes.player.around.get().set();
+        let float = notes.player.float.get();
+        if float != 0 && float != was.float {
+            set_float_mode(float);
+        }
+        was
+    }
+}
+
+impl Drop for Playing {
+    fn drop(&mut self) {
+        if float_mode() != self.float {
+            set_float_mode(self.float);
+        }
+        crate::submission::tablefill::recall(self.fill);
+        self.around.set();
+        PLAYED.set(self.before);
+    }
+}
+
+pub(super) fn of<'a>(this: This) -> Option<&'a Arc<Notes>> {
+    unsafe { (*(&raw const (*this.cast::<List>()).notes)).as_ref() }
+}
+
+pub(super) fn made() -> Option<Arc<Notes>> {
+    wanted().then(|| Arc::new(Notes::new()))
+}
+
+pub(super) fn belongs(list: &List) {
+    if let Some(notes) = &list.notes {
+        notes.list.store(std::ptr::from_ref(list) as usize, Relaxed);
+    }
+}
+
+#[inline]
+pub(super) fn done(this: This) {
+    if !this.is_null()
+        && let Some(notes) = of(this)
+        && !std::ptr::eq(PLAYED.get(), &**notes)
+        && notes.title.owed.get()
+    {
+        notes.go_on_at_once();
+    }
+}
+
+#[cfg(any(test, feature = "diagnostics"))]
+pub(super) fn check(this: This) {
+    if let Some(notes) = of(this) {
+        assert!(
+            std::ptr::eq(PLAYED.get(), &**notes) || !notes.title.owed.get(),
+            "a command list is used while calls on it are still to be carried out"
+        );
+    }
+}
+
+pub(crate) fn done_all(lists: &[This]) {
+    let noted = || lists.iter().filter(|l| !l.is_null()).filter_map(|&l| of(l)).filter(|n| n.title.owed.get());
+    if noted().next().is_none() {
+        return;
+    }
+    for notes in noted() {
+        if notes.finished_here() {
+            notes.title.owed.set(false);
+        }
+    }
+    if noted().next().is_some() {
+        let from = Instant::now();
+        noted().for_each(|notes| notes.finish());
+        counts::waited(N::SubmitWaits, from);
+    }
+}
+
+pub(crate) fn all_done() -> bool {
+    let owing = if PLAYED.get().is_null() { live::owing() } else { Vec::new() };
+    owing.iter().for_each(|(notes, upto)| notes.catch_up(*upto));
+    !owing.is_empty()
+}
+
+pub(crate) fn before_an_end() {
+    for noted in [false, true] {
+        if INSIDE[usize::from(noted)].load(Relaxed) != 0 {
+            counts::ended(noted, INSIDE_HERE.get());
+        }
+    }
+    if !live::any() {
+        return;
+    }
+    let from = Instant::now();
+    if all_done() {
+        counts::waited(N::Ends, from);
+    }
+}
+
+impl Turn {
+    fn passed(&self, played: u64) {
+        let wanted = self.wanted.load(Relaxed);
+        if played >= wanted && self.wanted.compare_exchange(wanted, u64::MAX, SeqCst, Relaxed).is_ok() {
+            self.ring();
+        }
+        #[cfg(test)]
+        for_test::between();
+    }
+
+    fn ring(&self) {
+        self.bell.fetch_add(1, SeqCst);
+        wake(&self.bell);
+    }
+}
+
+impl Notes {
+    fn new() -> Self {
+        Notes {
+            tape: Tape::new(),
+            title: Title {
+                open: Cell::new(false),
+                owed: Cell::new(false),
+                works: Cell::new(0),
+                around: Cell::new(None),
+            },
+            turn: Turn {
+                now: AtomicU32::new(FREE),
+                waited: AtomicU32::new(0),
+                bell: AtomicU32::new(0),
+                wanted: AtomicU64::new(u64::MAX),
+            },
+            player: Player {
+                live: Cell::new(false),
+                around: Cell::new(Around { phase: None, skinning: false }),
+                float: Cell::new(0),
+                closed: Cell::new(false),
+                looks: RefCell::new(Vec::new()),
+            },
+            list: AtomicUsize::new(0),
+        }
+    }
+
+    fn owes(&self) -> bool {
+        self.tape.owes()
+    }
+
+    fn begin(self: &Arc<Self>) {
+        self.over();
+        self.tape.begin();
+        live::begin(self);
+        self.player.live.set(true);
+        self.player.closed.set(false);
+        self.player.looks.borrow_mut().clear();
+        self.player.around.set(Around::default());
+        self.title.around.set(None);
+        self.title.works.set(0);
+        self.title.owed.set(true);
+        self.title.open.set(true);
+        add(N::Lists, 1);
+    }
+
+    fn leave(&self) {
+        self.title.open.set(false);
+        self.over();
+    }
+
+    fn over(&self) {
+        if self.player.live.replace(false) {
+            self.tape.end();
+            live::end(self);
+        }
+    }
+
+    fn works(self: &Arc<Self>) {
+        let works = self.title.works.get() + 1;
+        self.title.works.set(works);
+        if works.is_multiple_of(translators::each()) && self.turn.now.load(Relaxed) == FREE {
+            self.ask();
+        }
+    }
+
+    fn ask(self: &Arc<Self>) {
+        if self.turn.now.compare_exchange(FREE, ASKED, SeqCst, SeqCst).is_ok() {
+            translators::ask(Arc::clone(self));
+            add(N::Asked, 1);
+        }
+    }
+
+    fn closed(self: &Arc<Self>) {
+        self.title.open.set(false);
+        let works = self.title.works.get();
+        counts::recorded(works);
+        if works < translators::few() && self.finished_here() {
+            self.title.owed.set(false);
+            add(N::Few, 1);
+            return;
+        }
+        self.ask();
+    }
+
+    fn take(&self, from: u32) -> bool {
+        self.turn.now.compare_exchange(from, TAKEN, SeqCst, SeqCst).is_ok()
+    }
+
+    fn carry_out(&self) {
+        while self.play_until(u64::MAX) && self.take(FREE) {}
+    }
+
+    fn play_until(&self, upto: u64) -> bool {
+        let this = self.list.load(Relaxed) as This;
+        let _zone = coroq_telemetry::zone!("list: carry out the title's calls");
+        let playing = Playing::enter(self);
+        while unsafe { self.tape.play(this, upto, |played| self.turn.passed(played)) } {}
+        drop(playing);
+        if self.player.closed.get() {
+            self.over();
+        }
+        self.turn.now.swap(FREE, SeqCst);
+        if self.turn.waited.load(SeqCst) != 0 {
+            self.turn.ring();
+        }
+        self.owes()
+    }
+
+    fn finished_here(&self) -> bool {
+        loop {
+            match self.turn.now.load(Acquire) {
+                TAKEN => return false,
+                FREE if !self.owes() => return true,
+                now => {
+                    if self.take(now) {
+                        self.carry_out();
+                    }
+                }
+            }
+        }
+    }
+
+    fn finish(&self) {
+        while !self.finished_here() {
+            self.while_taken(u64::MAX);
+        }
+        self.title.owed.set(false);
+    }
+
+    fn catch_up(self: &Arc<Self>, upto: u64) {
+        while self.tape.played() < upto {
+            match self.turn.now.load(Acquire) {
+                TAKEN => self.while_taken(upto),
+                now => {
+                    if self.take(now) && self.play_until(upto) {
+                        self.ask();
+                    }
+                }
+            }
+        }
+    }
+
+    fn while_taken(&self, upto: u64) {
+        let taken = || self.turn.now.load(SeqCst) == TAKEN && self.tape.played() < upto;
+        for _ in 0..SPINS {
+            if !taken() {
+                return;
+            }
+            std::hint::spin_loop();
+        }
+        let bell = self.turn.bell.load(SeqCst);
+        self.turn.waited.fetch_add(1, SeqCst);
+        self.turn.wanted.fetch_min(upto, SeqCst);
+        if taken() {
+            wait(&self.turn.bell, bell);
+        }
+        self.turn.waited.fetch_sub(1, SeqCst);
+    }
+
+    fn go_on(&self) {
+        let from = Instant::now();
+        self.finish();
+        counts::waited(N::TitleWaits, from);
+    }
+
+    fn at_once(&self, call: impl FnOnce()) {
+        self.go_on();
+        call();
+        self.title.owed.set(true);
+    }
+
+    #[cold]
+    fn go_on_at_once(&self) {
+        self.go_on();
+        if self.title.open.replace(false) {
+            self.over();
+            add(N::AtOnce, 1);
+        }
+    }
+
+    fn around(&self) {
+        let now = Around::now();
+        if self.title.around.get().is_none_or(|was| !was.is(&now)) {
+            self.title.around.set(Some(now));
+            self.tape.write(set_around, now);
+        }
+    }
+}
+
+unsafe fn set_around(_: This, at: *const u8) -> usize {
+    let around: Around = unsafe { tape::read(at) };
+    around.set();
+    playing().player.around.set(around);
+    tape::one::<Around>()
+}
+
+fn playing<'a>() -> &'a Notes {
+    unsafe { &*PLAYED.get() }
+}
+
+fn wait(at: &AtomicU32, value: u32) {
+    use windows_sys::Win32::System::Threading::{INFINITE, WaitOnAddress};
+    unsafe { WaitOnAddress(at.as_ptr().cast(), (&raw const value).cast(), size_of::<u32>(), INFINITE) };
+}
+
+fn wake(at: &AtomicU32) {
+    unsafe { windows_sys::Win32::System::Threading::WakeByAddressAll(at.as_ptr().cast()) };
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::*;
+
+    #[test]
+    fn the_phases_whose_lists_are_noted_are_read_from_the_switch() {
+        assert_eq!(["", "0", " 0 ", "yes", "1,"].map(Which::asked), [const { Which::None }; 5]);
+        assert_eq!(Which::asked("1"), Which::Phases(vec![1]));
+        assert_eq!(Which::asked("1, 11"), Which::Phases(vec![1, 11]));
+        assert_eq!(Which::asked("all"), Which::Every);
+    }
+
+    #[test]
+    fn an_object_that_ends_waits_for_the_calls_noted_before_it_and_for_no_more() {
+        static ENDED: AtomicU32 = AtomicU32::new(0);
+        const LATE: u32 = 2;
+        fn until(done: impl Fn() -> bool) -> bool {
+            let from = Instant::now();
+            while !done() && from.elapsed() < Duration::from_secs(10) {
+                std::thread::yield_now();
+            }
+            done()
+        }
+        unsafe fn before(_: This, _: *const u8) -> usize {
+            assert!(until(|| playing().turn.waited.load(SeqCst) != 0));
+            tape::one::<u64>()
+        }
+        unsafe fn between(_: This, _: *const u8) -> usize {
+            tape::one::<u64>()
+        }
+        unsafe fn after(_: This, _: *const u8) -> usize {
+            if !until(|| ENDED.load(SeqCst) != 0) {
+                ENDED.store(LATE, SeqCst);
+            }
+            tape::one::<u64>()
+        }
+        let notes = Arc::new(Notes::new());
+        notes.tape.begin();
+        notes.tape.write(before, 0u64);
+        let upto = notes.tape.written();
+        (0..64).for_each(|_| notes.tape.write(between, 0u64));
+        notes.tape.write(after, 0u64);
+        let other = std::thread::spawn({
+            let notes = Arc::clone(&notes);
+            move || notes.take(FREE) && !notes.play_until(u64::MAX)
+        });
+        assert!(until(|| notes.turn.now.load(SeqCst) == TAKEN));
+        notes.catch_up(upto);
+        assert!(notes.tape.played() >= upto && notes.owes());
+        assert!(ENDED.compare_exchange(0, 1, SeqCst, SeqCst).is_ok(), "it waited for the calls noted after it too");
+        assert!(other.join().unwrap() && !notes.owes());
+        notes.finish();
+    }
+
+    #[test]
+    fn a_wait_longer_than_five_milliseconds_is_counted_with_those_of_who_waited() {
+        for (who, long) in [(N::SubmitWaits, N::SubmitLong), (N::TitleWaits, N::TitleLong), (N::Ends, N::EndLong)] {
+            let before = counts::of(long);
+            counts::waited(who, Instant::now() - Duration::from_millis(6));
+            assert!(counts::of(long) > before);
+        }
+    }
+
+    #[test]
+    fn objects_that_end_are_counted_while_a_chosen_phase_runs_and_only_then() {
+        let counted = || [N::EndedNotedHere, N::EndedDirectHere].map(counts::of);
+        let mut seen = counted();
+        for (phase, noted, direct) in [(None, 0, 0), (Some(true), 1, 0), (Some(false), 0, 1), (None, 0, 0)] {
+            let running = Phase::of(phase);
+            assert_eq!(HERE.get(), phase == Some(true));
+            before_an_end();
+            drop(running);
+            before_an_end();
+            seen = [seen[0] + noted, seen[1] + direct];
+            assert_eq!(counted(), seen);
+        }
+        assert!(!HERE.get() && INSIDE.iter().all(|inside| inside.load(Relaxed) == 0));
+    }
+}

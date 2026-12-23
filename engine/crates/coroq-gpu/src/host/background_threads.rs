@@ -442,6 +442,10 @@ fn give_back(done: &mut HashMap<u32, i32>) -> usize {
     given
 }
 
+pub(crate) fn this_thread_name() -> String {
+    unsafe { name(windows_sys::Win32::System::Threading::GetCurrentThread()) }
+}
+
 unsafe fn name(handle: windows_sys::Win32::Foundation::HANDLE) -> String {
     use windows_sys::Win32::System::Threading::GetThreadDescription;
     let mut text: *mut u16 = std::ptr::null_mut();

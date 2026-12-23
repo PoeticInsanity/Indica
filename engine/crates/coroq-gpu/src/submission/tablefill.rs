@@ -52,6 +52,14 @@ pub(crate) fn noted(table: u64) -> Option<u64> {
     })
 }
 
+pub(crate) fn last() -> (u64, u64) {
+    LAST_FILL.get()
+}
+
+pub(crate) fn recall(fill: (u64, u64)) {
+    LAST_FILL.set(fill);
+}
+
 pub(crate) fn unfilled(table: u64) -> Described {
     load_persistent().and_then(|p| p.at(table)).map_or(Described::None, Described::Persistent)
 }

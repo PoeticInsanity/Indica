@@ -39,7 +39,9 @@ fn doubt() -> &'static AtomicU64 {
     thread_local! {
         static DOUBT: &'static AtomicU64 = Box::leak(Box::default());
     }
-    DOUBT.with(|own| *own)
+    static OF_ALL: OnceLock<Option<&'static AtomicU64>> = OnceLock::new();
+    let of_all = OF_ALL.get_or_init(|| crate::submission::draw::title_for_test::is_the_child().then(|| DOUBT.with(|own| *own)));
+    of_all.unwrap_or_else(|| DOUBT.with(|own| *own))
 }
 
 fn notes() -> MutexGuard<'static, Notes> {

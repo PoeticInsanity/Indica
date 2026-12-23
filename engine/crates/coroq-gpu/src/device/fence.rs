@@ -79,7 +79,7 @@ extern "system" fn query(this: This, iid: *const Iid, out: *mut This) -> HRESULT
     )
 }
 extern "system" fn release(this: This) -> u32 {
-    object::release_boxed::<Fence>(this)
+    object::release_boxed_held::<Fence, ()>(this, || ())
 }
 extern "system" fn completed(this: This) -> u64 {
     crate::host::ahead::observe(crate::host::ahead::Observe::Fence);

@@ -70,6 +70,10 @@ pub fn in_skinning(now: bool) -> bool {
     IN_SKINNING.replace(now)
 }
 
+pub(crate) fn within_skinning() -> bool {
+    IN_SKINNING.get()
+}
+
 pub(crate) fn dispatch(list: &HostList, groups: [u32; 3]) {
     if goes_indirect(overlap(), IN_SKINNING.get(), groups) && record(list, groups) {
         return;

@@ -20,6 +20,7 @@ use super::world::{
     WORDS, World,
 };
 use crate::device::object::This;
+use crate::submission::list::notes;
 use crate::submission::{descriptor as title, list, queue, tablefill};
 use crate::textures::resource::PAGEABLE_IIDS;
 
@@ -35,25 +36,25 @@ const SUBMISSIONS: usize = 8;
 const TRIANGLES: u32 = 4;
 const LINES_IN_A_MEGABYTE: usize = 1 << 14;
 
-mod slot {
-    pub(super) const CLOSE: usize = 9;
-    pub(super) const RESET: usize = 10;
-    pub(super) const DRAW: usize = 12;
-    pub(super) const DISPATCH: usize = 14;
-    pub(super) const TOPOLOGY: usize = 20;
-    pub(super) const VIEWPORTS: usize = 21;
-    pub(super) const SCISSORS: usize = 22;
-    pub(super) const PIPELINE: usize = 25;
-    pub(super) const HEAPS: usize = 32;
-    pub(super) const TABLE: [usize; 2] = [36, 35];
-    pub(super) const CONSTANTS: [usize; 2] = [40, 39];
-    pub(super) const BLOCK_VIEW: [usize; 2] = [42, 41];
-    pub(super) const READ_VIEW: [usize; 2] = [44, 43];
-    pub(super) const STORE_VIEW: [usize; 2] = [46, 45];
-    pub(super) const INDIRECT: usize = 61;
-    pub(super) const MESH: usize = 129;
-    pub(super) const BARRIERS: usize = 146;
-    pub(super) const EXECUTE: usize = 10;
+pub(super) mod slot {
+    pub(in crate::submission::draw::city) const CLOSE: usize = 9;
+    pub(in crate::submission::draw::city) const RESET: usize = 10;
+    pub(in crate::submission::draw::city) const DRAW: usize = 12;
+    pub(in crate::submission::draw::city) const DISPATCH: usize = 14;
+    pub(in crate::submission::draw::city) const TOPOLOGY: usize = 20;
+    pub(in crate::submission::draw::city) const VIEWPORTS: usize = 21;
+    pub(in crate::submission::draw::city) const SCISSORS: usize = 22;
+    pub(in crate::submission::draw::city) const PIPELINE: usize = 25;
+    pub(in crate::submission::draw::city) const HEAPS: usize = 32;
+    pub(in crate::submission::draw::city) const TABLE: [usize; 2] = [36, 35];
+    pub(in crate::submission::draw::city) const CONSTANTS: [usize; 2] = [40, 39];
+    pub(in crate::submission::draw::city) const BLOCK_VIEW: [usize; 2] = [42, 41];
+    pub(in crate::submission::draw::city) const READ_VIEW: [usize; 2] = [44, 43];
+    pub(in crate::submission::draw::city) const STORE_VIEW: [usize; 2] = [46, 45];
+    pub(in crate::submission::draw::city) const INDIRECT: usize = 61;
+    pub(in crate::submission::draw::city) const MESH: usize = 129;
+    pub(in crate::submission::draw::city) const BARRIERS: usize = 146;
+    pub(in crate::submission::draw::city) const EXECUTE: usize = 10;
 }
 
 macro_rules! call {
@@ -63,6 +64,7 @@ macro_rules! call {
         method(this $(, $value)*)
     }};
 }
+pub(super) use call;
 
 #[derive(Clone, Copy)]
 struct Step {
@@ -105,9 +107,9 @@ pub(super) struct Script {
     threads: Vec<Vec<Work>>,
     rooms: Vec<[Room; 2]>,
     order: Vec<This>,
-    allocator: usize,
-    queue: usize,
-    signatures: [usize; 2],
+    pub(super) allocator: usize,
+    pub(super) queue: usize,
+    pub(super) signatures: [usize; 2],
     pub(super) commands: usize,
 }
 
@@ -236,7 +238,7 @@ struct TextureBarrier {
     _pad: u32,
 }
 
-struct Title {
+pub(super) struct Title {
     own: Vec<[u64; 8]>,
     at: usize,
     lines: usize,
@@ -244,7 +246,7 @@ struct Title {
 }
 
 impl Title {
-    fn new() -> Title {
+    pub(super) fn new() -> Title {
         let lines = super::number("COROQ_TEST_CITY_TITLE", 0);
         let room = super::number("COROQ_TEST_CITY_TITLE_ROOM", 2) * LINES_IN_A_MEGABYTE;
         Title { own: vec![[1; 8]; if lines == 0 { 0 } else { room }], at: 0, lines, spent: 0 }
@@ -265,11 +267,11 @@ impl Title {
     }
 }
 
-struct Hand<'a> {
+pub(super) struct Hand<'a> {
     world: &'a World,
     script: &'a Script,
     title: &'a mut Title,
-    dice: Dice,
+    pub(super) dice: Dice,
     frame: u64,
     table: u64,
     memory: u64,
@@ -279,7 +281,7 @@ struct Hand<'a> {
 }
 
 impl Hand<'_> {
-    fn new<'a>(world: &'a World, script: &'a Script, title: &'a mut Title, thread: usize, frame: u64) -> Hand<'a> {
+    pub(super) fn new<'a>(world: &'a World, script: &'a Script, title: &'a mut Title, thread: usize, frame: u64) -> Hand<'a> {
         let (turn, moved) = (frame % FRAMES_AHEAD, frame * 7 % MOVES);
         let whole = script.rooms.last().map_or(Room::default(), |r| r[1]);
         let [from, to] = script.rooms[thread];
@@ -306,7 +308,7 @@ impl Hand<'_> {
         at
     }
 
-    fn bytes(&mut self, count: u64) -> u64 {
+    pub(super) fn bytes(&mut self, count: u64) -> u64 {
         let at = self.memory;
         self.memory += count;
         assert!(self.memory <= self.ends[1], "the thread's part of the frame's memory is too small");
@@ -318,7 +320,7 @@ impl Hand<'_> {
         *to += 32;
     }
 
-    fn fill(&mut self, table: &Table, layout: u64, window: usize, again: bool) -> u64 {
+    pub(super) fn fill(&mut self, table: &Table, layout: u64, window: usize, again: bool) -> u64 {
         let world = self.world;
         let near = u32::from(table.near);
         let at = self.slots(table.entries());
@@ -586,7 +588,10 @@ impl<'a> Bench<'a> {
             let mut phases = [0.0; PHASES];
             let mut last = from;
             for work in &self.script.threads[thread] {
+                let phase = [1, 11].get(work.phase).copied().unwrap_or(0);
+                let noted = notes::phase(phase);
                 hand.record(work);
+                drop(noted);
                 let now = cycles().wrapping_sub(hand.title.spent);
                 phases[work.phase] += now.wrapping_sub(last) as i64 as f64 / self.rate;
                 last = now;

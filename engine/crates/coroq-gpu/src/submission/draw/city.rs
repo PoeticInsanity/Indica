@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 mod card;
+mod heard;
 mod load;
+mod noted;
 mod record;
 mod said;
 mod stacks;
@@ -95,6 +97,13 @@ fn lines(frames: usize) {
     }
 }
 
+fn private_mb() -> usize {
+    use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+    let mut seen = PROCESS_MEMORY_COUNTERS { cb: size_of::<PROCESS_MEMORY_COUNTERS>() as u32, ..Default::default() };
+    unsafe { K32GetProcessMemoryInfo(windows_sys::Win32::System::Threading::GetCurrentProcess(), &mut seen, seen.cb) };
+    seen.PagefileUsage >> 20
+}
+
 #[test]
 #[ignore = "a bench: run by itself"]
 fn one_frame_of_the_city() {
@@ -158,7 +167,7 @@ fn one_frame_of_the_city() {
         }
         bench.end();
     });
-    println!("city: {} warnings", Said::warnings() - warned);
+    println!("city: {} MB of private memory, {} warnings", private_mb(), Said::warnings() - warned);
 }
 
 fn a_few_frames(with: &[(&str, &str)]) -> std::process::Output {
@@ -186,7 +195,7 @@ fn every_command_of_the_city_reaches_the_card() {
     assert_eq!(asked("copies of a buffer"), 0);
     let looked: Option<usize> = said.split(" passes, ").nth(1).and_then(|pass| pass.split(' ').next()?.parse().ok());
     assert!(cfg!(feature = "diagnostics") || looked.is_some_and(|views| views <= 2 * CHANGED), "{said}");
-    assert!(run.status.success() && said.contains("city: 0 warnings"), "{said}");
+    assert!(run.status.success() && said.contains(" of private memory, 0 warnings"), "{said}");
 }
 
 #[test]

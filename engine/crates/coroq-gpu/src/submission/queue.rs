@@ -723,6 +723,7 @@ extern "system" fn execute(this: This, count: u32, lists: *const This) {
     let _chained = crate::diag::frame_chain::span(crate::diag::frame_chain::Kind::Submission);
     let _spent = crate::host::execute_timed();
     crate::memory::census_paths::execute();
+    crate::submission::list::done_all(unsafe { std::slice::from_raw_parts(lists, count as usize) });
     let _ahead = crate::host::ahead::title_call();
     if let Some(host) = crate::host::host() {
         let lists = unsafe { std::slice::from_raw_parts(lists, count as usize) };

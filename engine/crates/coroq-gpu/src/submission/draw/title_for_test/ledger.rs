@@ -1,7 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicU32, Ordering::AcqRel, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock};
@@ -23,6 +23,7 @@ pub(in crate::submission::draw) enum Written {
 
 static WRITTEN: Mutex<BTreeMap<usize, Written>> = Mutex::new(BTreeMap::new());
 static GONE: Mutex<BTreeSet<u64>> = Mutex::new(BTreeSet::new());
+static OBJECTS: Mutex<Option<HashMap<u64, usize>>> = Mutex::new(None);
 static REAL: OnceLock<(ID3D12Device_Vtbl, usize)> = OnceLock::new();
 
 impl Written {
@@ -75,9 +76,9 @@ impl End {
     }
 }
 
-pub(super) fn number(object: *mut c_void) -> u64 {
+pub(super) fn number(this: *mut c_void) -> u64 {
     static NEXT: Mutex<u64> = Mutex::new(1);
-    let Some(object) = (unsafe { ID3D12Object::from_raw_borrowed(&object) }) else { return 0 };
+    let Some(object) = (unsafe { ID3D12Object::from_raw_borrowed(&this) }) else { return 0 };
     let mut next = NEXT.lock().unwrap();
     let mut held = 0u64;
     let mut size = size_of::<u64>() as u32;
@@ -87,6 +88,7 @@ pub(super) fn number(object: *mut c_void) -> u64 {
             *next += 1;
             object.SetPrivateData(&NUMBER, size_of::<u64>() as u32, Some((&raw const held).cast())).expect("numbered");
             object.SetPrivateDataInterface(&END, &End::of(held)).expect("its end is noted");
+            OBJECTS.lock().unwrap().get_or_insert_default().insert(held, this as usize);
         }
     }
     held
@@ -94,6 +96,11 @@ pub(super) fn number(object: *mut c_void) -> u64 {
 
 pub(in crate::submission::draw) fn is_there(object: u64) -> bool {
     !GONE.lock().unwrap().contains(&object)
+}
+
+pub(in crate::submission::draw) fn object(number: u64) -> usize {
+    assert!(is_there(number), "an object that is gone");
+    OBJECTS.lock().unwrap().as_ref().and_then(|all| all.get(&number).copied()).expect("an object with a number")
 }
 
 pub(in crate::submission::draw) fn ended() -> usize {

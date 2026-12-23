@@ -3036,6 +3036,9 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
         return FFX_PARAMETER;
     }
     let ctx = unsafe { &*ctx.cast::<Context>() };
+    if super::rr::reads_what_lists_keep() {
+        crate::submission::list::all_done();
+    }
     crate::submission::list::direct_part(read::<usize>(desc, 0x10) as This, crate::submission::list::Direct::Upscaler);
     if ahead::goes_on_without(ctx, desc) {
         return FFX_OK;
