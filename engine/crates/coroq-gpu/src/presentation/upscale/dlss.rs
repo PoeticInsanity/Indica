@@ -5,6 +5,7 @@ mod ahead;
 pub(crate) use ahead::{busy, making, used as makes_ahead};
 mod history;
 mod spare;
+pub mod start;
 pub(super) mod lighting;
 pub(super) mod mask;
 mod road_moire;
@@ -135,7 +136,7 @@ fn grid_of(value: Option<&str>) -> i32 {
 
 fn ready(upscaler: u32) -> bool {
     match upscaler {
-        DLSS => NGX.get().is_some(),
+        DLSS => NGX.get().is_some() || start::expected(),
         FSR => crate::presentation::upscale::fsr::ready(),
         XESS => crate::presentation::upscale::xess::ready(),
         _ => true,
@@ -942,6 +943,14 @@ fn taken() -> u64 {
     }
 }
 
+fn choose_again() {
+    let _ = TAKEN.fetch_update(Relaxed, Relaxed, taken_by_dlss_let_go);
+}
+
+fn taken_by_dlss_let_go(taken: u64) -> Option<u64> {
+    (taken != NOT_TAKEN && upscaler_of(taken) == DLSS).then_some(NOT_TAKEN)
+}
+
 fn should_raise_reset_request(request: usize, taken: u64, asked: u64, phases_ready: bool) -> bool {
     phases_ready && request != 0 && taken != NOT_TAKEN && taken != asked
 }
@@ -1621,6 +1630,7 @@ unsafe impl Sync for Ngx {}
 static NGX: OnceLock<Ngx> = OnceLock::new();
 
 pub(crate) fn ngx() -> Option<&'static Ngx> {
+    start::settle();
     NGX.get()
 }
 
@@ -2389,6 +2399,9 @@ pub extern "system" fn create_context(context: *mut *mut c_void, desc: *const u8
     if header_type(desc) != CREATE_UPSCALE {
         once_unknown("create", header_type(desc));
         return FFX_UNKNOWN_DESCTYPE;
+    }
+    if matches!(upscaler_of(taken()), OWN | DLSS) {
+        start::settle();
     }
     let upscaler = match upscaler_of(taken()) {
         _ if SPATIAL.load(Relaxed) => NIS,
@@ -3547,6 +3560,14 @@ mod size_and_preset_tests {
             assert_eq!(sized(width, height, 1.0, GRID), (width, height));
         }
         assert_eq!(sized(1920, 1080, 0.58, 1), (1113, 626));
+    }
+
+    #[test]
+    fn a_choice_that_took_dlss_is_made_again_once_dlss_is_refused() {
+        assert_eq!(taken_by_dlss_let_go(pack_choice(DLSS, TITLE_OWN_SCALE)), Some(NOT_TAKEN));
+        for kept in [pack_choice(FSR, TITLE_OWN_SCALE), pack_choice(XESS, 0), pack_choice(OWN, 0), NOT_TAKEN] {
+            assert_eq!(taken_by_dlss_let_go(kept), None, "{kept:#x}");
+        }
     }
 
     #[test]

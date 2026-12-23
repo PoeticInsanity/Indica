@@ -205,6 +205,7 @@ pub fn run(
     coroq_loader::start_cpu_sampler();
     #[cfg(feature = "diagnostics")]
     diagnostics();
+    dlss_ahead(&hash, &cfg.cache_dir);
     crate::hooks::scene_queue::install(&hash, image.base());
     crate::hooks::subrender::recording_threads(&hash, image.base());
     crate::hooks::subrender::room_in_phase_queue(&hash, image.base());
@@ -388,6 +389,30 @@ fn bvh_builder(image: &coroq_loader::LoadedImage, hash: &str) -> Result<()> {
     Ok(())
 }
 
+fn dlss_ahead(hash: &str, cache_dir: &Path) {
+    use coroq_hle::dlss::{self, start};
+    let hooked = || coroq_game::hooks::find_build_hooks(hash).is_some_and(|h| h.upscaler_mode.is_some());
+    if !start::on() || !dlss::wanted() || !hooked() {
+        return;
+    }
+    crate::mfg_unlocker::load();
+    if coroq_hle::mfg_unlocker::loaded() {
+        return;
+    }
+    start::begin(cache_dir.join("ngx-starts.txt"), coroq_hle::dlssfg::requested());
+}
+
+fn upscaler_found(upscaler: u32, name: &str, found: &Result<String, String>) -> bool {
+    match found {
+        Ok(line) => println!("dlss           {name}: {line}"),
+        Err(why) => {
+            println!("dlss           {name} not there: {why}");
+            coroq_hle::dlss::missing(upscaler, why);
+        }
+    }
+    found.is_ok()
+}
+
 fn dlss(hash: &str, image: &coroq_loader::LoadedImage) -> Result<()> {
     use coroq_hle::dlss;
     let mode = coroq_game::hooks::find_build_hooks(hash).and_then(|h| h.upscaler_mode);
@@ -417,29 +442,23 @@ fn dlss(hash: &str, image: &coroq_loader::LoadedImage) -> Result<()> {
         return Ok(());
     }
     crate::mfg_unlocker::load();
-    let mut ready = false;
-    let super_resolution = dlss::prepare();
-    let super_resolution = match crate::mfg_unlocker::super_resolution_checked(&super_resolution) {
-        Err(why) if super_resolution.is_ok() => Err(why),
-        _ => super_resolution,
-    };
-    let prepared = [
-        (dlss::DLSS, "DLSS", super_resolution),
-        (dlss::FSR, "FSR", coroq_hle::fsr::prepare()),
-        (dlss::XESS, "XeSS", coroq_hle::xess::prepare()),
-    ];
-    for (upscaler, name, prepared) in prepared {
-        match prepared {
-            Ok(line) => {
-                println!("dlss           {name}: {line}");
-                ready = true;
-            }
-            Err(why) => {
-                println!("dlss           {name} not there: {why}");
-                dlss::missing(upscaler, &why);
-            }
-        }
+    let behind = dlss::start::behind();
+    let mut ready = behind;
+    if behind {
+        println!("dlss           DLSS: NGX starts beside the title (COROQ_DLSS_START_AHEAD=1)");
+        dlss::start::then(|found| {
+            upscaler_found(dlss::DLSS, "DLSS", found);
+        });
+    } else {
+        let super_resolution = if dlss::start::begun() { dlss::start::settled() } else { dlss::prepare() };
+        let super_resolution = match crate::mfg_unlocker::super_resolution_checked(&super_resolution) {
+            Err(why) if super_resolution.is_ok() => Err(why),
+            _ => super_resolution,
+        };
+        ready |= upscaler_found(dlss::DLSS, "DLSS", &super_resolution);
     }
+    ready |= upscaler_found(dlss::FSR, "FSR", &coroq_hle::fsr::prepare());
+    ready |= upscaler_found(dlss::XESS, "XeSS", &coroq_hle::xess::prepare());
     if !ready {
         not_used("neither DLSS, FSR nor XeSS is there");
         return series_s_fallback(image, Some(&mode), &imports);
@@ -454,14 +473,22 @@ fn dlss(hash: &str, image: &coroq_loader::LoadedImage) -> Result<()> {
     }
     if crate::hooks::upscaler_mode(image.base(), &mode) {
         crate::hooks::camera_source(hash, image.base());
-        for line in coroq_hle::dlssfg::prepare() {
-            println!("dlss           {line}");
+        if behind {
+            dlss::start::then(|_| generation_found());
+        } else {
+            generation_found();
         }
-        let warp = coroq_hle::framewarp::prepare();
-        println!("frame warp     {warp}");
-        tracing::info!("{warp}");
     }
     Ok(())
+}
+
+fn generation_found() {
+    for line in coroq_hle::dlssfg::prepare() {
+        println!("dlss           {line}");
+    }
+    let warp = coroq_hle::framewarp::prepare();
+    println!("frame warp     {warp}");
+    tracing::info!("{warp}");
 }
 
 const FFX_DLL: &str = "amd_fidelityfx_loader_xbox";

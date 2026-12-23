@@ -30,6 +30,11 @@ fn report_section() {
 }
 
 pub(super) fn load() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(load_now);
+}
+
+fn load_now() {
     report_section();
     if let Some(o) = unlocker::outcome().filter(|o| o.loaded) {
         println!(
