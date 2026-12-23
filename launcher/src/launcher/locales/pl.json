@@ -781,7 +781,7 @@
   "stopMissing": "Brakuje pliku potrzebnego Coroq",
   "reasonOther": "gra nieoczekiwanie się zatrzymała.",
   "summaryRtOff": "bez śledzenia promieni",
-  "launcherCrashed": "Wystąpił nieoczekiwany błąd Coroq.",
+  "launcherCrashed": "Wystąpił nieoczekiwany błąd Coroq",
   "launcherCrashReport": "Raport awarii zapisano w {0}. Otworzyć teraz?",
   "graphicsSetAsideTitle": "Przywrócono domyślną grafikę",
   "graphicsSetAside": "Nie można odczytać graphics.json. Zachowano go jako {0} i zapisano domyślne ustawienia.",

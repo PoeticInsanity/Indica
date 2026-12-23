@@ -781,7 +781,7 @@
   "stopMissing": "Eine Datei, die Coroq braucht, fehlt",
   "reasonOther": "das Spiel wurde unerwartet beendet.",
   "summaryRtOff": "ohne Raytracing",
-  "launcherCrashed": "Coroq ist auf einen unerwarteten Fehler gestoßen.",
+  "launcherCrashed": "Coroq ist auf einen unerwarteten Fehler gestoßen",
   "launcherCrashReport": "Ein Absturzbericht wurde in {0} geschrieben. Jetzt öffnen?",
   "graphicsSetAsideTitle": "Grafikeinstellungen zurückgesetzt",
   "graphicsSetAside": "graphics.json war nicht lesbar: Sie wurde als {0} aufbewahrt, und die Standardwerte wurden an ihre Stelle geschrieben.",

@@ -781,7 +781,7 @@
   "stopMissing": "A file Coroq needs is missing",
   "reasonOther": "the game stopped unexpectedly.",
   "summaryRtOff": "no ray tracing",
-  "launcherCrashed": "Coroq ran into an unexpected error.",
+  "launcherCrashed": "Coroq ran into an unexpected error",
   "launcherCrashReport": "A crash report was written to {0}. Open it now?",
   "graphicsSetAsideTitle": "Graphics settings reset",
   "graphicsSetAside": "graphics.json could not be read: it was kept as {0} and the defaults were written in its place.",

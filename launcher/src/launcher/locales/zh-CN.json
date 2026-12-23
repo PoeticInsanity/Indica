@@ -781,7 +781,7 @@
   "stopMissing": "缺少 Coroq 需要的文件",
   "reasonOther": "游戏意外停止。",
   "summaryRtOff": "未开启光线追踪",
-  "launcherCrashed": "Coroq 遇到意外错误。",
+  "launcherCrashed": "Coroq 遇到意外错误",
   "launcherCrashReport": "崩溃报告已写入 {0}。现在打开吗？",
   "graphicsSetAsideTitle": "图形设置已重置",
   "graphicsSetAside": "无法读取 graphics.json。原文件已另存为 {0}，并写入默认设置。",

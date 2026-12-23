@@ -781,7 +781,7 @@
   "stopMissing": "Manca un file che serve a Coroq",
   "reasonOther": "il gioco si è arrestato in modo inatteso.",
   "summaryRtOff": "senza ray tracing",
-  "launcherCrashed": "Coroq ha incontrato un errore inatteso.",
+  "launcherCrashed": "Coroq ha incontrato un errore inatteso",
   "launcherCrashReport": "È stato scritto un rapporto di arresto anomalo in {0}. Aprirlo ora?",
   "graphicsSetAsideTitle": "Impostazioni grafiche ripristinate",
   "graphicsSetAside": "graphics.json non era leggibile: è stato conservato come {0} e al suo posto sono stati scritti i valori predefiniti.",

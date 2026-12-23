@@ -781,7 +781,7 @@
   "stopMissing": "Il manque un fichier dont Coroq a besoin",
   "reasonOther": "le jeu s’est arrêté de façon inattendue.",
   "summaryRtOff": "sans lancer de rayons",
-  "launcherCrashed": "Coroq a rencontré une erreur inattendue.",
+  "launcherCrashed": "Coroq a rencontré une erreur inattendue",
   "launcherCrashReport": "Un rapport de plantage a été écrit dans {0}. L’ouvrir maintenant ?",
   "graphicsSetAsideTitle": "Paramètres graphiques réinitialisés",
   "graphicsSetAside": "graphics.json était illisible : il a été gardé sous {0} et les valeurs par défaut ont été écrites à sa place.",

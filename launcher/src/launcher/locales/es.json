@@ -781,7 +781,7 @@
   "stopMissing": "Falta un archivo que Coroq necesita",
   "reasonOther": "el juego se detuvo de forma inesperada.",
   "summaryRtOff": "sin trazado de rayos",
-  "launcherCrashed": "Coroq encontró un error inesperado.",
+  "launcherCrashed": "Coroq encontró un error inesperado",
   "launcherCrashReport": "Se escribió un informe de fallo en {0}. ¿Abrirlo ahora?",
   "graphicsSetAsideTitle": "Ajustes gráficos restablecidos",
   "graphicsSetAside": "graphics.json no se podía leer: se guardó como {0} y se escribieron los valores predeterminados en su lugar.",
