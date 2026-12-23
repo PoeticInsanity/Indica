@@ -82,6 +82,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   cut through the middle of a line.
 - **Setup:** In Russian, the first page of the installer fits its window. It scrolled by a few pixels, with a bar
   beside it.
+- **Launcher:** The note of the complete shaders fits on one line in Chinese.
 - **Setup:** In Russian, the installer writes sizes in Russian units, as the launcher does.
 - **Launcher:** Two lines of the mods page are written in full: the question that leads to a start without mods, in
   five languages, and, in French, where a script goes.
