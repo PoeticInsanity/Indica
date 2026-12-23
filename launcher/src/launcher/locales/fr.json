@@ -1538,7 +1538,7 @@
   "diagSystemLow": "Le disque système est presque plein",
   "diagCommitShort": "Windows ne peut pas réserver la mémoire dont une partie a besoin",
   "diagNone": "Aucun obstacle connu sur ce PC",
-  "diagOpenLocation": "Ouvrir son emplacement",
+  "diagOpenLocation": "Ouvrir le dossier",
   "diagWindowsUpdate": "Windows Update",
   "diagPerformanceOptions": "Options de performances",
   "diagReport": "Signaler l’arrêt",

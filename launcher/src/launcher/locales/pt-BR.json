@@ -1538,7 +1538,7 @@
   "diagSystemLow": "O disco do sistema está quase cheio",
   "diagCommitShort": "O Windows não consegue reservar a memória de que uma partida precisa",
   "diagNone": "Nenhum obstáculo conhecido neste PC",
-  "diagOpenLocation": "Abrir o local",
+  "diagOpenLocation": "Abrir a pasta",
   "diagWindowsUpdate": "Windows Update",
   "diagPerformanceOptions": "Opções de desempenho",
   "diagReport": "Relatar a parada",

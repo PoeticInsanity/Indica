@@ -195,6 +195,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   settings does. The words were small, in a corner of an empty page.
 - **Launcher:** Once the page file is back in the hands of Windows, the notice says what the restart is for: the
   change of the page file.
+- **Launcher:** The button beside a full disk says that it opens the folder. It spoke of "its location" without saying
+  whose.
 - **Engine and performance:** The log said what the engine was doing during a stop only when the stop lasted less than
   two seconds. The longest ones, such as a change of DLSS mode that took 2.5 seconds, had no such line. They have it
   now.

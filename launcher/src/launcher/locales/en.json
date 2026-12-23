@@ -1538,7 +1538,7 @@
   "diagSystemLow": "The system drive is almost full",
   "diagCommitShort": "Windows cannot reserve the memory a game needs",
   "diagNone": "No known obstacle on this PC",
-  "diagOpenLocation": "Open its location",
+  "diagOpenLocation": "Open the folder",
   "diagWindowsUpdate": "Windows Update",
   "diagPerformanceOptions": "Performance Options",
   "diagReport": "Report the stop",
