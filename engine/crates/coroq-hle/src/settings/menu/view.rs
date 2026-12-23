@@ -421,11 +421,14 @@ pub(super) fn sheet(s: &State) -> Sheet {
         .collect();
     let quitting = m.question == Some(Question::Quit);
     let searching = m.search.as_ref();
+    let over = m.over.filter(|_| m.list.is_none());
     Sheet {
         opening: m.opening,
         view: m.view,
         tabs,
         page: if searching.is_some() { usize::MAX } else { m.page },
+        over,
+        pressed: over.is_some() && over == m.press,
         rail: match m.zone {
             _ if quitting => Some(Spot::Answer(m.button == 0)),
             Zone::Rail => Some(m.rail),

@@ -218,10 +218,7 @@ fn lay_out(
         let mut p = Paint { out, font, s, origin, motion, zones: &mut touch.zones, clip: None };
         sides::rail(&mut p, m);
         sides::search(&mut p, m);
-        if fresh && open >= 1. {
-            p.motion.jump(Part::View, [0.]);
-        }
-        let [view] = p.motion.glide(Part::View, [1.], motion::VIEW);
+        let view = p.motion.turn(fresh && open >= 1.);
         let [bar] = p.motion.glide(Part::Bar, [f32::from(m.bar.is_some())], motion::RISE);
         p.out.fade = shown * view;
         sides::head(&mut p, m);
