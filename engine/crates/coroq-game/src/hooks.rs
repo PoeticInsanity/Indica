@@ -16,7 +16,7 @@ pub use native_actions::NativeActions;
 pub use pad_feel::{FieldRead, PadFeel, PadMix};
 pub use pools::{CallSite, JobPool, ModelInfo, PoolFull, RecordFull, RecordPools, WorkerPool, WorkerPools};
 pub use reflections::{ReflectionSites, WorldLight};
-pub use spin_fixes::{JobWaits, SpinFixes};
+pub use spin_fixes::{JobStep, JobWaits, SpinFixes};
 pub use wide_ui::{DESIGN, NO_BORDER, SHOW_ALL, STRETCH, USE_SCISSOR, WideUiSites, WorldHints, widget_name};
 
 #[derive(Debug, Clone, Copy)]

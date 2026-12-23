@@ -8,6 +8,7 @@ mod worker_events;
 
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 
+use coroq_game::hooks::{JobStep, JobWaits};
 use coroq_hle::diag::frame_chain;
 use windows_sys::Win32::System::Threading::{WaitOnAddress, WakeByAddressSingle};
 
@@ -191,15 +192,33 @@ extern "system" fn run_job(job: usize) -> usize {
     let run = unsafe { (job as *const usize).read() };
     let from = frame_chain::mark();
     let result = unsafe { std::mem::transmute::<usize, Run>(run) }(job);
-    frame_chain::job_ran(from, run.wrapping_sub(TITLE.load(Ordering::Relaxed)) as u32);
+    frame_chain::job_ran(from, in_title(run));
     result
 }
 
-fn jump(first: [u8; 3], to: *const ()) -> Vec<u8> {
+extern "system" fn run_step(state: usize, step: usize, function: *const usize) -> usize {
+    type Run = extern "system" fn(usize, usize) -> usize;
+    let run = unsafe { function.read() };
+    let from = frame_chain::mark();
+    let result = unsafe { std::mem::transmute::<usize, Run>(run) }(state, step);
+    frame_chain::step_ran(from, in_title(run));
+    result
+}
+
+fn in_title(function: usize) -> u32 {
+    function.wrapping_sub(TITLE.load(Ordering::Relaxed)) as u32
+}
+
+fn jump(first: &[u8], to: *const ()) -> Vec<u8> {
     let mut stub = first.to_vec();
     stub.extend([0xFF, 0x25, 0, 0, 0, 0]);
     stub.extend((to as u64).to_le_bytes());
     stub
+}
+
+fn step_stub(step: &JobStep, to: *const ()) -> Vec<u8> {
+    let function_in_r8 = [&[0x4C, 0x8D, step.call[1] & 0xC7], &step.call[2..]].concat();
+    jump(&[step.arguments, &function_in_r8].concat(), to)
 }
 
 pub(crate) fn install(hash: &str, base: usize) {
@@ -210,7 +229,7 @@ pub(crate) fn install(hash: &str, base: usize) {
     policy::start();
     worker_events::init(true);
     EVENT_WAIT.store(base + sites.event_wait, Ordering::Release);
-    let stub = jump([0x48, 0x89, 0xF1], sysdep_worker_wait as *const ());
+    let stub = jump(&[0x48, 0x89, 0xF1], sysdep_worker_wait as *const ());
     unsafe {
         if let Err(e) = coroq_loader::detour(
             base + sites.wake.rva,
@@ -230,7 +249,7 @@ pub(crate) fn install(hash: &str, base: usize) {
         super::fence_wait::title_code_patched(sites.sleep_rva, sites.sleep.len());
     }
     if let Some(us) = frame_chain::least_job_named_us() {
-        name_jobs(base, sites.run_rva, sites.run, us);
+        name_jobs(base, &sites, us);
     }
     SYSDEP_FUTEX_READY.store(true, Ordering::Release);
     tracing::info!(
@@ -239,16 +258,24 @@ pub(crate) fn install(hash: &str, base: usize) {
     );
 }
 
-fn name_jobs(base: usize, rva: usize, code: &[u8], us: u32) {
+fn name_jobs(base: usize, sites: &JobWaits, us: u32) {
     TITLE.store(base, Ordering::Release);
-    if let Err(e) = unsafe { coroq_loader::call_stub(base + rva, code, &jump([0x48, 0x89, 0xD9], run_job as *const ())) } {
-        tracing::warn!("frame chain: the title's jobs have no name in the file: {e}");
+    let place = |rva: usize, code: &[u8], stub: &[u8]| {
+        unsafe { coroq_loader::call_stub(base + rva, code, stub) }
+            .inspect(|()| super::fence_wait::title_code_patched(rva, code.len()))
+            .inspect_err(|e| tracing::warn!("frame chain: jobs of the title have no name in the file (title+{rva:#x}): {e}"))
+            .is_ok()
+    };
+    if !place(sites.run_rva, sites.run, &jump(&[0x48, 0x89, 0xD9], run_job as *const ())) {
         return;
     }
-    super::fence_wait::title_code_patched(rva, code.len());
+    let steps = sites.steps.iter().filter(|step| {
+        place(step.rva, &[step.arguments, step.call].concat(), &step_stub(step, run_step as *const ()))
+    });
     tracing::info!(
-        "frame chain: the file names each of the title's jobs of {us} us or more by its function, and counts the others \
-         (COROQ_FRAME_CHAIN_JOBS_US, 0: no job)"
+        steps = steps.count(),
+        "frame chain: the file names each of the title's jobs of {us} us or more by its function, and counts the others; \
+         a line \"step\" names each system and each piece of a loop they run (COROQ_FRAME_CHAIN_JOBS_US, 0: no job)"
     );
 }
 
@@ -277,7 +304,52 @@ mod tests {
 
     #[test]
     fn a_stub_moves_the_object_and_jumps() {
-        let stub = jump([0x48, 0x89, 0xD9], 0x1122_3344_5566_7788 as *const ());
+        let stub = jump(&[0x48, 0x89, 0xD9], 0x1122_3344_5566_7788 as *const ());
         assert_eq!(stub, [0x48, 0x89, 0xD9, 0xFF, 0x25, 0, 0, 0, 0, 0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11]);
+    }
+
+    static SEEN: [AtomicUsize; 2] = [const { AtomicUsize::new(0) }; 2];
+
+    extern "system" fn tells_its_arguments(state: usize, step: usize) -> usize {
+        SEEN[0].store(state, Ordering::Relaxed);
+        SEEN[1].store(step, Ordering::Relaxed);
+        state.rotate_left(32) ^ step
+    }
+
+    fn a_page_of_code(code: &[u8]) -> usize {
+        use windows_sys::Win32::System::Memory::{MEM_COMMIT, MEM_RESERVE, PAGE_EXECUTE_READWRITE, VirtualAlloc};
+        let at = unsafe { VirtualAlloc(std::ptr::null(), 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE) };
+        assert!(!at.is_null());
+        unsafe { std::ptr::copy_nonoverlapping(code.as_ptr(), at.cast(), code.len()) };
+        at as usize
+    }
+
+    #[test]
+    fn each_step_gets_the_same_arguments_and_gives_the_same_answer_through_the_engine() {
+        const IMAGE: &str = "b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504239e93";
+        const TWO_ARGUMENTS_TO_RBX_RSI_AND_RDI: &[u8] =
+            &[0x53, 0x56, 0x57, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x89, 0xCB, 0x48, 0x89, 0xCE, 0x48, 0x89, 0xD7];
+        const BACK: &[u8] = &[0x48, 0x83, 0xC4, 0x20, 0x5F, 0x5E, 0x5B, 0xC3];
+        let steps = coroq_game::hooks::find_build_hooks(IMAGE).and_then(|h| h.job_waits).unwrap().steps;
+        assert_eq!(steps.len(), 4);
+        let mut object = [0usize; 32];
+        for function in [0x30, 0x50, 0xB0] {
+            object[function / 8] = tells_its_arguments as *const () as usize;
+        }
+        let object = object.as_ptr() as usize;
+        for step in steps {
+            let site = [step.arguments, step.call].concat();
+            let code = a_page_of_code(&[TWO_ARGUMENTS_TO_RBX_RSI_AND_RDI, &site, BACK].concat());
+            let run = || {
+                let run = unsafe { std::mem::transmute::<usize, extern "system" fn(usize, usize) -> usize>(code) };
+                (run(object, 0x5E7), SEEN.each_ref().map(|seen| seen.swap(0, Ordering::Relaxed)))
+            };
+            let title_alone = run();
+            let at = code + TWO_ARGUMENTS_TO_RBX_RSI_AND_RDI.len();
+            unsafe { coroq_loader::call_stub(at, &site, &step_stub(step, run_step as *const ())) }.unwrap();
+            assert_eq!(unsafe { (at as *const u8).read() }, 0xE8);
+            assert_eq!(run(), title_alone, "title+{:#x}", step.rva);
+            assert!(title_alone.1[0] - object < 0x30 && title_alone.1[0] % 16 == 0 && title_alone.1[1] != 0);
+        }
     }
 }

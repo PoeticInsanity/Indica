@@ -44,6 +44,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   graphics driver, Direct3D or the game, and how much of the game's largest blocks and of the sound memory holds
   anything at all. It shows where memory is asked for and never used. It also tells how much of the game's geometry is
   held twice, and what the game still touches of its memory once all of it was set aside.
+- **Diagnostics:** The file of `COROQ_FRAME_CHAIN` has a line `step` for each system of the game, and each piece of one of
+  its loops, that lasts 10 microseconds or more: its thread, its function, its start and its end. The lines of the jobs
+  stay as they were, and name only the function that starts them.
 
 ### Changed
 

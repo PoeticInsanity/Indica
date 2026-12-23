@@ -27,6 +27,14 @@ pub struct JobWaits {
     pub event_wait: usize,
     pub run_rva: usize,
     pub run: &'static [u8],
+    pub steps: &'static [JobStep],
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct JobStep {
+    pub rva: usize,
+    pub arguments: &'static [u8],
+    pub call: &'static [u8],
 }
 
 pub(super) const SPIN_FIXES: SpinFixes = SpinFixes {
@@ -67,4 +75,21 @@ pub(super) const JOB_WAITS: JobWaits = JobWaits {
     event_wait: 0x17_84D0,
     run_rva: 0x221_C297,
     run: &[0x48, 0x89, 0xD9, 0xFF, 0x13],
+    steps: &[
+        JobStep {
+            rva: 0x6_3E6A,
+            arguments: &[0x48, 0x8D, 0x4B, 0x0F, 0x48, 0x89, 0xDA, 0x48, 0x83, 0xE1, 0xF0],
+            call: &[0xFF, 0x53, 0x50],
+        },
+        JobStep {
+            rva: 0x257_0350,
+            arguments: &[0x48, 0x8D, 0x4E, 0x0F, 0x48, 0x89, 0xFA, 0x48, 0x83, 0xE1, 0xF0],
+            call: &[0xFF, 0x56, 0x30],
+        },
+        JobStep { rva: 0x256_FB75, arguments: LOOP_ARGUMENTS, call: LOOP_CALL },
+        JobStep { rva: 0x256_FBD1, arguments: LOOP_ARGUMENTS, call: LOOP_CALL },
+    ],
 };
+
+const LOOP_ARGUMENTS: &[u8] = &[0x48, 0x8D, 0x4E, 0x2F, 0x48, 0x83, 0xE1, 0xF0];
+const LOOP_CALL: &[u8] = &[0xFF, 0x96, 0xB0, 0x00, 0x00, 0x00];

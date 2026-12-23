@@ -246,6 +246,20 @@ fn put_job(from: i64, function: u32, least: i64) {
     put(Role::Job, Event { what: What::Job, name, from, to, key: u64::from(before.ticks) << 32 | u64::from(function) });
 }
 
+#[inline]
+pub fn step_ran(from: i64, function: u32) {
+    if let (Some(least), true) = (*LEAST_JOB, from != 0) {
+        put_step(from, function, least.ticks);
+    }
+}
+
+fn put_step(from: i64, function: u32, least: i64) {
+    let to = counter();
+    if to - from >= least {
+        put(Role::Job, Event { what: What::Step, from, to, key: u64::from(function), ..Event::default() });
+    }
+}
+
 pub struct Span {
     from: i64,
     cycles: u64,
@@ -444,7 +458,7 @@ fn read_tracks(threads: &mut Vec<Read>, rows: &mut Option<Rows>) {
             if let Some(rows) = rows {
                 rows.event(n, &event);
             }
-            if event.what != What::Job {
+            if !event.what.only_in_the_file() {
                 events.push(event);
             }
         });

@@ -19,6 +19,13 @@ pub(super) enum What {
     Holds,
     Card,
     Job,
+    Step,
+}
+
+impl What {
+    pub(super) fn only_in_the_file(self) -> bool {
+        matches!(self, What::Job | What::Step)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

@@ -614,6 +614,20 @@ fn a_long_job_is_named_and_says_how_many_short_ones_came_before() {
 }
 
 #[test]
+fn a_long_step_is_named_beside_its_job_and_a_short_one_is_not() {
+    let ms = frequency() / 1000;
+    let seen = on_a_track(move || {
+        put_step(counter() - ms, 5, 1000 * ms);
+        put_step(counter() - 3 * ms, 6, 2 * ms);
+        put_job(counter() - 4 * ms, 7, 2 * ms);
+    });
+    let told: Vec<(What, u64, u16)> = seen.iter().map(|e| (e.what, e.key, e.name.id)).collect();
+    assert_eq!(told, [(What::Step, 6, 0), (What::Job, 7, 0)]);
+    assert!(seen[0].to - seen[0].from >= 3 * ms && seen.iter().all(|e| e.what.only_in_the_file()));
+    assert!(![What::Ran, What::Waited, What::Woke, What::Queued, What::Sent, What::Holds, What::Card].iter().any(|w| w.only_in_the_file()));
+}
+
+#[test]
 fn short_jobs_never_run_over_their_counts() {
     let many = ShortJobs { many: u16::MAX, ticks: u32::MAX - 5 };
     assert_eq!(many.and(4), ShortJobs { many: u16::MAX, ticks: u32::MAX - 1 });
@@ -656,6 +670,7 @@ fn the_file_holds_each_event_and_the_time_of_day() {
     rows.event(1, &Event { what: What::Waited, name: of(Kind::Lock), from: 6 * ms, to: 7 * ms, key: 1 });
     let job = Name { id: 3, ..Name::default() };
     rows.event(2, &Event { what: What::Job, name: job, from: 7 * ms, to: 9 * ms, key: (ms as u64) << 32 | 0x25d_7f80 });
+    rows.event(2, &Event { what: What::Step, from: 7 * ms, to: 8 * ms, key: 0x6_3cd0, ..Event::default() });
     rows.event(3, &Event { what: What::Holds, name: Name::phase(6, 2), from: 8 * ms, to: 8 * ms, key: 1 });
     rows.event(3, &Event { what: What::Card, name: Name::card(Origin::Neural, 2), from: 9 * ms, to: 12 * ms, key: 8 * ms as u64 });
     rows.threads([(Role::Recording, 7), (Role::Render, 9)].into_iter());
@@ -665,19 +680,20 @@ fn the_file_holds_each_event_and_the_time_of_day() {
     let lines: Vec<&str> = text.lines().collect();
     assert!(lines[0].starts_with("frame_chain,1,cycles_hz,"), "{text}");
     assert_eq!(
-        lines[1..9],
+        lines[1..10],
         [
             "queued,1,1,3,0.0,4",
             "ran,0,Phase,1,3,1000.0,4000.0,12",
             "waited,1,Lock,1000.0,2000.0,1",
             "job,2,25d7f80,2000.0,4000.0,3,1000.0",
+            "step,2,63cd0,2000.0,3000.0",
             "holds,3000.0,6,2,1",
             "card,2,6,3000.0,4000.0,7000.0",
             "thread,0,Recording,7",
             "thread,1,Render,9"
         ]
     );
-    let clock: Vec<&str> = lines[9].split(',').collect();
+    let clock: Vec<&str> = lines[10].split(',').collect();
     let us: f64 = clock[1].parse().unwrap();
     let unix: u64 = clock[2].parse().unwrap();
     let [cycles, counter] = [3, 4].map(|at| clock[at].parse::<i64>().unwrap());

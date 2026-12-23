@@ -84,6 +84,7 @@ impl Rows {
                 let (function, before) = (e.key as u32, (e.key >> 32) as f64 * 1e6 / hz);
                 self.put(format_args!("job,{thread},{function:x},{from:.1},{to:.1},{id},{before:.1}"));
             }
+            What::Step => self.put(format_args!("step,{thread},{:x},{from:.1},{to:.1}", e.key)),
         }
     }
 
