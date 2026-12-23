@@ -7,7 +7,6 @@ use crate::diag::card_time::drawn::{Made, Queries};
 
 const SIZE: [u32; 2] = [856, 480];
 const SHEETS: u32 = 8;
-const WORK: u32 = 64;
 const REFUSED: u32 = 0x80;
 const COLOURS: [DXGI_FORMAT; 3] = [DXGI_FORMAT_R8G8B8A8_UNORM_SRGB, DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R16G16_FLOAT];
 const DEPTHS: DXGI_FORMAT = DXGI_FORMAT_D32_FLOAT_S8X24_UINT;
@@ -35,7 +34,7 @@ bool hole(Leaf i) {
 }
 Painted painted(Leaf i) {
     float4 v = float4(i.at.xy, i.card & 255u, 2.0f) * 0.01f;
-    [loop] for (uint k = 0; k < words[0].w; k++) { v = mad(v.yzwx, 0.7f, v.wxyz * 0.3f); }
+    [unroll] for (uint k = 0; k < 64; k++) { v = mad(v.yzwx, 0.7f, v.wxyz * 0.3f); }
     Painted o;
     o.a = frac(v * 7.0f);
     o.b = float4((i.card & 63u) / 63.0f, i.on, 1.0f);
@@ -200,7 +199,7 @@ impl<'a> Leaves<'a> {
             l.OMSetRenderTargets(if colours { 3 } else { 0 }, colours.then_some(views.as_ptr()), false, Some(&depth));
             l.SetPipelineState(pipeline);
             for sheet in 0..SHEETS {
-                let words = [across[0], across[1], asked.order, WORK, sheet, SHEETS, 128, 8];
+                let words = [across[0], across[1], asked.order, 0, sheet, SHEETS, 128, 8];
                 l.SetGraphicsRoot32BitConstants(0, WORDS, words.as_ptr().cast(), 0);
                 l.OMSetStencilRef(REFUSED | (sheet + 1));
                 l.DrawInstanced(6 * across[0] * across[1], 1, 0, 0);
