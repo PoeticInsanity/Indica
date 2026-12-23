@@ -5,6 +5,7 @@ pub(crate) mod addons;
 mod apart;
 pub(crate) mod bindings;
 mod applied;
+mod block_words;
 mod capabilities;
 #[cfg(test)]
 mod contract_tests;
@@ -1135,6 +1136,7 @@ unsafe fn legacy_ui(block: *mut u8, first: bool) {
 }
 
 pub unsafe fn applying(block: *mut u8) {
+    unsafe { block_words::given(block) };
     unsafe { crate::modules::input::gameinput::pad_feel::applying(block) };
     let mut guard = state();
     let Some(s) = guard.as_mut() else { return };
@@ -1274,6 +1276,7 @@ pub unsafe fn applying(block: *mut u8) {
             ours.push(format!("{RT_STRUCTURES} 0 (host ray tracing off, nothing builds the structures)"));
         }
     }
+    unsafe { block_words::put(block) };
     if first {
         println!(
             "settings       the title's first settings apply: {}",
