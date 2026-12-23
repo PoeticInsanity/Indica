@@ -178,6 +178,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   lists and without keeping the other threads from sending theirs (`COROQ_SEND_WAIT_LAST=0`: after each part of the call,
   the others kept out). This matters only when the game uses its second queue, for work done beside the drawing; by
   default everything goes to one queue, from one thread, and nothing changes.
+- **Launcher and in-game menu:** An upscaling mode left alone, or put back to its default, is now the one advised for
+  the graphics card, in the launcher, in F10 and in the picture. It was Quality on every card (`COROQ_MODE_ADVISED=0`).
 - **In-game menu:** On the Overlay page too, hold C, or LT on a controller, to see the game: the F9 panel shows at its
   place and in its size while you change them.
 - **Settings:** The brightness set on the game's own Settings page and the one of F10 are now one setting, and so are the

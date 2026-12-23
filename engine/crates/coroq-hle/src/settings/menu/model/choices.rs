@@ -190,7 +190,7 @@ pub(in crate::settings::menu) fn in_force(s: &State, i: usize) -> Option<usize> 
 }
 
 pub(in crate::settings::menu) fn own(o: &Opt) -> Option<usize> {
-    if let Some(word) = o.def.target.describe_engine_default() {
+    if let Some(word) = crate::settings::advised::left_alone(o.def.target) {
         return o.def.choices.iter().position(|c| c.text == word);
     }
     let own = o.title?;

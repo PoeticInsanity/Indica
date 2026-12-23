@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
-use coroq_game::settings::TakesEffect;
+use coroq_game::settings::{TakesEffect, Target};
 use serde_json::{Map, Value};
 
 use super::graphics_live::{Key, RETIRED, Tally};
@@ -353,6 +353,7 @@ pub(super) fn load(opts: &mut [Opt]) {
     editor::shared().started(Instant::now(), time.filter(|_| fields.is_some()), fields.as_ref().map(editor::flat));
     if let Some(fields) = fields {
         editor::observe(&fields);
+        super::advised::take(&fields);
         read_into(opts, fields, true);
     }
     coroq_gpu::raytracing::absent::configure_light(!editor::startup().light_off);
@@ -377,6 +378,13 @@ pub(super) fn reread(s: &mut State, at_once: bool) {
     };
     let changed = editor::shared().reread(before, fresh.as_ref().map(editor::flat));
     let (Some(fields), Some(changed)) = (fresh, changed) else { return };
+    if super::advised::take(&fields) {
+        for opt in s.opts.iter().filter(|opt| opt.def.target == Target::UpscalerScale && opt.wanted.is_none()) {
+            if !matches!(opt.when(s.live), TakesEffect::Start(_)) {
+                super::ours(opt.def.target, opt.written());
+            }
+        }
+    }
     if changed.is_empty() {
         return;
     }
@@ -1059,7 +1067,7 @@ fn apply(opts: &mut [Opt], mut fields: Map<String, Value>, launch: bool) {
                 "ultra_performance",
                 "custom",
             ],
-            "quality",
+            "default",
         );
         choice(
             "upscaler_mode",

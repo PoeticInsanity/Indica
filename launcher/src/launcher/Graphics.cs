@@ -524,7 +524,7 @@ internal sealed partial class GraphicsSettings {
         return s;
     }
     void Take(Dictionary<string,object> fields) {
-        rateChosen = false;
+        rateChosen = modeChosen = false; modeLeft = null;
         raw = fields; Exists = true;
         object version, value;
         ReadOnly = (fields.TryGetValue("version",out version) && version is int ? (int)version : Version) > Version;
@@ -534,7 +534,7 @@ internal sealed partial class GraphicsSettings {
         if (!fields.ContainsKey("frame_rate_cap") && legacyTitle != null && legacyTitle.ContainsKey("frame_rate")) Cap = 30;
         if (fields.TryGetValue("quality",out value)) Quality = Pick(value,Qualities,Quality);
         Upscaler = (string)Read(fields,"upscaler",Refused);
-        DlssMode = (string)Read(fields,"dlss_mode",Refused);
+        DlssMode = ModeOf(fields,Refused);
         RenderScale = (int?)Read(fields,"render_scale",Refused);
         FrameGeneration = FrameGenerationOf(fields,Refused);
         Reflex = (string)Read(fields,"reflex",Refused);
@@ -606,6 +606,8 @@ internal sealed partial class GraphicsSettings {
             int multiplier = FrameGen.Multiplier(FrameGeneration);
             if (pair.Key == "frame_generation" && multiplier > 0) next["frame_generation_multiplier"] = multiplier;
         }
+        if (modeChosen) next["dlss_mode"] = DlssMode;
+        else if (modeLeft != null && modeLeft == DlssMode) next.Remove("dlss_mode");
         foreach (string field in PassFields)
             if (seen == null || Passes[field] != passesSeen[field] || !next.ContainsKey(field)) next[field] = Passes[field];
         var title = TitleMerged(next.Get("title_settings") as Dictionary<string,object>);

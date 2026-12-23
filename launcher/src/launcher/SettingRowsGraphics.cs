@@ -95,8 +95,9 @@ internal sealed partial class Shell {
         var names = words.Select(m => UpscalerModeName(n,m)).ToArray();
         var sizes = words.Select((m,i) => m == "custom" || off[i] != null ? null : SizeText(OutputShapes.ModeRender(output,g,m))).ToArray();
         var row = Line(n,"upscaler_mode",GameMenu.Label(s,locale.Code,false),CatalogueHelp(s),EffectOf("upscaler_mode")).Locked(MenuLock(s))
-            .Named(names,Array.IndexOf(words,now),i => { UpscalerModes.Choose(g,words[i]); SaveGraphics(g); },Array.IndexOf(words,"quality")).Without(off).Sized(sizes);
+            .Named(names,Array.IndexOf(words,now),i => { UpscalerModes.Choose(g,words[i]); SaveGraphics(g); },Array.IndexOf(words,g.ModeAtRest())).Without(off).Sized(sizes);
         row.Levels = row.Kind == RowKind.Step;
+        row.Clear = delegate { UpscalerModes.Choose(g,null); SaveGraphics(g); };
         for (int i = 0; i < words.Length; i++) if (sizes[i] != null) row.Fact(names[i],sizes[i],words[i] == now);
         var named = words.Where(m => m != "custom").ToArray();
         row.Lit = words.Select(m => m != "custom" ? Array.IndexOf(named,m) + 1 : named.Count(w => ModeShare(w) <= OutputShapes.ModePart(m,g.RenderScale) + 0.001f)).ToArray();

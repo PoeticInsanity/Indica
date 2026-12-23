@@ -53,7 +53,7 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | Clé | Paramètre | Valeurs | Défaut | Prise en compte |
 | --- | --- | --- | --- | --- |
 | `upscaler` | Mise à l’échelle | `off`, `dlss`, `fsr`, `xess` | `auto` | En direct |
-| `dlss_mode` | Mode de mise à l’échelle | `dlaa`, `quality`, `balanced`, `performance`, `ultra_performance`, `custom` | `quality` | En direct |
+| `dlss_mode` | Mode de mise à l’échelle | `dlaa`, `quality`, `balanced`, `performance`, `ultra_performance`, `custom` | Celui conseillé pour la carte, `quality` sans conseil | En direct |
 | `render_scale` | Résolution interne | 33 – 100 | `75` | En direct |
 | `sharpen` | Netteté | 0 – 1 (pas 0.1) | `0` | En direct |
 | `sharpen_dlss` | Netteté | 0 – 1 (pas 0.1) ou `null` | — | Mémorisé |

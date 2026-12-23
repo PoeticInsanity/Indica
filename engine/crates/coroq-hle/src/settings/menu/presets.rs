@@ -11,7 +11,7 @@ use coroq_gpu::presentation::framegen::offer::Tier;
 use coroq_gpu::presentation::upscale::dlss;
 use serde_json::{Map, Value, json};
 
-use super::super::{Pick, State, editor, graphics, graphics_live};
+use super::super::{Pick, State, advised, editor, graphics, graphics_live};
 use super::model::sizes::output_of;
 use super::model::{self, Item, card, choices, tell, tr};
 use super::pick::{self, put_field};
@@ -247,7 +247,11 @@ fn scope<'a>(named: impl Iterator<Item = &'a String>, own: bool) -> Vec<Vec<Stri
 
 fn effective(fields: &Fields, path: &str, pc: &Machine) -> Value {
     let key = &contract()["keys"][path];
-    let usual = || if path.starts_with("title_settings.") { json!("default") } else { key["default"].clone() };
+    let usual = || match path {
+        "dlss_mode" => json!(advised::in_file(Some(&pc.recommended))),
+        _ if path.starts_with("title_settings.") => json!("default"),
+        _ => key["default"].clone(),
+    };
     let value = match fields.get(path) {
         None => key.get("absent").cloned().unwrap_or_else(usual),
         Some(Value::Null) => usual(),

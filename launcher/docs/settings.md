@@ -53,7 +53,7 @@ Keys written `group.name` are inside the object `group` (`display`, `audio`). A 
 | Key | Setting | Values | Default | Applied |
 | --- | --- | --- | --- | --- |
 | `upscaler` | Upscaling | `off`, `dlss`, `fsr`, `xess` | `auto` | Live |
-| `dlss_mode` | Upscaling mode | `dlaa`, `quality`, `balanced`, `performance`, `ultra_performance`, `custom` | `quality` | Live |
+| `dlss_mode` | Upscaling mode | `dlaa`, `quality`, `balanced`, `performance`, `ultra_performance`, `custom` | The one advised for the card, `quality` without advice | Live |
 | `render_scale` | Internal resolution | 33 – 100 | `75` | Live |
 | `sharpen` | Sharpening | 0 – 1 (step 0.1) | `0` | Live |
 | `sharpen_dlss` | Sharpening | 0 – 1 (step 0.1) or `null` | — | Remembered |

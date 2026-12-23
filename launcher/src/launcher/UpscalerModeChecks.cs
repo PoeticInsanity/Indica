@@ -92,7 +92,53 @@ internal sealed partial class Shell {
                 need(modes().Value == custom && scale().Value == shell.Percent(78) && shell.demoGraphics.RenderScale == 78,"custom above");
             }
         }
+        AdvisedModes(game,home,need);
         Console.WriteLine("scaleUltra OK");
+    }
+
+    static void AdvisedModes(string game,string home,Action<bool,string> need) {
+        string path = GraphicsSettings.PathIn(game), was = Environment.GetEnvironmentVariable("COROQ_MODE_ADVISED");
+        Func<object,object,string> file = (mode,advised) => Files.Json.Serialize(new Dictionary<string,object> { {"format",GraphicsSettings.Format}, {"version",1},
+            {"upscaler","dlss"}, {"dlss_mode",mode}, {"recommended",new Dictionary<string,object> { {"dlss_mode",advised} }} });
+        Func<object,object,string> read = (mode,advised) => { var g = GraphicsSettings.FromText(file(mode,advised)); return g.DlssMode + (g.Refused.Contains("dlss_mode") ? ", refused" : ""); };
+        try {
+            Environment.SetEnvironmentVariable("COROQ_MODE_ADVISED",null);
+            foreach (string advised in GraphicsSettings.DlssModes.Where(m => m != "custom")) {
+                need(read(null,advised) == advised,"left alone: the mode advised for the card, " + advised + " (" + read(null,advised) + ")");
+                need(read("balanced",advised) == "balanced","chosen: kept beside the advice " + advised);
+                need(read("a newer mode",advised) == advised + ", refused","a word not known: told, and the mode advised (" + read("a newer mode",advised) + ")");
+            }
+            foreach (object advised in new object[]{null,"custom","a newer mode",7}) need(read(null,advised) == "quality","no advice (" + advised + "): Quality");
+            File.WriteAllText(path,file(null,"performance"));
+            var kept = GraphicsSettings.Load(game);
+            kept.SetTitleChoice("gamma","20"); kept.Save(game,"launcher");
+            var saved = Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(path));
+            need(saved.ContainsKey("dlss_mode") && saved["dlss_mode"] == null,"another choice leaves the mode alone (" + saved.Get("dlss_mode") + ")");
+            CliSettings.Choose(kept,CliSettings.Find("upscaler_mode"),"quality");
+            need(kept.DlssMode == "quality","chosen by the command line");
+            CliSettings.Choose(kept,CliSettings.Find("upscaler_mode"),CliSettings.Rest);
+            need(kept.DlssMode == "performance","put back by the command line (" + kept.DlssMode + ")");
+            Func<GraphicsSettings,string> said = g => g.Written().Get("dlss_mode") as string ?? "left alone";
+            need(said(kept) == "left alone","put back: the mode follows the advice again (" + said(kept) + ")");
+            UpscalerModes.Choose(kept,"performance"); kept.Save(game,"launcher");
+            need(said(GraphicsSettings.Load(game)) == "performance","the mode advised, chosen by the player: written, so that it stays when the advice changes (" + said(kept) + ")");
+            kept.Put("dlss_mode",null); kept.Save(game,"launcher");
+            need(said(GraphicsSettings.Load(game)) == "left alone","and given back: gone from the file (" + said(kept) + ")");
+            var pc = new PresetPc { Lines = 1440 };
+            var picked = GraphicsSettings.FromText(file(null,"quality")); GraphicsPresets.Write(GraphicsPresets.Find(GraphicsPresets.Quality),picked,pc);
+            need(said(picked) == "quality","the preset Quality writes its mode, even the one advised (" + said(picked) + ")");
+            var shell = SettingsWindow(home,"en");
+            shell.demoGraphics = GraphicsSettings.FromText(file(null,"performance"));
+            Func<SettingRow> row = () => shell.RowNow("upscaler_mode");
+            string performance = shell.DlssName("performance"), quality = shell.DlssName("quality");
+            need(row().Value == performance && !row().Changed,"the page: the mode advised, not marked as changed (" + row().Value + ")");
+            shell.RowPick("upscaler_mode",quality);
+            need(row().Value == quality && row().Resets,"another mode: changed, and it can be put back");
+            row().Reset();
+            need(row().Value == performance && !row().Changed && said(shell.demoGraphics) == "left alone","put back: the mode advised (" + row().Value + ", " + said(shell.demoGraphics) + ")");
+            Environment.SetEnvironmentVariable("COROQ_MODE_ADVISED","0");
+            need(read(null,"performance") == "quality" && read("balanced","performance") == "balanced","the switch: Quality on every card");
+        } finally { Environment.SetEnvironmentVariable("COROQ_MODE_ADVISED",was); }
     }
 }
 }

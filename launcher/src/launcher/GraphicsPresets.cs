@@ -227,7 +227,9 @@ internal static class GraphicsPresets {
         return id != null ? list.FirstOrDefault(p => !p.Own && p.Id == id) : name != null ? list.FirstOrDefault(p => p.Own && Presets.SameName(p.Name,name)) : null;
     }
     internal static List<string> Differing(GraphicsPreset p,Dictionary<string,object> then,GraphicsSettings g,PresetPc pc) {
-        var was = GraphicsSettings.Of(GraphicsSettings.Nested(then));
+        var settings = GraphicsSettings.Nested(then);
+        settings["recommended"] = g.Field("recommended");
+        var was = GraphicsSettings.Of(settings);
         var now = GraphicsSettings.Of(g.Written());
         return then.Keys.Union(Held(p,g).Keys).Where(k => Holds(p,k) && Differs(k,was,now,pc)).Select(MenuMap.RowOf).Distinct().ToList();
     }

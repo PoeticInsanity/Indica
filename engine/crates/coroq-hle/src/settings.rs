@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 pub(crate) mod addons;
+mod advised;
 mod apart;
 pub(crate) mod bindings;
 mod applied;
@@ -196,7 +197,7 @@ impl Opt {
     fn text(&self, pick: Pick) -> String {
         match pick {
             Some(i) => self.def.choices[i].text.to_owned(),
-            None if let Some(ours) = self.def.target.describe_engine_default() => format!("default ({ours})"),
+            None if let Some(ours) = advised::left_alone(self.def.target) => format!("default ({ours})"),
             None => match self.title {
                 Some(v) => format!("title ({})", self.number(v)),
                 None => "title".to_owned(),
@@ -377,7 +378,7 @@ fn env(s: &PlayerOption) -> Option<(String, f64)> {
 
 fn unchosen_scale() -> f64 {
     let older = std::env::var("COROQ_UPSCALER_DEFAULT").is_ok_and(|v| v.trim() == "0");
-    if older { 0.5 } else { coroq_gpu::presentation::upscale::dlss::DEFAULT_SCALE }
+    if older { 0.5 } else { advised::scale() }
 }
 
 fn ours(target: Target, value: Option<f64>) {

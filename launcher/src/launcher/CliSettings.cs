@@ -111,7 +111,7 @@ internal static class CliSettings {
         bool rest = s.AtRest(word);
         switch (s.Key) {
             case "upscaler": if (rest) g.Put(s.Key,null); else g.ChooseUpscaler(word); return;
-            case "upscaler_mode": UpscalerModes.Choose(g,rest ? "quality" : word.Replace(' ','_')); return;
+            case "upscaler_mode": UpscalerModes.Choose(g,rest ? null : word.Replace(' ','_')); return;
             case "frame_generation": g.FrameGeneration = rest ? "off" : word; return;
             case "reflex": g.Put(s.Key,rest ? null : word); return;
             case "display.shape": if (rest) OutputShapes.ShapeAgain(g); else OutputShapes.SetShape(g,word); return;

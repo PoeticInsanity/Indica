@@ -46,7 +46,7 @@ internal static partial class GameMenu {
         switch (s.Key) {
             case "frame_rate": g.MenuFrameRate = choice == "unlocked" ? "0" : choice; break;
             case "upscaler": g.Upscaler = choice ?? "off"; break;
-            case "upscaler_mode": g.DlssMode = choice == null ? "quality" : choice.Replace(' ','_'); break;
+            case "upscaler_mode": g.ChooseMode(choice == null ? null : choice.Replace(' ','_')); break;
             case "render_scale":
                 g.RenderScale = choice == null ? (int?)null : Int32.Parse(choice.TrimEnd('%'),NumberStyles.None,CultureInfo.InvariantCulture);
                 break;

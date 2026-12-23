@@ -82,6 +82,23 @@ internal sealed partial class GraphicsSettings {
             else if (!refused.Contains(name + "." + pair.Key)) refused.Add(name + "." + pair.Key);
         }
     }
+    static string ModeAtRest(object recommended) {
+        var word = Product.Enabled("COROQ_MODE_ADVISED") ? Known((recommended as Dictionary<string,object>).Get("dlss_mode"),DlssModes) : null;
+        return word == null || word == "custom" ? "quality" : word;
+    }
+    internal string ModeAtRest() { return ModeAtRest(PanelField("recommended")); }
+    bool modeChosen; string modeLeft;
+    internal void ChooseMode(string mode) {
+        modeChosen = mode != null;
+        DlssMode = mode ?? ModeAtRest();
+        modeLeft = modeChosen ? null : DlssMode;
+    }
+    static string ModeOf(Dictionary<string,object> fields,List<string> refused) {
+        object v = fields.Get("dlss_mode"), taken = v == null ? null : WordOf(v,DlssModes);
+        if (taken is string) return (string)taken;
+        if (taken != null && refused != null && !refused.Contains("dlss_mode")) refused.Add("dlss_mode");
+        return ModeAtRest(fields.Get("recommended"));
+    }
     static string FrameGenerationOf(Dictionary<string,object> fields,List<string> refused) {
         object v;
         if (fields == null || !fields.TryGetValue("frame_generation",out v) || v == null) return "off";

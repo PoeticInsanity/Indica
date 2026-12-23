@@ -72,7 +72,7 @@ internal sealed partial class GraphicsSettings {
         switch (key) {
             case "frame_rate_cap": Cap = Convert.ToInt32(v,CultureInfo.InvariantCulture); rateChosen = true; break;
             case "upscaler": Upscaler = (string)v; break;
-            case "dlss_mode": DlssMode = (string)v; break;
+            case "dlss_mode": ChooseMode((string)value); break;
             case "render_scale": RenderScale = v == null ? (int?)null : Convert.ToInt32(v,CultureInfo.InvariantCulture); break;
             case "frame_generation": FrameGeneration = (string)v ?? "off"; break;
             case "reflex": Reflex = (string)v; break;
