@@ -93,6 +93,7 @@ impl Limit {
 
 const UNDER_THE_SCREEN: &str = "COROQ_FG_SYNC_LIMIT";
 const SCREEN_PER_MILLE: u128 = 998;
+const LEAST_CALCULATED: u32 = 28_500;
 
 pub(super) fn keeps_under_the_screen() -> bool {
     static ON: LazyLock<bool> = LazyLock::new(|| {
@@ -100,7 +101,11 @@ pub(super) fn keeps_under_the_screen() -> bool {
         tracing::info!(
             on,
             "frame limit: while frames are generated and each picture waits for the screen, they are {} ({UNDER_THE_SCREEN})",
-            if on { "held just under its refresh, so that none queues" } else { "let queue in front of it" }
+            if on {
+                "held just under its refresh, so that none queues, unless the title went under 29 images a second"
+            } else {
+                "let queue in front of it"
+            }
         );
         on
     });
@@ -185,7 +190,8 @@ impl Pacer {
     }
 
     pub(super) fn keep_under_the_screen(&mut self, generated: u32) {
-        let synced = self.screen.filter(|_| generated > 0).map(|limit| limit.interval(generated, false));
+        let kept = |limit: &Limit| generated > 0 && limit.0 / (generated + 1) >= LEAST_CALCULATED;
+        let synced = self.screen.filter(kept).map(|limit| limit.interval(generated, false));
         if self.synced != synced {
             let before = self.paced();
             self.synced = synced;

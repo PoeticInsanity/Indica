@@ -715,6 +715,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   (`NvAPI_D3D_GetSleepStatus`) and holds them just under what the screen can show: at 144 Hz, 138 pictures a second with
   G-SYNC, and 143.7 without. A lower limit you chose stays. The log says what the driver answers, G-SYNC included.
   `COROQ_DRIVER_VSYNC=0`: the driver is not asked, as before. Not measured on a screen yet.
+- **Upscaling and frame generation:** That limit of a synced screen never takes the game under 29 calculated images a
+  second. At 60 Hz it left 20 with ×3 and 15 with ×4. Generated pictures that come late are dropped there, as before.
 - **Upscaling and frame generation:** With Frame Warp and generated pictures together, generated pictures could go
   missing, and the game's own come too early. Each time the game gave an image, the pictures of the one before that had
   not been shown yet were let go at once. On a GeForce RTX 5080 that makes 40 images a second, nearly every generated

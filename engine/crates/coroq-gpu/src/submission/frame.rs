@@ -952,6 +952,23 @@ mod tests {
     }
 
     #[test]
+    fn a_synced_screen_never_takes_the_title_under_the_console_s_rate() {
+        let mut c = pacer_at(Instant::now(), Duration::ZERO);
+        let mut held = |refresh: u32, follows: bool| {
+            c.screen = displayed::screen_limit(refresh, 1, follows);
+            [1, 2, 3].map(|generated| {
+                c.keep_under_the_screen(generated);
+                c.synced.is_some()
+            })
+        };
+        assert_eq!(held(60, false), [true, false, false]);
+        assert_eq!(held(75, false), [true, false, false]);
+        assert_eq!(held(120, false), [true; 3]);
+        assert_eq!(held(120, true), [true; 3]);
+        assert_eq!(held(144, true), [true; 3]);
+    }
+
+    #[test]
     fn an_uncapped_clock_hands_the_next_tick_at_once() {
         let p = plan(Duration::from_millis(5), Duration::ZERO, 0, 41, Duration::from_millis(16), false).unwrap();
         assert_eq!((p.tick, p.hr, p.planned), (42, S_OK, Duration::ZERO));
