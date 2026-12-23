@@ -28,18 +28,36 @@ fn margin_or(value: Option<&str>, unset: u64) -> Option<u64> {
     }
 }
 
-fn counters_for(value: Option<&str>, uma: Option<bool>) -> bool {
-    uma == Some(false) && value.map(str::trim) == Some("1")
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Counters {
+    Unread,
+    Written,
+    Obeyed,
+}
+
+fn counters_for(value: Option<&str>, uma: Option<bool>, nvml: bool) -> Counters {
+    match value.map(str::trim) {
+        _ if uma != Some(false) => Counters::Unread,
+        Some("1") => Counters::Obeyed,
+        Some("0") => Counters::Unread,
+        _ if nvml => Counters::Unread,
+        _ => Counters::Written,
+    }
+}
+
+pub(crate) fn counters() -> Counters {
+    static USE: std::sync::OnceLock<Counters> = std::sync::OnceLock::new();
+    if let Some(&asked) = USE.get() {
+        return asked;
+    }
+    let Some(host) = crate::host::made() else { return Counters::Unread };
+    let asked = std::env::var("COROQ_CARD_ROOM_BY_COUNTERS").ok();
+    let nvml = crate::memory::ballast::card_memory().is_some();
+    *USE.get_or_init(|| counters_for(asked.as_deref(), host.uma(), nvml))
 }
 
 pub(crate) fn by_counters() -> bool {
-    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    if let Some(&on) = ON.get() {
-        return on;
-    }
-    let Some(host) = crate::host::made() else { return false };
-    let asked = std::env::var("COROQ_CARD_ROOM_BY_COUNTERS").ok();
-    *ON.get_or_init(|| counters_for(asked.as_deref(), host.uma()))
+    counters() == Counters::Obeyed
 }
 
 pub(crate) fn same_card(nvml_total: u64, dedicated: u64) -> bool {
@@ -199,9 +217,18 @@ struct Told {
     margin: u64,
 }
 
+fn whole_card() -> u64 {
+    crate::host::card_as::real_memory(crate::host::dedicated_memory())
+}
+
+pub(crate) fn room_beside(others: u64) -> [u64; 2] {
+    let total = whole_card();
+    [target(total, others, crate::memory::ballast::bytes(), SYSTEM_KEEPS), total]
+}
+
 fn told_by_counters(ours: u64) -> Option<Told> {
     static MARGIN: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
-    let total = crate::host::card_as::real_memory(crate::host::dedicated_memory());
+    let total = whole_card();
     let others = crate::memory::resident::others()?;
     let margin = (*MARGIN.get_or_init(|| {
         let margin = margin_or(std::env::var("COROQ_CARD_PHYSICAL_ROOM").ok().as_deref(), SYSTEM_KEEPS);
@@ -368,8 +395,13 @@ mod tests {
 
     #[test]
     fn a_small_card_of_any_make_leaves_the_others_and_the_system_their_share() {
-        assert_eq!([Some(" 1 "), Some("0"), None].map(|v| counters_for(v, Some(false))), [true, false, false]);
-        assert!(!counters_for(Some("1"), Some(true)) && !counters_for(Some("1"), None), "a chip shares the PC's memory");
+        use Counters::*;
+        let values = [Some(" 1 "), Some("0"), Some("x"), None];
+        assert_eq!(values.map(|v| counters_for(v, Some(false), false)), [Obeyed, Unread, Written, Written]);
+        assert_eq!(values.map(|v| counters_for(v, Some(false), true)), [Obeyed, Unread, Unread, Unread], "NVML tells it");
+        for chip in [Some(true), None] {
+            assert_eq!(values.map(|v| counters_for(v, chip, false)), [Unread; 4], "a chip shares the PC's memory");
+        }
         assert_eq!([None, Some("x"), Some("300"), Some("0")].map(|v| margin_or(v, SYSTEM_KEEPS)), [
             Some(768 * MB),
             Some(768 * MB),

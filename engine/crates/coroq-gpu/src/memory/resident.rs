@@ -10,6 +10,7 @@ mod kernel;
 
 const OUT_LEAST: u64 = 128 << 20;
 const LOST_AFTER: u32 = 3;
+const WRITTEN_EVERY: u32 = 12;
 
 static FIRST: AtomicI64 = AtomicI64::new(i64::MIN);
 
@@ -87,6 +88,7 @@ pub(crate) fn line() {
             if missing >= OUT_LEAST { ": MOVED OUT, frames may be slow" } else { "" },
             read_text(by_kernel, took)
         );
+        written(ours);
         return;
     };
     let (total, used) = (total as i64, used as i64);
@@ -114,6 +116,32 @@ pub(crate) fn line() {
         if missing as u64 >= OUT_LEAST { ": MOVED OUT, frames may be slow" } else { "" },
         ngx(),
         read_text(by_kernel, took)
+    );
+}
+
+fn written(ours: i64) {
+    static LINES: AtomicU32 = AtomicU32::new(0);
+    if physical::counters() != physical::Counters::Written || !LINES.fetch_add(1, Relaxed).is_multiple_of(WRITTEN_EVERY) {
+        return;
+    }
+    let start = Instant::now();
+    let Some(k) = kernel::read() else { return };
+    let took = start.elapsed().as_secs_f64() * 1e3;
+    let others = k.every_card.saturating_sub(k.ours_card);
+    let [room, whole] = physical::room_beside(others);
+    let aim = super::card_budget::figures().map_or(0, |f| f.target());
+    let mb = |b: u64| b >> 20;
+    tracing::info!(
+        "card memory by the system's counters, written here and not obeyed (COROQ_CARD_ROOM_BY_COUNTERS=1 obeys them, 0 \
+         does not read them): this process {} MB on the card, {} MB by the count its budget goes by; every other program \
+         {} MB; {} of the card's {} MB left for this process, the engine's target {} MB{}",
+        mb(k.ours_card),
+        ours >> 20,
+        mb(others),
+        mb(room),
+        mb(whole),
+        mb(aim),
+        read_text(Some(k), took)
     );
 }
 

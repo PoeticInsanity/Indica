@@ -38,6 +38,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** `COROQ_CARD_ROOM_BY_COUNTERS=1`, off by default and still being measured, reads what the
   other programs hold on the graphics card from Windows' own counters, which every make of card has. Only NVIDIA's cards
   had that figure: on the others, the engine counted on memory that a browser may hold.
+- **Diagnostics:** On an AMD or Intel card with its own memory, the log says once a minute how much of it the other
+  programs hold, as Windows counts them. Nothing is decided by it (`COROQ_CARD_ROOM_BY_COUNTERS=0`: not read).
 
 ### Changed
 
