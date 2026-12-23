@@ -72,7 +72,7 @@ internal sealed partial class Shell {
             Array.FindIndex(order,i => sizes[i].SequenceEqual(now)),i => { var pick = picks[order[i]]; if (pick == null) return; pick(); SaveGraphics(g); }).Without(order.Select(i => off[i]).ToArray());
         row.Set = OutputShapes.Chosen(g);
         row.Clear = delegate { OutputShapes.ChooseNone(g); SaveGraphics(g); };
-        row.Fact(M("panel.large_figure.rendered"),SizeText(OutputShapes.RenderOf(plan.Scene,g,console)),true).Fact(M("panel.large_figure.displayed"),SizeText(now));
+        row.Fact(M("ui.render_scale"),SizeText(OutputShapes.RenderOf(plan.Scene,g,console)),true).Fact(T("benchCfgOutput"),SizeText(now));
         if (n.Screen != null) row.Note(T("displayDetails",n.Screen.Refresh,n.Screen.Dpi * 100 / 96,n.Screen.Aspect));
         if (OutputShapes.ScreenHelp(console,n.Shape,mw,mh,plan)) row.Note(T("screenShapeHelp",mw + " × " + mh,M("menu.shape.screen"),M("menu.shape")));
         return Costs(n,row,"resolution");

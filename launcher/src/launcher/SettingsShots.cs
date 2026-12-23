@@ -12,7 +12,7 @@ namespace Coroq {
 internal sealed partial class Shell {
     static readonly string[] SettingStates = { "game-settings-open","game-settings-shadows","game-settings-memory","game-settings-keys","game-settings-steering","game-settings-presets","game-settings-custom",
         "game-settings-undo","game-settings-changed","game-settings-waiting","game-settings-search","game-settings-search-none","game-settings-search-hidden","game-settings-amd","game-settings-intel","game-settings-rtx30","game-settings-small",
-        "game-settings-nodxr","game-settings-newer","game-settings-warned","game-settings-binding","game-settings-save","game-settings-help","game-settings-list",
+        "game-settings-nodxr","game-settings-newer","game-settings-warned","game-settings-binding","game-settings-save","game-settings-help","game-settings-size","game-settings-list",
         "game-settings-dlss5","game-settings-dlss5-missing","game-settings-dlss5-rtx40","game-settings-dlss5-version" };
     const string SettingShotPrefix = "game-settings-", NeuralShot = "dlss5";
 
@@ -76,6 +76,7 @@ internal sealed partial class Shell {
             case "binding": bindAction = 0; bindSlot = 0; RefreshSection(); ShowFold(settingPicked); break;
             case "save": AskPresetName(current); break;
             case "help": PickSetting("upscaler_mode"); break;
+            case "size": OpenSettingPage("display"); PickSetting("resolution"); break;
             case "list": PickSetting("upscaler_mode"); ShowList(pane.Rows["upscaler_mode"].Control as ComboBox); break;
             case "small": OpenSettingPage("graphics"); break;
             case NeuralShot: case "dlss5-missing": case "dlss5-rtx40": case "dlss5-version": PickSetting("dlss_nr"); ScrollToShow(pane.Rows["dlss_nr"].View.Host); break;

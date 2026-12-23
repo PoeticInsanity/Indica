@@ -100,6 +100,9 @@ internal sealed partial class Shell {
                     need(shown.Now.Kind != RowKind.Segment || !(shown.Control is StepControl),code + ", " + id + ": segments that became arrows (" + String.Join(" | ",shown.Now.Labels) + ")");
                 }
 
+                var sizes = shell.RowNow("resolution").Facts.Take(2).Select(f => f[0]).ToArray();
+                need(sizes.SequenceEqual(new[]{GameMenu.Tr(code,"ui.render_scale"),shell.T("benchCfgOutput")}),code + ": the two sizes of the resolution row are named " + String.Join(" | ",sizes));
+
                 OnWideScreen(shell,() => {
                     shell.RowsShown(MenuMap.Quick);
                     var closed = Entries((ComboBox)shell.pane.Rows["upscaler_mode"].Control).Where(e => !e.IsEnabled).ToList();

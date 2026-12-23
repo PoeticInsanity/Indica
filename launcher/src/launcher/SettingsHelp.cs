@@ -159,7 +159,7 @@ internal sealed partial class Shell {
             FontWeight = Theme.WeightOf("title"), FontStretch = Cyrillic ? FontStretches.Normal : Theme.StretchOf("title") });
         line.Inlines.Add(new Run(said.Substring(at + rate.Length)));
         body.Children.Add(line);
-        if (displayed != null) body.Children.Add(Words(RateWords(rendered.Value) + " " + M("panel.large_figure.rendered").ToLower(locale.Culture),13,18,P("Muted"),400,true));
+        if (displayed != null) body.Children.Add(Words(RateWords(rendered.Value) + " " + M("panel.rendered"),13,18,P("Muted"),400,true));
     }
     string RateWords(double rate) { return rate.ToString(rate < 100 ? "0.0" : "0",locale.Culture); }
 }
