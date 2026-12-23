@@ -22,6 +22,7 @@ use windows::core::{Interface, Result};
 use super::super::super::containers;
 use super::super::{GraphicsState, mesh_pipeline, root_signature};
 use super::{unfolded, unfolds};
+use crate::host::card_as::{self, Feature};
 use crate::host::transition;
 
 const GROUPS: u32 = 16;
@@ -755,6 +756,9 @@ fn folded_programs_write_the_same_outputs_in_waves_of_32_16_8_and_4_lanes() {
 
 #[test]
 fn folded_programs_draw_the_same_on_warp() {
+    if card_as::sheet().is_some_and(|card| !card.offer.features.has(Feature::Mesh)) {
+        return;
+    }
     let _alone = crate::host::software_device_alone();
     let tally = Card::new(true).expect("WARP").all_alike(made_up((0..60).chain([96, 97, 122, 205, 265, 277])));
     assert!(tally.drawn > 40 && tally.empty > 0 && tally.partial > 0 && tally.full > 0, "{tally:?}");
