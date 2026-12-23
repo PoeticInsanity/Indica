@@ -20,7 +20,7 @@ internal sealed partial class Shell {
     sealed class SearchGroup { internal FrameworkElement Head; internal Panel Panel; internal List<SearchRow> Rows; }
     string settingsQuery = "";
     TextBox settingsSearch;
-    TextBlock searchNone;
+    FrameworkElement searchNone;
     FrameworkElement settingsTabs;
     List<SearchGroup> searchGroups;
     List<SearchRow> searchRows;
@@ -120,7 +120,7 @@ internal sealed partial class Shell {
     }
     FrameworkElement SearchView() {
         var view = new StackPanel();
-        searchNone = Words(T("search.none"),14,20,P("Muted"),400,true); searchNone.Margin = new Thickness(16,8,10,12);
+        searchNone = Nothing(T("search.none"));
         view.Children.Add(searchNone);
         searchGroups = new List<SearchGroup>();
         string kept = section;
