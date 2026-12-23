@@ -237,7 +237,7 @@ internal static class VramFit {
         bool imported = !nvidia && g.FrameGenerator == "dlss", alternate = imported || g.FrameGenerator == "fsr" || g.FrameGenerator == "xess";
         long fg = enabled && multiplier >= 2 ? m.Fg[imported ? 0 : Math.Min(multiplier - 2,2)] + extra + (alternate ? m.AlternateGenerator : 0) : 0;
         add("frame_generation",fg);
-        if (nvidia && enabled && g.FrameWarp && (fg == 0 || !alternate)) add("frame_warp",(fg > 0 ? m.WarpWithFg : m.Warp) + Math.Max(0,Round(delta * m.WarpRate)));
+        if (enabled && g.FrameWarp) add("frame_warp",(fg > 0 ? m.WarpWithFg : m.Warp) + Math.Max(0,Round(delta * m.WarpRate)));
         bool over = r.Budget > 0 && r.Estimate >= r.Budget + m.Over;
         r.Tight = r.Budget > 0 && r.Estimate + m.Margin(r.Budget) >= r.Budget;
         if (r.Tight) {

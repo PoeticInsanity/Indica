@@ -386,18 +386,12 @@ internal sealed partial class Shell {
         if (Product.Enabled("COROQ_ANTILAG_WARNING") && !locked && g.AntiLag) row.Warns(T("antiLagAdvice"));
         return row.Turn(M("off"),M("on"),g.AntiLag && !locked,on => { g.AntiLag = on; SaveGraphics(g); },true);
     }
-    bool WarpOn(RowsNow n) { return n.G.FrameWarp && WarpHeld(n) == null; }
-    string WarpHeld(RowsNow n) { return FrameWarpWhyNot(n.Nvidia,n.Caps) ?? NvidiaFileWhyNot(NvidiaFiles.FrameWarp); }
+    static bool WarpOn(RowsNow n) { return n.G.FrameWarp && n.Upscaled; }
     SettingRow WarpLine(RowsNow n) {
-        if (AdapterSettings.Enabled && SettingsGpu == null || !n.Nvidia) return null;
+        if (!n.Upscaled) return null;
         var g = n.G;
-        string locked = FrameWarpWhyNot(n.Nvidia,n.Caps);
-        if (locked != null && AdapterSettings.Enabled && !AdapterSettings.Rtx(SettingsGpu,n.Caps)) return null;
-        string file = locked == null ? NvidiaFileWhyNot(NvidiaFiles.FrameWarp) : null;
-        var row = KeyedLine(n,"frame_warp","menu.frame_warp").Locked(locked).Locked(file)
-            .Turn(M("off"),M("on"),g.FrameWarp && locked == null && file == null,on => { g.FrameWarp = on; SaveGraphics(g); },false);
-        if (file != null) return row.Fixes(T("repair"),RepairEngine);
-        if (locked == null && NvidiaFiles.Enabled && g.FrameWarp && n.Caps != null && !CapabilitiesStale()) {
+        var row = KeyedLine(n,"frame_warp","menu.frame_warp").Turn(M("off"),M("on"),g.FrameWarp,on => { g.FrameWarp = on; SaveGraphics(g); },false);
+        if (NvidiaFiles.Enabled && g.FrameWarp && n.Caps != null && !CapabilitiesStale()) {
             bool repair; var said = ConfigReasons.FrameWarp(n.Caps,out repair);
             if (said != null && !(repair && NvidiaState(NvidiaFiles.FrameWarp) == NvidiaFiles.State.Verified)) { row.Warns(said.Text(locale)); if (repair) row.Fixes(T("repair"),RepairEngine); }
         }

@@ -137,10 +137,6 @@ pub(super) fn reflex_held_on(s: &super::State) -> bool {
     latency_row().is_none() && super::word(s, "frame_generation").is_some_and(|word| word != "off") && !xess()
 }
 
-pub(super) fn frame_warp_visible() -> bool {
-    tier().is_none_or(|t| matches!(t, Tier::Rtx20 | Tier::Rtx30 | Tier::Rtx40 | Tier::Rtx50))
-}
-
 pub(super) fn preview() -> bool {
     #[cfg(any(test, feature = "overlay-shot"))]
     if SIMULATED.get().is_some() {
@@ -357,7 +353,6 @@ mod tests {
                 _ => None,
             };
             assert_eq!(dlss_lock(), locked.map(tr), "{on}");
-            assert_eq!(frame_warp_visible(), card.rtx(), "{on}");
             let row = latency_row().map_or("reflex", |row| if row == Row::AntiLag { "anti_lag" } else { "xell" });
             assert_eq!(row, card.latency, "{on}");
             assert_eq!(reflex_visible(), card.latency == "reflex", "{on}");

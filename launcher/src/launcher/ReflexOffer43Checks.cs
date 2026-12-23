@@ -106,17 +106,17 @@ internal sealed partial class Shell {
                 }
                 build(ReflexOffer43Checks.AfterGame(false),settings(null));
                 need(!reflex().Free && reflex().Lock == notOffered && shell.RowSaid("reflex").Contains(notOffered),code + ": the driver's refusal: Reflex not offered (" + reflexSays() + ")");
-                need(warp() != null && !warp().Free && warp().Lock == notOffered && shell.RowSaid("frame_warp").Contains(notOffered),code + ": the driver's refusal: Frame Warp not offered");
+                need(warp() != null && warp().Free && !shell.RowSaid("frame_warp").Contains(notOffered),code + ": the driver's refusal of Reflex: Frame Warp free, it does not use it");
                 build(null,settings("xess"));
                 need(reflex().Free && warp() != null && warp().Free,code + ": before any game: Reflex and Frame Warp free (" + reflexSays() + ")");
                 Environment.SetEnvironmentVariable(ReflexOffer.Variable,"0");
                 build(ReflexOffer43Checks.AfterGame(true),settings(null));
-                need(!reflex().Free && reflex().Lock == notOffered && warp() != null && !warp().Free,code + ": " + ReflexOffer.Variable + "=0: test.42's lock (" + reflexSays() + ")");
+                need(!reflex().Free && reflex().Lock == notOffered && warp() != null && warp().Free,code + ": " + ReflexOffer.Variable + "=0: test.42's lock (" + reflexSays() + ")");
                 Environment.SetEnvironmentVariable(ReflexOffer.Variable,null);
             }
         } finally { foreach (var pair in kept) Environment.SetEnvironmentVariable(pair.Key,pair.Value); }
         Console.WriteLine("reflexOffer43 (window): on an RTX 5070 after a game with XeSS as the generator, Reflex and Frame Warp free, Xe Low Latency named under Reflex while XeSS"
-            + " generates; the driver's refusal locks both; free before any game; " + ReflexOffer.Variable + "=0 test.42's lock; English and French");
+            + " generates; the driver's refusal locks Reflex alone; free before any game; " + ReflexOffer.Variable + "=0 test.42's lock; English and French");
     }
 }
 }

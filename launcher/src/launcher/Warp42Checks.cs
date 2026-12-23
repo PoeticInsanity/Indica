@@ -34,8 +34,8 @@ internal sealed partial class Shell {
             need(spec.Get("label") as string == "menu." + key,key + ": its label (" + spec.Get("label") + ")");
         }
         var on = (Dictionary<string,object>)keys["frame_warp"];
-        need(on.Get("type") as string == "bool" && Equals(on.Get("default"),false) && !on.ContainsKey("values") && on.Get("card") as string == "NVIDIA RTX",
-            "frame_warp: a switch, off by default, for NVIDIA RTX cards");
+        need(on.Get("type") as string == "bool" && Equals(on.Get("default"),false) && !on.ContainsKey("values") && !on.ContainsKey("card"),
+            "frame_warp: a switch, off by default, for every card");
         var reach = (Dictionary<string,object>)keys["frame_warp_reach"];
         need(reach.Get("type") as string == "integer" && words((ArrayList)reach["values"]) == words(GraphicsSettings.FrameWarpReaches)
             && words(GraphicsSettings.FrameWarpReaches) == "10,15,19,25,30,40" && Convert.ToInt32(reach["default"]) == GraphicsSettings.FrameWarpReachDefault
@@ -149,16 +149,19 @@ internal sealed partial class Shell {
             build(GraphicsSettings.FromText("{\"format\":\"coroq-graphics\",\"version\":1,\"frame_warp\":true,\"frame_warp_reach\":15,\"frame_warp_edges\":\"stretch\"}"),nvidia,0x10de);
             need(row("frame_warp").At == 1 && row("frame_warp_reach").Value == degrees[1] && row("frame_warp_edges").Value == stretch && row("frame_warp_reach").Free,code + ": the file's values picked");
 
-            foreach (var card in new Dictionary<string,int> { {"AMD Radeon RX 9070 XT",0x1002}, {"Intel Arc B580",0x8086} }) {
+            foreach (var card in new Dictionary<string,int> { {"AMD Radeon RX 9070 XT",0x1002}, {"Intel Arc B580",0x8086}, {"NVIDIA GeForce GTX 1660 SUPER",0x10de} }) {
                 var file = GraphicsSettings.FromText("{\"format\":\"coroq-graphics\",\"version\":1,\"frame_warp\":true,\"frame_warp_reach\":30}");
                 build(file,card.Key,card.Value);
-                need(shown().Count == 0 && warp.All(k => shell.RowNow(k) == null),code + " " + card.Key + ": none of the three rows, whatever the file says (" + String.Join(",",shown()) + ")");
+                need(shown().SequenceEqual(warp) && warp.All(k => shell.RowNow(k).Free) && row("frame_warp").At == 1 && row("frame_warp_reach").Value == degrees[4],
+                    code + " " + card.Key + ": the three rows, free, as on a GeForce RTX (" + String.Join(",",shown()) + ")");
+                file.Upscaler = "off"; build(file,card.Key,card.Value);
+                need(shown().Count == 0 && warp.All(k => shell.RowNow(k) == null),code + " " + card.Key + ": none of the three while the upscaler is off (" + String.Join(",",shown()) + ")");
                 need(Equals(file.Field("frame_warp"),true) && Equals(file.Field("frame_warp_reach"),30),code + " " + card.Key + ": the file left as it is");
             }
         }
         Console.WriteLine("warp42Keys: frame_warp, frame_warp_reach and frame_warp_edges as the contract has them (lists, defaults, live, F10's texts in " + Locale.Codes.Length + " languages, its three cases), read and refused as the engine reads them,"
             + " written in their forms with each default as no key and nothing written in passing, presets; the three rows (off by default, the reach and the edges hidden until it is on, degrees and words,"
-            + " each choice written); no row off an NVIDIA card, the file kept; English and French");
+            + " each choice written); the same rows on every card, none while the upscaler is off, the file kept; English and French");
     }
 }
 }

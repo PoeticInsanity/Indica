@@ -74,7 +74,7 @@ impl Start {
         let first_on_arc = self.arc && self.picked == Picked::Auto;
         if self.picked == Picked::Xess || first_on_arc {
             match self.xess_switch {
-                _ if self.warp => return (Maker::Engine, "Frame Warp is on, and warps only what the engine presents"),
+                _ if self.warp => return (Maker::Engine, WARPED),
                 Some(true) => return (Maker::Xess, "XeSS is the frame generator, with COROQ_XESS_SWAPCHAIN=1"),
                 Some(false) => return (Maker::Engine, "COROQ_XESS_SWAPCHAIN=0"),
                 None if self.generating && first_on_arc => {
@@ -86,6 +86,7 @@ impl Start {
         }
         let fsr4 = self.fsr4 && self.generating && matches!(self.picked, Picked::Auto | Picked::Fsr);
         match self.fsr_switch {
+            _ if fsr4 && self.warp => return (Maker::Engine, WARPED),
             Some(true) => return (Maker::Amd, "COROQ_FSR_SWAPCHAIN=1"),
             Some(false) if fsr4 => return (Maker::Engine, "COROQ_FSR_SWAPCHAIN=0"),
             None if fsr4 => return (Maker::Amd, "FSR 4 frame generation is on at this start"),
@@ -98,6 +99,8 @@ impl Start {
         }
     }
 }
+
+const WARPED: &str = "Frame Warp is on, and warps only what the engine presents";
 
 static XESS_SWITCH: OnceLock<Option<bool>> = OnceLock::new();
 static FSR_SWITCH: OnceLock<Option<bool>> = OnceLock::new();
@@ -237,6 +240,16 @@ mod tests {
                     let start = Start { picked, arc, generating, warp: true, xess_switch, ..Start::default() };
                     assert_eq!(start.maker(), Maker::Engine);
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn frame_warp_keeps_fsr_4_on_the_engine_s_presenter() {
+        for picked in [Picked::Auto, Picked::Fsr] {
+            for fsr_switch in [None, Some(false), Some(true)] {
+                let start = Start { picked, generating: true, fsr4: true, warp: true, fsr_switch, ..Start::default() };
+                assert_eq!(start.maker(), Maker::Engine, "{picked:?} {fsr_switch:?}");
             }
         }
     }

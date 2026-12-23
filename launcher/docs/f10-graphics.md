@@ -99,7 +99,7 @@ While **DLSS 5** is on Auto or On, its own rows follow:
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
 | **Pause in game menus** | Stops frame generation while one of the game's menus is open. | Off, On | On | next launch |
-| **Frame Warp** | Experimental, NVIDIA RTX, without frame generation. Turns the picture to the latest camera movement just before it is shown. | Off, On | Off | at once |
+| **Frame Warp** | Experimental. Turns the picture to the latest camera movement just before it is shown. On RTX 20 and 30 and Intel Arc cards, frame generation then goes through FSR, at ×2. | Off, On | Off | at once |
 | **Maximum rotation** | Shown with **Frame Warp**. Higher follows fast turns further; the edges show more. | 1°, 1.5°, 1.9°, 2.5°, 3°, 4° | 1.9° | at once |
 | **Edges** | Shown with **Frame Warp**. What fills the strip a turn uncovers at the sides of the screen. | Mirror, Stretched | Mirror | at once |
 | **Unlock multiple frame generation** | Unofficial, RTX 40. DLSS at ×3 and ×4, without Dynamic. | Off, On | On | next launch |

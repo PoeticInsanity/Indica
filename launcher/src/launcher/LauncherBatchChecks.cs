@@ -397,7 +397,7 @@ internal static class LauncherBatchChecks {
             new object[]{"RTX 5060 Series X 4K native, FG 4x","NVIDIA GeForce RTX 5060",8.0,"series-x",3840,2160,"auto","dlaa",false,"4x",null,false,false,"default",0,false,0,0,9340L,7209L,"over","frame_generation"},
             new object[]{"RTX 4070 Series X 4K, RR, FG 2x, model M","NVIDIA GeForce RTX 4070",12.0,"series-x",3840,2160,"auto","quality",true,"2x",null,false,false,"m",0,false,0,0,9912L,10814L,"fits",""},
             new object[]{"RTX 5080 Series X 4K with every frame feature","NVIDIA GeForce RTX 5080",16.0,"series-x",3840,2160,"auto","dlaa",true,"4x",null,true,false,"l",0,false,0,0,11456L,14784L,"fits",""},
-            new object[]{"Radeon ultrawide ignores NVIDIA features","AMD Radeon RX 9070 XT",16.0,"series-x",3440,1440,"auto","dlaa",true,"2x",null,true,true,"m",0,false,0,0,9090L,14784L,"fits",""},
+            new object[]{"Radeon ultrawide: Frame Warp counts, NVIDIA's features do not","AMD Radeon RX 9070 XT",16.0,"series-x",3440,1440,"auto","dlaa",true,"2x",null,true,true,"m",0,false,0,0,9252L,14784L,"fits",""},
             new object[]{"workstation Ampere model L at 16 GB","NVIDIA RTX A4000",16.0,"series-s",1920,1080,"auto","quality",false,"off",null,false,false,"l",0,false,0,0,6150L,14784L,"tight","dlss_preset"},
             new object[]{"trim stops at tight","NVIDIA GeForce RTX 3070",8.0,"series-x",2560,1440,"auto","performance",true,"2x",null,true,false,"default",0,false,0,0,7145L,7209L,"tight",""},
         };

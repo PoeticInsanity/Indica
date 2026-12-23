@@ -96,7 +96,6 @@ fn offered(s: &State, item: Item) -> bool {
                     || antilag::unavailable().is_none()
                     || (antilag::reporting() && antilag::state().is_some()))
         }
-        Item::FrameWarp | Item::FrameWarpReach | Item::FrameWarpEdges => card::frame_warp_visible(),
         Item::DlssFgRoute => card::route_visible(),
         Item::XefgMfg => xefg_mfg_shown() && xefg_mfg_applies(word(s, "frame_generator") == Some("xess")),
         Item::MfgUnlocker => card::mfg_unlocker_visible(),

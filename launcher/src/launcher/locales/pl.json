@@ -1635,7 +1635,7 @@
   "nvidiaFileChanged": "Zmieniony plik NVIDIA ({0}).",
   "nvidiaFileUnsigned": "Nieprawidłowy podpis NVIDIA ({0}).",
   "frameWarpNoDlss": "DLSS nie działało w ostatniej grze.",
-  "frameWarpRefused": "Odrzucone przez sterownik NVIDIA w ostatniej grze.",
+  "frameWarpRefused": "Odrzucone przez sterownik grafiki w ostatniej grze.",
   "rebarOffWhy": "Bez niego silnik kopiuje pamięć gry przez obszar pośredni, więc launcher obniża o stopień budżet strumieniowania i szczegółowość tekstur.",
   "rebarGpuOld": "Ta karta graficzna go nie obsługuje (potrzebna jest GeForce RTX 30 lub nowsza, Radeon RX 5000 lub nowszy albo Intel Arc).",
   "rebarCpuOld": "Ten procesor go nie obsługuje (potrzebny jest Intel Core 10. generacji lub nowszy albo AMD Ryzen 3000 lub nowszy).",

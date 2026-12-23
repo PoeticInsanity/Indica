@@ -184,16 +184,12 @@ internal sealed partial class Shell {
                 Func<string,bool> repairs = id => shell.RowSaid(id).Count > 0 && LogicalAll<Button>(shell.pane.Help).Any(b => NameOf(b) == repair);
                 string changedLine = shell.T("nvidiaFileChanged",NvidiaFiles.FrameWarp), missingLine = shell.T("nvidiaFileMissing",NvidiaFiles.FrameWarp);
 
-                NvidiaFiles.Imposed[NvidiaFiles.FrameWarp] = NvidiaFiles.State.Modified;
-                build(warpOn(true),null);
-                need(warp() != null && !warp().Free && warp().At == 0,code + ": the runtime modified: the switch locked at Off");
-                need(warp().Lock == changedLine && says("frame_warp",changedLine) && repairs("frame_warp"),code + ": its line and Repair in its help");
-                NvidiaFiles.Imposed[NvidiaFiles.FrameWarp] = NvidiaFiles.State.Missing;
-                build(warpOn(false),null);
-                need(!warp().Free && warp().Lock == missingLine && says("frame_warp",missingLine) && repairs("frame_warp"),code + ": the runtime missing: locked, its line, Repair");
-                NvidiaFiles.Imposed.Clear();
-                build(warpOn(true),null);
-                need(warp().Free && warp().At == 1 && !repairs("frame_warp") && !says("frame_warp",changedLine),code + ": verified: free, nothing said");
+                foreach (var state in new[]{NvidiaFiles.State.Modified,NvidiaFiles.State.Missing,NvidiaFiles.State.Verified}) {
+                    NvidiaFiles.Imposed[NvidiaFiles.FrameWarp] = state;
+                    build(warpOn(true),null);
+                    need(warp() != null && warp().Free && warp().At == 1 && !repairs("frame_warp") && !says("frame_warp",changedLine) && !says("frame_warp",missingLine),
+                        code + ": NVIDIA's runtime " + state + ": Frame Warp free, the engine turns the picture without it");
+                }
 
                 NvidiaFiles.Imposed[NvidiaFiles.FrameWarp] = NvidiaFiles.State.Unknown;
                 build(warpOn(true),said("no_runtime"));
@@ -230,7 +226,7 @@ internal sealed partial class Shell {
                 } finally { Environment.SetEnvironmentVariable(NvidiaFiles.Switch,null); NvidiaFiles.Imposed.Clear(); }
             }
         } finally { NvidiaFiles.Forget(); }
-        Console.WriteLine("nvidiaFiles: the window, English and French: Frame Warp locked with the runtime's line and Repair, the last game's words, Ray Reconstruction's model, the switch at 0 as before");
+        Console.WriteLine("nvidiaFiles: the window, English and French: Frame Warp free without NVIDIA's runtime, the last game's words, Ray Reconstruction's model, the switch at 0 as before");
     }
 }
 }

@@ -1635,7 +1635,7 @@
   "nvidiaFileChanged": "Archivo de NVIDIA modificado ({0}).",
   "nvidiaFileUnsigned": "Firma de NVIDIA no válida ({0}).",
   "frameWarpNoDlss": "DLSS no estaba activo en la última partida.",
-  "frameWarpRefused": "Rechazado por el controlador de NVIDIA en la última partida.",
+  "frameWarpRefused": "Rechazado por el controlador gráfico en la última partida.",
   "rebarOffWhy": "Sin él, el motor copia la memoria del juego a través de una zona intermedia, así que el lanzador baja un nivel el presupuesto de streaming y el detalle de texturas.",
   "rebarGpuOld": "Esta tarjeta gráfica no lo admite (hace falta una GeForce RTX 30 o más reciente, una Radeon RX 5000 o más reciente, o una Intel Arc).",
   "rebarCpuOld": "Este procesador no lo admite (hace falta un Intel Core de 10.ª generación o más reciente, o un AMD Ryzen 3000 o más reciente).",

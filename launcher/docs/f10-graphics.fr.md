@@ -99,7 +99,7 @@ Tant que **DLSS 5** est sur Auto ou Activé, ses propres lignes suivent :
 | Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Pause dans les menus du jeu** | Arrête la génération d'images tant qu'un menu du jeu est ouvert. | Désactivé, Activé | Activé | prochain lancement |
-| **Frame Warp** | Expérimental, NVIDIA RTX, sans génération d'images. Tourne l'image selon le dernier mouvement de caméra, juste avant l'affichage. | Désactivé, Activé | Désactivé | tout de suite |
+| **Frame Warp** | Expérimental. Tourne l'image selon le dernier mouvement de caméra, juste avant l'affichage. Avec une RTX 20 ou 30 ou une Intel Arc, la génération d'images passe alors par FSR, en ×2. | Désactivé, Activé | Désactivé | tout de suite |
 | **Rotation maximale** | Affichée avec **Frame Warp**. Plus haut suit plus loin les rotations rapides ; les bords se voient davantage. | 1°, 1,5°, 1,9°, 2,5°, 3°, 4° | 1,9° | tout de suite |
 | **Bords** | Affichés avec **Frame Warp**. Ce qui remplit la bande que la rotation découvre sur les côtés de l'écran. | Miroir, Étirés | Miroir | tout de suite |
 | **Débloquer la génération multiple** | Non officiel, RTX 40. DLSS en ×3 et ×4, sans Dynamique. | Désactivé, Activé | Activé | prochain lancement |
