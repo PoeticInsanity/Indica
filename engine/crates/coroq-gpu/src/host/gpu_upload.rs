@@ -615,11 +615,25 @@ mod tests {
         }
     }
 
+    fn reads_where_it_is_written(host: &crate::host::Host) {
+        const BYTES: u64 = 256 << 10;
+        assert!([card_mapped(), fed_heap_direct(), object_direct()] == [true; 3] && ![chosen(), in_pc()].contains(&true));
+        for len in [BYTES, 5_000] {
+            let width = crate::memory::heaps::copy_width(len);
+            let (own, data) = host.card_mapped_uav_buffer(Pool::Copies, width).expect("a buffer the chip shares");
+            read_after_each_write(host, &own, data, width);
+        }
+        let (placed, heap, data) = host.uav_buffer_in_mapped_heap(Pool::FedHeap, BYTES, 64 << 10).expect("a shared heap");
+        read_after_each_write(host, &placed, data, BYTES);
+        let (made, asked) = (unsafe { heap.GetDesc() }.Properties, mapped_heap());
+        println!("{made:?}");
+        assert_eq!((made.Type, made.CPUPageProperty), (asked.Type, asked.CPUPageProperty));
+    }
+
     #[test]
     fn a_chip_reads_what_the_processor_writes_where_it_is_written() {
         use crate::host::card_as::tests::{is_the_child, of_cards, that_are};
         const NAME: &str = "a_chip_reads_what_the_processor_writes_where_it_is_written";
-        const BYTES: u64 = 256 << 10;
         if !is_the_child() {
             let chips = that_are(|card| card.offer.shared_memory);
             assert_eq!(chips.len(), 2);
@@ -641,16 +655,15 @@ mod tests {
         if !in_place {
             return;
         }
-        assert!(card_mapped() && !chosen() && !in_pc(), "ordinary upload memory is left as it is");
-        for len in [BYTES, 5_000] {
-            let width = crate::memory::heaps::copy_width(len);
-            let (own, data) = host.card_mapped_uav_buffer(Pool::Copies, width).expect("a buffer the chip shares");
-            read_after_each_write(host, &own, data, width);
-        }
-        let (placed, heap, data) = host.uav_buffer_in_mapped_heap(Pool::FedHeap, BYTES, 64 << 10).expect("a shared heap");
-        read_after_each_write(host, &placed, data, BYTES);
-        let (made, asked) = (unsafe { heap.GetDesc() }.Properties, mapped_heap());
-        assert_eq!((made.Type, made.CPUPageProperty), (asked.Type, asked.CPUPageProperty));
+        reads_where_it_is_written(host);
+    }
+
+    #[test]
+    #[ignore = "opens a chip of this PC, the one of COROQ_PREFERRED_PCI=vendor:device"]
+    fn a_chip_reads_what_the_processor_writes_on_a_card_of_this_pc() {
+        let host = crate::host::host().expect("a card");
+        assert!(shares_memory(), "not a chip that shares the PC's memory");
+        reads_where_it_is_written(host);
     }
 
     #[test]
