@@ -61,14 +61,81 @@ fn loaded(world_for: Option<Duration>, pipelines: u64) -> bool {
 
 pub(crate) fn second() {
     static GIVEN: AtomicBool = AtomicBool::new(false);
-    if !GIVEN.load(Relaxed)
-        && super::compact::heap_after_loading()
-        && loaded(crate::diag::capture::world_drawn_for(), crate::pipeline::waited_for())
-    {
-        GIVEN.store(true, Relaxed);
+    let (heap, ram) = (super::compact::heap_after_loading(), super::compact::ram_after_loading());
+    if GIVEN.load(Relaxed) {
+        return tell_what_came_back();
+    }
+    if !(heap || ram) || !loaded(crate::diag::capture::world_drawn_for(), crate::pipeline::waited_for()) {
+        return;
+    }
+    GIVEN.store(true, Relaxed);
+    if heap {
         give_back_all(
             "the world is drawn and its pipelines are made; Windows' heap let go of what the loading left free \
              (COROQ_HEAP_BACK_AFTER_LOADING)",
+        );
+    }
+    if ram {
+        *LEFT.lock().unwrap_or_else(PoisonError::into_inner) = Some(leave_ram());
+    }
+}
+
+const TOLD_AFTER: Duration = Duration::from_secs(60);
+
+struct Left {
+    at: Instant,
+    had_mb: u64,
+    in_file_mb: u64,
+}
+
+static LEFT: Mutex<Option<Left>> = Mutex::new(None);
+
+fn in_ram_mb() -> u64 {
+    crate::platform::ram::in_ram_and_faults().0 >> 20
+}
+
+fn in_page_files_mb() -> u64 {
+    use windows_sys::Win32::System::ProcessStatus::{ENUM_PAGE_FILE_INFORMATION, K32EnumPageFilesW};
+    unsafe extern "system" fn add(
+        pages: *mut std::ffi::c_void,
+        file: *mut ENUM_PAGE_FILE_INFORMATION,
+        _: windows_sys::core::PCWSTR,
+    ) -> i32 {
+        unsafe { *pages.cast::<usize>() += (*file).TotalInUse };
+        1
+    }
+    let mut pages = 0usize;
+    unsafe { K32EnumPageFilesW(Some(add), (&raw mut pages).cast()) };
+    pages as u64 * 4096 >> 20
+}
+
+fn leave_ram() -> Left {
+    use windows_sys::Win32::System::ProcessStatus::K32EmptyWorkingSet;
+    use windows_sys::Win32::System::Threading::GetCurrentProcess;
+    let left = Left { at: Instant::now(), had_mb: in_ram_mb(), in_file_mb: in_page_files_mb() };
+    let done = unsafe { K32EmptyWorkingSet(GetCurrentProcess()) } != 0;
+    tracing::info!(
+        ms = left.at.elapsed().as_millis() as u64,
+        done,
+        "commit: the world is drawn and its pipelines are made; the game left the RAM once, {} MB of it, and what it \
+         uses again comes back by itself; {} MB are in the PC's page files (COROQ_RAM_BACK_AFTER_LOADING)",
+        left.had_mb,
+        left.in_file_mb
+    );
+    left
+}
+
+fn tell_what_came_back() {
+    let mut left = LEFT.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(then) = left.take_if(|then| then.at.elapsed() >= TOLD_AFTER) {
+        tracing::info!(
+            "commit: {} s after the game left the RAM, {} MB of it are there again out of {} MB; {} MB are in the PC's \
+             page files, for {} MB just before",
+            then.at.elapsed().as_secs(),
+            in_ram_mb(),
+            then.had_mb,
+            in_page_files_mb(),
+            then.in_file_mb
         );
     }
 }
@@ -104,6 +171,22 @@ mod tests {
         let mut sum = HEAP_SUMMARY { cb: size_of::<HEAP_SUMMARY>() as u32, ..Default::default() };
         assert_ne!(unsafe { HeapSummary(heap, 0, &mut sum) }, 0);
         [sum.cbAllocated, sum.cbCommitted]
+    }
+
+    #[test]
+    fn a_game_that_leaves_the_ram_loses_nothing() {
+        use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
+        const PAGE: usize = 4096;
+        if !is_the_child() {
+            return in_a_process_of_its_own(module_path!(), "a_game_that_leaves_the_ram_loses_nothing", false);
+        }
+        let mut held = vec![0u8; 64 << 20];
+        held.chunks_mut(PAGE).enumerate().for_each(|(n, page)| page.fill(n as u8));
+        let left = leave_ram();
+        assert!(left.had_mb >= 64 && in_ram_mb() < 32, "{} MB before, {} MB after", left.had_mb, in_ram_mb());
+        assert!(held.chunks(PAGE).enumerate().all(|(n, page)| page.iter().all(|&b| b == n as u8)));
+        assert!(in_ram_mb() >= 64, "what is used comes back");
+        assert!(left.in_file_mb < 1 << 24, "{} MB in the page files", left.in_file_mb);
     }
 
     #[test]
