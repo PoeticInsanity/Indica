@@ -76,7 +76,7 @@ When a game ends with a code other than 0, the launcher opens a window.
 | Exit code | The cause |
 | --- | --- |
 | 0 | the game closed normally. |
-| 1 | the engine could not start: a file or folder is missing or refused. |
+| 1 | the engine could not start: a file or folder is missing, or access was denied. |
 | 2 | this PC or this version of Windows does not meet the engine's requirements. |
 | 3 | the engine crashed on an unexpected error. |
 | 4 | the graphics card was removed by the driver. |

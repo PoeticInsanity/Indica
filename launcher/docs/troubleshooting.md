@@ -118,7 +118,7 @@ An antivirus, a full drive or a copy cut short can leave Coroq without one of it
 
 After a game whose video memory overflowed, or a driver reset, the launcher's window can stop drawing. It reopens by itself on the same page: at once if nothing runs, otherwise when the game, the benchmark, the shaders or the task in progress is over.
 
-- While it waits: "The window can no longer draw: the graphics driver was reset. It reopens by itself once the work in progress ends."
+- While it waits: "The graphics driver restarted, so this window cannot refresh. It reopens by itself when the current task ends."
 - Then: "The window was reopened: the graphics driver had been reset."
 - After a second loss in a row, the window draws with the processor.
 

@@ -168,7 +168,7 @@
   "modsDeleteBody": "Die Datei wird von der Festplatte gelöscht. Das lässt sich nicht rückgängig machen.",
   "modsStateRefused": "Beim letzten Mal nicht geladen: {0}",
   "modsRefused": "Beim letzten Mal nicht geladen",
-  "modsStateConflict": "Wahrscheinlich im Konflikt mit einem anderen Script-Hook: Beim letzten Mal erreichte er das Spiel nicht",
+  "modsStateConflict": "Wahrscheinlich im Konflikt mit einem anderen Script-Hook: Beim letzten Mal hat er sich nicht ins Spiel eingeklinkt",
   "modsWhyLibrary": "eine benötigte Bibliothek fehlt",
   "modsWhyKind": "nur 64-Bit-DLLs werden geladen",
   "modsWhyStart": "sein eigener Startcode ist fehlgeschlagen",

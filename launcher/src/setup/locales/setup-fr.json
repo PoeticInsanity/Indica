@@ -71,7 +71,7 @@
   "failLocked": "{0} est ouvert : fermez-le, puis réessayez",
   "anotherProgram": "Un autre programme",
   "failStop": "L’installation ne peut pas continuer (code {0}). Redémarrez Windows, puis réessayez.",
-  "failPayload": "Ce programme d’installation est abîmé. Téléchargez-le de nouveau sur coroq.app.",
+  "failPayload": "Ce programme d’installation est endommagé. Téléchargez-le de nouveau sur coroq.app.",
   "failStart": "Windows n’a pas pu lancer l’installation : {0}",
   "failNoPayload": "Cette copie de Coroq Setup sert seulement à désinstaller. Téléchargez Coroq Setup sur coroq.app.",
   "openLog": "Ouvrir le journal",

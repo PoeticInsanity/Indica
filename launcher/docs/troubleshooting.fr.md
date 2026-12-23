@@ -118,7 +118,7 @@ Un antivirus, un disque plein ou une copie interrompue peuvent laisser Coroq san
 
 Après une partie dont la mémoire vidéo a débordé, ou une réinitialisation du pilote, la fenêtre du lanceur peut cesser de s'afficher. Elle se rouvre d'elle-même sur la même page : tout de suite si rien ne tourne, sinon à la fin du jeu, du benchmark, des shaders ou du travail en cours.
 
-- Pendant l'attente : « La fenêtre ne peut plus s'afficher : le pilote graphique a été réinitialisé. Elle se rouvrira d'elle-même à la fin du travail en cours. »
+- Pendant l'attente : « Le pilote graphique a redémarré : cette fenêtre ne s'affiche plus correctement. Elle se rouvrira d'elle-même à la fin de la tâche en cours. »
 - Ensuite : « La fenêtre a été rouverte : le pilote graphique avait été réinitialisé. »
 - Après une deuxième perte de suite, la fenêtre s'affiche par le processeur.
 

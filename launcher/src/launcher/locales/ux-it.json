@@ -168,7 +168,7 @@
   "modsDeleteBody": "Il file viene cancellato dal disco. Non si può annullare.",
   "modsStateRefused": "Non caricata l’ultima volta: {0}",
   "modsRefused": "Non caricata l’ultima volta",
-  "modsStateConflict": "Probabile conflitto con un altro script hook: l’ultima volta non ha raggiunto il gioco",
+  "modsStateConflict": "Probabile conflitto con un altro script hook: l’ultima volta non si è agganciato al gioco",
   "modsWhyLibrary": "manca una libreria che le serve",
   "modsWhyKind": "si caricano solo i .dll a 64 bit",
   "modsWhyStart": "il suo codice di avvio è fallito",

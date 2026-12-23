@@ -174,7 +174,7 @@ internal sealed partial class Shell {
                 var report = Logical(plain).OfType<Button>().SingleOrDefault();
                 need(((StartObstacle.Finding)plain.Tag).Check == null && texts[0] == shell.T("diagNone") && report != null && NameOf(report) == shell.T("diagReport"),code + ": no obstacle, the report offered");
                 press(report);
-                need(reported == 1,code + ": Report the stop hands over to the report");
+                need(reported == 1,code + ": Report the problem hands over to the report");
                 need(NameOf(plain).StartsWith(shell.T("diagNone") + ". " + shell.T("diagReport"),StringComparison.Ordinal),code + ": no obstacle, named whole (" + NameOf(plain) + ")");
                 rows = pc(null);
                 rows.Add(new HardwareCheck { Key = "commit", Label = shell.T("checkCommit"), Value = shell.T("unknown"), State = CheckState.Unknown });

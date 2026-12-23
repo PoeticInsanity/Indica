@@ -53,7 +53,7 @@
   "agentConsentLaunch": "Un agent IA demande à lancer un jeu",
   "agentConsentStopGame": "Un agent IA demande à arrêter le jeu",
   "agentConsentStopGameCli": "Une commande demande à arrêter le jeu",
-  "agentConsentStopGameHint": "Le jeu se ferme comme avec Échap puis Quitter : ce qui n’est pas sauvegardé est perdu.",
+  "agentConsentStopGameHint": "Le jeu se ferme comme avec Échap puis Quitter : la progression non sauvegardée est perdue.",
   "agentConsentSaveSnapshot": "Un agent IA demande à faire une copie des sauvegardes",
   "agentConsentSaveSnapshotCli": "Une commande demande à faire une copie des sauvegardes",
   "agentConsentSaveSnapshotHint": "Une copie de toutes les sauvegardes, gardée avec les autres dans Sauvegardes.",

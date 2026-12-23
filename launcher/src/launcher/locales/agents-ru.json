@@ -53,7 +53,7 @@
   "agentConsentLaunch": "ИИ-агент просит запустить игру",
   "agentConsentStopGame": "ИИ-агент просит остановить игру",
   "agentConsentStopGameCli": "Команда просит остановить игру",
-  "agentConsentStopGameHint": "Игра закроется, как через Esc и «Выход»: всё несохранённое пропадёт.",
+  "agentConsentStopGameHint": "Игра закроется, как через Esc и «Выход»: несохранённый прогресс пропадёт.",
   "agentConsentSaveSnapshot": "ИИ-агент просит сделать копию сохранений",
   "agentConsentSaveSnapshotCli": "Команда просит сделать копию сохранений",
   "agentConsentSaveSnapshotHint": "Копия всех сохранений, вместе с остальными в разделе «Сохранения».",

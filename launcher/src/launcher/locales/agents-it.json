@@ -53,7 +53,7 @@
   "agentConsentLaunch": "Un agente IA chiede di avviare un gioco",
   "agentConsentStopGame": "Un agente IA chiede di fermare il gioco",
   "agentConsentStopGameCli": "Un comando chiede di fermare il gioco",
-  "agentConsentStopGameHint": "Il gioco si chiude come con Esc e poi Esci: ciò che non è salvato va perso.",
+  "agentConsentStopGameHint": "Il gioco si chiude come con Esc e poi Esci: i progressi non salvati vanno persi.",
   "agentConsentSaveSnapshot": "Un agente IA chiede di copiare i salvataggi",
   "agentConsentSaveSnapshotCli": "Un comando chiede di copiare i salvataggi",
   "agentConsentSaveSnapshotHint": "Una copia di tutti i salvataggi, insieme agli altri in Salvataggi.",

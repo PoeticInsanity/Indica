@@ -168,7 +168,7 @@
   "modsDeleteBody": "The file is erased from the disk. This cannot be undone.",
   "modsStateRefused": "Not loaded last time: {0}",
   "modsRefused": "Not loaded last time",
-  "modsStateConflict": "Likely in conflict with another script hook: it did not reach the game last time",
+  "modsStateConflict": "Likely in conflict with another script hook: it did not hook into the game last time",
   "modsWhyLibrary": "a library it needs is missing",
   "modsWhyKind": "only 64-bit .dll files load",
   "modsWhyStart": "its own start code failed",
