@@ -18,6 +18,7 @@ pub(super) const LARGEST: u64 = 1 << 20;
 const ALIGN: u64 = super::STEP;
 const SLACK: u64 = 64 << 20;
 const CLEAR_BATCH: usize = 64;
+const SPARES: usize = 6;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(usize)]
@@ -65,6 +66,20 @@ pub(super) fn budget_gate_on() -> bool {
             if on { "also asks" } else { "does not ask" }
         );
         on
+    })
+}
+
+fn spares() -> usize {
+    static KEPT: OnceLock<usize> = OnceLock::new();
+    *KEPT.get_or_init(|| {
+        let on = switch_on(std::env::var("COROQ_COPY_SLAB_SPARES").ok().as_deref(), false);
+        tracing::info!(
+            on,
+            "small copies on the card: a reusable heap made while another thread made one too {} \
+             (COROQ_COPY_SLAB_SPARES=1: kept, {SPARES} empty ones at most; unset or =0: given back)",
+            if on { "is kept for the next copies" } else { "goes back at once" }
+        );
+        if on { SPARES } else { 0 }
     })
 }
 
@@ -201,14 +216,16 @@ pub(super) struct Slabs<H: 'static> {
     over_budget: fn() -> bool,
     zero: Option<fn(&H, u64, u64)>,
     grain: fn() -> u64,
+    spares: fn() -> usize,
 }
 
-pub(super) static SLABS: Slabs<Arc<SlabHeap>> = Slabs::new(tight_over_budget, None, super::packed::grain);
+pub(super) static SLABS: Slabs<Arc<SlabHeap>> =
+    Slabs::new(tight_over_budget, None, super::packed::grain).keeping(spares);
 pub(super) static PC_SLABS: Slabs<Arc<SlabHeap>> = Slabs::new(|| false, Some(zero_mapped), || ALIGN);
 pub(super) static MAPPED_SLABS: Slabs<Arc<SlabHeap>> = mapped_slabs();
 
 pub(super) const fn mapped_slabs() -> Slabs<Arc<SlabHeap>> {
-    Slabs::new(tight_over_budget, Some(zero_mapped), super::packed::grain)
+    Slabs::new(tight_over_budget, Some(zero_mapped), super::packed::grain).keeping(spares)
 }
 
 fn tight_over_budget() -> bool {
@@ -233,7 +250,13 @@ impl<H> Slabs<H> {
             over_budget,
             zero,
             grain,
+            spares: || 0,
         }
+    }
+
+    const fn keeping(mut self, spares: fn() -> usize) -> Self {
+        self.spares = spares;
+        self
     }
 
     fn pools(&self) -> MutexGuard<'_, ([Vec<ReuseHeap<H>>; 2], u64)> {
@@ -325,14 +348,17 @@ impl<H: Clone> Slabs<H> {
             counts.reserved.fetch_add(made, Relaxed);
             book.capacity = made;
         }
+        let spares = Some((self.spares)()).filter(|&n| n != 0 && !(self.over_budget)()).unwrap_or(0);
         let mut pools = self.pools();
         let id = pools.1;
         pools.1 += 1;
         let heaps = &mut pools.0[producer as usize];
-        if let Some(hit) = place(heaps) {
+        let hit = place(heaps);
+        let spare = hit.is_some();
+        if spare && heaps.iter().filter(|h| h.live_bytes == 0).count() >= spares {
             drop(pools);
             drop(heap);
-            return Some(zeroed(hit));
+            return hit.map(zeroed);
         }
         counts.kept.fetch_add(made, Relaxed);
         book.published = true;
@@ -345,10 +371,10 @@ impl<H: Clone> Slabs<H> {
             largest: 0,
             live_bytes: 0,
             free_bytes: made,
-            empty_since: None,
+            empty_since: spare.then(crate::host::moment),
             _book: book,
         });
-        let hit = place(heaps);
+        let hit = hit.or_else(|| place(heaps));
         drop(pools);
         hit.map(zeroed)
     }
@@ -707,6 +733,64 @@ mod tests {
         slabs.sweep(|_| true);
         assert_eq!(slabs.stats()[1], 1 << 20, "the heap still holding a copy stays");
         drop(b);
+    }
+
+    fn made_at_once(threads: usize, over_budget: fn() -> bool, spares: fn() -> usize) -> (&'static Slabs<u32>, Vec<Slot<u32>>) {
+        let slabs: &'static Slabs<u32> =
+            Box::leak(Box::new(Slabs::new(over_budget, None, || ALIGN).keeping(spares)));
+        let all = std::sync::Barrier::new(threads);
+        let slots = std::thread::scope(|s| {
+            let asked: Vec<_> = (0..threads)
+                .map(|i| {
+                    let all = &all;
+                    s.spawn(move || {
+                        slabs.allocate(Producer::Owned, ALIGN, 4 << 20, |_| true, |cap| {
+                            all.wait();
+                            Some((i as u32, cap))
+                        })
+                    })
+                })
+                .collect();
+            asked.into_iter().map(|t| t.join().unwrap().expect("a place")).collect()
+        });
+        (slabs, slots)
+    }
+
+    #[test]
+    fn heaps_made_at_the_same_time_all_serve_the_next_copies() {
+        let (slabs, mut slots) = made_at_once(7, never, || SPARES);
+        assert_eq!(slabs.stats(), [7 * ALIGN, 28 << 20, 28 << 20], "seven heaps, one of them in use");
+        for _ in 7..7 * 64 {
+            slots.push(slabs.allocate(Producer::Owned, ALIGN, 4 << 20, |_| true, |_| panic!("room left")).expect("a place"));
+        }
+        assert_eq!(slabs.stats(), [28 << 20, 28 << 20, 28 << 20]);
+        let places: std::collections::BTreeSet<_> = slots.iter().map(|s| (s.heap, s.offset)).collect();
+        assert_eq!(places.len(), slots.len(), "no place is given twice");
+        slabs.sweep(|_| true);
+        assert_eq!(slabs.stats()[1], 28 << 20, "none of them is empty");
+        drop(slots);
+        assert_eq!(slabs.stats()[1], 4 << 20, "one empty heap is kept, as before");
+    }
+
+    #[test]
+    fn heaps_nobody_came_to_use_go_with_the_idle_ones() {
+        let (slabs, slots) = made_at_once(4, never, || SPARES);
+        assert_eq!(slabs.stats()[1], 16 << 20);
+        slabs.sweep(|_| false);
+        assert_eq!(slabs.stats()[1], 16 << 20);
+        slabs.sweep(|_| true);
+        assert_eq!(slabs.stats(), [4 * ALIGN, 4 << 20, 4 << 20]);
+        drop(slots);
+    }
+
+    #[test]
+    fn no_heap_is_kept_beside_the_one_in_use_when_switched_off_or_past_the_budget() {
+        let cases: [(fn() -> bool, fn() -> usize); 2] = [(never, || 0), (always, || SPARES)];
+        for (over_budget, spares) in cases {
+            let (slabs, slots) = made_at_once(5, over_budget, spares);
+            assert_eq!(slabs.stats(), [5 * ALIGN, 4 << 20, 4 << 20]);
+            drop(slots);
+        }
     }
 
     #[test]

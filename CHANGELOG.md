@@ -43,6 +43,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** `COROQ_VIEW_HEAP_STRIPES=4096`, for trials: the threads that look at every buffer the game
   shows the card, before the first picture of a world, share 4,096 locks instead of 64. While one of them waits for
   memory of the card, the others no longer come to a stop behind it within 64 buffers. 64 for everyone else.
+- **Memory and streaming:** `COROQ_COPY_SLAB_SPARES=1`, off by default and still being measured: the heaps of small
+  copies that several threads make on the card at the same moment all serve the next copies. All but the first go back
+  to the card at once, nearly half of those made while a world loads.
 - **Engine and performance:** `COROQ_DRAWN_IN_HOLD=1`, off by default and still being measured: the shader pipelines
   earlier runs drew are made during the last three seconds of the menu's wait, once every other one is made, by three
   quarters of the engine's workers at most and after the game's own work. They were all made at the end of that wait,
