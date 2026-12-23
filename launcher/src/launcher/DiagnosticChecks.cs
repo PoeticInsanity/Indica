@@ -52,7 +52,7 @@ internal static class DiagnosticChecks {
         File.WriteAllText(Path.Combine(temp,"save.dat"),"private-save");
         string game = Path.Combine(p.data,"installation");
         Directory.CreateDirectory(game); File.WriteAllText(Path.Combine(game,"MicrosoftGame.Config"),"");
-        File.WriteAllText(Path.Combine(game,"never.crash.log"),"draws=999");
+        File.WriteAllText(Path.Combine(game,"never.crash.log"),"draws=731946285");
         File.WriteAllText(Path.Combine(pipelines,"precompiled-v1.txt"),"precompiled 123");
         File.WriteAllText(Path.Combine(home,"session.log"),"frame 24");
         var launch = new System.Diagnostics.ProcessStartInfo();
@@ -65,7 +65,7 @@ internal static class DiagnosticChecks {
             && refused.IndexOf('\n') < 0,"a refused start in English words (" + refused + ")");
         Diagnostics.LauncherLog(home,stopped);
         File.WriteAllText(Path.Combine(home,"precompile.log"),"precompile total=14");
-        File.WriteAllText(Path.Combine(app,"coroq-1-1.csv"),"frame,draws\n1,999");
+        File.WriteAllText(Path.Combine(app,"coroq-1-1.csv"),"frame,draws\n1,731946285");
         File.SetLastWriteTimeUtc(Path.Combine(app,"coroq-1-1.csv"),DateTime.UtcNow.AddDays(-1));
         File.WriteAllText(Path.Combine(app,"coroq-2-2.csv"),"frame,draws\n2,3");
         string zip = Diagnostics.Write(home,p,app,dest,profile.Replace('\\','/') + " sample-host",privacy,4096);
@@ -79,7 +79,7 @@ internal static class DiagnosticChecks {
         Require(files["logs/launcher.log"].Contains("Session: the launch stopped on an error: InvalidOperationException: worker stopped"),"a session's work stopped on an error, kept with its launch");
         Require(all.Contains("LoadLibrary failed: nvngx_dlss.dll not found in [folder]\\nvngx_dlss.dll"),"engine words kept");
         Require(all.Contains("\nunknownOpaqueValue\n"),"unknown words kept");
-        foreach (string secret in new[]{"SampleAccount","sample-host","sample-secret","192.0.2.1","private-save","private.exe","999",
+        foreach (string secret in new[]{"SampleAccount","sample-host","sample-secret","192.0.2.1","private-save","private.exe","731946285",
                                         "sample-cookie","sample-basic","sample-token","sample-client","Sample Studio"})
             Require(all.IndexOf(secret,StringComparison.OrdinalIgnoreCase) < 0,"private data: " + secret);
         Require(files.Keys.All(k => files["README.txt"].Contains(k)) && files["README.txt"].Contains("non-text"),"manifest");
