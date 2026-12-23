@@ -54,7 +54,7 @@ internal sealed partial class Shell {
             if (!OnFoot(n)) return null;
             string mode = OverlayField(n,"on_foot","sprint_mode") ?? "tap";
             if (mode == "tapa") mode = "tap"; if (mode == "holdls") mode = "hold";
-            return PanelKeyed(n,"on_foot.sprint_mode","menu.sprint").Turns(SprintModes.Select(m => M("menu.sprint." + m)).ToArray(),Math.Max(0,Array.IndexOf(SprintModes,mode)),
+            return PanelKeyed(n,"on_foot.sprint_mode","menu.sprint").Named(SprintModes.Select(m => M("menu.sprint." + m)).ToArray(),Math.Max(0,Array.IndexOf(SprintModes,mode)),
                 i => PickOverlay("on_foot","sprint_mode",Quoted(SprintModes[i])),0);
         };
         all["on_foot.walk_scale"] = n => !OnFoot(n) ? null : PanelKeyed(n,"on_foot.walk_scale","menu.walk_speed").Locked(LockOf("COROQ_WALK_SCALE")).Steps(WalkScales.Select(v => Percent(v * 100)).ToArray(),
@@ -106,13 +106,13 @@ internal sealed partial class Shell {
         };
         all["mouse.vehicle_camera"] = n => {
             var row = MouseLine(n,"vehicle_camera","menu.mouse.vehicle_camera");
-            return row == null ? null : row.Turns(VehicleCameras.Select(c => M("menu.mouse.vehicle_camera." + c)).ToArray(),Math.Max(0,Array.IndexOf(VehicleCameras,OverlayField(n,"mouse","vehicle_camera") ?? "auto")),
+            return row == null ? null : row.Named(VehicleCameras.Select(c => M("menu.mouse.vehicle_camera." + c)).ToArray(),Math.Max(0,Array.IndexOf(VehicleCameras,OverlayField(n,"mouse","vehicle_camera") ?? "auto")),
                 i => PickOverlay("mouse","vehicle_camera",Quoted(VehicleCameras[i])),0);
         };
         all["pad.ignore_kbm"] = n => {
             bool? forced = KeyboardMouseOverride(Environment.GetEnvironmentVariable("COROQ_KBM_IGNORE"));
             bool ignore = forced ?? GameMenu.Truthy(GameMenu.SectionField(n.Text,"pad","ignore_kbm"),false);
-            return PanelKeyed(n,"pad.ignore_kbm","menu.kbm").Locked(forced.HasValue ? ForcedBy("COROQ_KBM_IGNORE") : null).Turns(new[]{M("menu.kbm.active"),M("menu.kbm.pad")},ignore ? 1 : 0,
+            return PanelKeyed(n,"pad.ignore_kbm","menu.kbm").Locked(forced.HasValue ? ForcedBy("COROQ_KBM_IGNORE") : null).Named(new[]{M("menu.kbm.active"),M("menu.kbm.pad")},ignore ? 1 : 0,
                 i => PickOverlay("pad","ignore_kbm",i == 1 ? "true" : "false"),0);
         };
     }
@@ -128,7 +128,7 @@ internal sealed partial class Shell {
             foreach (string vehicle in CameraKinds[k]) {
                 string field = vehicle + "_camera", key = "menu.steer.camera." + vehicle, car = vehicle;
                 all["mouse." + field] = n => {
-                    var row = PanelLine(n,"mouse." + field,M(key),M("menu.steer.camera.help")).Turns(CameraModes.Select(m => M("menu.mouse.vehicle_camera." + m)).ToArray(),
+                    var row = PanelLine(n,"mouse." + field,M(key),M("menu.steer.camera.help")).Named(CameraModes.Select(m => M("menu.mouse.vehicle_camera." + m)).ToArray(),
                         CameraAt(n.Text,car),i => PickOverlay("mouse",field,Quoted(CameraModes[i])),CameraAt(n.Text,null));
                     row.Set = GameMenu.SectionField(n.Text,"mouse",field) != null;
                     row.Clear = delegate { DropOverlay("mouse",field); };
@@ -159,8 +159,8 @@ internal sealed partial class Shell {
     string KeySlot(int bind,int slot,int vk) { return bindAction == bind && bindSlot == slot ? "?" : vk.ToString(CultureInfo.InvariantCulture); }
 
     void PadRowMakers(Dictionary<string,Func<RowsNow,SettingRow>> all) {
-        all["pad.menu_open"] = n => PanelKeyed(n,"pad.menu_open","menu.pad.open").Turns(PadMenuChoices(),GameMenu.ReadPadMenuOpen(n.Text),i => { SavePadMenuOpen(i); RefreshSection(); },GameMenu.ReadPadMenuOpen(null));
-        all["prompts.style"] = n => PanelKeyed(n,"prompts.style","menu.prompts").Locked(LockOf("COROQ_PS_PROMPTS")).Turns(PromptStyles.Select(s => M("menu.prompts." + s)).ToArray(),
+        all["pad.menu_open"] = n => PanelKeyed(n,"pad.menu_open","menu.pad.open").Named(PadMenuChoices(),GameMenu.ReadPadMenuOpen(n.Text),i => { SavePadMenuOpen(i); RefreshSection(); },GameMenu.ReadPadMenuOpen(null));
+        all["prompts.style"] = n => PanelKeyed(n,"prompts.style","menu.prompts").Locked(LockOf("COROQ_PS_PROMPTS")).Named(PromptStyles.Select(s => M("menu.prompts." + s)).ToArray(),
             Math.Max(0,Array.IndexOf(PromptStyles,OverlayField(n,"prompts","style") ?? "auto")),i => PickOverlay("prompts","style",Quoted(PromptStyles[i])),0);
         foreach (string side in new[]{"left","right"}) {
             string s = side, much = side + "_sensitivity", curve = side + "_curve";
@@ -178,7 +178,7 @@ internal sealed partial class Shell {
                 : PanelKeyed(n,"dualsense." + field,key).Segments(TriggerSteps.Select(v => Percent(v)).ToArray(),Array.IndexOf(TriggerSteps,TriggerStep(GameMenu.SectionField(n.Text,"dualsense",field))),
                     i => PickOverlay("dualsense",field,TriggerSteps[i].ToString(CultureInfo.InvariantCulture)),TriggerSteps.Length - 1);
         }
-        all["dualsense.touchpad"] = n => PanelKeyed(n,"dualsense.touchpad","menu.dualsense.touchpad").Locked(LockOf("COROQ_DS_TOUCHPAD")).Turns(Touchpads.Select(t => M("menu.dualsense.touchpad." + t)).ToArray(),
+        all["dualsense.touchpad"] = n => PanelKeyed(n,"dualsense.touchpad","menu.dualsense.touchpad").Locked(LockOf("COROQ_DS_TOUCHPAD")).Named(Touchpads.Select(t => M("menu.dualsense.touchpad." + t)).ToArray(),
             Math.Max(0,Array.IndexOf(Touchpads,OverlayField(n,"dualsense","touchpad") ?? "swipes")),i => PickOverlay("dualsense","touchpad",Quoted(Touchpads[i])),1);
         all["pad.bumper_yaw"] = n => {
             string off = GameMenu.FlightYawOff;

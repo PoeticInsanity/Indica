@@ -7,8 +7,8 @@ use coroq_gpu::overlay::menu::{Control, Kind, Passage, Timing};
 use coroq_gpu::presentation::display::set_title_output;
 use coroq_gpu::presentation::framegen::offer::{self, Tier};
 
-use super::super::{Opt, editor, switches::SWITCHES};
-use super::model::{Look, card, choices::stored};
+use super::super::{Opt, editor, profile_text::VehicleKind, switches::SWITCHES};
+use super::model::{Look, card, choices::stored, input_rows::InputRow};
 use super::placement::{items_of, table};
 use super::*;
 
@@ -790,7 +790,7 @@ fn each_scale_of_the_title_says_the_size_it_renders() {
 }
 
 #[test]
-fn more_than_four_names_open_as_a_list_and_no_figures_do() {
+fn choices_between_names_open_as_a_list_and_no_figures_do() {
     let _card = Shown::on(Tier::Rtx40);
     let mut s = menu();
     let mut items = all_items(&s);
@@ -798,13 +798,18 @@ fn more_than_four_names_open_as_a_list_and_no_figures_do() {
     items.dedup();
     let keys = ["resolution", "upscaler_mode"].map(|key| setting(&s, key));
     let switches = ["rr_model", "rt_tuning"].map(|key| Item::Switch(SWITCHES.iter().position(|sw| sw.key == key).unwrap() as u8));
-    let others = [Item::DlssModel, Item::Cores, Item::BenchPlace, Item::KeyContext, Item::SoundDevice, Item::Language];
-    let wanted: Vec<Item> = keys.into_iter().chain(switches).chain(others).collect();
+    let inputs = [InputRow::SprintMode, InputRow::Touchpad].into_iter().chain(VehicleKind::ALL.map(InputRow::Camera)).map(Item::Input);
+    let system = [Item::DlssModel, Item::Cores, Item::Ecores, Item::Corner, Item::BenchPlace, Item::SoundDevice, Item::Language];
+    let pads = [Item::KeyContext, Item::IgnoreKbm, Item::VehicleCamera, Item::PadMenu, Item::Prompts];
+    let wanted: Vec<Item> = keys.into_iter().chain(switches).chain(inputs).chain(system).chain(pads).collect();
+    let figures = |name: &String| name.chars().any(|c| c.is_ascii_digit());
     for item in items {
         let Some(all) = model::choices(&s, item) else { continue };
         assert_eq!(all.look == Look::List, wanted.contains(&item), "{}: {:?}", model::label(&s, item), all.names);
+        let stepped = all.look == Look::Steps && all.names.len() > 1;
+        assert!(!stepped || all.names.iter().any(figures), "{}: {:?}", model::label(&s, item), all.names);
     }
-    for item in [Item::Cores, Item::BenchPlace] {
+    for item in [Item::Cores, Item::BenchPlace, Item::Corner, Item::Prompts] {
         nav::go_to(&mut s, item);
         let before = model::choices(&s, item).unwrap();
         press(&mut s, CONFIRM);

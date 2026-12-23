@@ -51,7 +51,7 @@ Change the game's settings while you play: open the menu, find a row, and know w
 | See the game | hold C | hold LT (L2) |
 | Close the menu | F10 | Menu (Options) |
 
-- Select flips a switch, goes to the next of a few choices, opens a long list or a fold, and makes a key row wait for the new key.
+- Select flips a switch, goes to the next of a few choices, opens a list or a fold, and makes a key row wait for the new key.
 - Go back leaves a list, a search or a fold. At the first level, it closes the menu.
 - The default of a game setting is the game's own value, as on the console. For the others, it is in the Default column of these guides. On a fold, Delete or Y puts back every row inside.
 - The mouse works everywhere: click a row or a value, scroll with the wheel, right-click to go back. A click outside the menu closes it.

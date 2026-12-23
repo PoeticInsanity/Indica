@@ -69,7 +69,7 @@ pub enum Control {
     None,
     Info { text: String, figures: bool },
     Switch { on: bool, word: String },
-    Segments { names: Vec<String>, picked: Option<usize> },
+    Segments { names: Vec<String>, picked: Option<usize>, lists: bool },
     Stepper { value: String, figures: bool, at: Option<usize>, count: usize, gauge: Option<(usize, usize)> },
     Slider { value: String, figures: bool, at: usize, last: usize },
     List { value: String, figures: bool },

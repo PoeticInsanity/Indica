@@ -314,7 +314,8 @@ internal sealed partial class Shell {
             }
             case RowKind.Segment: {
                 double pad = blank ? 0 : SegmentPad(labels);
-                return pad > 0 ? SettingSegments(name,labels,at,pick,now.Free,off,pad,now.Idle) : Stepper(name,labels,at,pick,false,now.Free,false,off);
+                if (pad > 0) return SettingSegments(name,labels,at,pick,now.Free,off,pad,now.Idle);
+                return SettingRow.Lists ? Dropdown(name,labels,at,pick,ControlColumn,now.Free,off,beside) : Stepper(name,labels,at,pick,false,now.Free,false,off);
             }
             case RowKind.Drop: return Dropdown(name,labels,at,pick,ControlColumn,now.Free,off,beside);
             case RowKind.Slide: return blank ? Stepper(name,labels,at,pick,false,now.Free,true,off) : Slider(name,labels,at,i => Slid(row,i),now.Free,off);

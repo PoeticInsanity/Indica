@@ -244,28 +244,22 @@ pub(super) fn control(p: &mut Paint, row: &Row, mid: f32, share: f32, open: bool
             p.right(value_style(*figures), text, CONTROL_END, mid, WIDE + 120., c(pal.muted, 1.));
         }
         Control::Switch { on, word } => switch(p, row.key, *on, word, mid, value),
-        Control::Segments { names, picked } => match segments(names, |t| p.measure(Style::Step, t)) {
+        Control::Segments { names, picked, lists } => match segments(names, |t| p.measure(Style::Step, t)) {
             Some(widths) => segmented(p, row, names, &widths, *picked, mid),
             None => {
                 let name = picked.and_then(|k| names.get(k)).map_or("", String::as_str);
-                stepper(p, at, name, false, *picked, names.len(), None, mid, value);
+                if *lists {
+                    closed_list(p, row, name, false, mid, value, open);
+                } else {
+                    stepper(p, at, name, false, *picked, names.len(), None, mid, value);
+                }
             }
         },
         Control::Stepper { value: text, figures, at: k, count, gauge } => {
             stepper(p, at, text, *figures, *k, *count, *gauge, mid, value);
         }
         Control::Slider { value: text, figures, at: k, last } => slider(p, at, text, *figures, *k, *last, mid, value),
-        Control::List { value: text, figures } => {
-            let r = Rect::new(CONTROL, mid - 18., WIDE, 36.);
-            p.well(r);
-            let style = match value_style(*figures) {
-                Style::Text if p.measure(Style::Text, text) > WIDE - 50. => Style::Note,
-                style => style,
-            };
-            p.text(style, text, CONTROL + 14., mid, WIDE - 50., value);
-            chevron(p, row.key, open, CONTROL_END - 27., mid, 16., value);
-            p.hit(r, Hit::Value(at));
-        }
+        Control::List { value: text, figures } => closed_list(p, row, text, *figures, mid, value, open),
         Control::Keys { keys, at: chosen, waiting } => {
             let mut right = CONTROL_END;
             for (k, name) in keys.iter().enumerate().rev() {
@@ -290,6 +284,18 @@ pub(super) fn control(p: &mut Paint, row: &Row, mid: f32, share: f32, open: bool
         }
     }
     p.out.fade = fade;
+}
+
+fn closed_list(p: &mut Paint, row: &Row, text: &str, figures: bool, mid: f32, ink: Rgba, open: bool) {
+    let r = Rect::new(CONTROL, mid - 18., WIDE, 36.);
+    p.well(r);
+    let style = match value_style(figures) {
+        Style::Text if p.measure(Style::Text, text) > WIDE - 50. => Style::Note,
+        style => style,
+    };
+    p.text(style, text, CONTROL + 14., mid, WIDE - 50., ink);
+    chevron(p, row.key, open, CONTROL_END - 27., mid, 16., ink);
+    p.hit(r, Hit::Value(row.at));
 }
 
 fn switch(p: &mut Paint, key: u64, on: bool, word: &str, mid: f32, ink: Rgba) {

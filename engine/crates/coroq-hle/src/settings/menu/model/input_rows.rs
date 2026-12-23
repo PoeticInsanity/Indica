@@ -1,7 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use super::choices::{Choices, Look, factors, listed, percents, switch, times};
+use super::choices::{Choices, Look, factors, list_or, listed, percents, switch, times};
 use super::{tr, vehicle_camera_key};
 use crate::settings::profile::Profile;
 use crate::settings::profile_text::{
@@ -99,7 +99,7 @@ fn two(off: &str, on: &str, picked: bool) -> Choices {
 }
 
 fn named<T: Copy + PartialEq>(all: &[T], now: T, key: impl Fn(T) -> &'static str) -> Choices {
-    listed(all.iter().map(|&one| tr(key(one))).collect(), all.iter().position(|&one| one == now), Look::Steps)
+    listed(all.iter().map(|&one| tr(key(one))).collect(), all.iter().position(|&one| one == now), list_or(Look::Steps))
 }
 
 pub(super) fn choices(p: &Profile, row: InputRow) -> Choices {

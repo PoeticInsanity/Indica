@@ -37,6 +37,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   its own looks for the others, right after something was pressed or moved. `COROQ_INPUT_USED_KEYS=0` goes back to asking
   for every key. The thread that makes that reading also goes before the game's tasks, and the update stays up while it is
   made instead of being woken after it (`COROQ_INPUT_AT_ONCE=0`: as before).
+- **Launcher and in-game menu:** Every choice between names is a drop-down list: the cameras of the vehicles, the sprint
+  key, how a controller opens F10, the button prompts, the position of the panel, the efficiency cores, the DualSense
+  touchpad. The launcher showed one name at a time between two arrows. In F10 a list did open, but the row showed only
+  the arrows. Names too long to stand side by side become a list too. Left and Right still change a row without opening
+  it (`COROQ_F10_LISTS=0` in the game, `COROQ_LAUNCHER_LISTS=0` in the launcher: arrows, as before).
 
 ### Fixed
 

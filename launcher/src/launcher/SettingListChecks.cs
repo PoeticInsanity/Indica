@@ -14,7 +14,8 @@ using System.Windows.Media.Imaging;
 
 namespace Coroq {
 internal sealed partial class Shell {
-    static readonly string[] NamedLists = {"upscaler_mode","dlss_preset","rr_model","rt_tuning","cpu_placement","overlay.bench_position"};
+    static readonly string[] NamedLists = {"upscaler_mode","dlss_preset","rr_model","rt_tuning","cpu_placement","efficient_cores","overlay.corner","overlay.bench_position","on_foot.sprint_mode",
+        "mouse.vehicle_camera","mouse.car_camera","mouse.bike_camera","mouse.boat_camera","mouse.plane_camera","mouse.helicopter_camera","pad.ignore_kbm","pad.menu_open","prompts.style","dualsense.touchpad"};
     static readonly string[] OtherLists = {"resolution","display.monitor","audio.device","keys.context","language"};
 
     static List<ComboBoxItem> Entries(ComboBox box) { return box.Items.Cast<ComboBoxItem>().ToList(); }
@@ -60,6 +61,7 @@ internal sealed partial class Shell {
         bool still = Motion.Still;
         Motion.Still = true;
         int seen = 0;
+        var closedUp = new List<string>();
         Action<bool,string> need = (ok,what) => { seen++; if (!ok) throw new InvalidOperationException("settingLists: " + what); };
         try {
             foreach (string code in Locale.Codes) {
@@ -89,6 +91,15 @@ internal sealed partial class Shell {
                     need(shell.SearchFor(row.Label).Contains("upscaler_mode") && Below<ComboBox>(shell.pane.List).Concat(LogicalAll<ComboBox>(shell.pane.List)).Any(b => NameOf(b) == row.Label),code + ", " + upscaler + ": found by its name, it is a list");
                 }
 
+                foreach (var page in MenuMap.Pages) foreach (string id in shell.RowsShown(page.Id)) {
+                    ShownRow shown;
+                    if (!shell.pane.Rows.TryGetValue(id,out shown) || shown.Control == null) continue;
+                    if (shown.Now.Kind == RowKind.Segment && shown.Control is ComboBox) closedUp.Add(code + " " + id);
+                    need(!(shown.Control is StepControl) || shown.Now.Levels || shown.Now.Labels.Any(l => l.Any(Char.IsDigit)),
+                        code + ", " + id + ": names on arrows (" + String.Join(" | ",shown.Now.Labels) + ")");
+                    need(shown.Now.Kind != RowKind.Segment || !(shown.Control is StepControl),code + ", " + id + ": segments that became arrows (" + String.Join(" | ",shown.Now.Labels) + ")");
+                }
+
                 OnWideScreen(shell,() => {
                     shell.RowsShown(MenuMap.Quick);
                     var closed = Entries((ComboBox)shell.pane.Rows["upscaler_mode"].Control).Where(e => !e.IsEnabled).ToList();
@@ -105,9 +116,9 @@ internal sealed partial class Shell {
                 if (row == null || row.Labels.Length == 0) continue;
                 bool named = NamedLists.Contains(id);
                 need((row.Kind == RowKind.Drop) == (named || OtherLists.Contains(id) || GameMenu.PadButtons.Any(b => id == MenuMap.PadRows + b)),id + " is a " + row.Kind + " (" + String.Join(" | ",row.Labels.Take(8)) + ")");
-                if (named) { need(row.Labels.Length > 4,id + ": more than four names"); lists++; }
+                if (named) lists++;
             }
-            need(lists == NamedLists.Length,"rows of more than four names seen: " + lists);
+            need(lists == NamedLists.Length,"rows of names seen: " + lists);
 
             string before = Environment.GetEnvironmentVariable("COROQ_LAUNCHER_LISTS");
             try {
@@ -117,7 +128,7 @@ internal sealed partial class Shell {
             SettingListKeyChecks(home,need);
         } finally { Motion.Still = still; }
         Console.WriteLine("settingLists: " + seen + " checks: the upscaling mode is a list on every page and in the search, with the size of each mode and the reason of the ones out of reach, in " + Locale.Codes.Length
-            + " languages; more than four names open as a list, figures do not; the keyboard and the controller open it, move in it, take a choice or leave it");
+            + " languages; names open as a list, figures do not; segments too wide for their row close into a list (" + String.Join(", ",closedUp) + "); the keyboard and the controller open it, move in it, take a choice or leave it");
     }
 
     static void Wheel(UIElement over,int delta) {

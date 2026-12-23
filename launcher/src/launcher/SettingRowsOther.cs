@@ -16,7 +16,7 @@ internal sealed partial class Shell {
         all["overlay.limiter"] = n => null;
         all["overlay.view"] = n => PanelLine(n,"overlay.view",M("panel.adv.view"),M(DirectCycle(n) ? "panel.help.direct_cycle" : "panel.adv.help_view"))
             .Segments(new[]{M("panel.adv.views.0"),M("panel.adv.views.1")},OverlayField(n,"overlay","view") == "advanced" ? 1 : 0,i => PickPanel("view",Quoted(i == 1 ? "advanced" : "simple")),0);
-        all["overlay.corner"] = n => PanelLine(n,"overlay.corner",M("panel.position"),M("panel.help.corner")).Turns(Enumerable.Range(0,4).Select(i => M("panel.corners." + i)).ToArray(),
+        all["overlay.corner"] = n => PanelLine(n,"overlay.corner",M("panel.position"),M("panel.help.corner")).Named(Enumerable.Range(0,4).Select(i => M("panel.corners." + i)).ToArray(),
             Math.Max(0,Array.IndexOf(GameMenu.Corners,OverlayField(n,"overlay","corner") ?? "top-left")),i => PickPanel("corner",Quoted(GameMenu.Corners[i])),Array.IndexOf(GameMenu.Corners,"top-left"));
         all["overlay.large_figure"] = n => PanelRow(n,"large_figure").Segments(new[]{M("panel.large_figure.displayed"),M("panel.large_figure.rendered")},OverlayField(n,"overlay","large_figure") == "rendered" ? 1 : 0,
             i => PickPanel("large_figure",Quoted(i == 1 ? "rendered" : "displayed")),0);

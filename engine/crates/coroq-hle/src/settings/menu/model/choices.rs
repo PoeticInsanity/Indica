@@ -280,12 +280,16 @@ pub(in crate::settings) const SLIDERS: [&str; 5] =
 
 static LISTS: LazyLock<bool> = LazyLock::new(|| {
     let on = switched("COROQ_F10_LISTS") != Some(false);
-    tracing::info!(on, "settings menu: more than four named choices open as a list (COROQ_F10_LISTS, =0 arrows only)");
+    tracing::info!(on, "settings menu: choices between names open as a list (COROQ_F10_LISTS, =0 arrows only)");
     on
 });
 
-fn list_or(arrows: Look) -> Look {
+pub(super) fn list_or(arrows: Look) -> Look {
     if *LISTS { Look::List } else { arrows }
+}
+
+pub(in crate::settings::menu) fn listed_when_squeezed() -> bool {
+    *LISTS
 }
 
 fn beside(o: &Opt) -> Option<Row> {
@@ -656,7 +660,7 @@ fn as_stored(s: &State, p: &profile::Profile, item: Item) -> Option<Choices> {
         }
         Item::Ecores => {
             let now = background_forced().map_or(l.ecores, Background::index);
-            keyed(["menu.ecores.pipelines", "menu.ecores.all", "off"], now, Look::Steps)
+            keyed(["menu.ecores.pipelines", "menu.ecores.all", "off"], now, list_or(Look::Steps))
         }
         Item::PipelineWorkers => {
             let all = editor::WORKERS;
@@ -670,7 +674,7 @@ fn as_stored(s: &State, p: &profile::Profile, item: Item) -> Option<Choices> {
         Item::Perf => switch(overlay::perf::visible()),
         Item::View => keyed(["panel.adv.views.0", "panel.adv.views.1"], usize::from(p.advanced), Look::Segments),
         Item::Corner => {
-            Choices::new((0..4).map(|k| tr(&format!("panel.corners.{k}"))).collect(), Some(p.corner), Look::Steps)
+            Choices::new((0..4).map(|k| tr(&format!("panel.corners.{k}"))).collect(), Some(p.corner), list_or(Look::Steps))
         }
         Item::LargeFigure => {
             keyed(["panel.large_figure.displayed", "panel.large_figure.rendered"], usize::from(p.large_rendered), Look::Segments)
@@ -714,7 +718,7 @@ fn as_stored(s: &State, p: &profile::Profile, item: Item) -> Option<Choices> {
         Item::NativeKbm => switch(p.native.enabled),
         Item::IgnoreKbm => {
             let ignored = kbm_ignore::forced().unwrap_or(p.ignore_kbm);
-            keyed(["menu.kbm.active", "menu.kbm.pad"], usize::from(ignored), Look::Steps)
+            keyed(["menu.kbm.active", "menu.kbm.pad"], usize::from(ignored), list_or(Look::Steps))
         }
         Item::MouseEnabled => switch(if mouse::forced_by_switch() { mouse::enabled() } else { p.mouse.enabled }),
         Item::MouseSensitivity => factors(&MouseSettings::STEPS, p.mouse.sensitivity, Look::Slider),
@@ -724,16 +728,17 @@ fn as_stored(s: &State, p: &profile::Profile, item: Item) -> Option<Choices> {
         Item::VehicleCamera => {
             let all = VehicleCamera::ALL;
             let names = all.iter().map(|&mode| tr(super::vehicle_camera_key(mode))).collect();
-            Choices::new(names, all.iter().position(|&mode| mode == p.mouse.vehicle_camera), Look::Steps)
+            Choices::new(names, all.iter().position(|&mode| mode == p.mouse.vehicle_camera), list_or(Look::Steps))
         }
         Item::PadMenu => {
             let all = MenuOpen::ALL;
-            Choices::new(all.iter().map(|&way| pad_menu_name(way)).collect(), all.iter().position(|&way| way == p.menu_open), Look::Steps)
+            let now = all.iter().position(|&way| way == p.menu_open);
+            Choices::new(all.iter().map(|&way| pad_menu_name(way)).collect(), now, list_or(Look::Steps))
         }
         Item::Prompts => {
             let all = PromptStyle::ALL;
             let names = all.iter().map(|style| tr(&format!("menu.prompts.{}", style.word()))).collect();
-            Choices::new(names, all.iter().position(|&style| style == p.prompts), Look::Steps)
+            Choices::new(names, all.iter().position(|&style| style == p.prompts), list_or(Look::Steps))
         }
         Item::PadTriggers => switch(p.dualsense.adaptive_triggers),
         Item::PadIntensity => percents(&PadEffectSettings::STEPS, p.dualsense.trigger_intensity, Look::Segments),

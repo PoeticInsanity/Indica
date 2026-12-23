@@ -51,7 +51,7 @@ Changer les paramètres du jeu sans en sortir : ouvrir le menu, trouver une lign
 | Voir le jeu | maintenir C | maintenir LT (L2) |
 | Fermer le menu | F10 | Menu (Options) |
 
-- Valider bascule un interrupteur, passe au choix suivant quand il y en a peu, ouvre une longue liste ou un volet, et met une ligne de touche en attente de la nouvelle touche.
+- Valider bascule un interrupteur, passe au choix suivant quand il y en a peu, ouvre une liste ou un volet, et met une ligne de touche en attente de la nouvelle touche.
 - Revenir quitte une liste, une recherche ou un volet. Au premier niveau, il ferme le menu.
 - Pour un paramètre du jeu, la valeur par défaut est celle du jeu, comme sur la console. Pour les autres, c'est celle de la colonne Par défaut de ces guides. Sur un volet, Suppr ou Y remet toutes les lignes qu'il contient.
 - La souris marche partout : cliquez sur une ligne ou une valeur, faites défiler avec la molette, revenez d'un clic droit. Un clic en dehors du menu le ferme.

@@ -126,7 +126,10 @@ fn of_choices(choices: choices::Choices) -> Control {
     let figures = figures(&value);
     match choices.look {
         Look::Switch => Control::Switch { on: at == Some(1), word: value },
-        Look::Segments if at.is_some() => Control::Segments { names: choices.names, picked: at },
+        Look::Segments if at.is_some() => {
+            Control::Segments { names: choices.names, picked: at, lists: choices::listed_when_squeezed() }
+        }
+        Look::Segments if choices::listed_when_squeezed() => Control::List { value, figures },
         Look::Segments | Look::Steps | Look::Levels => Control::Stepper { value, figures, at, count, gauge: choices.gauge },
         Look::Slider => match at {
             Some(at) => Control::Slider { value, figures, at, last: count.saturating_sub(1) },

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
 using System.Linq;
+using System.Windows.Controls;
 
 namespace Coroq {
 internal sealed partial class Shell {
@@ -38,8 +39,8 @@ internal sealed partial class Shell {
             var row = shell.RowDrawn(id);
             need(row != null && shell.locale.Code == code && row.Now.Label == texts["menu.kbm"],"missing row");
             need(row.Now.Labels.SequenceEqual(new[]{active,pad}),"choice order (" + String.Join(" | ",row.Now.Labels) + ")");
-            var step = row.Control as StepControl;
-            need(step != null && step.Labels[step.At] == row.Now.Value && NameOf(step) == row.Now.Label + ", " + row.Now.Value && step.IsEnabled == row.Now.Free,"selection");
+            var list = row.Control as ComboBox;
+            need(list != null && row.Now.Labels[list.SelectedIndex] == row.Now.Value && NameOf(list) == row.Now.Label && list.IsEnabled == row.Now.Free,"selection");
             return row.Now;
         };
         var now = build();
@@ -58,7 +59,7 @@ internal sealed partial class Shell {
 
         shell.demoMouse = saved;
         shell.RefreshSection();
-        need(shell.pane.Rows[id].Now.Value == pad && ((StepControl)shell.pane.Rows[id].Control).At == 1,"live reload");
+        need(shell.pane.Rows[id].Now.Value == pad && ((ComboBox)shell.pane.Rows[id].Control).SelectedIndex == 1,"live reload");
         Environment.SetEnvironmentVariable(variable,"0");
         now = build();
         need(now.Value == active && !now.Free && now.Lock == shell.ForcedBy(variable) && shell.RowSaid(id).Contains(now.Lock),"forced active, the variable named");

@@ -1,12 +1,12 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use coroq_gpu::overlay::menu::{Hit, Kind, Spot, view_height};
+use coroq_gpu::overlay::menu::{Hit, Kind, Spot, closed_list, view_height};
 
 use super::super::bindings::Capture;
 use super::super::{State, padmap};
 use super::list::Open;
-use super::model::{self, Item, Look, tr};
+use super::model::{self, Item, Look, choices, tr};
 use super::placement::{self, Laid, Slot};
 use super::{
     BACK, CHANGES, CLEAR, CLOSE, CONFIRM, DEFAULT, DOWN, FIND, FIRST, LAST, LEFT, NEXT_PAGE, PREV_PAGE, PanelKey, Question, RIGHT, UP,
@@ -333,12 +333,20 @@ fn step(s: &mut State, item: Item, up: bool) {
     }
 }
 
+fn squeezed(s: &State, item: Item) -> bool {
+    choices::listed_when_squeezed() && laid(s).position(item).is_some_and(closed_list)
+}
+
 pub(super) fn list_of(s: &State, item: Item) -> Option<Open> {
     let (count, now) = if item == Item::Picker {
         let picker = presets::picker(s);
         (picker.list.len(), picker.at.or(Some(picker.near)))
     } else {
-        let choices = model::choices(s, item).filter(|choices| !matches!(choices.look, Look::Switch | Look::Segments))?;
+        let choices = model::choices(s, item).filter(|choices| match choices.look {
+            Look::Switch => false,
+            Look::Segments => squeezed(s, item),
+            _ => true,
+        })?;
         let own = usize::from(pick::own_rate(s, item).is_some());
         (choices.names.len() + own, choices.now.map(|k| k + own))
     };
@@ -384,7 +392,7 @@ fn confirm(s: &mut State, slot: Slot) {
             let count = choices.names.len();
             match choices.look {
                 Look::Switch => step(s, item, true),
-                Look::Segments => {
+                Look::Segments if !squeezed(s, item) => {
                     let from = choices.now.unwrap_or(count - 1);
                     let free = |&k: &usize| model::choice_reason(s, item, k).is_none();
                     if let Some(to) = (1..count).map(|by| (from + by) % count).find(free) {

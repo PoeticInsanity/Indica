@@ -10,7 +10,7 @@ internal sealed partial class Shell {
         const string id = "prompts.style", other = "[mouse]\nenabled = true\n";
         string path = OverlayKey.PathIn(SettingsHome);
         var words = PromptStyles.Select(s => M("menu.prompts." + s)).ToArray();
-        Func<int,bool> shows = at => pane.Rows[id].Now.Value == words[at] && ((StepControl)pane.Rows[id].Control).At == at;
+        Func<int,bool> shows = at => pane.Rows[id].Now.Value == words[at] && DrawnAt(pane.Rows[id]) == at;
         Files.WriteAtomic(path,other);
         var row = RowDrawn(id);
         need(row != null && row.Now.Label == M("menu.prompts") && row.Now.Labels.SequenceEqual(words),"the prompt styles");

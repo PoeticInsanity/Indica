@@ -63,6 +63,11 @@ pub fn hit(x: f32, y: f32) -> Hit {
     TOUCH.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map_or(Hit::Outside, |t| t.at(x, y))
 }
 
+pub fn closed_list(row: usize) -> bool {
+    let list = |t: &Touch| t.zones.iter().any(|(_, zone)| *zone == Zone::Plain(Hit::Value(row)));
+    TOUCH.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(list)
+}
+
 pub fn pictures() -> [u64; 2] {
     [super::presents::frames(), super::presents::shown()]
 }
@@ -316,6 +321,37 @@ mod tests {
             let over = stands(&Sheet { see_game: true, strip_high: true, ..page.clone() }, size).strip.unwrap();
             assert_eq!([over.x, over.y, over.w, over.h], [strip.x, size[1] as f32 - strip.bottom(), strip.w, strip.h], "{size:?}");
         }
+    }
+
+    #[test]
+    fn segments_too_wide_for_their_row_close_into_a_list() {
+        let font = font::build(1., crate::presentation::window::Script::Latin, font::Set::Menu).unwrap();
+        let zones = |names: &[&str], lists: bool| {
+            let names = names.iter().map(|&name| name.to_owned()).collect();
+            let row = Row {
+                at: 3,
+                key: 1,
+                kind: Kind::Row,
+                depth: 0,
+                y: 0.,
+                label: "Shadows".into(),
+                under: String::new(),
+                flag: None,
+                waits: None,
+                control: Control::Segments { names, picked: Some(1), lists },
+                enabled: true,
+                focused: true,
+            };
+            let mut touch = Touch { size: [1920, 1080], ..Touch::default() };
+            let sheet = Sheet { rows: vec![row], ..Sheet::default() };
+            lay_out(&mut DrawList::new(), &font, &mut Motion::new(true), &mut touch, &sheet, true);
+            let hits = touch.zones.into_iter().filter_map(|(_, zone)| if let Zone::Plain(hit) = zone { Some(hit) } else { None });
+            hits.filter(|hit| matches!(hit, Hit::Choice(3, _) | Hit::Value(3) | Hit::Less(3) | Hit::More(3))).collect::<Vec<_>>()
+        };
+        let long = ["Sonne und Lampen", "Nur die Sonne", "Wie im Spiel"];
+        assert_eq!(zones(&["Off", "On"], true), [Hit::Choice(3, 0), Hit::Choice(3, 1)]);
+        assert_eq!(zones(&long, true), [Hit::Value(3)]);
+        assert_eq!(zones(&long, false), [Hit::Value(3), Hit::Less(3), Hit::More(3)]);
     }
 
     #[test]
