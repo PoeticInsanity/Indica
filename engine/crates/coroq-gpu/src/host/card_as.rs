@@ -19,6 +19,7 @@ mod matrix;
 #[cfg(test)]
 pub(crate) mod tests;
 
+pub(crate) use device::parts;
 use sheet::{Offer, Sheet};
 
 const SWITCH: &str = "COROQ_CARD_AS";

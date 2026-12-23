@@ -9,6 +9,7 @@ mod memory;
 mod reads;
 mod standing;
 mod steps;
+pub(crate) mod stood_in;
 pub(crate) mod touched;
 mod turns;
 mod waits;

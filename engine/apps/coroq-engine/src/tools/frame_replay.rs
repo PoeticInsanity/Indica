@@ -134,6 +134,7 @@ impl Asked {
 
     fn pipelines(&self) -> Result<PathBuf> {
         match &self.card {
+            _ if self.warp && self.unsent => self.own("pipelines-unsent"),
             _ if self.warp && std::env::var_os("COROQ_D3D12_WARP_DLL").is_some() => self.own("pipelines-warp-asked"),
             _ if self.warp => self.own("pipelines-warp"),
             Some(card) => self.own(&format!("pipelines-{}", card.replace(':', "-"))),

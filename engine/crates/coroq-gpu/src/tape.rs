@@ -26,7 +26,7 @@ pub use play::{Again, Apart, Compared, Cost, OnTheCard, Plane, Played, Player, R
 pub use record::{attach, start};
 pub use surroundings::Surroundings;
 pub(crate) use card::Run;
-pub(crate) use play::replaying;
+pub(crate) use play::{replaying, stood_in};
 pub(crate) use record::{note, note_memory, shown};
 pub(crate) use room::{Room, given_back, of_the_title};
 

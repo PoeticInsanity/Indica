@@ -131,8 +131,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   frames freely only once the same engine, with the same settings and the same driver, has played them that way on it.
   `--pipelines` only makes the pipelines the frames need and keeps them for the next replay. `--unsent` makes the lists
   of the game and sends the card none of them: it tells the processor's time alone, by turns of a switch too. The
-  software card then takes no time of its own, and the replay takes only the memory it touches. Pictures of two cards are
-  compared with a tolerance too.
+  software card then takes no time of its own, its pipelines do nothing, and the replay takes only the memory it touches.
+  Pictures of two cards are compared with a tolerance too.
   Windows' own software card stops at the first mesh drawn without a pixel program: `COROQ_D3D12_WARP_DLL=<file>` takes
   a newer one. `COROQ_GEOMETRY_WHOLE=all` keeps the streamed geometry in whole buffers there too, as on a card with
   plenty of memory.

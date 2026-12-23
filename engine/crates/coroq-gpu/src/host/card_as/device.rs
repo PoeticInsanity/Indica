@@ -368,44 +368,42 @@ fn part_shape(kind: D3D12_PIPELINE_STATE_SUBOBJECT_TYPE) -> Option<(usize, usize
     }
 }
 
-unsafe fn stream_why(offer: &Offer, desc: *const D3D12_PIPELINE_STATE_STREAM_DESC) -> Option<String> {
-    let desc = unsafe { desc.as_ref() }?;
-    let start = desc.pPipelineStateSubobjectStream.cast::<u8>().cast_const();
-    let mut at = 0usize;
-    while at + size_of::<i32>() <= desc.SizeInBytes {
+pub(crate) unsafe fn parts(
+    desc: &D3D12_PIPELINE_STATE_STREAM_DESC,
+) -> impl Iterator<Item = (D3D12_PIPELINE_STATE_SUBOBJECT_TYPE, *mut u8)> + use<> {
+    let (start, len) = (desc.pPipelineStateSubobjectStream.cast::<u8>(), desc.SizeInBytes);
+    let mut at = 0;
+    std::iter::from_fn(move || {
+        if at + size_of::<i32>() > len {
+            return None;
+        }
         let kind = D3D12_PIPELINE_STATE_SUBOBJECT_TYPE(unsafe { start.add(at).cast::<i32>().read() });
         let (size, align) = part_shape(kind)?;
         let from = (at + size_of::<i32>()).next_multiple_of(align);
-        if from + size > desc.SizeInBytes {
-            return None;
-        }
-        let inner = unsafe { start.add(from) };
-        let why = match kind {
-            D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_AS | D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_MS
-                if !offer.features.has(Feature::Mesh) =>
-            {
-                Some(Feature::Mesh.name().to_owned())
-            }
-            _ if size == size_of::<D3D12_SHADER_BYTECODE>() && is_program(kind) => unsafe {
-                code(offer, &*inner.cast::<D3D12_SHADER_BYTECODE>())
-            },
-            D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_RASTERIZER => {
-                raster(offer, unsafe { &*inner.cast::<D3D12_RASTERIZER_DESC>() }.ConservativeRaster)
-            }
-            D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_RASTERIZER1 => {
-                raster(offer, unsafe { &*inner.cast::<D3D12_RASTERIZER_DESC1>() }.ConservativeRaster)
-            }
-            D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_RASTERIZER2 => {
-                raster(offer, unsafe { &*inner.cast::<D3D12_RASTERIZER_DESC2>() }.ConservativeRaster)
-            }
-            _ => None,
-        };
-        if why.is_some() {
-            return why;
-        }
         at = (from + size).next_multiple_of(align_of::<*const c_void>());
-    }
-    None
+        (from + size <= len).then(|| (kind, unsafe { start.add(from) }))
+    })
+}
+
+unsafe fn stream_why(offer: &Offer, desc: *const D3D12_PIPELINE_STATE_STREAM_DESC) -> Option<String> {
+    unsafe { parts(desc.as_ref()?) }.find_map(|(kind, inner)| match kind {
+        D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_AS | D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_MS
+            if !offer.features.has(Feature::Mesh) =>
+        {
+            Some(Feature::Mesh.name().to_owned())
+        }
+        _ if is_program(kind) => unsafe { code(offer, &*inner.cast::<D3D12_SHADER_BYTECODE>()) },
+        D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_RASTERIZER => {
+            raster(offer, unsafe { &*inner.cast::<D3D12_RASTERIZER_DESC>() }.ConservativeRaster)
+        }
+        D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_RASTERIZER1 => {
+            raster(offer, unsafe { &*inner.cast::<D3D12_RASTERIZER_DESC1>() }.ConservativeRaster)
+        }
+        D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_RASTERIZER2 => {
+            raster(offer, unsafe { &*inner.cast::<D3D12_RASTERIZER_DESC2>() }.ConservativeRaster)
+        }
+        _ => None,
+    })
 }
 
 fn is_program(kind: D3D12_PIPELINE_STATE_SUBOBJECT_TYPE) -> bool {

@@ -12,6 +12,8 @@ use windows::Win32::Foundation::{E_FAIL, E_POINTER};
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::core::{GUID, HRESULT, Interface};
 
+use crate::tape::stood_in;
+
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Fault {
@@ -65,7 +67,9 @@ pub(crate) unsafe fn compute(
     desc: &D3D12_COMPUTE_PIPELINE_STATE_DESC,
 ) -> windows::core::Result<ID3D12PipelineState> {
     let entry = Interface::vtable(device).CreateComputePipelineState as *const c_void;
-    let pso = unsafe { call(entry, device.as_raw(), std::ptr::from_ref(desc).cast(), true) }?;
+    let with = stood_in::compute(desc);
+    let asked = std::ptr::from_ref(with.as_deref().unwrap_or(desc));
+    let pso = unsafe { call(entry, device.as_raw(), asked.cast(), true) }?;
     unsafe { crate::host::compute_queue::note_shader(&pso, &desc.CS) };
     Ok(pso)
 }
@@ -75,7 +79,9 @@ pub(crate) unsafe fn graphics(
     desc: &D3D12_GRAPHICS_PIPELINE_STATE_DESC,
 ) -> windows::core::Result<ID3D12PipelineState> {
     let entry = Interface::vtable(device).CreateGraphicsPipelineState as *const c_void;
-    unsafe { call(entry, device.as_raw(), std::ptr::from_ref(desc).cast(), true) }
+    let with = stood_in::graphics(desc);
+    let asked = std::ptr::from_ref(with.as_deref().unwrap_or(desc));
+    unsafe { call(entry, device.as_raw(), asked.cast(), true) }
 }
 
 pub(crate) unsafe fn stream(
@@ -83,7 +89,9 @@ pub(crate) unsafe fn stream(
     desc: &D3D12_PIPELINE_STATE_STREAM_DESC,
 ) -> windows::core::Result<ID3D12PipelineState> {
     let entry = Interface::vtable(device).CreatePipelineState as *const c_void;
-    unsafe { call(entry, device.as_raw(), std::ptr::from_ref(desc).cast(), false) }
+    let with = stood_in::stream(desc);
+    let asked = std::ptr::from_ref(with.as_ref().map_or(desc, |with| &with.desc));
+    unsafe { call(entry, device.as_raw(), asked.cast(), false) }
 }
 
 unsafe fn call(

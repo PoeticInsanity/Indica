@@ -231,6 +231,7 @@ pub(crate) fn by_the_software_card(device: &ID3D12Device) {
     use windows_sys::core::w;
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
+        super::stood_in::from_now_on();
         first_heap(device);
         let [windows, runtime] = [w!("gdi32.dll"), w!("D3D12Core.dll")].map(|name| unsafe { GetModuleHandleW(name) });
         let theirs = [c"D3DKMTLock", c"D3DKMTUnlock"];
@@ -248,7 +249,11 @@ pub(crate) fn by_the_software_card(device: &ID3D12Device) {
             unlocks.iter().for_each(|&slot| unsafe { census::replace_import(slot, &theirs, ours[1]) });
         }
         let changed = [locks.len(), unlocks.len()];
-        tracing::info!(?changed, "frame replay: the software card's memory is given back until it is touched");
+        tracing::info!(
+            ?changed,
+            "frame replay: the software card makes the title's pipelines with programs that do nothing, and its memory is \
+             given back until it is touched"
+        );
     });
 }
 
