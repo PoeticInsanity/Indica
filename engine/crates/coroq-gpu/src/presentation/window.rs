@@ -6,6 +6,7 @@ mod caption;
 mod gone;
 pub use gone::on_window_gone;
 pub mod identity;
+pub mod place;
 
 use std::path::Path;
 use std::sync::{LazyLock, Mutex, OnceLock};
@@ -210,13 +211,9 @@ pub fn placement(
             .unwrap_or(room);
         (((lines * aspect).round() as i32).max(320) + border.0, (lines.round() as i32).max(180) + border.1)
     };
-    Some((
-        style.0,
-        work.left + (work.right - work.left - w) / 2,
-        work.top + (work.bottom - work.top - h) / 2,
-        w,
-        h,
-    ))
+    let centred = [work.left + (work.right - work.left - w) / 2, work.top + (work.bottom - work.top - h) / 2, w, h];
+    let [x, y, w, h] = place::open(work, dpi, crate::presentation::display::at_start().size, centred);
+    Some((style.0, x, y, w, h))
 }
 
 pub fn dress_caption(raw: *mut std::ffi::c_void) {

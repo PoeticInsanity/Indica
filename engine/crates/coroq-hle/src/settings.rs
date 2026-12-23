@@ -33,6 +33,7 @@ pub use retail_caps::hold_async_compute_off;
 mod switches;
 mod title_menu;
 pub mod trees;
+mod window_place;
 mod world_lod;
 mod write_lock;
 
@@ -66,6 +67,7 @@ pub use coroq_gpu::overlay::menu::cut_texts as cut_now;
 pub use menu::{PANEL_KEYS, cut_texts, show_card, show_own, show_pad, show_row, show_sound, type_text};
 pub use quality_change::quality_reset;
 pub use switches::export as export_switches;
+pub(crate) use window_place::{find_window_place, keep_window_place};
 
 fn alert_texts() {
     use coroq_gpu::overlay::advisor::{self, Advice};

@@ -219,6 +219,7 @@ fn creation_bounds(parent: HWND, style: u32, ex_style: u32, x: i32, y: i32, widt
 pub fn start_window(exe: &std::path::Path) -> std::io::Result<()> {
     shutdown::install_shutdown_handling()?;
     crate::settings::configure_display();
+    crate::settings::find_window_place();
     coroq_gpu::presentation::window::on_window_gone(|| shutdown::quit(Quit::WindowGone));
     coroq_gpu::presentation::window::start(exe, close_window);
     Ok(())

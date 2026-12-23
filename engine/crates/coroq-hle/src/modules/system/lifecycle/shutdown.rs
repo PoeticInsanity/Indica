@@ -438,6 +438,7 @@ fn begin(why: Quit) {
     coroq_gpu::presentation::window::hide_for_quit();
     crate::modules::input::gameinput::release_pads();
     crate::settings::keep_choices_for_next_start();
+    crate::settings::keep_window_place();
 }
 
 fn overdue(deadline: Duration, step: &str, unwritten: u64) -> String {

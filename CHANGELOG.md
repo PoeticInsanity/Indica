@@ -304,6 +304,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   handhelds), the game's graphics heap and the buffers the processor writes are now written once, where the chip reads
   them. They went to one place of that memory, and the chip then copied them to another, about 30 megabytes in each
   image of our benchmark. `COROQ_SHARED_MEMORY_IN_PLACE=0` brings the copies back.
+- **Game:** In windowed mode, each game now opens where you left its window, at the same size. It used to open in the
+  center of the display every time. Leaving fullscreen with Alt+Enter or F11 also restores that position. The display is
+  still the one chosen in the launcher, and the window is centered again if the size or scale of that display, or the
+  Resolution setting, has changed. A window left maximized or on another display does not change the saved position
+  (`COROQ_WINDOW_PLACE=0`: always centered, as before).
 - **Engine and performance:** On a graphics card of 6 or 8 GB, the shader pipelines your latest sessions drew stay ready.
   Once the card was six tenths full, Coroq still made them ahead of time, then let each one go, and the game waited for
   it again at its first draw: 110 to 330 waits a minute in both runs on a simulated 6 GB card, 30 to 250 in three runs

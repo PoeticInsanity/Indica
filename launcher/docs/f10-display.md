@@ -17,6 +17,8 @@ What reaches your screen: the window, the resolution, brightness and HDR, the ca
 | **Ultrawide interface** | Position of the HUD and the menus. Shown with an aspect ratio other than 16:9. | Screen edges, Centered 16:9 | Screen edges | next launch |
 | **Allow tearing** | On allows variable refresh rate (VRR). Off syncs frames to the display, generated ones included. | Off, On | On | next launch |
 
+In windowed mode, each game opens where you left its window, at the same size. The window is centered again if the size or scale of the screen, or **Resolution**, has changed.
+
 To render at a lower resolution without changing what the screen receives, use **Upscaling**, on [Graphics](f10-graphics.md#upscaling).
 
 ## Brightness and color

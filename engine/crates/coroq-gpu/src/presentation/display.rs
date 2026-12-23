@@ -1070,6 +1070,9 @@ fn handle_size_message(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM)
                 *REFIT_TO.lock().unwrap_or_else(|e| e.into_inner()) = None;
             }
         }
+        WM_WINDOWPOSCHANGED if crate::presentation::window::game() == Some(hwnd) => {
+            crate::presentation::window::place::moved(hwnd);
+        }
         WM_DPICHANGED => {
             if fullscreen() {
                 post_refit(hwnd);
