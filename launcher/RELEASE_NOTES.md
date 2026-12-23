@@ -1,3 +1,59 @@
+# Coroq 1.4.0
+
+Stable channel · 23 December 2026
+
+## New
+
+- DLSS 5 can run on RTX 40 cards, as an experiment. It is off by default, and NVIDIA only offers it on RTX 50. NVIDIA's file stays as it is: the model's programs are made for your card during the loading. When it cannot run, F10 says why.
+- On an Intel Arc, Auto generates frames with XeSS when frame generation is on as the game starts: up to three for each frame drawn. FSR made only one.
+- Frame Warp (experimental, off by default) is offered on every card. The engine turns the picture itself and needs nothing from NVIDIA for it.
+- The performance panel (F9) and the benchmark show the temperature and the clock of AMD and Intel cards too.
+- Settings › This PC says when Windows' power mode slows the processor down, when the screen is plugged into the wrong graphics card, and when it runs below its best refresh rate.
+- The search of the settings also finds a setting that another one hides. It says which one hides it, and takes you there.
+- When a picture is too heavy for the card, the button of the warning opens the very setting to lower.
+- On the Overlay page of F10, hold C, or LT on a controller, to see the game with the F9 panel at its place while you change it.
+- Full-resolution reflections can be chosen on Series S too, with ray tracing on.
+- On the command line, coroq-cli settings shows and changes every setting of the game pages.
+
+## Changed
+
+- The first time DLSS runs on an RTX 50, the game no longer stands still for 9 to 14 seconds at the entry into the world. The driver's work is done during the loading.
+- The launcher no longer takes 2 to 3% of the graphics card while you play: its animations stand still behind the game.
+- The brightness and the HDR sliders of the game's own menu and those of F10 are now the same settings: the last choice wins, and it is kept.
+- Each console keeps its own prepared shaders: going back to one already prepared finds it ready.
+- Going through the upscaling modes makes the picture's memory again only once, after the last step, instead of at every step.
+- Intel Arc: the characters are posed side by side on the card, no longer one after the other.
+- An upscaling mode left alone is the one advised for your graphics card, in the launcher, in F10 and in the picture. It was Quality on every card.
+- F10 and the launcher name, order and explain the choices of a setting in the same way, and a preset counts the same changes in both.
+- Preparing each picture takes less of the processor's time, most of all in town and at speed.
+- On a PC with 24 GB of memory or less, the Maximum shader preparation, and the one you wait for before playing, now use the whole processor.
+- When Windows manages the page file, Coroq asks for more room in it before memory runs out.
+
+## Fixed
+
+- Series S: with upscaling off, the edges were stair-stepped. They are smooth again, as on the console.
+- Radeon: with ray tracing, a shape still loading could stop an RX 6000, and the plants thrown up by a car could hang an RX 7900 XT.
+- When a shader was missing, because the PC ran out of memory or the card refused it, the card could receive a meaningless amount of work and freeze the game. Such an amount is now left out.
+- Intel Arc: too many shaders were compiled at once, which could hang an Arc B580 on a PC with 16 GB of memory.
+- Intel Arc B580 and 140V: in town, the game no longer waits for the card in the middle of each picture.
+- FSR could draw a corrupted picture after a change of size.
+- Tattoos, badges and other marks on characters could be missing, or the skin black, on a PC short of memory.
+- With ray tracing off, the light measured indoors was close to zero, and the phone's screen too dark.
+- Far buildings could blink in reflections with Series S, or with Low ray tracing quality.
+- A processor's own graphics chip was given 64 to 210 MB for its textures. The memory it shares with the PC now counts.
+- Laptops with two graphics chips: the engine could take the wrong one for the screen's, and frame generation could restart in a loop.
+- A PC of 16 GB was taken for a smaller one when its processor keeps some memory for its graphics: less memory for streaming, or Series S advised.
+- GeForce GTX 16 cards were taken for RTX 20: DLSS was chosen for them, which they cannot run.
+- Console can be changed in F10 even in a game started by the launcher.
+- A language chosen in F10 while the launcher was closed was put back at its next start.
+- Choosing a wide monitor in the launcher set the aspect ratio to 16:9.
+- The F9 panel and the keys could go back to their defaults for a second while another program held the settings file.
+- Frame generation pauses in the game's menus on every card. Only RTX 20 and 30 did it before, though the option was shown for all.
+
+## Known issues
+
+- DLSS 5 on RTX 40 has been tried on an RTX 50 standing in for one, not yet on a real RTX 40. Tell us what F10 says under DLSS 5 on yours.
+
 # Coroq 1.3.2
 
 Stable channel · 23 December 2026
