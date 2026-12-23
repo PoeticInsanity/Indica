@@ -406,6 +406,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   Auto.
 - **Launcher:** The help of Preset no longer says that it applies at once: some of its settings wait for the next
   launch.
+- **Launcher:** The game's Overview follows what is changed in F10, in F9 or with `coroq-cli` during the play: preset,
+  sizes, frame generation, ray tracing. It kept what it said until the page was opened again.
 
 ## [1.3.2] - 2026-12-23
 

@@ -66,6 +66,19 @@ internal sealed partial class Shell {
         shell.SharedChanged(); shell.SharedChanged();
         need(File.ReadAllText(path) == text && File.GetLastWriteTimeUtc(path) == at,"no loop: still nothing written");
 
+        shell.OpenTab(game,"overview");
+        Func<string,bool> summed = said => LogicalTexts(shell.stage.Child).Contains(said);
+        need(!summed("×2"),"the game's Overview, frame generation off");
+        fields["frame_generation"] = "2x"; fields["frame_generation_multiplier"] = 2;
+        Files.WriteAtomic(path,Files.Json.Serialize(fields));
+        shell.SharedChanged();
+        need(summed("×2"),"F10's frame generation on the game's Overview at once");
+        fields["frame_generation"] = "off";
+        Files.WriteAtomic(path,Files.Json.Serialize(fields));
+        shell.SharedChanged();
+        need(!summed("×2"),"and off again");
+        shell.RowsShown(MenuMap.Quick);
+
         mine.Reflex = "boost";
         shell.SaveGraphics(mine);
         var saved = GraphicsSettings.LoadFile(path);

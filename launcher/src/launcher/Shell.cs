@@ -234,7 +234,8 @@ internal sealed partial class Shell : Window {
         SettingsChangedOutside();
         sharedSeen = graphics; keySeen = key;
         if (image && Adopted(LanguageAt(SettingsHome))) return;
-        if (!Locked && bindAction < 0 && (SettingsShown || page == "settings" && section == "general")) RefreshSection();
+        bool said = SettingsShown || page == "settings" && section == "general" || image && page == "details" && detailsTab == "overview";
+        if (!Locked && bindAction < 0 && said) RefreshSection();
     }
     bool Adopted(string language) {
         if (language == null || language == prefs.language) return false;
