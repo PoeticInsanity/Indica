@@ -81,6 +81,16 @@ fn a_flight_ends_with_its_total_and_the_next_one_starts_from_nothing() {
 }
 
 #[test]
+fn a_map_kept_whole_is_told_apart() {
+    let mut watch = Watch::new();
+    frames(&mut watch, 10, HIGH, DAY_MADE, Some(3));
+    let said = frames(&mut watch, 10, Picked { map: Map::KeptWhole, ..LOW }, DAY_MADE, Some(3));
+    assert!(matches!(&said[..], [line] if line.starts_with("quality low, map kept whole, ")), "{said:?}");
+    let total = frames(&mut watch, 1, LOW, DAY_MADE, None);
+    assert!(total[0].contains(" quality low 47% high 53%, map whole 53% kept whole 47%, "), "{total:?}");
+}
+
+#[test]
 fn the_points_are_those_of_the_frame_the_title_makes() {
     let (base, _) = a_title();
     for (which, points) in [(0i32, [0.004, 0.016, 0.06, 0.3]), (1, [0.003, 0.012, 0.05, 0.2])] {

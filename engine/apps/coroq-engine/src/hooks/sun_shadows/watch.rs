@@ -34,7 +34,7 @@ pub(super) const WHICH_FRAME: usize = 0x852_7A90;
 pub(super) const DAY: usize = 0x861_7FC0;
 
 const TIERS: [&str; 5] = ["off", "lowest", "low", "medium", "high"];
-const MAPS: [&str; 2] = ["whole", "half-size"];
+const MAPS: [&str; 3] = ["whole", "half-size", "kept whole"];
 const LINES: u32 = 24;
 const SETTLES: u32 = 4;
 
@@ -44,6 +44,7 @@ static WATCH: Mutex<Watch> = Mutex::new(Watch::new());
 pub(super) enum Map {
     Whole,
     Half,
+    KeptWhole,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

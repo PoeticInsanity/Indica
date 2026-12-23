@@ -54,6 +54,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   many of the four cascades have the full filter, and how wide on the ground one point of the map is in each of them. A
   benchmark also gets the share of each in every flight. The first 24 changes are told; `COROQ_SUN_SHADOW_LOG=0` tells
   none.
+- **Picture:** `COROQ_SUN_SHADOW_FULL=1`, off by default and still being measured. At night, in most rooms and while the
+  sun is low, the game draws the shadows of the sun or the moon on a map at half its size: one point of it is then twice
+  as wide on the ground, and the shadows lose their edges from one image to the next. With the switch, the map stays
+  whole for those who chose High or Ultra sun shadows. It takes no more memory, as the game always holds both maps.
+  `COROQ_TURNS=COROQ_SUN_SHADOW_FULL:7` compares both in one run.
 - **Launcher:** When DLSS 5's file, `nvngx_dlssnr.dll`, is missing, changed or not signed by NVIDIA, its row now also
   offers "Choose the file…", for a PC where Repair cannot download it. The file you choose is checked first: on an
   RTX 50, any version of the model signed by NVIDIA is taken; on an RTX 40, only the one that comes with Coroq. A
