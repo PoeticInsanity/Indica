@@ -1,6 +1,8 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::arch::x86_64::_rdtsc;
+use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering::AcqRel, Ordering::Relaxed};
@@ -74,12 +76,46 @@ counting! {
 const VIEWS: [&str; 5] = ["buffer and texture views", "writable views", "constant views", "samplers", "views copied"];
 
 static BLANK: Calls = Calls(blank());
+static WORKED: Calls = Calls(slowly());
+static DRIVER_TICKS: AtomicU64 = AtomicU64::new(0);
 static VIEWS_ASKED: [AtomicU64; VIEWS.len()] = [const { AtomicU64::new(0) }; VIEWS.len()];
 static COUNTED: [AtomicU64; CALLS] = [const { AtomicU64::new(0) }; CALLS];
 static SHOWN: OnceLock<&'static Calls> = OnceLock::new();
 
 extern "system" fn nothing() -> usize {
     0
+}
+
+const DRIVER_LINES: usize = 1 << 14;
+
+const fn slowly() -> [*const (); CALLS] {
+    let mut calls = blank();
+    let mut slot = 3;
+    while slot < CALLS {
+        calls[slot] = worked as *const ();
+        slot += 1;
+    }
+    calls
+}
+
+extern "system" fn worked() -> usize {
+    thread_local! {
+        static WRITTEN: RefCell<(Vec<[u64; 8]>, usize)> = RefCell::new((vec![[0; 8]; DRIVER_LINES], 0));
+    }
+    WRITTEN.with_borrow_mut(|(lines, at)| {
+        let from = unsafe { _rdtsc() };
+        let mut mixed = from;
+        loop {
+            for _ in 0..6 {
+                mixed = (mixed ^ mixed >> 29).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+            }
+            *at = (*at + 1) % DRIVER_LINES;
+            lines[*at][0] = mixed;
+            if unsafe { _rdtsc() } - from >= DRIVER_TICKS.load(Relaxed) {
+                return 0;
+            }
+        }
+    })
 }
 
 extern "system" fn counted<const SLOT: usize>() -> usize {
@@ -383,7 +419,10 @@ unsafe fn change<T>(object: *mut c_void, with: impl FnOnce(&mut T)) {
 }
 
 pub(super) fn empty(counting: bool) {
-    assert!(SHOWN.set(if counting { &COUNTING } else { &BLANK }).is_ok());
+    let nanos = super::number("COROQ_TEST_CITY_DRIVER", 0) as f64;
+    DRIVER_TICKS.store((nanos * super::record::cycles_per_ms() / 1e6) as u64, Relaxed);
+    let shown = if counting { &COUNTING } else if nanos > 0.0 { &WORKED } else { &BLANK };
+    assert!(SHOWN.set(shown).is_ok());
     unsafe {
         let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("DXGI");
         let adapter: IDXGIAdapter = factory.EnumWarpAdapter().expect("WARP");

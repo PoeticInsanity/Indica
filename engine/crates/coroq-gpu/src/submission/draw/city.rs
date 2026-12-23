@@ -6,6 +6,7 @@ mod load;
 mod record;
 mod said;
 mod stacks;
+mod update;
 mod world;
 
 use std::collections::{BTreeMap, HashMap};
@@ -44,6 +45,7 @@ fn told(frames: &[Frame], load: &[Phase; PHASES]) {
     let phases: Vec<String> =
         load.iter().enumerate().map(|(p, phase)| format!("{} {:.3}", phase.name, of(&|f| f.marks.phases[p]))).collect();
     println!("city: phases {}", phases.join(" | "));
+    println!("city: update {:.3} whole {:.3}", of(&|f| f.update), of(&|f| f.whole));
 }
 
 fn others(before: &HashMap<u32, (String, u64)>, submitting: u64, rate: f64) {
@@ -103,6 +105,12 @@ fn one_frame_of_the_city() {
     }));
     stacks::tell_falls();
     Said::aloud();
+    crate::platform::processors::cpu_as::pose().expect("COROQ_CPU_AS");
+    if let Some(kept) = record::kept_on() {
+        let all = crate::platform::processors::on_this_pc().map_or(0, |n| u64::MAX >> (64 - n.clamp(1, 64)));
+        crate::platform::processors::set_offload(all & !(kept as u64));
+        crate::host::on_frame_thread(record::settle_beside);
+    }
     for (name, value) in [("COROQ_D3D12_WARP", "1"), ("COROQ_GPU_UPLOAD_HEAPS", "1")] {
         if std::env::var_os(name).is_none() {
             unsafe { std::env::set_var(name, value) };

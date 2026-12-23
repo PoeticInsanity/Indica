@@ -8,12 +8,13 @@ use std::time::Instant;
 
 use windows::Win32::Foundation::RECT;
 use windows::Win32::Graphics::Direct3D12::D3D12_VIEWPORT;
-use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadAffinityMask};
+use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadAffinityMask, SetThreadPriority};
 use windows_sys::Win32::System::WindowsProgramming::QueryThreadCycleTime;
 
 use super::super::title_for_test::{Dice, NOTHING, made};
 use super::card;
 use super::load::{Call, FAMILIES, Family, LAYOUTS, PASS, PASS_EVERY, PHASES, Phase, SCENE, THREADS, Table};
+use super::update::Update;
 use super::world::{
     BINDLESS, FED_BYTES, OWN, PASS_AT, ROOT_BLOCK, ROOT_READ, ROOT_STORE, Record, SAMPLER, SAMPLERS_AT, SCENE_AT, SLOTS, WIDE,
     WORDS, World,
@@ -498,6 +499,8 @@ pub(super) struct Frame {
     pub(super) marks: Marks,
     pub(super) wave: f64,
     pub(super) sent: f64,
+    pub(super) update: f64,
+    pub(super) whole: f64,
 }
 
 pub(super) fn cycles() -> u64 {
@@ -506,7 +509,7 @@ pub(super) fn cycles() -> u64 {
     cycles
 }
 
-fn cycles_per_ms() -> f64 {
+pub(super) fn cycles_per_ms() -> f64 {
     let (at, from) = (Instant::now(), unsafe { std::arch::x86_64::_rdtsc() });
     while at.elapsed().as_millis() < 40 {
         std::hint::spin_loop();
@@ -517,6 +520,25 @@ fn cycles_per_ms() -> f64 {
 fn settle(processor: usize) {
     if std::env::var_os("COROQ_TEST_CITY_LOOSE").is_none() {
         unsafe { SetThreadAffinityMask(GetCurrentThread(), 1 << processor) };
+    } else {
+        settle_beside();
+    }
+}
+
+pub(super) fn kept_on() -> Option<usize> {
+    let word = std::env::var("COROQ_TEST_CITY_ON").ok()?;
+    word.trim().strip_prefix("0x").and_then(|hex| usize::from_str_radix(hex, 16).ok())
+}
+
+pub(super) fn runs_at(switch: &str) {
+    if let Some(priority) = std::env::var(switch).ok().and_then(|value| value.trim().parse().ok()) {
+        unsafe { SetThreadPriority(GetCurrentThread(), priority) };
+    }
+}
+
+pub(super) fn settle_beside() {
+    if let Some(mask) = kept_on() {
+        unsafe { SetThreadAffinityMask(GetCurrentThread(), mask) };
     }
 }
 
@@ -528,6 +550,7 @@ pub(super) struct Bench<'a> {
     over: AtomicBool,
     frame: AtomicU64,
     marks: Mutex<Marks>,
+    update: Update,
 }
 
 impl<'a> Bench<'a> {
@@ -540,6 +563,7 @@ impl<'a> Bench<'a> {
             over: AtomicBool::new(false),
             frame: AtomicU64::new(0),
             marks: Mutex::default(),
+            update: Update::new(),
         }
     }
 
@@ -549,6 +573,7 @@ impl<'a> Bench<'a> {
 
     fn records(&self, thread: usize) {
         settle(2 * thread);
+        runs_at("COROQ_TEST_CITY_RECORDERS_AT");
         let mut title = Title::new();
         loop {
             self.doors[0].wait();
@@ -562,14 +587,14 @@ impl<'a> Bench<'a> {
             let mut last = from;
             for work in &self.script.threads[thread] {
                 hand.record(work);
-                let now = cycles() - hand.title.spent;
-                phases[work.phase] += (now - last) as f64 / self.rate;
+                let now = cycles().wrapping_sub(hand.title.spent);
+                phases[work.phase] += now.wrapping_sub(last) as i64 as f64 / self.rate;
                 last = now;
             }
             let wall = at.elapsed().as_secs_f64() * 1e3;
             let mut marks = self.marks.lock().unwrap();
             marks.wall[thread] = wall;
-            marks.spent[thread] = (last - from) as f64 / self.rate;
+            marks.spent[thread] = last.wrapping_sub(from) as i64 as f64 / self.rate;
             for work in &self.script.threads[thread] {
                 marks.phases[work.phase] = phases[work.phase];
             }
@@ -585,6 +610,7 @@ impl<'a> Bench<'a> {
                 .spawn_scoped(scope, move || self.records(thread))
                 .expect("a recording thread");
         }
+        self.update.begin(scope);
     }
 
     pub(super) fn run(&self, frames: usize) -> Vec<Frame> {
@@ -597,13 +623,16 @@ impl<'a> Bench<'a> {
             let n = self.frame.fetch_add(1, Relaxed) + 1;
             self.world.begun(n);
             let at = Instant::now();
+            self.update.starts();
             self.doors[0].wait();
             self.doors[1].wait();
             let wave = at.elapsed().as_secs_f64() * 1e3;
             self.script.submit();
             let sent = at.elapsed().as_secs_f64() * 1e3 - wave;
+            let update = self.update.ends();
+            let whole = at.elapsed().as_secs_f64() * 1e3;
             let marks = *self.marks.lock().unwrap();
-            kept.push(Frame { marks, wave, sent });
+            kept.push(Frame { marks, wave, sent, update, whole });
         }
         kept
     }
@@ -611,6 +640,7 @@ impl<'a> Bench<'a> {
     pub(super) fn end(&self) {
         card::stays_behind(0);
         self.over.store(true, Relaxed);
+        self.update.end();
         self.doors[0].wait();
     }
 }
