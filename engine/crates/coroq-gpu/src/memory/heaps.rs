@@ -106,6 +106,7 @@ mod full_card;
 mod growth;
 pub(crate) mod later;
 mod pool;
+mod seldom;
 mod stock;
 mod zeros;
 pub(crate) use activity::{dedicated, dedicated_back, tracking};
@@ -465,7 +466,7 @@ pub(crate) fn spare_line() {
 const PC_KINDS: [Kind; 4] = [Kind::Upload, Kind::ReadBack, Kind::Shared, Kind::PcTiles];
 
 fn mapped_heap_size(kind: Kind, small: impl FnOnce() -> bool) -> u64 {
-    if kind.mapped() && small() { MOST } else { HEAP }
+    if seldom::small(kind) || (kind.mapped() && small()) { MOST } else { HEAP }
 }
 
 pub(crate) fn pc_occupancy() -> [[u64; 3]; 4] {

@@ -3,10 +3,12 @@
 
 use std::sync::OnceLock;
 
+const SMALL_UNDER_MB: u64 = 24 * 1024;
+
 fn enabled(value: Option<&str>, total_mb: u64) -> bool {
     match value.map(str::trim) {
         Some("1") => true,
-        Some("auto") => total_mb > 0 && total_mb < 24 * 1024,
+        Some("auto") => total_mb > 0 && total_mb < SMALL_UNDER_MB,
         _ => false,
     }
 }
@@ -24,6 +26,11 @@ pub(crate) fn small_heaps() -> bool {
     *ON.get_or_init(|| read("COROQ_PC_HEAP_GRAIN"))
 }
 
+pub(crate) fn small_result_heaps() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| read("COROQ_READBACK_HEAPS_SMALL"))
+}
+
 pub(crate) fn geometry_aside() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| read("COROQ_GEOMETRY_ASIDE"))
@@ -37,4 +44,17 @@ pub(crate) fn heap_after_loading() -> bool {
 pub(crate) fn trim_textures() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| read("COROQ_TRIM_PLACED_TEXTURES"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn auto_is_for_a_pc_of_less_than_24_gb() {
+        for (total_mb, small) in [(0, false), (15_900, true), (24_300, true), (24_576, false), (62_884, false)] {
+            assert_eq!(enabled(Some("auto"), total_mb), small, "{total_mb} MB");
+            assert!(enabled(Some("1"), total_mb) && !enabled(Some(" 0 "), total_mb) && !enabled(None, total_mb));
+        }
+    }
 }

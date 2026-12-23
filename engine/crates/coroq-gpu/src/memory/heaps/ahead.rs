@@ -63,7 +63,7 @@ fn switch_on(value: Option<&str>) -> bool {
     value.is_none_or(|v| v.trim() != "0")
 }
 
-const AHEAD_LOW: u64 = 48 << 20;
+pub(super) const AHEAD_LOW: u64 = 48 << 20;
 const LEAD_MS: u64 = 1_000;
 const GREW_TWICE_MS: u64 = 60_000;
 pub(super) const UPLOAD_BOUND: u64 = 1 << 30;
@@ -136,11 +136,11 @@ fn size_of(kind: Kind) -> u64 {
 }
 
 fn line(kind: Kind) -> u64 {
-    line_of(RATE[kind as usize].load(Relaxed), size_of(kind))
+    line_of(RATE[kind as usize].load(Relaxed), size_of(kind), super::seldom::low(kind, AHEAD_LOW))
 }
 
-fn line_of(rate: u64, heap: u64) -> u64 {
-    (rate.saturating_mul(LEAD_MS) / 1000).clamp(AHEAD_LOW, heap.saturating_mul(2).max(AHEAD_LOW))
+pub(super) fn line_of(rate: u64, heap: u64, low: u64) -> u64 {
+    (rate.saturating_mul(LEAD_MS) / 1000).clamp(low, heap.saturating_mul(2).max(low))
 }
 
 fn spares(kind: Kind) -> usize {
@@ -664,10 +664,10 @@ mod tests {
 
     #[test]
     fn the_line_is_the_use_over_the_lead_between_its_bounds() {
-        assert_eq!(line_of(0, HEAP), AHEAD_LOW);
-        assert_eq!(line_of(100 << 20, HEAP), 100 << 20);
-        assert_eq!(line_of(u64::MAX, HEAP), 2 * HEAP);
-        assert_eq!(line_of(u64::MAX, 16 << 20), AHEAD_LOW, "two small heaps under the floor");
+        assert_eq!(line_of(0, HEAP, AHEAD_LOW), AHEAD_LOW);
+        assert_eq!(line_of(100 << 20, HEAP, AHEAD_LOW), 100 << 20);
+        assert_eq!(line_of(u64::MAX, HEAP, AHEAD_LOW), 2 * HEAP);
+        assert_eq!(line_of(u64::MAX, 16 << 20, AHEAD_LOW), AHEAD_LOW, "two small heaps under the floor");
     }
 
     #[test]
