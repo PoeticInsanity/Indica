@@ -53,17 +53,23 @@ pub(super) fn cleared_here() {
 }
 
 #[cfg(test)]
+fn stands(i: u32, generation: u32) {
+    let _views = super::VIEWS.write().unwrap_or_else(|e| e.into_inner());
+    super::note_standing(i, generation);
+}
+
+#[cfg(test)]
 #[test]
 fn a_kept_view_is_read_again_until_its_entry_is_given_to_another() {
     const I: u32 = (1 << 24) - 7;
     let view = View::Shader(0x70, Some([3; 10]));
-    super::note_standing(I, 5);
+    stands(I, 5);
     assert_eq!(find(I, 5), None);
     keep(I, 5, &view);
     assert_eq!(find(I, 5), Some(view.clone()));
     assert_eq!(find(I, 4), None, "a record of an earlier view");
     assert_eq!(find(I - KEPT as u32, 5), None, "another entry kept at the same place");
-    super::note_standing(I, 6);
+    stands(I, 6);
     assert_eq!(find(I, 5), None, "the entry was given back");
     assert_eq!(find(I, 6), None, "what it shows now was not read yet");
 }
@@ -73,7 +79,7 @@ fn a_kept_view_is_read_again_until_its_entry_is_given_to_another() {
 fn the_views_another_thread_keeps_are_cleared_before_it_carries_out_more() {
     const I: u32 = (1 << 24) - 8;
     let (view, both) = (View::Shader(0x70, None), std::sync::Barrier::new(2));
-    super::note_standing(I, 5);
+    stands(I, 5);
     std::thread::scope(|scope| {
         scope.spawn(|| {
             cleared_here();
