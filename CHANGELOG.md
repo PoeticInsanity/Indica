@@ -279,6 +279,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   handhelds), the game's graphics heap and the buffers the processor writes are now written once, where the chip reads
   them. They went to one place of that memory, and the chip then copied them to another, about 30 megabytes in each
   image of our benchmark. `COROQ_SHARED_MEMORY_IN_PLACE=0` brings the copies back.
+- **Engine and performance:** On a graphics card of 6 or 8 GB, the shader pipelines your latest sessions drew stay ready.
+  Once the card was six tenths full, Coroq still made them ahead of time, then let each one go, and the game waited for
+  it again at its first draw: 110 to 330 waits a minute in both runs on a simulated 6 GB card, 30 to 250 in three runs
+  of seventeen on an 8 GB one, 200 milliseconds at the most. Letting 2,300 go only gave some 100 MB of the card back.
+  They are now let go only when the PC itself is short of memory: under 4 GB left of what Windows can promise
+  (`COROQ_KEPT_PAST_CEILING=0`: from six tenths on, as before).
 - **Launcher:** Play no longer checks the prepared shaders again when nothing that check reads has changed since the last
   one, which the launcher makes after each game: the lists of pipelines, the shader cache, the engine, the game, the
   graphics settings, the card and its driver. After any change they are checked as before.

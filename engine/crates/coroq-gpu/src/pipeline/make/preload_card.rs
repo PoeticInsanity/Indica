@@ -5,14 +5,19 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::time::Duration;
 
+use crate::memory::commit::Room;
+
 const TENTHS: u64 = 6;
 const ROOM_MB: u64 = 1024;
+const PC_LEAST_MB: u64 = 4 << 10;
+const PC_AGAIN_MB: u64 = 6 << 10;
 const REFILL_UNDER: u64 = 512 << 20;
 pub(super) const REFILL_EVERY: Duration = Duration::from_secs(2);
 pub(super) const REFILL_MOST: usize = 256;
 
 static STOPPED: AtomicBool = AtomicBool::new(false);
 static LEFT: AtomicU64 = AtomicU64::new(0);
+static STAYED: AtomicU64 = AtomicU64::new(0);
 
 fn room_of(value: Option<&str>) -> Option<u64> {
     match value.map(str::trim) {
@@ -51,6 +56,32 @@ pub(super) fn refills() -> bool {
     })
 }
 
+fn asked(value: Option<&str>) -> bool {
+    value.is_none_or(|v| v.trim() != "0")
+}
+
+fn stay_past_it() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = asked(std::env::var("COROQ_KEPT_PAST_CEILING").ok().as_deref());
+        tracing::info!(
+            on,
+            pc_least_mb = PC_LEAST_MB,
+            "pipelines: those kept from earlier runs stay made past the card's ceiling too, while the PC's memory has that \
+             much left under its commit limit and is not short (COROQ_KEPT_PAST_CEILING=0: released there, as before)"
+        );
+        on
+    })
+}
+
+fn pc_holds(room: Room, least_mb: u64) -> bool {
+    room != Room::UNKNOWN && room.margin_mb >= least_mb && !room.pressed()
+}
+
+pub(super) fn stayed() -> u64 {
+    STAYED.load(Relaxed)
+}
+
 fn ceiling_of(budget: u64, cap: u64, room: Option<u64>) -> u64 {
     let six = budget / 10 * TENTHS;
     room.map_or(six, |room| six.max(cap.saturating_sub(room)))
@@ -70,7 +101,7 @@ fn refill_room(card: Option<(u64, u64, u64)>) -> bool {
 }
 
 pub(super) fn under_for_refill() -> bool {
-    refill_room(card())
+    refill_room(card()) || (stay_past_it() && pc_holds(crate::memory::commit::room(), PC_AGAIN_MB))
 }
 
 pub(super) fn reached() -> bool {
@@ -78,9 +109,21 @@ pub(super) fn reached() -> bool {
     if allows(card) {
         return false;
     }
+    let (budget, used, ceiling) = card.map_or((0, 0, 0), |(b, u, c)| (b >> 20, u >> 20, c >> 20));
+    if stay_past_it() && pc_holds(crate::memory::commit::room(), PC_LEAST_MB) {
+        if STAYED.fetch_add(1, Relaxed) == 0 {
+            tracing::info!(
+                card_used_mb = used,
+                card_budget_mb = budget,
+                ceiling_mb = ceiling,
+                "pipelines: card memory reached the preload ceiling; the pipelines kept from earlier runs stay made all \
+                 the same, the PC's memory has room for them (COROQ_KEPT_PAST_CEILING=0: released from then on)"
+            );
+        }
+        return false;
+    }
     let left = LEFT.fetch_add(1, Relaxed) + 1;
     if !STOPPED.swap(true, Relaxed) {
-        let (budget, used, ceiling) = card.map_or((0, 0, 0), |(b, u, c)| (b >> 20, u >> 20, c >> 20));
         tracing::info!(
             card_used_mb = used,
             card_budget_mb = budget,
@@ -136,6 +179,34 @@ mod tests {
         assert_eq!(room_of(Some(" 512 ")), Some(512 * MIB));
         assert_eq!(room_of(Some("x")), Some(1024 * MIB));
         assert_eq!(room_of(Some("0")), None);
+    }
+
+    fn pc(margin_mb: u64) -> Room {
+        let limit_mb = 40_000;
+        Room { margin_mb, available_mb: 6_000, total_mb: 16_384, committed_mb: limit_mb - margin_mb, limit_mb, job_limit_mb: 0 }
+    }
+
+    #[test]
+    fn they_stay_past_the_ceiling_while_the_pc_has_room_for_them() {
+        assert!(pc_holds(pc(15_000), PC_LEAST_MB));
+        assert!(pc_holds(pc(PC_LEAST_MB), PC_LEAST_MB));
+        assert!(!pc_holds(pc(PC_LEAST_MB - 1), PC_LEAST_MB));
+        assert!(!pc_holds(Room { available_mb: 0, ..pc(15_000) }, PC_LEAST_MB));
+        assert!(!pc_holds(Room { committed_mb: 39_000, ..pc(15_000) }, PC_LEAST_MB));
+        assert!(!pc_holds(Room::UNKNOWN, PC_LEAST_MB));
+    }
+
+    #[test]
+    fn those_let_go_come_back_only_with_more_room_than_it_took_to_let_them_go() {
+        let between = pc((PC_LEAST_MB + PC_AGAIN_MB) / 2);
+        assert!(pc_holds(between, PC_LEAST_MB) && !pc_holds(between, PC_AGAIN_MB));
+        assert!(pc_holds(pc(PC_AGAIN_MB), PC_AGAIN_MB));
+    }
+
+    #[test]
+    fn they_stay_unless_the_switch_says_no() {
+        assert!(asked(None) && asked(Some("1")));
+        assert!(!asked(Some(" 0 ")));
     }
 
     #[test]

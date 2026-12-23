@@ -3675,10 +3675,12 @@ mod drawn {
             "pipelines drawn in earlier runs: {queued} queued to be made and kept, {made} made and kept, {refused} not made, \
              {} still to make; since the start the title's threads made {here} pipelines at their first draw ({:.0} ms), \
              {late} of them queued to be kept and not made yet ({:.0} ms); queued again under the ceiling after it let \
-             them go {refilled} (COROQ_KEPT_REFILL) (every 30 s at most when it changes)",
+             them go {refilled} (COROQ_KEPT_REFILL); made past it and kept {} (COROQ_KEPT_PAST_CEILING) (every 30 s at \
+             most when it changes)",
             queued.saturating_sub(made + refused),
             here_us as f64 / 1e3,
             late_us as f64 / 1e3,
+            super::preload_card::stayed(),
         );
         let k = |i: usize| {
             let [n, us] = [0, 1].map(|j| HERE_KIND[i][j].load(Ordering::Relaxed));
