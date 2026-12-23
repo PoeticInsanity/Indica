@@ -44,7 +44,7 @@
   "playOldNote": "A atualização fica para a próxima vez",
   "playModsOne": "{0}, 1 mod ativo",
   "playMods": "{0}, {1} mods ativos",
-  "playNewDriver": "O driver gráfico mudou: os shaders são recompilados uma vez",
+  "playNewDriver": "O driver de vídeo mudou: os shaders são recompilados uma vez",
   "playNewEngine": "O Coroq mudou de versão: os shaders são recompilados uma vez",
   "playNewFolder": "O Coroq mudou de pasta: os shaders são recompilados uma vez",
   "playAfterGame": "Os shaders dele vêm depois dos de {0}",
