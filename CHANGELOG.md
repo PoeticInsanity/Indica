@@ -68,6 +68,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   written: the notices about updates, repairs, disk space and memory, the advice on the graphics card and what is
   said about frame generation.
 - **Launcher and in-game menu:** In Russian and in Polish, the full texture detail agrees with the name of its row.
+- **Launcher and in-game menu:** In French, a colon or a semicolon can no longer start a line in the help of Anti-Lag
+  and XeLL, nor in what is said about FSR 4.
 
 ## [1.4.2] - 2026-12-23
 
