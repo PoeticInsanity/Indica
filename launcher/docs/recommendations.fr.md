@@ -84,6 +84,6 @@ La base est la cadence sans génération d'images. Le lanceur choisit le mode de
 D'où vient la base :
 
 - **Après une partie sur cette carte** : la base mesurée pendant votre dernière partie, sur 2 minutes ou plus de jeu dans le monde (menus et chargements exclus), sur la console choisie par le lanceur, et avec le ray tracing activé quand il est conseillé. Les autres modes sont déduits de cette mesure.
-- **Avant** : une estimation pour la famille de la carte, tirée des résultats de benchmark. Pour une carte hors de la liste, l'estimation suit sa VRAM.
+- **Avant** : une estimation pour la famille de la carte, tirée des résultats de benchmark. Une puce graphique intégrée a sa propre estimation ; pour une carte hors de la liste, l'estimation suit sa VRAM.
 
 Dans les deux cas, la base n'est jamais comptée au-dessus de la cadence du jeu lui-même. Après une partie, la mesure peut changer ce que règle **Équilibré** : choisissez-le de nouveau pour prendre les nouvelles valeurs.

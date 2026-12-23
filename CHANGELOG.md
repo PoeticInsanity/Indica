@@ -263,6 +263,13 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   than the faster RX 9070: Quality at 1440p, where the RX 9070 gets Performance. The launcher did not know that card, nor
   the Arc A580, and took them for any card with as much memory. Both now have a figure of their own, taken from where
   public tests rank them among the cards it knows. Your first benchmark replaces it, as before.
+- **Launcher:** Before the first benchmark, the estimate of the smaller cards no longer promises twice what they can do.
+  A card the launcher did not know was given the figure of its memory: at 1080p, 23 images per second for a GeForce GTX
+  1650, a Radeon 780M or an Arc A310, more than for a GTX 1660. Laptop cards named with an M or an S were not known
+  either, and an Arc A770M was advised a sharper mode than an Arc A770. They now have a figure of their own, as do the
+  GTX 1070 and 1080, the RTX 2050, 4050 and 5050, the Radeon RX 5500, 6400 and 6500, and every chip that shares the
+  PC's memory; the GTX 1060, GTX 1660 and RX 5700 had one that was too high. All come from public rankings beside cards
+  that players measured. Your first benchmark replaces them, as before.
 - **Launcher:** In English, an agent's request says how many runs it asks for. It said "Games: 3" under the name of one
   game.
 - **Launcher and Setup:** The notes shown on hover are written in the same letters as the rest. They had those of

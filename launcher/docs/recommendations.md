@@ -84,6 +84,6 @@ The base is the frame rate without frame generation. The launcher picks the shar
 Where the base comes from:
 
 - **After a game on this card**: the base measured in your last game, over 2 minutes or more of play in the world (menus and loading screens left out), on the console the launcher chose, and with ray tracing on when it is recommended. The other modes are calculated from it.
-- **Before that**: an estimate for the card's family, from benchmark results. A card outside the list goes by its VRAM.
+- **Before that**: an estimate for the card's family, from benchmark results. Integrated graphics have a figure of their own, and a card outside the list goes by its VRAM.
 
 Either way, the base is never counted above the game's own frame rate. After a game, the measure can change what **Balanced** sets: choose it again to take the new values.

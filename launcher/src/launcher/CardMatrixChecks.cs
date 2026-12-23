@@ -21,6 +21,22 @@ internal static class CardMatrixChecks {
         internal Hardware Pc(long ram) { return new Hardware { gpus = new[]{ Gpu }, physical = 8, logical = 16, ram = ram * G, available_ram = ram * G / 2, Build = "26100", Release = "24H2" }; }
     }
 
+    static readonly string[][] SlowestFirst = {
+        new[]{"AMD Radeon 780M Graphics/1/shared","NVIDIA GeForce GTX 1650/4","NVIDIA GeForce GTX 1060 6GB/6","NVIDIA GeForce GTX 1660/6","NVIDIA GeForce RTX 3050/8","NVIDIA GeForce RTX 5050/8",
+            "NVIDIA GeForce RTX 4060/8","NVIDIA GeForce RTX 5060/8","NVIDIA GeForce RTX 5060 Ti/16","NVIDIA GeForce RTX 5070/12","NVIDIA GeForce RTX 5070 Ti/16","NVIDIA GeForce RTX 5080/16"},
+        new[]{"NVIDIA GeForce RTX 2050/4","NVIDIA GeForce GTX 1650 SUPER/4","NVIDIA GeForce GTX 1070/8","NVIDIA GeForce GTX 1080/8","NVIDIA GeForce GTX 1080 Ti/11","NVIDIA GeForce RTX 4060 Ti/16"},
+        new[]{"AMD Radeon(TM) 890M Graphics/16/shared","AMD Radeon RX 6400/4","AMD Radeon RX 6500 XT/4","AMD Radeon RX 5500 XT/8","AMD Radeon RX 5600 XT/6","AMD Radeon RX 5700 XT/8",
+            "AMD Radeon RX 6600/8","AMD Radeon RX 6700 XT/12","AMD Radeon RX 6800 XT/16","AMD Radeon RX 7800 XT/16","AMD Radeon RX 7900 XTX/24"},
+        new[]{"Intel(R) Arc(TM) 140V GPU (16GB)/1/shared","Intel(R) Arc(TM) A310 Graphics/4","Intel(R) Arc(TM) A380 Graphics/6","Intel(R) Arc(TM) A580 Graphics/8","Intel(R) Arc(TM) A750 Graphics/8",
+            "Intel(R) Arc(TM) A770 Graphics/16"},
+        new[]{"AMD Radeon(TM) 890M Graphics/32/shared","AMD Radeon(TM) 8060S Graphics/32/shared","NVIDIA GeForce RTX 4060/8"},
+        new[]{"NVIDIA GeForce RTX 4050 Laptop GPU/6","NVIDIA GeForce RTX 4060 Laptop GPU/8","NVIDIA GeForce RTX 4060/8"},
+        new[]{"AMD Radeon RX 5600M/6","AMD Radeon RX 5600 XT/6"}, new[]{"AMD Radeon RX 6600M/8","AMD Radeon RX 6600/8"}, new[]{"AMD Radeon RX 6800M/12","AMD Radeon RX 6800/16"},
+        new[]{"AMD Radeon RX 7600S/8","AMD Radeon RX 7600/8"}, new[]{"AMD Radeon RX 7900M/16","AMD Radeon RX 7800 XT/16"}, new[]{"AMD Radeon RX 9060 XT/16","AMD Radeon RX 9070/16"},
+        new[]{"Intel(R) Arc(TM) A370M Graphics/4","Intel(R) Arc(TM) A380 Graphics/6"}, new[]{"Intel(R) Arc(TM) A730M Graphics/12","Intel(R) Arc(TM) A750 Graphics/8"},
+        new[]{"Intel(R) Arc(TM) A770M Graphics/16","Intel(R) Arc(TM) A770 Graphics/16"}, new[]{"Intel(R) Arc(TM) B390 GPU/1/shared","Intel(R) Arc(TM) B570 Graphics/10","Intel(R) Arc(TM) B580 Graphics/12"},
+    };
+
     static void Need(bool ok,string what) { if (!ok) throw new InvalidOperationException("cardMatrix: " + what); }
     static void Same(object got,object want,string what) { Need(Object.Equals(got,want),what + ": " + (got ?? "nothing") + ", not " + (want ?? "nothing")); }
 
@@ -43,8 +59,22 @@ internal static class CardMatrixChecks {
             Offers(card);
             foreach (string code in Locale.Codes) Words(card,new Locale(code,code));
         }
+        int ranked = Ranks();
         Console.WriteLine("cardMatrix: " + cards.Count + " cards, " + cards.Count(c => c.Gpu.Compatible) + " accepted; the engine's table and the launcher agree on the start, ray tracing, the upscaler, "
-            + "frame generation, latency and memory, in " + Locale.Codes.Length + " languages");
+            + "frame generation, latency and memory, in " + Locale.Codes.Length + " languages; before a benchmark, none of " + ranked + " cards is said faster than a stronger one");
+    }
+
+    static double Estimate(string said) {
+        var p = said.Split('/');
+        var g = new Gpu { name = p[0], vendor = p[0].StartsWith("NVIDIA",StringComparison.Ordinal) ? 0x10de : p[0].StartsWith("AMD",StringComparison.Ordinal) ? 0x1002 : 0x8086, vram = Int64.Parse(p[1]) * G,
+            fl12 = true, uma = p.Length > 2, dxr = 11 };
+        return Tuning.For(new Hardware { gpus = new[]{ g }, physical = 8, logical = 16, ram = 64 * G, available_ram = 32 * G },true,true).Family.Base;
+    }
+    static int Ranks() {
+        foreach (var rank in SlowestFirst)
+            for (int i = 1; i < rank.Length; i++)
+                Need(Estimate(rank[i - 1]) <= Estimate(rank[i]),rank[i - 1] + " is estimated at " + Estimate(rank[i - 1]) + ", the stronger " + rank[i] + " at " + Estimate(rank[i]));
+        return SlowestFirst.SelectMany(rank => rank).Distinct().Count();
     }
 
     static void Offers(Card card) {
@@ -68,6 +98,7 @@ internal static class CardMatrixChecks {
         Same(t.Upscaler,card.Said("upscaler"),card.Word + ": the recommended upscaler");
         Same(t.RayTracing,card.Is("rays") && !ArcRt.OffByDefault(g),card.Word + ": the recommended ray tracing");
         Same(Tuning.For(card.Pc(32),true,false).Upscaler,card.Said("upscaler") == "xess" ? "fsr" : card.Said("upscaler"),card.Word + ": the upscaler without XeSS");
+        Need(t.Family.Name != "unknown",card.Word + ": estimated by its memory alone");
         Same(t.VideoGiB,Math.Max(1,Hardware.GiB(g.vram)),card.Word + ": the memory the settings count");
         long gib = t.VideoGiB;
         Same(t.Tier,gib >= 16 ? "high" : gib >= 12 ? "medium" : gib >= 8 ? "low" : "below",card.Word + ": the class");
