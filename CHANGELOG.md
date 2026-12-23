@@ -415,6 +415,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   in the game.
 - **Launcher:** The help of Resolution names the row and the choice that follow your screen's shape. It named one that
   no longer exists.
+- **Launcher:** When the game's Overview warns of a picture too heavy for the card, its button opens the setting to
+  lower: Upscaling, its mode, Ray tracing or Texture detail. It opened the page and left you to look for it.
 
 ## [1.3.2] - 2026-12-23
 

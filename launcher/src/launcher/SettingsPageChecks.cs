@@ -119,6 +119,11 @@ internal sealed partial class Shell {
         en.ShowSetting(en.current,"shadow_grass_shadows");
         need(en.settingsQuery.Length == 0 && en.settingPage == "graphics" && en.settingFolds.Contains("shadows") && en.pane.Rows.ContainsKey("shadow_grass_shadows") && en.settingPicked == "shadow_grass_shadows",
             "a result opened: its page, its fold open, its row picked, the search empty");
+        en.detailsTab = "overview"; en.demoGraphics.Upscaler = "off"; en.demoGraphics.Resolution = "3840x2160";
+        ClickOn(ButtonIn(en.HeavyStrip(en.current),en.T("gameSettings")));
+        need(en.detailsTab == "settings" && en.settingPage == "graphics" && en.settingPicked == "upscaler" && en.pane.Rows.ContainsKey("upscaler"),"the Overview's word on a heavy picture opens the row to change");
+        foreach (string key in new[]{"upscaler","upscalerMode","rayTracing","textureDetail","resolution"}) need(MenuMap.Placed(HeavyRow(key)),"a row for what makes a picture heavy: " + key);
+        en.demoGraphics.Upscaler = "dlss"; en.demoGraphics.Resolution = null;
         en.settingFolds.Clear();
         en.ShowSetting(en.current,"tex_lod_scale_lod");
         need(en.settingFolds.Contains("textures") && en.settingFolds.Contains("texture_distance") && en.pane.Rows.ContainsKey("tex_lod_scale_lod"),"a fold inside a fold: both open");

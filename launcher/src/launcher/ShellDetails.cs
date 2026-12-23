@@ -269,6 +269,7 @@ internal sealed partial class Shell {
     }
     readonly HashSet<string> heavyClosed = new HashSet<string>();
     static readonly string[] HeavyShots = { "details-heavy" };
+    static string HeavyRow(string key) { return key == "rayTracing" ? "ray_tracing_mode" : CliExtras.SettingKey(key); }
     FrameworkElement HeavyStrip(GameEntry g) {
         var t = Tuned;
         if (t == null) return null;
@@ -286,7 +287,7 @@ internal sealed partial class Shell {
         if (heavyClosed.Contains(closedKey)) return null;
         var output = OutputOf(settings);
         string detail = why == "slow" ? T("heavySlow",lastFps.Value.ToString("0",locale.Culture)) : T("heavyNative",output[0] + " × " + output[1]);
-        return Warning(detail,T("gameSettings"),delegate { if (current == g) OpenTab(g,"settings"); },delegate { heavyClosed.Add(closedKey); RenderPage(false); });
+        return Warning(detail,T("gameSettings"),delegate { if (current == g) ShowSetting(g,HeavyRow(Optimizer.HeavierSettings(t,settings,display).First())); },delegate { heavyClosed.Add(closedKey); RenderPage(false); });
     }
 }
 }
