@@ -87,6 +87,14 @@ internal static class PcDefaultsChecks {
         rule("R6",ScalingAdvice.IsLaptop(new Gpu { name = "AMD Radeon RX 7600M XT" }) && ScalingAdvice.IsLaptop(new Gpu { name = "AMD Radeon RX 6800S" })
             && !ScalingAdvice.IsLaptop(new Gpu { name = "AMD Radeon RX 7900 XTX" }) && !ScalingAdvice.IsLaptop(new Gpu { name = "NVIDIA GeForce RTX 4070" }),
             "laptop cards by their name");
+        foreach (string chip in new[]{"AMD Radeon 780M Graphics","AMD Radeon(TM) 8060S Graphics"}) {
+            var sharing = Pc(chip,0x1002,16,64); sharing.Preferred.uma = true;
+            var own = At(sharing,3840,2160);
+            rule("R6",own.Console == "series-s" && own.ConsoleBy == "integrated" && own.Resolution == "2560x1440" && own.DlssMode == "performance",chip + " with 16 GB kept for it: " + Said(own));
+            sharing.Preferred.vram = 421L << 20;
+            string why = CliExtras.Why(new TuneChange { Key = "textureDetail", Reason = "vram" },sharing);
+            rule("R6",Tuning.For(sharing,true).Console == "series-s" && why == CliExtras.English.T("optReasonIntegrated"),chip + " with 421 MB: " + why);
+        }
         var arc = At(Pc("Intel(R) Arc(TM) B580 Graphics",0x8086,12,32),2560,1440);
         rule("R6",arc.Console == "series-s" && arc.ConsoleBy == "family" && arc.ConsoleFamily == "Arc" && arc.Upscaler == "xess" && arc.FrameGeneration == "off",
             "Arc B580 12 GB, 32 GB: " + Said(arc));

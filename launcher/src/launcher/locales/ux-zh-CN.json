@@ -186,6 +186,7 @@
   "minimizeWhilePlaying": "游戏期间最小化启动器",
   "optReasonFamily": "使用 {0} 时 Series S 实测更流畅",
   "optReasonLaptop": "笔记本显卡",
+  "optReasonIntegrated": "集成显卡",
   "optReasonUnmeasured": "尚未测量本机基础帧率",
   "optReasonVram": "{0} GB 显卡",
   "optReasonNvidia": "NVIDIA 显卡",

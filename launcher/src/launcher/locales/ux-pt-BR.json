@@ -186,6 +186,7 @@
   "minimizeWhilePlaying": "Minimizar o inicializador durante uma partida",
   "optReasonFamily": "medido mais fluido no Series S com {0}",
   "optReasonLaptop": "GPU de notebook",
+  "optReasonIntegrated": "gráficos integrados",
   "optReasonUnmeasured": "FPS base ainda não medidos neste PC",
   "optReasonVram": "placa de {0} GB",
   "optReasonNvidia": "placa NVIDIA",

@@ -270,6 +270,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   GTX 1070 and 1080, the RTX 2050, 4050 and 5050, the Radeon RX 5500, 6400 and 6500, and every chip that shares the
   PC's memory; the GTX 1060, GTX 1660 and RX 5700 had one that was too high. All come from public rankings beside cards
   that players measured. Your first benchmark replaces them, as before.
+- **Launcher:** A chip that shares the PC's memory, such as a Radeon 780M or 8060S, is always advised Series S. On a PC
+  that keeps 12 GB or more of its memory for the chip, it was advised Series X and 60 images per second, like a card
+  of its own with as much memory. `coroq-cli recommend` now gives "integrated graphics" as the reason, not "0 GB card".
 - **Launcher:** In English, an agent's request says how many runs it asks for. It said "Games: 3" under the name of one
   game.
 - **Launcher and Setup:** The notes shown on hover are written in the same letters as the rest. They had those of

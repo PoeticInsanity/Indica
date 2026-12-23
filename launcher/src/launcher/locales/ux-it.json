@@ -186,6 +186,7 @@
   "minimizeWhilePlaying": "Riduci a icona il launcher durante una partita",
   "optReasonFamily": "misurato più fluido in Series S con {0}",
   "optReasonLaptop": "GPU per portatile",
+  "optReasonIntegrated": "grafica integrata",
   "optReasonUnmeasured": "FPS di base non ancora misurati su questo PC",
   "optReasonVram": "scheda da {0} GB",
   "optReasonNvidia": "scheda NVIDIA",

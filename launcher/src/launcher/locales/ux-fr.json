@@ -186,6 +186,7 @@
   "minimizeWhilePlaying": "Réduire le lanceur pendant la partie",
   "optReasonFamily": "mesuré plus fluide en Series S sur {0}",
   "optReasonLaptop": "GPU de portable",
+  "optReasonIntegrated": "puce graphique intégrée",
   "optReasonUnmeasured": "FPS de base pas encore mesurés sur ce PC",
   "optReasonVram": "carte de {0} Go",
   "optReasonNvidia": "carte NVIDIA",

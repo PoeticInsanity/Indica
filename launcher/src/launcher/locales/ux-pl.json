@@ -186,6 +186,7 @@
   "minimizeWhilePlaying": "Minimalizuj program podczas gry",
   "optReasonFamily": "płynniej na Series S z {0} według pomiaru",
   "optReasonLaptop": "GPU laptopa",
+  "optReasonIntegrated": "grafika zintegrowana",
   "optReasonUnmeasured": "brak pomiaru bazowych FPS na tym PC",
   "optReasonVram": "karta {0} GB",
   "optReasonNvidia": "karta NVIDIA",

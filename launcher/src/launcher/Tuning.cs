@@ -46,6 +46,7 @@ internal sealed class Tuning {
     internal static long SeriesXVideo(Gpu g) { return g.Amd && (g.RadeonSeries == 6000 || g.RadeonSeries == 7000) ? 16 : 12; }
     internal static string SeriesSFamily(Gpu g) {
         if (ScalingAdvice.IsLaptop(g)) return "laptop";
+        if (g.uma == true) return "integrated";
         if (g.RtxSeries == 20) return "RTX 20";
         if (g.vendor == 0x8086) return "Arc";
         if (g.Amd && g.RadeonSeries == 9000 && Rx9000HeavyZoneX < ScalingAdvice.ConsoleTarget) return "RX 9000";
@@ -81,7 +82,7 @@ internal sealed class Tuning {
         t.RayTracing = g.Dxr11 && !g.DxrEmulated && !t.ArcRtOff && (RayTracingOnEveryDxr11Card || keeps);
         t.Reflex = g.Nvidia || LowLatency.ArmedByDefault(g) ? "on" : "off";
         t.FrameRate = t.Tier == "low" || t.Tier == "below" ? "30" : "60";
-        t.ConsoleBy = t.Console == "series-x" || !videoX ? "vram" : !ramX ? "ram" : family == "laptop" ? "laptop" : "family";
+        t.ConsoleBy = t.Console == "series-x" || !videoX ? "vram" : !ramX ? "ram" : family == "laptop" || family == "integrated" ? family : "family";
         t.ConsoleFamily = t.ConsoleBy == "family" ? family : null;
         t.StreamBy = t.Console == "series-s" && memory >= 8 && ram < 16 ? "ram" : "vram";
         t.FrameRateBy = t.FrameRate == "30" && vram >= 12 ? "ram" : "vram";

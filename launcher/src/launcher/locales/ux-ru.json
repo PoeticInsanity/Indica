@@ -186,6 +186,7 @@
   "minimizeWhilePlaying": "Сворачивать лаунчер во время игры",
   "optReasonFamily": "с {0} Series S по замерам плавнее",
   "optReasonLaptop": "видеокарта ноутбука",
+  "optReasonIntegrated": "встроенная графика",
   "optReasonUnmeasured": "базовый FPS на этом ПК ещё не измерен",
   "optReasonVram": "видеокарта с {0} ГБ",
   "optReasonNvidia": "видеокарта NVIDIA",

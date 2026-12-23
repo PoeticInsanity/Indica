@@ -186,6 +186,7 @@
   "minimizeWhilePlaying": "Minimize the launcher during a game",
   "optReasonFamily": "measured smoother on Series S with {0}",
   "optReasonLaptop": "laptop GPU",
+  "optReasonIntegrated": "integrated graphics",
   "optReasonUnmeasured": "base FPS not measured on this PC yet",
   "optReasonVram": "{0} GB card",
   "optReasonNvidia": "NVIDIA card",

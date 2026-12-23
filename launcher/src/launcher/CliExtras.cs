@@ -182,11 +182,12 @@ internal static class CliExtras {
         var l = English;
         var gpu = hw == null ? null : hw.Preferred;
         if (Optimizer.ReasonOf(c,hw) == "rebar") return l.T("optReasonRebar");
-        if (c.Reason == "vram" && gpu != null && gpu.vram > 0) return l.T("optReasonVram",Hardware.GiB(gpu.vram));
+        if (c.Reason == "vram" && gpu != null && gpu.vram > 0) return gpu.uma == true ? l.T("optReasonIntegrated") : l.T("optReasonVram",Hardware.GiB(gpu.vram));
         if (c.Reason == "ram" && hw != null && hw.Memory.HasValue && hw.Memory.Value > 0) return l.T("optReasonRam",Hardware.GiB(hw.Memory.Value));
         if (c.Reason == "nvidia") return l.T("optReasonNvidia");
         if (c.Reason == "family" && c.Family != null) return l.T("optReasonFamily",c.Family);
         if (c.Reason == "laptop") return l.T("optReasonLaptop");
+        if (c.Reason == "integrated") return l.T("optReasonIntegrated");
         if (c.Reason == "unmeasured") return l.T("optReasonUnmeasured");
         if ((c.Reason == "measured" || c.Reason == "estimated") && c.BaseFps > 0)
             return l.T(c.Reason == "measured" ? "optReasonMeasured" : "optReasonEstimated",c.BaseFps.ToString("0",CultureInfo.InvariantCulture),c.Target.ToString("0",CultureInfo.InvariantCulture));

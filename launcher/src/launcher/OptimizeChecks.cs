@@ -85,7 +85,7 @@ internal static class OptimizeChecks {
             foreach (string key in new[]{"optReasonMeasured","optReasonEstimated"})
                 Check(l.T(key,"38","45").Contains("38") && l.T(key,"38","45").Contains("45"),code + ": " + key);
             Check(l.T("optReasonRam",8).Contains("8"),code + ": optReasonRam");
-            Check(l.T("optReasonFamily","RX 9000").Contains("RX 9000") && l.T("optReasonLaptop").Length > 0 && l.T("optReasonUnmeasured").Length > 0,code + ": the new reasons");
+            Check(l.T("optReasonFamily","RX 9000").Contains("RX 9000") && l.T("optReasonLaptop").Length > 0 && l.T("optReasonIntegrated").Length > 0 && l.T("optReasonUnmeasured").Length > 0,code + ": the new reasons");
         }
         Console.WriteLine("optimize: the upscaler mode and frame generation by the base (measured " + after.AdvisedBase.ToString("0.0",System.Globalization.CultureInfo.InvariantCulture)
             + ", estimated " + t.AdvisedBase.ToString("0.0",System.Globalization.CultureInfo.InvariantCulture) + ", target 45); the console, the budget and the frame rate by the memory that held them");
