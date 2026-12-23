@@ -17,11 +17,13 @@ use windows::Win32::Graphics::Dxgi::Common::*;
 
 use super::super::containers::{self, short_hash};
 use super::super::host::{GraphicsState, HostPipeline};
-use super::super::{Shader, manifest, shader_replace};
+use super::super::{Shader, blobs, manifest, shader_replace};
 use super::cards::{PROGRAMS, as_translated, next_container, program, stage_of, why, why_refused};
 
 const PIPELINES: &str = "COROQ_TEST_PIPELINES";
 const FIRST: &str = "COROQ_TEST_FIRST";
+const LAST: &str = "COROQ_TEST_LAST";
+const CACHE: &str = "COROQ_TEST_CACHE";
 const SECONDS: &str = "COROQ_TEST_SECONDS";
 const THREADS: &str = "COROQ_TEST_THREADS";
 
@@ -40,6 +42,26 @@ fn engine() -> &'static crate::host::Host {
     shader_replace::open().expect("the replacements");
     crate::raytracing::structures::queries();
     engine
+}
+
+fn kept<T, E>(make: impl FnOnce() -> Result<T, E>) -> Result<T, E> {
+    let mut made = None;
+    let left = blobs::offline(|| made.insert(make()).is_ok());
+    if let (Some(_), Some(Err(why))) = (blobs::dir(), left) {
+        println!("not kept\t{why}");
+    }
+    made.expect("tried")
+}
+
+fn say_kept() {
+    let Some(dir) = blobs::dir() else { return };
+    blobs::end();
+    let counts = blobs::bench_counts();
+    for (what, kinds) in [("from their blobs", counts.loaded), ("compiled", counts.compiled)] {
+        let [compute, graphics, mesh] = kinds.map(|[n, us, longest]| format!("{n} in {} ms, longest {} ms", us / 1000, longest / 1000));
+        println!("{what}\tcompute {compute}; graphics {graphics}; mesh {mesh}");
+    }
+    println!("blobs\t{} absent, {} damaged, in {}", counts.absent, counts.damaged, dir.display());
 }
 
 struct Turn {
@@ -171,13 +193,17 @@ fn every_pipeline_of_a_list_is_made_by_the_driver_of_this_pc() {
     let programs: HashMap<String, Vec<u8>> = std::iter::from_fn(|| next_container(&mut file))
         .map(|container| (short_hash(blake3::hash(&container)), container))
         .collect();
+    if let Some(folder) = std::env::var_os(CACHE) {
+        blobs::use_pipeline_cache(folder.into());
+    }
     let engine = engine();
     let turn = Turn::new();
+    let last = number(LAST).unwrap_or(list.len());
     let [made, refused, missing] = [const { AtomicUsize::new(0) }; 3];
     turn.shared(|| {
         while !turn.over() {
             let at = turn.next.fetch_add(1, Relaxed);
-            let Some(item) = list.get(at) else { return };
+            let Some(item) = list[..last.min(list.len())].get(at) else { return };
             let name: Vec<String> = item.shaders.iter().map(|(stage, hash)| format!("{stage} {hash}")).collect();
             let name = name.join(", ");
             let shaders: Option<Vec<Arc<Shader>>> =
@@ -194,15 +220,16 @@ fn every_pipeline_of_a_list_is_made_by_the_driver_of_this_pc() {
             let to_translate = translating.elapsed().as_millis();
             println!("{at}\t{name}\tstarted");
             let making = Instant::now();
-            let pipeline = HostPipeline::with_replacements(&shaders, item.graphics().as_deref(), false);
+            let pipeline = kept(|| HostPipeline::with_replacements(&shaders, item.graphics().as_deref(), false));
             let to_make = making.elapsed().as_millis();
             let count = if pipeline.is_ok() { &made } else { &refused };
             count.fetch_add(1, Relaxed);
             let said = if pipeline.is_ok() { "made" } else { "refused" };
-            let reason = pipeline.err().flatten().map(why).unwrap_or_default();
+            let reason = pipeline.err().map_or_else(blobs::how, |refusal| refusal.map(why)).unwrap_or_default();
             println!("{at}\t{name}\t{said}\t{to_translate}\t{to_make}\t{reason}");
         }
     });
+    say_kept();
     let lost = unsafe { engine.device.GetDeviceRemovedReason() };
     let [made, refused, missing] = [made, refused, missing].map(AtomicUsize::into_inner);
     println!(
