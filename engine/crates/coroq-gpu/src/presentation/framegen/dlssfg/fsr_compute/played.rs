@@ -18,6 +18,7 @@ use crate::presentation::framegen::{hudless, trace};
 use crate::textures::resource::HostTexture;
 
 mod said;
+mod speed;
 mod waits;
 
 use said::TOO_LATE;
@@ -95,6 +96,7 @@ struct Title {
     host: &'static Host,
     size: [u32; 2],
     render: [u32; 2],
+    ticks_per_ms: f64,
     chain: SwapChain,
     fence: ID3D12Fence,
     sent: u64,
@@ -128,6 +130,7 @@ impl Title {
                 host,
                 size,
                 render,
+                ticks_per_ms: queue.queue.GetTimestampFrequency().expect("the card's clock") as f64 / 1e3,
                 chain: SwapChain::for_test(chain.cast().expect("a swap chain")),
                 fence: host.device.CreateFence(0, D3D12_FENCE_FLAG_NONE).expect("a fence"),
                 sent: 0,
