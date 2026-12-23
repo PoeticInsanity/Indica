@@ -221,7 +221,7 @@ internal static class SaveChecks {
             plan.Discard();
         }
         foreach (var pick in new[]{ Path.Combine(other,SaveFiles.ZeroTitle), Path.Combine(other,SaveFiles.ZeroTitle,"saves"), provider(other,SaveFiles.ZeroTitle) })
-            Need(Refused(() => SaveFiles.Plan(new[]{pick},true,data)) == "saveNone","the zero-id folder picked alone after its copy: nothing (" + pick + ")");
+            Need(Refused(() => SaveFiles.Plan(new[]{pick},true,data)) == "saveNoneFolder","the zero-id folder picked alone after its copy: nothing (" + pick + ")");
         var source = ForeignSaves.Read(other,data);
         Need(source != null && source.Slots == 1,"another install's copied saves counted once");
         string late = Directory.GetFiles(Path.Combine(zero,"saves"),"*",SearchOption.AllDirectories).First();
@@ -417,12 +417,12 @@ internal static class SaveChecks {
         Need(after.Time == before.Time && Blob(after.Folder,0).SequenceEqual(Data("SARC0000",4096,1)) && Archives.History(history).Count == 0,"nothing written");
         foreach (var code in Locale.Codes) {
             var locale = new Locale(code);
-            foreach (var key in new[]{"saveNone","saveSignature","saveHeader","saveManifest","saveMissing","saveName","saveTooLarge","saveTooMany","saveLinked",
+            foreach (var key in new[]{"saveNone","saveNoneFolder","saveSignature","saveHeader","saveManifest","saveMissing","saveName","saveTooLarge","saveTooMany","saveLinked",
                     "saveNoTarget","saveSameFolder","savesHeld","badArchive"}) {
                 string line = locale.Error(new Problem(key,"SARC0011"));
                 Need(line.Length > 0 && line.IndexOf('\n') < 0 && line.Length <= 120,code + " " + key + ": one line");
             }
-            foreach (var key in new[]{"saveFiles","saveFilesEmpty","saveDelete","saveImportFolder","saveFilesFilter","saveDamaged","saveDeleteBody",
+            foreach (var key in new[]{"saveFiles","saveFilesEmpty","saveFilesElsewhere","saveDelete","saveImportFolder","saveFilesFilter","saveDamaged","saveDeleteBody",
                     "saveReplaceBody","saveReplace","saveImportedData","saveImportedSame","saveRefused","beforeDelete","beforeImport"})
                 Need(!String.IsNullOrEmpty(locale.T(key)),code + " " + key);
             foreach (var key in new[]{"saveDeleteOne","saveDeleteMany","saveDeletedOne","saveDeletedMany","saveReplaceOne","saveReplaceMany","saveImportedOne","saveImportedMany","saveLeftOne","saveLeftMany"})

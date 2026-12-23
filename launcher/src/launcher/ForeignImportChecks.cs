@@ -53,6 +53,22 @@ internal sealed partial class Shell {
                     need(copy.Info.reason == "beforeImport" && copy.Info.files.Any(f => f.path.Contains("SARC0000~")),said + ": the saves here copied first");
                 } finally { shell.Close(); }
             }
+            foreach (string code in Locale.Codes) {
+                string place = Path.Combine(root,"empty-" + code), here = Directory.CreateDirectory(Path.Combine(place,"data")).FullName, home = Directory.CreateDirectory(Path.Combine(place,"home")).FullName;
+                var shell = new Shell(home,new Preferences { onboarded = true, language = code, data = here, cache = Path.Combine(place,"cache"), lastVersion = Product.Version, whatsNewSeen = Product.Version },false);
+                try {
+                    Func<bool> said = () => {
+                        shell.SaveFilesPane(new StackPanel());
+                        var part = shell.saveFilesElsewhere;
+                        need(LogicalTexts(part).Contains(shell.T("saveFilesElsewhere")) && LogicalAll<Button>(part).Single().Content != null && NameOf(LogicalAll<Button>(part).Single()) == shell.T("chooseFolder"),code + ": a sentence and the button to choose the folder");
+                        return part.Visibility == Visibility.Visible;
+                    };
+                    shell.foreign = null; need(!said(),code + ": nothing is said before the search is over");
+                    shell.foreign = new List<ForeignSource>(); need(said(),code + ": the search found nothing, and the pane does not say so");
+                    shell.foreign.Add(new ForeignSource { Name = "Runner", Data = Path.Combine(place,"Runner","data"), Install = Path.Combine(place,"Runner"), Slots = 1, Fresh = 1 }); need(!said(),code + ": saves are offered, and the pane says that there are none");
+                    shell.foreign.Clear(); SaveChecks.Story(Path.Combine(here,Slots),"SARC0000","Mine",2,7,today,0.005); need(!said(),code + ": a save here, and the pane asks for a folder");
+                } finally { shell.Close(); }
+            }
         } finally { Motion.Still = still; EngineRunningProbe = probe; }
         Console.WriteLine("foreignImport: a game further on elsewhere is offered even when one started here is newer; the player keeps the newer saves or takes them all, with both sides said, in " + Locale.Codes.Length + " languages");
     }

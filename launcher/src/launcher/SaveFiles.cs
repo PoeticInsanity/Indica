@@ -386,7 +386,7 @@ internal static class SaveFiles {
             string root;
             if (folder) {
                 root = Files.Full(picked[0]);
-                if (!Directory.Exists(root)) throw new Problem("saveNone");
+                if (!Directory.Exists(root)) throw new Problem("saveNoneFolder");
                 string active = Files.Full(data);
                 if (Files.Within(root,active) || Files.Within(active,root)) throw new Problem("saveSameFolder");
                 Files.NoLinks(root,true);
@@ -401,7 +401,7 @@ internal static class SaveFiles {
             var slots = new List<SaveSlot>();
             if (roots.Count > 0) foreach (var saves in roots) slots.AddRange(Scan(saves,true,false,false,plan.Unread));
             else if (!hidden) slots = Scan(root,true,true,false,plan.Unread);
-            if (slots.Count == 0) throw plan.Unread.Select(u => u.Value).FirstOrDefault() ?? new Problem("saveNone");
+            if (slots.Count == 0) throw plan.Unread.Select(u => u.Value).FirstOrDefault() ?? new Problem(folder ? "saveNoneFolder" : "saveNone");
             Target(plan,slots,data,game);
             return plan;
         } catch (InvalidDataException) {

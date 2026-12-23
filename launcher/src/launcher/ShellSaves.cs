@@ -57,6 +57,7 @@ internal sealed class ActLine : Panel {
 internal sealed partial class Shell {
     ListBox saveFilesList, historyList;
     TextBlock saveFilesEmpty, historyEmpty;
+    StackPanel saveFilesElsewhere;
     FileSystemWatcher savesWatch, historyWatch, shotsWatch;
     DispatcherTimer savesCalm;
     DateTime savesStirred;
@@ -168,7 +169,11 @@ internal sealed partial class Shell {
         saveFilesList = SaveList(T("saveFiles"),SelectionMode.Extended);
         saveFilesList.KeyDown += (s,e) => { if (e.Key == Key.Delete) { e.Handled = true; Guard(DeleteSaves); } };
         saveFilesEmpty = Quiet(T("saveFilesEmpty"));
-        body.Children.Add(saveFilesList); body.Children.Add(saveFilesEmpty);
+        saveFilesElsewhere = new StackPanel { Margin = new Thickness(0,8,0,0) };
+        var choose = Btn(T("chooseFolder"),delegate { ImportSaves(true); },"Button");
+        choose.HorizontalAlignment = HorizontalAlignment.Left; choose.Margin = new Thickness(0,14,0,0); WhilePlaying(choose);
+        saveFilesElsewhere.Children.Add(Quiet(T("saveFilesElsewhere"))); saveFilesElsewhere.Children.Add(choose);
+        body.Children.Add(saveFilesList); body.Children.Add(saveFilesEmpty); body.Children.Add(saveFilesElsewhere);
         FillSaveFiles();
         WatchSaves();
     }
@@ -195,7 +200,9 @@ internal sealed partial class Shell {
         }
         saveFilesList.Visibility = slots.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         saveFilesEmpty.Visibility = slots.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
+        saveFilesElsewhere.Visibility = slots.Count == 0 && NoneElsewhere ? Visibility.Visible : Visibility.Collapsed;
     }
+    bool NoneElsewhere { get { return demo ? !demoForeign : ForeignSaves.Enabled && foreign != null && ForeignOffered().Count == 0; } }
     static string SlotKey(SaveSlot slot) { return slot.Folder ?? slot.Name; }
     List<SaveSlot> PickedSaves() { return saveFilesList == null ? new List<SaveSlot>() : saveFilesList.SelectedItems.Cast<ListBoxItem>().Select(i => (SaveSlot)i.Tag).ToList(); }
     MenuEntry[] SaveMenu(SaveSlot slot) {

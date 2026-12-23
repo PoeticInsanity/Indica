@@ -454,6 +454,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   to open when the shaders are on it too. Saves in the launcher's own folder, as after unzipping it there, no longer
   need a file edited by hand. In both cases another folder is suggested, and the saves of the former one are offered for
   import as soon as it can be read.
+- **Launcher:** Where the game has not saved yet, the page now says when no saves were found elsewhere on the PC, with a
+  button to choose their folder. A folder without any now says which one to choose.
 - **Launcher and Setup:** After a repair or an update that did not go through, the text and its button lead to the
   release page of the repository, where Coroq is downloaded. They led to coroq.app, which has no download.
 - **Performance panel:** "Stutters", which was "Hitches", counts only the frames twice as long as the ones around them,
