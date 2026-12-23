@@ -183,7 +183,12 @@ fn every_command_of_the_city_reaches_the_card() {
 
 #[test]
 fn a_frame_of_cut_lists_is_sent_without_a_wait_for_the_card() {
-    let run = a_few_frames(&[("COROQ_ARC_COMMANDS", "1"), ("COROQ_TEST_CITY_LOG", "info"), ("COROQ_TEST_CITY_LIMIT", "25")]);
+    let run = a_few_frames(&[
+        ("COROQ_ARC_COMMANDS", "1"),
+        ("COROQ_ARC_LIST_UNITS", "256"),
+        ("COROQ_TEST_CITY_LOG", "info"),
+        ("COROQ_TEST_CITY_LIMIT", "25"),
+    ]);
     let said = String::from_utf8_lossy(&run.stdout);
     assert!(said.contains("a title list goes on in another host list"), "{said}");
     assert!(run.status.success(), "{said}{}", String::from_utf8_lossy(&run.stderr));
