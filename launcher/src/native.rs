@@ -81,6 +81,13 @@ fn copy_session(mut input: impl Read, mut console: impl Write, path: &Path, limi
 
 const TITLE_ARGS: &[&str] = &["-skipToIIS"];
 
+const RUNTIME: [&str; 3] = ["msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"];
+
+fn missing_runtime(folder: &Path, system: &Path) -> Vec<&'static str> {
+    let there = |name: &&str| folder.join(name).is_file() || system.join(name).is_file();
+    RUNTIME.into_iter().filter(|name| !there(name)).collect()
+}
+
 fn check_folder(folder: &Path) -> Result<()> {
     let shaders = folder.join("shader-replace");
     let any = std::fs::read_dir(&shaders).is_ok_and(|entries| {
@@ -103,6 +110,15 @@ fn check_folder(folder: &Path) -> Result<()> {
             "start.engine-missing",
             Some(agility.display().to_string()),
             anyhow::anyhow!("{}", tf("engineAgilityMissing", &[&agility.display()])),
+        ));
+    }
+    let system = std::env::var_os("SystemRoot").map(|root| Path::new(&root).join("System32"));
+    let runtime = system.map_or_else(Vec::new, |system| missing_runtime(folder, &system));
+    if !runtime.is_empty() {
+        return Err(crate::problem::coded(
+            "start.engine-missing",
+            Some(folder.display().to_string()),
+            anyhow::anyhow!("{}", tf("engineRuntimeMissing", &[&runtime.join(", ")])),
         ));
     }
     Ok(())
@@ -273,4 +289,26 @@ pub(crate) fn run(
         ));
     }
     Ok(ExitCode::SUCCESS)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_runtime_file_beside_the_engine_or_in_windows_is_enough() {
+        let root = std::env::temp_dir().join(format!("coroq-runtime-{}", std::process::id()));
+        let (native, system) = (root.join("native"), root.join("System32"));
+        for folder in [&native, &system] {
+            std::fs::create_dir_all(folder).unwrap();
+        }
+        assert_eq!(missing_runtime(&native, &system), RUNTIME);
+        for (folder, name) in [(&native, RUNTIME[0]), (&system, RUNTIME[1])] {
+            std::fs::write(folder.join(name), "").unwrap();
+        }
+        assert_eq!(missing_runtime(&native, &system), [RUNTIME[2]]);
+        std::fs::write(native.join(RUNTIME[2]), "").unwrap();
+        assert!(missing_runtime(&native, &system).is_empty());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 }

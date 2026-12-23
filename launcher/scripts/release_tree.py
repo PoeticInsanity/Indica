@@ -5,18 +5,21 @@
     python scripts/release_tree.py tree --package ZIP --out DIR
     python scripts/release_tree.py list --tree DIR
 
-`list` writes the file list of a folder that is already complete.
+`list` writes the file list of a folder that is already complete. Neither goes through when a program of the tree
+needs a file of Microsoft's Visual C++ runtime that does not come with it.
 """
 
 import argparse
 import hashlib
 import json
 import re
+import struct
 import sys
 import zipfile
 from pathlib import Path, PurePosixPath
 
 FILE_LIST = "coroq-files.json"
+VC_RUNTIME = re.compile(r"(?:msvcp|vcruntime|concrt|vccorlib|vcomp)140\w*\.dll")
 
 
 def fail(message):
@@ -74,9 +77,46 @@ def sha256(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def imported_names(data):
+    if data[:2] != b"MZ":
+        return []
+    header = struct.unpack_from("<I", data, 0x3C)[0]
+    count, optional_size = struct.unpack_from("<H12xH", data, header + 6)
+    optional = header + 24
+    directories = optional + (112 if struct.unpack_from("<H", data, optional)[0] == 0x20B else 96)
+    sections = [struct.unpack_from("<4I", data, optional + optional_size + 40 * i + 8) for i in range(count)]
+
+    def offset(address):
+        return next((address - start + raw for size, start, stored, raw in sections if start <= address < start + max(size, stored)), None)
+
+    names, entry = [], offset(struct.unpack_from("<I", data, directories + 8)[0])
+    while entry is not None:
+        name = offset(struct.unpack_from("<I", data, entry + 12)[0])
+        if name is None:
+            break
+        names.append(data[name : data.index(b"\0", name)].decode("ascii", "replace").lower())
+        entry += 20
+    return names
+
+
+def missing_runtime(tree, names):
+    present, missing = {n.lower() for n in names}, set()
+    for name in names:
+        if not name.lower().endswith((".exe", ".dll", ".pyd", ".asi")):
+            continue
+        folder = name.split("/")[0].lower() + "/" if "/" in name else ""
+        for needed in imported_names((tree / name).read_bytes()):
+            if VC_RUNTIME.fullmatch(needed) and folder + needed not in present:
+                missing.add(folder + needed)
+    return sorted(missing)
+
+
 def write_file_list(tree):
     tree = Path(tree)
     names = [n for n in tree_files(tree) if n != FILE_LIST]
+    missing = missing_runtime(tree, names)
+    if missing:
+        fail("Visual C++ files missing from the release tree: " + ", ".join(missing))
     listing = {"format": 1, "sha256": {n: sha256(tree / n) for n in names}, "files": names + [FILE_LIST]}
     (tree / FILE_LIST).write_text(json.dumps(listing, indent=1) + "\n", encoding="utf-8")
     return names

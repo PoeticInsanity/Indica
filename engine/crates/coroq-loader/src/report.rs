@@ -1112,7 +1112,7 @@ fn after<'a>(path: &'a str, part: &str) -> Option<&'a [u8]> {
     Some(&path[at + part.len()..])
 }
 
-const OWN_FILES: [&str; 2] = [WATCHER_EXE, "SDL3.dll"];
+const OWN_FILES: [&str; 5] = [WATCHER_EXE, "SDL3.dll", "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"];
 const OWN_FOLDERS: [&str; 5] = ["D3D12", "streamline", "fsr", "mfg-unlocker", "xess"];
 
 fn ours(rest: &str, program: &str) -> bool {
@@ -2207,5 +2207,23 @@ impl Utc {
             minute: (rem % 3600 / 60) as u32,
             second: (rem % 60) as u32,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_files_shipped_beside_the_engine_are_its_own() {
+        const PROGRAM: &str = "coroq-engine.exe";
+        let kind = |name: &str| foreign_kind(&format!(r"D:\Jeux\Coroq\native\{name}"), r"C:\Windows", r"D:\Jeux\Coroq\native\", PROGRAM);
+        for own in [PROGRAM, "SDL3.dll", "MSVCP140.dll", "VCRUNTIME140.dll", "vcruntime140_1.dll", r"D3D12\D3D12Core.dll"] {
+            assert_eq!(kind(own), None, "{own}");
+        }
+        for other in ["dxgi.dll", "msvcp140_1.dll", r"plugins\menu.dll"] {
+            assert_eq!(kind(other), Some(Foreign::Other), "{other}");
+        }
+        assert_eq!(kind("ReShade64.dll"), Some(Foreign::Overlay));
     }
 }

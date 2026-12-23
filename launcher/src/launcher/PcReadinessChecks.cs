@@ -179,13 +179,13 @@ internal static class PcReadinessChecks {
             need(steps.StartsWith(l.T("rebarOffWhy"),StringComparison.Ordinal) && none.StartsWith(l.T("rebarOffWhy"),StringComparison.Ordinal)
                 && PcReadiness.RebarAdvice(pc("NVIDIA GeForce GTX 1660",0x10de,6),legacy,l).StartsWith(l.Follow(l.T("rebarOffWhyCopy"),l.T("rebarGpuOld")),StringComparison.Ordinal),"what goes down without it, and only that, in " + code);
             var facts = new PcFacts { TdrDelay = 1, RamConfigured = 2133, RamRated = 3600, CpuFeatures = PcReadiness.AllFeatures & ~1, GameMode = false,
-                PowerScheme = PcReadiness.PowerSaver, RuntimeMissing = new[]{"msvcp140.dll"}, Hvci = true, Vbs = true };
+                PowerScheme = PcReadiness.PowerSaver, Hvci = true, Vbs = true };
             facts.Seek["D:"] = true; facts.Seek["C:"] = false;
             facts.Links.Add(new DisplayColor.Link { Device = @"\\.\DISPLAY1", Technology = 5, Hz = 30, PreferredHz = 60 });
             facts.PrimaryDevice = @"\\.\DISPLAY1";
             var rows = PcReadiness.Rows(facts,l,@"D:\XboxGames\Title\Content",@"C:\Coroq\cache",new[]{"ds4windows","rtss","explorer"});
             var keys = rows.Select(r => r.Key).ToList();
-            foreach (string key in new[]{"cpuFeatures","vcRuntime","ramSpeed","tdr","gameDrive","remappers","overlays","gameMode","power","display"})
+            foreach (string key in new[]{"cpuFeatures","ramSpeed","tdr","gameDrive","remappers","overlays","gameMode","power","display"})
                 need(keys.Contains(key),"the " + key + " row in " + code);
             need(!keys.Contains("cacheDrive") && rows.Single(r => r.Key == "cpuFeatures").State == CheckState.Fail
                 && rows.Single(r => r.Key == "cpuFeatures").Value.Contains("AVX2") && rows.Single(r => r.Key == "display").Value.Contains("HDMI")
@@ -231,7 +231,8 @@ internal static class PcReadinessChecks {
         need(PcReadiness.VbsFrom(false,true,true) == true && PcReadiness.VbsFrom(null,null,true) == true && PcReadiness.VbsFrom(false,true,false) == false
             && PcReadiness.VbsFrom(null,true,null) == null,"under a hypervisor, or not known, the registry says it");
         need(PcReadiness.VbsFrom(true,false,false) == true && PcReadiness.VbsFrom(true,null,null) == true,"memory integrity on: virtualization-based security with it");
-        need(PcReadiness.MissingRuntimes(@"Z:\nowhere",null).Length == PcReadiness.Runtimes.Length,"no runtime where there is none");
+        need(PcReadiness.Report(new PcFacts { RuntimeMissing = new[]{"msvcp140.dll"} },null,null).Contains("vc++ runtime   missing msvcp140.dll")
+            && PcReadiness.Report(new PcFacts { RuntimeMissing = new string[0] },null,null).Contains("vc++ runtime   present"),"the report says the Visual C++ files");
         string report = PcReadiness.Report(PcFacts.Sample(),@"C:\Games",null);
         need(report.Contains("memory speed   6000 of 6000 MT/s") && !report.Contains("ROG"),"the report names no board model");
         need(report.Contains("core isolation unknown") && PcReadiness.Report(new PcFacts { Hvci = true, Vbs = true },null,null).Contains("core isolation memory integrity on"),

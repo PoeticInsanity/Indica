@@ -146,7 +146,7 @@ every `--interval` seconds (1 by default) until the game ends or `--count` lines
   games and the cache (a hard disk is said), the free space, the graphics driver's timeout (TDR), hardware-accelerated
   GPU scheduling, Windows Game Mode, memory integrity (core isolation), the power plan, Windows' power mode and the battery, the main screen's refresh rate and,
   with two graphics cards, the one it is plugged into, programs known to
-  conflict (key remappers, overlays), the Visual C++ runtime, the processor's instructions, the game's GDK files and version, Common Controls 6. The
+  conflict (key remappers, overlays), the processor's instructions, the game's GDK files and version, Common Controls 6. The
   result counts them (`ok`, `warn`, `fail`, `unknown`, `verdict`).
 - `crash list` gives one `crash` line a report, newest first (20 by default): `id`, `at`, `game` (when a session of the
   library matches), `cause`, `module` (the faulting module), `summary`, `rule` (a known cause: `amd-compiler`,

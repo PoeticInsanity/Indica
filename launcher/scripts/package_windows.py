@@ -99,6 +99,22 @@ AGILITY = {
 }
 
 
+VC_RUNTIME = {
+    "msvcp140.dll": "7c26614e1d733892c2deac7e245ce115504b1d80592dd0a01b08e3e5a55f89ca",
+    "vcruntime140.dll": "d1f4225df2cd877dbf130d5668a021dce3f94118455ff5ec952061c30afc9ce7",
+    "vcruntime140_1.dll": "a7146c08f89fe5b04541ab507cdb59ff7b44534d4ba3c668a426c6450a03434e",
+}
+VC_RUNTIME_BUNDLE = ROOT.parent / "bin/native"
+
+
+def vc_runtime_files():
+    files = {name: (VC_RUNTIME_BUNDLE / name).read_bytes() for name in VC_RUNTIME}
+    for name, data in files.items():
+        if hashlib.sha256(data).hexdigest() != VC_RUNTIME[name]:
+            raise ValueError(f"SHA-256 mismatch for bin/native/{name}")
+    return files
+
+
 FSR = {
     "amd_fidelityfx_denoiser_dx12.dll": "4ca5182d5c8a855441e0c82673716e4776f9afcfadfdb4225d2fc6113b0f853c",
     "LICENSE-FidelityFX.txt": "32357259b965d6a8001e9e508ba60eda6034027c5923a7d226ffbaff813c2bfb",
@@ -390,6 +406,7 @@ def engine_files(folder):
     for name in SDL3:
         if (folder / name).is_file():
             files[name] = pinned(folder, sums, name)
+    files.update(vc_runtime_files())
     files.update(mfg_unlocker_files(folder))
     files.update(xess_files(folder))
     manifests = folder / "manifest"

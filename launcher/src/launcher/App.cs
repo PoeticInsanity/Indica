@@ -276,13 +276,20 @@ internal static class Product {
 }
 internal static class Engine {
     internal static string Folder { get { return Path.Combine(Product.Base,"native"); } }
-    internal static void Check(string folder) {
+    internal static readonly string[] Runtime = { "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll" };
+    internal static string[] MissingRuntime(string folder,string system) {
+        return Runtime.Where(name => !File.Exists(Path.Combine(folder,name)) && !File.Exists(Path.Combine(system,name))).ToArray();
+    }
+    internal static void Check(string folder) { Check(folder,Environment.SystemDirectory); }
+    internal static void Check(string folder,string system) {
         string shaders = Path.Combine(folder,"shader-replace"), agility = Path.Combine(folder,"D3D12");
         bool any;
         try { any = Directory.Exists(shaders) && Directory.EnumerateFiles(shaders,"*.dxil").Any(); }
         catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException)) throw; any = false; }
         if (!any) throw new Problem("engineShadersMissing",shaders);
         if (!File.Exists(Path.Combine(agility,"D3D12Core.dll"))) throw new Problem("engineAgilityMissing",agility);
+        var runtime = MissingRuntime(folder,system);
+        if (runtime.Length > 0) throw new Problem("engineRuntimeMissing",String.Join(", ",runtime));
     }
     internal static bool HasDlss(string folder) { return File.Exists(Path.Combine(folder,"streamline","nvngx_dlss.dll")); }
     internal static bool HasFsr(string folder) { return Directory.Exists(Path.Combine(folder,"fsr")); }

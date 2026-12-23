@@ -62,7 +62,7 @@ internal sealed class ReadyFacts {
 
 internal static class ReadyChecks {
     static readonly Dictionary<string,string> Anchors = new Dictionary<string,string> {
-        {"cpuFeatures","cpu"}, {"ramSpeed","ram"}, {"ramSticks","ram"}, {"vcRuntime","windows"}, {"memoryIntegrity","windows"}, {"tdr","driver"}, {"gameDrive","disk"}, {"cacheDrive","disk"} };
+        {"cpuFeatures","cpu"}, {"ramSpeed","ram"}, {"ramSticks","ram"}, {"memoryIntegrity","windows"}, {"tdr","driver"}, {"gameDrive","disk"}, {"cacheDrive","disk"} };
     const int ShownImports = 8;
 
     internal static List<HardwareCheck> Rows(ReadyFacts f) {

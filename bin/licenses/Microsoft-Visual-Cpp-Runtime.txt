@@ -1,0 +1,16 @@
+Microsoft Visual C++ runtime 14.51.36247.0
+© Microsoft Corporation. All rights reserved.
+
+Files, beside the engine in native\:
+  msvcp140.dll
+  vcruntime140.dll
+  vcruntime140_1.dll
+
+They are Microsoft's own files, unmodified and with their signature, from the folder
+VC\Redist\MSVC\14.51.36231\x64\Microsoft.VC145.CRT of Microsoft Visual Studio 2026. Microsoft lists
+them among the files a program may carry with it, under the license terms of Visual Studio:
+
+  https://aka.ms/vs/18/redistribution
+  https://visualstudio.microsoft.com/license-terms/
+
+They stay under these terms. The license of Coroq does not cover them.

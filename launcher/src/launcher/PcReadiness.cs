@@ -48,7 +48,6 @@ internal static class PcReadiness {
         "SSE4.1", "SSE4.2", "POPCNT", "CMPXCHG16B" };
     internal const int AllFeatures = (1 << 15) - 1;
     internal static readonly Guid PowerSaver = new Guid("a1841308-3541-4fab-bc81-f71556f20b4a");
-    internal static readonly string[] Runtimes = { "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll" };
 
     internal static readonly KeyValuePair<string,string>[] Remappers = {
         Pair("ds4windows","DS4Windows"), Pair("dsx","DSX"), Pair("rewasd","reWASD"), Pair("rewasdengine","reWASD"), Pair("x360ce","x360ce"),
@@ -76,7 +75,7 @@ internal static class PcReadiness {
         Try(delegate { luids = HardwareProbe.Luids(); });
         Try(delegate { ScreenCard(f,hardware,luids); });
         Try(delegate { f.Hags = LiveHags(hardware,luids); });
-        Try(delegate { f.RuntimeMissing = MissingRuntimes(Environment.GetFolderPath(Environment.SpecialFolder.System),Engine.Folder); });
+        Try(delegate { f.RuntimeMissing = Engine.MissingRuntime(Engine.Folder,Environment.SystemDirectory); });
         foreach (string folder in (folders ?? new string[0]).Where(s => !String.IsNullOrEmpty(s))) {
             string root = DriveOf(folder);
             if (root == null || f.Seek.ContainsKey(root)) continue;
@@ -292,10 +291,6 @@ internal static class PcReadiness {
         }
     }
 
-    internal static string[] MissingRuntimes(string system,string engine) {
-        return Runtimes.Where(name => !File.Exists(Path.Combine(system,name)) && (engine == null || !File.Exists(Path.Combine(engine,name)))).ToArray();
-    }
-
     internal static string DriveOf(string folder) {
         try {
             string root = Path.GetPathRoot(Path.GetFullPath(folder));
@@ -475,8 +470,6 @@ internal static class PcReadiness {
         var missing = MissingFeatures(f.CpuFeatures);
         if (missing.Count > 0)
             rows.Add(Warn("cpuFeatures","\uE9F5",l.T("checkCpuFeatures"),l.T("cpuFeaturesMissing",l.Series(missing)),l.T("adviceCpuFeatures"),CheckState.Fail));
-        if (f.RuntimeMissing != null && f.RuntimeMissing.Length > 0)
-            rows.Add(Warn("vcRuntime","\uE7B8",l.T("checkVcRuntime"),l.T("vcRuntimeMissing",l.Series(f.RuntimeMissing)),l.T("adviceVcRuntime")));
         if (RamBelowRated(f.RamConfigured,f.RamRated))
             rows.Add(Warn("ramSpeed","\uE964",l.T("checkRamSpeed"),l.T("ramSpeedValue",f.RamConfigured,f.RamRated),l.T("adviceRamSpeed")));
         if (f.RamLayout == RamLayout.OneStick)

@@ -27,6 +27,7 @@ per component.
 | NVIDIA DLSS, DLSS Ray Reconstruction, DLSS frame generation, DLSS 5 neural rendering 310.9.16 (experimental, RTX 50, unofficial on RTX 40) and Reflex Frame Warp (`streamline\`) | NVIDIA RTX SDK | `licenses/NVIDIA-DLSS.txt`, `licenses/NVIDIA-Reflex.txt` |
 | NVIDIA Streamline 2.14.16 (`streamline\sl.*.dll`: DLSS frame generation on RTX 20 and 30, unofficial) | MIT | `licenses/NVIDIA-Streamline-MIT.txt` |
 | Microsoft DirectX 12 Agility SDK (`D3D12\`) | Microsoft (licence terms) | `licenses/D3D12-Agility-SDK-Microsoft.txt` |
+| Microsoft Visual C++ runtime 14.51 (`msvcp140.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`, unmodified) | Microsoft (licence terms) | `licenses/Microsoft-Visual-Cpp-Runtime.txt` |
 | D3D12 Memory Allocator (in the engine; its TLSF search carries a fix from VulkanMemoryAllocator, also MIT, Advanced Micro Devices) | MIT | `licenses/D3D12MA-MIT.txt`, `licenses/D3D12MA-NOTICES.txt` |
 | mimalloc 3.3.2 and `libmimalloc-sys` 0.1.49 (in the engine) | MIT | `licenses/mimalloc-MIT.txt`, `licenses/libmimalloc-sys-MIT.txt` |
 | NVIDIA Image Scaling SDK (in the engine) | MIT | `licenses/NIS-MIT.txt` |
