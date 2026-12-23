@@ -1235,6 +1235,7 @@ pub fn resetting() {
         if was != NOT_TAKEN {
             super::change::begins();
             super::first_picture::begins(sizes.0, sizes.1);
+            crate::memory::copy_back::buffers::made_again();
         }
         crate::memory::card_budget::upscaler_changed(added);
         memory_around_change();

@@ -39,57 +39,130 @@ const CASES: usize = 5;
 struct Block {
     buffer: ID3D12Resource,
     data: usize,
+    at: u64,
     size: u64,
 }
 
 impl Block {
     fn make(size: u64) -> Option<Block> {
-        let host = crate::host::host()?;
-        let heap = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_READBACK, ..Default::default() };
-        let desc = D3D12_RESOURCE_DESC {
-            Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
-            Width: size.max(1),
-            Height: 1,
-            DepthOrArraySize: 1,
-            MipLevels: 1,
-            SampleDesc: windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
-            Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
-            ..Default::default()
-        };
-        let mut buffer: Option<ID3D12Resource> = None;
-        let made = unsafe {
-            host.device.CreateCommittedResource(
-                &heap,
-                D3D12_HEAP_FLAG_NONE,
-                &desc,
-                D3D12_RESOURCE_STATE_COPY_DEST,
-                None,
-                &mut buffer,
-            )
-        };
-        if let Err(e) = made {
-            once!(error = %e, size, "readback buffers: none could be made for a texture the card writes and the CPU reads (said once)");
-            return None;
-        }
-        let buffer = buffer?;
-        crate::memory::host_pools::committed(crate::memory::host_pools::Pool::ReadBack, &heap, &buffer);
-        let mut data = std::ptr::null_mut();
-        unsafe {
-            if buffer.Map(0, None, Some(&mut data)).is_err() || data.is_null() {
-                return None;
-            }
-            std::ptr::write_bytes(data.cast::<u8>(), 0, size as usize);
-        }
+        let (buffer, data) = committed(size)?;
+        Some(Block::given(buffer, data, 0, size))
+    }
+
+    fn beside_others(size: u64) -> Option<Block> {
+        let mut row = ROW.lock().unwrap_or_else(|e| e.into_inner());
+        let (buffer, data, at) = row.next(size, committed)?;
+        Some(Block::given(buffer, data, at, size))
+    }
+
+    fn given(buffer: ID3D12Resource, data: usize, at: u64, size: u64) -> Block {
         add(MADE, 1);
         add(MADE_BYTES, size);
-        Some(Block { buffer, data: data as usize, size })
+        Block { buffer, data, at, size }
     }
 }
 
-fn release(block: Block) {
+fn committed(size: u64) -> Option<(ID3D12Resource, usize)> {
+    let host = crate::host::host()?;
+    let heap = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_READBACK, ..Default::default() };
+    let desc = D3D12_RESOURCE_DESC {
+        Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
+        Width: size.max(1),
+        Height: 1,
+        DepthOrArraySize: 1,
+        MipLevels: 1,
+        SampleDesc: windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+        Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
+        ..Default::default()
+    };
+    let mut buffer: Option<ID3D12Resource> = None;
+    let made = unsafe {
+        host.device.CreateCommittedResource(
+            &heap,
+            D3D12_HEAP_FLAG_NONE,
+            &desc,
+            D3D12_RESOURCE_STATE_COPY_DEST,
+            None,
+            &mut buffer,
+        )
+    };
+    if let Err(e) = made {
+        once!(error = %e, size, "readback buffers: none could be made for a texture the card writes and the CPU reads (said once)");
+        return None;
+    }
+    let buffer = buffer?;
+    crate::memory::host_pools::committed(crate::memory::host_pools::Pool::ReadBack, &heap, &buffer);
+    let mut data = std::ptr::null_mut();
+    unsafe {
+        if buffer.Map(0, None, Some(&mut data)).is_err() || data.is_null() {
+            return None;
+        }
+        std::ptr::write_bytes(data.cast::<u8>(), 0, size as usize);
+    }
+    Some((buffer, data as usize))
+}
+
+const PLACE: u64 = D3D12_DEFAULT_RESOURCE_PLACEMENT_ALIGNMENT as u64;
+
+fn places(size: u64) -> u64 {
+    size.max(1).next_multiple_of(PLACE)
+}
+
+struct Row<B> {
+    whole: Option<(B, usize)>,
+    size: u64,
+    taken: u64,
+}
+
+static ROW: Mutex<Row<ID3D12Resource>> = Mutex::new(Row::of(0));
+
+impl<B: Clone> Row<B> {
+    const fn of(size: u64) -> Row<B> {
+        Row { whole: None, size, taken: 0 }
+    }
+
+    fn next(&mut self, size: u64, make: impl FnOnce(u64) -> Option<(B, usize)>) -> Option<(B, usize, u64)> {
+        let (at, end) = (self.taken, self.taken + places(size));
+        if end > self.size {
+            return None;
+        }
+        if self.whole.is_none() {
+            self.whole = make(self.size);
+        }
+        let Some((buffer, data)) = &self.whole else {
+            self.size = 0;
+            return None;
+        };
+        self.taken = end;
+        Some((buffer.clone(), data + at as usize, at))
+    }
+}
+
+fn in_a_row() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = switch_on(std::env::var("COROQ_READBACKS_IN_A_ROW").ok().as_deref());
+        tracing::info!(
+            on,
+            "readback buffers: those the title makes again at a change of mode are made {} (COROQ_READBACKS_IN_A_ROW)",
+            if on { "side by side in one buffer" } else { "one by one" }
+        );
+        on
+    })
+}
+
+pub(crate) fn made_again() {
+    let size = if in_a_row() { kept().by_resource.values().map(|k| places(k.size)).sum() } else { 0 };
+    let former = std::mem::replace(&mut *ROW.lock().unwrap_or_else(|e| e.into_inner()), Row::of(size));
+    if let Some((buffer, _)) = former.whole {
+        crate::host::retire_aside(buffer);
+    }
+}
+
+fn release(buffer: ID3D12Resource, size: u64) {
     add(RELEASED, 1);
-    add(RELEASED_BYTES, block.size);
-    crate::host::retire(block.buffer);
+    add(RELEASED_BYTES, size);
+    crate::host::retire(buffer);
 }
 
 pub(crate) struct Kept {
@@ -327,7 +400,8 @@ fn make_kept(resource: usize, case: Case) -> Result<usize, &'static str> {
              (console: plain, row pitch): its readers find texels elsewhere than the console's"
         );
     }
-    let block = Block::make(total).ok_or("no read-back buffer")?;
+    let block = Block::beside_others(total).or_else(|| Block::make(total)).ok_or("no read-back buffer")?;
+    footprint.Offset = block.at;
     let k = Arc::new(Kept {
         case,
         buffer: block.buffer,
@@ -345,7 +419,7 @@ fn make_kept(resource: usize, case: Case) -> Result<usize, &'static str> {
         if let Some(other) = kepts.by_resource.get(&resource) {
             let data = other.data;
             drop(kepts);
-            release(Block { buffer: k.buffer.clone(), data: k.data, size: k.size });
+            release(k.buffer.clone(), k.size);
             return Ok(data);
         }
         kepts.by_resource.insert(resource, k.clone());
@@ -567,7 +641,7 @@ pub fn item_free(block: usize) -> bool {
         return false;
     };
     add(ITEMS_FREED, 1);
-    release(b.block);
+    release(b.block.buffer, b.block.size);
     true
 }
 
@@ -717,7 +791,7 @@ pub(super) fn report(frames: f64) {
 mod cut_tests {
     use std::sync::Arc;
 
-    use super::{CutHold, settle_cut, switch_on};
+    use super::{CutHold, PLACE, Row, settle_cut, switch_on};
 
     #[test]
     fn a_cut_submission_copies_back_once_behind_its_last_part() {
@@ -733,5 +807,25 @@ mod cut_tests {
         assert!(cut.0.lock().unwrap().is_empty());
         let plain = settle_cut::<u32, u32>(&[], None, vec![(a.clone(), 1)]);
         assert_eq!(plain.len(), 1);
+    }
+
+    #[test]
+    fn what_is_made_again_lies_side_by_side_in_one_buffer_made_once() {
+        let mut row = Row::<u32>::of(4 * PLACE);
+        let mut made = 0;
+        let sizes = [1, PLACE, PLACE + 1, 1];
+        let given = sizes.map(|size| {
+            row.next(size, |whole| {
+                made += 1;
+                (whole == 4 * PLACE).then_some((7, 0x1000))
+            })
+        });
+        let at = |place: u64| Some((7, 0x1000 + (place * PLACE) as usize, place * PLACE));
+        assert_eq!(given, [at(0), at(1), at(2), None], "one that was not there before finds no place left");
+        assert_eq!(made, 1);
+        let mut refused = Row::<u32>::of(4 * PLACE);
+        assert_eq!(refused.next(1, |_| None), None);
+        assert_eq!(refused.next(1, |_| panic!("asked again")), None);
+        assert_eq!(Row::<u32>::of(0).next(1, |_| panic!("nothing is made again")), None);
     }
 }

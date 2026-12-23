@@ -552,6 +552,57 @@ fn a_compute_queue_takes_every_list_recorded_for_it() {
 }
 
 #[test]
+fn what_the_processor_reads_is_copied_into_one_buffer_once_a_change_of_mode_makes_it_again() {
+    use crate::memory::copy_back::buffers::{Case, made_again, texture_buffer};
+    const NAME: &str = "what_the_processor_reads_is_copied_into_one_buffer_once_a_change_of_mode_makes_it_again";
+    const TEXELS: usize = 256 * 128;
+    const BYTES: usize = size_of::<u32>() * TEXELS;
+    const COMMON: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATE_COMMON;
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), NAME, true);
+    }
+    let host = host_that_says_what_is_wrong(&["COROQ_D3D12_DEBUG"]);
+    let card = Card::new(host);
+    let source = texture(R32_UINT, UNORDERED, 0);
+    let from = resource::host_side(source).expect("a host texture").0;
+    let let_go = |resource: This| {
+        let release: extern "system" fn(This) -> u32 = unsafe { std::mem::transmute((*resource).table().add(2).read()) };
+        assert_eq!(release(resource), 0);
+    };
+    let read_back = |textures: [This; 3], word: u32| {
+        let at = textures.map(|resource| texture_buffer(resource as usize, Case::WaterTarget).expect("a buffer"));
+        for (n, &resource) in textures.iter().enumerate() {
+            card.filled_in(host, (&from.texture, 0), COMMON, word + n as u32);
+            let list = list_of(0);
+            moves(list, &[entry(source, [0, 7], [ACCESS_COMMON, 0x800]), entry(resource, [0, 8], [ACCESS_COMMON, 0x400])]);
+            copy_resource(list, resource, source);
+            moves(list, &[entry(source, [7, 0], [0x800, ACCESS_COMMON]), entry(resource, [8, 0], [0x400, ACCESS_COMMON])]);
+            landed(sent(list, GRAPHICS, "a texture the processor reads"), "a texture the processor reads");
+        }
+        for (n, &at) in at.iter().enumerate() {
+            let texels = unsafe { std::slice::from_raw_parts(at as *const u32, TEXELS) };
+            assert!(texels.iter().all(|&texel| texel == word + n as u32), "texture {n} of {word:#x}");
+        }
+        at
+    };
+    let new = || [(); 3].map(|()| texture(R32_UINT, UNORDERED, 0));
+
+    let former = new();
+    read_back(former, 0x1111_1110);
+    made_again();
+    former.into_iter().for_each(let_go);
+    let next = new();
+    let at = read_back(next, 0x2222_2220);
+    assert_eq!([at[1] - at[0], at[2] - at[1]], [BYTES; 2], "side by side");
+    let one_more = texture_buffer(source as usize, Case::ReadMap).expect("one that was not there before");
+    assert!(!(at[0]..at[0] + 3 * BYTES).contains(&one_more));
+    made_again();
+    next.into_iter().for_each(let_go);
+    let again = read_back(new(), 0x3333_3330);
+    assert_eq!([again[1] - again[0], again[2] - again[1]], [BYTES; 2], "at the next change too");
+}
+
+#[test]
 fn a_twin_holds_pages_only_around_the_title_writing_through_it() {
     use crate::textures::resource::twin_pages::give_back;
     const LAMP: [u16; 3] = [512, 256, 6];
