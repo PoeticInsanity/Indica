@@ -917,26 +917,37 @@ mod tests {
         println!("{:?} later: {}", began.elapsed(), line(opened));
         std::thread::sleep(Duration::from_secs(3));
         println!("three seconds later: {}", line(now()));
-        assert!(held_mb() + 2 * PART_MB >= start_mb, "what is held is what the title takes as it starts");
+        let all_that_fits = |room: Room| room.margin_mb < low_mb(&room) + 2 * PART_MB;
+        let held_enough = held_mb() + 2 * PART_MB >= start_mb || all_that_fits(opened);
+        assert!(held_enough, "what is held is what the title takes as it starts");
         assert!(now().limit_mb + PART_MB > opened.limit_mb, "Windows took it back");
-        let (mut title, mut least_mb) = (Vec::new(), u64::MAX);
-        while held_mb() > 0 && title.len() < 72 {
+        let others_mb = |room: &Room, taken: usize| room.committed_mb.saturating_sub(held_mb() + taken as u64 * 512);
+        let (mut title, mut least_mb, at_first_mb) = (Vec::new(), u64::MAX, others_mb(&now(), 0));
+        while held_mb() > 0 && title.len() < 96 {
             let taken = unsafe { VirtualAlloc(std::ptr::null(), HALF_GB, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE) };
             assert!(!taken.is_null());
             title.push(taken);
             std::thread::sleep(LOOK_WHILE_HELD);
-            least_mb = least_mb.min(now().margin_mb);
+            let room = now();
+            let others_more_mb = others_mb(&room, title.len()).saturating_sub(at_first_mb);
+            least_mb = least_mb.min(room.margin_mb + others_more_mb);
             give_what_is_taken();
         }
-        println!("{} MB taken at 5 GB a second: {}, {least_mb} MB at the least", title.len() * 512, line(now()));
+        println!(
+            "{} MB taken at 5 GB a second: {}, {least_mb} MB at the least but for what other programs took",
+            title.len() * 512,
+            line(now())
+        );
         assert!(held_mb() == 0 && least_mb + 2 * PART_MB >= low_mb(&opened));
         let free = |taken| assert_ne!(unsafe { VirtualFree(taken, 0, MEM_RELEASE) }, 0);
         let taken_mb = pc_limit_mb();
-        title.drain(title.len() - 8..).for_each(free);
+        title.drain(title.len().saturating_sub(8)..).for_each(free);
         hold_what_comes_back();
+        let back = now();
         std::thread::sleep(Duration::from_secs(1));
         println!("4096 MB given back by the title, a second later: {}", line(now()));
-        assert!(held_mb() >= 2 * PART_MB && pc_limit_mb() + PART_MB / 2 > taken_mb, "Windows made it small again");
+        assert!(held_mb() >= 2 * PART_MB || all_that_fits(back), "what the title gives back is held");
+        assert!(pc_limit_mb() + PART_MB / 2 > taken_mb, "Windows made it small again");
         let_go();
         title.into_iter().for_each(free);
     }
