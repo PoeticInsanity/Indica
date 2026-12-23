@@ -347,7 +347,7 @@
   "panel.shader_badge": "Aviso de preparación de shaders",
   "panel.key_refused": "Tecla reservada",
   "panel.help.console": "Series S: sus ajustes, a 1080p en una pantalla 16:9 salvo que se elija una resolución.",
-  "panel.help.reflex": "Se aparta cuando solo costaría fotogramas. Boost mantiene alta la frecuencia de la tarjeta. Mientras Coroq genera fotogramas, puede actuar su propia baja latencia.",
+  "panel.help.reflex": "La baja latencia de Coroq sustituye a la del controlador y cuesta menos fotogramas. Reflex toma el relevo cuando un límite de fotogramas o la pantalla marca el ritmo. Boost mantiene alta la frecuencia de la tarjeta.",
   "panel.help.display": "Alt+Intro o F11 también lo cambian.",
   "panel.help.aspect": "Cuando la pantalla y la imagen no tienen la misma forma. Estirado deforma la imagen.",
   "menu.shape": "Relación de aspecto",

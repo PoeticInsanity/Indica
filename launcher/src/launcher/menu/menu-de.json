@@ -347,7 +347,7 @@
   "panel.shader_badge": "Anzeige der Shader-Vorbereitung",
   "panel.key_refused": "Taste reserviert",
   "panel.help.console": "Series S: ihre Einstellungen, auf einem 16:9-Bildschirm in 1080p, solange keine Auflösung gewählt ist.",
-  "panel.help.reflex": "Setzt aus, wenn es nur Bilder kosten würde. Boost hält die Taktraten der Karte hoch. Solange Coroq Bilder generiert, kann seine eigene niedrige Latenz übernehmen.",
+  "panel.help.reflex": "Coroqs eigene niedrige Latenz ersetzt die des Treibers und kostet weniger Bilder. Reflex übernimmt, wenn ein Bildratenlimit oder der Bildschirm den Takt vorgibt. Boost hält die Taktraten der Karte hoch.",
   "panel.help.display": "Alt+Eingabe oder F11 schalten ebenfalls um.",
   "panel.help.aspect": "Wenn Bildschirm und Bild verschiedene Formate haben. Gestreckt verzerrt das Bild.",
   "menu.shape": "Seitenverhältnis",

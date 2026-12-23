@@ -8,7 +8,7 @@ use std::time::Instant;
 
 use smallvec::SmallVec;
 
-use super::sleep_cost::SleepCost;
+use super::sleep_cost::{REST_MOST, SleepCost};
 use super::worth::{Rate, WORTH_US};
 use super::{Api, Calls, FRAME_COUNTER, FrameReport, LatencyResult, make_version};
 use crate::diag::turns::Turns;
@@ -240,6 +240,8 @@ pub(super) enum Change {
 }
 
 pub(super) struct CpuBound {
+    own: bool,
+    paced_us: u64,
     presents: [u64; WINDOW],
     at: usize,
     calm: u32,
@@ -261,10 +263,17 @@ pub(super) const EASE_FRAMES: u32 = 128;
 const BUSY_PERCENT: [u64; 2] = [88, 96];
 const WAIT_US: [u64; 2] = [500, 2_000];
 const PRESENT_US: [u64; 2] = [2_000, 5_000];
+const PACED: u64 = 16;
 
 impl CpuBound {
     pub(super) const fn new() -> Self {
+        Self::left_to_ours(false)
+    }
+
+    const fn left_to_ours(own: bool) -> Self {
         Self {
+            own,
+            paced_us: 0,
             presents: [0; WINDOW],
             at: 0,
             calm: 0,
@@ -287,10 +296,15 @@ impl CpuBound {
         if held {
             return Some(Keeps::Pacing);
         }
+        let blocked = self.present_us() >= PRESENT_US[level];
+        if self.own {
+            let capped = load.limit_us != 0 && load.capped && self.paced_us >= WAIT_US[level];
+            return blocked.then_some(Keeps::Present).or_else(|| capped.then_some(Keeps::Cap));
+        }
         let Some(busy) = busy else { return Some(Keeps::Unread) };
         let waits = [
             (load.gpu_wait_us >= WAIT_US[level], Keeps::GpuWait),
-            (self.present_us() >= PRESENT_US[level], Keeps::Present),
+            (blocked, Keeps::Present),
             (load.capped && load.paced_us >= WAIT_US[level], Keeps::Cap),
         ]
         .into_iter()
@@ -302,6 +316,9 @@ impl CpuBound {
     }
 
     fn ease(&mut self, keeps: Option<Keeps>) {
+        if self.own {
+            return;
+        }
         match keeps {
             None => self.eased += 1,
             Some(Keeps::GpuBusy) => self.eased = self.eased.saturating_sub(1),
@@ -316,6 +333,7 @@ impl CpuBound {
     pub(super) fn frame(&mut self, load: Load, busy: Option<u64>, held: bool) -> Option<Change> {
         self.presents[self.at] = load.present_us;
         self.at = (self.at + 1) % WINDOW;
+        self.paced_us = (self.paced_us * (PACED - 1) + load.paced_us) / PACED;
         let full = busy.is_some_and(|busy| busy >= BUSY_PERCENT[1]);
         self.busy = if full { self.busy.saturating_add(1) } else { 0 };
         let read = busy.filter(|_| !held);
@@ -331,7 +349,7 @@ impl CpuBound {
             self.kept[why as usize] += 1;
         }
         let Some(frames) = self.without else {
-            let cost = match read {
+            let cost = match read.filter(|_| !self.own) {
                 Some(busy) => self.cost.asleep(load, busy),
                 None => {
                     self.cost.restart();
@@ -345,7 +363,7 @@ impl CpuBound {
                 return None;
             }
             let (images, useful_us) = (std::mem::take(&mut self.calm), std::mem::take(&mut self.useful_us));
-            if cost.is_none() && useful_us >= WORTH_US * u64::from(images) {
+            if cost.is_none() && !self.own && useful_us >= WORTH_US * u64::from(images) {
                 self.kept[Keeps::Worth as usize] += images;
                 return None;
             }
@@ -363,8 +381,9 @@ impl CpuBound {
             }
             return None;
         };
-        if why.card() && frames < SHORT_STRETCH {
-            self.need = (self.need * 2).min(CALM_MOST);
+        let (counts, most) = if self.own { (why != Keeps::Pacing, REST_MOST) } else { (why.card(), CALM_MOST) };
+        if counts && frames < SHORT_STRETCH {
+            self.need = (self.need * 2).min(most);
         }
         self.eased = 0;
         self.without = None;
@@ -440,12 +459,20 @@ impl Watch {
 
     pub(super) fn reset(&mut self, generation: u64, since: u64) {
         self.generation = generation;
-        self.bound = CpuBound::new();
+        self.bound = CpuBound::left_to_ours(self.bound.own);
         self.reading = Err(Unread::Not);
         self.seen = 0;
         self.next = 0;
         self.since = self.since.max(since);
         self.changed = self.since;
+    }
+
+    pub(super) fn leave_it(&mut self, own: bool) -> bool {
+        let changes = self.bound.own != own;
+        if changes {
+            self.bound = CpuBound::left_to_ours(own);
+        }
+        changes
     }
 
     pub(super) fn frame(&mut self, api: &Api, load: Load, held: bool, stamp: impl Fn() -> Stamp) -> Option<Change> {
@@ -916,7 +943,10 @@ mod tests {
     }
 
     fn played(images: u32, of: impl Fn(u32, bool) -> (Load, u64)) -> (CpuBound, Vec<(u32, Change)>, u32) {
-        let mut s = CpuBound::new();
+        played_from(CpuBound::new(), images, of)
+    }
+
+    fn played_from(mut s: CpuBound, images: u32, of: impl Fn(u32, bool) -> (Load, u64)) -> (CpuBound, Vec<(u32, Change)>, u32) {
         let (mut changes, mut asleep) = (Vec::new(), 0);
         for n in 0..images {
             let sleeps = s.without.is_none();
@@ -980,6 +1010,83 @@ mod tests {
         });
         assert!(s.cost.rests <= 9, "{}", s.cost.rests);
         assert!(asleep > 29_000, "{asleep}");
+    }
+
+    const LIMIT_US: u64 = 16_667;
+    const LIMITED: Load = Load { frame_us: LIMIT_US, limit_us: LIMIT_US, ..FREE };
+
+    fn left() -> CpuBound {
+        let mut s = CpuBound::left_to_ours(true);
+        assert_eq!(until(&mut s, FREE, 99, 40), Some((CALM_FRAMES, Change::Begins)));
+        s
+    }
+
+    #[test]
+    fn left_to_the_engine_s_wait_only_a_limit_or_generation_brings_the_sleep_back() {
+        for (load, busy) in [
+            (FREE, Some(99)),
+            (FREE, None),
+            (Load { gpu_wait_us: 9_000, useful_us: 9_000, slept_us: 9_000, ..FREE }, Some(99)),
+            (Load { paced_us: 9_000, ..FREE }, Some(60)),
+            (Load { paced_us: 9_000, capped: false, ..LIMITED }, Some(60)),
+        ] {
+            let mut s = left();
+            assert!((0..2_000).all(|_| s.frame(load, busy, false).is_none()), "{load:?}");
+        }
+        assert_eq!(left().frame(FREE, None, true), Some(Change::Ends(Keeps::Pacing)));
+        let blocked = Load { present_us: 9_000, ..FREE };
+        assert_eq!(until(&mut left(), blocked, 60, 8), Some((3, Change::Ends(Keeps::Present))));
+        let mut s = left();
+        assert_eq!(s.frame(Load { paced_us: 20_000, ..LIMITED }, Some(60), false), None, "one image that waited says nothing");
+        let held = until(&mut left(), Load { paced_us: 4_000, ..LIMITED }, 60, 40);
+        assert!(matches!(held, Some((8..=16, Change::Ends(Keeps::Cap)))), "{held:?}");
+    }
+
+    #[test]
+    fn a_scene_near_its_limit_has_one_wait_and_keeps_it() {
+        use super::super::worth::Rate;
+        const SLEEP_COSTS_US: u64 = 1_200;
+        let scene = |work_us: u64| {
+            let rate = std::cell::RefCell::new(Rate::new());
+            let (_, changes, asleep) = played_from(CpuBound::left_to_ours(true), 6_000, |n, sleeps| {
+                let uneven = [0, 700, 300, 1_100, 200, 900][n as usize % 6];
+                let work_us = work_us - 533 + uneven + if sleeps { SLEEP_COSTS_US } else { 0 };
+                let frame_us = work_us.max(LIMIT_US);
+                let capped = rate.borrow_mut().reaches(frame_us, LIMIT_US);
+                (Load { frame_us, paced_us: frame_us - work_us, capped, ..LIMITED }, 70)
+            });
+            (changes.into_iter().map(|(_, change)| change).collect::<Vec<_>>(), asleep)
+        };
+        for work_us in [18_500, 17_000, 16_600, 16_000, 15_400] {
+            let (changes, asleep) = scene(work_us);
+            assert_eq!(changes, [Change::Begins], "{work_us} us of work");
+            assert!(asleep < 200, "{work_us} us of work: {asleep}");
+        }
+        for work_us in [14_400, 13_500, 9_000] {
+            let (changes, asleep) = scene(work_us);
+            assert_eq!(changes, [], "{work_us} us of work");
+            assert_eq!(asleep, 6_000);
+        }
+    }
+
+    #[test]
+    fn a_screen_that_only_the_sleep_does_not_wait_for_is_seldom_asked_again() {
+        let (_, changes, asleep) = played_from(CpuBound::left_to_ours(true), 30_000, |_, sleeps| {
+            (Load { present_us: if sleeps { 400 } else { 9_000 }, ..FREE }, 70)
+        });
+        assert!(changes.len() <= 28 && asleep > 29_900, "{} changes, {asleep} with the sleep", changes.len());
+    }
+
+    #[test]
+    fn each_side_starts_anew_when_the_sleep_is_left_or_taken_back() {
+        let mut w = Watch::new();
+        assert!(!w.leave_it(false) && w.leave_it(true) && !w.leave_it(true));
+        assert_eq!(until(&mut w.bound, FREE, 99, 40), Some((CALM_FRAMES, Change::Begins)));
+        w.reset(5, 9);
+        assert!(w.bound.own && w.bound.without.is_none(), "a new mode for the driver keeps the side");
+        assert_eq!(until(&mut w.bound, FREE, 99, 40), Some((CALM_FRAMES, Change::Begins)));
+        assert!(w.leave_it(false));
+        assert_eq!(until(&mut w.bound, FREE, 99, 2_000), None, "a busy card keeps the driver's sleep, as before");
     }
 
     #[test]

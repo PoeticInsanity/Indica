@@ -164,6 +164,15 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   was two or three times, a second each. The pipelines the world waits for are made after that work, so they are ready
   sooner. The launcher's look at what is left to prepare, before each start, reads its two lists the same way. Coroq's
   launch window still stays up to three seconds after them for a menu that is not on the screen yet.
+- **Upscaling and frame generation:** On NVIDIA cards, with Reflex on On or Boost, Coroq's own low latency now stands in
+  for the driver's sleep without generated frames too. That sleep leaves the card without work. On a GeForce RTX 5080 at
+  2560x1440, the game draws 62.0 frames per second instead of 56.7 in the city and 53.5 instead of 50.5 on a fast road at
+  the console's settings, and 59.7 instead of 53.7 and 52.4 instead of 49.0 with DLSS Quality, for 1 to 2.5 ms more
+  between the update and the screen out of about 42; its slowest frames are shorter. Where a frame rate limit or the
+  screen sets the pace, Reflex waits as before. Boost keeps the card's clocks high with either, also where Reflex pauses.
+  The performance panel (F9) names the one at work. Off stays off, and nothing changes on AMD and Intel cards
+  (`COROQ_TICK_PACE=frames`: only while Coroq generates frames, as in 1.4.1; `0`: never).
+  `COROQ_TURNS=COROQ_TICK_PACE:8` compares both in one run.
 
 ### Fixed
 

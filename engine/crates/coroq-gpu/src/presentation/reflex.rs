@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use super::low_latency;
 use crate::host::SwapChain;
 use std::collections::VecDeque;
 use std::ffi::c_void;
@@ -16,6 +17,8 @@ mod choice;
 mod cpu_bound;
 #[cfg(test)]
 mod driver_tests;
+#[cfg(test)]
+mod left_to_ours_tests;
 mod frames;
 mod min_queue;
 mod nvapi;
@@ -473,6 +476,10 @@ static WATCH: Mutex<Watch> = Mutex::new(Watch::new());
 static CPU_BOUND: AtomicU64 = AtomicU64::new(0);
 static RESTING: AtomicBool = AtomicBool::new(false);
 
+pub(super) fn leaves_the_wait() -> bool {
+    Paths::given().driver.is_none() || RESTING.load(Relaxed) && low_latency::own_takes_over()
+}
+
 fn follows_cpu_bound_now() -> bool {
     follows_cpu_bound(LOW_LATENCY_ON.load(Relaxed), nvapi().is_some(), cpu_sleep_policy())
 }
@@ -482,7 +489,7 @@ fn pace_now(api: &'static Api, measuring: bool) -> (Option<u64>, bool) {
     let mut frames = frames();
     let boost = LAST_SLEEP_MODE.load(Relaxed) == Mode::Boost as u8;
     let give = |on: bool| {
-        let taken = nvapi_mode(api, on, on && boost) == 0;
+        let taken = nvapi_mode(api, on, boost && (on || low_latency::own_takes_over())) == 0;
         if !taken {
             REFUSED.note(Call::Mode);
         }
@@ -549,6 +556,10 @@ fn frame_load(load: Load) {
         watch.reset(0, FRAME_COUNTER.load(Relaxed));
         return;
     };
+    let own = low_latency::own_takes_over();
+    if watch.leave_it(own) {
+        CPU_BOUND.store(0, Relaxed);
+    }
     let load = if worth::on() {
         Load { capped: watch.rate.reaches(load.frame_us, load.limit_us), useful_us: load.slept_us, ..load }
     } else {
@@ -564,6 +575,12 @@ fn frame_load(load: Load) {
     let images = watch.bound.cost.left();
     drop(watch);
     match (change, sleeps) {
+        (Change::Begins, false) if own => tracing::info!(
+            ?reading,
+            present_us,
+            "Reflex: no frame limit holds the images; low latency mode paused, the engine's own wait takes the place of the \
+             driver's sleep (COROQ_TICK_PACE=frames: only while frames are generated)"
+        ),
         (Change::Begins, false) => tracing::info!(
             ?reading,
             present_us,

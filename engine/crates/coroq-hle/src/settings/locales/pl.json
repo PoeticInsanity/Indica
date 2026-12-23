@@ -401,7 +401,7 @@
   "panel.shader_badge": "Wskaźnik przygotowywania shaderów",
   "panel.key_refused": "Klawisz zastrzeżony",
   "panel.help.console": "Ustawienia Series S, w 1080p na ekranie 16:9, dopóki nie wybrano rozdzielczości.",
-  "panel.help.reflex": "Ustępuje, gdy kosztowałby tylko klatki. Boost utrzymuje wysokie taktowanie karty. Gdy Coroq generuje klatki, może go zastąpić niskie opóźnienie Coroq.",
+  "panel.help.reflex": "Niskie opóźnienie Coroq zastępuje to ze sterownika i kosztuje mniej klatek. Reflex przejmuje pracę, gdy tempo wyznacza limit klatek lub ekran. Boost utrzymuje wysokie taktowanie karty.",
   "panel.help.display": "Możesz też użyć Alt+Enter lub F11.",
   "panel.help.aspect": "Gdy ekran i obraz mają różne proporcje. Rozciągnięty zniekształca obraz.",
   "panel.help.key": "Nie można użyć klawiszy gry.",

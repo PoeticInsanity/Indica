@@ -401,7 +401,7 @@
   "panel.shader_badge": "Témoin de préparation des shaders",
   "panel.key_refused": "Touche réservée",
   "panel.help.console": "Series S : ses paramètres, en 1080p sur un écran 16:9 sauf si une résolution est choisie.",
-  "panel.help.reflex": "S’efface quand il ne ferait que coûter des images. Boost garde la carte à fréquence maximale. Quand Coroq génère des images, sa propre faible latence peut prendre le relais.",
+  "panel.help.reflex": "La faible latence de Coroq remplace celle du pilote et coûte moins d’images. Reflex reprend la main quand une limite d’images ou l’écran donne le rythme. Boost garde la carte à fréquence maximale.",
   "panel.help.display": "Alt+Entrée ou F11 basculent aussi.",
   "panel.help.aspect": "Quand l’écran et l’image n’ont pas le même format. Étiré déforme l’image.",
   "panel.help.key": "Les touches du jeu sont refusées.",

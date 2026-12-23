@@ -96,8 +96,9 @@ pub(super) fn on() -> bool {
             tracing::info!(
                 idle_us = idle_us(),
                 "low latency: the engine's own wait before a game tick{}, which counts every list of an image and \
-                 leaves the card with work (COROQ_TICK_PACE; COROQ_TICK_PACE_IDLE_US: the time without work it lets \
-                 the card have in an image, {IDLE_US} if not said)",
+                 leaves the card with work (COROQ_TICK_PACE: 0 never, frames only while the layer generates frames, 1 \
+                 also in place of the driver's sleep; COROQ_TICK_PACE_IDLE_US: the time without work it lets the card \
+                 have in an image, {IDLE_US} if not said)",
                 if own == OwnWait::Generating { ", while the layer generates frames" } else { "" }
             );
         }
@@ -105,8 +106,12 @@ pub(super) fn on() -> bool {
     })
 }
 
-pub(super) fn wait() {
+pub(in crate::presentation) fn turn() -> bool {
     static TURNS: Turns = Turns::of("COROQ_TICK_PACE");
+    TURNS.on()
+}
+
+pub(super) fn wait() {
     if !on() {
         return;
     }
@@ -117,7 +122,7 @@ pub(super) fn wait() {
     }
     let mut ticks = TICKS.lock().unwrap_or_else(PoisonError::into_inner);
     let (law, last) = &mut *ticks;
-    if !low_latency::own_at_work() || !TURNS.on() {
+    if !low_latency::own_at_work() {
         (*law, *last) = (Law::new(idle_us()), None);
         return;
     }
@@ -337,6 +342,7 @@ mod tests {
             in_a_process_of_its_own(module_path!(), "the_update_waits_while_the_layer_generates_frames_and_no_longer", false);
             return;
         }
+        unsafe { std::env::set_var("COROQ_TICK_PACE", "frames") };
         let waited = || {
             let (before, began) = (WAITED.load(Relaxed), Instant::now());
             for _ in 0..20 {

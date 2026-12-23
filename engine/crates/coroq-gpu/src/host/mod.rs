@@ -113,7 +113,7 @@ pub(crate) use objects::{
 };
 pub(crate) use present::{
     SwapChain, exclusive_window_event, match_display_format as display_format, presented,
-    screen_interval, shown_client, shown_dpi, shown_how, shown_window,
+    screen_interval, shown_client, shown_dpi, shown_how, shown_window, vsynced,
 };
 pub(crate) use present_queue::{Place, PresentQueue, swap_chain_queue, wrote_buffer};
 pub(crate) use removal::{

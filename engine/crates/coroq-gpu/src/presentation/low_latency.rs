@@ -167,7 +167,12 @@ pub(super) enum OwnWait {
     Always,
 }
 
+const WITH_FRAMES: &str = "frames";
+
 fn own_wait_by(value: Option<&str>, vendor: u32) -> OwnWait {
+    if value.is_some_and(|v| v.trim().eq_ignore_ascii_case(WITH_FRAMES)) {
+        return OwnWait::Generating;
+    }
     match vendor_profile::state(Lever::TickPace, value, vendor) {
         Some(false) => OwnWait::Never,
         Some(true) => OwnWait::Always,
@@ -206,8 +211,13 @@ fn own_waits(own: OwnWait, asked: bool, generating: bool, maker: bool) -> bool {
         }
 }
 
+pub(super) fn own_takes_over() -> bool {
+    own_wait() == OwnWait::Always && super::lead::own_turn() && !crate::host::vsynced()
+}
+
 pub(super) fn own_at_work() -> bool {
-    own_waits(own_wait(), asked(), super::lead::layer_generates(), maker_at_work())
+    let left_to_it = asked() && reflex::leaves_the_wait();
+    super::lead::own_turn() && own_waits(own_wait(), left_to_it, super::lead::layer_generates(), maker_at_work())
 }
 
 pub fn own_held_on() -> bool {
@@ -326,11 +336,12 @@ mod tests {
     }
 
     #[test]
-    fn the_engines_own_wait_comes_with_generated_frames_on_every_card_unless_it_is_said_otherwise() {
-        for vendor in [NVIDIA, AMD, INTEL, 0] {
+    fn the_engines_own_wait_comes_with_generated_frames_and_on_nvidia_cards_without_them_unless_it_is_said_otherwise() {
+        use OwnWait::{Always, Generating, Never};
+        for (vendor, unsaid) in [(NVIDIA, Always), (AMD, Generating), (INTEL, Generating), (0, Generating)] {
             assert_eq!(
-                [None, Some("auto"), Some("0"), Some(" 1 ")].map(|value| own_wait_by(value, vendor)),
-                [OwnWait::Generating, OwnWait::Generating, OwnWait::Never, OwnWait::Always],
+                [None, Some("auto"), Some("0"), Some(" 1 "), Some(" Frames ")].map(|value| own_wait_by(value, vendor)),
+                [unsaid, unsaid, Never, Always, Generating],
                 "{vendor:#06x}"
             );
         }
@@ -360,7 +371,7 @@ mod tests {
                 assert_eq!(asked(), level != Mode::Off);
                 reflex::requested()
             });
-            let beside = [Row::Reflex, Row::AntiLag, Row::Xell].into_iter().filter(|&row| own_wait_beside(row)).count();
+            let beside = [Row::AntiLag, Row::Xell].into_iter().filter(|&row| own_wait_beside(row)).count();
             println!("low latency: own {:?}, in {beside} menus, given to the maker {given:?}", own_wait());
             return;
         }
@@ -377,8 +388,9 @@ mod tests {
             said.lines().find_map(|line| Some(line.split_once("low latency: ")?.1.to_owned())).expect("what was given")
         };
         let own = ("COROQ_TICK_PACE", "1");
-        let alone = "own Always, in 3 menus, given to the maker [Off, Off, Off]";
-        let follows = "own Always, in 3 menus, given to the maker [Off, On, Boost]";
+        let alone = "own Always, in 2 menus, given to the maker [Off, Off, Off]";
+        let follows = "own Always, in 2 menus, given to the maker [Off, On, Boost]";
+        let stands_in = "own Always, in 0 menus, given to the maker [Off, On, Boost]";
         let generating = "own Generating, in 0 menus, given to the maker [Off, On, Boost]";
         let never = "own Never, in 0 menus, given to the maker [Off, On, Boost]";
         for (card, switch) in [("amd", ANTI_LAG), ("intel", XELL)] {
@@ -392,7 +404,9 @@ mod tests {
             assert_eq!(after(card, "", &[own, (ONE_ROW, "0")]), follows, "{card}");
         }
         assert_eq!(after("nvidia", "", &[own]), follows);
-        assert_eq!(after("nvidia", "", &[]), generating);
+        assert_eq!(after("nvidia", "", &[]), stands_in);
+        assert_eq!(after("nvidia", "", &[("COROQ_TICK_PACE", "frames")]), generating);
+        assert_eq!(after("nvidia", "", &[("COROQ_TICK_PACE", "0")]), never);
     }
 
     #[test]

@@ -5,6 +5,7 @@ mod pace;
 
 #[cfg(test)]
 pub(crate) use pace::Law;
+pub(super) use pace::turn as own_turn;
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};

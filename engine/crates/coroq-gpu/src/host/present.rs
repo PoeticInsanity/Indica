@@ -259,8 +259,16 @@ pub(crate) fn screen_interval() -> Option<std::time::Duration> {
     })
 }
 
+static SYNCED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn vsynced() -> bool {
+    SYNCED.load(Ordering::Relaxed)
+}
+
 fn note_vsync(swap_chain: &SwapChain) {
-    crate::submission::frame::note_vsync(vsync_period(swap_chain.vsync() && !swap_chain.tearing()));
+    let synced = swap_chain.vsync() && !swap_chain.tearing();
+    SYNCED.store(synced, Ordering::Relaxed);
+    crate::submission::frame::note_vsync(vsync_period(synced));
 }
 
 mod exclusive;
