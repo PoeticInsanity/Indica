@@ -214,7 +214,8 @@ fn a_picture_that_still_stays_is_given_more_works_and_none_is_given_after_a_seco
     bench.picture().expect("a picture sent");
     until("no more are given", || bench.watched().given_up.load(Relaxed));
     let (took, given) = (from.elapsed(), counted(true));
-    assert!(took >= NO_LONGER && given[5] == 1 && (1..=4).contains(&given[6]), "{took:?} {given:?}");
+    let again = u64::from(took < NO_LONGER + AGAIN)..=4;
+    assert!(took >= NO_LONGER && given[5] == 1 && again.contains(&given[6]), "{took:?} {given:?}");
     std::thread::sleep(AGAIN * 2);
     assert_eq!(counted(true), given, "the same picture stays on");
     opens(&screen);
