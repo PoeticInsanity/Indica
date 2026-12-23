@@ -31,7 +31,7 @@ Stable channel · 23 December 2026
 ## Known issues
 
 - The script fixes have not been tested in a mission yet: one that is already stuck may stay stuck.
-- Still untested on real hardware: the Radeon changes above, DLSS 5 on RTX 40, and lower latency with frame generation on AMD and Intel. If you have one of these cards, let us know how it runs.
+- Still untested on real hardware: the Radeon changes above, and lower latency with frame generation on AMD and Intel. If you have one of these cards, let us know how it runs. DLSS 5 on RTX 40 is now confirmed on an RTX 4090.
 
 # Coroq 1.4.1
 
