@@ -102,7 +102,7 @@ Tant que **DLSS 5** est sur Auto ou Activé, ses propres lignes suivent :
 | **Frame Warp** | Expérimental. Tourne l'image selon le dernier mouvement de caméra, juste avant l'affichage. Avec une RTX 20 ou 30 ou une Intel Arc, la génération d'images passe alors par FSR, en ×2. | Désactivé, Activé | Désactivé | tout de suite |
 | **Rotation maximale** | Affichée avec **Frame Warp**. Plus haut suit plus loin les rotations rapides ; les bords se voient davantage. | 1°, 1,5°, 1,9°, 2,5°, 3°, 4° | 1,9° | tout de suite |
 | **Bords** | Affichés avec **Frame Warp**. Ce qui remplit la bande que la rotation découvre sur les côtés de l'écran. | Miroir, Étirés | Miroir | tout de suite |
-| **Débloquer la génération multiple** | Non officiel, RTX 40. DLSS en ×3 et ×4, sans Dynamique. | Désactivé, Activé | Activé | prochain lancement |
+| **Débloquer la génération multiple** | Non officiel, RTX 40. DLSS de ×3 à ×6, sans Dynamique. | Désactivé, Activé | Activé | prochain lancement |
 | **Génération d'images DLSS** | Non officiel, RTX 20 et 30. DLSS jusqu'à ×4 ; les fichiers viennent avec Coroq. Tant qu'elle est activée, FSR ne génère pas d'images. Se coupe d'elle-même si une partie ne démarre pas avec elle. | Désactivé, Activé | Activé | prochain lancement |
 
 > [!NOTE]
