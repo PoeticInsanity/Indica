@@ -512,6 +512,7 @@ fn finish() -> ! {
             "quit: the card is idle and the caches written; the process ends (ExitProcess)"
         );
         coroq_gpu::presentation::upscale::nr::clean_exit(told_to_the_next_run(code));
+        coroq_loader::clean_exit();
         coroq_base::logging::shutdown();
         coroq_base::logging::flush();
         coroq_loader::report::process_ends(code);

@@ -122,6 +122,7 @@ fn raise_heap_corruption() -> ! {
         AddVectoredExceptionHandler(1, Some(first_pass));
         AddVectoredExceptionHandler(0, Some(last));
     }
+    super::heap_checks::begin();
     a_run_begins_with_its_heap_locked();
     unsafe { RaiseException(HEAP_CORRUPTION as u32, 1, 0, std::ptr::null()) };
     unreachable!("heap corruption continued");
@@ -187,8 +188,9 @@ fn heap_corruption_crash_is_reported_without_the_heap() {
     if is_the_child() {
         raise_heap_corruption();
     }
-    let Told { child, crashes, reports, .. } = told_by_a_child();
+    let Told { child, crashes, reports, watches_the_next_run, .. } = told_by_a_child();
     assert_eq!(child.code, Some(HEAP_CORRUPTION), "{}", child.stderr);
+    assert!(watches_the_next_run);
 
     let binary = this_program().to_ascii_lowercase();
     for report in [&child.stderr, &crashes] {
@@ -209,7 +211,7 @@ fn heap_corruption_crash_is_reported_without_the_heap() {
         &[
             "cause: crash\ncode: 0xC0000374\nengine: coroq unknown unknown\nconsole: series-x\ntime: 20",
             "Z\nsummary: The game crashed: a heap corruption found in the engine.",
-            "\n\nthread: ",
+            "\nhint: heap-guard\n\nthread: ",
             "\nthird-party modules",
             "\nexception: 0xC0000374 (a heap corruption) at ",
             "\nregisters:\n  rip 0x",
@@ -293,9 +295,9 @@ fn in_a_child(heap: fn() -> Heap, damage: fn(Heap, *mut u8)) {
 fn without_the_report_the_log_alone_tells_the_corruption() {
     in_a_child(Heap::process, |heap, block| heap.take(block));
     let variables: [(&str, &std::ffi::OsStr); 2] = [(CHILD, "1".as_ref()), ("COROQ_CRASH_HEAP", "0".as_ref())];
-    let Told { child, crashes, reports, .. } = told_by_this_test(&variables);
+    let Told { child, crashes, reports, watches_the_next_run, .. } = told_by_this_test(&variables);
     assert_eq!(child.code, Some(HEAP_CORRUPTION), "{}", child.stderr);
-    assert!(reports.is_empty(), "{reports:?}");
+    assert!(reports.is_empty() && !watches_the_next_run, "{reports:?}");
     in_order(&crashes, &["unhandled exception 0xc0000374 at ntdll.dll+0x", "\n  #0  ntdll.dll+0x"]);
 }
 
@@ -355,8 +357,8 @@ fn a_heap_corruption_as_the_process_ends_ends_it_with_its_code() {
         crate::report::process_ends(9);
         heap.take(block);
     });
-    let Told { child, crashes, reports, .. } = told_by_a_child();
+    let Told { child, crashes, reports, watches_the_next_run, .. } = told_by_a_child();
     assert_eq!(child.code, Some(9), "{}", child.stderr);
-    assert!(reports.is_empty(), "{reports:?}");
+    assert!(reports.is_empty() && !watches_the_next_run, "{reports:?}");
     in_order(&crashes, &["\n  #0  ", "\n  found as the process was ending, "]);
 }

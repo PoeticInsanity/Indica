@@ -33,6 +33,7 @@ const GUARD: &str = "COROQ_HEAP_GUARD";
 
 static ON: AtomicBool = AtomicBool::new(false);
 static GUARDED: AtomicBool = AtomicBool::new(false);
+static GUARDS_THE_NEXT: AtomicBool = AtomicBool::new(false);
 static FOUND: AtomicU32 = AtomicU32::new(0);
 static SAID: AtomicU32 = AtomicU32::new(0);
 static SEEN: [(AtomicU64, AtomicU32); SITES] = [const { (AtomicU64::new(0), AtomicU32::new(0)) }; SITES];
@@ -87,11 +88,37 @@ fn peb() -> *mut u8 {
 
 pub(super) fn begin() {
     let checked = checked_by_windows();
-    let guarded = std::env::var_os(GUARD).is_some_and(|value| value == "1") && guard::begin();
+    let asked = std::env::var(GUARD).ok();
+    let guarded = guard_asked(asked.as_deref(), asked_by_the_last_run).is_some_and(guard::begin);
     GUARDED.store(guarded, Relaxed);
+    GUARDS_THE_NEXT.store(asked.is_none() && !guarded, Relaxed);
     if checked || guarded {
         let _ = std::thread::Builder::new().name("coroq-heap-checks".into()).spawn(move || tell(guarded));
     }
+}
+
+fn guard_asked(value: Option<&str>, by_the_last_run: impl FnOnce() -> bool) -> Option<&'static str> {
+    match value.map(str::trim) {
+        Some("1") => Some("COROQ_HEAP_GUARD=1"),
+        Some(_) => None,
+        None => by_the_last_run().then_some("the last one found damaged memory; COROQ_HEAP_GUARD=0: never"),
+    }
+}
+
+fn asked_by_the_last_run() -> bool {
+    let measured = std::env::var_os("BENCHMARK_RUN_DIR").is_some_and(|folder| !folder.is_empty());
+    let mark = coroq_base::logging::title_log_dir().map(|folder| folder.join(heap_report::WATCH_THE_NEXT_RUN));
+    !measured && mark.is_some_and(|mark| std::fs::remove_file(mark).is_ok())
+}
+
+pub(super) fn the_run_ends_well() {
+    if guarded().is_some_and(|found| found > 0) {
+        heap_report::watch_the_next_run();
+    }
+}
+
+pub(super) fn guards_the_next_run() -> bool {
+    GUARDS_THE_NEXT.load(Relaxed)
 }
 
 pub(super) fn guarded() -> Option<u32> {
@@ -237,7 +264,7 @@ mod tests {
     use windows_sys::Win32::Foundation::HANDLE;
     use windows_sys::Win32::System::Memory::{HeapAlloc, HeapCreate, HeapFree};
 
-    const CHILD: &str = "COROQ_TEST_HEAP_CHECKS";
+    pub(super) const CHILD: &str = "COROQ_TEST_HEAP_CHECKS";
     const LONGEST: Duration = Duration::from_secs(30);
     pub(super) const BYTES: usize = 100;
     pub(super) const WENT_ON: u32 = 0x2B;
@@ -260,6 +287,7 @@ mod tests {
         while started.elapsed() < LONGEST && (said() == 0 || said() != FOUND.load(Relaxed)) {
             std::thread::sleep(Duration::from_millis(20));
         }
+        the_run_ends_well();
         coroq_base::logging::flush();
         end(if done.is_ok() { WENT_ON } else { 1 });
     }
@@ -278,7 +306,7 @@ mod tests {
     }
 
     pub(super) fn went_on(told: Told, start: &str, entries: usize, each: &[&str]) {
-        let Told { child, crashes, reports, log } = told;
+        let Told { child, crashes, reports, log, .. } = told;
         assert_eq!(child.code, Some(WENT_ON as i32), "{}\n{crashes}", child.stderr);
         assert!(reports.is_empty(), "{reports:?}");
         for report in [&crashes, &child.stderr] {
@@ -355,6 +383,14 @@ mod tests {
         assert_eq!(child.code, Some(HEAP_CORRUPTION), "{}\n{crashes}", child.stderr);
         assert_eq!(reports.len(), 1, "{crashes}");
         assert!(crashes.contains("unhandled exception 0xc0000374 at ntdll.dll+0x"), "{crashes}");
+    }
+
+    #[test]
+    fn the_guard_is_asked_for_by_the_switch_or_by_the_last_run() {
+        let asked = |value, last| guard_asked(value, || last).is_some();
+        let values = [None, Some("1"), Some(" 1 "), Some("0"), Some("")];
+        assert_eq!(values.map(|value| asked(value, false)), [false, true, true, false, false]);
+        assert_eq!(values.map(|value| asked(value, true)), [true, true, true, false, false]);
     }
 
     #[test]

@@ -59,8 +59,8 @@ mod windows;
 pub use code_scan::{SEARCHED_BY_A_THREAD, Targets, possible_references, possible_references_in};
 pub use cpu_sampler::{Standing, TitleThreads, cpu_sampler_flush, start_cpu_sampler};
 pub use crash::{
-    count_pictures_with, locate, log_crash, log_crashes_to, note_title_output, refused_releases, report_crashes,
-    report_unhandled,
+    clean_exit, count_pictures_with, locate, log_crash, log_crashes_to, note_title_output, refused_releases,
+    report_crashes, report_unhandled,
 };
 pub use after::call_after;
 pub use detour::{DetourError, call_site, call_stub, detour, jmp_site, near_data, patch, patch_all, replace};

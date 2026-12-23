@@ -38,6 +38,7 @@ unsafe extern "system" {
 }
 const STD_ERROR_HANDLE: u32 = -12_i32 as u32;
 
+pub(super) const WATCH_THE_NEXT_RUN: &str = "heap-guard.next";
 const STACK_WORDS: usize = 32;
 const NAME_UNITS: usize = 128;
 const HEAPS: [&str; 9] = [
@@ -318,6 +319,9 @@ fn write_report(
     write_who(Cause::Crash, code, now, out)?;
     write!(out, "summary: The game crashed: {}{}.", exception_name(code), Finder(frames))?;
     modules::sentence(out)?;
+    if heap_checks::guards_the_next_run() {
+        out.write_str("\nhint: heap-guard")?;
+    }
     write!(out, "\n\nthread: {} \"{ThreadName}\"\n", unsafe { GetCurrentThreadId() })?;
     modules::line(out)?;
     writeln!(out, "exception: 0x{code:08X} ({}) at {}", exception_name(code), Site(record.ExceptionAddress as usize))?;
@@ -448,6 +452,7 @@ pub(super) unsafe fn found(info: *const EXCEPTION_POINTERS, text: &Text) {
 
 pub(super) struct Told<'a> {
     pub(super) what: &'static str,
+    pub(super) sure: bool,
     pub(super) block: usize,
     pub(super) bytes: usize,
     pub(super) from: Option<usize>,
@@ -457,7 +462,8 @@ pub(super) struct Told<'a> {
 
 impl Told<'_> {
     fn write(&self, out: &mut impl Write) -> fmt::Result {
-        write!(out, "Coroq: heap guard: a block of {} bytes at {:#x} {}", self.bytes, self.block, self.what)?;
+        let sure = if self.sure { "" } else { ", not sure" };
+        write!(out, "Coroq: heap guard{sure}: a block of {} bytes at {:#x} {}", self.bytes, self.block, self.what)?;
         if let Some(from) = self.from {
             write!(out, ", from its byte {from}")?;
         }
@@ -469,8 +475,14 @@ impl Told<'_> {
     }
 }
 
+pub(super) fn watch_the_next_run() {
+    file::leave(WATCH_THE_NEXT_RUN);
+}
+
 pub(super) fn tell(told: &Told) {
-    heap_checks::count();
+    if told.sure {
+        heap_checks::count();
+    }
     let site = told.asked_by.iter().chain(told.given_back_by).map(|&at| at as u64);
     if !heap_checks::told(heap_checks::times(site)) {
         return;
@@ -518,6 +530,9 @@ pub(super) unsafe fn report(info: *const EXCEPTION_POINTERS) {
         let now = Utc::now();
         if let Some(mut file) = file::create(&now) {
             let _ = write_report(&mut file, record, context, (&pcs[..count], &walk), &now);
+        }
+        if heap_checks::guards_the_next_run() {
+            watch_the_next_run();
         }
     }
 

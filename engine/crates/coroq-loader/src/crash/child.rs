@@ -66,6 +66,7 @@ pub(super) struct Told {
     pub(super) log: String,
     pub(super) crashes: String,
     pub(super) reports: Vec<String>,
+    pub(super) watches_the_next_run: bool,
 }
 
 pub(super) const CRASHES: &str = "crashes.log";
@@ -92,7 +93,8 @@ fn told(variables: &[(&str, &OsStr)], checked_heaps: bool) -> Told {
         named.map(|path| std::fs::read_to_string(path).unwrap()).collect()
     };
     let crashes = std::fs::read_to_string(dir.join(CRASHES)).unwrap_or_default();
-    let told = Told { log: written("log").concat(), crashes, reports: written("txt"), child };
+    let watches_the_next_run = dir.join(super::heap_report::WATCH_THE_NEXT_RUN).exists();
+    let told = Told { log: written("log").concat(), crashes, reports: written("txt"), watches_the_next_run, child };
     let _ = std::fs::remove_dir_all(&dir);
     assert!(told.child.in_time, "the child never ended:\n{}\n{}", told.child.stderr, told.log);
     told

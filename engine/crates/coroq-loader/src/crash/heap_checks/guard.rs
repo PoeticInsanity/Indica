@@ -88,7 +88,7 @@ fn hooks() -> [usize; 4] {
     [allocate as *const (), reallocate as *const (), free as *const (), size as *const ()].map(|hook| hook as usize)
 }
 
-pub(super) fn begin() -> bool {
+pub(super) fn begin(why: &str) -> bool {
     let [ntdll, ..] = imports::system();
     for (place, names) in WINDOWS.iter().zip(NAMES) {
         let Some(at) = imports::found_in(ntdll, names[1]) else { return false };
@@ -99,9 +99,9 @@ pub(super) fn begin() -> bool {
     tracing::warn!(
         modules,
         slots,
-        "heap guard: on in this run (COROQ_HEAP_GUARD=1); each block the modules ask of Windows' heaps ends with a \
-         mark, looked at as the block is given back, and the last blocks given back are kept a while to see what still \
-         writes in them; what is found goes to crashes.log with who asked for the block"
+        "heap guard: on in this run ({why}); each block the modules ask of Windows' heaps ends with a mark, looked at \
+         as the block is given back, and the last blocks given back are kept a while to see what still writes in them; \
+         what is found goes to crashes.log with who asked for the block"
     );
     slots > 0
 }
@@ -164,7 +164,7 @@ impl Trailer {
     fn tell(&self, what: &'static str, block: usize, from: Option<usize>, given_back_by: &Callers) {
         let noted = past::of(block).filter(|noted| noted.bytes == self.bytes);
         let asked_by = noted.map_or(self.asked_by, |noted| noted.asked_by);
-        tell(&Told { what, block, bytes: self.bytes, from, asked_by: &asked_by, given_back_by });
+        tell(&Told { what, sure: true, block, bytes: self.bytes, from, asked_by: &asked_by, given_back_by });
     }
 }
 
@@ -177,7 +177,7 @@ fn tells_a_lost_mark(block: usize, total: usize, given_back_by: &Callers) -> boo
     let lost = total.checked_sub(bytes) == Some(TRAILER);
     if lost {
         let what = "lost its whole mark: written past its end, or given back and asked for again unseen";
-        tell(&Told { what, block, bytes, from: None, asked_by: &asked_by, given_back_by });
+        tell(&Told { what, sure: false, block, bytes, from: None, asked_by: &asked_by, given_back_by });
     }
     if lost || !mark_is_whole(block, bytes) {
         past::forget(block);
@@ -294,8 +294,8 @@ fn let_go(heap: HANDLE, kept: &Kept) {
             if !noted.is_some_and(|noted| mark_is_whole(kept.block, noted.bytes)) {
                 let what = "was written after it was given back, over its size too";
                 let (bytes, asked_by) = noted.map_or((0, NOBODY), |noted| (noted.bytes, noted.asked_by));
-                let from = None;
-                tell(&Told { what, block: kept.block, bytes, from, asked_by: &asked_by, given_back_by: &kept.by });
+                let (block, given_back_by) = (kept.block, &kept.by);
+                tell(&Told { what, sure: true, block, bytes, from: None, asked_by: &asked_by, given_back_by });
                 past::forget(kept.block);
             }
         }
@@ -341,11 +341,12 @@ pub(in crate::crash) fn ours(pc: usize) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::{BYTES, WENT_ON, block, give_back, in_a_child, our_name, variables, went_on};
+    use super::super::tests::{BYTES, CHILD, WENT_ON, block, give_back, in_a_child, our_name, variables, went_on};
     use super::super::{GUARD, WALK_EVERY};
     use super::*;
     use crate::crash::HEAP_CORRUPTION;
     use crate::crash::child::{Told, end, told_by_this_test};
+    use crate::crash::heap_report::WATCH_THE_NEXT_RUN;
     use std::ffi::OsStr;
     use std::time::Instant;
     use windows_sys::Win32::System::LibraryLoader::LoadLibraryW;
@@ -360,9 +361,20 @@ mod tests {
     }
 
     fn a_child_goes_on(entries: usize, what: &str) {
+        goes_on(guarded(&[]), entries, what);
+    }
+
+    fn ends_well() {
+        super::super::the_run_ends_well();
+        coroq_base::logging::flush();
+        end(WENT_ON);
+    }
+
+    fn goes_on(told: Told, entries: usize, what: &str) {
+        assert!(told.watches_the_next_run);
         let ours = our_name();
         let (asked, back) = (format!("\n  asked for by {ours}+0x"), format!("\n  given back by {ours}+0x"));
-        went_on(guarded(&[]), START, entries, &[what, &asked, &back]);
+        went_on(told, START, entries, &[what, &asked, &back]);
     }
 
     #[test]
@@ -378,7 +390,32 @@ mod tests {
     }
 
     #[test]
-    fn a_crash_of_a_guarded_run_says_so() {
+    fn the_run_after_damaged_memory_is_guarded() {
+        if std::env::var_os(CHILD).is_some() {
+            let folder = std::path::PathBuf::from(std::env::var_os("COROQ_LOG_DIR").unwrap());
+            std::fs::write(folder.join(WATCH_THE_NEXT_RUN), "").unwrap();
+        }
+        in_a_child(|| {
+            let heap = unsafe { GetProcessHeap() };
+            let block = block(heap);
+            unsafe { block.add(BYTES + 1).write(7) };
+            give_back(heap, block);
+            if super::super::guarded().is_none() {
+                coroq_base::logging::flush();
+                end(WENT_ON);
+            }
+        });
+        let told = told_by_this_test(&variables(&[]));
+        assert!(told.log.contains("heap guard: on in this run (the last one found damaged memory; "), "{}", told.log);
+        goes_on(told, 1, " was written past its end, from its byte 101\n");
+        for (name, value) in [(GUARD, "0"), ("BENCHMARK_RUN_DIR", "a measured run")] {
+            let told = told_by_this_test(&variables(&[(name, value.as_ref())]));
+            assert!(told.watches_the_next_run && !told.log.contains("heap guard:"), "{name}: {}", told.log);
+        }
+    }
+
+    #[test]
+    fn a_crash_of_a_guarded_run_says_so_and_leaves_the_next_run_alone() {
         in_a_child(|| {
             use windows_sys::Win32::System::Diagnostics::Debug::RaiseException;
 
@@ -388,21 +425,46 @@ mod tests {
             give_back(heap, block);
             unsafe { RaiseException(HEAP_CORRUPTION as u32, 1, 0, std::ptr::null()) };
         });
-        let Told { child, reports, .. } = guarded(&[]);
+        let Told { child, reports, watches_the_next_run, .. } = guarded(&[]);
         assert_eq!((child.code, reports.len()), (Some(HEAP_CORRUPTION), 1), "{}", child.stderr);
+        assert!(!watches_the_next_run && !reports[0].contains("\nhint: "), "{}", reports[0]);
         assert!(reports[0].contains("\nheap guard: on, 1 damaged blocks found before this one; "), "{}", reports[0]);
     }
 
     #[test]
-    fn a_write_over_the_whole_mark_is_told_with_who_asked_for_the_block() {
+    fn a_guarded_run_that_falls_leaves_the_next_run_alone() {
+        in_a_child(|| {
+            let heap = unsafe { GetProcessHeap() };
+            let block = block(heap);
+            unsafe { block.add(BYTES).write(7) };
+            give_back(heap, block);
+            unsafe { std::ptr::without_provenance_mut::<u8>(8).write_volatile(7) };
+        });
+        let Told { child, crashes, watches_the_next_run, .. } = guarded(&[]);
+        let parts = [START, "unhandled exception 0xc0000005 at ", "(write 0x8: "];
+        assert!(parts.iter().all(|part| crashes.contains(part)), "{}\n{crashes}", child.stderr);
+        assert!(!watches_the_next_run);
+    }
+
+    #[test]
+    fn a_write_over_the_whole_mark_is_told_as_not_sure_and_leaves_the_next_run_alone() {
         in_a_child(|| {
             for heap in unsafe { [GetProcessHeap(), HeapCreate(0, 0, 0)] } {
                 let block = block(heap);
                 unsafe { block.add(BYTES).write_bytes(0x5A, TRAILER) };
                 give_back(heap, block);
             }
+            ends_well();
         });
-        a_child_goes_on(2, " lost its whole mark: written past its end, or ");
+        let Told { child, crashes, watches_the_next_run, .. } = guarded(&[]);
+        assert_eq!((child.code, watches_the_next_run), (Some(WENT_ON as i32), false), "{}", child.stderr);
+        assert!(!crashes.contains(START), "{crashes}");
+        let ours = our_name();
+        let (asked, back) = (format!("\n  asked for by {ours}+0x"), format!("\n  given back by {ours}+0x"));
+        let lost = " lost its whole mark: written past its end, or ";
+        for part in ["Coroq: heap guard, not sure: a block of 100 bytes at 0x", lost, &asked, &back] {
+            assert_eq!(crashes.matches(part).count(), 2, "no {part:?} in\n{crashes}");
+        }
     }
 
     #[test]
@@ -482,11 +544,11 @@ mod tests {
             assert!(!unsafe { LoadLibraryW(CABINET) }.is_null());
             assert!(imports::slots() > before, "{before}");
             assert!(ours(free as *const () as usize + 1) && !ours(callers as *const () as usize + 1));
-            coroq_base::logging::flush();
-            end(WENT_ON);
+            ends_well();
         });
-        let Told { child, crashes, .. } = guarded(&[]);
+        let Told { child, crashes, watches_the_next_run, .. } = guarded(&[]);
         assert_eq!((child.code, crashes.as_str()), (Some(WENT_ON as i32), ""), "{}", child.stderr);
+        assert!(!watches_the_next_run);
     }
 
     #[test]
@@ -510,7 +572,7 @@ mod tests {
             started.elapsed().as_nanos() as usize / PAIRS
         };
         let before = [1, 4, 8].map(pair);
-        assert!(begin());
+        assert!(begin("a measure"));
         eprintln!("ns a block, with 1, 4 and 8 threads: {before:?}; with the guard: {:?}", [1, 4, 8].map(pair));
     }
 }

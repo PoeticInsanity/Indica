@@ -181,6 +181,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   that had asked for the block, and the game goes on. `COROQ_HEAP_WALK_EVERY=30` also looks at every block each 30
   seconds. What Windows' own checks find, in an engine started with them, is told the same way. Until now such damage
   only showed once Windows stopped the game (code 0xC0000374), long after it was done.
+- **Stops:** After Windows stopped the game for damaged memory (code 0xC0000374), the next start watches the memory by
+  itself: it plays with `COROQ_HEAP_GUARD=1`, and so do the ones after it as long as they find damage. The reports name
+  the library whose memory was damaged. After a run that falls all the same, the next one plays without it, and a
+  benchmark never has it (`COROQ_HEAP_GUARD=0`: never).
 - **Diagnostics:** `COROQ_MEMORY_CENSUS=1` also tells what each library holds of the system's heaps, such as the
   graphics driver, Direct3D or the game, and how much of the game's largest blocks and of the sound memory holds
   anything at all. It shows where memory is asked for and never used. It also tells how much of the game's geometry is

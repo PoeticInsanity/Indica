@@ -20,14 +20,14 @@ use crate::report::Utc;
 const PATH_UNITS: usize = 1024;
 const MOST_A_SECOND: u32 = 9;
 
-static BEGINNING: OnceLock<Vec<u16>> = OnceLock::new();
+static FOLDER: OnceLock<Vec<u16>> = OnceLock::new();
 
 pub(in crate::crash) fn prepare(folder: &Path) {
-    BEGINNING.get_or_init(|| [of_the_system(folder), r"\crash-".encode_utf16().collect()].concat());
+    FOLDER.get_or_init(|| of_the_system(folder));
 }
 
 pub(super) fn prepared() -> bool {
-    BEGINNING.get().is_some()
+    FOLDER.get().is_some()
 }
 
 fn of_the_system(folder: &Path) -> Vec<u16> {
@@ -77,19 +77,31 @@ impl fmt::Write for Name<'_> {
 }
 
 pub(super) fn create(now: &Utc) -> Option<File> {
-    let beginning = BEGINNING.get()?;
-    let mut path = [0u16; PATH_UNITS];
-    path.get_mut(..beginning.len())?.copy_from_slice(beginning);
     (1..=MOST_A_SECOND).find_map(|n| {
-        let mut name = Name { room: &mut path[beginning.len()..], len: 0 };
-        now.write_stem(&mut name).ok()?;
-        if n > 1 {
-            write!(name, "-{n}").ok()?;
-        }
-        name.write_str(".txt").ok()?;
-        let units = beginning.len() + name.len;
-        new_file(&mut path[..units])
+        named(|name| {
+            name.write_str("crash-")?;
+            now.write_stem(name)?;
+            if n > 1 {
+                write!(name, "-{n}")?;
+            }
+            name.write_str(".txt")
+        })
     })
+}
+
+pub(super) fn leave(name: &str) {
+    drop(named(|path| path.write_str(name)));
+}
+
+fn named(write: impl FnOnce(&mut Name) -> fmt::Result) -> Option<File> {
+    let folder = FOLDER.get()?;
+    let mut path = [0u16; PATH_UNITS];
+    path.get_mut(..folder.len())?.copy_from_slice(folder);
+    let mut name = Name { room: &mut path[folder.len()..], len: 0 };
+    name.write_str(r"\").ok()?;
+    write(&mut name).ok()?;
+    let units = folder.len() + name.len;
+    new_file(&mut path[..units])
 }
 
 fn new_file(path: &mut [u16]) -> Option<File> {

@@ -51,6 +51,10 @@ pub(crate) fn prepare_heap_report() {
     }
 }
 
+pub fn clean_exit() {
+    heap_checks::the_run_ends_well();
+}
+
 pub fn log_crash(text: &str) {
     coroq_base::logging::flush();
     let record = journal::with_title_tail(text);
