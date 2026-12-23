@@ -4,7 +4,7 @@
 use super::*;
 
 const SENT: u32 = 32;
-const DRAWS: u32 = 64;
+pub(super) const DRAWS: u32 = 64;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Around {
@@ -15,12 +15,12 @@ enum Around {
     OwnWaitAndSignal,
 }
 
-type Made = Vec<(ID3D12CommandAllocator, ID3D12GraphicsCommandList7)>;
+pub(super) type Made = Vec<(ID3D12CommandAllocator, ID3D12GraphicsCommandList7)>;
 
 impl Bench {
-    fn lists_of(&self, record: &dyn Fn(&ID3D12GraphicsCommandList7)) -> Made {
+    pub(super) fn lists_of(&self, count: u32, record: &dyn Fn(&ID3D12GraphicsCommandList7)) -> Made {
         let kind = D3D12_COMMAND_LIST_TYPE_DIRECT;
-        (0..SENT)
+        (0..count)
             .map(|i| unsafe {
                 let allocator: ID3D12CommandAllocator = self.device.CreateCommandAllocator(kind).expect("an allocator");
                 let l: ID3D12GraphicsCommandList7 = self.device.CreateCommandList(0, kind, &allocator, None).expect("a list");
@@ -29,13 +29,23 @@ impl Bench {
                     self.mark(&l, 0);
                 }
                 record(&l);
-                if i + 1 == SENT {
+                if i + 1 == count {
                     self.mark(&l, 1);
                 }
                 l.Close().expect("closed");
                 (allocator, l)
             })
             .collect()
+    }
+
+    pub(super) fn usual(&self, l: &ID3D12GraphicsCommandList7) {
+        unsafe {
+            l.SetPipelineState(&self.draws);
+            (0..DRAWS).for_each(|_| l.DrawIndexedInstanced(3, TRIANGLES, 0, 0, 0));
+            record_global(l, EVERYTHING);
+            l.SetPipelineState(&self.groups);
+            l.Dispatch(DRAWS, 1, 1);
+        }
     }
 
     fn sent(&self, made: &Made, around: Around) -> f64 {
@@ -73,17 +83,11 @@ impl Bench {
     }
 
     fn calls(&self) -> Vec<(String, f64)> {
-        let small = self.lists_of(&|l| unsafe {
+        let small = self.lists_of(SENT, &|l| unsafe {
             l.SetPipelineState(&self.groups);
             l.Dispatch(1, 1, 1);
         });
-        let drawn = self.lists_of(&|l| unsafe {
-            l.SetPipelineState(&self.draws);
-            (0..DRAWS).for_each(|_| l.DrawIndexedInstanced(3, TRIANGLES, 0, 0, 0));
-            record_global(l, EVERYTHING);
-            l.SetPipelineState(&self.groups);
-            l.Dispatch(DRAWS, 1, 1);
-        });
+        let drawn = self.lists_of(SENT, &|l| self.usual(l));
         let ways = [
             (Around::OneCall, "all in one call"),
             (Around::CallEach, "a call each"),
