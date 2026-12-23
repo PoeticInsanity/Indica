@@ -32,6 +32,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   `early` folder, beside the settings, and made ready at the next start while the window opens
   (`COROQ_LAUNCHER_EARLY=0`).
 - **Launcher:** Changing page takes less work: what did not change is neither read nor measured again.
+- **Launcher:** Upscaling mode is a list, in Quick settings, in Graphics and in the search: every mode at once, in the
+  order of F10, with the size it renders beside its name, and the reason under one that your resolution does not allow.
+  DLSS model, Ray Reconstruction model, ray tracing denoiser, processor cores and the place of the benchmark panel open
+  as lists too (`COROQ_LAUNCHER_LISTS=0`: the arrows).
 
 ### Fixed
 

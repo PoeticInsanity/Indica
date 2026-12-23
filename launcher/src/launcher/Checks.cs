@@ -5435,6 +5435,9 @@ internal static class Checks {
             case "earlyCode":
                 Shell.EarlyCodeChecks(home);
                 break;
+            case "settingLists":
+                Shell.SettingListChecks(home);
+                break;
             case "kitLayers":
                 Shell.KitLayerChecks(home);
                 break;

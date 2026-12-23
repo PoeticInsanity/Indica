@@ -12,7 +12,7 @@ namespace Coroq {
 internal sealed partial class Shell {
     static readonly string[] SettingStates = { "game-settings-open","game-settings-shadows","game-settings-memory","game-settings-keys","game-settings-steering","game-settings-presets","game-settings-custom",
         "game-settings-undo","game-settings-changed","game-settings-waiting","game-settings-search","game-settings-search-none","game-settings-amd","game-settings-intel","game-settings-rtx30","game-settings-small",
-        "game-settings-nodxr","game-settings-newer","game-settings-warned","game-settings-binding","game-settings-save","game-settings-help" };
+        "game-settings-nodxr","game-settings-newer","game-settings-warned","game-settings-binding","game-settings-save","game-settings-help","game-settings-list" };
     const string SettingShotPrefix = "game-settings-";
 
     partial void SettingShots(List<string> names) {
@@ -68,9 +68,21 @@ internal sealed partial class Shell {
             case "binding": bindAction = 0; bindSlot = 0; RefreshSection(); ShowFold(settingPicked); break;
             case "save": AskPresetName(current); break;
             case "help": PickSetting("upscaler_mode"); break;
+            case "list": PickSetting("upscaler_mode"); ShowList(pane.Rows["upscaler_mode"].Control as ComboBox); break;
             case "small": OpenSettingPage("graphics"); break;
         }
         root.Measure(view); root.Arrange(new Rect(view)); root.UpdateLayout();
+    }
+    void ShowList(ComboBox box) {
+        if (box == null) return;
+        root.Measure(view); root.Arrange(new Rect(view)); root.UpdateLayout();
+        var popup = (Popup)box.Template.FindName("PART_Popup",box);
+        var list = (FrameworkElement)popup.Child;
+        var at = box.TransformToVisual(overlay).Transform(new Point(0,box.ActualHeight + popup.VerticalOffset));
+        popup.Child = null;
+        list.MinWidth = box.ActualWidth; list.Margin = new Thickness(at.X,at.Y,0,0);
+        list.HorizontalAlignment = HorizontalAlignment.Left; list.VerticalAlignment = VerticalAlignment.Top;
+        overlay.Children.Add(list);
     }
     void ShowFold(string picked) {
         var shown = pane.Parts.First(p => FoldPicked + p.Part.Id == picked);

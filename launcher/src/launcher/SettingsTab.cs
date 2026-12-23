@@ -301,7 +301,8 @@ internal sealed partial class Shell {
         string name = now.Label;
         bool blank = now.At < 0 && now.Kind != RowKind.Switch && now.Labels.Length > 0;
         var labels = blank ? new[]{now.Other ?? ""}.Concat(now.Labels).ToArray() : now.Labels;
-        var off = blank && now.Off != null ? new string[]{null}.Concat(now.Off).ToArray() : now.Off;
+        Func<string[],string[]> under = list => blank && list != null ? new string[]{null}.Concat(list).ToArray() : list;
+        string[] off = under(now.Off), beside = under(now.Beside);
         int at = blank ? 0 : now.At;
         Action<int> pick = i => ChooseSetting(row,blank ? i - 1 : i,!blank);
         switch (now.Kind) {
@@ -314,7 +315,7 @@ internal sealed partial class Shell {
                 double pad = blank ? 0 : SegmentPad(labels);
                 return pad > 0 ? SettingSegments(name,labels,at,pick,now.Free,off,pad) : Stepper(name,labels,at,pick,false,now.Free,false,off);
             }
-            case RowKind.Drop: return Dropdown(name,labels,at,pick,ControlColumn,now.Free,off);
+            case RowKind.Drop: return Dropdown(name,labels,at,pick,ControlColumn,now.Free,off,beside);
             case RowKind.Slide: return blank ? Stepper(name,labels,at,pick,false,now.Free,true,off) : Slider(name,labels,at,i => Slid(row,i),now.Free,off);
             case RowKind.Act: { var button = RowButton(now.Other,now.Act); button.IsEnabled = now.Free; return button; }
             case RowKind.Say: { var said = Words(now.Other,14,20,P("Muted"),400,true); said.TextAlignment = TextAlignment.Right; said.MaxWidth = 300; return said; }

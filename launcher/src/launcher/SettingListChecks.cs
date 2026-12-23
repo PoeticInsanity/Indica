@@ -1,0 +1,181 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace Coroq {
+internal sealed partial class Shell {
+    static readonly string[] NamedLists = {"upscaler_mode","dlss_preset","rr_model","rt_tuning","cpu_placement","overlay.bench_position"};
+    static readonly string[] OtherLists = {"resolution","display.monitor","audio.device","keys.context","language"};
+
+    static List<ComboBoxItem> Entries(ComboBox box) { return box.Items.Cast<ComboBoxItem>().ToList(); }
+    static UIElement Focused { get { return Keyboard.FocusedElement as UIElement; } }
+
+    static GraphicsSettings Upscaled(string upscaler,string mode,string size) {
+        var g = new GraphicsSettings { Upscaler = upscaler, DlssMode = mode, Resolution = size };
+        OutputShapes.SetShape(g,"16:9");
+        return g;
+    }
+    static void OnWideScreen(Shell shell,Action act) {
+        string split = Environment.GetEnvironmentVariable(GraphicsSettings.Split8Switch);
+        Environment.SetEnvironmentVariable(GraphicsSettings.Split8Switch,"0");
+        try {
+            shell.displays = new List<Display>{ new Display { Device = "wide", Name = "wide", Width = 7680, Height = 2160, Primary = true } };
+            shell.demoGraphics = Upscaled("dlss","quality",null); OutputShapes.SetShape(shell.demoGraphics,"screen"); shell.demoGraphics.SetDisplay("lines",2160);
+            act();
+        } finally { Environment.SetEnvironmentVariable(GraphicsSettings.Split8Switch,split); }
+    }
+    static void PictureOf(Shell shell,ComboBox box,string file) {
+        var list = (FrameworkElement)((Popup)box.Template.FindName("PART_Popup",box)).Child;
+        double scale = 2;
+        Func<FrameworkElement,BitmapSource> take = e => {
+            var bitmap = new RenderTargetBitmap((int)Math.Ceiling((e.ActualWidth + e.Margin.Left + e.Margin.Right) * scale),(int)Math.Ceiling((e.ActualHeight + e.Margin.Top + e.Margin.Bottom) * scale),96 * scale,96 * scale,PixelFormats.Pbgra32);
+            bitmap.Render(e);
+            return bitmap;
+        };
+        BitmapSource page = take(shell.root), over = take(list);
+        var at = shell.root.PointFromScreen(list.PointToScreen(new Point()));
+        var both = new DrawingVisual();
+        using (var ink = both.RenderOpen()) {
+            ink.DrawImage(page,new Rect(0,0,page.PixelWidth / scale,page.PixelHeight / scale));
+            ink.DrawImage(over,new Rect(at.X,at.Y,over.PixelWidth / scale,over.PixelHeight / scale));
+        }
+        var whole = new RenderTargetBitmap(page.PixelWidth,page.PixelHeight,96 * scale,96 * scale,PixelFormats.Pbgra32);
+        whole.Render(both);
+        var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(whole));
+        using (var to = File.Create(file)) png.Save(to);
+    }
+
+    internal static void SettingListChecks(string home) {
+        UiContext();
+        bool still = Motion.Still;
+        Motion.Still = true;
+        int seen = 0;
+        Action<bool,string> need = (ok,what) => { seen++; if (!ok) throw new InvalidOperationException("settingLists: " + what); };
+        try {
+            foreach (string code in Locale.Codes) {
+                var shell = SettingsWindow(home,code);
+                foreach (string upscaler in new[]{"dlss","fsr","xess"}) {
+                    shell.demoGraphics = Upscaled(upscaler,"quality","2560x1440");
+                    var row = shell.RowNow("upscaler_mode");
+                    var names = ModeOrder.Select(m => shell.UpscalerModeName(shell.RowsFor(shell.current),m)).ToList();
+                    int places = 0;
+                    foreach (var page in MenuMap.Pages) {
+                        if (!shell.RowsShown(page.Id).Contains("upscaler_mode")) continue;
+                        string where = code + ", " + upscaler + ", " + page.Id;
+                        var box = shell.pane.Rows["upscaler_mode"].Control as ComboBox;
+                        need(box != null,where + ": the upscaling mode is not a list but " + shell.pane.Rows["upscaler_mode"].Control.GetType().Name);
+                        var entries = Entries(box);
+                        need(entries.Select(e => (string)e.Content).SequenceEqual(names),where + ": the choices and their order (" + String.Join(" | ",entries.Select(e => e.Content)) + ")");
+                        need(box.SelectedIndex == Array.IndexOf(ModeOrder,"quality"),where + ": the choice in use");
+                        for (int i = 0; i < ModeOrder.Length; i++) {
+                            string size = ModeOrder[i] == "custom" ? "" : SizeText(OutputShapes.ModeRender(shell.RowsFor(shell.current).Plan.Scene,shell.demoGraphics,ModeOrder[i]));
+                            need(Kit.GetBeside(entries[i]) == size && entries[i].IsEnabled,where + ": " + names[i] + " beside " + Kit.GetBeside(entries[i]) + ", not " + size);
+                            need(size.Length == 0 || AutomationProperties.GetName(entries[i]) == names[i] + ", " + size,where + ": " + names[i] + " and its size are not read aloud");
+                        }
+                        places++;
+                    }
+                    need(places >= 2,code + ", " + upscaler + ": the mode shows on " + places + " page(s)");
+                    shell.RowsShown(MenuMap.Quick);
+                    need(shell.SearchFor(row.Label).Contains("upscaler_mode") && Below<ComboBox>(shell.pane.List).Concat(LogicalAll<ComboBox>(shell.pane.List)).Any(b => NameOf(b) == row.Label),code + ", " + upscaler + ": found by its name, it is a list");
+                }
+
+                OnWideScreen(shell,() => {
+                    shell.RowsShown(MenuMap.Quick);
+                    var closed = Entries((ComboBox)shell.pane.Rows["upscaler_mode"].Control).Where(e => !e.IsEnabled).ToList();
+                    need(closed.Count == 2 && closed.All(e => Kit.GetReason(e).Length > 0 && Kit.GetBeside(e) == "" && AutomationProperties.GetHelpText(e) == Kit.GetReason(e)),
+                        code + ": above what a mode can render, it is grayed out with the reason and no size (" + String.Join(" | ",closed.Select(e => e.Content + ": " + Kit.GetReason(e))) + ")");
+                });
+            }
+
+            var all = SettingsWindow(home,"en");
+            all.demoGraphics = Upscaled("dlss","quality","2560x1440"); all.demoGraphics.RayTracingMode = "ultra"; all.demoGraphics.RayReconstruction = true;
+            int lists = 0;
+            foreach (string id in MenuMap.Pages.SelectMany(p => all.RowsShown(p.Id)).Distinct().ToList()) {
+                var row = all.RowNow(id);
+                if (row == null || row.Labels.Length == 0) continue;
+                bool named = NamedLists.Contains(id);
+                need((row.Kind == RowKind.Drop) == (named || OtherLists.Contains(id) || GameMenu.PadButtons.Any(b => id == MenuMap.PadRows + b)),id + " is a " + row.Kind + " (" + String.Join(" | ",row.Labels.Take(8)) + ")");
+                if (named) { need(row.Labels.Length > 4,id + ": more than four names"); lists++; }
+            }
+            need(lists == NamedLists.Length,"rows of more than four names seen: " + lists);
+
+            string before = Environment.GetEnvironmentVariable("COROQ_LAUNCHER_LISTS");
+            try {
+                Environment.SetEnvironmentVariable("COROQ_LAUNCHER_LISTS","0");
+                foreach (string id in NamedLists) { var row = all.RowNow(id); need(row.Kind == RowKind.Step && row.Levels == (id == "upscaler_mode"),id + ": the arrows come back with COROQ_LAUNCHER_LISTS=0"); }
+            } finally { Environment.SetEnvironmentVariable("COROQ_LAUNCHER_LISTS",before); }
+            SettingListKeyChecks(home,need);
+        } finally { Motion.Still = still; }
+        Console.WriteLine("settingLists: " + seen + " checks: the upscaling mode is a list on every page and in the search, with the size of each mode and the reason of the ones out of reach, in " + Locale.Codes.Length
+            + " languages; more than four names open as a list, figures do not; the keyboard and the controller open it, move in it, take a choice or leave it");
+    }
+
+    static void SettingListKeyChecks(string home,Action<bool,string> need) {
+        string pictures = Environment.GetEnvironmentVariable("COROQ_LIST_PICTURES");
+        if (pictures != null) Directory.CreateDirectory(pictures);
+        var shell = KitWindow(home,"en");
+        try {
+            var game = shell.prefs.library[0];
+            shell.demoGraphics = Upscaled("dlss","quality","2560x1440");
+            shell.settingPage = MenuMap.Quick; shell.OpenTab(game,"settings"); Settle();
+            Func<ComboBox> box = () => (ComboBox)shell.pane.Rows["upscaler_mode"].Control;
+            Func<string> mode = () => UpscalerModes.Selected(shell.demoGraphics);
+            Func<int> on = () => Entries(box()).FindIndex(e => e.IsHighlighted);
+            Func<string> at = () => { var e = Keyboard.FocusedElement as DependencyObject; return e == null ? "nothing" : e.GetType().Name + " " + NameOf(e); };
+            Func<string,bool> shown = part => Entries(box()).Count(e => ((FrameworkElement)e.Template.FindName(part,e)).Visibility == Visibility.Visible) > 0;
+            Action focus = delegate { FocusStop(shell.pane.Rows["upscaler_mode"].View.Host); Settle(); need(box().IsKeyboardFocused,"the row takes the focus, not " + at()); };
+            int quality = Array.IndexOf(ModeOrder,"quality");
+            focus();
+
+            PressKey(shell,Key.Enter);
+            need(box().IsDropDownOpen && on() == quality,"Enter opens the list on the choice in use (" + on() + ")");
+            var marks = Entries(box()).Select(e => ((FrameworkElement)e.Template.FindName("Mark",e)).Visibility == Visibility.Visible).ToList();
+            need(marks.Count(m => m) == 1 && marks[quality],"the choice in use is the only one marked");
+            need(shown("Beside") && !shown("Reason"),"the sizes are drawn");
+            if (pictures != null) PictureOf(shell,box(),Path.Combine(pictures,"list-dark.png"));
+            PressKey(shell,Key.Down);
+            need(box().IsDropDownOpen && on() == quality + 1 && mode() == "quality","Down moves in the list and changes nothing");
+            PressKey(shell,Key.Escape);
+            need(!box().IsDropDownOpen && mode() == "quality" && shell.page == "details" && box().IsKeyboardFocused,"Escape leaves the list, nothing changed");
+            PressKey(shell,Key.Enter); PressKey(shell,Key.Up); PressKey(shell,Key.Enter);
+            need(!box().IsDropDownOpen && mode() == ModeOrder[quality - 1] && box().SelectedIndex == quality - 1 && box().IsKeyboardFocused,"Enter takes the choice (" + mode() + ", the focus on " + at() + ")");
+            PressKey(shell,Key.Right);
+            need(mode() == "quality" && !box().IsDropDownOpen && box().IsKeyboardFocused,"Right changes the choice without opening the list (" + mode() + ")");
+
+            shell.Press(Focused); Settle();
+            need(box().IsDropDownOpen && on() == quality,"the controller's button opens the list");
+            shell.Move(Focused,FocusNavigationDirection.Down); Settle();
+            need(box().IsDropDownOpen && on() == quality + 1 && mode() == "quality","the controller moves in the list (" + on() + ")");
+            for (int i = 0; i < ModeOrder.Length; i++) { shell.Move(Focused,FocusNavigationDirection.Down); Settle(); }
+            need(box().IsDropDownOpen && on() == ModeOrder.Length - 1 && DropdownOpen(Focused as DependencyObject),"the controller stays in the list at its end (" + on() + ", the focus on " + at() + ")");
+            shell.Back(Focused); Settle();
+            need(!box().IsDropDownOpen && shell.page == "details" && mode() == "quality" && box().IsKeyboardFocused,"the controller's back button closes the list and stays on the page (" + shell.page + ", the focus on " + at() + ")");
+            shell.Press(Focused); Settle(); shell.Move(Focused,FocusNavigationDirection.Up); Settle(); shell.Press(Focused); Settle();
+            need(!box().IsDropDownOpen && mode() == ModeOrder[quality - 1] && box().IsKeyboardFocused,"the controller takes a choice (" + mode() + ", the focus on " + at() + ")");
+            shell.Move(Focused,FocusNavigationDirection.Right); Settle();
+            need(mode() == "quality" && !box().IsDropDownOpen,"the controller changes the choice without opening the list");
+
+            OnWideScreen(shell,() => {
+                shell.RenderPage(false); Settle();
+                focus(); PressKey(shell,Key.Enter);
+                need(shown("Reason") && Entries(box()).Where(e => !e.IsEnabled).All(e => ((TextBlock)e.Template.FindName("Reason",e)).ActualHeight > 0),"the reason is drawn under a choice out of reach");
+                if (pictures != null) PictureOf(shell,box(),Path.Combine(pictures,"list-held-dark.png"));
+                int first = Entries(box()).FindIndex(e => !e.IsEnabled), next = Entries(box()).FindIndex(first,e => e.IsEnabled);
+                for (int i = quality; i < first; i++) PressKey(shell,Key.Down);
+                need(on() == next,"the arrows pass over a choice out of reach (" + on() + ", not " + next + ")");
+                PressKey(shell,Key.Escape);
+            });
+        } finally { shell.Close(); }
+    }
+}
+}
