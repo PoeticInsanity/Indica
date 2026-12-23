@@ -48,6 +48,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   waited for: the game's update, each phase of the rendering, the submissions, a lock another thread holds, the picture
   before on the card, the card or the pace, with its time and the share of the pictures it held. With a path instead of
   1, every event goes to that file too.
+- **Engine and performance:** `COROQ_UPLOADS_IN_CALL=1`, for trials: the streamed textures, and the textures the game
+  writes itself, go to the card in the same call as the lists that follow them, as long as the card still works on
+  earlier ones. They took a call and a signal of their own, 4 to 6 per frame. The order of the lists does not change.
+  The log says how many joined. Off for everyone.
 
 ## [1.4.0] - 2026-12-23
 

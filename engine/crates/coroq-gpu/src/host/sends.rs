@@ -55,11 +55,31 @@ pub(crate) fn prologue_in_call() -> bool {
     })
 }
 
+pub(crate) fn uploads_in_call() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let asked = matches!(std::env::var("COROQ_UPLOADS_IN_CALL").ok().as_deref().map(str::trim), Some("1" | "on" | "true"));
+        let on = asked && prologue_in_call();
+        tracing::info!(
+            on,
+            "submissions: the mip handles' copies and the uploads into texture objects go in {} (COROQ_UPLOADS_IN_CALL: off \
+             by default, 1 on)",
+            if on {
+                "the submission's next call to the graphics queue too while the card works on earlier ones, and at once \
+                 when it has run out of work"
+            } else {
+                "a call each"
+            }
+        );
+        on
+    })
+}
+
 thread_local! {
     static HELD: std::cell::RefCell<Option<Vec<ID3D12CommandList>>> = const { std::cell::RefCell::new(None) };
 }
 
-static HELD_COUNTS: [std::sync::atomic::AtomicU64; 3] = [const { std::sync::atomic::AtomicU64::new(0) }; 3];
+static HELD_COUNTS: [std::sync::atomic::AtomicU64; 4] = [const { std::sync::atomic::AtomicU64::new(0) }; 4];
 
 pub(super) struct Holding<'a> {
     host: &'a Host,
@@ -88,6 +108,23 @@ impl Host {
             HELD_COUNTS[2].fetch_add(1, Ordering::Relaxed);
             unsafe { self.execute_lists(crate::submission::queue::host_queues::GRAPHICS, &[]) };
         }
+    }
+
+    pub(super) fn send_held_if_idle(&self) {
+        if uploads_in_call() && held_pending() && !self.card_works() {
+            HELD_COUNTS[3].fetch_add(1, Ordering::Relaxed);
+            unsafe { self.execute_lists(crate::submission::queue::host_queues::GRAPHICS, &[]) };
+        }
+    }
+
+    fn upload_joins(&self) -> bool {
+        uploads_in_call() && holding() && self.card_works()
+    }
+
+    fn card_works(&self) -> bool {
+        let graphics = crate::submission::queue::host_queues::GRAPHICS;
+        let sent = self.signalled[graphics].load(Ordering::Acquire);
+        self.completed(&self.fences[graphics]).is_some_and(|done| done < sent)
     }
 }
 
@@ -164,13 +201,18 @@ pub(crate) fn prologue_line(frames: f64) {
         *summed = Some((std::time::Instant::now(), 0.0));
         counted
     };
-    let [held, carried, alone] = HELD_COUNTS.each_ref().map(|c| c.swap(0, Ordering::Relaxed) as f64 / frames);
+    let [held, carried, alone, idle] = HELD_COUNTS.each_ref().map(|c| c.swap(0, Ordering::Relaxed) as f64 / frames);
     let split = super::compute_queue::take_prelude_splits() as f64 / frames;
+    let idle = if uploads_in_call() {
+        format!(", {idle:.2} sent alone as the card had run out of work (COROQ_UPLOADS_IN_CALL)")
+    } else {
+        String::new()
+    };
     tracing::info!(
         target: "coroq_gpu::host",
         "the prologue's lists per frame over {frames:.0} frames: {held:.2} held for their submission's call, carried \
          by {carried:.2} calls, {alone:.3} sent alone ahead of tile mappings (COROQ_PROLOGUE_IN_CALL), {split:.2} \
-         calls whose held lists ended a group of their own for the compute queue (COROQ_ASYNC_PRELUDE_SPLIT)"
+         calls whose held lists ended a group of their own for the compute queue (COROQ_ASYNC_PRELUDE_SPLIT){idle}"
     );
 }
 
@@ -678,6 +720,7 @@ impl Host {
             fail(format_args!("no host list for the mip handles' copies"));
         };
         crate::diag::card_time::open_engine_list_timing(&list, true, "layer: mip handles' copies");
+        let in_call = self.upload_joins();
         let mut seen = mip_plan::MipTargets::new(mip_plan::mip_index());
         let mut record = MipList {
             list: &list,
@@ -691,10 +734,17 @@ impl Host {
         let MipList { buffers, scratch, mut shows, kept, .. } = record;
         let sent = unsafe {
             (|| -> windows::core::Result<()> {
+                if in_call {
+                    end_of_call(&list, &[]);
+                }
                 crate::diag::card_time::close_engine_list_timing(&list);
                 crate::diag::submit_zones::time_engine_call(|| -> windows::core::Result<()> {
                     list.Close()?;
-                    self.execute_lists_from(super::frame_time::Origin::Texture, crate::submission::queue::host_queues::GRAPHICS, &[Some(list.cast()?)]);
+                    if in_call {
+                        hold(list.cast()?);
+                    } else {
+                        self.execute_lists_from(super::frame_time::Origin::Texture, crate::submission::queue::host_queues::GRAPHICS, &[Some(list.cast()?)]);
+                    }
                     Ok(())
                 })?;
                 Ok(())
@@ -785,6 +835,7 @@ impl Host {
             fail(format_args!("no host list for the texture events' uploads into texture objects"));
         };
         crate::diag::card_time::open_engine_list_timing(&list, true, "layer: uploads into texture objects");
+        let in_call = self.upload_joins();
         let sent = unsafe {
             (|| -> windows::core::Result<()> {
                 crate::submission::barriers::record_textures(&list, &to_copy);
@@ -809,11 +860,18 @@ impl Host {
                     }
                 }
                 crate::submission::barriers::record_textures(&list, &back);
+                if in_call {
+                    end_of_call(&list, &[]);
+                }
                 crate::diag::card_time::close_engine_list_timing(&list);
                 crate::diag::submit_zones::time_engine_call(|| -> windows::core::Result<()> {
                     list.Close()?;
                     crate::diag::load_stall::object_prepared(preparing);
-                    self.execute_lists_from(super::frame_time::Origin::Object, crate::submission::queue::host_queues::GRAPHICS, &[Some(list.cast()?)]);
+                    if in_call {
+                        hold(list.cast()?);
+                    } else {
+                        self.execute_lists_from(super::frame_time::Origin::Object, crate::submission::queue::host_queues::GRAPHICS, &[Some(list.cast()?)]);
+                    }
                     Ok(())
                 })?;
                 Ok(())

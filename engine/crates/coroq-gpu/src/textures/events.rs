@@ -3492,6 +3492,11 @@ fn check_fed_mirror(resource: crate::device::object::This) {
     add(CHECK_US, began.elapsed().as_micros() as u64);
 }
 
+#[cfg(test)]
+pub(crate) fn object_goes_up(upload: MirrorUpload) {
+    with_drain_work(|q| q.objects.push(upload));
+}
+
 pub(crate) fn take_objects() -> Vec<MirrorUpload> {
     let mut uploads = with_drain_work(|q| std::mem::take(&mut q.objects));
     if uploads.len() > 1 && superseded_skip_on() {

@@ -698,3 +698,81 @@ fn geometry_comes_back_to_the_card_with_its_bytes_while_the_title_goes_on_writin
     assert!(said.is_empty(), "{}", said.join("\n"));
     drop(more_used);
 }
+
+#[test]
+fn uploads_go_in_the_call_of_their_submission_while_the_card_works() {
+    use crate::host::compute_queue::tally::calls_and_signals;
+    use crate::memory::host_pools::Pool;
+    use crate::textures::{events, mips};
+    const NAME: &str = "uploads_go_in_the_call_of_their_submission_while_the_card_works";
+    const COUNTED: u32 = 12;
+    const ROUNDS: u32 = 72;
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), NAME, true);
+    }
+    unsafe { std::env::remove_var("COROQ_CARD_TIMES") };
+    let host = host_that_says_what_is_wrong(&["COROQ_D3D12_DEBUG", "COROQ_UPLOADS_IN_CALL"]);
+    let card = Card::new(host);
+    let gate: ID3D12Fence = unsafe { host.device.CreateFence(0, D3D12_FENCE_FLAG_NONE) }.expect("a gate");
+    let (object, seen) = (texture(R32_UINT, UNORDERED, 0), texture(R32_UINT, UNORDERED, 0));
+    let [object_side, seen_side] = [object, seen].map(|t| resource::host_side(t).expect("a host texture").0);
+    let shape = events::handle_shape(&[3, 0, 0, 0, 64, 0, 64, 0x10001, 28, 1, 0, 1, 0, 0], 0).expect("a shape");
+    let streamed = events::Hosted::for_loaded(&shape).expect("a streamed texture");
+    let level = streamed.texture(events::Maker::Drain).expect("its host texture").clone();
+    let full_of = |texture: &ID3D12Resource, word: u32| {
+        let (mut footprint, mut bytes) = (D3D12_PLACED_SUBRESOURCE_FOOTPRINT::default(), 0);
+        let desc = crate::host::desc_of(texture);
+        unsafe { host.device.GetCopyableFootprints(&desc, 0, 1, 0, Some(&mut footprint), None, None, Some(&mut bytes)) };
+        let bytes = bytes.next_multiple_of(4);
+        let (buffer, data) = host.upload_buffer(Pool::Upload, bytes).expect("an upload buffer");
+        unsafe { std::slice::from_raw_parts_mut(data.cast::<u32>(), bytes as usize / 4) }.fill(word);
+        (buffer, footprint)
+    };
+    let looks = || {
+        let list = list_of(0);
+        moves(list, &[entry(object, [0, 7], [ACCESS_COMMON, 0x800]), entry(seen, [0, 8], [ACCESS_COMMON, 0x400])]);
+        copy_resource(list, seen, object);
+        moves(list, &[entry(object, [7, 0], [0x800, ACCESS_COMMON]), entry(seen, [8, 0], [0x400, ACCESS_COMMON])]);
+        list
+    };
+    for round in 1..=ROUNDS {
+        let what = format!("round {round}");
+        let (works, counted) = (round % 3 != 0, round <= COUNTED);
+        let before = calls_and_signals(GRAPHICS);
+        if works {
+            host.hold_queue(GRAPHICS, &gate, round.into());
+            sent(looks(), GRAPHICS, &what);
+        }
+        let word = 0x0101_0101 * round;
+        let (buffer, footprint) = full_of(&object_side.texture, word);
+        let copies = vec![(0, footprint)];
+        events::object_goes_up(events::MirrorUpload { host: object_side.clone(), buffer, copies, on_card: Vec::new() });
+        let (buffer, footprint) = full_of(&level, !word);
+        mips::goes_up(&streamed, buffer, mips::UploadCopy { subresource: 0, z: 0, footprint });
+        let last = std::thread::scope(|threads| {
+            if works && !counted {
+                threads.spawn(|| {
+                    let (since, wait) = (Instant::now(), Duration::from_micros(u64::from(round * 37 % 400)));
+                    while since.elapsed() < wait {
+                        std::hint::spin_loop();
+                    }
+                    unsafe { gate.Signal(round.into()) }.expect("the gate opens");
+                });
+            }
+            sent(looks(), GRAPHICS, &what)
+        });
+        if works && counted {
+            unsafe { gate.Signal(round.into()) }.expect("the gate opens");
+        }
+        landed(last, &what);
+        if counted {
+            let after = calls_and_signals(GRAPHICS);
+            let sent = [after[0] - before[0], after[1] - before[1]];
+            let expected = if works { [2, 2] } else { [3, 2] };
+            assert_eq!(sent, expected, "{what}: calls and signals, those of the submission ahead with them if the card works");
+        }
+        let at_rest = D3D12_RESOURCE_STATE_COMMON;
+        assert!(every_word(&card.read_in(host, (&seen_side.texture, 0), at_rest), word), "{what}: what the title's list saw");
+        assert!(every_word(&card.read_in(host, (&level, 0), streamed.rest()), !word), "{what}: the streamed level");
+    }
+}

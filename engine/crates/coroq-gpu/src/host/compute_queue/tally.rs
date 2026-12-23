@@ -135,6 +135,11 @@ pub(crate) fn cleaned(moved: u64) {
     COUNTS.moved.fetch_add(moved, Relaxed);
 }
 
+#[cfg(test)]
+pub(crate) fn calls_and_signals(queue: usize) -> [u64; 2] {
+    [&COUNTS.calls, &COUNTS.signals].map(|counts| counts[queue].load(Relaxed))
+}
+
 pub(crate) fn line() {
     let now = crate::submission::frame::current();
     let frames = now.saturating_sub(SINCE.swap(now, Relaxed)).max(1);

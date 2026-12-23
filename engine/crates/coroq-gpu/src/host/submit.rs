@@ -843,6 +843,7 @@ impl Host {
         if setup && queue == crate::submission::queue::host_queues::GRAPHICS {
             self.order(crate::submission::queue::host_queues::GRAPHICS, submitted[crate::submission::queue::host_queues::COMPUTE], crate::submission::queue::host_queues::WHY_SETUP);
         }
+        let _uploads = super::sends::uploads_in_call().then(|| preparation.hold_prologue(self, queue));
         self.object_send(this_submission);
         crate::memory::shadow::preparing(this_submission);
         let started = std::time::Instant::now();
@@ -1093,6 +1094,7 @@ impl Host {
         crate::diag::submit_zones::to(crate::diag::submit_zones::SubmitZone::PiecesSend);
         self.pieces_send(this_submission);
         let _prologue = preparation.hold_prologue(self, queue);
+        self.send_held_if_idle();
         let mut readbacks = Vec::new();
         for &step in prologue_steps(copies_first()) {
             match step {
@@ -1144,6 +1146,7 @@ impl Host {
             false
         };
         if !pending_lists.is_empty() {
+            self.send_held_if_idle();
             let wait = std::time::Instant::now();
             let helps = super::compute_queue::helps();
             let promote = crate::submission::record_workers::promote_on();

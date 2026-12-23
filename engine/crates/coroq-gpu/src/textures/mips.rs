@@ -545,6 +545,11 @@ fn queue(ops: impl IntoIterator<Item = Op>) {
     OPS.lock().unwrap_or_else(|e| e.into_inner()).ops.extend(ops);
 }
 
+#[cfg(test)]
+pub(crate) fn goes_up(into: &Arc<Hosted>, buffer: ID3D12Resource, copy: UploadCopy) {
+    queue([Op::Upload { into: into.clone(), buffer, copies: vec![copy] }]);
+}
+
 pub(crate) fn take() -> Vec<Op> {
     let mut q = OPS.lock().unwrap_or_else(|e| e.into_inner());
     TAKEN.store(q.queued, Relaxed);
