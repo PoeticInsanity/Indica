@@ -5421,6 +5421,11 @@ internal static class Checks {
             case "heldFolder":
                 HeldFolderChecks.Run(root);
                 break;
+            case "heldFolderBrief":
+            case "heldFolderThrown":
+            case "heldFolderLeft":
+                HeldFolderChecks.Inside(suite,root);
+                break;
             case "driverCache":
                 DriverCacheChecks(root);
                 break;

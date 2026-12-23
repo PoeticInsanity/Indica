@@ -556,8 +556,19 @@ internal static class App {
             else OfferCrash(ex,"start",locale);
             return 1;
         } finally {
-            if (demo || test) Files.RemoveTree(home);
-            if (testProfile != null) try { Files.RemoveTree(testProfile); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
+            bool swept = !(demo || test) || Swept(home);
+            if (testProfile != null) Swept(testProfile);
+            if (test && !swept) Environment.Exit(1);
+        }
+    }
+    static bool Swept(string folder) {
+        for (int tries = 1; ; tries++) {
+            try { Files.RemoveTree(folder); return true; }
+            catch (Exception e) {
+                if (!Diagnostics.Unavailable(e)) throw;
+                if (tries == 30) { Console.Error.WriteLine("the folder of this run could not be deleted: " + folder + " (" + Files.Reason(e) + ")"); return false; }
+            }
+            System.Threading.Thread.Sleep(100);
         }
     }
     static int AtWork() {

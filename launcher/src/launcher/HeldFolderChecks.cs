@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Security.AccessControl;
@@ -136,9 +137,36 @@ internal static class HeldFolderChecks {
         Need(at.Save == "copied" && at.Left == 0,"they go once Windows lets them");
     }
 
+    internal static FileStream Kept;
+    internal static void Inside(string suite,string root) {
+        string file = Put(Path.Combine(root,"open"),"x");
+        if (suite == "heldFolderLeft") Kept = Hold(file); else Briefly(file,200);
+        if (suite == "heldFolderThrown") throw new InvalidOperationException("a check that fails");
+    }
+    static void Ending(string root) {
+        foreach (string suite in new[]{"heldFolderBrief","heldFolderThrown","heldFolderLeft"}) {
+            string temp = Directory.CreateDirectory(Path.Combine(root,suite,"temp")).FullName;
+            var start = new ProcessStartInfo(typeof(Shell).Assembly.Location,"--self-test " + suite) {
+                UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            start.EnvironmentVariables["TMP"] = temp; start.EnvironmentVariables["TEMP"] = temp;
+            start.EnvironmentVariables["COROQ_PROFILE_DIR"] = Directory.CreateDirectory(Path.Combine(root,suite,"profile")).FullName;
+            start.EnvironmentVariables["COROQ_TEST_HEADLESS"] = "1";
+            using (var child = Process.Start(start)) {
+                var output = child.StandardOutput.ReadToEndAsync(); var error = child.StandardError.ReadToEndAsync();
+                if (!child.WaitForExit(120000)) { child.Kill(); child.WaitForExit(); throw new TimeoutException(suite); }
+                output.Wait();
+                bool said = error.Result.Contains("could not be deleted"), threw = error.Result.Contains("a check that fails");
+                int left = Directory.GetDirectories(temp,".coroq-*").Length;
+                string seen = suite + ": exit " + child.ExitCode + ", " + left + " left, " + error.Result.Trim();
+                Need(child.ExitCode == (suite == "heldFolderBrief" ? 0 : 1),seen);
+                Need(threw == (suite == "heldFolderThrown") && said == (suite == "heldFolderLeft") && left == (said ? 1 : 0),seen);
+            }
+        }
+    }
+
     internal static void Run(string root) {
-        Removal(root); Opening(root); Interrupted(root); Replacing(root);
-        Console.WriteLine("heldFolder: folders in use or read-only, at the start of the launcher and around replaced saves OK");
+        Removal(root); Opening(root); Interrupted(root); Replacing(root); Ending(root);
+        Console.WriteLine("heldFolder: folders in use or read-only, at the start of the launcher, around replaced saves and at the end of a test OK");
     }
 }
 }
