@@ -410,6 +410,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   sizes, frame generation, ray tracing. It kept what it said until the page was opened again.
 - **In-game menu:** Display mode says when its choice cannot be written in the settings file. The mode changed, then
   went back at the next launch without a word.
+- **In-game menu:** A panel position written in capitals in `overlay.toml` is read, as in the launcher.
 
 ## [1.3.2] - 2026-12-23
 
