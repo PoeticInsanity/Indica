@@ -114,7 +114,7 @@
   "factSave": "最近存档",
   "factBench": "最近基准测试",
   "factFps": "FPS",
-  "factLow": "1% 低帧 {0}，{1}",
+  "factLow": "1% Low 帧 {0}，{1}",
   "pictureTitle": "画面",
   "pictureSizes": "渲染 {0}，显示 {1}",
   "pcTitle": "此电脑",

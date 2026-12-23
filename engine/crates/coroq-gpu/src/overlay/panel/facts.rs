@@ -487,7 +487,7 @@ mod tests {
         let s = sample(State::Generation);
         let uses = memory_uses(&s);
         let said: Vec<(&str, f32)> = uses.iter().map(|(name, bytes)| (name.as_str(), (gib(*bytes) * 10.0).round() / 10.0)).collect();
-        assert_eq!(said, [("textures", 5.1), ("ray tracing", 1.2), ("kept", 1.0)]);
+        assert_eq!(said, [("textures", 5.1), ("ray tracing", 1.2), ("cached", 1.0)]);
         let tiny = Sample { pools: vec![(Some(Pool::RayTracing), 1 << 20)], ..Sample::default() };
         assert_eq!(memory_uses(&tiny), []);
     }
@@ -501,9 +501,9 @@ mod tests {
         s.arc_limited = true;
         assert_eq!(note(&s).unwrap(), Note { warning: false, text: s.words.notes.arc.clone() });
         s.making = Some(12);
-        assert_eq!(note(&s).unwrap(), Note { warning: false, text: "Making 12 shaders".to_owned() });
+        assert_eq!(note(&s).unwrap(), Note { warning: false, text: "Compiling 12 shaders".to_owned() });
         s.making = Some(1);
-        assert_eq!(note(&s).unwrap().text, "Making 1 shader");
+        assert_eq!(note(&s).unwrap().text, "Compiling 1 shader");
         s.rt_unavailable = true;
         assert_eq!(note(&s).unwrap(), Note { warning: true, text: s.words.notes.rays.clone() });
         s.warning = Some(Warning::CommitFull);

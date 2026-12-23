@@ -141,7 +141,7 @@ Keys written `group.name` are inside the object `group` (`display`, `audio`). A 
 | `display.height` | Resolution | 320 – 16384 or `null` | absent | Next launch |
 | `display.refresh` | Resolution | 1 – 1000 or `null` | absent | Next launch |
 | `display.shape` | Aspect ratio | `16:9`, `screen`, `21:9`, `32:9` | `screen` | Next launch |
-| `display.aspect` | Picture fit | `wide`, `pillarbox`, `stretch`, `screen` | `screen` | Live |
+| `display.aspect` | Image fit | `wide`, `pillarbox`, `stretch`, `screen` | `screen` | Live |
 | `display.wide_ui` | Ultrawide interface | `edges`, `centered` or `null` | absent | Next launch |
 | `display.tearing` | Allow tearing | `true`, `false` | `true` | Next launch |
 | `display.monitor` | Display | text or `null` | absent | Next launch |

@@ -114,7 +114,7 @@
   "factSave": "Letzter Spielstand",
   "factBench": "Letzter Benchmark",
   "factFps": "FPS",
-  "factLow": "1 % Low {0}, {1}",
+  "factLow": "1 % low {0}, {1}",
   "pictureTitle": "Bild",
   "pictureSizes": "Gerendert mit {0}, angezeigt mit {1}",
   "pcTitle": "Dieser PC",

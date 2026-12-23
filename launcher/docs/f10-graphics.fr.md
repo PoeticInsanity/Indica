@@ -237,7 +237,7 @@ Ce volet porte la mention **Pour l'assistance** : n'y touchez que si l'assistanc
 
 | Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
-| **Plafond VRAM** | Le jeu voit une carte de cette taille. Son budget peut être encore plus bas. | Auto, ou de 4 Go à la taille de votre carte | Auto | prochain lancement |
+| **Limite de VRAM** | Le jeu voit une carte de cette taille. Son budget peut être encore plus bas. | Auto, ou de 4 Go à la taille de votre carte | Auto | prochain lancement |
 | **Mémoire partagée des surfaces** | Économise de la mémoire vidéo en la faisant partager entre surfaces de rendu ; peut laisser des [points orange la nuit](troubleshooting.fr.md#des-points-orange-la-nuit). Inutile avec 16 Go ou plus. | Désactivé, Activé, Auto | Auto | prochain lancement |
 | **Budget de textures** | Adaptatif : réduit seulement quand une carte de moins de 10 Go manque de mémoire. Auto : réduit dès le départ sur ces cartes. Réduit : un tiers de la mémoire vidéo sur toutes les cartes, textures moins détaillées. | Adaptatif, Réduit, Auto | Adaptatif | prochain lancement |
 

@@ -68,7 +68,7 @@ The duration comes from this PC's earlier runs once there are some. A line warns
 | **Displayed** | with frame generation, the pictures shown a second |
 | **Pacing** | with frame generation, how evenly they came, [below](#frame-pacing) |
 | **1% low**, **0.1% low** | the frame rate of the slowest frames |
-| **Frames over 100 ms** | the hitches you see, with the longest |
+| **Frames over 100 ms** | the stutters you see, with the longest |
 
 Under **Rendered**, the change from the previous run with the same settings, card and driver, or "same as the last run" when it is smaller than the difference between two identical runs (1 % after an unmeasured lap, 3 % without it).
 

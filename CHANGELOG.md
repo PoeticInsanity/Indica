@@ -149,6 +149,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Diagnostics:** In about one game in six the log warned that a buffer of the graphics card was made where a copy of the
   game's memory already stood. Nothing was wrong: that copy leaves such a buffer out. The log now warns only when a copy
   does not.
+- **Performance panel:** Its texts use the words of PC players too: shaders are compiled, memory is cached. It spoke of
+  shaders that are made and of memory that is kept. Each language has one name for video memory.
 - **Memory and streaming:** The memory of the game's sound is kept at hand as the game fills it, by a thread of Coroq's.
   All of it was taken as soon as the game asked for it, filled or not, 255 to 404 MB, and the thread of the game that
   starts its sound waited while Windows cleared it: 0.6 to 1.6 seconds at each start (`COROQ_AUDIO_RESIDENT_USED=0`: as

@@ -114,7 +114,7 @@
   "factSave": "Dernière sauvegarde",
   "factBench": "Dernier benchmark",
   "factFps": "FPS",
-  "factLow": "1 % bas {0}, {1}",
+  "factLow": "1 % low {0}, {1}",
   "pictureTitle": "Image",
   "pictureSizes": "Rendu en {0}, affiché en {1}",
   "pcTitle": "Ce PC",

@@ -154,7 +154,7 @@ mod tests {
                 "\"cpu\":{\"ms\":6.4,\"load_percent\":38,\"busiest_percent\":71},",
                 "\"gpu\":{\"ms\":21.8,\"load_percent\":97,\"temp_c\":64,\"clock_mhz\":2760,\"power_w\":288},",
                 "\"vram\":{\"used_mb\":9625,\"total_mb\":16384,\"level\":null,\"uses\":[{\"name\":\"textures\",\"mb\":5222},",
-                "{\"name\":\"ray tracing\",\"mb\":1228},{\"name\":\"kept\",\"mb\":1024}]},",
+                "{\"name\":\"ray tracing\",\"mb\":1228},{\"name\":\"cached\",\"mb\":1024}]},",
                 "\"ram\":{\"used_mb\":22118,\"total_mb\":31744,\"own_mb\":12083},\"note\":null,",
                 "\"path\":[{\"value\":\"1280 \u{d7} 720\",\"name\":\"game render\",\"cost\":null},",
                 "{\"value\":\"DLSS Performance\",\"name\":\"upscaling\",\"cost\":null},{\"value\":\"75%\",\"name\":\"DLSS 5\",\"cost\":\"3.4 ms\"},",
@@ -175,7 +175,7 @@ mod tests {
         assert!(said.contains("\"large_rendered\":true,\"held_by\":\"cpu\""), "{said}");
         assert!(said.contains("\"level\":\"high\"") && said.contains("\"warning\":true"), "{said}");
         assert!(block(State::Limit, false).contains("\"limit_fps\":60,"));
-        assert!(block(State::Shaders, false).contains("\"note\":{\"text\":\"Making 12 shaders\",\"warning\":false}"));
+        assert!(block(State::Shaders, false).contains("\"note\":{\"text\":\"Compiling 12 shaders\",\"warning\":false}"));
     }
 
     #[test]

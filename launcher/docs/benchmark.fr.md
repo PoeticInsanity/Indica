@@ -8,7 +8,7 @@ Tout ce que le lanceur mesure est dans l'onglet **Performances** de la page d'un
 
 ## En direct
 
-**En direct** passe en premier quand le jeu tourne, et n'existe qu'à ce moment-là. Il montre dans la fenêtre du lanceur les chiffres du panneau en jeu, pour un second écran : la fréquence d'images, le graphique des temps d'image sur la dernière minute ou les dix dernières, et ce que font le processeur, la carte graphique et leur mémoire. Ce qui retient la fréquence d'images est en orange. Les 1 % et 0,1 % bas portent sur les mille dernières images, dix secondes au moins.
+**En direct** passe en premier quand le jeu tourne, et n'existe qu'à ce moment-là. Il montre dans la fenêtre du lanceur les chiffres du panneau en jeu, pour un second écran : la fréquence d'images, le graphique des temps d'image sur la dernière minute ou les dix dernières, et ce que font le processeur, la carte graphique et leur mémoire. Ce qui retient la fréquence d'images est en orange. Les 1 % et 0,1 % low portent sur les mille dernières images, dix secondes au moins.
 
 Le panneau en jeu n'a pas besoin d'être affiché. Le jeu n'envoie ces chiffres que lorsque cette vue est à l'écran : rien n'est calculé quand l'onglet est caché ou la fenêtre réduite. Pendant un benchmark, la carte de la mesure la remplace. Un jeu lancé avant une mise à jour de Coroq peut ne pas envoyer ses chiffres : la vue le dit alors, et F9 les affiche dans le jeu.
 
@@ -67,8 +67,8 @@ La durée vient des mesures précédentes de ce PC dès qu'il en a. Une ligne av
 | **Images rendues** | les images calculées par le jeu lui-même, par seconde |
 | **Images affichées** | avec la génération d'images, les images montrées par seconde |
 | **Régularité** | avec la génération d'images, si elles arrivent à intervalles égaux, [plus bas](#régularité-des-images) |
-| **1 % bas**, **0,1 % bas** | la fréquence des images les plus lentes |
-| **Images de plus de 100 ms** | les à-coups que l'on voit, avec le plus long |
+| **1 % low**, **0,1 % low** | la fréquence des images les plus lentes |
+| **Images de plus de 100 ms** | les saccades que l'on voit, avec la plus longue |
 
 Sous **Images rendues**, l'écart avec la mesure précédente aux mêmes paramètres, avec la même carte et le même pilote, ou « comme la précédente » quand il est plus petit que l'écart entre deux mesures identiques (1 % après un tour d'essai, 3 % sans lui).
 

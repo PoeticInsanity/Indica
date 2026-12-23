@@ -114,7 +114,7 @@
   "factSave": "Последнее сохранение",
   "factBench": "Последний бенчмарк",
   "factFps": "FPS",
-  "factLow": "1 % мин. {0}, {1}",
+  "factLow": "1 % low {0}, {1}",
   "pictureTitle": "Изображение",
   "pictureSizes": "Отрисовка {0}, вывод {1}",
   "pcTitle": "Этот ПК",

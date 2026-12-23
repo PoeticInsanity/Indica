@@ -13,11 +13,11 @@ Ce qui s'affiche par-dessus le jeu pendant que vous jouez : le panneau de perfor
 | **Panneau de performances** | L'affiche sur le jeu. | Désactivé, Activé | Désactivé | tout de suite |
 | **Vue à l'ouverture** | La vue montrée en premier. | Simple, Avancée | Simple | tout de suite |
 | **Position du panneau** | Le coin de l'écran. | Haut gauche, Haut droite, Bas gauche, Bas droite | Haut gauche | tout de suite |
-| **Grand chiffre** | Les FPS écrits en grand. Les autres s'affichent à côté pendant la génération d'images. | Affichés, Rendus | Affichés | tout de suite |
+| **FPS en grand** | Les FPS écrits en grand. Les autres s'affichent à côté pendant la génération d'images. | Affichés, Rendus | Affichés | tout de suite |
 | **Touche du panneau** | Affiche une vue, puis l'autre, puis masque le panneau. | une touche | F9 | tout de suite |
 | **Touche du panneau avancé** | Va droit à la vue avancée. Les touches du jeu sont refusées. | une touche | Inser | tout de suite |
-| **Alertes de performance** | Auto : un court message quand la mémoire vidéo ou celle du PC manque, avec ce qu'il faut changer. Toujours : ce qui limite les images reste aussi en bas à droite. F11 les masque. | Désactivé, Auto, Toujours | Auto | tout de suite |
-| **Témoin de préparation des shaders** | En bas à droite, seulement pendant la préparation des shaders en jeu. | Désactivé, Activé | Activé | tout de suite |
+| **Alertes de performance** | Auto : un court message quand la VRAM ou la mémoire du PC manque, avec ce qu'il faut changer. Toujours : ce qui limite les FPS reste aussi en bas à droite. F11 les masque. | Désactivé, Auto, Toujours | Auto | tout de suite |
+| **Indicateur de préparation des shaders** | En bas à droite, seulement pendant la préparation des shaders en jeu. | Désactivé, Activé | Activé | tout de suite |
 
 Tant que le menu est ouvert, le panneau garde sa place s'il tient à côté ; sinon il revient quand vous fermez le menu, et cette page le montre en petit. Maintenez C, ou LT à la manette, pour le voir à sa place et à sa taille pendant que vous les changez ; panneau en bas, la ligne que vous changez passe en haut.
 
@@ -25,11 +25,11 @@ Tant que le menu est ouvert, le panneau garde sa place s'il tient à côté ; si
 
 | Sur le panneau | Sens |
 | --- | --- |
-| Le grand chiffre | Les FPS que montre l'écran, ou ceux du jeu sans les images générées quand **Grand chiffre** est sur Rendus. |
+| Le grand chiffre | Les FPS que montre l'écran, ou ceux du jeu sans les images générées quand **FPS en grand** est sur Rendus. |
 | **rendus** | Avec la génération d'images : les FPS que le jeu calcule lui-même. |
 | **limite** | La limite de FPS bride le jeu. |
 | La courbe | Le temps entre deux images du jeu, la dernière à droite. Un pic est un à-coup. La ligne pointillée marque 30 FPS. |
-| **1 % bas** | Les FPS des images les plus lentes, une sur cent, sur les dix dernières secondes. Plus elle est proche du grand chiffre, plus le jeu est fluide. |
+| **1 % low** | Les FPS des images les plus lentes, une sur cent, sur les dix dernières secondes. Plus elle est proche du grand chiffre, plus le jeu est fluide. |
 | **CPU**, **GPU** | Le temps que le processeur et la carte graphique passent sur une image. Celui qui freine est en orange. Aucun ne l'est quand une limite retient le jeu, ni quand on ne peut pas dire lequel freine. |
 | **VRAM** | La mémoire vidéo occupée. En jaune quand elle est presque pleine, en rouge quand elle l'est. |
 | La ligne du bas | Ce qui demande votre attention : mémoire presque pleine et quoi changer, shaders en préparation, génération d'images suspendue et pourquoi. |
@@ -38,10 +38,10 @@ La vue avancée ajoute :
 
 | Sur le panneau | Sens |
 | --- | --- |
-| **0,1 % bas**, **la plus longue**, **à-coups** | L'image la plus lente sur mille, l'image la plus longue, et celles qui ont pris plus du double du temps habituel, sur les dix dernières secondes. |
+| **0,1 % low**, **plus longue**, **saccades** | L'image la plus lente sur mille, l'image la plus longue, et celles qui ont pris plus du double du temps habituel, sur les dix dernières secondes. |
 | Le trait fin sur les barres CPU et GPU | Le temps dont dispose une image : celui de la limite de FPS, sinon celui de la fréquence de l'écran, sinon celui de 30 ou 60 FPS. |
 | Le détail de la VRAM et de la RAM | Les trois plus gros usages de la mémoire vidéo, et ce que Coroq prend de la mémoire du PC. |
-| Le parcours de l'image | Chaque étape, de la taille que dessine le jeu jusqu'à l'écran, avec le temps que DLSS 5 et la génération d'images prennent à la carte. |
+| Les étapes du rendu | Chaque étape, de la résolution de rendu jusqu'à l'écran, avec le temps que DLSS 5 et la génération d'images prennent au GPU. |
 | La dernière ligne | La version de Coroq, la console, le mode à faible latence, le processeur, la carte graphique et le temps de jeu. La version du pilote est dans l'export du diagnostic du lanceur. |
 
 Un chiffre que Coroq ne connaît pas n'est pas affiché.
@@ -55,11 +55,11 @@ Un chiffre que Coroq ne connaît pas n'est pas affiché.
 | **Fond de la vue simple** | Désactivé le masque et garde votre opacité pour plus tard. | Désactivé, Activé | Activé | tout de suite |
 | **Bandeau en haut au centre** | Fait de la vue simple un bandeau en haut. Il revient au coin choisi si la largeur manque. | Désactivé, Activé | Désactivé | tout de suite |
 | **Fermer directement la vue simple** | La touche du panneau masque la vue simple sans passer par la vue avancée. | Désactivé, Activé | Désactivé | tout de suite |
-| **Préparation au démarrage** | Comment s'affiche la préparation au début de la partie. La pastille laisse le jeu visible ; le jeu tourne dans les deux cas. | Pastille discrète, Écran plein | Pastille discrète | tout de suite |
+| **Préparation des shaders au lancement** | Comment s'affiche la préparation au début de la partie. La pastille laisse le jeu visible ; le jeu tourne dans les deux cas. | Pastille discrète, Plein écran | Pastille discrète | tout de suite |
 
 ## Sections du panneau avancé
 
-Un interrupteur pour chaque partie de la vue avancée, toutes activées par défaut et appliquées tout de suite : **Régularité**, **Courbe des images**, **Processeur**, **Carte graphique**, **Mémoire**, **Parcours de l'image** et **PC et versions**.
+Un interrupteur pour chaque partie de la vue avancée, toutes activées par défaut et appliquées tout de suite : **Régularité des images**, **Courbe des temps par image**, **Processeur**, **Carte graphique**, **Mémoire**, **Étapes du rendu** et **PC et versions**.
 
 ## Benchmark et mesures
 
@@ -67,5 +67,5 @@ Un interrupteur pour chaque partie de la vue avancée, toutes activées par déf
 | --- | --- | --- | --- | --- |
 | **Taille du panneau de benchmark** | Pendant un benchmark, son panneau remplace celui-ci. Compact ne laisse à l'écran que le temps restant pendant la mesure ; Complet montre la vue avancée. La touche du panneau passe de l'un à l'autre, puis masque le panneau. | Compact, Complet | Compact | tout de suite |
 | **Position du panneau de benchmark** | Où il s'affiche. | les quatre coins, Haut centre, Bas centre | Haut gauche | tout de suite |
-| **Mesurer cette partie** | Écrit les temps d'image, les shaders compilés et la mémoire, minute par minute, dans `%APPDATA%\Coroq\sessions`. Rien ne quitte votre PC. Affiché dans une partie lancée par le lanceur. | Désactivé, Activé | Désactivé | tout de suite |
+| **Mesurer cette partie** | Écrit les temps par image, les shaders compilés et la mémoire, minute par minute, dans `%APPDATA%\Coroq\sessions`. Rien ne quitte votre PC. Affiché dans une partie lancée par le lanceur. | Désactivé, Activé | Désactivé | tout de suite |
 | **Limité par** | Une mesure, pas un paramètre : ce qui a limité les FPS sur les 2 dernières secondes (carte graphique, processeur, mémoire vidéo, mémoire vive, limite de FPS ou préparation des shaders). | | | |

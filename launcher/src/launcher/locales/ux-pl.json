@@ -114,7 +114,7 @@
   "factSave": "Ostatni zapis",
   "factBench": "Ostatni test wydajności",
   "factFps": "FPS",
-  "factLow": "1% min. {0}, {1}",
+  "factLow": "1% low {0}, {1}",
   "pictureTitle": "Obraz",
   "pictureSizes": "Renderowanie {0}, wyświetlanie {1}",
   "pcTitle": "Ten komputer",

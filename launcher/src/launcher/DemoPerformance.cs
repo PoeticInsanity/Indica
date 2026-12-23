@@ -198,9 +198,9 @@ internal sealed partial class Shell {
 
     static readonly Dictionary<string,string[]> LiveWords = new Dictionary<string,string[]> {
         { "en", new[]{ "textures", "ray tracing", "generation", "game render", "upscaling", "output", "screen", "driver {0}", "Video memory is almost full. Lower {0}." } },
-        { "fr", new[]{ "textures", "rayons", "génération", "rendu du jeu", "mise à l’échelle", "sortie", "écran", "pilote {0}", "La mémoire vidéo est presque pleine. Baissez {0}." } },
-        { "de", new[]{ "Texturen", "Raytracing", "Generierung", "Rendering", "Hochskalierung", "Ausgabe", "Bildschirm", "Treiber {0}", "Der Videospeicher ist fast voll. {0} senken." } },
-        { "ru", new[]{ "текстуры", "лучи", "генерация", "рендер игры", "масштабирование", "вывод", "экран", "драйвер {0}", "Видеопамять почти заполнена. Понизьте «{0}»." } } };
+        { "fr", new[]{ "textures", "ray tracing", "génération", "rendu du jeu", "mise à l’échelle", "sortie", "écran", "pilote {0}", "La mémoire vidéo est presque pleine. Baissez {0}." } },
+        { "de", new[]{ "Texturen", "Raytracing", "Generierung", "Rendering", "Hochskalierung", "Ausgabe", "Bildschirm", "Treiber {0}", "Der Grafikspeicher ist fast voll. {0} senken." } },
+        { "ru", new[]{ "текстуры", "трассировка", "генерация", "рендер игры", "масштабирование", "вывод", "экран", "драйвер {0}", "Видеопамять почти заполнена. Понизьте «{0}»." } } };
     LiveFeed DemoLive(bool warns,bool limited) {
         var feed = new LiveFeed();
         var random = new Random(5);

@@ -220,7 +220,7 @@ longue, voir plus bas). Consentement : le joueur est interrogé dans Coroq.
 | `compare_shots` | Les captures de deux passages appariées, en images. | lecture | voir Images |
 | `list_sessions` | Les parties mesurées (« Mesurer cette partie »). | lecture | non |
 | `get_session` | Les chiffres d’une partie mesurée, par minute. | lecture | non |
-| `get_live_stats` | Pendant qu’un jeu tourne : FPS affichés et rendus, temps d’image, 1 % bas, ce qui limite, VRAM utilisée et budget, compilation des shaders, chaîne d’upscaling (`coroq-cli live`). Sinon code 3 `game_not_running`. | lecture | non |
+| `get_live_stats` | Pendant qu’un jeu tourne : FPS affichés et rendus, temps d’image, 1 % low, ce qui limite, VRAM utilisée et budget, compilation des shaders, chaîne d’upscaling (`coroq-cli live`). Sinon code 3 `game_not_running`. | lecture | non |
 | `launch_game` | Lance un jeu pour le joueur (une tâche : suivez-la avec `job_wait` ; elle finit quand le jeu finit). `profile` facultatif. | tâche | oui |
 | `stop_game` | Arrête le jeu en cours, comme Échap puis Quitter. | écriture | oui |
 | `set_game_settings` | Change certains paramètres d’un jeu par les clés du catalogue (`settings: {key: value}`), après une sauvegarde. | écriture | oui |
