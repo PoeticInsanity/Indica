@@ -29,7 +29,7 @@ pub(crate) const SYNC_COMPUTE_SHADING: u32 = 0x80;
 pub(crate) const SYNC_COPY: u32 = 0x200;
 pub(crate) const SYNC_EXECUTE_INDIRECT: u32 = 0x800;
 pub(crate) const SYNC_ALL_SHADING: u32 = 0x1000;
-const SYNC_SPLIT: u32 = 0x8000_0000;
+pub(crate) const SYNC_SPLIT: u32 = 0x8000_0000;
 pub(crate) const ACCESS_COMMON: u32 = 0;
 pub(crate) const ACCESS_UNORDERED_ACCESS: u32 = 0x10;
 const ACCESS_DEPTH_STENCIL_WRITE: u32 = 0x20;
@@ -1151,7 +1151,7 @@ pub(crate) fn title_groups(list: &HostList, count: u32, groups: *const u8) -> bo
         note_declared(list, read);
         publish_layouts(read, |at, sub, layout, said| list.stated(&read.copies[at], sub, layout, said));
         crate::memory::alias_pool::contents::note(list.id(), &mut read.pool_touched);
-        if read.zeros.is_empty() && crate::submission::keep_contents::title_scope() {
+        if read.zeros.is_empty() && crate::submission::keep_contents::on() && crate::submission::keep_contents::drops_idle() {
             crate::submission::keep_contents::drop_idle(&mut read.textures);
         }
         let forget = read.discards && twin_scope::on();

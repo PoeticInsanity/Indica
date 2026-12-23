@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use crate::memory::alias_pool::seats::{self, Said, Seat};
 use crate::submission::barriers::{
     ACCESS_COMMON, ACCESS_NO_ACCESS, GlobalBarrier, LAYOUT_COMMON, LAYOUT_UNDEFINED, ORDER_ALL, SYNC_ALL, SYNC_NONE,
-    TextureBarrier, WHOLE,
+    SYNC_SPLIT, TextureBarrier, WHOLE,
 };
 
 pub(crate) const FLAG_DISCARD: u32 = 0x1;
@@ -59,6 +59,20 @@ pub(crate) fn title_scope() -> bool {
 
 fn scoped_of(value: Option<&str>) -> bool {
     matches!(value.map(str::trim), Some("1" | "on" | "true"))
+}
+
+pub(crate) fn drops_idle() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = title_scope() || asked(std::env::var("COROQ_DROP_IDLE_BARRIERS").ok().as_deref()) != Some(false);
+        tracing::info!(
+            on,
+            "contents kept at the title's barriers: a texture let go with no wait and no change of layout {} \
+             (COROQ_DROP_IDLE_BARRIERS: on by default, 0 off)",
+            if on { "makes no barrier" } else { "still makes a barrier" }
+        );
+        on
+    })
 }
 
 pub(crate) fn everyone() -> bool {
@@ -303,7 +317,8 @@ pub(crate) fn drop_idle(textures: &mut Vec<TextureBarrier>) {
 }
 
 fn idle(t: &TextureBarrier) -> bool {
-    t.sync.contains(&SYNC_NONE) && t.layout[0] == t.layout[1] && t.flags == 0
+    let split = t.sync.iter().any(|sync| sync & SYNC_SPLIT != 0);
+    t.sync.contains(&SYNC_NONE) && !split && t.layout[0] == t.layout[1] && t.flags == 0
 }
 
 pub(crate) fn entries(
@@ -447,9 +462,10 @@ pub(crate) fn second() {
          earlier entry's layout and {} from the list's start, {} into UNDEFINED kept in their layout; {} ranges taken \
          to their layout ahead of a list ({} from UNDEFINED: let go in an earlier list); left as the title wrote them: \
          {} on the alias pool's shared memory, {} depth textures with a twin, {} left UNDEFINED earlier in the list, {} \
-         partly named or in several layouts, {} used earlier in the list, {} on a shared pool not read first; with the \
-         title's own waits (COROQ_KEEP_TITLE_SCOPE) {} entries left out that neither wait nor change a layout, {} lists \
-         behind a wait ahead of them for a texture an earlier list of their submission named; {}",
+         partly named or in several layouts, {} used earlier in the list, {} on a shared pool not read first; {} entries \
+         left out that neither wait nor change a layout (COROQ_DROP_IDLE_BARRIERS); with the title's own waits \
+         (COROQ_KEEP_TITLE_SCOPE) {} lists behind a wait ahead of them for a texture an earlier list of their submission \
+         named; {}",
         c[EARLIER],
         c[START],
         c[HELD],
@@ -558,12 +574,13 @@ mod tests {
         apply(&mut again, LAYOUT_UNORDERED_ACCESS, true);
         let mut changed = taken();
         apply(&mut changed, READ, true);
-        let split = TextureBarrier { sync: [SYNC_ALL_SHADING, 0x8000_0000], ..held };
+        let split = TextureBarrier { sync: [SYNC_ALL_SHADING, SYNC_SPLIT], ..held };
+        let halves = [[SYNC_NONE, SYNC_SPLIT], [SYNC_SPLIT, SYNC_NONE]].map(|sync| TextureBarrier { sync, ..held });
         let ordered = entry([SYNC_ALL_SHADING; 2], [ACCESS_UNORDERED_ACCESS; 2], [LAYOUT_UNORDERED_ACCESS; 2], 0);
-        let mut textures = vec![held, changed, again, let_go(), taken(), split, ordered];
+        let mut textures = vec![held, changed, again, let_go(), taken(), split, halves[0], halves[1], ordered];
         drop_idle(&mut textures);
         let kept: Vec<_> = textures.iter().map(scopes).collect();
-        assert_eq!(kept, [changed, let_go(), taken(), split, ordered].map(|t| scopes(&t)));
+        assert_eq!(kept, [changed, let_go(), taken(), split, halves[0], halves[1], ordered].map(|t| scopes(&t)));
     }
 
     fn buffer(device: &ID3D12Device, kind: D3D12_HEAP_TYPE, state: D3D12_RESOURCE_STATES) -> ID3D12Resource {
@@ -594,42 +611,64 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_texture_kept_from_an_earlier_submission_holds_its_contents_with_no_wait() {
-        const TEXELS: [u32; 4] = [7, 11, 13, 17];
-        let _alone = crate::host::software_device_alone();
-        unsafe {
-            let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("DXGI");
-            let adapter: IDXGIAdapter1 = factory.EnumWarpAdapter().expect("WARP");
-            let mut device: Option<ID3D12Device> = None;
-            D3D12CreateDevice(&adapter, D3D_FEATURE_LEVEL_12_0, &mut device).expect("a device");
-            let device = device.expect("a device");
-            let given = buffer(&device, D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_STATE_GENERIC_READ);
-            let read = buffer(&device, D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_STATE_COPY_DEST);
-            mapped(&given, |words| *words = TEXELS);
-            let mut texture: Option<ID3D12Resource> = None;
-            device
-                .CreateCommittedResource(
-                    &D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() },
-                    D3D12_HEAP_FLAG_NONE,
-                    &D3D12_RESOURCE_DESC {
-                        Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
-                        Width: TEXELS.len() as u64,
-                        Height: 1,
-                        DepthOrArraySize: 1,
-                        MipLevels: 1,
-                        Format: DXGI_FORMAT_R32_UINT,
-                        SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
-                        ..Default::default()
-                    },
-                    D3D12_RESOURCE_STATE_COMMON,
-                    None,
-                    &mut texture,
-                )
-                .expect("a texture");
-            let texture = texture.expect("a texture");
-            let footprint = |buffer: &ID3D12Resource| D3D12_TEXTURE_COPY_LOCATION {
-                pResource: std::mem::transmute_copy(buffer),
+    const TEXELS: [u32; 4] = [7, 11, 13, 17];
+
+    struct Card {
+        device: ID3D12Device,
+        queue: ID3D12CommandQueue,
+        texture: ID3D12Resource,
+        given: ID3D12Resource,
+        read: ID3D12Resource,
+    }
+
+    impl Card {
+        fn new() -> Card {
+            unsafe {
+                let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("DXGI");
+                let adapter: IDXGIAdapter1 = factory.EnumWarpAdapter().expect("WARP");
+                let mut device: Option<ID3D12Device> = None;
+                D3D12CreateDevice(&adapter, D3D_FEATURE_LEVEL_12_0, &mut device).expect("a device");
+                let device = device.expect("a device");
+                let mut texture: Option<ID3D12Resource> = None;
+                device
+                    .CreateCommittedResource(
+                        &D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() },
+                        D3D12_HEAP_FLAG_NONE,
+                        &D3D12_RESOURCE_DESC {
+                            Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
+                            Width: TEXELS.len() as u64,
+                            Height: 1,
+                            DepthOrArraySize: 1,
+                            MipLevels: 1,
+                            Format: DXGI_FORMAT_R32_UINT,
+                            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                            ..Default::default()
+                        },
+                        D3D12_RESOURCE_STATE_COMMON,
+                        None,
+                        &mut texture,
+                    )
+                    .expect("a texture");
+                let given = buffer(&device, D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_STATE_GENERIC_READ);
+                mapped(&given, |words| *words = TEXELS);
+                Card {
+                    queue: device.CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC::default()).expect("a queue"),
+                    texture: texture.expect("a texture"),
+                    read: buffer(&device, D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_STATE_COPY_DEST),
+                    given,
+                    device,
+                }
+            }
+        }
+
+        fn on(&self, t: TextureBarrier) -> TextureBarrier {
+            TextureBarrier { resource: self.texture.as_raw(), ..t }
+        }
+
+        fn copied(&self, l: &ID3D12GraphicsCommandList7, back: bool) {
+            let buffer = if back { &self.read } else { &self.given };
+            let texels = D3D12_TEXTURE_COPY_LOCATION {
+                pResource: unsafe { std::mem::transmute_copy(buffer) },
                 Type: D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
                 Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 {
                     PlacedFootprint: D3D12_PLACED_SUBRESOURCE_FOOTPRINT {
@@ -645,41 +684,129 @@ mod tests {
                 },
             };
             let place = D3D12_TEXTURE_COPY_LOCATION {
-                pResource: std::mem::transmute_copy(&texture),
+                pResource: unsafe { std::mem::transmute_copy(&self.texture) },
                 Type: D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
                 Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { SubresourceIndex: 0 },
             };
-            let on = |t: TextureBarrier| TextureBarrier { resource: texture.as_raw(), ..t };
-            let there = on(entry(
-                [SYNC_NONE, SYNC_COPY],
-                [ACCESS_NO_ACCESS, ACCESS_COPY_DEST],
-                [LAYOUT_COMMON, LAYOUT_COPY_DEST],
-                0,
-            ));
-            let mut again = on(entry(
-                [SYNC_NONE, SYNC_COPY],
-                [ACCESS_NO_ACCESS, ACCESS_COPY_SOURCE],
-                [LAYOUT_UNDEFINED, LAYOUT_COPY_SOURCE],
-                FLAG_DISCARD,
-            ));
-            apply(&mut again, LAYOUT_COPY_DEST, true);
-            let queue: ID3D12CommandQueue = device.CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC::default()).expect("a queue");
-            let kind = D3D12_COMMAND_LIST_TYPE_DIRECT;
-            let mut held = Vec::new();
-            for (barrier, to, from) in [(there, place.clone(), footprint(&given)), (again, footprint(&read), place)] {
-                let allocator: ID3D12CommandAllocator = device.CreateCommandAllocator(kind).expect("an allocator");
-                let list: ID3D12GraphicsCommandList7 = device.CreateCommandList(0, kind, &allocator, None).expect("a list");
-                record_groups(&list, &[], &[barrier]);
-                list.CopyTextureRegion(&to, 0, 0, 0, &from, None);
-                list.Close().expect("the barrier is legal");
-                queue.ExecuteCommandLists(&[Some(list.cast().expect("a list"))]);
-                held.push((allocator, list));
+            let [to, from] = if back { [&texels, &place] } else { [&place, &texels] };
+            unsafe { l.CopyTextureRegion(to, 0, 0, 0, from, None) };
+        }
+
+        fn hold_what_was_given(&self, lists: &[&dyn Fn(&ID3D12GraphicsCommandList7)]) {
+            unsafe {
+                let mut held = Vec::new();
+                for record in lists {
+                    let kind = D3D12_COMMAND_LIST_TYPE_DIRECT;
+                    let allocator: ID3D12CommandAllocator = self.device.CreateCommandAllocator(kind).expect("an allocator");
+                    let list: ID3D12GraphicsCommandList7 =
+                        self.device.CreateCommandList(0, kind, &allocator, None).expect("a list");
+                    record(&list);
+                    list.Close().expect("the barriers are legal");
+                    self.queue.ExecuteCommandLists(&[Some(list.cast().expect("a list"))]);
+                    held.push((allocator, list));
+                }
+                let fence: ID3D12Fence = self.device.CreateFence(0, D3D12_FENCE_FLAG_NONE).expect("a fence");
+                self.queue.Signal(&fence, 1).expect("signalled");
+                fence.SetEventOnCompletion(1, HANDLE::default()).expect("landed");
+                self.device.GetDeviceRemovedReason().expect("the device is there");
             }
-            let fence: ID3D12Fence = device.CreateFence(0, D3D12_FENCE_FLAG_NONE).expect("a fence");
-            queue.Signal(&fence, 1).expect("signalled");
-            fence.SetEventOnCompletion(1, HANDLE::default()).expect("landed");
-            device.GetDeviceRemovedReason().expect("the device is there");
-            mapped(&read, |words| assert_eq!(*words, TEXELS));
+            mapped(&self.read, |words| assert_eq!(std::mem::take(words), TEXELS));
+        }
+    }
+
+    fn there() -> TextureBarrier {
+        entry([SYNC_NONE, SYNC_COPY], [ACCESS_NO_ACCESS, ACCESS_COPY_DEST], [LAYOUT_COMMON, LAYOUT_COPY_DEST], 0)
+    }
+
+    fn again(scoped: bool) -> TextureBarrier {
+        let layout = [LAYOUT_UNDEFINED, LAYOUT_COPY_SOURCE];
+        let mut again = entry([SYNC_NONE, SYNC_COPY], [ACCESS_NO_ACCESS, ACCESS_COPY_SOURCE], layout, FLAG_DISCARD);
+        apply(&mut again, LAYOUT_COPY_DEST, scoped);
+        again
+    }
+
+    #[test]
+    fn a_texture_kept_from_an_earlier_submission_holds_its_contents_with_no_wait() {
+        let _alone = crate::host::software_device_alone();
+        let card = Card::new();
+        let given = |l: &ID3D12GraphicsCommandList7| {
+            record_groups(l, &[], &[card.on(there())]);
+            card.copied(l, false);
+        };
+        let read = |l: &ID3D12GraphicsCommandList7| {
+            record_groups(l, &[], &[card.on(again(true))]);
+            card.copied(l, true);
+        };
+        card.hold_what_was_given(&[&given, &read]);
+    }
+
+    fn control_layer() -> bool {
+        let mut layer: Option<ID3D12Debug> = None;
+        let there = unsafe { D3D12GetDebugInterface(&mut layer) }.is_ok();
+        layer.iter().for_each(|layer| unsafe { layer.EnableDebugLayer() });
+        there
+    }
+
+    fn errors(said: &ID3D12InfoQueue) -> Vec<i32> {
+        let message = |i| unsafe {
+            let mut size = 0;
+            said.GetMessage(i, None, &mut size).ok()?;
+            let mut buffer = vec![0u64; size.div_ceil(8)];
+            let message = buffer.as_mut_ptr().cast::<D3D12_MESSAGE>();
+            said.GetMessage(i, Some(message), &mut size).ok()?;
+            Some(((*message).Severity, (*message).ID.0))
+        };
+        let count = unsafe { said.GetNumStoredMessages() };
+        let errors = (0..count).filter_map(message).filter(|(severity, _)| severity.0 <= D3D12_MESSAGE_SEVERITY_ERROR.0);
+        let errors = errors.map(|(_, id)| id).collect();
+        unsafe { said.ClearStoredMessages() };
+        errors
+    }
+
+    #[test]
+    fn a_texture_let_go_and_taken_again_in_one_submission_is_right_to_the_control_layer() {
+        const CHILD: &str = "COROQ_TEST_LET_GO_CHILD";
+        const NAME: &str = "::a_texture_let_go_and_taken_again_in_one_submission_is_right_to_the_control_layer";
+        const USED_AFTER_IT_WAS_LET_GO: i32 = 1417;
+        if std::env::var_os(CHILD).is_none() {
+            let name = [module_path!(), NAME].concat();
+            let output = std::process::Command::new(std::env::current_exe().expect("test executable"))
+                .args(["--exact", name.split_once("::").expect("a module").1, "--nocapture", "--test-threads=1"])
+                .env(CHILD, "1")
+                .output()
+                .expect("the test in a process of its own");
+            let said = String::from_utf8_lossy(&output.stdout);
+            let wrong = String::from_utf8_lossy(&output.stderr);
+            assert!(output.status.success() && said.contains("1 passed"), "{}\n{said}\n{wrong}", output.status);
+            return;
+        }
+        let watched = control_layer();
+        let card = Card::new();
+        let said = watched.then(|| card.device.cast::<ID3D12InfoQueue>().expect("what the layer says"));
+        let layout = [LAYOUT_COPY_DEST, LAYOUT_UNDEFINED];
+        let mut held = entry([SYNC_COPY, SYNC_NONE], [ACCESS_COPY_DEST, ACCESS_NO_ACCESS], layout, 0);
+        hold(&mut held);
+        for dropped in [false, true] {
+            let mut let_go = vec![card.on(held)];
+            if dropped {
+                drop_idle(&mut let_go);
+                assert!(let_go.is_empty());
+            }
+            let from = if dropped { LAYOUT_COPY_SOURCE } else { LAYOUT_COMMON };
+            let first = TextureBarrier { layout: [from, LAYOUT_COPY_DEST], ..there() };
+            let both = |l: &ID3D12GraphicsCommandList7| {
+                record_groups(l, &[], &[card.on(first)]);
+                card.copied(l, false);
+                record_groups(l, &[], &let_go);
+                record_groups(l, &[], &[card.on(again(false))]);
+                card.copied(l, true);
+            };
+            card.hold_what_was_given(&[&both]);
+            let errors = said.as_ref().map(errors);
+            println!("dropped {dropped}: {errors:?}");
+            if let Some(errors) = errors {
+                assert_eq!(errors, if dropped { Vec::new() } else { vec![USED_AFTER_IT_WAS_LET_GO] });
+            }
         }
     }
 }

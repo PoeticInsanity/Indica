@@ -861,6 +861,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   was far under what the game already held. Windows then took out all that was above it, in a call of up to 2.3 seconds
   on our PC, and each page came back only when the game next touched it. The most is now the PC's whole memory, and
   nothing is taken out.
+- **Engine and performance:** A texture the game lets go of, and whose contents the engine keeps, no longer makes a
+  barrier. That barrier waited for nothing and changed nothing, some 250 times an image, and Direct3D's control layer
+  reported an error each time such a texture was taken again in the same submission. The picture is the same
+  (`COROQ_DROP_IDLE_BARRIERS=0`: as before).
 
 ## [1.4.2] - 2026-12-23
 
