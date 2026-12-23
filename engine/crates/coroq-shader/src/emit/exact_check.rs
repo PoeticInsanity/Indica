@@ -169,7 +169,8 @@ pub fn check_halves(
     };
     let console = if native.wave64 { 64 } else { 32 };
     let one_wave = paired || wave.unwrap_or(32) >= console || wave.is_some_and(|w| threads <= w);
-    let found = m.halves(one_wave, lds);
+    let show = std::env::var("COROQ_HALVES_SHOW").ok().and_then(|n| n.trim().parse().ok()).unwrap_or(0);
+    let found = m.shared_cells(one_wave, lds, show);
     let group = match (one_wave, paired) {
         (_, true) => format!("{threads} threads by pairs"),
         (true, _) if wave.is_none_or(|w| threads > w) => format!("{threads} threads by whole waves"),
@@ -179,6 +180,7 @@ pub fn check_halves(
     let mut two = String::new();
     for (n, what) in [
         (found.listed, "one place memory names for both"),
+        (found.two_lists, "in two lists, each with its own counter"),
         (found.two_views, "two views, one of them written"),
         (found.read_first, "read before a wait of the group, then written"),
         (found.between_waves, "shared by two of the title's waves as well"),
@@ -195,7 +197,8 @@ pub fn check_halves(
     if found.told.is_empty() {
         return Verdict::Proven(format!("{group}: nothing is written that another lane reads or writes in the same view{two}"));
     }
-    Verdict::Failed(format!("{group}: {}{two}", found.told.join("; ")))
+    let shown: String = found.shown.iter().map(|l| format!("\n    {l}")).collect();
+    Verdict::Failed(format!("{group}: {}{two}{shown}", found.told.join("; ")))
 }
 
 pub fn check_wide_tiles(raw: &[u8], native: &NativeProgram) -> Verdict {

@@ -10,8 +10,8 @@ use super::super::pairs::{
     FLAT_THREAD_ID, GROUP_SPACE, THREAD_ID, THREAD_ID_IN_GROUP, WAVE_ACTIVE_OP, WAVE_ALL, WAVE_ALL_BIT_COUNT, WAVE_ANY, WAVE_BALLOT,
     WAVE_IS_FIRST_LANE, WAVE_LANE_COUNT, WAVE_LANE_INDEX, WAVE_PREFIX_BIT_COUNT, WAVE_PREFIX_OP, WAVE_READ_AT, WAVE_READ_FIRST,
 };
-use super::super::{Bin, Module, Op, Rmw, Term, TypeDef, V, for_each_operand, pred};
-use super::{Access, HALF, Numbers, SHARED, TURNS, Unit, Use};
+use super::super::{Bin, Cast, Module, Op, Rmw, Term, TypeDef, V, for_each_operand, pred};
+use super::{Access, HALF, Numbers, SHARED, TURNS, Tests, Unit, Use};
 
 const GROUP_ID: i64 = 94;
 const TURNS_TRIED: u64 = 5;
@@ -22,6 +22,8 @@ const HANDED_BITS: u32 = 26;
 const HANDED_APART: u64 = 256;
 const FIRST_GROUPS: u32 = 2;
 const ELEMENT_BYTES: [u64; 5] = [1, 2, 4, 8, 16];
+const TYPED_END: u64 = 0x07ff_ffff;
+const RAW_END: u64 = 0x7fff_ffc0;
 
 #[derive(Clone, Copy)]
 enum Listed {
@@ -61,7 +63,7 @@ pub(super) struct Group {
     pub next: bool,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 enum How {
     Lane(i64, usize),
     Group,
@@ -84,6 +86,7 @@ enum How {
 struct Sources {
     drawn: BTreeSet<u64>,
     lost: BTreeSet<u32>,
+    counters: BTreeSet<u32>,
     listed: bool,
     turns: bool,
 }
@@ -104,6 +107,7 @@ pub(super) struct Cells {
     values: Vec<Row>,
     alone: Vec<Alone>,
     runs: Vec<bool>,
+    past: Vec<bool>,
     keys: Vec<Vec<(u64, usize)>>,
 }
 
@@ -181,9 +185,11 @@ pub(super) struct Lanes<'m, 'n> {
     home: Vec<usize>,
     heads: Vec<bool>,
     rank: Vec<u32>,
-    apart: &'n [HashSet<usize>; 2],
+    apart: [&'n HashSet<usize>; 2],
+    ways: &'n [Tests],
     lds: i64,
     counters: HashMap<u32, (u32, u64)>,
+    read_as: HashMap<(u32, u32), [bool; 2]>,
     active: HashMap<usize, Vec<bool>>,
     made: HashMap<u32, How>,
     undrawn: Vals,
@@ -193,6 +199,11 @@ pub(super) struct Lanes<'m, 'n> {
 
 fn drawn_group_id(axis: usize) -> u64 {
     u64::MAX - axis as u64
+}
+
+fn past_the_end(first: &Row, unit: Unit) -> Vec<bool> {
+    let end = if unit.spans() { RAW_END } else { TYPED_END };
+    first.at.iter().map(|x| x.is_some_and(|x| x >= end)).collect()
 }
 
 fn key(what: u64, leaf: u64, sample: usize) -> u64 {
@@ -233,6 +244,43 @@ impl Module {
             Op::Cmp(p, a, b) if p == if so { pred::EQ } else { pred::NE } => Some((a, b)),
             _ => None,
         }
+    }
+
+    fn read_as(&self, rpo: &[usize], numbers: &mut Numbers<'_>) -> HashMap<(u32, u32), [bool; 2]> {
+        let all: Vec<u32> = rpo.iter().flat_map(|&b| self.blocks[b].phis.iter().chain(&self.blocks[b].body).copied()).collect();
+        let mut used = vec![[false; 2]; self.insts.len()];
+        let mut grows = true;
+        while grows {
+            grows = false;
+            for &i in all.iter().rev() {
+                let op = &self.insts[i as usize].op;
+                let own = used[i as usize];
+                for_each_operand(op, |v| {
+                    let V::Inst(x) = v else { return };
+                    let handed_on = match *op {
+                        Op::Phi(_) | Op::Cast(Cast::Bitcast, _) => true,
+                        Op::Select(c, ..) => c != v,
+                        _ => false,
+                    };
+                    let float = matches!(self.types[self.insts[x as usize].ty.0 as usize], TypeDef::Float);
+                    let more = if handed_on { own } else { [!float, float] };
+                    let known = &mut used[x as usize];
+                    let now = [known[0] | more[0], known[1] | more[1]];
+                    grows |= now != *known;
+                    *known = now;
+                });
+            }
+        }
+        let mut read: HashMap<(u32, u32), [bool; 2]> = HashMap::new();
+        for i in all {
+            let (from, leaf) = match self.insts[i as usize].op {
+                Op::Extract(from, leaf) => (from, leaf),
+                _ => (V::Inst(i), 0),
+            };
+            let known = read.entry((numbers.number(from), leaf)).or_default();
+            *known = [0, 1].map(|k| known[k] | used[i as usize][k]);
+        }
+        read
     }
 
     fn reads_one_list(&self, i: u32) -> bool {
@@ -281,7 +329,8 @@ impl<'m, 'n> Lanes<'m, 'n> {
     pub(super) fn new(
         m: &'m Module,
         group: Group,
-        apart: &'n [HashSet<usize>; 2],
+        apart: [&'n HashSet<usize>; 2],
+        ways: &'n [Tests],
         lds: i64,
         numbers: &'n mut Numbers<'m>,
     ) -> Self {
@@ -306,8 +355,9 @@ impl<'m, 'n> Lanes<'m, 'n> {
                 known.1 += 1;
             }
         }
+        let read_as = m.read_as(&rpo, numbers);
         let (active, made, undrawn, worker) = (HashMap::new(), HashMap::new(), Vals::new(), RefCell::new(Worker::new(m)));
-        Self { m, group, varies, preds, idom, home, heads, rank, apart, lds, counters, active, made, undrawn, worker, numbers }
+        Self { m, group, varies, preds, idom, home, heads, rank, apart, ways, lds, counters, read_as, active, made, undrawn, worker, numbers }
     }
 
     fn how_made(&mut self, i: u32) -> How {
@@ -459,6 +509,11 @@ impl<'m, 'n> Lanes<'m, 'n> {
             let known = |v: V| when.iter().find(|w| w.0 == v).map(|w| w.1);
             let how = match known(v).map_or_else(|| self.how_made(i), How::Is) {
                 How::Choice(c, a, b) => known(c).map_or(How::Choice(c, a, b), |so| How::Same(if so { a } else { b })),
+                how @ (How::Worked | How::Pick) => match &self.m.insts[i as usize].op {
+                    &Op::Select(c, a, b) => known(c).map_or(how, |so| How::Same(if so { a } else { b })),
+                    Op::Phi(edges) => self.only_edge(i, edges, when).map_or(how, How::Same),
+                    _ => how,
+                },
                 how => how,
             };
             made.insert(i, how);
@@ -467,6 +522,20 @@ impl<'m, 'n> Lanes<'m, 'n> {
         let mut order: Vec<(u32, How)> = made.into_iter().collect();
         order.sort_unstable_by_key(|&(i, _)| self.rank[i as usize]);
         order
+    }
+
+    fn only_edge(&self, i: u32, edges: &[(V, usize)], when: &[(V, bool)]) -> Option<V> {
+        let join = self.home[i as usize];
+        let against = |&(c, so): &(V, bool)| when.contains(&(c, !so));
+        let mut left = edges.iter().filter(|&&(_, from)| {
+            let last = match self.m.blocks[from].term {
+                Some(Term::CondBr(c, t, f)) if t != f => Some((c, t == join)),
+                _ => None,
+            };
+            !self.ways[from].iter().chain(&last).any(against)
+        });
+        let first = left.next()?.0;
+        left.all(|edge| edge.0 == first).then_some(first)
     }
 
     fn changed(&mut self, asked: &[V], when: &[(V, bool)]) -> Vec<(u32, How)> {
@@ -493,6 +562,7 @@ impl<'m, 'n> Lanes<'m, 'n> {
                     let of = from.get(&x).unwrap_or_else(|| &under[&x]);
                     own.drawn.extend(&of.drawn);
                     own.lost.extend(&of.lost);
+                    own.counters.extend(&of.counters);
                     own.listed |= of.listed;
                     own.turns |= of.turns;
                 }
@@ -500,7 +570,10 @@ impl<'m, 'n> Lanes<'m, 'n> {
             match how {
                 How::Lane(code, axis) => own.drawn.extend(matches!(code, THREAD_ID | GROUP_ID).then(|| drawn_group_id(axis))),
                 How::Group => own.drawn.extend([u64::from(self.numbers.number(V::Inst(i)))]),
-                How::Handed(_) => own.lost.extend([self.counters[&i].0]),
+                How::Handed(_) => {
+                    own.lost.extend([self.counters[&i].0]);
+                    own.counters.extend([self.counters[&i].0]);
+                }
                 How::Listed | How::Unknown => {
                     own.lost.extend([self.numbers.number(V::Inst(i))]);
                     own.listed = self.varies[i as usize];
@@ -516,7 +589,7 @@ impl<'m, 'n> Lanes<'m, 'n> {
         if let Some(known) = self.active.get(&block) {
             return known.clone();
         }
-        let when = self.m.ways_to(block, &self.preds, &self.idom);
+        let when = &self.ways[block];
         let tests: Vec<V> = when.iter().map(|w| w.0).collect();
         for (i, how) in self.slice(&tests, &[]) {
             if !self.undrawn.contains_key(&i) {
@@ -718,7 +791,13 @@ impl<'m, 'n> Lanes<'m, 'n> {
                 Listed::Far => rank * (FAR + 3),
             };
             let x = base + apart;
-            if float && sample.floats { u64::from((x as f32).to_bits()) } else { x }
+            let as_float = match self.read_as.get(&(number as u32, leaf as u32)) {
+                Some([true, false]) => false,
+                Some([false, true]) => true,
+                Some([true, true]) => sample.floats,
+                _ => float && sample.floats,
+            };
+            if as_float { u64::from((x as f32).to_bits()) } else { x }
         })
     }
 
@@ -827,12 +906,35 @@ impl<'m, 'n> Lanes<'m, 'n> {
                     let left = |(x, y): (&Option<u64>, &Option<u64>)| Some((*x)?.wrapping_sub((*y)?) & u64::from(u32::MAX));
                     let alone = alone.map(|(&test, two)| Alone { test, left: two[0].at.iter().zip(&two[1].at).map(left).collect() });
                     let alone = alone.collect();
-                    let keys = self.group.keys(&place, a.unit, &runs);
-                    found[k] = Some(Cells { place, values, alone, runs: runs.clone(), keys });
+                    let past = place.first().filter(|_| a.fence_index() == 0).map_or(Vec::new(), |x| past_the_end(x, a.unit));
+                    let keys = self.group.keys(&place, a.unit, &runs, &past);
+                    found[k] = Some(Cells { place, values, alone, runs: runs.clone(), past, keys });
                 }
             }
         }
         found.into_iter().map(|c| c.expect("the cells of each access")).collect()
+    }
+
+    pub(super) fn shown(&mut self, a: &Access, meeting: &Meeting) -> Vec<String> {
+        let sample = meeting.drawn.trailing_zeros() as usize;
+        let order = self.slice(&[&a.place[..], &a.values[..]].concat(), &a.when);
+        let from = self.sources(&order, &HashMap::new());
+        let vals = self.turn(&order, &from, &Vals::new(), Draw { sample, fence: a.fence_index() });
+        let lanes = meeting.lanes.map(|r| (0..self.group.lanes()).find(|&l| self.group.real(l) == r).unwrap_or(0));
+        let tests: Vec<String> = a.when.iter().map(|w| format!("{:?} {}", w.0, w.1)).collect();
+        let mut lines = vec![
+            format!("{} by lanes {:?} in draw {sample}, under {}", a.name, meeting.lanes, tests.join(", ")),
+            format!("  place {:?}, values {:?}", a.place, a.values),
+        ];
+        for (i, how) in order {
+            let of = lanes.map(|l| vals[&i][l].as_ref().map_or("?".to_owned(), |x| format!("{x:?}")));
+            let op = match &self.m.insts[i as usize].op {
+                Op::Call(f, args) => format!("{} {args:?}", self.m.funcs[*f as usize].name.trim_start_matches("dx.op.")),
+                op => format!("{op:?}"),
+            };
+            lines.push(format!("  {i} = {op}, {how:?}: {}", of.join(" | ")));
+        }
+        lines
     }
 
     pub(super) fn names(&self) -> HashMap<u32, String> {
@@ -863,6 +965,11 @@ impl Cells {
 
     pub(super) fn lost(&self) -> Option<u32> {
         self.place.iter().find_map(|r| r.of.lost.first().copied())
+    }
+
+    pub(super) fn counted_apart(&self, other: &Cells) -> bool {
+        let [a, b] = [self, other].map(|x| x.place.iter().flat_map(|r| &r.of.counters).collect::<BTreeSet<&u32>>());
+        !a.is_empty() && !b.is_empty() && a != b
     }
 
     pub(super) fn known(&self) -> bool {
@@ -911,12 +1018,12 @@ fn share(a: &[(u64, usize)], b: &[(u64, usize)]) -> bool {
 }
 
 impl Group {
-    fn keys(&self, place: &[Row], unit: Unit, runs: &[bool]) -> Vec<Vec<(u64, usize)>> {
+    fn keys(&self, place: &[Row], unit: Unit, runs: &[bool], past: &[bool]) -> Vec<Vec<(u64, usize)>> {
         let lanes = self.lanes();
         let mut all = Vec::new();
         for s in 0..SAMPLES.len() {
             let mut keys = Vec::new();
-            for l in (0..lanes).filter(|&l| runs[l]) {
+            for l in (0..lanes).filter(|&l| runs[l] && past.get(s * lanes + l) != Some(&true)) {
                 let Some(at) = place.iter().map(|r| r.at[s * lanes + l]).collect::<Option<Vec<u64>>>() else { return Vec::new() };
                 let (last, before) = at.split_last().map_or((0, &[][..]), |(last, before)| (*last, before));
                 let before = before.iter().fold(0, |h, &x| interp::drawn(h ^ x.wrapping_add(1), 64));
@@ -1024,6 +1131,9 @@ impl<'a> Pair<'a> {
     }
 
     fn meets(&self, size: u64, x: usize, y: usize) -> Meets {
+        if self.at.past.get(x) == Some(&true) || self.bt.past.get(y) == Some(&true) {
+            return Meets::Never;
+        }
         let mut meets = if self.shaped { Meets::Surely } else { Meets::Perhaps };
         for (k, (p, q)) in self.at.place.iter().zip(&self.bt.place).enumerate() {
             let last = k + 1 == self.at.place.len();

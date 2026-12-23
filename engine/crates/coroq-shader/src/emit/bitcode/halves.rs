@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use super::interp;
 use super::pairs::{BARRIER, GROUP_SPACE};
-use super::{Bin, Module, Op, Rmw, Term, Ty, TypeDef, V, for_each_operand, successors};
+use super::{Bin, Cast, Module, Op, Rmw, Term, Ty, TypeDef, V, for_each_operand, pred, successors};
 use cells::{Cells, Group, Lanes, Meeting, Sure};
 
 mod cells;
@@ -206,7 +206,9 @@ impl<T: std::hash::Hash> HashOf for T {
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Halves {
     pub told: Vec<String>,
+    pub shown: Vec<String>,
     pub listed: usize,
+    pub two_lists: usize,
     pub two_views: usize,
     pub read_first: usize,
     pub between_waves: usize,
@@ -223,6 +225,14 @@ struct Met {
     meeting: Meeting,
 }
 
+type Tests = Vec<(V, bool)>;
+
+struct Flow<'a> {
+    preds: &'a [Vec<usize>],
+    idom: &'a [usize],
+    joins: HashMap<u32, usize>,
+}
+
 struct Reach {
     from: (usize, usize),
     until: usize,
@@ -237,15 +247,20 @@ impl Reach {
 }
 
 impl Module {
-    pub(crate) fn halves(&self, one_wave: bool, lds: u32) -> Halves {
+    #[cfg(test)]
+    fn halves(&self, one_wave: bool, lds: u32) -> Halves {
+        self.shared_cells(one_wave, lds, 0)
+    }
+
+    pub(crate) fn shared_cells(&self, one_wave: bool, lds: u32, show: usize) -> Halves {
         let size = interp::group(self).unwrap_or([64, 1, 1]);
         let wave = interp::lanes_of(self).map_or(CONSOLE_WAVE, |(_, wave)| wave.unwrap_or(HALF as u32) as usize);
         let wave = if one_wave { wave } else { CONSOLE_WAVE };
         let (rpo, preds, idom) = self.analyze();
         let mut numbers = Numbers::new(self, &rpo);
+        let ways = self.ways(&rpo, &preds, &idom);
         let mut found: Vec<Access> = Vec::new();
         for &b in &rpo {
-            let when = self.ways_to(b, &preds, &idom);
             for (at, &i) in self.blocks[b].body.iter().enumerate() {
                 let own = match self.insts[i as usize].op {
                     Op::Load(p) | Op::Store(p, _) | Op::AtomicRmw(_, p, _) | Op::CmpXchg(p, ..) => self.own_word(p, i64::from(lds)),
@@ -255,7 +270,7 @@ impl Module {
                 a.chosen = a.place.iter().map(|&p| numbers.number(p)).collect();
                 a.from = a.chosen.iter().fold(0, |f, &n| f | numbers.from[n as usize]);
                 (a.block, a.at) = (b, at);
-                a.when.clone_from(&when);
+                a.when.clone_from(&ways[b]);
                 found.push(a);
             }
         }
@@ -269,7 +284,7 @@ impl Module {
         let reach: Vec<Reach> = found.iter().map(|a| self.unsynced(a, first(a), one_wave, a.fence)).collect();
         let waits: Vec<usize> = (0..self.blocks.len()).map(|b| self.sync_after(b, 0, false, ANY_WAIT)).collect();
         let in_step: Vec<Reach> = found.iter().map(|a| self.unsynced(a, &waits, false, ANY_WAIT)).collect();
-        let (mut two_views, mut listed, mut read_first, mut read_again, mut unwaited) = (0, 0, 0, 0, 0);
+        let (mut two_views, mut listed, mut two_lists, mut read_first, mut read_again, mut unwaited) = (0, 0, 0, 0, 0, 0);
         let mut pairs: Vec<(usize, usize, bool, bool)> = Vec::new();
         for i in 0..found.len() {
             for j in i..found.len() {
@@ -304,7 +319,7 @@ impl Module {
         used.dedup();
         let asked: Vec<&Access> = used.iter().map(|&k| &found[k]).collect();
         let group = Group { size, one_wave, wave, next: false };
-        let mut lanes = Lanes::new(self, group, &apart, i64::from(lds), &mut numbers);
+        let mut lanes = Lanes::new(self, group, [&apart[0], &apart[1]], &ways, i64::from(lds), &mut numbers);
         let (cells, names) = (lanes.cells(&asked), lanes.names());
         let at = |k: usize| used.binary_search(&k).expect("a cell of each");
         let mut met: Vec<Met> = Vec::new();
@@ -313,6 +328,10 @@ impl Module {
             let Some(meeting) = group.meet(x, y, after && x.0.what == Use::Read) else { continue };
             if meeting.sure == Sure::ListedTwice {
                 listed += usize::from(r != w);
+                continue;
+            }
+            if meeting.sure <= Sure::Perhaps && x.1.counted_apart(y.1) {
+                two_lists += 1;
                 continue;
             }
             met.push(Met { r, w, after, before, shared: false, meeting });
@@ -327,7 +346,7 @@ impl Module {
         let view = |m: &Met| found[m.r].fence == UAV_FENCES;
         if met.iter().any(|m| view(m) && !m.shared && m.meeting.sure >= Sure::AtTimes) {
             let group = Group { next: true, ..group };
-            let cells = Lanes::new(self, group, &apart, i64::from(lds), &mut numbers).cells(&asked);
+            let cells = Lanes::new(self, group, [&apart[0], &apart[1]], &ways, i64::from(lds), &mut numbers).cells(&asked);
             for m in met.iter_mut().filter(|m| view(m)) {
                 m.shared |= across(m, &group, &cells);
             }
@@ -335,6 +354,13 @@ impl Module {
         let all = met.len();
         met.retain(|m| !(view(m) && m.shared));
         let between_waves = all - met.len();
+        let mut shown = Vec::new();
+        if show != 0 {
+            let mut lanes = Lanes::new(self, group, [&apart[0], &apart[1]], &ways, i64::from(lds), &mut numbers);
+            for m in met.iter().filter(|m| m.meeting.sure >= Sure::Perhaps).take(show) {
+                shown.extend([m.r, m.w].iter().flat_map(|&k| lanes.shown(&found[k], &m.meeting)));
+            }
+        }
         let mut lines: BTreeMap<String, (usize, String)> = BTreeMap::new();
         for Met { r: i, w: j, after, before, shared, meeting } in met {
             let [x, y] = [i, j].map(|k| &cells[at(k)]);
@@ -368,7 +394,7 @@ impl Module {
             lines.entry(line).or_insert_with(|| (0, meeting.to_string())).0 += 1;
         }
         let told = lines.into_iter().map(|(l, (n, eg))| format!("{n} x {l}; {eg})")).collect();
-        Halves { told, listed, two_views, read_first, between_waves, read_again, unwaited }
+        Halves { told, shown, listed, two_lists, two_views, read_first, between_waves, read_again, unwaited }
     }
 
     fn access(&self, i: u32, numbers: &mut Numbers<'_>) -> Option<Access> {
@@ -507,20 +533,66 @@ impl Module {
         }
     }
 
-    fn ways_to(&self, b: usize, preds: &[Vec<usize>], idom: &[usize]) -> Vec<(V, bool)> {
-        let mut work = Vec::new();
+    fn ways(&self, rpo: &[usize], preds: &[Vec<usize>], idom: &[usize]) -> Vec<Tests> {
+        let once = rpo.iter().filter(|&&b| !self.blocks[b].phis.is_empty() && !self.comes_back_to(b, &[]));
+        let joins = once.flat_map(|&b| self.blocks[b].phis.iter().map(move |&i| (i, b))).collect();
+        let flow = Flow { preds, idom, joins };
+        let mut ways = vec![Vec::new(); self.blocks.len()];
+        for &b in rpo {
+            ways[b] = self.ways_to(b, &flow);
+        }
+        ways
+    }
+
+    fn tests_above(&self, b: usize, flow: &Flow<'_>, work: &mut Tests) {
         let mut at = b;
-        while idom[at] != at && idom[at] != usize::MAX {
-            let above = idom[at];
+        while flow.idom[at] != at && flow.idom[at] != usize::MAX {
+            let above = flow.idom[at];
             if let Some(Term::CondBr(c, t, f)) = self.blocks[above].term
                 && t != f
-                && preds[at] == [above]
+                && flow.preds[at] == [above]
             {
                 work.push((c, at == t));
             }
             at = above;
         }
-        let mut found: Vec<(V, bool)> = Vec::new();
+    }
+
+    fn told_by(&self, v: V, fits: &dyn Fn(i64) -> bool, flow: &Flow<'_>, work: &mut Tests) -> V {
+        let unfit = |v: V| self.int_value(v).is_some_and(|x| !fits(x));
+        let mut at = v;
+        while let V::Inst(i) = at {
+            at = match (&self.insts[i as usize].op, flow.joins.get(&i)) {
+                (Op::Phi(ways), Some(&join)) => {
+                    let mut left = ways.iter().filter(|way| !unfit(way.0));
+                    let (Some(&(v, from)), None) = (left.next(), left.next()) else { return at };
+                    self.tests_above(from, flow, work);
+                    if let Some(Term::CondBr(c, t, f)) = self.blocks[from].term
+                        && t != f
+                    {
+                        work.push((c, t == join));
+                    }
+                    v
+                }
+                (&Op::Select(c, x, y), _) if unfit(x) != unfit(y) => {
+                    work.push((c, unfit(y)));
+                    if unfit(y) { x } else { y }
+                }
+                (&Op::Cast(how @ (Cast::SExt | Cast::ZExt), c), _) if matches!(self.types[self.type_of(c).0 as usize], TypeDef::Int(1)) => {
+                    let yes = if matches!(how, Cast::SExt) { -1 } else { 1 };
+                    work.extend((fits(yes) != fits(0)).then(|| (c, fits(yes))));
+                    return at;
+                }
+                _ => return at,
+            };
+        }
+        at
+    }
+
+    fn ways_to(&self, b: usize, flow: &Flow<'_>) -> Tests {
+        let mut work = Vec::new();
+        self.tests_above(b, flow, &mut work);
+        let mut found: Tests = Vec::new();
         while let Some((c, so)) = work.pop() {
             if found.contains(&(c, so)) {
                 continue;
@@ -535,6 +607,18 @@ impl Module {
                     (Some(k), _) => work.push((b, so != (k & 1 != 0))),
                     _ => {}
                 },
+                Op::Cmp(how @ (pred::EQ | pred::NE), a, b) => {
+                    let so = so == (how == pred::EQ);
+                    for (v, k) in [(a, b), (b, a)] {
+                        if let Some(k) = self.int_value(k) {
+                            let _ = self.told_by(v, &|x| (x == k) == so, flow, &mut work);
+                        }
+                    }
+                }
+                Op::Phi(_) | Op::Select(..) => {
+                    let last = self.told_by(c, &|x| (x & 1 != 0) == so, flow, &mut work);
+                    work.extend(matches!(last, V::Inst(_)).then_some((last, so)));
+                }
                 _ => {}
             }
         }

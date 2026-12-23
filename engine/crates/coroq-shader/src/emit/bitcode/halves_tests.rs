@@ -79,11 +79,15 @@ const TYPED: u32 = 1 << 12 | 10;
 const WRITTEN: u32 = 1 << 12 | 11;
 
 fn view(m: &mut Module, b: usize, kind: u32) -> V {
+    view_at(m, b, kind, 0)
+}
+
+fn view_at(m: &mut Module, b: usize, kind: u32, slot: u32) -> V {
     let i32t = m.int(32);
-    let (kind, k0) = (m.i32(kind), m.i32(0));
+    let [kind, k0, slot] = [kind, 0, slot].map(|k| m.i32(k));
     let two = m.named_struct("dx.types.ResourceProperties", vec![i32t; 2]);
     let what = m.aggregate(two, &[kind, k0]);
-    let raw = op(m, b, "createHandleFromHeap", 218, i32t, &[k0]);
+    let raw = op(m, b, "createHandleFromHeap", 218, i32t, &[slot]);
     op(m, b, "annotateHandle", 216, i32t, &[raw, what])
 }
 
@@ -236,6 +240,36 @@ fn a_cell_chosen_under_a_test_is_the_one_an_access_under_that_test_uses() {
 }
 
 #[test]
+fn a_cell_a_known_test_leaves_out_does_not_count() {
+    for (joined, guarded) in [(false, true), (true, true), (false, false), (true, false)] {
+        let mut m = Module::default();
+        let i32t = m.int(32);
+        let [entry, under, beside, last, join, late, out] = [0; 7].map(|_| m.new_block());
+        let [k2, k7, k9] = [2, 7, 9].map(|k| m.i32(k));
+        let (v, list) = (view(&mut m, entry, WRITTEN), view_at(&mut m, entry, 11, 1));
+        let lane = op(&mut m, entry, "flattenedThreadIdInGroup.i32", 96, i32t, &[]);
+        let at = m.bin(entry, Bin::Shl, lane, k2);
+        let named = loaded(&mut m, entry, list, at, 1);
+        let [early, middle] = [k7, k9].map(|k| m.cmp(entry, pred::IULT, lane, k));
+        let chosen = m.select(entry, early, at, named);
+        m.terminate(entry, Term::CondBr(early, under, beside));
+        m.terminate(under, Term::Br(join));
+        m.terminate(beside, Term::CondBr(middle, last, join));
+        m.terminate(last, Term::Br(join));
+        let cell = m.phi(join, i32t);
+        m.set_phi(cell, vec![(at, under), (named, beside), (lane, last)]);
+        m.terminate(join, if guarded { Term::CondBr(early, late, out) } else { Term::Br(late) });
+        for _ in 0..2 {
+            stored(&mut m, late, v, if joined { cell } else { chosen }, lane);
+        }
+        m.terminate(late, Term::Br(out));
+        m.terminate(out, Term::Ret);
+        let found = m.halves(false, 0);
+        assert_eq!(found.listed == 0 && found.told.is_empty(), guarded, "{joined}: {found:?}");
+    }
+}
+
+#[test]
 fn a_cell_two_ways_join_on_is_worked_out_from_the_test_that_parts_them() {
     for (other, lines) in [(8, 0), (0, 1)] {
         let mut m = Module::default();
@@ -353,26 +387,37 @@ fn the_number_a_wave_draws_for_itself_tells_its_lanes_from_the_others() {
 
 #[test]
 fn a_cell_two_ways_join_on_is_that_of_the_way_an_access_is_on() {
-    for read_on in [false, true] {
+    for (read_on, kept) in [false, true].into_iter().flat_map(|on| (0..5).map(move |kept| (on, kept))) {
         let mut m = Module::default();
-        let i32t = m.int(32);
+        let (i32t, i1t) = (m.int(32), m.int(1));
         let [entry, under, join, late, out] = [0; 5].map(|_| m.new_block());
-        let [k2, k7] = [2, 7].map(|k| m.i32(k));
+        let [k0, k2, k7, all] = [0, 2, 7, u32::MAX].map(|k| m.i32(k));
+        let [no, yes] = [false, true].map(|k| m.bool(k));
         let v = view(&mut m, entry, WRITTEN);
         let lane = op(&mut m, entry, "flattenedThreadIdInGroup.i32", 96, i32t, &[]);
         let at = m.bin(entry, Bin::Shl, lane, k2);
         let early = m.cmp(entry, pred::IULT, lane, k7);
+        let (chosen, wide) = (m.select(entry, early, all, k0), m.cast(entry, Cast::SExt, early, i32t));
         m.terminate(entry, Term::CondBr(early, under, join));
         let read = loaded(&mut m, under, v, at, 1);
         m.terminate(under, Term::Br(join));
-        let cell = m.phi(join, i32t);
+        let [cell, number, bit] = [i32t, i32t, i1t].map(|t| m.phi(join, t));
         m.set_phi(cell, vec![(at, entry), (read, under)]);
-        m.terminate(join, if read_on { Term::CondBr(early, late, out) } else { Term::CondBr(early, out, late) });
+        m.set_phi(number, vec![(k0, entry), (all, under)]);
+        m.set_phi(bit, vec![(no, entry), (yes, under)]);
+        let on = match kept {
+            0 => early,
+            1 => m.cmp(join, pred::EQ, all, number),
+            2 => bit,
+            3 => m.cmp(join, pred::NE, chosen, k0),
+            _ => m.cmp(join, pred::EQ, wide, all),
+        };
+        m.terminate(join, if read_on { Term::CondBr(on, late, out) } else { Term::CondBr(on, out, late) });
         stored(&mut m, late, v, cell, lane);
         m.terminate(late, Term::Br(out));
         m.terminate(out, Term::Ret);
         let found = told(&m, false, 0);
-        assert_eq!(found.is_empty(), !read_on, "{found:?}");
+        assert_eq!(found.is_empty(), !read_on, "{kept}: {found:?}");
     }
 }
 
@@ -424,26 +469,60 @@ fn a_turn_of_a_loop_keeps_no_lane_out() {
 
 #[test]
 fn numbers_one_counter_hands_out_are_never_the_same_cell() {
-    for (one_counter, lines) in [(true, 0), (false, 1)] {
+    for (one_counter, two_lists) in [(true, 0), (false, 1)] {
         let mut m = Module::default();
         let i32t = m.int(32);
         let b = m.new_block();
         let [k0, k1, k2, other] = [0, 1, 2, if one_counter { 0 } else { 4 }].map(|k| m.i32(k));
-        let v = view(&mut m, b, WRITTEN);
-        let list = op(&mut m, b, "createHandleFromHeap", 218, i32t, &[k1]);
-        let kind = m.i32(WRITTEN);
-        let two = m.named_struct("dx.types.ResourceProperties", vec![i32t; 2]);
-        let what = m.aggregate(two, &[kind, k0]);
-        let list = op(&mut m, b, "annotateHandle", 216, i32t, &[list, what]);
+        let [v, list] = [0, 1].map(|slot| view_at(&mut m, b, WRITTEN, slot));
         for counter in [k0, other] {
             let mine = op(&mut m, b, "atomicBinOp.i32", 78, i32t, &[v, k0, counter, k0, k0, k1]);
             let at = m.bin(b, Bin::Shl, mine, k2);
             stored(&mut m, b, list, at, mine);
         }
         m.terminate(b, Term::Ret);
+        assert_eq!(m.halves(false, 0), Halves { two_lists, two_views: 4, ..Halves::default() });
+    }
+}
+
+#[test]
+fn a_place_past_the_end_of_every_view_is_no_cell() {
+    for (most, lines) in [(0x7fff_ffc0, 0), (0x10_0000, 1)] {
+        let mut m = Module::default();
+        let i32t = m.int(32);
+        let b = m.new_block();
+        let [k0, k1, most] = [0, 1, most].map(|k| m.i32(k));
+        let [v, list] = [0, 1].map(|slot| view_at(&mut m, b, WRITTEN, slot));
+        let mine = op(&mut m, b, "atomicBinOp.i32", 78, i32t, &[v, k0, k0, k0, k0, k1]);
+        let at = moved(&mut m, b, mine, Bin::Mul, 48);
+        let at = op(&mut m, b, "binary.i32", 40, i32t, &[at, most]);
+        stored(&mut m, b, list, at, mine);
+        m.terminate(b, Term::Ret);
         let found = told(&m, false, 0);
         assert_eq!(found.len(), lines, "{found:?}");
     }
+}
+
+#[test]
+fn a_constant_the_program_reads_as_a_float_is_drawn_as_one() {
+    let mut m = Module::default();
+    let (i32t, f32t) = (m.int(32), m.float());
+    let b = m.new_block();
+    let [k0, k4] = [0, 4].map(|k| m.i32(k));
+    let v = view(&mut m, b, WRITTEN);
+    let scale = op(&mut m, b, "cbufferLoad.i32", 58, i32t, &[k0, k0, k4]);
+    let lane = op(&mut m, b, "flattenedThreadIdInGroup.i32", 96, i32t, &[]);
+    let every = m.cmp(b, pred::IUGE, lane, k0);
+    let scale = m.select(b, every, scale, k4);
+    let scale = m.cast(b, Cast::Bitcast, scale, f32t);
+    let lane_f = m.cast(b, Cast::UiToFp, lane, f32t);
+    let at = m.bin(b, Bin::Mul, lane_f, scale);
+    let at = m.cast(b, Cast::FpToUi, at, i32t);
+    let at = moved(&mut m, b, at, Bin::Shl, 2);
+    stored(&mut m, b, v, at, lane);
+    m.terminate(b, Term::Ret);
+    let found = told(&m, false, 0);
+    assert!(found.iter().all(|l| l.contains("two waves with odd constants")), "{found:?}");
 }
 
 #[test]
