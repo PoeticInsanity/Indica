@@ -145,9 +145,14 @@ internal static class CardMatrixChecks {
             TextureDetail = t.TextureDetail }).Verdict;
     }
 
+    static readonly Dictionary<string,string> OrLess = new Dictionary<string,string> { {"en","or less"}, {"fr","ou moins"}, {"de","oder weniger"}, {"es","o menos"}, {"it","o meno"}, {"pl","lub mniej"}, {"pt-BR","ou menos"},
+        {"ru","\u043c\u0435\u043d\u044c\u0448\u0435"}, {"zh-CN","\u6216\u66f4\u5c11"} };
     static void Words(Card card,Locale l) {
         var g = card.Gpu;
         string at = card.Word + " (" + l.Code + ")";
+        if (g.VideoGiB < FrameGen.OverMemoryGiB)
+            foreach (string said in new[]{ l.T("fgLowBaseVram"), l.T("fgWarnMemory"), l.T("fgWarnVram8") })
+                Need(said.Contains("8") && said.Contains(OrLess[l.Code]),at + ", " + g.VideoGiB + " GB: the line speaks of a card of 8 GB: " + said);
         var rows = Requirements.Checks(card.Pc(32),l,new DateTime(2026,12,22),100 * G,@"D:\cache",n => n.ToString(),"coroq-engine.exe").ToDictionary(r => r.Key);
 
         var lacks = new List<string>();
