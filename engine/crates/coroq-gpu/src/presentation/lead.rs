@@ -1,8 +1,10 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod limit;
 mod pace;
 
+pub(crate) use limit::asked as follows_a_limit;
 #[cfg(test)]
 pub(crate) use pace::Law;
 pub(super) use pace::turn as own_turn;

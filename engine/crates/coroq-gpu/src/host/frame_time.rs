@@ -9,12 +9,13 @@ mod wait;
 
 use super::*;
 use crate::diag::load_stall;
+use crate::submission::frame::turn::{self, Turn};
 use spans::{Closed, FrameLedger, FrameResult, SLOT_TIMESTAMPS, SLOTS, TimestampRing, Window};
 pub(crate) use spans::{Mean, Times};
-pub(crate) use wait::{Calibration, Origin, Pace};
+pub(crate) use wait::{Calibration, Early, Origin, Pace};
 #[cfg(test)]
 pub(crate) use wait::{Call, pace};
-use wait::{Sent, Totals};
+use wait::{Sent, Totals, Turned};
 
 fn on() -> bool {
     std::env::var_os("COROQ_GPU_TIMING").is_none_or(|v| v != "0")
@@ -102,6 +103,21 @@ impl Split {
     fn counter_of(&self, at: std::time::Instant) -> i64 {
         let ago = i128::try_from(at.elapsed().as_nanos()).unwrap_or(0) * i128::from(self.counter_hz) / 1_000_000_000;
         counter() - ago as i64
+    }
+
+    fn turned(&self, turn: Turn) -> Option<Turned> {
+        let calibration = self.calibration?;
+        let [due, came] = [turn.due, turn.came].map(|at| calibration.card_ticks(self.counter_of(at)));
+        let us = |time: std::time::Duration| time.as_micros() as i64;
+        let tick = crate::presentation::reflex::present_tick();
+        let course = tick.map(|tick| turn.passed().saturating_duration_since(tick));
+        Some(Turned {
+            interval_us: us(turn.interval),
+            due,
+            came,
+            after_us: turn.after_the_last.map(us),
+            course_us: course.map(us),
+        })
     }
 
     fn course_us(&self, course: spans::Course) -> Option<u64> {
@@ -492,6 +508,11 @@ impl Host {
         {
             state.frames.began(ended, split.counter_of(began));
         }
+        if let Some(turn) = turn::take()
+            && let Some(turned) = state.split.as_ref().and_then(|split| split.turned(turn))
+        {
+            state.frames.turned(ended, turned);
+        }
         let mut courses_us = Vec::new();
         let longest = state.frequency;
         for queue in 0..2 {
@@ -520,13 +541,17 @@ impl Host {
         let (window, second, split, overlap) =
             (&mut state.window, &mut state.second, &mut state.split, &mut state.overlap);
         state.frames.done(ended, |outcome| match outcome {
-            FrameResult::Measured { frame, measure, joined, pace, course } => {
+            FrameResult::Measured { frame, measure, joined, pace, early, course } => {
                 courses_us.extend(course.and_then(|course| split.as_ref()?.course_us(course)));
                 let load = measure.load();
                 let wait::Measure { busy, span, wait, neural, generation, .. } = measure;
                 let known = joined && split.as_ref().is_some_and(|s| s.calibration.is_some());
+                let us = |ticks: i64| (ticks as f64 * ms * 1e3) as i64;
                 if let Some(pace) = pace.filter(|_| known) {
-                    recent::paced(pace.map(|ticks| (ticks as f64 * ms * 1e3) as i64));
+                    recent::paced(pace.map(us));
+                }
+                if let Some(early) = early.filter(|_| known) {
+                    recent::turned(early.map(us));
                 }
                 load_stall::card(frame, ended, || load_sample(busy, span, &wait, frequency, known));
                 if let Some(meter) = overlap {

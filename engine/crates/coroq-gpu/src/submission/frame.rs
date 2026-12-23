@@ -13,6 +13,7 @@ use crate::diag::frame_chain::Kind;
 mod deadline;
 mod displayed;
 mod flip_pace;
+pub(crate) mod turn;
 pub use displayed::enabled as displayed_cap_enabled;
 pub use displayed::{
     choice_offered as cap_frames_offered, forced as cap_frames_forced, pictures_now,
@@ -640,7 +641,7 @@ pub(crate) extern "system" fn wait(
     let index = index_of(kind);
     let flip = kind == EVENT_FLIP;
     let pacing = Pacing { rebase: flip_rebase(), catch_up: catch_up(), adaptive: flip && flip_pace::enabled() };
-    let (start, now, mut plan, pacer, limit_us) = {
+    let (start, now, mut plan, pacer, limit_us, turn) = {
         let mut c = lock_pacer();
         c.refresh_generation();
         let base = c.base();
@@ -657,6 +658,9 @@ pub(crate) extern "system" fn wait(
         let now = Instant::now();
         let clock = &mut c.clocks[index];
         let start = clock.start;
+        let turn = (flip && !interval.is_zero() && crate::presentation::lead::follows_a_limit())
+            .then(|| turn::due(start, clock.first, previous, interval))
+            .flatten();
         let plan = clock.plan_with_rebase(now, interval, previous, limit, pacing).unwrap_or(Plan {
             tick: previous,
             poll: true,
@@ -669,7 +673,7 @@ pub(crate) extern "system" fn wait(
         if flip && c.flip.is_none() {
             flip_pace::ADAPTIVE_HOLDING.store(false, Ordering::Relaxed);
         }
-        (start, now, plan, pacer, limit_us)
+        (start, now, plan, pacer, limit_us, turn.map(|due| (interval, due)))
     };
     let sample = plan.sample(pacer.as_deref(), now, limit_us, limit);
     if let (Some(sample), Some(owner)) = (&sample, &pacer)
@@ -705,6 +709,9 @@ pub(crate) extern "system" fn wait(
         sample.released(Instant::now());
     }
     if hr == S_OK {
+        if let Some((interval, due)) = turn.filter(|_| !poll) {
+            turn::note(interval, due, now);
+        }
         LAST_TICK[index].fetch_max(tick, Ordering::Relaxed);
         if !plan.extra.is_zero() {
             lock_pacer().clocks[index].finish_hold(&plan, now);

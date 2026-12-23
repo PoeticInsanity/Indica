@@ -4,7 +4,7 @@
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
-use super::wait::{Call, Measure, Origin, Pace, measure, pace};
+use super::wait::{Call, Early, Measure, Origin, Pace, Turned, measure, pace};
 
 pub(crate) const SLOTS: usize = 4;
 
@@ -99,12 +99,20 @@ struct PendingFrame {
     read: u8,
     whole: bool,
     began: Option<i64>,
+    turned: Option<Turned>,
     spans: Vec<Call>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum FrameResult {
-    Measured { frame: u64, measure: Measure, joined: bool, pace: Option<Pace>, course: Option<Course> },
+    Measured {
+        frame: u64,
+        measure: Measure,
+        joined: bool,
+        pace: Option<Pace>,
+        early: Option<Early>,
+        course: Option<Course>,
+    },
     Missed { frame: u64 },
 }
 
@@ -132,7 +140,15 @@ impl FrameLedger {
         let i = match self.waiting.iter().position(|w| w.frame == frame) {
             Some(i) => i,
             None => {
-                self.waiting.push_back(PendingFrame { frame, expect: 0, read: 0, whole: true, began: None, spans: Vec::new() });
+                self.waiting.push_back(PendingFrame {
+                    frame,
+                    expect: 0,
+                    read: 0,
+                    whole: true,
+                    began: None,
+                    turned: None,
+                    spans: Vec::new(),
+                });
                 self.waiting.len() - 1
             }
         };
@@ -153,6 +169,12 @@ impl FrameLedger {
     pub(crate) fn began(&mut self, frame: u64, counter: i64) {
         if let Some(w) = self.waiting.iter_mut().find(|w| w.frame == frame) {
             w.began = Some(counter);
+        }
+    }
+
+    pub(crate) fn turned(&mut self, frame: u64, turned: Turned) {
+        if let Some(w) = self.waiting.iter_mut().find(|w| w.frame == frame) {
+            w.turned = Some(turned);
         }
     }
 
@@ -194,6 +216,7 @@ impl FrameLedger {
             w.spans.sort_unstable_by_key(|c| (c.start, c.end));
             let free = w.spans.iter().map(|c| c.end).max();
             let pace = before.filter(|_| whole).and_then(|l| pace(&w.spans, l.free));
+            let early = w.turned.zip(pace).map(|(turned, pace)| turned.early(&w.spans, pace.idle));
             let measured = if whole { measure(&mut w.spans, idle_since) } else { None };
             out(match measured {
                 Some(m) => {
@@ -201,7 +224,7 @@ impl FrameLedger {
                     *last = Some(Last { frame: w.frame, end: m.end, free: ended });
                     let joined = idle_since.is_some_and(|end| end <= m.end - m.span);
                     let course = w.began.map(|began| Course { began, ended });
-                    FrameResult::Measured { frame: w.frame, measure: m, joined, pace, course }
+                    FrameResult::Measured { frame: w.frame, measure: m, joined, pace, early, course }
                 }
                 None => FrameResult::Missed { frame: w.frame },
             });

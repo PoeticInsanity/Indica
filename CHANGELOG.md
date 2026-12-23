@@ -180,6 +180,14 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   calculation, the delay is 40.5 milliseconds instead of 43.1, for 0.3 frames per second less. The log now says the lead
   it wants. Beside the switch, `COROQ_TURNS=COROQ_TICK_PACE_BACK:5` compares both in one run, each with a lead of its
   own.
+- **Upscaling and frame generation:** `COROQ_TICK_PACE_LIMIT=1`, off by default and still being measured, for those who
+  limit their frame rate. The game gets three images ahead of the limit, and each then waits for its turn: what you did
+  shows that much later. With this switch the game starts each image later instead, so that the card has done with it
+  1.5 to 10 milliseconds before its turn. By calculation, with 30 images a second made by the game (60 FPS at ×2), the
+  time from your input to the finished image falls from 100 milliseconds to about 45, and no image is lost. In return,
+  a long image that the ones kept ready used to hide shows. It works while low latency is on or frames are generated.
+  Beside the switch, `COROQ_TURNS=COROQ_TICK_PACE_LIMIT:10` compares both in one run, and the log gives the time from
+  the start of the game's update to the image's turn on each side.
 - **Diagnostics:** `COROQ_FLIP_TIMES=<file>` writes when the screen took each picture, as NVIDIA's driver tells it, whoever
   presented it: Coroq's own queue, Streamline or the driver itself. Each line holds the number of the change, its time on
   the counter `COROQ_PRESENT_TIMES` uses, and for how many refreshes the picture before stayed. It asks for no right of

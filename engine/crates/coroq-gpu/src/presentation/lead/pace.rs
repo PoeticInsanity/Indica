@@ -5,6 +5,7 @@ use std::collections::VecDeque;
 use std::sync::{LazyLock, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
+use super::limit::{self, Limit};
 use crate::diag::turns::Turns;
 use crate::host::frame_time::{Pace, recent};
 use crate::presentation::low_latency::{self, By, InUse, OwnWait, Row};
@@ -22,8 +23,15 @@ const SEEN_OF_8: u32 = 6;
 const LEAST_WAIT: Duration = Duration::from_micros(200);
 const MOST_WAIT: Duration = Duration::from_millis(50);
 
-static TICKS: LazyLock<Mutex<(Law, Option<Instant>)>> = LazyLock::new(|| Mutex::new((Law::new(idle_us()), None)));
+static TICKS: LazyLock<Mutex<Ticks>> =
+    LazyLock::new(|| Mutex::new(Ticks { law: Law::new(idle_us()), limit: Limit::new(), last: None }));
 static SUMS: Mutex<[Sum; 2]> = Mutex::new([Sum::NONE; 2]);
+
+struct Ticks {
+    law: Law,
+    limit: Limit,
+    last: Option<Instant>,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Sum {
@@ -153,14 +161,23 @@ impl Law {
     }
 
     pub(crate) fn wait(&mut self, paces: impl IntoIterator<Item = Pace>, since_last: Option<Duration>) -> Duration {
-        let left = match (self.period(paces), since_last) {
-            (Some(period), Some(since)) => period.saturating_sub(since).min(MOST_WAIT),
-            _ => Duration::ZERO,
-        };
-        let wait = if left < LEAST_WAIT { Duration::ZERO } else { left };
+        let wait = left(self.period(paces), since_last, MOST_WAIT);
         self.held = self.held << 1 | u128::from(!wait.is_zero());
         wait
     }
+
+    fn stand_by(&mut self, paces: impl IntoIterator<Item = Pace>) {
+        self.held = 0;
+        self.period(paces);
+    }
+}
+
+pub(super) fn left(period: Option<Duration>, since_last: Option<Duration>, most: Duration) -> Duration {
+    let left = match (period, since_last) {
+        (Some(period), Some(since)) => period.saturating_sub(since).min(most),
+        _ => Duration::ZERO,
+    };
+    if left < LEAST_WAIT { Duration::ZERO } else { left }
 }
 
 pub(super) fn on() -> bool {
@@ -203,8 +220,9 @@ pub(super) fn wait() {
     }
     let paces = recent::take_paces();
     let mut ticks = TICKS.lock().unwrap_or_else(PoisonError::into_inner);
-    let (law, last) = &mut *ticks;
-    if !low_latency::own_at_work() {
+    let Ticks { law, limit, last } = &mut *ticks;
+    let limited = limit.period_now(low_latency::may_hold_a_tick());
+    if limited.is_none() && !low_latency::own_at_work() {
         sums()[0].add(paces);
         (*law, *last) = (Law::new(idle_us()), None);
         return;
@@ -212,7 +230,13 @@ pub(super) fn wait() {
     law.take_turn(comes_back());
     let side = usize::from(law.comes_back);
     sums()[side].add(paces.iter().copied());
-    let wait = law.wait(paces, last.map(|at| at.elapsed()));
+    let since = last.map(|at| at.elapsed());
+    let wait = if limited.is_some() {
+        law.stand_by(paces);
+        left(limited, since, limit::MOST_WAIT)
+    } else {
+        law.wait(paces, since)
+    };
     let mut waited = None;
     if !wait.is_zero() {
         let _zone = coroq_telemetry::zone!("low latency: the engine's wait before the game tick");
@@ -220,6 +244,9 @@ pub(super) fn wait() {
         std::thread::sleep(wait);
         let us = began.elapsed().as_micros() as u64;
         crate::overlay::perf::tick_held(us);
+        if limited.is_some() {
+            limit.waited(us);
+        }
         waited = Some(us);
     }
     *last = Some(Instant::now());
@@ -234,6 +261,7 @@ pub(super) fn line(ticks: u64) {
     if !on() {
         return;
     }
+    limit::line();
     let [before, back] = std::mem::replace(&mut *sums(), [Sum::NONE; 2]);
     let sum = before.and(back);
     let Sum { waited, waited_us, images, paces, wanted, .. } = sum;
@@ -551,6 +579,46 @@ mod tests {
         }
         generate(0);
         assert_eq!(waited().0, 0, "no generated frame any more");
+    }
+
+    #[test]
+    fn a_frame_limit_holds_the_update_beside_the_driver_s_sleep_too_and_not_where_low_latency_is_off() {
+        use crate::host::frame_time::Early;
+        use crate::presentation::framegen::dlssfg::generated_by_swap_chain as generate;
+        use crate::presentation::{antilag, reflex::Mode};
+        use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
+        if !is_the_child() {
+            in_a_process_of_its_own(
+                module_path!(),
+                "a_frame_limit_holds_the_update_beside_the_driver_s_sleep_too_and_not_where_low_latency_is_off",
+                false,
+            );
+            return;
+        }
+        unsafe { std::env::set_var("COROQ_TICK_PACE", "frames") };
+        unsafe { std::env::set_var("COROQ_TICK_PACE_LIMIT", "1") };
+        let waited = |held| {
+            let before = sums()[0].waited;
+            for _ in 0..20 {
+                recent::paced(pace(12_000, 8_000, -8_000));
+                let turn = Early { interval_us: 20_000, early: 2_000, idle: 0, held, after_us: None, course_us: None };
+                recent::turned(turn);
+                wait();
+            }
+            sums()[0].waited - before
+        };
+        low_latency::set_level(Mode::On);
+        generate(0);
+        assert!(!low_latency::own_at_work(), "no wait of ours without a limit");
+        assert!((10..=19).contains(&waited(true)));
+        assert!(waited(false) <= 3, "the images come after their turn: the limit holds nothing");
+        antilag::hold_for_test(true);
+        assert_eq!(waited(true), 0, "the maker's own holds the update");
+        antilag::hold_for_test(false);
+        low_latency::set_level(Mode::Off);
+        assert_eq!(waited(true), 0, "low latency is off");
+        generate(1);
+        assert!(waited(true) >= 10, "generated frames hold it on");
     }
 
     #[test]

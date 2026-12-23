@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
 use super::spans::Times;
-use super::wait::Pace;
+use super::wait::{Early, Pace};
 
 const FRESH: Duration = Duration::from_secs(2);
 const PACES: usize = 16;
@@ -16,6 +16,7 @@ static ROUNDS: AtomicU64 = AtomicU64::new(0);
 static LAST: Mutex<Option<(Instant, Times<f32>)>> = Mutex::new(None);
 static NEURAL: AtomicU64 = AtomicU64::new(0);
 static PACES_US: Mutex<VecDeque<Pace>> = Mutex::new(VecDeque::new());
+static TURNS_US: Mutex<VecDeque<Early>> = Mutex::new(VecDeque::new());
 
 pub(super) fn publish(mean: Option<Times<f32>>) {
     *LAST.lock().unwrap_or_else(|e| e.into_inner()) = mean.map(|ms| (Instant::now(), ms));
@@ -38,16 +39,32 @@ pub(crate) fn last_neural() -> (u32, f32) {
     ((both >> 32) as u32, f32::from_bits(both as u32))
 }
 
-pub(crate) fn paced(us: Pace) {
-    let mut paces = PACES_US.lock().unwrap_or_else(|e| e.into_inner());
-    if paces.len() == PACES {
-        paces.pop_front();
+fn keep<T>(last: &Mutex<VecDeque<T>>, one: T) {
+    let mut last = last.lock().unwrap_or_else(|e| e.into_inner());
+    if last.len() == PACES {
+        last.pop_front();
     }
-    paces.push_back(us);
+    last.push_back(one);
+}
+
+fn take<T>(last: &Mutex<VecDeque<T>>) -> VecDeque<T> {
+    std::mem::take(&mut *last.lock().unwrap_or_else(|e| e.into_inner()))
+}
+
+pub(crate) fn paced(us: Pace) {
+    keep(&PACES_US, us);
 }
 
 pub(crate) fn take_paces() -> VecDeque<Pace> {
-    std::mem::take(&mut *PACES_US.lock().unwrap_or_else(|e| e.into_inner()))
+    take(&PACES_US)
+}
+
+pub(crate) fn turned(us: Early) {
+    keep(&TURNS_US, us);
+}
+
+pub(crate) fn take_turns() -> VecDeque<Early> {
+    take(&TURNS_US)
 }
 
 pub(crate) fn mean() -> Option<Times<f32>> {

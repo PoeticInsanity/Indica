@@ -220,6 +220,10 @@ pub(super) fn own_at_work() -> bool {
     super::lead::own_turn() && own_waits(own_wait(), left_to_it, super::lead::layer_generates(), maker_at_work())
 }
 
+pub(super) fn may_hold_a_tick() -> bool {
+    super::lead::own_turn() && own_waits(OwnWait::Always, asked(), super::lead::layer_generates(), maker_at_work())
+}
+
 pub fn own_held_on() -> bool {
     own_waits(own_wait(), false, super::lead::layer_generates(), maker_at_work())
 }

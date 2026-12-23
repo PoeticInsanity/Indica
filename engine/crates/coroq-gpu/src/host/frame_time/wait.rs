@@ -134,6 +134,47 @@ impl Pace {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Turned {
+    pub interval_us: i64,
+    pub due: u64,
+    pub came: u64,
+    pub after_us: Option<i64>,
+    pub course_us: Option<i64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Early {
+    pub interval_us: i64,
+    pub early: i64,
+    pub idle: i64,
+    pub held: bool,
+    pub after_us: Option<i64>,
+    pub course_us: Option<i64>,
+}
+
+impl Early {
+    pub(crate) fn map(self, of: impl Fn(i64) -> i64) -> Early {
+        Early { early: of(self.early), idle: of(self.idle), ..self }
+    }
+}
+
+impl Turned {
+    pub(crate) fn early(self, calls: &[Call], idle: i64) -> Early {
+        let passed = self.due.max(self.came);
+        let before = calls.iter().filter(|c| c.sent.is_some_and(|sent| sent <= passed));
+        let ready = before.map(|c| c.end).fold(self.came, u64::max);
+        Early {
+            interval_us: self.interval_us,
+            early: self.due.wrapping_sub(ready).cast_signed(),
+            idle,
+            held: self.came < self.due,
+            after_us: self.after_us,
+            course_us: self.course_us,
+        }
+    }
+}
+
 pub(crate) fn pace(calls: &[Call], free_since: u64) -> Option<Pace> {
     let mut free = free_since;
     let mut pace = Pace { work: 0, idle: 0, spare: i64::MAX };
@@ -306,6 +347,25 @@ mod tests {
         assert_eq!(pace(&calls, 100), None);
         assert_eq!(pace(&[], 100), None);
         assert_eq!(Pace { work: 3, idle: 0, spare: -2 }.map(|t| t * 10), Pace { work: 30, idle: 0, spare: -20 });
+    }
+
+    #[test]
+    fn an_image_is_early_by_the_time_between_its_last_list_before_its_turn_and_the_turn() {
+        let early = |due, came, calls: &[Call]| {
+            let turned = Turned { interval_us: 33_333, due, came, after_us: Some(9_000), course_us: Some(45_000) };
+            let early = turned.early(calls, 7);
+            assert_eq!((early.interval_us, early.idle), (33_333, 7));
+            assert_eq!((early.after_us, early.course_us), (Some(9_000), Some(45_000)));
+            (early.early, early.held)
+        };
+        let title = |sent, end| call(end - 10, end, sent, Origin::Title);
+        let calls = [title(100, 300), title(180, 420), title(600, 700)];
+        assert_eq!(early(500, 200, &calls), (80, true), "the list sent after the turn does not count");
+        assert_eq!(early(400, 200, &calls), (-20, true), "it came in time, the card had not done with it");
+        assert_eq!(early(500, 480, &calls), (20, true), "the processor came after the card");
+        assert_eq!(early(500, 530, &calls), (-30, false));
+        assert_eq!(early(500, 200, &[Call { sent: None, ..title(100, 450) }]), (300, true), "no time of sending");
+        assert_eq!(early(500, 200, &[]), (300, true));
     }
 
     #[test]
