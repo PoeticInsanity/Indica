@@ -14,6 +14,15 @@ const CARD: &str = "card";
 const CONSOLE: &str = "console";
 const OURS: &str = "COROQ_";
 const OF_THE_RECORDER: &str = "COROQ_FRAME_RECORD";
+const OF_THE_CARD: [&str; 7] = [
+    "COROQ_ADAPTER",
+    "COROQ_CARD_AS",
+    "COROQ_D3D12_WARP",
+    "COROQ_DEDICATED_GPU",
+    "COROQ_HOST_DEVICE",
+    "COROQ_PREFERRED_PCI",
+    "COROQ_RANKED_PROBES",
+];
 
 pub(super) fn now() -> String {
     let mut lines = vec![format!("{ENGINE}={}", env!("CARGO_PKG_VERSION")), format!("{CONSOLE}={}", console::current().name())];
@@ -33,7 +42,10 @@ pub struct Surroundings {
 }
 
 fn for_every_pc(name: &str, value: &str) -> bool {
-    name.starts_with(OURS) && !name.starts_with(OF_THE_RECORDER) && !value.contains(['\\', '/'])
+    name.starts_with(OURS)
+        && !name.starts_with(OF_THE_RECORDER)
+        && !OF_THE_CARD.contains(&name)
+        && !value.contains(['\\', '/'])
 }
 
 impl Surroundings {
@@ -70,8 +82,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn what_was_set_comes_back_without_the_folders_of_the_recording() {
-        let text = "engine=1.2.3\nconsole=Xbox Series S\ncard=a card\nCOROQ_A=1\nCOROQ_B=C:\\folder\nCOROQ_FRAME_RECORD_AT=2:20\nPATH=x";
+    fn what_was_set_comes_back_without_the_folders_nor_the_card_of_the_recording() {
+        let text = "engine=1.2.3\nconsole=Xbox Series S\ncard=a card\nCOROQ_A=1\nCOROQ_B=C:\\folder\nCOROQ_FRAME_RECORD_AT=2:20\nPATH=x\n\
+                    COROQ_D3D12_WARP=1\nCOROQ_PREFERRED_PCI=10de:2c02\nCOROQ_CARD_AS=rx7600";
         let read = Surroundings::of(text);
         assert_eq!((read.engine.as_str(), read.card.as_str(), read.console.as_str()), ("1.2.3", "a card", "Xbox Series S"));
         assert_eq!(read.variables, [("COROQ_A".to_owned(), "1".to_owned())]);

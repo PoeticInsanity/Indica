@@ -50,14 +50,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** `COROQ_OPENED_CARD_HELD=1`, off by default and still being measured: the graphics card
   opened at the start to see whether it can run the game stays open until the game's device is made on it, where it was
   closed and opened again. The start is expected to be about 0.15 s shorter.
-- **Diagnostics:** `coroq-engine frame-replay` can play the frames on one graphics card of the PC and no other
-  (`--card 1002:73ff`), play only the first ones (`--frames`), and send the card short pieces, one at a time, stopping at
-  the first that runs longer than a limit (`--short <ms>`). A true card plays the frames freely only once the same
-  engine, with the same settings and the same driver, has played them that way on it. `--pipelines` only makes the
-  pipelines the frames need and keeps them for the next replay. Pictures of two cards are compared with a tolerance too.
-  Windows' own software card stops at the first mesh drawn without a pixel program: `COROQ_D3D12_WARP_DLL=<file>` takes
-  a newer one. `COROQ_GEOMETRY_WHOLE=all` keeps the streamed geometry in whole buffers there too, as on a card with
-  plenty of memory.
 - **Diagnostics:** `coroq-engine frame-replay --turns <SWITCH>` tells in one launch what a switch of the engine is worth.
   The recorded frames are played 44 times, the switch on and off by turns, in an order that a slow drift of the card
   cannot tilt. It gives the time of the processor and of the card with the switch off, what the switch takes away or adds
@@ -80,6 +72,15 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   `COROQ_LISTS_NOTED` names, phase by phase, as the game does. It asks Windows for the memory it will take before it
   begins, holds it until it takes it and leaves 14 GB to the other programs of the PC: where they cannot be had, it does
   not start.
+- **Diagnostics:** `coroq-engine frame-replay` can play the frames on one graphics card of the PC and no other
+  (`--card 1002:73ff`), whatever card they were recorded on, play only the first ones (`--frames`), and send the card
+  short pieces, one at a time, stopping at the first that runs longer than a limit (`--short <ms>`). A true card plays the
+  frames freely only once the same engine, with the same settings and the same driver, has played them that way on it.
+  `--pipelines` only makes the pipelines the frames need and keeps them for the next replay. Pictures of two cards are
+  compared with a tolerance too.
+  Windows' own software card stops at the first mesh drawn without a pixel program: `COROQ_D3D12_WARP_DLL=<file>` takes
+  a newer one. `COROQ_GEOMETRY_WHOLE=all` keeps the streamed geometry in whole buffers there too, as on a card with
+  plenty of memory.
 
 ### Changed
 
