@@ -565,19 +565,21 @@ pub(super) fn line(other: u64) {
     let heap = crate::out_of_memory::engine_heap_bytes()
         .map_or_else(|| "not counted in this build".to_owned(), |b| format!("{} MB", mb(b)));
     let shaders = crate::pipeline::kept();
+    let in_file = crate::memory::commit::host_part::PROGRAMS_IN_FILE.load(Relaxed);
     tracing::info!(
         "memory owners: other private by the module that reserved it, MB committed/in RAM in allocations: {}; not noted \
          (the system heap, the engine's own calls, reservations made before the hooks or through other pointers) {} MB; \
          {} import slots hooked; the engine's own heap blocks handed out (Rust) {}; the streamed arena's loaded \
          textures' pages given back to the system since the start {} MB; of the engine's heap, the shader containers \
-         kept {} ({} MB) and their translations {} ({} MB of host code)",
+         kept {} ({} MB, beside {} MB read in their file) and their translations {} ({} MB of host code)",
         if listed.is_empty() { "none".to_owned() } else { listed },
         mb(other.saturating_sub(noted)),
         HOOKED_SLOTS.load(Relaxed),
         heap,
         mb(crate::textures::mips::given_up_bytes()),
         shaders[0],
-        mb(shaders[1]),
+        mb(shaders[1].saturating_sub(in_file)),
+        mb(in_file),
         shaders[2],
         mb(shaders[3]),
     );

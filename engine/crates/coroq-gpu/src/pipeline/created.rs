@@ -12,7 +12,8 @@ use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT;
 use windows::core::PCSTR;
 
 pub(super) use super::containers::{Containers, Resolution};
-use super::containers::{index_containers, resolve_once, short_hash};
+use super::container_bytes::file;
+use super::containers::{index_source, resolve_once, short_hash};
 use super::host::GraphicsState;
 use super::{ContainerBytes, Shader};
 
@@ -217,13 +218,8 @@ fn save_held(mut disk: std::sync::MutexGuard<'_, Option<ListIndex>>) -> Option<s
     }
     let disk = disk.get_or_insert_with(|| {
         let (records, whole) = parse(&std::fs::read(dir.join(FILE)).unwrap_or_default());
-        ListIndex {
-            keys: records.iter().map(Listed::key).collect(),
-            whole,
-            shaders: HashSet::new(),
-            shaders_whole: 0,
-            quads: quads(),
-        }
+        let (shaders, shaders_whole) = file::names().unwrap_or_default();
+        ListIndex { keys: records.iter().map(Listed::key).collect(), whole, shaders, shaders_whole, quads: quads() }
     });
     let mut new_shaders: Vec<_> = fresh_shaders.into_iter().filter(|(hash, _)| !disk.shaders.contains(hash)).collect();
     let new: Vec<_> = fresh.into_iter().filter(|(key, _)| !disk.keys.contains(key)).collect();
@@ -300,12 +296,13 @@ fn add_shaders(
 
 pub(super) fn containers() -> Containers {
     let began = std::time::Instant::now();
-    let bytes = super::blobs::containers_file()
-        .and_then(|path| std::fs::read(path).ok())
-        .unwrap_or_default();
+    let source = super::blobs::containers_file().map(|path| file::Source::open(&path)).unwrap_or_default();
     let read = began.elapsed();
-    let index = index_containers(&bytes, resolve_once());
-    index.report_index(bytes.len(), read);
+    let mut index = index_source(&source, resolve_once());
+    index.report_index(&source, read);
+    if let Some(known) = index.in_file.take() {
+        file::know(known);
+    }
     index
 }
 

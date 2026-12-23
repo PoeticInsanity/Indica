@@ -347,6 +347,7 @@ fn run() {
         if said.elapsed() >= SAY_EVERY {
             said = Instant::now();
             say(&mut told);
+            super::container_bytes::file::rest();
         }
         if NOT_IN_CACHE.load(Relaxed) >= NOT_IN_CACHE_MOST {
             OVER.store(true, Relaxed);

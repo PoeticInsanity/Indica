@@ -1,8 +1,11 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::ops::Range;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, OnceLock};
+
+pub(super) mod file;
 
 fn sharing() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -22,6 +25,7 @@ fn enabled(value: Option<&str>) -> bool {
 pub(super) enum ContainerBytes {
     Shared(Arc<[u8]>),
     Private(Vec<u8>),
+    InFile(Arc<file::View>, Range<usize>),
 }
 
 impl ContainerBytes {
@@ -54,6 +58,10 @@ impl Clone for ContainerBytes {
                 Self::Shared(Arc::clone(bytes))
             }
             Self::Private(bytes) => Self::Private(bytes.clone()),
+            Self::InFile(view, at) => {
+                SHARED_BYTES.fetch_add(at.len() as u64, Relaxed);
+                Self::InFile(Arc::clone(view), at.clone())
+            }
         }
     }
 }
@@ -65,6 +73,7 @@ impl std::ops::Deref for ContainerBytes {
         match self {
             Self::Shared(bytes) => bytes,
             Self::Private(bytes) => bytes,
+            Self::InFile(view, at) => &view[at.clone()],
         }
     }
 }

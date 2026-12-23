@@ -102,10 +102,11 @@ fn pool_counters() {
     let [returned, _, _, faults] = crate::memory::pager::given();
     tracing::info!(
         "memory pools: PC heaps MiB [capacity, holes, spare] upload {upload:?} readback {readback:?} \
-         shared {shared:?} tiles {tiles:?}, shader containers {containers} ({} MiB), translations \
-         {translations} ({} MiB), container copies avoided since start {} MiB, arena committed {} MiB, \
-         placed pages decommitted now {} MiB, recommit faults {faults}",
+         shared {shared:?} tiles {tiles:?}, shader containers {containers} ({} MiB, {} MiB of them read in \
+         their file), translations {translations} ({} MiB), container copies avoided since start {} MiB, arena \
+         committed {} MiB, placed pages decommitted now {} MiB, recommit faults {faults}",
         bytes >> 20,
+        crate::memory::commit::host_part::PROGRAMS_IN_FILE.load(std::sync::atomic::Ordering::Relaxed) >> 20,
         dxil >> 20,
         crate::pipeline::container_copies_saved() >> 20,
         crate::memory::pager::committed() >> 20,

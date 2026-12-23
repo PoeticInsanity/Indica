@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+
+pub(crate) static PROGRAMS_IN_FILE: AtomicU64 = AtomicU64::new(0);
 
 pub(crate) fn engine_heap_count_asked(value: Option<&str>) -> bool {
     value.map(str::trim) == Some("1")
@@ -18,6 +21,7 @@ pub(crate) struct Figures {
     pub(crate) tuned: bool,
     pub(crate) engine_blocks: Option<u64>,
     pub(crate) kept: [u64; 4],
+    pub(crate) in_file: u64,
     pub(crate) pipelines: [u64; 3],
     pub(crate) ngx: [u64; 2],
     pub(crate) arena: u64,
@@ -29,6 +33,7 @@ fn now() -> Figures {
         tuned: crate::heap::mimalloc_tuned(),
         engine_blocks: crate::out_of_memory::engine_heap_bytes(),
         kept: crate::pipeline::kept(),
+        in_file: PROGRAMS_IN_FILE.load(Relaxed),
         pipelines: crate::pipeline::kept_pipelines(),
         ngx: crate::presentation::upscale::ngx_memory::live(),
         arena: crate::memory::pager::committed(),
@@ -54,10 +59,12 @@ pub(crate) fn text(f: &Figures) -> String {
     let [for_draws, compute, released] = f.pipelines;
     format!(
         "commit: the host's part as the layer counts it, without a walk: the engine's blocks on {heap}, {blocks}; \
-         shader containers {containers} ({} MB), translations {translations} ({} MB of host code); host pipelines \
-         kept alive since the start {} ({for_draws} for draws, {compute} compute), made unasked and released \
-         {released}; NGX's resources held now {} ({} MB, on the card); the streamed arena {} MB committed",
+         shader containers {containers} ({} MB, {} MB of them read in their file), translations {translations} ({} MB \
+         of host code); host pipelines kept alive since the start {} ({for_draws} for draws, {compute} compute), made \
+         unasked and released {released}; NGX's resources held now {} ({} MB, on the card); the streamed arena {} MB \
+         committed",
         mb(container_bytes),
+        mb(f.in_file),
         mb(code_bytes),
         for_draws + compute,
         f.ngx[0],

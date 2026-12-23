@@ -5,6 +5,9 @@ use std::time::{Duration, Instant};
 
 use coroq_base::logging::PRECOMPILE;
 
+use crate::memory::commit::host_part::PROGRAMS_IN_FILE;
+
+use super::container_bytes::file;
 use super::{ContainerBytes, KEPT, Shader};
 
 pub(super) fn resolve_once() -> bool {
@@ -58,10 +61,14 @@ impl<T: AsRef<[u8]>> Content<T> {
                 KEPT[1].fetch_add(len, Relaxed);
                 stats.created += 1;
                 stats.kept_bytes += len;
+                let container = store(&self.bytes);
+                if matches!(container, ContainerBytes::InFile(..)) {
+                    PROGRAMS_IN_FILE.fetch_add(len, Relaxed);
+                }
                 Arc::new(Shader {
                     stage,
                     hash: short_hash(self.full),
-                    container: store(&self.bytes),
+                    container,
                     prune: None,
                     fp16: 0,
                     fixed_rows: false,
@@ -78,9 +85,10 @@ impl<T: AsRef<[u8]>> Content<T> {
 }
 
 pub(super) fn shader(stage: &'static str, bytes: &[u8]) -> Arc<Shader> {
-    Content::new(bytes).intern(
+    let content = Content::new(bytes);
+    content.intern(
         stage,
-        |s| ContainerBytes::copy(s),
+        |s| file::known(&content.full).unwrap_or_else(|| ContainerBytes::copy(s)),
         &mut Resolution::default(),
     )
 }
@@ -117,24 +125,32 @@ enum Entries {
 
 pub(super) struct Containers {
     entries: Entries,
+    pub(super) in_file: Option<file::Known>,
     records: usize,
     indexing: Duration,
 }
 
+#[cfg(test)]
 pub(super) fn index_containers(bytes: &[u8], once: bool) -> Containers {
-    index_by(bytes, once, short_hash)
+    index_source(&file::Source::Read(bytes.to_vec()), once)
 }
 
-fn index_by(bytes: &[u8], once: bool, name: impl Fn(blake3::Hash) -> String) -> Containers {
+pub(super) fn index_source(source: &file::Source, once: bool) -> Containers {
     let began = Instant::now();
-    let (found, _) = coroq_base::store::containers_in(bytes, 0);
+    let (found, whole) = coroq_base::store::containers_in(source, 0);
+    let mut in_file = source.known(whole);
+    let mut kept = |full: &blake3::Hash, bytes: &[u8]| match &mut in_file {
+        Some(known) => known.keep(full, bytes),
+        None => ContainerBytes::copy(bytes),
+    };
     let records = found.len();
     let entries = if once {
         let mut entries = HashMap::with_capacity(records);
         for bytes in found {
-            let content = Content::new(ContainerBytes::copy(bytes));
+            let full = blake3::hash(bytes);
+            let content = Content { bytes: kept(&full, bytes), full };
             entries.insert(
-                name(content.full),
+                short_hash(full),
                 Indexed {
                     content,
                     resolved: OnceLock::new(),
@@ -146,12 +162,16 @@ fn index_by(bytes: &[u8], once: bool, name: impl Fn(blake3::Hash) -> String) -> 
         Entries::Plain(
             found
                 .into_iter()
-                .map(|b| (name(blake3::hash(b)), ContainerBytes::copy(b)))
+                .map(|b| {
+                    let full = blake3::hash(b);
+                    (short_hash(full), kept(&full, b))
+                })
                 .collect(),
         )
     };
     Containers {
         entries,
+        in_file,
         records,
         indexing: began.elapsed(),
     }
@@ -206,11 +226,12 @@ impl Containers {
         result
     }
 
-    pub(super) fn report_index(&self, bytes: usize, read: Duration) {
+    pub(super) fn report_index(&self, source: &file::Source, read: Duration) {
         tracing::info!(
             target: PRECOMPILE,
             resolve_once = matches!(self.entries, Entries::Indexed(_)),
-            bytes,
+            mapped = matches!(source, file::Source::Mapped(_)),
+            bytes = source.len(),
             records = self.records,
             distinct = self.len(),
             read_us = read.as_micros() as u64,

@@ -38,6 +38,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   show if `COROQ_RR_HIT_WATER=1` asks for it, read where the game works it out. It has none otherwise, as before, so a
   reflection passes for something painted on the water, which slides and blurs as the camera moves. It stays off until
   it has been looked at in the game.
+- **Memory and streaming:** On a PC of 24 GB of memory or less, the game's programs of earlier runs are read where they
+  lie in their file instead of being copied in memory: about 200 MB less all along the game, and twice that as it
+  starts. Windows may let these pages go when memory runs short (`COROQ_SHADER_FILE_MAPPED=0`: copied, as before).
 
 ### Fixed
 
