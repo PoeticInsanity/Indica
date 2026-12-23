@@ -376,6 +376,20 @@ impl<T> Recording<T> {
     }
 
     #[track_caller]
+    pub(crate) fn for_a_timestamp(&self) -> &T {
+        self.notes.timestamp();
+        self.set_apart()
+    }
+
+    #[track_caller]
+    fn set_apart(&self) -> &T {
+        self.park_mesh();
+        self.shading_rate(0);
+        self.direct_now(Location::caller());
+        &self.native
+    }
+
+    #[track_caller]
     fn bind_kept(&self, pso: &ID3D12PipelineState) {
         if !self.capture_wide(|_| Command::OwnPipeline(pso.clone())) {
             let site = Location::caller();
@@ -504,10 +518,7 @@ impl<T> Deref for Recording<T> {
     #[track_caller]
     fn deref(&self) -> &T {
         self.notes.unknown();
-        self.park_mesh();
-        self.shading_rate(0);
-        self.direct_now(Location::caller());
-        &self.native
+        self.set_apart()
     }
 }
 

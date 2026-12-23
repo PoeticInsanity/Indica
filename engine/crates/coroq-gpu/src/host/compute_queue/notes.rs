@@ -34,6 +34,11 @@ impl Notes {
     #[inline]
     pub(super) fn work(&self, leaves: u32, ends_group: bool) {
         self.batches.after(leaves);
+        self.past_batches(leaves, ends_group);
+    }
+
+    #[inline]
+    fn past_batches(&self, leaves: u32, ends_group: bool) {
         if !self.active {
             return;
         }
@@ -46,6 +51,11 @@ impl Notes {
     #[inline]
     pub(super) fn unknown(&self) {
         self.work(stages::EVERY, true);
+    }
+
+    #[inline]
+    pub(super) fn timestamp(&self) {
+        self.past_batches(stages::EVERY, true);
     }
 
     #[inline]

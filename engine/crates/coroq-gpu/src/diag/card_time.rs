@@ -297,7 +297,7 @@ pub(crate) fn mark(list: &HostList, what: u64, name: impl FnOnce() -> Cow<'stati
     }
     let key = scoped(what);
     if list.zones.key.load(Ordering::Relaxed) != key {
-        record_mark(&list.list, &list.zones, key, GUEST_PHASE.get(), name(), None);
+        record_mark(list.list.for_a_timestamp(), &list.zones, key, GUEST_PHASE.get(), name(), None);
     }
 }
 
@@ -367,7 +367,7 @@ fn mark_barriers(list: &HostList, name: &'static str) {
     const BETWEEN_WORK: u64 = u64::MAX;
     list.zones.within.store(false, Ordering::Relaxed);
     if list.zones.key.load(Ordering::Relaxed) != BETWEEN_WORK {
-        record_mark(&list.list, &list.zones, BETWEEN_WORK, GUEST_PHASE.get(), Cow::Borrowed(name), None);
+        record_mark(list.list.for_a_timestamp(), &list.zones, BETWEEN_WORK, GUEST_PHASE.get(), Cow::Borrowed(name), None);
     }
 }
 
@@ -414,7 +414,7 @@ fn open_pass(
     }
     let pass = if compute { DISPATCH_PASS } else { pass_name(targets, targets_name) };
     let name = if by_pipeline { name() } else { Cow::Borrowed(pass) };
-    record_mark(&list.list, &list.zones, key, GUEST_PHASE.get(), name, Some(pass));
+    record_mark(list.list.for_a_timestamp(), &list.zones, key, GUEST_PHASE.get(), name, Some(pass));
 }
 
 fn open_run(
