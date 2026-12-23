@@ -242,6 +242,12 @@ internal sealed partial class GraphicsSettings {
     }
     internal bool TearingAllowed { get { return !Object.Equals(DisplayValue("tearing"),false); } }
     internal void AllowTearing(bool allowed) { SetDisplay("tearing",allowed ? null : (object)false); }
+    internal bool WaitsForScreen {
+        get {
+            string forced = Environment.GetEnvironmentVariable("COROQ_PRESENT_TEARING");
+            return Product.Enabled("COROQ_TEARING_SYNC") && forced != "1" && (forced == "0" || TearingOffered && !TearingAllowed);
+        }
+    }
 
     internal object DisplayValue(string key) { object v; return DisplayObject().TryGetValue(key,out v) ? v : null; }
     internal int? DisplayNumber(string key) { double? n = Number(DisplayValue(key)); return n.HasValue && n.Value > 0 && n.Value < 100000 ? (int?)(int)n.Value : null; }

@@ -79,7 +79,7 @@ internal sealed partial class Shell {
         if (r.Setting("ray_tracing") == "off") parts.Add(T("summaryRtOff"));
         foreach (string key in SetupVaries) {
             if (varied == null || !varied.Contains(key) || r.Setting(key) == null) continue;
-            if (key == "reflex") { if (LatencyName(r) != null) parts.Add(LatencyName(r) + " " + Uncap(SettingWords(r,key))); }
+            if (key == "reflex") { if (LatencyName(r) != null) parts.Add(LatencyName(r) + " " + (OursWaited(r) ? SettingWords(r,key) : Uncap(SettingWords(r,key)))); }
             else if (key != "frame_rate_cap") parts.Add(key == "gpu" ? CardName(r.Setting(key)) : SettingWords(r,key));
             else if (r.Setting(key) != "0") parts.Add(T("perfCapped",r.Setting(key)));
         }
@@ -96,6 +96,7 @@ internal sealed partial class Shell {
         string maker = r.Setting("latency"), gpu = r.Setting("gpu");
         return maker != null ? M(LowLatency.NameKey(maker)) : gpu == null || gpu.StartsWith("NVIDIA ",StringComparison.Ordinal) ? SettingName("reflex") : null;
     }
+    static bool OursWaited(BenchRecord r) { return r.Setting("latency") == LowLatency.Own && r.Setting("reflex") != "off"; }
     string SettingWords(BenchRecord r,string key) {
         string value = r.Setting(key);
         switch (key) {
@@ -109,7 +110,8 @@ internal sealed partial class Shell {
             case "console": return ConsoleName(value);
             case "resolution": return SizeOf(value);
             case "ray_tracing": return value == "dxr" ? T("on") : value == "off" ? T("off") : value == "console" ? T("rtConsole") : M("menu.hint.default");
-            case "reflex": return LatencyName(r) == null ? null : value == "off" || value == "on" ? T(value) : GameMenu.Choice(value,locale.Code);
+            case "reflex": return LatencyName(r) == null ? null : OursWaited(r) ? LowLatency.OwnName + (value == "on" ? "" : " " + GameMenu.Choice(value,locale.Code))
+                : value == "off" || value == "on" ? T(value) : GameMenu.Choice(value,locale.Code);
             case "pure": case "warmup_pass": return T(value == "True" || value == "true" ? "benchYes" : "benchNo");
             case "engine": return value.Length > 8 ? value.Substring(0,8) : value;
             case "gpu_driver": return DriverOf(r);
@@ -122,6 +124,7 @@ internal sealed partial class Shell {
     }
     List<string> DifferingSettings(BenchRecord a,BenchRecord b) {
         var keys = BenchHistory.AllDifferences(a,b);
+        if (!keys.Contains("reflex") && OursWaited(a) != OursWaited(b) && LatencyName(a) != null && LatencyName(b) != null) keys.Add("reflex");
         var shown = keys.Select(k => k == "upscaler_mode" || k == "render_scale" ? "upscaler" : k == "frame_multiplier" || k == "frame_generator" ? "frame_generation" : k).Distinct();
         return shown.Where(k => k != "save_sha256" || !keys.Contains("save")).Where(k => SettingWords(a,k) != SettingWords(b,k)).ToList();
     }

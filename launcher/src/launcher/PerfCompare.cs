@@ -88,7 +88,8 @@ internal sealed partial class Shell {
                 Func<string,TextBlock> cell = value => { var t = Words(value ?? "",13.5,18,P("Ink"),400,true); t.TextAlignment = TextAlignment.Right; return t; };
                 still(new object[]{ named(name), cell(one), cell(two) },name + ", A " + one + ", B " + two);
             };
-            foreach (string key in apart) differs(key == "reflex" ? LatencyName(a) ?? LatencyName(b) : SettingName(key),SettingWords(a,key),SettingWords(b,key));
+            string latency = OursWaited(a) ? LatencyName(b) ?? LatencyName(a) : LatencyName(a) ?? LatencyName(b);
+            foreach (string key in apart) differs(key == "reflex" ? latency : SettingName(key),SettingWords(a,key),SettingWords(b,key));
             if (noted) differs(T("benchRunNote"),a.Note,b.Note);
         }
         var shared = (a.Route ?? Benchmark.BuiltinRoute) != (b.Route ?? Benchmark.BuiltinRoute) ? new List<int>()

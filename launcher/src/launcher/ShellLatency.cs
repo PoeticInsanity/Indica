@@ -23,6 +23,22 @@ internal sealed partial class Shell {
     static bool FramesKeepOurs(GraphicsSettings g,FrameGen made) {
         return g.FrameGeneration != "off" && LowLatency.WithGeneratedFrames && !XessGenerates(g,made) && made.Available[made.Generator(g.FrameGeneration,g.FrameGenerator)];
     }
+    void LatencyAtWork(GraphicsSettings g,FrameGen made,out string maker,out string level) {
+        maker = LatencyMaker(); level = g.Reflex;
+        if (maker != null) {
+            int at = LatencyAt(maker,g,made);
+            bool kept = at == 0 && FramesKeepOurs(g,made);
+            level = at > 0 || kept ? "on" : "off";
+            if (kept || LowLatency.Beside(maker) && at != 2) maker = LowLatency.Own;
+        } else if (NvidiaCard()) {
+            maker = XessGenerates(g,made) ? LowLatency.Xell : OursForReflex(g,made) ? LowLatency.Own : null;
+            if (maker == LowLatency.Xell || maker != null && level == "off") level = "on";
+        }
+    }
+    static bool OursForReflex(GraphicsSettings g,FrameGen made) {
+        if (g.FrameGeneration != "off") return FramesKeepOurs(g,made) && !(made.RouteOn && made.Generator(g.FrameGeneration,g.FrameGenerator) == "dlss");
+        return g.Reflex != "off" && LowLatency.InPlaceOfReflex && g.Cap == 0 && !g.FrameRateVrr && !g.WaitsForScreen;
+    }
     string LatencyLock(string maker) {
         return LowLatency.Lock(maker,LatencyCapabilities(),AntiLagReporting,Environment.GetEnvironmentVariable,M,k => T(k));
     }

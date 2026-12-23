@@ -46,6 +46,9 @@ internal static class LowLatency {
     static bool? OwnWait { get { return OwnWaitForTests ?? Asked(Environment.GetEnvironmentVariable(OwnWaitSwitch)); } }
     internal static bool Beside(string maker) { return (maker == AntiLag || maker == Xell) && OwnWait == true; }
     internal static bool WithGeneratedFrames { get { return OwnWait != false; } }
+    internal static bool InPlaceOfReflex {
+        get { return OwnWait ?? !"frames".Equals((Environment.GetEnvironmentVariable(OwnWaitSwitch) ?? "").Trim(),StringComparison.OrdinalIgnoreCase); }
+    }
 
     internal static string NameKey(string maker) { return maker == Own ? "menu.latency" : maker == AntiLag ? "menu.antilag" : maker == Xell ? "menu.xell" : "panel.reflex"; }
     internal static string HelpKey(string maker) { return maker == AntiLag ? "menu.antilag.help" : maker == Xell ? "menu.xell.help" : "panel.help.reflex"; }

@@ -251,6 +251,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   right arrow took "Low".
 - **Game:** Closed while it was loading, the game could stay in memory for up to 20 seconds with its window gone. It now
   ends at once.
+- **Launcher:** On a GeForce card, the results of a benchmark name the low latency that waited, as the performance panel
+  (F9) does: Coroq without a frame rate limit or while Coroq generates frames, and Intel XeLL while XeSS does. They
+  named Reflex every time, and two runs compared side by side did not say that it had changed.
 - **Performance panel:** "Hitches" counts only the frames twice as long as the ones around them, at least 8 ms longer.
   After a loading screen, which runs far faster than the game, the panel counted every frame of the game as one for up
   to half a minute, 300 to 500 of them beside a flat graph.

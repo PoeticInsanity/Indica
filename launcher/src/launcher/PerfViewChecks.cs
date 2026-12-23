@@ -48,16 +48,19 @@ internal sealed partial class Shell {
                 new { Name = "AMD Radeon RX 7800 XT", Vendor = 0x1002, Maker = LowLatency.AntiLag, Said = "AMD Anti-Lag 2" }, new { Name = "Intel Arc B580", Vendor = 0x8086, Maker = LowLatency.Xell, Said = "Intel XeLL" } }) {
             Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("perfViews (latency): " + card.Name + ": " + what); };
             shell.hardware = new Hardware { gpus = new[]{ new Gpu { name = card.Name, vendor = card.Vendor, vram = 12L << 30 } } };
-            Func<bool,string,Dictionary<string,object>> written = (asked,generation) => {
-                string folder = Directory.CreateDirectory(Path.Combine(home,"latency-" + card.Vendor + asked + generation)).FullName;
-                var g = GraphicsSettings.Defaults(); g.Reflex = "on"; g.VendorLatency = asked; g.FrameGeneration = generation; g.Save(folder,"self-test");
+            int runs = 0;
+            Func<Action<GraphicsSettings>,Dictionary<string,object>> with = change => {
+                string folder = Directory.CreateDirectory(Path.Combine(home,"latency-" + card.Vendor + "-" + ++runs)).FullName;
+                var g = GraphicsSettings.Defaults(); g.Reflex = "on"; change(g); g.Save(folder,"self-test");
                 shell.WriteBenchSettings(shell.perfGame,folder,false,false,GraphicsSettings.PathIn(folder));
                 return Benchmark.ReadJson(Path.Combine(folder,Benchmark.SettingsFile));
             };
+            Func<bool,string,Dictionary<string,object>> written = (asked,generation) => with(g => { g.VendorLatency = asked; g.FrameGeneration = generation; });
+            if (card.Maker == null) GeForceLatencyChecks(shell,with,need);
             var first = written(false,"off"); var second = written(true,"off"); var made = written(false,"2x");
-            need(first.Get("latency") as string == card.Maker && first.Get("reflex") as string == (card.Maker == null ? "on" : "off") && second.Get("reflex") as string == "on",
+            need(first.Get("latency") as string == (card.Maker ?? LowLatency.Own) && first.Get("reflex") as string == (card.Maker == null ? "on" : "off") && second.Get("reflex") as string == "on",
                 "written: " + first.Get("latency") + " " + first.Get("reflex") + ", asked for: " + second.Get("reflex"));
-            need(made.Get("reflex") as string == "on" && made.Get("latency") as string == (card.Maker == LowLatency.AntiLag ? LowLatency.Own : card.Maker),
+            need(made.Get("reflex") as string == "on" && made.Get("latency") as string == (card.Maker == LowLatency.Xell ? card.Maker : LowLatency.Own),
                 "with frame generation: " + made.Get("latency") + " " + made.Get("reflex"));
             if (card.Maker == LowLatency.AntiLag) {
                 LowLatency.OwnWaitForTests = false;
@@ -69,6 +72,18 @@ internal sealed partial class Shell {
             need(old == (card.Maker == null ? "TAA ×2, Reflex on" : "TAA ×2") && (shell.SettingWords(run,"reflex") == null) == (card.Maker != null),"a run of an older launcher: " + old);
             if (card.Maker != null) run.Settings["latency"] = card.Maker;
             need(shell.LatencyName(run) == card.Said && shell.SetupWords(run,new[]{"reflex"}) == "TAA ×2, " + card.Said + " on","named: " + shell.SetupWords(run,new[]{"reflex"}));
+            var own = FlownRun("latency-own",null,50); own.Settings["gpu"] = card.Name; own.Settings["reflex"] = "on"; own.Settings["latency"] = LowLatency.Own;
+            need(shell.SetupWords(own,new[]{"reflex"}) == "TAA ×2, " + shell.M("menu.latency") + " Coroq" && Varied(new[]{run,own}).Contains("reflex") && !Varied(new[]{own,own}).Contains("reflex"),
+                "a run with each told apart: " + shell.SetupWords(own,new[]{"reflex"}));
+            foreach (var pair in new[]{ new[]{ run, own }, new[]{ own, run } }) {
+                var said = LogicalAll<TextBlock>(shell.ComparedTable(pair[0],pair[1],new BenchPacing[2])).Select(PerfTextOf).ToList();
+                need(said.Contains(card.Said) && said.Contains("Coroq") && said.Contains(shell.T("on")) && !said.Contains(shell.T("perfNothingDiffers")),"compared: " + String.Join(" | ",said));
+            }
+            need(shell.DifferingSettings(own,own).Count == 0 && shell.DifferingSettings(run,run).Count == 0,"the same low latency differs from itself");
+            own.Settings["reflex"] = "boost";
+            need(shell.SettingWords(own,"reflex") == "Coroq " + GameMenu.Choice("boost","en"),"the engine's own with Boost: " + shell.SettingWords(own,"reflex"));
+            own.Settings["reflex"] = "off";
+            need(shell.SettingWords(own,"reflex") == shell.T("off"),"the engine's own, off: " + shell.SettingWords(own,"reflex"));
             if (card.Maker == null) continue;
             LowLatency.OwnWaitForTests = true;
             try {
@@ -76,10 +91,46 @@ internal sealed partial class Shell {
                 need(ours.Get("latency") as string == LowLatency.Own && ours.Get("reflex") as string == "on" && makers.Get("latency") as string == card.Maker && makers.Get("reflex") as string == "on",
                     "the engine's own beside it: " + ours.Get("latency") + " " + ours.Get("reflex") + ", " + makers.Get("latency") + " " + makers.Get("reflex"));
             } finally { LowLatency.OwnWaitForTests = null; }
-            var own = FlownRun("latency-own",null,50); own.Settings["gpu"] = card.Name; own.Settings["reflex"] = "on"; own.Settings["latency"] = LowLatency.Own;
-            need(shell.SetupWords(own,new[]{"reflex"}) == "TAA ×2, Low latency on" && Varied(new[]{run,own}).Contains("reflex") && !Varied(new[]{own,own}).Contains("reflex"),
-                "a run with each told apart: " + shell.SetupWords(own,new[]{"reflex"}));
         }
+    }
+    static void GeForceLatencyChecks(Shell shell,Func<Action<GraphicsSettings>,Dictionary<string,object>> with,Action<bool,string> need) {
+        const string tearing = "COROQ_PRESENT_TEARING";
+        string wait = Environment.GetEnvironmentVariable(LowLatency.OwnWaitSwitch), forced = Environment.GetEnvironmentVariable(tearing);
+        Action<string,string,string,Action<GraphicsSettings>> told = (what,maker,level,change) => {
+            var run = with(change);
+            need(run.Get("latency") as string == maker && run.Get("reflex") as string == level,what + ": " + (run.Get("latency") ?? "Reflex") + " " + run.Get("reflex"));
+        };
+        try {
+            foreach (string name in new[]{ LowLatency.OwnWaitSwitch, tearing }) Environment.SetEnvironmentVariable(name,null);
+            told("no limit",LowLatency.Own,"on",g => { });
+            told("Boost",LowLatency.Own,"boost",g => g.Reflex = "boost");
+            told("Off",null,"off",g => g.Reflex = "off");
+            told("a limit",null,"on",g => g.Cap = 60);
+            told("the game's own rate",null,"on",g => g.Cap = 30);
+            told("a limit for variable refresh",null,"on",g => g.FrameRateVrr = true);
+            told("presents that wait for the screen",null,"on",g => g.AllowTearing(false));
+            told("Off, FSR generating",LowLatency.Own,"on",g => { g.Reflex = "off"; g.FrameGeneration = "2x"; g.FrameGenerator = "fsr"; });
+            told("Boost and a limit, FSR generating",LowLatency.Own,"boost",g => { g.Reflex = "boost"; g.Cap = 60; g.FrameGeneration = "2x"; g.FrameGenerator = "fsr"; });
+            Environment.SetEnvironmentVariable(tearing,"0"); told(tearing + "=0",null,"on",g => { });
+            Environment.SetEnvironmentVariable(tearing,"1"); told(tearing + "=1",LowLatency.Own,"on",g => g.AllowTearing(false));
+            Environment.SetEnvironmentVariable(tearing,null);
+            foreach (string value in new[]{ "frames", " Frames " }) {
+                Environment.SetEnvironmentVariable(LowLatency.OwnWaitSwitch,value);
+                told("the engine's wait with generated frames only",null,"on",g => { });
+                told("the same, FSR generating",LowLatency.Own,"on",g => { g.FrameGeneration = "2x"; g.FrameGenerator = "fsr"; });
+            }
+            Environment.SetEnvironmentVariable(LowLatency.OwnWaitSwitch,"0");
+            told("the engine's wait off",null,"on",g => { });
+            told("the same, FSR generating",null,"on",g => { g.FrameGeneration = "2x"; g.FrameGenerator = "fsr"; });
+            Environment.SetEnvironmentVariable(LowLatency.OwnWaitSwitch,null);
+        } finally {
+            Environment.SetEnvironmentVariable(LowLatency.OwnWaitSwitch,wait); Environment.SetEnvironmentVariable(tearing,forced);
+        }
+        Func<string,FrameGen,GraphicsSettings,string> ours = (generator,made,g) => { g.FrameGeneration = "2x"; g.FrameGenerator = generator; return OursForReflex(g,made) + " " + XessGenerates(g,made); };
+        Func<Action<FrameGen>,FrameGen> offer = change => { var made = new FrameGen(); foreach (string g in FrameGen.Asked) { made.Available[g] = true; made.Accepts[g].Add("2x"); } change(made); return made; };
+        string layer = ours("dlss",offer(m => m.RtxSeries = 50),GraphicsSettings.Defaults()), route = ours("dlss",offer(m => { m.RtxSeries = 30; m.RouteOn = true; }),GraphicsSettings.Defaults());
+        string warp = ours("xess",offer(m => m.RtxSeries = 50),GraphicsSettings.Defaults());
+        need(layer == "True False" && route == "False False" && warp == "False True","DLSS by the engine " + layer + ", through Streamline " + route + ", XeSS " + warp);
     }
     static void PerfSessionChecks(string home) {
         var shell = PerfShell(home,"en");
