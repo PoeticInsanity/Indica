@@ -1678,7 +1678,7 @@
   "crashDamageModule": "Corruption mémoire détectée par : {0}",
   "crashRuleAmdCompiler": "Le plantage s’est produit dans le compilateur de shaders d’AMD.",
   "crashRuleFrameGen": "Le plantage s’est produit dans le pilote graphique ou un composant de génération d’images.",
-  "crashRuleOverlay": "Le plantage s’est produit dans l’overlay de {0}.",
+  "crashRuleOverlay": "Le plantage s’est produit dans l’overlay {0}.",
   "crashRuleInstruction": "Le jeu a utilisé une instruction que ce processeur ne possède pas.",
   "crashRuleDirect3D": "Le plantage s’est produit dans Direct3D.",
   "crashRuleDriver": "Le plantage s’est produit dans le pilote graphique.",

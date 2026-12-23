@@ -1678,7 +1678,7 @@
   "crashDamageModule": "Corrupção de memória detectada por: {0}",
   "crashRuleAmdCompiler": "A falha ocorreu no compilador de shaders da AMD.",
   "crashRuleFrameGen": "A falha ocorreu no driver de vídeo ou em um componente de geração de quadros.",
-  "crashRuleOverlay": "A falha ocorreu na sobreposição do {0}.",
+  "crashRuleOverlay": "A falha ocorreu em uma sobreposição: {0}.",
   "crashRuleInstruction": "O jogo usou uma instrução que este processador não tem.",
   "crashRuleDirect3D": "A falha ocorreu no Direct3D.",
   "crashRuleDriver": "A falha ocorreu no driver de vídeo.",

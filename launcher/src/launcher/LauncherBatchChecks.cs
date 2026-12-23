@@ -44,6 +44,12 @@ internal static class LauncherBatchChecks {
         need(id("amdxc64.dll",CrashRules.Access) == "amd-compiler" && id("RTSSHooks64.dll",CrashRules.Access) == "overlay" && id("coroq-image-1.dll",CrashRules.Instruction) == "instruction"
             && id("D3D12Core.dll",CrashRules.Access) == "direct3d" && id("nvlddmkm.sys",0) == "driver" && id("coroq-image-1.dll",CrashRules.Access) == null,"the rule order");
         need(CrashRules.Match(null) == null,"no fault, no rule");
+        foreach (var overlay in new[]{ "NahimicOSD.dll>Nahimic", "amdihk64.dll>AMD Software", "nvspcap64.dll>NVIDIA", "GTIII-OSD64.dll>ASUS GPU Tweak III", "EOSOVH-Win64-Shipping.dll>Epic Games",
+            "GameOverlayRenderer64.dll>Steam", "DiscordHook64.dll>Discord", "graphics-hook64.dll>OBS", "SpecialK64.dll>Special K", "OWClient.dll>Overwolf" }) {
+            var named = CrashRules.Match(new WindowsEvents.Fault { Module = overlay.Split('>')[0], Code = CrashRules.Access });
+            need(named != null && named.Id == "overlay" && named.Subject == overlay.Split('>')[1] && named.Steps.Single() == "crashStepOverlay",overlay + ": " + (named == null ? "nothing" : named.Id + ", " + named.Subject));
+        }
+        need(id("amdkmdag.sys",0) == "driver" && id("amdxx64.dll",CrashRules.Access) == "driver","AMD's own driver stays the driver");
         var at = new DateTime(2026,12,18,10,0,0,DateTimeKind.Utc);
         var privacy = new DiagnosticPrivacy(@"C:\Users\SampleAccount","SampleAccount","SAMPLE-PC");
         Func<string,WindowsEvents.Event> ev = text => new WindowsEvents.Event { Provider = "Application Error", Id = 1000, Time = at, Level = "error", Text = text };

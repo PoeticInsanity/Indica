@@ -20,10 +20,15 @@ internal static class CrashRules {
     internal static bool WithoutModsFirst(bool modsLoaded,bool unsupported,bool game) { return modsLoaded && !unsupported && game; }
     static readonly string[] FrameGeneration = { "nvwgf2umx.dll", "sl.interposer.dll", "sl.dlss_g.dll", "nvngx_dlssg.dll", "mfgunlocker.dll",
         "amd_fidelityfx_dx12.dll", "amdxcffx64.dll", "libxess_fg.dll" };
-    static readonly Dictionary<string,string> Overlays = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase) {
-        {"rtsshooks64.dll","RivaTuner Statistics Server"}, {"gameoverlayrenderer64.dll","Steam"}, {"discordhook64.dll","Discord"},
-        {"nvspcap64.dll","NVIDIA overlay"}, {"owclient.dll","Overwolf"}, {"reshade64.dll","ReShade"}, {"obs-vulkan64.dll","OBS"},
-        {"graphics-hook64.dll","OBS"}, {"medalhook64.dll","Medal"} };
+    static readonly string[][] Overlays = {
+        new[]{"rtsshooks","RivaTuner Statistics Server"}, new[]{"gameoverlayrenderer","Steam"}, new[]{"discordhook","Discord"}, new[]{"nvspcap","NVIDIA"},
+        new[]{"amdihk","AMD Software"}, new[]{"graphics-hook","OBS"}, new[]{"obs-vulkan","OBS"}, new[]{"owclient","Overwolf"}, new[]{"overwolf","Overwolf"},
+        new[]{"reshade","ReShade"}, new[]{"medalhook","Medal"}, new[]{"eosovh","Epic Games"}, new[]{"igo64","EA app"}, new[]{"nahimic","Nahimic"},
+        new[]{"gtiii-osd","ASUS GPU Tweak III"}, new[]{"specialk","Special K"}, new[]{"bdcam","Bandicam"}, new[]{"fraps","Fraps"}, new[]{"dxtory","Dxtory"} };
+    internal static string OverlayOf(string module) {
+        foreach (var known in Overlays) if (module.StartsWith(known[0],StringComparison.OrdinalIgnoreCase)) return known[1];
+        return null;
+    }
     static readonly string[] Direct3D = { "d3d12core.dll", "d3d12.dll", "dxgi.dll", "d3d12sdklayers.dll" };
     static readonly Dictionary<ulong,string> TitleAssertions = new Dictionary<ulong,string> {
         {0x1330a44,"damaged-archive"}, {0x1330a4a,"damaged-archive"}, {0x1ce6e13,"damaged-archive"}, {0x29defb1,"damaged-archive"} };
@@ -47,7 +52,8 @@ internal static class CrashRules {
             return new Rule { Id = "driver", Cause = "crashRuleDriver", Steps = new[]{"crashStepDriver"} };
         }
         if (FrameGeneration.Contains(module)) return new Rule { Id = "frame-generation", Cause = "crashRuleFrameGen", Steps = new[]{"crashStepFgOff","crashStepDriver"} };
-        if (Overlays.TryGetValue(module,out name)) return new Rule { Id = "overlay", Cause = "crashRuleOverlay", Subject = name, Steps = new[]{"crashStepOverlay"} };
+        name = OverlayOf(module);
+        if (name != null) return new Rule { Id = "overlay", Cause = "crashRuleOverlay", Subject = name, Steps = new[]{"crashStepOverlay"} };
         if (fault.Code == Instruction) return new Rule { Id = "instruction", Cause = "crashRuleInstruction", Steps = new[]{"crashStepHardware"} };
         if (Direct3D.Contains(module)) return new Rule { Id = "direct3d", Cause = "crashRuleDirect3D", Steps = new[]{"crashStepDriver","crashStepHardware"} };
         if (module.StartsWith("nv",StringComparison.Ordinal) || module.StartsWith("amd",StringComparison.Ordinal) || module.StartsWith("igxx",StringComparison.Ordinal)

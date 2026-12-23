@@ -734,6 +734,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   `coroq-desktop.exe`, and those of `coroq-cli play` are now in your language. They were in French on every PC.
 - **Launcher:** When `Coroq.exe` is opened from inside the ZIP file, the message now says to extract the whole ZIP
   first. It blamed an antivirus.
+- **Launcher:** When the AMD Software overlay crashes the game, the message now names it and says to turn it off. It
+  used to blame the graphics driver. Crashes in the overlays of Nahimic, Epic Games, the EA app, ASUS GPU Tweak III,
+  Special K, Bandicam, Fraps and Dxtory, which had no explanation, are named the same way.
 - **Engine and performance:** At the end of a loading, while Coroq's loading screen waits for the world to be ready to
   show, its animation no longer jerks. It looks at one image in eight of the game behind it, and the engine then stood
   still until the card had finished everything: that image took 42 to 56 milliseconds instead of 24, for up to 12
