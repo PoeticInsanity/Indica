@@ -92,7 +92,10 @@ thread_local! {
 
 fn read_clock_ms() -> u64 {
     static CLOCK_ORIGIN: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
-    CLOCK_ORIGIN.get_or_init(std::time::Instant::now).elapsed().as_millis() as u64
+    let ms = CLOCK_ORIGIN.get_or_init(std::time::Instant::now).elapsed().as_millis() as u64;
+    #[cfg(test)]
+    let ms = ms + tests::LEAPT_MS.load(Relaxed);
+    ms
 }
 
 fn query_thread_id() -> u32 {
@@ -241,7 +244,8 @@ pub(crate) fn start() {
             let mut frame = crate::submission::frame::current();
             let mut stand = stand::Stand::new(frame, read_clock_ms());
             let mut made = crate::pipeline::splash_counts().0;
-            let mut quiet = std::time::Instant::now();
+            let mut quiet = read_clock_ms();
+            let mut looks = stand::Looks::new(quiet, stand::away_counts());
             let mut profile_progress = profile::start(made);
             let mut said = 0;
             loop {
@@ -250,12 +254,20 @@ pub(crate) fn start() {
                 COARSE_CLOCK_MS.store(clock, Relaxed);
                 crate::host::tick();
                 lease::tell_pending();
+                if let Some(ms) = looks.away(clock) {
+                    stand.anew(clock);
+                    (quiet, said) = (clock, 0);
+                    tracing::warn!(
+                        "stall watch: nothing of the game ran for {ms} ms, as on a PC that sleeps; that time does not count as a stall \
+                         (COROQ_STALL_AWAY=0: it does)"
+                    );
+                }
                 let now = crate::submission::frame::current();
                 let now_made = crate::pipeline::splash_counts().0;
                 super::dark_entry::poll();
                 if now != frame || now_made != made {
                     progress.observe(clock, made, now_made);
-                    (made, quiet) = (now_made, std::time::Instant::now());
+                    (made, quiet) = (now_made, clock);
                 }
                 let stood = stand.stood_ms(clock);
                 let detail = profile::observe(profile_progress.as_mut(), stood, now_made, now != frame);
@@ -299,7 +311,7 @@ pub(crate) fn start() {
                     said += 1;
                     say(&describe(format!("no frame begun for {s} s (frame {frame}){detail}")));
                 }
-                let still = quiet.elapsed().as_secs();
+                let still = clock.saturating_sub(quiet) / 1000;
                 if hang_s() != 0 && still >= hang_s() && !debugged() && !lease::feeds_title_watchdog()
                     && let Some(report) = ON_HANG.get()
                 {
@@ -467,3 +479,6 @@ pub(crate) fn say(why: &str) -> String {
     }
     text
 }
+
+#[cfg(test)]
+mod tests;

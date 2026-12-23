@@ -489,6 +489,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   right arrow took "Low".
 - **Game:** Closed while it was loading, the game could stay in memory for up to 20 seconds with its window gone. It now
   ends at once.
+- **Game:** A PC that goes to sleep with the game open no longer risks losing the game when it wakes. The watch that
+  ends a game that hangs counted the time asleep as time without an image, and could close the game at once. Time
+  during which nothing of the game could run no longer counts, and a game that hangs afterwards is still ended
+  (`COROQ_STALL_AWAY=0`: as before).
 - **Launcher:** On a GeForce card, the results of a benchmark name the low latency that waited, as the performance panel
   (F9) does: Coroq without a frame rate limit or while Coroq generates frames, and Intel XeLL while XeSS does. They
   named Reflex every time, and two runs compared side by side did not say that it had changed.

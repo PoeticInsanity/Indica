@@ -3,6 +3,29 @@
 
 pub(crate) const STEP_MS: u64 = 5000;
 
+const AWAY_MS: u64 = 5000;
+
+pub(super) fn away_counts() -> bool {
+    static COUNTS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *COUNTS.get_or_init(|| std::env::var("COROQ_STALL_AWAY").is_ok_and(|v| v.trim() == "0"))
+}
+
+pub(super) struct Looks {
+    last_ms: u64,
+    away_counts: bool,
+}
+
+impl Looks {
+    pub(super) const fn new(now_ms: u64, away_counts: bool) -> Looks {
+        Looks { last_ms: now_ms, away_counts }
+    }
+
+    pub(super) fn away(&mut self, now_ms: u64) -> Option<u64> {
+        let gap = now_ms.saturating_sub(std::mem::replace(&mut self.last_ms, now_ms));
+        (gap >= AWAY_MS && !self.away_counts).then_some(gap)
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Due {
     pub(crate) warn: Option<u64>,
@@ -29,6 +52,10 @@ impl Stand {
 
     pub(crate) fn stood_ms(&self, now_ms: u64) -> u64 {
         now_ms.saturating_sub(self.since_ms)
+    }
+
+    pub(super) fn anew(&mut self, now_ms: u64) {
+        (self.since_ms, self.said) = (now_ms, 0);
     }
 
     pub(crate) fn tick(&mut self, frame: u64, now_ms: u64) -> Due {

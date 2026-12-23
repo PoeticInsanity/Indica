@@ -3,6 +3,7 @@
 
 use std::sync::atomic::{AtomicU64, Ordering::Acquire, Ordering::Relaxed, Ordering::Release};
 
+use super::stand::{Looks, away_counts};
 use super::{Doing, read_clock_ms};
 
 const FEED_AFTER_MS: u64 = 2_000;
@@ -309,10 +310,14 @@ impl<'a> Lease<'a> {
 
 fn keep_lease() {
     let mut lease = Lease::new(crate::submission::frame::current(), read_clock_ms(), &FEED_UNTIL, &TOLD);
+    let mut looks = Looks::new(read_clock_ms(), away_counts());
     loop {
         std::thread::sleep(std::time::Duration::from_millis(100));
         let now = read_clock_ms();
         super::COARSE_CLOCK_MS.store(now, Relaxed);
+        if looks.away(now).is_some() {
+            lease.since = now;
+        }
         lease.tick(
             now,
             crate::submission::frame::current(),
