@@ -3,6 +3,7 @@
 
 
 use std::cell::Cell;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -263,7 +264,6 @@ struct End {
 const ON_AN_EDGE: f32 = 1e-4;
 const AS_FAR: f32 = 1e-5;
 const OF_THE_SHEET: [u32; 2] = [0, 3];
-const RAYS_ASTRAY_AT_MOST: usize = RAYS as usize / 16;
 
 impl End {
     fn read(bytes: &[u8; RAY_BYTES]) -> End {
@@ -290,32 +290,33 @@ impl End {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Ends {
     Alike,
-    OneStructureAstray,
+    Astray,
     Elsewhere,
 }
 
 fn judged(unlike: &[[End; 2]]) -> Ends {
-    let touches = |of: u32| unlike.iter().all(|ends| ends.iter().any(|end| end.structure() == Some(of)));
-    let few = unlike.len() <= RAYS_ASTRAY_AT_MOST;
+    let met: BTreeSet<u32> = unlike.iter().flatten().filter_map(End::structure).collect();
+    let touches = |ends: &[End; 2], by: [u32; 2]| ends.iter().filter_map(End::structure).any(|one| by.contains(&one));
+    let explained = |by: [u32; 2]| unlike.iter().all(|ends| touches(ends, by));
     match unlike {
         [] => Ends::Alike,
-        [first, ..] if few && first.iter().filter_map(End::structure).any(touches) => Ends::OneStructureAstray,
+        _ if met.iter().any(|&then| met.iter().any(|&now| explained([then, now]))) => Ends::Astray,
         _ => Ends::Elsewhere,
     }
 }
 
 #[test]
-fn a_few_rays_on_one_structure_are_told_from_the_rest() {
+fn a_structure_astray_when_recorded_and_one_when_played_are_told_from_the_rest() {
     let on = |instance: u32| End { hit: true, met: true, at: 0.5, instance, geometry: 0, triangle: 6, across: [0.5, 0.25, 0.25] };
     let gone = End { hit: false, met: false, at: 4.0, instance: u32::MAX, geometry: u32::MAX, triangle: u32::MAX, across: [1.0, 0.0, 0.0] };
     let (seen_behind, lost) = ([on(2), on(1)], [on(2), gone]);
     assert_eq!(judged(&[]), Ends::Alike);
-    assert_eq!(judged(&[seen_behind, lost]), Ends::OneStructureAstray);
-    assert_eq!(judged(&[[on(0), gone], [on(1), on(3)]]), Ends::OneStructureAstray, "two instances of the same sheet");
-    assert_eq!(judged(&[lost, [on(1), gone]]), Ends::Elsewhere, "two structures");
+    assert_eq!(judged(&[seen_behind, lost]), Ends::Astray);
+    assert_eq!(judged(&[[on(0), gone], [on(1), on(3)]]), Ends::Astray, "two instances of the same sheet");
+    assert_eq!(judged(&[lost, [on(1), gone]]), Ends::Astray, "one in the recording, another now");
+    assert_eq!(judged(&[lost, [on(1), gone], [on(3), gone]]), Ends::Elsewhere, "every structure at once");
+    assert_eq!(judged(&[lost, [on(1), gone], [on(3), on(1)]]), Ends::Astray, "seen through the one that is gone");
     assert_eq!(judged(&[[gone, gone]]), Ends::Elsewhere);
-    assert_eq!(judged(&vec![lost; RAYS_ASTRAY_AT_MOST]), Ends::OneStructureAstray);
-    assert_eq!(judged(&vec![lost; RAYS_ASTRAY_AT_MOST + 1]), Ends::Elsewhere, "too many for a vertex or two");
 }
 
 pub(super) struct Again(Tracer);

@@ -14,6 +14,7 @@ mod threads;
 mod title;
 mod told;
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use super::event::Event;
@@ -61,11 +62,65 @@ fn on_windows_own_software_card() -> bool {
     [CARD, ANOTHER_SOFTWARE_CARD].into_iter().all(|other| std::env::var_os(other).is_none())
 }
 
-const ASTRAY: &str = "the card itself built one structure astray";
+const ASTRAY: &str = ": the card itself built a structure astray";
 const TRIES_WHERE_THE_CARD_ITSELF_BUILDS_ASTRAY: u32 = 6;
 
 fn tries(has: Has) -> u32 {
     if has == Has::Rays && on_windows_own_software_card() { TRIES_WHERE_THE_CARD_ITSELF_BUILDS_ASTRAY } else { 1 }
+}
+
+#[derive(Debug, Default)]
+struct Astray {
+    now: BTreeSet<[usize; 2]>,
+    never_alike: Option<BTreeSet<[usize; 2]>>,
+}
+
+impl Astray {
+    fn read(told: &str) -> BTreeSet<[usize; 2]> {
+        let of = |line: &str| {
+            let (pass, frame) = line.strip_suffix(ASTRAY)?.strip_prefix("pass ")?.split_once(", frame ")?;
+            Some([pass.parse().ok()?, frame.parse().ok()?])
+        };
+        told.lines().filter_map(of).collect()
+    }
+
+    fn alike_after(&mut self, told: &str) -> bool {
+        self.now = Astray::read(told);
+        let left = self.never_alike.take().map_or_else(|| self.now.clone(), |before| &before & &self.now);
+        let in_every_pass = |frame: usize| (0..PASSES).all(|pass| self.now.contains(&[pass, frame]));
+        let recorded_astray = self.now.iter().any(|&[_, frame]| in_every_pass(frame));
+        self.never_alike.insert(left).is_empty() && !recorded_astray
+    }
+}
+
+#[test]
+fn each_frame_of_each_pass_is_alike_once_and_so_is_the_recording() {
+    let line = |[pass, frame]: &[usize; 2]| format!("pass {pass}, frame {frame}{ASTRAY}\n");
+    let told = |astray: &[[usize; 2]]| astray.iter().map(line).collect::<String>();
+    let after = |tries: &[&[[usize; 2]]]| {
+        let mut astray = Astray::default();
+        tries.iter().map(|one| astray.alike_after(&told(one))).collect::<Vec<bool>>()
+    };
+    assert_eq!(after(&[&[]]), [true]);
+    assert_eq!(after(&[&[[1, 0]], &[[0, 3], [2, 5]]]), [false, true], "another frame of another pass each time");
+    assert_eq!(after(&[&[[1, 0]], &[[1, 0], [0, 2]], &[[1, 0]]]), [false; 3], "the same one each time");
+    let recorded = [[0, 4], [1, 4], [2, 4]];
+    assert_eq!(after(&[&recorded, &recorded, &[[2, 4]], &[]]), [false, false, false, true], "a recording astray proves nothing");
+    assert_eq!(after(&[&[[1, 0]], &recorded, &[[2, 7]]]), [false, false, true]);
+    let among_others = format!("pass 1, frame 2: alike\r\n{}pass 1, frame 12{ASTRAY}\r\n", told(&[[0, 1]]));
+    assert_eq!(Astray::read(&among_others), BTreeSet::from([[0, 1], [1, 12]]));
+}
+
+fn alike_once(has: Has, mut told: impl FnMut() -> String) {
+    let mut astray = Astray::default();
+    let alike = (1..=tries(has)).any(|n| {
+        let told = told();
+        without_a_fault(&told);
+        let alike = astray.alike_after(&told);
+        println!("try {n}: {}, {astray:?}", if alike { "alike" } else { "not alike yet" });
+        alike
+    });
+    assert!(alike, "in none of {} tries: {astray:?}", tries(has));
 }
 
 fn without_a_fault(text: &str) {
@@ -221,8 +276,8 @@ fn play(folder: &Path, has: Has, frames: u64, alike: bool, noted: std::ops::Rang
                 apart.push(format!("pass {pass}, frame {frame}: {reads:?}"));
             }
             let ends = rays.as_ref().map(|rays| rays.ends(folder, presented + frame as u64 + 1));
-            if ends == Some(rays::Ends::OneStructureAstray) {
-                println!("pass {pass}, frame {frame}: {ASTRAY}");
+            if ends == Some(rays::Ends::Astray) {
+                println!("pass {pass}, frame {frame}{ASTRAY}");
             }
             same.push(difference.different == 0 && ends != Some(rays::Ends::Elsewhere));
         }
@@ -384,19 +439,14 @@ fn recorded_and_played(test: &str, has: Has, but: impl FnOnce(&Path)) {
         }
         None => {
             let folder = std::env::temp_dir().join(format!("coroq-tape-{}-{has:?}", std::process::id()));
-            let alike = (1..=tries(has)).any(|n| {
+            alike_once(has, || {
                 assert!(!folder.exists() || std::fs::remove_dir_all(&folder).is_ok(), "the recording before is still there");
                 std::fs::create_dir_all(&folder).expect("a folder for the recording");
                 let told = played_by_a_process_of_its_own(test, "record", &folder);
                 assert!(told.contains("everything is there") && told.contains("DONE"), "the recorder's own check");
                 without_a_fault(&told);
-                let told = played_by_a_process_of_its_own(test, "play", &folder);
-                without_a_fault(&told);
-                let astray = told.contains(ASTRAY);
-                println!("try {n}: {}", if astray { ASTRAY } else { "alike" });
-                !astray
+                played_by_a_process_of_its_own(test, "play", &folder)
             });
-            assert!(alike, "in none of {} tries", tries(has));
             but(&folder);
             std::fs::remove_dir_all(&folder).expect("the recording's folder");
         }
@@ -465,7 +515,7 @@ fn what_the_title_traces_is_traced_again() {
         let (structures, top) = (structures_told(folder), rays::top_of(folder, photographed(folder)[3] + 1));
         assert_eq!(structures.len() as u64, 1 + frames(Has::Rays));
         assert!(structures.iter().all(|names| names.len() >= rays::STANDING && names.contains(&top)), "{top:x} of {structures:x?}");
-        without_a_fault(&played_by_a_process_of_its_own(TEST, EVERY_LIST.role, folder));
+        alike_once(Has::Rays, || played_by_a_process_of_its_own(TEST, EVERY_LIST.role, folder));
         let without = altered(folder, "triangles", |of, bytes| (of != Kind::Positions).then_some(bytes));
         played_by_a_process_of_its_own(TEST, NO_TRIANGLES, &without);
     });
