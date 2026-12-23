@@ -186,19 +186,24 @@ pub fn ran(from: i64, name: Name) {
 
 pub struct Span {
     from: i64,
+    cycles: u64,
     name: Name,
 }
 
 impl Drop for Span {
     #[inline]
     fn drop(&mut self) {
-        ran(self.from, self.name);
+        if self.from != 0 {
+            let key = cycles().saturating_sub(self.cycles);
+            put(self.name.kind.role(), Event { what: What::Ran, name: self.name, from: self.from, to: counter(), key });
+        }
     }
 }
 
 #[inline]
 pub fn span(kind: Kind) -> Span {
-    Span { from: mark(), name: Name::of(kind) }
+    let name = Name::of(kind);
+    if on() { Span { from: counter(), cycles: cycles(), name } } else { Span { from: 0, cycles: 0, name } }
 }
 
 pub struct Phase {
