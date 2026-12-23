@@ -498,6 +498,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   shadow out, by squares of 16 pixels, at the top of a shape. With made-up depths on a GeForce RTX 5080, 7% of the tiles
   that hold such pixels were wrong, and none is now. One program of the shallow water had the same fault
   (`COROQ_EVEN_WAITS=0`).
+- **Picture:** Eleven compute programs wait for what they have written to arrive before they go on, and that wait was
+  left out. One of them adds up how much detail the water needs, in five steps that each read what the step before has
+  written, and six count the batches of the scenery far away. A card that reads too early there would count wrong. No
+  wrong picture was ever seen. The wait is now kept on every card (`COROQ_STORE_WAITS=0`).
 
 ## [1.4.2] - 2026-12-23
 

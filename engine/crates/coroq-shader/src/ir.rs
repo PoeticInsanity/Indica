@@ -25,6 +25,7 @@ pub struct Program {
     pub vgprs: u16,
     pub blocks: Vec<Block>,
     pub inputs: Vec<(Reg, Value)>,
+    pub store_waits: Vec<usize>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -88,6 +89,7 @@ impl Inst {
 
 pub fn build(code: &[u8], wave64: bool, vgprs: u16) -> Result<Program, ShaderError> {
     let mut list = gfx10::decode(code)?;
+    let store_waits = lone_store_waits(&list);
     let lanes = 1 + u8::from(wave64);
     let isa = |offset, reason| ShaderError::Isa { offset, reason };
 
@@ -182,7 +184,17 @@ pub fn build(code: &[u8], wave64: bool, vgprs: u16) -> Result<Program, ShaderErr
     }
     split_irreducible(&mut blocks)?;
 
-    Ok(rename(blocks, wave64, vgprs))
+    Ok(Program { store_waits, ..rename(blocks, wave64, vgprs) })
+}
+
+fn lone_store_waits(list: &[Instruction]) -> Vec<usize> {
+    let kept = |i: &&Instruction| i.name().is_some_and(|name| !DROPPED.contains(&name));
+    let meets = |i: Option<&Instruction>| i.and_then(Instruction::name) == Some("s_barrier");
+    (0..list.len())
+        .filter(|&n| list[n].words[0] == ALL_STORES_DONE)
+        .filter(|&n| !meets(list[..n].iter().rfind(kept)) && !meets(list[n + 1..].iter().find(kept)))
+        .map(|n| list[n].offset)
+        .collect()
 }
 
 fn unspill(
@@ -693,6 +705,7 @@ fn rename(mut blocks: Vec<Block>, wave64: bool, vgprs: u16) -> Program {
         vgprs,
         blocks,
         inputs,
+        store_waits: Vec::new(),
     }
 }
 
@@ -707,7 +720,7 @@ pub(crate) fn rebuilt(
     edit(&mut blocks).map_err(|what| ShaderError::Unsupported { offset: 0, what })?;
     link(&mut blocks);
     split_irreducible(&mut blocks)?;
-    Ok(rename(blocks, p.wave64, p.vgprs))
+    Ok(Program { store_waits: p.store_waits.clone(), ..rename(blocks, p.wave64, p.vgprs) })
 }
 
 pub(crate) fn inst_of(machine: Instruction, wave64: bool, vgprs: u16) -> Result<Option<Inst>, ShaderError> {
@@ -763,7 +776,7 @@ pub(crate) fn thread_edges(
     }
     link(&mut blocks);
     split_irreducible(&mut blocks)?;
-    Ok(rename(blocks, p.wave64, p.vgprs))
+    Ok(Program { store_waits: p.store_waits.clone(), ..rename(blocks, p.wave64, p.vgprs) })
 }
 
 pub(crate) fn without_early_outs(p: &Program) -> Option<Program> {
@@ -790,7 +803,7 @@ fn strip(p: &Program, mut which: Vec<(usize, usize)>) -> Option<Program> {
         }
         link(&mut blocks);
         split_irreducible(&mut blocks).ok()?;
-        let stripped = rename(blocks, p.wave64, p.vgprs);
+        let stripped = Program { store_waits: p.store_waits.clone(), ..rename(blocks, p.wave64, p.vgprs) };
         if !gone_on() {
             return Some(stripped);
         }
@@ -1830,6 +1843,8 @@ fn remove_trivial_phis(blocks: &mut [Block], values: u32) {
         }
     }
 }
+
+const ALL_STORES_DONE: u32 = 0xBBFD_0000;
 
 const DROPPED: &[&str] = &[
     "s_nop",

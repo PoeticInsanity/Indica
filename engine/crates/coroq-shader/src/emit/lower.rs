@@ -25,6 +25,11 @@ pub(super) mod uniform_heap;
 pub(super) mod ray_id_reads;
 #[path = "halves.rs"]
 mod halves;
+#[path = "store_waits.rs"]
+mod store_waits;
+#[cfg(test)]
+#[path = "store_waits_tests.rs"]
+mod store_waits_tests;
 #[path = "dot.rs"]
 mod dot;
 #[path = "direct.rs"]
@@ -1467,6 +1472,7 @@ struct Lower<'a> {
     submerged_pixel_uv: Option<(Value, Value)>,
     flat: Option<V>,
     no_barrier: HashSet<usize>,
+    store_waits: HashMap<(usize, usize), u32>,
     split_lds: bool,
     lds_meet: Option<(Vec<bool>, Vec<Meetings>)>,
     lds_left: LdsLeft,
@@ -4650,6 +4656,7 @@ impl<'a> Lower<'a> {
             has_upper: None,
             flat: None,
             no_barrier,
+            store_waits: if x.native.stage == HwStage::Cs { store_waits::kept(p, x.st) } else { HashMap::new() },
             half_outputs: half_outputs(&x.native.io, &x.outputs),
             mask_data: match x.native.stage {
                 HwStage::Cs => MaskData::Console,
@@ -5551,6 +5558,7 @@ impl<'a> Lower<'a> {
             let mut i = 0;
             self.mode16 = self.round16[b];
             while i < p.blocks[b].insts.len() {
+                self.store_wait(b, i);
                 if LANE_PAIRS.get() && group_memory(&p.blocks[b].insts[i]) {
                     let mode = if pairs_wait(self.s.threads) { MEETING_MODE } else { 8 };
                     let void = self.s.t.void;
@@ -5563,6 +5571,7 @@ impl<'a> Lower<'a> {
                 if let Some(end) = self.sections.get(&b).and_then(|s| s.get(&i)).map(|s| s.end) {
                     self.close_span();
                     for j in i + 1..end {
+                        self.store_wait(b, j);
                         self.section_inst(b, j, i);
                         self.mode16 = round16_after(&p.blocks[b].insts[j], self.mode16);
                     }
@@ -5572,6 +5581,7 @@ impl<'a> Lower<'a> {
                 i += 1;
             }
             self.close_span();
+            self.store_wait(b, i);
             self.early_check()?;
             if self.counts.plan.as_ref().is_some_and(|plan| plan.block == b) {
                 self.mesh_counts_at().map_err(|w| unsupported(0, w))?;
@@ -7636,6 +7646,18 @@ impl<'a> Lower<'a> {
             }
         };
         if float { self.as_int(r) } else { r }
+    }
+
+    fn store_wait(&mut self, b: usize, i: usize) {
+        let Some(mode) = self.store_waits.remove(&(b, i)) else { return };
+        super::fired("STORE-WAIT");
+        self.close_span();
+        let c = self.cur;
+        if mode & 1 != 0 {
+            return self.sync(c, b, mode, false);
+        }
+        let (mode, void) = (self.s.m.i32(mode), self.s.t.void);
+        self.s.op(c, "barrier", Attr::NoDuplicate, void, 80, &[mode]);
     }
 
     fn group_sync(&mut self, block: usize) {
