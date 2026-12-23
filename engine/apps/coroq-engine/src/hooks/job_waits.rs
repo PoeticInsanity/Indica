@@ -1,3 +1,6 @@
+mod door;
+#[cfg(test)]
+mod imitation;
 mod policy;
 mod seat;
 mod worker_events;
@@ -69,25 +72,30 @@ extern "system" fn sysdep_wake_workers(pool: usize, count: i32) {
         orig(pool, count);
         return;
     }
+    unsafe { wake_workers(pool, count) };
+}
+
+unsafe fn wake_workers(pool: usize, count: i32) -> u64 {
     unsafe {
         let n = ((pool + 0x14) as *const u32).read() as usize;
         if n == 0 {
-            return;
+            return 0;
         }
         let slots = (pool as *const usize).read();
         if slots == 0 {
-            return;
+            return 0;
         }
         let slot = |i: usize| slots + i * 0x40;
         let word = |i| &*((slot(i) + 0x10) as *const AtomicU32);
+        let mut signals = 0;
         if policy::exact_wake_enabled() && n <= 64 {
             use policy::QueueWake;
             let queue = policy::queue_wake();
             let main = queue != QueueWake::Off && ((pool + 0x10) as *const u32).read_unaligned() == 0;
-            let mut signals = 0;
-            if let Some(stats) = policy::wake_exact_with_stats(
+            if let Some(stats) = policy::wake_exact_first(
                 n,
                 count,
+                door::of(pool).map_or(0, door::Door::standing),
                 if main { queue } else { QueueWake::Off },
                 false,
                 word,
@@ -97,12 +105,13 @@ extern "system" fn sysdep_wake_workers(pool: usize, count: i32) {
                 if main && stats.sleepers > 0 {
                     note_wake_counts(stats, signals);
                 }
-                return;
+                return signals;
             }
         }
         fallback_wake(n, count, worker_events::active(), word, |i| {
-            worker_events::notify_claim(slot(i), word(i));
+            signals += u64::from(worker_events::notify_claim(slot(i), word(i)));
         });
+        signals
     }
 }
 
@@ -142,16 +151,20 @@ extern "system" fn sysdep_worker_wait(slot: usize) {
         }
         return;
     }
+    unsafe { wait_for_a_job(slot, policy::sysdep_spin_iters(), door::rule()) }
+}
+
+unsafe fn wait_for_a_job(slot: usize, spins: u32, door: Option<door::Rule>) {
     unsafe {
         let awake = &*((slot + 0x10) as *const AtomicU32);
-        for _ in 0..policy::sysdep_spin_iters() {
+        for _ in 0..spins {
             if awake.load(Ordering::Acquire) != 0 {
                 return;
             }
             std::hint::spin_loop();
         }
         let parked = frame_chain::mark();
-        if worker_events::park_if_registered(slot, awake) {
+        if door.is_some_and(|rule| door::wait(slot, rule, awake)) || worker_events::park_if_registered(slot, awake) {
             frame_chain::parked(parked, slot as u64);
             return;
         }

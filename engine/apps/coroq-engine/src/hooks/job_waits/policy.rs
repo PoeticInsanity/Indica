@@ -197,9 +197,24 @@ pub(crate) fn wake_exact<'a>(
     .map(|stats| stats.woken)
 }
 
+#[cfg(test)]
 pub(crate) fn wake_exact_with_stats<'a>(
     n: usize,
     ask: i32,
+    policy: QueueWake,
+    traced: bool,
+    slot: impl Fn(usize) -> &'a AtomicU32,
+    wake: impl FnMut(usize),
+    snapshot: impl FnOnce(usize) -> usize,
+) -> Option<WakeStats> {
+    wake_exact_first(n, ask, 0, policy, traced, slot, wake, snapshot)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn wake_exact_first<'a>(
+    n: usize,
+    ask: i32,
+    first: u64,
     policy: QueueWake,
     traced: bool,
     slot: impl Fn(usize) -> &'a AtomicU32,
@@ -220,6 +235,9 @@ pub(crate) fn wake_exact_with_stats<'a>(
             asleep[sleepers] = i as u8;
             sleepers += 1;
         }
+    }
+    if first != 0 {
+        asleep[..sleepers].sort_by_key(|&i| first >> i & 1 == 0);
     }
     let covered = need <= 0;
     let limit = match policy {
@@ -598,6 +616,24 @@ mod tests {
         assert_eq!(woken_by(&[0, 0, 0], 0), (Some(0), vec![], vec![0, 0, 0]));
         assert_eq!(woken_by(&[0, 0, 0], -3), (Some(0), vec![], vec![0, 0, 0]));
         assert_eq!(woken_by(&[], 5), (Some(0), vec![], vec![]));
+    }
+
+    #[test]
+    fn the_workers_still_up_are_asked_first_then_the_lowest() {
+        let woken = |awake: &[u32], ask, first| {
+            let s = slots(awake);
+            let mut hit = Vec::new();
+            let policy = QueueWake::Off;
+            let stats = wake_exact_first(s.len(), ask, first, policy, false, |i| &s[i], |i| hit.push(i), |_| 0).unwrap();
+            assert_eq!(stats.woken as usize, hit.len());
+            hit
+        };
+        assert_eq!(woken(&[0; 6], 4, 0), [0, 1, 2, 3]);
+        assert_eq!(woken(&[0; 6], 4, 0b10_1000), [3, 5, 0, 1]);
+        assert_eq!(woken(&[1, 0, 0, 1, 0, 0], 3, 0b10_1000), [5]);
+        assert_eq!(woken(&[1, 0, 0, 1, 0, 0], 99, 0b10_1000), [5, 1, 2, 4]);
+        assert_eq!(woken(&[1, 0, 0, 1, 0, 0], 2, 0b10_1000), [0; 0]);
+        assert_eq!(woken(&[0; 64], 2, 1 << 63), [63, 0]);
     }
 
     #[test]
