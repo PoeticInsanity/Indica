@@ -418,7 +418,7 @@ internal sealed partial class Shell {
         if (fit.Verdict == "over") words.Add(T("vramFit_over"));
         else if (fit.Tight) words.Add(T("vramFit_tight"));
         else if (!fit.HeavyPreset) words.Add(T("vramFit_fits"));
-        if (fit.BelowMinimum) words.Add(T("vramFitMinimum"));
+        if (fit.BelowMinimum) words.Add(T("vramFitMinimum",M("choice.performance")));
         if (fit.HeavyPreset) words.Add(T("vramFitPreset",fit.Preset));
         return words;
     }
@@ -467,7 +467,7 @@ internal sealed partial class Shell {
         var trimmed = vramTrim;
         if (vramClosed.Contains(game + "|" + signature) || (trimmed == null && fit.Verdict != "over")) return null;
         string title = trimmed != null ? T("vramFitReduced") : T("vramFitOver",FitRange(fit),FitGb(fit.Budget / 1024.0));
-        string detail = trimmed != null ? TrimWords(trimmed.Before.Trims) : fit.BelowMinimum ? T("vramFitMinimum") : LastRunWords(fit);
+        string detail = trimmed != null ? TrimWords(trimmed.Before.Trims) : fit.BelowMinimum ? T("vramFitMinimum",M("choice.performance")) : LastRunWords(fit);
         bool free = !Held(g) && !settings.ReadOnly;
         Action close = delegate { vramClosed.Add(game + "|" + signature); vramTrim = null; RenderPage(false); };
         FrameworkElement strip;

@@ -382,6 +382,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   it loads: in one session 5 GB had piled up when the world appeared. All of it was then given back at once, two seconds
   after the menu was closed, which froze the picture for half a second. The panels now take the memory of a few
   pictures, whatever the game does (`COROQ_OVERLAY_RING=0`: as before).
+- **Launcher:** With less than 8 GB of video memory, the check of the PC says what to expect: simpler textures and
+  slower cities. It asked to choose the Performance preset, above a line that says games start with it. Where the
+  settings need more memory than such a card has, the launcher names those that need the least, and no longer says
+  that nothing is left to reduce.
 - **Crash reports:** When a damaged block of memory ends the game (code `0xC0000374`), the crash file names the module
   that found the damage, its thread, the calls that led there, and what Windows says of the block. It only said that
   Windows had stopped the game: the calls were in `crashes.log` alone (`COROQ_CRASH_HEAP=0`: as before).

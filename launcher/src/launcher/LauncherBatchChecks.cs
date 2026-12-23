@@ -505,7 +505,7 @@ internal static class LauncherBatchChecks {
             var l = new Locale(code,code);
             need(l.T("vramFitValue","7.1–7.7","10.6").Contains("10.6") && l.T("vramFitOver","7.1–7.7","10.6").Contains("10.6") && l.T("vramFitPreset","M").Contains("M")
                 && l.T("vramFitLast_calm","6.9","7.2").Contains("6.9") && l.T("vramFitLast_pressure","6.9","7.2").Contains("7.2")
-                && l.T("vramFitMinimum").Length > 0 && VramFit.Trims.All(t => l.T("vramFitTrim_" + t).Length > 0),"the words in " + code);
+                && l.T("vramFitMinimum","P9").Contains("P9") && VramFit.Trims.All(t => l.T("vramFitTrim_" + t).Length > 0),"the words in " + code);
         }
         Console.WriteLine("vramFit: the engine's calibrated model on the reference cases (budget, verdict, trims), the streaming pool and render size, badges, the triage line, the last run's record and range");
     }
