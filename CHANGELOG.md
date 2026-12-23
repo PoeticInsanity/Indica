@@ -603,8 +603,8 @@ computing a picture to showing it went from 92 to about 70 ms in the city and fr
   it has been looked at in the game.
 - **Memory and streaming:** While Windows makes the page file larger ahead of need, half of the memory that was left
   stays free for the game. Windows used to grant the request with next to nothing left over, and a program beside it
-  then waited 0.3 to 0.8 seconds for memory of its own in 4 trials out of 25. The request is also over sooner, in 0.2
-  seconds instead of 0.8 (`COROQ_PAGE_FILE_ASIDE=0`: as before).
+  then waited 0.3 to 0.8 seconds for memory of its own in 4 trials out of 25. In those trials the request was also over
+  sooner, in 0.2 seconds instead of 0.8; in the game it takes as long as before (`COROQ_PAGE_FILE_ASIDE=0`: as before).
 - **Memory and streaming:** Once Windows has made the page file larger, memory the game gives back is held for it, so
   that Windows keeps the file as it is. It used to make it small again, and had to be asked once more at the next rise
   (`COROQ_PAGE_FILE_KEEP=0`: as before).
