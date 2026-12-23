@@ -29,6 +29,11 @@ pub(crate) fn geometry_aside() -> bool {
     *ON.get_or_init(|| read("COROQ_GEOMETRY_ASIDE"))
 }
 
+pub(crate) fn heap_after_loading() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| read("COROQ_HEAP_BACK_AFTER_LOADING"))
+}
+
 pub(crate) fn trim_textures() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| read("COROQ_TRIM_PLACED_TEXTURES"))

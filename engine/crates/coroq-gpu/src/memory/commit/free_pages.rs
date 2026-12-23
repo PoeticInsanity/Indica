@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -50,6 +51,26 @@ pub(super) fn give_back(refused_or_about_to_be: bool) {
     }
 }
 
+const WORLD_FOR: Duration = Duration::from_secs(2);
+
+fn loaded(world_for: Option<Duration>, pipelines: u64) -> bool {
+    pipelines == 0 && world_for.is_some_and(|drawn| drawn >= WORLD_FOR)
+}
+
+pub(crate) fn second() {
+    static GIVEN: AtomicBool = AtomicBool::new(false);
+    if !GIVEN.load(Relaxed)
+        && super::compact::heap_after_loading()
+        && loaded(crate::diag::capture::world_drawn_for(), crate::pipeline::waited_for())
+    {
+        GIVEN.store(true, Relaxed);
+        give_back_all(
+            "the world is drawn and its pipelines are made; Windows' heap let go of what the loading left free \
+             (COROQ_HEAP_BACK_AFTER_LOADING)",
+        );
+    }
+}
+
 fn give_back_all(said: &str) {
     let (before, started) = (super::private(), Instant::now());
     give_back_of(unsafe { GetProcessHeap() }, true);
@@ -77,6 +98,13 @@ mod tests {
         let mut sum = HEAP_SUMMARY { cb: size_of::<HEAP_SUMMARY>() as u32, ..Default::default() };
         assert_ne!(unsafe { HeapSummary(heap, 0, &mut sum) }, 0);
         [sum.cbAllocated, sum.cbCommitted]
+    }
+
+    #[test]
+    fn the_loading_is_over_once_the_world_is_drawn_and_no_pipeline_is_waited_for() {
+        let drawn = |seconds| Some(Duration::from_secs(seconds));
+        assert!(!loaded(None, 0) && !loaded(drawn(1), 0) && !loaded(drawn(60), 1));
+        assert!(loaded(drawn(2), 0));
     }
 
     #[test]

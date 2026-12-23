@@ -76,6 +76,7 @@ pub(crate) fn start() {
                 crate::memory::card_budget::physical::second();
                 crate::memory::card_budget::pressure::second();
                 crate::memory::commit::margin::second();
+                crate::memory::commit::free_pages::second();
                 crate::memory::pager::texture_budget::live::second();
                 crate::memory::pager::loan::second();
                 crate::memory::pager::lod_yield::second();

@@ -104,7 +104,7 @@ mod caps;
 pub(crate) mod compact;
 mod driver_training;
 mod driver_work;
-mod free_pages;
+pub(crate) mod free_pages;
 pub(crate) mod host_part;
 pub mod low_ram;
 mod reserve;
