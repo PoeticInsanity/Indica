@@ -52,6 +52,7 @@ internal sealed partial class Shell {
         double side = perfWide ? 190 : 150, noise = NoiseOf(a,b);
         var table = Table(new KitColumn(""),new KitColumn("A",side) { Figures = true },new KitColumn("B",side) { Figures = true },FigureColumn(T("benchChangeHead"),104));
         bool near = false, level = SameZones(a,b);
+        Func<string,TextBlock> named = name => Words(name,13.5,18,P("Ink"),400,true);
         Action<object[],string> still = (cells,said) => {
             var row = table.Add(cells);
             row.Host.Style = S("Plain"); row.Host.IsTabStop = false;
@@ -62,7 +63,7 @@ internal sealed partial class Shell {
             string one = x.HasValue ? words(x.Value) : "", two = y.HasValue ? words(y.Value) : "";
             double? change = level && x > 0 && y.HasValue && one != two ? (double?)BenchHistory.Change(x.Value,y.Value) : null;
             if (change.HasValue && Math.Abs(change.Value) < noise) near = true;
-            still(new object[]{ name, one, two, ChangeCell(change,noise,less) },String.Join(Comma,new[]{ name, "A " + one, "B " + two, change.HasValue ? Signed(change.Value) : "" }.Where(s => s.Length > 2)));
+            still(new object[]{ named(name), one, two, ChangeCell(change,noise,less) },String.Join(Comma,new[]{ name, "A " + one, "B " + two, change.HasValue ? Signed(change.Value) : "" }.Where(s => s.Length > 2)));
         };
         Func<double,string> rate = v => Rate(v);
         figure(T("perfRendered"),a.Fps,b.Fps,rate,false);
@@ -71,12 +72,12 @@ internal sealed partial class Shell {
             Func<BenchPacing,TextBlock> cell = p => { var t = Words(p == null ? "" : T("percent",p.Percent),13,18,P(p == null || p.Even ? "Ink" : "Amber")); t.FontFamily = Mono; if (p != null) t.ToolTip = PaceTip(p); return t; };
             double? points = !level || pace.Any(p => p == null) || pace[0].Percent == pace[1].Percent ? null : (double?)(pace[1].Percent - pace[0].Percent);
             string by = points.HasValue ? T("perfPoints",points.Value.ToString("+0;-0",locale.Culture)) : null;
-            still(new object[]{ T("perfPacing"), cell(pace[0]), cell(pace[1]), ChangeCell(points,PaceNoise,false,by) },
+            still(new object[]{ named(T("perfPacing")), cell(pace[0]), cell(pace[1]), ChangeCell(points,PaceNoise,false,by) },
                 String.Join(Comma,new[]{ T("perfPacing") }.Concat(pace.Select((p,i) => p == null ? null : (i == 0 ? "A " : "B ") + T("percent",p.Percent))).Concat(new[]{ by }).Where(s => s != null)));
         }
         figure(T("benchLow1"),a.Low1,b.Low1,rate,false);
         figure(T("perfLow01Name"),a.Low01,b.Low01,rate,false);
-        if (a.Over100.HasValue && b.Over100.HasValue && a.Over100.Value + b.Over100.Value > 0) still(new object[]{ T("perfSlow"), Whole(a.Over100.Value), Whole(b.Over100.Value) },T("perfSlow") + ", A " + a.Over100 + ", B " + b.Over100);
+        if (a.Over100.HasValue && b.Over100.HasValue && a.Over100.Value + b.Over100.Value > 0) still(new object[]{ named(T("perfSlow")), Whole(a.Over100.Value), Whole(b.Over100.Value) },T("perfSlow") + ", A " + a.Over100 + ", B " + b.Over100);
         figure(T("perfLongestName"),a.Worst,b.Worst,Ms,true);
 
         var apart = DifferingSettings(a,b);
@@ -85,7 +86,7 @@ internal sealed partial class Shell {
             table.Group(T("perfDiffering"));
             Action<string,string,string> differs = (name,one,two) => {
                 Func<string,TextBlock> cell = value => { var t = Words(value ?? "",13.5,18,P("Ink"),400,true); t.TextAlignment = TextAlignment.Right; return t; };
-                still(new object[]{ name, cell(one), cell(two) },name + ", A " + one + ", B " + two);
+                still(new object[]{ named(name), cell(one), cell(two) },name + ", A " + one + ", B " + two);
             };
             foreach (string key in apart) differs(key == "reflex" ? LatencyName(a) ?? LatencyName(b) : SettingName(key),SettingWords(a,key),SettingWords(b,key));
             if (noted) differs(T("benchRunNote"),a.Note,b.Note);

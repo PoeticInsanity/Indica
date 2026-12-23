@@ -112,6 +112,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   at that draw instead.
 - **Launcher:** The window that opens once a report is saved from the shortcut says so in its title, with the file
   under it. The title was the path of the file, cut in two.
+- **Launcher:** In a narrow window, the long names of a comparison of runs, the 1 % low of each place and the title of
+  the blind comparison go to a second line. They ended in dots, in Russian above all.
 
 ## [1.4.1] - 2026-12-23
 

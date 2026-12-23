@@ -464,7 +464,9 @@ internal sealed partial class Shell {
                 }
                 cell.VerticalAlignment = VerticalAlignment.Center;
                 if (c.Figures) cell.HorizontalAlignment = HorizontalAlignment.Right;
-                cell.Margin = new Thickness(i == 0 ? 0 : 12,0,0,0);
+                var text = cell as TextBlock;
+                double over = text != null && text.TextWrapping == TextWrapping.Wrap ? 4 : 0;
+                cell.Margin = new Thickness(i == 0 ? 0 : 12,over,0,over);
                 Grid.SetColumn(cell,First + i); line.Children.Add(cell);
             }
             row.Host = new Button { Style = shell.S("TableRow"), Content = line, HorizontalContentAlignment = HorizontalAlignment.Stretch, Cursor = Cursors.Arrow };

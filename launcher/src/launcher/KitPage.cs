@@ -222,7 +222,7 @@ internal sealed partial class Shell {
         arrow.Margin = new Thickness(-10,0,6,0); arrow.ToolTip = T("back"); AutomationProperties.SetName(arrow,T("back"));
         DockPanel.SetDock(arrow,Dock.Left); row.Children.Add(arrow);
         if (end != null) { DockPanel.SetDock(end,Dock.Right); row.Children.Add(end); }
-        row.Children.Add(Headline(title,SectionTitleSize,24,P("Ink")));
+        row.Children.Add(Headline(title,SectionTitleSize,24,P("Ink"),true));
         return row;
     }
 

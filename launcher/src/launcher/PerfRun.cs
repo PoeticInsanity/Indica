@@ -161,7 +161,7 @@ internal sealed partial class Shell {
             var rate = Words(z == null ? T("perfNotMeasured") : Rate(z.Fps),z == null ? 12.5 : 14,20,P(z == null ? "Faint" : "Ink"),400,z == null);
             if (z != null) rate.FontFamily = Mono;
             cell.Children.Add(rate);
-            if (z != null && z.HasLow1) cell.Children.Add(Words(T("perfLow1Of",Rate(z.Low1)),12.5,17,P("Faint")));
+            if (z != null && z.HasLow1) cell.Children.Add(Words(T("perfLow1Of",Rate(z.Low1)),12.5,17,P("Faint"),400,true));
             AutomationProperties.SetName(cell,ZoneName(d.Route,n) + Comma + (z == null ? T("perfNotMeasured") : T("perfFps",Rate(z.Fps))));
             names.Children.Add(cell);
         }
