@@ -31,7 +31,9 @@ internal sealed partial class SetupWindow : GlassWindow {
     Installed installed;
     string folder;
     bool detailsOpen;
-    bool allUsers, licenseOpen, removeData, desktop = true, startMenu = true;
+    bool allUsers, licenseOpen, removeData, weighing, removing, desktop = true, startMenu = true;
+    string removalRefused;
+    ProfileRemoval removal;
     BackendRun run;
     string page = "welcome", failure;
     readonly Grid root = new Grid();
@@ -67,7 +69,8 @@ internal sealed partial class SetupWindow : GlassWindow {
         UseLayoutRounding = true; TextOptions.SetTextFormattingMode(this,TextFormattingMode.Display);
         using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("coroq.ico"))
             if (stream != null) { var icon = BitmapFrame.Create(stream,BitmapCreateOptions.None,BitmapCacheOption.OnLoad); icon.Freeze(); Icon = icon; }
-        Closing += (s,e) => { if (run != null && !run.Finished && !Capturing) { e.Cancel = true; AskCancel(); } };
+        Closing += (s,e) => { if (removing || run != null && !run.Finished && !Capturing) { e.Cancel = true; AskCancel(); } };
+        Activated += delegate { if (page == "uninstall" && !Capturing && !weighing && SetupPlaces.RemovalRefused != removalRefused) Show("uninstall",false); };
         Content = root;
         page = uninstall ? (installed == null ? "notinstalled" : "uninstall") : "welcome";
         if (personalCopy != null && sharedCopy != null) page = "choose";
@@ -424,8 +427,7 @@ internal sealed partial class SetupWindow : GlassWindow {
         if (uninstalling) {
             if (code == 0) {
                 if (!Capturing) installed.Forget();
-                if (removeData && !Capturing) SetupPlaces.RemoveProfile();
-                Show("uninstalled");
+                if (removeData && !Capturing) RemoveProfile(); else Show("uninstalled");
             }
             else { failure = T("uninstallFailed",code); Show("failed"); }
             return;
@@ -542,7 +544,7 @@ internal sealed partial class SetupWindow : GlassWindow {
         percentText.Text = T("percent",(int)Math.Floor(shownPercent));
         if (gauge != null) gauge.Fraction = shownPercent / 100;
         if (progressMark != null) progressMark.Fill(shownPercent / 100);
-        if (uninstalling) detailText.Text = total > 0 ? T("uninstallDetail",done.ToString("N0",text.Culture),total.ToString("N0",text.Culture)) : T("uninstallStep");
+        if (uninstalling) detailText.Text = removing ? T("removeDataStep") : total > 0 ? T("uninstallDetail",done.ToString("N0",text.Culture),total.ToString("N0",text.Culture)) : T("uninstallStep");
         else if (phase == "copy" && total > 0) detailText.Text = T("copyDetail",done.ToString("N0",text.Culture),total.ToString("N0",text.Culture));
         else if (phase == "runtime") detailText.Text = T("runtimeDetail");
         else if (phase == "finish" || phase == "done") detailText.Text = T("stepFinish");
@@ -637,13 +639,58 @@ internal sealed partial class SetupWindow : GlassWindow {
         content.Children.Add(Heading(T("uninstallTitle")));
         var l = Mixed("uninstallLine",Pt("body"),P("Muted"),installed.Version,SetupPlaces.Shown(installed.Location));
         l.Margin = new Thickness(0,8,0,0); content.Children.Add(l);
-        var check = new CheckBox { Style = S("Switch"), IsChecked = removeData };
+        if (!Capturing) removalRefused = SetupPlaces.RemovalRefused;
+        if (removalRefused != null) removeData = false;
+        var check = new CheckBox { Style = S("Switch"), IsChecked = removeData, IsEnabled = removalRefused == null && !weighing };
         AutomationProperties.SetName(check,T("removeData"));
-        check.IsEnabled = SetupPlaces.CanRemoveProfile;
+        AutomationProperties.SetHelpText(check,T(removalRefused ?? "removeDataHint"));
         check.Checked += delegate { removeData = true; }; check.Unchecked += delegate { removeData = false; };
-        Row(Card(content),T("removeData"),Hint(T("removeDataHint")),check);
+        Row(Card(content),T("removeData"),removalRefused == null ? Hint(T("removeDataHint")) : Status(T(removalRefused),"Amber",Pt("detail")),check);
+        if (weighing) footNote = Text(T("removeDataSize"),Pt("detail"),P("Muted"));
         AddButton(buttons,Btn(T("cancel"),delegate { Close(); }));
-        AddButton(buttons,Btn(T("uninstall"),StartUninstall,"DangerStyle","trash"));
+        var start = Btn(T("uninstall"),delegate { if (removeData) AskRemoval(); else StartUninstall(); },"DangerStyle","trash");
+        start.IsEnabled = !weighing;
+        AddButton(buttons,start);
+    }
+    void AskRemoval() {
+        var running = installed.Running();
+        foreach (var p in running) p.Dispose();
+        weighing = true;
+        Show("uninstall",false);
+        Task.Run(delegate {
+            var found = SetupPlaces.LookAtProfile(running.Count > 0);
+            Dispatcher.BeginInvoke(new Action(delegate { Guard(delegate { AskRemoval(found); }); }));
+        });
+    }
+    void AskRemoval(ProfileRemoval found) {
+        weighing = false;
+        if (!IsLoaded) return;
+        Show("uninstall",false);
+        if (!removeData) return;
+        if (found.Held) GlassDialog.Show(this,dark,GlassDialog.Tone.Info,GlassDialog.Words.Of(T("removeDataHeld"),T("ok")));
+        else if (found.Nothing || GlassDialog.Show(this,dark,GlassDialog.Tone.Question,RemovalWords(text,found))) StartUninstall();
+    }
+    internal static GlassDialog.Words RemovalWords(SetupText text,ProfileRemoval found) {
+        var lines = new List<string>{ text.T("removeDataAsk") };
+        if (found.Bytes > 0) lines.Add(text.T("removeDataBin",found.Saves.ToString("N0",text.Culture),SetupPlaces.Size(found.Bytes,text.Culture)));
+        if (found.CacheBytes > 0) lines.Add(text.T("removeDataCache",SetupPlaces.Size(found.CacheBytes,text.Culture)));
+        lines.AddRange(found.Left.Take(4).Select(kept => text.T("removeDataStays",SetupPlaces.Shown(kept.Path))));
+        if (found.Left.Count > 4) lines.Add("…");
+        var words = GlassDialog.Words.Of(String.Join("\n",lines),text.T("removeDataYes"),text.T("cancel"));
+        words.SafeDefault = true;
+        return words;
+    }
+    void RemoveProfile() {
+        removing = true;
+        UpdateProgress(true);
+        Task.Run(delegate {
+            var done = SetupPlaces.RemoveProfile();
+            Dispatcher.BeginInvoke(new Action(delegate {
+                removing = false;
+                removal = done;
+                Show("uninstalled");
+            }));
+        });
     }
     void StillRunning(StackPanel content,StackPanel buttons) {
         content.Children.Add(Heading(T("runningTitle")));
@@ -680,15 +727,19 @@ internal sealed partial class SetupWindow : GlassWindow {
     }
     void Uninstalled(StackPanel content,StackPanel buttons) {
         content.Children.Add(Heading(T("uninstalledTitle")));
-        var l = Text(T(removeData ? "uninstalledRemoved" : "uninstalledKept"),Pt("body"),P("Muted")); l.Margin = new Thickness(0,16,0,0); content.Children.Add(l);
+        string outcome = removal == null ? "uninstalledKept" : removal.Outcome;
+        if (outcome != null) { var l = Text(T(outcome),Pt("body"),P("Muted")); l.Margin = new Thickness(0,16,0,0); content.Children.Add(l); }
+        if (removal != null)
+            foreach (var kept in removal.Left.GroupBy(k => k.Reason)) Paths(content,T("left" + kept.Key),kept.Select(k => k.Path).ToList());
         var locked = Capturing ? SampleLocked : run == null ? new List<string>() : run.Locked();
-        if (locked.Count > 0) {
-            var files = new StackPanel { Margin = new Thickness(16,0,0,0) };
-            foreach (var path in locked.Take(6)) { var f = Readout(SetupPlaces.Shown(path)); f.Margin = new Thickness(0,8,0,0); files.Children.Add(f); }
-            if (locked.Count > 6) { var more = Text("…",Pt("detail"),P("Muted")); more.Margin = new Thickness(0,4,0,0); files.Children.Add(more); }
-            Row(Card(content),null,Status(T("lockedAtRestart"),"Amber",Pt("label"),600),null,files);
-        }
+        if (locked.Count > 0) Paths(content,T("lockedAtRestart"),locked);
         AddButton(buttons,Main(T("close"),null,"check",delegate { Close(); }));
+    }
+    void Paths(StackPanel content,string title,List<string> paths) {
+        var files = new StackPanel { Margin = new Thickness(16,0,0,0) };
+        foreach (var path in paths.Take(6)) { var f = Readout(SetupPlaces.Shown(path)); f.Margin = new Thickness(0,8,0,0); files.Children.Add(f); }
+        if (paths.Count > 6) { var more = Text("…",Pt("detail"),P("Muted")); more.Margin = new Thickness(0,4,0,0); files.Children.Add(more); }
+        Row(Card(content),null,Status(title,"Amber",Pt("label"),600),null,files);
     }
     List<string> SampleLocked = new List<string>();
     void NotInstalled(StackPanel content,StackPanel buttons) {

@@ -92,6 +92,17 @@ internal sealed class Installed {
             }
         return found;
     }
+    internal static Func<bool> Playing = () => {
+        bool found = false;
+        try {
+            foreach (var name in Programs.Where(p => p.StartsWith(ProductNames.Id + "-engine",StringComparison.OrdinalIgnoreCase)))
+                foreach (var p in Process.GetProcessesByName(name)) { found = true; p.Dispose(); }
+        } catch (Exception e) {
+            if (!(e is InvalidOperationException || e is System.ComponentModel.Win32Exception)) throw;
+            return true;
+        }
+        return found;
+    };
     static string ImagePath(int id) {
         IntPtr handle = OpenProcess(0x1000,false,id);
         if (handle == IntPtr.Zero) return null;
@@ -390,22 +401,15 @@ internal static class SetupPlaces {
         return silent && Environment.GetEnvironmentVariable("COROQ_SETUP_QUIET_STATUS") != "0" ? Pending : 0;
     }
 
-    internal static bool CanRemoveProfile {
-        get { return !Elevated && Environment.GetEnvironmentVariable("COROQ_REMOVE_PROFILE") == "1"; }
-    }
-    internal static void RemoveProfile() {
-        if (!CanRemoveProfile) throw new SetupProblem("failInUse");
-        foreach (var root in new[]{Roaming,Local}) {
-            if (!Path.IsPathRooted(root)) throw new SetupProblem("failInUse");
-            var folder = new DirectoryInfo(Path.Combine(root,ProductNames.Product));
-            if (folder.Exists) RemoveFolder(folder);
-        }
-    }
-    static void RemoveFolder(DirectoryInfo folder) {
-        if ((folder.Attributes & FileAttributes.ReparsePoint) != 0) throw new SetupProblem("failInUse");
-        foreach (var child in folder.GetDirectories()) RemoveFolder(child);
-        foreach (var file in folder.GetFiles()) file.Delete();
-        folder.Delete();
+    internal static string RemovalRefused { get { return Elevated ? "removeDataAdmin" : Installed.Playing() ? "removeDataPlaying" : null; } }
+    static bool ProfileInUse() { return RemovalRefused != null || Installed.LockFolders().Any(ProfileFile.Held); }
+    internal static ProfileRemoval LookAtProfile(bool toClose) { return ProfileRemoval.Look(Roaming,Local,() => toClose ? RemovalRefused != null : ProfileInUse()); }
+    internal static ProfileRemoval RemoveProfile() {
+        var found = LookAtProfile(false);
+        found.Run(ProfileInUse,RecycleBin.Put);
+        if ((found.Held || found.Left.Count > 0) && Directory.Exists(Installed.ProfileHome))
+            Refusal(found.Held ? "the player's folders stay: in use, or not readable" : "stays: " + String.Join("; ",found.Left.Select(k => Shown(k.Path) + " (" + k.Said + ")")));
+        return found;
     }
 
     internal static string DefaultFolder(bool allUsers) {

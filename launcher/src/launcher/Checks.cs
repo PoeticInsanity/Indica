@@ -5412,6 +5412,9 @@ internal static class Checks {
             case "windowsEntry":
                 WindowsEntryChecks.Run(root);
                 break;
+            case "profileRemoval":
+                ProfileRemovalChecks.Run(Path.Combine(root,"profile-removal"));
+                break;
             case "driverCache":
                 DriverCacheChecks(root);
                 break;

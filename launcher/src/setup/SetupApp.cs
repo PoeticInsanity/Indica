@@ -16,6 +16,7 @@ internal static class SetupApp {
     static readonly string[] Silent = {"/s","/silent","/verysilent"};
 
     [STAThread] static int Main(string[] args) {
+        FontPlace.Temporary = true;
         var words = Split(args);
         Func<string,bool> has = flag => words.Any(a => String.Equals(a,flag,StringComparison.OrdinalIgnoreCase));
         Func<string,string> value = prefix => {
@@ -68,8 +69,8 @@ internal static class SetupApp {
         GlassFrame.Words.Close = text.T("close");
         var words = shot == "dialog-question"
             ? GlassDialog.Words.Of(text.T("installAsk","1.2.7") + "\n" + SetupPlaces.DefaultFolder(true) + "\n" + text.T("allUsersHint"),text.T("install"),text.T("cancel"))
-            : GlassDialog.Words.Of(text.T("failPayload"),text.T("ok"));
-        var view = GlassDialog.Build(night,shot == "dialog-question" ? GlassDialog.Tone.Question : GlassDialog.Tone.Error,words);
+            : shot == "dialog-remove" ? SetupWindow.RemovalWords(text,SetupWindow.SampleRemoval(ProfileRemoval.Why.Chosen)) : GlassDialog.Words.Of(text.T("failPayload"),text.T("ok"));
+        var view = GlassDialog.Build(night,shot != "dialog-error" ? GlassDialog.Tone.Question : GlassDialog.Tone.Error,words);
         var size = new Size(880,620);
         var element = new System.Windows.Controls.Border { Background = new Palette(night).Brush("Base"), Child = view.Picture(500) };
         for (int pass = 0; pass < 2; pass++) { element.Measure(size); element.Arrange(new Rect(size)); element.UpdateLayout(); }
@@ -150,8 +151,7 @@ internal static class SetupApp {
         }
         return list;
     }
-    static int SilentUninstall(Installed installed,bool removeData) {
-        if (removeData && !SetupPlaces.CanRemoveProfile) return 1;
+    static int SilentUninstall(Installed installed) {
         if (!Installed.Close(installed.Running())) return 1;
         DriverCacheGiveBack.Run(installed,false);
         var run = new BackendRun(BackendRun.NewFolder());
@@ -159,11 +159,11 @@ internal static class SetupApp {
             run.Start(installed.Uninstaller,run.UninstallArguments(),true);
             while (!run.Finished) { Thread.Sleep(200); run.Poll(); }
             if (run.ExitCode.Value == 0) installed.Forget();
-            if (run.ExitCode.Value == 0 && removeData) SetupPlaces.RemoveProfile();
             return run.ExitCode.Value;
         } finally { TryRemove(run.Folder); }
     }
     static int Uninstall(List<string> words,string language,bool silent) {
+        if (silent && words.Contains("/removedata",StringComparer.OrdinalIgnoreCase)) return 1;
         string self = Assembly.GetExecutingAssembly().Location;
         bool fromCopy = words.Any(w => String.Equals(w,"/fromcopy",StringComparison.OrdinalIgnoreCase));
         Func<string,string> option = prefix => {
@@ -173,8 +173,6 @@ internal static class SetupApp {
         var scope = option("/scope=");
         var installed = Installed.Resolve(scope,option("/target="),fromCopy ? null : Path.GetDirectoryName(self),
             Installed.Find(false),Installed.Find(true));
-        bool removeData = words.Contains("/removedata",StringComparer.OrdinalIgnoreCase);
-        if (silent && removeData && !SetupPlaces.CanRemoveProfile) return 1;
         if (!fromCopy) {
             if (scope == null) {
                 words.Add("/scope=" + (installed.AllUsers ? "machine" : "user"));
@@ -194,7 +192,7 @@ internal static class SetupApp {
             try { using (var p = Process.GetProcessById(parent)) p.WaitForExit(30000); } catch (ArgumentException) {} catch (InvalidOperationException) {}
         }
         int status;
-        if (silent) status = SilentUninstall(installed,removeData);
+        if (silent) status = SilentUninstall(installed);
         else {
             var window = new SetupWindow(language,null,installed,true);
             new Application().Run(window);
@@ -243,7 +241,8 @@ internal static class SetupApp {
         RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
         Motion.Still = true;
         var shots = new[]{"intro","welcome","welcome-license","welcome-update","progress","progress-runtime","progress-cancel","done","failed","cancelled",
-                          "uninstall-confirm","uninstall-running","uninstall-progress","uninstalled","uninstalled-locked","dialog-question","dialog-error"};
+                          "uninstall-confirm","uninstall-admin","uninstall-playing","uninstall-running","uninstall-progress","uninstalled","uninstalled-removed","uninstalled-partly","uninstalled-locked",
+                          "dialog-question","dialog-remove","dialog-error"};
         string version = Assembly.GetExecutingAssembly().GetCustomAttributes(typeof(AssemblyInformationalVersionAttribute),false)
             .Cast<AssemblyInformationalVersionAttribute>().Single().InformationalVersion;
         if (Environment.GetEnvironmentVariable("COROQ_CAPTURE_INSTALL") == "1")

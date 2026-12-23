@@ -153,6 +153,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher:** In a narrow window, Revert and Save show as icons beside a changed preset when their words leave no
   room for its name. The name was cut, or ran over the edge of its card.
 - **Setup:** In Russian, the installer writes sizes in Russian units, as the launcher does.
+- **Setup:** Uninstalling Coroq can also remove your settings, saves and shader cache: the option was always grayed out,
+  without a word on why. Settings and saves go to the Recycle Bin, after a second question that gives their number and
+  size, and what it refuses stays where it was. The cache is erased. Folders you chose yourself are left alone.
 - **Launcher:** Two lines of the mods page are written in full: the question that leads to a start without mods, in
   five languages, and, in French, where a script goes.
 - **Launcher:** At the first start, the last step takes its tick once the shaders are ready, as the others do. It kept

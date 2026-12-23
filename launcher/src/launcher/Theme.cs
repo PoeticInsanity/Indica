@@ -16,6 +16,8 @@ using System.Windows.Media.Imaging;
 using Path = System.Windows.Shapes.Path;
 
 namespace Coroq {
+internal static class FontPlace { internal static bool Temporary; }
+
 internal static class Theme {
     internal static readonly FontFamily Display, Title, Text, Mono, Pixel;
     internal static readonly FontFamily DisplayPlain, TextPlain, MonoPlain;
@@ -47,7 +49,7 @@ internal static class Theme {
                 }
                 sha.TransformFinalBlock(new byte[0],0,0);
                 string id = BitConverter.ToString(sha.Hash,0,6).Replace("-","").ToLowerInvariant();
-                foreach (string root in new[]{LocalFolder(),System.IO.Path.GetTempPath()}) {
+                foreach (string root in new[]{FontPlace.Temporary ? null : LocalFolder(),System.IO.Path.GetTempPath()}) {
                     if (String.IsNullOrEmpty(root)) continue;
                     try {
                         string dir = System.IO.Path.Combine(root,"Coroq","fonts",id);
