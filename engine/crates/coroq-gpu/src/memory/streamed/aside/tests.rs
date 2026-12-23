@@ -69,7 +69,18 @@ fn what_nobody_uses_leaves_the_ram_once_and_keeps_its_bytes() {
     assert_eq!(there(), but(&[7]));
     assert!(title == bytes);
     assert_eq!(COUNT[EVER].load(Relaxed), (HERE * 24 * PAGE) as u64);
+
+    let forgot = || COUNT[FORGOT].load(Relaxed);
+    card_pieces::released(at + STEP, PAGE);
+    assert_eq!(forgot(), PAGE as u64, "one page of the second piece");
+    assert!(title[..STEP] == bytes[..STEP] && title[STEP + PAGE..] == bytes[STEP + PAGE..], "the others keep theirs");
     card_pieces::released(at, TITLE);
+    assert_eq!(forgot(), (HERE * 24 * PAGE) as u64, "what has left the RAM is not read back for the next one here");
+    assert_eq!(BLOCKS.load(Relaxed), 0);
+    title.iter_mut().zip(&bytes).for_each(|(there, byte)| *there = !byte);
+    assert!(title.iter().zip(&bytes).all(|(there, byte)| *there == !byte), "and serves again");
+    card_pieces::released(at, TITLE);
+    assert_eq!(forgot(), (HERE * 24 * PAGE) as u64, "each is forgotten once");
     assert_eq!(a_turn(&mut walk), 0);
     assert_eq!(walk.known, [0; 2], "none is left");
 }

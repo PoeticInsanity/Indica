@@ -1,8 +1,9 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::sync::Once;
-use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed};
+use std::sync::{Mutex, Once};
 use std::time::{Duration, Instant};
 
 use super::card_pieces::{at_rest, newest};
@@ -12,6 +13,7 @@ use crate::memory::census::{in_ram, out_of_ram};
 mod tests;
 
 const PAGE: usize = 4096;
+const BLOCK: usize = 16 * PAGE;
 const AT_ONCE: usize = 64;
 const A_PASS: usize = 1024;
 const PIECES: usize = 512;
@@ -24,7 +26,46 @@ const OUT: usize = 1;
 const BACK: usize = 2;
 const SPENT: usize = 3;
 const LONGEST: usize = 4;
-static COUNT: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
+const FORGOT: usize = 5;
+static COUNT: [AtomicU64; 6] = [const { AtomicU64::new(0) }; 6];
+
+static LEFT: Mutex<BTreeMap<usize, u16>> = Mutex::new(BTreeMap::new());
+static BLOCKS: AtomicUsize = AtomicUsize::new(0);
+
+fn left(change: impl FnOnce(&mut BTreeMap<usize, u16>)) {
+    let mut left = LEFT.lock().unwrap_or_else(|e| e.into_inner());
+    change(&mut left);
+    BLOCKS.store(left.len(), Relaxed);
+}
+
+pub(super) fn released(at: usize, len: usize) {
+    use windows_sys::Win32::System::Memory::{MEM_RESET, PAGE_READWRITE, VirtualAlloc};
+    if BLOCKS.load(Relaxed) == 0 || len == 0 {
+        return;
+    }
+    let to = at + len;
+    let mut gone = Vec::new();
+    left(|left| {
+        let blocks: Vec<usize> = left.range(at / BLOCK..to.div_ceil(BLOCK)).map(|(&block, _)| block).collect();
+        for block in blocks {
+            let mut pages = left.remove(&block).unwrap_or_default();
+            for page in (0..16).filter(|page| pages >> page & 1 != 0).collect::<Vec<_>>() {
+                let from = block * BLOCK + page * PAGE;
+                if from >= at && from + PAGE <= to {
+                    pages &= !(1 << page);
+                    gone.push(from);
+                }
+            }
+            if pages != 0 {
+                left.insert(block, pages);
+            }
+        }
+    });
+    for run in gone.chunk_by(|a, b| a + PAGE == *b) {
+        unsafe { VirtualAlloc(run[0] as *const _, run.len() * PAGE, MEM_RESET, PAGE_READWRITE) };
+    }
+    COUNT[FORGOT].fetch_add((gone.len() * PAGE) as u64, Relaxed);
+}
 
 struct Walk {
     at: u64,
@@ -65,6 +106,7 @@ impl Walk {
         }
         fresh.sort_unstable();
         fresh.dedup();
+        left(|left| fresh.iter().for_each(|page| *left.entry(page / BLOCK).or_default() |= 1 << (page % BLOCK / PAGE)));
         let began = Instant::now();
         out_of_ram(&fresh, AT_ONCE);
         let spent = began.elapsed().as_micros() as u64;
@@ -76,15 +118,17 @@ impl Walk {
 }
 
 fn text() -> String {
-    let [ever, out, back, spent, longest] = COUNT.each_ref().map(|n| n.load(Relaxed));
+    let [ever, out, back, spent, longest, forgot] = COUNT.each_ref().map(|n| n.load(Relaxed));
     let mb = |bytes: u64| bytes as f64 / 1e6;
     format!(
         "{:.1} MB of the title's copies set aside since the start, in {:.1} ms in all and {longest} us at most at once; \
-         at the last look {:.1} MB of them out of the RAM, {:.1} MB back in it",
+         at the last look {:.1} MB of them out of the RAM, {:.1} MB back in it; {:.1} MB forgotten as the title let go \
+         of their memory",
         mb(ever),
         spent as f64 / 1e3,
         mb(out),
-        mb(back)
+        mb(back),
+        mb(forgot)
     )
 }
 

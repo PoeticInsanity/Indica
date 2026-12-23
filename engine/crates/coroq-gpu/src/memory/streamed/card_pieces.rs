@@ -1128,12 +1128,15 @@ pub(crate) fn released(system: usize, len: usize) {
     if RANGE[1].load(Relaxed) == 0 {
         return;
     }
-    let mut g = state();
-    let Some(s) = g.as_mut() else { return };
-    for address in s.take_for_release(system, system + len.max(1)) {
-        s.release(address);
-        add(RELEASED, 1);
+    {
+        let mut g = state();
+        let Some(s) = g.as_mut() else { return };
+        for address in s.take_for_release(system, system + len.max(1)) {
+            s.release(address);
+            add(RELEASED, 1);
+        }
     }
+    super::aside::released(system, len);
 }
 
 #[track_caller]
