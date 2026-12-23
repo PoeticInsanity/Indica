@@ -704,6 +704,7 @@
   "fg.native_quality": "Upscaling desativado: a geração de quadros usa {0} Qualidade (2/3).",
   "upscaler.dlaa_held": "Indisponível nesta resolução: acima de {0} a imagem se quebra.",
   "upscaler.scale_held": "Indisponível acima de {0} nesta resolução: a imagem se quebra.",
+  "fg.amd_driver_paces": "O driver da AMD (26.10.1 ou mais recente) pode controlar sozinho o ritmo de quadros, em tela cheia com VRR e “{0}” ativados.",
   "fg.warning.because": "Possível latência e artefatos: {0}",
   "fg.warning.low_base": "o jogo roda a {0} FPS, abaixo de 40",
   "fg.warning.tier": "×6 ou mais em uma RTX 20, 30 ou 40",

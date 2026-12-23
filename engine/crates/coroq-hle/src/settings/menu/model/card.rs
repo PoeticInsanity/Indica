@@ -30,6 +30,7 @@ thread_local! {
 thread_local! {
     static OWN_WAIT: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
     pub(in crate::settings::menu) static ANOTHER_PRESENTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    pub(in crate::settings::menu) static AMD_DRIVER_CAN_PACE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 pub(super) fn warp_waits() -> bool {
@@ -38,6 +39,14 @@ pub(super) fn warp_waits() -> bool {
         return true;
     }
     another_presents()
+}
+
+pub(super) fn amd_driver_can_pace() -> bool {
+    #[cfg(test)]
+    if AMD_DRIVER_CAN_PACE.get() {
+        return true;
+    }
+    swap_maker::amd_driver_can_pace()
 }
 
 pub(in crate::settings::menu) fn tier() -> Option<Tier> {

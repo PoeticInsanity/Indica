@@ -256,6 +256,10 @@ internal sealed class FrameGen {
     }
     internal bool NoDlssOnRtx { get { return !Dlss && (RtxSeries == 20 || RtxSeries == 30); } }
     internal bool RunsFsr2(string choice,string asked) { return choice == "2x" && Usable("fsr") && Generator(choice,asked) == "fsr"; }
+    internal const string AmdSwapChain = "COROQ_FSR_SWAPCHAIN";
+    internal bool AmdDriverCanPace(Gpu gpu,GraphicsSettings g) {
+        return gpu != null && gpu.RadeonSeries == 9000 && !g.FrameWarp && Product.Enabled(AmdSwapChain) && RunsFsr2(g.FrameGeneration,g.FrameGenerator);
+    }
     string Reason(string generator,string choice) {
         if (!Available[generator]) return MissingKey(generator);
         if (!Accepts[generator].Contains(choice)) {

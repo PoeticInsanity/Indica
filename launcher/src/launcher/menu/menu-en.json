@@ -676,6 +676,7 @@
   "fg.dynamic": "Dynamic",
   "fg.limit_most": "{0} offers at most {1} on this card.",
   "fg.dynamic_needs": "Dynamic needs a generator that makes ×3 or more on this card.",
+  "fg.amd_driver_paces": "The AMD driver (26.10.1 or later) can handle frame pacing itself, in full screen with VRR and “{0}” on.",
   "fg.warning.because": "Latency and artifacts possible: {0}",
   "fg.warning.low_base": "the game runs at {0} FPS, under 40",
   "fg.warning.tier": "×6 or more on an RTX 20, 30 or 40",

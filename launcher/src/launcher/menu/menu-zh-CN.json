@@ -676,6 +676,7 @@
   "fg.dynamic": "动态",
   "fg.limit_most": "此显卡上 {0} 最高支持 {1}。",
   "fg.dynamic_needs": "动态模式要求生成器在此显卡上至少支持 ×3。",
+  "fg.amd_driver_paces": "AMD 驱动（26.10.1 或更高版本）可自行控制帧节奏：需全屏，并开启 VRR 和“{0}”。",
   "fg.warning.because": "可能有延迟和伪影：{0}",
   "fg.warning.low_base": "游戏帧率为 {0} FPS，低于 40",
   "fg.warning.tier": "RTX 20、30 或 40 上使用 ×6 或更高倍率",

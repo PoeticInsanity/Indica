@@ -704,6 +704,7 @@
   "fg.native_quality": "Bez skalowania generator używa trybu {0} Jakość (2/3).",
   "upscaler.dlaa_held": "Niedostępne w tej rozdzielczości. Powyżej {0} obraz się rozpada.",
   "upscaler.scale_held": "W tej rozdzielczości wartości powyżej {0} powodują rozpad obrazu.",
+  "fg.amd_driver_paces": "Sterownik AMD (26.10.1 lub nowszy) może sam dbać o równomierność klatek: na pełnym ekranie, z włączonym VRR i opcją „{0}”.",
   "fg.warning.because": "Możliwe opóźnienia i artefakty: {0}",
   "fg.warning.low_base": "gra działa w {0} FPS, poniżej 40",
   "fg.warning.tier": "×6 lub więcej na RTX 20, 30 lub 40",

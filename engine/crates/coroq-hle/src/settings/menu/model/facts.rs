@@ -316,6 +316,7 @@ fn generation(s: &State, i: usize, said: &mut Vec<String>) {
         };
         said.push(tell("fg.native_quality", &[name]));
     }
+    said.extend((picked && card::amd_driver_can_pace()).then(|| tell("fg.amd_driver_paces", &[&tr("menu.tearing")])));
 }
 
 fn applied_words(a: &dlssfg::Applied) -> String {

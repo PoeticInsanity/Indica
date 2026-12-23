@@ -294,6 +294,7 @@ internal sealed partial class Shell {
         if (suspended != null) row.Note(suspended.Text(locale));
         string native = FrameGen.NativeUpscaler(chosen,g.Upscaler,n.Automatic);
         if (native != null) row.Note(T("fgNative",GameMenu.Choice(native,locale.Code)));
+        if (f.AmdDriverCanPace(SettingsGpu,g)) row.Note(GameMenu.Format(M("fg.amd_driver_paces"),T("displayTearing")));
         if (f.RouteOn && f.RouteBound != null && FrameGen.Multiplier(chosen) >= 3 && f.Generator(chosen,generator) == "dlss" && f.Locked(chosen,generator) == null) row.Note(T("fgRouteStepDown"));
         var hags = ConfigReasons.Hags(f,chosen,generator);
         if (hags != null) row.Warns(hags.Text(locale));

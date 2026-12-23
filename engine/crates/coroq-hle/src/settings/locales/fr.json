@@ -704,6 +704,7 @@
   "fg.native_quality": "Mise à l’échelle désactivée : la génération d’images utilise {0} Qualité (2/3).",
   "upscaler.dlaa_held": "Indisponible à cette résolution : au-delà de {0}, l’image se dégrade.",
   "upscaler.scale_held": "Indisponible au-delà de {0} à cette résolution : l’image se dégrade.",
+  "fg.amd_driver_paces": "Le pilote AMD (26.10.1 ou plus récent) peut gérer lui-même la régularité des images, en plein écran avec le VRR et « {0} » activés.",
   "fg.warning.because": "Latence et artefacts possibles : {0}",
   "fg.warning.low_base": "le jeu tourne à {0} FPS, sous 40",
   "fg.warning.tier": "×6 ou plus sur une RTX 20, 30 ou 40",

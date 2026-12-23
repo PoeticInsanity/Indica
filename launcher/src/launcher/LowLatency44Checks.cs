@@ -9,7 +9,7 @@ using System.Linq;
 namespace Coroq {
 internal static class LowLatency44Checks {
     static readonly string[] Switches = { LowLatency.OneRowSwitch, LowLatency.AntiLagSwitch, LowLatency.XellSwitch, LowLatency.ProfileSwitch,
-        LowLatency.OwnWaitSwitch, "COROQ_ANTILAG2_STATUS", "COROQ_REFLEX", "COROQ_OVERLAY_ADAPTER" };
+        LowLatency.OwnWaitSwitch, FrameGen.AmdSwapChain, "COROQ_ANTILAG2_STATUS", "COROQ_REFLEX", "COROQ_OVERLAY_ADAPTER" };
     const long G = 1L << 30;
     const string AntiLag = LowLatency.AntiLag, Xell = LowLatency.Xell, Reflex = LowLatency.Reflex;
 
@@ -371,10 +371,26 @@ internal sealed partial class Shell {
                 Environment.SetEnvironmentVariable(LowLatency.AntiLagSwitch,"0");
                 need(!row().Free && says(kept),code + ": AMD, COROQ_ANTILAG2=0 while FSR generates: named under the locked row");
                 Environment.SetEnvironmentVariable(LowLatency.AntiLagSwitch,null);
+                string tearing = shell.T("displayTearing"), paces = GameMenu.Format(shell.M("fg.amd_driver_paces"),tearing);
+                Func<bool> told = () => shell.RowSaid("frame_generation").Contains(paces);
+                need(tearing == shell.M("menu.tearing") && paces.Contains(tearing) && paces.Contains("26.10.1") && !paces.Contains("{"),code + ": what the AMD driver needs (" + paces + ")");
+                need(told(),code + ": RX 9000 while FSR generates: what the AMD driver needs to pace the pictures");
+                shell.demoGraphics.FrameWarp = true;
+                need(!told(),code + ": RX 9000 with Frame Warp: the engine presents, nothing said of the driver");
+                shell.demoGraphics.FrameWarp = false; shell.demoGraphics.FrameGenerator = "xess";
+                need(!told(),code + ": RX 9000 while XeSS generates: nothing said of the driver");
+                shell.demoGraphics.FrameGenerator = null;
+                need(told(),code + ": RX 9000, Auto generates with FSR: said");
+                Environment.SetEnvironmentVariable(FrameGen.AmdSwapChain,"0");
+                need(!told(),code + ": RX 9000, " + FrameGen.AmdSwapChain + "=0: nothing said of the driver");
+                Environment.SetEnvironmentVariable(FrameGen.AmdSwapChain,null);
+                shell.hardware.gpus[0].name = "AMD Radeon RX 7800 XT";
+                need(!told(),code + ": RX 7000: nothing said of the driver");
+                shell.hardware.gpus[0].name = "AMD Radeon RX 9070 XT"; shell.demoGraphics.FrameGenerator = "fsr";
                 shell.RowPick(id,on);
                 need(row().At == 1 && !says(kept),code + ": AMD, Anti-Lag 2 on while FSR generates: Anti-Lag 2 alone");
                 shell.RowPick(id,off); shell.demoGraphics.FrameGeneration = "off";
-                need(row().At == 0 && !says(kept),code + ": AMD, generation off: nothing more said");
+                need(row().At == 0 && !says(kept) && !told(),code + ": AMD, generation off: nothing more said");
 
                 intel(null,settings("on",true));
                 need(named(intelName) == 1 && named(reflexName) == 0 && named(amdName) == 0 && row().Label == intelName,code + ": Intel: one row, Intel XeLL's (" + rows() + ")");

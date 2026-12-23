@@ -28,6 +28,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Diagnostics:** More switches can take turns in a measured run (`COROQ_TURNS`): `COROQ_RECORDER_PLACE`,
   `COROQ_JOB_DOOR`, `COROQ_JOB_PLACE`, `COROQ_SOUND_PLACE`, `COROQ_LISTS_NOTED` (the lists of named phases, not `all`),
   `COROQ_LIST_TRANSLATORS_ON`, `COROQ_LIGHTING_CORE`, `COROQ_PRESENT_QUEUE_FIRST` and `COROQ_DLSS_NR_LIGHTS`.
+- **Upscaling and frame generation:** On a Radeon RX 9000 where FSR generates, the frame generation row of both menus
+  says when the AMD driver can handle frame pacing itself: version 26.10.1 or later, in full screen, with VRR and
+  "Allow tearing" on. Not tried on such a card yet.
 
 ### Changed
 

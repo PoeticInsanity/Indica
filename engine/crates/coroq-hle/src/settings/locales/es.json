@@ -704,6 +704,7 @@
   "fg.native_quality": "Escalado desactivado: la generación de fotogramas usa {0} Calidad (2/3).",
   "upscaler.dlaa_held": "No disponible a esta resolución: por encima de {0} la imagen se rompe.",
   "upscaler.scale_held": "No disponible por encima de {0} a esta resolución: la imagen se rompe.",
+  "fg.amd_driver_paces": "El controlador de AMD (26.10.1 o posterior) puede controlar él mismo el ritmo de fotogramas, a pantalla completa con VRR y «{0}» activados.",
   "fg.warning.because": "Posible latencia y artefactos: {0}",
   "fg.warning.low_base": "el juego va a {0} FPS, por debajo de 40",
   "fg.warning.tier": "×6 o más en una RTX 20, 30 o 40",

@@ -676,6 +676,7 @@
   "fg.dynamic": "Dinamico",
   "fg.limit_most": "{0} offre al massimo {1} su questa scheda.",
   "fg.dynamic_needs": "Dinamico richiede un generatore che faccia ×3 o più su questa scheda.",
+  "fg.amd_driver_paces": "Il driver AMD (26.10.1 o successivo) può gestire da sé il ritmo dei fotogrammi, a schermo intero con VRR e «{0}» attivi.",
   "fg.warning.because": "Possibili latenza e artefatti: {0}",
   "fg.warning.low_base": "il gioco gira a {0} FPS, sotto i 40",
   "fg.warning.tier": "×6 o più su una RTX 20, 30 o 40",

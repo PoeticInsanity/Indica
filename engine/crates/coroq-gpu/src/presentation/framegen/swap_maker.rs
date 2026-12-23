@@ -152,6 +152,10 @@ pub(crate) fn takes_amd() -> bool {
     on_this_card().maker() == Maker::Amd
 }
 
+pub fn amd_driver_can_pace() -> bool {
+    fsrswap::taken() && fsrswap::card_generates_fsr4()
+}
+
 pub fn waits_for_xess() -> bool {
     !takes_xess() && Start::now(Picked::Xess).maker() == Maker::Xess
 }

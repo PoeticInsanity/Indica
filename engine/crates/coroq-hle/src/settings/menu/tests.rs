@@ -968,6 +968,19 @@ fn without_a_generator_the_row_of_frame_generation_says_why() {
 }
 
 #[test]
+fn the_row_of_frame_generation_tells_what_the_amd_driver_needs_to_pace_it() {
+    let _card = Shown::on(Tier::Amd);
+    let mut s = menu();
+    let row = setting(&s, "frame_generation");
+    let told = model::tell("fg.amd_driver_paces", &[&model::tr("menu.tearing")]);
+    for (can, generation, says_so) in [(false, "off", false), (false, "2x", false), (true, "off", false), (true, "2x", true)] {
+        model::card::AMD_DRIVER_CAN_PACE.set(can);
+        put(&mut s, "frame_generation", Some(generation));
+        assert_eq!(model::facts(&s, row).contains(&told), says_so, "{can}, {generation}");
+    }
+}
+
+#[test]
 fn generated_frames_keep_reflex_on_and_its_row_says_so() {
     let _card = Shown::on(Tier::Rtx50);
     let mut s = menu();

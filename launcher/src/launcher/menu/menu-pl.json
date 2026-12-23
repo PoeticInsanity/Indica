@@ -676,6 +676,7 @@
   "fg.dynamic": "Dynamiczne",
   "fg.limit_most": "Na tej karcie {0} obsługuje najwyżej {1}.",
   "fg.dynamic_needs": "Tryb dynamiczny wymaga generatora z obsługą co najmniej ×3 na tej karcie.",
+  "fg.amd_driver_paces": "Sterownik AMD (26.10.1 lub nowszy) może sam dbać o równomierność klatek: na pełnym ekranie, z włączonym VRR i opcją „{0}”.",
   "fg.warning.because": "Możliwe opóźnienia i artefakty: {0}",
   "fg.warning.low_base": "gra działa w {0} FPS, poniżej 40",
   "fg.warning.tier": "×6 lub więcej na RTX 20, 30 lub 40",

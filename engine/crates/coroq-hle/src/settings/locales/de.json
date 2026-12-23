@@ -704,6 +704,7 @@
   "fg.native_quality": "Hochskalierung aus: Die Bildgenerierung nutzt {0} Qualität (2/3).",
   "upscaler.dlaa_held": "Bei dieser Auflösung nicht verfügbar: Über {0} zerfällt das Bild.",
   "upscaler.scale_held": "Über {0} bei dieser Auflösung nicht verfügbar: Das Bild zerfällt.",
+  "fg.amd_driver_paces": "Der AMD-Treiber (ab 26.10.1) kann das Frame Pacing selbst übernehmen: im Vollbild, wenn VRR und „{0}“ eingeschaltet sind.",
   "fg.warning.because": "Latenz und Artefakte möglich: {0}",
   "fg.warning.low_base": "das Spiel läuft mit {0} FPS, unter 40",
   "fg.warning.tier": "×6 oder mehr auf einer RTX 20, 30 oder 40",

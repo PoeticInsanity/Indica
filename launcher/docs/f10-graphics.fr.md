@@ -44,6 +44,7 @@ Ce que chaque carte peut ajouter (les deux lignes nommées ici sont dans [Géné
 
 - Attendez-vous à plus de latence et de défauts d'image quand le jeu dessine de lui-même moins de 40 FPS, à ×6 ou plus sur une RTX 20, 30 ou 40, et sur une carte de 8 Go. Le menu prévient quand c'est le cas.
 - Quand **Mise à l'échelle** est désactivée, la génération d'images DLSS fait dessiner le jeu à la taille de DLSS Qualité.
+- Sur une Radeon RX 9000, le pilote AMD (26.10.1 ou plus récent) peut gérer lui-même la régularité des images de FSR, quand le jeu démarre avec la génération d'images activée et **Frame Warp** désactivé : en plein écran, avec un rafraîchissement variable (VRR) et **Autoriser le tearing** activés. C'est le pilote qui décide, et il n'indique pas s'il le fait.
 
 ## Éclairage
 
