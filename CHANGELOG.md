@@ -571,6 +571,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher:** With the regional format of Windows set to Turkish, a crash is now explained even when the file that
   caused it has a capital I in its name, such as `XINPUT1_4.DLL`. With the Arabic or Thai format, copied and exported
   saves now have the usual year in their file names.
+- **Engine and performance:** At the end of a loading, while Coroq's loading screen waits for the world to be ready to
+  show, its animation no longer jerks. It looks at one image in eight of the game behind it, and the engine then stood
+  still until the card had finished everything: that image took 42 to 56 milliseconds instead of 24, for up to 12
+  seconds in a session of ours. A thread of its own now reads it once the card has written it. The loading screen goes
+  by the same rules, two or three images later at most (`COROQ_CURTAIN_LOOK_LATER=0`: read at once, as before).
 - **Memory and streaming:** On a card of 12 GB or more with Resizable BAR, the picture could stop for 40 to 100
   milliseconds while driving, when what the processor writes for the card needed another heap of 128 MB: Windows held the
   whole card while it gave it. The engine takes seven of these heaps at the start instead of four, as many as a few

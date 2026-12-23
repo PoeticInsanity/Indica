@@ -609,7 +609,11 @@ impl Host {
         };
         let looking = crate::presentation::splash::look::wanted(frame);
         let curtain_looking = crate::overlay::curtain::wanted(frame);
-        let read_now = crate::diag::capture::wanted(frame) || crate::diag::capture::is_full_capture_frame(frame) || looking || curtain_looking;
+        let read_at_once = crate::diag::capture::wanted(frame)
+            || crate::diag::capture::is_full_capture_frame(frame)
+            || looking
+            || curtain_looking && !crate::overlay::curtain::looks_later();
+        let read_now = read_at_once || curtain_looking;
         trace.read_now = read_now;
         crate::presentation::upscale::sharpen::trim_idle();
         crate::presentation::framegen::hudless::release_idle();
@@ -671,7 +675,7 @@ impl Host {
                 return None;
             };
             let mut air = 0;
-            let slot = if late() && !read_now {
+            let slot = if late() && !read_at_once {
                 let mut finished = FINISHED.load(Ordering::Acquire);
                 let limit = present_max_inflight(p.buffers);
                 while let Some(oldest) = oldest_excess_flight(&p.ahead, finished, limit) {
@@ -967,8 +971,8 @@ impl Host {
             if let Some(look) = &look {
                 crate::presentation::splash::look::read(look);
             }
-            if let Some(look) = &curtain_look {
-                crate::overlay::curtain::read(look);
+            if let Some(look) = curtain_look {
+                crate::overlay::curtain::sent(look, flown);
             }
             {
                 let _zone = coroq_telemetry::zone!("swap chain Present");

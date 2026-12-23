@@ -3,11 +3,13 @@
 
 mod arrivals;
 mod drawing;
+mod looks;
 mod preparation;
 mod stand;
 #[cfg(test)]
 mod tests;
 pub(super) use drawing::record_curtain;
+pub(crate) use looks::{later as looks_later, sent};
 pub use preparation::{prep_override, set_prep_fullscreen};
 use arrivals::Arrivals;
 use preparation::Progress;
@@ -127,6 +129,9 @@ pub(crate) fn frame(draws: u64) {
     if s.phase != previous {
         if s.phase == Phase::Down {
             crate::presentation::splash::tell_launcher("world");
+        }
+        if s.phase != Phase::Up {
+            looks::over();
         }
         show(matches!(s.phase, Phase::Watching | Phase::Up | Phase::Down));
     }
@@ -358,10 +363,12 @@ pub(crate) fn holds() -> bool {
 pub(crate) fn wanted(frame: u64) -> bool {
     drawn()
         && frame.is_multiple_of(EVERY)
+        && !looks::in_flight()
         && STATE.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|s| s.phase == Phase::Up && s.game_at.is_some())
 }
 
 pub(crate) struct Look {
+    at: Instant,
     buffer: ID3D12Resource,
     format: DXGI_FORMAT,
     width: u32,
@@ -435,7 +442,7 @@ pub(crate) fn record(
         unsafe { list.CopyTextureRegion(&to, 0, 0, 0, &from, Some(&row)) };
     }
     let pq_white = crate::diag::capture::pq_white(d.Format);
-    Some(Look { buffer, format: d.Format, width, pitch, rows: ROWS, periods: periods(width, source), pq_white })
+    Some(Look { at: Instant::now(), buffer, format: d.Format, width, pitch, rows: ROWS, periods: periods(width, source), pq_white })
 }
 
 fn read_back_buffer(device: &ID3D12Device, size: u64) -> Option<ID3D12Resource> {
@@ -462,7 +469,7 @@ fn read_back_buffer(device: &ID3D12Device, size: u64) -> Option<ID3D12Resource> 
     Some(buffer)
 }
 
-pub(crate) fn read(look: &Look) {
+fn read(look: &Look) {
     let mut data = std::ptr::null_mut();
     let score = unsafe {
         if look.buffer.Map(0, None, Some(&mut data)).is_err() {
@@ -478,7 +485,9 @@ pub(crate) fn read(look: &Look) {
     let Some((score, control)) = score else { return };
     let mut s = STATE.lock().unwrap_or_else(|e| e.into_inner());
     let Some(s) = s.as_mut() else { return };
-    s.looked(Instant::now(), score, control);
+    if s.game_at.is_some_and(|first| first <= look.at) {
+        s.looked(look.at, score, control);
+    }
 }
 
 impl State {
