@@ -98,6 +98,14 @@ fn sub(pool: usize, place: usize, bytes: u64) {
 }
 
 pub(crate) fn committed(pool: Pool, heap: &D3D12_HEAP_PROPERTIES, resource: &ID3D12Resource) {
+    committed_as(pool, heap, resource, matches!(heap.Type, D3D12_HEAP_TYPE_UPLOAD | D3D12_HEAP_TYPE_GPU_UPLOAD));
+}
+
+pub(crate) fn committed_upload(pool: Pool, heap: &D3D12_HEAP_PROPERTIES, resource: &ID3D12Resource) {
+    committed_as(pool, heap, resource, true);
+}
+
+fn committed_as(pool: Pool, heap: &D3D12_HEAP_PROPERTIES, resource: &ID3D12Resource, upload: bool) {
     let desc = unsafe { resource.GetDesc() };
     let bytes = if desc.Dimension == D3D12_RESOURCE_DIMENSION_BUFFER {
         crate::memory::heaps::committed_bytes(&desc)
@@ -106,7 +114,6 @@ pub(crate) fn committed(pool: Pool, heap: &D3D12_HEAP_PROPERTIES, resource: &ID3
         unsafe { host.device.GetResourceAllocationInfo(0, &[desc]).SizeInBytes }
     };
     let place = place_of(heap);
-    let upload = matches!(heap.Type, D3D12_HEAP_TYPE_UPLOAD | D3D12_HEAP_TYPE_GPU_UPLOAD);
     tag(resource, pool, place, bytes, upload, heap.Type == D3D12_HEAP_TYPE_GPU_UPLOAD);
     let ordinary = pool == Pool::Textures && desc.Dimension != D3D12_RESOURCE_DIMENSION_BUFFER
         && (desc.Flags & (D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET | D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL)).0 == 0;

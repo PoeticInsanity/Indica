@@ -5,13 +5,17 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use windows::Win32::Graphics::Direct3D12::{
-    D3D12_CPU_PAGE_PROPERTY_NOT_AVAILABLE, D3D12_FEATURE_D3D12_OPTIONS16,
-    D3D12_FEATURE_DATA_D3D12_OPTIONS16, D3D12_HEAP_TYPE_GPU_UPLOAD, D3D12_MEMORY_POOL_L1,
-    ID3D12Device,
+    D3D12_CPU_PAGE_PROPERTY_NOT_AVAILABLE, D3D12_FEATURE_ARCHITECTURE1, D3D12_FEATURE_D3D12_OPTIONS16,
+    D3D12_FEATURE_DATA_ARCHITECTURE1, D3D12_FEATURE_DATA_D3D12_OPTIONS16, D3D12_HEAP_DESC,
+    D3D12_HEAP_FLAG_ALLOW_ONLY_BUFFERS, D3D12_HEAP_PROPERTIES, D3D12_HEAP_TYPE_GPU_UPLOAD, D3D12_MEMORY_POOL_L1,
+    ID3D12Device, ID3D12Heap,
 };
 use windows::Win32::Graphics::Dxgi::{
-    CreateDXGIFactory2, DXGI_CREATE_FACTORY_FLAGS, IDXGIAdapter1, IDXGIFactory4,
+    CreateDXGIFactory2, DXGI_CREATE_FACTORY_FLAGS, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, DXGI_QUERY_VIDEO_MEMORY_INFO,
+    IDXGIAdapter1, IDXGIAdapter3, IDXGIFactory4,
 };
+
+use crate::memory::host_pools::Pool;
 
 pub(crate) const AUTO_DEDICATED: u64 = 12 << 30;
 
@@ -145,6 +149,89 @@ pub(crate) fn chosen() -> bool {
     CHOSEN.get().copied().unwrap_or(false)
 }
 
+pub(crate) const PC_SWITCH: &str = "COROQ_UPLOADS_IN_PC";
+
+const TRIED: u64 = 16 << 20;
+
+static ON_CARD_BY_DRIVER: OnceLock<bool> = OnceLock::new();
+
+pub(crate) fn on_card_by_driver(device: &ID3D12Device, beside_gpu_upload: bool) -> Option<bool> {
+    let mut architecture = D3D12_FEATURE_DATA_ARCHITECTURE1::default();
+    unsafe {
+        device
+            .CheckFeatureSupport(
+                D3D12_FEATURE_ARCHITECTURE1,
+                (&raw mut architecture).cast(),
+                size_of_val(&architecture) as u32,
+            )
+            .ok()?;
+        if architecture.UMA.as_bool() {
+            return Some(false);
+        }
+        let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).ok()?;
+        let adapter: IDXGIAdapter3 = factory.EnumAdapterByLuid(device.GetAdapterLuid()).ok()?;
+        let counted = || {
+            let mut own = DXGI_QUERY_VIDEO_MEMORY_INFO::default();
+            adapter.QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &mut own).ok()?;
+            Some(own.CurrentUsage)
+        };
+        let made = |properties: D3D12_HEAP_PROPERTIES| {
+            let desc = D3D12_HEAP_DESC {
+                SizeInBytes: TRIED,
+                Properties: properties,
+                Flags: D3D12_HEAP_FLAG_ALLOW_ONLY_BUFFERS,
+                ..Default::default()
+            };
+            let mut heap: Option<ID3D12Heap> = None;
+            device.CreateHeap(&desc, &mut heap).ok()?;
+            heap
+        };
+        let of_its_own = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_GPU_UPLOAD, ..Default::default() };
+        let _beside = beside_gpu_upload.then(|| made(of_its_own)).flatten();
+        let before = counted()?;
+        let _tried = made(super::buffers::pc_upload_heap(false))?;
+        let after = counted()?;
+        Some(after.saturating_sub(before) >= TRIED / 2)
+    }
+}
+
+fn kept_in_pc(asked: Setting, six_gb: bool, on_card: bool) -> bool {
+    on_card
+        && match asked {
+            Setting::Off => false,
+            Setting::On => true,
+            Setting::Auto => six_gb,
+        }
+}
+
+fn pc_asked() -> Setting {
+    static ASKED: OnceLock<Setting> = OnceLock::new();
+    *ASKED.get_or_init(|| Setting::of_auto(std::env::var(PC_SWITCH).ok().as_deref()))
+}
+
+pub(crate) fn in_pc() -> bool {
+    let on_card = ON_CARD_BY_DRIVER.get().copied().unwrap_or(false);
+    let kept = kept_in_pc(pc_asked(), crate::memory::card_budget::six_gb::on(), on_card);
+    static SAID: std::sync::Once = std::sync::Once::new();
+    if kept {
+        SAID.call_once(|| {
+            tracing::info!(
+                "upload memory: what the card reads once is asked for as cached memory from now on, which stays in the \
+                 PC, out of the card's budget ({PC_SWITCH})"
+            );
+        });
+    }
+    kept
+}
+
+fn stays_with_the_driver(pool: Pool, typed: bool, simulated: bool) -> bool {
+    matches!(pool, Pool::Bind | Pool::RayTracing) && !typed && !simulated
+}
+
+pub(crate) fn pool_in_pc(pool: Pool) -> bool {
+    in_pc() && !stays_with_the_driver(pool, card_mapped(), super::card_as::lacks_upload_heaps())
+}
+
 static FED_DIRECT: OnceLock<bool> = OnceLock::new();
 
 pub(crate) fn fed_heap_direct_on(device: &ID3D12Device) -> bool {
@@ -223,6 +310,21 @@ pub(crate) fn report(device: &ID3D12Device) {
         word("COROQ_TABLES_IN_CARD"),
         yes(objects),
         word("COROQ_OBJECT_DIRECT"),
+    );
+    let started = std::time::Instant::now();
+    let of_its_own = upload || direct || scratch || tables || objects;
+    let on_card = *ON_CARD_BY_DRIVER.get_or_init(|| on_card_by_driver(device, of_its_own).unwrap_or(false));
+    tracing::info!(
+        on_card,
+        beside_gpu_upload = of_its_own,
+        "upload memory: this driver puts ordinary upload heaps {} (one of {} MB tried{}, {:.1} ms); where it puts them \
+         on the card, cards under 7 GB ask for cached memory instead, which stays in the PC, but for what draws read \
+         again and again ({PC_SWITCH}={}: 1 on every card, 0 on none)",
+        if on_card { "on the card, in the game's share" } else { "in the PC's memory" },
+        TRIED >> 20,
+        if of_its_own { " beside a GPU upload heap, as in the game" } else { "" },
+        started.elapsed().as_secs_f64() * 1e3,
+        pc_asked().word()
     );
 }
 
@@ -312,5 +414,25 @@ mod tests {
         assert_eq!(setting_with(Some("1"), false), Setting::On);
         assert_eq!(setting_with(Some("auto"), false), Setting::Auto);
         assert_eq!(setting_with(Some("0"), true), Setting::Off);
+    }
+
+    #[test]
+    fn upload_memory_is_kept_in_the_pc_under_7_gb_or_where_it_is_asked() {
+        let kept = |value: Option<&str>, six_gb: bool| kept_in_pc(Setting::of_auto(value), six_gb, true);
+        assert!(kept(None, true) && !kept(None, false));
+        assert!(kept(Some("1"), false) && !kept(Some("0"), true));
+        for (value, six_gb) in [(None, true), (Some("1"), true), (Some("1"), false)] {
+            assert!(!kept_in_pc(Setting::of_auto(value), six_gb, false), "a driver that leaves it in the PC is left alone");
+        }
+    }
+
+    #[test]
+    fn what_draws_read_again_and_again_stays_where_the_driver_puts_it() {
+        for pool in crate::memory::host_pools::POOLS {
+            let often = matches!(pool, Pool::Bind | Pool::RayTracing);
+            assert_eq!(stays_with_the_driver(pool, false, false), often, "{pool:?}");
+            assert!(!stays_with_the_driver(pool, true, false), "{pool:?}: GPU upload heaps hold it while the card has room");
+            assert!(!stays_with_the_driver(pool, false, true), "{pool:?}: a simulated card without a large BAR");
+        }
     }
 }

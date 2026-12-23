@@ -11,6 +11,8 @@ use windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC;
 use windows::Win32::Graphics::Dxgi::*;
 use windows::core::Interface;
 
+mod uploads;
+
 const SIZES_KB: [u64; 6] = [256, 4 << 10, 16 << 10, 64 << 10, 128 << 10, 256 << 10];
 const ROUNDS: u64 = 24;
 const MOST_BYTES: u64 = 2 << 30;

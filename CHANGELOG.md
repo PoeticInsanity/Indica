@@ -93,6 +93,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** Once Windows takes long to free the memory the game lets go of, as on a card that is full,
   small batches are freed on a thread of their own too, for 10 seconds. They used to hold up the thread that follows the
   card's work, for 70 to 90 ms at the worst (`COROQ_SLOW_DROPS_APART=0`: only batches of 256 objects or more).
+- **Engine and performance:** On cards under 7 GB, the memory through which the game's data goes to the card stays in
+  the PC. With Resizable BAR the driver could put 2 GB of it on the card, taken from the game's share. What draws read
+  again and again stays where it was. The log says at the start where the driver puts it (`COROQ_UPLOADS_IN_PC=0`: where
+  the driver likes; `=1`: in the PC on every card).
 - **Memory and streaming:** When the game has to wait for more upload memory, the piece made for it is 32 MB instead of
   128 MB, and past 1 GB of it more is still made ahead, where the game then waited for every one: 75 to 120 ms each on a
   full card (`COROQ_UPLOAD_HEAPS_SMALL=0`: as before).

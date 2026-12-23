@@ -41,6 +41,10 @@ pub(crate) fn sheet() -> Option<&'static Sheet> {
     asked().as_ref().ok().copied().flatten()
 }
 
+pub(crate) fn lacks_upload_heaps() -> bool {
+    sheet().is_some_and(|sheet| !sheet.offer.features.has(sheet::Feature::UploadHeaps))
+}
+
 fn wanted() -> windows::core::Result<Option<&'static Sheet>> {
     asked().as_ref().map(|sheet| *sheet).map_err(|why| Error::new(E_INVALIDARG, why.as_str()))
 }

@@ -83,15 +83,18 @@ impl Host {
     ) -> Option<(ID3D12Resource, *mut u8)> {
         MADE[0].fetch_add(1, Ordering::Relaxed);
         MADE[1].fetch_add(size, Ordering::Relaxed);
-        if let Some(buffer) = crate::memory::heaps::buffer_with(
-            &self.device,
-            crate::memory::heaps::Kind::Upload,
-            pool,
-            size,
-            D3D12_RESOURCE_STATE_GENERIC_READ,
-            D3D12_RESOURCE_FLAG_NONE,
-            wait,
-        ) {
+        let in_pc = super::gpu_upload::pool_in_pc(pool);
+        if in_pc == super::gpu_upload::in_pc()
+            && let Some(buffer) = crate::memory::heaps::buffer_with(
+                &self.device,
+                crate::memory::heaps::Kind::Upload,
+                pool,
+                size,
+                D3D12_RESOURCE_STATE_GENERIC_READ,
+                D3D12_RESOURCE_FLAG_NONE,
+                wait,
+            )
+        {
             let mut data = std::ptr::null_mut();
             if unsafe { buffer.Map(0, None, Some(&mut data)) }.is_ok() {
                 note_buffer("upload", &buffer, size);
@@ -104,7 +107,7 @@ impl Host {
         if in_card && !room {
             super::gpu_upload::pressed(size);
         }
-        let mut heap = if room { upload_heap(&self.device) } else { pc_upload_heap() };
+        let mut heap = if room { upload_heap(&self.device) } else { pc_upload_heap(in_pc) };
         let desc = D3D12_RESOURCE_DESC {
             Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
             Width: size.max(1),
@@ -138,12 +141,12 @@ impl Host {
         let mut made = make(&heap);
         if made.is_err() && room {
             super::gpu_upload::fell_back(size);
-            heap = pc_upload_heap();
+            heap = pc_upload_heap(in_pc);
             made = make(&heap);
         }
         match made {
             Ok((b, data)) => {
-                crate::memory::host_pools::committed(pool, &heap, &b);
+                crate::memory::host_pools::committed_upload(pool, &heap, &b);
                 note_buffer("upload", &b, size);
                 Some((b, data))
             }
@@ -601,16 +604,24 @@ fn zeroed(buffer: ID3D12Resource, data: *mut u8, size: u64, named: &'static str)
 }
 
 pub(crate) fn upload_heap(device: &ID3D12Device) -> D3D12_HEAP_PROPERTIES {
-    let kind = if super::gpu_upload::on(device) {
-        D3D12_HEAP_TYPE_GPU_UPLOAD
+    if super::gpu_upload::on(device) {
+        D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_GPU_UPLOAD, ..Default::default() }
     } else {
-        D3D12_HEAP_TYPE_UPLOAD
-    };
-    D3D12_HEAP_PROPERTIES { Type: kind, ..Default::default() }
+        pc_upload_heap(super::gpu_upload::in_pc())
+    }
 }
 
-fn pc_upload_heap() -> D3D12_HEAP_PROPERTIES {
-    D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_UPLOAD, ..Default::default() }
+pub(crate) fn pc_upload_heap(cached: bool) -> D3D12_HEAP_PROPERTIES {
+    if cached {
+        D3D12_HEAP_PROPERTIES {
+            Type: D3D12_HEAP_TYPE_CUSTOM,
+            CPUPageProperty: D3D12_CPU_PAGE_PROPERTY_WRITE_BACK,
+            MemoryPoolPreference: D3D12_MEMORY_POOL_L0,
+            ..Default::default()
+        }
+    } else {
+        D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_UPLOAD, ..Default::default() }
+    }
 }
 
 static FILL_WAYS: [std::sync::atomic::AtomicU64; 2] = [const { std::sync::atomic::AtomicU64::new(0) }; 2];

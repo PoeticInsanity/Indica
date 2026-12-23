@@ -126,6 +126,8 @@ pub(crate) use title_memory::{copy_mapped, copy_title, read_into, read_title, wr
 pub(crate) use video_memory::{
     available_physical_ram, card_budget_answered, private_resident, ram_idle_ms, whole_memory,
 };
+#[cfg(test)]
+pub(crate) use buffers::pc_upload_heap;
 pub(crate) use buffers::upload_heap;
 pub(crate) use buffers::{FILL_ON_CPU, FILL_WAITED, fill_line, fill_way};
 #[cfg(feature = "diagnostics")]
