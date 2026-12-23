@@ -111,7 +111,7 @@ fn switched_note(why: Unarmed) -> String {
     super::locale::format(&tr("menu.status.forced"), &[&low_latency::assignment(why)])
 }
 
-pub(super) fn latency_off(s: &super::State, i: usize) -> bool {
+pub(in crate::settings::menu) fn latency_off(s: &super::State, i: usize) -> bool {
     if s.opts[i].def.target != Target::Reflex {
         return false;
     }

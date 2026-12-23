@@ -817,6 +817,18 @@ fn the_left_column_shows_what_the_pointer_is_over_and_what_it_presses() {
 }
 
 #[test]
+fn the_balanced_preset_names_the_low_latency_of_the_card_only_where_it_is_on() {
+    for (card, name) in [(Tier::Rtx40, "panel.reflex"), (Tier::Amd, "menu.antilag"), (Tier::Intel, "menu.xell")] {
+        let _card = Shown::on(card);
+        let mut s = menu();
+        let said = |s: &State| presets::picker(s).list.iter().any(|one| one.line.contains(&model::tr(name)));
+        assert_eq!(said(&s), card == Tier::Rtx40, "{card:?}");
+        s.menu.launch = Some(editor::Launch { vendor_latency: true, ..model::launch(&s) });
+        assert!(said(&s), "{card:?}");
+    }
+}
+
+#[test]
 fn without_a_generator_the_row_of_frame_generation_says_why() {
     let mut s = menu();
     turned_to(&mut s, placement::GRAPHICS);

@@ -81,7 +81,7 @@ internal sealed partial class Shell {
     }
     string LatencyWords(GraphicsSettings g) {
         string maker = LatencyMaker();
-        if (g.Reflex == "off" || maker == null && !NvidiaCard()) return null;
+        if (maker == null ? g.Reflex == "off" || !NvidiaCard() : LatencyAt(maker,g,Offered(demo || Engine.HasFsr(Engine.Folder),g)) == 0) return null;
         return maker == null ? GameMenu.Label(Setting("reflex"),locale.Code,false) : M(LowLatency.NameKey(maker));
     }
     string Percent(double value) { return T("percent",Math.Round(value).ToString("0",locale.Culture)); }

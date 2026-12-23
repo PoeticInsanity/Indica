@@ -15,7 +15,7 @@ struct Pc {
     ram_gib: u64,
     screen: [u32; 2],
     traces: bool,
-    latency: &'static str,
+    latency: Option<&'static str>,
     gets: Value,
 }
 
@@ -31,7 +31,7 @@ impl Pc {
             traces: self.traces,
             xess: true,
             console: "series-x",
-            latency: Some(self.latency.into()),
+            latency: self.latency.map(Into::into),
             recommended: recommended(now),
         }
     }
@@ -46,9 +46,9 @@ impl Pc {
 
 fn pc(card: Tier, name: &'static str, mib: u64, screen: [u32; 2], gets: [&str; 3], texture_detail: u32) -> Pc {
     let (vendor, latency) = match card {
-        Tier::Amd => (0x1002, "AMD Anti-Lag 2"),
-        Tier::Intel => (0x8086, "Intel XeLL"),
-        _ => (0x10de, "NVIDIA Reflex"),
+        Tier::Amd => (0x1002, None),
+        Tier::Intel => (0x8086, None),
+        _ => (0x10de, Some("NVIDIA Reflex")),
     };
     let [upscaler, dlss_mode, ray_tracing_mode] = gets;
     let reflex = if vendor == 0x10de { "on" } else { "off" };

@@ -289,9 +289,11 @@ internal sealed partial class Shell {
                 need(shell.demoGraphics.Reflex == "on" && shell.demoGraphics.VendorLatency && Equals(shell.demoGraphics.Field("vendor_latency"),true)
                     && shell.demoGraphics.AntiLag && Equals(shell.demoGraphics.Field("anti_lag"),true),code + ": AMD: On picked writes reflex, vendor_latency and anti_lag");
                 need(row().At == 1 && row().Free,code + ": AMD: On shown once asked");
+                need(shell.LatencyWords(shell.demoGraphics) == amdName,code + ": AMD: the presets name Anti-Lag 2 once asked");
                 shell.RowPick(id,off);
                 need(shell.demoGraphics.Reflex == "off" && !shell.demoGraphics.VendorLatency && shell.demoGraphics.Field("vendor_latency") == null,
                     code + ": AMD: Off picked writes reflex off and vendor_latency off");
+                need(shell.LatencyWords(shell.demoGraphics) == null && shell.LatencyWords(settings("on",true)) == null,code + ": AMD: no preset names a low latency that is off");
                 Environment.SetEnvironmentVariable(LowLatency.AntiLagSwitch,"1");
                 amd(null,settings("on",true));
                 need(row().Free && row().At == 1,code + ": AMD, COROQ_ANTILAG2=1: the file's On");
