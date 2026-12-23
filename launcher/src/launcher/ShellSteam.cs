@@ -62,7 +62,7 @@ internal sealed partial class Shell {
                 done = add ? Steam.Add(root,program,g.path,name,package) : Steam.Remove(root,program,g.path,name);
             }),T("busy"),null,delegate {
                 if (!closed) Toast(T("steamCloseFailed"),null,"error");
-                else if (add) Toast(T("steamAdded",done),T("steamAddedBody"),"success");
+                else if (add) Toast(done > 1 ? T("steamAddedMany",done) : T("steamAdded"),T("steamAddedBody"),"success");
                 else Toast(T("steamRemoved"),null,"success");
                 RenderPage(false);
             });

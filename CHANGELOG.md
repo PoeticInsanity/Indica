@@ -74,6 +74,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   brings its rows into view. They opened under the edge, so only the small arrow moved.
 - **Performance panel and in-game menu:** In Chinese, the titles and the names of the groups are bold, as in the other
   languages. They had the weight of the rows, so a group did not stand out from its settings.
+- **Launcher:** The message shown once a game is added to Steam no longer ends with "(1 account(s))". It gives the
+  number of accounts only when there are several.
 
 ## [1.4.2] - 2026-12-23
 
