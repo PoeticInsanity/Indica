@@ -25,25 +25,28 @@ pub(super) enum Turn {
 
 #[derive(Clone, Copy)]
 struct Series {
-    first: u64,
     last: u64,
+    busy: u64,
     count: u64,
 }
 
 impl Series {
-    const NONE: Series = Series { first: 0, last: 0, count: 0 };
+    const NONE: Series = Series { last: 0, busy: 0, count: 0 };
 
-    fn step(&mut self, now: u64, room: u64) -> bool {
-        if self.count == 0 || now.saturating_sub(self.last) >= PAUSE_US {
-            (self.first, self.count) = (now, 0);
+    fn step(&mut self, now: u64) {
+        let gap = if self.count == 0 { 0 } else { now.saturating_sub(self.last) };
+        if gap < PAUSE_US {
+            self.busy += gap;
+        } else {
+            self.busy = self.busy.saturating_sub(gap);
+            self.count = if self.busy == 0 { 0 } else { self.count };
         }
         self.last = now;
         self.count += 1;
-        self.count > MOST * room || self.lasted() >= LONGEST_US * room
     }
 
-    fn lasted(&self) -> u64 {
-        self.last.saturating_sub(self.first)
+    fn goes_round(&self, room: u64) -> bool {
+        self.count > MOST * room || self.busy >= LONGEST_US * room
     }
 }
 
@@ -106,13 +109,13 @@ impl Turns {
             place.series.last = now;
             return Turn::End;
         }
-        let here = place.series.step(now, 1);
-        let anywhere = self.all.step(now, ROOM_FOR_ALL);
+        place.series.step(now);
+        self.all.step(now);
         let still = self.still.step(pictures, now);
-        place.loops = here || anywhere || still;
+        place.loops = place.series.goes_round(1) || self.all.goes_round(ROOM_FOR_ALL) || still;
         if place.loops {
-            let (reads, us) = (place.series.count, place.series.lasted());
-            (place.series.count, self.all.count, self.still.beats) = (0, 0, 0);
+            let Series { count: reads, busy: us, .. } = place.series;
+            (place.series, self.all, self.still.beats) = (Series { last: now, ..Series::NONE }, Series::NONE, 0);
             return Turn::Loop { reads, us };
         }
         place.times += 1;
@@ -162,6 +165,22 @@ mod tests {
         assert_eq!(after(&mut Turns::new(), |_| None, 1_000, 10_000), Some((251, 250_000)));
         assert_eq!(after(&mut Turns::new(), |_| None, 1_999, 10_000).map(|(reads, _)| reads), Some(127));
         assert_eq!(after(&mut Turns::new(), |_| None, 2_000, 100_000), None);
+    }
+
+    fn found_when_held_up(every_us: u64, held_us: u64, mut at: impl FnMut(u64) -> bool) -> Option<u64> {
+        (0..1_000_000).map(|i| i * 10 + i * 10 / every_us * held_us).find(|&now| at(now))
+    }
+
+    #[test]
+    fn a_loop_that_other_programs_hold_up_is_still_a_loop() {
+        let found = |every_us: u64, held_us: u64| {
+            let mut turns = Turns::new();
+            let mut reads = |now: u64| turns.take(A, Some(now / 9_000), now);
+            found_when_held_up(every_us, held_us, |now| matches!(reads(now), Turn::Loop { .. }))
+        };
+        assert_eq!(found(20_000, 2_500), Some(40_960 + 2 * 2_500));
+        assert_eq!(found(20_000, 15_000), Some(40_960 + 2 * 15_000));
+        assert_eq!(found(4_000, 12_500), None);
     }
 
     #[test]
