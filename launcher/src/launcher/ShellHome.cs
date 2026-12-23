@@ -112,7 +112,7 @@ internal sealed partial class Shell {
     string SaveLine(HomeFacts facts) {
         if (facts.Save == null) return null;
         string percent = facts.Progress.HasValue ? T("percent",(facts.Progress.Value * 100).ToString("0.0",locale.Culture)) : null;
-        if (!facts.SaveAt.HasValue) return percent == null ? facts.Save : facts.Save + ", " + percent;
+        if (!facts.SaveAt.HasValue) return locale.Listed(facts.Save,percent);
         string at = Whole(Moment(facts.SaveAt.Value));
         return percent == null ? T("saveLineSaved",facts.Save,at) : T("saveLineAt",facts.Save,percent,at);
     }

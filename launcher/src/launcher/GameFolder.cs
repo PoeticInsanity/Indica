@@ -63,7 +63,7 @@ internal static class GameFolder {
         var rows = new List<HardwareCheck>();
         if (c == null) return rows;
         if (c.Missing.Count > 0)
-            rows.Add(new HardwareCheck { Key = "gameFiles", Glyph = "\uE8B7", Label = l.T("checkGameFiles"), Value = l.T("gameFilesMissing",String.Join(", ",c.Missing)),
+            rows.Add(new HardwareCheck { Key = "gameFiles", Glyph = "\uE8B7", Label = l.T("checkGameFiles"), Value = l.T("gameFilesMissing",l.Series(c.Missing)),
                 State = CheckState.Fail, Advice = l.T("adviceGameFiles") });
         if (c.TtpfLength != TtpfBytes) {
             string size = TtpfBytes.ToString("N0",l.Culture);

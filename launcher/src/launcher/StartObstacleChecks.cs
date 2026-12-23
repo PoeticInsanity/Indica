@@ -180,7 +180,7 @@ internal sealed partial class Shell {
                 rows.Add(new HardwareCheck { Key = "commit", Label = shell.T("checkCommit"), Value = shell.T("unknown"), State = CheckState.Unknown });
                 press(alone);
                 texts = words(host.Children.OfType<Border>().Single());
-                string unmeasured = shell.T("diagUnmeasured",shell.T("checkDisk") + ", " + shell.T("checkCommit"));
+                string unmeasured = shell.T("diagUnmeasured",shell.Listed(new[]{ shell.T("checkDisk"),shell.T("checkCommit") }));
                 need(texts.Any(t => t.Contains(unmeasured)) && !texts.Any(t => t.Contains(shell.Size(0))),code + ": not measured, by name (" + String.Join(" | ",texts) + ")");
                 rows = pc(400L << 30);
                 rows.Add(new HardwareCheck { Key = "preflight", Label = shell.T("checkPreflight"), Value = shell.T("importsMissing",3), State = CheckState.Warn });

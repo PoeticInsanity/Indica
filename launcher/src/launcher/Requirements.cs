@@ -135,9 +135,9 @@ internal static class Requirements {
             string value = g.name ?? unknown;
             HardwareCheck card;
             if (missing.Count > 0) card = Row(list,"gpu","\uE7F4",l.T("checkGpu"),value,CheckState.Fail,!barriers && !never && missing.Count == 1 ? l.T("stopDriverLacks",missing[0])
-                : l.Follow(l.T("missingHardware",String.Join(", ",missing)),never ? l.Follow(l.T("adviceNoDriver"),l.T("adviceGpu")) : l.T("adviceGpu")));
+                : l.Follow(l.T("missingHardware",l.Series(missing)),never ? l.Follow(l.T("adviceNoDriver"),l.T("adviceGpu")) : l.T("adviceGpu")));
             else if (unverified.Count > 0) card = Row(list,"gpu","\uE7F4",l.T("checkGpu"),value,CheckState.Unknown,
-                l.T(knownBuild && build < Windows11Build && engineChecks == null ? "unverifiedEngine" : "unverifiedHardware",String.Join(", ",unverified)));
+                l.T(knownBuild && build < Windows11Build && engineChecks == null ? "unverifiedEngine" : "unverifiedHardware",l.Series(unverified)));
             else if (h.Multiple && gpuChoice != null && gpuChoice.Chosen) card = Row(list,"gpu","\uE7F4",l.T("checkGpu"),l.T("gpuFeatures"),CheckState.Ok);
             else if (h.Multiple && h.OneDiscrete) card = Row(list,"gpu","\uE7F4",l.T("checkGpu"),value,CheckState.Ok,l.T("gpuEngineUses",value));
             else if (h.Multiple) { card = Row(list,"gpu","\uE7F4",l.T("checkGpu"),value,CheckState.Ok,l.T("gpuEnginePicks",value)); card.Copy = engine; }

@@ -460,9 +460,9 @@ internal static class PcReadiness {
         if (f == null) return rows;
         var missing = MissingFeatures(f.CpuFeatures);
         if (missing.Count > 0)
-            rows.Add(Warn("cpuFeatures","\uE9F5",l.T("checkCpuFeatures"),l.T("cpuFeaturesMissing",String.Join(", ",missing)),l.T("adviceCpuFeatures"),CheckState.Fail));
+            rows.Add(Warn("cpuFeatures","\uE9F5",l.T("checkCpuFeatures"),l.T("cpuFeaturesMissing",l.Series(missing)),l.T("adviceCpuFeatures"),CheckState.Fail));
         if (f.RuntimeMissing != null && f.RuntimeMissing.Length > 0)
-            rows.Add(Warn("vcRuntime","\uE7B8",l.T("checkVcRuntime"),l.T("vcRuntimeMissing",String.Join(", ",f.RuntimeMissing)),l.T("adviceVcRuntime")));
+            rows.Add(Warn("vcRuntime","\uE7B8",l.T("checkVcRuntime"),l.T("vcRuntimeMissing",l.Series(f.RuntimeMissing)),l.T("adviceVcRuntime")));
         if (RamBelowRated(f.RamConfigured,f.RamRated))
             rows.Add(Warn("ramSpeed","\uE964",l.T("checkRamSpeed"),l.T("ramSpeedValue",f.RamConfigured,f.RamRated),l.T("adviceRamSpeed")));
         if (f.TdrLevel.HasValue && f.TdrLevel.Value == 0)
@@ -476,9 +476,9 @@ internal static class PcReadiness {
         if (cacheDrive != null && f.Seek.TryGetValue(cacheDrive,out hdd) && hdd == true)
             rows.Add(Warn("cacheDrive","\uEDA2",l.T("checkCacheDrive"),l.T("driveHdd",cacheDrive),l.T("adviceCacheHdd")));
         var remappers = Found(Remappers,running);
-        if (remappers.Count > 0) rows.Add(Warn("remappers","\uE7FC",l.T("checkRemappers"),String.Join(", ",remappers),l.T("adviceRemappers")));
+        if (remappers.Count > 0) rows.Add(Warn("remappers","\uE7FC",l.T("checkRemappers"),l.Series(remappers),l.T("adviceRemappers")));
         var overlays = Found(Overlays,running);
-        if (overlays.Count > 0) rows.Add(Warn("overlays","\uE7F4",l.T("checkOverlays"),String.Join(", ",overlays),l.T("adviceOverlays")));
+        if (overlays.Count > 0) rows.Add(Warn("overlays","\uE7F4",l.T("checkOverlays"),l.Series(overlays),l.T("adviceOverlays")));
         if (f.GameMode == false) rows.Add(Warn("gameMode","\uE7FC",l.T("checkGameMode"),l.T("gameModeOff"),l.T("adviceGameMode")));
         if (f.OnBattery) rows.Add(Warn("power","\uE83F",l.T("checkPower"),l.T("powerBattery"),l.T("advicePowerBattery")));
         else if (SaverPlan(f)) rows.Add(Warn("power","\uE83F",l.T("checkPower"),l.T("powerSaver"),l.T("advicePowerSaver")));

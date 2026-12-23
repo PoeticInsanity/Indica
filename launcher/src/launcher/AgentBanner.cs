@@ -66,7 +66,7 @@ internal static class AgentBanner {
             default: return "agentConsentBench";
         }
     }
-    internal static string ChangesText(Locale l,AgentPolicy.Ask ask) { return l.T("agentConsentChanges",String.Join(", ",ask.Changes)); }
+    internal static string ChangesText(Locale l,AgentPolicy.Ask ask) { return l.T("agentConsentChanges",l.Series(ask.Changes)); }
     internal static List<string> Lines(Locale words,AgentPolicy.Ask ask) {
         var lines = new List<string> { words.T(Title(ask.Kind)) };
         if (ask.Game != null) lines.Add(words.T("agentConsentGame",ask.Game));
@@ -116,7 +116,7 @@ internal static class AgentBanner {
             if (ask.Profile != null) body.Children.Add(Line(words.T("agentConsentProfile",ask.Profile),14,Ink,FontWeights.Normal));
             if (ask.DetailKey != null) body.Children.Add(Line(words.T(ask.DetailKey,ask.DetailArgs ?? new object[0]),13,Ink,FontWeights.Normal));
             if (ask.Changes.Count > 0) body.Children.Add(new ScrollViewer { MaxHeight = 240, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                Content = Line(ask.Kind == "read" ? words.T("agentConsentRequest",String.Join(", ",ask.Changes)) : ChangesText(words,ask),13,Ink,FontWeights.Normal) });
+                Content = Line(ask.Kind == "read" ? words.T("agentConsentRequest",words.Series(ask.Changes)) : ChangesText(words,ask),13,Ink,FontWeights.Normal) });
             if (ask.Games > 0) body.Children.Add(Line(ask.Allowed > ask.Games ? words.T("agentConsentGamesUpTo",ask.Games,ask.Allowed,Math.Max(1,ask.Minutes))
                 : words.T("agentConsentGames",ask.Games,Math.Max(1,ask.Minutes)),13,Ink,FontWeights.Normal));
             if (ask.WindowCloses) body.Children.Add(Line(words.T("agentConsentScreen"),13,Ink,FontWeights.Normal));

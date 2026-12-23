@@ -444,7 +444,7 @@ internal sealed partial class Shell {
         },"Button",GlyphOf(0xE7A7));
         Toast(T("vramFitReduced"),TrimWords(trims),"success",undo);
     }
-    string TrimWords(IEnumerable<string> trims) { return String.Join(", ",trims.Select(t => T("vramFitTrim_" + t))); }
+    string TrimWords(IEnumerable<string> trims) { return Listed(trims.Select(t => T("vramFitTrim_" + t))); }
     GraphicsSettings CurrentGraphicsFor(GraphicsSettings g) { return demo ? g : CurrentGraphics(); }
 
     readonly HashSet<string> vramClosed = new HashSet<string>();

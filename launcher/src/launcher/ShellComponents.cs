@@ -40,7 +40,7 @@ internal sealed partial class Shell {
         host.Children.Add(face);
         foreach (var f in found) {
             string state = f.State == "changed" ? T("componentsChanged") : f.State == "missing" ? T("componentsMissing") : null;
-            FactLine(list,f.Label,f.Version == null ? state : state == null ? f.Version : f.Version + ", " + state.Substring(0,1).ToLower(locale.Culture) + state.Substring(1));
+            FactLine(list,f.Label,f.Version == null ? state : state == null ? f.Version : locale.Listed(f.Version,state.Substring(0,1).ToLower(locale.Culture) + state.Substring(1)));
         }
     }
     Button Unfolder(FrameworkElement part,string more,string subject,string style,bool open,Action<bool> toggled = null) {

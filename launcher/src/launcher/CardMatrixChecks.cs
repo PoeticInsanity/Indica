@@ -108,7 +108,7 @@ internal static class CardMatrixChecks {
         var gpu = rows["gpu"];
         Same(gpu.State,!g.Compatible ? CheckState.Fail : g.SurfacesMissing ? CheckState.Warn : CheckState.Ok,at + ": the card's row");
         Same(gpu.Value,g.Compatible ? l.T("gpuFeatures") : g.name,at + ": the card's name");
-        Same(gpu.Advice,g.SurfacesMissing ? l.T("adviceSurfacesMissing") : g.Compatible ? null : l.Follow(l.T("missingHardware",String.Join(", ",lacks)),card.Starts ? l.T("adviceGpu") : l.Follow(l.T("adviceNoDriver"),l.T("adviceGpu"))),at + ": the card's advice");
+        Same(gpu.Advice,g.SurfacesMissing ? l.T("adviceSurfacesMissing") : g.Compatible ? null : l.Follow(l.T("missingHardware",l.Series(lacks)),card.Starts ? l.T("adviceGpu") : l.Follow(l.T("adviceNoDriver"),l.T("adviceGpu"))),at + ": the card's advice");
         if (!card.Starts) Same(StopWords.Why(l,card.Refusal),l.T("stopCardLacks","D3D12 enhanced barriers"),at + ": the engine's refusal in the launcher's words");
 
         bool small = Hardware.GiB(g.vram) < Requirements.RecommendedVramGiB, shares = g.uma == true;

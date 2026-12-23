@@ -114,7 +114,7 @@ internal sealed partial class Shell {
         + @"|[\u3002\uFF1F\uFF01](?=.)|\n",RegexOptions.Multiline);
     internal static string Phrase(string text) { return String.IsNullOrEmpty(text) || Several.IsMatch(text) ? text : text.TrimEnd('.','\u3002'); }
     internal static string Unbroken(string path) { return path.Replace(":\\",":\u2060\\").Replace(' ','\u00A0'); }
-    string Listed(IEnumerable<string> parts) { return String.Join(locale.Code == "zh-CN" ? "\u3001" : ", ",parts); }
+    string Listed(IEnumerable<string> parts) { return locale.Series(parts); }
 
     StackPanel RowGroup(Panel panel,string title = null) {
         var list = new StackPanel { Margin = new Thickness(0,panel.Children.Count == 0 ? 0 : 28,0,0) };

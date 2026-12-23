@@ -298,7 +298,7 @@ internal sealed partial class Shell {
         var hags = ConfigReasons.Hags(f,chosen,generator);
         if (hags != null) row.Warns(hags.Text(locale));
         foreach (var refused in Enumerable.Range(0,words.Length).Where(i => reasons[i] != null && !(f.NoDlssOnRtx && keys[i] == f.NoDlssKey) && !(hags != null && keys[i] == "fgNeedsHags")).GroupBy(i => reasons[i]))
-            row.Note(T("pair",String.Join(", ",refused.Select(i => labels[i])),refused.Key));
+            row.Note(T("pair",Listed(refused.Select(i => labels[i])),refused.Key));
         if (f.NoDlssOnRtx) {
             row.Note(f.RouteWarped ? T("pair","DLSS",T(f.NoDlssKey)) : T(f.NoDlssKey));
             if (f.Fsr && !f.RunsFsr2(chosen,generator)) row.Fixes(T("fgUseFsr"),delegate {

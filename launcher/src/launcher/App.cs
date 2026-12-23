@@ -51,6 +51,7 @@ internal sealed class Locale {
     }
     internal string Day(DateTime local,DateTime now) { return local.ToString(Strings[local.Year == now.Year ? "dateDayMonth" : "dateDayMonthYear"],Culture); }
     internal string Listed(params string[] parts) { return String.Join(T("listComma"),parts.Where(p => !String.IsNullOrEmpty(p))); }
+    internal string Series(IEnumerable<string> names) { return String.Join(Code == "zh-CN" ? "\u3001" : ", ",names); }
     internal string Follow(string said,string next) {
         if (String.IsNullOrEmpty(said)) return next;
         return (said.EndsWith("..",StringComparison.Ordinal) ? said.Substring(0,said.Length - 1) : said) + (Code == "zh-CN" ? "" : " ") + next;

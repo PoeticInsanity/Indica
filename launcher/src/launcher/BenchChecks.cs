@@ -773,6 +773,11 @@ internal static class BenchChecks {
             Need(l.T("benchByCamera",6).Contains("6") && l.T("benchByRoute",5).Contains("5") && l.T("benchCfgZonesAll",6).Contains("6") && l.T("benchFail_stream","Z").Contains("Z"),"camera: " + language + ": the counts said");
             Need(l.Strings["benchCredit"].Contains("GPL-3.0") && new[]{ "benchByCamera", "benchByRoute", "benchByBuiltin", "benchByVaried", "benchBy_atlantic", "benchBy_atlantic_day_night" }.All(k => !l.Strings[k].Contains("GPL"))
                 && !l.Strings["benchHookWhat"].Contains("shvi"),"camera: " + language + ": the credit once, with GPL-3.0, no ScriptHook log");
+            foreach (string key in l.Strings.Keys.Where(k => k.StartsWith("benchFail_",StringComparison.Ordinal) && l.Strings[k].Contains("{0}")))
+                foreach (string where in new[]{ l.T("benchWhereStart"), l.T("benchWhereWarm",3), l.T("benchWhereZone",3) }) {
+                    string stopped = l.T(key,where,"1.2","40");
+                    Need(stopped.Contains(where) && !System.Text.RegularExpressions.Regex.IsMatch(stopped,@"\u5728{2}|\b(\w+) \1\b|\p{Nd}[\u4E00-\u9FFF]"),"camera: " + language + ": where the run stopped, said once (" + stopped + ")");
+                }
             Need(cam.Zones.Select(z => l.T(Shell.PlaceKey(z.Part))).Distinct().Count() == 6 && Benchmark.Builtin.Zones.Select(z => l.T(Shell.PlaceKey(z.Part))).Distinct().Count() == 5,
                 "camera: " + language + ": a name for each zone");
         }

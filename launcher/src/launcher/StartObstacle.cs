@@ -106,7 +106,7 @@ internal static class StartObstacle {
         string action = ActionKey(f.Action);
         if (action != null) said.Action = l.T(action);
         said.Engine = f.EngineAt.HasValue ? l.T("diagEngineAt",ago(f.EngineAt.Value)) : l.T("diagEngineNever");
-        if (f.Unmeasured.Count > 0) said.Unmeasured = l.T("diagUnmeasured",String.Join(", ",f.Unmeasured.Select(u => u.Label)));
+        if (f.Unmeasured.Count > 0) said.Unmeasured = l.T("diagUnmeasured",l.Series(f.Unmeasured.Select(u => u.Label)));
         return said;
     }
     static string TitleKey(HardwareCheck c) {
