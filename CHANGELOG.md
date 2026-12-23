@@ -279,6 +279,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   indirect light the game keeps around the camera has the same size in every mode, yet the game emptied it at each
   change and then took it for good, so it filled up again from nothing. It stays now, and so does the light
   (`COROQ_KEEP_WORLD_LIGHT=0`: emptied, as before).
+- **Upscaling and frame generation:** During a change of mode, the game's old render targets, 1.3 to 2.9 GB of them at
+  1440p, stayed on the card beside the new ones until it had drawn the first picture or two of the new mode: each waited
+  for a list that the game had opened after letting it go. Where the card has no room for both, they now wait only for
+  the lists open at that moment, and leave before the new ones come. Windows moved other programs' memory to the PC's
+  to make that room, and a new target then took up to 0.2 seconds (`COROQ_OLD_TARGETS_FIRST=0`: never, `=1`: always).
 - **Upscaling and frame generation:** During a change of mode, the memory of NVIDIA's old parts, about 280 pieces, was
   given back to Windows one piece at a time, on the game's thread or while DLSS waited: 0.1 to 0.2 seconds before the new
   part of frame generation was begun. It goes on a thread of its own now.
@@ -289,11 +294,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Upscaling and frame generation:** That first picture, which nobody sees, goes on without the upscaler while its parts
   are being made for the new size. The game's thread waited for all of them, frame generation's included, before it sent
   a picture nothing would show (`COROQ_FIRST_PICTURE_GOES_ON=0`: it waits).
-- **Upscaling and frame generation:** During a change of mode, the game's old render targets, 1.3 to 2.9 GB of them at
-  1440p, stayed on the card beside the new ones until it had drawn the first picture or two of the new mode: each waited
-  for a list that the game had opened after letting it go. They now wait only for the lists open at that moment. On a
-  card that was full, Windows moved other programs' memory to the PC's to make room, and a new target then took up to
-  0.2 seconds (`COROQ_OLD_TARGETS_FIRST=0`: as before).
 - **Upscaling and frame generation:** During a change of mode, the game's threads waited for Windows to give each new
   render target its memory: 0.2 to 1 second in all for the one that sends the picture. They go on now, and the card's
   queues wait for that memory before the first work that can use it. NVIDIA's new parts wait for theirs once, at the

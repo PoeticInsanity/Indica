@@ -124,22 +124,71 @@ pub(crate) fn old_targets_go_first() -> bool {
     held_frames() == 0 && left::on()
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum First {
+    ShortOfRoom,
+    Always,
+    Never,
+}
+
+fn first_of(value: Option<&str>) -> First {
+    match value.map(str::trim) {
+        Some("0") => First::Never,
+        Some("1") => First::Always,
+        _ => First::ShortOfRoom,
+    }
+}
+
+fn first_asked() -> First {
+    static ASKED: OnceLock<First> = OnceLock::new();
+    *ASKED.get_or_init(|| {
+        let asked = first_of(std::env::var("COROQ_OLD_TARGETS_FIRST").ok().as_deref());
+        tracing::info!(
+            "upscaler: the targets the title lets go at its reset leave the card {} (COROQ_OLD_TARGETS_FIRST: 0 or 1)",
+            match asked {
+                First::ShortOfRoom => "after its next picture, or before the new ones come where the card has no room for both",
+                First::Always => "before the new ones come",
+                First::Never => "after its next picture",
+            }
+        );
+        asked
+    })
+}
+
+const NEW_TARGETS: u64 = 512 << 20;
+const AN_OUTPUT_PIXEL: u64 = 256;
+const A_RENDER_PIXEL: u64 = 512;
+
+fn new_targets(render: [u32; 2], output: [u32; 2]) -> u64 {
+    let pixels = |[width, height]: [u32; 2]| u64::from(width) * u64::from(height);
+    NEW_TARGETS + pixels(output) * AN_OUTPUT_PIXEL + pixels(render) * A_RENDER_PIXEL
+}
+
+fn goes_first(asked: First, room: Option<u64>, new: u64) -> bool {
+    match asked {
+        First::ShortOfRoom => room.is_none_or(|room| room < new),
+        First::Always => true,
+        First::Never => false,
+    }
+}
+
+static GOES_FIRST: AtomicBool = AtomicBool::new(cfg!(test));
+
 pub(crate) fn before_the_new_ones() -> bool {
-    static ON: OnceLock<bool> = OnceLock::new();
-    quick()
-        && *ON.get_or_init(|| {
-            let on = std::env::var("COROQ_OLD_TARGETS_FIRST").ok().is_none_or(|v| v.trim() != "0");
-            tracing::info!(
-                on,
-                "upscaler: the targets the title lets go at its reset wait {} (COROQ_OLD_TARGETS_FIRST: on unless 0)",
-                if on {
-                    "for the lists open when it lets them go, and leave the card before the new ones come"
-                } else {
-                    "for the lists open when their slots are cleared too, so for its next picture's"
-                }
-            );
-            on
-        })
+    quick() && GOES_FIRST.load(Ordering::Acquire)
+}
+
+fn decide_who_goes_first() {
+    let new = new_targets(super::dlss::render_size_after_reset(), super::dlss::output_size());
+    let room = room_of(crate::memory::card_budget::figures_now().map(|f| (f.target(), f.used)));
+    let first = goes_first(first_asked(), room, new);
+    GOES_FIRST.store(first, Ordering::Release);
+    tracing::info!(
+        old_first = first,
+        room_mb = room.map(|room| room >> 20),
+        new_mb = new >> 20,
+        "upscaler: whether the old targets leave the card before the new ones come (new_mb: what those are taken to need)"
+    );
 }
 
 static RESET_FRAME: AtomicU64 = AtomicU64::new(0);
@@ -154,6 +203,7 @@ pub(super) fn begin(changed: bool, render_hook: bool) {
         let frame = crate::submission::frame::current().max(1);
         BEGUN.store(frame, Ordering::Release);
         if held_frames() == 0 {
+            decide_who_goes_first();
             LETTING_GO.store(frame, Ordering::Release);
             if before_the_new_ones() {
                 left::pool_goes_with_reset(frame);
@@ -322,6 +372,22 @@ fn nothing_is_held_unless_a_number_of_frames_or_the_former_way_is_asked_for() {
     assert_eq!([None, Some("0"), Some("no")].map(|v| held_frames_of(v, true)), [0; 3]);
     assert_eq!([Some("120"), Some(" 1201 ")].map(|v| held_frames_of(v, true)), [120, 1200]);
     assert_eq!([None, Some("0"), Some("no")].map(|v| held_frames_of(v, false)), [120, 0, 120]);
+}
+
+#[test]
+fn the_old_targets_go_first_only_where_the_card_has_no_room_for_both() {
+    let output = [2560, 1440];
+    let needs = [[848, 480], [1712, 960], output].map(|render| new_targets(render, output));
+    assert_eq!(needs.map(|bytes| bytes >> 20), [1610, 2214, 3212]);
+    for new in needs {
+        assert!(!goes_first(First::ShortOfRoom, Some(new), new) && goes_first(First::ShortOfRoom, Some(new - 1), new));
+        assert!(goes_first(First::ShortOfRoom, None, new), "a card that does not tell its room");
+        for room in [None, Some(0), Some(u64::MAX)] {
+            assert!(goes_first(First::Always, room, new) && !goes_first(First::Never, room, new));
+        }
+    }
+    let asked = [None, Some("auto"), Some(" 1 "), Some("0")].map(first_of);
+    assert_eq!(asked, [First::ShortOfRoom, First::ShortOfRoom, First::Always, First::Never]);
 }
 
 #[test]
