@@ -39,6 +39,7 @@ fn played_by_a_process_of_its_own(test: &str, role: &str, folder: &Path) -> Stri
     let mut child = std::process::Command::new(std::env::current_exe().expect("test executable"));
     child.args(["--exact", &format!("tape::tests::{test}"), "--nocapture", "--test-threads=1"]);
     child.env(ROLE, role).env(FOLDER, folder).env("COROQ_D3D12_DEBUG", "1").env("COROQ_SHADER_REPLACE", &replacements);
+    child.env("COROQ_NV_TARGET_HEAPS", "0");
     match std::env::var(CARD) {
         Ok(card) => child.env("COROQ_PREFERRED_PCI", card).env("COROQ_RANKED_PROBES", "1"),
         Err(_) => child.env("COROQ_D3D12_WARP", "1"),
