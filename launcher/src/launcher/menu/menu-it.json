@@ -893,7 +893,7 @@
   "search.menu.dlss_fg_route": "generazione di fotogrammi, fg, dlss, rtx 20, rtx 30, sblocco, non ufficiale",
   "search.menu.xefg_mfg": "generazione di fotogrammi, fg, mfg, xess, 3x, 4x, nvidia, amd, sblocco, non ufficiale",
   "search.menu.fg_auto": "generazione di fotogrammi, fg, automatica, auto, sospendere, fps",
-  "menu.cap_frames": "Il limite vale per",
+  "menu.cap_frames": "Il limite vale per gli FPS",
   "menu.cap_frames.displayed": "Visualizzati",
   "menu.cap_frames.rendered": "Renderizzati",
   "menu.cap_frames.help": "Visualizzati: i fotogrammi generati restano sotto il limite. Renderizzati: il limite fissa la base e la generazione si aggiunge.",

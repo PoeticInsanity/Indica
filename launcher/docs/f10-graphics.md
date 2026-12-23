@@ -26,7 +26,7 @@ Upscaling, frame rate, light and detail stand on the page. Everything after them
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
 | **Frame rate limit** | The most frames shown per second, generated ones included. The game sets 30 FPS, as on the console. | Set by the game, 20, 30, 40, 60, 120 FPS, Unlocked | Unlocked | at once |
-| **Limit applies to** | What the limit counts while frames are generated. Displayed: generated frames stay under it. Rendered: it sets the base rate and generation adds frames on top. | Displayed, Rendered | Displayed | at once |
+| **Limit applies to** | What the limit counts while frames are generated. Displayed FPS: generated frames stay under it. Rendered FPS: it sets the base rate and generation adds frames on top. | Displayed FPS, Rendered FPS | Displayed FPS | at once |
 | **Frame generation** | Adds frames between those the game draws. Keeps low latency on: Reflex on a GeForce card, Coroq's own on the others. Dynamic follows the screen's refresh rate. | Off, ×2, ×3, ×4, ×5, ×6, ×8, Dynamic | Off | short pause |
 | **Frame generator** | What makes those frames. Shown when this card has the choice. | DLSS, FSR, XeSS | DLSS where the card makes it, XeSS on Intel Arc, else FSR | short pause; to or from XeSS, next launch |
 | **Automatic generation** | Suspends generation when the game drops below 30 FPS and resumes at 40, if video memory allows. | Off, On | Off | at once |

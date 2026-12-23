@@ -26,7 +26,7 @@ La mise à l'échelle, les FPS, l'éclairage et les détails sont sur la page. T
 | Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Limite de FPS** | Les FPS affichés à ne pas dépasser, images générées comprises. Le jeu fixe 30 FPS, comme sur console. | Celle du jeu, 20, 30, 40, 60, 120 FPS, Illimité | Illimité | tout de suite |
-| **La limite porte sur** | Ce que compte la limite pendant la génération. Affichées : les images générées restent sous la limite. Rendues : la limite compte les images rendues, la génération s'y ajoute. | Affichées, Rendues | Affichées | tout de suite |
+| **La limite porte sur** | Ce que compte la limite pendant la génération. FPS affichés : les images générées restent sous la limite. FPS rendus : la limite compte les images rendues, la génération s'y ajoute. | FPS affichés, FPS rendus | FPS affichés | tout de suite |
 | **Génération d'images** | Ajoute des images entre celles que dessine le jeu. Garde la faible latence activée : Reflex sur une carte GeForce, celle de Coroq sur les autres. Dynamique suit la fréquence de l'écran. | Désactivé, ×2, ×3, ×4, ×5, ×6, ×8, Dynamique | Désactivé | courte pause |
 | **Générateur d'images** | Ce qui fabrique ces images. Affiché quand la carte laisse le choix. | DLSS, FSR, XeSS | DLSS si la carte le fait, XeSS sur Intel Arc, sinon FSR | courte pause ; vers XeSS ou depuis XeSS, prochain lancement |
 | **Génération automatique** | Suspend la génération quand le jeu tombe sous 30 FPS et la reprend à 40, si la mémoire vidéo le permet. | Désactivé, Activé | Désactivé | tout de suite |

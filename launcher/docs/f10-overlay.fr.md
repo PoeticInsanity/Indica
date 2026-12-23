@@ -26,7 +26,7 @@ Tant que le menu est ouvert, le panneau garde sa place s'il tient à côté ; si
 | Sur le panneau | Sens |
 | --- | --- |
 | Le grand chiffre | Les FPS que montre l'écran, ou ceux du jeu sans les images générées quand **Grand chiffre** est sur Rendus. |
-| **rendues** | Avec la génération d'images : les images que le jeu dessine lui-même chaque seconde. |
+| **rendus** | Avec la génération d'images : les FPS que le jeu calcule lui-même. |
 | **limite** | La limite de FPS bride le jeu. |
 | La courbe | Le temps entre deux images du jeu, la dernière à droite. Un pic est un à-coup. La ligne pointillée marque 30 FPS. |
 | **1 % bas** | Les FPS des images les plus lentes, une sur cent, sur les dix dernières secondes. Plus elle est proche du grand chiffre, plus le jeu est fluide. |

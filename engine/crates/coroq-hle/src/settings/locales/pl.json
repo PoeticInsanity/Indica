@@ -1121,7 +1121,7 @@
   "menu.fg_auto": "Automatyczne generowanie",
   "menu.fg_auto.help": "Poniżej 30 FPS wstrzymuje generowanie, od 40 wznawia, jeśli wystarczy VRAM.",
   "search.menu.fg_auto": "generowanie klatek, fg, automatyczne, auto, wstrzymaj, fps, mało klatek",
-  "menu.cap_frames": "Limit dotyczy",
+  "menu.cap_frames": "Limit dotyczy FPS",
   "menu.cap_frames.displayed": "Wyświetlane",
   "menu.cap_frames.rendered": "Renderowane",
   "menu.cap_frames.help": "Wyświetlane: generowane klatki mieszczą się w limicie. Renderowane: limit ustala bazę, a generowanie dodaje klatki.",

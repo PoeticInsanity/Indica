@@ -107,6 +107,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher and in-game menu:** A name and its value are written as the language does in the message of a repair, of
   a configuration kept from the benchmark, in a copied benchmark and in the note of a suspended frame generation:
   French kept no space before the colon, and Chinese had the English one.
+- **Launcher and in-game menu:** The choices of "Limit applies to" say what they count: the displayed FPS or the
+  rendered FPS. They said only "Displayed" and "Rendered". In French, they and the word beside the FPS in the
+  performance panel now agree with FPS, as the choices of the large figure do.
 
 ## [1.4.2] - 2026-12-23
 

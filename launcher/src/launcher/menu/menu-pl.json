@@ -893,7 +893,7 @@
   "search.menu.dlss_fg_route": "generowanie klatek, fg, dlss, rtx 20, rtx 30, odblokowanie, nieoficjalne",
   "search.menu.xefg_mfg": "generowanie klatek, fg, mfg, xess, 3x, 4x, nvidia, amd, odblokuj, nieoficjalne",
   "search.menu.fg_auto": "generowanie klatek, fg, automatyczne, auto, wstrzymaj, fps, mało klatek",
-  "menu.cap_frames": "Limit dotyczy",
+  "menu.cap_frames": "Limit dotyczy FPS",
   "menu.cap_frames.displayed": "Wyświetlane",
   "menu.cap_frames.rendered": "Renderowane",
   "menu.cap_frames.help": "Wyświetlane: generowane klatki mieszczą się w limicie. Renderowane: limit ustala bazę, a generowanie dodaje klatki.",

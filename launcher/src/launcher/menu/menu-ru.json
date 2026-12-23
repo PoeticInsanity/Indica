@@ -893,7 +893,7 @@
   "search.menu.dlss_fg_route": "генерация кадров, fg, dlss, rtx 20, rtx 30, разблокировка, неофициально",
   "search.menu.xefg_mfg": "генерация кадров, fg, mfg, xess, 3x, 4x, nvidia, amd, разблокировка, неофициально",
   "search.menu.fg_auto": "генерация кадров, fg, автоматически, авто, приостановка, fps, кадр/с",
-  "menu.cap_frames": "Лимит учитывает",
+  "menu.cap_frames": "Лимит учитывает FPS",
   "menu.cap_frames.displayed": "Показанные",
   "menu.cap_frames.rendered": "Отрисованные",
   "menu.cap_frames.help": "Показанные: сгенерированные кадры не превышают лимит. Отрисованные: лимит считает отрисованные кадры, генерация добавляет свои сверху.",

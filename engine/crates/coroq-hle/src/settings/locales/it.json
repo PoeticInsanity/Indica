@@ -1121,7 +1121,7 @@
   "menu.fg_auto": "Generazione automatica",
   "menu.fg_auto.help": "Sospesa quando il gioco scende sotto i 30 FPS, ripresa a 40 se la memoria video lo consente.",
   "search.menu.fg_auto": "generazione di fotogrammi, fg, automatica, auto, sospendere, fps",
-  "menu.cap_frames": "Il limite vale per",
+  "menu.cap_frames": "Il limite vale per gli FPS",
   "menu.cap_frames.displayed": "Visualizzati",
   "menu.cap_frames.rendered": "Renderizzati",
   "menu.cap_frames.help": "Visualizzati: i fotogrammi generati restano sotto il limite. Renderizzati: il limite fissa la base e la generazione si aggiunge.",
