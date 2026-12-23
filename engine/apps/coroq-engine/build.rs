@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 
 #[path = "build_branding.rs"]
 mod branding;
+#[path = "build_files.rs"]
+mod files;
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
@@ -326,16 +328,21 @@ fn compile_to_dxil(dxc: &Path, program: &Program) -> Result<(), String> {
     std::fs::rename(&part, to).map_err(|e| format!("{}: {e}", to.display()))
 }
 
-fn copy_files(from: &Path, to: &Path) {
-    for entry in std::fs::read_dir(from).unwrap_or_else(|e| panic!("{}: {e}", from.display())).flatten() {
-        let path = entry.path();
-        let stem = path.file_stem().and_then(|s| s.to_str());
-        if !path.is_file() || !stem.is_some_and(|s| profile_for_stem(s).is_some()) {
-            continue;
-        }
-        let into = to.join(entry.file_name());
-        std::fs::copy(&path, &into).unwrap_or_else(|e| panic!("{} -> {}: {e}", path.display(), into.display()));
+fn a_replacement(path: &Path) -> bool {
+    path.file_stem().and_then(|s| s.to_str()).is_some_and(|stem| profile_for_stem(stem).is_some())
+}
+
+fn copy_stored(built: &Path, out: &Path, diagnostics: bool) -> Result<(), String> {
+    let counting = built.join("diagnostics");
+    let folders: &[&Path] = if diagnostics { &[&counting, built] } else { &[built] };
+    let laid = files::lay(folders, out, a_replacement)?;
+    if laid.is_empty() {
+        return Err(format!("{}: no compiled shader there", built.display()));
     }
+    for folder in [INTEL_FOLDER, RAW_FOLDER, FAST_FOLDER] {
+        files::mirror(&built.join(folder), &out.join(folder), a_replacement)?;
+    }
+    files::mirror_folders(&built.join(CUT_FOLDER), &out.join(CUT_FOLDER), a_replacement)
 }
 
 fn cut_names(text: &str, folder: &Path) -> Vec<String> {
@@ -395,9 +402,7 @@ fn cut_forms(
                 let shipped = folder.with_file_name("replace-dxil").join(CUT_FOLDER)
                     .join(format!("COROQ_{cut}")).join(format!("{name}.dxil"));
                 if shipped.is_file() {
-                    if let Err(e) = std::fs::copy(&shipped, &to) {
-                        failed.push(format!("{} -> {}: {e}", shipped.display(), to.display()));
-                    }
+                    failed.extend(files::put(&shipped, &to).err());
                     continue;
                 }
             }
@@ -511,34 +516,15 @@ fn replacements() {
     let waves = host_wave_problems(&files);
     assert!(waves.is_empty(), "replacement shaders: host wave size ({HOST_WAVE_INCLUDE}):\n{}", waves.join("\n"));
     std::fs::create_dir_all(&out).unwrap_or_else(|e| panic!("{}: {e}", out.display()));
+    let turn = files::turn(&out.with_extension("lock"));
+    if let Err(e) = &turn {
+        println!("cargo:warning=builds of this tree started together may disturb each other: no lock on {} ({e})", out.display());
+    }
     let dxc_runs = Command::new(dxc()).arg("--version").output().is_ok_and(|o| o.status.success());
     if !dxc_runs {
         let built = shaders.join("replace-dxil");
         println!("cargo:warning=no dxc: the replacement shaders are copied from {}", built.display());
-        copy_files(&built, &out);
-        let cut = out.join(CUT_FOLDER);
-        let _ = std::fs::remove_dir_all(&cut);
-        let stored = std::fs::read_dir(built.join(CUT_FOLDER)).into_iter().flatten().flatten().map(|e| e.path());
-        for folder in stored.filter(|p| p.is_dir()) {
-            let into = cut.join(folder.file_name().expect("a folder's name"));
-            std::fs::create_dir_all(&into).unwrap_or_else(|e| panic!("{}: {e}", into.display()));
-            copy_files(&folder, &into);
-        }
-        if diagnostics {
-            copy_files(&built.join("diagnostics"), &out);
-        }
-        let intel = out.join(INTEL_FOLDER);
-        let _ = std::fs::remove_dir_all(&intel);
-        std::fs::create_dir_all(&intel).unwrap_or_else(|e| panic!("{}: {e}", intel.display()));
-        copy_files(&built.join(INTEL_FOLDER), &intel);
-        for folder in [RAW_FOLDER, FAST_FOLDER] {
-            let folder_out = out.join(folder);
-            let _ = std::fs::remove_dir_all(&folder_out);
-            if built.join(folder).is_dir() {
-                std::fs::create_dir_all(&folder_out).unwrap_or_else(|e| panic!("{}: {e}", folder_out.display()));
-                copy_files(&built.join(folder), &folder_out);
-            }
-        }
+        copy_stored(&built, &out, diagnostics).unwrap_or_else(|why| panic!("replacement shaders: {why}"));
         let lanes = wave_lane_problems(&files, &out);
         assert!(lanes.is_empty(), "replacement shaders copied from {}:\n{}", built.display(), lanes.join("\n"));
         return;
@@ -571,10 +557,8 @@ fn replacements() {
         let from = mtime_of(path);
         if kind != "hlsl" {
             let to = out.join(format!("{name}.{kind}"));
-            if mtime_of(&to) < from
-                && let Err(e) = std::fs::copy(path, &to)
-            {
-                failed.push(format!("{}: {e}", to.display()));
+            if mtime_of(&to) < from {
+                failed.extend(files::put(path, &to).err());
             }
             continue;
         }

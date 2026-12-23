@@ -24,6 +24,9 @@ macro_rules! eprintln {
 
 mod agility;
 mod aslr;
+#[cfg(test)]
+#[path = "../build_files.rs"]
+mod build_files;
 #[cfg(all(windows, target_arch = "x86_64", target_feature = "avx2"))]
 mod cpu_guard;
 mod crash_test;
