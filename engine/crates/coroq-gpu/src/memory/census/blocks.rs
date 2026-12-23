@@ -23,7 +23,7 @@ impl Use {
     }
 }
 
-pub(super) fn in_ram(pages: &[usize]) -> Option<Vec<bool>> {
+pub(crate) fn in_ram(pages: &[usize]) -> Option<Vec<bool>> {
     use windows_sys::Win32::System::ProcessStatus::{K32QueryWorkingSetEx, PSAPI_WORKING_SET_EX_INFORMATION};
     use windows_sys::Win32::System::Threading::GetCurrentProcess;
     let mut asked: Vec<PSAPI_WORKING_SET_EX_INFORMATION> = pages
@@ -35,6 +35,12 @@ pub(super) fn in_ram(pages: &[usize]) -> Option<Vec<bool>> {
         return None;
     }
     Some(asked.iter().map(|page| unsafe { page.VirtualAttributes.Flags } & 1 != 0).collect())
+}
+
+pub(crate) fn out_of_ram(pages: &[usize], at_once: usize) {
+    for run in pages.chunk_by(|a, b| a + PAGE == *b).flat_map(|near| near.chunks(at_once)) {
+        unsafe { windows_sys::Win32::System::Memory::VirtualUnlock(run[0] as *const _, run.len() * PAGE) };
+    }
 }
 
 pub fn used(pages: &[usize], read: bool) -> Use {

@@ -102,6 +102,8 @@ fn put(address: u64, [id, len, system, used, object, what]: [u64; 6]) -> bool {
         sent: what >> NOT_SENT & 1 == 0,
         written: what >> 24 & 1 != 0,
         read: Default::default(),
+        lately: Default::default(),
+        aside: Default::default(),
         span,
         #[cfg(feature = "diagnostics")]
         bound: false,

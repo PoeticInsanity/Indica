@@ -113,6 +113,7 @@ pub fn open(base: usize, len: usize) {
         slots,
         "pieces: buffers of streamed memory are named by addresses in this range"
     );
+    super::aside::start();
 }
 
 pub fn not_reserved(len: usize) {
@@ -171,6 +172,8 @@ struct Piece {
     sent: bool,
     written: bool,
     read: std::cell::Cell<bool>,
+    lately: std::cell::Cell<bool>,
+    aside: std::cell::Cell<bool>,
     span: Option<crate::memory::sparse::Span>,
     #[cfg(feature = "diagnostics")]
     bound: bool,
@@ -179,6 +182,11 @@ struct Piece {
 impl Piece {
     fn meets(&self, a: usize, b: usize) -> bool {
         self.system < b && a < self.system + self.used.max(1)
+    }
+
+    fn read_by_the_layer(&self) {
+        self.read.set(true);
+        self.lately.set(true);
     }
 }
 
@@ -357,6 +365,28 @@ pub(crate) fn held() -> Vec<Held> {
     let g = state();
     let pieces = g.iter().flat_map(|s| s.pieces.values()).filter(|p| p.sent && p.used != 0);
     pieces.map(|p| Held { id: p.id, at: p.system, len: p.used, bind: p.bind, read: p.read.get() }).collect()
+}
+
+pub(super) fn newest() -> u64 {
+    state().as_ref().map_or(0, |s| s.next_id)
+}
+
+pub(super) fn at_rest(from: u64, old: u64, most: usize, mut each: impl FnMut(usize, usize, bool) -> bool) -> u64 {
+    let g = state();
+    let Some(s) = g.as_ref() else { return 0 };
+    let mut room = true;
+    for (n, (&address, p)) in s.pieces.range(from..).enumerate() {
+        if n == most || !room {
+            return address;
+        }
+        let aside = p.aside.get();
+        if !aside && (p.id > old || !p.sent || p.used == 0 || p.lately.replace(false)) {
+            continue;
+        }
+        p.aside.set(true);
+        room = each(p.system, p.used, aside);
+    }
+    0
 }
 
 static SHADOWS: RwLock<Vec<Option<Arc<Shadow>>>> = RwLock::new(Vec::new());
@@ -846,6 +876,8 @@ pub fn make(object: usize, vtable: usize, system: usize, len: usize, bind: u16) 
                 sent: len == 0,
                 written: false,
                 read: Default::default(),
+                lately: Default::default(),
+                aside: Default::default(),
                 span,
                 #[cfg(feature = "diagnostics")]
                 bound: false,
@@ -1068,6 +1100,7 @@ pub(crate) fn filled(system: usize, len: usize) {
             .into_iter()
             .filter_map(|address| {
                 let p = s.pieces.get_mut(&address)?;
+                p.lately.set(true);
                 #[cfg(feature = "diagnostics")]
                 if p.bound {
                     add(FILLED_BOUND, 1);
@@ -1163,7 +1196,7 @@ pub(crate) fn readable(at: u64, len: u64, reader: Reader) -> u64 {
         return at;
     };
     add(READS + reader as usize, 1);
-    p.read.set(true);
+    p.read_by_the_layer();
     if p.written {
         add(READS_WRITTEN + reader as usize, 1);
     }
@@ -1182,7 +1215,7 @@ pub(crate) fn readable_unwritten(at: u64, len: u64, reader: Reader) -> Option<u6
     if p.written {
         return None;
     }
-    p.read.set(true);
+    p.read_by_the_layer();
     add(READS + reader as usize, 1);
     Some(p.system as u64 + (at - a))
 }

@@ -24,6 +24,11 @@ pub(crate) fn small_heaps() -> bool {
     *ON.get_or_init(|| read("COROQ_PC_HEAP_GRAIN"))
 }
 
+pub(crate) fn geometry_aside() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| read("COROQ_GEOMETRY_ASIDE"))
+}
+
 pub(crate) fn trim_textures() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| read("COROQ_TRIM_PLACED_TEXTURES"))

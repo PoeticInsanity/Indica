@@ -4,11 +4,11 @@
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
-use super::blocks::in_ram;
+use super::blocks::{in_ram, out_of_ram};
 use crate::memory::streamed::card_pieces::{Held, held};
 
 const PAGE: usize = 4096;
-const AT_ONCE: usize = 4 << 20;
+const AT_ONCE: usize = 1024;
 const SMALL_GAP: usize = 256;
 
 type Page = (usize, (bool, u16));
@@ -36,23 +36,7 @@ fn there(pages: &[Page]) -> Vec<bool> {
 }
 
 fn set_aside(pages: &[Page]) {
-    let aside = |from: usize, to: usize| {
-        unsafe { windows_sys::Win32::System::Memory::VirtualUnlock(from as *const _, to - from) };
-    };
-    let mut run: Option<(usize, usize)> = None;
-    for &(page, _) in pages {
-        run = match run {
-            Some((from, to)) if to == page && to - from < AT_ONCE => Some((from, page + PAGE)),
-            Some((from, to)) => {
-                aside(from, to);
-                Some((page, page + PAGE))
-            }
-            None => Some((page, page + PAGE)),
-        };
-    }
-    if let Some((from, to)) = run {
-        aside(from, to);
-    }
+    out_of_ram(&pages.iter().map(|p| p.0).collect::<Vec<_>>(), AT_ONCE);
 }
 
 fn by_use(pages: &[Page], touched: &[bool]) -> BTreeMap<(bool, u16), [usize; 2]> {
