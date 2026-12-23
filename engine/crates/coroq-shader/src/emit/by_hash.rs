@@ -537,7 +537,7 @@ fn cube_array_sample_of(h: u64) -> Option<usize> {
 fn local_wave_body_of(h: u64) -> Ranges {
     LOCAL_WAVE_BODY
         .iter()
-        .find(|e| e.0 == h && super::host_uses_wave32() && local_wave_body_on())
+        .find(|e| e.0 == h && super::host_uses_wave32() && local_wave_body_on() && rule_of(h) == Some(Rule::WaveWide))
         .map_or(&[], |e| e.1)
 }
 
@@ -720,6 +720,8 @@ const RESOLVE_VOLUMETRICS: u64 = 0x89ed_0b98_1f99_573c;
 
 const MATERIAL_TILES_INITIAL: u64 = 0xbad0_1f53_f532_48e5;
 
+const HAIR_SHADOWS: [u64; 2] = [0x888a_f37a_584a_cf98, 0x2889_c213_28c6_9e58];
+
 fn resolve_volumetrics_wide() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| switch_from(std::env::var("COROQ_RESOLVE_VOLUMETRICS_WIDE").ok().as_deref()))
@@ -728,6 +730,11 @@ fn resolve_volumetrics_wide() -> bool {
 fn material_tiles_wide() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| switch_from(std::env::var("COROQ_MATERIAL_TILES_WIDE").ok().as_deref()))
+}
+
+fn hair_shadows_wide() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| switch_from(std::env::var("COROQ_HAIR_SHADOWS_WIDE").ok().as_deref()))
 }
 
 const PAIRED_FALLBACKS: [u64; 5] = [
@@ -783,6 +790,9 @@ fn rule_of(h: u64) -> Option<Rule> {
         return Some(Rule::WaveWide);
     }
     if (h == RESOLVE_VOLUMETRICS && resolve_volumetrics_wide()) || (h == MATERIAL_TILES_INITIAL && material_tiles_wide()) {
+        return Some(Rule::WaveWide);
+    }
+    if HAIR_SHADOWS.contains(&h) && hair_shadows_wide() && super::host_vendor() != super::Vendor::Intel {
         return Some(Rule::WaveWide);
     }
     if super::tiled_shadows_stripped() && TILED_SHADOW_PAIRS.contains(&h) {
@@ -1254,7 +1264,7 @@ mod tests {
 
     #[test]
     fn the_local_wave_bodies_name_the_shadow_mask_programs() {
-        assert_eq!(super::LOCAL_WAVE_BODY.len(), 3);
+        assert_eq!(super::LOCAL_WAVE_BODY.len(), 5);
         for &(h, parts) in super::LOCAL_WAVE_BODY {
             assert!(parts.iter().all(|&(from, to)| from < to) && parts.is_sorted_by(|a, b| a.1 < b.0), "{h:016x}");
             assert_eq!(rule_of(h), Some(Rule::WaveWide), "{h:016x}");
@@ -1264,7 +1274,7 @@ mod tests {
 
     #[test]
     fn the_light_words_lie_in_the_local_wave_bodies() {
-        assert_eq!(super::LIGHT_WORDS.len(), 2);
+        assert_eq!(super::LIGHT_WORDS.len(), 4);
         for &(h, words) in super::LIGHT_WORDS {
             let body = super::LOCAL_WAVE_BODY.iter().find(|e| e.0 == h).expect("a program with a local wave body").1;
             for &(from, to) in words {
@@ -1274,6 +1284,22 @@ mod tests {
             assert_eq!(l.light_words, if l.local_wave_body.is_empty() || !super::light_words_shared() { &[] } else { words });
         }
         assert!(lowering_of(0).light_words.is_empty());
+    }
+
+    #[test]
+    fn the_hair_shadow_programs_take_branches_by_the_wave_but_on_intel() {
+        use super::super::Vendor;
+        let was = super::super::profile::TEST_VENDOR.get();
+        for vendor in [Vendor::Nvidia, Vendor::Amd, Vendor::Intel] {
+            super::super::profile::TEST_VENDOR.set(Some(vendor));
+            let wide = super::hair_shadows_wide() && vendor != Vendor::Intel;
+            for h in super::HAIR_SHADOWS {
+                let listed = WHOLE.iter().find(|e| e.0 == h).map(|e| e.1);
+                assert_eq!(rule_of(h), if wide { Some(Rule::WaveWide) } else { listed }, "{h:016x} {vendor:?}");
+                assert!(wide || lowering_of(h).local_wave_body.is_empty(), "{h:016x} {vendor:?}");
+            }
+        }
+        super::super::profile::TEST_VENDOR.set(was);
     }
 
     #[test]
@@ -1289,6 +1315,7 @@ mod tests {
             "COROQ_CUBE_ARRAYS",
             "COROQ_EVEN_WAITS",
             "COROQ_GI_LOW_HISTORY",
+            "COROQ_HAIR_SHADOWS_WIDE",
             "COROQ_LAMP_SHADOW_FENCE",
             "COROQ_LIGHT_WORDS_SHARED",
             "COROQ_LOCAL_WAVE_BODY",
