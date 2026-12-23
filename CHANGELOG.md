@@ -420,6 +420,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher:** Options of the game that Coroq holds at a lower level say so, as in F10: Ray-traced sun shadows,
   Ray-traced local shadows, Light through thin surfaces, Tree tessellation. A higher level could be picked and did
   nothing, without a word.
+- **Launcher:** Aspect ratio gives the size the game draws and the size shown, as Resolution does.
 
 ## [1.3.2] - 2026-12-23
 

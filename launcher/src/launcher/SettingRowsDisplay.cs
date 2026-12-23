@@ -86,6 +86,7 @@ internal sealed partial class Shell {
             i => { OutputShapes.SetShape(g,shapes[i]); SaveGraphics(g); },Array.IndexOf(shapes,OutputShapes.ShapeDefault(g)))
             .Locked(n.Console == "series-s" && !Product.Enabled("COROQ_SHAPES_SERIES_S") ? ForcedBy("COROQ_SHAPES_SERIES_S") : null);
         row.Clear = delegate { OutputShapes.ShapeAgain(g); SaveGraphics(g); };
+        foreach (var size in ResolutionLine(n).Facts.Take(2)) row.Fact(size[0],size[1],size[2] != null);
         foreach (string x in OutputShapes.Shapes.Except(shapes)) row.Note(T("pair",name(x),GameMenu.Format(M("resolution.untested"),ConsoleName(OutputShapes.Untested(n.Console,x)))));
         return row;
     }
