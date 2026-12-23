@@ -14,16 +14,24 @@ internal static class OptimizeChecks {
         var game = new GameEntry { console = "series-x", shaders = "ready", prepared = 4210 };
         var p = new Preferences { streamBudget = 5000 };
         var diff = Optimizer.Diff(t,g,game,p,false);
-        Check(diff.Select(c => c.Key).SequenceEqual(new[]{"upscalerMode","frameRate","console","streamBudget"}),"diff, by importance: " + String.Join(",",diff.Select(c => c.Key)));
+        Check(diff.Select(c => c.Key).SequenceEqual(new[]{"upscalerMode","console","streamBudget"}),"diff, by importance: " + String.Join(",",diff.Select(c => c.Key)));
         var rtOff = GraphicsSettings.Defaults(); rtOff.DlssMode = "quality"; rtOff.RayTracingMode = "off";
         Check(Optimizer.Diff(t,rtOff,game,p,false).Any(c => c.Key == "rayTracing") && !diff.Any(c => c.Key == "rayTracing"),"ray tracing: off is a difference, absent is not");
+        foreach (string limit in new[]{"0","120","60","30",null}) {
+            var limited = GraphicsSettings.Defaults(); limited.MenuFrameRate = limit;
+            var rate = Optimizer.Diff(t,limited,game,p,false).FirstOrDefault(c => c.Key == "frameRate");
+            Check((rate != null) == (limit == "60" || limit == null),"the frame rate is advised where it acts: " + limit);
+            if (rate == null) continue;
+            Optimizer.Apply(new[]{ rate },t,limited,game,p,false);
+            Check(limited.MenuFrameRate == "30","and the advice acts: " + limit);
+        }
         var console = diff.First(c => c.Key == "console");
         Check((string)console.Now == "series-x" && (string)console.Picked == "series-s" && console.Reason == "vram","console change");
         Check(Optimizer.Same(t,g,game,p,false).SequenceEqual(new[]{"upscaler","rayTracing","frameGeneration","textureDetail","reflex","cardBudget","display"}),"same");
         Check(Optimizer.Diff(t,g,game,p,true).Any(c => c.Key == "display"),"wide display");
         var before = Optimizer.Remember(g,game,p);
         Optimizer.Apply(diff.Where(c => c.Key != "console" && c.Key != "streamBudget"),t,g,game,p,false);
-        Check(g.DlssMode == "performance" && g.TitleFrameRate == "30" && GraphicsSettings.RayTracingInEffect(g.RayTracingMode) == "dxr","partial: image applied");
+        Check(g.DlssMode == "performance" && g.MenuFrameRate == "0" && g.TitleFrameRate == null && GraphicsSettings.RayTracingInEffect(g.RayTracingMode) == "dxr","partial: image applied");
         Check(game.console == "series-x" && game.shaders == "ready" && game.prepared == 4210 && p.streamBudget == 5000,"partial: rest kept");
         Check(Optimizer.Diff(t,g,game,p,false).Select(c => c.Key).SequenceEqual(new[]{"console","streamBudget"}),"partial: what is left");
         Optimizer.Apply(Optimizer.Diff(t,g,game,p,false),t,g,game,p,false);
@@ -74,7 +82,7 @@ internal static class OptimizeChecks {
         Check(radeon.Upscaler == "off" && (none == null || none.Reason == null),"no upscaler: no reason for its mode");
         var shortRam = Tuning.For(pc("NVIDIA GeForce RTX 4070",12,8),true);
         var p = new Preferences { streamBudget = 0 };
-        var gs = GraphicsSettings.Defaults(); gs.TitleFrameRate = "60";
+        var gs = GraphicsSettings.Defaults(); gs.MenuFrameRate = "60";
         Check(shortRam.Console == "series-s" && change(shortRam,game,p,gs,"console").Reason == "ram" && change(shortRam,game,p,gs,"streamBudget").Reason == "ram"
             && change(shortRam,game,p,gs,"frameRate").Reason == "ram","8 GB of memory with a 12 GB card: the memory said");
         var shortVram = Tuning.For(pc("NVIDIA GeForce RTX 4060",8,32),true);

@@ -58,7 +58,7 @@ internal static class Optimizer {
             case "upscalerMode": return Paced(new TuneChange { Key = key, Now = g.DlssMode, Picked = t.DlssMode },t,t.Upscaler == "dlss" || t.Upscaler == "fsr" || t.Upscaler == "xess");
             case "frameGeneration": return t.AdvisedBase > 0 && !t.BaseMeasured ? new TuneChange { Key = key, Now = g.FrameGeneration, Picked = t.FrameGeneration ?? "off",
                 Reason = "unmeasured" } : Paced(new TuneChange { Key = key, Now = g.FrameGeneration, Picked = t.FrameGeneration ?? "off" },t,true);
-            case "frameRate": return new TuneChange { Key = key, Now = g.TitleFrameRate, Picked = t.FrameRate, Reason = t.FrameRate == "30" ? t.FrameRateBy : null };
+            case "frameRate": return g.Cap != 30 ? null : new TuneChange { Key = key, Now = g.TitleFrameRate, Picked = t.FrameRate, Reason = t.FrameRate == "30" ? t.FrameRateBy : null };
             case "rayTracing": return new TuneChange { Key = key, Now = GraphicsSettings.RayTracingInEffect(g.RayTracingMode), Picked = GraphicsSettings.RayTracingFor(t) };
             case "textureDetail": return new TuneChange { Key = key, Now = g.TextureDetail, Picked = t.TextureDetail, Reason = "vram" };
             case "reflex": return t.Reflex != "on" ? null : new TuneChange { Key = key, Now = g.Reflex, Picked = t.Reflex, Reason = "nvidia" };

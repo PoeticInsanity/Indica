@@ -751,6 +751,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   exact. The compilers make next to nothing more out of them: no instruction on NVIDIA cards, 18 out of 56,295 on AMD
   cards. The shaders are prepared again once. `COROQ_FASTFP_WHOLE_POSITIONS=0` gives the programs of before, to the
   byte.
+- **Launcher:** `coroq-cli recommend` no longer advises 30 or 60 images per second to a player without a limit, or with
+  a limit of 120. Its `--apply` changed nothing there, and an agent that wrote the advice in the settings itself held the
+  game at that rate. It is given where it acts: with a limit of 60 or 40, or with the game's own.
 
 ## [1.4.2] - 2026-12-23
 
