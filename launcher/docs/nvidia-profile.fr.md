@@ -14,7 +14,7 @@ Le profil contient `coroq-engine.exe` et les exécutables des jeux de votre bibl
 
 | Paramètre | Valeur | Pourquoi |
 | --- | --- | --- |
-| Espace d'adresses du tas de shaders | 2 Go (Automatique, 1 Go si la mémoire de la carte n'est pas connue ; 1 ou 2 Go au choix), au lieu des 512 Mo par défaut du pilote en DirectX 12 | plus de place pour les shaders, ceux du lancer de rayons compris |
+| Espace d'adresses du tas de shaders | 2 Go (Automatique, 1 Go si la mémoire de la carte n'est pas connue ; 1 ou 2 Go au choix), au lieu des 512 Mo par défaut du pilote en DirectX 12 | plus de place pour les shaders, ceux du ray tracing compris |
 | Taille du cache de shaders du pilote | 10 Go | le pilote ouvre tout son cache de shaders à chaque démarrage ; un cache plus petit garde cette mémoire basse, et les pipelines du moteur lui laissent peu à compiler |
 | Resizable BAR | activé, jusqu'à 1 Go, si le PC l'a activé et si le paramètre **Resizable BAR** n'est pas coupé | le moteur écrit directement dans la mémoire de la carte |
 

@@ -11,7 +11,7 @@ Changer les paramètres du jeu sans en sortir : ouvrir le menu, trouver une lign
 | Page | Ce qu'on y trouve |
 | --- | --- |
 | [Paramètres rapides](f10-quick.fr.md) | Un préréglage pour toute l'image, et les lignes que les joueurs changent le plus |
-| [Graphismes](f10-graphics.fr.md) | Mise à l'échelle, FPS, génération d'images, lancer de rayons, textures, ombres, distances, mémoire |
+| [Graphismes](f10-graphics.fr.md) | Mise à l'échelle, FPS, génération d'images, ray tracing, textures, ombres, distances, mémoire |
 | [Affichage](f10-display.fr.md) | La fenêtre, la résolution, la luminosité et le HDR, la caméra, les effets d'écran |
 | [Commandes](f10-controls.fr.md) | Le clavier, la souris, la manette, la direction |
 | [Son](f10-sound.fr.md) | La sortie, le volume, les haut-parleurs, la latence |

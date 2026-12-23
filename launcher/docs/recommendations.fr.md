@@ -37,9 +37,9 @@ L'**Aperçu** prévient quand les paramètres sont trop lourds pour cette carte 
 | **Mode de mise à l'échelle** | D'après la cadence de base, [plus bas](#mode-de-mise-à-l-échelle-et-génération-d-images) |
 | **Génération d'images** | Désactivée, ou ×2 quand une mesure sur ce PC la demande, [plus bas](#mode-de-mise-à-l-échelle-et-génération-d-images) |
 | **NVIDIA Reflex**, ou l'option de latence propre à la carte | Activé |
-| **Lancer de rayons** | Activé avec une carte DXR 1.1, désactivé sur une Intel Arc |
+| **Ray tracing** | Activé avec une carte DXR 1.1, désactivé sur une Intel Arc |
 | **Détail des textures** | **Complet** dès 12 Go de mémoire vidéo, **1 niveau en moins** dès 8 Go, **2 niveaux en moins** en dessous. Une carte de 8 Go reste à **1 niveau en moins** |
-| Qualité des ombres et du lancer de rayons | Celle du jeu |
+| Qualité des ombres et du ray tracing | Celle du jeu |
 | **Distance d'affichage**, **Densité de la foule**, **Densité du trafic** | 100 % |
 
 ## Console et mémoire de streaming
@@ -65,10 +65,10 @@ L'**Aperçu** prévient quand les paramètres sont trop lourds pour cette carte 
 GeForce RTX 2060, RTX 3050 6 Go, GTX 1660, Arc A380. Windows laisse au jeu un peu plus de 5 Go d'une telle carte, et moins avec un navigateur ouvert. Un nouveau jeu y démarre avec moins à tenir :
 
 - la **Series S**, et 1080 lignes affichées au plus, quel que soit l'écran ;
-- le préréglage **Performance** : mise à l'échelle en Performance, donc 960 × 540 à dessiner en 1080p, ombres et lancer de rayons allégés, distance d'affichage à 80 %, foule et trafic à 70 % ;
+- le préréglage **Performance** : mise à l'échelle en Performance, donc 960 × 540 à dessiner en 1080p, ombres et ray tracing allégés, distance d'affichage à 80 %, foule et trafic à 70 % ;
 - des textures deux niveaux en dessous, et pas de génération d'images.
 
-Chacun de ces choix reste à vous. En jeu, quand la carte est pleine, le moteur y garde ce qui se dessine et les structures du lancer de rayons, et déplace d'abord les textures et les tampons du jeu vers la mémoire du PC.
+Chacun de ces choix reste à vous. En jeu, quand la carte est pleine, le moteur y garde ce qui se dessine et les structures du ray tracing, et déplace d'abord les textures et les tampons du jeu vers la mémoire du PC.
 
 `COROQ_SIX_GB_CARD=0`, posé avant de démarrer le lanceur, donne à une telle carte les réglages et les règles d'une carte de 8 Go.
 
@@ -83,7 +83,7 @@ La base est la cadence sans génération d'images. Le lanceur choisit le mode de
 
 D'où vient la base :
 
-- **Après une partie sur cette carte** : la base mesurée pendant votre dernière partie, sur 2 minutes ou plus de jeu dans le monde (menus et chargements exclus), sur la console choisie par le lanceur, et avec le lancer de rayons activé quand il est conseillé. Les autres modes sont déduits de cette mesure.
+- **Après une partie sur cette carte** : la base mesurée pendant votre dernière partie, sur 2 minutes ou plus de jeu dans le monde (menus et chargements exclus), sur la console choisie par le lanceur, et avec le ray tracing activé quand il est conseillé. Les autres modes sont déduits de cette mesure.
 - **Avant** : une estimation pour la famille de la carte, tirée des résultats de benchmark. Une carte hors de la liste suit sa mémoire.
 
 Dans les deux cas, la base n'est jamais comptée au-dessus de la cadence du jeu lui-même. Après une partie, la mesure peut changer ce que règle **Équilibré** : choisissez-le de nouveau pour prendre les nouvelles valeurs.

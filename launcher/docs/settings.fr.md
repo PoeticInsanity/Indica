@@ -70,7 +70,7 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | `reflex` | NVIDIA Reflex | `off`, `on`, `boost` | `on` | En direct |
 | `anti_lag` | AMD Anti-Lag 2 | `true`, `false` | `true` | En direct |
 | `vendor_latency` | AMD Anti-Lag 2, Intel XeLL | `true`, `false` | `false` | Prochain lancement |
-| `ray_tracing_mode` | Lancer de rayons | `dxr`, `off` ou `null` | `dxr` | Prochain lancement |
+| `ray_tracing_mode` | Ray tracing | `dxr`, `off` ou `null` | `dxr` | Prochain lancement |
 | `dlss_rr` | DLSS Ray Reconstruction | `true`, `false` ou `null` | `false` | En direct |
 | `fsr_rr` | AMD FSR Ray Regeneration | `true`, `false` ou `null` | `false` | En direct |
 | `rt_off_light` | Éclairage de repli sans RT | `uniform`, `off` | `uniform` | Prochain lancement |

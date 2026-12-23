@@ -2,11 +2,11 @@
 
 `Docs / Menu en jeu (F10) / Graphismes`
 
-La façon dont le jeu est dessiné : quoi changer pour plus de fluidité, pour une image plus fine, ou quand la mémoire vidéo manque.
+Quoi changer pour plus de FPS, pour une image plus nette, ou quand la VRAM manque.
 
-**Sur cette page :** [Mise à l'échelle](#mise-à-l-échelle) · [FPS et latence](#fps-et-latence) · [Éclairage](#éclairage) · [Détails](#détails) · [Mise à l'échelle avancée](#mise-à-l-échelle-avancée) · [Génération d'images avancée](#génération-d-images-avancée) · [Lancer de rayons avancé](#lancer-de-rayons-avancé) · [Les paramètres du jeu lui-même](#les-paramètres-du-jeu-lui-même) · [Régularité des images](#régularité-des-images) · [Mémoire](#mémoire) · [Autres paramètres du jeu](#autres-paramètres-du-jeu)
+**Sur cette page :** [Mise à l'échelle](#mise-à-l-échelle) · [FPS et latence](#fps-et-latence) · [Éclairage](#éclairage) · [Détails](#détails) · [Mise à l'échelle avancée](#mise-à-l-échelle-avancée) · [Génération d'images avancée](#génération-d-images-avancée) · [Ray tracing avancé](#ray-tracing-avancé) · [Les paramètres du jeu lui-même](#les-paramètres-du-jeu-lui-même) · [Régularité des images](#régularité-des-images) · [Mémoire](#mémoire) · [Autres paramètres du jeu](#autres-paramètres-du-jeu)
 
-À droite du titre, deux tailles : ce que le jeu dessine, puis ce qui arrive à l'écran, par exemple 1707 × 960 → 2560 × 1440.
+À droite du titre, deux résolutions : celle du rendu, puis celle envoyée à l'écran, par exemple 1707 × 960 → 2560 × 1440.
 
 La mise à l'échelle, les FPS, l'éclairage et les détails sont sur la page. Tout ce qui suit est dans des volets.
 
@@ -14,10 +14,11 @@ La mise à l'échelle, les FPS, l'éclairage et les détails sont sur la page. T
 
 | Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
-| **Mise à l'échelle** | Calcule l'image en résolution plus basse, puis l'agrandit : plus de FPS. Désactivé : le jeu fait sa propre mise à l'échelle, à partir de son échelle de rendu ; en Series S, FSR la fait à la place de la console. Seul ce que cette carte accepte est proposé ; sur une carte RTX, l'aide dit pourquoi DLSS manque. | Désactivé, DLSS, FSR, XeSS | DLSS si la carte l'a, XeSS sur Intel Arc, sinon FSR | courte pause |
-| **Mode de mise à l'échelle** | De combien elle est plus petite. Plus bas : plus de FPS, image moins nette. Sans DLSS, DLAA s'appelle AA natif. Une taille qui casse l'image à cette résolution est grisée. | Ultra performance, Performance, Équilibré, Qualité, Ultra qualité, DLAA (natif), Personnalisé | Celui conseillé pour la carte | courte pause |
-| **Résolution interne** | La part de la résolution de sortie, sur chaque côté. Affichée avec **Ultra qualité** et **Personnalisé**. | 33 % à 100 % | 75 % | courte pause |
-| **Netteté** | Affine l'image mise à l'échelle. Avec DLSS : NIS ou CAS, plus doux sur les contours marqués, avec moins de halos. Avec FSR : RCAS ou NIS ; passer de l'un à l'autre attend le prochain lancement. Avec XeSS : NIS. | Désactivé, puis 1 à 10 pour chaque filtre | Désactivé | tout de suite |
+| **Mise à l'échelle** | Calcule l'image en résolution plus basse, puis l'agrandit : plus de FPS. Désactivé : le jeu fait sa propre mise à l'échelle, à partir de son échelle de rendu ; en Series S, FSR la fait à la place de la console. Seul ce que cette carte prend en charge est proposé ; sur une carte RTX, l'aide dit pourquoi DLSS manque. | Désactivé, DLSS, FSR, XeSS | DLSS si la carte l'a, XeSS sur Intel Arc, sinon FSR | courte pause |
+| **Version de FSR** | Affichée avec FSR. Auto : FSR 4 sur les Radeon RX 9000, FSR 3.1 sur les autres cartes. FSR 4 est plus net, mais coûte plus de FPS ; FSR 4 léger en coûte moins. Les GeForce et les Arc n'ont que FSR 4 léger. L'aide donne la version conseillée pour la carte. Une version que la carte ne prend pas en charge est grisée. Sur les cartes autres que les Radeon RX 9000, le jeu utilise FSR 3.1 pendant que les shaders de FSR 4 se préparent. Si le pilote refuse FSR 4, le jeu utilise FSR 3.1 jusqu'à sa fermeture. | Auto, FSR 4, FSR 4 léger, FSR 3.1 | Auto | prochain lancement |
+| **Mode de mise à l'échelle** | Fixe la résolution de rendu. Plus bas : plus de FPS, image moins nette. Sans DLSS, DLAA s'appelle AA natif. Un mode qui casse l'image à cette résolution est grisé. | Ultra performance, Performance, Équilibré, Qualité, Ultra qualité, DLAA (natif), Personnalisé | Celui conseillé pour la carte | courte pause |
+| **Résolution interne** | Pourcentage de la résolution de sortie, sur chaque côté. Affichée avec **Ultra qualité** et **Personnalisé**. | 33 % à 100 % | 75 % | courte pause |
+| **Netteté** | Rend plus nette l'image mise à l'échelle. Avec DLSS : NIS ou CAS, plus doux sur les contours marqués, avec moins de halos. Avec FSR : RCAS ou NIS ; passer de l'un à l'autre attend le prochain lancement. Avec XeSS : NIS. | Désactivé, puis 1 à 10 pour chaque filtre | Désactivé | tout de suite |
 | **Échelle de rendu** | Celle du jeu lui-même. Affichée quand **Mise à l'échelle** est désactivée. | 1/2 à 1/1 | celle du jeu | courte pause |
 | **Anticrénelage temporel** | Le lissage du jeu lui-même ; 0 le désactive. Affiché quand **Mise à l'échelle** est désactivée : DLSS, FSR et XeSS apportent le leur. | 0, 1, 2 | 1, comme sur console | courte pause |
 
@@ -27,7 +28,7 @@ La mise à l'échelle, les FPS, l'éclairage et les détails sont sur la page. T
 | --- | --- | --- | --- | --- |
 | **Limite de FPS** | Les FPS affichés à ne pas dépasser, images générées comprises. Le jeu fixe 30 FPS, comme sur console. | Celle du jeu, 20, 30, 40, 60, 120 FPS, Illimité | Illimité | tout de suite |
 | **La limite porte sur** | Ce que compte la limite pendant la génération. FPS affichés : les images générées restent sous la limite. FPS rendus : la limite compte les images rendues, la génération s'y ajoute. | FPS affichés, FPS rendus | FPS affichés | tout de suite |
-| **Génération d'images** | Ajoute des images entre celles que dessine le jeu. Garde la faible latence activée : Reflex sur une carte GeForce, celle de Coroq sur les autres. Dynamique suit la fréquence de l'écran. | Désactivé, ×2, ×3, ×4, ×5, ×6, ×8, Dynamique | Désactivé | courte pause |
+| **Génération d'images** | Ajoute des images entre celles rendues par le jeu. Garde la faible latence activée : Reflex sur une carte GeForce, celle de Coroq sur les autres. Dynamique suit la fréquence de l'écran. | Désactivé, ×2, ×3, ×4, ×5, ×6, ×8, Dynamique | Désactivé | courte pause |
 | **Générateur d'images** | Ce qui fabrique ces images. Affiché quand la carte laisse le choix. | DLSS, FSR, XeSS | DLSS si la carte le fait, XeSS sur Intel Arc, sinon FSR | courte pause ; vers XeSS ou depuis XeSS, prochain lancement |
 | **Génération automatique** | Suspend la génération quand le jeu tombe sous 30 FPS et la reprend à 40, si la mémoire vidéo le permet. | Désactivé, Activé | Désactivé | tout de suite |
 | **NVIDIA Reflex**, **AMD Anti-Lag 2** ou **Intel XeLL** | Réduit la latence entre vos commandes et l'image. La ligne est celle de votre carte. Tant que XeSS génère des images, Intel XeLL s'en charge sur toutes les cartes ; quand c'est FSR, ou DLSS sur RTX 40 et 50, la faible latence de Coroq agit, même si la ligne est désactivée, sauf si Anti-Lag 2 ou XeLL est au travail. Elle n'a été mesurée que sur une carte GeForce pour l'instant : pas de chiffre pour AMD ni Intel. Sur une carte GeForce, la faible latence de Coroq remplace aussi l'attente de Reflex sans génération d'images, et coûte moins de FPS ; Reflex prend le relais quand la limite de FPS ou l'écran bride le jeu. Boost garde les fréquences du GPU élevées dans les deux cas. | Désactivé, Activé, Boost | Activé avec Reflex, Désactivé avec les deux autres | tout de suite ; la première activation d'Anti-Lag 2 ou de XeLL attend le prochain lancement |
@@ -42,19 +43,19 @@ Ce que chaque carte peut ajouter (les deux lignes nommées ici sont dans [Géné
 | Intel Arc | XeSS de ×2 à ×4, selon ce que permet son pilote |
 | Toutes les cartes | FSR ×2, et XeSS ×2 |
 
-- Attendez-vous à plus de latence et de défauts d'image quand le jeu dessine de lui-même moins de 40 FPS, à ×6 ou plus sur une RTX 20, 30 ou 40, et sur une carte de 8 Go. Le menu prévient quand c'est le cas.
-- Quand **Mise à l'échelle** est désactivée, la génération d'images DLSS fait dessiner le jeu à la taille de DLSS Qualité.
+- Attendez-vous à plus de latence et de défauts d'image quand le jeu tourne à moins de 40 FPS avant la génération, à ×6 ou plus sur une RTX 20, 30 ou 40, et sur une carte de 8 Go ou moins. Le menu prévient quand c'est le cas.
+- Quand **Mise à l'échelle** est désactivée, la génération d'images DLSS fait tourner le jeu à la résolution de DLSS Qualité.
 - Sur une Radeon RX 9000, le pilote AMD (26.10.1 ou plus récent) peut gérer lui-même la régularité des images de FSR, quand le jeu démarre avec la génération d'images activée et **Frame Warp** désactivé : en plein écran, avec un rafraîchissement variable (VRR) et **Autoriser le tearing** activés. C'est le pilote qui décide, et il n'indique pas s'il le fait.
 
 ## Éclairage
 
 | Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
-| **Lancer de rayons** | Désactivé, la carte est moins chargée : les ombres du soleil viennent alors des cartes d'ombres du jeu, et les intérieurs perdent leur lumière indirecte. Verrouillé sur une carte sans DXR 1.1. | Désactivé, Activé | Activé | prochain lancement |
-| **Qualité du lancer de rayons** | Règle ensemble les six premières lignes de [Lancer de rayons avancé](#lancer-de-rayons-avancé). Mixte quand elles diffèrent. | Faible, Moyenne, Élevée, Ultra | celle du jeu | prochain lancement |
-| **DLSS Ray Reconstruction** | Moins de grain dans les ombres et l'éclairage par rayons, mais coûte des FPS. NVIDIA RTX, avec DLSS. Verrouillé sans lancer de rayons. | Désactivé, Activé | Désactivé | tout de suite |
-| **AMD FSR Ray Regeneration** | Prend la place de la ligne précédente sur Radeon RX 9000, avec FSR. Expérimental : surveillez le flou et les traînées dans les ombres et les reflets. Verrouillé sans lancer de rayons. | Désactivé, Activé | Désactivé | tout de suite |
-| **Éclairage de repli sans RT** | Une lumière ambiante uniforme à la place de la lumière indirecte. Désactivé garde celle du jeu. Affiché sans lancer de rayons. | Désactivé, Activé | Activé | prochain lancement |
+| **Ray tracing** | Désactivé : moins de charge GPU. Les ombres du soleil utilisent alors les shadow maps du jeu, et les intérieurs perdent leur éclairage indirect. Verrouillé sur une carte sans DXR 1.1. | Désactivé, Activé | Activé | prochain lancement |
+| **Qualité du ray tracing** | Règle ensemble les six premières lignes de [Ray tracing avancé](#ray-tracing-avancé). Mixte quand elles diffèrent. | Faible, Moyenne, Élevée, Ultra | celle du jeu | prochain lancement |
+| **DLSS Ray Reconstruction** | Moins de grain dans les ombres et l'éclairage en ray tracing, mais coûte des FPS. NVIDIA RTX, avec DLSS. Verrouillé sans ray tracing. | Désactivé, Activé | Désactivé | tout de suite |
+| **AMD FSR Ray Regeneration** | Remplace la ligne précédente sur Radeon RX 9000, avec FSR. Expérimental : surveillez le flou et les traînées dans les ombres et les reflets. Verrouillé sans ray tracing. | Désactivé, Activé | Désactivé | tout de suite |
+| **Éclairage de repli sans RT** | Une lumière uniforme à l'intérieur, et dehors là où la lumière indirecte du jeu est plus sombre. Désactivé garde seulement celle du jeu. Affiché sans ray tracing. | Désactivé, Activé | Activé | prochain lancement |
 
 ## Détails
 
@@ -71,22 +72,21 @@ Ce que chaque carte peut ajouter (les deux lignes nommées ici sont dans [Géné
 
 ## Mise à l'échelle avancée
 
-Les valeurs par défaut des trois premières lignes conviennent à presque toutes les cartes. DLSS 5, lui, est à essayer librement.
+Les valeurs par défaut des deux premières lignes conviennent à presque toutes les cartes. DLSS 5, lui, est à essayer librement.
 
 | Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Modèle DLSS** | Affiché avec DLSS. Par défaut : K sur RTX 20 et 30 ; sur RTX 40 et 50, K en DLAA, Qualité et Équilibré, M en Performance, L en Ultra performance. Recommandé : cette table sur toutes les cartes. | Par défaut, Recommandé, J, K, L, M | Par défaut | prochain lancement |
-| **Version de FSR** | Affichée avec FSR. Auto : FSR 4 sur les Radeon RX 9000, FSR 3.1 sur les autres cartes. | Auto, FSR 4, FSR 3.1 | Auto | prochain lancement |
-| **Taille de rendu sur une grille de 16 pixels** | Arrondit la taille dessinée à des blocs entiers de 16 pixels. Désactivé garde la taille exacte. | Désactivé, Activé | Activé | prochain lancement |
-| **DLSS 5** | Expérimental, RTX 40 et 50. Rendu neuronal sur l'image finale, avant la génération d'images. Auto réduit sa taille de travail quand la carte ne suit plus, jamais sous 50 %. Son fichier est livré avec Coroq : rien à télécharger. Non officiel sur RTX 40 : NVIDIA ne le propose pas encore sur ces cartes, et l'activer prend effet au prochain lancement. | Désactivé, Auto, Activé | Désactivé | tout de suite |
+| **Taille de rendu sur une grille de 16 pixels** | Arrondit les tailles de rendu mises à l'échelle à des tuiles entières de 16 pixels. Désactivé garde la taille exacte. | Désactivé, Activé | Activé | prochain lancement |
+| **DLSS 5** | Expérimental, RTX 40 et 50. Rendu neuronal sur l'image finale, avant la génération d'images. Auto réduit sa résolution quand le GPU ne suit plus, jamais sous 50 %. Son fichier est livré avec Coroq : rien à télécharger. Non officiel sur RTX 40 : NVIDIA ne le propose pas encore sur ces cartes, et l'activer prend effet au prochain lancement. | Désactivé, Auto, Activé | Désactivé | tout de suite |
 
 Tant que **DLSS 5** est sur Auto ou Activé, ses propres lignes suivent :
 
 | Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
-| **Résolution de DLSS 5** | La part de chaque côté à laquelle le modèle travaille, et l'essentiel du coût : 50 % fait un quart des pixels. En Auto, la plus grande taille utilisée. | 25, 50, 75, 100 % | 100 % | tout de suite |
-| **Passes de DLSS 5** | Nombre de fois où le modèle travaille chaque image. Chaque passe coûte à peu près autant que la première. Une carte de 8 Go n'en fait qu'une. | 1, 2, 3 | 1 | tout de suite |
-| **Force de DLSS 5** | La part de l'image neuronale dans le mélange. Plus bas garde davantage la lumière d'origine, au même coût. | 20, 40, 60, 80, 100 % | 100 % | tout de suite |
+| **Résolution de DLSS 5** | La résolution à laquelle DLSS 5 travaille. Elle décide de l'essentiel du coût pour le GPU : 50 % fait un quart des pixels. En Auto, la plus haute utilisée. | 25, 50, 75, 100 % | 100 % | tout de suite |
+| **Passes de DLSS 5** | Nombre de fois où le modèle traite chaque image. Chaque passe coûte à peu près autant que la première. Une carte de 8 Go n'en fait qu'une. | 1, 2, 3 | 1 | tout de suite |
+| **Force de DLSS 5** | La part de l'image neuronale mélangée à celle du jeu. Plus bas garde davantage de l'éclairage d'origine, au même coût pour le GPU. | 20, 40, 60, 80, 100 % | 100 % | tout de suite |
 | **Style de DLSS 5** | Naturel reste le plus proche de la lumière et des ombres du jeu. | Naturel, Standard, Cinématique | Naturel | tout de suite |
 | **Détail local de DLSS 5** | Sa force sur les structures fines. | Par défaut, 0 à 200 % | Par défaut | tout de suite |
 | **Tonalité locale de DLSS 5** | Sa force sur la luminosité et le contraste locaux. | Par défaut, 0 à 200 % | Par défaut | tout de suite |
@@ -102,16 +102,16 @@ Tant que **DLSS 5** est sur Auto ou Activé, ses propres lignes suivent :
 | **Pause dans les menus du jeu** | Arrête la génération d'images tant qu'un menu du jeu est ouvert. | Désactivé, Activé | Activé | prochain lancement |
 | **Frame Warp** | Expérimental. Rend la caméra plus réactive : chaque image est tournée selon votre dernier mouvement juste avant l'affichage. Avec une RTX 20 ou 30 ou une Intel Arc, la génération d'images utilise alors FSR, en ×2. | Désactivé, Activé | Désactivé | tout de suite |
 | **Rotation maximale** | Affichée avec **Frame Warp**. Plus haut, l'image suit des rotations plus rapides, mais les bords se voient davantage. | 1°, 1,5°, 1,9°, 2,5°, 3°, 4° | 1,9° | tout de suite |
-| **Bords** | Affichés avec **Frame Warp**. Ce qui remplit la bande que la rotation découvre sur les côtés de l'écran. | Miroir, Étirés | Miroir | tout de suite |
+| **Bords** | Affichés avec **Frame Warp**. Ce qui remplit le vide laissé par la rotation au bord de l'écran. | Miroir, Étirés | Miroir | tout de suite |
 | **Débloquer la génération multiple** | Non officiel, RTX 40. DLSS de ×3 à ×6, sans Dynamique. | Désactivé, Activé | Activé | prochain lancement |
 | **Génération d'images DLSS** | Non officiel, RTX 20 et 30. DLSS jusqu'à ×4 ; les fichiers viennent avec Coroq. Tant qu'elle est activée, FSR ne génère pas d'images. Se coupe d'elle-même si une partie ne démarre pas avec elle. | Désactivé, Activé | Activé | prochain lancement |
 
 > [!NOTE]
 > Une ligne non officielle peut cesser de fonctionner après une mise à jour du pilote graphique.
 
-## Lancer de rayons avancé
+## Ray tracing avancé
 
-Les six lignes que **Qualité du lancer de rayons** règle ensemble, chacune à la valeur du jeu par défaut :
+Les six lignes que **Qualité du ray tracing** règle ensemble, chacune à la valeur du jeu par défaut :
 
 | Paramètre | Choix | S'applique |
 | --- | --- | --- |
@@ -124,9 +124,9 @@ Puis :
 
 | Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
-| **Ombres sous Ray Reconstruction** | Affichée avec DLSS Ray Reconstruction. Lui laisse nettoyer les ombres du soleil, ou du soleil et des lampes, à la place du filtre du jeu. | Du jeu, Soleil, Soleil et lampes | Du jeu | prochain lancement |
-| **Attente après un chargement** | Auto : sur les cartes AMD, le lancer de rayons attend environ une seconde après un écran de chargement. | Désactivé, Auto | Auto | prochain lancement |
-| **Ajustement du débruitage RT** | Comment le bruit des reflets et de l'éclairage par rayons est nettoyé. Désactivé garde la façon du jeu. | Désactivé, Auto, Net, Max, Brut | Désactivé | prochain lancement |
+| **Ombres sous Ray Reconstruction** | Affichée avec DLSS Ray Reconstruction. Lui laisse débruiter les ombres du soleil, ou du soleil et des lampes, à la place du filtre du jeu. | Du jeu, Soleil, Soleil et lampes | Du jeu | prochain lancement |
+| **Attente après un chargement** | Auto : sur les cartes AMD, le ray tracing attend environ une seconde après un écran de chargement. | Désactivé, Auto | Auto | prochain lancement |
+| **Ajustement du débruitage RT** | Règle le débruitage des reflets et de l'éclairage en ray tracing. Désactivé garde celui du jeu. | Désactivé, Auto, Net, Max, Brut | Désactivé | prochain lancement |
 | **Éclairage global Ultra** | Laisse l'éclairage global monter en Ultra. Désactivé la limite à Élevée. | Désactivé, Activé | Désactivé | prochain lancement |
 | **Reflets en pleine résolution** | Calcule les reflets à la résolution de rendu entière ; le jeu les calcule à la moitié. Plus nets, pour quatre fois plus de travail : moins de FPS. Absente en Series S. | Désactivé, Activé | Désactivé | prochain lancement |
 
@@ -229,7 +229,7 @@ Dans ce volet, **Distance des textures par catégorie** règle la même distance
 | --- | --- | --- | --- | --- |
 | **Intervalle de synchro** | Utilisé seulement si les FPS du jeu sont à 0. | 1, 2, 3, 4 | celui du jeu | courte pause |
 | **Limite de FPS en arrière-plan** | Tant que la fenêtre du jeu n'est pas au premier plan. | Désactivé, 30 FPS, 60 FPS | Désactivé | tout de suite |
-| **Limite de FPS pour le VRR** | Garde les images affichées juste sous la fréquence de l'écran, comme G-SYNC et FreeSync le demandent : 138 FPS à 144 Hz. Remplace **Limite de FPS**. | Désactivé, Activé | Désactivé | tout de suite |
+| **Limite de FPS pour le VRR** | Limite les FPS juste sous la fréquence de l'écran, comme G-SYNC et FreeSync le demandent : 138 FPS à 144 Hz. Remplace **Limite de FPS**. | Désactivé, Activé | Désactivé | tout de suite |
 
 ## Mémoire
 
@@ -237,9 +237,9 @@ Ce volet porte la mention **Pour l'assistance** : n'y touchez que si l'assistanc
 
 | Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
-| **Limite de VRAM** | Le jeu voit une carte de cette taille. Son budget peut être encore plus bas. | Auto, ou de 4 Go à la taille de votre carte | Auto | prochain lancement |
+| **Limite de VRAM** | Le jeu voit une carte avec cette VRAM. Il peut disposer de moins que cette limite. | Auto, ou de 4 Go à la taille de votre carte | Auto | prochain lancement |
 | **Mémoire partagée des surfaces** | Économise de la mémoire vidéo en la faisant partager entre surfaces de rendu ; peut laisser des [points orange la nuit](troubleshooting.fr.md#des-points-orange-la-nuit). Inutile avec 16 Go ou plus. | Désactivé, Activé, Auto | Auto | prochain lancement |
-| **Budget de textures** | Adaptatif : réduit seulement quand une carte de moins de 10 Go manque de mémoire. Auto : réduit dès le départ sur ces cartes. Réduit : un tiers de la mémoire vidéo sur toutes les cartes, textures moins détaillées. | Adaptatif, Réduit, Auto | Adaptatif | prochain lancement |
+| **Budget de textures** | Adaptatif : réduit seulement quand une carte de moins de 10 Go manque de VRAM. Auto : réduit dès le départ sur ces cartes. Réduit : un tiers de la VRAM sur toutes les cartes, textures moins détaillées. | Adaptatif, Réduit, Auto | Adaptatif | prochain lancement |
 
 Si la carte se remplit, commencez par **Détail des textures** : voir [La carte graphique se remplit](troubleshooting.fr.md#la-carte-graphique-se-remplit).
 

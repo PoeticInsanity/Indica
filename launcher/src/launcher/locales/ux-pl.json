@@ -16,7 +16,7 @@
   "tour_play_body": "Uruchamia grę z jej ustawieniami. Przycisk pokazuje przygotowanie, trwającą grę lub czego brakuje.",
   "tour_help_body": "Gdy coś nie działa: sprawdza ten PC i pliki Coroq oraz przygotowuje raport, który czytasz przed wysłaniem.",
   "tour_bench_body": "Mierzy FPS na stałej trasie, by porównać ustawienia. W grze {0} pokazuje panel wydajności.",
-  "tour_graphics_body": "Obraz, skalowanie, śledzenie promieni, sterowanie i dźwięk, tylko dla tej gry. W grze F10 otwiera te same ustawienia.",
+  "tour_graphics_body": "Obraz, skalowanie, ray tracing, sterowanie i dźwięk, tylko dla tej gry. W grze F10 otwiera te same ustawienia.",
   "tour_news_body": "Zmiany w każdej wersji. Coroq powiadomi o gotowej aktualizacji.",
   "keySearch": "Szukaj w bibliotece gier",
   "keySearchSettings": "Szukaj w ustawieniach",
