@@ -60,12 +60,13 @@ The rows from **Sprint** to **Aim** are listed for On foot, those from **Yaw lef
 
 ## Vehicles and steering
 
-These two rows count for every vehicle:
+These three rows are shared by all vehicles:
 
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
 | **Mouse steering key** | Hold to steer or fly with the mouse. Where a row below is on Always, hold to look around instead. | two keys | none | at once |
 | **Steering keys** | Gradual: the keys turn the wheel little by little, as a stick does. Instant: full lock at once. | Instant, Gradual | Gradual | at once |
+| **Accelerate key** | Cars, bikes and boats. Gradual: the throttle opens little by little while you hold the key, as with a controller trigger. Instant: full throttle at once. | Instant, Gradual | Instant | at once |
 
 ### Vehicle
 

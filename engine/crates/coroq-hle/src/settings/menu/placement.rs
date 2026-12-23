@@ -192,6 +192,7 @@ pub(super) fn items_of(s: &State, id: &str, out: &mut Vec<Item>) {
         "steering.vehicle_speed" => Item::Input(InputRow::SteerSpeed(Steer::Vehicle)),
         "steering.bike_lean" => Item::Input(InputRow::BikeLean),
         "steering.key_ramp" => Item::Input(InputRow::KeySteer),
+        "steering.gas_ramp" => Item::Input(InputRow::KeyGas),
         "steering.boat" => Item::Input(InputRow::SteerMode(Steer::Boat)),
         "steering.boat_speed" => Item::Input(InputRow::SteerSpeed(Steer::Boat)),
         "steering.aircraft" => Item::Input(InputRow::SteerMode(Steer::Aircraft)),

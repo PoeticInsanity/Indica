@@ -20,6 +20,8 @@ const RAMP_REST: f32 = 0.01;
 const RAMP_GAP: Duration = Duration::from_millis(250);
 const RAMP_FIRST: f32 = 1.0 / 60.0;
 const DEAD_ZONE: f32 = 0.24;
+const GAS_START: f32 = 0.3;
+const GAS_RELEASE: f32 = 0.35;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Kind {
@@ -249,15 +251,58 @@ impl Ramp {
     }
 }
 
-static RAMP: Mutex<Ramp> = Mutex::new(Ramp::new());
+#[derive(Clone, Copy, Debug)]
+struct Gas {
+    at: f32,
+    last: Option<Instant>,
+}
+
+impl Gas {
+    const fn new() -> Self {
+        Gas { at: 0.0, last: None }
+    }
+
+    fn step(&mut self, keys: &PadState, now: Instant, ramp_ms: u16) -> f32 {
+        let last = self.last.replace(now);
+        let passed = last.map(|last| now.saturating_duration_since(last)).filter(|passed| *passed <= RAMP_GAP);
+        if passed.is_none() {
+            self.at = 0.0;
+        }
+        let held = keys.right_trigger > 0.0;
+        let choosing_a_weapon = keys.buttons & super::LEFT_SHOULDER != 0;
+        if held && choosing_a_weapon && self.at == 0.0 {
+            return keys.right_trigger;
+        }
+        let whole = f32::from(ramp_ms) / 1000.0;
+        let passed = passed.unwrap_or_default().as_secs_f32();
+        self.at = match held {
+            true if self.at < GAS_START => GAS_START,
+            true => (self.at + passed * (1.0 - GAS_START) / whole).min(1.0),
+            false if keys.left_trigger > 0.0 => 0.0,
+            false => (self.at - passed / (whole * GAS_RELEASE)).max(0.0),
+        };
+        self.at
+    }
+}
+
+static KEYS: Mutex<(Ramp, Gas)> = Mutex::new((Ramp::new(), Gas::new()));
 
 pub(super) fn ease_keys(pad: PadState, driving: bool, all: &SteeringSettings) -> PadState {
-    let mut ramp = RAMP.lock().unwrap_or_else(|e| e.into_inner());
-    if !driving || all.key_ramp == 0 {
+    let mut keys = KEYS.lock().unwrap_or_else(|e| e.into_inner());
+    let (ramp, gas) = &mut *keys;
+    let now = Instant::now();
+    let mut eased = pad;
+    if driving && all.key_ramp != 0 {
+        eased.left_x = ramp.step(pad.left_x, now, all.key_ramp);
+    } else {
         *ramp = Ramp::new();
-        return pad;
     }
-    PadState { left_x: ramp.step(pad.left_x, Instant::now(), all.key_ramp), ..pad }
+    if driving && all.gas_ramp != 0 {
+        eased.right_trigger = gas.step(&pad, now, all.gas_ramp);
+    } else {
+        *gas = Gas::new();
+    }
+    eased
 }
 
 #[cfg(test)]
@@ -291,6 +336,88 @@ mod tests {
             later = stick.mouse((0, 0), start + Duration::from_millis(8 * n), &t);
         }
         assert!(later[0] < pushed[0] / 3.0, "{later:?}");
+    }
+
+    const NOTHING: PadState = PadState {
+        buttons: 0,
+        left_trigger: 0.0,
+        right_trigger: 0.0,
+        left_x: 0.0,
+        left_y: 0.0,
+        right_x: 0.0,
+        right_y: 0.0,
+    };
+    const DRIVE: PadState = PadState { right_trigger: 1.0, ..NOTHING };
+    const BRAKE: PadState = PadState { left_trigger: 1.0, ..NOTHING };
+
+    fn pulled(gas: &mut Gas, keys: PadState, start: Instant, ms: std::ops::Range<u64>) -> Vec<f32> {
+        ms.step_by(4).map(|at| gas.step(&keys, start + Duration::from_millis(at), 700)).collect()
+    }
+
+    #[test]
+    fn the_gas_answers_at_once_and_opens_over_the_time_set() {
+        let start = Instant::now();
+        let mut gas = Gas::new();
+        assert_eq!(gas.step(&NOTHING, start, 700), 0.0);
+        let rise = pulled(&mut gas, DRIVE, start, 4..1000);
+        assert_eq!(rise[0], GAS_START, "past the rest of a trigger at the first poll");
+        assert!(rise.windows(2).all(|two| two[1] >= two[0] && two[1] - two[0] < 0.01), "{rise:?}");
+        let half = rise[350 / 4];
+        assert!((half - (1.0 + GAS_START) / 2.0).abs() < 0.01, "{half}");
+        assert!(rise[690 / 4] < 1.0 && rise[710 / 4] == 1.0, "{:?}", &rise[680 / 4..]);
+    }
+
+    #[test]
+    fn the_gas_lets_go_in_a_third_of_that_time_and_at_once_under_the_brake() {
+        let start = Instant::now();
+        let mut gas = Gas::new();
+        pulled(&mut gas, DRIVE, start, 0..1000);
+        let mut braked = gas;
+        let fall = pulled(&mut gas, NOTHING, start, 1000..1300);
+        assert!(fall[120 / 4] > 0.4 && fall[120 / 4] < 0.6, "{fall:?}");
+        assert!(fall[232 / 4] > 0.0 && fall[252 / 4] == 0.0, "{fall:?}");
+        assert_eq!(pulled(&mut braked, BRAKE, start, 1000..1004), [0.0]);
+        let both = PadState { right_trigger: 1.0, ..BRAKE };
+        assert_eq!(pulled(&mut braked, both, start, 1004..1008), [GAS_START], "the gas opens under the brake too");
+    }
+
+    #[test]
+    fn a_tap_keeps_the_gas_low_and_a_key_pressed_again_goes_on_from_where_it_is() {
+        let start = Instant::now();
+        let mut gas = Gas::new();
+        let tapped: Vec<f32> =
+            (0..20).flat_map(|n| pulled(&mut gas, if n % 2 == 0 { DRIVE } else { NOTHING }, start, n * 60..n * 60 + 60)).collect();
+        assert!(tapped.iter().all(|&v| v < 0.4), "{tapped:?}");
+        let mut gas = Gas::new();
+        pulled(&mut gas, DRIVE, start, 0..1000);
+        let left = *pulled(&mut gas, NOTHING, start, 1000..1060).last().unwrap();
+        let again = pulled(&mut gas, DRIVE, start, 1060..1064)[0];
+        assert!(left > 0.7 && again > left, "{left} {again}");
+        let stalled = gas.step(&DRIVE, start + Duration::from_secs(9), 700);
+        assert_eq!(stalled, GAS_START, "a poll long after the last one starts over");
+    }
+
+    #[test]
+    fn a_press_made_in_the_weapon_wheel_is_whole_and_a_gas_already_open_goes_on() {
+        let start = Instant::now();
+        let choosing = PadState { buttons: super::super::LEFT_SHOULDER, ..DRIVE };
+        let mut gas = Gas::new();
+        assert!(pulled(&mut gas, choosing, start, 0..400).iter().all(|&v| v == 1.0));
+        assert_eq!(pulled(&mut gas, DRIVE, start, 400..404), [GAS_START], "the wheel closed: the throttle opens from the start");
+        let open = *pulled(&mut gas, DRIVE, start, 404..700).last().unwrap();
+        let on = pulled(&mut gas, choosing, start, 700..704)[0];
+        assert!(on > open && on < open + 0.01, "{open} {on}");
+    }
+
+    #[test]
+    fn only_the_wheel_of_a_car_a_bike_or_a_boat_and_only_when_asked() {
+        let on = SteeringSettings { key_ramp: 0, gas_ramp: 700, ..SteeringSettings::default() };
+        let turning = PadState { left_x: -1.0, ..DRIVE };
+        let eased = ease_keys(turning, true, &on);
+        assert_eq!((eased.right_trigger, eased.left_x), (GAS_START, -1.0));
+        assert_eq!(ease_keys(turning, false, &on), turning, "in the air, as a passenger, in a menu");
+        assert_eq!(ease_keys(turning, true, &SteeringSettings { gas_ramp: 0, ..on }), turning);
+        assert_eq!(SteeringSettings::default().gas_ramp, 0, "off until the player asks for it");
     }
 
     #[test]

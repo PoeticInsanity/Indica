@@ -2,6 +2,7 @@ use super::PadState;
 
 const KEEP: u64 = 1_000_000;
 const MOST: u8 = 8;
+const GAS: u16 = 1 << 15;
 
 #[derive(Default)]
 pub(super) struct Taps {
@@ -29,7 +30,10 @@ impl Taps {
             return keys;
         }
         let down = bits(keys);
-        let rising = down & !std::mem::replace(&mut self.previous, down);
+        let mut rising = down & !std::mem::replace(&mut self.previous, down);
+        if keys.right_trigger < 1.0 {
+            rising &= !GAS;
+        }
         let (mut press, mut lift) = (0u16, 0u16);
         for (i, (unread, expires)) in self.unread.iter_mut().zip(&mut self.expires).enumerate() {
             let bit = 1u16 << i;
@@ -119,6 +123,19 @@ mod tests {
         assert_eq!(read, held);
         slots[0].read(read);
         assert_eq!(slots[0].poll(neutral, true, 40_000), neutral);
+    }
+
+    #[test]
+    fn a_gas_that_opens_little_by_little_is_no_press_to_keep() {
+        let mut t = Taps::default();
+        let gas = |right_trigger: f32| PadState { right_trigger, ..PadState::default() };
+        let rise = (0..=20).chain((0..20).rev()).map(|step| gas(step as f32 / 20.0));
+        for (at, held) in rise.enumerate() {
+            assert_eq!(t.poll(held, true, at as u64 * 4_000), held);
+            if at % 4 == 0 {
+                t.read(held);
+            }
+        }
     }
 
     #[test]

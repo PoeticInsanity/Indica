@@ -43,7 +43,7 @@
         {"group": "controls", "rows": ["keys.layout", "mouse.sensitivity", "mouse.invert_y", "mouse.vehicle_camera", "pad.menu_open", "prompts.style", "dualsense.vibration_intensity"]},
         {"group": "keys", "label": "menu.part.keys", "fold": true, "rows": ["keys.context", "keys.*", "on_foot.sprint_mode", "on_foot.walk_scale", "on_foot.aim", "keys.reset"], "launcher": ["keys.files"]},
         {"group": "mouse", "label": "menu.part.mouse", "fold": true, "rows": ["mouse.enabled", "mouse.scope_sensitivity", "mouse.steady_aim", "mouse.vehicle_sensitivity", "mouse.vertical_sensitivity", "mouse.wheel_invert", "mouse.wheel_zoom", "camera_turn", "pad.ignore_kbm", "keys.native.enabled"], "launcher": ["keys.native.pressure", "mouse_raw_reclaim", "vehicle_right_click"]},
-        {"group": "steering", "label": "menu.part.steering", "fold": true, "rows": ["keys.MouseSteer", "steering.key_ramp"]},
+        {"group": "steering", "label": "menu.part.steering", "fold": true, "rows": ["keys.MouseSteer", "steering.key_ramp", "steering.gas_ramp"]},
         {"group": "steering_land", "label": "menu.keys.context.vehicle", "within": "steering", "rows": ["steering.vehicle", "steering.vehicle_speed", "steering.bike_lean", "mouse.car_camera", "mouse.bike_camera"]},
         {"group": "steering_boat", "label": "menu.keys.context.boat", "within": "steering", "rows": ["steering.boat", "steering.boat_speed", "mouse.boat_camera"]},
         {"group": "steering_aircraft", "label": "menu.keys.context.aircraft", "within": "steering", "rows": ["steering.aircraft", "steering.aircraft_speed", "steering.aircraft_yaw", "steering.aircraft_invert", "mouse.plane_camera", "mouse.helicopter_camera"]},

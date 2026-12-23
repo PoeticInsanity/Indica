@@ -115,6 +115,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   as many as you like, then pick Custom to get every one of them back, days later too. If you changed something in the
   meantime, those settings take their place in the list. They were lost after a second preset, and Undo only went one
   step back. Each game and each player keep their own. `COROQ_PRESET_CUSTOM=0` leaves them out.
+- **Launcher and in-game menu:** New setting for the keyboard, Accelerate key, under Vehicles and steering. On Gradual,
+  the throttle of a car, a bike or a boat builds up over 0.7 seconds while you hold the key, as with a controller
+  trigger. It closes three times as fast when you let go, and at once when you brake. Instant, the default, goes
+  straight to full throttle as before, and so does a mouse button. In `overlay.toml`, `gas_ramp` sets another time, from
+  100 to 3000 milliseconds.
 - **Launcher:** When the game stops without a report of its own, the launcher looks for the calls of that run in
   `crashes.log`, which the engine writes even when its memory is damaged, and names the module that found the damage.
   This also works for earlier stops, and with an earlier engine (`COROQ_CRASH_LOG_READ=0`: as before).

@@ -139,6 +139,8 @@ internal sealed partial class Shell {
         all["steering.bike_lean"] = n => PanelSwitch(n,PanelKeyed(n,"steering.bike_lean","menu.steer.lean"),"steering","bike_lean",true);
         all["steering.key_ramp"] = n => PanelKeyed(n,"steering.key_ramp","menu.steer.keys").Segments(new[]{M("menu.steer.keys.instant"),M("menu.steer.keys.gradual")},KeysGradual(n.Text) ? 1 : 0,
             i => PickOverlay("steering","key_ramp",i == 1 ? KeyRamp.ToString(CultureInfo.InvariantCulture) : "0"),1);
+        all["steering.gas_ramp"] = n => PanelKeyed(n,"steering.gas_ramp","menu.steer.gas").Segments(new[]{M("menu.steer.keys.instant"),M("menu.steer.keys.gradual")},GasGradual(n.Text) ? 1 : 0,
+            i => PickOverlay("steering","gas_ramp",i == 1 ? GasRamp.ToString(CultureInfo.InvariantCulture) : "0"),0);
         all["steering.aircraft_yaw"] = n => PanelKeyed(n,"steering.aircraft_yaw","menu.steer.axis").Segments(new[]{M("menu.steer.roll"),M("menu.steer.yaw")},
             GameMenu.Truthy(GameMenu.SectionField(n.Text,"steering","aircraft_yaw"),false) ? 1 : 0,i => PickOverlay("steering","aircraft_yaw",i == 1 ? "true" : "false"),0);
         all["steering.aircraft_invert"] = n => PanelSwitch(n,PanelKeyed(n,"steering.aircraft_invert","menu.steer.invert"),"steering","aircraft_invert",false);

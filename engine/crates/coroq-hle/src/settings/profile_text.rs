@@ -685,6 +685,7 @@ pub struct SteeringSettings {
     pub boat: SteerSettings,
     pub aircraft: SteerSettings,
     pub key_ramp: u16,
+    pub gas_ramp: u16,
 }
 
 impl Default for SteeringSettings {
@@ -694,6 +695,7 @@ impl Default for SteeringSettings {
             boat: SteerSettings::default(),
             aircraft: SteerSettings::default(),
             key_ramp: SteeringSettings::KEY_RAMP,
+            gas_ramp: 0,
         }
     }
 }
@@ -702,7 +704,9 @@ impl SteeringSettings {
     pub const SECTION: &'static str = "steering";
     pub const KEY_RAMP: u16 = 120;
     pub const KEY_RAMP_RANGE: std::ops::RangeInclusive<u16> = 30..=500;
-    const KEYS: [&'static str; 10] = [
+    pub const GAS_RAMP: u16 = 700;
+    const GAS_RAMP_RANGE: std::ops::RangeInclusive<u16> = 100..=3000;
+    const KEYS: [&'static str; 11] = [
         "vehicle",
         "vehicle_speed",
         "bike_lean",
@@ -713,16 +717,16 @@ impl SteeringSettings {
         "aircraft_yaw",
         "aircraft_invert",
         "key_ramp",
+        "gas_ramp",
     ];
 
-    fn ramp_of(value: &str) -> Option<u16> {
+    fn ramp_of(value: &str, usual: u16, range: std::ops::RangeInclusive<u16>) -> Option<u16> {
         let word = value.trim().trim_matches('"');
         if let Some(on) = switch(word) {
-            return Some(if on { SteeringSettings::KEY_RAMP } else { 0 });
+            return Some(if on { usual } else { 0 });
         }
         let ms = word.parse::<f32>().ok().filter(|v| v.is_finite() && *v > 0.0)?;
-        let (lo, hi) = (*SteeringSettings::KEY_RAMP_RANGE.start(), *SteeringSettings::KEY_RAMP_RANGE.end());
-        Some(ms.round().clamp(f32::from(lo), f32::from(hi)) as u16)
+        Some(ms.round().clamp(f32::from(*range.start()), f32::from(*range.end())) as u16)
     }
 
     pub fn of(&self, steer: Steer) -> &SteerSettings {
@@ -761,7 +765,14 @@ impl SteeringSettings {
             "bike_lean" => self.vehicle.lean = switch(value).unwrap_or(self.vehicle.lean),
             "aircraft_yaw" => self.aircraft.yaw = switch(value).unwrap_or(self.aircraft.yaw),
             "aircraft_invert" => self.aircraft.invert = switch(value).unwrap_or(self.aircraft.invert),
-            "key_ramp" => self.key_ramp = SteeringSettings::ramp_of(value).unwrap_or(self.key_ramp),
+            "key_ramp" => {
+                let read = SteeringSettings::ramp_of(value, SteeringSettings::KEY_RAMP, SteeringSettings::KEY_RAMP_RANGE);
+                self.key_ramp = read.unwrap_or(self.key_ramp);
+            }
+            "gas_ramp" => {
+                let read = SteeringSettings::ramp_of(value, SteeringSettings::GAS_RAMP, SteeringSettings::GAS_RAMP_RANGE);
+                self.gas_ramp = read.unwrap_or(self.gas_ramp);
+            }
             _ => {}
         }
     }
@@ -774,7 +785,9 @@ impl SteeringSettings {
              # always (it steers; with the key held it looks around). *_speed: 0.1 to 1. bike_lean: on a bike the mouse\n\
              # leans it forward and back. aircraft_yaw: left and right yaw instead of rolling; aircraft_invert: pushing\n\
              # the mouse forward raises the nose. key_ramp: at the wheel of a car, a bike or a boat the steering keys\n\
-             # turn it progressively over that many ms (30 to 500, 120 by default; 0: full lock at once).\n\
+             # turn it progressively over that many ms (30 to 500, 120 by default; 0: full lock at once). gas_ramp: there\n\
+             # too, the accelerate key opens the throttle over that many ms (100 to 3000, 700 is a good start; 0, the\n\
+             # default: full throttle at once).\n\
              vehicle = \"{}\"\n\
              vehicle_speed = {}\n\
              bike_lean = {}\n\
@@ -784,7 +797,8 @@ impl SteeringSettings {
              aircraft_speed = {}\n\
              aircraft_yaw = {}\n\
              aircraft_invert = {}\n\
-             key_ramp = {}\n",
+             key_ramp = {}\n\
+             gas_ramp = {}\n",
             SteeringSettings::SECTION,
             mode(&self.vehicle),
             self.vehicle.speed(),
@@ -795,7 +809,8 @@ impl SteeringSettings {
             self.aircraft.speed(),
             self.aircraft.yaw,
             self.aircraft.invert,
-            self.key_ramp
+            self.key_ramp,
+            self.gas_ramp
         )
     }
 }

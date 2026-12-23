@@ -29,6 +29,7 @@ pub(in crate::settings) enum InputRow {
     FlyAxis,
     FlyInvert,
     KeySteer,
+    KeyGas,
     BumperYaw,
     Camera(VehicleKind),
 }
@@ -80,6 +81,7 @@ fn keys(row: InputRow) -> (String, &'static str) {
         InputRow::FlyAxis => ("menu.steer.axis", "menu.steer.axis.help"),
         InputRow::FlyInvert => ("menu.steer.invert", "menu.steer.invert.help"),
         InputRow::KeySteer => ("menu.steer.keys", "menu.steer.keys.help"),
+        InputRow::KeyGas => ("menu.steer.gas", "menu.steer.gas.help"),
         InputRow::BumperYaw => ("menu.pad.bumper_yaw", "menu.pad.bumper_yaw.help"),
         InputRow::Camera(kind) => return (format!("menu.steer.camera.{}", kind.word()), "menu.steer.camera.help"),
     };
@@ -127,6 +129,7 @@ pub(super) fn choices(p: &Profile, row: InputRow) -> Choices {
         InputRow::FlyAxis => two("menu.steer.roll", "menu.steer.yaw", steer.aircraft.yaw),
         InputRow::FlyInvert => switch(steer.aircraft.invert),
         InputRow::KeySteer => two("menu.steer.keys.instant", "menu.steer.keys.gradual", steer.key_ramp != 0),
+        InputRow::KeyGas => two("menu.steer.keys.instant", "menu.steer.keys.gradual", steer.gas_ramp != 0),
         InputRow::BumperYaw => switch(p.bumper_yaw && lock(row).is_none()),
         InputRow::Camera(kind) => named(&VehicleCamera::ALL, m.camera_of(kind), vehicle_camera_key),
     }
@@ -156,6 +159,7 @@ pub(in crate::settings) fn pick(p: &mut Profile, row: InputRow, k: usize) {
         InputRow::FlyAxis => p.steering.aircraft.yaw = on,
         InputRow::FlyInvert => p.steering.aircraft.invert = on,
         InputRow::KeySteer => p.steering.key_ramp = if on { SteeringSettings::KEY_RAMP } else { 0 },
+        InputRow::KeyGas => p.steering.gas_ramp = if on { SteeringSettings::GAS_RAMP } else { 0 },
         InputRow::BumperYaw => p.bumper_yaw = on,
         InputRow::Camera(kind) => p.mouse.cameras[kind.index()] = Some(at(&VehicleCamera::ALL, k)),
     }
@@ -186,6 +190,7 @@ mod tests {
             InputRow::FlyAxis,
             InputRow::FlyInvert,
             InputRow::KeySteer,
+            InputRow::KeyGas,
             InputRow::BumperYaw,
             InputRow::Camera(VehicleKind::Boat),
         ];

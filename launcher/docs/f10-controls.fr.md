@@ -60,12 +60,13 @@ Les lignes de **Sprint** à **Visée** sont listées pour À pied, celles de **L
 
 ## Véhicules et direction
 
-Ces deux lignes comptent pour tous les véhicules :
+Ces trois lignes sont communes à tous les véhicules :
 
 | Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Touche de direction à la souris** | Maintenez pour conduire ou piloter à la souris. Si une ligne plus bas est sur Toujours, maintenez pour regarder autour. | deux touches | aucune | tout de suite |
 | **Touches de direction** | Progressive : les touches tournent le volant peu à peu, comme un stick. Immédiate : braquage complet d'un coup. | Immédiate, Progressive | Progressive | tout de suite |
+| **Touche d'accélération** | Voitures, motos et bateaux. Progressive : l'accélération monte peu à peu tant que la touche est maintenue, comme avec la gâchette d'une manette. Immédiate : plein gaz d'un coup. | Immédiate, Progressive | Immédiate | tout de suite |
 
 ### Véhicule
 

@@ -71,7 +71,7 @@ internal sealed partial class Shell {
     }
     internal static readonly string[] CameraModes = {"auto","free","console"};
     internal static readonly string[][] CameraKinds = { new[]{"car","bike"}, new[]{"boat"}, new[]{"plane","helicopter"} };
-    internal const int KeyRamp = 120;
+    internal const int KeyRamp = 120, GasRamp = 700;
     internal static int CameraAt(string text,string vehicle) {
         string word = (vehicle == null ? null : GameMenu.SectionField(text,"mouse",vehicle + "_camera")) ?? GameMenu.SectionField(text,"mouse","vehicle_camera") ?? "auto";
         int at = Array.IndexOf(CameraModes,word.Trim().Trim('"').ToLowerInvariant());
@@ -80,6 +80,10 @@ internal sealed partial class Shell {
     internal static bool KeysGradual(string text) {
         string word = (GameMenu.SectionField(text,"steering","key_ramp") ?? "").Trim().Trim('"').ToLowerInvariant();
         return !(word == "0" || word == "false" || word == "off" || word == "no");
+    }
+    internal static bool GasGradual(string text) {
+        string word = (GameMenu.SectionField(text,"steering","gas_ramp") ?? "").Trim().Trim('"').ToLowerInvariant();
+        return word == "true" || word == "on" || word == "yes" || Number(word,0) > 0;
     }
 }
 }
