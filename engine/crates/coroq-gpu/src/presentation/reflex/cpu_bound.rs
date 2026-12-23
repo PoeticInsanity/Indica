@@ -9,6 +9,7 @@ use std::time::Instant;
 use smallvec::SmallVec;
 
 use super::sleep_cost::SleepCost;
+use super::worth::{Rate, WORTH_US};
 use super::{Api, Calls, FRAME_COUNTER, FrameReport, LatencyResult, make_version};
 
 pub(super) const REPORTS: usize = 64;
@@ -66,6 +67,8 @@ pub(crate) struct Load {
     pub(crate) gpu_wait_us: u64,
     pub(crate) present_us: u64,
     pub(crate) paced_us: u64,
+    pub(crate) capped: bool,
+    pub(crate) useful_us: u64,
     pub(crate) frame_us: u64,
     pub(crate) limit_us: u64,
     pub(crate) slept_us: u64,
@@ -217,11 +220,12 @@ pub(super) enum Keeps {
     GpuWait = 3,
     Present = 4,
     Cap = 5,
+    Worth = 6,
 }
 
 impl Keeps {
     const fn card(self) -> bool {
-        !matches!(self, Self::Pacing | Self::Cap)
+        !matches!(self, Self::Pacing | Self::Cap | Self::Worth)
     }
 }
 
@@ -236,11 +240,12 @@ pub(super) struct CpuBound {
     presents: [u64; WINDOW],
     at: usize,
     calm: u32,
+    useful_us: u64,
     pub(super) need: u32,
     busy: u32,
     eased: u32,
     pub(super) without: Option<u32>,
-    pub(super) kept: [u32; 6],
+    pub(super) kept: [u32; 7],
     pub(super) cost: SleepCost,
 }
 
@@ -260,11 +265,12 @@ impl CpuBound {
             presents: [0; WINDOW],
             at: 0,
             calm: 0,
+            useful_us: 0,
             need: CALM_FRAMES,
             busy: 0,
             eased: 0,
             without: None,
-            kept: [0; 6],
+            kept: [0; 7],
             cost: SleepCost::new(),
         }
     }
@@ -282,7 +288,7 @@ impl CpuBound {
         let waits = [
             (load.gpu_wait_us >= WAIT_US[level], Keeps::GpuWait),
             (self.present_us() >= PRESENT_US[level], Keeps::Present),
-            (load.paced_us >= WAIT_US[level], Keeps::Cap),
+            (load.capped && load.paced_us >= WAIT_US[level], Keeps::Cap),
         ]
         .into_iter()
         .find_map(|(over, why)| over.then_some(why));
@@ -329,12 +335,17 @@ impl CpuBound {
                     None
                 }
             };
-            self.calm = if keeps.is_none() { self.calm + 1 } else { 0 };
+            (self.calm, self.useful_us) =
+                if keeps.is_none() { (self.calm + 1, self.useful_us + load.useful_us) } else { (0, 0) };
             self.ease(keeps);
             if cost.is_none() && self.calm < self.need {
                 return None;
             }
-            self.calm = 0;
+            let (images, useful_us) = (std::mem::take(&mut self.calm), std::mem::take(&mut self.useful_us));
+            if cost.is_none() && useful_us >= WORTH_US * u64::from(images) {
+                self.kept[Keeps::Worth as usize] += images;
+                return None;
+            }
             self.without = Some(0);
             self.cost.restart();
             let Some(cost_us) = cost else { return Some(Change::Begins) };
@@ -388,6 +399,7 @@ impl Course {
 pub(super) struct Watch {
     pub(super) generation: u64,
     pub(super) bound: CpuBound,
+    pub(super) rate: Rate,
     pub(super) reading: Result<Reading, Unread>,
     seen: u64,
     next: usize,
@@ -407,6 +419,7 @@ impl Watch {
         Self {
             generation: 0,
             bound: CpuBound::new(),
+            rate: Rate::new(),
             reading: Err(Unread::Not),
             seen: 0,
             next: 0,
@@ -512,7 +525,16 @@ mod tests {
     use super::*;
     use std::collections::VecDeque;
 
-    const FREE: Load = Load { gpu_wait_us: 0, present_us: 400, paced_us: 0, frame_us: 0, limit_us: 0, slept_us: 0 };
+    const FREE: Load = Load {
+        gpu_wait_us: 0,
+        present_us: 400,
+        paced_us: 0,
+        capped: true,
+        useful_us: 0,
+        frame_us: 0,
+        limit_us: 0,
+        slept_us: 0,
+    };
 
     fn until(state: &mut CpuBound, load: Load, busy: u64, most: u32) -> Option<(u32, Change)> {
         (1..=most).find_map(|n| state.frame(load, Some(busy), false).map(|to| (n, to)))

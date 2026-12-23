@@ -161,7 +161,16 @@ impl SleepCost {
 mod tests {
     use super::*;
 
-    const FRAME: Load = Load { gpu_wait_us: 0, present_us: 300, paced_us: 0, frame_us: 16_800, limit_us: 0, slept_us: 7_000 };
+    const FRAME: Load = Load {
+        gpu_wait_us: 0,
+        present_us: 300,
+        paced_us: 0,
+        capped: true,
+        useful_us: 0,
+        frame_us: 16_800,
+        limit_us: 0,
+        slept_us: 7_000,
+    };
 
     fn settled() -> SleepCost {
         let mut cost = SleepCost::new();

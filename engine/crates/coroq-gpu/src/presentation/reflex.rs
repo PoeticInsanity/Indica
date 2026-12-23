@@ -22,6 +22,7 @@ mod refusals;
 mod sl_policy;
 mod sleep_cost;
 mod sleep_guard;
+mod worth;
 
 use choice::{Paths, Plan, Role, driving, intel};
 use cpu_bound::{Change, Course, CpuSleep, Load, Watch, cpu_sleep_policy, follows_cpu_bound};
@@ -522,6 +523,8 @@ pub(crate) fn frame_presented(frame_us: u32) {
         gpu_wait_us: GPU_WAIT_US.swap(0, Relaxed),
         present_us: PRESENT_US.swap(0, Relaxed),
         paced_us: PACED_US.swap(0, Relaxed),
+        capped: true,
+        useful_us: 0,
         frame_us: u64::from(frame_us),
         limit_us: u64::from(crate::submission::frame::limit_us()),
         slept_us: SLEPT_US.swap(0, Relaxed),
@@ -538,6 +541,11 @@ fn frame_load(load: Load) {
         CPU_BOUND.store(0, Relaxed);
         watch.reset(0, FRAME_COUNTER.load(Relaxed));
         return;
+    };
+    let load = if worth::on() {
+        Load { capped: watch.rate.reaches(load.frame_us, load.limit_us), useful_us: load.slept_us, ..load }
+    } else {
+        load
     };
     let load = if sleep_cost::on() { load } else { Load { frame_us: 0, ..load } };
     let Some(change) = watch.frame(api, load, sleep_held(), || frames().stamp) else { return };
@@ -587,7 +595,7 @@ fn auto_line(unslept: u64) {
         return;
     }
     let mut watch = WATCH.lock().unwrap_or_else(PoisonError::into_inner);
-    let [pacing, unread, busy, wait, present, cap] = std::mem::take(&mut watch.bound.kept);
+    let [pacing, unread, busy, wait, present, cap, worth] = std::mem::take(&mut watch.bound.kept);
     let readings = std::mem::take(&mut watch.readings);
     let usable = std::mem::take(&mut watch.usable);
     let load = load_words(std::mem::take(&mut watch.busy_sum), usable);
@@ -601,8 +609,9 @@ fn auto_line(unslept: u64) {
         "Reflex auto since the last line: the GPU {load} by the driver's reports ({usable} of {readings} readings \
          usable, {read_us} us each, the longest {longest_us} us); ticks without a sleep {unslept}; frames that kept the \
          sleep: frame generation or a limit {pacing}, no reading {unread}, a busy GPU {busy}, waits for the GPU {wait}, \
-         a blocked present {present}, the frame cap {cap}; pauses for what the sleep cost {rests}; from an update's start to \
-         the end of its image on the card, with the sleep {with}, without it {without}"
+         a blocked present {present}, the frame cap {cap}, a sleep worth its time {worth}; pauses for what the sleep \
+         cost {rests}; from an update's start to the end of its image on the card, with the sleep {with}, without it \
+         {without}"
     );
 }
 
