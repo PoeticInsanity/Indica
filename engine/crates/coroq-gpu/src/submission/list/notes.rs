@@ -247,6 +247,13 @@ pub(super) fn belongs(list: &List) {
     }
 }
 
+pub(super) fn gone(this: This) {
+    if let Some(notes) = of(this) {
+        notes.finish();
+        notes.end();
+    }
+}
+
 #[inline]
 pub(super) fn done(this: This) {
     if !this.is_null()
@@ -673,6 +680,62 @@ mod tests {
         let during = live::now();
         notes.end();
         assert_eq!([&before, &during, &live::now()].map(|lists| among(lists)), [false, true, false]);
+    }
+
+    #[test]
+    fn a_list_let_go_by_two_threads_at_once_leaves_no_call_behind() {
+        use super::super::{ALLOCATOR_IIDS, LIST_IIDS, create_allocator, create_list};
+        use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
+        const LISTS: usize = 1000;
+        const NOTHING: This = std::ptr::null();
+        if !is_the_child() {
+            return in_a_process_of_its_own(module_path!(), "a_list_let_go_by_two_threads_at_once_leaves_no_call_behind", false);
+        }
+        fn made(make: impl FnOnce(*mut This) -> i32) -> This {
+            let mut made = NOTHING;
+            assert_eq!(make(&mut made), 0);
+            made
+        }
+        fn method<F: Copy>(object: This, slot: usize) -> F {
+            unsafe { (*object).table().add(slot).cast::<F>().read() }
+        }
+        fn let_go(list: usize, at: Instant) {
+            while Instant::now() < at {
+                std::hint::spin_loop();
+            }
+            method::<extern "system" fn(This) -> u32>(list as This, 2)(list as This);
+        }
+        for (name, value) in [("COROQ_HOST_DEVICE", "0"), ("COROQ_LIST_NOTES_FEW", "0")] {
+            unsafe { std::env::set_var(name, value) };
+        }
+        for_test::here(true);
+        let allocator = made(|out| create_allocator(NOTHING, 0, &ALLOCATOR_IIDS[0], out));
+        let (to_the_other, lists) = std::sync::mpsc::channel();
+        let (tell, told) = std::sync::mpsc::channel();
+        std::thread::spawn(move || lists.iter().for_each(|(list, at)| {
+            let_go(list, at);
+            tell.send(()).unwrap();
+        }));
+        let mut owed = 0;
+        for number in 1..=LISTS {
+            let list = for_test::made_as(true, || made(|out| create_list(NOTHING, 0, 0, allocator, NOTHING, &LIST_IIDS[0], out)));
+            assert_eq!(method::<extern "system" fn(This, This, This) -> i32>(list, 10)(list, allocator, NOTHING), 0);
+            for call in 0..40 {
+                method::<extern "system" fn(This, u32)>(list, 20)(list, 1 + call % 5);
+            }
+            assert_eq!(method::<extern "system" fn(This) -> i32>(list, 9)(list), 0);
+            let notes = Arc::clone(of(list).expect("a list whose calls are noted"));
+            crate::device::object::add_ref(list);
+            let at = Instant::now() + Duration::from_micros(50);
+            to_the_other.send((list as usize, at)).unwrap();
+            owed += usize::from(notes.owes());
+            let_go(list as usize, at);
+            told.recv().unwrap();
+            let live = live::now().iter().any(|of| Arc::ptr_eq(of, &notes));
+            assert!(!live && !notes.owes(), "list {number} of {LISTS} is gone, and calls noted on it are still to be carried out");
+        }
+        println!("{owed} of {LISTS} lists still had noted calls to be carried out when they were let go");
+        assert!(owed > LISTS / 4);
     }
 
     #[test]

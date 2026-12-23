@@ -9,7 +9,7 @@ use windows::Win32::Graphics::Direct3D12::D3D12_VIEWPORT;
 use super::super::{self as list, Barrier, CopyLocation, Rect, state};
 use super::tape::{all, one, read, read_long};
 use super::{Notes, again, float_mode, of, playing, set_float_mode};
-use crate::device::object::{self, E_INVALIDARG, HRESULT, S_OK, Table, This};
+use crate::device::object::{E_INVALIDARG, HRESULT, S_OK, Table, This};
 use crate::submission::descriptor::RtvRecord;
 use crate::submission::draw::{IndexView, VertexView};
 use crate::submission::tablefill;
@@ -510,18 +510,7 @@ extern "system" fn reset_x(this: This, allocator: This, pipeline: This, _flags: 
     reset(this, allocator, pipeline)
 }
 
-extern "system" fn release(this: This) -> u32 {
-    if object::held_once(this)
-        && let Some(notes) = of(this)
-    {
-        notes.finish();
-        notes.end();
-    }
-    list::list_release(this)
-}
-
-const NOTED: [(usize, *const ()); 50] = [
-    (2, release as *const ()),
+const NOTED: [(usize, *const ()); 49] = [
     (9, close as *const ()),
     (10, reset as *const ()),
     (12, draw as *const ()),
@@ -586,7 +575,7 @@ const NEWER_NOTED: [(usize, *const ()); 3] = [
     (148, allocate_upload as *const ()),
 ];
 
-const LEFT_AS_THEY_ARE: [usize; 7] = [0, 7, 8, 33, 34, 73, 99];
+const LEFT_AS_THEY_ARE: [usize; 8] = [0, 2, 7, 8, 33, 34, 73, 99];
 
 const fn is_among(slot: usize, methods: &[(usize, *const ())]) -> bool {
     let mut i = 0;

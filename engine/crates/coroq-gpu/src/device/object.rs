@@ -112,10 +112,6 @@ pub(crate) fn hand_out<T>(
     answer(kind, iid, Some(Box::into_raw(object).cast()), out)
 }
 
-pub(crate) fn held_once(this: This) -> bool {
-    unsafe { &*this }.refs.load(Ordering::Acquire) == 1
-}
-
 pub(crate) fn release_boxed<T>(this: This) -> u32 {
     release_boxed_held::<T, ()>(this, crate::submission::list::before_an_end)
 }
