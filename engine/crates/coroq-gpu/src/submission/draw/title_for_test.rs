@@ -33,7 +33,7 @@ pub(crate) fn is_the_child() -> bool {
     std::env::var_os(CHILD).is_some()
 }
 
-pub(crate) fn in_a_process_of_its_own(module: &str, name: &str, warp: bool) {
+pub(crate) fn a_process_for(module: &str, name: &str, warp: bool) -> std::process::Command {
     let mut test = std::process::Command::new(std::env::current_exe().expect("test executable"));
     test.args(["--exact", &format!("{}::{name}", module.split_once("::").expect("a module").1)])
         .args(["--nocapture", "--test-threads=1", "--include-ignored"])
@@ -41,7 +41,11 @@ pub(crate) fn in_a_process_of_its_own(module: &str, name: &str, warp: bool) {
     if warp {
         test.env("COROQ_D3D12_WARP", "1").env("COROQ_CARD_TIMES", "1");
     }
-    let output = test.output().expect("run the test in a process of its own");
+    test
+}
+
+pub(crate) fn in_a_process_of_its_own(module: &str, name: &str, warp: bool) {
+    let output = a_process_for(module, name, warp).output().expect("run the test in a process of its own");
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(
         output.status.success() && stdout.contains("1 passed"),

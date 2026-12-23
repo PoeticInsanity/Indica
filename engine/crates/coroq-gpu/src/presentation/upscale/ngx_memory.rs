@@ -157,7 +157,7 @@ extern "C" fn allocate<const FEATURE: usize>(
 }
 
 extern "C" fn release<const FEATURE: usize>(resource: *mut c_void) {
-    if resource.is_null() {
+    if resource.is_null() || crate::host::leaves() {
         return;
     }
     let unknown = unsafe { windows::core::IUnknown::from_raw(resource) };
@@ -180,6 +180,8 @@ extern "C" fn release<const FEATURE: usize>(resource: *mut c_void) {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::AtomicPtr;
+
     use windows::Win32::Graphics::Direct3D12::{
         D3D12_RESOURCE_DIMENSION_TEXTURE2D, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COMMON,
     };
@@ -187,19 +189,11 @@ mod tests {
 
     use super::*;
     use crate::memory::alias_pool::tiles::tests::{Card, every_word};
-    use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
+    use crate::submission::draw::title_for_test::{a_process_for, in_a_process_of_its_own, is_the_child};
 
-    #[test]
-    fn what_a_part_asks_for_holds_what_the_card_writes_in_it() {
-        if !is_the_child() {
-            return in_a_process_of_its_own(module_path!(), "what_a_part_asks_for_holds_what_the_card_writes_in_it", true);
-        }
-        crate::host::install_warp();
-        let host = crate::host::host().expect("a device");
-        let card = Card::new(host);
-        let common = D3D12_RESOURCE_STATE_COMMON;
-        let mut heap = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() };
-        let mut desc = D3D12_RESOURCE_DESC {
+    fn a_target() -> (D3D12_HEAP_PROPERTIES, D3D12_RESOURCE_DESC) {
+        let heap = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() };
+        let desc = D3D12_RESOURCE_DESC {
             Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
             Width: 128,
             Height: 72,
@@ -210,6 +204,19 @@ mod tests {
             Flags: D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
             ..Default::default()
         };
+        (heap, desc)
+    }
+
+    #[test]
+    fn what_a_part_asks_for_holds_what_the_card_writes_in_it() {
+        if !is_the_child() {
+            return in_a_process_of_its_own(module_path!(), "what_a_part_asks_for_holds_what_the_card_writes_in_it", true);
+        }
+        crate::host::install_warp();
+        let host = crate::host::host().expect("a device");
+        let card = Card::new(host);
+        let common = D3D12_RESOURCE_STATE_COMMON;
+        let (mut heap, mut desc) = a_target();
         for (word, ahead) in [(1, false), (2, true), (3, true), (4, false)] {
             let mut out = std::ptr::null_mut();
             let mut ask = || allocate::<FRAME_GENERATION>(&mut desc, common.0, &mut heap, &mut out);
@@ -222,5 +229,31 @@ mod tests {
             release::<FRAME_GENERATION>(out);
             assert_eq!(live(), [0; 2], "given back");
         }
+    }
+
+    static GIVEN: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
+    const LEFT_AS_IT_WAS: i32 = 5;
+
+    fn gives_it_back_too_late() -> ! {
+        let given = GIVEN.load(Relaxed);
+        let holders = || crate::host::references(unsafe { ID3D12Resource::from_raw_borrowed(&given) }.unwrap());
+        let before = holders();
+        release::<SUPER_RESOLUTION>(given);
+        std::process::exit(if live()[0] == 1 && holders() == before { LEFT_AS_IT_WAS } else { 1 })
+    }
+
+    #[test]
+    fn what_comes_back_while_the_process_ends_is_left_to_windows() {
+        let test = "what_comes_back_while_the_process_ends_is_left_to_windows";
+        if !is_the_child() {
+            let told = a_process_for(module_path!(), test, true).output().unwrap();
+            assert_eq!(told.status.code(), Some(LEFT_AS_IT_WAS), "{}", String::from_utf8_lossy(&told.stderr));
+            return;
+        }
+        crate::host::install_warp();
+        let ((mut heap, mut desc), mut out) = (a_target(), std::ptr::null_mut());
+        allocate::<SUPER_RESOLUTION>(&mut desc, D3D12_RESOURCE_STATE_COMMON.0, &mut heap, &mut out);
+        GIVEN.store(out, Relaxed);
+        crate::host::exit_with_gpu_idle(gives_it_back_too_late)
     }
 }

@@ -77,7 +77,7 @@ mod user_rows;
 pub(crate) mod vendor_profile;
 mod video_memory;
 
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, LRESULT, RECT, WPARAM};
@@ -632,6 +632,12 @@ pub(crate) fn idle() -> bool {
     host.drained(&mut host.submitted.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
+static LEAVES: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn leaves() -> bool {
+    LEAVES.load(Ordering::Acquire)
+}
+
 pub fn exit_with_gpu_idle(exit: fn() -> !) -> ! {
     if let Some(Some(host)) = HOST.get() {
         crate::presentation::window::shutdown_trace(&format!(
@@ -658,10 +664,12 @@ pub fn exit_with_gpu_idle(exit: fn() -> !) -> ! {
         if drained {
             crate::diag::unclean_end::clean_exit();
         }
+        LEAVES.store(true, Ordering::Release);
         exit()
     }
     crate::diag::frame_file::flush();
     crate::diag::unclean_end::clean_exit();
+    LEAVES.store(true, Ordering::Release);
     exit()
 }
 
