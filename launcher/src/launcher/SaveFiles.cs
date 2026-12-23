@@ -115,6 +115,8 @@ internal static class SaveFiles {
     }
     static bool Hex(string name,int length) { return name != null && name.Length == length && name.All(Uri.IsHexDigit); }
     internal const string ZeroTitle = "00000000", ZeroCopied = "saves-from-00000000.txt";
+    const string ZeroConfig = "00000000-0000-0000-0000-000000000000";
+    static string OwnConfig(string title) { return "00000000-0000-0000-0000-0000" + title.ToLowerInvariant(); }
     internal static bool Superseded(string title) {
         try {
             title = title.TrimEnd('\\','/');
@@ -376,7 +378,7 @@ internal static class SaveFiles {
         return head.Length == 4 && head[0] == 'P' && head[1] == 'K' && (head[2] == 3 && head[3] == 4 || head[2] == 5 && head[3] == 6);
     }
 
-    internal static SaveImport Plan(string[] picked,bool folder,string data) {
+    internal static SaveImport Plan(string[] picked,bool folder,string data,string game = null) {
         var plan = new SaveImport();
         try {
             string root;
@@ -398,7 +400,7 @@ internal static class SaveFiles {
             if (roots.Count > 0) foreach (var saves in roots) slots.AddRange(Scan(saves,true,false,false,plan.Unread));
             else if (!hidden) slots = Scan(root,true,true,false,plan.Unread);
             if (slots.Count == 0) throw plan.Unread.Select(u => u.Value).FirstOrDefault() ?? new Problem("saveNone");
-            Target(plan,slots,data);
+            Target(plan,slots,data,game);
             return plan;
         } catch (InvalidDataException) {
             plan.Discard(); throw new Problem("badArchive");
@@ -523,16 +525,27 @@ internal static class SaveFiles {
         }
         return found.OrderByDescending(f => f.Key).Select(f => f.Value).ToList();
     }
-    static void Target(SaveImport plan,List<SaveSlot> slots,string data) {
-        string provider = null;
+    static string Home(string data,string game) {
+        bool known = Hex(game,8) && game != ZeroTitle;
+        foreach (string config in Providers(data)) {
+            string title = Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(config))));
+            if (Files.Names.Equals(title,ZeroTitle) || known && !Files.Names.Equals(title,game)) continue;
+            return Files.Names.Equals(Path.GetFileName(config),ZeroConfig) ? Path.Combine(Path.GetDirectoryName(config),OwnConfig(title)) : config;
+        }
+        return known ? Path.Combine(data,game.ToUpperInvariant(),"saves",User,OwnConfig(game)) : null;
+    }
+    static void Target(SaveImport plan,List<SaveSlot> slots,string data,string game) {
+        string home = Home(data,game), own = home == null ? null : home.Substring(data.TrimEnd('\\').Length + 1,8);
+        Func<string,string> title = from => from == ZeroTitle && own != null ? own : from;
         var targets = new Dictionary<string,SaveSlot>(Files.Names);
         foreach (var slot in slots.OrderByDescending(s => s.Time)) {
             string root;
-            if (slot.Title != null) root = Path.Combine(data,slot.Title,"saves",User,slot.Config);
-            else {
-                if (provider == null) provider = Providers(data).FirstOrDefault();
-                if (provider == null) throw new Problem("saveNoTarget");
-                root = provider;
+            if (slot.Title != null) {
+                string into = title(slot.Title);
+                root = Path.Combine(data,into,"saves",User,into != ZeroTitle && slot.Config == ZeroConfig ? OwnConfig(into) : slot.Config);
+            } else {
+                root = home ?? Providers(data).FirstOrDefault();
+                if (root == null) throw new Problem("saveNoTarget");
             }
             string target = Path.Combine(root,Folder(slot.Name));
             if (targets.ContainsKey(target)) continue;
@@ -543,15 +556,17 @@ internal static class SaveFiles {
             plan.Slots.Add(new KeyValuePair<SaveSlot,string>(slot,target));
         }
         long total = 0;
-        var titles = slots.Where(s => s.TitleFolder != null).GroupBy(s => s.TitleFolder,Files.Names).Select(g => g.First());
-        foreach (var title in titles) {
-            string storage = Path.Combine(title.TitleFolder,"storage");
+        var placed = new HashSet<string>(Files.Names);
+        var titles = slots.Where(s => s.TitleFolder != null).GroupBy(s => s.TitleFolder,Files.Names).Select(g => g.First()).OrderBy(s => s.Title == ZeroTitle);
+        foreach (var from in titles) {
+            string storage = Path.Combine(from.TitleFolder,"storage");
             if (!Directory.Exists(storage)) continue;
             foreach (var file in Files.Tree(storage).Where(File.Exists)) {
                 string rel = file.Substring(storage.Length + 1);
                 foreach (var part in rel.Split('\\')) Files.ValidPart(part);
                 if ((total += new FileInfo(file).Length) > ImportLimit) throw new Problem("saveTooLarge",Shown(Path.GetFileName(file)));
-                string dest = Path.Combine(data,title.Title,"storage",rel);
+                string dest = Path.Combine(data,title(from.Title),"storage",rel);
+                if (!placed.Add(dest)) continue;
                 if (File.Exists(dest)) {
                     if (SameFile(file,dest)) { plan.Same++; continue; }
                     plan.Replaced.Add(Path.GetFileName(file));

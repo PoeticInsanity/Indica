@@ -29,7 +29,7 @@ internal sealed partial class Shell {
     async void LookForForeign(bool force) {
         if (demo || CliRun != null || !ForeignSaves.Enabled || foreignLooking || (!force && foreign != null)) return;
         foreignLooking = true; foreignAt = DateTime.UtcNow;
-        List<string> ours; string active; List<string> games;
+        List<string> ours; string active, played = current == null ? null : current.path; List<string> games;
         try {
             ours = ForeignSaves.Ours(prefs,home,history); active = prefs.ActiveData;
             games = prefs.library.Where(g => g != null && !String.IsNullOrEmpty(g.path)).Select(g => g.path).ToList();
@@ -37,7 +37,7 @@ internal sealed partial class Shell {
         List<ForeignSource> found = null; int mine = -1;
         try {
             found = await Task.Run(() => {
-                var list = ForeignSaves.Find(ours,active,games);
+                var list = ForeignSaves.Find(ours,active,games,TitleId(played ?? games.FirstOrDefault()));
                 try { mine = SaveFiles.List(active).Count(s => !s.Damaged); }
                 catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException || e is Problem)) throw; }
                 return list;
@@ -86,9 +86,9 @@ internal sealed partial class Shell {
     void ImportForeign(ForeignSource s) {
         if (demo) return;
         if (SavesHeld()) throw new Problem("savesHeld");
-        string data = prefs.ActiveData, from = s.Data;
+        string data = prefs.ActiveData, from = s.Data, game = current == null ? null : current.path;
         SavesStep(() => {
-            var plan = SaveFiles.Plan(new[]{from},true,data);
+            var plan = SaveFiles.Plan(new[]{from},true,data,TitleId(game));
             int newer;
             try { newer = ForeignSaves.KeepNewer(plan); } catch { plan.Discard(); throw; }
             return new KeyValuePair<SaveImport,int>(plan,newer);

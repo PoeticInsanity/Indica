@@ -98,7 +98,7 @@ internal static class SaveChecks {
             case "saveImportFolder": ImportFolder(root,p,history,active); Partly(root); break;
             case "saveDelete": Delete(root,p,history,active); break;
             case "saveRefuse": Refuse(root,p,history,active); break;
-            case "saveZeroId": ZeroId(root,p,history); break;
+            case "saveZeroId": ZeroId(root,p,history); ZeroIdImport(root); break;
             default: throw new ArgumentException(suite);
         }
     }
@@ -226,6 +226,33 @@ internal static class SaveChecks {
         Directory.Move(aside,Path.Combine(own,"saves"));
         Need(Directory.Exists(zero) && Directory.GetFiles(zero,"*",SearchOption.AllDirectories).Length == zeroFiles,"the zero-id folder never touched");
         Console.WriteLine("saveZeroId: after the engine's copy of 00000000, the saves list, the import target and folder imports take the title's saves only; a snapshot keeps both; a later zero-id save, or no saves in the title, shows them again; 00000000 never touched");
+    }
+    static void ZeroIdImport(string root) {
+        const string Zeros = "00000000-0000-0000-0000-000000000000", Own = "00000000-0000-0000-0000-00007952987a", Game = "7952987A";
+        Func<string,string,string,string> provider = (data,title,config) => Path.Combine(data,title,"saves",SaveFiles.User,config);
+        int n = 0;
+        foreach (string title in new[]{ SaveFiles.ZeroTitle,Game }) foreach (bool played in new[]{ true,false }) foreach (string game in new[]{ Game,null }) {
+            string place = Path.Combine(root,"zero-import-" + n++), other = Path.Combine(place,"other","data"), here = Path.Combine(place,"data"), what = title + (played ? ", already played here" : "") + (game == null ? ", the game's id unknown" : "");
+            Save(provider(other,title,Zeros),"SARC0000","Story",3,4096,1);
+            string settings = Path.Combine(other,title,"storage","settings","settings.xml");
+            Directory.CreateDirectory(Path.GetDirectoryName(settings)); File.WriteAllText(settings,"<theirs/>");
+            if (played) Save(provider(here,Game,Own),"Player","Player",1,1024,2);
+            var plan = SaveFiles.Plan(new[]{other},true,here,game);
+            SaveFiles.Apply(plan,here,Path.Combine(place,"history"),"abc",new Preferences { data = here, cache = Path.Combine(place,"cache"), recent = 50 },Free);
+            var story = SaveFiles.List(here).Single(s => s.Name == "SARC0000");
+            bool blind = title == SaveFiles.ZeroTitle && !played && game == null;
+            Need(story.Title == (blind ? SaveFiles.ZeroTitle : Game) && story.Config == (blind ? Zeros : Own),what + ": imported where the game does not look: " + story.Title + ", " + story.Config);
+            Need(File.Exists(Path.Combine(here,blind ? SaveFiles.ZeroTitle : Game,"storage","settings","settings.xml")),what + ": the game's settings go with the saves");
+            var again = ForeignSaves.Read(other,here,game);
+            Need(again != null && again.Fresh == 0 && again.NewerHere == 0,what + ": offered again once imported");
+        }
+        string loose = Path.Combine(root,"zero-loose"), empty = Path.Combine(root,"zero-empty","data"); Directory.CreateDirectory(loose);
+        File.WriteAllBytes(Path.Combine(loose,"slot.dat"),Data("SARC0002",3000,3)); File.WriteAllBytes(Path.Combine(loose,"slot.hdr"),Header(3000,"Coastal road"));
+        Save(provider(empty,"1234ABCD","00000000-0000-0000-0000-00001234abcd"),"SARC0002","Another game",1,1024,5);
+        var files = SaveFiles.Plan(new[]{Path.Combine(loose,"slot.dat"),Path.Combine(loose,"slot.hdr")},false,empty,Game);
+        Need(files.Slots.Single().Value == Path.Combine(provider(empty,Game,Own),SaveFiles.Folder("SARC0002")),"loose files before the game's first save go where it will look, not beside those of another game");
+        files.Discard();
+        Console.WriteLine("saveZeroId: saves another program kept without the game's id are imported where the game looks for them, already played here or not; loose files too, before the game's first save");
     }
     static void ImportFolder(string root,Preferences p,string history,string active) {
         Save(active,"SARC0000","Mine",4,4096,1);

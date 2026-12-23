@@ -137,10 +137,10 @@ internal static class ForeignSaves {
         foreach (var x in prefs.profiles ?? new List<PlayerProfile>()) if (x != null && x.folder != null) add(PlayerProfiles.DataIn(x));
         return list;
     }
-    internal static ForeignSource Read(string data,string active) {
+    internal static ForeignSource Read(string data,string active,string game = null) {
         SaveImport plan = null;
         try {
-            plan = SaveFiles.Plan(new[]{data},true,active);
+            plan = SaveFiles.Plan(new[]{data},true,active,game);
             var all = SaveFiles.List(data,true).Where(s => !s.Damaged).ToList();
             var source = new ForeignSource { Data = data, Install = Path.GetDirectoryName(data), Slots = all.Count };
             source.Name = NameOf(source.Install);
@@ -190,13 +190,13 @@ internal static class ForeignSaves {
             } catch (Exception e) { if (!(e is Problem || e is IOException || e is UnauthorizedAccessException)) throw; fresh++; }
         }
     }
-    internal static List<ForeignSource> Find(List<string> ours,string active,IEnumerable<string> games) {
+    internal static List<ForeignSource> Find(List<string> ours,string active,IEnumerable<string> games,string game = null) {
         var sources = new List<ForeignSource>();
         foreach (var data in Candidates(Apps(),Places(games))) {
             string full;
             try { full = Files.Full(data); } catch (Problem) { continue; }
             if (ours.Any(o => Files.Within(full,o) || Files.Within(o,full))) continue;
-            var source = Read(full,active);
+            var source = Read(full,active,game);
             if (source != null && source.Slots > 0) sources.Add(source);
         }
         return sources.OrderByDescending(s => s.Newest).ToList();

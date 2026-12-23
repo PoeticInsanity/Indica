@@ -73,11 +73,14 @@ internal sealed partial class Shell {
         if (homeFacts.TryGetValue(g.path,out facts)) { facts.Again = facts.Reading; facts.Read = DateTime.MinValue; }
         SayPlay();
     }
+    static string TitleId(string path) {
+        try { return path == null ? null : GamePackage.Read(Path.GetDirectoryName(path)).Id; }
+        catch (Exception e) { if (!(e is Problem || Diagnostics.Unavailable(e))) throw; return null; }
+    }
     static HomeFacts ReadFacts(string path,string data,string runs,string played,string shots,bool only,DateTime since) {
         var facts = new HomeFacts { Read = DateTime.UtcNow };
         try {
-            string title = null;
-            try { title = GamePackage.Read(Path.GetDirectoryName(path)).Id; } catch (Exception e) { if (!(e is Problem || Diagnostics.Unavailable(e))) throw; }
+            string title = TitleId(path);
             var slots = SaveFiles.List(data).Where(s => title != null ? String.Equals(s.Title,title,StringComparison.OrdinalIgnoreCase) : only).ToList();
             var newest = slots.FirstOrDefault(StorySave) ?? slots.FirstOrDefault();
             if (newest != null) { facts.Save = newest.Label; facts.SaveAt = newest.Saved ?? newest.Time; facts.Progress = newest.Progress; }

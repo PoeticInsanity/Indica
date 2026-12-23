@@ -262,8 +262,8 @@ internal sealed partial class Shell {
             if (Files.Within(full,active) || folder && Files.Within(active,full)) throw new Problem("saveSameFolder");
         }
         if (!folder && picked.Length == 1 && SaveFiles.IsSnapshot(picked[0])) { Restore(picked[0],T("importCopyAsk"),T("saveReplaceBody"),T("saveReplace")); return; }
-        string data = prefs.ActiveData;
-        SavesStep(() => SaveFiles.Plan(picked,folder,data),plan => ConfirmImport((SaveImport)plan));
+        string data = prefs.ActiveData, game = current == null ? null : current.path;
+        SavesStep(() => SaveFiles.Plan(picked,folder,data,TitleId(game)),plan => ConfirmImport((SaveImport)plan));
     }
     void ConfirmImport(SaveImport plan) {
         string left = LeftOut(plan);
