@@ -1,6 +1,7 @@
 mod door;
 #[cfg(test)]
 mod imitation;
+mod place;
 mod policy;
 mod seat;
 mod worker_events;
@@ -143,6 +144,7 @@ fn fallback_wake<'a>(
 
 extern "system" fn sysdep_worker_wait(slot: usize) {
     seat::settle(slot);
+    place::settle(slot);
     if !job_futex_enabled() {
         unsafe {
             let ev = ((slot + 0x18) as *const usize).read();

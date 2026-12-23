@@ -14,9 +14,10 @@ thread_local! {
     static LEFT: Cell<usize> = const { Cell::new(0) };
 }
 
-fn apart_of(asked: &str, other: usize) -> usize {
+fn apart_of(asked: &str, other: usize, every: usize) -> usize {
     match asked.trim() {
         "other" => other,
+        "any" if other != 0 => every,
         mask => mask.strip_prefix("0x").and_then(|digits| usize::from_str_radix(digits, 16).ok()).unwrap_or(0),
     }
 }
@@ -25,7 +26,11 @@ fn move_to(mask: usize) -> usize {
     unsafe { SetThreadAffinityMask(GetCurrentThread(), mask) }
 }
 
-fn settle_on(apart: usize) {
+pub fn asked_for(asked: &str) -> usize {
+    apart_of(asked, super::offload() as usize, super::affinity().map_or(0, |(process, _)| process))
+}
+
+pub fn settle_on(apart: usize) {
     match (apart != 0, LEFT.get()) {
         (true, 0) => LEFT.set(move_to(apart)),
         (false, left) if left != 0 => {
@@ -40,13 +45,13 @@ fn apart() -> usize {
     static APART: OnceLock<usize> = OnceLock::new();
     *APART.get_or_init(|| {
         let asked = std::env::var(SWITCH).unwrap_or_default();
-        let apart = apart_of(&asked, super::offload() as usize);
+        let apart = asked_for(&asked);
         tracing::info!(
             %asked,
             processors = format_args!("{apart:#x}"),
             "thread placement: the layer's threads that record for the card, send, land, look through the heap and decode \
-             the sound {} ({SWITCH}: other, the processors of the other L3 domain where there are two; 0x..., these \
-             processors)",
+             the sound {} ({SWITCH}: other, the processors of the other L3 domain where there are two; any, those of both; \
+             0x..., these processors)",
             if apart == 0 { "run where they did" } else { "run apart from the title's" }
         );
         apart
@@ -72,8 +77,10 @@ mod tests {
 
     #[test]
     fn the_processors_are_read_from_the_switch() {
-        assert_eq!(["", "frame", "0", "0xzz"].map(|asked| apart_of(asked, 0xFF00)), [0; 4]);
-        assert_eq!([apart_of("other", 0xFF00), apart_of("other", 0), apart_of(" 0xf0 ", 0xFF00)], [0xFF00, 0, 0xF0]);
+        let of = |other: usize, asked: [&str; 4]| asked.map(|asked| apart_of(asked, other, 0xFFFF));
+        assert_eq!(of(0xFF00, ["", "frame", "0", "0xzz"]), [0; 4]);
+        assert_eq!(of(0xFF00, ["other", "any", " 0xf0 ", "any "]), [0xFF00, 0xFFFF, 0xF0, 0xFFFF]);
+        assert_eq!(of(0, ["other", "any", "0x3", ""]), [0, 0, 3, 0]);
     }
 
     #[test]

@@ -17,19 +17,24 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   lighting is only noted by its own thread, and other threads of the engine carry it out, several command lists at once.
   The picture waits for that one thread, and most of its time is the engine's. The other threads of the game work as before
   (`all`: every list; `COROQ_LIST_TRANSLATORS`: how many threads carry the lists out).
-- **Diagnostics:** `COROQ_TURNS=<switch>:7` turns a switch on for seven seconds of a measured flight, then off for
-  seven, and so on, so that one run of the benchmark compares both. `<switch>:2f` does it every two frames, which tells
-  a much smaller difference, and several switches can take turns in the same run (`COROQ_TURNS=<one>:2f,<other>:4f`).
-  Only switches that can change while the game runs take part: `COROQ_PHASE_FILL`, `COROQ_LIGHTING_SPLIT`,
-  `COROQ_RECORDER_PRIORITY`, `COROQ_JOB_PRIORITY`, `COROQ_JOB_DOOR`, `COROQ_FED_HEAP_BYTES_APART`,
-  `COROQ_LAYER_THREADS_ON`, `COROQ_LISTS_NOTED` (the lists of named phases, not `all`), `COROQ_LIST_TRANSLATORS_ON`
-  and `COROQ_SEND_EARLY` do, and `COROQ_TICK_PACE`, `COROQ_RR_HIT_WATER` and `COROQ_REFLEX_CPU_SLEEP` (back to `auto`
-  between its turns) by seconds only. The file of `COROQ_FRAME_CHAIN` gives the number of each frame, from which the
-  turns follow.
 - **Engine and performance:** `COROQ_JOB_DOOR=2`, off by default and still being measured, lets up to two of the threads
   of the game's update stay up for 50 microseconds when they run out of work, and asks them first when work comes. In the
   city, seven times out of ten a thread is called back within that time, and the update waits while Windows wakes it.
   `COROQ_JOB_DOOR=<threads>:<microseconds>` sets both numbers, and it takes turns in a measured run (`COROQ_TURNS`).
+- **Engine and performance:** `COROQ_JOB_PLACE=five:other`, off by default and still being measured: on a processor with
+  two L3 domains, the five threads of the second group that updates the game run on the domain the game does not use. Its
+  own is full in the city, and those five wait the longest for a free processor. `sound:other` does it with the thread
+  that mixes the game's sound, `five+sound:any` lets both run on the two domains, and it takes turns in a measured run
+  (`COROQ_TURNS`). `COROQ_LAYER_THREADS_ON=any` lets the engine's own threads run on the two domains too.
+- **Diagnostics:** `COROQ_TURNS=<switch>:7` turns a switch on for seven seconds of a measured flight, then off for
+  seven, and so on, so that one run of the benchmark compares both. `<switch>:2f` does it every two frames, which tells
+  a much smaller difference, and several switches can take turns in the same run (`COROQ_TURNS=<one>:2f,<other>:4f`).
+  Only switches that can change while the game runs take part: `COROQ_PHASE_FILL`, `COROQ_LIGHTING_SPLIT`,
+  `COROQ_RECORDER_PRIORITY`, `COROQ_JOB_PRIORITY`, `COROQ_JOB_DOOR`, `COROQ_JOB_PLACE`, `COROQ_FED_HEAP_BYTES_APART`,
+  `COROQ_LAYER_THREADS_ON`, `COROQ_LISTS_NOTED` (the lists of named phases, not `all`), `COROQ_LIST_TRANSLATORS_ON`
+  and `COROQ_SEND_EARLY` do, and `COROQ_TICK_PACE`, `COROQ_RR_HIT_WATER` and `COROQ_REFLEX_CPU_SLEEP` (back to `auto`
+  between its turns) by seconds only. The file of `COROQ_FRAME_CHAIN` gives the number of each frame, from which the
+  turns follow.
 
 ### Changed
 

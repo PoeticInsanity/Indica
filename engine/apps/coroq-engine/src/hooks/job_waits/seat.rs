@@ -40,7 +40,7 @@ fn seat() -> Option<i32> {
     })
 }
 
-fn pool_of(slot: usize) -> Option<u32> {
+pub(super) fn pool_of(slot: usize) -> Option<u32> {
     unsafe {
         let pool = ((slot + SLOT_POOL) as *const usize).read();
         (pool != 0).then(|| ((pool + POOL_NUMBER) as *const u32).read_unaligned())

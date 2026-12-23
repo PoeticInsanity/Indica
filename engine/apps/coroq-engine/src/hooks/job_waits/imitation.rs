@@ -5,8 +5,12 @@ use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering::*};
 use std::time::{Duration, Instant};
 
+use coroq_hle::platform::processors::apart;
 use coroq_hle::platform::processors::rest::rest;
-use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, WaitOnAddress, WakeByAddressSingle};
+use windows_sys::Win32::System::Threading::{
+    GetCurrentProcess, GetCurrentThread, GetProcessAffinityMask, SetThreadAffinityMask, SetThreadPriority,
+    WaitOnAddress, WakeByAddressSingle,
+};
 
 use super::{door, wait_for_a_job, wake_workers, worker_events};
 
@@ -72,6 +76,13 @@ pub(super) struct Image {
 pub(super) struct Way {
     name: &'static str,
     door: Option<door::Rule>,
+    five_on: usize,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Seats {
+    update: i32,
+    here: usize,
 }
 
 struct Beside {
@@ -315,7 +326,13 @@ impl Town {
                 let job = pool.pop();
                 match job {
                     Some(_) => slot.awake.store(1, SeqCst),
-                    None => unsafe { wait_for_a_job(&raw const *slot as usize, 0, ways[self.way.load(Relaxed)].door) },
+                    None => {
+                        let way = &ways[self.way.load(Relaxed)];
+                        if pool.number == 1 {
+                            apart::settle_on(way.five_on);
+                        }
+                        unsafe { wait_for_a_job(&raw const *slot as usize, 0, way.door) }
+                    }
                 }
                 job
             });
@@ -355,7 +372,8 @@ impl Town {
         self.way.store(way, Relaxed);
         self.runs.iter().for_each(|runs| runs.store(0, Relaxed));
         self.calls.store(0, Relaxed);
-        self.beside_left.store(image.beats.iter().filter(|(_, beat)| matches!(beat, Beat::Beside(..))).count(), Relaxed);
+        self.beside_left
+            .store(image.beats.iter().filter(|(_, beat)| matches!(beat, Beat::Beside(..))).count(), Relaxed);
         self.left.store(image.jobs.len(), Release);
         let from = self.now() + 200_000;
         self.from_ns.store(from, Relaxed);
@@ -388,8 +406,17 @@ impl Town {
     }
 }
 
-fn priority(priority: i32) {
-    assert_ne!(unsafe { SetThreadPriority(GetCurrentThread(), priority) }, 0);
+fn sit(processors: usize, priority: i32) {
+    unsafe {
+        assert!(processors == 0 || SetThreadAffinityMask(GetCurrentThread(), processors) != 0);
+        assert_ne!(SetThreadPriority(GetCurrentThread(), priority), 0);
+    }
+}
+
+fn everywhere() -> usize {
+    let (mut process, mut system) = (0, 0);
+    assert_ne!(unsafe { GetProcessAffinityMask(GetCurrentProcess(), &mut process, &mut system) }, 0);
+    process
 }
 
 pub(super) fn play(
@@ -397,10 +424,11 @@ pub(super) fn play(
     ways: &[Way],
     rounds: usize,
     pace: f64,
-    update: i32,
+    Seats { update, here }: Seats,
     mut told: impl FnMut(usize, usize, Took),
 ) {
     worker_events::init(true);
+    sit(here, 0);
     let town = Town::new(images.iter().map(|image| image.jobs.len()).max().unwrap());
     town.settle();
     let hand = || Hand { steps_a_us: pace, ..Hand::new() };
@@ -415,14 +443,14 @@ pub(super) fn play(
         for slot in &town.slots {
             let (town, hand) = (&town, hand());
             threads.spawn(move || {
-                priority(update);
+                sit(here, update);
                 town.worker(images, ways, slot, hand)
             });
         }
         for at in 0..town.beside.len() {
             let (town, hand) = (&town, hand());
             threads.spawn(move || {
-                priority(if at < RECORDERS { 2 } else { 1 });
+                sit(here, if at < RECORDERS { 2 } else { 1 });
                 town.beside(at, hand)
             });
         }
@@ -521,9 +549,9 @@ fn stay_up(workers: u32, us: u64) -> Option<door::Rule> {
 #[test]
 fn every_job_is_done_once_whoever_waits_at_the_door() {
     let images: Vec<_> = (1..=4).map(|seed| made_up(300, seed)).collect();
-    let ways = [None, stay_up(1, 20), stay_up(2, 50), stay_up(8, 1000)].map(|door| Way { name: "", door });
+    let ways = [None, stay_up(1, 20), stay_up(2, 50), stay_up(8, 1000)].map(|door| Way { name: "", door, five_on: 0 });
     let mut seen = [0; 4];
-    play(&images, &ways, 5, 10.0, 0, |_, way, took| {
+    play(&images, &ways, 5, 10.0, Seats { update: 0, here: 0 }, |_, way, took| {
         assert!(took.ready_us > 0.0);
         seen[way] += 1;
     });
@@ -537,20 +565,36 @@ fn what_each_way_to_wait_gives_the_update() {
     let text = std::fs::read_to_string(std::env::var("COROQ_TEST_UPDATE_SHAPE").unwrap()).unwrap();
     let images = read(&text, number("COROQ_TEST_UPDATE_IMAGES", 24.0) as usize);
     let percent = number("COROQ_TEST_UPDATE_PERCENT", 70.0);
-    let update = number("COROQ_TEST_UPDATE_PRIORITY", 0.0) as i32;
+    let mask = |name: &str| std::env::var(name).ok().and_then(|mask| usize::from_str_radix(&mask, 16).ok());
+    let here = mask("COROQ_TEST_UPDATE_ON").unwrap_or_else(everywhere);
+    let seats = Seats { update: number("COROQ_TEST_UPDATE_PRIORITY", 0.0) as i32, here };
+    sit(here, 0);
     let pace = Hand::pace(percent);
-    let ways = [
-        Way { name: "as it is", door: None },
-        Way { name: "one stays up 50 us", door: stay_up(1, 50) },
-        Way { name: "two stay up 50 us", door: stay_up(2, 50) },
-        Way { name: "two stay up 20 us", door: stay_up(2, 20) },
-        Way { name: "four stay up 50 us", door: stay_up(4, 50) },
+    let mut ways = vec![
+        ("as it is", None, 0),
+        ("1 up, 50 us", stay_up(1, 50), 0),
+        ("2 up, 50 us", stay_up(2, 50), 0),
+        ("4 up, 50 us", stay_up(4, 50), 0),
     ];
-    let mut took = vec![[const { Vec::<Took>::new() }; 5]; images.len()];
+    let other = everywhere() & !here;
+    if other != 0 {
+        ways.extend([
+            ("five apart", None, other),
+            ("five anywhere", None, here | other),
+            ("2 up, five apart", stay_up(2, 50), other),
+        ]);
+    }
+    let ways: Vec<_> = ways.into_iter().map(|(name, door, five_on)| Way { name, door, five_on }).collect();
+    let mut took = vec![vec![Vec::<Took>::new(); ways.len()]; images.len()];
     let rounds = number("COROQ_TEST_UPDATE_ROUNDS", 20.0) as usize;
-    play(&images, &ways, rounds, pace, update, |image, way, one| took[image][way].push(one));
+    play(&images, &ways, rounds, pace, seats, |image, way, one| took[image][way].push(one));
     let recorded = images.iter().map(|image| image.ready_us).sum::<f64>() / images.len() as f64;
-    println!("{} images, {rounds} rounds, work at {percent} %, the update at {update:+}, {:?}; in the game {recorded:.0} us", images.len(), rest());
+    println!(
+        "{} images, {rounds} rounds, work at {percent} %, the update at {:+} on {here:#x}, {:?}; in the game {recorded:.0} us",
+        images.len(),
+        seats.update,
+        rest()
+    );
     let middle = |mut all: Vec<f64>| {
         all.sort_by(f64::total_cmp);
         all[all.len() / 2]
