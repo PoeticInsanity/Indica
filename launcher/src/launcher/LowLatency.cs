@@ -73,11 +73,18 @@ internal static class LowLatency {
         return state == "unavailable" || state == "failed" ? Sample(maker,caps,samples,m) : null;
     }
 
-    internal static string WaitNote(string maker,Dictionary<string,object> caps,bool asked,Func<string,string> m) {
+    static bool? WaitsBy(string maker,Dictionary<string,object> caps) {
         var block = Block(caps);
-        if (block == null || block.Get("row") as string != maker || !Object.Equals(block.Get("armed"),false) || !Object.Equals(block.Get("on_request"),true))
-            return null;
-        return m(asked ? "menu.status.pending" : "menu.status.next");
+        if (block == null || block.Get("row") as string != maker) return null;
+        return Object.Equals(block.Get("armed"),false) && Object.Equals(block.Get("on_request"),true);
+    }
+    internal static bool Waits(string maker,Dictionary<string,object> caps,bool asked,Func<string,string> env) {
+        if (maker != AntiLag && maker != Xell) return false;
+        var next = UnarmedBy(maker,env(SwitchOf(maker)),asked,env(ProfileSwitch));
+        return WaitsBy(maker,caps) ?? (next != null && next.OnRequest);
+    }
+    internal static string WaitNote(string maker,Dictionary<string,object> caps,bool asked,Func<string,string> m) {
+        return WaitsBy(maker,caps) == true ? m(asked ? "menu.status.pending" : "menu.status.next") : null;
     }
 
     internal static string Sample(string maker,Dictionary<string,object> caps,bool samples,Func<string,string> m) {

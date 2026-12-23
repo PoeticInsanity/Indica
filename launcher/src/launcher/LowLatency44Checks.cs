@@ -143,6 +143,16 @@ internal static class LowLatency44Checks {
         Need(LowLatency.WaitNote(AntiLag,amdOn,true,en) == null && LowLatency.WaitNote(AntiLag,null,true,en) == null && LowLatency.WaitNote(Xell,NotAsked(AntiLag),true,en) == null
             && LowLatency.WaitNote(Xell,Caps(Xell,false,"COROQ_XELL=0",false,null,null),true,en) == null,"no note where the mode runs, without a word, another row's, or a switch at 0");
 
+        foreach (string maker in new[]{AntiLag,Xell}) {
+            string sw = maker == AntiLag ? LowLatency.AntiLagSwitch : LowLatency.XellSwitch;
+            Need(LowLatency.Waits(maker,null,false,Env()) && LowLatency.Waits(maker,NotAsked(maker == AntiLag ? Xell : AntiLag),false,Env()) && LowLatency.Waits(maker,NotAsked(maker),true,Env()),
+                maker + ": a choice waits for the next launch before any game, after another card's, and in a game that did not ask for it");
+            Need(!LowLatency.Waits(maker,Caps(maker,true,null,null,null,null),false,Env()) && !LowLatency.Waits(maker,null,true,Env()) && !LowLatency.Waits(maker,null,false,Env(sw,"1"))
+                && !LowLatency.Waits(maker,null,false,Env(sw,"0")) && !LowLatency.Waits(maker,null,false,Env(LowLatency.ProfileSwitch,"1")),
+                maker + ": at once where the mode runs, where the frames bring it and where a variable sets it");
+        }
+        Need(!LowLatency.Waits(Reflex,null,false,Env()) && !LowLatency.Waits(null,null,false,Env()),"Reflex: at once");
+
         Need(LowLatency.Shown(AntiLag,"on",true,false,Env()) == 0 && LowLatency.Shown(AntiLag,"on",true,true,Env()) == 1 && LowLatency.Shown(AntiLag,"boost",true,true,Env()) == 1
             && LowLatency.Shown(AntiLag,"on",false,true,Env()) == 0 && LowLatency.Shown(AntiLag,"off",true,true,Env()) == 0,"AMD: Off until asked and while anti_lag is false, Boost as On");
         Need(LowLatency.Shown(AntiLag,"on",true,false,Env(LowLatency.AntiLagSwitch,"1")) == 1 && LowLatency.Shown(AntiLag,"on",true,false,Env(LowLatency.ProfileSwitch,"1")) == 1,
@@ -274,6 +284,7 @@ internal sealed partial class Shell {
                 need(says(shell.M("menu.antilag.help")) && row().Labels.SequenceEqual(new[]{off,on}) && row().At == 0 && row().Free,
                     code + ": AMD before any game: its help, free, Off until asked (" + row().Value + ")");
                 need(says(noBoost),code + ": AMD: Boost left out, its reason in the help (" + String.Join(" | ",shell.RowSaid(id)) + ")");
+                need(row().When == SettingRow.Next && says(shell.M("menu.when.launch")),code + ": AMD before any game: at the next launch, as in F10 (" + String.Join(" | ",shell.RowSaid(id)) + ")");
                 shell.RowPick(id,on);
                 need(shell.demoGraphics.Reflex == "on" && shell.demoGraphics.VendorLatency && Equals(shell.demoGraphics.Field("vendor_latency"),true)
                     && shell.demoGraphics.AntiLag && Equals(shell.demoGraphics.Field("anti_lag"),true),code + ": AMD: On picked writes reflex, vendor_latency and anti_lag");

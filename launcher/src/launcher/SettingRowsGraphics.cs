@@ -353,7 +353,7 @@ internal sealed partial class Shell {
             if (boost) said.Segments(levels,at,i => { LowLatency.Choose(g,maker,i); SaveGraphics(g); },1);
             else said.Turn(levels[0],levels[1],at > 0,on => { LowLatency.Choose(g,maker,on ? 1 : 0); SaveGraphics(g); },true);
             string waits = LowLatency.WaitNote(maker,caps,at > 0,M);
-            if (waits != null) said.When = SettingRow.Next;
+            if (LowLatency.Waits(maker,caps,LatencyByXess(maker,g,n.Made),Environment.GetEnvironmentVariable)) said.When = SettingRow.Next;
             string sample = LowLatency.Sample(maker,caps,AntiLagReporting,M);
             if (sample != null) said.Fact(M("menu.antilag.sample"),sample);
             if (said.Lock != null) return said;
