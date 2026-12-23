@@ -2,12 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+use std::time::Duration;
 
-use anyhow::{Result, bail, ensure};
+use anyhow::{Context, Result, bail, ensure};
 
 use super::super::pack::{Chunk, Kind, Reader};
 use super::super::pages::{self, BLOCK, PAGE};
+use crate::memory::commit::{page_file, room_now};
 use crate::submission::descriptor::recorded::uncarried;
 
 const GRAIN: usize = 64 << 10;
@@ -58,10 +60,14 @@ pub(super) fn committed((start, end): Range) -> bool {
 }
 
 const LEAST_MB: u64 = 512;
-const SPARE_MB: u64 = 8192;
+const SPARE_MB: u64 = 14 << 10;
 const PIECE: usize = 256 << 20;
+const ASKED_MOST: u32 = 8;
+const ASKED_AGAIN_AFTER: Duration = Duration::from_secs(1);
+const LOOKED_AT_EVERY: Duration = Duration::from_millis(5);
 
 static SPARE: AtomicU64 = AtomicU64::new(0);
+static TAKING: AtomicBool = AtomicBool::new(false);
 
 fn asked_of_windows(mb: u64) -> bool {
     use windows_sys::Win32::System::Memory::{MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, PAGE_READWRITE, VirtualAlloc, VirtualFree};
@@ -69,28 +75,76 @@ fn asked_of_windows(mb: u64) -> bool {
     !at.is_null() && unsafe { VirtualFree(at, 0, MEM_RELEASE) } != 0
 }
 
+fn lacking_mb(left_mb: u64, held_mb: u64, wanted_mb: u64) -> u64 {
+    wanted_mb.saturating_sub(left_mb.saturating_sub(held_mb)).min(held_mb)
+}
+
+fn room_for(mb: u64) -> u64 {
+    let [left_mb, held_mb] = [room_now().margin_mb, page_file::held_mb()];
+    match lacking_mb(left_mb, held_mb, SPARE.load(Relaxed) + mb) {
+        0 => {}
+        lacking_mb => page_file::give(lacking_mb),
+    }
+    left_mb
+}
+
+fn given_as_it_is_taken() -> Result<()> {
+    TAKING.store(true, Relaxed);
+    let taking = || {
+        while TAKING.load(Relaxed) && page_file::held_mb() > 0 {
+            room_for(0);
+            std::thread::sleep(LOOKED_AT_EVERY);
+        }
+    };
+    std::thread::Builder::new().name("coroq-tape-room".to_owned()).spawn(taking).context("no thread to give the memory held")?;
+    Ok(())
+}
+
 fn enough(reader: &Reader, ranges: &[Range]) -> Result<()> {
     let title: u64 = ranges.iter().map(|&(start, end)| (end - start) as u64).sum();
     let raw = |kinds: &[Kind]| kinds.iter().flat_map(|&kind| reader.of(kind)).map(|chunk| chunk.raw as u64).sum::<u64>() >> 20;
     let [title_mb, card_mb] = [title >> 20, raw(&[Kind::Card, Kind::Held, Kind::Pieces, Kind::Positions])];
     let calls_mb = 2 * raw(&[Kind::Events]);
-    let needed_mb = LEAST_MB + title_mb + card_mb + calls_mb + (title_mb + card_mb) / 2;
+    let needed_mb = LEAST_MB + 2 * (title_mb + card_mb) + calls_mb;
     let spare_mb = needed_mb.min(SPARE_MB);
-    let before_mb = crate::memory::commit::room_now().margin_mb;
-    let given = asked_of_windows(needed_mb + spare_mb);
-    let left_mb = crate::memory::commit::room_now().margin_mb;
+    let before_mb = room_now().margin_mb;
+    let mut asked = 1;
+    let given = loop {
+        match asked_of_windows(needed_mb + spare_mb) {
+            false if asked < ASKED_MOST => std::thread::sleep(ASKED_AGAIN_AFTER),
+            given => break given,
+        }
+        asked += 1;
+    };
+    let held_mb = if given { page_file::hold(needed_mb) } else { 0 };
+    let left_mb = room_now().margin_mb;
     SPARE.store(spare_mb, Relaxed);
-    tracing::info!(title_mb, card_mb, calls_mb, needed_mb, spare_mb, before_mb, left_mb, given, "frame replay: the memory it takes");
+    tracing::info!(
+        title_mb,
+        card_mb,
+        calls_mb,
+        needed_mb,
+        spare_mb,
+        before_mb,
+        left_mb,
+        held_mb,
+        asked,
+        given,
+        "frame replay: the memory it takes, held for it from the start and given as it is taken"
+    );
     ensure!(
         given && left_mb >= needed_mb + spare_mb,
         "this replay takes about {needed_mb} MB of memory ({title_mb} of the title's, {card_mb} of the card's, which Windows \
          counts too) and leaves {spare_mb} free; this PC has {left_mb} left: end other programs first"
     );
-    Ok(())
+    if held_mb > 0 { given_as_it_is_taken() } else { Ok(()) }
 }
 
 pub(super) fn still_enough() -> Result<()> {
-    let [least_mb, left_mb] = [SPARE.load(Relaxed) / 2, crate::memory::commit::room_now().margin_mb];
+    let [least_mb, left_mb] = [SPARE.load(Relaxed) / 2, room_for(0)];
+    if TAKING.swap(false, Relaxed) {
+        tracing::info!(left_mb, held_mb = page_file::held_mb(), "frame replay: ready, and what is still held of its memory");
+    }
     ensure!(left_mb >= least_mb, "this PC has {left_mb} MB of memory left, less than {least_mb}: the replay stops");
     Ok(())
 }
@@ -132,7 +186,9 @@ pub(super) fn kept(reader: &Reader, areas: &[u64]) -> Result<Vec<Range>> {
 
 fn given((start, end): Range) -> Result<()> {
     for at in (start..end).step_by(PIECE) {
-        if !committed((at, end.min(at + PIECE))) {
+        let upto = end.min(at + PIECE);
+        room_for((upto - at).div_ceil(1 << 20) as u64);
+        if !committed((at, upto)) {
             let why = std::io::Error::last_os_error();
             bail!("the memory at {at:#x}, which the title had, is not given to this process ({why}): start the replay again");
         }
@@ -311,6 +367,38 @@ mod tests {
         assert_eq!(joined(ranges(), true), [(0x10, 0x30), (0x40, 0x50)]);
         assert_eq!(joined(ranges(), false), [(0x10, 0x20), (0x20, 0x30), (0x40, 0x50)]);
         assert_eq!(grained((0x1_2345, 0x10)), (0x1_0000, 0x2_0000));
+    }
+
+    #[test]
+    fn what_is_held_is_let_go_only_as_far_as_the_pc_lacks_it() {
+        assert_eq!(lacking_mb(40_000, 24_000, 14_336), 0, "16,000 MB are left beside what is held");
+        assert_eq!(lacking_mb(36_000, 24_000, 14_336), 2_336);
+        assert_eq!(lacking_mb(20_000, 2_000, 19_000), 1_000);
+        assert_eq!(lacking_mb(20_000, 18_000, 30_000), 18_000, "no more than what is held");
+        assert_eq!(lacking_mb(1_000, 0, 14_336), 0);
+    }
+
+    #[test]
+    #[ignore = "holds 4 GB of this machine's memory and takes 3 of them"]
+    fn a_pc_keeps_its_margin_while_a_replay_takes_what_was_held_for_it() {
+        assert!(asked_of_windows(6 << 10));
+        let held = page_file::hold(4 << 10);
+        let beside = || room_now().margin_mb - page_file::held_mb();
+        let spare = beside() - 512;
+        SPARE.store(spare, Relaxed);
+        given_as_it_is_taken().expect("a thread");
+        const AT: usize = 0x3900_0000_0000;
+        assert!(held == 4 << 10 && reserved((AT, AT + (3 << 30))));
+        let mut least = u64::MAX;
+        for at in (AT..AT + (3 << 30)).step_by(PIECE) {
+            given((at, at + PIECE)).expect("the title's");
+            least = least.min(beside());
+        }
+        println!("{spare} MB wanted beside, {least} at the least; {} MB of {held} still held", page_file::held_mb());
+        assert!(least + 256 >= spare && (1..=2).contains(&(page_file::held_mb() >> 10)));
+        still_enough().expect("the margin is there");
+        page_file::give(held);
+        assert_eq!(page_file::held_mb(), 0);
     }
 
     #[test]

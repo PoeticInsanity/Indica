@@ -231,11 +231,11 @@ fn held() -> MutexGuard<'static, Vec<usize>> {
     HELD.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-pub(super) fn held_mb() -> u64 {
+pub(crate) fn held_mb() -> u64 {
     HELD_MB.load(Relaxed)
 }
 
-fn hold(mb: u64) -> u64 {
+pub(crate) fn hold(mb: u64) -> u64 {
     let mut held = held();
     let before = held.len();
     held.extend((0..mb / PART_MB).map_while(|_| section(PART_MB).ok()));
@@ -243,7 +243,7 @@ fn hold(mb: u64) -> u64 {
     (held.len() - before) as u64 * PART_MB
 }
 
-fn give(mb: u64) {
+pub(crate) fn give(mb: u64) {
     let mut held = held();
     let left = held.len().saturating_sub(mb.div_ceil(PART_MB) as usize);
     held.drain(left..).for_each(close);
