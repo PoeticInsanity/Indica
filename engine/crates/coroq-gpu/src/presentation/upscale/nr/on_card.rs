@@ -139,7 +139,7 @@ impl Shown {
             reset: false,
             depth_inverted: true,
             serial: 1,
-            hold: Box::new(()),
+            hold: None,
         }
     }
 }

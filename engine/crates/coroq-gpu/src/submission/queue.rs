@@ -159,6 +159,8 @@ fn submit_in_parts(this: This, lists: &[This]) {
     let Some(host) = crate::host::host() else {
         return;
     };
+    let at = crate::submission::queue::host_queues::host_queue_for(queue(this).kind);
+    crate::presentation::framegen::dlssfg::about_to_submit(host, lists, at);
     let first = if lock(&queue(this).held).is_empty() {
         lists
             .iter()
@@ -192,13 +194,13 @@ fn submit_in_parts(this: This, lists: &[This]) {
         let held = lock(&queue(this).held);
         held.is_empty()
             && !queue(this).owes()
-            && host.send_in_groups(&lists[..first], crate::submission::queue::host_queues::host_queue_for(queue(this).kind))
+            && host.send_in_groups(&lists[..first], at)
     };
     if grouped {
     } else if first > 0 && crate::host::late() {
         let (taken, order) = crate::submission::list::detach(&lists[..first]);
         let after = if order.is_empty() { [0; 2] } else { queue(this).take_owed() };
-        host.execute_late(taken, order, crate::submission::queue::host_queues::host_queue_for(queue(this).kind), after);
+        host.execute_late(taken, order, at, after);
     } else if first > 0 {
         let now: Vec<_> = lists[..first]
             .iter()

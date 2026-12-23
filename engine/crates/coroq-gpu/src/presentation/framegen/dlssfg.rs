@@ -35,6 +35,7 @@ mod frame_hold;
 mod fsr_compute;
 mod motion_repair;
 mod pacer_timer;
+mod pairs;
 mod planes;
 mod replacement;
 
@@ -44,6 +45,7 @@ pub(crate) use camera::{M4, View, perspective, single};
 
 pub(crate) use frame_hold::append_present_history;
 pub(crate) use fsr_compute::held_longer;
+pub(crate) use pairs::about_to_submit;
 pub(crate) use replacement::{make_for, make_for_apart};
 
 const NGX_FEATURE_FRAME_GENERATION: i32 = 11;
@@ -881,12 +883,13 @@ pub(crate) struct Dispatched {
     pub vectors_at_output: bool,
 }
 
-struct InputCopies {
+pub(crate) struct InputCopies {
     id: u64,
     depth: ID3D12Resource,
     vectors: ID3D12Resource,
     made_for: [(u64, u32, i32); 2],
     repair: OnceLock<Option<motion_repair::Scratch>>,
+    read_by: Mutex<Option<(ID3D12Fence, u64)>>,
 }
 
 #[derive(Clone)]
@@ -908,7 +911,7 @@ struct Inputs {
     nr_epoch: u64,
 }
 
-static COPIES: Mutex<Option<Arc<InputCopies>>> = Mutex::new(None);
+static COPIES: Mutex<pairs::Pairs> = Mutex::new(pairs::Pairs::NONE);
 
 type PendingInputs = Vec<(usize, Option<Inputs>)>;
 static PENDING: Mutex<PendingInputs> = Mutex::new(Vec::new());
@@ -1124,7 +1127,8 @@ fn input_copies(epoch: u64, depth: &ID3D12Resource, vectors: &ID3D12Resource) ->
     if !current_epoch(epoch) {
         return None;
     }
-    if let Some(copies) = slot.as_ref().filter(|c| c.made_for == [depth_key, vectors_key]) {
+    slot.turn();
+    if let Some(copies) = slot.last.as_ref().filter(|c| c.made_for == [depth_key, vectors_key]) {
         return Some(copies.clone());
     }
     let like = |mut desc: D3D12_RESOURCE_DESC| {
@@ -1140,13 +1144,14 @@ fn input_copies(epoch: u64, depth: &ID3D12Resource, vectors: &ID3D12Resource) ->
         depth,
         vectors,
         made_for: [depth_key, vectors_key],
+        read_by: Mutex::new(None),
     });
     tracing::debug!(
         depth = format_args!("{}x{} format {}", depth_key.0, depth_key.1, depth_key.2),
         motion_vectors = format_args!("{}x{} format {}", vectors_key.0, vectors_key.1, vectors_key.2),
         "frame generation: copies of the frame's depth and motion vectors made"
     );
-    let before = slot.replace(made.clone());
+    let before = slot.last.replace(made.clone());
     drop(slot);
     if let Some(before) = before {
         crate::host::retire(before);
@@ -1429,7 +1434,7 @@ pub(crate) struct NrInputs {
     pub(crate) reset: bool,
     pub(crate) depth_inverted: bool,
     pub(crate) serial: u64,
-    pub(crate) hold: Box<dyn std::any::Any + Send>,
+    pub(crate) hold: Option<Arc<InputCopies>>,
 }
 
 pub(crate) fn take_for_nr(epoch: u64) -> Option<NrInputs> {
@@ -1443,15 +1448,20 @@ pub(crate) fn take_for_nr(epoch: u64) -> Option<NrInputs> {
         reset: inputs.reset,
         depth_inverted: inputs.depth_inverted,
         serial: inputs.serial,
-        hold: Box::new(inputs.copies),
+        hold: Some(inputs.copies),
     })
 }
 
 #[cfg(test)]
-pub(crate) fn submit_for_nr([depth, vectors]: [ID3D12Resource; 2], size: [u32; 2], serial: u64) {
+fn copies_for_test(id: u64, [depth, vectors]: [ID3D12Resource; 2]) -> Arc<InputCopies> {
     let made_for = [&depth, &vectors].map(|texture| describe(texture).1);
-    let inputs = Inputs {
-        copies: Arc::new(InputCopies { id: 0, depth, vectors, made_for, repair: OnceLock::new() }),
+    Arc::new(InputCopies { id, depth, vectors, made_for, repair: OnceLock::new(), read_by: Mutex::new(None) })
+}
+
+#[cfg(test)]
+fn inputs_for_test(copies: Arc<InputCopies>, size: [u32; 2], serial: u64) -> Inputs {
+    Inputs {
+        copies,
         render: size,
         vectors_size: size,
         vectors_scale: [1.0; 2],
@@ -1466,8 +1476,12 @@ pub(crate) fn submit_for_nr([depth, vectors]: [ID3D12Resource; 2], size: [u32; 2
         warp_input: None,
         serial,
         nr_epoch: crate::presentation::upscale::nr::epoch(),
-    };
-    *held(&SUBMITTED_FOR_NR) = Some(Some(inputs));
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn submit_for_nr(guides: [ID3D12Resource; 2], size: [u32; 2], serial: u64) {
+    *held(&SUBMITTED_FOR_NR) = Some(Some(inputs_for_test(copies_for_test(0, guides), size, serial)));
 }
 
 pub(crate) fn release_nr_inputs() {
@@ -1479,7 +1493,7 @@ pub(crate) fn release_nr_inputs() {
             PENDING_ANY.store(false, Relaxed);
         }
         *held(&SUBMITTED) = None;
-        *held(&COPIES) = None;
+        held(&COPIES).forget();
     }
 }
 
@@ -2539,7 +2553,7 @@ fn forget_inputs() {
     PENDING_ANY.store(false, Relaxed);
     *held(&SUBMITTED) = None;
     *held(&SUBMITTED_FOR_NR) = None;
-    *held(&COPIES) = None;
+    held(&COPIES).forget();
     crate::presentation::framegen::hudless::forget();
 }
 

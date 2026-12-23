@@ -50,6 +50,16 @@ pub(super) fn drained() -> bool {
     COMPUTE.get().and_then(Option::as_ref).is_none_or(OwnQueue::drained)
 }
 
+impl Host {
+    pub(crate) fn queue_after(&self, queue: usize, fence: &ID3D12Fence, value: u64) -> bool {
+        let waits = unsafe { fence.GetCompletedValue() } < value;
+        if waits {
+            issue::wait(self, &self.queues[queue], fence, value, "a host queue could not be told to wait for a queue of the layer's own");
+        }
+        waits
+    }
+}
+
 impl OwnQueue {
     fn made(host: &Host, kind: D3D12_COMMAND_LIST_TYPE, priority: Priority) -> Option<OwnQueue> {
         match OwnQueue::new(&host.device, kind, priority) {

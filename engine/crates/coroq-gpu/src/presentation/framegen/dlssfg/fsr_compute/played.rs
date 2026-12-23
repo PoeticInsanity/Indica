@@ -137,7 +137,7 @@ impl Title {
                 gate: host.device.CreateFence(0, D3D12_FENCE_FLAG_NONE).expect("a fence"),
                 gated: 0,
                 shown: std::array::from_fn(|_| Arc::new(HostTexture::own(made(size, FORMAT, COMMON), COMMON.0 as u32))),
-                copies: Arc::new(InputCopies { id: 1, depth, vectors, made_for: [(0, 0, 0); 2], repair: OnceLock::new() }),
+                copies: copies_for_test(1, [depth, vectors]),
                 lists: Vec::new(),
             }
         }
