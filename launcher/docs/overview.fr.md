@@ -35,7 +35,7 @@ Pour lancer le lanceur avec Windows, ajoutez `--minimized` (la fenêtre démarre
 
 ## Aide
 
-- [Dépannage](troubleshooting.fr.md) : Le jeu s'arrête, se fige, montre des points orange ou manque de mémoire : ce que cela veut dire et quoi faire.
+- [Dépannage](troubleshooting.fr.md) : Le jeu s'arrête, se fige, montre des points orange, manque de mémoire ou ne trouve pas vos sauvegardes : ce que cela veut dire et quoi faire.
 - [Journaux et rapports de plantage](crash-reports.fr.md) : Trouver les journaux, lire ce que dit le lanceur après un arrêt, et enregistrer un rapport à partager si vous le souhaitez.
 - [Notes de version](../RELEASE_NOTES.md) : Les changements de la version actuelle de Coroq.
 

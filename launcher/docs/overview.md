@@ -35,7 +35,7 @@ To start the launcher with Windows, add `--minimized` (the window starts minimiz
 
 ## Help
 
-- [Troubleshooting](troubleshooting.md): The game stops, freezes, shows orange dots or runs short of memory: what it means and what to do.
+- [Troubleshooting](troubleshooting.md): The game stops, freezes, shows orange dots, runs short of memory or does not find your saves: what it means and what to do.
 - [Logs and crash reports](crash-reports.md): Find the logs, read what the launcher says after a stop, and save a report you can share if you wish.
 - [Release notes](../RELEASE_NOTES.md): Changes in the current Coroq release.
 

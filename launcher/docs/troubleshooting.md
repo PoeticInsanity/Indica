@@ -2,9 +2,9 @@
 
 `Docs / Help / Troubleshooting`
 
-The game stops, freezes, shows orange dots or runs short of memory: what it means and what to do.
+The game stops, freezes, shows orange dots, runs short of memory or does not find your saves: what it means and what to do.
 
-**On this page:** [The game stops with code 4](#the-game-stops-with-code-4) · [The game stops in the NVIDIA driver](#the-game-stops-in-the-nvidia-driver) · ["The game froze, then stopped by itself"](#the-game-froze-then-stopped-by-itself) · [Orange dots at night](#orange-dots-at-night) · [The graphics card fills up](#the-graphics-card-fills-up) · [PCs with 16 GB of memory](#pcs-with-16-gb-of-memory) · [Graphics driver](#graphics-driver) · ["This PC cannot run the game"](#this-pc-cannot-run-the-game) · [Preparing the shaders stops](#preparing-the-shaders-stops) · [A file of Coroq is missing or damaged](#a-file-of-coroq-is-missing-or-damaged) · [The launcher window turns black or grey](#the-launcher-window-turns-black-or-grey) · [Variables for the in-game menu](#variables-for-the-in-game-menu)
+**On this page:** [The game stops with code 4](#the-game-stops-with-code-4) · [The game stops in the NVIDIA driver](#the-game-stops-in-the-nvidia-driver) · ["The game froze, then stopped by itself"](#the-game-froze-then-stopped-by-itself) · [Orange dots at night](#orange-dots-at-night) · [The graphics card fills up](#the-graphics-card-fills-up) · [PCs with 16 GB of memory](#pcs-with-16-gb-of-memory) · [Graphics driver](#graphics-driver) · ["This PC cannot run the game"](#this-pc-cannot-run-the-game) · [Preparing the shaders stops](#preparing-the-shaders-stops) · [Your saves do not show up](#your-saves-do-not-show-up) · [A file of Coroq is missing or damaged](#a-file-of-coroq-is-missing-or-damaged) · [The launcher window turns black or grey](#the-launcher-window-turns-black-or-grey) · [Variables for the in-game menu](#variables-for-the-in-game-menu)
 
 Each section starts from what you see. To save what happened in a report you can share: [Logs and crash reports](crash-reports.md).
 
@@ -104,6 +104,17 @@ The engine checked the PC before starting the game and stopped (exit code 2). Th
 - "The engine stopped twice while preparing (… of … done)."
 
 Prepare them again: finished work is kept. If it happens again, check that your antivirus did not block `coroq-engine.exe` (Windows Security › Protection history). Allow it, restore it if it was quarantined, then start again.
+
+## Your saves do not show up
+
+Coroq keeps your saves in `%LOCALAPPDATA%\Coroq\data`, or in the folder set in Settings › Shaders and storage. An update neither moves nor deletes them, and a new version reads the same folder wherever you extract it.
+
+1. Open the game's page, then **Saves**. Saves found in another program, or in an earlier folder, are offered there: **Import…**.
+2. If nothing is offered: **Import…** › **A folder…**, then choose the program's folder or its `data` folder. **Files or an archive…** takes a ZIP or single files.
+3. If a save you have here is newer, Coroq shows how far each side is, with its date, and you choose. Before it replaces anything, it copies the saves you have here: they are under **Copies**, on the same page.
+
+- "Windows finds no drive …": the drive that holds your saves is not connected. Connect it and open Coroq again. If you use another folder instead, your saves stay on that drive, and Coroq offers to import them once it can read it.
+- "Another program is using one of these files": close that program, then try again.
 
 ## A file of Coroq is missing or damaged
 
