@@ -75,6 +75,7 @@ pub(crate) struct Asked {
 const FILES: &str = "replay";
 const SETTINGS: &str = "settings.ini";
 const GRAPHICS: &str = "graphics.json";
+const WARP: &str = "COROQ_D3D12_WARP";
 const PIECE: u32 = 256;
 
 fn set(name: &str, value: impl AsRef<std::ffi::OsStr>) {
@@ -198,7 +199,7 @@ impl Asked {
             asked.push((turns::VARIABLE, turns::all_named(&self.turns)));
         }
         if self.warp {
-            asked.push(("COROQ_D3D12_WARP", "1".to_owned()));
+            asked.push((WARP, "1".to_owned()));
         }
         if let Some(card) = &self.card {
             asked.extend(["COROQ_ADAPTER", "COROQ_PREFERRED_PCI"].map(|name| (name, card.clone())));
@@ -219,6 +220,10 @@ impl Asked {
             std::env::var_os(turns::VARIABLE).is_none(),
             "{} follows a game's measured flights: in a replay, --turns <SWITCH> compares a switch on and off",
             turns::VARIABLE
+        );
+        ensure!(
+            self.warp || std::env::var(WARP).map_or(true, |asked| asked.trim() != "1"),
+            "{WARP}=1 asks for the software card: ask for it with --warp, which keeps its pipelines apart from a true card's"
         );
         turns::possible(&self.turns, self.loops())?;
         let read = Surroundings::read(&self.recording)?;
