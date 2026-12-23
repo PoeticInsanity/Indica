@@ -100,6 +100,24 @@ impl State {
             .is_some_and(|p| p.dispatch.group_base.is_some() && (doubted || !p.dispatch.bound.is_some_and(Bound::holds)))
     }
 
+    pub(crate) fn left_out_on_purpose(&self) -> bool {
+        let pipeline = self.pipeline as This;
+        crate::pipeline::is_builder(pipeline) || crate::pipeline::is_skipped(pipeline)
+    }
+
+    pub(crate) fn why_dropped(&self, kind: u32) -> &'static str {
+        const DISPATCH: u32 = 2;
+        const DISPATCH_SINGLE: u32 = 105;
+        const MESH: u32 = 10;
+        match crate::pipeline::host_pipeline(self.pipeline as This) {
+            None => "no pipeline made for it",
+            Some(p) if p.compute != matches!(kind, DISPATCH | DISPATCH_SINGLE) || p.mesh != (kind == MESH) => {
+                "a pipeline of another kind"
+            }
+            Some(_) => "its numbers or what it reads could not be bound",
+        }
+    }
+
     pub(crate) fn execute_indirect(
         &mut self,
         list: &HostList,

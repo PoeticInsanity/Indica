@@ -275,4 +275,16 @@ fn the_calls_after_a_reset_that_went_without_its_program_run_empty_or_as_made() 
     crate::submission::frame::pass_for_test(unwritten::KEPT / 2 + 1);
     assert!(!unwritten::doubted(), "the frames kept have passed");
     assert_eq!(seen(false), as_made, "every call reads its numbers as they are again");
+
+    let mut state = crate::submission::draw::State::default();
+    for (pipeline, kind, why) in [
+        (std::ptr::null(), DRAW, "no pipeline made for it"),
+        (title.resets, DISPATCH, "no pipeline made for it"),
+        (title.reads, MESH, "a pipeline of another kind"),
+        (title.reads, DISPATCH, "its numbers or what it reads could not be bound"),
+    ] {
+        state.set_pipeline(pipeline);
+        assert!(!state.left_out_on_purpose(), "kind {kind}");
+        assert_eq!(state.why_dropped(kind), why, "kind {kind}");
+    }
 }

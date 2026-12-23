@@ -2813,19 +2813,41 @@ extern "system" fn execute_indirect(
         return;
     }
     INDIRECT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    static SEEN: std::sync::Mutex<Vec<usize>> = std::sync::Mutex::new(Vec::new());
-    let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
-    if !seen.contains(&(signature as usize)) {
-        seen.push(signature as usize);
-        tracing::warn!(
+    let mut on_purpose = false;
+    let mut why = "its numbers are in no buffer of the title";
+    let asked = args.first().filter(|_| address.is_some() && (count.is_null() || counter.is_some())).map(|arg| arg[0]);
+    if asked.is_some() {
+        read_state(this, |s| on_purpose = s.left_out_on_purpose());
+    }
+    static SEEN: std::sync::Mutex<Vec<(usize, bool)>> = std::sync::Mutex::new(Vec::new());
+    {
+        let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+        if seen.contains(&(signature as usize, on_purpose)) {
+            return;
+        }
+        seen.push((signature as usize, on_purpose));
+    }
+    if on_purpose {
+        tracing::info!(
             stride,
             ?args,
             max,
-            address = ?address.map(|a| format!("{a:#x}")),
-            counted = !count.is_null(),
-            "indirect execution: dropped (said once per signature)"
+            "indirect execution: a program left out on purpose, such as one of ray tracing where there is none (said once \
+             per signature)"
         );
+        return;
     }
+    if let Some(kind) = asked {
+        read_state(this, |s| why = s.why_dropped(kind));
+    }
+    tracing::warn!(
+        stride,
+        ?args,
+        max,
+        address = ?address.map(|a| format!("{a:#x}")),
+        counted = !count.is_null(),
+        "indirect execution: dropped, {why} (said once per signature)"
+    );
 }
 
 fn rejected_queries() -> bool {
