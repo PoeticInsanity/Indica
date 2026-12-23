@@ -20,6 +20,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   effects are off (`COROQ_F10_SLIDE=0`: the mark jumps, as before).
 - **Launcher:** The rounded corner where a page meets the side bar and the title bar is back, sharp at every display
   scale, in a window and maximized.
+- **Launcher:** The About page opens with a banner, then gives the version, the licenses and the community one row
+  each. The list of components opens in its row, and each license text has its button.
 
 ### Fixed
 

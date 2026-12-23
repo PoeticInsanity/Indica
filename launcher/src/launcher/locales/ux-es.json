@@ -202,6 +202,7 @@
   "homeAllSettings": "Todos los ajustes",
   "listShowAll": "Mostrar todo ({0})",
   "listShowFewer": "Mostrar menos",
+  "listHide": "Ocultar",
   "reduceTransparency": "Reducir la transparencia",
   "reduceTransparencyHint": "También en los paneles del juego (F9, F10)",
   "setByWindows": "Activado por Windows",
