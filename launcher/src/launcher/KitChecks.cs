@@ -186,6 +186,20 @@ internal sealed partial class Shell {
             var segments = (FrameworkElement)shell.Segmented("Mode",new[]{"A choice whose name is far too long for a narrow row","On"},0,delegate {}); lay(segments,200);
             foreach (var one in Below<RadioButton>(segments)) need(place(one,segments).Right <= 200.5,"a long choice stays in its row"); drop();
 
+            ScaleTransform level;
+            var bar = shell.Progress(0,out level,8); lay(bar,400);
+            var filled = Below<BarFill>(bar).Single();
+            Action<double> ends = part => {
+                shell.UpdateLayout(); Settle();
+                var shape = ((GeometryDrawing)VisualTreeHelper.GetDrawing(filled).Children[0]).Geometry as RectangleGeometry;
+                need(shape != null && Math.Abs(shape.Rect.Width - 400 * part) < 0.01 && shape.Rect.Height == 8 && Math.Abs(shape.RadiusX - Theme.Fit(Theme.Radius("bar"),400 * part,8)) < 0.001 && shape.RadiusX > 0,
+                    "the filled part of a bar ends round at " + part);
+            };
+            foreach (double part in new[]{0.42,1.0,0.01}) { level.ScaleX = part; ends(part); }
+            Motion.Still = false;
+            Motion.To(level,ScaleTransform.ScaleXProperty,0.6,40); Pump(() => Math.Abs(level.ScaleX - 0.6) < 0.000001,4000); ends(0.6);
+            Motion.Still = true; drop();
+
             var table = shell.Table(new KitColumn("Name",0),new KitColumn("Average",96) { Figures = true, Sorts = true });
             table.Ticks = true; table.Menus = true;
             int pressed = 0, ticked = 0, sorted = 0;

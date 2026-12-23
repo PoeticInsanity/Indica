@@ -133,10 +133,11 @@ internal static class SetupType {
 
 public sealed class Gauge : Grid {
     readonly ScaleTransform fill = new ScaleTransform(0,1);
-    readonly Border track = new Border(), bar = new Border();
+    readonly Border track = new Border();
+    readonly BarFill bar;
     public Gauge() {
         SnapsToDevicePixels = true;
-        bar.RenderTransform = fill; bar.RenderTransformOrigin = new Point(0,0.5);
+        bar = new BarFill(fill);
         Children.Add(track); Children.Add(bar);
         Theme.ClipRound(this,"bar");
     }
@@ -146,7 +147,7 @@ public sealed class Gauge : Grid {
         brush.GradientStops.Add(new GradientStop(look["Copper"],0));
         brush.GradientStops.Add(new GradientStop(look["AccentText"],1));
         brush.Freeze();
-        bar.Background = brush;
+        bar.Paint = brush;
     }
     public double Fraction { get { return fill.ScaleX; } set { fill.ScaleX = Math.Max(0,Math.Min(1,value)); } }
 }

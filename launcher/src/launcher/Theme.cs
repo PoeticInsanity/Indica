@@ -337,6 +337,20 @@ public sealed class Plate : Decorator {
     }
 }
 
+internal sealed class BarFill : FrameworkElement {
+    readonly ScaleTransform level;
+    Brush paint;
+    internal BarFill(ScaleTransform level,Brush paint = null) {
+        this.level = level; this.paint = paint; IsHitTestVisible = false;
+        level.Changed += delegate { InvalidateVisual(); };
+    }
+    internal Brush Paint { get { return paint; } set { if (paint != value) { paint = value; InvalidateVisual(); } } }
+    internal Rect Filled { get { return new Rect(0,0,ActualWidth * Math.Max(0,Math.Min(1,level.ScaleX)),ActualHeight); } }
+    protected override void OnRender(DrawingContext dc) {
+        if (paint != null) dc.DrawGeometry(paint,null,Plate.Outline(Filled.Size,Theme.Radius("bar"),0));
+    }
+}
+
 public static class Kit {
     public static readonly DependencyProperty RoleProperty = DependencyProperty.RegisterAttached("Role",typeof(string),typeof(Kit),new FrameworkPropertyMetadata("button"));
     public static string GetRole(DependencyObject o) { return (string)o.GetValue(RoleProperty); }

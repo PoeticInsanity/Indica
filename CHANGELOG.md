@@ -78,6 +78,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   number of accounts only when there are several.
 - **Launcher:** In English, the help of "Lap first" no longer repeats its name.
 - **Setup:** During the installation and on the last page, the logo lines up with its panel and its text.
+- **Launcher and Setup:** The filled part of a progress bar ends round, as its left end does and as the bars of the F9
+  panel do. It was cut straight.
 
 ## [1.4.2] - 2026-12-23
 

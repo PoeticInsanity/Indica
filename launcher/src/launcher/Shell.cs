@@ -1029,8 +1029,7 @@ internal sealed partial class Shell : Window {
         var track = Theme.ClipRound(new Grid { Height = height, Margin = margin },"bar");
         track.Children.Add(new Border { Background = P("Track") });
         fill = new ScaleTransform(0,1);
-        var indicator = new Border { Background = Materials.Contrast ? P("Accent") : pal.Gradient("progress"), RenderTransform = fill, RenderTransformOrigin = new Point(0,0.5) };
-        track.Children.Add(indicator);
+        track.Children.Add(new BarFill(fill,Materials.Contrast ? P("Accent") : pal.Gradient("progress")));
         if (fraction < 0) {
             var flow = new LinearGradientBrush { StartPoint = new Point(0,0), EndPoint = new Point(1,0) };
             flow.GradientStops.Add(new GradientStop(Color.FromArgb(0,pal["Copper"].R,pal["Copper"].G,pal["Copper"].B),0));
@@ -1041,7 +1040,7 @@ internal sealed partial class Shell : Window {
             track.SizeChanged += delegate {
                 double w = track.ActualWidth; if (w <= 0) return;
                 double part = w * Tokens.Number("motion.still.segment");
-                segment.Width = part;
+                segment.Width = part; segment.CornerRadius = Theme.RoundFit("bar",part,track.ActualHeight);
                 if (Motion.Still) { shift.X = (w - part) / 2; return; }
                 Motion.Endless(shift,TranslateTransform.XProperty,new DoubleAnimation(-part,w + part * 0.5,TimeSpan.FromMilliseconds(Tokens.Number("motion.still.flow"))) {
                     RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut } },segment);

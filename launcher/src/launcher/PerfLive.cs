@@ -164,7 +164,7 @@ internal sealed partial class Shell {
     sealed class LiveRow {
         internal FrameworkElement[] Cells;
         internal ScaleTransform Fill;
-        internal Border Bar;
+        internal BarFill Bar;
         internal Grid Marked;
         internal TextBlock Figure, Unit;
         internal List<LiveWord> Details = new List<LiveWord>();
@@ -310,7 +310,7 @@ internal sealed partial class Shell {
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var row = new LiveRow { Fill = new ScaleTransform(0,1) };
         var title = Words(name,14,20,P("Ink"),500);
-        row.Bar = new Border { Background = P("Copper"), RenderTransform = row.Fill, RenderTransformOrigin = new Point(0,0.5) };
+        row.Bar = new BarFill(row.Fill,P("Copper"));
         var track = Theme.ClipRound(new Grid { Height = 6, VerticalAlignment = VerticalAlignment.Center },"bar");
         track.Children.Add(new Border { Background = P("Track") }); track.Children.Add(row.Bar);
         row.Marked = new Grid { Height = 14, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
@@ -341,7 +341,7 @@ internal sealed partial class Shell {
         if (row.Figure.Text != figure) row.Figure.Text = figure;
         if (row.Unit.Text != unit) row.Unit.Text = unit;
         if (row.Figure.Foreground != ink) row.Figure.Foreground = ink;
-        if (row.Bar.Background != bar) row.Bar.Background = bar;
+        row.Bar.Paint = bar;
         double part = full > 0 ? Math.Max(0,Math.Min(1,value.Value / full.Value)) : 0;
         if (Math.Abs(row.Fill.ScaleX - part) > 0.002) Motion.To(row.Fill,ScaleTransform.ScaleXProperty,part,260);
         bool marked = mark > 0 && full > 0 && mark <= full;
