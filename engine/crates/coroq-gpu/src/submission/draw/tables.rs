@@ -24,10 +24,12 @@ use super::readable::{Readiness, answer_validity, readable};
 use super::record_census::{Cause, Timer};
 use super::{Root, State};
 
+mod by_need;
 mod byte_slots;
 pub(super) mod direct;
 mod fills;
 pub(super) mod kept;
+mod list_reads;
 mod packed_shifts;
 mod pending;
 mod room;
@@ -35,6 +37,8 @@ mod stage_words;
 mod standing;
 mod straight;
 
+pub(super) use list_reads::on_now as lists_as_read_now;
+pub(crate) use list_reads::{ListReads, lists_as_read};
 use packed_shifts::Shifts;
 use pending::Pending;
 use room::Place;
@@ -62,6 +66,10 @@ pub(super) struct Built {
     bytes: Vec<u32>,
     chunk: usize,
     offset: u64,
+    to: usize,
+    partial: bool,
+    held: Vec<u64>,
+    filled: u32,
     pub(super) prior: bool,
     layout: u64,
     records: Vec<[u64; 4]>,
@@ -84,18 +92,23 @@ struct Counts {
 
 #[derive(Clone, Copy)]
 struct Reads<'a> {
-    named: &'a [Option<ResourceType>],
     bits: &'a [u64],
     picks: &'a [u32],
+    whole: bool,
 }
 
 impl Reads<'_> {
     fn names(&self, k: u32) -> bool {
-        self.named.get(k as usize).is_some_and(Option::is_some)
+        self.bits.get(k as usize / 64).is_some_and(|w| w & 1 << (k % 64) != 0)
     }
 
     fn has(&self, k: u32) -> bool {
         self.names(k) || self.picks.binary_search(&k).is_ok()
+    }
+
+    fn reach(&self) -> u32 {
+        let named = self.bits.last().map_or(0, |last| self.bits.len() as u32 * 64 - last.leading_zeros());
+        named.max(self.picks.last().map_or(0, |&k| k + 1))
     }
 }
 
@@ -220,6 +233,7 @@ impl Entry {
 struct Program<'a> {
     host: &'a HostShader,
     tables: &'a [TablePlan],
+    reads: Option<&'a ListReads>,
     direct_rows: bool,
     #[cfg(feature = "diagnostics")]
     translated: Option<&'a crate::pipeline::Translated>,
@@ -245,7 +259,7 @@ enum Source {
     Own(usize),
 }
 
-pub(super) const LIST_MOST: u32 = 1 << 14;
+pub(crate) const LIST_MOST: u32 = 1 << 14;
 
 fn entries_in(heap: &crate::submission::descriptor::Heap, table: u64) -> u32 {
     u32::try_from(heap.end().saturating_sub(table).div_ceil(32)).unwrap_or(u32::MAX)
@@ -316,11 +330,15 @@ impl State {
         t: &crate::pipeline::Translated,
         plan: &crate::pipeline::host::Plan,
         compute: bool,
+        as_read: bool,
         made: &mut Vec<(u8, u32)>,
     ) -> Option<D3D12_GPU_DESCRIPTOR_HANDLE> {
+        #[cfg(test)]
+        let as_read = as_read && !list_reads::WHOLE.get();
         let program = Program {
             host: &t.host,
             tables: &plan.tables,
+            reads: if as_read { t.lists_read() } else { None },
             direct_rows: plan.direct_rows,
             #[cfg(feature = "diagnostics")]
             translated: Some(t),
@@ -407,6 +425,7 @@ impl State {
         let retain = super::stand_enabled();
         let packed = program.host.packed_shifts;
         let packs = packed_shifts::kept().then_some(packed);
+        let mut unlisted = false;
         for table_plan in program.tables {
             let slot = table_plan.slot;
             let Some(&Root::Table(table)) = self.roots_ref(compute).get(usize::from(slot)) else {
@@ -441,8 +460,17 @@ impl State {
                 Described::Persistent(i) => At::Persistent(i),
             };
             census::bound(matches!(at, At::Persistent(_)));
+            let read = program.reads.map(|reads| reads.of_table(slot));
+            if read.is_some_and(<[u64]>::is_empty) {
+                crate::submission::tablefill::add(crate::submission::tablefill::N::Unlisted, 1);
+                made.push((slot, 0));
+                unlisted = true;
+                continue;
+            }
             let table_time = Timer::start();
-            let picks: &[u32] = if table_plan.indexed.is_empty() && table_plan.halves.last().is_none_or(|&k| k < LIST_MOST) {
+            let picks: &[u32] = if read.is_some() {
+                &[]
+            } else if table_plan.indexed.is_empty() && table_plan.halves.last().is_none_or(|&k| k < LIST_MOST) {
                 &table_plan.halves
             } else {
                 selected.clear();
@@ -459,7 +487,7 @@ impl State {
                 }
                 &selected[..]
             };
-            let reads = Reads { named: &table_plan.named, bits: &table_plan.named_bits, picks };
+            let reads = Reads { bits: read.unwrap_or(&table_plan.named_bits), picks, whole: read.is_none() };
             let in_place = quick
                 && self.built_at(compute, at).is_none_or(|b| b.fills.quiet(list))
                 && {
@@ -496,7 +524,7 @@ impl State {
                 self.built_mut(compute, at).note_reads(reads);
             }
             let replacement_time = Timer::start();
-            let reach = (table_plan.named.len() as u32).max(picks.last().map_or(0, |&k| k + 1));
+            let reach = reads.reach();
             if !table_plan.direct.is_empty() {
                 self.direct_constants(
                     list,
@@ -625,6 +653,19 @@ impl State {
             }
         }
         let lone = starts.is_empty();
+        if lone
+            && unlisted
+            && let Some(chunk) = self.list_room.chunk((self.part, list.id(), heap_key))
+            && let Some(&view) = self.list_views.get(&(heap_key, chunk))
+        {
+            return Some(host.gpu_handle(view));
+        }
+        let listed = |made: &mut Vec<(u8, u32)>, starts: &[Placed]| {
+            made.extend(starts.iter().map(|p| (p.slot, (p.offset * 8) as u32)));
+            if unlisted {
+                made.sort_unstable_by_key(|table| table.0);
+            }
+        };
         let words = private.finish(lone, host.title_null());
         if retain && words.is_empty() && !lone && starts.iter().all(|p| p.chunk == starts[0].chunk)
             && let Some(&view) = self.list_views.get(&(heap_key, starts[0].chunk))
@@ -634,7 +675,7 @@ impl State {
             #[cfg(not(feature = "diagnostics"))]
             let checked = false;
             if !checked {
-                made.extend(starts.iter().map(|p| (p.slot, (p.offset * 8) as u32)));
+                listed(made, starts);
                 return Some(host.gpu_handle(view));
             }
         }
@@ -671,7 +712,7 @@ impl State {
                 (p.chunk, p.offset) = (chunk, offset + at as u64 * 4);
                 if let Source::Table(table) = p.source {
                     let built = self.built_mut(compute, table);
-                    (built.chunk, built.offset) = (p.chunk, p.offset);
+                    (built.chunk, built.offset, built.to) = (p.chunk, p.offset, unsafe { to.add(at) } as usize);
                     crate::submission::tablefill::add(crate::submission::tablefill::N::Copied, 1);
                 }
                 at += p.len;
@@ -698,7 +739,7 @@ impl State {
             }
         };
         if !lone {
-            made.extend(starts.iter().map(|p| (p.slot, (p.offset * 8) as u32)));
+            listed(made, starts);
         }
         Some(host.gpu_handle(view))
     }
@@ -738,7 +779,9 @@ impl State {
             _ => 0,
         };
         let ground = Ground { part: self.part, list: list.id(), live: self.live.serial(), heap: heap_key, writes };
-        let stands = built.stands_on(ground) && built.fills.hold(list);
+        let stands = built.stands_on(ground)
+            && built.fills.hold(list)
+            && !(built.partial && (reads.whole || built.counts.moved != now.moved));
         if staged_here {
             let region = self.staged_memo.region();
             self.staged_memo.sync_in(
@@ -749,11 +792,19 @@ impl State {
         let in_heap = entries_in(heap, table);
         let title = |k: u32| (k < in_heap).then_some(first + k);
         let handle = |k: u32| table + u64::from(k) * 32;
+        let lacks = stands && built.lacks(reads);
+        let adds = if lacks { self.goes_by_need(host, staged_here, in_heap, described) } else { None };
+        let stands = stands && lacks == adds.is_some();
         if !stands {
             if tablefill::counting() && (built.made || built.prior) {
                 built.count_left();
             }
             built.shaped = built.shaped.wrapping_add(1);
+            if !reads.whole && let Some(once) = self.goes_by_need(host, staged_here, in_heap, described) {
+                self.by_need(list, host, ground, (table, first, described), once, now, reads, packs, built)?;
+                return Some(false);
+            }
+            built.partial = false;
             if let Some((layout, once)) = self.goes_straight(host, staged_here, in_heap, described) {
                 self.straight(list, host, ground, (table, first, layout), once, now, reads, packs, built)?;
                 return Some(false);
@@ -1014,6 +1065,16 @@ impl State {
                 return None;
             }
             built.counts = now;
+            return Some(false);
+        }
+        if let Some(once) = adds {
+            built.counted(now);
+            self.scratch.own.clear();
+            let to = Some(built.to as *mut u32);
+            if self.add_entries(list, host, heap_key, (table, first), once, reads, packs, to, built).is_none() {
+                built.made = false;
+                return None;
+            }
             return Some(false);
         }
         built.settle(now, reads, stands, |k, word, kind| self.read_entry(list, title(k), word, handle(k), kind)).count();
@@ -1388,6 +1449,7 @@ impl Built {
             + of(&self.before)
             + of(&self.before_bytes)
             + of(&self.found)
+            + of(&self.held)
             + of(&self.own)
             + self.fills.room()
     }
@@ -1405,6 +1467,7 @@ impl Built {
         self.before = Vec::new();
         self.before_bytes = Vec::new();
         self.found = Vec::new();
+        self.held = Vec::new();
         self.own = Vec::new();
         self.asked = Vec::new();
         self.fills.let_room_go();
@@ -1477,7 +1540,7 @@ mod tests {
     fn a_table_short_of_upload_memory_is_asked_again_at_its_next_bind() {
         let now = Counts { moved: 7, buffers: 1, textures: 2, objects: 3 };
         let ground = Ground { part: 1, list: 2, live: 3, heap: 4, writes: 5 };
-        let reads = Reads { named: &[], bits: &[], picks: &[] };
+        let reads = Reads { bits: &[], picks: &[], whole: true };
         let mut built = Built {
             made: true,
             part: ground.part,

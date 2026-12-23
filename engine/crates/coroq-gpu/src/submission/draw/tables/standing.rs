@@ -62,7 +62,7 @@ impl Built {
 
     #[inline]
     pub(super) fn idle(&self, ground: Ground, now: Counts, reads: Reads<'_>) -> Option<Settled> {
-        if !self.stands_on(ground) || self.counts != now || !self.found.is_empty() {
+        if !self.stands_on(ground) || self.counts != now || !self.found.is_empty() || self.lacks(reads) {
             return None;
         }
         if self.owed == 0 {
@@ -98,6 +98,36 @@ impl Built {
         self.owed = pending.finish(&self.entries);
     }
 
+    pub(super) fn counted(&mut self, now: Counts) {
+        if self.counts == now {
+            return;
+        }
+        let emptied = (self.counts.buffers, self.counts.textures) != (now.buffers, now.textures);
+        let opened = self.counts.objects != now.objects;
+        if emptied {
+            tablefill::add(N::Emptied, 1);
+        }
+        if opened {
+            tablefill::add(N::Opened, 1);
+        }
+        if super::pending::direct() {
+            self.reopen::<true>(emptied, opened);
+        } else {
+            self.reopen::<false>(emptied, opened);
+        }
+        self.counts = now;
+    }
+
+    pub(super) fn ask(&mut self, i: usize, read: impl FnOnce(u32, u32, ResourceType) -> Option<Lasts>) {
+        let e = self.entries[i];
+        let k = e & tablefill::INDEX;
+        if let Some(lasts) = read(k, self.words[k as usize], entry_kind(e)) {
+            self.entries[i] = e & !(OWED | 3 << LASTS_SHIFT) | (lasts as u32) << LASTS_SHIFT;
+            self.owed -= 1;
+            self.owing[k as usize / 64] &= !(1 << (k % 64));
+        }
+    }
+
     pub(super) fn settle(
         &mut self,
         now: Counts,
@@ -105,23 +135,7 @@ impl Built {
         stands: bool,
         mut read: impl FnMut(u32, u32, ResourceType) -> Option<Lasts>,
     ) -> Settled {
-        if self.counts != now {
-            let emptied =
-                (self.counts.buffers, self.counts.textures) != (now.buffers, now.textures);
-            let opened = self.counts.objects != now.objects;
-            if emptied {
-                tablefill::add(N::Emptied, 1);
-            }
-            if opened {
-                tablefill::add(N::Opened, 1);
-            }
-            if super::pending::direct() {
-                self.reopen::<true>(emptied, opened);
-            } else {
-                self.reopen::<false>(emptied, opened);
-            }
-            self.counts = now;
-        }
+        self.counted(now);
         if self.owed == 0 {
             self.found.clear();
             return if stands {
@@ -133,13 +147,8 @@ impl Built {
         let mut worked = 0;
         let mut work = |built: &mut Built, k: u32| {
             let Some(i) = built.at(k) else { return };
-            let e = built.entries[i];
             worked += 1;
-            if let Some(lasts) = read(k, built.words[k as usize], entry_kind(e)) {
-                built.entries[i] = e & !(OWED | 3 << LASTS_SHIFT) | (lasts as u32) << LASTS_SHIFT;
-                built.owed -= 1;
-                built.owing[k as usize / 64] &= !(1 << (k % 64));
-            }
+            built.ask(i, &mut read);
         };
         for at in 0..self.owing.len().min(reads.bits.len()) {
             let mut both =

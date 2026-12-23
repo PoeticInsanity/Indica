@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use coroq_shader::emit::{BYTES_IN_HEAP, HostShader, SHIFT_PACK_SHIFT, TABLE_SLOT_MASK};
+use coroq_shader::emit::{BYTES_IN_HEAP, CONSTANTS_IN_HEAP, HostShader, SHIFT_PACK_SHIFT, TABLE_SLOT_MASK};
 use coroq_shader::resource::RootIndexedView;
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_R16G16B16A16_FLOAT;
@@ -11,6 +11,7 @@ use windows::core::Interface;
 
 use super::super::super::super::entries::at_once::{ASKED_APART, ONE_AFTER_THE_OTHER};
 use super::super::super::super::memo::COUNTED_BY_EACH_DRAW;
+use super::super::super::list_reads::{MADE_WHOLE, WHOLE};
 use super::super::super::packed_shifts::READ_AT_A_BIND;
 use super::super::super::room::ONE_BY_ONE;
 use super::super::super::straight::STEP_BY_STEP;
@@ -27,6 +28,8 @@ struct Way {
     in_a_room: bool,
     counted_by_each: bool,
     noted: bool,
+    whole: bool,
+    made_whole: bool,
 }
 
 const NOW: Way = Way {
@@ -38,6 +41,8 @@ const NOW: Way = Way {
     in_a_room: false,
     counted_by_each: false,
     noted: false,
+    whole: false,
+    made_whole: false,
 };
 const BEFORE: Way = Way {
     read_at_a_bind: true,
@@ -48,6 +53,8 @@ const BEFORE: Way = Way {
     in_a_room: false,
     counted_by_each: true,
     noted: true,
+    whole: true,
+    made_whole: false,
 };
 
 mod bound;
@@ -62,12 +69,15 @@ impl Way {
         STEP_BY_STEP.set(self.step_by_step);
         COUNTED_BY_EACH_DRAW.set(self.counted_by_each);
         by_register::NOTED.set(self.noted);
+        WHOLE.set(self.whole);
+        MADE_WHOLE.set(self.made_whole);
     }
 }
 
 struct Stage {
     host: HostShader,
     tables: Vec<TablePlan>,
+    read: Option<(ListReads, Vec<TablePlan>)>,
 }
 
 fn shader(packed_shifts: bool) -> HostShader {
@@ -144,7 +154,46 @@ impl Stage {
             plan
         };
         let tables = roots.into_iter().map(|root| read(root, dice)).collect();
-        Stage { host: shader(!dice.one_in(5)), tables }
+        Stage::of(shader(!dice.one_in(5)), tables)
+    }
+
+    fn of(host: HostShader, tables: Vec<TablePlan>) -> Self {
+        Stage { host, tables, read: None }
+    }
+
+    fn that_reads(mut self, mut read: impl FnMut(u8, u32) -> bool) -> Self {
+        let mut entries = Vec::new();
+        let mut alone = Vec::new();
+        for plan in &mut self.tables {
+            (plan.halves, plan.indexed, plan.half_dwords) = (Vec::new(), Vec::new(), Vec::new());
+            let of = |k: usize| plan.named[k].filter(|_| read(plan.slot, k as u32));
+            let named: Vec<Option<ResourceType>> = (0..plan.named.len()).map(of).collect();
+            let mut bits = vec![0; plan.named_bits.len()];
+            for k in (0..named.len()).filter(|&k| named[k].is_some()) {
+                bits[k / 64] |= 1 << (k % 64);
+                entries.push((plan.slot, k as u32));
+            }
+            let slot_bits = plan.slot_bits.clone();
+            alone.push(TablePlan { slot_bits, every_slot: plan.every_slot, ..read_table(plan.slot, Named { named, bits, picks: Vec::new() }) });
+        }
+        self.read = Some((ListReads::of(entries), alone));
+        self
+    }
+
+    fn that_reads_some(self, dice: &mut Dice) -> Self {
+        if dice.one_in(6) {
+            return self;
+        }
+        let of_table = [(); ROOTS as usize].map(|()| dice.below(4));
+        self.that_reads(|slot, _| match of_table[usize::from(slot)] {
+            0 => false,
+            1 => true,
+            _ => dice.one_in(3),
+        })
+    }
+
+    fn reads(&self) -> Option<&ListReads> {
+        self.read.as_ref().map(|(reads, _)| reads)
     }
 }
 
@@ -157,7 +206,7 @@ type Seen = BTreeMap<(u8, u32), (Shown, u32)>;
 struct Read {
     chunk: ID3D12Resource,
     dword: u32,
-    words: Vec<u32>,
+    words: Vec<(u32, u32)>,
 }
 
 impl Read {
@@ -172,34 +221,78 @@ impl Read {
     }
 
     fn stands(&self) -> bool {
-        Self::now(&self.chunk, self.dword, self.words.len()) == self.words
+        let words = Self::now(&self.chunk, self.dword, self.words.last().map_or(0, |&(k, _)| k as usize + 1));
+        self.words.iter().all(|&(k, word)| words[k as usize] == word)
     }
 }
 
 impl Side {
     fn lists(&mut self, stage: &Stage, way: Way) -> (u64, Vec<(u8, u32)>) {
         way.goes();
+        let (tables, reads) = match &stage.read {
+            Some((_, alone)) if way.whole => (alone, None),
+            read => (&stage.tables, read.as_ref().map(|(reads, _)| reads)),
+        };
         let program = Program {
             host: &stage.host,
-            tables: &stage.tables,
+            tables,
+            reads,
             direct_rows: false,
             #[cfg(feature = "diagnostics")]
             translated: None,
         };
+        self.drawn_from = self.list.write_mark().0;
         let mut made = Vec::new();
         let handle = self.state.program_lists(&self.list, program, false, &mut made).expect("the lists of a program");
         (handle.ptr, made)
     }
 
+    fn owes_what_it_holds(&self, compute: bool, slot: u8) {
+        let SlotTable { described, .. } = self.state.table_slots[usize::from(compute)][usize::from(slot)];
+        let at = if let Described::Persistent(i) = described { At::Persistent(i) } else { At::Slot(slot) };
+        let Built { made, partial, held, owing, owed, .. } = self.state.built_ref(compute, at);
+        if *made && *partial {
+            let owes: u32 = owing.iter().map(|bits| bits.count_ones()).sum();
+            assert_eq!(owes, *owed, "a list of what is read miscounts what it owes");
+            let holds = owing.iter().zip(held).all(|(owing, held)| owing & !held == 0);
+            assert!(holds, "a list of what is read owes an entry it does not hold: {}", self.list_told(compute, slot));
+        }
+    }
+
+    fn constants(&mut self, title: &Title, word: u32) -> Shown {
+        let shown = self.shown(title, word);
+        let Some((ledger::Written::Read(object @ 1.., Some(view)), ..)) = shown.0 else { return shown };
+        let object = ledger::object(object) as *mut std::ffi::c_void;
+        let buffer = unsafe { ID3D12Resource::from_raw_borrowed(&object) }.expect("a buffer");
+        let at = unsafe { buffer.GetGPUVirtualAddress() } + 4 * (u64::from(view[4]) | u64::from(view[5]) << 32);
+        let Some((from, fresh)) = self.list.filled_for_test(at, self.drawn_from) else { return shown };
+        assert!(fresh, "a list reads the constants at {from:#x} as they were before the title wrote them");
+        (Some((ledger::Written::Constant(from as u64, 4 * view[6]), 0, 0)), 0)
+    }
+
+    fn list_told(&self, compute: bool, slot: u8) -> String {
+        let SlotTable { described, .. } = self.state.table_slots[usize::from(compute)][usize::from(slot)];
+        let at = if let Described::Persistent(i) = described { At::Persistent(i) } else { At::Slot(slot) };
+        let Built { made, partial, held, filled, shifts, bytes, words, entries, counts, .. } = self.state.built_ref(compute, at);
+        let words: Vec<String> = words.iter().map(|word| format!("{word:x}")).collect();
+        let entries: Vec<String> = entries.iter().map(|entry| format!("{entry:x}")).collect();
+        let Counts { moved, buffers, textures, objects } = counts;
+        format!(
+            "{described:?}, made {made}, partial {partial}, held {held:x?}, filled {filled}, {shifts:?}, bytes {bytes:?}, counts {moved} \
+             {buffers} {textures} {objects} (moved {}), words {words:?}, entries {entries:?}",
+            stage::moved()
+        )
+    }
+
     fn seen(&mut self, tables: &Tables, bound: &[Bound], stage: &Stage, lists: (u64, Vec<(u8, u32)>), given: &mut Vec<Read>) -> Seen {
-        self.read(tables, bound, (false, &stage.tables), lists, given)
+        self.read(tables, bound, (false, &stage.tables, stage.reads()), lists, given)
     }
 
     fn read(
         &mut self,
         tables: &Tables,
         bound: &[Bound],
-        (compute, plans): (bool, &[TablePlan]),
+        (compute, plans, reads): (bool, &[TablePlan], Option<&ListReads>),
         (handle, made): (u64, Vec<(u8, u32)>),
         given: &mut Vec<Read>,
     ) -> Seen {
@@ -210,16 +303,27 @@ impl Side {
         let chunk = chunk as *mut std::ffi::c_void;
         let chunk = unsafe { ID3D12Resource::from_raw_borrowed(&chunk) }.expect("a chunk").clone();
         let mut seen = Seen::new();
+        assert!(made.is_sorted_by_key(|(slot, _)| slot), "the tables of a program are told out of order: {made:?}");
         for (slot, bit) in made {
+            let read = reads.map(|reads| reads.of_table(slot));
+            let last = read.map(|bits| bits.last().map_or(0, |last| bits.len() as u32 * 64 - last.leading_zeros()));
+            if last == Some(0) {
+                continue;
+            }
+            self.owes_what_it_holds(compute, slot);
+            assert_eq!(bit % 32, 0, "a table's list that does not begin at a word");
             let dword = bit / 32;
             let plan = plans.iter().find(|plan| plan.slot == slot).expect("a table of the program");
             let described = self.state.table_slots[usize::from(compute)][usize::from(slot)].described;
             let at = if let Described::Persistent(i) = described { At::Persistent(i) } else { At::Slot(slot) };
             let picked = plan.halves.iter().copied().chain(plan.indexed.iter().map(|index| index.byte_offset / 32));
-            let reach = picked.map(|k| k + 1).fold(plan.named.len() as u32, u32::max).max(self.state.built_ref(compute, at).count);
-            let words = Read::now(&chunk, dword, reach as usize);
+            let every = picked.map(|k| k + 1).fold(plan.named.len() as u32, u32::max).max(self.state.built_ref(compute, at).count);
+            let words = Read::now(&chunk, dword, last.unwrap_or(every) as usize);
+            let words: Vec<(u32, u32)> =
+                (0..).zip(words).filter(|&(k, _)| read.is_none_or(|bits| bits[k as usize / 64] & 1 << (k % 64) != 0)).collect();
+            self.reads_the_fed_heap |= words.iter().any(|&(_, word)| word & (BYTES_IN_HEAP | CONSTANTS_IN_HEAP) != 0);
             let first = bound[usize::from(slot)].first;
-            for (k, &word) in (0..).zip(&words) {
+            for &(k, word) in &words {
                 let (slot_word, packed) = match word & BYTES_IN_HEAP {
                     0 => (word & TABLE_SLOT_MASK, word >> SHIFT_PACK_SHIFT),
                     _ => (word, 0),
@@ -227,7 +331,7 @@ impl Side {
                 let copied = first + k < title.slots
                     && word & BYTES_IN_HEAP == 0
                     && matches!(title.view(first + k), Some(View::Constant(..)));
-                let shown = if copied { (None, 0) } else { self.shown(title, slot_word) };
+                let shown = if copied { self.constants(title, slot_word) } else { self.shown(title, slot_word) };
                 seen.insert((slot, k), (shown, packed));
             }
             given.push(Read { chunk: chunk.clone(), dword, words });
@@ -246,6 +350,22 @@ fn pair(tables: &Tables, dice: &mut Dice, ways: [Way; 2]) -> Pair {
     }
     tables.fill(&mut pair, true);
     pair
+}
+
+fn read_and_written(title: &Title, objects: &mut Objects) {
+    let dice = &mut objects.dice;
+    let writable = |desc: &D3D12_RESOURCE_DESC| {
+        desc.Dimension != D3D12_RESOURCE_DIMENSION_BUFFER && desc.Flags == D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS
+    };
+    let all: Vec<_> = objects.all.iter().copied().filter(|(_, desc)| writable(desc)).collect();
+    for slot in (0..title.slots).filter(|_| dice.one_in(2)).collect::<Vec<_>>() {
+        let (object, desc) = dice.of(&all);
+        if dice.one_in(2) {
+            title::create_uav(NOTHING, object as This, std::ptr::null(), &words(&texture_uav()), title.at(slot));
+        } else {
+            title::create_srv(NOTHING, object as This, &words(&texture_srv(dice, &desc)), title.at(slot));
+        }
+    }
 }
 
 fn half_floats(title: &Title, objects: &mut Objects) {
@@ -338,7 +458,7 @@ fn a_list_takes_up_no_slot_of_the_one_its_state_served_before() {
     tables.settle();
     let title = &tables.title;
     let layout = &tables.layouts[0];
-    let stage = Stage { host: shader(true), tables: vec![read_table(0, Named::every(&layout.entries))] };
+    let stage = Stage::of(shader(true), vec![read_table(0, Named::every(&layout.entries))]);
     let mut side = Side::new(title, false);
     let firsts = [title.slots - 8, 0, 48, 0];
     let (mut own, mut straight, mut past) = (0, 0, 0);
@@ -373,6 +493,18 @@ fn the_lists_of_a_stage_are_put_together_wherever_they_lie() {
             true,
         );
     }
+    lists_are_put_together(false);
+}
+
+#[test]
+fn lists_put_together_are_added_to_where_they_lie_now() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), "lists_put_together_are_added_to_where_they_lie_now", true);
+    }
+    lists_are_put_together(true);
+}
+
+fn lists_are_put_together(by_need: bool) {
     on_warp();
     let (title, _objects) = Title::fed(0x1F83_D9AB_FB41_BD6B, 1024, 24);
     let bound = [Bound { first: 0, layout: Some(0) }, Bound { first: 512, layout: Some(1) }];
@@ -382,7 +514,7 @@ fn the_lists_of_a_stage_are_put_together_wherever_they_lie() {
     let title = &tables.title;
     let reads = |slots: &[u8]| {
         let read = |slot: u8| read_table(slot, Named::every(&tables.layouts[usize::from(slot)].entries));
-        Stage { host: shader(true), tables: slots.iter().map(|&slot| read(slot)).collect() }
+        Stage::of(shader(true), slots.iter().map(|&slot| read(slot)).collect())
     };
     let mut side = Side::new(title, false);
     let started = Instant::now();
@@ -396,6 +528,7 @@ fn the_lists_of_a_stage_are_put_together_wherever_they_lie() {
         let mut given = Vec::new();
         let mut read = |side: &mut Side, slots: &[u8]| {
             let stage = reads(slots);
+            let stage = if by_need { stage.that_reads(|_, k| k % 3 == 0) } else { stage };
             let lists = side.lists(&stage, NOW);
             side.seen(&tables, &bound, &stage, lists, &mut given)
         };
@@ -407,6 +540,23 @@ fn the_lists_of_a_stage_are_put_together_wherever_they_lie() {
         let together = read(&mut side, &[0, 1]);
         let [copied, built] = [N::Copied, N::BuiltTransient].map(counted_for_test);
         assert!(given.iter().all(Read::stands), "the words of a list changed after its bind");
+        if by_need {
+            let mut read = |way: Way| {
+                let stage = reads(&[0, 1]).that_reads(|_, k| k % 3 != 1);
+                let lists = side.lists(&stage, way);
+                side.seen(&tables, &bound, &stage, lists, &mut given)
+            };
+            let added = counted_for_test(N::AddedByNeed);
+            let [more, whole] = [NOW, Way { whole: true, ..NOW }].map(&mut read);
+            assert_eq!(more, whole, "the lists do not hold what was added to them");
+            assert!(together.iter().all(|(at, shown)| more.get(at) == Some(shown)) && more.len() > together.len());
+            assert!(counted_for_test(N::AddedByNeed) > added, "nothing was added to the lists put together");
+            let left = side.state.list_room.left_for_test();
+            let (_, made) = side.lists(&reads(&[0, 1]).that_reads(|_, _| false), NOW);
+            let now = side.state.list_room.left_for_test();
+            assert_eq!((made, now), (vec![(0, 0), (1, 0)], left), "a program that reads nothing there is given a list");
+            assert!(given.iter().all(Read::stands), "the words of a list changed after its bind");
+        }
         *tried.entry((copied - before[0], built - before[1], together == apart)).or_default() += 1;
     }
     println!("(copies, lists made again meanwhile, read the same) and how often: {tried:?}");
@@ -428,7 +578,73 @@ fn lists_made_where_those_of_another_list_were_read_as_in_a_room_of_their_own() 
     assert!(rooms::landed() > 300);
 }
 
+#[test]
+fn lists_of_what_a_program_reads_there_read_as_lists_of_the_whole_table() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(
+            module_path!(),
+            "lists_of_what_a_program_reads_there_read_as_lists_of_the_whole_table",
+            true,
+        );
+    }
+    programs_that_read([Way { whole: true, ..NOW }, Way { in_a_room: true, ..NOW }], true);
+    let [none, made, added] = [N::Unlisted, N::ByNeed, N::AddedByNeed].map(counted_for_test);
+    println!("{none} tables without a list, {made} lists made of what is read, {added} entries added to them later");
+    assert!(none > 2_000 && made > 5_000 && added > 5_000 && rooms::landed() > 300);
+    #[cfg(feature = "diagnostics")]
+    assert_eq!([N::OnceCompared, N::OnceDifferent].map(counted_for_test).map(|n| n > 0), [true, false]);
+}
+
+#[test]
+fn a_texture_a_program_reads_and_writes_there_is_asked_for_in_the_order_of_the_whole_table() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(
+            module_path!(),
+            "a_texture_a_program_reads_and_writes_there_is_asked_for_in_the_order_of_the_whole_table",
+            true,
+        );
+    }
+    on_warp();
+    let (title, mut objects) = Title::fed(0x428A_2F98_D728_AE22, 64, 64);
+    read_and_written(&title, &mut objects);
+    let mut dice = Dice(0x7137_4491_23EF_65CD);
+    let layouts = vec![Layout::with(&title, 0, 48, 0..48)];
+    let tables = Tables { title, layouts, kept: Vec::new() };
+    tables.settle();
+    let title = &tables.title;
+    let layout = &tables.layouts[0];
+    let object_shown = |slot: u32| match title.view(slot) {
+        Some(View::Shader(object, Some(_))) => Some((object, false)),
+        Some(View::Unordered(object, ..)) => Some((object, true)),
+        _ => None,
+    };
+    let mut sides = [(); 2].map(|()| Side::new(title, false));
+    let mut both = 0;
+    for step in 0..2_000 {
+        for side in &mut sides {
+            side.opened_again(title);
+            side.set_table(title, 0, title.at(0), Some(layout.at));
+        }
+        let read = dice.roll() & dice.roll();
+        let stage = Stage::of(shader(true), vec![read_table(0, Named::every(&layout.entries))]).that_reads(|_, k| read & 1 << k != 0);
+        for (side, way) in sides.iter_mut().zip([Way { made_whole: true, ..NOW }, NOW]) {
+            side.lists(&stage, way);
+        }
+        let [whole, as_read] = sides.each_ref().map(|side| side.list.asked_for_test().textures);
+        assert_eq!(whole, as_read, "step {step}, reads {read:#x}");
+        let shown: Vec<(usize, bool)> = (0..48).filter(|k| read & 1 << k != 0).filter_map(object_shown).collect();
+        both += shown.iter().filter(|&&(object, written)| written && shown.contains(&(object, false))).count();
+    }
+    println!("{both} textures read and written by a program");
+    assert!(both > 1_000);
+    sides.iter_mut().for_each(Side::end);
+}
+
 fn programs_read_the_same(ways: [Way; 2]) -> [[u64; 2]; 2] {
+    programs_that_read(ways, false)
+}
+
+fn programs_that_read(ways: [Way; 2], known: bool) -> [[u64; 2]; 2] {
     on_warp();
     let (title, mut objects) = Title::fed(0x9B05_688C_2B3E_6C1F, 96, 24);
     half_floats(&title, &mut objects);
@@ -447,6 +663,7 @@ fn programs_read_the_same(ways: [Way; 2]) -> [[u64; 2]; 2] {
         match dice.below(100) {
             0..=69 => {
                 let stage = Stage::some(&mut dice, &tables, &pairs[k].bound);
+                let stage = if known { stage.that_reads_some(&mut dice) } else { stage };
                 let first = dice.below(2) as usize;
                 let mut seen = [const { Seen::new() }; 2];
                 for way in [first, 1 - first] {
@@ -461,7 +678,14 @@ fn programs_read_the_same(ways: [Way; 2]) -> [[u64; 2]; 2] {
                 let [before, now] = &seen;
                 assert_eq!(before.len(), now.len(), "{what}: the program is given other tables");
                 for (at, (shown, packed)) in before {
-                    assert_eq!((shown, packed), (&now[at].0, &now[at].1), "{what}: entry {} of table {} differs", at.1, at.0);
+                    let differ = || {
+                        let lists = pairs[k].sides.each_ref().map(|side| side.list_told(false, at.0));
+                        let bound = pairs[k].bound[usize::from(at.0)];
+                        let plan = stage.tables.iter().find(|plan| plan.slot == at.0).expect("the table");
+                        let slots = (plan.every_slot, &plan.slot_bits);
+                        format!("{what}: entry {} of table {} ({bound:?}, slots {slots:?}, {:?}): {lists:#?}", at.1, at.0, stage.reads())
+                    };
+                    assert_eq!((shown, packed), (&now[at].0, &now[at].1), "{}", differ());
                     let shift = shown.0.map_or(0, |(_, shift, _)| shift);
                     let wanted = if stage.host.packed_shifts && shift < 16 { shift >> 2 } else { 0 };
                     assert_eq!(*packed, wanted, "{what}: entry {} of table {} is given another shift", at.1, at.0);
@@ -478,12 +702,19 @@ fn programs_read_the_same(ways: [Way; 2]) -> [[u64; 2]; 2] {
                 }
                 tables.fill(&mut pairs[k], true);
             }
-            75..=80 => title.stream_some(&mut objects),
+            75..=80 if !known => title.stream_some(&mut objects),
+            75..=80 => {
+                if title.stream_some_then_show_it(&mut objects) {
+                    tables.kept_ones_written();
+                    pairs.iter_mut().for_each(|pair| tables.fill(pair, false));
+                }
+            }
             81..=83 => {
                 title.describe_some(&mut objects);
                 half_floats(&title, &mut objects);
                 tables.settle();
                 title.describe_placed_again();
+                tables.kept_ones_written();
                 pairs.iter_mut().for_each(|pair| tables.fill(pair, false));
             }
             84..=88 => pairs[k].sides.iter().for_each(|side| side.list.defer(|| {})),
@@ -571,7 +802,7 @@ fn what_a_bind_of_a_programs_lists_costs_each_way() {
     let stages: Vec<Stage> = (0..STAGES)
         .map(|n| {
             let tables = (0..TABLES_EACH).map(|k| read_table(k as u8, Named::some(&mut dice, &layouts[n * TABLES_EACH + k].entries)));
-            Stage { host: shader(true), tables: tables.collect() }
+            Stage::of(shader(true), tables.collect())
         })
         .collect();
     let shifted = |n: usize, side: &mut Side| {
@@ -666,7 +897,7 @@ fn what_the_lists_of_a_town_cost_each_way() {
             let Named { named, bits, picks } = &layouts[at].2;
             read_table(k as u8, Named { named: named.clone(), bits: bits.clone(), picks: picks.clone() })
         });
-        (Stage { host: shader(true), tables: tables.collect() }, picked)
+        (Stage::of(shader(true), tables.collect()), picked)
     };
     let lists: Vec<Vec<(Stage, Vec<usize>)>> = (0..LISTS)
         .map(|list| {

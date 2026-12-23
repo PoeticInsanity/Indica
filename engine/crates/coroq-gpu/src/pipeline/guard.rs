@@ -49,10 +49,15 @@ thread_local! {
     static FAULT: Cell<Option<(Fault, bool)>> = const { Cell::new(None) };
     static STOPPED: Cell<bool> = const { Cell::new(false) };
     static FAULTS: Cell<u64> = const { Cell::new(0) };
+    static REFUSED: Cell<u64> = const { Cell::new(0) };
 }
 
 pub(super) fn faults_on_this_thread() -> u64 {
     FAULTS.get()
+}
+
+pub(super) fn refused_on_this_thread() -> u64 {
+    REFUSED.get()
 }
 
 static SET_ASIDE: AtomicU64 = AtomicU64::new(0);
@@ -69,7 +74,8 @@ pub(crate) unsafe fn compute(
     let entry = Interface::vtable(device).CreateComputePipelineState as *const c_void;
     let with = stood_in::compute(desc);
     let asked = std::ptr::from_ref(with.as_deref().unwrap_or(desc));
-    let pso = unsafe { call(entry, device.as_raw(), asked.cast(), true) }?;
+    let made = unsafe { call(entry, device.as_raw(), asked.cast(), true) };
+    let pso = made.inspect_err(|_| REFUSED.set(REFUSED.get() + 1))?;
     unsafe { crate::host::compute_queue::note_shader(&pso, &desc.CS) };
     Ok(pso)
 }

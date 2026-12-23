@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::sync::Arc;
 use std::time::Instant;
 
 use windows::Win32::Graphics::Direct3D12::D3D12_RESOURCE_DIMENSION_BUFFER;
@@ -10,6 +11,7 @@ use super::super::super::readable::STREAMED_ASKED_AGAIN;
 use super::super::super::title_for_test::*;
 use super::super::*;
 use super::*;
+use crate::host::AskedOfList;
 use crate::submission::descriptor::{self as title, stage};
 use crate::submission::tablefill::{CBV, SRV, UAV, counted_for_test, filled, persistent_tables};
 
@@ -61,7 +63,7 @@ fn keep_some_tables(title: &Title, dice: &mut Dice) -> Vec<(u32, Layout)> {
     tables
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Bound {
     first: u32,
     layout: Option<usize>,
@@ -100,7 +102,7 @@ impl Named {
     }
 
     fn reads(&self) -> Reads<'_> {
-        Reads { named: &self.named, bits: &self.bits, picks: &self.picks }
+        Reads { bits: &self.bits, picks: &self.picks, whole: true }
     }
 }
 
@@ -114,13 +116,25 @@ struct Side {
     worked: u64,
     in_place: u64,
     given: Vec<(usize, ledger::Written)>,
+    reads_the_fed_heap: bool,
+    drawn_from: usize,
 }
 
 impl Side {
     fn new(title: &Title, asks_again: bool) -> Self {
         let mut state = State::default();
         state.set_heaps(&[title.heap as This]);
-        Side { state, list: a_list(), asks_again, in_a_room: false, worked: 0, in_place: 0, given: Vec::new() }
+        Side {
+            state,
+            list: a_list(),
+            asks_again,
+            in_a_room: false,
+            worked: 0,
+            in_place: 0,
+            given: Vec::new(),
+            reads_the_fed_heap: false,
+            drawn_from: 0,
+        }
     }
 
     fn moves_to_a_room(&mut self, title: &Title) {
@@ -201,7 +215,16 @@ impl Side {
         (Some((written, shift, address)), 0)
     }
 
+    fn asked(&self) -> AskedOfList {
+        let mut asked = self.list.asked_for_test();
+        let fed = crate::memory::fed_heap::copy_and_range().map(|(copy, _)| Arc::as_ptr(copy) as usize);
+        let held = fed.is_some_and(|fed| asked.held.remove(&fed));
+        assert!(held || !self.reads_the_fed_heap, "a list reads the fed heap and does not hold it");
+        asked
+    }
+
     fn end(&mut self) {
+        self.reads_the_fed_heap = false;
         if self.in_a_room {
             let list = std::mem::replace(&mut self.list, a_list());
             return rooms::sent(std::mem::take(&mut self.state), list, std::mem::take(&mut self.given));
@@ -271,6 +294,10 @@ impl Tables {
         }
     }
 
+    fn kept_ones_written(&self) {
+        self.kept.iter().for_each(|&(first, _)| tablefill::written(self.title.at(first), 1));
+    }
+
     fn bind(&self, pair: &mut Pair, dice: &mut Dice, what: &str) {
         let title = &self.title;
         let root = dice.below(ROOTS.into()) as u8;
@@ -306,7 +333,7 @@ impl Tables {
     }
 
     fn compare(pair: &Pair, what: &str) {
-        let [asked, stays] = pair.sides.each_ref().map(|side| side.list.asked_for_test());
+        let [asked, stays] = pair.sides.each_ref().map(Side::asked);
         assert_eq!(asked, stays, "{what}: the two ways asked their lists for other work");
         for side in &pair.sides {
             let stands = side.given.iter().all(|&(at, was)| ledger::written(at) == Some(was) && was.stands());
@@ -332,7 +359,7 @@ impl Tables {
             let before = stage::seq();
             for (first, layout) in (0..TABLES).step_by(2).flat_map(|first| self.layouts.iter().map(move |l| (first, l.at))) {
                 side.set_table(&self.title, 0, self.title.at(first), Some(layout));
-                side.bind(&self.title, 0, Reads { named: &[], bits: &[], picks: &[] });
+                side.bind(&self.title, 0, Reads { bits: &[], picks: &[], whole: true });
             }
             if stage::seq() == before {
                 break;
@@ -503,7 +530,7 @@ fn what_a_bind_of_a_standing_list_costs_each_way() {
         for way in [round % 2, 1 - round % 2] {
             let mut side = Side::new(&title, way == 0);
             side.set_table(&title, 0, title.at(0), Some(tables.layouts[0].at));
-            side.bind(&title, 0, Reads { named: &[], bits: &[], picks: &[] });
+            side.bind(&title, 0, Reads { bits: &[], picks: &[], whole: true });
             let started = Instant::now();
             for named in &named {
                 side.bind(&title, 0, named.reads());

@@ -9,7 +9,7 @@ use coroq_shader::emit::HostShader;
 
 use super::super::host::GraphicsState;
 use super::super::{ContainerBytes, FUNCTIONS, PIPELINE_INTERFACES, Pipeline, make};
-use super::{Recipe, Shader, Slot, Translated};
+use super::{ListReads, Recipe, Shader, Slot, Translated, lists_as_read};
 use crate::device::object::{self, Object, PIPELINE, This};
 
 const PLAIN: Recipe = Recipe { edited: false, quad: false, lean: false, fixed_rows: false };
@@ -47,6 +47,14 @@ impl Shader {
             quad: OnceLock::new(),
             lean: Default::default(),
         })
+    }
+
+    pub(crate) fn that_reads_for_test(self: Arc<Shader>, entries: Vec<(u8, u32)>) -> Arc<Shader> {
+        let Some(Some(Translated { code: Slot::Apart(code), .. })) = self.translated.get() else {
+            unreachable!("a program without its code")
+        };
+        assert!(code.lists.set(lists_as_read().then(|| ListReads::of(entries))).is_ok());
+        self
     }
 
     pub(crate) fn pipeline_for_test(shaders: Vec<Arc<Shader>>, graphics: Option<Arc<GraphicsState>>) -> Option<This> {

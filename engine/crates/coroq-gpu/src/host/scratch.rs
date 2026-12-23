@@ -512,6 +512,32 @@ impl HostList {
         };
         Some((0..words).map(|k| word(at + 4 * k)).collect())
     }
+
+    #[cfg(test)]
+    pub(crate) fn filled_for_test(&self, gpu: u64, drawn_from: usize) -> Option<(usize, bool)> {
+        use super::deferred::Step;
+        let at = {
+            let scratch = self.scratch.lock().unwrap_or_else(|e| e.into_inner());
+            let (block, _) = scratch.chunks.iter().find(|(block, size)| (block.gpu..block.gpu + size).contains(&gpu))?;
+            block.data + (gpu - block.gpu) as usize
+        };
+        let deferred = self.deferred();
+        let holds = |to: usize, len: usize| (to..to + len).contains(&at);
+        if let Some(&(to, from, _)) = deferred.at_close.held_for_test().iter().rev().find(|&&(to, _, len)| holds(to, len)) {
+            return Some((from + (at - to), true));
+        }
+        let mut steps = deferred.copies.iter().enumerate().rev();
+        let (step, from, end) = steps.find_map(|(step, what)| match *what {
+            Step::Fill(to, from, len, _) if holds(to, len) => Some((step, from + (at - to), from + len)),
+            _ => None,
+        })?;
+        let written = deferred.copies.get(step + 1..drawn_from).unwrap_or_default().iter().any(|step| match *step {
+            Step::Run(_) => true,
+            Step::Copy(to, _, len, _) => to < end && from < to + len,
+            _ => false,
+        });
+        Some((from, !written))
+    }
 }
 
 #[cfg(test)]

@@ -101,6 +101,7 @@ struct Program {
     picked: &'static [(u8, u32)],
     listed: &'static [u32],
     unread: &'static [u32],
+    read: Option<&'static [(u8, u32)]>,
     packed: bool,
     alike: usize,
 }
@@ -156,6 +157,7 @@ const PROGRAMS: [Program; 5] = [
         picked: &[(STANDING, 147)],
         listed: &[147],
         unread: &[],
+        read: Some(&[(STANDING, 147)]),
         packed: true,
         alike: 1,
     },
@@ -200,6 +202,7 @@ const PROGRAMS: [Program; 5] = [
         picked: &[],
         listed: &[],
         unread: &[],
+        read: Some(&[]),
         packed: false,
         alike: 1,
     },
@@ -251,6 +254,7 @@ const PROGRAMS: [Program; 5] = [
         picked: &[],
         listed: &[],
         unread: &[],
+        read: Some(&[(OWN, 14)]),
         packed: true,
         alike: 1,
     },
@@ -295,6 +299,7 @@ const PROGRAMS: [Program; 5] = [
             253, 257,
         ],
         unread: &[],
+        read: None,
         packed: false,
         alike: 1,
     },
@@ -412,6 +417,22 @@ const PROGRAMS: [Program; 5] = [
         picked: &[(STANDING, 131), (OWN, 22)],
         listed: &[7, 22, 41, 68, 70, 72, 80, 81, 83, 131, 179, 180],
         unread: &[0, 1, 5, 13, 17, 18, 19, 20, 21, 26],
+        read: Some(&[
+            (STANDING, 7),
+            (STANDING, 22),
+            (STANDING, 41),
+            (STANDING, 68),
+            (STANDING, 70),
+            (STANDING, 72),
+            (STANDING, 80),
+            (STANDING, 81),
+            (STANDING, 83),
+            (STANDING, 131),
+            (STANDING, 179),
+            (STANDING, 180),
+            (OWN, 10),
+            (OWN, 22),
+        ]),
         packed: true,
         alike: 240,
     },
@@ -622,8 +643,10 @@ impl<'a> Particles<'a> {
             .map(|of| {
                 let pipeline = |nth: usize| {
                     let (host, used) = stage(of, nth);
+                    let whole = || used.iter().map(|u| (u.slot, u.table_offset_dwords / 8)).collect();
+                    let read = of.read.map_or_else(whole, <[_]>::to_vec);
                     let shader = Shader::of_host_for_test("compute", of.number + nth as u64, host, used, true);
-                    let this = Shader::pipeline_for_test(vec![shader], None);
+                    let this = Shader::pipeline_for_test(vec![shader.that_reads_for_test(read)], None);
                     this.unwrap_or_else(|| panic!("no pipeline: {}", of.name)) as usize
                 };
                 Made { these: (0..of.alike).map(pipeline).collect(), layout: layout(of.own) }

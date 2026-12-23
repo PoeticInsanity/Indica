@@ -36,6 +36,10 @@ fn enabled() -> bool {
     })
 }
 
+pub(crate) fn takes_listed_words(hash: &str) -> bool {
+    hash == RESOLVE
+}
+
 pub(crate) fn keeps_translation(hash: &str) -> bool {
     hash == RESOLVE && std::env::var("COROQ_NORT_INTERIOR_FIX").is_ok_and(|v| v.trim() == "1") && enabled()
 }

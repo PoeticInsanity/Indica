@@ -11,6 +11,7 @@ struct Extension {
     offset: u64,
     len: usize,
     reach: usize,
+    filled: u32,
     null: u32,
 }
 
@@ -29,6 +30,7 @@ impl Extension {
             offset: built.offset,
             len: built.words.len(),
             reach,
+            filled: if built.partial { built.filled } else { 0 },
             null,
         }
     }

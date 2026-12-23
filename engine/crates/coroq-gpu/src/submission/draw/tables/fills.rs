@@ -19,10 +19,13 @@ impl Fills {
     }
 
     pub(super) fn added(&mut self, list: &HostList, noted: &[(usize, usize)]) {
-        if !noted.is_empty() {
-            self.ranges.extend_from_slice(noted);
+        if noted.is_empty() {
+            return;
+        }
+        if self.ranges.is_empty() {
             (self.steps, self.writes) = list.write_mark();
         }
+        self.ranges.extend_from_slice(noted);
     }
 
     pub(super) fn clear(&mut self) {

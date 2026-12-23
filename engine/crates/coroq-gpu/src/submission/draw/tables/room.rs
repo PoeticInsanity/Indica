@@ -65,6 +65,15 @@ impl Room {
         Some(place)
     }
 
+    pub(super) fn chunk(&self, under: Under) -> Option<usize> {
+        (self.under == under && self.chunk != 0).then_some(self.chunk)
+    }
+
+    #[cfg(test)]
+    pub(super) fn left_for_test(&self) -> u64 {
+        self.left
+    }
+
     pub(super) fn asked(bytes: u64) -> u64 {
         if on() { bytes.max(BYTES) } else { bytes }
     }

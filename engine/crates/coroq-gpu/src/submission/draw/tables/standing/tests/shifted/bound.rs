@@ -25,28 +25,40 @@ struct Program {
     compute: bool,
 }
 
-fn stage(kind: HwStage, tables: &Tables, dice: &mut Dice) -> (HostShader, Vec<UsedResource>) {
+type Known = Option<Vec<(u8, u32)>>;
+
+fn listed(slot: u8, entry: u32, kind: ResourceType, number: usize) -> UsedResource {
+    UsedResource {
+        kind,
+        root: RootType::Table,
+        table_offset_dwords: entry * 8,
+        lower_bound: number as u32,
+        stride: 0,
+        dwords: 8,
+        user_data: 0,
+        slot,
+    }
+}
+
+fn stage(kind: HwStage, tables: &Tables, dice: &mut Dice, known: bool) -> (HostShader, Vec<UsedResource>, Known) {
     let mut host = HostShader { stage: kind, dxil: b"a program of the test".to_vec(), ..shader(!dice.one_in(3)) };
     let mut words: Vec<(u8, RootType, u32)> = (0..dice.below(5)).map(|k| (WORDS, RootType::Constants, k)).collect();
     let (mut used, mut alone, mut together, mut register) = (Vec::new(), Vec::new(), Vec::new(), 0);
+    let mut through_lists = Vec::new();
     for root in 0..ROOTS {
         if !dice.one_in(3) {
             continue;
         }
         let bound = tables.table_for(dice);
         let before = used.len();
+        let promoted_alone = known && dice.one_in(3);
         for &(k, kind) in tables.entries(bound) {
+            let promoted = host.promoted_cbvs.len() + host.promoted_srvs.len() + alone.len() + together.len();
             match (dice.below(12), kind) {
-                (0..=4, _) => used.push(UsedResource {
-                    kind,
-                    root: RootType::Table,
-                    table_offset_dwords: k * 8,
-                    lower_bound: used.len() as u32,
-                    stride: 0,
-                    dwords: 8,
-                    user_data: 0,
-                    slot: root,
-                }),
+                (0..=4, _) if !promoted_alone => {
+                    used.push(listed(root, k, kind, used.len()));
+                    through_lists.push((root, k));
+                }
                 (5 | 6, ResourceType::Cbv) if host.promoted_cbvs.len() < 3 => {
                     host.promoted_cbvs.push((PROMOTED_CBV_BASE + host.promoted_cbvs.len() as u8, root, k));
                 }
@@ -61,6 +73,9 @@ fn stage(kind: HwStage, tables: &Tables, dice: &mut Dice) -> (HostShader, Vec<Us
                     register += 1 + dice.below(2) as u8;
                 }
                 _ => {}
+            }
+            if known && host.promoted_cbvs.len() + host.promoted_srvs.len() + alone.len() + together.len() > promoted {
+                used.push(listed(root, k, kind, used.len()));
             }
         }
         if used.len() > before {
@@ -89,20 +104,22 @@ fn stage(kind: HwStage, tables: &Tables, dice: &mut Dice) -> (HostShader, Vec<Us
         words.push((0, RootType::Other(USER_PROMOTED_SRV_SHIFTS), 0));
     }
     host.user_data = (0..).zip(words).map(|(index, (slot, root, dword))| UserData { index, slot, root, dword }).collect();
-    (host, used)
+    let through_lists = (known && !dice.one_in(6)).then_some(through_lists);
+    (host, used, through_lists)
 }
 
 impl Program {
-    fn some(number: &mut u64, tables: &Tables, dice: &mut Dice) -> Self {
+    fn some(number: &mut u64, tables: &Tables, dice: &mut Dice, known: bool) -> Self {
         let compute = dice.one_in(3);
         let stages: &[(&'static str, HwStage)] =
             if compute { &[("compute", HwStage::Cs)] } else { &[("vertex", HwStage::Vs), ("pixel", HwStage::Ps)] };
         loop {
             let shaders = stages.iter().map(|&(name, kind)| {
-                let (host, used) = stage(kind, tables, dice);
+                let (host, used, read) = stage(kind, tables, dice, known);
                 let stores = !host.root_uavs.is_empty();
                 *number += 0x0001_0001_0001;
-                Shader::of_host_for_test(name, *number, host, used, stores)
+                let shader = Shader::of_host_for_test(name, *number, host, used, stores);
+                if let Some(read) = read { shader.that_reads_for_test(read) } else { shader }
             });
             let state = (!compute).then(|| Arc::new(GraphicsState::default()));
             if let Some(this) = Shader::pipeline_for_test(shaders.collect(), state) {
@@ -182,6 +199,7 @@ enum Told {
     Copied(&'static str, Vec<InScratch>),
     CopiedByTheCard(&'static str, Copy),
     View(Shown),
+    Ready(Shown, Option<bool>),
     ItsOwn,
     Lists(Seen),
 }
@@ -196,19 +214,23 @@ impl Told {
             Told::Copied(kind, _) => format!("{kind} copied for the list"),
             Told::CopiedByTheCard(kind, _) => format!("{kind} copied by the card"),
             Told::View(_) => "a view".to_owned(),
+            Told::Ready(_, ready) => format!("a view whose texture is left as it is read: {ready:?}"),
             Told::ItsOwn => "a view of its own".to_owned(),
             Told::Lists(_) => "the lists of the tables".to_owned(),
         }
     }
 
-    fn compared(&self, now: Option<&Told>, differences: &mut Differences, at: impl Fn() -> String) {
+    fn compared(&self, now: Option<&Told>, differences: &mut Differences, of: &Compared, at: impl Fn() -> String) {
         match (self, now) {
             (was, Some(is)) if was == is => {}
+            (Told::Ready(was, _), Some(Told::Ready(is, Some(true)))) if was == is => {}
+            (Told::CopiedByTheCard(was, copy), Some(Told::Copied(is, words)))
+                if was == is && !of.drawn.asked_alike && of.drawn.are_the_same_bytes(*copy, words) => {}
             (Told::Lists(was), Some(Told::Lists(is))) => {
                 for key in was.keys().chain(is.keys().filter(|key| !was.contains_key(key))) {
                     let (was, is) = (was.get(key), is.get(key));
-                    if was != is {
-                        differences.note("an entry of a table's list".to_owned(), || format!("{}, entry {key:?}: {was:?}, now {is:?}", at()));
+                    if was != is && !of.shows_a_newer_texture(*key, was, is) {
+                        differences.note("an entry of a table's list".to_owned(), || format!("{}, entry {key:?}: {was:?}, now {is:?}: {}", at(), of.entry(*key)));
                     }
                 }
             }
@@ -220,11 +242,43 @@ impl Told {
     }
 }
 
+struct Compared<'a> {
+    drawn: &'a Drawn,
+    tables: &'a Tables,
+    compute: bool,
+}
+
+impl Compared<'_> {
+    fn shows_a_newer_texture(&self, (slot, entry): (u8, u32), was: Option<&(Shown, u32)>, is: Option<&(Shown, u32)>) -> bool {
+        let texture = |seen: Option<&(Shown, u32)>| match seen?.0.0? {
+            (ledger::Written::Read(object, view), ..) if object != 0 => Some((object, view)),
+            _ => None,
+        };
+        let (Some((was, before)), Some((is, now))) = (texture(was), texture(is)) else { return false };
+        let first = self.drawn.args[usize::from(self.compute)].tables[usize::from(slot)].first;
+        before == now && self.tables.title.shows_a_newer(first + entry, was, is)
+    }
+
+    fn entry(&self, (slot, entry): (u8, u32)) -> String {
+        let bound = self.drawn.args[usize::from(self.compute)].tables[usize::from(slot)];
+        let lists = self.drawn.sides.each_ref().map(|side| side.list_told(self.compute, slot));
+        format!("{bound:?}: {:?}; {lists:#?}", self.tables.title.view(bound.first + entry))
+    }
+}
+
 fn through_a_register((written, word): Shown) -> Shown {
     (written.map(|(written, ..)| (written, 0, 0)), word)
 }
 
 impl Side {
+    fn is_ready(&self, shown: &Shown) -> Option<bool> {
+        const READ: u32 = 0xC0;
+        let Some((ledger::Written::Read(object, _), ..)) = shown.0 else { return None };
+        let last = if object == 0 { None } else { self.list.last_use_for_test(ledger::object(object)) };
+        last.map(|last| last & READ != 0)
+    }
+
+    #[allow(clippy::too_many_arguments)]
     fn told(
         &mut self,
         tables: &Tables,
@@ -233,6 +287,7 @@ impl Side {
         drawn: &calls::Shown,
         copies: &BTreeMap<u64, Copy>,
         given: &mut Vec<Read>,
+        asked_alike: bool,
     ) -> BTreeMap<(u32, u32), Told> {
         const WORDS_READ: usize = 64;
         let title = &tables.title;
@@ -258,7 +313,8 @@ impl Side {
             }
             if let Some(&(_, param)) = stage.root_srvs.iter().find(|&&(slot, _)| slot == SLOT_TABLES) {
                 let lists = (drawn.views[&param].1, offsets);
-                let seen = self.read(tables, &args.tables, (program.compute, &stage.plan.tables), lists, given);
+                let plans = (program.compute, &stage.plan.tables[..], stage.translated().lists_read());
+                let seen = self.read(tables, &args.tables, plans, lists, given);
                 told.insert((param, 0), Told::Lists(seen));
             }
             let singles = stage.promoted_table_srvs.iter().map(|&(_, table, entry, shape, param)| (param, 1, vec![(0, table, entry, shape)]));
@@ -272,7 +328,8 @@ impl Side {
                         title.makes_its_own(args.tables[usize::from(table)].first + entry, shape)
                     });
                     let shown = through_a_register(self.shown(title, slot_at(param) + u32::from(k)));
-                    told.insert((param, k.into()), if its_own { Told::ItsOwn } else { Told::View(shown) });
+                    let ready = if asked_alike { None } else { self.is_ready(&shown) };
+                    told.insert((param, k.into()), if its_own { Told::ItsOwn } else { Told::Ready(shown, ready) });
                 }
             }
         }
@@ -305,6 +362,8 @@ struct Counted {
 }
 
 struct Drawn {
+    ways: [Way; 2],
+    asked_alike: bool,
     sides: [Side; 2],
     follow: [Follow; 2],
     copies: [BTreeMap<u64, Copy>; 2],
@@ -333,12 +392,14 @@ fn its_list(side: &Side) -> usize {
 }
 
 impl Drawn {
-    fn new(tables: &Tables, dice: &mut Dice) -> Self {
+    fn new(tables: &Tables, dice: &mut Dice, ways: [Way; 2], known: bool) -> Self {
         let mut sides = [(); 2].map(|()| Side::new(&tables.title, false));
         sides[0].state.sent.one_by_one_for_test();
         sides[1].moves_to_a_room(&tables.title);
         let args = [(); 2].map(|()| Args::some(tables, dice));
-        let mut drawn = Drawn { sides, follow: Default::default(), copies: Default::default(), given: Default::default(), args };
+        let asked_alike = !known || !ways[0].whole;
+        let mut drawn =
+            Drawn { ways, asked_alike, sides, follow: Default::default(), copies: Default::default(), given: Default::default(), args };
         drawn.give(tables);
         drawn
     }
@@ -365,8 +426,9 @@ impl Drawn {
         let first = dice.below(2) as usize;
         let (mut told, mut orders) = ([const { None }; 2], [const { Vec::new() }; 2]);
         for way in [first, 1 - first] {
-            [BEFORE, NOW][way].goes();
+            self.ways[way].goes();
             let side = &mut self.sides[way];
+            side.drawn_from = side.list.write_mark().0;
             side.state.set_pipeline(program.this as This);
             if program.compute {
                 side.state.dispatch(&side.list, 1, 2, 3, false);
@@ -379,7 +441,7 @@ impl Drawn {
             let ran = self.follow[way].shown(&made).pop().filter(is_a_draw);
             told[way] = ran.map(|drawn| {
                 let args = &self.args[usize::from(program.compute)];
-                let told = side.told(tables, args, program, &drawn, &self.copies[way], &mut self.given[way]);
+                let told = side.told(tables, args, program, &drawn, &self.copies[way], &mut self.given[way], self.asked_alike);
                 ((drawn.ran, drawn.heaps, drawn.pipeline, drawn.root), told)
             });
             orders[way].extend(made.into_iter().filter(|call| matches!(call, Call::Order(_))));
@@ -390,8 +452,9 @@ impl Drawn {
             return orders;
         };
         assert_eq!(before.0, now.0, "{what}: another draw, heap, pipeline or root signature");
+        let of = Compared { drawn: self, tables, compute: program.compute };
         for (at, was) in &before.1 {
-            was.compared(now.1.get(at), differences, || format!("{what}, argument {at:?}"));
+            was.compared(now.1.get(at), differences, &of, || format!("{what}, asked alike {}, argument {at:?}", self.asked_alike));
             match was {
                 Told::Lists(seen) => counted.entries += seen.len() as u64,
                 Told::ItsOwn => counted.their_own += 1,
@@ -405,6 +468,17 @@ impl Drawn {
         orders
     }
 
+    fn are_the_same_bytes(&self, [from, first, bytes]: Copy, words: &[InScratch]) -> bool {
+        let Some(&InScratch::Of(at)) = words.first() else { return false };
+        let (copied, past) = words.split_at(words.len().min(bytes as usize / 4));
+        let as_they_lie = (0..).zip(copied).all(|(k, word)| *word == InScratch::Of(at + 4 * k))
+            && past.iter().all(|word| *word == InScratch::Is(0));
+        let copy = crate::memory::shadow::find(at as u64, bytes)
+            .is_some_and(|shadow| shadow.buffer.as_raw() as u64 == from && shadow.offset(at as u64) == first);
+        let [before, now] = self.sides.each_ref().map(|side| side.list.defers_gpu_write(at, bytes as usize));
+        as_they_lie && copy && before && !now
+    }
+
     fn change(&mut self, tables: &Tables, dice: &mut Dice) {
         for _ in 0..dice.below(4) {
             let compute = dice.one_in(3);
@@ -413,8 +487,16 @@ impl Drawn {
     }
 
     fn compare(&self, what: &str) {
-        let [before, now] = self.sides.each_ref().map(|side| side.list.asked_for_test());
-        assert_eq!(before, now, "{what}: the two ways asked their lists for other work");
+        let [before, now] = self.sides.each_ref().map(Side::asked);
+        if self.asked_alike {
+            assert_eq!(before, now, "{what}: the two ways asked their lists for other work");
+        } else {
+            let less = now.textures.keys().all(|copy| before.textures.contains_key(copy))
+                && now.refreshed.is_subset(&before.refreshed)
+                && now.held.is_subset(&before.held)
+                && now.open.is_subset(&before.open);
+            assert!(less, "{what}: lists of what is read asked for more: {now:?}, whole lists asked for {before:?}");
+        }
         self.stands(what);
     }
 
@@ -436,7 +518,7 @@ impl Drawn {
     }
 }
 
-fn some_programs() -> (Tables, Objects, Vec<Program>, Dice) {
+fn some_programs(known: bool) -> (Tables, Objects, Vec<Program>, Dice) {
     unsafe { std::env::set_var("COROQ_DEFERRED_RECORD", "0") };
     stage::LEFT_OUT_ONE_IN.store(5, std::sync::atomic::Ordering::Relaxed);
     on_warp();
@@ -450,7 +532,7 @@ fn some_programs() -> (Tables, Objects, Vec<Program>, Dice) {
     let tables = Tables { title, layouts, kept };
     tables.settle();
     let mut number = 0x5000_0000_0000_0000;
-    let programs = (0..32).map(|_| Program::some(&mut number, &tables, &mut dice)).collect();
+    let programs = (0..32).map(|_| Program::some(&mut number, &tables, &mut dice, known)).collect();
     (tables, objects, programs, dice)
 }
 
@@ -459,9 +541,29 @@ fn a_draw_is_given_the_same_with_every_switch_off() {
     if !is_the_child() {
         return in_a_process_of_its_own(module_path!(), "a_draw_is_given_the_same_with_every_switch_off", true);
     }
-    let (tables, mut objects, programs, mut dice) = some_programs();
+    draws_are_given_the_same([[BEFORE, NOW]; 3], false);
+}
+
+#[test]
+fn a_draw_is_given_the_same_by_lists_of_what_its_program_reads_there() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(
+            module_path!(),
+            "a_draw_is_given_the_same_by_lists_of_what_its_program_reads_there",
+            true,
+        );
+    }
+    let [as_before, read_alone] = [Way { whole: true, ..NOW }, Way { made_whole: true, ..NOW }];
+    draws_are_given_the_same([[as_before, NOW], [read_alone, NOW], [read_alone, NOW]], true);
+    let [none, made, added] = [N::Unlisted, N::ByNeed, N::AddedByNeed].map(counted_for_test);
+    println!("{none} tables without a list, {made} lists made of what is read, {added} entries added to them later");
+    assert_eq!(none > 2_000 && made > 5_000 && added > 5_000, lists_as_read());
+}
+
+fn draws_are_given_the_same(ways: [[Way; 2]; 3], known: bool) {
+    let (tables, mut objects, programs, mut dice) = some_programs(known);
     let title = &tables.title;
-    let mut all = [(); 3].map(|()| Drawn::new(&tables, &mut dice));
+    let mut all = ways.map(|ways| Drawn::new(&tables, &mut dice, ways, known));
     let (mut counted, mut differences) = (Counted::default(), Differences::default());
     for step in 0..30_000 {
         let what = format!("step {step}");
@@ -470,17 +572,24 @@ fn a_draw_is_given_the_same_with_every_switch_off() {
             0..=79 => {
                 let program = &programs[dice.below(32) as usize];
                 let [before, now] = all[k].draw(program, &tables, &mut dice, &what, &mut counted, &mut differences);
-                if before != now {
+                if before != now && all[k].asked_alike {
                     differences.note("other barriers".to_owned(), || format!("{what}: {before:?}, now {now:?}"));
                 }
                 all[k].change(&tables, &mut dice);
             }
-            80..=84 => title.stream_some(&mut objects),
+            80..=84 if !known => title.stream_some(&mut objects),
+            80..=84 => {
+                if title.stream_some_then_show_it(&mut objects) {
+                    tables.kept_ones_written();
+                    all.iter_mut().for_each(|drawn| drawn.give(&tables));
+                }
+            }
             85 | 86 => {
                 title.describe_some(&mut objects);
                 half_floats(&title, &mut objects);
                 tables.settle();
                 title.describe_placed_again();
+                tables.kept_ones_written();
                 all.iter_mut().for_each(|drawn| drawn.give(&tables));
             }
             87..=90 => all[k].sides.iter().for_each(|side| side.list.defer(|| {})),
@@ -521,10 +630,10 @@ fn draws_of_several_threads_are_given_the_same_with_every_switch_off() {
             true,
         );
     }
-    let (tables, mut objects, programs, _) = some_programs();
+    let (tables, mut objects, programs, _) = some_programs(false);
     let one = |thread: u64| {
         let mut dice = Dice(0x6A09_E667_F3BC_C909 ^ (thread + 1) * 0x0101_0101_0101_0101);
-        let mut drawn = Drawn::new(&tables, &mut dice);
+        let mut drawn = Drawn::new(&tables, &mut dice, [BEFORE, NOW], false);
         let (mut counted, mut differences) = (Counted::default(), Differences::default());
         for step in 0..6_000 {
             let what = format!("thread {thread}, step {step}");

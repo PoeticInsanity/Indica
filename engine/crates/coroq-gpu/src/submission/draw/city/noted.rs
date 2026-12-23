@@ -586,7 +586,11 @@ fn programs(world: &World) -> HashMap<usize, heard::Program> {
                 let table = stage.plan.tables.iter().find(|table| table.slot == word.slot).expect("a table of the program");
                 let (words, _) = stage.user_data.expect("the words of the program");
                 let through = through.expect("the view its lists are read through");
-                heard::List { through, word: (words, word.index), entries: table.named.len() as u32 }
+                let read = match stage.translated().lists_read() {
+                    Some(reads) => reads.entries().into_iter().filter(|(slot, _)| *slot == word.slot).map(|(_, k)| k).collect(),
+                    None => (0..table.named.len() as u32).collect(),
+                };
+                heard::List { through, word: (words, word.index), read }
             }));
             let alone = stage.promoted_table_srvs.iter().chain(&stage.promoted_table_uavs).map(|single| (single.4, 1));
             let together = stage.promoted_bundle.iter().chain(&stage.promoted_uav_bundle).map(|run| (run.param, run.count.into()));
@@ -595,7 +599,13 @@ fn programs(world: &World) -> HashMap<usize, heard::Program> {
         }
         (made.pso.as_raw() as usize, told)
     };
-    world.programs.iter().flatten().map(|program| told(program.this as This)).collect()
+    let mut all = HashMap::new();
+    for program in world.programs.iter().flatten() {
+        let (made, told) = told(program.this as This);
+        assert!(all.get(&made).is_none_or(|other| *other == told), "two programs share a pipeline and read other entries");
+        all.insert(made, told);
+    }
+    all
 }
 
 fn brief(view: Option<Written>) -> Option<[u32; 10]> {

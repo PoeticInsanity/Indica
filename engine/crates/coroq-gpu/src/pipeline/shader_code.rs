@@ -9,9 +9,11 @@ use coroq_shader::emit::HostShader;
 
 use super::content_cache::retained;
 use super::{KEPT, Shader, Translated, guard, host, shader_cache, translator};
+use crate::submission::draw::{ListReads, lists_as_read, takes_listed_words};
 
 #[cfg(test)]
 mod for_test;
+pub(crate) mod lists;
 
 const SWITCH: &str = "COROQ_SHADER_CODE_RELEASE";
 const MOST_RAM_MB: u64 = 24 * 1024 + 512;
@@ -45,6 +47,8 @@ pub(super) struct Code {
     proof: OnceLock<Option<blake3::Hash>>,
     listed: AtomicBool,
     used_ms: AtomicU64,
+    lists: OnceLock<Option<ListReads>>,
+    stood_in_for: AtomicBool,
 }
 
 static GIVEN: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
@@ -97,6 +101,8 @@ impl Code {
             proof: OnceLock::new(),
             listed: AtomicBool::new(false),
             used_ms: AtomicU64::new(now_ms()),
+            lists: OnceLock::new(),
+            stood_in_for: AtomicBool::new(false),
         }
     }
 
@@ -174,6 +180,13 @@ impl Translated {
         }
         self
     }
+
+    pub(crate) fn lists_read(&self) -> Option<&ListReads> {
+        match &self.code {
+            Slot::Apart(code) if !code.stood_in_for.load(Relaxed) => code.lists.get()?.as_ref(),
+            _ => None,
+        }
+    }
 }
 
 impl Shader {
@@ -224,16 +237,32 @@ impl Shader {
 
 pub(super) struct Leases {
     stages: Vec<Bytes>,
+    programs: Vec<(Arc<Shader>, bool, bool)>,
     faults: u64,
+    refused: u64,
 }
 
 impl Leases {
     pub(super) fn of<'a>(
         stages: impl Iterator<Item = (&'a Arc<Shader>, bool, bool)>,
     ) -> Result<Leases, &'a Arc<Shader>> {
-        let mut leases = Leases { stages: Vec::new(), faults: guard::faults_on_this_thread() };
+        let mut leases = Leases {
+            stages: Vec::new(),
+            programs: Vec::new(),
+            faults: guard::faults_on_this_thread(),
+            refused: guard::refused_on_this_thread(),
+        };
         for (shader, quad, lean) in stages {
-            leases.stages.push(shader.code(quad, lean).ok_or(shader)?);
+            let bytes = shader.code(quad, lean).ok_or(shader)?;
+            if lists_as_read()
+                && !takes_listed_words(&shader.hash)
+                && let Some(t) = host::translation(shader, quad, lean)
+                && let Slot::Apart(code) = &t.code
+            {
+                code.lists.get_or_init(|| lists::read(&t.host, &bytes));
+                leases.programs.push((shader.clone(), quad, lean));
+            }
+            leases.stages.push(bytes);
         }
         Ok(leases)
     }
@@ -245,6 +274,13 @@ impl Leases {
 
 impl Drop for Leases {
     fn drop(&mut self) {
+        if guard::refused_on_this_thread() != self.refused {
+            for (shader, quad, lean) in &self.programs {
+                if let Some(Translated { code: Slot::Apart(code), .. }) = host::translation(shader, *quad, *lean) {
+                    code.stood_in_for.store(true, Relaxed);
+                }
+            }
+        }
         if guard::faults_on_this_thread() != self.faults {
             self.stages.drain(..).for_each(std::mem::forget);
         }
@@ -376,7 +412,7 @@ mod tests {
     use crate::memory::commit::pcs::CASES;
     use coroq_shader::HwStage;
 
-    fn program(code: &[u8], user_data: u32) -> HostShader {
+    pub(super) fn program(code: &[u8], user_data: u32) -> HostShader {
         HostShader {
             stage: HwStage::Ps,
             dxil: code.to_vec(),
@@ -465,7 +501,10 @@ mod tests {
         let t = translated(PLAIN, false);
         let code = code_of(&t);
         assert!(code.prove(&t.host, the_same));
-        let compile = |faults| drop(Leases { stages: vec![code.get(&t.host, 0, unread).unwrap()], faults });
+        let compile = |faults| {
+            let stages = vec![code.get(&t.host, 0, unread).unwrap()];
+            drop(Leases { stages, programs: Vec::new(), faults, refused: guard::refused_on_this_thread() });
+        };
         compile(guard::faults_on_this_thread());
         assert!(code.let_go(IDLE_MS).is_some());
         assert_eq!(**code.get(&t.host, 0, the_same).unwrap(), *b"its code");

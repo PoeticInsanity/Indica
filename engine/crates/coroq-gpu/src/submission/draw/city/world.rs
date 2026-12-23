@@ -527,6 +527,14 @@ fn stage(kind: HwStage, family: &Family, reads: &Reads, root: u8) -> (HostShader
     (host, used)
 }
 
+fn read_there(used: &[UsedResource], (family, root, stage): (&Family, u8, usize)) -> Vec<(u8, u32)> {
+    let of = family.name.bytes().chain([root, stage as u8]);
+    let mut dice = Dice(of.fold(0xCBF2_9CE4_8422_2325, |all, byte| (all ^ u64::from(byte)).wrapping_mul(0x0100_0000_01B3)) | 1);
+    let nothing = [(); 16].map(|()| dice.one_in(3));
+    let read = used.iter().filter(|u| !nothing[usize::from(u.slot)] && dice.one_in(2));
+    read.map(|u| (u.slot, u.table_offset_dwords / 8)).collect()
+}
+
 fn program(family: &Family, number: u64, root: u8, state: &Arc<GraphicsState>) -> Program {
     let compute = family.call.compute();
     let as_vertices = matches!(family.call, Call::Mesh | Call::MeshIndirect) && groups_are_vertices();
@@ -543,7 +551,8 @@ fn program(family: &Family, number: u64, root: u8, state: &Arc<GraphicsState>) -
         .filter_map(|(k, (reads, (name, kind)))| {
             let reads = reads.as_ref()?;
             let (host, used) = stage(kind, family, reads, root);
-            Some(Shader::of_host_for_test(name, number + k as u64, host, used, compute))
+            let read = read_there(&used, (family, root, k));
+            Some(Shader::of_host_for_test(name, number + k as u64, host, used, compute).that_reads_for_test(read))
         })
         .collect();
     let made = if as_vertices {

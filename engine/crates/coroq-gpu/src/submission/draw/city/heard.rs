@@ -46,13 +46,14 @@ pub(super) struct Call {
     pub(super) seen: Vec<Seen>,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Debug, PartialEq)]
 pub(super) struct List {
     pub(super) through: u32,
     pub(super) word: (u32, u32),
-    pub(super) entries: u32,
+    pub(super) read: Vec<u32>,
 }
 
+#[derive(Debug, PartialEq)]
 pub(super) struct Program {
     pub(super) compute: bool,
     pub(super) lists: Vec<List>,
@@ -259,10 +260,13 @@ impl Follow {
             let first = u64::from(desc[4]) | u64::from(desc[5]) << 32;
             let (offset, is_offset) = side.words.get_mut(&list.word.0).and_then(|words| words.get_mut(&list.word.1)).expect("a word");
             *is_offset = true;
+            let Some(entries) = list.read.last().map(|last| last + 1) else {
+                return (From(chunk as usize, 0, 0), Seen::Nothing);
+            };
             let dword = first + u64::from(*offset / u32::BITS);
-            let words = read(ledger::object(chunk), dword * 4, u64::from(list.entries) * 4).expect("a chunk in reach");
-            assert_eq!(words.len() as u32, list.entries);
-            (From(chunk as usize, 0, u64::from(list.entries) * 4), Seen::bytes(words))
+            let words = read(ledger::object(chunk), dword * 4, u64::from(entries) * 4).expect("a chunk in reach");
+            assert_eq!(words.len() as u32, entries);
+            (From(chunk as usize, 0, u64::from(entries) * 4), Seen::bytes(list.read.iter().map(|&k| words[k as usize]).collect()))
         };
         let (args, seen) = program.lists.iter().map(read).unzip();
         Some(Call { name: LISTS, args, seen })

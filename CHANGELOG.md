@@ -68,6 +68,14 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** `COROQ_CARD_ROOM_BY_COUNTERS=1`, off by default and still being measured, reads what the
   other programs hold on the graphics card from Windows' own counters, which every make of card has. Only NVIDIA's cards
   had that figure: on the others, the engine counted on memory that a browser may hold.
+- **Engine and performance:** `COROQ_LISTS_AS_READ=1`, off by default and still being measured. The engine writes, for
+  each table of textures and buffers of a draw or a dispatch, a list of where each entry lies, and it wrote the whole
+  table, whatever the shader reads there: in the lighting of a recorded image of the city, 21 entries on average, 4 of
+  them read. With the switch, it finds in the shader's own code which entries it takes from that list and writes only
+  those. A list is added to in place when another shader reads more of the same table, and none is made for a table of
+  which the shader reads nothing, one in five. A small dispatch of the lighting that has such lists takes the game's
+  thread 1.3 to 1.6 microseconds less, of 4. Beside the switch, `COROQ_TURNS=COROQ_LISTS_AS_READ:2f` compares both in
+  one run.
 - **Diagnostics:** On an AMD or Intel card with its own memory, the log says once a minute how much of it the other
   programs hold, as Windows counts them. Nothing is decided by it (`COROQ_CARD_ROOM_BY_COUNTERS=0`: not read).
 - **Diagnostics:** The log says how the game draws the shadows of the sun, and each change of it: the quality the game

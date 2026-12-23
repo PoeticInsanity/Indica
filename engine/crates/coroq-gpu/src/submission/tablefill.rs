@@ -70,19 +70,22 @@ pub(super) fn size_of(layout: u64) -> u32 {
     u32::from(unsafe { ((layout + 8) as *const u16).read_unaligned() })
 }
 
+pub(super) fn layout_of(described: Described) -> Option<u64> {
+    let layout = match described {
+        Described::None => 0,
+        Described::Transient(layout) => layout,
+        Described::Persistent(i) => *load_persistent()?.layouts.get(i as usize)?,
+    };
+    (layout != 0).then_some(layout)
+}
+
 pub(crate) fn entries(described: Described, out: &mut Vec<u32>) -> Option<u32> {
     entries_with(described, out, plan::enabled())
 }
 
 pub(super) fn entries_with(described: Described, out: &mut Vec<u32>, planned: bool) -> Option<u32> {
-    let (layout, persistent) = match described {
-        Described::None => return None,
-        Described::Transient(layout) => (layout, false),
-        Described::Persistent(i) => (*load_persistent()?.layouts.get(i as usize)?, true),
-    };
-    if layout == 0 {
-        return None;
-    }
+    let layout = layout_of(described)?;
+    let persistent = matches!(described, Described::Persistent(_));
     let byte = |at: u64| -> u32 { u32::from(unsafe { ((layout + at) as *const u8).read() }) };
     let count = size_of(layout);
     let runs = if persistent {
@@ -307,9 +310,12 @@ pub(crate) enum N {
     OnceNamed,
     OnceFirst,
     Straight,
+    Unlisted,
+    ByNeed,
+    AddedByNeed,
 }
 
-const COUNTER_COUNT: usize = N::Straight as usize + 1;
+const COUNTER_COUNT: usize = N::AddedByNeed as usize + 1;
 
 static GLOBAL_COUNTS: [AtomicU64; COUNTER_COUNT] = [const { AtomicU64::new(0) }; COUNTER_COUNT];
 
@@ -390,7 +396,9 @@ fn format_counts(v: &[f64; COUNTER_COUNT]) -> String {
          bind for it (COROQ_TABLE_SHIFTS_KEPT); scratch memory asked of the host list {:.0} times for them \
          (COROQ_TABLE_LISTS_ROOM); {:.0} entries of lists given up for another, {:.0} of them read by no stage; \
          entries named from their record alone: {:.0} constants and {:.0} raw views in the fed heap, {:.0} shared views \
-         the list had named, {:.0} it had not (COROQ_ENTRIES_AT_ONCE){}{}",
+         the list had named, {:.0} it had not (COROQ_ENTRIES_AT_ONCE); {:.0} tables bound without a list, their programs \
+         read none of its entries there, {:.0} lists made of the entries read alone, {:.0} entries added to such lists for \
+         another program (COROQ_LISTS_AS_READ){}{}",
         at(N::Fills),
         at(N::BuiltTransient),
         at(N::BuiltPersistent),
@@ -430,6 +438,9 @@ fn format_counts(v: &[f64; COUNTER_COUNT]) -> String {
         at(N::OncePlaces),
         at(N::OnceNamed),
         at(N::OnceFirst),
+        at(N::Unlisted),
+        at(N::ByNeed),
+        at(N::AddedByNeed),
         format_promoted(v),
         format_carry_check(v),
     )

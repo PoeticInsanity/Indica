@@ -44,6 +44,12 @@ pub(in crate::submission::draw) struct OfItsOwn {
     record: [u32; 8],
 }
 
+impl OfItsOwn {
+    pub(super) fn new(k: u32, entry: &Entry, record: [u32; 8]) -> Self {
+        OfItsOwn { k, own: entry.own, word: entry.word, record }
+    }
+}
+
 const RECORDS_FOR_NOTHING: usize = 16;
 
 impl State {
@@ -121,7 +127,7 @@ impl State {
                         return None;
                     };
                     if matches!(found.0.own, Own::View | Own::Refused) {
-                        built.own.push(OfItsOwn { k, own: found.0.own, word: found.0.word, record: *record });
+                        built.own.push(OfItsOwn::new(k, &found.0, *record));
                     }
                     found
                 }
@@ -169,7 +175,7 @@ impl State {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn entry_apart(
+    pub(super) fn entry_apart(
         &mut self,
         list: &HostList,
         host: &HostHeap,

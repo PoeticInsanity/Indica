@@ -10,6 +10,7 @@ use crate::pipeline::host::HostPipeline;
 
 use super::memo::Asker;
 use super::roots::{Arg, heap_table_zeros, root_at, root_view, view_bias};
+use super::tables::lists_as_read_now;
 use super::{CAST_USE, CastUse, Root, STORES, State};
 
 mod table_offsets;
@@ -112,6 +113,7 @@ impl State {
             crate::presentation::upscale::raw_shadows::Bound::default()
         };
         let pso = raw_shadow.pso.as_ref().map_or_else(|| p.bound_pso(), |made| &made.pso);
+        let as_read = raw_shadow.pso.is_none() && p.rr_strip.is_none() && lists_as_read_now();
         let (raw_pso, raw_root) = (pso.as_raw() as usize, p.root.as_raw() as usize);
         let new_root = self.host_roots[usize::from(compute)] != raw_root;
         let new_pipeline = self.host_pipeline != raw_pso;
@@ -171,7 +173,7 @@ impl State {
             let mut made = std::mem::take(&mut self.scratch.made);
             made.clear();
             let list_view = if plan.lists {
-                match self.table_lists(list, t, plan, compute, &mut made) {
+                match self.table_lists(list, t, plan, compute, as_read, &mut made) {
                     Some(view) => Some(view),
                     None => {
                         made.clear();

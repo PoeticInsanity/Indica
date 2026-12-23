@@ -807,6 +807,12 @@ impl HostList {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn last_use_for_test(&self, texture: usize) -> Option<u32> {
+        let named = self.named.lock().unwrap_or_else(|e| e.into_inner());
+        named.values().find(|n| n.copy.texture.as_raw() as usize == texture).map(|n| n.last)
+    }
+
     pub(crate) fn texture_writes(&self) -> u64 {
         self.texture_writes.load(Ordering::Relaxed)
     }
