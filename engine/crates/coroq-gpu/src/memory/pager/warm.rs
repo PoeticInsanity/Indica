@@ -35,8 +35,7 @@ pub(super) fn on() -> bool {
              decommits run outside the pager's locks, adjacent runs merged",
             if on {
                 "stay committed in a pool of up to 512 MiB (192 MiB on a PC of 16 GB, more where \
-                 COROQ_STREAM_KEEP_COMMIT has memory to spare), less as the PC's commit headroom falls (none under \
-                 1.5 GiB)"
+                 COROQ_PAGER_WARM_MB asks for it), less as the PC's commit headroom falls (none under 1.5 GiB)"
             } else {
                 "are decommitted at once"
             }
@@ -53,17 +52,35 @@ pub(super) fn keeps() -> bool {
             on,
             "streamed memory: {} (COROQ_STREAM_KEEP_COMMIT: on unless 0)",
             if on {
-                "a hand-out takes the warm block whose committed pages fit it best among the 16 newest of its size; on \
-                 a PC of more than 16 GB the warm pool also takes a quarter of what the PC has to spare over 8 GB, \
-                 2 GB at the most; a full arena gives back only the warm blocks in the way; while the commit margin is \
-                 short the pages kept past a block's chunk are given back"
+                "a hand-out takes the warm block whose committed pages fit it best among the 16 newest of its size; a \
+                 full arena gives back only the warm blocks in the way; while the commit margin is short the pages \
+                 kept past a block's chunk are given back"
             } else {
-                "a hand-out takes the newest warm block of its size, the warm pool stays within 512 MB and a full \
-                 arena gives the whole pool back"
+                "a hand-out takes the newest warm block of its size and a full arena gives the whole pool back"
             }
         );
         on
     })
+}
+
+fn most() -> u64 {
+    static MOST: OnceLock<u64> = OnceLock::new();
+    *MOST.get_or_init(|| {
+        let most = most_asked(std::env::var("COROQ_PAGER_WARM_MB").ok().as_deref());
+        tracing::info!(
+            "streamed memory: on a PC of more than 16 GB the warm pool holds {} MB at the most (COROQ_PAGER_WARM_MB: \
+             512 unless asked, 2048 at the most; what goes past 512 MB is a quarter of what the PC has to spare over \
+             8 GB)",
+            most >> 20
+        );
+        most
+    })
+}
+
+fn most_asked(asked: Option<&str>) -> u64 {
+    asked
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .map_or(CAP_NORMAL, |mb| mb.saturating_mul(1 << 20).clamp(CAP_NORMAL, CAP_KEPT_MOST))
 }
 
 fn small_pc(room: &Room) -> bool {
@@ -82,7 +99,7 @@ fn small_pc(room: &Room) -> bool {
         })
 }
 
-fn cap_for(keeps: bool, small_pc: bool, room: Room) -> u64 {
+fn cap_for(keeps: bool, small_pc: bool, most: u64, room: Room) -> u64 {
     let known = (room != Room::UNKNOWN).then(|| room.margin_mb.saturating_mul(1 << 20));
     let cap = cap_for_headroom(known);
     if small_pc {
@@ -92,7 +109,7 @@ fn cap_for(keeps: bool, small_pc: bool, room: Room) -> u64 {
         return cap;
     }
     let spare = room.margin_mb.min(room.available_mb).saturating_mul(1 << 20).saturating_sub(KEPT_SPARE);
-    (cap + spare / KEPT_SHARE).min(CAP_KEPT_MOST) & !(PAGE as u64 - 1)
+    (cap + spare / KEPT_SHARE).min(most) & !(PAGE as u64 - 1)
 }
 
 pub(super) fn tails_most(cap: u64) -> u64 {
@@ -131,7 +148,7 @@ pub(super) fn cap() -> u64 {
         }
         drop(guard);
         let room = crate::memory::commit::room();
-        let cap = cap_for(keeps(), small_pc(&room), room);
+        let cap = cap_for(keeps(), small_pc(&room), most(), room);
         LAST_CAP.store(cap, Relaxed);
         if let Ok(mut guard) = CAP_CACHE.try_lock() {
             *guard = Some(CapCache { checked: now, cap });
@@ -677,23 +694,43 @@ mod warm_tests {
         for (margin, pool) in [(40, 192), (12, 192), (8, 192), (5, 128), (2, 64), (1, 0)] {
             let room = pc(16, margin, 9);
             for keeps in [true, false] {
-                assert_eq!(cap_for(keeps, true, room), pool * MB, "{margin}");
-                assert_eq!(cap_for(keeps, false, room), cap_for_headroom(Some(margin << 30)), "{margin}, switched off");
+                assert_eq!(cap_for(keeps, true, CAP_KEPT_MOST, room), pool * MB, "{margin}");
+                let off = cap_for(keeps, false, CAP_KEPT_MOST, room);
+                assert_eq!(off, cap_for_headroom(Some(margin << 30)), "{margin}, switched off");
             }
         }
-        assert_eq!(cap_for(true, false, Room::UNKNOWN), CAP_NORMAL);
+        assert_eq!(cap_for(true, false, CAP_KEPT_MOST, Room::UNKNOWN), CAP_NORMAL);
         assert!(!small_pc(&Room::UNKNOWN) && !small_pc(&pc(32, 40, 9)));
     }
 
     #[test]
-    fn past_16_gb_the_pool_takes_a_quarter_of_what_both_margins_spare() {
+    fn asked_for_more_the_pool_takes_a_quarter_of_what_both_margins_spare() {
         const MB: u64 = 1 << 20;
         for (margin, available, pool) in
             [(40, 8, 512), (8, 40, 512), (40, 10, 1024), (10, 40, 1024), (13, 17, 1792), (60, 50, 2048), (5, 50, 128)]
         {
-            assert_eq!(cap_for(true, false, pc(64, margin, available)), pool * MB, "{margin} {available}");
+            let cap = cap_for(true, false, CAP_KEPT_MOST, pc(64, margin, available));
+            assert_eq!(cap, pool * MB, "{margin} {available}");
         }
-        assert_eq!(cap_for(false, false, pc(64, 60, 50)), CAP_NORMAL);
+        assert_eq!(cap_for(false, false, CAP_KEPT_MOST, pc(64, 60, 50)), CAP_NORMAL);
+    }
+
+    #[test]
+    fn unasked_the_pool_stays_within_512_mb_however_much_the_pc_has_to_spare() {
+        for (total, margin, available) in [(32, 20, 20), (64, 28, 17), (64, 60, 50), (128, 200, 110)] {
+            let cap = cap_for(true, false, most_asked(None), pc(total, margin, available));
+            assert_eq!(cap, CAP_NORMAL, "{total} {margin} {available}");
+        }
+        assert_eq!(cap_for(true, false, most_asked(None), pc(64, 5, 50)), CAP_LOW);
+    }
+
+    #[test]
+    fn the_pool_asked_for_lies_between_512_mb_and_2_gb() {
+        const MB: u64 = 1 << 20;
+        for (asked, most) in [("1024", 1024), (" 700 ", 700), ("0", 512), ("9999999", 2048), ("much", 512), ("", 512)] {
+            assert_eq!(most_asked(Some(asked)), most * MB, "{asked}");
+        }
+        assert_eq!(most_asked(None), CAP_NORMAL);
     }
 
     #[test]
