@@ -30,12 +30,14 @@ mod top_visibility;
 mod trace_preference;
 mod transient_pool;
 mod unbuilt;
+mod unheld_bottoms;
 mod update_inputs;
 
 use build_overlap::{Build, Scratch};
 use heap_pass::lock_heap_slots_mut;
 use live_table::{BlasKeepAlive, BlasSnapshot};
 use post_stage::SizeQueries;
+use unheld_bottoms::UnheldBottoms;
 
 use windows::Win32::Graphics::Direct3D::Fxc::D3DCompile;
 use windows::Win32::Graphics::Direct3D::ID3DBlob;
@@ -89,7 +91,17 @@ struct RtState {
     counts: ID3D12Resource,
     #[cfg(feature = "diagnostics")]
     counts_data: usize,
+    unheld: Option<UnheldBottoms>,
     copies: PositionStore,
+}
+
+impl RtState {
+    fn unheld_count(&self) -> (&ID3D12Resource, u64) {
+        match &self.unheld {
+            Some(unheld) => (unheld.buffer(), 0),
+            None => (&self.counts, u64::from(coroq_shader::emit::sites::RT_COUNTS) * 4),
+        }
+    }
 }
 
 struct PositionStore {
@@ -360,6 +372,7 @@ fn create_rt_state() -> Option<RtState> {
         counts,
         #[cfg(feature = "diagnostics")]
         counts_data: data as usize,
+        unheld: UnheldBottoms::from_env(&host.device),
         copies,
     })
 }
@@ -3390,6 +3403,7 @@ fn rewrite_instances(
 ) {
     tables.clear();
     let mut copied = None;
+    let (unheld, unheld_at) = ready.unheld_count();
     for (k, job) in jobs.iter_mut().enumerate() {
         if job.top {
             job.array = assign_instance_array(job);
@@ -3420,27 +3434,27 @@ fn rewrite_instances(
             l.list.SetComputeRootShaderResourceView(2, table_gpu);
             l.list.SetComputeRootShaderResourceView(3, offsets_gpu);
             l.list.SetComputeRootUnorderedAccessView(4, out.GetGPUVirtualAddress());
-            l.list.SetComputeRootUnorderedAccessView(
-                5,
-                ready.counts.GetGPUVirtualAddress() + u64::from(coroq_shader::emit::sites::RT_COUNTS) * 4,
-            );
+            l.list.SetComputeRootUnorderedAccessView(5, unheld.GetGPUVirtualAddress() + unheld_at);
             l.list.SetComputeRootUnorderedAccessView(6, array_gpu);
             if !wait.before_pass(l) {
                 l.list.ResourceBarrier(&rt_barriers(
                     scoped,
-                    inputs.iter().copied().chain([&ready.copies._pool, &ready.counts]),
+                    inputs.iter().copied().chain([&ready.copies._pool, unheld]),
                 ));
             }
             l.list.Dispatch(job.count.div_ceil(64), 1, 1);
         }
-        l.keep(&ready.counts);
+        l.keep(unheld);
         POOL_TALLY[PT_ARRAYS].fetch_add(1, Ordering::Relaxed);
         *passes = true;
         tables.push((k, out.clone(), holds, ranges, under));
         written.push(out);
     }
     if !written.is_empty() {
-        let mut barriers = rt_barriers(scoped, written.iter().chain([&ready.copies._pool, &ready.counts]));
+        if let Some(unheld) = &ready.unheld {
+            unheld.tell();
+        }
+        let mut barriers = rt_barriers(scoped, written.iter().chain([&ready.copies._pool, unheld]));
         barriers.extend(written.iter().map(|w| {
             transition(w, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE)
         }));
@@ -3996,7 +4010,7 @@ fn record_builds(
             .filter(|b| matches!(b.scratch, Scratch::Guest { .. }))
             .filter_map(|b| jobs[b.job].scratch_buffer.as_ref());
         let used = (!writes.is_empty() || !tables.is_empty()).then_some(pool);
-        let counted = (!tables.is_empty()).then_some(&ready.counts);
+        let counted = (!tables.is_empty()).then_some(ready.unheld_count().0);
         let staged = post.as_ref().and_then(SizeQueries::staged);
         (
             uav_barriers_or_global(built.clone().chain(title_scratch).chain(staged)),
@@ -5454,7 +5468,8 @@ pub(crate) fn report(frames: f64) {
     }
     let delta: Vec<u32> = now.iter().zip(last.iter()).map(|(n, l)| n.wrapping_sub(*l)).collect();
     *last = now;
-    let misses = delta[coroq_shader::emit::sites::RT_COUNTS as usize];
+    let misses =
+        ready.unheld.as_ref().map_or(delta[coroq_shader::emit::sites::RT_COUNTS as usize], UnheldBottoms::since_last);
     let leaves: Vec<u64> = LEAF_FLAG_TALLY[0].iter().map(|v| v.swap(0, Ordering::Relaxed)).collect();
     let all: Vec<u64> = LEAF_FLAG_TALLY[1].iter().map(|v| v.load(Ordering::Relaxed)).collect();
     let lp = |k: usize| format!("{:.1} ({})", leaves[k] as f64 / frames, all[k]);

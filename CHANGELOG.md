@@ -14,6 +14,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   Windows' software one and no other. The log says at the start which of the two is set.
   `COROQ_D3D12_WARP_DLL=<file>` takes the software card from that file, such as the newer one Microsoft publishes apart
   from Windows.
+- **Diagnostics:** With ray tracing on, the log says how many instances of the game's scenes name a structure the engine
+  does not hold, so that no ray meets them: at the first one, then each time their number has doubled. They were counted
+  in the engines for tests only (`COROQ_RT_UNHELD_BOTTOMS=0`: not counted).
 
 ## [1.4.0] - 2026-12-23
 
