@@ -13,7 +13,7 @@ cbuffer Params : register(b0) {
     float g_white;
     float g_max_ratio;
     float g_strength;
-    float g_pad;
+    float g_lights;
 };
 
 Texture2D<float4> g_src : register(t0);
@@ -25,6 +25,9 @@ SamplerState g_linear : register(s0);
 static const float3 LUMA = float3(0.2126, 0.7152, 0.0722);
 
 static const float K = 0.05;
+
+static const float LIT_FROM = 0.6;
+static const float LIT_FULL = 0.9;
 
 float3 finite_or_zero(float3 v) {
     return float3(isfinite(v.x) ? v.x : 0.0, isfinite(v.y) ? v.y : 0.0, isfinite(v.z) ? v.z : 0.0);
@@ -93,6 +96,14 @@ float3 to_proxy(float3 lin) {
     return m > 1e-6 ? lin * rsqrt(m * m + 1.0) : lin;
 }
 
+float3 keep_lights(float3 before, float3 result) {
+    float3 shown = linear_to_srgb(to_proxy(before));
+    float level = max(shown.r, max(shown.g, shown.b));
+    float3 least = before * (g_lights * smoothstep(LIT_FROM, LIT_FULL, level));
+    float3 part = result < least ? (least - result) / max(before - result, 1e-6) : 0.0;
+    return lerp(result, before, max(part.r, max(part.g, part.b)));
+}
+
 float4 load_src(int2 at) {
     int2 q = clamp(at, int2(0, 0), int2((int)g_src_w - 1, (int)g_src_h - 1));
     return g_src.Load(int3(q, 0));
@@ -139,6 +150,9 @@ void resolve_pass(uint2 tid) {
         if (now > most) {
             result *= most / now;
         }
+    }
+    if (g_lights > 0.0) {
+        result = keep_lights(before, result);
     }
     if (g_strength < 1.0) {
         result = lerp(before, result, g_strength);

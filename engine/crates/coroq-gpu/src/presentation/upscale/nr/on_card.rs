@@ -222,7 +222,7 @@ fn measured(host: &'static Host, size: [u32; 2], preset: u32, taken: u32) -> Vec
         });
         assert!(ran && succeeded(result), "picture {n}: {result:#x}");
         drawn(&state);
-        timer.submitted(state.sent, n);
+        timer.submitted(state.sent, n, false);
         timer.reap(state.sent);
     }
     let mut times = std::mem::take(&mut *held(&CARD_US)).split_off(WARM);

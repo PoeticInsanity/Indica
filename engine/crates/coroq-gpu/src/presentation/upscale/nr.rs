@@ -4,6 +4,7 @@
 mod auto;
 mod chain;
 mod choices;
+mod lights;
 mod maker;
 #[cfg(test)]
 pub(crate) mod on_card;
@@ -966,7 +967,7 @@ struct Constants {
     white: f32,
     max_ratio: f32,
     strength: f32,
-    pad: f32,
+    lights: f32,
 }
 
 const CONSTANT_WORDS: u32 = (size_of::<Constants>() / 4) as u32;
@@ -2232,7 +2233,7 @@ fn evaluate(
         white: crate::presentation::hdr::ui_white(),
         max_ratio: MAX_RATIO,
         strength: chosen.strength,
-        pad: 0.0,
+        lights: lights::kept(crate::submission::queue::presented()),
     };
     if let Err(why) = arm_session() {
         return give_up(why);
@@ -2250,7 +2251,7 @@ fn evaluate(
     let mut timer = s.timer.take();
     let sample = timer
         .as_ref()
-        .filter(|t| t.idle() && EVALUATED.load(Relaxed).is_multiple_of(300));
+        .filter(|t| t.idle() && EVALUATED.load(Relaxed).is_multiple_of(timing::one_in()));
     let ran = s.run(host, |list| {
         if let Some(t) = sample {
             t.mark(list, 0);
@@ -2344,7 +2345,7 @@ fn evaluate(
         && sample.is_some()
         && let Some(t) = &mut timer
     {
-        t.submitted(s.sent, inputs.serial);
+        t.submitted(s.sent, inputs.serial, constants.lights > 0.0);
     }
     s.timer = timer;
     match result {

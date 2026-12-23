@@ -43,15 +43,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Diagnostics:** `COROQ_BENCH_MENU_S=<seconds>`, for tests, keeps the benchmark at the game's menu until that many
   seconds after the engine gives it back its input, as a player who clicks would, so that a run measures the start of
   the world a player sees. Unset, the benchmark leaves the menu at once, as before.
-- **Diagnostics:** `COROQ_TURNS=<switch>:7` turns a switch on for seven seconds of a measured flight, then off for
-  seven, and so on, so that one run of the benchmark compares both. `<switch>:2f` does it every two frames, which tells
-  a much smaller difference, and several switches can take turns in the same run (`COROQ_TURNS=<one>:2f,<other>:4f`).
-  Only switches that can change while the game runs take part: `COROQ_PHASE_FILL`, `COROQ_LIGHTING_SPLIT`,
-  `COROQ_RECORDER_PRIORITY`, `COROQ_RECORDER_PLACE`, `COROQ_JOB_PRIORITY`, `COROQ_JOB_DOOR`, `COROQ_JOB_PLACE`,
-  `COROQ_SOUND_PLACE`, `COROQ_FED_HEAP_BYTES_APART`, `COROQ_LAYER_THREADS_ON`, `COROQ_LISTS_NOTED` (the lists of named
-  phases, not `all`), `COROQ_LIST_TRANSLATORS_ON` and `COROQ_SEND_EARLY` do, and `COROQ_TICK_PACE`,
-  `COROQ_RR_HIT_WATER` and `COROQ_REFLEX_CPU_SLEEP` (back to `auto` between its turns) by seconds only. The file of
-  `COROQ_FRAME_CHAIN` gives the number of each frame, from which the turns follow.
 - **Diagnostics:** `COROQ_FRAME_RECORD=<folder>`, for tests only: the engine writes a few real frames of the benchmark to
   that folder, with their ray tracing, checks what it wrote against the memory and says in the log when it has finished.
   `COROQ_FRAME_RECORD_AT` is when (`2:-4`, four seconds before the flight over zone 2; `@<frame>`),
@@ -75,6 +66,21 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   launch. The game waits for it only once it makes its upscaler, with frame generation on as well. The first launch
   after an update of Coroq, of the driver or of the DLSS files waits as before, as does one with MFG Unlocker loaded or
   with frame generation on and the upscaler off, and any launch once two of them stopped while the library started.
+- **Diagnostics:** `COROQ_TURNS=<switch>:7` turns a switch on for seven seconds of a measured flight, then off for
+  seven, and so on, so that one run of the benchmark compares both. `<switch>:2f` does it every two frames, which tells
+  a much smaller difference, and several switches can take turns in the same run (`COROQ_TURNS=<one>:2f,<other>:4f`).
+  Only switches that can change while the game runs take part: `COROQ_PHASE_FILL`, `COROQ_LIGHTING_SPLIT`,
+  `COROQ_RECORDER_PRIORITY`, `COROQ_RECORDER_PLACE`, `COROQ_JOB_PRIORITY`, `COROQ_JOB_DOOR`, `COROQ_JOB_PLACE`,
+  `COROQ_SOUND_PLACE`, `COROQ_FED_HEAP_BYTES_APART`, `COROQ_LAYER_THREADS_ON`, `COROQ_LISTS_NOTED` (the lists of named
+  phases, not `all`), `COROQ_LIST_TRANSLATORS_ON`, `COROQ_SEND_EARLY` and `COROQ_DLSS_NR_LIGHTS` do, and
+  `COROQ_TICK_PACE`, `COROQ_RR_HIT_WATER` and `COROQ_REFLEX_CPU_SLEEP` (back to `auto` between its turns) by seconds
+  only. The file of `COROQ_FRAME_CHAIN` gives the number of each frame, from which the turns follow.
+- **Upscaling and frame generation:** `COROQ_DLSS_NR_LIGHTS=1`, off by default until it has been seen in the game: with
+  DLSS 5, a light keeps at least 95 % of its brightness, color by color. NVIDIA's model turns the lamps, the lit signs
+  and the red beacons of a night grey: a white street lamp comes back at 160 out of 255. What the model does not darken,
+  and everything that is not bright in the game's picture, stays as the model made it.
+- **Diagnostics:** `COROQ_NR_TIMING=1` says every minute, in the log, what the card spends on DLSS 5's model and on the
+  engine's own two passes around it, with the lights given back and without.
 
 ### Changed
 

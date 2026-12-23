@@ -33,12 +33,16 @@ impl Turns {
     }
 
     pub fn on(&self) -> bool {
+        self.on_at(frame())
+    }
+
+    pub fn on_at(&self, frame: u32) -> bool {
         let asked = || length_for(self.switch, &std::env::var("COROQ_TURNS").unwrap_or_default());
         let length = *self.length.get_or_init(asked);
         if length == Length::Whole {
             return true;
         }
-        let on = length.on_at(crate::overlay::bench::flight_second(), frame());
+        let on = length.on_at(crate::overlay::bench::flight_second(), frame);
         let now = if let Length::Frames(_) = length { 1 } else { 1 + u8::from(on) };
         if self.said.load(Relaxed) != now && self.said.swap(now, Relaxed) != now {
             match length {

@@ -12,7 +12,7 @@ pub(super) struct Timer {
     heap: ID3D12QueryHeap,
     readback: ID3D12Resource,
     hz: u64,
-    pending: Option<(u64, u64)>,
+    pending: Option<(u64, u64, bool)>,
     minute: Minute,
 }
 
@@ -22,36 +22,53 @@ struct Minute {
     eval_us: f64,
     pass_us: f64,
     longest_us: f64,
+    own: [(u32, f64); 2],
 }
 
 impl Minute {
     fn new() -> Self {
-        Self { since: std::time::Instant::now(), samples: 0, eval_us: 0.0, pass_us: 0.0, longest_us: 0.0 }
+        Self { since: std::time::Instant::now(), samples: 0, eval_us: 0.0, pass_us: 0.0, longest_us: 0.0, own: [(0, 0.0); 2] }
     }
 
-    fn add(&mut self, eval_us: f64, pass_us: f64) -> Option<(u32, f64, f64, f64)> {
+    fn add(&mut self, eval_us: f64, pass_us: f64, lights: bool) {
         self.samples += 1;
         self.eval_us += eval_us;
         self.pass_us += pass_us;
         self.longest_us = self.longest_us.max(pass_us);
-        if self.since.elapsed() < std::time::Duration::from_secs(60) {
-            return None;
-        }
-        let n = f64::from(self.samples);
-        let said = (self.samples, self.eval_us / n, self.pass_us / n, self.longest_us);
-        *self = Self::new();
-        Some(said)
+        let (timed, us) = &mut self.own[usize::from(lights)];
+        *timed += 1;
+        *us += pass_us - eval_us;
+    }
+
+    fn said(&mut self) -> Option<Minute> {
+        (self.since.elapsed() >= std::time::Duration::from_secs(60)).then(|| std::mem::replace(self, Self::new()))
     }
 }
 
-fn timing_on() -> bool {
-    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| !std::env::var("COROQ_NR_TIMING").is_ok_and(|v| v.trim() == "0"))
+#[derive(Clone, Copy, PartialEq)]
+enum Timing {
+    Off,
+    Quiet,
+    Often,
+}
+
+fn timing() -> Timing {
+    static ASKED: std::sync::OnceLock<Timing> = std::sync::OnceLock::new();
+    *ASKED.get_or_init(|| match std::env::var("COROQ_NR_TIMING").unwrap_or_default().trim() {
+        "0" => Timing::Off,
+        "1" => Timing::Often,
+        _ if tracing::enabled!(tracing::Level::DEBUG) => Timing::Quiet,
+        _ => Timing::Off,
+    })
+}
+
+pub(super) fn one_in() -> u64 {
+    if timing() == Timing::Often { 7 } else { 300 }
 }
 
 impl Timer {
     pub(super) fn new(host: &Host) -> Option<Self> {
-        if !timing_on() || !tracing::enabled!(tracing::Level::DEBUG) {
+        if timing() == Timing::Off {
             return None;
         }
         let hz = host
@@ -88,12 +105,12 @@ impl Timer {
         }
     }
 
-    pub(super) fn submitted(&mut self, fence: u64, serial: u64) {
-        self.pending = Some((fence, serial));
+    pub(super) fn submitted(&mut self, fence: u64, serial: u64, lights: bool) {
+        self.pending = Some((fence, serial, lights));
     }
 
     pub(super) fn reap(&mut self, finished: u64) {
-        let Some((fence, serial)) = self.pending else {
+        let Some((fence, serial, lights)) = self.pending else {
             return;
         };
         if finished < fence || finished == u64::MAX {
@@ -114,15 +131,29 @@ impl Timer {
             let us = |ticks: u64| ticks as f64 * 1_000_000.0 / self.hz as f64;
             let (eval_us, pass_us) = (us(ticks[2] - ticks[1]), us(ticks[3] - ticks[0]));
             tracing::debug!(serial, gpu_eval_us = eval_us, gpu_pass_us = pass_us, "DLSS 5 neural rendering: GPU timing");
-            if let Some((samples, eval, pass, longest)) = self.minute.add(eval_us, pass_us) {
-                tracing::debug!(
-                    samples,
-                    "DLSS 5 neural rendering: GPU time over the last minute, one evaluation in 300 timed: the evaluation \
-                     {:.2} ms on average, the whole pass {:.2} ms (the longest {:.2} ms) (COROQ_NR_TIMING=0: not timed)",
-                    eval / 1e3,
-                    pass / 1e3,
-                    longest / 1e3
+            self.minute.add(eval_us, pass_us, lights);
+            if let Some(minute) = self.minute.said() {
+                let n = f64::from(minute.samples);
+                let [without, with] = minute.own.map(|(timed, us)| (timed, us / f64::from(timed.max(1)) / 1e3));
+                let said = format!(
+                    "DLSS 5 neural rendering: GPU time over the last minute, one evaluation in {} timed, {}: the evaluation \
+                     {:.2} ms on average, the whole pass {:.2} ms (the longest {:.2} ms); the layer's own two passes {:.3} ms \
+                     with the lights given back ({} timed), {:.3} ms without ({} timed) (COROQ_NR_TIMING=0: not timed)",
+                    one_in(),
+                    minute.samples,
+                    minute.eval_us / n / 1e3,
+                    minute.pass_us / n / 1e3,
+                    minute.longest_us / 1e3,
+                    with.1,
+                    with.0,
+                    without.1,
+                    without.0
                 );
+                if timing() == Timing::Often {
+                    tracing::info!("{said}");
+                } else {
+                    tracing::debug!("{said}");
+                }
             }
         }
     }
