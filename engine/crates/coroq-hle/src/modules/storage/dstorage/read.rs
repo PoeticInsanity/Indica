@@ -66,6 +66,14 @@ impl QueuedRead {
         }
     }
 
+    pub(super) fn is_for_a_texture(&self) -> bool {
+        matches!(&self.into, Some(Destination::Buffer(_)))
+    }
+
+    pub(super) fn file_opened(&self) -> u64 {
+        self.file.as_ref().map_or(0, |file| unsafe { file.0.as_ref() }.state.generation)
+    }
+
     fn has_no_memory(&self) -> bool {
         matches!(&self.into, Some(Destination::Buffer(hold)) if hold.has_no_memory())
     }
@@ -124,6 +132,7 @@ impl QueuedRead {
         };
         READ_FOREGROUND.set(false);
         let us = running.elapsed().as_micros() as u64;
+        record::ran(us);
         RUN[0].fetch_add(1, Ordering::Relaxed);
         RUN[1].fetch_add(u64::from(self.request.destination_size), Ordering::Relaxed);
         RUN[2].fetch_add(us, Ordering::Relaxed);

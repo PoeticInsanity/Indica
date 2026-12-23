@@ -681,6 +681,7 @@ extern "system" fn ingame_ticking(state: usize) -> usize {
     coroq_hle::frame_lead::at_tick();
     coroq_hle::antilag::before_input();
     coroq_hle::reflex::tick_begin();
+    coroq_hle::modules::storage::dstorage::simulation_began();
     coroq_hle::modules::input::gameinput::fresh::before_tick();
     coroq_hle::modules::input::gameinput::native::at_tick();
     drop(held);

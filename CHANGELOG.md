@@ -57,6 +57,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   Intel cards, beside Anti-Lag 2 or XeLL: Off, Coroq, or the one of the card's maker. Coroq's works at once and asks
   nothing of the driver; the maker's starts at the next launch. It steps aside while the maker's works, and takes its
   place when the driver refuses it. Without it, the menus stay as they are.
+- **Diagnostics:** `COROQ_DSTORAGE_RECORD=<file>`, for tests only: every request of the game's file reader goes to this
+  file, with its queue, its class and its sizes, when it was sent, read and done, when the game first asked whether it
+  was ready, and the processor time it took. 48 bytes a line, about 1 MB per second on a fast road. Nothing is written
+  without it.
 
 ### Changed
 

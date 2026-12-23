@@ -16,6 +16,7 @@ use coroq_gpu::textures::mips::Destination;
 
 mod inflate_cache;
 mod read;
+mod record;
 mod scratch;
 use scratch::Scratch;
 mod stats;
@@ -188,6 +189,7 @@ extern "system" fn create_queue(
         id,
         held: Arc::clone(&lane.held),
     };
+    record::queue(id, lane.class, (desc.capacity, desc.priority, desc.source_type), &name);
     lanes.lanes.insert(id, lane);
     drop(lanes);
     put(
@@ -491,7 +493,9 @@ fn poll_clock_us() -> u64 {
 type Array = *mut Instance<StatusArray>;
 
 extern "system" fn get_hresult(this: Array, index: u32) -> HRESULT {
-    unsafe { &*this }.state.result(index as usize, poll_clock_us)
+    let result = unsafe { &*this }.state.result(index as usize, poll_clock_us);
+    record::polled(this as u64, index, result == E_PENDING);
+    result
 }
 
 extern "system" fn is_complete(this: Array, index: u32) -> bool {
@@ -772,6 +776,7 @@ fn scheduler() -> Option<&'static WorkerPool> {
         })
         .as_ref()?;
     STARTED.call_once(|| {
+        record::start();
         use coroq_gpu::platform::processors::{
             Worker, efficient_for, select_for_current_thread,
         };
@@ -1438,7 +1443,12 @@ fn simulated_frame(lanes: &Lanes) -> Option<u64> {
 
 static HOLDING: AtomicBool = AtomicBool::new(false);
 
+pub fn simulation_began() {
+    record::tick(true);
+}
+
 pub fn simulation_ended() {
+    record::tick(false);
     if HOLDING.load(Ordering::Relaxed)
         && HOLDING.swap(false, Ordering::Relaxed)
         && let Some(scheduler) = scheduler()
@@ -1490,6 +1500,7 @@ fn work(scheduler: &'static WorkerPool, pace: Pace) {
             scheduler.burst_work.notify_all();
         }
         drop(lanes);
+        record::started(job.lane, job.seq, burst, frame);
         let wanted = pace.for_read(job.pressed, job.urgent);
         if wanted != current && set_priority(wanted) {
             current = wanted;
@@ -1518,6 +1529,7 @@ fn work(scheduler: &'static WorkerPool, pace: Pace) {
         if pace.holds_escape(current) && set_priority(pace.base) {
             current = pace.base;
         }
+        record::ended(job.lane, job.seq, result.is_err());
         lanes = scheduler.lock();
         lanes.finish_as(job.burst, job.lane, job.seq, staging, job.compressed, result);
         if std::mem::take(&mut lanes.starved) {
@@ -1843,6 +1855,7 @@ impl Lanes {
         };
         tracing::trace!(commands = commands.len(), "dstorage: submit");
         let prior = lane.reads.len();
+        record::submit(id, commands.len(), prior);
         let mut early = prior;
         for command in commands {
             let seq = self.next_seq;
@@ -1850,6 +1863,7 @@ impl Lanes {
             match command {
                 Command::Read(mut read) => {
                     read.submitted(at, lower_running);
+                    record::read(id, seq, &read);
                     let long = read.request.options == OPT_ZLIB && read.request.destination_size >= 4 << 20;
                     let tail = lane.reads.len();
                     lane.reads.push_back((seq, read, now, at));
@@ -1860,6 +1874,7 @@ impl Lanes {
                 }
                 Command::Status(mut status) => {
                     early = lane.reads.len();
+                    record::status(id, seq, &status);
                     status.submitted = now;
                     status.at = at;
                     lane.statuses.push_back((seq, status));
@@ -1941,6 +1956,7 @@ impl Lane {
             let first = std::mem::replace(&mut self.failures, later)
                 .into_values()
                 .next();
+            record::written(seq, &status);
             status
                 .entry()
                 .store(first.unwrap_or(S_OK), Ordering::Release);
@@ -2004,12 +2020,14 @@ impl WorkerPool {
         dropped.extend(lane.reads.drain(..).filter_map(|(_, read, ..)| read.unrun()));
         lane.destinations.clear();
         lane.statuses.clear();
+        let since = record::stands();
         while lanes.lanes.get(&id).is_some_and(|l| !l.running.is_empty()) {
             if lanes.wait_on(id) {
                 self.wake_all();
             }
             lanes = self.finished.wait(lanes).unwrap_or_else(|e| e.into_inner());
         }
+        record::stood(id, since, true);
         lanes.lanes.remove(&id);
         self.finished.notify_all();
         drop(lanes);
@@ -2109,6 +2127,7 @@ extern "system" fn enqueue_status(this: QueuePtr, array: Array, index: u32) {
         tracing::warn!(index, "dstorage: status entry out of range");
         return;
     }
+    record::begun(array as u64, index);
     add_object_ref(array);
     queue(
         this,
@@ -2159,10 +2178,12 @@ impl WorkerPool {
                 self.wake_reads(lanes.wakes_for(added));
                 continue;
             }
+            let since = record::stands();
             if lanes.wait_on(id) {
                 self.wake_all();
             }
             lanes = self.finished.wait(lanes).unwrap_or_else(|e| e.into_inner());
+            record::stood(id, since, false);
         }
         drop(lanes);
         Some(command)
@@ -2581,7 +2602,7 @@ fn read_source(request: &Request) -> Result<SourceBytes<'_>, HRESULT> {
 
 fn read_into(request: &Request, out: &mut [u8]) -> Result<(), HRESULT> {
     let _zone = coroq_telemetry::zone!("dstorage: read");
-    stats::timed(Phase::Read, || read_from(request, out))
+    stats::timed(Phase::Read, || record::on_disk(|| read_from(request, out)))
 }
 
 fn read_from(request: &Request, out: &mut [u8]) -> Result<(), HRESULT> {
