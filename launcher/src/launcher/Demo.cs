@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
@@ -537,6 +538,7 @@ internal sealed partial class Shell {
                     journalSession = Demo.Journal(shot == "journal-error"); jPaused = false; jDetails = false; jQuery = "";
                     var content = JournalContent();
                     content.Resources.MergedDictionaries.Add(Resources);
+                    TextElement.SetFontFamily(content,FontFamily); TextElement.SetFontSize(content,FontSize);
                     RenderElement(content,Path.Combine(dest,shot + ".png"),new Size(1080,size.Height >= 900 ? 760 : 680));
                     journalList = null; journalSession = null;
                     continue;

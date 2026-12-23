@@ -415,6 +415,7 @@ public class GlassWindow : Window {
         var frame = new GlassFrame { Width = width, Height = height, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         frame.Set(Dark,Title,ResizeMode != ResizeMode.NoResize,ResizeMode == ResizeMode.CanResize || ResizeMode == ResizeMode.CanResizeWithGrip,false);
         frame.Body = body;
+        TextElement.SetFontFamily(frame,FontFamily); TextElement.SetFontSize(frame,FontSize); TextOptions.SetTextFormattingMode(frame,TextFormattingMode.Ideal);
         var edge = new Palette(Dark);
         var holder = new Border { BorderBrush = Palette.Solid(Edge(edge)), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Child = frame,
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
