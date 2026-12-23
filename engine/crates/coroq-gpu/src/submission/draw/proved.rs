@@ -14,6 +14,14 @@ fn bits(words: impl IntoIterator<Item = f32>) -> u64 {
     words.into_iter().fold(0x33, |h, w| mix(h, u64::from(w.to_bits())))
 }
 
+fn never_missing(blend: Option<[f32; 4]>, stencil: Option<u32>, depth_bounds: Option<[f32; 2]>) -> [(Fixed, u64); 3] {
+    [
+        (Fixed::Blend, bits(blend.unwrap_or([1.0; 4]))),
+        (Fixed::Stencil, 1 << 32 | u64::from(stencil.unwrap_or(0))),
+        (Fixed::DepthBounds, bits(depth_bounds.unwrap_or([0.0, 1.0]))),
+    ]
+}
+
 impl State {
     pub(in crate::submission) fn prove(&self, kind: u8, call: u32, arguments: [u32; 4], out: &mut Recorder) {
         let compute = match kind {
@@ -102,9 +110,25 @@ impl State {
         let scissors = self.scissors.iter().flat_map(|s| [s.left, s.top, s.right, s.bottom]);
         let scissors = scissors.fold(0x35, |h, side| mix(h, side as u64));
         out.fixed(Fixed::Scissors, if self.scissors.is_empty() { 0 } else { scissors }, 0);
-        out.fixed(Fixed::Blend, bits(self.blend.into_iter().flatten()), 0);
-        out.fixed(Fixed::Stencil, self.stencil.map_or(1 << 32, u64::from), 0);
-        out.fixed(Fixed::DepthBounds, bits(self.depth_bounds.into_iter().flatten()), 0);
+        for (what, value) in never_missing(self.blend, self.stencil, self.depth_bounds) {
+            out.fixed(what, value, 0);
+        }
         out.fixed(Fixed::ShadingRate, u64::from(self.shading_rate) + 1, 0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_state_nobody_set_is_the_one_a_list_begins_with() {
+        let unset = never_missing(None, None, None);
+        assert_eq!(unset, never_missing(Some([1.0; 4]), Some(0), Some([0.0, 1.0])));
+        assert!(unset.iter().all(|(_, value)| *value != 0), "a value of 0 is told as missing");
+        for (k, set) in [never_missing(Some([0.0; 4]), Some(7), None), never_missing(None, Some(7), Some([0.0, 0.5]))].iter().enumerate() {
+            let same: Vec<bool> = unset.iter().zip(set).map(|(a, b)| a == b).collect();
+            assert_eq!(same, [k == 1, false, k == 0]);
+        }
     }
 }
