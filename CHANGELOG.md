@@ -37,6 +37,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   its own looks for the others, right after something was pressed or moved. `COROQ_INPUT_USED_KEYS=0` goes back to asking
   for every key. The thread that makes that reading also goes before the game's tasks, and the update stays up while it is
   made instead of being woken after it (`COROQ_INPUT_AT_ONCE=0`: as before).
+- **In-game menu:** The last line of the F9 panel's advanced view no longer breaks in two. A thin rule sets it apart, in
+  a clearer tone: Coroq's version, the console and the low latency mode on the left, the processor, the graphics card
+  and the time played on the right. The versions of the driver and of Windows stay in the launcher.
 - **Launcher and in-game menu:** Every choice between names is a drop-down list: the cameras of the vehicles, the sprint
   key, how a controller opens F10, the button prompts, the position of the panel, the efficiency cores, the DualSense
   touchpad. The launcher showed one name at a time between two arrows. In F10 a list did open, but the row showed only
