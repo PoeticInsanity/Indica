@@ -181,7 +181,7 @@ fn gone(mark: &ID3D12Fence, mut meanwhile: impl FnMut()) -> f64 {
 const NO_ROOM: Option<&str> = Some("512");
 
 fn let_go_at_a_reset(asked: Option<&str>, card_mb: Option<&str>, at_once: bool) {
-    for (switch, value) in [("COROQ_OLD_TARGETS_FIRST", asked), ("COROQ_CARD_EMULATE_MB", card_mb)] {
+    for (switch, value) in [("COROQ_CARD_AS", None), ("COROQ_OLD_TARGETS_FIRST", asked), ("COROQ_CARD_EMULATE_MB", card_mb)] {
         match value {
             Some(value) => unsafe { std::env::set_var(switch, value) },
             None => unsafe { std::env::remove_var(switch) },
