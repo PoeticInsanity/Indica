@@ -193,6 +193,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Diagnostics:** The log says each call that Windows or the driver held for 20 milliseconds or more, when memory of the
   card is made or let go and when work is sent to it: what it was, how long it took, and its thread. When the whole card
   stops, such calls end together, and the one that began first tells what stopped it.
+- **Upscaling and frame generation:** `COROQ_FG_STREAMLINE=1`, off by default and still being measured, gives an RTX 40
+  or 50 the route an RTX 20 or 30 takes with DLSS frame generation, without MFG Unlocker: Streamline presents the
+  generated pictures and decides when each is shown, instead of a thread of the engine. Frame generation has to be on
+  when the game starts. The engine keeps presenting by itself with Frame Warp, FSR or XeSS, on an RTX 40 asked for more
+  than 2x, and wherever Streamline refuses. The log says which of the two presents, and why.
 - **Engine and performance:** A graphics card that gives no barycentric weights to its pixel programs, such as an Intel
   Arc A380 or A750, draws everything that reads them: wire fences, foliage, clothes, car paint. Direct3D 12 refused one
   drawing pipeline in seven there, which left holes in the picture. The log says at the start which way the card takes
