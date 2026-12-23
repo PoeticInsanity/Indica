@@ -275,6 +275,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** Where the card or the PC runs short of memory, a shader pipeline made ahead is no longer
   thrown away at the very moment the game draws with it. That draw was missing for one picture, and for good if the game
   makes it only once, as it does the decorations of a character.
+- **Picture:** After a change of mode, the parts of the picture in the shade were almost black for one to two seconds. The
+  indirect light the game keeps around the camera has the same size in every mode, yet the game emptied it at each
+  change and then took it for good, so it filled up again from nothing. It stays now, and so does the light
+  (`COROQ_KEEP_WORLD_LIGHT=0`: emptied, as before).
 - **Upscaling and frame generation:** During a change of mode, the memory of NVIDIA's old parts, about 280 pieces, was
   given back to Windows one piece at a time, on the game's thread or while DLSS waited: 0.1 to 0.2 seconds before the new
   part of frame generation was begun. It goes on a thread of its own now.

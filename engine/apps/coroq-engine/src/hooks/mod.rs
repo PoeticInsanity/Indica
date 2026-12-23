@@ -59,6 +59,7 @@ pub(crate) mod water_order;
 pub(crate) mod weather;
 pub(crate) mod wide_ui;
 pub(crate) mod worker_pools;
+pub(crate) mod world_light;
 
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 

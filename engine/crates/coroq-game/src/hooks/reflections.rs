@@ -15,6 +15,7 @@ pub struct ReflectionSites {
     pub remap: [usize; 6],
     pub reset: GuestFunction,
     pub tuning: TuningSites,
+    pub world_light: WorldLight,
     pub hair_shadows: BytePatch,
     pub probe_latch: BytePatch,
 }
@@ -26,6 +27,14 @@ pub struct TuningSites {
     pub reflection: [usize; 8],
     pub illumination: [usize; 7],
     pub local_shadows: [usize; 3],
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct WorldLight {
+    pub make: GuestFunction,
+    pub tiers: usize,
+    pub levels: usize,
+    pub made: [usize; 2],
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -59,6 +68,16 @@ pub(super) const SITES: ReflectionSites = ReflectionSites {
         reflection: [0x6B4_DF00, 0x6B4_DF18, 0x6B4_DF1C, 0x6B4_DF28, 0x6B4_DF40, 0x6B4_DF48, 0x6B4_E010, 0x6B4_E030],
         illumination: [0x6B4_DC94, 0x6B4_DC98, 0x6B4_DD94, 0x6B4_DD9C, 0x6B4_DE28, 0x6B4_DE20, 0x6B4_DE24],
         local_shadows: [0x6B5_31DC, 0x6B5_321C, 0x6B5_3224],
+    },
+    world_light: WorldLight {
+        make: GuestFunction {
+            rva: 0xCD_3B40,
+            entry: &[0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55],
+            rip_relative: &[],
+        },
+        tiers: 0x6B4_D760,
+        levels: 0x6B4_DD78,
+        made: [0x876_C7B0, 0x876_C6C0],
     },
     hair_shadows: BytePatch {
         rva: 0x3B_10A5,
@@ -108,6 +127,7 @@ mod tests {
     fn the_tuning_rows_are_one_table_row_apart() {
         let t = SITES.tuning;
         assert_eq!(t.rows[1] - t.rows[0], 0x100);
+        assert_eq!(SITES.world_light.tiers + 0x200, t.rows[0]);
         assert_eq!(SITES.roughness[0], t.rows[1] + 0x60);
         assert_eq!(SITES.remap[0], t.rows[1] + 0x80);
     }
