@@ -79,7 +79,7 @@ internal sealed partial class Shell {
         return pane.Found.Count;
     }
     void SearchToFirst(object sender,KeyEventArgs e) {
-        if (e.Key != Key.Enter && e.Key != Key.Down) return;
+        if (e.Key != Key.Enter && e.Key != Key.Down || FieldMenu.Holds(e)) return;
         var stops = SettingStops();
         if (stops.Count == 0) return;
         e.Handled = FocusStop(stops[0]);

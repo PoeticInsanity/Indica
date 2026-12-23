@@ -346,6 +346,50 @@
     </Setter>
   </Style>
 
+  <Style TargetType="{x:Type ContextMenu}">
+    <Setter Property="FontFamily" Value="{DynamicResource TextFace}"/>
+    <Setter Property="FontSize" Value="{{size.body}}"/>
+    <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+    <Setter Property="HasDropShadow" Value="False"/>
+    <Setter Property="UseLayoutRounding" Value="True"/>
+    <Setter Property="SnapsToDevicePixels" Value="True"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type ContextMenu}">
+          <Grid MinWidth="188" Margin="12,8,12,16">
+            <k:Plate Fill="{DynamicResource Sheet}" Stroke="{DynamicResource EdgeStrong}" Role="menu">
+              <k:Plate.Effect><DropShadowEffect BlurRadius="12" ShadowDepth="4" Direction="270" Opacity="0.4" Color="#000000"/></k:Plate.Effect>
+            </k:Plate>
+            <ItemsPresenter Margin="6"/>
+          </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style TargetType="{x:Type MenuItem}">
+    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+    <Setter Property="FontWeight" Value="Medium"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type MenuItem}">
+          <Grid Background="Transparent" MinHeight="{{control.sheetItem}}">
+            <Border x:Name="Wash" Background="{DynamicResource Hover}" CornerRadius="{{r:control}}" Visibility="Hidden"/>
+            <DockPanel x:Name="Words" Margin="12,0" VerticalAlignment="Center">
+              <TextBlock DockPanel.Dock="Right" Text="{TemplateBinding InputGestureText}" Foreground="{DynamicResource Faint}" FontFamily="{DynamicResource MonoFace}" FontSize="11.5" Margin="20,0,0,0" VerticalAlignment="Center"/>
+              <ContentPresenter ContentSource="Header" VerticalAlignment="Center"/>
+            </DockPanel>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Wash" Property="Visibility" Value="Visible"/></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Words" Property="Opacity" Value="{DynamicResource Dim}"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <Style TargetType="{x:Type ToolTip}">
     <Setter Property="FontFamily" Value="{DynamicResource TextFace}"/>
     <Setter Property="Foreground" Value="{DynamicResource Ink}"/>

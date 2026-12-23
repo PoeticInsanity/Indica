@@ -71,7 +71,7 @@ internal sealed partial class Shell {
         var ok = RowButton(T("ok"),take); ok.Margin = new Thickness(8,0,0,0); DockPanel.SetDock(ok,Dock.Right); line.Children.Add(ok);
         var unit = Words(mb,13,18,P("Muted")); unit.Margin = new Thickness(8,0,0,0); unit.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(unit,Dock.Right); line.Children.Add(unit);
         line.Children.Add(field);
-        field.PreviewKeyDown += (s,e) => { if (e.Key != Key.Enter) return; e.Handled = true; Guard(take); };
+        field.PreviewKeyDown += (s,e) => { if (e.Key != Key.Enter || FieldMenu.Holds(e)) return; e.Handled = true; Guard(take); };
         column.Children.Add(line); column.Children.Add(note);
         return column;
     }

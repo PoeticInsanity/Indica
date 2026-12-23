@@ -351,6 +351,33 @@ internal sealed class BarFill : FrameworkElement {
     }
 }
 
+internal static class FieldMenu {
+    static Func<string,string> word, withCtrl;
+    static FieldMenu() {
+        EventManager.RegisterClassHandler(typeof(TextBox),FrameworkElement.ContextMenuOpeningEvent,new ContextMenuEventHandler((s,e) => { var box = (TextBox)s; box.ContextMenu = For(box); }));
+    }
+    internal static void Speak(Func<string,string> words,Func<string,string> keys) { word = words; withCtrl = keys; }
+    internal static bool Holds(KeyEventArgs e) {
+        var box = e.OriginalSource as TextBox;
+        if (box == null || box.ContextMenu == null || !box.ContextMenu.IsOpen) return e.OriginalSource is MenuItem || e.OriginalSource is ContextMenu;
+        if (e.Key == Key.Escape) { box.ContextMenu.IsOpen = false; e.Handled = true; }
+        return true;
+    }
+    internal static ContextMenu For(TextBox box) {
+        var menu = new ContextMenu { HorizontalOffset = -12, VerticalOffset = -8 };
+        Action<string,string,ICommand> add = (name,key,command) => {
+            var item = new MenuItem { Header = word(name), CommandTarget = box, Command = command };
+            if (withCtrl != null) item.InputGestureText = withCtrl(key);
+            menu.Items.Add(item);
+        };
+        if (!box.IsReadOnly) add("cut","X",ApplicationCommands.Cut);
+        add("copy","C",ApplicationCommands.Copy);
+        if (!box.IsReadOnly) add("paste","V",ApplicationCommands.Paste);
+        add("selectAll","A",ApplicationCommands.SelectAll);
+        return menu;
+    }
+}
+
 public static class Kit {
     public static readonly DependencyProperty RoleProperty = DependencyProperty.RegisterAttached("Role",typeof(string),typeof(Kit),new FrameworkPropertyMetadata("button"));
     public static string GetRole(DependencyObject o) { return (string)o.GetValue(RoleProperty); }

@@ -50,6 +50,7 @@ internal sealed partial class SetupWindow : GlassWindow {
         sharedCopy = shared;
         this.payload = payload; this.installed = installed; this.uninstall = uninstall; Capturing = capturing;
         text = new SetupText(language);
+        FieldMenu.Speak(name => T(name),null);
         dark = forceDark ?? SystemDark();
         string glass = capturing ? Environment.GetEnvironmentVariable("COROQ_CAPTURE_GLASS") : null;
         look = new Look(dark,capturing ? glass == "opaque" : Look.TransparencyOff,capturing ? glass == "contrast" : SystemParameters.HighContrast);

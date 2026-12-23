@@ -105,6 +105,7 @@
   "updateNoPowerOff": "正在更新，请勿关机",
   "details": "详情",
   "copy": "复制",
+  "selectAll": "全选",
   "windowsTooOld": "Coroq 需要 Windows 10 21H2/22H2 或 LTSC 2021（版本 19044 起），或 Windows 11。本机版本为 {0}。请通过 Windows 更新安装最新功能更新，然后重新运行安装程序。",
   "testNoLaunch": "测试模式下安装程序不会启动 Coroq",
   "runningTitle": "Coroq 已打开",

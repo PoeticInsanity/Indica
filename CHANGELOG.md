@@ -89,6 +89,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   Windows.
 - **Launcher:** The menu of the icon next to the clock has the look of the rest of Coroq. It had that of an old
   Windows menu.
+- **Launcher and Setup:** A right-click in a text field opens a menu in the language and the look of Coroq, with
+  Select all. It had the words and the look of Windows, and Escape closed the dialog behind it as well.
 
 ## [1.4.2] - 2026-12-23
 

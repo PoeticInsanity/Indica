@@ -550,7 +550,7 @@ internal sealed partial class Shell {
             }
         }
     }
-    internal static readonly string[] WindowShots = {"dialog-crash","dialog-error","dialog-question","dialog-info","dialog-warning","journal-window","loader","tray-menu"};
+    internal static readonly string[] WindowShots = {"dialog-crash","dialog-error","dialog-question","dialog-info","dialog-warning","journal-window","loader","tray-menu","field-menu"};
     static readonly int[] LoaderFrames = {0,3,6,9,11,12,13,16,20,23,25,26,28,30,32};
     FrameworkElement LoaderSheet() {
         var sheet = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
@@ -592,6 +592,14 @@ internal sealed partial class Shell {
         } else if (shot == "tray-menu") {
             PublishLook();
             frame = MenuPicture(TrayMenu());
+        } else if (shot == "field-menu") {
+            PublishLook();
+            var field = new TextBox { Style = S("FieldStyle"), Text = T("presetName"), Width = 320, Margin = new Thickness(0,0,0,8) };
+            var column = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            column.Resources.MergedDictionaries.Add(Resources); TextElement.SetFontFamily(column,TextFace); column.Children.Add(field);
+            column.Measure(size); column.Arrange(new Rect(size)); field.SelectAll();
+            column.Children.Add(MenuPicture(FieldMenu.For(field)));
+            frame = column;
         } else {
             GlassDialog.Words words;
             var tone = GlassDialog.Tone.Error;

@@ -110,6 +110,7 @@ internal sealed partial class Shell {
             Closed += closeWithShell;
             window.Closed += delegate { Closed -= closeWithShell; if (journalWindow == window) { journalWindow = null; journalList = null; } };
             window.PreviewKeyDown += (o,e) => {
+                if (FieldMenu.Holds(e)) return;
                 if (e.Key == Key.Escape) { window.Close(); e.Handled = true; }
                 else if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control) { var box = JournalSearchBox(window.Content as DependencyObject); if (box != null) box.Focus(); e.Handled = true; }
             };

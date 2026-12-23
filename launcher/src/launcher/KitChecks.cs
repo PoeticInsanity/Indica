@@ -202,6 +202,22 @@ internal sealed partial class Shell {
                 PumpUntil(() => !menu.IsOpen,5000,"the menu of the icon by the clock, closed when another window comes in front");
                 elsewhere.Close(); shell.Activate(); PumpUntil(() => shell.IsActive,5000,"the launcher in front again"); Settle();
             }
+            foreach (bool readOnly in new[]{false,true}) {
+                var asked = shell.OpenSheet("A sheet","Message");
+                var field = new TextBox { Style = shell.S("FieldStyle"), Text = "Neon Harbor", IsReadOnly = readOnly }; asked.Body.Children.Add(field);
+                asked.Foot(shell.Btn("Send",delegate {},"Primary")); shell.UpdateLayout(); Settle();
+                field.Focus(); Settle(); PressKey(shell,Key.Apps);
+                need(field.ContextMenu != null && field.ContextMenu.IsOpen,"the menu key opens a field's menu");
+                var acts = Below<MenuItem>(field.ContextMenu).ToList();
+                need(acts.Select(a => a.Header as string).SequenceEqual((readOnly ? new[]{"copy","selectAll"} : new[]{"cut","copy","paste","selectAll"}).Select(k => shell.T(k))),"a field's menu speaks the launcher's language and offers what the field allows");
+                need(field.ContextMenu.FontFamily.Equals(shell.TextFace) && !acts.First(a => a.Command == ApplicationCommands.Copy).IsEnabled,"nothing chosen, nothing to copy");
+                PressKey(shell,Key.Escape);
+                need(!field.ContextMenu.IsOpen && shell.TopLayer != null,"Escape closes a field's menu and leaves the sheet it is on");
+                field.Focus(); field.SelectAll(); Settle(); PressKey(shell,Key.Apps);
+                need(field.SelectionLength == field.Text.Length && Below<MenuItem>(field.ContextMenu).First(a => a.Command == ApplicationCommands.Copy).IsEnabled,"all of it chosen, it can be copied");
+                PressKey(shell,Key.Escape);
+                asked.Close(); Settle();
+            }
 
             ScaleTransform level;
             var bar = shell.Progress(0,out level,8); lay(bar,400);
@@ -245,7 +261,7 @@ internal sealed partial class Shell {
                 sheet.Close(); Settle();
             }
         } finally { shell.Close(); Motion.Still = still; }
-        Console.WriteLine("kitParts: " + seen + " checks: rows of buttons, words with buttons, steppers, dropdowns, segments, hover notes, the menu by the clock, tables and tall sheets");
+        Console.WriteLine("kitParts: " + seen + " checks: rows of buttons, words with buttons, steppers, dropdowns, segments, hover notes, the menu by the clock, the menu of a field, tables and tall sheets");
     }
 }
 }

@@ -105,6 +105,7 @@
   "updateNoPowerOff": "Mise à jour en cours : n’éteignez pas le PC",
   "details": "Détails",
   "copy": "Copier",
+  "selectAll": "Tout sélectionner",
   "windowsTooOld": "Coroq demande Windows 10 21H2/22H2 ou LTSC 2021 (build 19044 ou plus), ou Windows 11 ; ce PC a le build {0}. Installez la dernière mise à jour de fonctionnalités avec Windows Update, puis relancez l’installation.",
   "testNoLaunch": "Mode d’essai : lancement désactivé",
   "runningTitle": "Coroq est ouvert",

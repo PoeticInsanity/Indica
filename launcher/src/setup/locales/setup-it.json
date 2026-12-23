@@ -105,6 +105,7 @@
   "updateNoPowerOff": "Aggiornamento in corso: non spegnere il PC",
   "details": "Dettagli",
   "copy": "Copia",
+  "selectAll": "Seleziona tutto",
   "windowsTooOld": "Coroq richiede Windows 10 21H2/22H2 o LTSC 2021 (build 19044 o successiva), oppure Windows 11; questo PC ha la build {0}. Installa l’ultimo aggiornamento delle funzionalità con Windows Update, poi riavvia l’installazione.",
   "testNoLaunch": "Modalità di prova: Coroq non viene avviato dall’installazione",
   "runningTitle": "Coroq è aperto",

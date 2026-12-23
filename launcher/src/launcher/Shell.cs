@@ -104,6 +104,7 @@ internal sealed partial class Shell : Window {
             ClearNoticeIfApplied();
             DetectHardware();
         };
+        FieldMenu.Speak(name => T(name),WithCtrl);
         LoadStyles();
         using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("coroq.ico"))
             if (stream != null) { var icon = BitmapFrame.Create(stream,BitmapCreateOptions.None,BitmapCacheOption.OnLoad); icon.Freeze(); Icon = icon; }
@@ -948,7 +949,7 @@ internal sealed partial class Shell : Window {
         if (railSetup != (page == "setup")) RefreshRail();
     }
     void Keys(object sender,KeyEventArgs e) {
-        if (escaping) return;
+        if (escaping || FieldMenu.Holds(e)) return;
         if (TourKeys(e)) { e.Handled = true; return; }
         if (KeyAwaited) { Guard(delegate { BindKeyPressed(e); }); e.Handled = true; return; }
         if (e.Key == Key.Escape && DropdownOpen(Keyboard.FocusedElement as DependencyObject)) return;
