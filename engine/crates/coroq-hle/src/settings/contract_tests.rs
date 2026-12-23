@@ -283,7 +283,9 @@ fn presets_hold_rows_of_the_table() {
     for key in object(&presets["card"]).keys() {
         assert!(contract["keys"].get(key).is_some(), "{key} is no setting");
     }
-    assert!(words(&contract["meta"]).contains(&presets["record"].as_str().unwrap()));
+    for key in [&presets["record"], &presets["custom"]["key"]] {
+        assert!(words(&contract["meta"]).contains(&key.as_str().unwrap()), "{key} is no setting and stands in meta");
+    }
 }
 
 #[test]
@@ -318,6 +320,9 @@ fn every_text_of_a_preset_is_written_in_every_language() {
     }
     for key in ["name", "none", "custom", "changed", "changed.one", "revert", "save", "undo"] {
         labelled(&format!("preset.{key}"));
+    }
+    for part in ["label", "note", "help"] {
+        labelled(contract["presets"]["custom"][part].as_str().unwrap());
     }
 }
 

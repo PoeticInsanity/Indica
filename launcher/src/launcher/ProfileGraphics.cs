@@ -46,7 +46,7 @@ internal sealed class ProfileGraphics {
     }
     static void Keep(string home,string id,string game,Dictionary<string,object> graphics,DateTime now) {
         var settings = Presets.Kept(graphics);
-        if (graphics.ContainsKey(GraphicsPresets.Record)) settings[GraphicsPresets.Record] = graphics[GraphicsPresets.Record];
+        foreach (string mark in GraphicsPresets.Marks.Where(graphics.ContainsKey)) settings[mark] = graphics[mark];
         var doc = new Dictionary<string,object> { {"format",Presets.Format}, {"version",Presets.Version}, {"name",id},
             {"graphics_version",GraphicsSettings.Version}, {"saved_at",now.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'",CultureInfo.InvariantCulture)},
             {"settings",settings} };

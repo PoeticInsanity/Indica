@@ -26,7 +26,7 @@ pub enum Key<'a> {
 
 pub fn key(path: &str) -> Key<'_> {
     match path {
-        "format" | "version" | "updated_at" | "updated_by" | "recommended" | "preset" | "frame_generation_unlock" => Key::Meta,
+        "format" | "version" | "updated_at" | "updated_by" | "recommended" | "preset" | "custom" | "frame_generation_unlock" => Key::Meta,
         k if RETIRED.contains(&k) => Key::Meta,
         "language" | "display.mode" | "display.aspect" | "audio.device" | "audio.device_name" | "audio.channels"
         | "audio.volume" | "audio.mute_unfocused" | "audio.latency" => Key::Live,

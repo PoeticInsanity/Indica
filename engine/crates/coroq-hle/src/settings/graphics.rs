@@ -1334,7 +1334,7 @@ fn apply(opts: &mut [Opt], mut fields: Map<String, Value>, launch: bool) {
     super::switches::take(&mut fields, skipped);
     for (key, v) in fields {
         match (key.as_str(), v) {
-            ("format" | "version" | "updated_at" | "updated_by" | "recommended" | "preset", _) => {}
+            ("format" | "version" | "updated_at" | "updated_by" | "recommended" | "preset" | "custom", _) => {}
             ("language", v) => {
                 if !v.is_null() && lang::Choice::of_file(v.as_str()).is_none() {
                     skipped("language", &v);

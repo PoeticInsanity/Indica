@@ -19,8 +19,8 @@ use super::placement::{self, contract, words};
 
 type Fields = graphics_live::Flat<Value>;
 
-const LEFT: [&str; 8] =
-    ["format", "version", "updated_by", "updated_at", "language", "console_request", "recommended", "preset"];
+const LEFT: [&str; 9] =
+    ["format", "version", "updated_by", "updated_at", "language", "console_request", "recommended", "preset", "custom"];
 const ELSEWHERE: [&str; 14] = [
     "vram_limit_mb",
     "skip_intro",
@@ -38,6 +38,7 @@ const ELSEWHERE: [&str; 14] = [
     "title_settings.hdr_brightness",
 ];
 const RECORD: &str = "preset";
+const CUSTOM: &str = "custom";
 const FORMAT: &str = "coroq-preset";
 const MOST_NAME: usize = 40;
 const MOST_FILES: usize = 50;
@@ -46,6 +47,10 @@ const LOOK_AGAIN: Duration = Duration::from_secs(2);
 
 fn rules() -> &'static Value {
     &contract()["presets"]
+}
+
+fn on(switch: &Value) -> bool {
+    std::env::var(switch.as_str().unwrap_or_default()).as_deref().map(str::trim) != Ok("0")
 }
 
 pub(super) struct Machine {
@@ -148,8 +153,7 @@ fn first_of(pc: &Machine, cases: bool) -> &'static str {
 }
 
 fn first(pc: &Machine) -> &'static str {
-    let switch = rules()["first"]["switch"].as_str().unwrap_or_default();
-    first_of(pc, std::env::var(switch).as_deref().map(str::trim) != Ok("0"))
+    first_of(pc, on(&rules()["first"]["switch"]))
 }
 
 #[derive(Clone, Copy)]
@@ -169,7 +173,7 @@ impl Built {
     }
 
     fn known(self, pc: &Machine) -> bool {
-        self.text("switch").is_none_or(|name| std::env::var(name).as_deref().map(str::trim) != Ok("0")) && pc.has(&self.0["needs"])
+        on(&self.0["switch"]) && pc.has(&self.0["needs"])
     }
 
     fn barred(self, pc: &Machine) -> Option<String> {
@@ -184,6 +188,11 @@ impl Built {
 
     fn elsewhere(pc: &Machine) -> impl Iterator<Item = Built> {
         Built::all().filter(|built| built.known(pc) && !built.offered(pc))
+    }
+
+    fn named(self) -> impl Iterator<Item = String> {
+        let cases = self.0["cases"].as_array().into_iter().flatten().map(|case| &case["settings"]);
+        std::iter::once(&self.0["settings"]).chain(cases).flat_map(|settings| flat(settings).into_keys())
     }
 
     fn settings(self, pc: &Machine) -> Fields {
@@ -399,15 +408,18 @@ pub(super) struct Own {
     settings: Fields,
 }
 
+fn portable(path: &str) -> bool {
+    !LEFT.contains(&path) && !ELSEWHERE.contains(&path)
+}
+
+fn put_back((path, value): (&String, &Value)) -> (String, Value) {
+    (path.clone(), if value.is_null() { at_rest(path) } else { value.clone() })
+}
+
 fn written_own(own: &Own) -> Fields {
-    let mut fields: Fields = own
-        .settings
-        .iter()
-        .filter(|(path, _)| !LEFT.contains(&path.as_str()) && !ELSEWHERE.contains(&path.as_str()))
-        .map(|(path, value)| (path.clone(), if value.is_null() { at_rest(path) } else { value.clone() }))
-        .collect();
+    let mut fields: Fields = own.settings.iter().filter(|(path, _)| portable(path)).map(put_back).collect();
     for path in scope(fields.keys(), true).into_iter().flatten() {
-        if !ELSEWHERE.contains(&path.as_str()) {
+        if portable(&path) {
             let rest = at_rest(&path);
             fields.entry(path).or_insert(rest);
         }
@@ -484,6 +496,65 @@ fn in_use_of(now: &Fields, pc: &Machine, mine: &[Own]) -> InUse {
     InUse { from: Name::Built(first), changed }
 }
 
+struct Custom {
+    settings: Fields,
+    record: Option<Value>,
+}
+
+fn custom_now(now: &Fields, mine: &[Own]) -> Value {
+    let theirs = mine.iter().flat_map(|own| own.settings.keys()).filter(|path| portable(path));
+    let mut rows = scope(theirs, true);
+    rows.iter_mut().for_each(|paths| paths.retain(|path| portable(path)));
+    let built: Vec<String> = Built::all().flat_map(Built::named).collect();
+    rows.extend(scope(built.iter(), false));
+    let mut settings: Fields = rows.iter().flatten().map(|path| (path.clone(), Value::Null)).collect();
+    settings.extend(held(rows, now));
+    let mut custom = Map::from_iter([("settings".to_owned(), Value::Object(nested(settings.iter())))]);
+    if let Some(record) = now.get(RECORD).filter(|record| record.is_object()) {
+        custom.insert(RECORD.into(), record.clone());
+    }
+    Value::Object(custom)
+}
+
+fn custom_left(now: &Fields, pc: &Machine, mine: &[Own]) -> Option<Value> {
+    (on(&rules()["custom"]["switch"]) && in_use_of(now, pc, mine).changed > 0).then(|| custom_now(now, mine))
+}
+
+fn custom_kept(now: &Fields, pc: &Machine) -> Option<Custom> {
+    let kept = now.get(CUSTOM).filter(|_| on(&rules()["custom"]["switch"]))?;
+    let settings: Fields = flat(&kept["settings"]).iter().filter(|(path, _)| !LEFT.contains(&path.as_str())).map(put_back).collect();
+    let rows: Vec<Vec<String>> = settings.keys().map(|path| vec![path.clone()]).collect();
+    let record = kept.get(RECORD).filter(|record| record.is_object()).cloned();
+    (differences(&rows, &overlaid(now, &settings), now, pc) > 0).then_some(Custom { settings, record })
+}
+
+enum Listed<'a> {
+    Built(Built),
+    Custom(Custom),
+    Own(&'a Own),
+    Elsewhere(Built),
+}
+
+fn listed<'a>(now: &Fields, pc: &Machine, mine: &'a [Own]) -> Vec<Listed<'a>> {
+    let built = Built::all().filter(|built| built.offered(pc)).map(Listed::Built);
+    let after = mine.iter().map(Listed::Own).chain(Built::elsewhere(pc).map(Listed::Elsewhere));
+    built.chain(custom_kept(now, pc).map(Listed::Custom)).chain(after).collect()
+}
+
+type Marks = Vec<(String, Option<Value>)>;
+
+fn taken(one: Listed, now: &Fields, pc: &Machine, mine: &[Own]) -> (Fields, Marks) {
+    let left = custom_left(now, pc, mine);
+    let (name, written) = match one {
+        Listed::Built(built) | Listed::Elsewhere(built) => (Name::Built(built.id()), written(built, now, pc)),
+        Listed::Own(own) => (Name::Own(own.name.clone()), written_own(own)),
+        Listed::Custom(custom) => return (custom.settings, vec![(RECORD.into(), custom.record), (CUSTOM.into(), left)]),
+    };
+    let record = record_of(&name, &written, &overlaid(now, &written), pc);
+    let marks = std::iter::once((RECORD.into(), Some(record))).chain(left.map(|left| (CUSTOM.into(), Some(left)))).collect();
+    (written, marks)
+}
+
 fn known() -> Fields {
     editor::shared().known().cloned().unwrap_or_default()
 }
@@ -524,12 +595,16 @@ fn picture(fields: &Fields, pc: &Machine) -> Vec<String> {
     std::iter::once(described(fields, pc)).chain(size).collect()
 }
 
-fn line_of(own: &Own, now: &Fields, pc: &Machine) -> String {
-    let after = overlaid(now, &written_own(own));
+fn told(written: &Fields, now: &Fields, pc: &Machine) -> String {
+    let after = overlaid(now, written);
     let mut parts = picture(&after, pc);
     let generation = effective(&after, "frame_generation", pc);
     parts.extend(generation.as_str().filter(|word| !matches!(*word, "off" | "dynamic")).map(choices::word_of));
-    let line = parts.join(", ");
+    parts.join(", ")
+}
+
+fn line_of(own: &Own, now: &Fields, pc: &Machine) -> String {
+    let line = told(&written_own(own), now, pc);
     if line == own.name { String::new() } else { line }
 }
 
@@ -612,6 +687,18 @@ pub(super) struct Picker {
     pub list: Vec<Shown>,
 }
 
+fn shown_of(one: &Listed, now: &Fields, pc: &Machine) -> Shown {
+    match one {
+        Listed::Built(built) | Listed::Elsewhere(built) => shown(*built, now, pc),
+        Listed::Own(own) => Shown { name: own.name.clone(), line: line_of(own, now, pc), ..Shown::default() },
+        Listed::Custom(custom) => {
+            let text = |key: &str| rules()["custom"][key].as_str().map(tr).unwrap_or_default();
+            let line = told(&custom.settings, now, pc);
+            Shown { name: text("label"), note: text("note"), line, help: text("help"), ..Shown::default() }
+        }
+    }
+}
+
 fn shown(built: Built, now: &Fields, pc: &Machine) -> Shown {
     Shown {
         name: built.text("label").map(tr).unwrap_or_default(),
@@ -628,15 +715,14 @@ pub(super) fn picker(s: &State) -> Picker {
     let pc = machine(s, &now);
     let mine = &s.menu.shelf.own;
     let in_use = in_use_of(&now, &pc, mine);
-    let built: Vec<Built> = Built::all().filter(|built| built.offered(&pc)).collect();
-    let steps = built.len();
-    let mut list: Vec<Shown> = built.iter().map(|&one| shown(one, &now, &pc)).collect();
-    list.extend(mine.iter().map(|own| Shown { name: own.name.clone(), line: line_of(own, &now, &pc), ..Shown::default() }));
-    list.extend(Built::elsewhere(&pc).map(|one| shown(one, &now, &pc)));
-    let at = match &in_use.from {
-        Name::Built(id) => built.iter().position(|one| one.id() == *id),
-        Name::Own(name) => mine.iter().position(|own| own.name == *name).map(|at| steps + at),
-    };
+    let listed = listed(&now, &pc, mine);
+    let steps = listed.iter().filter(|one| matches!(one, Listed::Built(_))).count();
+    let list: Vec<Shown> = listed.iter().map(|one| shown_of(one, &now, &pc)).collect();
+    let at = listed.iter().position(|one| match (one, &in_use.from) {
+        (Listed::Built(built), Name::Built(id)) => built.id() == *id,
+        (Listed::Own(own), Name::Own(name)) => own.name == *name,
+        _ => false,
+    });
     let custom = in_use.changed > 0;
     let from = in_use.from.words();
     let elsewhere = match &in_use.from {
@@ -678,7 +764,7 @@ fn record_of(name: &Name, written: &Fields, after: &Fields, pc: &Machine) -> Val
     }
 }
 
-fn give(s: &mut State, pc: &Machine, written: Fields, name: Option<Name>, why: &str) -> bool {
+fn give(s: &mut State, written: Fields, marks: Marks, why: &str) -> bool {
     let before = fields_now(s);
     let after = overlaid(&before, &written);
     let wanted = graphics::picks_of(&s.opts, &nested(after.iter()));
@@ -700,9 +786,7 @@ fn give(s: &mut State, pc: &Machine, written: Fields, name: Option<Name>, why: &
         .filter(|(path, _)| !waits(path))
         .map(|(path, value)| (path.clone(), Some(value.clone()).filter(|v| !v.is_null())))
         .collect();
-    if let Some(name) = name {
-        fields.push((RECORD.into(), Some(record_of(&name, &written, &after, pc))));
-    }
+    fields.extend(marks);
     let undo = Undo {
         fields: fields.iter().map(|(path, _)| (path.clone(), file.get(path).cloned())).collect(),
         held: s.menu.staged.pending().collect(),
@@ -727,16 +811,19 @@ fn at_once(path: &str) -> bool {
 pub(super) fn choose(s: &mut State, at: usize) -> bool {
     let now = fields_now(s);
     let pc = machine(s, &now);
-    let built: Vec<Built> = Built::all().filter(|built| built.offered(&pc)).collect();
-    if let Some(&one) = built.get(at) {
-        return give(s, &pc, written(one, &now, &pc), Some(Name::Built(one.id())), &format!("the {} preset", one.id()));
-    }
-    let at = at - built.len();
-    let Some(own) = s.menu.shelf.own.get(at).cloned() else {
-        s.menu.note = Built::elsewhere(&pc).nth(at - s.menu.shelf.own.len()).and_then(|one| one.barred(&pc));
-        return false;
+    let mine = s.menu.shelf.own.clone();
+    let Some(one) = listed(&now, &pc, &mine).into_iter().nth(at) else { return false };
+    let why = match &one {
+        Listed::Built(built) => format!("the {} preset", built.id()),
+        Listed::Custom(_) => "the settings of the player, as before a preset".into(),
+        Listed::Own(_) => "a preset of the player".into(),
+        Listed::Elsewhere(built) => {
+            s.menu.note = built.barred(&pc);
+            return false;
+        }
     };
-    give(s, &pc, written_own(&own), Some(Name::Own(own.name)), "a preset of the player")
+    let (written, marks) = taken(one, &now, &pc, &mine);
+    give(s, written, marks, &why)
 }
 
 fn back_of(now: &Fields, pc: &Machine, mine: &[Own]) -> Option<Fields> {
@@ -749,7 +836,7 @@ pub(super) fn revert(s: &mut State) -> bool {
     let now = fields_now(s);
     let pc = machine(s, &now);
     if let Some(back) = back_of(&now, &pc, &s.menu.shelf.own) {
-        return give(s, &pc, back, None, "back to the preset");
+        return give(s, back, Vec::new(), "back to the preset");
     }
     let at = Built::all().filter(|built| built.offered(&pc)).position(|built| built.id() == first(&pc));
     at.is_some_and(|at| choose(s, at))
@@ -817,13 +904,29 @@ pub(super) fn help(s: &State) -> String {
 }
 
 #[cfg(test)]
+fn after_pick(one: Listed, now: &Fields, pc: &Machine, mine: &[Own]) -> Fields {
+    let (written, marks) = taken(one, now, pc, mine);
+    let mut after = overlaid(now, &written);
+    for (path, value) in marks {
+        match value {
+            Some(value) => after.insert(path, value),
+            None => after.remove(&path),
+        };
+    }
+    after
+}
+
+#[cfg(test)]
+mod custom_tests;
+
+#[cfg(test)]
 mod sync_tests;
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn pc(card: Tier, gib: f64, lines: u32) -> Machine {
+    pub(super) fn pc(card: Tier, gib: f64, lines: u32) -> Machine {
         Machine {
             card: Some(card),
             name: "Card".into(),
@@ -839,7 +942,7 @@ mod tests {
         }
     }
 
-    fn machines() -> [Machine; 5] {
+    pub(super) fn machines() -> [Machine; 5] {
         [
             pc(Tier::Rtx40, 16., 1440),
             pc(Tier::Rtx20, 8., 1080),
@@ -853,7 +956,7 @@ mod tests {
         Built::all().find(|built| built.id() == id).unwrap()
     }
 
-    fn fields(settings: Value) -> Fields {
+    pub(super) fn fields(settings: Value) -> Fields {
         flat(&settings)
     }
 

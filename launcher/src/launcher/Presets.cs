@@ -10,7 +10,7 @@ namespace Coroq {
 internal static class Presets {
     internal const string Format = "coroq-preset";
     internal const int Version = 1, MostName = 40, Most = 50;
-    internal static readonly HashSet<string> Left = new HashSet<string>(new[]{"format","version","updated_by","updated_at","language","console_request","recommended","preset"});
+    internal static readonly HashSet<string> Left = new HashSet<string>(new[]{"format","version","updated_by","updated_at","language","console_request","recommended","preset","custom"});
     internal const string OfThisPc = "vram_limit_mb";
     static readonly Dictionary<string,string[]> Machine = new Dictionary<string,string[]> {
         {"display",new[]{"monitor"}}, {"audio",new[]{"device","device_name"}} };
@@ -265,8 +265,8 @@ internal static class Presets {
         if (p.Merge) return Merged(current,p,now);
         if (!p.Whole) return Stamped(Picked(current,p),now);
         var next = new Dictionary<string,object>();
-        foreach (var pair in current ?? new Dictionary<string,object>()) if (Left.Contains(pair.Key) && pair.Key != GraphicsPresets.Record) next[pair.Key] = pair.Value;
-        foreach (var pair in p.Settings) if (!Left.Contains(pair.Key) || pair.Key == GraphicsPresets.Record) next[pair.Key] = pair.Value;
+        foreach (var pair in current ?? new Dictionary<string,object>()) if (Left.Contains(pair.Key) && !GraphicsPresets.Marks.Contains(pair.Key)) next[pair.Key] = pair.Value;
+        foreach (var pair in p.Settings) if (!Left.Contains(pair.Key) || GraphicsPresets.Marks.Contains(pair.Key)) next[pair.Key] = pair.Value;
         foreach (var machine in Machine) {
             object had; var mine = current != null && current.TryGetValue(machine.Key,out had) ? had as Dictionary<string,object> : null;
             object got; var theirs = next.TryGetValue(machine.Key,out got) ? got as Dictionary<string,object> : null;
@@ -283,6 +283,7 @@ internal static class Presets {
     static Dictionary<string,object> Picked(Dictionary<string,object> current,Preset p) {
         var g = current == null ? new GraphicsSettings() : GraphicsSettings.Of(current);
         GraphicsPresets.Write(GraphicsPresets.OwnOf(p),g,new PresetPc());
+        g.SetField(GraphicsPresets.Custom,null);
         return g.Written();
     }
     static Dictionary<string,object> Stamped(Dictionary<string,object> next,DateTime now) {

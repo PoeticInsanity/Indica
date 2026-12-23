@@ -72,19 +72,31 @@ internal sealed partial class Shell {
         displays = new List<Display> { SyncScreen(((ArrayList)said["screen"]).Cast<int>().ToArray(),new int[0][]) };
         current.console = "series-x";
     }
-    static Dictionary<string,object> SyncRecord(GraphicsSettings g) {
-        var record = g.Field(GraphicsPresets.Record) as Dictionary<string,object>;
-        var settings = new Dictionary<string,object>((record.Get("settings") as Dictionary<string,object>) ?? new Dictionary<string,object>());
+    static Dictionary<string,object> SyncBlock(object block,GraphicsSettings g) {
+        var settings = new Dictionary<string,object>((block as Dictionary<string,object>).Get("settings") as Dictionary<string,object> ?? new Dictionary<string,object>());
         settings["recommended"] = g.Field("recommended");
-        var means = SyncMeaning(settings);
+        return SyncMeaning(settings);
+    }
+    static Dictionary<string,object> SyncRecord(object kept,GraphicsSettings g) {
+        var record = (kept as Dictionary<string,object>).Get(GraphicsPresets.Record) as Dictionary<string,object>;
+        var means = SyncBlock(record,g);
         means["id"] = record.Get("id"); means["name"] = record.Get("name");
         return means;
+    }
+    static string[] SyncCustomKeys(object custom) {
+        return custom == null ? new string[0] : GraphicsSettings.Flat((Dictionary<string,object>)((Dictionary<string,object>)custom)["settings"]).Keys.OrderBy(k => k,StringComparer.Ordinal).ToArray();
+    }
+    static void SyncWhole(object custom,string[] keys) {
+        if (custom == null) return;
+        var block = (Dictionary<string,object>)custom; var settings = GraphicsSettings.Flat((Dictionary<string,object>)block["settings"]);
+        foreach (string key in keys.Where(k => !settings.ContainsKey(k))) settings[key] = null;
+        block["settings"] = GraphicsSettings.Nested(settings);
     }
     void SyncAct(Dictionary<string,object> act,GraphicsSettings g,List<Presets.Preset> files) {
         var pc = PcFor(g);
         var list = GraphicsPresets.List(files,pc);
-        string id = act.Get("pick") as string;
-        if (id != null) GraphicsPresets.Write(list.First(p => (p.Own ? p.Name : p.Id) == id),g,pc);
+        string id = act.ContainsKey("back") ? GraphicsPresets.Custom : act.Get("pick") as string;
+        if (id != null) GraphicsPresets.Pick(GraphicsPresets.WithCustom(g,list,pc).First(p => (p.Own ? p.Name : p.Id) == id),g,list,pc);
         else if (act.ContainsKey("revert")) GraphicsPresets.Revert(g,list,pc);
         else foreach (var pair in GraphicsSettings.Flat((Dictionary<string,object>)act["put"])) g.Put(pair.Key,pair.Value);
     }
@@ -95,7 +107,8 @@ internal sealed partial class Shell {
         var files = ((ArrayList)read["own"]).Cast<Dictionary<string,object>>().Select(o => new Presets.Preset { Name = (string)o["name"], Settings = (Dictionary<string,object>)o["settings"] }).ToList();
         var shells = Locale.Codes.Select(code => SettingsWindow(home,code)).ToArray();
         var shell = shells[Array.IndexOf(Locale.Codes,"en")];
-        int steps = 0;
+        var whole = MenuMap.List(read[GraphicsPresets.Custom]);
+        int steps = 0, kept = 0;
         foreach (Dictionary<string,object> said in (ArrayList)read["pcs"]) {
             string card = (string)said["name"];
             foreach (var one in shells) one.SyncPcIs(said);
@@ -115,18 +128,24 @@ internal sealed partial class Shell {
                     var act = (Dictionary<string,object>)step["do"];
                     string where = card + ", walk " + walk + ", step " + ++at + " " + Files.Json.Serialize(act);
                     var after = SyncWritten(file,step["wrote"]);
+                    SyncWhole(after.Get(GraphicsPresets.Custom),whole);
                     var menu = GraphicsSettings.Of(GraphicsSettings.Nested(after));
                     var beside = GraphicsSettings.Of(GraphicsSettings.Nested(file));
                     foreach (var g in new[]{beside,mine}) {
                         shell.SyncAct(act,g,files);
                         string by = g == mine ? "all in the launcher" : "after the menu";
                         told.Same(where,"preset","written, " + by,null,SyncDiffers(SyncMeaning(menu.Written()),SyncMeaning(g.Written())));
-                        told.Same(where,"preset","record, " + by,null,SyncDiffers(SyncRecord(menu),SyncRecord(g)));
+                        told.Same(where,"preset","record, " + by,null,SyncDiffers(SyncRecord(menu.Written(),menu),SyncRecord(g.Written(),g)));
+                        object custom = g.Field(GraphicsPresets.Custom), theirs = menu.Field(GraphicsPresets.Custom);
+                        told.Same(where,"preset","settings kept, " + by,String.Join(" ",SyncCustomKeys(theirs)),String.Join(" ",SyncCustomKeys(custom)));
+                        told.Same(where,"preset","kept, " + by,null,SyncDiffers(SyncBlock(theirs,menu),SyncBlock(custom,g)) ?? SyncDiffers(SyncRecord(theirs,menu),SyncRecord(custom,g)));
+                        if (custom != null) kept++;
                     }
                     mine = GraphicsSettings.Of(mine.Written());
                     var pc = shell.PcFor(menu);
                     var list = GraphicsPresets.List(files,pc);
                     var state = GraphicsPresets.State(menu,list,pc);
+                    list = GraphicsPresets.WithCustom(menu,list,pc);
                     told.Same(where,"preset","in use",(string)step["in_use"],state.Preset.Own ? state.Preset.Name : state.Preset.Id);
                     told.Same(where,"preset","changed",SyncSaid(step["changed"]),state.Rows.Count + (SyncSaid(step["changed"]) == state.Rows.Count.ToString(CultureInfo.InvariantCulture) ? "" : " (" + String.Join(", ",state.Rows) + ")"));
                     lines = step.ContainsKey("lines") ? String.Join("\n",MenuMap.List(step["lines"])) : lines;
@@ -142,6 +161,7 @@ internal sealed partial class Shell {
                 }
             }
         }
+        SyncNeeds(kept > 0,"a step with settings kept from before a preset");
         told.End("presets");
         Console.WriteLine(SyncSuite + ": " + steps + " presets picked, changed or put back on " + ((ArrayList)read["pcs"]).Count + " PCs, " + told.Count + " comparisons");
     }

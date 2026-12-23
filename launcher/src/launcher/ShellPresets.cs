@@ -61,7 +61,7 @@ internal sealed partial class Shell {
     string PresetLineOf(GraphicsPreset p,GraphicsSettings g,PresetPc pc) {
         var then = GraphicsPresets.Then(p,g,pc);
         string upscaling = UpscalingWords(then,pc), latency = LatencyWords(then), generation = GenerationWords(then);
-        if (p.Own) {
+        if (p.Line == null) {
             string own = String.Join(", ",new[]{upscaling,OutputWords(then),generation}.Where(x => x != null));
             return own == p.Name ? null : own;
         }
@@ -153,7 +153,8 @@ internal sealed partial class Shell {
     void PickPreset(GameEntry game,GraphicsPreset p) {
         Action write = delegate {
             ChangePreset(game,"preset \"" + (p.Own ? p.Name : p.Id) + "\" picked",g => {
-                GraphicsPresets.Write(p,g,PcFor(g));
+                var pc = PcFor(g);
+                GraphicsPresets.Pick(p,g,PresetsFor(pc),pc);
                 if (p.Console != null) { MoveTo(game,p.Console); g.ConsoleRequest = AskedFor(game,p.Console); }
             });
         };
@@ -188,13 +189,23 @@ internal sealed partial class Shell {
         if (Presets.Find(PresetFiles(),name) != null) Ask(T("presetSave"),T("presetReplace",name),T("presetReplaceYes"),save);
         else save();
     }
-    void EachPresetRecord(string name,Action<Dictionary<string,object>,GraphicsSettings> change) {
+    static Dictionary<string,object> PresetRenamed(Dictionary<string,object> kept,string name,string to) {
+        var record = kept.Get(GraphicsPresets.Record) as Dictionary<string,object>;
+        if (!Presets.SameName(record.Get("name") as string,name)) return null;
+        var next = new Dictionary<string,object>(kept);
+        if (to == null) { next.Remove(GraphicsPresets.Record); return next; }
+        record = new Dictionary<string,object>(record); record["name"] = to;
+        next[GraphicsPresets.Record] = record;
+        return next;
+    }
+    void EachPresetRecord(string name,string to) {
         try {
             foreach (string where in AllSettingsHomes().ToList()) {
                 var g = GraphicsSettings.Load(where);
-                var record = g.Field(GraphicsPresets.Record) as Dictionary<string,object>;
-                if (g.ReadOnly || !Presets.SameName(record.Get("name") as string,name)) continue;
-                change(record,g);
+                var file = PresetRenamed(g.Written(),name,to); var custom = PresetRenamed(g.Field(GraphicsPresets.Custom) as Dictionary<string,object>,name,to);
+                if (g.ReadOnly || file == null && custom == null) continue;
+                if (file != null) g.SetField(GraphicsPresets.Record,file.Get(GraphicsPresets.Record));
+                if (custom != null) g.SetField(GraphicsPresets.Custom,custom);
                 g.Save(where,"launcher");
             }
         } finally { SharedWritten(); }
@@ -204,11 +215,7 @@ internal sealed partial class Shell {
         try {
             string from = p.Name;
             var named = Presets.Rename(home,p.File,typed);
-            EachPresetRecord(from,(record,g) => {
-                var renamed = new Dictionary<string,object>(record);
-                renamed["name"] = named.Name;
-                g.SetField(GraphicsPresets.Record,renamed);
-            });
+            EachPresetRecord(from,named.Name);
             bool seeds = false;
             foreach (var x in prefs.profiles ?? new List<PlayerProfile>())
                 if (x != null && Presets.SameName(x.preset,from)) { x.preset = named.Name; seeds = true; }
@@ -222,7 +229,7 @@ internal sealed partial class Shell {
         Ask(T("presetDelete"),T("presetDeleteAsk",p.Name),T("presetDelete"),delegate {
             if (!demo) try {
                 Presets.Delete(p.File);
-                EachPresetRecord(p.Name,(record,g) => g.SetField(GraphicsPresets.Record,null));
+                EachPresetRecord(p.Name,null);
                 PresetSaid("\"" + p.Name + "\" deleted");
             } catch (Exception e) { PresetFailed(e); return; }
             RenderPage(false);

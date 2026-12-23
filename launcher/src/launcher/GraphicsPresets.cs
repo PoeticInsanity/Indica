@@ -45,6 +45,9 @@ internal static class GraphicsPresets {
     internal const string Card = "card";
     static readonly Dictionary<string,object> said = (Dictionary<string,object>)MenuMap.Contract["presets"];
     internal static readonly string Record = (string)said["record"];
+    static readonly Dictionary<string,object> custom = (Dictionary<string,object>)said["custom"];
+    internal static readonly string Custom = (string)custom["key"], CustomSwitch = (string)custom["switch"];
+    internal static readonly string[] Marks = {Record,Custom};
     static readonly string[] outside = MenuMap.List(said["outside"]), own = MenuMap.List(said["own"]);
     static readonly HashSet<string> rows = new HashSet<string>(MenuMap.List(said["groups"]).SelectMany(g => MenuMap.RowsOf(MenuMap.PartOf(g))).Except(outside));
     internal static readonly List<GraphicsPreset> BuiltIn = Read();
@@ -65,8 +68,9 @@ internal static class GraphicsPresets {
         return list;
     }
     internal static GraphicsPreset Find(string id) { return BuiltIn.FirstOrDefault(p => p.Id == id); }
+    static bool OfAnyPc(string key) { return Presets.Portable(key) && !Presets.OfThisScreen(key) && key != SwitchKeys.Intro; }
     internal static GraphicsPreset OwnOf(Presets.Preset file) {
-        return new GraphicsPreset { File = file, Rest = true, Settings = GraphicsSettings.Flat(file.Settings).Where(p => Presets.Portable(p.Key) && !Presets.OfThisScreen(p.Key) && p.Key != SwitchKeys.Intro).ToDictionary(p => p.Key,p => p.Value) };
+        return new GraphicsPreset { File = file, Rest = true, Settings = GraphicsSettings.Flat(file.Settings).Where(p => OfAnyPc(p.Key)).ToDictionary(p => p.Key,p => p.Value) };
     }
     internal static bool Offered(GraphicsPreset p,PresetPc pc) {
         if (p.Switch != null && !Product.Enabled(p.Switch)) return false;
@@ -117,7 +121,7 @@ internal static class GraphicsPresets {
             foreach (Dictionary<string,object> c in (ArrayList)start["cases"]) if (When((Dictionary<string,object>)c["when"],pc)) return (string)c["preset"];
         return (string)start["preset"];
     }
-    internal static string NoteOf(GraphicsPreset p,PresetPc pc) { return !p.Own && p.Id == StartsWith(pc) ? (string)start["note"] : null; }
+    internal static string NoteOf(GraphicsPreset p,PresetPc pc) { return p.Own ? null : p.Id == Custom ? (string)custom["note"] : p.Id == StartsWith(pc) ? (string)start["note"] : null; }
     static object Recommended(GraphicsSettings g,PresetPc pc,string key) {
         if (pc.Tuned != null) return GraphicsSettings.RecommendedBlock(pc.Tuned).Get(key);
         return (g.Field("recommended") as Dictionary<string,object>).Get(key);
@@ -195,7 +199,7 @@ internal static class GraphicsPresets {
 
     static Dictionary<string,object> Left(GraphicsPreset next,GraphicsSettings g,PresetPc pc) {
         string id = (g.Field(Record) as Dictionary<string,object>).Get("id") as string;
-        var left = id == null || next.Own || id == next.Id ? null : Find(id);
+        var left = id == null || next.Own || next.Id == Custom || id == next.Id ? null : Find(id);
         if (left == null) return new Dictionary<string,object>();
         return Block(left,g,pc).Where(x => x.Value != null && GraphicsSettings.SameValue(g.Held(x.Key),x.Value)).ToDictionary(x => x.Key,x => (object)null);
     }
@@ -219,6 +223,38 @@ internal static class GraphicsPresets {
     internal static void Keep(GraphicsPreset p,GraphicsSettings g) {
         g.SetField(Record,new Dictionary<string,object> { {p.Own ? "name" : "id",p.Own ? p.Name : p.Id}, {"settings",GraphicsSettings.Nested(Held(p,g))} });
     }
+
+    static readonly string[] changed = rows.Concat(BuiltIn.SelectMany(p => p.Settings.Keys.Concat(p.Cases.SelectMany(c => c.Value.Keys))).Select(MenuMap.RowOf)).Distinct().SelectMany(MenuMap.KeysOf).ToArray();
+    static Dictionary<string,object> CustomNow(GraphicsSettings g,IEnumerable<GraphicsPreset> list) {
+        var theirs = rows.Concat(own).Concat(list.Where(p => p.Own).SelectMany(p => p.Settings.Keys).Select(MenuMap.RowOf)).Distinct().SelectMany(MenuMap.KeysOf).Where(OfAnyPc);
+        var file = GraphicsSettings.Flat(g.Written());
+        var settings = changed.Union(theirs).ToDictionary(key => key,key => file.Get(key) == null && !offWhenAbsent.Contains(key) ? null : g.Held(key));
+        if (g.Cap != 0) settings["frame_rate_cap"] = g.Cap;
+        var kept = new Dictionary<string,object> { {"settings",GraphicsSettings.Nested(settings)} };
+        if (g.Field(Record) is Dictionary<string,object>) kept[Record] = g.Field(Record);
+        return kept;
+    }
+    static Dictionary<string,object> CustomLeft(GraphicsSettings g,List<GraphicsPreset> list,PresetPc pc) {
+        return Product.Enabled(CustomSwitch) && State(g,list,pc).Custom ? CustomNow(g,list) : null;
+    }
+    static GraphicsPreset CustomKept(GraphicsSettings g,PresetPc pc) {
+        var settings = !Product.Enabled(CustomSwitch) ? null : (g.Field(Custom) as Dictionary<string,object>).Get("settings") as Dictionary<string,object>;
+        if (settings == null) return null;
+        var was = GraphicsSettings.Of(settings);
+        var written = GraphicsSettings.Flat(settings).Where(x => !Presets.Left.Contains(x.Key)).ToDictionary(x => x.Key,x => x.Value == null ? null : was.Held(x.Key));
+        return Differing(written,g,pc).Count == 0 ? null : new GraphicsPreset { Id = Custom, Label = (string)custom["label"], Help = (string)custom["help"], Settings = written };
+    }
+    internal static List<GraphicsPreset> WithCustom(GraphicsSettings g,List<GraphicsPreset> list,PresetPc pc) {
+        var kept = CustomKept(g,pc);
+        return kept == null ? list : list.Where(p => !p.Own).Concat(new[]{kept}).Concat(list.Where(p => p.Own)).ToList();
+    }
+    internal static void Pick(GraphicsPreset p,GraphicsSettings g,List<GraphicsPreset> list,PresetPc pc) {
+        var kept = g.Field(Custom) as Dictionary<string,object>; var left = CustomLeft(g,list,pc);
+        Write(p,g,pc);
+        if (p.Id == Custom) g.SetField(Record,kept.Get(Record) as Dictionary<string,object>);
+        if (p.Id == Custom || left != null) g.SetField(Custom,left);
+    }
+
     static GraphicsPreset Recorded(GraphicsSettings g,IEnumerable<GraphicsPreset> list,out Dictionary<string,object> settings) {
         var record = g.Field(Record) as Dictionary<string,object>;
         settings = record.Get("settings") as Dictionary<string,object>;
@@ -248,7 +284,7 @@ internal static class GraphicsPresets {
     internal static void Revert(GraphicsSettings g,List<GraphicsPreset> list,PresetPc pc) {
         Dictionary<string,object> settings;
         var recorded = Recorded(g,list,out settings);
-        if (recorded == null) { Write(Find(StartsWith(pc)),g,pc); return; }
+        if (recorded == null) { Pick(Find(StartsWith(pc)),g,list,pc); return; }
         var then = GraphicsSettings.Flat(settings);
         foreach (string key in Held(recorded,g).Keys) if (!then.ContainsKey(key)) g.Put(key,offWhenAbsent.Contains(key) ? "off" : null);
         foreach (var pair in then.Where(x => Holds(recorded,x.Key) || !Counts(x.Key))) g.Put(pair.Key,pair.Value);

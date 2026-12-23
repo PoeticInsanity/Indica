@@ -95,6 +95,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher:** The PC checks say when the RAM runs in single channel, which halves the speed at which the processor
   reads it: a PC with a single memory stick, or two sticks in neighboring slots. The row says what to do. It stays
   silent when the motherboard does not name its slots clearly, and when the memory is soldered.
+- **Launcher and in-game menu:** Your own settings stay in the list of presets, as Custom, when you pick a preset: try
+  as many as you like, then pick Custom to get every one of them back, days later too. If you changed something in the
+  meantime, those settings take their place in the list. They were lost after a second preset, and Undo only went one
+  step back. Each game and each player keep their own. `COROQ_PRESET_CUSTOM=0` leaves them out.
 - **Launcher:** When the game stops without a report of its own, the launcher looks for the calls of that run in
   `crashes.log`, which the engine writes even when its memory is damaged, and names the module that found the damage.
   This also works for earlier stops, and with an earlier engine (`COROQ_CRASH_LOG_READ=0`: as before).

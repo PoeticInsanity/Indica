@@ -447,3 +447,47 @@ fn on_a_console_given_by_hand() {
 fn a_console_given_on_the_command_line_holds_its_row() {
     child("on_a_console_given_by_hand");
 }
+
+#[test]
+#[ignore = "alone in its process"]
+fn the_settings_before_a_preset() {
+    if home().is_none() {
+        return;
+    }
+    let mut bench = Bench::new();
+    model::card::shown_as(Some(Tier::Rtx50));
+    bench.start(GAME, PANEL);
+    let custom = |bench: &Bench| {
+        let list = presets::picker(&bench.s).list;
+        list.iter().position(|one| one.name == model::tr("preset.custom")).map(|at| (at, list[at].line.clone()))
+    };
+    let of_the_player = |now: &Map<String, Value>| {
+        let mut title = now["title_settings"].as_object().unwrap().clone();
+        title.retain(|_, word| word != "default");
+        (["upscaler", "dlss_mode", "frame_rate_cap"].map(|key| now[key].clone()), title)
+    };
+    let marks = |now: &Map<String, Value>| ["custom", "preset"].map(|key| now.contains_key(key));
+    let start = fields();
+    assert!(presets::picker(&bench.s).custom && custom(&bench).is_none());
+
+    assert!(presets::choose(&mut bench.s, 2), "{:?}", bench.s.menu.note);
+    assert_eq!(fields()["custom"]["settings"]["upscaler"], "fsr");
+    assert!(custom(&bench).is_some_and(|(_, line)| line.starts_with("FSR ")));
+    assert!(presets::undo(&mut bench.s));
+    assert_eq!((of_the_player(&fields()), marks(&fields())), (of_the_player(&start), [false; 2]), "undone: as if no preset had been picked");
+    assert!(custom(&bench).is_none());
+
+    assert!(presets::choose(&mut bench.s, 2) && presets::choose(&mut bench.s, 3), "{:?}", bench.s.menu.note);
+    pick::commit(&mut bench.s, "");
+    assert_ne!(of_the_player(&fields()), of_the_player(&start));
+    let (at, _) = custom(&bench).unwrap();
+    assert!(presets::choose(&mut bench.s, at), "{:?}", bench.s.menu.note);
+    pick::commit(&mut bench.s, "");
+    assert_eq!((of_the_player(&fields()), marks(&fields())), (of_the_player(&start), [false; 2]));
+    assert!(presets::picker(&bench.s).custom && custom(&bench).is_none());
+}
+
+#[test]
+fn the_settings_before_a_preset_come_back_from_the_list() {
+    child("the_settings_before_a_preset");
+}

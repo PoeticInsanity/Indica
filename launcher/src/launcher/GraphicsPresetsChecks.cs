@@ -55,10 +55,11 @@ internal static class GraphicsPresetsChecks {
         CardMemory();
         Integrated();
         SixGigabytes();
+        Before(dir);
         Console.WriteLine("graphicsPresets: the shared table's " + Ids.Length + " presets, every value one the settings take, texts in " + Locale.Codes.Length + " languages, no frame rate but Console's and PS5 Pro's;"
             + " on five PCs each preset in use once picked, saved and read back; Custom counted by row, Revert, what a preset leaves alone; a finer value kept by Quality;"
             + " a preset left takes back what it had set; the memory limit never written; the player's own presets; the two of an RTX 5090; the lines for 8 GB; an integrated chip read as a small card;"
-            + " Performance where a game starts on a card of 6 GB, Balanced on the others");
+            + " Performance where a game starts on a card of 6 GB, Balanced on the others; the settings a preset takes the place of kept in the list and put back whole");
     }
 
     static Dictionary<string,object> Alone(string key,object value) {
@@ -365,6 +366,66 @@ internal static class GraphicsPresetsChecks {
         } finally { Environment.SetEnvironmentVariable(Tuning.SixGbSwitch,was); }
     }
 
+    static List<GraphicsPreset> Listed(GraphicsSettings g,List<GraphicsPreset> list,PresetPc pc) { return GraphicsPresets.WithCustom(g,list,pc); }
+    static bool Back(GraphicsSettings g,List<GraphicsPreset> list,PresetPc pc) {
+        var kept = Listed(g,list,pc).FirstOrDefault(p => p.Id == GraphicsPresets.Custom);
+        if (kept != null) GraphicsPresets.Pick(kept,g,list,pc);
+        return kept != null;
+    }
+    static string Unlike(GraphicsSettings a,GraphicsSettings b) {
+        var keys = MenuMap.Keys.Concat(GameMenu.Settings.Where(s => GameMenu.InTitle(s.Key)).Select(s => MenuMap.TitlePrefix + s.Key));
+        return String.Join(", ",keys.Where(k => !GraphicsSettings.SameValue(a.Held(k),b.Held(k))).Select(k => k + " " + a.Held(k) + "/" + b.Held(k)));
+    }
+    static void Before(string dir) {
+        foreach (string code in Locale.Codes) foreach (string key in new[]{"label","note","help"})
+            Need(!String.IsNullOrWhiteSpace(GameMenu.Text(code,(string)((Dictionary<string,object>)((Dictionary<string,object>)MenuMap.Contract["presets"])["custom"])[key])),code + ": the words of the settings kept, " + key);
+        foreach (var on in Pcs) {
+            string name = on.Item1;
+            var pc = At(on.Item2,on.Item3,on.Item4);
+            var list = GraphicsPresets.List(new[]{ new Presets.Preset { Name = "Eyes", Settings = new Dictionary<string,object> { {"first_person",true}, {"audio",new Dictionary<string,object> { {"volume",40}, {"device","another"} }} } } },pc);
+            var player = With("quality",pc);
+            player.CrowdDensity = 50; player.Resolution = "2560x1440"; player.MenuFrameRate = "40"; player.SetTitleChoice("water_quality","low"); player.SetTitleChoice("gamma","20"); player.VramLimit = 6144;
+            var counted = GraphicsPresets.State(player,list,pc);
+            Need(counted.Custom && !Listed(player,list,pc).Any(p => p.Id == GraphicsPresets.Custom),name + ": Custom, nothing kept before a pick");
+            foreach (var one in list) foreach (var other in list) {
+                string where = name + ", " + one.Id + one.Name + " then " + other.Id + other.Name;
+                var g = GraphicsSettings.Of(player.Written());
+                GraphicsPresets.Pick(one,g,list,pc);
+                g = Again(g,dir);
+                GraphicsPresets.Pick(other,g,list,pc);
+                var there = Listed(g,list,pc);
+                Need(there.FindIndex(p => p.Id == GraphicsPresets.Custom) == list.Count(p => !p.Own) && there.Count == list.Count + 1,where + ": offered between the built-in ones and the player's own");
+                Need(Back(g,list,pc),where + ": put back");
+                g = Again(g,dir);
+                var state = GraphicsPresets.State(g,list,pc);
+                Need(Unlike(player,g).Length == 0,where + ": every setting as before (" + Unlike(player,g) + ")");
+                Need(state.Preset.Id == "quality" && state.Rows.OrderBy(r => r).SequenceEqual(counted.Rows.OrderBy(r => r)) && g.Field(GraphicsPresets.Custom) == null,where + ": Custom again, from the same preset (" + Rows(state) + ")");
+            }
+        }
+        var at = At(Pcs[0].Item2,3840,2160);
+        var swapped = With("quality",at); swapped.CrowdDensity = 50;
+        GraphicsPresets.Pick(Of("performance"),swapped,Everything,at); swapped.DrawDistance = 200;
+        var second = GraphicsSettings.Of(swapped.Written());
+        Need(Back(swapped,Everything,at) && swapped.CrowdDensity == 50 && State(swapped,at).Preset.Id == "quality","changed again since: the first settings back");
+        Need(Back(swapped,Everything,at) && Unlike(second,swapped).Length == 0 && State(swapped,at).Preset.Id == "performance","and the second ones, which had changed places with them (" + Unlike(second,swapped) + ")");
+        GraphicsPresets.Revert(swapped,Everything,at);
+        Need(Is(swapped,at,"performance") && swapped.CrowdDensity != 50 && Listed(swapped,Everything,at).Any(p => p.Id == GraphicsPresets.Custom),"Revert leaves them in the list");
+        var plain = With("quality",at);
+        GraphicsPresets.Pick(Of("performance"),plain,Everything,at);
+        Need(plain.Field(GraphicsPresets.Custom) == null,"a preset left as it was picked: nothing to keep");
+        string was = Environment.GetEnvironmentVariable(GraphicsPresets.CustomSwitch);
+        try {
+            Environment.SetEnvironmentVariable(GraphicsPresets.CustomSwitch,"0");
+            Need(!Listed(swapped,Everything,at).Any(p => p.Id == GraphicsPresets.Custom),GraphicsPresets.CustomSwitch + "=0: not offered");
+            plain.CrowdDensity = 50; GraphicsPresets.Pick(Of("quality"),plain,Everything,at);
+            Need(plain.Field(GraphicsPresets.Custom) == null,"nor kept");
+        } finally { Environment.SetEnvironmentVariable(GraphicsPresets.CustomSwitch,was); }
+        foreach (object damaged in new object[]{"quality",new Dictionary<string,object>(),new Dictionary<string,object> { {"settings",new ArrayList()} },new Dictionary<string,object> { {"settings",new Dictionary<string,object> { {"language","fr"} }} }}) {
+            plain.SetField(GraphicsPresets.Custom,damaged);
+            Need(!Listed(plain,Everything,at).Any(p => p.Id == GraphicsPresets.Custom),"a damaged block offers nothing: " + Files.Json.Serialize(damaged));
+        }
+    }
+
     static void Integrated() {
         foreach (var chip in new[]{Tuple.Create("AMD Radeon 780M Graphics",0x1002,421L),Tuple.Create("Intel(R) Arc(TM) 140V GPU (16GB)",0x8086,128L)}) {
             var h = Pc(chip.Item1,chip.Item2,0,32);
@@ -422,8 +483,20 @@ internal sealed partial class Shell {
                 code + ": one change, from Performance (" + shell.PresetLine(shell.current) + ")");
             shell.RowPick("texture_detail",shell.RowNow("texture_detail").Labels[shell.RowNow("texture_detail").At == 0 ? 1 : 0]);
             need(shell.PresetLine(shell.current) == GameMenu.Format(shell.M("preset.changed"),shell.M("choice.performance"),"2"),code + ": two (" + shell.PresetLine(shell.current) + ")");
+            string was = shell.PresetLine(shell.current), said = shell.M("preset.custom") + ", " + shell.M("preset.custom.note") + ", ";
+            Func<Button> kept = () => Logical(list()).OfType<Button>().FirstOrDefault(b => System.Windows.Automation.AutomationProperties.GetName(b).StartsWith(said,StringComparison.Ordinal));
+            need(kept() == null,code + ": nothing kept yet"); shell.CloseTop();
+            shell.PickPreset(shell.current,GraphicsPresets.Find("quality"));
+            var back = kept();
+            need(back != null && !System.Windows.Automation.AutomationProperties.GetName(back).Contains("{"),code + ": the settings from before Quality in the list, with their line");
+            click(back);
+            need(shell.PresetName(shell.current) == shell.M("preset.custom") && shell.PresetLine(shell.current) == was,code + ": picked, they are back (" + shell.PresetLine(shell.current) + ")");
         }
-        Console.WriteLine("graphicsPresets (window): the list with its lines in " + Locale.Codes.Length + " languages, a pick said on the picker, Custom with its count");
+        var from = new Dictionary<string,object> { {"upscaler","fsr"}, {GraphicsPresets.Record,new Dictionary<string,object> { {"name","Evening"}, {"settings",new Dictionary<string,object>()} }} };
+        var renamed = PresetRenamed(from,"evening","Night"); var gone = PresetRenamed(from,"Evening",null);
+        need(((Dictionary<string,object>)renamed[GraphicsPresets.Record])["name"] as string == "Night" && renamed["upscaler"] as string == "fsr" && !gone.ContainsKey(GraphicsPresets.Record)
+            && ((Dictionary<string,object>)from[GraphicsPresets.Record])["name"] as string == "Evening" && PresetRenamed(from,"Other",null) == null && PresetRenamed(null,"Evening",null) == null,"a preset renamed or deleted: its name follows, also in the settings kept");
+        Console.WriteLine("graphicsPresets (window): the list with its lines in " + Locale.Codes.Length + " languages, a pick said on the picker, Custom with its count, and its settings back from the list after a preset");
     }
 }
 }

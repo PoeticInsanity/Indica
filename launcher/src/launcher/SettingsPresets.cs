@@ -73,8 +73,8 @@ internal sealed partial class Shell {
         Popover pop = null;
         Action<Action> after = act => { pop.Close(); act(); };
         bool own = false;
-        foreach (var p in presets) {
-            if (p.Own && !own) { own = true; list.Children.Add(PopoverRule()); }
+        foreach (var p in GraphicsPresets.WithCustom(g,presets,pc)) {
+            if ((p.Own || p.Id == GraphicsPresets.Custom) && !own) { own = true; list.Children.Add(PopoverRule()); }
             list.Children.Add(PresetItem(p,g,pc,!state.Custom && state.Preset.Is(p),game,after));
         }
         list.Children.Add(PopoverRule());

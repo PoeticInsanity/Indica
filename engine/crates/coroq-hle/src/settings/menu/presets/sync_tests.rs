@@ -92,6 +92,7 @@ fn walks(at: usize, pc: &Pc) -> Vec<(Value, Vec<Value>)> {
     let put = |settings: Value| json!({ "put": settings });
     let revert = || json!({ "revert": true });
     let still = || put(json!({}));
+    let back = || json!({ "back": true });
     let raised = json!({
         "upscaler": "off", "dlss_mode": "dlaa", "sharpen": 0.3, "frame_generation": "4x", "frame_generation_multiplier": 4,
         "texture_detail": 2, "draw_distance": 200, "crowd_density": 40, "vram_limit_mb": 8192, "skip_intro": "off", "rr_model": "f",
@@ -138,37 +139,47 @@ fn walks(at: usize, pc: &Pc) -> Vec<(Value, Vec<Value>)> {
                 put(json!({ "dlss_mode": "quality" })),
                 revert(),
                 pick("balanced"),
+                back(),
+                pick("performance"),
+                put(json!({ "crowd_density": 100, "display": { "mode": "windowed" } })),
+                back(),
+                back(),
             ],
         ));
     }
     if pc.name.ends_with("5090") {
-        all.push((json!({}), vec![pick("5090-dlaa"), put(json!({ "dlss_rr": false })), pick("5090-quality"), pick("balanced")]));
+        all.push((json!({}), vec![pick("5090-dlaa"), put(json!({ "dlss_rr": false })), pick("5090-quality"), pick("balanced"), back()]));
     }
     all
 }
 
 fn next(step: &Value, now: &Fields, pc: &Machine, mine: &[Own]) -> Fields {
-    if let Some(id) = step["pick"].as_str() {
-        let (name, written) = match mine.iter().find(|own| own.name == id) {
-            Some(own) => (Name::Own(own.name.clone()), written_own(own)),
-            None => {
-                let built = Built::all().find(|built| built.id() == id).unwrap();
-                (Name::Built(built.id()), written(built, now, pc))
-            }
-        };
-        let mut after = overlaid(now, &written);
-        after.insert(RECORD.into(), record_of(&name, &written, &after, pc));
-        after
-    } else if step["revert"] == json!(true) {
-        overlaid(now, &back_of(now, pc, mine).expect("a preset to go back to"))
-    } else {
-        overlaid(now, &flat(&step["put"]))
+    if step["revert"] == json!(true) {
+        return overlaid(now, &back_of(now, pc, mine).expect("a preset to go back to"));
     }
+    if let Some(settings) = step.get("put") {
+        return overlaid(now, &flat(settings));
+    }
+    let asked = |one: &Listed| match one {
+        Listed::Built(built) => step["pick"] == json!(built.id()),
+        Listed::Own(own) => step["pick"] == json!(own.name),
+        Listed::Custom(_) => step["back"] == json!(true),
+        Listed::Elsewhere(_) => false,
+    };
+    let one = listed(now, pc, mine).into_iter().find(asked).unwrap_or_else(|| panic!("{step} is not in the list"));
+    after_pick(one, now, pc, mine)
+}
+
+fn said(custom: &Value) -> Value {
+    let settings: Fields = flat(&custom["settings"]).into_iter().filter(|(_, value)| !value.is_null()).collect();
+    let mut said = custom.clone();
+    said["settings"] = Value::Object(nested(settings.iter()));
+    said
 }
 
 fn wrote(before: &Fields, after: &Fields) -> Value {
-    let mut put: Map<String, Value> =
-        after.iter().filter(|(path, value)| before.get(*path) != Some(value)).map(|(path, value)| (path.clone(), value.clone())).collect();
+    let put = |(path, value): (&String, &Value)| (path.clone(), if path == CUSTOM { said(value) } else { value.clone() });
+    let mut put: Map<String, Value> = after.iter().filter(|(path, value)| before.get(*path) != Some(value)).map(put).collect();
     let gone: Vec<&String> = before.keys().filter(|path| !after.contains_key(*path)).collect();
     if !gone.is_empty() {
         put.insert("-".into(), json!(gone));
@@ -177,8 +188,8 @@ fn wrote(before: &Fields, after: &Fields) -> Value {
 }
 
 fn lines_now(now: &Fields, pc: &Machine, mine: &[Own]) -> Vec<String> {
-    let built = Built::all().filter(|built| built.offered(pc)).map(|built| line(built, now, pc));
-    built.chain(mine.iter().map(|own| line_of(own, now, pc))).collect()
+    let there = listed(now, pc, mine).into_iter().filter(|one| !matches!(one, Listed::Elsewhere(_)));
+    there.map(|one| shown_of(&one, now, pc).line).collect()
 }
 
 fn walked(pc: &Pc, start: Value, steps: Vec<Value>, mine: &[Own]) -> String {
@@ -213,7 +224,8 @@ fn walked(pc: &Pc, start: Value, steps: Vec<Value>, mine: &[Own]) -> String {
 fn every_preset_does_the_same_in_both_programs() {
     let mine = mine();
     let own: Vec<Value> = mine.iter().map(|own| json!({ "name": own.name, "settings": nested(own.settings.iter()) })).collect();
-    let mut text = format!("{{\"own\":{},\"pcs\":[", json!(own));
+    let kept: Vec<String> = flat(&custom_now(&Fields::new(), &mine)["settings"]).into_keys().collect();
+    let mut text = format!("{{\"own\":{},\n\"custom\":{},\n\"pcs\":[", json!(own), json!(kept));
     for (at, pc) in pcs().iter().enumerate() {
         let machine = pc.machine(&Fields::new());
         let mut head = pc.head();
