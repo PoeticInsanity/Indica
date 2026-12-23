@@ -5,6 +5,7 @@ use super::super::bitcode::{Attr, Bin, Cast, Term, V, pred};
 use super::super::container::SigElement;
 use super::super::shader::{Mesh, Shader, flags};
 use super::super::{HostShader, UserData};
+use super::drawable::Corners;
 use crate::HwStage;
 use crate::native::RootType;
 
@@ -712,7 +713,7 @@ fn given_by_vertices(kind: u8) -> bool {
     matches!(kind, 0 | 3..=7)
 }
 
-pub(super) fn ahead_of(pixel: &[SigElement], seed: u32, sloped: bool) -> HostShader {
+pub(super) fn ahead_of(pixel: &[SigElement], seed: u32, corners: Corners) -> HostShader {
     let mut k = Make::new(false);
     k.s.outputs = pixel
         .iter()
@@ -737,11 +738,11 @@ pub(super) fn ahead_of(pixel: &[SigElement], seed: u32, sloped: bool) -> HostSha
     let past = k.s.m.bin(k.at, Bin::Or, at_second, at_third);
     let low = k.select(second, past, at_third);
     let (column, line) = (k.by(Bin::URem, cell, CELLS), k.by(Bin::UDiv, cell, CELLS));
-    let owner = if sloped { number } else { triangle };
+    let owner = if corners == Corners::Alike { triangle } else { number };
     let own = k.by(Bin::Add, owner, seed.wrapping_mul(7919).wrapping_add(1));
     let own = k.mix(own);
     let float = |n: f32| n.to_bits();
-    let w = if sloped {
+    let w = if corners == Corners::InDepth {
         let w = k.part(own, 3, 2);
         k.scaled(w, 0.5, 1.0)
     } else {
@@ -773,7 +774,7 @@ pub(super) fn ahead_of(pixel: &[SigElement], seed: u32, sloped: bool) -> HostSha
                         k.part(noise, 5, 3)
                     } else {
                         let noise = k.part(noise, 5, 10);
-                        let (scale, more) = if place % 3 == 0 { (4.0 / 1023.0, -2.0) } else { (1.0 / 1023.0, 0.0) };
+                        let (scale, more) = if place % 3 == 0 { (4.0 / 1024.0, -2.0) } else { (1.0 / 1024.0, 0.0) };
                         k.scaled(noise, scale, more)
                     }
                 }

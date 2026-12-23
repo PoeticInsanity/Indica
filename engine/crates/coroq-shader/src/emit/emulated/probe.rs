@@ -8,7 +8,7 @@ use super::super::bitcode::emulated::{LaneRead, Who, code};
 use super::super::bitcode::interp::{self, End, Event, Trace, Val};
 use super::super::{exact_check, translate as native};
 use super::samples::{self, Pixels};
-use super::{CORNERS, Form, Groups, WEIGHTS, groups, translate};
+use super::{CORNERS, Form, Groups, WEIGHTS, drawable, groups, translate};
 use crate::dxbc::{Container, FourCC};
 use crate::emit::container::SigElement;
 
@@ -296,9 +296,17 @@ pub fn votes_agree(container: &[u8], seeds: u32, tried: u32) -> Result<Option<Vo
 }
 
 pub fn same(container: &[u8], seeds: u32, tried: u32) -> Result<Compared, String> {
-    let mut m = made(|| native(container))?;
-    let corner = made(|| translate(container, Form::Corner))?;
-    let Groups { primitives, threads } = groups(container).map_err(|e| e.to_string())?;
+    let both = [made(|| native(container))?, made(|| translate(container, Form::Corner))?];
+    compared_groups(both, groups(container).map_err(|e| e.to_string())?, seeds, tried)
+}
+
+pub fn same_by_themselves(container: &[u8], seeds: u32, tried: u32) -> Result<Compared, String> {
+    let both = [made(|| drawable::alone(container, None, 0))?, made(|| drawable::alone(container, Some(Form::Corner), 0))?];
+    compared_groups(both, groups(container).map_err(|e| e.to_string())?, seeds, tried)
+}
+
+fn compared_groups([mut m, corner]: [Module; 2], of: Groups, seeds: u32, tried: u32) -> Result<Compared, String> {
+    let Groups { primitives, threads } = of;
     let mut asked = m.read_own_values_and_note();
     asked.extend(m.settle_quad_reads().map_err(str::to_owned)?);
     if m.has_group_memory() && !asked.is_empty() {
@@ -524,6 +532,11 @@ fn weights_form(container: &[u8]) -> Result<PixelProgram, String> {
 
 pub fn same_pixels(container: &[u8], kept: u32) -> Result<ComparedPixels, String> {
     compared(&PixelProgram::of(|| native(container))?, &weights_form(container)?, kept)
+}
+
+pub fn same_pixels_by_themselves(container: &[u8], seed: u32, kept: u32) -> Result<ComparedPixels, String> {
+    let of = |form| PixelProgram::of(|| drawable::alone(container, form, seed));
+    compared(&of(None)?, &of(Some(Form::Weights))?, kept)
 }
 
 pub fn same_sample(kind: Pixels, of_primitives: bool, kept: u32) -> Result<ComparedPixels, String> {

@@ -7,7 +7,7 @@ use std::mem::ManuallyDrop;
 use std::sync::Mutex;
 
 use coroq_shader::emit::emulated as forms;
-use coroq_shader::emit::emulated::drawable::{self, Ahead, Drawable, Written};
+use coroq_shader::emit::emulated::drawable::{self, Ahead, Corners, Drawable, Written};
 use coroq_shader::emit::emulated::samples::{Meshes, Pixels, TRIANGLES};
 use coroq_shader::emit::key;
 use coroq_shader::HwStage;
@@ -27,14 +27,18 @@ const SIDE: u32 = 128;
 const PIXEL: u32 = 16;
 const PLANE: u64 = (SIDE * SIDE * PIXEL) as u64;
 const TARGETS: usize = 8;
-const APART: f32 = 1.0 / 256.0;
+const WARP: &str = "warp";
+const WAYS: [(Corners, &str); 3] =
+    [(Corners::Alike, "corners alike"), (Corners::Apart, "corners apart"), (Corners::InDepth, "corners in depth")];
+const ROUNDED: f32 = 1.0 / 256.0;
 const GROUPS: u32 = 8;
+const STACK: usize = 64 << 20;
 
 fn adapter() -> (IDXGIAdapter1, ID3D12Device, String) {
-    let asked = std::env::var(ADAPTER).unwrap_or_else(|_| "warp".to_owned());
+    let asked = std::env::var(ADAPTER).unwrap_or_else(|_| WARP.to_owned());
     unsafe {
         let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("DXGI");
-        let adapter: IDXGIAdapter1 = if asked == "warp" {
+        let adapter: IDXGIAdapter1 = if asked == WARP {
             factory.EnumWarpAdapter().expect("WARP")
         } else {
             let (vendor, device) = asked.split_once(':').expect("vendor:device");
@@ -53,6 +57,7 @@ fn adapter() -> (IDXGIAdapter1, ID3D12Device, String) {
 }
 
 struct Board<'a> {
+    warp: bool,
     device: &'a ID3D12Device,
     queue: ID3D12CommandQueue,
     allocator: ID3D12CommandAllocator,
@@ -142,6 +147,7 @@ impl<'a> Board<'a> {
                 device.CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, &allocator, None).expect("a list");
             list.Close().expect("closed");
             Board {
+                warp: std::env::var(ADAPTER).map_or(true, |asked| asked == WARP),
                 device,
                 queue: device.CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC::default()).expect("a queue"),
                 allocator,
@@ -283,23 +289,56 @@ impl<'a> Board<'a> {
     }
 }
 
+#[derive(Clone, Copy)]
+struct Seen {
+    pixel: usize,
+    target: usize,
+    values: [[u32; 4]; 2],
+}
+
 #[derive(Default, Clone, Copy)]
 struct Unlike {
     kept: usize,
     thrown: usize,
     values: usize,
-    first: Option<(usize, usize)>,
+    furthest: f32,
+    first: Option<Seen>,
 }
 
-fn alike(written: Written, a: u32, b: u32, apart: f32) -> bool {
+impl Unlike {
+    fn add(&mut self, other: Unlike) {
+        self.kept += other.kept;
+        self.thrown += other.thrown;
+        self.values += other.values;
+        self.furthest = self.furthest.max(other.furthest);
+        self.first = self.first.or(other.first);
+    }
+
+    fn apart(&self) -> usize {
+        self.thrown + self.values
+    }
+
+    fn text(&self) -> String {
+        let first = self.first.map_or(String::new(), |Seen { pixel, target, values: [a, b] }| {
+            if target == TARGETS { format!(", first at {pixel}") } else { format!(", first at {pixel}, target {target}: {a:08x?} {b:08x?}") }
+        });
+        format!("{} kept, {} thrown by one, {} unlike by {:e} at most{first}", self.kept, self.thrown, self.values, self.furthest)
+    }
+}
+
+fn distance(written: Written, a: u32, b: u32) -> f32 {
     if a == b {
-        return true;
+        return 0.0;
     }
     if written != Written::Floats {
-        return false;
+        return f32::INFINITY;
     }
     let [a, b] = [a, b].map(f32::from_bits);
-    a.is_nan() && b.is_nan() || a == b || (a - b).abs() <= apart * (1.0 + a.abs().max(b.abs()))
+    match (a - b).abs() / (1.0 + a.abs().max(b.abs())) {
+        apart if apart.is_nan() && a.is_nan() != b.is_nan() => f32::INFINITY,
+        apart if apart.is_nan() => 0.0,
+        apart => apart,
+    }
 }
 
 fn unlike(a: &Picture, b: &Picture, apart: f32) -> Unlike {
@@ -310,26 +349,31 @@ fn unlike(a: &Picture, b: &Picture, apart: f32) -> Unlike {
         out.kept += usize::from(kept[0]);
         if kept[0] != kept[1] {
             out.thrown += 1;
-            out.first.get_or_insert((pixel, TARGETS));
+            out.first.get_or_insert(Seen { pixel, target: TARGETS, values: [[0; 4]; 2] });
             continue;
         }
-        let other = a.targets.iter().zip(&b.targets).position(|((written, a), (_, b))| {
-            (4 * pixel..4 * pixel + 4).any(|at| !alike(*written, a[at], b[at], apart))
-        });
-        if let Some(target) = other {
-            out.values += 1;
-            out.first.get_or_insert((pixel, target));
+        let mut furthest = 0.0f32;
+        for (target, ((written, a), (_, b))) in a.targets.iter().zip(&b.targets).enumerate() {
+            let values = [a, b].map(|of| [0, 1, 2, 3].map(|col| of[4 * pixel + col]));
+            let own = (0..4).map(|col| distance(*written, values[0][col], values[1][col])).fold(0.0, f32::max);
+            if own > apart {
+                out.first.get_or_insert(Seen { pixel, target, values });
+            }
+            furthest = furthest.max(own);
         }
+        out.values += usize::from(furthest > apart);
+        out.furthest = out.furthest.max(furthest);
     }
     out
 }
 
+#[derive(Default)]
 struct Sums {
     programs: usize,
     failed: usize,
     unlike: usize,
-    pixels: [usize; 2],
-    apart: [usize; 2],
+    empty: usize,
+    ways: [Unlike; 3],
 }
 
 #[test]
@@ -340,7 +384,7 @@ fn every_pixel_program_of_a_file_draws_alike_without_the_cards_weights() {
     println!("drawn by {name}");
     let programs = Mutex::new(Programs { file: BufReader::new(file), next: 0, slice: slice_asked_for() });
     let seeds = seeds_asked_for();
-    let sums = Mutex::new(Sums { programs: 0, failed: 0, unlike: 0, pixels: [0; 2], apart: [0; 2] });
+    let sums = Mutex::new(Sums::default());
     let one = || {
         as_the_card_asked_for();
         let mut board = Board::new(&device);
@@ -351,27 +395,15 @@ fn every_pixel_program_of_a_file_draws_alike_without_the_cards_weights() {
             let mut sums = sums.lock().expect("sums");
             match said {
                 Ok(None) => {}
-                Ok(Some((corners, both))) => {
+                Ok(Some((corners, ways))) => {
                     sums.programs += 1;
-                    let [flat, sloped] = both;
-                    for (n, u) in both.iter().enumerate() {
-                        sums.pixels[n] += u.kept;
-                        sums.apart[n] += u.thrown + u.values;
-                    }
-                    let wrong = flat.thrown + flat.values > 0;
+                    let wrong = ways.iter().zip(WAYS).any(|(u, (way, _))| way != Corners::InDepth && u.apart() > 0);
+                    let empty = ways.iter().any(|u| u.kept == 0);
                     sums.unlike += usize::from(wrong);
-                    println!(
-                        "{name}\t{}\t{}\tflat: {} kept, {} thrown by one, {} unlike\tsloped: {} kept, {} thrown by one, {} unlike{}",
-                        if wrong { "UNLIKE" } else { "same" },
-                        if corners { "corners" } else { "none" },
-                        flat.kept,
-                        flat.thrown,
-                        flat.values,
-                        sloped.kept,
-                        sloped.thrown,
-                        sloped.values,
-                        flat.first.map_or(String::new(), |(pixel, target)| format!("\tfirst at {pixel}, target {target}")),
-                    );
+                    sums.empty += usize::from(empty);
+                    let said = if wrong { "UNLIKE" } else if empty { "blank" } else { "same" };
+                    println!("{name}\t{said}\t{}{}", if corners { "corners" } else { "none" }, told(&ways));
+                    ways.into_iter().zip(&mut sums.ways).for_each(|(own, all)| all.add(own));
                 }
                 Err(why) => {
                     sums.failed += 1;
@@ -380,44 +412,54 @@ fn every_pixel_program_of_a_file_draws_alike_without_the_cards_weights() {
             }
         }
     };
-    let threads = std::env::var("COROQ_TEST_THREADS").map_or(4, |n| n.parse().expect("a number of threads"));
-    std::thread::scope(|scope| (0..threads).for_each(|_| drop(scope.spawn(one))));
-    let sums = sums.into_inner().expect("sums");
-    println!(
-        "{} programs drawn, {} of them unlike with equal corners, {} not drawn; pixels kept: {} with equal corners, {} unlike; \
-         {} with corners apart, {} unlike by more than 1/256",
-        sums.programs, sums.unlike, sums.failed, sums.pixels[0], sums.apart[0], sums.pixels[1], sums.apart[1]
-    );
-    assert_ne!(sums.programs, 0);
-    assert_eq!(sums.unlike, 0);
+    on_threads(one);
+    let Sums { programs, failed, unlike, empty, ways } = sums.into_inner().expect("sums");
+    println!("{programs} programs drawn, {unlike} of them unlike, {empty} without a pixel one way, {failed} not drawn{}", told(&ways));
+    assert_ne!(programs, 0);
+    assert_eq!(unlike, 0);
 }
 
-fn compared(board: &mut Board, container: &[u8], seeds: u32) -> Result<Option<(bool, [Unlike; 2])>, String> {
-    let native = drawable::pixel(container, false)?;
-    if !forms::reads_barycentrics(&native.dxil) {
-        return Ok(None);
-    }
-    let without = drawable::pixel(container, true)?;
-    if native.targets != without.targets {
-        return Err("other targets".to_owned());
-    }
-    let mut both = [Unlike::default(); 2];
+fn told(ways: &[Unlike; 3]) -> String {
+    ways.iter().zip(WAYS).map(|(u, (_, way))| format!("\t{way}: {}", u.text())).collect()
+}
+
+fn on_threads(one: impl Fn() + Sync) {
+    let threads = std::env::var("COROQ_TEST_THREADS").map_or(4, |n| n.parse().expect("a number of threads"));
+    std::thread::scope(|scope| {
+        for _ in 0..threads {
+            std::thread::Builder::new().stack_size(STACK).spawn_scoped(scope, &one).expect("a thread");
+        }
+    });
+}
+
+fn compared(board: &mut Board, container: &[u8], seeds: u32) -> Result<Option<(bool, [Unlike; 3])>, String> {
+    let mut ways = [Unlike::default(); 3];
+    let mut corners = false;
     for seed in 0..seeds {
-        for (sloped, sum) in both.iter_mut().enumerate() {
+        let native = drawable::pixel(container, false, seed)?;
+        if !forms::reads_barycentrics(&native.dxil) {
+            return Ok(None);
+        }
+        let without = drawable::pixel(container, true, seed)?;
+        if native.targets != without.targets {
+            return Err("other targets".to_owned());
+        }
+        if !native.ends && !board.warp {
+            return Err("a loop that nothing of ours ends: for WARP alone".to_owned());
+        }
+        corners |= forms::wants_corners(&without.dxil);
+        for ((way, _), sum) in WAYS.into_iter().zip(&mut ways) {
+            let most = if board.warp && way != Corners::InDepth { 0.0 } else { ROUNDED };
             let mut drawn = Vec::new();
             for pixel in [&native, &without] {
-                let ahead = drawable::ahead_of(&native, pixel, seed, sloped == 1)?;
+                let ahead = drawable::ahead_of(&native, pixel, seed, way)?;
                 let pipeline = board.pipeline(&ahead, pixel).map_err(|e| format!("no pipeline: {e}"))?;
                 drawn.push(board.drawn(Drawn::Triangles(&pipeline), pixel)?);
             }
-            let u = unlike(&drawn[0], &drawn[1], if sloped == 1 { APART } else { 0.0 });
-            sum.kept += u.kept;
-            sum.thrown += u.thrown;
-            sum.values += u.values;
-            sum.first = sum.first.or(u.first);
+            sum.add(unlike(&drawn[0], &drawn[1], most));
         }
     }
-    Ok(Some((forms::wants_corners(&without.dxil), both)))
+    Ok(Some((corners, ways)))
 }
 
 const FULL: Meshes = Meshes {
@@ -440,7 +482,7 @@ fn drawn_as_vertices(board: &mut Board, container: &[u8]) -> Result<Unlike, Stri
     let primitives = forms::groups(container).map_err(|e| e.to_string())?.primitives;
     let ms = shader("mesh", blake3::hash(container).to_hex().to_string(), own);
     let shaders = [ms.clone(), shader("pixel", "after".to_owned(), after)];
-    derived(&ms, Form::Corner, primitives, || vertices);
+    derived(&ms, Form::Corner, 3 * primitives, || vertices);
     let g = Asked { geometry: Geometry::Groups(FULL), pixel: Pixels::Bits }.state();
     let made = [
         HostPipeline::of_stages(&shaders, Some(&g), false),
@@ -450,7 +492,7 @@ fn drawn_as_vertices(board: &mut Board, container: &[u8]) -> Result<Unlike, Stri
         made.remove(&(ms.hash.clone(), None, Form::Corner));
     }
     let [own, vertices] = made.map(|made| made.map_err(reason));
-    let words = Drawable { dxil: Vec::new(), targets: vec![(0, Written::Words)], depth: false };
+    let words = Drawable { dxil: Vec::new(), targets: vec![(0, Written::Words)], depth: false, ends: true };
     let own = board.drawn(Drawn::Groups(&own?), &words)?;
     let vertices = board.drawn(Drawn::Groups(&vertices?), &words)?;
     Ok(unlike(&own, &vertices, 0.0))
@@ -464,7 +506,7 @@ fn every_mesh_program_of_a_file_draws_alike_as_vertices() {
     println!("drawn by {}", crate::host::adapter_name().expect("a card"));
     let device = &crate::host::host().expect("a device").device;
     let programs = Mutex::new(Programs { file: BufReader::new(file), next: 0, slice: slice_asked_for() });
-    let sums = Mutex::new(([0usize; 4], [0usize; 2]));
+    let sums = Mutex::new(([0usize; 4], Unlike::default()));
     let one = || {
         let mut board = Board::new(device);
         loop {
@@ -474,16 +516,13 @@ fn every_mesh_program_of_a_file_draws_alike_as_vertices() {
             }
             let name = crate::pipeline::containers::short_hash(blake3::hash(&container));
             let said = drawn_as_vertices(&mut board, &container);
-            let (programs, pixels) = &mut *sums.lock().expect("sums");
+            let (programs, all) = &mut *sums.lock().expect("sums");
             match said {
                 Ok(u) => {
-                    let apart = u.thrown + u.values;
-                    let kind = if apart > 0 { 1 } else if u.kept == 0 { 2 } else { 0 };
+                    let kind = if u.apart() > 0 { 1 } else if u.kept == 0 { 2 } else { 0 };
                     programs[kind] += 1;
-                    pixels[0] += u.kept;
-                    pixels[1] += apart;
-                    let first = u.first.map_or(String::new(), |(pixel, target)| format!("\tfirst at {pixel}, target {target}"));
-                    println!("{name}\t{}\t{} pixels, {apart} unlike{first}", ["same", "UNLIKE", "blank"][kind], u.kept);
+                    all.add(u);
+                    println!("{name}\t{}\t{}", ["same", "UNLIKE", "blank"][kind], u.text());
                 }
                 Err(why) => {
                     programs[3] += 1;
@@ -492,12 +531,11 @@ fn every_mesh_program_of_a_file_draws_alike_as_vertices() {
             }
         }
     };
-    let threads = std::env::var("COROQ_TEST_THREADS").map_or(4, |n| n.parse().expect("a number of threads"));
-    std::thread::scope(|scope| (0..threads).for_each(|_| drop(scope.spawn(one))));
-    let ([same, apart, blank, not_drawn], [kept, unlike]) = sums.into_inner().expect("sums");
+    on_threads(one);
+    let ([same, apart, blank, not_drawn], all) = sums.into_inner().expect("sums");
     println!(
-        "mesh programs drawn both ways: {same} alike, {apart} unlike, {blank} without a pixel, {not_drawn} not drawn; \
-         {kept} pixels, {unlike} unlike"
+        "mesh programs drawn both ways: {same} alike, {apart} unlike, {blank} without a pixel, {not_drawn} not drawn; {}",
+        all.text()
     );
     assert_ne!(same, 0);
     assert_eq!(apart, 0);

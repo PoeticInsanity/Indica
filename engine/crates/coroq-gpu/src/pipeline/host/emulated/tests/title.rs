@@ -7,7 +7,7 @@ use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::sync::Mutex;
 
 use coroq_shader::dxbc::{Container, FourCC};
-use coroq_shader::emit::emulated::{self as forms, Form, probe};
+use coroq_shader::emit::emulated::{self as forms, Form, drawable, probe};
 use coroq_shader::emit::validator::Validator;
 use coroq_shader::emit::{self, Vendor};
 use coroq_shader::HwStage;
@@ -20,6 +20,7 @@ const SLICE: &str = "COROQ_TEST_SLICE";
 const CARD: &str = "COROQ_TEST_CARD";
 const SEEDS: &str = "COROQ_TEST_SEEDS";
 const THREADS_TRIED: u32 = 6;
+const PIXELS_TRIED: u32 = 2;
 
 pub(super) fn as_the_card_asked_for() -> u32 {
     let asked = std::env::var(CARD).unwrap_or_else(|_| "nvidia".to_owned());
@@ -208,11 +209,82 @@ impl Check<'_> {
             Err(why) => self.wrong("other values", &why),
         }
     }
+
+    fn pixel_by_itself(&mut self) {
+        for seed in 0..self.seeds {
+            if !self.valid([false, true].map(|without_weights| Ok(drawable::pixel(self.container, without_weights, seed)?.dxil))) {
+                return;
+            }
+            match probe::same_pixels_by_themselves(self.container, seed, PIXELS_TRIED) {
+                Ok(same) => {
+                    self.told.add("compared: pixels", &self.name, same.pixels.into());
+                    self.told.add("compared: pixels thrown away", &self.name, same.thrown.into());
+                    self.told.add("compared: values of the pixels kept", &self.name, same.outputs.into());
+                    self.told.add("compared: pixels without an end", &self.name, same.unfinished.into());
+                }
+                Err(why) => self.wrong("other pixels", &why),
+            }
+        }
+    }
+
+    fn mesh_by_itself(&mut self) {
+        if !self.valid([false, true].map(|as_vertices| Ok(drawable::mesh(self.container, as_vertices)?.dxil))) {
+            return;
+        }
+        match probe::same_by_themselves(self.container, self.seeds, THREADS_TRIED) {
+            Ok(same) => {
+                self.add(format!("{} triangle", if same.corners > 0 { "with a" } else { "without any" }));
+                self.told.add("compared: corners", &self.name, same.corners.into());
+                self.told.add("compared: corners of no primitive", &self.name, same.left_out.into());
+                self.told.add("compared: outputs", &self.name, same.outputs.into());
+                self.told.add("compared: runs without an end", &self.name, same.unfinished.into());
+            }
+            Err(why) => self.wrong("other values", &why),
+        }
+    }
+
+    fn valid(&mut self, both: [Result<Vec<u8>, String>; 2]) -> bool {
+        if let [Err(why), Err(_)] = &both {
+            self.add(format!("left out: {why}"));
+            return false;
+        }
+        for (made, what) in both.into_iter().zip(["own", "emulated"]) {
+            match made.and_then(|mut dxil| self.validator.validate(&mut dxil)) {
+                Ok(()) => self.add(format!("{what} form by itself, valid")),
+                Err(why) if what == "own" && self.validator.validate(&mut self.native.to_vec()).as_ref() == Err(&why) => {
+                    self.add("own form, that the validator refuses in the title's program too".to_owned());
+                }
+                Err(why) => self.wrong(&format!("{what} form by itself"), &why),
+            }
+        }
+        true
+    }
 }
 
 #[test]
 #[ignore = "runs the console programs of the file named by COROQ_TEST_PROGRAMS, one container after the other, in an interpreter"]
 fn every_program_of_a_file_takes_its_form_and_keeps_its_values() {
+    each_program_of_the_file(|mut check, stage, dxil| {
+        check.add(format!("{stage:?} programs"));
+        match stage {
+            HwStage::Ms => check.mesh(),
+            HwStage::Ps if forms::reads_barycentrics(dxil) => check.pixel(),
+            _ => {}
+        }
+    });
+}
+
+#[test]
+#[ignore = "as the other, on the programs that a card can draw by themselves, without anything of the title's"]
+fn every_program_of_a_file_keeps_its_values_by_itself() {
+    each_program_of_the_file(|mut check, stage, dxil| match stage {
+        HwStage::Ms => check.mesh_by_itself(),
+        HwStage::Ps if forms::reads_barycentrics(dxil) => check.pixel_by_itself(),
+        _ => {}
+    });
+}
+
+fn each_program_of_the_file(look: impl Fn(Check, HwStage, &[u8]) + Sync) {
     let file = File::open(std::env::var_os(PROGRAMS).expect(PROGRAMS)).expect("the programs");
     let vendor = as_the_card_asked_for();
     let slice = slice_asked_for();
@@ -228,13 +300,7 @@ fn every_program_of_a_file_takes_its_form_and_keeps_its_values() {
                 Err(why) => told.add(format!("not translated: {why}"), &name, 1),
                 Ok(native) => {
                     let (validator, container, dxil) = (&mut validator, &container[..], &native.dxil[..]);
-                    let mut check = Check { seeds, told: &told, validator, vendor, container, native: dxil, name };
-                    check.add(format!("{:?} programs", native.stage));
-                    match native.stage {
-                        HwStage::Ms => check.mesh(),
-                        HwStage::Ps if forms::reads_barycentrics(&native.dxil) => check.pixel(),
-                        _ => {}
-                    }
+                    look(Check { seeds, told: &told, validator, vendor, container, native: dxil, name }, native.stage, dxil);
                 }
             }
         }

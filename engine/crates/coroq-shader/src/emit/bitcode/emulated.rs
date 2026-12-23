@@ -15,6 +15,8 @@ mod lanes;
 mod votes;
 mod weights;
 
+#[cfg(feature = "test-kernels")]
+pub(crate) use bare::Plan;
 pub(crate) use exchanges::{Exchanges, Rule};
 pub(crate) use lanes::{LaneRead, Lanes, Who};
 pub(crate) use weights::Ordinary;

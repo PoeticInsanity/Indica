@@ -7,7 +7,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use coroq_shader::HwStage;
-use coroq_shader::emit::emulated::drawable::{self, Written};
+use coroq_shader::emit::emulated::drawable::{self, Corners, Written};
 use coroq_shader::emit::key;
 
 use super::title::{PROGRAMS, slice_asked_for};
@@ -31,7 +31,7 @@ fn of_the_title(stage: &'static str, container: &[u8]) -> Arc<Shader> {
 }
 
 fn before_pixels(container: &[u8], g: &mut GraphicsState) -> Result<Arc<Shader>, String> {
-    let pixel = drawable::pixel(container, false)?;
+    let pixel = drawable::pixel(container, false, 0)?;
     for &(row, written) in &pixel.targets {
         g.targets.NumRenderTargets = g.targets.NumRenderTargets.max(row + 1);
         g.targets.RTFormats[row as usize] = match written {
@@ -40,7 +40,7 @@ fn before_pixels(container: &[u8], g: &mut GraphicsState) -> Result<Arc<Shader>,
             Written::Numbers => DXGI_FORMAT_R32G32B32A32_SINT,
         };
     }
-    Ok(shader("vertex", "ahead".to_owned(), drawable::ahead_of(&pixel, &pixel, 0, true)?.vertex))
+    Ok(shader("vertex", "ahead".to_owned(), drawable::ahead_of(&pixel, &pixel, 0, Corners::InDepth)?.vertex))
 }
 
 struct Tried {

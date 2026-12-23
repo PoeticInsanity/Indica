@@ -203,10 +203,14 @@ fn as_asked(s: &mut Shader) {
     };
     REFUSED.set(done.err());
     if done.is_err() {
-        *s = Shader::new(form != Form::Weights);
-        let entry = s.entry;
-        s.m.terminate(entry, Term::Ret);
+        nothing_left(s);
     }
+}
+
+fn nothing_left(s: &mut Shader) {
+    *s = Shader::new(!s.pixel);
+    let entry = s.entry;
+    s.m.terminate(entry, Term::Ret);
 }
 
 fn free_rows(taken: &[SigElement]) -> impl Iterator<Item = u32> + use<> {
