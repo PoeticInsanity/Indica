@@ -90,7 +90,8 @@ internal sealed partial class Shell {
     }
     static HashSet<string> Varied(IEnumerable<BenchRecord> runs) {
         var list = runs.ToList();
-        return new HashSet<string>(SetupVaries.Where(key => list.Select(r => r.Setting(key)).Where(v => v != null).Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1));
+        Func<BenchRecord,string,string> said = (r,key) => key == "reflex" && r.Setting(key) != null ? r.Setting("latency") + " " + r.Setting(key) : r.Setting(key);
+        return new HashSet<string>(SetupVaries.Where(key => list.Select(r => said(r,key)).Where(v => v != null).Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1));
     }
 
     string SettingName(string key) { return T("benchSet_" + key); }

@@ -597,6 +597,21 @@ impl Drop for Shown {
     }
 }
 
+struct OwnWait;
+
+impl OwnWait {
+    fn offered() -> OwnWait {
+        card::own_wait_as(Some(true));
+        OwnWait
+    }
+}
+
+impl Drop for OwnWait {
+    fn drop(&mut self) {
+        card::own_wait_as(None);
+    }
+}
+
 fn put(s: &mut State, key: &str, word: Option<&str>) {
     let i = model::option(s, key).expect("a setting of that name");
     s.opts[i].wanted = word.map(|word| s.opts[i].def.choices.iter().position(|c| c.text == word).expect("a choice of that name"));
@@ -849,6 +864,42 @@ fn the_balanced_preset_names_the_low_latency_of_the_card_only_where_it_is_on() {
         s.menu.launch = Some(editor::Launch { vendor_latency: true, ..model::launch(&s) });
         assert!(said(&s), "{card:?}");
     }
+    let _own = OwnWait::offered();
+    for card in [Tier::Amd, Tier::Intel] {
+        let _card = Shown::on(card);
+        assert!(presets::picker(&menu()).list.iter().any(|one| one.line.contains(&model::tr("menu.latency"))), "{card:?}");
+    }
+}
+
+#[test]
+fn the_engines_own_low_latency_is_offered_beside_the_one_of_the_cards_maker() {
+    let _own = OwnWait::offered();
+    for (card, maker) in [(Tier::Amd, "menu.antilag"), (Tier::Intel, "menu.xell")] {
+        let _card = Shown::on(card);
+        let mut s = menu();
+        let row = setting(&s, "reflex");
+        assert_eq!((model::label(&s, row), model::help(&s, row)), (model::tr("menu.latency"), model::tr("menu.latency.help")));
+        let names = [model::tr("off"), "Coroq".to_owned(), model::tr(maker)];
+        for (level, asked, now, waits) in [
+            (None, false, 1, Timing::None),
+            (Some("off"), false, 0, Timing::None),
+            (Some("off"), true, 0, Timing::None),
+            (Some("on"), false, 1, Timing::None),
+            (Some("on"), true, 2, Timing::Launch),
+            (Some("boost"), false, 1, Timing::None),
+            (Some("boost"), true, 2, Timing::Launch),
+        ] {
+            put(&mut s, "reflex", level);
+            s.menu.launch = Some(editor::Launch { vendor_latency: asked, ..model::launch(&s) });
+            let choices = model::choices(&s, row).unwrap();
+            assert_eq!((choices.look, choices.now), (Look::List, Some(now)), "{card:?}, {level:?}, {asked}");
+            assert_eq!(choices.names, names, "{card:?}, {level:?}, {asked}");
+            assert_eq!(model::waits(&s, row), waits, "{card:?}, {level:?}, {asked}");
+        }
+    }
+    let _card = Shown::on(Tier::Rtx50);
+    let s = menu();
+    assert_eq!(model::label(&s, setting(&s, "reflex")), model::tr("panel.reflex"));
 }
 
 #[test]

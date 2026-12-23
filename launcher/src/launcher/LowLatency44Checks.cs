@@ -9,7 +9,7 @@ using System.Linq;
 namespace Coroq {
 internal static class LowLatency44Checks {
     static readonly string[] Switches = { LowLatency.OneRowSwitch, LowLatency.AntiLagSwitch, LowLatency.XellSwitch, LowLatency.ProfileSwitch,
-        "COROQ_ANTILAG2_STATUS", "COROQ_REFLEX", "COROQ_OVERLAY_ADAPTER" };
+        LowLatency.OwnWaitSwitch, "COROQ_ANTILAG2_STATUS", "COROQ_REFLEX", "COROQ_OVERLAY_ADAPTER" };
     const long G = 1L << 30;
     const string AntiLag = LowLatency.AntiLag, Xell = LowLatency.Xell, Reflex = LowLatency.Reflex;
 
@@ -54,7 +54,37 @@ internal static class LowLatency44Checks {
             + " languages; set up by its own switch, then the player's request (vendor_latency), then the profile's lever, else on request; the row the player's,"
             + " locked only by its switch at 0, XeLL's refusal or the SDK's failure; the next launch said during a game that did not set it up; Off until asked,"
             + " a level writing reflex and vendor_latency (anti_lag on AMD); the switch set at the engine's start, never over a value there; Tuning, PS5 Pro,"
-            + " the recommendation and the CLI by card; " + LowLatency.OneRowSwitch + "=0 test.43's rows");
+            + " the recommendation and the CLI by card; " + LowLatency.OneRowSwitch + "=0 test.43's rows; with " + LowLatency.OwnWaitSwitch + "=1 the engine's own wait beside the maker's");
+    }
+
+    static void OwnWaitBody(Gpu amd,Gpu intel,Func<Gpu,string> tuned) {
+        Func<string,string> en = k => GameMenu.Tr("en",k);
+        Need(!LowLatency.Beside(AntiLag) && !LowLatency.Beside(Xell) && tuned(amd) == "off" && tuned(intel) == "off","the engine's own wait: not offered by default");
+        foreach (string code in Locale.Codes) {
+            string name = GameMenu.Tr(code,LowLatency.NameKey(LowLatency.Own)), help = GameMenu.Tr(code,"menu.latency.help");
+            Need(name != "" && !name.Contains(LowLatency.OwnName) && help.Contains(LowLatency.OwnName) && !help.Contains(name),code + ": the row's name and its help (" + name + ": " + help + ")");
+        }
+        Environment.SetEnvironmentVariable(LowLatency.OwnWaitSwitch,"1");
+        Need(LowLatency.Beside(AntiLag) && LowLatency.Beside(Xell) && !LowLatency.Beside(Reflex) && !LowLatency.Beside(null),"offered beside Anti-Lag 2 and XeLL, never beside Reflex");
+        Need(tuned(amd) == "on" && tuned(intel) == "on","offered: the recommendation turns the low latency on");
+        foreach (string maker in new[]{AntiLag,Xell}) {
+            string sw = maker == AntiLag ? LowLatency.AntiLagSwitch : LowLatency.XellSwitch;
+            Func<string,bool,Func<string,string>,int> shown = (reflex,asked,env) => LowLatency.ShownBeside(maker,reflex,asked,env);
+            Need(shown("off",false,Env()) == 0 && shown("off",true,Env()) == 0 && shown("bogus",true,Env()) == 0 && shown("on",false,Env()) == 1 && shown("boost",false,Env()) == 1
+                && shown("on",true,Env()) == 2 && shown("boost",true,Env()) == 2,maker + ": Off, the engine's own, the maker's once asked");
+            Need(shown("on",true,Env(sw,"0")) == 1 && shown("on",false,Env(sw,"1")) == 2 && shown("off",false,Env(sw,"1")) == 0 && shown("on",false,Env(LowLatency.ProfileSwitch,"1")) == 2
+                && shown("on",false,Env(LowLatency.ProfileSwitch,"0")) == 1,maker + ": a variable of the maker's first");
+            Need(LowLatency.OwnLock(maker,Env(),en) == null && LowLatency.OwnLock(maker,Env(sw,"0"),en) == null && LowLatency.OwnLock(maker,Env(sw,"1"),en).Contains(sw + "=1")
+                && LowLatency.OwnLock(maker,Env(LowLatency.ProfileSwitch,"1"),en).Contains(LowLatency.ProfileSwitch + "=1"),maker + ": the engine's own refused only where a variable sets the maker's");
+            var g = GraphicsSettings.Defaults(); g.AntiLag = false;
+            LowLatency.ChooseBeside(g,maker,2);
+            Need(g.Reflex == "on" && g.VendorLatency && g.AntiLag == (maker == AntiLag),maker + ": the maker's picked: reflex on, vendor_latency true, anti_lag lifted on AMD");
+            LowLatency.ChooseBeside(g,maker,1);
+            Need(g.Reflex == "on" && !g.VendorLatency && g.Field("vendor_latency") == null,maker + ": the engine's own picked: reflex on, vendor_latency no key");
+            LowLatency.ChooseBeside(g,maker,0);
+            Need(g.Reflex == "off" && !g.VendorLatency,maker + ": Off picked");
+        }
+        Environment.SetEnvironmentVariable(LowLatency.OwnWaitSwitch,null);
     }
 
     static void Body(string root) {
@@ -247,6 +277,7 @@ internal static class LowLatency44Checks {
         LowLatency.ApplyLaunch(vars,amd,true);
         Need(!vars.ContainsKey(LowLatency.AntiLagSwitch),"the switch at 0: nothing set at the engine's start");
         Environment.SetEnvironmentVariable(LowLatency.OneRowSwitch,null);
+        OwnWaitBody(amd,intel,tuned);
     }
 }
 
@@ -370,12 +401,54 @@ internal sealed partial class Shell {
                 need(row() == null && named(reflexName) == 0 && named(intelName) == 0 && shell.LatencyWords(shell.demoGraphics) == null,
                     code + ": " + LowLatency.OneRowSwitch + "=0: no latency row on Intel (" + rows() + ")");
                 Environment.SetEnvironmentVariable(LowLatency.OneRowSwitch,null);
+
+                Environment.SetEnvironmentVariable(LowLatency.OwnWaitSwitch,"1");
+                string ownRow = shell.M("menu.latency"), coroq = LowLatency.OwnName;
+                foreach (var one in new[]{ new { Build = amd, Name = amdName, Lifts = true }, new { Build = intel, Name = intelName, Lifts = false } }) {
+                    string card = code + ": " + one.Name + " beside the engine's own: ";
+                    one.Build(null,settings("on",false));
+                    need(named(ownRow) == 1 && named(one.Name) == 0 && row().Labels.SequenceEqual(new[]{off,coroq,one.Name}) && row().Kind == RowKind.Drop && row().Free && row().At == 1 && row().Rest == 1,
+                        card + "one row of three names, the engine's own in force (" + rows() + ": " + String.Join(", ",row().Labels) + ")");
+                    need(says(shell.M("menu.latency.help")) && says(shell.M("menu.when.live")) && row().When == SettingRow.Live && shell.LatencyWords(shell.demoGraphics) == ownRow,
+                        card + "its help, at once, named by the presets (" + String.Join(" | ",shell.RowSaid(id)) + ")");
+                    shell.playing = true; shell.playGame = shell.current;
+                    try {
+                        shell.launchedNext = NextLaunch.Of(shell.CurrentGraphics(),shell.OverlayText());
+                        shell.RowPick(id,one.Name);
+                        need(shell.demoGraphics.Reflex == "on" && shell.demoGraphics.VendorLatency && shell.demoGraphics.AntiLag == one.Lifts && row().At == 2 && row().When == SettingRow.Next && shell.RowWaits(id),
+                            card + "the maker's picked during a game waits for the next launch");
+                        shell.RowPick(id,off);
+                        need(shell.demoGraphics.Reflex == "off" && !shell.demoGraphics.VendorLatency && row().At == 0 && row().When == SettingRow.Live && !shell.RowWaits(id),card + "Off picked: at once");
+                        shell.RowPick(id,coroq);
+                        need(shell.demoGraphics.Reflex == "on" && !shell.demoGraphics.VendorLatency && row().At == 1 && row().When == SettingRow.Live && !shell.RowWaits(id),card + "the engine's own picked: at once");
+                        shell.RowPick(id,one.Name);
+                        shell.launchedNext = NextLaunch.Of(shell.CurrentGraphics(),shell.OverlayText());
+                        need(row().At == 2 && row().When == SettingRow.Live && !shell.RowWaits(id),card + "a game that started with the maker's: no mark");
+                        shell.RowPick(id,off);
+                        need(row().At == 0 && !shell.RowWaits(id),card + "Off in that game: at once");
+                        shell.RowPick(id,coroq);
+                        need(row().At == 1 && row().When == SettingRow.Next && shell.RowWaits(id),card + "the engine's own in that game: at the next launch");
+                    } finally { shell.playing = false; shell.playGame = null; shell.launchedNext = null; }
+                    string variable = one.Lifts ? LowLatency.AntiLagSwitch : LowLatency.XellSwitch;
+                    Func<string,string> by = value => GameMenu.Format(shell.M("menu.status.forced"),variable + "=" + value);
+                    foreach (string value in new[]{"0","1"}) {
+                        Environment.SetEnvironmentVariable(variable,value);
+                        one.Build(null,settings("on",true)); shell.demoGraphics.VendorLatency = true;
+                        need(row().Free && row().At == (value == "0" ? 1 : 2) && row().Off[value == "0" ? 2 : 1] == by(value) && row().Off[value == "0" ? 1 : 2] == null,card + variable + "=" + value + ": the other one refused");
+                        Environment.SetEnvironmentVariable(variable,null);
+                    }
+                }
+                amd(LowLatency44Checks.Caps(LowLatency.AntiLag,true,null,null,null,"failed"),settings("on",true)); shell.demoGraphics.VendorLatency = true;
+                need(row().Free && row().At == 2 && row().Off[2] == failed && says(failed),code + ": Anti-Lag 2 failed in the last game: its choice refused, the row free");
+                build("NVIDIA GeForce RTX 4070",0x10de,12,null,dlss);
+                need(named(reflexName) == 1 && named(ownRow) == 0,code + ": NVIDIA keeps Reflex's row (" + rows() + ")");
+                Environment.SetEnvironmentVariable(LowLatency.OwnWaitSwitch,null);
             }
         });
         Console.WriteLine("lowLatency44 (window): AMD Anti-Lag 2's row on an AMD card (free, Off until asked, On writing reflex, vendor_latency and anti_lag, Off both off,"
             + " no Boost with its reason, COROQ_ANTILAG2 at 1 and 0, the SDK's failure and sample, the next launch during a game without it), Intel XeLL's on an Intel card (free,"
             + " On written, no Boost, a game's refusal and COROQ_XELL=0), Reflex's on NVIDIA; XeLL named on AMD while XeSS generates; the presets' line and the CLI; " + LowLatency.OneRowSwitch + "=0"
-            + " test.43's switch on AMD and no row on Intel; English, French, Polish and Chinese");
+            + " test.43's switch on AMD and no row on Intel; the engine's own beside the maker's with " + LowLatency.OwnWaitSwitch + "=1; English, French, Polish and Chinese");
     }
 }
 }

@@ -336,6 +336,52 @@ fn the_console_of_a_game_can_be_changed_when_the_launcher_starts_it() {
     let _ = fs::remove_dir_all(alone("hard_tests::on_the_console_of_the_launcher", &[("COROQ_LAUNCHER", "1")]));
 }
 
+const WITH_THE_MAKERS: &str = "COROQ_TEST_STARTED_WITH_THE_MAKERS";
+
+#[test]
+#[ignore = "alone in its process"]
+fn one_low_latency_after_the_other() {
+    if home().is_none() {
+        return;
+    }
+    let here = if std::env::var_os(WITH_THE_MAKERS).is_some() { 2 } else { 1 };
+    let started = GAME.replace("\"version\":1", &format!("\"version\":1,\"reflex\":\"on\",\"vendor_latency\":{}", here == 2));
+    editor::observe(&serde_json::from_str(&started).unwrap());
+    let mut bench = Bench::new();
+    model::card::own_wait_as(Some(true));
+    for card in [Tier::Amd, Tier::Intel] {
+        model::card::shown_as(Some(card));
+        bench.start(&started, PANEL);
+        let row = Item::Setting(model::option(&bench.s, "reflex").unwrap());
+        let state = |bench: &Bench| {
+            let s = &bench.s;
+            (model::choices(s, row).unwrap().now, model::timing(s, row), model::waits(s, row), changes::shown(s))
+        };
+        let as_picked = |k: usize| match k != 0 && k != here {
+            true => (Some(k), Timing::Launch, Timing::Launch, true),
+            false => (Some(k), Timing::Live, Timing::None, false),
+        };
+        assert_eq!(state(&bench), as_picked(here), "{card:?}: as the game started");
+        for k in [0, here, 3 - here, 0, 3 - here, here, 3 - here] {
+            assert!(pick::choose(&mut bench.s, row, k), "{card:?}, {k}: {:?}", bench.s.menu.note);
+            assert_eq!(state(&bench), as_picked(k), "{card:?}, {k}");
+            let now = fields();
+            let written = (now["reflex"].as_str(), now.get("vendor_latency") == Some(&json!(true)));
+            assert_eq!(written, (Some(if k == 0 { "off" } else { "on" }), k == 2), "{card:?}, {k}");
+        }
+        changes::run(&mut bench.s, changes::Act::Discard);
+        assert_eq!(state(&bench), as_picked(here), "{card:?}: given up");
+        assert!(pick::reset(&mut bench.s, &[row]), "{card:?}: {:?}", bench.s.menu.note);
+        assert_eq!(state(&bench), as_picked(1), "{card:?}: put back to its default");
+    }
+}
+
+#[test]
+fn only_the_low_latency_of_the_cards_maker_waits_for_the_next_launch() {
+    let _ = fs::remove_dir_all(alone("hard_tests::one_low_latency_after_the_other", &[]));
+    let _ = fs::remove_dir_all(alone("hard_tests::one_low_latency_after_the_other", &[(WITH_THE_MAKERS, "1")]));
+}
+
 fn warp_row(bench: &Bench) -> (Option<usize>, Timing, Timing, bool) {
     let (s, row) = (&bench.s, Item::FrameWarp);
     (model::choices(s, row).unwrap().now, model::timing(s, row), model::waits(s, row), changes::shown(s))

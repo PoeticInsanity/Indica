@@ -862,6 +862,8 @@
   "menu.xell": "Intel XeLL",
   "menu.xell.help": "Réduit le délai entre l’action et l’image sur les cartes Intel.",
   "menu.xell.with_xess": "Intel XeLL tant que XeSS génère des images",
+  "menu.latency": "Faible latence",
+  "menu.latency.help": "Réduit le délai entre l’action et l’image. Le choix Coroq agit tout de suite, celui du fabricant au prochain lancement.",
   "menu.latency.no_boost": "Pas de Boost sur cette carte.",
   "menu.reflex.with_fg": "La génération d’images garde Reflex activé.",
   "search.menu.antilag": "anti-lag, latence, délai, amd, radeon",

@@ -173,7 +173,7 @@ fn reconstruction_lock(forced: Option<bool>, locked: Option<RrReason>) -> Option
 fn setting(s: &State, i: usize) -> Option<String> {
     let o = &s.opts[i];
     let maker = (o.def.target == Target::Reflex).then(card::latency_row).flatten();
-    if let Some(row) = maker
+    if let Some(row) = maker.filter(|_| card::latency_beside().is_none())
         && let Some(lock) = card::latency_lock(row)
     {
         return Some(lock);
@@ -235,6 +235,7 @@ pub(in crate::settings::menu) fn entry_reason(s: &State, i: usize, entry: Entry)
     match entry {
         Entry::Choice(k) | Entry::Size(Size { way: Way::Listed(k), .. }) => setting_choice(s, i, k),
         Entry::Size(_) => None,
+        Entry::Maker => card::latency_beside().and_then(card::latency_lock),
         Entry::UltraQuality => {
             let scale = option(s, "render_scale")?;
             let k = s.opts[scale].def.choices.iter().position(|c| c.text == choices::ULTRA_QUALITY)?;
@@ -248,6 +249,7 @@ pub(in crate::settings::menu) fn setting_choice(s: &State, i: usize, index: usiz
     let value = o.def.choices.get(index)?.value;
     let v = value as u32;
     match o.def.target {
+        Target::Reflex if v == 1 => card::latency_beside().and_then(card::own_wait_lock),
         Target::Reflex if v == 2 && card::latency_row().is_some_and(|row| !row.boost()) => Some(tr("menu.latency.no_boost")),
         Target::Reflex if v == 0 && card::reflex_held_on(s) => Some(tr("menu.reflex.with_fg")),
         Target::OutputSize { .. } if !output_starts(value) && !card::preview() => Some(not_available()),

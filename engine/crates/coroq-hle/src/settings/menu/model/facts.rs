@@ -49,7 +49,11 @@ pub(in crate::settings::menu) fn facts(s: &State, item: Item) -> Vec<String> {
             Target::TextureDetail => said.extend(small_card(small_profile::step())),
             Target::Reflex if reflex::xell_takes_over_with_xess() => said.push(tr("menu.xell.with_xess")),
             Target::Reflex if card::reflex_held_on(s) => said.push(tr("menu.reflex.with_fg")),
-            Target::Reflex if card::latency_row() == Some(Row::AntiLag) => said.extend(anti_lag()),
+            Target::Reflex => {
+                let kept_out = card::latency_beside().filter(|&row| card::latency_on(s, i) && card::latency_by_maker(s, row));
+                said.extend(kept_out.and_then(card::latency_lock));
+                said.extend((card::latency_row() == Some(Row::AntiLag)).then(anti_lag).into_iter().flatten());
+            }
             Target::FrameGeneration => generation(s, i, &mut said),
             Target::FrameGenerator => {
                 said.extend(without_dlss(s, i));

@@ -80,10 +80,11 @@ struct Scene {
     card: Tier,
     graphics: Value,
     panel: &'static str,
+    own_wait: bool,
 }
 
 fn scene(name: &'static str, card: Tier, graphics: Value) -> Scene {
-    Scene { name, card, graphics, panel: "" }
+    Scene { name, card, graphics, panel: "", own_wait: false }
 }
 
 fn scenes() -> Vec<Scene> {
@@ -140,6 +141,13 @@ fn scenes() -> Vec<Scene> {
                 car_camera = \"console\"\n[dlc]\nenabled = false\n",
         ..scene("rtx50 panel", Tier::Rtx50, json!({}))
     });
+    let own_wait = [
+        scene("amd own wait", Tier::Amd, json!({ "upscaler": "auto" })),
+        scene("amd own wait, the maker's asked", Tier::Amd, json!({ "upscaler": "auto", "vendor_latency": true })),
+        scene("amd own wait off", Tier::Amd, json!({ "upscaler": "auto", "reflex": "off" })),
+        scene("intel own wait", Tier::Intel, json!({ "upscaler": "auto" })),
+    ];
+    all.extend(own_wait.map(|scene| Scene { own_wait: true, ..scene }));
     all
 }
 
@@ -320,6 +328,7 @@ impl Bench {
 
     fn put(&mut self, scene: &Scene) {
         card::shown_as(Some(scene.card));
+        card::own_wait_as(Some(scene.own_wait));
         self.graphics = json_text(&starts_as(scene));
         self.panel = scene.panel.to_owned();
         let (graphics, panel) = (self.graphics.clone(), self.panel.clone());
@@ -544,6 +553,9 @@ fn rows_of_every_scene() {
             "scene": scene.name, "card": scene.card.word(), "graphics": starts_as(&scene), "panel": scene.panel,
             "gone": gone, "hidden": hidden, "rows": rows,
         });
+        if scene.own_wait {
+            told["own_wait"] = json!(true);
+        }
         if all.is_empty() {
             let (names, labels) = keys();
             told["panel_at_rest"] = json!(panel_at_rest());

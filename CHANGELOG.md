@@ -53,6 +53,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   ray tracing structures the game's files hold ready made, and how many calls build behind a wait of their own.
 - **Diagnostics:** `COROQ_D3D12_WARP_DLL=<file>`, for tests only, takes the software card of `COROQ_D3D12_WARP=1` from
   that file, such as the newer one Microsoft publishes apart from Windows.
+- **Launcher and in-game menu:** `COROQ_TICK_PACE=1`, for trials, now also offers the engine's own low latency on AMD and
+  Intel cards, beside Anti-Lag 2 or XeLL: Off, Coroq, or the one of the card's maker. Coroq's works at once and asks
+  nothing of the driver; the maker's starts at the next launch. It steps aside while the maker's works, and takes its
+  place when the driver refuses it. Off for everyone, as before.
 
 ### Changed
 

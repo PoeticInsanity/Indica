@@ -30,6 +30,7 @@ use coroq_gpu::presentation::{
     display::{self, Aspect, Shape, WideUi},
     framegen::automatic,
     hdr,
+    low_latency::Row,
     upscale::{regeneration, rr},
 };
 use coroq_gpu::submission::frame;
@@ -134,6 +135,7 @@ pub(in crate::settings::menu) fn fps(rate: &str) -> String {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::settings::menu) enum Entry {
     Choice(usize),
+    Maker,
     UltraQuality,
     Size(Size),
 }
@@ -219,6 +221,8 @@ pub(in crate::settings::menu) fn ultra_quality(s: &State) -> bool {
 
 pub(in crate::settings::menu) fn name(s: &State, i: usize, entry: Entry) -> String {
     match entry {
+        Entry::Maker => card::latency_row().map_or_else(String::new, |row| tr(row.label_key())),
+        Entry::Choice(k) if beside(&s.opts[i]).is_some() && s.opts[i].def.choices[k].value != 0.0 => "Coroq".into(),
         Entry::UltraQuality => tr("choice.ultra_quality"),
         Entry::Size(size) if display::next_monitor() == Some(size.pixels) => tell("menu.size.native", &[&size_words(size.pixels)]),
         Entry::Size(size) => size_words(size.pixels),
@@ -284,10 +288,25 @@ fn list_or(arrows: Look) -> Look {
     if *LISTS { Look::List } else { arrows }
 }
 
+fn beside(o: &Opt) -> Option<Row> {
+    (o.def.target == Target::Reflex).then(card::latency_beside).flatten()
+}
+
+fn latency(s: &State, i: usize, k: usize) -> Entry {
+    let o = &s.opts[i];
+    match beside(o) {
+        Some(row) if card::latency_on(s, i) && card::latency_by_maker(s, row) => Entry::Maker,
+        Some(_) if card::latency_on(s, i) => Entry::Choice(o.def.choices.iter().position(|c| c.value == 1.0).unwrap_or(k)),
+        _ => Entry::Choice(k),
+    }
+}
+
 fn look(o: &Opt) -> Look {
     let key = o.def.key;
     if o.def.choices.len() == 2 && o.def.choices.iter().all(|c| matches!(c.text, "off" | "on")) {
         Look::Switch
+    } else if beside(o).is_some() {
+        list_or(Look::Steps)
     } else if SEGMENTS.contains(&key) {
         Look::Segments
     } else if SLIDERS.contains(&key) {
@@ -310,7 +329,10 @@ pub(in crate::settings::menu) fn offered(s: &State, i: usize) -> Vec<Entry> {
         return sizes::sizes(s, i).all.into_iter().map(Entry::Size).collect();
     }
     let mut all = entries(&s.opts[i]);
-    if look(&s.opts[i]) == Look::Segments {
+    if beside(&s.opts[i]).is_some() {
+        all.truncate(2);
+        all.push(Entry::Maker);
+    } else if look(&s.opts[i]) == Look::Segments {
         let now = shown(s, i).map(Entry::Choice);
         all.retain(|&entry| Some(entry) == now || super::locks::entry_reason(s, i, entry).is_none());
     }
@@ -321,7 +343,7 @@ fn parts_of(s: &State, i: usize, all: &[Entry], now: Option<usize>) -> (usize, u
     let share = |entry: &Entry| match *entry {
         Entry::UltraQuality => 0.77,
         Entry::Choice(k) => s.opts[i].def.choices[k].value,
-        Entry::Size(_) => 0.,
+        Entry::Size(_) | Entry::Maker => 0.,
     };
     let modes: Vec<f64> = all.iter().map(share).filter(|&share| share > 0.).collect();
     let lit = now.map_or(0, |at| match share(&all[at]) {
@@ -341,7 +363,7 @@ fn setting(s: &State, i: usize) -> Choices {
     let entry = match shown(s, i) {
         _ if ultra => Some(Entry::UltraQuality),
         _ if sized(o) => Some(Entry::Size(sizes::sizes(s, i).now)),
-        now => now.map(Entry::Choice),
+        now => now.map(|k| latency(s, i, k)),
     };
     let now = entry.and_then(|entry| all.iter().position(|&e| e == entry));
     let mut choices = Choices::new(all.iter().map(|&entry| name(s, i, entry)).collect(), now, look(o));

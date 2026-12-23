@@ -344,6 +344,7 @@ internal sealed partial class Shell {
         if (AdapterSettings.Enabled && SettingsGpu == null) return null;
         var g = n.G; var s = Setting("reflex");
         string maker = LatencyMaker();
+        if (LowLatency.Beside(maker)) return OwnLatencyLine(n,maker);
         var levels = new[]{M("off"),M("on"),GameMenu.Choice("boost",locale.Code)};
         if (maker != null) {
             var caps = LatencyCapabilities();

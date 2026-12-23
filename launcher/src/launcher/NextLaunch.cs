@@ -54,6 +54,7 @@ internal static class NextLaunch {
         return Said(now,Generator) ? !loaded && (!was || Said(now,Generates)) : loaded;
     }
     internal static bool Said(Dictionary<string,string> said,string key) { string v; return said.TryGetValue(key,out v) && v != ""; }
+    internal static bool On(Dictionary<string,string> said,string key) { string v; return said.TryGetValue(key,out v) && v == "true"; }
     static string Word(object v) {
         if (v == null) return "";
         if (v is bool) return (bool)v ? "true" : "false";

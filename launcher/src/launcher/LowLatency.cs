@@ -9,6 +9,7 @@ internal static class LowLatency {
     internal const string AntiLagSwitch = "COROQ_ANTILAG2";
     internal const string XellSwitch = "COROQ_XELL";
     internal const string ProfileSwitch = "COROQ_VENDOR_LATENCY_DEFAULT";
+    internal const string OwnWaitSwitch = "COROQ_TICK_PACE", Own = "coroq", OwnName = "Coroq";
     internal const string Reflex = "reflex", AntiLag = "anti_lag", Xell = "xell";
     internal const string NoBoostRefusal = "AMD Anti-Lag 2 has no Boost", XellNoBoostRefusal = "Intel XeLL has no Boost";
     internal const string NvidiaRefusal = "NVIDIA Reflex needs an NVIDIA card";
@@ -41,7 +42,13 @@ internal static class LowLatency {
         return row == AntiLag || row == Xell ? row : null;
     }
 
-    internal static string NameKey(string maker) { return maker == AntiLag ? "menu.antilag" : maker == Xell ? "menu.xell" : "panel.reflex"; }
+    internal static bool? OwnWaitForTests;
+    internal static bool Beside(string maker) {
+        if (maker != AntiLag && maker != Xell) return false;
+        return OwnWaitForTests ?? Asked(Environment.GetEnvironmentVariable(OwnWaitSwitch)) ?? false;
+    }
+
+    internal static string NameKey(string maker) { return maker == Own ? "menu.latency" : maker == AntiLag ? "menu.antilag" : maker == Xell ? "menu.xell" : "panel.reflex"; }
     internal static string HelpKey(string maker) { return maker == AntiLag ? "menu.antilag.help" : maker == Xell ? "menu.xell.help" : "panel.help.reflex"; }
     internal static bool HasBoost(string maker) { return maker != AntiLag && maker != Xell; }
 
@@ -107,8 +114,30 @@ internal static class LowLatency {
         if (maker == AntiLag && index != 0 && !g.AntiLag) g.AntiLag = true;
     }
 
+    static string MakerSet(string maker,Func<string,string> env) {
+        bool? own = Asked(env(SwitchOf(maker)));
+        if (own != null) return SwitchOf(maker) + (own.Value ? "=1" : "=0");
+        return Asked(env(ProfileSwitch)) == true ? ProfileSwitch + "=1" : null;
+    }
+    internal static bool Fixed(string maker,Func<string,string> env) { return MakerSet(maker,env) != null; }
+    static bool ByMaker(string maker,bool asked,Func<string,string> env) {
+        string set = MakerSet(maker,env);
+        return set == null ? asked : set.EndsWith("=1",StringComparison.Ordinal);
+    }
+    internal static string OwnLock(string maker,Func<string,string> env,Func<string,string> m) {
+        return ByMaker(maker,false,env) ? GameMenu.Format(m("menu.status.forced"),MakerSet(maker,env)) : null;
+    }
+    internal static int ShownBeside(string maker,string reflex,bool asked,Func<string,string> env) {
+        return Array.IndexOf(GraphicsSettings.Reflexes,reflex) < 1 ? 0 : ByMaker(maker,asked,env) ? 2 : 1;
+    }
+    internal static void ChooseBeside(GraphicsSettings g,string maker,int index) {
+        if (index == 2) { Choose(g,maker,1); return; }
+        g.Reflex = GraphicsSettings.Reflexes[index]; g.VendorLatency = false;
+    }
+
     internal static bool ArmedByDefault(Gpu gpu) {
         string maker = gpu == null || !OneRow ? null : RowOfVendor(gpu.vendor);
+        if (Beside(maker)) return true;
         if (maker != AntiLag && maker != Xell) return false;
         return UnarmedBy(maker,Environment.GetEnvironmentVariable(SwitchOf(maker)),false,Environment.GetEnvironmentVariable(ProfileSwitch)) == null;
     }

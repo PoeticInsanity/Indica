@@ -28,6 +28,7 @@ thread_local! {
 
 #[cfg(test)]
 thread_local! {
+    static OWN_WAIT: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
     pub(in crate::settings::menu) static ANOTHER_PRESENTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
@@ -67,7 +68,40 @@ pub(super) fn latency_row() -> Option<Row> {
     row.filter(|&r| r != Row::Reflex)
 }
 
+fn own_wait(row: Row) -> bool {
+    #[cfg(test)]
+    if let Some(on) = OWN_WAIT.get() {
+        return on;
+    }
+    low_latency::own_wait_beside(row)
+}
+
+pub(in crate::settings::menu) fn latency_beside() -> Option<Row> {
+    latency_row().filter(|&row| own_wait(row))
+}
+
+fn maker_set(row: Row) -> Option<(&'static str, bool)> {
+    let set = low_latency::maker_switched(row).filter(|_| !preview())?;
+    let by_the_launcher = set.1 && super::editor::startup().vendor_latency;
+    (!by_the_launcher).then_some(set)
+}
+
+pub(super) fn latency_by_maker(s: &super::State, row: Row) -> bool {
+    maker_set(row).map_or_else(|| super::launch(s).vendor_latency, |(_, on)| on)
+}
+
+pub(super) fn own_wait_lock(row: Row) -> Option<String> {
+    maker_set(row).filter(|&(_, on)| on).map(|(switch, _)| super::tell("menu.status.forced", &[&format!("{switch}=1")]))
+}
+
+pub(super) fn latency_on(s: &super::State, i: usize) -> bool {
+    super::choices::in_force(s, i).is_none_or(|k| s.opts[i].def.choices[k].value != 0.0)
+}
+
 pub(super) fn latency_visible() -> bool {
+    if latency_beside().is_some() {
+        return true;
+    }
     match latency_row() {
         Some(Row::AntiLag) => {
             preview()
@@ -127,14 +161,21 @@ fn switched_note(why: Unarmed) -> String {
 }
 
 pub(in crate::settings::menu) fn latency_off(s: &super::State, i: usize) -> bool {
-    if s.opts[i].def.target != Target::Reflex {
+    if s.opts[i].def.target != Target::Reflex || latency_beside().is_some() {
         return false;
     }
     latency_row().is_some_and(|row| latency_shows_off(row, latency_waits(s, row), super::launch(s).vendor_latency, antilag::allowed()))
 }
 
 pub(in crate::settings::menu) fn latency_waiting(s: &super::State, i: usize) -> bool {
-    s.opts[i].def.target == Target::Reflex && latency_row().is_some_and(|row| latency_waits(s, row))
+    if s.opts[i].def.target != Target::Reflex {
+        return false;
+    }
+    if let Some(row) = latency_beside() {
+        let changed = super::launch(s).vendor_latency != super::editor::startup().vendor_latency;
+        return changed && maker_set(row).is_none() && latency_on(s, i);
+    }
+    latency_row().is_some_and(|row| latency_waits(s, row))
 }
 
 pub(in crate::settings::menu) fn latency_pick(s: &super::State, i: usize, to: super::Pick) -> Option<(bool, bool)> {
@@ -143,6 +184,9 @@ pub(in crate::settings::menu) fn latency_pick(s: &super::State, i: usize, to: su
         return None;
     }
     let row = latency_row()?;
+    if latency_beside().is_some() {
+        return Some((false, false));
+    }
     let level = to.is_none_or(|k| def.choices[k].value != 0.0);
     Some((level, level && row == Row::AntiLag && !antilag::allowed()))
 }
@@ -171,6 +215,11 @@ pub(super) fn preview() -> bool {
 #[cfg(any(test, feature = "overlay-shot"))]
 pub(in crate::settings) fn shown_as(card: Option<Tier>) {
     SIMULATED.set(card);
+}
+
+#[cfg(test)]
+pub(in crate::settings) fn own_wait_as(on: Option<bool>) {
+    OWN_WAIT.set(on);
 }
 
 pub(super) fn neural_waits() -> bool {

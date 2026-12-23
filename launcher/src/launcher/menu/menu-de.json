@@ -862,6 +862,8 @@
   "menu.xell": "Intel XeLL",
   "menu.xell.help": "Verringert die Verzögerung zwischen Eingabe und Bild auf Intel-Karten.",
   "menu.xell.with_xess": "Intel XeLL, solange XeSS Bilder generiert",
+  "menu.latency": "Niedrige Latenz",
+  "menu.latency.help": "Verringert die Verzögerung zwischen Eingabe und Bild. Coroq wirkt sofort, die Technik des Kartenherstellers ab dem nächsten Start.",
   "menu.latency.no_boost": "Kein Boost auf dieser Karte.",
   "menu.reflex.with_fg": "Die Bildgenerierung hält Reflex eingeschaltet.",
   "search.menu.antilag": "anti-lag, latenz, verzögerung, amd, radeon",

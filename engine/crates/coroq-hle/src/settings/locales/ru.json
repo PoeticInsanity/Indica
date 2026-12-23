@@ -1086,6 +1086,8 @@
   "menu.xell": "Intel XeLL",
   "menu.xell.help": "Снижает задержку между вводом и изображением на картах Intel.",
   "menu.xell.with_xess": "Intel XeLL, пока XeSS генерирует кадры",
+  "menu.latency": "Низкая задержка",
+  "menu.latency.help": "Снижает задержку между вводом и изображением. Вариант Coroq действует сразу, вариант производителя карты — при следующем запуске.",
   "menu.latency.no_boost": "Режима Boost на этой карте нет.",
   "menu.reflex.with_fg": "Генерация кадров держит Reflex включённым.",
   "search.menu.antilag": "anti-lag, задержка, латентность, amd, radeon",

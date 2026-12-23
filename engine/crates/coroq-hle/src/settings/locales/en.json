@@ -1086,6 +1086,8 @@
   "menu.xell": "Intel XeLL",
   "menu.xell.help": "Lowers the delay between input and picture on Intel cards.",
   "menu.xell.with_xess": "Intel XeLL while XeSS generates frames",
+  "menu.latency": "Low latency",
+  "menu.latency.help": "Lowers the delay between input and picture. The Coroq choice works at once, the card maker’s at the next launch.",
   "menu.latency.no_boost": "No Boost on this card.",
   "menu.reflex.with_fg": "Frame generation keeps Reflex on.",
   "search.menu.antilag": "anti-lag, latency, input lag, amd, radeon",

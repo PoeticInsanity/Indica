@@ -63,6 +63,16 @@ internal sealed partial class Shell {
             need(old == (card.Maker == null ? "TAA ×2, Reflex on" : "TAA ×2") && (shell.SettingWords(run,"reflex") == null) == (card.Maker != null),"a run of an older launcher: " + old);
             if (card.Maker != null) run.Settings["latency"] = card.Maker;
             need(shell.LatencyName(run) == card.Said && shell.SetupWords(run,new[]{"reflex"}) == "TAA ×2, " + card.Said + " on","named: " + shell.SetupWords(run,new[]{"reflex"}));
+            if (card.Maker == null) continue;
+            LowLatency.OwnWaitForTests = true;
+            try {
+                var ours = written(false,"dynamic"); var makers = written(true,"dynamic");
+                need(ours.Get("latency") as string == LowLatency.Own && ours.Get("reflex") as string == "on" && makers.Get("latency") as string == card.Maker && makers.Get("reflex") as string == "on",
+                    "the engine's own beside it: " + ours.Get("latency") + " " + ours.Get("reflex") + ", " + makers.Get("latency") + " " + makers.Get("reflex"));
+            } finally { LowLatency.OwnWaitForTests = null; }
+            var own = FlownRun("latency-own",null,50); own.Settings["gpu"] = card.Name; own.Settings["reflex"] = "on"; own.Settings["latency"] = LowLatency.Own;
+            need(shell.SetupWords(own,new[]{"reflex"}) == "TAA ×2, Low latency on" && Varied(new[]{run,own}).Contains("reflex") && !Varied(new[]{own,own}).Contains("reflex"),
+                "a run with each told apart: " + shell.SetupWords(own,new[]{"reflex"}));
         }
     }
     static void PerfSessionChecks(string home) {

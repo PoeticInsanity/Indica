@@ -1086,6 +1086,8 @@
   "menu.xell": "Intel XeLL",
   "menu.xell.help": "减少 Intel 显卡的输入延迟。",
   "menu.xell.with_xess": "XeSS 生成帧时使用 Intel XeLL",
+  "menu.latency": "低延迟",
+  "menu.latency.help": "减少输入延迟。Coroq 选项立即生效，显卡厂商的选项在下次启动时生效。",
   "menu.latency.no_boost": "此显卡无 Boost 模式。",
   "menu.reflex.with_fg": "帧生成会保持 Reflex 开启。",
   "search.menu.antilag": "anti-lag, 延迟, 输入延迟, amd, radeon",

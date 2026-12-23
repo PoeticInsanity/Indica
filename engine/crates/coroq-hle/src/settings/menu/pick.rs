@@ -22,8 +22,10 @@ use super::refused;
 use coroq_gpu::overlay::{self, menu::Timing};
 use coroq_gpu::presentation::framegen::offer::Tier;
 use coroq_gpu::presentation::{
+    antilag,
     display::{self, Aspect, Mode, Shape, WideUi},
     hdr,
+    low_latency::Row,
 };
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -87,12 +89,22 @@ fn one(s: &State, i: usize, to: Pick) -> Change {
 fn of_setting(s: &State, i: usize, entry: Entry) -> Change {
     match entry {
         Entry::Choice(k) => one(s, i, Some(k)),
+        Entry::Maker => of_the_maker(s, i),
         Entry::Size(size) => of_size(i, size),
         Entry::UltraQuality => {
             let picks = [place(s, "render_scale", ULTRA_QUALITY), place(s, "upscaler_mode", "custom")];
             Change { picks: picks.into_iter().flatten().collect(), fields: Vec::new() }
         }
     }
+}
+
+fn of_the_maker(s: &State, i: usize) -> Change {
+    let on = s.opts[i].def.choices.iter().position(|c| c.value == 1.0);
+    let mut fields = vec![(editor::VENDOR_LATENCY.into(), Some(json!(true)))];
+    if card::latency_beside() == Some(Row::AntiLag) && !antilag::allowed() {
+        fields.push((editor::ANTI_LAG.into(), Some(json!(true))));
+    }
+    Change { picks: vec![(i, on)], fields }
 }
 
 fn output(size: Option<[u32; 2]>, lines: Option<u32>) -> [(String, Option<Value>); 3] {

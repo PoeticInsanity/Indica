@@ -1086,6 +1086,8 @@
   "menu.xell": "Intel XeLL",
   "menu.xell.help": "Riduce il ritardo tra input e immagine sulle schede Intel.",
   "menu.xell.with_xess": "Intel XeLL mentre XeSS genera fotogrammi",
+  "menu.latency": "Bassa latenza",
+  "menu.latency.help": "Riduce il ritardo tra input e immagine. L’opzione Coroq agisce subito, quella del produttore al prossimo avvio.",
   "menu.latency.no_boost": "Nessun Boost su questa scheda.",
   "menu.reflex.with_fg": "La generazione di fotogrammi mantiene Reflex attivo.",
   "search.menu.antilag": "anti-lag, latenza, ritardo, amd, radeon",

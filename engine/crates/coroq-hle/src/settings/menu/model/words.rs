@@ -68,6 +68,7 @@ fn own_words(o: &Opt, about: bool) -> String {
         "upscaler_sharpening" => ("panel.sharpen", "ui.help.sharpen"),
         "frame_generation" => ("panel.frame_generation", generation_help(row())),
         "frame_generator" => ("ui.generator", "ui.help.generator"),
+        "reflex" if card::latency_beside().is_some() => ("menu.latency", "menu.latency.help"),
         "reflex" => (row().label_key(), row().help_key()),
         "texture_detail" => ("ui.texture", "ui.help.texture"),
         _ => return if about { o.def.about } else { o.def.label }.into(),
