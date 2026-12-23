@@ -119,6 +119,10 @@ const MARKS: [f32; 3] = [14.0, 28.0, 17.0];
 
 const COPPER_FROM: f32 = 24.0;
 
+const STEPS: usize = 4;
+
+const STEPPED_UNDER: f32 = 24.0;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Mark {
     Small = 0,
@@ -193,6 +197,7 @@ pub(crate) struct Face {
     pub descent: f32,
     pub cap: f32,
     glyphs: Vec<Option<Glyph>>,
+    stepped: Vec<Option<[Glyph; STEPS - 1]>>,
     extra: &'static [char],
     guests: Arc<[char]>,
 }
@@ -207,6 +212,15 @@ impl Face {
 
     pub fn own(&self, c: char) -> Option<&Glyph> {
         self.glyphs[self.place(c)?].as_ref()
+    }
+
+    pub fn at(&self, c: char, pen: f32) -> Option<(&Glyph, f32)> {
+        let glyph = self.glyph(c)?;
+        let Some(stepped) = slot(c).and_then(|s| self.stepped.get(s)?.as_ref()) else { return Some((glyph, pen.round())) };
+        let steps = (pen * STEPS as f32).round();
+        let whole = (steps / STEPS as f32).floor();
+        let step = (steps - whole * STEPS as f32) as usize;
+        Some((if step == 0 { glyph } else { &stepped[step - 1] }, whole))
     }
 
     fn place(&self, c: char) -> Option<usize> {
@@ -294,7 +308,7 @@ fn family(collection: &IDWriteFontCollection, names: &[PCWSTR]) -> Option<(IDWri
 
 type Bitmap = (windows::Win32::Foundation::RECT, Vec<u8>);
 
-fn rasterize(factory: &IDWriteFactory, face: &IDWriteFontFace, size: f32, index: u16) -> Option<Bitmap> {
+fn rasterize(factory: &IDWriteFactory, face: &IDWriteFontFace, size: f32, index: u16, from: f32) -> Option<Bitmap> {
     let advance = 0.0f32;
     let run = DWRITE_GLYPH_RUN {
         fontFace: std::mem::ManuallyDrop::new(Some(face.clone())),
@@ -316,7 +330,7 @@ fn rasterize(factory: &IDWriteFactory, face: &IDWriteFontFace, size: f32, index:
                     DWRITE_MEASURING_MODE_NATURAL,
                     DWRITE_GRID_FIT_MODE_DEFAULT,
                     DWRITE_TEXT_ANTIALIAS_MODE_GRAYSCALE,
-                    0.0,
+                    from,
                     0.0,
                 )
                 .ok()?;
@@ -339,7 +353,7 @@ fn rasterize(factory: &IDWriteFactory, face: &IDWriteFontFace, size: f32, index:
                     None,
                     DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC,
                     DWRITE_MEASURING_MODE_NATURAL,
-                    0.0,
+                    from,
                     0.0,
                 )
                 .ok()?;
@@ -475,7 +489,7 @@ pub(crate) fn build(scale: f32, script: Script, set: Set) -> windows::core::Resu
     for (style, &(size, weight, kind)) in STYLES.iter().enumerate() {
         if !set.holds(style) {
             let glyphs = vec![None; SLOTS + extra.len() + guests.len()];
-            faces.push(Face { ascent: 0.0, descent: 0.0, cap: 0.0, glyphs, extra, guests: guests.clone() });
+            faces.push(Face { ascent: 0.0, descent: 0.0, cap: 0.0, glyphs, stepped: Vec::new(), extra, guests: guests.clone() });
             continue;
         }
         let px = (size * scale * 2.0).round() / 2.0;
@@ -500,6 +514,7 @@ pub(crate) fn build(scale: f32, script: Script, set: Set) -> windows::core::Resu
         let fallback = load(second.map_or_else(|| system_face(&text_family, weight), Ok)?, &codepoints)?;
         let em = |l: &Loaded| px / f32::from(l.metrics.designUnitsPerEm.max(1));
         let mut glyphs = Vec::with_capacity(SLOTS + extra.len() + guests.len());
+        let mut stepped = vec![None; if px < STEPPED_UNDER { SLOTS } else { 0 }];
         let latin = |s: usize| [&primary, &fallback].into_iter().find(|face| face.indices[s] != 0);
         let fixed = (0..SLOTS).map(|s| (latin(s), s));
         let more = chinese.iter().flat_map(|(plain, strong)| {
@@ -519,37 +534,31 @@ pub(crate) fn build(scale: f32, script: Script, set: Set) -> windows::core::Resu
             };
             let index = from.indices[index_in_face];
             let advance = from.designs[index_in_face].advanceWidth as f32 * em(from);
-            let Some((bounds, pixels)) = rasterize(&factory, &from.face, px, index) else {
-                glyphs.push(Some(Glyph {
-                    advance,
-                    ..Default::default()
-                }));
-                continue;
+            let mut drawn = |offset: f32| {
+                let Some((bounds, pixels)) = rasterize(&factory, &from.face, px, index, offset) else {
+                    return Glyph { advance, ..Default::default() };
+                };
+                let (w, h) = (
+                    (bounds.right - bounds.left).max(0) as u32,
+                    (bounds.bottom - bounds.top).max(0) as u32,
+                );
+                let (x, y) = if w * h > 0 { shelf.place(w, h) } else { (0, 0) };
+                if w * h > 0 {
+                    bitmaps.push((x, y, w, h, pixels));
+                }
+                Glyph { advance, left: bounds.left, top: bounds.top, width: w, height: h, x, y, colour: false }
             };
-            let (w, h) = (
-                (bounds.right - bounds.left).max(0) as u32,
-                (bounds.bottom - bounds.top).max(0) as u32,
-            );
-            let (x, y) = if w * h > 0 { shelf.place(w, h) } else { (0, 0) };
-            if w * h > 0 {
-                bitmaps.push((x, y, w, h, pixels));
+            glyphs.push(Some(drawn(0.0)));
+            if let Some(steps) = stepped.get_mut(slot) {
+                *steps = Some(std::array::from_fn(|n| drawn((n + 1) as f32 / STEPS as f32)));
             }
-            glyphs.push(Some(Glyph {
-                advance,
-                left: bounds.left,
-                top: bounds.top,
-                width: w,
-                height: h,
-                x,
-                y,
-                colour: false,
-            }));
         }
         if kind == Family::Mono {
             let figures: Vec<usize> = ('0'..='9').filter_map(slot).collect();
             let widest = figures.iter().filter_map(|&s| glyphs[s].map(|g| g.advance)).fold(0.0f32, f32::max);
             for &s in &figures {
-                if let Some(g) = &mut glyphs[s] {
+                let steps = stepped.get_mut(s).and_then(Option::as_mut).into_iter().flatten();
+                for g in glyphs[s].iter_mut().chain(steps) {
                     g.left += ((widest - g.advance) / 2.0).round() as i32;
                     g.advance = widest;
                 }
@@ -562,12 +571,18 @@ pub(crate) fn build(scale: f32, script: Script, set: Set) -> windows::core::Resu
                 }
             }
         }
+        for (steps, glyph) in stepped.iter_mut().zip(&glyphs) {
+            if let (Some(steps), Some(glyph)) = (steps, glyph) {
+                steps.iter_mut().for_each(|step| step.advance = glyph.advance);
+            }
+        }
         let e = em(&primary);
         faces.push(Face {
             ascent: f32::from(primary.metrics.ascent) * e,
             descent: f32::from(primary.metrics.descent) * e,
             cap: f32::from(primary.metrics.capHeight) * e,
             glyphs,
+            stepped,
             extra,
             guests: guests.clone(),
         });
@@ -629,6 +644,52 @@ pub(crate) fn build(scale: f32, script: Script, set: Set) -> windows::core::Resu
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::overlay::panel::draw::{DrawList, Rgba};
+
+    fn centre(font: &Font, g: &Glyph) -> f32 {
+        let ink = |x: u32| (0..g.height).map(|y| f32::from(font.pixels[((g.y + y) * font.width + g.x + x) as usize])).sum::<f32>();
+        let (sum, weighed) = (0..g.width).fold((0., 0.), |(sum, weighed), x| (sum + ink(x), weighed + ink(x) * (x as f32 + 0.5)));
+        g.left as f32 + weighed / sum
+    }
+
+    #[test]
+    fn a_small_letter_stands_within_a_quarter_of_a_pixel_of_its_place() {
+        let font = build(1., Script::Latin, Set::Panel).unwrap();
+        for style in [Style::Fine, Style::Label, Style::Step, Style::Count, Style::Detail] {
+            let face = font.face(style);
+            for c in "aeilmnopqrstuvéç0123456789,.%".chars() {
+                let still = centre(&font, face.glyph(c).unwrap());
+                for eighth in -8..=8 {
+                    let pen = 40. + eighth as f32 / 8.;
+                    let (g, left) = face.at(c, pen).unwrap();
+                    let stands = left + centre(&font, g) - still;
+                    assert!((stands - pen).abs() < 0.25, "{style:?} {c} at {pen}: {stands}");
+                }
+            }
+        }
+        let (large, left) = font.face(Style::HeroWide).at('6', 40.4).unwrap();
+        assert_eq!((left, large.x), (40., font.face(Style::HeroWide).glyph('6').unwrap().x));
+    }
+
+    #[test]
+    fn a_text_ends_where_it_was_measured() {
+        for (script, text) in [
+            (Script::Latin, "la plus longue 18,9 ms, 1 % bas"),
+            (Script::Cyrillic, "низкая задержка 0:42 в игре"),
+            (Script::Chinese, "低延迟 Series X 0:42"),
+        ] {
+            for set in [Set::Panel, Set::Menu] {
+                let font = build(1.25, script, set).unwrap();
+                for style in [Style::Label, Style::Count, Style::Detail, Style::Step] {
+                    for x in [12., 12.3, 12.6] {
+                        let end = DrawList::new().text(&font, style, x, 20., text, Rgba::hex(0xffffff, 1.), 0.);
+                        let measured = font.measure(style, text, 0.);
+                        assert!((end - x - measured).abs() < 0.01, "{style:?} {text}: {} of {measured}", end - x);
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn a_name_in_another_alphabet_is_drawn_once_asked_for() {

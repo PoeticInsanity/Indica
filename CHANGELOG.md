@@ -270,6 +270,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Performance panel:** The last line, which the launcher's Live view shows too, says "low latency" when Coroq's own
   is at work, as it is with generated frames. It said "Coroq" a second time. A processor with a built-in card is named
   without that card, which the line names already.
+- **Performance panel and in-game menu:** Small letters stand at even distances, as in the launcher. Each was pushed
+  to the nearest whole pixel, up to half a pixel from its place, so that some words nearly touched. Light text is as
+  thick as in the launcher, on an HDR screen too: it was thinner, and some of its letters looked dimmer than others.
 - **Launcher and in-game menu:** On a quality that is "Mixed", as Ray tracing quality is until you choose a level, the
   right arrow takes the lowest level that lowers nothing, and the left arrow the highest one that raises nothing. The
   right arrow took "Low".

@@ -144,12 +144,14 @@ float halo(float2 uv, float4 within, float spread) {
 float grain(float2 at) {
     return frac(52.9829189 * frac(dot(floor(at), float2(0.06711056, 0.00583715)))) - 0.5;
 }
+static const float2 EVEN[3] = { float2(1, 0.77), float2(0.52, 1.41), float2(1.36, 0.5) };
 float4 pixel(Out i) : SV_Target {
     float cover = 1;
     uint kind = i.mode & 255u;
     float4 c = i.color;
     if (kind == 1) {
-        cover = glyph((uint2)i.uv);
+        float2 even = EVEN[min(outputMode, 2u)];
+        cover = pow(glyph((uint2)i.uv), dot(c.rgb, float3(0.2126, 0.7152, 0.0722)) > 0.487 ? even.y : even.x);
     } else if (kind == 2) {
         float d = box(i.uv, i.shape.xy, i.shape.z);
         cover = 1 - smoothstep(-i.shape.w, i.shape.w, d);

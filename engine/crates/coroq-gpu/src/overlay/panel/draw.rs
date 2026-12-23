@@ -349,12 +349,12 @@ impl DrawList {
         for c in text.chars() {
             #[cfg(test)]
             assert!(face.own(c).is_some(), "{style:?} has no drawing for {c:?}, in {text:?}");
-            let Some(g) = face.glyph(c) else { continue };
+            let Some((g, left)) = face.at(c, pen) else { continue };
             if pen + g.advance > limit {
                 break;
             }
             if g.width > 0 && g.height > 0 {
-                self.atlas_box(pen.round() + g.left as f32, baseline + g.top as f32, g, color);
+                self.atlas_box(left + g.left as f32, baseline + g.top as f32, g, color);
             }
             pen += g.advance + tracking;
         }
