@@ -35,7 +35,7 @@ fn ticks() -> i64 {
     now
 }
 
-fn a_second() -> i64 {
+pub(super) fn a_second() -> i64 {
     let mut each = 0;
     assert!(unsafe { QueryPerformanceFrequency(&mut each) } != 0, "no clock");
     each
