@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use serde_json::{Map, Value, json};
 
-use super::super::{profile_text, write_lock};
+use super::super::{graphics, profile_text, write_lock};
 use super::sync_tests::{Bench, alone, home};
 use super::*;
 
@@ -76,6 +76,40 @@ fn damaged_while_playing() {
 #[test]
 fn a_file_damaged_while_playing_changes_nothing() {
     child("damaged_while_playing");
+}
+
+#[test]
+#[ignore = "alone in its process"]
+fn missing_at_one_look() {
+    if home().is_none() {
+        return;
+    }
+    let mut bench = Bench::new();
+    bench.start(GAME, PANEL);
+    let taken = in_force(&bench);
+    let look = |bench: &mut Bench| {
+        graphics::reread(&mut bench.s, true);
+        profile::look_at_once();
+    };
+    for times in 0..3 {
+        fs::remove_file(editor::path()).unwrap();
+        fs::remove_file(profile::path()).unwrap();
+        look(&mut bench);
+        assert_eq!(in_force(&bench), taken, "gone at one look, time {times}");
+        bench.given(GAME, PANEL);
+        assert_eq!(in_force(&bench), taken, "there again, time {times}");
+    }
+    fs::remove_file(profile::path()).unwrap();
+    look(&mut bench);
+    look(&mut bench);
+    assert_eq!(profile::current().opacity, profile::Profile::default().opacity, "a file taken away for good gives the defaults");
+    bench.given(GAME, PANEL);
+    assert_eq!(in_force(&bench), taken);
+}
+
+#[test]
+fn a_file_missing_at_one_look_changes_nothing() {
+    child("missing_at_one_look");
 }
 
 #[test]

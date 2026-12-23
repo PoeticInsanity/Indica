@@ -78,10 +78,13 @@ pub(super) fn rename_over(from: &Path, to: &Path) -> io::Result<()> {
     patiently(EDIT_RETRIES, || fs::rename(from, to))
 }
 
-pub(super) fn patiently<T>(retries: u32, act: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+pub(super) fn once() -> bool {
     static ONCE: OnceLock<bool> = OnceLock::new();
-    let once = *ONCE.get_or_init(|| std::env::var("COROQ_SETTINGS_RETRY").is_ok_and(|v| v.trim() == "0"));
-    again(if once { 0 } else { retries }, act, std::thread::sleep)
+    *ONCE.get_or_init(|| std::env::var("COROQ_SETTINGS_RETRY").is_ok_and(|v| v.trim() == "0"))
+}
+
+pub(super) fn patiently<T>(retries: u32, act: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    again(if once() { 0 } else { retries }, act, std::thread::sleep)
 }
 
 fn refused(e: &io::Error) -> bool {

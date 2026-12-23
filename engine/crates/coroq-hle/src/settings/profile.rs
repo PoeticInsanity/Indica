@@ -125,7 +125,12 @@ fn refresh() {
     let Some(before) = SEEN.lock().unwrap_or_else(|e| e.into_inner()).look(now, stamp) else {
         return;
     };
-    match read() {
+    static GONE: AtomicBool = AtomicBool::new(false);
+    let read = std::fs::read_to_string(path());
+    let gone = matches!(&read, Err(e) if e.kind() == io::ErrorKind::NotFound);
+    let met = GONE.swap(gone, Ordering::Relaxed);
+    let read = if gone && (met || editor::once()) { Ok(String::new()) } else { read };
+    match read {
         Ok(text) => {
             let fresh = parsed(&text);
             let previous = {
@@ -145,7 +150,7 @@ fn refresh() {
         Err(e) => {
             SEEN.lock().unwrap_or_else(|e| e.into_inner()).unread(before);
             static SAID: AtomicBool = AtomicBool::new(false);
-            if !SAID.swap(true, Ordering::Relaxed) {
+            if !gone && !SAID.swap(true, Ordering::Relaxed) {
                 tracing::warn!(
                     "settings: {} changed but not read ({e}): the settings in force are kept, and it is read again at the next look",
                     path().display()

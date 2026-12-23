@@ -380,6 +380,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher:** On an NVIDIA card the shaders are prepared again when Coroq runs from another folder, a ZIP unpacked
   elsewhere for instance. Windows keeps the driver's work for each folder: the launcher said they were ready, and the
   first game then took about 1,000 seconds of processor time to make them (`COROQ_PREP_PER_FOLDER=0`: as before).
+- **In-game menu:** The F9 panel and the keys no longer go back to their defaults for a second when the settings file is
+  away at the very moment the game looks at it, as while another program replaces it (`COROQ_SETTINGS_RETRY=0`).
 - **In-game menu and launcher:** On a Radeon RX 5000 to RX 7000, the launcher said that FSR 4 runs where AMD offers it, but
   Auto keeps FSR 3.1 on these cards. Both menus now say when FSR 4 is available and where to turn it on, and the FSR
   version is asked only on a Radeon: every other card runs FSR 3.1. Frame generation no longer claims to turn Reflex on
