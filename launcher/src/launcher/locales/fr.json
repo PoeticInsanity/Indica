@@ -1719,7 +1719,7 @@
   "shortcutTaken": "Un autre « {0} » existe déjà ; il a été conservé.",
   "playWithoutMods": "Jouer une fois sans mods",
   "modsOnceHint": "Une partie sans vos mods ni vos script hooks ; ils restent activés pour la suivante",
-  "modsTrouble": "Un problème depuis un mod ?",
+  "modsTrouble": "Un problème depuis l’ajout d’un mod ?",
   "reportPreview": "Aperçu en texte",
   "reportPreviewHint": "Masqué comme dans le rapport. Modifiez-le avant de le copier.",
   "reportCopy": "Copier le texte",
