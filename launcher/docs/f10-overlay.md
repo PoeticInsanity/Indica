@@ -25,7 +25,7 @@ While the menu is open, the panel keeps its place if it fits beside it; otherwis
 
 | On the panel | Meaning |
 | --- | --- |
-| The large figure | The frames per second the screen shows, or those the game draws when **Large figure** is on Rendered. |
+| The large figure | The FPS the screen shows, or the game's own without generated frames when **Large figure** is on Rendered. |
 | **rendered** | While frame generation runs: the frames the game itself draws each second. |
 | **limit** | A frame rate limit holds the game. |
 | The curve | The time between two frames of the game, the latest at the right. A spike is a hitch. The dotted line is 30 FPS. |

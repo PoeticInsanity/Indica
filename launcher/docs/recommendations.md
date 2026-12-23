@@ -25,7 +25,7 @@ From the graphics card, its video memory and the PC's memory, the launcher works
 **Overview** warns when the settings are too heavy for this card:
 
 - the game runs without upscaling at 1440 lines or more, on a card that needs it (**No upscaling at 3840 × 2160**), unless your last game already held the target below;
-- or your last game ran under 30 frames per second with a setting heavier than recommended.
+- or your last game ran under 30 FPS with a setting heavier than recommended.
 
 **Game settings**, beside the warning, opens the page where to change them. The cross closes it until the launcher restarts.
 
@@ -76,7 +76,7 @@ Every one of these stays yours to change. In the game, when the card is full, th
 
 The base is the frame rate without frame generation. The launcher picks the sharpest upscaling mode whose base holds the target.
 
-1. **Target.** 45 frames per second on Series X, where the game runs at 60, and 30 on Series S. Where the game's own rate is 30, a base of 28.5 counts as holding it.
+1. **Target.** 45 FPS on Series X, where the game runs at 60, and 30 on Series S. Where the game's own rate is 30, a base of 28.5 counts as holding it.
 2. **Modes.** From the sharpest: Quality, Balanced, Performance, and DLAA (native with FSR) once a game has been measured on a card of more than 8 GB. Only the modes that render 720 lines or more: at 1080p, Quality or DLAA. A card with 6 GB goes down to 540 lines: at 1080p, Performance too. Never Ultra Performance.
 3. **Choice.** The sharpest mode whose base reaches the target. A sharper mode also stays when its base is 30 or more and the lightest mode would gain less than 10%. Otherwise, the lightest mode allowed.
 4. **Frame generation.** ×2 only when a game has been measured, the chosen mode's base is between 40 and 45, and the card makes ×2 and has more than 8 GB. Otherwise off, and never on Series S.

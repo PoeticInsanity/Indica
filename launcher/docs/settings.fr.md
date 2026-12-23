@@ -38,7 +38,7 @@ Le lanceur et le menu en jeu écrivent le même `graphics.json`. Chacun relit le
 2. Choisissez **Enregistrer ces paramètres sous…** pour garder ceux du moment, puis cliquez sur l'icône d'export à côté du nouveau préréglage.
 3. Copiez le fichier `.json` sur l'autre PC. Là, ouvrez la même liste et choisissez **Importer…**.
 
-Un préréglage contient la taille de l'image, la limite d'images par seconde et ce qui règle l'image dans **Paramètres rapides** et **Graphismes** ; ce qu'il ne nomme pas revient à son défaut. Le reste ne change pas sur ce PC : écran, touches, panneau de performances, son, langue, console et limite de mémoire de la carte. Pour comparer 1:1 avec un autre build, exportez un préréglage des deux côtés et comparez les deux fichiers dans un éditeur de texte : chaque ligne est une clé des tableaux ci-dessous.
+Un préréglage contient la taille de l'image, la limite de FPS et ce qui règle l'image dans **Paramètres rapides** et **Graphismes** ; ce qu'il ne nomme pas revient à son défaut. Le reste ne change pas sur ce PC : écran, touches, panneau de performances, son, langue, console et limite de mémoire de la carte. Pour comparer 1:1 avec un autre build, exportez un préréglage des deux côtés et comparez les deux fichiers dans un éditeur de texte : chaque ligne est une clé des tableaux ci-dessous.
 
 Le préréglage en cours est coché dans la liste. Changez un paramètre qu'il contient et la ligne indique **Personnalisé**, avec le préréglage de départ et le nombre de paramètres modifiés : **Rétablir** revient à ce préréglage, **Enregistrer** garde votre mélange sous un nom. Juste après un choix, **Annuler** remet ce qu'il y avait avant. Les icônes à côté de vos préréglages les renomment, les exportent et les suppriment. Chaque jeu a son propre préréglage en cours, écrit sous la clé `preset` de son `graphics.json`.
 
@@ -61,7 +61,7 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | `sharpen_xess` | Netteté | 0 – 1 (pas 0.1) ou `null` | — | Mémorisé |
 | `dlss_sharpener` | Netteté | `nis`, `cas` | `nis` | En direct |
 | `fsr_sharpener` | Netteté | `rcas`, `nis` | `rcas` | Prochain lancement |
-| `frame_rate_cap` | Limite d’images par seconde | `0`, `20`, `30`, `40`, `60`, `120` | `0` | En direct |
+| `frame_rate_cap` | Limite de FPS | `0`, `20`, `30`, `40`, `60`, `120` | `0` | En direct |
 | `frame_generation` | Génération d’images | `off`, `2x`, `3x`, `4x`, `5x`, `6x`, `8x`, `dynamic` | `off` | En direct |
 | `frame_generation_multiplier` | Génération d’images | `2`, `3`, `4`, `5`, `6`, `8` | `2` | En direct |
 | `frame_generator` | Générateur d’images | `dlss`, `fsr`, `xess` | `auto` | En direct |

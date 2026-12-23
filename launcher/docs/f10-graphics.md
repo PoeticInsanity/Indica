@@ -30,7 +30,7 @@ Upscaling, frame rate, light and detail stand on the page. Everything after them
 | **Frame generation** | Adds frames between those the game draws. Keeps low latency on: Reflex on a GeForce card, Coroq's own on the others. Dynamic follows the screen's refresh rate. | Off, ×2, ×3, ×4, ×5, ×6, ×8, Dynamic | Off | short pause |
 | **Frame generator** | What makes those frames. Shown when this card has the choice. | DLSS, FSR, XeSS | DLSS where the card makes it, XeSS on Intel Arc, else FSR | short pause; to or from XeSS, next launch |
 | **Automatic generation** | Suspends generation when the game drops below 30 FPS and resumes at 40, if video memory allows. | Off, On | Off | at once |
-| **NVIDIA Reflex**, **AMD Anti-Lag 2** or **Intel XeLL** | Shortens the delay between your input and the picture. The row is the one your card has. While XeSS generates frames, Intel XeLL does the work on every card; while FSR does, or DLSS on RTX 40 and 50, Coroq's own low latency works, even when the row is off, unless Anti-Lag 2 or XeLL is at work. It was measured on a GeForce card alone so far: there is no figure for AMD or Intel. On a GeForce card, Coroq's own low latency also stands in for Reflex's wait without generated frames, for fewer frames lost; Reflex waits itself where a frame rate limit or the screen sets the pace. Boost keeps the card's clocks high with either. | Off, On, Boost | On with Reflex, Off with the other two | at once; turning on Anti-Lag 2 or XeLL the first time waits for the next launch |
+| **NVIDIA Reflex**, **AMD Anti-Lag 2** or **Intel XeLL** | Reduces input lag. The row is the one your card has. While XeSS generates frames, Intel XeLL does the work on every card; while FSR does, or DLSS on RTX 40 and 50, Coroq's own low latency works, even when the row is off, unless Anti-Lag 2 or XeLL is at work. It was measured on a GeForce card alone so far: there is no figure for AMD or Intel. On a GeForce card, Coroq's own low latency also replaces Reflex's wait when no frames are generated, and costs fewer FPS; Reflex takes over when a frame rate limit or the display caps the FPS. Boost keeps GPU clocks high in both cases. | Off, On, Boost | On with Reflex, Off with the other two | at once; turning on Anti-Lag 2 or XeLL the first time waits for the next launch |
 
 What each card can add (the two rows named here are in [Advanced frame generation](#advanced-frame-generation)):
 
@@ -127,7 +127,7 @@ Then:
 | **Delay after loading** | Auto: on AMD cards, ray tracing waits about a second after a loading screen. | Off, Auto | Auto | next launch |
 | **RT denoiser tuning** | How ray-traced reflections and lighting are cleaned of noise. Off keeps the game's. | Off, Auto, Crisp, Max, Raw | Off | next launch |
 | **Ultra global illumination** | Allows global illumination at Ultra. Off caps it at High. | Off, On | Off | next launch |
-| **Full-resolution reflections** | Traces reflections at the full render size; the game traces them at half. Sharper, for four times the work: fewer frames per second. Not on Series S. | Off, On | Off | next launch |
+| **Full-resolution reflections** | Traces reflections at the full render resolution; the game traces them at half. Sharper, for four times the work: lower FPS. Not on Series S. | Off, On | Off | next launch |
 
 ## The game's own settings
 

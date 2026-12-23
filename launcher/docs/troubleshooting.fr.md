@@ -31,7 +31,7 @@ La fenêtre dit **Le plantage s'est produit dans le pilote NVIDIA.**, et le rapp
 Cela aide parce que le moteur demande à Windows de suspendre ce travail tant que le monde du jeu est à l'écran, et que Windows ne l'accorde qu'en Mode développeur. Sans lui, `engine.log` dit « the device refuses its hold (0x887a002d …) ».
 
 > [!NOTE]
-> Coroq n'active jamais ce mode : c'est vous qui choisissez. Il peut coûter quelques images par seconde, car le pilote n'améliore plus ses shaders pendant le jeu. Windows prévient aussi que ce mode permet d'installer des applications de toute provenance : s'il ne change rien chez vous, désactivez-le sur la même page.
+> Coroq n'active jamais ce mode : c'est vous qui choisissez. Il peut coûter quelques FPS, car le pilote n'améliore plus ses shaders pendant le jeu. Windows prévient aussi que ce mode permet d'installer des applications de toute provenance : s'il ne change rien chez vous, désactivez-le sur la même page.
 
 ## « Le jeu s'est figé, puis s'est arrêté de lui-même »
 

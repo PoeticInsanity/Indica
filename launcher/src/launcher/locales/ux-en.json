@@ -15,7 +15,7 @@
   "tour_add_body": "Choose an Xbox Series game’s folder on this PC: it joins the library, where the last one played comes first.",
   "tour_play_body": "Starts the game with its settings. The button shows where things stand: preparing, playing, or what’s missing.",
   "tour_help_body": "When something is wrong: checks this PC and Coroq’s files, and prepares a report you can read before sending.",
-  "tour_bench_body": "Measures frames per second on a fixed route, to compare your settings. In the game, {0} shows the performance panel.",
+  "tour_bench_body": "Measures FPS on a fixed route, to compare your settings. In the game, {0} shows the performance panel.",
   "tour_graphics_body": "Picture, upscaling, ray tracing, controls and sound, for this game only. In the game, F10 opens the same settings.",
   "tour_news_body": "What each version changes. Coroq lets you know when an update is ready.",
   "keySearch": "Search the library",

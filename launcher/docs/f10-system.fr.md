@@ -34,7 +34,7 @@ Ce volet porte la mention **Pour l'assistance** : les valeurs par défaut convie
 | **Répartition sur les CCD** | Ryzen à deux CCD. Ensemble : le jeu sur l'un (celui à V-Cache sur X3D), le travail de fond sur l'autre. Séparés : les threads d'image de Coroq y vont aussi. | Désactivé, Ensemble, Séparés | Ensemble | prochain lancement |
 | **Compilateurs de shaders en jeu** | Moins en laisse davantage au jeu ; les nouveaux shaders mettent plus de temps à apparaître. | Auto, 1, 2, 4 | Auto | prochain lancement |
 | **Garder l'écran allumé** | Windows n'éteint pas l'écran pendant que vous jouez à la manette. | Désactivé, Activé | Activé | prochain lancement |
-| **Garde des tracés indirects** | Vérifie les tracés indirects du jeu. Plus stable sur certaines cartes, au prix d'images par seconde. | Désactivé, Activé | Désactivé | prochain lancement |
+| **Garde des tracés indirects** | Vérifie les tracés indirects du jeu. Plus stable sur certaines cartes, au prix de quelques FPS. | Désactivé, Activé | Désactivé | prochain lancement |
 | **Prépasse du verre cassable** | Cartes AMD. Auto : faite sur RDNA 3, omise sur les autres. | Désactivé, Activé, Auto | Auto | prochain lancement |
 
 ## À propos

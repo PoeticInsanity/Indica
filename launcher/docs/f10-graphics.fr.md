@@ -4,11 +4,11 @@
 
 La façon dont le jeu est dessiné : quoi changer pour plus de fluidité, pour une image plus fine, ou quand la mémoire vidéo manque.
 
-**Sur cette page :** [Mise à l'échelle](#mise-à-léchelle) · [Images par seconde et latence](#images-par-seconde-et-latence) · [Lumière](#lumière) · [Détails](#détails) · [Mise à l'échelle avancée](#mise-à-léchelle-avancée) · [Génération d'images avancée](#génération-dimages-avancée) · [Lancer de rayons avancé](#lancer-de-rayons-avancé) · [Les paramètres du jeu lui-même](#les-paramètres-du-jeu-lui-même) · [Régularité des images](#régularité-des-images) · [Mémoire](#mémoire) · [Autres paramètres du jeu](#autres-paramètres-du-jeu)
+**Sur cette page :** [Mise à l'échelle](#mise-à-léchelle) · [FPS et latence](#fps-et-latence) · [Lumière](#lumière) · [Détails](#détails) · [Mise à l'échelle avancée](#mise-à-léchelle-avancée) · [Génération d'images avancée](#génération-dimages-avancée) · [Lancer de rayons avancé](#lancer-de-rayons-avancé) · [Les paramètres du jeu lui-même](#les-paramètres-du-jeu-lui-même) · [Régularité des images](#régularité-des-images) · [Mémoire](#mémoire) · [Autres paramètres du jeu](#autres-paramètres-du-jeu)
 
 À droite du titre, deux tailles : ce que le jeu dessine, puis ce qui arrive à l'écran, par exemple 1707 × 960 → 2560 × 1440.
 
-La mise à l'échelle, les images par seconde, la lumière et les détails sont sur la page. Tout ce qui suit est dans des volets.
+La mise à l'échelle, les FPS, la lumière et les détails sont sur la page. Tout ce qui suit est dans des volets.
 
 ## Mise à l'échelle
 
@@ -21,16 +21,16 @@ La mise à l'échelle, les images par seconde, la lumière et les détails sont 
 | **Échelle de rendu** | Celle du jeu lui-même. Affichée quand **Mise à l'échelle** est désactivée. | 1/2 à 1/1 | celle du jeu | courte pause |
 | **Anticrénelage temporel** | Le lissage du jeu lui-même ; 0 le désactive. Affiché quand **Mise à l'échelle** est désactivée : DLSS, FSR et XeSS apportent le leur. | 0, 1, 2 | 1, comme sur console | courte pause |
 
-## Images par seconde et latence
+## FPS et latence
 
 | Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
-| **Limite d'images par seconde** | Le nombre d'images affichées à ne pas dépasser, images générées comprises. Le jeu fixe 30 FPS, comme sur console. | Comme le jeu, 20, 30, 40, 60, 120 FPS, Illimité | Illimité | tout de suite |
+| **Limite de FPS** | Les FPS affichés à ne pas dépasser, images générées comprises. Le jeu fixe 30 FPS, comme sur console. | Comme le jeu, 20, 30, 40, 60, 120 FPS, Illimité | Illimité | tout de suite |
 | **La limite porte sur** | Ce que compte la limite pendant la génération. Affichées : les images générées restent sous la limite. Rendues : la limite compte les images rendues, la génération s'y ajoute. | Affichées, Rendues | Affichées | tout de suite |
 | **Génération d'images** | Ajoute des images entre celles que dessine le jeu. Garde la faible latence activée : Reflex sur une carte GeForce, celle de Coroq sur les autres. Dynamique suit la fréquence de l'écran. | Désactivé, ×2, ×3, ×4, ×5, ×6, ×8, Dynamique | Désactivé | courte pause |
 | **Générateur d'images** | Ce qui fabrique ces images. Affiché quand la carte laisse le choix. | DLSS, FSR, XeSS | DLSS si la carte le fait, XeSS sur Intel Arc, sinon FSR | courte pause ; vers XeSS ou depuis XeSS, prochain lancement |
 | **Génération automatique** | Suspend la génération quand le jeu tombe sous 30 FPS et la reprend à 40, si la mémoire vidéo le permet. | Désactivé, Activé | Désactivé | tout de suite |
-| **NVIDIA Reflex**, **AMD Anti-Lag 2** ou **Intel XeLL** | Raccourcit le délai entre vos commandes et l'image. La ligne est celle de votre carte. Tant que XeSS génère des images, Intel XeLL s'en charge sur toutes les cartes ; quand c'est FSR, ou DLSS sur RTX 40 et 50, la faible latence de Coroq agit, même si la ligne est désactivée, sauf si Anti-Lag 2 ou XeLL est au travail. Elle n'a été mesurée que sur une carte GeForce pour l'instant : pas de chiffre pour AMD ni Intel. Sur une carte GeForce, la faible latence de Coroq remplace aussi l'attente de Reflex sans images générées, et coûte moins d'images ; Reflex attend lui-même quand une limite d'images ou l'écran donne le rythme. Boost garde la carte à haute fréquence dans les deux cas. | Désactivé, Activé, Boost | Activé avec Reflex, Désactivé avec les deux autres | tout de suite ; la première activation d'Anti-Lag 2 ou de XeLL attend le prochain lancement |
+| **NVIDIA Reflex**, **AMD Anti-Lag 2** ou **Intel XeLL** | Réduit la latence entre vos commandes et l'image. La ligne est celle de votre carte. Tant que XeSS génère des images, Intel XeLL s'en charge sur toutes les cartes ; quand c'est FSR, ou DLSS sur RTX 40 et 50, la faible latence de Coroq agit, même si la ligne est désactivée, sauf si Anti-Lag 2 ou XeLL est au travail. Elle n'a été mesurée que sur une carte GeForce pour l'instant : pas de chiffre pour AMD ni Intel. Sur une carte GeForce, la faible latence de Coroq remplace aussi l'attente de Reflex sans génération d'images, et coûte moins de FPS ; Reflex prend le relais quand la limite de FPS ou l'écran bride le jeu. Boost garde les fréquences du GPU élevées dans les deux cas. | Désactivé, Activé, Boost | Activé avec Reflex, Désactivé avec les deux autres | tout de suite ; la première activation d'Anti-Lag 2 ou de XeLL attend le prochain lancement |
 
 Ce que chaque carte peut ajouter (les deux lignes nommées ici sont dans [Génération d'images avancée](#génération-dimages-avancée)) :
 
@@ -51,7 +51,7 @@ Ce que chaque carte peut ajouter (les deux lignes nommées ici sont dans [Géné
 | --- | --- | --- | --- | --- |
 | **Lancer de rayons** | Désactivé, la carte est moins chargée : les ombres du soleil viennent alors des cartes d'ombres du jeu, et les intérieurs perdent leur lumière indirecte. Verrouillé sur une carte sans DXR 1.1. | Désactivé, Activé | Activé | prochain lancement |
 | **Qualité du lancer de rayons** | Règle ensemble les six premières lignes de [Lancer de rayons avancé](#lancer-de-rayons-avancé). Mixte quand elles diffèrent. | Faible, Moyenne, Élevée, Ultra | celle du jeu | prochain lancement |
-| **DLSS Ray Reconstruction** | Moins de grain dans les ombres et l'éclairage par rayons, au prix d'images par seconde. NVIDIA RTX, avec DLSS. Verrouillé sans lancer de rayons. | Désactivé, Activé | Désactivé | tout de suite |
+| **DLSS Ray Reconstruction** | Moins de grain dans les ombres et l'éclairage par rayons, mais coûte des FPS. NVIDIA RTX, avec DLSS. Verrouillé sans lancer de rayons. | Désactivé, Activé | Désactivé | tout de suite |
 | **AMD FSR Ray Regeneration** | Prend la place de la ligne précédente sur Radeon RX 9000, avec FSR. Expérimental : surveillez le flou et les traînées dans les ombres et les reflets. Verrouillé sans lancer de rayons. | Désactivé, Activé | Désactivé | tout de suite |
 | **Éclairage de repli sans RT** | Une lumière ambiante uniforme à la place de la lumière indirecte. Désactivé garde celle du jeu. Affiché sans lancer de rayons. | Désactivé, Activé | Activé | prochain lancement |
 
@@ -127,7 +127,7 @@ Puis :
 | **Attente après un chargement** | Auto : sur les cartes AMD, le lancer de rayons attend environ une seconde après un écran de chargement. | Désactivé, Auto | Auto | prochain lancement |
 | **Ajustement du débruitage RT** | Comment le bruit des reflets et de l'éclairage par rayons est nettoyé. Désactivé garde la façon du jeu. | Désactivé, Auto, Net, Max, Brut | Désactivé | prochain lancement |
 | **Éclairage global Ultra** | Laisse l'éclairage global monter en Ultra. Désactivé la limite à Élevée. | Désactivé, Activé | Désactivé | prochain lancement |
-| **Reflets en pleine résolution** | Calcule les reflets à la taille de rendu entière ; le jeu les calcule à la moitié. Plus nets, pour quatre fois plus de travail : moins d'images par seconde. Absente en Series S. | Désactivé, Activé | Désactivé | prochain lancement |
+| **Reflets en pleine résolution** | Calcule les reflets à la résolution de rendu entière ; le jeu les calcule à la moitié. Plus nets, pour quatre fois plus de travail : moins de FPS. Absente en Series S. | Désactivé, Activé | Désactivé | prochain lancement |
 
 ## Les paramètres du jeu lui-même
 
@@ -226,9 +226,9 @@ Dans ce volet, **Distance des textures par catégorie** règle la même distance
 
 | Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
-| **Intervalle de synchro** | Utilisé seulement si la cadence du jeu est à 0. | 1, 2, 3, 4 | celui du jeu | courte pause |
+| **Intervalle de synchro** | Utilisé seulement si les FPS du jeu sont à 0. | 1, 2, 3, 4 | celui du jeu | courte pause |
 | **Limite de FPS en arrière-plan** | Tant que la fenêtre du jeu n'est pas au premier plan. | Désactivé, 30 FPS, 60 FPS | Désactivé | tout de suite |
-| **Limite de FPS pour le VRR** | Garde les images affichées juste sous la fréquence de l'écran, comme G-SYNC et FreeSync le demandent : 138 FPS à 144 Hz. Remplace **Limite d'images par seconde**. | Désactivé, Activé | Désactivé | tout de suite |
+| **Limite de FPS pour le VRR** | Garde les images affichées juste sous la fréquence de l'écran, comme G-SYNC et FreeSync le demandent : 138 FPS à 144 Hz. Remplace **Limite de FPS**. | Désactivé, Activé | Désactivé | tout de suite |
 
 ## Mémoire
 

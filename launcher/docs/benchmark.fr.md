@@ -35,8 +35,8 @@ La durée vient des mesures précédentes de ce PC dès qu'il en a. Une ligne av
 | Paramètres | Ce que la mesure utilise |
 | --- | --- |
 | **Les vôtres** | les paramètres du jeu tels que vous les avez faits |
-| **Carte à fond** | les mêmes sur chaque PC : 4K native, lancer de rayons là où la carte le permet, ni mise à l'échelle ni limite d'images |
-| **Processeur à fond** | les mêmes sur chaque PC : 1280 × 720, mise à l'échelle en Performance (DLSS sur une carte RTX, FSR sinon), lancer de rayons coupé, sans limite d'images |
+| **Carte à fond** | les mêmes sur chaque PC : 4K native, lancer de rayons là où la carte le permet, ni mise à l'échelle ni limite de FPS |
+| **Processeur à fond** | les mêmes sur chaque PC : 1280 × 720, mise à l'échelle en Performance (DLSS sur une carte RTX, FSR sinon), lancer de rayons coupé, sans limite de FPS |
 
 **Carte à fond** et **Processeur à fond** tournent en Series X, sans génération d'images, Reflex coupé, sur une copie de vos paramètres : les vôtres reviennent à la partie suivante. Si le jeu est en Series S, ses shaders de Series X doivent être prêts aussi : le launcher le dit avant la mesure.
 
@@ -72,7 +72,7 @@ La durée vient des mesures précédentes de ce PC dès qu'il en a. Une ligne av
 
 Sous **Images rendues**, l'écart avec la mesure précédente aux mêmes paramètres, avec la même carte et le même pilote, ou « comme la précédente » quand il est plus petit que l'écart entre deux mesures identiques (1 % après un tour d'essai, 3 % sans lui).
 
-**Temps d'image** dessine chaque zone, avec sa fréquence d'images et ce qui la retenait : la carte graphique, le processeur, une mémoire ou la limite d'images. Pointez la courbe pour la lire. **Paramètres** et **Conditions** disent avec quoi la mesure a été faite : parcours, version, pilote, fréquence de la carte, pic de mémoire vidéo, autres programmes, mode d'alimentation. La fréquence de la carte ne se lit que sur les cartes NVIDIA ; ce qui ne se lit pas est laissé de côté.
+**Temps d'image** dessine chaque zone, avec sa fréquence d'images et ce qui la retenait : la carte graphique, le processeur, une mémoire ou la limite de FPS. Pointez la courbe pour la lire. **Paramètres** et **Conditions** disent avec quoi la mesure a été faite : parcours, version, pilote, fréquence de la carte, pic de mémoire vidéo, autres programmes, mode d'alimentation. La fréquence de la carte ne se lit que sur les cartes NVIDIA ; ce qui ne se lit pas est laissé de côté.
 
 Une ligne avertit quand les shaders n'étaient pas prêts, quand certains ont été préparés pendant la mesure, ou quand le pilote ou d'autres programmes étaient occupés : refaites-la.
 

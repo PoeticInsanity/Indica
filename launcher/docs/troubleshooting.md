@@ -31,7 +31,7 @@ The window says **The crash happened in the NVIDIA driver.**, and the crash repo
 It helps because the engine asks Windows to hold that work back while the game's world is drawn, and Windows only agrees in Developer Mode. Without it, `engine.log` says "the device refuses its hold (0x887a002d …)".
 
 > [!NOTE]
-> Coroq never turns this mode on: the choice is yours. It can cost a few frames per second, because the driver no longer improves its shaders during play. Windows also warns that the mode lets apps be installed from anywhere: if it changes nothing for you, turn it off again on the same page.
+> Coroq never turns this mode on: the choice is yours. It can cost a few FPS, because the driver no longer improves its shaders during play. Windows also warns that the mode lets apps be installed from anywhere: if it changes nothing for you, turn it off again on the same page.
 
 ## "The game froze, then stopped by itself"
 

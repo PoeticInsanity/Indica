@@ -20,12 +20,12 @@ D'après la carte graphique, sa mémoire vidéo et la mémoire du PC, le lanceur
 
 - Choisissez celui marqué **pour ce PC**, **Équilibré** sur la plupart des cartes, pour prendre ce que le lanceur conseille. **Annuler** remet ce que vous aviez, jusqu'au changement suivant.
 - Changez un paramètre que le préréglage tient et son nom devient **Personnalisé**, avec son point de départ : **Depuis Équilibré, 2 paramètres modifiés**. **Rétablir** revient au préréglage ; **Enregistrer** garde votre mélange comme un préréglage à vous.
-- Votre limite d'images et votre résolution restent les vôtres.
+- Votre limite de FPS et votre résolution restent les vôtres.
 
 L'**Aperçu** prévient quand les paramètres sont trop lourds pour cette carte :
 
 - le jeu tourne sans mise à l'échelle à 1440 lignes ou plus, sur une carte qui en a besoin (**Aucune mise à l'échelle en 3840 × 2160**), sauf si votre dernière partie tenait déjà la cible ci-dessous ;
-- ou votre dernière partie a tourné sous 30 images par seconde avec un paramètre plus lourd que le conseillé.
+- ou votre dernière partie a tourné sous 30 FPS avec un paramètre plus lourd que le conseillé.
 
 **Paramètres du jeu**, à côté de l'avertissement, ouvre la page où les changer. La croix le ferme jusqu'au prochain démarrage du lanceur.
 
@@ -76,7 +76,7 @@ Chacun de ces choix reste à vous. En jeu, quand la carte est pleine, le moteur 
 
 La base est la cadence sans génération d'images. Le lanceur choisit le mode de mise à l'échelle le plus fin dont la base tient la cible.
 
-1. **Cible.** 45 images par seconde en Series X, où le jeu tourne à 60, et 30 en Series S. Là où la cadence du jeu est de 30, une base de 28,5 compte comme la tenant.
+1. **Cible.** 45 FPS en Series X, où le jeu tourne à 60, et 30 en Series S. Là où la cadence du jeu est de 30, une base de 28,5 compte comme la tenant.
 2. **Modes.** Du plus fin : Qualité, Équilibré, Performance, et DLAA (natif avec FSR) une fois une partie mesurée sur une carte de plus de 8 Go. Seulement les modes qui rendent 720 lignes ou plus : en 1080p, Qualité ou DLAA. Une carte de 6 Go descend jusqu'à 540 lignes : en 1080p, Performance aussi. Jamais Ultra performance.
 3. **Choix.** Le mode le plus fin dont la base atteint la cible. Un mode plus fin reste aussi quand sa base fait 30 ou plus et que le mode le plus léger gagnerait moins de 10 %. Sinon, le mode le plus léger permis.
 4. **Génération d'images.** ×2 seulement quand une partie a été mesurée, que la base du mode choisi est entre 40 et 45, et que la carte fait le ×2 et a plus de 8 Go. Sinon désactivée, et jamais en Series S.
