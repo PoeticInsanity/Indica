@@ -27,6 +27,7 @@ const FREE: u32 = 0;
 const ASKED: u32 = 1;
 const TAKEN: u32 = 2;
 const SPINS: u32 = 2000;
+const LOOK_AGAIN_MS: u32 = 1;
 const NO_FLAGS: u32 = !0x3F;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -554,8 +555,8 @@ fn playing<'a>() -> &'a Notes {
 }
 
 fn wait(at: &AtomicU32, value: u32) {
-    use windows_sys::Win32::System::Threading::{INFINITE, WaitOnAddress};
-    unsafe { WaitOnAddress(at.as_ptr().cast(), (&raw const value).cast(), size_of::<u32>(), INFINITE) };
+    use windows_sys::Win32::System::Threading::WaitOnAddress;
+    unsafe { WaitOnAddress(at.as_ptr().cast(), (&raw const value).cast(), size_of::<u32>(), LOOK_AGAIN_MS) };
 }
 
 fn wake(at: &AtomicU32) {
@@ -567,6 +568,14 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
+
+    fn until(done: impl Fn() -> bool) -> bool {
+        let from = Instant::now();
+        while !done() && from.elapsed() < Duration::from_secs(10) {
+            std::thread::yield_now();
+        }
+        done()
+    }
 
     #[test]
     fn the_phases_whose_lists_are_noted_are_read_from_the_switch() {
@@ -580,13 +589,6 @@ mod tests {
     fn an_object_that_ends_waits_for_the_calls_noted_before_it_and_for_no_more() {
         static ENDED: AtomicU32 = AtomicU32::new(0);
         const LATE: u32 = 2;
-        fn until(done: impl Fn() -> bool) -> bool {
-            let from = Instant::now();
-            while !done() && from.elapsed() < Duration::from_secs(10) {
-                std::thread::yield_now();
-            }
-            done()
-        }
         unsafe fn before(_: This, _: *const u8) -> usize {
             assert!(until(|| playing().turn.waited.load(SeqCst) != 0));
             tape::one::<u64>()
@@ -616,6 +618,28 @@ mod tests {
         assert!(ENDED.compare_exchange(0, 1, SeqCst, SeqCst).is_ok(), "it waited for the calls noted after it too");
         assert!(other.join().unwrap() && !notes.owes());
         notes.finish();
+    }
+
+    #[test]
+    fn a_thread_nobody_wakes_sees_by_itself_that_the_calls_before_are_carried_out() {
+        unsafe fn play(_: This, _: *const u8) -> usize {
+            tape::one::<u64>()
+        }
+        let notes = Arc::new(Notes::new());
+        notes.tape.begin();
+        notes.tape.write(play, 0u64);
+        assert!(notes.take(FREE));
+        let waits = std::thread::spawn({
+            let notes = Arc::clone(&notes);
+            move || notes.catch_up(notes.tape.written())
+        });
+        assert!(until(|| notes.turn.waited.load(SeqCst) != 0));
+        std::thread::sleep(Duration::from_millis(20));
+        assert!(!waits.is_finished() && unsafe { notes.tape.play(std::ptr::null(), |_| ()) });
+        let alone = until(|| waits.is_finished());
+        notes.let_go();
+        waits.join().unwrap();
+        assert!(alone, "it slept until it was woken, long after the calls it waited for");
     }
 
     #[test]
