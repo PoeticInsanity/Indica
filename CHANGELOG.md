@@ -68,6 +68,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   contacts was gone while its count was not. They now answer as for an empty list (`COROQ_ENTITY_FAULT=1`: as before).
 - **Diagnostics:** With a `settings.ini` first written by 1.3.0 or an older version, the log warned at every start of a
   setting that is gone. It no longer does.
+- **Upscaling and frame generation:** A change of DLSS, FSR or XeSS mode while playing stopped the picture for 1.5 to 2.5
+  seconds, then shook it for ten more. The old render targets, over 1 GB of them, stayed on the card for 120 images
+  beside the new ones, and a full card then moved some of its memory to the PC's. They now go once the card is done with
+  them, 0.8 to 1.9 seconds after the change (`COROQ_RESET_HOLD_FRAMES=120`: held as before; `COROQ_QUICK_RESET=0`: every
+  step of the change as before). With this and the fixes below, eight changes in a row on an RTX 5080 at 1440p stopped
+  the picture for 0.6 to 1.2 seconds each, with six jolts at worst in the ten seconds after.
 
 ## [1.4.1] - 2026-12-23
 
