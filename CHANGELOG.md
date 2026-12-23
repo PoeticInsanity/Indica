@@ -181,15 +181,15 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Diagnostics:** The file of `COROQ_FRAME_CHAIN` has a line `step` for each system of the game, and each piece of one of
   its loops, that lasts 10 microseconds or more: its thread, its function, its start and its end. The lines of the jobs
   stay as they were, and name only the function that starts them.
-- **Upscaling and frame generation:** `COROQ_TICK_PACE_BACK=1`, off by default and still being measured. Coroq's own low
-  latency keeps a lead of work for the card. While the game loads, the card goes without work and that lead grows, up to
-  20 milliseconds. It then only came down while the wait held the game back, which so long a lead no longer lets it do:
-  where the card and the processor take about the same time, the wait could stay without effect after a loading. With
-  the switch, the lead comes back to the one the card really has, plus 2 milliseconds, once 128 updates, some two
-  seconds, went by without a wait. On 3,800 real images of the city at 60 frames per second, played again by
-  calculation, the delay is 40.5 milliseconds instead of 43.1, for 0.3 frames per second less. The log now says the lead
-  it wants. Beside the switch, `COROQ_TURNS=COROQ_TICK_PACE_BACK:5` compares both in one run, each with a lead of its
-  own.
+- **Upscaling and frame generation:** `COROQ_TICK_PACE_BACK=1`, on by default with generated pictures, and still being
+  measured without them. Coroq's own low latency keeps a lead of work for the card. While the game loads, the card goes
+  without work and that lead grows, up to 20 milliseconds. It then only came down while the wait held the game back,
+  which so long a lead no longer lets it do: where the card and the processor take about the same time, the wait could
+  stay without effect after a loading. With the switch, the lead comes back to the one the card really has, plus 2
+  milliseconds, once 128 updates, some two seconds, went by without a wait. On 3,800 real images of the city at 60
+  frames per second, played again by calculation, the delay is 40.5 milliseconds instead of 43.1, for 0.3 frames per
+  second less. The log now says the lead it wants. Beside the switch, `COROQ_TURNS=COROQ_TICK_PACE_BACK:5` compares both
+  in one run, each with a lead of its own.
 - **Upscaling and frame generation:** `COROQ_FG_PACER_PRIORITY=critical`, off by default and still being measured, for
   processors of eight cores or fewer. Coroq shows each generated picture at a time of its own, and the thread that does
   it had the priority of the threads that record the game's images: with every core taken, it could wake up late, and the
@@ -982,6 +982,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   Coroq's own wait now takes the driver's place here too, as it does without generated pictures since 1.4.2. The driver
   keeps its wait with a frame limit that holds the images, with vertical sync, and through Streamline or XeSS.
   `COROQ_FG_WAIT_ALONE=0` keeps both waits, as before, and `COROQ_TURNS=COROQ_FG_WAIT_ALONE:7` compares them in one run.
+- **Upscaling and frame generation:** With generated pictures, Coroq's own low latency works again soon after a loading.
+  It keeps a lead of work for the card, which grew up to 20 milliseconds while the game loaded: the card then goes
+  without work whatever that lead. So long a lead stopped the wait from holding anything back, and only came down while
+  it did. A long time without work now counts only where the wait held at least half of the last eight updates, and once
+  128 updates, some three seconds, went by without a wait, the lead comes back to the one the card really has, plus 2
+  milliseconds (`COROQ_TICK_PACE_BACK=0`: it stays, as before).
 - **Engine and performance:** With the game's second queue on a compute queue of Direct3D (`COROQ_ASYNC_COMPUTE=1`, off
   by default), a texture is where the game says it is. The game lends some of them to that queue, the depth of every image
   first, by noting that they are ready for it, without a barrier: on the console, a texture that a drawing reads and one

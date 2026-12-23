@@ -19,6 +19,7 @@ const FIRST_SPARE_US: i64 = 2_000;
 const BACK: &str = "COROQ_TICK_PACE_BACK";
 const BACK_OVER_US: i64 = 2_000;
 const HELD_LATELY: u32 = 8;
+const HELD_OF_8: u32 = 4;
 const SPARE_US: [i64; 2] = [-10_000, 20_000];
 const SEEN_OF_8: u32 = 6;
 const LEAST_WAIT: Duration = Duration::from_micros(200);
@@ -138,7 +139,7 @@ impl Law {
             self.works.push_back(pace.work);
             self.spare = pace.spare;
             let calm = self.held.trailing_zeros();
-            if calm < HELD_LATELY {
+            if calm < HELD_LATELY && (pace.idle < MOST_IDLE_US || !self.comes_back || self.holds()) {
                 let over = pace.idle.min(MOST_IDLE_US) - self.idle;
                 self.wanted = (self.wanted + over / 4).clamp(SPARE_US[0], SPARE_US[1]);
             } else if self.comes_back && calm == u128::BITS {
@@ -152,6 +153,10 @@ impl Law {
         let work = self.work();
         let us = work + (self.spare - self.wanted).min(2 * work) * 3 / 20;
         Some(Duration::from_micros(us.max(0).unsigned_abs()))
+    }
+
+    fn holds(&self) -> bool {
+        (self.held as u8).count_ones() >= HELD_OF_8
     }
 
     fn work(&self) -> i64 {
@@ -206,14 +211,19 @@ pub(in crate::presentation) fn turn() -> bool {
     TURNS.on()
 }
 
-fn back_by(value: Option<&str>) -> bool {
-    value.is_some_and(|v| v.trim() == "1")
+fn back_by(value: Option<&str>, generating: bool) -> bool {
+    match value.map(str::trim) {
+        Some("1") => true,
+        Some("0") => false,
+        _ => generating,
+    }
 }
 
 fn comes_back() -> bool {
-    static ASKED: OnceLock<bool> = OnceLock::new();
+    static ASKED: OnceLock<Option<String>> = OnceLock::new();
     static TURNS: Turns = Turns::of(BACK);
-    *ASKED.get_or_init(|| back_by(std::env::var(BACK).ok().as_deref())) && TURNS.on_in_flight()
+    let asked = ASKED.get_or_init(|| std::env::var(BACK).ok());
+    back_by(asked.as_deref(), super::layer_generates()) && TURNS.on_in_flight()
 }
 
 pub(super) fn wait() {
@@ -448,6 +458,11 @@ mod tests {
         law.held = 1;
         law.period([pace(20_000, 900_000, -900_000)]);
         assert_eq!(law.wanted, FIRST_SPARE_US + (MOST_IDLE_US - IDLE_US) / 4);
+        for (held, more) in [(0b111, 0), (0b1000_1101, (MOST_IDLE_US - IDLE_US) / 4)] {
+            let mut law = Law { held, comes_back: true, ..Law::new(IDLE_US) };
+            law.period([pace(20_000, 900_000, -900_000)]);
+            assert_eq!(law.wanted, FIRST_SPARE_US + more, "where it comes back, half of the updates wait: {held:b}");
+        }
         for (updates, wanted) in [(7, FIRST_SPARE_US + (900 - IDLE_US) / 4), (8, FIRST_SPARE_US)] {
             let mut law = Law { held: 1 << updates, ..Law::new(IDLE_US) };
             law.period([pace(20_000, 900, 0)]);
@@ -461,7 +476,9 @@ mod tests {
 
     #[test]
     fn a_lead_grown_out_of_reach_comes_back_to_what_is_spare_where_that_is_asked() {
-        assert_eq!([None, Some(""), Some("0"), Some("on"), Some(" 1 ")].map(back_by), [false, false, false, false, true]);
+        let asked = |value| [false, true].map(|generating| back_by(value, generating));
+        assert_eq!([None, Some("on")].map(asked), [[false, true]; 2], "with generated frames");
+        assert_eq!([Some("0"), Some(" 1 ")].map(asked), [[false; 2], [true; 2]]);
         let grown = |comes_back| Law { wanted: SPARE_US[1], comes_back, seen: u8::MAX, ..Law::new(IDLE_US) };
         for (spare, back) in [(-900_000, 4_000), (0, 4_000), (2_500, 4_500), (9_000, 11_000), (900_000, SPARE_US[1])] {
             let [mut as_before, mut law] = [false, true].map(grown);
@@ -481,6 +498,26 @@ mod tests {
         let mut law = Law { wanted: SPARE_US[0], ..grown(true) };
         law.period([pace(16_000, 0, 9_000)]);
         assert_eq!(law.wanted, SPARE_US[0], "it only comes down");
+    }
+
+    #[test]
+    fn a_loading_and_a_driver_that_keeps_the_images_teach_no_lead_where_it_comes_back() {
+        for (comes_back, lead) in [(true, FIRST_SPARE_US), (false, SPARE_US[1])] {
+            let mut law = Law { comes_back, ..Law::new(IDLE_US) };
+            for (updates, waited, image_us, seen) in [
+                (63, 4, 33_300, pace(9_100, 24_840, -19_500)),
+                (174, 10, 29_100, pace(22_200, 6_710, -2_300)),
+                (165, 0, 30_480, pace(22_300, 8_170, -3_000)),
+            ] {
+                let every = if waited > 0 { updates / waited } else { updates + 1 };
+                let waits = (1..=updates).filter(|update| {
+                    let since = if update % every == 0 { 1_000 } else { image_us };
+                    !law.wait([seen], Some(Duration::from_micros(since))).is_zero()
+                });
+                assert_eq!(waits.count(), waited);
+                assert_eq!(law.wanted, lead, "{waited} waits in {updates} updates, {seen:?}");
+            }
+        }
     }
 
     #[test]
@@ -571,6 +608,10 @@ mod tests {
         }
     }
 
+    fn waited_so_far() -> u64 {
+        sums().iter().map(|sum| sum.waited).sum()
+    }
+
     #[test]
     fn the_update_waits_while_the_layer_generates_frames_and_no_longer() {
         use crate::presentation::framegen::dlssfg::generated_by_swap_chain as generate;
@@ -582,12 +623,12 @@ mod tests {
         }
         unsafe { std::env::set_var("COROQ_TICK_PACE", "frames") };
         let waited = || {
-            let (before, began) = (sums()[0].waited, Instant::now());
+            let (before, began) = (waited_so_far(), Instant::now());
             for _ in 0..20 {
                 recent::paced(pace(20_000, 0, 9_000));
                 wait();
             }
-            (sums()[0].waited - before, began.elapsed())
+            (waited_so_far() - before, began.elapsed())
         };
         for level in [Mode::On, Mode::Off, Mode::Boost] {
             low_latency::set_level(level);
@@ -629,14 +670,14 @@ mod tests {
         unsafe { std::env::set_var("COROQ_TICK_PACE", "frames") };
         unsafe { std::env::set_var("COROQ_TICK_PACE_LIMIT", "1") };
         let waited = |held| {
-            let before = sums()[0].waited;
+            let before = waited_so_far();
             for _ in 0..20 {
                 recent::paced(pace(12_000, 8_000, -8_000));
                 let turn = Early { interval_us: 20_000, early: 2_000, idle: 0, held, after_us: None, course_us: None };
                 recent::turned(turn);
                 wait();
             }
-            sums()[0].waited - before
+            waited_so_far() - before
         };
         low_latency::set_level(Mode::On);
         generate(0);
