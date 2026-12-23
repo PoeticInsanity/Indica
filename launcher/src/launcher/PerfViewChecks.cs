@@ -48,15 +48,16 @@ internal sealed partial class Shell {
                 new { Name = "AMD Radeon RX 7800 XT", Vendor = 0x1002, Maker = LowLatency.AntiLag, Said = "AMD Anti-Lag 2" }, new { Name = "Intel Arc B580", Vendor = 0x8086, Maker = LowLatency.Xell, Said = "Intel XeLL" } }) {
             Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("perfViews (latency): " + card.Name + ": " + what); };
             shell.hardware = new Hardware { gpus = new[]{ new Gpu { name = card.Name, vendor = card.Vendor, vram = 12L << 30 } } };
-            Func<bool,Dictionary<string,object>> written = asked => {
-                string folder = Directory.CreateDirectory(Path.Combine(home,"latency-" + card.Vendor + asked)).FullName;
-                var g = GraphicsSettings.Defaults(); g.Reflex = "on"; g.VendorLatency = asked; g.Save(folder,"self-test");
+            Func<bool,string,Dictionary<string,object>> written = (asked,generation) => {
+                string folder = Directory.CreateDirectory(Path.Combine(home,"latency-" + card.Vendor + asked + generation)).FullName;
+                var g = GraphicsSettings.Defaults(); g.Reflex = "on"; g.VendorLatency = asked; g.FrameGeneration = generation; g.Save(folder,"self-test");
                 shell.WriteBenchSettings(shell.prefs.library[0],folder,false,false,GraphicsSettings.PathIn(folder));
                 return Benchmark.ReadJson(Path.Combine(folder,Benchmark.SettingsFile));
             };
-            var first = written(false); var second = written(true);
+            var first = written(false,"off"); var second = written(true,"off"); var made = written(false,"2x");
             need(first.Get("latency") as string == card.Maker && first.Get("reflex") as string == (card.Maker == null ? "on" : "off") && second.Get("reflex") as string == "on",
                 "written: " + first.Get("latency") + " " + first.Get("reflex") + ", asked for: " + second.Get("reflex"));
+            need(made.Get("reflex") as string == (card.Maker == LowLatency.AntiLag ? "off" : "on"),"with frame generation: " + made.Get("reflex"));
             var run = FlownRun("latency",null,50); run.Settings["gpu"] = card.Name; run.Settings["reflex"] = "on";
             var old = shell.SetupWords(run,new[]{"reflex"});
             need(old == (card.Maker == null ? "TAA ×2, Reflex on" : "TAA ×2") && (shell.SettingWords(run,"reflex") == null) == (card.Maker != null),"a run of an older launcher: " + old);

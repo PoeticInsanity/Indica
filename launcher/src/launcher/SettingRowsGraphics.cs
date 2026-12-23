@@ -344,25 +344,26 @@ internal sealed partial class Shell {
             var caps = LatencyCapabilities();
             bool boost = LowLatency.HasBoost(maker);
             var said = Line(n,"reflex",M(LowLatency.NameKey(maker)),M(LowLatency.HelpKey(maker)),EffectOf("reflex")).Locked(LatencyLock(maker)).Locked(MenuLock(s));
-            int at = LowLatency.Shown(maker,g.Reflex,g.AntiLag,g.VendorLatency,Environment.GetEnvironmentVariable);
+            int at = LatencyAt(maker,g,n.Made);
             if (boost) said.Segments(levels,at,i => { LowLatency.Choose(g,maker,i); SaveGraphics(g); },1);
             else said.Turn(levels[0],levels[1],at > 0,on => { LowLatency.Choose(g,maker,on ? 1 : 0); SaveGraphics(g); },true);
-            string waits = LowLatency.WaitNote(maker,caps,g.VendorLatency,M);
+            string waits = LowLatency.WaitNote(maker,caps,at > 0,M);
             if (waits != null) said.When = SettingRow.Next;
             string sample = LowLatency.Sample(maker,caps,AntiLagReporting,M);
             if (sample != null) said.Fact(M("menu.antilag.sample"),sample);
             if (said.Lock != null) return said;
             if (!boost) said.Note(M("menu.latency.no_boost"));
-            if (maker != LowLatency.Xell && XessGenerates(g)) said.Note(M("menu.xell.with_xess"));
+            if ((maker != LowLatency.Xell || at == 0) && XessGenerates(g,n.Made)) said.Note(M("menu.xell.with_xess"));
             return said.Note(playing ? waits : null);
         }
         string whyNot = ReflexWhyNot(n.Nvidia,n.Caps);
         if (!n.Nvidia) return null;
         bool shown = whyNot == null;
-        string held = shown && n.Generates && !XessGenerates(g) ? T("fgReflex") : null;
+        bool xess = XessGenerates(g,n.Made);
+        string held = shown && n.Generates && !xess ? T("fgReflex") : null;
         return Line(n,"reflex",GameMenu.Label(s,locale.Code,false),CatalogueHelp(s),EffectOf("reflex")).Locked(MenuLock(s)).Locked(whyNot)
             .Segments(levels,ReflexShown(g.Reflex,shown),i => { g.Reflex = GraphicsSettings.Reflexes[i]; SaveGraphics(g); },1).Without(new[]{held,null,null}).Note(held)
-            .Note(shown && XessGenerates(g) ? M("menu.xell.with_xess") : null);
+            .Note(shown && xess ? M("menu.xell.with_xess") : null);
     }
     SettingRow AntiLagLine(RowsNow n) {
         antiLagSeen = AntiLagSample(n.Caps);

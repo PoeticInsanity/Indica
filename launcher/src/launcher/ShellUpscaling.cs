@@ -52,7 +52,9 @@ internal sealed partial class Shell {
     bool ReflexRefused(Dictionary<string,object> caps) {
         return AdapterSettings.Enabled && ReflexOffer.Refused(SettingsGpu,caps,ReflexOffer.Early);
     }
-    static bool XessGenerates(GraphicsSettings g) { return g.FrameGeneration != "off" && ReflexOffer.XessNext(g.FrameGenerator); }
+    static bool XessGenerates(GraphicsSettings g,FrameGen made) {
+        return g.FrameGeneration != "off" && ReflexOffer.XessNext(made.Generator(g.FrameGeneration,g.FrameGenerator));
+    }
     internal static int ReflexShown(string reflex,bool nvidia) {
         return nvidia ? Math.Max(0,Array.IndexOf(GraphicsSettings.Reflexes,reflex)) : 0;
     }
