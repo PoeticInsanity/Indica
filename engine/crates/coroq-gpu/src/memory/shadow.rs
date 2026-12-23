@@ -82,14 +82,29 @@ struct Lines {
 
 const BELOW: u64 = 2 << 16;
 
-fn grid_line(offset: u64, element: u64, below: u64) -> Option<u64> {
+fn grids_shared() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_FED_GRIDS_SHARED").ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            on,
+            "fed graphics heap: typed buffer views on an element of 12 bytes {} (COROQ_FED_GRIDS_SHARED)",
+            if on { "share the same two buffers over the whole heap" } else { "have a buffer for each 64 KB they start in" }
+        );
+        on
+    })
+}
+
+fn grid_line(offset: u64, element: u64, below: u64, shared: bool) -> Option<u64> {
     const LINE: u64 = 1 << 16;
     if element == 0 {
         return None;
     }
     let at = below.checked_add(offset)?;
     let top = at / LINE;
-    (0..element.min(top + 1)).map(|j| (top - j) * LINE).find(|&from| from != below && (at - from).is_multiple_of(element))
+    (0..element.min(top + 1))
+        .map(|j| if shared { j } else { top - j } * LINE)
+        .find(|&from| from != below && (at - from).is_multiple_of(element))
 }
 
 struct Card {
@@ -1686,7 +1701,7 @@ impl Shadow {
     pub(crate) fn on_element(&self, address: u64, element: u64) -> Option<(ID3D12Resource, u64, u64)> {
         let lines = self.lines.as_ref()?;
         let offset = address.checked_sub(self.start)?;
-        let from = grid_line(offset, element, BELOW)?;
+        let from = grid_line(offset, element, BELOW, grids_shared())?;
         let end = BELOW + lines.bytes;
         if from >= end {
             return None;
@@ -4694,5 +4709,33 @@ mod tests {
         assert_eq!(window.copy(start, start + LEN), LEN);
         assert_eq!((shown == title, said()), (true, 1));
         assert!(crate::memory::regions::untake(start + 4096));
+    }
+}
+
+#[cfg(test)]
+mod grid_tests {
+    use std::collections::BTreeSet;
+
+    use super::*;
+
+    #[test]
+    fn the_views_of_a_whole_heap_on_an_element_share_two_buffers() {
+        let heap = 192 << 20;
+        let made = |shared: bool, element: u64| -> BTreeSet<u64> {
+            (0..heap)
+                .step_by(4 * 1021)
+                .filter(|offset| offset % element != 0)
+                .filter_map(|offset| {
+                    let from = grid_line(offset, element, BELOW, shared)?;
+                    assert!(from <= BELOW + offset && from != BELOW && from % (1 << 16) == 0);
+                    assert_eq!((BELOW + offset - from) % element, 0, "{offset:#x}");
+                    Some(from)
+                })
+                .collect()
+        };
+        assert_eq!(made(true, 12), BTreeSet::from([0, 1 << 16]));
+        assert!(made(false, 12).len() > 2000, "one for nearly each 64 KB of the heap: {}", made(false, 12).len());
+        assert_eq!((made(true, 16), made(false, 16)), (BTreeSet::new(), BTreeSet::new()));
+        assert_eq!(grid_line(4, 0, BELOW, true), None);
     }
 }

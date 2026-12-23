@@ -738,6 +738,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Memory:** When the PC runs out of memory to promise, Coroq gives back what it may do without, but Windows' heap kept
   nearly all the pages it no longer used. It now lets them go: 72 of 116 MB in a trial, none before
   (`COROQ_HEAP_FREE_PAGES=0`: as before).
+- **Memory and streaming:** Views of 12-byte elements in the game's graphics heap share two buffers made over the
+  whole heap. The engine made one more for nearly each 64 KB of the heap where such a view starts, kept them for the
+  session and looked through all of them for each view (`COROQ_FED_GRIDS_SHARED=0`: as before).
 - **Memory and streaming:** The engine kept a small buffer for each place where the game ever asked for the size of a
   ray tracing structure, for the whole session. Past 256 of them, those asked more than 600 images ago are let go
   (`COROQ_RT_SIZES_LET_GO=0`: all are kept).
