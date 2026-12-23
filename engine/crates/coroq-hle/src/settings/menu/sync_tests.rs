@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
 use coroq_game::settings::PLAYER_OPTIONS;
+use coroq_gpu::overlay::adapter;
 use coroq_gpu::overlay::menu::Timing;
 use coroq_gpu::presentation::framegen::offer::Tier;
 use coroq_gpu::presentation::framegen::{unlocker, xefg_mfg};
@@ -36,6 +37,7 @@ type Files = BTreeMap<String, Value>;
 
 const CARD: (&str, &str) = ("COROQ_CARD_EMULATE_MB", "8192");
 const BY_CARD: [&str; 1] = ["ray_tracing_mode"];
+pub(super) const NO_DEVICE: (&str, &str) = ("COROQ_HOST_DEVICE", "0");
 
 pub(super) fn alone(child: &str, given: &[(&str, &str)]) -> PathBuf {
     static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -55,7 +57,7 @@ pub(super) fn alone(child: &str, given: &[(&str, &str)]) -> PathBuf {
         .env("APPDATA", &home)
         .env("LOCALAPPDATA", &home)
         .env("COROQ_SHAPE_MONITOR", "3440x1440")
-        .envs(given.iter().copied());
+        .envs(given.iter().copied().chain([NO_DEVICE]));
     let out = run.output().unwrap();
     let said = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
     assert!(out.status.success(), "{child}:\n{}\n{}", said(&out.stdout), said(&out.stderr));
@@ -537,6 +539,7 @@ fn rows_of_every_scene() {
     }
     let never = needed.iter().filter(|(_, (shown, hidden))| !shown || !hidden);
     wrong.extend(never.map(|(row, (shown, hidden))| format!("{row}, in the scenes: shown {shown}, hidden by another setting {hidden}")));
+    wrong.extend(adapter::card().map(|(name, _)| format!("the rows are those of this PC's card, {name}")));
     fs::write(home.join("rows.json"), lines(&all)).unwrap();
     fs::write(home.join("wrong.txt"), wrong.join("\n")).unwrap();
 }

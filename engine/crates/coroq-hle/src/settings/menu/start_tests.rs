@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use serde_json::Value;
 
 use super::super::{applying, get, graphics, keep_choices_for_next_start, load, put, title_menu};
+use super::sync_tests::NO_DEVICE;
 use super::tests::{MANAGER, that_waits};
 use super::*;
 use crate::modules::input::gameinput::leave_menu;
@@ -74,7 +75,7 @@ impl Pc {
             .env("COROQ_DATA_DIR", self.0.join("data"))
             .env("APPDATA", &self.0)
             .env("LOCALAPPDATA", &self.0)
-            .envs(given.iter().copied())
+            .envs(given.iter().copied().chain([NO_DEVICE]))
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
