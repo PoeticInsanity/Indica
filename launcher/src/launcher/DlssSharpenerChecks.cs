@@ -32,7 +32,7 @@ internal sealed partial class Shell {
             && spec.Get("default") as string == "nis" && !spec.ContainsKey("nullable"),"a word of nis and cas, nis by default, never null");
         need(spec.Get("effect") as string == "live" && GraphicsSettings.Effects[key] == "live" && When(key) == "live","live");
         need(spec.Get("label") as string == "menu.dlss_sharpener" && spec.Get("card") as string == "NVIDIA RTX","its label menu.dlss_sharpener, NVIDIA RTX");
-        var texts = new[]{"menu.dlss_sharpener","menu.dlss_sharpener.nis","menu.dlss_sharpener.help","search.menu.dlss_sharpener"};
+        var texts = new[]{"menu.dlss_sharpener","menu.dlss_sharpener.nis","menu.row.sharpening.dlss","search.menu.dlss_sharpener"};
         foreach (string code in Locale.Codes) {
             var menu = GameMenu.Texts(code);
             var lacks = texts.Where(k => !menu.ContainsKey(k) || String.IsNullOrWhiteSpace(menu[k])).ToList();
@@ -101,12 +101,12 @@ internal sealed partial class Shell {
             Environment.SetEnvironmentVariable(SharpenModeVariable,null);
             const string sharpening = "upscaler_sharpening";
             var words = new Dictionary<string,string[]> {
-                {"en",new[]{"Sharpening with DLSS","CAS: gentler on edges that are already sharp, fewer halos."}},
-                {"fr",new[]{"Nettet\u00E9 avec DLSS","CAS\u00A0: plus doux sur les contours d\u00E9j\u00E0 nets, moins de halos."}} };
+                {"en",new[]{"Sharpening with DLSS","Two filters, each from 1 to 10. CAS is gentler on edges that are already sharp and leaves fewer halos than NIS."}},
+                {"fr",new[]{"Nettet\u00E9 avec DLSS","Deux filtres, chacun de 1 \u00E0 10. CAS est plus doux sur les contours d\u00E9j\u00E0 nets et laisse moins de halos que NIS."}} };
             foreach (string code in new[]{"en","fr"}) {
                 var shell = SettingsWindow(Path.Combine(root,"dlss-sharpener-" + code),code);
                 need(shell.locale.Code == code,code + ": the window in its language");
-                string name = shell.M("menu.dlss_sharpener"), help = shell.M("menu.dlss_sharpener.help"), off = shell.M("off");
+                string name = shell.M("menu.dlss_sharpener"), help = shell.M("menu.row.sharpening.dlss"), off = shell.M("off");
                 need(name == words[code][0] && help == words[code][1],code + ": F10's words (" + name + " | " + help + ")");
                 Action<GraphicsSettings,bool> build = (g,nvidia) => {
                     shell.hardware = Hardware.Sample(); shell.demoCapabilities = null;
@@ -151,7 +151,7 @@ internal sealed partial class Shell {
                 need(shell.demoGraphics.Sharpen == 0 && shell.demoGraphics.Field(key) as string == "cas" && row().Value == off,code + ": Off keeps the filter");
                 string keyword = code == "fr" ? "accentuation" : "fidelityfx";
                 need(shell.M("search.menu.dlss_sharpener").Split(',').Select(w => w.Trim()).Contains(keyword)
-                    && !SearchMatches(keyword,new[]{name,help,GameMenu.Tr("en","menu.dlss_sharpener"),GameMenu.Tr("en","menu.dlss_sharpener.help")}),code + ": " + keyword + " among F10's keywords only");
+                    && !SearchMatches(keyword,new[]{name,help,GameMenu.Tr("en","menu.dlss_sharpener"),GameMenu.Tr("en","menu.row.sharpening.dlss")}),code + ": " + keyword + " among F10's keywords only");
                 build(settings("dlss",0.5),true);
                 var found = shell.SearchFor(keyword);
                 shell.settingsSearch.Text = "";

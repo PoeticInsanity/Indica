@@ -923,7 +923,6 @@
   "menu.dualsense": "DualSense",
   "menu.dualsense.help": "L2 и R2 сопротивляются и вибрируют при стрельбе и вождении.",
   "menu.dualsense.triggers": "Адаптивные триггеры",
-  "menu.dualsense.triggers.help": "Сопротивление и вибрация, которые игра передаёт L2 и R2. Если выключено, триггеры остаются свободными.",
   "menu.dualsense.intensity": "Сила триггеров",
   "menu.dualsense.intensity.help": "100 %: сила, которую задаёт игра.",
   "menu.dualsense.light": "Световая панель",

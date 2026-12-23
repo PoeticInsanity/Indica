@@ -1382,7 +1382,7 @@ internal static class Checks {
         Check(Shell.TriggerStep(GameMenu.SectionField(text,"dualsense","trigger_intensity")) == 50 && !GameMenu.Truthy(GameMenu.SectionField(text,"dualsense","light_bar"),true));
         Check(text.Split((char)10).Count(l => l.Trim() == "[dualsense]") == 1);
         foreach (string code in Locale.Codes)
-            foreach (string key in new[]{"menu.dualsense","menu.dualsense.triggers","menu.dualsense.triggers.help",
+            foreach (string key in new[]{"menu.dualsense","menu.dualsense.triggers","menu.dualsense.help",
                     "menu.dualsense.intensity","menu.dualsense.intensity.help","menu.dualsense.light","menu.dualsense.light.help"}) {
                 string said = GameMenu.Text(code,key);
                 Check(!String.IsNullOrEmpty(said) && (code == "en" || key == "menu.dualsense" || said != GameMenu.Text("en",key)));

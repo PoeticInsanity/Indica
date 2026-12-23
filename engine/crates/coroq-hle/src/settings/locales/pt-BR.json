@@ -923,7 +923,6 @@
   "menu.dualsense": "DualSense",
   "menu.dualsense.help": "L2 e R2 oferecem resistência e vibram ao atirar e dirigir.",
   "menu.dualsense.triggers": "Gatilhos adaptáveis",
-  "menu.dualsense.triggers.help": "A resistência e as vibrações que o jogo dá a L2 e R2. Desativados, os gatilhos ficam livres.",
   "menu.dualsense.intensity": "Força dos gatilhos",
   "menu.dualsense.intensity.help": "100%: a força que o jogo pede.",
   "menu.dualsense.light": "Barra de luz",

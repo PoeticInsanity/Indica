@@ -923,7 +923,6 @@
   "menu.dualsense": "DualSense",
   "menu.dualsense.help": "L2 et R2 résistent et vibrent quand vous tirez et conduisez.",
   "menu.dualsense.triggers": "Gâchettes adaptatives",
-  "menu.dualsense.triggers.help": "La résistance et les vibrations que le jeu donne à L2 et R2. Désactivées, les gâchettes restent libres.",
   "menu.dualsense.intensity": "Force des gâchettes",
   "menu.dualsense.intensity.help": "100 % : la force que le jeu demande.",
   "menu.dualsense.light": "Barre lumineuse",

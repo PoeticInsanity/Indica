@@ -384,6 +384,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   away at the very moment the game looks at it, as while another program replaces it (`COROQ_SETTINGS_RETRY=0`).
 - **Launcher:** A settings file is replaced in one step. It was gone for an instant at each change, and the game, which
   looks at it every second, could then find nothing (`COROQ_FILE_SWAP=0`: as before).
+- **Launcher:** The DualSense's triggers, the buttons of the pad and Sharpening say the same help as in the game's menu.
+  The buttons said nothing.
 - **In-game menu and launcher:** On a Radeon RX 5000 to RX 7000, the launcher said that FSR 4 runs where AMD offers it, but
   Auto keeps FSR 3.1 on these cards. Both menus now say when FSR 4 is available and where to turn it on, and the FSR
   version is asked only on a Radeon: every other card runs FSR 3.1. Frame generation no longer claims to turn Reflex on

@@ -134,7 +134,8 @@ internal sealed partial class Shell {
         foreach (string word in filters)
             for (int i = 1; i <= most; i++) labels.Add((word == null ? "" : SharpenerName(key,word) + " ") + i.ToString(locale.Culture));
         int at = step == 0 ? 0 : Math.Max(0,Array.IndexOf(filters,filter)) * most + step;
-        var row = Line(n,"upscaler_sharpening",GameMenu.Label(s,locale.Code,false),CatalogueHelp(s),SettingRow.Live).Locked(MenuLock(s))
+        string help = M("menu.row.sharpening." + (n.DlssPicked ? "dlss" : n.FsrPicked ? "fsr" : "help"));
+        var row = Line(n,"upscaler_sharpening",GameMenu.Label(s,locale.Code,false),help,SettingRow.Live).Locked(MenuLock(s))
             .Turns(labels.ToArray(),at,i => {
                 g.Sharpen = GraphicsSettings.Sharpens[i == 0 ? 0 : (i - 1) % most + 1];
                 if (i > 0 && filters.Length > 1) {
@@ -144,8 +145,6 @@ internal sealed partial class Shell {
                 SaveGraphics(g);
             },0);
         if (forced != null) row.Note(ForcedBy(SharpenModeVariable));
-        if (n.DlssPicked && filters.Length > 1) row.Note(M("menu.dlss_sharpener.help"));
-        if (n.FsrPicked) row.Note(M("menu.sw.fsr_sharpener.help"));
         return row;
     }
     string SharpenerName(string key,string word) { return word == "cas" ? "CAS" : M(key + word); }

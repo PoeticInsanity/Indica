@@ -923,7 +923,6 @@
   "menu.dualsense": "DualSense",
   "menu.dualsense.help": "射击和驾驶时，L2 和 R2 会产生阻力和振动。",
   "menu.dualsense.triggers": "自适应扳机",
-  "menu.dualsense.triggers.help": "由游戏控制 L2 和 R2 的阻力和振动。关闭后扳机无阻力。",
   "menu.dualsense.intensity": "扳机力度",
   "menu.dualsense.intensity.help": "100%：游戏要求的强度。",
   "menu.dualsense.light": "灯条",

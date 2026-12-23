@@ -923,7 +923,6 @@
   "menu.dualsense": "DualSense",
   "menu.dualsense.help": "L2 und R2 leisten Widerstand und vibrieren beim Schießen und Fahren.",
   "menu.dualsense.triggers": "Adaptive Trigger",
-  "menu.dualsense.triggers.help": "Widerstand und Vibration, die das Spiel L2 und R2 gibt. Ausgeschaltet bleiben die Trigger frei.",
   "menu.dualsense.intensity": "Triggerstärke",
   "menu.dualsense.intensity.help": "100 %: so stark, wie das Spiel es verlangt.",
   "menu.dualsense.light": "Lichtleiste",
