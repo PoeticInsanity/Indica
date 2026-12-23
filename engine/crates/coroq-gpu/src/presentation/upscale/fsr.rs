@@ -247,6 +247,7 @@ pub(crate) fn create(desc: *const u8) -> (Context, u32) {
         }
     };
     memory("right before the FSR context is made");
+    let began = std::time::Instant::now();
     let mut result = ffx::ERROR;
     for attempt in ffx::attempts(&offered, first) {
         let mut over = OverrideVersion { header: Header::new(ffx::OVERRIDE_VERSION), version_id: attempt.unwrap_or(0) };
@@ -273,6 +274,7 @@ pub(crate) fn create(desc: *const u8) -> (Context, u32) {
             .map_or_else(|| "the runtime's own".to_owned(), ffx::Offered::label);
         tracing::warn!(result, version = %named, "FSR: the runtime refused this upscaler version");
     }
+    let made_ms = began.elapsed().as_secs_f64() * 1e3;
     memory("right after the FSR context is made");
     if result != ffx::OK || context.is_null() {
         return refused("the runtime refused it", result);
@@ -294,6 +296,7 @@ pub(crate) fn create(desc: *const u8) -> (Context, u32) {
             "FSR 3.1 off RDNA 4 (COROQ_FSR_VERSION=4 asks for FSR 4)"
         },
         from_driver = running.as_ref().is_some_and(ffx::Offered::from_driver),
+        made_ms = format_args!("{made_ms:.0}"),
         "FSR: the title's upscaler context made"
     );
     if running.as_ref().is_some_and(ffx::Offered::is_fsr4) && !fsr4_by_default() {

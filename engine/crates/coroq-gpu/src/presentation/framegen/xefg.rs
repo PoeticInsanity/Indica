@@ -505,6 +505,7 @@ pub(crate) fn swap_chain(
         ui_mode: abi::UI_AUTO,
     };
     let handle = rt.fg_handle as abi::Handle;
+    let began = std::time::Instant::now();
     let made = unsafe {
         (rt.fg.init_from_desc)(
             handle,
@@ -516,6 +517,7 @@ pub(crate) fn swap_chain(
             &params,
         )
     };
+    let made_ms = began.elapsed().as_secs_f64() * 1e3;
     if !abi::succeeded(made) {
         not_taken(format!(
             "the proxy of the swap chain was not made: {} ({made})",
@@ -562,6 +564,7 @@ pub(crate) fn swap_chain(
         flags = format_args!("{:#x}", params.flags),
         tearing = desc.Flags & DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING.0 as u32 != 0,
         buffers = desc.BufferCount,
+        made_ms = format_args!("{made_ms:.0}"),
         "XeSS frame generation: the swap chain is the runtime's proxy; at most {}x",
         most + 1
     );
