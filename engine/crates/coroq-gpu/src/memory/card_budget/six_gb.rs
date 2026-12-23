@@ -5,6 +5,13 @@ use std::sync::OnceLock;
 
 use super::rules;
 
+pub(crate) fn asked(value: Option<&str>) -> Option<bool> {
+    match value.map(str::trim) {
+        None | Some("") => None,
+        Some(value) => Some(value != "0"),
+    }
+}
+
 pub(crate) fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     if let Some(&on) = ON.get() {

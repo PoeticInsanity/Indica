@@ -2091,11 +2091,12 @@ impl Store {
         let full = crate::memory::card_budget::pressure::shedding();
         let asked = if full { f.kept_asked().max(f.reserve()) } else { f.kept_asked() };
         let recover = crate::memory::card_budget::pressure::recover_bytes();
-        let asked = if recover > 0 { asked.max(f.reserve()) + recover } else { asked };
+        let geometry = crate::memory::sparse::to_card::asks();
+        let asked = if recover > 0 { asked.max(f.reserve()) + recover } else { asked } + geometry;
         let sizing = crate::memory::hybrid::pool_sizing();
         if sizing {
             use std::sync::atomic::Ordering::Relaxed as R;
-            let pressed = f.pressed(SIZING_PRESSED.load(R)) || full || recover > 0;
+            let pressed = f.pressed(SIZING_PRESSED.load(R)) || full || recover > 0 || geometry > 0;
             SIZING_PRESSED.store(pressed, R);
             if !pressed {
                 return;
@@ -2108,7 +2109,7 @@ impl Store {
         let mut free = heaps.saturating_sub(taken) + going;
         let want = WANT_WHOLE.swap(0, std::sync::atomic::Ordering::Relaxed);
         let past_cap = sizing && crate::memory::card_budget::past_cap();
-        if sizing && (crate::memory::hybrid::give_back::active() || want > 0 || past_cap) {
+        if sizing && (crate::memory::hybrid::give_back::active() || want > 0 || past_cap || geometry > 0) {
             free += self.empty_heaps(frame, &f, asked.max(want), want > 0 || past_cap);
         }
         let hold_recent = f.hold_recent() && !crate::memory::card_budget::pressure::over();

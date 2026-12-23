@@ -19,7 +19,7 @@ fn on() -> bool {
     static ASKED: OnceLock<Option<bool>> = OnceLock::new();
     ASKED
         .get_or_init(|| {
-            let asked = asked(std::env::var("COROQ_PC_TEXTURES_BACK").ok().as_deref());
+            let asked = six_gb::asked(std::env::var("COROQ_PC_TEXTURES_BACK").ok().as_deref());
             tracing::info!(
                 "mip handles: a shown texture the card had no room for {} (COROQ_PC_TEXTURES_BACK: 1 on every card, 0 on \
                  none, unset on a card under 7 GB): once a second at most, the largest first, {} MB at most a pass, where \
@@ -35,13 +35,6 @@ fn on() -> bool {
             asked
         })
         .unwrap_or_else(six_gb::on)
-}
-
-fn asked(value: Option<&str>) -> Option<bool> {
-    match value.map(str::trim) {
-        None | Some("") => None,
-        Some(value) => Some(value != "0"),
-    }
 }
 
 pub(crate) struct Pass {
@@ -200,7 +193,10 @@ mod tests {
 
     #[test]
     fn the_switch_decides_for_every_card_and_its_absence_for_the_small_ones() {
-        assert_eq!([None, Some(""), Some(" 1 "), Some("0"), Some(" 0")].map(asked), [None, None, Some(true), Some(false), Some(false)]);
+        assert_eq!(
+            [None, Some(""), Some(" 1 "), Some("0"), Some(" 0")].map(six_gb::asked),
+            [None, None, Some(true), Some(false), Some(false)]
+        );
     }
 
     #[test]

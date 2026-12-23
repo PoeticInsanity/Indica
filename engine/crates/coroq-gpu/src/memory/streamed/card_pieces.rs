@@ -987,6 +987,13 @@ pub(crate) fn take() -> Vec<crate::host::CopyUp> {
 #[cfg(test)]
 mod upload_tests;
 
+#[cfg(test)]
+pub(crate) fn goes_up(copy: crate::host::CopyUp) {
+    let mut q = pending();
+    q.queued += copy.len;
+    q.copies.push(copy);
+}
+
 pub(crate) fn filled(system: usize, len: usize) {
     if RANGE[1].load(Relaxed) == 0 || len == 0 {
         return;

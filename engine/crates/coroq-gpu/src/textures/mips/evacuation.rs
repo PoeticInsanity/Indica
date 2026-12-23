@@ -352,7 +352,7 @@ fn seconds() -> u64 {
 
 fn first_aside(heaps: &[((usize, bool), u64, u64)]) -> Option<(usize, bool)> {
     use crate::memory::card_budget::trim::{Tier, tier};
-    let pct = if tier() >= Tier::Critical {
+    let pct = if tier() >= Tier::Critical || crate::memory::sparse::to_card::asks() > 0 {
         aside::WIDE_PCT
     } else {
         card_budget::SPARSE_PCT

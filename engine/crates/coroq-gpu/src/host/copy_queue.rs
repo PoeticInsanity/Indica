@@ -909,3 +909,30 @@ impl Host {
         crate::memory::streamed::card_pieces::copies_waited();
     }
 }
+
+#[cfg(test)]
+impl Host {
+    pub(crate) fn waits_for_every_copy(&self, queue: usize) -> bool {
+        let waited = self.copy_waited.lock().unwrap_or_else(|e| e.into_inner())[queue];
+        !COPY_SIGNAL_PENDING.load(Ordering::Relaxed) && waited == self.copy_sent.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn hold_copies(&self, gate: &ID3D12Fence, value: u64) {
+        super::issue::wait(self, &self.copy_queue, gate, value, "the copy queue could not be told to wait for the test's gate");
+    }
+
+    pub(crate) fn last_move(&self) -> u64 {
+        self.tiles_sent.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn move_the_copies_wait_for(&self) -> u64 {
+        self.tiles_waited.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn copies_and_moves_done(&self) -> [bool; 2] {
+        let sent = [&self.copy_sent, &self.tiles_sent].map(|sent| sent.load(Ordering::Acquire));
+        let done = [&self.copy_fence, &self.tiles_fence].map(|fence| self.completed(fence).expect("a card that answers"));
+        println!("copies: {} of {} done; moves of geometry: {} of {}", done[0], sent[0], done[1], sent[1]);
+        [done[0] >= sent[0], done[1] >= sent[1]]
+    }
+}

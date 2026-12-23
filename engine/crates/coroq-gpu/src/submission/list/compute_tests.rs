@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::RECT;
@@ -75,6 +76,7 @@ static MET: u64 = 1;
 
 static SAID: Mutex<Vec<String>> = Mutex::new(Vec::new());
 const LISTS_OF_BARRIERS_ALONE: D3D12_MESSAGE_ID = D3D12_MESSAGE_ID(1356);
+static TILES_MOVE_BEHIND_WAITS: AtomicBool = AtomicBool::new(false);
 
 unsafe extern "system" fn say(
     _: D3D12_MESSAGE_CATEGORY,
@@ -83,8 +85,14 @@ unsafe extern "system" fn say(
     text: PCSTR,
     _: *mut core::ffi::c_void,
 ) {
-    if severity.0 <= D3D12_MESSAGE_SEVERITY_WARNING.0 && id != LISTS_OF_BARRIERS_ALONE {
-        let text = unsafe { text.to_string() }.unwrap_or_default();
+    if severity.0 > D3D12_MESSAGE_SEVERITY_WARNING.0 || id == LISTS_OF_BARRIERS_ALONE {
+        return;
+    }
+    let text = unsafe { text.to_string() }.unwrap_or_default();
+    let tiles_moved = ["UpdateTileMappings", "tilemapping"].iter().any(|tiles| text.contains(tiles));
+    if id == D3D12_MESSAGE_ID_OBJECT_ACCESSED_WHILE_STILL_IN_USE && tiles_moved && TILES_MOVE_BEHIND_WAITS.load(Relaxed) {
+        println!("set aside: {text}");
+    } else {
         SAID.lock().unwrap_or_else(|e| e.into_inner()).push(format!("{} (severity {}): {text}", id.0, severity.0));
     }
 }
@@ -124,10 +132,14 @@ fn texture_of([width, height, slices]: [u16; 3], format: u32, flags: u32, state:
 }
 
 fn compute_list() -> This {
+    list_of(COMPUTE_KIND)
+}
+
+fn list_of(kind: u32) -> This {
     let mut allocator: This = std::ptr::null();
-    assert_eq!(create_allocator(std::ptr::null(), COMPUTE_KIND, &ALLOCATOR_IIDS[0], &mut allocator), S_OK);
+    assert_eq!(create_allocator(std::ptr::null(), kind, &ALLOCATOR_IIDS[0], &mut allocator), S_OK);
     let mut list: This = std::ptr::null();
-    let made = create_list(std::ptr::null(), 0, COMPUTE_KIND, allocator, std::ptr::null(), &LIST_IIDS[0], &mut list);
+    let made = create_list(std::ptr::null(), 0, kind, allocator, std::ptr::null(), &LIST_IIDS[0], &mut list);
     assert!(made == S_OK && !list.is_null());
     list
 }
@@ -150,14 +162,23 @@ fn entry(resource: This, layout: [u32; 2], access: [u32; 2]) -> TextureEntry {
 }
 
 fn run(list: This, what: &str) {
+    landed(sent(list, COMPUTE, what), what);
+}
+
+fn sent(list: This, queue: usize, what: &str) -> u64 {
     assert_eq!(close(list), S_OK);
     let host = crate::host::host().expect("the host");
     let before = crate::host::started();
     let (taken, order) = detach(&[list]);
     assert!(!order.is_empty(), "{what}");
-    host.execute_late(taken, order, COMPUTE, [0; 2]);
+    host.execute_late(taken, order, queue, [0; 2]);
     let sent = crate::host::started();
     assert!(sent > before);
+    sent
+}
+
+fn landed(sent: u64, what: &str) {
+    let host = crate::host::host().expect("the host");
     let since = Instant::now();
     while crate::host::finished() < sent {
         assert!(since.elapsed() < Duration::from_secs(20), "{what}: not landed");
@@ -511,4 +532,168 @@ fn a_twin_holds_pages_only_around_the_title_writing_through_it() {
         assert!(every_word(&card.read_in(host, (&lamp_depth, n), D3D12_RESOURCE_STATE_COMMON), value), "side {n}");
     }
     println!("{}", crate::textures::resource::twin_pages::text());
+}
+
+#[test]
+fn geometry_moves_behind_the_copies_sent_before_it_and_those_sent_after_wait_for_it() {
+    use crate::host::{CopyClass, CopyUp};
+    use crate::memory::host_pools::Pool;
+    use crate::memory::sparse::{Class, Sparse, to_card::tests as back};
+    use crate::memory::streamed::card_pieces;
+    const NAME: &str = "geometry_moves_behind_the_copies_sent_before_it_and_those_sent_after_wait_for_it";
+    const CHUNKS: u64 = 3;
+    const HELD: Duration = Duration::from_millis(200);
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), NAME, true);
+    }
+    unsafe { std::env::set_var("COROQ_GEOMETRY_WHOLE", "0") };
+    let host = host_that_says_what_is_wrong(&["COROQ_D3D12_DEBUG", "COROQ_ASYNC_COMPUTE", "COROQ_PC_GEOMETRY_BACK"]);
+    TILES_MOVE_BEHIND_WAITS.store(true, Relaxed);
+    let gate: ID3D12Fence = unsafe { host.device.CreateFence(0, D3D12_FENCE_FLAG_NONE) }.expect("a gate");
+    let chunk = card_pieces::chunk_size();
+    let sparse = Sparse::new(CHUNKS * chunk, chunk, D3D12_RESOURCE_STATE_COMMON, Class::Geometry).expect("a reserved buffer");
+    let _spans: Vec<_> = (0..CHUNKS).map(|n| back::in_the_pc(&sparse, n * chunk, chunk)).collect();
+    let goes_up = |word: u32| {
+        let len = CHUNKS * chunk;
+        let (from, data) = host.upload_buffer(Pool::Upload, len).expect("an upload buffer");
+        unsafe { std::slice::from_raw_parts_mut(data.cast::<u32>(), len as usize / 4) }.fill(word);
+        card_pieces::goes_up(CopyUp { class: CopyClass::Pieces, to: sparse.resource().clone(), from, offset: 0, at: 0, len });
+    };
+
+    host.hold_copies(&gate, 1);
+    goes_up(0x1111_1111);
+    let first = sent(compute_list(), COMPUTE, "copies, then a move");
+    let moved = back::brought_back()[0];
+    assert!((1..CHUNKS).contains(&moved), "{moved} moved");
+    std::thread::sleep(HELD);
+    assert_eq!(host.copies_and_moves_done(), [false; 2], "the copy queue held: the move behind its copies waits");
+    unsafe { gate.Signal(1) }.expect("the copy queue let go");
+    landed(first, "copies, then a move");
+    assert_eq!(host.copies_and_moves_done(), [true; 2]);
+
+    host.hold_queue(GRAPHICS, &gate, 2);
+    sent(compute_list(), COMPUTE, "a move");
+    assert!(back::brought_back()[0] > moved, "the rest moves");
+    let moving = host.last_move();
+    assert!(host.move_the_copies_wait_for() < moving, "nothing was copied since");
+    goes_up(0x2222_2222);
+    let last = sent(compute_list(), COMPUTE, "a move, then copies");
+    assert_eq!(host.move_the_copies_wait_for(), moving, "the copies wait for the signal behind the last move");
+    std::thread::sleep(HELD);
+    assert_eq!(host.copies_and_moves_done(), [false; 2], "the graphics queue held: the copies behind its move wait");
+    unsafe { gate.Signal(2) }.expect("the graphics queue let go");
+    landed(last, "a move, then copies");
+    assert_eq!(host.copies_and_moves_done(), [true; 2]);
+
+    let bytes = CHUNKS * chunk;
+    let read = host.read_back_buffer(Pool::ReadBack, bytes).expect("a read-back buffer");
+    Card::new(host).run(host, |list| unsafe { list.CopyBufferRegion(&read, 0, sparse.resource(), 0, bytes) });
+    let mut data = std::ptr::null_mut();
+    unsafe { read.Map(0, None, Some(&mut data)) }.expect("the bytes read");
+    let read = unsafe { std::slice::from_raw_parts(data.cast::<u32>(), bytes as usize / 4) };
+    assert!(read.iter().all(|&word| word == 0x2222_2222), "what was written last");
+}
+
+#[test]
+fn geometry_comes_back_to_the_card_with_its_bytes_while_the_title_goes_on_writing_it() {
+    use crate::host::{CopyClass, CopyUp};
+    use crate::memory::host_pools::{Pool, geometry_in_pc};
+    use crate::memory::sparse::{Class, Sparse, to_card::tests as back};
+    use crate::memory::streamed::card_pieces;
+    const NAME: &str = "geometry_comes_back_to_the_card_with_its_bytes_while_the_title_goes_on_writing_it";
+    const CHUNKS: u64 = 7;
+    const ROUNDS: usize = 60;
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), NAME, true);
+    }
+    unsafe { std::env::set_var("COROQ_GEOMETRY_WHOLE", "0") };
+    let host = host_that_says_what_is_wrong(&["COROQ_D3D12_DEBUG", "COROQ_ASYNC_COMPUTE", "COROQ_PC_GEOMETRY_BACK"]);
+    TILES_MOVE_BEHIND_WAITS.store(true, Relaxed);
+    let card = Card::new(host);
+    let chunk = card_pieces::chunk_size();
+    let sparse = Sparse::new(CHUNKS * chunk, chunk, D3D12_RESOURCE_STATE_COMMON, Class::Geometry).expect("a reserved buffer");
+    let mut spans: Vec<_> = (0..CHUNKS).map(|n| back::in_the_pc(&sparse, n * chunk, chunk)).collect();
+    assert_eq!(geometry_in_pc(), CHUNKS * chunk);
+    assert_eq!(back::chunks_waiting(), [], "nothing is there before its first mapping");
+
+    let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+    let mut roll = |n: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed >> 33) as usize % n
+    };
+    let words = (CHUNKS * chunk / 4) as usize;
+    let mut title = vec![0u32; words];
+    let mut next = 0u32;
+    let mut written = |at: usize, len: usize| {
+        let (buffer, data) = host.upload_buffer(Pool::Upload, len as u64 * 4).expect("an upload buffer");
+        let up = unsafe { std::slice::from_raw_parts_mut(data.cast::<u32>(), len) };
+        for (up, title) in up.iter_mut().zip(&mut title[at..at + len]) {
+            next = next.wrapping_add(0x9e37_79b9);
+            (*up, *title) = (next, next);
+        }
+        buffer
+    };
+    let goes_up = |from: ID3D12Resource, at: usize, len: usize| {
+        let to = sparse.resource().clone();
+        card_pieces::goes_up(CopyUp { class: CopyClass::Pieces, to, from, offset: 0, at: at as u64 * 4, len: len as u64 * 4 });
+    };
+    goes_up(written(0, words), 0, words);
+    let first = sent(compute_list(), COMPUTE, "every chunk's first bytes");
+    let at_once = back::brought_back()[0] as u32;
+    assert!((1..3).contains(&at_once), "{at_once} in the submission their bytes go up in");
+    assert!(host.waits_for_every_copy(GRAPHICS), "no chunk moves before the copy queue has written its bytes");
+    assert_eq!(back::chunks_waiting()[0], (at_once, 1));
+    let more_used = sparse.span(3 * chunk, 16).expect("a second user of a chunk");
+    assert_eq!(back::chunks_waiting()[0], (3, 2), "the most used first");
+    drop(spans.pop());
+    landed(first, "every chunk's first bytes");
+
+    let began = Instant::now();
+    let mut last = first;
+    for round in 0.. {
+        let what = format!("round {round}");
+        let ups = roll(4);
+        for _ in 0..ups {
+            let len = 1 + roll(64 << 10);
+            let at = roll(words - len);
+            goes_up(written(at, len), at, len);
+        }
+        let (kind, queue) = if roll(2) == 0 { (COMPUTE_KIND, COMPUTE) } else { (0, GRAPHICS) };
+        let (before, moving) = (back::brought_back(), host.last_move());
+        last = sent(list_of(kind), queue, &what);
+        assert!(back::brought_back() == before || host.waits_for_every_copy(GRAPHICS), "{what}");
+        assert!(ups == 0 || host.move_the_copies_wait_for() == moving, "{what}: the copies wait for the last move's signal");
+        if roll(3) == 0 {
+            landed(last, &what);
+            let len = 1 + roll(64 << 10);
+            let at = roll(words - len);
+            let from = written(at, len);
+            card.run(host, |list| unsafe {
+                list.CopyBufferRegion(sparse.resource(), at as u64 * 4, &from, 0, len as u64 * 4);
+            });
+        }
+        std::thread::sleep(Duration::from_millis(roll(25) as u64));
+        if round >= ROUNDS && back::brought_back()[0] == CHUNKS - 1 {
+            break;
+        }
+        assert!(began.elapsed() < Duration::from_secs(60), "{:?} back so far", back::brought_back());
+    }
+    landed(last, "the last round");
+    assert_eq!(back::brought_back(), [CHUNKS - 1, (CHUNKS - 1) * chunk], "all but the one nobody uses");
+    assert_eq!(back::chunks_waiting(), []);
+
+    let bytes = CHUNKS * chunk;
+    let kept = (CHUNKS - 1) * chunk;
+    let read = host.read_back_buffer(Pool::ReadBack, bytes).expect("a read-back buffer");
+    card.run(host, |list| unsafe { list.CopyBufferRegion(&read, 0, sparse.resource(), 0, kept) });
+    let mut data = std::ptr::null_mut();
+    unsafe { read.Map(0, None, Some(&mut data)) }.expect("the bytes read");
+    let read = unsafe { std::slice::from_raw_parts(data.cast::<u32>(), (kept / 4) as usize) };
+    let wrong = read.iter().zip(&title).position(|(read, title)| read != title);
+    assert_eq!(wrong, None, "the first word that differs, of {}", read.len());
+    let said = std::mem::take(&mut *SAID.lock().unwrap_or_else(|e| e.into_inner()));
+    assert!(said.is_empty(), "{}", said.join("\n"));
+    drop(more_used);
 }

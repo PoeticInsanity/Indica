@@ -572,6 +572,10 @@ pub(crate) fn streamed_in_pc() -> u64 {
     BYTES[Pool::Streamed as usize][Place::Pc as usize].load(Ordering::Relaxed)
 }
 
+pub(crate) fn geometry_in_pc() -> u64 {
+    BYTES[Pool::Geometry as usize][Place::Pc as usize].load(Ordering::Relaxed)
+}
+
 pub(crate) fn now() -> Account {
     let mut pools = [[0u64; 2]; N];
     for (p, bytes) in pools.iter_mut().zip(&BYTES) {

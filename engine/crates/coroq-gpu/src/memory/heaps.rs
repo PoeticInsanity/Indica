@@ -839,6 +839,14 @@ impl Tiles {
     pub(crate) fn at(&self) -> u64 {
         self.at
     }
+
+    pub(crate) fn in_pc(&self) -> bool {
+        self.kind.place() == crate::memory::host_pools::Place::Pc
+    }
+
+    pub(crate) fn buffer(&self, device: &ID3D12Device) -> Option<ID3D12Resource> {
+        slabs::placed(device, &self.heap, self.at, self.len)
+    }
 }
 
 impl Drop for Tiles {
@@ -855,6 +863,14 @@ pub(crate) fn tiles(device: &ID3D12Device, kind: Kind, pool: crate::memory::host
     let geometry = pool == crate::memory::host_pools::Pool::Geometry;
     let kind = if fixed_heaps() { fixed_kind(kind, pool, len) } else { kind };
     let (heap, number, at, kind) = take(device, kind, len, geometry, Wait::Immediate)?;
+    crate::memory::host_pools::piece(pool, kind.place(), len);
+    Some(Tiles { heap, number, at, len, kind, pool })
+}
+
+pub(crate) fn geometry_on_card(device: &ID3D12Device, len: u64) -> Option<Tiles> {
+    let pool = crate::memory::host_pools::Pool::Geometry;
+    let kind = if fixed_heaps() { fixed_kind(Kind::Card, pool, len) } else { Kind::Card };
+    let (heap, number, at, kind) = allocation::take_on_card(device, kind, len)?;
     crate::memory::host_pools::piece(pool, kind.place(), len);
     Some(Tiles { heap, number, at, len, kind, pool })
 }

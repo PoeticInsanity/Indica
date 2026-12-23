@@ -59,7 +59,7 @@ pub(crate) mod runtime_for_test;
 mod scatter;
 mod scratch;
 mod sends;
-pub(crate) use sends::texture_send_lean;
+pub(crate) use sends::{ChunkCopy, texture_send_lean};
 mod shaders;
 mod states;
 pub(crate) mod structure_access;

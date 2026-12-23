@@ -10,6 +10,10 @@ use windows::Win32::Graphics::Direct3D12::*;
 
 mod clear;
 
+pub(super) fn placed(device: &ID3D12Device, heap: &ID3D12Heap, at: u64, len: u64) -> Option<ID3D12Resource> {
+    clear::place(device, heap, at, len)
+}
+
 pub(super) const LARGEST: u64 = 1 << 20;
 const ALIGN: u64 = super::STEP;
 const SLACK: u64 = 64 << 20;

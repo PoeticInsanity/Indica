@@ -77,6 +77,28 @@ pub(super) fn take_existing(kind: Kind, len: u64) -> Option<(ID3D12Heap, usize, 
     }
 }
 
+pub(super) fn take_on_card(device: &ID3D12Device, kind: Kind, len: u64) -> Option<(ID3D12Heap, usize, u64, Kind)> {
+    use crate::memory::card_budget::{ceiling_hold, gate_take, past_target, ungrow};
+    match pools()[kind as usize].probe(0, len, ahead::give_back()) {
+        Probe::Cut((heap, number, at)) => return Some((heap, number, at, kind)),
+        Probe::Refused => return None,
+        Probe::Full => {}
+    }
+    let size = heap_size(kind);
+    let under_target = gate_take(size);
+    let held = if under_target { None } else { Some(ceiling_hold(size)?) };
+    let made = make_heap(device, kind, size, None, "a heap of placed buffers");
+    match made {
+        Ok(_) if !under_target => past_target(size),
+        Err(_) if under_target => ungrow(size),
+        _ => {}
+    }
+    drop(held);
+    let heap = made.ok()?;
+    let number = pools()[kind as usize].install_for(0, heap.clone(), size, len);
+    Some((heap, number, 0, kind))
+}
+
 #[track_caller]
 fn take_in_turn(
     device: &ID3D12Device,

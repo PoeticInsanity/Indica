@@ -316,7 +316,7 @@ impl Card {
         }
     }
 
-    fn run(&self, host: &crate::host::Host, record: impl FnOnce(&ID3D12GraphicsCommandList)) {
+    pub(crate) fn run(&self, host: &crate::host::Host, record: impl FnOnce(&ID3D12GraphicsCommandList)) {
         let value = self.sent.get() + 1;
         self.sent.set(value);
         unsafe {

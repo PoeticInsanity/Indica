@@ -185,6 +185,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Memory and streaming:** On cards under 7 GB, a texture that went to the PC's memory because the card was full comes
   back once there is room for it. It used to stay there, read over the bus, until the game changed its detail
   (`COROQ_PC_TEXTURES_BACK`: 1 on every card, 0 on none).
+- **Memory and streaming:** On cards under 7 GB, streamed geometry that went to the PC's memory because the card was
+  full comes back too, the most used first, and textures kept for later give way to it. On a simulated 8 GB card, 124
+  to 228 MB of it stayed there for a minute in the city, read over the bus for every picture, while the card held
+  textures no longer shown (`COROQ_PC_GEOMETRY_BACK`: 1 on every card, 0 on none).
 - **Memory and streaming:** On cards under 7 GB, the second copy of a shadow map, the one shaders write, takes memory
   only while the game writes it and for 10 seconds after. The lamps' shadow maps kept 265 MB of such copies, and at most
   25 of the 312 were used in a picture (`COROQ_TWIN_PAGES`: 1 on every card, 0 on none).

@@ -10,6 +10,13 @@ mod mip_plan;
 mod mip_slots;
 mod read_now;
 
+pub(crate) struct ChunkCopy {
+    pub(crate) from: ID3D12Resource,
+    pub(crate) at: u64,
+    pub(crate) into: ID3D12Resource,
+    pub(crate) len: u64,
+}
+
 fn tiles_after_copies() -> bool {
     use vendor_profile::Lever;
     static ON: OnceLock<bool> = OnceLock::new();
@@ -931,6 +938,38 @@ impl Host {
             self.sends_made.store(true, Ordering::Relaxed);
         }
         super::issue::put(self, super::issue::Call::Tiles(send));
+    }
+
+    pub(crate) fn geometry_back(
+        &self,
+        number: u64,
+        copies: &[ChunkCopy],
+        maps: impl FnOnce() -> Box<dyn FnOnce(&ID3D12CommandQueue) + Send>,
+    ) -> bool {
+        let Some((lease, list)) = self.open_prologue_list() else { return false };
+        crate::diag::card_time::open_engine_list_timing(&list, true, "layer: streamed geometry back on the card");
+        let into: Vec<&ID3D12Resource> = copies.iter().map(|c| &c.into).collect();
+        let closed = unsafe {
+            card_writes::finish(&list, card_writes::Before::Copies);
+            for c in copies {
+                list.CopyBufferRegion(&c.into, 0, &c.from, c.at, c.len);
+            }
+            end_of_call(&list, &into);
+            crate::diag::card_time::close_engine_list_timing(&list);
+            list.Close().and_then(|()| list.cast::<ID3D12CommandList>())
+        };
+        let closed = match closed {
+            Ok(closed) => closed,
+            Err(e) => fail_hr(e.code(), format_args!("streamed geometry could not be copied back to the card ({e})")),
+        };
+        let graphics = crate::submission::queue::host_queues::GRAPHICS;
+        self.graphics_send(crate::submission::queue::host_queues::SEND_TILES, |_| true);
+        self.behind_copies(graphics);
+        unsafe { self.execute_lists_from(super::frame_time::Origin::Small, graphics, &[Some(closed)]) };
+        park_prologue(number, (lease, list), Vec::new());
+        self.tiles_send(false, maps());
+        self.geometry_tiles_sent();
+        true
     }
 
     pub(crate) fn pool_tiles_send(&self, fence: &ID3D12Fence, value: u64, send: impl FnOnce(&ID3D12CommandQueue)) {

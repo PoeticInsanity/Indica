@@ -1130,6 +1130,7 @@ impl Host {
         self.copies_flush();
         let early_cut = if cut_at_the_send() { None } else { cut_heap(self, this_submission) };
         crate::memory::sparse::send(self);
+        crate::memory::sparse::to_card::send(self, this_submission);
         crate::diag::submit_zones::to(crate::diag::submit_zones::SubmitZone::CardBefore);
         let card = self.card_before(runs, flown, compute);
         if let Some(check) = card.as_ref().and_then(|c| c.check.clone()) {
