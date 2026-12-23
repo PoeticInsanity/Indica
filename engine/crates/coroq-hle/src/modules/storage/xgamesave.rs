@@ -207,7 +207,7 @@ fn current(dir: &Path) -> std::io::Result<Option<Version>> {
         let file = entry.file_name();
         let file = file.to_string_lossy();
         if file.ends_with(".new") {
-            std::fs::remove_dir_all(entry.path())?;
+            let _ = std::fs::remove_dir_all(entry.path());
         } else if let Some(n) = file.strip_prefix('v').and_then(|n| n.parse::<u64>().ok()) {
             committed.push(n);
         }
@@ -238,7 +238,7 @@ fn current(dir: &Path) -> std::io::Result<Option<Version>> {
                     );
                 }
                 for old in &committed[..at] {
-                    std::fs::remove_dir_all(dir.join(format!("v{old}")))?;
+                    let _ = std::fs::remove_dir_all(dir.join(format!("v{old}")));
                 }
                 return Ok(Some(version));
             }
@@ -294,12 +294,11 @@ fn listed(root: &Path, convert_old: bool) -> Vec<(String, PathBuf)> {
         if file.ends_with(".gone") {
             let _ = std::fs::remove_dir_all(&path);
         } else if names_a_container(&file) {
-            if let Ok(Some(v)) = current(&path) {
-                if folder_name(&v.name) == file {
-                    out.push((v.name, path));
-                } else {
-                    say_another_save(&path, &v.name);
-                }
+            match current(&path) {
+                Ok(Some(v)) if folder_name(&v.name) == file => out.push((v.name, path)),
+                Ok(Some(v)) => say_another_save(&path, &v.name),
+                Ok(None) => {}
+                Err(e) => say_unreadable(&path, &e),
             }
         } else if file.contains('~') || !path.join(OLD_DISPLAY).is_file() {
             leave_in_place(&path);
@@ -327,6 +326,15 @@ fn say_another_save(folder: &Path, held: &str) {
             held,
             "game save: the index in this folder names another save; the game is not given it, and cannot save under this \
              folder's own name until the folder is moved away"
+        );
+    }
+}
+
+fn say_unreadable(folder: &Path, e: &std::io::Error) {
+    if first_look(folder) {
+        tracing::warn!(
+            folder = %folder.file_name().unwrap_or_default().display(),
+            "game save: this save cannot be read, the game does not see it for now: {e}"
         );
     }
 }
@@ -1349,6 +1357,42 @@ mod container_tests {
         let aside = root.join("SARC%200001~old");
         assert_eq!(fs::read(aside.join("slot%201")).unwrap(), b"old save");
         assert_eq!(fs::read(aside.join(".display")).unwrap(), b"Chapter 2");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_save_is_read_while_its_older_version_cannot_go() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let root = fresh_root("older-held");
+        let dir = locate_container(&root, "SARC 0001");
+        for (number, data) in [(1, b"one"), (2, b"two")] {
+            commit(&dir, number, "SARC 0001", "Chapter 2", &[("slot", Source::Data(data))]).unwrap();
+        }
+        fs::create_dir(dir.join("v3.new")).unwrap();
+        fs::write(dir.join("v3.new").join("0"), b"cut short").unwrap();
+        let hold = |folder: &str| fs::OpenOptions::new().read(true).share_mode(1).open(dir.join(folder).join("0")).unwrap();
+        let other_program = [hold("v1"), hold("v3.new")];
+        for _ in 0..2 {
+            assert_eq!(names(&root), ["SARC 0001"]);
+            let version = load_named_version(&dir, "SARC 0001").unwrap().unwrap();
+            assert_eq!((version.number, fs::read(version.blob(0)).unwrap()), (2, b"two".to_vec()));
+        }
+        drop(other_program);
+        assert_eq!(names(&root), ["SARC 0001"]);
+        assert!(!dir.join("v1").exists() && !dir.join("v3.new").exists() && dir.join("v2").exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_save_that_cannot_be_read_is_said() {
+        let root = fresh_root("unreadable");
+        save(&root, "SARC0000");
+        let dir = locate_container(&root, "SARC0001");
+        fs::create_dir_all(dir.join("v1")).unwrap();
+        fs::write(dir.join("v1").join(MANIFEST), b"cut").unwrap();
+        assert_eq!(names(&root), ["SARC0000"]);
+        assert!(!first_look(&dir));
+        assert!(dir.join("v1").join(MANIFEST).exists());
         fs::remove_dir_all(root).unwrap();
     }
 

@@ -55,6 +55,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Game (saves):** Four rare cases of a save of the first layout that another program holds: a new save could fail as
   that program let go, a save deleted in the game could come back, what was left of the old folder stayed on the disk,
   and each held folder made the list of saves wait 1.5 s more.
+- **Game (saves):** While another program, such as an antivirus or a backup, held the older version of a save, the game
+  did not see that save at all, and its next one was refused. The current version is now read whatever is left beside it.
+  A save that cannot be read is said in the log.
 - **Launcher:** Exporting all the photos of the phone said "Photos exported" even when some could not be read and were
   left out. It now says how many.
 - **Performance panel and in-game menu:** While the card was busy, one drawing of F9 or F10 took up to 160 ms and held
