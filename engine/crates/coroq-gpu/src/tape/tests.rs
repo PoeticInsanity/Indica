@@ -49,6 +49,9 @@ fn played_by_a_process_of_its_own(test: &str, role: &str, folder: &Path) -> Stri
         Ok(card) => child.env("COROQ_PREFERRED_PCI", card).env("COROQ_RANKED_PROBES", "1"),
         Err(_) => child.env("COROQ_D3D12_WARP", "1"),
     };
+    if role == WITHOUT_MESH_SHADERS {
+        child.env("COROQ_MESH_EMULATION", "force");
+    }
     let output = child.output().expect("run the test in a process of its own");
     let text = format!("{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
     println!("{role}: {text}");
@@ -68,6 +71,9 @@ const TRIES_WHERE_THE_CARD_ITSELF_BUILDS_ASTRAY: u32 = 6;
 fn tries(has: Has) -> u32 {
     if has == Has::Rays && on_windows_own_software_card() { TRIES_WHERE_THE_CARD_ITSELF_BUILDS_ASTRAY } else { 1 }
 }
+
+const WITHOUT_MESH_SHADERS: &str = "play without mesh shaders";
+const GROUPS_ARE_VERTICES: &str = "emulation yes (COROQ_MESH_EMULATION";
 
 #[derive(Debug, Default)]
 struct Astray {
@@ -530,6 +536,9 @@ fn what_the_title_streams_is_played_again_to_the_pixel() {
         played_by_a_process_of_its_own(TEST, "without the direct mesh draws", &direct);
         let indirect = without(folder, "indirect", |event| event.id == mesh::INDIRECT && event.words[4] == MESHES);
         played_by_a_process_of_its_own(TEST, "without the indirect mesh draws", &indirect);
+        let told = played_by_a_process_of_its_own(TEST, WITHOUT_MESH_SHADERS, folder);
+        assert!(told.contains(GROUPS_ARE_VERTICES), "its groups are not drawn as vertices");
+        without_a_fault(&told);
     });
 }
 
