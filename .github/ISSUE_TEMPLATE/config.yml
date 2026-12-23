@@ -3,9 +3,12 @@
 
 blank_issues_enabled: false
 contact_links:
-  - name: Help and discussion
+  - name: Question or help
     url: https://fluxer.gg/ofsm2vQL
-    about: Questions, setups and discussion with other players on the Coroq Fluxer server.
-  - name: Website
-    url: https://coroq.app
-    about: News and downloads.
+    about: Ask on the Coroq Fluxer server, where other players answer too. Issues are for bugs and feature requests.
+  - name: Security problem
+    url: https://github.com/EternalEXE/coroq/blob/main/SECURITY.md
+    about: How to report a vulnerability in private.
+  - name: Download
+    url: https://github.com/EternalEXE/coroq/releases/latest
+    about: The latest version of Coroq, its installer and its notes.

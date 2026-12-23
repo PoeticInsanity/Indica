@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 name: Feature request
-description: Propose a new feature or a change to an existing one.
+description: A new feature, or a change to an existing one.
 title: "[Feature] "
 labels:
   - "Kind/Feature"
@@ -10,8 +10,12 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thank you for the idea. Describe the problem first: a clear problem often has a simpler answer than the first
-        solution that comes to mind. Larger changes are discussed here before any code is written.
+        Thank you for the idea. English or French, as you prefer.
+
+        - **One idea per request.** Keep `[Feature]` in the title, then name the change in a few words: `[Feature] Show the size of an update before it is downloaded`.
+        - **Look first** at the [existing issues](https://github.com/EternalEXE/coroq/issues?q=is%3Aissue): someone may have asked already.
+        - **Describe the problem before the solution.** A clear problem often has a simpler answer than the first one that comes to mind.
+        - **Want to write it yourself?** Agree on the approach here first, then see [how to propose a change](https://github.com/EternalEXE/coroq/blob/main/CONTRIBUTING.md).
   - type: dropdown
     id: component
     attributes:
@@ -40,14 +44,16 @@ body:
     id: proposal
     attributes:
       label: The proposal
-      description: What Coroq should do. Screens, settings or commands it would add or change.
+      description: What Coroq should do, step by step if that helps, with the screens, settings or commands it would add or change. A sketch or a before and after is welcome.
     validations:
       required: true
   - type: textarea
     id: alternatives
     attributes:
       label: Alternatives
-      description: Other ways to solve the problem, and why they fall short.
+      description: Other ways to solve the problem, and why they fall short. Write "none" if you see no other.
+    validations:
+      required: true
   - type: checkboxes
     id: confirm
     attributes:
