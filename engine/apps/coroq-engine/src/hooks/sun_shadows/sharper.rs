@@ -1,13 +1,14 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::fmt;
 use std::ops::RangeInclusive;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering::Acquire, Ordering::Relaxed, Ordering::Release};
 
 use coroq_hle::diag::turns::Turns;
 
 use super::super::title_has;
-use super::{HIGH, PLAYERS, quality};
+use super::{HIGH, PLAYERS, quality, watch};
 
 const MAP: &str = "COROQ_SUN_SHADOW_MAP";
 const SPLIT: &str = "COROQ_SUN_SHADOW_SPLIT";
@@ -81,9 +82,34 @@ impl Call {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) struct Reach {
+    pub(super) split: Option<f32>,
+    pub(super) edges: Option<f32>,
+}
+
+impl Reach {
+    pub(super) fn now(base: usize) -> Self {
+        Self { split: SPLIT_ASKED.now(base), edges: EDGES_ASKED.now(base) }
+    }
+}
+
+impl fmt::Display for Reach {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Some(weight) = self.split {
+            write!(f, ", cascades cut at {weight}")?;
+        }
+        if let Some(times) = self.edges {
+            write!(f, ", the first one {times} times wider around a character")?;
+        }
+        Ok(())
+    }
+}
+
 impl Asked {
     fn now(&self, base: usize) -> Option<f32> {
-        (self.turns.on() && unsafe { quality(base) } >= HIGH).then(|| f32::from_bits(self.value.load(Relaxed)))
+        let value = f32::from_bits(self.value.load(Relaxed));
+        (value != 0.0 && self.turns.on() && unsafe { quality(base) } >= HIGH).then_some(value)
     }
 
     fn install(&self, base: usize, hook: usize, does: &str) {
@@ -93,8 +119,14 @@ impl Asked {
             unsafe { self.call.take(base, hook) }.map(|()| value)
         });
         match placed {
-            Ok(value) => tracing::info!("sun shadows: in high and ultra quality, {does} ({}={value})", self.switch),
-            Err(why) => tracing::warn!("sun shadows: {why}: left to the title ({})", self.switch),
+            Ok(value) => {
+                watch::tell_more();
+                tracing::info!("sun shadows: in high and ultra quality, {does} ({}={value})", self.switch);
+            }
+            Err(why) => {
+                self.value.store(0, Relaxed);
+                tracing::warn!("sun shadows: {why}: left to the title ({})", self.switch);
+            }
         }
     }
 }

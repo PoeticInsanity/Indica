@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::fmt;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use coroq_hle::diag::turns;
+
+use super::sharper::Reach;
 
 const TIER_SET: (usize, [u8; 6]) = (0x328_211D, [0x89, 0x86, 0x84, 0x01, 0x00, 0x00]);
 const FILTERED_SET: (usize, [u8; 6]) = (0x98_06F7, [0x89, 0x3D, 0xDF, 0xD4, 0xB5, 0x07]);
@@ -47,10 +49,11 @@ pub(super) enum Map {
     KeptWhole,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Picked {
     tier: usize,
     map: Map,
+    reach: Reach,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -61,9 +64,9 @@ struct Made {
 }
 
 impl Picked {
-    unsafe fn of(object: usize, map: Map) -> Self {
+    unsafe fn of(object: usize, map: Map, reach: Reach) -> Self {
         let tier = unsafe { ((object + TIER) as *const i32).read_volatile() };
-        Self { tier: tier.clamp(0, TIERS.len() as i32 - 1) as usize, map }
+        Self { tier: tier.clamp(0, TIERS.len() as i32 - 1) as usize, map, reach }
     }
 }
 
@@ -133,13 +136,13 @@ struct Watch {
     last: Option<(Picked, i32)>,
     changes: u32,
     told_in: u32,
-    lines: u32,
+    left: u32,
     flight: Flight,
 }
 
 impl Watch {
     const fn new() -> Self {
-        Self { next: None, last: None, changes: 0, told_in: 0, lines: 0, flight: Flight::over(None) }
+        Self { next: None, last: None, changes: 0, told_in: 0, left: LINES, flight: Flight::over(None) }
     }
 
     fn frame(&mut self, picked: Picked, made_before: Made, zone: Option<usize>) -> Vec<String> {
@@ -158,7 +161,7 @@ impl Watch {
         self.flight.add(before, &made_before);
         if self.told_in > 0 {
             self.told_in -= 1;
-            if self.told_in == 0 && self.lines < LINES {
+            if self.told_in == 0 && self.left > 0 {
                 self.tell(before, &made_before, &mut said);
             }
         }
@@ -170,17 +173,25 @@ impl Watch {
             0 | 1 => String::new(),
             changes => format!(", {changes} changes since the last line"),
         };
-        said.push(format!("quality {}, map {}, {made}{more}", TIERS[picked.tier], MAPS[picked.map as usize]));
-        self.lines += 1;
-        if self.lines == LINES {
+        said.push(format!("quality {}, map {}{}, {made}{more}", TIERS[picked.tier], MAPS[picked.map as usize], picked.reach));
+        self.left -= 1;
+        if self.left == 0 {
             said.push("the next changes are not told".to_owned());
         }
     }
 }
 
+fn watching() -> MutexGuard<'static, Watch> {
+    WATCH.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub(super) fn tell_more() {
+    watching().left += 2 * LINES;
+}
+
 pub(super) unsafe fn frame(base: usize, object: usize, map: Map) {
-    let (picked, made_before) = unsafe { (Picked::of(object, map), Made::of(base)) };
-    let said = WATCH.lock().unwrap_or_else(PoisonError::into_inner).frame(picked, made_before, turns::zone_in_flight());
+    let (picked, made_before) = unsafe { (Picked::of(object, map, Reach::now(base)), Made::of(base)) };
+    let said = watching().frame(picked, made_before, turns::zone_in_flight());
     for line in said {
         tracing::info!("sun shadows: {line} ({})", super::LOG);
     }

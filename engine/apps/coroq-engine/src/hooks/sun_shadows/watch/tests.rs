@@ -7,8 +7,9 @@ use super::*;
 
 const DAY_MADE: Made = Made { filtered: 3, points: [0.0029, 0.016, 0.0768, 0.4073], day: 0.5 };
 const NIGHT_MADE: Made = Made { filtered: 3, points: [0.0058, 0.032, 0.1024, 0.4074], day: 0.9375 };
-const HIGH: Picked = Picked { tier: 4, map: Map::Whole };
-const LOW: Picked = Picked { tier: 2, map: Map::Half };
+const TITLES: Reach = Reach { split: None, edges: None };
+const HIGH: Picked = Picked { tier: 4, map: Map::Whole, reach: TITLES };
+const LOW: Picked = Picked { tier: 2, map: Map::Half, reach: TITLES };
 
 fn frames(watch: &mut Watch, count: u32, picked: Picked, made: Made, zone: Option<usize>) -> Vec<String> {
     (0..count).flat_map(|_| watch.frame(picked, made, zone)).collect()
@@ -39,7 +40,7 @@ fn each_of_the_three_is_a_change_and_the_size_of_a_point_alone_is_not() {
     frames(&mut watch, 10, HIGH, DAY_MADE, None);
     let mut lines = |picked, made| frames(&mut watch, 10, picked, made, None).len();
     assert_eq!(lines(Picked { map: Map::Half, ..HIGH }, DAY_MADE), 1);
-    assert_eq!(lines(Picked { tier: 3, map: Map::Half }, DAY_MADE), 1);
+    assert_eq!(lines(Picked { tier: 3, map: Map::Half, ..HIGH }, DAY_MADE), 1);
     assert_eq!(lines(LOW, DAY_MADE), 1);
     assert_eq!(lines(LOW, Made { filtered: 2, ..DAY_MADE }), 1);
     assert_eq!(lines(LOW, Made { filtered: 2, points: [9.0; 4], ..DAY_MADE }), 0, "it moves with the camera");
@@ -91,6 +92,20 @@ fn a_map_kept_whole_is_told_apart() {
 }
 
 #[test]
+fn each_turn_of_a_wider_reach_is_told_with_the_points_it_gives() {
+    let mut watch = Watch::new();
+    frames(&mut watch, 10, HIGH, DAY_MADE, None);
+    let wider = Picked { reach: Reach { split: Some(0.83), edges: Some(1.5) }, ..HIGH };
+    let said = frames(&mut watch, 10, wider, Made { points: [0.0044, 0.027, 0.0866, 0.4073], ..DAY_MADE }, None);
+    let line = concat!(
+        "quality high, map whole, cascades cut at 0.83, the first one 1.5 times wider around a character, ",
+        "3 of 4 cascades fully filtered, points of 4.4, 27.0, 86.6 and 407.3 mm, 12:00 in the game"
+    );
+    assert_eq!(said, [line]);
+    assert_eq!(frames(&mut watch, 10, HIGH, DAY_MADE, None).len(), 1, "and so is the way back");
+}
+
+#[test]
 fn the_points_are_those_of_the_frame_the_title_makes() {
     let (base, _) = a_title();
     for (which, points) in [(0i32, [0.004, 0.016, 0.06, 0.3]), (1, [0.003, 0.012, 0.05, 0.2])] {
@@ -104,7 +119,7 @@ fn a_tier_the_title_does_not_have_reads_as_the_nearest() {
     let (_, object) = a_title();
     for (tier, read) in [(-1, 0), (0, 0), (4, 4), (5, 4)] {
         title_image::write(object + TIER, &i32::to_le_bytes(tier));
-        assert_eq!(unsafe { Picked::of(object, Map::Whole) }.tier, read);
+        assert_eq!(unsafe { Picked::of(object, Map::Whole, TITLES) }.tier, read);
     }
 }
 

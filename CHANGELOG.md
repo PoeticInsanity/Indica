@@ -54,7 +54,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Diagnostics:** The log says how the game draws the shadows of the sun, and each change of it: the quality the game
   picks by itself for the hour, the place and the height of the sun, whether its map is whole or at half its size, how
   many of the four cascades have the full filter, and how wide on the ground one point of the map is in each of them. A
-  benchmark also gets the share of each in every flight. The first 24 changes are told; `COROQ_SUN_SHADOW_LOG=0` tells
+  benchmark also gets the share of each in every flight. The first 24 changes are told, and 48 more for each of
+  `COROQ_SUN_SHADOW_SPLIT` and `COROQ_SUN_SHADOW_EDGES`, whose turns are changes too; `COROQ_SUN_SHADOW_LOG=0` tells
   none.
 - **Picture:** `COROQ_SUN_SHADOW_FULL=1`, off by default and still being measured. At night, in most rooms and while the
   sun is low, the game draws the shadows of the sun or the moon on a map at half its size: one point of it is then twice
