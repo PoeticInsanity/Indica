@@ -1858,7 +1858,8 @@ pub fn prepare() -> Result<String, String> {
         tracing::info!(preset = %preset_name(preset), why = %why.said(), "DLSS: the preset asked for every mode");
     }
     let negate_jitter = std::env::var("COROQ_DLSS_JITTER").as_deref() == Ok("negate");
-    tracing::info!("{}", crate::presentation::upscale::rr::probed(&rr_probe));
+    let reconstruction = crate::presentation::upscale::rr::probed(&rr_probe);
+    tracing::info!("{reconstruction}");
     let _ = NGX.set(Ngx {
         capability: get_capability,
         allocate,
