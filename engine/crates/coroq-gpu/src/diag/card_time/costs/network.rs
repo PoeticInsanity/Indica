@@ -200,7 +200,7 @@ pub(super) fn queue(bench: &Bench, kind: D3D12_COMMAND_LIST_TYPE, priority: D3D1
     unsafe { bench.device.CreateCommandQueue(&desc) }.expect("a queue")
 }
 
-fn card_of(device: &ID3D12Device) -> String {
+pub(super) fn card_of(device: &ID3D12Device) -> String {
     unsafe {
         let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("DXGI");
         let adapter: IDXGIAdapter1 = factory.EnumAdapterByLuid(device.GetAdapterLuid()).expect("a card");

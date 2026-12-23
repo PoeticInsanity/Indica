@@ -628,7 +628,7 @@ impl Host {
         unsafe { self.queues[crate::submission::queue::host_queues::GRAPHICS].Signal(fence, value) }
     }
 
-    pub(super) fn graphics(&self) -> (&ID3D12CommandQueue, &ID3D12Fence) {
+    pub(crate) fn graphics(&self) -> (&ID3D12CommandQueue, &ID3D12Fence) {
         let at = crate::submission::queue::host_queues::GRAPHICS;
         (&self.queues[at], &self.fences[at])
     }

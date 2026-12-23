@@ -18,6 +18,7 @@ use crate::submission::barriers::{
 };
 use crate::submission::keep_contents::FLAG_DISCARD;
 
+mod beside;
 mod calls;
 mod network;
 mod objects;
@@ -155,7 +156,9 @@ fn last_words(device: &ID3D12Device) -> String {
         let mut node = told.GetAutoBreadcrumbsOutput().map_or(std::ptr::null(), |t| t.pHeadAutoBreadcrumbNode);
         while let Some(n) = node.as_ref() {
             let done = n.pLastBreadcrumbValue.as_ref().map_or(0, |v| *v);
-            words += &format!("; {done} of {} commands of a list done", n.BreadcrumbCount);
+            let queue = n.pCommandQueueDebugNameW;
+            let queue = if queue.is_null() { String::new() } else { format!(" on the queue {}", queue.display()) };
+            words += &format!("; {done} of {} commands of a list done{queue}", n.BreadcrumbCount);
             node = n.pNext;
         }
         if let Ok(fault) = told.GetPageFaultAllocationOutput() {

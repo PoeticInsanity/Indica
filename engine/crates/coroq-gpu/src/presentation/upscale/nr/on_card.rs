@@ -1,6 +1,8 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+pub(crate) mod queued;
+
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -103,17 +105,21 @@ fn scene([width, height]: [u32; 2], x: u32, y: u32) -> [u8; 4] {
     [r, g, b, 1.0].map(|c| ((c + 0.04 * grain).clamp(0.0, 1.0) * 255.0) as u8)
 }
 
-struct Shown {
+pub(crate) struct Shown {
     size: [u32; 2],
-    picture: HostTexture,
+    pub(crate) picture: HostTexture,
     guides: [ID3D12Resource; 2],
 }
 
 impl Shown {
     fn new(host: &Host, size: [u32; 2]) -> Shown {
+        Shown::moved(host, size, 0)
+    }
+
+    pub(crate) fn moved(host: &Host, size: [u32; 2], by: u32) -> Shown {
         let common = D3D12_RESOURCE_STATE_COMMON;
         let mut bench = Bench::on(host.device.clone());
-        let picture = bench.picture(PROXY_FORMAT, size, |x, y| scene(size, x, y));
+        let picture = bench.picture(PROXY_FORMAT, size, |x, y| scene(size, x + by, y));
         let far = |_, y| (y as f32 / size[1] as f32 - 0.45).max(0.0) * 0.05;
         let depth = bench.picture(DXGI_FORMAT_R32_FLOAT, size, far);
         let still = bench.picture(DXGI_FORMAT_R16G16_FLOAT, size, |_, _| [0u16; 2]);
@@ -121,9 +127,24 @@ impl Shown {
         bench.read::<u32>(&[]);
         Shown { size, picture: HostTexture::own(picture, common.0 as u32), guides: [depth, still] }
     }
+
+    fn inputs(&self) -> NrInputs {
+        let [depth, vectors] = self.guides.clone();
+        NrInputs {
+            depth,
+            vectors,
+            render: self.size,
+            vectors_size: self.size,
+            vectors_scale: [1.0; 2],
+            reset: false,
+            depth_inverted: true,
+            serial: 1,
+            hold: Box::new(()),
+        }
+    }
 }
 
-fn read(host: &Host, texture: &ID3D12Resource, rest: D3D12_RESOURCE_STATES) -> Vec<u8> {
+pub(crate) fn read(host: &Host, texture: &ID3D12Resource, rest: D3D12_RESOURCE_STATES) -> Vec<u8> {
     let before = Bench::on(host.device.clone());
     unsafe { before.list.ResourceBarrier(&[transition(texture, rest, PROXY_REST)]) };
     let texels = before.read::<[u8; 4]>(&[texture]).concat().concat();
@@ -182,18 +203,7 @@ fn measured(host: &'static Host, size: [u32; 2], preset: u32, taken: u32) -> Vec
         panic!("a set was asked for")
     };
     let shown = Shown::new(host, size);
-    let [depth, vectors] = shown.guides.clone();
-    let inputs = NrInputs {
-        depth,
-        vectors,
-        render: size,
-        vectors_size: size,
-        vectors_scale: [1.0; 2],
-        reset: false,
-        depth_inverted: true,
-        serial: 1,
-        hold: Box::new(()),
-    };
+    let inputs = shown.inputs();
     let (color, common) = (&shown.picture.texture, D3D12_RESOURCE_STATE_COMMON);
     let (feature, model) = (&set.features[0].inner, &set.textures.model);
     let mut state = State::new(host).expect("a fence");
@@ -303,7 +313,7 @@ fn in_a_process_of_its_own(root: &Path, part: &str, as_rtx40: &str) -> Vec<Vec<u
     (0..).map_while(|at: u32| std::fs::read(folder.join(at.to_string())).ok()).collect()
 }
 
-fn apart(a: &[u8], b: &[u8]) -> (f64, u8) {
+pub(crate) fn apart(a: &[u8], b: &[u8]) -> (f64, u8) {
     let each = a.iter().zip(b).map(|(a, b)| a.abs_diff(*b));
     let (sum, most) = each.fold((0u64, 0), |(sum, most), d| (sum + u64::from(d), d.max(most)));
     (sum as f64 / a.len() as f64, most)

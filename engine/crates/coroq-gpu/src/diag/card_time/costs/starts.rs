@@ -41,7 +41,7 @@ pub(super) fn a_second() -> i64 {
     each
 }
 
-fn share(mut all: Vec<f64>, part: f64) -> f64 {
+pub(super) fn share(mut all: Vec<f64>, part: f64) -> f64 {
     all.sort_by(f64::total_cmp);
     all[((all.len() - 1) as f64 * part).round() as usize]
 }
