@@ -294,6 +294,7 @@ impl Module {
         for i in all {
             let (from, leaf) = match self.insts[i as usize].op {
                 Op::Extract(from, leaf) => (from, leaf),
+                _ if matches!(self.types[self.insts[i as usize].ty.0 as usize], TypeDef::Struct(..)) => continue,
                 _ => (V::Inst(i), 0),
             };
             let known = read.entry((numbers.number(from), leaf)).or_default();
@@ -581,6 +582,20 @@ impl<'m, 'n> Lanes<'m, 'n> {
             }
         }
         true
+    }
+
+    fn taken(&self, mut v: V, when: &[(V, bool)]) -> V {
+        for _ in 0..SHORT {
+            let V::Inst(i) = v else { break };
+            let next = match &self.m.insts[i as usize].op {
+                &Op::Select(c, a, b) => when.iter().find(|w| w.0 == c).map(|w| if w.1 { a } else { b }),
+                Op::Phi(edges) => self.only_edge(i, edges, when),
+                _ => None,
+            };
+            let Some(next) = next else { break };
+            v = next;
+        }
+        v
     }
 
     fn only_edge(&self, i: u32, edges: &[(V, usize)], when: &[(V, bool)]) -> Option<V> {
@@ -962,8 +977,9 @@ impl<'m, 'n> Lanes<'m, 'n> {
         let m = self.m;
         let (mut asked, mut tests): (Vec<Vec<V>>, Vec<Vec<V>>) = Default::default();
         for a in accesses {
-            let short = !a.values.is_empty() && self.is_short(&a.values);
-            asked.push(if short { [&a.place[..], &a.values[..]].concat() } else { a.place.clone() });
+            let values: Vec<V> = a.values.iter().map(|&v| self.taken(v, &a.when)).collect();
+            let short = !values.is_empty() && self.is_short(&values);
+            asked.push(if short { [&a.place[..], &values].concat() } else { a.place.clone() });
             let one = a.when.iter().filter_map(|&w| Some((w.0, m.only_one(w)?)));
             let one: Vec<(V, (V, V))> = one.filter(|&(_, (x, y))| self.is_short(&[x, y])).collect();
             tests.push(one.iter().map(|w| w.0).collect());

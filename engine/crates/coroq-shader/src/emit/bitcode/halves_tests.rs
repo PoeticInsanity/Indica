@@ -505,24 +505,57 @@ fn a_place_past_the_end_of_every_view_is_no_cell() {
 
 #[test]
 fn a_constant_the_program_reads_as_a_float_is_drawn_as_one() {
-    let mut m = Module::default();
-    let (i32t, f32t) = (m.int(32), m.float());
-    let b = m.new_block();
-    let [k0, k4] = [0, 4].map(|k| m.i32(k));
-    let v = view(&mut m, b, WRITTEN);
-    let scale = op(&mut m, b, "cbufferLoad.i32", 58, i32t, &[k0, k0, k4]);
-    let lane = op(&mut m, b, "flattenedThreadIdInGroup.i32", 96, i32t, &[]);
-    let every = m.cmp(b, pred::IUGE, lane, k0);
-    let scale = m.select(b, every, scale, k4);
-    let scale = m.cast(b, Cast::Bitcast, scale, f32t);
-    let lane_f = m.cast(b, Cast::UiToFp, lane, f32t);
-    let at = m.bin(b, Bin::Mul, lane_f, scale);
-    let at = m.cast(b, Cast::FpToUi, at, i32t);
-    let at = moved(&mut m, b, at, Bin::Shl, 2);
-    stored(&mut m, b, v, at, lane);
-    m.terminate(b, Term::Ret);
-    let found = told(&m, false, 0);
-    assert!(found.iter().all(|l| l.contains("two waves with odd constants")), "{found:?}");
+    for alone in [true, false] {
+        let mut m = Module::default();
+        let (i32t, f32t) = (m.int(32), m.float());
+        let four = m.named_struct("dx.types.CBufRet.i32", vec![i32t; 4]);
+        let b = m.new_block();
+        let [k0, k4] = [0, 4].map(|k| m.i32(k));
+        let v = view(&mut m, b, WRITTEN);
+        let scale = if alone {
+            op(&mut m, b, "cbufferLoad.i32", 58, i32t, &[k0, k0, k4])
+        } else {
+            let row = op(&mut m, b, "cbufferLoadLegacy.i32", 59, four, &[k0, k0]);
+            m.extract(b, row, 0)
+        };
+        let lane = op(&mut m, b, "flattenedThreadIdInGroup.i32", 96, i32t, &[]);
+        let every = m.cmp(b, pred::IUGE, lane, k0);
+        let scale = m.select(b, every, scale, k4);
+        let scale = m.cast(b, Cast::Bitcast, scale, f32t);
+        let lane_f = m.cast(b, Cast::UiToFp, lane, f32t);
+        let at = m.bin(b, Bin::Mul, lane_f, scale);
+        let at = m.cast(b, Cast::FpToUi, at, i32t);
+        let at = moved(&mut m, b, at, Bin::Shl, 2);
+        stored(&mut m, b, v, at, lane);
+        m.terminate(b, Term::Ret);
+        let found = told(&m, false, 0);
+        assert!(found.iter().all(|l| l.contains("two waves with odd constants")), "{alone}: {found:?}");
+    }
+}
+
+#[test]
+fn lanes_that_write_one_constant_to_a_cell_leave_it_the_same() {
+    for (one, lines) in [(true, 0), (false, 1)] {
+        let mut m = Module::default();
+        let i32t = m.int(32);
+        let [entry, under, join] = [0; 3].map(|_| m.new_block());
+        let [k0, k9, all] = [0, 9, u32::MAX].map(|k| m.i32(k));
+        let v = view(&mut m, entry, WRITTEN);
+        let lane = op(&mut m, entry, "flattenedThreadIdInGroup.i32", 96, i32t, &[]);
+        let group = id(&mut m, entry, true);
+        let some = m.cmp(entry, pred::ULT, group, k9);
+        let mut long = lane;
+        for k in 0..500 {
+            long = moved(&mut m, entry, long, if k % 2 == 0 { Bin::Xor } else { Bin::Add }, k);
+        }
+        let mark = if one { m.select(entry, some, all, long) } else { m.select(entry, some, long, all) };
+        m.terminate(entry, Term::CondBr(some, under, join));
+        stored(&mut m, under, v, k0, mark);
+        m.terminate(under, Term::Br(join));
+        m.terminate(join, Term::Ret);
+        let found = told(&m, false, 0);
+        assert_eq!(found.len(), lines, "{found:?}");
+    }
 }
 
 #[test]
