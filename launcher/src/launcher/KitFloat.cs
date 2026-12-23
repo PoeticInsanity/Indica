@@ -120,13 +120,14 @@ internal sealed partial class Shell {
         if (to == null || !to.IsVisible || !to.IsEnabled || !to.Focus()) layer.Face.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
     }
     void FocusLater(UIElement e) { Dispatcher.BeginInvoke(new Action(delegate { if (IsActive && e.IsVisible) e.Focus(); }),DispatcherPriority.Input); }
-    static bool DropdownOpen(DependencyObject at) {
+    static bool DropdownOpen(DependencyObject at) { return OpenDropdown(at) != null; }
+    static ComboBox OpenDropdown(DependencyObject at) {
         while (at != null) {
             var box = at as ComboBox ?? ItemsControl.ItemsControlFromItemContainer(at) as ComboBox;
-            if (box != null) return box.IsDropDownOpen;
+            if (box != null) return box.IsDropDownOpen ? box : null;
             at = LogicalTreeHelper.GetParent(at) ?? (at is Visual ? VisualTreeHelper.GetParent(at) : null);
         }
-        return false;
+        return null;
     }
     bool CloseTop() {
         var top = TopLayer;
