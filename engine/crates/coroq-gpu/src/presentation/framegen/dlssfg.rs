@@ -2738,7 +2738,7 @@ pub(crate) fn present(
         }
         return false;
     }
-    crate::presentation::reflex::flip_config::follow();
+    crate::presentation::reflex::flip_config::follow(host);
     let mut presenting = held(&PRESENTING);
     let _zone = coroq_telemetry::zone!("frame generation: present");
     let ceiling = switch(&mut presenting, host, swap_chain, (window, format), target);

@@ -145,7 +145,7 @@ fn function() -> Option<Tell> {
     })
 }
 
-pub(crate) fn follow() {
+pub(crate) fn follow(host: &crate::host::Host) {
     const EVERY: Duration = Duration::from_secs(2);
     static READ: Mutex<Option<(usize, Instant)>> = Mutex::new(None);
     if asked() == Asked::No {
@@ -157,7 +157,16 @@ pub(crate) fn follow() {
         return;
     }
     *read = Some((window.0 as usize, Instant::now()));
-    SCREEN.store(crate::host::adapter::screen::source(window).map_or(0, |id| u64::from(id) + 1), Relaxed);
+    let screen = crate::host::adapter::screen::source(window, unsafe { host.device.GetAdapterLuid() });
+    SCREEN.store(screen.map_or(0, |id| u64::from(id) + 1), Relaxed);
+    static SAID: AtomicBool = AtomicBool::new(false);
+    if screen.is_none() && !SAID.swap(true, Relaxed) {
+        tracing::info!(
+            "frame generation: the window's screen is not wired to this card, or Windows does not name it: the engine spaces the \
+             pictures of a series ({SWITCH}; looked at every {} s, said once)",
+            EVERY.as_secs()
+        );
+    }
 }
 
 pub(crate) fn wanted() -> bool {

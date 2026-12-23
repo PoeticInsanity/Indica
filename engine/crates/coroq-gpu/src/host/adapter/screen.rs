@@ -82,8 +82,12 @@ pub(in crate::host) fn from_path<T>(hwnd: HWND, read: impl Fn(&DISPLAYCONFIG_PAT
         .find_map(|path| if same_device(&source_device(path)?, &device) { read(path) } else { None })
 }
 
-pub(crate) fn source(hwnd: HWND) -> Option<u32> {
-    from_path(hwnd, |path| Some(path.sourceInfo.id))
+pub(crate) fn source(hwnd: HWND, device: LUID) -> Option<u32> {
+    from_path(hwnd, |path| source_of(path, device))
+}
+
+fn source_of(path: &DISPLAYCONFIG_PATH_INFO, device: LUID) -> Option<u32> {
+    same(path.sourceInfo.adapterId, device).then_some(path.sourceInfo.id)
 }
 
 fn asks_paths() -> bool {
@@ -213,6 +217,13 @@ mod tests {
         let desktop = Cards { wired: fast(), listed: fast() };
         assert_eq!(desktop.elsewhere(FAST), Some(false));
         assert!(!desktop.line(FAST).contains("DXGI"));
+    }
+
+    #[test]
+    fn a_display_wired_to_another_card_has_no_number_on_this_one() {
+        let mut path = DISPLAYCONFIG_PATH_INFO::default();
+        (path.sourceInfo.adapterId, path.sourceInfo.id) = (FAST, 2);
+        assert_eq!([FAST, SMALL].map(|device| source_of(&path, device)), [Some(2), None]);
     }
 
     #[test]
