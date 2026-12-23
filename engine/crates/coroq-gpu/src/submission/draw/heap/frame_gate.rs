@@ -5,6 +5,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use crate::diag::frame_chain;
+use crate::diag::hitch::{self, Activity};
+use crate::diag::submit_zones::{self, enter_inner_zone};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Mode {
     Off,
@@ -147,6 +151,7 @@ impl Turn<'_> {
         if self.published {
             return;
         }
+        frame_chain::wakes(frame_chain::key::HEAP_PASS);
         let mut s = self.gate.lock();
         s.passed = s.passed.max(self.stamp);
         drop(s);
@@ -175,13 +180,38 @@ const WAIT_MICROS: usize = 2;
 const GIVEN_UP: usize = 3;
 const TIMED_OUT: usize = 4;
 
+const SLOT_BITS: u32 = 20;
+static LONGEST: AtomicU64 = AtomicU64::new(0);
+static HELPERS: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+
+fn timed(micros: u64, slots: u64) -> u64 {
+    micros << SLOT_BITS | slots.min((1 << SLOT_BITS) - 1)
+}
+
+pub(super) fn passed(elapsed: Duration, slots: usize) {
+    let (micros, slots) = (elapsed.as_micros() as u64, slots as u64);
+    hitch::note_timed(Activity::HeapPasses, micros, slots);
+    LONGEST.fetch_max(timed(micros, slots), Ordering::Relaxed);
+}
+
+pub(super) fn helpers_waited(elapsed: Duration) {
+    let micros = elapsed.as_micros() as u64;
+    hitch::note_us(Activity::HeapHelperWaits, micros);
+    HELPERS[0].fetch_add(micros, Ordering::Relaxed);
+    HELPERS[1].fetch_max(micros, Ordering::Relaxed);
+}
+
 pub(crate) fn wait_counted(gate: &FrameGate, stamp: u64) -> Waited {
+    let chained = frame_chain::mark();
+    let _inner = enter_inner_zone(submit_zones::Kind::HeapPass);
     let started = Instant::now();
     let waited = gate.wait_passed(stamp, WAIT_LIMIT);
     match waited {
         Waited::Ready => {}
         Waited::Ended => {
             let elapsed = started.elapsed();
+            frame_chain::waited(chained, frame_chain::key::HEAP_PASS);
+            hitch::note_us(Activity::HeapPassWaits, elapsed.as_micros() as u64);
             COUNTS[WAITS].fetch_add(1, Ordering::Relaxed);
             COUNTS[WAIT_MICROS].fetch_add(elapsed.as_micros() as u64, Ordering::Relaxed);
             super::watch_stats::waited(elapsed);
@@ -275,18 +305,63 @@ pub(crate) fn line(frames: f64) {
         counted
     };
     let c = COUNTS.each_ref().map(|n| n.swap(0, Ordering::Relaxed));
-    if c.iter().all(|&n| n == 0) {
+    let longest = LONGEST.swap(0, Ordering::Relaxed);
+    let helpers = HELPERS.each_ref().map(|n| n.swap(0, Ordering::Relaxed));
+    if longest == 0 && c.iter().all(|&n| n == 0) {
         return;
     }
-    tracing::info!(
+    tracing::info!("{}", said(&c, longest, helpers, frames));
+}
+
+fn said(c: &[u64; 5], longest: u64, [helpers, helpers_longest]: [u64; 2], frames: f64) -> String {
+    let ms = |micros: u64| micros as f64 / 1e3;
+    format!(
         "heap pass gate: lists recorded while their frame's pass ran {} ({:.2} a frame); their submissions that \
-         waited for it {} ({:.2} ms in all); passes given up {}, waits past {} ms {}",
+         waited for it {} ({:.2} ms in all); passes given up {}, waits past {} ms {}; the longest pass {:.2} ms ({} \
+         slots); the passes waited {:.2} ms in all for their helpers ({:.2} ms the longest)",
         c[DUE],
         c[DUE] as f64 / frames.max(1.0),
         c[WAITS],
-        c[WAIT_MICROS] as f64 / 1e3,
+        ms(c[WAIT_MICROS]),
         c[GIVEN_UP],
         WAIT_LIMIT.as_millis(),
         c[TIMED_OUT],
-    );
+        ms(longest >> SLOT_BITS),
+        longest & ((1 << SLOT_BITS) - 1),
+        ms(helpers),
+        ms(helpers_longest),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_line_tells_the_longest_pass_with_its_own_slots() {
+        let longest = [(1_900, 4_705), (9_240, 1_186), (400, 9_000_000)].map(|(us, slots)| timed(us, slots));
+        assert_eq!(
+            said(&[1_091, 8, 13_540, 0, 0], longest.into_iter().max().unwrap_or(0), [14_100, 3_200], 284.0),
+            "heap pass gate: lists recorded while their frame's pass ran 1091 (3.84 a frame); their submissions that \
+             waited for it 8 (13.54 ms in all); passes given up 0, waits past 2000 ms 0; the longest pass 9.24 ms (1186 \
+             slots); the passes waited 14.10 ms in all for their helpers (3.20 ms the longest)"
+        );
+    }
+
+    #[test]
+    fn a_submission_waits_for_the_pass_of_its_lists_and_no_other() {
+        let gate = FrameGate::new();
+        let Entry::Run(first) = gate.enter_as(4, Mode::Submit) else { panic!("the first list of a frame runs its pass") };
+        let Entry::Due(stamp) = gate.enter_as(4, Mode::Submit) else { panic!("the next one is recorded at once") };
+        assert_eq!(wait_counted(&gate, stamp + 1), Waited::GivenUp);
+        std::thread::scope(|s| {
+            let waiting = s.spawn(|| wait_counted(&gate, stamp));
+            std::thread::sleep(Duration::from_millis(5));
+            assert!(!waiting.is_finished());
+            first.done();
+            assert_eq!(waiting.join().expect("no panic"), Waited::Ended);
+        });
+        assert_eq!(wait_counted(&gate, stamp), Waited::Ready);
+        assert!(matches!(gate.enter_as(4, Mode::Submit), Entry::Passed));
+    }
 }

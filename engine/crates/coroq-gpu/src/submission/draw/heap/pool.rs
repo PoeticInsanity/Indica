@@ -4,6 +4,9 @@
 use std::any::Any;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex, OnceLock};
+use std::time::Instant;
+
+use crate::diag::frame_chain;
 
 pub(super) const LEAST: usize = 192;
 pub(super) const CHUNK: usize = 32;
@@ -126,7 +129,9 @@ impl Pool {
             if id >= job.workers {
                 continue;
             }
+            let span = frame_chain::span(frame_chain::Kind::HeapPass);
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe { (job.call)(job.data) }));
+            drop(span);
             let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
             if let Err(payload) = result
                 && state.panicked.is_none()
@@ -135,6 +140,7 @@ impl Pool {
             }
             state.active -= 1;
             if state.active == 0 {
+                frame_chain::wakes(frame_chain::key::HEAP_HELPERS);
                 self.done.notify_one();
             }
         }
@@ -195,7 +201,10 @@ impl Pool {
             Joined(self)
         };
         let own = std::panic::catch_unwind(std::panic::AssertUnwindSafe(&run));
+        let (chained, waiting) = (frame_chain::mark(), Instant::now());
         drop(joined);
+        frame_chain::waited(chained, frame_chain::key::HEAP_HELPERS);
+        super::frame_gate::helpers_waited(waiting.elapsed());
         let theirs = self.state.lock().unwrap_or_else(|e| e.into_inner()).panicked.take();
         if let Err(payload) = own {
             std::panic::resume_unwind(payload);

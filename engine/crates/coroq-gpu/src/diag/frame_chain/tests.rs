@@ -164,6 +164,30 @@ fn a_part_that_waited_for_another_gives_the_chain_to_it() {
 }
 
 #[test]
+fn a_submission_behind_the_heap_pass_leads_to_the_helper_that_came_last() {
+    let mut film = Film::default();
+    let (records, helps, submits) = (film.thread(Role::Recording), film.thread(Role::Other), film.thread(Role::Submitting));
+    film.ran(records, Name::phase(1, 0), [0, 9000]);
+    film.ran(records, of(Kind::HeapPass), [1000, 5000]);
+    film.waited(records, [2000, 4030], key::HEAP_HELPERS);
+    film.ran(helps, of(Kind::HeapPass), [3500, 4000]);
+    film.woke(helps, 4000, key::HEAP_HELPERS);
+    film.woke(records, 4990, key::HEAP_PASS);
+    film.ran(submits, of(Kind::Submission), [2500, 6000]);
+    film.waited(submits, [3000, 5010], key::HEAP_PASS);
+    assert_eq!(
+        told(&film.chain(submits, 3500, 6000)),
+        [
+            (of(Kind::Submission), 990),
+            (by(Kind::WakeUp, Role::Submitting), 20),
+            (of(Kind::HeapPass), 960),
+            (by(Kind::WakeUp, Role::Recording), 30),
+            (of(Kind::HeapPass), 500),
+        ]
+    );
+}
+
+#[test]
 fn a_wait_whose_cause_was_not_seen_is_told_and_the_thread_followed_on() {
     let mut film = Film::default();
     let n = film.thread(Role::Render);

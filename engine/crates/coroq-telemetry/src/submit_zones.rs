@@ -74,6 +74,7 @@ zone_table! {
 zone_table! {
     pub enum Kind {
         Landings = "wait: landings or the card";
+        HeapPass = "wait: the heap pass";
         Lock = "wait: the submission lock";
         Host = "host call";
     }

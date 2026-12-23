@@ -29,6 +29,8 @@ pub mod key {
     pub const LIGHTING: u64 = 13;
     pub const PHASE_11: u64 = 15;
     pub const TURN: u64 = 17;
+    pub const HEAP_PASS: u64 = 19;
+    pub const HEAP_HELPERS: u64 = 21;
 }
 
 const READ_EVERY: Duration = Duration::from_millis(50);

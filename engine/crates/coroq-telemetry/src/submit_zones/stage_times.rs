@@ -382,12 +382,13 @@ mod tests {
         assert!(sums.line(PerFrame(1.0)).is_some());
         times.to(&sums, slot(SubmitZone::Execute), at(9_150));
         times.leave(&sums, outer, at(9_650));
+        sums.inner_ns.add(Kind::HeapPass as usize, 300_000);
         sums.inner_ns.add(Kind::Landings as usize, 6_000_000);
         let text = sums.totals(running(11_100, 2_500)).since(&before);
         assert_eq!(
             text,
             "submit: steps (copies, refreshes, fills) 7.0 ms, submit: execute and signal 0.5 ms; inside them, \
-             wait: landings or the card 6.0 ms; the presenting thread ran for 2.0 ms"
+             wait: landings or the card 6.0 ms, wait: the heap pass 0.3 ms; the presenting thread ran for 2.0 ms"
         );
         assert_eq!(
             before.since(&before),

@@ -35,8 +35,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   `COROQ_RECORDER_PRIORITY` and `COROQ_SEND_EARLY` do, and `COROQ_TICK_PACE` by seconds only. The file of
   `COROQ_FRAME_CHAIN` gives the number of each frame, from which the turns follow.
 - **Diagnostics:** With `COROQ_SUBMIT_STAGES=1`, the line of a frame spike also says what the game's submissions did in
-  that frame, stage by stage, how long they waited for the card or for a lock, and how long the thread that presents
-  really ran.
+  that frame, stage by stage, how long they waited for the card, for a lock or for the heap pass, and how long the
+  thread that presents really ran.
+- **Diagnostics:** The line of a frame spike says how long the heap pass took in that frame, the look at the buffer
+  descriptors that changed before the first list of a frame uses them: how many it looked at, how long it waited for the
+  threads that help it, and how long a submission waited for its end. The line of that pass every five seconds gives
+  the longest one, and `COROQ_FRAME_CHAIN` tells it apart.
 - **Diagnostics:** `COROQ_CPU_SAMPLER_TIMES=<file>`, with `COROQ_CPU_SAMPLER=1`, writes every look at a thread there,
   with its time and its thread. Laid over the file of `COROQ_FRAME_CHAIN`, which now names the threads, it tells what
   the game runs while a frame waits for it, and no longer only what it runs in all.

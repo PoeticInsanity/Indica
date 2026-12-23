@@ -344,6 +344,7 @@ impl State {
         };
         list.heap_pass_ran(turn.stamp());
         let started = std::time::Instant::now();
+        let chained = crate::diag::frame_chain::span(crate::diag::frame_chain::Kind::HeapPass);
         let _phase = crate::diag::vm_calls::enter_phase(crate::diag::vm_calls::SubmissionPhase::HeapPass);
         let measure = watch_stats::enabled();
         let waiting = measure.then(std::time::Instant::now);
@@ -617,11 +618,13 @@ impl State {
         spans.refresh(list, |_, _| {});
         order::post(turn.stamp(), &spans);
         turn.done();
+        drop(chained);
         HEAP_PASS_VIEWS[0].fetch_add(slots.len() as u64, Ordering::Relaxed);
         HEAP_PASS_VIEWS[1].fetch_add(spans.all.len() as u64, Ordering::Relaxed);
         HEAP_BUFFER_PASSES.fetch_add(1, Ordering::Relaxed);
         let elapsed = started.elapsed();
         HEAP_BUFFER_MICROS.fetch_add(elapsed.as_micros() as u64, Ordering::Relaxed);
+        frame_gate::passed(elapsed, slots.len());
         if let Some((held, wait, upkeep)) = sample {
             watch_stats::pass(
                 selection.search,

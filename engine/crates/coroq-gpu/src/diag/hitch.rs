@@ -42,9 +42,12 @@ pub enum Activity {
     DropsApart,
     ListGiveUps,
     FenceWaits,
+    HeapPasses,
+    HeapHelperWaits,
+    HeapPassWaits,
 }
 
-const ACTIVITIES: usize = 31;
+const ACTIVITIES: usize = 34;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Amount {
@@ -61,6 +64,9 @@ impl Activity {
         Activity::GraphicsTurnWaits,
         Activity::Presents,
         Activity::FenceWaits,
+        Activity::HeapPassWaits,
+        Activity::HeapPasses,
+        Activity::HeapHelperWaits,
         Activity::FirstDrawMakings,
         Activity::PipelineWaits,
         Activity::WorkerMakings,
@@ -121,6 +127,9 @@ impl Activity {
             Activity::DropsApart => "objects let go after their submissions on their own thread",
             Activity::ListGiveUps => "title lists given up by the list fence",
             Activity::FenceWaits => "the title's waits for a fence value without an event",
+            Activity::HeapPasses => "heap passes",
+            Activity::HeapHelperWaits => "a heap pass's waits for its helpers",
+            Activity::HeapPassWaits => "submissions' waits for the heap pass",
         }
     }
 
@@ -129,6 +138,7 @@ impl Activity {
             Activity::MipEvacuations | Activity::VramTrimLetGo | Activity::StorageReads => Amount::Bytes,
             Activity::ResidencyPriorities | Activity::DropsInPlace | Activity::DropsApart => Amount::Of("objects"),
             Activity::AudioLateFills => Amount::Of("periods missed"),
+            Activity::HeapPasses => Amount::Of("slots"),
             _ => Amount::Nothing,
         }
     }
@@ -546,12 +556,16 @@ mod tests {
         deltas[Activity::TitleExecutes as usize] = Delta { events: 3, micros: 81_200, longest: 79_600, amount: 0 };
         deltas[Activity::MipEvacuations as usize] = Delta { events: 1, micros: 0, longest: 0, amount: 16_000_000 };
         deltas[Activity::AudioLateFills as usize] = Delta { events: 1, micros: 0, longest: 0, amount: 2 };
+        deltas[Activity::HeapPassWaits as usize] = Delta { events: 1, micros: 7_300, longest: 7_300, amount: 0 };
+        deltas[Activity::HeapPasses as usize] = Delta { events: 1, micros: 9_200, longest: 9_200, amount: 4_705 };
         let host = [0, 0, 3_100, 0, 0, 0];
         let text = spike_line(87_400, 24_100, 18_233, &deltas, &host, None);
         assert!(text.starts_with(
             "frame spike: 87.4 ms between two of the title's presents (median 24.1 ms, frame 18233); meanwhile: \
-             the title's execute calls 3 in 81.2 ms (longest 79.6 ms), mip evacuation passes 1 (16.0 MB), audio late \
-             fills 1 (2 periods missed); submissions: preparing 3.1 ms; at this present, pipelines waiting to be made"
+             the title's execute calls 3 in 81.2 ms (longest 79.6 ms), submissions' waits for the heap pass 1 in \
+             7.3 ms (longest 7.3 ms), heap passes 1 (4705 slots) in 9.2 ms (longest 9.2 ms), mip evacuation passes 1 \
+             (16.0 MB), audio late fills 1 (2 periods missed); submissions: preparing 3.1 ms; at this present, \
+             pipelines waiting to be made"
         ));
         let text = spike_line(87_400, 24_100, 18_233, &deltas, &host, Some("submit: sweep 9.0 ms".to_owned()));
         assert!(text.contains("preparing 3.1 ms; the submissions' stages: submit: sweep 9.0 ms; at this present"));

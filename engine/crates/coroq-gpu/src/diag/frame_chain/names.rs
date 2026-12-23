@@ -75,6 +75,7 @@ pub enum Kind {
     Full,
     Turn,
     Lock,
+    HeapPass,
 }
 
 impl Kind {
@@ -149,6 +150,7 @@ impl Name {
             Kind::Full => "a send with too many lists in the air".to_owned(),
             Kind::Turn => "a send behind another thread's".to_owned(),
             Kind::Lock => format!("{role} waiting for a lock"),
+            Kind::HeapPass => "the heap pass".to_owned(),
         }
     }
 }
