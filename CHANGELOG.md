@@ -133,6 +133,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   the words of the FPS: in Chinese, it said "rendered frame rate" of 1280 × 720.
 - **Diagnostics:** The lines of `COROQ_FRAME_CHAIN` follow a thread that helps with the pass over the game's descriptor
   heap back to the thread that gave it work. They stayed on it, and gave most of the image to "another thread".
+- **Diagnostics:** The log writes the counts of the water's order when they change, twice a minute at most. They came
+  back every three seconds, in four lines, changed or not.
 
 ## [1.4.2] - 2026-12-23
 

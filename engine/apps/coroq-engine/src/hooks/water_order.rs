@@ -21,7 +21,7 @@ const RECORD: usize = 0xb0;
 const SET_CAP: usize = 128;
 const GUEST_ID: usize = 0x1454;
 const STALL_SWAPS: u64 = 2;
-const LOG_EVERY_SWAPS: u64 = 150;
+const LOG_EVERY_SWAPS: u64 = 1_800;
 
 const _: () = {
     let mut i = 0;
@@ -1226,7 +1226,9 @@ fn log_counts() {
     };
     let sum = COUNTS
         .iter()
-        .map(|c| c.0.load(Relaxed))
+        .enumerate()
+        .filter(|(i, _)| *i != Count::ReaderHits as usize)
+        .map(|(_, c)| c.0.load(Relaxed))
         .chain(probed.iter().flat_map(|p| [p.passes, p.records, p.closed]))
         .fold(0u64, u64::wrapping_add);
     if LOGGED.swap(sum, Relaxed) == sum {
