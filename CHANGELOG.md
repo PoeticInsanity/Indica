@@ -161,32 +161,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** On a card short of memory, the small copies the game makes each frame go in heaps of
   512 KB instead of 256 KB. Windows then makes these heaps less than half as often, on the game's own threads, for 1 to
   2 MB more held (`COROQ_SMALL_COPY_HEAP_KIB=256`).
-- **In-game menu:** Upscaling mode opens as a list, with the mouse, the keyboard or a controller. The size each mode
-  renders stands beside its name, and a mode the screen is too large for is grayed out, with the reason
-  (`COROQ_F10_LISTS=0`: arrows, as before).
-- **In-game menu:** The other rows of more than four names open as a list too: the DLSS and Ray Reconstruction models,
-  the RT denoiser tuning, the processor cores and the place of the benchmark panel.
-- **In-game menu:** In the left column, the mark slides from page to page as in the launcher, and the page fades in
-  quickly. What the pointer is over lights up, and gives a little when pressed. Nothing moves when Windows' animation
-  effects are off (`COROQ_F10_SLIDE=0`: the mark jumps, as before).
-- **Launcher:** The rounded corner where a page meets the side bar and the title bar is back, sharp at every display
-  scale, in a window and maximized.
-- **Launcher:** The About page opens with a banner, then gives the version, the licenses and the community one row
-  each. The list of components opens in its row, and each license text has its button.
-- **Launcher:** What's new opens with the state of the update. Below it, what this version brings stands beside its
-  known issues and the other versions, and all the notes of a version open in place.
-- **Launcher:** Everything answers at the click. Pages, tabs, lists, menus and windows start to move in the next picture
-  and are at rest within a fifth of a second. They let the page before leave first, then took up to six tenths. A click
-  during a movement goes on from where it is, and nothing moves when Windows' animations are off
-  (`COROQ_LAUNCHER_PACE=0`: the former pace).
-- **Launcher:** The window and the pages opened for the first time come up sooner. The code they need is noted in the
-  `early` folder, beside the settings, and made ready at the next start while the window opens
-  (`COROQ_LAUNCHER_EARLY=0`).
-- **Launcher:** Changing page takes less work: what did not change is neither read nor measured again.
-- **Launcher:** Upscaling mode is a list, in Quick settings, in Graphics and in the search: every mode at once, in the
-  order of F10, with the size it renders beside its name, and the reason under one that your resolution does not allow.
-  DLSS model, Ray Reconstruction model, ray tracing denoiser, processor cores and the place of the benchmark panel open
-  as lists too (`COROQ_LAUNCHER_LISTS=0`: the arrows).
 
 ### Fixed
 
@@ -324,20 +298,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   little more than what is in use (`COROQ_PC_COPY_REUSE=0`).
 - **Engine and performance:** A small copy kept in the PC's memory starts on zeros even in memory used for the first
   time. Direct3D gives clean memory almost always, not always.
-- **In-game menu:** F10 looks the same whether the F9 panel is on the screen or not. The panel was drawn under the menu:
-  its figures showed through it and moved twice a second, and the menu cut it in two. It now stays beside F10 where it
-  fits whole, gives way until F10 is closed where it does not, and is shown in small on the Overlay page while you set
-  it (`COROQ_PANEL_BESIDE_MENU=0`: as before).
-- **In-game menu:** The frame rate at the bottom left of F10 stays there while the F9 panel is on the screen.
-- **In-game menu:** An option of the F9 panel, of the keys or of the controller changed in F10 no longer sends the panel
-  from its advanced view back to the simple one.
-- **Game (saves):** Closing the game with its own Settings page still open keeps what was changed on it, the brightness
-  included. The game writes these choices only once the page is left, so Alt+F4, the window's cross, Quit in F10 or a
-  stop from the launcher lost them. The page is now left first, as you would with B, and the exit waits for the save:
-  a quarter of a second as a rule, under a second at most. With that page closed, nothing waits
-  (`COROQ_EXIT_LEAVES_MENU=0`).
-- **Launcher:** With a controller, the stick and the directional pad move in an open list, and B closes it. The list
-  stayed on its choice, and B went back to the library.
 
 ## [1.3.2] - 2026-12-23
 
@@ -351,14 +311,40 @@ shown differently in the other one.
   frame rate lower than in 1.3.1, and Performance brings it back (`COROQ_UPSCALER_DEFAULT=0`).
 - **In-game menu:** With Series S as the console, the aspect ratio can be changed in the game, as in the launcher:
   Screen, 21:9 and 32:9 were grayed out there, though Series S draws them like Series X.
+- **In-game menu:** Upscaling mode opens as a list, with the mouse, the keyboard or a controller. The size each mode
+  renders stands beside its name, and a mode the screen is too large for is grayed out, with the reason
+  (`COROQ_F10_LISTS=0`: arrows, as before).
+- **In-game menu:** The other rows of more than four names open as a list too: the DLSS model, the RT denoiser tuning,
+  the processor cores and the place of the benchmark panel.
+- **In-game menu:** In the left column, the mark slides from page to page as in the launcher, and the page fades in
+  quickly. What the pointer is over lights up, and gives a little when pressed. Nothing moves when Windows' animation
+  effects are off (`COROQ_F10_SLIDE=0`: the mark jumps, as before).
 - **Launcher:** `coroq-cli` takes the quality mode and the sharpening while XeSS upscales, as with DLSS and FSR.
+- **Launcher:** The icons of Coroq's programs, of its shortcuts and of its installer show the logo alone, on a
+  transparent ground. The copper square behind it is gone.
+- **Launcher:** The rounded corner where a page meets the side bar and the title bar is back, sharp at every display
+  scale, in a window and maximized.
+- **Launcher:** The About page opens with a banner, then gives the version, the licenses and the community one row
+  each. The list of components opens in its row, and each license text has its button.
+- **Launcher:** What's new opens with the state of the update. Below it, what this version brings stands beside its
+  known issues and the other versions, and all the notes of a version open in place.
+- **Launcher:** Everything answers at the click. Pages, tabs, lists, menus and windows start to move in the next picture
+  and are at rest within a fifth of a second. They let the page before leave first, then took up to six tenths. A click
+  during a movement goes on from where it is, and nothing moves when Windows' animations are off
+  (`COROQ_LAUNCHER_PACE=0`: the former pace).
+- **Launcher:** The window and the pages opened for the first time come up sooner. The code they need is noted in the
+  `early` folder, beside the settings, and made ready at the next start while the window opens
+  (`COROQ_LAUNCHER_EARLY=0`).
+- **Launcher:** Changing page takes less work: what did not change is neither read nor measured again.
+- **Launcher:** Upscaling mode is a list, in Quick settings, in Graphics and in the search: every mode at once, in the
+  order of F10, with the size it renders beside its name, and the reason under one that your resolution does not allow.
+  DLSS model, Ray Reconstruction model, ray tracing denoiser, processor cores and the place of the benchmark panel open
+  as lists too (`COROQ_LAUNCHER_LISTS=0`: the arrows).
+- **Setup:** The installer is called `CoroqSetup.exe` in every release, without the version.
 - **Engine and performance:** The log says that film grain and lens flares changed in the launcher apply at once, as
   they do. It said "at the next start".
 - **Engine and performance:** The log names a language, a console or a sound device it cannot read in the settings file,
   as it does for every other setting, and no longer counts a value left `null` as a mistake.
-- **Launcher:** The icons of Coroq's programs, of its shortcuts and of its installer show the logo alone, on a transparent
-  ground. The copper square behind it is gone.
-- **Setup:** The installer is called `CoroqSetup.exe` in every release, without the version.
 
 ### Fixed
 
@@ -372,6 +358,18 @@ shown differently in the other one.
   new one.
 - **In-game menu:** Closing the game with F10 open keeps the choices that waited for Apply, for the next start. They
   were lost with Alt+F4, the window's cross or a stop from the launcher (`COROQ_F10_KEEP_AT_END=0`).
+- **Game (saves):** Closing the game with its own Settings page still open keeps what was changed on it, the brightness
+  included. The game writes these choices only once the page is left, so Alt+F4, the window's cross, Quit in F10 or a
+  stop from the launcher lost them. The page is now left first, as you would with B, and the exit waits for the save:
+  a quarter of a second as a rule, under a second at most. With that page closed, nothing waits
+  (`COROQ_EXIT_LEAVES_MENU=0`).
+- **In-game menu:** F10 looks the same whether the F9 panel is on the screen or not. The panel was drawn under the menu:
+  its figures showed through it and moved twice a second, and the menu cut it in two. It now stays beside F10 where it
+  fits whole, gives way until F10 is closed where it does not, and is shown in small on the Overlay page while you set
+  it (`COROQ_PANEL_BESIDE_MENU=0`: as before).
+- **In-game menu:** The frame rate at the bottom left of F10 stays there while the F9 panel is on the screen.
+- **In-game menu:** An option of the F9 panel, of the keys or of the controller changed in F10 no longer sends the panel
+  from its advanced view back to the simple one.
 - **Launcher and in-game menu:** Resolution offers the same sizes in both, your screen's own sizes and wide shapes
   included. F10 no longer locks the row after a size was chosen in the launcher, and a size put back in one is put back
   in the other.
@@ -398,6 +396,8 @@ shown differently in the other one.
 - **In-game menu:** Wide interface no longer shows on a 16:9 screen, where it does nothing.
 - **Engine and performance:** What a shader reads through a null address is zeros on every PC. Coroq relied on Windows
   for it, which gives clean memory almost always, not always.
+- **Launcher:** With a controller, the stick and the directional pad move in an open list, and B closes it. The list
+  stayed on its choice, and B went back to the library.
 
 ## [1.3.1] - 2026-12-22
 

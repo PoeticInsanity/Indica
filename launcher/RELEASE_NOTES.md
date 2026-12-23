@@ -4,13 +4,20 @@ Stable channel · 23 December 2026
 
 ## Changed
 
+- Upscaling mode opens as a list in F10 and in the launcher, with the size each mode renders.
+- The page bar of F10 is animated: the marker slides to the page you choose.
+- What's new and About have a new layout, and the rounded corner beside the launcher's side bar is back.
+- The launcher's animations are shorter: a page shows as soon as you open it.
 - When Windows refuses the settings file, F10 and the launcher say which one it is.
 - With Series S as the console, F10 can change the aspect ratio too, as the launcher already could.
 - On the command line, an upscaling mode and a sharpness can be set with XeSS too.
+- The program icons show the logo alone, without the copper square behind it.
 
 ## Fixed
 
 - Closing the game with F10 open lost the choices that were waiting for Apply. They are now saved for the next start.
+- In the game's own pause menu, changes made on the Settings page were lost when the window was closed with that page still open. They are now saved before it closes.
+- With the F9 panel shown, it moved behind the glass of the F10 menu, and the menu lost its frame rate. F10 now looks the same with or without the panel.
 - The launcher took a settings file it could not read for a missing one, and your next change wrote the defaults over your settings. It now tries again, then says why it cannot read it. A damaged file is kept aside.
 - If an antivirus or another program held the settings file as the game started, the game ran with the default settings and never read your F10 choices again. It now waits for the file. If Windows still refuses it, your settings apply all the same, and the launcher adds your F10 choices to the file after the game.
 - After a resolution was chosen in the launcher, F10 locked its own Resolution row. A size chosen in F10 did not show in the launcher.

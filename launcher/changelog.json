@@ -15,8 +15,12 @@
      "items": [
       "Your settings are kept and applied even when an antivirus holds their file for a moment as the game starts.",
       "Choices waiting for Apply in F10 are no longer lost when you close the game with the menu open.",
-      "Changing presets no longer turns NVIDIA Reflex off.",
-      "F10 and the launcher offer the same resolutions and show the same values.",
+      "In the game's own pause menu, changes made on the Settings page were lost when the window was closed with that page still open. They are now saved before it closes.",
+      "With the F9 panel shown, it moved behind the glass of the F10 menu, and the menu lost its frame rate. F10 now looks the same with or without the panel.",
+      "Upscaling mode opens as a list in F10 and in the launcher, with the size each mode renders.",
+      "The page bar of F10 is animated: the marker slides to the page you choose.",
+      "What's new and About have a new layout, and the rounded corner beside the launcher's side bar is back.",
+      "The launcher's animations are shorter: a page shows as soon as you open it.",
       "When no upscaling mode is chosen, the game renders at Quality, as the menus say: sharper, with fewer frames per second."
      ]
     },
@@ -25,8 +29,12 @@
      "items": [
       "Vos paramètres sont gardés et appliqués même quand un antivirus retient leur fichier un instant au démarrage du jeu.",
       "Les choix qui attendent « Appliquer » dans F10 ne sont plus perdus quand vous fermez le jeu avec le menu ouvert.",
-      "Changer de préréglage ne désactive plus NVIDIA Reflex.",
-      "F10 et le lanceur proposent les mêmes résolutions et montrent les mêmes valeurs.",
+      "Dans le menu pause du jeu, les changements faits dans la page Paramètres étaient perdus si la fenêtre était fermée sans quitter cette page. Ils sont maintenant enregistrés avant la fermeture.",
+      "Quand le panneau F9 était affiché, il bougeait derrière la vitre du menu F10, et le menu perdait son nombre d’images par seconde. F10 est maintenant le même avec ou sans le panneau.",
+      "Le mode de mise à l’échelle s’ouvre en liste dans F10 et dans le lanceur, avec la taille que chaque mode calcule.",
+      "La barre des pages de F10 est animée : le repère glisse vers la page choisie.",
+      "Les pages Nouveautés et À propos ont une nouvelle présentation, et l’arrondi à côté de la barre latérale du lanceur est de retour.",
+      "Les animations du lanceur sont plus courtes : une page s’affiche dès que vous l’ouvrez.",
       "Quand aucun mode de mise à l’échelle n’est choisi, le jeu se rend en Qualité, comme le disent les menus : plus net, avec moins d’images par seconde."
      ]
     },
@@ -35,8 +43,12 @@
      "items": [
       "Tus ajustes se guardan y se aplican aunque un antivirus retenga su archivo un instante al iniciar el juego.",
       "Lo que espera «Aplicar» en F10 ya no se pierde al cerrar el juego con el menú abierto.",
-      "Cambiar de preajuste ya no desactiva NVIDIA Reflex.",
-      "F10 y el lanzador ofrecen las mismas resoluciones y muestran los mismos valores.",
+      "En el menú de pausa del propio juego, los cambios de la página de ajustes se perdían si se cerraba la ventana sin salir de esa página. Ahora se guardan antes de cerrar.",
+      "Con el panel F9 a la vista, se movía detrás del cristal del menú F10 y el menú perdía sus fotogramas por segundo. F10 ahora es igual con el panel o sin él.",
+      "El modo de escalado se abre como una lista en F10 y en el lanzador, con el tamaño que renderiza cada modo.",
+      "La barra de páginas de F10 está animada: la marca se desliza hasta la página elegida.",
+      "Las páginas Novedades y Acerca de tienen un diseño nuevo, y vuelve la esquina redondeada junto a la barra lateral del lanzador.",
+      "Las animaciones del lanzador son más cortas: una página aparece en cuanto la abres.",
       "Si no se elige un modo de escalado, el juego se renderiza en Calidad, como dicen los menús: más nítido, con menos fotogramas por segundo."
      ]
     },
@@ -45,8 +57,12 @@
      "items": [
       "Ihre Einstellungen bleiben erhalten und gelten auch dann, wenn ein Virenscanner ihre Datei beim Spielstart kurz festhält.",
       "Was in F10 noch auf „Übernehmen“ wartet, geht nicht mehr verloren, wenn Sie das Spiel bei offenem Menü schließen.",
-      "Ein Wechsel der Voreinstellung schaltet NVIDIA Reflex nicht mehr aus.",
-      "F10 und der Launcher bieten dieselben Auflösungen an und zeigen dieselben Werte.",
+      "Im Pausenmenü des Spiels gingen Änderungen auf der Einstellungsseite verloren, wenn das Fenster geschlossen wurde, ohne die Seite zu verlassen. Sie werden jetzt vor dem Schließen gespeichert.",
+      "War die F9-Anzeige eingeblendet, bewegte sie sich hinter dem Glas des F10-Menüs, und dem Menü fehlte die Bildrate. F10 sieht jetzt mit und ohne Anzeige gleich aus.",
+      "Der Hochskalierungsmodus öffnet sich in F10 und im Launcher als Liste, mit der Größe, in der jeder Modus rendert.",
+      "Die Seitenleiste von F10 ist animiert: Die Markierung gleitet zur gewählten Seite.",
+      "Die Seiten „Neuigkeiten“ und „Info“ sind neu gestaltet, und die runde Ecke neben der Seitenleiste des Launchers ist zurück.",
+      "Die Animationen des Launchers sind kürzer: Eine Seite ist da, sobald Sie sie öffnen.",
       "Ist kein Hochskalierungsmodus gewählt, rendert das Spiel in Qualität, wie es die Menüs sagen: schärfer, mit weniger Bildern pro Sekunde."
      ]
     },
@@ -55,8 +71,12 @@
      "items": [
       "Le tue impostazioni vengono conservate e applicate anche quando un antivirus trattiene il loro file per un istante all’avvio del gioco.",
       "Ciò che attende «Applica» in F10 non va più perso quando chiudi il gioco con il menu aperto.",
-      "Cambiare preset non disattiva più NVIDIA Reflex.",
-      "F10 e il launcher offrono le stesse risoluzioni e mostrano gli stessi valori.",
+      "Nel menu di pausa del gioco, le modifiche nella pagina delle impostazioni andavano perse se si chiudeva la finestra senza uscire da quella pagina. Ora vengono salvate prima della chiusura.",
+      "Con il pannello F9 visibile, questo si muoveva dietro il vetro del menu F10 e il menu perdeva i fotogrammi al secondo. Ora F10 è identico con o senza il pannello.",
+      "La modalità di upscaling si apre come elenco in F10 e nel launcher, con la dimensione renderizzata da ogni modalità.",
+      "La barra delle pagine di F10 è animata: l’indicatore scorre verso la pagina scelta.",
+      "Le pagine Novità e Informazioni hanno un nuovo aspetto, e torna l’angolo arrotondato accanto alla barra laterale del launcher.",
+      "Le animazioni del launcher sono più brevi: una pagina appare appena la apri.",
       "Quando non è scelta una modalità di upscaling, il gioco usa Qualità, come dicono i menu: più nitido, con meno fotogrammi al secondo."
      ]
     },
@@ -65,8 +85,12 @@
      "items": [
       "Suas configurações são mantidas e aplicadas mesmo quando um antivírus retém o arquivo delas por um instante na abertura do jogo.",
       "O que espera por “Aplicar” no F10 não se perde mais quando você fecha o jogo com o menu aberto.",
-      "Trocar de predefinição não desativa mais o NVIDIA Reflex.",
-      "O F10 e o inicializador oferecem as mesmas resoluções e mostram os mesmos valores.",
+      "No menu de pausa do próprio jogo, as mudanças na página de configurações se perdiam quando a janela era fechada sem sair dessa página. Agora elas são salvas antes de fechar.",
+      "Com o painel F9 visível, ele se mexia atrás do vidro do menu F10, e o menu perdia os quadros por segundo. Agora o F10 é igual com ou sem o painel.",
+      "O modo de upscaling abre como uma lista no F10 e no inicializador, com o tamanho que cada modo renderiza.",
+      "A barra de páginas do F10 é animada: o marcador desliza até a página escolhida.",
+      "As páginas Novidades e Sobre têm um novo layout, e o canto arredondado ao lado da barra lateral do inicializador está de volta.",
+      "As animações do inicializador são mais curtas: uma página aparece assim que você a abre.",
       "Quando nenhum modo de upscaling está escolhido, o jogo renderiza em Qualidade, como dizem os menus: mais nítido, com menos quadros por segundo."
      ]
     },
@@ -75,8 +99,12 @@
      "items": [
       "Настройки сохраняются и действуют, даже если антивирус ненадолго удерживает их файл при запуске игры.",
       "Изменения, которые ждут кнопки «Применить» в F10, больше не теряются, если закрыть игру при открытом меню.",
-      "Смена пресета больше не отключает NVIDIA Reflex.",
-      "F10 и лаунчер предлагают одни и те же разрешения и показывают одни и те же значения.",
+      "В меню паузы самой игры изменения на странице настроек терялись, если закрыть окно, не выходя с этой страницы. Теперь они сохраняются перед закрытием.",
+      "Когда была открыта панель F9, она двигалась за стеклом меню F10, а в самом меню пропадала частота кадров. Теперь F10 выглядит одинаково с панелью и без неё.",
+      "Режим масштабирования открывается списком и в F10, и в лаунчере; рядом с каждым режимом указан размер рендеринга.",
+      "Панель страниц в F10 анимирована: метка плавно переходит к выбранной странице.",
+      "Страницы «Что нового» и «О программе» оформлены заново, а у боковой панели лаунчера снова скруглённый угол.",
+      "Анимации лаунчера стали короче: страница появляется сразу, как только вы её открываете.",
       "Если режим масштабирования не выбран, игра рендерится в режиме «Качество», как и указано в меню: картинка чётче, кадров в секунду меньше."
      ]
     },
@@ -85,8 +113,12 @@
      "items": [
       "Ustawienia są zachowywane i stosowane nawet wtedy, gdy antywirus przytrzyma ich plik na chwilę przy starcie gry.",
       "Zmiany czekające na „Zastosuj” w F10 nie przepadają już po zamknięciu gry z otwartym menu.",
-      "Zmiana profilu nie wyłącza już NVIDIA Reflex.",
-      "F10 i program uruchamiający oferują te same rozdzielczości i pokazują te same wartości.",
+      "W menu pauzy samej gry zmiany na stronie ustawień przepadały, gdy okno zamknięto bez wyjścia z tej strony. Teraz są zapisywane przed zamknięciem.",
+      "Gdy panel F9 był widoczny, poruszał się za szybą menu F10, a w menu znikała liczba klatek na sekundę. Teraz F10 wygląda tak samo z panelem i bez niego.",
+      "Tryb skalowania otwiera się jako lista w F10 i w programie uruchamiającym, z rozmiarem renderowania każdego trybu.",
+      "Pasek stron w F10 jest animowany: znacznik przesuwa się do wybranej strony.",
+      "Strony Nowości i O programie mają nowy układ, a przy pasku bocznym programu uruchamiającego wrócił zaokrąglony róg.",
+      "Animacje programu uruchamiającego są krótsze: strona pojawia się od razu po otwarciu.",
       "Gdy nie wybrano trybu skalowania, gra renderuje w trybie Jakość, tak jak podają menu: ostrzej, z mniejszą liczbą klatek na sekundę."
      ]
     },
@@ -95,8 +127,12 @@
      "items": [
       "即使杀毒软件在游戏启动时短暂占用设置文件，你的设置也会保留并生效。",
       "在 F10 中等待“应用”的更改，不会再因为打开菜单时关闭游戏而丢失。",
-      "切换预设不再关闭 NVIDIA Reflex。",
-      "F10 与启动器提供相同的分辨率，并显示相同的数值。",
+      "在游戏自己的暂停菜单中，如果未离开设置页面就关闭窗口，更改会丢失。现在会在关闭前保存。",
+      "显示 F9 面板时，面板会在 F10 菜单的玻璃后面晃动，菜单中的帧率也会消失。现在无论是否显示面板，F10 都保持一致。",
+      "超分辨率模式在 F10 和启动器中都以列表打开，并标明每种模式的渲染尺寸。",
+      "F10 的页面栏有了动画：标记会滑到所选页面。",
+      "“更新内容”和“关于”页面采用了新布局，启动器侧边栏旁的圆角也回来了。",
+      "启动器的动画更短：页面一打开就会显示。",
       "未选择超分辨率模式时，游戏会按菜单所示以“质量”渲染：画面更清晰，但每秒帧数会减少。"
      ]
     }
@@ -105,12 +141,19 @@
     "en": {
      "new": [],
      "improved": [
+      "Upscaling mode opens as a list in F10 and in the launcher, with the size each mode renders.",
+      "The page bar of F10 is animated: the marker slides to the page you choose.",
+      "What's new and About have a new layout, and the rounded corner beside the launcher's side bar is back.",
+      "The launcher's animations are shorter: a page shows as soon as you open it.",
       "When Windows refuses the settings file, F10 and the launcher say which one it is.",
       "With Series S as the console, F10 can change the aspect ratio too, as the launcher already could.",
-      "On the command line, an upscaling mode and a sharpness can be set with XeSS too."
+      "On the command line, an upscaling mode and a sharpness can be set with XeSS too.",
+      "The program icons show the logo alone, without the copper square behind it."
      ],
      "fixed": [
       "Closing the game with F10 open lost the choices that were waiting for Apply. They are now saved for the next start.",
+      "In the game's own pause menu, changes made on the Settings page were lost when the window was closed with that page still open. They are now saved before it closes.",
+      "With the F9 panel shown, it moved behind the glass of the F10 menu, and the menu lost its frame rate. F10 now looks the same with or without the panel.",
       "The launcher took a settings file it could not read for a missing one, and your next change wrote the defaults over your settings. It now tries again, then says why it cannot read it. A damaged file is kept aside.",
       "If an antivirus or another program held the settings file as the game started, the game ran with the default settings and never read your F10 choices again. It now waits for the file. If Windows still refuses it, your settings apply all the same, and the launcher adds your F10 choices to the file after the game.",
       "After a resolution was chosen in the launcher, F10 locked its own Resolution row. A size chosen in F10 did not show in the launcher.",
@@ -133,12 +176,19 @@
     "fr": {
      "new": [],
      "improved": [
+      "Le mode de mise à l’échelle s’ouvre en liste dans F10 et dans le lanceur, avec la taille que chaque mode calcule.",
+      "La barre des pages de F10 est animée : le repère glisse vers la page choisie.",
+      "Les pages Nouveautés et À propos ont une nouvelle présentation, et l’arrondi à côté de la barre latérale du lanceur est de retour.",
+      "Les animations du lanceur sont plus courtes : une page s’affiche dès que vous l’ouvrez.",
       "Quand Windows refuse le fichier des paramètres, F10 et le lanceur disent lequel.",
       "Avec la console Series S, le format d’image se change aussi dans F10, comme dans le lanceur.",
-      "En ligne de commande, le mode de mise à l’échelle et la netteté se règlent aussi avec XeSS."
+      "En ligne de commande, le mode de mise à l’échelle et la netteté se règlent aussi avec XeSS.",
+      "Les icônes des programmes montrent le logo seul, sans le carré cuivre derrière."
      ],
      "fixed": [
       "Fermer le jeu avec F10 ouvert faisait perdre les choix qui attendaient « Appliquer ». Ils sont maintenant enregistrés pour le prochain lancement.",
+      "Dans le menu pause du jeu, les changements faits dans la page Paramètres étaient perdus si la fenêtre était fermée sans quitter cette page. Ils sont maintenant enregistrés avant la fermeture.",
+      "Quand le panneau F9 était affiché, il bougeait derrière la vitre du menu F10, et le menu perdait son nombre d’images par seconde. F10 est maintenant le même avec ou sans le panneau.",
       "Le lanceur prenait un fichier de paramètres illisible pour un fichier absent, et votre changement suivant écrivait les valeurs par défaut à la place de vos paramètres. Il réessaie maintenant, puis dit pourquoi il ne peut pas le lire. Un fichier abîmé est gardé à part.",
       "Si un antivirus ou un autre programme retenait le fichier des paramètres au démarrage du jeu, la partie se jouait avec les valeurs par défaut, et vos choix de F10 n’étaient plus jamais relus. Le jeu attend maintenant ce fichier. Si Windows le refuse encore, vos paramètres s’appliquent quand même, et le lanceur y remet vos choix de F10 après la partie.",
       "Une fois une résolution choisie dans le lanceur, F10 verrouillait sa propre ligne Résolution. Une taille choisie dans F10 n’apparaissait pas dans le lanceur.",
@@ -161,12 +211,19 @@
     "es": {
      "new": [],
      "improved": [
+      "El modo de escalado se abre como una lista en F10 y en el lanzador, con el tamaño que renderiza cada modo.",
+      "La barra de páginas de F10 está animada: la marca se desliza hasta la página elegida.",
+      "Las páginas Novedades y Acerca de tienen un diseño nuevo, y vuelve la esquina redondeada junto a la barra lateral del lanzador.",
+      "Las animaciones del lanzador son más cortas: una página aparece en cuanto la abres.",
       "Cuando Windows rechaza el archivo de ajustes, F10 y el lanzador dicen cuál es.",
       "Con la consola Series S, la relación de aspecto también se puede cambiar en F10, como en el lanzador.",
-      "En la línea de comandos, el modo de escalado y la nitidez también se pueden ajustar con XeSS."
+      "En la línea de comandos, el modo de escalado y la nitidez también se pueden ajustar con XeSS.",
+      "Los iconos de los programas muestran solo el logotipo, sin el cuadrado de cobre detrás."
      ],
      "fixed": [
       "Cerrar el juego con F10 abierto hacía perder lo que esperaba «Aplicar». Ahora se guarda para el próximo inicio.",
+      "En el menú de pausa del propio juego, los cambios de la página de ajustes se perdían si se cerraba la ventana sin salir de esa página. Ahora se guardan antes de cerrar.",
+      "Con el panel F9 a la vista, se movía detrás del cristal del menú F10 y el menú perdía sus fotogramas por segundo. F10 ahora es igual con el panel o sin él.",
       "El lanzador tomaba un archivo de ajustes que no podía leer por uno que no existe, y tu siguiente cambio escribía los valores predeterminados sobre tus ajustes. Ahora lo intenta de nuevo y, si no puede leerlo, dice por qué. Un archivo dañado se guarda aparte.",
       "Si un antivirus u otro programa retenía el archivo de ajustes al iniciar el juego, la partida usaba los valores predeterminados y lo que elegías en F10 no se volvía a leer. Ahora el juego espera el archivo. Si Windows lo sigue rechazando, tus ajustes se aplican igualmente y, después de la partida, el lanzador añade al archivo lo que elegiste en F10.",
       "Tras elegir una resolución en el lanzador, F10 bloqueaba su propia línea Resolución. Un tamaño elegido en F10 no aparecía en el lanzador.",
@@ -189,12 +246,19 @@
     "de": {
      "new": [],
      "improved": [
+      "Der Hochskalierungsmodus öffnet sich in F10 und im Launcher als Liste, mit der Größe, in der jeder Modus rendert.",
+      "Die Seitenleiste von F10 ist animiert: Die Markierung gleitet zur gewählten Seite.",
+      "Die Seiten „Neuigkeiten“ und „Info“ sind neu gestaltet, und die runde Ecke neben der Seitenleiste des Launchers ist zurück.",
+      "Die Animationen des Launchers sind kürzer: Eine Seite ist da, sobald Sie sie öffnen.",
       "Wenn Windows die Einstellungsdatei verweigert, sagen F10 und der Launcher, welche es ist.",
       "Mit der Konsole Series S lässt sich das Seitenverhältnis auch in F10 ändern, wie im Launcher.",
-      "Auf der Befehlszeile lassen sich Hochskalierungsmodus und Schärfe auch mit XeSS einstellen."
+      "Auf der Befehlszeile lassen sich Hochskalierungsmodus und Schärfe auch mit XeSS einstellen.",
+      "Die Programmsymbole zeigen nur noch das Logo, ohne das kupferfarbene Quadrat dahinter."
      ],
      "fixed": [
       "Wurde das Spiel bei offenem F10 geschlossen, ging verloren, was noch auf „Übernehmen“ wartete. Das wird jetzt für den nächsten Start gespeichert.",
+      "Im Pausenmenü des Spiels gingen Änderungen auf der Einstellungsseite verloren, wenn das Fenster geschlossen wurde, ohne die Seite zu verlassen. Sie werden jetzt vor dem Schließen gespeichert.",
+      "War die F9-Anzeige eingeblendet, bewegte sie sich hinter dem Glas des F10-Menüs, und dem Menü fehlte die Bildrate. F10 sieht jetzt mit und ohne Anzeige gleich aus.",
       "Eine Einstellungsdatei, die er nicht lesen konnte, hielt der Launcher für nicht vorhanden, und Ihre nächste Änderung überschrieb Ihre Einstellungen mit den Standardwerten. Er versucht es jetzt erneut und sagt dann, warum er sie nicht lesen kann. Eine beschädigte Datei wird beiseitegelegt.",
       "Hielt ein Virenscanner oder ein anderes Programm die Einstellungsdatei beim Spielstart fest, lief das Spiel mit den Standardwerten, und Ihre Auswahl in F10 wurde nie wieder gelesen. Das Spiel wartet jetzt auf die Datei. Verweigert Windows sie weiterhin, gelten Ihre Einstellungen trotzdem, und der Launcher trägt Ihre Auswahl aus F10 nach dem Spiel in die Datei ein.",
       "Nach der Wahl einer Auflösung im Launcher sperrte F10 die eigene Zeile „Auflösung“. Eine in F10 gewählte Größe erschien nicht im Launcher.",
@@ -217,12 +281,19 @@
     "it": {
      "new": [],
      "improved": [
+      "La modalità di upscaling si apre come elenco in F10 e nel launcher, con la dimensione renderizzata da ogni modalità.",
+      "La barra delle pagine di F10 è animata: l’indicatore scorre verso la pagina scelta.",
+      "Le pagine Novità e Informazioni hanno un nuovo aspetto, e torna l’angolo arrotondato accanto alla barra laterale del launcher.",
+      "Le animazioni del launcher sono più brevi: una pagina appare appena la apri.",
       "Quando Windows rifiuta il file delle impostazioni, F10 e il launcher dicono qual è.",
       "Con la console Series S, le proporzioni si possono cambiare anche in F10, come nel launcher.",
-      "Dalla riga di comando, la modalità di upscaling e la nitidezza si possono impostare anche con XeSS."
+      "Dalla riga di comando, la modalità di upscaling e la nitidezza si possono impostare anche con XeSS.",
+      "Le icone dei programmi mostrano solo il logo, senza il quadrato color rame dietro."
      ],
      "fixed": [
       "Chiudere il gioco con F10 aperto faceva perdere ciò che attendeva «Applica». Ora viene salvato per il prossimo avvio.",
+      "Nel menu di pausa del gioco, le modifiche nella pagina delle impostazioni andavano perse se si chiudeva la finestra senza uscire da quella pagina. Ora vengono salvate prima della chiusura.",
+      "Con il pannello F9 visibile, questo si muoveva dietro il vetro del menu F10 e il menu perdeva i fotogrammi al secondo. Ora F10 è identico con o senza il pannello.",
       "Il launcher scambiava un file di impostazioni illeggibile per un file assente, e la tua modifica successiva scriveva i valori predefiniti al posto delle tue impostazioni. Ora riprova, poi dice perché non può leggerlo. Un file danneggiato viene messo da parte.",
       "Se un antivirus o un altro programma tratteneva il file delle impostazioni all’avvio del gioco, la partita usava i valori predefiniti e le scelte fatte in F10 non venivano più rilette. Ora il gioco attende il file. Se Windows lo rifiuta ancora, le tue impostazioni si applicano comunque e, dopo la partita, il launcher riporta nel file le scelte fatte in F10.",
       "Dopo la scelta di una risoluzione nel launcher, F10 bloccava la propria riga Risoluzione. Una dimensione scelta in F10 non compariva nel launcher.",
@@ -245,12 +316,19 @@
     "pt-BR": {
      "new": [],
      "improved": [
+      "O modo de upscaling abre como uma lista no F10 e no inicializador, com o tamanho que cada modo renderiza.",
+      "A barra de páginas do F10 é animada: o marcador desliza até a página escolhida.",
+      "As páginas Novidades e Sobre têm um novo layout, e o canto arredondado ao lado da barra lateral do inicializador está de volta.",
+      "As animações do inicializador são mais curtas: uma página aparece assim que você a abre.",
       "Quando o Windows recusa o arquivo de configurações, o F10 e o inicializador dizem qual é.",
       "Com o console Series S, a proporção também pode ser alterada no F10, como no inicializador.",
-      "Na linha de comando, o modo de upscaling e a nitidez também podem ser definidos com o XeSS."
+      "Na linha de comando, o modo de upscaling e a nitidez também podem ser definidos com o XeSS.",
+      "Os ícones dos programas mostram só o logotipo, sem o quadrado cor de cobre atrás."
      ],
      "fixed": [
       "Fechar o jogo com o F10 aberto perdia o que esperava por “Aplicar”. Agora isso é salvo para a próxima abertura.",
+      "No menu de pausa do próprio jogo, as mudanças na página de configurações se perdiam quando a janela era fechada sem sair dessa página. Agora elas são salvas antes de fechar.",
+      "Com o painel F9 visível, ele se mexia atrás do vidro do menu F10, e o menu perdia os quadros por segundo. Agora o F10 é igual com ou sem o painel.",
       "O inicializador tomava um arquivo de configurações que não conseguia ler por um arquivo ausente, e sua próxima mudança gravava os valores padrão por cima das suas configurações. Agora ele tenta de novo e depois diz por que não consegue ler. Um arquivo danificado é guardado à parte.",
       "Se um antivírus ou outro programa retinha o arquivo de configurações na abertura do jogo, a partida usava os valores padrão, e o que você escolhia no F10 nunca mais era lido. Agora o jogo espera pelo arquivo. Se o Windows continuar recusando, suas configurações valem mesmo assim, e o inicializador coloca no arquivo as escolhas do F10 depois da partida.",
       "Depois de uma resolução escolhida no inicializador, o F10 bloqueava a própria linha Resolução. Um tamanho escolhido no F10 não aparecia no inicializador.",
@@ -273,12 +351,19 @@
     "ru": {
      "new": [],
      "improved": [
+      "Режим масштабирования открывается списком и в F10, и в лаунчере; рядом с каждым режимом указан размер рендеринга.",
+      "Панель страниц в F10 анимирована: метка плавно переходит к выбранной странице.",
+      "Страницы «Что нового» и «О программе» оформлены заново, а у боковой панели лаунчера снова скруглённый угол.",
+      "Анимации лаунчера стали короче: страница появляется сразу, как только вы её открываете.",
       "Если Windows не даёт записать файл настроек, F10 и лаунчер сообщают, какой именно.",
       "С консолью Series S соотношение сторон теперь можно менять и в F10, как в лаунчере.",
-      "В командной строке режим масштабирования и резкость теперь можно задать и для XeSS."
+      "В командной строке режим масштабирования и резкость теперь можно задать и для XeSS.",
+      "На значках программ остался только логотип, без медного квадрата за ним."
      ],
      "fixed": [
       "Если игру закрывали при открытом F10, терялись изменения, ждавшие кнопки «Применить». Теперь они сохраняются для следующего запуска.",
+      "В меню паузы самой игры изменения на странице настроек терялись, если закрыть окно, не выходя с этой страницы. Теперь они сохраняются перед закрытием.",
+      "Когда была открыта панель F9, она двигалась за стеклом меню F10, а в самом меню пропадала частота кадров. Теперь F10 выглядит одинаково с панелью и без неё.",
       "Файл настроек, который не удавалось прочитать, лаунчер считал отсутствующим, и следующее изменение записывало поверх ваших настроек значения по умолчанию. Теперь он пробует снова, а затем сообщает, почему файл не читается. Повреждённый файл откладывается в сторону.",
       "Если при запуске игры антивирус или другая программа удерживали файл настроек, игра шла со значениями по умолчанию, а выбранное в F10 больше не читалось. Теперь игра дожидается файла. Если Windows по-прежнему его не даёт, ваши настройки всё равно действуют, а после игры лаунчер вносит в файл выбранное в F10.",
       "После выбора разрешения в лаунчере F10 блокировало свою строку «Разрешение». Размер, выбранный в F10, не отображался в лаунчере.",
@@ -301,12 +386,19 @@
     "pl": {
      "new": [],
      "improved": [
+      "Tryb skalowania otwiera się jako lista w F10 i w programie uruchamiającym, z rozmiarem renderowania każdego trybu.",
+      "Pasek stron w F10 jest animowany: znacznik przesuwa się do wybranej strony.",
+      "Strony Nowości i O programie mają nowy układ, a przy pasku bocznym programu uruchamiającego wrócił zaokrąglony róg.",
+      "Animacje programu uruchamiającego są krótsze: strona pojawia się od razu po otwarciu.",
       "Gdy Windows odmawia dostępu do pliku ustawień, F10 i program uruchamiający mówią, o który plik chodzi.",
       "Z konsolą Series S proporcje obrazu można zmienić także w F10, tak jak w programie uruchamiającym.",
-      "W wierszu poleceń tryb skalowania i ostrość można ustawić także z XeSS."
+      "W wierszu poleceń tryb skalowania i ostrość można ustawić także z XeSS.",
+      "Ikony programów pokazują samo logo, bez miedzianego kwadratu w tle."
      ],
      "fixed": [
       "Zamknięcie gry z otwartym F10 powodowało utratę zmian czekających na „Zastosuj”. Teraz są zapisywane na następne uruchomienie.",
+      "W menu pauzy samej gry zmiany na stronie ustawień przepadały, gdy okno zamknięto bez wyjścia z tej strony. Teraz są zapisywane przed zamknięciem.",
+      "Gdy panel F9 był widoczny, poruszał się za szybą menu F10, a w menu znikała liczba klatek na sekundę. Teraz F10 wygląda tak samo z panelem i bez niego.",
       "Plik ustawień, którego nie dało się odczytać, program uruchamiający brał za brakujący, a następna zmiana zapisywała wartości domyślne w miejsce twoich ustawień. Teraz próbuje ponownie, a potem mówi, dlaczego nie może go odczytać. Uszkodzony plik jest odkładany na bok.",
       "Gdy przy starcie gry antywirus lub inny program przytrzymał plik ustawień, gra działała z wartościami domyślnymi, a zmiany z F10 nie były już nigdy odczytywane. Teraz gra czeka na ten plik. Jeśli Windows nadal odmawia, twoje ustawienia i tak działają, a po grze program uruchamiający dopisuje do pliku zmiany z F10.",
       "Po wybraniu rozdzielczości w programie uruchamiającym F10 blokowało własny wiersz Rozdzielczość. Rozmiar wybrany w F10 nie pojawiał się w programie uruchamiającym.",
@@ -329,12 +421,19 @@
     "zh-CN": {
      "new": [],
      "improved": [
+      "超分辨率模式在 F10 和启动器中都以列表打开，并标明每种模式的渲染尺寸。",
+      "F10 的页面栏有了动画：标记会滑到所选页面。",
+      "“更新内容”和“关于”页面采用了新布局，启动器侧边栏旁的圆角也回来了。",
+      "启动器的动画更短：页面一打开就会显示。",
       "当 Windows 拒绝写入设置文件时，F10 和启动器会指出是哪个文件。",
       "使用 Series S 主机时，也可以在 F10 中更改宽高比，与启动器一致。",
-      "在命令行中，使用 XeSS 时也可以设置超分辨率模式和锐度。"
+      "在命令行中，使用 XeSS 时也可以设置超分辨率模式和锐度。",
+      "程序图标只显示徽标，去掉了后面的铜色方块。"
      ],
      "fixed": [
       "在 F10 打开时关闭游戏，会丢失正在等待“应用”的更改。现在它们会保存下来，供下次启动使用。",
+      "在游戏自己的暂停菜单中，如果未离开设置页面就关闭窗口，更改会丢失。现在会在关闭前保存。",
+      "显示 F9 面板时，面板会在 F10 菜单的玻璃后面晃动，菜单中的帧率也会消失。现在无论是否显示面板，F10 都保持一致。",
       "启动器会把无法读取的设置文件当作不存在，你的下一次更改就会用默认值覆盖你的设置。现在它会重试，然后说明无法读取的原因。损坏的文件会另行保留。",
       "如果游戏启动时设置文件被杀毒软件或其他程序占用，整场游戏都会使用默认值，而你在 F10 中的选择也不会再被读取。现在游戏会等待该文件。如果 Windows 仍然拒绝，你的设置依然生效，启动器会在游戏结束后把 F10 中的选择写回文件。",
       "在启动器中选择分辨率后，F10 会锁定自己的“分辨率”一行。在 F10 中选择的尺寸也不会显示在启动器中。",
