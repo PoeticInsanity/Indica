@@ -39,7 +39,9 @@ pub(crate) fn translation_supported(vendor: u32, device: u32, name: &str) -> boo
     };
     match vendor {
         vendor_profile::NVIDIA => named("RTX") || named("GTX"),
-        vendor_profile::AMD => matches!(amd_arch(device), AmdArch::Rdna2 | AmdArch::Rdna3 | AmdArch::Rdna4),
+        vendor_profile::AMD => {
+            matches!(amd_arch(device), AmdArch::Rdna1 | AmdArch::Rdna2 | AmdArch::Rdna3 | AmdArch::Rdna4)
+        }
         vendor_profile::INTEL => named("Arc"),
         _ => false,
     }
@@ -139,7 +141,8 @@ mod tests {
         assert!(!translation_supported(vendor_profile::NVIDIA, 0x1f97, "NVIDIA GeForce MX450"));
         assert!(translation_supported(vendor_profile::AMD, 0x73df, "AMD Radeon RX 6700 XT"));
         assert!(translation_supported(vendor_profile::AMD, 0x7550, "AMD Radeon RX 9070 XT"));
-        assert!(!translation_supported(vendor_profile::AMD, 0x731f, "AMD Radeon RX 5700 XT"));
+        assert!(translation_supported(vendor_profile::AMD, 0x731f, "AMD Radeon RX 5700 XT"));
+        assert!(!translation_supported(vendor_profile::AMD, 0x67df, "Radeon RX 580 Series"));
         assert!(translation_supported(vendor_profile::INTEL, 0x56a0, "Intel(R) Arc(TM) A770 Graphics"));
         assert!(!translation_supported(vendor_profile::INTEL, 0x9a49, "Intel(R) Iris(R) Xe Graphics"));
         assert!(!translation_supported(0x1234, 0, "RTX"));

@@ -473,6 +473,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   on the others (`COROQ_TRANSLATION_TABLES=0`: every shader again, on any card).
 - **AMD:** Radeon RX 5000 cards get the shader forms and the pipeline guards of the RX 6000, written for AMD's driver.
   Both generations go through the same part of its compiler, and the RX 5000 had none of them. Each keeps its own switch.
+  They also keep their prepared shaders across updates, as the RX 6000 do.
 
 ## [1.4.2] - 2026-12-23
 
