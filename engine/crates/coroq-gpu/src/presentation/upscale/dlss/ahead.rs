@@ -11,6 +11,7 @@ use windows::core::Interface;
 
 use super::{Context, FFX_AUTO_EXPOSURE, FFX_HDR, Feature, Kind, NGX, Ngx, Order, feature_quality, make_feature};
 use crate::host::Host;
+use crate::presentation::framegen::dlssfg;
 use crate::presentation::upscale::ahead::{LOOKS_EVERY, PATIENCE};
 use crate::presentation::upscale::{ngx_lock, recovery, rr};
 
@@ -52,11 +53,11 @@ pub(crate) fn making() -> bool {
     used() && ngx_lock::making()
 }
 
-pub(super) fn begin(ctx: &Context) {
-    let Some(ngx) = NGX.get().filter(|_| used()) else { return };
+pub(super) fn begin(ctx: &Context) -> bool {
+    let Some(ngx) = NGX.get().filter(|_| used()) else { return false };
     let (render, output) = (ctx.max_render, ctx.max_upscale);
     if render.contains(&0) || output.contains(&0) {
-        return;
+        return false;
     }
     let order = Order {
         kind: Kind::Super,
@@ -68,7 +69,15 @@ pub(super) fn begin(ctx: &Context) {
         ahead: true,
     };
     let told = ngx_lock::announce();
-    ctx.ahead.begin(move |context| make(ngx, order, &told, context));
+    ctx.ahead.begin(move |context| {
+        let made = make(ngx, order, &told, context);
+        drop(told);
+        if context.strong_count() > 0 {
+            dlssfg::make_for(render);
+        }
+        made
+    });
+    true
 }
 
 fn make(ngx: &Ngx, order: Order, told: &ngx_lock::Told, context: &Weak<AtomicU64>) -> Vec<Feature> {

@@ -41,6 +41,7 @@ use camera::Sample;
 pub(crate) use camera::{M4, View, perspective, single};
 
 pub(crate) use frame_hold::append_present_history;
+pub(crate) use replacement::{make_for, make_for_apart};
 
 const NGX_FEATURE_FRAME_GENERATION: i32 = 11;
 

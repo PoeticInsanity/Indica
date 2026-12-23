@@ -2403,10 +2403,12 @@ pub extern "system" fn create_context(context: *mut *mut c_void, desc: *const u8
         CONTEXT_UPSCALE.store(both(ctx.max_upscale), Relaxed);
     }
     crate::presentation::upscale::sharpen::prewarm_in_background(upscaler, ctx.flags & FFX_HDR != 0);
-    if ctx.by_dlss() {
-        ahead::begin(&ctx);
-    } else if let Some(xess) = &ctx.xess {
+    if let Some(xess) = &ctx.xess {
         xess.begin(ctx.flags);
+    }
+    let generation_follows = ctx.by_dlss() && ahead::begin(&ctx);
+    if !generation_follows && !ctx.spatial {
+        crate::presentation::framegen::dlssfg::make_for_apart(ctx.max_render);
     }
     unsafe { context.write(Box::into_raw(Box::new(ctx)).cast()) };
     code
