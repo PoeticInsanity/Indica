@@ -88,7 +88,7 @@
   "shaderPaneEssential": "{0} sur {1}. L’essentiel est prêt",
   "shaderPanePart": "{0} sur {1} pour l’essentiel",
   "shaderPaneStill": "Le compilateur est peut-être bloqué sur un shader",
-  "shaderPaneWorld": "Vous êtes entré dans le monde du jeu, {0} de plus peuvent être préparés",
+  "shaderPaneWorld": "Vous avez atteint le monde du jeu, {0} de plus peuvent être préparés",
   "shaderPaneFailed": "Shaders en échec : {0}",
   "shaderPaneRest": "L’essentiel est prêt, il en reste {0}",
   "shaderPaneTimes": "L’essentiel {0}, tout {1}",

@@ -1013,7 +1013,7 @@
   "benchWait_dialog": "O jogo faz uma pergunta que o benchmark não consegue responder.",
   "benchWait_camera_align": "A câmera não virou sozinha para a estrada: vire-a para a estrada.",
   "benchWait_other": "O jogo espera uma ação que o benchmark não consegue fazer.",
-  "benchWaitWhat": "Faça você mesmo: controle, teclado e mouse funcionam até o benchmark continuar. Esc o interrompe.",
+  "benchWaitWhat": "É com você: controle, teclado e mouse funcionam até o benchmark continuar. Esc o interrompe.",
   "benchWaited": "Medição em pausa: o jogo esperava por você",
   "benchWaitAfter": "Jogue uma vez normalmente até passar desse ponto e depois rode o benchmark de novo.",
   "benchPure": "Sem painel",

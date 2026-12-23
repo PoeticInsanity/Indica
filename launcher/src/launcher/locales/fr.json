@@ -1720,7 +1720,7 @@
   "updateDownload": "Télécharger",
   "updatePartly": "{0} déjà téléchargés",
   "updateUndone": "Cette version ne s’est pas ouverte la dernière fois : elle n’est téléchargée que si vous le demandez",
-  "updateLeft": "Vous êtes revenu à une version plus ancienne : celle-ci n’est téléchargée que si vous le demandez",
+  "updateLeft": "Vous avez repris une version plus ancienne : celle-ci n’est téléchargée que si vous le demandez",
   "updateAnnounced": "Coroq {0} est annoncé",
   "updateAnnouncedHint": "Ses fichiers ne sont pas encore en ligne. Le lanceur vérifiera de nouveau tout seul.",
   "updateUnreachable": "Impossible de vérifier les mises à jour",
