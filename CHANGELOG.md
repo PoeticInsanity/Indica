@@ -267,6 +267,15 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   always on shaders it had already compiled again before. With the switch, Direct3D tells the driver every second to
   forget what it measured, while the world is drawn. The log's line "driver work" says how much of the processor the
   driver still takes.
+- **Engine and performance:** `COROQ_ASYNC_LENT=1`, off by default and still being measured. The game can give the card
+  part of an image as calculations of their own, beside the drawing: the structures of the ray tracing, the particles, the
+  ocean, some of the lighting. That was off with the 6 to 8 recording threads of Coroq: the game has room for twelve
+  recording contexts, and gives two to each of its threads. With the switch each thread keeps one, and those that are left,
+  three with 8 threads, are lent to the tasks that use them. One is always kept for the first task in the game's order, so
+  that no task waits for ever. A mask such as `0x40`, the structures of the ray tracing, allows only these kinds of work.
+  `COROQ_ASYNC_COMPUTE=1` and `COROQ_QUEUE_WAIT_GPU=1` send them to a compute queue of Direct3D, a second graphics queue
+  takes them otherwise. The log says how often a task waited for a context, and how long.
+  `COROQ_TURNS=COROQ_ASYNC_LENT:5` compares both in one run.
 - **Engine and performance:** `COROQ_CONSTANTS_ON_256=1`, off by default and still being measured. A PC's graphics card
   reads the numbers a shader works with in place only where they start on a multiple of 256 bytes; the console's is
   content with less. Where the game asks for less, we copy them for the card, several thousand times an image. With the

@@ -1,0 +1,821 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering::{Acquire, Release};
+use std::sync::{Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::{Duration, Instant};
+
+use coroq_game::mips::GuestCall;
+use coroq_game::subrender::{LentContexts, RecordingThreadPatch};
+use coroq_hle::diag::turns::Turns;
+
+use super::super::{BUILT, CONTEXTS, switched_off};
+use super::schedule::CallSite;
+
+const LENT: &str = "COROQ_ASYNC_LENT";
+static TURNS: Turns = Turns::of(LENT);
+
+const TAGS: u8 = 0x3F;
+const COMPANION: usize = 0x12188;
+const GRAPHICS_OF: usize = 8;
+const KEY: usize = 0x2C;
+const THREAD_CONTEXT: usize = 0x1108;
+const WITHOUT: u32 = u32::MAX;
+const ALWAYS: u32 = 1 << 31;
+const GO_ON: [u8; 6] = [0x31, 0xC9, 0x0F, 0x1F, 0x40, 0x00];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::hooks::subrender) enum Asked {
+    Nothing,
+    All,
+    Only(u32),
+}
+
+impl Asked {
+    fn read(text: &str) -> Option<Self> {
+        match text.trim() {
+            "" | "0" => Some(Self::Nothing),
+            "1" => Some(Self::All),
+            mask => {
+                let kinds = u32::from_str_radix(mask.strip_prefix("0x")?, 16).ok()?;
+                (kinds != 0 && kinds & ALWAYS == 0).then_some(Self::Only(kinds))
+            }
+        }
+    }
+
+    pub(in crate::hooks::subrender) fn by_the_switch() -> Self {
+        let Ok(text) = std::env::var(LENT) else {
+            return Self::Nothing;
+        };
+        Self::read(&text).unwrap_or_else(|| {
+            tracing::warn!("recording threads: {LENT}={text} is neither 1 nor a mask such as 0x40; async compute stays off");
+            Self::Nothing
+        })
+    }
+}
+
+struct Unfinished {
+    key: u32,
+    holds: bool,
+}
+
+struct Counts {
+    runs: u64,
+    loans: u64,
+    at_once: usize,
+    waits: u64,
+    waited: Duration,
+    urgent: Duration,
+    longest: Duration,
+    left: u64,
+}
+
+struct State {
+    made: usize,
+    free: Vec<usize>,
+    unfinished: Vec<Unfinished>,
+    next: u32,
+    urgent: u32,
+    counts: Counts,
+}
+
+impl State {
+    fn may_take(&self, key: u32, urgent: bool) -> bool {
+        match self.unfinished.first() {
+            Some(first) if first.key < key => self.free.len() > usize::from(!first.holds) && (urgent || self.urgent == 0),
+            _ => !self.free.is_empty(),
+        }
+    }
+}
+
+struct Pool {
+    state: Mutex<State>,
+    changed: Condvar,
+}
+
+static POOL: Pool = Pool::new();
+
+impl Pool {
+    const fn new() -> Pool {
+        let counts = Counts {
+            runs: 0,
+            loans: 0,
+            at_once: 0,
+            waits: 0,
+            waited: Duration::ZERO,
+            urgent: Duration::ZERO,
+            longest: Duration::ZERO,
+            left: 0,
+        };
+        let state = State { made: 0, free: Vec::new(), unfinished: Vec::new(), next: 0, urgent: 0, counts };
+        Pool { state: Mutex::new(state), changed: Condvar::new() }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn made(&self) -> usize {
+        self.lock().made
+    }
+
+    fn add(&self, context: usize) {
+        let mut state = self.lock();
+        state.made += 1;
+        state.free.push(context);
+    }
+
+    fn run_starts(&self) {
+        let mut state = self.lock();
+        state.counts.runs += 1;
+        state.counts.left += state.unfinished.len() as u64;
+        state.unfinished.clear();
+        state.next = 0;
+    }
+
+    fn queue(&self) -> u32 {
+        let mut state = self.lock();
+        let key = state.next;
+        state.next += 1;
+        state.unfinished.push(Unfinished { key, holds: false });
+        key
+    }
+
+    fn free_for(&self, key: u32) -> bool {
+        key == WITHOUT || self.lock().may_take(key, false)
+    }
+
+    fn take(&self, key: u32, urgent: bool) -> Option<usize> {
+        let mut state = self.lock();
+        if state.made == 0 {
+            return None;
+        }
+        if !state.may_take(key, urgent) {
+            let started = Instant::now();
+            state.urgent += u32::from(urgent);
+            state = self.changed.wait_while(state, |state| !state.may_take(key, urgent)).unwrap_or_else(PoisonError::into_inner);
+            state.urgent -= u32::from(urgent);
+            let waited = started.elapsed();
+            let counts = &mut state.counts;
+            counts.waits += 1;
+            counts.waited += waited;
+            counts.longest = counts.longest.max(waited);
+            if urgent {
+                counts.urgent += waited;
+                self.changed.notify_all();
+            }
+        }
+        let context = state.free.pop()?;
+        if let Some(task) = state.unfinished.iter_mut().find(|task| task.key == key) {
+            task.holds = true;
+        }
+        let out = state.made - state.free.len();
+        state.counts.loans += 1;
+        state.counts.at_once = state.counts.at_once.max(out);
+        Some(context)
+    }
+
+    fn give_back(&self, key: u32, context: usize) {
+        let mut state = self.lock();
+        state.free.push(context);
+        state.unfinished.retain(|task| task.key != key);
+        drop(state);
+        self.changed.notify_all();
+    }
+
+    unsafe fn lend(&self, task: usize, graphics: usize, urgent: bool) -> Option<Loan> {
+        let key = unsafe { ((task + KEY) as *const u32).read() };
+        if key == WITHOUT {
+            return None;
+        }
+        let context = self.take(key, urgent)?;
+        unsafe {
+            tie(graphics, context);
+            tie(context, graphics);
+        }
+        Some(Loan { key, context, graphics })
+    }
+
+    unsafe fn end(&self, loan: Loan) {
+        unsafe {
+            tie(loan.graphics, 0);
+            tie(loan.context, 0);
+        }
+        self.give_back(loan.key, loan.context);
+    }
+
+    fn said(&self) -> Option<String> {
+        let state = self.lock();
+        let c = &state.counts;
+        let a_run = |time: Duration| time.as_secs_f64() * 1000.0 / c.runs.max(1) as f64;
+        (c.loans != 0).then(|| {
+            format!(
+                "render phases: {} async contexts lent {} times in {} runs, {} at once at most; {} loans waited, {:.2} ms a run \
+                 ({:.2} for the critical phases), {:.2} ms the longest; {} left at the start of a run",
+                state.made,
+                c.loans,
+                c.runs,
+                c.at_once,
+                c.waits,
+                a_run(c.waited),
+                a_run(c.urgent),
+                c.longest.as_secs_f64() * 1000.0,
+                c.left
+            )
+        })
+    }
+}
+
+unsafe fn tie(context: usize, companion: usize) {
+    unsafe { ((context + COMPANION) as *mut usize).write(companion) };
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Loan {
+    key: u32,
+    pub(super) context: usize,
+    graphics: usize,
+}
+
+struct Lender {
+    base: usize,
+    table: &'static LentContexts,
+    most: usize,
+    phase_function: usize,
+    phase_id: usize,
+    make: extern "system" fn(usize) -> usize,
+    fill: extern "system" fn(usize, usize, u32, u32, u32),
+    copy: extern "system" fn(),
+}
+
+static LENDER: OnceLock<Lender> = OnceLock::new();
+static ON: AtomicBool = AtomicBool::new(false);
+
+fn lender() -> &'static Lender {
+    LENDER.get().expect("the lender is kept before any call is redirected")
+}
+
+fn uses(phases: &[(usize, u32)], base: usize, function: usize) -> Option<u32> {
+    let mut at = function;
+    for _ in 0..8 {
+        if let Some(&(_, kinds)) = phases.iter().find(|&&(rva, _)| base + rva == at) {
+            return Some(kinds);
+        }
+        let [jump, b1, b2, b3, b4] = unsafe { (at as *const [u8; 5]).read_unaligned() };
+        if jump != 0xE9 {
+            return None;
+        }
+        at = (at + 5).wrapping_add_signed(i32::from_le_bytes([b1, b2, b3, b4]) as isize);
+    }
+    None
+}
+
+fn tell_unknown(rva: usize, id: u32) {
+    static TOLD: Mutex<Vec<usize>> = Mutex::new(Vec::new());
+    let mut told = TOLD.lock().unwrap_or_else(PoisonError::into_inner);
+    if !told.contains(&rva) {
+        told.push(rva);
+        tracing::warn!("render phases: phase {id} (title+{rva:#x}) is not one looked at for asynchronous work; a context is lent to it");
+    }
+}
+
+impl Lender {
+    fn of(s: &'static RecordingThreadPatch, base: usize, threads: usize) -> Lender {
+        let to = |call: &GuestCall| base + site("", *call).target();
+        let table = &s.lent;
+        unsafe {
+            Lender {
+                base,
+                table,
+                most: room_beside(threads).0,
+                phase_function: s.phases.phase_function,
+                phase_id: s.phases.phase_id,
+                make: std::mem::transmute::<usize, extern "system" fn(usize) -> usize>(to(&table.create)),
+                fill: std::mem::transmute::<usize, extern "system" fn(usize, usize, u32, u32, u32)>(to(&table.queue)),
+                copy: std::mem::transmute::<usize, extern "system" fn()>(to(&table.copy)),
+            }
+        }
+    }
+
+    unsafe fn make(&self, pool: &Pool, descriptor: usize) -> usize {
+        if pool.made() >= self.most {
+            return 0;
+        }
+        let context = (self.make)(descriptor);
+        if context != 0 {
+            unsafe {
+                tie(((descriptor + GRAPHICS_OF) as *const usize).read(), 0);
+                tie(context, 0);
+            }
+            pool.add(context);
+        }
+        context
+    }
+
+    fn frame_kinds(&self) -> *mut u32 {
+        (self.base + self.table.frame_kinds) as *mut u32
+    }
+
+    fn set_switch(&self, on: bool) {
+        unsafe { ((self.base + self.table.switch) as *mut u8).write_volatile(u8::from(on)) };
+    }
+
+    unsafe fn fill(&self, pool: &Pool, slot: usize, phase: usize, key: u32, index: u32, counter: u32) {
+        (self.fill)(slot, phase, key, index, counter);
+        let key = if unsafe { self.lends(pool, phase) } { pool.queue() } else { WITHOUT };
+        unsafe { ((slot + KEY) as *mut u32).write(key) };
+    }
+
+    unsafe fn lends(&self, pool: &Pool, phase: usize) -> bool {
+        let kinds = unsafe { self.frame_kinds().read_volatile() };
+        if kinds == 0 {
+            return false;
+        }
+        if pool.made() == 0 {
+            self.set_switch(false);
+            unsafe { self.frame_kinds().write_volatile(0) };
+            tracing::warn!("recording threads: the title made no asynchronous context; async compute is off again");
+            return false;
+        }
+        let function = unsafe { ((phase + self.phase_function) as *const usize).read() };
+        match uses(self.table.phases, self.base, function) {
+            Some(own) => own & (kinds | ALWAYS) != 0,
+            None => {
+                tell_unknown(function.wrapping_sub(self.base), unsafe { ((phase + self.phase_id) as *const u32).read() });
+                true
+            }
+        }
+    }
+}
+
+extern "system" fn make_context(descriptor: usize) -> usize {
+    unsafe { lender().make(&POOL, descriptor) }
+}
+
+extern "system" fn fill_task(slot: usize, phase: usize, key: u32, index: u32, counter: u32) {
+    let lender = lender();
+    if on() {
+        unsafe { lender.fill(&POOL, slot, phase, key, index, counter) };
+    } else {
+        (lender.fill)(slot, phase, key, index, counter);
+    }
+}
+
+extern "system" fn copy_kinds() {
+    let lender = lender();
+    (lender.copy)();
+    if on() && POOL.made() != 0 {
+        lender.set_switch(TURNS.on());
+    }
+}
+
+pub(super) fn on() -> bool {
+    ON.load(Acquire)
+}
+
+pub(super) fn run_starts() {
+    if on() {
+        POOL.run_starts();
+    }
+}
+
+pub(super) fn free_for(task: usize) -> bool {
+    !on() || POOL.free_for(unsafe { ((task + KEY) as *const u32).read() })
+}
+
+pub(super) fn lend(task: usize, graphics: usize, urgent: bool) -> Option<Loan> {
+    unsafe { POOL.lend(task, graphics, urgent) }
+}
+
+pub(super) fn end(loan: Loan) {
+    unsafe {
+        ((crate::hooks::title_tls_block() + THREAD_CONTEXT) as *mut usize).write(0);
+        POOL.end(loan);
+    }
+}
+
+pub(super) fn log() {
+    if let Some(said) = on().then(|| POOL.said()).flatten() {
+        tracing::info!("{said}");
+    }
+}
+
+fn room_beside(threads: usize) -> (usize, u8) {
+    (CONTEXTS - 1 - threads, TAGS & (TAGS << (threads - BUILT)))
+}
+
+fn site(name: &'static str, call: GuestCall) -> CallSite {
+    CallSite { name, rva: call.rva, bytes: call.bytes }
+}
+
+fn with_kinds_only(old: &[u8], kinds: u32) -> Option<Vec<u8>> {
+    let &[0xB8, _, _, _, _, 0x89, ref rest @ ..] = old else {
+        return None;
+    };
+    Some([&[0xB8][..], &kinds.to_le_bytes(), &[0x89], rest].concat())
+}
+
+fn place_all(s: &RecordingThreadPatch, base: usize, threads: usize, kinds: Option<u32>) -> Result<(), String> {
+    let table = &s.lent;
+    let mut tags = table.tags.old.to_vec();
+    *tags.last_mut().ok_or("the tags of the asynchronous contexts have no code")? = room_beside(threads).1;
+    let off = switched_off(s.async_compute.old);
+    let mut edits = vec![
+        (base + table.tags.rva, table.tags.old, &tags[..]),
+        (base + table.created.rva, table.created.old, &GO_ON[..]),
+        (base + s.async_compute.rva, &off[..], s.async_compute.old),
+    ];
+    let only = kinds.map(|kinds| with_kinds_only(s.async_kinds.old, kinds).ok_or("the kinds of asynchronous work start in another way"));
+    let only = only.transpose()?;
+    if let Some(only) = &only {
+        edits.push((base + s.async_kinds.rva, s.async_kinds.old, only));
+    }
+    for &(at, old, _) in &edits {
+        if unsafe { std::slice::from_raw_parts(at as *const u8, old.len()) } != old {
+            return Err(format!("title+{:#x} holds other code", at - base));
+        }
+    }
+    super::place(
+        base,
+        &[
+            (site("the making of an asynchronous context", table.create), make_context as *const () as usize),
+            (site("the filling of a task", table.queue), fill_task as *const () as usize),
+            (site("the copy of a frame's kinds of asynchronous work", table.copy), copy_kinds as *const () as usize),
+        ],
+    )?;
+    unsafe { coroq_loader::patch_all(&edits) }.map_err(|e| e.to_string())
+}
+
+pub(in crate::hooks::subrender) fn install(
+    s: &'static RecordingThreadPatch,
+    base: usize,
+    threads: usize,
+    kinds: Option<u32>,
+) -> Result<(), String> {
+    if coroq_hle::settings::async_compute_refused() {
+        return Err("the settings refuse async compute".to_owned());
+    }
+    if !super::RUNS_THE_TASKS.load(Acquire) {
+        return Err("the task runner's call is not redirected".to_owned());
+    }
+    if super::split::placed() {
+        return Err("the lighting is split in parts".to_owned());
+    }
+    let lender = Lender::of(s, base, threads);
+    let most = lender.most;
+    LENDER.set(lender).map_err(|_| "async contexts are already lent".to_owned())?;
+    place_all(s, base, threads, kinds)?;
+    ON.store(true, Release);
+    tracing::info!(
+        "recording threads: async compute on beside {threads} threads, {most} contexts lent to the phases that use them, kinds of \
+         work {} ({LENT})",
+        kinds.map_or_else(|| "as the title has them".to_owned(), |kinds| format!("{kinds:#x} only"))
+    );
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::AtomicUsize;
+    use std::sync::atomic::Ordering::SeqCst;
+
+    use super::*;
+    use crate::hooks::title_image;
+
+    const FIRST_TAG: usize = 5;
+    const SWITCH: usize = 0xA94_3959;
+    const LIGHTING: usize = 0x15B_4AA0;
+    const STRUCTURES: usize = 0x93_CD10;
+    const SHADOWS: usize = 0x111_C540;
+    const SLOT: usize = 0x30;
+
+    fn table() -> &'static RecordingThreadPatch {
+        coroq_game::hooks::find_build_hooks(title_image::BUILD).and_then(|h| h.subrender).unwrap()
+    }
+
+    #[test]
+    fn the_switch_asks_for_every_kind_or_for_some() {
+        let read = ["", "0", "1", " 0x40 ", "0xDE4F", "0x0", "2", "yes", "0x", "0x80000000"].map(Asked::read);
+        let asked = [Asked::Nothing, Asked::Nothing, Asked::All, Asked::Only(0x40), Asked::Only(0xDE4F)].map(Some);
+        assert_eq!(read[..5], asked);
+        assert_eq!(read[5..], [None; 5]);
+    }
+
+    #[test]
+    fn the_contexts_lent_fill_the_title_s_twelve_and_keep_clear_of_the_threads_slots() {
+        for (threads, most) in [(6, 5), (7, 4), (8, 3), (9, 2), (10, 1)] {
+            let (contexts, tags) = room_beside(threads);
+            assert_eq!((contexts, tags.count_ones() as usize), (most, most), "{threads} threads");
+            assert_eq!(1 + threads + contexts, CONTEXTS);
+            assert_eq!(FIRST_TAG + tags.trailing_zeros() as usize, threads, "slots 0 to {} are the threads'", threads - 1);
+            assert_eq!(tags | TAGS, TAGS);
+        }
+    }
+
+    #[test]
+    fn every_place_holds_the_title_s_code_and_aims_where_it_is_read() {
+        let s = table();
+        let t = &s.lent;
+        for site in [&t.tags, &t.created, &s.async_compute, &s.async_kinds] {
+            title_image::assert_holds(site.rva, site.old);
+        }
+        for call in [&t.create, &t.queue, &t.copy] {
+            title_image::assert_holds(call.rva, &call.bytes);
+        }
+        assert_eq!([&t.create, &t.queue, &t.copy].map(|call| site("", *call).target()), [0x591_89E0, 0x55C_C030, 0x262_9530]);
+        assert_eq!(t.create.rva + 5, t.created.rva);
+        assert_eq!(t.tags.old.last(), Some(&TAGS));
+        assert_eq!(title_image::aims_at(t.tags.rva, t.tags.old, 2, 1), 0x75E_7C15);
+        assert_eq!(title_image::aims_at(t.created.rva, t.created.old, 2, 0), SWITCH);
+        assert_eq!(title_image::aims_at(s.async_compute.rva, s.async_compute.old, 2, 1), t.switch);
+        assert_eq!(t.switch, SWITCH);
+        assert_eq!(title_image::aims_at(s.async_kinds.rva, s.async_kinds.old, 7, 0) + 4, t.frame_kinds);
+        title_image::assert_holds(0x262_9530, &[0x31, 0xC0, 0x80, 0x3D]);
+        title_image::assert_aims(&[(t.switch, 0x262_9534, 1), (t.frame_kinds, 0x262_9543, 0)]);
+    }
+
+    #[test]
+    fn a_thread_without_a_context_is_made_all_the_same() {
+        assert_eq!(GO_ON.len(), table().lent.created.old.len());
+        let code = [&[0x48, 0x89, 0xC8, 0xB1, 0x01][..], &GO_ON, &[0x48, 0xC1, 0xE1, 0x20, 0x48, 0x09, 0xC8, 0xC3]].concat();
+        let made: extern "system" fn(usize) -> usize = unsafe { std::mem::transmute(title_image::runnable(&code)) };
+        assert_eq!([0, 0x1234].map(|context| made(context)), [0, 0x1234]);
+    }
+
+    #[test]
+    fn only_the_kinds_asked_are_left() {
+        let old = table().async_kinds.old;
+        let new = with_kinds_only(old, 0x842).unwrap();
+        assert_eq!(new[..5], [0xB8, 0x42, 0x08, 0, 0]);
+        assert_eq!(new[5..], old[5..]);
+        assert_eq!(with_kinds_only(table().async_compute.old, 0x40), None);
+    }
+
+    #[test]
+    fn everything_is_placed_or_nothing_is() {
+        let s = table();
+        let t = &s.lent;
+        let off = switched_off(s.async_compute.old);
+        let sites: Vec<(usize, &[u8])> = vec![
+            (t.tags.rva, t.tags.old),
+            (t.create.rva, &t.create.bytes),
+            (t.created.rva, t.created.old),
+            (t.queue.rva, &t.queue.bytes),
+            (t.copy.rva, &t.copy.bytes),
+            (s.async_compute.rva, &off),
+            (s.async_kinds.rva, s.async_kinds.old),
+        ];
+        let pages: Vec<_> = sites
+            .iter()
+            .map(|&(rva, _)| rva & !0xFFF)
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .map(|p| p..p + 0x2000)
+            .collect();
+        let end = pages.last().unwrap().end;
+        let base = title_image::with_pages(end, &pages);
+        let held = || {
+            sites
+                .iter()
+                .map(|&(rva, old)| unsafe { std::slice::from_raw_parts((base + rva) as *const u8, old.len()) }.to_vec())
+                .collect::<Vec<_>>()
+        };
+        let title = || sites.iter().for_each(|&(rva, old)| title_image::write(base + rva, old));
+        for &(rva, old) in &sites {
+            title();
+            let mut other = old.to_vec();
+            *other.last_mut().unwrap() ^= 0xFF;
+            title_image::write(base + rva, &other);
+            let before = held();
+            assert!(place_all(s, base, 8, Some(0x40)).is_err(), "title+{rva:#x}");
+            assert_eq!(held(), before, "title+{rva:#x}");
+        }
+        title();
+        place_all(s, base, 8, Some(0x40)).unwrap();
+        let now = held();
+        assert_eq!(now[0], [&t.tags.old[..6], &[0x38]].concat());
+        assert_eq!(now[2], GO_ON);
+        assert_eq!(now[5], s.async_compute.old);
+        assert_eq!(now[6], with_kinds_only(s.async_kinds.old, 0x40).unwrap());
+        for k in [1, 3, 4] {
+            assert!(now[k][0] == 0xE8 && now[k] != sites[k].1);
+        }
+        assert!(place_all(s, base, 8, None).is_err());
+        assert_eq!(held(), now);
+    }
+
+    fn lender(base: usize) -> Lender {
+        Lender::of(table(), base, 8)
+    }
+
+    #[test]
+    fn the_phases_are_known_by_the_code_they_start() {
+        let Some((base, _turn)) = title_image::mapped_without_running() else { return };
+        let s = table();
+        let phases = s.lent.phases;
+        let known: std::collections::BTreeSet<usize> = phases.iter().map(|&(rva, _)| rva).collect();
+        assert_eq!(known.len(), phases.len());
+        for &(rva, _) in phases {
+            assert_ne!(unsafe { ((base + rva) as *const u8).read() }, 0xE9, "title+{rva:#x} only jumps");
+        }
+        let of = |rva: usize| uses(phases, base, base + rva);
+        for &(rva, _) in s.phases.weights {
+            assert!(of(rva).is_some(), "title+{rva:#x}");
+        }
+        assert_eq!([LIGHTING, STRUCTURES, SHADOWS].map(of), [Some(0x820C), Some(0x40), Some(0)]);
+        assert_eq!(of(0x43C_38A0), None);
+    }
+
+    #[repr(C)]
+    struct Phase {
+        wait: usize,
+        function: usize,
+        pad: [u32; 3],
+        id: u32,
+    }
+
+    #[test]
+    fn the_title_s_tasks_get_keys_without_a_hole_when_they_get_a_context() {
+        let Some((base, _turn)) = title_image::mapped_without_running() else { return };
+        let (lender, pool) = (lender(base), Pool::new());
+        pool.add(0x1000);
+        let wave = [LIGHTING, SHADOWS, STRUCTURES, STRUCTURES].map(|rva| Phase {
+            wait: 0,
+            function: base + rva,
+            pad: [7; 3],
+            id: rva as u32 >> 4,
+        });
+        assert_eq!((std::mem::offset_of!(Phase, function), std::mem::offset_of!(Phase, id)), (lender.phase_function, lender.phase_id));
+        let run = |kinds: u32| {
+            unsafe { lender.frame_kinds().write(kinds) };
+            pool.run_starts();
+            let mut slots = vec![[0xAAAA_AAAAu32; SLOT / 4]; wave.len()];
+            for (k, (slot, phase)) in slots.iter_mut().zip(&wave).enumerate() {
+                let at = slot.as_mut_ptr() as usize;
+                unsafe { lender.fill(&pool, at, &raw const *phase as usize, k as u32, k as u32, 40 + k as u32) };
+                let word = |at: usize| slot[at / 4];
+                assert_eq!(word(0) as usize | (word(4) as usize) << 32, &raw const *phase as usize);
+                assert_eq!((word(8), word(0x10), word(0x14), word(0x20) & 0xFF, word(0x24)), (phase.id, 0, 0, 0, 40 + k as u32));
+            }
+            slots.iter().map(|slot| slot[KEY / 4]).collect::<Vec<_>>()
+        };
+        assert_eq!(run(0xDE4F), [0, WITHOUT, 1, 2]);
+        assert_eq!(run(0x40), [WITHOUT, WITHOUT, 0, 1]);
+        assert_eq!(run(0), [WITHOUT; 4]);
+        assert_eq!(run(0x8), [0, WITHOUT, WITHOUT, WITHOUT]);
+        let bare = Pool::new();
+        lender.set_switch(true);
+        unsafe { lender.frame_kinds().write(0xDE4F) };
+        assert!(!unsafe { lender.lends(&bare, &raw const wave[0] as usize) });
+        let now = unsafe { (((base + SWITCH) as *const u8).read(), lender.frame_kinds().read()) };
+        assert_eq!(now, (0, 0), "no context was made: the title goes on without them");
+    }
+
+    struct Context(Vec<usize>);
+
+    impl Context {
+        fn new() -> Self {
+            Self(vec![0x55; COMPANION / 8 + 1])
+        }
+
+        fn at(&self) -> usize {
+            self.0.as_ptr() as usize
+        }
+
+        fn companion(&self) -> usize {
+            unsafe { ((self.at() + COMPANION) as *const usize).read_volatile() }
+        }
+    }
+
+    #[test]
+    fn a_context_follows_the_graphics_context_it_is_lent_beside() {
+        let pool = Pool::new();
+        let (lent, graphics) = (Context::new(), [Context::new(), Context::new()]);
+        pool.add(lent.at());
+        pool.run_starts();
+        for one in &graphics {
+            tie_to_nothing(one);
+        }
+        for one in &graphics {
+            let mut slot = [0u32; SLOT / 4];
+            slot[KEY / 4] = pool.queue();
+            let loan = unsafe { pool.lend(slot.as_ptr() as usize, one.at(), false) }.unwrap();
+            assert_eq!((loan.context, one.companion(), lent.companion()), (lent.at(), lent.at(), one.at()));
+            unsafe { pool.end(loan) };
+            assert_eq!((one.companion(), lent.companion()), (0, 0));
+        }
+        let slot = [WITHOUT; SLOT / 4];
+        assert!(unsafe { pool.lend(slot.as_ptr() as usize, graphics[0].at(), true) }.is_none());
+        assert_eq!(graphics[0].companion(), 0);
+    }
+
+    fn tie_to_nothing(context: &Context) {
+        unsafe { tie(context.at(), 0) };
+    }
+
+    #[test]
+    fn one_context_is_kept_for_the_first_task_and_the_lighting_goes_before_others() {
+        let pool = Pool::new();
+        (1..=3).for_each(|context| pool.add(context));
+        pool.run_starts();
+        let keys: Vec<u32> = (0..6).map(|_| pool.queue()).collect();
+        assert_eq!(keys, [0, 1, 2, 3, 4, 5]);
+        let free = || keys.iter().map(|&key| pool.free_for(key)).collect::<Vec<_>>();
+        let held = [4, 5].map(|key| pool.take(key, false).unwrap());
+        assert_eq!(free(), [true, false, false, false, false, false], "the last one is the first task's");
+        let first = pool.take(0, false).unwrap();
+        assert_eq!(free(), [false; 6]);
+        pool.give_back(4, held[0]);
+        assert_eq!(free()[1..4], [true; 3], "the first task has its own");
+        pool.give_back(0, first);
+        assert_eq!(free()[1..4], [true; 3]);
+        pool.lock().urgent = 1;
+        assert_eq!(free()[1..4], [true, false, false], "a critical phase waits");
+        assert!(pool.lock().may_take(3, true));
+        pool.lock().urgent = 0;
+        pool.give_back(5, held[1]);
+        for key in 1..4 {
+            let context = pool.take(key, false).unwrap();
+            pool.give_back(key, context);
+        }
+        assert!(pool.lock().unfinished.is_empty());
+        pool.run_starts();
+        assert_eq!((pool.queue(), pool.lock().counts.left), (0, 0));
+    }
+
+    struct Run {
+        waiting: Mutex<Vec<(usize, u32)>>,
+        done: Vec<AtomicBool>,
+        holders: Vec<AtomicUsize>,
+        out: AtomicUsize,
+        most: AtomicUsize,
+    }
+
+    fn a_thread(pool: &Pool, run: &Run, in_order: bool, seed: usize) {
+        let mut turn = seed;
+        loop {
+            let (task, key) = {
+                let mut waiting = run.waiting.lock().unwrap();
+                if waiting.is_empty() {
+                    return;
+                }
+                turn = turn.wrapping_mul(0x5851_F42D_4C95_7F2D).wrapping_add(seed | 1);
+                let picked = (turn >> 33) % waiting.len();
+                let free = (picked..waiting.len()).find(|&k| pool.free_for(waiting[k].1));
+                waiting.remove(if in_order { 0 } else { free.unwrap_or(picked) })
+            };
+            let context = (key != WITHOUT).then(|| pool.take(key, task % 7 == 0).unwrap());
+            if let Some(context) = context {
+                assert_eq!(run.holders[context].fetch_add(1, SeqCst), 0, "lent twice at once");
+                run.most.fetch_max(run.out.fetch_add(1, SeqCst) + 1, SeqCst);
+            }
+            while !run.done[..task].iter().all(|done| done.load(SeqCst)) {
+                std::thread::yield_now();
+            }
+            if let Some(context) = context {
+                run.out.fetch_sub(1, SeqCst);
+                run.holders[context].fetch_sub(1, SeqCst);
+                pool.give_back(key, context);
+            }
+            run.done[task].store(true, SeqCst);
+        }
+    }
+
+    #[test]
+    fn eight_threads_whose_tasks_wait_for_every_earlier_one_never_stop() {
+        const TASKS: usize = 40;
+        let (tell, told) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let pool = Pool::new();
+            (0..3).for_each(|context| pool.add(context));
+            let mut most = 0;
+            for turn in 0..400usize {
+                pool.run_starts();
+                let waiting = (0..TASKS).map(|task| (task, if (task * 7 + turn) % 5 < 2 { pool.queue() } else { WITHOUT })).collect();
+                let run = Run {
+                    waiting: Mutex::new(waiting),
+                    done: (0..TASKS).map(|_| AtomicBool::new(false)).collect(),
+                    holders: (0..3).map(|_| AtomicUsize::new(0)).collect(),
+                    out: AtomicUsize::new(0),
+                    most: AtomicUsize::new(0),
+                };
+                std::thread::scope(|threads| {
+                    for k in 0..8 {
+                        let (pool, run) = (&pool, &run);
+                        threads.spawn(move || a_thread(pool, run, k < 2, turn * 8 + k + 1));
+                    }
+                });
+                assert!(run.done.iter().all(|done| done.load(SeqCst)));
+                most = most.max(run.most.load(SeqCst));
+            }
+            let state = pool.lock();
+            let counts = &state.counts;
+            tell.send((most, state.free.len(), state.unfinished.len(), counts.left, counts.loans, counts.waits)).unwrap();
+        });
+        let (most, free, unfinished, left, loans, waits) =
+            told.recv_timeout(Duration::from_secs(60)).expect("the threads wait for each other");
+        assert_eq!((most, free, unfinished, left, loans), (3, 3, 0, 0, 400 * 16));
+        assert!(waits != 0, "no thread ever waited: the test proves nothing");
+    }
+}

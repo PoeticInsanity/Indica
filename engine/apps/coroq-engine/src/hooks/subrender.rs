@@ -641,6 +641,20 @@ fn follow_the_async_setting(s: &RecordingThreadPatch, base: usize) {
     }
 }
 
+fn lend_async_contexts(s: &'static RecordingThreadPatch, base: usize, threads: usize) -> bool {
+    use phases::lent::{self, Asked};
+    let kinds = match Asked::by_the_switch() {
+        Asked::Nothing => return false,
+        Asked::All => None,
+        Asked::Only(kinds) => Some(kinds),
+    };
+    let lent = lent::install(s, base, threads, kinds);
+    if let Err(e) = &lent {
+        tracing::warn!("recording threads: {e}; async compute stays off");
+    }
+    lent.is_ok()
+}
+
 pub fn recording_threads(blake3_hex: &str, base: usize) {
     let Some(s) = coroq_game::hooks::find_build_hooks(blake3_hex).and_then(|h| h.subrender) else {
         tracing::warn!("hook: none for this build (recording threads); the title keeps its {BUILT}");
@@ -683,11 +697,12 @@ pub fn recording_threads(blake3_hex: &str, base: usize) {
 
     match apply_extra_threads(s, base, tls, threads) {
         Ok(replayed) => {
-            coroq_hle::settings::hold_async_compute_off();
-            tracing::info!(
-                "recording threads: {threads} (index bytes {added:?} for the added ones), {replayed} setters reach each; async compute off"
-            );
+            tracing::info!("recording threads: {threads} (index bytes {added:?} for the added ones), {replayed} setters reach each");
             phases::install(&s.phases, base, threads, (blake3_hex, s.run_phases), || true);
+            if !lend_async_contexts(s, base, threads) {
+                coroq_hle::settings::hold_async_compute_off();
+                tracing::info!("recording threads: async compute off");
+            }
         }
         Err(e) => tracing::warn!("recording threads: {e}; the title keeps its {BUILT}"),
     }

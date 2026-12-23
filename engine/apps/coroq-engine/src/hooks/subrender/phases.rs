@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 mod compute_use;
+pub(super) mod lent;
 mod own_core;
 pub(super) mod room;
 mod schedule;
@@ -82,15 +83,21 @@ impl Bound {
             None => (Queued::new(true, 0), 0),
             Some(p) => {
                 let part = split::part_of(p.at);
-                let ready = p.ready && part.is_none_or(split::Part::ready);
-                (Queued::new(ready, self.weight(&p, part)), p.at)
+                (Queued::new(self.may_start(task, &p, part), self.weight(&p, part)), p.at)
             }
         }
     }
 
     unsafe fn ready(&self, task: usize) -> bool {
-        unsafe { schedule::phase_of(task, &self.layout) }
-            .is_none_or(|p| p.ready && split::part_of(p.at).is_none_or(split::Part::ready))
+        unsafe { schedule::phase_of(task, &self.layout) }.is_none_or(|p| self.may_start(task, &p, split::part_of(p.at)))
+    }
+
+    fn may_start(&self, task: usize, p: &Phase, part: Option<split::Part>) -> bool {
+        p.ready && part.is_none_or(split::Part::ready) && (lent::free_for(task) || self.critical(p))
+    }
+
+    fn critical(&self, p: &Phase) -> bool {
+        schedule::critical(p, self.base, self.lighting, self.rt_bvh)
     }
 
     fn picks_from(&self) -> u32 {
@@ -119,6 +126,7 @@ fn bound() -> &'static Bound {
         .expect("the build is bound before any call is redirected")
 }
 
+static RUNS_THE_TASKS: AtomicBool = AtomicBool::new(false);
 static ORDERING: AtomicBool = AtomicBool::new(false);
 static WAKE_AFTER_UNLOCK: AtomicBool = AtomicBool::new(false);
 static WAKE_AFTER_SENTINELS: AtomicBool = AtomicBool::new(false);
@@ -201,7 +209,7 @@ extern "system" fn run_task(task: usize, context: usize, async_context: usize) -
     stand::settle(b.place, lighting || part.is_some_and(split::Part::lights));
     let critical = match running.as_ref() {
         Some(running) => running.raised(b.raise_every_part),
-        None => phase.is_some_and(|p| schedule::critical(&p, b.base, b.lighting, b.rt_bvh)),
+        None => phase.is_some_and(|p| b.critical(&p)),
     };
     let raised = if b.raise && critical && BOOST_TURNS.on() {
         schedule::raise(&mut CurrentThread, schedule::RAISED)
@@ -213,6 +221,9 @@ extern "system" fn run_task(task: usize, context: usize, async_context: usize) -
         Raise::Failed => RAISE_FAILURES.fetch_add(1, Ordering::Relaxed),
         Raise::Kept => 0,
     };
+    let lends = lent::on() && task != 0;
+    let loan = if lends { lent::lend(task, context, critical) } else { None };
+    let async_context = if lends { loan.map_or(0, |loan| loan.context) } else { async_context };
     let whole_lighting = part.is_none() && lighting;
     let core = if whole_lighting { b.own_core.hold() } else { None };
     let slot = phase.filter(|_| async_context != 0).and_then(|p| duration_of(b, &p, part));
@@ -221,6 +232,9 @@ extern "system" fn run_task(task: usize, context: usize, async_context: usize) -
     let result = (b.run_task)(task, context, async_context);
     let took = started.elapsed();
     compute_use::ends(async_context, slot, compute);
+    if let Some(loan) = loan {
+        lent::end(loan);
+    }
     drop(core);
     let blocked = running.map_or(0, split::end);
     drop(chained);
@@ -299,6 +313,7 @@ extern "system" fn hold_wake(event: usize) -> usize {
 }
 
 pub(super) fn before_phases(list: usize) {
+    lent::run_starts();
     split::before_phases(list);
 }
 
@@ -541,6 +556,7 @@ fn log_if_due(b: &Bound) {
         phases.join(", ")
     );
     compute_use::log(&DURATION_KEYS);
+    lent::log();
     if b.place != 0 {
         stand::log();
     }
@@ -772,6 +788,7 @@ pub(super) fn install(
         tracing::warn!("render phases: {why}; nothing placed (no raise, no order, no durations)");
         return;
     }
+    RUNS_THE_TASKS.store(true, Ordering::Release);
     let mut detour = Some(detoured);
     let mut started = None;
     let mut start_detoured =

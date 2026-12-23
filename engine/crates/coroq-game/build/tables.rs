@@ -380,6 +380,21 @@ const ASYNC_COMPUTE_QUEUE: Record = Record {
     ],
 };
 
+const LENT_CONTEXTS: Record = Record {
+    form: Form::Struct("crate::subrender::LentContexts"),
+    derives: COPY,
+    fields: &[
+        field("tags", Shape::Keyed(&PATCHED_INSTRUCTION)),
+        field("create", Shape::Keyed(&GUEST_CALL)),
+        field("created", Shape::Keyed(&PATCHED_INSTRUCTION)),
+        field("queue", Shape::Keyed(&GUEST_CALL)),
+        field("copy", Shape::Keyed(&GUEST_CALL)),
+        field("switch", RVA),
+        field("frame_kinds", RVA),
+        field("phases", Shape::SliceOf(&Shape::Tuple(&[RVA, Shape::Int(Int::U32)]))),
+    ],
+};
+
 const PARTICLE_MANAGER: Record = Record {
     form: Form::Struct("crate::subrender::ParticleManager"),
     derives: COPY,
@@ -530,6 +545,7 @@ pub const RECORDING_THREAD_PATCH: Record = Record {
         field("async_compute", Shape::Keyed(&PATCHED_INSTRUCTION)),
         field("async_kinds", Shape::Keyed(&PATCHED_INSTRUCTION)),
         field("async_queue", Shape::Keyed(&ASYNC_COMPUTE_QUEUE)),
+        field("lent", Shape::Keyed(&LENT_CONTEXTS)),
         field(
             "context_slots",
             Shape::Keyed(&PATCHED_INSTRUCTION),
