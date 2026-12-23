@@ -876,9 +876,14 @@ extern "system" fn hook_update_dynamic() {
     unsafe { tick() };
 }
 
+fn kept_dry(benchmark: bool, forced: Option<bool>) -> bool {
+    benchmark && forced != Some(true)
+}
+
 pub(crate) fn install(hash: &str, base: usize, size: usize, weather_hooked: bool) {
-    if std::env::var_os("BENCHMARK_RUN_DIR").is_some_and(|v| !v.is_empty()) {
-        tracing::info!("rain fix: not placed during a benchmark");
+    let benchmark = std::env::var_os("BENCHMARK_RUN_DIR").is_some_and(|v| !v.is_empty());
+    if kept_dry(benchmark, coroq_hle::rain_fix::forced()) {
+        tracing::info!("rain fix: not placed during a benchmark (COROQ_RAIN_FIX=1 places it there too)");
         return;
     }
     let Some(w) = supported(hash) else {
@@ -928,6 +933,14 @@ mod tests {
         assert_eq!(sanitize_interp(-0.2), 0.0);
         assert_eq!(blend_rain(0.75, -1, 0.0, 1.0), 0.75);
         assert_eq!(blend_rain(0.75, 8, 0.25, 0.5), 0.5);
+    }
+
+    #[test]
+    fn a_benchmark_stays_dry_unless_the_variable_asks_for_rain() {
+        for forced in [None, Some(false), Some(true)] {
+            assert!(!kept_dry(false, forced));
+            assert_eq!(kept_dry(true, forced), forced != Some(true));
+        }
     }
 
     #[test]

@@ -17,6 +17,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   memory around that moment (creations, releases, tile mappings), and how long two other queues of the same priority,
   which show nothing, take for a small work given to them then. It tells a card that is busy elsewhere from a screen that
   takes no picture.
+- **Diagnostics:** `COROQ_RAIN_FIX=1` makes it rain in a benchmark too, where the weather of the route is a wet one. A
+  benchmark stays dry without it, as before.
 - **Upscaling and frame generation:** `COROQ_FSR_FG_ASYNC=1`, off by default and still being measured, has the card make
   FSR's generated picture on a compute queue of its own, beside the game's next image instead of ahead of it (`high`: a
   queue that goes before the others). The pictures are the same. The card is expected to spend less time on each image,
