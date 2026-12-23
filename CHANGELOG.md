@@ -31,12 +31,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Changed
 
-- **Engine and performance:** Right before each step of its update, the game waits for a fresh reading of the pads and the
-  keyboard. That reading asked Windows for 244 keys one after the other, and the update waited 0.3 ms for it at each
-  image in the city, 0.4 on the road. It now asks only for the keys pressed at least once since the start. A thread of
-  its own looks for the others, right after something was pressed or moved. `COROQ_INPUT_USED_KEYS=0` goes back to asking
-  for every key. The thread that makes that reading also goes before the game's tasks, and the update stays up while it is
-  made instead of being woken after it (`COROQ_INPUT_AT_ONCE=0`: as before).
 - **In-game menu:** The last line of the F9 panel's advanced view no longer breaks in two. A thin rule sets it apart, in
   a clearer tone: Coroq's version, the console and the low latency mode on the left, the processor, the graphics card
   and the time played on the right. The versions of the driver and of Windows stay in the launcher.
@@ -49,6 +43,13 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   stood on the side of Off, whatever the game did. A click turns it on first, and Left or Right turns it off or on.
 - **Launcher and in-game menu:** The help of Upscaling says what it does: render at a lower resolution, then upscale,
   for higher FPS. It only told what Off does.
+- **Engine and performance:** Right before each step of its update, the game waits for a fresh reading of the pads and the
+  keyboard. That reading asked Windows for 244 keys one after the other, and the update waited 0.3 ms for it at each
+  image in the city, 0.4 on the road. It now asks only for the keys pressed at least once since the start. A thread of
+  its own looks for the others, and what it sees pressed is read as pressed even when the key is up again by then.
+  `COROQ_INPUT_USED_KEYS=0` goes back to asking for every key. The thread that makes that reading also goes before the
+  game's tasks, and the update stays up while it is made instead of being woken after it (`COROQ_INPUT_AT_ONCE=0`: as
+  before).
 
 ### Fixed
 

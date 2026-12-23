@@ -2375,9 +2375,10 @@ mod host {
 
     pub(super) fn keys() -> Vec<KeyState> {
         let mut down = Vec::new();
+        let used = super::used_keys::USED.read();
         if focused() {
             down.extend(super::mouse::held_buttons());
-            let held = super::used_keys::USED.held(|vk| !down.contains(&vk) && is_down(vk));
+            let held = used.held(|vk| !down.contains(&vk) && is_down(vk));
             down.extend(held);
         }
         let down = super::mouse::with_mouse(down);
