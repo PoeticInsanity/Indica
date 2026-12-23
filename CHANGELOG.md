@@ -34,6 +34,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Memory and streaming:** `COROQ_UPLOADS_LEAVE_FULL_CARD=1`, off by default until it has been played, does the same
   on a card under 9 GB, but only once it has been full for 5 seconds in a row and the PC has the room, 512 MB of its
   memory left free. Nothing changes where the driver leaves that memory in the PC.
+- **Picture:** With DLSS Ray Reconstruction, off by default, the water is given the distance of what its reflections
+  show if `COROQ_RR_HIT_WATER=1` asks for it, read where the game works it out. It has none otherwise, as before, so a
+  reflection passes for something painted on the water, which slides and blurs as the camera moves. It stays off until
+  it has been looked at in the game.
 
 ### Fixed
 
