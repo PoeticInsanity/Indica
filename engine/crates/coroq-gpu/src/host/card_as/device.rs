@@ -21,6 +21,7 @@ const BYTE_OFFSET_VIEWS: usize = 1;
 const HIGHEST_MODEL: i32 = 0x69;
 const LOWEST_MODEL: i32 = 0x60;
 const RAY_TRACING: i32 = 10;
+const RAYS_IN_ORDERS: i32 = 11;
 const VOLUME_TILES: i32 = 3;
 
 #[derive(Clone, Copy)]
@@ -187,6 +188,8 @@ fn pose_calls(posed: &mut Table) {
     first.CreateGraphicsPipelineState = graphics;
     first.CreateComputePipelineState = compute;
     first.CreateDescriptorHeap = descriptor_heap;
+    first.CreateRootSignature = roots;
+    first.CreateCommandSignature = orders;
     first.CreateHeap = heap;
     first.CreateCommittedResource = committed;
     first.CreatePlacedResource = placed;
@@ -445,6 +448,25 @@ unsafe fn descriptors_why(offer: &Offer, desc: *const D3D12_DESCRIPTOR_HEAP_DESC
         .then(|| format!("a heap of {} {what}, over the card's {most}", desc.NumDescriptors))
 }
 
+fn mesh_stages(offer: &Offer) -> Option<String> {
+    (!offer.features.has(Feature::Mesh)).then(|| Feature::Mesh.name().to_owned())
+}
+
+unsafe fn roots_why(offer: &Offer, blob: *const c_void, length: usize) -> Option<String> {
+    let why = mesh_stages(offer).filter(|_| !blob.is_null())?;
+    let blob = unsafe { std::slice::from_raw_parts(blob.cast::<u8>(), length) };
+    program::roots_name_mesh_stages(blob).then_some(why)
+}
+
+unsafe fn orders_why(offer: &Offer, desc: *const D3D12_COMMAND_SIGNATURE_DESC) -> Option<String> {
+    let desc = unsafe { desc.as_ref() }?;
+    (0..desc.NumArgumentDescs as usize).find_map(|i| match unsafe { &*desc.pArgumentDescs.add(i) }.Type {
+        D3D12_INDIRECT_ARGUMENT_TYPE_DISPATCH_MESH => mesh_stages(offer),
+        D3D12_INDIRECT_ARGUMENT_TYPE_DISPATCH_RAYS => (offer.ray_tracing < RAYS_IN_ORDERS).then(|| "ray tracing".to_owned()),
+        _ => None,
+    })
+}
+
 fn memory(offer: &Offer, kind: D3D12_HEAP_TYPE) -> Option<String> {
     (kind == D3D12_HEAP_TYPE_GPU_UPLOAD && !offer.features.has(Feature::UploadHeaps))
         .then(|| Feature::UploadHeaps.name().to_owned())
@@ -542,6 +564,10 @@ refusing! {
         |offer| state_object_why(offer, desc), |real| fifth(real).CreateStateObject;
     descriptor_heap(desc: *const D3D12_DESCRIPTOR_HEAP_DESC), "descriptors",
         |offer| descriptors_why(offer, desc), |real| first(real).CreateDescriptorHeap;
+    roots(node: u32, blob: *const c_void, length: usize), "a root signature",
+        |offer| roots_why(offer, blob, length), |real| first(real).CreateRootSignature;
+    orders(desc: *const D3D12_COMMAND_SIGNATURE_DESC, root: *mut c_void), "the signature of indirect orders",
+        |offer| orders_why(offer, desc), |real| first(real).CreateCommandSignature;
     heap(desc: *const D3D12_HEAP_DESC), "memory",
         |offer| heap_why(offer, desc), |real| first(real).CreateHeap;
     heap1(desc: *const D3D12_HEAP_DESC, session: *mut c_void), "memory",

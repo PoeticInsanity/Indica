@@ -2,6 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use coroq_shader::dxbc::{Container, FourCC};
+use windows::Win32::Graphics::Direct3D12::{
+    D3D12_ROOT_SIGNATURE_FLAG_DENY_AMPLIFICATION_SHADER_ROOT_ACCESS, D3D12_ROOT_SIGNATURE_FLAG_DENY_MESH_SHADER_ROOT_ACCESS,
+    D3D12_SHADER_VISIBILITY_AMPLIFICATION, D3D12_SHADER_VISIBILITY_MESH,
+};
 
 use super::sheet::{Feature, Offer};
 
@@ -34,6 +38,18 @@ pub(super) struct Program {
 
 fn word(data: &[u8], at: usize) -> Option<u32> {
     data.get(at..at + 4).map(|bytes| u32::from_le_bytes(bytes.try_into().expect("four bytes")))
+}
+
+pub(super) fn roots_name_mesh_stages(blob: &[u8]) -> bool {
+    const PARAMETER: usize = 12;
+    let named = |data: &[u8]| {
+        let [many, first, flags] = [4, 8, 20].map(|at| word(data, at).unwrap_or(0));
+        let denied = D3D12_ROOT_SIGNATURE_FLAG_DENY_AMPLIFICATION_SHADER_ROOT_ACCESS | D3D12_ROOT_SIGNATURE_FLAG_DENY_MESH_SHADER_ROOT_ACCESS;
+        let seen_by = |i: usize| word(data, first as usize + PARAMETER * i + 4).map(|stage| stage as i32);
+        let stages = [D3D12_SHADER_VISIBILITY_AMPLIFICATION, D3D12_SHADER_VISIBILITY_MESH].map(|stage| Some(stage.0));
+        flags & denied.0 as u32 != 0 || (0..many as usize).any(|i| stages.contains(&seen_by(i)))
+    };
+    Container::parse(blob).is_ok_and(|container| container.part(FourCC::RTS0).is_some_and(|part| named(part.data)))
 }
 
 pub(super) fn read(code: &[u8]) -> Option<Program> {

@@ -114,13 +114,38 @@ fn root(device: &ID3D12Device) -> ID3D12RootSignature {
         direct(D3D12_ROOT_PARAMETER_TYPE_SRV, 0),
     ];
     let desc = D3D12_ROOT_SIGNATURE_DESC { NumParameters: parts.len() as u32, pParameters: parts.as_ptr(), ..Default::default() };
+    unsafe { made_from(device, &desc) }.expect("a root signature")
+}
+
+unsafe fn made_from(device: &ID3D12Device, desc: &D3D12_ROOT_SIGNATURE_DESC) -> windows::core::Result<ID3D12RootSignature> {
     unsafe {
         let mut blob = None;
-        D3D12SerializeRootSignature(&desc, D3D_ROOT_SIGNATURE_VERSION_1, &mut blob, None).expect("a root signature");
+        D3D12SerializeRootSignature(desc, D3D_ROOT_SIGNATURE_VERSION_1, &mut blob, None).expect("a root signature");
         let blob = blob.expect("a root signature");
-        let bytes = std::slice::from_raw_parts(blob.GetBufferPointer().cast::<u8>(), blob.GetBufferSize());
-        device.CreateRootSignature(0, bytes).expect("a root signature")
+        device.CreateRootSignature(0, std::slice::from_raw_parts(blob.GetBufferPointer().cast::<u8>(), blob.GetBufferSize()))
     }
+}
+
+fn takes_roots(device: &ID3D12Device, stage: D3D12_SHADER_VISIBILITY, flags: D3D12_ROOT_SIGNATURE_FLAGS) -> bool {
+    let view = D3D12_ROOT_PARAMETER {
+        ParameterType: D3D12_ROOT_PARAMETER_TYPE_CBV,
+        Anonymous: D3D12_ROOT_PARAMETER_0 { Descriptor: D3D12_ROOT_DESCRIPTOR { ShaderRegister: 0, RegisterSpace: 0 } },
+        ShaderVisibility: stage,
+    };
+    let desc = D3D12_ROOT_SIGNATURE_DESC { NumParameters: 1, pParameters: &view, Flags: flags, ..Default::default() };
+    unsafe { made_from(device, &desc) }.is_ok()
+}
+
+fn takes_orders(device: &ID3D12Device, kind: D3D12_INDIRECT_ARGUMENT_TYPE) -> bool {
+    let argument = D3D12_INDIRECT_ARGUMENT_DESC { Type: kind, ..Default::default() };
+    let desc = D3D12_COMMAND_SIGNATURE_DESC {
+        ByteStride: size_of::<D3D12_DISPATCH_RAYS_DESC>() as u32,
+        NumArgumentDescs: 1,
+        pArgumentDescs: &argument,
+        NodeMask: 0,
+    };
+    let mut made: Option<ID3D12CommandSignature> = None;
+    unsafe { device.CreateCommandSignature(&desc, None::<&ID3D12RootSignature>, &mut made) }.is_ok() && made.is_some()
 }
 
 fn bytecode(code: &[u8]) -> D3D12_SHADER_BYTECODE {
@@ -309,6 +334,20 @@ fn direct3d_answers_and_refuses_as_the_card() {
         assert_eq!(made, holds(&offer, name), "{}: {name}; refused: {:?}", sheet.word, refusals());
         if !made {
             kept_from_it.push(name);
+        }
+    }
+    let (meshes, all) = (offer.features.has(Feature::Mesh), D3D12_SHADER_VISIBILITY_ALL);
+    for (what, made, there) in [
+        ("orders of draws", takes_orders(&device, D3D12_INDIRECT_ARGUMENT_TYPE_DRAW), true),
+        ("orders of mesh groups", takes_orders(&device, D3D12_INDIRECT_ARGUMENT_TYPE_DISPATCH_MESH), meshes),
+        ("orders of rays", takes_orders(&device, D3D12_INDIRECT_ARGUMENT_TYPE_DISPATCH_RAYS), offer.ray_tracing >= 11),
+        ("roots for all", takes_roots(&device, all, D3D12_ROOT_SIGNATURE_FLAG_DENY_HULL_SHADER_ROOT_ACCESS), true),
+        ("roots for meshes", takes_roots(&device, D3D12_SHADER_VISIBILITY_MESH, D3D12_ROOT_SIGNATURE_FLAG_NONE), meshes),
+        ("roots kept from meshes", takes_roots(&device, all, D3D12_ROOT_SIGNATURE_FLAG_DENY_MESH_SHADER_ROOT_ACCESS), meshes),
+    ] {
+        assert_eq!(made, there, "{}: {what}; refused: {:?}", sheet.word, refusals());
+        if !made {
+            kept_from_it.push(what);
         }
     }
     println!("card| without {kept_from_it:?}");
