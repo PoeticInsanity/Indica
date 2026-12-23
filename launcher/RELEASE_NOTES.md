@@ -17,7 +17,7 @@ Stable channel · 23 December 2026
 
 ## Changed
 
-- The game runs faster, most of all in town and at speed: preparing each picture takes less of the processor's time. Without upscaling on a GeForce RTX 5080, the city went from 54 to 59 FPS, and the fast road from 48 to 55.
+- The game runs faster, most of all in town and at speed: preparing each picture takes less of the processor's time. Without upscaling on a GeForce RTX 5080, the city went from 54 to 59 FPS, and the fast road from 47 to 52.
 - The first time DLSS runs on an RTX 50, the game no longer stands still for 9 to 14 seconds at the entry into the world. The driver's work is done during the loading.
 - The launcher no longer takes 2 to 3% of the graphics card while you play: its animations stand still behind the game.
 - The brightness and the HDR sliders of the game's own menu and those of F10 are now the same settings: the last choice wins, and it is kept.
@@ -34,8 +34,8 @@ Stable channel · 23 December 2026
 - Series S: with upscaling off, the edges were stair-stepped. They are smooth again, as on the console.
 - Radeon: with ray tracing, a shape still loading could stop an RX 6000, and the plants thrown up by a car could hang an RX 7900 XT.
 - When a shader was missing, because the PC ran out of memory or the card refused it, the card could receive a meaningless amount of work and freeze the game. Such an amount is now left out.
-- Intel Arc: too many shaders were compiled at once, which could hang an Arc B580 on a PC with 16 GB of memory.
-- Intel Arc B580 and 140V: in town, the game no longer waits for the card in the middle of each picture.
+- On a PC with plenty of free memory, the game could draw fewer objects at high speed. Since 1.3, the memory kept ready for what loads on the way had grown too large.
+- Intel Arc: too many shaders were compiled at once, which could hang a B580 on a PC with 16 GB of memory. In town, on a B580 or a 140V, the game no longer waits for the card in the middle of each picture.
 - FSR could draw a corrupted picture after a change of size.
 - Tattoos, badges and other marks on characters could be missing, or the skin black, on a PC short of memory.
 - With ray tracing off, the light measured indoors was close to zero, and the phone's screen too dark.

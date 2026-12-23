@@ -16,8 +16,8 @@ A faster game, DLSS 5 on RTX 40 cards as an experiment, the first start on an RT
 settings in the launcher, in F10 and in the game's own menu, and fixes for Radeon, Arc, laptops and PCs with 16 GB of
 memory. Shaders prepared with 1.3 stay ready.
 
-Without upscaling (output of 2560x1440, the game's own scale) on a GeForce RTX 5080 and a Ryzen 9 9950X3D, over two runs
-of each version, the city went from 54 to 59 images per second and the fast road from 48 to 55.
+Without upscaling (output of 2560x1440, the game's own scale) on a GeForce RTX 5080 and a Ryzen 9 9950X3D, on the same
+flights, the city went from 54 to 59 images per second and the fast road from 47 to 52.
 
 ### Added
 
@@ -464,6 +464,10 @@ of each version, the city went from 54 to 59 images per second and the fast road
   part now reads what the one before it left, and waits for it only when it changes what is read. The phase stays whole
   for a while when that cannot be had in time, and as long as the game's asynchronous compute runs
   (`COROQ_SPLIT_LEFT_BOUND=0`).
+- **Memory and streaming:** On a PC with more than 16 GB and much of it free, the game drew 12 to 15 % fewer objects on
+  the fast road at night. Since 1.3.0, the streaming memory kept ready for the next request could grow to 2 GB. Once it
+  was that large, none of it went back to Windows any more, and the game's reads queued up to their limit. It stays
+  within 512 MB again (`COROQ_PAGER_WARM_MB=2048`: as in 1.3).
 - **Memory and streaming:** An integrated graphics chip was read as a card of the few hundred megabytes set aside for
   it, although it also uses the PC's memory. Once its memory stayed over Windows' budget, the game's textures were cut
   to 210 MB on a Radeon 780M and to 64 MB on an Arc 140V. The engine now counts what the chip shares with the PC, as

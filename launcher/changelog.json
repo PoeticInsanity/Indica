@@ -13,7 +13,7 @@
     "en": {
      "title": "Faster in town and at speed, and DLSS 5 on RTX 40",
      "items": [
-      "The game runs faster, most of all in town and at speed: preparing each picture takes less of the processor's time. Without upscaling on a GeForce RTX 5080, the city went from 54 to 59 FPS, and the fast road from 48 to 55.",
+      "The game runs faster, most of all in town and at speed: preparing each picture takes less of the processor's time. Without upscaling on a GeForce RTX 5080, the city went from 54 to 59 FPS, and the fast road from 47 to 52.",
       "DLSS 5 can run on RTX 40 cards, as an experiment. It is off by default, and NVIDIA only offers it on RTX 50. NVIDIA's file stays as it is: the model's programs are made for your card during the loading. When it cannot run, F10 says why.",
       "The first time DLSS runs on an RTX 50, the game no longer stands still for 9 to 14 seconds at the entry into the world. The driver's work is done during the loading.",
       "The brightness and the HDR sliders of the game's own menu and those of F10 are now the same settings: the last choice wins, and it is kept.",
@@ -27,7 +27,7 @@
     "fr": {
      "title": "Plus fluide en ville et à grande vitesse, et DLSS 5 sur RTX 40",
      "items": [
-      "Le jeu est plus fluide, surtout en ville et à grande vitesse : préparer chaque image demande moins de temps au processeur. Sans mise à l’échelle sur une GeForce RTX 5080, la ville est passée de 54 à 59 FPS, et la route rapide de 48 à 55.",
+      "Le jeu est plus fluide, surtout en ville et à grande vitesse : préparer chaque image demande moins de temps au processeur. Sans mise à l’échelle sur une GeForce RTX 5080, la ville est passée de 54 à 59 FPS, et la route rapide de 47 à 52.",
       "DLSS 5 peut tourner sur les cartes RTX 40, à titre d’essai. Il est désactivé par défaut, et NVIDIA ne le propose que sur RTX 50. Le fichier de NVIDIA n’est pas modifié : les programmes du modèle sont préparés pour votre carte pendant le chargement. Quand il ne peut pas tourner, F10 dit pourquoi.",
       "La première fois que DLSS tourne sur une RTX 50, le jeu ne se fige plus pendant 9 à 14 secondes à l’entrée dans le monde. Le travail du pilote se fait pendant le chargement.",
       "La luminosité et les curseurs HDR du menu du jeu et ceux de F10 sont maintenant les mêmes paramètres : le dernier choix l’emporte, et il est gardé.",
@@ -41,7 +41,7 @@
     "es": {
      "title": "Más fluido en la ciudad y a gran velocidad, y DLSS 5 en RTX 40",
      "items": [
-      "El juego va más fluido, sobre todo en la ciudad y a gran velocidad: preparar cada imagen exige menos tiempo al procesador. Sin escalado en una GeForce RTX 5080, la ciudad pasó de 54 a 59 FPS, y la vía rápida de 48 a 55.",
+      "El juego va más fluido, sobre todo en la ciudad y a gran velocidad: preparar cada imagen exige menos tiempo al procesador. Sin escalado en una GeForce RTX 5080, la ciudad pasó de 54 a 59 FPS, y la vía rápida de 47 a 52.",
       "DLSS 5 puede funcionar en tarjetas RTX 40, como prueba. Está desactivado de forma predeterminada, y NVIDIA solo lo ofrece en RTX 50. El archivo de NVIDIA no se modifica: los programas del modelo se preparan para tu tarjeta durante la carga. Cuando no puede funcionar, F10 dice por qué.",
       "La primera vez que DLSS funciona en una RTX 50, el juego ya no se queda parado entre 9 y 14 segundos al entrar en el mundo. El trabajo del controlador se hace durante la carga.",
       "El brillo y los controles HDR del menú del propio juego y los de F10 son ahora los mismos ajustes: vale la última elección, y se conserva.",
@@ -55,7 +55,7 @@
     "de": {
      "title": "Flüssiger in der Stadt und bei hohem Tempo, und DLSS 5 auf RTX 40",
      "items": [
-      "Das Spiel läuft flüssiger, vor allem in der Stadt und bei hohem Tempo: Jedes Bild vorzubereiten kostet den Prozessor weniger Zeit. Ohne Hochskalierung auf einer GeForce RTX 5080 stieg die Bildrate in der Stadt von 54 auf 59 FPS und auf der Schnellstraße von 48 auf 55.",
+      "Das Spiel läuft flüssiger, vor allem in der Stadt und bei hohem Tempo: Jedes Bild vorzubereiten kostet den Prozessor weniger Zeit. Ohne Hochskalierung auf einer GeForce RTX 5080 stieg die Bildrate in der Stadt von 54 auf 59 FPS und auf der Schnellstraße von 47 auf 52.",
       "DLSS 5 kann versuchsweise auf RTX-40-Karten laufen. Es ist standardmäßig aus, und NVIDIA bietet es nur für RTX 50 an. Die Datei von NVIDIA bleibt unverändert: Die Programme des Modells werden beim Laden für Ihre Karte vorbereitet. Wenn es nicht laufen kann, sagt F10, warum.",
       "Wenn DLSS zum ersten Mal auf einer RTX 50 läuft, steht das Spiel beim Betreten der Welt nicht mehr 9 bis 14 Sekunden still. Die Arbeit des Treibers geschieht beim Laden.",
       "Helligkeit und HDR-Regler im Menü des Spiels und in F10 sind jetzt dieselben Einstellungen: Die letzte Wahl gilt und bleibt erhalten.",
@@ -69,7 +69,7 @@
     "it": {
      "title": "Più fluido in città e ad alta velocità, e DLSS 5 su RTX 40",
      "items": [
-      "Il gioco è più fluido, soprattutto in città e ad alta velocità: preparare ogni immagine richiede meno tempo al processore. Senza upscaling su una GeForce RTX 5080, la città è passata da 54 a 59 FPS, e la superstrada da 48 a 55.",
+      "Il gioco è più fluido, soprattutto in città e ad alta velocità: preparare ogni immagine richiede meno tempo al processore. Senza upscaling su una GeForce RTX 5080, la città è passata da 54 a 59 FPS, e la superstrada da 47 a 52.",
       "DLSS 5 può funzionare sulle schede RTX 40, in via sperimentale. È disattivato per impostazione predefinita, e NVIDIA lo offre solo su RTX 50. Il file di NVIDIA non viene modificato: i programmi del modello vengono preparati per la tua scheda durante il caricamento. Se non può funzionare, F10 dice perché.",
       "La prima volta che DLSS gira su una RTX 50, il gioco non resta più fermo da 9 a 14 secondi all’ingresso nel mondo. Il lavoro del driver si fa durante il caricamento.",
       "La luminosità e i cursori HDR del menu del gioco e quelli di F10 sono ora le stesse impostazioni: vale l’ultima scelta, e viene conservata.",
@@ -83,7 +83,7 @@
     "pt-BR": {
      "title": "Mais fluido na cidade e em alta velocidade, e DLSS 5 em RTX 40",
      "items": [
-      "O jogo está mais fluido, principalmente na cidade e em alta velocidade: preparar cada imagem exige menos tempo do processador. Sem upscaling em uma GeForce RTX 5080, a cidade passou de 54 para 59 FPS, e a via expressa de 48 para 55.",
+      "O jogo está mais fluido, principalmente na cidade e em alta velocidade: preparar cada imagem exige menos tempo do processador. Sem upscaling em uma GeForce RTX 5080, a cidade passou de 54 para 59 FPS, e a via expressa de 47 para 52.",
       "O DLSS 5 pode rodar em placas RTX 40, como experiência. Ele vem desativado, e a NVIDIA só o oferece nas RTX 50. O arquivo da NVIDIA não é alterado: os programas do modelo são preparados para a sua placa durante o carregamento. Quando ele não pode rodar, o F10 diz por quê.",
       "Na primeira vez que o DLSS roda em uma RTX 50, o jogo não fica mais parado de 9 a 14 segundos ao entrar no mundo. O trabalho do driver é feito durante o carregamento.",
       "O brilho e os controles de HDR do menu do próprio jogo e os do F10 agora são as mesmas configurações: vale a última escolha, e ela é mantida.",
@@ -97,7 +97,7 @@
     "ru": {
      "title": "Плавнее в городе и на скорости, и DLSS 5 на RTX 40",
      "items": [
-      "Игра идёт плавнее, особенно в городе и на большой скорости: подготовка каждого кадра занимает меньше времени процессора. Без масштабирования на GeForce RTX 5080 в городе стало 59 FPS вместо 54, а на скоростной дороге 55 вместо 48.",
+      "Игра идёт плавнее, особенно в городе и на большой скорости: подготовка каждого кадра занимает меньше времени процессора. Без масштабирования на GeForce RTX 5080 в городе стало 59 FPS вместо 54, а на скоростной дороге 52 вместо 47.",
       "DLSS 5 может работать на картах RTX 40 — в виде эксперимента. По умолчанию он выключен, а сама NVIDIA предлагает его только на RTX 50. Файл NVIDIA не изменяется: программы модели готовятся под вашу карту во время загрузки. Если он не может работать, F10 сообщает почему.",
       "При первом запуске DLSS на RTX 50 игра больше не замирает на 9–14 секунд при входе в мир. Драйвер делает свою работу во время загрузки.",
       "Яркость и ползунки HDR в меню самой игры и в F10 теперь одни и те же настройки: действует последний выбор, и он сохраняется.",
@@ -111,7 +111,7 @@
     "pl": {
      "title": "Płynniej w mieście i przy dużej prędkości, a DLSS 5 na RTX 40",
      "items": [
-      "Gra działa płynniej, zwłaszcza w mieście i przy dużej prędkości: przygotowanie każdej klatki zajmuje mniej czasu procesora. Bez skalowania na karcie GeForce RTX 5080 w mieście jest 59 FPS zamiast 54, a na drodze szybkiego ruchu 55 zamiast 48.",
+      "Gra działa płynniej, zwłaszcza w mieście i przy dużej prędkości: przygotowanie każdej klatki zajmuje mniej czasu procesora. Bez skalowania na karcie GeForce RTX 5080 w mieście jest 59 FPS zamiast 54, a na drodze szybkiego ruchu 52 zamiast 47.",
       "DLSS 5 może działać na kartach RTX 40, na próbę. Domyślnie jest wyłączone, a NVIDIA oferuje je tylko na RTX 50. Plik NVIDII pozostaje bez zmian: programy modelu są przygotowywane dla twojej karty podczas wczytywania. Gdy nie może działać, F10 mówi dlaczego.",
       "Gdy DLSS działa po raz pierwszy na RTX 50, gra nie zatrzymuje się już na 9–14 sekund przy wejściu do świata. Praca sterownika odbywa się podczas wczytywania.",
       "Jasność i suwaki HDR w menu samej gry i w F10 to teraz te same ustawienia: liczy się ostatni wybór i jest zapamiętywany.",
@@ -125,7 +125,7 @@
     "zh-CN": {
      "title": "城市中与高速行驶时更流畅，RTX 40 可用 DLSS 5",
      "items": [
-      "游戏运行更流畅，在城市中和高速行驶时最明显：准备每一帧所需的处理器时间减少了。在 GeForce RTX 5080 上关闭超分辨率时，城市从 54 FPS 提高到 59 FPS，快速路从 48 FPS 提高到 55 FPS。",
+      "游戏运行更流畅，在城市中和高速行驶时最明显：准备每一帧所需的处理器时间减少了。在 GeForce RTX 5080 上关闭超分辨率时，城市从 54 FPS 提高到 59 FPS，快速路从 47 FPS 提高到 52 FPS。",
       "DLSS 5 现在可以在 RTX 40 显卡上试验性运行。它默认关闭，NVIDIA 官方仅在 RTX 50 上提供。NVIDIA 的文件保持原样：模型的程序会在加载期间为你的显卡准备好。无法运行时，F10 会说明原因。",
       "DLSS 首次在 RTX 50 上运行时，进入游戏世界不再停顿 9 至 14 秒。驱动程序的工作会在加载期间完成。",
       "游戏自带菜单和 F10 中的亮度与 HDR 滑块现在是同一组设置：以最后一次选择为准，并会保留。",
@@ -152,7 +152,7 @@
       "On the command line, coroq-cli settings shows and changes every setting of the game pages."
      ],
      "improved": [
-      "The game runs faster, most of all in town and at speed: preparing each picture takes less of the processor's time. Without upscaling on a GeForce RTX 5080, the city went from 54 to 59 FPS, and the fast road from 48 to 55.",
+      "The game runs faster, most of all in town and at speed: preparing each picture takes less of the processor's time. Without upscaling on a GeForce RTX 5080, the city went from 54 to 59 FPS, and the fast road from 47 to 52.",
       "The first time DLSS runs on an RTX 50, the game no longer stands still for 9 to 14 seconds at the entry into the world. The driver's work is done during the loading.",
       "The launcher no longer takes 2 to 3% of the graphics card while you play: its animations stand still behind the game.",
       "The brightness and the HDR sliders of the game's own menu and those of F10 are now the same settings: the last choice wins, and it is kept.",
@@ -168,8 +168,8 @@
       "Series S: with upscaling off, the edges were stair-stepped. They are smooth again, as on the console.",
       "Radeon: with ray tracing, a shape still loading could stop an RX 6000, and the plants thrown up by a car could hang an RX 7900 XT.",
       "When a shader was missing, because the PC ran out of memory or the card refused it, the card could receive a meaningless amount of work and freeze the game. Such an amount is now left out.",
-      "Intel Arc: too many shaders were compiled at once, which could hang an Arc B580 on a PC with 16 GB of memory.",
-      "Intel Arc B580 and 140V: in town, the game no longer waits for the card in the middle of each picture.",
+      "On a PC with plenty of free memory, the game could draw fewer objects at high speed. Since 1.3, the memory kept ready for what loads on the way had grown too large.",
+      "Intel Arc: too many shaders were compiled at once, which could hang a B580 on a PC with 16 GB of memory. In town, on a B580 or a 140V, the game no longer waits for the card in the middle of each picture.",
       "FSR could draw a corrupted picture after a change of size.",
       "Tattoos, badges and other marks on characters could be missing, or the skin black, on a PC short of memory.",
       "With ray tracing off, the light measured indoors was close to zero, and the phone's screen too dark.",
@@ -202,7 +202,7 @@
       "En ligne de commande, coroq-cli settings montre et change tous les paramètres des pages du jeu."
      ],
      "improved": [
-      "Le jeu est plus fluide, surtout en ville et à grande vitesse : préparer chaque image demande moins de temps au processeur. Sans mise à l’échelle sur une GeForce RTX 5080, la ville est passée de 54 à 59 FPS, et la route rapide de 48 à 55.",
+      "Le jeu est plus fluide, surtout en ville et à grande vitesse : préparer chaque image demande moins de temps au processeur. Sans mise à l’échelle sur une GeForce RTX 5080, la ville est passée de 54 à 59 FPS, et la route rapide de 47 à 52.",
       "La première fois que DLSS tourne sur une RTX 50, le jeu ne se fige plus pendant 9 à 14 secondes à l’entrée dans le monde. Le travail du pilote se fait pendant le chargement.",
       "Le lanceur ne prend plus 2 à 3 % de la carte graphique pendant que vous jouez : ses animations s’arrêtent derrière le jeu.",
       "La luminosité et les curseurs HDR du menu du jeu et ceux de F10 sont maintenant les mêmes paramètres : le dernier choix l’emporte, et il est gardé.",
@@ -218,8 +218,8 @@
       "Series S : sans mise à l’échelle, les bords étaient en escalier. Ils sont de nouveau lisses, comme sur la console.",
       "Radeon : avec le lancer de rayons, une forme encore en chargement pouvait arrêter une RX 6000, et les plantes projetées par une voiture pouvaient bloquer une RX 7900 XT.",
       "Quand un shader manquait, parce que le PC était à court de mémoire ou que la carte le refusait, la carte pouvait recevoir une quantité de travail absurde et figer le jeu. Une telle quantité est maintenant écartée.",
-      "Intel Arc : trop de shaders étaient compilés en même temps, ce qui pouvait bloquer une Arc B580 sur un PC de 16 Go de mémoire.",
-      "Intel Arc B580 et 140V : en ville, le jeu n’attend plus la carte au milieu de chaque image.",
+      "Sur un PC avec beaucoup de mémoire libre, le jeu pouvait dessiner moins d’objets à grande vitesse. Depuis la 1.3, la mémoire gardée prête pour le décor qui se charge en route était devenue trop grande.",
+      "Intel Arc : trop de shaders étaient compilés en même temps, ce qui pouvait bloquer une B580 sur un PC de 16 Go de mémoire. En ville, sur une B580 ou une 140V, le jeu n’attend plus la carte au milieu de chaque image.",
       "FSR pouvait dessiner une image abîmée après un changement de taille.",
       "Sur un PC à court de mémoire, les tatouages, les écussons et d’autres marques des personnages pouvaient manquer, ou la peau rester noire.",
       "Sans lancer de rayons, la lumière mesurée à l’intérieur était presque nulle, et l’écran du téléphone trop sombre.",
@@ -252,7 +252,7 @@
       "En la línea de comandos, coroq-cli settings muestra y cambia todos los ajustes de las páginas del juego."
      ],
      "improved": [
-      "El juego va más fluido, sobre todo en la ciudad y a gran velocidad: preparar cada imagen exige menos tiempo al procesador. Sin escalado en una GeForce RTX 5080, la ciudad pasó de 54 a 59 FPS, y la vía rápida de 48 a 55.",
+      "El juego va más fluido, sobre todo en la ciudad y a gran velocidad: preparar cada imagen exige menos tiempo al procesador. Sin escalado en una GeForce RTX 5080, la ciudad pasó de 54 a 59 FPS, y la vía rápida de 47 a 52.",
       "La primera vez que DLSS funciona en una RTX 50, el juego ya no se queda parado entre 9 y 14 segundos al entrar en el mundo. El trabajo del controlador se hace durante la carga.",
       "El lanzador ya no usa entre un 2 y un 3 % de la tarjeta gráfica mientras juegas: sus animaciones se detienen detrás del juego.",
       "El brillo y los controles HDR del menú del propio juego y los de F10 son ahora los mismos ajustes: vale la última elección, y se conserva.",
@@ -268,8 +268,8 @@
       "Series S: sin escalado, los bordes salían dentados. Vuelven a ser suaves, como en la consola.",
       "Radeon: con el trazado de rayos, una forma aún en carga podía detener una RX 6000, y las plantas que levanta un coche podían bloquear una RX 7900 XT.",
       "Cuando faltaba un shader, porque el PC se quedaba sin memoria o la tarjeta lo rechazaba, la tarjeta podía recibir una cantidad de trabajo absurda y congelar el juego. Ahora esa cantidad se descarta.",
-      "Intel Arc: se compilaban demasiados shaders a la vez, lo que podía bloquear una Arc B580 en un PC con 16 GB de memoria.",
-      "Intel Arc B580 y 140V: en la ciudad, el juego ya no espera a la tarjeta en mitad de cada imagen.",
+      "En un PC con mucha memoria libre, el juego podía dibujar menos objetos a gran velocidad. Desde la 1.3, la memoria reservada para lo que se carga por el camino era demasiado grande.",
+      "Intel Arc: se compilaban demasiados shaders a la vez, lo que podía bloquear una B580 en un PC con 16 GB de memoria. En la ciudad, con una B580 o una 140V, el juego ya no espera a la tarjeta en mitad de cada imagen.",
       "FSR podía dibujar una imagen dañada tras un cambio de tamaño.",
       "En un PC con poca memoria, podían faltar los tatuajes, las insignias y otras marcas de los personajes, o la piel quedar negra.",
       "Con el trazado de rayos desactivado, la luz medida en interiores era casi nula y la pantalla del teléfono, demasiado oscura.",
@@ -302,7 +302,7 @@
       "Auf der Befehlszeile zeigt und ändert coroq-cli settings jede Einstellung der Spielseiten."
      ],
      "improved": [
-      "Das Spiel läuft flüssiger, vor allem in der Stadt und bei hohem Tempo: Jedes Bild vorzubereiten kostet den Prozessor weniger Zeit. Ohne Hochskalierung auf einer GeForce RTX 5080 stieg die Bildrate in der Stadt von 54 auf 59 FPS und auf der Schnellstraße von 48 auf 55.",
+      "Das Spiel läuft flüssiger, vor allem in der Stadt und bei hohem Tempo: Jedes Bild vorzubereiten kostet den Prozessor weniger Zeit. Ohne Hochskalierung auf einer GeForce RTX 5080 stieg die Bildrate in der Stadt von 54 auf 59 FPS und auf der Schnellstraße von 47 auf 52.",
       "Wenn DLSS zum ersten Mal auf einer RTX 50 läuft, steht das Spiel beim Betreten der Welt nicht mehr 9 bis 14 Sekunden still. Die Arbeit des Treibers geschieht beim Laden.",
       "Der Launcher belegt beim Spielen nicht mehr 2 bis 3 % der Grafikkarte: Seine Animationen stehen hinter dem Spiel still.",
       "Helligkeit und HDR-Regler im Menü des Spiels und in F10 sind jetzt dieselben Einstellungen: Die letzte Wahl gilt und bleibt erhalten.",
@@ -318,8 +318,8 @@
       "Series S: Ohne Hochskalierung waren die Kanten stufig. Sie sind wieder glatt, wie auf der Konsole.",
       "Radeon: Mit Raytracing konnte eine noch ladende Form eine RX 6000 anhalten, und von einem Auto aufgewirbelte Pflanzen konnten eine RX 7900 XT zum Hängen bringen.",
       "Fehlte ein Shader, weil dem PC der Speicher ausging oder die Karte ihn ablehnte, konnte die Karte eine sinnlose Menge Arbeit bekommen und das Spiel einfrieren. Eine solche Menge wird jetzt ausgelassen.",
-      "Intel Arc: Zu viele Shader wurden gleichzeitig kompiliert, was eine Arc B580 auf einem PC mit 16 GB Speicher zum Hängen bringen konnte.",
-      "Intel Arc B580 und 140V: In der Stadt wartet das Spiel nicht mehr mitten in jedem Bild auf die Karte.",
+      "Auf einem PC mit viel freiem Speicher konnte das Spiel bei hohem Tempo weniger Objekte zeichnen. Seit 1.3 war der Speicher, der für das unterwegs Geladene bereitliegt, zu groß geworden.",
+      "Intel Arc: Zu viele Shader wurden gleichzeitig kompiliert, was eine B580 auf einem PC mit 16 GB Speicher zum Hängen bringen konnte. In der Stadt wartet das Spiel auf einer B580 oder 140V nicht mehr mitten in jedem Bild auf die Karte.",
       "FSR konnte nach einer Größenänderung ein fehlerhaftes Bild zeichnen.",
       "Auf einem PC mit knappem Speicher konnten Tattoos, Abzeichen und andere Zeichen an Figuren fehlen oder die Haut schwarz bleiben.",
       "Ohne Raytracing war das in Innenräumen gemessene Licht fast null und der Bildschirm des Telefons zu dunkel.",
@@ -352,7 +352,7 @@
       "Dalla riga di comando, coroq-cli settings mostra e modifica ogni impostazione delle pagine del gioco."
      ],
      "improved": [
-      "Il gioco è più fluido, soprattutto in città e ad alta velocità: preparare ogni immagine richiede meno tempo al processore. Senza upscaling su una GeForce RTX 5080, la città è passata da 54 a 59 FPS, e la superstrada da 48 a 55.",
+      "Il gioco è più fluido, soprattutto in città e ad alta velocità: preparare ogni immagine richiede meno tempo al processore. Senza upscaling su una GeForce RTX 5080, la città è passata da 54 a 59 FPS, e la superstrada da 47 a 52.",
       "La prima volta che DLSS gira su una RTX 50, il gioco non resta più fermo da 9 a 14 secondi all’ingresso nel mondo. Il lavoro del driver si fa durante il caricamento.",
       "Il launcher non usa più il 2-3% della scheda grafica mentre giochi: le sue animazioni si fermano dietro al gioco.",
       "La luminosità e i cursori HDR del menu del gioco e quelli di F10 sono ora le stesse impostazioni: vale l’ultima scelta, e viene conservata.",
@@ -368,8 +368,8 @@
       "Series S: senza upscaling, i bordi erano scalettati. Ora sono di nuovo lisci, come sulla console.",
       "Radeon: con il ray tracing, una forma ancora in caricamento poteva fermare una RX 6000, e le piante sollevate da un’auto potevano bloccare una RX 7900 XT.",
       "Quando mancava uno shader, perché il PC era a corto di memoria o la scheda lo rifiutava, la scheda poteva ricevere una quantità di lavoro assurda e bloccare il gioco. Ora una quantità simile viene scartata.",
-      "Intel Arc: venivano compilati troppi shader insieme, il che poteva bloccare una Arc B580 su un PC con 16 GB di memoria.",
-      "Intel Arc B580 e 140V: in città, il gioco non aspetta più la scheda a metà di ogni immagine.",
+      "Su un PC con molta memoria libera, il gioco poteva disegnare meno oggetti ad alta velocità. Dalla 1.3, la memoria tenuta pronta per ciò che si carica lungo la strada era diventata troppo grande.",
+      "Intel Arc: venivano compilati troppi shader insieme, il che poteva bloccare una B580 su un PC con 16 GB di memoria. In città, su una B580 o una 140V, il gioco non aspetta più la scheda a metà di ogni immagine.",
       "FSR poteva disegnare un’immagine rovinata dopo un cambio di dimensione.",
       "Su un PC a corto di memoria, tatuaggi, distintivi e altri segni dei personaggi potevano mancare, o la pelle restare nera.",
       "Con il ray tracing disattivato, la luce misurata negli interni era quasi nulla e lo schermo del telefono troppo scuro.",
@@ -402,7 +402,7 @@
       "Na linha de comando, coroq-cli settings mostra e altera todas as configurações das páginas do jogo."
      ],
      "improved": [
-      "O jogo está mais fluido, principalmente na cidade e em alta velocidade: preparar cada imagem exige menos tempo do processador. Sem upscaling em uma GeForce RTX 5080, a cidade passou de 54 para 59 FPS, e a via expressa de 48 para 55.",
+      "O jogo está mais fluido, principalmente na cidade e em alta velocidade: preparar cada imagem exige menos tempo do processador. Sem upscaling em uma GeForce RTX 5080, a cidade passou de 54 para 59 FPS, e a via expressa de 47 para 52.",
       "Na primeira vez que o DLSS roda em uma RTX 50, o jogo não fica mais parado de 9 a 14 segundos ao entrar no mundo. O trabalho do driver é feito durante o carregamento.",
       "O inicializador não usa mais de 2 a 3% da placa de vídeo enquanto você joga: as animações dele param atrás do jogo.",
       "O brilho e os controles de HDR do menu do próprio jogo e os do F10 agora são as mesmas configurações: vale a última escolha, e ela é mantida.",
@@ -418,8 +418,8 @@
       "Series S: sem upscaling, as bordas ficavam serrilhadas. Agora estão lisas de novo, como no console.",
       "Radeon: com o ray tracing, uma forma ainda em carregamento podia parar uma RX 6000, e as plantas levantadas por um carro podiam travar uma RX 7900 XT.",
       "Quando faltava um shader, porque o PC ficava sem memória ou a placa o recusava, a placa podia receber uma quantidade absurda de trabalho e travar o jogo. Agora essa quantidade é descartada.",
-      "Intel Arc: shaders demais eram compilados ao mesmo tempo, o que podia travar uma Arc B580 em um PC com 16 GB de memória.",
-      "Intel Arc B580 e 140V: na cidade, o jogo não espera mais pela placa no meio de cada imagem.",
+      "Em um PC com muita memória livre, o jogo podia desenhar menos objetos em alta velocidade. Desde a 1.3, a memória mantida pronta para o que carrega no caminho tinha ficado grande demais.",
+      "Intel Arc: shaders demais eram compilados ao mesmo tempo, o que podia travar uma B580 em um PC com 16 GB de memória. Na cidade, em uma B580 ou 140V, o jogo não espera mais pela placa no meio de cada imagem.",
       "O FSR podia desenhar uma imagem corrompida depois de uma mudança de tamanho.",
       "Em um PC com pouca memória livre, tatuagens, distintivos e outras marcas dos personagens podiam sumir, ou a pele ficar preta.",
       "Com o ray tracing desativado, a luz medida em ambientes internos era quase nula, e a tela do celular, escura demais.",
@@ -452,7 +452,7 @@
       "В командной строке coroq-cli settings показывает и меняет любую настройку со страниц игры."
      ],
      "improved": [
-      "Игра идёт плавнее, особенно в городе и на большой скорости: подготовка каждого кадра занимает меньше времени процессора. Без масштабирования на GeForce RTX 5080 в городе стало 59 FPS вместо 54, а на скоростной дороге 55 вместо 48.",
+      "Игра идёт плавнее, особенно в городе и на большой скорости: подготовка каждого кадра занимает меньше времени процессора. Без масштабирования на GeForce RTX 5080 в городе стало 59 FPS вместо 54, а на скоростной дороге 52 вместо 47.",
       "При первом запуске DLSS на RTX 50 игра больше не замирает на 9–14 секунд при входе в мир. Драйвер делает свою работу во время загрузки.",
       "Лаунчер больше не занимает 2–3 % видеокарты во время игры: за окном игры его анимации останавливаются.",
       "Яркость и ползунки HDR в меню самой игры и в F10 теперь одни и те же настройки: действует последний выбор, и он сохраняется.",
@@ -468,8 +468,8 @@
       "Series S: с выключенным масштабированием края были «лесенкой». Теперь они снова гладкие, как на консоли.",
       "Radeon: при трассировке лучей ещё не загруженная фигура могла остановить RX 6000, а растения, вылетающие из-под машины, — подвесить RX 7900 XT.",
       "Когда не хватало шейдера, потому что на ПК заканчивалась память или видеокарта его отклоняла, она могла получить бессмысленно большой объём работы, и игра зависала. Теперь такой объём отбрасывается.",
-      "Intel Arc: одновременно компилировалось слишком много шейдеров, и Arc B580 на ПК с 16 ГБ памяти могла зависнуть.",
-      "Intel Arc B580 и 140V: в городе игра больше не ждёт видеокарту посреди каждого кадра.",
+      "На ПК с большим запасом свободной памяти игра могла рисовать меньше объектов на большой скорости. С версии 1.3 память, которую Coroq держит наготове для подгрузки в пути, стала слишком большой.",
+      "Intel Arc: одновременно компилировалось слишком много шейдеров, и B580 на ПК с 16 ГБ памяти могла зависнуть. В городе на B580 и 140V игра больше не ждёт видеокарту посреди каждого кадра.",
       "После смены размера FSR мог выдавать испорченное изображение.",
       "На ПК с нехваткой памяти у персонажей могли пропадать татуировки, значки и другие рисунки, а кожа — становиться чёрной.",
       "Без трассировки лучей измеренный свет в помещениях был почти нулевым, а экран телефона — слишком тёмным.",
@@ -502,7 +502,7 @@
       "W wierszu poleceń coroq-cli settings pokazuje i zmienia każde ustawienie ze stron gry."
      ],
      "improved": [
-      "Gra działa płynniej, zwłaszcza w mieście i przy dużej prędkości: przygotowanie każdej klatki zajmuje mniej czasu procesora. Bez skalowania na karcie GeForce RTX 5080 w mieście jest 59 FPS zamiast 54, a na drodze szybkiego ruchu 55 zamiast 48.",
+      "Gra działa płynniej, zwłaszcza w mieście i przy dużej prędkości: przygotowanie każdej klatki zajmuje mniej czasu procesora. Bez skalowania na karcie GeForce RTX 5080 w mieście jest 59 FPS zamiast 54, a na drodze szybkiego ruchu 52 zamiast 47.",
       "Gdy DLSS działa po raz pierwszy na RTX 50, gra nie zatrzymuje się już na 9–14 sekund przy wejściu do świata. Praca sterownika odbywa się podczas wczytywania.",
       "Program uruchamiający nie zajmuje już 2–3% karty graficznej podczas gry: jego animacje zatrzymują się za oknem gry.",
       "Jasność i suwaki HDR w menu samej gry i w F10 to teraz te same ustawienia: liczy się ostatni wybór i jest zapamiętywany.",
@@ -518,8 +518,8 @@
       "Series S: bez skalowania krawędzie były schodkowe. Znów są gładkie, jak na konsoli.",
       "Radeon: przy śledzeniu promieni kształt będący jeszcze w trakcie wczytywania mógł zatrzymać RX 6000, a rośliny wyrzucane przez samochód mogły zawiesić RX 7900 XT.",
       "Gdy brakowało shadera, bo na PC kończyła się pamięć albo karta go odrzucała, karta mogła dostać bezsensowną ilość pracy i zawiesić grę. Taka ilość jest teraz pomijana.",
-      "Intel Arc: zbyt wiele shaderów kompilowało się naraz, co mogło zawiesić Arc B580 na komputerze z 16 GB pamięci.",
-      "Intel Arc B580 i 140V: w mieście gra nie czeka już na kartę w połowie każdej klatki.",
+      "Na komputerze z dużą ilością wolnej pamięci gra mogła rysować mniej obiektów przy dużej prędkości. Od wersji 1.3 pamięć trzymana w gotowości na to, co wczytuje się po drodze, była za duża.",
+      "Intel Arc: zbyt wiele shaderów kompilowało się naraz, co mogło zawiesić B580 na komputerze z 16 GB pamięci. W mieście na B580 lub 140V gra nie czeka już na kartę w połowie każdej klatki.",
       "FSR mógł narysować uszkodzony obraz po zmianie rozmiaru.",
       "Na komputerze, któremu brakowało pamięci, mogło nie być tatuaży, odznak i innych znaków na postaciach albo skóra była czarna.",
       "Bez śledzenia promieni światło mierzone we wnętrzach było bliskie zeru, a ekran telefonu zbyt ciemny.",
@@ -552,7 +552,7 @@
       "在命令行中，coroq-cli settings 可以查看和更改游戏页面中的所有设置。"
      ],
      "improved": [
-      "游戏运行更流畅，在城市中和高速行驶时最明显：准备每一帧所需的处理器时间减少了。在 GeForce RTX 5080 上关闭超分辨率时，城市从 54 FPS 提高到 59 FPS，快速路从 48 FPS 提高到 55 FPS。",
+      "游戏运行更流畅，在城市中和高速行驶时最明显：准备每一帧所需的处理器时间减少了。在 GeForce RTX 5080 上关闭超分辨率时，城市从 54 FPS 提高到 59 FPS，快速路从 47 FPS 提高到 52 FPS。",
       "DLSS 首次在 RTX 50 上运行时，进入游戏世界不再停顿 9 至 14 秒。驱动程序的工作会在加载期间完成。",
       "游戏时启动器不再占用 2% 到 3% 的显卡：它在游戏后面时，动画会停止。",
       "游戏自带菜单和 F10 中的亮度与 HDR 滑块现在是同一组设置：以最后一次选择为准，并会保留。",
@@ -568,8 +568,8 @@
       "Series S：关闭超分辨率时，边缘会出现锯齿。现在已恢复平滑，与主机一致。",
       "Radeon：开启光线追踪时，尚未加载完的模型可能使 RX 6000 停止工作，汽车卷起的植物可能使 RX 7900 XT 卡死。",
       "当电脑内存不足，或显卡拒绝某个着色器而使其缺失时，显卡可能收到毫无意义的工作量，导致游戏卡死。现在这样的工作量会被舍弃。",
-      "Intel Arc：同时编译的着色器过多，可能使 16 GB 内存电脑上的 Arc B580 卡死。",
-      "Intel Arc B580 和 140V：在城市中，游戏不再在每一帧中途等待显卡。",
+      "在空闲内存充足的电脑上，高速行驶时游戏绘制的物体可能变少。自 1.3 起，为途中加载的内容预留的内存过大。",
+      "Intel Arc：同时编译的着色器过多，可能使 16 GB 内存电脑上的 B580 卡死。在城市中，B580 和 140V 上的游戏不再在每一帧中途等待显卡。",
       "更改尺寸后，FSR 可能绘制出损坏的画面。",
       "在内存不足的电脑上，角色的纹身、徽章等标记可能缺失，或者皮肤变黑。",
       "关闭光线追踪时，室内测得的光照接近于零，手机屏幕过暗。",
