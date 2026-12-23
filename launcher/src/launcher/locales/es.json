@@ -1658,7 +1658,7 @@
   "reportCopy": "Copiar el texto",
   "reportCopied": "Texto copiado",
   "crashFaultModule": "Módulo con el fallo: {0}",
-  "crashDamageModule": "Memoria dañada, detectada por: {0}",
+  "crashDamageModule": "Corrupción de memoria detectada por: {0}",
   "crashRuleAmdCompiler": "El fallo ocurrió en el compilador de shaders de AMD.",
   "crashRuleFrameGen": "El fallo ocurrió en el controlador gráfico o en un componente de generación de fotogramas.",
   "crashRuleOverlay": "El fallo ocurrió en la superposición de {0}.",

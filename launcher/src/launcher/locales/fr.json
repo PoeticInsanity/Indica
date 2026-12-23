@@ -1658,7 +1658,7 @@
   "reportCopy": "Copier le texte",
   "reportCopied": "Texte copié",
   "crashFaultModule": "Module fautif : {0}",
-  "crashDamageModule": "Mémoire abîmée, trouvée par : {0}",
+  "crashDamageModule": "Corruption mémoire détectée par : {0}",
   "crashRuleAmdCompiler": "Le plantage s’est produit dans le compilateur de shaders d’AMD.",
   "crashRuleFrameGen": "Le plantage s’est produit dans le pilote graphique ou un composant de génération d’images.",
   "crashRuleOverlay": "Le plantage s’est produit dans l’overlay de {0}.",

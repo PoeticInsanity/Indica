@@ -1658,7 +1658,7 @@
   "reportCopy": "Text kopieren",
   "reportCopied": "Text kopiert",
   "crashFaultModule": "Fehlerhaftes Modul: {0}",
-  "crashDamageModule": "Beschädigter Speicher, gefunden von: {0}",
+  "crashDamageModule": "Speicherbeschädigung erkannt von: {0}",
   "crashRuleAmdCompiler": "Der Absturz geschah im Shader-Compiler von AMD.",
   "crashRuleFrameGen": "Der Absturz geschah im Grafiktreiber oder in einer Komponente der Bildgenerierung.",
   "crashRuleOverlay": "Der Absturz geschah im Overlay von {0}.",

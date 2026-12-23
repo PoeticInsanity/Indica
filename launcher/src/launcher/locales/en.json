@@ -1658,7 +1658,7 @@
   "reportCopy": "Copy text",
   "reportCopied": "Text copied",
   "crashFaultModule": "Faulting module: {0}",
-  "crashDamageModule": "Damaged memory found by: {0}",
+  "crashDamageModule": "Memory corruption detected by: {0}",
   "crashRuleAmdCompiler": "The crash happened in AMD’s shader compiler.",
   "crashRuleFrameGen": "The crash happened in the graphics driver or a frame generation component.",
   "crashRuleOverlay": "The crash happened in the {0} overlay.",
