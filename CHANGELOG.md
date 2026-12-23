@@ -59,6 +59,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   as wide on the ground, and the shadows lose their edges from one image to the next. With the switch, the map stays
   whole for those who chose High or Ultra sun shadows. It takes no more memory, as the game always holds both maps.
   `COROQ_TURNS=COROQ_SUN_SHADOW_FULL:7` compares both in one run.
+- **Picture:** `COROQ_SUN_SHADOW_MAP=3072`, off by default and still being measured, for those who chose High sun shadows.
+  The game draws them on a map of 2048 points by 8192, a quarter of it for each slice of distance. With the switch the
+  map has 3072 by 12288: a point of it is a third narrower on the ground, near and far, by day and by night. By
+  calculation it takes 70 to 190 MB more of the card's memory, the most with the finest shadows of leaves and smoke: it
+  is not meant for a card of 6 GB. It is read once, when the game starts.
 - **Launcher:** When DLSS 5's file, `nvngx_dlssnr.dll`, is missing, changed or not signed by NVIDIA, its row now also
   offers "Choose the file…", for a PC where Repair cannot download it. The file you choose is checked first: on an
   RTX 50, any version of the model signed by NVIDIA is taken; on an RTX 40, only the one that comes with Coroq. A

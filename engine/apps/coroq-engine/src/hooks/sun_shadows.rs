@@ -7,6 +7,7 @@ use coroq_hle::diag::turns::Turns;
 
 use super::title_has;
 
+mod sharper;
 mod watch;
 
 use watch::Map;
@@ -76,9 +77,13 @@ fn kept(value: Option<&str>) -> bool {
 }
 
 pub(crate) fn install(blake3_hex: &str, base: usize) {
+    if !blake3_hex.eq_ignore_ascii_case(IMAGE) {
+        return;
+    }
+    sharper::install(base);
     let asked = |switch: &str| std::env::var(switch).ok();
     let (told, kept) = (told(asked(LOG).as_deref()), kept(asked(FULL).as_deref()));
-    if !(told || kept) || !blake3_hex.eq_ignore_ascii_case(IMAGE) {
+    if !(told || kept) {
         return;
     }
     if let Err(why) = unsafe { title_has(base, &KNOWN).and_then(|()| title_has(base, &watch::KNOWN)) } {
