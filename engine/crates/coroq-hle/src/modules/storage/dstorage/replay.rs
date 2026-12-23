@@ -4,13 +4,15 @@
 mod load;
 mod machine;
 mod play;
+mod recorded;
 
 pub(super) use play::NOW;
 
 use super::REALTIME_CLASS;
 use load::{Load, Part};
-use machine::{NVME, Processor, SATA, SLOW};
+use machine::{NVME, Processor, RECORDED, SATA, SLOW};
 use play::{Crew, Frames, Outcome, Pc, Play, Progress};
+use recorded::Record;
 
 fn pc(name: &'static str, cores: usize, speed: f64, ram_gib: u64) -> Pc {
     let threads = 2 * cores;
@@ -178,4 +180,23 @@ fn remedies_on_a_made_up_drive() {
     ];
     compare(&load, &pcs, &REMEDIES);
     compare(&load, &[SATA, SLOW].map(|disk| Pc { disk, ..eight }), &REMEDIES);
+}
+
+#[test]
+#[ignore = "COROQ_DSTORAGE_REPLAY=<a file of COROQ_DSTORAGE_RECORD>,<from second>,<to second>: --ignored --nocapture"]
+fn remedies_on_a_recorded_drive() {
+    let asked = std::env::var("COROQ_DSTORAGE_REPLAY").expect("COROQ_DSTORAGE_REPLAY names the record");
+    let mut asked = asked.split(',');
+    let path = asked.next().unwrap();
+    let mut second = |other| asked.next().map_or(other, |s| s.parse::<u64>().unwrap() * 1_000_000);
+    let record = Record::open(path.as_ref(), second(0), second(u64::MAX)).unwrap();
+    let (told, load) = (record.outcome(), Load::from(record));
+    println!("{HEADINGS}");
+    println!("{:<46} {}", "the record itself", tell(&load, &told));
+    let played = Pc { disk: RECORDED, ..pc("6 cores, 16 GB", 6, 1.0, 16) };
+    let eight = pc("8 cores, 16 GB", 8, 1.0, 16);
+    compare(&load, &[played, Pc { disk: NVME, ..played }], &REMEDIES);
+    compare(&load, &[pc("4 cores, 16 GB", 4, 1.0, 16), eight, pc("8 slow cores, 16 GB", 8, 0.55, 16)], &REMEDIES);
+    compare(&load, &[SATA, SLOW].map(|disk| Pc { disk, ..eight }), &REMEDIES);
+    compare(&load, &[pc("16 cores, 64 GB", 16, 1.0, 64)], &REMEDIES);
 }

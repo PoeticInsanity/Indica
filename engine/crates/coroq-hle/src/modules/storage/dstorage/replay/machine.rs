@@ -13,6 +13,7 @@ pub(super) struct Disk {
 pub(super) const NVME: Disk = Disk { name: "nvme", answers_us: 90, bytes_per_us: 3_000 };
 pub(super) const SATA: Disk = Disk { name: "sata", answers_us: 160, bytes_per_us: 480 };
 pub(super) const SLOW: Disk = Disk { name: "slow", answers_us: 400, bytes_per_us: 200 };
+pub(super) const RECORDED: Disk = Disk { name: "own ", answers_us: 0, bytes_per_us: 0 };
 
 pub(super) struct Drive {
     disk: Disk,
@@ -24,7 +25,10 @@ impl Drive {
         Drive { disk, free_at: 0 }
     }
 
-    pub(super) fn read(&mut self, now: u64, bytes: u64) -> u64 {
+    pub(super) fn read(&mut self, now: u64, bytes: u64, recorded_us: u64) -> u64 {
+        if self.disk.bytes_per_us == 0 {
+            return now + recorded_us;
+        }
         self.free_at = self.free_at.max(now) + bytes.div_ceil(self.disk.bytes_per_us);
         self.free_at + self.disk.answers_us
     }
@@ -235,6 +239,7 @@ mod tests {
     #[test]
     fn a_disk_answers_after_its_wait_and_moves_one_read_at_a_time() {
         let mut drive = Drive::new(SATA);
-        assert_eq!([0, 0, 1_000].map(|now| drive.read(now, 48_000)), [260, 360, 1_260]);
+        assert_eq!([0, 0, 1_000].map(|now| drive.read(now, 48_000, 7)), [260, 360, 1_260]);
+        assert_eq!(Drive::new(RECORDED).read(10, 48_000, 7), 17);
     }
 }

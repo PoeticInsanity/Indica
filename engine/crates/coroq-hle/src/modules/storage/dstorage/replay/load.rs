@@ -13,6 +13,7 @@ pub(super) struct Wanted {
     pub(super) intermediate: u32,
     pub(super) from_memory: bool,
     pub(super) texture: bool,
+    pub(super) disk_us: u32,
     pub(super) works_us: f32,
     pub(super) lands_us: f32,
 }
@@ -74,6 +75,7 @@ impl Load {
                 intermediate: 64 << 10,
                 from_memory: false,
                 texture: true,
+                disk_us: 0,
                 works_us: dice.from(60..260) as f32,
                 lands_us: 10.0,
             });

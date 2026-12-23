@@ -64,8 +64,11 @@ pub(super) struct Progress {
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Served {
     pub(super) class: usize,
+    pub(super) read: usize,
     pub(super) sent: u64,
     pub(super) started: u64,
+    pub(super) on_disk: u64,
+    pub(super) ended: u64,
 }
 
 pub(super) struct Outcome {
@@ -133,14 +136,13 @@ pub(super) struct Play<'a> {
     hands: Vec<Hand>,
     asleep: [VecDeque<usize>; 2],
     title: Title,
-    of_read: HashMap<u64, (usize, u64)>,
+    under_way: HashMap<u64, Served>,
     array: Array,
     asks: Vec<Progress>,
     open: HashMap<u64, VecDeque<usize>>,
     followers: HashMap<usize, Vec<Event>>,
     left: usize,
     served: Vec<Served>,
-    started: HashMap<u64, u64>,
     waiting_most: usize,
 }
 
@@ -216,14 +218,13 @@ impl<'a> Play<'a> {
                 number: 0,
                 lengths: Vec::new(),
             },
-            of_read: HashMap::new(),
+            under_way: HashMap::new(),
             array: Instance::create(Object::new("dstorage status array", &STATUS_ARRAY_METHODS), statuses).cast(),
             asks: vec![Progress::default(); load.asks.len()],
             open: HashMap::new(),
             followers: HashMap::new(),
             left: load.asks.len(),
             served: Vec::new(),
-            started: HashMap::new(),
             waiting_most: 0,
         };
         for (i, ask) in load.asks.iter().enumerate() {
@@ -353,10 +354,11 @@ impl<'a> Play<'a> {
 
     fn send(&mut self, number: usize) {
         let ask: &Ask = &self.load.asks[number];
-        let first = self.lanes.next_seq;
-        for (at, wanted) in ask.reads.clone().enumerate() {
-            self.of_read.insert(first + at as u64, (wanted, self.now));
-            self.lanes.lanes[&ask.lane].hold(Command::Read(QueuedRead::fixture(request(&self.load.reads[wanted]))));
+        let class = self.lanes.lanes[&ask.lane].class;
+        for (seq, read) in (self.lanes.next_seq..).zip(ask.reads.clone()) {
+            let served = Served { class, read, sent: self.now, started: 0, on_disk: 0, ended: 0 };
+            self.under_way.insert(seq, served);
+            self.lanes.lanes[&ask.lane].hold(Command::Read(QueuedRead::fixture(request(&self.load.reads[read]))));
         }
         let entry = number as u32;
         assert!(unsafe { &*self.array }.state.begin(number));
@@ -463,7 +465,7 @@ impl<'a> Play<'a> {
         if !burst && self.lanes.burst_wake() {
             self.wake(true, usize::MAX);
         }
-        self.started.insert(job.seq, now);
+        self.under_way.get_mut(&job.seq).unwrap().started = now;
         let wanted = pace.for_read(job.pressed, job.urgent);
         if wanted != self.hands[hand].current {
             self.set_priority(hand, wanted);
@@ -473,7 +475,7 @@ impl<'a> Play<'a> {
     }
 
     fn wanted(&self, job: &Job) -> &Wanted {
-        &self.load.reads[self.of_read[&job.seq].0]
+        &self.load.reads[self.under_way[&job.seq].read]
     }
 
     fn the_disk_answers(&mut self, hand: usize) {
@@ -488,12 +490,13 @@ impl<'a> Play<'a> {
             Doing::Sleeps | Doing::Waits(_) => unreachable!(),
             Doing::Looks => self.look_for_a_read(hand),
             Doing::Asks(job) => {
-                let wanted = *self.wanted(&job);
+                let (wanted, seq) = (*self.wanted(&job), job.seq);
                 self.hands[hand].doing = Doing::Waits(job);
                 if wanted.from_memory {
                     self.the_disk_answers(hand);
                 } else {
-                    let answered = self.drive.read(self.now, wanted.source.into());
+                    let answered = self.drive.read(self.now, wanted.source.into(), wanted.disk_us.into());
+                    self.under_way.get_mut(&seq).unwrap().on_disk = answered - self.now;
                     self.at(answered, Event::Disk(hand));
                 }
             }
@@ -523,12 +526,8 @@ impl<'a> Play<'a> {
         if pace.holds_escape(current) {
             self.set_priority(hand, pace.base);
         }
-        let (_, sent) = self.of_read.remove(&job.seq).unwrap();
-        self.served.push(Served {
-            class: self.lanes.lanes[&job.lane].class,
-            sent,
-            started: self.started.remove(&job.seq).unwrap(),
-        });
+        let served = self.under_way.remove(&job.seq).unwrap();
+        self.served.push(Served { ended: self.now, ..served });
         self.lanes.finish_as(job.burst, job.lane, job.seq, job.staging, job.compressed, Ok(()));
         if std::mem::take(&mut self.lanes.starved) {
             self.wake_all();
