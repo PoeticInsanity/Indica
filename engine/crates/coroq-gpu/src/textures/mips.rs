@@ -27,6 +27,8 @@ use again::{Parked, Want};
 mod apart;
 pub(in crate::textures) mod evacuation;
 pub(crate) mod grace;
+mod jobs;
+pub use jobs::{Job, job};
 mod kept_scan;
 use kept_scan::Kept;
 pub(crate) mod recorded;
@@ -3505,6 +3507,7 @@ pub(crate) fn remade(n: u64) {
 pub(crate) fn line(frames: f64) {
     late::report();
     returns::report();
+    jobs::report();
     unshown::report();
     live_first::report();
     to_card::report();

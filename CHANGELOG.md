@@ -33,6 +33,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   "Allow tearing" on. Not tried on such a card yet.
 - **Diagnostics:** The log says how many draws were left out of the picture since its last line, however few, and why. It
   gave the average of one second in five, rounded, so that a thing missing from a single picture read as zero.
+- **Diagnostics:** Twice a minute, the log says how many textures the game brought or gave back in its texture jobs, how
+  long that took on the thread that makes the picture, and what the longest of these jobs held.
 
 ### Changed
 

@@ -467,6 +467,7 @@ extern "system" fn run_residency_job(job: u64) -> u64 {
     let t = at();
     let job = job as usize;
     let mut counter: i32 = 0;
+    let (began, mut done) = (std::time::Instant::now(), layer::Job::default());
     unsafe {
         let (read_at, write_at) = (get::<u32>(job + 0x68), get::<u32>(job + 0x6C));
         if write_at != read_at {
@@ -476,7 +477,9 @@ extern "system" fn run_residency_job(job: u64) -> u64 {
             loop {
                 let entry = Entry(entries + 16 * i as usize);
                 let levels = entry.packed_word();
+                done.textures += 1;
                 if (levels & 7) as u8 > (levels >> 61) as u8 {
+                    done.dropped += 1;
                     let texinfo = entry.texinfo_ptr();
                     if levels < 1 << 61 || u64::from(t.class_of(texinfo).n()) < levels >> 61 {
                         shed_levels(t, texinfo, entry, &mut counter);
@@ -491,6 +494,7 @@ extern "system" fn run_residency_job(job: u64) -> u64 {
                 }
             }
         }
+        done.dropping = began.elapsed();
         let out = get::<i32>(job + 0x7C);
         if out < 0 {
             t.return_pool_bytes(out.wrapping_mul(-65536) as i64 as u64);
@@ -564,6 +568,8 @@ extern "system" fn run_residency_job(job: u64) -> u64 {
         put::<usize>(tail, job);
         let seq = t.run_guest(t.m.calls.issued_seq);
         put::<u64>(job + 0x58, seq);
+        done.whole = began.elapsed();
+        layer::job(done);
         seq
     }
 }
