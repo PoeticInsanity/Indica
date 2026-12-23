@@ -648,6 +648,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher:** Shader preparation now stops before the drive is full. With less than 1 GB left, the launcher names the
   drive and keeps the shaders already prepared. It used to fill the drive, then go on to the end without saving anything
   more (`COROQ_PREP_ROOM=0`: as before).
+- **Launcher:** Excluding the shader cache from the antivirus now works when the folder's path contains an apostrophe or
+  an `&`, such as `D:\L'été & co`. The launcher said that Windows Defender did not accept the exclusion, without ever
+  asking for it.
 - **Engine and performance:** At the end of a loading, while Coroq's loading screen waits for the world to be ready to
   show, its animation no longer jerks. It looks at one image in eight of the game behind it, and the engine then stood
   still until the card had finished everything: that image took 42 to 56 milliseconds instead of 24, for up to 12

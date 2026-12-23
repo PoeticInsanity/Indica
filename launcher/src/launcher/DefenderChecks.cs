@@ -27,7 +27,7 @@ internal static class DefenderChecks {
             {Path.Combine(x,"tool.exe"),"executable"}, {Path.Combine(elsewhere,"tool.exe"),"executable"}, {x + ".exe","executable"},
             {Path.Combine(x,"..","..","defender-elsewhere","tool.exe"),"executable"}, {@"C:\Program Files\Coroq\native\coroq-engine.exe","executable"},
             {x + "\"; calc; \"","characters"}, {x + "'; calc; '","characters"}, {Path.Combine(cache,"$(calc)"),"characters"}, {x + "`n","characters"},
-            {x + "\u2019","characters"}, {x + "\u201C","characters"}, {x + "&calc","characters"}, {x + "|calc","characters"}, {x + "%TEMP%","characters"},
+            {x + "\u2019","characters"}, {x + "\u201C","characters"}, {x + "&calc","outside"}, {x + "|calc","characters"}, {x + "%TEMP%","characters"},
             {x + "\n","characters"}, {Path.Combine(cache,"*"),"characters"},
             {Path.Combine(cache,"shaders"),"missing"}, {"","empty"}, {"   ","empty"} };
         foreach (var pair in bad)
@@ -62,7 +62,11 @@ internal static class DefenderChecks {
             + "';}catch{exit 1};exit 0","the add command: " + add);
         string remove = DefenderExclusion.Script(false,new[]{ x });
         Need(remove == "$ErrorActionPreference='Stop';try{Remove-MpPreference -ExclusionPath '" + x + "';}catch{exit 1};exit 0","the remove command: " + remove);
-        foreach (string path in new[]{ x + "'", x + "\"", x + "$a", x + ";calc", x + "`", x + "\u2018" })
+        string named = Directory.CreateDirectory(Path.Combine(root,"L'été & co","series-x")).FullName, beside = Path.GetDirectoryName(named);
+        Need(DefenderExclusion.Refusal(beside,named) == null && DefenderExclusion.Folders(beside,false).SequenceEqual(new[]{ named }),"a folder with an apostrophe or an ampersand refused: " + DefenderExclusion.Refusal(beside,named));
+        Need(DefenderExclusion.Script(true,new[]{ named },new[]{ named }) == "$ErrorActionPreference='Stop';try{Add-MpPreference -ExclusionPath '" + named.Replace("'","''")
+            + "';}catch{exit 1};try{Remove-MpPreference -ExclusionPath '" + named.Replace("'","''") + "';}catch{};exit 0","an apostrophe stays inside the path: " + DefenderExclusion.Script(true,new[]{ named }));
+        foreach (string path in new[]{ x + "\"", x + "$a", x + ";calc", x + "`", x + "\u2018" })
             Need(Throws<ArgumentException>(() => DefenderExclusion.Script(true,new[]{ path })),"a command built with a dangerous path: " + path);
         Need(Throws<ArgumentException>(() => DefenderExclusion.Script(true,new string[0])),"a command built with no folder");
         string args = WindowsPowerShell.Arguments(add);

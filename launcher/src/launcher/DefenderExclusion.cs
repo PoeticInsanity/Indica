@@ -20,8 +20,9 @@ internal static class DefenderExclusion {
     const int Declined = 1223;
 
     internal static bool Dangerous(string path) {
-        return path.Any(c => c < 32 || c == 127 || "\"'`$;&|<>%^*?[]".IndexOf(c) >= 0 || (c >= '‘' && c <= '‟'));
+        return path.Any(c => c < 32 || c == 127 || "\"`$;|<>%^*?[]".IndexOf(c) >= 0 || (c >= '‘' && c <= '‟'));
     }
+    static string Quoted(string folder) { return "'" + folder.Replace("'","''") + "'"; }
     static string Canonical(string path) {
         string full = Path.GetFullPath(path);
         return full.Length > 3 ? full.TrimEnd('\\') : full;
@@ -87,14 +88,14 @@ internal static class DefenderExclusion {
         var text = new StringBuilder("$ErrorActionPreference='Stop';try{");
         foreach (string folder in list) {
             if (Dangerous(folder)) throw new ArgumentException("dangerous path");
-            text.Append(add ? "Add-MpPreference" : "Remove-MpPreference").Append(" -ExclusionPath '").Append(folder).Append("';");
+            text.Append(add ? "Add-MpPreference" : "Remove-MpPreference").Append(" -ExclusionPath ").Append(Quoted(folder)).Append(';');
         }
         text.Append("}catch{exit 1};");
         if (former != null) {
             text.Append("try{");
             foreach (string folder in former) {
                 if (Dangerous(folder)) throw new ArgumentException("dangerous path");
-                text.Append("Remove-MpPreference -ExclusionPath '").Append(folder).Append("';");
+                text.Append("Remove-MpPreference -ExclusionPath ").Append(Quoted(folder)).Append(';');
             }
             text.Append("}catch{};");
         }
