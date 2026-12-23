@@ -143,6 +143,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   through 86,000 of earlier runs. Only 1,700 states of the card come back in them all, and the engine wrote each of
   them out in full 144,000 times to name the pipelines. It now does once for each (`COROQ_PIPELINE_STATE_SHARE=0`: as
   before).
+- **Engine and performance:** The name of each shader pipeline of earlier runs is worked out once at the start, where it
+  was two or three times, a second each. The pipelines the world waits for are made after that work, so they are ready
+  sooner. The launcher's look at what is left to prepare, before each start, reads its two lists the same way.
 
 ### Fixed
 

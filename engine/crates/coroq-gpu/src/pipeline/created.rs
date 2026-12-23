@@ -1,7 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ffi::{CStr, CString};
 use std::io::{Seek, SeekFrom, Write};
 use std::path::Path;
@@ -219,7 +219,9 @@ fn save_held(mut disk: std::sync::MutexGuard<'_, Option<ListIndex>>) -> Option<s
     let disk = disk.get_or_insert_with(|| {
         let (records, whole) = parse(&std::fs::read(dir.join(FILE)).unwrap_or_default());
         let (shaders, shaders_whole) = file::names().unwrap_or_default();
-        ListIndex { keys: records.iter().map(Listed::key).collect(), whole, shaders, shaders_whole, quads: quads() }
+        let mut keys = Keys::default();
+        let keys = records.iter().map(|record| keys.of(record).0).collect();
+        ListIndex { keys, whole, shaders, shaders_whole, quads: quads() }
     });
     let mut new_shaders: Vec<_> = fresh_shaders.into_iter().filter(|(hash, _)| !disk.shaders.contains(hash)).collect();
     let new: Vec<_> = fresh.into_iter().filter(|(key, _)| !disk.keys.contains(key)).collect();
@@ -518,8 +520,49 @@ pub(super) fn offline_list(dir: &Path) -> std::io::Result<Vec<Listed>> {
     Ok(list)
 }
 
-pub(super) fn variant_targets(list: &[Listed], quads: &HashSet<String>) -> HashSet<String> {
-    list.iter().filter(|p| quads.contains(&p.key())).filter_map(|p| Some(p.own_graphics()?.target_set())).collect()
+#[derive(Default)]
+pub(super) struct Keys {
+    known: HashMap<Box<[u8]>, usize>,
+    states: Vec<[String; 2]>,
+}
+
+impl Keys {
+    pub(super) fn of(&mut self, item: &Listed) -> (String, Option<&str>) {
+        let shaders = item.shaders.iter().map(|(stage, hash)| (*stage, hash.as_str()));
+        let Some(state) = item.state.as_deref() else {
+            return (super::make::key_with(shaders, ""), None);
+        };
+        let at = match self.known.get(state) {
+            Some(&at) => at,
+            None => {
+                let graphics = read_state(state);
+                self.known.insert(state.into(), self.states.len());
+                self.states.push([graphics.describe(), graphics.target_set()]);
+                self.states.len() - 1
+            }
+        };
+        let [described, targets] = &self.states[at];
+        (super::make::key_with(shaders, described), Some(targets))
+    }
+}
+
+pub(super) fn keys_and_variant_targets(list: &[Listed], quads: &HashSet<String>) -> (Vec<String>, HashSet<String>) {
+    let mut keys = Keys::default();
+    let mut target_sets = HashSet::new();
+    let of_each = list
+        .iter()
+        .map(|item| {
+            let (key, targets) = keys.of(item);
+            if let Some(targets) = targets
+                && quads.contains(&key)
+                && !target_sets.contains(targets)
+            {
+                target_sets.insert(targets.to_owned());
+            }
+            key
+        })
+        .collect();
+    (of_each, target_sets)
 }
 
 impl Listed {
@@ -545,4 +588,91 @@ pub(super) fn list_stamp(dir: &Path) -> Option<String> {
         write!(stamp, "{}:{} ", metadata.len(), metadata.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_nanos()).ok()?;
     }
     Some(stamp)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::containers::shader;
+    use super::super::make::Pending;
+    use super::*;
+
+    const SAMPLE_MASK: u32 = 9;
+    const TARGET_FORMATS: u32 = 15;
+
+    fn record(programs: &[&Shader], state: Option<(u32, u32, &CStr)>) -> Listed {
+        let mut record = Record::new(state.is_some());
+        if let Some((mask, format, name)) = state {
+            let element = D3D12_INPUT_ELEMENT_DESC {
+                SemanticName: PCSTR(name.as_ptr().cast()),
+                Format: DXGI_FORMAT(6),
+                ..Default::default()
+            };
+            let mut layout = [u64::from(INPUT_LAYOUT), 0, 0];
+            let mut formats = [0u32; 10];
+            (formats[0], formats[1], formats[9]) = (TARGET_FORMATS, format, 1);
+            unsafe {
+                let desc = D3D12_INPUT_LAYOUT_DESC { pInputElementDescs: &element, NumElements: 1 };
+                layout.as_mut_ptr().add(1).cast::<D3D12_INPUT_LAYOUT_DESC>().write_unaligned(desc);
+                record.subobject(SAMPLE_MASK, [SAMPLE_MASK, mask].as_ptr().cast(), 8);
+                record.subobject(INPUT_LAYOUT, layout.as_ptr().cast(), 24);
+                record.subobject(TARGET_FORMATS, formats.as_ptr().cast(), 40);
+            }
+        }
+        programs.iter().for_each(|program| record.shader(program));
+        listed(&record.body()).unwrap()
+    }
+
+    fn records() -> Vec<Listed> {
+        let programs = [shader("vertex", b"first of the keys"), shader("pixel", b"second of the keys"), shader("compute", b"third")];
+        let [vertex, pixel, compute] = &programs;
+        let mut all = vec![record(&[compute], None)];
+        for (mask, format, name) in [(1, 28, c"POSITION"), (2, 28, c"POSITION"), (1, 87, c"POSITION"), (1, 28, c"NORMAL")] {
+            for programs in [&[&**vertex, pixel][..], &[pixel], &[vertex, pixel]] {
+                all.push(record(programs, Some((mask, format, name))));
+            }
+        }
+        all
+    }
+
+    #[test]
+    fn a_key_read_with_the_states_seen_before_is_the_one_worked_out_alone() {
+        let list = records();
+        let mut keys = Keys::default();
+        for item in &list {
+            let alone = (item.key(), item.own_graphics().map(|g| g.target_set()));
+            let (key, targets) = keys.of(item);
+            assert_eq!((key, targets.map(str::to_owned)), alone);
+        }
+        assert_eq!(keys.states.len(), 4, "each state is written out once");
+        let distinct: HashSet<String> = list.iter().map(Listed::key).collect();
+        assert_eq!(distinct.len(), 1 + 4 * 2);
+    }
+
+    #[test]
+    fn the_target_sets_of_the_masked_ones_come_with_the_keys() {
+        let list = records();
+        for masked in [vec![], vec![0], vec![1], vec![1, 4], vec![2, 7, 8]] {
+            let quads: HashSet<String> = masked.iter().map(|&i: &usize| list[i].key()).collect();
+            let expected: HashSet<String> = list
+                .iter()
+                .filter(|item| quads.contains(&item.key()))
+                .filter_map(|item| Some(item.own_graphics()?.target_set()))
+                .collect();
+            let (keys, targets) = keys_and_variant_targets(&list, &quads);
+            assert_eq!(targets, expected);
+            assert!(keys.iter().eq(&list.iter().map(Listed::key).collect::<Vec<_>>()));
+        }
+    }
+
+    #[test]
+    fn a_listed_pipeline_has_the_key_of_its_programs_even_where_one_was_met_as_another_stage() {
+        let item = &records()[1];
+        for programs in [
+            vec![shader("vertex", b"first of the keys"), shader("pixel", b"second of the keys")],
+            vec![shader("mesh", b"met as a mesh program first"), shader("pixel", b"second of the keys")],
+        ] {
+            let alone = Pending::new(programs.clone(), item.graphics());
+            assert_eq!(Pending::of_list(item, item.key(), programs, item.graphics()).key(), alone.key());
+        }
+    }
 }

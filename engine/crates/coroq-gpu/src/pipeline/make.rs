@@ -90,6 +90,23 @@ impl Pending {
     pub(crate) fn new(shaders: Vec<Arc<Shader>>, graphics: Option<Arc<GraphicsState>>) -> Pending {
         let described = graphics.as_ref().map(super::shared_state::described);
         let key = key_with(shaders.iter().map(|s| (s.stage, s.hash.as_str())), described.as_deref().unwrap_or_default());
+        Pending::keyed(key, shaders, graphics)
+    }
+
+    pub(super) fn of_list(
+        listed: &super::created::Listed,
+        key: String,
+        shaders: Vec<Arc<Shader>>,
+        graphics: Option<Arc<GraphicsState>>,
+    ) -> Pending {
+        if listed.shaders.iter().map(|(stage, _)| *stage).eq(shaders.iter().map(|shader| shader.stage)) {
+            Pending::keyed(key, shaders, graphics)
+        } else {
+            Pending::new(shaders, graphics)
+        }
+    }
+
+    fn keyed(key: String, shaders: Vec<Arc<Shader>>, graphics: Option<Arc<GraphicsState>>) -> Pending {
         let family = if ahead::on() { family_of(shaders.iter().map(|s| (s.stage, s.hash.as_str()))) } else { 0 };
         Pending {
             shaders,
@@ -1713,7 +1730,7 @@ fn listed() {
         let list = super::created::list();
         let containers = super::created::containers();
         let quads = quads_known();
-        let target_sets = super::created::variant_targets(&list, &quads);
+        let (keys, target_sets) = super::created::keys_and_variant_targets(&list, &quads);
         quad_prewarm::set_targets(&target_sets);
         let [mut queued, mut variants, mut without_shader, mut skipped, mut left] = [0u64; 5];
         let mut resolution = super::created::Resolution::default();
@@ -1726,15 +1743,15 @@ fn listed() {
         let compiled = super::blobs::MADE.load(Ordering::Relaxed);
         let loaded = super::blobs::LOADED.load(Ordering::Relaxed);
         let walk = Instant::now();
-        for listed in &list {
+        for (listed, key) in list.iter().zip(keys) {
             let Some(shaders) = listed.shaders(&containers, &mut resolution) else {
                 without_shader += 1;
                 continue;
             };
             let graphics = listed.graphics();
-            let variant = graphics.as_ref().is_some_and(|g| target_sets.contains(&g.target_set()))
-                && quads.contains(&listed.key());
-            let p = register(Pending::new(shaders, graphics));
+            let variant = quads.contains(&key)
+                && graphics.as_ref().is_some_and(|g| target_sets.contains(&g.target_set()));
+            let p = register(Pending::of_list(listed, key, shaders, graphics));
             if zones::route(&p) {
                 continue;
             }

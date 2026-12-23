@@ -49,7 +49,8 @@ pub(super) fn created(key: &str) {
 }
 
 pub fn watch(manifest: &super::manifest::Manifest) -> Option<usize> {
-    let keys: HashSet<String> = manifest.listed().iter().map(super::created::Listed::key).collect();
+    let mut read = super::created::Keys::default();
+    let keys: HashSet<String> = manifest.listed().iter().map(|item| read.of(item).0).collect();
     let n = keys.len();
     super::created::noted_keys(|noted| {
         let seen = noted.iter().filter(|key| keys.contains(key.as_str())).count();
